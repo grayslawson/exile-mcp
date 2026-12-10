@@ -3,6 +3,13 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.8](https://github.com/grayslawson/exile-mcp/compare/v0.1.0-alpha.7...v0.1.0-alpha.8) (2026-12-10)
+
+
+### Features
+
+* sync exile-mcp standalone release ([9cc3e47](https://github.com/grayslawson/exile-mcp/commit/9cc3e47552299bddb8a87f735c93ac129ea249d1))
+
 ## [0.1.0-alpha.7](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.7) (2026-12-10)
 
 ### Full PoE2 1.0.0 ("Conquerors of Wraeclast") Patch-Notes Alignment
