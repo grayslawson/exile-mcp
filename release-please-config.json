@@ -1,0 +1,36 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "release-type": "node",
+  "include-component-in-tag": false,
+  "include-v-in-tag": true,
+  "bump-minor-pre-major": true,
+  "bump-patch-for-minor-pre-major": false,
+  "changelog-sections": [
+    { "type": "feat", "section": "Features" },
+    { "type": "fix", "section": "Bug Fixes" },
+    { "type": "perf", "section": "Performance & Math" },
+    { "type": "docs", "section": "Documentation" },
+    { "type": "refactor", "section": "Code Refactoring", "hidden": false },
+    { "type": "test", "section": "Tests & Benchmarks", "hidden": false },
+    { "type": "build", "section": "Build & Packaging", "hidden": true },
+    { "type": "ci", "section": "CI / CD", "hidden": true },
+    { "type": "chore", "section": "Miscellaneous", "hidden": true }
+  ],
+  "packages": {
+    ".": {
+      "package-name": "exile-mcp",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        { "type": "generic", "path": "src/mcp/server.ts" },
+        { "type": "generic", "path": "src/mcp/upgrade.ts" },
+        { "type": "json", "path": "server.json", "jsonpath": "$.version" },
+        { "type": "json", "path": "server.json", "jsonpath": "$.packages[0].version" },
+        { "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" },
+        { "type": "json", "path": "openclaw.plugin.json", "jsonpath": "$.version" },
+        { "type": "generic", "path": "charts/exile-mcp/Chart.yaml" },
+        { "type": "generic", "path": "deploy/flux/helmrelease.yaml" },
+        { "type": "generic", "path": "flake.nix" }
+      ]
+    }
+  }
+}

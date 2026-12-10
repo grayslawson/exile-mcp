@@ -1,0 +1,337 @@
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export type InitTarget =
+  | "claude"
+  | "claude-desktop"
+  | "hermes"
+  | "openclaw"
+  | "cursor"
+  | "vscode"
+  | "windsurf"
+  | "codex"
+  | "antigravity"
+  | "opencode";
+
+export interface InitOptions {
+  dir?: string;
+  global?: boolean;
+  /** Pin generated npx configs to the exact current version instead of `exile-mcp@latest`. */
+  pinVersion?: boolean;
+  claude?: boolean;
+  claudeDesktop?: boolean;
+  hermes?: boolean;
+  openclaw?: boolean;
+  cursor?: boolean;
+  vscode?: boolean;
+  windsurf?: boolean;
+  codex?: boolean;
+  antigravity?: boolean;
+  opencode?: boolean;
+  all?: boolean;
+}
+
+export interface InitResult {
+  targetDir: string;
+  targets: InitTarget[];
+  written: string[];
+  unchanged: string[];
+}
+
+const POE2_RULES_MD = `# Path of Exile 2 (1.0) Rules — exile-mcp
+
+Use \`exile-mcp\` MCP tools or CLI commands as the single source of truth for PoE2 1.0 crafting math, waystone regexes, PoB2 audits, and mechanics.
+
+## Anti-Hallucination Guardrails (Never Repeat PoE1 Rules)
+- **Block cap**: 50% by default (unified for attacks and spells; NOT 75%). Deflection is Evasion's 40% hit mitigation layer.
+- **Energy Shield & Chaos**: Chaos hits deal **2x damage to ES** (do not bypass ES). Poison and Bleed DoT bypass ES, but **Chaos Inoculation (CI)** grants immunity to Chaos and Bleeding.
+- **Crafting tiers & orbs**: **T1 is the best tier**. PoE2 has NO Orb of Scouring, NO Orb of Alteration, NO Crafting Bench, NO Fossils, and NO Harvest Reforge.
+- **Tiered currency floors**: Greater Transmute/Aug = min mod lvl 44; Perfect Transmute/Aug = min lvl 70; Greater Regal/Chaos/Exalt = min lvl 35; Perfect Regal/Chaos/Exalt = min lvl 50.
+- **Fracturing & Omens**: Fracturing Orb requires a Rare item with 4+ explicit mods. Omens (Whittling, Sinistral/Dextral Exaltation, Greater Exaltation, Sinistral/Dextral Erasure, Crystallisation) replace metacrafts.
+- **Damage conversion & Quality**: Single-step conversion scales ONLY with the final damage type. +20% Quality is a local multiplicative (MORE) bonus.
+- **Support gems**: 1 copy per character across all skills (unless Gemling Legionnaire). Exposure is -30%. Core Atlas is 75 points. 10 classes / 27 ascendancies.
+
+## Player-Natural Glossary
+- Use short currency forms with amounts: \`12 div\`, \`340 ex\`, \`5 chaos\`, \`3 annuls\`.
+- Rate is \`ex per div\` or \`div price\`. Moves in divs are \`in div terms\`.
+- Use full game names (\`Orb of Annulment\`, \`Orb of Alchemy\`, \`Divine Orb\`, \`Exalted Orb\`) when explaining mechanics, never lowercase-noun traps or capitalized currency plurals mid-sentence.
+- Always compile stash/waystone regexes with \`poe2_regex\` (0 false positives, \`<=50\` or \`<=250\` chars).
+`;
+
+const CURSOR_RULES_MDC = `---
+description: Path of Exile 2 (1.0) crafting, build audit, regex, and glossary guardrails via exile-mcp MCP
+alwaysApply: true
+---
+
+${POE2_RULES_MD}`;
+
+function findPackageRoot(): string {
+  let cur = dirname(fileURLToPath(import.meta.url));
+  for (let i = 0; i < 6; i++) {
+    const pkgPath = join(cur, "package.json");
+    if (existsSync(pkgPath)) {
+      try {
+        const parsed = JSON.parse(readFileSync(pkgPath, "utf8")) as { name?: string };
+        if (parsed.name === "exile-mcp") return cur;
+      } catch {
+        // continue walking up
+      }
+    }
+    const parent = dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+  throw new Error("Could not locate exile-mcp package root.");
+}
+
+function writeIdempotent(filePath: string, content: string, written: string[], unchanged: string[]): void {
+  mkdirSync(dirname(filePath), { recursive: true });
+  if (existsSync(filePath)) {
+    const existing = readFileSync(filePath, "utf8");
+    if (existing === content) {
+      unchanged.push(filePath);
+      return;
+    }
+  }
+  writeFileSync(filePath, content, "utf8");
+  written.push(filePath);
+}
+
+function readJsonDoc(filePath: string): Record<string, unknown> {
+  if (!existsSync(filePath)) return {};
+  try {
+    const parsed = JSON.parse(readFileSync(filePath, "utf8"));
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+  } catch {
+    // ignore malformed json and start fresh
+  }
+  return {};
+}
+
+function mergeJsonKey(
+  filePath: string,
+  sectionKey: string,
+  entryValue: Record<string, unknown>,
+  written: string[],
+  unchanged: string[],
+): void {
+  const doc = readJsonDoc(filePath);
+  const existingSection =
+    doc[sectionKey] && typeof doc[sectionKey] === "object" && !Array.isArray(doc[sectionKey])
+      ? { ...(doc[sectionKey] as Record<string, unknown>) }
+      : {};
+  existingSection["exile-mcp"] = entryValue;
+  const nextDoc = { ...doc, [sectionKey]: existingSection };
+  writeIdempotent(filePath, `${JSON.stringify(nextDoc, null, 2)}\n`, written, unchanged);
+}
+
+function npxSpec(pkgRoot: string, pinVersion?: boolean): string {
+  if (!pinVersion) return "exile-mcp@latest";
+  try {
+    const pkg = JSON.parse(readFileSync(join(pkgRoot, "package.json"), "utf8")) as { version?: string };
+    return pkg.version ? `exile-mcp@${pkg.version}` : "exile-mcp@latest";
+  } catch {
+    return "exile-mcp@latest";
+  }
+}
+
+function mergeMcpJson(filePath: string, spec: string, written: string[], unchanged: string[]): void {
+  mergeJsonKey(filePath, "mcpServers", { command: "npx", args: ["-y", spec] }, written, unchanged);
+}
+
+function mergeVsCodeMcpJson(filePath: string, spec: string, written: string[], unchanged: string[]): void {
+  mergeJsonKey(
+    filePath,
+    "servers",
+    { type: "stdio", command: "npx", args: ["-y", spec] },
+    written,
+    unchanged,
+  );
+}
+
+function mergeOpenCodeJson(filePath: string, spec: string, written: string[], unchanged: string[]): void {
+  mergeJsonKey(
+    filePath,
+    "mcp",
+    { type: "local", command: ["npx", "-y", spec] },
+    written,
+    unchanged,
+  );
+}
+
+function mergeCodexToml(filePath: string, spec: string, written: string[], unchanged: string[]): void {
+  const header = "[mcp_servers.exile-mcp]";
+  const block = `${header}\ncommand = "npx"\nargs = ["-y", "${spec}"]\n`;
+  if (existsSync(filePath)) {
+    const existing = readFileSync(filePath, "utf8");
+    if (existing.includes(header)) {
+      unchanged.push(filePath);
+      return;
+    }
+    const sep = existing.endsWith("\n") ? "\n" : "\n\n";
+    writeIdempotent(filePath, `${existing}${sep}${block}`, written, unchanged);
+    return;
+  }
+  writeIdempotent(filePath, block, written, unchanged);
+}
+
+function copyDirIdempotent(srcDir: string, dstDir: string, written: string[], unchanged: string[]): void {
+  if (!existsSync(srcDir)) return;
+  mkdirSync(dstDir, { recursive: true });
+  for (const entry of readdirSync(srcDir)) {
+    const srcPath = join(srcDir, entry);
+    const dstPath = join(dstDir, entry);
+    const st = statSync(srcPath);
+    if (st.isDirectory()) {
+      copyDirIdempotent(srcPath, dstPath, written, unchanged);
+    } else if (st.isFile()) {
+      const srcContent = readFileSync(srcPath, "utf8");
+      writeIdempotent(dstPath, srcContent, written, unchanged);
+    } else {
+      cpSync(srcPath, dstPath, { recursive: true });
+      written.push(dstPath);
+    }
+  }
+}
+
+function hermesMcpYaml(spec: string): string {
+  return `mcp_servers:
+  exile-mcp:
+    command: npx
+    args: ["-y", "${spec}"]
+`;
+}
+
+/**
+ * Installs `exile-mcp` MCP configuration, cross-agent SKILL.md packs, slash commands,
+ * and PoE2 1.0 anti-hallucination rules idempotently into a target workspace directory.
+ */
+export function runInit(opts: InitOptions = {}): InitResult {
+  const targetDir = resolve(opts.dir ?? process.cwd());
+  const pkgRoot = findPackageRoot();
+  const spec = npxSpec(pkgRoot, opts.pinVersion);
+  const explicitAny = Boolean(
+    opts.claude ||
+      opts.claudeDesktop ||
+      opts.hermes ||
+      opts.openclaw ||
+      opts.cursor ||
+      opts.vscode ||
+      opts.windsurf ||
+      opts.codex ||
+      opts.antigravity ||
+      opts.opencode,
+  );
+  const useAll = Boolean(opts.all) || !explicitAny;
+
+  const targets: InitTarget[] = [];
+  if (useAll || opts.claude) targets.push("claude");
+  if (useAll || opts.claudeDesktop) targets.push("claude-desktop");
+  if (useAll || opts.hermes) targets.push("hermes");
+  if (useAll || opts.openclaw) targets.push("openclaw");
+  if (useAll || opts.cursor) targets.push("cursor");
+  if (useAll || opts.vscode) targets.push("vscode");
+  if (useAll || opts.windsurf) targets.push("windsurf");
+  if (useAll || opts.codex) targets.push("codex");
+  if (useAll || opts.antigravity) targets.push("antigravity");
+  if (useAll || opts.opencode) targets.push("opencode");
+
+  const written: string[] = [];
+  const unchanged: string[] = [];
+  const seen = new Set<string>();
+  const trackWrite = (filePath: string, content: string) => {
+    if (seen.has(filePath)) return;
+    seen.add(filePath);
+    writeIdempotent(filePath, content, written, unchanged);
+  };
+  const trackMcpJson = (filePath: string) => {
+    if (seen.has(filePath)) return;
+    seen.add(filePath);
+    mergeMcpJson(filePath, spec, written, unchanged);
+  };
+  const trackCodexToml = (filePath: string) => {
+    if (seen.has(filePath)) return;
+    seen.add(filePath);
+    mergeCodexToml(filePath, spec, written, unchanged);
+  };
+  const trackCopyDir = (srcDir: string, dstDir: string) => {
+    copyDirIdempotent(srcDir, dstDir, written, unchanged);
+  };
+
+  const skillsSrc = join(pkgRoot, "skills");
+  const commandsSrc = join(pkgRoot, "commands");
+  const agentsSrc = join(pkgRoot, "agents");
+
+  if (targets.includes("claude")) {
+    trackMcpJson(join(targetDir, ".mcp.json"));
+    trackCopyDir(skillsSrc, join(targetDir, ".claude", "skills"));
+    trackCopyDir(commandsSrc, join(targetDir, ".claude", "commands"));
+    trackCopyDir(agentsSrc, join(targetDir, ".claude", "agents"));
+    trackWrite(join(targetDir, ".claude", "rules", "poe2-exile-mcp.md"), POE2_RULES_MD);
+  }
+
+  if (targets.includes("claude-desktop")) {
+    trackMcpJson(join(targetDir, "claude_desktop_config.exile-mcp.json"));
+  }
+
+  if (targets.includes("hermes")) {
+    const hermesDir = opts.global ? join(homedir(), ".hermes") : join(targetDir, ".hermes");
+    trackCopyDir(skillsSrc, join(hermesDir, "skills"));
+    trackWrite(join(hermesDir, "exile-mcp-mcp.yaml"), hermesMcpYaml(spec));
+  }
+
+  if (targets.includes("openclaw")) {
+    const openclawPluginDir = join(targetDir, ".openclaw", "plugins", "exile-mcp");
+    const openclawManifest = join(pkgRoot, "openclaw.plugin.json");
+    if (existsSync(openclawManifest)) {
+      trackWrite(join(openclawPluginDir, "openclaw.plugin.json"), readFileSync(openclawManifest, "utf8"));
+    }
+    trackCopyDir(skillsSrc, join(openclawPluginDir, "skills"));
+  }
+
+  if (targets.includes("cursor")) {
+    trackMcpJson(join(targetDir, ".cursor", "mcp.json"));
+    trackCopyDir(skillsSrc, join(targetDir, ".cursor", "skills"));
+    trackWrite(join(targetDir, ".cursor", "rules", "poe2-exile-mcp.mdc"), CURSOR_RULES_MDC);
+  }
+
+  if (targets.includes("vscode")) {
+    const vsPath = join(targetDir, ".vscode", "mcp.json");
+    if (!seen.has(vsPath)) {
+      seen.add(vsPath);
+      mergeVsCodeMcpJson(vsPath, spec, written, unchanged);
+    }
+  }
+
+  if (targets.includes("windsurf")) {
+    trackMcpJson(join(targetDir, ".windsurf", "mcp_config.json"));
+  }
+
+  if (targets.includes("codex")) {
+    trackMcpJson(join(targetDir, ".mcp.json"));
+    trackCodexToml(join(targetDir, ".codex", "config.toml"));
+    trackCopyDir(skillsSrc, join(targetDir, ".agents", "skills"));
+    trackWrite(join(targetDir, ".agents", "poe2-exile-mcp.md"), POE2_RULES_MD);
+  }
+
+  if (targets.includes("antigravity")) {
+    trackMcpJson(join(targetDir, ".mcp.json"));
+    trackCopyDir(skillsSrc, join(targetDir, ".agent", "skills"));
+    trackCopyDir(commandsSrc, join(targetDir, ".agent", "workflows"));
+    trackWrite(join(targetDir, ".agent", "rules", "poe2-exile-mcp.md"), POE2_RULES_MD);
+  }
+
+  if (targets.includes("opencode")) {
+    const ocPath = join(targetDir, "opencode.json");
+    if (!seen.has(ocPath)) {
+      seen.add(ocPath);
+      mergeOpenCodeJson(ocPath, spec, written, unchanged);
+    }
+  }
+
+  return { targetDir, targets, written, unchanged };
+}

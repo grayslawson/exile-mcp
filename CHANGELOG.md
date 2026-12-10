@@ -1,0 +1,16 @@
+# Changelog
+
+All notable changes to **`exile-mcp`** are documented in this file.
+Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
+
+## [0.1.0-alpha.1](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.1) (2026-12-10)
+
+### Features
+
+- **Exact Bellman SSP MDP Crafting Solver**: Howard Policy Iteration + Gauss-Seidel solver with Greater/Perfect Essence crystallisation, Conquerors 1.0 Forgemark/Bloodvial lock transitions, true finished-item quantiles (`p10 / p50 / p80 / p95`), and exact restart thresholds (`31.6x` cheaper than naive exalt-and-restart on ilvl 82 Breach Rings).
+- **Mid-Craft `Ctrl+C` Advisor**: Parses pasted in-game PoE2 items, tracks fractured and desecrated mods, catches Omen of Whittling keeper traps, recommends 0%-risk Omen of Light cleanup, and surfaces the Unrevealed Desecrate + Fracture 1-in-3 lock trick (including SSF mode).
+- **Calibrated Zero-Comp Meta-Aware Rare Pricing**: Prices rares with zero Trade2 comps using mod tiers, synergy, defence ceilings, and live meta overlap (`100%` strict overlap, `0.982` Spearman correlation, `18.8%` MdAPE across 16 PoE2 1.0 fixtures) plus pre-filtered Trade2 links.
+- **Live Creator Pulse, 1.0 Build Guides & Extensible Sources**: Live-scans 52+ verified PoE2 YouTube creators via Atom RSS (`poe2_creator_pulse`), extracts 1.0 `pobb.in` / Mobalytics / Maxroll / `poe.ninja` guide links (`poe2_build_guides`), fuses Reddit + creator hype (`poe2_hype_scan`), and lets users discover, add, or remove custom channels/RSS feeds (`poe2_creators_manage`).
+- **PoB2 Build Doctor & Upgrade Roadmaps**: Resolves raw codes, `pobb.in`, `poe.ninja/poe2/pob`, and `maxroll.gg`, strips inflated config boxes, compares PoBs side-by-side, solves Spirit 0/1 knapsack and Rune/Soul Core gaps, and builds budget-tiered Pareto upgrade plans.
+- **0-False-Positive Regex, Trade2 URLs & 1.0 Economy**: Compiles `<=50`-char Waystone/stash regexes with `0` false positives, builds zero-rate-limit Trade2 search/exchange URLs, and computes Alva Currency Exchange arbitrage, Pinnacle Boss EV, Atlas farming strats, and 1.0 offline Commander ROI.
+- **Universal Agent & Deployment Support**: 29 MCP `2026-07-28` tools, 7 resources (including interactive MCP Apps HTML cards), 6 prompts, Form-Mode Elicitation, OpenAPI 3.1.0 REST, OpenAI/Anthropic SDK adapters, 1-command `exile-mcp init` across 10 AI clients, zero runtime npm dependencies, Docker, Nix flake, and Helm/Flux Kubernetes charts.

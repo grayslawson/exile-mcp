@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "exile-mcp": {
+      "command": "npx",
+      "args": ["-y", "exile-mcp@latest"]
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.grayslawson/exile-mcp",
+  "title": "ExileMcp — Path of Exile 2 (1.0) Intelligence",
+  "description": "Zero-dependency Path of Exile 2 (1.0) crafting MDP solver, PoB2 build auditor, 0-FP regex compiler, Trade2 URL builder, and live meta/price MCP server.",
+  "repository": {
+    "url": "https://github.com/grayslawson/exile-mcp",
+    "source": "github"
+  },
+  "version": "0.1.0-alpha.1",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "exile-mcp",
+      "version": "0.1.0-alpha.1",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

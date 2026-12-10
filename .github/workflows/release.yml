@@ -1,0 +1,289 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_call:
+    inputs:
+      version:
+        description: "Release version without leading v (e.g. 0.3.0-alpha.1 or 1.0.0)"
+        required: true
+        type: string
+      publish_npm:
+        description: "Publish package to npm (Trusted Publishing OIDC or NPM_TOKEN)"
+        required: false
+        default: true
+        type: boolean
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version without leading v (e.g. 0.3.0-alpha.1 or 1.0.0)"
+        required: true
+        default: "0.3.0-alpha.1"
+        type: string
+      publish_npm:
+        description: "Publish package to npm (Trusted Publishing OIDC or NPM_TOKEN)"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify & Build Once (Node 26 LTS)
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      npm_dist_tag: ${{ steps.meta.outputs.npm_dist_tag }}
+      minor_tag: ${{ steps.meta.outputs.minor_tag }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Resolve release tag, prerelease flag, and dist-tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#v}"
+          else
+            VERSION="${{ inputs.version }}"
+            VERSION="${VERSION#v}"
+            TAG="v${VERSION}"
+          fi
+          IS_PRE="false"
+          DIST_TAG="latest"
+          if echo "${VERSION}" | grep -q '-'; then
+            IS_PRE="true"
+            PRE_ID=$(echo "${VERSION}" | sed -E 's/^[^-]+-([a-zA-Z]+).*/\1/' | tr '[:upper:]' '[:lower:]')
+            DIST_TAG="${PRE_ID:-next}"
+          fi
+          MINOR_TAG=$(echo "${VERSION}" | sed -E 's/^([0-9]+\.[0-9]+).*/\1/')
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${IS_PRE}" >> "$GITHUB_OUTPUT"
+          echo "npm_dist_tag=${DIST_TAG}" >> "$GITHUB_OUTPUT"
+          echo "minor_tag=${MINOR_TAG}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Cache npm downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-node26-${{ hashFiles('package.json') }}
+          restore-keys: |
+            npm-${{ runner.os }}-node26-
+
+      - name: Verify or synchronize manifest versions
+        run: |
+          if [ "${{ github.event_name }}" = "push" ] || [ "${{ github.event_name }}" = "workflow_call" ]; then
+            node scripts/sync-version.mjs --check
+          else
+            node scripts/sync-version.mjs --set "${{ steps.meta.outputs.version }}"
+            node scripts/sync-version.mjs --check
+          fi
+
+      - name: Install dependencies (cached)
+        run: npm install --ignore-scripts --prefer-offline --no-audit --no-fund
+
+      - name: Build, typecheck, and test
+        run: npm run build && npm run typecheck && npm test
+
+      - name: Run offline conformance eval, pricing backtest, and doctor
+        run: |
+          node dist/mcp/cli.js doctor
+          node dist/mcp/cli.js eval
+          node dist/mcp/cli.js eval --pricing
+
+      - name: Upload compiled dist artifact for downstream release jobs
+        uses: actions/upload-artifact@v7
+        with:
+          name: exile-mcp-dist
+          path: dist/
+          retention-days: 1
+
+  github-release:
+    name: GitHub Release & Checksums
+    needs: [verify]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Download prebuilt dist/ (zero rebuild)
+        uses: actions/download-artifact@v8
+        with:
+          name: exile-mcp-dist
+          path: dist/
+
+      - name: Generate verification summary + SHA256SUMS.txt
+        run: |
+          EVAL_LINE=$(node dist/mcp/cli.js eval | head -n 1)
+          PRICE_LINES=$(node dist/mcp/cli.js eval --pricing | sed 's/^/- /')
+          sha256sum data/mod-pools-1.0.json.gz data/creators-1.0.json BENCHMARKS.md > SHA256SUMS.txt
+          cat > RELEASE_BODY.md <<EOF
+          ### Verified Release Checks (\`exile-mcp ${{ needs.verify.outputs.tag }}\`)
+          - **Conformance:** \`${EVAL_LINE}\`
+          ${PRICE_LINES}
+          - **Channel:** \`${{ needs.verify.outputs.npm_dist_tag }}\` (\`npm install -g exile-mcp@${{ needs.verify.outputs.npm_dist_tag }}\` or \`npx -y exile-mcp@${{ needs.verify.outputs.npm_dist_tag }}\`)
+          - **Hot Data Update:** \`exile-mcp update-data\` (verified against attached \`SHA256SUMS.txt\`)
+          EOF
+
+      - name: Create GitHub Release with artifacts and SHA256SUMS
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.verify.outputs.tag }}
+          name: "exile-mcp ${{ needs.verify.outputs.tag }}"
+          prerelease: ${{ needs.verify.outputs.is_prerelease == 'true' }}
+          body_path: RELEASE_BODY.md
+          generate_release_notes: true
+          files: |
+            data/mod-pools-1.0.json.gz
+            data/creators-1.0.json
+            BENCHMARKS.md
+            SHA256SUMS.txt
+
+  publish-npm:
+    name: Publish to npm
+    needs: [verify]
+    if: ${{ github.event_name == 'push' || inputs.publish_npm }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Download prebuilt dist/ (zero rebuild)
+        uses: actions/download-artifact@v8
+        with:
+          name: exile-mcp-dist
+          path: dist/
+
+      - name: Sync version and publish with npm Trusted Publishing (OIDC) or NPM_TOKEN
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          VER="${{ needs.verify.outputs.version }}"
+          if npm view "exile-mcp@${VER}" version >/dev/null 2>&1; then
+            echo "exile-mcp@${VER} is already published on npm; skipping idempotently."
+            exit 0
+          fi
+          if [ -n "${NPM_TOKEN}" ]; then
+            echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > ~/.npmrc
+          fi
+          node scripts/sync-version.mjs --set "${VER}"
+          PUBLISH_TAG="${{ needs.verify.outputs.npm_dist_tag }}"
+          # While no stable release owns @latest yet (current @latest is unset or a prerelease),
+          # publish directly to --tag latest so OIDC updates the npm homepage and `npx exile-mcp@latest` automatically.
+          if [ "${{ needs.verify.outputs.is_prerelease }}" = "true" ]; then
+            CUR_LATEST=$(npm view exile-mcp dist-tags.latest 2>/dev/null || true)
+            if [ -z "${CUR_LATEST}" ] || echo "${CUR_LATEST}" | grep -q '-'; then
+              PUBLISH_TAG="latest"
+            fi
+          fi
+          npm publish --ignore-scripts --provenance --access public --tag "${PUBLISH_TAG}"
+
+  publish-docker:
+    name: Publish Docker Image (GHCR)
+    needs: [verify]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set lowercase image repository
+        id: repo
+        run: |
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "image=ghcr.io/${OWNER}/exile-mcp" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build Docker tag list (prerelease-safe)
+        id: tags
+        run: |
+          IMG="${{ steps.repo.outputs.image }}"
+          VER="${{ needs.verify.outputs.version }}"
+          DIST="${{ needs.verify.outputs.npm_dist_tag }}"
+          MINOR="${{ needs.verify.outputs.minor_tag }}"
+          {
+            echo "list<<EOF"
+            echo "${IMG}:${VER}"
+            echo "${IMG}:v${VER}"
+            if [ "${{ needs.verify.outputs.is_prerelease }}" = "true" ]; then
+              echo "${IMG}:${DIST}"
+            else
+              echo "${IMG}:${MINOR}"
+              echo "${IMG}:latest"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Sync version into container context
+        run: node scripts/sync-version.mjs --set "${{ needs.verify.outputs.version }}"
+
+      - name: Build and push multi-arch Docker image (zero-QEMU cross-stage + max GHA cache)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.tags.outputs.list }}
+          labels: |
+            org.opencontainers.image.title=ExileMcp
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.verify.outputs.version }}
+            org.opencontainers.image.licenses=MIT
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  publish-helm:
+    name: Publish Helm Chart (GHCR OCI)
+    needs: [verify]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: azure/setup-helm@v4
+
+      - name: Lint, package with tag version, and push Helm OCI chart
+        env:
+          HELM_REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          VER="${{ needs.verify.outputs.version }}"
+          helm lint charts/exile-mcp
+          helm package charts/exile-mcp --version "${VER}" --app-version "${VER}" --destination /tmp/charts
+          echo "${HELM_REGISTRY_TOKEN}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+          helm push "/tmp/charts/exile-mcp-${VER}.tgz" "oci://ghcr.io/${OWNER}/charts"

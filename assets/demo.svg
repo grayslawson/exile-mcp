@@ -1,0 +1,182 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 420" width="880" height="420" role="img" aria-label="ExileMCP animated terminal demo showing Claude Code setup, Bellman SSP MDP crafting plan, zero-comp meta appraisal, and 25/25 PoE2 1.0 eval">
+  <defs>
+    <linearGradient id="termBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0d1117"/>
+      <stop offset="65%" stop-color="#0f141c"/>
+      <stop offset="100%" stop-color="#0b0e14"/>
+    </linearGradient>
+    <linearGradient id="goldBorder" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e5c172" stop-opacity="0.7"/>
+      <stop offset="50%" stop-color="#c9a255" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#58a6ff" stop-opacity="0.4"/>
+    </linearGradient>
+    <linearGradient id="headerBg" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#161b22"/>
+      <stop offset="100%" stop-color="#131922"/>
+    </linearGradient>
+    <clipPath id="windowClip">
+      <rect x="0" y="0" width="880" height="420" rx="14"/>
+    </clipPath>
+    <style>
+      .mono {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+        font-size: 13.5px;
+      }
+      .title {
+        font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.4px;
+      }
+      .badge {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.6px;
+      }
+      @keyframes k1 { 0%, 2% { opacity: 0; transform: translateY(4px); } 6%, 92% { opacity: 1; transform: translateY(0); } 97%, 100% { opacity: 0; transform: translateY(0); } }
+      @keyframes k2 { 0%, 10% { opacity: 0; transform: translateY(4px); } 14%, 92% { opacity: 1; transform: translateY(0); } 97%, 100% { opacity: 0; transform: translateY(0); } }
+      @keyframes k3 { 0%, 20% { opacity: 0; transform: translateY(4px); } 24%, 92% { opacity: 1; transform: translateY(0); } 97%, 100% { opacity: 0; transform: translateY(0); } }
+      @keyframes k4 { 0%, 28% { opacity: 0; transform: translateY(4px); } 32%, 92% { opacity: 1; transform: translateY(0); } 97%, 100% { opacity: 0; transform: translateY(0); } }
+      @keyframes k5 { 0%, 38% { opacity: 0; transform: translateY(4px); } 42%, 92% { opacity: 1; transform: translateY(0); } 97%, 100% { opacity: 0; transform: translateY(0); } }
+      @keyframes k6 { 0%, 46% { opacity: 0; transform: translateY(4px); } 50%, 92% { opacity: 1; transform: translateY(0); } 97%, 100% { opacity: 0; transform: translateY(0); } }
+      @keyframes k7 { 0%, 56% { opacity: 0; transform: translateY(4px); } 60%, 92% { opacity: 1; transform: translateY(0); } 97%, 100% { opacity: 0; transform: translateY(0); } }
+      @keyframes k8 { 0%, 64% { opacity: 0; transform: translateY(4px); } 68%, 92% { opacity: 1; transform: translateY(0); } 97%, 100% { opacity: 0; transform: translateY(0); } }
+      @keyframes k9 { 0%, 72% { opacity: 0; transform: translateY(4px); } 76%, 92% { opacity: 1; transform: translateY(0); } 97%, 100% { opacity: 0; transform: translateY(0); } }
+      .l1 { animation: k1 12s ease-out -9.5s infinite; }
+      .l2 { animation: k2 12s ease-out -9.5s infinite; }
+      .l3 { animation: k3 12s ease-out -9.5s infinite; }
+      .l4 { animation: k4 12s ease-out -9.5s infinite; }
+      .l5 { animation: k5 12s ease-out -9.5s infinite; }
+      .l6 { animation: k6 12s ease-out -9.5s infinite; }
+      .l7 { animation: k7 12s ease-out -9.5s infinite; }
+      .l8 { animation: k8 12s ease-out -9.5s infinite; }
+      .l9 { animation: k9 12s ease-out -9.5s infinite; }
+      .cursor {
+        animation: blink 1.1s steps(1, end) infinite;
+      }
+      @keyframes blink {
+        0%, 49% { opacity: 1; }
+        50%, 100% { opacity: 0; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .line { opacity: 1; animation: none; }
+        .cursor { opacity: 1; animation: none; }
+      }
+    </style>
+  </defs>
+
+  <g clip-path="url(#windowClip)">
+    <!-- Terminal body -->
+    <rect x="0" y="0" width="880" height="420" fill="url(#termBg)"/>
+
+    <!-- Subtle top gold highlight line -->
+    <rect x="0" y="0" width="880" height="40" fill="url(#headerBg)"/>
+    <line x1="0" y1="40" x2="880" y2="40" stroke="#c9a255" stroke-opacity="0.25" stroke-width="1"/>
+
+    <!-- macOS traffic lights -->
+    <circle cx="24" cy="20" r="6" fill="#ff5f56"/>
+    <circle cx="44" cy="20" r="6" fill="#ffbd2e"/>
+    <circle cx="64" cy="20" r="6" fill="#27c93f"/>
+
+    <!-- Window title -->
+    <text x="440" y="24" text-anchor="middle" fill="#c9d1d9" class="title">exile-mcp — PoE2 1.0 Intelligence CLI &amp; MCP</text>
+
+    <!-- Right status pill -->
+    <rect x="752" y="10" width="110" height="20" rx="10" fill="#c9a255" fill-opacity="0.14" stroke="#c9a255" stroke-opacity="0.45" stroke-width="1"/>
+    <text x="807" y="24" text-anchor="middle" fill="#e5c172" class="badge">NODE 26 · 0 DEPS</text>
+
+    <!-- Subtle corner accents matching banner.svg -->
+    <path d="M 14 390 L 14 406 L 30 406" fill="none" stroke="#c9a255" stroke-opacity="0.45" stroke-width="1.5"/>
+    <path d="M 850 406 L 866 406 L 866 390" fill="none" stroke="#58a6ff" stroke-opacity="0.4" stroke-width="1.5"/>
+
+    <!-- Command 1 -->
+    <g class="line l1">
+      <text x="26" y="76" class="mono">
+        <tspan fill="#c9a255" font-weight="700">$</tspan>
+        <tspan fill="#58a6ff"> npx -y exile-mcp@latest init --claude</tspan>
+      </text>
+    </g>
+    <g class="line l2">
+      <rect x="26" y="88" width="828" height="30" rx="6" fill="#3fb950" fill-opacity="0.08" stroke="#3fb950" stroke-opacity="0.22" stroke-width="1"/>
+      <text x="38" y="108" class="mono">
+        <tspan fill="#3fb950" font-weight="700">✓</tspan>
+        <tspan fill="#e6edf3"> Installed </tspan>
+        <tspan fill="#d29922" font-weight="700">29 MCP tools</tspan>
+        <tspan fill="#8b949e">, </tspan>
+        <tspan fill="#d29922" font-weight="700">7 resources</tspan>
+        <tspan fill="#8b949e">, </tspan>
+        <tspan fill="#d29922" font-weight="700">6 prompts</tspan>
+        <tspan fill="#8b949e">, </tspan>
+        <tspan fill="#d29922" font-weight="700">6 skills</tspan>
+      </text>
+    </g>
+
+    <!-- Command 2 -->
+    <g class="line l3">
+      <text x="26" y="152" class="mono">
+        <tspan fill="#c9a255" font-weight="700">$</tspan>
+        <tspan fill="#58a6ff"> exile-mcp craft plan --base "Breach Ring" --ilvl 82 --targets "T1 Life,T1 Fire Res"</tspan>
+      </text>
+    </g>
+    <g class="line l4">
+      <rect x="26" y="164" width="828" height="30" rx="6" fill="#d29922" fill-opacity="0.08" stroke="#c9a255" stroke-opacity="0.26" stroke-width="1"/>
+      <text x="38" y="184" class="mono">
+        <tspan fill="#c9a255" font-weight="700">Bellman SSP MDP:</tspan>
+        <tspan fill="#3fb950" font-weight="700"> 109.42 ex EV</tspan>
+        <tspan fill="#e6edf3"> (</tspan>
+        <tspan fill="#d29922" font-weight="700">31.6× cheaper</tspan>
+        <tspan fill="#8b949e"> than 3,459.50 ex naive slam)</tspan>
+      </text>
+    </g>
+
+    <!-- Command 3 -->
+    <g class="line l5">
+      <text x="26" y="228" class="mono">
+        <tspan fill="#c9a255" font-weight="700">$</tspan>
+        <tspan fill="#58a6ff"> exile-mcp eval --pricing</tspan>
+      </text>
+    </g>
+    <g class="line l6">
+      <rect x="26" y="240" width="828" height="30" rx="6" fill="#58a6ff" fill-opacity="0.07" stroke="#58a6ff" stroke-opacity="0.22" stroke-width="1"/>
+      <text x="38" y="260" class="mono">
+        <tspan fill="#c9a255" font-weight="700">Pricing Backtest (16 PoE2 1.0 items):</tspan>
+        <tspan fill="#3fb950" font-weight="700"> 100% overlap</tspan>
+        <tspan fill="#8b949e"> · </tspan>
+        <tspan fill="#d29922" font-weight="700">0.982 Spearman</tspan>
+        <tspan fill="#8b949e"> · </tspan>
+        <tspan fill="#e6edf3">18.8% MdAPE</tspan>
+      </text>
+    </g>
+
+    <!-- Command 4 -->
+    <g class="line l7">
+      <text x="26" y="304" class="mono">
+        <tspan fill="#c9a255" font-weight="700">$</tspan>
+        <tspan fill="#58a6ff"> exile-mcp eval</tspan>
+      </text>
+    </g>
+    <g class="line l8">
+      <rect x="26" y="316" width="828" height="32" rx="6" fill="#3fb950" fill-opacity="0.11" stroke="#3fb950" stroke-opacity="0.35" stroke-width="1"/>
+      <text x="38" y="337" class="mono">
+        <tspan fill="#3fb950" font-weight="700">24/24 real-world PoE2 1.0 checks PASSED</tspan>
+        <tspan fill="#8b949e"> · </tspan>
+        <tspan fill="#e6edf3">0 hallucinations</tspan>
+        <tspan fill="#8b949e"> · </tspan>
+        <tspan fill="#d29922" font-weight="700">&lt;1ms</tspan>
+      </text>
+    </g>
+
+    <!-- Ready prompt + blinking cursor -->
+    <g class="line l9">
+      <text x="26" y="384" class="mono">
+        <tspan fill="#c9a255" font-weight="700">$</tspan>
+        <tspan fill="#8b949e"> ready · MIT licensed · offline mod pools loaded</tspan>
+      </text>
+      <rect x="434" y="371" width="8" height="16" rx="1.5" fill="#c9a255" class="cursor"/>
+    </g>
+  </g>
+
+  <!-- Outer subtle gold border -->
+  <rect x="0.75" y="0.75" width="878.5" height="418.5" rx="13.5" fill="none" stroke="url(#goldBorder)" stroke-width="1.5"/>
+</svg>

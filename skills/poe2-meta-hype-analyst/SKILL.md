@@ -1,0 +1,26 @@
+---
+name: poe2-meta-hype-analyst
+description: Scan community PoE2 1.0 breakout signals from live YouTube creator feeds, 1.0 build guides, Reddit, and optional local transcripts, then verify hype against live poe.ninja ascendancy shares, poe2scout prices, and PoB2 dewatering audits.
+---
+
+# PoE2 Meta & Hype Analyst
+
+Separate genuine breakout builds and items from PoB-warrior hype by pairing community signals with live ladder and economy verification.
+
+## Core Workflow
+
+1. **Gather Community & Creator Signals**:
+   - Call `poe2_creator_pulse` to live-scan 52+ verified PoE2 YouTube creators (plus any custom channels/RSS feeds) for views/hr breakout velocity, 1.0 builds, and bait/nerf warnings.
+   - Call `poe2_build_guides` to extract live 1.0 `pobb.in`, Mobalytics, Maxroll, and `poe.ninja` build guide links directly from recent creator videos.
+   - Call `poe2_hype_scan` with `query` (skill, unique, or ascendancy) to fuse Reddit PoE2 chatter, live creator feeds, and optional local `transcript_dir`.
+   - Call `poe2_creators_manage` (`list`, `discover`, `add`, `remove`) whenever the user wants to find untracked 1.0 creators or add/remove their own YouTube channels or RSS feeds.
+   - Extract the claimed core uniques, keystones, ascendancies, and any PoB links (`pobb.in/...`).
+
+2. **Cross-Check Against Live Meta & Prices**:
+   - Call `poe2_meta_live` to inspect live `poe.ninja` ascendancy shares and check whether ladder adoption matches the narrative.
+   - Call `poe2_prices_live` to check live `poe2scout` currency/unique pricing for price spikes or supply squeezes.
+   - Call `poe2_trade_url` to build instant Trade2 search links for the highlighted uniques or crafting bases.
+
+3. **Audit Any Shared PoB2**:
+   - When a hyped guide includes a `pobb.in` URL or PoB2 code, call `poe2_pob_audit` to strip inflated config checkboxes (non-boss target, Shock > 20%, fake charges) and report real `dewatered_dps`, EHP, and resistance gaps.
+   - Run `poe2_check_copy` before publishing any meta report or alert.

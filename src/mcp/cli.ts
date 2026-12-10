@@ -1,0 +1,1130 @@
+#!/usr/bin/env node
+import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import http from "node:http";
+import readline from "node:readline";
+import { fileURLToPath } from "node:url";
+import { adviseMidCraft } from "../crafting/midcraft.js";
+import { computeCraftPlan } from "../crafting/mdp.js";
+import { computeCraftOdds } from "../crafting/odds.js";
+import { parsePoe2Item } from "../crafting/parser.js";
+import { computeIlvlSweetspot } from "../crafting/sweetspot.js";
+import { listBundledModPoolClasses, resolveBundledModPool } from "../data/pools.js";
+import { scanCurrencyArbitrage, type CurrencyPairQuote } from "../economy/arbitrage.js";
+import { runPricingBacktest, suggestCalibrationMultipliers } from "../economy/calibration.js";
+import { planCommanderDispatch } from "../economy/commanders.js";
+import { pricePoe2Item, type LeaguePricingStage } from "../economy/pricing.js";
+import { computeBossEv, rankFarmingStrategies } from "../economy/strategies.js";
+import { runExileMcpEval } from "../eval/bench.js";
+import { explainMechanic, searchKnowledge } from "../knowledge/search.js";
+import {
+  addCustomCreator,
+  discoverNewCreators,
+  fetchBuildGuides,
+  fetchCreatorPulse,
+  loadCreatorsRegistry,
+  removeCustomCreator,
+} from "../meta/creators.js";
+import {
+  fetchPobImportCode,
+  fetchPoe2ScoutPrices,
+  fetchPoeNinjaMeta,
+  fetchRedditPoe2Signals,
+  scanTranscriptDir,
+} from "../meta/fetchers.js";
+import { auditPobBuild, comparePobBuilds } from "../pob/audit.js";
+import { parsePobBuild } from "../pob/parser.js";
+import { planBudgetTiers } from "../pob/roadmap.js";
+import { solveResistAndAttrGaps } from "../pob/runes.js";
+import { solveSpiritKnapsack } from "../pob/spirit.js";
+import { rankSupportGems } from "../pob/supports.js";
+import { compilePoe2Regex } from "../regex/compiler.js";
+import { buildTrade2ExchangeUrl, buildTrade2SearchUrl } from "../trade/url.js";
+import { runInit } from "./init.js";
+import { checkForUpdate, DEFAULT_CHECKSUMS_ASSET_URL, updateModPoolData } from "./upgrade.js";
+import { ExileMcpToolError, executeExileMcpTool, getOpenApiSpec } from "../adapters/index.js";
+import {
+  createExileMcpMcpHandler,
+  EXILE_MCP_PROMPTS,
+  EXILE_MCP_RESOURCES,
+  EXILE_MCP_TOOLS,
+  EXILE_MCP_VERSION,
+  type JsonRpcRequest,
+} from "./server.js";
+
+const MAX_HTTP_BODY_BYTES = 2 * 1024 * 1024; // 2 MiB
+
+interface ParsedArgs {
+  positionals: string[];
+  flags: Map<string, string | boolean>;
+}
+
+function parseCliArgs(argv: readonly string[]): ParsedArgs {
+  const positionals: string[] = [];
+  const flags = new Map<string, string | boolean>();
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    if (a === "--") {
+      positionals.push(...argv.slice(i + 1));
+      break;
+    }
+    if (a.startsWith("--")) {
+      const eq = a.indexOf("=");
+      if (eq !== -1) {
+        flags.set(a.slice(2, eq), a.slice(eq + 1));
+      } else {
+        const key = a.slice(2);
+        const next = argv[i + 1];
+        if (next !== undefined && !next.startsWith("-") && !["mcp", "craft", "pob", "regex", "trade", "econ", "meta", "hype", "knowledge", "eval", "doctor", "init"].includes(next)) {
+          // Only consume value flags known to accept arguments if not boolean-only
+          if (
+            [
+              "claude",
+              "claude-desktop",
+              "hermes",
+              "openclaw",
+              "cursor",
+              "vscode",
+              "windsurf",
+              "codex",
+              "antigravity",
+              "opencode",
+              "all",
+              "global",
+              "http",
+              "json",
+              "help",
+              "version",
+              "avoid-hazards",
+              "delirious",
+              "corrupted",
+              "fractured",
+            ].includes(key)
+          ) {
+            flags.set(key, true);
+          } else {
+            flags.set(key, next);
+            i++;
+          }
+        } else {
+          flags.set(key, true);
+        }
+      }
+    } else if (a === "-h") {
+      flags.set("help", true);
+    } else if (a === "-v") {
+      flags.set("version", true);
+    } else {
+      positionals.push(a);
+    }
+  }
+  return { positionals, flags };
+}
+
+function strFlag(flags: Map<string, string | boolean>, ...keys: string[]): string | undefined {
+  for (const k of keys) {
+    const v = flags.get(k);
+    if (typeof v === "string" && v.trim()) return v.trim();
+  }
+  return undefined;
+}
+
+function numFlag(flags: Map<string, string | boolean>, ...keys: string[]): number | undefined {
+  const s = strFlag(flags, ...keys);
+  if (s === undefined) return undefined;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+function boolFlag(flags: Map<string, string | boolean>, ...keys: string[]): boolean {
+  return keys.some((k) => flags.get(k) === true || flags.get(k) === "true");
+}
+
+function listFlag(flags: Map<string, string | boolean>, ...keys: string[]): string[] {
+  const s = strFlag(flags, ...keys);
+  if (!s) return [];
+  return s.split(",").map((x) => x.trim()).filter(Boolean);
+}
+
+function readTextOrFile(input: string): string {
+  if (input.startsWith("@")) {
+    const filePath = input.slice(1);
+    return readFileSync(filePath, "utf8");
+  }
+  if (existsSync(input) && !input.includes("\n") && input.length < 260) {
+    try {
+      return readFileSync(input, "utf8");
+    } catch {
+      return input;
+    }
+  }
+  return input;
+}
+
+async function resolvePobOrFile(input: string): Promise<string> {
+  const trimmed = input.trim();
+  if (/^https?:\/\//i.test(trimmed)) {
+    const res = await fetchPobImportCode(trimmed);
+    return res.code;
+  }
+  return readTextOrFile(trimmed);
+}
+
+function parseLeagueMode(mode?: string): "sc" | "hc" | "ssf" | "hcssf" | undefined {
+  if (!mode) return undefined;
+  const m = mode.trim().toLowerCase();
+  if (m === "sc" || m === "hc" || m === "ssf" || m === "hcssf") return m;
+  return undefined;
+}
+
+function parseRarity(rarity?: string): "normal" | "magic" | "rare" | "unique" | "nonunique" | undefined {
+  if (!rarity) return undefined;
+  const r = rarity.trim().toLowerCase();
+  if (r === "normal" || r === "magic" || r === "rare" || r === "unique" || r === "nonunique") return r;
+  return undefined;
+}
+
+function sha256Buffer(value: string): Buffer {
+  return crypto.createHash("sha256").update(value, "utf8").digest();
+}
+
+export function verifyBearerToken(authHeader: string | undefined, expectedToken: string): boolean {
+  if (!authHeader) return false;
+  const m = authHeader.match(/^Bearer\s+(.+)$/i);
+  if (!m) return false;
+  const provided = sha256Buffer(m[1]!.trim());
+  const expected = sha256Buffer(expectedToken);
+  return crypto.timingSafeEqual(provided, expected);
+}
+
+function setCorsHeaders(res: http.ServerResponse, sessionId?: string, mcpMethod?: string, mcpName?: string): void {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+  res.setHeader(
+    "Access-Control-Allow-Headers",
+    "Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version, Mcp-Method, Mcp-Name",
+  );
+  res.setHeader(
+    "Access-Control-Expose-Headers",
+    "Mcp-Session-Id, Mcp-Protocol-Version, Mcp-Method, Mcp-Name",
+  );
+  res.setHeader("Mcp-Protocol-Version", "2026-07-28");
+  if (sessionId) res.setHeader("Mcp-Session-Id", sessionId);
+  if (mcpMethod) res.setHeader("Mcp-Method", mcpMethod);
+  if (mcpName) res.setHeader("Mcp-Name", mcpName);
+}
+
+async function readBodyWithLimit(req: http.IncomingMessage, res: http.ServerResponse): Promise<Buffer | null> {
+  const declaredLen = Number(req.headers["content-length"] ?? 0);
+  if (Number.isFinite(declaredLen) && declaredLen > MAX_HTTP_BODY_BYTES) {
+    res.writeHead(413, { "content-type": "application/json", connection: "close" });
+    res.end(JSON.stringify({ error: "Payload Too Large (max 2 MiB)" }));
+    req.resume();
+    return null;
+  }
+
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+  for await (const chunk of req) {
+    const buf = chunk as Buffer;
+    totalBytes += buf.length;
+    if (totalBytes > MAX_HTTP_BODY_BYTES) {
+      res.writeHead(413, { "content-type": "application/json", connection: "close" });
+      res.end(JSON.stringify({ error: "Payload Too Large (max 2 MiB)" }));
+      req.resume();
+      return null;
+    }
+    chunks.push(buf);
+  }
+  return Buffer.concat(chunks);
+}
+
+function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
+  res.writeHead(status, { "content-type": "application/json" });
+  res.end(JSON.stringify(body));
+}
+
+export function createExileMcpHttpServer(opts: { token?: string; dataPath?: string; patch?: string; defaultLeague?: string } = {}) {
+  const serverOpts = {
+    dataPath: opts.dataPath,
+    patch: opts.patch,
+    defaultLeague: opts.defaultLeague,
+  };
+  const handle = createExileMcpMcpHandler(serverOpts);
+  const token = opts.token?.trim() || process.env.EXILE_MCP_TOKEN?.trim() || "";
+  const knownToolNames = new Set<string>(EXILE_MCP_TOOLS.map((t) => t.name));
+
+  return http.createServer(async (req, res) => {
+    const urlPath = (req.url ?? "/").split("?")[0] ?? "/";
+    const incomingSession = typeof req.headers["mcp-session-id"] === "string" ? req.headers["mcp-session-id"] : undefined;
+    const sessionId = incomingSession || crypto.randomUUID();
+
+    setCorsHeaders(res, urlPath === "/mcp" ? sessionId : undefined);
+
+    if (req.method === "OPTIONS") {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+
+    if (req.method === "GET" && urlPath === "/health") {
+      sendJson(res, 200, { ok: true, service: "exile-mcp", version: EXILE_MCP_VERSION });
+      return;
+    }
+
+    if (req.method === "GET" && urlPath === "/openapi.json") {
+      const host = typeof req.headers.host === "string" && req.headers.host.trim() ? req.headers.host.trim() : "localhost:8091";
+      const forwardedProto = req.headers["x-forwarded-proto"];
+      const proto = typeof forwardedProto === "string" && forwardedProto.split(",")[0]?.trim() === "https" ? "https" : "http";
+      sendJson(res, 200, getOpenApiSpec(`${proto}://${host}`));
+      return;
+    }
+
+    const isMcpRoute = urlPath === "/mcp";
+    const isRestToolRoute = urlPath.startsWith("/api/tools/");
+    if (!isMcpRoute && !isRestToolRoute) {
+      sendJson(res, 404, { error: "not found" });
+      return;
+    }
+
+    if (token && !verifyBearerToken(req.headers.authorization, token)) {
+      res.writeHead(401, { "content-type": "application/json", "WWW-Authenticate": "Bearer" });
+      res.end(JSON.stringify({ error: "Unauthorized" }));
+      return;
+    }
+
+    if (isRestToolRoute) {
+      const toolName = decodeURIComponent(urlPath.slice("/api/tools/".length));
+      if (!toolName || toolName.includes("/")) {
+        sendJson(res, 404, { error: "not found" });
+        return;
+      }
+      if (req.method !== "POST") {
+        sendJson(res, 405, { error: "Method Not Allowed" });
+        return;
+      }
+      if (!knownToolNames.has(toolName)) {
+        sendJson(res, 404, { error: `Unknown tool: ${toolName}` });
+        return;
+      }
+
+      const rawBuf = await readBodyWithLimit(req, res);
+      if (!rawBuf) return;
+
+      try {
+        const rawText = rawBuf.toString("utf8").trim();
+        const parsed = rawText ? (JSON.parse(rawText) as unknown) : {};
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          sendJson(res, 400, { error: "Request body must be a JSON object" });
+          return;
+        }
+        const out = await executeExileMcpTool(toolName, parsed as Record<string, unknown>, serverOpts);
+        sendJson(res, 200, out);
+      } catch (err) {
+        const status = err instanceof ExileMcpToolError ? err.statusCode : 400;
+        sendJson(res, status, { error: err instanceof Error ? err.message : "bad request" });
+      }
+      return;
+    }
+
+    if (req.method === "DELETE") {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+
+    if (req.method !== "POST") {
+      sendJson(res, 405, { error: "Method Not Allowed" });
+      return;
+    }
+
+    const rawBuf = await readBodyWithLimit(req, res);
+    if (!rawBuf) return;
+
+    try {
+      const payload = JSON.parse(rawBuf.toString("utf8")) as JsonRpcRequest;
+      const out = await handle(payload);
+      if (!out) {
+        res.writeHead(202);
+        res.end();
+        return;
+      }
+      sendJson(res, 200, out);
+    } catch (err) {
+      sendJson(res, 400, { error: err instanceof Error ? err.message : "bad json" });
+    }
+  });
+}
+
+function startStdioServer(opts: { dataPath?: string; patch?: string; defaultLeague?: string } = {}): void {
+  const handle = createExileMcpMcpHandler(opts);
+  const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+  rl.on("line", async (line) => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+    try {
+      const req = JSON.parse(trimmed) as JsonRpcRequest;
+      const res = await handle(req);
+      if (res) process.stdout.write(`${JSON.stringify(res)}\n`);
+    } catch (err) {
+      process.stdout.write(
+        `${JSON.stringify({
+          jsonrpc: "2.0",
+          id: null,
+          error: { code: -32700, message: err instanceof Error ? err.message : "Parse error" },
+        })}\n`,
+      );
+    }
+  });
+}
+
+function printOutput(data: unknown, asJson: boolean, humanLines?: string[]): void {
+  if (asJson || !humanLines) {
+    process.stdout.write(`${JSON.stringify(data, null, 2)}\n`);
+    return;
+  }
+  process.stdout.write(`${humanLines.join("\n")}\n`);
+}
+
+function printHelp(): void {
+  process.stdout.write(`exile-mcp v${EXILE_MCP_VERSION} — Path of Exile 2 (1.0) Genius MCP Server & CLI
+
+Usage:
+  exile-mcp                                  Start MCP stdio server (default)
+  exile-mcp mcp [--http] [--port=8091] [--token=...]
+  exile-mcp --http [--port=8091] [--token=...]
+
+Shell CLI Subcommands (add --json for machine-readable output):
+  exile-mcp craft odds --base <base> --ilvl <n> --target <mod> [--lever exalt] [--omen <omen>]
+  exile-mcp craft sweetspot --base <base> --targets <a,b> [--lever exalt]
+  exile-mcp craft plan --base <base> --ilvl <n> --targets <a,b> [--buy <ex>] [--sims <n>] [--essences] [--forgemarks]
+  exile-mcp craft next --item <text|@file> --targets <a,b> [--base <base>] [--buy <ex>]
+
+  exile-mcp pob parse <code|xml|pobb.in|poe.ninja|maxroll|@file>
+  exile-mcp pob audit <code|xml|pobb.in|poe.ninja|maxroll|@file>
+  exile-mcp pob compare <codeA> <codeB>
+  exile-mcp pob spirit --max <n> [--objective balanced|dps|ehp]
+  exile-mcp pob runes --fire <n> --cold <n> --lightning <n> --chaos <n> [--sockets 8]
+  exile-mcp pob supports <code|xml|pobb.in|poe.ninja|maxroll|@file> [--top 10]
+  exile-mcp pob roadmap [--code <code|xml|pobb.in>] [--fire <n> --cold <n> --lightning <n> --chaos <n>]
+
+  exile-mcp regex compile [--domain waystone] [--avoid-hazards] [--archetypes es_ci,crit] [--max-chars 50|250]
+  exile-mcp trade url [--base <base>] [--unique <name>] [--category <cat>] [--rarity <r>] [--min-ilvl <n>] [--max-price <p>]
+  exile-mcp trade exchange --want <div,chaos> --have <ex> [--min-stock <n>]
+
+  exile-mcp econ arbitrage [--quotes <json|@file>] [--min-spread 1.5]
+  exile-mcp econ commander --tier <1..16> [--mods <n>] [--cost <ex>] [--tablets <n>] [--hazards]
+  exile-mcp econ price --item <text|@file> [--stage day1_3|week1_2|mid_late] [--div-rate <ex>]
+  exile-mcp econ boss-ev
+  exile-mcp econ farm [--stage league_start|mid|endgame] [--budget low|mid|high]
+  exile-mcp econ prices [--league <name>] [--category <cat>]
+
+  exile-mcp meta live [--league <name>] [--mode sc|hc|ssf]
+  exile-mcp hype scan [--transcripts <dir>] [--query <text>] [--limit 10]
+  exile-mcp creators list|pulse|discover|add|remove [options]
+  exile-mcp guides search [--query <text>] [--ascendancy <name>] [--pob-only] [--limit 10]
+  exile-mcp knowledge search <query> [--category <cat>]
+  exile-mcp knowledge explain <topic>
+
+  exile-mcp init [--claude|--claude-desktop|--hermes|--openclaw|--cursor|--vscode|--windsurf|--codex|--antigravity|--opencode|--all] [--dir <path>] [--global] [--pin]
+  exile-mcp upgrade [--check] [--refresh-skills] [--json]
+  exile-mcp update-data [--url <https://...>] [--json]
+  exile-mcp eval [--pricing] [--json]        Run 25-check PoE2 1.0 conformance & pricing backtest suite
+  exile-mcp doctor [--check-updates] [--json] Verify Node 24+ (LTS 26), mod pools, 29 tools, 7 resources, 6 prompts
+  exile-mcp --version | --help
+`);
+}
+
+function needBundledPool(base: string, dataPath?: string) {
+  const pool = resolveBundledModPool(base, dataPath);
+  if (!pool) {
+    const avail = listBundledModPoolClasses(dataPath).join(", ");
+    throw new Error(`No bundled mod pool found for "${base}". Available classes: ${avail || "none"}.`);
+  }
+  return pool;
+}
+
+export async function runCli(argv: readonly string[] = process.argv.slice(2)): Promise<number> {
+  const { positionals, flags } = parseCliArgs(argv);
+  const asJson = boolFlag(flags, "json");
+  const dataPath = strFlag(flags, "data-path");
+  const defaultLeague = strFlag(flags, "league");
+
+  if (boolFlag(flags, "version")) {
+    printOutput({ name: "exile-mcp", version: EXILE_MCP_VERSION }, asJson, [`exile-mcp v${EXILE_MCP_VERSION}`]);
+    return 0;
+  }
+
+  if (boolFlag(flags, "help") || positionals[0] === "help") {
+    printHelp();
+    return 0;
+  }
+
+  const cmd = positionals[0];
+  const sub = positionals[1];
+
+  // Default or `mcp`: stdio or Streamable HTTP MCP server
+  if (!cmd || cmd === "mcp") {
+    if (boolFlag(flags, "http")) {
+      const port = numFlag(flags, "port") ?? Number(process.env.EXILE_MCP_PORT || 8091);
+      const token = strFlag(flags, "token");
+      const server = createExileMcpHttpServer({ token, dataPath, defaultLeague });
+      server.listen(port, "0.0.0.0", () => {
+        console.error(
+          `exile-mcp HTTP server v${EXILE_MCP_VERSION} listening on http://0.0.0.0:${port} (MCP: /mcp, OpenAPI: /openapi.json, REST: /api/tools/:name)`,
+        );
+      });
+      return 0;
+    }
+    startStdioServer({ dataPath, defaultLeague });
+    return 0;
+  }
+
+  if (cmd === "init") {
+    const res = runInit({
+      dir: strFlag(flags, "dir"),
+      global: boolFlag(flags, "global"),
+      pinVersion: boolFlag(flags, "pin"),
+      claude: boolFlag(flags, "claude"),
+      claudeDesktop: boolFlag(flags, "claude-desktop"),
+      hermes: boolFlag(flags, "hermes"),
+      openclaw: boolFlag(flags, "openclaw"),
+      cursor: boolFlag(flags, "cursor"),
+      vscode: boolFlag(flags, "vscode"),
+      windsurf: boolFlag(flags, "windsurf"),
+      codex: boolFlag(flags, "codex"),
+      antigravity: boolFlag(flags, "antigravity"),
+      opencode: boolFlag(flags, "opencode"),
+      all: boolFlag(flags, "all"),
+    });
+    printOutput(res, asJson, [
+      `exile-mcp init complete for [${res.targets.join(", ")}] in ${res.targetDir}`,
+      `  written: ${res.written.length}`,
+      `  unchanged: ${res.unchanged.length}`,
+      ...res.written.map((f) => `  + ${f}`),
+    ]);
+    return 0;
+  }
+
+  if (cmd === "upgrade") {
+    const checkOnly = boolFlag(flags, "check");
+    const refreshSkills = boolFlag(flags, "refresh-skills");
+    const status = await checkForUpdate({ currentVersion: EXILE_MCP_VERSION, bypassCache: true });
+
+    let installedGlobal = false;
+    if (!checkOnly && status.installMethod === "npm-global" && status.updateAvailable) {
+      const res = spawnSync("npm", ["install", "-g", "exile-mcp@latest"], { stdio: asJson ? "ignore" : "inherit" });
+      installedGlobal = res.status === 0;
+    }
+
+    const refreshed = refreshSkills
+      ? runInit({
+          dir: strFlag(flags, "dir"),
+          global: boolFlag(flags, "global"),
+          pinVersion: boolFlag(flags, "pin"),
+          all: true,
+        })
+      : null;
+
+    const payload = { ...status, installedGlobal, refreshed };
+    printOutput(payload, asJson, [
+      `exile-mcp upgrade (current: v${status.currentVersion}, latest: ${status.latestVersion ? `v${status.latestVersion}` : "unknown"} via ${status.source})`,
+      `  Install method: ${status.installMethod}`,
+      status.updateAvailable
+        ? `  Update available! Run: ${status.upgradeCommand}`
+        : status.latestVersion
+          ? `  Up to date.`
+          : `  ${status.note ?? "Unable to check registry."}`,
+      ...(installedGlobal ? [`  Installed exile-mcp@latest globally via npm.`] : []),
+      ...(refreshed ? [`  Refreshed skills/configs (${refreshed.written.length} updated, ${refreshed.unchanged.length} unchanged).`] : []),
+    ]);
+    return 0;
+  }
+
+  if (cmd === "update-data") {
+    const customUrl = strFlag(flags, "url");
+    const res = await updateModPoolData({
+      url: customUrl,
+      expectedSha256: strFlag(flags, "sha256"),
+      checksumsUrl: strFlag(flags, "checksums-url"),
+      targetPath: strFlag(flags, "target"),
+    });
+    printOutput(res, asJson, res.ok
+      ? [
+          `exile-mcp update-data complete -> ${res.targetPath}`,
+          `  Downloaded: ${(res.bytes / 1024).toFixed(1)} KB from ${res.sourceUrl}`,
+          `  SHA-256: ${res.sha256 ?? "n/a"} (${res.checksumVerified ? "verified against SHA256SUMS.txt" : "unverified"})`,
+          `  Validated: ${res.validation.stats.classes} classes, ${res.validation.stats.tiers} tiers, ${res.validation.stats.bases} bases`,
+          ...(res.diff
+            ? [`  Diff: +${res.diff.addedClasses.length}/-${res.diff.removedClasses.length} classes, +${res.diff.addedBases.length}/-${res.diff.removedBases.length} bases`]
+            : []),
+        ]
+      : [`exile-mcp update-data FAILED: ${res.error ?? "unknown error"}`]);
+    return res.ok ? 0 : 1;
+  }
+
+  if (cmd === "doctor") {
+    const nodeMajor = Number(process.versions.node.split(".")[0]);
+    const poolClasses = listBundledModPoolClasses(dataPath);
+    const updateInfo = boolFlag(flags, "check-updates")
+      ? await checkForUpdate({ currentVersion: EXILE_MCP_VERSION })
+      : null;
+    const report = {
+      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length === 29 && EXILE_MCP_RESOURCES.length === 7 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0,
+      version: EXILE_MCP_VERSION,
+      node: process.version,
+      nodeOk: nodeMajor >= 24,
+      recommendedNode: "26 (Active LTS)",
+      bundledModPools: poolClasses.length,
+      poolClasses,
+      tools: EXILE_MCP_TOOLS.length,
+      resources: EXILE_MCP_RESOURCES.length,
+      prompts: EXILE_MCP_PROMPTS.length,
+      ...(updateInfo ? { update: updateInfo } : {}),
+    };
+    printOutput(report, asJson, [
+      `exile-mcp doctor v${EXILE_MCP_VERSION}`,
+      `  Node.js: ${report.node} (${report.nodeOk ? "OK — LTS 26 recommended" : "REQUIRE >=24"})`,
+      `  Bundled mod pools: ${report.bundledModPools} classes (${poolClasses.join(", ")})`,
+      `  MCP Tools: ${report.tools} (expected 29)`,
+      `  MCP Resources: ${report.resources} (expected 7, incl. 2 MCP App UI cards)`,
+      `  MCP Prompts: ${report.prompts} (expected 6)`,
+      ...(updateInfo
+        ? [
+            `  Updates: ${
+              updateInfo.updateAvailable
+                ? `v${updateInfo.latestVersion} available (${updateInfo.upgradeCommand})`
+                : updateInfo.latestVersion
+                  ? `up to date (v${updateInfo.latestVersion})`
+                  : updateInfo.note ?? "unavailable"
+            }`,
+          ]
+        : []),
+      `  Status: ${report.ok ? "HEALTHY" : "CHECK WARNINGS"}`,
+    ]);
+    return report.ok ? 0 : 1;
+  }
+
+  if (cmd === "eval") {
+    if (boolFlag(flags, "pricing")) {
+      const report = runPricingBacktest({ dataPath });
+      const rec = suggestCalibrationMultipliers(report);
+      printOutput({ report, recommendation: rec }, asJson, [
+        `exile-mcp pricing backtest (${report.fixtureCount} PoE2 1.0 fixtures)`,
+        `  Strict overlap rate: ${(report.strictOverlapRate * 100).toFixed(1)}% | Range hit rate: ${(report.rangeHitRate * 100).toFixed(1)}%`,
+        `  Spearman rank correlation: ${report.tierOrderSpearman.toFixed(4)}`,
+        `  MdAPE: ${(report.medianAbsPctError * 100).toFixed(1)}% | MAPE: ${(report.meanAbsPctError * 100).toFixed(1)}% | Log10 RMSE: ${report.logRatioRmsError.toFixed(4)}`,
+        `  Calibration status: ${rec.summary}`,
+      ]);
+      return report.strictOverlapRate >= 0.8 && report.tierOrderSpearman >= 0.9 ? 0 : 1;
+    }
+    const result = runExileMcpEval({ dataPath });
+    printOutput(result, asJson, [
+      `exile-mcp eval: ${result.passed}/${result.total} passed (${result.failed} failed)`,
+      ...result.results.map((r) => `  [${r.pass ? "PASS" : "FAIL"}] ${r.name} (${r.id}): ${r.detail}`),
+    ]);
+    return result.failed > 0 ? 1 : 0;
+  }
+
+  if (cmd === "craft") {
+    if (sub === "odds") {
+      const base = strFlag(flags, "base") ?? positionals[2] ?? "Rings";
+      const pool = needBundledPool(base, dataPath);
+      const ilvl = numFlag(flags, "ilvl") ?? 82;
+      const target = strFlag(flags, "target") ?? positionals[3] ?? "T1 maximum Life";
+      const out = computeCraftOdds({
+        pool,
+        ilvl,
+        target,
+        lever: strFlag(flags, "lever"),
+        omen: strFlag(flags, "omen"),
+      });
+      printOutput(out, asJson, [
+        `${out.base} ilvl ${out.ilvl} (${out.lever}${out.omen ? ` + ${out.omen}` : ""})`,
+        `  Hit odds: ${(out.hitProbability * 100).toFixed(2)}% (~${out.expectedAttempts ?? "∞"} attempts)`,
+        `  Weight: ${out.targetWeight} / ${out.totalPoolWeight} (${out.eligibleTierCount} eligible tiers)`,
+      ]);
+      return 0;
+    }
+    if (sub === "sweetspot") {
+      const base = strFlag(flags, "base") ?? positionals[2] ?? "Rings";
+      const pool = needBundledPool(base, dataPath);
+      const targets = listFlag(flags, "targets", "target");
+      const out = computeIlvlSweetspot({
+        pool,
+        targets: targets.length ? targets : ["T1 maximum Life"],
+        lever: strFlag(flags, "lever"),
+      });
+      printOutput(out, asJson, [
+        `${out.base} ilvl sweetspot (${out.lever}) for [${out.targets.join(", ")}]`,
+        `  Best ilvl: ${out.bestIlvl} (${(out.bestHitProbability * 100).toFixed(3)}%) vs ilvl 82 (${(out.ilvl82HitProbability * 100).toFixed(3)}%)`,
+        `  Dilution ratio: ${out.dilutionRatio}x`,
+      ]);
+      return 0;
+    }
+    if (sub === "plan") {
+      const base = strFlag(flags, "base") ?? positionals[2] ?? "Rings";
+      const pool = needBundledPool(base, dataPath);
+      const ilvl = numFlag(flags, "ilvl") ?? 82;
+      const targets = listFlag(flags, "targets", "target");
+      const out = computeCraftPlan({
+        pool,
+        ilvl,
+        targets: targets.length ? targets : ["T1 maximum Life"],
+        buy_exalted: numFlag(flags, "buy", "buy-exalted") ?? null,
+        sims: numFlag(flags, "sims"),
+        includeEssences: boolFlag(flags, "essences"),
+        includeForgemarks: boolFlag(flags, "forgemarks"),
+      });
+      printOutput(out, asJson, [
+        `Craft Plan (${out.solver ?? "ssp_mdp"}): ${out.base} ilvl ${out.ilvl} -> [${out.targets.join(", ")}]`,
+        `  Verdict: ${out.trade_vs_craft} | Expected: ${out.expected_cost_exalted} ex | p50: ${out.p50_exalted} ex | p80: ${out.p80_exalted} ex | p95: ${out.p95_exalted} ex`,
+        `  Bailout: ${out.bailout_exalted} ex${out.mechanics_used?.length ? ` | Mechanics: ${out.mechanics_used.join(", ")}` : ""}`,
+        ...out.steps.map((s) => `  ${s.step}. ${s.action} (~${s.cost_exalted} ex, ${(s.hit_prob * 100).toFixed(1)}%) — ${s.notes}`),
+        ...(out.provisional_notes ?? []).map((n) => `  [Provisional] ${n}`),
+      ]);
+      return 0;
+    }
+    if (sub === "next") {
+      const rawItem = strFlag(flags, "item", "file") ?? positionals[2] ?? "";
+      if (!rawItem) throw new Error("Provide --item <text|@file>");
+      const itemText = readTextOrFile(rawItem);
+      const parsed = parsePoe2Item(itemText);
+      const baseFlag = strFlag(flags, "base");
+      const pool =
+        (baseFlag ? resolveBundledModPool(baseFlag, dataPath) : null) ??
+        (parsed.baseType ? resolveBundledModPool(parsed.baseType, dataPath) : null) ??
+        (parsed.itemClass ? resolveBundledModPool(parsed.itemClass, dataPath) : null) ??
+        needBundledPool(baseFlag ?? parsed.baseType ?? parsed.itemClass ?? "", dataPath);
+      const targets = listFlag(flags, "targets", "target");
+      const out = adviseMidCraft({
+        item_text: itemText,
+        pool,
+        targets: targets.length ? targets : ["T1 maximum Life"],
+        buy_exalted: numFlag(flags, "buy", "buy-exalted") ?? null,
+        ssf: Boolean(flags.get("ssf")),
+      });
+      printOutput(out, asJson, [
+        `${out.item.name} (${out.item.baseType}, ${out.item.rarity}, ilvl ${out.item.ilvl})`,
+        `  Open slots: ${out.open_prefixes}P / ${out.open_suffixes}S`,
+        `  Recommended: ${out.recommended_action} (${(out.next_step_hit_prob * 100).toFixed(1)}% hit, EV ${out.expected_remaining_exalted} ex)`,
+        `  Risk: ${out.collateral_risk}`,
+      ]);
+      return 0;
+    }
+  }
+
+  if (cmd === "pob") {
+    if (sub === "parse" || sub === "audit" || sub === "supports") {
+      const raw = strFlag(flags, "code", "file") ?? positionals[2] ?? "";
+      if (!raw) throw new Error(`Provide PoB2 code, XML, pobb.in URL, or @file for pob ${sub}`);
+      const xmlOrCode = await resolvePobOrFile(raw);
+      const build = parsePobBuild(xmlOrCode);
+      if (sub === "parse") {
+        printOutput(build, asJson);
+        return 0;
+      }
+      if (sub === "audit") {
+        const audit = auditPobBuild(build);
+        printOutput(audit, asJson, [
+          `${audit.build.ascendancy} (${audit.build.className} lvl ${audit.build.level}) — ${audit.build.mainSkill ?? "Unknown Skill"}`,
+          `  DPS: ${audit.stats.dps.toLocaleString()} -> Dewatered: ${audit.stats.dewatered_dps.toLocaleString()} | EHP: ${audit.stats.ehp.toLocaleString()}`,
+          `  Res: ${audit.stats.fire_res}/${audit.stats.cold_res}/${audit.stats.lightning_res} ele, ${audit.stats.chaos_res}% chaos`,
+          ...audit.bottlenecks.map((b) => `  #${b.rank} [${b.category}] ${b.issue} -> ${b.fix}`),
+        ]);
+        return 0;
+      }
+      const supports = rankSupportGems(build, { top: numFlag(flags, "top") });
+      printOutput(supports, asJson);
+      return 0;
+    }
+    if (sub === "compare") {
+      const rawA = strFlag(flags, "a") ?? positionals[2] ?? "";
+      const rawB = strFlag(flags, "b") ?? positionals[3] ?? "";
+      if (!rawA || !rawB) throw new Error("Provide two PoB2 builds: exile-mcp pob compare <A> <B>");
+      const [codeA, codeB] = await Promise.all([resolvePobOrFile(rawA), resolvePobOrFile(rawB)]);
+      const cmp = comparePobBuilds(parsePobBuild(codeA), parsePobBuild(codeB));
+      printOutput(cmp, asJson, [cmp.summary]);
+      return 0;
+    }
+    if (sub === "spirit") {
+      const maxSpirit = numFlag(flags, "max", "max-spirit") ?? Number(positionals[2] ?? 100);
+      const obj = strFlag(flags, "objective");
+      const out = solveSpiritKnapsack({
+        maxSpirit,
+        objective: obj === "dps" || obj === "ehp" ? obj : "balanced",
+      });
+      printOutput(out, asJson, [
+        `Spirit ${out.used_spirit}/${out.max_spirit} (${out.objective}):`,
+        ...out.selected.map((s) => `  - ${s.name} (${s.cost} Spirit)`),
+        ...(out.next_breakpoint ? [`  Next breakpoint: +${out.next_breakpoint.additional_spirit_needed} Spirit for ${out.next_breakpoint.skill}`] : []),
+      ]);
+      return 0;
+    }
+    if (sub === "runes") {
+      const out = solveResistAndAttrGaps({
+        fireRes: numFlag(flags, "fire") ?? 75,
+        coldRes: numFlag(flags, "cold") ?? 75,
+        lightningRes: numFlag(flags, "lightning") ?? 75,
+        chaosRes: numFlag(flags, "chaos") ?? 0,
+        availableSockets: numFlag(flags, "sockets") ?? 8,
+      });
+      printOutput(out, asJson, [
+        `Rune/Core Tetris (${out.sockets_used}/${out.sockets_available} sockets, all_capped=${out.all_capped}):`,
+        ...out.recommended_sockets.map((s) => `  - ${s.count}x ${s.rune} (${s.reason})`),
+      ]);
+      return 0;
+    }
+    if (sub === "roadmap") {
+      const code = strFlag(flags, "code", "file") ?? positionals[2];
+      let baseline = {
+        fireRes: numFlag(flags, "fire") ?? 50,
+        coldRes: numFlag(flags, "cold") ?? 50,
+        lightningRes: numFlag(flags, "lightning") ?? 50,
+        chaosRes: numFlag(flags, "chaos") ?? 0,
+        dps: numFlag(flags, "dps") ?? 100_000,
+        ehp: numFlag(flags, "ehp") ?? 10_000,
+      };
+      if (code) {
+        const parsed = parsePobBuild(await resolvePobOrFile(code));
+        baseline = {
+          fireRes: Number(parsed.stats.FireResist ?? baseline.fireRes),
+          coldRes: Number(parsed.stats.ColdResist ?? baseline.coldRes),
+          lightningRes: Number(parsed.stats.LightningResist ?? baseline.lightningRes),
+          chaosRes: Number(parsed.stats.ChaosResist ?? baseline.chaosRes),
+          dps: Number(parsed.stats.FullDPS ?? parsed.stats.CombinedDPS ?? parsed.stats.TotalDPS ?? baseline.dps),
+          ehp: Number(parsed.stats.TotalEHP ?? parsed.stats.EHP ?? baseline.ehp),
+        };
+      }
+      const candRaw = strFlag(flags, "candidates");
+      const candidates = candRaw ? JSON.parse(readTextOrFile(candRaw)) : [];
+      const tiers = planBudgetTiers(baseline, candidates);
+      printOutput({ baseline, tiers }, asJson);
+      return 0;
+    }
+  }
+
+  if (cmd === "regex" && sub === "compile") {
+    const out = compilePoe2Regex({
+      domain: strFlag(flags, "domain") ?? "waystone",
+      avoid_hazards: boolFlag(flags, "avoid-hazards") || !flags.has("must"),
+      archetypes: listFlag(flags, "archetypes"),
+      exclude: listFlag(flags, "exclude"),
+      must_match: listFlag(flags, "must", "must-match"),
+      any_match: listFlag(flags, "any", "any-match"),
+      max_chars: numFlag(flags, "max-chars") ?? 50,
+      min_pack_size: numFlag(flags, "min-pack-size"),
+      min_item_rarity: numFlag(flags, "min-rarity"),
+      min_waystone_drop: numFlag(flags, "min-waystone"),
+      delirious: boolFlag(flags, "delirious"),
+    });
+    printOutput(out, asJson, [
+      `Regex (${out.char_length}/${out.max_chars} chars, FP=${out.false_positives}, FN=${out.false_negatives}):`,
+      out.regex,
+    ]);
+    return 0;
+  }
+
+  if (cmd === "trade") {
+    if (sub === "url") {
+      const out = buildTrade2SearchUrl(
+        {
+          league: defaultLeague,
+          base_type: strFlag(flags, "base", "base-type"),
+          unique_name: strFlag(flags, "unique", "unique-name"),
+          category: strFlag(flags, "category"),
+          rarity: parseRarity(strFlag(flags, "rarity")),
+          min_ilvl: numFlag(flags, "min-ilvl"),
+          max_ilvl: numFlag(flags, "max-ilvl"),
+          min_dps: numFlag(flags, "min-dps"),
+          min_es: numFlag(flags, "min-es"),
+          min_spirit: numFlag(flags, "min-spirit"),
+          max_price: strFlag(flags, "max-price"),
+          corrupted: flags.has("corrupted") ? boolFlag(flags, "corrupted") : undefined,
+        },
+        defaultLeague,
+      );
+      printOutput(out, asJson, [out.title, out.url]);
+      return 0;
+    }
+    if (sub === "exchange") {
+      const want = listFlag(flags, "want");
+      const have = listFlag(flags, "have");
+      if (!want.length || !have.length) throw new Error("Provide --want <a,b> and --have <c,d>");
+      const out = buildTrade2ExchangeUrl(
+        {
+          league: defaultLeague,
+          want,
+          have,
+          min_stock: numFlag(flags, "min-stock"),
+        },
+        defaultLeague,
+      );
+      printOutput(out, asJson, [out.title, out.url]);
+      return 0;
+    }
+  }
+
+  if (cmd === "econ") {
+    if (sub === "arbitrage") {
+      const rawQuotes = strFlag(flags, "quotes");
+      const quotes: CurrencyPairQuote[] = rawQuotes ? JSON.parse(readTextOrFile(rawQuotes)) : [];
+      const out = scanCurrencyArbitrage(quotes, {
+        minSpreadPct: numFlag(flags, "min-spread"),
+        limit: numFlag(flags, "limit"),
+      });
+      printOutput(out, asJson);
+      return 0;
+    }
+    if (sub === "boss-ev") {
+      const out = computeBossEv();
+      printOutput(out, asJson, out.bosses.map((b) => `${b.boss}: entry ${b.entry_cost_ex} ex -> EV ${b.expected_return_ex} ex (ROI ${b.roi_pct}%) | ${b.top_chase}`));
+      return 0;
+    }
+    if (sub === "farm") {
+      const out = rankFarmingStrategies({
+        stage: strFlag(flags, "stage"),
+        budget: strFlag(flags, "budget"),
+      });
+      printOutput(out, asJson, out.strategies.map((s) => `[${s.stage}/${s.budget}] ${s.name} (${s.estDivPerHour}) — ${s.summary}`));
+      return 0;
+    }
+    if (sub === "prices") {
+      const out = await fetchPoe2ScoutPrices({
+        league: defaultLeague,
+        category: strFlag(flags, "category"),
+      });
+      printOutput(out, asJson);
+      return 0;
+    }
+    if (sub === "commander") {
+      const stageRaw = strFlag(flags, "stage");
+      const stage =
+        stageRaw === "day1_3" || stageRaw === "week1_2" || stageRaw === "mid_late" ? stageRaw : undefined;
+      const out = planCommanderDispatch({
+        waystoneTier: numFlag(flags, "tier", "waystone-tier") ?? 11,
+        waystoneMods: numFlag(flags, "mods", "waystone-mods"),
+        hasLethalHazards: Boolean(flags.get("lethal") || flags.get("hazards")),
+        tabletCount: numFlag(flags, "tablets"),
+        inputCostEx: numFlag(flags, "cost", "input-cost") ?? 8,
+        commanderPower: numFlag(flags, "power"),
+        offlineHours: numFlag(flags, "hours"),
+        commanders: numFlag(flags, "commanders"),
+        stage,
+      });
+      printOutput(out, asJson, [
+        `Recommendation: ${out.recommendation} (${Math.round(out.estimatedSuccessRate * 100)}% success, risk=${out.riskTier})`,
+        `Expected return: ${out.expectedReturnExPerMap} ex/map | Net: ${out.expectedNetProfitExPerMap} ex/map | Offline total (${out.totalMapsQueued} maps): ${out.expectedOfflineProfitEx} ex`,
+        ...out.rationale,
+      ]);
+      return 0;
+    }
+    if (sub === "price") {
+      const rawItem = strFlag(flags, "item") ?? positionals[2];
+      if (!rawItem) throw new Error("Missing --item <tooltip|@file>");
+      const stageFlag = strFlag(flags, "stage");
+      const league_stage: LeaguePricingStage | undefined =
+        stageFlag === "day1_3" || stageFlag === "week1_2" || stageFlag === "mid_late" ? stageFlag : undefined;
+      const out = pricePoe2Item({
+        item_text: readTextOrFile(rawItem),
+        league: defaultLeague,
+        league_stage,
+        divine_in_exalted: numFlag(flags, "div-rate", "divine-in-exalted"),
+        dataPath,
+      });
+      printOutput(out, asJson, [
+        `${out.item.name || out.item.baseType} (${out.resolvedPool ?? out.item.itemClass ?? "unknown"}) [${out.tierBand}]`,
+        `Estimated: ${out.estimatedMinEx}-${out.estimatedMaxEx} ex (${out.estimatedMinDiv}-${out.estimatedMaxDiv} div @ ${out.divineInExalted} ex/div)`,
+        `Suggested list: ${out.recommendedStartPrice}`,
+        `Trade2 comp check: ${out.tradeSearchUrl}`,
+      ]);
+      return 0;
+    }
+  }
+
+  if (cmd === "meta" && sub === "live") {
+    const out = await fetchPoeNinjaMeta({
+      league: defaultLeague,
+      mode: parseLeagueMode(strFlag(flags, "mode")),
+    });
+    printOutput(out, asJson);
+    return 0;
+  }
+
+  if (cmd === "hype" && sub === "scan") {
+    const query = strFlag(flags, "query") ?? positionals[2];
+    const transcriptDir = strFlag(flags, "transcripts", "transcript-dir");
+    const limit = numFlag(flags, "limit");
+    const days = numFlag(flags, "days");
+    const includeCreators = !boolFlag(flags, "no-creators");
+    const [redditRes, creatorsRes] = await Promise.allSettled([
+      fetchRedditPoe2Signals({ query, subreddit: strFlag(flags, "subreddit"), limit }),
+      includeCreators
+        ? fetchCreatorPulse({
+            query,
+            days,
+            limit: limit ?? 10,
+            dataPath,
+          })
+        : Promise.resolve(null),
+    ]);
+    const reddit = redditRes.status === "fulfilled"
+      ? redditRes.value
+      : { subreddit: strFlag(flags, "subreddit") ?? "PathOfExile2", query: query ?? null, posts: [], error: String(redditRes.reason) };
+    const creators = creatorsRes.status === "fulfilled" ? creatorsRes.value : null;
+    let transcripts = transcriptDir ? scanTranscriptDir(transcriptDir, { days }) : null;
+    if (transcripts && query) {
+      const q = query.toLowerCase();
+      const filteredTx = transcripts.recentTranscripts.filter((t) =>
+        [t.title, t.channel, ...t.ascendancies, ...t.skills, ...t.bases, ...t.uniques].join(" ").toLowerCase().includes(q),
+      );
+      const filteredCo = transcripts.cooccurrences.filter((c) =>
+        [c.ascendancy, c.skill, ...c.creators, ...c.bases, ...c.uniques].join(" ").toLowerCase().includes(q),
+      );
+      transcripts = {
+        transcriptCount: filteredTx.length,
+        recentTranscripts: filteredTx,
+        cooccurrences: filteredCo,
+      };
+    }
+    printOutput({ query: query ?? null, reddit, creators, transcripts }, asJson);
+    return 0;
+  }
+
+  if (cmd === "creators") {
+    if (!sub || sub === "list") {
+      const reg = loadCreatorsRegistry({ dataPath });
+      printOutput(reg, asJson, [
+        `exile-mcp creators (${reg.creators.length} total: ${reg.bundledCount} bundled, ${reg.customCount} custom, ${reg.feedReadyCount} live-feed ready)`,
+        ...reg.creators.slice(0, numFlag(flags, "limit") ?? 30).map((c) =>
+          `  - ${c.name}${c.custom ? " [custom]" : ""}${c.youtube ? ` (${c.youtube})` : ""}${c.youtube_channel_id ? ` [${c.youtube_channel_id}]` : c.feed_url ? ` [rss]` : " [no feed id]"}`,
+        ),
+      ]);
+      return 0;
+    }
+    if (sub === "add") {
+      const target = strFlag(flags, "youtube", "url") ?? positionals[2];
+      const feedUrl = strFlag(flags, "feed", "feed-url");
+      const channelId = strFlag(flags, "channel-id");
+      const isRss = target && !target.includes("youtube.com") && !target.includes("youtu.be") && /^https:\/\//i.test(target) && !feedUrl;
+      const out = await addCustomCreator(
+        {
+          name: strFlag(flags, "name"),
+          youtube: isRss ? undefined : target,
+          channel_id: channelId,
+          feed_url: feedUrl ?? (isRss ? target : undefined),
+          focus: strFlag(flags, "focus"),
+        },
+        { dataPath },
+      );
+      printOutput(out, asJson, [
+        `${out.updated ? "Updated" : "Added"} creator: ${out.creator.name}`,
+        `  Channel/Feed: ${out.creator.youtube_channel_id ?? out.creator.feed_url ?? "none"}`,
+        `  Saved to: ${out.customPath} (${out.totalCreators} total creators)`,
+      ]);
+      return 0;
+    }
+    if (sub === "remove") {
+      const target = positionals[2] ?? strFlag(flags, "name", "channel-id");
+      if (!target) throw new Error("Provide a custom creator name or channel ID to remove.");
+      const out = removeCustomCreator(target, { dataPath });
+      printOutput(out, asJson, [out.removed ? `Removed custom creator "${out.removedName}" from ${out.customPath}` : out.note ?? "Not removed."]);
+      return out.removed ? 0 : 1;
+    }
+    if (sub === "discover") {
+      const out = await discoverNewCreators({
+        query: strFlag(flags, "query") ?? positionals[2],
+        subreddit: strFlag(flags, "subreddit"),
+        limit: numFlag(flags, "limit") ?? 10,
+        dataPath,
+      });
+      printOutput(out, asJson, [
+        `Discovered ${out.discovered.length} new PoE2 YouTube creators (scanned ${out.postsScanned} posts, skipped ${out.alreadyTrackedSkipped} already tracked):`,
+        ...out.discovered.map((c) => `  - ${c.name}${c.youtube ? ` (${c.youtube})` : ""} — ${c.mentions}x mentioned | ${c.sampleVideos[0]?.title ?? ""}`),
+      ]);
+      return 0;
+    }
+    if (sub === "pulse") {
+      const out = await fetchCreatorPulse({
+        query: strFlag(flags, "query") ?? positionals[2],
+        creators: listFlag(flags, "creators", "creator"),
+        days: numFlag(flags, "days") ?? 14,
+        maxCreators: numFlag(flags, "max-creators") ?? 18,
+        limit: numFlag(flags, "limit") ?? 15,
+        includeAllPatches: boolFlag(flags, "all-patches"),
+        dataPath,
+      });
+      printOutput(out, asJson, [
+        `Live Creator Pulse (${out.creatorsSucceeded}/${out.creatorsScanned} feeds, ${out.videoCount} PoE2 1.0 videos in last ${out.daysWindow}d):`,
+        ...out.videos.map((v) => `  - [${v.creator}] ${v.title} (${v.views.toLocaleString()} views, ${v.viewsPerHour}/hr)${v.pobLinks.length ? ` [PoB: ${v.pobLinks[0]}]` : ""}`),
+      ]);
+      return 0;
+    }
+  }
+
+  if (cmd === "guides") {
+    const out = await fetchBuildGuides({
+      query: strFlag(flags, "query") ?? (sub === "search" ? positionals[2] : sub),
+      ascendancy: strFlag(flags, "ascendancy", "asc"),
+      creators: listFlag(flags, "creators", "creator"),
+      days: numFlag(flags, "days") ?? 21,
+      requirePob: boolFlag(flags, "pob-only", "require-pob"),
+      limit: numFlag(flags, "limit") ?? 10,
+      dataPath,
+    });
+    printOutput(out, asJson, [
+      `Live PoE2 1.0 Build Guides (${out.guideCount} matched):`,
+      ...out.guides.map((g) =>
+        `  - [${g.creator}] ${g.title} (${g.views.toLocaleString()} views)${g.pobLinks[0] ? ` | PoB: ${g.pobLinks[0]}` : ""}${g.guideLinks[0] ? ` | Guide: ${g.guideLinks[0]}` : ""}`,
+      ),
+    ]);
+    return 0;
+  }
+
+  if (cmd === "knowledge") {
+    if (sub === "search") {
+      const query = positionals.slice(2).join(" ") || strFlag(flags, "query") || "";
+      const out = searchKnowledge(query, { category: strFlag(flags, "category"), limit: numFlag(flags, "limit") });
+      printOutput(out, asJson, out.results.map((r) => `[${r.category}] ${r.topic}: ${r.summary}`));
+      return 0;
+    }
+    if (sub === "explain") {
+      const topic = positionals.slice(2).join(" ") || strFlag(flags, "topic") || "";
+      const out = explainMechanic(topic);
+      printOutput(
+        out,
+        asJson,
+        out.matched
+          ? [out.matched.topic, out.matched.summary, ...out.matched.rules.map((r) => `  - ${r}`)]
+          : [`No exact mechanic match for "${topic}".`],
+      );
+      return 0;
+    }
+  }
+
+  console.error(`Unknown command: ${argv.join(" ")}\nRun "exile-mcp --help" for usage.`);
+  return 1;
+}
+
+function isMainModule(): boolean {
+  try {
+    const entry = process.argv[1];
+    if (!entry) return false;
+    return realpathSync(entry) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isMainModule()) {
+  runCli().then(
+    (code) => {
+      if (code !== 0) process.exitCode = code;
+    },
+    (err) => {
+      console.error(err instanceof Error ? err.message : String(err));
+      process.exitCode = 1;
+    },
+  );
+}

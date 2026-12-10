@@ -1,0 +1,648 @@
+{
+  "patch": "1.0",
+  "as_of": "2026-11-28",
+  "creators": [
+    {
+      "name": "Fubgun",
+      "build_rank": 1,
+      "mobalytics_rank": 2,
+      "youtube": "@fubgun",
+      "twitch": "fubgun",
+      "guide_sites": [
+        "mobalytics"
+      ],
+      "youtube_channel_id": "UCPC9EGNDaVOJJyavLfVQpZg",
+      "subs": 187000
+    },
+    {
+      "name": "Zizaran",
+      "build_rank": 2,
+      "youtube": "@zizaran",
+      "twitch": "zizaran",
+      "guide_sites": [
+        "maxroll"
+      ],
+      "youtube_channel_id": "UCAG3CiKOUkQysyKCXSFEBPA",
+      "subs": 333000
+    },
+    {
+      "name": "Raxxanterax",
+      "build_rank": 3,
+      "mobalytics_rank": 18,
+      "youtube": "@raxxanterax",
+      "twitch": "raxxanterax",
+      "guide_sites": [
+        "mobalytics"
+      ],
+      "youtube_channel_id": "UCs20qCPrd1AXRviSTdVCoAg",
+      "subs": 426000
+    },
+    {
+      "name": "P4wnyhof",
+      "build_rank": 4,
+      "crafting_rank": 7,
+      "mobalytics_rank": 6,
+      "youtube": "@p4wnyhof",
+      "twitch": "p4wnyhof",
+      "guide_sites": [
+        "mobalytics"
+      ],
+      "youtube_channel_id": "UCni5pNpPYvejsMn1yWDsMNA",
+      "subs": 413000
+    },
+    {
+      "name": "Mathil",
+      "build_rank": 5,
+      "youtube": "@mathilification",
+      "twitch": "mathil1",
+      "guide_sites": [
+        "maxroll"
+      ],
+      "youtube_channel_id": "UCnaP100kTBB_WGM9IiF73yw",
+      "subs": 189000
+    },
+    {
+      "name": "Kripparrian",
+      "build_rank": 6,
+      "mobalytics_rank": 16,
+      "youtube": "@kripparrian",
+      "twitch": "nl_kripp",
+      "guide_sites": [
+        "mobalytics"
+      ],
+      "youtube_channel_id": "UCeBMccz-PDZf6OB4aV6a3eA",
+      "subs": 901000
+    },
+    {
+      "name": "Wudijo",
+      "build_rank": 7,
+      "twitch": "wudijo",
+      "youtube_channel_id": "UC78d2aaqdrt02RfmtRLmlAw",
+      "subs": 242000
+    },
+    {
+      "name": "Alkaizer",
+      "build_rank": 8,
+      "youtube": "@alkaizersenpai",
+      "twitch": "alkaizerx",
+      "guide_sites": [
+        "mobalytics"
+      ],
+      "youtube_channel_id": "UCcCtwWZlbENdsCnF2Nzjivg",
+      "subs": 73600
+    },
+    {
+      "name": "Pohx",
+      "build_rank": 9,
+      "mobalytics_rank": 14,
+      "youtube": "@pohxkappa",
+      "twitch": "pohx",
+      "guide_sites": [
+        "mobalytics"
+      ],
+      "youtube_channel_id": "UCgv2_w0HveLN_JgFGTqwmTw",
+      "subs": 148000
+    },
+    {
+      "name": "GhazzyTV",
+      "build_rank": 10,
+      "crafting_rank": 6,
+      "youtube": "@ghazzytv",
+      "twitch": "ghazzytv",
+      "youtube_channel_id": "UCoZit1xdwD_46j8sZWRKhoA",
+      "subs": 167000
+    },
+    {
+      "name": "Palsteron",
+      "build_rank": 11,
+      "mobalytics_rank": 20,
+      "youtube": "@palsteron",
+      "twitch": "palsteron",
+      "guide_sites": [
+        "maxroll",
+        "mobalytics"
+      ],
+      "youtube_channel_id": "UCXp5YOW329ysRDl_LK9P1_g",
+      "subs": 113000
+    },
+    {
+      "name": "Moxsy",
+      "build_rank": 12,
+      "youtube": "@moxsy",
+      "twitch": "moxsy",
+      "guide_sites": [
+        "maxroll"
+      ],
+      "youtube_channel_id": "UCqUYttljh7bvi6mvHzpiMIA",
+      "subs": 552000
+    },
+    {
+      "name": "Jungroan",
+      "build_rank": 13,
+      "youtube": "@jungroan",
+      "twitch": "jungroan",
+      "youtube_channel_id": "UCT6RRo37G6e7GoeZv5pJFBQ",
+      "subs": 110000
+    },
+    {
+      "name": "MisoxShiru",
+      "build_rank": 14,
+      "mobalytics_rank": 1,
+      "youtube": "@misoxshiru",
+      "twitch": "misoxshiru",
+      "guide_sites": [
+        "mobalytics"
+      ],
+      "youtube_channel_id": "UCQe-5sJhva7DIeWS1L_SgkQ",
+      "subs": 57600
+    },
+    {
+      "name": "ds_lily",
+      "build_rank": 15,
+      "mobalytics_rank": 4,
+      "youtube": "@dslily",
+      "twitch": "ds_lily",
+      "guide_sites": [
+        "mobalytics"
+      ],
+      "youtube_channel_id": "UCSDZkgmigfYbdw7hJ-6Wo6A",
+      "subs": 91100
+    },
+    {
+      "name": "Empyrian",
+      "build_rank": 16,
+      "youtube": "@empyriangaming",
+      "twitch": "empyriangaming",
+      "youtube_channel_id": "UCx6GR83AbXiSX2gesCxSPPw",
+      "subs": 202000
+    },
+    {
+      "name": "ZiggyD",
+      "build_rank": 17,
+      "youtube": "@ziggydgaming",
+      "twitch": "ziggydlive",
+      "guide_sites": [
+        "maxroll"
+      ],
+      "youtube_channel_id": "UC4mLMb49hqk4y9lVFtfanlg",
+      "subs": 241000
+    },
+    {
+      "name": "DarthMicrotransaction",
+      "build_rank": 18,
+      "youtube": "@dmdiablo4",
+      "twitch": "darthmicrotransaction",
+      "guide_sites": [
+        "maxroll"
+      ],
+      "youtube_channel_id": "UCn0LYvsnbm-Nk-44neVKfXg",
+      "subs": 387000
+    },
+    {
+      "name": "Steelmage",
+      "build_rank": 19,
+      "twitch": "steelmage",
+      "guide_sites": [
+        "maxroll"
+      ],
+      "youtube_channel_id": "UCXFfqrwNMRSwO9F2hMYWVXQ",
+      "subs": 50400
+    },
+    {
+      "name": "Lolcohol",
+      "build_rank": 20,
+      "crafting_rank": 11,
+      "youtube": "@lolcohol",
+      "twitch": "lolcohol",
+      "guide_sites": [
+        "mobalytics"
+      ],
+      "youtube_channel_id": "UCW1ulY8s-PJU8oL4F3eS9tA",
+      "subs": 74200
+    },
+    {
+      "name": "CaptainLance9",
+      "build_rank": 21,
+      "crafting_rank": 10,
+      "mobalytics_rank": 11,
+      "youtube": "@captainlance9",
+      "twitch": "captainlance9",
+      "guide_sites": [
+        "maxroll",
+        "mobalytics"
+      ],
+      "youtube_channel_id": "UCJQQq3kLfH-bSE-WSo59XbQ",
+      "subs": 95800
+    },
+    {
+      "name": "Ky",
+      "build_rank": 22,
+      "mobalytics_rank": 17,
+      "youtube": "@pathofky",
+      "twitch": "pathofky",
+      "guide_sites": [
+        "mobalytics"
+      ]
+    },
+    {
+      "name": "Spud The King",
+      "build_rank": 23,
+      "youtube": "@spudtheking2",
+      "youtube_channel_id": "UCdZ5rbi12IUSmhE4g84vb2Q",
+      "subs": 32100
+    },
+    {
+      "name": "Scorpius",
+      "build_rank": 24,
+      "mobalytics_rank": 7,
+      "youtube": "@scorpiusofficial",
+      "twitch": "scorpiusofficial",
+      "guide_sites": [
+        "mobalytics"
+      ]
+    },
+    {
+      "name": "Jorgen",
+      "build_rank": 25,
+      "youtube": "@jorgenpoe"
+    },
+    {
+      "name": "Lazy Exile",
+      "build_rank": 26,
+      "mobalytics_rank": 5,
+      "youtube": "@lazyexile",
+      "twitch": "lazyexdee",
+      "guide_sites": [
+        "mobalytics"
+      ]
+    },
+    {
+      "name": "Ruetoo",
+      "build_rank": 27,
+      "mobalytics_rank": 12,
+      "twitch": "ruetoo",
+      "guide_sites": [
+        "mobalytics"
+      ]
+    },
+    {
+      "name": "Ben_",
+      "build_rank": 28,
+      "youtube": "@ben_poe",
+      "twitch": "ben_",
+      "guide_sites": [
+        "mobalytics"
+      ]
+    },
+    {
+      "name": "Ronarray",
+      "build_rank": 29,
+      "crafting_rank": 8,
+      "mobalytics_rank": 9,
+      "youtube": "@ronarray",
+      "twitch": "ronarray",
+      "guide_sites": [
+        "mobalytics"
+      ],
+      "youtube_channel_id": "UCShz1l8yLNzrouQKtOLI1qw",
+      "subs": 73800
+    },
+    {
+      "name": "Goratha",
+      "build_rank": 30,
+      "youtube": "@goratha",
+      "twitch": "goratha",
+      "guide_sites": [
+        "maxroll"
+      ]
+    },
+    {
+      "name": "Snoobae",
+      "build_rank": 31,
+      "mobalytics_rank": 8,
+      "youtube": "@snoobae85",
+      "guide_sites": [
+        "mobalytics"
+      ]
+    },
+    {
+      "name": "787prada",
+      "build_rank": 32,
+      "youtube": "@787",
+      "twitch": "787prada"
+    },
+    {
+      "name": "FGKorbyn21",
+      "build_rank": 33,
+      "mobalytics_rank": 10,
+      "youtube": "@fgkorbyn21",
+      "twitch": "fgkorbyn21",
+      "guide_sites": [
+        "mobalytics"
+      ]
+    },
+    {
+      "name": "DEADRABB1T",
+      "build_rank": 34,
+      "mobalytics_rank": 3,
+      "youtube": "@deadr4bb1t",
+      "guide_sites": [
+        "mobalytics"
+      ]
+    },
+    {
+      "name": "cArn_",
+      "build_rank": 35,
+      "twitch": "carn_",
+      "guide_sites": [
+        "maxroll"
+      ]
+    },
+    {
+      "name": "Crouching_Tuna",
+      "build_rank": 36,
+      "youtube": "@crouchingtuna",
+      "twitch": "crouching_tuna",
+      "guide_sites": [
+        "maxroll"
+      ]
+    },
+    {
+      "name": "Spicysushi",
+      "build_rank": 37,
+      "crafting_rank": 5,
+      "youtube": "@spicysushipoe",
+      "twitch": "spicysushi_poe",
+      "guide_sites": [
+        "maxroll"
+      ],
+      "youtube_channel_id": "UCAzmngq1RPgavCuYGBmyyOg",
+      "subs": 65600
+    },
+    {
+      "name": "Quin69",
+      "build_rank": 38,
+      "twitch": "quin69"
+    },
+    {
+      "name": "GuyThatDies",
+      "build_rank": 39
+    },
+    {
+      "name": "Blazeworks TV",
+      "build_rank": 40,
+      "youtube": "@blazeworkstv",
+      "twitch": "blazeworkstv",
+      "guide_sites": [
+        "mobalytics"
+      ]
+    },
+    {
+      "name": "XTheFarmerX",
+      "crafting_rank": 1,
+      "youtube": "@xthefarmerx_poe2",
+      "twitch": "xthefarmerx",
+      "youtube_channel_id": "UCVSjhEBl3XZZ0i_EtSIUipw",
+      "subs": 89500
+    },
+    {
+      "name": "Belton",
+      "crafting_rank": 2,
+      "youtube": "@beltonpoe",
+      "twitch": "beltonpoe",
+      "youtube_channel_id": "UCG27KWPtOHEW-hMa1HYIOyQ",
+      "subs": 56300
+    },
+    {
+      "name": "SaVeQ",
+      "crafting_rank": 3,
+      "youtube": "@saveqm",
+      "twitch": "asaveq",
+      "youtube_channel_id": "UCP_5bE-TzDnrWttrJUNqxAw",
+      "subs": 13400
+    },
+    {
+      "name": "Diztoh",
+      "crafting_rank": 4,
+      "youtube": "@diztoh",
+      "twitch": "diztoh",
+      "youtube_channel_id": "UCQA6308TPjGI2RUxFaAY5DQ",
+      "subs": 58800
+    },
+    {
+      "name": "Master T",
+      "crafting_rank": 9,
+      "youtube": "@mastert_",
+      "twitch": "iammastert",
+      "youtube_channel_id": "UCJS4fB_9oUfowpnAPKHC6pQ",
+      "subs": 20100
+    },
+    {
+      "name": "LilBotQ",
+      "crafting_rank": 12,
+      "youtube": "@lilbotq",
+      "youtube_channel_id": "UCPiC6iGtCUB1gv_CYmp2zsg",
+      "subs": 4940
+    },
+    {
+      "name": "Keyson",
+      "crafting_rank": 13,
+      "youtube": "@keyson77",
+      "twitch": "keysonlive",
+      "youtube_channel_id": "UCii7oWvBrZoir07G8kffS3w",
+      "subs": 5330
+    },
+    {
+      "name": "ElektroPOE",
+      "crafting_rank": 14,
+      "youtube": "@elektropoe",
+      "youtube_channel_id": "UC_AmCSUvmqwY4_QuKtk12Fg",
+      "subs": 8790
+    },
+    {
+      "name": "OnesInTheChat",
+      "crafting_rank": 15,
+      "youtube_channel_id": "UC388aPwiX4u4DBcZ2BZ0lMg",
+      "subs": 10000
+    },
+    {
+      "name": "Woolie",
+      "mobalytics_rank": 13,
+      "guide_sites": [
+        "mobalytics"
+      ]
+    },
+    {
+      "name": "animeprincess",
+      "mobalytics_rank": 15,
+      "guide_sites": [
+        "mobalytics"
+      ]
+    },
+    {
+      "name": "Big Ducks",
+      "mobalytics_rank": 19,
+      "guide_sites": [
+        "mobalytics"
+      ]
+    },
+    {
+      "name": "Imexile",
+      "twitch": "imexile",
+      "guide_sites": [
+        "mobalytics"
+      ]
+    },
+    {
+      "name": "Mattjestic Life",
+      "youtube": "UClENpLdePrGvcmArgO9gb5w",
+      "language": "en",
+      "focus": "trade",
+      "youtube_channel_id": "UClENpLdePrGvcmArgO9gb5w",
+      "subs": 101000
+    },
+    {
+      "name": "POEGuy",
+      "youtube": "UCvICZHerbUEr3eM6q3kISIg",
+      "language": "en",
+      "focus": "crafting",
+      "youtube_channel_id": "UCvICZHerbUEr3eM6q3kISIg",
+      "subs": 49800
+    },
+    {
+      "name": "Zen_M",
+      "youtube": "UCWVDXpdRWYf2oKXfIP2cR6w",
+      "language": "en",
+      "focus": "crafting",
+      "youtube_channel_id": "UCWVDXpdRWYf2oKXfIP2cR6w",
+      "subs": 17900
+    },
+    {
+      "name": "KingPinUwU",
+      "youtube": "UCi3mOEC09-FzTHFHbfNO-ow",
+      "language": "en",
+      "focus": "crafting",
+      "youtube_channel_id": "UCi3mOEC09-FzTHFHbfNO-ow",
+      "subs": 8110
+    },
+    {
+      "name": "Hexxat Gaming",
+      "youtube": "UC5cIaKIuW0IYSYaBarfMv6g",
+      "language": "en",
+      "focus": "crafting",
+      "youtube_channel_id": "UC5cIaKIuW0IYSYaBarfMv6g",
+      "subs": 3430
+    },
+    {
+      "name": "크리티컬딜러[CDGames]",
+      "youtube": "UCnoR1w2upGkdulFa56os3Zw",
+      "language": "ko",
+      "focus": "crafting",
+      "youtube_channel_id": "UCnoR1w2upGkdulFa56os3Zw",
+      "subs": 122000
+    },
+    {
+      "name": "푸들멈머",
+      "youtube": "UCsmKV408Mzl-bAf63BTtC_Q",
+      "language": "ko",
+      "focus": "crafting",
+      "youtube_channel_id": "UCsmKV408Mzl-bAf63BTtC_Q",
+      "subs": 33900
+    },
+    {
+      "name": "김학구 HAKGU",
+      "youtube": "UCgslkBrUhtzqUdKu0uWucow",
+      "language": "ko",
+      "focus": "crafting",
+      "youtube_channel_id": "UCgslkBrUhtzqUdKu0uWucow",
+      "subs": 30700
+    },
+    {
+      "name": "EasyBabi",
+      "youtube": "UCQgqw_db3vs7opSXT0_uRZg",
+      "language": "ko",
+      "focus": "crafting",
+      "youtube_channel_id": "UCQgqw_db3vs7opSXT0_uRZg",
+      "subs": 23600
+    },
+    {
+      "name": "냥현이",
+      "youtube": "UC0MzYyOxKaTdR7dVZiAhdxA",
+      "language": "ko",
+      "focus": "trade",
+      "youtube_channel_id": "UC0MzYyOxKaTdR7dVZiAhdxA",
+      "subs": 22100
+    },
+    {
+      "name": "Arserina 아르",
+      "youtube": "UCtIvf2Y26eB2J0UCi87W64A",
+      "language": "ko",
+      "focus": "crafting",
+      "youtube_channel_id": "UCtIvf2Y26eB2J0UCi87W64A",
+      "subs": 20400
+    },
+    {
+      "name": "노블이-NoblE",
+      "youtube": "UC8jvwdA4-Hu2DWhZeD_ul_g",
+      "language": "ko",
+      "focus": "crafting",
+      "youtube_channel_id": "UC8jvwdA4-Hu2DWhZeD_ul_g",
+      "subs": 4430
+    },
+    {
+      "name": "Skladic",
+      "youtube": "UCZZijKkn4cdmTGbxRdMVwrQ",
+      "language": "ru",
+      "focus": "builds",
+      "youtube_channel_id": "UCZZijKkn4cdmTGbxRdMVwrQ",
+      "subs": 42700
+    },
+    {
+      "name": "Qordes",
+      "youtube": "UCCXEtIRlbRngj0RaP2q8DeQ",
+      "language": "ru",
+      "focus": "crafting",
+      "youtube_channel_id": "UCCXEtIRlbRngj0RaP2q8DeQ",
+      "subs": 57500
+    },
+    {
+      "name": "madarapoe",
+      "youtube": "UCrN63KipBcLWYusMgrC0I1w",
+      "language": "ru",
+      "focus": "builds",
+      "youtube_channel_id": "UCrN63KipBcLWYusMgrC0I1w",
+      "subs": 17900
+    },
+    {
+      "name": "Unstoppablebtw",
+      "youtube": "UClmpDeolY6mrDqgHUte0lIQ",
+      "language": "ru",
+      "focus": "crafting",
+      "youtube_channel_id": "UClmpDeolY6mrDqgHUte0lIQ",
+      "subs": 18100
+    },
+    {
+      "name": "Вальхалыч",
+      "youtube": "UCRLnHFyprbojeNAErAsQybw",
+      "language": "ru",
+      "focus": "crafting",
+      "youtube_channel_id": "UCRLnHFyprbojeNAErAsQybw",
+      "subs": 13200
+    },
+    {
+      "name": "Mirror Tier",
+      "youtube": "@mirrortier",
+      "twitch": "viking0071",
+      "guide_sites": [
+        "mobalytics"
+      ],
+      "focus": "economy",
+      "youtube_channel_id": "UCWdsqkebde59h8_EGinZ5zw",
+      "subs": 21900
+    },
+    {
+      "name": "Path of Exile",
+      "youtube_channel_id": "UCA7X5unt1JrIiVReQDUbl_A"
+    }
+  ]
+}

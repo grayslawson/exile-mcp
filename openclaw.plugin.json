@@ -1,0 +1,37 @@
+{
+  "id": "exile-mcp",
+  "name": "ExileMcp — PoE2 1.0 Intelligence",
+  "version": "0.1.0-alpha.1",
+  "description": "Standalone Path of Exile 2 (1.0) crafting MDP solver, mid-craft Ctrl+C advisor, PoB2 build auditor & upgrade roadmap, verified 0-FP regex compiler, Trade2 URL builder, and live meta/price MCP plugin.",
+  "author": "Grayswandir",
+  "license": "MIT",
+  "homepage": "https://github.com/grayslawson/exile-mcp",
+  "skills": [
+    "./skills"
+  ],
+  "mcpServers": {
+    "exile-mcp": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "exile-mcp@latest"
+      ]
+    }
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "defaultLeague": {
+        "type": "string",
+        "description": "Default Path of Exile 2 league for Trade2 URLs and live price/meta lookups",
+        "default": "Conquerors of Wraeclast"
+      },
+      "httpPort": {
+        "type": "integer",
+        "description": "Optional HTTP port when running exile-mcp --http",
+        "default": 8091
+      }
+    }
+  }
+}

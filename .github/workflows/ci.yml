@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [24, 26]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: Cache npm downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-node${{ matrix.node-version }}-${{ hashFiles('package.json') }}
+          restore-keys: |
+            npm-${{ runner.os }}-node${{ matrix.node-version }}-
+      - run: npm install --ignore-scripts --prefer-offline --no-audit --no-fund
+      - run: npm run version:check
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npm test
+      - run: node dist/mcp/cli.js eval
+      - run: node dist/mcp/cli.js eval --pricing
+      - run: node dist/mcp/cli.js doctor
+
+  helm-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v4
+      - name: Lint and render Helm chart
+        run: |
+          helm lint charts/exile-mcp
+          helm template exile-mcp charts/exile-mcp \
+            --set ingress.enabled=true \
+            --set networkPolicy.enabled=true \
+            --set autoscaling.enabled=true \
+            --set auth.existingSecret=exile-mcp-auth >/dev/null

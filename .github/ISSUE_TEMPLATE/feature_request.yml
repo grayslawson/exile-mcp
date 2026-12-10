@@ -1,0 +1,17 @@
+name: Feature Request
+description: Propose a new PoE2 1.0 tool, MCP resource/prompt, AI client integration, or optimization.
+title: "[feat]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What PoE2 workflow or player problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed CLI / MCP / Agent behavior
+    validations:
+      required: true

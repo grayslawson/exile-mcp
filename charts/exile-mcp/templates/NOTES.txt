@@ -1,0 +1,11 @@
+exile-mcp is deployed!
+
+Endpoints inside the cluster:
+  MCP Streamable HTTP: http://{{ include "exile-mcp.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}/mcp
+  OpenAPI 3.1 Spec:    http://{{ include "exile-mcp.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}/openapi.json
+  REST Tool Endpoint:  http://{{ include "exile-mcp.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}/api/tools/<tool_name>
+  Health Check:        http://{{ include "exile-mcp.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}/health
+
+Port-forward locally to test:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "exile-mcp.fullname" . }} {{ .Values.service.port }}:{{ .Values.service.port }}
+  curl http://127.0.0.1:{{ .Values.service.port }}/health

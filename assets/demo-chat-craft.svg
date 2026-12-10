@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 480" width="880" height="480" role="img" aria-label="ExileMCP Live AI Agent Mid-Craft Coaching Demo">
+  <defs>
+    <linearGradient id="chatBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b0e14"/>
+      <stop offset="55%" stop-color="#111622"/>
+      <stop offset="100%" stop-color="#0d1017"/>
+    </linearGradient>
+    <linearGradient id="topBar" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1a2030"/>
+      <stop offset="100%" stop-color="#131824"/>
+    </linearGradient>
+    <linearGradient id="goldFrame" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#c9a255" stop-opacity="0.75"/>
+      <stop offset="50%" stop-color="#f0d38a" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#c9a255" stop-opacity="0.75"/>
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#181e2c"/>
+      <stop offset="100%" stop-color="#121722"/>
+    </linearGradient>
+    <clipPath id="winClip">
+      <rect x="0" y="0" width="880" height="480" rx="14"/>
+    </clipPath>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      @keyframes pop1 {
+        0%, 3% { opacity: 0; transform: translateY(8px); }
+        8%, 90% { opacity: 1; transform: translateY(0); }
+        96%, 100% { opacity: 0; transform: translateY(0); }
+      }
+      @keyframes pop2 {
+        0%, 16% { opacity: 0; transform: translateY(8px); }
+        22%, 90% { opacity: 1; transform: translateY(0); }
+        96%, 100% { opacity: 0; transform: translateY(0); }
+      }
+      @keyframes pop3 {
+        0%, 30% { opacity: 0; transform: translateY(8px); }
+        36%, 90% { opacity: 1; transform: translateY(0); }
+        96%, 100% { opacity: 0; transform: translateY(0); }
+      }
+      @keyframes pop4 {
+        0%, 46% { opacity: 0; transform: translateY(8px); }
+        52%, 90% { opacity: 1; transform: translateY(0); }
+        96%, 100% { opacity: 0; transform: translateY(0); }
+      }
+      @keyframes pop5 {
+        0%, 60% { opacity: 0; transform: translateY(8px); }
+        66%, 90% { opacity: 1; transform: translateY(0); }
+        96%, 100% { opacity: 0; transform: translateY(0); }
+      }
+      @keyframes pulse {
+        0%, 100% { opacity: 0.55; }
+        50% { opacity: 1; }
+      }
+      .s1 { animation: pop1 12s ease-out -9.5s infinite; }
+      .s2 { animation: pop2 12s ease-out -9.5s infinite; }
+      .s3 { animation: pop3 12s ease-out -9.5s infinite; }
+      .s4 { animation: pop4 12s ease-out -9.5s infinite; }
+      .s5 { animation: pop5 12s ease-out -9.5s infinite; }
+      .dot { animation: pulse 1.6s ease-in-out infinite; }
+      @media (prefers-reduced-motion: reduce) {
+        .s1, .s2, .s3, .s4, .s5, .dot { animation: none !important; opacity: 1 !important; }
+      }
+    </style>
+  </defs>
+
+  <g clip-path="url(#winClip)">
+    <rect x="0" y="0" width="880" height="480" fill="url(#chatBg)"/>
+
+    <!-- Header bar -->
+    <rect x="0" y="0" width="880" height="44" fill="url(#topBar)"/>
+    <line x1="0" y1="44" x2="880" y2="44" stroke="#c9a255" stroke-opacity="0.3" stroke-width="1"/>
+    <circle cx="24" cy="22" r="5.5" fill="#ff5f56"/>
+    <circle cx="44" cy="22" r="5.5" fill="#ffbd2e"/>
+    <circle cx="64" cy="22" r="5.5" fill="#27c93f"/>
+    <text x="90" y="27" fill="#e6edf3" font-size="13" font-weight="600" class="sans">Claude Code · Cursor · Hermes — ExileMCP MCP Live Session</text>
+    <rect x="698" y="11" width="164" height="22" rx="11" fill="#3fb950" fill-opacity="0.14" stroke="#3fb950" stroke-opacity="0.5" stroke-width="1"/>
+    <circle cx="712" cy="22" r="3.5" fill="#3fb950" class="dot"/>
+    <text x="723" y="26" fill="#7ee787" font-size="11" font-weight="700" class="mono">MCP 2026-07-28 LIVE</text>
+
+    <!-- Step 1: User message with Ctrl+C item paste -->
+    <g class="s1">
+      <rect x="190" y="58" width="664" height="100" rx="10" fill="#1b2436" stroke="#3b82f6" stroke-opacity="0.35" stroke-width="1"/>
+      <text x="206" y="78" fill="#93c5fd" font-size="11" font-weight="700" class="sans">PLAYER (Ctrl+C from Path of Exile 2 · SSF)</text>
+      <text x="206" y="96" fill="#e6edf3" font-size="12.5" class="sans">"Should I Omen of Whittling or Exalted Orb slam this Solar Amulet for T1 Cast Speed + T1 ES?"</text>
+      <rect x="206" y="106" width="632" height="42" rx="6" fill="#0d1117" stroke="#30363d" stroke-width="1"/>
+      <text x="218" y="123" fill="#e5c172" font-size="11.5" font-weight="600" class="mono">Solar Amulet (Rare · ilvl 82)  ·  +15 to Spirit (implicit)</text>
+      <text x="218" y="140" fill="#a5d6ff" font-size="11.5" class="mono">+50 to Spirit (fractured)   |   +3 to Level of all Spell Skills</text>
+    </g>
+
+    <!-- Step 2: MCP tool call pills -->
+    <g class="s2">
+      <rect x="26" y="172" width="230" height="28" rx="14" fill="#c9a255" fill-opacity="0.12" stroke="#c9a255" stroke-opacity="0.5" stroke-width="1"/>
+      <text x="40" y="190" fill="#f0d38a" font-size="11.5" font-weight="700" class="mono">⚙ poe2_parse_item  · 0.1ms</text>
+
+      <rect x="268" y="172" width="290" height="28" rx="14" fill="#c9a255" fill-opacity="0.12" stroke="#c9a255" stroke-opacity="0.5" stroke-width="1"/>
+      <text x="282" y="190" fill="#f0d38a" font-size="11.5" font-weight="700" class="mono">⚙ poe2_craft_next(ssf=true)  · 0.4ms</text>
+
+      <rect x="570" y="172" width="180" height="28" rx="14" fill="#3fb950" fill-opacity="0.12" stroke="#3fb950" stroke-opacity="0.45" stroke-width="1"/>
+      <text x="584" y="190" fill="#7ee787" font-size="11" font-weight="700" class="mono">✓ Rules Engine Verified</text>
+    </g>
+
+    <!-- Step 3: ExileMCP MCP App Card container + Keeper Warning -->
+    <g class="s3">
+      <rect x="26" y="212" width="828" height="248" rx="12" fill="url(#cardGrad)" stroke="#c9a255" stroke-opacity="0.45" stroke-width="1.2"/>
+      <text x="44" y="236" fill="#f0d38a" font-size="13" font-weight="700" class="sans">EXILE-MCP MID-CRAFT ADVISOR · SOLAR AMULET (ILVL 82)</text>
+
+      <!-- Status pills -->
+      <rect x="515" y="220" width="96" height="22" rx="11" fill="#1f2937" stroke="#60a5fa" stroke-opacity="0.5" stroke-width="1"/>
+      <text x="563" y="235" text-anchor="middle" fill="#93c5fd" font-size="11" font-weight="700" class="mono">1P / 3S OPEN</text>
+
+      <rect x="614" y="220" width="136" height="22" rx="11" fill="#1f2937" stroke="#c9a255" stroke-opacity="0.6" stroke-width="1"/>
+      <text x="682" y="235" text-anchor="middle" fill="#f0d38a" font-size="10.5" font-weight="700" class="mono">+50 SPIRIT LOCKED</text>
+
+      <rect x="756" y="220" width="82" height="22" rx="11" fill="#1f2937" stroke="#a78bfa" stroke-opacity="0.5" stroke-width="1"/>
+      <text x="797" y="235" text-anchor="middle" fill="#c4b5fd" font-size="11" font-weight="700" class="mono">SSF MODE</text>
+
+      <!-- Crimson Stop Banner -->
+      <rect x="44" y="252" width="792" height="58" rx="8" fill="#ef4444" fill-opacity="0.14" stroke="#f87171" stroke-opacity="0.6" stroke-width="1.2"/>
+      <text x="60" y="274" fill="#fca5a5" font-size="13" font-weight="700" class="sans">STOP — DO NOT USE OMEN OF WHITTLING!</text>
+      <text x="60" y="295" fill="#fecaca" font-size="12" class="sans">+3 to Level of all Spell Skills (mod lvl 75) is currently the lowest-ilvl non-fractured mod — Whittling would DELETE your keeper.</text>
+    </g>
+
+    <!-- Step 4: Emerald Best Move -->
+    <g class="s4">
+      <rect x="44" y="322" width="792" height="68" rx="8" fill="#22c55e" fill-opacity="0.12" stroke="#4ade80" stroke-opacity="0.55" stroke-width="1.2"/>
+      <text x="60" y="344" fill="#86efac" font-size="13" font-weight="700" class="sans">RECOMMENDED MOVE: Omen of Dextral Exaltation + Perfect Exalted Orb (lvl &gt;= 50)</text>
+      <text x="60" y="365" fill="#dcfce7" font-size="12" class="sans">Targets open Suffixes for T1 Cast Speed (2.17% hit — 68% higher than blind Exalted Orb) while protecting your last open Prefix.</text>
+      <text x="60" y="381" fill="#a7f3d0" font-size="11" class="mono">Blind 1-ex slam rejected: wastes precious slot opportunity cost on a 50+ div fractured base.</text>
+    </g>
+
+    <!-- Step 5: Pro Tip + Footer -->
+    <g class="s5">
+      <rect x="44" y="402" width="792" height="42" rx="8" fill="#0d1117" stroke="#c9a255" stroke-opacity="0.35" stroke-width="1"/>
+      <text x="60" y="421" fill="#f0d38a" font-size="11.5" font-weight="700" class="sans">SYNERGY TIP:</text>
+      <text x="150" y="421" fill="#cbd5e1" font-size="11.5" class="sans">Apply 20% Caster/Defense Catalysts + Omen of Catalysing Exaltation before slamming; trade bailout disabled in SSF.</text>
+      <text x="60" y="437" fill="#64748b" font-size="10.5" class="mono">provenance: exile-mcp v0.1 · PoE2 1.0 · verifiedByRulesEngine: true · resource: exile-mcp://ui/craft-card</text>
+    </g>
+  </g>
+
+  <rect x="0.75" y="0.75" width="878.5" height="478.5" rx="13.5" fill="none" stroke="url(#goldFrame)" stroke-width="1.5"/>
+</svg>

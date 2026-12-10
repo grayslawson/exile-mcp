@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Client Setup Guide (14 AI Frameworks & K8s)
+    url: https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md
+    about: Step-by-step setup instructions for Claude Code, Cursor, Hermes, OpenClaw, Grokbot, Docker, Nix, and Helm.
+  - name: Benchmarks & Proofs
+    url: https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md
+    about: Offline reproducible proofs for crafting EV, Reddit mid-crafts, and pricing backtest accuracy.

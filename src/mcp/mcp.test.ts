@@ -1,0 +1,562 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  ExileMcpToolError,
+  executeExileMcpTool,
+  getAnthropicTools,
+  getOpenAiTools,
+  getOpenApiSpec,
+} from "../adapters/index.js";
+import { createExileMcpHttpServer, verifyBearerToken } from "./cli.js";
+import { runInit } from "./init.js";
+import {
+  createExileMcpMcpHandler,
+  EXILE_MCP_PROMPTS,
+  EXILE_MCP_RESOURCES,
+  EXILE_MCP_TOOLS,
+  EXILE_MCP_VERSION,
+} from "./server.js";
+
+const tempDirs: string[] = [];
+
+afterEach(() => {
+  while (tempDirs.length) {
+    const dir = tempDirs.pop()!;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe("exile-mcp MCP server (v0.2.0)", () => {
+  it("advertises tools, resources, and prompts capabilities in initialize (MCP 2026-07-28 + legacy negotiation)", async () => {
+    const handle = createExileMcpMcpHandler();
+    const res = await handle({ jsonrpc: "2.0", id: 1, method: "initialize" });
+    expect(res?.result).toMatchObject({
+      protocolVersion: "2026-07-28",
+      capabilities: { tools: {}, resources: {}, prompts: {} },
+      serverInfo: { name: "exile-mcp", version: EXILE_MCP_VERSION },
+    });
+    const legacy = await handle({ jsonrpc: "2.0", id: 2, method: "initialize", params: { protocolVersion: "2024-11-05" } });
+    expect(legacy?.result).toMatchObject({ protocolVersion: "2024-11-05" });
+  });
+
+  it("lists all 29 MCP tools", async () => {
+    const handle = createExileMcpMcpHandler();
+    const res = await handle({ jsonrpc: "2.0", id: 2, method: "tools/list" });
+    const tools = (res?.result as { tools: Array<{ name: string }> }).tools;
+    expect(tools).toHaveLength(29);
+    expect(EXILE_MCP_TOOLS).toHaveLength(29);
+    const names = tools.map((t) => t.name);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "exile-mcp_status",
+        "poe2_price_item",
+        "poe2_commander_plan",
+        "poe2_creator_pulse",
+        "poe2_build_guides",
+        "poe2_creators_manage",
+        "poe2_trade_url",
+        "poe2_trade_exchange",
+        "poe2_econ_arbitrage",
+        "poe2_pob_roadmap",
+        "poe2_meta_live",
+        "poe2_prices_live",
+        "poe2_hype_scan",
+        "poe2_check_copy",
+      ]),
+    );
+  });
+
+  it("lists and reads all 7 authoritative MCP resources (5 data + 2 MCP App UI cards)", async () => {
+    const handle = createExileMcpMcpHandler();
+    const listRes = await handle({ jsonrpc: "2.0", id: 3, method: "resources/list" });
+    const resources = (listRes?.result as { resources: Array<{ uri: string }> }).resources;
+    expect(resources).toHaveLength(7);
+    expect(EXILE_MCP_RESOURCES).toHaveLength(7);
+
+    const expectedUris = [
+      "exile-mcp://mechanics/1.0",
+      "exile-mcp://rules/anti-hallucination",
+      "exile-mcp://glossary",
+      "exile-mcp://waystone-hazards",
+      "exile-mcp://mod-pools",
+      "exile-mcp://ui/craft-card",
+      "exile-mcp://ui/price-card",
+    ];
+    expect(resources.map((r) => r.uri)).toEqual(expectedUris);
+
+    for (const uri of expectedUris) {
+      const readRes = await handle({ jsonrpc: "2.0", id: uri, method: "resources/read", params: { uri } });
+      const contents = (readRes?.result as { contents: Array<{ uri: string; mimeType: string; text: string }> }).contents;
+      expect(contents).toHaveLength(1);
+      expect(contents[0]?.uri).toBe(uri);
+      expect(contents[0]?.text.length).toBeGreaterThan(20);
+      if (uri.startsWith("exile-mcp://ui/")) {
+        expect(contents[0]?.mimeType).toBe("text/html;profile=mcp-app");
+        expect(contents[0]?.text).toContain("ui/notifications/tool-result");
+      }
+    }
+
+    const missing = await handle({
+      jsonrpc: "2.0",
+      id: "bad-uri",
+      method: "resources/read",
+      params: { uri: "exile-mcp://unknown" },
+    });
+    expect(missing?.error?.code).toBe(-32602);
+  });
+
+  it("lists and renders all 6 MCP prompts", async () => {
+    const handle = createExileMcpMcpHandler();
+    const listRes = await handle({ jsonrpc: "2.0", id: 4, method: "prompts/list" });
+    const prompts = (listRes?.result as { prompts: Array<{ name: string }> }).prompts;
+    expect(prompts).toHaveLength(6);
+    expect(EXILE_MCP_PROMPTS).toHaveLength(6);
+
+    const expectedPrompts = [
+      "plan-craft",
+      "mid-craft-coach",
+      "audit-build",
+      "waystone-regex",
+      "league-start-plan",
+      "hype-breakout-scan",
+    ];
+    expect(prompts.map((p) => p.name)).toEqual(expectedPrompts);
+
+    for (const name of expectedPrompts) {
+      const getRes = await handle({
+        jsonrpc: "2.0",
+        id: name,
+        method: "prompts/get",
+        params: {
+          name,
+          arguments: {
+            base: "Rings",
+            ilvl: "82",
+            targets: "T1 maximum Life",
+            query: "Deadeye",
+          },
+        },
+      });
+      const result = getRes?.result as {
+        description: string;
+        messages: Array<{ role: string; content: { type: string; text: string } }>;
+      };
+      expect(result.description.length).toBeGreaterThan(10);
+      expect(result.messages[0]?.role).toBe("user");
+      expect(result.messages[0]?.content.text.length).toBeGreaterThan(20);
+    }
+  });
+
+  it("runs poe2_craft_plan offline with bundled mod pools (no resolvePool passed) and stamps provenance", async () => {
+    const handle = createExileMcpMcpHandler();
+    const res = await handle({
+      jsonrpc: "2.0",
+      id: 5,
+      method: "tools/call",
+      params: {
+        name: "poe2_craft_plan",
+        arguments: {
+          base: "Rings",
+          ilvl: 82,
+          targets: ["maximum Life", "Fire Resistance"],
+          buy_exalted: 500,
+          sims: 250,
+        },
+      },
+    });
+    const sc = (res?.result as { structuredContent: Record<string, unknown>; _meta?: Record<string, unknown> }).structuredContent;
+    const meta = (res?.result as { _meta?: { ui?: { resourceUri?: string; cardKind?: string } } })._meta;
+    expect(sc.base).toBe("Rings");
+    expect(typeof sc.expected_cost_exalted).toBe("number");
+    expect(Array.isArray(sc.steps)).toBe(true);
+    expect(sc.ui_card).toMatchObject({ kind: "craft_plan", resourceUri: "exile-mcp://ui/craft-card" });
+    expect(meta?.ui).toEqual({ resourceUri: "exile-mcp://ui/craft-card", cardKind: "craft_plan" });
+    expect(sc.provenance).toEqual({
+      engine: "exile-mcp",
+      version: EXILE_MCP_VERSION,
+      patch: "1.0.0",
+      verifiedByRulesEngine: true,
+    });
+  });
+
+  it("advertises MCP 2026-07-28 form-mode elicitation hints when client supports elicitation", async () => {
+    const handle = createExileMcpMcpHandler();
+    await handle({
+      jsonrpc: "2.0",
+      id: 100,
+      method: "initialize",
+      params: { protocolVersion: "2026-07-28", capabilities: { elicitation: { form: {} } } },
+    });
+    const res = await handle({
+      jsonrpc: "2.0",
+      id: 101,
+      method: "tools/call",
+      params: {
+        name: "poe2_craft_plan",
+        arguments: { base: "Rings", ilvl: 82, targets: ["maximum Life"], sims: 100 },
+      },
+    });
+    const sc = (res?.result as { structuredContent: { elicitation_hint?: { supported: boolean; request?: { method: string } } } }).structuredContent;
+    expect(sc.elicitation_hint?.supported).toBe(true);
+    expect(sc.elicitation_hint?.request?.method).toBe("elicitation/create");
+  });
+
+  it("builds Trade2 search and exchange URLs with provenance", async () => {
+    const handle = createExileMcpMcpHandler();
+    const searchRes = await handle({
+      jsonrpc: "2.0",
+      id: 6,
+      method: "tools/call",
+      params: {
+        name: "poe2_trade_url",
+        arguments: {
+          base_type: "Breach Ring",
+          min_ilvl: 82,
+          rarity: "normal",
+          max_price: "50 ex",
+        },
+      },
+    });
+    const sc = (searchRes?.result as { structuredContent: { url: string; provenance: Record<string, unknown> } }).structuredContent;
+    expect(sc.url).toContain("https://www.pathofexile.com/trade2/search/poe2/");
+    expect(sc.provenance).toMatchObject({ engine: "exile-mcp", version: EXILE_MCP_VERSION, verifiedByRulesEngine: true });
+
+    const exRes = await handle({
+      jsonrpc: "2.0",
+      id: 7,
+      method: "tools/call",
+      params: {
+        name: "poe2_trade_exchange",
+        arguments: { want: ["div"], have: ["ex"] },
+      },
+    });
+    const exSc = (exRes?.result as { structuredContent: { url: string } }).structuredContent;
+    expect(exSc.url).toContain("https://www.pathofexile.com/trade2/exchange/poe2/");
+  });
+
+  it("solves multi-tier PoB2 upgrade roadmaps via poe2_pob_roadmap", async () => {
+    const handle = createExileMcpMcpHandler();
+    const res = await handle({
+      jsonrpc: "2.0",
+      id: 8,
+      method: "tools/call",
+      params: {
+        name: "poe2_pob_roadmap",
+        arguments: {
+          baseline: {
+            fireRes: 55,
+            coldRes: 75,
+            lightningRes: 60,
+            chaosRes: 10,
+            dps: 250000,
+            ehp: 20000,
+          },
+          candidates: [
+            {
+              id: "ring-1",
+              slot: "Ring 1",
+              label: "Fire/Light Res Ring",
+              source: "trade",
+              costDiv: 0.4,
+              deltaDpsPct: 4,
+              deltaEhpPct: 12,
+              deltaFireRes: 25,
+              deltaLightningRes: 20,
+            },
+            {
+              id: "weap-1",
+              slot: "Weapon",
+              label: "High pDPS Bow",
+              source: "trade",
+              costDiv: 8,
+              deltaDpsPct: 35,
+              deltaEhpPct: 0,
+            },
+          ],
+        },
+      },
+    });
+    const sc = (res?.result as { structuredContent: { tiers: Array<{ id: string }>; provenance: Record<string, unknown> } }).structuredContent;
+    expect(sc.tiers).toHaveLength(4);
+    expect(sc.provenance).toMatchObject({ engine: "exile-mcp", version: EXILE_MCP_VERSION, verifiedByRulesEngine: true });
+  });
+
+  it("checks player-natural PoE2 copy via poe2_check_copy", async () => {
+    const handle = createExileMcpMcpHandler();
+    const badRes = await handle({
+      jsonrpc: "2.0",
+      id: 9,
+      method: "tools/call",
+      params: {
+        name: "poe2_check_copy",
+        arguments: { text: "Fell against the Divine and costs 12 Divine." },
+      },
+    });
+    const badSc = (badRes?.result as { structuredContent: { ok?: boolean; issues?: unknown[]; problems?: unknown[] } }).structuredContent;
+    const issues = badSc.issues ?? badSc.problems ?? [];
+    expect(issues.length).toBeGreaterThan(0);
+
+    const goodRes = await handle({
+      jsonrpc: "2.0",
+      id: 10,
+      method: "tools/call",
+      params: {
+        name: "poe2_check_copy",
+        arguments: { text: "Fell 20% in div terms; listed at 12 div (180 ex per div)." },
+      },
+    });
+    const goodSc = (goodRes?.result as { structuredContent: { ok?: boolean; issues?: unknown[]; problems?: unknown[] } }).structuredContent;
+    const goodIssues = goodSc.issues ?? goodSc.problems ?? [];
+    expect(goodIssues).toHaveLength(0);
+  });
+
+  it("installs MCP config, skills, commands, agent, and rules idempotently with init", () => {
+    const dir = mkdtempSync(join(tmpdir(), "exile-mcp-init-"));
+    tempDirs.push(dir);
+
+    const first = runInit({ dir, all: true });
+    expect(first.targets).toEqual([
+      "claude",
+      "claude-desktop",
+      "hermes",
+      "openclaw",
+      "cursor",
+      "vscode",
+      "windsurf",
+      "codex",
+      "antigravity",
+      "opencode",
+    ]);
+    expect(first.written.length).toBeGreaterThan(20);
+    expect(existsSync(join(dir, ".mcp.json"))).toBe(true);
+    expect(existsSync(join(dir, "claude_desktop_config.exile-mcp.json"))).toBe(true);
+    expect(existsSync(join(dir, ".hermes", "exile-mcp-mcp.yaml"))).toBe(true);
+    expect(existsSync(join(dir, ".hermes", "skills", "poe2-crafting-coach", "SKILL.md"))).toBe(true);
+    expect(existsSync(join(dir, ".openclaw", "plugins", "exile-mcp", "openclaw.plugin.json"))).toBe(true);
+    expect(existsSync(join(dir, ".openclaw", "plugins", "exile-mcp", "skills", "poe2-crafting-coach", "SKILL.md"))).toBe(true);
+    expect(existsSync(join(dir, ".cursor", "mcp.json"))).toBe(true);
+    expect(existsSync(join(dir, ".cursor", "rules", "poe2-exile-mcp.mdc"))).toBe(true);
+    expect(existsSync(join(dir, ".vscode", "mcp.json"))).toBe(true);
+    expect(existsSync(join(dir, ".windsurf", "mcp_config.json"))).toBe(true);
+    expect(existsSync(join(dir, ".claude", "skills", "poe2-crafting-coach", "SKILL.md"))).toBe(true);
+    expect(existsSync(join(dir, ".claude", "commands", "poe2-craft.md"))).toBe(true);
+    expect(existsSync(join(dir, ".claude", "agents", "poe2-genius.md"))).toBe(true);
+    expect(existsSync(join(dir, ".agent", "workflows", "poe2-audit.md"))).toBe(true);
+    expect(existsSync(join(dir, ".codex", "config.toml"))).toBe(true);
+    expect(existsSync(join(dir, "opencode.json"))).toBe(true);
+
+    const mcpJson = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")) as { mcpServers: { "exile-mcp": { command: string } } };
+    expect(mcpJson.mcpServers["exile-mcp"].command).toBe("npx");
+
+    const second = runInit({ dir, all: true });
+    expect(second.written).toHaveLength(0);
+    expect(second.unchanged.length).toBe(first.written.length);
+  });
+
+  it("supports targeted hermes, openclaw, vscode, claude-desktop, windsurf, and opencode init installs", () => {
+    const dir = mkdtempSync(join(tmpdir(), "exile-mcp-init-targets-"));
+    tempDirs.push(dir);
+
+    // Pre-seed .vscode/mcp.json and opencode.json to verify non-destructive merging
+    runInit({ dir, vscode: true, opencode: true });
+    const vsPath = join(dir, ".vscode", "mcp.json");
+    const ocPath = join(dir, "opencode.json");
+    writeFileSync(vsPath, JSON.stringify({ servers: { other: { type: "stdio", command: "node" } } }, null, 2));
+    writeFileSync(ocPath, JSON.stringify({ mcp: { other: { type: "local", command: ["echo"] } } }, null, 2));
+
+    const res = runInit({
+      dir,
+      hermes: true,
+      openclaw: true,
+      claudeDesktop: true,
+      vscode: true,
+      windsurf: true,
+      opencode: true,
+    });
+    expect(res.targets).toEqual(["claude-desktop", "hermes", "openclaw", "vscode", "windsurf", "opencode"]);
+
+    const hermesYaml = readFileSync(join(dir, ".hermes", "exile-mcp-mcp.yaml"), "utf8");
+    expect(hermesYaml).toContain("mcp_servers:");
+    expect(hermesYaml).toContain("command: npx");
+    expect(hermesYaml).toContain('args: ["-y", "exile-mcp@latest"]');
+    expect(existsSync(join(dir, ".hermes", "skills", "poe2-anti-hallucination", "SKILL.md"))).toBe(true);
+
+    const openclawJson = JSON.parse(
+      readFileSync(join(dir, ".openclaw", "plugins", "exile-mcp", "openclaw.plugin.json"), "utf8"),
+    ) as { id: string; mcpServers: { "exile-mcp": { command: string } } };
+    expect(openclawJson.id).toBe("exile-mcp");
+    expect(openclawJson.mcpServers["exile-mcp"].command).toBe("npx");
+
+    const vsJson = JSON.parse(readFileSync(vsPath, "utf8")) as {
+      servers: { other: unknown; "exile-mcp": { type: string; command: string; args: string[] } };
+    };
+    expect(vsJson.servers.other).toBeDefined();
+    expect(vsJson.servers["exile-mcp"]).toEqual({ type: "stdio", command: "npx", args: ["-y", "exile-mcp@latest"] });
+
+    const ocJson = JSON.parse(readFileSync(ocPath, "utf8")) as {
+      mcp: { other: unknown; "exile-mcp": { type: string; command: string[] } };
+    };
+    expect(ocJson.mcp.other).toBeDefined();
+    expect(ocJson.mcp["exile-mcp"]).toEqual({ type: "local", command: ["npx", "-y", "exile-mcp@latest"] });
+
+    // Verify --pin pins exact package version instead of @latest
+    const pinnedDir = mkdtempSync(join(tmpdir(), "exile-mcp-init-pin-"));
+    tempDirs.push(pinnedDir);
+    runInit({ dir: pinnedDir, vscode: true, pinVersion: true });
+    const pinnedVs = JSON.parse(readFileSync(join(pinnedDir, ".vscode", "mcp.json"), "utf8")) as {
+      servers: { "exile-mcp": { args: string[] } };
+    };
+    expect(pinnedVs.servers["exile-mcp"].args).toEqual(["-y", `exile-mcp@${EXILE_MCP_VERSION}`]);
+
+    const desktopJson = JSON.parse(readFileSync(join(dir, "claude_desktop_config.exile-mcp.json"), "utf8")) as {
+      mcpServers: { "exile-mcp": { command: string } };
+    };
+    expect(desktopJson.mcpServers["exile-mcp"].command).toBe("npx");
+    expect(existsSync(join(dir, ".windsurf", "mcp_config.json"))).toBe(true);
+  });
+
+  it("exports valid OpenAI, Anthropic, and OpenAPI 3.1.0 adapters and executes tools in-process", async () => {
+    const openAiTools = getOpenAiTools();
+    expect(openAiTools).toHaveLength(29);
+    expect(openAiTools[0]).toMatchObject({
+      type: "function",
+      function: {
+        name: "exile-mcp_status",
+        parameters: { type: "object" },
+      },
+    });
+    for (const t of openAiTools) {
+      const props = (t.function.parameters.properties ?? {}) as Record<string, Record<string, unknown>>;
+      for (const propSchema of Object.values(props)) {
+        if (propSchema.type === "array") {
+          expect(propSchema.items).toBeDefined();
+        }
+      }
+    }
+
+    const anthropicTools = getAnthropicTools();
+    expect(anthropicTools).toHaveLength(29);
+    expect(anthropicTools[0]).toMatchObject({
+      name: "exile-mcp_status",
+      input_schema: { type: "object" },
+    });
+
+    const spec = getOpenApiSpec("https://exile-mcp.example.com/") as {
+      openapi: string;
+      servers: Array<{ url: string }>;
+      paths: Record<string, unknown>;
+    };
+    expect(spec.openapi).toBe("3.1.0");
+    expect(spec.servers[0]?.url).toBe("https://exile-mcp.example.com");
+    expect(spec.paths["/health"]).toBeDefined();
+    expect(spec.paths["/api/tools/poe2_craft_plan"]).toBeDefined();
+    expect(spec.paths["/api/tools/poe2_price_item"]).toBeDefined();
+    expect(spec.paths["/api/tools/poe2_commander_plan"]).toBeDefined();
+    expect(spec.paths["/api/tools/poe2_creator_pulse"]).toBeDefined();
+    expect(spec.paths["/api/tools/poe2_build_guides"]).toBeDefined();
+    expect(spec.paths["/api/tools/poe2_creators_manage"]).toBeDefined();
+    expect(Object.keys(spec.paths)).toHaveLength(30);
+
+    const statusOut = await executeExileMcpTool("exile-mcp_status");
+    expect(statusOut.name).toBe("exile-mcp");
+    expect(statusOut.version).toBe(EXILE_MCP_VERSION);
+
+    await expect(executeExileMcpTool("nonexistent_tool")).rejects.toThrow(ExileMcpToolError);
+  });
+
+  it("enforces bearer auth, Mcp-Session-Id, /health, /openapi.json, /api/tools/:name, OPTIONS CORS, and 2 MiB cap on HTTP server", async () => {
+    expect(verifyBearerToken("Bearer secret-123", "secret-123")).toBe(true);
+    expect(verifyBearerToken("Bearer wrong", "secret-123")).toBe(false);
+    expect(verifyBearerToken(undefined, "secret-123")).toBe(false);
+
+    const server = createExileMcpHttpServer({ token: "secret-123" });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const addr = server.address() as AddressInfo;
+    const base = `http://127.0.0.1:${addr.port}`;
+
+    try {
+      const preflight = await fetch(`${base}/api/tools/exile-mcp_status`, { method: "OPTIONS" });
+      expect(preflight.status).toBe(204);
+      expect(preflight.headers.get("access-control-allow-origin")).toBe("*");
+
+      const health = await fetch(`${base}/health`);
+      expect(health.status).toBe(200);
+      expect(await health.json()).toMatchObject({ ok: true, service: "exile-mcp", version: EXILE_MCP_VERSION });
+
+      const openapi = await fetch(`${base}/openapi.json`);
+      expect(openapi.status).toBe(200);
+      const spec = (await openapi.json()) as {
+        openapi: string;
+        servers: Array<{ url: string }>;
+        paths: Record<string, unknown>;
+      };
+      expect(spec.openapi).toBe("3.1.0");
+      expect(spec.servers[0]?.url).toBe(base);
+      expect(spec.paths["/api/tools/poe2_regex"]).toBeDefined();
+
+      const unauthRest = await fetch(`${base}/api/tools/exile-mcp_status`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      });
+      expect(unauthRest.status).toBe(401);
+
+      const unknownRest = await fetch(`${base}/api/tools/poe2_does_not_exist`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer secret-123" },
+        body: "{}",
+      });
+      expect(unknownRest.status).toBe(404);
+
+      const badJsonRest = await fetch(`${base}/api/tools/exile-mcp_status`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer secret-123" },
+        body: "{bad-json",
+      });
+      expect(badJsonRest.status).toBe(400);
+
+      const okRest = await fetch(`${base}/api/tools/poe2_regex`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer secret-123" },
+        body: JSON.stringify({ domain: "waystone", avoid_hazards: true, archetypes: ["es_ci"], max_chars: 50 }),
+      });
+      expect(okRest.status).toBe(200);
+      const regexJson = (await okRest.json()) as { false_positives: number; within_client_limit: boolean };
+      expect(regexJson.false_positives).toBe(0);
+      expect(regexJson.within_client_limit).toBe(true);
+
+      const unauth = await fetch(`${base}/mcp`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" }),
+      });
+      expect(unauth.status).toBe(401);
+
+      const ok = await fetch(`${base}/mcp`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: "Bearer secret-123",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" }),
+      });
+      expect(ok.status).toBe(200);
+      expect(ok.headers.get("mcp-session-id")).toBeTruthy();
+
+      const tooBig = await fetch(`${base}/mcp`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: "Bearer secret-123",
+        },
+        body: "x".repeat(2 * 1024 * 1024 + 64),
+      });
+      expect(tooBig.status).toBe(413);
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+    }
+  });
+});

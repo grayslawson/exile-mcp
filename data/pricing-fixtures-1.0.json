@@ -1,0 +1,246 @@
+{
+  "version": "1.0",
+  "description": "Empirical PoE2 1.0 pricing calibration fixtures spanning vendor bricks, early-map rares, meta-hot endgame gear, and zero-comp GG crafts.",
+  "fixtures": [
+    {
+      "id": "vendor-boots-no-ms",
+      "label": "Leveling Boots without Movement Speed",
+      "category": "vendor",
+      "leagueStage": "day1_3",
+      "divineInExalted": 45,
+      "observedMinEx": 0,
+      "observedMaxEx": 2,
+      "observedMidEx": 1,
+      "itemText": "Item Class: Boots\nRarity: Rare\nDull Striders\nStraw Sandals\n--------\nEnergy Shield: 38\n--------\nItem Level: 66\n--------\n+9 to Intelligence\n+11% to Fire Resistance\n2.4 Life Regeneration per second",
+      "sourceNote": "Day 1-3 map drop brick: boots without Movement Speed and low-tier suffixes vendor for gold or disenchant."
+    },
+    {
+      "id": "vendor-wand-brick",
+      "label": "Low-Tier Leveling Wand Brick",
+      "category": "vendor",
+      "leagueStage": "week1_2",
+      "divineInExalted": 120,
+      "observedMinEx": 0,
+      "observedMaxEx": 2,
+      "observedMidEx": 1,
+      "itemText": "Item Class: Wands\nRarity: Rare\nFrail Branch\nAttuned Wand\n--------\nItem Level: 68\n--------\n24% increased Spell Damage\n+22 to maximum Mana\n11% increased Light Radius",
+      "sourceNote": "Week 1-2 leveling wand with no +skill levels and low spell damage; unsellable beyond 1-2 ex."
+    },
+    {
+      "id": "vendor-ring-junk",
+      "label": "Bricked Low-Roll Gold Ring",
+      "category": "vendor",
+      "leagueStage": "week1_2",
+      "divineInExalted": 120,
+      "observedMinEx": 0,
+      "observedMaxEx": 3,
+      "observedMidEx": 1,
+      "itemText": "Item Class: Rings\nRarity: Rare\nRust Loop\nGold Ring\n--------\nItem Level: 65\n--------\n+18 to maximum Life\n+12% to Cold Resistance\n3.1 Life Regeneration per second\n7% increased Light Radius",
+      "sourceNote": "Low-tier life and single low resistance ring; sits below early-map floor."
+    },
+    {
+      "id": "vendor-body-low-es",
+      "label": "Low-ES Leveling Body Armour Brick",
+      "category": "vendor",
+      "leagueStage": "day1_3",
+      "divineInExalted": 45,
+      "observedMinEx": 0,
+      "observedMaxEx": 2,
+      "observedMidEx": 1,
+      "itemText": "Item Class: Body Armours\nRarity: Rare\nFaded Vestment\nSilk Robe\n--------\nEnergy Shield: 112\n--------\nItem Level: 64\n--------\n+14 to maximum Energy Shield\n+10% to Lightning Resistance\n+8 to Dexterity",
+      "sourceNote": "Low base ES robe with sub-T5 mods; immediate vendor or disenchant material."
+    },
+    {
+      "id": "early-boots-30ms-life-res",
+      "label": "Early-Map 30% MS Life + Dual-Res Boots",
+      "category": "early_map",
+      "leagueStage": "day1_3",
+      "divineInExalted": 45,
+      "observedMinEx": 20,
+      "observedMaxEx": 60,
+      "observedMidEx": 38,
+      "itemText": "Item Class: Boots\nRarity: Rare\nGale Treads\nThreaded Shoes\n--------\nEvasion Rating: 148\nEnergy Shield: 54\n--------\nItem Level: 76\n--------\n30% increased Movement Speed\n+92 to maximum Life\n+33% to Fire Resistance\n+32% to Cold Resistance",
+      "sourceNote": "Day 1-3 white/yellow map upgrade: 30% Movement Speed, solid life, and ~65% elemental resistance."
+    },
+    {
+      "id": "early-wand-plus3-spell",
+      "label": "Early-Map +3 Spell Skills Caster Wand",
+      "category": "early_map",
+      "leagueStage": "day1_3",
+      "divineInExalted": 45,
+      "observedMinEx": 25,
+      "observedMaxEx": 75,
+      "observedMidEx": 45,
+      "itemText": "Item Class: Wands\nRarity: Rare\nSpark Caller\nAttuned Wand\n--------\nItem Level: 74\n--------\n+3 to Level of all Spell Skills\n78% increased Spell Damage\n22% increased Cast Speed\n+54 to maximum Mana",
+      "sourceNote": "Day 1-3 league-starter caster wand with +3 Spell Skills, mid Spell Damage, and Cast Speed."
+    },
+    {
+      "id": "early-chest-eves-res",
+      "label": "Early-Map EV/ES Body Armour with Life and Dual Res",
+      "category": "early_map",
+      "leagueStage": "week1_2",
+      "divineInExalted": 120,
+      "observedMinEx": 35,
+      "observedMaxEx": 110,
+      "observedMidEx": 65,
+      "itemText": "Item Class: Body Armours\nRarity: Rare\nDusk Shroud\nFalconer's Jacket\n--------\nQuality: +20%\nEvasion Rating: 1120\nEnergy Shield: 360\n--------\nItem Level: 79\n--------\n86% increased Evasion and Energy Shield\n+155 to maximum Life\n+38% to Fire Resistance\n+37% to Lightning Resistance",
+      "sourceNote": "Week 1-2 early-red-map EV/ES body armour with respectable hybrid defences, life, and 75% dual resistance."
+    },
+    {
+      "id": "early-ring-tri-res-life",
+      "label": "Early-Map Tri-Res + Life Ring",
+      "category": "early_map",
+      "leagueStage": "week1_2",
+      "divineInExalted": 120,
+      "observedMinEx": 45,
+      "observedMaxEx": 140,
+      "observedMidEx": 80,
+      "itemText": "Item Class: Rings\nRarity: Rare\nPrism Band\nAmethyst Ring\n--------\nItem Level: 78\n--------\n+11% to Chaos Resistance (implicit)\n--------\n+92 to maximum Life\n+34% to Fire Resistance\n+33% to Cold Resistance\n+32% to Lightning Resistance",
+      "sourceNote": "Week 1-2 resistance-fixer ring with T2 Life and ~99% elemental resistance."
+    },
+    {
+      "id": "meta-wand-plus5-cold-caster",
+      "label": "Meta-Hot +5 Cold Spell Siphoning Wand",
+      "category": "endgame_meta",
+      "leagueStage": "week1_2",
+      "divineInExalted": 120,
+      "metaContext": {
+        "topAscendancies": [
+          { "name": "Stormweaver", "sharePct": 28 },
+          { "name": "Deadeye", "sharePct": 22 }
+        ],
+        "hotBases": ["Siphoning Wand"]
+      },
+      "observedMinEx": 900,
+      "observedMaxEx": 2600,
+      "observedMidEx": 1550,
+      "itemText": "Item Class: Wands\nRarity: Rare\nFrost Spire\nSiphoning Wand\n--------\nItem Level: 82\n--------\n+5 to Level of all Cold Spell Skills\n98% increased Spell Damage\nGain 26% of Damage as Extra Cold Damage\n31% increased Cast Speed\n56% increased Critical Hit Chance for Spells",
+      "sourceNote": "Week 1-2 meta caster wand (~8-22 div at 120 ex per div): +5 Cold Spell Skills, T2 Spell Damage, T2 Extra Cold, T2 Cast Speed, T2 Spell Crit."
+    },
+    {
+      "id": "meta-bow-high-phys-dps",
+      "label": "High Physical DPS Warmonger Bow",
+      "category": "endgame_meta",
+      "leagueStage": "week1_2",
+      "divineInExalted": 120,
+      "metaContext": {
+        "topAscendancies": [
+          { "name": "Deadeye", "sharePct": 26 },
+          { "name": "Pathfinder", "sharePct": 6 }
+        ],
+        "hotBases": ["Warmonger Bow"]
+      },
+      "observedMinEx": 1400,
+      "observedMaxEx": 4200,
+      "observedMidEx": 2400,
+      "itemText": "Item Class: Bows\nRarity: Rare\nViper Wing\nWarmonger Bow\n--------\nQuality: +20%\nSockets: S S\n--------\nItem Level: 82\n--------\n176% increased Physical Damage\nAdds 36 to 62 Physical Damage\n18% increased Attack Speed\n+4.75% to Critical Hit Chance\n+3 to Level of all Projectile Skills",
+      "sourceNote": "Week 1-2 endgame crit physical bow (~12-35 div at 120 ex per div) on Warmonger Bow base for Deadeye/Pathfinder."
+    },
+    {
+      "id": "meta-focus-high-es-spell",
+      "label": "High-ES +2 Spell Skills Endgame Focus",
+      "category": "endgame_meta",
+      "leagueStage": "week1_2",
+      "divineInExalted": 120,
+      "metaContext": {
+        "topAscendancies": [
+          { "name": "Stormweaver", "sharePct": 28 },
+          { "name": "Chronomancer", "sharePct": 8 }
+        ]
+      },
+      "observedMinEx": 800,
+      "observedMaxEx": 2400,
+      "observedMidEx": 1400,
+      "itemText": "Item Class: Foci\nRarity: Rare\nAether Ward\nTasalian Focus\n--------\nQuality: +20%\nEnergy Shield: 448\n--------\nItem Level: 82\n--------\n96% increased Energy Shield\n+86 to maximum Energy Shield\n82% increased Spell Damage\n+2 to Level of all Spell Skills\n30% increased Cast Speed",
+      "sourceNote": "Week 1-2 high-ES caster Focus (~7-20 div at 120 ex per div) with dual T1 ES prefixes, T1 Spell Damage, +2 Spell Skills, and T1 Cast Speed."
+    },
+    {
+      "id": "meta-helmet-high-es-res",
+      "label": "High-ES Dual-Res Caster Helmet",
+      "category": "endgame_meta",
+      "leagueStage": "week1_2",
+      "divineInExalted": 120,
+      "metaContext": {
+        "topAscendancies": [
+          { "name": "Stormweaver", "sharePct": 28 }
+        ]
+      },
+      "observedMinEx": 350,
+      "observedMaxEx": 1100,
+      "observedMidEx": 620,
+      "itemText": "Item Class: Helmets\nRarity: Rare\nMind Crown\nKamasan Tiara\n--------\nQuality: +20%\nEnergy Shield: 538\n--------\nItem Level: 82\n--------\n96% increased Energy Shield\n+69 to maximum Energy Shield\n+42% to Fire Resistance\n+38% to Cold Resistance\n+21% to Chaos Resistance",
+      "sourceNote": "Week 1-2 high-ES INT tiara (~3-9 div at 120 ex per div) near 87% of slot ES ceiling with triple resistances."
+    },
+    {
+      "id": "meta-sceptre-minion-spirit",
+      "label": "+4 Minion Skills + T1 Spirit Rattling Sceptre",
+      "category": "endgame_meta",
+      "leagueStage": "week1_2",
+      "divineInExalted": 120,
+      "metaContext": {
+        "topAscendancies": [
+          { "name": "Infernalist", "sharePct": 15 },
+          { "name": "Lich", "sharePct": 6 }
+        ]
+      },
+      "observedMinEx": 500,
+      "observedMaxEx": 1600,
+      "observedMidEx": 920,
+      "itemText": "Item Class: Sceptres\nRarity: Rare\nSoul Shepherd\nRattling Sceptre\n--------\nItem Level: 82\n--------\n+4 to Level of all Minion Skills\n63% increased Spirit\nAllies in your Presence deal 112% increased Damage\nAllies in your Presence have 15% increased Attack Speed\nMinions have 47% increased maximum Life",
+      "sourceNote": "Week 1-2 Infernalist/Lich minion sceptre (~4-13 div at 120 ex per div) with +4 Minion Skills, T1 Spirit, and T1 Ally Damage."
+    },
+    {
+      "id": "meta-boots-fractured-t1-ms",
+      "label": "Fractured T1 35% MS High-ES Boots with Open Suffixes",
+      "category": "endgame_meta",
+      "leagueStage": "mid_late",
+      "divineInExalted": 250,
+      "metaContext": {
+        "topAscendancies": [
+          { "name": "Stormweaver", "sharePct": 26 }
+        ]
+      },
+      "observedMinEx": 2000,
+      "observedMaxEx": 6000,
+      "observedMidEx": 3500,
+      "itemText": "Item Class: Boots\nRarity: Rare\nZephyr Step\nSekhema Sandals\n--------\nQuality: +20%\nEnergy Shield: 372\n--------\nItem Level: 82\n--------\n35% increased Movement Speed (fractured)\n97% increased Energy Shield\n+56 to maximum Energy Shield\n+43% to Lightning Resistance",
+      "sourceNote": "Mid-late crafting-grade boots (~8-24 div at 250 ex per div): fractured T1 35% Movement Speed, finished T1 ES prefixes, and two open suffixes."
+    },
+    {
+      "id": "gg-body-double-socket-es",
+      "label": "Zero-Comp Double-Socket Triple-T1 ES Body Armour",
+      "category": "gg_zero_comp",
+      "leagueStage": "mid_late",
+      "divineInExalted": 250,
+      "metaContext": {
+        "topAscendancies": [
+          { "name": "Stormweaver", "sharePct": 28 }
+        ]
+      },
+      "observedMinEx": 16000,
+      "observedMaxEx": 50000,
+      "observedMidEx": 28000,
+      "itemText": "Item Class: Body Armours\nRarity: Rare\nAstral Carapace\nVile Robe\n--------\nQuality: +24%\nSockets: S S\nEnergy Shield: 1084\n--------\nItem Level: 82\n--------\n109% increased Energy Shield\n+95 to maximum Energy Shield\n+60 to Spirit\n+45% to Fire Resistance\n+44% to Cold Resistance\n+27% to Chaos Resistance",
+      "sourceNote": "Mid-late zero-comp GG body armour (~64-200 div at 250 ex per div): over-quality 24%, double socket, 98.5% ES ceiling, T1 Spirit, and triple T1 resistances."
+    },
+    {
+      "id": "gg-wand-plus5-t1-cast-t1-spell",
+      "label": "Zero-Comp +5 Lightning Spell + Full T1 Siphoning Wand",
+      "category": "gg_zero_comp",
+      "leagueStage": "mid_late",
+      "divineInExalted": 250,
+      "metaContext": {
+        "topAscendancies": [
+          { "name": "Stormweaver", "sharePct": 28 },
+          { "name": "Blood Mage", "sharePct": 9 }
+        ],
+        "hotBases": ["Siphoning Wand"]
+      },
+      "observedMinEx": 12000,
+      "observedMaxEx": 42000,
+      "observedMidEx": 22500,
+      "itemText": "Item Class: Wands\nRarity: Rare\nTempest Conductor\nSiphoning Wand\n--------\nQuality: +23%\nSockets: S S\n--------\nItem Level: 82\n--------\n+5 to Level of all Lightning Spell Skills\n118% increased Spell Damage\nGain 30% of Damage as Extra Lightning Damage\n35% increased Cast Speed\n72% increased Critical Hit Chance for Spells\n39% increased Critical Spell Damage Bonus",
+      "sourceNote": "Mid-late zero-comp GG caster wand (~48-168 div at 250 ex per div): 6x T1 synergistic caster affixes on an over-quality Siphoning Wand."
+    }
+  ]
+}

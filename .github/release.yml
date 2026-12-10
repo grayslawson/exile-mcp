@@ -1,0 +1,37 @@
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+    authors:
+      - dependabot
+      - github-actions
+  categories:
+    - title: "Crafting, SSP MDP & Mid-Craft Engine"
+      labels:
+        - crafting
+        - math
+    - title: "PoB2, Pricing & Economy"
+      labels:
+        - pob2
+        - economy
+        - pricing
+    - title: "MCP, CLI & Agent Plugins"
+      labels:
+        - mcp
+        - cli
+        - plugins
+    - title: "New Features"
+      labels:
+        - enhancement
+        - feature
+    - title: "Bug Fixes"
+      labels:
+        - bug
+        - fix
+    - title: "Documentation & Benchmarks"
+      labels:
+        - documentation
+        - docs
+    - title: "Other Changes"
+      labels:
+        - "*"

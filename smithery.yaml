@@ -1,0 +1,21 @@
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      EXILE_MCP_PORT:
+        type: integer
+        description: Optional HTTP server port when running in HTTP mode.
+        default: 8091
+      EXILE_MCP_TOKEN:
+        type: string
+        description: Optional Bearer token for HTTP /mcp and /api/tools/* endpoints.
+  commandFunction: |-
+    (config) => ({
+      command: "npx",
+      args: ["-y", "exile-mcp@latest"],
+      env: {
+        ...(config.EXILE_MCP_PORT ? { EXILE_MCP_PORT: String(config.EXILE_MCP_PORT) } : {}),
+        ...(config.EXILE_MCP_TOKEN ? { EXILE_MCP_TOKEN: config.EXILE_MCP_TOKEN } : {}),
+      },
+    })

@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 440" width="880" height="440" role="img" aria-label="ExileMCP Zero-Comp Meta Pricing, Waystone Regex, and Commander ROI Demo">
+  <defs>
+    <linearGradient id="bg2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b0e14"/>
+      <stop offset="50%" stop-color="#111622"/>
+      <stop offset="100%" stop-color="#0c1018"/>
+    </linearGradient>
+    <linearGradient id="goldBorder2" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#c9a255" stop-opacity="0.75"/>
+      <stop offset="50%" stop-color="#f0d38a" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#58a6ff" stop-opacity="0.75"/>
+    </linearGradient>
+    <clipPath id="clip2">
+      <rect x="0" y="0" width="880" height="440" rx="14"/>
+    </clipPath>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      @keyframes revealA {
+        0%, 4% { opacity: 0; transform: translateY(8px); }
+        10%, 90% { opacity: 1; transform: translateY(0); }
+        96%, 100% { opacity: 0; transform: translateY(0); }
+      }
+      @keyframes revealB {
+        0%, 22% { opacity: 0; transform: translateY(8px); }
+        28%, 90% { opacity: 1; transform: translateY(0); }
+        96%, 100% { opacity: 0; transform: translateY(0); }
+      }
+      @keyframes revealC {
+        0%, 42% { opacity: 0; transform: translateY(8px); }
+        48%, 90% { opacity: 1; transform: translateY(0); }
+        96%, 100% { opacity: 0; transform: translateY(0); }
+      }
+      @keyframes revealD {
+        0%, 60% { opacity: 0; transform: translateY(8px); }
+        66%, 90% { opacity: 1; transform: translateY(0); }
+        96%, 100% { opacity: 0; transform: translateY(0); }
+      }
+      @keyframes barFill {
+        0%, 24% { transform: scaleX(0); }
+        38%, 90% { transform: scaleX(1); }
+        96%, 100% { transform: scaleX(0); }
+      }
+      .a1 { animation: revealA 12s ease-out -9.5s infinite; }
+      .a2 { animation: revealB 12s ease-out -9.5s infinite; }
+      .a3 { animation: revealC 12s ease-out -9.5s infinite; }
+      .a4 { animation: revealD 12s ease-out -9.5s infinite; }
+      .bar { transform-box: fill-box; transform-origin: left center; animation: barFill 12s ease-out -9.5s infinite; }
+      @media (prefers-reduced-motion: reduce) {
+        .a1, .a2, .a3, .a4, .bar { animation: none !important; opacity: 1 !important; transform: none !important; }
+      }
+    </style>
+  </defs>
+
+  <g clip-path="url(#clip2)">
+    <rect x="0" y="0" width="880" height="440" fill="url(#bg2)"/>
+    <rect x="0" y="0" width="880" height="42" fill="#151b28"/>
+    <line x1="0" y1="42" x2="880" y2="42" stroke="#c9a255" stroke-opacity="0.3" stroke-width="1"/>
+    <circle cx="24" cy="21" r="5.5" fill="#ff5f56"/>
+    <circle cx="44" cy="21" r="5.5" fill="#ffbd2e"/>
+    <circle cx="64" cy="21" r="5.5" fill="#27c93f"/>
+    <text x="90" y="26" fill="#e6edf3" font-size="13" font-weight="600" class="sans">ExileMCP MCP Apps — Zero-Comp Pricing · 0-FP Regex · 1.0 Commanders</text>
+    <rect x="720" y="10" width="142" height="22" rx="11" fill="#c9a255" fill-opacity="0.16" stroke="#c9a255" stroke-opacity="0.5" stroke-width="1"/>
+    <text x="791" y="25" text-anchor="middle" fill="#f0d38a" font-size="11" font-weight="700" class="mono">EXILE-MCP v0.1</text>
+
+    <!-- LEFT PANEL: Zero-Comp Meta Appraisal -->
+    <rect x="20" y="58" width="414" height="362" rx="12" fill="#131926" stroke="#c9a255" stroke-opacity="0.4" stroke-width="1.2"/>
+    <text x="38" y="82" fill="#f0d38a" font-size="12.5" font-weight="700" class="sans">ZERO-COMP META APPRAISAL (poe2_price_item)</text>
+
+    <g class="a1">
+      <rect x="36" y="94" width="382" height="86" rx="8" fill="#0d1117" stroke="#30363d" stroke-width="1"/>
+      <text x="48" y="114" fill="#f0d38a" font-size="12" font-weight="700" class="mono">Sekhema Sandals · ilvl 82 · 2 Sockets · +24% Q</text>
+      <text x="48" y="133" fill="#93c5fd" font-size="11" class="mono">Energy Shield: 472 (98.3% of Boots ES ceiling)</text>
+      <text x="48" y="150" fill="#cbd5e1" font-size="11" class="mono">35% MS · +85 ES · 98% inc ES · 44% Fire</text>
+      <text x="48" y="166" fill="#cbd5e1" font-size="11" class="mono">43% Lightning · 34% Chaos Res (0 Trade2 comps)</text>
+    </g>
+
+    <g class="a2">
+      <!-- Big appraisal banner -->
+      <rect x="36" y="192" width="382" height="72" rx="8" fill="#c9a255" fill-opacity="0.13" stroke="#f0d38a" stroke-opacity="0.55" stroke-width="1.2"/>
+      <text x="50" y="214" fill="#94a3b8" font-size="11" font-weight="700" class="sans">ESTIMATED FAIR VALUE (WEEK 1-2 · 120 ex per div)</text>
+      <text x="50" y="246" fill="#f0d38a" font-size="25" font-weight="800" class="mono">101 – 307 div</text>
+      <rect x="294" y="220" width="110" height="24" rx="12" fill="#3fb950" fill-opacity="0.18" stroke="#4ade80" stroke-opacity="0.6" stroke-width="1"/>
+      <text x="349" y="236" text-anchor="middle" fill="#86efac" font-size="11" font-weight="700" class="mono">GG PREMIUM</text>
+
+      <!-- Defence ceiling bar -->
+      <text x="38" y="286" fill="#cbd5e1" font-size="11.5" font-weight="600" class="sans">ES Defence Ceiling Ratio</text>
+      <text x="416" y="286" text-anchor="end" fill="#4ade80" font-size="11.5" font-weight="700" class="mono">98.3%</text>
+      <rect x="38" y="294" width="378" height="10" rx="5" fill="#1e293b"/>
+      <rect x="38" y="294" width="354" height="10" rx="5" fill="#4ade80" class="bar"/>
+
+      <!-- Meta pills -->
+      <rect x="36" y="318" width="184" height="44" rx="8" fill="#0d1117" stroke="#30363d" stroke-width="1"/>
+      <text x="48" y="336" fill="#94a3b8" font-size="10.5" class="sans">Meta Demand Overlap</text>
+      <text x="48" y="354" fill="#7ee787" font-size="12" font-weight="700" class="mono">Stormweaver · 1.47x</text>
+
+      <rect x="232" y="318" width="186" height="44" rx="8" fill="#0d1117" stroke="#30363d" stroke-width="1"/>
+      <text x="244" y="336" fill="#94a3b8" font-size="10.5" class="sans">Backtest Accuracy (16 items)</text>
+      <text x="244" y="354" fill="#f0d38a" font-size="12" font-weight="700" class="mono">100% Overlap · 0.982 r</text>
+
+      <rect x="36" y="374" width="382" height="32" rx="8" fill="#2563eb" fill-opacity="0.18" stroke="#60a5fa" stroke-opacity="0.5" stroke-width="1"/>
+      <text x="227" y="394" text-anchor="middle" fill="#93c5fd" font-size="11.5" font-weight="700" class="mono">Open Pre-Filtered Trade2 Search Link (0 API Calls)</text>
+    </g>
+
+    <!-- RIGHT TOP PANEL: 0-FP Waystone Regex -->
+    <rect x="448" y="58" width="412" height="176" rx="12" fill="#131926" stroke="#58a6ff" stroke-opacity="0.4" stroke-width="1.2"/>
+    <text x="466" y="82" fill="#93c5fd" font-size="12.5" font-weight="700" class="sans">0-FALSE-POSITIVE WAYSTONE REGEX (poe2_regex)</text>
+
+    <g class="a3">
+      <text x="466" y="104" fill="#94a3b8" font-size="11.5" class="sans">CI / Energy Shield · Avoid lethal hazards · Strict &lt;=50-char cap</text>
+      <rect x="466" y="116" width="376" height="44" rx="8" fill="#0d1117" stroke="#3fb950" stroke-opacity="0.6" stroke-width="1.2"/>
+      <text x="480" y="143" fill="#7ee787" font-size="14" font-weight="700" class="mono">!"s r|r d|l w|m p|hao|d s|t c|f b"</text>
+
+      <rect x="466" y="174" width="114" height="28" rx="6" fill="#1f2937"/>
+      <text x="523" y="192" text-anchor="middle" fill="#e6edf3" font-size="11" font-weight="700" class="mono">34 / 50 chars</text>
+
+      <rect x="590" y="174" width="126" height="28" rx="6" fill="#3fb950" fill-opacity="0.14"/>
+      <text x="653" y="192" text-anchor="middle" fill="#86efac" font-size="11" font-weight="700" class="mono">0 False Positives</text>
+
+      <rect x="726" y="174" width="116" height="28" rx="6" fill="#c9a255" fill-opacity="0.14"/>
+      <text x="784" y="192" text-anchor="middle" fill="#f0d38a" font-size="11" font-weight="700" class="mono">0.13 ms build</text>
+    </g>
+
+    <!-- RIGHT BOTTOM PANEL: Conquerors 1.0 Commander ROI -->
+    <rect x="448" y="248" width="412" height="172" rx="12" fill="#131926" stroke="#c9a255" stroke-opacity="0.4" stroke-width="1.2"/>
+    <text x="466" y="272" fill="#f0d38a" font-size="12.5" font-weight="700" class="sans">CONQUERORS 1.0 COMMANDERS (poe2_commander_plan)</text>
+
+    <g class="a4">
+      <text x="466" y="294" fill="#94a3b8" font-size="11.5" class="sans">T15 Waystone · 6 mods · 2 Tablets · 12 ex cost · 8h offline</text>
+
+      <rect x="466" y="306" width="376" height="46" rx="8" fill="#22c55e" fill-opacity="0.12" stroke="#4ade80" stroke-opacity="0.55" stroke-width="1.2"/>
+      <text x="480" y="326" fill="#86efac" font-size="13" font-weight="800" class="mono">DISPATCH_OFFLINE</text>
+      <text x="650" y="326" fill="#f0d38a" font-size="12" font-weight="700" class="mono">Net EV: +22.4 ex</text>
+      <text x="480" y="344" fill="#dcfce7" font-size="11" class="sans">Safe non-lethal mods · Keep high-hazard T16s for manual clear.</text>
+
+      <text x="466" y="376" fill="#94a3b8" font-size="10.5" class="mono">Forgemarks · Bloodvials · poe.ninja &amp; maxroll PoB links</text>
+      <text x="466" y="396" fill="#64748b" font-size="10.5" class="mono">exile-mcp://ui/price-card  ·  MCP 2026-07-28 Form Elicitation</text>
+    </g>
+  </g>
+
+  <rect x="0.75" y="0.75" width="878.5" height="438.5" rx="13.5" fill="none" stroke="url(#goldBorder2)" stroke-width="1.5"/>
+</svg>

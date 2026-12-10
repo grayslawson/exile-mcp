@@ -1,0 +1,418 @@
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  pricePoe2Item,
+  type LeaguePricingStage,
+  type MetaPricingContext,
+  type PricingCalibrationProfile,
+  type ZeroCompPriceEstimate,
+} from "./pricing.js";
+
+export type PricingFixtureCategory = "vendor" | "early_map" | "endgame_meta" | "gg_zero_comp";
+
+export interface PricingFixture {
+  id: string;
+  label: string;
+  category: PricingFixtureCategory;
+  leagueStage: LeaguePricingStage;
+  divineInExalted: number;
+  metaContext?: MetaPricingContext;
+  observedMinEx: number;
+  observedMaxEx: number;
+  observedMidEx: number;
+  itemText: string;
+  sourceNote: string;
+}
+
+export interface PricingFixturePack {
+  version: string;
+  description: string;
+  fixtures: PricingFixture[];
+}
+
+export interface PricingBacktestRow {
+  id: string;
+  label: string;
+  category: PricingFixtureCategory;
+  leagueStage: LeaguePricingStage;
+  divineInExalted: number;
+  resolvedPool: string | null;
+  tierBand: ZeroCompPriceEstimate["tierBand"];
+  synergyScore: number;
+  metaDemandMultiplier: number;
+  defenseCeilingRatio: number | null;
+  estimatedMinEx: number;
+  estimatedMaxEx: number;
+  predictedMidEx: number;
+  observedMinEx: number;
+  observedMaxEx: number;
+  observedMidEx: number;
+  strictOverlap: boolean;
+  rangeHit: boolean;
+  absPctError: number;
+  log10RatioError: number;
+  signedRatio: number;
+}
+
+export interface PricingCategoryMetrics {
+  category: PricingFixtureCategory;
+  count: number;
+  strictOverlapRate: number;
+  rangeHitRate: number;
+  medianAbsPctError: number;
+  meanAbsPctError: number;
+  logRatioRmsError: number;
+  medianPredToObsRatio: number;
+}
+
+export interface PricingBacktestReport {
+  fixtureCount: number;
+  rangeHitRate: number;
+  strictOverlapRate: number;
+  medianAbsPctError: number;
+  meanAbsPctError: number;
+  logRatioRmsError: number;
+  tierOrderSpearman: number;
+  byCategory: Record<PricingFixtureCategory, PricingCategoryMetrics>;
+  rows: PricingBacktestRow[];
+}
+
+export interface BucketCalibrationSuggestion {
+  key: string;
+  sampleCount: number;
+  medianPredToObsRatio: number;
+  medianBiasPct: number;
+  recommendedMultiplier: number;
+  needsAdjustment: boolean;
+  reason: string;
+}
+
+export interface CalibrationRecommendation {
+  overallMultiplier: number;
+  byStage: Record<LeaguePricingStage, BucketCalibrationSuggestion>;
+  byCategory: Record<PricingFixtureCategory, BucketCalibrationSuggestion>;
+  calibrationProfile: PricingCalibrationProfile;
+  summary: string;
+}
+
+export interface RunPricingBacktestOptions {
+  fixtures?: readonly PricingFixture[];
+  fixturesPath?: string;
+  dataPath?: string;
+  calibration?: PricingCalibrationProfile;
+}
+
+const CATEGORIES: readonly PricingFixtureCategory[] = [
+  "vendor",
+  "early_map",
+  "endgame_meta",
+  "gg_zero_comp",
+];
+
+const STAGES: readonly LeaguePricingStage[] = ["day1_3", "week1_2", "mid_late"];
+
+function roundTo(n: number, decimals = 4): number {
+  const factor = 10 ** decimals;
+  return Math.round(n * factor) / factor;
+}
+
+function median(values: readonly number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) return sorted[mid]!;
+  return (sorted[mid - 1]! + sorted[mid]!) / 2;
+}
+
+function mean(values: readonly number[]): number {
+  if (values.length === 0) return 0;
+  return values.reduce((acc, v) => acc + v, 0) / values.length;
+}
+
+function geometricMidpointEx(minEx: number, maxEx: number): number {
+  if (minEx > 0 && maxEx > 0) return Math.sqrt(minEx * maxEx);
+  if (maxEx > 0) return Math.sqrt(Math.max(0.5, minEx) * maxEx);
+  return 0.5;
+}
+
+function averageRanks(values: readonly number[]): number[] {
+  const indexed = values.map((v, i) => ({ v, i })).sort((a, b) => a.v - b.v);
+  const ranks = new Array<number>(values.length);
+  let i = 0;
+  while (i < indexed.length) {
+    let j = i;
+    while (j + 1 < indexed.length && indexed[j + 1]!.v === indexed[i]!.v) {
+      j++;
+    }
+    const avgRank = (i + j) / 2 + 1;
+    for (let k = i; k <= j; k++) {
+      ranks[indexed[k]!.i] = avgRank;
+    }
+    i = j + 1;
+  }
+  return ranks;
+}
+
+function spearmanCorrelation(xs: readonly number[], ys: readonly number[]): number {
+  const n = xs.length;
+  if (n < 2 || ys.length !== n) return 0;
+  const rx = averageRanks(xs);
+  const ry = averageRanks(ys);
+  const mx = mean(rx);
+  const my = mean(ry);
+  let num = 0;
+  let denX = 0;
+  let denY = 0;
+  for (let i = 0; i < n; i++) {
+    const dx = rx[i]! - mx;
+    const dy = ry[i]! - my;
+    num += dx * dy;
+    denX += dx * dx;
+    denY += dy * dy;
+  }
+  const den = Math.sqrt(denX * denY);
+  if (den === 0) return 0;
+  return num / den;
+}
+
+function resolveFixturesFile(dataPath?: string): string {
+  const candidates = [
+    dataPath?.trim(),
+    fileURLToPath(new URL("../../data/pricing-fixtures-1.0.json", import.meta.url)),
+    resolve(process.cwd(), "data/pricing-fixtures-1.0.json"),
+    resolve(process.cwd(), "packages/exile-mcp/data/pricing-fixtures-1.0.json"),
+  ].filter((p): p is string => Boolean(p));
+
+  for (const p of candidates) {
+    if (existsSync(p)) return p;
+  }
+  throw new Error(
+    `Bundled PoE2 pricing fixtures not found. Checked: ${candidates.join(", ")}. Pass dataPath explicitly.`,
+  );
+}
+
+/**
+ * Loads the bundled PoE2 1.0 empirical pricing fixture pack (or a custom JSON fixture file).
+ */
+export function loadPricingFixtures(dataPath?: string): PricingFixture[] {
+  const filePath = resolveFixturesFile(dataPath);
+  const raw = JSON.parse(readFileSync(filePath, "utf8")) as PricingFixturePack | PricingFixture[];
+  const fixtures = Array.isArray(raw) ? raw : raw.fixtures;
+  if (!Array.isArray(fixtures) || fixtures.length === 0) {
+    throw new Error(`Pricing fixture file ${filePath} did not contain a non-empty fixtures array.`);
+  }
+  return fixtures;
+}
+
+function summarizeCategory(
+  category: PricingFixtureCategory,
+  rows: readonly PricingBacktestRow[],
+): PricingCategoryMetrics {
+  if (rows.length === 0) {
+    return {
+      category,
+      count: 0,
+      strictOverlapRate: 0,
+      rangeHitRate: 0,
+      medianAbsPctError: 0,
+      meanAbsPctError: 0,
+      logRatioRmsError: 0,
+      medianPredToObsRatio: 1,
+    };
+  }
+  const strictOverlapRate = rows.filter((r) => r.strictOverlap).length / rows.length;
+  const rangeHitRate = rows.filter((r) => r.rangeHit).length / rows.length;
+  const apes = rows.map((r) => r.absPctError);
+  const logSq = rows.map((r) => r.log10RatioError * r.log10RatioError);
+  const ratios = rows.map((r) => r.signedRatio);
+  return {
+    category,
+    count: rows.length,
+    strictOverlapRate: roundTo(strictOverlapRate),
+    rangeHitRate: roundTo(rangeHitRate),
+    medianAbsPctError: roundTo(median(apes)),
+    meanAbsPctError: roundTo(mean(apes)),
+    logRatioRmsError: roundTo(Math.sqrt(mean(logSq))),
+    medianPredToObsRatio: roundTo(median(ratios)),
+  };
+}
+
+/**
+ * Runs `pricePoe2Item` across every calibration fixture and computes range hit rate,
+ * strict overlap rate, MdAPE, MAPE, log10 ratio RMSE, Spearman tier-order correlation,
+ * and per-category breakdowns.
+ */
+export function runPricingBacktest(opts: RunPricingBacktestOptions = {}): PricingBacktestReport {
+  const fixtures = opts.fixtures ?? loadPricingFixtures(opts.fixturesPath);
+  const rows: PricingBacktestRow[] = fixtures.map((f) => {
+    const est = pricePoe2Item({
+      item_text: f.itemText,
+      league_stage: f.leagueStage,
+      divine_in_exalted: f.divineInExalted,
+      meta_context: f.metaContext,
+      calibration: opts.calibration,
+      dataPath: opts.dataPath,
+    });
+
+    const predMid = geometricMidpointEx(est.estimatedMinEx, est.estimatedMaxEx);
+    const obsMid = Math.max(0.5, f.observedMidEx);
+    const strictOverlap = est.estimatedMinEx <= f.observedMaxEx && est.estimatedMaxEx >= f.observedMinEx;
+    const rangeHit =
+      strictOverlap ||
+      (f.observedMidEx >= 0.65 * est.estimatedMinEx && f.observedMidEx <= 1.5 * est.estimatedMaxEx);
+    const absPctError = Math.abs(predMid - obsMid) / obsMid;
+    const log10RatioError = Math.log10(Math.max(0.5, predMid) / obsMid);
+    const signedRatio = predMid / obsMid;
+
+    return {
+      id: f.id,
+      label: f.label,
+      category: f.category,
+      leagueStage: f.leagueStage,
+      divineInExalted: f.divineInExalted,
+      resolvedPool: est.resolvedPool,
+      tierBand: est.tierBand,
+      synergyScore: est.synergyScore,
+      metaDemandMultiplier: est.metaDemandMultiplier,
+      defenseCeilingRatio: est.defenseCeilingRatio,
+      estimatedMinEx: est.estimatedMinEx,
+      estimatedMaxEx: est.estimatedMaxEx,
+      predictedMidEx: roundTo(predMid, 2),
+      observedMinEx: f.observedMinEx,
+      observedMaxEx: f.observedMaxEx,
+      observedMidEx: f.observedMidEx,
+      strictOverlap,
+      rangeHit,
+      absPctError: roundTo(absPctError),
+      log10RatioError: roundTo(log10RatioError),
+      signedRatio: roundTo(signedRatio),
+    };
+  });
+
+  const fixtureCount = rows.length;
+  const strictOverlapRate = fixtureCount > 0 ? rows.filter((r) => r.strictOverlap).length / fixtureCount : 0;
+  const rangeHitRate = fixtureCount > 0 ? rows.filter((r) => r.rangeHit).length / fixtureCount : 0;
+  const apes = rows.map((r) => r.absPctError);
+  const logSq = rows.map((r) => r.log10RatioError * r.log10RatioError);
+  const tierOrderSpearman = spearmanCorrelation(
+    rows.map((r) => r.predictedMidEx),
+    rows.map((r) => r.observedMidEx),
+  );
+
+  const byCategory = {} as Record<PricingFixtureCategory, PricingCategoryMetrics>;
+  for (const cat of CATEGORIES) {
+    byCategory[cat] = summarizeCategory(
+      cat,
+      rows.filter((r) => r.category === cat),
+    );
+  }
+
+  return {
+    fixtureCount,
+    rangeHitRate: roundTo(rangeHitRate),
+    strictOverlapRate: roundTo(strictOverlapRate),
+    medianAbsPctError: roundTo(median(apes)),
+    meanAbsPctError: roundTo(mean(apes)),
+    logRatioRmsError: roundTo(Math.sqrt(mean(logSq))),
+    tierOrderSpearman: roundTo(tierOrderSpearman),
+    byCategory,
+    rows,
+  };
+}
+
+function buildBucketSuggestion(key: string, rows: readonly PricingBacktestRow[]): BucketCalibrationSuggestion {
+  if (rows.length === 0) {
+    return {
+      key,
+      sampleCount: 0,
+      medianPredToObsRatio: 1,
+      medianBiasPct: 0,
+      recommendedMultiplier: 1,
+      needsAdjustment: false,
+      reason: "No fixtures in bucket; keep neutral 1.00x multiplier.",
+    };
+  }
+  const medPredToObs = median(rows.map((r) => r.signedRatio));
+  const medBiasPct = (medPredToObs - 1) * 100;
+  const needsAdjustment = Math.abs(medPredToObs - 1) > 0.15;
+  const rawMult = medPredToObs > 0 ? 1 / medPredToObs : 1;
+  const clampedMult = Math.max(0.25, Math.min(4.0, rawMult));
+  const recommendedMultiplier = needsAdjustment ? roundTo(clampedMult, 3) : 1;
+  const direction = medPredToObs > 1 ? "overpricing" : "underpricing";
+  const reason = needsAdjustment
+    ? `Median ${direction} by ${Math.abs(medBiasPct).toFixed(1)}% (pred/obs=${medPredToObs.toFixed(2)}x across n=${rows.length}); apply ${recommendedMultiplier.toFixed(3)}x.`
+    : `Within +-15% target band (pred/obs=${medPredToObs.toFixed(2)}x across n=${rows.length}); no adjustment needed.`;
+
+  return {
+    key,
+    sampleCount: rows.length,
+    medianPredToObsRatio: roundTo(medPredToObs, 3),
+    medianBiasPct: roundTo(medBiasPct, 1),
+    recommendedMultiplier,
+    needsAdjustment,
+    reason,
+  };
+}
+
+/**
+ * Inspects a backtest report and recommends per-stage and per-category calibration multipliers
+ * whenever a bucket's median predicted-to-observed bias exceeds +-15%.
+ */
+export function suggestCalibrationMultipliers(report: PricingBacktestReport): CalibrationRecommendation {
+  const nonVendorRows = report.rows.filter((r) => r.category !== "vendor");
+  const baseRows = nonVendorRows.length > 0 ? nonVendorRows : report.rows;
+  const overallPredToObs = baseRows.length > 0 ? median(baseRows.map((r) => r.signedRatio)) : 1;
+  const overallNeeds = Math.abs(overallPredToObs - 1) > 0.15;
+  const overallMultiplier = overallNeeds
+    ? roundTo(Math.max(0.25, Math.min(4.0, 1 / Math.max(0.05, overallPredToObs))), 3)
+    : 1;
+
+  const byStage = {} as Record<LeaguePricingStage, BucketCalibrationSuggestion>;
+  for (const stage of STAGES) {
+    byStage[stage] = buildBucketSuggestion(
+      stage,
+      report.rows.filter((r) => r.leagueStage === stage),
+    );
+  }
+
+  const byCategory = {} as Record<PricingFixtureCategory, BucketCalibrationSuggestion>;
+  for (const cat of CATEGORIES) {
+    byCategory[cat] = buildBucketSuggestion(
+      cat,
+      report.rows.filter((r) => r.category === cat),
+    );
+  }
+
+  const flagged = [
+    ...STAGES.map((s) => byStage[s]),
+    ...CATEGORIES.map((c) => byCategory[c]),
+  ].filter((b) => b.needsAdjustment);
+
+  const summary =
+    flagged.length === 0
+      ? `All stages and categories are within +-15% median bias (overall multiplier ${overallMultiplier.toFixed(3)}x).`
+      : `${flagged.length} bucket(s) exceed +-15% median bias: ${flagged
+          .map((b) => `${b.key}=${b.recommendedMultiplier.toFixed(3)}x`)
+          .join(", ")}.`;
+
+  const stageMultipliers: Partial<Record<LeaguePricingStage, number>> = {};
+  for (const stage of STAGES) {
+    if (byStage[stage].needsAdjustment) {
+      stageMultipliers[stage] = byStage[stage].recommendedMultiplier;
+    }
+  }
+
+  const calibrationProfile: PricingCalibrationProfile = {
+    globalMultiplier: overallMultiplier,
+    ...(Object.keys(stageMultipliers).length > 0 ? { stageMultipliers } : {}),
+  };
+
+  return {
+    overallMultiplier,
+    byStage,
+    byCategory,
+    calibrationProfile,
+    summary,
+  };
+}

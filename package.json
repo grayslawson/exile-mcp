@@ -1,0 +1,84 @@
+{
+  "name": "exile-mcp",
+  "version": "0.1.0-alpha.1",
+  "description": "Standalone, MIT-licensed Path of Exile 2 (1.0) Genius kit: crafting MDP solver, ilvl sweetspot analyzer, mid-craft Ctrl+C advisor, PoB2 build auditor & upgrade roadmap, verified regex compiler, Trade2 URL builder, and live meta/price MCP server + CLI.",
+  "license": "MIT",
+  "author": "Grayswandir",
+  "homepage": "https://github.com/grayslawson/exile-mcp#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/grayslawson/exile-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/grayslawson/exile-mcp/issues"
+  },
+  "keywords": [
+    "path-of-exile-2",
+    "poe2",
+    "mcp",
+    "model-context-protocol",
+    "pob2",
+    "crafting",
+    "regex",
+    "trade2",
+    "ai-agent",
+    "claude-code",
+    "openclaw",
+    "hermes"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./mcp": {
+      "types": "./dist/mcp/server.d.ts",
+      "default": "./dist/mcp/server.js"
+    },
+    "./adapters": {
+      "types": "./dist/adapters/index.d.ts",
+      "default": "./dist/adapters/index.js"
+    }
+  },
+  "bin": {
+    "exile-mcp": "dist/mcp/cli.js"
+  },
+  "files": [
+    "dist",
+    "data",
+    "skills",
+    "commands",
+    "agents",
+    "assets",
+    "docs",
+    "examples",
+    ".claude-plugin",
+    ".mcp.json",
+    "openclaw.plugin.json",
+    "server.json",
+    "smithery.yaml",
+    "LICENSE",
+    "README.md",
+    "BENCHMARKS.md",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md"
+  ],
+  "scripts": {
+    "prepare": "tsc -p .",
+    "build": "tsc -p .",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "vitest run",
+    "version:check": "node scripts/sync-version.mjs --check",
+    "version:sync": "node scripts/sync-version.mjs"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "vitest": "5.1.2",
+    "@types/node": "^26"
+  }
+}

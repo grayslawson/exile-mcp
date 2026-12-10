@@ -1,0 +1,43 @@
+name: Bad Crafting, Pricing, or PoE2 Advice
+description: Report incorrect crafting odds, bad mid-craft advice, inaccurate item pricing, or a PoE1/PoE2 mechanics error.
+title: "[advice]: "
+labels: ["bug", "crafting"]
+body:
+  - type: dropdown
+    id: tool
+    attributes:
+      label: Which tool or feature gave bad advice?
+      options:
+        - poe2_craft_plan / SSP MDP
+        - poe2_craft_next (Ctrl+C mid-craft advisor)
+        - poe2_craft_odds / sweetspot
+        - poe2_price_item (Zero-comp pricing)
+        - poe2_pob_audit / roadmap / supports
+        - poe2_regex (Waystone / stash regex)
+        - poe2_commander_plan
+        - PoE2 1.0 mechanics / anti-hallucination rule
+    validations:
+      required: true
+  - type: textarea
+    id: paste
+    attributes:
+      label: Raw Ctrl+C Item Tooltip or PoB2 Link
+      description: Paste the exact Ctrl+C tooltip from Path of Exile 2 (or pobb.in / poe.ninja / maxroll link).
+      render: text
+  - type: textarea
+    id: actual
+    attributes:
+      label: What did ExileMcp recommend?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What is the mathematically or mechanically correct PoE2 1.0 answer?
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `exile-mcp doctor` (optional)
+      render: shell
