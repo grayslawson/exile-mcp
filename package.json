@@ -1,6 +1,6 @@
 {
   "name": "exile-mcp",
-  "version": "0.1.0-alpha.7",
+  "version": "0.1.0-alpha.8",
   "description": "Standalone, MIT-licensed Path of Exile 2 (1.0) Genius kit: crafting MDP solver, ilvl sweetspot analyzer, mid-craft Ctrl+C advisor, PoB2 build auditor & upgrade roadmap, verified regex compiler, Trade2 URL builder, and live meta/price MCP server + CLI.",
   "license": "MIT",
   "author": "Grayswandir",
