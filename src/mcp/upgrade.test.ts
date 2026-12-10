@@ -8,8 +8,10 @@ import {
   checkForUpdate,
   compareSemver,
   detectInstallMethod,
+  EXILE_MCP_REPO,
   formatUpgradeInstructions,
   parseSha256Sums,
+  resolveLatestReleaseAssetUrls,
   updateModPoolData,
 } from "./upgrade.js";
 
@@ -164,5 +166,14 @@ describe("exile-mcp upgrade & hot data updates", () => {
     expect(res.checksumVerified).toBe(true);
     expect(res.sourceUrl).toContain("v0.4.0-alpha.2/mod-pools-1.0.json.gz");
     expect(existsSync(targetPath)).toBe(true);
+  });
+
+  it("falls back to latest/download URLs including builds-1.0.json when GitHub releases API fails", async () => {
+    const failingFetch: typeof fetch = (async () => new Response("rate limited", { status: 403 })) as unknown as typeof fetch;
+    const resolved = await resolveLatestReleaseAssetUrls({ fetchImpl: failingFetch });
+    expect(resolved.tag).toBeNull();
+    expect(resolved.modPoolsUrl).toBe(`https://github.com/${EXILE_MCP_REPO}/releases/latest/download/mod-pools-1.0.json.gz`);
+    expect(resolved.checksumsUrl).toBe(`https://github.com/${EXILE_MCP_REPO}/releases/latest/download/SHA256SUMS.txt`);
+    expect(resolved.buildsUrl).toBe(`https://github.com/${EXILE_MCP_REPO}/releases/latest/download/builds-1.0.json`);
   });
 });

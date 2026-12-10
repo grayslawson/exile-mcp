@@ -9,6 +9,7 @@ import {
   extractGuideLinks,
   fetchBuildGuides,
   fetchCreatorPulse,
+  isCompatibleBuildPair,
   isCurrentPoe2Entry,
   loadCreatorsRegistry,
   parseYoutubeAtomFeed,
@@ -212,5 +213,57 @@ describe("exile-mcp live creator feeds, build guides & creator discovery", () =>
     expect(res.discovered[0]!.name).toBe("HiddenGemPoE2");
     expect(res.discovered[0]!.youtube).toBe("@hiddengempoe2");
     expect(res.discovered[0]!.mentions).toBe(2);
+  });
+
+  it("filters pre-1.0 leagues without version numbers and recognizes 1.0 Duelist/Shadow ascendancies and skills", () => {
+    expect(isCurrentPoe2Entry("Forbidden Rites Lightning Arrow Deadeye Guide", "PoE 2 build")).toBe(false);
+    expect(isCurrentPoe2Entry("Runes of Aldur Spark Stormweaver Starter", "PoE 2 guide")).toBe(false);
+    expect(isCurrentPoe2Entry("Fate of the Vaal Blood Mage Boss Killer", "PoE 2 guide")).toBe(false);
+    expect(isCurrentPoe2Entry("Rise of the Abyssal Minion Infernalist", "PoE 2 guide")).toBe(false);
+
+    expect(isCurrentPoe2Entry("Master at Arms Sword Starter", "Duelist build")).toBe(true);
+    expect(isCurrentPoe2Entry("Knight Parry Tank Guide", "Duelist Sword")).toBe(true);
+    expect(isCurrentPoe2Entry("Assassin Dagger Poison Guide", "Shadow")).toBe(true);
+
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <yt:videoId>vidDuelist</yt:videoId>
+    <title>PoE 2 1.0 Duelist Master-at-Arms and Knight Guide</title>
+    <link rel="alternate" href="https://www.youtube.com/watch?v=vidDuelist"/>
+    <published>2026-12-09T12:00:00+00:00</published>
+    <media:group>
+      <media:description>Master at Arms and Knight testing Galvanic Rounds and Shockburst Shards.</media:description>
+      <media:community><media:statistics views="12000"/></media:community>
+    </media:group>
+  </entry>
+  <entry>
+    <yt:videoId>vidTrap10</yt:videoId>
+    <title>PoE 2 1.0 Infiltrator Electrocution Trap Starter</title>
+    <link rel="alternate" href="https://www.youtube.com/watch?v=vidTrap10"/>
+    <published>2026-12-09T12:00:00+00:00</published>
+    <media:group>
+      <media:description>Electrocution Trap replaces Shrapnel Trap and Dart Trap speculation.</media:description>
+      <media:community><media:statistics views="10000"/></media:community>
+    </media:group>
+  </entry>
+</feed>`;
+
+    const entries = parseYoutubeAtomFeed(
+      xml,
+      { name: "TestCreator", youtube_channel_id: "UCTest123456789012345678", build_rank: 1 },
+      { nowMs: Date.parse("2026-12-10T12:00:00Z"), days: 14 },
+    );
+    expect(entries).toHaveLength(2);
+
+    const duelist = entries.find((e) => e.videoId === "vidDuelist")!;
+    expect(duelist.ascendancies).toEqual(expect.arrayContaining(["Duelist", "Master at Arms", "Knight"]));
+    expect(duelist.skills).toEqual(expect.arrayContaining(["Galvanic Rounds", "Shockburst Shards"]));
+
+    const trap = entries.find((e) => e.videoId === "vidTrap10")!;
+    expect(trap.skills).toContain("Electrocution Trap");
+    expect(trap.skills).not.toContain("Shrapnel Trap");
+    expect(trap.skills).not.toContain("Dart Trap");
+    expect(isCompatibleBuildPair("Infiltrator", "Electrocution Trap")).toBe(true);
   });
 });

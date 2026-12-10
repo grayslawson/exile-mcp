@@ -56,7 +56,7 @@ Item Level: 82
     expect(res.bailout_exalted).toBeNull();
   });
 
-  it("Warmonger Bow (T1 % Phys + Crit + Junk Int): exact 2P/1S open slots, distinguishes flat phys vs % phys, gives 1-in-3 Fracture trick", () => {
+  it("Warmonger Bow (T1 % Phys + Crit + Junk Int): exact 2P/1S open slots, distinguishes flat phys vs % phys, enforces PoE2 1.0.0 4-fracturable-mod rule (no 1-in-3 Desecrate trick)", () => {
     const raw = `Item Class: Bows
 Rarity: Rare
 Blight Piercer
@@ -83,7 +83,11 @@ Item Level: 82
     expect(res.open_suffixes).toBe(1);
     expect(res.matched_targets).toEqual(["T1 % phys"]);
     expect(res.missing_targets).toEqual(["T1 flat phys", "T1 attack speed"]);
-    expect(res.strategic_notes?.some((n) => /1-in-3/i.test(n) && /unrevealed Desecrate/i.test(n))).toBe(true);
+    expect(
+      res.strategic_notes?.some(
+        (n) => /4 fracturable/i.test(n) && /no longer works/i.test(n) && /1-in-4/i.test(n),
+      ),
+    ).toBe(true);
   });
 
   it("Roaring Staff (+7 Cold Skills + T1 Crit + junk Desecrated Fire Res): recommends Omen of Light + Annul to safely remove junk Desecrated mod", () => {

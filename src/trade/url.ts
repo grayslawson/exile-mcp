@@ -6,10 +6,16 @@
  */
 
 export interface Trade2StatFilterInput {
-  id: string;
+  id?: string;
+  text?: string;
+  stat?: string;
+  mod?: string;
+  name?: string;
   min?: number;
   max?: number;
   weight?: number;
+  local?: boolean;
+  value?: { min?: number; max?: number; weight?: number };
 }
 
 export interface Trade2SearchParams {
@@ -41,165 +47,1774 @@ export interface Trade2SearchParams {
   status?: "securable" | "available" | "onlineleague" | "online" | "any";
 }
 
+export interface ResolvedTrade2Stat {
+  input: string;
+  id: string;
+  text: string;
+  matchType: "id" | "exact" | "alias" | "fuzzy";
+  scope?: "local" | "global";
+  min?: number;
+  max?: number;
+  weight?: number;
+}
+
 export interface Trade2LinkResult {
   url: string;
   league: string;
   title: string;
   filters: string[];
   query: Record<string, unknown>;
+  resolved_stats?: ResolvedTrade2Stat[];
+  unresolved_stats?: string[];
+  warnings?: string[];
 }
 
-const DEFAULT_LEAGUE = "Conquerors of Wraeclast";
-const LEAGUE_ALIASES: Record<string, string> = {
+/**
+ * Single canonical PoE2 league definition shared across trade URLs, live prices, meta, and item pricing.
+ * Override at runtime via explicit `league` arg, `POE2_LEAGUE`, or `POE_LEAGUE`.
+ */
+export const DEFAULT_POE2_LEAGUE = "Conquerors of Wraeclast";
+
+/**
+ * PoE2 challenge leagues ordered newest-first for deterministic fallback when upstream APIs
+ * report no league with `IsCurrent: true` (e.g. between-league / pre-launch cutover windows).
+ */
+export const POE2_LEAGUE_CHRONOLOGY: readonly string[] = [
+  "Conquerors of Wraeclast",
+  "Forbidden Rites",
+  "Runes of Aldur",
+  "Fate of the Vaal",
+  "Rise of the Abyssal",
+  "Dawn of the Hunt",
+];
+
+const BASE_LEAGUE_ALIASES: Record<string, string> = {
   conquerors: "Conquerors of Wraeclast",
+  "conquerors of wraeclast": "Conquerors of Wraeclast",
+  conquerorsofwraeclast: "Conquerors of Wraeclast",
+  cow: "Conquerors of Wraeclast",
+  forbidden: "Forbidden Rites",
+  "forbidden rites": "Forbidden Rites",
+  forbiddenrites: "Forbidden Rites",
+  fr: "Forbidden Rites",
+  runes: "Runes of Aldur",
+  "runes of aldur": "Runes of Aldur",
+  runesofaldur: "Runes of Aldur",
+  rota: "Runes of Aldur",
+  vaal: "Fate of the Vaal",
+  "fate of the vaal": "Fate of the Vaal",
+  fateofthevaal: "Fate of the Vaal",
+  abyssal: "Rise of the Abyssal",
+  "rise of the abyssal": "Rise of the Abyssal",
+  riseoftheabyssal: "Rise of the Abyssal",
+  dawn: "Dawn of the Hunt",
+  hunt: "Dawn of the Hunt",
+  "dawn of the hunt": "Dawn of the Hunt",
+  dawnofthehunt: "Dawn of the Hunt",
+  std: "Standard",
+  standard: "Standard",
+  hc: "Hardcore",
+  hardcore: "Hardcore",
 };
+
+export function normalizeLeagueKey(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "");
+}
 
 export function resolveTradeLeague(league?: string, defaultLeague?: string): string {
   const raw =
     league?.trim() ||
     defaultLeague?.trim() ||
-    process.env.POE_LEAGUE?.trim() ||
     process.env.POE2_LEAGUE?.trim() ||
-    DEFAULT_LEAGUE;
-  return LEAGUE_ALIASES[raw.toLowerCase()] ?? raw;
+    process.env.POE_LEAGUE?.trim() ||
+    DEFAULT_POE2_LEAGUE;
+
+  const lower = raw.toLowerCase().replace(/\s+/g, " ");
+  if (BASE_LEAGUE_ALIASES[lower]) return BASE_LEAGUE_ALIASES[lower]!;
+
+  // Handle prefixed mode variants like "HC Forbidden", "SSF Conquerors", "HC SSF Runes", or suffixed "forbiddenriteshc"
+  const prefixMatch = lower.match(/^(hc\s+ssf|hardcore\s+ssf|hc|hardcore|ssf)\s+(.+)$/);
+  if (prefixMatch) {
+    const modeRaw = prefixMatch[1]!;
+    const rest = prefixMatch[2]!.trim();
+    const resolvedBase = BASE_LEAGUE_ALIASES[rest] ?? BASE_LEAGUE_ALIASES[normalizeLeagueKey(rest)];
+    if (resolvedBase) {
+      const modePrefix = modeRaw.includes("ssf") && (modeRaw.includes("hc") || modeRaw.includes("hardcore"))
+        ? "HC SSF"
+        : modeRaw.includes("ssf")
+          ? "SSF"
+          : "HC";
+      return `${modePrefix} ${resolvedBase}`;
+    }
+  }
+
+  const slug = normalizeLeagueKey(raw);
+  if (BASE_LEAGUE_ALIASES[slug]) return BASE_LEAGUE_ALIASES[slug]!;
+  if (slug.endsWith("hcssf")) {
+    const base = BASE_LEAGUE_ALIASES[slug.slice(0, -5)];
+    if (base) return `HC SSF ${base}`;
+  } else if (slug.endsWith("ssf")) {
+    const base = BASE_LEAGUE_ALIASES[slug.slice(0, -3)];
+    if (base) return `SSF ${base}`;
+  } else if (slug.endsWith("hc")) {
+    const base = BASE_LEAGUE_ALIASES[slug.slice(0, -2)];
+    if (base) return `HC ${base}`;
+  }
+
+  return raw;
 }
 
 export const CURRENCY_ALIASES: Record<string, string> = {
   ex: "exalted",
   exalt: "exalted",
+  exalts: "exalted",
   exalted: "exalted",
   "exalted-orb": "exalted",
   "exalted orb": "exalted",
+  "exalted orbs": "exalted",
+  "greater exalt": "greater-exalted-orb",
+  "greater exalts": "greater-exalted-orb",
+  "greater exalted": "greater-exalted-orb",
+  "greater exalted orb": "greater-exalted-orb",
+  "greater exalted orbs": "greater-exalted-orb",
+  "greater-exalted-orb": "greater-exalted-orb",
+  "perfect exalt": "perfect-exalted-orb",
+  "perfect exalts": "perfect-exalted-orb",
+  "perfect exalted": "perfect-exalted-orb",
+  "perfect exalted orb": "perfect-exalted-orb",
+  "perfect exalted orbs": "perfect-exalted-orb",
+  "perfect-exalted-orb": "perfect-exalted-orb",
   div: "divine",
+  divs: "divine",
   divine: "divine",
+  divines: "divine",
   "divine-orb": "divine",
   "divine orb": "divine",
+  "divine orbs": "divine",
   d: "divine",
   c: "chaos",
   chaos: "chaos",
   "chaos-orb": "chaos",
   "chaos orb": "chaos",
+  "chaos orbs": "chaos",
+  "greater chaos": "greater-chaos-orb",
+  "greater chaos orb": "greater-chaos-orb",
+  "greater chaos orbs": "greater-chaos-orb",
+  "greater-chaos-orb": "greater-chaos-orb",
+  "perfect chaos": "perfect-chaos-orb",
+  "perfect chaos orb": "perfect-chaos-orb",
+  "perfect chaos orbs": "perfect-chaos-orb",
+  "perfect-chaos-orb": "perfect-chaos-orb",
   annul: "annul",
+  annuls: "annul",
+  annulment: "annul",
   "orb-of-annulment": "annul",
   "orb of annulment": "annul",
   alch: "alch",
+  alchs: "alch",
   "orb-of-alchemy": "alch",
   "orb of alchemy": "alch",
   regal: "regal",
+  regals: "regal",
   "regal-orb": "regal",
   "regal orb": "regal",
+  "greater regal": "greater-regal-orb",
+  "greater regal orb": "greater-regal-orb",
+  "greater regal orbs": "greater-regal-orb",
+  "greater-regal-orb": "greater-regal-orb",
+  "perfect regal": "perfect-regal-orb",
+  "perfect regal orb": "perfect-regal-orb",
+  "perfect regal orbs": "perfect-regal-orb",
+  "perfect-regal-orb": "perfect-regal-orb",
+  transmute: "transmute",
+  "orb of transmutation": "transmute",
+  "orb-of-transmutation": "transmute",
+  "greater transmute": "greater-orb-of-transmutation",
+  "greater orb of transmutation": "greater-orb-of-transmutation",
+  "greater-orb-of-transmutation": "greater-orb-of-transmutation",
+  "perfect transmute": "perfect-orb-of-transmutation",
+  "perfect orb of transmutation": "perfect-orb-of-transmutation",
+  "perfect-orb-of-transmutation": "perfect-orb-of-transmutation",
+  aug: "aug",
+  "orb of augmentation": "aug",
+  "orb-of-augmentation": "aug",
+  "greater aug": "greater-orb-of-augmentation",
+  "greater orb of augmentation": "greater-orb-of-augmentation",
+  "greater-orb-of-augmentation": "greater-orb-of-augmentation",
+  "perfect aug": "perfect-orb-of-augmentation",
+  "perfect orb of augmentation": "perfect-orb-of-augmentation",
+  "perfect-orb-of-augmentation": "perfect-orb-of-augmentation",
+  "lesser jewellers": "lesser-jewellers-orb",
+  "lesser jeweller's orb": "lesser-jewellers-orb",
+  "lesser jewellers orb": "lesser-jewellers-orb",
+  "lesser-jewellers-orb": "lesser-jewellers-orb",
+  "greater jewellers": "greater-jewellers-orb",
+  "greater jeweller's orb": "greater-jewellers-orb",
+  "greater jewellers orb": "greater-jewellers-orb",
+  "greater-jewellers-orb": "greater-jewellers-orb",
+  "perfect jewellers": "perfect-jewellers-orb",
+  "perfect jeweller's orb": "perfect-jewellers-orb",
+  "perfect jewellers orb": "perfect-jewellers-orb",
+  "perfect-jewellers-orb": "perfect-jewellers-orb",
+  fracture: "fracturing-orb",
+  fracturing: "fracturing-orb",
+  "fracturing orb": "fracturing-orb",
+  "fracturing orbs": "fracturing-orb",
+  "fracturing-orb": "fracturing-orb",
+  chance: "chance",
+  "orb of chance": "chance",
+  "orb-of-chance": "chance",
+  gcp: "gcp",
+  "gemcutter's prism": "gcp",
+  "gemcutters prism": "gcp",
+  bauble: "bauble",
+  "glassblower's bauble": "bauble",
+  "glassblowers bauble": "bauble",
+  artificer: "artificers",
+  artificers: "artificers",
+  "artificer's orb": "artificers",
+  "artificers orb": "artificers",
+  "hinekora's lock": "hinekoras-lock",
+  "hinekoras lock": "hinekoras-lock",
+  "hinekoras-lock": "hinekoras-lock",
   vaal: "vaal",
   "vaal-orb": "vaal",
   "vaal orb": "vaal",
   mirror: "mirror",
+  mirrors: "mirror",
   "mirror-of-kalandra": "mirror",
   "mirror of kalandra": "mirror",
+  // 1.0.0 Crafting Currencies (Essence of the Breach, Alloys, Fluxes)
+  "essence of the breach": "essence-of-the-breach",
+  "essence-of-the-breach": "essence-of-the-breach",
+  "breach essence": "essence-of-the-breach",
+  "celestial alloy": "celestial-alloy",
+  "celestial-alloy": "celestial-alloy",
+  "swift alloy": "swift-alloy",
+  "swift-alloy": "swift-alloy",
+  "runic alloy": "runic-alloy",
+  "runic-alloy": "runic-alloy",
+  "adaptive alloy": "adaptive-alloy",
+  "adaptive-alloy": "adaptive-alloy",
+  "protective alloy": "protective-alloy",
+  "protective-alloy": "protective-alloy",
+  "expansive alloy": "expansive-alloy",
+  "expansive-alloy": "expansive-alloy",
+  "cyclonic alloy": "cyclonic-alloy",
+  "cyclonic-alloy": "cyclonic-alloy",
+  "prismatic alloy": "prismatic-alloy",
+  "prismatic-alloy": "prismatic-alloy",
+  "mystic alloy": "mystic-alloy",
+  "mystic-alloy": "mystic-alloy",
+  "sovereign alloy": "sovereign-alloy",
+  "sovereign-alloy": "sovereign-alloy",
+  "transcendent alloy": "transcendent-alloy",
+  "transcendent-alloy": "transcendent-alloy",
+  "the runebinder's alloy": "the-runebinders-alloy",
+  "the runebinders alloy": "the-runebinders-alloy",
+  "the-runebinders-alloy": "the-runebinders-alloy",
+  "runebinder's alloy": "the-runebinders-alloy",
+  "runebinders alloy": "the-runebinders-alloy",
+  "the runefather's alloy": "the-runefathers-alloy",
+  "the runefathers alloy": "the-runefathers-alloy",
+  "the-runefathers-alloy": "the-runefathers-alloy",
+  "runefather's alloy": "the-runefathers-alloy",
+  "runefathers alloy": "the-runefathers-alloy",
+  "chilling flux": "chilling-flux",
+  "chilling-flux": "chilling-flux",
+  "blazing flux": "blazing-flux",
+  "blazing-flux": "blazing-flux",
+  "crackling flux": "crackling-flux",
+  "crackling-flux": "crackling-flux",
+  "void flux": "void-flux",
+  "void-flux": "void-flux",
+  "perfect flux": "perfect-flux",
+  "perfect-flux": "perfect-flux",
 };
 
 function normalizeCurrency(raw: string): string {
-  const key = raw.trim().toLowerCase();
-  return CURRENCY_ALIASES[key] ?? raw.trim();
+  const key = raw.trim().toLowerCase().replace(/\s+/g, " ");
+  return (
+    CURRENCY_ALIASES[key] ??
+    raw
+      .trim()
+      .toLowerCase()
+      .replace(/['’]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+  );
 }
 
-function toStatFilter(entry: Trade2StatFilterInput | string | unknown): Record<string, unknown> | null {
-  if (typeof entry === "string") {
-    const id = entry.trim();
-    return id ? { id } : null;
+export const CATEGORY_ALIASES: Record<string, string> = {
+  // 1.0.0 Shield 3-way split & Bucklers
+  shield: "armour.shield",
+  shields: "armour.shield",
+  "tower shield": "armour.shield",
+  "tower shields": "armour.shield",
+  "crest shield": "armour.shield",
+  "crest shields": "armour.shield",
+  targe: "armour.shield",
+  targes: "armour.shield",
+  "shields (str)": "armour.shield",
+  "shields (str/dex)": "armour.shield",
+  "shields (str/int)": "armour.shield",
+  "shields (str/dex/int)": "armour.shield",
+  buckler: "armour.buckler",
+  bucklers: "armour.buckler",
+
+  // 1.0.0 Duelist & Shadow weapons + renamed Bladed Spear
+  sword: "weapon.onesword",
+  swords: "weapon.onesword",
+  "one hand sword": "weapon.onesword",
+  "one hand swords": "weapon.onesword",
+  "one-hand sword": "weapon.onesword",
+  "one-hand swords": "weapon.onesword",
+  "one-handed sword": "weapon.onesword",
+  "one-handed swords": "weapon.onesword",
+  "1h sword": "weapon.onesword",
+  "1h swords": "weapon.onesword",
+  "two hand sword": "weapon.twosword",
+  "two hand swords": "weapon.twosword",
+  "two-hand sword": "weapon.twosword",
+  "two-hand swords": "weapon.twosword",
+  "two-handed sword": "weapon.twosword",
+  "two-handed swords": "weapon.twosword",
+  "2h sword": "weapon.twosword",
+  "2h swords": "weapon.twosword",
+  greatsword: "weapon.twosword",
+  greatswords: "weapon.twosword",
+  dagger: "weapon.dagger",
+  daggers: "weapon.dagger",
+  trap: "weapon.trap",
+  traps: "weapon.trap",
+  spear: "weapon.spear",
+  spears: "weapon.spear",
+  "bladed spear": "weapon.spear",
+  "bladed spears": "weapon.spear",
+  "sword spear": "weapon.spear",
+  "sword spears": "weapon.spear",
+
+  // Existing weapon / armour / accessory classes
+  claw: "weapon.claw",
+  claws: "weapon.claw",
+  axe: "weapon.oneaxe",
+  axes: "weapon.oneaxe",
+  "one hand axe": "weapon.oneaxe",
+  "one hand axes": "weapon.oneaxe",
+  "one-handed axe": "weapon.oneaxe",
+  "1h axe": "weapon.oneaxe",
+  "two hand axe": "weapon.twoaxe",
+  "two hand axes": "weapon.twoaxe",
+  "two-handed axe": "weapon.twoaxe",
+  "2h axe": "weapon.twoaxe",
+  mace: "weapon.onemace",
+  maces: "weapon.onemace",
+  "one hand mace": "weapon.onemace",
+  "one hand maces": "weapon.onemace",
+  "one-handed mace": "weapon.onemace",
+  "1h mace": "weapon.onemace",
+  "two hand mace": "weapon.twomace",
+  "two hand maces": "weapon.twomace",
+  "two-handed mace": "weapon.twomace",
+  "2h mace": "weapon.twomace",
+  flail: "weapon.flail",
+  flails: "weapon.flail",
+  quarterstaff: "weapon.warstaff",
+  quarterstaves: "weapon.warstaff",
+  warstaff: "weapon.warstaff",
+  talisman: "weapon.talisman",
+  talismans: "weapon.talisman",
+  bow: "weapon.bow",
+  bows: "weapon.bow",
+  crossbow: "weapon.crossbow",
+  crossbows: "weapon.crossbow",
+  wand: "weapon.wand",
+  wands: "weapon.wand",
+  sceptre: "weapon.sceptre",
+  sceptres: "weapon.sceptre",
+  scepter: "weapon.sceptre",
+  scepters: "weapon.sceptre",
+  staff: "weapon.staff",
+  staves: "weapon.staff",
+  helmet: "armour.helmet",
+  helmets: "armour.helmet",
+  "body armour": "armour.chest",
+  "body armours": "armour.chest",
+  "body armor": "armour.chest",
+  "body armors": "armour.chest",
+  glove: "armour.gloves",
+  gloves: "armour.gloves",
+  boot: "armour.boots",
+  boots: "armour.boots",
+  quiver: "armour.quiver",
+  quivers: "armour.quiver",
+  focus: "armour.focus",
+  foci: "armour.focus",
+  amulet: "accessory.amulet",
+  amulets: "accessory.amulet",
+  belt: "accessory.belt",
+  belts: "accessory.belt",
+  ring: "accessory.ring",
+  rings: "accessory.ring",
+  jewel: "jewel",
+  jewels: "jewel",
+};
+
+export function resolveTrade2Category(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const key = trimmed.toLowerCase().replace(/\s+/g, " ");
+  return CATEGORY_ALIASES[key] ?? trimmed;
+}
+
+export const REMOVED_RITUAL_OMENS: Record<string, string> = {
+  "omen-of-chaotic-rarity": "Omen of Chaotic Rarity",
+  "omen-of-chaotic-quantity": "Omen of Chaotic Quantity",
+  "omen-of-chaotic-monsters": "Omen of Chaotic Monsters",
+  "omen-of-chaotic-effectiveness": "Omen of Chaotic Effectiveness",
+};
+
+function findRemovedRitualOmen(raw: string): string | null {
+  const slug = normalizeCurrency(raw);
+  return REMOVED_RITUAL_OMENS[slug] ?? null;
+}
+
+export interface Trade2StatDictionaryEntry {
+  id: string;
+  localId?: string;
+  localScope?: "weapon" | "armour" | "shield" | "sceptre";
+  text: string;
+  aliases?: readonly string[];
+}
+
+/**
+ * Verified official PoE2 Trade2 stat IDs sourced directly from
+ * `https://www.pathofexile.com/api/trade2/data/stats`.
+ */
+export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
+  // --- Pseudo totals ---
+  {
+    id: "pseudo.pseudo_total_elemental_resistance",
+    text: "+#% total Elemental Resistance",
+    aliases: ["total elemental resistance", "total elemental resistances", "total ele res", "ele res total"],
+  },
+  {
+    id: "pseudo.pseudo_total_resistance",
+    text: "+#% total Resistance",
+    aliases: ["total resistance", "total resistances", "total res"],
+  },
+  {
+    id: "pseudo.pseudo_total_fire_resistance",
+    text: "+#% total to Fire Resistance",
+    aliases: ["total fire resistance", "total fire res"],
+  },
+  {
+    id: "pseudo.pseudo_total_cold_resistance",
+    text: "+#% total to Cold Resistance",
+    aliases: ["total cold resistance", "total cold res"],
+  },
+  {
+    id: "pseudo.pseudo_total_lightning_resistance",
+    text: "+#% total to Lightning Resistance",
+    aliases: ["total lightning resistance", "total lightning res"],
+  },
+  {
+    id: "pseudo.pseudo_total_chaos_resistance",
+    text: "+#% total to Chaos Resistance",
+    aliases: ["total chaos resistance", "total chaos res"],
+  },
+  {
+    id: "pseudo.pseudo_total_all_elemental_resistances",
+    text: "+#% total to all Elemental Resistances",
+    aliases: ["total all elemental resistances", "total all res"],
+  },
+  {
+    id: "pseudo.pseudo_total_life",
+    text: "+# total maximum Life",
+    aliases: ["total maximum life", "total life"],
+  },
+  {
+    id: "pseudo.pseudo_total_mana",
+    text: "+# total maximum Mana",
+    aliases: ["total maximum mana", "total mana"],
+  },
+  {
+    id: "pseudo.pseudo_total_energy_shield",
+    text: "+# total maximum Energy Shield",
+    aliases: ["total maximum energy shield", "total energy shield", "total es"],
+  },
+  {
+    id: "pseudo.pseudo_increased_energy_shield",
+    text: "#% total increased maximum Energy Shield",
+    aliases: ["total increased maximum energy shield", "total increased es"],
+  },
+  {
+    id: "pseudo.pseudo_total_strength",
+    text: "+# total to Strength",
+    aliases: ["total strength"],
+  },
+  {
+    id: "pseudo.pseudo_total_dexterity",
+    text: "+# total to Dexterity",
+    aliases: ["total dexterity"],
+  },
+  {
+    id: "pseudo.pseudo_total_intelligence",
+    text: "+# total to Intelligence",
+    aliases: ["total intelligence"],
+  },
+  {
+    id: "pseudo.pseudo_total_all_attributes",
+    text: "+# total to all Attributes",
+    aliases: ["total all attributes"],
+  },
+  {
+    id: "pseudo.pseudo_total_attributes",
+    text: "+# total to Attributes",
+    aliases: ["total attributes"],
+  },
+  {
+    id: "pseudo.pseudo_number_of_empty_prefix_mods",
+    text: "# Empty Prefix Modifiers",
+    aliases: ["empty prefix", "empty prefixes", "open prefix", "open prefixes"],
+  },
+  {
+    id: "pseudo.pseudo_number_of_empty_suffix_mods",
+    text: "# Empty Suffix Modifiers",
+    aliases: ["empty suffix", "empty suffixes", "open suffix", "open suffixes"],
+  },
+  {
+    id: "pseudo.pseudo_number_of_empty_affix_mods",
+    text: "# Empty Modifiers",
+    aliases: ["empty modifier", "empty modifiers", "open affix", "open affixes"],
+  },
+
+  // --- Flat Damage to Attacks (Rings, Gloves, Amulets, Quivers) ---
+  {
+    id: "explicit.stat_3032590688",
+    text: "Adds # to # Physical Damage to Attacks",
+    aliases: ["flat physical damage to attacks", "flat phys to attacks", "added physical damage to attacks"],
+  },
+  {
+    id: "explicit.stat_1573130764",
+    text: "Adds # to # Fire damage to Attacks",
+    aliases: ["flat fire damage to attacks", "added fire damage to attacks"],
+  },
+  {
+    id: "explicit.stat_4067062424",
+    text: "Adds # to # Cold damage to Attacks",
+    aliases: ["flat cold damage to attacks", "added cold damage to attacks"],
+  },
+  {
+    id: "explicit.stat_1754445556",
+    text: "Adds # to # Lightning damage to Attacks",
+    aliases: ["flat lightning damage to attacks", "added lightning damage to attacks"],
+  },
+  {
+    id: "explicit.stat_674553446",
+    text: "Adds # to # Chaos Damage to Attacks",
+    aliases: ["flat chaos damage to attacks", "added chaos damage to attacks"],
+  },
+
+  // --- Flat Weapon Damage ---
+  {
+    id: "explicit.stat_1940865751",
+    text: "Adds # to # Physical Damage",
+    aliases: ["flat physical damage", "added physical damage"],
+  },
+  {
+    id: "explicit.stat_709508406",
+    text: "Adds # to # Fire Damage",
+    aliases: ["flat fire damage", "added fire damage"],
+  },
+  {
+    id: "explicit.stat_1037193709",
+    text: "Adds # to # Cold Damage",
+    aliases: ["flat cold damage", "added cold damage"],
+  },
+  {
+    id: "explicit.stat_3336890334",
+    text: "Adds # to # Lightning Damage",
+    aliases: ["flat lightning damage", "added lightning damage"],
+  },
+  {
+    id: "explicit.stat_2223678961",
+    text: "Adds # to # Chaos damage",
+    aliases: ["flat chaos damage", "added chaos damage"],
+  },
+
+  // --- Increased & Gain Extra Damage ---
+  {
+    id: "explicit.stat_1310194496",
+    localId: "explicit.stat_1509134228",
+    localScope: "weapon",
+    text: "#% increased Physical Damage",
+    aliases: ["increased physical damage", "physical damage"],
+  },
+  {
+    id: "explicit.stat_1310194496",
+    text: "#% increased Global Physical Damage",
+    aliases: ["increased global physical damage", "global physical damage"],
+  },
+  {
+    id: "explicit.stat_387439868",
+    text: "#% increased Elemental Damage with Attacks",
+    aliases: ["elemental damage with attacks", "increased elemental damage with attack skills", "wed"],
+  },
+  {
+    id: "explicit.stat_2974417149",
+    text: "#% increased Spell Damage",
+    aliases: ["increased spell damage", "spell damage"],
+  },
+  {
+    id: "explicit.stat_3962278098",
+    text: "#% increased Fire Damage",
+    aliases: ["increased fire damage", "fire damage"],
+  },
+  {
+    id: "explicit.stat_3291658075",
+    text: "#% increased Cold Damage",
+    aliases: ["increased cold damage", "cold damage"],
+  },
+  {
+    id: "explicit.stat_2231156303",
+    text: "#% increased Lightning Damage",
+    aliases: ["increased lightning damage", "lightning damage"],
+  },
+  {
+    id: "explicit.stat_736967255",
+    text: "#% increased Chaos Damage",
+    aliases: ["increased chaos damage", "chaos damage"],
+  },
+  {
+    id: "explicit.stat_3141070085",
+    text: "#% increased Elemental Damage",
+    aliases: ["increased elemental damage", "elemental damage"],
+  },
+  {
+    id: "explicit.stat_1839076647",
+    text: "#% increased Projectile Damage",
+    aliases: ["increased projectile damage", "projectile damage"],
+  },
+  {
+    id: "explicit.stat_1002362373",
+    text: "#% increased Melee Damage",
+    aliases: ["increased melee damage", "melee damage"],
+  },
+  {
+    id: "explicit.stat_2843214518",
+    text: "#% increased Attack Damage",
+    aliases: ["increased attack damage", "attack damage"],
+  },
+  {
+    id: "explicit.stat_4188894176",
+    text: "#% increased Damage with Bows",
+    aliases: ["damage with bows"],
+  },
+  {
+    id: "explicit.stat_1241625305",
+    text: "#% increased Damage with Bow Skills",
+    aliases: ["damage with bow skills"],
+  },
+  {
+    id: "explicit.stat_427684353",
+    text: "#% increased Damage with Crossbows",
+    aliases: ["damage with crossbows"],
+  },
+  {
+    id: "explicit.stat_2696027455",
+    text: "#% increased Damage with Spears",
+    aliases: ["damage with spears"],
+  },
+  {
+    id: "explicit.stat_1181419800",
+    text: "#% increased Damage with Maces",
+    aliases: ["damage with maces"],
+  },
+  {
+    id: "explicit.stat_3015669065",
+    text: "Gain #% of Damage as Extra Fire Damage",
+    aliases: ["extra fire damage", "gain damage as extra fire"],
+  },
+  {
+    id: "explicit.stat_2505884597",
+    text: "Gain #% of Damage as Extra Cold Damage",
+    aliases: ["extra cold damage", "gain damage as extra cold"],
+  },
+  {
+    id: "explicit.stat_3278136794",
+    text: "Gain #% of Damage as Extra Lightning Damage",
+    aliases: ["extra lightning damage", "gain damage as extra lightning"],
+  },
+  {
+    id: "explicit.stat_3398787959",
+    text: "Gain #% of Damage as Extra Chaos Damage",
+    aliases: ["extra chaos damage", "gain damage as extra chaos"],
+  },
+  {
+    id: "explicit.stat_4019237939",
+    text: "Gain #% of Damage as Extra Physical Damage",
+    aliases: ["extra physical damage", "gain damage as extra physical"],
+  },
+
+  // --- Speed & Critical ---
+  {
+    id: "explicit.stat_681332047",
+    localId: "explicit.stat_210067635",
+    localScope: "weapon",
+    text: "#% increased Attack Speed",
+    aliases: ["increased attack speed", "attack speed"],
+  },
+  {
+    id: "explicit.stat_2891184298",
+    text: "#% increased Cast Speed",
+    aliases: ["increased cast speed", "cast speed"],
+  },
+  {
+    id: "explicit.stat_2250533757",
+    text: "#% increased Movement Speed",
+    aliases: ["increased movement speed", "movement speed", "move speed"],
+  },
+  {
+    id: "explicit.stat_587431675",
+    text: "#% increased Critical Hit Chance",
+    aliases: [
+      "increased critical hit chance",
+      "critical hit chance",
+      "crit chance",
+      "increased critical strike chance",
+      "local critical hit chance",
+      "local crit chance",
+      "local increased critical hit chance",
+      "weapon critical hit chance",
+      "weapon crit chance",
+      "global critical hit chance",
+      "global crit chance",
+    ],
+  },
+  {
+    id: "explicit.stat_737908626",
+    text: "#% increased Critical Hit Chance for Spells",
+    aliases: ["spell crit chance", "critical hit chance for spells", "increased critical strike chance for spells"],
+  },
+  {
+    id: "explicit.stat_2194114101",
+    text: "#% increased Critical Hit Chance for Attacks",
+    aliases: ["attack crit chance", "critical hit chance for attacks"],
+  },
+  {
+    id: "explicit.stat_518292764",
+    text: "#% to Critical Hit Chance",
+    aliases: [
+      "flat critical hit chance",
+      "base critical hit chance",
+      "+#% to critical hit chance",
+      "legacy weapon critical hit chance",
+      "legacy crit chance",
+    ],
+  },
+  {
+    id: "explicit.stat_3556824919",
+    text: "#% increased Critical Damage Bonus",
+    aliases: ["critical damage bonus", "crit damage", "crit damage bonus", "critical strike multiplier", "crit multi"],
+  },
+  {
+    id: "explicit.stat_274716455",
+    text: "#% increased Critical Spell Damage Bonus",
+    aliases: ["spell crit damage", "critical spell damage bonus"],
+  },
+  {
+    id: "explicit.stat_3714003708",
+    text: "#% increased Critical Damage Bonus for Attack Damage",
+    aliases: ["attack crit damage", "critical damage bonus for attacks"],
+  },
+  {
+    id: "explicit.stat_2694482655",
+    text: "#% to Critical Damage Bonus",
+    aliases: ["+#% to critical damage bonus"],
+  },
+
+  // --- Life / Mana / Energy Shield / Spirit ---
+  {
+    id: "explicit.stat_3299347043",
+    text: "# to maximum Life",
+    aliases: ["maximum life", "max life", "life", "flat life"],
+  },
+  {
+    id: "explicit.stat_983749596",
+    text: "#% increased maximum Life",
+    aliases: ["increased maximum life", "percent life", "% maximum life"],
+  },
+  {
+    id: "explicit.stat_1050105434",
+    text: "# to maximum Mana",
+    aliases: ["maximum mana", "max mana", "mana"],
+  },
+  {
+    id: "explicit.stat_2748665614",
+    text: "#% increased maximum Mana",
+    aliases: ["increased maximum mana", "% maximum mana"],
+  },
+  {
+    id: "explicit.stat_3489782002",
+    localId: "explicit.stat_4052037485",
+    localScope: "armour",
+    text: "# to maximum Energy Shield",
+    aliases: ["maximum energy shield", "max energy shield", "flat energy shield", "flat es"],
+  },
+  {
+    id: "explicit.stat_2482852589",
+    localId: "explicit.stat_4015621042",
+    localScope: "armour",
+    text: "#% increased Energy Shield",
+    aliases: ["increased energy shield", "energy shield"],
+  },
+  {
+    id: "explicit.stat_2482852589",
+    text: "#% increased maximum Energy Shield",
+    aliases: ["increased maximum energy shield", "% maximum energy shield"],
+  },
+  {
+    id: "explicit.stat_3981240776",
+    text: "# to Spirit",
+    aliases: ["spirit", "flat spirit", "maximum spirit"],
+  },
+  {
+    id: "explicit.stat_1416406066",
+    localId: "explicit.stat_3984865854",
+    localScope: "sceptre",
+    text: "#% increased Spirit",
+    aliases: ["increased spirit"],
+  },
+
+  // --- Defences & Block ---
+  {
+    id: "explicit.stat_809229260",
+    localId: "explicit.stat_3484657501",
+    localScope: "armour",
+    text: "# to Armour",
+    aliases: ["flat armour", "flat armor", "# to armor"],
+  },
+  {
+    id: "explicit.stat_2866361420",
+    localId: "explicit.stat_1062208444",
+    localScope: "armour",
+    text: "#% increased Armour",
+    aliases: ["increased armour", "increased armor", "#% increased armor", "armour", "armor"],
+  },
+  {
+    id: "explicit.stat_2144192055",
+    localId: "explicit.stat_53045048",
+    localScope: "armour",
+    text: "# to Evasion Rating",
+    aliases: ["flat evasion", "flat evasion rating", "# to evasion"],
+  },
+  {
+    id: "explicit.stat_2106365538",
+    localId: "explicit.stat_124859000",
+    localScope: "armour",
+    text: "#% increased Evasion Rating",
+    aliases: ["increased evasion rating", "increased evasion", "#% increased evasion", "evasion"],
+  },
+  {
+    id: "explicit.stat_2451402625",
+    text: "#% increased Armour and Evasion",
+    aliases: ["increased armour and evasion", "armour and evasion"],
+  },
+  {
+    id: "explicit.stat_3321629045",
+    text: "#% increased Armour and Energy Shield",
+    aliases: ["increased armour and energy shield", "armour and energy shield"],
+  },
+  {
+    id: "explicit.stat_1999113824",
+    text: "#% increased Evasion and Energy Shield",
+    aliases: ["increased evasion and energy shield", "evasion and energy shield"],
+  },
+  {
+    id: "explicit.stat_3523867985",
+    text: "#% increased Armour, Evasion and Energy Shield",
+    aliases: ["increased armour evasion and energy shield"],
+  },
+  {
+    id: "explicit.stat_4147897060",
+    localId: "explicit.stat_2481353198",
+    localScope: "shield",
+    text: "#% increased Block chance",
+    aliases: ["increased block chance", "block chance", "#% increased chance to block"],
+  },
+  {
+    id: "explicit.stat_1702195217",
+    text: "#% to Block chance",
+    aliases: ["flat block chance", "+#% to block chance", "+#% chance to block"],
+  },
+  {
+    id: "explicit.stat_480796730",
+    text: "#% to maximum Block chance",
+    aliases: ["maximum block chance", "max block chance"],
+  },
+  {
+    id: "explicit.stat_3040571529",
+    text: "#% increased Deflection Rating",
+    aliases: ["#% increased deflection", "increased deflection", "deflection", "deflection rating"],
+  },
+  {
+    id: "explicit.stat_680068163",
+    text: "#% increased Stun Threshold",
+    aliases: ["increased stun threshold", "stun threshold"],
+  },
+  {
+    id: "explicit.stat_2339757871",
+    text: "#% increased Energy Shield Recharge Rate",
+    aliases: ["energy shield recharge rate", "es recharge rate"],
+  },
+  {
+    id: "explicit.stat_1782086450",
+    text: "#% faster start of Energy Shield Recharge",
+    aliases: ["faster start of energy shield recharge", "faster es recharge"],
+  },
+
+  // --- Resistances ---
+  {
+    id: "explicit.stat_3372524247",
+    text: "#% to Fire Resistance",
+    aliases: ["fire resistance", "fire res"],
+  },
+  {
+    id: "explicit.stat_4220027924",
+    text: "#% to Cold Resistance",
+    aliases: ["cold resistance", "cold res"],
+  },
+  {
+    id: "explicit.stat_1671376347",
+    text: "#% to Lightning Resistance",
+    aliases: ["lightning resistance", "lightning res", "light res"],
+  },
+  {
+    id: "explicit.stat_2923486259",
+    text: "#% to Chaos Resistance",
+    aliases: ["chaos resistance", "chaos res"],
+  },
+  {
+    id: "explicit.stat_2901986750",
+    text: "#% to all Elemental Resistances",
+    aliases: ["all elemental resistances", "all elemental resistance", "all res", "all ele res"],
+  },
+  {
+    id: "explicit.stat_4095671657",
+    text: "#% to Maximum Fire Resistance",
+    aliases: ["maximum fire resistance", "max fire res"],
+  },
+  {
+    id: "explicit.stat_3676141501",
+    text: "#% to Maximum Cold Resistance",
+    aliases: ["maximum cold resistance", "max cold res"],
+  },
+  {
+    id: "explicit.stat_1011760251",
+    text: "#% to Maximum Lightning Resistance",
+    aliases: ["maximum lightning resistance", "max lightning res"],
+  },
+  {
+    id: "explicit.stat_1301765461",
+    text: "#% to Maximum Chaos Resistance",
+    aliases: ["maximum chaos resistance", "max chaos res"],
+  },
+  {
+    id: "explicit.stat_1978899297",
+    text: "#% to all Maximum Elemental Resistances",
+    aliases: ["all maximum elemental resistances", "max all res"],
+  },
+
+  // --- Attributes ---
+  {
+    id: "explicit.stat_4080418644",
+    text: "# to Strength",
+    aliases: ["strength", "str"],
+  },
+  {
+    id: "explicit.stat_3261801346",
+    text: "# to Dexterity",
+    aliases: ["dexterity", "dex"],
+  },
+  {
+    id: "explicit.stat_328541901",
+    text: "# to Intelligence",
+    aliases: ["intelligence", "int"],
+  },
+  {
+    id: "explicit.stat_1379411836",
+    text: "# to all Attributes",
+    aliases: ["all attributes"],
+  },
+
+  // --- Skill Levels ---
+  {
+    id: "explicit.stat_1202301673",
+    text: "# to Level of all Projectile Skills",
+    aliases: ["level of all projectile skills", "projectile skills", "projectile skill levels"],
+  },
+  {
+    id: "explicit.stat_9187492",
+    text: "# to Level of all Melee Skills",
+    aliases: ["level of all melee skills", "melee skills", "melee skill levels"],
+  },
+  {
+    id: "explicit.stat_2162097452",
+    text: "# to Level of all Minion Skills",
+    aliases: ["level of all minion skills", "minion skills", "minion skill levels"],
+  },
+  {
+    id: "explicit.stat_124131830",
+    text: "# to Level of all Spell Skills",
+    aliases: ["level of all spell skills", "spell skills", "spell skill levels"],
+  },
+  {
+    id: "explicit.stat_3035140377",
+    text: "# to Level of all Attack Skills",
+    aliases: ["level of all attack skills", "attack skills", "attack skill levels"],
+  },
+  {
+    id: "explicit.stat_4283407333",
+    text: "# to Level of all Skills",
+    aliases: ["level of all skills", "all skills"],
+  },
+  {
+    id: "explicit.stat_599749213",
+    text: "# to Level of all Fire Skills",
+    aliases: ["level of all fire skills", "fire skills"],
+  },
+  {
+    id: "explicit.stat_1078455967",
+    text: "# to Level of all Cold Skills",
+    aliases: ["level of all cold skills", "cold skills"],
+  },
+  {
+    id: "explicit.stat_1147690586",
+    text: "# to Level of all Lightning Skills",
+    aliases: ["level of all lightning skills", "lightning skills"],
+  },
+  {
+    id: "explicit.stat_67169579",
+    text: "# to Level of all Chaos Skills",
+    aliases: ["level of all chaos skills", "chaos skills"],
+  },
+  {
+    id: "explicit.stat_2901213448",
+    text: "# to Level of all Elemental Skills",
+    aliases: ["level of all elemental skills", "elemental skills"],
+  },
+  {
+    id: "explicit.stat_591105508",
+    text: "# to Level of all Fire Spell Skills",
+    aliases: ["level of all fire spell skills", "fire spell skills"],
+  },
+  {
+    id: "explicit.stat_2254480358",
+    text: "# to Level of all Cold Spell Skills",
+    aliases: ["level of all cold spell skills", "cold spell skills"],
+  },
+  {
+    id: "explicit.stat_1545858329",
+    text: "# to Level of all Lightning Spell Skills",
+    aliases: ["level of all lightning spell skills", "lightning spell skills"],
+  },
+  {
+    id: "explicit.stat_4226189338",
+    text: "# to Level of all Chaos Spell Skills",
+    aliases: ["level of all chaos spell skills", "chaos spell skills"],
+  },
+  {
+    id: "explicit.stat_1600707273",
+    text: "# to Level of all Physical Spell Skills",
+    aliases: ["level of all physical spell skills", "physical spell skills"],
+  },
+  {
+    id: "explicit.stat_805298720",
+    text: "# to Level of all Curse Skills",
+    aliases: ["level of all curse skills", "curse skills"],
+  },
+  {
+    id: "explicit.stat_1992191903",
+    text: "# to Level of all Mark Skills",
+    aliases: ["level of all mark skills", "mark skills"],
+  },
+
+  // --- Ailments & Bleeding ---
+  {
+    id: "explicit.stat_538241406",
+    text: "Damaging Ailments deal damage #% faster",
+    aliases: ["damaging ailments deal damage faster", "ailments deal damage faster", "ailments deal damage #% faster"],
+  },
+  {
+    id: "explicit.stat_3166958180",
+    text: "#% increased Magnitude of Bleeding you inflict",
+    aliases: ["#% increased magnitude of bleeding", "increased magnitude of bleeding", "magnitude of bleeding", "bleed magnitude", "bleeding magnitude"],
+  },
+  {
+    id: "explicit.stat_1381474422",
+    text: "#% increased Magnitude of Damaging Ailments you inflict",
+    aliases: ["#% increased magnitude of damaging ailments", "magnitude of damaging ailments"],
+  },
+  {
+    id: "explicit.stat_1303248024",
+    text: "#% increased Magnitude of Ailments you inflict",
+    aliases: ["#% increased magnitude of ailments", "magnitude of ailments"],
+  },
+  {
+    id: "explicit.stat_2487305362",
+    text: "#% increased Magnitude of Poison you inflict",
+    aliases: ["#% increased magnitude of poison", "magnitude of poison", "poison magnitude"],
+  },
+  {
+    id: "explicit.stat_2527686725",
+    text: "#% increased Magnitude of Shock you inflict",
+    aliases: ["#% increased magnitude of shock", "magnitude of shock", "shock magnitude"],
+  },
+  {
+    id: "explicit.stat_242637938",
+    text: "#% increased chance to inflict Bleeding",
+    aliases: ["chance to inflict bleeding", "bleed chance"],
+  },
+  {
+    id: "explicit.stat_2174054121",
+    text: "#% chance to inflict Bleeding on Hit",
+    aliases: ["bleeding on hit", "chance to bleed on hit"],
+  },
+  {
+    id: "explicit.stat_1459321413",
+    text: "#% increased Bleeding Duration",
+    aliases: ["bleeding duration", "bleed duration"],
+  },
+  {
+    id: "explicit.stat_1009412152",
+    text: "#% chance to Aggravate Bleeding on Hit",
+    aliases: ["aggravate bleeding on hit", "chance to aggravate bleeding"],
+  },
+  {
+    id: "explicit.stat_293638271",
+    text: "#% increased chance to Shock",
+    aliases: ["chance to shock", "shock chance"],
+  },
+  {
+    id: "explicit.stat_795138349",
+    text: "#% chance to Poison on Hit",
+    aliases: ["poison on hit", "chance to poison on hit"],
+  },
+  {
+    id: "explicit.stat_3481083201",
+    text: "#% increased chance to Poison",
+    aliases: ["chance to poison", "poison chance"],
+  },
+
+  // --- Leech / Regeneration / Recovery / Utility ---
+  {
+    id: "explicit.stat_2557965901",
+    text: "Leech #% of Physical Attack Damage as Life",
+    aliases: ["#% of physical attack damage leeched as life", "physical attack life leech", "life leech"],
+  },
+  {
+    id: "explicit.stat_707457662",
+    text: "Leech #% of Physical Attack Damage as Mana",
+    aliases: ["#% of physical attack damage leeched as mana", "physical attack mana leech", "mana leech"],
+  },
+  {
+    id: "explicit.stat_55876295",
+    text: "Leeches #% of Physical Damage as Life",
+    aliases: ["#% of physical damage leeched as life"],
+  },
+  {
+    id: "explicit.stat_669069897",
+    text: "Leeches #% of Physical Damage as Mana",
+    aliases: ["#% of physical damage leeched as mana"],
+  },
+  {
+    id: "explicit.stat_782941180",
+    text: "#% of Spell Damage Leeched as Life",
+    aliases: ["spell life leech"],
+  },
+  {
+    id: "explicit.stat_3325883026",
+    text: "# Life Regeneration per second",
+    aliases: ["regenerate # life per second", "life regeneration per second", "life regen", "flat life regen"],
+  },
+  {
+    id: "explicit.stat_44972811",
+    text: "#% increased Life Regeneration rate",
+    aliases: ["life regeneration rate", "increased life regen"],
+  },
+  {
+    id: "explicit.stat_836936635",
+    text: "Regenerate #% of maximum Life per second",
+    aliases: ["percent life regeneration", "% life regen"],
+  },
+  {
+    id: "explicit.stat_789117908",
+    text: "#% increased Mana Regeneration Rate",
+    aliases: ["mana regeneration rate", "mana regen", "increased mana regen"],
+  },
+  {
+    id: "explicit.stat_3917489142",
+    text: "#% increased Rarity of Items found",
+    aliases: ["increased rarity of items found", "item rarity", "rarity", "iir"],
+  },
+  {
+    id: "explicit.stat_803737631",
+    localId: "explicit.stat_691932474",
+    localScope: "weapon",
+    text: "# to Accuracy Rating",
+    aliases: ["accuracy rating", "accuracy"],
+  },
+  {
+    id: "explicit.stat_624954515",
+    text: "#% increased Accuracy Rating",
+    aliases: ["increased accuracy rating", "increased accuracy"],
+  },
+  {
+    id: "explicit.stat_1004011302",
+    text: "#% increased Cooldown Recovery Rate",
+    aliases: ["cooldown recovery rate", "cdr"],
+  },
+  {
+    id: "explicit.stat_3377888098",
+    text: "#% increased Skill Effect Duration",
+    aliases: ["skill effect duration"],
+  },
+  {
+    id: "explicit.stat_280731498",
+    text: "#% increased Area of Effect",
+    aliases: ["area of effect", "aoe"],
+  },
+  {
+    id: "explicit.stat_3759663284",
+    text: "#% increased Projectile Speed",
+    aliases: ["projectile speed"],
+  },
+  {
+    id: "explicit.stat_3885405204",
+    text: "Bow Attacks fire # additional Arrows",
+    aliases: ["additional arrow", "additional arrows", "bow attacks fire an additional arrow"],
+  },
+  {
+    id: "explicit.stat_2023107756",
+    text: "Recover #% of maximum Life on Kill",
+    aliases: ["life on kill", "% life on kill"],
+  },
+  {
+    id: "explicit.stat_1030153674",
+    text: "Recover #% of maximum Mana on Kill",
+    aliases: ["mana on kill", "% mana on kill"],
+  },
+  {
+    id: "explicit.stat_3695891184",
+    text: "Gain # Life per enemy killed",
+    aliases: ["flat life on kill", "life per enemy killed"],
+  },
+  {
+    id: "explicit.stat_1368271171",
+    text: "Gain # Mana per enemy killed",
+    aliases: ["flat mana on kill", "mana per enemy killed"],
+  },
+  {
+    id: "explicit.stat_2797971005",
+    text: "Gain # Life per Enemy Hit with Attacks",
+    aliases: ["life on hit", "life per enemy hit"],
+  },
+  {
+    id: "explicit.stat_820939409",
+    text: "Gain # Mana per Enemy Hit with Attacks",
+    aliases: ["mana on hit", "mana per enemy hit"],
+  },
+  {
+    id: "explicit.stat_2582079000",
+    text: "# Charm Slot",
+    aliases: ["charm slot", "charm slots", "+# charm slot", "+# charm slots"],
+  },
+  {
+    id: "explicit.stat_239367161",
+    text: "#% increased Stun Buildup",
+    aliases: ["stun buildup"],
+  },
+  {
+    id: "explicit.stat_473429811",
+    text: "#% increased Freeze Buildup",
+    aliases: ["freeze buildup"],
+  },
+
+  // --- Minion & Presence ---
+  {
+    id: "explicit.stat_1589917703",
+    text: "Minions deal #% increased Damage",
+    aliases: ["minion damage", "minions deal increased damage"],
+  },
+  {
+    id: "explicit.stat_770672621",
+    text: "Minions have #% increased maximum Life",
+    aliases: ["minion life", "minions have increased maximum life"],
+  },
+  {
+    id: "explicit.stat_3091578504",
+    text: "Minions have #% increased Attack and Cast Speed",
+    aliases: ["minion attack and cast speed", "minion speed"],
+  },
+  {
+    id: "explicit.stat_1423639565",
+    text: "Minions have #% to all Elemental Resistances",
+    aliases: ["minion resistances", "minion elemental resistances"],
+  },
+  {
+    id: "explicit.stat_1798257884",
+    text: "Allies in your Presence deal #% increased Damage",
+    aliases: ["allies in your presence deal increased damage"],
+  },
+  {
+    id: "explicit.stat_1998951374",
+    text: "Allies in your Presence have #% increased Attack Speed",
+    aliases: ["allies in your presence have increased attack speed"],
+  },
+  {
+    id: "explicit.stat_289128254",
+    text: "Allies in your Presence have #% increased Cast Speed",
+    aliases: ["allies in your presence have increased cast speed"],
+  },
+];
+
+const TRADE2_STAT_ID_RE =
+  /^(?:explicit|implicit|pseudo|fractured|crafted|enchant|rune|desecrated|sanctum|skill)\.[a-z0-9_|]+$/i;
+
+const STOP_TOKENS = new Set(["to", "of", "the", "a", "an", "and", "in", "your", "you", "inflict", "all", "with"]);
+
+function foldStatText(raw: string): string {
+  return raw
+    .replace(/\[([^\]|]+)\|([^\]]+)\]/g, "$2")
+    .replace(/\[([^\]]+)\]/g, "$1")
+    .replace(/\((?:local|global)\)/gi, "")
+    .replace(/\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?/g, "#")
+    .replace(/#+/g, "#")
+    .replace(/\+(?=#)/g, "")
+    .replace(/[.,;:]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function tokenizeStat(folded: string): string[] {
+  return folded
+    .replace(/[^a-z0-9\s]+/g, " ")
+    .split(/\s+/)
+    .filter((t) => t.length > 0 && !STOP_TOKENS.has(t));
+}
+
+const EXACT_STAT_MAP = new Map<string, Trade2StatDictionaryEntry>();
+const ALIAS_STAT_MAP = new Map<string, Trade2StatDictionaryEntry>();
+const STAT_TOKENS: Array<{ entry: Trade2StatDictionaryEntry; folded: string; tokens: Set<string> }> = [];
+
+for (const entry of POE2_TRADE2_STAT_ENTRIES) {
+  const foldedText = foldStatText(entry.text);
+  if (!EXACT_STAT_MAP.has(foldedText)) {
+    EXACT_STAT_MAP.set(foldedText, entry);
   }
-  if (!entry || typeof entry !== "object") return null;
+  STAT_TOKENS.push({ entry, folded: foldedText, tokens: new Set(tokenizeStat(foldedText)) });
+  for (const alias of entry.aliases ?? []) {
+    const foldedAlias = foldStatText(alias);
+    if (!ALIAS_STAT_MAP.has(foldedAlias)) {
+      ALIAS_STAT_MAP.set(foldedAlias, entry);
+    }
+  }
+}
+
+export interface StatResolveContext {
+  category?: string;
+  base_type?: string;
+  local?: boolean;
+}
+
+function inferLocalScope(ctx?: StatResolveContext): Set<NonNullable<Trade2StatDictionaryEntry["localScope"]>> {
+  const scopes = new Set<NonNullable<Trade2StatDictionaryEntry["localScope"]>>();
+  const cat = (ctx?.category ?? "").toLowerCase();
+  const base = (ctx?.base_type ?? "").toLowerCase();
+  const combined = `${cat} ${base}`;
+
+  if (
+    cat.startsWith("weapon") ||
+    /\b(?:bow|crossbow|trarthan\s+cannons?|wand|staff|staves|quarterstaff|quarterstaves|sceptre|dagger|claw|spear|flail|mace|sword|axe|trap|traps)\b/.test(
+      combined,
+    )
+  ) {
+    scopes.add("weapon");
+  }
+  if (cat.includes("sceptre") || /\bsceptre\b/.test(base)) {
+    scopes.add("sceptre");
+  }
+  if (cat.includes("shield") || cat.includes("buckler") || cat.includes("targe") || /\b(?:shield|buckler|targe)\b/.test(base)) {
+    scopes.add("shield");
+    scopes.add("armour");
+  } else if (
+    cat.startsWith("armour") ||
+    /\b(?:body armour|helmet|boots|gloves|focus|foci|chest|vestments|robe|greaves|gauntlets|helm|circlet|hood)\b/.test(combined)
+  ) {
+    scopes.add("armour");
+  }
+  return scopes;
+}
+
+function resolveCritScope(
+  entry: Trade2StatDictionaryEntry,
+  pickedId: string,
+  rawText: string,
+  ctx?: StatResolveContext,
+): "local" | "global" | undefined {
+  if (entry.localId) {
+    return pickedId === entry.localId ? "local" : "global";
+  }
+  if (entry.id === "explicit.stat_587431675") {
+    if (ctx?.local === true || /\(local\)|\blocal\b|\bweapon\b/i.test(rawText)) return "local";
+    if (ctx?.local === false || /\(global\)|\bglobal\b/i.test(rawText)) return "global";
+    if (inferLocalScope(ctx).has("weapon")) return "local";
+    if (ctx?.category || ctx?.base_type) return "global";
+  }
+  return undefined;
+}
+
+function pickEntryId(entry: Trade2StatDictionaryEntry, rawText: string, ctx?: StatResolveContext): string {
+  if (!entry.localId) return entry.id;
+  if (ctx?.local === true || /\(local\)/i.test(rawText)) return entry.localId;
+  if (ctx?.local === false || /\(global\)/i.test(rawText)) return entry.id;
+  if (entry.localScope) {
+    const scopes = inferLocalScope(ctx);
+    if (scopes.has(entry.localScope)) return entry.localId;
+  }
+  return entry.id;
+}
+
+export interface StatResolutionResult {
+  id: string;
+  text: string;
+  matchType: "id" | "exact" | "alias" | "fuzzy";
+  scope?: "local" | "global";
+}
+
+/**
+ * Resolves either a raw PoE2 Trade2 stat ID (`explicit.stat_...`, `pseudo.pseudo_...`) or a human/game mod text
+ * (e.g. `"Adds # to # Physical Damage to Attacks"`, `"+#% to Chaos Resistance"`) into a verified Trade2 stat ID.
+ * Returns `null` when no verified stat matches with high confidence.
+ */
+export function resolveTrade2StatId(raw: string, ctx?: StatResolveContext): StatResolutionResult | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  if (TRADE2_STAT_ID_RE.test(trimmed)) {
+    const known = POE2_TRADE2_STAT_ENTRIES.find((e) => e.id === trimmed || e.localId === trimmed);
+    return { id: trimmed, text: known?.text ?? trimmed, matchType: "id" };
+  }
+
+  const folded = foldStatText(trimmed);
+  if (!folded) return null;
+
+  const exact = EXACT_STAT_MAP.get(folded);
+  if (exact) {
+    const id = pickEntryId(exact, trimmed, ctx);
+    const scope = resolveCritScope(exact, id, trimmed, ctx);
+    return { id, text: exact.text, matchType: "exact", ...(scope ? { scope } : {}) };
+  }
+
+  const alias = ALIAS_STAT_MAP.get(folded);
+  if (alias) {
+    const id = pickEntryId(alias, trimmed, ctx);
+    const scope = resolveCritScope(alias, id, trimmed, ctx);
+    return { id, text: alias.text, matchType: "alias", ...(scope ? { scope } : {}) };
+  }
+
+  // Controlled high-precision token similarity fallback (never guesses across unrelated mods)
+  const qTokens = tokenizeStat(folded);
+  if (qTokens.length === 0) return null;
+  const qSet = new Set(qTokens);
+
+  let best: { entry: Trade2StatDictionaryEntry; score: number } | null = null;
+  let secondBestScore = 0;
+
+  for (const cand of STAT_TOKENS) {
+    if (cand.tokens.size === 0) continue;
+    let inter = 0;
+    for (const t of qSet) {
+      if (cand.tokens.has(t)) inter++;
+    }
+    if (inter === 0) continue;
+
+    // Require high coverage of query tokens and strong Jaccard similarity
+    const recall = inter / qSet.size;
+    const precision = inter / cand.tokens.size;
+    if (recall < 0.8) continue;
+    const jaccard = inter / (qSet.size + cand.tokens.size - inter);
+    const score = 0.55 * jaccard + 0.3 * recall + 0.15 * precision;
+
+    if (!best || score > best.score) {
+      if (best) secondBestScore = Math.max(secondBestScore, best.score);
+      best = { entry: cand.entry, score };
+    } else {
+      secondBestScore = Math.max(secondBestScore, score);
+    }
+  }
+
+  if (best && best.score >= 0.78 && best.score - secondBestScore >= 0.05) {
+    const id = pickEntryId(best.entry, trimmed, ctx);
+    const scope = resolveCritScope(best.entry, id, trimmed, ctx);
+    return { id, text: best.entry.text, matchType: "fuzzy", ...(scope ? { scope } : {}) };
+  }
+
+  return null;
+}
+
+function parseFiniteNum(v: unknown): number | undefined {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  if (typeof v === "string" && v.trim() !== "") {
+    const n = Number(v.trim());
+    if (Number.isFinite(n)) return n;
+  }
+  return undefined;
+}
+
+interface StatFilterConversion {
+  filter: Record<string, unknown> | null;
+  resolved?: ResolvedTrade2Stat;
+  unresolved?: string;
+}
+
+function toStatFilter(
+  entry: Trade2StatFilterInput | string | unknown,
+  ctx?: StatResolveContext,
+): StatFilterConversion {
+  if (typeof entry === "string") {
+    const raw = entry.trim();
+    if (!raw) return { filter: null };
+    const resolved = resolveTrade2StatId(raw, ctx);
+    if (!resolved) return { filter: null, unresolved: raw };
+    return {
+      filter: { id: resolved.id },
+      resolved: {
+        input: raw,
+        id: resolved.id,
+        text: resolved.text,
+        matchType: resolved.matchType,
+        ...(resolved.scope ? { scope: resolved.scope } : {}),
+      },
+    };
+  }
+  if (!entry || typeof entry !== "object") {
+    return { filter: null, unresolved: String(entry) };
+  }
   const e = entry as Record<string, unknown>;
-  const id = typeof e.id === "string" ? e.id.trim() : "";
-  if (!id) return null;
+  const rawIdentifier =
+    (typeof e.id === "string" && e.id.trim()) ||
+    (typeof e.text === "string" && e.text.trim()) ||
+    (typeof e.stat === "string" && e.stat.trim()) ||
+    (typeof e.mod === "string" && e.mod.trim()) ||
+    (typeof e.name === "string" && e.name.trim()) ||
+    "";
+
+  if (!rawIdentifier) {
+    return { filter: null, unresolved: JSON.stringify(entry) };
+  }
+
+  const localOverride = typeof e.local === "boolean" ? e.local : undefined;
+  const resolved = resolveTrade2StatId(rawIdentifier, localOverride !== undefined ? { ...ctx, local: localOverride } : ctx);
+  if (!resolved) {
+    return { filter: null, unresolved: rawIdentifier };
+  }
+
+  const nestedVal = e.value && typeof e.value === "object" ? (e.value as Record<string, unknown>) : undefined;
+  const min = parseFiniteNum(e.min ?? nestedVal?.min);
+  const max = parseFiniteNum(e.max ?? nestedVal?.max);
+  const weight = parseFiniteNum(e.weight ?? nestedVal?.weight);
+
   const value: Record<string, number> = {};
-  if (typeof e.min === "number" && Number.isFinite(e.min)) value.min = e.min;
-  if (typeof e.max === "number" && Number.isFinite(e.max)) value.max = e.max;
-  if (typeof e.weight === "number" && Number.isFinite(e.weight)) value.weight = e.weight;
-  return Object.keys(value).length ? { id, value } : { id };
+  if (min !== undefined) value.min = min;
+  if (max !== undefined) value.max = max;
+  if (weight !== undefined) value.weight = weight;
+
+  return {
+    filter: Object.keys(value).length ? { id: resolved.id, value } : { id: resolved.id },
+    resolved: {
+      input: rawIdentifier,
+      id: resolved.id,
+      text: resolved.text,
+      matchType: resolved.matchType,
+      ...(resolved.scope ? { scope: resolved.scope } : {}),
+      ...(min !== undefined ? { min } : {}),
+      ...(max !== undefined ? { max } : {}),
+      ...(weight !== undefined ? { weight } : {}),
+    },
+  };
+}
+
+interface NormalizedStatListResult {
+  filters: Array<Record<string, unknown>>;
+  resolved: ResolvedTrade2Stat[];
+  unresolved: string[];
 }
 
 function normalizeStatList(
   raw: Trade2SearchParams["stats"] | Trade2SearchParams["weighted_stats"],
+  ctx?: StatResolveContext,
   isWeighted = false,
-): Array<Record<string, unknown>> {
-  if (!raw) return [];
+): NormalizedStatListResult {
+  const filters: Array<Record<string, unknown>> = [];
+  const resolved: ResolvedTrade2Stat[] = [];
+  const unresolved: string[] = [];
+
+  if (!raw) return { filters, resolved, unresolved };
+
+  const push = (conv: StatFilterConversion) => {
+    if (conv.filter) filters.push(conv.filter);
+    if (conv.resolved) resolved.push(conv.resolved);
+    if (conv.unresolved) unresolved.push(conv.unresolved);
+  };
+
   if (typeof raw === "string") {
-    return raw
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .map((id) => ({ id }));
+    for (const part of raw.split(",").map((s) => s.trim()).filter(Boolean)) {
+      push(toStatFilter(part, ctx));
+    }
+    return { filters, resolved, unresolved };
   }
   if (Array.isArray(raw)) {
-    return raw.map(toStatFilter).filter((x): x is Record<string, unknown> => x !== null);
+    for (const item of raw) {
+      push(toStatFilter(item, ctx));
+    }
+    return { filters, resolved, unresolved };
   }
   if (typeof raw === "object") {
-    const out: Array<Record<string, unknown>> = [];
-    for (const [id, v] of Object.entries(raw)) {
-      if (!id.trim()) continue;
-      if (typeof v === "number" && Number.isFinite(v)) {
-        out.push({ id, value: isWeighted ? { weight: v } : { min: v } });
+    for (const [key, v] of Object.entries(raw)) {
+      if (!key.trim()) continue;
+      const numVal = parseFiniteNum(v);
+      if (numVal !== undefined) {
+        push(toStatFilter({ id: key, ...(isWeighted ? { weight: numVal } : { min: numVal }) }, ctx));
       } else if (v && typeof v === "object") {
-        const obj = v as Record<string, unknown>;
-        const f = toStatFilter({ id, ...obj });
-        if (f) out.push(f);
+        push(toStatFilter({ id: key, ...(v as Record<string, unknown>) }, ctx));
       } else {
-        out.push({ id });
+        push(toStatFilter(key, ctx));
       }
     }
-    return out;
+    return { filters, resolved, unresolved };
   }
-  return [];
+  return { filters, resolved, unresolved };
 }
 
 export function parseMaxPrice(input?: string | { amount: number; currency: string }): { max: number; option: string } | null {
   if (!input) return null;
   if (typeof input === "object") {
-    const opt = CURRENCY_ALIASES[input.currency.toLowerCase()] ?? input.currency.toLowerCase();
+    const opt = normalizeCurrency(input.currency);
     return Number.isFinite(input.amount) && input.amount > 0 ? { max: input.amount, option: opt } : null;
   }
-  const m = input.trim().match(/^(\d+(?:\.\d+)?)\s*([a-z]+)$/i);
+  const m = input.trim().match(/^(\d+(?:\.\d+)?)\s*([a-z][a-z\s'-]*)$/i);
   if (!m) return null;
   const amount = Number(m[1]);
-  const currency = CURRENCY_ALIASES[m[2]!.toLowerCase()] ?? m[2]!.toLowerCase();
+  const currency = normalizeCurrency(m[2]!);
   if (!Number.isFinite(amount) || amount <= 0) return null;
   return { max: amount, option: currency };
+}
+
+function describeProvisional100Trade2Stat(raw: string): string | null {
+  if (/\bmore\s+(?:spell|fire|cold|lightning|chaos|elemental)\s+damage\b/i.test(raw)) {
+    return "PoE2 1.0.0 changed Wand, Staff, and Focus prefixes from #% increased to #% more Spell/Elemental Damage; its live Trade2 stat ID is pending GGG's 1.0.0 trade stat dictionary release.";
+  }
+  if (/\bmaximum\s+quality\b/i.test(raw)) {
+    return "PoE2 1.0.0 added +#% to Maximum Quality (Essence of the Breach / 50% hard cap); its live Trade2 stat ID is pending GGG's 1.0.0 trade stat dictionary release.";
+  }
+  if (/\bflask\s+charges?\s+per\s+second\b/i.test(raw)) {
+    return "PoE2 1.0.0 added Belt prefix and updated Fine Belt implicit Flask Charges per second modifiers; its live Trade2 stat ID is pending GGG's 1.0.0 trade stat dictionary release.";
+  }
+  return null;
 }
 
 export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?: string): Trade2LinkResult {
   const league = resolveTradeLeague(params.league, defaultLeague);
   const statGroups: Array<Record<string, unknown>> = [];
   const summary: string[] = [];
+  const allResolved: ResolvedTrade2Stat[] = [];
+  const allUnresolved: string[] = [];
+  const warnings: string[] = [];
 
-  const andStats = normalizeStatList(params.stats);
-  if (andStats.length) {
-    statGroups.push({ type: "and", filters: andStats });
-    summary.push(`${andStats.length} stat(s)`);
+  const resolvedCategory = resolveTrade2Category(params.category);
+  const statCtx: StatResolveContext = {
+    category: resolvedCategory ?? params.category,
+    base_type: params.base_type,
+  };
+
+  if (params.base_type && /^sword\s+spear$/i.test(params.base_type.trim())) {
+    warnings.push("Sword Spear was renamed to Bladed Spear in PoE2 1.0.0.");
   }
-  const anyStats = normalizeStatList(params.any_stats);
-  if (anyStats.length) {
+  for (const field of [params.base_type, params.unique_name]) {
+    if (!field) continue;
+    const removedOmen = findRemovedRitualOmen(field);
+    if (removedOmen) {
+      warnings.push(`${removedOmen} is no longer obtainable in PoE2 1.0.0 (removed Ritual Omen).`);
+    }
+  }
+
+  const andStats = normalizeStatList(params.stats, statCtx);
+  allResolved.push(...andStats.resolved);
+  allUnresolved.push(...andStats.unresolved);
+  if (andStats.filters.length) {
+    statGroups.push({ type: "and", filters: andStats.filters });
+    summary.push(`${andStats.filters.length} stat(s)`);
+  }
+
+  const anyStats = normalizeStatList(params.any_stats, statCtx);
+  allResolved.push(...anyStats.resolved);
+  allUnresolved.push(...anyStats.unresolved);
+  if (anyStats.filters.length) {
     statGroups.push({
       type: "count",
       value: { min: params.min_any_match ?? 1 },
-      filters: anyStats,
+      filters: anyStats.filters,
     });
-    summary.push(`any ${params.min_any_match ?? 1}/${anyStats.length} stat(s)`);
+    summary.push(`any ${params.min_any_match ?? 1}/${anyStats.filters.length} stat(s)`);
   }
-  const weightedStats = normalizeStatList(params.weighted_stats, true);
-  if (weightedStats.length) {
+
+  const weightedStats = normalizeStatList(params.weighted_stats, statCtx, true);
+  allResolved.push(...weightedStats.resolved);
+  allUnresolved.push(...weightedStats.unresolved);
+  if (weightedStats.filters.length) {
     statGroups.push({
       type: "weight",
       ...(params.min_weighted_sum != null ? { value: { min: params.min_weighted_sum } } : {}),
-      filters: weightedStats,
+      filters: weightedStats.filters,
     });
-    summary.push(`${weightedStats.length} weighted stat(s)`);
+    summary.push(`${weightedStats.filters.length} weighted stat(s)`);
   }
-  const excludeStats = normalizeStatList(params.exclude_stats);
-  if (excludeStats.length) {
-    statGroups.push({ type: "not", filters: excludeStats });
-    summary.push(`exclude ${excludeStats.length} stat(s)`);
+
+  const excludeStats = normalizeStatList(params.exclude_stats, statCtx);
+  allResolved.push(...excludeStats.resolved);
+  allUnresolved.push(...excludeStats.unresolved);
+  if (excludeStats.filters.length) {
+    statGroups.push({ type: "not", filters: excludeStats.filters });
+    summary.push(`exclude ${excludeStats.filters.length} stat(s)`);
   }
+
   if (statGroups.length === 0) {
     statGroups.push({ type: "and", filters: [] });
+  }
+
+  for (const bad of allUnresolved) {
+    const provisionalNote = describeProvisional100Trade2Stat(bad);
+    if (provisionalNote) {
+      warnings.push(
+        `Provisional PoE2 1.0.0 stat "${bad}" was omitted: ${provisionalNote} Pass a raw Trade2 stat ID (e.g. "explicit.stat_...") once GGG publishes the updated /api/trade2/data/stats dictionary.`,
+      );
+    } else {
+      warnings.push(
+        `Unresolved stat filter "${bad}" was omitted because it did not match a verified PoE2 Trade2 stat ID. Pass a raw trade2 stat ID (e.g. "explicit.stat_...") or verify the exact in-game mod wording.`,
+      );
+    }
+  }
+
+  for (const r of allResolved) {
+    if (r.id === "explicit.stat_518292764" && inferLocalScope(statCtx).has("weapon")) {
+      warnings.push(
+        `PoE2 1.0.0 Martial Weapons roll local #% increased Critical Hit Chance (57-66% at T1, explicit.stat_587431675) instead of legacy +#% to Critical Hit Chance (+4.41-5% at T1, explicit.stat_518292764).`,
+      );
+    }
   }
 
   const query: Record<string, unknown> = {
@@ -218,9 +1833,9 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
   }
 
   const typeFilters: Record<string, unknown> = {};
-  if (params.category) {
-    typeFilters.category = { option: params.category };
-    summary.push(params.category);
+  if (resolvedCategory) {
+    typeFilters.category = { option: resolvedCategory };
+    summary.push(resolvedCategory);
   }
   if (params.rarity) {
     typeFilters.rarity = { option: params.rarity };
@@ -296,6 +1911,13 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
   if (price) {
     tradeFilters.price = { max: price.max, option: price.option };
     summary.push(`<= ${price.max} ${price.option === "divine" ? "div" : price.option === "exalted" ? "ex" : price.option}`);
+  } else if (
+    (typeof params.max_price === "string" && params.max_price.trim().length > 0) ||
+    (params.max_price && typeof params.max_price === "object")
+  ) {
+    warnings.push(
+      `Could not parse max_price (${typeof params.max_price === "string" ? JSON.stringify(params.max_price) : JSON.stringify(params.max_price)}); include a currency unit such as "5 div" or "50 ex".`,
+    );
   }
   filters.trade_filters = { filters: tradeFilters };
 
@@ -304,7 +1926,17 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
   const encoded = encodeURIComponent(JSON.stringify(payload));
   const url = `https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(league)}?q=${encoded}`;
   const title = params.unique_name || params.base_type || params.category || "PoE2 Trade Search";
-  return { url, league, title, filters: summary, query: payload };
+  const uniqueWarnings = [...new Set(warnings)];
+  return {
+    url,
+    league,
+    title,
+    filters: summary,
+    query: payload,
+    ...(allResolved.length > 0 ? { resolved_stats: allResolved } : {}),
+    ...(allUnresolved.length > 0 ? { unresolved_stats: allUnresolved } : {}),
+    ...(uniqueWarnings.length > 0 ? { warnings: uniqueWarnings } : {}),
+  };
 }
 
 export function buildTrade2ExchangeUrl(
@@ -319,6 +1951,13 @@ export function buildTrade2ExchangeUrl(
   const league = resolveTradeLeague(params.league, defaultLeague);
   const want = params.want.map(normalizeCurrency);
   const have = params.have.map(normalizeCurrency);
+  const warnings: string[] = [];
+  for (const slug of [...want, ...have]) {
+    const removedOmen = REMOVED_RITUAL_OMENS[slug];
+    if (removedOmen) {
+      warnings.push(`${removedOmen} is no longer obtainable in PoE2 1.0.0 (removed Ritual Omen).`);
+    }
+  }
   const payload = {
     exchange: {
       status: { option: "online" },
@@ -338,5 +1977,6 @@ export function buildTrade2ExchangeUrl(
       ...(params.min_stock != null ? [`Min stock: ${params.min_stock}`] : []),
     ],
     query: payload,
+    ...(warnings.length > 0 ? { warnings: [...new Set(warnings)] } : {}),
   };
 }

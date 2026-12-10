@@ -122,10 +122,10 @@ function runCheck(id: string, name: string, fn: () => { pass: boolean; detail: s
 }
 
 /**
- * Runs 20 deterministic & real-world PoE2 1.0 self-checks across bundled mod pools, SSP MDP crafting,
+ * Runs 31 deterministic & real-world PoE2 1.0 self-checks across bundled mod pools, SSP MDP crafting,
  * mid-craft numeric matching, real r/PathOfExile2 craft scenarios, zero-comp meta-aware pricing,
- * anti-hallucination mechanics, regex compilation, PoB solvers, arbitrage math, Trade2 URL builder,
- * multi-slot joint optimization, and glossary copy rules.
+ * anti-hallucination mechanics, PoE2 1.0.0 patch-notes conformance rules, regex compilation, PoB solvers,
+ * arbitrage math, Trade2 URL builder, multi-slot joint optimization, and glossary copy rules.
  */
 export function runExileMcpEval(opts: { dataPath?: string } = {}): ExileMcpEvalResult {
   const results: ExileMcpEvalCheck[] = [
@@ -445,7 +445,7 @@ export function runExileMcpEval(opts: { dataPath?: string } = {}): ExileMcpEvalR
       };
     }),
 
-    runCheck("reddit-warmonger-bow-fracture", "Real Reddit Craft: T1 % Phys Bow + 1-in-3 Fracture Trick", () => {
+    runCheck("reddit-warmonger-bow-fracture", "Real Reddit Craft: T1 % Phys Bow + PoE2 1.0.0 Fracture Rule", () => {
       const pool = resolveBundledModPool("Warmonger Bow", opts.dataPath);
       if (!pool) return { pass: false, detail: "Warmonger Bow pool missing" };
       const advice = adviseMidCraft({
@@ -454,16 +454,17 @@ export function runExileMcpEval(opts: { dataPath?: string } = {}): ExileMcpEvalR
         pool,
         targets: ["T1 % phys", "T1 flat phys", "T1 attack speed"],
       });
-      const has1in3 = advice.strategic_notes?.some((n) => /1-in-3/i.test(n) && /Desecrate/i.test(n)) ?? false;
+      const has10FractureRule =
+        advice.strategic_notes?.some((n) => /4 fracturable/i.test(n) && /no longer works/i.test(n)) ?? false;
       const pass =
         advice.open_prefixes === 2 &&
         advice.open_suffixes === 1 &&
         advice.matched_targets.includes("T1 % phys") &&
         advice.missing_targets.includes("T1 flat phys") &&
-        has1in3;
+        has10FractureRule;
       return {
         pass,
-        detail: `open=${advice.open_prefixes}P/${advice.open_suffixes}S, has1in3FractureTip=${has1in3}`,
+        detail: `open=${advice.open_prefixes}P/${advice.open_suffixes}S, has10FractureRule=${has10FractureRule}`,
       };
     }),
 
@@ -640,6 +641,139 @@ export function runExileMcpEval(opts: { dataPath?: string } = {}): ExileMcpEvalR
       return {
         pass,
         detail: `feedReady=${reg.feedReadyCount}/${reg.creators.length}, parsedCurrent=${parsed.length}, pob=${parsed[0]?.pobLinks[0] ?? "none"}`,
+      };
+    }),
+
+    runCheck("conformance-1-0-fracture-4-mod", "PoE2 1.0.0: 4-Fracturable-Mod Rule (No 1-in-3 Desecrate Trick)", () => {
+      const pool = resolveBundledModPool("Breach Ring", opts.dataPath);
+      if (!pool) return { pass: false, detail: "Breach Ring pool missing" };
+      const advice = adviseMidCraft({
+        item_text:
+          "Item Class: Rings\nRarity: Rare\nFracture Check\nBreach Ring\n--------\nItem Level: 82\n--------\n+87 to maximum Life\n+42% to Fire Resistance (desecrated)",
+        pool,
+        targets: ["maximum Life", "Fire Resistance", "Cold Resistance"],
+      });
+      const mech = explainMechanic("desecrate fracture 4 fracturable");
+      const mechText = mech.matched ? `${mech.matched.summary} ${mech.matched.rules.join(" ")}` : "";
+      const hasNote =
+        advice.strategic_notes?.some(
+          (n) => /4 fracturable/i.test(n) && /Desecrated mods.*cannot be fractured/i.test(n) && /no longer works/i.test(n),
+        ) ?? false;
+      const pass =
+        hasNote &&
+        mech.matched?.id === "desecrate-fracture-omen-of-light" &&
+        /cannot be Fractured/i.test(mechText) &&
+        /1-in-3.*no longer works/i.test(mechText);
+      return {
+        pass,
+        detail: `hasMidcraftNote=${hasNote}, matched=${mech.matched?.id ?? "none"}`,
+      };
+    }),
+
+    runCheck("conformance-1-0-quality-cap-50", "PoE2 1.0.0: 50% Hard Quality Cap & Essence of the Breach", () => {
+      const odds = computeCraftOdds({
+        pool: EVAL_RING_POOL,
+        ilvl: 82,
+        target: "T1 maximum Life",
+        lever: "exalt",
+        omen: "catalysing_exaltation",
+        catalyst: "flesh",
+        quality: 60,
+      });
+      const warningsText = (odds.warnings ?? []).join(" ");
+      const mech = explainMechanic("essence of the breach 50% quality cap");
+      const mechText = mech.matched ? `${mech.matched.summary} ${mech.matched.rules.join(" ")}` : "";
+      const pass =
+        odds.catalystQuality === 50 &&
+        /50% hard cap/i.test(warningsText) &&
+        /Essence of the Breach/i.test(warningsText) &&
+        /Fractured Modifier/i.test(warningsText) &&
+        mech.matched?.id === "alloys-fluxes-quality-breach-1-0" &&
+        /50%/.test(mechText);
+      return {
+        pass,
+        detail: `clampedQuality=${odds.catalystQuality ?? "none"}, warnings=${odds.warnings?.length ?? 0}, matched=${mech.matched?.id ?? "none"}`,
+      };
+    }),
+
+    runCheck("conformance-1-0-spell-gem-prefix-flip", "PoE2 1.0.0: Spell Gem Prefix Flip (Wand +3/+4, Staff +4/+5, Focus +1, Sinistral)", () => {
+      const wandPool = resolveBundledModPool("Siphoning Wand", opts.dataPath);
+      if (!wandPool) return { pass: false, detail: "Siphoning Wand pool missing" };
+      const odds = computeCraftOdds({
+        pool: wandPool,
+        ilvl: 82,
+        target: "+3 spell skills",
+        lever: "exalt",
+      });
+      const warningsText = (odds.warnings ?? []).join(" ");
+      const mech = explainMechanic("spell gem prefix flip wand staff focus sinistral");
+      const mechText = mech.matched ? `${mech.matched.summary} ${mech.matched.rules.join(" ")}` : "";
+      const pass =
+        /Wand:\s*\+3 all \/ \+4 specific/i.test(warningsText) &&
+        /Staff:\s*\+4 all \/ \+5 specific/i.test(warningsText) &&
+        /Focus:\s*\+1 all/i.test(warningsText) &&
+        /Omen of Sinistral Exaltation/i.test(warningsText) &&
+        mech.matched?.id === "spell-gem-levels-prefix-flip-1-0" &&
+        /PREFIXES/i.test(mechText);
+      return {
+        pass,
+        detail: `warnings=${odds.warnings?.length ?? 0}, matched=${mech.matched?.id ?? "none"}`,
+      };
+    }),
+
+    runCheck("conformance-1-0-bleed-exposure-withered", "PoE2 1.0.0: Bleed 30%/8s, Exposure -30% & Withered DoT", () => {
+      const bleed = explainMechanic("bleed magnitude 30% 8s");
+      const exposure = explainMechanic("elemental exposure -30%");
+      const withered = explainMechanic("withered damage over time");
+      const bleedText = bleed.matched ? `${bleed.matched.summary} ${bleed.matched.rules.join(" ")}` : "";
+      const expText = exposure.matched ? `${exposure.matched.summary} ${exposure.matched.rules.join(" ")}` : "";
+      const withText = withered.matched ? `${withered.matched.summary} ${withered.matched.rules.join(" ")}` : "";
+      const pass =
+        /30%/.test(bleedText) &&
+        /8[- ]seconds?/i.test(bleedText) &&
+        /-30%/.test(expText) &&
+        /Withered/i.test(withText) &&
+        /Damage over Time/i.test(withText);
+      return {
+        pass,
+        detail: `bleed=${bleed.matched?.id ?? "none"}, exp=${exposure.matched?.id ?? "none"}, with=${withered.matched?.id ?? "none"}`,
+      };
+    }),
+
+    runCheck("conformance-1-0-jewel-crit-removal", "PoE2 1.0.0: Jewel Critical Hit Chance Removal Warning", () => {
+      const emerald = resolveBundledModPool("Emerald", opts.dataPath);
+      if (!emerald) return { pass: false, detail: "Emerald jewel pool missing" };
+      const odds = computeCraftOdds({
+        pool: emerald,
+        ilvl: 82,
+        target: "Critical Hit Chance",
+        lever: "exalt",
+      });
+      const warningsText = (odds.warnings ?? []).join(" ");
+      const pass =
+        /Critical Hit Chance/i.test(warningsText) &&
+        /no longer roll on Jewels in PoE2 1\.0\.0/i.test(warningsText);
+      return {
+        pass,
+        detail: `warnings=${odds.warnings?.length ?? 0}`,
+      };
+    }),
+
+    runCheck("conformance-1-0-shield-3way-split", "PoE2 1.0.0: Shield 3-Way Split (Tower Shields, Crest Shields, Targes)", () => {
+      const tower = resolveBundledModPool("Tower Shields", opts.dataPath);
+      const crest = resolveBundledModPool("Crest Shields", opts.dataPath);
+      const targe = resolveBundledModPool("Targes", opts.dataPath);
+      const pass = Boolean(
+        tower &&
+          (tower.itemClass === "Tower Shields" || tower.itemClass === "Shields (STR)") &&
+          crest &&
+          (crest.itemClass === "Crest Shields" || crest.itemClass === "Shields (STR/INT)") &&
+          targe &&
+          (targe.itemClass === "Targes" || targe.itemClass === "Shields (STR/DEX)"),
+      );
+      return {
+        pass,
+        detail: `tower=${tower?.itemClass ?? "null"}, crest=${crest?.itemClass ?? "null"}, targe=${targe?.itemClass ?? "null"}`,
       };
     }),
   ];

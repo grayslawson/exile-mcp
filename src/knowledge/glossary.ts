@@ -94,8 +94,8 @@ const BANNED_RULES: readonly BannedRule[] = [
   },
   {
     rule: "bare-exaltation",
-    re: /(?<!(?:Sinistral|Dextral|Greater|Homogenising)\s+)\bexaltation\b/gi,
-    suggestion: "exalt or slam (unless naming Omen of Sinistral/Dextral/Greater Exaltation)",
+    re: /(?<!(?:Sinistral|Dextral|Greater|Homogenising|Catalysing)\s+)\bexaltation\b/gi,
+    suggestion: "exalt or slam (unless naming Omen of Sinistral/Dextral/Greater/Catalysing Exaltation)",
   },
 ];
 

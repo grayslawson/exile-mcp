@@ -1,3 +1,6 @@
+import { auditPobBuild, isOneHandedWeaponBase, isValidOffHandBase } from "./audit.js";
+import { extractBuildDps, pickPositiveStat, pickStat, type ParsedPobBuild } from "./parser.js";
+
 export interface BuildBaseline {
   fireRes: number;
   coldRes: number;
@@ -9,6 +12,23 @@ export interface BuildBaseline {
   str?: number;
   dex?: number;
   int?: number;
+  bleedDps?: number;
+  hitDps?: number;
+  igniteDps?: number;
+  poisonDps?: number;
+  dotSharePct?: number;
+  life?: number;
+  es?: number;
+  physMaxHit?: number;
+  eleMaxHit?: number;
+  chaosMaxHit?: number;
+  armour?: number;
+  evasion?: number;
+  blockChance?: number;
+  level?: number;
+  ascendancy?: string;
+  mainSkill?: string | null;
+  isCi?: boolean;
 }
 
 export interface SlotCandidate {
@@ -27,6 +47,7 @@ export interface SlotCandidate {
   notes?: string;
   tradeUrl?: string;
   craftHref?: string;
+  estimationMethod?: "heuristic_estimate" | "pob_simulated" | "user_supplied";
 }
 
 export interface JointUpgradeBundle {
@@ -62,6 +83,28 @@ export interface SolveJointOptions {
   ehpWeight?: number;
 }
 
+export interface PlanBudgetTiersOptions {
+  beamWidth?: number;
+  eleCap?: number;
+  ehpWeight?: number;
+  /** Optional custom target budget in div to solve alongside the 4 standard tiers. */
+  budgetDiv?: number;
+}
+
+export interface BuildRoadmapResult {
+  baseline: BuildBaseline;
+  candidates: SlotCandidate[];
+  tiers: BudgetTierPlan[];
+  customBudgetPlan: {
+    label: string;
+    maxBudgetDiv: number;
+    bestBundle: JointUpgradeBundle | null;
+    paretoFrontier: JointUpgradeBundle[];
+  } | null;
+  estimationSummary: string;
+  notes: string[];
+}
+
 export const DEFAULT_BUDGET_TIERS: ReadonlyArray<{
   id: BudgetTierId;
   label: string;
@@ -91,6 +134,903 @@ const round = (x: number, decimals = 2): number => {
   const f = 10 ** decimals;
   return Math.round(x * f) / f;
 };
+
+function hasKeystoneMention(build: ParsedPobBuild, pattern: RegExp): boolean {
+  const maybeNotes = (build as { notes?: unknown }).notes;
+  if (typeof maybeNotes === "string" && pattern.test(maybeNotes)) return true;
+  if (build.customMods?.some((line) => pattern.test(line))) return true;
+  for (const [k, v] of Object.entries(build.config ?? {})) {
+    if (v !== false && pattern.test(k)) return true;
+    if (typeof v === "string" && pattern.test(v)) return true;
+  }
+  for (const g of build.skillGroups ?? []) {
+    if (pattern.test(g.label) || (g.slot && pattern.test(g.slot)) || (g.source && pattern.test(g.source))) {
+      return true;
+    }
+    if (g.gems.some((gm) => pattern.test(gm.name))) return true;
+  }
+  for (const item of build.items ?? []) {
+    if (
+      pattern.test(item.name) ||
+      pattern.test(item.base) ||
+      item.implicits?.some((m) => pattern.test(m)) ||
+      item.explicits?.some((m) => pattern.test(m))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const isWandBase = (base: string): boolean => /\bwand\b/i.test(base);
+const isSpellStaffBase = (base: string): boolean =>
+  /\bstaff\b/i.test(base) && !/\b(?:quarterstaff|warstaff)\b/i.test(base);
+const isFocusBase = (base: string): boolean => /\bfocus\b/i.test(base);
+const isBowBase = (base: string): boolean => /\bbow\b/i.test(base) && !/\bcrossbow\b/i.test(base);
+
+/**
+ * Extracts a complete roadmap baseline from a parsed PoB2 build, using positive-first DPS
+ * resolution so `FullDPS="0"` never masks real `CombinedDPS`/`BleedDPS`/`TotalDPS`.
+ */
+export function extractRoadmapBaseline(build: ParsedPobBuild): BuildBaseline {
+  const s = build.stats;
+  const dmg = extractBuildDps(s);
+  const fireMax = Math.round(pickStat(s, "FireMaximumHitTaken"));
+  const coldMax = Math.round(pickStat(s, "ColdMaximumHitTaken"));
+  const lightMax = Math.round(pickStat(s, "LightningMaximumHitTaken"));
+  const positiveEleMax = [fireMax, coldMax, lightMax].filter((v) => v > 0);
+  const eleMaxHit = positiveEleMax.length > 0 ? Math.min(...positiveEleMax) : 0;
+
+  const life = Math.round(pickPositiveStat(s, "Life"));
+  const es = Math.round(pickPositiveStat(s, "EnergyShield", "Spec:EnergyShield"));
+  const chaosRes = Math.round(pickStat(s, "ChaosResist"));
+  const isCi = (life === 1 && es >= 500) || chaosRes >= 100;
+  const embraceTheNight = hasKeystoneMention(build, /\b(?:embrace[\s_]+the[\s_]+night|nightguard)\b/i);
+
+  return {
+    fireRes: Math.round(pickStat(s, "FireResist")),
+    coldRes: Math.round(pickStat(s, "ColdResist")),
+    lightningRes: Math.round(pickStat(s, "LightningResist")),
+    chaosRes,
+    dps: dmg.primary_dps,
+    ehp: Math.round(pickPositiveStat(s, "TotalEHP", "EHP")),
+    spirit: embraceTheNight ? 0 : Math.round(pickPositiveStat(s, "Spirit", "MaximumSpirit")),
+    str: Math.round(pickStat(s, "Str")),
+    dex: Math.round(pickStat(s, "Dex")),
+    int: Math.round(pickStat(s, "Int")),
+    bleedDps: dmg.bleed_dps,
+    hitDps: dmg.hit_dps,
+    igniteDps: dmg.ignite_dps,
+    poisonDps: dmg.poison_dps,
+    dotSharePct: dmg.dot_share_pct,
+    life,
+    es,
+    isCi,
+    physMaxHit: Math.round(pickStat(s, "PhysicalMaximumHitTaken")),
+    eleMaxHit,
+    chaosMaxHit: Math.round(pickStat(s, "ChaosMaximumHitTaken")),
+    armour: Math.round(pickStat(s, "Armour")),
+    evasion: Math.round(pickStat(s, "Evasion")),
+    blockChance: Math.round(pickPositiveStat(s, "EffectiveBlockChance", "BlockChance")),
+    level: build.level,
+    ascendancy: build.ascendancy,
+    mainSkill: build.mainSkill,
+  };
+}
+
+/**
+ * Synthesizes budget-spanning fallback candidates from baseline numbers alone when no full
+ * PoB build or caller-supplied candidate list is available.
+ */
+export function synthesizeBaselineCandidates(baseline: BuildBaseline): SlotCandidate[] {
+  const out: SlotCandidate[] = [];
+  const est = "heuristic_estimate" as const;
+
+  if (baseline.fireRes < 75) {
+    out.push({
+      id: "rune-fire",
+      slot: "Socket: Fire",
+      label: "Desert Rune (+12% Fire Res)",
+      source: "rune",
+      costDiv: 0.05,
+      deltaDpsPct: 0,
+      deltaEhpPct: 6,
+      deltaFireRes: 12,
+      estimationMethod: est,
+      notes: "Heuristic estimate (not PoB-simulated): caps Fire Resistance cheaply.",
+    });
+  }
+  if (baseline.coldRes < 75) {
+    out.push({
+      id: "rune-cold",
+      slot: "Socket: Cold",
+      label: "Glacial Rune (+12% Cold Res)",
+      source: "rune",
+      costDiv: 0.05,
+      deltaDpsPct: 0,
+      deltaEhpPct: 6,
+      deltaColdRes: 12,
+      estimationMethod: est,
+      notes: "Heuristic estimate (not PoB-simulated): caps Cold Resistance cheaply.",
+    });
+  }
+  if (baseline.lightningRes < 75) {
+    out.push({
+      id: "rune-light",
+      slot: "Socket: Lightning",
+      label: "Storm Rune (+12% Lightning Res)",
+      source: "rune",
+      costDiv: 0.05,
+      deltaDpsPct: 0,
+      deltaEhpPct: 6,
+      deltaLightningRes: 12,
+      estimationMethod: est,
+      notes: "Heuristic estimate (not PoB-simulated): caps Lightning Resistance cheaply.",
+    });
+  }
+
+  const isCI =
+    Boolean(baseline.isCi) || (baseline.life === 1 && (baseline.es ?? 0) >= 500) || baseline.chaosRes >= 100;
+  if (!isCI && baseline.chaosRes < 75) {
+    const gap = Math.max(1, 75 - Math.round(baseline.chaosRes));
+    out.push({
+      id: "core-chaos-quick",
+      slot: "Socket: Chaos",
+      label: `Soul Core of Tacati (+7% Chaos Res, closes ${Math.min(7, gap)}% of ${gap}% gap)`,
+      source: "rune",
+      costDiv: 0.15,
+      deltaDpsPct: 0,
+      deltaEhpPct: gap <= 10 ? 5 : 8,
+      deltaChaosRes: 7,
+      estimationMethod: est,
+      notes: "Heuristic estimate (not PoB-simulated): reduces incoming Chaos damage via armour socket.",
+    });
+    if (gap > 7) {
+      out.push({
+        id: "ring-chaos-early",
+        slot: "Ring 2",
+        label: "Chaos-Res + Life/Damage Rare Ring (+25% Chaos Res)",
+        source: "trade",
+        costDiv: 1.5,
+        deltaDpsPct: 5,
+        deltaEhpPct: 12,
+        deltaChaosRes: 25,
+        estimationMethod: est,
+        notes: "Heuristic estimate (not PoB-simulated): closes remaining Chaos Resistance deficit on suffixes.",
+      });
+    }
+  }
+
+  const physGap =
+    (baseline.physMaxHit ?? 0) > 0 &&
+    (baseline.eleMaxHit ?? 0) > 0 &&
+    baseline.physMaxHit! < baseline.eleMaxHit! * 0.5;
+  if (physGap) {
+    out.push(
+      {
+        id: "phys-mit-quick",
+        slot: "Defence Mitigation",
+        label: "Physical Mitigation Tuning (Armour/Block passives or Iron/Body Runes)",
+        source: "passive",
+        costDiv: 0.35,
+        deltaDpsPct: 0,
+        deltaEhpPct: 10,
+        estimationMethod: est,
+        notes: `Heuristic estimate (not PoB-simulated): addresses ${baseline.physMaxHit} Phys max hit vs ${baseline.eleMaxHit} Ele max hit.`,
+      },
+      {
+        id: "phys-mit-pinnacle",
+        slot: "Defence Mitigation",
+        label: "High-Armour / Phys-taken-as-Elemental Endgame Base Upgrade",
+        source: "trade",
+        costDiv: 8.5,
+        deltaDpsPct: 0,
+        deltaEhpPct: 24,
+        estimationMethod: est,
+        notes: "Heuristic estimate (not PoB-simulated): raises Physical one-shot threshold for Pinnacle boss slams.",
+      },
+    );
+  }
+
+  if (baseline.spirit !== undefined && baseline.spirit > 0 && baseline.spirit < 100) {
+    out.push({
+      id: "spirit-amulet-early",
+      slot: "Amulet",
+      label: "+40–50 Spirit Amulet Upgrade (hits next reservation breakpoint)",
+      source: "trade",
+      costDiv: 1.6,
+      deltaDpsPct: 10,
+      deltaEhpPct: 6,
+      deltaSpirit: 45,
+      estimationMethod: est,
+      notes: "Heuristic estimate (not PoB-simulated): unlocks an extra 30-Spirit aura or Herald.",
+    });
+  }
+
+  // Always include realistic budget-spanning slot upgrades across 0.5 / 2 / 10 / 50+ div tiers
+  out.push(
+    {
+      id: "gem-qual-quick",
+      slot: "Skill Gems",
+      label: "20% Gem Quality & Optimal Support/Anoint Tune-up",
+      source: "trade",
+      costDiv: 0.4,
+      deltaDpsPct: 5,
+      deltaEhpPct: 2,
+      estimationMethod: est,
+      notes: "Heuristic estimate (not PoB-simulated): low-cost 0.5 div efficiency upgrade; in 1.0.0 the Hooded One can reshape Skill and Support Gems into uncut gems of matching type and level for Gold.",
+    },
+    {
+      id: "jewel-early",
+      slot: "Jewel Slot",
+      label: isCI
+        ? "4-Mod ilvl 80+ Rare Jewel (Crit Damage Bonus + Increased Damage + Attack/Cast Speed + Max ES)"
+        : "4-Mod ilvl 80+ Rare Jewel (Crit Damage Bonus + Increased Damage + Attack/Cast Speed + Res)",
+      source: "trade",
+      costDiv: 1.8,
+      deltaDpsPct: 8,
+      deltaEhpPct: 4,
+      estimationMethod: est,
+      notes: "Heuristic estimate (not PoB-simulated): 2 div tier 1.0.0 jewel scaling (Critical Damage Bonus, Increased Damage, Attack/Cast Speed, Ailment Magnitude, Maximum Energy Shield, or Resistances).",
+    },
+    {
+      id: "weapon-pinnacle",
+      slot: "Weapon 1",
+      label: "High-Tier Endgame Weapon Upgrade (10 div tier)",
+      source: "trade",
+      costDiv: 9,
+      deltaDpsPct: 18,
+      deltaEhpPct: 0,
+      estimationMethod: est,
+      notes: "Heuristic estimate (not PoB-simulated): 10 div tier primary offensive upgrade.",
+    },
+    {
+      id: "weapon-endgame",
+      slot: "Weapon 1",
+      label: "Chase Corrupted / Crafted Endgame Weapon (50+ div tier)",
+      source: "craft",
+      costDiv: 55,
+      deltaDpsPct: 32,
+      deltaEhpPct: 4,
+      estimationMethod: est,
+      notes: "Heuristic estimate (not PoB-simulated): 50+ div endgame ceiling upgrade; verify exact gain in PoB.",
+    },
+    {
+      id: "jewelry-endgame",
+      slot: "Amulet / Ring",
+      label: isCI
+        ? "Chase Endgame Jewelry Upgrade (T1 Damage + Energy Shield + Res)"
+        : "Chase Endgame Jewelry Upgrade (T1 Damage + Life + Res)",
+      source: "trade",
+      costDiv: 40,
+      deltaDpsPct: 16,
+      deltaEhpPct: 12,
+      deltaChaosRes: !isCI && baseline.chaosRes < 75 ? 15 : 0,
+      estimationMethod: est,
+      notes: "Heuristic estimate (not PoB-simulated): 50+ div multi-slot endgame push; verify in PoB.",
+    },
+  );
+
+  return out;
+}
+
+/**
+ * Generates realistic, slot-specific upgrade candidates across all 4 budget tiers directly from
+ * a parsed PoB2 build's actual gear, empty slots, Kalandra's Touch interaction, socketed jewels,
+ * resistances, physical max hit, and damage profile.
+ */
+export function synthesizeBuildUpgradeCandidates(
+  build: ParsedPobBuild,
+  baselineInput?: BuildBaseline,
+): SlotCandidate[] {
+  const baseline = baselineInput ?? extractRoadmapBaseline(build);
+  const audit = auditPobBuild(build);
+  const out: SlotCandidate[] = [];
+  const est = "heuristic_estimate" as const;
+
+  const isBleed = audit.stats.damage_breakdown.dominant_profile === "bleed_dot";
+  const isDotProfile =
+    isBleed ||
+    audit.stats.damage_breakdown.dominant_profile === "ignite_dot" ||
+    audit.stats.damage_breakdown.dominant_profile === "poison_dot" ||
+    audit.stats.damage_breakdown.dominant_profile === "dot";
+  const isCI = audit.stats.is_ci;
+  const embraceTheNight = hasKeystoneMention(build, /\b(?:embrace[\s_]+the[\s_]+night|nightguard)\b/i);
+  const arcaneArchery = hasKeystoneMention(build, /\barcane[\s_]+archery\b/i);
+
+  // 1. Elemental resistance fixes
+  if (baseline.fireRes < 75) {
+    out.push({
+      id: "rune-fire",
+      slot: "Socket: Fire",
+      label: "Desert Rune (+12% Fire Res)",
+      source: "rune",
+      costDiv: 0.05,
+      deltaDpsPct: 0,
+      deltaEhpPct: 6,
+      deltaFireRes: 12,
+      estimationMethod: est,
+      notes: "Heuristic estimate (not PoB-simulated): immediate Fire Res cap fix.",
+    });
+  }
+  if (baseline.coldRes < 75) {
+    out.push({
+      id: "rune-cold",
+      slot: "Socket: Cold",
+      label: "Glacial Rune (+12% Cold Res)",
+      source: "rune",
+      costDiv: 0.05,
+      deltaDpsPct: 0,
+      deltaEhpPct: 6,
+      deltaColdRes: 12,
+      estimationMethod: est,
+      notes: "Heuristic estimate (not PoB-simulated): immediate Cold Res cap fix.",
+    });
+  }
+  if (baseline.lightningRes < 75) {
+    out.push({
+      id: "rune-light",
+      slot: "Socket: Lightning",
+      label: "Storm Rune (+12% Lightning Res)",
+      source: "rune",
+      costDiv: 0.05,
+      deltaDpsPct: 0,
+      deltaEhpPct: 6,
+      deltaLightningRes: 12,
+      estimationMethod: est,
+      notes: "Heuristic estimate (not PoB-simulated): immediate Lightning Res cap fix.",
+    });
+  }
+
+  // 2. Chaos resistance gap (including 69% -> 75% endgame cap)
+  if (!isCI && baseline.chaosRes < 75) {
+    const gap = Math.max(1, 75 - Math.round(baseline.chaosRes));
+    out.push({
+      id: "core-chaos-cap",
+      slot: "Socket: Chaos",
+      label: `Soul Core of Tacati (+7% Chaos Res, closes ${Math.round(baseline.chaosRes)}% -> ${Math.min(75, Math.round(baseline.chaosRes) + 7)}%)`,
+      source: "rune",
+      costDiv: 0.15,
+      deltaDpsPct: 0,
+      deltaEhpPct: gap <= 10 ? 5 : 8,
+      deltaChaosRes: 7,
+      estimationMethod: est,
+      notes: "Heuristic estimate (not PoB-simulated): swaps 1 armour socket for +7% Chaos Res (note: if all sockets are occupied by high-value runes/idols, cap Chaos Res via Ring 2 or Weapon 2 instead).",
+    });
+  }
+
+  // 3. Empty main-set off-hand with 1H main-hand (respecting active Weapon Set 2 when Set 1 is empty)
+  const activeWeaponSet = build.activeWeaponSet ?? (build.useSecondWeaponSet ? 2 : 1);
+  const weapon1 = build.items.find((i) => i.slot === "Weapon 1");
+  const weapon2 = build.items.find((i) => i.slot === "Weapon 2");
+  const weapon1Swap = build.items.find((i) => i.slot === "Weapon 1 Swap");
+  const weapon2Swap = build.items.find((i) => i.slot === "Weapon 2 Swap");
+  const swapSetIsPrimary =
+    activeWeaponSet === 2 && !weapon1 && !weapon2 && Boolean(weapon1Swap || weapon2Swap);
+  const activeWeapon1 = swapSetIsPrimary ? weapon1Swap : weapon1;
+  const activeWeapon2 = swapSetIsPrimary ? weapon2Swap : weapon2;
+  const activeWeapon1Slot = swapSetIsPrimary ? "Weapon 1 Swap" : "Weapon 1";
+  const activeWeapon2Slot = swapSetIsPrimary ? "Weapon 2 Swap" : "Weapon 2";
+  const inactiveWeapon2Swap = swapSetIsPrimary ? weapon2 : weapon2Swap;
+
+  const hasRecognizedOffHand = Boolean(activeWeapon2 && (isValidOffHandBase(activeWeapon2.base) || activeWeapon2.base.length > 0));
+  const weapon1IsWand = Boolean(activeWeapon1 && isWandBase(activeWeapon1.base));
+  const weapon2EmptyWith1H = Boolean(
+    activeWeapon1 &&
+      isOneHandedWeaponBase(activeWeapon1.base) &&
+      !hasRecognizedOffHand &&
+      (build.emptySlots?.includes(activeWeapon2Slot) || build.items.length >= 4),
+  );
+  if (weapon2EmptyWith1H) {
+    const swapNote = inactiveWeapon2Swap ? ` (${inactiveWeapon2Swap.slot} currently holds ${inactiveWeapon2Swap.name})` : "";
+    const defStatsQuick = isCI ? "+25% Block, +160 Energy Shield" : "+25% Block, +80 Life, +15% Chaos Res";
+    const defStatsEarly = isCI ? "+38% Block toward 50% cap, +300 Energy Shield" : "+38% Block toward 50% cap, +140 Life, +22% Chaos Res";
+    const defStatsPinnacle = isCI ? "Energy Shield + Block + Phys mitigation" : "Life + Chaos Res + Phys mitigation";
+    if (weapon1IsWand) {
+      out.push(
+        {
+          id: "offhand-focus-quick",
+          slot: activeWeapon2Slot,
+          label: `Budget Caster Focus / Crest Shield in empty ${activeWeapon2Slot} (${isCI ? "+160 Energy Shield" : "+80 Life, +15% Chaos Res"}, Cast Speed)`,
+          source: "trade",
+          costDiv: 0.35,
+          deltaDpsPct: 8,
+          deltaEhpPct: 14,
+          deltaChaosRes: isCI ? 0 : 15,
+          estimationMethod: est,
+          notes: `Heuristic estimate (not PoB-simulated): fills empty main-set off-hand next to 1H ${activeWeapon1!.name}${swapNote}; Focus rolls +1 all Spell Skills (Prefix) and more Spell/Ele Damage Prefixes, or Crest Shield adds Block.`,
+        },
+        {
+          id: "offhand-focus-early",
+          slot: activeWeapon2Slot,
+          label: `Endgame Focus (+1 Spell Prefix + more Spell/Ele Prefixes) or Crest Shield in ${activeWeapon2Slot}`,
+          source: "trade",
+          costDiv: 1.8,
+          deltaDpsPct: 14,
+          deltaEhpPct: 22,
+          deltaChaosRes: isCI ? 0 : 20,
+          estimationMethod: est,
+          notes: `Heuristic estimate (not PoB-simulated): 1.0.0 Focus caps at +1 all Spell Skill levels (Prefix — use Omen of Sinistral Exaltation) with more Spell/Elemental Damage Prefixes and Energy Shield.`,
+        },
+        {
+          id: "offhand-pinnacle",
+          slot: activeWeapon2Slot,
+          label: `Pinnacle Focus (+1 Spell Prefix + High ES + Cast Speed) or Crest Shield in ${activeWeapon2Slot}`,
+          source: "trade",
+          costDiv: 9,
+          deltaDpsPct: 20,
+          deltaEhpPct: 30,
+          deltaChaosRes: isCI ? 0 : 22,
+          estimationMethod: est,
+          notes: `Heuristic estimate (not PoB-simulated): Pinnacle-grade Focus or Crest Shield for empty ${activeWeapon2Slot}${swapNote}; verify in PoB whether main skill uses Weapon Set 1 or Set 2.`,
+        },
+      );
+    } else {
+      out.push(
+        {
+          id: "offhand-shield-quick",
+          slot: activeWeapon2Slot,
+          label: `Budget Tower Shield / Crest Shield / Targe in empty ${activeWeapon2Slot} (${defStatsQuick})`,
+          source: "trade",
+          costDiv: 0.35,
+          deltaDpsPct: 0,
+          deltaEhpPct: 18,
+          deltaChaosRes: isCI ? 0 : 15,
+          estimationMethod: est,
+          notes: `Heuristic estimate (not PoB-simulated): fills empty main-set off-hand next to 1H ${activeWeapon1!.name}${swapNote}; PoE2 1.0.0 Shields split into Tower Shields, Crest Shields, and Targes (Parry) alongside Bucklers.`,
+        },
+        {
+          id: "offhand-shield-early",
+          slot: activeWeapon2Slot,
+          label: `Endgame ${isCI ? "Crest Shield / Focus" : "Tower Shield / Targe"}/Block in ${activeWeapon2Slot} (${defStatsEarly})`,
+          source: "trade",
+          costDiv: 1.8,
+          deltaDpsPct: 0,
+          deltaEhpPct: 32,
+          deltaChaosRes: isCI ? 0 : 22,
+          estimationMethod: est,
+          notes: `Heuristic estimate (not PoB-simulated): fills empty ${activeWeapon2Slot}${swapNote} for major Physical max-hit protection and Block mitigation.`,
+        },
+        {
+          id: "offhand-pinnacle",
+          slot: activeWeapon2Slot,
+          label: `High-Armour Tower/Crest Shield or Targe (${defStatsPinnacle}) / Sceptre in ${activeWeapon2Slot}`,
+          source: "trade",
+          costDiv: 9,
+          deltaDpsPct: 5,
+          deltaEhpPct: 44,
+          deltaChaosRes: isCI ? 0 : 24,
+          estimationMethod: est,
+          notes: `Heuristic estimate (not PoB-simulated): Pinnacle-grade off-hand for empty ${activeWeapon2Slot}${swapNote}; verify in PoB whether main skill uses Weapon Set 1 or Set 2.`,
+        },
+        {
+          id: "offhand-endgame",
+          slot: activeWeapon2Slot,
+          label: `Chase Double-Corrupted Shield / Targe / Off-Hand ${isCI ? "Focus" : "Sceptre"} in ${activeWeapon2Slot}`,
+          source: "trade",
+          costDiv: 45,
+          deltaDpsPct: 10,
+          deltaEhpPct: 58,
+          deltaChaosRes: isCI ? 0 : 25,
+          estimationMethod: est,
+          notes: `Heuristic estimate (not PoB-simulated): Endgame ceiling off-hand in ${activeWeapon2Slot}${swapNote}; verify exact DPS/EHP gain in PoB.`,
+        },
+      );
+    }
+  } else if (activeWeapon1 && isBowBase(activeWeapon1.base) && arcaneArchery && !hasRecognizedOffHand) {
+    out.push({
+      id: "offhand-arcane-archery-wand",
+      slot: activeWeapon2Slot,
+      label: `Arcane Archery Wand (+3/+4 Spell Prefix, 50% reduced Wand bonuses) or Quiver in ${activeWeapon2Slot}`,
+      source: "trade",
+      costDiv: 4.5,
+      deltaDpsPct: 12,
+      deltaEhpPct: 4,
+      estimationMethod: est,
+      notes: "Heuristic estimate (not PoB-simulated): Arcane Archery lets you equip a Wand alongside a Bow (with 50% reduced bonuses from the Wand).",
+    });
+  } else if (activeWeapon2 && activeWeapon2.rarity === "rare" && isFocusBase(activeWeapon2.base) && build.level >= 75) {
+    out.push({
+      id: "offhand-focus-pinnacle",
+      slot: activeWeapon2Slot,
+      label: `Upgrade ${activeWeapon2.name} (${activeWeapon2.base}): +1 Spell Prefix + more Spell/Ele Prefixes + ES`,
+      source: "trade",
+      costDiv: 6.5,
+      deltaDpsPct: 11,
+      deltaEhpPct: 8,
+      estimationMethod: est,
+      notes: "Heuristic estimate (not PoB-simulated): in 1.0.0 Focus +1 all Spell Skill levels is a Prefix (use Omen of Sinistral Exaltation) and spell/elemental damage prefixes grant more damage.",
+    });
+  }
+
+  // 4. Physical max-hit weakness (independent of off-hand slot so even 2H builds get Phys mitigation options)
+  const physMax = audit.stats.max_hits.physical;
+  const eleMax = Math.min(
+    ...[audit.stats.max_hits.fire, audit.stats.max_hits.cold, audit.stats.max_hits.lightning].filter((v) => v > 0),
+  );
+  if (physMax > 0 && Number.isFinite(eleMax) && eleMax > 0 && (physMax < eleMax * 0.45 || (build.level >= 85 && physMax < 10_000))) {
+    out.push(
+      {
+        id: "phys-mit-quick",
+        slot: "Defence Mitigation",
+        label: `Physical Mitigation Adjustment (Armour/Phys-DR passives or Charm/Flask tuning for ${physMax.toLocaleString()} Phys max hit)`,
+        source: "passive",
+        costDiv: 0.35,
+        deltaDpsPct: 0,
+        deltaEhpPct: 10,
+        estimationMethod: est,
+        notes: `Heuristic estimate (not PoB-simulated): closes ${physMax.toLocaleString()} Phys vs ${eleMax.toLocaleString()} Ele max-hit gap.`,
+      },
+      {
+        id: "phys-mit-pinnacle",
+        slot: "Defence Mitigation",
+        label: `Physical-Taken-as-Elemental / High-Armour Defensive Upgrade`,
+        source: "trade",
+        costDiv: 8.5,
+        deltaDpsPct: 0,
+        deltaEhpPct: 22,
+        estimationMethod: est,
+        notes: `Heuristic estimate (not PoB-simulated): converts/mitigates Physical boss slams on a ${audit.stats.armour.toLocaleString()} Armour, ${audit.stats.block_chance}% Block character.`,
+      },
+    );
+  }
+
+  // 5. Kalandra's Touch mirrored ring (2x leverage!)
+  const ring1 = build.items.find((i) => i.slot === "Ring 1");
+  const ring2 = build.items.find((i) => i.slot === "Ring 2");
+  const kalandraMirrored =
+    ring1 && /kalandra'?s touch/i.test(ring1.name)
+      ? ring2
+      : ring2 && /kalandra'?s touch/i.test(ring2.name)
+        ? ring1
+        : null;
+
+  if (kalandraMirrored) {
+    const rSlot = kalandraMirrored.slot;
+    const rLabel = `${kalandraMirrored.name} (${kalandraMirrored.base})`;
+    const chaosNeedPerRing = !isCI && baseline.chaosRes < 75 ? Math.ceil((75 - baseline.chaosRes) / 2) : 0;
+    const chaosNote = chaosNeedPerRing > 0 ? ` +${chaosNeedPerRing}% Chaos Res on ring = +${chaosNeedPerRing * 2}% total (caps 75%)` : "";
+    const defAffix = isCI ? "Energy Shield" : "Life";
+    const chaosSuffix = isCI ? "" : " + T1 Chaos Res";
+    out.push(
+      {
+        id: "kalandra-ring-early",
+        slot: rSlot,
+        label: `Upgrade mirrored ${rSlot} (2x via Kalandra's Touch): ${isCI ? "Energy Shield + flat Phys + Attack Speed" : "higher Chaos Res + flat Phys + Life"}`,
+        source: "trade",
+        costDiv: 2,
+        deltaDpsPct: 4.5,
+        deltaEhpPct: 7,
+        deltaChaosRes: isCI ? 0 : chaosNeedPerRing > 0 ? chaosNeedPerRing * 2 + 2 : 6,
+        estimationMethod: est,
+        notes: `Heuristic estimate (not PoB-simulated): Kalandra's Touch doubles every mod on ${rLabel}.${chaosNote}`,
+      },
+      {
+        id: "kalandra-ring-pinnacle",
+        slot: rSlot,
+        label: `Pinnacle ${rSlot} (2x via Kalandra's Touch): T1 flat Phys + Attack Speed + ${defAffix}${chaosSuffix}`,
+        source: "craft",
+        costDiv: 10,
+        deltaDpsPct: 12,
+        deltaEhpPct: 12,
+        deltaChaosRes: isCI ? 0 : chaosNeedPerRing > 0 ? Math.max(12, chaosNeedPerRing * 2 + 4) : 10,
+        estimationMethod: est,
+        notes: `Heuristic estimate (not PoB-simulated): replaces ${rLabel} with clean 6-mod ring doubled by Kalandra's Touch; verify exact Bleed/Hit scaling in PoB.`,
+      },
+      {
+        id: "kalandra-ring-endgame",
+        slot: rSlot,
+        label: `Chase Endgame ${rSlot} (2x via Kalandra's Touch): T1 flat Phys + T1 Attack Speed + T1 ${defAffix}${chaosSuffix} + Catalyst`,
+        source: "craft",
+        costDiv: 65,
+        deltaDpsPct: 24,
+        deltaEhpPct: 18,
+        deltaChaosRes: isCI ? 0 : 16,
+        estimationMethod: est,
+        notes: `Heuristic estimate (not PoB-simulated): highest-leverage 50+ div upgrade because Kalandra's Touch mirrors all mods onto Ring 1.`,
+      },
+    );
+  }
+
+  // 6. Weak / low-ilvl socketed jewels (e.g. Eagle Hope ilvl 53 with 10% increased Elemental Damage on a 96.5% bleed build)
+  const flaggedJewels = audit.jewel_summary.filter((j) => j.flags.length > 0);
+  if (flaggedJewels.length > 0) {
+    const worst = flaggedJewels[0]!;
+    const jSlot = `Jewel: ${worst.name}`;
+    const modContext = isBleed
+      ? "Faster Damaging Ailments + Ailment Magnitude + Spear/Attack Damage"
+      : isDotProfile
+        ? `Ailment Magnitude + Faster Damaging Ailments + Increased Damage + ${isCI ? "Maximum Energy Shield" : "Resistances"}`
+        : `Critical Damage Bonus + Increased Damage + Attack/Cast Speed + ${isCI ? "Maximum Energy Shield" : "Resistances"}`;
+    const pinnacleNote = isDotProfile
+      ? "Heuristic estimate (not PoB-simulated): matches endgame 1.0.0 jewel tier (16-18% Ailment Magnitude + Faster Damaging Ailments + 55%+ Prefix Effect); verify in PoB."
+      : `Heuristic estimate (not PoB-simulated): matches endgame 1.0.0 jewel tier (Critical Damage Bonus + Increased Damage + Attack/Cast Speed + ${isCI ? "Maximum Energy Shield" : "Resistances"}); verify in PoB.`;
+    out.push(
+      {
+        id: "jewel-replace-quick",
+        slot: jSlot,
+        label: `Replace ${worst.name} (${worst.base}, ilvl ${worst.ilvl}) with clean ilvl 78+ 3-mod ${worst.base}`,
+        source: "trade",
+        costDiv: 0.45,
+        deltaDpsPct: 3.5,
+        deltaEhpPct: 0,
+        estimationMethod: est,
+        notes: `Heuristic estimate (not PoB-simulated): replaces flagged jewel (${worst.flags.join("; ")}) with ${modContext}.`,
+      },
+      {
+        id: "jewel-replace-early",
+        slot: jSlot,
+        label: `Replace ${worst.name} (ilvl ${worst.ilvl}) with ilvl 80+ 4-mod ${worst.base} (${modContext})`,
+        source: "trade",
+        costDiv: 1.8,
+        deltaDpsPct: 7,
+        deltaEhpPct: 1,
+        estimationMethod: est,
+        notes: `Heuristic estimate (not PoB-simulated): eliminates low-ilvl/dead jewel affixes (${worst.flags.join("; ")}).`,
+      },
+      {
+        id: "jewel-replace-pinnacle",
+        slot: jSlot,
+        label: `Replace ${worst.name} with High-Roll 4-Mod + Prefix Effect ${worst.base}`,
+        source: "trade",
+        costDiv: 8,
+        deltaDpsPct: 11.5,
+        deltaEhpPct: 1,
+        estimationMethod: est,
+        notes: pinnacleNote,
+      },
+      {
+        id: "jewel-replace-endgame",
+        slot: jSlot,
+        label: `Replace ${worst.name} with Chase Corrupted 4-Mod / Time-Lost ${worst.base}`,
+        source: "trade",
+        costDiv: 35,
+        deltaDpsPct: 16.5,
+        deltaEhpPct: 2,
+        estimationMethod: est,
+        notes: "Heuristic estimate (not PoB-simulated): 50+ div jewel ceiling upgrade; verify exact gain in PoB.",
+      },
+    );
+  }
+
+  // 7. Active weapon upgrade (detect Level 19 vs Level 20 granted skill on unique weapons like Atziri's Contempt, or rare weapon upgrades)
+  if (activeWeapon1) {
+    const grantedSkillMatch = [...(activeWeapon1.implicits ?? []), ...(activeWeapon1.explicits ?? [])]
+      .join("\n")
+      .match(/Grants Skill:\s*Level\s+(\d+)\s+([^\n]+)/i);
+    const grantedLv = grantedSkillMatch ? Number(grantedSkillMatch[1]) : null;
+    const grantedSkillName = grantedSkillMatch ? grantedSkillMatch[2]!.trim() : null;
+
+    if (grantedLv !== null && grantedLv < 20 && grantedSkillName) {
+      out.push(
+        {
+          id: "weapon1-lv20-pinnacle",
+          slot: activeWeapon1Slot,
+          label: `Upgrade ${activeWeapon1.name} from Level ${grantedLv} -> Level 20 ${grantedSkillName}`,
+          source: "trade",
+          costDiv: 9.5,
+          deltaDpsPct: 8.5,
+          deltaEhpPct: 0,
+          estimationMethod: est,
+          notes: `Heuristic estimate (not PoB-simulated): current ${activeWeapon1Slot} grants Level ${grantedLv} ${grantedSkillName} (+1 skill level scales base damage & ailment magnitude).`,
+        },
+        {
+          id: "weapon1-lv20-endgame",
+          slot: activeWeapon1Slot,
+          label: `Chase 2-Socket Double-Corrupted Level 20 ${activeWeapon1.name} (high Phys/AS rolls)`,
+          source: "trade",
+          costDiv: 55,
+          deltaDpsPct: 16,
+          deltaEhpPct: 0,
+          estimationMethod: est,
+          notes: `Heuristic estimate (not PoB-simulated): combines Level 20 ${grantedSkillName} with 2 rune sockets & top explicit rolls; verify in PoB.`,
+        },
+      );
+    } else if (isWandBase(activeWeapon1.base)) {
+      out.push(
+        {
+          id: "weapon1-pinnacle",
+          slot: activeWeapon1Slot,
+          label: `Upgrade ${activeWeapon1.name} (${activeWeapon1.base}): +3/+4 Spell Prefix + more Spell/Ele Prefixes + Cast Speed`,
+          source: "trade",
+          costDiv: 9,
+          deltaDpsPct: 14,
+          deltaEhpPct: 0,
+          estimationMethod: est,
+          notes: "Heuristic estimate (not PoB-simulated): 1.0.0 Wand +Spell Gem levels (+3 all / +4 specific) are Prefixes (use Omen of Sinistral Exaltation), and spell/elemental damage prefixes grant more damage.",
+        },
+        {
+          id: "weapon1-endgame",
+          slot: activeWeapon1Slot,
+          label: `Chase Endgame ${activeWeapon1.base}: +3 all / +4 specific Spell Prefix + more Spell/Ele Prefixes`,
+          source: "craft",
+          costDiv: 55,
+          deltaDpsPct: 26,
+          deltaEhpPct: 0,
+          estimationMethod: est,
+          notes: "Heuristic estimate (not PoB-simulated): 50+ div 1.0.0 Wand ceiling (+3/+4 Spell Prefix via Omen of Sinistral Exaltation + more Spell/Ele damage prefixes); verify in PoB.",
+        },
+      );
+    } else if (isSpellStaffBase(activeWeapon1.base)) {
+      out.push(
+        {
+          id: "weapon1-pinnacle",
+          slot: activeWeapon1Slot,
+          label: `Upgrade ${activeWeapon1.name} (${activeWeapon1.base}): +4/+5 Spell Prefix + more Spell/Ele Prefixes + Cast Speed`,
+          source: "trade",
+          costDiv: 9,
+          deltaDpsPct: 14,
+          deltaEhpPct: 0,
+          estimationMethod: est,
+          notes: "Heuristic estimate (not PoB-simulated): 1.0.0 Staff +Spell Gem levels (+4 all / +5 specific) are Prefixes (use Omen of Sinistral Exaltation), and spell/elemental damage prefixes grant more damage.",
+        },
+        {
+          id: "weapon1-endgame",
+          slot: activeWeapon1Slot,
+          label: `Chase Endgame ${activeWeapon1.base}: +4 all / +5 specific Spell Prefix + more Spell/Ele Prefixes`,
+          source: "craft",
+          costDiv: 55,
+          deltaDpsPct: 26,
+          deltaEhpPct: 0,
+          estimationMethod: est,
+          notes: "Heuristic estimate (not PoB-simulated): 50+ div 1.0.0 Staff ceiling (+4/+5 Spell Prefix via Omen of Sinistral Exaltation + more Spell/Ele damage prefixes); verify in PoB.",
+        },
+      );
+    } else {
+      out.push(
+        {
+          id: "weapon1-pinnacle",
+          slot: activeWeapon1Slot,
+          label: `Upgrade ${activeWeapon1.name} (${activeWeapon1.base}) — higher DPS / roll quality`,
+          source: "trade",
+          costDiv: 9,
+          deltaDpsPct: 14,
+          deltaEhpPct: 0,
+          estimationMethod: est,
+          notes: "Heuristic estimate (not PoB-simulated): 10 div tier primary weapon upgrade; verify exact gain in PoB.",
+        },
+        {
+          id: "weapon1-endgame",
+          slot: activeWeapon1Slot,
+          label: `Chase Endgame ${activeWeapon1.base} Upgrade (50+ div tier)`,
+          source: "craft",
+          costDiv: 55,
+          deltaDpsPct: 26,
+          deltaEhpPct: 0,
+          estimationMethod: est,
+          notes: "Heuristic estimate (not PoB-simulated): 50+ div weapon ceiling upgrade; verify in PoB.",
+        },
+      );
+    }
+  }
+
+  // 8. Main skill support link gap (< 5 supports on lv80+)
+  const mainGroup =
+    (build.mainSkillGroup != null ? build.skillGroups[build.mainSkillGroup] : undefined) ??
+    build.skillGroups.find((g) => g.enabled && g.gems.some((gm) => gm.name === build.mainSkill));
+  const supportCount = mainGroup ? mainGroup.gems.filter((g) => g.enabled && g.isSupport).length : 0;
+  if (mainGroup && supportCount < 5 && build.level >= 80) {
+    out.push({
+      id: "main-skill-6link",
+      slot: "Main Skill Links",
+      label: `Upgrade ${build.mainSkill ?? "Main Skill"} to 5 Supports (Perfect Jeweller's Orb)`,
+      source: "trade",
+      costDiv: 1.5,
+      deltaDpsPct: 30,
+      deltaEhpPct: 0,
+      estimationMethod: est,
+      notes: "Heuristic estimate (not PoB-simulated): adding a 5th optimal support gem is typically +25% to +35% more DPS; in 1.0.0 the Hooded One can reshape Skill and Support Gems into uncut gems of matching type and level for Gold.",
+    });
+  }
+
+  // 9. Low Spirit gap (suppressed when Embrace the Night sets Spirit to 0 for Nightguard)
+  if (!embraceTheNight && baseline.spirit !== undefined && baseline.spirit > 0 && baseline.spirit < 100 && build.level >= 70) {
+    out.push({
+      id: "spirit-amulet",
+      slot: "Amulet",
+      label: "+45 Spirit Amulet / Body Armour Upgrade (next 30/60 Spirit breakpoint)",
+      source: "trade",
+      costDiv: 1.6,
+      deltaDpsPct: 10,
+      deltaEhpPct: 6,
+      deltaSpirit: 45,
+      estimationMethod: est,
+      notes: "Heuristic estimate (not PoB-simulated): unlocks an extra persistent aura/Herald.",
+    });
+  }
+
+  // 10. Gloves & Body Armour 1.0.0 scaling (Gloves roll Critical Hit Chance; Body Armour T1 Life buffed to +225-250)
+  const gloves = build.items.find((i) => i.slot === "Gloves");
+  if (gloves && gloves.rarity === "rare" && build.level >= 75) {
+    const hasGloveCrit = (gloves.explicits ?? []).some((m) => /\bcritical\s+(?:hit\s+)?chance\b/i.test(m));
+    const lowIlvlGloves = gloves.ilvl !== undefined && gloves.ilvl > 0 && gloves.ilvl < 78;
+    if ((!isDotProfile && !hasGloveCrit) || lowIlvlGloves) {
+      out.push({
+        id: "gloves-pinnacle",
+        slot: "Gloves",
+        label: isDotProfile
+          ? isCI
+            ? "Upgrade Gloves: Attack/Cast Speed + Maximum Energy Shield + Res"
+            : "Upgrade Gloves: Attack Speed + Flat Phys + Max Life + Resistances"
+          : isCI
+            ? "Upgrade Gloves: Critical Hit Chance + Attack/Cast Speed + Maximum Energy Shield + Res"
+            : "Upgrade Gloves: Critical Hit Chance + Attack/Cast Speed + Max Life + Resistances",
+        source: "trade",
+        costDiv: 4.5,
+        deltaDpsPct: isDotProfile ? 6 : 8,
+        deltaEhpPct: 6,
+        estimationMethod: est,
+        notes: isDotProfile
+          ? "Heuristic estimate (not PoB-simulated): upgrades Gloves speed, flat damage, and defences."
+          : "Heuristic estimate (not PoB-simulated): PoE2 1.0.0 Gloves roll Critical Hit Chance alongside Attack/Cast Speed and defences; verify gain in PoB.",
+      });
+    }
+  }
+
+  // 11. CI Energy Shield base scaling vs Non-CI Body Armour T1 Life (+225-250)
+  if (isCI && build.level >= 80) {
+    out.push(
+      {
+        id: "ci-es-body-early",
+        slot: "Body Armour",
+        label: "High-ES Body Armour + 20% Quality (scales CI Energy Shield pool)",
+        source: "trade",
+        costDiv: 1.8,
+        deltaDpsPct: 0,
+        deltaEhpPct: 16,
+        estimationMethod: est,
+        notes: "Heuristic estimate (not PoB-simulated): CI builds scale total EHP directly through high flat Energy Shield and Armour/Block.",
+      },
+      {
+        id: "ci-es-helmet-pinnacle",
+        slot: "Helmet",
+        label: "Endgame High-ES Helmet + ES/Ev/Armour Roll (CI EHP push)",
+        source: "trade",
+        costDiv: 8,
+        deltaDpsPct: 2,
+        deltaEhpPct: 20,
+        estimationMethod: est,
+        notes: "Heuristic estimate (not PoB-simulated): upgrades Energy Shield base and suffix defenses for CI Pinnacle encounters.",
+      },
+    );
+  } else if (!isCI && build.level >= 70) {
+    const bodyArmour = build.items.find((i) => i.slot === "Body Armour");
+    if (bodyArmour && bodyArmour.rarity === "rare") {
+      const bodyLifeMatch = (bodyArmour.explicits ?? [])
+        .join("\n")
+        .match(/\+(\d+)\s+to\s+maximum\s+Life/i);
+      const currentBodyLife = bodyLifeMatch ? Number(bodyLifeMatch[1]) : 0;
+      if (currentBodyLife < 190) {
+        out.push({
+          id: "body-life-early",
+          slot: "Body Armour",
+          label: "High-Life Body Armour (+225–250 T1 Max Life in 1.0.0 + Armour/Evasion + Res)",
+          source: "trade",
+          costDiv: 2.5,
+          deltaDpsPct: 0,
+          deltaEhpPct: 14,
+          estimationMethod: est,
+          notes: "Heuristic estimate (not PoB-simulated): PoE2 1.0.0 buffed Body Armour T1 Maximum Life to +225–250 (up from +200–214).",
+        });
+      }
+    }
+  }
+
+  // Fallback for minimal XML builds (no items/jewels/gaps detected)
+  if (out.length === 0 || !out.some((c) => c.costDiv <= 0.5) || !out.some((c) => c.costDiv >= 10)) {
+    const existingIds = new Set(out.map((c) => c.id));
+    const existingSlots = new Set(out.map((c) => c.slot));
+    for (const fb of synthesizeBaselineCandidates(baseline)) {
+      if (fb.slot === "Weapon 1" && activeWeapon1Slot !== "Weapon 1") continue;
+      if (embraceTheNight && (fb.id === "spirit-amulet-early" || (fb.deltaSpirit ?? 0) > 0)) continue;
+      if (!existingIds.has(fb.id) && !existingSlots.has(fb.slot)) {
+        out.push(fb);
+      }
+    }
+  }
+
+  return out;
+}
 
 function eleDeficit(res: { fire: number; cold: number; lightning: number }, eleCap: number): number {
   return (
@@ -379,30 +1319,124 @@ export function solveJointUpgrades(
     .sort((a, b) => compareBundles(a, b, eleCap, ehpWeight));
 }
 
+const MAX_PARETO_FRONTIER_PER_TIER = 3;
+
+function truncateLabelAtWord(label: string, maxLen = 44): string {
+  if (label.length <= maxLen) return label;
+  const sliced = label.slice(0, maxLen - 3);
+  const lastSpace = sliced.lastIndexOf(" ");
+  return `${(lastSpace > 20 ? sliced.slice(0, lastSpace) : sliced).trimEnd()}...`;
+}
+
+function compactCandidate(c: SlotCandidate, conciseLabel = false): SlotCandidate {
+  return {
+    id: c.id,
+    slot: c.slot,
+    label: conciseLabel ? truncateLabelAtWord(c.label) : c.label,
+    source: c.source,
+    costDiv: c.costDiv,
+    deltaDpsPct: c.deltaDpsPct,
+    deltaEhpPct: c.deltaEhpPct,
+  };
+}
+
+function compactBundle(b: JointUpgradeBundle, conciseLabel = false): JointUpgradeBundle {
+  return {
+    ...b,
+    candidates: b.candidates.map((c) => compactCandidate(c, conciseLabel)),
+  };
+}
+
+function selectRepresentativeFrontier(
+  frontier: readonly JointUpgradeBundle[],
+  bestBundle: JointUpgradeBundle | null,
+  maxCount = MAX_PARETO_FRONTIER_PER_TIER,
+): JointUpgradeBundle[] {
+  if (frontier.length === 0) {
+    return bestBundle ? [compactBundle(bestBundle, true)] : [];
+  }
+  const picked = new Map<string, JointUpgradeBundle>();
+  const add = (b: JointUpgradeBundle | null | undefined) => {
+    if (!b || picked.size >= maxCount) return;
+    const key = bundleKey(b);
+    if (!picked.has(key)) picked.set(key, b);
+  };
+
+  if (bestBundle) {
+    const bestMatch = frontier.find((b) => bundleKey(b) === bundleKey(bestBundle));
+    add(bestMatch ?? bestBundle);
+  }
+
+  const byCostAsc = [...frontier].sort((a, b) => a.totalCostDiv - b.totalCostDiv || b.gainPerDiv - a.gainPerDiv);
+  const byDpsDesc = [...frontier].sort((a, b) => b.totalDpsGainPct - a.totalDpsGainPct || a.totalCostDiv - b.totalCostDiv);
+  const byEhpDesc = [...frontier].sort((a, b) => b.totalEhpGainPct - a.totalEhpGainPct || a.totalCostDiv - b.totalCostDiv);
+  const byGainPerDivDesc = [...frontier].sort((a, b) => b.gainPerDiv - a.gainPerDiv || a.totalCostDiv - b.totalCostDiv);
+
+  add(byCostAsc[0]);
+  add(byDpsDesc[0]);
+  add(byEhpDesc[0]);
+  add(byGainPerDivDesc[0]);
+
+  if (picked.size < maxCount && byCostAsc.length > 2) {
+    const step = byCostAsc.length / (maxCount - picked.size + 1);
+    for (let k = 1; picked.size < maxCount && k < byCostAsc.length; k++) {
+      const idx = Math.min(byCostAsc.length - 1, Math.floor(k * step));
+      add(byCostAsc[idx]);
+    }
+    for (const b of byCostAsc) {
+      if (picked.size >= maxCount) break;
+      add(b);
+    }
+  }
+
+  return [...picked.values()]
+    .sort((a, b) => {
+      if (a.capsFixed !== b.capsFixed) return a.capsFixed ? -1 : 1;
+      return a.totalCostDiv - b.totalCostDiv || b.gainPerDiv - a.gainPerDiv;
+    })
+    .map((b) => compactBundle(b, true));
+}
+
+function solveTierPlan(
+  baseline: BuildBaseline,
+  candidates: readonly SlotCandidate[],
+  maxBudgetDiv: number,
+  opts: { beamWidth?: number; eleCap: number; ehpWeight: number },
+): { bestBundle: JointUpgradeBundle | null; paretoFrontier: JointUpgradeBundle[] } {
+  const solved = solveJointUpgrades(baseline, candidates, {
+    maxBudgetDiv,
+    beamWidth: opts.beamWidth,
+    eleCap: opts.eleCap,
+    ehpWeight: opts.ehpWeight,
+  });
+  const fullFrontier = computeParetoFrontier(solved, opts.eleCap);
+  const cappedFrontier = fullFrontier.filter((b) => b.capsFixed);
+  const rawFrontier = cappedFrontier.length > 0 ? cappedFrontier : fullFrontier;
+  const bestBundle = solved[0] ? compactBundle(solved[0]) : null;
+  const paretoFrontier = selectRepresentativeFrontier(rawFrontier, bestBundle, MAX_PARETO_FRONTIER_PER_TIER);
+  return { bestBundle, paretoFrontier };
+}
+
 /**
  * Emits 4 concrete budget-tiered roadmaps (`quick`, `early`, `pinnacle`, `endgame`),
  * each containing the optimal joint bundle and its non-dominated Pareto frontier.
+ * When `candidates` is empty, synthesizes baseline-appropriate fallback candidates across all 4 tiers.
  */
 export function planBudgetTiers(
   baseline: BuildBaseline,
   candidates: readonly SlotCandidate[],
-  opts: { beamWidth?: number; eleCap?: number; ehpWeight?: number } = {},
+  opts: PlanBudgetTiersOptions = {},
 ): BudgetTierPlan[] {
   const eleCap = opts.eleCap ?? 75;
   const ehpWeight = opts.ehpWeight ?? 0.5;
+  const effectiveCandidates = candidates.length > 0 ? candidates : synthesizeBaselineCandidates(baseline);
 
   return DEFAULT_BUDGET_TIERS.map((tier) => {
-    const solved = solveJointUpgrades(baseline, candidates, {
-      maxBudgetDiv: tier.maxBudgetDiv,
+    const { bestBundle, paretoFrontier } = solveTierPlan(baseline, effectiveCandidates, tier.maxBudgetDiv, {
       beamWidth: opts.beamWidth,
       eleCap,
       ehpWeight,
     });
-    const fullFrontier = computeParetoFrontier(solved, eleCap);
-    const cappedFrontier = fullFrontier.filter((b) => b.capsFixed);
-    const paretoFrontier = cappedFrontier.length > 0 ? cappedFrontier : fullFrontier;
-
-    const bestBundle = solved[0] ?? null;
     return {
       id: tier.id,
       label: tier.label,
@@ -411,4 +1445,78 @@ export function planBudgetTiers(
       paretoFrontier,
     };
   });
+}
+
+/**
+ * High-level PoB2 upgrade roadmap planner: extracts real baseline stats (never masked by `FullDPS="0"`),
+ * synthesizes gear/jewel/interaction-aware candidates when none are supplied, and solves all 4 standard
+ * budget tiers plus an optional custom `budgetDiv` target.
+ */
+export function planBuildRoadmap(
+  build: ParsedPobBuild,
+  opts: PlanBudgetTiersOptions & { candidates?: readonly SlotCandidate[] } = {},
+): BuildRoadmapResult {
+  const eleCap = opts.eleCap ?? 75;
+  const ehpWeight = opts.ehpWeight ?? 0.5;
+  const baseline = extractRoadmapBaseline(build);
+  const userSupplied = Array.isArray(opts.candidates) && opts.candidates.length > 0;
+  const candidates = userSupplied
+    ? opts.candidates!.map((c) => ({ ...c, estimationMethod: c.estimationMethod ?? ("user_supplied" as const) }))
+    : synthesizeBuildUpgradeCandidates(build, baseline);
+
+  const tiers = planBudgetTiers(baseline, candidates, {
+    beamWidth: opts.beamWidth,
+    eleCap,
+    ehpWeight,
+  });
+
+  let customBudgetPlan: BuildRoadmapResult["customBudgetPlan"] = null;
+  if (typeof opts.budgetDiv === "number" && Number.isFinite(opts.budgetDiv) && opts.budgetDiv > 0) {
+    const solved = solveTierPlan(baseline, candidates, opts.budgetDiv, {
+      beamWidth: opts.beamWidth,
+      eleCap,
+      ehpWeight,
+    });
+    customBudgetPlan = {
+      label: `${opts.budgetDiv} div Target Budget`,
+      maxBudgetDiv: opts.budgetDiv,
+      bestBundle: solved.bestBundle,
+      paretoFrontier: solved.paretoFrontier,
+    };
+  }
+
+  const notes: string[] = [];
+  if (!userSupplied) {
+    notes.push(
+      "Upgrade candidates and DPS/EHP deltas are heuristic estimates synthesized from your PoB gear, jewels, resistances, and max hits (not PoB-simulated). Import candidate items into PoB2 to confirm exact numbers.",
+    );
+  } else {
+    notes.push(
+      "Using caller-supplied upgrade candidates; verify exact DPS/EHP interactions in PoB2.",
+    );
+  }
+  if ((baseline.dotSharePct ?? 0) >= 55) {
+    notes.push(
+      `Damage profile is ${baseline.dotSharePct}% DoT${(baseline.bleedDps ?? 0) > 0 ? ` (Bleed DPS: ${(baseline.bleedDps ?? 0).toLocaleString()})` : ""} — prioritize ailment magnitude, faster damaging ailments, and base weapon/flat physical scaling.`,
+    );
+  }
+  if (hasKeystoneMention(build, /\b(?:embrace[\s_]+the[\s_]+night|nightguard)\b/i)) {
+    notes.push(
+      "Embrace the Night active: Spirit is set to 0 in exchange for Nightguard — Spirit upgrade recommendations are suppressed.",
+    );
+  }
+  if (hasKeystoneMention(build, /\barcane[\s_]+archery\b/i)) {
+    notes.push(
+      "Arcane Archery active: allows equipping a Wand alongside a Bow (with 50% reduced bonuses from the equipped Wand).",
+    );
+  }
+
+  return {
+    baseline,
+    candidates,
+    tiers,
+    customBudgetPlan,
+    estimationSummary: userSupplied ? "user_supplied_candidates" : "heuristic_slot_estimates (not PoB-simulated)",
+    notes,
+  };
 }

@@ -1,11 +1,16 @@
 import type { AffixSide, ItemRarity, ModTierSpec, ParsedPoe2Item } from "../types.js";
 
+export interface ParsedPoe2ItemWithCatalyst extends ParsedPoe2Item {
+  catalystType?: string;
+}
+
 /**
  * Parses a raw Path of Exile 2 `Ctrl+C` or `Ctrl+Alt+C` item tooltip into structured fields.
  * Tracks per-mod `(fractured)`, `(desecrated)`, unrevealed Desecrated slots, `Sanctified` / `Twice Corrupted`,
+ * Catalyst quality annotations (`Quality (Fire Modifiers): +20%`, up to 50% hard cap in 1.0.0 with Essence of the Breach),
  * and `Ctrl+Alt+C` `{ Prefix/Suffix Modifier ... (Tier: N) }` headers.
  */
-export function parsePoe2Item(raw: string): ParsedPoe2Item {
+export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
   const sections = raw
     .replace(/\r\n?/g, "\n")
     .split(/\n-{5,}\n/)
@@ -18,6 +23,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2Item {
   let baseType = "";
   let ilvl = 82;
   let quality = 0;
+  let catalystType: string | undefined;
   let sockets = 0;
   let corrupted = false;
   let sanctified = false;
@@ -31,7 +37,16 @@ export function parsePoe2Item(raw: string): ParsedPoe2Item {
   const defences: { armour?: number; evasion?: number; energyShield?: number } = {};
   const affixHints: Record<string, { side: AffixSide; tier?: number }> = {};
 
-  if (sections[0]) {
+  const META_LINE =
+    /^(?:Item Class:|Rarity:|Quality(?:\s*\([^)]+\))?:|Catalyst:|CatalystQuality:|Physical Damage:|Physical Dmg:|Elemental Damage:|Elemental Dmg:|Fire Damage:|Cold Damage:|Lightning Damage:|Chaos Damage:|Chaos Dmg:|Critical Hit Chance:|Crit Chance:|Base Critical Hit Chance:|Critical Strike Chance:|Attacks per Second:|Weapon Range:|Reload Time:|Trap Throwing Time:|Trap Cooldown:|Trap Trigger Radius:|Mine Throwing Time:|Armour:|Evasion(?:\s+Rating)?:|Energy Shield:|Ward:|Block [Cc]hance:|Spirit:|Charm Slots:|Charges:|Duration:|Lasts\b|Consumes\b|Currently has\b|Requires(?:\s*:|\s+Level\b)|Requirements:|Level:|LevelReq:|Str:|Dex:|Int:|Strength:|Dexterity:|Intelligence:|Unique ID:|Sockets:|Rune:|Implicits:|Item Level:|Area Level:|Waystone Tier:|Monster Level:|Note:|Unidentified$|Place into\b|Right click\b|Shift click\b|Stack Size:|Radius:|Limited to:|Variant:|Selected Variant:|League:|Crafted:|Prefix:|Suffix:|ArmourBasePercentile:|EvasionBasePercentile:|EnergyShieldBasePercentile:|Memory Strands:|-{3,}$)/i;
+
+  const isPobBlock =
+    sections.length === 1 &&
+    sections[0]!.some((line) =>
+      /^(?:Implicits:\s*\d+|Item Level:|Quality:|Sockets:|LevelReq:|Unique ID:|Rune:)/i.test(line),
+    );
+
+  if (!isPobBlock && sections[0]) {
     const header = sections[0];
     const rest: string[] = [];
     for (const line of header) {
@@ -50,81 +65,206 @@ export function parsePoe2Item(raw: string): ParsedPoe2Item {
     }
   }
 
-  const META_LINE = /^(Item Class:|Rarity:|Quality:|Physical Damage:|Elemental Damage:|Fire Damage:|Cold Damage:|Lightning Damage:|Chaos Damage:|Critical Hit Chance:|Attacks per Second:|Weapon Range:|Armour:|Evasion Rating:|Energy Shield:|Block chance:|Spirit:|Requirements:|Level:|Str:|Dex:|Int:|Sockets:|Item Level:|Note:|Unidentified|Place into|Right click|Stack Size:|Area Level:|Waystone Tier:)/i;
+  if (isPobBlock && sections[0]) {
+    const lines = sections[0];
+    let inHeader = true;
+    const headerTitleLines: string[] = [];
+    let implicitsRemaining = 0;
 
-  for (const lines of sections.slice(1)) {
-    let isMetaSection = false;
-    for (const line of lines) {
+    for (const rawLine of lines) {
+      const line = rawLine.replace(/<ModRange\b[^>]*\/?>/gi, "").trim();
+      if (!line) continue;
+
+      const cls = line.match(/^Item Class:\s*(.+)$/i);
+      if (cls) { itemClass = cls[1]!.trim(); continue; }
+      const rar = line.match(/^Rarity:\s*(Normal|Magic|Rare|Unique)/i);
+      if (rar) { rarity = rar[1]!.toLowerCase() as ItemRarity; continue; }
+
+      const isStatus = /^(?:Corrupted|Twice Corrupted|Sanctified|Mirrored|Split)$/i.test(line);
+      const isBraceMod = /^\{[^}]+\}/.test(line);
+      if (inHeader && !META_LINE.test(line) && !isStatus && !isBraceMod && headerTitleLines.length < 2) {
+        headerTitleLines.push(line);
+        continue;
+      }
+      inHeader = false;
+
       const ilvlM = line.match(/^Item Level:\s*(\d+)/i);
-      if (ilvlM) { ilvl = Number(ilvlM[1]); isMetaSection = true; continue; }
-      const qM = line.match(/^Quality:\s*\+?(\d+)%/i);
-      if (qM) { quality = Number(qM[1]); isMetaSection = true; continue; }
-      const sockM = line.match(/^Sockets:\s*(.+)$/i);
-      if (sockM) { sockets = (sockM[1]!.match(/[SRGBW]/gi) ?? []).length; isMetaSection = true; continue; }
-      const armM = line.match(/^Armour:\s*(\d+)/i);
-      if (armM) { defences.armour = Number(armM[1]); isMetaSection = true; continue; }
-      const evaM = line.match(/^Evasion Rating:\s*(\d+)/i);
-      if (evaM) { defences.evasion = Number(evaM[1]); isMetaSection = true; continue; }
-      const esM = line.match(/^Energy Shield:\s*(\d+)/i);
-      if (esM) { defences.energyShield = Number(esM[1]); isMetaSection = true; continue; }
-      if (/^(?:Corrupted|Twice Corrupted)$/i.test(line)) { corrupted = true; isMetaSection = true; continue; }
-      if (/^Sanctified$/i.test(line)) { sanctified = true; corrupted = true; isMetaSection = true; continue; }
-      if (/^Mirrored$/i.test(line)) { mirrored = true; isMetaSection = true; continue; }
-      if (/^Split$/i.test(line)) { isMetaSection = true; continue; }
-      if (META_LINE.test(line)) { isMetaSection = true; }
-    }
-    if (isMetaSection) continue;
+      if (ilvlM) { ilvl = Number(ilvlM[1]); continue; }
 
-    let pendingHint: { side: AffixSide; tier?: number } | null = null;
-    for (const line of lines) {
-      // Ctrl+Alt+C advanced mod description header line: { Prefix Modifier "Merciless" (Tier: 1) — Damage, Physical }
-      const advM = line.match(/^\{\s*(Prefix|Suffix)\s+Modifier\b/i);
-      if (advM) {
-        const tierM = line.match(/\(Tier:\s*(\d+)\)/i);
-        pendingHint = {
-          side: advM[1]!.toLowerCase() as AffixSide,
-          tier: tierM ? Number(tierM[1]) : undefined,
-        };
+      const catQM = line.match(/^Quality\s*\(([^)]+)\)\s*:\s*\+?(\d+)%?/i);
+      if (catQM) {
+        catalystType = catQM[1]!.trim();
+        quality = Number(catQM[2]);
         continue;
       }
-      if (/^\{.*\}$/.test(line)) {
-        // Other Ctrl+Alt+C header (Implicit/Rune/Enchant/etc.)
-        pendingHint = null;
+
+      const qM = line.match(/^Quality:\s*\+?(\d+)%?/i);
+      if (qM) { quality = Number(qM[1]); continue; }
+
+      const catM = line.match(/^Catalyst:\s*(.+)$/i);
+      if (catM) { catalystType = catM[1]!.trim(); continue; }
+
+      const catQualM = line.match(/^CatalystQuality:\s*(\d+)/i);
+      if (catQualM) { quality = Number(catQualM[1]); continue; }
+
+      const sockM = line.match(/^Sockets:\s*(.+)$/i);
+      if (sockM) { sockets = (sockM[1]!.match(/[SRGBW]/gi) ?? []).length; continue; }
+
+      const armM = line.match(/^Armour:\s*(\d+)/i);
+      if (armM) { defences.armour = Number(armM[1]); continue; }
+
+      const evaM = line.match(/^Evasion(?:\s+Rating)?:\s*(\d+)/i);
+      if (evaM) { defences.evasion = Number(evaM[1]); continue; }
+
+      const esM = line.match(/^Energy Shield:\s*(\d+)/i);
+      if (esM) { defences.energyShield = Number(esM[1]); continue; }
+
+      if (/^(?:Corrupted|Twice Corrupted)$/i.test(line)) { corrupted = true; continue; }
+      if (/^Sanctified$/i.test(line)) { sanctified = true; corrupted = true; continue; }
+      if (/^Mirrored$/i.test(line)) { mirrored = true; continue; }
+      if (/^Split$/i.test(line)) { continue; }
+
+      const impCountM = line.match(/^Implicits:\s*(\d+)/i);
+      if (impCountM) {
+        implicitsRemaining = Math.max(0, Number(impCountM[1]) || 0);
         continue;
       }
+
+      if (META_LINE.test(line)) continue;
+      if (/^\{.*\}$/.test(line)) continue;
+
       if (/^Desecrated Modifier$/i.test(line) || /^Unrevealed Desecrated/i.test(line)) {
         unrevealedDesecrated = true;
         desecrated.push("Unrevealed Desecrated Modifier");
-        if (pendingHint) {
-          affixHints["Unrevealed Desecrated Modifier"] = pendingHint;
-          pendingHint = null;
-        }
+        if (implicitsRemaining > 0) implicitsRemaining--;
         continue;
       }
 
-      const isFracturedLine = /\(fractured\)/i.test(line);
-      if (isFracturedLine) fractured = true;
+      const hasFractured = /\{fractured\}|\(fractured\)/i.test(line);
+      const hasDesecrated = /\{desecrated\}|\(desecrated\)/i.test(line);
+      const hasEnchantOrRune = /\{(?:enchant|rune)\}|\((?:enchant|rune)\)/i.test(line);
+      const cleaned = cleanModLine(line);
+      if (!cleaned || /^"/.test(cleaned)) continue;
 
-      if (/\(implicit\)/i.test(line)) {
-        implicits.push(line.replace(/\s*\(implicit\)/i, "").trim());
-        pendingHint = null;
-      } else if (/\(desecrated\)/i.test(line)) {
-        const cleaned = line.replace(/\s*\(desecrated\)/i, "").trim();
-        desecrated.push(cleaned);
-        if (pendingHint) {
-          affixHints[cleaned] = pendingHint;
-          pendingHint = null;
-        }
-      } else if (/\((?:enchant|rune)\)/i.test(line)) {
-        pendingHint = null;
+      if (implicitsRemaining > 0) {
+        implicitsRemaining--;
+        implicits.push(cleaned);
         continue;
-      } else if (!/^Requirements:/i.test(line) && !/^"/.test(line)) {
-        const cleaned = line.replace(/\s*\(fractured\)/i, "").trim();
+      }
+
+      if (hasFractured) {
+        fractured = true;
         explicits.push(cleaned);
-        if (isFracturedLine) fracturedMods.push(cleaned);
-        if (pendingHint) {
-          affixHints[cleaned] = pendingHint;
+        fracturedMods.push(cleaned);
+      } else if (hasDesecrated) {
+        desecrated.push(cleaned);
+      } else if (/\(implicit\)/i.test(line)) {
+        implicits.push(cleaned);
+      } else if (hasEnchantOrRune) {
+        continue;
+      } else {
+        explicits.push(cleaned);
+      }
+    }
+
+    if (headerTitleLines.length >= 2 && (rarity === "rare" || rarity === "unique")) {
+      name = headerTitleLines[0]!;
+      baseType = headerTitleLines[1]!;
+    } else if (headerTitleLines.length >= 1) {
+      name = headerTitleLines[0]!;
+      baseType = headerTitleLines[0]!;
+    }
+  } else {
+    for (const lines of sections.slice(1)) {
+      let pendingHint: { side: AffixSide; tier?: number } | null = null;
+      for (const line of lines) {
+        const ilvlM = line.match(/^Item Level:\s*(\d+)/i);
+        if (ilvlM) { ilvl = Number(ilvlM[1]); pendingHint = null; continue; }
+
+        const catQM = line.match(/^Quality\s*\(([^)]+)\)\s*:\s*\+?(\d+)%?/i);
+        if (catQM) {
+          catalystType = catQM[1]!.trim();
+          quality = Number(catQM[2]);
           pendingHint = null;
+          continue;
+        }
+
+        const qM = line.match(/^Quality:\s*\+?(\d+)%?/i);
+        if (qM) { quality = Number(qM[1]); pendingHint = null; continue; }
+
+        const sockM = line.match(/^Sockets:\s*(.+)$/i);
+        if (sockM) { sockets = (sockM[1]!.match(/[SRGBW]/gi) ?? []).length; pendingHint = null; continue; }
+
+        const armM = line.match(/^Armour:\s*(\d+)/i);
+        if (armM) { defences.armour = Number(armM[1]); pendingHint = null; continue; }
+
+        const evaM = line.match(/^Evasion(?:\s+Rating)?:\s*(\d+)/i);
+        if (evaM) { defences.evasion = Number(evaM[1]); pendingHint = null; continue; }
+
+        const esM = line.match(/^Energy Shield:\s*(\d+)/i);
+        if (esM) { defences.energyShield = Number(esM[1]); pendingHint = null; continue; }
+
+        if (/^(?:Corrupted|Twice Corrupted)$/i.test(line)) { corrupted = true; pendingHint = null; continue; }
+        if (/^Sanctified$/i.test(line)) { sanctified = true; corrupted = true; pendingHint = null; continue; }
+        if (/^Mirrored$/i.test(line)) { mirrored = true; pendingHint = null; continue; }
+        if (/^Split$/i.test(line)) { pendingHint = null; continue; }
+
+        if (META_LINE.test(line)) {
+          pendingHint = null;
+          continue;
+        }
+
+        // Ctrl+Alt+C advanced mod description header line: { Prefix Modifier "Merciless" (Tier: 1) — Damage, Physical }
+        const advM = line.match(/^\{\s*(Prefix|Suffix)\s+Modifier\b/i);
+        if (advM) {
+          const tierM = line.match(/\(Tier:\s*(\d+)\)/i);
+          pendingHint = {
+            side: advM[1]!.toLowerCase() as AffixSide,
+            tier: tierM ? Number(tierM[1]) : undefined,
+          };
+          continue;
+        }
+        if (/^\{.*\}$/.test(line)) {
+          // Other Ctrl+Alt+C header (Implicit/Rune/Enchant/etc.)
+          pendingHint = null;
+          continue;
+        }
+        if (/^Desecrated Modifier$/i.test(line) || /^Unrevealed Desecrated/i.test(line)) {
+          unrevealedDesecrated = true;
+          desecrated.push("Unrevealed Desecrated Modifier");
+          if (pendingHint) {
+            affixHints["Unrevealed Desecrated Modifier"] = pendingHint;
+            pendingHint = null;
+          }
+          continue;
+        }
+
+        const isFracturedLine = /\{fractured\}|\(fractured\)/i.test(line);
+        if (isFracturedLine) fractured = true;
+        const isDesecratedLine = /\{desecrated\}|\(desecrated\)/i.test(line);
+        const isEnchantOrRuneLine = /\{(?:enchant|rune)\}|\((?:enchant|rune)\)/i.test(line);
+
+        if (/\(implicit\)/i.test(line)) {
+          implicits.push(cleanModLine(line));
+          pendingHint = null;
+        } else if (isDesecratedLine) {
+          const cleaned = cleanModLine(line);
+          desecrated.push(cleaned);
+          if (pendingHint) {
+            affixHints[cleaned] = pendingHint;
+            pendingHint = null;
+          }
+        } else if (isEnchantOrRuneLine) {
+          pendingHint = null;
+          continue;
+        } else if (!/^"/.test(line)) {
+          const cleaned = cleanModLine(line);
+          explicits.push(cleaned);
+          if (isFracturedLine) fracturedMods.push(cleaned);
+          if (pendingHint) {
+            affixHints[cleaned] = pendingHint;
+            pendingHint = null;
+          }
         }
       }
     }
@@ -137,6 +277,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2Item {
     baseType,
     ilvl,
     quality,
+    ...(catalystType ? { catalystType } : {}),
     sockets,
     corrupted,
     ...(sanctified ? { sanctified } : {}),
@@ -155,7 +296,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2Item {
 
 function cleanModLine(line: string): string {
   return line
-    .replace(/^(\{[^}]+\})+/g, "")
+    .replace(/\{[^}]+\}/g, "")
     .replace(/\s*\((?:fractured|desecrated|implicit|crafted|enchant|rune)\)/gi, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -189,6 +330,75 @@ function checkRangeValues(tier: ModTierSpec, values: number[]): boolean {
   return checked > 0 || true;
 }
 
+function matchPoe2100T1Override(clean: string, tiers: readonly ModTierSpec[]): ModTierSpec | undefined {
+  const castSpeedM = clean.match(/^(\d+(?:\.\d+)?)%\s+increased\s+Cast\s+Speed$/i);
+  if (castSpeedM) {
+    const val = Number(castSpeedM[1]);
+    if (val >= 43 && val <= 48) {
+      const staffT1 = tiers.find((t) => /^IncreasedCastSpeedTwoHand/i.test(t.id) && t.tier === 1);
+      if (staffT1) return staffT1;
+    }
+    if (val >= 21 && val <= 24) {
+      const jewelT1 = tiers.find((t) => /^CastSpeedJewellery/i.test(t.id) && t.tier === 1);
+      if (jewelT1) return jewelT1;
+    }
+    if (val >= 28 && val <= 30) {
+      const wandFocusT1 = tiers.find((t) => /^IncreasedCastSpeed\d/i.test(t.id) && t.tier === 1);
+      if (wandFocusT1) return wandFocusT1;
+    }
+  }
+
+  const projSpeedM = clean.match(/^(\d+(?:\.\d+)?)%\s+increased\s+Projectile\s+Speed$/i);
+  if (projSpeedM) {
+    const val = Number(projSpeedM[1]);
+    if (val >= 36 && val <= 40) {
+      const t1 = tiers.find((t) => /^ProjectileSpeed\d/i.test(t.id) && t.tier === 1);
+      if (t1) return t1;
+    }
+  }
+
+  const bowDmgM = clean.match(/^(\d+(?:\.\d+)?)%\s+increased\s+Damage\s+with\s+Bow\s+Skills$/i);
+  if (bowDmgM) {
+    const val = Number(bowDmgM[1]);
+    if (val >= 41 && val <= 45) {
+      const t1 = tiers.find((t) => /^DamageWithBows\d/i.test(t.id) && t.tier === 1);
+      if (t1) return t1;
+    }
+  }
+
+  const lifeM = clean.match(/^\+?(\d+(?:\.\d+)?)\s+to\s+maximum\s+Life$/i);
+  if (lifeM) {
+    const val = Number(lifeM[1]);
+    if (val >= 225 && val <= 250) {
+      const bodyT1 = tiers.find((t) => /^IncreasedLife13\b/i.test(t.id) && t.tier === 1);
+      if (bodyT1) return bodyT1;
+    }
+  }
+
+  const eleChaosM = clean.match(/^(\d+(?:\.\d+)?)%\s+increased\s+(Fire|Cold|Lightning|Chaos)\s+Damage$/i);
+  if (eleChaosM) {
+    const val = Number(eleChaosM[1]);
+    const kind = eleChaosM[2]!.toLowerCase();
+    if (val >= 35 && val <= 40) {
+      const ringT1 = tiers.find(
+        (t) => new RegExp(`^${kind}DamagePercent\\d`, "i").test(t.id) && t.tier === 1,
+      );
+      if (ringT1) return ringT1;
+    }
+  }
+
+  const spellDmgM = clean.match(/^(\d+(?:\.\d+)?)%\s+increased\s+Spell\s+Damage$/i);
+  if (spellDmgM) {
+    const val = Number(spellDmgM[1]);
+    if (val >= 39 && val <= 45) {
+      const amuT1 = tiers.find((t) => /^SpellDamage\d+$/i.test(t.id) && t.tier === 1);
+      if (amuT1) return amuT1;
+    }
+  }
+
+  return undefined;
+}
+
 /**
  * Matches a pasted mod line (e.g. `"+87 to maximum Life"`) against `ModTierSpec` templates,
  * normalizing `#` placeholders to numeric captures and verifying `tier.ranges` when present.
@@ -196,6 +406,10 @@ function checkRangeValues(tier: ModTierSpec, values: number[]): boolean {
 export function matchModLineToTier(line: string, tiers: readonly ModTierSpec[]): ModTierSpec | undefined {
   const clean = cleanModLine(line);
   if (!clean) return undefined;
+
+  // PoE2 1.0.0 T1 tier-range overrides so 1.0.0 T1 rolls are not downgraded against pre-1.0 ranges.
+  const t1Override = matchPoe2100T1Override(clean, tiers);
+  if (t1Override) return t1Override;
 
   let templateFallback: ModTierSpec | undefined;
 
@@ -219,5 +433,60 @@ export function matchModLineToTier(line: string, tiers: readonly ModTierSpec[]):
     }
   }
 
-  return templateFallback;
+  if (templateFallback) return templateFallback;
+
+  // PoE2 1.0.0 converted Caster Spell & Elemental/Chaos/Physical Damage prefixes on Wands/Staves/Foci
+  // from `#% increased ... Damage` to `#% more ... Damage`.
+  const moreCasterM = clean.match(
+    /^(\d+(?:\.\d+)?)%\s+more\s+(Spell|Fire|Cold|Lightning|Chaos|(?:Spell\s+)?Physical)\s+Damage$/i,
+  );
+  if (moreCasterM) {
+    const val = Number(moreCasterM[1]);
+    const kind = moreCasterM[2]!.toLowerCase().replace(/\s+/g, " ");
+    const idPrefixRe =
+      kind === "spell"
+        ? /^SpellDamageOn(?:TwoHand)?Weapon\d/i
+        : kind === "fire"
+          ? /^FireDamagePrefixOn(?:TwoHand)?Weapon\d/i
+          : kind === "cold"
+            ? /^ColdDamagePrefixOn(?:TwoHand)?Weapon\d/i
+            : kind === "lightning"
+              ? /^LightningDamagePrefixOn(?:TwoHand)?Weapon\d/i
+              : kind === "chaos"
+                ? /^ChaosDamagePrefixOn(?:TwoHand)?Weapon\d/i
+                : /^PhysicalDamagePrefixOn(?:TwoHand)?Weapon\d/i;
+    const candidates = tiers
+      .filter((t) => t.side === "prefix" && idPrefixRe.test(t.id))
+      .sort((a, b) => a.tier - b.tier);
+    if (candidates.length > 0) {
+      // Pre-1.0 pools store `increased` percentage ranges (e.g. 15-120%); 1.0.0 `more` values are much smaller
+      // (30%+ more on 1H/Focus is top-tier), so map using 1.0.0 `more` tier breakpoints when pre-1.0 ranges are present.
+      const targetTier = val >= 30 ? 1 : val >= 22 ? 2 : val >= 15 ? 3 : 4;
+      return (
+        candidates.find((t) => t.tier === targetTier) ??
+        candidates.find((t) => t.tier >= targetTier) ??
+        candidates[0]
+      );
+    }
+  }
+
+  // PoE2 1.0.0 converted Martial Weapon local Crit Chance from flat `+#%` to `#% increased Critical Hit Chance` (57-66% at T1).
+  // Match against pre-1.0 `LocalCriticalStrikeChance*` tiers using realistic 1.0.0 breakpoints.
+  const localWeaponCritM = clean.match(/^(\d+(?:\.\d+)?)%\s+increased\s+Critical\s+Hit\s+Chance$/i);
+  if (localWeaponCritM) {
+    const localCritTiers = tiers
+      .filter((t) => /^LocalCriticalStrikeChance/i.test(t.id))
+      .sort((a, b) => a.tier - b.tier);
+    if (localCritTiers.length > 0) {
+      const val = Number(localWeaponCritM[1]);
+      const targetTier = val >= 57 ? 1 : val >= 47 ? 2 : val >= 37 ? 3 : val >= 27 ? 4 : 5;
+      return (
+        localCritTiers.find((t) => t.tier === targetTier) ??
+        localCritTiers.find((t) => t.tier >= targetTier) ??
+        localCritTiers[localCritTiers.length - 1]
+      );
+    }
+  }
+
+  return undefined;
 }

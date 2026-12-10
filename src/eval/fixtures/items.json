@@ -1,0 +1,475 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "unstoppable-gold-amulet-start",
+      "label": "Gold Amulet (+48 Fractured Spirit, +3 Proj)",
+      "name": "Doom Clasp Gold Amulet (+48 Fractured Spirit, +3 Projectile Skills)",
+      "text": "Item Class: Amulets\nRarity: Rare\nDoom Clasp\nGold Amulet\n--------\nQuality: +20% (augmented)\n--------\nRequires: Level 74\n--------\nItem Level: 81\n--------\n15% increased Rarity of Items found (implicit)\n--------\n+48 to Spirit (fractured)\n+3 to Level of all Projectile Skills",
+      "expected": {
+        "itemClass": "Amulets",
+        "baseType": "Gold Amulet",
+        "rarity": "rare",
+        "ilvl": 81,
+        "quality": 20,
+        "fractured": true,
+        "corrupted": false,
+        "explicitCount": 2,
+        "minExplicits": 2,
+        "explicits": ["+48 to Spirit", "+3 to Level of all Projectile Skills"],
+        "implicits": ["15% increased Rarity of Items found"],
+        "forbiddenExplicitSubstrings": ["Requires:", "Level 74", "Item Level", "Quality"]
+      },
+      "craftScenario": {
+        "base": "Gold Amulet",
+        "targets": ["T1 all elemental resistances", "T1 maximum Life"],
+        "keep": ["+3 to Level of all Projectile Skills", "+48 to Spirit"],
+        "catalyst": "xoph",
+        "quality": 20,
+        "buy_div": 5,
+        "divine_in_exalted": 200,
+        "expectedOpenPrefixes": 2,
+        "expectedOpenSuffixes": 2,
+        "expectedWhittlingKeeper": true,
+        "expectNoWhittling": true,
+        "whittlingMustProtectKeeper": true
+      }
+    },
+    {
+      "id": "witchhunter-damnation-solar-amulet",
+      "label": "Solar Amulet (Fractured Crit, +3 Proj, Desecrated +50 Spirit)",
+      "name": "Damnation Pendant Solar Amulet (from witchhunter-galvanic-crossbow)",
+      "text": "Item Class: Amulets\nRarity: Rare\nDamnation Pendant\nSolar Amulet\n--------\nRequires: Level 78, 120 Int\n--------\nItem Level: 82\n--------\nAllocates Stormcharged (enchant)\n--------\n+15 to Spirit (implicit)\n--------\n38% increased Critical Hit Chance (fractured)\n57% increased Evasion Rating\n+3 to Level of all Projectile Skills\n+45% to Cold Resistance\n34% increased Global Defences\n+50 to Spirit (desecrated)",
+      "expected": {
+        "itemClass": "Amulets",
+        "baseType": "Solar Amulet",
+        "rarity": "rare",
+        "ilvl": 82,
+        "fractured": true,
+        "corrupted": false,
+        "minExplicits": 5,
+        "implicits": ["+15 to Spirit"],
+        "forbiddenExplicitSubstrings": ["Requires:", "Level 78", "120 Int", "Item Level", "Allocates Stormcharged"]
+      },
+      "craftScenario": {
+        "base": "Solar Amulet",
+        "targets": ["+3 to Level of all Projectile Skills", "maximum Energy Shield"],
+        "keep": ["Projectile Skills", "to Spirit", "Cold Resistance"],
+        "expectedOpenPrefixes": 0,
+        "expectedOpenSuffixes": 0,
+        "skipOddsCrossCheck": true
+      }
+    },
+    {
+      "id": "infernalist-dragon-sun-minion-amulet",
+      "label": "Solar Amulet (Mana Catalyst, +46 Spirit, +3 Minion Skills)",
+      "name": "Dragon Sun Solar Amulet (from infernalist-raging-spirits-ci)",
+      "text": "Item Class: Amulets\nRarity: Rare\nDragon Sun\nSolar Amulet\n--------\nQuality (Mana Modifiers): +20% (augmented)\n--------\nRequires: Level 65\n--------\nItem Level: 79\n--------\nAllocates Spaghettification (enchant)\n--------\n+15 to Spirit (implicit)\n--------\n+138 to Accuracy Rating\n+142 to maximum Mana\n+46 to Spirit\n+3 to Level of all Minion Skills\n+20 to Dexterity",
+      "expected": {
+        "itemClass": "Amulets",
+        "baseType": "Solar Amulet",
+        "rarity": "rare",
+        "ilvl": 79,
+        "quality": 20,
+        "catalystType": "Mana Modifiers",
+        "fractured": false,
+        "corrupted": false,
+        "minExplicits": 5,
+        "implicits": ["+15 to Spirit"]
+      },
+      "craftScenario": {
+        "base": "Solar Amulet",
+        "targets": ["T1 maximum Energy Shield"],
+        "keep": ["Minion Skills", "to Spirit", "maximum Mana"],
+        "expectedOpenPrefixes": 0,
+        "expectedOpenSuffixes": 1
+      }
+    },
+    {
+      "id": "breach-ring-ctrl-alt-c-defence-catalyst",
+      "label": "Breach Ring (40% Defence Catalyst, Ctrl+Alt+C Affix Headers)",
+      "name": "Tempest Coil Breach Ring (40% Defence Quality, Ctrl+Alt+C)",
+      "text": "Item Class: Rings\nRarity: Rare\nTempest Coil\nBreach Ring\n--------\nQuality (Defence Modifiers): +40% (augmented)\n--------\nRequires: Level 72\n--------\nItem Level: 82\n--------\n{ Prefix Modifier \"Vigorous\" (Tier: 1) — Life }\n+114 to maximum Life\n{ Prefix Modifier \"Resplendent\" (Tier: 1) — Defences, Energy Shield }\n+68 to maximum Energy Shield\n{ Suffix Modifier \"of the Volcano\" (Tier: 1) — Elemental, Fire, Resistance }\n+44% to Fire Resistance",
+      "expected": {
+        "itemClass": "Rings",
+        "baseType": "Breach Ring",
+        "rarity": "rare",
+        "ilvl": 82,
+        "quality": 40,
+        "catalystType": "Defence Modifiers",
+        "fractured": false,
+        "corrupted": false,
+        "minExplicits": 3,
+        "explicits": ["+114 to maximum Life", "+68 to maximum Energy Shield", "+44% to Fire Resistance"],
+        "forbiddenExplicitSubstrings": ["Prefix Modifier", "Suffix Modifier", "Quality"]
+      },
+      "craftScenario": {
+        "base": "Breach Ring",
+        "targets": ["T1 Chaos Resistance", "T1 Cold Resistance"],
+        "keep": ["maximum Life", "maximum Energy Shield", "Fire Resistance"],
+        "buy_div": 8,
+        "divine_in_exalted": 200,
+        "expectedOpenPrefixes": 1,
+        "expectedOpenSuffixes": 2,
+        "expectedWhittlingKeeper": true,
+        "expectNoWhittling": true
+      }
+    },
+    {
+      "id": "infernalist-miracle-knuckle-unset-ring",
+      "label": "Unset Ring (Fire Catalyst +20%, +19% All Res, +46% Fire Res)",
+      "name": "Miracle Knuckle Unset Ring (from infernalist-raging-spirits-ci)",
+      "text": "Item Class: Rings\nRarity: Rare\nMiracle Knuckle\nUnset Ring\n--------\nQuality (Fire Modifiers): +20% (augmented)\n--------\nRequires: Level 65\n--------\nItem Level: 79\n--------\nGrants 1 additional Skill Slot (implicit)\n--------\nAdds 1 to 3 Cold damage to Attacks\n+111 to maximum Mana\n27% increased Rarity of Items found\n+19% to all Elemental Resistances\n+46% to Fire Resistance",
+      "expected": {
+        "itemClass": "Rings",
+        "baseType": "Unset Ring",
+        "rarity": "rare",
+        "ilvl": 79,
+        "quality": 20,
+        "catalystType": "Fire Modifiers",
+        "fractured": false,
+        "corrupted": false,
+        "minExplicits": 5,
+        "implicits": ["Grants 1 additional Skill Slot"]
+      },
+      "craftScenario": {
+        "base": "Unset Ring",
+        "targets": ["T1 maximum Life"],
+        "keep": ["maximum Mana", "all Elemental Resistances", "Fire Resistance"],
+        "catalyst": "xoph",
+        "quality": 20,
+        "expectedOpenPrefixes": 1,
+        "expectedOpenSuffixes": 0
+      }
+    },
+    {
+      "id": "rakurimosa-grim-band-vitalic-ring",
+      "label": "Vitalic Ring (Corrupted, Triple Flat Attack + Chaos Res)",
+      "name": "Grim Band Vitalic Ring (from rakurimosa-blood-mage-bleed)",
+      "text": "Item Class: Rings\nRarity: Rare\nGrim Band\nVitalic Ring\n--------\nRequires: Level 70\n--------\nItem Level: 82\n--------\n6% increased maximum Life (implicit)\n--------\nAdds 33 to 50 Cold damage to Attacks\nAdds 22 to 40 Physical Damage to Attacks\nAdds 1 to 95 Lightning damage to Attacks\n+44% to Lightning Resistance\n+22% to Chaos Resistance\n12% increased Attack Speed\n--------\nCorrupted",
+      "expected": {
+        "itemClass": "Rings",
+        "baseType": "Vitalic Ring",
+        "rarity": "rare",
+        "ilvl": 82,
+        "fractured": false,
+        "corrupted": true,
+        "minExplicits": 6,
+        "implicits": ["6% increased maximum Life"]
+      }
+    },
+    {
+      "id": "deadeye-pandemonium-gemini-bow",
+      "label": "Gemini Bow (Double Fractured Phys/Acc, Greater Iron Runes, +4 Attack)",
+      "name": "Pandemonium Mark Gemini Bow (from deadeye-lightning-arrow)",
+      "text": "Item Class: Bows\nRarity: Rare\nPandemonium Mark\nGemini Bow\n--------\nQuality: +20% (augmented)\nPhysical Damage: 185-341 (augmented)\nCritical Hit Chance: 5.00%\nAttacks per Second: 1.28 (augmented)\n--------\nRequires: Level 78, 212 Dex\n--------\nSockets: S S\n--------\nItem Level: 79\n--------\n36% increased Physical Damage (rune)\n--------\nBow Attacks fire an additional Arrow (implicit)\n--------\n40% increased Physical Damage (fractured)\n+91 to Accuracy Rating (fractured)\n127% increased Physical Damage\nAdds 32 to 60 Physical Damage\n7% increased Attack Speed\n+4 to Level of all Attack Skills\n23% chance to gain Onslaught on Killing Hits with this Weapon",
+      "expected": {
+        "itemClass": "Bows",
+        "baseType": "Gemini Bow",
+        "rarity": "rare",
+        "ilvl": 79,
+        "quality": 20,
+        "fractured": true,
+        "corrupted": false,
+        "minExplicits": 6,
+        "implicits": ["Bow Attacks fire an additional Arrow"],
+        "forbiddenExplicitSubstrings": ["Physical Damage: 185-341", "Requires:", "Sockets:", "36% increased Physical Damage"]
+      }
+    },
+    {
+      "id": "witchhunter-carrion-desolate-crossbow",
+      "label": "Desolate Crossbow (Quality 23%, Corrupted, Fractured AS, Desecrated Phys)",
+      "name": "Carrion Core Desolate Crossbow (from witchhunter-galvanic-crossbow)",
+      "text": "Item Class: Crossbows\nRarity: Rare\nCarrion Core\nDesolate Crossbow\n--------\nQuality: +23% (augmented)\nPhysical Damage: 214-412 (augmented)\nCritical Hit Chance: 9.92% (augmented)\nAttacks per Second: 1.82 (augmented)\nReload Time: 0.75\n--------\nRequires: Level 77, 108 Str, 108 Dex\n--------\nSockets: S S\n--------\nItem Level: 82\n--------\n50% increased Attack Damage against Rare or Unique Enemies (rune)\nGain 5% of Damage as Extra Damage of all Elements (rune)\n--------\n14% increased Attack Speed (fractured)\nAdds 49 to 94 Physical Damage\nAdds 9 to 197 Lightning Damage\n+4.92% to Critical Hit Chance\n+5 to Level of all Attack Skills\n168% increased Physical Damage (desecrated)\n--------\nCorrupted",
+      "expected": {
+        "itemClass": "Crossbows",
+        "baseType": "Desolate Crossbow",
+        "rarity": "rare",
+        "ilvl": 82,
+        "quality": 23,
+        "fractured": true,
+        "corrupted": true,
+        "minExplicits": 5
+      }
+    },
+    {
+      "id": "chronomancer-wrath-dueling-wand",
+      "label": "Dueling Wand (Unrevealed Desecrated + Open Suffixes)",
+      "name": "Wrath Spire Dueling Wand (from chronomancer-spark-weapon-swap)",
+      "text": "Item Class: Wands\nRarity: Rare\nWrath Spire\nDueling Wand\n--------\nQuality: +20% (augmented)\n--------\nRequires: Level 78, 151 Int\n--------\nItem Level: 82\n--------\nGrants Skill: Level 18 Spellslinger (implicit)\n--------\n117% increased Spell Damage\n+182 to maximum Mana\n+1 to Level of all Spell Skills\nUnrevealed Desecrated Modifier",
+      "expected": {
+        "itemClass": "Wands",
+        "baseType": "Dueling Wand",
+        "rarity": "rare",
+        "ilvl": 82,
+        "quality": 20,
+        "fractured": false,
+        "corrupted": false,
+        "minExplicits": 3,
+        "implicits": ["Grants Skill: Level 18 Spellslinger"]
+      },
+      "craftScenario": {
+        "base": "Dueling Wand",
+        "targets": ["T1 Cast Speed"],
+        "keep": ["Spell Damage", "maximum Mana"],
+        "expectedOpenPrefixes": 0,
+        "expectedOpenSuffixes": 2
+      }
+    },
+    {
+      "id": "monk-miracle-guardian-quarterstaff",
+      "label": "Guardian Quarterstaff (Phys + Lightning + +3 Attack Skills)",
+      "name": "Miracle Spire Guardian Quarterstaff (from monk-hollow-form-quarterstaff)",
+      "text": "Item Class: Quarterstaves\nRarity: Rare\nMiracle Spire\nGuardian Quarterstaff\n--------\nQuality: +18% (augmented)\nPhysical Damage: 122-214 (augmented)\nElemental Damage: 6-114 (augmented)\nCritical Hit Chance: 10.00%\nAttacks per Second: 1.40\n--------\nRequires: Level 65, 92 Dex, 92 Int\n--------\nItem Level: 82\n--------\nAdds 20 to 37 Physical Damage\nAdds 6 to 114 Lightning Damage\n103% increased Physical Damage\n+16 to Dexterity\n+3 to Level of all Attack Skills",
+      "expected": {
+        "itemClass": "Quarterstaves",
+        "baseType": "Guardian Quarterstaff",
+        "rarity": "rare",
+        "ilvl": 82,
+        "quality": 18,
+        "fractured": false,
+        "corrupted": false,
+        "minExplicits": 5
+      },
+      "craftScenario": {
+        "base": "Guardian Quarterstaff",
+        "targets": ["T1 Attack Speed"],
+        "keep": ["Physical Damage", "Attack Skills"],
+        "expectedOpenPrefixes": 0,
+        "expectedOpenSuffixes": 1
+      }
+    },
+    {
+      "id": "sanctified-gothic-quarterstaff-locked",
+      "label": "Gothic Quarterstaff (Sanctified Edge Case)",
+      "name": "Tempest Pillar Gothic Quarterstaff (Sanctified)",
+      "text": "Item Class: Quarterstaves\nRarity: Rare\nTempest Pillar\nGothic Quarterstaff\n--------\nQuality: +20% (augmented)\n--------\nRequires: Level 78, 120 Dex, 120 Int\n--------\nItem Level: 82\n--------\n175% increased Physical Damage\n+3.80% to Critical Hit Chance\n24% increased Attack Speed\n--------\nSanctified",
+      "expected": {
+        "itemClass": "Quarterstaves",
+        "baseType": "Gothic Quarterstaff",
+        "rarity": "rare",
+        "ilvl": 82,
+        "quality": 20,
+        "fractured": false,
+        "corrupted": true,
+        "minExplicits": 3
+      }
+    },
+    {
+      "id": "rakurimosa-atziris-contempt-spear",
+      "label": "Pronged Spear (Unique Atziri's Contempt, Corrupted + Rune)",
+      "name": "Atziri's Contempt Pronged Spear (from rakurimosa-blood-mage-bleed)",
+      "text": "Item Class: Spears\nRarity: Unique\nAtziri's Contempt\nPronged Spear\n--------\nQuality: +20% (augmented)\nPhysical Damage: 98-184 (augmented)\nElemental Damage: 94-147 (augmented), 1-203 (augmented)\nCritical Hit Chance: 5.00%\nAttacks per Second: 1.74 (augmented)\n--------\nRequires: Level 72, 102 Str, 102 Dex\n--------\nSockets: S S\n--------\nItem Level: 82\n--------\n30% increased Elemental Damage with Attacks (rune)\n--------\nGrants Skill: Level 19 Shattering Spite (implicit)\n--------\n120% increased Physical Damage\nAdds 94 to 147 Fire Damage\nAdds 1 to 203 Lightning Damage\n16% increased Attack Speed\nSpear Skills inflict a Bloodstone Lance on Hit, up to a maximum of 30 on each target\n145% increased Elemental Damage with Attacks\n--------\nCorrupted",
+      "expected": {
+        "itemClass": "Spears",
+        "baseType": "Pronged Spear",
+        "rarity": "unique",
+        "ilvl": 82,
+        "quality": 20,
+        "fractured": false,
+        "corrupted": true,
+        "minExplicits": 6,
+        "implicits": ["Grants Skill: Level 19 Shattering Spite"]
+      }
+    },
+    {
+      "id": "mirrored-crossblade-spear-edge-case",
+      "label": "Crossblade Spear (Mirrored Edge Case)",
+      "name": "Viper Fang Crossblade Spear (Mirrored)",
+      "text": "Item Class: Spears\nRarity: Rare\nViper Fang\nCrossblade Spear\n--------\nQuality: +20% (augmented)\n--------\nRequires: Level 75, 110 Str, 110 Dex\n--------\nItem Level: 82\n--------\n168% increased Physical Damage\nAdds 28 to 52 Physical Damage\n22% increased Attack Speed\n+4 to Level of all Melee Skills\n--------\nMirrored",
+      "expected": {
+        "itemClass": "Spears",
+        "baseType": "Crossblade Spear",
+        "rarity": "rare",
+        "ilvl": 82,
+        "quality": 20,
+        "fractured": false,
+        "corrupted": false,
+        "minExplicits": 4
+      }
+    },
+    {
+      "id": "aegis-buckler-evasion-craft",
+      "label": "Aegis Buckler (Open Prefix/Suffix Parry & Evasion Craft)",
+      "name": "Gale Guard Aegis Buckler",
+      "text": "Item Class: Bucklers\nRarity: Rare\nGale Guard\nAegis Buckler\n--------\nBlock chance: 22%\nEvasion Rating: 245 (augmented)\n--------\nRequires: Level 75, 134 Dex\n--------\nItem Level: 82\n--------\nGrants Skill: Parry (implicit)\n--------\n94% increased Evasion Rating\n+42% to Lightning Resistance",
+      "expected": {
+        "itemClass": "Bucklers",
+        "baseType": "Aegis Buckler",
+        "rarity": "rare",
+        "ilvl": 82,
+        "fractured": false,
+        "corrupted": false,
+        "minExplicits": 2,
+        "implicits": ["Grants Skill: Parry"]
+      },
+      "craftScenario": {
+        "base": "Aegis Buckler",
+        "targets": ["T1 Fire Resistance", "T1 maximum Life"],
+        "keep": ["increased Evasion Rating", "Lightning Resistance"],
+        "buy_div": 3,
+        "divine_in_exalted": 200,
+        "expectedOpenPrefixes": 2,
+        "expectedOpenSuffixes": 2,
+        "expectedWhittlingKeeper": true,
+        "expectNoWhittling": true
+      }
+    },
+    {
+      "id": "smith-woe-guard-tower-shield",
+      "label": "Tawhoan Tower Shield (8% PDR, +1% Max Chaos Res, Desecrated Armour)",
+      "name": "Woe Guard Tawhoan Tower Shield (from smith-shield-wall-inflated)",
+      "text": "Item Class: Shields\nRarity: Rare\nWoe Guard\nTawhoan Tower Shield\n--------\nQuality: +20% (augmented)\nBlock chance: 26%\nArmour: 612 (augmented)\n--------\nRequires: Level 78, 157 Str\n--------\nSockets: S S\n--------\nItem Level: 80\n--------\nGrants Skill: Raise Shield (implicit)\n--------\n+268 to Armour\n107% increased Armour\n+29 to Strength\n8% additional Physical Damage Reduction\n+1% to Maximum Chaos Resistance\n34% increased Armour (desecrated)",
+      "expected": {
+        "itemClass": "Shields",
+        "baseType": "Tawhoan Tower Shield",
+        "rarity": "rare",
+        "ilvl": 80,
+        "quality": 20,
+        "fractured": false,
+        "corrupted": false,
+        "minExplicits": 5,
+        "implicits": ["Grants Skill: Raise Shield"]
+      }
+    },
+    {
+      "id": "infernalist-apocalypse-hexers-robe",
+      "label": "ES Body Armour (686 ES, +52 Spirit, Corrupted)",
+      "name": "Apocalypse Curtain Expert Hexer's Robe (from infernalist-raging-spirits-ci)",
+      "text": "Item Class: Body Armours\nRarity: Rare\nApocalypse Curtain\nExpert Hexer's Robe\n--------\nQuality: +20% (augmented)\nEnergy Shield: 686 (augmented)\n--------\nRequires: Level 78, 151 Int\n--------\nSockets: S S\n--------\nItem Level: 83\n--------\n40% increased Armour, Evasion and Energy Shield (rune)\n--------\n16% of Damage taken Recouped as Mana (implicit)\n--------\n+92 to maximum Energy Shield\n67% increased Energy Shield\n+52 to Spirit\n+36% to Fire Resistance\n+33% to Lightning Resistance\n49% reduced Ignite Duration on you\n--------\nCorrupted",
+      "expected": {
+        "itemClass": "Body Armours",
+        "baseType": "Expert Hexer's Robe",
+        "rarity": "rare",
+        "ilvl": 83,
+        "quality": 20,
+        "fractured": false,
+        "corrupted": true,
+        "minExplicits": 6
+      }
+    },
+    {
+      "id": "deadeye-loath-visor-kamasan-tiara",
+      "label": "Kamasan Tiara (ES Helmet, Desecrated Crit, Corrupted)",
+      "name": "Loath Visor Kamasan Tiara (from deadeye-lightning-arrow)",
+      "text": "Item Class: Helmets\nRarity: Rare\nLoath Visor\nKamasan Tiara\n--------\nQuality: +20% (augmented)\nEnergy Shield: 312 (augmented)\n--------\nRequires: Level 75, 134 Int\n--------\nItem Level: 77\n--------\n+71 to maximum Energy Shield\n128% increased Energy Shield\n+29 to maximum Mana\n38% increased Energy Shield Recharge Rate\n15.1 Life Regeneration per second\n29% increased Critical Hit Chance (desecrated)\n--------\nCorrupted",
+      "expected": {
+        "itemClass": "Helmets",
+        "baseType": "Kamasan Tiara",
+        "rarity": "rare",
+        "ilvl": 77,
+        "quality": 20,
+        "fractured": false,
+        "corrupted": true,
+        "minExplicits": 5
+      }
+    },
+    {
+      "id": "smith-maelstrom-massive-greathammer",
+      "label": "Massive Greathammer (124% Phys + Flat Phys + Fire + AS)",
+      "name": "Maelstrom Crack Massive Greathammer (from smith-perfect-strike-armour)",
+      "text": "Item Class: Two Hand Maces\nRarity: Rare\nMaelstrom Crack\nMassive Greathammer\n--------\nQuality: +20% (augmented)\nPhysical Damage: 245-389 (augmented)\nElemental Damage: 43-46 (augmented)\nAttacks per Second: 1.24 (augmented)\n--------\nRequires: Level 77, 198 Str\n--------\nItem Level: 79\n--------\n124% increased Physical Damage\nAdds 27 to 33 Physical Damage\nAdds 43 to 46 Fire Damage\n18% increased Attack Speed\n+23 to Strength\nLeeches 5.43% of Physical Damage as Mana",
+      "expected": {
+        "itemClass": "Two Hand Maces",
+        "baseType": "Massive Greathammer",
+        "rarity": "rare",
+        "ilvl": 79,
+        "quality": 20,
+        "fractured": false,
+        "corrupted": false,
+        "minExplicits": 6
+      }
+    },
+    {
+      "id": "rakurimosa-eagle-hope-emerald-jewel",
+      "label": "Emerald Jewel (ilvl 53 Spear/Bleed Jewel)",
+      "name": "Eagle Hope Emerald (from rakurimosa-blood-mage-bleed)",
+      "text": "Item Class: Jewels\nRarity: Rare\nEagle Hope\nEmerald\n--------\nItem Level: 53\n--------\nDamaging Ailments deal damage 7% faster\n24% increased Attack Damage\n28% increased Damage with Spears\n10% increased Elemental Damage\n12% increased Magnitude of Ailments you inflict\n56% increased Effect of Prefixes",
+      "expected": {
+        "itemClass": "Jewels",
+        "baseType": "Emerald",
+        "rarity": "rare",
+        "ilvl": 53,
+        "fractured": false,
+        "corrupted": false,
+        "minExplicits": 6
+      }
+    },
+    {
+      "id": "infernalist-gale-wound-sapphire-jewel",
+      "label": "Sapphire Jewel (Corrupted Blood Implicit, Minion Speed/Damage)",
+      "name": "Gale Wound Sapphire (from infernalist-raging-spirits-ci)",
+      "text": "Item Class: Jewels\nRarity: Rare\nGale Wound\nSapphire\n--------\nItem Level: 80\n--------\nCorrupted Blood cannot be inflicted on you (enchant)\n--------\n13% increased Spell Damage\nMinions deal 9% increased Damage\nMinions have 4% increased Attack and Cast Speed\nGain 8% of maximum Energy Shield as additional Stun Threshold\n--------\nCorrupted",
+      "expected": {
+        "itemClass": "Jewels",
+        "baseType": "Sapphire",
+        "rarity": "rare",
+        "ilvl": 80,
+        "fractured": false,
+        "corrupted": true,
+        "minExplicits": 4
+      }
+    },
+    {
+      "id": "smith-loath-solace-ruby-jewel",
+      "label": "Ruby Jewel (+1% Max Fire Res, 7% Block, Valour)",
+      "name": "Loath Solace Ruby (from smith-perfect-strike-armour)",
+      "text": "Item Class: Jewels\nRarity: Rare\nLoath Solace\nRuby\n--------\nItem Level: 81\n--------\n+1% to Maximum Fire Resistance\n7% increased Block chance\n5% increased Attack Damage\n15% increased Valour gained",
+      "expected": {
+        "itemClass": "Jewels",
+        "baseType": "Ruby",
+        "rarity": "rare",
+        "ilvl": 81,
+        "fractured": false,
+        "corrupted": false,
+        "minExplicits": 4
+      }
+    },
+    {
+      "id": "rakurimosa-against-the-darkness-diamond",
+      "label": "Time-Lost Diamond (Against the Darkness, Corrupted)",
+      "name": "Against the Darkness Time-Lost Diamond (from rakurimosa-blood-mage-bleed)",
+      "text": "Item Class: Jewels\nRarity: Unique\nAgainst the Darkness\nTime-Lost Diamond\n--------\nRadius: Small\n--------\nLimited to: 1\n--------\nItem Level: 65\n--------\nNotable Passive Skills in Radius also grant Gain 4% of Damage as Extra Cold Damage\nNotable Passive Skills in Radius also grant Gain 5% of Damage as Extra Lightning Damage\n--------\nCorrupted",
+      "expected": {
+        "itemClass": "Jewels",
+        "baseType": "Time-Lost Diamond",
+        "rarity": "unique",
+        "ilvl": 65,
+        "fractured": false,
+        "corrupted": true,
+        "minExplicits": 2
+      }
+    },
+    {
+      "id": "infernalist-silver-charm",
+      "label": "Silver Charm (Magic, Guard + Charges)",
+      "name": "Bright Silver Charm of the Bountiful (from infernalist-raging-spirits-ci)",
+      "text": "Item Class: Charms\nRarity: Magic\nBright Silver Charm of the Bountiful\n--------\nLasts 3 Seconds\nConsumes 40 of 120 Charges on use\nCurrently has 0 Charges\n--------\nRequires: Level 37\n--------\nItem Level: 81\n--------\nUsed when you are affected by a Slow (implicit)\n--------\nGain 59 Guard during Effect\n50% increased Charges",
+      "expected": {
+        "itemClass": "Charms",
+        "baseType": "Bright Silver Charm of the Bountiful",
+        "rarity": "magic",
+        "ilvl": 81,
+        "fractured": false,
+        "corrupted": false,
+        "minExplicits": 2,
+        "implicits": ["Used when you are affected by a Slow"]
+      }
+    },
+    {
+      "id": "t15-delirious-waystone",
+      "label": "Waystone (Tier 15) (Corrupted, Rare Endgame Map)",
+      "name": "Blighted Realm Waystone (Tier 15)",
+      "text": "Item Class: Waystones\nRarity: Rare\nBlighted Realm\nWaystone (Tier 15)\n--------\nWaystone Tier: 15\nArea Level: 79\n--------\nItem Level: 81\n--------\nPlayers have 40% less Recovery Rate of Life and Energy Shield\nMonster Damage Penetrates 15% Elemental Resistances\n25% increased Monster Pack Size\n60% increased Rarity of Items found in this Area\n150% increased Waystones found in this Area\n--------\nCorrupted",
+      "expected": {
+        "itemClass": "Waystones",
+        "baseType": "Waystone (Tier 15)",
+        "rarity": "rare",
+        "ilvl": 81,
+        "fractured": false,
+        "corrupted": true,
+        "minExplicits": 5
+      }
+    }
+  ]
+}

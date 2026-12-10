@@ -466,3 +466,45 @@ Item Level: 82
     expect(spirit.max_spirit).toBe(2000);
   });
 });
+
+describe("parsePobBuild main skill", () => {
+  it("uses Build mainSocketGroup within the active SkillSet, not the first group", () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Witch" ascendClassName="Blood Mage" level="100" mainSocketGroup="3"></Build>
+      <Skills activeSkillSet="2">
+        <SkillSet id="1">
+          <Skill enabled="true"><Gem nameSpec="Fireball" level="20" enabled="true"/></Skill>
+        </SkillSet>
+        <SkillSet id="2">
+          <Skill enabled="true">
+            <Gem nameSpec="Spear Stab" level="20" enabled="true"/>
+            <Gem nameSpec="Rapid Attacks I" skillId="SupportRapidAttacks" level="20" enabled="true"/>
+          </Skill>
+          <Skill enabled="true"><Gem nameSpec="Shattering Spite" level="20" enabled="true"/></Skill>
+          <Skill enabled="true">
+            <Gem nameSpec="Shattering Spite" level="20" enabled="true"/>
+            <Gem nameSpec="Concoct II" skillId="SupportConcoct" level="20" enabled="true"/>
+            <Gem nameSpec="Deep Cuts II" skillId="SupportDeepCuts" level="20" enabled="true"/>
+            <Gem nameSpec="Rageforged II" skillId="SupportRageforged" level="20" enabled="true"/>
+            <Gem nameSpec="Elemental Armament II" skillId="SupportElementalArmament" level="20" enabled="true"/>
+            <Gem nameSpec="Rigwald's Ferocity" skillId="SupportRigwaldsFerocity" level="20" enabled="true"/>
+          </Skill>
+        </SkillSet>
+      </Skills>
+    </PathOfBuilding2>`;
+    const build = parsePobBuild(xml);
+    expect(build.mainSkill).toBe("Shattering Spite");
+    expect(build.mainSkillGroup).toBe(2);
+    expect(build.skillGroups).toHaveLength(3);
+    expect(auditPobBuild(build).bottlenecks.some((b) => b.issue.includes("support gems"))).toBe(false);
+  });
+
+  it("falls back to the first enabled active skill without mainSocketGroup", () => {
+    const build = parsePobBuild(`<PathOfBuilding2><Build className="Ranger" level="90"></Build><Skills>
+      <Skill enabled="false"><Gem nameSpec="Barrage" level="20" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Lightning Arrow" level="20" enabled="true"/></Skill>
+    </Skills></PathOfBuilding2>`);
+    expect(build.mainSkill).toBe("Lightning Arrow");
+    expect(build.mainSkillGroup).toBe(1);
+  });
+});

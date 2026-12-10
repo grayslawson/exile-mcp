@@ -38,7 +38,7 @@ spec:
     replicaCount: 2
     image:
       repository: ghcr.io/grayslawson/exile-mcp
-      tag: "0.1.0-alpha.6" # x-release-please-version
+      tag: "0.1.0-alpha.7" # x-release-please-version
       pullPolicy: IfNotPresent
     auth:
       # Create a Secret with key `EXILE_MCP_TOKEN` (e.g. via ExternalSecrets / SOPS)

@@ -9,19 +9,111 @@ export interface SupportGemCandidate {
   notes: string;
 }
 
+export const POE2_REMOVED_SUPPORTS_1_0: readonly string[] = [
+  "Volatility",
+  "Catharsis",
+  "Armour Break",
+  "Armour Break I",
+  "Armour Break II",
+  "Armour Break III",
+  "Bleed I",
+  "Bleed II",
+  "Bleed III",
+  "Bleed IV",
+  "Poison I",
+  "Poison II",
+  "Poison III",
+  "Cold Penetration",
+  "Fire Penetration",
+  "Fire Penetration II",
+  "Lighting Penetration",
+  "Lightning Penetration",
+  "Inexorable Critical I",
+  "Inexorable Critical II",
+  "Pinpoint Critical",
+  "Alignment I",
+  "Alignment II",
+  "Alignment III",
+  "Admixture",
+  "Brutus' Brain",
+  "Catha's Brilliance",
+  "Syzygy",
+  "Blindside",
+  "Branching Fissures",
+  "Bounty II",
+  "Barbs III",
+  "Commiserate",
+  "Crackling Barrier",
+  "Excise",
+  "Execrate",
+  "Incision",
+  "Overreach",
+  "Persistent Ground III",
+  "Pin II",
+  "Pin III",
+  "Practical Magic II",
+  "Projectile Acceleration III",
+  "Reinforced Totems I",
+  "Reinforced Totems II",
+  "Remnant Potency III",
+  "Rending Apex",
+  "Upwelling I",
+  "Upwelling II",
+  "Urgent Totems III",
+  "Rapid Attacks III",
+];
+
+const REMOVED_SUPPORT_SET_1_0 = new Set(POE2_REMOVED_SUPPORTS_1_0.map((n) => n.toLowerCase()));
+
 export const POE2_SUPPORT_CATALOG: readonly SupportGemCandidate[] = [
   { name: "Concentrated Effect", tier: 1, tags: ["aoe", "spell", "attack"], moreDpsPct: 30, manaCostMult: 1.3, notes: "+30% more AoE damage, -30% AoE radius" },
   { name: "Elemental Focus", tier: 2, tags: ["elemental", "spell", "attack"], moreDpsPct: 25, manaCostMult: 1.2, notes: "+25% more Elemental damage; cannot inflict elemental ailments" },
   { name: "Martial Tempo", tier: 1, tags: ["attack"], moreDpsPct: 25, manaCostMult: 1.0, notes: "+25% more Attack Speed (0 mana mult)" },
   { name: "Arcane Tempo", tier: 1, tags: ["spell"], moreDpsPct: 25, manaCostMult: 1.0, notes: "+25% more Cast Speed (0 mana mult)" },
   { name: "Primal Armament", tier: 1, tags: ["attack", "elemental"], moreDpsPct: 25, manaCostMult: 1.2, notes: "+25% more Weapon Elemental Damage" },
-  { name: "Controlled Destruction", tier: 2, tags: ["spell"], moreDpsPct: 25, manaCostMult: 1.2, notes: "+25% more Spell Damage (non-crit)" },
-  { name: "Supercritical", tier: 3, tags: ["crit", "spell", "attack"], moreDpsPct: 32, manaCostMult: 1.2, notes: "+100% Crit Damage Bonus, -20% Crit Chance" },
+  { name: "Controlled Destruction", tier: 2, tags: ["spell"], moreDpsPct: 30, manaCostMult: 1.2, notes: "+30% more Spell Hit Damage (1.0.0; buffed from 25%, non-crit)" },
+  { name: "Supercritical", tier: 3, tags: ["crit", "spell", "attack"], moreDpsPct: 24, manaCostMult: 1.2, notes: "+75% increased Critical Damage Bonus (1.0.0; previously +100%), -20% Crit Chance" },
   { name: "Deadly Poison", tier: 2, tags: ["chaos", "poison", "attack", "spell"], moreDpsPct: 28, manaCostMult: 1.2, notes: "+75% more Poison magnitude, -25% hit damage" },
-  { name: "Swift Affliction", tier: 2, tags: ["dot", "chaos", "poison", "bleed"], moreDpsPct: 30, manaCostMult: 1.2, notes: "+30% more Damage over Time, -20% duration" },
-  { name: "Brutality", tier: 1, tags: ["physical", "attack"], moreDpsPct: 25, manaCostMult: 1.2, notes: "+25% more Physical damage; no chaos/ele damage" },
+  { name: "Swift Affliction", tier: 2, tags: ["dot", "chaos", "poison", "bleed"], moreDpsPct: 30, manaCostMult: 1.2, notes: "+30% more Damage over Time & +30% more Damaging Ailment magnitude (1.0.0; Tier III renamed Acute Affliction)" },
+  { name: "Brutality", tier: 1, tags: ["physical", "attack", "spell"], moreDpsPct: 25, manaCostMult: 1.2, notes: "Gain 25–30% of Damage as Extra Physical Damage, 50% less Elemental Damage (1.0.0; Tier III renamed Pure Brutality)" },
   { name: "Heft", tier: 2, tags: ["physical", "attack"], moreDpsPct: 22, manaCostMult: 1.2, notes: "+30% more Maximum Physical Damage" },
-  { name: "Considerations (Lineage: Pinnacle)", tier: "Lineage", tags: ["spell", "attack", "endgame"], moreDpsPct: 36, manaCostMult: 1.35, notes: "Lineage Support — high endgame scaling multiplier" },
+  { name: "Elemental Penetration", tier: 2, tags: ["elemental", "spell", "attack"], moreDpsPct: 22, manaCostMult: 1.2, notes: "New 1.0.0 Support — unified Elemental Penetration (replaces Fire/Cold/Lightning Penetration; DPS estimate is provisional)" },
+  { name: "Searing Flame", tier: 2, tags: ["elemental", "fire", "ignite", "spell", "attack"], moreDpsPct: 30, manaCostMult: 1.2, notes: "1.0.0: +50–75% more Ignite Magnitude, only -10% to -20% less Hit Damage" },
+  { name: "Elemental Conflux", tier: 3, tags: ["elemental", "attack"], moreDpsPct: 25, manaCostMult: 1.2, notes: "1.0.0 (renamed from Elemental Armament III): +20% more Elemental Attack damage + 5% more per Elemental Ailment on hit" },
+  { name: "Rising Tempest", tier: 2, tags: ["elemental", "spell", "attack"], moreDpsPct: 24, manaCostMult: 1.2, notes: "1.0.0: +12% more Elemental Damage per Elemental Skill type used in past 8 seconds" },
+  { name: "Derange", tier: 3, tags: ["dot", "chaos", "spell"], moreDpsPct: 30, manaCostMult: 1.0, notes: "1.0.0: +30% more non-Ailment DoT, +100% Mana Cost as Extra Energy Shield Cost (supports Channelled Skills)" },
+  { name: "Acrimony", tier: 2, tags: ["dot", "chaos", "spell"], moreDpsPct: 20, manaCostMult: 1.2, notes: "1.0.0: +20% more non-Ailment DoT, 100% reduced enemy Life regen" },
+  { name: "Chaos Attunement", tier: 2, tags: ["chaos", "spell", "attack"], moreDpsPct: 20, manaCostMult: 1.2, notes: "1.0.0: Gain 20% of Damage as Extra Chaos Damage (removed 50% less non-Chaos penalty)" },
+  { name: "Combo Finisher I", tier: 1, tags: ["attack"], moreDpsPct: 40, manaCostMult: 1.0, notes: "1.0.0: +40% more Damage (up from 25%), requires 6 Combo, 6s Combo window" },
+  { name: "Combo Finisher II", tier: 2, tags: ["attack"], moreDpsPct: 50, manaCostMult: 1.0, notes: "1.0.0: +50% more Damage (up from 40%), requires 8 Combo" },
+  { name: "Heavy Projectiles I", tier: 1, tags: ["attack", "spell"], moreDpsPct: 10, manaCostMult: 1.0, notes: "1.0.0 (renamed from Projectile Deceleration I): Projectiles deal +10% more Damage" },
+  { name: "Heavy Projectiles II", tier: 2, tags: ["attack", "spell"], moreDpsPct: 15, manaCostMult: 1.0, notes: "1.0.0 (renamed from Projectile Deceleration II): Projectiles deal +15% more Damage" },
+  { name: "Find Weakness", tier: 2, tags: ["attack", "spell", "crit"], moreDpsPct: 22, manaCostMult: 1.1, notes: "1.0.0 (renamed from Ambush): Inflicts 5 Critical Weakness on Hit against Full Life enemies (provisional DPS estimate)" },
+  { name: "Feeding Frenzy II", tier: 2, tags: ["minion"], moreDpsPct: 35, manaCostMult: 1.2, notes: "1.0.0: Minions deal +35% more Damage (up from 30%) and take 30% more Damage (up from 15%)" },
+  { name: "Withering Touch", tier: 2, tags: ["chaos", "dot", "attack", "spell"], moreDpsPct: 25, manaCostMult: 1.2, notes: "1.0.0: Removed 25% less Damage penalty; applies Withered on Hit (provisional DPS estimate)" },
+  { name: "Chain I", tier: 1, tags: ["attack", "spell"], moreDpsPct: 15, manaCostMult: 1.1, notes: "1.0.0: Chain damage penalty no longer applies to the first hit, only chains (provisional DPS estimate)" },
+  { name: "Chain II", tier: 2, tags: ["attack", "spell"], moreDpsPct: 18, manaCostMult: 1.15, notes: "1.0.0: Chain damage penalty no longer applies to the first hit, only chains (provisional DPS estimate)" },
+  { name: "Chain III", tier: 3, tags: ["attack", "spell"], moreDpsPct: 20, manaCostMult: 1.2, notes: "1.0.0: Chain damage penalty no longer applies to the first hit, only chains (provisional DPS estimate)" },
+  { name: "Combustion", tier: 2, tags: ["elemental", "fire", "ignite", "spell", "attack"], moreDpsPct: 22, manaCostMult: 1.2, notes: "New 1.0.0 Support (Combustion; provisional estimate — exact numeric multiplier unconfirmed in patch notes)" },
+  { name: "Decay", tier: 2, tags: ["chaos", "dot", "spell", "attack"], moreDpsPct: 22, manaCostMult: 1.2, notes: "New 1.0.0 Support (Decay; provisional estimate — exact numeric multiplier unconfirmed in patch notes)" },
+  { name: "Sand and Death", tier: 3, tags: ["physical", "bleed", "attack", "dagger", "sword"], moreDpsPct: 24, manaCostMult: 1.2, notes: "New 1.0.0 Support (provisional estimate — exact numeric multiplier unconfirmed in patch notes)" },
+  { name: "Blood Reave", tier: 2, tags: ["physical", "bleed", "attack", "sword"], moreDpsPct: 24, manaCostMult: 1.2, notes: "New 1.0.0 Support (provisional estimate — exact numeric multiplier unconfirmed in patch notes)" },
+  { name: "Gouge", tier: 2, tags: ["physical", "bleed", "attack", "dagger", "sword"], moreDpsPct: 22, manaCostMult: 1.2, notes: "New 1.0.0 Support (provisional estimate — exact numeric multiplier unconfirmed in patch notes)" },
+  { name: "Open Wound", tier: 2, tags: ["physical", "bleed", "attack"], moreDpsPct: 22, manaCostMult: 1.2, notes: "New 1.0.0 Support (provisional estimate — exact numeric multiplier unconfirmed in patch notes)" },
+  { name: "Impaling Blade", tier: 2, tags: ["physical", "attack", "sword", "dagger"], moreDpsPct: 22, manaCostMult: 1.2, notes: "New 1.0.0 Support (Impaling Blade I–III; provisional estimate — exact numeric multiplier unconfirmed in patch notes)" },
+  { name: "Multitrap", tier: 2, tags: ["trap", "attack", "spell"], moreDpsPct: 22, manaCostMult: 1.2, notes: "New 1.0.0 Support (Shadow Trap scaling; provisional estimate — exact numeric multiplier unconfirmed in patch notes)" },
+  { name: "Planned Fuse", tier: 2, tags: ["trap", "aoe"], moreDpsPct: 20, manaCostMult: 1.1, notes: "New 1.0.0 Support (provisional estimate — exact numeric multiplier unconfirmed in patch notes)" },
+  { name: "Conceal", tier: 2, tags: ["chaos", "poison", "trap", "dagger"], moreDpsPct: 20, manaCostMult: 1.1, notes: "New 1.0.0 Support (provisional estimate — exact numeric multiplier unconfirmed in patch notes)" },
+  { name: "Rakiata's Flow", tier: "Lineage", tags: ["elemental", "spell", "attack", "endgame"], moreDpsPct: 34, manaCostMult: 1.35, notes: "1.0.0 Lineage Support — supports Empowered Spells or Attacks only (inverts target elemental resistances; DPS estimate is provisional)" },
+  { name: "Tasalio's Rhythm", tier: "Lineage", tags: ["spell", "attack", "endgame"], moreDpsPct: 30, manaCostMult: 1.3, notes: "1.0.0 Lineage Support — +15% more Damage per stack up to 3 stacks (+45% max), -50% Perfect Timing window per stack" },
+  { name: "Vorana's Siege", tier: "Lineage", tags: ["spell", "attack", "endgame"], moreDpsPct: 25, manaCostMult: 1.25, notes: "1.0.0 Lineage Support — +25% more Damage with Hits against Isolated targets (up from 20%)" },
+  { name: "Sin's Lament", tier: "Lineage", tags: ["chaos", "dot", "poison", "attack", "spell", "endgame"], moreDpsPct: 32, manaCostMult: 1.3, notes: "New 1.0.0 Lineage Support (provisional estimate — exact numeric multiplier unconfirmed in patch notes)" },
+  { name: "Solerai's Spite", tier: "Lineage", tags: ["elemental", "fire", "spell", "attack", "endgame"], moreDpsPct: 30, manaCostMult: 1.3, notes: "New 1.0.0 Lineage Support (provisional estimate — exact numeric multiplier unconfirmed in patch notes)" },
+  { name: "Greatwolf's Bane", tier: "Lineage", tags: ["physical", "bleed", "attack", "endgame"], moreDpsPct: 30, manaCostMult: 1.3, notes: "New 1.0.0 Lineage Support (provisional estimate — exact numeric multiplier unconfirmed in patch notes)" },
+  { name: "Hyrri's Draw", tier: "Lineage", tags: ["attack", "elemental", "endgame"], moreDpsPct: 29, manaCostMult: 1.3, notes: "New 1.0.0 Lineage Support (provisional estimate — exact numeric multiplier unconfirmed in patch notes)" },
+  { name: "Innocence's Ambition", tier: "Lineage", tags: ["elemental", "fire", "spell", "attack", "endgame"], moreDpsPct: 29, manaCostMult: 1.3, notes: "New 1.0.0 Lineage Support (provisional estimate — exact numeric multiplier unconfirmed in patch notes)" },
+  { name: "Ngamahu's Fire", tier: "Lineage", tags: ["elemental", "fire", "attack", "endgame"], moreDpsPct: 28, manaCostMult: 1.3, notes: "New 1.0.0 Lineage Support (provisional estimate — exact numeric multiplier unconfirmed in patch notes)" },
+  { name: "Meginord's Pride", tier: "Lineage", tags: ["physical", "attack", "endgame"], moreDpsPct: 28, manaCostMult: 1.3, notes: "New 1.0.0 Lineage Support (provisional estimate — exact numeric multiplier unconfirmed in patch notes)" },
 ];
 
 export interface SupportSweepResult {
@@ -29,8 +121,30 @@ export interface SupportSweepResult {
   ascendancy: string;
   duplicate_supports_allowed: boolean;
   already_used_elsewhere: string[];
+  removed_supports_detected?: string[];
   recommendations: Array<SupportGemCandidate & { legal: boolean; blocked_reason?: string }>;
 }
+
+const RENAMED_SUPPORTS_1_0: Readonly<Record<string, string>> = {
+  ambush: "find weakness",
+  "elemental armament iii": "elemental conflux",
+  "projectile deceleration": "heavy projectiles",
+  "projectile deceleration i": "heavy projectiles i",
+  "projectile deceleration ii": "heavy projectiles ii",
+};
+
+const stripSupportSuffix = (name: string): string =>
+  name
+    .trim()
+    .toLowerCase()
+    .replace(/\s+support$/i, "")
+    .trim();
+
+const normalizeSupportName = (name: string): string => {
+  const stripped = stripSupportSuffix(name);
+  const renamed = RENAMED_SUPPORTS_1_0[stripped] ?? stripped;
+  return renamed.replace(/\s+(?:i|ii|iii|iv|v)$/i, "").trim();
+};
 
 /**
  * Ranks legal PoE2 support gems (Tiers 1–5 + Lineage) for a build's main skill,
@@ -42,27 +156,76 @@ export function rankSupportGems(build: ParsedPobBuild, opts: { tags?: string[]; 
 
   const usedInMain = new Set<string>();
   const usedElsewhere = new Set<string>();
-  for (const g of build.skillGroups) {
-    const isMain = g.gems.some((gm) => gm.name === mainSkill);
+  const usedElsewhereRaw = new Set<string>();
+  const removedDetected = new Set<string>();
+  build.skillGroups.forEach((g, idx) => {
+    const isMain =
+      build.mainSkillGroup != null
+        ? idx === build.mainSkillGroup
+        : g.gems.some((gm) => gm.name === mainSkill);
     for (const gm of g.gems) {
       if (!gm.isSupport || !gm.enabled) continue;
-      if (isMain) usedInMain.add(gm.name.toLowerCase());
-      else usedElsewhere.add(gm.name.toLowerCase());
+      const lower = stripSupportSuffix(gm.name);
+      if (REMOVED_SUPPORT_SET_1_0.has(lower)) {
+        removedDetected.add(gm.name);
+      }
+      const norm = normalizeSupportName(gm.name);
+      if (isMain) {
+        usedInMain.add(lower);
+        usedInMain.add(norm);
+      } else {
+        usedElsewhere.add(lower);
+        usedElsewhere.add(norm);
+        usedElsewhereRaw.add(lower);
+      }
     }
-  }
+  });
 
-  const hintText = `${mainSkill} ${build.ascendancy} ${(opts.tags ?? []).join(" ")}`.toLowerCase();
+  const hintText = `${mainSkill} ${build.className} ${build.ascendancy} ${(opts.tags ?? []).join(" ")}`.toLowerCase();
+  const attackHintText = hintText.replace(/\b(?:blade vortex|ethereal knives|blade plunge)\b/gi, "");
   const inferredTags = new Set<string>(opts.tags ?? []);
-  if (/bow|arrow|spear|dagger|slam|cyclone|strike|shot/i.test(hintText)) inferredTags.add("attack");
-  if (/spark|arc|frost|fireball|essence drain|contagion|comet|spell|totem/i.test(hintText)) inferredTags.add("spell");
-  if (/poison|chaos|assassin|chayula|lich/i.test(hintText)) inferredTags.add("chaos");
-  if (/lightning|fire|cold|elemental|storm|deadeye/i.test(hintText)) inferredTags.add("elemental");
-  if (/phys|bleed|titan|warbringer/i.test(hintText)) inferredTags.add("physical");
+  if (
+    /bow|arrow|spear|dagger|sword|blade|parry|slam|cyclone|strike|shot|slash|skewer|worldcutter|eviscerate|perforate|lash|duelist|knight|master at arms|infiltrator|trap|shattering spite|molten forge|blood rage|grenade|bolt|rounds|shards|ballista|sunder|fissure|flurry|assault|twister/i.test(
+      attackHintText,
+    )
+  ) {
+    inferredTags.add("attack");
+  }
+  if (
+    /spark|arc|frost|fireball|essence drain|contagion|comet|spell|totem|blade vortex|ethereal knives|blade plunge|exsanguinate|dominate|grim pillars|skyfall|spirits of solerai|soul extraction/i.test(
+      hintText,
+    )
+  ) {
+    inferredTags.add("spell");
+  }
+  if (/poison|chaos|assassin|chayula|lich|viper|cobra|pestilent|decay|infiltrator|shadow|soul extraction/i.test(hintText)) {
+    inferredTags.add("chaos");
+  }
+  if (/lightning|fire|cold|elemental|storm|deadeye|shattering spite|molten forge/i.test(hintText)) {
+    inferredTags.add("elemental");
+  }
+  if (/fire|ignite|combustion|molten forge|infernal/i.test(hintText)) {
+    inferredTags.add("fire");
+  }
+  if (/phys|bleed|haemorrhage|skewer|eviscerate|perforate|titan|warbringer|duelist|knight|master at arms|ritualist|blood rage|blade vortex|ethereal knives|blade plunge/i.test(hintText)) {
+    inferredTags.add("physical");
+  }
+  if (/bleed|haemorrhage|blood rage|blood reave|gouge/i.test(hintText)) {
+    inferredTags.add("bleed");
+  }
+  if (/raging spirits|skeletal|summon|zombie|spectre|unearth|hound|minion|infernalist|lich/i.test(hintText)) {
+    inferredTags.add("minion");
+  }
+  if (/\btrap\b/i.test(hintText)) inferredTags.add("trap");
+  if (/\b(?:sword|blade)\b/i.test(attackHintText)) inferredTags.add("sword");
+  if (/\bdagger\b/i.test(hintText)) inferredTags.add("dagger");
+  if (/\b(?:assassin|crit)\b/i.test(hintText)) inferredTags.add("crit");
 
-  const ranked = POE2_SUPPORT_CATALOG.map((cand) => {
+  const filtered = POE2_SUPPORT_CATALOG.map((cand) => {
     const lc = cand.name.toLowerCase();
-    const inMain = usedInMain.has(lc);
-    const elsewhere = !allowDuplicates && usedElsewhere.has(lc);
+    const norm = normalizeSupportName(cand.name);
+    const inMain = usedInMain.has(lc) || usedInMain.has(norm);
+    const elsewhere = !allowDuplicates && (usedElsewhere.has(lc) || usedElsewhere.has(norm));
     const tagFit = inferredTags.size === 0 || cand.tags.some((t) => inferredTags.has(t));
     const legal = !inMain && !elsewhere && tagFit;
     return {
@@ -72,14 +235,20 @@ export function rankSupportGems(build: ParsedPobBuild, opts: { tags?: string[]; 
     };
   })
     .filter((r) => r.legal || r.blocked_reason?.startsWith("PoE2"))
-    .sort((a, b) => (a.legal === b.legal ? b.moreDpsPct - a.moreDpsPct : a.legal ? -1 : 1))
-    .slice(0, opts.top ?? 10);
+    .sort((a, b) => (a.legal === b.legal ? b.moreDpsPct - a.moreDpsPct : a.legal ? -1 : 1));
+
+  const topLimit = opts.top ?? 10;
+  const legalRecs = filtered.filter((r) => r.legal);
+  const blockedRecs = filtered.filter((r) => !r.legal);
+  const legalSlots = Math.max(0, topLimit - blockedRecs.length);
+  const ranked = [...legalRecs.slice(0, legalSlots), ...blockedRecs.slice(0, topLimit)];
 
   return {
     main_skill: mainSkill,
     ascendancy: build.ascendancy,
     duplicate_supports_allowed: allowDuplicates,
-    already_used_elsewhere: [...usedElsewhere],
+    already_used_elsewhere: [...usedElsewhereRaw],
+    ...(removedDetected.size > 0 ? { removed_supports_detected: [...removedDetected] } : {}),
     recommendations: ranked,
   };
 }

@@ -1,0 +1,427 @@
+import { describe, expect, it } from "vitest";
+import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
+import { checkPoe2Copy } from "./glossary.js";
+import { explainMechanic, searchKnowledge } from "./search.js";
+
+describe("knowledge search & explainMechanic", () => {
+  describe("demo bug regressions", () => {
+    it("handles compound build query (bleed scaling; Kalandra's Touch; spear + buckler) without returning energy-shield-chaos-ci", () => {
+      const q = "bleeding magnitude from physical hit damage; Kalandra's Touch reflect; spear off-hand buckler";
+      const res = explainMechanic(q);
+
+      expect(res.matched).not.toBeNull();
+      expect(res.matched?.id).toBe("bleed-ailment-scaling");
+      expect(res.matched?.id).not.toBe("energy-shield-chaos-ci");
+
+      const matchedIds = res.matches.map((m) => m.id);
+      expect(matchedIds).toEqual([
+        "bleed-ailment-scaling",
+        "kalandras-touch-ring-reflection",
+        "spears-offhand-weapon-sets",
+      ]);
+
+      expect(res.subqueries).toHaveLength(3);
+      expect(res.subqueries?.map((s) => s.matched_id)).toEqual([
+        "bleed-ailment-scaling",
+        "kalandras-touch-ring-reflection",
+        "spears-offhand-weapon-sets",
+      ]);
+
+      const relatedIds = res.related.map((r) => r.id);
+      expect(relatedIds).toContain("kalandras-touch-ring-reflection");
+      expect(relatedIds).toContain("spears-offhand-weapon-sets");
+      expect(res.coverage_gap).toBeUndefined();
+
+      // searchKnowledge also surfaces all three entries for the compound query
+      const search = searchKnowledge(q);
+      expect(search.results.slice(0, 3).map((r) => r.id)).toEqual([
+        "bleed-ailment-scaling",
+        "kalandras-touch-ring-reflection",
+        "spears-offhand-weapon-sets",
+      ]);
+    });
+
+    it("resolves 'Omen of Whittling / Annulment with fractured mod' to whittling-crystallisation-catalysing-omens (not crafting-removed-levers-tiers)", () => {
+      const q = "Omen of Whittling / Annulment with fractured mod";
+      const res = explainMechanic(q);
+
+      expect(res.matched?.id).toBe("whittling-crystallisation-catalysing-omens");
+      expect(res.matched?.id).not.toBe("crafting-removed-levers-tiers");
+
+      const combined = `${res.matched?.summary ?? ""} ${(res.matched?.rules ?? []).join(" ")}`;
+      expect(combined).toMatch(/fractured/i);
+      expect(combined).toMatch(/lowest required item level/i);
+      expect(combined).toMatch(/Projectile Skills/i);
+      expect(combined).toMatch(/Dextral Erasure/i);
+      expect(combined).toMatch(/Catalysing Exaltation/i);
+
+      const search = searchKnowledge(q);
+      expect(search.results[0]?.id).toBe("whittling-crystallisation-catalysing-omens");
+    });
+  });
+
+  describe("new PoE2 1.0 mechanics entries", () => {
+    it("explains Bleed & Damaging Ailment Magnitude scaling accurately", () => {
+      const res = explainMechanic("bleeding magnitude from physical hit damage");
+      expect(res.matched?.id).toBe("bleed-ailment-scaling");
+      const text = `${res.matched?.summary ?? ""} ${(res.matched?.rules ?? []).join(" ")}`;
+      expect(text).toMatch(/physical damage of the hit/i);
+      expect(text).toMatch(/flat cold, lightning, or fire damage does NOT scale standard Bleeding/i);
+      expect(text).toMatch(/Damaging Ailments deal damage faster/i);
+      expect(text).toMatch(/bypasses Energy Shield/i);
+    });
+
+    it("explains Kalandra's Touch reflected ring mechanics accurately", () => {
+      const res = explainMechanic("Kalandra's Touch reflect");
+      expect(res.matched?.id).toBe("kalandras-touch-ring-reflection");
+      const text = `${res.matched?.summary ?? ""} ${(res.matched?.rules ?? []).join(" ")}`;
+      expect(text).toMatch(/opposite ring slot/i);
+      expect(text).toMatch(/twice/i);
+    });
+
+    it("explains Spears, off-hand Bucklers/Shields & Weapon Set 2 swap rules accurately", () => {
+      const res = explainMechanic("Can I use a spear with an off-hand buckler and weapon set 2 sceptre?");
+      expect(res.matched?.id).toBe("spears-offhand-weapon-sets");
+      const text = `${res.matched?.summary ?? ""} ${(res.matched?.rules ?? []).join(" ")}`;
+      expect(text).toMatch(/one-handed martial weapons/i);
+      expect(text).toMatch(/Buckler/i);
+      expect(text).toMatch(/Weapon Set 2/i);
+      expect(text).toMatch(/ONLY apply while Weapon Set 2 is active/i);
+    });
+
+    it("explains Omen of Catalysing Exaltation combining with Dextral/Sinistral Exaltation", () => {
+      const res = explainMechanic("Does Omen of Catalysing Exaltation stack with Dextral Exaltation?");
+      expect(res.matched?.id).toBe("whittling-crystallisation-catalysing-omens");
+      const rules = (res.matched?.rules ?? []).join(" ");
+      expect(rules).toMatch(/Catalysing Exaltation/i);
+      expect(rules).toMatch(/Dextral \/ Sinistral Exaltation/i);
+    });
+  });
+
+  describe("PoE2 1.0.0 official patch notes accuracy", () => {
+    const joinedText = (res: ReturnType<typeof explainMechanic>) =>
+      [res.matched?.summary ?? "", ...(res.matched?.rules ?? []), ...(res.matched?.poe1Traps ?? [])].join(" ");
+
+    it("updates Bleed to 30% pre-mitigation physical hit damage, 8s duration on Monsters, and Ritualist Wildwood Persistence", () => {
+      const res = explainMechanic("bleeding magnitude 30% 8s wildwood persistence");
+      expect(res.matched?.id).toBe("bleed-ailment-scaling");
+      const text = joinedText(res);
+      expect(text).toMatch(/30%/);
+      expect(text).toMatch(/pre-mitigation/i);
+      expect(text).toMatch(/8[- ]second|8 seconds/i);
+      expect(text).toMatch(/Wildwood Persistence/i);
+      expect(text).toMatch(/Corrupted Blood immunity/i);
+
+      const sr = searchKnowledge("bleed 30% 8s");
+      expect(sr.results[0]?.id).toBe("bleed-ailment-scaling");
+    });
+
+    it("updates Poison to 4s + Necrotic Poison, Exposure to -30%, Ignite 5s, Arcane Surge 8s, Withered DoT, Volatility removed, and Core Atlas 75 points", () => {
+      const poison = explainMechanic("poison 4s necrotic poison gas cloud");
+      expect(poison.matched?.id).toBe("ailments-exposure-atlas-1-0");
+      const poisonText = joinedText(poison);
+      expect(poisonText).toMatch(/Poison 4 seconds/i);
+      expect(poisonText).toMatch(/Necrotic Poison/i);
+      expect(poisonText).toMatch(/Ignite 5 seconds/i);
+      expect(poisonText).toMatch(/Arcane Surge lasts 8 seconds/i);
+      expect(poisonText).toMatch(/Withered inflicts 5% increased Damage over Time taken/i);
+      expect(poisonText).toMatch(/Volatility has been removed/i);
+
+      const exposure = explainMechanic("exposure -30% elemental resistance");
+      expect(exposure.matched?.id).toBe("ailments-exposure-atlas-1-0");
+      expect(joinedText(exposure)).toMatch(/-30%/);
+
+      const atlas = explainMechanic("core atlas 75 points pinnacle boss fail on death");
+      expect(atlas.matched?.id).toBe("ailments-exposure-atlas-1-0");
+      const atlasText = joinedText(atlas);
+      expect(atlasText).toMatch(/75 total points/i);
+      expect(atlasText).toMatch(/3 Atlas points/i);
+      expect(atlasText).toMatch(/fail on death/i);
+
+      expect(searchKnowledge("Core Atlas 75 points").results[0]?.id).toBe("ailments-exposure-atlas-1-0");
+    });
+
+    it("explains Spell Gem level prefix flip (+3/+4 wand, +4/+5 staff, +1 focus), more spell damage, and Sinistral vs Dextral omens", () => {
+      const res = explainMechanic("spell gem level prefix flip wand staff focus sinistral exaltation");
+      expect(res.matched?.id).toBe("spell-gem-levels-prefix-flip-1-0");
+      const text = joinedText(res);
+      expect(text).toMatch(/PREFIXES instead of SUFFIXES/i);
+      expect(text).toMatch(/Staves up to \+4 to all Spell Gems.*?\+5 to specific/i);
+      expect(text).toMatch(/Wands up to \+3 to all Spell Gems.*?\+4 to specific/i);
+      expect(text).toMatch(/Foci \+1 to all Spell Gems/i);
+      expect(text).toMatch(/MORE damage/i);
+      expect(text).toMatch(/Omen of Sinistral Exaltation/i);
+      expect(text).toMatch(/NEVER Omen of Dextral Exaltation/i);
+
+      expect(searchKnowledge("wand +3 spell gems prefix").results[0]?.id).toBe("spell-gem-levels-prefix-flip-1-0");
+    });
+
+    it("explains 50% Quality cap, Essence of the Breach fractured quality, Alloys, and Fluxes", () => {
+      const quality = explainMechanic("quality cap 50% essence of the breach");
+      expect(quality.matched?.id).toBe("alloys-fluxes-quality-breach-1-0");
+      const qText = joinedText(quality);
+      expect(qText).toMatch(/50%/);
+      expect(qText).toMatch(/\+20% to Maximum Quality as a Fractured Modifier/i);
+
+      const alloys = explainMechanic("celestial alloy swift alloy chilling flux void flux");
+      expect(alloys.matched?.id).toBe("alloys-fluxes-quality-breach-1-0");
+      const aText = joinedText(alloys);
+      expect(aText).toMatch(/Celestial Alloy grants 5–8% increased Critical Hit Chance/i);
+      expect(aText).toMatch(/Swift Alloy no longer grants/i);
+      expect(aText).toMatch(/Chilling Flux, Blazing Flux, Crackling Flux, and Void Flux/i);
+      expect(aText).toMatch(/Sinistral Crystallisation.*Alloys/i);
+
+      expect(searchKnowledge("Essence of the Breach 50% quality").results[0]?.id).toBe(
+        "alloys-fluxes-quality-breach-1-0",
+      );
+    });
+
+    it("explains Removed Ritual Omens and Amanamu's Void drop change", () => {
+      const res = explainMechanic("removed ritual omens chaotic rarity quantity monsters effectiveness amanamu");
+      expect(res.matched?.id).toBe("removed-ritual-omens-abyss-1-0");
+      const text = joinedText(res);
+      expect(text).toMatch(/Omen of Chaotic Rarity/i);
+      expect(text).toMatch(/Omen of Chaotic Quantity/i);
+      expect(text).toMatch(/Omen of Chaotic Monsters/i);
+      expect(text).toMatch(/Omen of Chaotic Effectiveness/i);
+      expect(text).toMatch(/Amanamu's Void Omens no longer have a 100% drop chance/i);
+
+      expect(searchKnowledge("Omen of Chaotic Rarity").results[0]?.id).toBe("removed-ritual-omens-abyss-1-0");
+    });
+
+    it("explains Jewel Crit Chance removal, Gloves Crit swap, Weapon local Crit, and Body Armour T1 Life", () => {
+      const jewel = explainMechanic("jewel critical hit chance removal against the darkness radius 63");
+      expect(jewel.matched?.id).toBe("crit-jewels-gloves-armour-overhaul-1-0");
+      const jText = joinedText(jewel);
+      expect(jText).toMatch(/Jewels can NO LONGER roll Critical Hit Chance/i);
+      expect(jText).toMatch(/Bleeding on Hit, Blind on Hit, Daze on Hit, Incision on Hit, or Poison Chance/i);
+      expect(jText).toMatch(/decreased by 30%/i);
+      expect(jText).toMatch(/\+6–8 Spirit/i);
+      expect(jText).toMatch(/63 Jewel Sockets/i);
+
+      const gloves = explainMechanic("gloves critical hit chance critical damage bonus body armour life 225-250");
+      expect(gloves.matched?.id).toBe("crit-jewels-gloves-armour-overhaul-1-0");
+      const gText = joinedText(gloves);
+      expect(gText).toMatch(/Gloves can now roll Critical Hit Chance and can NO LONGER roll Critical Damage Bonus/i);
+      expect(gText).toMatch(/57–66% at Tier 1/i);
+      expect(gText).toMatch(/\+225–250/i);
+
+      expect(searchKnowledge("Gloves Critical Damage Bonus removed").results[0]?.id).toBe(
+        "crit-jewels-gloves-armour-overhaul-1-0",
+      );
+    });
+
+    it("explains Shield 3-way split, Bladed Spear, Duelist/Shadow, and Acolyte of Chayula Herald of the Dreamer", () => {
+      const shield = explainMechanic("shield 3-way split tower shield crest shield targe parry");
+      expect(shield.matched?.id).toBe("shields-weapons-classes-1-0");
+      const text = joinedText(shield);
+      expect(text).toMatch(/Tower Shields, Crest Shields, and Targes/i);
+      expect(text).toMatch(/Targes grant Parry/i);
+      expect(text).toMatch(/Bladed Spear/i);
+      expect(text).toMatch(/Herald of the Dreamer/i);
+      expect(text).toMatch(/Undead tag/i);
+      expect(text).toMatch(/Ravenous Swarm/i);
+
+      expect(searchKnowledge("Targes Parry Crest Shields").results[0]?.id).toBe("shields-weapons-classes-1-0");
+    });
+
+    it("explains 1.0.0 Combat Debuffs (Corrupted Blood, Decay, Opening Blows, Critical Weakness, Armour Break, Impale, 6 Charms)", () => {
+      const res = explainMechanic("corrupted blood decay opening blows critical weakness armour break impale 6 charms");
+      expect(res.matched?.id).toBe("combat-debuffs-charms-spirits-1-0");
+      const text = joinedText(res);
+      expect(text).toMatch(/Corrupted Blood Rework/i);
+      expect(text).toMatch(/65% \(Normal\), 80% \(Magic\), 90% \(Rare\), or 95% \(Unique\)/i);
+      expect(text).toMatch(/\+1% to Total Critical Hit Chance/i);
+      expect(text).toMatch(/15s \(was 12s\).*25%/i);
+      expect(text).toMatch(/Impale max stacks reduced to 20/i);
+      expect(text).toMatch(/Festering Wounds/i);
+      expect(text).toMatch(/Max Charm Slots raised to 6/i);
+    });
+
+    it("marks pre-launch Conquerors Forgemark/Bloodvial names as provisional alongside official Reforging", () => {
+      const res = explainMechanic("conquerors reforging treasury forgemark bloodvial");
+      expect(res.matched?.id).toBe("conquerors-1-0-factions-commanders-treasury");
+      const text = joinedText(res);
+      expect(text).toMatch(/reforges gear by replacing unwanted modifiers with locked random fractured modifiers/i);
+      expect(text).toMatch(/provisional/i);
+    });
+
+    it("resolves 1.0.0 Passive Skill Tree overhaul, crit/ailment/charge removals, 63 Jewel Sockets & new Keystones", () => {
+      const crit = explainMechanic("Passive tree crit chance");
+      expect(crit.matched?.id).toBe("passive-tree-keystones-1-0");
+      const critText = joinedText(crit);
+      expect(critText).toMatch(/almost all sources of increased Critical Hit Chance were removed/i);
+      expect(critText).toMatch(/63 Jewel Sockets/i);
+      expect(critText).toMatch(/\/reclaimjewels/i);
+
+      const arcane = explainMechanic("Arcane Archery");
+      expect(arcane.matched?.id).toBe("passive-tree-keystones-1-0");
+      expect(joinedText(arcane)).toMatch(/equip a Wand while wielding a Bow, 50% reduced bonuses/i);
+
+      const night = explainMechanic("Embrace the Night");
+      expect(night.matched?.id).toBe("passive-tree-keystones-1-0");
+      expect(joinedText(night)).toMatch(/Nightguard reserve shield/i);
+
+      expect(searchKnowledge("Arcane Archery").results[0]?.id).toBe("passive-tree-keystones-1-0");
+      expect(searchKnowledge("Embrace the Night").results[0]?.id).toBe("passive-tree-keystones-1-0");
+      expect(searchKnowledge("Passive tree crit chance").results[0]?.id).toBe("passive-tree-keystones-1-0");
+    });
+
+    it("resolves 1.0.0 Ascendancy reworks and nerfs (Blood Mage Gore Spike, Witch Hunter Sorcery Ward cap, Infernalist, Chayula, Martial Artist)", () => {
+      const goreSpike = explainMechanic("Gore Spike");
+      expect(goreSpike.matched?.id).toBe("ascendancy-reworks-1-0");
+      expect(joinedText(goreSpike)).toMatch(/Gore Spike has been removed/i);
+
+      const bloodMage = explainMechanic("Blood Mage 1.0");
+      expect(bloodMage.matched?.id).toBe("ascendancy-reworks-1-0");
+      const bmText = joinedText(bloodMage);
+      expect(bmText).toMatch(/Exsanguinate/i);
+      expect(bmText).toMatch(/Blood Reservoir/i);
+      expect(bmText).toMatch(/Dominion of Blood/i);
+
+      const sorceryWard = explainMechanic("Sorcery Ward cap");
+      expect(sorceryWard.matched?.id).toBe("ascendancy-reworks-1-0");
+      expect(joinedText(sorceryWard)).toMatch(/capped at 5,000 \(down from 32,000\)/i);
+
+      expect(searchKnowledge("Gore Spike").results[0]?.id).toBe("ascendancy-reworks-1-0");
+      expect(searchKnowledge("Blood Mage 1.0").results[0]?.id).toBe("ascendancy-reworks-1-0");
+      expect(searchKnowledge("Sorcery Ward cap").results[0]?.id).toBe("ascendancy-reworks-1-0");
+    });
+
+    it("resolves 1.0.0 Forgemaster's Bench, Hooded One gem reshaping, Totem skill costs & Poison cloud ignite changes", () => {
+      const forgemaster = explainMechanic("Forgemaster's Bench");
+      expect(forgemaster.matched?.id).toBe("skills-totems-minions-qol-1-0");
+      expect(joinedText(forgemaster)).toMatch(/Reforging Bench has been renamed to Forgemaster's Bench/i);
+
+      const reforging = explainMechanic("Reforging Bench");
+      expect(reforging.matched?.id).toBe("skills-totems-minions-qol-1-0");
+
+      const hoodedOne = explainMechanic("Hooded One reshape gem");
+      expect(hoodedOne.matched?.id).toBe("skills-totems-minions-qol-1-0");
+      expect(joinedText(hoodedOne)).toMatch(/reshape Skill and Support Gems in exchange for Gold/i);
+
+      const totem = explainMechanic("Totem skill cost");
+      expect(totem.matched?.id).toBe("skills-totems-minions-qol-1-0");
+      expect(joinedText(totem)).toMatch(/spend the cost of skills used by Totems/i);
+
+      const poisonCloud = explainMechanic("Poison cloud ignite detonation");
+      expect(poisonCloud.matched?.id).toBe("skills-totems-minions-qol-1-0");
+      expect(joinedText(poisonCloud)).toMatch(/Poison clouds no longer detonate when touching Ignited enemies/i);
+
+      expect(searchKnowledge("Forgemaster's Bench").results[0]?.id).toBe("skills-totems-minions-qol-1-0");
+      expect(searchKnowledge("Reforging Bench").results[0]?.id).toBe("skills-totems-minions-qol-1-0");
+      expect(searchKnowledge("Hooded One reshape gem").results[0]?.id).toBe("skills-totems-minions-qol-1-0");
+      expect(searchKnowledge("Totem skill cost").results[0]?.id).toBe("skills-totems-minions-qol-1-0");
+      expect(searchKnowledge("Poison cloud ignite detonation").results[0]?.id).toBe("skills-totems-minions-qol-1-0");
+    });
+
+    it("resolves 1.0.0 Unique nerfs, reworks & renames (Sacred Flame, Melting Maelstrom, Beetlebite, Pledge of Absolution) and Rite of Passage", () => {
+      for (const query of ["Sacred Flame", "Melting Maelstrom", "Beetlebite", "Pledge of Absolution"]) {
+        const res = explainMechanic(query);
+        expect(res.matched?.id, `explainMechanic("${query}")`).toBe("unique-items-1-0");
+      }
+
+      const sacredText = joinedText(explainMechanic("Sacred Flame"));
+      expect(sacredText).toMatch(/50% reduced Spirit/i);
+      expect(sacredText).toMatch(/Alpha's Howl.*60 Spirit/i);
+      expect(sacredText).toMatch(/Melting Maelstrom.*1 active/i);
+      expect(sacredText).toMatch(/Beetlebite.*Act 2/i);
+      expect(sacredText).toMatch(/Aerisvane's Wings -> Pledge of Absolution/i);
+
+      const rite = explainMechanic("Rite of Passage");
+      expect(rite.matched?.id).toBe("combat-debuffs-charms-spirits-1-0");
+      expect(joinedText(rite)).toMatch(/Rite of the Passage/i);
+
+      const molten = explainMechanic("Molten Forge Blood Rage");
+      expect(molten.matched?.id).toBe("shields-weapons-classes-1-0");
+      expect(joinedText(molten)).toMatch(/Molten Forge/i);
+      expect(joinedText(molten)).toMatch(/Blood Rage/i);
+      expect(joinedText(molten)).toMatch(/Spirits of Solerai/i);
+      expect(joinedText(molten)).toMatch(/Soul Extraction/i);
+    });
+  });
+
+  describe("confidence threshold & coverage gap detection", () => {
+    it("returns matched: null with note and coverage_gap for unknown uniques or unrelated topics", () => {
+      const unknownQueries = [
+        "Mageblood utility flask enchantment",
+        "Astramentis unique amulet attributes",
+        "Heist blueprints and Rogue Markers",
+        "UnknownUniqueXYZ with damage",
+        "   ",
+      ];
+
+      for (const q of unknownQueries) {
+        const res = explainMechanic(q);
+        expect(res.matched, `expected null match for "${q}"`).toBeNull();
+        expect(res.matches).toEqual([]);
+        expect(res.related).toEqual([]);
+        expect(res.note).toBeTruthy();
+        expect(res.coverage_gap).toBeTruthy();
+
+        if (q.trim()) {
+          const sr = searchKnowledge(q);
+          expect(sr.results, `expected empty searchKnowledge for "${q}"`).toEqual([]);
+          expect(sr.coverage_gap).toBeTruthy();
+        }
+      }
+    });
+
+    it("reports partial coverage gaps in compound queries while returning matched sub-queries", () => {
+      const res = explainMechanic("Kalandra's Touch reflect; Mageblood utility flask enchantment");
+      expect(res.matched?.id).toBe("kalandras-touch-ring-reflection");
+      expect(res.matches.map((m) => m.id)).toEqual(["kalandras-touch-ring-reflection"]);
+      expect(res.subqueries).toEqual([
+        expect.objectContaining({
+          query: "Kalandra's Touch reflect",
+          matched_id: "kalandras-touch-ring-reflection",
+        }),
+        expect.objectContaining({
+          query: "Mageblood utility flask enchantment",
+          matched_id: null,
+        }),
+      ]);
+      expect(res.note).toContain("Mageblood utility flask enchantment");
+      expect(res.coverage_gap).toContain("Mageblood utility flask enchantment");
+    });
+  });
+
+  describe("specificity, ranking & backward compatibility", () => {
+    it("ranks canonical single-topic mechanics accurately", () => {
+      expect(explainMechanic("block cap glancing blows deflection").matched?.id).toBe("block-glancing-deflection");
+      expect(explainMechanic("Does Chaos damage bypass Energy Shield in PoE2?").matched?.id).toBe("energy-shield-chaos-ci");
+      expect(explainMechanic("CI").matched?.id).toBe("energy-shield-chaos-ci");
+      expect(explainMechanic("scouring alteration crafting bench").matched?.id).toBe("crafting-removed-levers-tiers");
+      expect(explainMechanic("quality multiplicative").matched?.id).toBe("damage-conversion-quality-lineage");
+      expect(explainMechanic("omen of light").matched?.id).toBe("desecrate-fracture-omen-of-light");
+      expect(explainMechanic("putrefaction").matched?.id).toBe("putrefaction-and-ilvl-breakpoints");
+      expect(explainMechanic("sanctification recombinator").matched?.id).toBe("sanctification-recombinator-exceptional-bases");
+      expect(explainMechanic("forgemark bloodvial commanders").matched?.id).toBe("conquerors-1-0-factions-commanders-treasury");
+      expect(explainMechanic("Why did Whittling highlight my +3 Projectile Skills instead of junk?").matched?.id).toBe(
+        "whittling-crystallisation-catalysing-omens",
+      );
+    });
+
+    it("preserves category listing when searchKnowledge is called with an empty query", () => {
+      const crafting = searchKnowledge("", { category: "crafting", limit: 10 });
+      expect(crafting.results.length).toBeGreaterThanOrEqual(4);
+      expect(crafting.results.every((e) => e.category === "crafting")).toBe(true);
+    });
+  });
+
+  describe("glossary compliance", () => {
+    it("keeps every POE2_MECHANICS_1_0 entry free of banned copy phrasings", () => {
+      for (const entry of POE2_MECHANICS_1_0) {
+        const text = [entry.topic, entry.summary, ...entry.rules, ...entry.poe1Traps].join("\n");
+        const check = checkPoe2Copy(text);
+        expect(check.issues, `Glossary violation in ${entry.id}: ${JSON.stringify(check.issues)}`).toEqual([]);
+      }
+    });
+
+    it("allows Omen of Catalysing Exaltation in checkPoe2Copy", () => {
+      const res = checkPoe2Copy("Use Omen of Catalysing Exaltation with Omen of Dextral Exaltation and a Perfect Exalted Orb.");
+      expect(res.ok).toBe(true);
+      expect(res.issues).toEqual([]);
+    });
+  });
+});

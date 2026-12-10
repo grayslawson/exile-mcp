@@ -7,6 +7,7 @@ import {
   buildTrade2ExchangeUrl,
   buildTrade2SearchUrl,
   checkPoe2Copy,
+  compilePoe2Regex,
   computeAscendancyTrend,
   computeCraftOdds,
   computeDistribution,
@@ -30,6 +31,7 @@ import {
   solveJointUpgrades,
   type LadderChar,
 } from "./index.js";
+import { parseCliArgs } from "./mcp/cli.js";
 
 describe("exile-mcp standalone suite", () => {
   it("resolves bundled PoE2 1.0 mod pools for bases, classes, and singular fallbacks", () => {
@@ -378,11 +380,77 @@ describe("exile-mcp standalone suite", () => {
     expect(good.issues).toEqual([]);
   });
 
-  it("passes all 25 built-in conformance checks in runExileMcpEval()", () => {
+  it("passes all 31 built-in conformance checks in runExileMcpEval()", () => {
     const report = runExileMcpEval();
-    expect(report.total).toBe(25);
+    expect(report.total).toBe(31);
     expect(report.failed).toBe(0);
-    expect(report.passed).toBe(25);
+    expect(report.passed).toBe(31);
     expect(report.results.every((r) => r.pass)).toBe(true);
+  });
+
+  it("does not swallow positional args after boolean CLI flags in parseCliArgs", () => {
+    const craft = parseCliArgs(["craft", "next", "--ssf", "@item.txt"]);
+    expect(craft.flags.get("ssf")).toBe(true);
+    expect(craft.positionals).toEqual(["craft", "next", "@item.txt"]);
+
+    const guides = parseCliArgs(["guides", "search", "--offline", "--pob-only", "Spark"]);
+    expect(guides.flags.get("offline")).toBe(true);
+    expect(guides.flags.get("pob-only")).toBe(true);
+    expect(guides.positionals).toEqual(["guides", "search", "Spark"]);
+
+    const builds = parseCliArgs(["builds", "import", "--no-save", "--dry-run", "build.zip"]);
+    expect(builds.flags.get("no-save")).toBe(true);
+    expect(builds.flags.get("dry-run")).toBe(true);
+    expect(builds.positionals).toEqual(["builds", "import", "build.zip"]);
+
+    const valueFlag = parseCliArgs(["craft", "odds", "--base", "Breach Ring", "--essences", "Rings"]);
+    expect(valueFlag.flags.get("base")).toBe("Breach Ring");
+    expect(valueFlag.flags.get("essences")).toBe(true);
+    expect(valueFlag.positionals).toEqual(["craft", "odds", "Rings"]);
+  });
+
+  it("compiles exact Waystone numeric threshold regexes matching explicit mods and headers", () => {
+    const res = compilePoe2Regex({
+      domain: "waystone",
+      avoid_hazards: true,
+      archetypes: ["es_ci"],
+      max_chars: 250,
+      min_pack_size: 25,
+      min_item_rarity: 60,
+    });
+    expect(res.omitted_clauses).toEqual([]);
+    const packClause = res.clauses.find((c) => c.label === "Pack Size >= 25%");
+    const rarityClause = res.clauses.find((c) => c.label === "Item Rarity >= 60%");
+    expect(packClause).toBeDefined();
+    expect(rarityClause).toBeDefined();
+
+    const packRe = new RegExp(packClause!.formatted.slice(1, -1), "i");
+    expect(packRe.test("25% increased Monster Pack Size")).toBe(true);
+    expect(packRe.test("210% increased Monster Pack Size")).toBe(true);
+    expect(packRe.test("Monster Pack Size: +25%")).toBe(true);
+    expect(packRe.test("24% increased Monster Pack Size")).toBe(false);
+    expect(packRe.test("20% increased Monster Pack Size")).toBe(false);
+
+    const rarityRe = new RegExp(rarityClause!.formatted.slice(1, -1), "i");
+    expect(rarityRe.test("60% increased Rarity of Items found in this Area")).toBe(true);
+    expect(rarityRe.test("120% increased Rarity of Items found in this Area")).toBe(true);
+    expect(rarityRe.test("Item Rarity: +60%")).toBe(true);
+    expect(rarityRe.test("59% increased Rarity of Items found in this Area")).toBe(false);
+
+    const waystoneRes = compilePoe2Regex({
+      domain: "waystone",
+      avoid_hazards: false,
+      max_chars: 250,
+      min_waystone_drop: 150,
+    });
+    const dropClause = waystoneRes.clauses.find((c) => c.label === "Waystone Drop >= 150%");
+    expect(dropClause).toBeDefined();
+    const dropRe = new RegExp(dropClause!.formatted.slice(1, -1), "i");
+    expect(dropRe.test("150% increased Waystones found in this Area")).toBe(true);
+    expect(dropRe.test("250% increased Waystones found in this Area")).toBe(true);
+    expect(dropRe.test("1050% increased Waystones found in this Area")).toBe(true);
+    expect(dropRe.test("Waystone Drop Chance: +150%")).toBe(true);
+    expect(dropRe.test("149% increased Waystones found in this Area")).toBe(false);
+    expect(dropRe.test("100% increased Waystones found in this Area")).toBe(false);
   });
 });

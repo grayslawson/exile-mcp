@@ -12,20 +12,25 @@ Before stating any PoE2 mechanic, crafting rule, or glossary term from memory, v
 - `exile-mcp://glossary`
 - `poe2_check_copy` on any guide, alert, or player-facing prose.
 
-## Top PoE1 Traps to Never Repeat
+## Top PoE1 & Pre-1.0 Traps to Never Repeat
 
-| Topic | PoE1 (WRONG in PoE2) | PoE2 1.0 (AUTHORITATIVE) |
+| Topic | PoE1 / Pre-1.0 (WRONG in PoE2 1.0.0) | PoE2 1.0.0 (AUTHORITATIVE) |
 |---|---|---|
 | Block Cap | 75% Attack / separate Spell Block | **50% default cap**, unified Attack + Spell Block |
-| Evasion Layer | Spell Suppression | **Deflection** (40% hit damage reduction) |
+| Evasion & Ward | Spell Suppression / 32,000 Sorcery Ward | **Deflection** (40% hit reduction); **Sorcery Ward capped at 5,000** |
 | Chaos vs ES | Chaos bypasses ES; CI still bleeds | Chaos hits deal **2x damage to ES**; **CI grants Bleed immunity** |
 | Mod Tiers | T1 = worst or variable | **T1 is ALWAYS best** |
-| Crafting Levers | Scouring, Alteration, Bench, Fossils, Harvest | **Removed**. Use Greater/Perfect orbs, Essences, Omens, Desecration |
+| Crafting Levers | Scouring, Alteration, Bench, Fossils, Harvest, Homogenising, Chaotic Ritual Omens | **Removed** (`Omen of Chaotic Rarity/Quantity/Monsters/Effectiveness` unobtainable). Use Greater/Perfect orbs, Essences, Alloys (`Crystallisation` applies), non-duplicating Fluxes, Omens, Desecration |
+| Fracturing Orb | 3-mod + unrevealed Desecrate 1-in-3 trick | Requires **4+ fracturable (non-Desecrated) mods** (25% at 4; Desecrated mods cannot fracture). Use `Omen of Light` to clear Desecrated mods; Castle Treasury Reforging locks random fractured mods |
+| Spell Gem Levels | Suffixes; Wands +4/+5, Staves +6/+7, Foci +2 | **Prefixes** (`Omen of Sinistral Exaltation`, not Dextral); **Staves +4/+5, Wands +3/+4, Foci +1**; spell/ele prefixes grant **more** damage |
+| Item Quality | Additive or 40% hard cap | **Multiplicative (MORE)** local bonus; **50% hard cap** (`Essence of the Breach` adds fractured `+20% max quality`) |
 | Damage Conversion | Double-dips pre-conversion % increased | **Single-step**: scales ONLY with final damage type |
-| Item Quality | Additive with local % increased | **Multiplicative (MORE)** local weapon/armour bonus |
-| Support Gems | Unlimited duplicates across skills | **1 copy per character** (except Gemling Legionnaire) |
-| Exposure / Atlas | -10% Exposure / 132-pt Atlas | **-30% base Exposure** / **75-pt Core Atlas** |
-| Classes / Bases | 7 classes / EA "Expert ..." bases | **10 classes, 27 ascendancies**; no "Expert ..." prefixes |
+| Ailments & Withered | Bleed 15%/5s, Poison 2s, Ignite 4s, Exposure -10%/-20%, Withered Chaos-only | **Bleed 30% pre-mitigation phys / 8s on Monsters**; **Poison 4s** (+ Necrotic Poison); **Ignite 5s**; **Exposure -30%**; **Withered = 5% inc DoT taken** |
+| Volatility & Charms | Volatility buff / 3 Charm slots | **Volatility removed**; max **6 Charm slots** |
+| Crit, Gloves & Jewels | Weapon flat `+%` Crit; Gloves Crit Dmg; Jewel Crit/Bleed/Poison/Blind/Daze/Incision | Weapon local **`% increased Crit Chance`**; **Gloves gained Crit Chance / lost Crit Damage Bonus**; **Jewels lost Crit Chance, Bleed/Poison/Blind/Daze/Incision** |
+| Support Gems & QoL | Duplicate supports / Reforging Bench | **1 copy per character** (except Gemling); **`Forgemaster's Bench`**; **Hooded One** reshapes uncut-craftable gems for Gold |
+| Shields & Weapons | Unified Shields / `Sword Spear` / `Expert ...` | **Tower Shields, Crest Shields, Targes** (Targes grant Parry; Bucklers still count as Shields); **`Bladed Spear`**; no `"Expert ..."` prefixes |
+| Atlas & Classes | 132-pt Atlas / 6-pt Pinnacle Bosses / 7 classes | **75-pt Core Atlas**; **3 pts per League Pinnacle Boss** (Expedition unchanged); **10 classes, 27 ascendancies** (Duelist & Shadow added) |
 
 ## Player-Natural Glossary Rules
 

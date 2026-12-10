@@ -1,65 +1,734 @@
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
 import type { MechanicEntry } from "../types.js";
 
-function scoreEntry(entry: MechanicEntry, terms: string[]): number {
-  const hay = [
-    entry.topic,
-    entry.category,
-    entry.summary,
-    ...entry.rules,
-    ...entry.poe1Traps,
-    ...entry.keywords,
-  ]
-    .join(" ")
-    .toLowerCase();
+const STOPWORDS = new Set([
+  "a",
+  "about",
+  "all",
+  "an",
+  "and",
+  "any",
+  "are",
+  "as",
+  "at",
+  "be",
+  "by",
+  "can",
+  "do",
+  "does",
+  "explain",
+  "for",
+  "from",
+  "get",
+  "has",
+  "have",
+  "help",
+  "how",
+  "if",
+  "in",
+  "info",
+  "into",
+  "is",
+  "it",
+  "its",
+  "just",
+  "may",
+  "me",
+  "my",
+  "not",
+  "of",
+  "on",
+  "or",
+  "per",
+  "please",
+  "so",
+  "tell",
+  "than",
+  "that",
+  "the",
+  "their",
+  "them",
+  "then",
+  "there",
+  "these",
+  "they",
+  "this",
+  "to",
+  "use",
+  "using",
+  "vs",
+  "was",
+  "what",
+  "when",
+  "where",
+  "which",
+  "who",
+  "why",
+  "will",
+  "with",
+  "without",
+  "work",
+  "works",
+  "would",
+  "you",
+  "your",
+]);
 
-  let score = 0;
-  for (const t of terms) {
-    if (entry.keywords.some((k) => k.toLowerCase() === t)) score += 6;
-    else if (entry.topic.toLowerCase().includes(t)) score += 4;
-    else if (hay.includes(t)) score += 1;
-  }
-  return score;
+const TOKEN_ALIASES: Record<string, string> = {
+  crystallization: "crystallisation",
+  catalyzing: "catalysing",
+  homogenizing: "homogenising",
+  armor: "armour",
+  armors: "armour",
+  armours: "armour",
+  scepter: "sceptre",
+  scepters: "sceptre",
+  sceptres: "sceptre",
+  defense: "defence",
+  defenses: "defence",
+  defences: "defence",
+  offhand: "off-hand",
+  kalandras: "kalandra",
+  annulment: "annul",
+  annuls: "annul",
+  annulled: "annul",
+  bleeding: "bleed",
+  bleeds: "bleed",
+  reflects: "reflect",
+  reflected: "reflect",
+  reflection: "reflect",
+  reflecting: "reflect",
+  fracturing: "fracture",
+  fractured: "fracture",
+  fractures: "fracture",
+  desecrating: "desecrate",
+  desecrated: "desecrate",
+  desecration: "desecrate",
+  sanctified: "sanctification",
+  sanctify: "sanctification",
+  recombine: "recombinator",
+  recombinators: "recombinator",
+  recombining: "recombinator",
+  exalts: "exalt",
+  exalted: "exalt",
+  exalting: "exalt",
+  divines: "divine",
+  divs: "div",
+  mods: "mod",
+  modifier: "mod",
+  modifiers: "mod",
+};
+
+function normalizeRaw(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[’']/g, "'")
+    .replace(/[–—]/g, "-")
+    .replace(/'s\b/g, "")
+    .replace(/'/g, "");
 }
 
-export function explainMechanic(topic: string): {
+function normalizePhrase(raw: string): string {
+  return normalizeRaw(raw)
+    .replace(/[^a-z0-9%+-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function tokenize(raw: string, opts: { splitHyphens?: boolean } = {}): string[] {
+  const norm = normalizeRaw(raw);
+  const pattern = opts.splitHyphens
+    ? /[a-z0-9]+(?:[.%+][a-z0-9]+)*|[+-]\d+%?|\d+%/g
+    : /[a-z0-9]+(?:[.%+-][a-z0-9]+)*|[+-]\d+%?|\d+%/g;
+  const matches = norm.match(pattern) ?? [];
+  return matches.filter((t) => t.length >= 2);
+}
+
+function stemToken(token: string): string {
+  const aliased = TOKEN_ALIASES[token];
+  if (aliased) return aliased;
+  if (token.length <= 3) return token;
+  if (token.endsWith("ies") && token.length >= 5) {
+    return `${token.slice(0, -3)}y`;
+  }
+  if (token.endsWith("ing") && token.length >= 6) {
+    return token.slice(0, -3);
+  }
+  if (token.endsWith("ed") && token.length >= 5) {
+    return token.slice(0, -2);
+  }
+  if (/(?:ss|sh|ch|x)es$/.test(token) && token.length >= 5) {
+    return token.slice(0, -2);
+  }
+  if (
+    token.endsWith("s") &&
+    token.length >= 4 &&
+    !/(?:ss|us|is|os|as)$/.test(token)
+  ) {
+    return token.slice(0, -1);
+  }
+  return token;
+}
+
+function toTokenAndStemSets(tokens: string[]): { exact: Set<string>; stems: Set<string> } {
+  const exact = new Set<string>();
+  const stems = new Set<string>();
+  for (const t of tokens) {
+    exact.add(t);
+    stems.add(stemToken(t));
+  }
+  return { exact, stems };
+}
+
+interface IndexedEntry {
+  entry: MechanicEntry;
+  idExact: Set<string>;
+  idStems: Set<string>;
+  topicExact: Set<string>;
+  topicStems: Set<string>;
+  keywordSingleExact: Set<string>;
+  keywordSingleStems: Set<string>;
+  keywordPartExact: Set<string>;
+  keywordPartStems: Set<string>;
+  multiWordKeywords: Array<{ phrase: string; contentStems: string[] }>;
+  categoryExact: Set<string>;
+  categoryStems: Set<string>;
+  summaryExact: Set<string>;
+  summaryStems: Set<string>;
+  bodyExact: Set<string>;
+  bodyStems: Set<string>;
+  allStems: Set<string>;
+}
+
+const INDEXED_ENTRIES: IndexedEntry[] = POE2_MECHANICS_1_0.map((entry) => {
+  const idTokens = [
+    ...tokenize(entry.id, { splitHyphens: true }),
+    ...tokenize(entry.id, { splitHyphens: false }),
+  ];
+  const idSets = toTokenAndStemSets(idTokens);
+  const topicSets = toTokenAndStemSets(tokenize(entry.topic));
+  const categorySets = toTokenAndStemSets(tokenize(entry.category));
+  const summarySets = toTokenAndStemSets(tokenize(entry.summary));
+  const bodySets = toTokenAndStemSets(tokenize([...entry.rules, ...entry.poe1Traps].join(" ")));
+
+  const keywordSingleExact = new Set<string>();
+  const keywordSingleStems = new Set<string>();
+  const keywordPartExact = new Set<string>();
+  const keywordPartStems = new Set<string>();
+  const multiWordKeywords: Array<{ phrase: string; contentStems: string[] }> = [];
+
+  for (const kw of entry.keywords) {
+    const kwTokens = tokenize(kw);
+    if (kwTokens.length === 1) {
+      const only = kwTokens[0]!;
+      keywordSingleExact.add(only);
+      keywordSingleStems.add(stemToken(only));
+    } else if (kwTokens.length > 1) {
+      const phrase = normalizePhrase(kw);
+      const contentStems = kwTokens
+        .filter((t) => !STOPWORDS.has(t))
+        .map((t) => stemToken(t));
+      if (phrase) {
+        multiWordKeywords.push({ phrase, contentStems });
+      }
+      for (const part of kwTokens) {
+        if (STOPWORDS.has(part)) continue;
+        keywordPartExact.add(part);
+        keywordPartStems.add(stemToken(part));
+      }
+    }
+  }
+
+  const allStems = new Set<string>([
+    ...idSets.stems,
+    ...topicSets.stems,
+    ...keywordSingleStems,
+    ...keywordPartStems,
+    ...categorySets.stems,
+    ...summarySets.stems,
+    ...bodySets.stems,
+  ]);
+
+  return {
+    entry,
+    idExact: idSets.exact,
+    idStems: idSets.stems,
+    topicExact: topicSets.exact,
+    topicStems: topicSets.stems,
+    keywordSingleExact,
+    keywordSingleStems,
+    keywordPartExact,
+    keywordPartStems,
+    multiWordKeywords,
+    categoryExact: categorySets.exact,
+    categoryStems: categorySets.stems,
+    summaryExact: summarySets.exact,
+    summaryStems: summarySets.stems,
+    bodyExact: bodySets.exact,
+    bodyStems: bodySets.stems,
+    allStems,
+  };
+});
+
+const DOC_COUNT = INDEXED_ENTRIES.length;
+const STEM_DF = new Map<string, number>();
+for (const idx of INDEXED_ENTRIES) {
+  for (const s of idx.allStems) {
+    STEM_DF.set(s, (STEM_DF.get(s) ?? 0) + 1);
+  }
+}
+
+const OOV_IDF = Math.log((DOC_COUNT + 1) / 0.5);
+
+function stemIdf(stem: string): number {
+  const df = STEM_DF.get(stem);
+  if (!df) return OOV_IDF;
+  return Math.max(0.25, Math.log((DOC_COUNT + 1) / (df + 0.5)));
+}
+
+interface ScoredMatch {
+  entry: MechanicEntry;
+  rawScore: number;
+  finalScore: number;
+  idfCoverage: number;
+  strongMatchedQueryIdf: number;
+  matchedTokenCount: number;
+  hasStrongMatch: boolean;
+  hasPhraseMatch: boolean;
+}
+
+const MIN_EXPLAIN_SCORE = 5.0;
+const MIN_EXPLAIN_COVERAGE = 0.28;
+const MIN_EXPLAIN_BODY_ONLY_SCORE = 6.5;
+
+const MIN_SEARCH_SCORE = 3.5;
+const MIN_SEARCH_COVERAGE = 0.22;
+const MIN_SEARCH_BODY_ONLY_SCORE = 5.0;
+
+function extractQueryTokens(clause: string): string[] {
+  const raw = tokenize(clause).filter((t) => !STOPWORDS.has(t));
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const t of raw) {
+    const key = stemToken(t);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(t);
+  }
+  return out;
+}
+
+function scoreIndexedEntry(idx: IndexedEntry, clause: string, queryTokens: string[]): ScoredMatch {
+  if (queryTokens.length === 0) {
+    return {
+      entry: idx.entry,
+      rawScore: 0,
+      finalScore: 0,
+      idfCoverage: 0,
+      strongMatchedQueryIdf: 0,
+      matchedTokenCount: 0,
+      hasStrongMatch: false,
+      hasPhraseMatch: false,
+    };
+  }
+
+  const queryPhrase = normalizePhrase(clause);
+  const paddedQueryPhrase = ` ${queryPhrase} `;
+
+  let rawScore = 0;
+  let totalQueryIdf = 0;
+  let matchedQueryIdf = 0;
+  let strongMatchedQueryIdf = 0;
+  let matchedTokenCount = 0;
+  let hasStrongMatch = false;
+  let hasPhraseMatch = false;
+
+  // Direct entry id match
+  const spacedId = idx.entry.id.replace(/-/g, " ");
+  if (
+    paddedQueryPhrase.includes(` ${idx.entry.id} `) ||
+    paddedQueryPhrase.includes(` ${spacedId} `)
+  ) {
+    rawScore += 15;
+    hasStrongMatch = true;
+    hasPhraseMatch = true;
+  }
+
+  // Exact multi-word keyword phrase matches (e.g. "omen of whittling", "kalandra touch", "block cap")
+  for (const kw of idx.multiWordKeywords) {
+    if (paddedQueryPhrase.includes(` ${kw.phrase} `)) {
+      const phraseIdfSum = kw.contentStems.reduce((acc, s) => acc + stemIdf(s), 0);
+      rawScore += 4.5 * Math.max(1, phraseIdfSum);
+      hasStrongMatch = true;
+      hasPhraseMatch = true;
+    }
+  }
+
+  // Per-token field-weighted + IDF scoring
+  for (const t of queryTokens) {
+    const s = stemToken(t);
+    const w = stemIdf(s);
+    totalQueryIdf += w;
+
+    let tokenScore = 0;
+    let tokenStrong = false;
+
+    if (idx.idExact.has(t)) {
+      tokenScore += 4.5 * w;
+      tokenStrong = true;
+    } else if (idx.idStems.has(s)) {
+      tokenScore += 3.6 * w;
+      tokenStrong = true;
+    }
+
+    if (idx.topicExact.has(t)) {
+      tokenScore += 4.0 * w;
+      tokenStrong = true;
+    } else if (idx.topicStems.has(s)) {
+      tokenScore += 3.2 * w;
+      tokenStrong = true;
+    }
+
+    if (idx.keywordSingleExact.has(t)) {
+      tokenScore += 4.5 * w;
+      tokenStrong = true;
+    } else if (idx.keywordSingleStems.has(s)) {
+      tokenScore += 3.4 * w;
+      tokenStrong = true;
+    } else if (idx.keywordPartExact.has(t)) {
+      tokenScore += 2.8 * w;
+      tokenStrong = true;
+    } else if (idx.keywordPartStems.has(s)) {
+      tokenScore += 2.2 * w;
+      tokenStrong = true;
+    }
+
+    if (idx.categoryExact.has(t) || idx.categoryStems.has(s)) {
+      tokenScore += 1.2 * w;
+    }
+
+    if (idx.summaryExact.has(t)) {
+      tokenScore += 0.9 * w;
+    } else if (idx.summaryStems.has(s)) {
+      tokenScore += 0.7 * w;
+    }
+
+    if (idx.bodyExact.has(t)) {
+      tokenScore += 0.4 * w;
+    } else if (idx.bodyStems.has(s)) {
+      tokenScore += 0.3 * w;
+    }
+
+    if (tokenScore > 0) {
+      rawScore += tokenScore;
+      matchedTokenCount += 1;
+      matchedQueryIdf += w;
+      if (tokenStrong) {
+        hasStrongMatch = true;
+        strongMatchedQueryIdf += w;
+      }
+    }
+  }
+
+  const idfCoverage = totalQueryIdf > 0 ? matchedQueryIdf / totalQueryIdf : 0;
+  const finalScore = Number((rawScore * (0.4 + 0.6 * idfCoverage)).toFixed(2));
+
+  return {
+    entry: idx.entry,
+    rawScore,
+    finalScore,
+    idfCoverage,
+    strongMatchedQueryIdf,
+    matchedTokenCount,
+    hasStrongMatch,
+    hasPhraseMatch,
+  };
+}
+
+function compareScoredMatches(a: ScoredMatch, b: ScoredMatch): number {
+  if (b.finalScore !== a.finalScore) return b.finalScore - a.finalScore;
+  if (b.strongMatchedQueryIdf !== a.strongMatchedQueryIdf) {
+    return b.strongMatchedQueryIdf - a.strongMatchedQueryIdf;
+  }
+  if (b.idfCoverage !== a.idfCoverage) return b.idfCoverage - a.idfCoverage;
+  return b.rawScore - a.rawScore;
+}
+
+function isConfidentExplainMatch(m: ScoredMatch): boolean {
+  if (m.finalScore < MIN_EXPLAIN_SCORE) return false;
+  if (!m.hasPhraseMatch && m.idfCoverage < MIN_EXPLAIN_COVERAGE) return false;
+  if (!m.hasStrongMatch && (m.matchedTokenCount < 2 || m.finalScore < MIN_EXPLAIN_BODY_ONLY_SCORE)) {
+    return false;
+  }
+  return true;
+}
+
+function isConfidentSearchMatch(m: ScoredMatch): boolean {
+  if (m.finalScore < MIN_SEARCH_SCORE) return false;
+  if (!m.hasPhraseMatch && m.idfCoverage < MIN_SEARCH_COVERAGE) return false;
+  if (!m.hasStrongMatch && (m.matchedTokenCount < 2 || m.finalScore < MIN_SEARCH_BODY_ONLY_SCORE)) {
+    return false;
+  }
+  return true;
+}
+
+function rankPoolForClause(pool: IndexedEntry[], clause: string): ScoredMatch[] {
+  const queryTokens = extractQueryTokens(clause);
+  if (queryTokens.length === 0) return [];
+  return pool
+    .map((idx) => scoreIndexedEntry(idx, clause, queryTokens))
+    .filter((m) => m.finalScore > 0)
+    .sort(compareScoredMatches);
+}
+
+function splitCompoundClauses(query: string): string[] {
+  const parts = query
+    .split(/[;\n]+|\s+\|\s+/)
+    .map((p) => p.trim())
+    .filter((p) => extractQueryTokens(p).length > 0);
+  return parts;
+}
+
+export interface SubqueryMatchSummary {
+  query: string;
+  matched_id: string | null;
+  topic: string | null;
+  score: number;
+}
+
+export interface ExplainMechanicResult {
   patch: string;
   query: string;
   matched: MechanicEntry | null;
+  matches: MechanicEntry[];
   related: Array<{ id: string; topic: string; summary: string }>;
-} {
-  const terms = topic
-    .toLowerCase()
-    .split(/[^a-z0-9%+-]+/)
-    .filter((t) => t.length >= 2);
-  const ranked = POE2_MECHANICS_1_0.map((entry) => ({ entry, score: scoreEntry(entry, terms) }))
-    .filter((x) => x.score > 0)
-    .sort((a, b) => b.score - a.score);
-
-  const matched = ranked[0]?.entry ?? null;
-  const related = ranked.slice(1, 4).map((x) => ({ id: x.entry.id, topic: x.entry.topic, summary: x.entry.summary }));
-  return { patch: "1.0.0", query: topic, matched, related };
+  subqueries?: SubqueryMatchSummary[];
+  note?: string;
+  coverage_gap?: string;
 }
 
-export function searchKnowledge(query: string, opts: { category?: string; limit?: number } = {}): {
+export function explainMechanic(topic: string): ExplainMechanicResult {
+  const clauses = splitCompoundClauses(topic);
+
+  if (clauses.length === 0) {
+    return {
+      patch: "1.0.0",
+      query: topic,
+      matched: null,
+      matches: [],
+      related: [],
+      note: "Empty or non-specific mechanics query. Provide a PoE2 1.0 mechanic, item, crafting lever, or ailment topic.",
+      coverage_gap: `Uncovered topic: ${topic.trim() || "(empty query)"}`,
+    };
+  }
+
+  // Compound / multi-question query separated by ';', newlines, or ' | '
+  if (clauses.length > 1) {
+    const subqueries: SubqueryMatchSummary[] = [];
+    const primaryMatches: MechanicEntry[] = [];
+    const primaryIds = new Set<string>();
+    const secondaryPool = new Map<string, ScoredMatch>();
+    const unmatchedClauses: string[] = [];
+
+    for (const clause of clauses) {
+      const ranked = rankPoolForClause(INDEXED_ENTRIES, clause);
+      const top = ranked[0];
+      if (top && isConfidentExplainMatch(top)) {
+        subqueries.push({
+          query: clause,
+          matched_id: top.entry.id,
+          topic: top.entry.topic,
+          score: top.finalScore,
+        });
+        if (!primaryIds.has(top.entry.id)) {
+          primaryIds.add(top.entry.id);
+          primaryMatches.push(top.entry);
+        }
+        for (const extra of ranked.slice(1, 3)) {
+          if (!isConfidentSearchMatch(extra)) continue;
+          const prev = secondaryPool.get(extra.entry.id);
+          if (!prev || extra.finalScore > prev.finalScore) {
+            secondaryPool.set(extra.entry.id, extra);
+          }
+        }
+      } else {
+        subqueries.push({
+          query: clause,
+          matched_id: null,
+          topic: null,
+          score: top?.finalScore ?? 0,
+        });
+        unmatchedClauses.push(clause);
+      }
+    }
+
+    const matched = primaryMatches[0] ?? null;
+    if (!matched) {
+      return {
+        patch: "1.0.0",
+        query: topic,
+        matched: null,
+        matches: [],
+        related: [],
+        subqueries,
+        note: `No confident match found in the PoE2 1.0 mechanics knowledge base for "${topic}". Verify against live PoE2 1.0 game data or patch notes instead of extrapolating from unrelated entries.`,
+        coverage_gap: `Uncovered topics: ${unmatchedClauses.join("; ")}`,
+      };
+    }
+
+    // Related includes the additional matched topics first, followed by top secondary matches
+    const relatedEntries: MechanicEntry[] = [...primaryMatches.slice(1)];
+    const relatedIds = new Set<string>([matched.id, ...relatedEntries.map((e) => e.id)]);
+    const extras = [...secondaryPool.values()].sort(compareScoredMatches);
+    for (const extra of extras) {
+      if (relatedEntries.length >= Math.max(3, primaryMatches.length - 1)) break;
+      if (relatedIds.has(extra.entry.id)) continue;
+      relatedIds.add(extra.entry.id);
+      relatedEntries.push(extra.entry);
+    }
+
+    const related = relatedEntries.map((e) => ({
+      id: e.id,
+      topic: e.topic,
+      summary: e.summary,
+    }));
+
+    const result: ExplainMechanicResult = {
+      patch: "1.0.0",
+      query: topic,
+      matched,
+      matches: primaryMatches,
+      related,
+      subqueries,
+    };
+
+    if (unmatchedClauses.length > 0) {
+      result.note = `Matched ${clauses.length - unmatchedClauses.length} of ${clauses.length} sub-queries. No verified PoE2 1.0 knowledge base entry covers: ${unmatchedClauses.map((c) => `"${c}"`).join(", ")}.`;
+      result.coverage_gap = `Uncovered sub-queries: ${unmatchedClauses.join("; ")}`;
+    }
+
+    return result;
+  }
+
+  // Single-topic query
+  const ranked = rankPoolForClause(INDEXED_ENTRIES, clauses[0]!);
+  const top = ranked[0];
+
+  if (!top || !isConfidentExplainMatch(top)) {
+    return {
+      patch: "1.0.0",
+      query: topic,
+      matched: null,
+      matches: [],
+      related: [],
+      note: `No confident match found in the PoE2 1.0 mechanics knowledge base for "${topic}". Verify against live PoE2 1.0 game data or patch notes instead of extrapolating from unrelated entries.`,
+      coverage_gap: `Uncovered topic: ${topic.trim()}`,
+    };
+  }
+
+  const related = ranked
+    .slice(1)
+    .filter((m) => isConfidentSearchMatch(m))
+    .slice(0, 3)
+    .map((x) => ({ id: x.entry.id, topic: x.entry.topic, summary: x.entry.summary }));
+
+  return {
+    patch: "1.0.0",
+    query: topic,
+    matched: top.entry,
+    matches: [top.entry],
+    related,
+  };
+}
+
+export function searchKnowledge(
+  query: string,
+  opts: { category?: string; limit?: number } = {},
+): {
   patch: string;
   query: string;
   results: MechanicEntry[];
+  note?: string;
+  coverage_gap?: string;
 } {
-  const terms = query
-    .toLowerCase()
-    .split(/[^a-z0-9%+-]+/)
-    .filter((t) => t.length >= 2);
+  const limit = opts.limit ?? 5;
   const pool = opts.category
-    ? POE2_MECHANICS_1_0.filter((e) => e.category.toLowerCase() === opts.category!.toLowerCase())
-    : POE2_MECHANICS_1_0;
+    ? INDEXED_ENTRIES.filter((idx) => idx.entry.category.toLowerCase() === opts.category!.toLowerCase())
+    : INDEXED_ENTRIES;
 
-  const ranked = pool
-    .map((entry) => ({ entry, score: terms.length ? scoreEntry(entry, terms) : 1 }))
-    .filter((x) => x.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, opts.limit ?? 5)
+  if (!query.trim()) {
+    return {
+      patch: "1.0.0",
+      query,
+      results: pool.slice(0, limit).map((idx) => idx.entry),
+    };
+  }
+
+  const clauses = splitCompoundClauses(query);
+  if (clauses.length === 0) {
+    return {
+      patch: "1.0.0",
+      query,
+      results: [],
+      note: `No searchable mechanics terms found in "${query}".`,
+      coverage_gap: `Uncovered query: ${query.trim()}`,
+    };
+  }
+
+  if (clauses.length > 1) {
+    const picked: MechanicEntry[] = [];
+    const seen = new Set<string>();
+    const remaining = new Map<string, ScoredMatch>();
+
+    for (const clause of clauses) {
+      const ranked = rankPoolForClause(pool, clause).filter(isConfidentSearchMatch);
+      const top = ranked[0];
+      if (top && !seen.has(top.entry.id)) {
+        seen.add(top.entry.id);
+        picked.push(top.entry);
+      }
+      for (const extra of ranked.slice(1)) {
+        const prev = remaining.get(extra.entry.id);
+        if (!prev || extra.finalScore > prev.finalScore) {
+          remaining.set(extra.entry.id, extra);
+        }
+      }
+    }
+
+    for (const extra of [...remaining.values()].sort(compareScoredMatches)) {
+      if (picked.length >= limit) break;
+      if (seen.has(extra.entry.id)) continue;
+      seen.add(extra.entry.id);
+      picked.push(extra.entry);
+    }
+
+    const trimmed = picked.slice(0, limit);
+    if (trimmed.length === 0) {
+      return {
+        patch: "1.0.0",
+        query,
+        results: [],
+        note: `No confident matches found in the PoE2 1.0 knowledge base for "${query}".`,
+        coverage_gap: `Uncovered query: ${query.trim()}`,
+      };
+    }
+    return { patch: "1.0.0", query, results: trimmed };
+  }
+
+  const ranked = rankPoolForClause(pool, clauses[0]!)
+    .filter(isConfidentSearchMatch)
+    .slice(0, limit)
     .map((x) => x.entry);
+
+  if (ranked.length === 0) {
+    return {
+      patch: "1.0.0",
+      query,
+      results: [],
+      note: `No confident matches found in the PoE2 1.0 knowledge base for "${query}".`,
+      coverage_gap: `Uncovered query: ${query.trim()}`,
+    };
+  }
 
   return { patch: "1.0.0", query, results: ranked };
 }

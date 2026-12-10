@@ -3,6 +3,8 @@ import { inflateSync } from "node:zlib";
 export interface PobSkillGroup {
   label: string;
   enabled: boolean;
+  slot?: string;
+  source?: string;
   gems: Array<{ name: string; level: number; quality: number; enabled: boolean; isSupport: boolean }>;
 }
 
@@ -12,6 +14,51 @@ export interface PobItemSlot {
   base: string;
   rarity: string;
   raw: string;
+  itemId?: string;
+  ilvl?: number;
+  quality?: number;
+  sockets?: number;
+  corrupted?: boolean;
+  twiceCorrupted?: boolean;
+  runes?: string[];
+  implicits?: string[];
+  explicits?: string[];
+  isSwap?: boolean;
+}
+
+export interface PobJewelSlot {
+  nodeId: number;
+  itemId: string;
+  name: string;
+  base: string;
+  rarity: string;
+  ilvl: number;
+  corrupted: boolean;
+  implicits: string[];
+  explicits: string[];
+  raw: string;
+}
+
+export type DominantDamageProfile =
+  | "bleed_dot"
+  | "ignite_dot"
+  | "poison_dot"
+  | "dot"
+  | "hit"
+  | "hybrid"
+  | "unknown";
+
+export interface PobDamageBreakdown {
+  primary_dps: number;
+  source_stat: string;
+  hit_dps: number;
+  bleed_dps: number;
+  ignite_dps: number;
+  poison_dps: number;
+  total_dot_dps: number;
+  dot_share_pct: number;
+  bleed_share_pct: number;
+  dominant_profile: DominantDamageProfile;
 }
 
 export interface ParsedPobBuild {
@@ -19,9 +66,25 @@ export interface ParsedPobBuild {
   ascendancy: string;
   level: number;
   mainSkill: string | null;
+  /** Index into skillGroups of the main skill's group (from PoB mainSocketGroup), if known. */
+  mainSkillGroup?: number | null;
   stats: Record<string, number>;
   config: Record<string, string | boolean | number>;
+  /** Default/placeholder config values from PoB's <Placeholder> elements (e.g. enemyLevel, enemyFireResist). */
+  configPlaceholders?: Record<string, string | boolean | number>;
   items: PobItemSlot[];
+  /** Slots present in the active ItemSet with itemId="0" (empty). */
+  emptySlots?: string[];
+  /** Socketed passive-tree jewels from the active <Spec><Sockets>. */
+  jewels?: PobJewelSlot[];
+  /** Whether the active <Items>/<ItemSet> has useSecondWeaponSet="true". */
+  useSecondWeaponSet?: boolean;
+  /** Active weapon set (`1` = primary Weapon 1/2, `2` = swap Weapon 1/2 Swap via useSecondWeaponSet="true"). */
+  activeWeaponSet?: 1 | 2;
+  /** Non-comment lines from PoB's <Input name="customMods" string="..."/> config, decoded for XML entities. */
+  customMods?: string[];
+  /** Numeric config overrides from active <ConfigSet><Input number="..."/> entries. */
+  configNumbers?: Record<string, number>;
   skillGroups: PobSkillGroup[];
   passiveNodeIds: number[];
 }
@@ -33,9 +96,281 @@ export function decodePobCodeToXml(codeOrXml: string): string {
   return inflateSync(Buffer.from(b64, "base64"), { maxOutputLength: 10 * 1024 * 1024 }).toString("utf8");
 }
 
+function decodeXmlEntities(s: string): string {
+  return s
+    .replace(/&apos;|&#39;/gi, "'")
+    .replace(/&quot;/gi, '"')
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&amp;/gi, "&");
+}
+
 function xmlAttr(tag: string, name: string): string | null {
   const m = tag.match(new RegExp(`\\b${name}="([^"]*)"`, "i"));
-  return m ? m[1]! : null;
+  return m ? decodeXmlEntities(m[1]!) : null;
+}
+
+/** Returns the first finite stat value for any of `keys` (including 0 or negative resistances). */
+export function pickStat(s: Record<string, number>, ...keys: string[]): number {
+  for (const k of keys) {
+    if (typeof s[k] === "number" && Number.isFinite(s[k])) return s[k]!;
+  }
+  return 0;
+}
+
+/** Picks the first strictly positive stat value (so FullDPS="0" never masks real CombinedDPS/TotalDPS). */
+export function pickPositiveStat(s: Record<string, number>, ...keys: string[]): number {
+  for (const k of keys) {
+    if (typeof s[k] === "number" && Number.isFinite(s[k]) && s[k]! > 0) return s[k]!;
+  }
+  return pickStat(s, ...keys);
+}
+
+const PRIMARY_DPS_KEYS = [
+  "FullDPS",
+  "CombinedDPS",
+  "TotalDPS",
+  "WithBleedDPS",
+  "WithIgniteDPS",
+  "WithPoisonDPS",
+  "TotalDotDPS",
+  "FullDotDPS",
+  "MinionTotalDPS",
+  "MinionCombinedDPS",
+  "AverageDamage",
+] as const;
+
+/**
+ * Extracts primary DPS (skipping 0-valued FullDPS) plus hit vs Bleed/Ignite/Poison DoT breakdown.
+ */
+export function extractBuildDps(s: Record<string, number>): PobDamageBreakdown {
+  let primaryRaw = 0;
+  let sourceStat = "none";
+  for (const k of PRIMARY_DPS_KEYS) {
+    const v = s[k];
+    if (typeof v === "number" && Number.isFinite(v) && v > 0) {
+      primaryRaw = v;
+      sourceStat = k;
+      break;
+    }
+  }
+  if (sourceStat === "none") {
+    for (const k of PRIMARY_DPS_KEYS) {
+      const v = s[k];
+      if (typeof v === "number" && Number.isFinite(v)) {
+        primaryRaw = v;
+        sourceStat = k;
+        break;
+      }
+    }
+  }
+
+  const totalDpsRaw = typeof s.TotalDPS === "number" && Number.isFinite(s.TotalDPS) ? Math.max(0, s.TotalDPS) : 0;
+  const bleedRaw =
+    typeof s.BleedDPS === "number" && Number.isFinite(s.BleedDPS) && s.BleedDPS > 0
+      ? s.BleedDPS
+      : typeof s.WithBleedDPS === "number" && Number.isFinite(s.WithBleedDPS) && s.WithBleedDPS > totalDpsRaw
+        ? s.WithBleedDPS - totalDpsRaw
+        : 0;
+  const igniteRaw =
+    typeof s.IgniteDPS === "number" && Number.isFinite(s.IgniteDPS) && s.IgniteDPS > 0
+      ? s.IgniteDPS
+      : typeof s.WithIgniteDPS === "number" && Number.isFinite(s.WithIgniteDPS) && s.WithIgniteDPS > totalDpsRaw
+        ? s.WithIgniteDPS - totalDpsRaw
+        : 0;
+  const poisonRaw =
+    typeof s.PoisonDPS === "number" && Number.isFinite(s.PoisonDPS) && s.PoisonDPS > 0
+      ? s.PoisonDPS
+      : typeof s.WithPoisonDPS === "number" && Number.isFinite(s.WithPoisonDPS) && s.WithPoisonDPS > totalDpsRaw
+        ? s.WithPoisonDPS - totalDpsRaw
+        : 0;
+
+  const dotStatRaw = pickPositiveStat(s, "TotalDotDPS", "FullDotDPS", "TotalDot");
+  const totalDotRaw = Math.max(dotStatRaw, bleedRaw + igniteRaw + poisonRaw);
+
+  const primary_dps = Math.round(primaryRaw);
+  const hit_dps = Math.round(totalDpsRaw);
+  const bleed_dps = Math.round(bleedRaw);
+  const ignite_dps = Math.round(igniteRaw);
+  const poison_dps = Math.round(poisonRaw);
+  const total_dot_dps = Math.round(totalDotRaw);
+
+  const dot_share_pct = primaryRaw > 0 ? Math.min(100, Math.round((totalDotRaw / primaryRaw) * 1000) / 10) : 0;
+  const bleed_share_pct = primaryRaw > 0 ? Math.min(100, Math.round((bleedRaw / primaryRaw) * 1000) / 10) : 0;
+
+  let dominant_profile: DominantDamageProfile = "unknown";
+  if (primaryRaw > 0) {
+    if (bleedRaw / primaryRaw >= 0.55) dominant_profile = "bleed_dot";
+    else if (igniteRaw / primaryRaw >= 0.55) dominant_profile = "ignite_dot";
+    else if (poisonRaw / primaryRaw >= 0.55) dominant_profile = "poison_dot";
+    else if (totalDotRaw / primaryRaw >= 0.55) dominant_profile = "dot";
+    else if (totalDotRaw / primaryRaw >= 0.25 && totalDpsRaw > 0) dominant_profile = "hybrid";
+    else if (totalDpsRaw > 0) dominant_profile = "hit";
+  }
+
+  return {
+    primary_dps,
+    source_stat: sourceStat,
+    hit_dps,
+    bleed_dps,
+    ignite_dps,
+    poison_dps,
+    total_dot_dps,
+    dot_share_pct,
+    bleed_share_pct,
+    dominant_profile,
+  };
+}
+
+const ITEM_META_LINE_RE =
+  /^(Rarity:|Unique ID:|Item Level:|LevelReq:|Quality:|Sockets:|Rune:|Implicits:|Variant:|Selected Variant:|Armour:|Evasion:|Energy Shield:|Ward:|Spirit:|Radius:|Limited to:|Charm Slots:|ArmourBasePercentile:|EvasionBasePercentile:|EnergyShieldBasePercentile:|Crafted:|Prefix:|Suffix:|League:|Catalyst:|CatalystQuality:|Physical Dmg:|Elemental Dmg:|Chaos Dmg:|Crit Chance:|Attacks per Second:|Weapon Range:|Block Chance:|Memory Strands:)/i;
+
+const ITEM_STATUS_LINE_RE =
+  /^(Corrupted|Twice Corrupted|Mirrored|Split|Unidentified|Shaper Item|Elder Item|Fractured Item|Synthesised Item)$/i;
+
+function cleanPobModLine(line: string): string {
+  return line
+    .replace(/\{(?:enchant|rune|crafted|fractured|scourge|mutated|custom|tags:[^}]*|range:[^}]*|variant:[^}]*)\}/gi, "")
+    .trim();
+}
+
+interface ParsedRawItem {
+  name: string;
+  base: string;
+  rarity: string;
+  ilvl: number;
+  quality: number;
+  sockets: number;
+  corrupted: boolean;
+  twiceCorrupted: boolean;
+  runes: string[];
+  implicits: string[];
+  explicits: string[];
+}
+
+function parseRawPobItem(rawXmlText: string, fallbackName: string): ParsedRawItem {
+  // Strip nested PoB <ModRange .../> XML tags and decode entities before splitting lines.
+  const stripped = decodeXmlEntities(rawXmlText.replace(/<ModRange\b[^>]*\/?>/gi, ""));
+  const lines = stripped
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  let rarity = "rare";
+  let ilvl = 0;
+  let quality = 0;
+  let sockets = 0;
+  let corrupted = false;
+  let twiceCorrupted = false;
+  const runes: string[] = [];
+  let implicitsCount = -1;
+  let implicitsLineIdx = -1;
+
+  const titleLines: string[] = [];
+  let seenMetaAfterRarity = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (/^Rarity:/i.test(line)) {
+      rarity = line.replace(/^Rarity:\s*/i, "").trim().toLowerCase() || "rare";
+      continue;
+    }
+    if (/^Item Level:/i.test(line)) {
+      ilvl = Number(line.replace(/^Item Level:\s*/i, "").trim()) || 0;
+      seenMetaAfterRarity = true;
+      continue;
+    }
+    if (/^Quality:/i.test(line)) {
+      quality = Number(line.replace(/^Quality:\s*\+?/i, "").replace(/%.*$/, "").trim()) || 0;
+      seenMetaAfterRarity = true;
+      continue;
+    }
+    if (/^Sockets:/i.test(line)) {
+      const sockStr = line.replace(/^Sockets:\s*/i, "").trim();
+      const tokens = sockStr.match(/[SRGBWA]/gi);
+      sockets = tokens ? tokens.length : 0;
+      seenMetaAfterRarity = true;
+      continue;
+    }
+    if (/^Rune:/i.test(line)) {
+      const r = line.replace(/^Rune:\s*/i, "").trim();
+      if (r) runes.push(r);
+      seenMetaAfterRarity = true;
+      continue;
+    }
+    if (/^Implicits:/i.test(line)) {
+      implicitsCount = Number(line.replace(/^Implicits:\s*/i, "").trim());
+      if (!Number.isFinite(implicitsCount) || implicitsCount < 0) implicitsCount = 0;
+      implicitsLineIdx = i;
+      seenMetaAfterRarity = true;
+      continue;
+    }
+    if (/^Twice Corrupted$/i.test(line)) {
+      corrupted = true;
+      twiceCorrupted = true;
+      continue;
+    }
+    if (/^Corrupted$/i.test(line)) {
+      corrupted = true;
+      continue;
+    }
+    if (ITEM_META_LINE_RE.test(line)) {
+      seenMetaAfterRarity = true;
+      continue;
+    }
+    if (!seenMetaAfterRarity && !ITEM_STATUS_LINE_RE.test(line)) {
+      titleLines.push(line);
+    }
+  }
+
+  const name = titleLines[0] ?? fallbackName;
+  const base = rarity === "magic" || rarity === "normal" ? (titleLines[1] ?? name) : (titleLines[1] ?? name);
+
+  const implicits: string[] = [];
+  const explicits: string[] = [];
+  if (implicitsLineIdx >= 0) {
+    const modLines: string[] = [];
+    for (let i = implicitsLineIdx + 1; i < lines.length; i++) {
+      const line = lines[i]!;
+      if (ITEM_STATUS_LINE_RE.test(line) || ITEM_META_LINE_RE.test(line)) continue;
+      const cleaned = cleanPobModLine(line);
+      if (cleaned) modLines.push(cleaned);
+    }
+    const impN = Math.max(0, Math.min(implicitsCount, modLines.length));
+    implicits.push(...modLines.slice(0, impN));
+    explicits.push(...modLines.slice(impN));
+  }
+
+  return {
+    name,
+    base,
+    rarity,
+    ilvl,
+    quality,
+    sockets,
+    corrupted,
+    twiceCorrupted,
+    runes,
+    implicits,
+    explicits,
+  };
+}
+
+function parseConfigEntries(source: string, tagName: "Input" | "Placeholder"): Record<string, string | boolean | number> {
+  const out: Record<string, string | boolean | number> = {};
+  const re = new RegExp(`<${tagName}\\b([^>]*)\\/?>`, "gi");
+  for (const m of source.matchAll(re)) {
+    const attrs = m[1] ?? "";
+    const k = xmlAttr(attrs, "name");
+    if (!k) continue;
+    const boolVal = xmlAttr(attrs, "boolean");
+    const numVal = xmlAttr(attrs, "number");
+    const strVal = xmlAttr(attrs, "string");
+    if (boolVal !== null) out[k] = boolVal === "true";
+    else if (numVal !== null) out[k] = Number(numVal);
+    else if (strVal !== null) out[k] = strVal;
+  }
+  return out;
 }
 
 /**
@@ -62,26 +397,52 @@ export function parsePobBuild(codeOrXml: string): ParsedPobBuild {
     }
   }
 
-  const config: Record<string, string | boolean | number> = {};
-  for (const m of xml.matchAll(/<Input\b([^>]*)\/?>/gi)) {
-    const attrs = m[1] ?? "";
-    const k = xmlAttr(attrs, "name");
-    if (!k) continue;
-    const boolVal = xmlAttr(attrs, "boolean");
-    const numVal = xmlAttr(attrs, "number");
-    const strVal = xmlAttr(attrs, "string");
-    if (boolVal !== null) config[k] = boolVal === "true";
-    else if (numVal !== null) config[k] = Number(numVal);
-    else if (strVal !== null) config[k] = strVal;
+  // Respect activeConfigSet when <ConfigSet> elements exist; otherwise fall back to <Config> body or full XML.
+  const configBlock = xml.match(/<Config\b([^>]*)>([\s\S]*?)<\/Config>/i);
+  const activeConfigSet = configBlock ? xmlAttr(configBlock[1] ?? "", "activeConfigSet") : null;
+  const configSets = configBlock
+    ? [...configBlock[2]!.matchAll(/<ConfigSet\b([^>]*)>([\s\S]*?)<\/ConfigSet>/gi)]
+    : [];
+  const configSource = configSets.length
+    ? (configSets.find((m) => activeConfigSet && xmlAttr(m[1] ?? "", "id") === activeConfigSet)?.[2] ??
+        configSets[0]![2]!)
+    : (configBlock?.[2] ?? xml);
+
+  const config = parseConfigEntries(configSource, "Input");
+  const configPlaceholders = parseConfigEntries(configSource, "Placeholder");
+  const configNumbers: Record<string, number> = {};
+  for (const [k, v] of Object.entries(config)) {
+    if (typeof v === "number" && Number.isFinite(v)) {
+      configNumbers[k] = v;
+    }
   }
+  const rawCustomMods = typeof config.customMods === "string" ? config.customMods : "";
+  const customMods = rawCustomMods
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !line.startsWith("#") && !line.startsWith("//") && !/^-+$/.test(line));
+
+  // PoB's Build mainSocketGroup is a 1-based index over every <Skill> in the active SkillSet.
+  const mainSocketGroup = Number(xmlAttr(buildTag, "mainSocketGroup") ?? 0) || 0;
+  const skillsBlock = xml.match(/<Skills\b([^>]*)>([\s\S]*?)<\/Skills>/i);
+  const activeSkillSet = skillsBlock ? xmlAttr(skillsBlock[1] ?? "", "activeSkillSet") : null;
+  const skillSets = skillsBlock ? [...skillsBlock[2]!.matchAll(/<SkillSet\b([^>]*)>([\s\S]*?)<\/SkillSet>/gi)] : [];
+  const skillSource = skillSets.length
+    ? (skillSets.find((m) => activeSkillSet && xmlAttr(m[1] ?? "", "id") === activeSkillSet)?.[2] ?? skillSets[0]![2]!)
+    : xml;
 
   const skillGroups: PobSkillGroup[] = [];
   let mainSkill: string | null = null;
-  for (const sm of xml.matchAll(/<Skill\b([^>]*)>([\s\S]*?)<\/Skill>/gi)) {
+  let mainSkillGroup: number | null = null;
+  let socketIndex = 0;
+  for (const sm of skillSource.matchAll(/<Skill\b([^>]*)>([\s\S]*?)<\/Skill>/gi)) {
+    socketIndex++;
     const attrs = sm[1] ?? "";
     const body = sm[2] ?? "";
     const enabled = xmlAttr(attrs, "enabled") !== "false";
     const label = xmlAttr(attrs, "label") ?? "";
+    const slot = xmlAttr(attrs, "slot") ?? undefined;
+    const source = xmlAttr(attrs, "source") ?? undefined;
     const gems: PobSkillGroup["gems"] = [];
     for (const gm of body.matchAll(/<Gem\b([^>]*)\/?>/gi)) {
       const ga = gm[1] ?? "";
@@ -97,11 +458,26 @@ export function parsePobBuild(codeOrXml: string): ParsedPobBuild {
       });
     }
     if (gems.length) {
-      skillGroups.push({ label: label || gems[0]!.name, enabled, gems });
-      if (!mainSkill && enabled) {
-        const active = gems.find((g) => g.enabled && !g.isSupport);
-        if (active) mainSkill = active.name;
+      skillGroups.push({
+        label: label || gems[0]!.name,
+        enabled,
+        ...(slot ? { slot } : {}),
+        ...(source ? { source } : {}),
+        gems,
+      });
+      const active = gems.find((g) => g.enabled && !g.isSupport);
+      if (active && socketIndex === mainSocketGroup) {
+        mainSkill = active.name;
+        mainSkillGroup = skillGroups.length - 1;
       }
+    }
+  }
+  // Fallback when mainSocketGroup is missing or points at an empty group: first enabled active skill.
+  if (mainSkillGroup === null) {
+    const idx = skillGroups.findIndex((g) => g.enabled && g.gems.some((gm) => gm.enabled && !gm.isSupport));
+    if (idx >= 0) {
+      mainSkillGroup = idx;
+      mainSkill = skillGroups[idx]!.gems.find((gm) => gm.enabled && !gm.isSupport)!.name;
     }
   }
 
@@ -111,36 +487,76 @@ export function parsePobBuild(codeOrXml: string): ParsedPobBuild {
     itemById.set(im[1]!, im[2]!.trim());
   }
   const itemsBlockMatch = xml.match(/<Items\b([^>]*)>([\s\S]*?)<\/Items>/i);
-  const activeItemSet = itemsBlockMatch ? xmlAttr(itemsBlockMatch[1] ?? "", "activeItemSet") : null;
+  const itemsAttrs = itemsBlockMatch?.[1] ?? "";
+  const activeItemSet = itemsBlockMatch ? xmlAttr(itemsAttrs, "activeItemSet") : null;
   const itemsSection = itemsBlockMatch?.[2] ?? xml;
   const itemSets = [...itemsSection.matchAll(/<ItemSet\b([^>]*)>([\s\S]*?)<\/ItemSet>/gi)];
-  const slotSource = itemSets.length
-    ? (itemSets.find((m) => activeItemSet && xmlAttr(m[1] ?? "", "id") === activeItemSet)?.[2] ?? itemSets[0]![2]!)
-    : itemsSection;
+  const chosenItemSet = itemSets.length
+    ? (itemSets.find((m) => activeItemSet && xmlAttr(m[1] ?? "", "id") === activeItemSet) ?? itemSets[0]!)
+    : null;
+  const slotSource = chosenItemSet ? chosenItemSet[2]! : itemsSection;
+  const useSecondWeaponSet =
+    xmlAttr(chosenItemSet?.[1] ?? "", "useSecondWeaponSet") === "true" ||
+    xmlAttr(itemsAttrs, "useSecondWeaponSet") === "true";
+  const activeWeaponSet: 1 | 2 = useSecondWeaponSet ? 2 : 1;
 
-  const items: PobItemSlot[] = [];
+  const rawSlots: Array<{ slot: string; itemId: string | null }> = [];
   for (const sl of slotSource.matchAll(/<Slot\b([^>]*)\/?>/gi)) {
     const attrs = sl[1] ?? "";
     const slot = xmlAttr(attrs, "name");
     const itemId = xmlAttr(attrs, "itemId");
-    if (!slot || !itemId) continue;
-    const raw = itemById.get(itemId);
-    if (!raw) continue;
-    const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    const rarLine = lines.find((l) => /^Rarity:/i.test(l));
-    const rarity = rarLine ? rarLine.replace(/^Rarity:\s*/i, "").toLowerCase() : "rare";
-    const nonMeta = lines.filter((l) => !/^(Rarity:|Unique ID:|Item Level:|Quality:|Sockets:|Implicits:|Variant:|Selected Variant:)/i.test(l));
-    const name = nonMeta[0] ?? slot;
-    const base = nonMeta[1] ?? name;
-    items.push({ slot, name, base, rarity, raw });
+    if (!slot) continue;
+    rawSlots.push({ slot, itemId });
   }
 
-  // Parse passive tree (respecting 1-indexed activeSpec on <Tree activeSpec="...">)
+  const hasEquippedSlot = (slotName: string) =>
+    rawSlots.some((s) => s.slot === slotName && s.itemId && s.itemId !== "0" && itemById.has(s.itemId));
+  const hasSet1Weapon = hasEquippedSlot("Weapon 1") || hasEquippedSlot("Weapon 2");
+  const hasSet2Weapon = hasEquippedSlot("Weapon 1 Swap") || hasEquippedSlot("Weapon 2 Swap");
+  // When Weapon Set 2 is active and Weapon Set 1 has no equipped weapons (e.g., crossbow in Weapon 1 Swap),
+  // Weapon 1/2 Swap are the primary active weapon slots rather than swap slots.
+  const swapSetIsPrimary = activeWeaponSet === 2 && !hasSet1Weapon && hasSet2Weapon;
+
+  const items: PobItemSlot[] = [];
+  const emptySlots: string[] = [];
+  for (const { slot, itemId } of rawSlots) {
+    const isSwapSlotName = /\bSwap$/i.test(slot);
+    const isSwap = swapSetIsPrimary
+      ? slot === "Weapon 1" || slot === "Weapon 2"
+      : isSwapSlotName;
+    if (!itemId || itemId === "0") {
+      emptySlots.push(slot);
+      continue;
+    }
+    const raw = itemById.get(itemId);
+    if (!raw) continue;
+    const parsed = parseRawPobItem(raw, slot);
+    items.push({
+      slot,
+      name: parsed.name,
+      base: parsed.base,
+      rarity: parsed.rarity,
+      raw,
+      itemId,
+      ilvl: parsed.ilvl,
+      quality: parsed.quality,
+      sockets: parsed.sockets,
+      corrupted: parsed.corrupted,
+      twiceCorrupted: parsed.twiceCorrupted,
+      runes: parsed.runes,
+      implicits: parsed.implicits,
+      explicits: parsed.explicits,
+      isSwap,
+    });
+  }
+
+  // Parse passive tree + socketed tree jewels (respecting 1-indexed activeSpec on <Tree activeSpec="...">)
   const passiveNodeIds: number[] = [];
+  const jewels: PobJewelSlot[] = [];
   const treeMatch = xml.match(/<Tree\b([^>]*)>([\s\S]*?)<\/Tree>/i);
   const activeSpecIdx = Math.max(1, Number(treeMatch ? (xmlAttr(treeMatch[1] ?? "", "activeSpec") ?? 1) : 1) || 1);
   const treeSection = treeMatch?.[2] ?? xml;
-  const specs = [...treeSection.matchAll(/<Spec\b([^>]*)>/gi)];
+  const specs = [...treeSection.matchAll(/<Spec\b([^>]*?)(?:\/>|>([\s\S]*?)<\/Spec>)/gi)];
   const chosenSpec = specs[activeSpecIdx - 1] ?? specs[0];
   const nodesAttr = chosenSpec ? xmlAttr(chosenSpec[1] ?? "", "nodes") : null;
   if (nodesAttr) {
@@ -149,6 +565,49 @@ export function parsePobBuild(codeOrXml: string): ParsedPobBuild {
       if (Number.isFinite(n) && n > 0) passiveNodeIds.push(n);
     }
   }
+  const specBody = chosenSpec?.[2] ?? "";
+  if (specBody) {
+    const socketsBlock = specBody.match(/<Sockets\b[^>]*>([\s\S]*?)<\/Sockets>/i)?.[1] ?? "";
+    for (const sk of socketsBlock.matchAll(/<Socket\b([^>]*)\/?>/gi)) {
+      const sa = sk[1] ?? "";
+      const itemId = xmlAttr(sa, "itemId");
+      const nodeId = Number(xmlAttr(sa, "nodeId") ?? 0);
+      if (!itemId || itemId === "0" || !Number.isFinite(nodeId) || nodeId <= 0) continue;
+      const raw = itemById.get(itemId);
+      if (!raw) continue;
+      const parsed = parseRawPobItem(raw, `Jewel #${itemId}`);
+      jewels.push({
+        nodeId,
+        itemId,
+        name: parsed.name,
+        base: parsed.base,
+        rarity: parsed.rarity,
+        ilvl: parsed.ilvl,
+        corrupted: parsed.corrupted,
+        implicits: parsed.implicits,
+        explicits: parsed.explicits,
+        raw,
+      });
+    }
+  }
 
-  return { className, ascendancy, level, mainSkill, stats, config, items, skillGroups, passiveNodeIds };
+  return {
+    className,
+    ascendancy,
+    level,
+    mainSkill,
+    mainSkillGroup,
+    stats,
+    config,
+    configPlaceholders,
+    configNumbers,
+    customMods,
+    items,
+    emptySlots,
+    jewels,
+    useSecondWeaponSet,
+    activeWeaponSet,
+    skillGroups,
+    passiveNodeIds,
+  };
 }

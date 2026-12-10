@@ -36,6 +36,7 @@ export interface PricedModAssessment {
 
 export interface ZeroCompPriceEstimate {
   item: ParsedPoe2Item;
+  league: string;
   resolvedPool: string | null;
   leagueStage: LeaguePricingStage;
   pricingMethod: "zero_comp_fundamental_heuristic";
@@ -58,6 +59,7 @@ export interface ZeroCompPriceEstimate {
   sellingTips: string[];
   tradeSearchUrl: string;
   caveat: string;
+  legacyWarnings?: string[];
 }
 
 const DEFENCE_CEILINGS: Record<string, { es: number; ev: number; ar: number }> = {
@@ -66,6 +68,7 @@ const DEFENCE_CEILINGS: Record<string, { es: number; ev: number; ar: number }> =
   boots: { es: 480, ev: 1400, ar: 1400 },
   gloves: { es: 380, ev: 1100, ar: 1100 },
   focus: { es: 500, ev: 0, ar: 0 },
+  shield: { es: 360, ev: 750, ar: 1200 },
 };
 
 function slotKeyForDefences(cls: string): keyof typeof DEFENCE_CEILINGS | null {
@@ -75,11 +78,210 @@ function slotKeyForDefences(cls: string): keyof typeof DEFENCE_CEILINGS | null {
   if (l.includes("boot")) return "boots";
   if (l.includes("glove")) return "gloves";
   if (l.includes("foc")) return "focus";
+  if (l.includes("shield") || l.includes("targe") || l.includes("buckler")) return "shield";
   return null;
 }
 
 function isWeaponClass(cls: string): boolean {
-  return /wand|bow|staves|staff|sceptre|crossbow|dagger|claw|spear|flail|mace|sword|axe/i.test(cls);
+  return /wand|bow|staves|staff|sceptre|crossbow|dagger|claw|spear|flail|mace|sword|axe|trap|trarthan\s+cannon/i.test(cls);
+}
+
+function resolveExactOrAliasPool(candidates: readonly string[], dataPath?: string): ModPoolSpec | null {
+  for (const name of candidates) {
+    const pool = resolveBundledModPool(name, dataPath);
+    if (pool && candidates.some((c) => c.toLowerCase() === pool.itemClass.toLowerCase())) {
+      return pool;
+    }
+  }
+  for (const name of candidates) {
+    const pool = resolveBundledModPool(name, dataPath);
+    if (pool) return pool;
+  }
+  return null;
+}
+
+function resolvePricingModPool(item: ParsedPoe2Item, dataPath?: string): ModPoolSpec | null {
+  const combined = `${item.itemClass ?? ""} ${item.baseType ?? ""}`.toLowerCase();
+  const direct =
+    (item.baseType ? resolveBundledModPool(item.baseType, dataPath) : null) ??
+    (item.itemClass ? resolveBundledModPool(item.itemClass, dataPath) : null);
+  if (direct) {
+    const clsLower = item.itemClass?.trim().toLowerCase() ?? "";
+    const isSplitShieldQuery = /^shields?\s*\(\s*str(?:\s*\/\s*(?:dex|int))?\s*\)$/.test(clsLower);
+    if (!isSplitShieldQuery || direct.itemClass.toLowerCase() === clsLower) {
+      return direct;
+    }
+  }
+
+  if (/\btarge(?:s)?\b/.test(combined)) {
+    return resolveExactOrAliasPool(["Targes", "Shields (STR/DEX)"], dataPath);
+  }
+  if (/\bcrest\s+shield(?:s)?\b/.test(combined)) {
+    return resolveExactOrAliasPool(["Crest Shields", "Shields (STR/INT)"], dataPath);
+  }
+  if (/\btower\s+shield(?:s)?\b/.test(combined)) {
+    return resolveExactOrAliasPool(["Tower Shields", "Shields (STR)"], dataPath);
+  }
+  if (/\bshields?\s*\(\s*str\s*\/\s*dex\s*\)/i.test(combined)) {
+    return resolveExactOrAliasPool(["Shields (STR/DEX)", "Targes"], dataPath);
+  }
+  if (/\bshields?\s*\(\s*str\s*\/\s*int\s*\)/i.test(combined)) {
+    return resolveExactOrAliasPool(["Shields (STR/INT)", "Crest Shields"], dataPath);
+  }
+  if (/\bshields?\s*\(\s*str\s*\)/i.test(combined)) {
+    return resolveExactOrAliasPool(["Shields (STR)", "Tower Shields"], dataPath);
+  }
+  if (/\bbladed\s+spear\b/.test(combined)) return resolveBundledModPool("Spears", dataPath);
+  if (/\bone[\s-]+hand(?:ed)?\s+sword(?:s)?\b/.test(combined)) return resolveBundledModPool("One Hand Swords", dataPath);
+  if (/\btwo[\s-]+hand(?:ed)?\s+sword(?:s)?\b/.test(combined)) return resolveBundledModPool("Two Hand Swords", dataPath);
+  if (/\bdagger(?:s)?\b/.test(combined)) return resolveBundledModPool("Daggers", dataPath);
+  return null;
+}
+
+function detectLegacy100Mods(item: ParsedPoe2Item, resolvedClass: string, allLines: string[]): string[] {
+  const warnings: string[] = [];
+  const slotText = `${resolvedClass} ${item.itemClass ?? ""} ${item.baseType ?? ""}`.toLowerCase();
+  const nameAndBase = `${item.name ?? ""} ${item.baseType ?? ""}`;
+
+  const isWand = /\bwand(?:s)?\b/.test(slotText);
+  const isFocus = /\bfoc(?:us|i)\b/.test(slotText);
+  const isStaff = /\bstaff\b|\bstaves\b/.test(slotText) && !/quarterstaff|quarterstaves/.test(slotText);
+  const isJewel =
+    !/\b(?:ring|rings|amulet|amulets|belt|belts)\b/i.test(slotText) &&
+    /\bjewel(?:s)?\b|\bemerald\b|\bsapphire\b|\bruby\b|\bdiamond\b/.test(slotText);
+  const isGloves = /\bglove(?:s)?\b|\bgauntlet|\bbracer|\bwrap|\bmitt/.test(slotText);
+  const isBelt = /\bbelt(?:s)?\b|\bsash\b/.test(slotText);
+  const isQuiver = /\bquiver(?:s)?\b/.test(slotText);
+  const isMartialWeapon =
+    /\b(?:bow|crossbow|trarthan\s+cannon|spear|quarterstaff|quarterstaves|mace|sword|axe|dagger|claw|flail|trap)\b/.test(
+      slotText,
+    );
+
+  if (/\bsword\s+spear\b/i.test(item.baseType)) {
+    warnings.push('Legacy base name: "Sword Spear" was renamed to "Bladed Spear" in PoE2 1.0.0.');
+  }
+  if (/aerisvane['’]?s\s+wings/i.test(nameAndBase)) {
+    warnings.push('Legacy Unique name: "Aerisvane\'s Wings" was renamed to "Pledge of Absolution" in PoE2 1.0.0.');
+  }
+  if (/\binfernoclasp\b/i.test(nameAndBase)) {
+    warnings.push('Legacy Unique name: "Infernoclasp" was reworked and renamed to "Molten Tenet" in PoE2 1.0.0.');
+  }
+  if (/\bkingsguard\b/i.test(nameAndBase)) {
+    warnings.push('Legacy Unique name: "Kingsguard" was reworked and renamed to "The Biting Gale" in PoE2 1.0.0.');
+  }
+  if (/\bthe\s+dancing\s+mirage\b/i.test(nameAndBase)) {
+    warnings.push('Legacy Unique name: "The Dancing Mirage" was reworked and renamed to "Vow of Noama" in PoE2 1.0.0.');
+  }
+  if (/\bruneforged\b/i.test(nameAndBase)) {
+    warnings.push(
+      'Legacy base label: "Runeforged" on Radiant Grief (Lace Hood) was renamed to "Runemastered" in PoE2 1.0.0 (verify whether this base uses the Runemastered tier).',
+    );
+  }
+
+  for (const line of [...item.implicits, ...allLines]) {
+    const spellM = line.match(
+      /^\+?(\d+)\s+to\s+Level\s+of\s+all\s+(?:(Fire|Cold|Lightning|Chaos|Physical)\s+)?Spell\s+(?:Skills|Gems)\b/i,
+    );
+    if (spellM) {
+      const level = Number(spellM[1]);
+      const tag = spellM[2];
+      if (isWand && ((!tag && level > 3) || (tag && level > 4))) {
+        warnings.push(
+          `Legacy pre-1.0 roll: "${line}" exceeds PoE2 1.0.0 Spell gem level caps (Wand +3 all / +4 specific; Focus +1; Staff +4/+5), and Spell level mods flipped from suffixes to prefixes in 1.0.0.`,
+        );
+      } else if (isFocus && level > 1) {
+        warnings.push(
+          `Legacy pre-1.0 roll: "${line}" exceeds PoE2 1.0.0 Spell gem level caps (Focus +1 all; Wand +3/+4; Staff +4/+5), and Spell level mods flipped from suffixes to prefixes in 1.0.0.`,
+        );
+      } else if (isStaff && ((!tag && level > 4) || (tag && level > 5))) {
+        warnings.push(
+          `Legacy pre-1.0 roll: "${line}" exceeds PoE2 1.0.0 Spell gem level caps (Staff +4 all / +5 specific; Wand +3/+4; Focus +1), and Spell level mods flipped from suffixes to prefixes in 1.0.0.`,
+        );
+      }
+    }
+
+    const castSpeedM = line.match(/^(\d+)%\s+increased\s+Cast\s+Speed\b/i);
+    if (castSpeedM) {
+      const castSpeed = Number(castSpeedM[1]);
+      if ((isWand || isFocus) && castSpeed > 30) {
+        warnings.push(
+          `Legacy pre-1.0 roll: "${line}" exceeds the PoE2 1.0.0 Cast Speed T1 cap on Wands and Foci (28–30%, previously 33–35%).`,
+        );
+      } else if (isStaff && castSpeed > 48) {
+        warnings.push(
+          `Legacy pre-1.0 roll: "${line}" exceeds the PoE2 1.0.0 Cast Speed T1 cap on Staves (43–48%, previously 50–52%).`,
+        );
+      }
+    }
+
+    if (isBelt) {
+      const charmM = line.match(/^\+?(\d+)\s+(?:to\s+)?Charm\s+Slots?\b/i);
+      if (charmM && Number(charmM[1]) > 2) {
+        warnings.push(
+          `Legacy pre-1.0 implicit: "${line}" — Belt Charm Slot implicits cap at +1–2 in PoE2 1.0.0 (previously +1–3).`,
+        );
+      }
+    }
+
+    if (isQuiver && /^Adds\s+\d+\s+to\s+\d+\s+(?:Fire|Cold|Lightning)\s+Damage\s+to\s+Attacks\b/i.test(line)) {
+      warnings.push(
+        `Legacy pre-1.0 roll check: "${line}" — top-tier flat added elemental damage modifiers (Cremating Fire, Entombing Cold, Electrocuting Lightning) can no longer roll on Quivers in PoE2 1.0.0.`,
+      );
+    }
+
+    if (isWand && /\bmagnitude\s+of\s+bleeding\b/i.test(line)) {
+      warnings.push(
+        `Legacy pre-1.0 roll: "${line}" — the Desecrated Wand prefix granting Magnitude of Bleeding you inflict was replaced with 74–89% increased Damage Over Time in PoE2 1.0.0.`,
+      );
+    }
+
+    if (isJewel && /\bcritical\s+hit\s+chance\b/i.test(line)) {
+      warnings.push(
+        `Legacy pre-1.0 roll: "${line}" — Critical Hit Chance modifiers were removed from Jewels in PoE2 1.0.0.`,
+      );
+    }
+
+    if (isJewel && /\bincreased\s+attack\s+speed\s+with\b/i.test(line)) {
+      warnings.push(
+        `Legacy pre-1.0 roll: "${line}" — weapon-specific Attack Speed modifiers were removed from Jewels in PoE2 1.0.0 (only generic #% increased Attack Speed can roll).`,
+      );
+    }
+
+    if (
+      isJewel &&
+      /\bincreased\s+critical\s+(?:spell\s+damage\s+bonus|damage\s+bonus\s+(?:with|for))\b/i.test(line)
+    ) {
+      warnings.push(
+        `Legacy pre-1.0 roll: "${line}" — weapon- and skill-type-specific Critical Damage Bonus modifiers are no longer obtainable on Jewels in PoE2 1.0.0.`,
+      );
+    }
+
+    if (isGloves && /\bcritical\s+(?:spell\s+|attack\s+)?damage\s+bonus\b/i.test(line)) {
+      warnings.push(
+        `Legacy pre-1.0 roll: "${line}" — Critical Damage Bonus modifiers were removed from Gloves in PoE2 1.0.0 (replaced by Critical Hit Chance on Gloves).`,
+      );
+    }
+
+    if (isGloves && /(?:\bdaze\s+on\s+hit\b|\bchance\s+to\s+daze\b)/i.test(line)) {
+      warnings.push(
+        `Legacy pre-1.0 roll: "${line}" — the "of Amanamu" chance to Daze on Hit modifier can no longer roll on Gloves in PoE2 1.0.0.`,
+      );
+    }
+
+    if ((isGloves || isJewel) && /\bincision\b/i.test(line)) {
+      warnings.push(
+        `Legacy pre-1.0 roll: "${line}" — chance to inflict Incision on Hit modifiers can no longer roll in PoE2 1.0.0.`,
+      );
+    }
+
+    if (isMartialWeapon && /^\+?\d+(?:\.\d+)?%\s+to\s+Critical\s+Hit\s+Chance\b/i.test(line)) {
+      warnings.push(
+        `Legacy pre-1.0 roll: "${line}" — 1.0.0 Martial Weapons roll local #% increased Critical Hit Chance (57–66% at T1) instead of flat +#% to Critical Hit Chance (+4.41–5% at T1).`,
+      );
+    }
+  }
+
+  return [...new Set(warnings)];
 }
 
 function classifySynergyBucket(line: string): string {
@@ -89,9 +291,19 @@ function classifySynergyBucket(line: string): string {
   if (/\bto spirit\b|increased spirit\b/.test(l)) return "spirit";
   if (/allies in your presence|minions (?:have|deal)/.test(l)) return "minion_support";
   if (/resistance/.test(l)) return "resistance";
-  if (/energy shield|evasion|armour|deflection|maximum life/.test(l)) return "defence";
-  if (/cast speed|spell damage|spell skill|critical.*spell|gain \d+% of damage as extra/.test(l)) return "caster_damage";
-  if (/attack speed|physical damage|elemental damage with attacks|adds \d+ to \d+ .* damage|critical hit chance|critical damage/.test(l)) {
+  if (/energy shield|evasion|armour|deflection|maximum life|\bblock\s+chance\b/.test(l)) return "defence";
+  if (
+    /cast speed|spell damage|spell skill|critical.*spell|gain \d+% of damage as extra|(?:increased|more)\s+(?:fire|cold|lightning|chaos|elemental|spell)\s+damage(?!\s+with\s+attack)/.test(
+      l,
+    )
+  ) {
+    return "caster_damage";
+  }
+  if (
+    /attack speed|physical damage|elemental damage with attacks|adds \d+ to \d+ .* damage|critical hit chance|critical damage|trap\s+(?:throwing\s+speed|damage)|magnitude\s+of\s+(?:bleeding|poison|ailments|ignite|shock)/.test(
+      l,
+    )
+  ) {
     return "attack_damage";
   }
   if (/rarity of items/.test(l)) return "rarity";
@@ -202,17 +414,29 @@ const META_ARCHETYPE_MATCHERS: readonly ArchetypeMatcher[] = [
       /bow|quiver|gloves|ring/i.test(cls) && /physical damage|attack speed|projectile|critical hit chance/i.test(text),
   },
   {
-    archetype: "Shadow Dagger / Trap / Crit (Infiltrator / Assassin / Saboteur)",
-    ascendancies: ["Infiltrator", "Assassin", "Saboteur", "Trickster", "Shadow"],
+    archetype: "Duelist Sword / Parry / Bleed (Knight / Master at Arms)",
+    ascendancies: ["Knight", "Master at Arms", "Duelist"],
+    test: (_item, cls, text) =>
+      /sword|targe|shield/i.test(cls) && /physical damage|attack speed|critical|bleed|block/i.test(text),
+  },
+  {
+    archetype: "Shadow Dagger / Trap / Crit (Assassin / Infiltrator)",
+    ascendancies: ["Assassin", "Infiltrator", "Shadow"],
     test: (_item, cls, text) =>
       /dagger|trap|boots.*dex\/int|body.*dex\/int|helmet.*dex\/int/i.test(cls) ||
-      (/critical|trap|chaos/i.test(text) && /dagger|ring|amulet/i.test(cls)),
+      (/critical|trap|poison|chaos/i.test(text) && /dagger|trap|ring|amulet/i.test(cls)),
+  },
+  {
+    archetype: "Elemental Bleed (Ritualist / Blood Mage)",
+    ascendancies: ["Ritualist", "Blood Mage"],
+    test: (_item, cls, text) =>
+      /bleeding/i.test(text) && /spear|sword|bow|ring|amulet|gloves|wand/i.test(cls),
   },
   {
     archetype: "Monk Quarterstaff / EV-ES (Invoker / Acolyte of Chayula)",
     ascendancies: ["Invoker", "Acolyte of Chayula", "Martial Artist"],
     test: (_item, cls, text) =>
-      /quarterstaves|dex\/int/i.test(cls) && /physical damage|critical|attack speed|evasion|energy shield/i.test(text),
+      /quarterstaves|dex\/int/i.test(cls) && /physical damage|critical|attack speed|evasion|energy shield|chaos/i.test(text),
   },
   {
     archetype: "Crossbow / Grenade (Gemling Legionnaire / Witchhunter / Tactician)",
@@ -326,10 +550,7 @@ export function pricePoe2Item(input: {
           ? 120
           : 250;
 
-  const pool =
-    input.pool ??
-    (item.baseType ? resolveBundledModPool(item.baseType, input.dataPath) : null) ??
-    (item.itemClass ? resolveBundledModPool(item.itemClass, input.dataPath) : null);
+  const pool = input.pool ?? resolvePricingModPool(item, input.dataPath);
 
   const fracturedSet = new Set((item.fracturedMods ?? []).map((m) => m.toLowerCase()));
   const desecratedSet = new Set(item.desecrated.map((m) => m.toLowerCase()));
@@ -551,10 +772,16 @@ export function pricePoe2Item(input: {
     sellingTips.push("Exceptional base (extra sockets or >20% quality): verify exceptional-base floor before listing.");
   }
 
-  const tradeSearchUrl = buildTrade2SearchUrl({
+  const legacyWarnings = detectLegacy100Mods(item, resolvedClass, allLines);
+  for (const w of legacyWarnings) {
+    sellingTips.push(w);
+  }
+
+  const tradeLink = buildTrade2SearchUrl({
     league: input.league,
     base_type: item.rarity === "unique" ? undefined : item.baseType || undefined,
     unique_name: item.rarity === "unique" ? item.name || undefined : undefined,
+    category: !item.baseType && item.itemClass ? item.itemClass : undefined,
     min_ilvl: item.ilvl >= 75 ? Math.min(82, item.ilvl) : undefined,
     min_quality: item.quality > 20 ? item.quality : undefined,
     min_sockets: item.sockets >= 2 ? item.sockets : undefined,
@@ -563,10 +790,14 @@ export function pricePoe2Item(input: {
     min_armour: item.defences?.armour ? Math.floor(item.defences.armour * 0.85) : undefined,
     corrupted: item.corrupted ? true : undefined,
     fractured: item.fractured ? true : undefined,
-  }).url;
+  });
+
+  const baseCaveat =
+    "Fundamental zero-comp valuation estimate (not a live Trade2 comp average). Always cross-check live listings via tradeSearchUrl when comparable items exist, and expect high variance on niche meta-build combinations.";
 
   return {
     item,
+    league: tradeLink.league,
     resolvedPool: pool?.itemClass ?? null,
     leagueStage: stage,
     pricingMethod: "zero_comp_fundamental_heuristic",
@@ -587,8 +818,8 @@ export function pricePoe2Item(input: {
     metaDemandReasons: metaDemand.reasons,
     modBreakdown,
     sellingTips,
-    tradeSearchUrl,
-    caveat:
-      "Fundamental zero-comp valuation estimate (not a live Trade2 comp average). Always cross-check live listings via tradeSearchUrl when comparable items exist, and expect high variance on niche meta-build combinations.",
+    tradeSearchUrl: tradeLink.url,
+    caveat: legacyWarnings.length > 0 ? `${legacyWarnings.join(" ")} ${baseCaveat}` : baseCaveat,
+    ...(legacyWarnings.length > 0 ? { legacyWarnings } : {}),
   };
 }

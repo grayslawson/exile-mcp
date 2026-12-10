@@ -1,8 +1,14 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import {
+  DEFAULT_POE2_LEAGUE,
+  POE2_LEAGUE_CHRONOLOGY,
+  normalizeLeagueKey,
+  resolveTradeLeague,
+} from "../trade/url.js";
 import type { AscendancyRow } from "./analytics.js";
 
-const DEFAULT_USER_AGENT = "exile-mcp/0.2 (+https://github.com/grayslawson/exile-mcp)";
+const DEFAULT_USER_AGENT = "exile-mcp/0.1.0-alpha.7 (+https://github.com/grayslawson/exile-mcp)";
 const FETCH_TIMEOUT_MS = 15_000;
 
 export interface FetcherOptions {
@@ -12,6 +18,10 @@ export interface FetcherOptions {
 
 export interface PoeNinjaMetaResult {
   league: string;
+  requestedLeague?: string;
+  resolvedLeague?: string | null;
+  fallbackUsed?: boolean;
+  warning?: string;
   mode: "sc" | "hc" | "ssf" | "hcssf";
   isPrivateLeague?: boolean;
   note?: string;
@@ -29,14 +39,29 @@ interface BuildIndexStateLeague {
 
 function detectMode(leagueName: string): "sc" | "hc" | "ssf" | "hcssf" {
   const s = leagueName.toLowerCase();
-  if (s.includes("hc") && s.includes("ssf")) return "hcssf";
+  if ((s.includes("hc") || s.includes("hardcore")) && s.includes("ssf")) return "hcssf";
   if (s.includes("ssf")) return "ssf";
   if (s.includes("hc") || s.includes("hardcore")) return "hc";
   return "sc";
 }
 
 function isPermanentLeague(leagueName: string): boolean {
-  return /^(ssf\s+|hc\s+ssf\s+|hardcore\s+ssf\s+)?(standard|hardcore)$/i.test(leagueName.trim());
+  return /^(?:(?:hc|hardcore)\s+ssf|ssf|(?:(?:ssf|hc\s+ssf|hardcore\s+ssf)\s+)?(?:standard|hardcore))$/i.test(
+    leagueName.trim(),
+  );
+}
+
+function stripLeagueModePrefix(leagueName: string): string {
+  return leagueName
+    .trim()
+    .replace(/^(?:hc\s+ssf|hardcore\s+ssf|ssf|hc|hardcore)\s+/i, "")
+    .trim();
+}
+
+function chronologyRank(leagueName: string): number {
+  const baseKey = normalizeLeagueKey(stripLeagueModePrefix(leagueName));
+  const idx = POE2_LEAGUE_CHRONOLOGY.findIndex((name) => normalizeLeagueKey(name) === baseKey);
+  return idx === -1 ? 999 : idx;
 }
 
 function buildHeaders(userAgent?: string, accept = "application/json"): Record<string, string> {
@@ -61,7 +86,8 @@ export async function fetchPoeNinjaMeta(
     throw new Error(`poe.ninja build-index-state HTTP ${res.status}`);
   }
   const payload = (await res.json()) as { leagueBuilds?: BuildIndexStateLeague[] };
-  const leagues = (payload.leagueBuilds ?? []).filter((lb) => lb.leagueName?.trim() && lb.statistics?.length);
+  const allBuilds = (payload.leagueBuilds ?? []).filter((lb) => lb.leagueName?.trim());
+  const leagues = allBuilds.filter((lb) => lb.statistics?.length);
 
   const allLeagues = leagues.map((lb) => {
     const name = lb.leagueName!.trim();
@@ -73,30 +99,87 @@ export async function fetchPoeNinjaMeta(
     };
   });
 
-  const wantMode = opts.mode ?? "sc";
-  const wantLeague = opts.league?.trim().toLowerCase();
+  const explicitLeagueRaw =
+    opts.league?.trim() || process.env.POE2_LEAGUE?.trim() || process.env.POE_LEAGUE?.trim() || "";
+  const requestedLeague = explicitLeagueRaw ? resolveTradeLeague(explicitLeagueRaw) : undefined;
+  const wantMode = opts.mode ?? (requestedLeague ? detectMode(requestedLeague) : "sc");
 
   const isPrivateLeague = (name: string): boolean =>
     /\(PL\d+\)/i.test(name) || /\b(?:private league|stallathon|gauntlet|event)\b/i.test(name);
 
-  let selected: BuildIndexStateLeague | undefined;
-  if (wantLeague) {
-    selected = leagues.find((lb) => lb.leagueName!.trim().toLowerCase() === wantLeague)
-      ?? leagues.find((lb) => lb.leagueName!.trim().toLowerCase().includes(wantLeague) && detectMode(lb.leagueName!) === wantMode)
-      ?? leagues.find((lb) => lb.leagueName!.trim().toLowerCase().includes(wantLeague));
-  } else {
+  const sortBestActive = (pool: BuildIndexStateLeague[]): BuildIndexStateLeague[] =>
+    [...pool].sort((a, b) => {
+      const rankDiff = chronologyRank(a.leagueName!) - chronologyRank(b.leagueName!);
+      if (rankDiff !== 0) return rankDiff;
+      return (b.total ?? 0) - (a.total ?? 0);
+    });
+
+  const pickBestFallback = (): BuildIndexStateLeague | undefined => {
     const publicChallenge = leagues.filter(
       (lb) => !isPermanentLeague(lb.leagueName!) && !isPrivateLeague(lb.leagueName!) && detectMode(lb.leagueName!) === wantMode,
     );
     const publicAny = leagues.filter((lb) => !isPrivateLeague(lb.leagueName!) && detectMode(lb.leagueName!) === wantMode);
+    const publicAll = leagues.filter((lb) => !isPrivateLeague(lb.leagueName!));
     const modeAny = leagues.filter((lb) => detectMode(lb.leagueName!) === wantMode);
-    const pool = publicChallenge.length ? publicChallenge : publicAny.length ? publicAny : modeAny;
-    selected = [...(pool.length ? pool : leagues)].sort((a, b) => (b.total ?? 0) - (a.total ?? 0))[0];
+    if (publicChallenge.length) return sortBestActive(publicChallenge)[0];
+    if (publicAny.length) return [...publicAny].sort((a, b) => (b.total ?? 0) - (a.total ?? 0))[0];
+    if (publicAll.length) return sortBestActive(publicAll)[0];
+    if (modeAny.length) return [...modeAny].sort((a, b) => (b.total ?? 0) - (a.total ?? 0))[0];
+    return [...leagues].sort((a, b) => (b.total ?? 0) - (a.total ?? 0))[0];
+  };
+
+  let selected: BuildIndexStateLeague | undefined;
+  let fallbackUsed = false;
+  let warning: string | undefined;
+
+  if (requestedLeague) {
+    const wantLower = requestedLeague.toLowerCase();
+    const wantSlug = normalizeLeagueKey(requestedLeague);
+    const wantPrivate = isPrivateLeague(requestedLeague);
+
+    const exactMatch = (lb: BuildIndexStateLeague): boolean => {
+      const name = lb.leagueName!.trim();
+      const urlSlug = lb.leagueUrl?.trim().toLowerCase() ?? "";
+      return (
+        name.toLowerCase() === wantLower ||
+        normalizeLeagueKey(name) === wantSlug ||
+        (Boolean(urlSlug) && (urlSlug === wantLower || urlSlug === wantSlug))
+      );
+    };
+
+    const publicLeagues = leagues.filter((lb) => !isPrivateLeague(lb.leagueName!));
+    const searchPool = wantPrivate ? leagues : publicLeagues;
+
+    selected =
+      leagues.find(exactMatch) ??
+      searchPool.find((lb) => lb.leagueName!.trim().toLowerCase().includes(wantLower) && detectMode(lb.leagueName!) === wantMode) ??
+      searchPool.find((lb) => normalizeLeagueKey(lb.leagueName!).includes(wantSlug) && detectMode(lb.leagueName!) === wantMode) ??
+      searchPool.find((lb) => lb.leagueName!.trim().toLowerCase().includes(wantLower));
+
+    if (!selected) {
+      const archived = allBuilds.find(exactMatch);
+      const fallback = pickBestFallback();
+      if (fallback) {
+        selected = fallback;
+        fallbackUsed = true;
+        const resolvedName = fallback.leagueName!.trim();
+        warning = archived
+          ? `Requested league "${requestedLeague}" exists on poe.ninja (${archived.total ?? 0} characters) but currently has no live ascendancy statistics; fell back to "${resolvedName}".`
+          : `Requested league "${requestedLeague}" is not currently active on poe.ninja; fell back to "${resolvedName}".`;
+      }
+    }
+  } else {
+    selected = pickBestFallback();
   }
 
   if (!selected) {
+    const fallbackName = requestedLeague || DEFAULT_POE2_LEAGUE;
     return {
-      league: opts.league?.trim() || "Standard",
+      league: fallbackName,
+      ...(requestedLeague ? { requestedLeague } : {}),
+      resolvedLeague: null,
+      fallbackUsed: false,
+      warning: `No live ladder statistics currently available on poe.ninja for "${fallbackName}".`,
       mode: wantMode,
       totalCharacters: 0,
       ascendancies: [],
@@ -135,14 +218,38 @@ export async function fetchPoeNinjaMeta(
   }
   ascendancies.sort((a, b) => b.share - a.share);
 
+  const matchesDefaultLeague =
+    normalizeLeagueKey(stripLeagueModePrefix(league)) === normalizeLeagueKey(DEFAULT_POE2_LEAGUE);
+  if (!requestedLeague && !matchesDefaultLeague) {
+    fallbackUsed = true;
+    warning = `"${DEFAULT_POE2_LEAGUE}" does not yet have live ladder stats on poe.ninja; fell back to "${league}".`;
+  }
+
   const selectedIsPrivate = isPrivateLeague(league);
+  const privateNote =
+    selectedIsPrivate && (!requestedLeague || fallbackUsed)
+      ? requestedLeague
+        ? `No public challenge league currently has live ladder stats on poe.ninja; fell back from "${requestedLeague}" to private league "${league}".`
+        : "No public challenge league currently has live ladder stats on poe.ninja; falling back to the largest active private league."
+      : undefined;
+  if (privateNote) {
+    fallbackUsed = true;
+    if (!warning) {
+      warning = privateNote;
+    } else if (!/private league/i.test(warning)) {
+      warning = `${warning.replace(/\.$/, "")} (private league fallback; no public challenge league has live ladder stats on poe.ninja).`;
+    }
+  }
+
   return {
     league,
+    ...(requestedLeague ? { requestedLeague } : {}),
+    resolvedLeague: league,
+    fallbackUsed,
+    ...(warning ? { warning } : {}),
     mode,
     isPrivateLeague: selectedIsPrivate,
-    ...(selectedIsPrivate && !wantLeague
-      ? { note: "No public challenge league currently has live ladder stats on poe.ninja; falling back to the largest active private league." }
-      : {}),
+    ...(privateNote ? { note: privateNote } : {}),
     totalCharacters: total,
     ascendancies,
     allLeagues,
@@ -159,55 +266,97 @@ export interface Poe2ScoutPriceItem {
 
 export interface Poe2ScoutPricesResult {
   league: string | null;
+  requestedLeague?: string;
+  resolvedLeague?: string | null;
+  fallbackUsed?: boolean;
+  availableLeagues?: string[];
+  warning?: string;
   category: string;
   items: Poe2ScoutPriceItem[];
 }
 
-/**
- * Fetches public poe2scout currency/unique prices normalized in ex via `api.poe2scout.com`.
- */
-export async function fetchPoe2ScoutPrices(
-  opts: FetcherOptions & { league?: string; category?: string } = {},
-): Promise<Poe2ScoutPricesResult> {
-  const category = opts.category?.trim() || "currency";
-  const doFetch = opts.fetchImpl ?? fetch;
+interface ScoutLeagueEntry {
+  Value: string;
+  ShortName?: string;
+  IsCurrent?: boolean;
+}
 
-  let league = opts.league?.trim() || "";
-  if (!league) {
-    try {
-      const lRes = await doFetch("https://api.poe2scout.com/poe2/Leagues", {
-        headers: buildHeaders(opts.userAgent),
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      });
-      if (lRes.ok) {
-        const leagues = (await lRes.json()) as Array<{ Value?: string; IsCurrent?: boolean }>;
-        const current = leagues.find((l) => l.IsCurrent && l.Value) ?? leagues[0];
-        if (current?.Value) league = current.Value;
-      }
-    } catch {
-      // Fall back to Standard if league index lookup fails
-    }
-    if (!league) league = "Standard";
-  }
-
-  const isUniqueCategory = /^(?:unique|armour|weapon|accessory|flask|jewel|sanctum|relic)/i.test(category);
-  const endpoint = isUniqueCategory ? "Uniques" : "Currencies";
-  const url = new URL(
-    `https://api.poe2scout.com/poe2/Leagues/${encodeURIComponent(league)}/${endpoint}/ByCategory`,
+function isScoutHcLeague(entry: ScoutLeagueEntry): boolean {
+  return (
+    /\b(?:hc|hardcore)\b/i.test(entry.Value) ||
+    /(?:^|_)hc$|hardcore/i.test(entry.ShortName ?? "")
   );
-  url.searchParams.set("category", category);
-  url.searchParams.set("page", "1");
-  url.searchParams.set("perPage", "250");
-  url.searchParams.set("referenceCurrency", "exalted");
+}
 
-  const res = await doFetch(url.toString(), {
-    headers: buildHeaders(opts.userAgent),
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+function matchScoutLeague(
+  requested: string,
+  leagues: readonly ScoutLeagueEntry[],
+): { entry: ScoutLeagueEntry; matchType: "exact" | "fuzzy" } | null {
+  const reqLower = requested.trim().toLowerCase();
+  const reqSlug = normalizeLeagueKey(requested);
+  const wantHc = detectMode(requested) === "hc" || detectMode(requested) === "hcssf";
+
+  // 1. Exact Value or ShortName match
+  const exact = leagues.find(
+    (l) =>
+      l.Value.trim().toLowerCase() === reqLower ||
+      (l.ShortName && l.ShortName.trim().toLowerCase() === reqLower),
+  );
+  if (exact) return { entry: exact, matchType: "exact" };
+
+  // 2. Normalized alphanumeric slug match (e.g. "forbiddenrites" -> "Forbidden Rites")
+  const slugHit = leagues.find(
+    (l) =>
+      normalizeLeagueKey(l.Value) === reqSlug ||
+      (l.ShortName && normalizeLeagueKey(l.ShortName) === reqSlug),
+  );
+  if (slugHit) return { entry: slugHit, matchType: "exact" };
+
+  // 3. Mode-preserving fuzzy substring match (e.g. "Forbidden" -> "Forbidden Rites", "HC Forbidden" -> "HC Forbidden Rites")
+  const reqBaseSlug = normalizeLeagueKey(stripLeagueModePrefix(requested));
+  const sameMode = leagues.filter((l) => isScoutHcLeague(l) === wantHc);
+  const fuzzySameMode = sameMode.find((l) => {
+    const valSlug = normalizeLeagueKey(stripLeagueModePrefix(l.Value));
+    const shortSlug = l.ShortName ? normalizeLeagueKey(l.ShortName) : "";
+    return (
+      valSlug === reqBaseSlug ||
+      (reqBaseSlug.length >= 4 && (valSlug.includes(reqBaseSlug) || reqBaseSlug.includes(valSlug))) ||
+      (shortSlug && shortSlug === reqBaseSlug)
+    );
   });
-  if (!res.ok) {
-    throw new Error(`poe2scout HTTP ${res.status}`);
-  }
-  const raw = (await res.json()) as Record<string, unknown>;
+  if (fuzzySameMode) return { entry: fuzzySameMode, matchType: "fuzzy" };
+
+  return null;
+}
+
+function pickBestScoutFallback(
+  leagues: readonly ScoutLeagueEntry[],
+  wantHc: boolean,
+): ScoutLeagueEntry | undefined {
+  const sameMode = leagues.filter((l) => isScoutHcLeague(l) === wantHc);
+  const pool = sameMode.length ? sameMode : leagues;
+
+  // 1. Prefer upstream IsCurrent flag if set
+  const current = pool.find((l) => l.IsCurrent);
+  if (current) return current;
+
+  // 2. Prefer canonical PoE2 league if present
+  const defaultTarget = wantHc ? `HC ${DEFAULT_POE2_LEAGUE}` : DEFAULT_POE2_LEAGUE;
+  const canonical = pool.find((l) => normalizeLeagueKey(l.Value) === normalizeLeagueKey(defaultTarget));
+  if (canonical) return canonical;
+
+  // 3. Prefer newest challenge league by PoE2 chronology (e.g. Forbidden Rites over Runes of Aldur)
+  const challenge = pool
+    .filter((l) => !isPermanentLeague(l.Value))
+    .sort((a, b) => chronologyRank(a.Value) - chronologyRank(b.Value));
+  if (challenge.length) return challenge[0];
+
+  // 4. Permanent league fallback
+  const perm = pool.find((l) => isPermanentLeague(l.Value));
+  return perm ?? pool[0];
+}
+
+function parseScoutPriceItems(raw: Record<string, unknown>, category: string): Poe2ScoutPriceItem[] {
   const list = (Array.isArray(raw)
     ? raw
     : Array.isArray(raw.Items)
@@ -228,9 +377,130 @@ export async function fetchPoe2ScoutPrices(
     const cat = String(row.CategoryApiId ?? row.categoryApiId ?? category);
     items.push({ name, apiId, category: cat, priceEx, quantity });
   }
+  return items;
+}
+
+/**
+ * Fetches public poe2scout currency/unique prices normalized in ex via `api.poe2scout.com`.
+ * Resolves league aliases via `resolveTradeLeague`, fuzzy-matches against available poe2scout leagues,
+ * and reports `requestedLeague`, `resolvedLeague`, `fallbackUsed`, and `warning` whenever a fallback is required.
+ */
+export async function fetchPoe2ScoutPrices(
+  opts: FetcherOptions & { league?: string; category?: string; kind?: string } = {},
+): Promise<Poe2ScoutPricesResult> {
+  const category = opts.category?.trim() || opts.kind?.trim() || "currency";
+  const doFetch = opts.fetchImpl ?? fetch;
+
+  const isUniqueCategory = /^(?:unique|armour|weapon|accessory|flask|jewel|sanctum|relic)/i.test(category);
+  const endpoint = isUniqueCategory ? "Uniques" : "Currencies";
+
+  const fetchLeagueItems = async (targetLeague: string): Promise<Response> => {
+    const url = new URL(
+      `https://api.poe2scout.com/poe2/Leagues/${encodeURIComponent(targetLeague)}/${endpoint}/ByCategory`,
+    );
+    url.searchParams.set("category", category);
+    url.searchParams.set("page", "1");
+    url.searchParams.set("perPage", "250");
+    url.searchParams.set("referenceCurrency", "exalted");
+    return doFetch(url.toString(), {
+      headers: buildHeaders(opts.userAgent),
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+  };
+
+  const fetchAvailableLeagues = async (): Promise<ScoutLeagueEntry[]> => {
+    try {
+      const lRes = await doFetch("https://api.poe2scout.com/poe2/Leagues", {
+        headers: buildHeaders(opts.userAgent),
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
+      if (!lRes.ok) return [];
+      const rawLeagues = (await lRes.json()) as Array<{ Value?: string; ShortName?: string; IsCurrent?: boolean }>;
+      return (Array.isArray(rawLeagues) ? rawLeagues : [])
+        .filter((l): l is ScoutLeagueEntry => typeof l?.Value === "string" && l.Value.trim().length > 0)
+        .map((l) => ({ Value: l.Value.trim(), ShortName: l.ShortName?.trim(), IsCurrent: Boolean(l.IsCurrent) }));
+    } catch {
+      return [];
+    }
+  };
+
+  const explicitLeagueRaw =
+    opts.league?.trim() || process.env.POE2_LEAGUE?.trim() || process.env.POE_LEAGUE?.trim() || "";
+
+  let requestedLeague: string;
+  let resolvedLeague: string;
+  let fallbackUsed = false;
+  let availableLeagues: string[] | undefined;
+  let warning: string | undefined;
+  let res: Response;
+
+  if (explicitLeagueRaw) {
+    requestedLeague = resolveTradeLeague(explicitLeagueRaw);
+    resolvedLeague = requestedLeague;
+    res = await fetchLeagueItems(resolvedLeague);
+
+    if (!res.ok && (res.status === 400 || res.status === 404)) {
+      const leagues = await fetchAvailableLeagues();
+      if (leagues.length > 0) {
+        availableLeagues = leagues.map((l) => l.Value);
+        const matched = matchScoutLeague(requestedLeague, leagues);
+        if (matched && matched.entry.Value !== resolvedLeague) {
+          resolvedLeague = matched.entry.Value;
+          res = await fetchLeagueItems(resolvedLeague);
+          if (matched.matchType === "fuzzy") {
+            warning = `Fuzzy-matched requested league "${requestedLeague}" to poe2scout league "${resolvedLeague}".`;
+          }
+        } else if (!matched) {
+          const wantHc = detectMode(requestedLeague) === "hc" || detectMode(requestedLeague) === "hcssf";
+          const fallback = pickBestScoutFallback(leagues, wantHc);
+          if (fallback) {
+            resolvedLeague = fallback.Value;
+            fallbackUsed = true;
+            warning = `Requested league "${requestedLeague}" is not available on poe2scout (available: ${availableLeagues.join(", ")}). Fell back to "${resolvedLeague}" prices — treat as reference only.`;
+            res = await fetchLeagueItems(resolvedLeague);
+          }
+        }
+      }
+    }
+  } else {
+    const leagues = await fetchAvailableLeagues();
+    if (leagues.length > 0) {
+      availableLeagues = leagues.map((l) => l.Value);
+      const current = leagues.find((l) => l.IsCurrent && !isScoutHcLeague(l)) ?? leagues.find((l) => l.IsCurrent);
+      if (current) {
+        requestedLeague = current.Value;
+        resolvedLeague = current.Value;
+      } else {
+        const best = pickBestScoutFallback(leagues, false)!;
+        requestedLeague = DEFAULT_POE2_LEAGUE;
+        resolvedLeague = best.Value;
+        if (normalizeLeagueKey(resolvedLeague) !== normalizeLeagueKey(DEFAULT_POE2_LEAGUE)) {
+          fallbackUsed = true;
+          warning = `poe2scout currently reports no league with IsCurrent=true and does not yet list "${DEFAULT_POE2_LEAGUE}"; fell back to most recent available league "${resolvedLeague}". Pass league explicitly to override.`;
+        }
+      }
+    } else {
+      requestedLeague = DEFAULT_POE2_LEAGUE;
+      resolvedLeague = "Standard";
+      fallbackUsed = true;
+      warning = `Unable to query poe2scout league index; fell back to "Standard" instead of "${DEFAULT_POE2_LEAGUE}".`;
+    }
+    res = await fetchLeagueItems(resolvedLeague);
+  }
+
+  if (!res.ok) {
+    throw new Error(`poe2scout HTTP ${res.status}`);
+  }
+  const raw = (await res.json()) as Record<string, unknown>;
+  const items = parseScoutPriceItems(raw, category);
 
   return {
-    league,
+    league: resolvedLeague,
+    requestedLeague,
+    resolvedLeague,
+    fallbackUsed,
+    ...(availableLeagues ? { availableLeagues } : {}),
+    ...(warning ? { warning } : {}),
     category,
     items,
   };
@@ -368,25 +638,30 @@ export interface RedditPoe2SignalsResult {
  * fallback if the mirror returns 422 timeout on a title search.
  */
 export async function fetchRedditPoe2Signals(
-  opts: FetcherOptions & { query?: string; subreddit?: string; limit?: number } = {},
+  opts: FetcherOptions & { query?: string; subreddit?: string; limit?: number; days?: number } = {},
 ): Promise<RedditPoe2SignalsResult> {
   const subreddit = (opts.subreddit?.trim() || "PathOfExile2").replace(/^r\//i, "");
   const limit = Math.max(1, Math.min(100, Math.round(opts.limit ?? 25)));
   const query = opts.query?.trim() || null;
+  const days = typeof opts.days === "number" && Number.isFinite(opts.days) && opts.days > 0 ? opts.days : null;
+  const cutoffSec = days !== null ? Math.floor((Date.now() - days * 86_400_000) / 1000) : null;
   const doFetch = opts.fetchImpl ?? fetch;
 
-  const buildUrl = (withTitle: boolean, reqLimit: number): string => {
+  const buildUrl = (withTitle: boolean, reqLimit: number, withAfter: boolean): string => {
     const url = new URL("https://arctic-shift.photon-reddit.com/api/posts/search");
     url.searchParams.set("sort", "desc");
     url.searchParams.set("subreddit", subreddit);
     url.searchParams.set("limit", String(reqLimit));
+    if (withAfter && cutoffSec !== null) {
+      url.searchParams.set("after", String(cutoffSec));
+    }
     if (withTitle && query) {
       url.searchParams.set("title", query);
     }
     return url.toString();
   };
 
-  let res = await doFetch(buildUrl(Boolean(query), limit), {
+  let res = await doFetch(buildUrl(Boolean(query), limit, cutoffSec !== null), {
     headers: buildHeaders(opts.userAgent),
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
@@ -402,16 +677,16 @@ export async function fetchRedditPoe2Signals(
   }
 
   const primaryRows = Array.isArray(body) ? body : (Array.isArray(body?.data) ? body.data : null);
-  const needsFallback = Boolean(query) && (
+  const needsFallback = (Boolean(query) || cutoffSec !== null) && (
     !res.ok ||
     primaryRows === null ||
     (primaryRows.length === 0 && !Array.isArray(body) && Boolean(body?.error))
   );
 
   if (needsFallback) {
-    // Fallback to latest subreddit posts + client-side substring filtering when Arctic Shift title search times out or errors
+    // Fallback to latest subreddit posts + client-side filtering when Arctic Shift title/after search times out or returns 422
     clientFilter = true;
-    res = await doFetch(buildUrl(false, Math.min(100, Math.max(limit * 4, 100))), {
+    res = await doFetch(buildUrl(false, Math.min(100, Math.max(limit * 4, 100)), false), {
       headers: buildHeaders(opts.userAgent),
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
@@ -445,11 +720,22 @@ export async function fetchRedditPoe2Signals(
     };
   });
 
+  if (cutoffSec !== null) {
+    const cutoffMs = cutoffSec * 1000;
+    posts = posts.filter((p) => {
+      if (!p.createdAt) return true;
+      const ts = Date.parse(p.createdAt);
+      return Number.isNaN(ts) || ts >= cutoffMs;
+    });
+  }
+
   if (clientFilter && query) {
     const qLower = query.toLowerCase();
     posts = posts
       .filter((p) => `${p.title} ${p.excerpt}`.toLowerCase().includes(qLower))
       .slice(0, limit);
+  } else if (posts.length > limit) {
+    posts = posts.slice(0, limit);
   }
 
   return {
@@ -494,9 +780,10 @@ export interface TranscriptScanSummary {
 const POE2_ASCENDANCIES: ReadonlyArray<{ name: string; patterns: RegExp[]; isBaseClass?: boolean }> = [
   { name: "Infiltrator", patterns: [/\binfiltrator\b/gi] },
   { name: "Assassin", patterns: [/\bassassin\b/gi] },
-  { name: "Saboteur", patterns: [/\bsaboteur\b/gi] },
-  { name: "Trickster", patterns: [/\btrickster\b/gi] },
   { name: "Shadow", patterns: [/\bshadow\b/gi], isBaseClass: true },
+  { name: "Knight", patterns: [/\bknight\b/gi] },
+  { name: "Master at Arms", patterns: [/\bmaster[-\s]+at[-\s]+arms\b/gi] },
+  { name: "Duelist", patterns: [/\bduelist\b/gi], isBaseClass: true },
   { name: "Stormweaver", patterns: [/\bstorm\s?weaver\b/gi] },
   { name: "Chronomancer", patterns: [/\bchronomancer\b/gi] },
   { name: "Disciple of Varashta", patterns: [/\bdisciple of varashta\b/gi, /\bvarashta\b/gi] },
@@ -520,17 +807,26 @@ const POE2_ASCENDANCIES: ReadonlyArray<{ name: string; patterns: RegExp[]; isBas
   { name: "Oracle", patterns: [/\boracle\b/gi] },
 ];
 
-const SHADOW_SPECIFIC = new Set(["Infiltrator", "Assassin", "Saboteur", "Trickster"]);
+const SHADOW_SPECIFIC = new Set(["Infiltrator", "Assassin"]);
+const DUELIST_SPECIFIC = new Set(["Knight", "Master at Arms"]);
 
 const SKILL_SPECS: ReadonlyArray<{ name: string; patterns: RegExp[] }> = [
   { name: "Freezing Trap", patterns: [/\bfreez(?:ing|e)\s+traps?\b/gi] },
   { name: "Concussive Trap", patterns: [/\b(?:concussive|console)\s+traps?\b/gi] },
-  { name: "Shrapnel Trap", patterns: [/\b(?:shrapnel|trapnell)\s+traps?\b/gi] },
   { name: "Cluster Trap", patterns: [/\bcluster\s+traps?\b/gi] },
-  { name: "Electrocuting Trap", patterns: [/\belectrocuting\s+traps?\b/gi] },
-  { name: "Dart Trap", patterns: [/\b(?:dart|dark)\s+traps?\b/gi] },
+  { name: "Electrocution Trap", patterns: [/\belectrocut(?:ion|ing)\s+traps?\b/gi] },
   { name: "Null Trap", patterns: [/\bnull\s+traps?\b/gi] },
   { name: "Blade of Night", patterns: [/\bblade of night\b/gi] },
+  { name: "Blade Vortex", patterns: [/\bblade\s+vortex\b/gi] },
+  { name: "Ethereal Knives", patterns: [/\bethereal\s+knives\b/gi] },
+  { name: "Whirling Blades", patterns: [/\bwhirling\s+blades\b/gi] },
+  { name: "Cyclone", patterns: [/\bcyclone\b/gi] },
+  { name: "Shockburst Shards", patterns: [/\bshockburst\s+shards?\b/gi] },
+  { name: "Galvanic Rounds", patterns: [/\bgalvanic\s+rounds?\b/gi] },
+  { name: "Molten Forge", patterns: [/\bmolten\s+forge\b/gi] },
+  { name: "Blood Rage", patterns: [/\bblood\s+rage\b/gi] },
+  { name: "Soul Extraction", patterns: [/\bsoul\s+extraction\b/gi] },
+  { name: "Spirits of Solerai", patterns: [/\bspirits of solerai\b/gi] },
   { name: "Spark", patterns: [/\bspark\b/gi] },
   { name: "Arc", patterns: [/\barc\b/gi] },
   { name: "Lightning Arrow", patterns: [/\blightning\s+arrows?\b/gi] },
@@ -620,6 +916,19 @@ const UNIQUE_SPECS: ReadonlyArray<{ name: string; patterns: RegExp[] }> = [
   { name: "Crest of Ardura", patterns: [/\bcrest of ardura\b/gi] },
   { name: "Maligaro's Virtuosity", patterns: [/\bmaligaro'?s\s+virtuosity\b/gi] },
   { name: "Tabula Rasa", patterns: [/\btabula\s+rasa\b/gi] },
+  { name: "Sacred Flame", patterns: [/\bsacred\s+flame\b/gi] },
+  { name: "Atziri's Contempt", patterns: [/\batziri'?s\s+contempt\b/gi] },
+  { name: "Atziri's Acuity", patterns: [/\batziri'?s\s+acuity\b/gi] },
+  { name: "Atziri's Rule", patterns: [/\batziri'?s\s+rule\b/gi] },
+  { name: "Olroth's Resolve", patterns: [/\bolroth'?s\s+resolve\b/gi] },
+  { name: "Rite of Passage", patterns: [/\brite of passage\b/gi] },
+  { name: "Echo of Kalandra", patterns: [/\becho of kalandra\b/gi] },
+  { name: "Redblade Banner", patterns: [/\bredblade\s+banner\b/gi] },
+  { name: "The Fallen Formation", patterns: [/\b(?:the\s+)?fallen\s+formation\b/gi] },
+  { name: "Pledge of Absolution", patterns: [/\bpledge of absolution\b/gi] },
+  { name: "The Sands of Time", patterns: [/\b(?:the\s+)?sands of time\b/gi] },
+  { name: "Voltaxic Rift", patterns: [/\bvoltaxic\s+rift\b/gi] },
+  { name: "Xoph's Blood", patterns: [/\bxoph'?s\s+blood\b/gi] },
 ];
 
 const TITLE_WARNING_RE = /\b(nerf(?:ed|s)?|bait|(?:noob\s+|bait\s+)trap|do not play|don'?t play|avoid|dead|gutted|unplayable|worst|skip)\b/i;
@@ -637,7 +946,8 @@ const BODY_SEVERE_WARNING_RES: readonly { label: string; re: RegExp }[] = [
 ];
 
 const FILENAME_DATE_RE = /^(\d{4}-\d{2}-\d{2})-/;
-const SHADOW_TRAP_TITLE_RE = /\b(?:shadow|infiltrator|freezing|concussive|shrapnel|cluster|dart|electrocuting|null)\s+traps?\b/gi;
+const SHADOW_TRAP_TITLE_RE =
+  /\b(?:shadow|infiltrator|freezing|concussive|cluster|electrocution|electrocuting|null)\s+traps?\b/gi;
 
 function countPatternHits(patterns: readonly RegExp[], text: string): number {
   let total = 0;
@@ -833,7 +1143,10 @@ export function scanTranscriptDir(
   for (const t of recentTranscripts) {
     if (!t.ascendancies.length || !t.skills.length) continue;
     const hasSpecificShadow = t.ascendancies.some((a) => SHADOW_SPECIFIC.has(a));
-    const effectiveAsc = hasSpecificShadow ? t.ascendancies.filter((a) => a !== "Shadow") : t.ascendancies;
+    const hasSpecificDuelist = t.ascendancies.some((a) => DUELIST_SPECIFIC.has(a));
+    const effectiveAsc = t.ascendancies.filter(
+      (a) => !(hasSpecificShadow && a === "Shadow") && !(hasSpecificDuelist && a === "Duelist"),
+    );
 
     for (const asc of effectiveAsc) {
       for (const skill of t.skills) {

@@ -100,6 +100,7 @@ export interface RunPricingBacktestOptions {
   fixtures?: readonly PricingFixture[];
   fixturesPath?: string;
   dataPath?: string;
+  league?: string;
   calibration?: PricingCalibrationProfile;
 }
 
@@ -248,6 +249,7 @@ export function runPricingBacktest(opts: RunPricingBacktestOptions = {}): Pricin
   const rows: PricingBacktestRow[] = fixtures.map((f) => {
     const est = pricePoe2Item({
       item_text: f.itemText,
+      league: opts.league,
       league_stage: f.leagueStage,
       divine_in_exalted: f.divineInExalted,
       meta_context: f.metaContext,

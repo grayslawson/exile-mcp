@@ -1,8 +1,18 @@
+export type WaystoneArchetype =
+  | "es_ci"
+  | "mana_heavy"
+  | "leech"
+  | "crit"
+  | "evasion"
+  | "minion"
+  | "bleed"
+  | "melee";
+
 export interface WaystoneMod {
   id: string;
   text: string;
   side: "prefix" | "suffix";
-  archetypes: Array<"es_ci" | "mana_heavy" | "leech" | "crit" | "evasion">;
+  archetypes: WaystoneArchetype[];
 }
 
 /**
@@ -11,24 +21,24 @@ export interface WaystoneMod {
  */
 export const WAYSTONE_MODS: readonly WaystoneMod[] = [
   // --- Brick hazards ---
-  { id: "less_recovery", text: "Players have 40% less Recovery Rate of Life and Energy Shield", side: "suffix", archetypes: ["es_ci", "mana_heavy", "leech"] },
-  { id: "ele_pen", text: "Monster Damage Penetrates 15% Elemental Resistances", side: "prefix", archetypes: ["es_ci", "evasion"] },
-  { id: "ele_weakness", text: "Players are Cursed with Elemental Weakness", side: "suffix", archetypes: ["es_ci", "mana_heavy"] },
-  { id: "minus_max_res", text: "-8% maximum Player Resistances", side: "suffix", archetypes: ["es_ci", "leech", "evasion"] },
+  { id: "less_recovery", text: "Players have 40% less Recovery Rate of Life and Energy Shield", side: "suffix", archetypes: ["es_ci", "mana_heavy", "leech", "minion", "bleed", "melee"] },
+  { id: "ele_pen", text: "Monster Damage Penetrates 15% Elemental Resistances", side: "prefix", archetypes: ["es_ci", "evasion", "minion", "melee"] },
+  { id: "ele_weakness", text: "Players are Cursed with Elemental Weakness", side: "suffix", archetypes: ["es_ci", "mana_heavy", "minion"] },
+  { id: "minus_max_res", text: "-8% maximum Player Resistances", side: "suffix", archetypes: ["es_ci", "leech", "evasion", "minion", "bleed", "melee"] },
   { id: "extra_chaos", text: "Monsters deal 25% of Damage as Extra Chaos", side: "prefix", archetypes: ["es_ci"] },
-  { id: "stun_buildup", text: "Monsters have 100% increased Stun Buildup", side: "suffix", archetypes: ["es_ci", "evasion"] },
+  { id: "stun_buildup", text: "Monsters have 100% increased Stun Buildup", side: "suffix", archetypes: ["es_ci", "evasion", "melee"] },
   { id: "less_cooldown", text: "Players have 30% less Cooldown Recovery Rate", side: "suffix", archetypes: ["mana_heavy"] },
   { id: "reduced_crit", text: "Monsters take 40% reduced Extra Damage from Critical Hits", side: "suffix", archetypes: ["crit"] },
   { id: "monster_accuracy", text: "Monsters have 50% increased Accuracy Rating", side: "prefix", archetypes: ["evasion"] },
-  { id: "less_armour_evasion", text: "Players have 25% less Armour and Evasion Rating", side: "suffix", archetypes: ["evasion"] },
-  { id: "cannot_leech", text: "Monsters cannot be Leeched from", side: "suffix", archetypes: ["leech"] },
+  { id: "less_armour_evasion", text: "Players have 25% less Armour and Evasion Rating", side: "suffix", archetypes: ["evasion", "bleed", "melee"] },
+  { id: "cannot_leech", text: "Monsters cannot be Leeched from", side: "suffix", archetypes: ["leech", "bleed", "melee"] },
   { id: "no_mana_regen", text: "Players have 50% less Mana Regeneration Rate", side: "suffix", archetypes: ["mana_heavy"] },
   { id: "monster_crit", text: "Monsters have 200% increased Critical Hit Chance", side: "prefix", archetypes: ["es_ci", "evasion"] },
   { id: "extra_es_monsters", text: "Monsters gain 25% of Maximum Life as Extra Maximum Energy Shield", side: "prefix", archetypes: [] },
-  { id: "temporal_chains", text: "Players are Cursed with Temporal Chains", side: "suffix", archetypes: [] },
-  { id: "enfeeble", text: "Players are Cursed with Enfeeble", side: "suffix", archetypes: ["crit"] },
-  { id: "burning_ground", text: "Area has patches of Burning Ground", side: "prefix", archetypes: ["es_ci"] },
-  { id: "shocked_ground", text: "Area has patches of Shocked Ground", side: "prefix", archetypes: [] },
+  { id: "temporal_chains", text: "Players are Cursed with Temporal Chains", side: "suffix", archetypes: ["minion", "melee"] },
+  { id: "enfeeble", text: "Players are Cursed with Enfeeble", side: "suffix", archetypes: ["crit", "bleed", "melee"] },
+  { id: "burning_ground", text: "Area has patches of Burning Ground", side: "prefix", archetypes: ["es_ci", "minion"] },
+  { id: "shocked_ground", text: "Area has patches of Shocked Ground", side: "prefix", archetypes: ["minion", "melee"] },
 
   // --- Benign / juice mods (MUST NOT be matched by hazard exclusions!) ---
   { id: "more_magic", text: "40% more Magic Monsters", side: "prefix", archetypes: [] },

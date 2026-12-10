@@ -20,15 +20,35 @@
       "tier": "S",
       "rank": 1,
       "tags": [
-        "league-starter"
+        "league-starter",
+        "ssf"
       ],
       "keyBases": [
-        "Daggers"
+        "Daggers",
+        "Traps",
+        "Clay Trap",
+        "Glass Shank",
+        "Body Armours",
+        "Boots",
+        "Gloves",
+        "Helmets",
+        "Amulets",
+        "Rings",
+        "Belts"
       ],
       "keyUniques": [],
-      "desiredMods": [],
-      "why": "The creators who played Shadow at ExileCon plan to start it: strong on blue gear with no ascendancy, two buttons, and traps are attacks that take flat damage from jewellery. Nearly all of them expect traps to be nerfed before launch, and a ",
-      "updatedAt": "2026-11-28T00:00:00.000Z"
+      "desiredMods": [
+        "# to Level of all Attack Skills",
+        "Adds # to # Physical Damage to Attacks",
+        "Adds # to # Cold damage to Attacks",
+        "#% increased Attack Speed",
+        "#% increased Critical Hit Chance",
+        "# to maximum Life",
+        "+#% total Resistance",
+        "#% increased Movement Speed"
+      ],
+      "why": "Shadow trap starter works smoothly on blue gear before ascending into Assassin or Infiltrator: Poison Trap, Fire Trap, and Cluster Trap are attacks that scale with flat damage on rings and gloves.",
+      "updatedAt": "2026-12-10T00:00:00.000Z"
     },
     {
       "id": "minion-army-infernalist",
@@ -46,7 +66,8 @@
       "tier": "S",
       "rank": 2,
       "tags": [
-        "league-starter"
+        "league-starter",
+        "ssf"
       ],
       "keyBases": [
         "Sceptres",
@@ -90,7 +111,7 @@
         "#% increased Reservation Efficiency of Minion Skills",
         "Minions have #% increased Area of Effect"
       ],
-      "why": "GGG's rework adds a spell-casting Demon Magus and up to three Infernal Hounds, a playtester called the Magus amazing, three new minion uniques are listed, and minion starters are usually cheap and safe.",
+      "why": "1.0.0 reworks Infernalist with Demon Magus, Loyal Pack (+2 Infernal Hounds), Infernal Covenant, the Undead minion tag, durationless Ravenous Swarm, and reworked Umbilicus Immortalis, keeping minion starters cheap and safe.",
       "updatedAt": "2026-11-28T00:00:00.000Z"
     },
     {
@@ -109,7 +130,10 @@
       "tier": "S",
       "rank": 3,
       "tags": [
-        "league-starter"
+        "league-starter",
+        "fast-mapper",
+        "mapper",
+        "ssf"
       ],
       "keyBases": [
         "Bows",
@@ -154,7 +178,7 @@
         "Recover # Life when Used",
         "filter: Physical DPS"
       ],
-      "why": "Fast and cheap last league, no nerf mentioned by GGG, and Chain loses its first-hit penalty. The crit cut and the general nerf pass can still hit it, and crit-scaled Ice Shot is more exposed than Lightning Arrow.",
+      "why": "In 1.0.0 Ice Shot is a Tier 5 gem whose Shards are fixed at 7 projectiles (was 8-11) and cannot be modified, though the core bow clear loop remains strong and crit-scaled Ice Shot stays more exposed than Lightning Arrow.",
       "updatedAt": "2026-11-28T00:00:00.000Z"
     },
     {
@@ -173,7 +197,10 @@
       "tier": "S",
       "rank": 3,
       "tags": [
-        "league-starter"
+        "league-starter",
+        "fast-mapper",
+        "mapper",
+        "ssf"
       ],
       "keyBases": [
         "Bows",
@@ -236,7 +263,8 @@
       "tier": "A+",
       "rank": 4,
       "tags": [
-        "league-starter"
+        "league-starter",
+        "ssf"
       ],
       "keyBases": [
         "Two Hand Maces",
@@ -269,7 +297,7 @@
         "# to maximum Energy Shield",
         "This item gains bonuses from Socketed Items as though it was a Body Armour"
       ],
-      "why": "The best low-budget Expedition farmer last league. GGG says the new tree massively boosts totems on the Warrior side, which may beat Oracle; totems may also cost mana now, from a leaked tree.",
+      "why": "Strong low-budget Expedition farmer, though 1.0.0 requires players to spend Totem skill costs each cast and shares player cooldowns with Totems; Oracle's Harmony Within grants 50% Totem cost efficiency to offset it.",
       "updatedAt": "2026-11-28T00:00:00.000Z"
     },
     {
@@ -288,7 +316,9 @@
       "tier": "A+",
       "rank": 5,
       "tags": [
-        "league-starter"
+        "league-starter",
+        "fast-mapper",
+        "mapper"
       ],
       "keyBases": [
         "Spears",
@@ -331,7 +361,7 @@
         "#% increased effect of Socketed Augment Items",
         "This item gains bonuses from Socketed Items as though it was a Body Armour"
       ],
-      "why": "Fast, tanky and scales to multiple mirrors, but GGG confirmed a Gemling nerf and creators expect Twister itself to be cut. Only if the patch notes are kind.",
+      "why": "Fast, tanky, and scales to multiple mirrors, though 1.0.0 rebalanced Advanced Thaumaturgy on Twister to 20% more Duration (from 20% more Projectile Speed) alongside Twister base damage and hit-rate cuts.",
       "updatedAt": "2026-11-28T00:00:00.000Z"
     },
     {
@@ -411,7 +441,11 @@
       "tier": "A",
       "rank": 7,
       "tags": [
-        "league-starter"
+        "league-starter",
+        "tanky",
+        "bosser",
+        "tanky-bosser",
+        "ssf"
       ],
       "keyBases": [
         "Crossbows",
@@ -475,6 +509,7 @@
       "rank": null,
       "tags": [
         "league-starter",
+        "ssf",
         "leveling",
         "endgame",
         "traps",
@@ -494,7 +529,7 @@
         "Trap Throwing Speed",
         "Movement Speed"
       ],
-      "why": "4-stage official PoE2 .build progression (1-13 -> 14-40 -> 41 (Null Trap Pivot) -> 60+ (3 Ascendancy/Flames Pivot)) featuring Null Trap by Jungroan.",
+      "why": "4-stage official PoE2 .build progression (1-13 -> 14-40 -> 41 (Null Trap Pivot) -> 60+ (3 Ascendancy/Flames Pivot)) featuring Null Trap by Jungroan; 1.0.0 Dec 8 also adds Herald of the Dreamer for Attack Decay explosions.",
       "stages": [
         {
           "label": "1-13",
@@ -823,6 +858,295 @@
         }
       ],
       "updatedAt": "2026-12-10T20:41:08.517Z"
+    },
+    {
+      "id": "shattering-spite-bleed-blood-mage",
+      "title": "Shattering Spite Bleed Blood Mage",
+      "creator": "Orbweaver Curated",
+      "source": "orbweaver_curated",
+      "url": null,
+      "pobUrl": null,
+      "videoUrl": null,
+      "patch": "1.0.0",
+      "provenance": "provisional_pre_launch",
+      "className": "Witch",
+      "ascendancy": "Blood Mage",
+      "mainSkill": "Shattering Spite",
+      "tier": "A+",
+      "rank": 8,
+      "tags": [
+        "endgame",
+        "bosser",
+        "bleed"
+      ],
+      "keyBases": [
+        "Pronged Spear",
+        "Spears",
+        "Amulets",
+        "Rings",
+        "Body Armours"
+      ],
+      "keyUniques": [
+        "Atziri's Contempt"
+      ],
+      "desiredMods": [
+        "# to maximum Life",
+        "# to Level of all Attack Skills",
+        "# to Level of all Melee Skills",
+        "#% increased Magnitude of Bleeding you inflict",
+        "Adds # to # Physical Damage to Attacks",
+        "#% increased Attack Speed",
+        "#% increased Critical Hit Chance",
+        "#% increased Critical Damage Bonus",
+        "# to Spirit",
+        "+#% total Resistance",
+        "#% to Chaos Resistance"
+      ],
+      "why": "Atziri's Contempt (Pronged Spear) grants the Shattering Spite Spear Attack (0.45s Added Attack Time in 1.0.0); Blood Mage scales Life and crit without removed Gore Spike into 1.0.0 Bleeding (30% pre-mitigation physical per second for 8s).",
+      "updatedAt": "2026-12-10T00:00:00.000Z"
+    },
+    {
+      "id": "knight-sword-parry-duelist",
+      "title": "Sword and Targe Knight Duelist",
+      "creator": "Orbweaver Curated",
+      "source": "orbweaver_curated",
+      "url": null,
+      "pobUrl": null,
+      "videoUrl": null,
+      "patch": "1.0.0",
+      "provenance": "provisional_pre_launch",
+      "className": "Duelist",
+      "ascendancy": "Knight",
+      "mainSkill": "Arcane Parry, Perforate, and Cyclone",
+      "tier": "A+",
+      "rank": 9,
+      "tags": [
+        "league-starter",
+        "tanky",
+        "melee",
+        "sword",
+        "duelist"
+      ],
+      "keyBases": [
+        "One Hand Swords",
+        "Targes",
+        "Tower Shields",
+        "Crest Shields",
+        "Body Armours",
+        "Boots",
+        "Gloves",
+        "Helmets",
+        "Amulets",
+        "Rings",
+        "Belts"
+      ],
+      "keyUniques": [],
+      "desiredMods": [
+        "# to Level of all Melee Skills",
+        "# to Level of all Attack Skills",
+        "#% increased Physical Damage",
+        "Adds # to # Physical Damage",
+        "#% increased Attack Speed",
+        "#% increased Critical Hit Chance",
+        "#% increased Block chance",
+        "# to maximum Life",
+        "+#% total Resistance",
+        "#% increased Movement Speed"
+      ],
+      "why": "1.0.0 Duelist Knight pairs One Hand Swords and Parry Targes with Arcane Parry, Perforate, and Cyclone, scaling local weapon crit, Block chance, and Melee skill levels.",
+      "updatedAt": "2026-12-10T00:00:00.000Z"
+    },
+    {
+      "id": "master-at-arms-two-hand-sword-duelist",
+      "title": "Two Hand Sword Master at Arms Duelist",
+      "creator": "Orbweaver Curated",
+      "source": "orbweaver_curated",
+      "url": null,
+      "pobUrl": null,
+      "videoUrl": null,
+      "patch": "1.0.0",
+      "provenance": "provisional_pre_launch",
+      "className": "Duelist",
+      "ascendancy": "Master at Arms",
+      "mainSkill": "Cyclone, Charged Slash, and Worldcutter",
+      "tier": "A+",
+      "rank": 10,
+      "tags": [
+        "league-starter",
+        "melee",
+        "sword",
+        "bleed",
+        "duelist"
+      ],
+      "keyBases": [
+        "Two Hand Swords",
+        "One Hand Swords",
+        "Body Armours",
+        "Boots",
+        "Gloves",
+        "Helmets",
+        "Amulets",
+        "Rings",
+        "Belts"
+      ],
+      "keyUniques": [],
+      "desiredMods": [
+        "# to Level of all Melee Skills",
+        "# to Level of all Attack Skills",
+        "#% increased Physical Damage",
+        "Adds # to # Physical Damage",
+        "#% increased Attack Speed",
+        "#% increased Critical Hit Chance",
+        "#% increased Magnitude of Bleeding you inflict",
+        "# to maximum Life",
+        "+#% total Resistance"
+      ],
+      "why": "1.0.0 Duelist Master at Arms leverages Two Hand Swords with Cyclone, Charged Slash, and Worldcutter, scaling high physical hits, local weapon crit, and Bleeding.",
+      "updatedAt": "2026-12-10T00:00:00.000Z"
+    },
+    {
+      "id": "assassin-dagger-crit-shadow",
+      "title": "Crit Dagger Assassin Shadow",
+      "creator": "Orbweaver Curated",
+      "source": "orbweaver_curated",
+      "url": null,
+      "pobUrl": null,
+      "videoUrl": null,
+      "patch": "1.0.0",
+      "provenance": "provisional_pre_launch",
+      "className": "Shadow",
+      "ascendancy": "Assassin",
+      "mainSkill": "Viper Strike, Whirling Blades, and Blade Vortex",
+      "tier": "S",
+      "rank": 11,
+      "tags": [
+        "league-starter",
+        "fast-mapper",
+        "mapper",
+        "dagger",
+        "shadow"
+      ],
+      "keyBases": [
+        "Daggers",
+        "Body Armours",
+        "Boots",
+        "Gloves",
+        "Helmets",
+        "Amulets",
+        "Rings",
+        "Belts"
+      ],
+      "keyUniques": [],
+      "desiredMods": [
+        "# to Level of all Attack Skills",
+        "# to Level of all Melee Skills",
+        "#% increased Physical Damage",
+        "Adds # to # Physical Damage",
+        "#% increased Attack Speed",
+        "#% increased Critical Hit Chance",
+        "#% increased Critical Damage Bonus",
+        "#% increased Magnitude of Poison you inflict",
+        "# to maximum Life",
+        "+#% total Resistance"
+      ],
+      "why": "1.0.0 Shadow Assassin uses Daggers with Viper Strike, Whirling Blades, and Blade Vortex, stacking local weapon Critical Hit Chance, Gloves crit chance, and Poison.",
+      "updatedAt": "2026-12-10T00:00:00.000Z"
+    },
+    {
+      "id": "infiltrator-trap-shadow",
+      "title": "Trap Infiltrator Shadow",
+      "creator": "Orbweaver Curated",
+      "source": "orbweaver_curated",
+      "url": null,
+      "pobUrl": null,
+      "videoUrl": null,
+      "patch": "1.0.0",
+      "provenance": "provisional_pre_launch",
+      "className": "Shadow",
+      "ascendancy": "Infiltrator",
+      "mainSkill": "Poison Trap, Freezing Trap, and Cluster Trap",
+      "tier": "S",
+      "rank": 12,
+      "tags": [
+        "league-starter",
+        "ssf",
+        "bosser",
+        "trap",
+        "shadow"
+      ],
+      "keyBases": [
+        "Traps",
+        "Daggers",
+        "Body Armours",
+        "Boots",
+        "Gloves",
+        "Helmets",
+        "Amulets",
+        "Rings",
+        "Belts"
+      ],
+      "keyUniques": [],
+      "desiredMods": [
+        "# to Level of all Attack Skills",
+        "Adds # to # Physical Damage to Attacks",
+        "Adds # to # Cold damage to Attacks",
+        "#% increased Attack Speed",
+        "#% increased Critical Hit Chance",
+        "#% increased Magnitude of Poison you inflict",
+        "# to maximum Life",
+        "# to maximum Energy Shield",
+        "+#% total Resistance"
+      ],
+      "why": "1.0.0 Shadow Infiltrator scales Poison Trap, Freezing Trap, and Cluster Trap with Trap bases, Daggers, flat attack damage on jewellery, and Critical Hit Chance.",
+      "updatedAt": "2026-12-10T00:00:00.000Z"
+    },
+    {
+      "id": "wildwood-elemental-bleed-ritualist",
+      "title": "Wildwood Persistence Elemental Bleed Ritualist",
+      "creator": "Orbweaver Curated",
+      "source": "orbweaver_curated",
+      "url": null,
+      "pobUrl": null,
+      "videoUrl": null,
+      "patch": "1.0.0",
+      "provenance": "provisional_pre_launch",
+      "className": "Huntress",
+      "ascendancy": "Ritualist",
+      "mainSkill": "Explosive Spear / Lightning Spear (Elemental Bleed)",
+      "tier": "A+",
+      "rank": 13,
+      "tags": [
+        "endgame",
+        "bosser",
+        "bleed",
+        "ritualist"
+      ],
+      "keyBases": [
+        "Spears",
+        "Bladed Spear",
+        "Bucklers",
+        "Targes",
+        "Rings",
+        "Amulets",
+        "Gloves",
+        "Boots",
+        "Body Armours",
+        "Helmets"
+      ],
+      "keyUniques": [],
+      "desiredMods": [
+        "# to Level of all Projectile Skills",
+        "# to Level of all Attack Skills",
+        "#% increased Magnitude of Bleeding you inflict",
+        "Adds # to # Lightning damage to Attacks",
+        "Adds # to # Fire damage to Attacks",
+        "#% increased Attack Speed",
+        "#% increased Critical Hit Chance",
+        "# to maximum Life",
+        "+#% total Resistance"
+      ],
+      "why": "1.0.0 Dec 10 updated Wildwood Persistence so Elemental Damage contributes to Bleeding Magnitude and grants Corrupted Blood immunity, unlocking elemental bleed Ritualists.",
+      "updatedAt": "2026-12-10T00:00:00.000Z"
     }
   ]
 }

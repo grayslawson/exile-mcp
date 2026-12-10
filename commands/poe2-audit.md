@@ -5,8 +5,9 @@ argument-hint: <pobb.in URL | PoB2 code | XML>
 
 Audit the PoB2 build provided in: `$ARGUMENTS`
 
-1. Call `poe2_pob_audit` (accepts raw PoB2 export codes, XML, or `https://pobb.in/...` links directly).
-2. Report sheet DPS vs `dewatered_dps`, every detected PoB-warrior inflation flag, and the top-5 bottlenecks.
-3. Call `poe2_pob_supports` to check for PoE2 1-copy-per-character support gem conflicts and rank legal Tier 1–5 + Lineage upgrades.
-4. Call `poe2_pob_fix_gaps` using the audited Fire/Cold/Lightning/Chaos resistances to solve minimal Rune & Soul Core socket fixes.
-5. Call `poe2_pob_spirit` with the build's Spirit pool to verify optimal reservations and the next Spirit breakpoint.
+1. Call `poe2_pob_audit` (accepts raw PoB2 export codes, XML, `https://pobb.in/...`, `poe.ninja` URLs, or local `.pob`/`.xml` file paths).
+2. Report raw sheet DPS vs `dewatered_dps` (explicitly noting it is a **heuristic config-discounted boss DPS estimate**, not a full PoB boss simulation), every detected PoB-warrior inflation flag, and the top-5 bottlenecks.
+3. Call `poe2_pob_supports` to check for PoE2 1-copy-per-character support gem conflicts (except Gemling Legionnaire), flag removed 1.0.0 setups (e.g. removed `Volatility` supports, duplicate item-granted Persistent buffs), and rank legal Tier 1–5 + Lineage upgrades.
+4. Call `poe2_pob_fix_gaps` using the audited Fire/Cold/Lightning/Chaos resistances and attribute deficits to solve minimal Rune & Soul Core socket fixes.
+5. Call `poe2_pob_spirit` with `code_or_xml` (for build-aware solving) and the build's Spirit pool to verify optimal reservations (including 1.0.0 skills like `Herald of the Dreamer` and `Ravenous Swarm`) and the next Spirit breakpoint.
+6. Enforce 1.0.0 guardrails: **50% Block cap**, **50% quality cap**, **6 Charm slots**, Witch Hunter **Sorcery Ward 5,000 cap**, **Tower Shields / Crest Shields / Targes** (Parry), **`Bladed Spear`**, **Duelist/Shadow** classes, no Jewel Crit Chance / Gloves Crit Damage Bonus, Bleed 30%/8s / Poison 4s / Ignite 5s / Exposure -30%, and **Hooded One** gold gem reshaping.

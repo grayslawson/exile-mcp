@@ -340,10 +340,10 @@ export async function submitSaleReport(input: SaleReportInput): Promise<SaleRepo
     kind: "sale_report",
     timestamp: new Date().toISOString(),
     installId,
-    exileMcpVersion: input.version ?? "0.1.0",
+    exileMcpVersion: input.version ?? "0.1.0-alpha.7",
     patch: "1.0.0",
     payload: {
-      league: input.league ?? "Conquerors of Wraeclast",
+      league: estimate.league,
       leagueStage: stage,
       baseType: item.baseType,
       itemClass: item.itemClass,

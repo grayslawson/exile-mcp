@@ -1,20 +1,31 @@
 import type { AffixSide, CraftPrices, ForgemarkConfig, ModPoolSpec } from "../types.js";
-import { computeCraftOdds } from "./odds.js";
+import { computeCraftOdds, findBestCatalystForTarget, type CatalystSpec } from "./odds.js";
 
 export type { CraftPrices, ForgemarkConfig };
+
+export interface ExtendedCraftPrices extends Required<CraftPrices> {
+  perfectChaosEx: number;
+  catalysingEx: number;
+  sinistralAnnulEx: number;
+  dextralAnnulEx: number;
+}
 
 export const DEFAULT_CRAFT_PRICES: Required<CraftPrices> = {
   baseEx: 15,
   alchemyEx: 1,
   exaltEx: 1,
-  greaterExaltEx: 24,
-  perfectExaltEx: 700,
-  sinistralExaltEx: 120,
-  dextralExaltEx: 120,
-  greaterExaltOmenEx: 90,
+  greaterExaltEx: 20,
+  perfectExaltEx: 85,
+  sinistralExaltEx: 20,
+  dextralExaltEx: 20,
+  greaterExaltOmenEx: 25,
   whittlingEx: 150,
   chaosEx: 8,
   greaterChaosEx: 18,
+  perfectChaosEx: 65,
+  catalysingEx: 45,
+  sinistralAnnulEx: 95,
+  dextralAnnulEx: 95,
   annulEx: 35,
   greaterEssenceEx: 45,
   perfectEssenceEx: 180,
@@ -22,7 +33,14 @@ export const DEFAULT_CRAFT_PRICES: Required<CraftPrices> = {
   bloodvialEx: 110,
 };
 
-const PRICE_ALIASES: Record<string, keyof Required<CraftPrices>> = {
+const EXTRA_DEFAULT_CRAFT_PRICES = {
+  perfectChaosEx: 65,
+  catalysingEx: 45,
+  sinistralAnnulEx: 95,
+  dextralAnnulEx: 95,
+};
+
+const PRICE_ALIASES: Record<string, keyof ExtendedCraftPrices> = {
   base: "baseEx",
   baseEx: "baseEx",
   alchemy: "alchemyEx",
@@ -45,6 +63,10 @@ const PRICE_ALIASES: Record<string, keyof Required<CraftPrices>> = {
   greater_exaltation: "greaterExaltOmenEx",
   omen_greater_exaltation: "greaterExaltOmenEx",
   greaterExaltOmenEx: "greaterExaltOmenEx",
+  catalysing_exaltation: "catalysingEx",
+  omen_catalysing_exaltation: "catalysingEx",
+  catalysing: "catalysingEx",
+  catalysingEx: "catalysingEx",
   whittling: "whittlingEx",
   omen_whittling: "whittlingEx",
   whittlingEx: "whittlingEx",
@@ -52,8 +74,16 @@ const PRICE_ALIASES: Record<string, keyof Required<CraftPrices>> = {
   chaosEx: "chaosEx",
   greater_chaos: "greaterChaosEx",
   greaterChaosEx: "greaterChaosEx",
+  perfect_chaos: "perfectChaosEx",
+  perfectChaosEx: "perfectChaosEx",
   annul: "annulEx",
   annulEx: "annulEx",
+  sinistral_annulment: "sinistralAnnulEx",
+  omen_sinistral_annulment: "sinistralAnnulEx",
+  sinistralAnnulEx: "sinistralAnnulEx",
+  dextral_annulment: "dextralAnnulEx",
+  omen_dextral_annulment: "dextralAnnulEx",
+  dextralAnnulEx: "dextralAnnulEx",
   greater_essence: "greaterEssenceEx",
   essence: "greaterEssenceEx",
   essence_greater: "greaterEssenceEx",
@@ -70,11 +100,11 @@ const PRICE_ALIASES: Record<string, keyof Required<CraftPrices>> = {
 };
 
 export function mergeCraftPrices(raw?: CraftPrices | Record<string, number>): {
-  resolved: Required<CraftPrices>;
+  resolved: ExtendedCraftPrices;
   pricesUsed: Record<string, number>;
 } {
-  const resolved: Required<CraftPrices> = { ...DEFAULT_CRAFT_PRICES };
-  const pricesUsed: Record<string, number> = { ...DEFAULT_CRAFT_PRICES };
+  const resolved: ExtendedCraftPrices = { ...DEFAULT_CRAFT_PRICES, ...EXTRA_DEFAULT_CRAFT_PRICES };
+  const pricesUsed: Record<string, number> = { ...DEFAULT_CRAFT_PRICES, ...EXTRA_DEFAULT_CRAFT_PRICES };
   if (!raw) return { resolved, pricesUsed };
 
   for (const [key, val] of Object.entries(raw)) {
@@ -104,6 +134,7 @@ export type SspActionId =
   | "exalt_perfect"
   | "sinistral_exaltation"
   | "dextral_exaltation"
+  | "catalysing_exaltation"
   | "greater_exaltation"
   | "whittling_chaos"
   | "annul"
@@ -360,7 +391,29 @@ export function solveCraftSspMdp(
   const M = states.length;
   if (M === 0) return null;
 
-  // Cache single-draw distributions by (hitMask, openP, openS, lever, omen).
+  // Precompute best PoE2 Breach Catalyst per target on jewelry (only when mod pool tiers carry tags)
+  const isJewelry = /ring|amulet|belt/i.test(input.pool.itemClass);
+  const targetCatalysts: Array<CatalystSpec | null> = new Array(n).fill(null);
+  if (isJewelry) {
+    for (let k = 0; k < n; k++) {
+      const sideOmen = targetSides[k] === "prefix" ? "sinistral_exaltation" : "dextral_exaltation";
+      const bestCat = findBestCatalystForTarget({
+        pool: input.pool,
+        ilvl: input.ilvl,
+        target: input.targets[k]!,
+        lever: "exalt_perfect",
+        sideOmen,
+        quality: 20,
+        openPrefixes: maxP,
+        openSuffixes: maxS,
+      });
+      if (bestCat) {
+        targetCatalysts[k] = bestCat.catalyst;
+      }
+    }
+  }
+
+  // Cache single-draw distributions by (hitMask, openP, openS, lever, omen, catalyst).
   const drawCache = new Map<string, DrawOutcome[]>();
 
   const getSingleDraw = (
@@ -369,20 +422,25 @@ export function solveCraftSspMdp(
     openS: number,
     lever: string,
     omen: string | null,
+    catalyst: string | null = null,
   ): DrawOutcome[] => {
-    const cacheKey = `${hitMask}:${openP}:${openS}:${lever}:${omen ?? "none"}`;
+    const cacheKey = `${hitMask}:${openP}:${openS}:${lever}:${omen ?? "none"}:${catalyst ?? "none"}`;
     const cached = drawCache.get(cacheKey);
     if (cached) return cached;
+
+    const hasSinistral = Boolean(omen?.includes("sinistral"));
+    const hasDextral = Boolean(omen?.includes("dextral"));
+    const catQuality = catalyst ? 20 : undefined;
 
     if (openP + openS <= 0) {
       drawCache.set(cacheKey, []);
       return [];
     }
-    if (omen === "sinistral_exaltation" && openP <= 0) {
+    if (hasSinistral && !hasDextral && openP <= 0) {
       drawCache.set(cacheKey, []);
       return [];
     }
-    if (omen === "dextral_exaltation" && openS <= 0) {
+    if (hasDextral && !hasSinistral && openS <= 0) {
       drawCache.set(cacheKey, []);
       return [];
     }
@@ -397,30 +455,46 @@ export function solveCraftSspMdp(
       if ((hitMask & (1 << k)) === 0) unmetIndices.push(k);
     }
 
+    const effectiveOmens = (sideOverride?: "sinistral_exaltation" | "dextral_exaltation"): string[] | undefined => {
+      const list: string[] = [];
+      if (sideOverride) {
+        list.push(sideOverride);
+      } else {
+        if (hasSinistral) list.push("sinistral_exaltation");
+        if (hasDextral) list.push("dextral_exaltation");
+      }
+      if (catalyst) list.push("catalysing_exaltation");
+      return list.length > 0 ? list : undefined;
+    };
+
     // Determine prefix vs suffix pool weights using computeCraftOdds
     let prefixPoolW = 0;
     let suffixPoolW = 0;
     const probeTarget = input.targets[unmetIndices[0] ?? 0]!;
 
-    if (omen === "sinistral_exaltation" || (omen === null && openS === 0)) {
+    if ((hasSinistral && !hasDextral) || (!hasDextral && openS === 0)) {
       const r = computeCraftOdds({
         pool: input.pool,
         ilvl: input.ilvl,
         target: probeTarget,
         lever,
-        omen: omen ?? null,
+        omens: effectiveOmens(),
+        catalyst,
+        quality: catQuality,
         existingGroups,
         openPrefixes: openP,
         openSuffixes: openS,
       });
       prefixPoolW = r.totalPoolWeight;
-    } else if (omen === "dextral_exaltation" || (omen === null && openP === 0)) {
+    } else if ((hasDextral && !hasSinistral) || (!hasSinistral && openP === 0)) {
       const r = computeCraftOdds({
         pool: input.pool,
         ilvl: input.ilvl,
         target: probeTarget,
         lever,
-        omen: omen ?? null,
+        omens: effectiveOmens(),
+        catalyst,
+        quality: catQuality,
         existingGroups,
         openPrefixes: openP,
         openSuffixes: openS,
@@ -432,7 +506,9 @@ export function solveCraftSspMdp(
         ilvl: input.ilvl,
         target: probeTarget,
         lever,
-        omen: "sinistral_exaltation",
+        omens: effectiveOmens("sinistral_exaltation"),
+        catalyst,
+        quality: catQuality,
         existingGroups,
         openPrefixes: openP,
         openSuffixes: openS,
@@ -442,7 +518,9 @@ export function solveCraftSspMdp(
         ilvl: input.ilvl,
         target: probeTarget,
         lever,
-        omen: "dextral_exaltation",
+        omens: effectiveOmens("dextral_exaltation"),
+        catalyst,
+        quality: catQuality,
         existingGroups,
         openPrefixes: openP,
         openSuffixes: openS,
@@ -468,7 +546,9 @@ export function solveCraftSspMdp(
         ilvl: input.ilvl,
         target: input.targets[k]!,
         lever,
-        omen,
+        omens: effectiveOmens(),
+        catalyst,
+        quality: catQuality,
         existingGroups,
         openPrefixes: openP,
         openSuffixes: openS,
@@ -488,8 +568,8 @@ export function solveCraftSspMdp(
       return outcomes;
     }
 
-    const junkPrefixW = openP > 0 && omen !== "dextral_exaltation" ? Math.max(0, prefixPoolW - hitPrefixW) : 0;
-    const junkSuffixW = openS > 0 && omen !== "sinistral_exaltation" ? Math.max(0, suffixPoolW - hitSuffixW) : 0;
+    const junkPrefixW = openP > 0 && !hasDextral ? Math.max(0, prefixPoolW - hitPrefixW) : 0;
+    const junkSuffixW = openS > 0 && !hasSinistral ? Math.max(0, suffixPoolW - hitSuffixW) : 0;
     const junkTotalW = junkPrefixW + junkSuffixW;
     const remainingProb = Math.max(0, 1 - sumHitProb);
 
@@ -497,8 +577,8 @@ export function solveCraftSspMdp(
       if (junkPrefixW > 0) outcomes.push({ kind: -1, prob: remainingProb * (junkPrefixW / junkTotalW) });
       if (junkSuffixW > 0) outcomes.push({ kind: -2, prob: remainingProb * (junkSuffixW / junkTotalW) });
     } else if (remainingProb > 1e-12) {
-      if (openP > 0 && omen !== "dextral_exaltation") outcomes.push({ kind: -1, prob: remainingProb });
-      else if (openS > 0 && omen !== "sinistral_exaltation") outcomes.push({ kind: -2, prob: remainingProb });
+      if (openP > 0 && !hasDextral) outcomes.push({ kind: -1, prob: remainingProb });
+      else if (openS > 0 && !hasSinistral) outcomes.push({ kind: -2, prob: remainingProb });
     }
 
     drawCache.set(cacheKey, outcomes);
@@ -559,8 +639,15 @@ export function solveCraftSspMdp(
 
     const actions: ActionSpec[] = [];
 
-    const tryAddSingleExalt = (actionId: SspActionId, action: string, costEx: number, lever: string, omen: string | null) => {
-      const outcomes = getSingleDraw(hitMask, openP, openS, lever, omen);
+    const tryAddSingleExalt = (
+      actionId: SspActionId,
+      action: string,
+      costEx: number,
+      lever: string,
+      omen: string | null,
+      catalyst: string | null = null,
+    ) => {
+      const outcomes = getSingleDraw(hitMask, openP, openS, lever, omen, catalyst);
       if (outcomes.length === 0) return;
       const hitProb = outcomes.filter((o) => o.kind >= 0).reduce((s, o) => s + o.prob, 0);
       if (hitProb <= 0) return;
@@ -577,30 +664,109 @@ export function solveCraftSspMdp(
       tryAddSingleExalt("exalt_greater", "Greater Exalted Orb (lvl >= 35)", prices.greaterExaltEx, "exalt_greater", null);
       tryAddSingleExalt("exalt_perfect", "Perfect Exalted Orb (lvl >= 50)", prices.perfectExaltEx, "exalt_perfect", null);
 
-      if (openP > 0 && hasUnmetPrefix) {
+      if (openP > 0 && hasUnmetPrefix && openS > 0) {
         tryAddSingleExalt(
           "sinistral_exaltation",
-          "Omen of Sinistral Exaltation + Exalt",
+          "Omen of Sinistral Exaltation + Exalted Orb",
           prices.sinistralExaltEx + prices.exaltEx,
           "exalt",
           "sinistral_exaltation",
         );
+        tryAddSingleExalt(
+          "sinistral_exaltation",
+          "Omen of Sinistral Exaltation + Greater Exalted Orb (lvl >= 35)",
+          prices.sinistralExaltEx + prices.greaterExaltEx,
+          "exalt_greater",
+          "sinistral_exaltation",
+        );
+        tryAddSingleExalt(
+          "sinistral_exaltation",
+          "Omen of Sinistral Exaltation + Perfect Exalted Orb (lvl >= 50)",
+          prices.sinistralExaltEx + prices.perfectExaltEx,
+          "exalt_perfect",
+          "sinistral_exaltation",
+        );
       }
-      if (openS > 0 && hasUnmetSuffix) {
+      if (openS > 0 && hasUnmetSuffix && openP > 0) {
         tryAddSingleExalt(
           "dextral_exaltation",
-          "Omen of Dextral Exaltation + Exalt",
+          "Omen of Dextral Exaltation + Exalted Orb",
           prices.dextralExaltEx + prices.exaltEx,
           "exalt",
           "dextral_exaltation",
         );
+        tryAddSingleExalt(
+          "dextral_exaltation",
+          "Omen of Dextral Exaltation + Greater Exalted Orb (lvl >= 35)",
+          prices.dextralExaltEx + prices.greaterExaltEx,
+          "exalt_greater",
+          "dextral_exaltation",
+        );
+        tryAddSingleExalt(
+          "dextral_exaltation",
+          "Omen of Dextral Exaltation + Perfect Exalted Orb (lvl >= 50)",
+          prices.dextralExaltEx + prices.perfectExaltEx,
+          "exalt_perfect",
+          "dextral_exaltation",
+        );
+      }
+
+      // Omen of Catalysing Exaltation combos on Jewelry (deduped by catalyst + side)
+      if (isJewelry) {
+        const seenCatCombos = new Set<string>();
+        for (let k = 0; k < n; k++) {
+          if ((hitMask & (1 << k)) !== 0) continue;
+          const catSpec = targetCatalysts[k];
+          if (!catSpec) continue;
+          const sideK = targetSides[k]!;
+          if (sideK === "prefix" && openP <= 0) continue;
+          if (sideK === "suffix" && openS <= 0) continue;
+
+          const needsSideOmen = (sideK === "prefix" && openS > 0) || (sideK === "suffix" && openP > 0);
+          const sideOmen = needsSideOmen ? (sideK === "prefix" ? "sinistral_exaltation" : "dextral_exaltation") : null;
+          const comboKey = `${catSpec.id}:${sideOmen ?? "direct"}`;
+          if (seenCatCombos.has(comboKey)) continue;
+          seenCatCombos.add(comboKey);
+
+          const sideCost = sideOmen ? (sideK === "prefix" ? prices.sinistralExaltEx : prices.dextralExaltEx) : 0;
+          const sideLabel =
+            sideOmen === "sinistral_exaltation"
+              ? "Omen of Sinistral Exaltation + "
+              : sideOmen === "dextral_exaltation"
+                ? "Omen of Dextral Exaltation + "
+                : "";
+          const catBaseCost = prices.catalysingEx + sideCost;
+
+          tryAddSingleExalt(
+            "catalysing_exaltation",
+            `Omen of Catalysing Exaltation (${catSpec.name}) + ${sideLabel}Greater Exalted Orb (lvl >= 35)`,
+            catBaseCost + prices.greaterExaltEx,
+            "exalt_greater",
+            sideOmen,
+            catSpec.id,
+          );
+          tryAddSingleExalt(
+            "catalysing_exaltation",
+            `Omen of Catalysing Exaltation (${catSpec.name}) + ${sideLabel}Perfect Exalted Orb (lvl >= 50)`,
+            catBaseCost + prices.perfectExaltEx,
+            "exalt_perfect",
+            sideOmen,
+            catSpec.id,
+          );
+        }
       }
     }
 
     // Omen of Greater Exaltation (2 sequential exalt draws) when >= 2 open slots
     if (openP + openS >= 2) {
-      const firstOutcomes = getSingleDraw(hitMask, openP, openS, "exalt", null);
-      if (firstOutcomes.length > 0) {
+      const greaterExaltVariants: Array<{ lever: string; label: string; orbCost: number }> = [
+        { lever: "exalt", label: "Omen of Greater Exaltation + Exalted Orb", orbCost: prices.exaltEx },
+        { lever: "exalt_greater", label: "Omen of Greater Exaltation + Greater Exalted Orb (lvl >= 35)", orbCost: prices.greaterExaltEx },
+        { lever: "exalt_perfect", label: "Omen of Greater Exaltation + Perfect Exalted Orb (lvl >= 50)", orbCost: prices.perfectExaltEx },
+      ];
+      for (const variant of greaterExaltVariants) {
+        const firstOutcomes = getSingleDraw(hitMask, openP, openS, variant.lever, null);
+        if (firstOutcomes.length === 0) continue;
         const map = new Map<string, { hitMask: number; junkP: number; junkS: number; prob: number }>();
         let hitProb = 0;
         for (const o1 of firstOutcomes) {
@@ -613,7 +779,7 @@ export function solveCraftSspMdp(
           const c1 = hitCountsForMask(s1.hitMask);
           const op1 = maxP - c1.hitP - s1.junkP;
           const os1 = maxS - c1.hitS - s1.junkS;
-          const secondOutcomes = getSingleDraw(s1.hitMask, op1, os1, "exalt", null);
+          const secondOutcomes = getSingleDraw(s1.hitMask, op1, os1, variant.lever, null);
           if (secondOutcomes.length === 0) {
             addTransition(map, s1.hitMask, s1.junkP, s1.junkS, o1.prob);
             if (s1.hitMask !== hitMask) hitProb += o1.prob;
@@ -629,8 +795,8 @@ export function solveCraftSspMdp(
         if (hitProb > 0) {
           actions.push({
             actionId: "greater_exaltation",
-            action: "Omen of Greater Exaltation + Exalt",
-            costEx: prices.greaterExaltOmenEx + prices.exaltEx,
+            action: variant.label,
+            costEx: prices.greaterExaltOmenEx + variant.orbCost,
             hitProb: Math.min(1, hitProb),
             transitions: toTransitionArray(map),
           });
@@ -638,7 +804,7 @@ export function solveCraftSspMdp(
       }
     }
 
-    // Omen of Whittling + Chaos Orb (removes 1 junk mod and redraws from resulting open slots)
+    // Omen of Whittling + Chaos / Greater Chaos / Perfect Chaos (removes 1 junk mod and redraws from resulting open slots)
     const totalJunk = junkP + junkS;
     const hitBits: number[] = [];
     for (let k = 0; k < n; k++) {
@@ -647,41 +813,48 @@ export function solveCraftSspMdp(
     const totalMods = hitBits.length + totalJunk;
 
     if (totalJunk > 0) {
-      const map = new Map<string, { hitMask: number; junkP: number; junkS: number; prob: number }>();
-      let hitProb = 0;
+      const whittleVariants: Array<{ lever: string; label: string; orbCost: number }> = [
+        { lever: "chaos", label: "Omen of Whittling + Chaos Orb", orbCost: prices.chaosEx },
+        { lever: "chaos_greater", label: "Omen of Whittling + Greater Chaos Orb (lvl >= 35)", orbCost: prices.greaterChaosEx },
+        { lever: "chaos_perfect", label: "Omen of Whittling + Perfect Chaos Orb (lvl >= 50)", orbCost: prices.perfectChaosEx },
+      ];
+      for (const wv of whittleVariants) {
+        const map = new Map<string, { hitMask: number; junkP: number; junkS: number; prob: number }>();
+        let hitProb = 0;
 
-      if (junkP > 0) {
-        const w = junkP / totalJunk;
-        const outcomes = getSingleDraw(hitMask, openP + 1, openS, "chaos", null);
-        for (const o of outcomes) {
-          const next = applyOutcome(hitMask, junkP - 1, junkS, o.kind);
-          const p = w * o.prob;
-          addTransition(map, next.hitMask, next.junkP, next.junkS, p);
-          if (o.kind >= 0) hitProb += p;
+        if (junkP > 0) {
+          const w = junkP / totalJunk;
+          const outcomes = getSingleDraw(hitMask, openP + 1, openS, wv.lever, null);
+          for (const o of outcomes) {
+            const next = applyOutcome(hitMask, junkP - 1, junkS, o.kind);
+            const p = w * o.prob;
+            addTransition(map, next.hitMask, next.junkP, next.junkS, p);
+            if (o.kind >= 0) hitProb += p;
+          }
+        }
+        if (junkS > 0) {
+          const w = junkS / totalJunk;
+          const outcomes = getSingleDraw(hitMask, openP, openS + 1, wv.lever, null);
+          for (const o of outcomes) {
+            const next = applyOutcome(hitMask, junkP, junkS - 1, o.kind);
+            const p = w * o.prob;
+            addTransition(map, next.hitMask, next.junkP, next.junkS, p);
+            if (o.kind >= 0) hitProb += p;
+          }
+        }
+
+        if (hitProb > 0) {
+          actions.push({
+            actionId: "whittling_chaos",
+            action: wv.label,
+            costEx: prices.whittlingEx + wv.orbCost,
+            hitProb,
+            transitions: toTransitionArray(map),
+          });
         }
       }
-      if (junkS > 0) {
-        const w = junkS / totalJunk;
-        const outcomes = getSingleDraw(hitMask, openP, openS + 1, "chaos", null);
-        for (const o of outcomes) {
-          const next = applyOutcome(hitMask, junkP, junkS - 1, o.kind);
-          const p = w * o.prob;
-          addTransition(map, next.hitMask, next.junkP, next.junkS, p);
-          if (o.kind >= 0) hitProb += p;
-        }
-      }
 
-      if (hitProb > 0) {
-        actions.push({
-          actionId: "whittling_chaos",
-          action: "Omen of Whittling + Chaos Orb",
-          costEx: prices.whittlingEx + prices.chaosEx,
-          hitProb,
-          transitions: toTransitionArray(map),
-        });
-      }
-
-      // Orb of Annulment (removes random mod: junkP/total, junkS/total, or each hit bit 1/total)
+      // Orb of Annulment (removes random mod) + Sinistral/Dextral Annulment (side-targeted!)
       if (totalMods > 0) {
         const annulMap = new Map<string, { hitMask: number; junkP: number; junkS: number; prob: number }>();
         if (junkP > 0) addTransition(annulMap, hitMask, junkP - 1, junkS, junkP / totalMods);
@@ -696,6 +869,44 @@ export function solveCraftSspMdp(
           hitProb: 0,
           transitions: toTransitionArray(annulMap),
         });
+
+        // Omen of Sinistral Annulment (removes a prefix only — zero risk to suffix hits!)
+        const prefixMods = hitP + junkP;
+        if (junkP > 0 && prefixMods > 0 && hitS > 0) {
+          const sinAnnulMap = new Map<string, { hitMask: number; junkP: number; junkS: number; prob: number }>();
+          addTransition(sinAnnulMap, hitMask, junkP - 1, junkS, junkP / prefixMods);
+          for (const k of hitBits) {
+            if (targetSides[k] === "prefix") {
+              addTransition(sinAnnulMap, hitMask & ~(1 << k), junkP, junkS, 1 / prefixMods);
+            }
+          }
+          actions.push({
+            actionId: "annul",
+            action: "Omen of Sinistral Annulment + Orb of Annulment",
+            costEx: prices.sinistralAnnulEx + prices.annulEx,
+            hitProb: 0,
+            transitions: toTransitionArray(sinAnnulMap),
+          });
+        }
+
+        // Omen of Dextral Annulment (removes a suffix only — zero risk to prefix hits!)
+        const suffixMods = hitS + junkS;
+        if (junkS > 0 && suffixMods > 0 && hitP > 0) {
+          const dexAnnulMap = new Map<string, { hitMask: number; junkP: number; junkS: number; prob: number }>();
+          addTransition(dexAnnulMap, hitMask, junkP, junkS - 1, junkS / suffixMods);
+          for (const k of hitBits) {
+            if (targetSides[k] === "suffix") {
+              addTransition(dexAnnulMap, hitMask & ~(1 << k), junkP, junkS, 1 / suffixMods);
+            }
+          }
+          actions.push({
+            actionId: "annul",
+            action: "Omen of Dextral Annulment + Orb of Annulment",
+            costEx: prices.dextralAnnulEx + prices.annulEx,
+            hitProb: 0,
+            transitions: toTransitionArray(dexAnnulMap),
+          });
+        }
       }
     }
 
@@ -757,7 +968,7 @@ export function solveCraftSspMdp(
       }
     }
 
-    // Conquerors 1.0 Treasury Crafting: Forgemark + Bloodvial (lock hit mods, strip all unlocked junk)
+    // Conquerors 1.0 Treasury Reforging (provisional pre-launch placeholders: Forgemark + Bloodvial)
     if (includeForgemarks && hitBits.length >= 1 && totalJunk > 0) {
       const fmMap = new Map<string, { hitMask: number; junkP: number; junkS: number; prob: number }>();
       if (preserveLockedProb > 1e-12) {
@@ -772,7 +983,7 @@ export function solveCraftSspMdp(
       }
       actions.push({
         actionId: "forgemark_bloodvial",
-        action: "Forgemark + Bloodvial (lock hits, strip junk)",
+        action: "Forgemark + Bloodvial [provisional Conquerors Reforging placeholder] (lock hits, strip junk)",
         costEx: prices.forgemarkEx + prices.bloodvialEx,
         hitProb: preserveLockedProb,
         transitions: toTransitionArray(fmMap),
@@ -973,7 +1184,7 @@ export function solveCraftSspMdp(
     const hitCount = popcount(st.hitMask);
     const entryPrematureLockWarning =
       chosen.actionId === "forgemark_bloodvial" && hitCount < minTargetsBeforeLock
-        ? `Premature lock warning: locking ${hitCount} target(s) below recommended minimum (${minTargetsBeforeLock}) before Forgemark + Bloodvial.`
+        ? `Premature lock warning: locking ${hitCount} target(s) below recommended minimum (${minTargetsBeforeLock}) before Forgemark + Bloodvial (provisional Conquerors Reforging placeholder).`
         : undefined;
 
     policy[sspStateKey(st.hitMask, st.junkP, st.junkS)] = {
@@ -1008,13 +1219,18 @@ export function solveCraftSspMdp(
     const entry = policy[curKey];
     if (!entry) break;
 
+    const destRemainingEv = (tr: SspTransition): number =>
+      tr.hitMask === goalMask
+        ? 0
+        : (policy[sspStateKey(tr.hitMask, tr.junkP, tr.junkS)]?.expectedRemainingEx ?? Infinity);
+
     let hitTransitions = entry.transitions
       .filter((tr) => (tr.hitMask & cur.hitMask) === cur.hitMask && (tr.hitMask & ~cur.hitMask) !== 0)
-      .sort((a, b) => b.prob - a.prob || a.hitMask - b.hitMask);
+      .sort((a, b) => destRemainingEv(a) - destRemainingEv(b) || b.prob - a.prob || a.hitMask - b.hitMask);
     if (hitTransitions.length === 0) {
       hitTransitions = entry.transitions
         .filter((tr) => (tr.hitMask & ~cur.hitMask) !== 0)
-        .sort((a, b) => b.prob - a.prob || a.hitMask - b.hitMask);
+        .sort((a, b) => destRemainingEv(a) - destRemainingEv(b) || b.prob - a.prob || a.hitMask - b.hitMask);
     }
 
     let bestHit = hitTransitions[0];
@@ -1120,7 +1336,7 @@ export function solveCraftSspMdp(
   const provisionalNotes: string[] = [];
   if (includeForgemarks) {
     provisionalNotes.push(
-      `Conquerors 1.0 Forgemark + Bloodvial lock probabilities (preserveLockedProb=${preserveLockedProb.toFixed(2)}) are parameterized provisional estimates pending Dec 11 patch-day game-data confirmation.`,
+      `Provisional pre-launch placeholder: Conquerors 1.0 Forgemark + Bloodvial labels, costs, and lock probabilities (preserveLockedProb=${preserveLockedProb.toFixed(2)}) model the Conquerors of Wraeclast Reforging treasury mechanic (which replaces unwanted modifiers with locked random fractured modifiers); official 1.0.0 patch notes do not confirm those exact item names or drop/hit rates yet (pending Dec 11 patch-day game-data confirmation).`,
     );
   }
   if (prematureLockWarning) {

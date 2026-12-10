@@ -19,11 +19,14 @@ Use `exile-mcp` MCP tools to compute exact PoE2 mod-pool probabilities, Bellman 
    - Call `poe2_craft_next` to inspect open prefixes/suffixes, matched vs missing targets, collateral risk, and safe Omen/Exalt/Whittling alternatives.
    - Use `poe2_craft_odds` when comparing specific levers (`exalt`, `exalt_greater`, `exalt_perfect`, `chaos_greater`, `chaos_perfect`) or Omens (`sinistral_exaltation`, `dextral_exaltation`, `greater_exaltation`).
 
-## PoE2 1.0 Crafting Guardrails
+## PoE2 1.0.0 Crafting Guardrails
 
 - **T1 is always the best tier.**
-- **Removed PoE1 levers never exist in PoE2**: never suggest Orb of Scouring, Orb of Alteration, Crafting Bench metacrafts, Fossils, or Harvest Reforge.
+- **Removed PoE1 & pre-1.0 levers never exist in PoE2 1.0.0**: never suggest Orb of Scouring, Orb of Alteration, Crafting Bench metacrafts, Fossils, Harvest Reforge, removed Homogenising omens, or removed Ritual Omens (`Omen of Chaotic Rarity`, `Quantity`, `Monsters`, `Effectiveness`).
 - **Tiered orb floors**: Greater Transmute/Aug enforce min mod level 44; Perfect Transmute/Aug enforce min mod level 70. Greater Regal/Chaos/Exalt enforce min mod level 35; Perfect Regal/Chaos/Exalt enforce min mod level 50.
-- **Fracturing Orb**: only works on a Rare item with at least 4 explicit mods.
-- **Omens replace metacrafts**: use Omen of Whittling, Sinistral/Dextral Exaltation, Greater Exaltation, Sinistral/Dextral Erasure, Crystallisation, and Omen of Light where applicable.
-- **Player-natural currency copy**: write amounts as `120 ex` or `2.5 div`, explain an orb with its full name once (Exalted Orb, Divine Orb, Orb of Annulment) then use short forms (`ex`, `div`, `annuls`), and run `poe2_check_copy` on user-facing guides.
+- **Fracturing Orb (4+ fracturable rule)**: requires a Rare item with at least **4 fracturable (non-Desecrated) mods** — Desecrated mods cannot be fractured and do **not** count toward the 4 (the pre-1.0 1-in-3 unrevealed-Desecrate trick no longer works; 25% at 4 mods). Use `Omen of Light + Orb of Annulment` to safely clear junk Desecrated mods.
+- **Spell Gem Level Prefix Flip & Caster Caps**: `+Level of Spell Skills` on Staves (`+4` all / `+5` specific), Wands (`+3` all / `+4` specific), and Foci (`+1` all) are **Prefixes** in 1.0.0 — use `Omen of Sinistral Exaltation` or `Omen of Sinistral Crystallisation` (NOT Dextral), and note spell/elemental damage prefixes grant `more` damage.
+- **Quality Cap, Alloys & Fluxes**: hard item Quality cap is **50%** (`Essence of the Breach` adds `+20% to Maximum Quality` as a Fractured mod). `Omen of Sinistral/Dextral Crystallisation` applies to **Alloys** as well as Essences (Celestial Alloy grants Crit Chance on Martial Weapons; Swift Alloy lost Belt Flask Charges/sec). Chilling/Blazing/Crackling/Void **Fluxes** transform 1 random mod without creating duplicate mod types.
+- **1.0.0 Mod Pool Removals (Gloves, Jewels, Weapons)**: Martial Weapons roll local `% increased Critical Hit Chance` (not flat `+%`). Gloves gained Crit Chance and lost Critical Damage Bonus. Jewels lost Crit Chance, Bleeding/Poison on hit, Blind, Daze, Incision, and weapon-specific Attack Speed/Crit Damage.
+- **Omens, Reforging & Benches**: use `Omen of Whittling`, `Sinistral/Dextral Exaltation`, `Greater Exaltation`, `Sinistral/Dextral Erasure`, `Crystallisation`, `Catalysing Exaltation`, and `Omen of Light`. Note the 3-to-1 bench is **`Forgemaster's Bench`**, while Conquerors 1.0 Castle Treasury Reforging replaces unwanted mods with locked random fractured mods (`Forgemark` / `Bloodvial` are provisional pre-launch placeholders until live 1.0 game data lands).
+- **Player-natural currency copy**: write amounts as `120 ex` or `2.5 div`, explain an orb with its full name once (`Exalted Orb`, `Divine Orb`, `Orb of Annulment`) then use short forms (`ex`, `div`, `annuls`), and run `poe2_check_copy` on user-facing guides.

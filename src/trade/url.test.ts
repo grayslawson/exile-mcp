@@ -1,0 +1,567 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { pricePoe2Item } from "../economy/pricing.js";
+import { checkPoe2Copy } from "../knowledge/glossary.js";
+import {
+  buildTrade2ExchangeUrl,
+  buildTrade2SearchUrl,
+  DEFAULT_POE2_LEAGUE,
+  resolveTrade2StatId,
+  resolveTradeLeague,
+} from "./url.js";
+
+const origPoeLeague = process.env.POE_LEAGUE;
+const origPoe2League = process.env.POE2_LEAGUE;
+
+afterEach(() => {
+  if (origPoeLeague === undefined) delete process.env.POE_LEAGUE;
+  else process.env.POE_LEAGUE = origPoeLeague;
+  if (origPoe2League === undefined) delete process.env.POE2_LEAGUE;
+  else process.env.POE2_LEAGUE = origPoe2League;
+});
+
+describe("trade/url stat resolution & league handling", () => {
+  it("resolves all 3 stat filters in the exact Vitalic Ring demo repro without dropping any", () => {
+    const res = buildTrade2SearchUrl({
+      category: "accessory.ring",
+      base_type: "Vitalic Ring",
+      rarity: "nonunique",
+      stats: [
+        { text: "Adds # to # Physical Damage to Attacks", min: 25 },
+        { text: "#% increased Attack Speed", min: 10 },
+        { text: "+#% to Chaos Resistance", min: 15 },
+      ],
+      max_price: "60 divine",
+    });
+
+    const query = (res.query as { query: { stats: Array<{ type: string; filters: Array<{ id: string; value?: { min?: number; max?: number } }> }> } }).query;
+    expect(query.stats).toHaveLength(1);
+    expect(query.stats[0]?.type).toBe("and");
+    expect(query.stats[0]?.filters).toEqual([
+      { id: "explicit.stat_3032590688", value: { min: 25 } },
+      { id: "explicit.stat_681332047", value: { min: 10 } },
+      { id: "explicit.stat_2923486259", value: { min: 15 } },
+    ]);
+
+    expect(res.resolved_stats).toHaveLength(3);
+    expect(res.unresolved_stats).toBeUndefined();
+    expect(res.warnings).toBeUndefined();
+    expect(res.filters).toContain("3 stat(s)");
+    expect(res.filters).toContain("<= 60 div");
+    expect(res.url).toContain("explicit.stat_3032590688");
+    expect(res.url).toContain("explicit.stat_681332047");
+    expect(res.url).toContain("explicit.stat_2923486259");
+  });
+
+  it("resolves common PoE2 stat texts cleanly to verified official Trade2 stat IDs", () => {
+    const cases: Array<[string, string, { category?: string; base_type?: string }?]> = [
+      ["+# to maximum Life", "explicit.stat_3299347043"],
+      ["#% increased maximum Life", "explicit.stat_983749596"],
+      ["+#% to all Elemental Resistances", "explicit.stat_2901986750"],
+      ["+#% to Fire Resistance", "explicit.stat_3372524247"],
+      ["+#% to Cold Resistance", "explicit.stat_4220027924"],
+      ["+#% to Lightning Resistance", "explicit.stat_1671376347"],
+      ["+#% to Chaos Resistance", "explicit.stat_2923486259"],
+      ["+# to Spirit", "explicit.stat_3981240776"],
+      ["+# to Level of all Projectile Skills", "explicit.stat_1202301673"],
+      ["+# to Level of all Spell Skills", "explicit.stat_124131830"],
+      ["+# to Level of all Melee Skills", "explicit.stat_9187492"],
+      ["+# to Level of all Minion Skills", "explicit.stat_2162097452"],
+      ["+# to Level of all Lightning Spell Skills", "explicit.stat_1545858329"],
+      ["Damaging Ailments deal damage faster", "explicit.stat_538241406"],
+      ["Damaging Ailments deal damage #% faster", "explicit.stat_538241406"],
+      ["#% increased Magnitude of Bleeding", "explicit.stat_3166958180"],
+      ["#% increased Magnitude of Bleeding you inflict", "explicit.stat_3166958180"],
+      ["#% increased Armour", "explicit.stat_2866361420", { category: "accessory.ring" }],
+      ["#% increased Armour", "explicit.stat_1062208444", { category: "armour.chest" }],
+      ["#% increased Block chance", "explicit.stat_4147897060", { category: "jewel" }],
+      ["#% increased Block chance", "explicit.stat_2481353198", { category: "armour.shield" }],
+      ["#% increased Attack Speed", "explicit.stat_681332047", { category: "accessory.ring" }],
+      ["#% increased Attack Speed", "explicit.stat_210067635", { category: "weapon.bow" }],
+      ["#% increased Spirit", "explicit.stat_1416406066", { category: "accessory.amulet" }],
+      ["#% increased Spirit", "explicit.stat_3984865854", { base_type: "Rattling Sceptre" }],
+      ["#% increased Movement Speed", "explicit.stat_2250533757"],
+      ["#% increased Cast Speed", "explicit.stat_2891184298"],
+      ["#% increased Deflection", "explicit.stat_3040571529"],
+      ["Regenerate # Life per second", "explicit.stat_3325883026"],
+      ["#% of Physical Attack Damage Leeched as Life", "explicit.stat_2557965901"],
+      ["+#% total Elemental Resistance", "pseudo.pseudo_total_elemental_resistance"],
+      ["+# total maximum Life", "pseudo.pseudo_total_life"],
+    ];
+
+    for (const [text, expectedId, ctx] of cases) {
+      const resolved = resolveTrade2StatId(text, ctx);
+      expect(resolved, `Expected "${text}" to resolve`).not.toBeNull();
+      expect(resolved?.id, `Stat "${text}" mismatch`).toBe(expectedId);
+    }
+  });
+
+  it("supports multiple stat filter shapes (text, stat, mod, name, strings, maps, nested value, raw IDs)", () => {
+    const res = buildTrade2SearchUrl({
+      stats: [
+        { stat: "+# to maximum Life", min: 80 },
+        { mod: "+#% to Fire Resistance", value: { min: 30, max: 45 } },
+        { name: "spirit", min: "30" as unknown as number },
+        "+#% to Cold Resistance",
+      ],
+      any_stats: ["+#% to Lightning Resistance", "explicit.stat_3917489142"],
+      min_any_match: 1,
+      weighted_stats: { "+# to Strength": 1.5, "+# to Dexterity": 1 },
+      min_weighted_sum: 40,
+      exclude_stats: [{ text: "#% increased Stun Threshold" }],
+    });
+
+    const stats = (res.query as { query: { stats: Array<{ type: string; filters: Array<{ id: string; value?: Record<string, number> }> }> } }).query.stats;
+    expect(stats).toHaveLength(4);
+    expect(stats[0]?.filters).toEqual([
+      { id: "explicit.stat_3299347043", value: { min: 80 } },
+      { id: "explicit.stat_3372524247", value: { min: 30, max: 45 } },
+      { id: "explicit.stat_3981240776", value: { min: 30 } },
+      { id: "explicit.stat_4220027924" },
+    ]);
+    expect(stats[1]?.filters).toEqual([
+      { id: "explicit.stat_1671376347" },
+      { id: "explicit.stat_3917489142" },
+    ]);
+    expect(stats[2]?.filters).toEqual([
+      { id: "explicit.stat_4080418644", value: { weight: 1.5 } },
+      { id: "explicit.stat_3261801346", value: { weight: 1 } },
+    ]);
+    expect(stats[3]?.filters).toEqual([{ id: "explicit.stat_680068163" }]);
+    expect(res.unresolved_stats).toBeUndefined();
+    expect(res.warnings).toBeUndefined();
+  });
+
+  it("never silently drops unrecognized stat filters and surfaces unresolved_stats + glossary-clean warnings", () => {
+    const res = buildTrade2SearchUrl({
+      category: "accessory.ring",
+      stats: [
+        { text: "+#% to Chaos Resistance", min: 15 },
+        { text: "Adds # to # Unicorn Rainbow Damage", min: 10 },
+      ],
+    });
+
+    const filters = (res.query as { query: { stats: Array<{ filters: Array<{ id: string }> }> } }).query.stats[0]!.filters;
+    expect(filters).toEqual([{ id: "explicit.stat_2923486259", value: { min: 15 } }]);
+    expect(res.unresolved_stats).toEqual(["Adds # to # Unicorn Rainbow Damage"]);
+    expect(res.warnings).toHaveLength(1);
+    expect(res.warnings?.[0]).toContain("Adds # to # Unicorn Rainbow Damage");
+    expect(checkPoe2Copy(res.warnings!.join(" ")).ok).toBe(true);
+  });
+
+  it("resolves canonical leagues, aliases, mode prefixes, and POE2_LEAGUE > POE_LEAGUE precedence", () => {
+    delete process.env.POE_LEAGUE;
+    delete process.env.POE2_LEAGUE;
+
+    expect(resolveTradeLeague()).toBe(DEFAULT_POE2_LEAGUE);
+    expect(resolveTradeLeague("conquerors")).toBe("Conquerors of Wraeclast");
+    expect(resolveTradeLeague("forbidden")).toBe("Forbidden Rites");
+    expect(resolveTradeLeague("forbiddenrites")).toBe("Forbidden Rites");
+    expect(resolveTradeLeague("HC Forbidden")).toBe("HC Forbidden Rites");
+    expect(resolveTradeLeague("SSF Conquerors")).toBe("SSF Conquerors of Wraeclast");
+    expect(resolveTradeLeague("runes")).toBe("Runes of Aldur");
+    expect(resolveTradeLeague("std")).toBe("Standard");
+
+    process.env.POE_LEAGUE = "Standard";
+    expect(resolveTradeLeague()).toBe("Standard");
+    process.env.POE2_LEAGUE = "Forbidden Rites";
+    expect(resolveTradeLeague()).toBe("Forbidden Rites");
+    // Explicit league always wins over env vars
+    expect(resolveTradeLeague("Conquerors of Wraeclast")).toBe("Conquerors of Wraeclast");
+
+    const urlRes = buildTrade2SearchUrl({ league: "Forbidden Rites", base_type: "Vitalic Ring" });
+    expect(urlRes.league).toBe("Forbidden Rites");
+    expect(urlRes.url).toContain("/trade2/search/poe2/Forbidden%20Rites?");
+
+    const exchRes = buildTrade2ExchangeUrl({ league: "forbidden", want: ["div"], have: ["ex"] });
+    expect(exchRes.league).toBe("Forbidden Rites");
+    expect(exchRes.url).toContain("/trade2/exchange/poe2/Forbidden%20Rites?");
+  });
+
+  it("emits a clear warning instead of silently dropping currency-less max_price strings", () => {
+    const res = buildTrade2SearchUrl({
+      base_type: "Emerald",
+      max_price: "5",
+    });
+    expect(res.warnings?.some((w) => /max_price/i.test(w) && /5 div/i.test(w))).toBe(true);
+    for (const w of res.warnings ?? []) {
+      expect(checkPoe2Copy(w).ok).toBe(true);
+    }
+  });
+
+  it("warns on legacy +#% to Critical Hit Chance on weapon scope regardless of min value", () => {
+    const withLowMin = buildTrade2SearchUrl({
+      category: "weapon.bow",
+      stats: [{ text: "+#% to Critical Hit Chance", min: 4.5 }],
+    });
+    expect(withLowMin.warnings?.some((w) => /57-66% at T1/i.test(w) && /explicit\.stat_587431675/.test(w))).toBe(true);
+    for (const w of withLowMin.warnings ?? []) {
+      expect(checkPoe2Copy(w).ok).toBe(true);
+    }
+
+    const withNoMin = buildTrade2SearchUrl({
+      base_type: "Warmonger Bow",
+      stats: ["+#% to Critical Hit Chance"],
+    });
+    expect(withNoMin.warnings?.some((w) => /57-66% at T1/i.test(w) && /explicit\.stat_587431675/.test(w))).toBe(true);
+    for (const w of withNoMin.warnings ?? []) {
+      expect(checkPoe2Copy(w).ok).toBe(true);
+    }
+  });
+
+  it("resolves Trarthan Cannon as a weapon scope in Trade2 URLs and item pricing", () => {
+    const crit = resolveTrade2StatId("#% increased Critical Hit Chance", { base_type: "Trarthan Cannon" });
+    expect(crit?.id).toBe("explicit.stat_587431675");
+    expect(crit?.scope).toBe("local");
+
+    const aspd = resolveTrade2StatId("#% increased Attack Speed", { base_type: "Trarthan Cannon" });
+    expect(aspd?.id).toBe("explicit.stat_210067635");
+
+    const priced = pricePoe2Item({
+      item_text: [
+        "Item Class: Crossbows",
+        "Rarity: Rare",
+        "Siege Blaster",
+        "Trarthan Cannon",
+        "--------",
+        "Item Level: 82",
+        "--------",
+        "176% increased Physical Damage",
+        "Adds 36 to 62 Physical Damage",
+        "18% increased Attack Speed",
+        "60% increased Critical Hit Chance",
+      ].join("\n"),
+    });
+    expect(priced.resolvedPool).toBe("Trarthan Cannon");
+    expect(priced.legacyWarnings).toBeUndefined();
+  });
+
+  it("emits provisional PoE2 1.0.0 warnings for new stats pending live Trade2 stat IDs", () => {
+    const res = buildTrade2SearchUrl({
+      category: "weapon.wand",
+      stats: [
+        { text: "#% more Spell Damage", min: 30 },
+        { text: "#% more Fire Damage", min: 25 },
+        { text: "+#% to Maximum Quality", min: 20 },
+        { text: "Flask Charges per second", min: 0.5 },
+      ],
+    });
+    expect(res.unresolved_stats).toHaveLength(4);
+    expect(res.warnings).toHaveLength(4);
+    for (const w of res.warnings ?? []) {
+      expect(w).toMatch(/Provisional PoE2 1\.0\.0 stat/i);
+      expect(w).not.toMatch(/did not match a verified/i);
+      expect(checkPoe2Copy(w).ok).toBe(true);
+    }
+  });
+});
+
+describe("pricing 1.0.0 rules, synergy buckets, and legacy warnings", () => {
+  it("does not flag Ruby Ring or Sapphire Ring as a Jewel when checking Critical Hit Chance", () => {
+    const rubyRing = pricePoe2Item({
+      item_text: [
+        "Item Class: Rings",
+        "Rarity: Rare",
+        "Ember Loop",
+        "Ruby Ring",
+        "--------",
+        "Item Level: 80",
+        "--------",
+        "+25% to Fire Resistance (implicit)",
+        "--------",
+        "24% increased Critical Hit Chance",
+        "+95 to maximum Life",
+        "+38% to Cold Resistance",
+      ].join("\n"),
+    });
+    expect(rubyRing.legacyWarnings).toBeUndefined();
+
+    const sapphireRing = pricePoe2Item({
+      item_text: [
+        "Item Class: Rings",
+        "Rarity: Rare",
+        "Frost Loop",
+        "Sapphire Ring",
+        "--------",
+        "Item Level: 80",
+        "--------",
+        "+25% to Cold Resistance (implicit)",
+        "--------",
+        "24% increased Critical Hit Chance",
+        "+95 to maximum Life",
+      ].join("\n"),
+    });
+    expect(sapphireRing.legacyWarnings).toBeUndefined();
+
+    const rubyJewel = pricePoe2Item({
+      item_text: [
+        "Item Class: Jewels",
+        "Rarity: Rare",
+        "Fury Shard",
+        "Ruby",
+        "--------",
+        "Item Level: 80",
+        "--------",
+        "12% increased Critical Hit Chance",
+        "10% increased Attack Damage",
+      ].join("\n"),
+    });
+    expect(rubyJewel.legacyWarnings?.some((w) => /Critical Hit Chance modifiers were removed from Jewels/i.test(w))).toBe(
+      true,
+    );
+  });
+
+  it("scores Ring % increased elemental damage and Wand % more Spell Damage in damage buckets rather than utility", () => {
+    const ring = pricePoe2Item({
+      item_text: [
+        "Item Class: Rings",
+        "Rarity: Rare",
+        "Pyre Coil",
+        "Ruby Ring",
+        "--------",
+        "Item Level: 82",
+        "--------",
+        "35% increased Fire Damage",
+        "+92 to maximum Life",
+        "+40% to Cold Resistance",
+      ].join("\n"),
+    });
+    const fireMod = ring.modBreakdown.find((m) => /35% increased Fire Damage/i.test(m.line));
+    expect(fireMod?.synergyBucket).toBe("caster_damage");
+    expect(fireMod?.weightScore).toBeGreaterThan(0.5);
+
+    const wand = pricePoe2Item({
+      item_text: [
+        "Item Class: Wands",
+        "Rarity: Rare",
+        "Arcane Spire",
+        "Siphoning Wand",
+        "--------",
+        "Item Level: 82",
+        "--------",
+        "35% more Spell Damage",
+        "+3 to Level of all Spell Skills",
+        "29% increased Cast Speed",
+      ].join("\n"),
+    });
+    const moreSpellMod = wand.modBreakdown.find((m) => /35% more Spell Damage/i.test(m.line));
+    expect(moreSpellMod?.synergyBucket).toBe("caster_damage");
+    expect(moreSpellMod?.weightScore).toBeGreaterThan(0.5);
+
+    const attackRing = pricePoe2Item({
+      item_text: [
+        "Item Class: Rings",
+        "Rarity: Rare",
+        "Viper Band",
+        "Iron Ring",
+        "--------",
+        "Item Level: 82",
+        "--------",
+        "35% increased Elemental Damage with Attacks",
+      ].join("\n"),
+    });
+    const wedMod = attackRing.modBreakdown.find((m) => /Elemental Damage with Attacks/i.test(m.line));
+    expect(wedMod?.synergyBucket).toBe("attack_damage");
+  });
+
+  it("flags legacy 1.0.0 Belt, Quiver, Wand, Gloves, Jewel rolls and renamed Uniques/bases cleanly", () => {
+    const belt = pricePoe2Item({
+      item_text: [
+        "Item Class: Belts",
+        "Rarity: Rare",
+        "Gale Buckle",
+        "Ornate Belt",
+        "--------",
+        "Item Level: 82",
+        "--------",
+        "+3 Charm Slots (implicit)",
+        "--------",
+        "+110 to maximum Life",
+        "+38% to Fire Resistance",
+      ].join("\n"),
+    });
+    expect(belt.legacyWarnings?.some((w) => /Charm Slot implicits cap at \+1–2/i.test(w))).toBe(true);
+
+    const quiver = pricePoe2Item({
+      item_text: [
+        "Item Class: Quivers",
+        "Rarity: Rare",
+        "Blaze Fletching",
+        "Broadhead Quiver",
+        "--------",
+        "Item Level: 82",
+        "--------",
+        "Adds 25 to 37 Fire Damage to Attacks",
+        "35% increased Damage with Bow Skills",
+      ].join("\n"),
+    });
+    expect(quiver.legacyWarnings?.some((w) => /Cremating Fire.*Quivers/i.test(w))).toBe(true);
+
+    const wand = pricePoe2Item({
+      item_text: [
+        "Item Class: Wands",
+        "Rarity: Rare",
+        "Blood Twig",
+        "Siphoning Wand",
+        "--------",
+        "Item Level: 82",
+        "--------",
+        "35% increased Cast Speed",
+        "32% increased Magnitude of Bleeding you inflict (desecrated)",
+      ].join("\n"),
+    });
+    expect(wand.legacyWarnings?.some((w) => /Cast Speed T1 cap on Wands and Foci/i.test(w))).toBe(true);
+    expect(wand.legacyWarnings?.some((w) => /Magnitude of Bleeding/i.test(w))).toBe(true);
+
+    const gloves = pricePoe2Item({
+      item_text: [
+        "Item Class: Gloves",
+        "Rarity: Rare",
+        "Viper Grips",
+        "Intricate Gloves",
+        "--------",
+        "Item Level: 82",
+        "--------",
+        "15% chance to Daze on Hit",
+        "15% chance to inflict Incision on Hit",
+      ].join("\n"),
+    });
+    expect(gloves.legacyWarnings?.some((w) => /Daze on Hit/i.test(w))).toBe(true);
+    expect(gloves.legacyWarnings?.some((w) => /Incision on Hit/i.test(w))).toBe(true);
+
+    const jewel = pricePoe2Item({
+      item_text: [
+        "Item Class: Jewels",
+        "Rarity: Rare",
+        "Wicked Shard",
+        "Emerald",
+        "--------",
+        "Item Level: 82",
+        "--------",
+        "6% increased Attack Speed with Bows",
+        "12% increased Critical Damage Bonus with Spears",
+      ].join("\n"),
+    });
+    expect(jewel.legacyWarnings?.some((w) => /weapon-specific Attack Speed/i.test(w))).toBe(true);
+    expect(jewel.legacyWarnings?.some((w) => /Critical Damage Bonus/i.test(w))).toBe(true);
+
+    const aerisvane = pricePoe2Item({
+      item_text: [
+        "Item Class: Helmets",
+        "Rarity: Unique",
+        "Aerisvane's Wings",
+        "Runeforged Lace Hood",
+        "--------",
+        "Item Level: 82",
+        "--------",
+        "+80 to maximum Life",
+      ].join("\n"),
+    });
+    expect(aerisvane.legacyWarnings?.some((w) => /Pledge of Absolution/i.test(w))).toBe(true);
+    expect(aerisvane.legacyWarnings?.some((w) => /Runemastered/i.test(w))).toBe(true);
+
+    const infernoclasp = pricePoe2Item({
+      item_text: [
+        "Item Class: Belts",
+        "Rarity: Unique",
+        "Infernoclasp",
+        "Plate Belt",
+        "--------",
+        "Item Level: 80",
+        "--------",
+        "+40% to Fire Resistance",
+      ].join("\n"),
+    });
+    expect(infernoclasp.legacyWarnings?.some((w) => /Molten Tenet/i.test(w))).toBe(true);
+
+    const kingsguard = pricePoe2Item({
+      item_text: [
+        "Item Class: Body Armours",
+        "Rarity: Unique",
+        "Kingsguard",
+        "Full Plate",
+        "--------",
+        "Item Level: 80",
+        "--------",
+        "+80 to maximum Life",
+      ].join("\n"),
+    });
+    expect(kingsguard.legacyWarnings?.some((w) => /The Biting Gale/i.test(w))).toBe(true);
+
+    const mirage = pricePoe2Item({
+      item_text: [
+        "Item Class: Boots",
+        "Rarity: Unique",
+        "The Dancing Mirage",
+        "Wrapped Sandals",
+        "--------",
+        "Item Level: 80",
+        "--------",
+        "20% increased Movement Speed",
+      ].join("\n"),
+    });
+    expect(mirage.legacyWarnings?.some((w) => /Vow of Noama/i.test(w))).toBe(true);
+
+    for (const est of [belt, quiver, wand, gloves, jewel, aerisvane, infernoclasp, kingsguard, mirage]) {
+      for (const w of est.legacyWarnings ?? []) {
+        expect(checkPoe2Copy(w).ok).toBe(true);
+      }
+      expect(checkPoe2Copy(est.caveat).ok).toBe(true);
+    }
+  });
+
+  it("resolves bidirectional Shield 3-way split pools between Tower/Crest/Targe and STR/INT/DEX keys", () => {
+    const targePre10 = pricePoe2Item({
+      item_text: [
+        "Item Class: Targes",
+        "Rarity: Rare",
+        "Falcon Guard",
+        "Baroque Targe",
+        "--------",
+        "Item Level: 82",
+        "--------",
+        "+35% to Fire Resistance",
+      ].join("\n"),
+    });
+    expect(targePre10.resolvedPool).toBe("Shields (STR/DEX)");
+
+    const dir = mkdtempSync(join(tmpdir(), "exile-shield-split-"));
+    try {
+      const packPath = join(dir, "pack.json");
+      writeFileSync(
+        packPath,
+        JSON.stringify({
+          patch: "1.0.0",
+          baseClassByName: {},
+          classes: {
+            "Tower Shields": { itemClass: "Tower Shields", maxPrefixes: 3, maxSuffixes: 3, tiers: [] },
+            "Crest Shields": { itemClass: "Crest Shields", maxPrefixes: 3, maxSuffixes: 3, tiers: [] },
+            Targes: { itemClass: "Targes", maxPrefixes: 3, maxSuffixes: 3, tiers: [] },
+            "Shields (STR/DEX/INT)": { itemClass: "Shields (STR/DEX/INT)", maxPrefixes: 3, maxSuffixes: 3, tiers: [] },
+          },
+        }),
+      );
+
+      const strShield = pricePoe2Item({
+        item_text: "Item Class: Shields (STR)\nRarity: Rare\nBastion\nIron Tower Shield\n--------\nItem Level: 80\n--------\n+30% to Fire Resistance",
+        dataPath: packPath,
+      });
+      const strIntShield = pricePoe2Item({
+        item_text: "Item Class: Shields (STR/INT)\nRarity: Rare\nAegis\nOmen Crest Shield\n--------\nItem Level: 80\n--------\n+30% to Cold Resistance",
+        dataPath: packPath,
+      });
+      const strDexShield = pricePoe2Item({
+        item_text: "Item Class: Shields (STR/DEX)\nRarity: Rare\nParry\nAureate Targe\n--------\nItem Level: 80\n--------\n+30% to Lightning Resistance",
+        dataPath: packPath,
+      });
+
+      expect(strShield.resolvedPool).toBe("Tower Shields");
+      expect(strIntShield.resolvedPool).toBe("Crest Shields");
+      expect(strDexShield.resolvedPool).toBe("Targes");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

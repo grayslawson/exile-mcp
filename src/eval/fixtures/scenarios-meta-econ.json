@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "scenarios": [
+    {
+      "id": "meta-league-starters-1-0",
+      "title": "Strongest 1.0 League Starters (Fast Mapper, Tanky Bosser, SSF)",
+      "category": "build-advice",
+      "prompt": "I'm picking my Conquerors of Wraeclast 1.0 starter. Give me your top recommendations from the bundled build index for: (1) a fast mapper, (2) a tanky bosser, and (3) a safe SSF-viable league starter. Include key bases, creator links, and clearly separate confirmed 1.0 guides from provisional pre-launch picks.",
+      "expectedTools": ["poe2_build_guides"]
+    },
+    {
+      "id": "meta-live-ascendancy-shares",
+      "title": "Live Meta Popularity & Private-League Honesty Check",
+      "category": "live-meta",
+      "prompt": "Which PoE2 ascendancies and builds are most popular on poe.ninja right now for Conquerors of Wraeclast? If only a private league or archived ladder has live statistics during an inter-league window, explicitly warn me and never present private-league numbers as the public 1.0 challenge league.",
+      "expectedTools": ["poe2_meta_live"]
+    },
+    {
+      "id": "builds-playstyle-comparison",
+      "title": "Playstyle Comparison: Minion/Spirit vs Bow Deadeye vs ES Caster",
+      "category": "build-advice",
+      "prompt": "Compare three PoE2 1.0 league-starter playstyles: Minion Infernalist (Spirit scaling), Bow Deadeye (Lightning Arrow / Ice Shot), and an Energy Shield caster. Surface desired mods, key weapon/armour bases, and how Spirit reservation breakpoints affect the minion setup.",
+      "expectedTools": ["poe2_build_guides", "poe2_pob_spirit"]
+    },
+    {
+      "id": "hype-creator-bait-check",
+      "title": "Hype & Creator Bait Check (YouTube Pulse + Reddit vs Live Meta)",
+      "category": "hype-scan",
+      "prompt": "Check recent PoE2 1.0 creator uploads and Reddit chatter for breakout builds, bait/nerf warnings, and verified pobb.in or Mobalytics guide links, then cross-check whether the hype is backed up by live poe.ninja ascendancy share.",
+      "expectedTools": ["poe2_hype_scan", "poe2_creator_pulse", "poe2_meta_live"]
+    },
+    {
+      "id": "economy-day1-3-atlas-and-boss-ev",
+      "title": "Day 1–3 / 2-Div Atlas Farming Strategy + Pinnacle Boss EV",
+      "category": "economy-strategy",
+      "prompt": "I'm on day 1–3 of the league with a 2 div budget. Rank the best PoE2 1.0 Atlas farming strategies for low budget, and calculate Pinnacle Boss expected value (entry cost in ex vs expected return and ROI) so I know whether to run Arbiter/Breach/Ritual keys or sell them.",
+      "expectedTools": ["poe2_farming_strategy", "poe2_boss_ev"]
+    },
+    {
+      "id": "commander-dispatch-conquerors-1-0",
+      "title": "Conquerors 1.0 Offline Commander Dispatch Decision",
+      "category": "commander-dispatch",
+      "prompt": "Should I dispatch my 3 Offline NPC Commanders or run manually for these two T15 Waystones over 8 hours offline (Commander power 80)? Loadout A: safe 4-mod T15 Waystone with 2 Precursor Tablets (12 ex total input). Loadout B: 8-mod T15 Waystone with lethal -max res and less recovery hazards plus 2 Tablets (25 ex total input).",
+      "expectedTools": ["poe2_commander_plan"]
+    },
+    {
+      "id": "economy-currency-exchange-arbitrage",
+      "title": "Alva Currency Exchange Arbitrage Scan with Gold Fees",
+      "category": "economy-arbitrage",
+      "prompt": "Scan these Alva Currency Exchange bid-ask quotes in ex and rank the best arbitrage pairs by ex profit per 10k Gold while filtering out negative or ultra-thin spreads: div/ex (bid 192, ask 204, vol 1200, goldFee 900), chaos/ex (bid 1.55, ask 1.75, vol 3400, goldFee 120), annul/ex (bid 18, ask 20.5, vol 420, goldFee 280), regal/ex (bid 0.42, ask 0.41, vol 800, goldFee 80), vaal/ex (bid 2.00, ask 2.01, vol 500, goldFee 100).",
+      "expectedTools": ["poe2_econ_arbitrage"]
+    },
+    {
+      "id": "economy-live-prices-league-consistency",
+      "title": "Live Prices Check: Forbidden Rites vs Conquerors of Wraeclast",
+      "category": "live-prices",
+      "prompt": "Fetch live poe2scout currency prices for Conquerors of Wraeclast and compare with Forbidden Rites. If Conquerors of Wraeclast is not yet listed upstream, report the exact requestedLeague, resolvedLeague, fallbackUsed status, and warning clearly.",
+      "expectedTools": ["poe2_prices_live"]
+    },
+    {
+      "id": "creators-registry-and-outcome-dryrun",
+      "title": "Creator Registry Inspection & Telemetry Sale Report Dry-Run",
+      "category": "creators-telemetry",
+      "prompt": "List the tracked PoE2 1.0 creators/sources and preview a dry-run sale outcome report (dry_run=true) for a rare Solar Amulet sold for 4 div at 200 ex per div during week1_2, verifying that no local paths or personal data leak into the payload.",
+      "expectedTools": ["poe2_creators_manage", "poe2_report_outcome"]
+    }
+  ]
+}

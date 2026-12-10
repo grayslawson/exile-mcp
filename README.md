@@ -41,8 +41,8 @@ General LLMs hallucinate Path of Exile 1 mechanics (Alteration spam, Orb of Scou
 
 | Proof | Real-World Result (Run `npx -y exile-mcp eval` to Reproduce) |
 | --- | --- |
-| **31.6× Cheaper Crafting Plans (+ Essences & Forgemarks)** | Exact Bellman SSP MDP (Howard Policy Iteration + Gauss-Seidel) converges to **`109.42 ex`** vs **`3,459.50 ex`** naive exalt-and-restart on an ilvl 82 Breach Ring — with optional Greater/Perfect Essence crystallisation, Conquerors 1.0 Forgemark/Bloodvial lock transitions, true finished-item quantiles (`p10 / p50 / p80 / p95`), and exact restart thresholds. |
-| **Battle-Tested on Real `r/PathOfExile2` Crafts** | Tested directly on live Reddit mid-crafts: tracks per-mod `(fractured)`, warns before **Omen of Whittling** deletes a keeper (`+3 Spell Skills` ilvl 75), recommends **Omen of Light + Annul** (0% risk) on junk Desecrated mods, and surfaces the **Unrevealed Desecrate + Fracture 1-in-3 lock trick**. |
+| **31.6× Cheaper Crafting Plans (+ Essences & Reforging)** | Exact Bellman SSP MDP (Howard Policy Iteration + Gauss-Seidel) converges to **`109.42 ex`** vs **`3,459.50 ex`** naive exalt-and-restart on an ilvl 82 Breach Ring — with optional Greater/Perfect Essence crystallisation, Conquerors 1.0 Castle Treasury Reforging lock transitions (provisional pre-launch Forgemark/Bloodvial model), true finished-item quantiles (`p10 / p50 / p80 / p95`), and exact restart thresholds. |
+| **Battle-Tested on Real `r/PathOfExile2` Crafts** | Tested directly on live Reddit mid-crafts: tracks per-mod `(fractured)` and `(desecrated)`, warns before **Omen of Whittling** deletes a keeper (`+3 Projectile/Spell Skills` ilvl 75), protects chase Desecrated keepers while recommending **Omen of Light + Annul** (0% risk) on junk Desecrated mods, and enforces official **PoE2 1.0.0** rules: **4-fracturable-mod rule** (no pre-1.0 1-in-3 Desecrate fracture trick), **Spell Gem prefix flip** (`+3/+4` Wands, `+4/+5` Staves, `+1` Foci as prefixes), **50% quality cap / Essence of the Breach**, **Alloys & Fluxes**, and Conquerors 1.0 Reforging (locked random fractured mods). |
 | **Calibrated Zero-Comp Meta-Aware Pricing** | Prices rares even when Trade2 has 0 comps using exact mod tiers, synergy, armour/focus ceilings, and live meta overlap. Verified offline across 16 PoE2 1.0 items (`exile-mcp eval --pricing`): **`100%` range overlap**, **`0.982` Spearman rank correlation**, **`18.8%` median error (MdAPE)**. |
 | **0 False-Positive Waystone Regex** | Compiles CI/ES, Leech, Crit, or Evasion Waystone filters under the strict `<=50`-char in-game client cap with **`0` false positives** against our curated **32-mod** PoE2 Waystone hazard pool (`34/50` chars) in **`0.13 ms`**. |
 | **Live Creator Feeds, 1.0 Build Guides & Custom Sources** | Live-scans **52 verified PoE2 YouTube creators** (zero API keys via Atom RSS) for views/hr breakouts, `pobb.in` / Mobalytics / Maxroll 1.0 guide links, and bait/nerf alerts — plus `poe2_creators_manage` to **discover**, **add**, or **remove** your own YouTube channels or RSS feeds in `~/.exile-mcp/creators-custom.json`. |
@@ -492,12 +492,12 @@ See [**`BENCHMARKS.md`**](https://github.com/grayslawson/exile-mcp/blob/main/BEN
 | 14 | `trade2-url-builder` | Official Trade2 search + bulk exchange URL generation without API calls |
 | 15 | `roadmap-and-glossary` | Multi-slot joint upgrade resist pairing and player-natural glossary enforcement |
 | 16 | `reddit-solar-amulet-fractured` | Real Reddit Fractured `+50 Spirit` + `+3 Spell` Amulet: avoids 1-ex slam, warns on Whittling keeper |
-| 17 | `reddit-warmonger-bow-fracture` | Real Reddit `T1 % Phys` Bow: exact `2P/1S`, `flat phys` vs `% phys`, 1-in-3 Fracture trick |
+| 17 | `reddit-warmonger-bow-fracture` | Real Reddit `T1 % Phys` Bow: exact `2P/1S`, `flat phys` vs `% phys`, PoE2 1.0.0 4-fracturable-mod rule |
 | 18 | `reddit-roaring-staff-omen-light` | Real Reddit junk Desecrated Staff: recommends 0%-risk Omen of Light + Annul |
 | 19 | `zero-comp-meta-pricing` | Meta-aware zero-comp pricing: vendor vs Day-1 Chaos vs GG Exceptional Boots |
 | 20 | `shorthand-bases-and-targets` | Zero substring collisions (`Expert Dualstring Bow` -> `Bows`, `ES Helmet` -> `Helmets (INT)`, `T1 MS` -> prefix) |
 | 21 | `ssp-essence-crystallisation` | Greater/Perfect Essence crystallisation beats Exalt-only EV on rare targets |
-| 22 | `conquerors-forgemark-bloodvial` | Conquerors 1.0 Forgemark + Bloodvial Treasury lock transitions with provisional provenance |
+| 22 | `conquerors-forgemark-bloodvial` | Conquerors 1.0 Treasury Reforging lock transitions (provisional pre-launch Forgemark/Bloodvial naming) |
 | 23 | `pricing-calibration-backtest` | 16 PoE2 1.0 fixtures: `100%` strict overlap, `0.982` Spearman, `18.8%` MdAPE |
 | 24 | `mcp-2026-ui-cards-elicitation` | Interactive MCP Apps HTML card (`ui/notifications/tool-result`) + Form-Mode `elicitation/create` |
 | 25 | `creator-feed-parser-and-freshness` | Live YouTube Atom RSS parser (`>=50` verified channels), `pobb.in` guide extraction & 1.0 freshness gate |

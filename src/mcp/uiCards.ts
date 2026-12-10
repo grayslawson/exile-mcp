@@ -417,6 +417,7 @@ export function buildPobAuditCard(payload: Record<string, unknown>): ExileMcpUiC
   const build = asRecord(payload.build);
   const rawStats = asRecord(payload.stats);
   const flags = asRecordArray(payload.inflation_flags);
+  const migrationNotes = asRecordArray(payload.migration_notes);
   const bottlenecks = asRecordArray(payload.bottlenecks);
   const verdict = asString(payload.verdict);
 
@@ -456,9 +457,9 @@ export function buildPobAuditCard(payload: Record<string, unknown>): ExileMcpUiC
 
   const stats: UiCardStat[] = [
     {
-      label: "Dewatered DPS",
+      label: "Heuristic Boss Est. DPS",
       value: formatCompact(dewateredDps),
-      hint: rawDps !== null ? `Raw PoB DPS: ${formatCompact(rawDps)}` : undefined,
+      hint: rawDps !== null ? `Raw PoB DPS: ${formatCompact(rawDps)} (config heuristic, not simulated)` : undefined,
       tone: "gold",
     },
     {
@@ -469,7 +470,7 @@ export function buildPobAuditCard(payload: Record<string, unknown>): ExileMcpUiC
     {
       label: "Inflation Ratio",
       value: inflationRatio !== null ? `${inflationRatio.toFixed(2)}x` : "n/a",
-      hint: realisticPct !== null ? `${realisticPct}% of raw DPS holds vs Pinnacle Boss` : undefined,
+      hint: realisticPct !== null ? `~${realisticPct}% heuristic retention (not PoB-simulated)` : undefined,
       tone: inflationRatio !== null && inflationRatio > 1.25 ? "critical" : inflationRatio !== null && inflationRatio > 1.05 ? "warning" : "positive",
     },
     {
@@ -479,6 +480,17 @@ export function buildPobAuditCard(payload: Record<string, unknown>): ExileMcpUiC
       tone: "info",
     },
   ];
+
+  const maxHits = asRecord(rawStats?.max_hits);
+  const physMaxHit = maxHits ? asNumber(maxHits.physical) : null;
+  const eleMaxHit = maxHits ? asNumber(maxHits.fire ?? maxHits.cold ?? maxHits.lightning) : null;
+  if (physMaxHit !== null && physMaxHit > 0) {
+    stats.push({
+      label: "Phys / Ele Max Hit",
+      value: eleMaxHit !== null && eleMaxHit > 0 ? `${formatCompact(physMaxHit)} / ${formatCompact(eleMaxHit)}` : formatCompact(physMaxHit),
+      tone: physMaxHit < 10_000 ? "warning" : "positive",
+    });
+  }
 
   if (fireRes !== null && coldRes !== null && lightRes !== null && chaosRes !== null) {
     const uncappedEle = fireRes < 75 || coldRes < 75 || lightRes < 75;
@@ -507,6 +519,15 @@ export function buildPobAuditCard(payload: Record<string, unknown>): ExileMcpUiC
     const reason = asString(f.reason);
     return `${flag}${discount !== null ? ` (-${discount}% DPS)` : ""}: ${reason}`;
   });
+  const seenWarningFlags = new Set(flags.map((f) => asString(f.flag)).filter(Boolean));
+  for (const note of migrationNotes) {
+    const flag = asString(note.flag, "migration_1_0");
+    if (seenWarningFlags.has(flag)) continue;
+    const reason = asString(note.reason);
+    if (!reason) continue;
+    seenWarningFlags.add(flag);
+    warnings.push(`${flag}: ${reason}`);
+  }
   if (warnings.length === 0 && verdict && bottlenecks.length > 0) {
     warnings.push(verdict);
   }
@@ -549,12 +570,17 @@ export function buildCommanderPlanCard(payload: Record<string, unknown>): ExileM
   const rationale = asStringArray(payload.rationale);
   const tips = asStringArray(payload.tips);
   const extraWarnings = asStringArray(payload.warnings);
+  const caveat = asString(payload.caveat);
+  const provenance = asString(payload.provenance);
 
   const riskTone: UiBadgeTone = riskTier === "low" ? "positive" : riskTier === "high" ? "critical" : "warning";
   const badges: UiCardBadge[] = [
     { label: rec, tone: commanderRecTone(rec) },
     { label: `Risk: ${riskTier.toUpperCase()}`, tone: riskTone },
   ];
+  if (/provisional/i.test(provenance)) {
+    badges.push({ label: "Provisional Heuristic", tone: "info" });
+  }
 
   const successPct = successRate !== null ? Math.round(successRate * 100) : null;
   const stats: UiCardStat[] = [
@@ -597,6 +623,11 @@ export function buildCommanderPlanCard(payload: Record<string, unknown>): ExileM
     }
   } else if (rec === "SELL_WAYSTONE" && rationale.length > 0) {
     warnings.push(rationale[0]!);
+  }
+  if (caveat && !warnings.includes(caveat)) {
+    warnings.push(caveat);
+  } else if (!caveat && /provisional/i.test(provenance)) {
+    warnings.push("Provisional pre-launch heuristic: Commander loot multipliers and success rates await live 1.0.0 telemetry.");
   }
 
   return {

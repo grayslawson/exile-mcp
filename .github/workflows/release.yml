@@ -134,12 +134,45 @@ jobs:
           name: exile-mcp-dist
           path: dist/
 
+      - name: Extract version release notes from CHANGELOG.md
+        env:
+          RELEASE_VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const ver = (process.env.RELEASE_VERSION || "").replace(/^v/i, "").trim();
+            if (!fs.existsSync("CHANGELOG.md") || !ver) {
+              fs.writeFileSync("CHANGELOG_SECTION.md", "");
+              process.exit(0);
+            }
+            const lines = fs.readFileSync("CHANGELOG.md", "utf8").replace(/\r\n/g, "\n").split("\n");
+            const esc = ver.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const startRe = new RegExp(`^##\\s+(?:\\[${esc}\\]|v?${esc}(?=[\\s(]|$))`);
+            const startIdx = lines.findIndex((l) => startRe.test(l));
+            if (startIdx === -1) {
+              console.log(`No CHANGELOG.md section found for v${ver}; continuing with verification summary only.`);
+              fs.writeFileSync("CHANGELOG_SECTION.md", "");
+              process.exit(0);
+            }
+            let endIdx = lines.length;
+            for (let i = startIdx + 1; i < lines.length; i++) {
+              if (/^##\s+/.test(lines[i])) {
+                endIdx = i;
+                break;
+              }
+            }
+            const section = lines.slice(startIdx, endIdx).join("\n").trim();
+            fs.writeFileSync("CHANGELOG_SECTION.md", section ? section + "\n\n---\n\n" : "");
+            console.log(`Extracted ${endIdx - startIdx} lines from CHANGELOG.md for v${ver}.`);
+          '
+
       - name: Generate verification summary + SHA256SUMS.txt
         run: |
           EVAL_LINE=$(node dist/mcp/cli.js eval | head -n 1)
           PRICE_LINES=$(node dist/mcp/cli.js eval --pricing | sed 's/^/- /')
           sha256sum data/mod-pools-1.0.json.gz data/creators-1.0.json data/builds-1.0.json BENCHMARKS.md > SHA256SUMS.txt
-          cat > RELEASE_BODY.md <<EOF
+          cp CHANGELOG_SECTION.md RELEASE_BODY.md
+          cat >> RELEASE_BODY.md <<EOF
           ### Verified Release Checks (\`exile-mcp ${{ needs.verify.outputs.tag }}\`)
           - **Conformance:** \`${EVAL_LINE}\`
           ${PRICE_LINES}

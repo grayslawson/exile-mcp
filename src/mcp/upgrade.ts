@@ -14,7 +14,7 @@ export const DEFAULT_GITHUB_RELEASE_API = `https://api.github.com/repos/${EXILE_
 export const DEFAULT_GITHUB_RELEASES_LIST_API = `https://api.github.com/repos/${EXILE_MCP_REPO}/releases?per_page=5`;
 export const DEFAULT_MOD_POOL_ASSET_URL = `https://github.com/${EXILE_MCP_REPO}/releases/latest/download/mod-pools-1.0.json.gz`;
 export const DEFAULT_CHECKSUMS_ASSET_URL = `https://github.com/${EXILE_MCP_REPO}/releases/latest/download/SHA256SUMS.txt`;
-const EXILE_MCP_UPDATER_UA = "exile-mcp-updater/0.1.0-alpha.6"; // x-release-please-version
+const EXILE_MCP_UPDATER_UA = "exile-mcp-updater/0.1.0-alpha.7"; // x-release-please-version
 
 export type InstallMethod =
   | "npx"
@@ -328,7 +328,7 @@ export async function resolveLatestReleaseAssetUrls(opts: {
   return {
     modPoolsUrl: DEFAULT_MOD_POOL_ASSET_URL,
     checksumsUrl: DEFAULT_CHECKSUMS_ASSET_URL,
-    buildsUrl: null,
+    buildsUrl: `https://github.com/${EXILE_MCP_REPO}/releases/latest/download/builds-1.0.json`,
     tag: null,
   };
 }

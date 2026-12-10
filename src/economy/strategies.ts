@@ -45,7 +45,6 @@ export const POE2_PINNACLE_BOSSES: readonly BossSpec[] = [
     drops: [
       { item: "Ingenuity", dropRate: 0.16, defaultPriceEx: 3200 },
       { item: "From Nothing", dropRate: 0.14, defaultPriceEx: 900 },
-      { item: "Beetlebite", dropRate: 0.35, defaultPriceEx: 45 },
     ],
   },
   {
@@ -54,7 +53,7 @@ export const POE2_PINNACLE_BOSSES: readonly BossSpec[] = [
     entryItem: "3x Fate Fragments",
     defaultEntryEx: 180,
     drops: [
-      { item: "Adorned", dropRate: 0.06, defaultPriceEx: 2200 },
+      { item: "The Adorned", dropRate: 0.06, defaultPriceEx: 2200 },
       { item: "Mahuxotl's Machination", dropRate: 0.14, defaultPriceEx: 450 },
       { item: "Glimpse of Chaos", dropRate: 0.25, defaultPriceEx: 110 },
     ],
@@ -71,10 +70,17 @@ export interface BossEvRow {
   top_chase: string;
 }
 
+export interface BossEvResult {
+  patch: string;
+  provenance: "provisional_pre_launch_estimates";
+  caveat: string;
+  bosses: BossEvRow[];
+}
+
 /**
  * Computes expected value (EV) and ROI for PoE2 Pinnacle bosses using live market prices (with defaults).
  */
-export function computeBossEv(priceOverrides: Record<string, number> = {}): { bosses: BossEvRow[] } {
+export function computeBossEv(priceOverrides: Record<string, number> = {}): BossEvResult {
   const lookup = (name: string, fallback: number) => {
     const lc = name.toLowerCase();
     for (const [k, v] of Object.entries(priceOverrides)) {
@@ -110,7 +116,15 @@ export function computeBossEv(priceOverrides: Record<string, number> = {}): { bo
     };
   }).sort((a, b) => b.expected_profit_ex - a.expected_profit_ex);
 
-  return { bosses };
+  const caveat =
+    "PoE2 1.0.0 boss drop rates and default ex prices are provisional pre-launch estimates pending live Conquerors of Wraeclast market telemetry; pass live priceOverrides from poe2scout for current ROI.";
+
+  return {
+    patch: "1.0.0",
+    provenance: "provisional_pre_launch_estimates",
+    caveat,
+    bosses,
+  };
 }
 
 export interface FarmingStrategy {
@@ -123,6 +137,8 @@ export interface FarmingStrategy {
   bestBuilds: string[];
   estDivPerHour: string;
   summary: string;
+  requirements: string[];
+  tips: string[];
 }
 
 export const POE2_FARMING_STRATEGIES: readonly FarmingStrategy[] = [
@@ -135,7 +151,18 @@ export const POE2_FARMING_STRATEGIES: readonly FarmingStrategy[] = [
     mechanics: ["Expedition", "Essence"],
     bestBuilds: ["Any starter", "DoT", "Minions"],
     estDivPerHour: "2.5 – 4.5 div/hr",
-    summary: "Zero-investment raw currency, ilvl 81+ crafting bases, and Logbooks with liquid Currency Exchange exits.",
+    summary:
+      "Zero-investment raw currency, ilvl 81+ crafting bases, and Logbooks with liquid Currency Exchange exits; Expedition Atlas progression is unaffected by the 1.0.0 3-point League Pinnacle reduction.",
+    requirements: [
+      "30 Core Atlas points (toward the 75-point 1.0.0 Core Atlas)",
+      "Low-budget league-starter clear",
+      "Expedition Precursor Tablets / Logbooks",
+    ],
+    tips: [
+      "Expedition is unaffected by the 1.0.0 League Pinnacle reduction (other League Pinnacle Bosses now award 3 Atlas Passive Points instead of 6).",
+      "Dormant Burrowers in Sloughed Gully Grand Expeditions no longer have collision blocking paths, speeding up full Logbook clears.",
+      "Sell liquid currency and Logbooks on the Currency Exchange for div early instead of holding spare ex.",
+    ],
   },
   {
     id: "essence-strongbox-alch-go",
@@ -143,10 +170,21 @@ export const POE2_FARMING_STRATEGIES: readonly FarmingStrategy[] = [
     stage: "league_start",
     budget: "low",
     atlasPointsNeeded: 25,
-    mechanics: ["Essence", "Strongboxes", "Waystone Sustain"],
+    mechanics: ["Essence", "Strongboxes", "Doryani's Archaic Corruption", "Waystone Sustain"],
     bestBuilds: ["Any league starter", "Melee", "Casters"],
     estDivPerHour: "2 – 3.5 div/hr",
-    summary: "Fast early-Atlas Essence and Research/Arcanist Strongbox farming for instant Greater Essence liquidity on Alva's Exchange.",
+    summary:
+      "Fast early-Atlas Essence and Ornate Strongbox farming powered by Doryani's Archaic Corruption (+13% double-corrupt Essences) and Essence of the Breach (+20% max quality fractured demand).",
+    requirements: [
+      "25 Core Atlas points (toward the 75-point 1.0.0 Core Atlas)",
+      "Vaal Orbs for corrupting Essences",
+      "Alch-and-go T1–T11 Waystones",
+    ],
+    tips: [
+      "Take Doryani's Archaic Corruption for a 13% chance when corrupting Essences to corrupt them an additional time (applies to corrupting the Essence itself).",
+      "Prioritise Essence of the Breach drops to supply +20% max quality fractured crafting demand (hard item quality cap is 50% in 1.0.0).",
+      "Jado's Stolen Relics now spawns an Ornate Strongbox, so Intriguing Designs no longer disables it.",
+    ],
   },
   {
     id: "trial-sekhemas-chaos-rush",
@@ -157,7 +195,17 @@ export const POE2_FARMING_STRATEGIES: readonly FarmingStrategy[] = [
     mechanics: ["Trial of the Sekhemas", "Trial of Chaos", "Soul Cores"],
     bestBuilds: ["High movement speed", "ES/Evasion", "Ranged"],
     estDivPerHour: "3 – 5 div/hr",
-    summary: "Zero-Atlas-point farming for high-demand Soul Cores, Time-Lost Jewels, and Sanctum relics on Day 1–3.",
+    summary:
+      "Zero-Atlas-point farming for high-demand Soul Cores, Time-Lost Jewels, and Sanctum relics on day 1–3 before completing your 75-point Core Atlas.",
+    requirements: [
+      "0 Core Atlas points required",
+      "Honour / Chaos mitigation and high movement speed",
+      "Djinn Barya / Inscribed Ultimatum keys",
+    ],
+    tips: [
+      "Farmable from day 1–3 with 0 Core Atlas points while working toward the 75-point Core Atlas.",
+      "Rattlecage, the Earthbreaker in Trial of the Sekhemas drops an Uncut Spirit Gem on first defeat.",
+    ],
   },
   {
     id: "breach-delirium-packsize",
@@ -165,10 +213,21 @@ export const POE2_FARMING_STRATEGIES: readonly FarmingStrategy[] = [
     stage: "mid",
     budget: "mid",
     atlasPointsNeeded: 55,
-    mechanics: ["Breach", "Delirium", "Waystone Quant"],
+    mechanics: ["Breach", "Delirium", "Simulacrum Splinters", "Waystone Quant"],
     bestBuilds: ["Deadeye", "Assassin", "Stormweaver", "Clear-speed mappers"],
     estDivPerHour: "5 – 9 div/hr",
-    summary: "Stack Breach Precursor Tablets + Distilled Paranoia/Greed for dense Splinter, Breach Ring, and raw Divine drops.",
+    summary:
+      "Stack Breach Precursor Tablets + Distilled Paranoia/Greed for dense Breach Rings, raw div drops, and Simulacrum Splinters that now drop mid-encounter.",
+    requirements: [
+      "55 Core Atlas points (75-point 1.0.0 Core Atlas)",
+      "Breach Precursor Tablets + Distilled Emotions",
+      "High clear-speed T15/T16 mapper",
+    ],
+    tips: [
+      "Simulacrum Splinter drops are no longer withheld until the end of Delirium encounters—loot Splinters mid-encounter as you clear.",
+      "Breach and Delirium League Pinnacle Bosses now award 3 Atlas Passive Points per defeat (down from 6; Expedition unchanged).",
+      "Boss Fragments no longer scale with Tablet Waystone-chance modifiers, so dedicate Tablet slots to Breach density and pack size.",
+    ],
   },
   {
     id: "ritual-omen-hunting",
@@ -176,10 +235,21 @@ export const POE2_FARMING_STRATEGIES: readonly FarmingStrategy[] = [
     stage: "mid",
     budget: "mid",
     atlasPointsNeeded: 60,
-    mechanics: ["Ritual", "Deferred Omens"],
+    mechanics: ["Ritual", "Deferred Omens", "Abyssal Omens"],
     bestBuilds: ["Tanky", "ES/CI", "Minions", "Totem Shaman"],
     estDivPerHour: "6 – 11 div/hr",
-    summary: "High-variance jackpot farming targeting Omen of Whittling, Sinistral/Dextral Exaltation, and King Audiences.",
+    summary:
+      "High-variance jackpot farming targeting Omen of Whittling, Sinistral/Dextral Exaltation, and Audience with the King; adjusted for 1.0.0 removal of Chaotic Ritual Omens and non-guaranteed Amanamu's Void drops.",
+    requirements: [
+      "60 Core Atlas points (75-point 1.0.0 Core Atlas)",
+      "Ritual / Abyss Precursor Tablets with quantity modifiers",
+      "Tanky build able to clear dense Ritual altars without dying",
+    ],
+    tips: [
+      "Omen of Chaotic Rarity, Omen of Chaotic Quantity, Omen of Chaotic Monsters, and Omen of Chaotic Effectiveness were removed in 1.0.0 and are no longer obtainable.",
+      "Amanamu's Void Omens are no longer 100% guaranteed drops; all Abyssal Omens now have a lower base drop chance and scale with quantity modifiers.",
+      "Defeating The King in the Mists grants 3 Ritual Atlas Passive Points (down from 6); Lament, Portent, and Absent amulets are weighted with Absent rarest.",
+    ],
   },
   {
     id: "conquerors-fortress-pinnacle",
@@ -187,16 +257,69 @@ export const POE2_FARMING_STRATEGIES: readonly FarmingStrategy[] = [
     stage: "endgame",
     budget: "high",
     atlasPointsNeeded: 75,
-    mechanics: ["Conquerors of Wraeclast", "Pinnacle Bosses", "Lineage Supports"],
+    mechanics: ["Conquerors of Wraeclast", "Castle Sieges", "Treasury Reforging", "Atlas Commanders", "Pinnacle Bosses"],
     bestBuilds: ["High single-target", "Boss killers"],
     estDivPerHour: "8 – 16 div/hr",
-    summary: "Full 75-point Core Atlas boss-rush farming Lineage Support Gems, Crisis Fragments, and chase uniques.",
+    summary:
+      "Full 75-point Core Atlas endgame loop combining 3-Faction Castle sieges (100+ Castles), Treasury fractured reforging, real-time Atlas Commanders, and Pinnacle Boss Fragment farming.",
+    requirements: [
+      "Full 75-point Core Atlas (3 points per League Pinnacle Boss; Expedition unchanged)",
+      "High single-target boss killer + recruited Commander troops",
+      "High Waystone-chance mods rolled on Waystones for Boss Fragment drops",
+    ],
+    tips: [
+      "Boss Fragments (Ancient Crisis Fragment, Faded Crisis Fragment, Weathered Crisis Fragment, Origin Cradle, Origin Spark) scale with Waystone-chance mods on the Waystone itself—NOT Tablet Waystone-chance modifiers.",
+      "Choose one of the 3 Factions to siege 100+ Castles for increased item rarity, special maps, Atlas launch points, and Castle Treasury fractured reforging materials; keep real-time Atlas Commanders clearing safe Waystones.",
+      "Beware the 6 fail-on-death maps that cannot be repeated on death: The Jade Isles, Sacred Reservoir, Derelict Mansion, Sealed Vault, The Patriarch Halls, and The Matriarch Halls.",
+      "The streamlined 1.0.0 Core Atlas requires 75 points for full allocation (typically finished alongside the Fortress Pinnacle boss), while League Pinnacle Bosses award 3 Atlas Passive Points (down from 6; Expedition unchanged).",
+    ],
   },
 ];
 
+const STAGE_ALIASES: Record<string, FarmingStrategy["stage"]> = {
+  day1_3: "league_start",
+  "day1-3": "league_start",
+  early: "league_start",
+  starter: "league_start",
+  league_start: "league_start",
+  "league-start": "league_start",
+  week1_2: "mid",
+  "week1-2": "mid",
+  mid: "mid",
+  midgame: "mid",
+  mid_late: "endgame",
+  "mid-late": "endgame",
+  late: "endgame",
+  endgame: "endgame",
+};
+
+const BUDGET_ALIASES: Record<string, FarmingStrategy["budget"]> = {
+  low: "low",
+  budget: "low",
+  starter: "low",
+  mid: "mid",
+  medium: "mid",
+  moderate: "mid",
+  high: "high",
+  endgame: "high",
+  juiced: "high",
+};
+
+function normalizeStage(raw?: string): string | undefined {
+  const key = raw?.trim().toLowerCase();
+  if (!key) return undefined;
+  return STAGE_ALIASES[key] ?? key;
+}
+
+function normalizeBudget(raw?: string): string | undefined {
+  const key = raw?.trim().toLowerCase();
+  if (!key) return undefined;
+  return BUDGET_ALIASES[key] ?? key;
+}
+
 export function rankFarmingStrategies(opts: { stage?: string; budget?: string } = {}): { strategies: FarmingStrategy[] } {
-  const stage = opts.stage?.toLowerCase();
-  const budget = opts.budget?.toLowerCase();
+  const stage = normalizeStage(opts.stage);
+  const budget = normalizeBudget(opts.budget);
   const list = [...POE2_FARMING_STRATEGIES].filter((s) =>
     (!stage || s.stage === stage) && (!budget || s.budget === budget),
   );

@@ -21,6 +21,8 @@ export interface CommanderDispatchInput {
 
 export interface CommanderDispatchPlan {
   patch: string;
+  provenance: "provisional_pre_launch_heuristic";
+  caveat: string;
   recommendation: "DISPATCH_OFFLINE" | "RUN_MANUALLY" | "SELL_WAYSTONE";
   estimatedSuccessRate: number;
   expectedReturnExPerMap: number;
@@ -88,16 +90,25 @@ export function planCommanderDispatch(input: CommanderDispatchInput): CommanderD
     );
   }
 
+  const caveat =
+    "PoE2 1.0.0 patch notes confirm real-time Atlas Commanders clearing queued Waystones with recruited troops, while exact loot multiplier (78% baseline heuristic), success curve, and maps-per-hour clear rates are provisional pre-launch estimates until live 1.0.0 launch telemetry lands.";
+
   const tips: string[] = [
-    "Feed Commanders safe 4–5 mod Waystones without -max res or less recovery; save high-investment 8-mod / lethal Waystones for manual runs.",
-    "Match Waystone tiers to affix breakpoints (T1 ilvl 65 Boots/Helms, T7 ilvl 71 Belts/Res, T11+ ilvl 75 Amulets/Weapons) and keep all 3 Commanders queued before logging off.",
+    "Feed Commanders safe 4–5 mod Waystones without lethal mods (-max res or less recovery), and never risk fail-on-death maps (The Jade Isles, Sacred Reservoir, Derelict Mansion, Sealed Vault, The Patriarch Halls, The Matriarch Halls) on unprepped runs.",
+    "Leverage your Faction's captured Castles across the 100+ siegeable Castles in Conquerors of Wraeclast as Atlas launch points for increased item rarity, special rewarding maps, and Castle Treasury fractured reforging materials.",
+    "Boss Fragments (Ancient/Faded/Weathered Crisis Fragments, Origin Cradle, Origin Spark) scale with Waystone-chance mods on the Waystone itself—not Tablet Waystone-chance modifiers—so reserve high Waystone-chance rolls for manual boss-fragment farming.",
+    "Match Waystone tiers to affix breakpoints (T1 ilvl 65 Boots/Helms, T7 ilvl 71 Belts/Res, T11+ ilvl 75 Amulets/Weapons) and keep all 3 Commanders queued with troops before logging off.",
   ];
   if (tablets === 0 && tier >= 11) {
-    tips.push("Attach 1–2 mid-tier Tablets on T11+ Commander runs to boost Ritual Omen / Abyss / Breach drop exposure.");
+    tips.push(
+      "Attach 1–2 mid-tier Tablets on T11+ Commander runs for Breach, Expedition, or Ritual mechanic exposure (Waystone-chance Tablets do not boost Boss Fragment drops in 1.0.0).",
+    );
   }
 
   return {
     patch: "1.0.0",
+    provenance: "provisional_pre_launch_heuristic",
+    caveat,
     recommendation,
     estimatedSuccessRate,
     expectedReturnExPerMap,

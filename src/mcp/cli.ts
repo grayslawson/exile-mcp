@@ -37,9 +37,9 @@ import {
 import { auditPobBuild, comparePobBuilds } from "../pob/audit.js";
 import { buildBundleToIndexedBuild, importPoe2BuildFromPath } from "../pob/buildFile.js";
 import { parsePobBuild } from "../pob/parser.js";
-import { planBudgetTiers } from "../pob/roadmap.js";
+import { planBudgetTiers, planBuildRoadmap } from "../pob/roadmap.js";
 import { solveResistAndAttrGaps } from "../pob/runes.js";
-import { solveSpiritKnapsack } from "../pob/spirit.js";
+import { solveSpiritKnapsack, type SpiritArchetype } from "../pob/spirit.js";
 import { rankSupportGems } from "../pob/supports.js";
 import { compilePoe2Regex } from "../regex/compiler.js";
 import { buildTrade2ExchangeUrl, buildTrade2SearchUrl } from "../trade/url.js";
@@ -71,7 +71,50 @@ interface ParsedArgs {
   flags: Map<string, string | boolean>;
 }
 
-function parseCliArgs(argv: readonly string[]): ParsedArgs {
+const BOOLEAN_CLI_FLAGS = new Set([
+  "claude",
+  "claude-desktop",
+  "hermes",
+  "openclaw",
+  "cursor",
+  "vscode",
+  "windsurf",
+  "codex",
+  "antigravity",
+  "opencode",
+  "all",
+  "global",
+  "http",
+  "json",
+  "help",
+  "version",
+  "avoid-hazards",
+  "delirious",
+  "corrupted",
+  "fractured",
+  "forgemarks",
+  "essences",
+  "ssf",
+  "hazards",
+  "lethal",
+  "pob-only",
+  "require-pob",
+  "offline",
+  "all-patches",
+  "no-creators",
+  "pin",
+  "telemetry",
+  "no-telemetry",
+  "dry-run",
+  "check",
+  "refresh-skills",
+  "check-updates",
+  "pricing",
+  "allow-unauthenticated",
+  "no-save",
+]);
+
+export function parseCliArgs(argv: readonly string[]): ParsedArgs {
   const positionals: string[] = [];
   const flags = new Map<string, string | boolean>();
   for (let i = 0; i < argv.length; i++) {
@@ -89,30 +132,7 @@ function parseCliArgs(argv: readonly string[]): ParsedArgs {
         const next = argv[i + 1];
         if (next !== undefined && !next.startsWith("-") && !["mcp", "craft", "pob", "regex", "trade", "econ", "meta", "hype", "knowledge", "eval", "doctor", "init"].includes(next)) {
           // Only consume value flags known to accept arguments if not boolean-only
-          if (
-            [
-              "claude",
-              "claude-desktop",
-              "hermes",
-              "openclaw",
-              "cursor",
-              "vscode",
-              "windsurf",
-              "codex",
-              "antigravity",
-              "opencode",
-              "all",
-              "global",
-              "http",
-              "json",
-              "help",
-              "version",
-              "avoid-hazards",
-              "delirious",
-              "corrupted",
-              "fractured",
-            ].includes(key)
-          ) {
+          if (BOOLEAN_CLI_FLAGS.has(key)) {
             flags.set(key, true);
           } else {
             flags.set(key, next);
@@ -529,6 +549,7 @@ Shell CLI Subcommands (add --json for machine-readable output):
   exile-mcp meta live [--league <name>] [--mode sc|hc|ssf]
   exile-mcp hype scan [--transcripts <dir>] [--query <text>] [--limit 10]
   exile-mcp creators list|pulse|discover|add|remove [options]
+  exile-mcp builds [search|import] [<path>] [--query <text>] [--ascendancy <name>] [--source <src>] [--no-save]
   exile-mcp guides search [--query <text>] [--ascendancy <name>] [--pob-only] [--limit 10]
   exile-mcp knowledge search <query> [--category <cat>]
   exile-mcp knowledge explain <topic>
@@ -538,8 +559,8 @@ Shell CLI Subcommands (add --json for machine-readable output):
   exile-mcp report-sale --item <text|@file> --sold "<price>" [--stage day1_3|week1_2|mid_late] [--notes "..."] [--dry-run] [--json]
   exile-mcp upgrade [--check] [--refresh-skills] [--json]
   exile-mcp update-data [--url <https://...>] [--json]
-  exile-mcp eval [--pricing] [--json]        Run 25-check PoE2 1.0 conformance & pricing backtest suite
-  exile-mcp doctor [--check-updates] [--json] Verify Node 24+ (LTS 26), mod pools, 30 tools, 7 resources, 6 prompts
+  exile-mcp eval [--pricing] [--json]        Run 31-check PoE2 1.0 conformance & pricing backtest suite
+  exile-mcp doctor [--check-updates] [--json] Verify Node 24+ (LTS 26), mod pools, 31 tools, 8 resources, 6 prompts
   exile-mcp --version | --help
 `);
 }
@@ -778,6 +799,9 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
           ...(res.diff
             ? [`  Diff: +${res.diff.addedClasses.length}/-${res.diff.removedClasses.length} classes, +${res.diff.addedBases.length}/-${res.diff.removedBases.length} bases`]
             : []),
+          ...(res.buildsUpdated
+            ? [`  Builds: updated builds-1.0.json (${res.buildsCount ?? 0} builds)`]
+            : []),
         ]
       : [`exile-mcp update-data FAILED: ${res.error ?? "unknown error"}`]);
     return res.ok ? 0 : 1;
@@ -847,22 +871,40 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "craft") {
+    const parseBuyFlagEx = (): number | null => {
+      const divRate = numFlag(flags, "div-rate", "divine-in-exalted") ?? 200;
+      const buyDiv = numFlag(flags, "buy-div");
+      if (buyDiv !== undefined) return Math.round(buyDiv * divRate);
+      const rawBuy = strFlag(flags, "buy", "buy-exalted");
+      if (!rawBuy) return null;
+      const mDiv = rawBuy.trim().match(/^(\d+(?:\.\d+)?)\s*(?:d|div|divs|divine|divines)$/i);
+      if (mDiv) return Math.round(Number(mDiv[1]) * divRate);
+      const mEx = rawBuy.trim().match(/^(\d+(?:\.\d+)?)\s*(?:ex|exalt|exalts|exalted)?$/i);
+      if (mEx) return Number(mEx[1]);
+      return numFlag(flags, "buy", "buy-exalted") ?? null;
+    };
+
     if (sub === "odds") {
       const base = strFlag(flags, "base") ?? positionals[2] ?? "Rings";
       const pool = needBundledPool(base, dataPath);
       const ilvl = numFlag(flags, "ilvl") ?? 82;
       const target = strFlag(flags, "target") ?? positionals[3] ?? "T1 maximum Life";
+      const omens = listFlag(flags, "omens");
       const out = computeCraftOdds({
         pool,
         ilvl,
         target,
         lever: strFlag(flags, "lever"),
         omen: strFlag(flags, "omen"),
+        omens: omens.length ? omens : undefined,
+        catalyst: strFlag(flags, "catalyst"),
+        quality: numFlag(flags, "quality"),
       });
       printOutput(out, asJson, [
-        `${out.base} ilvl ${out.ilvl} (${out.lever}${out.omen ? ` + ${out.omen}` : ""})`,
+        `${out.base} ilvl ${out.ilvl} (${out.lever}${out.omen ? ` + ${out.omen}` : ""}${out.catalyst ? ` [${out.catalyst} ${out.catalystQuality ?? 20}%]` : ""})`,
         `  Hit odds: ${(out.hitProbability * 100).toFixed(2)}% (~${out.expectedAttempts ?? "∞"} attempts)`,
-        `  Weight: ${out.targetWeight} / ${out.totalPoolWeight} (${out.eligibleTierCount} eligible tiers)`,
+        `  Weight: ${out.targetWeight} / ${out.totalPoolWeight} (${out.eligibleTierCount} eligible tiers, minModLevel=${out.minModLevel})`,
+        ...(out.warnings ?? []).map((w) => `  [Warning] ${w}`),
       ]);
       return 0;
     }
@@ -891,7 +933,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         pool,
         ilvl,
         targets: targets.length ? targets : ["T1 maximum Life"],
-        buy_exalted: numFlag(flags, "buy", "buy-exalted") ?? null,
+        buy_exalted: parseBuyFlagEx(),
         sims: numFlag(flags, "sims"),
         includeEssences: boolFlag(flags, "essences"),
         includeForgemarks: boolFlag(flags, "forgemarks"),
@@ -917,11 +959,15 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         (parsed.itemClass ? resolveBundledModPool(parsed.itemClass, dataPath) : null) ??
         needBundledPool(baseFlag ?? parsed.baseType ?? parsed.itemClass ?? "", dataPath);
       const targets = listFlag(flags, "targets", "target");
+      const keep = listFlag(flags, "keep", "keepers");
       const out = adviseMidCraft({
         item_text: itemText,
         pool,
         targets: targets.length ? targets : ["T1 maximum Life"],
-        buy_exalted: numFlag(flags, "buy", "buy-exalted") ?? null,
+        keep: keep.length ? keep : undefined,
+        catalyst: strFlag(flags, "catalyst"),
+        quality: numFlag(flags, "quality"),
+        buy_exalted: parseBuyFlagEx(),
         ssf: Boolean(flags.get("ssf")),
       });
       printOutput(out, asJson, [
@@ -929,6 +975,10 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         `  Open slots: ${out.open_prefixes}P / ${out.open_suffixes}S`,
         `  Recommended: ${out.recommended_action} (${(out.next_step_hit_prob * 100).toFixed(1)}% hit, EV ${out.expected_remaining_exalted} ex)`,
         `  Risk: ${out.collateral_risk}`,
+        ...(out.whittling_target
+          ? [`  Whittling target: "${out.whittling_target.line}" (${out.whittling_target.side}, ilvl ${out.whittling_target.ilvl}, keeper=${out.whittling_target.is_keeper})`]
+          : []),
+        ...(out.strategic_notes ?? []).map((n) => `  - ${n}`),
       ]);
       return 0;
     }
@@ -948,7 +998,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         const audit = auditPobBuild(build);
         printOutput(audit, asJson, [
           `${audit.build.ascendancy} (${audit.build.className} lvl ${audit.build.level}) — ${audit.build.mainSkill ?? "Unknown Skill"}`,
-          `  DPS: ${audit.stats.dps.toLocaleString()} -> Dewatered: ${audit.stats.dewatered_dps.toLocaleString()} | EHP: ${audit.stats.ehp.toLocaleString()}`,
+          `  DPS: ${audit.stats.dps.toLocaleString()} -> Heuristic Est: ${audit.stats.dewatered_dps.toLocaleString()} (${audit.stats.damage_breakdown.dominant_profile}) | EHP: ${audit.stats.ehp.toLocaleString()} | Phys Max Hit: ${audit.stats.max_hits.physical.toLocaleString()}`,
           `  Res: ${audit.stats.fire_res}/${audit.stats.cold_res}/${audit.stats.lightning_res} ele, ${audit.stats.chaos_res}% chaos`,
           ...audit.bottlenecks.map((b) => `  #${b.rank} [${b.category}] ${b.issue} -> ${b.fix}`),
         ]);
@@ -968,14 +1018,30 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       return 0;
     }
     if (sub === "spirit") {
+      const raw = strFlag(flags, "code", "file");
+      const build = raw ? parsePobBuild(await resolvePobOrFile(raw)) : undefined;
       const maxSpirit = numFlag(flags, "max", "max-spirit") ?? Number(positionals[2] ?? 100);
+      const reservedSpirit = numFlag(flags, "reserved", "reserved-spirit");
+      const archRaw = strFlag(flags, "archetype");
+      const archetype =
+        archRaw === "minion" ||
+        archRaw === "caster" ||
+        archRaw === "attack" ||
+        archRaw === "bleed" ||
+        archRaw === "es" ||
+        archRaw === "balanced"
+          ? (archRaw as SpiritArchetype)
+          : undefined;
       const obj = strFlag(flags, "objective");
       const out = solveSpiritKnapsack({
+        build,
         maxSpirit,
+        reservedSpirit,
+        archetype,
         objective: obj === "dps" || obj === "ehp" ? obj : "balanced",
       });
       printOutput(out, asJson, [
-        `Spirit ${out.used_spirit}/${out.max_spirit} (${out.objective}):`,
+        `Spirit ${out.used_spirit}/${out.max_spirit} (${out.objective}, archetype=${out.archetype}, build_aware=${out.build_aware}):`,
         ...out.selected.map((s) => `  - ${s.name} (${s.cost} Spirit)`),
         ...(out.next_breakpoint ? [`  Next breakpoint: +${out.next_breakpoint.additional_spirit_needed} Spirit for ${out.next_breakpoint.skill}`] : []),
       ]);
@@ -997,7 +1063,16 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
     }
     if (sub === "roadmap") {
       const code = strFlag(flags, "code", "file") ?? positionals[2];
-      let baseline = {
+      const candRaw = strFlag(flags, "candidates");
+      const candidates = candRaw ? JSON.parse(readTextOrFile(candRaw)) : undefined;
+      const budgetDiv = numFlag(flags, "budget", "budget-div");
+      if (code) {
+        const parsed = parsePobBuild(await resolvePobOrFile(code));
+        const roadmap = planBuildRoadmap(parsed, { candidates, budgetDiv });
+        printOutput(roadmap, asJson);
+        return 0;
+      }
+      const baseline = {
         fireRes: numFlag(flags, "fire") ?? 50,
         coldRes: numFlag(flags, "cold") ?? 50,
         lightningRes: numFlag(flags, "lightning") ?? 50,
@@ -1005,20 +1080,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         dps: numFlag(flags, "dps") ?? 100_000,
         ehp: numFlag(flags, "ehp") ?? 10_000,
       };
-      if (code) {
-        const parsed = parsePobBuild(await resolvePobOrFile(code));
-        baseline = {
-          fireRes: Number(parsed.stats.FireResist ?? baseline.fireRes),
-          coldRes: Number(parsed.stats.ColdResist ?? baseline.coldRes),
-          lightningRes: Number(parsed.stats.LightningResist ?? baseline.lightningRes),
-          chaosRes: Number(parsed.stats.ChaosResist ?? baseline.chaosRes),
-          dps: Number(parsed.stats.FullDPS ?? parsed.stats.CombinedDPS ?? parsed.stats.TotalDPS ?? baseline.dps),
-          ehp: Number(parsed.stats.TotalEHP ?? parsed.stats.EHP ?? baseline.ehp),
-        };
-      }
-      const candRaw = strFlag(flags, "candidates");
-      const candidates = candRaw ? JSON.parse(readTextOrFile(candRaw)) : [];
-      const tiers = planBudgetTiers(baseline, candidates);
+      const tiers = planBudgetTiers(baseline, candidates ?? [], { budgetDiv });
       printOutput({ baseline, tiers }, asJson);
       return 0;
     }
@@ -1027,7 +1089,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   if (cmd === "regex" && sub === "compile") {
     const out = compilePoe2Regex({
       domain: strFlag(flags, "domain") ?? "waystone",
-      avoid_hazards: boolFlag(flags, "avoid-hazards") || !flags.has("must"),
+      avoid_hazards: boolFlag(flags, "avoid-hazards") || (!flags.has("must") && !flags.has("must-match")),
       archetypes: listFlag(flags, "archetypes"),
       exclude: listFlag(flags, "exclude"),
       must_match: listFlag(flags, "must", "must-match"),
@@ -1047,6 +1109,9 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
 
   if (cmd === "trade") {
     if (sub === "url") {
+      const statsList = listFlag(flags, "stats", "stat");
+      const anyStatsList = listFlag(flags, "any-stats");
+      const excludeStatsList = listFlag(flags, "exclude-stats");
       const out = buildTrade2SearchUrl(
         {
           league: defaultLeague,
@@ -1060,11 +1125,18 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
           min_es: numFlag(flags, "min-es"),
           min_spirit: numFlag(flags, "min-spirit"),
           max_price: strFlag(flags, "max-price"),
+          stats: statsList.length ? statsList : undefined,
+          any_stats: anyStatsList.length ? anyStatsList : undefined,
+          exclude_stats: excludeStatsList.length ? excludeStatsList : undefined,
           corrupted: flags.has("corrupted") ? boolFlag(flags, "corrupted") : undefined,
         },
         defaultLeague,
       );
-      printOutput(out, asJson, [out.title, out.url]);
+      printOutput(out, asJson, [
+        out.title,
+        out.url,
+        ...(out.warnings ?? []).map((w) => `[Warning] ${w}`),
+      ]);
       return 0;
     }
     if (sub === "exchange") {
@@ -1113,8 +1185,19 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       const out = await fetchPoe2ScoutPrices({
         league: defaultLeague,
         category: strFlag(flags, "category"),
+        kind: strFlag(flags, "kind"),
       });
-      printOutput(out, asJson);
+      printOutput(
+        out,
+        asJson,
+        asJson
+          ? undefined
+          : [
+              `League: ${out.league} (${out.category})`,
+              ...(out.warning ? [`[Warning] ${out.warning}`] : []),
+              ...out.items.slice(0, 20).map((i) => `  ${i.name}: ${i.priceEx ?? "?"} ex`),
+            ],
+      );
       return 0;
     }
     if (sub === "commander") {
@@ -1356,19 +1439,31 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
     if (sub === "search") {
       const query = positionals.slice(2).join(" ") || strFlag(flags, "query") || "";
       const out = searchKnowledge(query, { category: strFlag(flags, "category"), limit: numFlag(flags, "limit") });
-      printOutput(out, asJson, out.results.map((r) => `[${r.category}] ${r.topic}: ${r.summary}`));
+      printOutput(
+        out,
+        asJson,
+        out.results.length
+          ? out.results.map((r) => `[${r.category}] ${r.topic}: ${r.summary}`)
+          : [out.note ?? `No confident knowledge match for "${query}".`],
+      );
       return 0;
     }
     if (sub === "explain") {
       const topic = positionals.slice(2).join(" ") || strFlag(flags, "topic") || "";
       const out = explainMechanic(topic);
-      printOutput(
-        out,
-        asJson,
-        out.matched
-          ? [out.matched.topic, out.matched.summary, ...out.matched.rules.map((r) => `  - ${r}`)]
-          : [`No exact mechanic match for "${topic}".`],
-      );
+      const lines: string[] = [];
+      if (out.matches.length > 1) {
+        for (const m of out.matches) {
+          lines.push(m.topic, m.summary, ...m.rules.map((r) => `  - ${r}`), "");
+        }
+        if (out.note) lines.push(`[Note] ${out.note}`);
+      } else if (out.matched) {
+        lines.push(out.matched.topic, out.matched.summary, ...out.matched.rules.map((r) => `  - ${r}`));
+        if (out.note) lines.push(`[Note] ${out.note}`);
+      } else {
+        lines.push(out.note ?? `No confident mechanic match for "${topic}".`);
+      }
+      printOutput(out, asJson, lines);
       return 0;
     }
   }

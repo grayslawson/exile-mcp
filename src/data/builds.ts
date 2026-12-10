@@ -216,6 +216,28 @@ export function loadBundledBuildsPack(dataPath?: string, customPath?: string): B
   return { ...basePack, builds: [...byId.values()] };
 }
 
+const QUERY_TOKEN_SYNONYMS: Record<string, readonly string[]> = {
+  mapper: ["mapper", "mapping", "clear", "speed"],
+  fast: ["fast", "speed"],
+  bosser: ["bosser", "boss", "bosses", "bossing", "pinnacle", "single target"],
+  tanky: ["tanky", "tank", "armour", "shield", "block", "safe"],
+  ssf: ["ssf", "solo self found", "cheap", "blue gear"],
+  starter: ["starter", "start", "leveling"],
+};
+
+function normalizeBuildSearchText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[-_/]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function tokenMatchesHaystack(token: string, haystackNorm: string): boolean {
+  const candidates = QUERY_TOKEN_SYNONYMS[token] ?? [token];
+  return candidates.some((alt) => haystackNorm.includes(alt));
+}
+
 export function searchIndexedBuilds(opts: IndexedBuildSearchOptions = {}): {
   patch: string;
   generatedAt: string;
@@ -224,20 +246,32 @@ export function searchIndexedBuilds(opts: IndexedBuildSearchOptions = {}): {
   builds: IndexedBuildEntry[];
 } {
   const pack = loadBundledBuildsPack(opts.dataPath);
-  const q = opts.query?.trim().toLowerCase() ?? "";
+  const qRaw = opts.query?.trim().toLowerCase() ?? "";
+  const qNorm = normalizeBuildSearchText(qRaw);
+  const qTokens = qNorm ? qNorm.split(" ").filter(Boolean) : [];
   const asc = opts.ascendancy?.trim().toLowerCase() ?? "";
+  const ascNorm = normalizeBuildSearchText(asc);
   const src = opts.source?.trim().toLowerCase() ?? "";
   const tag = opts.tag?.trim().toLowerCase() ?? "";
+  const tagNorm = normalizeBuildSearchText(tag);
   const limit = Math.max(1, Math.min(50, opts.limit ?? 20));
 
   const filtered = pack.builds.filter((b) => {
     if (opts.requirePob && !b.pobUrl) return false;
     if (src && b.source.toLowerCase() !== src) return false;
-    if (asc && !(b.ascendancy ?? "").toLowerCase().includes(asc) && !(b.className ?? "").toLowerCase().includes(asc)) {
+    if (
+      asc &&
+      !(b.ascendancy ?? "").toLowerCase().includes(asc) &&
+      !(b.className ?? "").toLowerCase().includes(asc) &&
+      !normalizeBuildSearchText(b.ascendancy ?? "").includes(ascNorm) &&
+      !normalizeBuildSearchText(b.className ?? "").includes(ascNorm)
+    ) {
       return false;
     }
-    if (tag && !b.tags.some((t) => t.toLowerCase().includes(tag))) return false;
-    if (!q) return true;
+    if (tag && !b.tags.some((t) => t.toLowerCase().includes(tag) || normalizeBuildSearchText(t).includes(tagNorm))) {
+      return false;
+    }
+    if (!qNorm) return true;
     const haystack = [
       b.title,
       b.creator ?? "",
@@ -249,10 +283,10 @@ export function searchIndexedBuilds(opts: IndexedBuildSearchOptions = {}): {
       ...b.keyBases,
       ...b.keyUniques,
       ...b.desiredMods,
-    ]
-      .join(" ")
-      .toLowerCase();
-    return haystack.includes(q);
+    ].join(" ");
+    const haystackNorm = normalizeBuildSearchText(haystack);
+    if (haystackNorm.includes(qNorm)) return true;
+    return qTokens.length > 0 && qTokens.every((tok) => tokenMatchesHaystack(tok, haystackNorm));
   });
 
   filtered.sort((a, b) => {
@@ -294,6 +328,11 @@ const MOD_MATCH_TOKENS: Array<{ label: string; re: RegExp }> = [
   { label: "Armour", re: /armour/i },
   { label: "All Attributes", re: /all attributes|strength|dexterity|intelligence/i },
   { label: "Trap / Mine", re: /trap/i },
+  { label: "Block", re: /\bblock\b/i },
+  { label: "Bleeding", re: /\bbleed(?:ing|s)?\b/i },
+  { label: "Poison", re: /\bpoison(?:ing|s|ed)?\b/i },
+  { label: "Dagger", re: /\bdaggers?\b/i },
+  { label: "Sword", re: /\bswords?\b/i },
 ];
 
 /**

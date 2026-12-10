@@ -13,7 +13,7 @@ npm test                                # Runs the full unit, SSP, calibration, 
 
 ## 1. Real-World `r/PathOfExile2` Mid-Craft & Pricing Proofs
 
-Most AI tools fail on real PoE2 player questions because they fall back on PoE1 habits (Alteration spam, Scouring, Crafting Bench, 75% block cap), miscount prefix/suffix slots, or suggest reckless 1-ex blind slams on 50-divine fractured bases. Every scenario below is encoded permanently in [`src/crafting/real-world-reddit.test.ts`](./src/crafting/real-world-reddit.test.ts) and verified by `exile-mcp eval`.
+Most AI tools fail on real PoE2 player questions because they fall back on PoE1 habits (Alteration spam, Scouring, Crafting Bench, 75% block cap), miscount prefix/suffix slots, or suggest reckless 1 ex blind slams on 50 div fractured bases. Every scenario below is encoded permanently in [`src/crafting/real-world-reddit.test.ts`](./src/crafting/real-world-reddit.test.ts) and verified by `exile-mcp eval`.
 
 ### Proof A — Fractured `+50 Spirit` + `+3 All Spell Skills` Solar Amulet (SSF)
 - **Player paste**: Rare ilvl 82 Solar Amulet with `+50 to Spirit (fractured)` + `+3 to Level of all Spell Skills`, looking for `T1 Cast Speed` and `T1 ES` in SSF.
@@ -28,10 +28,10 @@ Most AI tools fail on real PoE2 player questions because they fall back on PoE1 
 - **Player paste**: Unfractured Rare ilvl 82 Warmonger Bow with `174% increased Physical Damage`, `+3.65% to Critical Hit Chance`, `+14 to Intelligence`, targeting `T1 % phys`, `T1 flat phys`, `T1 attack speed`.
 - **What `exile-mcp` returns**:
   - Exact open slots: **`2P / 1S`** (distinguishes `T1 flat phys` = `Adds # to # Physical Damage` from already-hit `T1 % phys`).
-  - Surfaces the **Unrevealed Desecrate + Fracturing Orb 1-in-3 lock trick**: fill to 3 visible mods → apply Preserved Bone (do **not** reveal) → Fracturing Orb cannot hit unrevealed Desecrated mods, raising lock odds from `25%` to **`33.3%`**.
+  - Enforces the **PoE2 1.0.0 4-fracturable-mod rule**: Fracturing Orbs require `>= 4` fracturable (non-Desecrated) mods; Desecrated mods **cannot** be fractured and do **not** count toward the 4 (so the pre-1.0 1-in-3 unrevealed-Desecrate trick no longer works; lock odds start at **1-in-4 / `25%`** at 4 fracturable mods). `Omen of Light + Orb of Annulment` safely clears junk Desecrated mods, while Conquerors 1.0 Castle Treasury Reforging replaces unwanted mods with locked random fractured mods.
 
 ### Proof C — Roaring Staff (`+7 Cold Skills` + `T1 Crit` + Junk Desecrated Fire Res)
-- **Player paste**: Rare ilvl 82 Roaring Staff with `+7 Cold Spell Skills`, `94% Spell Crit`, `+38% Spell Crit Damage`, and `+12% to Fire Resistance (desecrated)` blocking the final suffix.
+- **Player paste**: Rare ilvl 82 Roaring Staff with `+7 Cold Spell Skills` (legacy pre-1.0 roll; 1.0.0 caps new Staves at `+4` all / `+5` specific Spell Gem prefixes), `94% Spell Crit`, `+38% Spell Crit Damage`, and `+12% to Fire Resistance (desecrated)` blocking the final suffix.
 - **What `exile-mcp` returns**:
   - Immediately recommends **`Omen of Light + Orb of Annulment`** — 100% deterministic removal of the junk Desecrated Fire Resistance with **zero risk** to the `+7 Cold Skills` or `T1 Crit` keepers.
 
@@ -59,7 +59,7 @@ Most AI tools fail on real PoE2 player questions because they fall back on PoE1 
 | 5 | `midcraft-numeric-match` | Crafting | Numeric range tier matching (`+87 to maximum Life` → `2P/3S` open) |
 | 6 | `mechanics-no-alterations` | Guardrails | Rejects removed PoE1 levers (Scouring, Alteration, Crafting Bench) |
 | 7 | `mechanics-essence-magic` | Guardrails | Uses Essence Magic-to-Rare instead of removed Alteration spam |
-| 8 | `mechanics-multiplicative-quality` | Guardrails | Enforces multiplicative (MORE) local Quality scaling |
+| 8 | `mechanics-multiplicative-quality` | Guardrails | Enforces multiplicative (MORE) local Quality scaling (up to 50% 1.0.0 quality cap) |
 | 9 | `mechanics-homogenising-removed` | Guardrails | Confirms removed Homogenising omens have zero effect |
 | 10 | `regex-zero-fp` | Regex | Compiles `34/50`-char CI/ES Waystone filter with `0` false positives against curated 32-mod hazard pool |
 | 11 | `spirit-knapsack` | PoB2 | Exact 0/1 knapsack Spirit solve (`120/120`, next breakpoint) |
@@ -68,12 +68,12 @@ Most AI tools fail on real PoE2 player questions because they fall back on PoE1 
 | 14 | `trade2-url-builder` | Trade2 | Deterministic Trade2 search + bulk exchange URLs (0 API calls) |
 | 15 | `roadmap-and-glossary` | PoB2/Copy | Joint multi-slot resist pairing + player-natural glossary enforcement |
 | 16 | `reddit-solar-amulet-fractured` | Real World | Fractured `+50 Spirit` + `+3 Spell` Solar Amulet: avoids 1-ex slam, warns on Whittling keeper |
-| 17 | `reddit-warmonger-bow-fracture` | Real World | `T1 % Phys` Bow: exact `2P/1S`, separates `flat phys` vs `% phys`, 1-in-3 Fracture trick |
+| 17 | `reddit-warmonger-bow-fracture` | Real World | `T1 % Phys` Bow: exact `2P/1S`, separates `flat phys` vs `% phys`, enforces 1.0.0 4-fracturable-mod rule (no 1-in-3 Desecrate trick; 25% at 4 mods) |
 | 18 | `reddit-roaring-staff-omen-light` | Real World | Junk Desecrated mod on Staff: recommends 0%-risk Omen of Light + Annul |
 | 19 | `zero-comp-meta-pricing` | Real World | Meta-aware zero-comp pricing: vendor vs Day-1 Chaos vs GG Exceptional Boots (`metaMult > 1.2x`) |
-| 20 | `shorthand-bases-and-targets` | Real World | `"Expert Dualstring Bow"` → `Bows`, `"ES Helmet"` → `Helmets (INT)`, `"Focus"` → `Foci`, `"T1 MS"` → prefix |
+| 20 | `shorthand-bases-and-targets` | Real World | Legacy `"Expert Dualstring Bow"` alias → `Bows`, `"ES Helmet"` → `Helmets (INT)`, `"Focus"` → `Foci`, `"T1 MS"` → prefix |
 | 21 | `ssp-essence-crystallisation` | Crafting | Greater/Perfect Essence crystallisation converges and beats Exalt-only EV on rare targets |
-| 22 | `conquerors-forgemark-bloodvial` | Conquerors 1.0 | Forgemark + Bloodvial Treasury lock models transitions with provisional provenance notes |
+| 22 | `conquerors-forgemark-bloodvial` | Conquerors 1.0 | Provisional pre-launch placeholders (`Forgemark` / `Bloodvial`) for Conquerors 1.0 Castle Treasury Reforging model transitions with provisional provenance notes |
 | 23 | `pricing-calibration-backtest` | Economy | 16 PoE2 1.0 fixtures: **`100%` strict overlap**, **`0.982` Spearman**, **`18.8%` MdAPE**, `0.124` Log10 RMSE |
 | 24 | `mcp-2026-ui-cards-elicitation` | MCP 2026-07-28 | Interactive MCP Apps HTML card (`ui/notifications/tool-result`) + Form-Mode `elicitation/create` schema |
 | 25 | `creator-feed-parser-and-freshness` | Live Creators | `>=50` verified YouTube RSS channels, `pobb.in`/Mobalytics extraction & strict 1.0 freshness gate |

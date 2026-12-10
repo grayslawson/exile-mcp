@@ -11,7 +11,8 @@ import {
   getOpenApiSpec,
 } from "../adapters/index.js";
 import { createExileMcpHttpServer, verifyBearerToken } from "./cli.js";
-import { runInit } from "./init.js";
+import { POE2_RULES_MD, runInit } from "./init.js";
+import { checkPoe2Copy } from "../knowledge/glossary.js";
 import {
   createExileMcpMcpHandler,
   EXILE_MCP_PROMPTS,
@@ -692,5 +693,69 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
       );
     const meta = await fetchPoeNinjaMeta({ fetchImpl: mockFetch });
     expect(meta.league).toBe("Conquerors of Wraeclast");
+  });
+
+  it("writes PoE2 1.0.0 rules in POE2_RULES_MD / init output and passes checkPoe2Copy()", () => {
+    const dir = mkdtempSync(join(tmpdir(), "exile-mcp-rules-1-0-"));
+    tempDirs.push(dir);
+    runInit({ dir, claude: true, cursor: true, codex: true, antigravity: true });
+
+    const claudeRules = readFileSync(join(dir, ".claude", "rules", "poe2-exile-mcp.md"), "utf8");
+    const cursorRules = readFileSync(join(dir, ".cursor", "rules", "poe2-exile-mcp.mdc"), "utf8");
+    const codexRules = readFileSync(join(dir, ".agents", "poe2-exile-mcp.md"), "utf8");
+    const antigravityRules = readFileSync(join(dir, ".agent", "rules", "poe2-exile-mcp.md"), "utf8");
+
+    expect(claudeRules).toBe(POE2_RULES_MD);
+    expect(codexRules).toBe(POE2_RULES_MD);
+    expect(antigravityRules).toBe(POE2_RULES_MD);
+    expect(cursorRules).toContain(POE2_RULES_MD);
+
+    expect(POE2_RULES_MD).toContain("4+ fracturable mods");
+    expect(POE2_RULES_MD).toContain("Desecrated mods **cannot** be Fractured");
+    expect(POE2_RULES_MD).toContain("Omen of Sinistral Exaltation");
+    expect(POE2_RULES_MD).toContain("50%");
+    expect(POE2_RULES_MD).toContain("Essence of the Breach");
+    expect(POE2_RULES_MD).toContain("30% pre-mitigation Physical hit damage / 8s on Monsters");
+    expect(POE2_RULES_MD).toContain("Poison is **4s**");
+    expect(POE2_RULES_MD).toContain("Omen of Chaotic Rarity");
+    expect(POE2_RULES_MD).toContain("6 Charm slots");
+    expect(POE2_RULES_MD).toContain("Tower Shields, Crest Shields, Targes");
+
+    expect(checkPoe2Copy(POE2_RULES_MD)).toEqual({ ok: true, issues: [] });
+  });
+
+  it("discloses provisional pre-launch status on poe2_craft_plan and poe2_commander_plan and passes checkPoe2Copy()", async () => {
+    const craftPlan = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_craft_plan");
+    const commanderPlan = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_commander_plan");
+    expect(craftPlan).toBeDefined();
+    expect(commanderPlan).toBeDefined();
+
+    expect(craftPlan!.description).toMatch(/provisional/i);
+    expect(craftPlan!.description).toContain("Castle Treasury Reforging");
+    const forgemarkProp = craftPlan!.inputSchema.properties.include_forgemarks as { description?: string };
+    expect(forgemarkProp.description).toMatch(/provisional/i);
+    expect(forgemarkProp.description).toContain("Castle Treasury Reforging");
+
+    expect(commanderPlan!.description).toMatch(/provisional/i);
+    expect(commanderPlan!.description).toMatch(/heuristic ROI/i);
+
+    expect(checkPoe2Copy(craftPlan!.description)).toEqual({ ok: true, issues: [] });
+    expect(checkPoe2Copy(forgemarkProp.description ?? "")).toEqual({ ok: true, issues: [] });
+    expect(checkPoe2Copy(commanderPlan!.description)).toEqual({ ok: true, issues: [] });
+
+    const handle = createExileMcpMcpHandler();
+    const res = await handle({
+      jsonrpc: "2.0",
+      id: "plan-craft-1-0",
+      method: "prompts/get",
+      params: { name: "plan-craft", arguments: { base: "Wands", targets: "+3 Spell Skills" } },
+    });
+    const promptText = (
+      res?.result as { messages: Array<{ content: { text: string } }> }
+    ).messages[0]!.content.text;
+    expect(promptText).toContain("4+ fracturable mods");
+    expect(promptText).toContain("Omen of Sinistral Exaltation");
+    expect(promptText).toContain("50%");
+    expect(checkPoe2Copy(promptText)).toEqual({ ok: true, issues: [] });
   });
 });

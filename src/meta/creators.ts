@@ -371,7 +371,7 @@ export async function resolveYoutubeChannel(
 
   const res = await fetchFn(pageUrl, {
     headers: {
-      "user-agent": "Mozilla/5.0 (compatible; exile-mcp/0.3; +https://github.com/grayslawson/exile-mcp)",
+      "user-agent": "Mozilla/5.0 (compatible; exile-mcp/0.1.0-alpha.7; +https://github.com/grayslawson/exile-mcp)",
       "accept-language": "en-US,en;q=0.9",
     },
     redirect: "manual",
@@ -553,22 +553,23 @@ const POE2_ASCENDANCIES = [
   "Infiltrator",
   "Assassin",
   "Duelist",
-  "Master-at-Arms",
+  "Master at Arms",
   "Knight",
 ];
 
 const POE2_SKILLS = [
   "Freezing Trap",
   "Concussive Trap",
-  "Shrapnel Trap",
+  "Electrocution Trap",
   "Cluster Trap",
-  "Dart Trap",
   "Shadow Traps",
   "Lightning Arrow",
   "Ice Shot",
   "Gas Arrow",
   "Explosive Shot",
+  "Shockburst Shards",
   "Galvanic Shards",
+  "Galvanic Rounds",
   "Spark",
   "Arc",
   "Comet",
@@ -594,15 +595,15 @@ const POE2_SKILLS = [
 ];
 
 const STALE_PRE_1_0_RE =
-  /\b(?:0\.[1-5](?:\.\d+)?|dawn\s+of\s+the\s+hunt|third\s+edict|last\s+of\s+the\s+druids|early\s+access|poe\s*1|3\.2[0-9]|settlers\s+of\s+kalguur|necropolis|phrecia|keepers\s+of\s+the\s+flame)\b/i;
+  /\b(?:0\.[1-5](?:\.\d+)?|dawn\s+of\s+the\s+hunt|third\s+edict|last\s+of\s+the\s+druids|forbidden\s+rites|runes\s+of\s+aldur|fate\s+of\s+the\s+vaal|rise\s+of\s+the\s+abyssal|early\s+access|poe\s*1|3\.2[0-9]|settlers\s+of\s+kalguur|necropolis|phrecia|keepers\s+of\s+the\s+flame)\b/i;
 
 const CURRENT_1_0_RE = /\b(?:1\.0(?:\.\d+)?|conquerors(?:\s+of\s+wraeclast)?|poe\s*2|path\s+of\s+exile\s*2)\b/i;
 
 const POE2_RELEVANCE_RE =
-  /\b(?:poe\s*2|path\s+of\s+exile\s*2|conquerors\s+of\s+wraeclast|waystone|exalted\s+orb|omen\s+of|pobb\.in|mobalytics\.gg\/poe-2|maxroll\.gg\/poe2|stormweaver|chronomancer|infernalist|gemling|witchhunter|infiltrator|master-at-arms|blood\s+mage|ritualist|warbringer|invoker)\b/i;
+  /\b(?:poe\s*2|path\s+of\s+exile\s*2|conquerors\s+of\s+wraeclast|waystone|exalted\s+orb|omen\s+of|pobb\.in|mobalytics\.gg\/poe-2|maxroll\.gg\/poe2|stormweaver|chronomancer|infernalist|gemling|witchhunter|duelist|knight|assassin|infiltrator|master[-\s]+at[-\s]+arms|blood\s+mage|ritualist|warbringer|invoker)\b/i;
 
 const WARNING_PATTERNS: Array<{ flag: string; re: RegExp }> = [
-  { flag: "bait_warning", re: /\b(?:bait\s+build|noob\s+trap|bait\s+trap|do\s+not\s+league\s+start|don't\s+play|avoid\s+this)\b/i },
+  { flag: "bait_warning", re: /\b(?:bait\s+build|noob\s+trap|bait\s+trap|bait|do\s+not\s+league\s+start|do\s+not\s+play|don't\s+play|avoid\s+this)\b/i },
   { flag: "nerf_alert", re: /\b(?:nerfed|gutted|dead\s+build|killed\s+in\s+1\.0|massive\s+nerf)\b/i },
   { flag: "pob_inflation", re: /\b(?:pob\s+warrior|inflated\s+dps|fake\s+dps)\b/i },
 ];
@@ -614,9 +615,8 @@ const SKILL_LOCKED_ASCENDANCIES: Record<string, string[]> = {
   "Shadow Traps": ["Shadow", "Infiltrator", "Assassin"],
   "Freezing Trap": ["Shadow", "Infiltrator", "Assassin"],
   "Concussive Trap": ["Shadow", "Infiltrator", "Assassin"],
-  "Shrapnel Trap": ["Shadow", "Infiltrator", "Assassin"],
+  "Electrocution Trap": ["Shadow", "Infiltrator", "Assassin"],
   "Cluster Trap": ["Shadow", "Infiltrator", "Assassin"],
-  "Dart Trap": ["Shadow", "Infiltrator", "Assassin"],
   "Minion Army": ["Infernalist", "Lich", "Tactician"],
 };
 
@@ -671,9 +671,20 @@ export function extractGuideLinks(text: string): { pobLinks: string[]; guideLink
   return { pobLinks: [...pobSet], guideLinks: [...guideSet] };
 }
 
+const TERM_PATTERN_OVERRIDES: Record<string, RegExp> = {
+  "Master at Arms": /(?:^|[^a-z0-9])master[-\s]+at[-\s]+arms(?:$|[^a-z0-9])/i,
+};
+
 function matchList(text: string, terms: readonly string[]): string[] {
   const found: string[] = [];
   for (const term of terms) {
+    const override = TERM_PATTERN_OVERRIDES[term];
+    if (override) {
+      if (override.test(text)) {
+        found.push(term);
+      }
+      continue;
+    }
     const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     if (new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, "i").test(text)) {
       found.push(term);
@@ -837,7 +848,7 @@ export async function fetchCreatorPulse(
           const res = await fetchFn(feedUrl, {
             headers: {
               accept: "application/atom+xml, application/rss+xml, application/xml, text/xml",
-              "user-agent": "exile-mcp/0.3 (+https://github.com/grayslawson/exile-mcp)",
+              "user-agent": "exile-mcp/0.1.0-alpha.7 (+https://github.com/grayslawson/exile-mcp)",
             },
             redirect: "manual",
             signal: AbortSignal.timeout(timeoutMs),
@@ -1011,11 +1022,15 @@ export async function fetchBuildGuides(
     limit: 80,
   });
 
-  const ascLower = opts.ascendancy?.trim().toLowerCase() ?? "";
+  const ascLower = (opts.ascendancy?.trim().toLowerCase() ?? "").replace(/[-\s]+/g, " ");
   let guides = pulse.videos.filter((v) => {
     if (opts.requirePob && v.pobLinks.length === 0) return false;
     if (!v.isGuide && v.pobLinks.length === 0 && v.guideLinks.length === 0) return false;
-    if (ascLower && !v.ascendancies.some((a) => a.toLowerCase().includes(ascLower)) && !v.title.toLowerCase().includes(ascLower)) {
+    if (
+      ascLower &&
+      !v.ascendancies.some((a) => a.toLowerCase().replace(/[-\s]+/g, " ").includes(ascLower)) &&
+      !v.title.toLowerCase().replace(/[-\s]+/g, " ").includes(ascLower)
+    ) {
       return false;
     }
     return true;
@@ -1089,7 +1104,7 @@ export async function discoverNewCreators(
       const arcticUrl = `https://arctic-shift.photon-reddit.com/api/posts/search?${params.toString()}`;
       try {
         const res = await fetchFn(arcticUrl, {
-          headers: { accept: "application/json", "user-agent": "exile-mcp/0.3 (+https://github.com/grayslawson/exile-mcp)" },
+          headers: { accept: "application/json", "user-agent": "exile-mcp/0.1.0-alpha.7 (+https://github.com/grayslawson/exile-mcp)" },
           signal: AbortSignal.timeout(timeoutMs),
         });
         if (!res.ok) return [];
@@ -1142,7 +1157,7 @@ export async function discoverNewCreators(
         try {
           const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(videoUrl)}&format=json`;
           const r = await fetchFn(oembedUrl, {
-            headers: { accept: "application/json", "user-agent": "exile-mcp/0.3" },
+            headers: { accept: "application/json", "user-agent": "exile-mcp/0.1.0-alpha.7" },
             signal: AbortSignal.timeout(Math.min(timeoutMs, 6_000)),
           });
           if (!r.ok) return null;

@@ -10,22 +10,25 @@ Use `exile-mcp` MCP tools to turn raw PoB2 exports or `pobb.in` URLs into honest
 ## Core Workflow
 
 1. **Pinnacle Boss Dewatering Audit**:
-   - Call `poe2_pob_audit` with the PoB2 export code, XML, or `https://pobb.in/...` link.
-   - Surface every inflation flag (non-boss enemy target, Shock > 20%, contradictory Full Life + Low Life, simultaneous 3-charge uptime) and compare sheet DPS vs `dewatered_dps`.
+   - Call `poe2_pob_audit` with the PoB2 export code, XML, `https://pobb.in/...` link, `poe.ninja` URL, or local `.pob`/`.xml` file path.
+   - Surface every inflation flag (non-boss enemy target, Shock > 20%, contradictory Full Life + Low Life, simultaneous 3-charge uptime) and compare raw sheet DPS vs `dewatered_dps`, explicitly noting `dewatered_dps` is a **heuristic config-discounted boss DPS estimate** (not a full PoB boss simulation against Pinnacle stats).
    - Present the top-5 ranked bottlenecks across defences, sustain, and utility.
 
 2. **Legal Support Gems & Spirit Optimization**:
    - Call `poe2_pob_supports` to enforce PoE2's **1-copy-per-character** support gem rule (overridden only by Gemling Legionnaire) and rank legal Tier 1–5 and Lineage upgrades.
-   - Call `poe2_pob_spirit` with the character's max Spirit and objective (`balanced`, `dps`, or `ehp`) to identify optimal reservations and the exact `+N` Spirit needed for the next breakpoint.
+   - Call `poe2_pob_spirit` — pass `code_or_xml` (or `code_or_url`) directly for build-aware Spirit solving alongside `max_spirit` and `objective` (`balanced`, `dps`, or `ehp`) to identify optimal reservations and the exact `+N` Spirit needed for the next breakpoint.
 
 3. **Resistance/Attribute Gaps & Upgrade Roadmap**:
-   - Call `poe2_pob_fix_gaps` to solve elemental (75% cap) and Chaos resistance gaps with minimal armour sockets using PoE2 Runes and Soul Cores.
+   - Call `poe2_pob_fix_gaps` to solve elemental (75% cap), Chaos resistance, and Str/Dex/Int deficits with minimal armour sockets using PoE2 Runes and Soul Cores.
    - Call `poe2_pob_roadmap` to compute Pareto-optimal multi-slot upgrades across 4 tiers (`0.5 div`, `2 div`, `10 div`, `50+ div`).
    - Call `poe2_pob_compare` when comparing a current setup against a target setup (including Gold respec cost).
    - Call `poe2_trade_url` to attach live Trade2 search URLs for recommended gear upgrades.
 
-## PoE2 1.0 Defence Guardrails
+## PoE2 1.0.0 Build & Defence Guardrails
 
 - **Block cap is 50%** by default (unified for attacks and spells, not 75%).
 - **Chaos hits deal 2x damage to Energy Shield** (they do not bypass ES); Poison and Bleed DoT bypass ES unless CI is taken (CI grants Chaos and Bleed immunity).
-- **Weapon/Armour +20% Quality** is a local multiplicative (MORE) bonus.
+- **Quality cap, Charms & Volatility**: item Quality is a local multiplicative (`MORE`) bonus up to a **50% hard cap** (`Essence of the Breach` adds fractured `+20% max quality`). Max **6 Charm slots** (was 3). **Volatility is removed** from 1.0.0.
+- **Ascendancies, Classes & Sorcery Ward**: **10 classes / 27 ascendancies**, adding **Duelist** (`Knight`, `Master at Arms`) and **Shadow** (`Assassin`, `Infiltrator`), plus Acolyte of Chayula's `Herald of the Dreamer` (`Inner Turmoil` removed) and Witch Hunter **Sorcery Ward capped at 5,000** (30% of Armour & Evasion).
+- **Shields, Weapons, Gloves & Jewels**: Shields split into **Tower Shields**, **Crest Shields**, and **Targes** (Targes grant Parry; Bucklers still count as Shields). `Sword Spear` is renamed **`Bladed Spear`**. Never recommend **Jewel Crit Chance** (or Jewel Bleed/Poison/Blind/Daze/Incision) or **Gloves Critical Damage Bonus** (Gloves gained Crit Chance; Martial Weapons use local `% increased Critical Hit Chance`).
+- **Ailments, Totems & Gem Reshaping**: Bleed is 30% pre-mitigation Physical hit damage / 8s on Monsters; Poison is 4s (+ Necrotic Poison); Ignite is 5s; Exposure is -30%; Withered = 5% inc DoT taken. Totems cost resources and share cooldowns; the **Hooded One** reshapes uncut-craftable Skill/Support Gems for Gold.

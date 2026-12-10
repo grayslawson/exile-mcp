@@ -1,21 +1,107 @@
-import type { ParsedPobBuild } from "./parser.js";
+import {
+  extractBuildDps,
+  pickPositiveStat,
+  pickStat,
+  type ParsedPobBuild,
+  type PobDamageBreakdown,
+  type PobItemSlot,
+} from "./parser.js";
+import { POE2_REMOVED_SUPPORTS_1_0 } from "./supports.js";
+
+export interface PobAuditGearEntry {
+  slot: string;
+  name: string;
+  base: string;
+  rarity: string;
+  ilvl?: number;
+  corrupted?: boolean;
+  is_swap: boolean;
+  runes?: string[];
+  key_mods: string[];
+}
+
+export interface PobAuditJewelEntry {
+  node_id: number;
+  name: string;
+  base: string;
+  rarity: string;
+  ilvl: number;
+  corrupted: boolean;
+  mods: string[];
+  flags: string[];
+}
 
 export interface PobAuditResult {
-  build: { className: string; ascendancy: string; level: number; mainSkill: string | null };
+  build: {
+    className: string;
+    ascendancy: string;
+    level: number;
+    mainSkill: string | null;
+    main_skill_gems: Array<{
+      name: string;
+      level: number;
+      quality: number;
+      enabled: boolean;
+      isSupport: boolean;
+    }>;
+  };
   stats: {
     dps: number;
+    raw_pob_dps: number;
     dewatered_dps: number;
+    dps_source_stat: string;
+    dps_adjustment_method:
+      | "boss_aware_heuristic_estimate (not simulated against boss stats)"
+      | "heuristic_config_discount (not simulated against boss stats)"
+      | "none";
+    dps_adjustment_note: string;
+    damage_breakdown: PobDamageBreakdown;
     ehp: number;
     life: number;
     es: number;
+    is_ci: boolean;
     spirit: number;
+    spirit_unreserved?: number;
+    armour: number;
+    evasion: number;
+    phys_damage_reduction: number;
     fire_res: number;
     cold_res: number;
     lightning_res: number;
     chaos_res: number;
     block_chance: number;
+    max_hits: {
+      physical: number;
+      fire: number;
+      cold: number;
+      lightning: number;
+      chaos: number;
+    };
   };
+  config_summary: {
+    enemy_is_boss: string | null;
+    enemy_level: number | null;
+    enemy_resistances: {
+      fire: number | null;
+      cold: number | null;
+      lightning: number | null;
+      chaos: number | null;
+    };
+    enemy_armour: number | null;
+    active_conditions: string[];
+    custom_mods: string[];
+    numeric_overrides: Record<string, number>;
+  };
+  gear_summary: {
+    active_weapon_set: 1 | 2;
+    equipped: PobAuditGearEntry[];
+    empty_main_slots: string[];
+    weapon_swap_items: Array<{ slot: string; name: string; base: string; rarity: string }>;
+    notable_interactions: string[];
+  };
+  jewel_summary: PobAuditJewelEntry[];
   inflation_flags: Array<{ flag: string; severity: "high" | "medium"; reason: string; dps_discount_pct: number }>;
+  migration_notes?: Array<{ flag: string; severity: "low" | "medium"; reason: string }>;
   bottlenecks: Array<{ rank: number; category: "defence" | "offence" | "sustain" | "utility"; issue: string; fix: string; impact: string }>;
   verdict: string;
 }
@@ -28,6 +114,10 @@ export interface PobCompareResult {
     ehp_pct: number | null;
     life_diff: number;
     es_diff: number;
+    fire_res_diff: number;
+    cold_res_diff: number;
+    lightning_res_diff: number;
+    chaos_res_diff: number;
     passive_diff_count: number;
     estimated_gold_respec: number;
   };
@@ -35,181 +125,1109 @@ export interface PobCompareResult {
   summary: string;
 }
 
-const stat = (s: Record<string, number>, ...keys: string[]): number => {
-  for (const k of keys) {
-    if (typeof s[k] === "number" && Number.isFinite(s[k])) return s[k]!;
-  }
-  return 0;
+export const POE2_MAX_CHARM_SLOTS = 6;
+export const POE2_SORCERY_WARD_MAX = 5000;
+
+export const POE2_CLASSES_AND_ASCENDANCIES: Readonly<Record<string, readonly string[]>> = {
+  Warrior: ["Warbringer", "Titan", "Smith of Kitava"],
+  Mercenary: ["Witchhunter", "Witch Hunter", "Gemling Legionnaire", "Tactician"],
+  Monk: ["Invoker", "Acolyte of Chayula", "Martial Artist"],
+  Ranger: ["Deadeye", "Pathfinder", "Spirit Walker"],
+  Huntress: ["Amazon", "Ritualist"],
+  Sorceress: ["Stormweaver", "Chronomancer", "Disciple of Varashta"],
+  Witch: ["Blood Mage", "Infernalist", "Lich", "Abyssal Lich"],
+  Druid: ["Oracle", "Shaman"],
+  Duelist: ["Knight", "Master at Arms"],
+  Shadow: ["Assassin", "Infiltrator"],
 };
 
-/** Picks the first strictly positive stat value (so FullDPS="0" never masks real CombinedDPS/TotalDPS). */
-const posStat = (s: Record<string, number>, ...keys: string[]): number => {
-  for (const k of keys) {
-    if (typeof s[k] === "number" && Number.isFinite(s[k]) && s[k]! > 0) return s[k]!;
+export function isRecognizedPoe2Class(className: string, ascendancy?: string): boolean {
+  const clsNorm = className.trim().toLowerCase();
+  const matchedClassEntry = Object.entries(POE2_CLASSES_AND_ASCENDANCIES).find(
+    ([cls]) => cls.toLowerCase() === clsNorm,
+  );
+  if (!matchedClassEntry) return false;
+  if (!ascendancy || !ascendancy.trim() || ascendancy.trim().toLowerCase() === "none") {
+    return true;
   }
-  return stat(s, ...keys);
+  const ascNorm = ascendancy.trim().toLowerCase();
+  return matchedClassEntry[1].some((a) => a.toLowerCase() === ascNorm);
+}
+
+const TWO_HAND_WEAPON_RE =
+  /\b(?:bow|crossbow|quarterstaff|staff|warstaff|two[- ]?hand|maul|greathammer|greatblade|greatsword|greataxe)\b/i;
+const ONE_HAND_WEAPON_RE =
+  /\b(?:spear|wand|sceptre|dagger|claw|flail|trap|one[- ]?hand|sword|axe|mace|club|hammer|rapier|sabre|cutlass|hatchet|cleaver|kris|dirk|knife|foil|estoc|gladius|broadblade|katana|falchion|scimitar|stiletto|poignard|tanto|sai)\b/i;
+const VALID_OFF_HAND_RE =
+  /\b(?:tower\s+shield|crest\s+shield|targe|shield|buckler|focus|quiver|sceptre|trap)\b/i;
+
+export function isOneHandedWeaponBase(base: string): boolean {
+  if (!base) return false;
+  if (TWO_HAND_WEAPON_RE.test(base)) return false;
+  return ONE_HAND_WEAPON_RE.test(base);
+}
+
+export function isValidOffHandBase(base: string): boolean {
+  if (!base) return false;
+  return VALID_OFF_HAND_RE.test(base) || isOneHandedWeaponBase(base);
+}
+
+const CORE_MAIN_SLOTS = new Set([
+  "Weapon 1",
+  "Weapon 2",
+  "Helmet",
+  "Body Armour",
+  "Gloves",
+  "Boots",
+  "Amulet",
+  "Ring 1",
+  "Ring 2",
+  "Belt",
+]);
+
+const CUSTOM_MOD_MULTIPLIER_RE =
+  /\b(?:more|increased|less|reduced|added|extra|gain|critical|crit|level|maximum|energy shield|life|armour|evasion|resistance|damage|speed|penetration|impale|bleed|ignite|poison|shock|rage)\b|[+-]\s*\d+%?/i;
+
+const EXTREME_CUSTOM_MOD_RE = /(?:[+-]\s*\d{3,}%?|\b\d{3,}%\s*(?:more|increased|extra|gain)\b)/i;
+
+const NUMERIC_CONFIG_MAX_BOUNDS: Record<string, number> = {
+  multiplierRage: 100,
+  multiplierWitheredStackCount: 20,
+  multiplierWitheredStackCountSelf: 20,
+  powerCharges: 10,
+  frenzyCharges: 10,
+  enduranceCharges: 10,
+  multiplierPowerCharges: 10,
+  multiplierFrenzyCharges: 10,
+  multiplierEnduranceCharges: 10,
+  overridePowerCharges: 10,
+  overrideFrenzyCharges: 10,
+  overrideEnduranceCharges: 10,
+  conditionShockEffect: 100,
+  ShockStacks: 10,
+  ChillStacks: 10,
+  ScorchStacks: 10,
+  sigilOfPowerStages: 5,
+  windDancerStacks: 5,
+  scavengedPlatingStacks: 20,
+  demonFormStacks: 300,
+  multiplierNearbyEnemies: 30,
+  multiplierNearbyRareOrUniqueEnemies: 10,
 };
+
+const NUMERIC_CONFIG_UNBOUNDED_KEYS = new Set([
+  "multiplierCurrentEnergyShield",
+  "multiplierCurrentLife",
+  "multiplierCurrentMana",
+  "enemyArmour",
+  "enemyLevel",
+  "enemyDistance",
+  "enemyPhysicalDamage",
+  "enemyFireDamage",
+  "enemyColdDamage",
+  "enemyLightningDamage",
+  "enemyChaosDamage",
+]);
+
+const REMOVED_SUPPORT_LOOKUP_1_0 = new Map(
+  POE2_REMOVED_SUPPORTS_1_0.map((name) => [name.toLowerCase(), name] as const),
+);
+
+const RENAMED_GEMS_1_0: ReadonlyArray<{ match: RegExp; from: string; to: string; note: string }> = [
+  {
+    match: /^mirage archer$/i,
+    from: "Mirage Archer",
+    to: "Projected Mirage",
+    note: "20% increased Reservation Efficiency quality in 1.0.0",
+  },
+  {
+    match: /^galvanic shards$/i,
+    from: "Galvanic Shards",
+    to: "Shockburst Shards",
+    note: "pulses on shocked enemies and can no longer Shock or Chain in 1.0.0",
+  },
+  {
+    match: /^shockburst rounds$/i,
+    from: "Shockburst Rounds",
+    to: "Galvanic Rounds",
+    note: "emits chaining Lightning beams and has 400% more chance to Shock in 1.0.0",
+  },
+  {
+    match: /^ruzhan'?s trap$/i,
+    from: "Ruzhan's Trap",
+    to: "Ruzhan's Gambit",
+    note: "renamed Ascendancy passive and skill in 1.0.0",
+  },
+  {
+    match: /^ambush$/i,
+    from: "Ambush",
+    to: "Find Weakness",
+    note: "inflicts 5 Critical Weakness on Hit against Full Life enemies instead of +100% more Crit in 1.0.0",
+  },
+  {
+    match: /^elemental armament iii$/i,
+    from: "Elemental Armament III",
+    to: "Elemental Conflux",
+    note: "reworked to +20% more Elemental Attack damage + 5% more per Elemental Ailment in 1.0.0",
+  },
+  {
+    match: /^projectile deceleration(?:\s+(i|ii))?$/i,
+    from: "Projectile Deceleration",
+    to: "Heavy Projectiles I/II",
+    note: "grants +10% (I) / +15% (II) more Projectile Damage in 1.0.0",
+  },
+];
+
+const RENAMED_UNIQUES_1_0: ReadonlyArray<{ match: RegExp; from: string; to: string; note: string }> = [
+  {
+    match: /aerisvane'?s wings/i,
+    from: "Aerisvane's Wings",
+    to: "Pledge of Absolution",
+    note: "lost Decimating Strike and +20–30 Intelligence; reworked around Armour Break and Deflection Rating",
+  },
+  {
+    match: /infernoclasp/i,
+    from: "Infernoclasp",
+    to: "Molten Tenet",
+    note: "reworked and re-enabled in 1.0.0 (Fire Resistance, Armour applies to Fire, 10% Physical as Extra Fire)",
+  },
+  {
+    match: /kingsguard/i,
+    from: "Kingsguard",
+    to: "The Biting Gale",
+    note: "reworked in 1.0.0 (Deflect all Hits while you have Endurance Charges, lose 1 Endurance Charge per deflected hit)",
+  },
+  {
+    match: /the dancing mirage/i,
+    from: "The Dancing Mirage",
+    to: "Vow of Noama",
+    note: "reworked in 1.0.0 (grants Dancing Mirages skill and 10 Tailwind stacks)",
+  },
+];
+
+function collectItemModText(item: { implicits?: string[]; explicits?: string[]; raw?: string }): string {
+  return [...(item.implicits ?? []), ...(item.explicits ?? []), item.raw ?? ""].join("\n");
+}
+
+function readConfigNum(
+  config: Record<string, string | boolean | number>,
+  placeholders: Record<string, string | boolean | number> | undefined,
+  key: string,
+): number | null {
+  const v = config[key] ?? placeholders?.[key];
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+function summarizeItemKeyMods(item: PobItemSlot): string[] {
+  const mods = [...(item.implicits ?? []), ...(item.explicits ?? [])];
+  if (mods.length <= 6) return mods;
+  // Prioritize explicit mods + non-redundant implicits, capped for clean readability
+  return [...(item.explicits ?? []).slice(0, 5), ...(item.implicits ?? []).slice(0, 2)].slice(0, 6);
+}
+
+function detectKalandrasTouch(items: readonly PobItemSlot[]): {
+  kalandraSlot: PobItemSlot;
+  mirroredRing: PobItemSlot | null;
+} | null {
+  const ring1 = items.find((i) => i.slot === "Ring 1");
+  const ring2 = items.find((i) => i.slot === "Ring 2");
+  if (ring1 && /kalandra'?s touch/i.test(ring1.name)) {
+    return { kalandraSlot: ring1, mirroredRing: ring2 ?? null };
+  }
+  if (ring2 && /kalandra'?s touch/i.test(ring2.name)) {
+    return { kalandraSlot: ring2, mirroredRing: ring1 ?? null };
+  }
+  return null;
+}
+
+function findJewelIssues(
+  jewel: { name: string; base: string; rarity: string; ilvl: number; explicits: string[] },
+  buildLevel: number,
+  damageBreakdown: PobDamageBreakdown,
+  ascendancy = "",
+): string[] {
+  const flags: string[] = [];
+  if (jewel.rarity === "rare" && jewel.ilvl > 0 && jewel.ilvl < 70 && buildLevel >= 85) {
+    flags.push(`low_ilvl (ilvl ${jewel.ilvl} on lv${buildLevel} build)`);
+  }
+
+  const isRitualistBleed = /\britualist\b/i.test(ascendancy);
+  if (jewel.rarity === "rare" && damageBreakdown.dominant_profile === "bleed_dot" && damageBreakdown.bleed_share_pct >= 75) {
+    for (const mod of jewel.explicits) {
+      if (
+        /\b\d+%\s+increased\s+(?:Elemental|Fire|Cold|Lightning|Spell|Chaos)\s+Damage\b/i.test(mod) &&
+        !/ailment|bleed|spear|attack/i.test(mod) &&
+        !(isRitualistBleed && /\b(?:Elemental|Fire|Cold|Lightning)\b/i.test(mod))
+      ) {
+        flags.push(`weak_or_dead_mod_for_bleed (${mod})`);
+      }
+    }
+  } else if (jewel.rarity === "rare" && damageBreakdown.dominant_profile === "ignite_dot") {
+    for (const mod of jewel.explicits) {
+      if (/\b\d+%\s+increased\s+(?:Physical|Chaos)\s+Damage\b/i.test(mod)) {
+        flags.push(`weak_or_dead_mod_for_ignite (${mod})`);
+      }
+    }
+  } else if (jewel.rarity === "rare" && damageBreakdown.dominant_profile === "poison_dot") {
+    for (const mod of jewel.explicits) {
+      if (/\b\d+%\s+increased\s+(?:Elemental|Fire|Cold|Lightning)\s+Damage\b/i.test(mod)) {
+        flags.push(`weak_or_dead_mod_for_poison (${mod})`);
+      }
+    }
+  }
+
+  return flags;
+}
 
 /**
- * Pinnacle Boss Dewatering Audit: identifies inflated PoB-warrior config checkboxes,
- * discounts unrealistic DPS, checks PoE2 1.0 defensive thresholds (75% ele, 50% block cap,
- * Chaos 2x ES damage), and surfaces top-5 actionable upgrade bottlenecks.
+ * Pinnacle Boss Dewatering & Telemetry Audit:
+ * - Extracts full DPS breakdown (hit vs Bleed/Ignite/Poison DoT) and max-hit defensive profile
+ * - Inspects PoB config checkboxes honestly (distinguishing heuristic discounts from simulated Pinnacle Boss DPS)
+ * - Surfaces equipped gear, weapon swap, empty main slots, special item interactions, socketed jewels, and actionable bottlenecks.
  */
 export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
   const s = build.stats;
   const c = build.config;
+  const ph = build.configPlaceholders;
 
-  const dps = posStat(
-    s,
-    "FullDPS",
-    "CombinedDPS",
-    "TotalDPS",
-    "WithIgniteDPS",
-    "WithPoisonDPS",
-    "WithBleedDPS",
-    "TotalDotDPS",
-    "FullDotDPS",
-    "MinionTotalDPS",
-    "MinionCombinedDPS",
-    "AverageDamage",
-  );
-  const ehp = posStat(s, "TotalEHP", "EHP");
-  const life = posStat(s, "Life");
-  const es = posStat(s, "EnergyShield", "Spec:EnergyShield");
-  const spirit = posStat(s, "Spirit", "MaximumSpirit");
-  const fireRes = stat(s, "FireResist");
-  const coldRes = stat(s, "ColdResist");
-  const lightRes = stat(s, "LightningResist");
-  const chaosRes = stat(s, "ChaosResist");
-  const block = posStat(s, "EffectiveBlockChance", "BlockChance");
+  const damage_breakdown = extractBuildDps(s);
+  const dps = damage_breakdown.primary_dps;
 
+  const ehp = pickPositiveStat(s, "TotalEHP", "EHP");
+  const life = pickPositiveStat(s, "Life");
+  const es = pickPositiveStat(s, "EnergyShield", "Spec:EnergyShield");
+  const spirit = pickPositiveStat(s, "Spirit", "MaximumSpirit");
+  const spiritUnreserved = typeof s.SpiritUnreserved === "number" && Number.isFinite(s.SpiritUnreserved)
+    ? Math.round(s.SpiritUnreserved)
+    : undefined;
+  const armour = pickStat(s, "Armour");
+  const evasion = pickStat(s, "Evasion");
+  const physDr = pickStat(s, "PhysicalDamageReduction");
+  const fireRes = pickStat(s, "FireResist");
+  const coldRes = pickStat(s, "ColdResist");
+  const lightRes = pickStat(s, "LightningResist");
+  const chaosRes = pickStat(s, "ChaosResist");
+  const is_ci = (life === 1 && es >= 500) || chaosRes >= 100;
+  const block = pickPositiveStat(s, "EffectiveBlockChance", "BlockChance");
+
+  const max_hits = {
+    physical: Math.round(pickStat(s, "PhysicalMaximumHitTaken")),
+    fire: Math.round(pickStat(s, "FireMaximumHitTaken")),
+    cold: Math.round(pickStat(s, "ColdMaximumHitTaken")),
+    lightning: Math.round(pickStat(s, "LightningMaximumHitTaken")),
+    chaos: Math.round(pickStat(s, "ChaosMaximumHitTaken")),
+  };
+
+  // Config visibility
+  const enemyIsBoss = typeof c.enemyIsBoss === "string" && c.enemyIsBoss.trim() ? c.enemyIsBoss.trim() : null;
+  const activeConditions = Object.entries(c)
+    .filter(([k, v]) => v === true && /^(?:condition|use|config|enemy)/i.test(k))
+    .map(([k]) => k)
+    .sort();
+
+  const customMods =
+    build.customMods ??
+    (typeof c.customMods === "string"
+      ? c.customMods
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter((line) => line.length > 0 && !line.startsWith("#") && !line.startsWith("//") && !/^-+$/.test(line))
+      : []);
+
+  const numericOverrides: Record<string, number> = build.configNumbers
+    ? { ...build.configNumbers }
+    : Object.fromEntries(
+        Object.entries(c).filter((entry): entry is [string, number] => typeof entry[1] === "number" && Number.isFinite(entry[1])),
+      );
+
+  const config_summary: PobAuditResult["config_summary"] = {
+    enemy_is_boss: enemyIsBoss,
+    enemy_level: readConfigNum(c, ph, "enemyLevel"),
+    enemy_resistances: {
+      fire: readConfigNum(c, ph, "enemyFireResist"),
+      cold: readConfigNum(c, ph, "enemyColdResist"),
+      lightning: readConfigNum(c, ph, "enemyLightningResist"),
+      chaos: readConfigNum(c, ph, "enemyChaosResist"),
+    },
+    enemy_armour: readConfigNum(c, ph, "enemyArmour"),
+    active_conditions: activeConditions,
+    custom_mods: customMods,
+    numeric_overrides: numericOverrides,
+  };
+
+  // Inflation flags & honest heuristic adjustment (explicitly NOT a simulated PoB boss recalc)
   const inflation_flags: PobAuditResult["inflation_flags"] = [];
   let mult = 1;
+  let bossAwareHeuristic = false;
 
-  if (!c.enemyIsBoss || c.enemyIsBoss === "None") {
-    inflation_flags.push({ flag: "boss_not_set", severity: "high", reason: "Target enemy is not set to Pinnacle Boss (missing boss resistances & higher armour/ailment thresholds).", dps_discount_pct: 25 });
-    mult *= 0.75;
+  if (!enemyIsBoss || enemyIsBoss === "None") {
+    bossAwareHeuristic = true;
+    if (damage_breakdown.dominant_profile === "bleed_dot") {
+      const disc = 15;
+      inflation_flags.push({
+        flag: "boss_not_set",
+        severity: "high",
+        reason: `Target enemy is not set to Pinnacle Boss. Because ${damage_breakdown.bleed_share_pct}% of DPS is Bleed (Physical DoT, not directly reduced by enemy elemental resistances or Armour), a ${disc}% heuristic discount is applied for higher Pinnacle ailment thresholds & Blood Barbs elemental hit mitigation (heuristic estimate — not recalculated in PoB).`,
+        dps_discount_pct: disc,
+      });
+      mult *= 1 - disc / 100;
+    } else if (damage_breakdown.dominant_profile === "poison_dot") {
+      const disc = 20;
+      inflation_flags.push({
+        flag: "boss_not_set",
+        severity: "high",
+        reason: `Target enemy is not set to Pinnacle Boss (Pinnacle bosses carry higher Chaos resistance and ailment thresholds). Applying a ${disc}% heuristic estimate (not recalculated in PoB).`,
+        dps_discount_pct: disc,
+      });
+      mult *= 1 - disc / 100;
+    } else {
+      const disc = 25;
+      inflation_flags.push({
+        flag: "boss_not_set",
+        severity: "high",
+        reason: `Target enemy is not set to Pinnacle Boss (missing Pinnacle boss resistances, higher Armour, and higher ailment thresholds). Applying a ${disc}% heuristic estimate (not recalculated in PoB).`,
+        dps_discount_pct: disc,
+      });
+      mult *= 1 - disc / 100;
+    }
   }
-  if (c.conditionEnemyShocked === true && (Number(c.conditionShockEffect ?? 20) > 25)) {
-    inflation_flags.push({ flag: "inflated_shock", severity: "medium", reason: `Shock effect set to ${c.conditionShockEffect}% (PoE2 base Shock is 20%).`, dps_discount_pct: 12 });
+
+  if (c.conditionEnemyShocked === true && Number(c.conditionShockEffect ?? 20) > 25) {
+    inflation_flags.push({
+      flag: "inflated_shock",
+      severity: "medium",
+      reason: `Shock effect set to ${c.conditionShockEffect}% (PoE2 base Shock is 20%).`,
+      dps_discount_pct: 12,
+    });
     mult *= 0.88;
   }
+
   if (c.usePowerCharges === true && c.useFrenzyCharges === true && c.useEnduranceCharges === true) {
-    inflation_flags.push({ flag: "all_charges_up", severity: "medium", reason: "All 3 charge types enabled simultaneously — verify single-target boss generation.", dps_discount_pct: 10 });
+    inflation_flags.push({
+      flag: "all_charges_up",
+      severity: "medium",
+      reason: "All 3 charge types enabled simultaneously — verify single-target boss generation.",
+      dps_discount_pct: 10,
+    });
     mult *= 0.9;
   }
+
   if (c.conditionFullLife === true && c.conditionLowLife === true) {
-    inflation_flags.push({ flag: "contradictory_life_state", severity: "high", reason: "Both Full Life and Low Life checked at once.", dps_discount_pct: 15 });
+    inflation_flags.push({
+      flag: "contradictory_life_state",
+      severity: "high",
+      reason: "Both Full Life and Low Life checked at once.",
+      dps_discount_pct: 15,
+    });
     mult *= 0.85;
   }
 
-  const dewatered_dps = Math.round(dps * mult);
-  const bottlenecks: PobAuditResult["bottlenecks"] = [];
+  const onKillFlags = ["conditionKilledRecently", "conditionKilledAffectedByDoT", "conditionKilledWithHitsRecently"].filter(
+    (k) => c[k] === true,
+  );
+  if (onKillFlags.length > 0) {
+    inflation_flags.push({
+      flag: "on_kill_conditions_enabled",
+      severity: "high",
+      reason: `On-kill PoB conditions ticked (${onKillFlags.join(", ")}) — inactive in pure single-target Pinnacle boss fights.`,
+      dps_discount_pct: 12,
+    });
+    mult *= 0.88;
+  }
 
+  if (c.conditionCritRecently === true) {
+    const critChance = pickStat(s, "CritChance", "PreEffectiveCritChance");
+    const aps = pickStat(s, "Speed");
+    const lowCrit = critChance > 0 && critChance < 35;
+    const disc = lowCrit ? 8 : 4;
+    const detail = lowCrit
+      ? `despite only ${Math.round(critChance * 10) / 10}% Crit Chance${aps > 0 ? ` at ${Math.round(aps * 100) / 100} APS` : ""} — unreliable single-target uptime`
+      : "verify sustained single-target uptime";
+    inflation_flags.push({
+      flag: "assumed_crit_recently",
+      severity: "medium",
+      reason: `conditionCritRecently is manually ticked (${detail}).`,
+      dps_discount_pct: disc,
+    });
+    mult *= 1 - disc / 100;
+  }
+
+  const conditionalEnemyDebuffs = [
+    "conditionEnemyChilled",
+    "conditionEnemyDazed",
+    "conditionEnemyIgnited",
+    "conditionEnemyFrozen",
+    "conditionEnemyScorched",
+    "conditionEnemyBrittle",
+    "conditionEnemySapped",
+    "conditionEnemyElectrocute",
+    "conditionEnemyCoveredInAsh",
+    "conditionEnemyIntimidated",
+    "conditionEnemyUnnerved",
+    "conditionEnemyMaimed",
+    "conditionEnemyHindered",
+  ].filter((k) => {
+    if (c[k] !== true) return false;
+    // Don't penalize Ignite condition on a primary Ignite build
+    if (k === "conditionEnemyIgnited" && damage_breakdown.dominant_profile === "ignite_dot") return false;
+    return true;
+  });
+
+  if (conditionalEnemyDebuffs.length >= 2 || conditionalEnemyDebuffs.includes("conditionEnemyFrozen")) {
+    const disc = Math.min(12, 3 + conditionalEnemyDebuffs.length * 2);
+    inflation_flags.push({
+      flag: "assumed_conditional_ailments",
+      severity: "medium",
+      reason: `Multiple conditional enemy ailments/debuffs manually ticked (${conditionalEnemyDebuffs.join(", ")}) — verify reliable single-target boss uptime.`,
+      dps_discount_pct: disc,
+    });
+    mult *= 1 - disc / 100;
+  }
+
+  if (c.conditionBeenHitRecently === true) {
+    inflation_flags.push({
+      flag: "assumed_been_hit_recently",
+      severity: "medium",
+      reason: "conditionBeenHitRecently is manually ticked — buffs requiring you to take a hit recently are not permanently active.",
+      dps_discount_pct: 3,
+    });
+    mult *= 0.97;
+  }
+
+  const offendingCustomMods = customMods.filter((line) => CUSTOM_MOD_MULTIPLIER_RE.test(line));
+  if (offendingCustomMods.length > 0) {
+    const hasExtremeCustomMod = offendingCustomMods.some((line) => EXTREME_CUSTOM_MOD_RE.test(line));
+    const disc = hasExtremeCustomMod || offendingCustomMods.length >= 3 ? 35 : 15;
+    const quotedLines = offendingCustomMods.slice(0, 6).map((line) => `"${line}"`).join(", ");
+    const extraCount = offendingCustomMods.length > 6 ? ` (+${offendingCustomMods.length - 6} more)` : "";
+    inflation_flags.push({
+      flag: "custom_mods_present",
+      severity: "high",
+      reason: `PoB Custom Modifiers inject unverified stat/damage multipliers (${offendingCustomMods.length} line(s)): ${quotedLines}${extraCount}.`,
+      dps_discount_pct: disc,
+    });
+    mult *= 1 - disc / 100;
+  }
+
+  const numericViolations: string[] = [];
+  for (const [key, val] of Object.entries(numericOverrides)) {
+    if (!Number.isFinite(val)) continue;
+    const explicitMax = NUMERIC_CONFIG_MAX_BOUNDS[key];
+    if (explicitMax !== undefined) {
+      if (val > explicitMax || val < 0) {
+        numericViolations.push(`${key}=${val} (sane PoE2 bound 0..${explicitMax})`);
+      }
+      continue;
+    }
+    if (
+      !NUMERIC_CONFIG_UNBOUNDED_KEYS.has(key) &&
+      /^(?:multiplier|override)|(?:Stacks|Charges|Stages)$/i.test(key) &&
+      (val > 1000 || val < 0)
+    ) {
+      numericViolations.push(`${key}=${val} (exceeds sane bound <= 1000)`);
+    }
+  }
+  if (numericViolations.length > 0) {
+    const disc = 40;
+    inflation_flags.push({
+      flag: "unrealistic_numeric_config",
+      severity: "high",
+      reason: `Unrealistic numeric PoB config input(s) exceed PoE2 bounds: ${numericViolations.join("; ")}.`,
+      dps_discount_pct: disc,
+    });
+    mult *= 1 - disc / 100;
+  }
+
+  // PoE2 1.0.0 migration notes (removed Volatility, Catharsis, Vision Rune, Charm slot limit)
+  const migration_notes: NonNullable<PobAuditResult["migration_notes"]> = [];
+  const enabledGems = build.skillGroups.flatMap((g) => (g.enabled ? g.gems.filter((gm) => gm.enabled) : []));
+  const hasVolatilityGem = enabledGems.some((gm) => /\bvolatility\b/i.test(gm.name));
+  const hasVolatilityConfig =
+    c.conditionVolatility === true ||
+    Object.keys(numericOverrides).some((k) => /volatility/i.test(k) && numericOverrides[k]! > 0) ||
+    customMods.some((line) => /\bvolatility\b/i.test(line));
+  if (hasVolatilityGem || hasVolatilityConfig) {
+    const reason =
+      "PoE2 1.0.0 migration: Volatility was removed in 1.0.0 (all sources removed and Volatility support gems deleted upon logging in); replace with a legal 1.0.0 support or scaling setup.";
+    migration_notes.push({
+      flag: "removed_volatility_1_0",
+      severity: "medium",
+      reason,
+    });
+    inflation_flags.push({
+      flag: "removed_volatility_1_0",
+      severity: "medium",
+      reason,
+      dps_discount_pct: 5,
+    });
+    mult *= 0.95;
+  }
+
+  if (enabledGems.some((gm) => /\bcatharsis\b/i.test(gm.name))) {
+    migration_notes.push({
+      flag: "removed_catharsis_1_0",
+      severity: "low",
+      reason:
+        "PoE2 1.0.0 migration: Catharsis support can no longer be obtained and existing versions are deleted upon logging in.",
+    });
+  }
+
+  const flaggedRemovedSupports = new Set<string>();
+  const flaggedRenamedGems = new Set<string>();
+  let flaggedRefutation = false;
+  for (const gm of enabledGems) {
+    const rawName = gm.name.trim();
+    const cleanName = gm.isSupport ? rawName.replace(/\s+support$/i, "").trim() : rawName;
+    const cleanLower = cleanName.toLowerCase();
+
+    if (gm.isSupport && cleanLower !== "volatility" && cleanLower !== "catharsis") {
+      const removedCanonical = REMOVED_SUPPORT_LOOKUP_1_0.get(cleanLower);
+      if (removedCanonical && !flaggedRemovedSupports.has(cleanLower)) {
+        flaggedRemovedSupports.add(cleanLower);
+        const penHint = /penetration/i.test(removedCanonical)
+          ? " (existing Fire/Cold/Lightning Penetration gems convert to Elemental Penetration)"
+          : "";
+        migration_notes.push({
+          flag: "removed_support_1_0",
+          severity: "low",
+          reason: `PoE2 1.0.0 migration: ${removedCanonical} support can no longer be obtained in 1.0.0${penHint}.`,
+        });
+      }
+    }
+
+    if (!flaggedRefutation && /^refutation$/i.test(cleanName)) {
+      flaggedRefutation = true;
+      migration_notes.push({
+        flag: "removed_refutation_1_0",
+        severity: "low",
+        reason: "PoE2 1.0.0 migration: Refutation can no longer be obtained in 1.0.0.",
+      });
+    }
+
+    const renameHit = RENAMED_GEMS_1_0.find((r) => r.match.test(cleanName));
+    if (renameHit && !flaggedRenamedGems.has(cleanLower)) {
+      flaggedRenamedGems.add(cleanLower);
+      migration_notes.push({
+        flag: "renamed_gem_1_0",
+        severity: "low",
+        reason: `PoE2 1.0.0 migration: "${cleanName}" was renamed to ${renameHit.to} (${renameHit.note}).`,
+      });
+    }
+  }
+
+  // Unique item renames and legacy pre-1.0 Unique roll checks
+  for (const item of build.items) {
+    const modText = collectItemModText(item);
+    const renameUnique = RENAMED_UNIQUES_1_0.find((u) => u.match.test(item.name));
+    if (renameUnique) {
+      migration_notes.push({
+        flag: "renamed_unique_1_0",
+        severity: "medium",
+        reason: `PoE2 1.0.0 migration (${item.slot}): ${renameUnique.from} was renamed to ${renameUnique.to} (${renameUnique.note}).`,
+      });
+    }
+    if (item.rarity === "unique" && /\bruneforged\b/i.test(`${item.name} ${item.base}`)) {
+      migration_notes.push({
+        flag: "renamed_unique_base_1_0",
+        severity: "low",
+        reason: `PoE2 1.0.0 migration (${item.slot}): Runeforged Unique upgrade bases were renamed to Runemastered in 1.0.0 (e.g. Runemastered Lace Hood).`,
+      });
+    }
+    if (/sacred flame/i.test(item.name) && !/50%\s+reduced\s+spirit/i.test(modText)) {
+      migration_notes.push({
+        flag: "legacy_sacred_flame_1_0",
+        severity: "medium",
+        reason: `PoE2 1.0.0 migration (${item.slot}): Sacred Flame lacks "50% reduced Spirit" — newly dropped 1.0.0 copies roll 50% reduced Spirit (legacy pre-1.0 copies retain full Spirit).`,
+      });
+    }
+    if (/alpha'?s howl/i.test(item.name) && /\+(?:6[1-9]|[7-9]\d|1\d\d)\s+(?:to\s+)?spirit/i.test(modText)) {
+      migration_notes.push({
+        flag: "legacy_alphas_howl_1_0",
+        severity: "low",
+        reason: `PoE2 1.0.0 migration (${item.slot}): Alpha's Howl lists legacy >60 Spirit (1.0.0 rolls +60 Spirit and adds Werewolf Pack; a Divine Orb lowers existing rolls).`,
+      });
+    }
+    if (
+      /olroth'?s resolve/i.test(item.name) &&
+      (/regenerate\s+[\d.]+(?:-[\d.]+)?%\s+of\s+maximum\s+runic\s+ward/i.test(modText) ||
+        /gain\s+guard\s+equal\s+to\s+current\s+runic\s+ward/i.test(modText) ||
+        (!/lose\s+50%\s+of\s+current\s+runic\s+ward/i.test(modText) && /runic\s+ward|guard/i.test(modText)))
+    ) {
+      migration_notes.push({
+        flag: "legacy_olroths_resolve_1_0",
+        severity: "medium",
+        reason: `PoE2 1.0.0 migration (${item.slot}): Olroth's Resolve uses pre-1.0 Ward/Guard wording (1.0.0 loses 50% of Current Runic Ward on end to gain 200% as Guard for 10 seconds).`,
+      });
+    }
+    if (
+      /brass dome/i.test(item.name) &&
+      /(?:-5\s+to\s+-1%|(?:^|[^\d-])-[1-4]%\s+to\s+all\s+maximum\s+elemental\s+res)/im.test(modText)
+    ) {
+      migration_notes.push({
+        flag: "legacy_brass_dome_1_0",
+        severity: "medium",
+        reason: `PoE2 1.0.0 migration (${item.slot}): The Brass Dome shows pre-1.0 Maximum Elemental Resistances (-5 to -1%); 1.0.0 rolls -10 to -5% (a Divine Orb updates existing copies).`,
+      });
+    }
+    if (/icefang'?s?\s+orbit/i.test(item.name) && /chance\s+to\s+poison\s+on\s+hit/i.test(modText)) {
+      migration_notes.push({
+        flag: "legacy_icefangs_orbit_1_0",
+        severity: "low",
+        reason: `PoE2 1.0.0 migration (${item.slot}): Icefang's Orbit lists legacy Poison chance on Hit (1.0.0 grants 25–35% increased Poison Magnitude; a Divine Orb updates existing copies).`,
+      });
+    }
+    if (/xoph'?s blood/i.test(item.name) && !/avatar\s+of\s+fire/i.test(modText)) {
+      migration_notes.push({
+        flag: "legacy_xophs_blood_1_0",
+        severity: "low",
+        reason: `PoE2 1.0.0 migration (${item.slot}): Xoph's Blood lacks Avatar of Fire (1.0.0 versions grant Avatar of Fire and 10–20% of Non-Fire Damage taken as Fire).`,
+      });
+    }
+    if (/nebuloch/i.test(item.name) && /if\s+able\s+to\s+critically\s+hit/i.test(modText)) {
+      migration_notes.push({
+        flag: "legacy_nebuloch_1_0",
+        severity: "low",
+        reason: `PoE2 1.0.0 migration (${item.slot}): Nebuloch uses pre-1.0 Endurance crit wording (1.0.0 consumes an Endurance Charge for 150% of damage as extra Chaos Damage + 40–75% increased Crit Chance).`,
+      });
+    }
+  }
+
+  for (const jewel of [...(build.jewels ?? []), ...build.items.filter((i) => /against the darkness/i.test(i.name))]) {
+    if (!/against the darkness/i.test(jewel.name)) continue;
+    const modText = collectItemModText(jewel);
+    if (/\+(?:9|10|11|12)\s+(?:to\s+)?spirit/i.test(modText)) {
+      migration_notes.push({
+        flag: "legacy_against_the_darkness_1_0",
+        severity: "medium",
+        reason:
+          "PoE2 1.0.0 migration: Against the Darkness lists legacy +9–12 Spirit on Notables (1.0.0 caps Notable Spirit at +6–8 and reduces all Radius Jewel radii by 30%).",
+      });
+      break;
+    }
+  }
+
+  const hasVisionRune = build.items.some((item) =>
+    (item.runes ?? []).some((r) => /\bvision rune\b/i.test(r)),
+  );
+  if (hasVisionRune) {
+    migration_notes.push({
+      flag: "removed_vision_rune_1_0",
+      severity: "low",
+      reason: "PoE2 1.0.0 migration: Vision Runes can no longer be obtained.",
+    });
+  }
+
+  const charmItemsCount = build.items.filter((i) => /^Charm\s+\d+$/i.test(i.slot)).length;
+  if (charmItemsCount > POE2_MAX_CHARM_SLOTS) {
+    migration_notes.push({
+      flag: "charm_slot_cap_1_0",
+      severity: "low",
+      reason: `PoB lists ${charmItemsCount} Charm slots; PoE2 1.0.0 raises the maximum to ${POE2_MAX_CHARM_SLOTS} Charm slots.`,
+    });
+  }
+
+  const dewatered_dps = Math.round(dps * mult);
+  const dps_adjustment_method: PobAuditResult["stats"]["dps_adjustment_method"] =
+    inflation_flags.length === 0
+      ? "none"
+      : bossAwareHeuristic
+        ? "boss_aware_heuristic_estimate (not simulated against boss stats)"
+        : "heuristic_config_discount (not simulated against boss stats)";
+
+  const dps_adjustment_note =
+    inflation_flags.length === 0
+      ? "No config inflation flags detected; raw PoB DPS is reported unadjusted."
+      : `Heuristic config discount (${Math.round((1 - mult) * 100)}% combined across ${inflation_flags.length} flag(s)) applied to raw PoB DPS (${dps.toLocaleString()}). This is an estimate — re-run PoB with Pinnacle Boss config enabled and conditional checkboxes verified for an exact boss calculation.`;
+
+  // Gear summary & special interactions
+  const active_weapon_set: 1 | 2 = build.activeWeaponSet ?? (build.useSecondWeaponSet ? 2 : 1);
+  const weapon1 = build.items.find((i) => i.slot === "Weapon 1");
+  const weapon2 = build.items.find((i) => i.slot === "Weapon 2");
+  const weapon1Swap = build.items.find((i) => i.slot === "Weapon 1 Swap");
+  const weapon2Swap = build.items.find((i) => i.slot === "Weapon 2 Swap");
+  // When Weapon Set 2 is active and Weapon Set 1 has no equipped weapons (e.g., crossbow in Weapon 1 Swap),
+  // Weapon 1/2 Swap are the primary active weapon slots rather than swap slots.
+  const swapSetIsPrimary =
+    active_weapon_set === 2 && !weapon1 && !weapon2 && Boolean(weapon1Swap || weapon2Swap);
+
+  const isSwapItem = (item: PobItemSlot): boolean => {
+    if (swapSetIsPrimary) {
+      return item.slot === "Weapon 1" || item.slot === "Weapon 2";
+    }
+    return Boolean(item.isSwap || /\bSwap$/i.test(item.slot));
+  };
+
+  const equipped: PobAuditGearEntry[] = build.items.map((item) => ({
+    slot: item.slot,
+    name: item.name,
+    base: item.base,
+    rarity: item.rarity,
+    ...(item.ilvl ? { ilvl: item.ilvl } : {}),
+    ...(item.corrupted ? { corrupted: true } : {}),
+    is_swap: isSwapItem(item),
+    ...(item.runes && item.runes.length > 0 ? { runes: item.runes } : {}),
+    key_mods: summarizeItemKeyMods(item),
+  }));
+
+  const weapon_swap_items = build.items
+    .filter((i) => isSwapItem(i))
+    .map((i) => ({ slot: i.slot, name: i.name, base: i.base, rarity: i.rarity }));
+
+  const activeCoreSlots = swapSetIsPrimary
+    ? new Set([...CORE_MAIN_SLOTS].filter((s) => s !== "Weapon 1" && s !== "Weapon 2").concat(["Weapon 1 Swap", "Weapon 2 Swap"]))
+    : CORE_MAIN_SLOTS;
+
+  const empty_main_slots = (build.emptySlots ?? []).filter((slot) => activeCoreSlots.has(slot));
+  const activeWeapon1 = swapSetIsPrimary ? weapon1Swap : weapon1;
+  const activeWeapon2 = swapSetIsPrimary ? weapon2Swap : weapon2;
+  const activeWeapon2Slot = swapSetIsPrimary ? "Weapon 2 Swap" : "Weapon 2";
+  const inactiveWeapon2Swap = swapSetIsPrimary ? weapon2 : weapon2Swap;
+  const weapon1Is1H = activeWeapon1 ? isOneHandedWeaponBase(activeWeapon1.base) : false;
+  const weapon2MissingWith1H = Boolean(
+    activeWeapon1 &&
+      weapon1Is1H &&
+      !activeWeapon2 &&
+      (empty_main_slots.includes(activeWeapon2Slot) || build.items.length >= 4),
+  );
+
+  // If the active main-hand weapon is a 2H weapon, its paired off-hand being empty is normal
+  const actionableEmptySlots = empty_main_slots.filter((slot) => {
+    if (slot === activeWeapon2Slot && activeWeapon1 && !weapon1Is1H) return false;
+    return true;
+  });
+
+  const notable_interactions: string[] = [];
+  const kalandra = detectKalandrasTouch(build.items);
+  if (kalandra) {
+    if (kalandra.mirroredRing) {
+      notable_interactions.push(
+        `Kalandra's Touch in ${kalandra.kalandraSlot.slot} mirrors ${kalandra.mirroredRing.slot} (${kalandra.mirroredRing.name}, ${kalandra.mirroredRing.base}) — every modifier on ${kalandra.mirroredRing.slot} counts twice (2x upgrade leverage).`,
+      );
+    } else {
+      notable_interactions.push(
+        `Kalandra's Touch in ${kalandra.kalandraSlot.slot} has no opposite ring equipped to mirror.`,
+      );
+    }
+  }
+  if (weapon2MissingWith1H) {
+    notable_interactions.push(
+      `Main-set ${activeWeapon2Slot} is empty while wielding 1H ${activeWeapon1!.name} (${activeWeapon1!.base})${
+        inactiveWeapon2Swap ? `; ${inactiveWeapon2Swap.slot} holds ${inactiveWeapon2Swap.name} (${inactiveWeapon2Swap.base})` : ""
+      }.`,
+    );
+  }
+  const belt = build.items.find((i) => i.slot === "Belt");
+  if (belt && /headhunter/i.test(belt.name)) {
+    notable_interactions.push(
+      "Headhunter equipped in Belt — stolen Rare monster mods accelerate mapping but provide zero power in pure single-target Pinnacle boss arenas (1.0.0: +10–20 Str/Dex; Corrupting can roll a special Corruption Enchantment replacing one stolen modifier with another).",
+    );
+  }
+  for (const item of build.items) {
+    if (/sacred flame/i.test(item.name)) {
+      notable_interactions.push(
+        `Sacred Flame equipped in ${item.slot} — 1.0.0 drops carry 50% reduced Spirit (legacy pre-1.0 copies retain full Spirit); swap-set Spirit and extra Fire only apply while that weapon set is active.`,
+      );
+    }
+    if (/melting maelstrom/i.test(item.name)) {
+      notable_interactions.push(
+        `Melting Maelstrom equipped in ${item.slot} — PoE2 1.0.0 caps Melting Maelstrom at 1 active Flask Effect instance at a time (previously unlimited).`,
+      );
+    }
+    if (/olroth'?s resolve/i.test(item.name)) {
+      notable_interactions.push(
+        `Olroth's Resolve equipped in ${item.slot} — PoE2 1.0.0 loses 50% of Current Runic Ward when the effect ends to gain 200% of that amount as Guard for 10 seconds.`,
+      );
+    }
+  }
+  const body = build.items.find((i) => i.slot === "Body Armour");
+  if (body && /morior invictus/i.test(body.name)) {
+    notable_interactions.push(
+      `Morior Invictus in Body Armour scales per filled socket (${body.sockets ?? 0} sockets, ${body.runes?.length ?? 0} runes/cores socketed).`,
+    );
+  }
+  if (activeWeapon2 && /\btarge\b/i.test(activeWeapon2.base)) {
+    notable_interactions.push(
+      `${activeWeapon2.name} (${activeWeapon2.base}) is a Targe off-hand (grants Parry in PoE2 1.0.0).`,
+    );
+  }
+  if (/witch\s*hunter/i.test(build.ascendancy) && enabledGems.some((gm) => /sorcery ward/i.test(gm.name))) {
+    notable_interactions.push(
+      `Witch Hunter Sorcery Ward barrier is capped at ${POE2_SORCERY_WARD_MAX.toLocaleString()} in PoE2 1.0.0 (30% of Armour and Evasion Rating).`,
+    );
+  }
+
+  // Jewel summary
+  const jewel_summary: PobAuditJewelEntry[] = (build.jewels ?? []).map((j) => ({
+    node_id: j.nodeId,
+    name: j.name,
+    base: j.base,
+    rarity: j.rarity,
+    ilvl: j.ilvl,
+    corrupted: j.corrupted,
+    mods: [...j.implicits, ...j.explicits],
+    flags: findJewelIssues(j, build.level, damage_breakdown, build.ascendancy),
+  }));
+
+  // Bottleneck detection
+  const bottlenecks: PobAuditResult["bottlenecks"] = [];
+  const pushBottleneck = (
+    category: "defence" | "offence" | "sustain" | "utility",
+    issue: string,
+    fix: string,
+    impact: string,
+  ) => {
+    bottlenecks.push({ rank: bottlenecks.length + 1, category, issue, fix, impact });
+  };
+
+  // 1. Uncapped Elemental Resistances
   const eleGaps: string[] = [];
   if (fireRes < 75) eleGaps.push(`Fire ${fireRes}% (-${75 - fireRes}%)`);
   if (coldRes < 75) eleGaps.push(`Cold ${coldRes}% (-${75 - coldRes}%)`);
   if (lightRes < 75) eleGaps.push(`Lightning ${lightRes}% (-${75 - lightRes}%)`);
   if (eleGaps.length) {
-    bottlenecks.push({
-      rank: bottlenecks.length + 1,
-      category: "defence",
-      issue: `Uncapped Elemental Resistances: ${eleGaps.join(", ")}`,
-      fix: "Socket Desert/Glacial/Storm Runes or upgrade Ring/Boots suffixes to hit 75% cap immediately.",
-      impact: "Every 1% missing below 75% increases elemental damage taken by ~4%.",
-    });
+    pushBottleneck(
+      "defence",
+      `Uncapped Elemental Resistances: ${eleGaps.join(", ")}`,
+      "Socket Desert/Glacial/Storm Runes or upgrade Ring/Boots suffixes to hit 75% cap immediately.",
+      "Every 1% missing below 75% increases elemental damage taken by ~4%.",
+    );
   }
 
-  const isCI = life === 1 && es > 500;
-  if (!isCI && chaosRes < 50) {
-    bottlenecks.push({
-      rank: bottlenecks.length + 1,
-      category: "defence",
-      issue: `Low Chaos Resistance (${chaosRes}%)${es > 500 ? " with Energy Shield (Chaos deals 2x damage to ES in PoE2!)" : ""}`,
-      fix: "Add Amethyst Ring / Chaos Res suffixes or Soul Core of Tacati to push Chaos Res toward 75%.",
-      impact: "Prevents one-shots from Pinnacle Chaos hits and double-ES shred.",
-    });
+  // 2. Severe Physical Max-Hit Gap
+  const eleMaxHit = Math.min(
+    ...[max_hits.fire, max_hits.cold, max_hits.lightning].filter((v) => v > 0),
+  );
+  if (
+    max_hits.physical > 0 &&
+    Number.isFinite(eleMaxHit) &&
+    eleMaxHit > 0 &&
+    (max_hits.physical < eleMaxHit * 0.45 || (build.level >= 85 && max_hits.physical < 10_000))
+  ) {
+    const ratio = Math.round((eleMaxHit / max_hits.physical) * 10) / 10;
+    pushBottleneck(
+      "defence",
+      `Severe Physical max-hit weakness (${max_hits.physical.toLocaleString()} Phys max hit vs ${eleMaxHit.toLocaleString()} Ele max hit; Armour ${Math.round(armour).toLocaleString()}, ${Math.round(physDr)}% PDR, ${Math.round(block)}% Block)`,
+      weapon2MissingWith1H
+        ? `Fill empty main-set ${activeWeapon2Slot} with a high-Armour/Block Tower Shield, Crest Shield, or Targe (up to 50% PoE2 Block cap + ${is_ci ? "Energy Shield/" : "Life/"}Phys mitigation) or add Physical-taken-as-Elemental and Armour.`
+        : `Add Armour, Block (up to PoE2's 50% cap), Physical-taken-as-Elemental mitigation, or higher ${is_ci ? "Energy Shield" : "flat Life/ES"} to close the Phys one-shot gap.`,
+      `Physical boss slams hit ${ratio}x harder relative to your hit pool than elemental hits.`,
+    );
   }
 
-  if (!isCI && life + es < 3500 && build.level >= 75) {
-    bottlenecks.push({
-      rank: bottlenecks.length + 1,
-      category: "defence",
-      issue: `Thin effective hit pool (Life ${Math.round(life)} + ES ${Math.round(es)} = ${Math.round(life + es)})`,
-      fix: "Upgrade Body Armour / Helmet flat Life or ES bases (+20% multiplicative Quality!) and check Iron/Body Runes.",
-      impact: "Raises one-shot threshold in T15+ Waystones and Pinnacle encounters.",
-    });
+  // 3. Empty Main-Set Off-Hand (1H Weapon + empty Weapon 2) or empty core slot
+  if (weapon2MissingWith1H) {
+    pushBottleneck(
+      "defence",
+      `Empty main-set off-hand (${activeWeapon2Slot}) while wielding 1H ${activeWeapon1!.name} (${activeWeapon1!.base})${
+        inactiveWeapon2Swap ? `; ${inactiveWeapon2Swap.slot} has ${inactiveWeapon2Swap.name} (${inactiveWeapon2Swap.base})` : ""
+      }`,
+      `Equip a Tower Shield, Crest Shield, Targe, or Buckler (Armour/Evasion/ES, ${is_ci ? "Energy Shield" : "Life, Chaos Res"}, up to 50% Block) or Focus/Sceptre/Trap in main-set ${activeWeapon2Slot}, or confirm main skill is intentionally locked to Weapon Set 2 with Sacred Flame.`,
+      "Reclaims an entire open equipment slot for major Physical EHP (Block/Armour) or offensive aura/extra-damage scaling.",
+    );
+  } else if (actionableEmptySlots.length > 0 && build.items.length >= 3) {
+    pushBottleneck(
+      "defence",
+      `Empty main-set equipment slot(s): ${actionableEmptySlots.join(", ")}`,
+      `Fill ${actionableEmptySlots.join(", ")} with rare or build-enabling unique gear for ${is_ci ? "Energy Shield" : "Life/ES"}, resistances, and scaling.`,
+      "Eliminates zero-stat dead slots across your core gear.",
+    );
   }
 
+  // 4. Chaos Resistance (skipped for Chaos Inoculation builds where Chaos immunity is active)
+  if (!is_ci && chaosRes < 50) {
+    pushBottleneck(
+      "defence",
+      `Low Chaos Resistance (${chaosRes}%)${es > 500 ? " with Energy Shield (Chaos deals 2x damage to ES in PoE2!)" : ""}`,
+      "Add Amethyst Ring / Chaos Res suffixes or Soul Core of Tacati to push Chaos Res toward 75%.",
+      "Prevents one-shots from Pinnacle Chaos hits and double-ES shred.",
+    );
+  } else if (!is_ci && chaosRes < 75 && build.level >= 80) {
+    const gap = 75 - Math.round(chaosRes);
+    const extraDmgPct = Math.round(((100 - chaosRes) / 25 - 1) * 100);
+    const kalandraTip = kalandra?.mirroredRing
+      ? ` Because Kalandra's Touch mirrors ${kalandra.mirroredRing.slot} (${kalandra.mirroredRing.name}), adding just +${Math.ceil(gap / 2)}% Chaos Res on ${kalandra.mirroredRing.slot} closes the full ${gap}% gap.`
+      : "";
+    pushBottleneck(
+      "defence",
+      `Chaos Resistance below 75% cap (${Math.round(chaosRes)}%, missing ${gap}%)`,
+      `Socket 1x Soul Core of Tacati (+7% Chaos Res) or gain +${gap}% Chaos Res on ring/boots/shield suffixes.${kalandraTip}`,
+      `At ${Math.round(chaosRes)}% Chaos Res you take ${extraDmgPct}% more Chaos damage than at the 75% cap.`,
+    );
+  }
+
+  // 5. Thin effective hit pool
+  if (!is_ci && life + es < 3500 && build.level >= 75) {
+    pushBottleneck(
+      "defence",
+      `Thin effective hit pool (Life ${Math.round(life)} + ES ${Math.round(es)} = ${Math.round(life + es)})`,
+      "Upgrade Body Armour / Helmet flat Life or ES bases (+20% multiplicative Quality!) and check Iron/Body Runes.",
+      "Raises one-shot threshold in T15+ Waystones and Pinnacle encounters.",
+    );
+  }
+
+  // 6. Weak / low-ilvl socketed jewels or mismatched dead mods
+  const flaggedJewels = jewel_summary.filter((j) => j.flags.length > 0);
+  if (flaggedJewels.length > 0) {
+    const sample = flaggedJewels[0]!;
+    const flagDesc = sample.flags.join("; ");
+    pushBottleneck(
+      "offence",
+      `Weak or off-focus socketed jewel: ${sample.name} (${sample.base}, ilvl ${sample.ilvl}) — ${flagDesc}`,
+      `Replace ${sample.name} with an ilvl 78+ 4-mod ${sample.base} whose prefixes and suffixes all scale your dominant damage profile (${damage_breakdown.dominant_profile.replace("_", " ")}).`,
+      `Recovers wasted jewel affixes${flaggedJewels.length > 1 ? ` across ${flaggedJewels.length} flagged jewels` : ""} for clean multiplicative DPS or ${is_ci ? "ES/Res" : "Life/Res"} value.`,
+    );
+  }
+
+  // 7. Kalandra's Touch high-leverage opposite ring
+  if (kalandra?.mirroredRing && kalandra.mirroredRing.rarity === "rare") {
+    const r = kalandra.mirroredRing;
+    const modList = r.explicits ?? [];
+    const hasDeadOrLowEleOnBleed =
+      damage_breakdown.dominant_profile === "bleed_dot" &&
+      modList.some((m) => /Adds \d+ to \d+ (?:Cold|Lightning) damage/i.test(m));
+    const needsChaosRes = !is_ci && chaosRes < 75;
+    if (needsChaosRes || hasDeadOrLowEleOnBleed) {
+      pushBottleneck(
+        "offence",
+        `High-leverage Kalandra's Touch mirror slot: ${r.slot} (${r.name}, ${r.base}) counts 2x for every mod`,
+        `Prioritize upgrading ${r.slot} with T1 flat Physical/Attack Speed/${is_ci ? "Energy Shield" : "Life"}${needsChaosRes ? ` and +${Math.ceil((75 - chaosRes) / 2)}% more Chaos Res` : ""} — every upgrade is doubled by Kalandra's Touch.`,
+        "Highest per-slot stat leverage in the build because Ring 2 affixes are mirrored onto Ring 1.",
+      );
+    }
+  }
+
+  // 8. Block cap
   if (block >= 50 && block < 52) {
-    bottlenecks.push({
-      rank: bottlenecks.length + 1,
-      category: "defence",
-      issue: `Block Chance (${block}%) is at PoE2's 50% default cap`,
-      fix: "Trim excess over-capped Block passives unless investing in +max Block modifiers.",
-      impact: "Frees passive points for DPS or EHP.",
-    });
+    pushBottleneck(
+      "defence",
+      `Block Chance (${block}%) is at PoE2's 50% default cap`,
+      "Trim excess over-capped Block passives unless investing in +max Block modifiers.",
+      "Frees passive points for DPS or EHP.",
+    );
   }
 
-  const mainGroup = build.skillGroups.find((g) => g.enabled && g.gems.some((gm) => gm.name === build.mainSkill));
+  // 9. Main skill support links
+  const mainGroup =
+    (build.mainSkillGroup != null ? build.skillGroups[build.mainSkillGroup] : undefined) ??
+    build.skillGroups.find((g) => g.enabled && g.gems.some((gm) => gm.name === build.mainSkill));
   const supportCount = mainGroup ? mainGroup.gems.filter((g) => g.enabled && g.isSupport).length : 0;
   if (mainGroup && supportCount < 5 && build.level >= 80) {
-    bottlenecks.push({
-      rank: bottlenecks.length + 1,
-      category: "offence",
-      issue: `Main skill (${build.mainSkill}) only has ${supportCount} active support gems`,
-      fix: "Upgrade to a 5-support (6-link) setup with Greater/Perfect Jeweller's Orb and sweep Tier 1–5 + Lineage supports.",
-      impact: "+25% to +40% More DPS from a 5th optimal support gem.",
-    });
+    pushBottleneck(
+      "offence",
+      `Main skill (${build.mainSkill}) only has ${supportCount} active support gems`,
+      "Upgrade to a 5-support (6-link) setup with Greater/Perfect Jeweller's Orb and sweep Tier 1–5 + Lineage supports.",
+      "+25% to +40% More DPS from a 5th optimal support gem.",
+    );
   }
 
+  // 10. Low Spirit
   if (spirit > 0 && spirit < 100 && build.level >= 70) {
-    bottlenecks.push({
-      rank: bottlenecks.length + 1,
-      category: "utility",
-      issue: `Low Spirit pool (${spirit}) limiting persistent buffs/auras`,
-      fix: "Roll +Spirit on Amulet or Body Armour (or Sceptre) to hit the next 30/60 Spirit reservation breakpoint.",
-      impact: "Unlocks an extra Herald, Blink, or Cast-on-Crit/Shock trigger.",
-    });
+    pushBottleneck(
+      "utility",
+      `Low Spirit pool (${spirit}) limiting persistent buffs/auras`,
+      "Roll +Spirit on Amulet or Body Armour (or Sceptre) to hit the next 30/60 Spirit reservation breakpoint.",
+      "Unlocks an extra Herald, Blink, or Cast-on-Crit/Shock trigger.",
+    );
   }
 
-  const verdict = bottlenecks.length === 0
-    ? `Solid Pinnacle-ready baseline (${dewatered_dps.toLocaleString()} realistic DPS, ${Math.round(ehp).toLocaleString()} EHP).`
-    : `Found ${bottlenecks.length} priority bottleneck(s) and ${inflation_flags.length} config inflation flag(s); realistic Pinnacle DPS is ~${dewatered_dps.toLocaleString()}.`;
+  const topBottlenecks = bottlenecks.slice(0, 6).map((b, i) => ({ ...b, rank: i + 1 }));
+
+  const profileSummary =
+    damage_breakdown.dominant_profile === "bleed_dot"
+      ? `${damage_breakdown.bleed_share_pct}% Bleed DoT`
+      : damage_breakdown.dot_share_pct >= 55
+        ? `${damage_breakdown.dot_share_pct}% DoT`
+        : "hit-focused";
+
+  const verdict =
+    inflation_flags.length > 0
+      ? `Found ${topBottlenecks.length} priority bottleneck(s) and ${inflation_flags.length} config inflation flag(s). Raw PoB DPS is ${dps.toLocaleString()} (${profileSummary}); heuristic config-discounted estimate is ~${dewatered_dps.toLocaleString()} (not simulated against Pinnacle Boss stats in PoB).`
+      : topBottlenecks.length === 0
+        ? `Clean PoB config (${dps.toLocaleString()} raw PoB DPS, ${Math.round(ehp).toLocaleString()} EHP; no major bottlenecks flagged).`
+        : `Found ${topBottlenecks.length} priority bottleneck(s) with clean PoB config (${dps.toLocaleString()} raw PoB DPS, ${Math.round(ehp).toLocaleString()} EHP).`;
+
+  const main_skill_gems = mainGroup
+    ? mainGroup.gems.map((g) => ({
+        name: g.name,
+        level: g.level,
+        quality: g.quality,
+        enabled: g.enabled,
+        isSupport: g.isSupport,
+      }))
+    : [];
 
   return {
-    build: { className: build.className, ascendancy: build.ascendancy, level: build.level, mainSkill: build.mainSkill },
+    build: {
+      className: build.className,
+      ascendancy: build.ascendancy,
+      level: build.level,
+      mainSkill: build.mainSkill,
+      main_skill_gems,
+    },
     stats: {
-      dps: Math.round(dps),
+      dps,
+      raw_pob_dps: dps,
       dewatered_dps,
+      dps_source_stat: damage_breakdown.source_stat,
+      dps_adjustment_method,
+      dps_adjustment_note,
+      damage_breakdown,
       ehp: Math.round(ehp),
       life: Math.round(life),
       es: Math.round(es),
+      is_ci,
       spirit: Math.round(spirit),
+      ...(spiritUnreserved !== undefined ? { spirit_unreserved: spiritUnreserved } : {}),
+      armour: Math.round(armour),
+      evasion: Math.round(evasion),
+      phys_damage_reduction: Math.round(physDr),
       fire_res: Math.round(fireRes),
       cold_res: Math.round(coldRes),
       lightning_res: Math.round(lightRes),
       chaos_res: Math.round(chaosRes),
       block_chance: Math.round(block),
+      max_hits,
     },
+    config_summary,
+    gear_summary: {
+      active_weapon_set,
+      equipped,
+      empty_main_slots: actionableEmptySlots,
+      weapon_swap_items,
+      notable_interactions,
+    },
+    jewel_summary,
     inflation_flags,
-    bottlenecks: bottlenecks.slice(0, 5),
+    ...(migration_notes.length > 0 ? { migration_notes } : {}),
+    bottlenecks: topBottlenecks,
     verdict,
   };
 }
 
+function stripPobColorCodes(text: string): string {
+  return text.replace(/\^x[0-9A-Fa-f]{6}|\^[0-9]/g, "").trim();
+}
+
 /**
- * Side-by-side PoB2 build comparison across DPS, EHP, Life/ES, gear slots, and passive respec Gold cost.
+ * Side-by-side PoB2 build comparison across DPS, EHP, Life/ES, resistances, gear slots, and passive respec Gold cost.
  */
 export function comparePobBuilds(a: ParsedPobBuild, b: ParsedPobBuild): PobCompareResult {
-  const dpsA = stat(a.stats, "FullDPS", "CombinedDPS", "TotalDPS");
-  const dpsB = stat(b.stats, "FullDPS", "CombinedDPS", "TotalDPS");
-  const ehpA = stat(a.stats, "TotalEHP", "EHP");
-  const ehpB = stat(b.stats, "TotalEHP", "EHP");
-  const lifeA = stat(a.stats, "Life");
-  const lifeB = stat(b.stats, "Life");
-  const esA = stat(a.stats, "EnergyShield");
-  const esB = stat(b.stats, "EnergyShield");
+  const dpsA = extractBuildDps(a.stats).primary_dps;
+  const dpsB = extractBuildDps(b.stats).primary_dps;
+  const ehpA = pickPositiveStat(a.stats, "TotalEHP", "EHP");
+  const ehpB = pickPositiveStat(b.stats, "TotalEHP", "EHP");
+  const lifeA = pickPositiveStat(a.stats, "Life");
+  const lifeB = pickPositiveStat(b.stats, "Life");
+  const esA = pickPositiveStat(a.stats, "EnergyShield", "Spec:EnergyShield");
+  const esB = pickPositiveStat(b.stats, "EnergyShield", "Spec:EnergyShield");
+  const fireResA = pickStat(a.stats, "FireResist");
+  const fireResB = pickStat(b.stats, "FireResist");
+  const coldResA = pickStat(a.stats, "ColdResist");
+  const coldResB = pickStat(b.stats, "ColdResist");
+  const lightResA = pickStat(a.stats, "LightningResist");
+  const lightResB = pickStat(b.stats, "LightningResist");
+  const chaosResA = pickStat(a.stats, "ChaosResist");
+  const chaosResB = pickStat(b.stats, "ChaosResist");
 
   const setA = new Set(a.passiveNodeIds);
   const setB = new Set(b.passiveNodeIds);
@@ -221,8 +1239,13 @@ export function comparePobBuilds(a: ParsedPobBuild, b: ParsedPobBuild): PobCompa
   const goldPerNode = Math.max(150, Math.round(Math.pow(Math.max(1, a.level), 1.85) * 1.1));
   const estimated_gold_respec = respecNodes * goldPerNode;
 
-  const slotMapA = new Map(a.items.map((i) => [i.slot, `${i.name} (${i.base})`]));
-  const slotMapB = new Map(b.items.map((i) => [i.slot, `${i.name} (${i.base})`]));
+  const formatSlotItem = (item: PobItemSlot) => {
+    const cleanName = stripPobColorCodes(item.name);
+    const cleanBase = stripPobColorCodes(item.base);
+    return cleanBase ? `${cleanName} (${cleanBase})` : cleanName;
+  };
+  const slotMapA = new Map(a.items.map((i) => [i.slot, formatSlotItem(i)]));
+  const slotMapB = new Map(b.items.map((i) => [i.slot, formatSlotItem(i)]));
   const allSlots = [...new Set([...slotMapA.keys(), ...slotMapB.keys()])];
   const slot_diffs = allSlots
     .filter((slot) => slotMapA.get(slot) !== slotMapB.get(slot))
@@ -240,6 +1263,10 @@ export function comparePobBuilds(a: ParsedPobBuild, b: ParsedPobBuild): PobCompa
       ehp_pct,
       life_diff: Math.round(lifeB - lifeA),
       es_diff: Math.round(esB - esA),
+      fire_res_diff: Math.round(fireResB - fireResA),
+      cold_res_diff: Math.round(coldResB - coldResA),
+      lightning_res_diff: Math.round(lightResB - lightResA),
+      chaos_res_diff: Math.round(chaosResB - chaosResA),
       passive_diff_count: respecNodes,
       estimated_gold_respec,
     },

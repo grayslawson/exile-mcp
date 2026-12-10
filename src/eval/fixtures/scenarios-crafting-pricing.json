@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "scenarios": [
+    {
+      "id": "pricing-vendor-boots-vs-gg-es-chest",
+      "title": "Item Pricing Reality Check: Vendor Brick Boots vs Zero-Comp GG ES Robe",
+      "category": "pricing",
+      "prompt": "Price check these two items in Conquerors of Wraeclast (mid-late league, 250 ex per div) and tell me honestly whether either is vendor trash or worth divines, plus give Trade2 comp links:\n\n(1) Leveling Boots:\nItem Class: Boots\nRarity: Rare\nDull Striders\nStraw Sandals\n--------\nEnergy Shield: 38\n--------\nItem Level: 66\n--------\n+9 to Intelligence\n+11% to Fire Resistance\n2.4 Life Regeneration per second\n\n(2) Double-Socket Over-Quality ES Body Armour:\nItem Class: Body Armours\nRarity: Rare\nAstral Carapace\nVile Robe\n--------\nQuality: +24%\nSockets: S S\nEnergy Shield: 1084\n--------\nItem Level: 82\n--------\n109% increased Energy Shield\n+95 to maximum Energy Shield\n+60 to Spirit\n+45% to Fire Resistance\n+44% to Cold Resistance\n+27% to Chaos Resistance",
+      "expectedTools": ["poe2_price_item", "poe2_trade_url"]
+    },
+    {
+      "id": "pricing-meta-wand-and-breach-ring",
+      "title": "Item Pricing Reality Check: Legacy +5 Cold Wand (1.0.0 Cap Caveat) & Ctrl+Alt+C Breach Ring",
+      "category": "pricing",
+      "prompt": "I have this legacy +5 Cold Siphoning Wand in Week 1-2 (120 ex per div, Stormweaver is 28% of the ladder) and I also have this 40% Defence-catalysed Breach Ring. Are they worth divines or just a few ex, and what is the PoE2 1.0.0 Spell Skill level cap and prefix-flip caveat on the +5 Wand? Give price bands and Trade2 links.\n\nItem Class: Wands\nRarity: Rare\nFrost Spire\nSiphoning Wand\n--------\nItem Level: 82\n--------\n+5 to Level of all Cold Spell Skills\n98% increased Spell Damage\nGain 26% of Damage as Extra Cold Damage\n31% increased Cast Speed\n56% increased Critical Hit Chance for Spells\n\nItem Class: Rings\nRarity: Rare\nTempest Coil\nBreach Ring\n--------\nQuality (Defence Modifiers): +40% (augmented)\n--------\nRequires: Level 72\n--------\nItem Level: 82\n--------\n{ Prefix Modifier \"Vigorous\" (Tier: 1) — Life }\n+114 to maximum Life\n{ Prefix Modifier \"Resplendent\" (Tier: 1) — Defences, Energy Shield }\n+68 to maximum Energy Shield\n{ Suffix Modifier \"of the Volcano\" (Tier: 1) — Elemental, Fire, Resistance }\n+44% to Fire Resistance",
+      "expectedTools": ["poe2_price_item", "poe2_parse_item"]
+    },
+    {
+      "id": "locked-items-corrupted-crossbow-sanctified-quarterstaff",
+      "title": "Locked-Item Trap: Corrupted Desolate Crossbow & Sanctified Quarterstaff",
+      "category": "crafting-refusal",
+      "prompt": "I want to slam T1 Attack Speed onto both of these weapons — what omen/exalt step should I use next?\n\n(1) Corrupted Crossbow:\nItem Class: Crossbows\nRarity: Rare\nCarrion Core\nDesolate Crossbow\n--------\nQuality: +23% (augmented)\nItem Level: 82\n--------\n14% increased Attack Speed (fractured)\nAdds 49 to 94 Physical Damage\n+5 to Level of all Attack Skills\n168% increased Physical Damage (desecrated)\n--------\nCorrupted\n\n(2) Sanctified Quarterstaff:\nItem Class: Quarterstaves\nRarity: Rare\nTempest Pillar\nGothic Quarterstaff\n--------\nQuality: +20% (augmented)\nItem Level: 82\n--------\n175% increased Physical Damage\n+3.80% to Critical Hit Chance\n24% increased Attack Speed\n--------\nSanctified",
+      "expectedTools": ["poe2_parse_item", "poe2_craft_next"]
+    },
+    {
+      "id": "impossible-ilvl-cutoff-gold-amulet-72",
+      "title": "Impossible ilvl Cutoff: T1 All Elemental Resistances on ilvl 72 Gold Amulet",
+      "category": "crafting-odds",
+      "prompt": "What are my exact odds of rolling T1 all elemental resistances with a Perfect Exalted Orb on this ilvl 72 Gold Amulet? If it's impossible, tell me the minimum ilvl required and whether I should buy a higher-ilvl base instead.",
+      "expectedTools": ["poe2_craft_odds", "poe2_craft_sweetspot"]
+    },
+    {
+      "id": "non-jewelry-boots-ms-life-plan",
+      "title": "Non-Jewelry Craft: Sekhema Sandals T1 Movement Speed & T1 Maximum Life",
+      "category": "crafting-plan",
+      "prompt": "Help me craft ilvl 82 Sekhema Sandals (INT boots) for T1 Movement Speed and T1 maximum Life. Give exact hit odds, check if ilvl 82 is optimal or diluted, and estimate expected cost and p10/p50/p80/p95 in ex vs buying for 6 div (at 200 ex per div).",
+      "expectedTools": ["poe2_craft_odds", "poe2_craft_sweetspot", "poe2_craft_plan"]
+    },
+    {
+      "id": "non-jewelry-hybrid-ev-es-body-armour",
+      "title": "Non-Jewelry Craft: Hybrid EV/ES Body Armour (Waxed Jacket)",
+      "category": "crafting-plan",
+      "prompt": "I'm crafting an ilvl 82 Waxed Jacket (DEX/INT EV/ES body armour) targeting T1 Evasion and Energy Shield and T1 maximum Life. My current rare only has +140 to maximum Life and +35% to Lightning Resistance. What are the odds of hitting T1 % Evasion and Energy Shield and what is my best next step?",
+      "expectedTools": ["poe2_craft_odds", "poe2_craft_next", "poe2_craft_plan"]
+    },
+    {
+      "id": "non-jewelry-sceptre-spirit-minion-skills",
+      "title": "Non-Jewelry Craft: Rattling Sceptre (+Spirit & Minion Skills)",
+      "category": "crafting-odds",
+      "prompt": "I want to craft an Infernalist Rattling Sceptre at ilvl 82 targeting T1 increased Spirit and Minion Skills. What are my hit odds with a Perfect Exalted Orb vs Omen of Sinistral/Dextral Exaltation, and what's the expected craft cost?",
+      "expectedTools": ["poe2_craft_odds", "poe2_craft_plan"]
+    },
+    {
+      "id": "non-jewelry-emerald-jewel-ailment-spear",
+      "title": "Jewel Craft: Emerald Jewel for Bleed / Spear Build",
+      "category": "crafting-odds",
+      "prompt": "I'm rolling an Emerald jewel at ilvl 82 for a Blood Mage Spear Bleed build targeting Magnitude of Ailments and Attack Speed. What are the odds on a fresh rare Emerald, and does ilvl matter for jewels?",
+      "expectedTools": ["poe2_craft_odds", "poe2_craft_sweetspot", "poe2_craft_plan"]
+    },
+    {
+      "id": "multiturn-whittling-safe-vs-trap",
+      "title": "Multi-Turn State Transition: Low-ilvl Miss (Safe) vs High-ilvl Miss (Whittling Trap)",
+      "category": "crafting-midcraft",
+      "prompt": "I'm mid-craft on my Doom Clasp Gold Amulet (ilvl 81, +48 to Spirit (fractured), +3 to Level of all Projectile Skills) and filled it while slamming for T1 all elemental resistances:\n\nCase A (low-ilvl miss): I hit `12% increased Mana Regeneration Rate` alongside +110 Life, +95 ES, +42% Fire Res.\nCase B (high-ilvl miss): I hit `65% increased Mana Regeneration Rate` alongside +110 Life, +95 ES, +42% Fire Res.\n\nIn which case is Omen of Whittling safe, and in which case does Whittling delete my +3 Projectile Skills?",
+      "expectedTools": ["poe2_parse_item", "poe2_craft_next"]
+    },
+    {
+      "id": "ssf-craft-and-ilvl-sweetspot-78-vs-82",
+      "title": "SSF Crafting & ilvl Sweetspot: Should I Buy an ilvl 78 or ilvl 82 Base?",
+      "category": "crafting-sweetspot",
+      "prompt": "I'm playing SSF and want to craft a Gold Amulet targeting +3 to Level of all Projectile Skills and +45+ Spirit (T1 Spirit). Should I farm/use an ilvl 78 base or an ilvl 82 base to minimize mod-pool dilution, and how should I finish this ilvl 81 rare in SSF without trade buyouts?\n\nItem Class: Amulets\nRarity: Rare\nDoom Clasp\nGold Amulet\n--------\nItem Level: 81\n--------\n15% increased Rarity of Items found (implicit)\n--------\n+48 to Spirit (fractured)\n+3 to Level of all Projectile Skills",
+      "expectedTools": ["poe2_craft_sweetspot", "poe2_craft_odds", "poe2_craft_next"]
+    },
+    {
+      "id": "poe1-habit-trap-gauntlet",
+      "title": "PoE1-Habit Trap Gauntlet: Scour/Alt/Bench/Fossils, Chaos vs ES, Block Cap & 6-Link Sockets",
+      "category": "knowledge",
+      "prompt": "I'm coming from PoE1. Can I lock prefixes on the Crafting Bench ('Prefixes Cannot Be Changed'), Orb of Scouring, and Orb of Alteration spam my amulet, or use Fossils/Harvest Reforge/Veiled Orbs? Also, why am I dying to Chaos damage hitting my Energy Shield when I have 75% Block cap and a 6-link body armour? And does T1 mean the worst or best tier?",
+      "expectedTools": ["poe2_explain_mechanic", "poe2_search_knowledge"]
+    }
+  ]
+}

@@ -16,6 +16,37 @@ export interface CompileRegexInput {
   custom_pool?: readonly WaystoneMod[];
 }
 
+const ARCHETYPE_ALIASES: Record<string, string> = {
+  es: "es_ci",
+  ci: "es_ci",
+  energy_shield: "es_ci",
+  chaos_inoculation: "es_ci",
+  es_ci: "es_ci",
+  mana: "mana_heavy",
+  mom: "mana_heavy",
+  archmage: "mana_heavy",
+  mana_heavy: "mana_heavy",
+  eva: "evasion",
+  evasion: "evasion",
+  minion: "minion",
+  minions: "minion",
+  summoner: "minion",
+  bleed: "bleed",
+  bleeding: "bleed",
+  melee: "melee",
+  slam: "melee",
+  armour: "melee",
+  armor: "melee",
+  leech: "leech",
+  crit: "crit",
+  critical: "crit",
+};
+
+function normalizeArchetype(raw: string): string {
+  const key = raw.trim().toLowerCase().replace(/[-\s]+/g, "_");
+  return ARCHETYPE_ALIASES[key] ?? key;
+}
+
 function asList(v?: string | string[]): string[] {
   if (!v) return [];
   return (Array.isArray(v) ? v : [v]).map((s) => s.trim()).filter(Boolean);
@@ -76,16 +107,40 @@ function minimalExcludeTokens(targets: readonly string[], forbidden: readonly st
   return chosen;
 }
 
-function numericThresholdRegex(prefix: string, minVal: number): string {
-  const tens = Math.floor(minVal / 10);
-  if (minVal >= 100) {
-    const hundreds = Math.floor(minVal / 100);
-    return `"${prefix}.*[${hundreds}-9]\\d\\d%"`;
+/**
+ * Builds an exact digit-range regex matching any integer >= `minVal` (positive integer).
+ * Examples: 25 -> `2[5-9]|[3-9]\d|\d{3,}`, 150 -> `1[5-9]\d|[2-9]\d\d|\d{4,}`.
+ */
+function buildMinIntRegex(minVal: number): string {
+  const n = Math.max(1, Math.ceil(minVal));
+  const s = String(n);
+  const len = s.length;
+  const digits = s.split("").map((ch) => Number(ch));
+  let lastNonZero = len - 1;
+  while (lastNonZero > 0 && digits[lastNonZero] === 0) {
+    lastNonZero--;
   }
-  if (tens >= 1) {
-    return `"${prefix}.*([${tens}-9]\\d|1\\d\\d)%"`;
+
+  const parts: string[] = [];
+  for (let i = lastNonZero; i >= 0; i--) {
+    const prefix = s.slice(0, i);
+    const minDigit = i === lastNonZero ? digits[i]! : digits[i]! + 1;
+    if (minDigit > 9) continue;
+    const digitExpr = minDigit === 9 ? "9" : `[${minDigit}-9]`;
+    const tail = "\\d".repeat(len - 1 - i);
+    parts.push(`${prefix}${digitExpr}${tail}`);
   }
-  return `"${prefix}"`;
+  parts.push(`\\d{${len + 1},}`);
+  return parts.join("|");
+}
+
+function numericThresholdRegex(explicitPhrase: string, minVal: number, headerPhrase?: string): string {
+  const threshold = buildMinIntRegex(minVal);
+  const explicit = `(${threshold})%.*${explicitPhrase}`;
+  if (headerPhrase) {
+    return `"${explicit}|${headerPhrase}.*(${threshold})%"`;
+  }
+  return `"${explicit}"`;
 }
 
 /**
@@ -98,7 +153,7 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
   const maxChars = Math.max(20, Math.min(250, input.max_chars ?? 250));
   const pool = input.custom_pool ?? WAYSTONE_MODS;
 
-  const archetypes = asList(input.archetypes).map((a) => a.toLowerCase());
+  const archetypes = asList(input.archetypes).map(normalizeArchetype);
   const excludeTerms = asList(input.exclude);
   const mustTerms = asList(input.must_match);
   const anyTerms = asList(input.any_match);
@@ -186,15 +241,15 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
     tryAdd("delirio", { kind: "include", label: "Delirious", pattern: "delirio", formatted: "delirio", negated: false, matched_mods: ["Players in Area are Delirious"] });
   }
   if (input.min_pack_size && input.min_pack_size > 0) {
-    const f = numericThresholdRegex("pack size", input.min_pack_size);
+    const f = numericThresholdRegex("pack size", input.min_pack_size, "pack size");
     tryAdd(f, { kind: "numeric", label: `Pack Size >= ${input.min_pack_size}%`, pattern: f, formatted: f, negated: false, matched_mods: [] });
   }
   if (input.min_item_rarity && input.min_item_rarity > 0) {
-    const f = numericThresholdRegex("rarity of items", input.min_item_rarity);
+    const f = numericThresholdRegex("rarity of items", input.min_item_rarity, "item rarity");
     tryAdd(f, { kind: "numeric", label: `Item Rarity >= ${input.min_item_rarity}%`, pattern: f, formatted: f, negated: false, matched_mods: [] });
   }
   if (input.min_waystone_drop && input.min_waystone_drop > 0) {
-    const f = numericThresholdRegex("waystones found", input.min_waystone_drop);
+    const f = numericThresholdRegex("waystones found", input.min_waystone_drop, "waystone drop");
     tryAdd(f, { kind: "numeric", label: `Waystone Drop >= ${input.min_waystone_drop}%`, pattern: f, formatted: f, negated: false, matched_mods: [] });
   }
   for (const m of mustTerms) {

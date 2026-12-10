@@ -1,5 +1,5 @@
 import type { CraftPlanInput, CraftPlanResult, CraftPlanStep, ForgemarkConfig } from "../types.js";
-import { computeCraftOdds } from "./odds.js";
+import { computeCraftOdds, findBestCatalystForTarget } from "./odds.js";
 import { mergeCraftPrices, solveCraftSspMdp, sspStateKey, type CraftPrices } from "./ssp.js";
 
 export type { CraftPlanInput, CraftPrices, ForgemarkConfig };
@@ -184,39 +184,114 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
   let lockedP = 0;
   let lockedS = 0;
 
+  const isJewelry = /ring|amulet|belt/i.test(input.pool.itemClass);
+  const heuristicMechanics = new Set<string>();
+  const includeEssences = input.includeEssences === true;
+  const essenceAllowedIndices =
+    includeEssences && input.essenceTargetIndices ? new Set(input.essenceTargetIndices) : null;
+  let usedEssence = false;
+  const recoveryCost = Math.min(
+    prices.whittlingEx + prices.chaosEx,
+    Math.min(prices.sinistralAnnulEx, prices.dextralAnnulEx) + prices.annulEx,
+  );
+
   for (let i = 0; i < input.targets.length; i++) {
     const target = input.targets[i]!;
-    const candidates: Array<{ name: string; lever: string; omen: string | null; cost: number }> = [
-      { name: "Exalted Orb", lever: "exalt", omen: null, cost: prices.exaltEx },
-      { name: "Greater Exalted Orb (lvl >= 35)", lever: "exalt_greater", omen: null, cost: prices.greaterExaltEx },
-      { name: "Perfect Exalted Orb (lvl >= 50)", lever: "exalt_perfect", omen: null, cost: prices.perfectExaltEx },
-      { name: "Omen of Sinistral Exaltation + Exalt", lever: "exalt", omen: "sinistral_exaltation", cost: prices.sinistralExaltEx + prices.exaltEx },
-      { name: "Omen of Dextral Exaltation + Exalt", lever: "exalt", omen: "dextral_exaltation", cost: prices.dextralExaltEx + prices.exaltEx },
+    const candidates: Array<{
+      name: string;
+      mech: string;
+      lever: string;
+      omens?: string[];
+      catalyst?: string;
+      cost: number;
+    }> = [
+      { name: "Exalted Orb", mech: "exalt", lever: "exalt", cost: prices.exaltEx },
+      { name: "Greater Exalted Orb (lvl >= 35)", mech: "exalt_greater", lever: "exalt_greater", cost: prices.greaterExaltEx },
+      { name: "Perfect Exalted Orb (lvl >= 50)", mech: "exalt_perfect", lever: "exalt_perfect", cost: prices.perfectExaltEx },
+      { name: "Omen of Sinistral Exaltation + Exalted Orb", mech: "sinistral_exaltation", lever: "exalt", omens: ["sinistral_exaltation"], cost: prices.sinistralExaltEx + prices.exaltEx },
+      { name: "Omen of Sinistral Exaltation + Greater Exalted Orb (lvl >= 35)", mech: "sinistral_exaltation", lever: "exalt_greater", omens: ["sinistral_exaltation"], cost: prices.sinistralExaltEx + prices.greaterExaltEx },
+      { name: "Omen of Sinistral Exaltation + Perfect Exalted Orb (lvl >= 50)", mech: "sinistral_exaltation", lever: "exalt_perfect", omens: ["sinistral_exaltation"], cost: prices.sinistralExaltEx + prices.perfectExaltEx },
+      { name: "Omen of Dextral Exaltation + Exalted Orb", mech: "dextral_exaltation", lever: "exalt", omens: ["dextral_exaltation"], cost: prices.dextralExaltEx + prices.exaltEx },
+      { name: "Omen of Dextral Exaltation + Greater Exalted Orb (lvl >= 35)", mech: "dextral_exaltation", lever: "exalt_greater", omens: ["dextral_exaltation"], cost: prices.dextralExaltEx + prices.greaterExaltEx },
+      { name: "Omen of Dextral Exaltation + Perfect Exalted Orb (lvl >= 50)", mech: "dextral_exaltation", lever: "exalt_perfect", omens: ["dextral_exaltation"], cost: prices.dextralExaltEx + prices.perfectExaltEx },
     ];
 
-    let best: { name: string; p: number; cost: number; ev: number; group: string; side?: "prefix" | "suffix" } = {
+    if (isJewelry) {
+      const probe = computeCraftOdds({
+        pool: input.pool,
+        ilvl: input.ilvl,
+        target,
+        lever: "exalt_perfect",
+        existingGroups: usedGroups,
+        openPrefixes: openP,
+        openSuffixes: openS,
+      });
+      const targetSide = probe.matchedTiers[0]?.side;
+      const sideOmen =
+        targetSide === "prefix" && openP > 0 && openS > 0
+          ? "sinistral_exaltation"
+          : targetSide === "suffix" && openS > 0 && openP > 0
+            ? "dextral_exaltation"
+            : null;
+      const bestCat = findBestCatalystForTarget({
+        pool: input.pool,
+        ilvl: input.ilvl,
+        target,
+        lever: "exalt_perfect",
+        sideOmen,
+        quality: 20,
+        existingGroups: usedGroups,
+        openPrefixes: openP,
+        openSuffixes: openS,
+      });
+      if (bestCat) {
+        const sideLabel =
+          sideOmen === "sinistral_exaltation"
+            ? "Omen of Sinistral Exaltation + "
+            : sideOmen === "dextral_exaltation"
+              ? "Omen of Dextral Exaltation + "
+              : "";
+        const sideCost = sideOmen ? (sideOmen === "sinistral_exaltation" ? prices.sinistralExaltEx : prices.dextralExaltEx) : 0;
+        const omens = sideOmen ? [sideOmen, "catalysing_exaltation"] : ["catalysing_exaltation"];
+        candidates.push({
+          name: `Omen of Catalysing Exaltation (${bestCat.catalyst.name}) + ${sideLabel}Perfect Exalted Orb (lvl >= 50)`,
+          mech: "catalysing_exaltation",
+          lever: "exalt_perfect",
+          omens,
+          catalyst: bestCat.catalyst.id,
+          cost: prices.catalysingEx + sideCost + prices.perfectExaltEx,
+        });
+      }
+    }
+
+    let best: { name: string; mech: string; p: number; cost: number; ev: number; group: string; side?: "prefix" | "suffix" } = {
       name: "Exalted Orb",
+      mech: "exalt",
       p: 0,
       cost: prices.exaltEx,
       ev: Infinity,
       group: "",
     };
+    const missPenalty = i === 0 ? prices.baseEx + prices.alchemyEx : recoveryCost;
     for (const c of candidates) {
       const r = computeCraftOdds({
         pool: input.pool,
         ilvl: input.ilvl,
         target,
         lever: c.lever,
-        omen: c.omen,
+        omens: c.omens,
+        catalyst: c.catalyst,
+        quality: c.catalyst ? 20 : undefined,
         existingGroups: usedGroups,
         openPrefixes: openP,
         openSuffixes: openS,
       });
       if (r.hitProbability <= 0) continue;
-      const ev = (c.cost + (i === 0 ? prices.baseEx * 0.25 : 0)) / r.hitProbability;
+      const ev = (c.cost + (1 - r.hitProbability) * missPenalty) / r.hitProbability;
       if (ev < best.ev) {
         best = {
           name: c.name,
+          mech: c.mech,
           p: r.hitProbability,
           cost: c.cost,
           ev,
@@ -225,6 +300,23 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
         };
       }
     }
+
+    const canUseEssenceHere =
+      includeEssences && !usedEssence && (!essenceAllowedIndices || essenceAllowedIndices.has(i));
+    if (canUseEssenceHere && best.p > 0 && prices.greaterEssenceEx < best.ev) {
+      usedEssence = true;
+      best = {
+        name: "Greater Essence",
+        mech: "essence_greater",
+        p: 1,
+        cost: prices.greaterEssenceEx,
+        ev: prices.greaterEssenceEx,
+        group: best.group,
+        side: best.side,
+      };
+    }
+
+    if (best.p > 0) heuristicMechanics.add(best.mech);
 
     if (best.group) usedGroups.push(best.group);
     if (best.side === "prefix") {
@@ -262,24 +354,44 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
   const maxAttemptsPerRun = 15_000;
 
   if (allReachable) {
-    for (let s = 0; s < sims; s++) {
-      let spent = 0;
-      let done = false;
-      let attempts = 0;
-      while (!done && attempts < maxAttemptsPerRun) {
-        attempts++;
-        spent += prices.baseEx;
-        let ok = true;
-        for (const st of stepProbs) {
-          spent += st.cost;
-          if (rand() > st.p) {
-            ok = false;
-            break;
+    const pWinAll = stepProbs.reduce((acc, st) => acc * st.p, 1);
+    if (pWinAll >= 1e-4) {
+      for (let s = 0; s < sims; s++) {
+        let spent = 0;
+        let done = false;
+        let attempts = 0;
+        while (!done && attempts < maxAttemptsPerRun) {
+          attempts++;
+          spent += prices.baseEx;
+          let ok = true;
+          for (const st of stepProbs) {
+            spent += st.cost;
+            if (rand() > st.p) {
+              ok = false;
+              break;
+            }
           }
+          if (ok) done = true;
         }
-        if (ok) done = true;
+        if (done) runCosts.push(spent);
       }
-      if (done) runCosts.push(spent);
+    }
+
+    // Closed-form Geometric fallback when multi-step product probability is too small for 15k-cap direct MC
+    if (runCosts.length < Math.min(20, sims * 0.1) && pWinAll > 0) {
+      runCosts.length = 0;
+      let reachProb = 1;
+      let expectedPerAttempt = prices.baseEx;
+      for (const st of stepProbs) {
+        expectedPerAttempt += reachProb * st.cost;
+        reachProb *= st.p;
+      }
+      const logOneMinusP = Math.log(Math.max(1e-12, 1 - pWinAll));
+      for (let s = 0; s < sims; s++) {
+        const u = Math.max(1e-12, 1 - rand());
+        const attempts = Math.max(1, Math.ceil(Math.log(u) / logOneMinusP));
+        runCosts.push(attempts * expectedPerAttempt);
+      }
     }
   }
 
@@ -333,7 +445,7 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
     const rawPreserveProb = input.forgemarkConfig?.preserveLockedProb ?? 1.0;
     const preserveProb = Math.max(0, Math.min(1, Number.isFinite(rawPreserveProb) ? rawPreserveProb : 1.0));
     fallbackProvisionalNotes.push(
-      `Conquerors 1.0 Forgemark + Bloodvial lock probabilities (preserveLockedProb=${preserveProb.toFixed(2)}) are parameterized provisional estimates pending Dec 11 patch-day game-data confirmation.`,
+      `Provisional pre-launch placeholder: Conquerors 1.0 Forgemark + Bloodvial labels, costs, and lock probabilities (preserveLockedProb=${preserveProb.toFixed(2)}) model the Conquerors of Wraeclast 1.0 Castle Treasury Reforging mechanic (replacing unwanted modifiers with locked random fractured modifiers); official 1.0.0 patch notes do not confirm exact item names or lock odds yet (pending live 1.0.0 confirmation).`,
     );
   }
 
@@ -355,7 +467,7 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
     provenance: "exile-mcp MDP + Monte Carlo solver (community-estimate weights)",
     prices_used: pricesUsed,
     solver: "heuristic",
-    mechanics_used: [],
+    mechanics_used: [...heuristicMechanics],
     provisional_notes: fallbackProvisionalNotes,
   };
 }

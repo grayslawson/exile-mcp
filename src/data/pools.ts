@@ -50,6 +50,129 @@ function resolveDataFile(dataPath?: string): string {
   );
 }
 
+const JEWEL_CLASS_RE = /^(?:Emerald|Sapphire|Ruby|Diamond|Time-Lost\s+(?:Emerald|Sapphire|Ruby|Diamond))$/i;
+
+const REMOVED_JEWEL_MOD_ID_RE =
+  /^(?:Jewel(?:Radius)?(?:(?:Attack|Spell|Minion)?CriticalChance|CriticalStrikeChance.*|(?:Bow|Crossbow|Quarterstaff)Speed|SpearAttackSpeed|(?:Attack|Spell|Spear)CriticalDamage|BleedingChance|BlindonHit|DazeBuildup|IncisionChance|PoisonChance)|AbyssModJewelPrefix(?:Bleed|Poison)ChanceAndMagnitude)$/i;
+
+function isSpellGemLevelTier(t: ModPoolSpec["tiers"][number]): boolean {
+  return (
+    /^Global(?:Chaos|Physical|Fire|Cold|Lightning)?SpellGemsLevel/i.test(t.id) ||
+    /\+#\s+to\s+Level\s+of\s+all(?:\s+\w+)?\s+Spell\s+Skills/i.test(t.text)
+  );
+}
+
+function getTierSortRoll(t: ModPoolSpec["tiers"][number]): number {
+  if (!t.ranges?.length) return -t.tier;
+  return Math.max(...t.ranges.map((r) => r.max ?? r.min ?? 0));
+}
+
+/**
+ * Applies PoE2 1.0.0 ("Conquerors of Wraeclast") pre-datamine mod-pool adjustments when loading
+ * a pre-1.0 bundle (`sourceVersion` not starting with `"1."`), stepping aside automatically once
+ * 1.0.0 datamined data lands.
+ */
+export function applyPoe2100PoolOverlay(pack: BundledModPoolPack): BundledModPoolPack {
+  if (String(pack.sourceVersion ?? "").startsWith("1.")) {
+    return pack;
+  }
+
+  for (const [cls, pool] of Object.entries(pack.classes ?? {})) {
+    const isWand = /^wands\b/i.test(cls);
+    const isStaff = /^staves\b/i.test(cls);
+    const isFocus = /^foci\b/i.test(cls);
+    const isQuiver = /^quivers\b/i.test(cls);
+    const isGloves = /^gloves\b/i.test(cls);
+    const isJewel = JEWEL_CLASS_RE.test(cls);
+
+    if (!isWand && !isStaff && !isFocus && !isQuiver && !isGloves && !isJewel) {
+      continue;
+    }
+
+    const affectedSpellGroups = new Set<string>();
+    const nextTiers: ModPoolSpec["tiers"] = [];
+
+    for (const tier of pool.tiers) {
+      if (isQuiver) {
+        if (
+          /^(?:AddedFireDamage|AddedColdDamage|AddedLightningDamage)\d*$/i.test(tier.id) ||
+          /^(?:Cremating|Entombing|Electrocuting)$/i.test(tier.name)
+        ) {
+          continue;
+        }
+      }
+
+      if (isJewel) {
+        if (
+          REMOVED_JEWEL_MOD_ID_RE.test(tier.id) ||
+          /^\s*#% increased Critical Hit Chance(?:\s+for\s+(?:Attacks|Spells))?\s*$/i.test(
+            tier.ranges?.[0]?.text ?? "",
+          )
+        ) {
+          continue;
+        }
+      }
+
+      if (isGloves) {
+        if (
+          /^CriticalMultiplier\d*$/i.test(tier.id) ||
+          /^AbyssModGloves(?:AmanamuSuffixDazeChance|UlamanSuffixIncisionChance)$/i.test(tier.id)
+        ) {
+          continue;
+        }
+      }
+
+      if (isWand && /^AbyssModWandUlamanPrefixBleedMagnitude$/i.test(tier.id)) {
+        continue;
+      }
+
+      if ((isWand || isStaff || isFocus) && isSpellGemLevelTier(tier)) {
+        const isSpecific =
+          /(?:Chaos|Physical|Fire|Cold|Lightning)SpellGemsLevel/i.test(tier.id) ||
+          /\b(?:Chaos|Physical|Fire|Cold|Lightning)\s+Spell\s+Skills/i.test(tier.text);
+        const cap = isFocus ? 1 : isWand ? (isSpecific ? 4 : 3) : isSpecific ? 5 : 4;
+
+        const ranges = tier.ranges ?? [];
+        const exceedsMin = ranges.some((r) => {
+          const minVal = r.min ?? r.max;
+          return minVal != null && minVal > cap;
+        });
+        if (exceedsMin) {
+          continue;
+        }
+
+        const clampedRanges = ranges.map((r) =>
+          r.max != null && r.max > cap ? { ...r, max: cap } : r,
+        );
+        affectedSpellGroups.add(tier.group);
+        nextTiers.push({
+          ...tier,
+          side: "prefix",
+          ...(tier.ranges ? { ranges: clampedRanges } : {}),
+        });
+        continue;
+      }
+
+      nextTiers.push(tier);
+    }
+
+    if (affectedSpellGroups.size > 0) {
+      for (const group of affectedSpellGroups) {
+        const groupTiers = nextTiers
+          .filter((t) => t.group === group)
+          .sort((a, b) => getTierSortRoll(b) - getTierSortRoll(a) || a.tier - b.tier);
+        groupTiers.forEach((t, idx) => {
+          t.tier = idx + 1;
+        });
+      }
+    }
+
+    pool.tiers = nextTiers;
+  }
+
+  return pack;
+}
+
 function loadPack(dataPath?: string): IndexedPack {
   const filePath = resolveDataFile(dataPath);
   const cached = packCache.get(filePath);
@@ -57,7 +180,7 @@ function loadPack(dataPath?: string): IndexedPack {
 
   const buf = readFileSync(/*turbopackIgnore: true*/ filePath);
   const jsonStr = filePath.endsWith(".gz") ? gunzipSync(buf).toString("utf8") : buf.toString("utf8");
-  const raw = JSON.parse(jsonStr) as BundledModPoolPack;
+  const raw = applyPoe2100PoolOverlay(JSON.parse(jsonStr) as BundledModPoolPack);
   const classKeys = Object.keys(raw.classes ?? {}).sort();
   const classByLower = new Map<string, string>();
   for (const cls of classKeys) {
@@ -120,6 +243,38 @@ function detectDefenseVariant(q: string): string | null {
   return `(${parts.join("/")})`;
 }
 
+/** PoE2 1.0.0 base item renames mapped back to pre-1.0 bundled base keys when needed. */
+const RENAMED_BASE_ALIASES: Record<string, string> = {
+  "bladed spear": "sword spear",
+};
+
+/**
+ * Bidirectional Shield 3-way split aliases between pre-1.0 (`Shields (STR)`, `Shields (STR/INT)`, `Shields (STR/DEX)`)
+ * and PoE2 1.0.0 (`Tower Shields`, `Crest Shields`, `Targes`).
+ */
+const SHIELD_SPLIT_ALIASES: Record<string, string> = {
+  "tower shields": "shields (str)",
+  "tower shield": "shields (str)",
+  "shields (str)": "tower shields",
+  "crest shields": "shields (str/int)",
+  "crest shield": "shields (str/int)",
+  "shields (str/int)": "crest shields",
+  targes: "shields (str/dex)",
+  targe: "shields (str/dex)",
+  "shields (str/dex)": "targes",
+};
+
+function lookupClassWithShieldAlias(pack: IndexedPack, keyLower: string): ModPoolSpec | null {
+  const exact = pack.classByLower.get(keyLower);
+  if (exact) return pack.raw.classes[exact] ?? null;
+  const alias = SHIELD_SPLIT_ALIASES[keyLower];
+  if (alias) {
+    const aliasCls = pack.classByLower.get(alias);
+    if (aliasCls) return pack.raw.classes[aliasCls] ?? null;
+  }
+  return null;
+}
+
 /** Common player shorthand aliases for PoE2 base item classes. */
 const PLAYER_CLASS_ALIASES: Array<[RegExp, string]> = [
   [/\b(?:tiara|circlet|crown)\b/i, "helmets (int)"],
@@ -130,8 +285,11 @@ const PLAYER_CLASS_ALIASES: Array<[RegExp, string]> = [
   [/\bhelmet(?:s)?\b|\bhelm(?:s)?\b|\bmask\b|\bhood\b|\bgreathelm\b/i, "helmets"],
   [/\bglove(?:s)?\b|\bgauntlet(?:s)?\b|\bbracer(?:s)?\b|\bwrap(?:s)?\b|\bmitt(?:s)?\b/i, "gloves"],
   [/\bboot(?:s)?\b|\bgreave(?:s)?\b|\bsandal(?:s)?\b|\bslipper(?:s)?\b|\bsabaton(?:s)?\b/i, "boots"],
-  [/\bshield(?:s)?\b|\btower\s+shield\b|\bcrest\s+shield\b/i, "shields (str)"],
+  [/\btower\s+shield(?:s)?\b/i, "shields (str)"],
+  [/\bcrest\s+shield(?:s)?\b/i, "shields (str/int)"],
+  [/\btarge(?:s)?\b/i, "shields (str/dex)"],
   [/\bbuckler(?:s)?\b/i, "bucklers"],
+  [/\bshield(?:s)?\b/i, "shields (str)"],
   [/\bsceptre(?:s)?\b|\bscepter(?:s)?\b/i, "sceptres"],
   [/\bwand(?:s)?\b/i, "wands"],
   [/\bstaff\b|\bstaves\b/i, "staves"],
@@ -140,10 +298,13 @@ const PLAYER_CLASS_ALIASES: Array<[RegExp, string]> = [
   [/\bamulet(?:s)?\b/i, "amulets"],
   [/\bring(?:s)?\b/i, "rings"],
   [/\bbelt(?:s)?\b|\bsash\b/i, "belts"],
-  [/\bdagger(?:s)?\b/i, "daggers"],
+  [/\b(?:dagger(?:s)?|knife|knives|dirk|kris|cinquedea)\b/i, "daggers"],
   [/\bspear(?:s)?\b/i, "spears"],
+  [/\b(?:two[\s-]?hand\s+sword(?:s)?|2h\s+sword(?:s)?|greatsword(?:s)?|greatblade(?:s)?|claymore(?:s)?|longsword(?:s)?)\b/i, "two hand swords"],
+  [/\b(?:one[\s-]?hand\s+sword(?:s)?|1h\s+sword(?:s)?|shortsword(?:s)?|broadsword(?:s)?|cutlass(?:es)?|falchion(?:s)?|sword(?:s)?)\b/i, "one hand swords"],
   [/\bclaw(?:s)?\b/i, "claws"],
   [/\bflail(?:s)?\b/i, "flails"],
+  [/\btrap(?:s)?\b/i, "traps"],
   [/\bwaystone(?:s)?\b/i, "waystones (high)"],
 ];
 
@@ -157,9 +318,9 @@ export function resolveBundledModPool(baseOrClass: string, dataPath?: string): M
 
   const pack = loadPack(dataPath);
 
-  // 1. Exact case-insensitive class match
-  const exactCls = pack.classByLower.get(rawQ);
-  if (exactCls) return pack.raw.classes[exactCls] ?? null;
+  // 1. Exact case-insensitive class match (including bidirectional Shield 3-way split aliases)
+  const exactPool = lookupClassWithShieldAlias(pack, rawQ);
+  if (exactPool) return exactPool;
 
   // 2. Exact case-insensitive base item name match
   const exactBase = pack.baseByLower.get(rawQ);
@@ -171,10 +332,17 @@ export function resolveBundledModPool(baseOrClass: string, dataPath?: string): M
     .replace(/\s+of\s+.+$/i, "")
     .trim();
   if (cleaned && cleaned !== rawQ) {
-    const cleanCls = pack.classByLower.get(cleaned);
-    if (cleanCls) return pack.raw.classes[cleanCls] ?? null;
+    const cleanPool = lookupClassWithShieldAlias(pack, cleaned);
+    if (cleanPool) return cleanPool;
     const cleanBase = pack.baseByLower.get(cleaned);
     if (cleanBase) return pack.raw.classes[cleanBase] ?? null;
+  }
+
+  // 2b2. PoE2 1.0.0 base item renames (e.g. "Bladed Spear" <- "Sword Spear")
+  const renamedTarget = RENAMED_BASE_ALIASES[cleaned || rawQ];
+  if (renamedTarget) {
+    const renamedCls = pack.baseByLower.get(renamedTarget);
+    if (renamedCls) return pack.raw.classes[renamedCls] ?? null;
   }
 
   // 2c. Exact base item name contained as whole words inside magic item name (e.g. "Swift Intrepid Gloves of the Lynx")
@@ -198,6 +366,10 @@ export function resolveBundledModPool(baseOrClass: string, dataPath?: string): M
         return pack.raw.classes[cls] ?? null;
       }
     }
+    if (hasWord(rawQ, "shield") || hasWord(rawQ, "shields")) {
+      const shieldPool = lookupClassWithShieldAlias(pack, `shields ${defVariant}`);
+      if (shieldPool) return shieldPool;
+    }
   }
   for (const cls of pack.classKeys) {
     const bare = stripVariantSuffix(cls);
@@ -218,11 +390,11 @@ export function resolveBundledModPool(baseOrClass: string, dataPath?: string): M
   for (const [re, target] of PLAYER_CLASS_ALIASES) {
     if (!re.test(rawQ)) continue;
     if (defVariant && !target.includes("(")) {
-      const withVariant = pack.classByLower.get(`${target} ${defVariant}`);
-      if (withVariant) return pack.raw.classes[withVariant] ?? null;
+      const withVariant = lookupClassWithShieldAlias(pack, `${target} ${defVariant}`);
+      if (withVariant) return withVariant;
     }
-    const direct = pack.classByLower.get(target);
-    if (direct) return pack.raw.classes[direct] ?? null;
+    const direct = lookupClassWithShieldAlias(pack, target);
+    if (direct) return direct;
     const baseVariant = pack.classByLower.get(`${target} (base)`);
     if (baseVariant) return pack.raw.classes[baseVariant] ?? null;
     const firstPrefix = pack.classKeys.find((k) => stripVariantSuffix(k) === target);
@@ -243,6 +415,16 @@ export function resolveBundledModPool(baseOrClass: string, dataPath?: string): M
         return pack.raw.classes[cls] ?? null;
       }
     }
+  }
+
+  // 7. Provisional PoE2 1.0.0 Shadow Traps fallback when pre-1.0 pack has no Trap pool yet
+  if (/\btrap(?:s)?\b/i.test(cleaned || rawQ)) {
+    return {
+      itemClass: "Traps",
+      maxPrefixes: 3,
+      maxSuffixes: 3,
+      tiers: [],
+    };
   }
 
   return null;

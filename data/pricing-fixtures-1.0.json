@@ -104,6 +104,7 @@
       "category": "endgame_meta",
       "leagueStage": "week1_2",
       "divineInExalted": 120,
+      "legacyPre10": true,
       "metaContext": {
         "topAscendancies": [
           { "name": "Stormweaver", "sharePct": 28 },
@@ -115,7 +116,7 @@
       "observedMaxEx": 2600,
       "observedMidEx": 1550,
       "itemText": "Item Class: Wands\nRarity: Rare\nFrost Spire\nSiphoning Wand\n--------\nItem Level: 82\n--------\n+5 to Level of all Cold Spell Skills\n98% increased Spell Damage\nGain 26% of Damage as Extra Cold Damage\n31% increased Cast Speed\n56% increased Critical Hit Chance for Spells",
-      "sourceNote": "Week 1-2 meta caster wand (~8-22 div at 120 ex per div): +5 Cold Spell Skills, T2 Spell Damage, T2 Extra Cold, T2 Cast Speed, T2 Spell Crit."
+      "sourceNote": "Legacy pre-1.0 calibration fixture (uses pre-1.0 +5 Cold Spell Skills and 31% Cast Speed; PoE2 1.0.0 caps Wands at +4 specific / +3 all Spell Gems as prefixes and 28-30% Cast Speed). Week 1-2 meta caster wand (~8-22 div at 120 ex per div): +5 Cold Spell Skills, T2 Spell Damage, T2 Extra Cold, T2 Cast Speed, T2 Spell Crit."
     },
     {
       "id": "meta-bow-high-phys-dps",
@@ -123,6 +124,7 @@
       "category": "endgame_meta",
       "leagueStage": "week1_2",
       "divineInExalted": 120,
+      "legacyPre10": true,
       "metaContext": {
         "topAscendancies": [
           { "name": "Deadeye", "sharePct": 26 },
@@ -134,7 +136,7 @@
       "observedMaxEx": 4200,
       "observedMidEx": 2400,
       "itemText": "Item Class: Bows\nRarity: Rare\nViper Wing\nWarmonger Bow\n--------\nQuality: +20%\nSockets: S S\n--------\nItem Level: 82\n--------\n176% increased Physical Damage\nAdds 36 to 62 Physical Damage\n18% increased Attack Speed\n+4.75% to Critical Hit Chance\n+3 to Level of all Projectile Skills",
-      "sourceNote": "Week 1-2 endgame crit physical bow (~12-35 div at 120 ex per div) on Warmonger Bow base for Deadeye/Pathfinder."
+      "sourceNote": "Legacy pre-1.0 calibration fixture (uses pre-1.0 flat +4.75% Critical Hit Chance; PoE2 1.0.0 Martial Weapons roll local #% increased Critical Hit Chance, 57-66% at T1). Week 1-2 endgame crit physical bow (~12-35 div at 120 ex per div) on Warmonger Bow base for Deadeye/Pathfinder."
     },
     {
       "id": "meta-focus-high-es-spell",
@@ -142,6 +144,7 @@
       "category": "endgame_meta",
       "leagueStage": "week1_2",
       "divineInExalted": 120,
+      "legacyPre10": true,
       "metaContext": {
         "topAscendancies": [
           { "name": "Stormweaver", "sharePct": 28 },
@@ -152,7 +155,7 @@
       "observedMaxEx": 2400,
       "observedMidEx": 1400,
       "itemText": "Item Class: Foci\nRarity: Rare\nAether Ward\nTasalian Focus\n--------\nQuality: +20%\nEnergy Shield: 448\n--------\nItem Level: 82\n--------\n96% increased Energy Shield\n+86 to maximum Energy Shield\n82% increased Spell Damage\n+2 to Level of all Spell Skills\n30% increased Cast Speed",
-      "sourceNote": "Week 1-2 high-ES caster Focus (~7-20 div at 120 ex per div) with dual T1 ES prefixes, T1 Spell Damage, +2 Spell Skills, and T1 Cast Speed."
+      "sourceNote": "Legacy pre-1.0 calibration fixture (uses pre-1.0 +2 Spell Skills; PoE2 1.0.0 caps Foci at +1 all Spell Gems as a prefix). Week 1-2 high-ES caster Focus (~7-20 div at 120 ex per div) with dual T1 ES prefixes, T1 Spell Damage, +2 Spell Skills, and T1 Cast Speed."
     },
     {
       "id": "meta-helmet-high-es-res",
@@ -229,6 +232,7 @@
       "category": "gg_zero_comp",
       "leagueStage": "mid_late",
       "divineInExalted": 250,
+      "legacyPre10": true,
       "metaContext": {
         "topAscendancies": [
           { "name": "Stormweaver", "sharePct": 28 },
@@ -240,7 +244,7 @@
       "observedMaxEx": 42000,
       "observedMidEx": 22500,
       "itemText": "Item Class: Wands\nRarity: Rare\nTempest Conductor\nSiphoning Wand\n--------\nQuality: +23%\nSockets: S S\n--------\nItem Level: 82\n--------\n+5 to Level of all Lightning Spell Skills\n118% increased Spell Damage\nGain 30% of Damage as Extra Lightning Damage\n35% increased Cast Speed\n72% increased Critical Hit Chance for Spells\n39% increased Critical Spell Damage Bonus",
-      "sourceNote": "Mid-late zero-comp GG caster wand (~48-168 div at 250 ex per div): 6x T1 synergistic caster affixes on an over-quality Siphoning Wand."
+      "sourceNote": "Legacy pre-1.0 calibration fixture (uses pre-1.0 +5 Lightning Spell Skills and 35% Cast Speed; PoE2 1.0.0 caps Wands at +4 specific / +3 all Spell Gems as prefixes and 28-30% Cast Speed). Mid-late zero-comp GG caster wand (~48-168 div at 250 ex per div): 6x T1 synergistic caster affixes on an over-quality Siphoning Wand."
     }
   ]
 }

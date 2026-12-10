@@ -46,7 +46,7 @@ export interface InitResult {
   skipped: InitSkippedFile[];
 }
 
-const POE2_RULES_MD = `# Path of Exile 2 (1.0) Rules — exile-mcp
+export const POE2_RULES_MD = `# Path of Exile 2 (1.0) Rules — exile-mcp
 
 Use \`exile-mcp\` MCP tools or CLI commands as the single source of truth for PoE2 1.0 crafting math, waystone regexes, PoB2 audits, and mechanics.
 
@@ -55,9 +55,11 @@ Use \`exile-mcp\` MCP tools or CLI commands as the single source of truth for Po
 - **Energy Shield & Chaos**: Chaos hits deal **2x damage to ES** (do not bypass ES). Poison and Bleed DoT bypass ES, but **Chaos Inoculation (CI)** grants immunity to Chaos and Bleeding.
 - **Crafting tiers & orbs**: **T1 is the best tier**. PoE2 has NO Orb of Scouring, NO Orb of Alteration, NO Crafting Bench, NO Fossils, and NO Harvest Reforge.
 - **Tiered currency floors**: Greater Transmute/Aug = min mod lvl 44; Perfect Transmute/Aug = min lvl 70; Greater Regal/Chaos/Exalt = min lvl 35; Perfect Regal/Chaos/Exalt = min lvl 50.
-- **Fracturing & Omens**: Fracturing Orb requires a Rare item with 4+ explicit mods. Omens (Whittling, Sinistral/Dextral Exaltation, Greater Exaltation, Sinistral/Dextral Erasure, Crystallisation) replace metacrafts.
-- **Damage conversion & Quality**: Single-step conversion scales ONLY with the final damage type. +20% Quality is a local multiplicative (MORE) bonus.
-- **Support gems**: 1 copy per character across all skills (unless Gemling Legionnaire). Exposure is -30%. Core Atlas is 75 points. 10 classes / 27 ascendancies.
+- **Fracturing & Omens**: Fracturing Orb requires **4+ fracturable mods**; Desecrated mods **cannot** be Fractured and do **not** count toward the 4 (no 1-in-3 Desecrate trick). Omens (\`Whittling\`, \`Sinistral/Dextral Exaltation\`, \`Greater Exaltation\`, \`Sinistral/Dextral Erasure\`, \`Crystallisation\` which also applies to Alloys) replace metacrafts. Removed Ritual Omens (\`Omen of Chaotic Rarity\`, \`Quantity\`, \`Monsters\`, \`Effectiveness\`) are no longer obtainable.
+- **Spell Gem Levels (1.0.0 Prefix Flip & Caps)**: \`+Level of Spell Skills\` on Staves (\`+4\` all / \`+5\` specific), Wands (\`+3\` all / \`+4\` specific), and Foci (\`+1\` all) are **now Prefixes** (use \`Omen of Sinistral Exaltation\`, not Dextral), and spell/elemental damage prefixes are \`more\` damage.
+- **Damage conversion, Quality & Breach**: Single-step conversion scales ONLY with the final damage type. Item Quality is a local multiplicative (\`more\`) bonus with a **50%** hard cap (was 40%); \`Essence of the Breach\` adds \`+20% to Maximum Quality\` as a Fractured mod.
+- **Ailments, Crit, Jewels & Charms**: Bleed is **30% pre-mitigation Physical hit damage / 8s on Monsters**; Poison is **4s** (+ Necrotic Poison); Ignite is **5s**; Exposure is **-30%**; Withered is **5% increased Damage over Time taken**; Volatility is removed; max **6 Charm slots**. Weapon Crit is local \`% increased Critical Hit Chance\`; Gloves gained Crit Chance and lost Crit Damage Bonus; Jewels lost Crit Chance, Bleed/Poison on hit, Blind, Daze, and Incision.
+- **Classes, Shields, Supports & Atlas**: **10 classes / 27 ascendancies** (adding Duelist: Knight, Master at Arms; Shadow: Assassin, Infiltrator; Shields split into Tower Shields, Crest Shields, Targes). Support gems allow 1 copy per character across all skills (unless Gemling Legionnaire). Core Atlas is **75 points**; League Pinnacle Bosses grant **3 Atlas points** (Expedition unchanged).
 
 ## Player-Natural Glossary
 - Use short currency forms with amounts: \`12 div\`, \`340 ex\`, \`5 chaos\`, \`3 annuls\`.

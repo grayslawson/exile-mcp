@@ -224,9 +224,17 @@ describe("poolDiff & mod-pool validation", () => {
       extraClasses: {
         Traps: [{ id: "trap_1", name: "Trap Speed", weight: 500, ilvl: 75 }],
         Swords: [{ id: "sword_1", name: "Merciless", weight: 25, ilvl: 82 }],
+        "One Hand Swords": [{ id: "1h_sword_1", name: "Tempered", weight: 400, ilvl: 75 }],
+        "Two Hand Swords": [{ id: "2h_sword_1", name: "Tyrannical", weight: 250, ilvl: 82 }],
+        Daggers: [{ id: "dagger_1", name: "Spell Crit", weight: 400, ilvl: 75 }],
+        Spears: [{ id: "spear_1", name: "Impaling", weight: 400, ilvl: 75 }],
+        "Tower Shields": [{ id: "tower_1", name: "Stalwart", weight: 400, ilvl: 75 }],
+        "Crest Shields": [{ id: "crest_1", name: "Aegis", weight: 400, ilvl: 75 }],
+        Targes: [{ id: "targe_1", name: "Parrying", weight: 400, ilvl: 75 }],
       },
       extraBases: {
         "Conqueror's Blade": "Swords",
+        "Bladed Spear": "Spears",
       },
       overrideWandWeights: { t1: 600, t2: 500 },
     });

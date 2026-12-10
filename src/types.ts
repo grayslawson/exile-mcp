@@ -31,6 +31,7 @@ export interface ParsedPoe2Item {
   baseType: string;
   ilvl: number;
   quality: number;
+  catalystType?: string;
   sockets: number;
   corrupted: boolean;
   sanctified?: boolean;
@@ -52,12 +53,17 @@ export interface CraftOddsResult {
   lever: string;
   minModLevel: number;
   omen: string | null;
+  omens?: string[];
+  catalyst?: string | null;
+  catalystQuality?: number;
+  catalystMultiplier?: number;
   hitProbability: number;
   expectedAttempts: number | null;
   targetWeight: number;
   totalPoolWeight: number;
   eligibleTierCount: number;
   matchedTiers: Array<{ id: string; group: string; text: string; tier: number; ilvl: number; weight: number; side: AffixSide }>;
+  warnings?: string[];
   provenance: string;
 }
 
@@ -107,6 +113,10 @@ export interface CraftPrices {
   whittlingEx?: number;
   chaosEx?: number;
   greaterChaosEx?: number;
+  perfectChaosEx?: number;
+  catalysingEx?: number;
+  sinistralAnnulEx?: number;
+  dextralAnnulEx?: number;
   annulEx?: number;
   greaterEssenceEx?: number;
   perfectEssenceEx?: number;

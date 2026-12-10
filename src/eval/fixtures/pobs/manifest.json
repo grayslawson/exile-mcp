@@ -1,0 +1,242 @@
+{
+  "version": 1,
+  "builds": [
+    {
+      "id": "rakurimosa-blood-mage-bleed",
+      "file": "rakurimosa-blood-mage-bleed.pob",
+      "sourceUrl": "https://pobb.in/695z1eIwZgbu",
+      "title": "Rakurimosa Blood Mage Bleed (1H Spear + Kalandra's Touch + Weapon Swap)",
+      "className": "Witch",
+      "ascendancy": "Blood Mage",
+      "level": 100,
+      "mainSkill": "Shattering Spite",
+      "archetype": "bleed-dot-1h-spear",
+      "expectedTraits": {
+        "className": "Witch",
+        "ascendancy": "Blood Mage",
+        "level": 100,
+        "minDps": 2000000,
+        "dominantProfile": "bleed_dot",
+        "mainSkill": "Shattering Spite",
+        "hasJewels": true,
+        "minJewels": 10,
+        "emptyMainSlots": ["Weapon 2"],
+        "hasKalandrasTouch": true
+      },
+      "notes": "Endgame Blood Mage bleed spear build wielding 1H Atziri's Contempt (empty main Weapon 2), Sacred Flame in Weapon 2 Swap, Kalandra's Touch mirroring Grim Band Vitalic Ring, Headhunter, Morior Invictus, and 10 socketed jewels."
+    },
+    {
+      "id": "chronomancer-spark-weapon-swap",
+      "file": "chronomancer-spark-weapon-swap.pob",
+      "title": "Chronomancer Spark Runic Ward Stacker (Weapon Swap + Headhunter)",
+      "className": "Sorceress",
+      "ascendancy": "Chronomancer",
+      "level": 92,
+      "mainSkill": "Spark",
+      "archetype": "weapon-swap-spell-ward",
+      "expectedTraits": {
+        "className": "Sorceress",
+        "ascendancy": "Chronomancer",
+        "level": 92,
+        "minDps": 50000,
+        "dominantProfile": "hit",
+        "mainSkill": "Spark",
+        "hasJewels": true,
+        "minJewels": 4
+      },
+      "notes": "Chronomancer Spark Runic Ward stacker with active weapon swap items (Rattling Sceptre + Crest of Ardura) and Headhunter."
+    },
+    {
+      "id": "deadeye-lightning-arrow",
+      "file": "deadeye-lightning-arrow.pob",
+      "title": "Deadeye Lightning Arrow (Bow Evasion/ES)",
+      "className": "Ranger",
+      "ascendancy": "Deadeye",
+      "level": 96,
+      "mainSkill": "Lightning Arrow",
+      "archetype": "bow-evasion-hit",
+      "expectedTraits": {
+        "className": "Ranger",
+        "ascendancy": "Deadeye",
+        "level": 96,
+        "minDps": 50000,
+        "dominantProfile": "hit",
+        "mainSkill": "Lightning Arrow",
+        "hasJewels": true,
+        "minJewels": 3
+      },
+      "notes": "Evasion/ES Deadeye using Pandemonium Mark Gemini Bow (+4 Attack Skills, fractured Phys/Acc), Kamasan Tiara, and Primed Quiver."
+    },
+    {
+      "id": "infernalist-raging-spirits-ci",
+      "file": "infernalist-raging-spirits-ci.pob",
+      "title": "Infernalist Raging Spirits CI (526 Spirit Minion Endgame)",
+      "className": "Witch",
+      "ascendancy": "Infernalist",
+      "level": 100,
+      "mainSkill": "Raging Spirits",
+      "archetype": "minion-spirit-ci",
+      "expectedTraits": {
+        "className": "Witch",
+        "ascendancy": "Infernalist",
+        "level": 100,
+        "minDps": 1500000,
+        "dominantProfile": "hit",
+        "mainSkill": "Raging Spirits",
+        "hasJewels": true,
+        "minJewels": 5
+      },
+      "notes": "Chaos Inoculation minion Infernalist (1 Life, 4101 ES, 526 Spirit) using FullDPS for overlapping Raging Spirits and Skeletal Arsonists."
+    },
+    {
+      "id": "monk-hollow-form-quarterstaff",
+      "file": "monk-hollow-form-quarterstaff.pob",
+      "title": "Monk Martial Artist Hollow Form Quarterstaff",
+      "className": "Monk",
+      "ascendancy": "Martial Artist",
+      "level": 84,
+      "mainSkill": "Hollow Form",
+      "archetype": "monk-quarterstaff",
+      "expectedTraits": {
+        "className": "Monk",
+        "ascendancy": "Martial Artist",
+        "level": 84,
+        "minDps": 1000,
+        "dominantProfile": "hit",
+        "mainSkill": "Hollow Form",
+        "hasJewels": true,
+        "minJewels": 1
+      },
+      "notes": "Level 84 Monk Martial Artist using Miracle Spire Guardian Quarterstaff (+3 Attack Skills) and Evasion gear; unconfigured PoB DPS."
+    },
+    {
+      "id": "pathfinder-poisonburst-bow",
+      "file": "pathfinder-poisonburst-bow.pob",
+      "sourceUrl": "https://poe.ninja/poe2/pob/raw/profile/code/caodang001-2690/standard/Cacalier",
+      "title": "Pathfinder Poisonburst Arrow (Poison DoT + Buckler)",
+      "className": "Ranger",
+      "ascendancy": "Pathfinder",
+      "level": 92,
+      "mainSkill": "Poisonburst Arrow",
+      "archetype": "poison-dot-bow",
+      "expectedTraits": {
+        "className": "Ranger",
+        "ascendancy": "Pathfinder",
+        "level": 92,
+        "minDps": 30000,
+        "dominantProfile": "poison_dot",
+        "mainSkill": "Poisonburst Arrow",
+        "hasJewels": true,
+        "minJewels": 8
+      },
+      "notes": "Poison DoT Pathfinder with Voltaxic Rift, Calgyra's Arc Ornate Buckler, Astramentis, and 8 socketed jewels."
+    },
+    {
+      "id": "smith-perfect-strike-armour",
+      "file": "smith-perfect-strike-armour.pob",
+      "title": "Smith of Kitava Perfect Strike (Armour + 90% Ele Res)",
+      "className": "Warrior",
+      "ascendancy": "Smith of Kitava",
+      "level": 94,
+      "mainSkill": "Perfect Strike",
+      "archetype": "2h-melee-armour",
+      "expectedTraits": {
+        "className": "Warrior",
+        "ascendancy": "Smith of Kitava",
+        "level": 94,
+        "minDps": 1000000,
+        "dominantProfile": "hit",
+        "mainSkill": "Perfect Strike",
+        "hasJewels": true,
+        "minJewels": 4
+      },
+      "notes": "Armour-stacking Smith of Kitava Warrior at 90/90/90 elemental resistances and 4360 Life, with on-kill config conditions enabled."
+    },
+    {
+      "id": "smith-shield-wall-inflated",
+      "file": "smith-shield-wall-inflated.pob",
+      "title": "Smith of Kitava Shield Wall (Inflated Custom Config + 676767 Rage)",
+      "className": "Warrior",
+      "ascendancy": "Smith of Kitava",
+      "level": 97,
+      "mainSkill": "Shield Wall",
+      "archetype": "inflated-pob-config",
+      "expectedTraits": {
+        "className": "Warrior",
+        "ascendancy": "Smith of Kitava",
+        "level": 97,
+        "minDps": 4000000,
+        "dominantProfile": "hit",
+        "mainSkill": "Shield Wall",
+        "hasJewels": true,
+        "minJewels": 5
+      },
+      "notes": "Endgame Shield Wall build containing inflated PoB customMods (+10000000% crit chance, 140% more damage) and multiplierRage=676767."
+    },
+    {
+      "id": "stormweaver-ci-orb-of-storms",
+      "file": "stormweaver-ci-orb-of-storms.pob",
+      "title": "Stormweaver CI Orb of Storms (ES/CI Spell Endgame)",
+      "className": "Sorceress",
+      "ascendancy": "Stormweaver",
+      "level": 100,
+      "mainSkill": "Orb of Storms",
+      "archetype": "es-ci-spell",
+      "expectedTraits": {
+        "className": "Sorceress",
+        "ascendancy": "Stormweaver",
+        "level": 100,
+        "minDps": 3000000,
+        "dominantProfile": "hit",
+        "mainSkill": "Orb of Storms",
+        "hasJewels": true,
+        "minJewels": 1
+      },
+      "notes": "Chaos Inoculation Stormweaver (1 Life, 7906 ES) with multi-tier progression item sets in PoB."
+    },
+    {
+      "id": "tactician-bone-blast-starter",
+      "file": "tactician-bone-blast-starter.pob",
+      "title": "Tactician Bone Blast Leveling Starter (Level 24, Empty Gear Slots)",
+      "className": "Mercenary",
+      "ascendancy": "Tactician",
+      "level": 24,
+      "mainSkill": "Bone Blast",
+      "archetype": "league-starter-low-level",
+      "expectedTraits": {
+        "className": "Mercenary",
+        "ascendancy": "Tactician",
+        "level": 24,
+        "minDps": 100,
+        "maxDps": 5000,
+        "dominantProfile": "hit",
+        "mainSkill": "Bone Blast",
+        "hasJewels": false,
+        "emptyMainSlots": ["Helmet", "Body Armour", "Boots"]
+      },
+      "notes": "Low-level campaign starter (Level 24, negative resistances, empty armour slots, no PlayerStat precomputation in XML)."
+    },
+    {
+      "id": "witchhunter-galvanic-crossbow",
+      "file": "witchhunter-galvanic-crossbow.pob",
+      "sourceUrl": "https://pobb.in/pob/R1yTqoFeed_l",
+      "title": "Witchhunter Galvanic Shards Crossbow (Weapon Swap 2 Primary)",
+      "className": "Mercenary",
+      "ascendancy": "Witchhunter",
+      "level": 97,
+      "mainSkill": "Galvanic Shards",
+      "archetype": "crossbow-evasion-es",
+      "expectedTraits": {
+        "className": "Mercenary",
+        "ascendancy": "Witchhunter",
+        "level": 97,
+        "minDps": 1000000,
+        "dominantProfile": "hit",
+        "mainSkill": "Galvanic Shards",
+        "hasJewels": true,
+        "minJewels": 5
+      },
+      "notes": "Level 97 Witchhunter using Desolate Crossbow in Weapon 1 Swap (useSecondWeaponSet=true) and Headhunter, with no PlayerStat tags in XML."
+    }
+  ]
+}

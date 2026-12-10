@@ -277,6 +277,50 @@ export function validateModPoolPack(pack: BundledModPoolPack): ModPoolValidation
     );
   }
 
+  // 5. PoE2 1.0.0 class and renamed-base coverage reporting
+  const sourceVersion = pack?.sourceVersion?.trim() ?? "";
+  const is100Pack = sourceVersion.startsWith("1.");
+  const coverageSink = is100Pack ? errors : warnings;
+  const hasNonEmptyClass = (cls: string): boolean => {
+    const spec = classes[cls];
+    return Boolean(spec && Array.isArray(spec.tiers) && spec.tiers.length > 0);
+  };
+
+  const single100Classes = ["One Hand Swords", "Two Hand Swords", "Daggers", "Traps", "Spears"] as const;
+  for (const cls of single100Classes) {
+    if (!hasNonEmptyClass(cls)) {
+      coverageSink.push(
+        is100Pack
+          ? `Missing PoE2 1.0.0 item class coverage "${cls}" in sourceVersion "${sourceVersion}".`
+          : `Pre-1.0 pack (${sourceVersion || "unknown"}): missing PoE2 1.0.0 item class "${cls}" (expected on Dec 11 cutover).`,
+      );
+    }
+  }
+
+  const shieldSplitGroups: Array<{ label: string; keys: string[] }> = [
+    { label: "Tower Shields / Shields (STR)", keys: ["Tower Shields", "Shields (STR)"] },
+    { label: "Crest Shields / Shields (STR/INT)", keys: ["Crest Shields", "Shields (STR/INT)"] },
+    { label: "Targes / Shields (STR/DEX)", keys: ["Targes", "Shields (STR/DEX)"] },
+  ];
+  for (const group of shieldSplitGroups) {
+    if (!group.keys.some(hasNonEmptyClass)) {
+      coverageSink.push(
+        is100Pack
+          ? `Missing PoE2 1.0.0 shield class coverage "${group.label}" in sourceVersion "${sourceVersion}".`
+          : `Pre-1.0 pack (${sourceVersion || "unknown"}): missing PoE2 1.0.0 shield class "${group.label}".`,
+      );
+    }
+  }
+
+  const bladedSpearTarget = baseClassByName["Bladed Spear"];
+  if (!bladedSpearTarget || !hasNonEmptyClass(bladedSpearTarget)) {
+    coverageSink.push(
+      is100Pack
+        ? `Missing PoE2 1.0.0 renamed base "Bladed Spear" in baseClassByName for sourceVersion "${sourceVersion}".`
+        : `Pre-1.0 pack (${sourceVersion || "unknown"}): base "Bladed Spear" is missing from baseClassByName (legacy "Sword Spear" alias active).`,
+    );
+  }
+
   return {
     ok: errors.length === 0,
     errors,

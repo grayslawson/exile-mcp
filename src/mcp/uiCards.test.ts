@@ -159,7 +159,7 @@ describe("MCP Apps UI Cards (uiCards.ts)", () => {
     expect(card.kind).toBe("pob_audit");
     expect(card.title).toBe("PoB2 Audit: Stormweaver (Lv 92)");
     expect(card.badges.some((b) => b.label === "2 Inflation Flags" && b.tone === "critical")).toBe(true);
-    expect(card.stats.some((s) => s.label === "Dewatered DPS" && s.value === "1.20M")).toBe(true);
+    expect(card.stats.some((s) => s.label === "Heuristic Boss Est. DPS" && s.value === "1.20M")).toBe(true);
     expect(card.stats.some((s) => s.label === "Raw DPS" && s.value === "2.00M")).toBe(true);
     expect(card.stats.some((s) => s.label === "Inflation Ratio" && s.value === "1.67x")).toBe(true);
     expect(card.stats.some((s) => s.label === "Effective HP (EHP)" && s.value === "42.5k")).toBe(true);
@@ -167,6 +167,52 @@ describe("MCP Apps UI Cards (uiCards.ts)", () => {
     expect(card.steps?.[0]?.title).toContain("Low Chaos Resistance");
     expect(card.warnings).toHaveLength(2);
     expect(card.warnings?.[0]).toContain("boss_not_set");
+  });
+
+  it("buildPobAuditCard surfaces 1.0.0 migration_notes in warnings without duplicating flags", () => {
+    const card = buildPobAuditCard({
+      build: { className: "Shadow", ascendancy: "Assassin", level: 94, mainSkill: "Viper Strike" },
+      stats: { dps: 1_000_000, dewatered_dps: 950_000, ehp: 30_000 },
+      inflation_flags: [
+        {
+          flag: "removed_volatility_1_0",
+          severity: "medium",
+          reason: "PoE2 1.0.0 migration: Volatility was removed in 1.0.0.",
+          dps_discount_pct: 5,
+        },
+      ],
+      migration_notes: [
+        {
+          flag: "removed_volatility_1_0",
+          severity: "medium",
+          reason: "PoE2 1.0.0 migration: Volatility was removed in 1.0.0.",
+        },
+        {
+          flag: "removed_catharsis_1_0",
+          severity: "low",
+          reason: "PoE2 1.0.0 migration: Catharsis support can no longer be obtained.",
+        },
+        {
+          flag: "removed_vision_rune_1_0",
+          severity: "low",
+          reason: "PoE2 1.0.0 migration: Vision Runes can no longer be obtained.",
+        },
+        {
+          flag: "charm_slot_cap_1_0",
+          severity: "low",
+          reason: "PoB lists 7 Charm slots; PoE2 1.0.0 raises the maximum to 6 Charm slots.",
+        },
+      ],
+      bottlenecks: [],
+      verdict: "Found 0 priority bottlenecks.",
+    });
+
+    expect(card.warnings).toHaveLength(4);
+    expect(card.warnings?.filter((w) => w.includes("removed_volatility_1_0"))).toHaveLength(1);
+    expect(card.warnings?.some((w) => w.includes("removed_catharsis_1_0") && w.includes("Catharsis"))).toBe(true);
+    expect(card.warnings?.some((w) => w.includes("removed_vision_rune_1_0") && w.includes("Vision Runes"))).toBe(true);
+    expect(card.warnings?.some((w) => w.includes("charm_slot_cap_1_0") && w.includes("6 Charm slots"))).toBe(true);
+    expect(checkPoe2Copy(JSON.stringify(card)).ok).toBe(true);
   });
 
   it("buildCommanderPlanCard builds recommendation badge, Net EV, Offline Success %, and hazard warnings", () => {
@@ -200,6 +246,23 @@ describe("MCP Apps UI Cards (uiCards.ts)", () => {
     });
     expect(manualCard.badges.some((b) => b.label === "RUN_MANUALLY" && b.tone === "warning")).toBe(true);
     expect(manualCard.warnings?.some((w) => w.includes("wipeout risk"))).toBe(true);
+
+    const provisionalCard = buildCommanderPlanCard({
+      patch: "1.0.0",
+      provenance: "provisional_pre_launch_heuristic",
+      caveat:
+        "PoE2 1.0.0 patch notes confirm real-time Atlas Commanders clearing queued Waystones with recruited troops, while exact loot multiplier (78% baseline heuristic), success curve, and maps-per-hour clear rates are provisional pre-launch estimates until live 1.0.0 launch telemetry lands.",
+      recommendation: "DISPATCH_OFFLINE",
+      estimatedSuccessRate: 0.89,
+      expectedReturnExPerMap: 24.5,
+      expectedNetProfitExPerMap: 16.5,
+      expectedOfflineProfitEx: 594,
+      riskTier: "low",
+      rationale: ["Positive offline ROI (+16.5 ex/map at 89% success)."],
+    });
+    expect(provisionalCard.badges.some((b) => b.label === "Provisional Heuristic")).toBe(true);
+    expect(provisionalCard.warnings?.some((w) => /provisional pre-launch estimates/i.test(w))).toBe(true);
+    expect(checkPoe2Copy(JSON.stringify(provisionalCard)).ok).toBe(true);
   });
 
   it("buildWaystoneRegexCard builds compiled regex, copy action, char count, and 0-FP verification badge", () => {
@@ -490,6 +553,30 @@ describe("MCP 2026-07-28 Interactive Elicitation (elicitation.ts)", () => {
           divineInExalted: 120,
           recommendedStartPrice: "30 div",
           metaDemandMultiplier: 1.2,
+        }),
+      ),
+      JSON.stringify(
+        buildPobAuditCard({
+          build: { className: "Duelist", ascendancy: "Knight", level: 90, mainSkill: "Cyclone" },
+          stats: { dps: 500_000, dewatered_dps: 450_000, ehp: 35_000 },
+          migration_notes: [
+            {
+              flag: "removed_vision_rune_1_0",
+              severity: "low",
+              reason: "PoE2 1.0.0 migration: Vision Runes can no longer be obtained.",
+            },
+          ],
+        }),
+      ),
+      JSON.stringify(
+        buildCommanderPlanCard({
+          provenance: "provisional_pre_launch_heuristic",
+          caveat: "Exact Commander loot multiplier and clear rates are provisional pre-launch estimates.",
+          recommendation: "DISPATCH_OFFLINE",
+          estimatedSuccessRate: 0.85,
+          expectedNetProfitExPerMap: 12,
+          expectedOfflineProfitEx: 432,
+          riskTier: "low",
         }),
       ),
       JSON.stringify(buildMissingParamElicitation("poe2_craft_plan", {})),

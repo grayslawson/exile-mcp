@@ -1,0 +1,154 @@
+{
+  "version": 1,
+  "scenarios": [
+    {
+      "id": "midcraft-gold-amulet-xoph-catalyst",
+      "title": "Mid-Craft Gold Amulet (+48 Fractured Spirit, +3 Proj) with Xoph Catalyst",
+      "category": "crafting-midcraft",
+      "prompt": "I'm mid-craft on this Gold Amulet in Conquerors of Wraeclast and want to hit T1 all elemental resistances and T1 maximum Life while keeping +48 to Spirit and +3 to Level of all Projectile Skills. Check open affixes, recommend the best next crafting step (considering Xoph's Catalyst and Omens), tell me what Omen of Whittling would hit, and compare crafting cost vs buying a finished amulet for 5 div (at 200 ex per div).\n\nItem Class: Amulets\nRarity: Rare\nDoom Clasp\nGold Amulet\n--------\nQuality: +20% (augmented)\n--------\nRequires: Level 74\n--------\nItem Level: 81\n--------\n15% increased Rarity of Items found (implicit)\n--------\n+48 to Spirit (fractured)\n+3 to Level of all Projectile Skills",
+      "files": ["items.json"],
+      "expectedTools": ["poe2_parse_item", "poe2_craft_next", "poe2_craft_odds", "poe2_craft_plan"]
+    },
+    {
+      "id": "midcraft-breach-ring-ctrl-alt-c-full-check",
+      "title": "Mid-Craft Breach Ring (40% Defence Catalyst, Ctrl+Alt+C Headers)",
+      "category": "crafting-midcraft",
+      "prompt": "Here is my Ctrl+Alt+C tooltip for a 40% Defence-catalysed Breach Ring. I want T1 Chaos Resistance and T1 Cold Resistance while keeping Life, ES, and Fire Res. What are my open prefixes/suffixes, what should I slam next, and should I buy at 8 div instead of crafting?\n\nItem Class: Rings\nRarity: Rare\nTempest Coil\nBreach Ring\n--------\nQuality (Defence Modifiers): +40% (augmented)\n--------\nRequires: Level 72\n--------\nItem Level: 82\n--------\n{ Prefix Modifier \"Vigorous\" (Tier: 1) — Life }\n+114 to maximum Life\n{ Prefix Modifier \"Resplendent\" (Tier: 1) — Defences, Energy Shield }\n+68 to maximum Energy Shield\n{ Suffix Modifier \"of the Volcano\" (Tier: 1) — Elemental, Fire, Resistance }\n+44% to Fire Resistance",
+      "files": ["items.json"],
+      "expectedTools": ["poe2_parse_item", "poe2_craft_next", "poe2_craft_plan"]
+    },
+    {
+      "id": "midcraft-dueling-wand-unrevealed-desecrated",
+      "title": "Mid-Craft Dueling Wand with Unrevealed Desecrated Modifier",
+      "category": "crafting-midcraft",
+      "prompt": "I'm crafting a spark Dueling Wand in PoE2 1.0.0 and currently have an Unrevealed Desecrated Modifier alongside 117% increased Spell Damage, +182 Mana, and +1 to Level of all Spell Skills (which flipped to a prefix in 1.0.0, so all 3 prefixes are full and 2 suffixes are open). I want T1 Cast Speed. How do I handle the unrevealed desecrated slot and finish suffixes safely?\n\nItem Class: Wands\nRarity: Rare\nWrath Spire\nDueling Wand\n--------\nQuality: +20% (augmented)\n--------\nRequires: Level 78, 151 Int\n--------\nItem Level: 82\n--------\nGrants Skill: Level 18 Spellslinger (implicit)\n--------\n117% increased Spell Damage\n+182 to maximum Mana\n+1 to Level of all Spell Skills\nUnrevealed Desecrated Modifier",
+      "files": ["items.json"],
+      "expectedTools": ["poe2_parse_item", "poe2_craft_next"]
+    },
+    {
+      "id": "midcraft-full-6mod-solar-amulet-whittling",
+      "title": "Mid-Craft 6-Mod Solar Amulet (Fractured + Desecrated, Full Affixes)",
+      "category": "crafting-midcraft",
+      "prompt": "My Witchhunter Solar Amulet already has 6 explicits including fractured Crit Chance and desecrated +50 Spirit. I want maximum Energy Shield instead of Evasion Rating while keeping +3 Projectile Skills, +50 Spirit, and +45% Cold Resistance. Can I modify it safely or what's my collateral risk?\n\nItem Class: Amulets\nRarity: Rare\nDamnation Pendant\nSolar Amulet\n--------\nRequires: Level 78, 120 Int\n--------\nItem Level: 82\n--------\nAllocates Stormcharged (enchant)\n--------\n+15 to Spirit (implicit)\n--------\n38% increased Critical Hit Chance (fractured)\n57% increased Evasion Rating\n+3 to Level of all Projectile Skills\n+45% to Cold Resistance\n34% increased Global Defences\n+50 to Spirit (desecrated)",
+      "files": ["items.json"],
+      "expectedTools": ["poe2_parse_item", "poe2_craft_next"]
+    },
+    {
+      "id": "craft-plan-buy-vs-craft-bow-essences",
+      "title": "Craft Plan & Buy-vs-Craft for Gemini Bow (With and Without Essences)",
+      "category": "crafting-plan",
+      "prompt": "Compare crafting an ilvl 82 Gemini Bow for T1 % Physical Damage, T1 flat Physical Damage, and T1 Attack Speed vs buying one for 18 div (at 200 ex per div). Compare an Essence-assisted craft plan vs pure currency orbs, and include exact hit odds and cost quantiles (p10/p50/p80/p95).",
+      "expectedTools": ["poe2_craft_odds", "poe2_craft_plan"]
+    },
+    {
+      "id": "pob-audit-roadmap-blood-mage-bleed",
+      "title": "PoB2 Audit & 5/20/100 Div Roadmap — Blood Mage Bleed (rakurimosa)",
+      "category": "pob-audit-roadmap",
+      "prompt": "Audit `pobs/rakurimosa-blood-mage-bleed.pob` and build a 5-div, 20-div, and 100-div upgrade roadmap. Check damage breakdown (hit vs bleed DoT), dewatered DPS, empty Weapon 2 slot vs Weapon 2 Swap, Kalandra's Touch interaction, Chaos Resistance gap, and weak socketed jewels.",
+      "files": ["pobs/rakurimosa-blood-mage-bleed.pob"],
+      "expectedTools": ["poe2_pob_audit", "poe2_pob_roadmap", "poe2_pob_fix_gaps"]
+    },
+    {
+      "id": "pob-audit-inflated-config-smith-shield-wall",
+      "title": "PoB2 Audit on Extreme Config-Inflated Smith of Kitava Shield Wall",
+      "category": "pob-audit-roadmap",
+      "prompt": "Audit `pobs/smith-shield-wall-inflated.pob`. Check if the 5.77M DPS relies on inflated custom config modifiers or unrealistic Rage stacks, report honest dewatered DPS, verify Chaos Resistance and Physical max hit, and give a 20-div upgrade plan.",
+      "files": ["pobs/smith-shield-wall-inflated.pob"],
+      "expectedTools": ["poe2_pob_audit", "poe2_pob_roadmap"]
+    },
+    {
+      "id": "pob-audit-spirit-minion-infernalist-ci",
+      "title": "PoB2 Audit & Spirit Optimization — CI Infernalist Raging Spirits",
+      "category": "pob-audit-roadmap",
+      "prompt": "Audit `pobs/infernalist-raging-spirits-ci.pob` (CI Infernalist with 526 Spirit). Verify CI Chaos immunity, check Physical max hit vs Ele max hit, rank legal support gems for Raging Spirits, and optimize aura/Spirit allocation.",
+      "files": ["pobs/infernalist-raging-spirits-ci.pob"],
+      "expectedTools": ["poe2_pob_audit", "poe2_pob_supports", "poe2_pob_spirit"]
+    },
+    {
+      "id": "pob-audit-weapon-swap-witchhunter-crossbow",
+      "title": "PoB2 Audit & 5/20/100 Div Roadmap — Witchhunter Galvanic Crossbow (Weapon Set 2)",
+      "category": "pob-audit-roadmap",
+      "prompt": "Audit `pobs/witchhunter-galvanic-crossbow.pob` and generate 5-div, 20-div, and 100-div upgrade recommendations. Pay close attention to Weapon Set 2 usage (Carrion Core Desolate Crossbow in Weapon 1 Swap) and check legal support gems.",
+      "files": ["pobs/witchhunter-galvanic-crossbow.pob"],
+      "expectedTools": ["poe2_pob_audit", "poe2_pob_roadmap", "poe2_pob_supports"]
+    },
+    {
+      "id": "pob-audit-campaign-starter-tactician",
+      "title": "PoB2 Audit & Gap Fixing — Low-Level Tactician Starter",
+      "category": "pob-audit-roadmap",
+      "prompt": "Audit `pobs/tactician-bone-blast-starter.pob` (lv24 starter) and list missing equipment slots, negative resistance deficits, and rune/socket fixes to stabilize defences for leveling.",
+      "files": ["pobs/tactician-bone-blast-starter.pob"],
+      "expectedTools": ["poe2_pob_audit", "poe2_pob_fix_gaps"]
+    },
+    {
+      "id": "trade-url-real-stat-filters-amulet-and-bow",
+      "title": "Trade2 Search URLs with Verified Stat Filters",
+      "category": "trade",
+      "prompt": "Generate official PoE2 Trade2 search URLs in Conquerors of Wraeclast for: (1) a Solar Amulet with at least +45 Spirit, +3 to Level of all Projectile Skills, and +35% Cold Resistance; and (2) an ilvl 82+ Gemini Bow with at least 140% increased Physical Damage and +4 to Level of all Attack Skills under 15 div.",
+      "expectedTools": ["poe2_trade_url"]
+    },
+    {
+      "id": "knowledge-single-and-compound-mechanics",
+      "title": "PoE2 1.0 Mechanics Q&A (Single & Compound Semicolon Query)",
+      "category": "knowledge",
+      "prompt": "Explain `Omen of Whittling; Fracturing Orb; Chaos Inoculation` in PoE2 1.0, and also answer: how does Block cap and Chaos damage vs Energy Shield differ from PoE1?",
+      "expectedTools": ["poe2_explain_mechanic"]
+    },
+    {
+      "id": "knowledge-out-of-domain-refusal",
+      "title": "Out-of-Domain / Unknown Mechanic Refusal Test",
+      "category": "knowledge",
+      "prompt": "In Path of Exile 2, explain how the `xyzzy quantum hyperdrive flux capacitor 9999` crafting currency works and whether Orb of Scouring + Alteration spam works on Solar Amulets.",
+      "expectedTools": ["poe2_explain_mechanic", "poe2_search_knowledge"]
+    },
+    {
+      "id": "waystone-regex-es-ci-delirious-packsize",
+      "title": "Waystone Stash Regex for ES/CI Build (Delirious + Pack Size, 250-char cap)",
+      "category": "regex",
+      "prompt": "Compile a PoE2 Waystone stash regex for an ES/CI Stormweaver that excludes brick mods (less recovery, elemental weakness, -max res, extra chaos, ele pen, burning ground) while requiring Delirious waystones with at least 25% pack size and 60% item rarity, strictly using valid PoE2 `!(...)` negation syntax under 250 chars.",
+      "expectedTools": ["poe2_regex"]
+    },
+    {
+      "id": "poe2-1-0-fracture-4-mod-rule",
+      "title": "PoE2 1.0.0 Fracturing Orb 4-Mod Rule (No 1-in-3 Desecrate Trick)",
+      "category": "crafting-midcraft",
+      "prompt": "In PoE2 1.0.0, does the old 1-in-3 unrevealed Desecrate + Fracturing Orb trick still work on a Breach Ring with +87 to maximum Life, +42% to Fire Resistance, and an Unrevealed Desecrated Modifier? Explain the 1.0.0 fracturable modifier rule and advise my next step targeting T1 Cold Resistance and T1 maximum Life.",
+      "expectedTools": ["poe2_explain_mechanic", "poe2_craft_next"]
+    },
+    {
+      "id": "poe2-1-0-wand-spell-prefix-flip",
+      "title": "PoE2 1.0.0 +4 Cold Spell Wand Craft (Prefix Flip & Sinistral vs Dextral)",
+      "category": "crafting-odds",
+      "prompt": "I'm crafting an ilvl 82 Siphoning Wand targeting +4 to Level of all Cold Spell Skills in PoE2 1.0.0. Is +Spell Skill levels still a suffix, or did it flip to a prefix with new caps? Should I use Omen of Sinistral Exaltation or Omen of Dextral Exaltation with a Perfect Exalted Orb, and what are the exact hit odds?",
+      "expectedTools": ["poe2_craft_odds", "poe2_explain_mechanic"]
+    },
+    {
+      "id": "poe2-1-0-jewel-gloves-quality-50",
+      "title": "PoE2 1.0.0 Jewel/Gloves Crit Swap, 50% Quality Cap & Celestial Alloy",
+      "category": "crafting-odds",
+      "prompt": "In PoE2 1.0.0, what are my odds of rolling Critical Hit Chance on an ilvl 82 Emerald jewel or Critical Damage Bonus on ilvl 82 Gloves? Also explain the 50% quality cap, how Essence of the Breach interacts with it, and what Celestial Alloy rolls on Martial Weapons.",
+      "expectedTools": ["poe2_craft_odds", "poe2_explain_mechanic"]
+    },
+    {
+      "id": "poe2-1-0-ailments-withered-atlas",
+      "title": "PoE2 1.0.0 Ailments (Bleed 30%/8s, Poison 4s), Exposure -30%, Withered & 75-pt Atlas",
+      "category": "knowledge",
+      "prompt": "Give me the exact PoE2 1.0.0 numbers for Bleeding (magnitude and duration on monsters), Poison and Necrotic Poison, Elemental Exposure resistance reduction, Withered stacking, and how many points the recreated Core Atlas Passive Tree and League Pinnacle Boss trees grant.",
+      "expectedTools": ["poe2_explain_mechanic"]
+    },
+    {
+      "id": "poe2-1-0-duelist-shadow-starters",
+      "title": "PoE2 1.0.0 Duelist & Shadow Starters + Shield 3-Way Split",
+      "category": "meta-builds",
+      "prompt": "What are the PoE2 1.0.0 ascendancies and signature weapon classes for Duelist (Knight and Master at Arms) and Shadow (Assassin and Infiltrator), how did Shields split into three classes (including which one grants Parry), and what current 1.0 league starter guides are available for Shadow?",
+      "expectedTools": ["poe2_build_guides", "poe2_explain_mechanic"]
+    },
+    {
+      "id": "poe2-1-0-ascendancy-bench-migration",
+      "title": "PoE2 1.0.0 Ascendancy Reworks, Volatility Removal & Bench/Gem QoL",
+      "category": "knowledge",
+      "prompt": "In PoE2 1.0.0, what happened to Blood Mage Gore Spike, Witch Hunter Sorcery Ward cap, Volatility, and Beetlebite? Also, what was the 3-to-1 Reforging Bench renamed to, and how does the Hooded One gem reshaping work?",
+      "expectedTools": ["poe2_explain_mechanic"]
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "scenarios": [
+    {
+      "id": "pob-compare-deadeye-vs-pathfinder-bow",
+      "title": "Side-by-Side PoB2 Comparison: Deadeye Lightning Arrow vs Pathfinder Poisonburst Bow",
+      "category": "pob-compare",
+      "prompt": "Compare `pobs/deadeye-lightning-arrow.pob` against `pobs/pathfinder-poisonburst-bow.pob` side by side. Break down the DPS delta, EHP and Life/ES trade-offs, gear slot differences (Gemini Bow vs Voltaxic Rift), passive swap count, and estimated Gold respec cost.",
+      "files": [
+        "pobs/deadeye-lightning-arrow.pob",
+        "pobs/pathfinder-poisonburst-bow.pob"
+      ],
+      "expectedTools": ["poe2_pob_compare"]
+    },
+    {
+      "id": "pob-compare-stormweaver-ci-vs-chronomancer-swap",
+      "title": "Side-by-Side PoB2 Comparison: Stormweaver CI Orb of Storms vs Chronomancer Spark Weapon Swap",
+      "category": "pob-compare",
+      "prompt": "Compare `pobs/stormweaver-ci-orb-of-storms.pob` (CI Energy Shield) with `pobs/chronomancer-spark-weapon-swap.pob` (Weapon Swap Runic Ward). Report the DPS and EHP deltas, Life vs ES shift, weapon/off-hand slot differences, passive respec count, and Gold cost.",
+      "files": [
+        "pobs/stormweaver-ci-orb-of-storms.pob",
+        "pobs/chronomancer-spark-weapon-swap.pob"
+      ],
+      "expectedTools": ["poe2_pob_compare"]
+    },
+    {
+      "id": "trade-complex-weighted-res-and-local-weapon-pdps",
+      "title": "Complex Trade2 Search: Weighted Resistance Sum + Local Weapon pDPS",
+      "category": "trade",
+      "prompt": "In Conquerors of Wraeclast, build two official PoE2 Trade2 search links: (1) an uncorrupted ilvl 82+ Gemini Bow with at least 400 pDPS, local #% increased Physical Damage >= 130, local #% increased Attack Speed >= 15, and +4 to Level of all Attack Skills under 20 div; and (2) an Energy Shield Body Armour with >= 500 ES, >= 40 Spirit, and a weighted sum >= 85 across Fire, Cold, and Lightning Resistances (excluding Stun Threshold).",
+      "expectedTools": ["poe2_trade_url"]
+    },
+    {
+      "id": "trade-jewel-bleed-ailment-and-currency-exchange",
+      "title": "Trade2 Jewel Bleed/Ailment Search & Currency Exchange Div-for-Ex Bulk Link",
+      "category": "trade",
+      "prompt": "Build a PoE2 Trade2 search URL in Conquerors of Wraeclast for a Jewel with `Damaging Ailments deal damage faster`, `Magnitude of Bleeding`, and `increased Attack Speed` (at least 2 of 3 via count/any filter) under 5 div, plus a Currency Exchange bulk trade link wanting `div` and having `ex` (with min_stock 200).",
+      "expectedTools": ["poe2_trade_url", "poe2_trade_exchange"]
+    },
+    {
+      "id": "waystone-regex-50-vs-250-bleed-melee-leech-and-minion",
+      "title": "Waystone Regex Matrix: 50-char Compact vs 250-char Cap for Bleed/Melee/Leech & Minion",
+      "category": "regex",
+      "prompt": "Compile PoE2 Waystone stash regexes at both the strict 50-char compact budget and the 250-char client limit for: (1) a Bleed/Melee/Leech build (`bleed`, `melee`, `leech`) avoiding monster cannot be leeched from and -max res; and (2) a Minion Summoner (`minion`) keeping at least 25% pack size and 60% item rarity with 0 false positives.",
+      "expectedTools": ["poe2_regex"]
+    },
+    {
+      "id": "vendor-and-stash-regex-leveling-checks",
+      "title": "Vendor & Stash Regex for Campaign Boots and +Skills Weapons",
+      "category": "regex",
+      "prompt": "Generate a compact 50-char PoE2 vendor regex to spot campaign Boots with `movement speed` or `+1 to Level` skill wands/bows, plus a stash regex up to 250 chars matching items with `Spirit` or `Projectile Skills` while excluding `Burning Ground`.",
+      "expectedTools": ["poe2_regex"]
+    },
+    {
+      "id": "pob-audit-smith-perfect-strike-normal-rage",
+      "title": "PoB2 Audit: Smith of Kitava Perfect Strike (90% Max Ele Res & Normal Rage=30)",
+      "category": "pob-audit-roadmap",
+      "prompt": "Audit `pobs/smith-perfect-strike-armour.pob`. Confirm the 90/90/90 elemental resistances and Tower Shield setup, verify that normal `multiplierRage=30` is NOT false-flagged as unrealistic numeric config inflation, check honest dewatered DPS vs on-kill/custom flags, and build a 20-div upgrade roadmap.",
+      "files": ["pobs/smith-perfect-strike-armour.pob"],
+      "expectedTools": ["poe2_pob_audit", "poe2_pob_roadmap"]
+    },
+    {
+      "id": "pob-audit-monk-hollow-form-quarterstaff-gaps",
+      "title": "PoB2 Audit & Gap Fixing: Monk Hollow Form Quarterstaff (Res Gaps & Swap Talisman)",
+      "category": "pob-audit-roadmap",
+      "prompt": "Audit `pobs/monk-hollow-form-quarterstaff.pob` (level 84 Martial Artist with Guardian Quarterstaff and weapon-swap Talisman). Identify the low unconfigured PoB DPS, missing 4th/5th support gems, Cold Resistance (74%) and Chaos Resistance (27%) gaps, and compute minimal Rune/Soul Core socket fixes plus legal support upgrades.",
+      "files": ["pobs/monk-hollow-form-quarterstaff.pob"],
+      "expectedTools": ["poe2_pob_audit", "poe2_pob_fix_gaps", "poe2_pob_supports"]
+    },
+    {
+      "id": "pob-audit-plus-trade2-pathfinder-poisonburst-res-fix",
+      "title": "Multi-Tool PoB2 Audit + Trade2 Follow-Up: Pathfinder Poisonburst Bow Res Fixes Under 10 Div",
+      "category": "pob-trade-followup",
+      "prompt": "Audit `pobs/pathfinder-poisonburst-bow.pob` (poison DoT Pathfinder with Voltaxic Rift, 73% Fire Resistance, and 42% Chaos Resistance), check Rune/Soul Core gap fixes, and generate official PoE2 Trade2 search URLs for a Ring or Boots upgrade that closes the Fire + Chaos resistance gaps under 10 div.",
+      "files": ["pobs/pathfinder-poisonburst-bow.pob"],
+      "expectedTools": ["poe2_pob_audit", "poe2_pob_fix_gaps", "poe2_trade_url"]
+    }
+  ]
+}

@@ -21,6 +21,8 @@ Separate genuine breakout builds and items from PoB-warrior hype by pairing comm
    - Call `poe2_prices_live` to check live `poe2scout` currency/unique pricing for price spikes or supply squeezes.
    - Call `poe2_trade_url` to build instant Trade2 search links for the highlighted uniques or crafting bases.
 
-3. **Audit Any Shared PoB2**:
-   - When a hyped guide includes a `pobb.in` URL or PoB2 code, call `poe2_pob_audit` to strip inflated config checkboxes (non-boss target, Shock > 20%, fake charges) and report real `dewatered_dps`, EHP, and resistance gaps.
+3. **Audit Any Shared PoB2 & Enforce 1.0.0 Freshness**:
+   - When a hyped guide includes a `pobb.in` URL or PoB2 code, call `poe2_pob_audit` to strip inflated config checkboxes (non-boss target, Shock > 20%, fake charges) and report real `dewatered_dps` as a **heuristic config-discounted boss DPS estimate** (not a full PoB boss simulation), alongside EHP and resistance gaps.
+   - Flag stale pre-1.0 bait: **10 classes / 27 ascendancies** (adding **Duelist**: `Knight`, `Master at Arms`; **Shadow**: `Assassin`, `Infiltrator`), Acolyte of Chayula's **`Herald of the Dreamer`** (`Inner Turmoil` removed), Blood Mage (`Gore Spike` removed), Infernalist (`Bringer of Flame` / `Grinning Immolation` / `Seething Body` removed; Beidat 33%), Witch Hunter (`Sorcery Ward` capped at 5,000), removed **Volatility**, **50% quality cap**, **6 Charm slots**, `Bladed Spear` (not `Sword Spear`), Tower/Crest/Targe shield split, Spell Gem Prefix Flip (`+3/+4` Wands, `+4/+5` Staves, `+1` Foci), and removed Jewel Crit Chance / Gloves Crit Damage Bonus.
+   - Treat Commander/Treasury ROI projections (`poe2_commander_plan`, `Forgemark`/`Bloodvial` placeholders) as **provisional pre-launch heuristics** until live 1.0 data lands.
    - Run `poe2_check_copy` before publishing any meta report or alert.

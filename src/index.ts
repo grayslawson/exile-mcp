@@ -53,7 +53,13 @@ export {
   type ModPoolValidationResult,
 } from "./data/poolDiff.js";
 export { matchModLineToTier, parsePoe2Item } from "./crafting/parser.js";
-export { computeCraftOdds, LEVER_MIN_LEVEL, matchesTargetMod, type ComputeOddsInput } from "./crafting/odds.js";
+export {
+  computeCraftOdds,
+  collectPoe2100CraftWarnings,
+  LEVER_MIN_LEVEL,
+  matchesTargetMod,
+  type ComputeOddsInput,
+} from "./crafting/odds.js";
 export { computeIlvlSweetspot } from "./crafting/sweetspot.js";
 export { computeCraftPlan, type CraftPrices } from "./crafting/mdp.js";
 export {
@@ -72,22 +78,74 @@ export {
 } from "./crafting/ssp.js";
 export { adviseMidCraft } from "./crafting/midcraft.js";
 export { compilePoe2Regex, findMinimalUniqueToken, type CompileRegexInput } from "./regex/compiler.js";
-export { explainMechanic, searchKnowledge } from "./knowledge/search.js";
+export { explainMechanic, searchKnowledge, type ExplainMechanicResult, type SubqueryMatchSummary } from "./knowledge/search.js";
 export {
   POE2_GLOSSARY_RULES,
   checkPoe2Copy,
   type GlossaryCopyIssue,
   type GlossaryCopyCheckResult,
 } from "./knowledge/glossary.js";
-export { decodePobCodeToXml, parsePobBuild, type ParsedPobBuild, type PobItemSlot, type PobSkillGroup } from "./pob/parser.js";
-export { auditPobBuild, comparePobBuilds, type PobAuditResult, type PobCompareResult } from "./pob/audit.js";
-export { solveSpiritKnapsack, DEFAULT_POE2_SPIRIT_SKILLS, type SpiritKnapsackResult, type SpiritSkillOption } from "./pob/spirit.js";
-export { solveResistAndAttrGaps, POE2_RUNES_AND_CORES, type GapSolverInput, type GapSolverResult, type RuneDef } from "./pob/runes.js";
-export { rankSupportGems, POE2_SUPPORT_CATALOG, type SupportGemCandidate, type SupportSweepResult } from "./pob/supports.js";
+export {
+  decodePobCodeToXml,
+  parsePobBuild,
+  extractBuildDps,
+  pickStat,
+  pickPositiveStat,
+  type ParsedPobBuild,
+  type PobItemSlot,
+  type PobJewelSlot,
+  type PobSkillGroup,
+  type PobDamageBreakdown,
+  type DominantDamageProfile,
+} from "./pob/parser.js";
+export {
+  auditPobBuild,
+  comparePobBuilds,
+  isOneHandedWeaponBase,
+  isRecognizedPoe2Class,
+  isValidOffHandBase,
+  POE2_MAX_CHARM_SLOTS,
+  POE2_SORCERY_WARD_MAX,
+  POE2_CLASSES_AND_ASCENDANCIES,
+  type PobAuditResult,
+  type PobAuditGearEntry,
+  type PobAuditJewelEntry,
+  type PobCompareResult,
+} from "./pob/audit.js";
+export {
+  solveSpiritKnapsack,
+  solveBuildSpirit,
+  inferSpiritArchetype,
+  DEFAULT_POE2_SPIRIT_SKILLS,
+  type SpiritArchetype,
+  type SpiritKnapsackResult,
+  type SpiritSkillOption,
+} from "./pob/spirit.js";
+export {
+  solveResistAndAttrGaps,
+  POE2_RUNES_AND_CORES,
+  POE2_REMOVED_RUNES,
+  POE2_SOCKETABLE_LIMITS,
+  canSocketLimitedRune,
+  type GapSolverInput,
+  type GapSolverResult,
+  type RuneDef,
+} from "./pob/runes.js";
+export {
+  rankSupportGems,
+  POE2_SUPPORT_CATALOG,
+  POE2_REMOVED_SUPPORTS_1_0,
+  type SupportGemCandidate,
+  type SupportSweepResult,
+} from "./pob/supports.js";
 export {
   solveJointUpgrades,
   computeParetoFrontier,
   planBudgetTiers,
+  extractRoadmapBaseline,
+  synthesizeBaselineCandidates,
+  synthesizeBuildUpgradeCandidates,
+  planBuildRoadmap,
   DEFAULT_BUDGET_TIERS,
   type BuildBaseline,
   type SlotCandidate,
@@ -95,6 +153,8 @@ export {
   type BudgetTierId,
   type BudgetTierPlan,
   type SolveJointOptions,
+  type PlanBudgetTiersOptions,
+  type BuildRoadmapResult,
 } from "./pob/roadmap.js";
 export { scanCurrencyArbitrage, type ArbitrageOpportunity, type CurrencyPairQuote } from "./economy/arbitrage.js";
 export {
@@ -183,15 +243,25 @@ export {
   resolveTradeLeague,
   parseMaxPrice,
   CURRENCY_ALIASES,
+  DEFAULT_POE2_LEAGUE,
+  POE2_LEAGUE_CHRONOLOGY,
+  POE2_TRADE2_STAT_ENTRIES,
+  resolveTrade2StatId,
+  normalizeLeagueKey,
   type Trade2StatFilterInput,
   type Trade2SearchParams,
   type Trade2LinkResult,
+  type ResolvedTrade2Stat,
+  type Trade2StatDictionaryEntry,
 } from "./trade/url.js";
 export {
   runExileMcpEval,
   type ExileMcpEvalCheck,
   type ExileMcpEvalResult,
 } from "./eval/bench.js";
+export {
+  POE2_RULES_MD,
+} from "./mcp/init.js";
 export { createExileMcpMcpHandler, EXILE_MCP_TOOLS, type ExileMcpServerOptions, type JsonRpcRequest, type JsonRpcResponse } from "./mcp/server.js";
 export {
   MCP_APP_MIME_TYPE,

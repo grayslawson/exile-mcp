@@ -5,7 +5,7 @@
  * Usage:
  *   node scripts/sync-version.mjs --check          # Fails non-zero if any manifest drifts from package.json
  *   node scripts/sync-version.mjs                  # Syncs all manifests to package.json version
- *   node scripts/sync-version.mjs --set 0.3.0-alpha.1  # Updates package.json + all manifests atomically
+ *   node scripts/sync-version.mjs --set 0.1.0-alpha.8  # Updates package.json + all manifests atomically
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -20,7 +20,7 @@ const setIdx = args.indexOf("--set");
 const setVersion = setIdx >= 0 ? args[setIdx + 1]?.replace(/^v/i, "").trim() : undefined;
 
 if (setIdx >= 0 && (!setVersion || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(setVersion))) {
-  console.error(`Invalid semver for --set: "${setVersion ?? ""}" (expected e.g. 0.3.0-alpha.1)`);
+  console.error(`Invalid semver for --set: "${setVersion ?? ""}" (expected e.g. 0.1.0-alpha.8)`);
   process.exit(1);
 }
 
