@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getUserDataDir } from "./pools.js";
@@ -10,6 +11,15 @@ export type IndexedBuildSource =
   | "youtube_pob"
   | "poe_ninja"
   | "community";
+
+export interface IndexedBuildStage {
+  label: string;
+  minLevel: number | null;
+  maxLevel: number | null;
+  passiveCount: number;
+  skills: Array<{ name: string; supports: string[] }>;
+  gear: Array<{ slot: string; item: string }>;
+}
 
 export interface IndexedBuildEntry {
   id: string;
@@ -36,6 +46,8 @@ export interface IndexedBuildEntry {
   desiredMods: string[];
   /** Concise 1-sentence factual summary (<= 240 chars). */
   why: string | null;
+  /** Optional multi-stage leveling/endgame progression imported from official PoE2 `.build` files. */
+  stages?: IndexedBuildStage[];
   updatedAt: string;
 }
 
@@ -101,41 +113,107 @@ function resolveBuildsFile(dataPath?: string): string | null {
   return null;
 }
 
-export function loadBundledBuildsPack(dataPath?: string): BundledBuildsPack {
+export function getCustomBuildsPath(overridePath?: string): string {
+  if (overridePath?.trim()) return overridePath.trim();
+  const envPath = process.env.EXILE_MCP_CUSTOM_BUILDS_PATH?.trim();
+  if (envPath) return envPath;
+  return join(homedir(), ".exile-mcp", "builds-custom.json");
+}
+
+function loadCustomBuilds(customPath?: string): IndexedBuildEntry[] {
+  const file = getCustomBuildsPath(customPath);
+  if (!existsSync(file)) return [];
+  try {
+    const raw = JSON.parse(readFileSync(file, "utf8")) as { builds?: IndexedBuildEntry[] };
+    return Array.isArray(raw.builds) ? raw.builds : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomIndexedBuild(
+  entry: IndexedBuildEntry,
+  opts: { customPath?: string } = {},
+): { saved: boolean; updated: boolean; customPath: string; totalCustomBuilds: number; entry: IndexedBuildEntry } {
+  const customPath = getCustomBuildsPath(opts.customPath);
+  const existing = loadCustomBuilds(customPath);
+  const idx = existing.findIndex((b) => b.id === entry.id || (entry.url && b.url === entry.url));
+  let updated = false;
+  if (idx >= 0) {
+    existing[idx] = entry;
+    updated = true;
+  } else {
+    existing.push(entry);
+  }
+  mkdirSync(dirname(customPath), { recursive: true });
+  const tmp = `${customPath}.tmp-${process.pid}-${Date.now()}`;
+  writeFileSync(tmp, `${JSON.stringify({ schemaVersion: 1, updatedAt: new Date().toISOString(), builds: existing }, null, 2)}\n`, "utf8");
+  renameSync(tmp, customPath);
+  clearBundledBuildsCache();
+  return { saved: true, updated, customPath, totalCustomBuilds: existing.length, entry };
+}
+
+export function removeCustomIndexedBuild(
+  idOrTitle: string,
+  opts: { customPath?: string } = {},
+): { removed: boolean; removedTitle?: string; customPath: string } {
+  const customPath = getCustomBuildsPath(opts.customPath);
+  const existing = loadCustomBuilds(customPath);
+  const q = idOrTitle.trim().toLowerCase();
+  const idx = existing.findIndex((b) => b.id.toLowerCase() === q || b.title.toLowerCase() === q);
+  if (idx < 0) return { removed: false, customPath };
+  const [removed] = existing.splice(idx, 1);
+  mkdirSync(dirname(customPath), { recursive: true });
+  const tmp = `${customPath}.tmp-${process.pid}-${Date.now()}`;
+  writeFileSync(tmp, `${JSON.stringify({ schemaVersion: 1, updatedAt: new Date().toISOString(), builds: existing }, null, 2)}\n`, "utf8");
+  renameSync(tmp, customPath);
+  clearBundledBuildsCache();
+  return { removed: true, removedTitle: removed?.title, customPath };
+}
+
+export function loadBundledBuildsPack(dataPath?: string, customPath?: string): BundledBuildsPack {
   const file = resolveBuildsFile(dataPath);
+  let basePack: BundledBuildsPack;
   if (!file) {
-    return {
+    basePack = {
       schemaVersion: 1,
       patch: "1.0.0",
       generatedAt: new Date(0).toISOString(),
       source: "empty",
       builds: [],
     };
+  } else if (cachedPack && cachedPackPath === file) {
+    basePack = cachedPack;
+  } else {
+    try {
+      const raw = JSON.parse(readFileSync(file, "utf8")) as Partial<BundledBuildsPack>;
+      basePack = {
+        schemaVersion: 1,
+        patch: typeof raw.patch === "string" ? raw.patch : "1.0.0",
+        generatedAt: typeof raw.generatedAt === "string" ? raw.generatedAt : new Date().toISOString(),
+        source: typeof raw.source === "string" ? raw.source : file,
+        builds: Array.isArray(raw.builds) ? raw.builds : [],
+      };
+      cachedPack = basePack;
+      cachedPackPath = file;
+    } catch {
+      basePack = {
+        schemaVersion: 1,
+        patch: "1.0.0",
+        generatedAt: new Date(0).toISOString(),
+        source: "invalid",
+        builds: [],
+      };
+    }
   }
-  if (cachedPack && cachedPackPath === file) {
-    return cachedPack;
-  }
-  try {
-    const raw = JSON.parse(readFileSync(file, "utf8")) as Partial<BundledBuildsPack>;
-    const pack: BundledBuildsPack = {
-      schemaVersion: 1,
-      patch: typeof raw.patch === "string" ? raw.patch : "1.0.0",
-      generatedAt: typeof raw.generatedAt === "string" ? raw.generatedAt : new Date().toISOString(),
-      source: typeof raw.source === "string" ? raw.source : file,
-      builds: Array.isArray(raw.builds) ? raw.builds : [],
-    };
-    cachedPack = pack;
-    cachedPackPath = file;
-    return pack;
-  } catch {
-    return {
-      schemaVersion: 1,
-      patch: "1.0.0",
-      generatedAt: new Date(0).toISOString(),
-      source: "invalid",
-      builds: [],
-    };
-  }
+
+  const customBuilds = loadCustomBuilds(customPath);
+  if (customBuilds.length === 0) return basePack;
+
+  const byId = new Map<string, IndexedBuildEntry>();
+  for (const b of basePack.builds) byId.set(b.id, b);
+  for (const b of customBuilds) byId.set(b.id, b);
+  return { ...basePack, builds: [...byId.values()] };
 }
 
 export function searchIndexedBuilds(opts: IndexedBuildSearchOptions = {}): {

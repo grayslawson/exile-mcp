@@ -2,8 +2,8 @@ apiVersion: v2
 name: exile-mcp
 description: Standalone MIT Path of Exile 2 1.0 MCP & OpenAPI server (crafting SSP MDP, PoB2 optimizer, verified regex, live meta & hype).
 type: application
-version: 0.1.0-alpha.5 # x-release-please-version
-appVersion: "0.1.0-alpha.5" # x-release-please-version
+version: 0.1.0-alpha.6 # x-release-please-version
+appVersion: "0.1.0-alpha.6" # x-release-please-version
 home: https://github.com/grayslawson/exile-mcp
 keywords:
   - path-of-exile-2

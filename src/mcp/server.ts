@@ -3,7 +3,7 @@ import { computeCraftPlan } from "../crafting/mdp.js";
 import { computeCraftOdds } from "../crafting/odds.js";
 import { parsePoe2Item } from "../crafting/parser.js";
 import { computeIlvlSweetspot } from "../crafting/sweetspot.js";
-import { loadBundledBuildsPack } from "../data/builds.js";
+import { loadBundledBuildsPack, saveCustomIndexedBuild } from "../data/builds.js";
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
 import { listBundledModPoolClasses, resolveBundledModPool } from "../data/pools.js";
 import { WAYSTONE_MODS } from "../data/waystone-mods.js";
@@ -29,6 +29,12 @@ import {
   scanTranscriptDir,
 } from "../meta/fetchers.js";
 import { auditPobBuild, comparePobBuilds } from "../pob/audit.js";
+import {
+  buildBundleToIndexedBuild,
+  importPoe2BuildFromPath,
+  parsePoe2BuildBundle,
+  parsePoe2BuildZipBuffer,
+} from "../pob/buildFile.js";
 import { parsePobBuild } from "../pob/parser.js";
 import { planBudgetTiers } from "../pob/roadmap.js";
 import { solveResistAndAttrGaps } from "../pob/runes.js";
@@ -51,7 +57,7 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.5"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.6"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -465,6 +471,21 @@ export const EXILE_MCP_TOOLS = [
         dry_run: { type: "boolean", description: "If true, returns the sanitized payload without transmitting" },
       },
       required: ["item_text", "sold_price"],
+    },
+  },
+  {
+    name: "poe2_import_build_file",
+    description:
+      "Parse and optionally save an official PoE2 1.0 `.build` JSON file, folder of `.build` files, or `.zip` bundle (e.g. Mobalytics multi-stage build downloads). Extracts ascendancy, stage-by-stage leveling/endgame skill & support links, gear bases, and passive tree themes.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: { type: "string", description: "Local filesystem path to a .zip, .build file, or folder of .build files" },
+        build_json: { type: "string", description: "Raw JSON text of a single .build file" },
+        zip_base64: { type: "string", description: "Base64-encoded .zip archive containing .build files" },
+        bundle_name: { type: "string", description: "Optional build title override" },
+        save: { type: "boolean", description: "If true, persists the parsed build into ~/.exile-mcp/builds-custom.json so poe2_build_guides & poe2_price_item use it automatically" },
+      },
     },
   },
 ] as const;
@@ -1352,6 +1373,29 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               dataPath: opts.dataPath,
             });
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
+          }
+          case "poe2_import_build_file": {
+            const bundleName = typeof args.bundle_name === "string" ? args.bundle_name : undefined;
+            let bundle;
+            if (typeof args.path === "string" && args.path.trim()) {
+              bundle = importPoe2BuildFromPath(args.path.trim());
+              if (bundleName?.trim()) {
+                bundle = { ...bundle, title: bundleName.trim() };
+              }
+            } else if (typeof args.zip_base64 === "string" && args.zip_base64.trim()) {
+              bundle = parsePoe2BuildZipBuffer(Buffer.from(args.zip_base64.trim(), "base64"), bundleName);
+            } else if (typeof args.build_json === "string" && args.build_json.trim()) {
+              bundle = parsePoe2BuildBundle([{ filename: `${bundleName ?? "imported"}.build`, content: args.build_json.trim() }], bundleName);
+            } else {
+              throw new Error("Provide `path`, `zip_base64`, or `build_json` to import a PoE2 .build file.");
+            }
+            const indexed = buildBundleToIndexedBuild(bundle);
+            const saved = args.save ? saveCustomIndexedBuild(indexed) : null;
+            return {
+              jsonrpc: "2.0",
+              id,
+              result: textResult({ bundle, indexed, ...(saved ? { saved } : {}) }, patch),
+            };
           }
           default:
             return { jsonrpc: "2.0", id, error: { code: -32601, message: `Unknown tool: ${name}` } };

@@ -10,6 +10,7 @@ import { computeCraftPlan } from "../crafting/mdp.js";
 import { computeCraftOdds } from "../crafting/odds.js";
 import { parsePoe2Item } from "../crafting/parser.js";
 import { computeIlvlSweetspot } from "../crafting/sweetspot.js";
+import { loadBundledBuildsPack, saveCustomIndexedBuild, searchIndexedBuilds } from "../data/builds.js";
 import { listBundledModPoolClasses, resolveBundledModPool } from "../data/pools.js";
 import { scanCurrencyArbitrage, type CurrencyPairQuote } from "../economy/arbitrage.js";
 import { runPricingBacktest, suggestCalibrationMultipliers } from "../economy/calibration.js";
@@ -34,6 +35,7 @@ import {
   scanTranscriptDir,
 } from "../meta/fetchers.js";
 import { auditPobBuild, comparePobBuilds } from "../pob/audit.js";
+import { buildBundleToIndexedBuild, importPoe2BuildFromPath } from "../pob/buildFile.js";
 import { parsePobBuild } from "../pob/parser.js";
 import { planBudgetTiers } from "../pob/roadmap.js";
 import { solveResistAndAttrGaps } from "../pob/runes.js";
@@ -788,7 +790,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       ? await checkForUpdate({ currentVersion: EXILE_MCP_VERSION })
       : null;
     const report = {
-      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length === 30 && EXILE_MCP_RESOURCES.length === 8 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0,
+      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length === 31 && EXILE_MCP_RESOURCES.length === 8 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0,
       version: EXILE_MCP_VERSION,
       node: process.version,
       nodeOk: nodeMajor >= 24,
@@ -804,7 +806,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       `exile-mcp doctor v${EXILE_MCP_VERSION}`,
       `  Node.js: ${report.node} (${report.nodeOk ? "OK — LTS 26 recommended" : "REQUIRE >=24"})`,
       `  Bundled mod pools: ${report.bundledModPools} classes (${poolClasses.join(", ")})`,
-      `  MCP Tools: ${report.tools} (expected 30)`,
+      `  MCP Tools: ${report.tools} (expected 31)`,
       `  MCP Resources: ${report.resources} (expected 8, incl. 2 MCP App UI cards)`,
       `  MCP Prompts: ${report.prompts} (expected 6)`,
       ...(updateInfo
@@ -1278,6 +1280,48 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       ]);
       return 0;
     }
+  }
+
+  if (cmd === "builds") {
+    if (sub === "import") {
+      const target = positionals[2] ?? strFlag(flags, "file", "path");
+      if (!target) throw new Error("Provide a .zip, .build file, or folder path: exile-mcp builds import <path>");
+      const bundle = importPoe2BuildFromPath(target);
+      const indexed = buildBundleToIndexedBuild(bundle);
+      const shouldSave = !boolFlag(flags, "no-save", "dry-run");
+      const saved = shouldSave ? saveCustomIndexedBuild(indexed) : null;
+      printOutput({ bundle, indexed, ...(saved ? { saved } : {}) }, asJson, [
+        `Imported PoE2 .build Bundle: ${bundle.title}`,
+        `  Class / Ascendancy: ${bundle.className ?? "?"} / ${bundle.ascendancy ?? "?"} (patch ${bundle.patch})`,
+        `  Author: ${bundle.author ?? "Unknown"} | Source: ${bundle.source}${bundle.link ? ` | ${bundle.link}` : ""}`,
+        `  Main Skill: ${bundle.mainSkill ?? "Unspecified"} | Stages: ${bundle.stageCount}`,
+        ...bundle.stages.map(
+          (s) =>
+            `  - [${s.stageLabel}] ${s.passiveCount} passives, ${s.skills.length} skill groups | Top: ${s.skills
+              .slice(0, 3)
+              .map((sk) => `${sk.name}${sk.supports.length ? ` (${sk.supports.map((x) => x.name).join(", ")})` : ""}`)
+              .join(" ; ")}`,
+        ),
+        saved ? `  Saved to: ${saved.customPath} (${saved.totalCustomBuilds} custom build(s))` : "  Dry-run (--no-save): not saved to disk.",
+      ]);
+      return 0;
+    }
+    const out = searchIndexedBuilds({
+      query: strFlag(flags, "query") ?? (sub === "search" ? positionals[2] : undefined),
+      ascendancy: strFlag(flags, "ascendancy", "asc"),
+      source: strFlag(flags, "source"),
+      limit: numFlag(flags, "limit") ?? 25,
+      dataPath,
+    });
+    const pack = loadBundledBuildsPack(dataPath);
+    printOutput({ ...out, totalLoaded: pack.builds.length }, asJson, [
+      `Indexed PoE2 1.0 Builds (${out.count}/${out.totalIndexed}):`,
+      ...out.builds.map(
+        (b) =>
+          `  - [${b.provenance === "confirmed_1_0" ? "1.0" : "pre-1.0"} · ${b.ascendancy ?? b.className ?? "PoE2"}] ${b.title} (${b.creator ?? b.source})${b.stages?.length ? ` [${b.stages.length} stages]` : ""}${b.url ? ` | ${b.url}` : ""}`,
+      ),
+    ]);
+    return 0;
   }
 
   if (cmd === "guides") {

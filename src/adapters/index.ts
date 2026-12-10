@@ -51,7 +51,7 @@ function normalizeSchema(schema: Record<string, unknown>): Record<string, unknow
 
 /**
  * Returns OpenAI / xAI (Grokbot) / OpenRouter / LiteLLM / LangChain / CrewAI
- * compatible function-calling tool definitions for all 30 `exile-mcp` tools.
+ * compatible function-calling tool definitions for all 31 `exile-mcp` tools.
  */
 export function getOpenAiTools(): OpenAiToolDefinition[] {
   return EXILE_MCP_TOOLS.map((tool) => ({
@@ -66,7 +66,7 @@ export function getOpenAiTools(): OpenAiToolDefinition[] {
 
 /**
  * Returns Anthropic SDK / Claude Messages API compatible tool definitions
- * (`{ name, description, input_schema }`) for all 30 `exile-mcp` tools.
+ * (`{ name, description, input_schema }`) for all 31 `exile-mcp` tools.
  */
 export function getAnthropicTools(): AnthropicToolDefinition[] {
   return EXILE_MCP_TOOLS.map((tool) => ({
@@ -78,7 +78,7 @@ export function getAnthropicTools(): AnthropicToolDefinition[] {
 
 /**
  * Builds an OpenAPI 3.1.0 specification exposing `GET /health` and
- * `POST /api/tools/{name}` for all 30 `exile-mcp` tools.
+ * `POST /api/tools/{name}` for all 31 `exile-mcp` tools.
  * Compatible with Grokbot HTTP tools, Custom GPTs, OpenWebUI, and n8n.
  */
 export function getOpenApiSpec(baseUrl = "http://localhost:8091"): Record<string, unknown> {

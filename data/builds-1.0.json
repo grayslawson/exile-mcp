@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "patch": "1.0.0",
-  "generatedAt": "2026-12-10T20:27:07.391Z",
+  "generatedAt": "2026-12-10T20:41:08.517Z",
   "source": "orbweaver-build-index",
   "builds": [
     {
@@ -457,6 +457,372 @@
       ],
       "why": "The cheapest damage for Expedition and bosses last league, but slow. The Mercenary reload rework may help grenade and crossbow play, and GGG wants regular ammo to beat grenades.",
       "updatedAt": "2026-11-28T00:00:00.000Z"
+    },
+    {
+      "id": "mobalytics-chaos-trapper-chayula-league-starter",
+      "title": "Chaos Trapper Chayula League Starter",
+      "creator": "Jungroan",
+      "source": "mobalytics",
+      "url": "https://mobalytics.gg/poe-2/builds/chaos-trapper-chayula-league-starter",
+      "pobUrl": null,
+      "videoUrl": null,
+      "patch": "1.0.0",
+      "provenance": "confirmed_1_0",
+      "className": "Monk",
+      "ascendancy": "Acolyte of Chayula",
+      "mainSkill": "Null Trap",
+      "tier": null,
+      "rank": null,
+      "tags": [
+        "league-starter",
+        "leveling",
+        "endgame",
+        "traps",
+        "chaos",
+        "multi-stage-build-file"
+      ],
+      "keyBases": [
+        "Clay Trap",
+        "Glass Shank",
+        "Daggers"
+      ],
+      "keyUniques": [],
+      "desiredMods": [
+        "Attack Speed",
+        "Physical Damage",
+        "Trap Damage",
+        "Trap Throwing Speed",
+        "Movement Speed"
+      ],
+      "why": "4-stage official PoE2 .build progression (1-13 -> 14-40 -> 41 (Null Trap Pivot) -> 60+ (3 Ascendancy/Flames Pivot)) featuring Null Trap by Jungroan.",
+      "stages": [
+        {
+          "label": "1-13",
+          "minLevel": 1,
+          "maxLevel": 13,
+          "passiveCount": 16,
+          "skills": [
+            {
+              "name": "Shroud",
+              "supports": [
+                "Conceal"
+              ]
+            },
+            {
+              "name": "Viper Strike",
+              "supports": []
+            },
+            {
+              "name": "Ethereal Knives",
+              "supports": [
+                "Martial Tempo"
+              ]
+            },
+            {
+              "name": "Freezing Trap",
+              "supports": [
+                "Ice Bite",
+                "Primal Armament"
+              ]
+            },
+            {
+              "name": "Frost Bomb",
+              "supports": []
+            },
+            {
+              "name": "Concussive Trap",
+              "supports": [
+                "Primal Armament",
+                "Concentrated Effect"
+              ]
+            },
+            {
+              "name": "Scrap Collector",
+              "supports": []
+            }
+          ],
+          "gear": [
+            {
+              "slot": "Weapon1",
+              "item": "Clay Trap"
+            },
+            {
+              "slot": "Weapon2",
+              "item": "Glass Shank"
+            },
+            {
+              "slot": "Offhand2",
+              "item": "Glass Shank"
+            }
+          ]
+        },
+        {
+          "label": "14-40",
+          "minLevel": 14,
+          "maxLevel": 40,
+          "passiveCount": 58,
+          "skills": [
+            {
+              "name": "Shroud",
+              "supports": [
+                "Conceal",
+                "Second Wind"
+              ]
+            },
+            {
+              "name": "Freezing Trap",
+              "supports": [
+                "Ice Bite",
+                "Primal Armament",
+                "Deep Freeze"
+              ]
+            },
+            {
+              "name": "Ethereal Knives",
+              "supports": [
+                "Martial Tempo"
+              ]
+            },
+            {
+              "name": "Frost Bomb",
+              "supports": [
+                "Strip Away",
+                "Persistence"
+              ]
+            },
+            {
+              "name": "Concussive Trap",
+              "supports": [
+                "Primal Armament",
+                "Concentrated Effect",
+                "Deliberation"
+              ]
+            },
+            {
+              "name": "Scrap Collector",
+              "supports": []
+            },
+            {
+              "name": "Fire Trap",
+              "supports": [
+                "Wildfire",
+                "Primal Armament",
+                "Fire Infusion"
+              ]
+            },
+            {
+              "name": "Freezing Mark",
+              "supports": [
+                "Eternal Mark",
+                "Persistence"
+              ]
+            },
+            {
+              "name": "Elemental Weakness",
+              "supports": [
+                "Persistence"
+              ]
+            },
+            {
+              "name": "Ghost Dance",
+              "supports": []
+            },
+            {
+              "name": "Whispers of the Damned",
+              "supports": [
+                "Echoing Cry"
+              ]
+            }
+          ],
+          "gear": [
+            {
+              "slot": "Weapon1",
+              "item": "Clay Trap"
+            },
+            {
+              "slot": "Weapon2",
+              "item": "Glass Shank"
+            },
+            {
+              "slot": "Offhand2",
+              "item": "Glass Shank"
+            }
+          ]
+        },
+        {
+          "label": "41 (Null Trap Pivot)",
+          "minLevel": 41,
+          "maxLevel": null,
+          "passiveCount": 72,
+          "skills": [
+            {
+              "name": "Shroud",
+              "supports": [
+                "Conceal",
+                "Second Wind"
+              ]
+            },
+            {
+              "name": "Concussive Trap",
+              "supports": [
+                "Primal Armament",
+                "Concentrated Effect",
+                "Deliberation"
+              ]
+            },
+            {
+              "name": "Scrap Collector",
+              "supports": []
+            },
+            {
+              "name": "Freezing Mark",
+              "supports": [
+                "Eternal Mark",
+                "Persistence"
+              ]
+            },
+            {
+              "name": "Despair",
+              "supports": [
+                "Persistence",
+                "Heightened Curse",
+                "Inspiration II"
+              ]
+            },
+            {
+              "name": "Null Trap",
+              "supports": [
+                "Magnified Effect II",
+                "Rearm II",
+                "Ice Bite II"
+              ]
+            },
+            {
+              "name": "Whispers of the Damned",
+              "supports": [
+                "Echoing Cry"
+              ]
+            },
+            {
+              "name": "Herald of Ice",
+              "supports": [
+                "Magnified Effect",
+                "Primal Armament"
+              ]
+            }
+          ],
+          "gear": [
+            {
+              "slot": "Weapon1",
+              "item": "Clay Trap"
+            },
+            {
+              "slot": "Weapon2",
+              "item": "Glass Shank"
+            },
+            {
+              "slot": "Offhand2",
+              "item": "Glass Shank"
+            }
+          ]
+        },
+        {
+          "label": "60+ (3 Ascendancy/Flames Pivot)",
+          "minLevel": 60,
+          "maxLevel": 100,
+          "passiveCount": 66,
+          "skills": [
+            {
+              "name": "Shroud",
+              "supports": [
+                "Conceal",
+                "Second Wind"
+              ]
+            },
+            {
+              "name": "Concussive Trap",
+              "supports": [
+                "Primal Armament",
+                "Concentrated Effect",
+                "Deliberation"
+              ]
+            },
+            {
+              "name": "Scrap Collector",
+              "supports": []
+            },
+            {
+              "name": "Freezing Mark",
+              "supports": [
+                "Eternal Mark",
+                "Persistence"
+              ]
+            },
+            {
+              "name": "Despair",
+              "supports": [
+                "Persistence II",
+                "Heightened Curse",
+                "Inspiration II",
+                "Chaos Mastery"
+              ]
+            },
+            {
+              "name": "Null Trap",
+              "supports": [
+                "Magnified Effect II",
+                "Rearm II",
+                "Deliberation",
+                "Martial Tempo II"
+              ]
+            },
+            {
+              "name": "Whispers of the Damned",
+              "supports": [
+                "Echoing Cry"
+              ]
+            },
+            {
+              "name": "Into the Breach",
+              "supports": [
+                "Abundant Remnants II",
+                "Dissipate II",
+                "Interlude II"
+              ]
+            },
+            {
+              "name": "Herald of Ice",
+              "supports": [
+                "Magnified Effect",
+                "Primal Armament II",
+                "Elemental Focus",
+                "Longshot II"
+              ]
+            },
+            {
+              "name": "Withering Presence",
+              "supports": [
+                "Persistence II"
+              ]
+            }
+          ],
+          "gear": [
+            {
+              "slot": "Weapon1",
+              "item": "Clay Trap"
+            },
+            {
+              "slot": "Weapon2",
+              "item": "Glass Shank"
+            },
+            {
+              "slot": "Offhand2",
+              "item": "Glass Shank"
+            }
+          ]
+        }
+      ],
+      "updatedAt": "2026-12-10T20:41:08.517Z"
     }
   ]
 }

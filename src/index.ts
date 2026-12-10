@@ -3,14 +3,37 @@ export { POE2_MECHANICS_1_0 } from "./data/mechanics-1.0.js";
 export {
   loadBundledBuildsPack,
   clearBundledBuildsCache,
+  getCustomBuildsPath,
+  saveCustomIndexedBuild,
+  removeCustomIndexedBuild,
   searchIndexedBuilds,
   findBuildsWantingItem,
   type IndexedBuildSource,
+  type IndexedBuildStage,
   type IndexedBuildEntry,
   type BundledBuildsPack,
   type IndexedBuildSearchOptions,
   type BuildItemDemandMatch,
 } from "./data/builds.js";
+export {
+  POE2_ASCENDANCY_ID_MAP,
+  resolvePoe2AscendancyId,
+  humanizeGemId,
+  extractZipEntries,
+  parsePoe2BuildFile,
+  parsePoe2BuildBundle,
+  parsePoe2BuildZipBuffer,
+  importPoe2BuildFromPath,
+  buildBundleToIndexedBuild,
+  type RawPoe2BuildSkill,
+  type RawPoe2BuildInventorySlot,
+  type RawPoe2BuildPassive,
+  type RawPoe2BuildJson,
+  type ParsedBuildSkillGroup,
+  type ParsedBuildGearSlot,
+  type ParsedPoe2BuildStage,
+  type ParsedPoe2BuildBundle,
+} from "./pob/buildFile.js";
 export { WAYSTONE_MODS, type WaystoneMod } from "./data/waystone-mods.js";
 export {
   resolveBundledModPool,

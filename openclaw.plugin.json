@@ -1,7 +1,7 @@
 {
   "id": "exile-mcp",
   "name": "ExileMcp — PoE2 1.0 Intelligence",
-  "version": "0.1.0-alpha.5",
+  "version": "0.1.0-alpha.6",
   "description": "Standalone Path of Exile 2 (1.0) crafting MDP solver, mid-craft Ctrl+C advisor, PoB2 build auditor & upgrade roadmap, verified 0-FP regex compiler, Trade2 URL builder, and live meta/price MCP plugin.",
   "author": "Grayswandir",
   "license": "MIT",

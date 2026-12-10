@@ -3,6 +3,12 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.6](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.6) (2026-12-10)
+
+### Features
+
+- **Official PoE2 1.0 `.build` & `.zip` Importer (Zero Dependencies)**: Added pure-Node `.zip` + `.build` JSON parser (`src/pob/buildFile.ts`), GGG internal Ascendancy ID mapping (`Monk3` -> `Acolyte of Chayula`, etc.), gem metadata humanization (`SupportGemMagnifiedEffectTwo` -> `Magnified Effect II`), CLI `exile-mcp builds import <path.zip|.build|dir>`, MCP Tool #31 (`poe2_import_build_file`), custom persistent build storage (`~/.exile-mcp/builds-custom.json`), and bundled Jungroan's 4-stage `[1.0] Chaos Trapper Chayula League Starter` into `data/builds-1.0.json`.
+
 ## [0.1.0-alpha.5](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.5) (2026-12-10)
 
 ### Features
