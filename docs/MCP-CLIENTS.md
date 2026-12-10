@@ -1,6 +1,6 @@
 # ExileMCP MCP Client & Deployment Setup Guide
 
-Connect **`exile-mcp`** (Path of Exile 2 1.0 intelligence engine — 30 MCP tools, 7 resources, 6 prompts, 0 runtime npm dependencies) to any AI coding agent, desktop client, LLM SDK, container, or Kubernetes cluster.
+Connect **`exile-mcp`** (Path of Exile 2 1.0 intelligence engine — 30 MCP tools, 8 resources, 6 prompts, 0 runtime npm dependencies) to any AI coding agent, desktop client, LLM SDK, container, or Kubernetes cluster.
 
 - **Runtime requirement:** Node.js `>=24` (**Node 26 Active LTS** recommended).
 - **Protocol:** MCP `2026-07-28` (`structuredContent` + stateless Streamable HTTP headers) and OpenAPI `3.1.0` REST.
@@ -405,7 +405,7 @@ npx -y exile-mcp eval
 `exile-mcp doctor` verifies:
 - Node.js runtime (`>=24`, **Node 26 Active LTS** recommended)
 - Bundled offline mod-pool pack (`data/mod-pools-1.0.json.gz`, 104+ item classes)
-- Full MCP surface (30 tools, 7 resources, 6 prompts)
+- Full MCP surface (30 tools, 8 resources, 6 prompts)
 
 ### Environment Variables
 

@@ -4,6 +4,7 @@ import { isIP } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadBundledBuildsPack, searchIndexedBuilds, type IndexedBuildEntry } from "../data/builds.js";
 import type { FetcherOptions } from "./fetchers.js";
 
 export interface CreatorFetcherOptions extends FetcherOptions {
@@ -95,10 +96,12 @@ export interface BuildGuideMatch {
 }
 
 export interface BuildGuidesResult {
-  source: "youtube_creator_feeds";
+  source: "youtube_creator_feeds" | "bundled_build_index" | "hybrid_index_and_feeds";
   fetchedAt: string;
   query: string | null;
   ascendancy: string | null;
+  indexedBuildCount: number;
+  indexedBuilds: IndexedBuildEntry[];
   guideCount: number;
   guides: BuildGuideMatch[];
 }
@@ -974,10 +977,33 @@ export async function fetchBuildGuides(
     limit?: number;
     maxCreators?: number;
     requirePob?: boolean;
+    offline?: boolean;
     dataPath?: string;
     customPath?: string;
   } = {},
 ): Promise<BuildGuidesResult> {
+  const limit = Math.max(1, Math.min(40, opts.limit ?? 15));
+  const indexed = searchIndexedBuilds({
+    query: opts.query,
+    ascendancy: opts.ascendancy,
+    requirePob: opts.requirePob,
+    limit,
+    dataPath: opts.dataPath,
+  });
+
+  if (opts.offline) {
+    return {
+      source: "bundled_build_index",
+      fetchedAt: loadBundledBuildsPack(opts.dataPath).generatedAt,
+      query: opts.query?.trim() || null,
+      ascendancy: opts.ascendancy?.trim() || null,
+      indexedBuildCount: indexed.count,
+      indexedBuilds: indexed.builds,
+      guideCount: 0,
+      guides: [],
+    };
+  }
+
   const pulse = await fetchCreatorPulse({
     ...opts,
     days: opts.days ?? 21,
@@ -1005,12 +1031,13 @@ export async function fetchBuildGuides(
     return b.viewsPerHour - a.viewsPerHour;
   });
 
-  const limit = Math.max(1, Math.min(40, opts.limit ?? 15));
   return {
-    source: "youtube_creator_feeds",
+    source: indexed.builds.length > 0 ? "hybrid_index_and_feeds" : "youtube_creator_feeds",
     fetchedAt: pulse.fetchedAt,
     query: opts.query?.trim() || null,
     ascendancy: opts.ascendancy?.trim() || null,
+    indexedBuildCount: indexed.count,
+    indexedBuilds: indexed.builds,
     guideCount: guides.length,
     guides: guides.slice(0, limit).map((v) => ({
       title: v.title,

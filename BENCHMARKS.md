@@ -3,7 +3,7 @@
 Every claim in `exile-mcp` is backed by **reproducible, offline-verifiable commands** you can run in under 3 seconds with zero API keys and zero external dependencies.
 
 ```bash
-npx -y exile-mcp@latest doctor          # Verifies Node >=24 (LTS 26), 104 bundled mod pools, 30 tools, 7 resources, 6 prompts
+npx -y exile-mcp@latest doctor          # Verifies Node >=24 (LTS 26), 104 bundled mod pools, 30 tools, 8 resources, 6 prompts
 npx -y exile-mcp@latest eval            # Runs all 25 deterministic & real-world PoE2 1.0 conformance checks
 npx -y exile-mcp@latest eval --pricing  # Runs the 16-item empirical PoE2 1.0 pricing calibration backtest
 npm test                                # Runs the full unit, SSP, calibration, MCP 2026-07-28, and Reddit regression suite

@@ -1,4 +1,5 @@
 import { matchModLineToTier, parsePoe2Item } from "../crafting/parser.js";
+import { findBuildsWantingItem } from "../data/builds.js";
 import { resolveBundledModPool } from "../data/pools.js";
 import { buildTrade2SearchUrl } from "../trade/url.js";
 import type { ModPoolSpec, ParsedPoe2Item } from "../types.js";
@@ -226,11 +227,26 @@ function evaluateMetaDemand(
   poolClass: string,
   allLines: string[],
   metaContext?: MetaPricingContext,
+  dataPath?: string,
 ): { multiplier: number; builds: string[]; reasons: string[] } {
   const text = `${item.baseType} ${item.implicits.join(" ")} ${allLines.join(" ")}`;
   const matched = META_ARCHETYPE_MATCHERS.filter((m) => m.test(item, poolClass, text));
-  const builds = matched.map((m) => m.archetype);
+  const indexedMatches = findBuildsWantingItem({
+    baseType: item.baseType,
+    itemClass: poolClass,
+    lines: allLines,
+    dataPath,
+  });
+  const builds = [
+    ...matched.map((m) => m.archetype),
+    ...indexedMatches.map((m) => `${m.build.title}${m.build.creator ? ` (${m.build.creator})` : ""}`),
+  ];
   const reasons: string[] = [];
+  if (indexedMatches.length > 0) {
+    const names = indexedMatches.slice(0, 3).map((m) => m.build.title).join(", ");
+    const modHits = [...new Set(indexedMatches.flatMap((m) => m.matchedMods))].slice(0, 4).join(", ");
+    reasons.push(`Matches ${indexedMatches.length} indexed 1.0 build(s) (${names}) wanting ${modHits}.`);
+  }
 
   let mult = 1.0;
 
@@ -472,7 +488,7 @@ export function pricePoe2Item(input: {
   }
 
   // Context-aware meta demand adjustment (scales price band by live ladder & creator hype overlap)
-  const metaDemand = evaluateMetaDemand(item, resolvedClass, allLines, input.meta_context);
+  const metaDemand = evaluateMetaDemand(item, resolvedClass, allLines, input.meta_context, input.dataPath);
   if (tierBand !== "vendor") {
     minDiv *= metaDemand.multiplier;
     maxDiv *= metaDemand.multiplier;

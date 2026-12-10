@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { gunzipSync } from "node:zlib";
+import { clearBundledBuildsCache } from "../data/builds.js";
 import { diffModPoolPacks, validateModPoolPack, type ModPoolDiffSummary, type ModPoolValidationResult } from "../data/poolDiff.js";
 import { clearModPoolCache, getUserDataDir, type BundledModPoolPack } from "../data/pools.js";
 
@@ -13,7 +14,7 @@ export const DEFAULT_GITHUB_RELEASE_API = `https://api.github.com/repos/${EXILE_
 export const DEFAULT_GITHUB_RELEASES_LIST_API = `https://api.github.com/repos/${EXILE_MCP_REPO}/releases?per_page=5`;
 export const DEFAULT_MOD_POOL_ASSET_URL = `https://github.com/${EXILE_MCP_REPO}/releases/latest/download/mod-pools-1.0.json.gz`;
 export const DEFAULT_CHECKSUMS_ASSET_URL = `https://github.com/${EXILE_MCP_REPO}/releases/latest/download/SHA256SUMS.txt`;
-const EXILE_MCP_UPDATER_UA = "exile-mcp-updater/0.1.0-alpha.4"; // x-release-please-version
+const EXILE_MCP_UPDATER_UA = "exile-mcp-updater/0.1.0-alpha.5"; // x-release-please-version
 
 export type InstallMethod =
   | "npx"
@@ -43,6 +44,8 @@ export interface ModPoolUpdateResult {
   checksumVerified?: boolean;
   validation: ModPoolValidationResult;
   diff?: ModPoolDiffSummary;
+  buildsUpdated?: boolean;
+  buildsCount?: number;
   error?: string;
 }
 
@@ -284,7 +287,7 @@ export async function resolveLatestReleaseAssetUrls(opts: {
   releasesApiUrl?: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
-} = {}): Promise<{ modPoolsUrl: string; checksumsUrl: string; tag: string | null }> {
+} = {}): Promise<{ modPoolsUrl: string; checksumsUrl: string; buildsUrl: string | null; tag: string | null }> {
   const fetchFn = opts.fetchImpl ?? globalThis.fetch;
   try {
     const res = await fetchFn(opts.releasesApiUrl ?? DEFAULT_GITHUB_RELEASES_LIST_API, {
@@ -306,11 +309,13 @@ export async function resolveLatestReleaseAssetUrls(opts: {
           const poolAsset = rel.assets?.find((a) => a.name === "mod-pools-1.0.json.gz" && a.browser_download_url);
           if (poolAsset?.browser_download_url) {
             const sumAsset = rel.assets?.find((a) => a.name === "SHA256SUMS.txt" && a.browser_download_url);
+            const buildsAsset = rel.assets?.find((a) => a.name === "builds-1.0.json" && a.browser_download_url);
             return {
               modPoolsUrl: poolAsset.browser_download_url,
               checksumsUrl:
                 sumAsset?.browser_download_url ??
                 `https://github.com/${EXILE_MCP_REPO}/releases/download/${encodeURIComponent(rel.tag_name)}/SHA256SUMS.txt`,
+              buildsUrl: buildsAsset?.browser_download_url ?? null,
               tag: rel.tag_name,
             };
           }
@@ -323,6 +328,7 @@ export async function resolveLatestReleaseAssetUrls(opts: {
   return {
     modPoolsUrl: DEFAULT_MOD_POOL_ASSET_URL,
     checksumsUrl: DEFAULT_CHECKSUMS_ASSET_URL,
+    buildsUrl: null,
     tag: null,
   };
 }
@@ -346,6 +352,7 @@ export async function updateModPoolData(opts: {
 
   let sourceUrl = opts.url?.trim() || "";
   let checksumsUrl = opts.checksumsUrl?.trim() || "";
+  let buildsUrl: string | null = null;
   if (!sourceUrl) {
     const resolved = await resolveLatestReleaseAssetUrls({
       releasesApiUrl: opts.releasesApiUrl,
@@ -354,6 +361,7 @@ export async function updateModPoolData(opts: {
     });
     sourceUrl = resolved.modPoolsUrl;
     if (!checksumsUrl) checksumsUrl = resolved.checksumsUrl;
+    buildsUrl = resolved.buildsUrl;
   }
 
   if (!/^https:\/\//i.test(sourceUrl) && !/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\//i.test(sourceUrl)) {
@@ -391,6 +399,7 @@ export async function updateModPoolData(opts: {
   const actualSha256 = createHash("sha256").update(rawBuf).digest("hex");
 
   let expectedHash = opts.expectedSha256?.trim().toLowerCase() || null;
+  let sumsText = "";
   if (!expectedHash && checksumsUrl) {
     try {
       const sumRes = await fetchFn(checksumsUrl, {
@@ -398,7 +407,8 @@ export async function updateModPoolData(opts: {
         signal: AbortSignal.timeout(opts.timeoutMs ?? 10_000),
       });
       if (sumRes.ok) {
-        expectedHash = parseSha256Sums(await sumRes.text(), "mod-pools-1.0.json.gz");
+        sumsText = await sumRes.text();
+        expectedHash = parseSha256Sums(sumsText, "mod-pools-1.0.json.gz");
       }
     } catch {
       // Optional remote checksum fetch failed; proceed unless caller passed expectedSha256
@@ -473,6 +483,37 @@ export async function updateModPoolData(opts: {
   renameSync(tmpPath, targetPath);
   clearModPoolCache();
 
+  // Best-effort companion hot-update of `builds-1.0.json` if shipped by this release
+  let buildsUpdated = false;
+  let buildsCount: number | undefined;
+  if (buildsUrl && /^https:\/\//i.test(buildsUrl)) {
+    try {
+      const bRes = await fetchFn(buildsUrl, {
+        headers: { "user-agent": EXILE_MCP_UPDATER_UA },
+        signal: AbortSignal.timeout(opts.timeoutMs ?? 10_000),
+      });
+      if (bRes.ok) {
+        const bBuf = Buffer.from(await bRes.arrayBuffer());
+        const bExpected = sumsText ? parseSha256Sums(sumsText, "builds-1.0.json") : null;
+        const bSha = createHash("sha256").update(bBuf).digest("hex");
+        if (!bExpected || bSha === bExpected) {
+          const parsedBuilds = JSON.parse(bBuf.toString("utf8")) as { schemaVersion?: number; builds?: unknown[] };
+          if (parsedBuilds.schemaVersion === 1 && Array.isArray(parsedBuilds.builds)) {
+            const buildsTarget = join(dirname(targetPath), "builds-1.0.json");
+            const bTmp = `${buildsTarget}.tmp-${process.pid}-${Date.now()}`;
+            writeFileSync(bTmp, bBuf);
+            renameSync(bTmp, buildsTarget);
+            clearBundledBuildsCache();
+            buildsUpdated = true;
+            buildsCount = parsedBuilds.builds.length;
+          }
+        }
+      }
+    } catch {
+      // Optional builds-1.0.json refresh is non-fatal
+    }
+  }
+
   return {
     ok: true,
     targetPath,
@@ -482,5 +523,6 @@ export async function updateModPoolData(opts: {
     checksumVerified,
     validation,
     ...(diff ? { diff } : {}),
+    ...(buildsUpdated ? { buildsUpdated, buildsCount } : {}),
   };
 }

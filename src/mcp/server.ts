@@ -3,6 +3,7 @@ import { computeCraftPlan } from "../crafting/mdp.js";
 import { computeCraftOdds } from "../crafting/odds.js";
 import { parsePoe2Item } from "../crafting/parser.js";
 import { computeIlvlSweetspot } from "../crafting/sweetspot.js";
+import { loadBundledBuildsPack } from "../data/builds.js";
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
 import { listBundledModPoolClasses, resolveBundledModPool } from "../data/pools.js";
 import { WAYSTONE_MODS } from "../data/waystone-mods.js";
@@ -50,7 +51,7 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.4"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.5"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -401,7 +402,7 @@ export const EXILE_MCP_TOOLS = [
   },
   {
     name: "poe2_build_guides",
-    description: "Discover live PoE2 1.0 build guides and pobb.in / Mobalytics / Maxroll links extracted from top creators' latest uploads, filterable by skill, ascendancy, or creator.",
+    description: "Search bundled PoE2 1.0 indexed builds (instant offline metadata, key bases, desired mods, and creator links) plus live pobb.in / Mobalytics / Maxroll links extracted from top creators' latest uploads. Set offline=true for instant zero-network results.",
     inputSchema: {
       type: "object",
       properties: {
@@ -410,6 +411,7 @@ export const EXILE_MCP_TOOLS = [
         creators: { type: "array", items: { type: "string" } },
         days: { type: "integer" },
         require_pob: { type: "boolean" },
+        offline: { type: "boolean", description: "Return instant offline bundled/updated build index without hitting live YouTube RSS" },
         limit: { type: "integer" },
       },
     },
@@ -496,6 +498,12 @@ export const EXILE_MCP_RESOURCES = [
     uri: "exile-mcp://mod-pools",
     name: "Bundled PoE2 Mod Pool Classes",
     description: "Item classes and base types included in exile-mcp's bundled offline mod-pool database.",
+    mimeType: "application/json",
+  },
+  {
+    uri: "exile-mcp://builds/1.0",
+    name: "Bundled PoE2 1.0 Build Index",
+    description: "Structured PoE2 1.0 build index (ascendancy, main skill, key bases, desired mods, and creator links; hot-updated via exile-mcp update-data).",
     mimeType: "application/json",
   },
   ...MCP_UI_RESOURCES,
@@ -801,6 +809,9 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           break;
         case "exile-mcp://mod-pools":
           text = JSON.stringify({ patch, classes: listBundledModPoolClasses(opts.dataPath) }, null, 2);
+          break;
+        case "exile-mcp://builds/1.0":
+          text = JSON.stringify(loadBundledBuildsPack(opts.dataPath), null, 2);
           break;
         case "exile-mcp://ui/craft-card":
           mimeType = MCP_APP_MIME_TYPE;
@@ -1279,6 +1290,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               creators: Array.isArray(args.creators) ? args.creators.map(String) : undefined,
               days: typeof args.days === "number" ? args.days : undefined,
               requirePob: Boolean(args.require_pob),
+              offline: Boolean(args.offline),
               limit: typeof args.limit === "number" ? args.limit : undefined,
               dataPath: opts.dataPath,
             });

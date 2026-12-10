@@ -74,12 +74,12 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     );
   });
 
-  it("lists and reads all 7 authoritative MCP resources (5 data + 2 MCP App UI cards)", async () => {
+  it("lists and reads all 8 authoritative MCP resources (6 data + 2 MCP App UI cards)", async () => {
     const handle = createExileMcpMcpHandler();
     const listRes = await handle({ jsonrpc: "2.0", id: 3, method: "resources/list" });
     const resources = (listRes?.result as { resources: Array<{ uri: string }> }).resources;
-    expect(resources).toHaveLength(7);
-    expect(EXILE_MCP_RESOURCES).toHaveLength(7);
+    expect(resources).toHaveLength(8);
+    expect(EXILE_MCP_RESOURCES).toHaveLength(8);
 
     const expectedUris = [
       "exile-mcp://mechanics/1.0",
@@ -87,6 +87,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
       "exile-mcp://glossary",
       "exile-mcp://waystone-hazards",
       "exile-mcp://mod-pools",
+      "exile-mcp://builds/1.0",
       "exile-mcp://ui/craft-card",
       "exile-mcp://ui/price-card",
     ];

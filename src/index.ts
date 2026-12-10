@@ -1,5 +1,16 @@
 export * from "./types.js";
 export { POE2_MECHANICS_1_0 } from "./data/mechanics-1.0.js";
+export {
+  loadBundledBuildsPack,
+  clearBundledBuildsCache,
+  searchIndexedBuilds,
+  findBuildsWantingItem,
+  type IndexedBuildSource,
+  type IndexedBuildEntry,
+  type BundledBuildsPack,
+  type IndexedBuildSearchOptions,
+  type BuildItemDemandMatch,
+} from "./data/builds.js";
 export { WAYSTONE_MODS, type WaystoneMod } from "./data/waystone-mods.js";
 export {
   resolveBundledModPool,

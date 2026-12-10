@@ -788,7 +788,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       ? await checkForUpdate({ currentVersion: EXILE_MCP_VERSION })
       : null;
     const report = {
-      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length === 30 && EXILE_MCP_RESOURCES.length === 7 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0,
+      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length === 30 && EXILE_MCP_RESOURCES.length === 8 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0,
       version: EXILE_MCP_VERSION,
       node: process.version,
       nodeOk: nodeMajor >= 24,
@@ -805,7 +805,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       `  Node.js: ${report.node} (${report.nodeOk ? "OK — LTS 26 recommended" : "REQUIRE >=24"})`,
       `  Bundled mod pools: ${report.bundledModPools} classes (${poolClasses.join(", ")})`,
       `  MCP Tools: ${report.tools} (expected 30)`,
-      `  MCP Resources: ${report.resources} (expected 7, incl. 2 MCP App UI cards)`,
+      `  MCP Resources: ${report.resources} (expected 8, incl. 2 MCP App UI cards)`,
       `  MCP Prompts: ${report.prompts} (expected 6)`,
       ...(updateInfo
         ? [
@@ -1287,14 +1287,23 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       creators: listFlag(flags, "creators", "creator"),
       days: numFlag(flags, "days") ?? 21,
       requirePob: boolFlag(flags, "pob-only", "require-pob"),
+      offline: boolFlag(flags, "offline"),
       limit: numFlag(flags, "limit") ?? 10,
       dataPath,
     });
     printOutput(out, asJson, [
-      `Live PoE2 1.0 Build Guides (${out.guideCount} matched):`,
-      ...out.guides.map((g) =>
-        `  - [${g.creator}] ${g.title} (${g.views.toLocaleString()} views)${g.pobLinks[0] ? ` | PoB: ${g.pobLinks[0]}` : ""}${g.guideLinks[0] ? ` | Guide: ${g.guideLinks[0]}` : ""}`,
+      `Indexed PoE2 1.0 Builds (${out.indexedBuildCount} matched):`,
+      ...out.indexedBuilds.map((b) =>
+        `  - [${b.tier ?? "-"} · ${b.ascendancy ?? b.className ?? "PoE2"}] ${b.title} (${b.creator ?? b.source})${b.url ? ` | ${b.url}` : ""}`,
       ),
+      ...(out.guides.length > 0
+        ? [
+            `Live Creator Feeds (${out.guideCount} matched):`,
+            ...out.guides.map((g) =>
+              `  - [${g.creator}] ${g.title} (${g.views.toLocaleString()} views)${g.pobLinks[0] ? ` | PoB: ${g.pobLinks[0]}` : ""}${g.guideLinks[0] ? ` | Guide: ${g.guideLinks[0]}` : ""}`,
+            ),
+          ]
+        : []),
     ]);
     return 0;
   }

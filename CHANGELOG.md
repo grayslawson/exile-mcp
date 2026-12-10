@@ -3,6 +3,12 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.5](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.5) (2026-12-10)
+
+### Features
+
+- **Bundled & Hot-Updatable PoE2 1.0 Build Index (`data/builds-1.0.json`)**: Ships structured build metadata (ascendancy, main skill, key bases, desired mods, creator attribution & guide links — never republished guide prose) as MCP Resource #8 (`exile-mcp://builds/1.0`), instant offline support in `poe2_build_guides` / `exile-mcp guides search --offline`, dynamic build-demand matching in `poe2_price_item`, and SHA-256-verified hot refreshes in `exile-mcp update-data`.
+
 ## [0.1.0-alpha.4](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.4) (2026-12-10)
 
 ### Features
