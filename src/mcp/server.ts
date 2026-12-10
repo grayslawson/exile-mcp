@@ -49,7 +49,7 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.2"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.3"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -730,9 +730,13 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
     const id = req.id ?? null;
     if (req.method === "notifications/initialized") return null;
 
+    if (req.method === "ping") {
+      return { jsonrpc: "2.0", id, result: {} };
+    }
+
     if (req.method === "initialize") {
       const requested = typeof req.params?.protocolVersion === "string" ? req.params.protocolVersion : "";
-      const supported = new Set(["2026-07-28", "2025-11-25", "2025-03-26", "2024-11-05"]);
+      const supported = new Set(["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]);
       const negotiated = supported.has(requested) ? requested : "2026-07-28";
       clientElicitationCaps = parseClientElicitationCapabilities(req.params);
       return {

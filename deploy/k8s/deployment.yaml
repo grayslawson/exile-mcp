@@ -33,14 +33,15 @@ spec:
           env:
             - name: NODE_ENV
               value: production
+            - name: EXILE_MCP_HOST
+              value: "0.0.0.0"
             - name: EXILE_MCP_PORT
               value: "8091"
             - name: EXILE_MCP_TOKEN
               valueFrom:
                 secretKeyRef:
                   name: exile-mcp-auth
-                  key: token
-                  optional: true
+                  key: EXILE_MCP_TOKEN
           livenessProbe:
             httpGet:
               path: /health

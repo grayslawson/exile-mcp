@@ -15,6 +15,7 @@ FROM node:26-alpine
 WORKDIR /app
 
 ENV NODE_ENV=production \
+    EXILE_MCP_HOST=0.0.0.0 \
     EXILE_MCP_PORT=8091 \
     EXILE_MCP_NO_UPDATE_CHECK=1
 

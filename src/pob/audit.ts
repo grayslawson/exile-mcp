@@ -42,6 +42,14 @@ const stat = (s: Record<string, number>, ...keys: string[]): number => {
   return 0;
 };
 
+/** Picks the first strictly positive stat value (so FullDPS="0" never masks real CombinedDPS/TotalDPS). */
+const posStat = (s: Record<string, number>, ...keys: string[]): number => {
+  for (const k of keys) {
+    if (typeof s[k] === "number" && Number.isFinite(s[k]) && s[k]! > 0) return s[k]!;
+  }
+  return stat(s, ...keys);
+};
+
 /**
  * Pinnacle Boss Dewatering Audit: identifies inflated PoB-warrior config checkboxes,
  * discounts unrealistic DPS, checks PoE2 1.0 defensive thresholds (75% ele, 50% block cap,
@@ -51,16 +59,29 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
   const s = build.stats;
   const c = build.config;
 
-  const dps = stat(s, "FullDPS", "CombinedDPS", "TotalDPS");
-  const ehp = stat(s, "TotalEHP", "EHP");
-  const life = stat(s, "Life");
-  const es = stat(s, "EnergyShield", "Spec:EnergyShield");
-  const spirit = stat(s, "Spirit", "MaximumSpirit");
+  const dps = posStat(
+    s,
+    "FullDPS",
+    "CombinedDPS",
+    "TotalDPS",
+    "WithIgniteDPS",
+    "WithPoisonDPS",
+    "WithBleedDPS",
+    "TotalDotDPS",
+    "FullDotDPS",
+    "MinionTotalDPS",
+    "MinionCombinedDPS",
+    "AverageDamage",
+  );
+  const ehp = posStat(s, "TotalEHP", "EHP");
+  const life = posStat(s, "Life");
+  const es = posStat(s, "EnergyShield", "Spec:EnergyShield");
+  const spirit = posStat(s, "Spirit", "MaximumSpirit");
   const fireRes = stat(s, "FireResist");
   const coldRes = stat(s, "ColdResist");
   const lightRes = stat(s, "LightningResist");
   const chaosRes = stat(s, "ChaosResist");
-  const block = stat(s, "EffectiveBlockChance", "BlockChance");
+  const block = posStat(s, "EffectiveBlockChance", "BlockChance");
 
   const inflation_flags: PobAuditResult["inflation_flags"] = [];
   let mult = 1;

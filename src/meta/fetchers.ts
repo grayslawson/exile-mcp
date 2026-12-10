@@ -13,6 +13,8 @@ export interface FetcherOptions {
 export interface PoeNinjaMetaResult {
   league: string;
   mode: "sc" | "hc" | "ssf" | "hcssf";
+  isPrivateLeague?: boolean;
+  note?: string;
   totalCharacters: number;
   ascendancies: AscendancyRow[];
   allLeagues: Array<{ league: string; mode: "sc" | "hc" | "ssf" | "hcssf"; totalCharacters: number }>;
@@ -74,14 +76,21 @@ export async function fetchPoeNinjaMeta(
   const wantMode = opts.mode ?? "sc";
   const wantLeague = opts.league?.trim().toLowerCase();
 
+  const isPrivateLeague = (name: string): boolean =>
+    /\(PL\d+\)/i.test(name) || /\b(?:private league|stallathon|gauntlet|event)\b/i.test(name);
+
   let selected: BuildIndexStateLeague | undefined;
   if (wantLeague) {
     selected = leagues.find((lb) => lb.leagueName!.trim().toLowerCase() === wantLeague)
       ?? leagues.find((lb) => lb.leagueName!.trim().toLowerCase().includes(wantLeague) && detectMode(lb.leagueName!) === wantMode)
       ?? leagues.find((lb) => lb.leagueName!.trim().toLowerCase().includes(wantLeague));
   } else {
-    const challengeMatches = leagues.filter((lb) => !isPermanentLeague(lb.leagueName!) && detectMode(lb.leagueName!) === wantMode);
-    const pool = challengeMatches.length ? challengeMatches : leagues.filter((lb) => detectMode(lb.leagueName!) === wantMode);
+    const publicChallenge = leagues.filter(
+      (lb) => !isPermanentLeague(lb.leagueName!) && !isPrivateLeague(lb.leagueName!) && detectMode(lb.leagueName!) === wantMode,
+    );
+    const publicAny = leagues.filter((lb) => !isPrivateLeague(lb.leagueName!) && detectMode(lb.leagueName!) === wantMode);
+    const modeAny = leagues.filter((lb) => detectMode(lb.leagueName!) === wantMode);
+    const pool = publicChallenge.length ? publicChallenge : publicAny.length ? publicAny : modeAny;
     selected = [...(pool.length ? pool : leagues)].sort((a, b) => (b.total ?? 0) - (a.total ?? 0))[0];
   }
 
@@ -126,9 +135,14 @@ export async function fetchPoeNinjaMeta(
   }
   ascendancies.sort((a, b) => b.share - a.share);
 
+  const selectedIsPrivate = isPrivateLeague(league);
   return {
     league,
     mode,
+    isPrivateLeague: selectedIsPrivate,
+    ...(selectedIsPrivate && !wantLeague
+      ? { note: "No public challenge league currently has live ladder stats on poe.ninja; falling back to the largest active private league." }
+      : {}),
     totalCharacters: total,
     ascendancies,
     allLeagues,

@@ -44,7 +44,7 @@ General LLMs hallucinate Path of Exile 1 mechanics (Alteration spam, Orb of Scou
 | **31.6× Cheaper Crafting Plans (+ Essences & Forgemarks)** | Exact Bellman SSP MDP (Howard Policy Iteration + Gauss-Seidel) converges to **`109.42 ex`** vs **`3,459.50 ex`** naive exalt-and-restart on an ilvl 82 Breach Ring — with optional Greater/Perfect Essence crystallisation, Conquerors 1.0 Forgemark/Bloodvial lock transitions, true finished-item quantiles (`p10 / p50 / p80 / p95`), and exact restart thresholds. |
 | **Battle-Tested on Real `r/PathOfExile2` Crafts** | Tested directly on live Reddit mid-crafts: tracks per-mod `(fractured)`, warns before **Omen of Whittling** deletes a keeper (`+3 Spell Skills` ilvl 75), recommends **Omen of Light + Annul** (0% risk) on junk Desecrated mods, and surfaces the **Unrevealed Desecrate + Fracture 1-in-3 lock trick**. |
 | **Calibrated Zero-Comp Meta-Aware Pricing** | Prices rares even when Trade2 has 0 comps using exact mod tiers, synergy, armour/focus ceilings, and live meta overlap. Verified offline across 16 PoE2 1.0 items (`exile-mcp eval --pricing`): **`100%` range overlap**, **`0.982` Spearman rank correlation**, **`18.8%` median error (MdAPE)**. |
-| **0 False-Positive Waystone Regex** | Compiles CI/ES, Leech, Crit, or Evasion Waystone filters under the strict `<=50`-char in-game client cap with **`0` false positives** (`34/50` chars) in **`0.13 ms`**. |
+| **0 False-Positive Waystone Regex** | Compiles CI/ES, Leech, Crit, or Evasion Waystone filters under the strict `<=50`-char in-game client cap with **`0` false positives** against our curated **32-mod** PoE2 Waystone hazard pool (`34/50` chars) in **`0.13 ms`**. |
 | **Live Creator Feeds, 1.0 Build Guides & Custom Sources** | Live-scans **52 verified PoE2 YouTube creators** (zero API keys via Atom RSS) for views/hr breakouts, `pobb.in` / Mobalytics / Maxroll 1.0 guide links, and bait/nerf alerts — plus `poe2_creators_manage` to **discover**, **add**, or **remove** your own YouTube channels or RSS feeds in `~/.exile-mcp/creators-custom.json`. |
 | **MCP `2026-07-28` UI Cards & Zero-Bloat Footprint** | **0 runtime npm dependencies**, **104 bundled PoE2 1.0 mod-pool classes (13,217 tiers)** offline, **29 MCP tools**, **7 resources** (incl. interactive MCP App HTML cards), **Form-Mode Elicitation**, **30/30 exact Direct TS vs MCP parity (< 1 ms)**, **25/25 real-world `eval` checks**. See [**`BENCHMARKS.md`**](https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md) & [**`docs/MCP-CLIENTS.md`**](https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md). |
 
@@ -427,7 +427,8 @@ Add `--json` to any subcommand for machine-readable output:
 ```bash
 # Server & Setup
 exile-mcp                                  # Start MCP stdio server (default)
-exile-mcp --http --port=8091 --token=...   # Start HTTP MCP + OpenAPI 3.1 + REST server
+exile-mcp --http --port=8091               # Localhost (127.0.0.1) HTTP MCP + OpenAPI 3.1 server
+exile-mcp --http --host=0.0.0.0 --port=8091 --token=...  # Network-exposed HTTP server (token required)
 exile-mcp init --all [--dir <path>]        # Install configs & skills for all supported agents
 exile-mcp doctor                           # Verify Node >=24 (LTS 26), mod pools, 29 tools, 7 resources, 6 prompts
 exile-mcp eval [--pricing]                 # Run 25-check offline conformance & pricing backtest suite

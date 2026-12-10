@@ -49,17 +49,30 @@ export function parsePobBuild(codeOrXml: string): ParsedPobBuild {
   const level = Number(xmlAttr(buildTag, "level") ?? 1) || 1;
 
   const stats: Record<string, number> = {};
-  for (const m of xml.matchAll(/<PlayerStat\s+stat="([^"]+)"\s+value="([^"]+)"/gi)) {
-    const val = Number(m[2]);
-    if (Number.isFinite(val)) stats[m[1]!] = val;
+  for (const m of xml.matchAll(/<(?:PlayerStat|MinionStat)\b([^>]*)\/?>/gi)) {
+    const attrs = m[1] ?? "";
+    const key = xmlAttr(attrs, "stat");
+    const rawVal = xmlAttr(attrs, "value");
+    if (!key || rawVal === null) continue;
+    const val = Number(rawVal);
+    if (!Number.isFinite(val)) continue;
+    // Prefer non-zero stat values if both PlayerStat and MinionStat emit the same key
+    if (stats[key] === undefined || (stats[key] === 0 && val !== 0)) {
+      stats[key] = val;
+    }
   }
 
   const config: Record<string, string | boolean | number> = {};
-  for (const m of xml.matchAll(/<Input\s+name="([^"]+)"\s+(boolean|number|string)="([^"]+)"/gi)) {
-    const k = m[1]!;
-    const kind = m[2]!.toLowerCase();
-    const raw = m[3]!;
-    config[k] = kind === "boolean" ? raw === "true" : kind === "number" ? Number(raw) : raw;
+  for (const m of xml.matchAll(/<Input\b([^>]*)\/?>/gi)) {
+    const attrs = m[1] ?? "";
+    const k = xmlAttr(attrs, "name");
+    if (!k) continue;
+    const boolVal = xmlAttr(attrs, "boolean");
+    const numVal = xmlAttr(attrs, "number");
+    const strVal = xmlAttr(attrs, "string");
+    if (boolVal !== null) config[k] = boolVal === "true";
+    else if (numVal !== null) config[k] = Number(numVal);
+    else if (strVal !== null) config[k] = strVal;
   }
 
   const skillGroups: PobSkillGroup[] = [];

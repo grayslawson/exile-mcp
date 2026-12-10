@@ -198,8 +198,50 @@ export function verifyBearerToken(authHeader: string | undefined, expectedToken:
   return crypto.timingSafeEqual(provided, expected);
 }
 
-function setCorsHeaders(res: http.ServerResponse, sessionId?: string, mcpMethod?: string, mcpName?: string): void {
-  res.setHeader("Access-Control-Allow-Origin", "*");
+const ALLOWED_MCP_PROTOCOL_VERSIONS = new Set([
+  "2026-07-28",
+  "2025-11-25",
+  "2025-06-18",
+  "2025-03-26",
+  "2024-11-05",
+]);
+
+function isLoopbackHost(host: string): boolean {
+  const h = host.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  return h === "127.0.0.1" || h === "localhost" || h === "::1";
+}
+
+function isLoopbackOrigin(origin: string): boolean {
+  try {
+    const u = new URL(origin);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+    return isLoopbackHost(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function isOriginAllowed(origin: string | undefined, allowedOrigins: Set<string>): boolean {
+  if (!origin) return true; // Non-browser clients (curl, MCP clients, SDKs) omit Origin
+  if (allowedOrigins.size > 0) {
+    return allowedOrigins.has("*") || allowedOrigins.has(origin);
+  }
+  return isLoopbackOrigin(origin);
+}
+
+function setCorsHeaders(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  allowedOrigins: Set<string>,
+  sessionId?: string,
+  mcpMethod?: string,
+  mcpName?: string,
+): void {
+  const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : undefined;
+  res.setHeader("Vary", "Origin");
+  if (origin && isOriginAllowed(origin, allowedOrigins)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+  }
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
   res.setHeader(
     "Access-Control-Allow-Headers",
@@ -209,7 +251,14 @@ function setCorsHeaders(res: http.ServerResponse, sessionId?: string, mcpMethod?
     "Access-Control-Expose-Headers",
     "Mcp-Session-Id, Mcp-Protocol-Version, Mcp-Method, Mcp-Name",
   );
-  res.setHeader("Mcp-Protocol-Version", "2026-07-28");
+  const reqProto =
+    typeof req.headers["mcp-protocol-version"] === "string"
+      ? req.headers["mcp-protocol-version"].trim()
+      : "";
+  res.setHeader(
+    "Mcp-Protocol-Version",
+    ALLOWED_MCP_PROTOCOL_VERSIONS.has(reqProto) ? reqProto : "2026-07-28",
+  );
   if (sessionId) res.setHeader("Mcp-Session-Id", sessionId);
   if (mcpMethod) res.setHeader("Mcp-Method", mcpMethod);
   if (mcpName) res.setHeader("Mcp-Name", mcpName);
@@ -218,34 +267,46 @@ function setCorsHeaders(res: http.ServerResponse, sessionId?: string, mcpMethod?
 async function readBodyWithLimit(req: http.IncomingMessage, res: http.ServerResponse): Promise<Buffer | null> {
   const declaredLen = Number(req.headers["content-length"] ?? 0);
   if (Number.isFinite(declaredLen) && declaredLen > MAX_HTTP_BODY_BYTES) {
-    res.writeHead(413, { "content-type": "application/json", connection: "close" });
-    res.end(JSON.stringify({ error: "Payload Too Large (max 2 MiB)" }));
+    if (!res.headersSent && !res.writableEnded) {
+      res.writeHead(413, { "content-type": "application/json", connection: "close" });
+      res.end(JSON.stringify({ error: "Payload Too Large (max 2 MiB)" }));
+    }
     req.resume();
     return null;
   }
 
   const chunks: Buffer[] = [];
   let totalBytes = 0;
-  for await (const chunk of req) {
-    const buf = chunk as Buffer;
-    totalBytes += buf.length;
-    if (totalBytes > MAX_HTTP_BODY_BYTES) {
-      res.writeHead(413, { "content-type": "application/json", connection: "close" });
-      res.end(JSON.stringify({ error: "Payload Too Large (max 2 MiB)" }));
-      req.resume();
-      return null;
+  try {
+    for await (const chunk of req) {
+      const buf = chunk as Buffer;
+      totalBytes += buf.length;
+      if (totalBytes > MAX_HTTP_BODY_BYTES) {
+        if (!res.headersSent && !res.writableEnded) {
+          res.writeHead(413, { "content-type": "application/json", connection: "close" });
+          res.end(JSON.stringify({ error: "Payload Too Large (max 2 MiB)" }));
+        }
+        req.resume();
+        return null;
+      }
+      chunks.push(buf);
     }
-    chunks.push(buf);
+  } catch {
+    // Client aborted/disconnected mid-request — never crash the server.
+    return null;
   }
   return Buffer.concat(chunks);
 }
 
 function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
+  if (res.headersSent || res.writableEnded) return;
   res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(body));
 }
 
-export function createExileMcpHttpServer(opts: { token?: string; dataPath?: string; patch?: string; defaultLeague?: string } = {}) {
+export function createExileMcpHttpServer(
+  opts: { token?: string; dataPath?: string; patch?: string; defaultLeague?: string; corsOrigins?: string[] } = {},
+) {
   const serverOpts = {
     dataPath: opts.dataPath,
     patch: opts.patch,
@@ -253,59 +314,112 @@ export function createExileMcpHttpServer(opts: { token?: string; dataPath?: stri
   };
   const handle = createExileMcpMcpHandler(serverOpts);
   const token = opts.token?.trim() || process.env.EXILE_MCP_TOKEN?.trim() || "";
+  const envCors = (process.env.EXILE_MCP_CORS_ORIGIN ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const allowedOrigins = new Set<string>([...(opts.corsOrigins ?? []), ...envCors]);
   const knownToolNames = new Set<string>(EXILE_MCP_TOOLS.map((t) => t.name));
 
   return http.createServer(async (req, res) => {
-    const urlPath = (req.url ?? "/").split("?")[0] ?? "/";
-    const incomingSession = typeof req.headers["mcp-session-id"] === "string" ? req.headers["mcp-session-id"] : undefined;
-    const sessionId = incomingSession || crypto.randomUUID();
+    try {
+      const urlPath = (req.url ?? "/").split("?")[0] ?? "/";
+      const incomingSession = typeof req.headers["mcp-session-id"] === "string" ? req.headers["mcp-session-id"] : undefined;
+      const sessionId = incomingSession || crypto.randomUUID();
+      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : undefined;
 
-    setCorsHeaders(res, urlPath === "/mcp" ? sessionId : undefined);
+      setCorsHeaders(req, res, allowedOrigins, urlPath === "/mcp" ? sessionId : undefined);
 
-    if (req.method === "OPTIONS") {
-      res.writeHead(204);
-      res.end();
-      return;
-    }
+      if (req.method === "OPTIONS") {
+        if (origin && !isOriginAllowed(origin, allowedOrigins)) {
+          sendJson(res, 403, { error: "Origin not allowed" });
+          return;
+        }
+        res.writeHead(204);
+        res.end();
+        return;
+      }
 
-    if (req.method === "GET" && urlPath === "/health") {
-      sendJson(res, 200, { ok: true, service: "exile-mcp", version: EXILE_MCP_VERSION });
-      return;
-    }
+      if (req.method === "GET" && urlPath === "/health") {
+        sendJson(res, 200, { ok: true, service: "exile-mcp", version: EXILE_MCP_VERSION });
+        return;
+      }
 
-    if (req.method === "GET" && urlPath === "/openapi.json") {
-      const host = typeof req.headers.host === "string" && req.headers.host.trim() ? req.headers.host.trim() : "localhost:8091";
-      const forwardedProto = req.headers["x-forwarded-proto"];
-      const proto = typeof forwardedProto === "string" && forwardedProto.split(",")[0]?.trim() === "https" ? "https" : "http";
-      sendJson(res, 200, getOpenApiSpec(`${proto}://${host}`));
-      return;
-    }
+      if (req.method === "GET" && urlPath === "/openapi.json") {
+        const host = typeof req.headers.host === "string" && req.headers.host.trim() ? req.headers.host.trim() : "127.0.0.1:8091";
+        const forwardedProto = req.headers["x-forwarded-proto"];
+        const proto = typeof forwardedProto === "string" && forwardedProto.split(",")[0]?.trim() === "https" ? "https" : "http";
+        sendJson(res, 200, getOpenApiSpec(`${proto}://${host}`));
+        return;
+      }
 
-    const isMcpRoute = urlPath === "/mcp";
-    const isRestToolRoute = urlPath.startsWith("/api/tools/");
-    if (!isMcpRoute && !isRestToolRoute) {
-      sendJson(res, 404, { error: "not found" });
-      return;
-    }
-
-    if (token && !verifyBearerToken(req.headers.authorization, token)) {
-      res.writeHead(401, { "content-type": "application/json", "WWW-Authenticate": "Bearer" });
-      res.end(JSON.stringify({ error: "Unauthorized" }));
-      return;
-    }
-
-    if (isRestToolRoute) {
-      const toolName = decodeURIComponent(urlPath.slice("/api/tools/".length));
-      if (!toolName || toolName.includes("/")) {
+      const isMcpRoute = urlPath === "/mcp";
+      const isRestToolRoute = urlPath.startsWith("/api/tools/");
+      if (!isMcpRoute && !isRestToolRoute) {
         sendJson(res, 404, { error: "not found" });
         return;
       }
-      if (req.method !== "POST") {
-        sendJson(res, 405, { error: "Method Not Allowed" });
+
+      // Block cross-origin browser requests (CSRF / DNS-rebinding defense) unless explicitly allowlisted
+      if (origin && !isOriginAllowed(origin, allowedOrigins)) {
+        sendJson(res, 403, { error: "Forbidden cross-origin request" });
         return;
       }
-      if (!knownToolNames.has(toolName)) {
-        sendJson(res, 404, { error: `Unknown tool: ${toolName}` });
+
+      if (token && !verifyBearerToken(req.headers.authorization, token)) {
+        res.writeHead(401, { "content-type": "application/json", "WWW-Authenticate": "Bearer" });
+        res.end(JSON.stringify({ error: "Unauthorized" }));
+        return;
+      }
+
+      if (isRestToolRoute) {
+        let toolName: string;
+        try {
+          toolName = decodeURIComponent(urlPath.slice("/api/tools/".length));
+        } catch {
+          sendJson(res, 400, { error: "Malformed URL encoding" });
+          return;
+        }
+        if (!toolName || toolName.includes("/")) {
+          sendJson(res, 404, { error: "not found" });
+          return;
+        }
+        if (req.method !== "POST") {
+          sendJson(res, 405, { error: "Method Not Allowed" });
+          return;
+        }
+        if (!knownToolNames.has(toolName)) {
+          sendJson(res, 404, { error: `Unknown tool: ${toolName}` });
+          return;
+        }
+
+        const rawBuf = await readBodyWithLimit(req, res);
+        if (!rawBuf) return;
+
+        try {
+          const rawText = rawBuf.toString("utf8").trim();
+          const parsed = rawText ? (JSON.parse(rawText) as unknown) : {};
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+            sendJson(res, 400, { error: "Request body must be a JSON object" });
+            return;
+          }
+          const out = await executeExileMcpTool(toolName, parsed as Record<string, unknown>, serverOpts);
+          sendJson(res, 200, out);
+        } catch (err) {
+          const status = err instanceof ExileMcpToolError ? err.statusCode : 400;
+          sendJson(res, status, { error: err instanceof Error ? err.message : "bad request" });
+        }
+        return;
+      }
+
+      if (req.method === "DELETE") {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+
+      if (req.method !== "POST") {
+        sendJson(res, 405, { error: "Method Not Allowed" });
         return;
       }
 
@@ -313,46 +427,27 @@ export function createExileMcpHttpServer(opts: { token?: string; dataPath?: stri
       if (!rawBuf) return;
 
       try {
-        const rawText = rawBuf.toString("utf8").trim();
-        const parsed = rawText ? (JSON.parse(rawText) as unknown) : {};
-        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-          sendJson(res, 400, { error: "Request body must be a JSON object" });
+        const payload = JSON.parse(rawBuf.toString("utf8")) as JsonRpcRequest;
+        const out = await handle(payload);
+        if (!out) {
+          if (!res.headersSent && !res.writableEnded) {
+            res.writeHead(202);
+            res.end();
+          }
           return;
         }
-        const out = await executeExileMcpTool(toolName, parsed as Record<string, unknown>, serverOpts);
+        if (payload.method === "initialize") {
+          const negotiated = (out.result as { protocolVersion?: string } | undefined)?.protocolVersion;
+          if (negotiated && !res.headersSent) {
+            res.setHeader("Mcp-Protocol-Version", negotiated);
+          }
+        }
         sendJson(res, 200, out);
       } catch (err) {
-        const status = err instanceof ExileMcpToolError ? err.statusCode : 400;
-        sendJson(res, status, { error: err instanceof Error ? err.message : "bad request" });
+        sendJson(res, 400, { error: err instanceof Error ? err.message : "bad json" });
       }
-      return;
-    }
-
-    if (req.method === "DELETE") {
-      res.writeHead(204);
-      res.end();
-      return;
-    }
-
-    if (req.method !== "POST") {
-      sendJson(res, 405, { error: "Method Not Allowed" });
-      return;
-    }
-
-    const rawBuf = await readBodyWithLimit(req, res);
-    if (!rawBuf) return;
-
-    try {
-      const payload = JSON.parse(rawBuf.toString("utf8")) as JsonRpcRequest;
-      const out = await handle(payload);
-      if (!out) {
-        res.writeHead(202);
-        res.end();
-        return;
-      }
-      sendJson(res, 200, out);
     } catch (err) {
-      sendJson(res, 400, { error: err instanceof Error ? err.message : "bad json" });
+      sendJson(res, 500, { error: err instanceof Error ? err.message : "Internal Server Error" });
     }
   });
 }
@@ -468,11 +563,25 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   if (!cmd || cmd === "mcp") {
     if (boolFlag(flags, "http")) {
       const port = numFlag(flags, "port") ?? Number(process.env.EXILE_MCP_PORT || 8091);
-      const token = strFlag(flags, "token");
-      const server = createExileMcpHttpServer({ token, dataPath, defaultLeague });
-      server.listen(port, "0.0.0.0", () => {
+      const host = strFlag(flags, "host") ?? process.env.EXILE_MCP_HOST?.trim() ?? "127.0.0.1";
+      const token = strFlag(flags, "token") ?? process.env.EXILE_MCP_TOKEN?.trim() ?? "";
+      const allowUnauth =
+        boolFlag(flags, "allow-unauthenticated") || process.env.EXILE_MCP_ALLOW_UNAUTHENTICATED === "1";
+      const corsOrigins = listFlag(flags, "cors-origin");
+
+      if (!isLoopbackHost(host) && !token && !allowUnauth) {
         console.error(
-          `exile-mcp HTTP server v${EXILE_MCP_VERSION} listening on http://0.0.0.0:${port} (MCP: /mcp, OpenAPI: /openapi.json, REST: /api/tools/:name)`,
+          `Refusing to bind exile-mcp HTTP server on non-loopback host "${host}" without authentication.\n` +
+            `Provide --token=<secret> (or EXILE_MCP_TOKEN), bind to 127.0.0.1, or pass --allow-unauthenticated if behind a trusted authenticating proxy.`,
+        );
+        return 1;
+      }
+
+      const server = createExileMcpHttpServer({ token, dataPath, defaultLeague, corsOrigins });
+      server.listen(port, host, () => {
+        console.error(
+          `exile-mcp HTTP server v${EXILE_MCP_VERSION} listening on http://${host}:${port} ` +
+            `(${token ? "bearer auth enabled" : "local loopback, no token"} · MCP: /mcp, OpenAPI: /openapi.json, REST: /api/tools/:name)`,
         );
       });
       return 0;
@@ -502,7 +611,9 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       `exile-mcp init complete for [${res.targets.join(", ")}] in ${res.targetDir}`,
       `  written: ${res.written.length}`,
       `  unchanged: ${res.unchanged.length}`,
+      ...(res.skipped.length > 0 ? [`  skipped (preserved untouched): ${res.skipped.length}`] : []),
       ...res.written.map((f) => `  + ${f}`),
+      ...res.skipped.map((s) => `  ! SKIPPED ${s.path}: ${s.reason}`),
     ]);
     return 0;
   }

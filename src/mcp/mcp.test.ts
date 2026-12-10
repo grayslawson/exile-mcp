@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,6 +19,10 @@ import {
   EXILE_MCP_TOOLS,
   EXILE_MCP_VERSION,
 } from "./server.js";
+import { assertSafePublicUrl, resolveYoutubeChannel } from "../meta/creators.js";
+import { fetchPoeNinjaMeta } from "../meta/fetchers.js";
+import { auditPobBuild } from "../pob/audit.js";
+import { parsePobBuild } from "../pob/parser.js";
 
 const tempDirs: string[] = [];
 
@@ -478,9 +482,12 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     const base = `http://127.0.0.1:${addr.port}`;
 
     try {
-      const preflight = await fetch(`${base}/api/tools/exile-mcp_status`, { method: "OPTIONS" });
+      const preflight = await fetch(`${base}/api/tools/exile-mcp_status`, {
+        method: "OPTIONS",
+        headers: { origin: "http://localhost:3000" },
+      });
       expect(preflight.status).toBe(204);
-      expect(preflight.headers.get("access-control-allow-origin")).toBe("*");
+      expect(preflight.headers.get("access-control-allow-origin")).toBe("http://localhost:3000");
 
       const health = await fetch(`${base}/health`);
       expect(health.status).toBe(200);
@@ -555,8 +562,130 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
         body: "x".repeat(2 * 1024 * 1024 + 64),
       });
       expect(tooBig.status).toBe(413);
+
+      // B1: malformed percent-encoding returns 400 without crashing server
+      const badUrl = await fetch(`${base}/api/tools/%E0%A4%A`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer secret-123" },
+        body: "{}",
+      });
+      expect(badUrl.status).toBe(400);
+
+      // B2: cross-origin website requests are blocked (403) and no wildcard CORS is emitted
+      const evilOrigin = await fetch(`${base}/mcp`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: "Bearer secret-123",
+          origin: "https://evil.example",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 10, method: "ping" }),
+      });
+      expect(evilOrigin.status).toBe(403);
+      expect(evilOrigin.headers.get("access-control-allow-origin")).toBeNull();
+
+      // H5: protocol version 2025-06-18 negotiation & ping method
+      const init2025 = await fetch(`${base}/mcp`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: "Bearer secret-123",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 11,
+          method: "initialize",
+          params: { protocolVersion: "2025-06-18" },
+        }),
+      });
+      expect(init2025.status).toBe(200);
+      expect(init2025.headers.get("mcp-protocol-version")).toBe("2025-06-18");
+      const initJson = (await init2025.json()) as { result: { protocolVersion: string } };
+      expect(initJson.result.protocolVersion).toBe("2025-06-18");
+
+      const pingRes = await fetch(`${base}/mcp`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: "Bearer secret-123",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 12, method: "ping" }),
+      });
+      expect(pingRes.status).toBe(200);
+      expect(await pingRes.json()).toEqual({ jsonrpc: "2.0", id: 12, result: {} });
     } finally {
       await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
     }
+  });
+
+  it("B4: init preserves existing servers in JSONC configs with comments and never overwrites corrupt JSON", () => {
+    const dir = mkdtempSync(join(tmpdir(), "exile-mcp-jsonc-"));
+    tempDirs.push(dir);
+    mkdirSync(join(dir, ".vscode"), { recursive: true });
+    const vsPath = join(dir, ".vscode", "mcp.json");
+    writeFileSync(
+      vsPath,
+      `{
+        // Keep my existing server!
+        "servers": {
+          "my-other-mcp": { "type": "stdio", "command": "node", "args": ["https://example.com/a"], },
+        },
+      }`,
+      "utf8",
+    );
+    const res = runInit({ dir, vscode: true });
+    expect(res.skipped).toHaveLength(0);
+    const merged = JSON.parse(readFileSync(vsPath, "utf8")) as { servers: Record<string, unknown> };
+    expect(merged.servers["my-other-mcp"]).toBeDefined();
+    expect(merged.servers["exile-mcp"]).toBeDefined();
+
+    // Corrupt JSON must be left completely untouched and recorded in skipped
+    const corruptContent = "{ not valid json at all :::";
+    writeFileSync(vsPath, corruptContent, "utf8");
+    const res2 = runInit({ dir, vscode: true });
+    expect(res2.skipped).toHaveLength(1);
+    expect(readFileSync(vsPath, "utf8")).toBe(corruptContent);
+  });
+
+  it("H1/H2/H3: blocks SSRF URLs, parses reversed PoB2 PlayerStat with FullDPS=0, and skips private leagues", async () => {
+    // H1: SSRF guard blocks metadata, loopback, RFC1918, non-https, and non-YouTube hosts
+    await expect(assertSafePublicUrl("http://169.254.169.254/latest/meta-data/", { skipDns: true })).rejects.toThrow();
+    await expect(assertSafePublicUrl("https://127.0.0.1:8091/health", { skipDns: true })).rejects.toThrow();
+    await expect(assertSafePublicUrl("https://192.168.1.1/admin", { skipDns: true })).rejects.toThrow();
+    await expect(assertSafePublicUrl("https://localhost/secret", { skipDns: true })).rejects.toThrow();
+    await expect(resolveYoutubeChannel("https://169.254.169.254/latest/meta-data/")).rejects.toThrow();
+    await expect(resolveYoutubeChannel("https://evil.example/@test")).rejects.toThrow();
+
+    // H2: PoB2 XML with value before stat + FullDPS="0" falls back to real CombinedDPS
+    const realPobXml = `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="95">
+        <PlayerStat value="0" stat="FullDPS" />
+        <PlayerStat value="1845200.5" stat="CombinedDPS" />
+        <PlayerStat value="62400" stat="TotalEHP" />
+        <PlayerStat value="3200" stat="Life" />
+        <PlayerStat value="75" stat="FireResist" />
+        <PlayerStat value="75" stat="ColdResist" />
+        <PlayerStat value="75" stat="LightningResist" />
+      </Build>
+    </PathOfBuilding2>`;
+    const parsed = parsePobBuild(realPobXml);
+    const audited = auditPobBuild(parsed);
+    expect(audited.stats.dps).toBe(1845201);
+    expect(audited.stats.dewatered_dps).toBeGreaterThan(1_000_000);
+    expect(audited.stats.life).toBe(3200);
+
+    // H3: poe.ninja meta defaults to public challenge league instead of private league (PL...)
+    const mockFetch: typeof fetch = async () =>
+      new Response(
+        JSON.stringify({
+          leagueBuilds: [
+            { leagueName: "Full Release Stallathon (PL88398)", total: 9000, statistics: [{ ascendancy: "Deadeye", count: 4000 }] },
+            { leagueName: "Conquerors of Wraeclast", total: 5000, statistics: [{ ascendancy: "Shadow", count: 2500 }] },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    const meta = await fetchPoeNinjaMeta({ fetchImpl: mockFetch });
+    expect(meta.league).toBe("Conquerors of Wraeclast");
   });
 });

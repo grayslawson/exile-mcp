@@ -33,11 +33,17 @@ export interface InitOptions {
   all?: boolean;
 }
 
+export interface InitSkippedFile {
+  path: string;
+  reason: string;
+}
+
 export interface InitResult {
   targetDir: string;
   targets: InitTarget[];
   written: string[];
   unchanged: string[];
+  skipped: InitSkippedFile[];
 }
 
 const POE2_RULES_MD = `# Path of Exile 2 (1.0) Rules — exile-mcp
@@ -99,17 +105,106 @@ function writeIdempotent(filePath: string, content: string, written: string[], u
   written.push(filePath);
 }
 
-function readJsonDoc(filePath: string): Record<string, unknown> {
-  if (!existsSync(filePath)) return {};
-  try {
-    const parsed = JSON.parse(readFileSync(filePath, "utf8"));
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
+/**
+ * Strips `//` line comments, `/* ... *\/` block comments, and trailing commas from JSONC
+ * (VS Code / Cursor / Windsurf config files) without corrupting string literals.
+ */
+export function stripJsonCommentsAndTrailingCommas(raw: string): string {
+  let out = "";
+  let inString = false;
+  let escaped = false;
+  let i = 0;
+
+  while (i < raw.length) {
+    const ch = raw[i]!;
+    const next = raw[i + 1];
+
+    if (inString) {
+      out += ch;
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      i += 1;
+      continue;
     }
-  } catch {
-    // ignore malformed json and start fresh
+
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      i += 1;
+      continue;
+    }
+
+    if (ch === "/" && next === "/") {
+      i += 2;
+      while (i < raw.length && raw[i] !== "\n" && raw[i] !== "\r") i += 1;
+      continue;
+    }
+
+    if (ch === "/" && next === "*") {
+      i += 2;
+      while (i < raw.length && !(raw[i] === "*" && raw[i + 1] === "/")) i += 1;
+      i = Math.min(raw.length, i + 2);
+      continue;
+    }
+
+    out += ch;
+    i += 1;
   }
-  return {};
+
+  let cleaned = "";
+  inString = false;
+  escaped = false;
+  for (let j = 0; j < out.length; j += 1) {
+    const ch = out[j]!;
+    if (inString) {
+      cleaned += ch;
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      cleaned += ch;
+      continue;
+    }
+    if (ch === ",") {
+      let k = j + 1;
+      while (k < out.length && /\s/.test(out[k]!)) k += 1;
+      if (out[k] === "}" || out[k] === "]") {
+        continue;
+      }
+    }
+    cleaned += ch;
+  }
+
+  return cleaned;
+}
+
+function readJsonDoc(
+  filePath: string,
+): { ok: true; doc: Record<string, unknown> } | { ok: false; reason: string } {
+  if (!existsSync(filePath)) return { ok: true, doc: {} };
+  const raw = readFileSync(filePath, "utf8");
+  if (!raw.trim()) return { ok: true, doc: {} };
+  try {
+    const parsed = JSON.parse(stripJsonCommentsAndTrailingCommas(raw));
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return { ok: true, doc: parsed as Record<string, unknown> };
+    }
+    return { ok: false, reason: "Existing file is not a JSON object; left untouched to avoid data loss." };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      ok: false,
+      reason: `Could not parse existing JSON/JSONC (${msg}); left untouched to preserve your existing servers.`,
+    };
+  }
 }
 
 function mergeJsonKey(
@@ -118,8 +213,14 @@ function mergeJsonKey(
   entryValue: Record<string, unknown>,
   written: string[],
   unchanged: string[],
+  skipped: InitSkippedFile[],
 ): void {
-  const doc = readJsonDoc(filePath);
+  const res = readJsonDoc(filePath);
+  if (!res.ok) {
+    skipped.push({ path: filePath, reason: res.reason });
+    return;
+  }
+  const doc = res.doc;
   const existingSection =
     doc[sectionKey] && typeof doc[sectionKey] === "object" && !Array.isArray(doc[sectionKey])
       ? { ...(doc[sectionKey] as Record<string, unknown>) }
@@ -139,27 +240,47 @@ function npxSpec(pkgRoot: string, pinVersion?: boolean): string {
   }
 }
 
-function mergeMcpJson(filePath: string, spec: string, written: string[], unchanged: string[]): void {
-  mergeJsonKey(filePath, "mcpServers", { command: "npx", args: ["-y", spec] }, written, unchanged);
+function mergeMcpJson(
+  filePath: string,
+  spec: string,
+  written: string[],
+  unchanged: string[],
+  skipped: InitSkippedFile[],
+): void {
+  mergeJsonKey(filePath, "mcpServers", { command: "npx", args: ["-y", spec] }, written, unchanged, skipped);
 }
 
-function mergeVsCodeMcpJson(filePath: string, spec: string, written: string[], unchanged: string[]): void {
+function mergeVsCodeMcpJson(
+  filePath: string,
+  spec: string,
+  written: string[],
+  unchanged: string[],
+  skipped: InitSkippedFile[],
+): void {
   mergeJsonKey(
     filePath,
     "servers",
     { type: "stdio", command: "npx", args: ["-y", spec] },
     written,
     unchanged,
+    skipped,
   );
 }
 
-function mergeOpenCodeJson(filePath: string, spec: string, written: string[], unchanged: string[]): void {
+function mergeOpenCodeJson(
+  filePath: string,
+  spec: string,
+  written: string[],
+  unchanged: string[],
+  skipped: InitSkippedFile[],
+): void {
   mergeJsonKey(
     filePath,
     "mcp",
     { type: "local", command: ["npx", "-y", spec] },
     written,
     unchanged,
+    skipped,
   );
 }
 
@@ -242,6 +363,7 @@ export function runInit(opts: InitOptions = {}): InitResult {
 
   const written: string[] = [];
   const unchanged: string[] = [];
+  const skipped: InitSkippedFile[] = [];
   const seen = new Set<string>();
   const trackWrite = (filePath: string, content: string) => {
     if (seen.has(filePath)) return;
@@ -251,7 +373,7 @@ export function runInit(opts: InitOptions = {}): InitResult {
   const trackMcpJson = (filePath: string) => {
     if (seen.has(filePath)) return;
     seen.add(filePath);
-    mergeMcpJson(filePath, spec, written, unchanged);
+    mergeMcpJson(filePath, spec, written, unchanged, skipped);
   };
   const trackCodexToml = (filePath: string) => {
     if (seen.has(filePath)) return;
@@ -303,7 +425,7 @@ export function runInit(opts: InitOptions = {}): InitResult {
     const vsPath = join(targetDir, ".vscode", "mcp.json");
     if (!seen.has(vsPath)) {
       seen.add(vsPath);
-      mergeVsCodeMcpJson(vsPath, spec, written, unchanged);
+      mergeVsCodeMcpJson(vsPath, spec, written, unchanged, skipped);
     }
   }
 
@@ -329,9 +451,9 @@ export function runInit(opts: InitOptions = {}): InitResult {
     const ocPath = join(targetDir, "opencode.json");
     if (!seen.has(ocPath)) {
       seen.add(ocPath);
-      mergeOpenCodeJson(ocPath, spec, written, unchanged);
+      mergeOpenCodeJson(ocPath, spec, written, unchanged, skipped);
     }
   }
 
-  return { targetDir, targets, written, unchanged };
+  return { targetDir, targets, written, unchanged, skipped };
 }

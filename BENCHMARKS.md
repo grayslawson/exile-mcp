@@ -61,7 +61,7 @@ Most AI tools fail on real PoE2 player questions because they fall back on PoE1 
 | 7 | `mechanics-essence-magic` | Guardrails | Uses Essence Magic-to-Rare instead of removed Alteration spam |
 | 8 | `mechanics-multiplicative-quality` | Guardrails | Enforces multiplicative (MORE) local Quality scaling |
 | 9 | `mechanics-homogenising-removed` | Guardrails | Confirms removed Homogenising omens have zero effect |
-| 10 | `regex-zero-fp` | Regex | Compiles `34/50`-char CI/ES Waystone filter with `0` false positives |
+| 10 | `regex-zero-fp` | Regex | Compiles `34/50`-char CI/ES Waystone filter with `0` false positives against curated 32-mod hazard pool |
 | 11 | `spirit-knapsack` | PoB2 | Exact 0/1 knapsack Spirit solve (`120/120`, next breakpoint) |
 | 12 | `rune-gap-solver` | PoB2 | Minimal Rune & Soul Core socket plan closing ele/chaos res deficits |
 | 13 | `arbitrage-gold-fee` | Economy | Sell-side Gold fee accounting & `ex` profit per 10k Gold (`4.2 ex/10k`) |

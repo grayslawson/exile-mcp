@@ -47,13 +47,17 @@ jobs:
       - name: Resolve release tag, prerelease flag, and dist-tag
         id: meta
         run: |
-          if [ "${{ github.event_name }}" = "push" ]; then
-            TAG="${GITHUB_REF_NAME}"
-            VERSION="${TAG#v}"
-          else
+          if [ -n "${{ inputs.version }}" ]; then
             VERSION="${{ inputs.version }}"
             VERSION="${VERSION#v}"
             TAG="v${VERSION}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#v}"
+          fi
+          if ! echo "${VERSION}" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "ERROR: Invalid resolved release version '${VERSION}' (from tag '${TAG}')" >&2
+            exit 1
           fi
           IS_PRE="false"
           DIST_TAG="latest"

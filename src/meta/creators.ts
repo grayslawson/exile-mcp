@@ -1,4 +1,6 @@
+import { lookup as dnsLookup } from "node:dns/promises";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { isIP } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -236,6 +238,94 @@ function decodeXmlEntities(s: string): string {
     .replace(/&apos;/g, "'");
 }
 
+function isPrivateOrReservedIpv4(ip: string): boolean {
+  const parts = ip.split(".").map(Number);
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
+  const [a, b] = parts as [number, number, number, number];
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT 100.64.0.0/10
+  if (a === 169 && b === 254) return true; // Link-local / cloud metadata
+  if (a === 172 && b >= 16 && b <= 31) return true; // RFC1918
+  if (a === 192 && b === 168) return true; // RFC1918
+  if (a === 192 && b === 0) return true; // IETF protocol / TEST-NET-1
+  if (a === 198 && (b === 18 || b === 19)) return true; // Benchmark
+  if (a >= 224) return true; // Multicast / reserved
+  return false;
+}
+
+export function isPrivateOrReservedIp(rawIp: string): boolean {
+  const ip = rawIp.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  const kind = isIP(ip);
+  if (kind === 4) return isPrivateOrReservedIpv4(ip);
+  if (kind === 6) {
+    if (ip === "::" || ip === "::1") return true;
+    if (ip.startsWith("fc") || ip.startsWith("fd")) return true; // ULA fc00::/7
+    if (ip.startsWith("fe8") || ip.startsWith("fe9") || ip.startsWith("fea") || ip.startsWith("feb")) return true; // fe80::/10
+    if (ip.startsWith("ff")) return true; // Multicast
+    const v4Mapped = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
+    if (v4Mapped) return isPrivateOrReservedIpv4(v4Mapped[1]!);
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Validates that a user-supplied URL is strictly public `https://` and cannot target
+ * loopback, RFC1918 private networks, link-local cloud metadata (`169.254.169.254`), or internal hostnames.
+ */
+export async function assertSafePublicUrl(
+  rawUrl: string,
+  opts: { allowedHosts?: readonly string[]; skipDns?: boolean } = {},
+): Promise<URL> {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new Error(`Invalid URL: "${rawUrl}"`);
+  }
+  if (parsed.protocol !== "https:") {
+    throw new Error(`URL must use https:// (got "${parsed.protocol}")`);
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error("URL must not contain embedded credentials");
+  }
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    !host ||
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host.endsWith(".lan") ||
+    host.endsWith(".home.arpa")
+  ) {
+    throw new Error(`Refusing private/local hostname "${host}"`);
+  }
+  if (isIP(host) && isPrivateOrReservedIp(host)) {
+    throw new Error(`Refusing private/reserved IP address "${host}"`);
+  }
+  if (opts.allowedHosts && opts.allowedHosts.length > 0) {
+    const okHost = opts.allowedHosts.some((h) => host === h || host.endsWith(`.${h}`));
+    if (!okHost) {
+      throw new Error(`Hostname "${host}" is not allowed (expected one of: ${opts.allowedHosts.join(", ")})`);
+    }
+  }
+  if (!opts.skipDns && !isIP(host)) {
+    let records: Array<{ address: string }>;
+    try {
+      records = await dnsLookup(host, { all: true });
+    } catch {
+      throw new Error(`Could not resolve hostname "${host}"`);
+    }
+    if (!records.length || records.some((r) => isPrivateOrReservedIp(r.address))) {
+      throw new Error(`Hostname "${host}" resolved to a private/reserved IP address`);
+    }
+  }
+  return parsed;
+}
+
+const YOUTUBE_ALLOWED_HOSTS = ["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"] as const;
+
 /**
  * Resolves a YouTube `@handle`, channel URL, video URL, or raw `UC...` ID into a canonical `channelId` + `name`.
  */
@@ -249,7 +339,7 @@ export async function resolveYoutubeChannel(
     return { channelId: directUc[1]! };
   }
 
-  const chanUrl = raw.match(/youtube\.com\/channel\/(UC[A-Za-z0-9_-]{20,})/i);
+  const chanUrl = raw.match(/^https:\/\/(?:www\.|m\.)?youtube\.com\/channel\/(UC[A-Za-z0-9_-]{20,})/i);
   if (chanUrl) {
     return { channelId: chanUrl[1]! };
   }
@@ -262,19 +352,26 @@ export async function resolveYoutubeChannel(
   if (/^@[A-Za-z0-9._-]+$/.test(raw)) {
     handle = raw;
     pageUrl = `https://www.youtube.com/${raw}`;
-  } else if (/youtube\.com\/(@[A-Za-z0-9._-]+)/i.test(raw)) {
+  } else if (/^https:\/\/(?:www\.|m\.)?youtube\.com\/(@[A-Za-z0-9._-]+)/i.test(raw)) {
     handle = raw.match(/youtube\.com\/(@[A-Za-z0-9._-]+)/i)![1];
     pageUrl = `https://www.youtube.com/${handle}`;
-  } else if (!/^https?:\/\//i.test(raw)) {
+  } else if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(raw)) {
     handle = `@${raw.replace(/^@/, "")}`;
     pageUrl = `https://www.youtube.com/${handle}`;
   }
+
+  // Strictly enforce YouTube-only public HTTPS URL (prevents SSRF against internal/metadata hosts)
+  await assertSafePublicUrl(pageUrl, {
+    allowedHosts: YOUTUBE_ALLOWED_HOSTS,
+    skipDns: Boolean(opts.fetchImpl),
+  });
 
   const res = await fetchFn(pageUrl, {
     headers: {
       "user-agent": "Mozilla/5.0 (compatible; exile-mcp/0.3; +https://github.com/grayslawson/exile-mcp)",
       "accept-language": "en-US,en;q=0.9",
     },
+    redirect: "manual",
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) {
@@ -318,8 +415,8 @@ export async function addCustomCreator(
   let resolvedName = input.name?.trim();
   const feedUrl = input.feed_url?.trim();
 
-  if (feedUrl && !/^https:\/\//i.test(feedUrl)) {
-    throw new Error(`Custom feed_url must use https:// (got "${feedUrl}")`);
+  if (feedUrl) {
+    await assertSafePublicUrl(feedUrl, { skipDns: Boolean(opts.fetchImpl) });
   }
 
   if (!channelId && handle) {
@@ -731,11 +828,15 @@ export async function fetchCreatorPulse(
           return { ok: true as const, entries: cached.entries };
         }
         try {
+          if (creator.feed_url) {
+            await assertSafePublicUrl(feedUrl, { skipDns: Boolean(opts.fetchImpl) });
+          }
           const res = await fetchFn(feedUrl, {
             headers: {
               accept: "application/atom+xml, application/rss+xml, application/xml, text/xml",
               "user-agent": "exile-mcp/0.3 (+https://github.com/grayslawson/exile-mcp)",
             },
+            redirect: "manual",
             signal: AbortSignal.timeout(timeoutMs),
           });
           if (!res.ok) return { ok: false as const, entries: [] as CreatorVideoSignal[] };
