@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/PoE2-1.0%20Conquerors-b45309?style=flat-square" alt="PoE2 1.0" />
   <img src="https://img.shields.io/badge/MCP-31%20Tools%20%C2%B7%208%20Resources%20%C2%B7%206%20Prompts-6366f1?style=flat-square" alt="MCP 31 Tools 8 Resources 6 Prompts" />
   <img src="https://img.shields.io/badge/TypeScript-7.0%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 7.0 Strict" />
-  <a href="https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md"><img src="https://img.shields.io/badge/Self--Eval-25%2F25%20Real--World%20Passing-16a34a?style=flat-square" alt="Self-Eval 25/25 Real-World Passing" /></a>
+  <a href="https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md"><img src="https://img.shields.io/badge/Self--Eval-31%2F31%20Real--World%20Passing-16a34a?style=flat-square" alt="Self-Eval 31/31 Real-World Passing" /></a>
   <a href="https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md"><img src="https://img.shields.io/badge/Pricing%20Backtest-100%25%20Overlap%20%C2%B7%200.98%20Spearman-d97706?style=flat-square" alt="Pricing Backtest 100% Overlap 0.98 Spearman" /></a>
   <img src="https://img.shields.io/badge/Kubernetes-Helm%20%C2%B7%20Flux%20%C2%B7%20Kustomize-326ce5?style=flat-square&logo=kubernetes&logoColor=white" alt="Kubernetes Helm Flux Kustomize" />
 </p>
@@ -43,10 +43,10 @@ General LLMs hallucinate Path of Exile 1 mechanics (Alteration spam, Orb of Scou
 | --- | --- |
 | **31.6× Cheaper Crafting Plans (+ Essences & Reforging)** | Exact Bellman SSP MDP (Howard Policy Iteration + Gauss-Seidel) converges to **`109.42 ex`** vs **`3,459.50 ex`** naive exalt-and-restart on an ilvl 82 Breach Ring — with optional Greater/Perfect Essence crystallisation, Conquerors 1.0 Castle Treasury Reforging lock transitions (provisional pre-launch Forgemark/Bloodvial model), true finished-item quantiles (`p10 / p50 / p80 / p95`), and exact restart thresholds. |
 | **Battle-Tested on Real `r/PathOfExile2` Crafts** | Tested directly on live Reddit mid-crafts: tracks per-mod `(fractured)` and `(desecrated)`, warns before **Omen of Whittling** deletes a keeper (`+3 Projectile/Spell Skills` ilvl 75), protects chase Desecrated keepers while recommending **Omen of Light + Annul** (0% risk) on junk Desecrated mods, and enforces official **PoE2 1.0.0** rules: **4-fracturable-mod rule** (no pre-1.0 1-in-3 Desecrate fracture trick), **Spell Gem prefix flip** (`+3/+4` Wands, `+4/+5` Staves, `+1` Foci as prefixes), **50% quality cap / Essence of the Breach**, **Alloys & Fluxes**, and Conquerors 1.0 Reforging (locked random fractured mods). |
-| **Calibrated Zero-Comp Meta-Aware Pricing** | Prices rares even when Trade2 has 0 comps using exact mod tiers, synergy, armour/focus ceilings, and live meta overlap. Verified offline across 16 PoE2 1.0 items (`exile-mcp eval --pricing`): **`100%` range overlap**, **`0.982` Spearman rank correlation**, **`18.8%` median error (MdAPE)**. |
+| **Calibrated Zero-Comp Meta-Aware Pricing** | Prices rares even when Trade2 has 0 comps using exact mod tiers, synergy, armour/focus ceilings, and live meta overlap. Verified offline across 16 PoE2 1.0 items (`exile-mcp eval --pricing`): **`100%` range overlap**, **`0.982` Spearman rank correlation**, **`14.6%` median error (MdAPE)**. |
 | **0 False-Positive Waystone Regex** | Compiles CI/ES, Leech, Crit, or Evasion Waystone filters under the strict `<=50`-char in-game client cap with **`0` false positives** against our curated **32-mod** PoE2 Waystone hazard pool (`34/50` chars) in **`0.13 ms`**. |
 | **Live Creator Feeds, 1.0 Build Guides & Custom Sources** | Live-scans **52 verified PoE2 YouTube creators** (zero API keys via Atom RSS) for views/hr breakouts, `pobb.in` / Mobalytics / Maxroll 1.0 guide links, and bait/nerf alerts — plus `poe2_creators_manage` to **discover**, **add**, or **remove** your own YouTube channels or RSS feeds in `~/.exile-mcp/creators-custom.json`. |
-| **MCP `2026-07-28` UI Cards & Zero-Bloat Footprint** | **0 runtime npm dependencies**, **104 bundled PoE2 1.0 mod-pool classes (13,217 tiers)** offline, **31 MCP tools**, **8 resources** (incl. bundled 1.0 build index + interactive MCP App HTML cards), **Form-Mode Elicitation**, **30/30 exact Direct TS vs MCP parity (< 1 ms)**, **25/25 real-world `eval` checks**. See [**`BENCHMARKS.md`**](https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md) & [**`docs/MCP-CLIENTS.md`**](https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md). |
+| **MCP `2026-07-28` UI Cards & Zero-Bloat Footprint** | **0 runtime npm dependencies**, **104 bundled PoE2 1.0 mod-pool classes (13,217 tiers)** offline, **31 MCP tools**, **8 resources** (incl. bundled 1.0 build index + interactive MCP App HTML cards), **Form-Mode Elicitation**, **30/30 exact Direct TS vs MCP parity (< 1 ms)**, **31/31 real-world `eval` checks**. See [**`BENCHMARKS.md`**](https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md) & [**`docs/MCP-CLIENTS.md`**](https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md). |
 
 ---
 
@@ -431,7 +431,7 @@ exile-mcp --http --port=8091               # Localhost (127.0.0.1) HTTP MCP + Op
 exile-mcp --http --host=0.0.0.0 --port=8091 --token=...  # Network-exposed HTTP server (token required)
 exile-mcp init --all [--dir <path>]        # Install configs & skills for all supported agents
 exile-mcp doctor                           # Verify Node >=24 (LTS 26), mod pools, 31 tools, 8 resources, 6 prompts
-exile-mcp eval [--pricing]                 # Run 25-check offline conformance & pricing backtest suite
+exile-mcp eval [--pricing]                 # Run 31-check offline conformance & pricing backtest suite
 exile-mcp telemetry status|enable|disable|preview  # Inspect or toggle strictly opt-in anonymous telemetry (OFF by default)
 exile-mcp report-sale --item @item.txt --sold "4 div" [--dry-run]  # Contribute an actual rare sale for pricing calibration
 
@@ -470,7 +470,7 @@ exile-mcp knowledge explain "block cap deflection"
 
 ---
 
-## 25/25 Real-World Conformance & Proofs ([`BENCHMARKS.md`](https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md))
+## 31/31 Real-World Conformance & Proofs ([`BENCHMARKS.md`](https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md))
 
 See [**`BENCHMARKS.md`**](https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md) for reproducible CLI commands, real `r/PathOfExile2` before/after crafting & zero-comp pricing proofs, and the 30/30 sub-millisecond Direct TS vs MCP parity table.
 
@@ -498,9 +498,15 @@ See [**`BENCHMARKS.md`**](https://github.com/grayslawson/exile-mcp/blob/main/BEN
 | 20 | `shorthand-bases-and-targets` | Zero substring collisions (`Expert Dualstring Bow` -> `Bows`, `ES Helmet` -> `Helmets (INT)`, `T1 MS` -> prefix) |
 | 21 | `ssp-essence-crystallisation` | Greater/Perfect Essence crystallisation beats Exalt-only EV on rare targets |
 | 22 | `conquerors-forgemark-bloodvial` | Conquerors 1.0 Treasury Reforging lock transitions (provisional pre-launch Forgemark/Bloodvial naming) |
-| 23 | `pricing-calibration-backtest` | 16 PoE2 1.0 fixtures: `100%` strict overlap, `0.982` Spearman, `18.8%` MdAPE |
+| 23 | `pricing-calibration-backtest` | 16 PoE2 1.0 fixtures: `100%` strict overlap, `0.982` Spearman, `14.6%` MdAPE |
 | 24 | `mcp-2026-ui-cards-elicitation` | Interactive MCP Apps HTML card (`ui/notifications/tool-result`) + Form-Mode `elicitation/create` |
 | 25 | `creator-feed-parser-and-freshness` | Live YouTube Atom RSS parser (`>=50` verified channels), `pobb.in` guide extraction & 1.0 freshness gate |
+| 26 | `conformance-1-0-fracture-4-mod` | PoE2 1.0.0 4-fracturable-mod rule (Desecrated mods cannot be fractured; no pre-1.0 1-in-3 Desecrate trick) |
+| 27 | `conformance-1-0-quality-cap-50` | PoE2 1.0.0 50% hard item quality cap & `Essence of the Breach` (`+20%` max quality fractured) |
+| 28 | `conformance-1-0-spell-gem-prefix-flip` | PoE2 1.0.0 Spell Gem prefix flip & caps (`Wand +3/+4`, `Staff +4/+5`, `Focus +1`; `Omen of Sinistral Exaltation`) |
+| 29 | `conformance-1-0-bleed-exposure-withered` | PoE2 1.0.0 Bleed `30%`/`8s`, Exposure `-30%`, and Withered `5%` increased DoT taken |
+| 30 | `conformance-1-0-jewel-crit-removal` | PoE2 1.0.0 Jewel `Critical Hit Chance` removal (`0` hit odds + explicit warning) |
+| 31 | `conformance-1-0-shield-3way-split` | PoE2 1.0.0 Shield 3-way split (`Tower Shields`, `Crest Shields`, `Targes`) pool resolution |
 
 ---
 

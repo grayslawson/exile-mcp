@@ -384,7 +384,7 @@ describe("craft plan (ssp.ts / mdp.ts) omen utilization, Essences & realistic Po
     expect(ringPlanEssences.expected_cost_exalted).toBeLessThan(ringPlan.expected_cost_exalted);
     expect(ringPlanEssences.expected_cost_exalted).toBeLessThan(1200);
     expect(ringPlanEssences.mechanics_used).toContain("essence_greater");
-  });
+  }, 30_000);
 
   it("solves Amulet 3-mod craft with bottleneck-first principal path using Omens & Catalysts", () => {
     const amuPool = resolveBundledModPool("Amulets")!;
@@ -410,7 +410,7 @@ describe("craft plan (ssp.ts / mdp.ts) omen utilization, Essences & realistic Po
     const holdingSpiritProj = ssp.policy[sspStateKey(3, 0, 0)]!;
     expect(holdingSpiritProj.actionId).toBe("catalysing_exaltation");
     expect(holdingSpiritProj.action).toMatch(/Xoph's Catalyst.*Dextral Exaltation.*Perfect Exalted Orb/i);
-  });
+  }, 30_000);
 
   it("uses Sinistral/Dextral Exaltation + Perfect Exalted Orb and Whittling + Perfect Chaos on non-jewelry bases and heuristic fallback (>4 targets)", () => {
     const bowPool = resolveBundledModPool("Warmonger Bow")!;

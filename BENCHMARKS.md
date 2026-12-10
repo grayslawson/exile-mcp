@@ -4,7 +4,7 @@ Every claim in `exile-mcp` is backed by **reproducible, offline-verifiable comma
 
 ```bash
 npx -y exile-mcp@latest doctor          # Verifies Node >=24 (LTS 26), 104 bundled mod pools, 31 tools, 8 resources, 6 prompts
-npx -y exile-mcp@latest eval            # Runs all 25 deterministic & real-world PoE2 1.0 conformance checks
+npx -y exile-mcp@latest eval            # Runs all 31 deterministic & real-world PoE2 1.0 conformance checks
 npx -y exile-mcp@latest eval --pricing  # Runs the 16-item empirical PoE2 1.0 pricing calibration backtest
 npm test                                # Runs the full unit, SSP, calibration, MCP 2026-07-28, and Reddit regression suite
 ```
@@ -48,7 +48,7 @@ Most AI tools fail on real PoE2 player questions because they fall back on PoE1 
 
 ---
 
-## 2. 25/25 Offline Conformance Scorecard (`exile-mcp eval`)
+## 2. 31/31 Offline Conformance Scorecard (`exile-mcp eval`)
 
 | # | Check ID | Domain | Verification |
 | --- | --- | --- | --- |
@@ -74,9 +74,15 @@ Most AI tools fail on real PoE2 player questions because they fall back on PoE1 
 | 20 | `shorthand-bases-and-targets` | Real World | Legacy `"Expert Dualstring Bow"` alias → `Bows`, `"ES Helmet"` → `Helmets (INT)`, `"Focus"` → `Foci`, `"T1 MS"` → prefix |
 | 21 | `ssp-essence-crystallisation` | Crafting | Greater/Perfect Essence crystallisation converges and beats Exalt-only EV on rare targets |
 | 22 | `conquerors-forgemark-bloodvial` | Conquerors 1.0 | Provisional pre-launch placeholders (`Forgemark` / `Bloodvial`) for Conquerors 1.0 Castle Treasury Reforging model transitions with provisional provenance notes |
-| 23 | `pricing-calibration-backtest` | Economy | 16 PoE2 1.0 fixtures: **`100%` strict overlap**, **`0.982` Spearman**, **`18.8%` MdAPE**, `0.124` Log10 RMSE |
+| 23 | `pricing-calibration-backtest` | Economy | 16 PoE2 1.0 fixtures: **`100%` strict overlap**, **`0.982` Spearman**, **`14.6%` MdAPE**, `0.1128` Log10 RMSE |
 | 24 | `mcp-2026-ui-cards-elicitation` | MCP 2026-07-28 | Interactive MCP Apps HTML card (`ui/notifications/tool-result`) + Form-Mode `elicitation/create` schema |
 | 25 | `creator-feed-parser-and-freshness` | Live Creators | `>=50` verified YouTube RSS channels, `pobb.in`/Mobalytics extraction & strict 1.0 freshness gate |
+| 26 | `conformance-1-0-fracture-4-mod` | PoE2 1.0.0 | 4-fracturable-mod rule (Desecrated mods cannot be fractured; no pre-1.0 1-in-3 Desecrate trick) |
+| 27 | `conformance-1-0-quality-cap-50` | PoE2 1.0.0 | 50% hard item quality cap & `Essence of the Breach` (`+20%` max quality fractured) |
+| 28 | `conformance-1-0-spell-gem-prefix-flip` | PoE2 1.0.0 | Spell Gem prefix flip & caps (`Wand +3/+4`, `Staff +4/+5`, `Focus +1`; `Omen of Sinistral Exaltation`) |
+| 29 | `conformance-1-0-bleed-exposure-withered` | PoE2 1.0.0 | Bleed `30%`/`8s`, Exposure `-30%`, and Withered `5%` increased DoT taken |
+| 30 | `conformance-1-0-jewel-crit-removal` | PoE2 1.0.0 | Jewel `Critical Hit Chance` removal (`0` hit odds + explicit warning) |
+| 31 | `conformance-1-0-shield-3way-split` | PoE2 1.0.0 | Shield 3-way split (`Tower Shields`, `Crest Shields`, `Targes`) pool resolution |
 
 ---
 
@@ -88,9 +94,9 @@ Evaluated across **16 realistic PoE2 1.0 Ctrl+C item fixtures** ([`data/pricing-
 | --- | --- | --- | --- |
 | **Strict Range Overlap Rate** | `62.5%` | **`100.0%`** (`16/16`) | `>= 80%` |
 | **Spearman Rank Correlation** | `0.91` | **`0.9821`** | `>= 0.90` |
-| **Median Absolute % Error (MdAPE)** | `137.7%` | **`18.8%`** | `<= 35%` |
-| **Mean Absolute % Error (MAPE)** | `347.1%` | **`22.7%`** | `<= 45%` |
-| **Log10 Ratio RMSE** | `0.6056` | **`0.1237`** | `<= 0.25` |
+| **Median Absolute % Error (MdAPE)** | `137.7%` | **`14.6%`** | `<= 35%` |
+| **Mean Absolute % Error (MAPE)** | `347.1%` | **`21.0%`** | `<= 45%` |
+| **Log10 Ratio RMSE** | `0.6056` | **`0.1128`** | `<= 0.25` |
 
 ---
 
