@@ -181,6 +181,28 @@ export {
   type ElicitationHint,
 } from "./mcp/elicitation.js";
 export {
+  DEFAULT_TELEMETRY_ENDPOINT,
+  MAX_TELEMETRY_PAYLOAD_BYTES,
+  getUserConfigPath,
+  loadUserConfig,
+  saveUserConfig,
+  isTelemetryEnabled,
+  resolveTelemetryEndpoint,
+  setTelemetryPreference,
+  sanitizeTelemetryString,
+  sanitizeTelemetryValue,
+  parseSoldPriceToEx,
+  buildSampleTelemetryPreview,
+  postTelemetryEnvelope,
+  recordOptInToolOutcome,
+  submitSaleReport,
+  type ExileMcpUserConfig,
+  type TelemetryEventKind,
+  type TelemetryEventEnvelope,
+  type SaleReportInput,
+  type SaleReportResult,
+} from "./mcp/telemetry.js";
+export {
   compareSemver,
   detectInstallMethod,
   formatUpgradeInstructions,

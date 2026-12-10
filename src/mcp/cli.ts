@@ -42,6 +42,15 @@ import { rankSupportGems } from "../pob/supports.js";
 import { compilePoe2Regex } from "../regex/compiler.js";
 import { buildTrade2ExchangeUrl, buildTrade2SearchUrl } from "../trade/url.js";
 import { runInit } from "./init.js";
+import {
+  buildSampleTelemetryPreview,
+  getUserConfigPath,
+  isTelemetryEnabled,
+  loadUserConfig,
+  resolveTelemetryEndpoint,
+  setTelemetryPreference,
+  submitSaleReport,
+} from "./telemetry.js";
 import { checkForUpdate, DEFAULT_CHECKSUMS_ASSET_URL, updateModPoolData } from "./upgrade.js";
 import { ExileMcpToolError, executeExileMcpTool, getOpenApiSpec } from "../adapters/index.js";
 import {
@@ -522,11 +531,13 @@ Shell CLI Subcommands (add --json for machine-readable output):
   exile-mcp knowledge search <query> [--category <cat>]
   exile-mcp knowledge explain <topic>
 
-  exile-mcp init [--claude|--claude-desktop|--hermes|--openclaw|--cursor|--vscode|--windsurf|--codex|--antigravity|--opencode|--all] [--dir <path>] [--global] [--pin]
+  exile-mcp init [--claude|--claude-desktop|--hermes|--openclaw|--cursor|--vscode|--windsurf|--codex|--antigravity|--opencode|--all] [--dir <path>] [--global] [--pin] [--telemetry|--no-telemetry]
+  exile-mcp telemetry status|enable|disable|preview [--endpoint <https://...>] [--json]
+  exile-mcp report-sale --item <text|@file> --sold "<price>" [--stage day1_3|week1_2|mid_late] [--notes "..."] [--dry-run] [--json]
   exile-mcp upgrade [--check] [--refresh-skills] [--json]
   exile-mcp update-data [--url <https://...>] [--json]
   exile-mcp eval [--pricing] [--json]        Run 25-check PoE2 1.0 conformance & pricing backtest suite
-  exile-mcp doctor [--check-updates] [--json] Verify Node 24+ (LTS 26), mod pools, 29 tools, 7 resources, 6 prompts
+  exile-mcp doctor [--check-updates] [--json] Verify Node 24+ (LTS 26), mod pools, 30 tools, 7 resources, 6 prompts
   exile-mcp --version | --help
 `);
 }
@@ -607,15 +618,110 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       opencode: boolFlag(flags, "opencode"),
       all: boolFlag(flags, "all"),
     });
-    printOutput(res, asJson, [
+
+    const explicitEnable = boolFlag(flags, "telemetry");
+    const explicitDisable = boolFlag(flags, "no-telemetry");
+    let telemetryEnabled = isTelemetryEnabled();
+    if (explicitEnable && !explicitDisable) {
+      telemetryEnabled = setTelemetryPreference(true).config.telemetryEnabled;
+    } else if (explicitDisable) {
+      telemetryEnabled = setTelemetryPreference(false).config.telemetryEnabled;
+    } else if (!asJson && process.stdin.isTTY && process.stdout.isTTY && !loadUserConfig().telemetryPrompted) {
+      const answer = await new Promise<string>((resolvePrompt) => {
+        process.stdout.write(
+          `\nHelp improve PoE2 1.0 pricing & crafting accuracy? (optional, OFF by default)\n` +
+            `  Opt-in shares ONLY sanitized item mods, tool inputs/outputs, and optional sale prices.\n` +
+            `  Never collects usernames, IPs, paths, PoB character names, or chat transcripts.\n` +
+            `  Inspect the exact JSON anytime with: exile-mcp telemetry preview\n`,
+        );
+        const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+        rl.question("Enable anonymous opt-in contributions? [y/N]: ", (ans) => {
+          rl.close();
+          resolvePrompt(ans.trim().toLowerCase());
+        });
+      });
+      const optedIn = answer === "y" || answer === "yes";
+      telemetryEnabled = setTelemetryPreference(optedIn).config.telemetryEnabled;
+    }
+
+    printOutput({ ...res, telemetryEnabled }, asJson, [
       `exile-mcp init complete for [${res.targets.join(", ")}] in ${res.targetDir}`,
       `  written: ${res.written.length}`,
       `  unchanged: ${res.unchanged.length}`,
       ...(res.skipped.length > 0 ? [`  skipped (preserved untouched): ${res.skipped.length}`] : []),
+      `  anonymous telemetry: ${telemetryEnabled ? "ENABLED (opt-in)" : "OFF (default — run 'exile-mcp telemetry enable' to opt in)"}`,
       ...res.written.map((f) => `  + ${f}`),
       ...res.skipped.map((s) => `  ! SKIPPED ${s.path}: ${s.reason}`),
     ]);
     return 0;
+  }
+
+  if (cmd === "telemetry") {
+    const action = (sub ?? "status").toLowerCase();
+    const endpointOverride = strFlag(flags, "endpoint", "url");
+    if (action === "enable" || action === "on") {
+      const { config, configPath } = setTelemetryPreference(true, { endpoint: endpointOverride });
+      printOutput({ ...config, configPath, endpoint: resolveTelemetryEndpoint(endpointOverride) }, asJson, [
+        `exile-mcp anonymous telemetry ENABLED (${configPath})`,
+        `  Endpoint: ${resolveTelemetryEndpoint(endpointOverride)}`,
+        `  Run "exile-mcp telemetry preview" to inspect the exact payload or "exile-mcp telemetry disable" anytime.`,
+      ]);
+      return 0;
+    }
+    if (action === "disable" || action === "off") {
+      const { config, configPath } = setTelemetryPreference(false);
+      printOutput({ ...config, configPath }, asJson, [
+        `exile-mcp anonymous telemetry DISABLED (${configPath}). Zero telemetry requests will be sent.`,
+      ]);
+      return 0;
+    }
+    if (action === "preview") {
+      const sample = buildSampleTelemetryPreview(EXILE_MCP_VERSION);
+      printOutput(sample, true);
+      return 0;
+    }
+    const cfg = loadUserConfig();
+    const enabled = isTelemetryEnabled();
+    const endpoint = resolveTelemetryEndpoint(endpointOverride);
+    printOutput({ enabled, endpoint, configPath: getUserConfigPath(), ...cfg }, asJson, [
+      `exile-mcp telemetry: ${enabled ? "ENABLED (opt-in)" : "OFF (default)"}`,
+      `  Config: ${getUserConfigPath()}`,
+      `  Endpoint: ${endpoint}`,
+      `  Commands: exile-mcp telemetry enable | disable | preview`,
+    ]);
+    return 0;
+  }
+
+  if (cmd === "report-sale") {
+    const rawItem = strFlag(flags, "item") ?? positionals[1] ?? "";
+    const sold = strFlag(flags, "sold", "price") ?? positionals[2] ?? "";
+    if (!rawItem || !sold) {
+      throw new Error('Usage: exile-mcp report-sale --item <text|@file> --sold "4 div" [--stage day1_3|week1_2|mid_late] [--dry-run]');
+    }
+    const itemText = readTextOrFile(rawItem);
+    const stageRaw = strFlag(flags, "stage");
+    const leagueStage: LeaguePricingStage | undefined =
+      stageRaw === "day1_3" || stageRaw === "week1_2" || stageRaw === "mid_late" ? stageRaw : undefined;
+    const out = await submitSaleReport({
+      itemText,
+      soldPrice: sold,
+      league: defaultLeague,
+      leagueStage,
+      notes: strFlag(flags, "notes", "note"),
+      dryRun: boolFlag(flags, "dry-run"),
+      endpoint: strFlag(flags, "endpoint", "url"),
+      dataPath,
+      version: EXILE_MCP_VERSION,
+    });
+    printOutput(out, asJson, [
+      out.dryRun
+        ? `Dry-run sale report preview (nothing sent; endpoint ${out.endpoint}):`
+        : out.sent
+          ? `Sale report submitted anonymously to ${out.endpoint} (HTTP ${out.statusCode}). Thank you!`
+          : `Sale report could not be delivered to ${out.endpoint}: ${out.error ?? "unknown error"}`,
+      `  Reported sold: ${sold}${out.parsedSoldEx != null ? ` (~${out.parsedSoldEx} ex)` : ""} | Model estimate: ${out.estimatedMinEx}–${out.estimatedMaxEx} ex`,
+    ]);
+    return out.dryRun || out.sent ? 0 : 1;
   }
 
   if (cmd === "upgrade") {
@@ -682,7 +788,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       ? await checkForUpdate({ currentVersion: EXILE_MCP_VERSION })
       : null;
     const report = {
-      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length === 29 && EXILE_MCP_RESOURCES.length === 7 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0,
+      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length === 30 && EXILE_MCP_RESOURCES.length === 7 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0,
       version: EXILE_MCP_VERSION,
       node: process.version,
       nodeOk: nodeMajor >= 24,
@@ -698,7 +804,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       `exile-mcp doctor v${EXILE_MCP_VERSION}`,
       `  Node.js: ${report.node} (${report.nodeOk ? "OK — LTS 26 recommended" : "REQUIRE >=24"})`,
       `  Bundled mod pools: ${report.bundledModPools} classes (${poolClasses.join(", ")})`,
-      `  MCP Tools: ${report.tools} (expected 29)`,
+      `  MCP Tools: ${report.tools} (expected 30)`,
       `  MCP Resources: ${report.resources} (expected 7, incl. 2 MCP App UI cards)`,
       `  MCP Prompts: ${report.prompts} (expected 6)`,
       ...(updateInfo

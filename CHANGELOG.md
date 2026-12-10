@@ -3,6 +3,14 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.4](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.4) (2026-12-10)
+
+### Features
+
+- **Privacy-First Opt-In Telemetry (`PRIVACY.md`)**: Strictly OFF by default (`DO_NOT_TRACK=1` & `EXILE_MCP_TELEMETRY=0` honored), with interactive `[y/N]` opt-in prompt during TTY `exile-mcp init`, `exile-mcp telemetry status|enable|disable|preview`, PII/path/token/PoB-name scrubbing, and SSRF public-HTTPS guard.
+- **Explicit Rare Sale Reporting (`exile-mcp report-sale` & MCP Tool #30 `poe2_report_outcome`)**: Players and AI agents can report actual sold prices (`4 div`, `180 ex`, `50 chaos`) with `--dry-run` preview to calibrate zero-comp pricing and open PoE2 fine-tuning datasets.
+- **Zero-Dependency Self-Hostable Collector**: Added `deploy/telemetry/ingest-server.mjs` and hardened NixOS + Traefik HTTP-01 module (`deploy/telemetry/vps-nixos-module.nix`), targeting `https://exilemcp.duckdns.org/v1/events` by default.
+
 ## [0.1.0-alpha.1](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.1) (2026-12-10)
 
 ### Features

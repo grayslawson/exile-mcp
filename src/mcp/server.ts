@@ -41,6 +41,7 @@ import {
   parseClientElicitationCapabilities,
   type ClientElicitationCapabilities,
 } from "./elicitation.js";
+import { recordOptInToolOutcome, submitSaleReport } from "./telemetry.js";
 import {
   buildToolUiMeta,
   MCP_APP_MIME_TYPE,
@@ -49,7 +50,7 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.3"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.4"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -442,6 +443,28 @@ export const EXILE_MCP_TOOLS = [
       required: ["text"],
     },
   },
+  {
+    name: "poe2_report_outcome",
+    description:
+      "Explicitly report an actual PoE2 rare sale (Ctrl+C item text + sold price) to calibrate exile-mcp's pricing model and open PoE2 fine-tuning datasets. Set dry_run=true to preview the sanitized payload without sending.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        item_text: { type: "string", description: "Ctrl+C PoE2 item tooltip text" },
+        sold_price: { type: "string", description: "Actual sold price (e.g. '4 div', '180 ex', '60 chaos')" },
+        league: { type: "string", description: "PoE2 league name (default: Conquerors of Wraeclast)" },
+        league_stage: {
+          type: "string",
+          enum: ["day1_3", "week1_2", "mid_late"],
+          description: "League economy stage when the item sold",
+        },
+        divine_in_exalted: { type: "number", description: "Optional current Divine-to-Exalted exchange rate" },
+        notes: { type: "string", description: "Optional short non-PII note (e.g. 'sold in 10 mins')" },
+        dry_run: { type: "boolean", description: "If true, returns the sanitized payload without transmitting" },
+      },
+      required: ["item_text", "sold_price"],
+    },
+  },
 ] as const;
 
 export const EXILE_MCP_RESOURCES = [
@@ -821,7 +844,20 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
     if (req.method === "tools/call") {
       const name = String(req.params?.name ?? "");
       const args = (req.params?.arguments ?? {}) as Record<string, unknown>;
+      const t0 = performance.now();
+      const finish = (response: JsonRpcResponse, ok: boolean): JsonRpcResponse => {
+        recordOptInToolOutcome({
+          tool: name,
+          args,
+          ok,
+          latencyMs: performance.now() - t0,
+          version: EXILE_MCP_VERSION,
+          patch,
+        });
+        return response;
+      };
       try {
+        const result = await (async (): Promise<JsonRpcResponse> => {
         switch (name) {
           case "exile-mcp_status":
             return {
@@ -1289,15 +1325,36 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           }
           case "poe2_check_copy":
             return { jsonrpc: "2.0", id, result: textResult(checkPoe2Copy(String(args.text ?? "")), patch) };
+          case "poe2_report_outcome": {
+            const validStages = new Set<LeaguePricingStage>(["day1_3", "week1_2", "mid_late"]);
+            const stageRaw = typeof args.league_stage === "string" ? (args.league_stage as LeaguePricingStage) : undefined;
+            const out = await submitSaleReport({
+              itemText: String(args.item_text ?? ""),
+              soldPrice: String(args.sold_price ?? ""),
+              league: typeof args.league === "string" ? args.league : defaultLeague,
+              leagueStage: stageRaw && validStages.has(stageRaw) ? stageRaw : undefined,
+              divineInExalted: typeof args.divine_in_exalted === "number" ? args.divine_in_exalted : undefined,
+              notes: typeof args.notes === "string" ? args.notes : undefined,
+              dryRun: Boolean(args.dry_run),
+              version: EXILE_MCP_VERSION,
+              dataPath: opts.dataPath,
+            });
+            return { jsonrpc: "2.0", id, result: textResult(out, patch) };
+          }
           default:
             return { jsonrpc: "2.0", id, error: { code: -32601, message: `Unknown tool: ${name}` } };
         }
+        })();
+        return finish(result, !result.error);
       } catch (err) {
-        return {
-          jsonrpc: "2.0",
-          id,
-          result: { isError: true, content: [{ type: "text", text: err instanceof Error ? err.message : String(err) }] },
-        };
+        return finish(
+          {
+            jsonrpc: "2.0",
+            id,
+            result: { isError: true, content: [{ type: "text", text: err instanceof Error ? err.message : String(err) }] },
+          },
+          false,
+        );
       }
     }
 

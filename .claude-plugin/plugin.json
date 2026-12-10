@@ -1,6 +1,6 @@
 {
   "name": "exile-mcp",
-  "version": "0.1.0-alpha.3",
+  "version": "0.1.0-alpha.4",
   "description": "PoE2 Genius kit: deterministic Path of Exile 2 (1.0) crafting MDP solver, mid-craft Ctrl+C coach, PoB2 build auditor, verified regex compiler, Trade2 URL builder, and live meta/price tools.",
   "author": {
     "name": "Grayswandir"
