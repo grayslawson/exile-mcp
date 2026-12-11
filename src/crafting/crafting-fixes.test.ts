@@ -834,6 +834,12 @@ Item Level: 82
     expect(resolveBundledModPool("One Hand Swords")?.itemClass).toBe("One Hand Swords");
     expect(resolveBundledModPool("Two Hand Swords")?.itemClass).toBe("Two Hand Swords");
     expect(resolveBundledModPool("Daggers")?.itemClass).toBe("Daggers");
+    expect(resolveBundledModPool("Kopis")?.itemClass).toBe("One Hand Swords");
+    expect(resolveBundledModPool("Flamberge")?.itemClass).toBe("Two Hand Swords");
+    expect(resolveBundledModPool("Ethereal Blade")?.itemClass).toBe("Daggers");
+    expect(resolveBundledModPool("Scholar's Raiment")?.itemClass).toBe("Body Armours (INT)");
+    expect(resolveBundledModPool("Warbow")?.itemClass).toBe("Bows");
+    expect(resolveBundledModPool("Basket Trap")?.itemClass).toBe("Traps");
 
     const trapsPool = resolveBundledModPool("Traps")!;
     expect(trapsPool.itemClass).toBe("Traps");

@@ -628,7 +628,7 @@ export function buildBundleToIndexedBuild(bundle: ParsedPoe2BuildBundle): Indexe
 
   const desiredMods: string[] = [];
   for (const theme of bundle.passiveThemes) {
-    if (/Traps/i.test(theme)) desiredMods.push("Trap Damage", "Trap Throwing Speed");
+    if (/Traps/i.test(theme)) desiredMods.push("+Level of Trap Skills", "Trap Cooldown Recovery", "Trap Limit");
     if (/Attack Speed/i.test(theme)) desiredMods.push("Attack Speed", "Physical Damage");
     if (/Chaos/i.test(theme)) desiredMods.push("Chaos Damage", "Chaos Resistance");
     if (/Critical/i.test(theme)) desiredMods.push("Critical Hit Chance", "Critical Damage");

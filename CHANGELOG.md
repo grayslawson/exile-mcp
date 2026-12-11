@@ -3,6 +3,21 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.10](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.10) (2026-12-11)
+
+### PoE2 1.0.0 Game-Data Alignment (Shadow Traps, New Bases & Support Gems)
+
+Updated `exile-mcp` using the clean PoE2 1.0.0 game-data export (Steam build `27312575`), while keeping mod roll weights transparently marked as pre-1.0 community estimates until Craft of Exile publishes a 1.0 export:
+
+- **Shadow Traps Knowledge & Support Coverage (`poe2_explain_mechanic`, `poe2_pob_supports`, `poe2_pob_audit`)**:
+  - Added confirmed 1.0.0 game-data coverage for all **22 two-handed Trap Tool weapons** (`Basket Trap` through `Masterwork Trap`), **10 Trap active skills** (`Cluster Trap`, `Null Trap`, `Poison Trap`, `Fire Trap`, `Freezing Trap`, `Electrocution Trap`, `Concussive Trap`, `Shrapnel Trap`, `Weaver's Trap`, `Conduit`), and confirmed Trap Tool affixes (`+1–4 to Level of all Trap Skills`, `Trap Cooldown Recovery Rate`, `+1 to Trap Limit`; removed pre-launch `Trap Throwing Speed`).
+  - Fixed `poe2_pob_audit` and `poe2_pob_roadmap` so Trap Tool weapons are treated as two-handed weapons instead of falsely warning about an empty off-hand.
+  - Added **`Rearm I`** (20% hazard rearm, 1.10x cost), **`Rearm II`** (30% hazard rearm, 1.10x cost), **`Calculated Traps`**, **`First Blood`**, **`Open Wound II`**, and **`Decaying Hex`** (1.30x cost), and updated 1.0 descriptions across Lineage & regular supports (`Multitrap`, `Conceal`, `Combustion`, `Decay`, `Sand and Death`, `Blood Reave`, `Gouge`, `Impaling Blade`, `Sin's Lament`, `Solerai's Spite`, `Greatwolf's Bane`, `Hyrri's Draw`, `Innocence's Ambition`, `Ngamahu's Fire`, `Meginord's Pride`).
+- **57 New 1.0.0 Released Base Types Mapped (`poe2_craft_odds`, `poe2_craft_next`, `poe2_price_item`)**:
+  - Mapped all 22 Trap Tools (`Basket Trap`–`Masterwork Trap`), new Duelist Swords (`Kopis`, `Sabre`, `Machete`, `Slaughter Blade`, `Temporal Blade`, `Arced Blade`, `Saw Blade`, `Montante`, `Khanda`, `Flamberge`, `Lithe Blade`, `Tyrant Blade`, etc.), Shadow Daggers (`Ethereal Blade`, `Hexed Blade`), and new 1.0 Armour/Weapon/Jewellery bases (`Scholar's Raiment`, `Overclad Armour`, `Umbral Garb`, `Plumed Cap`, `Warbow`, `Scarlet Pendant`, `Runemastered` variants).
+- **1.0.0 Socketables & Runes (`poe2_pob_fix_gaps`, `poe2_pob_audit`)**:
+  - Added `Rune of the Ancients` to removed pre-1.0 runes and added the `Aldur's Legacy` limit-1 socketable guardrail.
+
 ## [0.1.0-alpha.9](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.9) (2026-12-11)
 
 ### PoB2 v0.25.0 Support & Multi-Stage `.build` Level Ordering

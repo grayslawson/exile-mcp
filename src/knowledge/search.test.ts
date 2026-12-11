@@ -397,6 +397,7 @@ describe("knowledge search & explainMechanic", () => {
       expect(explainMechanic("putrefaction").matched?.id).toBe("putrefaction-and-ilvl-breakpoints");
       expect(explainMechanic("sanctification recombinator").matched?.id).toBe("sanctification-recombinator-exceptional-bases");
       expect(explainMechanic("forgemark bloodvial commanders").matched?.id).toBe("conquerors-1-0-factions-commanders-treasury");
+      expect(explainMechanic("Cluster Trap Rearm Calculated Traps").matched?.id).toBe("shadow-traps-1-0-gamedata");
       expect(explainMechanic("Why did Whittling highlight my +3 Projectile Skills instead of junk?").matched?.id).toBe(
         "whittling-crystallisation-catalysing-omens",
       );

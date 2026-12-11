@@ -155,11 +155,11 @@ export function isRecognizedPoe2Class(className: string, ascendancy?: string): b
 }
 
 const TWO_HAND_WEAPON_RE =
-  /\b(?:bow|crossbow|quarterstaff|staff|warstaff|two[- ]?hand|maul|greathammer|greatblade|greatsword|greataxe)\b/i;
+  /\b(?:bow|crossbow|quarterstaff|staff|warstaff|trap|two[- ]?hand|maul|greathammer|greatblade|greatsword|greataxe)\b/i;
 const ONE_HAND_WEAPON_RE =
-  /\b(?:spear|wand|sceptre|dagger|claw|flail|trap|one[- ]?hand|sword|axe|mace|club|hammer|rapier|sabre|cutlass|hatchet|cleaver|kris|dirk|knife|foil|estoc|gladius|broadblade|katana|falchion|scimitar|stiletto|poignard|tanto|sai)\b/i;
+  /\b(?:spear|wand|sceptre|dagger|claw|flail|one[- ]?hand|sword|axe|mace|club|hammer|rapier|sabre|cutlass|hatchet|cleaver|kris|dirk|knife|foil|estoc|gladius|broadblade|katana|falchion|scimitar|stiletto|poignard|tanto|sai)\b/i;
 const VALID_OFF_HAND_RE =
-  /\b(?:tower\s+shield|crest\s+shield|targe|shield|buckler|focus|quiver|sceptre|trap)\b/i;
+  /\b(?:tower\s+shield|crest\s+shield|targe|shield|buckler|focus|quiver|sceptre)\b/i;
 
 export function isOneHandedWeaponBase(base: string): boolean {
   if (!base) return false;

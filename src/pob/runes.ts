@@ -36,10 +36,15 @@ export interface RuneDef {
   notes?: string;
 }
 
-export const POE2_REMOVED_RUNES: readonly string[] = ["Vision Rune", "Legacy of Kingsguard Rune"];
+export const POE2_REMOVED_RUNES: readonly string[] = [
+  "Vision Rune",
+  "Legacy of Kingsguard Rune",
+  "Rune of the Ancients",
+];
 
 export const POE2_SOCKETABLE_LIMITS: Readonly<Record<string, number>> = {
   "Soul Core of Quipolatl": 1,
+  "Aldur's Legacy": 1,
 };
 
 export function canSocketLimitedRune(name: string, alreadySocketedCount: number): boolean {

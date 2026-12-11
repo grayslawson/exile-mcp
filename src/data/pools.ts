@@ -68,11 +68,86 @@ function getTierSortRoll(t: ModPoolSpec["tiers"][number]): number {
 }
 
 /**
+ * Confirmed PoE2 1.0.0 released equipment bases added in the 1.0 game-data export that may be
+ * absent from a pre-1.0 Craft of Exile mod-pool bundle.
+ */
+const BASE_1_0_GAME_DATA_MAPPINGS: Readonly<Record<string, string>> = {
+  // Shadow Traps (22 TrapTool bases)
+  "Basket Trap": "Traps",
+  "Clay Trap": "Traps",
+  "Clamping Trap": "Traps",
+  "Urn Trap": "Traps",
+  "Brazier Trap": "Traps",
+  "Bladed Trap": "Traps",
+  "Spike Trap": "Traps",
+  "Conduit Trap": "Traps",
+  "Snare Trap": "Traps",
+  "Lead Trap": "Traps",
+  "Medallion Trap": "Traps",
+  "Clockwork Trap": "Traps",
+  "Refined Trap": "Traps",
+  "Jaw Trap": "Traps",
+  "Amphora Trap": "Traps",
+  "Arsonist's Trap": "Traps",
+  "Lethal Trap": "Traps",
+  "Voltaic Trap": "Traps",
+  "Hook Trap": "Traps",
+  "Heavy Trap": "Traps",
+  "Mechanised Trap": "Traps",
+  "Masterwork Trap": "Traps",
+  // Shadow Daggers
+  "Ethereal Blade": "Daggers",
+  "Hexed Blade": "Daggers",
+  // Duelist One Hand Swords
+  "Slaughter Blade": "One Hand Swords",
+  Kopis: "One Hand Swords",
+  Sabre: "One Hand Swords",
+  Machete: "One Hand Swords",
+  "Temporal Blade": "One Hand Swords",
+  // Duelist Two Hand Swords
+  "Arced Blade": "Two Hand Swords",
+  "Saw Blade": "Two Hand Swords",
+  Montante: "Two Hand Swords",
+  Khanda: "Two Hand Swords",
+  Flamberge: "Two Hand Swords",
+  "Lithe Blade": "Two Hand Swords",
+  "Tyrant Blade": "Two Hand Swords",
+  "Covetous Blade": "Two Hand Swords",
+  "Cursed Blade": "Two Hand Swords",
+  "Primordial Blade": "Two Hand Swords",
+  "Runeforged Arced Blade": "Two Hand Swords",
+  // 1.0 Armour, Weapons, Jewellery & Flask bases
+  "Scholar's Raiment": "Body Armours (INT)",
+  "Runeforged Scholar's Raiment": "Body Armours (INT)",
+  "Runemastered Scholar's Raiment": "Body Armours (INT)",
+  "Overclad Armour": "Body Armours (STR/DEX)",
+  "Runeforged Overclad Armour": "Body Armours (STR/DEX)",
+  "Maji Platemail": "Body Armours (STR/DEX)",
+  "Umbral Garb": "Body Armours (DEX/INT)",
+  "Runeforged Umbral Garb": "Body Armours (DEX/INT)",
+  "Plumed Cap": "Helmets (DEX)",
+  "Runeforged Plumed Cap": "Helmets (DEX)",
+  "Runemastered Plumed Cap": "Helmets (DEX)",
+  "Rotwood Oar": "Staves",
+  "Scarlet Pendant": "Amulets",
+  "Anemic Flask": "Mana Flasks",
+  Warbow: "Bows",
+  "Conscripted Instrument": "Crossbows",
+};
+
+/**
  * Applies PoE2 1.0.0 ("Conquerors of Wraeclast") pre-datamine mod-pool adjustments when loading
  * a pre-1.0 bundle (`sourceVersion` not starting with `"1."`), stepping aside automatically once
  * 1.0.0 datamined data lands.
  */
 export function applyPoe2100PoolOverlay(pack: BundledModPoolPack): BundledModPoolPack {
+  if (!pack.baseClassByName) pack.baseClassByName = {};
+  for (const [baseName, cls] of Object.entries(BASE_1_0_GAME_DATA_MAPPINGS)) {
+    if (!(baseName in pack.baseClassByName)) {
+      pack.baseClassByName[baseName] = cls;
+    }
+  }
+
   if (String(pack.sourceVersion ?? "").startsWith("1.")) {
     return pack;
   }
@@ -324,7 +399,9 @@ export function resolveBundledModPool(baseOrClass: string, dataPath?: string): M
 
   // 2. Exact case-insensitive base item name match
   const exactBase = pack.baseByLower.get(rawQ);
-  if (exactBase) return pack.raw.classes[exactBase] ?? null;
+  if (exactBase) {
+    return pack.raw.classes[exactBase] ?? (exactBase === "Traps" ? { itemClass: "Traps", maxPrefixes: 3, maxSuffixes: 3, tiers: [] } : null);
+  }
 
   // 2b. Strip deprecated EA / magic quality prefixes (e.g. "Expert Dualstring Bow", "Superior Breach Ring")
   const cleaned = rawQ
@@ -335,7 +412,9 @@ export function resolveBundledModPool(baseOrClass: string, dataPath?: string): M
     const cleanPool = lookupClassWithShieldAlias(pack, cleaned);
     if (cleanPool) return cleanPool;
     const cleanBase = pack.baseByLower.get(cleaned);
-    if (cleanBase) return pack.raw.classes[cleanBase] ?? null;
+    if (cleanBase) {
+      return pack.raw.classes[cleanBase] ?? (cleanBase === "Traps" ? { itemClass: "Traps", maxPrefixes: 3, maxSuffixes: 3, tiers: [] } : null);
+    }
   }
 
   // 2b2. PoE2 1.0.0 base item renames (e.g. "Bladed Spear" <- "Sword Spear")

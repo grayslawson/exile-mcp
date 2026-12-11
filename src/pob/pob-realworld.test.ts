@@ -632,14 +632,38 @@ describe("PoE2 1.0.0 (Conquerors of Wraeclast) runes, spirit, supports, and audi
   it("recognizes 1.0.0 Shields (Targe/Tower Shield/Crest Shield), Duelist/Shadow classes, 1.0 weapon types, 6 Charm slots, and Volatility migration warning", () => {
     expect(POE2_MAX_CHARM_SLOTS).toBe(6);
 
-    for (const offhand of ["Tower Shield", "Crest Shield", "Targe", "Buckler", "Focus", "Quiver", "Sceptre", "Trap"]) {
+    for (const offhand of ["Tower Shield", "Crest Shield", "Targe", "Buckler", "Focus", "Quiver", "Sceptre"]) {
       expect(isValidOffHandBase(offhand), `valid offhand: ${offhand}`).toBe(true);
     }
     expect(isOneHandedWeaponBase("One Hand Sword")).toBe(true);
     expect(isOneHandedWeaponBase("Dagger")).toBe(true);
     expect(isOneHandedWeaponBase("Bladed Spear")).toBe(true);
-    expect(isOneHandedWeaponBase("Trap")).toBe(true);
+    expect(isOneHandedWeaponBase("Basket Trap")).toBe(false);
+    expect(isValidOffHandBase("Basket Trap")).toBe(false);
     expect(isOneHandedWeaponBase("Two Hand Sword")).toBe(false);
+
+    const trapSweep = rankSupportGems(
+      {
+        className: "Shadow",
+        ascendancy: "Infiltrator",
+        level: 70,
+        mainSkill: "Cluster Trap",
+        stats: {},
+        config: {},
+        items: [],
+        skillGroups: [
+          {
+            label: "Cluster Trap",
+            enabled: true,
+            gems: [{ name: "Cluster Trap", level: 17, quality: 0, enabled: true, isSupport: false }],
+          },
+        ],
+        passiveNodeIds: [],
+      },
+      { top: 20 },
+    );
+    expect(trapSweep.recommendations.some((r) => r.name === "Rearm II" && r.legal)).toBe(true);
+    expect(trapSweep.recommendations.some((r) => r.name === "Calculated Traps" && r.legal)).toBe(true);
 
     expect(isRecognizedPoe2Class("Duelist", "Knight")).toBe(true);
     expect(isRecognizedPoe2Class("Duelist", "Master at Arms")).toBe(true);
