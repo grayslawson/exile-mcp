@@ -58,7 +58,7 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.7"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.8"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -821,8 +821,8 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
   };
 
   return async function handle(req: JsonRpcRequest): Promise<JsonRpcResponse | null> {
-    const id = req.id ?? null;
-    if (req.method === "notifications/initialized") return null;
+    if (req.id === undefined || req.method.startsWith("notifications/")) return null;
+    const id = req.id;
 
     if (req.method === "ping") {
       return { jsonrpc: "2.0", id, result: {} };
@@ -850,6 +850,10 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
 
     if (req.method === "resources/list") {
       return { jsonrpc: "2.0", id, result: { resources: EXILE_MCP_RESOURCES } };
+    }
+
+    if (req.method === "resources/templates/list") {
+      return { jsonrpc: "2.0", id, result: { resourceTemplates: [] } };
     }
 
     if (req.method === "resources/read") {

@@ -47,6 +47,16 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(legacy?.result).toMatchObject({ protocolVersion: "2024-11-05" });
   });
 
+  it("ignores all JSON-RPC notifications (no id or notifications/*) and handles resources/templates/list", async () => {
+    const handle = createExileMcpMcpHandler();
+    expect(await handle({ jsonrpc: "2.0", method: "notifications/initialized" })).toBeNull();
+    expect(await handle({ jsonrpc: "2.0", method: "notifications/roots/list_changed" })).toBeNull();
+    expect(await handle({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 99 } })).toBeNull();
+    expect(await handle({ jsonrpc: "2.0", method: "ping" })).toBeNull();
+    const templates = await handle({ jsonrpc: "2.0", id: 9, method: "resources/templates/list" });
+    expect(templates).toEqual({ jsonrpc: "2.0", id: 9, result: { resourceTemplates: [] } });
+  });
+
   it("lists all 31 MCP tools", async () => {
     const handle = createExileMcpMcpHandler();
     const res = await handle({ jsonrpc: "2.0", id: 2, method: "tools/list" });
