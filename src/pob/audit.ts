@@ -93,7 +93,7 @@ export interface PobAuditResult {
     numeric_overrides: Record<string, number>;
   };
   gear_summary: {
-    active_weapon_set: 1 | 2;
+    active_weapon_set: 1 | 2 | 3;
     equipped: PobAuditGearEntry[];
     empty_main_slots: string[];
     weapon_swap_items: Array<{ slot: string; name: string; base: string; rarity: string }>;
@@ -192,8 +192,8 @@ const EXTREME_CUSTOM_MOD_RE = /(?:[+-]\s*\d{3,}%?|\b\d{3,}%\s*(?:more|increased|
 
 const NUMERIC_CONFIG_MAX_BOUNDS: Record<string, number> = {
   multiplierRage: 100,
-  multiplierWitheredStackCount: 20,
-  multiplierWitheredStackCountSelf: 20,
+  multiplierWitheredStackCount: 10,
+  multiplierWitheredStackCountSelf: 10,
   powerCharges: 10,
   frenzyCharges: 10,
   enduranceCharges: 10,
@@ -840,21 +840,28 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
       : `Heuristic config discount (${Math.round((1 - mult) * 100)}% combined across ${inflation_flags.length} flag(s)) applied to raw PoB DPS (${dps.toLocaleString()}). This is an estimate — re-run PoB with Pinnacle Boss config enabled and conditional checkboxes verified for an exact boss calculation.`;
 
   // Gear summary & special interactions
-  const active_weapon_set: 1 | 2 = build.activeWeaponSet ?? (build.useSecondWeaponSet ? 2 : 1);
+  const active_weapon_set: 1 | 2 | 3 = build.activeWeaponSet ?? (build.useSecondWeaponSet ? 2 : 1);
   const weapon1 = build.items.find((i) => i.slot === "Weapon 1");
   const weapon2 = build.items.find((i) => i.slot === "Weapon 2");
-  const weapon1Swap = build.items.find((i) => i.slot === "Weapon 1 Swap");
-  const weapon2Swap = build.items.find((i) => i.slot === "Weapon 2 Swap");
-  // When Weapon Set 2 is active and Weapon Set 1 has no equipped weapons (e.g., crossbow in Weapon 1 Swap),
-  // Weapon 1/2 Swap are the primary active weapon slots rather than swap slots.
+  const activeAltSuffix = active_weapon_set === 3 ? " Set 3" : active_weapon_set === 2 ? " Swap" : null;
+  const activeAltW1Slot = activeAltSuffix ? `Weapon 1${activeAltSuffix}` : null;
+  const activeAltW2Slot = activeAltSuffix ? `Weapon 2${activeAltSuffix}` : null;
+  const weapon1Alt = activeAltW1Slot ? build.items.find((i) => i.slot === activeAltW1Slot) : undefined;
+  const weapon2Alt = activeAltW2Slot ? build.items.find((i) => i.slot === activeAltW2Slot) : undefined;
+  // When Weapon Set 2 or 3 is active and Weapon Set 1 has no equipped weapons (e.g., crossbow in Weapon 1 Swap),
+  // that active set's weapon slots are the primary active weapon slots rather than swap slots.
   const swapSetIsPrimary =
-    active_weapon_set === 2 && !weapon1 && !weapon2 && Boolean(weapon1Swap || weapon2Swap);
+    active_weapon_set !== 1 && !weapon1 && !weapon2 && Boolean(weapon1Alt || weapon2Alt);
 
   const isSwapItem = (item: PobItemSlot): boolean => {
     if (swapSetIsPrimary) {
-      return item.slot === "Weapon 1" || item.slot === "Weapon 2";
+      return (
+        item.slot === "Weapon 1" ||
+        item.slot === "Weapon 2" ||
+        (/\b(?:Swap|Set 3)$/i.test(item.slot) && item.slot !== activeAltW1Slot && item.slot !== activeAltW2Slot)
+      );
     }
-    return Boolean(item.isSwap || /\bSwap$/i.test(item.slot));
+    return Boolean(item.isSwap || /\b(?:Swap|Set 3)$/i.test(item.slot));
   };
 
   const equipped: PobAuditGearEntry[] = build.items.map((item) => ({
@@ -873,15 +880,16 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
     .filter((i) => isSwapItem(i))
     .map((i) => ({ slot: i.slot, name: i.name, base: i.base, rarity: i.rarity }));
 
-  const activeCoreSlots = swapSetIsPrimary
-    ? new Set([...CORE_MAIN_SLOTS].filter((s) => s !== "Weapon 1" && s !== "Weapon 2").concat(["Weapon 1 Swap", "Weapon 2 Swap"]))
-    : CORE_MAIN_SLOTS;
+  const activeCoreSlots =
+    swapSetIsPrimary && activeAltW1Slot && activeAltW2Slot
+      ? new Set([...CORE_MAIN_SLOTS].filter((s) => s !== "Weapon 1" && s !== "Weapon 2").concat([activeAltW1Slot, activeAltW2Slot]))
+      : CORE_MAIN_SLOTS;
 
   const empty_main_slots = (build.emptySlots ?? []).filter((slot) => activeCoreSlots.has(slot));
-  const activeWeapon1 = swapSetIsPrimary ? weapon1Swap : weapon1;
-  const activeWeapon2 = swapSetIsPrimary ? weapon2Swap : weapon2;
-  const activeWeapon2Slot = swapSetIsPrimary ? "Weapon 2 Swap" : "Weapon 2";
-  const inactiveWeapon2Swap = swapSetIsPrimary ? weapon2 : weapon2Swap;
+  const activeWeapon1 = swapSetIsPrimary ? weapon1Alt : weapon1;
+  const activeWeapon2 = swapSetIsPrimary ? weapon2Alt : weapon2;
+  const activeWeapon2Slot = swapSetIsPrimary && activeAltW2Slot ? activeAltW2Slot : "Weapon 2";
+  const inactiveWeapon2Swap = swapSetIsPrimary ? weapon2 : (weapon2Alt ?? build.items.find((i) => i.slot === "Weapon 2 Swap"));
   const weapon1Is1H = activeWeapon1 ? isOneHandedWeaponBase(activeWeapon1.base) : false;
   const weapon2MissingWith1H = Boolean(
     activeWeapon1 &&

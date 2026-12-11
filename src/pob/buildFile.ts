@@ -305,7 +305,8 @@ export function extractZipEntries(buf: Buffer): Array<{ filename: string; conten
 function extractStageLabelAndLevels(name: string, filename: string): { stageLabel: string; minLevel: number | null; maxLevel: number | null } {
   const src = (name || filename).replace(/\.build$/i, "").trim();
   // Common Mobalytics/PoE2 pattern: "1-13 - [1.0] ...", "41 (Null Trap Pivot) - [1.0] ...", "60+ (3 Ascendancy/Flames Pivot) - [1.0]"
-  const beforeDash = src.split(/\s+-\s+/)[0]?.trim() || src;
+  // Fubgun-style "lvl  15-30 - [1.0] ..." prefixes the range with "lvl".
+  const beforeDash = (src.split(/\s+-\s+/)[0]?.trim() || src).replace(/^(?:lvl|level|lv)\.?\s*(?=\d)/i, "");
   const rangeM = beforeDash.match(/^(\d{1,3})\s*-\s*(\d{1,3})\b/);
   if (rangeM) {
     return { stageLabel: beforeDash, minLevel: Number(rangeM[1]), maxLevel: Number(rangeM[2]) };

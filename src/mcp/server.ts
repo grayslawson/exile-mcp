@@ -58,7 +58,7 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.8"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.9"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -195,8 +195,8 @@ export const EXILE_MCP_TOOLS = [
   },
   {
     name: "poe2_pob_audit",
-    description: "Audit a PoB2 code, XML, pobb.in/poe.ninja URL, or local .pob/.xml file path: surfaces damage breakdown (hit vs bleed/DoT), max hits, active gear & empty slots, socketed jewels, config inflation flags with transparent heuristic estimates, and prioritized bottlenecks.",
-    inputSchema: { type: "object", properties: { code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/poe.ninja URL, or local .pob/.xml file path" } }, required: ["code_or_xml"] },
+    description: "Audit a PoB2 code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path: surfaces damage breakdown (hit vs bleed/DoT), max hits, active gear & empty slots, socketed jewels, config inflation flags with transparent heuristic estimates, and prioritized bottlenecks.",
+    inputSchema: { type: "object", properties: { code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path" } }, required: ["code_or_xml"] },
   },
   {
     name: "poe2_pob_spirit",
@@ -392,7 +392,7 @@ export const EXILE_MCP_TOOLS = [
       type: "object",
       properties: {
         baseline: { type: "object" },
-        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/poe.ninja URL, or local .pob/.xml file path" },
+        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path" },
         candidates: { type: "array" },
         budget_div: { type: "number", description: "Optional custom target budget in div (e.g. 100)" },
         ele_cap: { type: "number" },

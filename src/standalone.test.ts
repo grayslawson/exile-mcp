@@ -17,6 +17,7 @@ import {
   computePassiveHeatmap,
   DEFAULT_BUDGET_TIERS,
   diffCharacters,
+  fetchPobImportCode,
   fetchPobbinCode,
   fetchPoe2ScoutPrices,
   fetchPoeNinjaMeta,
@@ -220,6 +221,9 @@ describe("exile-mcp standalone suite", () => {
           { status: 200 },
         );
       }
+      if (url === "https://api.pob.codes/9PHaM1zxukl/raw") {
+        return new Response("eNrtW1tv2zYU_pobcodesRawCode", { status: 200 });
+      }
       if (url.includes("arctic-shift.photon-reddit.com")) {
         return new Response(
           JSON.stringify({
@@ -256,6 +260,12 @@ describe("exile-mcp standalone suite", () => {
     expect(pob.url).toBe("https://pobb.in/AbC123");
     expect(pob.code).toBe("eNrtW1tv2zYU_isE");
     expect(seenUrls.some((u) => u.endsWith("/raw"))).toBe(false);
+
+    const pobCodes = await fetchPobImportCode("https://pob.codes/b/9PHaM1zxukl?source=random-list", {
+      fetchImpl: mockFetch,
+    });
+    expect(pobCodes.url).toBe("https://pob.codes/b/9PHaM1zxukl");
+    expect(pobCodes.code).toBe("eNrtW1tv2zYU_pobcodesRawCode");
 
     const reddit = await fetchRedditPoe2Signals({ query: "Siphoning Wand", fetchImpl: mockFetch });
     expect(reddit.posts).toHaveLength(1);

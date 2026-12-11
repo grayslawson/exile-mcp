@@ -522,7 +522,7 @@ function decodeHtmlEntities(s: string): string {
 }
 
 /**
- * Resolves a PoB2 share link from `pobb.in/<id>`, `poe.ninja/poe2/pob/<id>`, or `maxroll.gg/poe2/pob/<id>`
+ * Resolves a PoB2 share link from `pobb.in/<id>`, `pob.codes/b/<id>`, `poe.ninja/poe2/pob/<id>`, or `maxroll.gg/poe2/pob/<id>`
  * into a raw base64+zlib PoB2 export code. Respects `pobb.in/robots.txt` (HTML page only, never `/raw`).
  */
 export async function fetchPobImportCode(
@@ -530,6 +530,21 @@ export async function fetchPobImportCode(
   opts: FetcherOptions = {},
 ): Promise<PobbinCodeResult> {
   const trimmed = urlOrId.trim();
+  if (/^https?:\/\/(?:www\.)?pob\.codes\/b\/([A-Za-z0-9_-]+)/i.test(trimmed)) {
+    const id = trimmed.match(/\/b\/([A-Za-z0-9_-]+)/i)![1]!;
+    const rawUrl = `https://api.pob.codes/${id}/raw`;
+    const doFetch = opts.fetchImpl ?? fetch;
+    const res = await doFetch(rawUrl, {
+      headers: buildHeaders(opts.userAgent, "text/plain"),
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`pob.codes HTTP ${res.status} for ${rawUrl}`);
+    const code = (await res.text()).replace(/\s+/g, "");
+    if (!/^[A-Za-z0-9+/_=-]{16,}$/.test(code)) {
+      throw new Error(`No valid PoB2 export code returned by ${rawUrl}`);
+    }
+    return { id, url: `https://pob.codes/b/${id}`, code };
+  }
   if (/^https?:\/\/(?:www\.)?poe\.ninja\/(?:poe2\/)?pob\/([A-Za-z0-9_-]+)/i.test(trimmed)) {
     const id = trimmed.match(/\/pob\/([A-Za-z0-9_-]+)/i)![1]!;
     const pageUrl = `https://poe.ninja/poe2/pob/${id}`;

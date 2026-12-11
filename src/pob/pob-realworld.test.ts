@@ -914,4 +914,48 @@ Notable Passive Skills in Radius also grant +12 to Spirit</Item>
 
     expect(checkPoe2Copy(JSON.stringify(audit)).ok).toBe(true);
   });
+
+  it("supports PoB2 v0.25.0 weaponSet=3 primary slots and 1.0.0 10-stack Withered cap", () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Mercenary" ascendClassName="Witchhunter" level="90" mainSocketGroup="1">
+        <PlayerStat stat="CombinedDPS" value="250000"/>
+        <PlayerStat stat="TotalEHP" value="30000"/>
+        <PlayerStat stat="Life" value="2800"/>
+        <PlayerStat stat="FireResist" value="75"/>
+        <PlayerStat stat="ColdResist" value="75"/>
+        <PlayerStat stat="LightningResist" value="75"/>
+        <PlayerStat stat="ChaosResist" value="50"/>
+      </Build>
+      <Skills>
+        <Skill slot="Weapon 1 Set 3" enabled="true" label="Cluster Trap">
+          <Gem nameSpec="Cluster Trap" level="20" quality="20" enabled="true" skillId="ClusterTrap"/>
+        </Skill>
+      </Skills>
+      <Items activeItemSet="1" weaponSet="3">
+        <Item id="1">Rarity: RARE\nTrapper Blade\nKris\n</Item>
+        <ItemSet id="1" weaponSet="3">
+          <Slot name="Weapon 1" itemId="0"/>
+          <Slot name="Weapon 2" itemId="0"/>
+          <Slot name="Weapon 1 Set 3" itemId="1"/>
+          <Slot name="Weapon 2 Set 3" itemId="0"/>
+        </ItemSet>
+      </Items>
+      <Config activeConfigSet="1">
+        <ConfigSet id="1">
+          <Input name="enemyIsBoss" string="Pinnacle"/>
+          <Input name="multiplierWitheredStackCount" number="15"/>
+        </ConfigSet>
+      </Config>
+      <Tree activeSpec="1"><Spec nodes="1,2,3"/></Tree>
+    </PathOfBuilding2>`;
+
+    const parsed = parsePobBuild(xml);
+    expect(parsed.activeWeaponSet).toBe(3);
+    const set3Weapon = parsed.items.find((i) => i.slot === "Weapon 1 Set 3");
+    expect(set3Weapon?.isSwap).toBe(false);
+
+    const audit = auditPobBuild(parsed);
+    expect(audit.gear_summary.active_weapon_set).toBe(3);
+    expect(audit.inflation_flags.some((f) => f.flag === "unrealistic_numeric_config" && f.reason.includes("multiplierWitheredStackCount=15"))).toBe(true);
+  });
 });

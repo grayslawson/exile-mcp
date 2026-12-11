@@ -527,13 +527,13 @@ Shell CLI Subcommands (add --json for machine-readable output):
   exile-mcp craft plan --base <base> --ilvl <n> --targets <a,b> [--buy <ex>] [--sims <n>] [--essences] [--forgemarks]
   exile-mcp craft next --item <text|@file> --targets <a,b> [--base <base>] [--buy <ex>]
 
-  exile-mcp pob parse <code|xml|pobb.in|poe.ninja|maxroll|@file>
-  exile-mcp pob audit <code|xml|pobb.in|poe.ninja|maxroll|@file>
+  exile-mcp pob parse <code|xml|pobb.in|pob.codes|poe.ninja|maxroll|@file>
+  exile-mcp pob audit <code|xml|pobb.in|pob.codes|poe.ninja|maxroll|@file>
   exile-mcp pob compare <codeA> <codeB>
   exile-mcp pob spirit --max <n> [--objective balanced|dps|ehp]
   exile-mcp pob runes --fire <n> --cold <n> --lightning <n> --chaos <n> [--sockets 8]
-  exile-mcp pob supports <code|xml|pobb.in|poe.ninja|maxroll|@file> [--top 10]
-  exile-mcp pob roadmap [--code <code|xml|pobb.in>] [--fire <n> --cold <n> --lightning <n> --chaos <n>]
+  exile-mcp pob supports <code|xml|pobb.in|pob.codes|poe.ninja|maxroll|@file> [--top 10]
+  exile-mcp pob roadmap [--code <code|xml|pobb.in|pob.codes>] [--fire <n> --cold <n> --lightning <n> --chaos <n>]
 
   exile-mcp regex compile [--domain waystone] [--avoid-hazards] [--archetypes es_ci,crit] [--max-chars 50|250]
   exile-mcp trade url [--base <base>] [--unique <name>] [--category <cat>] [--rarity <r>] [--min-ilvl <n>] [--max-price <p>]

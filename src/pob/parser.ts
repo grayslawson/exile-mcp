@@ -77,10 +77,10 @@ export interface ParsedPobBuild {
   emptySlots?: string[];
   /** Socketed passive-tree jewels from the active <Spec><Sockets>. */
   jewels?: PobJewelSlot[];
-  /** Whether the active <Items>/<ItemSet> has useSecondWeaponSet="true". */
+  /** Whether the active <Items>/<ItemSet> uses Weapon Set 2 (legacy useSecondWeaponSet="true" or weaponSet="2"). */
   useSecondWeaponSet?: boolean;
-  /** Active weapon set (`1` = primary Weapon 1/2, `2` = swap Weapon 1/2 Swap via useSecondWeaponSet="true"). */
-  activeWeaponSet?: 1 | 2;
+  /** Active weapon set (`1` = primary Weapon 1/2, `2` = Weapon 1/2 Swap, `3` = Weapon 1/2 Set 3 added in PoB2 v0.25.0). */
+  activeWeaponSet?: 1 | 2 | 3;
   /** Non-comment lines from PoB's <Input name="customMods" string="..."/> config, decoded for XML entities. */
   customMods?: string[];
   /** Numeric config overrides from active <ConfigSet><Input number="..."/> entries. */
@@ -495,10 +495,15 @@ export function parsePobBuild(codeOrXml: string): ParsedPobBuild {
     ? (itemSets.find((m) => activeItemSet && xmlAttr(m[1] ?? "", "id") === activeItemSet) ?? itemSets[0]!)
     : null;
   const slotSource = chosenItemSet ? chosenItemSet[2]! : itemsSection;
+  const rawWeaponSet = Number(
+    xmlAttr(chosenItemSet?.[1] ?? "", "weaponSet") ?? xmlAttr(itemsAttrs, "weaponSet") ?? "",
+  );
   const useSecondWeaponSet =
+    rawWeaponSet === 2 ||
     xmlAttr(chosenItemSet?.[1] ?? "", "useSecondWeaponSet") === "true" ||
     xmlAttr(itemsAttrs, "useSecondWeaponSet") === "true";
-  const activeWeaponSet: 1 | 2 = useSecondWeaponSet ? 2 : 1;
+  const activeWeaponSet: 1 | 2 | 3 =
+    rawWeaponSet === 3 ? 3 : rawWeaponSet === 2 || useSecondWeaponSet ? 2 : 1;
 
   const rawSlots: Array<{ slot: string; itemId: string | null }> = [];
   for (const sl of slotSource.matchAll(/<Slot\b([^>]*)\/?>/gi)) {
@@ -512,17 +517,22 @@ export function parsePobBuild(codeOrXml: string): ParsedPobBuild {
   const hasEquippedSlot = (slotName: string) =>
     rawSlots.some((s) => s.slot === slotName && s.itemId && s.itemId !== "0" && itemById.has(s.itemId));
   const hasSet1Weapon = hasEquippedSlot("Weapon 1") || hasEquippedSlot("Weapon 2");
-  const hasSet2Weapon = hasEquippedSlot("Weapon 1 Swap") || hasEquippedSlot("Weapon 2 Swap");
-  // When Weapon Set 2 is active and Weapon Set 1 has no equipped weapons (e.g., crossbow in Weapon 1 Swap),
-  // Weapon 1/2 Swap are the primary active weapon slots rather than swap slots.
-  const swapSetIsPrimary = activeWeaponSet === 2 && !hasSet1Weapon && hasSet2Weapon;
+  const activeAltSuffix = activeWeaponSet === 3 ? " Set 3" : activeWeaponSet === 2 ? " Swap" : null;
+  const activeAltW1 = activeAltSuffix ? `Weapon 1${activeAltSuffix}` : null;
+  const activeAltW2 = activeAltSuffix ? `Weapon 2${activeAltSuffix}` : null;
+  const hasActiveAltWeapon = Boolean(
+    activeAltW1 && activeAltW2 && (hasEquippedSlot(activeAltW1) || hasEquippedSlot(activeAltW2)),
+  );
+  // When Weapon Set 2 or 3 is active and Weapon Set 1 has no equipped weapons (e.g., crossbow in Weapon 1 Swap),
+  // that active set's weapon slots are the primary active weapon slots rather than swap slots.
+  const swapSetIsPrimary = activeWeaponSet !== 1 && !hasSet1Weapon && hasActiveAltWeapon;
 
   const items: PobItemSlot[] = [];
   const emptySlots: string[] = [];
   for (const { slot, itemId } of rawSlots) {
-    const isSwapSlotName = /\bSwap$/i.test(slot);
+    const isSwapSlotName = /\b(?:Swap|Set 3)$/i.test(slot);
     const isSwap = swapSetIsPrimary
-      ? slot === "Weapon 1" || slot === "Weapon 2"
+      ? slot !== activeAltW1 && slot !== activeAltW2 && (slot === "Weapon 1" || slot === "Weapon 2" || isSwapSlotName)
       : isSwapSlotName;
     if (!itemId || itemId === "0") {
       emptySlots.push(slot);

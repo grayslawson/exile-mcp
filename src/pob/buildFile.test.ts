@@ -157,6 +157,16 @@ describe("official PoE2 1.0 .build & .zip importer", () => {
     expect(bundle.allSupports).toContain("Magnified Effect II");
   });
 
+  it("orders Fubgun-style 'lvl N-M' stage names by level", () => {
+    const bundle = parsePoe2BuildBundle([
+      ["lvl  52+ - [1.0] Shadow leveling Guide b", STAGE_ENDGAME],
+      ["lvl  6-14 - [1.0] Shadow leveling Guide", STAGE_EARLY],
+      ["lvl 1-5 - [1.0] Shadow leveling Guide by", STAGE_EARLY],
+    ].map(([name, stage]) => ({ filename: `${name}.build`, content: JSON.stringify({ ...JSON.parse(stage!), name }) })));
+    expect(bundle.stages.map((s) => [s.minLevel, s.maxLevel])).toEqual([[1, 5], [6, 14], [52, 100]]);
+    expect(bundle.mainSkill).toBe("Null Trap");
+  });
+
   it("parses single .build files and saves/removes custom builds in builds-custom.json", () => {
     const stage = parsePoe2BuildFile(STAGE_ENDGAME, "60+.build");
     expect(stage.ascendancy).toBe("Acolyte of Chayula");

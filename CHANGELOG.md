@@ -3,6 +3,22 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.9](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.9) (2026-12-11)
+
+### PoB2 v0.25.0 Support & Multi-Stage `.build` Level Ordering
+
+- **Multi-stage `.build` imports keep the right level order**: Build bundles like Fubgun's Mobalytics downloads name their stages `lvl  15-30 - [1.0] Shadow leveling Guide`. Previously the importer didn't strip the `lvl` prefix, so every stage defaulted to levels 1–65, sorted by filename instead of level, and picked the wrong main skill. Leading `lvl`, `lv`, and `level` prefixes are now parsed cleanly so `poe2_import_build_file` and `poe2_build_guides` display stages in true level order with the right main skill. If you imported an affected build earlier, re-import with `save: true` to refresh your saved copy.
+- **Path of Building PoE2 v0.25.0 compatibility**:
+  - **Third Weapon Set (`weaponSet="1|2|3"`)**: Reads PoB2 v0.25.0's new `weaponSet` XML attribute and `Weapon 1/2 Set 3` slots (while keeping backward compatibility with legacy `useSecondWeaponSet="true"` builds) across `poe2_pob_audit` and `poe2_pob_roadmap`.
+  - **`pob.codes` build sharing links**: `poe2_pob_audit`, `poe2_pob_supports`, `poe2_pob_compare`, `poe2_pob_spirit`, `poe2_pob_fix_gaps`, `poe2_pob_roadmap`, and the `exile-mcp pob` CLI now resolve `https://pob.codes/b/<id>` links alongside `pobb.in`, `poe.ninja`, and `maxroll.gg`.
+  - **Withered 1.0 stack cap**: Tightens the PoB config audit bound on `multiplierWitheredStackCount` / `multiplierWitheredStackCountSelf` from `20` down to PoE2 1.0.0's `10`-stack cap.
+
+## [0.1.0-alpha.8](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.8) (2026-12-11)
+
+### MCP Protocol Stability
+
+- **Clean JSON-RPC notification handling & resource templates**: Ignores all JSON-RPC notifications (any message without an `id` or any `notifications/*` method) without emitting spurious error responses, and responds cleanly to `resources/templates/list` requests for stricter MCP clients.
+
 ## [0.1.0-alpha.7](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.7) (2026-12-10)
 
 ### Full PoE2 1.0.0 ("Conquerors of Wraeclast") Patch-Notes Alignment

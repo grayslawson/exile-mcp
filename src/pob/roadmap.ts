@@ -499,19 +499,22 @@ export function synthesizeBuildUpgradeCandidates(
     });
   }
 
-  // 3. Empty main-set off-hand with 1H main-hand (respecting active Weapon Set 2 when Set 1 is empty)
+  // 3. Empty main-set off-hand with 1H main-hand (respecting active Weapon Set 2/3 when Set 1 is empty)
   const activeWeaponSet = build.activeWeaponSet ?? (build.useSecondWeaponSet ? 2 : 1);
   const weapon1 = build.items.find((i) => i.slot === "Weapon 1");
   const weapon2 = build.items.find((i) => i.slot === "Weapon 2");
-  const weapon1Swap = build.items.find((i) => i.slot === "Weapon 1 Swap");
-  const weapon2Swap = build.items.find((i) => i.slot === "Weapon 2 Swap");
+  const activeAltSuffix = activeWeaponSet === 3 ? " Set 3" : activeWeaponSet === 2 ? " Swap" : null;
+  const activeAltW1Slot = activeAltSuffix ? `Weapon 1${activeAltSuffix}` : null;
+  const activeAltW2Slot = activeAltSuffix ? `Weapon 2${activeAltSuffix}` : null;
+  const weapon1Alt = activeAltW1Slot ? build.items.find((i) => i.slot === activeAltW1Slot) : undefined;
+  const weapon2Alt = activeAltW2Slot ? build.items.find((i) => i.slot === activeAltW2Slot) : undefined;
   const swapSetIsPrimary =
-    activeWeaponSet === 2 && !weapon1 && !weapon2 && Boolean(weapon1Swap || weapon2Swap);
-  const activeWeapon1 = swapSetIsPrimary ? weapon1Swap : weapon1;
-  const activeWeapon2 = swapSetIsPrimary ? weapon2Swap : weapon2;
-  const activeWeapon1Slot = swapSetIsPrimary ? "Weapon 1 Swap" : "Weapon 1";
-  const activeWeapon2Slot = swapSetIsPrimary ? "Weapon 2 Swap" : "Weapon 2";
-  const inactiveWeapon2Swap = swapSetIsPrimary ? weapon2 : weapon2Swap;
+    activeWeaponSet !== 1 && !weapon1 && !weapon2 && Boolean(weapon1Alt || weapon2Alt);
+  const activeWeapon1 = swapSetIsPrimary ? weapon1Alt : weapon1;
+  const activeWeapon2 = swapSetIsPrimary ? weapon2Alt : weapon2;
+  const activeWeapon1Slot = swapSetIsPrimary && activeAltW1Slot ? activeAltW1Slot : "Weapon 1";
+  const activeWeapon2Slot = swapSetIsPrimary && activeAltW2Slot ? activeAltW2Slot : "Weapon 2";
+  const inactiveWeapon2Swap = swapSetIsPrimary ? weapon2 : (weapon2Alt ?? build.items.find((i) => i.slot === "Weapon 2 Swap"));
 
   const hasRecognizedOffHand = Boolean(activeWeapon2 && (isValidOffHandBase(activeWeapon2.base) || activeWeapon2.base.length > 0));
   const weapon1IsWand = Boolean(activeWeapon1 && isWandBase(activeWeapon1.base));
