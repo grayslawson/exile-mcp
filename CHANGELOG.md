@@ -3,6 +3,16 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.11](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.11) (2026-12-12)
+
+### Fix PoE2 1.0 Support Gem Legality Rules ([#2](https://github.com/grayslawson/exile-mcp/issues/2))
+
+Removed the outdated Early Access (0.1/0.2) rule that limited standard support gems to one copy per character unless playing Gemling Legionnaire (thanks to [@Guillar1](https://github.com/Guillar1) for the detailed report):
+
+- **Standard tiered supports (Tiers 1–5) work across multiple skills on any class/ascendancy**: `poe2_pob_supports` (`rankSupportGems`) no longer blocks standard supports simply because another skill group already uses them.
+- **Same-skill & Lineage limits preserved**: `poe2_pob_supports` still blocks duplicate supports or same-family tiers (e.g., `Brutality I` + `Brutality II`) on the **same** skill, and still enforces the **1-copy-per-character** cap on **Lineage Supports** across all skills.
+- **Updated docs, MCP resources, and prompts**: Updated `exile-mcp://mechanics/1.0`, `exile-mcp://rules/anti-hallucination`, `exile-mcp init`, `README.md`, and the bundled agent/command/skill guides to reflect PoE2 1.0 support gem rules (per-skill/same-family uniqueness, `+5` Str/Dex/Int attribute requirement per socketed Red/Green/Blue support, and 1-copy-per-character Lineage Supports) without the removed Gemling Legionnaire exception.
+
 ## [0.1.0-alpha.10](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.10) (2026-12-11)
 
 ### PoE2 1.0.0 Game-Data Alignment (Shadow Traps, New Bases & Support Gems)

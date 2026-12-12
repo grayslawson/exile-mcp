@@ -300,13 +300,14 @@ function assertEndgameBleedBuildBehavior(codeOrXml: string, expectFullRakurimosa
     expect(tier.paretoFrontier.length).toBeGreaterThan(0);
   }
 
-  // 5. Support sweep catches tiered duplicate support ("Swift Affliction III") and decodes entities
+  // 5. Support sweep allows standard tiered supports used in another skill group (PoE2 1.0) and decodes entities
   const supports = rankSupportGems(build);
+  expect(supports.duplicate_supports_allowed).toBe(true);
   expect(supports.already_used_elsewhere.every((s) => !s.includes("&apos;"))).toBe(true);
   const swift = supports.recommendations.find((r) => r.name === "Swift Affliction");
   if (swift) {
-    expect(swift.legal).toBe(false);
-    expect(swift.blocked_reason).toContain("1-copy rule");
+    expect(swift.legal).toBe(true);
+    expect(swift.blocked_reason).toBeUndefined();
   }
 
   if (expectFullRakurimosa) {
@@ -755,20 +756,24 @@ Implicits: 0
           <Gem nameSpec="Lightning Arrow" level="20" enabled="true"/>
           <Gem nameSpec="Volatility Support" skillId="SupportVolatility" level="20" enabled="true"/>
           <Gem nameSpec="Rapid Attacks III" skillId="SupportRapidAttacksThree" level="20" enabled="true"/>
-        </Skill>
-        <Skill enabled="true">
-          <Gem nameSpec="Barrage" level="20" enabled="true"/>
           <Gem nameSpec="Ambush Support" skillId="SupportAmbush" level="20" enabled="true"/>
           <Gem nameSpec="Elemental Armament III" skillId="SupportElementalArmamentThree" level="20" enabled="true"/>
           <Gem nameSpec="Projectile Deceleration I" skillId="SupportProjDecel" level="20" enabled="true"/>
+        </Skill>
+        <Skill enabled="true">
+          <Gem nameSpec="Barrage" level="20" enabled="true"/>
+          <Gem nameSpec="Rakiata's Flow" skillId="SupportRakiatasFlow" level="20" enabled="true"/>
         </Skill>
       </Skills>
     </PathOfBuilding2>`;
     const sweep = rankSupportGems(parsePobBuild(suffixAndRenameXml), { top: 40 });
     expect(sweep.removed_supports_detected).toEqual(expect.arrayContaining(["Volatility Support", "Rapid Attacks III"]));
-    expect(sweep.recommendations.find((r) => r.name === "Find Weakness")?.legal).toBe(false);
-    expect(sweep.recommendations.find((r) => r.name === "Elemental Conflux")?.legal).toBe(false);
-    expect(sweep.recommendations.find((r) => r.name === "Heavy Projectiles I")?.legal).toBe(false);
+    // Renamed supports already socketed in the main skill are excluded from legal recommendations
+    expect(sweep.recommendations.some((r) => r.name === "Find Weakness" && r.legal)).toBe(false);
+    expect(sweep.recommendations.some((r) => r.name === "Elemental Conflux" && r.legal)).toBe(false);
+    expect(sweep.recommendations.some((r) => r.name === "Heavy Projectiles I" && r.legal)).toBe(false);
+    // Lineage Support used in another skill group is still blocked (1 copy per character)
+    expect(sweep.recommendations.find((r) => r.name === "Rakiata's Flow")?.legal).toBe(false);
 
     // Blade Vortex, Ethereal Knives, and Blade Plunge must NOT infer "attack"
     for (const spellSkill of ["Blade Vortex", "Ethereal Knives", "Blade Plunge"]) {
@@ -981,5 +986,37 @@ Notable Passive Skills in Radius also grant +12 to Spirit</Item>
     const audit = auditPobBuild(parsed);
     expect(audit.gear_summary.active_weapon_set).toBe(3);
     expect(audit.inflation_flags.some((f) => f.flag === "unrealistic_numeric_config" && f.reason.includes("multiplierWitheredStackCount=15"))).toBe(true);
+  });
+
+  it("allows standard tiered supports across multiple skills on any ascendancy while enforcing same-skill uniqueness and 1-copy Lineage cap (issue #2)", () => {
+    const titanXml = `<PathOfBuilding2>
+      <Build className="Warrior" ascendClassName="Titan" level="90" mainSocketGroup="1">
+        <PlayerStat stat="TotalDPS" value="250000"/>
+      </Build>
+      <Skills activeSkillSet="1">
+        <Skill slot="Weapon 1" enabled="true" label="Perforate">
+          <Gem nameSpec="Perforate" level="20" quality="20" enabled="true" skillId="Perforate"/>
+          <Gem nameSpec="Concentrated Effect I" level="20" quality="20" enabled="true" skillId="SupportConcentratedEffect"/>
+        </Skill>
+        <Skill slot="Body Armour" enabled="true" label="Bloodied Blade">
+          <Gem nameSpec="Bloodied Blade" level="20" quality="20" enabled="true" skillId="BloodiedBlade"/>
+          <Gem nameSpec="Brutality I" level="20" quality="20" enabled="true" skillId="SupportBrutality"/>
+          <Gem nameSpec="Greatwolf's Bane" level="20" quality="20" enabled="true" skillId="SupportGreatwolfsBane"/>
+        </Skill>
+      </Skills>
+    </PathOfBuilding2>`;
+
+    const sweep = rankSupportGems(parsePobBuild(titanXml), { top: 40 });
+    expect(sweep.duplicate_supports_allowed).toBe(true);
+    // Standard tiered support used in another skill group is legal on Titan
+    const brutality = sweep.recommendations.find((r) => r.name === "Brutality");
+    expect(brutality?.legal).toBe(true);
+    expect(brutality?.blocked_reason).toBeUndefined();
+    // Same-skill / same-family support ("Concentrated Effect I" in main skill) is excluded
+    expect(sweep.recommendations.some((r) => r.name === "Concentrated Effect")).toBe(false);
+    // Lineage Support used in another skill group is still blocked (1 copy per character)
+    const greatwolf = sweep.recommendations.find((r) => r.name === "Greatwolf's Bane");
+    expect(greatwolf?.legal).toBe(false);
+    expect(greatwolf?.blocked_reason).toContain("Lineage Support limit");
   });
 });

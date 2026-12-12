@@ -28,7 +28,7 @@ Before stating any PoE2 mechanic, crafting rule, or glossary term from memory, v
 | Ailments & Withered | Bleed 15%/5s, Poison 2s, Ignite 4s, Exposure -10%/-20%, Withered Chaos-only | **Bleed 30% pre-mitigation phys / 8s on Monsters**; **Poison 4s** (+ Necrotic Poison); **Ignite 5s**; **Exposure -30%**; **Withered = 5% inc DoT taken** |
 | Volatility & Charms | Volatility buff / 3 Charm slots | **Volatility removed**; max **6 Charm slots** |
 | Crit, Gloves & Jewels | Weapon flat `+%` Crit; Gloves Crit Dmg; Jewel Crit/Bleed/Poison/Blind/Daze/Incision | Weapon local **`% increased Crit Chance`**; **Gloves gained Crit Chance / lost Crit Damage Bonus**; **Jewels lost Crit Chance, Bleed/Poison/Blind/Daze/Incision** |
-| Support Gems & QoL | Duplicate supports / Reforging Bench | **1 copy per character** (except Gemling); **`Forgemaster's Bench`**; **Hooded One** reshapes uncut-craftable gems for Gold |
+| Support Gems & QoL | 1-copy-per-character standard supports / Reforging Bench | Standard tiered supports work across multiple skills (per-skill/same-family uniqueness + `+5` Str/Dex/Int per support; **Lineage Supports** remain 1 per character); **`Forgemaster's Bench`**; **Hooded One** reshapes uncut-craftable gems for Gold |
 | Shields & Weapons | Unified Shields / `Sword Spear` / `Expert ...` | **Tower Shields, Crest Shields, Targes** (Targes grant Parry; Bucklers still count as Shields); **`Bladed Spear`**; no `"Expert ..."` prefixes |
 | Atlas & Classes | 132-pt Atlas / 6-pt Pinnacle Bosses / 7 classes | **75-pt Core Atlas**; **3 pts per League Pinnacle Boss** (Expedition unchanged); **10 classes, 27 ascendancies** (Duelist & Shadow added) |
 

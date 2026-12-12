@@ -373,7 +373,7 @@ const plan = computeCraftPlan({
 | **PoB2** | `poe2_pob_audit` | Pinnacle Boss dewatering audit on PoB2 code, XML, or `pobb.in` URL + top-5 bottlenecks |
 | **PoB2** | `poe2_pob_spirit` | Exact 0/1 knapsack Spirit reservation solver and next Spirit breakpoint |
 | **PoB2** | `poe2_pob_fix_gaps` | Minimal Rune and Soul Core socket plan for elemental/chaos res and attributes |
-| **PoB2** | `poe2_pob_supports` | Legal PoE2 support gem ranker (Tiers 1–5 + Lineage) enforcing 1-copy rule |
+| **PoB2** | `poe2_pob_supports` | Legal PoE2 support gem ranker (Tiers 1–5 + Lineage) enforcing per-skill uniqueness & 1-copy Lineage cap |
 | **PoB2** | `poe2_pob_compare` | Side-by-side PoB2 comparison across DPS, EHP, gear slots, and Gold respec cost |
 | **PoB2** | `poe2_pob_roadmap` | Multi-slot joint gear/rune/passive optimizer across 4 budget tiers (`0.5` to `50+ div`) |
 | **Regex** | `poe2_regex` | Verified 0-false-positive waystone/vendor/stash regex (`<=50` or `<=250` chars) |

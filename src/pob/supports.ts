@@ -153,12 +153,16 @@ const normalizeSupportName = (name: string): string => {
 };
 
 /**
- * Ranks legal PoE2 support gems (Tiers 1–5 + Lineage) for a build's main skill,
- * strictly enforcing PoE2's 1-copy-per-character rule (except Gemling Legionnaire).
+ * Ranks legal PoE2 support gems (Tiers 1–5 + Lineage) for a build's main skill.
+ *
+ * PoE2 1.0 rules (since 0.3):
+ * - Standard tiered supports (Tiers 1–5) may be socketed across multiple different skills
+ *   on any class/ascendancy (subject to same-skill / same-family uniqueness and +5 Str/Dex/Int
+ *   attribute requirement per socketed support of that colour).
+ * - Lineage Supports remain limited to 1 copy per character across all skills.
  */
 export function rankSupportGems(build: ParsedPobBuild, opts: { tags?: string[]; top?: number } = {}): SupportSweepResult {
   const mainSkill = build.mainSkill ?? build.skillGroups[0]?.label ?? "Main Skill";
-  const allowDuplicates = /gemling/i.test(build.ascendancy);
 
   const usedInMain = new Set<string>();
   const usedElsewhere = new Set<string>();
@@ -231,13 +235,20 @@ export function rankSupportGems(build: ParsedPobBuild, opts: { tags?: string[]; 
     const lc = cand.name.toLowerCase();
     const norm = normalizeSupportName(cand.name);
     const inMain = usedInMain.has(lc) || usedInMain.has(norm);
-    const elsewhere = !allowDuplicates && (usedElsewhere.has(lc) || usedElsewhere.has(norm));
+    const isLineage = cand.tier === "Lineage";
+    const elsewhere = isLineage && (usedElsewhere.has(lc) || usedElsewhere.has(norm));
     const tagFit = inferredTags.size === 0 || cand.tags.some((t) => inferredTags.has(t));
     const legal = !inMain && !elsewhere && tagFit;
     return {
       ...cand,
       legal,
-      ...(inMain ? { blocked_reason: "Already socketed in main skill" } : elsewhere ? { blocked_reason: "PoE2 1-copy rule: already used in another skill group" } : !tagFit ? { blocked_reason: "Tag mismatch" } : {}),
+      ...(inMain
+        ? { blocked_reason: "Already socketed in main skill (or same support family)" }
+        : elsewhere
+          ? { blocked_reason: "PoE2 Lineage Support limit: already used in another skill group (1 copy per character)" }
+          : !tagFit
+            ? { blocked_reason: "Tag mismatch" }
+            : {}),
     };
   })
     .filter((r) => r.legal || r.blocked_reason?.startsWith("PoE2"))
@@ -252,7 +263,7 @@ export function rankSupportGems(build: ParsedPobBuild, opts: { tags?: string[]; 
   return {
     main_skill: mainSkill,
     ascendancy: build.ascendancy,
-    duplicate_supports_allowed: allowDuplicates,
+    duplicate_supports_allowed: true,
     already_used_elsewhere: [...usedElsewhereRaw],
     ...(removedDetected.size > 0 ? { removed_supports_detected: [...removedDetected] } : {}),
     recommendations: ranked,

@@ -1,6 +1,6 @@
 ---
 name: poe2-build-doctor
-description: Audit Path of Building 2 (PoB2) codes, XML, or pobb.in links for Pinnacle Boss DPS inflation, solve Spirit 0/1 knapsack breakpoints, optimize Rune/Soul Core sockets, check 1-copy support gem legality, and plan multi-slot upgrade roadmaps.
+description: Audit Path of Building 2 (PoB2) codes, XML, or pobb.in links for Pinnacle Boss DPS inflation, solve Spirit 0/1 knapsack breakpoints, optimize Rune/Soul Core sockets, check support gem legality (per-skill uniqueness + 1-copy Lineage cap), and plan multi-slot upgrade roadmaps.
 ---
 
 # PoE2 Build Doctor
@@ -15,7 +15,7 @@ Use `exile-mcp` MCP tools to turn raw PoB2 exports or `pobb.in` URLs into honest
    - Present the top-5 ranked bottlenecks across defences, sustain, and utility.
 
 2. **Legal Support Gems & Spirit Optimization**:
-   - Call `poe2_pob_supports` to enforce PoE2's **1-copy-per-character** support gem rule (overridden only by Gemling Legionnaire) and rank legal Tier 1–5 and Lineage upgrades.
+   - Call `poe2_pob_supports` to check per-skill/same-family support uniqueness and PoE2's **1-copy-per-character Lineage Support** cap (standard tiered supports can be reused across different skills on any class in 1.0) and rank legal Tier 1–5 and Lineage upgrades.
    - Call `poe2_pob_spirit` — pass `code_or_xml` (or `code_or_url`) directly for build-aware Spirit solving alongside `max_spirit` and `objective` (`balanced`, `dps`, or `ehp`) to identify optimal reservations and the exact `+N` Spirit needed for the next breakpoint.
 
 3. **Resistance/Attribute Gaps & Upgrade Roadmap**:

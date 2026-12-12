@@ -73,7 +73,7 @@ export const POE2_MECHANICS_1_0: readonly MechanicEntry[] = [
     rules: [
       "Damage conversion in PoE2 happens in one step and ONLY benefits from increases/more modifiers to the FINAL damage type — modifiers to the original pre-conversion type do NOT apply to the converted portion.",
       "Weapon and Armour Quality (+20% standard; hard item Quality cap raised to 50% in 1.0.0, up from 40%, applying to quality on the item itself) is a MULTIPLICATIVE (more) local bonus to base weapon damage or armour defences, not additive with % increased local mods.",
-      "Support Gems are limited to ONE copy per character across all skills (unless overridden by a specific ascendancy like Gemling Legionnaire).",
+      "Standard tiered Support Gems (Tiers 1–5) can be socketed in multiple different skills on any class/ascendancy (the old 0.1/0.2 1-copy-per-character rule and Gemling Legionnaire exception were removed in 0.3). You still cannot stack two copies of the same support or two tiers from the same family (e.g., Brutality I + Brutality II) on the same skill, each socketed Red/Green/Blue support adds +5 Str/Dex/Int to the character's total attribute requirement, and Lineage Supports remain limited to 1 copy per character.",
       "Lineage Support Gems are rare/unique endgame supports (dropped from pinnacle bosses/content) that dramatically alter skill behaviour and sit alongside standard Tier 1–5 supports.",
     ],
     poe1Traps: [
