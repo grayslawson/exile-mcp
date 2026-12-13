@@ -3,6 +3,7 @@ import { createExileMcpMcpHandler, EXILE_MCP_VERSION } from "../mcp/server.js";
 import { checkPoe2Copy } from "../knowledge/glossary.js";
 import {
   clearTrade2SearchCache,
+  isTrade2ComplexityError,
   normalizeTrade2Item,
   resetTrade2RateLimitState,
   searchTrade2,
@@ -207,6 +208,7 @@ describe("trade/search live Trade2 search execution", () => {
     expect(res.league).toBe("Conquerors of Wraeclast");
     expect(res.sort).toBe("dps_desc");
     expect(res.trade_url).toBe("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/Q123abc");
+    expect(res.live_url).toBe("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/Q123abc/live");
     expect(res.resolved_stats).toHaveLength(1);
     expect(res.unresolved_stats).toEqual([]);
     expect(res.warnings.some((w) => /capped at 10/i.test(w))).toBe(true);
@@ -505,5 +507,100 @@ describe("trade/search live Trade2 search execution", () => {
     );
     expect(tool).toBeDefined();
     expect(checkPoe2Copy(tool!.description)).toEqual({ ok: true, issues: [] });
+  });
+
+  it("handles unauthenticated weighted_stats via count>=1 fallback, local scoring/re-ranking, and full_weighted_trade_url", async () => {
+    const sentBodies: Array<{ query: { stats: Array<{ type: string; filters: unknown[] }> }; sort: Record<string, string> }> = [];
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/search/")) {
+        sentBodies.push(JSON.parse(String(init?.body)));
+        return new Response(JSON.stringify({ id: "W999", total: 2, result: ["lowItem", "highItem"] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          result: [
+            {
+              id: "lowItem",
+              listing: { price: { amount: 1, currency: "divine" }, account: { name: "SellerLow#1" } },
+              item: {
+                name: "Weak Ring",
+                baseType: "Gold Ring",
+                ilvl: 80,
+                explicitMods: ["+50 to maximum Life", "+20% to Fire Resistance"],
+              },
+            },
+            {
+              id: "highItem",
+              listing: { price: { amount: 2, currency: "divine" }, account: { name: "SellerHigh#2" } },
+              item: {
+                name: "Strong Ring",
+                baseType: "Gold Ring",
+                ilvl: 84,
+                explicitMods: ["+110 to maximum Life", "+44% to Fire Resistance", "+25% to Chaos Resistance"],
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    };
+
+    const res = await searchTrade2(
+      {
+        category: "accessory.ring",
+        weighted_stats: [
+          { text: "+# to maximum Life", weight: 0.7 },
+          { text: "+#% to Fire Resistance", weight: 1.0 },
+          { text: "+#% to Chaos Resistance", weight: 2.0 },
+        ],
+        sort: "weight_desc",
+      },
+      { fetchImpl: mockFetch },
+    );
+
+    expect(sentBodies).toHaveLength(1);
+    // Must NEVER POST type: "weight" without auth
+    expect(sentBodies[0]!.query.stats.some((g) => g.type === "weight" || g.type === "weight2")).toBe(false);
+    expect(sentBodies[0]!.query.stats.some((g) => g.type === "count")).toBe(true);
+    expect(sentBodies[0]!.sort).toEqual({ price: "asc" });
+
+    // Items re-ranked by local weighted_score descending
+    expect(res.items[0]!.id).toBe("highItem");
+    expect(res.items[0]!.weighted_score).toBeGreaterThan(res.items[1]!.weighted_score!);
+    expect(res.items[0]!.score_per_exalted).toBeGreaterThan(0);
+    expect(res.full_weighted_trade_url).toContain("statgroup.0");
+    expect(res.trade_url).toBe(res.full_weighted_trade_url);
+    expect(res.live_url).toBe("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/W999/live");
+    expect(res.warnings.some((w) => /Query is too complex/i.test(w))).toBe(true);
+  });
+
+  it("captures ward, spirit, runeMods, sanctified, desecrated, and mirrored in normalizeTrade2Item and detects complexity errors", () => {
+    const item = normalizeTrade2Item({
+      id: "ext1",
+      listing: { price: { amount: 40, currency: "exalted" } },
+      item: {
+        name: "Runic Ward Chest",
+        baseType: "Vile Robe",
+        ilvl: 82,
+        sanctified: true,
+        desecrated: true,
+        mirrored: true,
+        runeMods: ["+12% to Fire Resistance"],
+        extended: { ward: 320, spirit: 52, es: 410 },
+        explicitMods: ["+40% to Cold Resistance"],
+      },
+    });
+    expect(item).toMatchObject({
+      ward: 320,
+      spirit: 52,
+      sanctified: true,
+      desecrated: true,
+      mirrored: true,
+      runeMods: ["+12% to Fire Resistance"],
+    });
+    expect(isTrade2ComplexityError(new Error("HTTP 400: Query is too complex."))).toBe(true);
+    expect(isTrade2ComplexityError(new Error("HTTP 429: Rate limit"))).toBe(false);
   });
 });

@@ -908,6 +908,9 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
         { label: "boss_ev", tool: "poe2_boss_ev", args: {} },
         { label: "farming_strategy", tool: "poe2_farming_strategy", args: { stage: "endgame", budget: "high" } },
         { label: "trade_url", tool: "poe2_trade_url", args: { category: "accessory.amulet", min_spirit: 45, stats: [{ text: "+# to Level of all Projectile Skills", min: 3 }] } },
+        { label: "trade_bases(offline)", tool: "poe2_trade_bases", args: { base_type: "Breach Ring", target_mods: ["T1 maximum Life"], execute: false } },
+        { label: "trade_craft_snipe(offline)", tool: "poe2_trade_craft_snipe", args: { category: "accessory.ring", keeper_mods: [{ text: "+# to maximum Life", min: 90 }], open_suffixes: 1, execute: false } },
+        { label: "trade_upgrade(offline)", tool: "poe2_trade_upgrade", args: { code_or_xml: pobInputs[0]!.path, slot: "Helmet", budget_div: 5, execute: false } },
         { label: "trade_exchange", tool: "poe2_trade_exchange", args: { want: ["div"], have: ["ex"] } },
         {
           label: "econ_arbitrage",
@@ -946,7 +949,7 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
         calls.push({ label: `pob_spirit(${pob.label})`, tool: "poe2_pob_spirit", args: { code_or_xml: pob.path } });
       }
 
-      // Ensure every offline-capable tool (28 of 32; remaining 4 are live-only network tools) was exercised
+      // Ensure every offline-capable tool (31 of 35; remaining 4 are live-only network tools) was exercised
       const coveredTools = new Set(calls.map((c) => c.tool));
       const networkOnlyTools = new Set([
         "poe2_meta_live",

@@ -1,0 +1,1168 @@
+import { adviseMidCraft } from "../crafting/midcraft.js";
+import { matchesTargetMod } from "../crafting/odds.js";
+import { computeIlvlSweetspot } from "../crafting/sweetspot.js";
+import { resolveBundledModPool } from "../data/pools.js";
+import { auditPobBuild } from "../pob/audit.js";
+import { parsePobBuild, pickStat, type ParsedPobBuild, type PobItemSlot } from "../pob/parser.js";
+import { solveBuildSpirit } from "../pob/spirit.js";
+import type { ModPoolSpec } from "../types.js";
+import {
+  searchTrade2,
+  type Trade2SearchItem,
+  type Trade2SearchOptions,
+  type Trade2SearchProvenance,
+} from "./search.js";
+import {
+  buildTrade2SearchUrl,
+  resolveTrade2Category,
+  type ResolvedTrade2Stat,
+  type Trade2SearchParams,
+  type Trade2SortOption,
+  type Trade2StatFilterInput,
+} from "./url.js";
+
+const TWO_HANDED_CATEGORIES = new Set([
+  "armour.chest",
+  "weapon.bow",
+  "weapon.crossbow",
+  "weapon.staff",
+  "weapon.warstaff",
+  "weapon.twosword",
+  "weapon.twoaxe",
+  "weapon.twomace",
+  "weapon.trap",
+]);
+
+const NON_SOCKETABLE_CATEGORIES = new Set([
+  "accessory.ring",
+  "accessory.amulet",
+  "accessory.belt",
+  "armour.quiver",
+  "jewel",
+]);
+
+const SLOT_TO_CATEGORY: Record<string, string> = {
+  helmet: "armour.helmet",
+  helm: "armour.helmet",
+  "body armour": "armour.chest",
+  "body armor": "armour.chest",
+  chest: "armour.chest",
+  armour: "armour.chest",
+  gloves: "armour.gloves",
+  glove: "armour.gloves",
+  boots: "armour.boots",
+  boot: "armour.boots",
+  amulet: "accessory.amulet",
+  "ring 1": "accessory.ring",
+  "ring 2": "accessory.ring",
+  ring: "accessory.ring",
+  belt: "accessory.belt",
+  quiver: "armour.quiver",
+  focus: "armour.focus",
+  shield: "armour.shield",
+  buckler: "armour.buckler",
+  jewel: "jewel",
+  bow: "weapon.bow",
+  crossbow: "weapon.crossbow",
+  wand: "weapon.wand",
+  staff: "weapon.staff",
+  quarterstaff: "weapon.warstaff",
+  sceptre: "weapon.sceptre",
+  spear: "weapon.spear",
+  trap: "weapon.trap",
+  "weapon 1": "",
+  "weapon 2": "",
+};
+
+function resolveSlotOrCategory(slot?: string, category?: string): string | undefined {
+  if (category?.trim()) return resolveTrade2Category(category);
+  if (!slot?.trim()) return undefined;
+  const norm = slot.trim().toLowerCase().replace(/\s+/g, " ");
+  if (norm in SLOT_TO_CATEGORY) {
+    return SLOT_TO_CATEGORY[norm] || undefined;
+  }
+  return resolveTrade2Category(slot);
+}
+
+function deriveModPoolIlvl(
+  pool: ModPoolSpec | null,
+  targetMods?: string[],
+  useSweetspot?: boolean,
+): { ilvl: number; rationale: string; warning?: string } {
+  if (!pool || !targetMods || targetMods.length === 0) {
+    return {
+      ilvl: 82,
+      rationale: "Defaulted to ilvl 82 (standard PoE2 endgame T1 crafting base threshold).",
+    };
+  }
+
+  if (useSweetspot) {
+    const sweet = computeIlvlSweetspot({ pool, targets: targetMods });
+    const ilvl = Math.max(1, sweet.bestIlvl);
+    const warning =
+      sweet.dilutionRatio >= 1.15 && ilvl < 82
+        ? `ilvl ${ilvl} sweetspot avoids ${sweet.dilutionRatio}x pool dilution vs ilvl 82 (best hit ${(sweet.bestHitProbability * 100).toFixed(2)}% vs ${(sweet.ilvl82HitProbability * 100).toFixed(2)}%).`
+        : undefined;
+    return {
+      ilvl,
+      rationale: `Derived from computeIlvlSweetspot on ${pool.itemClass} for [${targetMods.join(", ")}] -> ilvl ${ilvl}.`,
+      ...(warning ? { warning } : {}),
+    };
+  }
+
+  let maxReq = 0;
+  const matchedNames: string[] = [];
+  for (const target of targetMods) {
+    const matching = pool.tiers.filter((t) => matchesTargetMod(t, target));
+    if (matching.length > 0) {
+      // Find lowest T1 ilvl among matching mods (T1 is tier 1)
+      const t1 = matching.reduce((best, cur) => (cur.tier < best.tier ? cur : best), matching[0]!);
+      maxReq = Math.max(maxReq, t1.ilvl);
+      matchedNames.push(`${t1.text} (T${t1.tier} ilvl ${t1.ilvl})`);
+    }
+  }
+
+  if (maxReq > 0) {
+    return {
+      ilvl: maxReq,
+      rationale: `Derived from ${pool.itemClass} mod pool T1 floors: ${matchedNames.join("; ")}.`,
+    };
+  }
+  return {
+    ilvl: 82,
+    rationale: `Target mods [${targetMods.join(", ")}] did not match specific tiers in ${pool.itemClass}; defaulted to ilvl 82.`,
+  };
+}
+
+function toStatFilterWithDomain(
+  mod: Trade2StatFilterInput | string,
+  domain: "fractured" | "desecrated" | "implicit" | null,
+): Trade2StatFilterInput {
+  const base: Trade2StatFilterInput =
+    typeof mod === "string" ? { text: mod } : { ...mod };
+  if (domain === "fractured") base.fractured = true;
+  else if (domain === "desecrated") base.desecrated = true;
+  else if (domain === "implicit") base.implicit = true;
+  return base;
+}
+
+export interface FindCraftingBasesParams {
+  league?: string;
+  base_type?: string;
+  category?: string;
+  slot?: string;
+  target_ilvl?: number;
+  min_ilvl?: number;
+  max_ilvl?: number;
+  target_mods?: string[];
+  use_sweetspot?: boolean;
+  exceptional?: boolean;
+  exceptional_mode?: "sockets" | "quality";
+  rarity?: "nonunique" | "normal" | "magic" | "rare";
+  fractured_mod?: Trade2StatFilterInput | string;
+  uncorrupted?: boolean;
+  non_mirrored?: boolean;
+  sanctified?: boolean;
+  min_quality?: number;
+  min_rune_sockets?: number;
+  min_charm_slots?: number;
+  min_armour?: number;
+  min_evasion?: number;
+  min_es?: number;
+  max_price?: string | { amount: number; currency: string };
+  indexed?: string;
+  status?: "securable" | "available" | "onlineleague" | "online" | "any";
+  sort?: Trade2SortOption | string;
+  limit?: number;
+  execute?: boolean;
+  live?: boolean;
+  dataPath?: string;
+}
+
+export interface TradeBasesResult {
+  executed: boolean;
+  total: number | null;
+  trade_url: string;
+  live_url: string | null;
+  league: string;
+  derived_ilvl: number;
+  ilvl_rationale: string;
+  filters: string[];
+  query: Record<string, unknown>;
+  items: Trade2SearchItem[];
+  resolved_stats: ResolvedTrade2Stat[];
+  unresolved_stats: string[];
+  warnings: string[];
+  provenance: Trade2SearchProvenance | { engine: "exile-mcp"; source: "offline-url-builder"; league: string };
+}
+
+/**
+ * Finds PoE2 crafting bases with mod-pool ilvl floor/sweetspot derivation,
+ * Exceptional extra rune sockets or >20% quality filters, and uncorrupted/non-mirrored/non-sanctified guards.
+ */
+export async function findCraftingBases(
+  params: FindCraftingBasesParams,
+  opts: Trade2SearchOptions = {},
+): Promise<TradeBasesResult> {
+  const category = resolveSlotOrCategory(params.slot, params.category);
+  if (!params.base_type?.trim() && !category) {
+    throw new Error("poe2_trade_bases requires at least one of `base_type`, `category`, or `slot`.");
+  }
+
+  const pool = resolveBundledModPool(params.base_type ?? category ?? params.slot ?? "", params.dataPath);
+  const explicitIlvl = params.target_ilvl ?? params.min_ilvl;
+  const ilvlInfo =
+    explicitIlvl != null && Number.isFinite(explicitIlvl)
+      ? { ilvl: explicitIlvl, rationale: `Explicit target ilvl ${explicitIlvl}+.` }
+      : deriveModPoolIlvl(pool, params.target_mods, params.use_sweetspot);
+
+  const warnings: string[] = [];
+  if (ilvlInfo.warning) warnings.push(ilvlInfo.warning);
+
+  let minRuneSockets = params.min_rune_sockets;
+  let minQuality = params.min_quality;
+  if (params.exceptional) {
+    const inferredCategory = category ?? (pool ? resolveTrade2Category(pool.itemClass) : undefined);
+    const canHaveSockets = !inferredCategory || !NON_SOCKETABLE_CATEGORIES.has(inferredCategory);
+    if (params.exceptional_mode === "quality" || !canHaveSockets) {
+      minQuality = minQuality ?? 21;
+    } else {
+      const defaultExtra = inferredCategory && TWO_HANDED_CATEGORIES.has(inferredCategory) ? 3 : 2;
+      minRuneSockets = minRuneSockets ?? defaultExtra;
+    }
+  }
+
+  const stats: Trade2StatFilterInput[] = [];
+  let fracturedFlag: boolean | undefined;
+  let rarity = params.rarity ?? "nonunique";
+  if (params.fractured_mod) {
+    stats.push(toStatFilterWithDomain(params.fractured_mod, "fractured"));
+    fracturedFlag = true;
+    if (rarity === "normal" || rarity === "magic") {
+      rarity = "nonunique";
+    }
+  }
+
+  const searchParams: Trade2SearchParams & { limit?: number } = {
+    league: params.league,
+    base_type: params.base_type,
+    category,
+    rarity,
+    min_ilvl: ilvlInfo.ilvl,
+    max_ilvl: params.max_ilvl,
+    min_quality: minQuality,
+    min_rune_sockets: minRuneSockets,
+    min_charm_slots: params.min_charm_slots,
+    min_armour: params.min_armour,
+    min_evasion: params.min_evasion,
+    min_es: params.min_es,
+    ...(stats.length ? { stats } : {}),
+    ...(fracturedFlag !== undefined ? { fractured: fracturedFlag } : {}),
+    uncorrupted: params.uncorrupted ?? true,
+    non_mirrored: params.non_mirrored ?? true,
+    sanctified: params.sanctified ?? false,
+    max_price: params.max_price,
+    indexed: params.indexed,
+    status: params.status,
+    sort: params.sort ?? "price_asc",
+    live: params.live,
+  };
+
+  if (params.execute === false) {
+    const built = buildTrade2SearchUrl(searchParams, opts.defaultLeague);
+    return {
+      executed: false,
+      total: null,
+      trade_url: built.url,
+      live_url: built.live_url ?? null,
+      league: built.league,
+      derived_ilvl: ilvlInfo.ilvl,
+      ilvl_rationale: ilvlInfo.rationale,
+      filters: built.filters,
+      query: built.query,
+      items: [],
+      resolved_stats: built.resolved_stats ?? [],
+      unresolved_stats: built.unresolved_stats ?? [],
+      warnings: [...new Set([...warnings, ...(built.warnings ?? [])])],
+      provenance: {
+        engine: "exile-mcp",
+        source: "offline-url-builder",
+        league: built.league,
+      },
+    };
+  }
+
+  const builtMeta = buildTrade2SearchUrl(searchParams, opts.defaultLeague);
+  const res = await searchTrade2({ ...searchParams, limit: params.limit }, opts);
+  return {
+    executed: true,
+    total: res.total,
+    trade_url: res.trade_url,
+    live_url: res.live_url,
+    league: res.league,
+    derived_ilvl: ilvlInfo.ilvl,
+    ilvl_rationale: ilvlInfo.rationale,
+    filters: builtMeta.filters,
+    query: builtMeta.query,
+    items: res.items,
+    resolved_stats: res.resolved_stats,
+    unresolved_stats: res.unresolved_stats,
+    warnings: [...new Set([...warnings, ...res.warnings])],
+    provenance: res.provenance,
+  };
+}
+
+export interface FindCraftSnipesParams {
+  league?: string;
+  base_type?: string;
+  category?: string;
+  slot?: string;
+  rarity?: "rare" | "magic" | "nonunique";
+  min_ilvl?: number;
+  keeper_mods?: Array<Trade2StatFilterInput | string>;
+  optional_mods?: Array<Trade2StatFilterInput | string>;
+  min_optional_match?: number;
+  fractured_mod?: Trade2StatFilterInput | string;
+  open_prefixes?: number;
+  open_suffixes?: number;
+  open_affixes?: number;
+  fractured?: boolean;
+  desecrated?: boolean;
+  unrevealed?: boolean;
+  uncorrupted?: boolean;
+  non_mirrored?: boolean;
+  sanctified?: boolean;
+  exclude_mods?: Array<Trade2StatFilterInput | string>;
+  min_dps?: number;
+  min_pdps?: number;
+  min_es?: number;
+  min_spirit?: number;
+  min_rune_sockets?: number;
+  max_price?: string | { amount: number; currency: string };
+  indexed?: string;
+  status?: "securable" | "available" | "onlineleague" | "online" | "any";
+  sort?: Trade2SortOption | string;
+  limit?: number;
+  execute?: boolean;
+  live?: boolean;
+  dataPath?: string;
+}
+
+export interface CraftSnipeItemAnalysis {
+  item: Trade2SearchItem;
+  mod_counts: {
+    fractured: number;
+    explicit: number;
+    desecrated: number;
+    implicit: number;
+  };
+  validated_finish?: {
+    open_prefixes: number;
+    open_suffixes: number;
+    recommended_action: string;
+    rationale: string;
+  };
+}
+
+export interface TradeCraftSnipeResult {
+  executed: boolean;
+  total: number | null;
+  trade_url: string;
+  live_url: string | null;
+  league: string;
+  filters: string[];
+  query: Record<string, unknown>;
+  items: CraftSnipeItemAnalysis[];
+  rules_engine_guidance: string[];
+  resolved_stats: ResolvedTrade2Stat[];
+  unresolved_stats: string[];
+  warnings: string[];
+  provenance: Trade2SearchProvenance | { engine: "exile-mcp"; source: "offline-url-builder"; league: string };
+}
+
+function synthesizeItemTextForMidCraft(item: Trade2SearchItem, itemClassHint?: string): string {
+  const lines: string[] = [];
+  if (itemClassHint) lines.push(`Item Class: ${itemClassHint}`);
+  lines.push("Rarity: Rare");
+  if (item.name && item.name !== item.baseType) {
+    lines.push(item.name);
+  }
+  lines.push(item.baseType || item.name || "Unknown Base");
+  lines.push("--------");
+  if (item.ilvl != null) lines.push(`Item Level: ${item.ilvl}`);
+  if (item.quality > 0) lines.push(`Quality: +${item.quality}%`);
+  if (item.implicits.length > 0) {
+    lines.push("--------");
+    for (const imp of item.implicits) lines.push(`${imp} (implicit)`);
+  }
+  lines.push("--------");
+  for (const frac of item.fracturedMods) lines.push(`${frac} (fractured)`);
+  for (const exp of item.explicitMods) lines.push(exp);
+  for (const des of item.desecratedMods) lines.push(`${des} (desecrated)`);
+  if (item.corrupted) {
+    lines.push("--------");
+    lines.push("Corrupted");
+  }
+  return lines.join("\n");
+}
+
+function extractModLabel(m: Trade2StatFilterInput | string): string {
+  if (typeof m === "string") return m;
+  return m.text ?? m.stat ?? m.mod ?? m.name ?? m.id ?? "";
+}
+
+/**
+ * Finds "finish-me" craft snipes with keeper mods, guaranteed open prefix/suffix/affix slots,
+ * optional fractured/desecrated guards, and rules-engine-validated mid-craft finish strategies.
+ */
+export async function findCraftSnipes(
+  params: FindCraftSnipesParams,
+  opts: Trade2SearchOptions = {},
+): Promise<TradeCraftSnipeResult> {
+  const category = resolveSlotOrCategory(params.slot, params.category);
+  if (!params.base_type?.trim() && !category && !(params.keeper_mods?.length || params.fractured_mod || params.optional_mods?.length)) {
+    throw new Error("poe2_trade_craft_snipe requires a `base_type`, `category`/`slot`, or at least one keeper/fractured mod.");
+  }
+
+  const openAffixDefault =
+    params.open_prefixes == null && params.open_suffixes == null && params.open_affixes == null
+      ? 1
+      : params.open_affixes;
+
+  const stats: Array<Trade2StatFilterInput | string> = [...(params.keeper_mods ?? [])];
+  let fracturedFlag = params.fractured;
+  if (params.fractured_mod) {
+    stats.push(toStatFilterWithDomain(params.fractured_mod, "fractured"));
+    if (fracturedFlag === undefined) fracturedFlag = true;
+  }
+
+  const searchParams: Trade2SearchParams = {
+    league: params.league,
+    base_type: params.base_type,
+    category,
+    rarity: params.rarity ?? "rare",
+    min_ilvl: params.min_ilvl ?? 78,
+    ...(stats.length ? { stats } : {}),
+    ...(params.optional_mods?.length ? { any_stats: params.optional_mods } : {}),
+    min_any_match: params.min_optional_match,
+    ...(params.exclude_mods?.length ? { exclude_stats: params.exclude_mods } : {}),
+    open_prefixes: params.open_prefixes,
+    open_suffixes: params.open_suffixes,
+    open_affixes: openAffixDefault,
+    fractured: fracturedFlag,
+    desecrated: params.desecrated,
+    unrevealed: params.unrevealed,
+    uncorrupted: params.uncorrupted ?? true,
+    non_mirrored: params.non_mirrored ?? true,
+    sanctified: params.sanctified ?? false,
+    min_dps: params.min_dps,
+    min_pdps: params.min_pdps,
+    min_es: params.min_es,
+    min_spirit: params.min_spirit,
+    min_rune_sockets: params.min_rune_sockets,
+    max_price: params.max_price,
+    indexed: params.indexed,
+    status: params.status,
+    sort: params.sort ?? "price_asc",
+    live: params.live,
+  };
+
+  const keeperTargets = [
+    ...(params.keeper_mods ?? []).map(extractModLabel),
+    ...(params.optional_mods ?? []).map(extractModLabel),
+    ...(params.fractured_mod ? [extractModLabel(params.fractured_mod)] : []),
+  ].filter(Boolean);
+
+  const rulesGuidance: string[] = [
+    "Paste any listed item into `poe2_craft_next` before slamming to verify exact collateral-safe Omen/Exalt steps.",
+  ];
+
+  if (params.execute === false) {
+    const built = buildTrade2SearchUrl(searchParams, opts.defaultLeague);
+    return {
+      executed: false,
+      total: null,
+      trade_url: built.url,
+      live_url: built.live_url ?? null,
+      league: built.league,
+      filters: built.filters,
+      query: built.query,
+      items: [],
+      rules_engine_guidance: rulesGuidance,
+      resolved_stats: built.resolved_stats ?? [],
+      unresolved_stats: built.unresolved_stats ?? [],
+      warnings: built.warnings ?? [],
+      provenance: {
+        engine: "exile-mcp",
+        source: "offline-url-builder",
+        league: built.league,
+      },
+    };
+  }
+
+  const builtMeta = buildTrade2SearchUrl(searchParams, opts.defaultLeague);
+  const res = await searchTrade2({ ...searchParams, limit: params.limit }, opts);
+
+  const analyzedItems: CraftSnipeItemAnalysis[] = res.items.map((item) => {
+    const pool = resolveBundledModPool(item.baseType || params.base_type || category || "", params.dataPath);
+    let validatedFinish: CraftSnipeItemAnalysis["validated_finish"];
+    if (pool && keeperTargets.length > 0) {
+      try {
+        const synthesized = synthesizeItemTextForMidCraft(item, pool.itemClass);
+        const advice = adviseMidCraft({
+          item_text: synthesized,
+          pool,
+          targets: keeperTargets,
+        });
+        validatedFinish = {
+          open_prefixes: advice.open_prefixes,
+          open_suffixes: advice.open_suffixes,
+          recommended_action: advice.recommended_action,
+          rationale: advice.collateral_risk,
+        };
+      } catch {
+        // Leave validatedFinish undefined if pool/mod classification fails on an unusual item
+      }
+    }
+
+    return {
+      item,
+      mod_counts: {
+        fractured: item.fracturedMods.length,
+        explicit: item.explicitMods.length,
+        desecrated: item.desecratedMods.length,
+        implicit: item.implicits.length,
+      },
+      ...(validatedFinish ? { validated_finish: validatedFinish } : {}),
+    };
+  });
+
+  return {
+    executed: true,
+    total: res.total,
+    trade_url: res.trade_url,
+    live_url: res.live_url,
+    league: res.league,
+    filters: builtMeta.filters,
+    query: builtMeta.query,
+    items: analyzedItems,
+    rules_engine_guidance: rulesGuidance,
+    resolved_stats: res.resolved_stats,
+    unresolved_stats: res.unresolved_stats,
+    warnings: res.warnings,
+    provenance: res.provenance,
+  };
+}
+
+export type UpgradePreset =
+  | "bow"
+  | "quiver"
+  | "subterfuge_helm"
+  | "spirit_hybrid_chest"
+  | "attack_ring"
+  | "amulet"
+  | "charm_belt"
+  | "jewel";
+
+export interface FindPobUpgradesParams {
+  code_or_xml: string;
+  slot: string;
+  budget_div?: number;
+  max_price?: string | { amount: number; currency: string };
+  preset?: UpgradePreset | string;
+  league?: string;
+  include_resists?: boolean;
+  include_attributes?: boolean;
+  preserve_baseline?: boolean;
+  status?: "securable" | "available" | "onlineleague" | "online" | "any";
+  sort?: Trade2SortOption | string;
+  limit?: number;
+  execute?: boolean;
+  live?: boolean;
+}
+
+export interface SlotItemMetrics {
+  es: number;
+  evasion: number;
+  armour: number;
+  spirit: number;
+  dps: number;
+  pdps: number;
+  block: number;
+  charmSlots: number;
+  moveSpeed: number;
+  fireRes: number;
+  coldRes: number;
+  lightningRes: number;
+  chaosRes: number;
+  str: number;
+  dex: number;
+  int: number;
+}
+
+export interface PobUpgradeDeficits {
+  fireRes: number;
+  coldRes: number;
+  lightningRes: number;
+  chaosRes: number;
+  str: number;
+  dex: number;
+  int: number;
+  spirit: number;
+}
+
+export interface TradeUpgradeResult {
+  executed: boolean;
+  slot: string;
+  category: string;
+  build_flags: {
+    ascendancy: string;
+    level: number;
+    main_skill: string | null;
+    is_ci: boolean;
+    subterfuge_mask: boolean;
+    kalandra_touch_mirrored: boolean;
+    dominant_profile: string;
+    archetype: "attack" | "caster" | "minion" | "trap";
+  };
+  current_slot_metrics: SlotItemMetrics | null;
+  post_removal_deficits: PobUpgradeDeficits;
+  total: number | null;
+  trade_url: string;
+  full_weighted_trade_url: string;
+  live_url: string | null;
+  league: string;
+  filters: string[];
+  query: Record<string, unknown>;
+  items: Trade2SearchItem[];
+  resolved_stats: ResolvedTrade2Stat[];
+  unresolved_stats: string[];
+  warnings: string[];
+  provenance: Trade2SearchProvenance | { engine: "exile-mcp"; source: "offline-url-builder"; league: string };
+}
+
+const SUBTERFUGE_MASK_NODE_ID = 55193;
+
+const CANONICAL_SLOT_NAMES: Record<string, string> = {
+  helmet: "Helmet",
+  helm: "Helmet",
+  "body armour": "Body Armour",
+  "body armor": "Body Armour",
+  chest: "Body Armour",
+  gloves: "Gloves",
+  boots: "Boots",
+  amulet: "Amulet",
+  "ring 1": "Ring 1",
+  ring1: "Ring 1",
+  "ring 2": "Ring 2",
+  ring2: "Ring 2",
+  belt: "Belt",
+  "weapon 1": "Weapon 1",
+  weapon1: "Weapon 1",
+  "weapon 2": "Weapon 2",
+  weapon2: "Weapon 2",
+  jewel: "Jewel",
+};
+
+function normalizeSlotName(raw: string): string {
+  const key = raw.trim().toLowerCase().replace(/\s+/g, " ");
+  return CANONICAL_SLOT_NAMES[key] ?? raw.trim();
+}
+
+export function extractSlotItemMetrics(item: PobItemSlot | undefined): SlotItemMetrics | null {
+  if (!item) return null;
+  const metrics: SlotItemMetrics = {
+    es: 0,
+    evasion: 0,
+    armour: 0,
+    spirit: 0,
+    dps: 0,
+    pdps: 0,
+    block: 0,
+    charmSlots: 0,
+    moveSpeed: 0,
+    fireRes: 0,
+    coldRes: 0,
+    lightningRes: 0,
+    chaosRes: 0,
+    str: 0,
+    dex: 0,
+    int: 0,
+  };
+
+  let physAvg = 0;
+  let eleAvg = 0;
+  let aps = 0;
+
+  for (const rawLine of item.raw.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    const esM = line.match(/^Energy Shield:\s*(\d+)/i);
+    if (esM) metrics.es = Number(esM[1]);
+    const evM = line.match(/^Evasion(?:\s+Rating)?:\s*(\d+)/i);
+    if (evM) metrics.evasion = Number(evM[1]);
+    const arM = line.match(/^Armour:\s*(\d+)/i);
+    if (arM) metrics.armour = Number(arM[1]);
+    const spM = line.match(/^Spirit:\s*(\d+)/i);
+    if (spM) metrics.spirit = Number(spM[1]);
+    const blkM = line.match(/^Block Chance:\s*(\d+(?:\.\d+)?)%?/i);
+    if (blkM) metrics.block = Number(blkM[1]);
+    const charmM = line.match(/^Charm Slots:\s*(\d+)/i);
+    if (charmM) metrics.charmSlots = Math.max(metrics.charmSlots, Number(charmM[1]));
+    const physM = line.match(/^Physical Dmg:\s*(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)/i);
+    if (physM) physAvg = (Number(physM[1]) + Number(physM[2])) / 2;
+    const eleM = line.match(/^Elemental Dmg:\s*(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)/i);
+    if (eleM) eleAvg = (Number(eleM[1]) + Number(eleM[2])) / 2;
+    const apsM = line.match(/^Attacks per Second:\s*(\d+(?:\.\d+)?)/i);
+    if (apsM) aps = Number(apsM[1]);
+  }
+
+  if (aps > 0) {
+    metrics.pdps = Math.round(physAvg * aps * 10) / 10;
+    metrics.dps = Math.round((physAvg + eleAvg) * aps * 10) / 10;
+  }
+
+  const allMods = [...(item.implicits ?? []), ...(item.explicits ?? [])];
+  for (const mod of allMods) {
+    const numM = mod.match(/-?\d+(?:\.\d+)?/);
+    const val = numM ? Number(numM[0]) : 0;
+    if (!Number.isFinite(val)) continue;
+    if (/to all Elemental Resistances/i.test(mod)) {
+      metrics.fireRes += val;
+      metrics.coldRes += val;
+      metrics.lightningRes += val;
+    } else if (/to Fire Resistance/i.test(mod)) metrics.fireRes += val;
+    else if (/to Cold Resistance/i.test(mod)) metrics.coldRes += val;
+    else if (/to Lightning Resistance/i.test(mod)) metrics.lightningRes += val;
+    else if (/to Chaos Resistance/i.test(mod)) metrics.chaosRes += val;
+
+    if (/to all Attributes/i.test(mod)) {
+      metrics.str += val;
+      metrics.dex += val;
+      metrics.int += val;
+    } else if (/to Strength/i.test(mod)) metrics.str += val;
+    else if (/to Dexterity/i.test(mod)) metrics.dex += val;
+    else if (/to Intelligence/i.test(mod)) metrics.int += val;
+
+    if (/to Spirit/i.test(mod)) metrics.spirit = Math.max(metrics.spirit, val);
+    if (/Has\s+(\d+)\s+Charm\s+Slot|\+(\d+)\s+Charm\s+Slot/i.test(mod)) {
+      metrics.charmSlots = Math.max(metrics.charmSlots, val);
+    }
+    if (/increased Movement Speed/i.test(mod)) metrics.moveSpeed += val;
+  }
+
+  return metrics;
+}
+
+function inferWeaponCategory(baseName: string | undefined, mainSkill: string | null): string {
+  const b = (baseName ?? "").toLowerCase();
+  if (/quiver/i.test(b)) return "armour.quiver";
+  if (/crossbow|cannon/i.test(b)) return "weapon.crossbow";
+  if (/bow/i.test(b)) return "weapon.bow";
+  if (/quarterstaff|warstaff/i.test(b)) return "weapon.warstaff";
+  if (/staff/i.test(b)) return "weapon.staff";
+  if (/wand/i.test(b)) return "weapon.wand";
+  if (/sceptre|scepter/i.test(b)) return "weapon.sceptre";
+  if (/focus/i.test(b)) return "armour.focus";
+  if (/buckler/i.test(b)) return "armour.buckler";
+  if (/shield|targe/i.test(b)) return "armour.shield";
+  if (/spear/i.test(b)) return "weapon.spear";
+  if (/dagger/i.test(b)) return "weapon.dagger";
+  if (/trap/i.test(b)) return "weapon.trap";
+  if (/mace/i.test(b)) return "weapon.onemace";
+  if (/sword|blade/i.test(b)) return "weapon.onesword";
+  if (/axe/i.test(b)) return "weapon.oneaxe";
+  if (/flail/i.test(b)) return "weapon.flail";
+  if (/claw/i.test(b)) return "weapon.claw";
+  if (mainSkill && /arrow|shot|rain|salvo|barrage/i.test(mainSkill)) return "weapon.bow";
+  if (mainSkill && /trap/i.test(mainSkill)) return "weapon.trap";
+  if (mainSkill && /spark|orb|arc|fireball|comet|frost|ess|hex|curse|minion|skeleton/i.test(mainSkill)) return "weapon.wand";
+  return "weapon.bow";
+}
+
+function inferBuildArchetype(build: ParsedPobBuild, weapon1?: PobItemSlot): "attack" | "caster" | "minion" | "trap" {
+  const skill = (build.mainSkill ?? "").toLowerCase();
+  const base = (weapon1?.base ?? "").toLowerCase();
+  if (/trap/i.test(skill) || /trap/i.test(base)) return "trap";
+  if (/minion|skeleton|raging spirit|zombie|spectre|arsonist/i.test(skill) || /sceptre/i.test(base)) return "minion";
+  if (/wand|staff|focus/i.test(base) || /spark|orb|arc|comet|fireball|frostbolt|ice nova|essence drain|contagion/i.test(skill)) {
+    return "caster";
+  }
+  return "attack";
+}
+
+export function detectSubterfugeMask(build: ParsedPobBuild): boolean {
+  if (build.passiveNodeIds.includes(SUBTERFUGE_MASK_NODE_ID)) return true;
+  for (const item of build.items) {
+    if (item.isSwap) continue;
+    for (const m of [...(item.implicits ?? []), ...(item.explicits ?? [])]) {
+      if (/Allocates\s+Subterfuge\s+Mask/i.test(m)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * PoB2-aware slot upgrade finder: detects Subterfuge Mask, CI, Kalandra's Touch,
+ * computes post-removal resist/attribute/spirit deficits and slot baseline floors,
+ * synthesizes T1-normalized weighted Trade2 queries, and scores live listings.
+ */
+export async function findPobUpgrades(
+  params: FindPobUpgradesParams,
+  opts: Trade2SearchOptions = {},
+): Promise<TradeUpgradeResult> {
+  if (!params.code_or_xml?.trim()) {
+    throw new Error("poe2_trade_upgrade requires `code_or_xml` (PoB2 code, XML, URL, or file path).");
+  }
+  const slot = normalizeSlotName(params.slot);
+  const build = parsePobBuild(params.code_or_xml);
+  const audit = auditPobBuild(build);
+  const spirit = solveBuildSpirit(build);
+
+  const activeItems = build.items.filter((i) => !i.isSwap);
+  const weapon1 = activeItems.find((i) => i.slot === "Weapon 1");
+  const curItem = activeItems.find((i) => i.slot.toLowerCase() === slot.toLowerCase());
+  const cur = extractSlotItemMetrics(curItem);
+
+  const isCI = audit.stats.is_ci;
+  const subterfugeMask = detectSubterfugeMask(build);
+  const archetype = inferBuildArchetype(build, weapon1);
+  const dominantProfile = audit.stats.damage_breakdown.dominant_profile;
+
+  const ring1 = activeItems.find((i) => i.slot === "Ring 1");
+  const ring2 = activeItems.find((i) => i.slot === "Ring 2");
+  const isRing1Kalandra = Boolean(ring1 && /kalandra/i.test(`${ring1.name} ${ring1.base}`));
+  const isRing2Kalandra = Boolean(ring2 && /kalandra/i.test(`${ring2.name} ${ring2.base}`));
+  const kalandraMirrored =
+    (slot === "Ring 1" && isRing2Kalandra) ||
+    (slot === "Ring 2" && isRing1Kalandra);
+
+  const str = pickStat(build.stats, "Str");
+  const dex = pickStat(build.stats, "Dex");
+  const intStat = pickStat(build.stats, "Int");
+  const reqStr = pickStat(build.stats, "ReqStr");
+  const reqDex = pickStat(build.stats, "ReqDex");
+  const reqInt = pickStat(build.stats, "ReqInt");
+
+  const deficits: PobUpgradeDeficits = {
+    fireRes: Math.max(0, 75 - (audit.stats.fire_res - (cur?.fireRes ?? 0))),
+    coldRes: Math.max(0, 75 - (audit.stats.cold_res - (cur?.coldRes ?? 0))),
+    lightningRes: Math.max(0, 75 - (audit.stats.lightning_res - (cur?.lightningRes ?? 0))),
+    chaosRes: isCI ? 0 : Math.max(0, 75 - (audit.stats.chaos_res - (cur?.chaosRes ?? 0))),
+    str: Math.max(0, reqStr - (str - (cur?.str ?? 0))),
+    dex: Math.max(0, reqDex - (dex - (cur?.dex ?? 0))),
+    int: Math.max(0, reqInt - (intStat - (cur?.int ?? 0))),
+    spirit: Math.max(0, (cur?.spirit ?? 0) - spirit.currently_free_spirit),
+  };
+
+  let category = resolveSlotOrCategory(slot) ?? "armour.helmet";
+  if (params.preset === "bow") category = "weapon.bow";
+  else if (params.preset === "quiver") category = "armour.quiver";
+  else if (params.preset === "subterfuge_helm") category = "armour.helmet";
+  else if (params.preset === "spirit_hybrid_chest") category = "armour.chest";
+  else if (params.preset === "attack_ring") category = "accessory.ring";
+  else if (params.preset === "amulet") category = "accessory.amulet";
+  else if (params.preset === "charm_belt") category = "accessory.belt";
+  else if (params.preset === "jewel") category = "jewel";
+  else if (slot === "Weapon 1") category = inferWeaponCategory(curItem?.base ?? weapon1?.base, build.mainSkill);
+  else if (slot === "Weapon 2") category = inferWeaponCategory(curItem?.base, build.mainSkill);
+
+  const preserveBaseline = params.preserve_baseline !== false;
+  const includeResists = params.include_resists !== false;
+  const includeAttrs = params.include_attributes !== false;
+
+  const warnings: string[] = [];
+  if (kalandraMirrored) {
+    warnings.push(
+      `Kalandra's Touch detected in the opposite ring slot: every modifier on this ${slot} is effectively doubled by Kalandra's Touch.`,
+    );
+  }
+  if (subterfugeMask && category === "armour.helmet") {
+    warnings.push(
+      "Subterfuge Mask allocated (node 55193): prioritizing high local Energy Shield on Helmet (grants 1 flat Evasion per 1 local Helmet ES).",
+    );
+  }
+  if (isCI) {
+    warnings.push("Chaos Inoculation (CI) detected: excluded Life and Chaos Resistance weights.");
+  }
+
+  const andStats: Trade2StatFilterInput[] = [];
+  const weighted: Array<{ id: string; weight: number }> = [];
+  const addWeight = (id: string, weight: number) => {
+    if (weight <= 0) return;
+    const existing = weighted.find((w) => w.id === id);
+    if (existing) {
+      existing.weight = Math.max(existing.weight, weight);
+    } else {
+      weighted.push({ id, weight });
+    }
+  };
+
+  let minEs: number | undefined;
+  let minEvasion: number | undefined;
+  let minArmour: number | undefined;
+  let minSpirit: number | undefined;
+  let minDps: number | undefined;
+  let minPdps: number | undefined;
+  let minBlock: number | undefined;
+  let minCharmSlots: number | undefined;
+
+  if (category === "armour.helmet") {
+    if (subterfugeMask || params.preset === "subterfuge_helm") {
+      if (preserveBaseline) {
+        minEs = cur && cur.es > 0 ? Math.max(150, Math.round(cur.es * 0.95)) : 200;
+      }
+      addWeight("explicit.stat_4052037485", 2.0); // local flat ES
+      addWeight("explicit.stat_4015621042", 1.5); // local % ES
+      addWeight("explicit.stat_53045048", 0.5); // local flat EV
+      addWeight("explicit.stat_3917489142", 1.2); // rarity
+    } else {
+      if (preserveBaseline && cur && cur.es >= 100) minEs = Math.round(cur.es * 0.9);
+      if (preserveBaseline && cur && cur.evasion >= 150) minEvasion = Math.round(cur.evasion * 0.9);
+      if (preserveBaseline && cur && cur.armour >= 150) minArmour = Math.round(cur.armour * 0.9);
+      if (!isCI) addWeight("explicit.stat_3299347043", 0.7);
+      addWeight("explicit.stat_4052037485", isCI ? 1.8 : 0.6);
+      addWeight("explicit.stat_3917489142", 1.0);
+    }
+  } else if (category === "armour.chest") {
+    if (params.preset === "spirit_hybrid_chest" || (cur && cur.spirit > 0) || deficits.spirit > 0) {
+      minSpirit = preserveBaseline && cur && cur.spirit > 0 ? cur.spirit : Math.max(30, deficits.spirit);
+      addWeight("explicit.stat_3981240776", 2.0);
+    }
+    if (preserveBaseline && cur && cur.es >= 150) minEs = Math.round(cur.es * 0.9);
+    if (preserveBaseline && cur && cur.evasion >= 200) minEvasion = Math.round(cur.evasion * 0.9);
+    if (preserveBaseline && cur && cur.armour >= 200) minArmour = Math.round(cur.armour * 0.9);
+    if (!isCI) addWeight("explicit.stat_3299347043", 0.4);
+    addWeight("explicit.stat_3033371881", 2.0); // Deflection % of Evasion
+    addWeight("explicit.stat_4052037485", isCI ? 1.2 : 0.4);
+  } else if (category === "armour.boots") {
+    const minMs = build.level >= 70 ? Math.max(25, cur?.moveSpeed ?? 25) : Math.max(15, cur?.moveSpeed ?? 15);
+    andStats.push({ id: "explicit.stat_2250533757", min: minMs });
+    addWeight("explicit.stat_2250533757", 3.0);
+    if (!isCI) addWeight("explicit.stat_3299347043", 0.6);
+    if (isCI || (cur && cur.es >= 100)) addWeight("explicit.stat_4052037485", 1.2);
+  } else if (category === "armour.gloves") {
+    if (archetype === "attack") {
+      addWeight("explicit.stat_681332047", 3.5);
+      addWeight("explicit.stat_3032590688", 1.5);
+      addWeight("explicit.stat_1754445556", 1.2);
+      addWeight("explicit.stat_587431675", 1.0); // Gloves gained Crit Chance in 1.0.0 (no Crit Damage Bonus!)
+    } else {
+      if (isCI) addWeight("explicit.stat_4052037485", 1.5);
+      else addWeight("explicit.stat_3299347043", 0.7);
+      addWeight("explicit.stat_587431675", 1.0);
+    }
+  } else if (category === "accessory.amulet") {
+    const skillStatId =
+      archetype === "minion"
+        ? "explicit.stat_2162097452"
+        : archetype === "caster"
+          ? "explicit.stat_124131830"
+          : archetype === "trap"
+            ? "explicit.stat_239953100"
+            : /bow|arrow|proj/i.test(`${weapon1?.base ?? ""} ${build.mainSkill ?? ""}`)
+              ? "explicit.stat_1202301673"
+              : "explicit.stat_9187492";
+    addWeight(skillStatId, 50);
+    if (deficits.spirit > 0 || (cur && cur.spirit > 0) || archetype === "minion" || archetype === "caster") {
+      addWeight("explicit.stat_3981240776", 2.0);
+    }
+    addWeight("explicit.stat_3556824919", 1.5);
+    addWeight("explicit.stat_2482852589", isCI ? 1.5 : 0.8);
+    if (!isCI) addWeight("explicit.stat_3299347043", 0.7);
+  } else if (category === "accessory.ring") {
+    if (archetype === "attack" || params.preset === "attack_ring") {
+      addWeight("explicit.stat_3032590688", 1.5);
+      addWeight("explicit.stat_1754445556", 1.2);
+      addWeight("explicit.stat_1573130764", 1.0);
+      addWeight("explicit.stat_4067062424", 1.0);
+      addWeight("explicit.stat_681332047", 3.0);
+    } else {
+      addWeight("explicit.stat_2891184298", 3.0);
+      addWeight("explicit.stat_1050105434", 0.4);
+      addWeight("explicit.stat_2231156303", 1.2);
+    }
+    if (!isCI) addWeight("explicit.stat_3299347043", 0.7);
+    addWeight("explicit.stat_3917489142", 1.5);
+  } else if (category === "accessory.belt") {
+    minCharmSlots = Math.max(2, cur?.charmSlots ?? 2);
+    addWeight("explicit.stat_731781020", 80); // Flasks gain # charges per Second
+    if (!isCI) addWeight("explicit.stat_3299347043", 0.6);
+    addWeight("explicit.stat_1836676211", 1.5);
+  } else if (category === "armour.quiver") {
+    addWeight("explicit.stat_1202301673", 50); // +Projectile Skills
+    addWeight("explicit.stat_681332047", 4.0); // Attack Speed
+    addWeight("explicit.stat_3032590688", 2.0); // Flat Phys to Attacks
+    addWeight("explicit.stat_1241625305", 1.2); // Bow Skill Damage
+    addWeight("explicit.stat_2194114101", 1.5); // Attack Crit Chance
+    addWeight("explicit.stat_3714003708", 1.5); // Attack Crit Multi
+    addWeight("explicit.stat_3759663284", 1.0); // Proj Speed
+  } else if (category.startsWith("weapon.")) {
+    if (category === "weapon.bow" || category === "weapon.crossbow" || category === "weapon.spear" || category === "weapon.warstaff" || category === "weapon.onemace" || category === "weapon.twomace" || category === "weapon.onesword" || category === "weapon.twosword") {
+      if (preserveBaseline && cur && cur.dps >= 80) minDps = Math.round(cur.dps * 0.9);
+      if (preserveBaseline && cur && cur.pdps >= 80 && dominantProfile === "bleed_dot") minPdps = Math.round(cur.pdps * 0.9);
+      const skillId = category === "weapon.bow" || category === "weapon.crossbow" ? "explicit.stat_1202301673" : "explicit.stat_9187492";
+      addWeight(skillId, 35);
+      addWeight("explicit.stat_210067635", 4.0); // local Attack Speed
+      addWeight("explicit.stat_587431675", 1.2); // local Crit Chance
+      addWeight("explicit.stat_3556824919", 2.0); // Crit Damage Bonus
+      addWeight("explicit.stat_387439868", 0.7); // WED
+    } else if (category === "weapon.trap") {
+      addWeight("explicit.stat_239953100", 40);
+      addWeight("explicit.stat_2941585404", 1.5);
+      addWeight("explicit.stat_4001105802", 25);
+      addWeight("explicit.stat_587431675", 1.2);
+    } else {
+      // Wand / Staff / Sceptre
+      addWeight(archetype === "minion" ? "explicit.stat_2162097452" : "explicit.stat_124131830", 45);
+      addWeight("explicit.stat_2886964002", 1.8); // #% more Spell Damage
+      addWeight("explicit.stat_2891184298", 3.0);
+      addWeight("explicit.stat_737908626", 1.2);
+      if (category === "weapon.sceptre") addWeight("explicit.stat_3984865854", 1.5);
+    }
+  } else if (category === "armour.focus") {
+    if (preserveBaseline && cur && cur.es >= 80) minEs = Math.round(cur.es * 0.9);
+    addWeight("explicit.stat_124131830", 50);
+    addWeight("explicit.stat_2886964002", 1.5);
+    addWeight("explicit.stat_2891184298", 3.0);
+    addWeight("explicit.stat_4052037485", 1.0);
+  } else if (category === "armour.shield" || category === "armour.buckler") {
+    if (preserveBaseline && cur && cur.block >= 20) minBlock = Math.round(cur.block);
+    if (!isCI) addWeight("explicit.stat_3299347043", 0.7);
+    addWeight("explicit.stat_2481353198", 2.5);
+  } else if (category === "jewel") {
+    if (dominantProfile === "bleed_dot") {
+      addWeight("explicit.stat_3166958180", 2.5);
+      addWeight("explicit.stat_1002362373", 2.0);
+      addWeight("explicit.stat_538241406", 5.0);
+    } else if (archetype === "caster" || isCI) {
+      addWeight("explicit.stat_2482852589", 3.0);
+      addWeight("explicit.stat_2891184298", 10);
+      addWeight("explicit.stat_274716455", 2.5);
+      addWeight("explicit.stat_2974417149", 2.0);
+    } else {
+      addWeight("explicit.stat_681332047", 10);
+      addWeight("explicit.stat_3714003708", 2.5);
+      addWeight("explicit.stat_4188894176", 2.0);
+      addWeight("explicit.stat_538241406", 5.0);
+    }
+  }
+
+  const isWeaponSlot = category.startsWith("weapon.") || category === "armour.quiver" || category === "jewel";
+  if (includeResists && !isWeaponSlot) {
+    const resMult = kalandraMirrored ? 2.0 : 1.0;
+    if (deficits.fireRes > 0) addWeight("explicit.stat_3372524247", 1.3 * resMult);
+    else addWeight("explicit.stat_3372524247", 0.8 * resMult);
+    if (deficits.coldRes > 0) addWeight("explicit.stat_4220027924", 1.3 * resMult);
+    else addWeight("explicit.stat_4220027924", 0.8 * resMult);
+    if (deficits.lightningRes > 0) addWeight("explicit.stat_1671376347", 1.3 * resMult);
+    else addWeight("explicit.stat_1671376347", 0.8 * resMult);
+    if (!isCI) {
+      addWeight("explicit.stat_2923486259", (deficits.chaosRes > 0 ? 2.2 : 1.5) * resMult);
+    }
+    addWeight("explicit.stat_2901986750", 3.0 * resMult);
+  }
+
+  if (includeAttrs && !category.startsWith("weapon.") && category !== "jewel") {
+    if (deficits.str > 0) addWeight("explicit.stat_4080418644", 1.5);
+    if (deficits.dex > 0) addWeight("explicit.stat_3261801346", 1.5);
+    if (deficits.int > 0) addWeight("explicit.stat_328541901", 1.5);
+    if (deficits.str > 0 || deficits.dex > 0 || deficits.int > 0) {
+      addWeight("explicit.stat_1379411836", 2.5);
+    }
+  }
+
+  const maxPrice =
+    params.max_price ?? (params.budget_div != null && Number.isFinite(params.budget_div) ? `${params.budget_div} div` : undefined);
+
+  const searchParams: Trade2SearchParams = {
+    league: params.league,
+    category,
+    rarity: category === "jewel" ? "nonunique" : "nonunique",
+    max_level_req: build.level,
+    min_es: minEs,
+    min_evasion: minEvasion,
+    min_armour: minArmour,
+    min_spirit: minSpirit,
+    min_dps: minDps,
+    min_pdps: minPdps,
+    min_block: minBlock,
+    min_charm_slots: minCharmSlots,
+    ...(andStats.length ? { stats: andStats } : {}),
+    weighted_stats: weighted,
+    uncorrupted: true,
+    non_mirrored: true,
+    max_price: maxPrice,
+    status: params.status,
+    sort: params.sort ?? "weight_desc",
+    live: params.live,
+  };
+
+  const fullBuilt = buildTrade2SearchUrl(searchParams, opts.defaultLeague);
+
+  if (params.execute === false) {
+    return {
+      executed: false,
+      slot,
+      category,
+      build_flags: {
+        ascendancy: build.ascendancy,
+        level: build.level,
+        main_skill: build.mainSkill,
+        is_ci: isCI,
+        subterfuge_mask: subterfugeMask,
+        kalandra_touch_mirrored: kalandraMirrored,
+        dominant_profile: dominantProfile,
+        archetype,
+      },
+      current_slot_metrics: cur,
+      post_removal_deficits: deficits,
+      total: null,
+      trade_url: fullBuilt.url,
+      full_weighted_trade_url: fullBuilt.url,
+      live_url: fullBuilt.live_url ?? null,
+      league: fullBuilt.league,
+      filters: fullBuilt.filters,
+      query: fullBuilt.query,
+      items: [],
+      resolved_stats: fullBuilt.resolved_stats ?? [],
+      unresolved_stats: fullBuilt.unresolved_stats ?? [],
+      warnings: [...new Set([...warnings, ...(fullBuilt.warnings ?? [])])],
+      provenance: {
+        engine: "exile-mcp",
+        source: "offline-url-builder",
+        league: fullBuilt.league,
+      },
+    };
+  }
+
+  const res = await searchTrade2({ ...searchParams, limit: params.limit }, opts);
+  return {
+    executed: true,
+    slot,
+    category,
+    build_flags: {
+      ascendancy: build.ascendancy,
+      level: build.level,
+      main_skill: build.mainSkill,
+      is_ci: isCI,
+      subterfuge_mask: subterfugeMask,
+      kalandra_touch_mirrored: kalandraMirrored,
+      dominant_profile: dominantProfile,
+      archetype,
+    },
+    current_slot_metrics: cur,
+    post_removal_deficits: deficits,
+    total: res.total,
+    trade_url: res.trade_url,
+    full_weighted_trade_url: res.full_weighted_trade_url ?? fullBuilt.url,
+    live_url: res.live_url,
+    league: res.league,
+    filters: fullBuilt.filters,
+    query: fullBuilt.query,
+    items: res.items,
+    resolved_stats: res.resolved_stats,
+    unresolved_stats: res.unresolved_stats,
+    warnings: [...new Set([...warnings, ...res.warnings])],
+    provenance: res.provenance,
+  };
+}

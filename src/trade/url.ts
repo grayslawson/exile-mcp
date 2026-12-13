@@ -1,3 +1,5 @@
+import { gzipSync } from "node:zlib";
+
 /**
  * Deterministic, zero-API-call PoE2 Trade2 search & bulk exchange URL builder.
  *
@@ -15,6 +17,9 @@ export interface Trade2StatFilterInput {
   max?: number;
   weight?: number;
   local?: boolean;
+  fractured?: boolean;
+  desecrated?: boolean;
+  implicit?: boolean;
   value?: { min?: number; max?: number; weight?: number };
 }
 
@@ -26,7 +31,11 @@ export type Trade2SortOption =
   | "edps_desc"
   | "es_desc"
   | "evasion_desc"
-  | "armour_desc";
+  | "armour_desc"
+  | "weight_desc"
+  | "indexed_desc"
+  | "spirit_desc"
+  | "block_desc";
 
 export interface Trade2SearchParams {
   league?: string;
@@ -39,6 +48,8 @@ export interface Trade2SearchParams {
   max_level_req?: number;
   min_quality?: number;
   min_sockets?: number;
+  min_rune_sockets?: number;
+  min_total_augment_sockets?: number;
   min_dps?: number;
   min_pdps?: number;
   min_edps?: number;
@@ -46,17 +57,35 @@ export interface Trade2SearchParams {
   min_evasion?: number;
   min_es?: number;
   min_spirit?: number;
+  min_block?: number;
+  min_ward?: number;
+  min_charm_slots?: number;
+  open_prefixes?: number;
+  open_suffixes?: number;
+  open_affixes?: number;
   stats?: Array<Trade2StatFilterInput | string | unknown> | Record<string, unknown> | string;
   any_stats?: Array<Trade2StatFilterInput | string | unknown> | string;
   min_any_match?: number;
   weighted_stats?: Array<Trade2StatFilterInput | unknown> | Record<string, number>;
   min_weighted_sum?: number;
+  weight_mode?: "weight" | "weight2";
   exclude_stats?: Array<Trade2StatFilterInput | string | unknown> | string;
   corrupted?: boolean;
+  uncorrupted?: boolean;
+  twice_corrupted?: boolean;
   fractured?: boolean;
+  mirrored?: boolean;
+  non_mirrored?: boolean;
+  desecrated?: boolean;
+  sanctified?: boolean;
+  unrevealed?: boolean;
+  indexed?: string;
+  collapse?: boolean;
+  sale_type?: "any" | "priced_with_info" | "unpriced" | null;
   max_price?: string | { amount: number; currency: string };
   status?: "securable" | "available" | "onlineleague" | "online" | "any";
   sort?: Trade2SortOption | string;
+  live?: boolean;
 }
 
 export interface ResolvedTrade2Stat {
@@ -72,6 +101,7 @@ export interface ResolvedTrade2Stat {
 
 export interface Trade2LinkResult {
   url: string;
+  live_url?: string;
   league: string;
   title: string;
   filters: string[];
@@ -496,6 +526,7 @@ export interface Trade2StatDictionaryEntry {
   id: string;
   localId?: string;
   localScope?: "weapon" | "armour" | "shield" | "sceptre";
+  beltImplicitId?: string;
   text: string;
   aliases?: readonly string[];
 }
@@ -589,17 +620,120 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
   {
     id: "pseudo.pseudo_number_of_empty_prefix_mods",
     text: "# Empty Prefix Modifiers",
-    aliases: ["empty prefix", "empty prefixes", "open prefix", "open prefixes"],
+    aliases: [
+      "empty prefix",
+      "empty prefixes",
+      "open prefix",
+      "open prefixes",
+      "empty prefix modifier",
+      "empty prefix modifiers",
+      "open prefix slot",
+      "open prefix slots",
+      "empty prefix slot",
+      "empty prefix slots",
+    ],
   },
   {
     id: "pseudo.pseudo_number_of_empty_suffix_mods",
     text: "# Empty Suffix Modifiers",
-    aliases: ["empty suffix", "empty suffixes", "open suffix", "open suffixes"],
+    aliases: [
+      "empty suffix",
+      "empty suffixes",
+      "open suffix",
+      "open suffixes",
+      "empty suffix modifier",
+      "empty suffix modifiers",
+      "open suffix slot",
+      "open suffix slots",
+      "empty suffix slot",
+      "empty suffix slots",
+    ],
   },
   {
     id: "pseudo.pseudo_number_of_empty_affix_mods",
     text: "# Empty Modifiers",
-    aliases: ["empty modifier", "empty modifiers", "open affix", "open affixes"],
+    aliases: [
+      "empty modifier",
+      "empty modifiers",
+      "open affix",
+      "open affixes",
+      "open affix slot",
+      "open affix slots",
+      "empty affix",
+      "empty affixes",
+      "empty affix slot",
+      "empty affix slots",
+    ],
+  },
+  {
+    id: "pseudo.pseudo_number_of_prefix_mods",
+    text: "# Prefix Modifiers",
+    aliases: ["prefix mods", "prefix modifiers", "number of prefix modifiers"],
+  },
+  {
+    id: "pseudo.pseudo_number_of_suffix_mods",
+    text: "# Suffix Modifiers",
+    aliases: ["suffix mods", "suffix modifiers", "number of suffix modifiers"],
+  },
+  {
+    id: "pseudo.pseudo_number_of_affix_mods",
+    text: "# Modifiers",
+    aliases: ["affix mods", "affix modifiers", "number of modifiers"],
+  },
+  {
+    id: "pseudo.pseudo_number_of_fractured_mods",
+    text: "# Fractured Modifiers",
+    aliases: ["fractured mods", "fractured modifiers", "number of fractured modifiers"],
+  },
+  {
+    id: "pseudo.pseudo_number_of_desecrated_mods",
+    text: "# Desecrated Modifiers",
+    aliases: ["desecrated mods", "desecrated modifiers", "number of desecrated modifiers"],
+  },
+  {
+    id: "pseudo.pseudo_number_of_desecrated_prefix_mods",
+    text: "# Desecrated Prefix Modifiers",
+    aliases: ["desecrated prefix mods", "desecrated prefix modifiers"],
+  },
+  {
+    id: "pseudo.pseudo_number_of_desecrated_suffix_mods",
+    text: "# Desecrated Suffix Modifiers",
+    aliases: ["desecrated suffix mods", "desecrated suffix modifiers"],
+  },
+  {
+    id: "pseudo.pseudo_number_of_unrevealed_mods",
+    text: "# Unrevealed Modifiers",
+    aliases: ["unrevealed mods", "unrevealed modifiers", "number of unrevealed modifiers"],
+  },
+  {
+    id: "pseudo.pseudo_number_of_unrevealed_prefix_mods",
+    text: "# Unrevealed Prefix Modifiers",
+    aliases: ["unrevealed prefix mods", "unrevealed prefix modifiers"],
+  },
+  {
+    id: "pseudo.pseudo_number_of_unrevealed_suffix_mods",
+    text: "# Unrevealed Suffix Modifiers",
+    aliases: ["unrevealed suffix mods", "unrevealed suffix modifiers"],
+  },
+  {
+    id: "pseudo.pseudo_number_of_crafted_mods",
+    text: "# Crafted Modifiers",
+    aliases: ["crafted mods", "crafted modifiers", "number of crafted modifiers"],
+  },
+  {
+    id: "pseudo.pseudo_count_resistances",
+    text: "# Resistances",
+    aliases: ["count resistances", "number of resistances"],
+  },
+  {
+    id: "pseudo.pseudo_count_elemental_resistances",
+    text: "# Elemental Resistances",
+    aliases: ["count elemental resistances", "number of elemental resistances"],
+  },
+  {
+    id: "pseudo.pseudo_increased_movement_speed",
+    text: "#% total increased Movement Speed",
+    aliases: ["total increased movement speed", "total movement speed"],
   },
 
   // --- Flat Damage to Attacks (Rings, Gloves, Amulets, Quivers) ---
@@ -673,6 +807,26 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
     id: "explicit.stat_387439868",
     text: "#% increased Elemental Damage with Attacks",
     aliases: ["elemental damage with attacks", "increased elemental damage with attack skills", "wed"],
+  },
+  {
+    id: "explicit.stat_2886964002",
+    text: "#% more Spell Damage",
+    aliases: ["more spell damage"],
+  },
+  {
+    id: "explicit.stat_1727490735",
+    text: "#% more Spell Fire Damage",
+    aliases: ["more spell fire damage"],
+  },
+  {
+    id: "explicit.stat_1545988421",
+    text: "#% more Spell Cold Damage",
+    aliases: ["more spell cold damage"],
+  },
+  {
+    id: "explicit.stat_3353271318",
+    text: "#% more Spell Physical Damage",
+    aliases: ["more spell physical damage"],
   },
   {
     id: "explicit.stat_2974417149",
@@ -777,6 +931,41 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
     localScope: "weapon",
     text: "#% increased Attack Speed",
     aliases: ["increased attack speed", "attack speed"],
+  },
+  {
+    id: "explicit.stat_3759735052",
+    text: "#% increased Attack Speed with Bows",
+    aliases: ["attack speed with bows", "increased attack speed with bows"],
+  },
+  {
+    id: "explicit.stat_1135928777",
+    text: "#% increased Attack Speed with Crossbows",
+    aliases: ["attack speed with crossbows", "increased attack speed with crossbows"],
+  },
+  {
+    id: "explicit.stat_1165163804",
+    text: "#% increased Attack Speed with Spears",
+    aliases: ["attack speed with spears", "increased attack speed with spears"],
+  },
+  {
+    id: "explicit.stat_3283482523",
+    text: "#% increased Attack Speed with Quarterstaves",
+    aliases: ["attack speed with quarterstaves", "increased attack speed with quarterstaves"],
+  },
+  {
+    id: "explicit.stat_970213192",
+    text: "#% increased Skill Speed",
+    aliases: ["skill speed", "increased skill speed"],
+  },
+  {
+    id: "explicit.stat_1207554355",
+    text: "#% increased Arrow Speed",
+    aliases: ["arrow speed", "increased arrow speed"],
+  },
+  {
+    id: "explicit.stat_3192728503",
+    text: "#% increased Crossbow Reload speed",
+    aliases: ["crossbow reload speed", "reload speed", "increased reload speed"],
   },
   {
     id: "explicit.stat_2891184298",
@@ -972,6 +1161,36 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
     aliases: ["#% increased deflection", "increased deflection", "deflection", "deflection rating"],
   },
   {
+    id: "explicit.stat_3033371881",
+    text: "Gain Deflection Rating equal to #% of Evasion Rating",
+    aliases: ["deflection % of evasion", "deflection rating equal to % of evasion", "deflection equal to evasion"],
+  },
+  {
+    id: "explicit.stat_3174700878",
+    text: "#% increased Energy Shield from Equipped Focus",
+    aliases: ["energy shield from equipped focus", "es from equipped focus"],
+  },
+  {
+    id: "explicit.stat_53386210",
+    text: "#% increased Spirit Reservation Efficiency of Skills",
+    aliases: ["spirit reservation efficiency", "reservation efficiency of skills"],
+  },
+  {
+    id: "explicit.stat_474294393",
+    text: "#% reduced Mana Cost of Skills",
+    aliases: ["reduced mana cost", "mana cost of skills"],
+  },
+  {
+    id: "explicit.stat_1444556985",
+    text: "#% of Damage taken Recouped as Life",
+    aliases: ["life recoup", "damage taken recouped as life"],
+  },
+  {
+    id: "explicit.stat_472520716",
+    text: "#% of Damage taken Recouped as Mana",
+    aliases: ["mana recoup", "damage taken recouped as mana"],
+  },
+  {
     id: "explicit.stat_680068163",
     text: "#% increased Stun Threshold",
     aliases: ["increased stun threshold", "stun threshold"],
@@ -1151,6 +1370,36 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
     id: "explicit.stat_1992191903",
     text: "# to Level of all Mark Skills",
     aliases: ["level of all mark skills", "mark skills"],
+  },
+  {
+    id: "explicit.stat_239953100",
+    text: "# to Level of all Trap Skills",
+    aliases: ["level of all trap skills", "trap skills", "trap skill levels"],
+  },
+  {
+    id: "explicit.stat_2941585404",
+    text: "#% increased Trap Damage",
+    aliases: ["increased trap damage", "trap damage"],
+  },
+  {
+    id: "explicit.stat_4001105802",
+    text: "Skills which Throw Traps have +# Cooldown Use",
+    aliases: ["trap cooldown use", "trap cooldown"],
+  },
+  {
+    id: "explicit.stat_493812998",
+    text: "# to Level of all Skills with an Intelligence requirement",
+    aliases: ["level of intelligence skills", "int requirement skills"],
+  },
+  {
+    id: "explicit.stat_2339012908",
+    text: "# to Level of all Skills with a Strength requirement",
+    aliases: ["level of strength skills", "str requirement skills"],
+  },
+  {
+    id: "explicit.stat_146924886",
+    text: "# to Level of all Skills with a Dexterity requirement",
+    aliases: ["level of dexterity skills", "dex requirement skills"],
   },
 
   // --- Ailments & Bleeding ---
@@ -1340,8 +1589,63 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
   },
   {
     id: "explicit.stat_2582079000",
-    text: "# Charm Slot",
-    aliases: ["charm slot", "charm slots", "+# charm slot", "+# charm slots"],
+    beltImplicitId: "implicit.stat_1416292992",
+    text: "Has # Charm Slot",
+    aliases: [
+      "has # charm slot",
+      "has # charm slots",
+      "# charm slot",
+      "# charm slots",
+      "charm slot",
+      "charm slots",
+      "+# charm slot",
+      "+# charm slots",
+    ],
+  },
+  {
+    id: "explicit.stat_554899692",
+    text: "# Charm Slot (Global)",
+    aliases: ["charm slot global", "+# charm slot global", "global charm slot"],
+  },
+  {
+    id: "explicit.stat_2039822488",
+    text: "#% to Maximum Quality",
+    aliases: ["+#% to maximum quality", "maximum quality", "max quality"],
+  },
+  {
+    id: "explicit.stat_731781020",
+    text: "Flasks gain # charges per Second",
+    aliases: ["flask charges per second", "flasks gain charges per second", "flask charges/sec"],
+  },
+  {
+    id: "explicit.stat_1102738251",
+    text: "Life Flasks gain # charges per Second",
+    aliases: ["life flask charges per second"],
+  },
+  {
+    id: "explicit.stat_2200293569",
+    text: "Mana Flasks gain # charges per Second",
+    aliases: ["mana flask charges per second"],
+  },
+  {
+    id: "explicit.stat_1836676211",
+    text: "#% increased Flask Charges gained",
+    aliases: ["flask charges gained", "increased flask charges gained"],
+  },
+  {
+    id: "explicit.stat_644456512",
+    text: "#% reduced Flask Charges used",
+    aliases: ["reduced flask charges used", "flask charges used"],
+  },
+  {
+    id: "explicit.stat_3791899485",
+    text: "#% increased Ignite Magnitude",
+    aliases: ["ignite magnitude", "magnitude of ignite"],
+  },
+  {
+    id: "explicit.stat_2954116742|55193",
+    text: "Allocates Subterfuge Mask",
+    aliases: ["subterfuge mask", "allocates subterfuge mask"],
   },
   {
     id: "explicit.stat_239367161",
@@ -1411,10 +1715,21 @@ function foldStatText(raw: string): string {
     .toLowerCase();
 }
 
+function normalizeStatToken(t: string): string {
+  if (t === "modifiers") return "modifier";
+  if (t === "slots") return "slot";
+  if (t === "affixes") return "affix";
+  if (t === "prefixes") return "prefix";
+  if (t === "suffixes") return "suffix";
+  if (t === "resistances") return "resistance";
+  return t;
+}
+
 function tokenizeStat(folded: string): string[] {
   return folded
     .replace(/[^a-z0-9\s]+/g, " ")
     .split(/\s+/)
+    .map(normalizeStatToken)
     .filter((t) => t.length > 0 && !STOP_TOKENS.has(t));
 }
 
@@ -1436,10 +1751,13 @@ for (const entry of POE2_TRADE2_STAT_ENTRIES) {
   }
 }
 
+export type Trade2StatDomainOverride = "fractured" | "desecrated" | "implicit";
+
 export interface StatResolveContext {
   category?: string;
   base_type?: string;
   local?: boolean;
+  domain?: Trade2StatDomainOverride;
 }
 
 function inferLocalScope(ctx?: StatResolveContext): Set<NonNullable<Trade2StatDictionaryEntry["localScope"]>> {
@@ -1489,7 +1807,35 @@ function resolveCritScope(
   return undefined;
 }
 
+function isBeltScope(ctx?: StatResolveContext): boolean {
+  const cat = (ctx?.category ?? "").toLowerCase();
+  const base = (ctx?.base_type ?? "").toLowerCase();
+  return cat.includes("belt") || /\bbelt\b/.test(base);
+}
+
+function stripStatDomainTag(raw: string): { cleaned: string; domain?: Trade2StatDomainOverride } {
+  let domain: Trade2StatDomainOverride | undefined;
+  let cleaned = raw;
+  const tagRe = /\((fractured|desecrated|implicit)\)/gi;
+  for (const m of raw.matchAll(tagRe)) {
+    domain = m[1]!.toLowerCase() as Trade2StatDomainOverride;
+  }
+  cleaned = cleaned.replace(tagRe, "").replace(/\s+/g, " ").trim();
+  return { cleaned, domain };
+}
+
+function applyStatDomainOverride(id: string, domain?: Trade2StatDomainOverride): string {
+  if (!domain) return id;
+  if (/^(?:explicit|implicit|fractured|desecrated|crafted|rune)\./i.test(id)) {
+    return id.replace(/^[a-z]+\./i, `${domain}.`);
+  }
+  return id;
+}
+
 function pickEntryId(entry: Trade2StatDictionaryEntry, rawText: string, ctx?: StatResolveContext): string {
+  if (entry.beltImplicitId && isBeltScope(ctx)) {
+    return entry.beltImplicitId;
+  }
   if (!entry.localId) return entry.id;
   if (ctx?.local === true || /\(local\)/i.test(rawText)) return entry.localId;
   if (ctx?.local === false || /\(global\)/i.test(rawText)) return entry.id;
@@ -1513,12 +1859,14 @@ export interface StatResolutionResult {
  * Returns `null` when no verified stat matches with high confidence.
  */
 export function resolveTrade2StatId(raw: string, ctx?: StatResolveContext): StatResolutionResult | null {
-  const trimmed = raw.trim();
+  const { cleaned: trimmed, domain: tagDomain } = stripStatDomainTag(raw.trim());
   if (!trimmed) return null;
+  const domain = ctx?.domain ?? tagDomain;
 
   if (TRADE2_STAT_ID_RE.test(trimmed)) {
-    const known = POE2_TRADE2_STAT_ENTRIES.find((e) => e.id === trimmed || e.localId === trimmed);
-    return { id: trimmed, text: known?.text ?? trimmed, matchType: "id" };
+    const rewrittenId = applyStatDomainOverride(trimmed, domain);
+    const known = POE2_TRADE2_STAT_ENTRIES.find((e) => e.id === rewrittenId || e.localId === rewrittenId || e.id === trimmed || e.localId === trimmed);
+    return { id: rewrittenId, text: known?.text ?? trimmed, matchType: "id" };
   }
 
   const folded = foldStatText(trimmed);
@@ -1526,15 +1874,17 @@ export function resolveTrade2StatId(raw: string, ctx?: StatResolveContext): Stat
 
   const exact = EXACT_STAT_MAP.get(folded);
   if (exact) {
-    const id = pickEntryId(exact, trimmed, ctx);
-    const scope = resolveCritScope(exact, id, trimmed, ctx);
+    const baseId = pickEntryId(exact, trimmed, ctx);
+    const id = applyStatDomainOverride(baseId, domain);
+    const scope = resolveCritScope(exact, baseId, trimmed, ctx);
     return { id, text: exact.text, matchType: "exact", ...(scope ? { scope } : {}) };
   }
 
   const alias = ALIAS_STAT_MAP.get(folded);
   if (alias) {
-    const id = pickEntryId(alias, trimmed, ctx);
-    const scope = resolveCritScope(alias, id, trimmed, ctx);
+    const baseId = pickEntryId(alias, trimmed, ctx);
+    const id = applyStatDomainOverride(baseId, domain);
+    const scope = resolveCritScope(alias, baseId, trimmed, ctx);
     return { id, text: alias.text, matchType: "alias", ...(scope ? { scope } : {}) };
   }
 
@@ -1548,6 +1898,9 @@ export function resolveTrade2StatId(raw: string, ctx?: StatResolveContext): Stat
 
   for (const cand of STAT_TOKENS) {
     if (cand.tokens.size === 0) continue;
+    // Never cross-match across critical qualifiers like "spell" or "more"
+    if (cand.tokens.has("spell") !== qSet.has("spell")) continue;
+    if (cand.tokens.has("more") !== qSet.has("more")) continue;
     let inter = 0;
     for (const t of qSet) {
       if (cand.tokens.has(t)) inter++;
@@ -1570,8 +1923,9 @@ export function resolveTrade2StatId(raw: string, ctx?: StatResolveContext): Stat
   }
 
   if (best && best.score >= 0.78 && best.score - secondBestScore >= 0.05) {
-    const id = pickEntryId(best.entry, trimmed, ctx);
-    const scope = resolveCritScope(best.entry, id, trimmed, ctx);
+    const baseId = pickEntryId(best.entry, trimmed, ctx);
+    const id = applyStatDomainOverride(baseId, domain);
+    const scope = resolveCritScope(best.entry, baseId, trimmed, ctx);
     return { id, text: best.entry.text, matchType: "fuzzy", ...(scope ? { scope } : {}) };
   }
 
@@ -1630,7 +1984,23 @@ function toStatFilter(
   }
 
   const localOverride = typeof e.local === "boolean" ? e.local : undefined;
-  const resolved = resolveTrade2StatId(rawIdentifier, localOverride !== undefined ? { ...ctx, local: localOverride } : ctx);
+  const domainOverride: Trade2StatDomainOverride | undefined =
+    e.fractured === true
+      ? "fractured"
+      : e.desecrated === true
+        ? "desecrated"
+        : e.implicit === true
+          ? "implicit"
+          : undefined;
+  const effectiveCtx: StatResolveContext | undefined =
+    localOverride !== undefined || domainOverride !== undefined
+      ? {
+          ...ctx,
+          ...(localOverride !== undefined ? { local: localOverride } : {}),
+          ...(domainOverride !== undefined ? { domain: domainOverride } : {}),
+        }
+      : ctx;
+  const resolved = resolveTrade2StatId(rawIdentifier, effectiveCtx);
   if (!resolved) {
     return { filter: null, unresolved: rawIdentifier };
   }
@@ -1771,9 +2141,33 @@ const TRADE2_SORT_ALIASES: Record<string, { option: Trade2SortOption; sortObj: R
   armour: { option: "armour_desc", sortObj: { ar: "desc" } },
   armor: { option: "armour_desc", sortObj: { ar: "desc" } },
   ar: { option: "armour_desc", sortObj: { ar: "desc" } },
+  indexed_desc: { option: "indexed_desc", sortObj: { indexed: "desc" } },
+  "indexed:desc": { option: "indexed_desc", sortObj: { indexed: "desc" } },
+  indexed: { option: "indexed_desc", sortObj: { indexed: "desc" } },
+  newest: { option: "indexed_desc", sortObj: { indexed: "desc" } },
+  recent: { option: "indexed_desc", sortObj: { indexed: "desc" } },
+  spirit_desc: { option: "spirit_desc", sortObj: { spirit: "desc" } },
+  "spirit:desc": { option: "spirit_desc", sortObj: { spirit: "desc" } },
+  spirit: { option: "spirit_desc", sortObj: { spirit: "desc" } },
+  block_desc: { option: "block_desc", sortObj: { block: "desc" } },
+  "block:desc": { option: "block_desc", sortObj: { block: "desc" } },
+  block: { option: "block_desc", sortObj: { block: "desc" } },
 };
 
-export function resolveTrade2Sort(raw?: string): {
+const WEIGHT_SORT_KEYS = new Set([
+  "weight_desc",
+  "weighted_sum_desc",
+  "weight:desc",
+  "weighted_sum:desc",
+  "weight",
+  "weighted",
+  "weighted_sum",
+]);
+
+export function resolveTrade2Sort(
+  raw?: string,
+  weightGroupIndex?: number,
+): {
   option: Trade2SortOption;
   sortObj: Record<string, "asc" | "desc">;
   warning?: string;
@@ -1782,6 +2176,23 @@ export function resolveTrade2Sort(raw?: string): {
     return { option: "price_asc", sortObj: { price: "asc" } };
   }
   const key = raw.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (WEIGHT_SORT_KEYS.has(key)) {
+    if (weightGroupIndex === -1) {
+      return {
+        option: "price_asc",
+        sortObj: { price: "asc" },
+        warning: `Sort "${raw}" requires weighted_stats; defaulted to "price_asc".`,
+      };
+    }
+    const idx = weightGroupIndex ?? 0;
+    return { option: "weight_desc", sortObj: { [`statgroup.${idx}`]: "desc" } };
+  }
+  const statGroupMatch = key.match(/^statgroup\.(\d+)(?::(asc|desc))?$/);
+  if (statGroupMatch) {
+    const idx = Number(statGroupMatch[1]);
+    const dir = (statGroupMatch[2] as "asc" | "desc" | undefined) ?? "desc";
+    return { option: "weight_desc", sortObj: { [`statgroup.${idx}`]: dir } };
+  }
   const matched = TRADE2_SORT_ALIASES[key];
   if (matched) {
     return { option: matched.option, sortObj: { ...matched.sortObj } };
@@ -1789,7 +2200,7 @@ export function resolveTrade2Sort(raw?: string): {
   return {
     option: "price_asc",
     sortObj: { price: "asc" },
-    warning: `Unrecognized sort "${raw}"; defaulted to "price_asc". Supported: price_asc, price_desc, dps_desc, pdps_desc, edps_desc, es_desc, evasion_desc, armour_desc.`,
+    warning: `Unrecognized sort "${raw}"; defaulted to "price_asc". Supported: price_asc, price_desc, dps_desc, pdps_desc, edps_desc, es_desc, evasion_desc, armour_desc, weight_desc, indexed_desc, spirit_desc, block_desc.`,
   };
 }
 
@@ -1818,12 +2229,58 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     }
   }
 
+  // Always place the weight / weight2 group at query.stats[0] so statgroup.0 is invariant.
+  const weightedStats = normalizeStatList(params.weighted_stats, statCtx, true);
+  allResolved.push(...weightedStats.resolved);
+  allUnresolved.push(...weightedStats.unresolved);
+  const hasWeightGroup = weightedStats.filters.length > 0;
+  if (hasWeightGroup) {
+    statGroups.push({
+      type: params.weight_mode === "weight2" ? "weight2" : "weight",
+      ...(params.min_weighted_sum != null ? { value: { min: params.min_weighted_sum } } : {}),
+      filters: weightedStats.filters,
+    });
+    summary.push(`${weightedStats.filters.length} weighted stat(s)`);
+  }
+
   const andStats = normalizeStatList(params.stats, statCtx);
   allResolved.push(...andStats.resolved);
   allUnresolved.push(...andStats.unresolved);
-  if (andStats.filters.length) {
-    statGroups.push({ type: "and", filters: andStats.filters });
-    summary.push(`${andStats.filters.length} stat(s)`);
+  const extraAndFilters: Array<Record<string, unknown>> = [];
+  if (params.open_prefixes != null && Number.isFinite(params.open_prefixes)) {
+    extraAndFilters.push({
+      id: "pseudo.pseudo_number_of_empty_prefix_mods",
+      value: { min: params.open_prefixes },
+    });
+    summary.push(`${params.open_prefixes}+ open prefix`);
+  }
+  if (params.open_suffixes != null && Number.isFinite(params.open_suffixes)) {
+    extraAndFilters.push({
+      id: "pseudo.pseudo_number_of_empty_suffix_mods",
+      value: { min: params.open_suffixes },
+    });
+    summary.push(`${params.open_suffixes}+ open suffix`);
+  }
+  if (params.open_affixes != null && Number.isFinite(params.open_affixes)) {
+    extraAndFilters.push({
+      id: "pseudo.pseudo_number_of_empty_affix_mods",
+      value: { min: params.open_affixes },
+    });
+    summary.push(`${params.open_affixes}+ open affix`);
+  }
+  if (params.min_charm_slots != null && Number.isFinite(params.min_charm_slots)) {
+    if (isBeltScope(statCtx)) {
+      extraAndFilters.push({
+        id: "implicit.stat_1416292992",
+        value: { min: params.min_charm_slots },
+      });
+      summary.push(`${params.min_charm_slots}+ Charm Slots`);
+    }
+  }
+  const combinedAndFilters = [...andStats.filters, ...extraAndFilters];
+  if (combinedAndFilters.length) {
+    statGroups.push({ type: "and", filters: combinedAndFilters });
+    if (andStats.filters.length) summary.push(`${andStats.filters.length} stat(s)`);
   }
 
   const anyStats = normalizeStatList(params.any_stats, statCtx);
@@ -1837,17 +2294,17 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     });
     summary.push(`any ${params.min_any_match ?? 1}/${anyStats.filters.length} stat(s)`);
   }
-
-  const weightedStats = normalizeStatList(params.weighted_stats, statCtx, true);
-  allResolved.push(...weightedStats.resolved);
-  allUnresolved.push(...weightedStats.unresolved);
-  if (weightedStats.filters.length) {
+  if (params.min_charm_slots != null && Number.isFinite(params.min_charm_slots) && !isBeltScope(statCtx)) {
     statGroups.push({
-      type: "weight",
-      ...(params.min_weighted_sum != null ? { value: { min: params.min_weighted_sum } } : {}),
-      filters: weightedStats.filters,
+      type: "count",
+      value: { min: 1 },
+      filters: [
+        { id: "implicit.stat_1416292992", value: { min: params.min_charm_slots } },
+        { id: "explicit.stat_2582079000", value: { min: params.min_charm_slots } },
+        { id: "explicit.stat_554899692", value: { min: params.min_charm_slots } },
+      ],
     });
-    summary.push(`${weightedStats.filters.length} weighted stat(s)`);
+    summary.push(`${params.min_charm_slots}+ Charm Slots`);
   }
 
   const excludeStats = normalizeStatList(params.exclude_stats, statCtx);
@@ -1955,6 +2412,22 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     equipmentFilters.spirit = { min: params.min_spirit };
     summary.push(`${params.min_spirit}+ Spirit`);
   }
+  if (params.min_block != null) {
+    equipmentFilters.block = { min: params.min_block };
+    summary.push(`${params.min_block}%+ Block`);
+  }
+  if (params.min_ward != null) {
+    equipmentFilters.ward = { min: params.min_ward };
+    summary.push(`${params.min_ward}+ Ward`);
+  }
+  if (params.min_rune_sockets != null) {
+    equipmentFilters.rune_sockets = { min: params.min_rune_sockets };
+    summary.push(`${params.min_rune_sockets}+ rune sockets`);
+  }
+  if (params.min_total_augment_sockets != null) {
+    equipmentFilters.total_augment_sockets = { min: params.min_total_augment_sockets };
+    summary.push(`${params.min_total_augment_sockets}+ augment sockets`);
+  }
   if (Object.keys(equipmentFilters).length) filters.equipment_filters = { filters: equipmentFilters };
 
   const miscFilters: Record<string, unknown> = {};
@@ -1962,13 +2435,37 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     miscFilters.gem_sockets = { min: params.min_sockets };
     summary.push(`${params.min_sockets}+ sockets`);
   }
-  if (params.corrupted !== undefined) {
-    miscFilters.corrupted = { option: params.corrupted ? "true" : "false" };
-    summary.push(params.corrupted ? "Corrupted" : "Uncorrupted");
+  const corruptedOpt =
+    params.corrupted !== undefined ? params.corrupted : params.uncorrupted !== undefined ? !params.uncorrupted : undefined;
+  if (corruptedOpt !== undefined) {
+    miscFilters.corrupted = { option: corruptedOpt ? "true" : "false" };
+    summary.push(corruptedOpt ? "Corrupted" : "Uncorrupted");
+  }
+  if (params.twice_corrupted !== undefined) {
+    miscFilters.twice_corrupted = { option: params.twice_corrupted ? "true" : "false" };
+    summary.push(params.twice_corrupted ? "Twice Corrupted" : "Not Twice Corrupted");
   }
   if (params.fractured !== undefined) {
     miscFilters.fractured_item = { option: params.fractured ? "true" : "false" };
     summary.push(params.fractured ? "Fractured" : "Non-fractured");
+  }
+  const mirroredOpt =
+    params.mirrored !== undefined ? params.mirrored : params.non_mirrored !== undefined ? !params.non_mirrored : undefined;
+  if (mirroredOpt !== undefined) {
+    miscFilters.mirrored = { option: mirroredOpt ? "true" : "false" };
+    summary.push(mirroredOpt ? "Mirrored" : "Non-mirrored");
+  }
+  if (params.desecrated !== undefined) {
+    miscFilters.desecrated = { option: params.desecrated ? "true" : "false" };
+    summary.push(params.desecrated ? "Desecrated" : "Non-desecrated");
+  }
+  if (params.sanctified !== undefined) {
+    miscFilters.sanctified = { option: params.sanctified ? "true" : "false" };
+    summary.push(params.sanctified ? "Sanctified" : "Non-sanctified");
+  }
+  if (params.unrevealed !== undefined) {
+    miscFilters.veiled = { option: params.unrevealed ? "true" : "false" };
+    summary.push(params.unrevealed ? "Unrevealed" : "Revealed");
   }
   if (Object.keys(miscFilters).length) filters.misc_filters = { filters: miscFilters };
 
@@ -1977,7 +2474,21 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     summary.push(`req lvl <= ${params.max_level_req}`);
   }
 
-  const tradeFilters: Record<string, unknown> = { indexed: { option: "2weeks" } };
+  const tradeFilters: Record<string, unknown> = {};
+  if (params.indexed === "any") {
+    // Explicitly omit indexed window filter
+  } else if (typeof params.indexed === "string" && params.indexed.trim()) {
+    tradeFilters.indexed = { option: params.indexed.trim() };
+    summary.push(`indexed: ${params.indexed.trim()}`);
+  } else {
+    tradeFilters.indexed = { option: "2weeks" };
+  }
+  if (params.collapse !== undefined) {
+    tradeFilters.collapse = { option: params.collapse ? "true" : "false" };
+  }
+  if (params.sale_type !== undefined) {
+    tradeFilters.sale_type = { option: params.sale_type };
+  }
   const price = parseMaxPrice(params.max_price);
   if (price) {
     tradeFilters.price = { max: price.max, option: price.option };
@@ -1990,9 +2501,11 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
       `Could not parse max_price (${typeof params.max_price === "string" ? JSON.stringify(params.max_price) : JSON.stringify(params.max_price)}); include a currency unit such as "5 div" or "50 ex".`,
     );
   }
-  filters.trade_filters = { filters: tradeFilters };
+  if (Object.keys(tradeFilters).length) {
+    filters.trade_filters = { filters: tradeFilters };
+  }
 
-  const sortResolved = resolveTrade2Sort(params.sort);
+  const sortResolved = resolveTrade2Sort(params.sort, hasWeightGroup ? 0 : -1);
   if (sortResolved.warning) {
     warnings.push(sortResolved.warning);
   }
@@ -2000,11 +2513,33 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
   query.filters = filters;
   const payload = { query, sort: sortResolved.sortObj };
   const encoded = encodeURIComponent(JSON.stringify(payload));
-  const url = `https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(league)}?q=${encoded}`;
+  const qUrl = `https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(league)}?q=${encoded}`;
+  let url = qUrl;
+  let liveUrl: string | undefined;
+
+  if (params.live) {
+    if (!hasWeightGroup) {
+      const gzipped = gzipSync(Buffer.from(JSON.stringify(query), "utf8")).toString("base64url");
+      liveUrl = `https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(league)}/${gzipped}/live`;
+      if (params.sort && sortResolved.option !== "price_asc") {
+        warnings.push(
+          `Offline /live path URLs encode query filters without custom sort ("${sortResolved.option}"); kept ?q=... on url to preserve sort and emitted live_url for live monitoring.`,
+        );
+      } else {
+        url = liveUrl;
+      }
+    } else {
+      warnings.push(
+        `Weighted-sum queries with statgroup.0 sorting require ?q=... in offline URL mode (gzip /live path URLs omit sort); use poe2_trade_search to obtain a server queryId for /live.`,
+      );
+    }
+  }
+
   const title = params.unique_name || params.base_type || params.category || "PoE2 Trade Search";
   const uniqueWarnings = [...new Set(warnings)];
   return {
     url,
+    ...(liveUrl ? { live_url: liveUrl } : {}),
     league,
     title,
     filters: summary,

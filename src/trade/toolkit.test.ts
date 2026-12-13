@@ -1,0 +1,247 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { checkPoe2Copy } from "../knowledge/glossary.js";
+import { createExileMcpMcpHandler } from "../mcp/server.js";
+import { parsePobBuild } from "../pob/parser.js";
+import { clearTrade2SearchCache, resetTrade2RateLimitState } from "./search.js";
+import {
+  detectSubterfugeMask,
+  findCraftingBases,
+  findCraftSnipes,
+  findPobUpgrades,
+} from "./toolkit.js";
+
+const DEADEYE_POB = resolve(process.cwd(), "src/eval/fixtures/pobs/deadeye-lightning-arrow.pob");
+const STORMWEAVER_CI_POB = resolve(process.cwd(), "src/eval/fixtures/pobs/stormweaver-ci-orb-of-storms.pob");
+const CHRONO_SWAP_POB = resolve(process.cwd(), "src/eval/fixtures/pobs/chronomancer-spark-weapon-swap.pob");
+
+afterEach(() => {
+  clearTrade2SearchCache();
+  resetTrade2RateLimitState();
+  vi.unstubAllGlobals();
+});
+
+describe("trade/toolkit PoE2 Trade2 power tools", () => {
+  it("poe2_trade_bases derives T1/sweetspot ilvl, sets Exceptional rune sockets or >20% quality, and handles fractured bases", async () => {
+    const offline = await findCraftingBases({
+      base_type: "Warmonger Bow",
+      target_mods: ["T1 % increased Physical Damage"],
+      exceptional: true,
+      execute: false,
+    });
+
+    expect(offline.executed).toBe(false);
+    expect(offline.derived_ilvl).toBeGreaterThanOrEqual(75);
+    expect(offline.trade_url).toContain("rune_sockets");
+    const q = offline.query as {
+      query: {
+        filters: {
+          equipment_filters?: { filters?: { rune_sockets?: { min?: number } } };
+          misc_filters?: { filters?: { corrupted?: { option: string }; mirrored?: { option: string }; sanctified?: { option: string } } };
+        };
+      };
+    };
+    expect(q.query.filters.equipment_filters?.filters?.rune_sockets?.min).toBe(3);
+    expect(q.query.filters.misc_filters?.filters?.corrupted?.option).toBe("false");
+    expect(q.query.filters.misc_filters?.filters?.mirrored?.option).toBe("false");
+    expect(q.query.filters.misc_filters?.filters?.sanctified?.option).toBe("false");
+
+    // Non-socketable exceptional base (e.g. Ring) uses quality >= 21 instead of rune_sockets
+    const ringExceptional = await findCraftingBases({
+      base_type: "Breach Ring",
+      exceptional: true,
+      fractured_mod: "+# to maximum Life",
+      execute: false,
+    });
+    const ringQuery = ringExceptional.query as {
+      query: {
+        stats: Array<{ filters: Array<{ id: string }> }>;
+        filters: {
+          type_filters?: { filters?: { quality?: { min?: number }; rarity?: { option: string } } };
+          misc_filters?: { filters?: { fractured_item?: { option: string } } };
+        };
+      };
+    };
+    expect(ringQuery.query.filters.type_filters?.filters?.quality?.min).toBe(21);
+    expect(ringQuery.query.filters.type_filters?.filters?.rarity?.option).toBe("nonunique");
+    expect(ringQuery.query.filters.misc_filters?.filters?.fractured_item?.option).toBe("true");
+    expect(ringQuery.query.stats[0]?.filters[0]?.id).toBe("fractured.stat_3299347043");
+
+    // Live mocked execution
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/search/")) {
+        return new Response(JSON.stringify({ id: "BASE1", total: 1, result: ["b1"] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          result: [
+            {
+              id: "b1",
+              listing: { price: { amount: 40, currency: "exalted" }, account: { name: "BaseSeller#1" } },
+              item: { baseType: "Breach Ring", ilvl: 82, quality: 24, explicitMods: [] },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    };
+    const live = await findCraftingBases({ base_type: "Breach Ring", exceptional: true }, { fetchImpl: mockFetch });
+    expect(live.executed).toBe(true);
+    expect(live.live_url).toBe("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/BASE1/live");
+    expect(live.items).toHaveLength(1);
+    for (const w of live.warnings) expect(checkPoe2Copy(w).ok).toBe(true);
+  });
+
+  it("poe2_trade_craft_snipe defaults open_affixes=1, injects open prefix/suffix filters, and computes rules-engine finish hints", async () => {
+    const offline = await findCraftSnipes({
+      category: "accessory.ring",
+      keeper_mods: [{ text: "+# to maximum Life", min: 90 }],
+      execute: false,
+    });
+    const q = offline.query as { query: { stats: Array<{ type: string; filters: Array<{ id: string; value?: { min?: number } }> }> } };
+    expect(q.query.stats[0]?.filters).toEqual([
+      { id: "explicit.stat_3299347043", value: { min: 90 } },
+      { id: "pseudo.pseudo_number_of_empty_affix_mods", value: { min: 1 } },
+    ]);
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/search/")) {
+        return new Response(JSON.stringify({ id: "SNIPE1", total: 1, result: ["s1"] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          result: [
+            {
+              id: "s1",
+              listing: { price: { amount: 2, currency: "divine" }, account: { name: "SnipeSeller#1" } },
+              item: {
+                name: "Miracle Loop",
+                baseType: "Ruby Ring",
+                ilvl: 82,
+                fracturedMods: ["+42% to Fire Resistance"],
+                explicitMods: ["+105 to maximum Life", "+38% to Cold Resistance"],
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    };
+
+    const live = await findCraftSnipes(
+      {
+        base_type: "Ruby Ring",
+        keeper_mods: [{ text: "+# to maximum Life", min: 90 }, { text: "+#% to Chaos Resistance", min: 20 }],
+        open_suffixes: 1,
+      },
+      { fetchImpl: mockFetch },
+    );
+
+    expect(live.executed).toBe(true);
+    expect(live.items).toHaveLength(1);
+    expect(live.items[0]!.mod_counts).toMatchObject({ fractured: 1, explicit: 2, desecrated: 0 });
+    expect(live.items[0]!.validated_finish).toBeDefined();
+    expect(live.items[0]!.validated_finish!.open_suffixes).toBeGreaterThanOrEqual(1);
+    expect(live.items[0]!.validated_finish!.recommended_action.length).toBeGreaterThan(0);
+    for (const w of live.warnings) expect(checkPoe2Copy(w).ok).toBe(true);
+  });
+
+  it("poe2_trade_upgrade detects Subterfuge Mask via passiveNodeIds.includes(55193) and ignores inactive variant XML text", async () => {
+    const deadeyeRaw = readFileSync(DEADEYE_POB, "utf8");
+    const deadeyeBuild = parsePobBuild(deadeyeRaw);
+    expect(detectSubterfugeMask(deadeyeBuild)).toBe(true);
+
+    // Stormweaver CI & Chronomancer contain 'Variant: Subterfuge Mask' in inactive unique jewel text, NOT allocated
+    const stormweaverRaw = readFileSync(STORMWEAVER_CI_POB, "utf8");
+    const stormweaverBuild = parsePobBuild(stormweaverRaw);
+    expect(detectSubterfugeMask(stormweaverBuild)).toBe(false);
+
+    const chronoRaw = readFileSync(CHRONO_SWAP_POB, "utf8");
+    const chronoBuild = parsePobBuild(chronoRaw);
+    expect(detectSubterfugeMask(chronoBuild)).toBe(false);
+
+    // Subterfuge Mask Helmet upgrade on Deadeye fixture (mocked live search)
+    const sentBodies: Array<{ query: { stats: Array<{ type: string; filters: unknown[] }> } }> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/search/")) {
+        sentBodies.push(JSON.parse(String(init?.body)));
+        return new Response(JSON.stringify({ id: "UPG1", total: 2, result: ["u1", "u2"] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          result: [
+            {
+              id: "u1",
+              listing: { price: { amount: 2, currency: "divine" }, account: { name: "HelmLow#1" } },
+              item: {
+                name: "Brimstone Hood",
+                baseType: "Kamasan Tiara",
+                ilvl: 82,
+                extended: { es: 280 },
+                explicitMods: ["+50 to maximum Energy Shield", "60% increased Energy Shield", "+20% to Fire Resistance"],
+              },
+            },
+            {
+              id: "u2",
+              listing: { price: { amount: 4, currency: "divine" }, account: { name: "HelmHigh#2" } },
+              item: {
+                name: "Aether Crown",
+                baseType: "Kamasan Tiara",
+                ilvl: 84,
+                extended: { es: 460 },
+                explicitMods: ["+115 to maximum Energy Shield", "120% increased Energy Shield", "+42% to Cold Resistance"],
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    };
+
+    const helmUpgrade = await findPobUpgrades(
+      { code_or_xml: deadeyeRaw, slot: "Helmet", budget_div: 5 },
+      { fetchImpl: mockFetch },
+    );
+
+    expect(helmUpgrade.build_flags.subterfuge_mask).toBe(true);
+    expect(helmUpgrade.category).toBe("armour.helmet");
+    expect(helmUpgrade.full_weighted_trade_url).toContain("statgroup.0");
+    expect(helmUpgrade.live_url).toBe("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/UPG1/live");
+    // Unauth POST must NOT send type: "weight"
+    expect(sentBodies[0]!.query.stats.some((g) => g.type === "weight")).toBe(false);
+    // Re-ranked locally: HelmHigh first
+    expect(helmUpgrade.items[0]!.id).toBe("u2");
+    expect(helmUpgrade.items[0]!.weighted_score).toBeGreaterThan(helmUpgrade.items[1]!.weighted_score!);
+
+    // CI Stormweaver Helmet upgrade must NOT flag subterfuge_mask and must exclude Life / Chaos Res
+    const ciHelm = await findPobUpgrades({
+      code_or_xml: stormweaverRaw,
+      slot: "Helmet",
+      execute: false,
+    });
+    expect(ciHelm.build_flags.is_ci).toBe(true);
+    expect(ciHelm.build_flags.subterfuge_mask).toBe(false);
+    const weightFilterIds = (
+      (ciHelm.query as { query: { stats: Array<{ filters: Array<{ id: string }> }> } }).query.stats[0]?.filters ?? []
+    ).map((f) => f.id);
+    expect(weightFilterIds).not.toContain("explicit.stat_3299347043"); // no Life
+    expect(weightFilterIds).not.toContain("explicit.stat_2923486259"); // no Chaos Res
+    for (const w of ciHelm.warnings) expect(checkPoe2Copy(w).ok).toBe(true);
+  });
+
+  it("exposes poe2_trade_bases, poe2_trade_craft_snipe, and poe2_trade_upgrade via MCP with glossary-clean descriptions", async () => {
+    const handle = createExileMcpMcpHandler();
+    const list = await handle({ jsonrpc: "2.0", id: 1, method: "tools/list" });
+    const tools = (list?.result as { tools: Array<{ name: string; description: string }> }).tools;
+
+    for (const toolName of ["poe2_trade_bases", "poe2_trade_craft_snipe", "poe2_trade_upgrade"]) {
+      const found = tools.find((t) => t.name === toolName);
+      expect(found, `Missing tool ${toolName}`).toBeDefined();
+      expect(checkPoe2Copy(found!.description), `Glossary check failed on ${toolName}`).toEqual({ ok: true, issues: [] });
+    }
+  });
+});

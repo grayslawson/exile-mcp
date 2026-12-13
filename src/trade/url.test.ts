@@ -8,6 +8,7 @@ import {
   buildTrade2ExchangeUrl,
   buildTrade2SearchUrl,
   DEFAULT_POE2_LEAGUE,
+  resolveTrade2Sort,
   resolveTrade2StatId,
   resolveTradeLeague,
 } from "./url.js";
@@ -115,20 +116,24 @@ describe("trade/url stat resolution & league handling", () => {
 
     const stats = (res.query as { query: { stats: Array<{ type: string; filters: Array<{ id: string; value?: Record<string, number> }> }> } }).query.stats;
     expect(stats).toHaveLength(4);
+    expect(stats[0]?.type).toBe("weight");
     expect(stats[0]?.filters).toEqual([
+      { id: "explicit.stat_4080418644", value: { weight: 1.5 } },
+      { id: "explicit.stat_3261801346", value: { weight: 1 } },
+    ]);
+    expect(stats[1]?.type).toBe("and");
+    expect(stats[1]?.filters).toEqual([
       { id: "explicit.stat_3299347043", value: { min: 80 } },
       { id: "explicit.stat_3372524247", value: { min: 30, max: 45 } },
       { id: "explicit.stat_3981240776", value: { min: 30 } },
       { id: "explicit.stat_4220027924" },
     ]);
-    expect(stats[1]?.filters).toEqual([
+    expect(stats[2]?.type).toBe("count");
+    expect(stats[2]?.filters).toEqual([
       { id: "explicit.stat_1671376347" },
       { id: "explicit.stat_3917489142" },
     ]);
-    expect(stats[2]?.filters).toEqual([
-      { id: "explicit.stat_4080418644", value: { weight: 1.5 } },
-      { id: "explicit.stat_3261801346", value: { weight: 1 } },
-    ]);
+    expect(stats[3]?.type).toBe("not");
     expect(stats[3]?.filters).toEqual([{ id: "explicit.stat_680068163" }]);
     expect(res.unresolved_stats).toBeUndefined();
     expect(res.warnings).toBeUndefined();
@@ -238,14 +243,14 @@ describe("trade/url stat resolution & league handling", () => {
     expect(priced.legacyWarnings).toBeUndefined();
   });
 
-  it("emits provisional PoE2 1.0.0 warnings for new stats pending live Trade2 stat IDs", () => {
+  it("emits provisional PoE2 1.0.0 warnings for unmapped provisional stats and promotes live 1.0.0 stats", () => {
     const res = buildTrade2SearchUrl({
       category: "weapon.wand",
       stats: [
-        { text: "#% more Spell Damage", min: 30 },
         { text: "#% more Fire Damage", min: 25 },
-        { text: "+#% to Maximum Quality", min: 20 },
-        { text: "Flask Charges per second", min: 0.5 },
+        { text: "#% more Cold Damage", min: 25 },
+        { text: "#% more Lightning Damage", min: 25 },
+        { text: "#% more Chaos Damage", min: 25 },
       ],
     });
     expect(res.unresolved_stats).toHaveLength(4);
@@ -255,6 +260,119 @@ describe("trade/url stat resolution & league handling", () => {
       expect(w).not.toMatch(/did not match a verified/i);
       expect(checkPoe2Copy(w).ok).toBe(true);
     }
+
+    const promoted = buildTrade2SearchUrl({
+      category: "weapon.wand",
+      stats: [
+        { text: "#% more Spell Damage", min: 30 },
+        { text: "+#% to Maximum Quality", min: 20 },
+        { text: "Flasks gain # charges per Second", min: 0.4 },
+        { text: "Gain Deflection Rating equal to #% of Evasion Rating", min: 20 },
+      ],
+    });
+    expect(promoted.unresolved_stats).toBeUndefined();
+    expect(promoted.warnings).toBeUndefined();
+    expect(promoted.resolved_stats?.map((s) => s.id)).toEqual([
+      "explicit.stat_2886964002",
+      "explicit.stat_2039822488",
+      "explicit.stat_731781020",
+      "explicit.stat_3033371881",
+    ]);
+  });
+
+  it("resolves Charm Slots on Belt scope, weapon-specific Attack Speed, Trap mods, open affix pseudos, and fractured domain overrides", () => {
+    expect(resolveTrade2StatId("Has # Charm Slot", { category: "accessory.belt" })?.id).toBe("implicit.stat_1416292992");
+    expect(resolveTrade2StatId("# Charm Slot (Global)")?.id).toBe("explicit.stat_554899692");
+    expect(resolveTrade2StatId("#% increased Attack Speed with Bows")?.id).toBe("explicit.stat_3759735052");
+    expect(resolveTrade2StatId("#% increased Attack Speed with Crossbows")?.id).toBe("explicit.stat_1135928777");
+    expect(resolveTrade2StatId("#% increased Attack Speed with Spears")?.id).toBe("explicit.stat_1165163804");
+    expect(resolveTrade2StatId("#% increased Attack Speed with Quarterstaves")?.id).toBe("explicit.stat_3283482523");
+    expect(resolveTrade2StatId("# to Level of all Trap Skills")?.id).toBe("explicit.stat_239953100");
+    expect(resolveTrade2StatId("#% increased Trap Damage")?.id).toBe("explicit.stat_2941585404");
+    expect(resolveTrade2StatId("Skills which Throw Traps have +# Cooldown Use")?.id).toBe("explicit.stat_4001105802");
+    expect(resolveTrade2StatId("open prefix slot")?.id).toBe("pseudo.pseudo_number_of_empty_prefix_mods");
+    expect(resolveTrade2StatId("# Empty Prefix Modifier")?.id).toBe("pseudo.pseudo_number_of_empty_prefix_mods");
+    expect(resolveTrade2StatId("open suffix slots")?.id).toBe("pseudo.pseudo_number_of_empty_suffix_mods");
+    expect(resolveTrade2StatId("# Fractured Modifiers")?.id).toBe("pseudo.pseudo_number_of_fractured_mods");
+    expect(resolveTrade2StatId("+# to maximum Life (fractured)")?.id).toBe("fractured.stat_3299347043");
+  });
+
+  it("places weight/weight2 at stats[0], resolves weight_desc/spirit_desc/indexed_desc/block_desc, new filters, and /live URLs", () => {
+    const res = buildTrade2SearchUrl({
+      category: "accessory.belt",
+      min_charm_slots: 2,
+      min_rune_sockets: 2,
+      min_total_augment_sockets: 3,
+      min_block: 35,
+      min_ward: 200,
+      open_prefixes: 1,
+      open_suffixes: 1,
+      uncorrupted: true,
+      non_mirrored: true,
+      desecrated: false,
+      sanctified: false,
+      unrevealed: false,
+      twice_corrupted: false,
+      indexed: "1day",
+      collapse: true,
+      sale_type: "priced_with_info",
+      weight_mode: "weight2",
+      stats: [{ text: "+# to maximum Life", min: 100, fractured: true }],
+      weighted_stats: [{ text: "+#% to Chaos Resistance", weight: 2 }],
+      sort: "weight_desc",
+    });
+
+    const payload = res.query as {
+      query: {
+        stats: Array<{ type: string; filters: Array<{ id: string; value?: Record<string, unknown> }> }>;
+        filters: Record<string, { filters: Record<string, unknown> }>;
+      };
+      sort: Record<string, string>;
+    };
+    expect(payload.query.stats[0]?.type).toBe("weight2");
+    expect(payload.sort).toEqual({ "statgroup.0": "desc" });
+    expect(payload.query.stats[1]?.type).toBe("and");
+    expect(payload.query.stats[1]?.filters).toEqual([
+      { id: "fractured.stat_3299347043", value: { min: 100 } },
+      { id: "pseudo.pseudo_number_of_empty_prefix_mods", value: { min: 1 } },
+      { id: "pseudo.pseudo_number_of_empty_suffix_mods", value: { min: 1 } },
+      { id: "implicit.stat_1416292992", value: { min: 2 } },
+    ]);
+    expect(payload.query.filters.equipment_filters?.filters).toMatchObject({
+      rune_sockets: { min: 2 },
+      total_augment_sockets: { min: 3 },
+      block: { min: 35 },
+      ward: { min: 200 },
+    });
+    expect(payload.query.filters.misc_filters?.filters).toMatchObject({
+      corrupted: { option: "false" },
+      mirrored: { option: "false" },
+      desecrated: { option: "false" },
+      sanctified: { option: "false" },
+      veiled: { option: "false" },
+      twice_corrupted: { option: "false" },
+    });
+    expect(payload.query.filters.trade_filters?.filters).toMatchObject({
+      indexed: { option: "1day" },
+      collapse: { option: "true" },
+      sale_type: { option: "priced_with_info" },
+    });
+
+    expect(resolveTrade2Sort("indexed_desc").sortObj).toEqual({ indexed: "desc" });
+    expect(resolveTrade2Sort("spirit_desc").sortObj).toEqual({ spirit: "desc" });
+    expect(resolveTrade2Sort("block_desc").sortObj).toEqual({ block: "desc" });
+    expect(resolveTrade2Sort("weighted_sum_desc", 0).sortObj).toEqual({ "statgroup.0": "desc" });
+
+    // live: true emits /live URL for non-weighted queries
+    const liveDefault = buildTrade2SearchUrl({ category: "accessory.ring", min_ilvl: 82, live: true });
+    expect(liveDefault.url).toMatch(/\/live$/);
+    expect(liveDefault.live_url).toBe(liveDefault.url);
+
+    // live: true with custom sort preserves ?q=... on url and notes it
+    const liveSorted = buildTrade2SearchUrl({ category: "armour.helmet", min_es: 300, sort: "es_desc", live: true });
+    expect(liveSorted.url).toContain("?q=");
+    expect(liveSorted.live_url).toMatch(/\/live$/);
+    expect(liveSorted.warnings?.some((w) => /\?q=/.test(w))).toBe(true);
   });
 });
 

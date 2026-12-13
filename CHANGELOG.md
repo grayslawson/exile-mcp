@@ -3,6 +3,20 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.13](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.13) (2026-12-13)
+
+### PoE2 Trade2 Power-Tools & Anti-Hallucination Hardening
+
+- **3 New Trade2 Power Tools (32 → 35 Tools) & CLI (`exile-mcp trade bases|snipe|upgrade`)**:
+  - **`poe2_trade_bases`**: Crafting base finder with automatic mod-pool T1/sweetspot `target_ilvl` derivation, `exceptional: true` (extra `rune_sockets` or `>20%` quality), `fractured_mod` domain rewriting (`fractured.stat_...`), and `uncorrupted`/`non_mirrored`/`sanctified: false` guards (`execute: false` for zero-API URL mode).
+  - **`poe2_trade_craft_snipe`**: "Finish-me" rare craft snipes with `keeper_mods`, `open_prefixes`/`open_suffixes`/`open_affixes` guarantees, `fractured_mod`/`desecrated`/`unrevealed` filters, and rules-engine-validated mid-craft finish hints via `adviseMidCraft` (`execute: false` for zero-API URL mode).
+  - **`poe2_trade_upgrade`**: PoB2-aware slot upgrade finder that detects **Subterfuge Mask** via `passiveNodeIds.includes(55193)` (never raw XML regex), **Chaos Inoculation (CI)**, and **Kalandra's Touch**, computes post-removal resist/attribute/spirit deficits and slot baseline floors, builds T1-normalized `weighted_stats` searches, and returns locally scored items alongside `trade_url`, `full_weighted_trade_url`, and `live_url` (`execute: false` for zero-API URL mode).
+- **Trade2 URL & Live Search Hardening (`src/trade/url.ts`, `src/trade/search.ts`)**:
+  - **Unauthenticated `weight` Complexity Fallback**: Never POSTs `type: "weight"` without auth (preventing HTTP 400 `"Query is too complex"`); transforms `weighted_stats` into a top-6 `count: { min: 1 }` live query, computes `weighted_score` and `score_per_exalted` locally, re-ranks results, and preserves the full `type: "weight"` + `statgroup.0` browser link in `full_weighted_trade_url` and `trade_url`.
+  - **Invariant `statgroup.0`, `/live` URLs & New Filters/Sorts**: Places `weight`/`weight2` at `query.stats[0]`, adds `weight_desc`, `indexed_desc`, `spirit_desc`, `block_desc`, emits `live_url` on `searchTrade2` and offline `/live` gzip+base64url URLs on `buildTrade2SearchUrl`, fixes Belt `Has # Charm Slot` -> `implicit.stat_1416292992`, promotes live 1.0.0 stats (`explicit.stat_2039822488`, `731781020`, `3033371881`, `#% more Spell ... Damage`), adds Bow/Crossbow/Spear/Quarterstaff Attack Speed, Trap Skills, open/empty affix pseudos, `{ fractured, desecrated, implicit }` overrides, `min_rune_sockets`, `min_total_augment_sockets`, `open_prefixes`/`open_suffixes`/`open_affixes`, `min_charm_slots`, `uncorrupted`, `non_mirrored`, `desecrated`, `sanctified`, `unrevealed`, `twice_corrupted`, `min_block`, `min_ward`, `indexed`, `collapse`, and `sale_type`, while keeping `min_sockets` -> `gem_sockets` for backwards compatibility.
+- **Anti-Hallucination & Support-Gem Hardening**:
+  - Updated `skills/poe2-anti-hallucination/SKILL.md` and `skills/poe2-build-doctor/SKILL.md` with the **Removed 1.0.0 Support Gems** guardrail (`Cold/Fire/Lightning Penetration` -> `Elemental Penetration`, `Glaciation` -> `Freeze`, `Volatility` removed; added `Glaciation` to `POE2_REMOVED_SUPPORTS_1_0`) and the explicit rule never to trust PoB2's local `Data/Gems.lua` without verifying against `exile-mcp`'s `poe2_pob_supports` / `POE2_REMOVED_SUPPORTS_1_0` / `POE2_SUPPORT_CATALOG`, plus documented the new Trade2 tools in `skills/poe2-economy-regex/SKILL.md`.
+
 ## [0.1.0-alpha.12](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.12) (2026-12-13)
 
 ### Live PoE2 Trade2 Search Execution (`poe2_trade_search`)

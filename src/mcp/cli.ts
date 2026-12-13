@@ -43,6 +43,7 @@ import { solveSpiritKnapsack, type SpiritArchetype } from "../pob/spirit.js";
 import { rankSupportGems } from "../pob/supports.js";
 import { compilePoe2Regex } from "../regex/compiler.js";
 import { searchTrade2 } from "../trade/search.js";
+import { findCraftingBases, findCraftSnipes, findPobUpgrades } from "../trade/toolkit.js";
 import { buildTrade2ExchangeUrl, buildTrade2SearchUrl } from "../trade/url.js";
 import { runInit } from "./init.js";
 import {
@@ -113,6 +114,10 @@ const BOOLEAN_CLI_FLAGS = new Set([
   "pricing",
   "allow-unauthenticated",
   "no-save",
+  "exceptional",
+  "no-execute",
+  "sweetspot",
+  "use-sweetspot",
 ]);
 
 export function parseCliArgs(argv: readonly string[]): ParsedArgs {
@@ -539,6 +544,9 @@ Shell CLI Subcommands (add --json for machine-readable output):
   exile-mcp regex compile [--domain waystone] [--avoid-hazards] [--archetypes es_ci,crit] [--max-chars 50|250]
   exile-mcp trade url [--base <base>] [--unique <name>] [--category <cat>] [--rarity <r>] [--min-ilvl <n>] [--max-price <p>]
   exile-mcp trade search [--base <base>] [--unique <name>] [--category <cat>] [--sort price_asc|dps_desc|...] [--limit 5]
+  exile-mcp trade bases [--base <base>] [--slot <slot>] [--target-mods <a,b>] [--exceptional] [--fractured-mod <m>] [--no-execute]
+  exile-mcp trade snipe [--base <base>] [--slot <slot>] [--keeper-mods <a,b>] [--open-prefixes <n>] [--open-suffixes <n>] [--no-execute]
+  exile-mcp trade upgrade --pob <code|@file|url> --slot <slot> [--budget-div <n>] [--preset <name>] [--no-execute]
   exile-mcp trade exchange --want <div,chaos> --have <ex> [--min-stock <n>]
 
   exile-mcp econ arbitrage [--quotes <json|@file>] [--min-spread 1.5]
@@ -562,7 +570,7 @@ Shell CLI Subcommands (add --json for machine-readable output):
   exile-mcp upgrade [--check] [--refresh-skills] [--json]
   exile-mcp update-data [--url <https://...>] [--json]
   exile-mcp eval [--pricing] [--json]        Run 31-check PoE2 1.0 conformance & pricing backtest suite
-  exile-mcp doctor [--check-updates] [--json] Verify Node 24+ (LTS 26), mod pools, 32 tools, 8 resources, 6 prompts
+  exile-mcp doctor [--check-updates] [--json] Verify Node 24+ (LTS 26), mod pools, 35 tools, 8 resources, 6 prompts
   exile-mcp --version | --help
 `);
 }
@@ -816,7 +824,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       ? await checkForUpdate({ currentVersion: EXILE_MCP_VERSION })
       : null;
     const report = {
-      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length === 32 && EXILE_MCP_RESOURCES.length === 8 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0,
+      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length === 35 && EXILE_MCP_RESOURCES.length === 8 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0,
       version: EXILE_MCP_VERSION,
       node: process.version,
       nodeOk: nodeMajor >= 24,
@@ -832,7 +840,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       `exile-mcp doctor v${EXILE_MCP_VERSION}`,
       `  Node.js: ${report.node} (${report.nodeOk ? "OK — LTS 26 recommended" : "REQUIRE >=24"})`,
       `  Bundled mod pools: ${report.bundledModPools} classes (${poolClasses.join(", ")})`,
-      `  MCP Tools: ${report.tools} (expected 32)`,
+      `  MCP Tools: ${report.tools} (expected 35)`,
       `  MCP Resources: ${report.resources} (expected 8, incl. 2 MCP App UI cards)`,
       `  MCP Prompts: ${report.prompts} (expected 6)`,
       ...(updateInfo
@@ -1182,6 +1190,105 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
           const title = it.name && it.name !== it.baseType ? `${it.name} (${it.baseType})` : it.baseType || it.name;
           return `  - ${it.price?.formatted ?? "unpriced"} | ${title} | ilvl ${it.ilvl ?? "?"} | ${it.account ?? "unknown"}`;
         }),
+        ...out.warnings.map((w) => `[Warning] ${w}`),
+      ]);
+      return 0;
+    }
+    if (sub === "bases") {
+      const targetMods = listFlag(flags, "target-mods", "targets");
+      const out = await findCraftingBases(
+        {
+          league: defaultLeague,
+          base_type: strFlag(flags, "base", "base-type"),
+          category: strFlag(flags, "category"),
+          slot: strFlag(flags, "slot"),
+          target_ilvl: numFlag(flags, "target-ilvl", "min-ilvl"),
+          max_ilvl: numFlag(flags, "max-ilvl"),
+          target_mods: targetMods.length ? targetMods : undefined,
+          use_sweetspot: boolFlag(flags, "sweetspot", "use-sweetspot"),
+          exceptional: boolFlag(flags, "exceptional"),
+          fractured_mod: strFlag(flags, "fractured-mod"),
+          min_rune_sockets: numFlag(flags, "min-rune-sockets"),
+          min_charm_slots: numFlag(flags, "min-charm-slots"),
+          max_price: strFlag(flags, "max-price"),
+          sort: strFlag(flags, "sort"),
+          limit: numFlag(flags, "limit"),
+          execute: !boolFlag(flags, "no-execute"),
+          dataPath,
+        },
+        {
+          defaultLeague,
+          userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+        },
+      );
+      printOutput(out, asJson, [
+        `Trade2 Bases (${out.league}, ilvl ${out.derived_ilvl}+): ${out.trade_url}`,
+        `  ${out.ilvl_rationale}`,
+        ...out.items.map((it) => `  - ${it.price?.formatted ?? "unpriced"} | ${it.baseType || it.name} | ilvl ${it.ilvl ?? "?"}`),
+        ...out.warnings.map((w) => `[Warning] ${w}`),
+      ]);
+      return 0;
+    }
+    if (sub === "snipe") {
+      const keeperMods = listFlag(flags, "keeper-mods", "keeper", "stats");
+      const optionalMods = listFlag(flags, "optional-mods", "optional");
+      const out = await findCraftSnipes(
+        {
+          league: defaultLeague,
+          base_type: strFlag(flags, "base", "base-type"),
+          category: strFlag(flags, "category"),
+          slot: strFlag(flags, "slot"),
+          min_ilvl: numFlag(flags, "min-ilvl"),
+          keeper_mods: keeperMods.length ? keeperMods : undefined,
+          optional_mods: optionalMods.length ? optionalMods : undefined,
+          fractured_mod: strFlag(flags, "fractured-mod"),
+          open_prefixes: numFlag(flags, "open-prefixes"),
+          open_suffixes: numFlag(flags, "open-suffixes"),
+          open_affixes: numFlag(flags, "open-affixes"),
+          max_price: strFlag(flags, "max-price"),
+          sort: strFlag(flags, "sort"),
+          limit: numFlag(flags, "limit"),
+          execute: !boolFlag(flags, "no-execute"),
+          dataPath,
+        },
+        {
+          defaultLeague,
+          userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+        },
+      );
+      printOutput(out, asJson, [
+        `Trade2 Craft Snipe (${out.league}): ${out.trade_url}`,
+        ...out.items.map((row) => `  - ${row.item.price?.formatted ?? "unpriced"} | ${row.item.baseType || row.item.name} | ${row.validated_finish?.recommended_action ?? "verify with poe2_craft_next"}`),
+        ...out.warnings.map((w) => `[Warning] ${w}`),
+      ]);
+      return 0;
+    }
+    if (sub === "upgrade") {
+      const rawPob = strFlag(flags, "pob", "code", "file") ?? positionals[2] ?? "";
+      const slot = strFlag(flags, "slot") ?? positionals[3] ?? "";
+      if (!rawPob || !slot) throw new Error("Provide --pob <code|@file|url> and --slot <slot>");
+      const codeOrXml = /^https?:\/\//i.test(rawPob) ? (await fetchPobImportCode(rawPob)).code : readTextOrFile(rawPob);
+      const out = await findPobUpgrades(
+        {
+          code_or_xml: codeOrXml,
+          slot,
+          budget_div: numFlag(flags, "budget-div"),
+          max_price: strFlag(flags, "max-price"),
+          preset: strFlag(flags, "preset"),
+          league: defaultLeague,
+          sort: strFlag(flags, "sort"),
+          limit: numFlag(flags, "limit"),
+          execute: !boolFlag(flags, "no-execute"),
+        },
+        {
+          defaultLeague,
+          userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+        },
+      );
+      printOutput(out, asJson, [
+        `Trade2 Upgrade for ${out.slot} (${out.category}, ${out.league}): ${out.trade_url}`,
+        ...(out.live_url ? [`  Live: ${out.live_url}`] : []),
+        ...out.items.map((it) => `  - ${it.price?.formatted ?? "unpriced"} | ${it.name || it.baseType} | score=${it.weighted_score ?? "n/a"}`),
         ...out.warnings.map((w) => `[Warning] ${w}`),
       ]);
       return 0;

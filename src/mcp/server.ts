@@ -43,6 +43,13 @@ import { solveSpiritKnapsack } from "../pob/spirit.js";
 import { rankSupportGems } from "../pob/supports.js";
 import { compilePoe2Regex, type CompileRegexInput } from "../regex/compiler.js";
 import { searchTrade2, type Trade2LiveSearchParams } from "../trade/search.js";
+import {
+  findCraftingBases,
+  findCraftSnipes,
+  findPobUpgrades,
+  type FindCraftingBasesParams,
+  type FindCraftSnipesParams,
+} from "../trade/toolkit.js";
 import { buildTrade2ExchangeUrl, buildTrade2SearchUrl } from "../trade/url.js";
 import type { ModPoolSpec } from "../types.js";
 import {
@@ -59,7 +66,7 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.12"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.13"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -273,6 +280,8 @@ export const EXILE_MCP_TOOLS = [
         max_level_req: { type: "integer" },
         min_quality: { type: "integer" },
         min_sockets: { type: "integer" },
+        min_rune_sockets: { type: "integer", description: "Minimum empty/modifiable augmentable rune/soul-core sockets on gear (equipment_filters.rune_sockets)" },
+        min_total_augment_sockets: { type: "integer", description: "Minimum total augment sockets including socketed runes (equipment_filters.total_augment_sockets)" },
         min_dps: { type: "number" },
         min_pdps: { type: "number" },
         min_edps: { type: "number" },
@@ -280,10 +289,16 @@ export const EXILE_MCP_TOOLS = [
         min_evasion: { type: "number" },
         min_es: { type: "number" },
         min_spirit: { type: "number" },
+        min_block: { type: "number" },
+        min_ward: { type: "number" },
+        min_charm_slots: { type: "integer", description: "Minimum Charm Slots (uses Belt implicit implicit.stat_1416292992 on belt scope)" },
+        open_prefixes: { type: "integer", description: "Minimum empty Prefix slots (pseudo.pseudo_number_of_empty_prefix_mods)" },
+        open_suffixes: { type: "integer", description: "Minimum empty Suffix slots (pseudo.pseudo_number_of_empty_suffix_mods)" },
+        open_affixes: { type: "integer", description: "Minimum empty total Affix slots (pseudo.pseudo_number_of_empty_affix_mods)" },
         stats: {
           type: "array",
-          description: "AND stat filters; each entry accepts { text, min?, max? } (resolved to verified PoE2 Trade2 stat IDs) or { id, min?, max? } (raw explicit.stat_.../pseudo.pseudo_... ID).",
-          items: { type: "object", properties: { id: { type: "string" }, text: { type: "string" }, min: { type: "number" }, max: { type: "number" } } },
+          description: "AND stat filters; each entry accepts { text, min?, max?, fractured?, desecrated?, implicit? } or { id, min?, max? }.",
+          items: { type: "object", properties: { id: { type: "string" }, text: { type: "string" }, min: { type: "number" }, max: { type: "number" }, fractured: { type: "boolean" }, desecrated: { type: "boolean" }, implicit: { type: "boolean" } } },
         },
         any_stats: {
           type: "array",
@@ -293,30 +308,42 @@ export const EXILE_MCP_TOOLS = [
         min_any_match: { type: "integer" },
         weighted_stats: {
           type: "array",
-          description: "WEIGHTED SUM stat filters accepting { text|id, weight?, min?, max? }.",
+          description: "WEIGHTED SUM stat filters accepting { text|id, weight?, min?, max? } (placed at query.stats[0] for invariant statgroup.0 sorting).",
           items: { type: "object", properties: { id: { type: "string" }, text: { type: "string" }, weight: { type: "number" }, min: { type: "number" }, max: { type: "number" } } },
         },
         min_weighted_sum: { type: "number" },
+        weight_mode: { type: "string", enum: ["weight", "weight2"] },
         exclude_stats: {
           type: "array",
           description: "NOT/excluded stat filters accepting { text|id, min?, max? }.",
           items: { type: "object", properties: { id: { type: "string" }, text: { type: "string" }, min: { type: "number" }, max: { type: "number" } } },
         },
         corrupted: { type: "boolean" },
+        uncorrupted: { type: "boolean" },
+        twice_corrupted: { type: "boolean" },
         fractured: { type: "boolean" },
+        mirrored: { type: "boolean" },
+        non_mirrored: { type: "boolean" },
+        desecrated: { type: "boolean" },
+        sanctified: { type: "boolean" },
+        unrevealed: { type: "boolean" },
+        indexed: { type: "string" },
+        collapse: { type: "boolean" },
+        sale_type: { type: "string", enum: ["any", "priced_with_info", "unpriced"] },
         max_price: { type: "string" },
         status: { type: "string" },
         sort: {
           type: "string",
-          enum: ["price_asc", "price_desc", "dps_desc", "pdps_desc", "edps_desc", "es_desc", "evasion_desc", "armour_desc"],
+          enum: ["price_asc", "price_desc", "dps_desc", "pdps_desc", "edps_desc", "es_desc", "evasion_desc", "armour_desc", "weight_desc", "indexed_desc", "spirit_desc", "block_desc"],
         },
+        live: { type: "boolean", description: "Emit /live path URL via gzip+base64url for non-weighted queries" },
       },
     },
   },
   {
     name: "poe2_trade_search",
     description:
-      "Execute a live PoE2 Trade2 search against pathofexile.com/api/trade2 (reusing verified Trade2 stat resolution, polite rate-limit pacing, and a 60s TTL cache) and return live priced item listings plus the official Trade2 link.",
+      "Execute a live PoE2 Trade2 search against pathofexile.com/api/trade2 (reusing verified Trade2 stat resolution, unauthenticated weighted-sum local re-ranking fallback, polite rate-limit pacing, and a 60s TTL cache) and return live priced item listings plus trade_url and live_url.",
     inputSchema: {
       type: "object",
       properties: {
@@ -330,6 +357,8 @@ export const EXILE_MCP_TOOLS = [
         max_level_req: { type: "integer" },
         min_quality: { type: "integer" },
         min_sockets: { type: "integer" },
+        min_rune_sockets: { type: "integer" },
+        min_total_augment_sockets: { type: "integer" },
         min_dps: { type: "number" },
         min_pdps: { type: "number" },
         min_edps: { type: "number" },
@@ -337,10 +366,16 @@ export const EXILE_MCP_TOOLS = [
         min_evasion: { type: "number" },
         min_es: { type: "number" },
         min_spirit: { type: "number" },
+        min_block: { type: "number" },
+        min_ward: { type: "number" },
+        min_charm_slots: { type: "integer" },
+        open_prefixes: { type: "integer" },
+        open_suffixes: { type: "integer" },
+        open_affixes: { type: "integer" },
         stats: {
           type: "array",
-          description: "AND stat filters; each entry accepts { text, min?, max? } (resolved to verified PoE2 Trade2 stat IDs) or { id, min?, max? } (raw explicit.stat_.../pseudo.pseudo_... ID).",
-          items: { type: "object", properties: { id: { type: "string" }, text: { type: "string" }, min: { type: "number" }, max: { type: "number" } } },
+          description: "AND stat filters; each entry accepts { text, min?, max?, fractured?, desecrated?, implicit? } or { id, min?, max? }.",
+          items: { type: "object", properties: { id: { type: "string" }, text: { type: "string" }, min: { type: "number" }, max: { type: "number" }, fractured: { type: "boolean" }, desecrated: { type: "boolean" }, implicit: { type: "boolean" } } },
         },
         any_stats: {
           type: "array",
@@ -354,18 +389,29 @@ export const EXILE_MCP_TOOLS = [
           items: { type: "object", properties: { id: { type: "string" }, text: { type: "string" }, weight: { type: "number" }, min: { type: "number" }, max: { type: "number" } } },
         },
         min_weighted_sum: { type: "number" },
+        weight_mode: { type: "string", enum: ["weight", "weight2"] },
         exclude_stats: {
           type: "array",
           description: "NOT/excluded stat filters accepting { text|id, min?, max? }.",
           items: { type: "object", properties: { id: { type: "string" }, text: { type: "string" }, min: { type: "number" }, max: { type: "number" } } },
         },
         corrupted: { type: "boolean" },
+        uncorrupted: { type: "boolean" },
+        twice_corrupted: { type: "boolean" },
         fractured: { type: "boolean" },
+        mirrored: { type: "boolean" },
+        non_mirrored: { type: "boolean" },
+        desecrated: { type: "boolean" },
+        sanctified: { type: "boolean" },
+        unrevealed: { type: "boolean" },
+        indexed: { type: "string" },
+        collapse: { type: "boolean" },
+        sale_type: { type: "string", enum: ["any", "priced_with_info", "unpriced"] },
         max_price: { type: "string" },
         status: { type: "string", enum: ["securable", "available", "onlineleague", "online", "any"] },
         sort: {
           type: "string",
-          enum: ["price_asc", "price_desc", "dps_desc", "pdps_desc", "edps_desc", "es_desc", "evasion_desc", "armour_desc"],
+          enum: ["price_asc", "price_desc", "dps_desc", "pdps_desc", "edps_desc", "es_desc", "evasion_desc", "armour_desc", "weight_desc", "indexed_desc", "spirit_desc", "block_desc"],
           description: "Result sort order (default: price_asc).",
         },
         limit: {
@@ -375,6 +421,131 @@ export const EXILE_MCP_TOOLS = [
           description: "Number of top listings to fetch (default 5, max 10).",
         },
       },
+    },
+  },
+  {
+    name: "poe2_trade_bases",
+    description:
+      "Find PoE2 crafting bases with mod-pool T1/sweetspot ilvl derivation, Exceptional extra rune socket or >20% quality filters, fractured-mod base matching, and uncorrupted/non-mirrored/non-sanctified guards. Set execute=false for zero-API URL mode.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        league: { type: "string" },
+        base_type: { type: "string" },
+        category: { type: "string" },
+        slot: { type: "string", description: "Gear slot alias (e.g. Helmet, Body Armour, Bow, Quiver, Belt, Ring)" },
+        target_ilvl: { type: "integer" },
+        min_ilvl: { type: "integer" },
+        max_ilvl: { type: "integer" },
+        target_mods: { type: "array", items: { type: "string" }, description: "Target mods used to derive T1 ilvl floor or sweetspot when target_ilvl is omitted" },
+        use_sweetspot: { type: "boolean", description: "Derive dilution-minimizing ilvl via computeIlvlSweetspot" },
+        exceptional: { type: "boolean", description: "Filter for Exceptional bases via extra rune sockets or >20% quality" },
+        exceptional_mode: { type: "string", enum: ["sockets", "quality"] },
+        rarity: { type: "string", enum: ["nonunique", "normal", "magic", "rare"] },
+        fractured_mod: { type: "string", description: "Specific fractured mod to require (auto-rewritten to fractured.stat_...)" },
+        uncorrupted: { type: "boolean" },
+        non_mirrored: { type: "boolean" },
+        sanctified: { type: "boolean" },
+        min_quality: { type: "integer" },
+        min_rune_sockets: { type: "integer" },
+        min_charm_slots: { type: "integer" },
+        min_armour: { type: "number" },
+        min_evasion: { type: "number" },
+        min_es: { type: "number" },
+        max_price: { type: "string" },
+        indexed: { type: "string" },
+        status: { type: "string", enum: ["securable", "available", "onlineleague", "online", "any"] },
+        sort: { type: "string", enum: ["price_asc", "price_desc", "es_desc", "evasion_desc", "armour_desc", "indexed_desc"] },
+        limit: { type: "integer", minimum: 1, maximum: 10 },
+        execute: { type: "boolean", description: "Set false to return URL/query offline without calling Trade2 API (default true)" },
+        live: { type: "boolean" },
+      },
+    },
+  },
+  {
+    name: "poe2_trade_craft_snipe",
+    description:
+      "Find 'finish-me' rare craft snipes with keeper mods, guaranteed open prefix/suffix/affix slots, optional fractured/desecrated filters, and rules-engine-validated mid-craft finish hints. Set execute=false for zero-API URL mode.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        league: { type: "string" },
+        base_type: { type: "string" },
+        category: { type: "string" },
+        slot: { type: "string" },
+        rarity: { type: "string", enum: ["rare", "magic", "nonunique"] },
+        min_ilvl: { type: "integer" },
+        keeper_mods: {
+          type: "array",
+          description: "Required keeper mods ({ text|id, min?, max?, fractured? } or string)",
+          items: { type: "object", properties: { id: { type: "string" }, text: { type: "string" }, min: { type: "number" }, max: { type: "number" }, fractured: { type: "boolean" } } },
+        },
+        optional_mods: {
+          type: "array",
+          items: { type: "object", properties: { id: { type: "string" }, text: { type: "string" }, min: { type: "number" }, max: { type: "number" } } },
+        },
+        min_optional_match: { type: "integer" },
+        fractured_mod: { type: "string" },
+        open_prefixes: { type: "integer" },
+        open_suffixes: { type: "integer" },
+        open_affixes: { type: "integer" },
+        fractured: { type: "boolean" },
+        desecrated: { type: "boolean" },
+        unrevealed: { type: "boolean" },
+        uncorrupted: { type: "boolean" },
+        non_mirrored: { type: "boolean" },
+        sanctified: { type: "boolean" },
+        exclude_mods: {
+          type: "array",
+          items: { type: "object", properties: { id: { type: "string" }, text: { type: "string" }, min: { type: "number" }, max: { type: "number" } } },
+        },
+        min_dps: { type: "number" },
+        min_pdps: { type: "number" },
+        min_es: { type: "number" },
+        min_spirit: { type: "number" },
+        min_rune_sockets: { type: "integer" },
+        max_price: { type: "string" },
+        indexed: { type: "string" },
+        status: { type: "string", enum: ["securable", "available", "onlineleague", "online", "any"] },
+        sort: { type: "string", enum: ["price_asc", "price_desc", "dps_desc", "pdps_desc", "es_desc", "spirit_desc", "indexed_desc"] },
+        limit: { type: "integer", minimum: 1, maximum: 10 },
+        execute: { type: "boolean", description: "Set false to return URL/query offline without calling Trade2 API (default true)" },
+        live: { type: "boolean" },
+      },
+    },
+  },
+  {
+    name: "poe2_trade_upgrade",
+    description:
+      "PoB2-aware slot upgrade finder: detects Subterfuge Mask (node 55193), CI, and Kalandra's Touch, computes post-removal resist/attribute/spirit deficits and slot baseline floors, builds a T1-normalized weighted Trade2 search, and returns scored listings + trade_url + full_weighted_trade_url + live_url. Set execute=false for zero-API URL mode.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path" },
+        code_or_url: { type: "string", description: "Alias for code_or_xml" },
+        pob_code: { type: "string", description: "Alias for code_or_xml" },
+        pob_file: { type: "string", description: "Alias for code_or_xml" },
+        slot: {
+          type: "string",
+          description: "Target equipment slot (Helmet, Body Armour, Gloves, Boots, Amulet, Ring 1, Ring 2, Belt, Weapon 1, Weapon 2, Jewel)",
+        },
+        budget_div: { type: "number", description: "Max budget in div (e.g. 5)" },
+        max_price: { type: "string", description: "Explicit max price string (e.g. '5 div', '150 ex')" },
+        preset: {
+          type: "string",
+          enum: ["bow", "quiver", "subterfuge_helm", "spirit_hybrid_chest", "attack_ring", "amulet", "charm_belt", "jewel"],
+        },
+        league: { type: "string" },
+        include_resists: { type: "boolean" },
+        include_attributes: { type: "boolean" },
+        preserve_baseline: { type: "boolean" },
+        status: { type: "string", enum: ["securable", "available", "onlineleague", "online", "any"] },
+        sort: { type: "string", enum: ["weight_desc", "price_asc", "es_desc", "dps_desc", "spirit_desc", "indexed_desc"] },
+        limit: { type: "integer", minimum: 1, maximum: 10 },
+        execute: { type: "boolean", description: "Set false to return URL/query offline without calling Trade2 API (default true)" },
+        live: { type: "boolean" },
+      },
+      required: ["slot"],
     },
   },
   {
@@ -1244,6 +1415,53 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               defaultLeague,
               userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
             });
+            return { jsonrpc: "2.0", id, result: textResult(out, patch) };
+          }
+          case "poe2_trade_bases": {
+            const out = await findCraftingBases(
+              { ...(args as FindCraftingBasesParams), dataPath: opts.dataPath },
+              {
+                defaultLeague,
+                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+              },
+            );
+            return { jsonrpc: "2.0", id, result: textResult(out, patch) };
+          }
+          case "poe2_trade_craft_snipe": {
+            const out = await findCraftSnipes(
+              { ...(args as FindCraftSnipesParams), dataPath: opts.dataPath },
+              {
+                defaultLeague,
+                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+              },
+            );
+            return { jsonrpc: "2.0", id, result: textResult(out, patch) };
+          }
+          case "poe2_trade_upgrade": {
+            const rawInput = String(args.code_or_xml ?? args.code_or_url ?? args.pob_code ?? args.pob_file ?? "");
+            const resolved = await resolvePobInput(rawInput);
+            const out = await findPobUpgrades(
+              {
+                code_or_xml: resolved,
+                slot: String(args.slot ?? ""),
+                budget_div: typeof args.budget_div === "number" ? args.budget_div : undefined,
+                max_price: typeof args.max_price === "string" ? args.max_price : undefined,
+                preset: typeof args.preset === "string" ? args.preset : undefined,
+                league: typeof args.league === "string" ? args.league : undefined,
+                include_resists: typeof args.include_resists === "boolean" ? args.include_resists : undefined,
+                include_attributes: typeof args.include_attributes === "boolean" ? args.include_attributes : undefined,
+                preserve_baseline: typeof args.preserve_baseline === "boolean" ? args.preserve_baseline : undefined,
+                status: typeof args.status === "string" ? (args.status as never) : undefined,
+                sort: typeof args.sort === "string" ? args.sort : undefined,
+                limit: typeof args.limit === "number" ? args.limit : undefined,
+                execute: typeof args.execute === "boolean" ? args.execute : undefined,
+                live: typeof args.live === "boolean" ? args.live : undefined,
+              },
+              {
+                defaultLeague,
+                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+              },
+            );
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
           case "poe2_trade_exchange": {

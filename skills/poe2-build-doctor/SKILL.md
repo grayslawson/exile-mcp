@@ -16,13 +16,14 @@ Use `exile-mcp` MCP tools to turn raw PoB2 exports or `pobb.in` URLs into honest
 
 2. **Legal Support Gems & Spirit Optimization**:
    - Call `poe2_pob_supports` to check per-skill/same-family support uniqueness and PoE2's **1-copy-per-character Lineage Support** cap (standard tiered supports can be reused across different skills on any class in 1.0) and rank legal Tier 1–5 and Lineage upgrades.
+   - **Removed 1.0.0 Support Gems & PoB2 `Data/Gems.lua` Guardrail**: **NEVER** trust PoB2's local `Data/Gems.lua` to verify whether a gem exists in-game (PoB2 keeps removed/legacy gems in `Data/Gems.lua` for old-build backwards compatibility). **ALWAYS** verify support gems against `exile-mcp`'s `poe2_pob_supports` / `POE2_REMOVED_SUPPORTS_1_0` / `POE2_SUPPORT_CATALOG` before recommending any support gem — e.g. `Cold Penetration`, `Fire Penetration`, and `Lightning Penetration` were unified into **`Elemental Penetration`**, **`Glaciation`** was replaced by **`Freeze`**, and **`Volatility`** was removed.
    - Call `poe2_pob_spirit` — pass `code_or_xml` (or `code_or_url`) directly for build-aware Spirit solving alongside `max_spirit` and `objective` (`balanced`, `dps`, or `ehp`) to identify optimal reservations and the exact `+N` Spirit needed for the next breakpoint.
 
 3. **Resistance/Attribute Gaps & Upgrade Roadmap**:
    - Call `poe2_pob_fix_gaps` to solve elemental (75% cap), Chaos resistance, and Str/Dex/Int deficits with minimal armour sockets using PoE2 Runes and Soul Cores.
    - Call `poe2_pob_roadmap` to compute Pareto-optimal multi-slot upgrades across 4 tiers (`0.5 div`, `2 div`, `10 div`, `50+ div`).
    - Call `poe2_pob_compare` when comparing a current setup against a target setup (including Gold respec cost).
-   - Call `poe2_trade_url` to attach live Trade2 search URLs for recommended gear upgrades.
+   - Call `poe2_trade_upgrade` for PoB2-aware live slot upgrade searches (detects Subterfuge Mask, CI, and Kalandra's Touch, computes post-removal deficits, and returns scored listings + `trade_url` + `full_weighted_trade_url` + `live_url`), or `poe2_trade_url` for custom Trade2 search links.
 
 ## PoE2 1.0.0 Build & Defence Guardrails
 
