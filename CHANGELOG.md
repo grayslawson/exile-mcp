@@ -3,6 +3,15 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.12](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.12) (2026-12-13)
+
+### Live PoE2 Trade2 Search Execution (`poe2_trade_search`)
+
+- **New MCP Tool #32 & CLI (`poe2_trade_search` / `exile-mcp trade search`)**: Executes live `POST https://www.pathofexile.com/api/trade2/search/poe2/{league}` + `GET https://www.pathofexile.com/api/trade2/fetch/{ids}?query={id}` queries with a compliant `User-Agent`, reusing `poe2_trade_url`'s verified PoE2 Trade2 stat resolver and query builder.
+- **Sorting, Level Requirement & Batch Limit**: Adds `sort` (`price_asc` default, `price_desc`, `dps_desc`, `pdps_desc`, `edps_desc`, `es_desc`, `evasion_desc`, `armour_desc`), `max_level_req` (`req_filters.filters.lvl.max`), and `limit` (default `5`, max `10` matching Trade2's fetch batch limit).
+- **GGG Rate-Limit & Cache Protection**: Respects `X-Rate-Limit-Ip-State` and `Retry-After` headers with polite pacing and bounded retries (never hangs on long cooldowns), plus a 60s in-memory TTL cache to avoid duplicate hits.
+- **PoE2 1.0 Item Normalization**: Safely parses both string mods and PoE2 1.0 object mods (stripping `[Tag|Text]` markup and routing `fractured`/`desecrated` flags cleanly) into structured `items[]` alongside `total`, `trade_url`, `resolved_stats`, `unresolved_stats`, `warnings`, and `provenance`.
+
 ## [0.1.0-alpha.11](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.11) (2026-12-12)
 
 ### Fix PoE2 1.0 Support Gem Legality Rules ([#2](https://github.com/grayslawson/exile-mcp/issues/2))

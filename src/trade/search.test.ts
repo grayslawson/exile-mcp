@@ -1,0 +1,509 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createExileMcpMcpHandler, EXILE_MCP_VERSION } from "../mcp/server.js";
+import { checkPoe2Copy } from "../knowledge/glossary.js";
+import {
+  clearTrade2SearchCache,
+  normalizeTrade2Item,
+  resetTrade2RateLimitState,
+  searchTrade2,
+} from "./search.js";
+import { buildTrade2SearchUrl, resolveTrade2Sort } from "./url.js";
+
+afterEach(() => {
+  clearTrade2SearchCache();
+  resetTrade2RateLimitState();
+  vi.unstubAllGlobals();
+});
+
+describe("trade/search live Trade2 search execution", () => {
+  it("maps all supported sort options and max_level_req cleanly via the shared query builder", () => {
+    expect(resolveTrade2Sort(undefined).sortObj).toEqual({ price: "asc" });
+    expect(resolveTrade2Sort("price_asc").sortObj).toEqual({ price: "asc" });
+    expect(resolveTrade2Sort("price_desc").sortObj).toEqual({ price: "desc" });
+    expect(resolveTrade2Sort("dps_desc").sortObj).toEqual({ dps: "desc" });
+    expect(resolveTrade2Sort("pdps_desc").sortObj).toEqual({ pdps: "desc" });
+    expect(resolveTrade2Sort("edps_desc").sortObj).toEqual({ edps: "desc" });
+    expect(resolveTrade2Sort("es_desc").sortObj).toEqual({ es: "desc" });
+    expect(resolveTrade2Sort("evasion_desc").sortObj).toEqual({ ev: "desc" });
+    expect(resolveTrade2Sort("armour_desc").sortObj).toEqual({ ar: "desc" });
+
+    const invalid = resolveTrade2Sort("unknown_sort");
+    expect(invalid.option).toBe("price_asc");
+    expect(invalid.sortObj).toEqual({ price: "asc" });
+    expect(invalid.warning).toContain("Unrecognized sort");
+
+    const built = buildTrade2SearchUrl({
+      category: "armour.chest",
+      min_es: 500,
+      max_level_req: 72,
+      sort: "es_desc",
+      stats: [{ text: "+# to Spirit", min: 40 }],
+    });
+    const payload = built.query as {
+      query: {
+        filters: {
+          req_filters?: { filters?: { lvl?: { max?: number } } };
+          equipment_filters?: { filters?: { es?: { min?: number } } };
+        };
+        stats: Array<{ filters: Array<{ id: string; value?: { min?: number } }> }>;
+      };
+      sort: Record<string, string>;
+    };
+    expect(payload.query.filters.req_filters?.filters?.lvl).toEqual({ max: 72 });
+    expect(payload.query.filters.equipment_filters?.filters?.es).toEqual({ min: 500 });
+    expect(payload.query.stats[0]?.filters[0]).toEqual({ id: "explicit.stat_3981240776", value: { min: 40 } });
+    expect(payload.sort).toEqual({ es: "desc" });
+  });
+
+  it("executes two-step search + fetch, reuses query builder, respects limit, and normalizes PoE2 object & string mods", async () => {
+    const calls: Array<{ url: string; method: string; userAgent: string | null; body?: unknown }> = [];
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const headers = new Headers(init?.headers);
+      calls.push({
+        url,
+        method: init?.method ?? "GET",
+        userAgent: headers.get("user-agent"),
+        body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+      });
+
+      if (url.includes("/api/trade2/search/poe2/")) {
+        return new Response(
+          JSON.stringify({
+            id: "Q123abc",
+            total: 42,
+            result: ["id1", "id2", "id3", "id4", "id5", "id6", "id7", "id8", "id9", "id10", "id11", "id12"],
+          }),
+          {
+            status: 200,
+            headers: {
+              "content-type": "application/json",
+              "x-rate-limit-policy": "trade-search-request-limit",
+              "x-rate-limit-ip": "5:10:60",
+              "x-rate-limit-ip-state": "1:10:0",
+            },
+          },
+        );
+      }
+
+      if (url.includes("/api/trade2/fetch/")) {
+        return new Response(
+          JSON.stringify({
+            result: [
+              {
+                id: "id1",
+                listing: {
+                  indexed: "2026-12-13T12:00:00Z",
+                  price: { type: "~b/o", amount: 5, currency: "divine" },
+                  account: { name: "ExileSeller#1234" },
+                },
+                item: {
+                  name: "Doom Stinger",
+                  baseType: "Warmonger Bow",
+                  ilvl: 82,
+                  corrupted: false,
+                  sockets: [{ group: 0 }, { group: 1 }],
+                  properties: [{ name: "[Quality]", values: [["+20%", 1]], type: 6 }],
+                  requirements: [{ name: "Level", values: [["78", 0]], type: 62 }],
+                  implicitMods: [{ description: "[Repeat|Repeatable] [Attack|Attacks] fire an arrow", domain: "implicit" }],
+                  fracturedMods: ["+140% increased Physical Damage"],
+                  explicitMods: [
+                    { description: "Adds 20 to 35 [Fire|Fire] Damage", domain: "explicit" },
+                    { description: "Adds 15 to 28 [Physical|Physical] Damage", domain: "desecrated", flags: { desecrated: true } },
+                    "+26% to [Chaos|Chaos] Resistance",
+                  ],
+                  desecratedMods: ["12% increased Attack Speed"],
+                  extended: { dps: 612.4, pdps: 498.1, edps: 114.3 },
+                },
+              },
+              {
+                id: "id2",
+                listing: {
+                  indexed: "2026-12-13T11:30:00Z",
+                  price: { type: "~price", amount: 180, currency: "exalted" },
+                  account: { name: "ArmourCraft#9999" },
+                },
+                item: {
+                  name: "",
+                  typeLine: "Vile Robe",
+                  baseType: "Vile Robe",
+                  ilvl: 84,
+                  corrupted: true,
+                  sockets: [],
+                  properties: [
+                    { name: "Quality", values: [["+15%", 1]], type: 6 },
+                    { name: "Energy Shield", values: [["640", 1]], type: 18 },
+                  ],
+                  requirements: [{ name: "Level", values: [["70", 0]], type: 62 }],
+                  implicitMods: [],
+                  fracturedMods: [{ description: "+110 to maximum [EnergyShield|Energy Shield]", domain: "fractured" }],
+                  explicitMods: ["+45% to Fire Resistance"],
+                },
+              },
+            ],
+          }),
+          {
+            status: 200,
+            headers: {
+              "content-type": "application/json",
+              "x-rate-limit-policy": "trade-fetch-request-limit",
+              "x-rate-limit-ip": "12:4:10",
+              "x-rate-limit-ip-state": "1:4:0",
+            },
+          },
+        );
+      }
+
+      return new Response("Not Found", { status: 404 });
+    };
+
+    const res = await searchTrade2(
+      {
+        league: "conquerors",
+        category: "weapon.bow",
+        min_dps: 500,
+        max_level_req: 80,
+        max_price: "10 div",
+        status: "available",
+        sort: "dps_desc",
+        limit: 25, // should clamp to 10 with warning
+        stats: [{ text: "#% increased Attack Speed", min: 15 }],
+      },
+      { fetchImpl: mockFetch },
+    );
+
+    expect(calls).toHaveLength(2);
+    expect(calls[0]!.url).toBe("https://www.pathofexile.com/api/trade2/search/poe2/Conquerors%20of%20Wraeclast");
+    expect(calls[0]!.method).toBe("POST");
+    expect(calls[0]!.userAgent).toMatch(/^exile-mcp\//);
+
+    const sentBody = calls[0]!.body as {
+      query: {
+        status: { option: string };
+        stats: Array<{ filters: Array<{ id: string; value?: { min?: number } }> }>;
+        filters: {
+          req_filters?: { filters?: { lvl?: { max?: number } } };
+          equipment_filters?: { filters?: { dps?: { min?: number } } };
+          trade_filters?: { filters?: { price?: { max?: number; option?: string } } };
+        };
+      };
+      sort: Record<string, string>;
+    };
+    expect(sentBody.query.status.option).toBe("available");
+    expect(sentBody.query.stats[0]?.filters[0]).toEqual({ id: "explicit.stat_210067635", value: { min: 15 } });
+    expect(sentBody.query.filters.req_filters?.filters?.lvl?.max).toBe(80);
+    expect(sentBody.query.filters.equipment_filters?.filters?.dps?.min).toBe(500);
+    expect(sentBody.query.filters.trade_filters?.filters?.price).toEqual({ max: 10, option: "divine" });
+    expect(sentBody.sort).toEqual({ dps: "desc" });
+
+    // Fetch batch capped at 10 IDs
+    expect(calls[1]!.url).toBe(
+      "https://www.pathofexile.com/api/trade2/fetch/id1,id2,id3,id4,id5,id6,id7,id8,id9,id10?query=Q123abc",
+    );
+    expect(calls[1]!.method).toBe("GET");
+
+    expect(res.total).toBe(42);
+    expect(res.league).toBe("Conquerors of Wraeclast");
+    expect(res.sort).toBe("dps_desc");
+    expect(res.trade_url).toBe("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/Q123abc");
+    expect(res.resolved_stats).toHaveLength(1);
+    expect(res.unresolved_stats).toEqual([]);
+    expect(res.warnings.some((w) => /capped at 10/i.test(w))).toBe(true);
+    expect(res.provenance).toMatchObject({
+      engine: "exile-mcp",
+      source: "pathofexile.com/api/trade2",
+      league: "Conquerors of Wraeclast",
+      cached: false,
+    });
+
+    expect(res.items).toHaveLength(2);
+    expect(res.items[0]).toEqual({
+      id: "id1",
+      price: { amount: 5, currency: "divine", type: "~b/o", formatted: "5 div" },
+      name: "Doom Stinger",
+      baseType: "Warmonger Bow",
+      ilvl: 82,
+      levelReq: 78,
+      dps: 612.4,
+      pdps: 498.1,
+      edps: 114.3,
+      es: null,
+      evasion: null,
+      armour: null,
+      sockets: 2,
+      quality: 20,
+      corrupted: false,
+      implicits: ["Repeatable Attacks fire an arrow"],
+      fracturedMods: ["+140% increased Physical Damage"],
+      explicitMods: ["Adds 20 to 35 Fire Damage", "+26% to Chaos Resistance"],
+      desecratedMods: ["12% increased Attack Speed", "Adds 15 to 28 Physical Damage"],
+      indexed: "2026-12-13T12:00:00Z",
+      account: "ExileSeller#1234",
+    });
+
+    expect(res.items[1]).toMatchObject({
+      name: "Vile Robe",
+      baseType: "Vile Robe",
+      es: 640,
+      quality: 15,
+      corrupted: true,
+      price: { amount: 180, currency: "exalted", type: "~price", formatted: "180 ex" },
+      fracturedMods: ["+110 to maximum Energy Shield"],
+      explicitMods: ["+45% to Fire Resistance"],
+    });
+  });
+
+  it("returns empty items immediately without calling /fetch when search yields 0 results", async () => {
+    const urls: string[] = [];
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      urls.push(url);
+      return new Response(JSON.stringify({ id: "EMPTY99", total: 0, result: [] }), { status: 200 });
+    };
+
+    const res = await searchTrade2({ base_type: "Mirror Ring" }, { fetchImpl: mockFetch });
+    expect(urls).toHaveLength(1);
+    expect(res.total).toBe(0);
+    expect(res.items).toEqual([]);
+    expect(res.trade_url).toBe("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/EMPTY99");
+  });
+
+  it("handles HTTP 429 rate limits with bounded Retry-After sleep and fails cleanly if exhausted or over cap", async () => {
+    const slept: number[] = [];
+    let attempt = 0;
+
+    const retrySucceedFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/search/")) {
+        attempt++;
+        if (attempt === 1) {
+          return new Response(JSON.stringify({ error: { code: 3, message: "Rate limit exceeded" } }), {
+            status: 429,
+            headers: {
+              "retry-after": "2",
+              "x-rate-limit-policy": "trade-search-request-limit",
+              "x-rate-limit-ip": "5:10:60",
+              "x-rate-limit-ip-state": "5:10:2",
+            },
+          });
+        }
+        return new Response(JSON.stringify({ id: "OK429", total: 1, result: ["x1"] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          result: [{ id: "x1", listing: { price: { amount: 10, currency: "exalted" } }, item: { baseType: "Gold Ring" } }],
+        }),
+        { status: 200 },
+      );
+    };
+
+    const okRes = await searchTrade2(
+      { base_type: "Gold Ring" },
+      {
+        fetchImpl: retrySucceedFetch,
+        sleepImpl: async (ms) => {
+          slept.push(ms);
+        },
+      },
+    );
+    expect(attempt).toBe(2);
+    expect(slept).toEqual([2000]);
+    expect(okRes.items).toHaveLength(1);
+
+    // Huge Retry-After (> maxWaitMs) fails immediately without sleeping or hanging
+    clearTrade2SearchCache();
+    resetTrade2RateLimitState();
+    const hugeSlept: number[] = [];
+    const huge429Fetch: typeof fetch = async () =>
+      new Response(JSON.stringify({ error: { message: "Rate limit" } }), {
+        status: 429,
+        headers: { "retry-after": "120" },
+      });
+
+    await expect(
+      searchTrade2(
+        { base_type: "Gold Ring" },
+        {
+          fetchImpl: huge429Fetch,
+          maxWaitMs: 10_000,
+          sleepImpl: async (ms) => {
+            hugeSlept.push(ms);
+          },
+        },
+      ),
+    ).rejects.toThrow(/rate limit exceeded.*120s/i);
+    expect(hugeSlept).toEqual([]);
+  });
+
+  it("paces politely when X-Rate-Limit-Ip-State reaches bucket ceiling and uses 60s TTL cache", async () => {
+    let fetchCount = 0;
+    let fakeNow = 1_700_000_000_000;
+    const slept: number[] = [];
+
+    const mockFetch: typeof fetch = async (input) => {
+      fetchCount++;
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/search/")) {
+        return new Response(JSON.stringify({ id: `S${fetchCount}`, total: 0, result: [] }), {
+          status: 200,
+          headers: {
+            "x-rate-limit-policy": "trade-search-request-limit",
+            "x-rate-limit-ip": "5:10:60",
+            "x-rate-limit-ip-state": "5:10:0", // at ceiling
+          },
+        });
+      }
+      return new Response(JSON.stringify({ result: [] }), { status: 200 });
+    };
+
+    const first = await searchTrade2(
+      { base_type: "Sapphire Ring" },
+      {
+        fetchImpl: mockFetch,
+        nowImpl: () => fakeNow,
+        sleepImpl: async (ms) => {
+          slept.push(ms);
+          fakeNow += ms;
+        },
+      },
+    );
+    expect(fetchCount).toBe(1);
+    expect(first.provenance.cached).toBe(false);
+
+    // Same query within 60s hits cache (0 extra fetch, 0 sleep)
+    fakeNow += 5_000;
+    const cached = await searchTrade2(
+      { base_type: "Sapphire Ring" },
+      {
+        fetchImpl: mockFetch,
+        nowImpl: () => fakeNow,
+        sleepImpl: async (ms) => {
+          slept.push(ms);
+          fakeNow += ms;
+        },
+      },
+    );
+    expect(fetchCount).toBe(1);
+    expect(cached.provenance.cached).toBe(true);
+
+    // Different query immediately after ceiling sees polite wait from X-Rate-Limit-Ip-State (10s window - 5s elapsed = 5s)
+    const secondQuery = await searchTrade2(
+      { base_type: "Ruby Ring" },
+      {
+        fetchImpl: mockFetch,
+        nowImpl: () => fakeNow,
+        sleepImpl: async (ms) => {
+          slept.push(ms);
+          fakeNow += ms;
+        },
+      },
+    );
+    expect(fetchCount).toBe(2);
+    expect(slept).toEqual([5000]);
+    expect(secondQuery.provenance.cached).toBe(false);
+
+    // After >60s cache expires and refetches
+    fakeNow += 65_000;
+    await searchTrade2(
+      { base_type: "Sapphire Ring" },
+      {
+        fetchImpl: mockFetch,
+        nowImpl: () => fakeNow,
+        sleepImpl: async (ms) => {
+          slept.push(ms);
+          fakeNow += ms;
+        },
+      },
+    );
+    expect(fetchCount).toBe(3);
+  });
+
+  it("handles malformed or string-only mod arrays safely in normalizeTrade2Item", () => {
+    const normalized = normalizeTrade2Item({
+      id: "abc",
+      listing: {},
+      item: {
+        name: "Test",
+        baseType: "Ruby Ring",
+        implicitMods: ["+25% to Fire Resistance"],
+        fracturedMods: ["+85 to maximum Life"],
+        explicitMods: ["+40% to Cold Resistance"],
+        desecratedMods: ["+18% to Chaos Resistance"],
+      },
+    });
+    expect(normalized).toMatchObject({
+      id: "abc",
+      price: null,
+      implicits: ["+25% to Fire Resistance"],
+      fracturedMods: ["+85 to maximum Life"],
+      explicitMods: ["+40% to Cold Resistance"],
+      desecratedMods: ["+18% to Chaos Resistance"],
+      sockets: 0,
+      quality: 0,
+      corrupted: false,
+    });
+  });
+
+  it("executes poe2_trade_search through the MCP JSON-RPC handler with provenance", async () => {
+    vi.stubGlobal("fetch", (async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/search/")) {
+        return new Response(JSON.stringify({ id: "MCP1", total: 1, result: ["itemA"] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          result: [
+            {
+              id: "itemA",
+              listing: { indexed: "2026-12-13T10:00:00Z", price: { amount: 2, currency: "divine" }, account: { name: "Mcp#1" } },
+              item: {
+                name: "Soul Band",
+                baseType: "Breach Ring",
+                ilvl: 82,
+                explicitMods: ["+88 to maximum Life"],
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    }) as typeof fetch);
+
+    const handle = createExileMcpMcpHandler();
+    const res = await handle({
+      jsonrpc: "2.0",
+      id: 77,
+      method: "tools/call",
+      params: {
+        name: "poe2_trade_search",
+        arguments: {
+          base_type: "Breach Ring",
+          min_ilvl: 82,
+          sort: "price_asc",
+          limit: 5,
+        },
+      },
+    });
+
+    expect(res?.error).toBeUndefined();
+    const sc = (res?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(sc.total).toBe(1);
+    expect(sc.trade_url).toBe("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/MCP1");
+    expect((sc.items as Array<{ baseType: string }>)[0]?.baseType).toBe("Breach Ring");
+    expect(sc.provenance).toEqual({
+      engine: "exile-mcp",
+      version: EXILE_MCP_VERSION,
+      patch: "1.0.0",
+      verifiedByRulesEngine: true,
+    });
+
+    // Ensure tool description passes player-natural glossary check
+    const list = await handle({ jsonrpc: "2.0", id: 78, method: "tools/list" });
+    const tool = (list?.result as { tools: Array<{ name: string; description: string }> }).tools.find(
+      (t) => t.name === "poe2_trade_search",
+    );
+    expect(tool).toBeDefined();
+    expect(checkPoe2Copy(tool!.description)).toEqual({ ok: true, issues: [] });
+  });
+});

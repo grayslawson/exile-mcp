@@ -18,6 +18,16 @@ export interface Trade2StatFilterInput {
   value?: { min?: number; max?: number; weight?: number };
 }
 
+export type Trade2SortOption =
+  | "price_asc"
+  | "price_desc"
+  | "dps_desc"
+  | "pdps_desc"
+  | "edps_desc"
+  | "es_desc"
+  | "evasion_desc"
+  | "armour_desc";
+
 export interface Trade2SearchParams {
   league?: string;
   base_type?: string;
@@ -26,6 +36,7 @@ export interface Trade2SearchParams {
   rarity?: "normal" | "magic" | "rare" | "unique" | "nonunique";
   min_ilvl?: number;
   max_ilvl?: number;
+  max_level_req?: number;
   min_quality?: number;
   min_sockets?: number;
   min_dps?: number;
@@ -45,6 +56,7 @@ export interface Trade2SearchParams {
   fractured?: boolean;
   max_price?: string | { amount: number; currency: string };
   status?: "securable" | "available" | "onlineleague" | "online" | "any";
+  sort?: Trade2SortOption | string;
 }
 
 export interface ResolvedTrade2Stat {
@@ -1727,6 +1739,60 @@ function describeProvisional100Trade2Stat(raw: string): string | null {
   return null;
 }
 
+const TRADE2_SORT_ALIASES: Record<string, { option: Trade2SortOption; sortObj: Record<string, "asc" | "desc"> }> = {
+  price_asc: { option: "price_asc", sortObj: { price: "asc" } },
+  "price:asc": { option: "price_asc", sortObj: { price: "asc" } },
+  price: { option: "price_asc", sortObj: { price: "asc" } },
+  price_desc: { option: "price_desc", sortObj: { price: "desc" } },
+  "price:desc": { option: "price_desc", sortObj: { price: "desc" } },
+  dps_desc: { option: "dps_desc", sortObj: { dps: "desc" } },
+  "dps:desc": { option: "dps_desc", sortObj: { dps: "desc" } },
+  dps: { option: "dps_desc", sortObj: { dps: "desc" } },
+  pdps_desc: { option: "pdps_desc", sortObj: { pdps: "desc" } },
+  "pdps:desc": { option: "pdps_desc", sortObj: { pdps: "desc" } },
+  pdps: { option: "pdps_desc", sortObj: { pdps: "desc" } },
+  edps_desc: { option: "edps_desc", sortObj: { edps: "desc" } },
+  "edps:desc": { option: "edps_desc", sortObj: { edps: "desc" } },
+  edps: { option: "edps_desc", sortObj: { edps: "desc" } },
+  es_desc: { option: "es_desc", sortObj: { es: "desc" } },
+  "es:desc": { option: "es_desc", sortObj: { es: "desc" } },
+  es: { option: "es_desc", sortObj: { es: "desc" } },
+  evasion_desc: { option: "evasion_desc", sortObj: { ev: "desc" } },
+  "evasion:desc": { option: "evasion_desc", sortObj: { ev: "desc" } },
+  ev_desc: { option: "evasion_desc", sortObj: { ev: "desc" } },
+  "ev:desc": { option: "evasion_desc", sortObj: { ev: "desc" } },
+  evasion: { option: "evasion_desc", sortObj: { ev: "desc" } },
+  ev: { option: "evasion_desc", sortObj: { ev: "desc" } },
+  armour_desc: { option: "armour_desc", sortObj: { ar: "desc" } },
+  "armour:desc": { option: "armour_desc", sortObj: { ar: "desc" } },
+  armor_desc: { option: "armour_desc", sortObj: { ar: "desc" } },
+  ar_desc: { option: "armour_desc", sortObj: { ar: "desc" } },
+  "ar:desc": { option: "armour_desc", sortObj: { ar: "desc" } },
+  armour: { option: "armour_desc", sortObj: { ar: "desc" } },
+  armor: { option: "armour_desc", sortObj: { ar: "desc" } },
+  ar: { option: "armour_desc", sortObj: { ar: "desc" } },
+};
+
+export function resolveTrade2Sort(raw?: string): {
+  option: Trade2SortOption;
+  sortObj: Record<string, "asc" | "desc">;
+  warning?: string;
+} {
+  if (!raw || !raw.trim()) {
+    return { option: "price_asc", sortObj: { price: "asc" } };
+  }
+  const key = raw.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  const matched = TRADE2_SORT_ALIASES[key];
+  if (matched) {
+    return { option: matched.option, sortObj: { ...matched.sortObj } };
+  }
+  return {
+    option: "price_asc",
+    sortObj: { price: "asc" },
+    warning: `Unrecognized sort "${raw}"; defaulted to "price_asc". Supported: price_asc, price_desc, dps_desc, pdps_desc, edps_desc, es_desc, evasion_desc, armour_desc.`,
+  };
+}
+
 export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?: string): Trade2LinkResult {
   const league = resolveTradeLeague(params.league, defaultLeague);
   const statGroups: Array<Record<string, unknown>> = [];
@@ -1906,6 +1972,11 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
   }
   if (Object.keys(miscFilters).length) filters.misc_filters = { filters: miscFilters };
 
+  if (params.max_level_req != null && Number.isFinite(params.max_level_req)) {
+    filters.req_filters = { filters: { lvl: { max: params.max_level_req } } };
+    summary.push(`req lvl <= ${params.max_level_req}`);
+  }
+
   const tradeFilters: Record<string, unknown> = { indexed: { option: "2weeks" } };
   const price = parseMaxPrice(params.max_price);
   if (price) {
@@ -1921,8 +1992,13 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
   }
   filters.trade_filters = { filters: tradeFilters };
 
+  const sortResolved = resolveTrade2Sort(params.sort);
+  if (sortResolved.warning) {
+    warnings.push(sortResolved.warning);
+  }
+
   query.filters = filters;
-  const payload = { query, sort: { price: "asc" } };
+  const payload = { query, sort: sortResolved.sortObj };
   const encoded = encodeURIComponent(JSON.stringify(payload));
   const url = `https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(league)}?q=${encoded}`;
   const title = params.unique_name || params.base_type || params.category || "PoE2 Trade Search";

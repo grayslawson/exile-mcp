@@ -7,7 +7,7 @@
   <img src="https://img.shields.io/badge/Node-%3E%3D24%20(LTS%2026)-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node >=24 (LTS 26)" />
   <img src="https://img.shields.io/badge/Dependencies-0%20runtime-22d3ee?style=flat-square" alt="Zero Dependencies" />
   <img src="https://img.shields.io/badge/PoE2-1.0%20Conquerors-b45309?style=flat-square" alt="PoE2 1.0" />
-  <img src="https://img.shields.io/badge/MCP-31%20Tools%20%C2%B7%208%20Resources%20%C2%B7%206%20Prompts-6366f1?style=flat-square" alt="MCP 31 Tools 8 Resources 6 Prompts" />
+  <img src="https://img.shields.io/badge/MCP-32%20Tools%20%C2%B7%208%20Resources%20%C2%B7%206%20Prompts-6366f1?style=flat-square" alt="MCP 32 Tools 8 Resources 6 Prompts" />
   <img src="https://img.shields.io/badge/TypeScript-7.0%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 7.0 Strict" />
   <a href="https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md"><img src="https://img.shields.io/badge/Self--Eval-31%2F31%20Real--World%20Passing-16a34a?style=flat-square" alt="Self-Eval 31/31 Real-World Passing" /></a>
   <a href="https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md"><img src="https://img.shields.io/badge/Pricing%20Backtest-100%25%20Overlap%20%C2%B7%200.98%20Spearman-d97706?style=flat-square" alt="Pricing Backtest 100% Overlap 0.98 Spearman" /></a>
@@ -46,7 +46,7 @@ General LLMs hallucinate Path of Exile 1 mechanics (Alteration spam, Orb of Scou
 | **Calibrated Zero-Comp Meta-Aware Pricing** | Prices rares even when Trade2 has 0 comps using exact mod tiers, synergy, armour/focus ceilings, and live meta overlap. Verified offline across 16 PoE2 1.0 items (`exile-mcp eval --pricing`): **`100%` range overlap**, **`0.982` Spearman rank correlation**, **`14.6%` median error (MdAPE)**. |
 | **0 False-Positive Waystone Regex** | Compiles CI/ES, Leech, Crit, or Evasion Waystone filters under the strict `<=50`-char in-game client cap with **`0` false positives** against our curated **32-mod** PoE2 Waystone hazard pool (`34/50` chars) in **`0.13 ms`**. |
 | **Live Creator Feeds, 1.0 Build Guides & Custom Sources** | Live-scans **52 verified PoE2 YouTube creators** (zero API keys via Atom RSS) for views/hr breakouts, `pobb.in` / Mobalytics / Maxroll 1.0 guide links, and bait/nerf alerts — plus `poe2_creators_manage` to **discover**, **add**, or **remove** your own YouTube channels or RSS feeds in `~/.exile-mcp/creators-custom.json`. |
-| **MCP `2026-07-28` UI Cards & Zero-Bloat Footprint** | **0 runtime npm dependencies**, **104 bundled PoE2 1.0 mod-pool classes (13,217 tiers)** offline, **31 MCP tools**, **8 resources** (incl. bundled 1.0 build index + interactive MCP App HTML cards), **Form-Mode Elicitation**, **30/30 exact Direct TS vs MCP parity (< 1 ms)**, **31/31 real-world `eval` checks**. See [**`BENCHMARKS.md`**](https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md) & [**`docs/MCP-CLIENTS.md`**](https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md). |
+| **MCP `2026-07-28` UI Cards & Zero-Bloat Footprint** | **0 runtime npm dependencies**, **104 bundled PoE2 1.0 mod-pool classes (13,217 tiers)** offline, **32 MCP tools**, **8 resources** (incl. bundled 1.0 build index + interactive MCP App HTML cards), **Form-Mode Elicitation**, **30/30 exact Direct TS vs MCP parity (< 1 ms)**, **31/31 real-world `eval` checks**. See [**`BENCHMARKS.md`**](https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md) & [**`docs/MCP-CLIENTS.md`**](https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md). |
 
 ---
 
@@ -378,6 +378,7 @@ const plan = computeCraftPlan({
 | **PoB2** | `poe2_pob_roadmap` | Multi-slot joint gear/rune/passive optimizer across 4 budget tiers (`0.5` to `50+ div`) |
 | **Regex** | `poe2_regex` | Verified 0-false-positive waystone/vendor/stash regex (`<=50` or `<=250` chars) |
 | **Trade2** | `poe2_trade_url` | Deterministic official Trade2 search URL (zero API rate-limit cost) |
+| **Trade2** | `poe2_trade_search` | Live PoE2 Trade2 search + top-10 item fetch with sorting, rate-limit pacing, and 60s cache |
 | **Trade2** | `poe2_trade_exchange` | Deterministic Currency Exchange bulk trade URL for `want`/`have` pairs |
 | **Economy** | `poe2_price_item` | Meta-aware zero-comp fundamental rare pricer (mod tiers, synergy, defence ceilings, Trade2 comp URL) |
 | **Economy** | `poe2_commander_plan` | Conquerors 1.0 Offline NPC Commander Waystone & Tablet ROI planner (dispatch vs manual vs sell) |
@@ -430,7 +431,7 @@ exile-mcp                                  # Start MCP stdio server (default)
 exile-mcp --http --port=8091               # Localhost (127.0.0.1) HTTP MCP + OpenAPI 3.1 server
 exile-mcp --http --host=0.0.0.0 --port=8091 --token=...  # Network-exposed HTTP server (token required)
 exile-mcp init --all [--dir <path>]        # Install configs & skills for all supported agents
-exile-mcp doctor                           # Verify Node >=24 (LTS 26), mod pools, 31 tools, 8 resources, 6 prompts
+exile-mcp doctor                           # Verify Node >=24 (LTS 26), mod pools, 32 tools, 8 resources, 6 prompts
 exile-mcp eval [--pricing]                 # Run 31-check offline conformance & pricing backtest suite
 exile-mcp telemetry status|enable|disable|preview  # Inspect or toggle strictly opt-in anonymous telemetry (OFF by default)
 exile-mcp report-sale --item @item.txt --sold "4 div" [--dry-run]  # Contribute an actual rare sale for pricing calibration
@@ -452,6 +453,7 @@ exile-mcp pob roadmap --code <code|xml|pobb.in|@file>
 # Regex, Trade2, Economy, Meta & Knowledge
 exile-mcp regex compile --domain waystone --avoid-hazards --archetypes es_ci --max-chars 50
 exile-mcp trade url --base "Breach Ring" --min-ilvl 82 --max-price "2 div"
+exile-mcp trade search --base "Breach Ring" --min-ilvl 82 --sort price_asc --limit 5
 exile-mcp trade exchange --want div --have ex
 exile-mcp econ price --item @item.txt --stage week1_2
 exile-mcp econ commander --tier 15 --mods 6 --cost 4

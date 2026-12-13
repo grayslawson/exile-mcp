@@ -42,6 +42,7 @@ import { solveResistAndAttrGaps } from "../pob/runes.js";
 import { solveSpiritKnapsack, type SpiritArchetype } from "../pob/spirit.js";
 import { rankSupportGems } from "../pob/supports.js";
 import { compilePoe2Regex } from "../regex/compiler.js";
+import { searchTrade2 } from "../trade/search.js";
 import { buildTrade2ExchangeUrl, buildTrade2SearchUrl } from "../trade/url.js";
 import { runInit } from "./init.js";
 import {
@@ -537,6 +538,7 @@ Shell CLI Subcommands (add --json for machine-readable output):
 
   exile-mcp regex compile [--domain waystone] [--avoid-hazards] [--archetypes es_ci,crit] [--max-chars 50|250]
   exile-mcp trade url [--base <base>] [--unique <name>] [--category <cat>] [--rarity <r>] [--min-ilvl <n>] [--max-price <p>]
+  exile-mcp trade search [--base <base>] [--unique <name>] [--category <cat>] [--sort price_asc|dps_desc|...] [--limit 5]
   exile-mcp trade exchange --want <div,chaos> --have <ex> [--min-stock <n>]
 
   exile-mcp econ arbitrage [--quotes <json|@file>] [--min-spread 1.5]
@@ -560,7 +562,7 @@ Shell CLI Subcommands (add --json for machine-readable output):
   exile-mcp upgrade [--check] [--refresh-skills] [--json]
   exile-mcp update-data [--url <https://...>] [--json]
   exile-mcp eval [--pricing] [--json]        Run 31-check PoE2 1.0 conformance & pricing backtest suite
-  exile-mcp doctor [--check-updates] [--json] Verify Node 24+ (LTS 26), mod pools, 31 tools, 8 resources, 6 prompts
+  exile-mcp doctor [--check-updates] [--json] Verify Node 24+ (LTS 26), mod pools, 32 tools, 8 resources, 6 prompts
   exile-mcp --version | --help
 `);
 }
@@ -814,7 +816,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       ? await checkForUpdate({ currentVersion: EXILE_MCP_VERSION })
       : null;
     const report = {
-      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length === 31 && EXILE_MCP_RESOURCES.length === 8 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0,
+      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length === 32 && EXILE_MCP_RESOURCES.length === 8 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0,
       version: EXILE_MCP_VERSION,
       node: process.version,
       nodeOk: nodeMajor >= 24,
@@ -830,7 +832,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       `exile-mcp doctor v${EXILE_MCP_VERSION}`,
       `  Node.js: ${report.node} (${report.nodeOk ? "OK — LTS 26 recommended" : "REQUIRE >=24"})`,
       `  Bundled mod pools: ${report.bundledModPools} classes (${poolClasses.join(", ")})`,
-      `  MCP Tools: ${report.tools} (expected 31)`,
+      `  MCP Tools: ${report.tools} (expected 32)`,
       `  MCP Resources: ${report.resources} (expected 8, incl. 2 MCP App UI cards)`,
       `  MCP Prompts: ${report.prompts} (expected 6)`,
       ...(updateInfo
@@ -1136,6 +1138,51 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         out.title,
         out.url,
         ...(out.warnings ?? []).map((w) => `[Warning] ${w}`),
+      ]);
+      return 0;
+    }
+    if (sub === "search") {
+      const statsList = listFlag(flags, "stats", "stat");
+      const anyStatsList = listFlag(flags, "any-stats");
+      const excludeStatsList = listFlag(flags, "exclude-stats");
+      const out = await searchTrade2(
+        {
+          league: defaultLeague,
+          base_type: strFlag(flags, "base", "base-type"),
+          unique_name: strFlag(flags, "unique", "unique-name"),
+          category: strFlag(flags, "category"),
+          rarity: parseRarity(strFlag(flags, "rarity")),
+          min_ilvl: numFlag(flags, "min-ilvl"),
+          max_ilvl: numFlag(flags, "max-ilvl"),
+          max_level_req: numFlag(flags, "max-level-req"),
+          min_dps: numFlag(flags, "min-dps"),
+          min_pdps: numFlag(flags, "min-pdps"),
+          min_edps: numFlag(flags, "min-edps"),
+          min_es: numFlag(flags, "min-es"),
+          min_evasion: numFlag(flags, "min-evasion"),
+          min_armour: numFlag(flags, "min-armour"),
+          min_spirit: numFlag(flags, "min-spirit"),
+          max_price: strFlag(flags, "max-price"),
+          stats: statsList.length ? statsList : undefined,
+          any_stats: anyStatsList.length ? anyStatsList : undefined,
+          exclude_stats: excludeStatsList.length ? excludeStatsList : undefined,
+          corrupted: flags.has("corrupted") ? boolFlag(flags, "corrupted") : undefined,
+          fractured: flags.has("fractured") ? boolFlag(flags, "fractured") : undefined,
+          sort: strFlag(flags, "sort"),
+          limit: numFlag(flags, "limit"),
+        },
+        {
+          defaultLeague,
+          userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+        },
+      );
+      printOutput(out, asJson, [
+        `Trade2 Search (${out.league}, ${out.total} total, sort=${out.sort}): ${out.trade_url}`,
+        ...out.items.map((it) => {
+          const title = it.name && it.name !== it.baseType ? `${it.name} (${it.baseType})` : it.baseType || it.name;
+          return `  - ${it.price?.formatted ?? "unpriced"} | ${title} | ilvl ${it.ilvl ?? "?"} | ${it.account ?? "unknown"}`;
+        }),
+        ...out.warnings.map((w) => `[Warning] ${w}`),
       ]);
       return 0;
     }

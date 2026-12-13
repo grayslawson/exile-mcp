@@ -42,6 +42,7 @@ import { solveResistAndAttrGaps } from "../pob/runes.js";
 import { solveSpiritKnapsack } from "../pob/spirit.js";
 import { rankSupportGems } from "../pob/supports.js";
 import { compilePoe2Regex, type CompileRegexInput } from "../regex/compiler.js";
+import { searchTrade2, type Trade2LiveSearchParams } from "../trade/search.js";
 import { buildTrade2ExchangeUrl, buildTrade2SearchUrl } from "../trade/url.js";
 import type { ModPoolSpec } from "../types.js";
 import {
@@ -58,7 +59,7 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.11"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.12"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -269,6 +270,7 @@ export const EXILE_MCP_TOOLS = [
         rarity: { type: "string" },
         min_ilvl: { type: "integer" },
         max_ilvl: { type: "integer" },
+        max_level_req: { type: "integer" },
         min_quality: { type: "integer" },
         min_sockets: { type: "integer" },
         min_dps: { type: "number" },
@@ -304,6 +306,74 @@ export const EXILE_MCP_TOOLS = [
         fractured: { type: "boolean" },
         max_price: { type: "string" },
         status: { type: "string" },
+        sort: {
+          type: "string",
+          enum: ["price_asc", "price_desc", "dps_desc", "pdps_desc", "edps_desc", "es_desc", "evasion_desc", "armour_desc"],
+        },
+      },
+    },
+  },
+  {
+    name: "poe2_trade_search",
+    description:
+      "Execute a live PoE2 Trade2 search against pathofexile.com/api/trade2 (reusing verified Trade2 stat resolution, polite rate-limit pacing, and a 60s TTL cache) and return live priced item listings plus the official Trade2 link.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        league: { type: "string", description: "PoE2 league name (defaults to POE2_LEAGUE / POE_LEAGUE / Conquerors of Wraeclast)" },
+        base_type: { type: "string" },
+        unique_name: { type: "string" },
+        category: { type: "string" },
+        rarity: { type: "string" },
+        min_ilvl: { type: "integer" },
+        max_ilvl: { type: "integer" },
+        max_level_req: { type: "integer" },
+        min_quality: { type: "integer" },
+        min_sockets: { type: "integer" },
+        min_dps: { type: "number" },
+        min_pdps: { type: "number" },
+        min_edps: { type: "number" },
+        min_armour: { type: "number" },
+        min_evasion: { type: "number" },
+        min_es: { type: "number" },
+        min_spirit: { type: "number" },
+        stats: {
+          type: "array",
+          description: "AND stat filters; each entry accepts { text, min?, max? } (resolved to verified PoE2 Trade2 stat IDs) or { id, min?, max? } (raw explicit.stat_.../pseudo.pseudo_... ID).",
+          items: { type: "object", properties: { id: { type: "string" }, text: { type: "string" }, min: { type: "number" }, max: { type: "number" } } },
+        },
+        any_stats: {
+          type: "array",
+          description: "COUNT/OR stat filters accepting { text|id, min?, max? }.",
+          items: { type: "object", properties: { id: { type: "string" }, text: { type: "string" }, min: { type: "number" }, max: { type: "number" } } },
+        },
+        min_any_match: { type: "integer" },
+        weighted_stats: {
+          type: "array",
+          description: "WEIGHTED SUM stat filters accepting { text|id, weight?, min?, max? }.",
+          items: { type: "object", properties: { id: { type: "string" }, text: { type: "string" }, weight: { type: "number" }, min: { type: "number" }, max: { type: "number" } } },
+        },
+        min_weighted_sum: { type: "number" },
+        exclude_stats: {
+          type: "array",
+          description: "NOT/excluded stat filters accepting { text|id, min?, max? }.",
+          items: { type: "object", properties: { id: { type: "string" }, text: { type: "string" }, min: { type: "number" }, max: { type: "number" } } },
+        },
+        corrupted: { type: "boolean" },
+        fractured: { type: "boolean" },
+        max_price: { type: "string" },
+        status: { type: "string", enum: ["securable", "available", "onlineleague", "online", "any"] },
+        sort: {
+          type: "string",
+          enum: ["price_asc", "price_desc", "dps_desc", "pdps_desc", "edps_desc", "es_desc", "evasion_desc", "armour_desc"],
+          description: "Result sort order (default: price_asc).",
+        },
+        limit: {
+          type: "integer",
+          minimum: 1,
+          maximum: 10,
+          description: "Number of top listings to fetch (default 5, max 10).",
+        },
       },
     },
   },
@@ -1169,6 +1239,13 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             };
           case "poe2_trade_url":
             return { jsonrpc: "2.0", id, result: textResult(buildTrade2SearchUrl(args, defaultLeague), patch) };
+          case "poe2_trade_search": {
+            const out = await searchTrade2(args as Trade2LiveSearchParams, {
+              defaultLeague,
+              userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+            });
+            return { jsonrpc: "2.0", id, result: textResult(out, patch) };
+          }
           case "poe2_trade_exchange": {
             const want = Array.isArray(args.want) ? args.want.map(String) : [];
             const have = Array.isArray(args.have) ? args.have.map(String) : [];

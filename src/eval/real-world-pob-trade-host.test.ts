@@ -946,9 +946,14 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
         calls.push({ label: `pob_spirit(${pob.label})`, tool: "poe2_pob_spirit", args: { code_or_xml: pob.path } });
       }
 
-      // Ensure every offline-capable tool (28 of 31; remaining 3 are live-only network tools) was exercised
+      // Ensure every offline-capable tool (28 of 32; remaining 4 are live-only network tools) was exercised
       const coveredTools = new Set(calls.map((c) => c.tool));
-      const networkOnlyTools = new Set(["poe2_meta_live", "poe2_prices_live", "poe2_creator_pulse"]);
+      const networkOnlyTools = new Set([
+        "poe2_meta_live",
+        "poe2_prices_live",
+        "poe2_creator_pulse",
+        "poe2_trade_search",
+      ]);
       for (const tool of EXILE_MCP_TOOLS) {
         if (!networkOnlyTools.has(tool.name)) {
           expect(coveredTools.has(tool.name), `Offline tool ${tool.name} not covered in payload ceiling matrix`).toBe(true);
