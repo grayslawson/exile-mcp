@@ -3,15 +3,18 @@ import { createExileMcpMcpHandler, EXILE_MCP_VERSION } from "../mcp/server.js";
 import { checkPoe2Copy } from "../knowledge/glossary.js";
 import {
   clearTrade2SearchCache,
+  clearTrade2StatsCache,
   isTrade2ComplexityError,
   normalizeTrade2Item,
   resetTrade2RateLimitState,
   searchTrade2,
 } from "./search.js";
-import { buildTrade2SearchUrl, resolveTrade2Sort } from "./url.js";
+import { buildTrade2SearchUrl, clearTrade2AllocateStatsRegistry, resolveTrade2Sort } from "./url.js";
 
 afterEach(() => {
   clearTrade2SearchCache();
+  clearTrade2StatsCache();
+  clearTrade2AllocateStatsRegistry();
   resetTrade2RateLimitState();
   vi.unstubAllGlobals();
 });
@@ -626,5 +629,250 @@ describe("trade/search live Trade2 search execution", () => {
       expect(decoded.sort).toEqual(expectedSortObj);
       expect(res.live_url).toBe(`https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/Q_${sortOpt}/live`);
     }
+  });
+
+  it("extracts enchantMods (string & object) and dynamically caches /api/trade2/data/stats for Allocates <Notable>", async () => {
+    const strItem = normalizeTrade2Item({
+      id: "enc1",
+      listing: { price: { amount: 2, currency: "divine" } },
+      item: {
+        name: "Doom Collar",
+        baseType: "Distorted Amulet",
+        ilvl: 82,
+        enchantMods: ["Allocates Sundering"],
+        explicitMods: ["+85 to maximum Life"],
+      },
+    });
+    expect(strItem?.enchantMods).toEqual(["Allocates Sundering"]);
+
+    const objItem = normalizeTrade2Item({
+      id: "enc2",
+      listing: { price: { amount: 3, currency: "divine" } },
+      item: {
+        name: "Storm Collar",
+        baseType: "Distorted Amulet",
+        ilvl: 84,
+        enchantMods: [
+          {
+            description: "Allocates [criticals51_|Sundering]",
+            domain: "enchant",
+            hash: "stat.enchant.stat_2954116742|2511",
+          },
+        ],
+        explicitMods: [],
+      },
+    });
+    expect(objItem?.enchantMods).toEqual(["Allocates Sundering"]);
+
+    let statsFetches = 0;
+    const sentQueries: Array<{ query: { stats: Array<{ filters: Array<{ id: string }> }> } }> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/data/stats")) {
+        statsFetches++;
+        return new Response(
+          JSON.stringify({
+            result: [
+              {
+                id: "enchant",
+                entries: [
+                  {
+                    id: "enchant.stat_2954116742",
+                    text: "Allocates #",
+                    option: { options: [{ id: 2511, text: "Sundering" }] },
+                  },
+                ],
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/trade2/search/")) {
+        sentQueries.push(JSON.parse(String(init?.body)));
+        return new Response(JSON.stringify({ id: "DIST1", total: 1, result: ["enc1"] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          result: [
+            {
+              id: "enc1",
+              listing: { price: { amount: 2, currency: "divine" }, account: { name: "Seller#1" } },
+              item: {
+                name: "Doom Collar",
+                baseType: "Distorted Amulet",
+                ilvl: 82,
+                enchantMods: ["Allocates Sundering"],
+                explicitMods: [],
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    };
+
+    const first = await searchTrade2(
+      { base_type: "Distorted Amulet", stats: ["Allocates Sundering"] },
+      { fetchImpl: mockFetch, bypassCache: true },
+    );
+    const second = await searchTrade2(
+      { base_type: "Distorted Amulet", stats: ["Allocates Sundering"] },
+      { fetchImpl: mockFetch, bypassCache: true },
+    );
+
+    expect(statsFetches).toBe(1);
+    expect(first.unresolved_stats).toEqual([]);
+    expect(first.resolved_stats[0]?.id).toBe("enchant.stat_2954116742|2511");
+    expect(sentQueries[0]!.query.stats[0]!.filters[0]!.id).toBe("enchant.stat_2954116742|2511");
+    expect(second.resolved_stats[0]?.id).toBe("enchant.stat_2954116742|2511");
+  });
+
+  it("samples near max_price ceiling (price:desc + stratified 10-ID fetch) for unauth weighted_stats + max_price", async () => {
+    const sentBodies: Array<{ sort: Record<string, string> }> = [];
+    const fetchedUrls: string[] = [];
+    const allIds = Array.from({ length: 20 }, (_, i) => `id${i + 1}`);
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/search/")) {
+        sentBodies.push(JSON.parse(String(init?.body)));
+        return new Response(JSON.stringify({ id: "BUDGET1", total: 20, result: allIds }), { status: 200 });
+      }
+      fetchedUrls.push(url);
+      const idsPart = url.split("/fetch/")[1]!.split("?")[0]!.split(",");
+      return new Response(
+        JSON.stringify({
+          result: idsPart.map((id, idx) => ({
+            id,
+            listing: { price: { amount: 5 - idx * 0.2, currency: "divine" } },
+            item: {
+              name: `Ring ${id}`,
+              baseType: "Gold Ring",
+              ilvl: 82,
+              explicitMods: idx === 7 ? ["+120 to maximum Life", "+45% to Chaos Resistance"] : ["+40 to maximum Life"],
+            },
+          })),
+        }),
+        { status: 200 },
+      );
+    };
+
+    const res = await searchTrade2(
+      {
+        category: "accessory.ring",
+        weighted_stats: [
+          { text: "+# to maximum Life", weight: 1.0 },
+          { text: "+#% to Chaos Resistance", weight: 3.0 },
+        ],
+        max_price: "5 div",
+        sort: "weight_desc",
+        limit: 5,
+      },
+      { fetchImpl: mockFetch },
+    );
+
+    expect(sentBodies[0]!.sort).toEqual({ price: "desc" });
+    expect(fetchedUrls).toHaveLength(1);
+    const fetchedIds = fetchedUrls[0]!.split("/fetch/")[1]!.split("?")[0]!.split(",");
+    expect(fetchedIds).toHaveLength(10);
+    // First 6 near max_price ceiling + 4 stratified across the tail
+    expect(fetchedIds.slice(0, 6)).toEqual(["id1", "id2", "id3", "id4", "id5", "id6"]);
+    expect(res.items).toHaveLength(5);
+    expect(res.items[0]!.weighted_score).toBeGreaterThan(res.items[1]!.weighted_score!);
+  });
+
+  it("computes q20_pdps / q20_dps on uncorrupted <20% quality weapons and ranks steals under dps_desc", async () => {
+    const q0 = normalizeTrade2Item({
+      id: "q0",
+      listing: { price: { amount: 1, currency: "divine" } },
+      item: {
+        name: "Zero Q Bow",
+        baseType: "Warmonger Bow",
+        ilvl: 82,
+        corrupted: false,
+        properties: [{ name: "Quality", type: 6, values: [["+0%", 0]] }],
+        extended: { pdps: 500, edps: 100, dps: 600 },
+      },
+    });
+    expect(q0?.q20_pdps).toBe(600);
+    expect(q0?.q20_dps).toBe(700);
+
+    const q10 = normalizeTrade2Item({
+      id: "q10",
+      listing: { price: { amount: 1, currency: "divine" } },
+      item: {
+        name: "Ten Q Bow",
+        baseType: "Warmonger Bow",
+        ilvl: 82,
+        properties: [{ name: "Quality", type: 6, values: [["+10%", 0]] }],
+        extended: { pdps: 550, edps: 50, dps: 600 },
+      },
+    });
+    expect(q10?.q20_pdps).toBe(600);
+    expect(q10?.q20_dps).toBe(650);
+
+    const q20 = normalizeTrade2Item({
+      id: "q20",
+      listing: { price: { amount: 2, currency: "divine" } },
+      item: {
+        name: "Full Q Bow",
+        baseType: "Warmonger Bow",
+        properties: [{ name: "Quality", type: 6, values: [["+20%", 0]] }],
+        extended: { pdps: 550, edps: 100, dps: 650 },
+      },
+    });
+    expect(q20?.q20_pdps).toBeUndefined();
+    expect(q20?.q20_dps).toBeUndefined();
+
+    const corruptedLowQ = normalizeTrade2Item({
+      id: "corr",
+      listing: { price: { amount: 1, currency: "divine" } },
+      item: {
+        name: "Corrupted Bow",
+        baseType: "Warmonger Bow",
+        corrupted: true,
+        extended: { pdps: 500, dps: 500 },
+      },
+    });
+    expect(corruptedLowQ?.q20_pdps).toBeUndefined();
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/search/")) {
+        return new Response(JSON.stringify({ id: "Q20SORT", total: 2, result: ["q20", "q0"] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          result: [
+            {
+              id: "q20",
+              listing: { price: { amount: 3, currency: "divine" } },
+              item: {
+                name: "Full Q Bow",
+                baseType: "Warmonger Bow",
+                properties: [{ name: "Quality", type: 6, values: [["+20%", 0]] }],
+                extended: { pdps: 550, edps: 100, dps: 650 },
+              },
+            },
+            {
+              id: "q0",
+              listing: { price: { amount: 1, currency: "divine" } },
+              item: {
+                name: "Zero Q Steal",
+                baseType: "Warmonger Bow",
+                properties: [{ name: "Quality", type: 6, values: [["+0%", 0]] }],
+                extended: { pdps: 500, edps: 100, dps: 600 },
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    };
+
+    const res = await searchTrade2({ category: "weapon.bow", sort: "dps_desc" }, { fetchImpl: mockFetch });
+    expect(res.items[0]!.id).toBe("q0");
+    expect(res.warnings.some((w) => /Low-quality weapon steal.*700 effective DPS/i.test(w))).toBe(true);
   });
 });

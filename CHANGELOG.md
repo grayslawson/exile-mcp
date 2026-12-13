@@ -3,6 +3,22 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.15](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.15) (2026-12-13)
+
+### PoE2 1.0 Passive Tree Decoder, Multi-Skill Supports, Mechanics Guardrails & Trade2 Polish
+
+- **Bundled PoE2 1.0 Passive Tree Decoder (`poe2_pob_tree`, 35 → 36 MCP Tools, `scripts/extract-tree.mjs`, `data/tree-1.0.json.gz`, `src/pob/tree.ts`, `src/pob/parser.ts`, `src/pob/audit.ts`)**:
+  - Extracted the compact PoE2 1.0.0 passive tree (`1,676` Keystones, Notables, Ascendancy nodes, and Jewel Sockets + `3,746` small node IDs = `5,422` total nodes, ~63.6 KB gzipped) from PoB2 `TreeData/1_0/tree.lua` via reproducible `npm run extract:tree`.
+  - Preserves exact PoB2 `PassiveSpec.lua` class/ascendancy switchable resolution (`options[className] ?? options[ascendancy]`, so Ranger `Clean Shot` / `Vile Wounds` never leaks Huntress `Stalk and Leap` / `Eagle Eye`, and `Abyssal Lich` overrides `Lich` cleanly), `VariantOverride` resolution, and accurate Ascendancy point counting (excluding `isAscendancyStart`, `isFreeAllocate`, and `isMultipleChoiceOption`).
+  - Hardened `<Item>` and `<Socket>` XML parsing to accept any attribute order, deduplicate `<Socket>` entries by `nodeId`, skip `<Skill removed="true">`, link each allocated Jewel Socket (`Jewel Socket`, `Sinister Jewel Socket`, `Zarokh's Gift`, `Crystalline Phylactery`) to its socketed Jewel item, and expose compact `tree_summary` + empty-socket / incomplete-Ascendancy bottlenecks in `poe2_pob_audit`.
+- **Multi-Skill `poe2_pob_supports` & PoE2 1.0.0 Mechanics Hardening (`src/pob/supports.ts`, `src/pob/audit.ts`, `src/pob/roadmap.ts`, `src/data/mechanics-1.0.ts`, skills & docs)**:
+  - Added optional `skill_name?: string` to `poe2_pob_supports` / `exile-mcp pob supports --skill <name>` so any skill group (`Snipe`, `Herald of Ice`, `Ice Shot`, etc.) can be audited/recommended, and expanded `POE2_SUPPORT_CATALOG` with verified PoE2 1.0.0 supports (`Window of Opportunity I/II`, `Concentrated Area`, `Cold Attunement`, `Ice Bite I/II`, `Freeze`, `Magnified Area I/II`, `Fork`, `Rapid Attacks I/II`, `Elemental Armament I/II`) while preserving `POE2_REMOVED_SUPPORTS_1_0`.
+  - Added PoE2 1.0.0 rules-engine & doc guardrails: `Herald of Ice`'s explosion cannot freeze (`Elemental Focus` is optimal `+25% more` unless `Polcirkeln` or `Herald of Thunder` shock-chaining is present), Ascendancy- and weapon-granted skills (`Mirage Deadeye`, `Bow Shot`, `source="Tree:..."`) auto-scale support sockets with level and cannot take Jeweller's Orbs, and Quivers cap at `+1` to Level of all Projectile Skills.
+- **Trade2 Slot Skill Caps, `Allocates <Notable>` Search & Enchants, Budget-Ceiling Sampling & `q20_dps` (`src/trade/url.ts`, `src/trade/search.ts`, `src/trade/toolkit.ts`, `src/economy/pricing.ts`)**:
+  - Added `POE2_SKILL_LEVEL_CAPS` & `getTrade2SkillLevelCap` clamping impossible minimums (Quiver `+1` Projectile Skills, Focus `+1` Spell / `+2` Minion, Helmet `+2` Minion, Gloves `+2` Melee, Amulet `+3` specific / `+1` All, Wand `+3/+4`, Staff `+4/+5`, Bow/Spear/Sceptre/Trap/1H `+4`, Crossbow/2H `+5`), fixed `findPobUpgrades({ slot: "Quiver" })` `Weapon 2` lookup, and extended `detectLegacy100Mods` in `poe2_price_item`.
+  - Added `enchantMods` normalization (string + `{ description: "Allocates [id|Name]" }` markup), `(enchant)` domain support, dynamic 24h-cached `/api/trade2/data/stats` resolution for `Allocates <Notable>` (e.g. `Distorted Amulet` anoints), and `q20_pdps` / `q20_dps` calculation & `dps_desc` / `pdps_desc` steal highlighting on uncorrupted `<20%` quality physical weapons (with 0%-quality baseline normalization in `findPobUpgrades`).
+  - Fixed unauthenticated `weighted_stats` + `max_price` + `weight_desc` fallback to sample near the budget ceiling (`sort: { price: "desc" }` + top-heavy stratified 10-ID `/fetch/`) instead of returning only floor listings.
+
 ## [0.1.0-alpha.14](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.14) (2026-12-13)
 
 ### Authoritative PoE2 1.0.0 Essence Gating, `Ctrl+Alt+C` Parser Fixes & Trade2 Sort/Rarity Fixes

@@ -112,6 +112,16 @@ export {
   type DominantDamageProfile,
 } from "./pob/parser.js";
 export {
+  analyzePobTree,
+  resolveTreePack,
+  clearTreeCache,
+  type BundledTreeNode,
+  type BundledTreePack,
+  type DecodedTreeNode,
+  type DecodedJewelSocket,
+  type PobTreeAnalysis,
+} from "./pob/tree.js";
+export {
   auditPobBuild,
   comparePobBuilds,
   isOneHandedWeaponBase,
@@ -146,6 +156,7 @@ export {
 } from "./pob/runes.js";
 export {
   rankSupportGems,
+  isAutoScaledGrantedSkill,
   POE2_SUPPORT_CATALOG,
   POE2_REMOVED_SUPPORTS_1_0,
   type SupportGemCandidate,
@@ -260,6 +271,10 @@ export {
   DEFAULT_POE2_LEAGUE,
   POE2_LEAGUE_CHRONOLOGY,
   POE2_TRADE2_STAT_ENTRIES,
+  POE2_SKILL_LEVEL_CAPS,
+  getTrade2SkillLevelCap,
+  registerTrade2AllocateStats,
+  clearTrade2AllocateStatsRegistry,
   resolveTrade2StatId,
   normalizeLeagueKey,
   type Trade2SortOption,
@@ -273,6 +288,7 @@ export {
 export {
   searchTrade2,
   clearTrade2SearchCache,
+  clearTrade2StatsCache,
   resetTrade2RateLimitState,
   parseRateLimitHeaders,
   normalizeTrade2Item,

@@ -321,7 +321,7 @@ Quality: +20%
     const supports = rankSupportGems(build, { top: 40 });
     expect(supports.duplicate_supports_allowed).toBe(true);
     // PoE2 1.0 (since 0.3): standard tiered supports used in another skill group remain legal
-    expect(supports.recommendations.some((r) => r.name === "Primal Armament" && r.legal)).toBe(true);
+    expect(supports.recommendations.some((r) => r.name === "Elemental Armament II" && r.legal)).toBe(true);
 
     const cmp = comparePobBuilds(build, build);
     expect(cmp.deltas.dps_pct).toBe(0);

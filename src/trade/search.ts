@@ -1,5 +1,6 @@
 import {
   buildTrade2SearchUrl,
+  registerTrade2AllocateStats,
   resolveTrade2Sort,
   resolveTrade2StatId,
   type ResolvedTrade2Stat,
@@ -7,11 +8,12 @@ import {
   type Trade2SortOption,
 } from "./url.js";
 
-const DEFAULT_TRADE2_USER_AGENT = "exile-mcp/0.1.0-alpha.13 (+https://github.com/grayslawson/exile-mcp)";
+const DEFAULT_TRADE2_USER_AGENT = "exile-mcp/0.1.0-alpha.15 (+https://github.com/grayslawson/exile-mcp)";
 const TRADE2_API_BASE = "https://www.pathofexile.com/api/trade2";
 const TRADE2_WEB_BASE = "https://www.pathofexile.com/trade2/search/poe2";
 const FETCH_TIMEOUT_MS = 15_000;
 const DEFAULT_CACHE_TTL_MS = 60_000;
+const TRADE2_STATS_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 100;
 const DEFAULT_MAX_RETRIES = 2;
 const MAX_RATE_LIMIT_WAIT_MS = 10_000;
@@ -52,6 +54,8 @@ export interface Trade2SearchItem {
   dps: number | null;
   pdps: number | null;
   edps: number | null;
+  q20_pdps?: number;
+  q20_dps?: number;
   es: number | null;
   evasion: number | null;
   armour: number | null;
@@ -63,6 +67,7 @@ export interface Trade2SearchItem {
   sanctified?: boolean;
   desecrated?: boolean;
   mirrored?: boolean;
+  enchantMods?: string[];
   implicits: string[];
   fracturedMods: string[];
   explicitMods: string[];
@@ -110,9 +115,14 @@ interface PolicyRateState {
 
 const rateStateByPolicy = new Map<string, PolicyRateState>();
 const searchCache = new Map<string, { expiresAt: number; result: Trade2SearchResult }>();
+let trade2StatsCacheExpiresAt = 0;
 
 export function clearTrade2SearchCache(): void {
   searchCache.clear();
+}
+
+export function clearTrade2StatsCache(): void {
+  trade2StatsCacheExpiresAt = 0;
 }
 
 export function resetTrade2RateLimitState(): void {
@@ -264,8 +274,8 @@ async function fetchTrade2WithRateLimit(
 
 function cleanTrade2Markup(raw: string): string {
   return raw
-    .replace(/\[([A-Za-z][A-Za-z0-9_]*)\|([^\]]+)\]/g, "$2")
-    .replace(/\[([A-Za-z][A-Za-z0-9_ ]*)\]/g, "$1")
+    .replace(/\[([^\]|]+)\|([^\]]+)\]/g, "$2")
+    .replace(/\[([^\]]+)\]/g, "$1")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -284,7 +294,7 @@ function formatPriceCurrencyShort(currency: string): string {
 
 function extractModText(entry: unknown): {
   text: string;
-  bucket: "fractured" | "desecrated" | "implicit" | "explicit" | null;
+  bucket: "fractured" | "desecrated" | "implicit" | "enchant" | "explicit" | null;
 } | null {
   if (typeof entry === "string") {
     const cleaned = cleanTrade2Markup(entry);
@@ -310,6 +320,9 @@ function extractModText(entry: unknown): {
   if (flags?.desecrated === true || domain === "desecrated") {
     return { text: cleaned, bucket: "desecrated" };
   }
+  if (flags?.enchant === true || domain === "enchant") {
+    return { text: cleaned, bucket: "enchant" };
+  }
   if (domain === "implicit") {
     return { text: cleaned, bucket: "implicit" };
   }
@@ -318,12 +331,12 @@ function extractModText(entry: unknown): {
 
 function extractModArray(raw: unknown): Array<{
   text: string;
-  bucket: "fractured" | "desecrated" | "implicit" | "explicit" | null;
+  bucket: "fractured" | "desecrated" | "implicit" | "enchant" | "explicit" | null;
 }> {
   if (!Array.isArray(raw)) return [];
   const out: Array<{
     text: string;
-    bucket: "fractured" | "desecrated" | "implicit" | "explicit" | null;
+    bucket: "fractured" | "desecrated" | "implicit" | "enchant" | "explicit" | null;
   }> = [];
   for (const entry of raw) {
     const parsed = extractModText(entry);
@@ -402,12 +415,16 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
   const extended =
     item.extended && typeof item.extended === "object" ? (item.extended as Record<string, unknown>) : {};
 
+  const enchantMods: string[] = [];
   const implicits: string[] = [];
   const fracturedMods: string[] = [];
   const explicitMods: string[] = [];
   const desecratedMods: string[] = [];
   const runeMods: string[] = [];
 
+  for (const m of extractModArray(item.enchantMods)) {
+    pushUnique(enchantMods, m.text);
+  }
   for (const m of extractModArray(item.implicitMods)) {
     pushUnique(implicits, m.text);
   }
@@ -425,6 +442,8 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
       pushUnique(fracturedMods, m.text);
     } else if (m.bucket === "desecrated") {
       pushUnique(desecratedMods, m.text);
+    } else if (m.bucket === "enchant") {
+      pushUnique(enchantMods, m.text);
     } else {
       pushUnique(explicitMods, m.text);
     }
@@ -450,9 +469,22 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
   const spirit = finiteOrNull(extended.spirit) ?? readPropNumber(item.properties, { namePattern: /\bspirit\b/i });
 
   const sockets = Array.isArray(item.sockets) ? item.sockets.length : 0;
+  const corrupted = Boolean(item.corrupted);
   const sanctified = item.sanctified === true;
   const desecrated = item.desecrated === true || desecratedMods.length > 0;
   const mirrored = item.mirrored === true;
+
+  const pdps = finiteOrNull(extended.pdps);
+  const dps = finiteOrNull(extended.dps);
+  const edps = finiteOrNull(extended.edps);
+  let q20Pdps: number | undefined;
+  let q20Dps: number | undefined;
+  if (!corrupted && !sanctified && !mirrored && quality >= 0 && quality < 20 && pdps !== null && pdps > 0) {
+    const q20PdpsRaw = pdps * (1.2 / (1 + quality / 100));
+    q20Pdps = Math.round(q20PdpsRaw * 10) / 10;
+    const baseDps = dps ?? pdps + (edps ?? 0);
+    q20Dps = Math.round((baseDps + (q20PdpsRaw - pdps)) * 10) / 10;
+  }
 
   return {
     id: typeof entry.id === "string" ? entry.id : typeof item.id === "string" ? item.id : "",
@@ -461,9 +493,11 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
     baseType,
     ilvl: finiteOrNull(item.ilvl),
     levelReq,
-    dps: finiteOrNull(extended.dps),
-    pdps: finiteOrNull(extended.pdps),
-    edps: finiteOrNull(extended.edps),
+    dps,
+    pdps,
+    edps,
+    ...(q20Pdps !== undefined ? { q20_pdps: q20Pdps } : {}),
+    ...(q20Dps !== undefined ? { q20_dps: q20Dps } : {}),
     es,
     evasion,
     armour,
@@ -471,10 +505,11 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
     ...(spirit !== null ? { spirit } : {}),
     sockets,
     quality,
-    corrupted: Boolean(item.corrupted),
+    corrupted,
     ...(sanctified ? { sanctified: true } : {}),
     ...(desecrated && item.desecrated === true ? { desecrated: true } : {}),
     ...(mirrored ? { mirrored: true } : {}),
+    ...(enchantMods.length > 0 ? { enchantMods } : {}),
     implicits,
     fracturedMods,
     explicitMods,
@@ -605,12 +640,20 @@ export function scoreItemLocally(
   let score = 0;
 
   const modsByDomain = {
+    enchant: item.enchantMods ?? [],
     implicit: item.implicits,
     fractured: item.fracturedMods,
     desecrated: item.desecratedMods,
     rune: item.runeMods ?? [],
     explicit: [...item.fracturedMods, ...item.explicitMods, ...item.desecratedMods],
-    all: [...item.implicits, ...item.fracturedMods, ...item.explicitMods, ...item.desecratedMods, ...(item.runeMods ?? [])],
+    all: [
+      ...(item.enchantMods ?? []),
+      ...item.implicits,
+      ...item.fracturedMods,
+      ...item.explicitMods,
+      ...item.desecratedMods,
+      ...(item.runeMods ?? []),
+    ],
   };
 
   for (const wf of weightedFilters) {
@@ -623,15 +666,17 @@ export function scoreItemLocally(
     const domain = wf.id.split(".")[0]?.toLowerCase() ?? "explicit";
     const targetSuffix = statHashSuffix(wf.id);
     const pool =
-      domain === "implicit"
-        ? modsByDomain.implicit
-        : domain === "fractured"
-          ? modsByDomain.fractured
-          : domain === "desecrated"
-            ? modsByDomain.desecrated
-            : domain === "rune"
-              ? modsByDomain.rune
-              : modsByDomain.explicit;
+      domain === "enchant"
+        ? modsByDomain.enchant
+        : domain === "implicit"
+          ? modsByDomain.implicit
+          : domain === "fractured"
+            ? modsByDomain.fractured
+            : domain === "desecrated"
+              ? modsByDomain.desecrated
+              : domain === "rune"
+                ? modsByDomain.rune
+                : modsByDomain.explicit;
 
     let matchedSum = 0;
     for (const modLine of pool) {
@@ -653,6 +698,7 @@ export function scoreItemLocally(
 interface WeightedGroupExtract {
   weightedFilters: Array<{ id: string; weight: number }>;
   fallbackPayload: Record<string, unknown>;
+  usedBudgetCeilingSort: boolean;
 }
 
 function buildUnauthWeightedFallbackPayload(
@@ -688,15 +734,122 @@ function buildUnauthWeightedFallbackPayload(
 
   const origSort = (payload.sort as Record<string, "asc" | "desc"> | undefined) ?? { price: "asc" };
   const hasStatgroupSort = Object.keys(origSort).some((k) => k.startsWith("statgroup."));
-  const safeSort = hasStatgroupSort ? { price: "asc" as const } : origSort;
+  const priceFilter = (query.filters as { trade_filters?: { filters?: { price?: { max?: number } } } } | undefined)
+    ?.trade_filters?.filters?.price;
+  const hasMaxPrice = priceFilter?.max != null && Number.isFinite(Number(priceFilter.max));
+  const usedBudgetCeilingSort = hasStatgroupSort && hasMaxPrice;
+  const safeSort: Record<string, "asc" | "desc"> = hasStatgroupSort
+    ? { price: usedBudgetCeilingSort ? "desc" : "asc" }
+    : origSort;
 
   return {
     weightedFilters,
+    usedBudgetCeilingSort,
     fallbackPayload: {
       query: { ...query, stats: nextStats },
       sort: safeSort,
     },
   };
+}
+
+function selectFallbackBatchIds(allIds: string[], limit: number, stratifiedBudget: boolean): string[] {
+  if (!stratifiedBudget) {
+    return allIds.slice(0, limit);
+  }
+  const batchSize = Math.min(10, allIds.length);
+  if (allIds.length <= batchSize) {
+    return allIds.slice(0, batchSize);
+  }
+  // Top-heavy stratified sample: first 6 near the max_price ceiling + 4 evenly spaced across the rest.
+  const selectedIndices: number[] = [];
+  const headCount = Math.min(6, batchSize);
+  for (let i = 0; i < headCount; i++) {
+    selectedIndices.push(i);
+  }
+  const remaining = batchSize - headCount;
+  const tailLen = allIds.length - headCount;
+  for (let j = 0; j < remaining; j++) {
+    const idx = headCount + Math.floor(((j + 0.5) * tailLen) / remaining);
+    if (!selectedIndices.includes(idx) && idx < allIds.length) {
+      selectedIndices.push(idx);
+    }
+  }
+  return selectedIndices.map((idx) => allIds[idx]!);
+}
+
+async function fetchAndCacheTrade2Allocates(opts: {
+  fetchImpl: typeof fetch;
+  sleepImpl: (ms: number) => Promise<void>;
+  nowImpl: () => number;
+  maxRetries: number;
+  maxWaitMs: number;
+  userAgent: string;
+  fallbackUrl: string;
+}): Promise<void> {
+  const now = opts.nowImpl();
+  if (trade2StatsCacheExpiresAt > now) return;
+
+  const res = await fetchTrade2WithRateLimit(
+    `${TRADE2_API_BASE}/data/stats`,
+    {
+      method: "GET",
+      headers: {
+        accept: "application/json",
+        "user-agent": opts.userAgent,
+      },
+    },
+    "trade-data-stats",
+    opts.fallbackUrl,
+    {
+      fetchImpl: opts.fetchImpl,
+      sleepImpl: opts.sleepImpl,
+      nowImpl: opts.nowImpl,
+      maxRetries: opts.maxRetries,
+      maxWaitMs: opts.maxWaitMs,
+    },
+  );
+  if (!res.ok) return;
+
+  const json = (await res.json()) as {
+    result?: Array<{
+      entries?: Array<{
+        id?: string;
+        text?: string;
+        option?: { options?: Array<{ id?: number | string; text?: string }> };
+      }>;
+    }>;
+  };
+
+  const parsed: Array<{ notable: string; hash: string }> = [];
+  for (const group of json.result ?? []) {
+    for (const entry of group.entries ?? []) {
+      const id = typeof entry.id === "string" ? entry.id : "";
+      if (
+        (id === "enchant.stat_2954116742" || id === "explicit.stat_2954116742") &&
+        Array.isArray(entry.option?.options)
+      ) {
+        for (const opt of entry.option.options) {
+          if (opt && (typeof opt.id === "number" || typeof opt.id === "string") && typeof opt.text === "string") {
+            parsed.push({ notable: opt.text, hash: String(opt.id) });
+          }
+        }
+        continue;
+      }
+      const directMatch = id.match(/^(?:enchant|explicit)\.stat_2954116742\|(.+)$/i);
+      if (directMatch && typeof entry.text === "string") {
+        const textMatch = entry.text.match(/^Allocates\s+(.+)$/i);
+        parsed.push({
+          notable: (textMatch?.[1] ?? entry.text).trim(),
+          hash: directMatch[1]!,
+        });
+      }
+    }
+  }
+
+  if (parsed.length > 0) {
+    registerTrade2AllocateStats(parsed);
+    trade2StatsCacheExpiresAt = opts.nowImpl() + TRADE2_STATS_TTL_MS;
+  }
 }
 
 async function readTrade2ErrorMessage(res: Response): Promise<string> {
@@ -744,7 +897,23 @@ export async function searchTrade2(
     }
   }
 
-  const built = buildTrade2SearchUrl(params, opts.defaultLeague);
+  let built = buildTrade2SearchUrl(params, opts.defaultLeague);
+  if ((built.unresolved_stats ?? []).some((s) => /^allocates\s+/i.test(s))) {
+    try {
+      await fetchAndCacheTrade2Allocates({
+        fetchImpl,
+        sleepImpl,
+        nowImpl,
+        maxRetries,
+        maxWaitMs,
+        userAgent,
+        fallbackUrl: built.url,
+      });
+      built = buildTrade2SearchUrl(params, opts.defaultLeague);
+    } catch {
+      // Non-fatal: retain initial unresolved_stats if /data/stats cannot be reached
+    }
+  }
   const league = built.league;
   const fullPayload = built.query;
   const hasWeightGroup =
@@ -765,8 +934,11 @@ export async function searchTrade2(
   const weightedExtract = buildUnauthWeightedFallbackPayload(fullPayload, 6);
   const postPayload = weightedExtract ? weightedExtract.fallbackPayload : fullPayload;
   if (weightedExtract) {
+    const sortStrategyNote = weightedExtract.usedBudgetCeilingSort
+      ? "sampled near max_price ceiling via price:desc"
+      : "sampled via price:asc";
     warnings.push(
-      `Unauthenticated PoE2 Trade2 API rejects type:"weight" queries ("Query is too complex"); queried top ${Math.min(6, weightedExtract.weightedFilters.filter((f) => f.weight > 0).length)} positive weighted mods via count>=1 fallback, scored & re-ranked results locally, and preserved the full weighted search in trade_url / full_weighted_trade_url.`,
+      `Unauthenticated PoE2 Trade2 API rejects type:"weight" queries ("Query is too complex"); queried top ${Math.min(6, weightedExtract.weightedFilters.filter((f) => f.weight > 0).length)} positive weighted mods via count>=1 fallback (${sortStrategyNote}), scored & re-ranked results locally, and preserved the full weighted search in trade_url / full_weighted_trade_url.`,
     );
   }
 
@@ -865,7 +1037,7 @@ export async function searchTrade2(
 
   let items: Trade2SearchItem[] = [];
   if (queryId && allIds.length > 0 && total > 0) {
-    const batchIds = allIds.slice(0, limit);
+    const batchIds = selectFallbackBatchIds(allIds, limit, Boolean(weightedExtract?.usedBudgetCeilingSort));
     const fetchUrl = `${TRADE2_API_BASE}/fetch/${batchIds.map(encodeURIComponent).join(",")}?query=${encodeURIComponent(queryId)}`;
     const fetchRes = await fetchTrade2WithRateLimit(
       fetchUrl,
@@ -915,7 +1087,26 @@ export async function searchTrade2(
         const pa = priceToExalted(a.price, divineInEx) ?? Number.POSITIVE_INFINITY;
         const pb = priceToExalted(b.price, divineInEx) ?? Number.POSITIVE_INFINITY;
         return pa - pb;
-      });
+      })
+      .slice(0, limit);
+  } else if (!weightedExtract && items.length > 0 && (sortResolved.option === "dps_desc" || sortResolved.option === "pdps_desc")) {
+    const usePdps = sortResolved.option === "pdps_desc";
+    items = [...items].sort((a, b) => {
+      const va = usePdps ? (a.q20_pdps ?? a.pdps ?? 0) : (a.q20_dps ?? a.dps ?? 0);
+      const vb = usePdps ? (b.q20_pdps ?? b.pdps ?? 0) : (b.q20_dps ?? b.dps ?? 0);
+      return vb - va;
+    });
+  }
+
+  let q20Highlights = 0;
+  for (const item of items) {
+    if (item.q20_dps !== undefined && item.dps !== null && item.q20_dps - item.dps >= 15) {
+      warnings.push(
+        `Low-quality weapon steal: ${item.name || item.baseType} (${item.quality}% Q, ${item.dps} DPS) reaches ${item.q20_dps} effective DPS (${item.q20_pdps} pDPS) at 20% Quality.`,
+      );
+      q20Highlights++;
+      if (q20Highlights >= 2) break;
+    }
   }
 
   const result: Trade2SearchResult = {

@@ -262,4 +262,56 @@ describe("trade/toolkit PoE2 Trade2 power tools", () => {
       expect(checkPoe2Copy(found!.description), `Glossary check failed on ${toolName}`).toEqual({ ok: true, issues: [] });
     }
   });
+
+  it("resolves Quiver slot from Weapon 2 without exceeding +1 Projectile Skills cap and discounts 20% Q weapon baseline", async () => {
+    const deadeyeRaw = readFileSync(DEADEYE_POB, "utf8");
+    const sentBodies: Array<{ sort: Record<string, string>; query: { stats: Array<{ filters: Array<{ id: string; value?: { min?: number } }> }> } }> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/search/")) {
+        sentBodies.push(JSON.parse(String(init?.body)));
+        return new Response(JSON.stringify({ id: "QUIV1", total: 0, result: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ result: [] }), { status: 200 });
+    };
+
+    const quiverRes = await findPobUpgrades(
+      { code_or_xml: deadeyeRaw, slot: "Quiver", budget_div: 5 },
+      { fetchImpl: mockFetch },
+    );
+    expect(quiverRes.category).toBe("armour.quiver");
+    expect(quiverRes.current_slot_metrics).not.toBeNull();
+    expect(sentBodies[0]!.sort).toEqual({ price: "desc" });
+    const fullWeightFilters = (
+      quiverRes.query as { query: { stats: Array<{ filters: Array<{ id: string; value?: { min?: number } }> }> } }
+    ).query.stats[0]!.filters;
+    const projFilter = fullWeightFilters.find((f) => f.id === "explicit.stat_1202301673");
+    expect(projFilter).toBeDefined();
+    expect(projFilter?.value?.min).toBeUndefined();
+
+    // Bow slot discounts 20% quality pDPS so 0% Q steals pass min_dps
+    const bowXml = `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="92"/>
+      <Items>
+        <Item id="1">Rarity: RARE
+Storm Bow
+Warmonger Bow
+Item Level: 82
+Quality: +20%
+Physical Dmg: 300-500
+Elemental Dmg: 50-100
+Attacks per Second: 1.5
+Implicits: 0
++140% increased Physical Damage
+        </Item>
+        <Slot name="Weapon 1" itemId="1"/>
+      </Items>
+    </PathOfBuilding2>`;
+    const bowUpgrade = await findPobUpgrades({ code_or_xml: bowXml, slot: "Bow", execute: false });
+    const minDps = (
+      bowUpgrade.query as { query: { filters?: { equipment_filters?: { filters?: { dps?: { min?: number } } } } } }
+    ).query.filters?.equipment_filters?.filters?.dps?.min;
+    // Equipped: physAvg=400*1.5=600 pDPS (at 20% Q -> 500 0%Q pDPS) + eleAvg=75*1.5=112.5 eDPS => 612.5 0%Q DPS -> 0.9*612.5 = 551 (well below 712.5*0.9=641)
+    expect(minDps).toBe(551);
+  });
 });

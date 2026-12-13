@@ -1,0 +1,347 @@
+#!/usr/bin/env node
+/**
+ * Extracts a compact PoE2 1.0 passive tree index from Path of Building (PoE2)
+ * `TreeData/1_0/tree.lua` into `data/tree-1.0.json.gz`.
+ *
+ * Usage:
+ *   node scripts/extract-tree.mjs [--input <path/to/tree.lua>] [--out <path/to/tree-1.0.json.gz>]
+ */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const ROOT = resolve(__dirname, "..");
+
+function parseArgs(argv) {
+  let input = process.env.POB2_TREE_LUA;
+  let out = resolve(ROOT, "data/tree-1.0.json.gz");
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--input" && argv[i + 1]) {
+      input = argv[++i];
+    } else if (argv[i] === "--out" && argv[i + 1]) {
+      out = resolve(process.cwd(), argv[++i]);
+    }
+  }
+  if (!input) {
+    const appData = process.env.APPDATA || join(process.env.USERPROFILE || process.env.HOME || "", "AppData", "Roaming");
+    const candidates = [
+      join(appData, "Path of Building Community (PoE2)", "TreeData", "1_0", "tree.lua"),
+      join(process.env.HOME || "", ".local", "share", "Path of Building Community (PoE2)", "TreeData", "1_0", "tree.lua"),
+    ];
+    input = candidates.find((p) => p && existsSync(p)) || candidates[0];
+  }
+  return { input, out };
+}
+
+/**
+ * Minimal deterministic recursive-descent Lua table literal parser for PoB `tree.lua`.
+ */
+function parseLuaTableFile(source) {
+  let pos = 0;
+  const len = source.length;
+
+  function skipWsAndComments() {
+    while (pos < len) {
+      const ch = source.charCodeAt(pos);
+      if (ch === 32 || ch === 9 || ch === 10 || ch === 13) {
+        pos++;
+        continue;
+      }
+      if (ch === 45 && source.charCodeAt(pos + 1) === 45) {
+        // Lua comment
+        pos += 2;
+        if (source.charCodeAt(pos) === 91 && source.charCodeAt(pos + 1) === 91) {
+          pos += 2;
+          const endIdx = source.indexOf("]]", pos);
+          pos = endIdx >= 0 ? endIdx + 2 : len;
+        } else {
+          while (pos < len && source.charCodeAt(pos) !== 10) pos++;
+        }
+        continue;
+      }
+      break;
+    }
+  }
+
+  function parseString() {
+    const quote = source[pos++];
+    let out = "";
+    while (pos < len) {
+      const ch = source[pos++];
+      if (ch === quote) return out;
+      if (ch === "\\") {
+        const next = source[pos++];
+        if (next === "n") out += "\n";
+        else if (next === "r") out += "\r";
+        else if (next === "t") out += "\t";
+        else if (next === "\\" || next === '"' || next === "'") out += next;
+        else if (next >= "0" && next <= "9") {
+          let digits = next;
+          if (source[pos] >= "0" && source[pos] <= "9") digits += source[pos++];
+          if (source[pos] >= "0" && source[pos] <= "9") digits += source[pos++];
+          out += String.fromCharCode(Number(digits));
+        } else {
+          out += next;
+        }
+      } else {
+        out += ch;
+      }
+    }
+    throw new Error("Unterminated Lua string");
+  }
+
+  function parseNumber() {
+    const start = pos;
+    if (source[pos] === "-") pos++;
+    if (source[pos] === "0" && (source[pos + 1] === "x" || source[pos + 1] === "X")) {
+      pos += 2;
+      while (pos < len && /[0-9a-fA-F]/.test(source[pos])) pos++;
+      return Number(source.slice(start, pos));
+    }
+    while (pos < len && /[0-9.]/.test(source[pos])) pos++;
+    if (source[pos] === "e" || source[pos] === "E") {
+      pos++;
+      if (source[pos] === "+" || source[pos] === "-") pos++;
+      while (pos < len && /[0-9]/.test(source[pos])) pos++;
+    }
+    return Number(source.slice(start, pos));
+  }
+
+  function parseIdent() {
+    const start = pos;
+    while (pos < len && /[A-Za-z0-9_]/.test(source[pos])) pos++;
+    return source.slice(start, pos);
+  }
+
+  function parseValue() {
+    skipWsAndComments();
+    const ch = source[pos];
+    if (ch === "{") return parseTable();
+    if (ch === '"' || ch === "'") return parseString();
+    if (ch === "-" || (ch >= "0" && ch <= "9")) return parseNumber();
+    const ident = parseIdent();
+    if (ident === "true") return true;
+    if (ident === "false") return false;
+    if (ident === "nil") return null;
+    throw new Error(`Unexpected token "${ident}" at offset ${pos}`);
+  }
+
+  function parseTable() {
+    pos++; // '{'
+    const map = {};
+    let arrayIdx = 1;
+    let isArrayLike = true;
+    let hasEntries = false;
+
+    while (pos < len) {
+      skipWsAndComments();
+      if (source[pos] === "}") {
+        pos++;
+        if (!hasEntries) return {};
+        if (isArrayLike) {
+          const arr = [];
+          for (let i = 1; i < arrayIdx; i++) arr.push(map[i]);
+          return arr;
+        }
+        return map;
+      }
+
+      hasEntries = true;
+      let key;
+      if (source[pos] === "[") {
+        pos++;
+        skipWsAndComments();
+        key = source[pos] === '"' || source[pos] === "'" ? parseString() : parseNumber();
+        skipWsAndComments();
+        if (source[pos] !== "]") throw new Error(`Expected ']' at offset ${pos}`);
+        pos++;
+        skipWsAndComments();
+        if (source[pos] !== "=") throw new Error(`Expected '=' at offset ${pos}`);
+        pos++;
+        if (typeof key === "number" && key === arrayIdx) {
+          arrayIdx++;
+        } else {
+          isArrayLike = false;
+        }
+      } else {
+        // Look ahead for `ident =`
+        const saved = pos;
+        const ch = source[pos];
+        if ((ch >= "A" && ch <= "Z") || (ch >= "a" && ch <= "z") || ch === "_") {
+          const ident = parseIdent();
+          skipWsAndComments();
+          if (source[pos] === "=" && ident !== "true" && ident !== "false" && ident !== "nil") {
+            pos++;
+            key = ident;
+            isArrayLike = false;
+          } else {
+            pos = saved;
+          }
+        }
+        if (key === undefined) {
+          key = arrayIdx++;
+        }
+      }
+
+      const val = parseValue();
+      map[key] = val;
+
+      skipWsAndComments();
+      if (source[pos] === "," || source[pos] === ";") {
+        pos++;
+      }
+    }
+    throw new Error("Unterminated Lua table");
+  }
+
+  skipWsAndComments();
+  if (source.startsWith("return", pos)) {
+    pos += 6;
+  }
+  return parseValue();
+}
+
+function toStringArray(stats) {
+  if (!stats) return undefined;
+  const arr = Array.isArray(stats) ? stats : Object.values(stats);
+  const cleaned = arr.filter((s) => typeof s === "string" && s.trim().length > 0);
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
+function main() {
+  const { input, out } = parseArgs(process.argv.slice(2));
+  if (!existsSync(input)) {
+    console.error(`tree.lua not found at: ${input}`);
+    process.exit(1);
+  }
+
+  console.log(`Parsing ${input}...`);
+  const raw = readFileSync(input, "utf8");
+  const tree = parseLuaTableFile(raw);
+
+  const classes = {};
+  const rawClasses = Array.isArray(tree.classes) ? tree.classes : Object.values(tree.classes || {});
+  for (const cls of rawClasses) {
+    if (!cls || typeof cls !== "object" || !cls.name) continue;
+    const ascList = Array.isArray(cls.ascendancies)
+      ? cls.ascendancies
+      : Object.values(cls.ascendancies || {});
+    classes[cls.name] = {
+      integerId: Number(cls.integerId ?? 0),
+      ascendancies: ascList.map((a) => a?.name).filter((n) => typeof n === "string"),
+    };
+  }
+
+  const rawNodes = tree.nodes || {};
+  const nodeEntries = Object.entries(rawNodes);
+  const nodes = {};
+  const smallNodeIds = [];
+
+  for (const [idStr, node] of nodeEntries) {
+    const id = Number(idStr);
+    if (!Number.isFinite(id) || id <= 0 || !node || typeof node !== "object") continue;
+
+    const isNotable = Boolean(node.isNotable);
+    const isKeystone = Boolean(node.isKeystone);
+    const ascendancyName = typeof node.ascendancyName === "string" ? node.ascendancyName : undefined;
+    const isJewelSocket = Boolean(node.isJewelSocket || node.containJewelSocket || node.aliasPassiveSocket);
+
+    if (!isNotable && !isKeystone && !ascendancyName && !isJewelSocket) {
+      smallNodeIds.push(id);
+      continue;
+    }
+
+    let kind = "small";
+    if (isKeystone) kind = "keystone";
+    else if (isJewelSocket && !ascendancyName) kind = "jewel";
+    else if (ascendancyName) kind = "ascendancy";
+    else if (isNotable) kind = "notable";
+
+    const compact = {
+      n: String(node.name || ""),
+      k: kind,
+    };
+    if (ascendancyName) compact.a = ascendancyName;
+    if (isNotable && ascendancyName) compact.nb = 1;
+    if (node.isAscendancyStart) compact.as = 1;
+    if (node.isFreeAllocate) compact.fa = 1;
+    if (node.isMultipleChoiceOption) compact.mc = 1;
+    if (node.isMultipleChoiceVariant) compact.mv = 1;
+    if (isJewelSocket) compact.js = 1;
+
+    const stats = toStringArray(node.stats);
+    if (stats) compact.s = stats;
+
+    if (node.isSwitchable && node.options && !Array.isArray(node.options)) {
+      const opts = {};
+      for (const [optKey, optVal] of Object.entries(node.options)) {
+        if (!optVal || typeof optVal !== "object") continue;
+        const oEntry = { n: String(optVal.name || "") };
+        if (typeof optVal.ascendancyName === "string") oEntry.a = optVal.ascendancyName;
+        const oStats = toStringArray(optVal.stats);
+        if (oStats) oStats.length && (oEntry.s = oStats);
+        opts[optKey] = oEntry;
+      }
+      if (Object.keys(opts).length > 0) compact.o = opts;
+    }
+
+    if (node.isMultipleChoiceVariant && node.options) {
+      const optList = Array.isArray(node.options) ? node.options : Object.values(node.options);
+      const variants = [];
+      for (const v of optList) {
+        if (!v || typeof v !== "object") continue;
+        const vEntry = { n: String(v.name || "") };
+        if (typeof v.effectId === "number") vEntry.eid = v.effectId;
+        const vStats = toStringArray(v.stats);
+        if (vStats) vEntry.s = vStats;
+        variants.push(vEntry);
+      }
+      if (variants.length > 0) compact.v = variants;
+    }
+
+    nodes[String(id)] = compact;
+  }
+
+  smallNodeIds.sort((a, b) => a - b);
+
+  const pack = {
+    version: "1_0",
+    nodeCount: nodeEntries.length,
+    classes,
+    nodes,
+    smallNodeIds,
+  };
+
+  // Spot checks against PoE2 1.0 tree invariants
+  const spotChecks = [
+    ["42781", (n) => n?.n === "Clean Shot" && n?.o?.Huntress?.n === "Stalk and Leap"],
+    ["30695", (n) => n?.n === "Vile Wounds" && n?.o?.Huntress?.n === "Eagle Eye"],
+    ["30", (n) => n?.n === "Gathering Winds" && n?.a === "Deadeye"],
+    ["55193", (n) => n?.n === "Subterfuge Mask" && n?.k === "notable"],
+    ["17788", (n) => n?.n === "Crystalline Phylactery" && n?.js === 1],
+    ["11184", (n) => n?.n === "Zarokh's Gift" && n?.js === 1],
+  ];
+  for (const [id, check] of spotChecks) {
+    if (!check(nodes[id])) {
+      throw new Error(`Spot check failed for node #${id}: ${JSON.stringify(nodes[id])}`);
+    }
+  }
+
+  const json = JSON.stringify(pack);
+  const gz = gzipSync(Buffer.from(json, "utf8"), { level: 9 });
+  if (gz.byteLength >= 120 * 1024) {
+    throw new Error(`Bundled tree gzipped size (${gz.byteLength} B) exceeds 120 KB budget!`);
+  }
+
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, gz);
+
+  console.log(
+    `Extracted ${Object.keys(nodes).length} key nodes + ${smallNodeIds.length} small node IDs (${nodeEntries.length} total).`,
+  );
+  console.log(`Wrote ${out} (${json.length} B raw / ${gz.byteLength} B gzipped)`);
+}
+
+main();

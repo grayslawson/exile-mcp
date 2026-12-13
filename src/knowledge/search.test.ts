@@ -424,5 +424,18 @@ describe("knowledge search & explainMechanic", () => {
       expect(res.ok).toBe(true);
       expect(res.issues).toEqual([]);
     });
+
+    it("explains Herald of Ice + Elemental Focus, Mirage Deadeye Jeweller's Orb guard, and Quiver +1 Projectile Skills cap cleanly", () => {
+      for (const topic of [
+        "Herald of Ice Elemental Focus",
+        "Mirage Deadeye Jeweller's Orb",
+        "Quiver +1 Projectile Skills",
+      ]) {
+        const res = explainMechanic(topic);
+        expect(res.matches.length).toBeGreaterThan(0);
+        expect(res.matches[0]?.id).toBe("herald-of-ice-granted-skills-quivers-1-0");
+        expect(checkPoe2Copy(JSON.stringify(res)).ok).toBe(true);
+      }
+    });
   });
 });

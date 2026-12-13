@@ -20,6 +20,7 @@ export interface Trade2StatFilterInput {
   fractured?: boolean;
   desecrated?: boolean;
   implicit?: boolean;
+  enchant?: boolean;
   value?: { min?: number; max?: number; weight?: number };
 }
 
@@ -1751,13 +1752,99 @@ for (const entry of POE2_TRADE2_STAT_ENTRIES) {
   }
 }
 
-export type Trade2StatDomainOverride = "fractured" | "desecrated" | "implicit";
+export type Trade2StatDomainOverride = "fractured" | "desecrated" | "implicit" | "enchant";
 
 export interface StatResolveContext {
   category?: string;
   base_type?: string;
   local?: boolean;
   domain?: Trade2StatDomainOverride;
+}
+
+/**
+ * PoE2 1.0.0 maximum "+# to Level of all ... Skills" rolls per Trade2 category,
+ * keyed by Trade2 stat hash suffix (e.g. `stat_1202301673`).
+ */
+export const POE2_SKILL_LEVEL_CAPS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+  "armour.quiver": { stat_1202301673: 1 },
+  "armour.focus": { stat_124131830: 1, stat_2162097452: 2 },
+  "armour.helmet": { stat_2162097452: 2 },
+  "armour.gloves": { stat_9187492: 2 },
+  "accessory.amulet": {
+    stat_1202301673: 3,
+    stat_124131830: 3,
+    stat_9187492: 3,
+    stat_2162097452: 3,
+    stat_4283407333: 1,
+  },
+  "weapon.wand": {
+    stat_124131830: 3,
+    stat_591105508: 4,
+    stat_2254480358: 4,
+    stat_1545858329: 4,
+    stat_4226189338: 4,
+    stat_1600707273: 4,
+  },
+  "weapon.staff": {
+    stat_124131830: 4,
+    stat_591105508: 5,
+    stat_2254480358: 5,
+    stat_1545858329: 5,
+    stat_4226189338: 5,
+    stat_1600707273: 5,
+  },
+  "weapon.sceptre": { stat_2162097452: 4 },
+  "weapon.bow": { stat_1202301673: 4 },
+  "weapon.crossbow": { stat_1202301673: 5 },
+  "weapon.spear": { stat_9187492: 4, stat_1202301673: 4 },
+  "weapon.trap": { stat_239953100: 4 },
+  "weapon.onesword": { stat_9187492: 4 },
+  "weapon.oneaxe": { stat_9187492: 4 },
+  "weapon.onemace": { stat_9187492: 4 },
+  "weapon.dagger": { stat_9187492: 4 },
+  "weapon.claw": { stat_9187492: 4 },
+  "weapon.flail": { stat_9187492: 4 },
+  "weapon.twosword": { stat_9187492: 5 },
+  "weapon.twoaxe": { stat_9187492: 5 },
+  "weapon.twomace": { stat_9187492: 5 },
+  "weapon.warstaff": { stat_9187492: 5 },
+  "weapon.talisman": { stat_9187492: 5 },
+};
+
+/**
+ * Returns the PoE2 1.0.0 skill-level roll cap for a Trade2 category and stat ID (across explicit/fractured/desecrated domains).
+ */
+export function getTrade2SkillLevelCap(category?: string, statId?: string): number | undefined {
+  if (!category || !statId) return undefined;
+  const catCaps = POE2_SKILL_LEVEL_CAPS[category.toLowerCase()];
+  if (!catCaps) return undefined;
+  const dotIdx = statId.indexOf(".");
+  const suffix = (dotIdx >= 0 ? statId.slice(dotIdx + 1) : statId).split("|")[0]!;
+  return catCaps[suffix];
+}
+
+const DYNAMIC_ALLOCATES_MAP = new Map<string, { notableName: string; hash: string }>([
+  ["subterfuge mask", { notableName: "Subterfuge Mask", hash: "55193" }],
+]);
+
+/**
+ * Registers `Allocates <Notable>` hash mappings (populated from `/api/trade2/data/stats` or tests).
+ */
+export function registerTrade2AllocateStats(entries: Array<{ notable: string; hash: string }>): void {
+  for (const e of entries) {
+    const clean = e.notable.replace(/^allocates\s+/i, "").trim();
+    const hash = String(e.hash).trim();
+    if (!clean || !hash) continue;
+    DYNAMIC_ALLOCATES_MAP.set(clean.toLowerCase(), { notableName: clean, hash });
+  }
+}
+
+/**
+ * Resets the dynamic `Allocates <Notable>` registry back to built-in seed entries.
+ */
+export function clearTrade2AllocateStatsRegistry(): void {
+  DYNAMIC_ALLOCATES_MAP.clear();
+  DYNAMIC_ALLOCATES_MAP.set("subterfuge mask", { notableName: "Subterfuge Mask", hash: "55193" });
 }
 
 function inferLocalScope(ctx?: StatResolveContext): Set<NonNullable<Trade2StatDictionaryEntry["localScope"]>> {
@@ -1815,18 +1902,24 @@ function isBeltScope(ctx?: StatResolveContext): boolean {
 
 function stripStatDomainTag(raw: string): { cleaned: string; domain?: Trade2StatDomainOverride } {
   let domain: Trade2StatDomainOverride | undefined;
-  let cleaned = raw;
-  const tagRe = /\((fractured|desecrated|implicit)\)/gi;
-  for (const m of raw.matchAll(tagRe)) {
+  let cleaned = raw
+    .replace(/\[([^\]|]+)\|([^\]]+)\]/g, "$2")
+    .replace(/\[([^\]]+)\]/g, "$1");
+  const tagRe = /\((fractured|desecrated|implicit|enchant)\)/gi;
+  for (const m of cleaned.matchAll(tagRe)) {
     domain = m[1]!.toLowerCase() as Trade2StatDomainOverride;
   }
-  cleaned = cleaned.replace(tagRe, "").replace(/\s+/g, " ").trim();
+  cleaned = cleaned
+    .replace(tagRe, "")
+    .replace(/\((?:unscalable|augmented)\)/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
   return { cleaned, domain };
 }
 
 function applyStatDomainOverride(id: string, domain?: Trade2StatDomainOverride): string {
   if (!domain) return id;
-  if (/^(?:explicit|implicit|fractured|desecrated|crafted|rune)\./i.test(id)) {
+  if (/^(?:explicit|implicit|fractured|desecrated|crafted|rune|enchant)\./i.test(id)) {
     return id.replace(/^[a-z]+\./i, `${domain}.`);
   }
   return id;
@@ -1867,6 +1960,22 @@ export function resolveTrade2StatId(raw: string, ctx?: StatResolveContext): Stat
     const rewrittenId = applyStatDomainOverride(trimmed, domain);
     const known = POE2_TRADE2_STAT_ENTRIES.find((e) => e.id === rewrittenId || e.localId === rewrittenId || e.id === trimmed || e.localId === trimmed);
     return { id: rewrittenId, text: known?.text ?? trimmed, matchType: "id" };
+  }
+
+  const allocatesMatch = trimmed.match(/^allocates\s+(.+)$/i);
+  if (allocatesMatch) {
+    const notableQuery = allocatesMatch[1]!.trim().toLowerCase();
+    const hit = DYNAMIC_ALLOCATES_MAP.get(notableQuery);
+    if (hit) {
+      const isJewel = (ctx?.category ?? "").toLowerCase().startsWith("jewel");
+      const effectiveDomain = domain ?? (isJewel ? "explicit" : "enchant");
+      return {
+        id: `${effectiveDomain}.stat_2954116742|${hit.hash}`,
+        text: `Allocates ${hit.notableName}`,
+        matchType: "exact",
+      };
+    }
+    return null;
   }
 
   const folded = foldStatText(trimmed);
@@ -1991,7 +2100,9 @@ function toStatFilter(
         ? "desecrated"
         : e.implicit === true
           ? "implicit"
-          : undefined;
+          : e.enchant === true
+            ? "enchant"
+            : undefined;
   const effectiveCtx: StatResolveContext | undefined =
     localOverride !== undefined || domainOverride !== undefined
       ? {
@@ -2229,8 +2340,30 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     }
   }
 
+  const clampStatGroupFilters = (norm: NormalizedStatListResult) => {
+    if (!resolvedCategory) return;
+    for (let i = 0; i < norm.filters.length; i++) {
+      const f = norm.filters[i]!;
+      const id = typeof f.id === "string" ? f.id : "";
+      const val = f.value && typeof f.value === "object" ? (f.value as Record<string, unknown>) : undefined;
+      if (!id || !val || typeof val.min !== "number") continue;
+      const cap = getTrade2SkillLevelCap(resolvedCategory, id);
+      if (cap !== undefined && val.min > cap) {
+        const origMin = val.min;
+        val.min = cap;
+        const matchedResolved = norm.resolved.find((r) => r.id === id && r.min === origMin);
+        if (matchedResolved) matchedResolved.min = cap;
+        const statText = matchedResolved?.text ?? id;
+        warnings.push(
+          `Clamped ${statText} minimum from ${origMin} to ${cap} (${resolvedCategory} caps at +${cap} in PoE2 1.0.0).`,
+        );
+      }
+    }
+  };
+
   // Always place the weight / weight2 group at query.stats[0] so statgroup.0 is invariant.
   const weightedStats = normalizeStatList(params.weighted_stats, statCtx, true);
+  clampStatGroupFilters(weightedStats);
   allResolved.push(...weightedStats.resolved);
   allUnresolved.push(...weightedStats.unresolved);
   const hasWeightGroup = weightedStats.filters.length > 0;
@@ -2244,6 +2377,7 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
   }
 
   const andStats = normalizeStatList(params.stats, statCtx);
+  clampStatGroupFilters(andStats);
   allResolved.push(...andStats.resolved);
   allUnresolved.push(...andStats.unresolved);
   const extraAndFilters: Array<Record<string, unknown>> = [];
@@ -2284,6 +2418,7 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
   }
 
   const anyStats = normalizeStatList(params.any_stats, statCtx);
+  clampStatGroupFilters(anyStats);
   allResolved.push(...anyStats.resolved);
   allUnresolved.push(...anyStats.unresolved);
   if (anyStats.filters.length) {

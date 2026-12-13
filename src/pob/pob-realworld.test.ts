@@ -1019,4 +1019,95 @@ Notable Passive Skills in Radius also grant +12 to Spirit</Item>
     expect(greatwolf?.legal).toBe(false);
     expect(greatwolf?.blocked_reason).toContain("Lineage Support limit");
   });
+
+  it("supports multi-skill rankSupportGems({ skill_name }), Herald of Ice + Elemental Focus rule, granted skill Jeweller guard & Quiver +1 cap", () => {
+    const bowBuildXml = `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="92" mainSocketGroup="1"/>
+      <Items>
+        <Item id="1">Rarity: RARE
+Soul Quiver
+Broadhead Quiver
+Item Level: 82
+Implicits: 0
++2 to Level of all Projectile Skills
+35% increased Damage with Bow Skills
+        </Item>
+        <Slot name="Weapon 2" itemId="1"/>
+      </Items>
+      <Skills activeSkillSet="1">
+        <Skill slot="Weapon 1" enabled="true" label="Ice Shot">
+          <Gem nameSpec="Ice Shot" level="20" enabled="true" skillId="IceShot"/>
+          <Gem nameSpec="Rapid Attacks II" level="20" enabled="true" skillId="SupportRapidAttacksTwo"/>
+        </Skill>
+        <Skill enabled="true" label="Snipe">
+          <Gem nameSpec="Snipe" level="20" enabled="true" skillId="Snipe"/>
+          <Gem nameSpec="Heavy Projectiles I" level="20" enabled="true" skillId="SupportHeavyProjectilesOne"/>
+        </Skill>
+        <Skill enabled="true" label="Herald of Ice">
+          <Gem nameSpec="Herald of Ice" level="20" enabled="true" skillId="HeraldOfIce"/>
+          <Gem nameSpec="Elemental Focus" level="20" enabled="true" skillId="SupportElementalFocus"/>
+        </Skill>
+        <Skill source="Tree:5817" enabled="true" label="Mirage Deadeye">
+          <Gem nameSpec="Mirage Deadeye" level="20" enabled="true" skillId="MirageDeadeye"/>
+          <Gem nameSpec="Elemental Armament I" level="20" enabled="true" skillId="SupportElementalArmamentOne"/>
+        </Skill>
+      </Skills>
+    </PathOfBuilding2>`;
+
+    const parsed = parsePobBuild(bowBuildXml);
+
+    // 1. Snipe multi-skill audit recommends Window of Opportunity I/II and excludes already-socketed Heavy Projectiles family
+    const snipeSweep = rankSupportGems(parsed, { skill_name: "Snipe", top: 20 });
+    expect(snipeSweep.target_skill).toBe("Snipe");
+    expect(snipeSweep.recommendations.some((r) => r.name === "Window of Opportunity I" && r.legal)).toBe(true);
+    expect(snipeSweep.recommendations.some((r) => r.name === "Window of Opportunity II" && r.legal)).toBe(true);
+    expect(snipeSweep.recommendations.some((r) => r.name === "Heavy Projectiles II")).toBe(false);
+
+    // 2. Ice Shot recommends Fork, Ice Bite I/II, Freeze, Elemental Armament I/II (excludes Rapid Attacks family)
+    const iceShotSweep = rankSupportGems(parsed, { skill_name: "Ice Shot", top: 60 });
+    expect(iceShotSweep.recommendations.some((r) => r.name === "Fork" && r.legal)).toBe(true);
+    expect(iceShotSweep.recommendations.some((r) => r.name === "Ice Bite II" && r.legal)).toBe(true);
+    expect(iceShotSweep.recommendations.some((r) => r.name === "Freeze" && r.legal)).toBe(true);
+    expect(iceShotSweep.recommendations.some((r) => r.name === "Elemental Armament II" && r.legal)).toBe(true);
+    expect(iceShotSweep.recommendations.some((r) => r.name === "Rapid Attacks I")).toBe(false);
+
+    // 3. Herald of Ice without Polcirkeln / Herald of Thunder emits mechanics_notes (cannot freeze) and NO warning
+    const hoiSweep = rankSupportGems(parsed, { skill_name: "Herald of Ice", top: 40 });
+    expect(hoiSweep.recommendations.some((r) => r.name === "Cold Attunement" && r.legal)).toBe(true);
+    expect(hoiSweep.recommendations.some((r) => r.name === "Concentrated Area" && r.legal)).toBe(true);
+    expect(hoiSweep.recommendations.some((r) => r.name === "Magnified Area II" && r.legal)).toBe(true);
+    expect(hoiSweep.mechanics_notes?.some((n) => /never freeze/i.test(n))).toBe(true);
+    expect(hoiSweep.warnings).toBeUndefined();
+
+    // 4. Herald of Ice WITH Polcirkeln OR Herald of Thunder warns against Elemental Focus
+    const polcirkelnXml = bowBuildXml
+      .replace("</Items>", `<Item id="2">Rarity: UNIQUE\nPolcirkeln\nSapphire Ring\nItem Level: 75\nImplicits: 0\nEnemies Chilled by your Hits can be Shattered as though Frozen\n</Item>\n<Slot name="Ring 1" itemId="2"/>\n</Items>`);
+    const hoiPolcirkeln = rankSupportGems(parsePobBuild(polcirkelnXml), { skill_name: "Herald of Ice", top: 20 });
+    expect(hoiPolcirkeln.warnings?.some((w) => /Polcirkeln/i.test(w))).toBe(true);
+
+    const polcirkelnAudit = auditPobBuild(parsePobBuild(polcirkelnXml));
+    expect(polcirkelnAudit.bottlenecks.some((b) => /Herald of Ice has Elemental Focus/i.test(b.issue))).toBe(true);
+    expect(polcirkelnAudit.migration_notes?.some((m) => m.flag === "legacy_quiver_proj_level_1_0")).toBe(true);
+
+    // 5. Mirage Deadeye / Bow Shot granted skills NEVER emit Jeweller's Orb bottleneck or roadmap candidate
+    const mirageSweep = rankSupportGems(parsed, { skill_name: "Mirage Deadeye" });
+    expect(mirageSweep.is_granted_skill).toBe(true);
+    expect(mirageSweep.mechanics_notes?.some((n) => /Jeweller's Orbs/i.test(n))).toBe(true);
+
+    const grantedMainXml = `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="92" mainSocketGroup="1"/>
+      <Skills activeSkillSet="1">
+        <Skill source="Tree:5817" enabled="true" label="Mirage Deadeye">
+          <Gem nameSpec="Mirage Deadeye" level="20" enabled="true" skillId="MirageDeadeye"/>
+          <Gem nameSpec="Elemental Armament I" level="20" enabled="true" skillId="SupportElementalArmamentOne"/>
+        </Skill>
+      </Skills>
+    </PathOfBuilding2>`;
+    const grantedAudit = auditPobBuild(parsePobBuild(grantedMainXml));
+    expect(grantedAudit.bottlenecks.some((b) => /Jeweller's Orb|only has \d+ active support/i.test(`${b.issue} ${b.fix}`))).toBe(false);
+    expect(grantedAudit.gear_summary.notable_interactions.some((n) => /cannot take Jeweller's Orbs/i.test(n))).toBe(true);
+
+    // 6. Unknown skill_name throws a clear error listing available skills
+    expect(() => rankSupportGems(parsed, { skill_name: "Nonexistent Skill" })).toThrow(/Available active skills: Ice Shot, Snipe, Herald of Ice, Mirage Deadeye/);
+  });
 });

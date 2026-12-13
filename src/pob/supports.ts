@@ -1,4 +1,4 @@
-import type { ParsedPobBuild } from "./parser.js";
+import type { ParsedPobBuild, PobSkillGroup } from "./parser.js";
 
 export interface SupportGemCandidate {
   name: string;
@@ -7,6 +7,20 @@ export interface SupportGemCandidate {
   moreDpsPct: number;
   manaCostMult: number;
   notes: string;
+}
+
+const AUTO_SCALED_GRANTED_SKILL_RE =
+  /^(?:Mirage Deadeye|Bow Shot|Crossbow Shot|Spear Stab|Quarterstaff Strike|Unarmed Strike|Shattering Spite|Life Remnants|Elemental Storm)$/i;
+
+/**
+ * Returns true if the skill group is Ascendancy-granted (`source="Tree:..."`), item/weapon-granted
+ * (`source="Item:..."` or `"Default Attack"`), or a known auto-scaled granted skill whose support
+ * sockets scale automatically with character level and CANNOT take Jeweller's Orbs.
+ */
+export function isAutoScaledGrantedSkill(group: PobSkillGroup, skillName?: string | null): boolean {
+  if (/^(?:Tree:|Item:|Default Attack$)/i.test((group.source ?? "").trim())) return true;
+  const resolvedName = skillName ?? group.gems.find((g) => !g.isSupport)?.name ?? group.label ?? "";
+  return AUTO_SCALED_GRANTED_SKILL_RE.test(resolvedName.trim());
 }
 
 export const POE2_REMOVED_SUPPORTS_1_0: readonly string[] = [
@@ -67,11 +81,22 @@ export const POE2_REMOVED_SUPPORTS_1_0: readonly string[] = [
 const REMOVED_SUPPORT_SET_1_0 = new Set(POE2_REMOVED_SUPPORTS_1_0.map((n) => n.toLowerCase()));
 
 export const POE2_SUPPORT_CATALOG: readonly SupportGemCandidate[] = [
-  { name: "Concentrated Effect", tier: 1, tags: ["aoe", "spell", "attack"], moreDpsPct: 30, manaCostMult: 1.3, notes: "+30% more AoE damage, -30% AoE radius" },
-  { name: "Elemental Focus", tier: 2, tags: ["elemental", "spell", "attack"], moreDpsPct: 25, manaCostMult: 1.2, notes: "+25% more Elemental damage; cannot inflict elemental ailments" },
-  { name: "Martial Tempo", tier: 1, tags: ["attack"], moreDpsPct: 25, manaCostMult: 1.0, notes: "+25% more Attack Speed (0 mana mult)" },
+  { name: "Concentrated Area", tier: 1, tags: ["aoe"], moreDpsPct: 30, manaCostMult: 1.0, notes: "1.0.0 (renamed from Concentrated Effect): +30% more Area Damage, -30% Area of Effect" },
+  { name: "Elemental Focus", tier: 2, tags: ["elemental", "spell", "attack"], moreDpsPct: 25, manaCostMult: 1.2, notes: "+25% more Elemental damage; cannot inflict elemental ailments (optimal on Herald of Ice unless using Polcirkeln or Herald of Thunder shock-chaining)" },
+  { name: "Rapid Attacks I", tier: 1, tags: ["attack"], moreDpsPct: 15, manaCostMult: 1.0, notes: "1.0.0: +15% more Attack Speed (0 mana mult)" },
+  { name: "Rapid Attacks II", tier: 2, tags: ["attack"], moreDpsPct: 25, manaCostMult: 1.0, notes: "1.0.0 (replaces Martial Tempo): +25% more Attack Speed (0 mana mult)" },
   { name: "Arcane Tempo", tier: 1, tags: ["spell"], moreDpsPct: 25, manaCostMult: 1.0, notes: "+25% more Cast Speed (0 mana mult)" },
-  { name: "Primal Armament", tier: 1, tags: ["attack", "elemental"], moreDpsPct: 25, manaCostMult: 1.2, notes: "+25% more Weapon Elemental Damage" },
+  { name: "Elemental Armament I", tier: 1, tags: ["attack", "elemental"], moreDpsPct: 20, manaCostMult: 1.2, notes: "1.0.0: +20% more Elemental Damage with Attacks" },
+  { name: "Elemental Armament II", tier: 2, tags: ["attack", "elemental"], moreDpsPct: 25, manaCostMult: 1.2, notes: "1.0.0 (replaces Primal Armament): +25% more Elemental Damage with Attacks" },
+  { name: "Window of Opportunity I", tier: 1, tags: ["channelling", "perfect_timing"], moreDpsPct: 35, manaCostMult: 1.0, notes: "1.0.0: +35% more Damage when released during Perfect Timing window (Channelled skills such as Snipe)" },
+  { name: "Window of Opportunity II", tier: 2, tags: ["channelling", "perfect_timing"], moreDpsPct: 35, manaCostMult: 1.0, notes: "1.0.0: +35% more Damage and +15% Evasion Rating as Deflection Rating on Perfect Timing" },
+  { name: "Cold Attunement", tier: 1, tags: ["cold"], moreDpsPct: 25, manaCostMult: 1.0, notes: "1.0.0: Gain 25% of Damage as Extra Cold Damage, 50% less Fire and Lightning Damage" },
+  { name: "Ice Bite I", tier: 1, tags: ["cold"], moreDpsPct: 25, manaCostMult: 1.0, notes: "1.0.0: Gain 25% of Damage as Extra Cold Damage for 5s on Freezing an enemy" },
+  { name: "Ice Bite II", tier: 2, tags: ["cold"], moreDpsPct: 30, manaCostMult: 1.0, notes: "1.0.0: Gain 30% of Damage as Extra Cold Damage for 6s on Freezing an enemy" },
+  { name: "Freeze", tier: 1, tags: ["cold"], moreDpsPct: 0, manaCostMult: 1.2, notes: "1.0.0 (replaces removed Glaciation): +50% more Freeze buildup" },
+  { name: "Magnified Area I", tier: 1, tags: ["aoe"], moreDpsPct: 0, manaCostMult: 1.3, notes: "1.0.0: +35% increased Area of Effect" },
+  { name: "Magnified Area II", tier: 2, tags: ["aoe"], moreDpsPct: 0, manaCostMult: 1.3, notes: "1.0.0: +45% increased Area of Effect" },
+  { name: "Fork", tier: 1, tags: ["projectile"], moreDpsPct: 10, manaCostMult: 1.1, notes: "1.0.0: Projectiles Fork (-30% forked hit damage); strong clear multiplier for projectile skills" },
   { name: "Controlled Destruction", tier: 2, tags: ["spell"], moreDpsPct: 30, manaCostMult: 1.2, notes: "+30% more Spell Hit Damage (1.0.0; buffed from 25%, non-crit)" },
   { name: "Supercritical", tier: 3, tags: ["crit", "spell", "attack"], moreDpsPct: 24, manaCostMult: 1.2, notes: "+75% increased Critical Damage Bonus (1.0.0; previously +100%), -20% Crit Chance" },
   { name: "Deadly Poison", tier: 2, tags: ["chaos", "poison", "attack", "spell"], moreDpsPct: 28, manaCostMult: 1.2, notes: "+75% more Poison magnitude, -25% hit damage" },
@@ -125,16 +150,27 @@ export const POE2_SUPPORT_CATALOG: readonly SupportGemCandidate[] = [
 
 export interface SupportSweepResult {
   main_skill: string;
+  target_skill: string;
+  skill_group_index: number;
+  skill_source?: string;
+  is_granted_skill?: boolean;
+  socketed_supports?: string[];
   ascendancy: string;
   duplicate_supports_allowed: boolean;
   already_used_elsewhere: string[];
   removed_supports_detected?: string[];
+  mechanics_notes?: string[];
+  warnings?: string[];
   recommendations: Array<SupportGemCandidate & { legal: boolean; blocked_reason?: string }>;
 }
 
 const RENAMED_SUPPORTS_1_0: Readonly<Record<string, string>> = {
   ambush: "find weakness",
+  "concentrated effect": "concentrated area",
   "elemental armament iii": "elemental conflux",
+  glaciation: "freeze",
+  "martial tempo": "rapid attacks",
+  "primal armament": "elemental armament",
   "projectile deceleration": "heavy projectiles",
   "projectile deceleration i": "heavy projectiles i",
   "projectile deceleration ii": "heavy projectiles ii",
@@ -149,12 +185,76 @@ const stripSupportSuffix = (name: string): string =>
 
 const normalizeSupportName = (name: string): string => {
   const stripped = stripSupportSuffix(name);
-  const renamed = RENAMED_SUPPORTS_1_0[stripped] ?? stripped;
-  return renamed.replace(/\s+(?:i|ii|iii|iv|v)$/i, "").trim();
+  const exactRenamed = RENAMED_SUPPORTS_1_0[stripped];
+  if (exactRenamed) {
+    return exactRenamed.replace(/\s+(?:i|ii|iii|iv|v)$/i, "").trim();
+  }
+  const baseWithoutTier = stripped.replace(/\s+(?:i|ii|iii|iv|v)$/i, "").trim();
+  const baseRenamed = RENAMED_SUPPORTS_1_0[baseWithoutTier] ?? baseWithoutTier;
+  return baseRenamed.replace(/\s+(?:i|ii|iii|iv|v)$/i, "").trim();
 };
 
+function resolveTargetSkillGroup(
+  build: ParsedPobBuild,
+  requestedSkillName?: string,
+): { targetIndex: number; targetSkill: string; targetGroup?: PobSkillGroup } {
+  const query = requestedSkillName?.trim();
+  if (!query) {
+    const mainSkill = build.mainSkill ?? build.skillGroups[0]?.label ?? "Main Skill";
+    const idx =
+      build.mainSkillGroup != null && build.skillGroups[build.mainSkillGroup]
+        ? build.mainSkillGroup
+        : build.skillGroups.findIndex((g) => g.gems.some((gm) => gm.name === mainSkill));
+    const resolvedIdx = idx >= 0 ? idx : 0;
+    return {
+      targetIndex: resolvedIdx,
+      targetSkill: mainSkill,
+      targetGroup: build.skillGroups[resolvedIdx],
+    };
+  }
+
+  const qLower = query.toLowerCase();
+  const activeMatches = (g: PobSkillGroup, matchFn: (name: string) => boolean) =>
+    matchFn(g.label) || g.gems.some((gm) => !gm.isSupport && matchFn(gm.name));
+
+  // 1. Exact case-insensitive match (preferring enabled groups)
+  let idx = build.skillGroups.findIndex((g) => g.enabled && activeMatches(g, (n) => n.trim().toLowerCase() === qLower));
+  if (idx < 0) {
+    idx = build.skillGroups.findIndex((g) => activeMatches(g, (n) => n.trim().toLowerCase() === qLower));
+  }
+  // 2. Substring match (preferring enabled groups)
+  if (idx < 0) {
+    idx = build.skillGroups.findIndex((g) => g.enabled && activeMatches(g, (n) => n.trim().toLowerCase().includes(qLower)));
+  }
+  if (idx < 0) {
+    idx = build.skillGroups.findIndex((g) => activeMatches(g, (n) => n.trim().toLowerCase().includes(qLower)));
+  }
+
+  if (idx < 0) {
+    const available = build.skillGroups
+      .map((g) => g.gems.find((gm) => !gm.isSupport)?.name ?? g.label)
+      .filter(Boolean);
+    throw new Error(
+      `Skill "${query}" not found in PoB skill groups. Available active skills: ${available.length ? available.join(", ") : "none"}.`,
+    );
+  }
+
+  const group = build.skillGroups[idx]!;
+  const matchedGem =
+    group.gems.find((gm) => !gm.isSupport && gm.name.trim().toLowerCase() === qLower) ??
+    group.gems.find((gm) => !gm.isSupport && gm.name.trim().toLowerCase().includes(qLower)) ??
+    group.gems.find((gm) => gm.enabled && !gm.isSupport) ??
+    group.gems.find((gm) => !gm.isSupport);
+
+  return {
+    targetIndex: idx,
+    targetSkill: matchedGem?.name ?? group.label,
+    targetGroup: group,
+  };
+}
+
 /**
- * Ranks legal PoE2 support gems (Tiers 1–5 + Lineage) for a build's main skill.
+ * Ranks legal PoE2 support gems (Tiers 1–5 + Lineage) for a build's main skill or any specified `skill_name`.
  *
  * PoE2 1.0 rules (since 0.3):
  * - Standard tiered supports (Tiers 1–5) may be socketed across multiple different skills
@@ -162,18 +262,20 @@ const normalizeSupportName = (name: string): string => {
  *   attribute requirement per socketed support of that colour).
  * - Lineage Supports remain limited to 1 copy per character across all skills.
  */
-export function rankSupportGems(build: ParsedPobBuild, opts: { tags?: string[]; top?: number } = {}): SupportSweepResult {
-  const mainSkill = build.mainSkill ?? build.skillGroups[0]?.label ?? "Main Skill";
+export function rankSupportGems(
+  build: ParsedPobBuild,
+  opts: { skill_name?: string; tags?: string[]; top?: number } = {},
+): SupportSweepResult {
+  const { targetIndex, targetSkill, targetGroup } = resolveTargetSkillGroup(build, opts.skill_name);
 
-  const usedInMain = new Set<string>();
+  const usedInTarget = new Set<string>();
   const usedElsewhere = new Set<string>();
   const usedElsewhereRaw = new Set<string>();
   const removedDetected = new Set<string>();
+  const socketedSupports: string[] = [];
+
   build.skillGroups.forEach((g, idx) => {
-    const isMain =
-      build.mainSkillGroup != null
-        ? idx === build.mainSkillGroup
-        : g.gems.some((gm) => gm.name === mainSkill);
+    const isTarget = targetGroup ? idx === targetIndex : g.gems.some((gm) => gm.name === targetSkill);
     for (const gm of g.gems) {
       if (!gm.isSupport || !gm.enabled) continue;
       const lower = stripSupportSuffix(gm.name);
@@ -181,9 +283,10 @@ export function rankSupportGems(build: ParsedPobBuild, opts: { tags?: string[]; 
         removedDetected.add(gm.name);
       }
       const norm = normalizeSupportName(gm.name);
-      if (isMain) {
-        usedInMain.add(lower);
-        usedInMain.add(norm);
+      if (isTarget) {
+        usedInTarget.add(lower);
+        usedInTarget.add(norm);
+        socketedSupports.push(gm.name);
       } else {
         usedElsewhere.add(lower);
         usedElsewhere.add(norm);
@@ -192,11 +295,14 @@ export function rankSupportGems(build: ParsedPobBuild, opts: { tags?: string[]; 
     }
   });
 
-  const hintText = `${mainSkill} ${build.className} ${build.ascendancy} ${(opts.tags ?? []).join(" ")}`.toLowerCase();
-  const attackHintText = hintText.replace(/\b(?:blade vortex|ethereal knives|blade plunge)\b/gi, "");
+  const isHeraldOfIce = /\bherald\s+of\s+ice\b/i.test(targetSkill);
+  const isSnipe = /\bsnipe\b/i.test(targetSkill);
+  const hintText = `${targetSkill} ${build.className} ${build.ascendancy} ${(opts.tags ?? []).join(" ")}`.toLowerCase();
+  const attackHintText = hintText.replace(/\b(?:blade vortex|ethereal knives|blade plunge|herald of ice)\b/gi, "");
   const inferredTags = new Set<string>(opts.tags ?? []);
   if (
-    /bow|arrow|spear|dagger|sword|blade|parry|slam|cyclone|strike|shot|slash|skewer|worldcutter|eviscerate|perforate|lash|duelist|knight|master at arms|infiltrator|trap|shattering spite|molten forge|blood rage|grenade|bolt|rounds|shards|ballista|sunder|fissure|flurry|assault|twister/i.test(
+    !isHeraldOfIce &&
+    /bow|arrow|snipe|spear|dagger|sword|blade|parry|slam|cyclone|strike|shot|slash|skewer|worldcutter|eviscerate|perforate|lash|duelist|knight|master at arms|infiltrator|trap|shattering spite|molten forge|blood rage|grenade|bolt|rounds|shards|ballista|sunder|fissure|flurry|assault|twister/i.test(
       attackHintText,
     )
   ) {
@@ -212,8 +318,11 @@ export function rankSupportGems(build: ParsedPobBuild, opts: { tags?: string[]; 
   if (/poison|chaos|assassin|chayula|lich|viper|cobra|pestilent|decay|infiltrator|shadow|soul extraction/i.test(hintText)) {
     inferredTags.add("chaos");
   }
-  if (/lightning|fire|cold|elemental|storm|deadeye|shattering spite|molten forge/i.test(hintText)) {
+  if (/lightning|fire|cold|ice|frost|elemental|storm|deadeye|shattering spite|molten forge/i.test(hintText)) {
     inferredTags.add("elemental");
+  }
+  if (/cold|ice|frost|freeze|chill|glacial|shatter|herald of ice/i.test(hintText)) {
+    inferredTags.add("cold");
   }
   if (/fire|ignite|combustion|molten forge|infernal/i.test(hintText)) {
     inferredTags.add("fire");
@@ -231,20 +340,64 @@ export function rankSupportGems(build: ParsedPobBuild, opts: { tags?: string[]; 
   if (/\b(?:sword|blade)\b/i.test(attackHintText)) inferredTags.add("sword");
   if (/\bdagger\b/i.test(hintText)) inferredTags.add("dagger");
   if (/\b(?:assassin|crit)\b/i.test(hintText)) inferredTags.add("crit");
+  if (isSnipe || /channell?ing/i.test(hintText)) {
+    inferredTags.add("channelling");
+    inferredTags.add("perfect_timing");
+  }
+  if (/arrow|shot|bow|snipe|barrage|spear|lance|spark|fireball|projectile/i.test(hintText)) {
+    inferredTags.add("projectile");
+  }
+  if (/herald of|ice shot|nova|explosion|blast|aoe|area|slam|rain|cascade|storm/i.test(hintText)) {
+    inferredTags.add("aoe");
+  }
+  if (isHeraldOfIce) {
+    inferredTags.add("herald");
+  }
+
+  const mechanics_notes: string[] = [];
+  const warnings: string[] = [];
+  const isGranted = targetGroup ? isAutoScaledGrantedSkill(targetGroup, targetSkill) : false;
+  if (isGranted) {
+    mechanics_notes.push(
+      `${targetSkill} is an Ascendancy- or item-granted skill (${targetGroup?.source ?? "granted"}): its support sockets scale automatically with character level and CANNOT take Jeweller's Orbs.`,
+    );
+  }
+
+  if (isHeraldOfIce) {
+    const hasPolcirkeln = build.items.some((i) => /polcirkeln/i.test(`${i.name} ${i.base}`));
+    const hasHeraldOfThunder = build.skillGroups.some(
+      (g) => g.enabled && g.gems.some((gm) => gm.enabled && !gm.isSupport && /herald of thunder/i.test(gm.name)),
+    );
+    if (hasPolcirkeln || hasHeraldOfThunder) {
+      const reasons = [
+        hasPolcirkeln ? "Polcirkeln (shatters Chilled enemies)" : null,
+        hasHeraldOfThunder ? "Herald of Thunder shock-chaining" : null,
+      ]
+        .filter(Boolean)
+        .join(" and ");
+      warnings.push(
+        `Elemental Focus blocks Chill and Shock on Herald of Ice, which breaks ${reasons} — avoid Elemental Focus on Herald of Ice in this setup.`,
+      );
+    } else {
+      mechanics_notes.push(
+        "Herald of Ice's explosion is hard-coded to never freeze in PoE2 1.0.0, so Elemental Focus (+25% more Elemental Damage) is optimal with no freeze downside (unless Polcirkeln or Herald of Thunder shock-chaining is used).",
+      );
+    }
+  }
 
   const filtered = POE2_SUPPORT_CATALOG.map((cand) => {
     const lc = cand.name.toLowerCase();
     const norm = normalizeSupportName(cand.name);
-    const inMain = usedInMain.has(lc) || usedInMain.has(norm);
+    const inTarget = usedInTarget.has(lc) || usedInTarget.has(norm);
     const isLineage = cand.tier === "Lineage";
     const elsewhere = isLineage && (usedElsewhere.has(lc) || usedElsewhere.has(norm));
     const tagFit = inferredTags.size === 0 || cand.tags.some((t) => inferredTags.has(t));
-    const legal = !inMain && !elsewhere && tagFit;
+    const legal = !inTarget && !elsewhere && tagFit;
     return {
       ...cand,
       legal,
-      ...(inMain
-        ? { blocked_reason: "Already socketed in main skill (or same support family)" }
+      ...(inTarget
+        ? { blocked_reason: `Already socketed in ${targetSkill} (or same support family)` }
         : elsewhere
           ? { blocked_reason: "PoE2 Lineage Support limit: already used in another skill group (1 copy per character)" }
           : !tagFit
@@ -262,11 +415,18 @@ export function rankSupportGems(build: ParsedPobBuild, opts: { tags?: string[]; 
   const ranked = [...legalRecs.slice(0, legalSlots), ...blockedRecs.slice(0, topLimit)];
 
   return {
-    main_skill: mainSkill,
+    main_skill: targetSkill,
+    target_skill: targetSkill,
+    skill_group_index: targetIndex,
+    ...(targetGroup?.source ? { skill_source: targetGroup.source } : {}),
+    ...(isGranted ? { is_granted_skill: true } : {}),
+    ...(socketedSupports.length > 0 ? { socketed_supports: socketedSupports } : {}),
     ascendancy: build.ascendancy,
     duplicate_supports_allowed: true,
     already_used_elsewhere: [...usedElsewhereRaw],
     ...(removedDetected.size > 0 ? { removed_supports_detected: [...removedDetected] } : {}),
+    ...(mechanics_notes.length > 0 ? { mechanics_notes } : {}),
+    ...(warnings.length > 0 ? { warnings } : {}),
     recommendations: ranked,
   };
 }

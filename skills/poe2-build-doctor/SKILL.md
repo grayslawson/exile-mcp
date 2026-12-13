@@ -9,14 +9,18 @@ Use `exile-mcp` MCP tools to turn raw PoB2 exports or `pobb.in` URLs into honest
 
 ## Core Workflow
 
-1. **Pinnacle Boss Dewatering Audit**:
+1. **Pinnacle Boss Dewatering Audit & Passive Tree Decoding**:
    - Call `poe2_pob_audit` with the PoB2 export code, XML, `https://pobb.in/...` link, `poe.ninja` URL, or local `.pob`/`.xml` file path.
+   - Call `poe2_pob_tree` to decode the allocated PoE2 1.0 passive tree (Keystones, class/ascendancy-switchable Notables, Ascendancy points/notables, and Jewel Sockets linked to socketed Jewel items — catching empty allocated sockets or incomplete Ascendancy points).
    - Surface every inflation flag (non-boss enemy target, Shock > 20%, contradictory Full Life + Low Life, simultaneous 3-charge uptime) and compare raw sheet DPS vs `dewatered_dps`, explicitly noting `dewatered_dps` is a **heuristic config-discounted boss DPS estimate** (not a full PoB boss simulation against Pinnacle stats).
    - Present the top-5 ranked bottlenecks across defences, sustain, and utility.
 
 2. **Legal Support Gems & Spirit Optimization**:
-   - Call `poe2_pob_supports` to check per-skill/same-family support uniqueness and PoE2's **1-copy-per-character Lineage Support** cap (standard tiered supports can be reused across different skills on any class in 1.0) and rank legal Tier 1–5 and Lineage upgrades.
-   - **Removed 1.0.0 Support Gems & PoB2 `Data/Gems.lua` Guardrail**: **NEVER** trust PoB2's local `Data/Gems.lua` to verify whether a gem exists in-game (PoB2 keeps removed/legacy gems in `Data/Gems.lua` for old-build backwards compatibility). **ALWAYS** verify support gems against `exile-mcp`'s `poe2_pob_supports` / `POE2_REMOVED_SUPPORTS_1_0` / `POE2_SUPPORT_CATALOG` before recommending any support gem — e.g. `Cold Penetration`, `Fire Penetration`, and `Lightning Penetration` were unified into **`Elemental Penetration`**, **`Glaciation`** was replaced by **`Freeze`**, and **`Volatility`** was removed.
+   - Call `poe2_pob_supports` (pass `skill_name` such as `"Snipe"`, `"Herald of Ice"`, or `"Ice Shot"` to audit secondary skills beyond `mainSkill`) to check per-skill/same-family support uniqueness and PoE2's **1-copy-per-character Lineage Support** cap (standard tiered supports can be reused across different skills on any class in 1.0) and rank legal Tier 1–5 and Lineage upgrades.
+   - **Herald of Ice + Elemental Focus Guardrail**: `Herald of Ice`'s shattering explosion is hard-coded **cannot freeze** in PoE2 1.0.0, so **`Elemental Focus` (+25% more Elemental Damage)** is optimal with zero freeze downside — **unless** `Polcirkeln` (shatters Chilled enemies) or `Herald of Thunder` shock-chaining is used.
+   - **Auto-Scaled Granted Skills Guardrail**: Ascendancy-granted and weapon-granted skills (`Mirage Deadeye`, `Bow Shot`, `Shattering Spite`, `Elemental Storm`) gain support sockets automatically with character level and **CANNOT take Jeweller's Orbs** — never suggest Greater/Perfect Jeweller's Orbs for them.
+   - **Quiver `+1` Projectile Cap**: Quivers cap at **`+1` to Level of all Projectile Skills** in PoE2 1.0.0 (`+2` is not obtainable on Quivers).
+   - **Removed 1.0.0 Support Gems & PoB2 `Data/Gems.lua` Guardrail**: **NEVER** trust PoB2's local `Data/Gems.lua` to verify whether a gem exists in-game (PoB2 keeps removed/legacy gems in `Data/Gems.lua` for old-build backwards compatibility). **ALWAYS** verify support gems against `exile-mcp`'s `poe2_pob_supports` / `POE2_REMOVED_SUPPORTS_1_0` / `POE2_SUPPORT_CATALOG` before recommending any support gem — e.g. `Cold Penetration`, `Fire Penetration`, and `Lightning Penetration` were unified into **`Elemental Penetration`**, **`Glaciation`** was replaced by **`Freeze`**, **`Concentrated Effect`** is **`Concentrated Area`**, **`Martial Tempo`** is **`Rapid Attacks I/II`**, and **`Volatility`** was removed.
    - Call `poe2_pob_spirit` — pass `code_or_xml` (or `code_or_url`) directly for build-aware Spirit solving alongside `max_spirit` and `objective` (`balanced`, `dps`, or `ehp`) to identify optimal reservations and the exact `+N` Spirit needed for the next breakpoint.
 
 3. **Resistance/Attribute Gaps & Upgrade Roadmap**:

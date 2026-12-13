@@ -14,6 +14,7 @@ import {
 } from "./search.js";
 import {
   buildTrade2SearchUrl,
+  getTrade2SkillLevelCap,
   resolveTrade2Category,
   type ResolvedTrade2Stat,
   type Trade2SearchParams,
@@ -391,6 +392,10 @@ function synthesizeItemTextForMidCraft(item: Trade2SearchItem, itemClassHint?: s
   lines.push("--------");
   if (item.ilvl != null) lines.push(`Item Level: ${item.ilvl}`);
   if (item.quality > 0) lines.push(`Quality: +${item.quality}%`);
+  if ((item.enchantMods ?? []).length > 0) {
+    lines.push("--------");
+    for (const ench of item.enchantMods ?? []) lines.push(`${ench} (enchant)`);
+  }
   if (item.implicits.length > 0) {
     lines.push("--------");
     for (const imp of item.implicits) lines.push(`${imp} (implicit)`);
@@ -589,6 +594,7 @@ export interface SlotItemMetrics {
   spirit: number;
   dps: number;
   pdps: number;
+  quality: number;
   block: number;
   charmSlots: number;
   moveSpeed: number;
@@ -662,12 +668,43 @@ const CANONICAL_SLOT_NAMES: Record<string, string> = {
   weapon1: "Weapon 1",
   "weapon 2": "Weapon 2",
   weapon2: "Weapon 2",
+  quiver: "Quiver",
+  focus: "Focus",
+  shield: "Shield",
+  buckler: "Buckler",
+  bow: "Bow",
+  crossbow: "Crossbow",
+  wand: "Wand",
+  staff: "Staff",
+  quarterstaff: "Quarterstaff",
+  sceptre: "Sceptre",
+  spear: "Spear",
+  trap: "Trap",
   jewel: "Jewel",
+};
+
+const POB_SLOT_LOOKUP_ALIASES: Readonly<Record<string, string>> = {
+  quiver: "Weapon 2",
+  focus: "Weapon 2",
+  shield: "Weapon 2",
+  buckler: "Weapon 2",
+  bow: "Weapon 1",
+  crossbow: "Weapon 1",
+  wand: "Weapon 1",
+  staff: "Weapon 1",
+  quarterstaff: "Weapon 1",
+  sceptre: "Weapon 1",
+  spear: "Weapon 1",
+  trap: "Weapon 1",
 };
 
 function normalizeSlotName(raw: string): string {
   const key = raw.trim().toLowerCase().replace(/\s+/g, " ");
   return CANONICAL_SLOT_NAMES[key] ?? raw.trim();
+}
+
+function resolvePobSlotForLookup(slot: string): string {
+  return POB_SLOT_LOOKUP_ALIASES[slot.trim().toLowerCase()] ?? slot;
 }
 
 export function extractSlotItemMetrics(item: PobItemSlot | undefined): SlotItemMetrics | null {
@@ -679,6 +716,7 @@ export function extractSlotItemMetrics(item: PobItemSlot | undefined): SlotItemM
     spirit: 0,
     dps: 0,
     pdps: 0,
+    quality: item.quality ?? 0,
     block: 0,
     charmSlots: 0,
     moveSpeed: 0,
@@ -697,6 +735,8 @@ export function extractSlotItemMetrics(item: PobItemSlot | undefined): SlotItemM
 
   for (const rawLine of item.raw.split(/\r?\n/)) {
     const line = rawLine.trim();
+    const qM = line.match(/^Quality:\s*\+?(\d+)%/i);
+    if (qM) metrics.quality = Number(qM[1]);
     const esM = line.match(/^Energy Shield:\s*(\d+)/i);
     if (esM) metrics.es = Number(esM[1]);
     const evM = line.match(/^Evasion(?:\s+Rating)?:\s*(\d+)/i);
@@ -821,7 +861,8 @@ export async function findPobUpgrades(
 
   const activeItems = build.items.filter((i) => !i.isSwap);
   const weapon1 = activeItems.find((i) => i.slot === "Weapon 1");
-  const curItem = activeItems.find((i) => i.slot.toLowerCase() === slot.toLowerCase());
+  const lookupSlot = resolvePobSlotForLookup(slot);
+  const curItem = activeItems.find((i) => i.slot.toLowerCase() === lookupSlot.toLowerCase());
   const cur = extractSlotItemMetrics(curItem);
 
   const isCI = audit.stats.is_ci;
@@ -920,6 +961,9 @@ export async function findPobUpgrades(
       if (preserveBaseline && cur && cur.es >= 100) minEs = Math.round(cur.es * 0.9);
       if (preserveBaseline && cur && cur.evasion >= 150) minEvasion = Math.round(cur.evasion * 0.9);
       if (preserveBaseline && cur && cur.armour >= 150) minArmour = Math.round(cur.armour * 0.9);
+      if (archetype === "minion") {
+        addWeight("explicit.stat_2162097452", 45); // +2 Minion Skills cap in 1.0.0
+      }
       if (!isCI) addWeight("explicit.stat_3299347043", 0.7);
       addWeight("explicit.stat_4052037485", isCI ? 1.8 : 0.6);
       addWeight("explicit.stat_3917489142", 1.0);
@@ -990,7 +1034,7 @@ export async function findPobUpgrades(
     if (!isCI) addWeight("explicit.stat_3299347043", 0.6);
     addWeight("explicit.stat_1836676211", 1.5);
   } else if (category === "armour.quiver") {
-    addWeight("explicit.stat_1202301673", 50); // +Projectile Skills
+    addWeight("explicit.stat_1202301673", 75); // +Projectile Skills (caps at +1 in PoE2 1.0.0)
     addWeight("explicit.stat_681332047", 4.0); // Attack Speed
     addWeight("explicit.stat_3032590688", 2.0); // Flat Phys to Attacks
     addWeight("explicit.stat_1241625305", 1.2); // Bow Skill Damage
@@ -999,9 +1043,22 @@ export async function findPobUpgrades(
     addWeight("explicit.stat_3759663284", 1.0); // Proj Speed
   } else if (category.startsWith("weapon.")) {
     if (category === "weapon.bow" || category === "weapon.crossbow" || category === "weapon.spear" || category === "weapon.warstaff" || category === "weapon.onemace" || category === "weapon.twomace" || category === "weapon.onesword" || category === "weapon.twosword") {
-      if (preserveBaseline && cur && cur.dps >= 80) minDps = Math.round(cur.dps * 0.9);
-      if (preserveBaseline && cur && cur.pdps >= 80 && dominantProfile === "bleed_dot") minPdps = Math.round(cur.pdps * 0.9);
-      const skillId = category === "weapon.bow" || category === "weapon.crossbow" ? "explicit.stat_1202301673" : "explicit.stat_9187492";
+      if (preserveBaseline && cur && cur.dps >= 80) {
+        const curQFactor = 1 + Math.max(0, Math.min(50, cur.quality)) / 100;
+        const curZeroQPdps = cur.pdps / curQFactor;
+        const curZeroQDps = (cur.dps - cur.pdps) + curZeroQPdps;
+        minDps = Math.round(curZeroQDps * 0.9);
+        if (cur.pdps >= 80 && dominantProfile === "bleed_dot") {
+          minPdps = Math.round(curZeroQPdps * 0.9);
+        }
+      }
+      const isProjSpear =
+        category === "weapon.spear" &&
+        /lightning spear|spearfield|glacial lance|fangs|proj|throw/i.test(build.mainSkill ?? "");
+      const skillId =
+        category === "weapon.bow" || category === "weapon.crossbow" || isProjSpear
+          ? "explicit.stat_1202301673"
+          : "explicit.stat_9187492";
       addWeight(skillId, 35);
       addWeight("explicit.stat_210067635", 4.0); // local Attack Speed
       addWeight("explicit.stat_587431675", 1.2); // local Crit Chance
@@ -1022,9 +1079,13 @@ export async function findPobUpgrades(
     }
   } else if (category === "armour.focus") {
     if (preserveBaseline && cur && cur.es >= 80) minEs = Math.round(cur.es * 0.9);
-    addWeight("explicit.stat_124131830", 50);
-    addWeight("explicit.stat_2886964002", 1.5);
-    addWeight("explicit.stat_2891184298", 3.0);
+    if (archetype === "minion") {
+      addWeight("explicit.stat_2162097452", 45); // +2 Minion Skills cap
+    } else {
+      addWeight("explicit.stat_124131830", 50); // +1 Spell Skills cap
+      addWeight("explicit.stat_2886964002", 1.5);
+      addWeight("explicit.stat_2891184298", 3.0);
+    }
     addWeight("explicit.stat_4052037485", 1.0);
   } else if (category === "armour.shield" || category === "armour.buckler") {
     if (preserveBaseline && cur && cur.block >= 20) minBlock = Math.round(cur.block);
@@ -1069,6 +1130,13 @@ export async function findPobUpgrades(
     if (deficits.int > 0) addWeight("explicit.stat_328541901", 1.5);
     if (deficits.str > 0 || deficits.dex > 0 || deficits.int > 0) {
       addWeight("explicit.stat_1379411836", 2.5);
+    }
+  }
+
+  for (const s of andStats) {
+    if (s.id && typeof s.min === "number") {
+      const cap = getTrade2SkillLevelCap(category, s.id);
+      if (cap !== undefined && s.min > cap) s.min = cap;
     }
   }
 

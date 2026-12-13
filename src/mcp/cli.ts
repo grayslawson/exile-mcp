@@ -41,6 +41,7 @@ import { planBudgetTiers, planBuildRoadmap } from "../pob/roadmap.js";
 import { solveResistAndAttrGaps } from "../pob/runes.js";
 import { solveSpiritKnapsack, type SpiritArchetype } from "../pob/spirit.js";
 import { rankSupportGems } from "../pob/supports.js";
+import { analyzePobTree } from "../pob/tree.js";
 import { compilePoe2Regex } from "../regex/compiler.js";
 import { searchTrade2 } from "../trade/search.js";
 import { findCraftingBases, findCraftSnipes, findPobUpgrades } from "../trade/toolkit.js";
@@ -535,10 +536,11 @@ Shell CLI Subcommands (add --json for machine-readable output):
 
   exile-mcp pob parse <code|xml|pobb.in|pob.codes|poe.ninja|maxroll|@file>
   exile-mcp pob audit <code|xml|pobb.in|pob.codes|poe.ninja|maxroll|@file>
+  exile-mcp pob tree <code|xml|pobb.in|pob.codes|poe.ninja|maxroll|@file>
   exile-mcp pob compare <codeA> <codeB>
   exile-mcp pob spirit --max <n> [--objective balanced|dps|ehp]
   exile-mcp pob runes --fire <n> --cold <n> --lightning <n> --chaos <n> [--sockets 8]
-  exile-mcp pob supports <code|xml|pobb.in|pob.codes|poe.ninja|maxroll|@file> [--top 10]
+  exile-mcp pob supports <code|xml|pobb.in|pob.codes|poe.ninja|maxroll|@file> [--skill <name>] [--top 10]
   exile-mcp pob roadmap [--code <code|xml|pobb.in|pob.codes>] [--fire <n> --cold <n> --lightning <n> --chaos <n>]
 
   exile-mcp regex compile [--domain waystone] [--avoid-hazards] [--archetypes es_ci,crit] [--max-chars 50|250]
@@ -570,7 +572,7 @@ Shell CLI Subcommands (add --json for machine-readable output):
   exile-mcp upgrade [--check] [--refresh-skills] [--json]
   exile-mcp update-data [--url <https://...>] [--json]
   exile-mcp eval [--pricing] [--json]        Run 31-check PoE2 1.0 conformance & pricing backtest suite
-  exile-mcp doctor [--check-updates] [--json] Verify Node 24+ (LTS 26), mod pools, 35 tools, 8 resources, 6 prompts
+  exile-mcp doctor [--check-updates] [--json] Verify Node 24+ (LTS 26), mod pools, 36 tools, 8 resources, 6 prompts
   exile-mcp --version | --help
 `);
 }
@@ -824,7 +826,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       ? await checkForUpdate({ currentVersion: EXILE_MCP_VERSION })
       : null;
     const report = {
-      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length === 35 && EXILE_MCP_RESOURCES.length === 8 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0,
+      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length === 36 && EXILE_MCP_RESOURCES.length === 8 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0,
       version: EXILE_MCP_VERSION,
       node: process.version,
       nodeOk: nodeMajor >= 24,
@@ -840,7 +842,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       `exile-mcp doctor v${EXILE_MCP_VERSION}`,
       `  Node.js: ${report.node} (${report.nodeOk ? "OK — LTS 26 recommended" : "REQUIRE >=24"})`,
       `  Bundled mod pools: ${report.bundledModPools} classes (${poolClasses.join(", ")})`,
-      `  MCP Tools: ${report.tools} (expected 35)`,
+      `  MCP Tools: ${report.tools} (expected 36)`,
       `  MCP Resources: ${report.resources} (expected 8, incl. 2 MCP App UI cards)`,
       `  MCP Prompts: ${report.prompts} (expected 6)`,
       ...(updateInfo
@@ -999,13 +1001,25 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "pob") {
-    if (sub === "parse" || sub === "audit" || sub === "supports") {
+    if (sub === "parse" || sub === "audit" || sub === "tree" || sub === "supports") {
       const raw = strFlag(flags, "code", "file") ?? positionals[2] ?? "";
       if (!raw) throw new Error(`Provide PoB2 code, XML, pobb.in URL, or @file for pob ${sub}`);
       const xmlOrCode = await resolvePobOrFile(raw);
       const build = parsePobBuild(xmlOrCode);
       if (sub === "parse") {
         printOutput(build, asJson);
+        return 0;
+      }
+      if (sub === "tree") {
+        const tree = analyzePobTree(build, { dataPath });
+        printOutput(tree, asJson, [
+          `${tree.ascendancy} (${tree.class_name}) — ${tree.regular_points_spent} regular pts, ${tree.ascendancy_points_spent} ascendancy pts`,
+          `  Keystones (${tree.keystones.length}): ${tree.keystones.map((k) => k.name).join(", ") || "none"}`,
+          `  Notables (${tree.notables.length}): ${tree.notables.map((n) => n.name).join(", ") || "none"}`,
+          `  Ascendancy Notables (${tree.ascendancy_notables.length}): ${tree.ascendancy_notables.map((a) => a.name).join(", ") || "none"}`,
+          `  Jewel Sockets (${tree.jewel_sockets.length}, ${tree.empty_jewel_sockets} empty): ${tree.jewel_sockets.map((s) => `#${s.node_id} ${s.socket_name}=${s.jewel ? s.jewel.name : "EMPTY"}`).join("; ") || "none"}`,
+          ...tree.warnings.map((w) => `  ! ${w}`),
+        ]);
         return 0;
       }
       if (sub === "audit") {
@@ -1018,7 +1032,10 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         ]);
         return 0;
       }
-      const supports = rankSupportGems(build, { top: numFlag(flags, "top") });
+      const supports = rankSupportGems(build, {
+        skill_name: strFlag(flags, "skill", "skill-name"),
+        top: numFlag(flags, "top"),
+      });
       printOutput(supports, asJson);
       return 0;
     }

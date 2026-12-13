@@ -41,6 +41,7 @@ import { planBudgetTiers, planBuildRoadmap } from "../pob/roadmap.js";
 import { solveResistAndAttrGaps } from "../pob/runes.js";
 import { solveSpiritKnapsack } from "../pob/spirit.js";
 import { rankSupportGems } from "../pob/supports.js";
+import { analyzePobTree } from "../pob/tree.js";
 import { compilePoe2Regex, type CompileRegexInput } from "../regex/compiler.js";
 import { searchTrade2, type Trade2LiveSearchParams } from "../trade/search.js";
 import {
@@ -66,7 +67,7 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.14"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.15"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -203,8 +204,20 @@ export const EXILE_MCP_TOOLS = [
   },
   {
     name: "poe2_pob_audit",
-    description: "Audit a PoB2 code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path: surfaces damage breakdown (hit vs bleed/DoT), max hits, active gear & empty slots, socketed jewels, config inflation flags with transparent heuristic estimates, and prioritized bottlenecks.",
+    description: "Audit a PoB2 code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path: surfaces damage breakdown (hit vs bleed/DoT), max hits, active gear & empty slots, socketed jewels, passive tree summary, config inflation flags with transparent heuristic estimates, and prioritized bottlenecks.",
     inputSchema: { type: "object", properties: { code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path" } }, required: ["code_or_xml"] },
+  },
+  {
+    name: "poe2_pob_tree",
+    description: "Decode a PoB2 build's allocated PoE2 1.0 passive tree nodes, Keystones, class/ascendancy-switchable Notables, Ascendancy points & nodes, and Jewel Sockets linked to their socketed Jewel items.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path" },
+        code_or_url: { type: "string", description: "Alias for code_or_xml" },
+      },
+      required: ["code_or_xml"],
+    },
   },
   {
     name: "poe2_pob_spirit",
@@ -240,8 +253,16 @@ export const EXILE_MCP_TOOLS = [
   },
   {
     name: "poe2_pob_supports",
-    description: "Rank legal PoE2 support gems (Tiers 1-5 + Lineage) from a PoB2 code, XML, pobb.in URL, or local .pob/.xml file path, enforcing per-skill/same-family uniqueness and the 1-copy-per-character Lineage Support cap.",
-    inputSchema: { type: "object", properties: { code_or_xml: { type: "string", description: "PoB2 export code, XML, URL, or local .pob/.xml file path" }, top: { type: "integer" } }, required: ["code_or_xml"] },
+    description: "Rank legal PoE2 support gems (Tiers 1-5 + Lineage) from a PoB2 code, XML, pobb.in URL, or local .pob/.xml file path, for either mainSkill or any specified skill_name, enforcing per-skill/same-family uniqueness and the 1-copy-per-character Lineage Support cap.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        code_or_xml: { type: "string", description: "PoB2 export code, XML, URL, or local .pob/.xml file path" },
+        skill_name: { type: "string", description: "Optional active skill name or skill group label to audit/recommend supports for (defaults to mainSkill)" },
+        top: { type: "integer" },
+      },
+      required: ["code_or_xml"],
+    },
   },
   {
     name: "poe2_pob_compare",
@@ -1004,8 +1025,8 @@ function renderPrompt(name: string, args: Record<string, unknown>): { descriptio
         description: "Perform a PoE2 1.0.0 Pinnacle Boss dewatering audit and bottleneck fix plan on a PoB2 build.",
         text: [
           `Audit this PoB2 build against PoE2 1.0.0 rules: ${str("code_or_xml", "(provide PoB2 code, XML, or pobb.in URL)")}`,
-          "1. Call `poe2_pob_audit` to uncover inflated PoB-warrior config flags and top-5 bottlenecks (verify 50% block cap, 2x Chaos damage to ES, max 6 Charm slots, local `% increased Critical Hit Chance` on Weapons, Crit Chance on Gloves with no Crit Damage Bonus, and Jewel exclusions for Crit Chance, Bleed/Poison on hit, Blind, Daze, and Incision).",
-          "2. Call `poe2_pob_supports` to check for same-skill/same-family support conflicts, Lineage Support 1-copy-per-character violations, and top legal Tier 1-5 / Lineage upgrades (note Volatility is removed; Bleed is 30%/8s on Monsters, Poison 4s, Ignite 5s, Exposure -30%, Withered 5% inc DoT taken).",
+          "1. Call `poe2_pob_audit` (and `poe2_pob_tree` for full Notable/Keystone/Jewel Socket breakdown) to uncover inflated PoB-warrior config flags and top-5 bottlenecks (verify 50% block cap, 2x Chaos damage to ES, max 6 Charm slots, local `% increased Critical Hit Chance` on Weapons, Crit Chance on Gloves with no Crit Damage Bonus, and Jewel exclusions for Crit Chance, Bleed/Poison on hit, Blind, Daze, and Incision).",
+          "2. Call `poe2_pob_supports` (optionally with `skill_name` for secondary skills like Herald of Ice or Snipe) to check for same-skill/same-family support conflicts, Lineage Support 1-copy-per-character violations, and top legal Tier 1-5 / Lineage upgrades (note Volatility is removed; Herald of Ice's explosion cannot freeze so Elemental Focus is optimal unless using Polcirkeln or Herald of Thunder shock-chaining; Ascendancy/weapon-granted skills cannot take Jeweller's Orbs).",
           "3. Call `poe2_pob_fix_gaps` using the audited resistances and `poe2_pob_spirit` for Spirit reservation breakpoints.",
         ].join("\n"),
       };
@@ -1321,6 +1342,14 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               }),
             };
           }
+          case "poe2_pob_tree": {
+            const resolved = await resolvePobInput(String(args.code_or_xml ?? args.code_or_url ?? ""));
+            return {
+              jsonrpc: "2.0",
+              id,
+              result: textResult(analyzePobTree(parsePobBuild(resolved)), patch),
+            };
+          }
           case "poe2_pob_spirit": {
             const rawPob =
               typeof args.code_or_xml === "string"
@@ -1378,6 +1407,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               id,
               result: textResult(
                 rankSupportGems(parsePobBuild(resolved), {
+                  skill_name: typeof args.skill_name === "string" ? args.skill_name : undefined,
                   top: typeof args.top === "number" ? args.top : undefined,
                 }),
                 patch,

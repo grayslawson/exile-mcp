@@ -1,5 +1,6 @@
 import { auditPobBuild, isOneHandedWeaponBase, isValidOffHandBase } from "./audit.js";
 import { extractBuildDps, pickPositiveStat, pickStat, type ParsedPobBuild } from "./parser.js";
+import { isAutoScaledGrantedSkill } from "./supports.js";
 
 export interface BuildBaseline {
   fireRes: number;
@@ -907,12 +908,12 @@ export function synthesizeBuildUpgradeCandidates(
     }
   }
 
-  // 8. Main skill support link gap (< 5 supports on lv80+)
+  // 8. Main skill support link gap (< 5 supports on lv80+; skip Ascendancy/item-granted skills)
   const mainGroup =
     (build.mainSkillGroup != null ? build.skillGroups[build.mainSkillGroup] : undefined) ??
     build.skillGroups.find((g) => g.enabled && g.gems.some((gm) => gm.name === build.mainSkill));
   const supportCount = mainGroup ? mainGroup.gems.filter((g) => g.enabled && g.isSupport).length : 0;
-  if (mainGroup && supportCount < 5 && build.level >= 80) {
+  if (mainGroup && supportCount < 5 && build.level >= 80 && !isAutoScaledGrantedSkill(mainGroup, build.mainSkill)) {
     out.push({
       id: "main-skill-6link",
       slot: "Main Skill Links",

@@ -1,7 +1,7 @@
 import { matchModLineToTier, parsePoe2Item } from "../crafting/parser.js";
 import { findBuildsWantingItem } from "../data/builds.js";
 import { resolveBundledModPool } from "../data/pools.js";
-import { buildTrade2SearchUrl } from "../trade/url.js";
+import { buildTrade2SearchUrl, resolveTrade2StatId } from "../trade/url.js";
 import type { ModPoolSpec, ParsedPoe2Item } from "../types.js";
 
 export type LeaguePricingStage = "day1_3" | "week1_2" | "mid_late";
@@ -152,6 +152,8 @@ function detectLegacy100Mods(item: ParsedPoe2Item, resolvedClass: string, allLin
   const isGloves = /\bglove(?:s)?\b|\bgauntlet|\bbracer|\bwrap|\bmitt/.test(slotText);
   const isBelt = /\bbelt(?:s)?\b|\bsash\b/.test(slotText);
   const isQuiver = /\bquiver(?:s)?\b/.test(slotText);
+  const isHelmet = /\bhelmet(?:s)?\b|\bhelm\b|\bcirclet\b|\bcrown\b|\btiara\b|\bhood\b|\bmask\b/.test(slotText);
+  const isAmulet = /\bamulet(?:s)?\b|\bpendant\b/.test(slotText);
   const isMartialWeapon =
     /\b(?:bow|crossbow|trarthan\s+cannon|spear|quarterstaff|quarterstaves|mace|sword|axe|dagger|claw|flail|trap)\b/.test(
       slotText,
@@ -196,6 +198,35 @@ function detectLegacy100Mods(item: ParsedPoe2Item, resolvedClass: string, allLin
       } else if (isStaff && ((!tag && level > 4) || (tag && level > 5))) {
         warnings.push(
           `Legacy pre-1.0 roll: "${line}" exceeds PoE2 1.0.0 Spell gem level caps (Staff +4 all / +5 specific; Wand +3/+4; Focus +1), and Spell level mods flipped from suffixes to prefixes in 1.0.0.`,
+        );
+      }
+    }
+
+    const skillM = line.match(
+      /^\+?(\d+)\s+to\s+Level\s+of\s+all\s+(Projectile|Melee|Minion)\s+(?:Skills|Gems)\b/i,
+    );
+    if (skillM) {
+      const level = Number(skillM[1]);
+      const kind = skillM[2]!.toLowerCase();
+      if (isQuiver && kind === "projectile" && level > 1) {
+        warnings.push(
+          `Legacy pre-1.0 roll: "${line}" exceeds PoE2 1.0.0 Quiver Projectile Skills cap (+1 maximum on Quivers in 1.0.0).`,
+        );
+      } else if (isHelmet && kind === "minion" && level > 2) {
+        warnings.push(
+          `Legacy pre-1.0 roll: "${line}" exceeds PoE2 1.0.0 Helmet Minion Skills cap (+2 maximum on Helmets).`,
+        );
+      } else if (isGloves && kind === "melee" && level > 2) {
+        warnings.push(
+          `Legacy pre-1.0 roll: "${line}" exceeds PoE2 1.0.0 Gloves Melee Skills cap (+2 maximum on Gloves).`,
+        );
+      } else if (isFocus && kind === "minion" && level > 2) {
+        warnings.push(
+          `Legacy pre-1.0 roll: "${line}" exceeds PoE2 1.0.0 Focus Minion Skills cap (+2 maximum on Foci).`,
+        );
+      } else if (isAmulet && level > 3) {
+        warnings.push(
+          `Legacy pre-1.0 roll: "${line}" exceeds PoE2 1.0.0 Amulet skill level cap (+3 maximum on Amulets).`,
         );
       }
     }
@@ -777,6 +808,11 @@ export function pricePoe2Item(input: {
     sellingTips.push(w);
   }
 
+  const enchantStats = (item.enchants ?? [])
+    .map((ench) => resolveTrade2StatId(ench, { category: "accessory.amulet", domain: "enchant" }))
+    .filter((r): r is NonNullable<typeof r> => r !== null)
+    .map((r) => ({ id: r.id }));
+
   const tradeLink = buildTrade2SearchUrl({
     league: input.league,
     base_type: item.rarity === "unique" ? undefined : item.baseType || undefined,
@@ -788,6 +824,7 @@ export function pricePoe2Item(input: {
     min_es: item.defences?.energyShield ? Math.floor(item.defences.energyShield * 0.85) : undefined,
     min_evasion: item.defences?.evasion ? Math.floor(item.defences.evasion * 0.85) : undefined,
     min_armour: item.defences?.armour ? Math.floor(item.defences.armour * 0.85) : undefined,
+    ...(enchantStats.length > 0 ? { stats: enchantStats } : {}),
     corrupted: item.corrupted ? true : undefined,
     fractured: item.fractured ? true : undefined,
   });

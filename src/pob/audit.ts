@@ -6,7 +6,8 @@ import {
   type PobDamageBreakdown,
   type PobItemSlot,
 } from "./parser.js";
-import { POE2_REMOVED_SUPPORTS_1_0 } from "./supports.js";
+import { isAutoScaledGrantedSkill, POE2_REMOVED_SUPPORTS_1_0 } from "./supports.js";
+import { analyzePobTree } from "./tree.js";
 
 export interface PobAuditGearEntry {
   slot: string;
@@ -22,6 +23,7 @@ export interface PobAuditGearEntry {
 
 export interface PobAuditJewelEntry {
   node_id: number;
+  socket_name?: string;
   name: string;
   base: string;
   rarity: string;
@@ -100,6 +102,22 @@ export interface PobAuditResult {
     notable_interactions: string[];
   };
   jewel_summary: PobAuditJewelEntry[];
+  tree_summary: {
+    pob_tree_version: string | null;
+    regular_points_spent: number;
+    ascendancy_points_spent: number;
+    keystones: string[];
+    notables: Array<{ id: number; name: string }>;
+    ascendancy_notables: string[];
+    jewel_sockets: Array<{
+      node_id: number;
+      socket_name: string;
+      occupied: boolean;
+      jewel_name?: string;
+    }>;
+    empty_jewel_sockets: number;
+    unknown_node_count: number;
+  };
   inflation_flags: Array<{ flag: string; severity: "high" | "medium"; reason: string; dps_discount_pct: number }>;
   migration_notes?: Array<{ flag: string; severity: "low" | "medium"; reason: string }>;
   bottlenecks: Array<{ rank: number; category: "defence" | "offence" | "sustain" | "utility"; issue: string; fix: string; impact: string }>;
@@ -790,6 +808,16 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
         reason: `PoE2 1.0.0 migration (${item.slot}): Nebuloch uses pre-1.0 Endurance crit wording (1.0.0 consumes an Endurance Charge for 150% of damage as extra Chaos Damage + 40–75% increased Crit Chance).`,
       });
     }
+    if (
+      /quiver/i.test(`${item.slot} ${item.base}`) &&
+      /\+\s*([2-9])\s+to\s+Level\s+of\s+all\s+Projectile\s+Skills/i.test(modText)
+    ) {
+      migration_notes.push({
+        flag: "legacy_quiver_proj_level_1_0",
+        severity: "medium",
+        reason: `PoE2 1.0.0 migration (${item.slot}): Quivers cap at +1 to Level of all Projectile Skills in 1.0.0 (+2 is no longer obtainable on Quivers).`,
+      });
+    }
   }
 
   for (const jewel of [...(build.jewels ?? []), ...build.items.filter((i) => /against the darkness/i.test(i.name))]) {
@@ -964,9 +992,40 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
     );
   }
 
-  // Jewel summary
+  for (const g of build.skillGroups) {
+    if (!g.enabled) continue;
+    const activeGem = g.gems.find((gm) => gm.enabled && !gm.isSupport);
+    const activeName = activeGem?.name ?? g.label;
+    if (isAutoScaledGrantedSkill(g, activeName)) {
+      notable_interactions.push(
+        `${activeName} is an Ascendancy- or item-granted skill (${g.source ?? "granted"}): its support sockets scale automatically with character level and cannot take Jeweller's Orbs.`,
+      );
+    }
+  }
+
+  const hoiGroup = build.skillGroups.find(
+    (g) => g.enabled && g.gems.some((gm) => gm.enabled && !gm.isSupport && /\bherald\s+of\s+ice\b/i.test(gm.name)),
+  );
+  const hoiHasEleFocus = Boolean(
+    hoiGroup?.gems.some((gm) => gm.enabled && gm.isSupport && /\belemental\s+focus\b/i.test(gm.name)),
+  );
+  const hasPolcirkeln = build.items.some((i) => /polcirkeln/i.test(`${i.name} ${i.base}`));
+  const hasHeraldOfThunder = build.skillGroups.some(
+    (g) => g.enabled && g.gems.some((gm) => gm.enabled && !gm.isSupport && /\bherald\s+of\s+thunder\b/i.test(gm.name)),
+  );
+  if (hoiHasEleFocus && !hasPolcirkeln && !hasHeraldOfThunder) {
+    notable_interactions.push(
+      "Herald of Ice uses Elemental Focus (+25% more Elemental Damage) — optimal in PoE2 1.0.0 because Herald of Ice's explosion cannot freeze (unless using Polcirkeln or Herald of Thunder shock-chaining).",
+    );
+  }
+
+  // Passive tree & jewel summary
+  const tree = analyzePobTree(build);
+  const socketNameByNode = new Map(tree.jewel_sockets.map((s) => [s.node_id, s.socket_name]));
+
   const jewel_summary: PobAuditJewelEntry[] = (build.jewels ?? []).map((j) => ({
     node_id: j.nodeId,
+    ...(socketNameByNode.get(j.nodeId) ? { socket_name: socketNameByNode.get(j.nodeId) } : {}),
     name: j.name,
     base: j.base,
     rarity: j.rarity,
@@ -975,6 +1034,23 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
     mods: [...j.implicits, ...j.explicits],
     flags: findJewelIssues(j, build.level, damage_breakdown, build.ascendancy),
   }));
+
+  const tree_summary: PobAuditResult["tree_summary"] = {
+    pob_tree_version: tree.pob_tree_version,
+    regular_points_spent: tree.regular_points_spent,
+    ascendancy_points_spent: tree.ascendancy_points_spent,
+    keystones: tree.keystones.map((k) => k.name),
+    notables: tree.notables.map((n) => ({ id: n.id, name: n.name })),
+    ascendancy_notables: tree.ascendancy_notables.map((a) => a.name),
+    jewel_sockets: tree.jewel_sockets.map((s) => ({
+      node_id: s.node_id,
+      socket_name: s.socket_name,
+      occupied: s.occupied,
+      ...(s.jewel?.name ? { jewel_name: s.jewel.name } : {}),
+    })),
+    empty_jewel_sockets: tree.empty_jewel_sockets,
+    unknown_node_count: tree.unknown_node_ids.length,
+  };
 
   // Bottleneck detection
   const bottlenecks: PobAuditResult["bottlenecks"] = [];
@@ -1114,17 +1190,55 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
     );
   }
 
-  // 9. Main skill support links
+  // 9. Main skill support links (skip Ascendancy/item-granted skills whose sockets auto-scale with level)
   const mainGroup =
     (build.mainSkillGroup != null ? build.skillGroups[build.mainSkillGroup] : undefined) ??
     build.skillGroups.find((g) => g.enabled && g.gems.some((gm) => gm.name === build.mainSkill));
   const supportCount = mainGroup ? mainGroup.gems.filter((g) => g.enabled && g.isSupport).length : 0;
-  if (mainGroup && supportCount < 5 && build.level >= 80) {
+  if (mainGroup && supportCount < 5 && build.level >= 80 && !isAutoScaledGrantedSkill(mainGroup, build.mainSkill)) {
     pushBottleneck(
       "offence",
       `Main skill (${build.mainSkill}) only has ${supportCount} active support gems`,
       "Upgrade to a 5-support (6-link) setup with Greater/Perfect Jeweller's Orb and sweep Tier 1–5 + Lineage supports.",
       "+25% to +40% More DPS from a 5th optimal support gem.",
+    );
+  }
+
+  // 9b. Herald of Ice + Elemental Focus conflict with Polcirkeln / Herald of Thunder
+  if (hoiHasEleFocus && (hasPolcirkeln || hasHeraldOfThunder)) {
+    const conflictParts = [
+      hasPolcirkeln ? "Polcirkeln" : null,
+      hasHeraldOfThunder ? "Herald of Thunder" : null,
+    ].filter(Boolean);
+    pushBottleneck(
+      "offence",
+      `Herald of Ice has Elemental Focus socketed alongside ${conflictParts.join(" and ")}`,
+      "Replace Elemental Focus on Herald of Ice with Concentrated Area, Cold Attunement, or Magnified Area I/II so Chill/Shock chaining stays active.",
+      "Restores Polcirkeln Shatter / Herald of Thunder Shock chains.",
+    );
+  }
+
+  // 9c. Empty allocated passive-tree Jewel Sockets
+  if (tree.empty_jewel_sockets > 0) {
+    const emptySockets = tree.jewel_sockets
+      .filter((s) => s.allocated && !s.occupied)
+      .map((s) => `#${s.node_id} (${s.socket_name})`)
+      .join(", ");
+    pushBottleneck(
+      "offence",
+      `${tree.empty_jewel_sockets} empty allocated Jewel Socket(s): ${emptySockets}`,
+      "Socket a 4-mod ilvl 78+ Jewel (or Unique Jewel) into each empty allocated socket.",
+      "Reclaims up to 4 free passive-scale modifiers per empty socket.",
+    );
+  }
+
+  // 9d. Incomplete Ascendancy points on endgame characters
+  if (build.level >= 75 && tree.ascendancy_points_spent > 0 && tree.ascendancy_points_spent < 8) {
+    pushBottleneck(
+      "utility",
+      `Incomplete Ascendancy (${tree.ascendancy_points_spent}/8 Ascendancy points allocated at level ${build.level})`,
+      "Complete your remaining Trial of the Sekhemas / Trial of Chaos runs to allocate all 8 Ascendancy points.",
+      "Unlocks major Ascendancy-defining multipliers and defenses.",
     );
   }
 
@@ -1205,6 +1319,7 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
       notable_interactions,
     },
     jewel_summary,
+    tree_summary,
     inflation_flags,
     ...(migration_notes.length > 0 ? { migration_notes } : {}),
     bottlenecks: topBottlenecks,

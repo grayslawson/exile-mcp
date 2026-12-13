@@ -68,6 +68,14 @@ export interface ParsedPobBuild {
   mainSkill: string | null;
   /** Index into skillGroups of the main skill's group (from PoB mainSocketGroup), if known. */
   mainSkillGroup?: number | null;
+  /** Passive tree version from the active <Spec treeVersion="..."/> (e.g. "1_0" or "0_1"). */
+  treeVersion?: string;
+  /** Numeric classId / classInternalId from active <Spec>. */
+  specClassId?: number;
+  /** Numeric ascendClassId from active <Spec>. */
+  specAscendClassId?: number;
+  /** Node variant overrides from <Spec><Overrides><VariantOverride nodeId="..." effectId="..."/></Overrides>. */
+  variantOverrides?: Record<number, number>;
   stats: Record<string, number>;
   config: Record<string, string | boolean | number>;
   /** Default/placeholder config values from PoB's <Placeholder> elements (e.g. enemyLevel, enemyFireResist). */
@@ -438,6 +446,7 @@ export function parsePobBuild(codeOrXml: string): ParsedPobBuild {
   for (const sm of skillSource.matchAll(/<Skill\b([^>]*)>([\s\S]*?)<\/Skill>/gi)) {
     socketIndex++;
     const attrs = sm[1] ?? "";
+    if (xmlAttr(attrs, "removed") === "true") continue;
     const body = sm[2] ?? "";
     const enabled = xmlAttr(attrs, "enabled") !== "false";
     const label = xmlAttr(attrs, "label") ?? "";
@@ -483,8 +492,11 @@ export function parsePobBuild(codeOrXml: string): ParsedPobBuild {
 
   // Parse items + slot assignments (respecting activeItemSet when present)
   const itemById = new Map<string, string>();
-  for (const im of xml.matchAll(/<Item\s+id="(\d+)"[^>]*>([\s\S]*?)<\/Item>/gi)) {
-    itemById.set(im[1]!, im[2]!.trim());
+  for (const im of xml.matchAll(/<Item\b([^>]*)>([\s\S]*?)<\/Item>/gi)) {
+    const id = xmlAttr(im[1] ?? "", "id");
+    if (id) {
+      itemById.set(id, im[2]!.trim());
+    }
   }
   const itemsBlockMatch = xml.match(/<Items\b([^>]*)>([\s\S]*?)<\/Items>/i);
   const itemsAttrs = itemsBlockMatch?.[1] ?? "";
@@ -568,7 +580,16 @@ export function parsePobBuild(codeOrXml: string): ParsedPobBuild {
   const treeSection = treeMatch?.[2] ?? xml;
   const specs = [...treeSection.matchAll(/<Spec\b([^>]*?)(?:\/>|>([\s\S]*?)<\/Spec>)/gi)];
   const chosenSpec = specs[activeSpecIdx - 1] ?? specs[0];
-  const nodesAttr = chosenSpec ? xmlAttr(chosenSpec[1] ?? "", "nodes") : null;
+  const chosenSpecAttrs = chosenSpec?.[1] ?? "";
+  const treeVersion = xmlAttr(chosenSpecAttrs, "treeVersion") ?? undefined;
+  const rawSpecClassId = xmlAttr(chosenSpecAttrs, "classId") ?? xmlAttr(chosenSpecAttrs, "classInternalId");
+  const specClassId = rawSpecClassId !== null && Number.isFinite(Number(rawSpecClassId)) ? Number(rawSpecClassId) : undefined;
+  const rawSpecAscendClassId = xmlAttr(chosenSpecAttrs, "ascendClassId");
+  const specAscendClassId =
+    rawSpecAscendClassId !== null && Number.isFinite(Number(rawSpecAscendClassId))
+      ? Number(rawSpecAscendClassId)
+      : undefined;
+  const nodesAttr = chosenSpec ? xmlAttr(chosenSpecAttrs, "nodes") : null;
   if (nodesAttr) {
     for (const part of nodesAttr.split(",")) {
       const n = Number(part);
@@ -576,8 +597,20 @@ export function parsePobBuild(codeOrXml: string): ParsedPobBuild {
     }
   }
   const specBody = chosenSpec?.[2] ?? "";
+  const variantOverrides: Record<number, number> = {};
   if (specBody) {
+    const overridesBlock = specBody.match(/<Overrides\b[^>]*>([\s\S]*?)<\/Overrides>/i)?.[1] ?? "";
+    for (const vo of overridesBlock.matchAll(/<VariantOverride\b([^>]*)\/?>/gi)) {
+      const va = vo[1] ?? "";
+      const nodeId = Number(xmlAttr(va, "nodeId") ?? 0);
+      const effectId = Number(xmlAttr(va, "effectId") ?? 0);
+      if (Number.isFinite(nodeId) && nodeId > 0 && Number.isFinite(effectId) && effectId > 0) {
+        variantOverrides[nodeId] = effectId;
+      }
+    }
+
     const socketsBlock = specBody.match(/<Sockets\b[^>]*>([\s\S]*?)<\/Sockets>/i)?.[1] ?? "";
+    const socketByNodeId = new Map<number, PobJewelSlot>();
     for (const sk of socketsBlock.matchAll(/<Socket\b([^>]*)\/?>/gi)) {
       const sa = sk[1] ?? "";
       const itemId = xmlAttr(sa, "itemId");
@@ -586,7 +619,7 @@ export function parsePobBuild(codeOrXml: string): ParsedPobBuild {
       const raw = itemById.get(itemId);
       if (!raw) continue;
       const parsed = parseRawPobItem(raw, `Jewel #${itemId}`);
-      jewels.push({
+      socketByNodeId.set(nodeId, {
         nodeId,
         itemId,
         name: parsed.name,
@@ -599,6 +632,7 @@ export function parsePobBuild(codeOrXml: string): ParsedPobBuild {
         raw,
       });
     }
+    jewels.push(...socketByNodeId.values());
   }
 
   return {
@@ -607,6 +641,10 @@ export function parsePobBuild(codeOrXml: string): ParsedPobBuild {
     level,
     mainSkill,
     mainSkillGroup,
+    ...(treeVersion ? { treeVersion } : {}),
+    ...(specClassId !== undefined ? { specClassId } : {}),
+    ...(specAscendClassId !== undefined ? { specAscendClassId } : {}),
+    ...(Object.keys(variantOverrides).length > 0 ? { variantOverrides } : {}),
     stats,
     config,
     configPlaceholders,

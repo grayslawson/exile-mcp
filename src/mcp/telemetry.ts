@@ -262,6 +262,8 @@ const TELEMETRY_SAFE_TOOLS = new Set([
   "poe2_regex",
   "poe2_commander_plan",
   "poe2_pob_audit",
+  "poe2_pob_tree",
+  "poe2_pob_supports",
 ]);
 
 /**

@@ -7,7 +7,10 @@ import { checkPoe2Copy } from "../knowledge/glossary.js";
 import {
   buildTrade2ExchangeUrl,
   buildTrade2SearchUrl,
+  clearTrade2AllocateStatsRegistry,
   DEFAULT_POE2_LEAGUE,
+  getTrade2SkillLevelCap,
+  registerTrade2AllocateStats,
   resolveTrade2Sort,
   resolveTrade2StatId,
   resolveTradeLeague,
@@ -681,5 +684,46 @@ describe("pricing 1.0.0 rules, synergy buckets, and legacy warnings", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("enforces PoE2 1.0.0 slot skill-level caps (Quiver +1 Projectile Skills, etc.) and resolves Allocates <Notable>", () => {
+    expect(getTrade2SkillLevelCap("armour.quiver", "explicit.stat_1202301673")).toBe(1);
+    expect(getTrade2SkillLevelCap("armour.focus", "explicit.stat_124131830")).toBe(1);
+    expect(getTrade2SkillLevelCap("armour.focus", "explicit.stat_2162097452")).toBe(2);
+    expect(getTrade2SkillLevelCap("armour.helmet", "explicit.stat_2162097452")).toBe(2);
+    expect(getTrade2SkillLevelCap("armour.gloves", "explicit.stat_9187492")).toBe(2);
+    expect(getTrade2SkillLevelCap("accessory.amulet", "explicit.stat_1202301673")).toBe(3);
+    expect(getTrade2SkillLevelCap("weapon.wand", "explicit.stat_124131830")).toBe(3);
+    expect(getTrade2SkillLevelCap("weapon.wand", "explicit.stat_2254480358")).toBe(4);
+    expect(getTrade2SkillLevelCap("weapon.staff", "explicit.stat_124131830")).toBe(4);
+    expect(getTrade2SkillLevelCap("weapon.staff", "explicit.stat_2254480358")).toBe(5);
+    expect(getTrade2SkillLevelCap("weapon.bow", "explicit.stat_1202301673")).toBe(4);
+    expect(getTrade2SkillLevelCap("weapon.crossbow", "explicit.stat_1202301673")).toBe(5);
+    expect(getTrade2SkillLevelCap("weapon.sceptre", "explicit.stat_2162097452")).toBe(4);
+    expect(getTrade2SkillLevelCap("weapon.trap", "explicit.stat_239953100")).toBe(4);
+
+    const quiverLink = buildTrade2SearchUrl({
+      category: "armour.quiver",
+      stats: [{ text: "+# to Level of all Projectile Skills", min: 2 }],
+    });
+    const andFilter = (
+      quiverLink.query as { query: { stats: Array<{ filters: Array<{ id: string; value?: { min?: number } }> }> } }
+    ).query.stats[0]!.filters[0]!;
+    expect(andFilter.id).toBe("explicit.stat_1202301673");
+    expect(andFilter.value?.min).toBe(1);
+    expect(quiverLink.warnings?.some((w) => /Clamped .* minimum from 2 to 1/i.test(w))).toBe(true);
+    for (const w of quiverLink.warnings ?? []) expect(checkPoe2Copy(w).ok).toBe(true);
+
+    clearTrade2AllocateStatsRegistry();
+    registerTrade2AllocateStats([{ notable: "Sundering", hash: "2511" }]);
+    expect(resolveTrade2StatId("Allocates Sundering", { category: "accessory.amulet" })?.id).toBe(
+      "enchant.stat_2954116742|2511",
+    );
+    expect(resolveTrade2StatId("Allocates Sundering", { category: "jewel" })?.id).toBe(
+      "explicit.stat_2954116742|2511",
+    );
+    expect(resolveTrade2StatId("Allocates [criticals51_|Sundering] (enchant) (unscalable)")?.id).toBe(
+      "enchant.stat_2954116742|2511",
+    );
   });
 });

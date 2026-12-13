@@ -944,12 +944,13 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
 
       for (const pob of pobInputs) {
         calls.push({ label: `pob_audit(${pob.label})`, tool: "poe2_pob_audit", args: { code_or_xml: pob.path } });
+        calls.push({ label: `pob_tree(${pob.label})`, tool: "poe2_pob_tree", args: { code_or_xml: pob.path } });
         calls.push({ label: `pob_roadmap(${pob.label})`, tool: "poe2_pob_roadmap", args: { code_or_xml: pob.path } });
         calls.push({ label: `pob_supports(${pob.label})`, tool: "poe2_pob_supports", args: { code_or_xml: pob.path } });
         calls.push({ label: `pob_spirit(${pob.label})`, tool: "poe2_pob_spirit", args: { code_or_xml: pob.path } });
       }
 
-      // Ensure every offline-capable tool (31 of 35; remaining 4 are live-only network tools) was exercised
+      // Ensure every offline-capable tool (32 of 36; remaining 4 are live-only network tools) was exercised
       const coveredTools = new Set(calls.map((c) => c.tool));
       const networkOnlyTools = new Set([
         "poe2_meta_live",
@@ -974,6 +975,7 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
 
       const badErrorCases: Array<{ tool: string; args: Record<string, unknown> }> = [
         { tool: "poe2_pob_audit", args: { code_or_xml: "not-a-valid-pob-$$$" } },
+        { tool: "poe2_pob_tree", args: { code_or_xml: "not-a-valid-pob-$$$" } },
         { tool: "poe2_pob_supports", args: { code_or_xml: "not-a-valid-pob-$$$" } },
         { tool: "poe2_pob_compare", args: { code_a: "not-a-valid-pob-$$$", code_b: "not-a-valid-pob-$$$" } },
         { tool: "poe2_pob_roadmap", args: { code_or_xml: "not-a-valid-pob-$$$" } },
