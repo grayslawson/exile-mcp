@@ -3,6 +3,21 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.14](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.14) (2026-12-13)
+
+### Authoritative PoE2 1.0.0 Essence Gating, `Ctrl+Alt+C` Parser Fixes & Trade2 Sort/Rarity Fixes
+
+- **Authoritative 82-Essence PoE2 1.0.0 Catalog & Strict Rules-Engine Gating (`src/data/essences-1.0.ts`, `src/crafting/midcraft.ts`, `src/crafting/ssp.ts`, `src/crafting/mdp.ts`, `src/crafting/odds.ts`)**:
+  - Added `ESSENCE_CATALOG_1_0` with all 82 PoE2 1.0.0 Essences (19 tiered families × 4 tiers + 6 corrupted/special Essences), `normalizeEssenceItemClass`, and `findMatchingEssences` enforcing strict `allowedClasses`, mod-text matching, and tier/numeric roll verification (`exactMatches` vs `budgetDowngrades`).
+  - `poe2_craft_next`, `poe2_craft_plan`, and `poe2_craft_odds` now never recommend an Essence unless verified for `(itemClass, target)`, always emit the exact Essence name and exact guaranteed mod text (e.g., `Greater Essence of Ruin ("+(16-19)% to Chaos Resistance")`), enforce single-Essence-per-item semantics, and evaluate `Omen of Sinistral Crystallisation` / `Omen of Dextral Crystallisation` legality on Rare-replace (`Perfect`/`Corrupted`) Essences.
+- **`poe2_parse_item` & `poe2_craft_next` `Ctrl+Alt+C` Parser & Slot-Counting Fixes (`src/crafting/parser.ts`, `src/crafting/midcraft.ts`, `src/types.ts`, `src/mcp/cli.ts`)**:
+  - Strips inline `Ctrl+Alt+C` roll-range brackets (`11(6-15)%` -> `11%`, `+40(36-40)%` -> `+40%`) and `(unscalable)` / `(augmented)` / `(local)` tags in `cleanModLine`.
+  - Adds a `Ctrl+Alt+C` header state machine routing `{ Implicit Modifier }`, `{ Enhancement }`, `{ Rune Modifier }` / `{ Soul Core Modifier }`, `{ Desecrated ... }`, and `{ Fractured ... }` cleanly without leaking implicits/enchants/runes into `explicits`, and groups 2-line hybrid modifiers sharing a single `{ Prefix/Suffix Modifier ... }` header via `affixGroupIds` so they consume 1 affix slot instead of 2.
+  - Handles `Distorted Amulet` (`-1 Suffix Modifier allowed` -> `3P / 2S` Rare cap, `1P / 0S` Magic cap) and exposes `rare_open_prefixes` / `rare_open_suffixes` alongside Magic Slot Capacity notes.
+- **Trade2 Browser `sort` Preservation & Finished-Upgrade Rarity (`src/trade/search.ts`, `src/trade/toolkit.ts`, `src/mcp/server.ts`, `src/mcp/cli.ts`)**:
+  - `searchTrade2` now emits `?q=<encoded {query, sort}>` for `trade_url` whenever `sort !== "price_asc"` (while preserving `live_url` as `/{queryId}/live`) so GGG's browser UI retains non-default sorts (`dps_desc`, `pdps_desc`, `es_desc`, `weight_desc`, etc.).
+  - `poe2_trade_upgrade` (`findPobUpgrades`) now defaults to `rarity: "rare"` instead of `"nonunique"` (with optional `rarity` override).
+
 ## [0.1.0-alpha.13](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.13) (2026-12-13)
 
 ### PoE2 Trade2 Power-Tools & Anti-Hallucination Hardening

@@ -40,10 +40,13 @@ export interface ParsedPoe2Item {
   mirrored: boolean;
   unrevealedDesecrated?: boolean;
   implicits: string[];
+  enchants?: string[];
+  runes?: string[];
   explicits: string[];
   desecrated: string[];
   defences?: { armour?: number; evasion?: number; energyShield?: number };
   affixHints?: Record<string, { side: AffixSide; tier?: number }>;
+  affixGroupIds?: Record<string, number>;
   raw: string;
 }
 
@@ -120,6 +123,8 @@ export interface CraftPrices {
   annulEx?: number;
   greaterEssenceEx?: number;
   perfectEssenceEx?: number;
+  sinistralCrystallisationEx?: number;
+  dextralCrystallisationEx?: number;
   forgemarkEx?: number;
   bloodvialEx?: number;
 }
@@ -173,6 +178,8 @@ export interface MidCraftResult {
   item: ParsedPoe2Item;
   open_prefixes: number;
   open_suffixes: number;
+  rare_open_prefixes?: number;
+  rare_open_suffixes?: number;
   matched_targets: string[];
   missing_targets: string[];
   recommended_action: string;

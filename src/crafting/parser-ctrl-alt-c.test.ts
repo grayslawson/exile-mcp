@@ -1,0 +1,206 @@
+import { describe, expect, it } from "vitest";
+import { resolveBundledModPool } from "../data/pools.js";
+import { checkPoe2Copy } from "../knowledge/glossary.js";
+import { adviseMidCraft } from "./midcraft.js";
+import { parsePoe2Item } from "./parser.js";
+
+describe("PoE2 1.0 Ctrl+Alt+C Parser & Slot-Counting Fixes", () => {
+  it("parses Magic Razor-sharp Gold Ring of the Ice without leaking { Implicit Modifier } into explicits and reports rare_open_*", () => {
+    const raw = `Item Class: Rings
+Rarity: Magic
+Razor-sharp Gold Ring of the Ice
+--------
+Requirements:
+Level: 44
+--------
+Item Level: 82
+--------
+{ Implicit Modifier }
+11(6-15)% increased Rarity of Items found
+--------
+{ Prefix Modifier "Razor-sharp" (Tier: 3) — Damage, Physical, Attack }
+Adds 15(12-18) to 28(24-34) Physical Damage
+{ Suffix Modifier "of the Ice" (Tier: 1) — Elemental, Cold, Resistance }
++40(36-40)% to Cold Resistance`;
+
+    const parsed = parsePoe2Item(raw);
+    expect(parsed.rarity).toBe("magic");
+    expect(parsed.implicits).toEqual(["11% increased Rarity of Items found"]);
+    expect(parsed.explicits).toEqual([
+      "Adds 15 to 28 Physical Damage",
+      "+40% to Cold Resistance",
+    ]);
+    expect(parsed.affixHints?.["Adds 15 to 28 Physical Damage"]).toEqual({ side: "prefix", tier: 3 });
+    expect(parsed.affixHints?.["+40% to Cold Resistance"]).toEqual({ side: "suffix", tier: 1 });
+
+    const ringPool = resolveBundledModPool("Gold Ring")!;
+    const advice = adviseMidCraft({
+      item_text: raw,
+      pool: ringPool,
+      targets: ["Cold Resistance", "Chaos Resistance"],
+    });
+
+    // Magic cap is 1P/1S (so 0P/0S open on Magic), while Rare upgrade opens 2P/2S
+    expect(advice.open_prefixes).toBe(0);
+    expect(advice.open_suffixes).toBe(0);
+    expect(advice.rare_open_prefixes).toBe(2);
+    expect(advice.rare_open_suffixes).toBe(2);
+    expect(advice.matched_targets).toEqual(["Cold Resistance"]);
+    expect(advice.missing_targets).toEqual(["Chaos Resistance"]);
+    expect(advice.strategic_notes?.some((n) => /Magic Slot Capacity.*2P\/2S Rare slots/i.test(n))).toBe(true);
+    expect(advice.alternatives.some((a) => /Greater Essence of Ruin/.test(a.action))).toBe(true);
+    for (const note of advice.strategic_notes ?? []) {
+      expect(checkPoe2Copy(note)).toEqual({ ok: true, issues: [] });
+    }
+  });
+
+  it("parses Rare Morbid Coil Gold Ring with { Implicit Modifier }, Desecrated header, and Crafted mod accurately", () => {
+    const raw = `Item Class: Rings
+Rarity: Rare
+Morbid Coil
+Gold Ring
+--------
+Requirements:
+Level: 60
+--------
+Item Level: 82
+--------
+{ Implicit Modifier }
+12(6-15)% increased Rarity of Items found
+--------
+{ Prefix Modifier "Vigorous" (Tier: 3) — Life }
++72(70-84) to maximum Life
+{ Suffix Modifier "of Bameth" (Tier: 3) — Chaos, Resistance — Desecrated }
++18(16-19)% to Chaos Resistance
+{ Suffix Modifier "of the Furnace" (Tier: 4) — Elemental, Fire, Resistance (Crafted) }
++25(21-25)% to Fire Resistance`;
+
+    const parsed = parsePoe2Item(raw);
+    expect(parsed.rarity).toBe("rare");
+    expect(parsed.implicits).toEqual(["12% increased Rarity of Items found"]);
+    expect(parsed.explicits).toEqual([
+      "+72 to maximum Life",
+      "+25% to Fire Resistance",
+    ]);
+    expect(parsed.desecrated).toEqual(["+18% to Chaos Resistance"]);
+    expect(parsed.affixHints?.["+72 to maximum Life"]).toEqual({ side: "prefix", tier: 3 });
+    expect(parsed.affixHints?.["+18% to Chaos Resistance"]).toEqual({ side: "suffix", tier: 3 });
+    expect(parsed.affixHints?.["+25% to Fire Resistance"]).toEqual({ side: "suffix", tier: 4 });
+
+    const ringPool = resolveBundledModPool("Gold Ring")!;
+    const advice = adviseMidCraft({
+      item_text: raw,
+      pool: ringPool,
+      targets: ["maximum Life", "Chaos Resistance", "Cold Resistance"],
+    });
+    expect(advice.open_prefixes).toBe(2);
+    expect(advice.open_suffixes).toBe(1);
+    expect(advice.rare_open_prefixes).toBe(2);
+    expect(advice.rare_open_suffixes).toBe(1);
+  });
+
+  it("parses Normal Distorted Amulet with { Enhancement } Allocates ... (unscalable) and -1 Suffix Modifier allowed", () => {
+    const raw = `Item Class: Amulets
+Rarity: Normal
+Distorted Amulet
+--------
+Requirements:
+Level: 65
+--------
+Item Level: 82
+--------
+{ Enhancement }
+Allocates Mind Over Matter (unscalable)
+{ Enhancement }
+Allocates Chaos Inoculation (unscalable)
+--------
+{ Implicit Modifier }
+-1(-1--1) Suffix Modifier allowed`;
+
+    const parsed = parsePoe2Item(raw);
+    expect(parsed.rarity).toBe("normal");
+    expect(parsed.baseType).toBe("Distorted Amulet");
+    expect(parsed.enchants).toEqual([
+      "Allocates Mind Over Matter",
+      "Allocates Chaos Inoculation",
+    ]);
+    expect(parsed.implicits).toEqual(["-1 Suffix Modifier allowed"]);
+    expect(parsed.explicits).toEqual([]);
+
+    const amuPool = resolveBundledModPool("Amulets")!;
+    const normalAdvice = adviseMidCraft({
+      item_text: raw,
+      pool: amuPool,
+      targets: ["maximum Life"],
+    });
+    expect(normalAdvice.open_prefixes).toBe(3);
+    expect(normalAdvice.open_suffixes).toBe(2);
+    expect(normalAdvice.rare_open_prefixes).toBe(3);
+    expect(normalAdvice.rare_open_suffixes).toBe(2);
+
+    // Magic Distorted Amulet has Magic cap 1P / 0S (because maxSuffixes = 2 -> min(1, 2) = 1? Wait: -1 Suffix Modifier allowed applies to Rare maxSuffixes=2; Magic cap is 1P/0S? Let's verify: in PoE2, Distorted Amulet allows 3P/2S on Rare; on Magic it has max 1S or 0S if -1 applies to Magic's 1S -> 0S! Let's check!)
+    const magicDistorted = `Item Class: Amulets
+Rarity: Magic
+Distorted Amulet
+--------
+Item Level: 82
+--------
+{ Enhancement }
+Allocates Mind Over Matter (unscalable)
+--------
+{ Implicit Modifier }
+-1 Suffix Modifier allowed
+--------
+{ Prefix Modifier "Virile" (Tier: 1) — Life }
++105(100-119) to maximum Life`;
+    const magicAdvice = adviseMidCraft({
+      item_text: magicDistorted,
+      pool: amuPool,
+      targets: ["maximum Life", "Fire Resistance"],
+    });
+    expect(magicAdvice.open_prefixes).toBe(0);
+    expect(magicAdvice.open_suffixes).toBe(0);
+    expect(magicAdvice.rare_open_prefixes).toBe(2);
+    expect(magicAdvice.rare_open_suffixes).toBe(2);
+    expect(magicAdvice.alternatives.some((a) => /Augmentation/i.test(a.action))).toBe(false);
+  });
+
+  it("counts 2-line hybrid modifiers sharing one { Prefix Modifier } header as 1 slot and isolates { Rune Modifier }", () => {
+    const raw = `Item Class: Bows
+Rarity: Rare
+Doom Bow
+Warmonger Bow
+--------
+Item Level: 82
+--------
+{ Rune Modifier }
+Adds 12 to 20 Fire Damage (augmented)
+--------
+{ Prefix Modifier "Tyrannical" (Tier: 1) — Damage, Physical }
+160(155-169)% increased Physical Damage
++150(140-165) to Accuracy Rating
+{ Suffix Modifier "of Acclaim" (Tier: 1) — Attack, Speed }
+18(17-19)% increased Attack Speed`;
+
+    const parsed = parsePoe2Item(raw);
+    expect(parsed.runes).toEqual(["Adds 12 to 20 Fire Damage"]);
+    expect(parsed.explicits).toEqual([
+      "160% increased Physical Damage",
+      "+150 to Accuracy Rating",
+      "18% increased Attack Speed",
+    ]);
+    expect(parsed.affixGroupIds?.["160% increased Physical Damage"]).toBe(
+      parsed.affixGroupIds?.["+150 to Accuracy Rating"],
+    );
+
+    const bowPool = resolveBundledModPool("Warmonger Bow")!;
+    const advice = adviseMidCraft({
+      item_text: raw,
+      pool: bowPool,
+      targets: ["% physical damage", "Attack Speed", "flat physical damage"],
+    });
+    // Hybrid 2-line mod counts as 1 prefix (2 open prefixes left, NOT 1!)
+    expect(advice.open_prefixes).toBe(2);
+    expect(advice.open_suffixes).toBe(2);
+  });
+});

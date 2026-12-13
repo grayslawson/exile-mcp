@@ -753,7 +753,8 @@ export async function searchTrade2(
       (g) => g.type === "weight" || g.type === "weight2",
     );
   const sortResolved = resolveTrade2Sort(params.sort, hasWeightGroup ? 0 : -1);
-  const fallbackUrl = built.url;
+  const qTradeUrl = `${TRADE2_WEB_BASE}/${encodeURIComponent(league)}?q=${encodeURIComponent(JSON.stringify(fullPayload))}`;
+  const fallbackUrl = sortResolved.option !== "price_asc" || hasWeightGroup ? qTradeUrl : built.url;
   const warnings = [...new Set([...(built.warnings ?? []), ...extraWarnings])];
   const resolvedStats = built.resolved_stats ?? [];
   const unresolvedStats = built.unresolved_stats ?? [];
@@ -856,8 +857,11 @@ export async function searchTrade2(
     : fallbackUrl;
   const liveUrl = queryId
     ? `${TRADE2_WEB_BASE}/${encodeURIComponent(league)}/${encodeURIComponent(queryId)}/live`
-    : null;
-  const tradeUrl = weightedExtract ? fallbackUrl : apiTradeUrl;
+    : (built.live_url ?? null);
+  const tradeUrl =
+    weightedExtract || sortResolved.option !== "price_asc"
+      ? qTradeUrl
+      : apiTradeUrl;
 
   let items: Trade2SearchItem[] = [];
   if (queryId && allIds.length > 0 && total > 0) {

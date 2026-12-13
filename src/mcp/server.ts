@@ -66,7 +66,7 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.13"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.14"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -540,6 +540,7 @@ export const EXILE_MCP_TOOLS = [
         include_attributes: { type: "boolean" },
         preserve_baseline: { type: "boolean" },
         status: { type: "string", enum: ["securable", "available", "onlineleague", "online", "any"] },
+        rarity: { type: "string", enum: ["normal", "magic", "rare", "unique", "nonunique"], description: "Rarity filter (defaults to 'rare' for finished gear upgrades)" },
         sort: { type: "string", enum: ["weight_desc", "price_asc", "es_desc", "dps_desc", "spirit_desc", "indexed_desc"] },
         limit: { type: "integer", minimum: 1, maximum: 10 },
         execute: { type: "boolean", description: "Set false to return URL/query offline without calling Trade2 API (default true)" },
@@ -1452,6 +1453,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 include_attributes: typeof args.include_attributes === "boolean" ? args.include_attributes : undefined,
                 preserve_baseline: typeof args.preserve_baseline === "boolean" ? args.preserve_baseline : undefined,
                 status: typeof args.status === "string" ? (args.status as never) : undefined,
+                rarity: typeof args.rarity === "string" ? (args.rarity as never) : undefined,
                 sort: typeof args.sort === "string" ? args.sort : undefined,
                 limit: typeof args.limit === "number" ? args.limit : undefined,
                 execute: typeof args.execute === "boolean" ? args.execute : undefined,

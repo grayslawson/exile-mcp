@@ -31,11 +31,54 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
   let mirrored = false;
   let unrevealedDesecrated = false;
   const implicits: string[] = [];
+  const enchants: string[] = [];
+  const runes: string[] = [];
   const explicits: string[] = [];
   const desecrated: string[] = [];
   const fracturedMods: string[] = [];
   const defences: { armour?: number; evasion?: number; energyShield?: number } = {};
   const affixHints: Record<string, { side: AffixSide; tier?: number }> = {};
+  const affixGroupIds: Record<string, number> = {};
+  let nextGroupId = 1;
+
+  type CtrlAltSection = "explicit" | "implicit" | "enchant" | "rune" | "desecrated";
+  const parseBraceHeader = (
+    line: string,
+  ): {
+    section: CtrlAltSection | null;
+    hint: { side: AffixSide; tier?: number } | null;
+    groupId: number | null;
+    fractured: boolean;
+  } => {
+    const advM = line.match(/^\{\s*(?:[^{}]*\b)?(Prefix|Suffix)\s+Modifier\b/i);
+    if (advM) {
+      const tierM = line.match(/\(Tier:\s*(\d+)\)/i);
+      const isDesecratedHeader = /\bdesecrated\b/i.test(line);
+      const isFracturedHeader = /\bfractured\b/i.test(line);
+      return {
+        section: isDesecratedHeader ? "desecrated" : "explicit",
+        hint: {
+          side: advM[1]!.toLowerCase() as AffixSide,
+          tier: tierM ? Number(tierM[1]) : undefined,
+        },
+        groupId: nextGroupId++,
+        fractured: isFracturedHeader,
+      };
+    }
+    if (/^\{\s*(?:(?:Corruption|Vaal|Sanctified)\s+)?Implicit(?:\s+Modifier)?\b/i.test(line)) {
+      return { section: "implicit", hint: null, groupId: null, fractured: false };
+    }
+    if (/^\{\s*(?:Enhancement|Enchant(?:ment)?(?:\s+Modifier)?)\b/i.test(line)) {
+      return { section: "enchant", hint: null, groupId: null, fractured: false };
+    }
+    if (/^\{\s*(?:Rune\s+Modifier|Soul\s+Core\s+Modifier|Augmentation(?:\s+Modifier)?|Socketed(?:\s+Modifier)?)\b/i.test(line)) {
+      return { section: "rune", hint: null, groupId: null, fractured: false };
+    }
+    if (/^\{\s*Desecrated\s+Modifier\b/i.test(line)) {
+      return { section: "desecrated", hint: null, groupId: nextGroupId++, fractured: false };
+    }
+    return { section: null, hint: null, groupId: null, fractured: false };
+  };
 
   const META_LINE =
     /^(?:Item Class:|Rarity:|Quality(?:\s*\([^)]+\))?:|Catalyst:|CatalystQuality:|Physical Damage:|Physical Dmg:|Elemental Damage:|Elemental Dmg:|Fire Damage:|Cold Damage:|Lightning Damage:|Chaos Damage:|Chaos Dmg:|Critical Hit Chance:|Crit Chance:|Base Critical Hit Chance:|Critical Strike Chance:|Attacks per Second:|Weapon Range:|Reload Time:|Trap Throwing Time:|Trap Cooldown:|Trap Trigger Radius:|Mine Throwing Time:|Armour:|Evasion(?:\s+Rating)?:|Energy Shield:|Ward:|Block [Cc]hance:|Spirit:|Charm Slots:|Charges:|Duration:|Lasts\b|Consumes\b|Currently has\b|Requires(?:\s*:|\s+Level\b)|Requirements:|Level:|LevelReq:|Str:|Dex:|Int:|Strength:|Dexterity:|Intelligence:|Unique ID:|Sockets:|Rune:|Implicits:|Item Level:|Area Level:|Waystone Tier:|Monster Level:|Note:|Unidentified$|Place into\b|Right click\b|Shift click\b|Stack Size:|Radius:|Limited to:|Variant:|Selected Variant:|League:|Crafted:|Prefix:|Suffix:|ArmourBasePercentile:|EvasionBasePercentile:|EnergyShieldBasePercentile:|Memory Strands:|-{3,}$)/i;
@@ -70,15 +113,26 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
     let inHeader = true;
     const headerTitleLines: string[] = [];
     let implicitsRemaining = 0;
+    let pendingSection: CtrlAltSection | null = null;
+    let pendingHint: { side: AffixSide; tier?: number } | null = null;
+    let pendingGroupId: number | null = null;
+    let pendingFractured = false;
+
+    const resetPending = () => {
+      pendingSection = null;
+      pendingHint = null;
+      pendingGroupId = null;
+      pendingFractured = false;
+    };
 
     for (const rawLine of lines) {
       const line = rawLine.replace(/<ModRange\b[^>]*\/?>/gi, "").trim();
       if (!line) continue;
 
       const cls = line.match(/^Item Class:\s*(.+)$/i);
-      if (cls) { itemClass = cls[1]!.trim(); continue; }
+      if (cls) { itemClass = cls[1]!.trim(); resetPending(); continue; }
       const rar = line.match(/^Rarity:\s*(Normal|Magic|Rare|Unique)/i);
-      if (rar) { rarity = rar[1]!.toLowerCase() as ItemRarity; continue; }
+      if (rar) { rarity = rar[1]!.toLowerCase() as ItemRarity; resetPending(); continue; }
 
       const isStatus = /^(?:Corrupted|Twice Corrupted|Sanctified|Mirrored|Split)$/i.test(line);
       const isBraceMod = /^\{[^}]+\}/.test(line);
@@ -89,60 +143,74 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
       inHeader = false;
 
       const ilvlM = line.match(/^Item Level:\s*(\d+)/i);
-      if (ilvlM) { ilvl = Number(ilvlM[1]); continue; }
+      if (ilvlM) { ilvl = Number(ilvlM[1]); resetPending(); continue; }
 
       const catQM = line.match(/^Quality\s*\(([^)]+)\)\s*:\s*\+?(\d+)%?/i);
       if (catQM) {
         catalystType = catQM[1]!.trim();
         quality = Number(catQM[2]);
+        resetPending();
         continue;
       }
 
       const qM = line.match(/^Quality:\s*\+?(\d+)%?/i);
-      if (qM) { quality = Number(qM[1]); continue; }
+      if (qM) { quality = Number(qM[1]); resetPending(); continue; }
 
       const catM = line.match(/^Catalyst:\s*(.+)$/i);
-      if (catM) { catalystType = catM[1]!.trim(); continue; }
+      if (catM) { catalystType = catM[1]!.trim(); resetPending(); continue; }
 
       const catQualM = line.match(/^CatalystQuality:\s*(\d+)/i);
-      if (catQualM) { quality = Number(catQualM[1]); continue; }
+      if (catQualM) { quality = Number(catQualM[1]); resetPending(); continue; }
 
       const sockM = line.match(/^Sockets:\s*(.+)$/i);
-      if (sockM) { sockets = (sockM[1]!.match(/[SRGBW]/gi) ?? []).length; continue; }
+      if (sockM) { sockets = (sockM[1]!.match(/[SRGBW]/gi) ?? []).length; resetPending(); continue; }
 
       const armM = line.match(/^Armour:\s*(\d+)/i);
-      if (armM) { defences.armour = Number(armM[1]); continue; }
+      if (armM) { defences.armour = Number(armM[1]); resetPending(); continue; }
 
       const evaM = line.match(/^Evasion(?:\s+Rating)?:\s*(\d+)/i);
-      if (evaM) { defences.evasion = Number(evaM[1]); continue; }
+      if (evaM) { defences.evasion = Number(evaM[1]); resetPending(); continue; }
 
       const esM = line.match(/^Energy Shield:\s*(\d+)/i);
-      if (esM) { defences.energyShield = Number(esM[1]); continue; }
+      if (esM) { defences.energyShield = Number(esM[1]); resetPending(); continue; }
 
-      if (/^(?:Corrupted|Twice Corrupted)$/i.test(line)) { corrupted = true; continue; }
-      if (/^Sanctified$/i.test(line)) { sanctified = true; corrupted = true; continue; }
-      if (/^Mirrored$/i.test(line)) { mirrored = true; continue; }
-      if (/^Split$/i.test(line)) { continue; }
+      if (/^(?:Corrupted|Twice Corrupted)$/i.test(line)) { corrupted = true; resetPending(); continue; }
+      if (/^Sanctified$/i.test(line)) { sanctified = true; corrupted = true; resetPending(); continue; }
+      if (/^Mirrored$/i.test(line)) { mirrored = true; resetPending(); continue; }
+      if (/^Split$/i.test(line)) { resetPending(); continue; }
 
       const impCountM = line.match(/^Implicits:\s*(\d+)/i);
       if (impCountM) {
         implicitsRemaining = Math.max(0, Number(impCountM[1]) || 0);
+        resetPending();
         continue;
       }
 
-      if (META_LINE.test(line)) continue;
-      if (/^\{.*\}$/.test(line)) continue;
+      if (META_LINE.test(line)) { resetPending(); continue; }
+      if (/^\{.*\}$/.test(line)) {
+        const hdr = parseBraceHeader(line);
+        pendingSection = hdr.section;
+        pendingHint = hdr.hint;
+        pendingGroupId = hdr.groupId;
+        pendingFractured = hdr.fractured;
+        if (hdr.fractured) fractured = true;
+        continue;
+      }
 
       if (/^Desecrated Modifier$/i.test(line) || /^Unrevealed Desecrated/i.test(line)) {
         unrevealedDesecrated = true;
         desecrated.push("Unrevealed Desecrated Modifier");
+        if (pendingHint) affixHints["Unrevealed Desecrated Modifier"] = pendingHint;
+        if (pendingGroupId != null) affixGroupIds["Unrevealed Desecrated Modifier"] = pendingGroupId;
+        resetPending();
         if (implicitsRemaining > 0) implicitsRemaining--;
         continue;
       }
 
-      const hasFractured = /\{fractured\}|\(fractured\)/i.test(line);
+      const hasFractured = /\{fractured\}|\(fractured\)/i.test(line) || pendingFractured;
       const hasDesecrated = /\{desecrated\}|\(desecrated\)/i.test(line);
-      const hasEnchantOrRune = /\{(?:enchant|rune)\}|\((?:enchant|rune)\)/i.test(line);
+      const hasEnchant = /\{enchant\}|\(enchant\)/i.test(line);
+      const hasRune = /\{rune\}|\(rune\)/i.test(line);
       const cleaned = cleanModLine(line);
       if (!cleaned || /^"/.test(cleaned)) continue;
 
@@ -152,18 +220,24 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
         continue;
       }
 
-      if (hasFractured) {
-        fractured = true;
-        explicits.push(cleaned);
-        fracturedMods.push(cleaned);
-      } else if (hasDesecrated) {
-        desecrated.push(cleaned);
-      } else if (/\(implicit\)/i.test(line)) {
+      if (/\(implicit\)/i.test(line) || pendingSection === "implicit") {
         implicits.push(cleaned);
-      } else if (hasEnchantOrRune) {
-        continue;
+      } else if (hasEnchant || pendingSection === "enchant") {
+        enchants.push(cleaned);
+      } else if (hasRune || pendingSection === "rune") {
+        runes.push(cleaned);
+      } else if (hasDesecrated || pendingSection === "desecrated") {
+        desecrated.push(cleaned);
+        if (pendingHint) affixHints[cleaned] = pendingHint;
+        if (pendingGroupId != null) affixGroupIds[cleaned] = pendingGroupId;
       } else {
         explicits.push(cleaned);
+        if (hasFractured) {
+          fractured = true;
+          fracturedMods.push(cleaned);
+        }
+        if (pendingHint) affixHints[cleaned] = pendingHint;
+        if (pendingGroupId != null) affixGroupIds[cleaned] = pendingGroupId;
       }
     }
 
@@ -176,95 +250,100 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
     }
   } else {
     for (const lines of sections.slice(1)) {
+      let pendingSection: CtrlAltSection | null = null;
       let pendingHint: { side: AffixSide; tier?: number } | null = null;
+      let pendingGroupId: number | null = null;
+      let pendingFractured = false;
+
+      const resetPending = () => {
+        pendingSection = null;
+        pendingHint = null;
+        pendingGroupId = null;
+        pendingFractured = false;
+      };
+
       for (const line of lines) {
         const ilvlM = line.match(/^Item Level:\s*(\d+)/i);
-        if (ilvlM) { ilvl = Number(ilvlM[1]); pendingHint = null; continue; }
+        if (ilvlM) { ilvl = Number(ilvlM[1]); resetPending(); continue; }
 
         const catQM = line.match(/^Quality\s*\(([^)]+)\)\s*:\s*\+?(\d+)%?/i);
         if (catQM) {
           catalystType = catQM[1]!.trim();
           quality = Number(catQM[2]);
-          pendingHint = null;
+          resetPending();
           continue;
         }
 
         const qM = line.match(/^Quality:\s*\+?(\d+)%?/i);
-        if (qM) { quality = Number(qM[1]); pendingHint = null; continue; }
+        if (qM) { quality = Number(qM[1]); resetPending(); continue; }
 
         const sockM = line.match(/^Sockets:\s*(.+)$/i);
-        if (sockM) { sockets = (sockM[1]!.match(/[SRGBW]/gi) ?? []).length; pendingHint = null; continue; }
+        if (sockM) { sockets = (sockM[1]!.match(/[SRGBW]/gi) ?? []).length; resetPending(); continue; }
 
         const armM = line.match(/^Armour:\s*(\d+)/i);
-        if (armM) { defences.armour = Number(armM[1]); pendingHint = null; continue; }
+        if (armM) { defences.armour = Number(armM[1]); resetPending(); continue; }
 
         const evaM = line.match(/^Evasion(?:\s+Rating)?:\s*(\d+)/i);
-        if (evaM) { defences.evasion = Number(evaM[1]); pendingHint = null; continue; }
+        if (evaM) { defences.evasion = Number(evaM[1]); resetPending(); continue; }
 
         const esM = line.match(/^Energy Shield:\s*(\d+)/i);
-        if (esM) { defences.energyShield = Number(esM[1]); pendingHint = null; continue; }
+        if (esM) { defences.energyShield = Number(esM[1]); resetPending(); continue; }
 
-        if (/^(?:Corrupted|Twice Corrupted)$/i.test(line)) { corrupted = true; pendingHint = null; continue; }
-        if (/^Sanctified$/i.test(line)) { sanctified = true; corrupted = true; pendingHint = null; continue; }
-        if (/^Mirrored$/i.test(line)) { mirrored = true; pendingHint = null; continue; }
-        if (/^Split$/i.test(line)) { pendingHint = null; continue; }
+        if (/^(?:Corrupted|Twice Corrupted)$/i.test(line)) { corrupted = true; resetPending(); continue; }
+        if (/^Sanctified$/i.test(line)) { sanctified = true; corrupted = true; resetPending(); continue; }
+        if (/^Mirrored$/i.test(line)) { mirrored = true; resetPending(); continue; }
+        if (/^Split$/i.test(line)) { resetPending(); continue; }
 
         if (META_LINE.test(line)) {
-          pendingHint = null;
+          resetPending();
           continue;
         }
 
-        // Ctrl+Alt+C advanced mod description header line: { Prefix Modifier "Merciless" (Tier: 1) — Damage, Physical }
-        const advM = line.match(/^\{\s*(Prefix|Suffix)\s+Modifier\b/i);
-        if (advM) {
-          const tierM = line.match(/\(Tier:\s*(\d+)\)/i);
-          pendingHint = {
-            side: advM[1]!.toLowerCase() as AffixSide,
-            tier: tierM ? Number(tierM[1]) : undefined,
-          };
-          continue;
-        }
+        // Ctrl+Alt+C standalone header line: { Prefix/Suffix Modifier ... }, { Implicit Modifier }, { Enhancement }, { Rune Modifier }, etc.
         if (/^\{.*\}$/.test(line)) {
-          // Other Ctrl+Alt+C header (Implicit/Rune/Enchant/etc.)
-          pendingHint = null;
+          const hdr = parseBraceHeader(line);
+          pendingSection = hdr.section;
+          pendingHint = hdr.hint;
+          pendingGroupId = hdr.groupId;
+          pendingFractured = hdr.fractured;
+          if (hdr.fractured) fractured = true;
           continue;
         }
         if (/^Desecrated Modifier$/i.test(line) || /^Unrevealed Desecrated/i.test(line)) {
           unrevealedDesecrated = true;
           desecrated.push("Unrevealed Desecrated Modifier");
-          if (pendingHint) {
-            affixHints["Unrevealed Desecrated Modifier"] = pendingHint;
-            pendingHint = null;
-          }
+          if (pendingHint) affixHints["Unrevealed Desecrated Modifier"] = pendingHint;
+          if (pendingGroupId != null) affixGroupIds["Unrevealed Desecrated Modifier"] = pendingGroupId;
+          resetPending();
           continue;
         }
 
-        const isFracturedLine = /\{fractured\}|\(fractured\)/i.test(line);
+        const isFracturedLine = /\{fractured\}|\(fractured\)/i.test(line) || pendingFractured;
         if (isFracturedLine) fractured = true;
         const isDesecratedLine = /\{desecrated\}|\(desecrated\)/i.test(line);
-        const isEnchantOrRuneLine = /\{(?:enchant|rune)\}|\((?:enchant|rune)\)/i.test(line);
+        const isImplicitLine = /\(implicit\)/i.test(line);
+        const isEnchantLine = /\{enchant\}|\(enchant\)/i.test(line);
+        const isRuneLine = /\{rune\}|\(rune\)/i.test(line);
 
-        if (/\(implicit\)/i.test(line)) {
-          implicits.push(cleanModLine(line));
-          pendingHint = null;
-        } else if (isDesecratedLine) {
-          const cleaned = cleanModLine(line);
+        if (/^"/.test(line)) continue;
+        const cleaned = cleanModLine(line);
+        if (!cleaned) continue;
+
+        if (isImplicitLine || pendingSection === "implicit") {
+          implicits.push(cleaned);
+        } else if (isEnchantLine || pendingSection === "enchant") {
+          enchants.push(cleaned);
+        } else if (isRuneLine || pendingSection === "rune") {
+          runes.push(cleaned);
+        } else if (isDesecratedLine || pendingSection === "desecrated") {
           desecrated.push(cleaned);
-          if (pendingHint) {
-            affixHints[cleaned] = pendingHint;
-            pendingHint = null;
-          }
-        } else if (isEnchantOrRuneLine) {
-          pendingHint = null;
-          continue;
-        } else if (!/^"/.test(line)) {
-          const cleaned = cleanModLine(line);
+          if (pendingHint) affixHints[cleaned] = pendingHint;
+          if (pendingGroupId != null) affixGroupIds[cleaned] = pendingGroupId;
+        } else {
           explicits.push(cleaned);
           if (isFracturedLine) fracturedMods.push(cleaned);
-          if (pendingHint) {
-            affixHints[cleaned] = pendingHint;
-            pendingHint = null;
-          }
+          if (pendingHint) affixHints[cleaned] = pendingHint;
+          if (pendingGroupId != null) affixGroupIds[cleaned] = pendingGroupId;
         }
       }
     }
@@ -286,18 +365,22 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
     mirrored,
     ...(unrevealedDesecrated ? { unrevealedDesecrated } : {}),
     implicits,
+    ...(enchants.length > 0 ? { enchants } : {}),
+    ...(runes.length > 0 ? { runes } : {}),
     explicits,
     desecrated,
     ...(Object.keys(defences).length > 0 ? { defences } : {}),
     ...(Object.keys(affixHints).length > 0 ? { affixHints } : {}),
+    ...(Object.keys(affixGroupIds).length > 0 ? { affixGroupIds } : {}),
     raw,
   };
 }
 
 function cleanModLine(line: string): string {
   return line
+    .replace(/(?<=\d)\([+-]?\d+(?:\.\d+)?(?:-[+-]?\d+(?:\.\d+)?)?\)/g, "")
     .replace(/\{[^}]+\}/g, "")
-    .replace(/\s*\((?:fractured|desecrated|implicit|crafted|enchant|rune)\)/gi, "")
+    .replace(/\s*\((?:fractured|desecrated|implicit|crafted|enchant|rune|unscalable|augmented|local)\)/gi, "")
     .replace(/\s+/g, " ")
     .trim();
 }

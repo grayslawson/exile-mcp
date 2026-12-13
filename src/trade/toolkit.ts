@@ -575,6 +575,7 @@ export interface FindPobUpgradesParams {
   include_attributes?: boolean;
   preserve_baseline?: boolean;
   status?: "securable" | "available" | "onlineleague" | "online" | "any";
+  rarity?: "normal" | "magic" | "rare" | "unique" | "nonunique";
   sort?: Trade2SortOption | string;
   limit?: number;
   execute?: boolean;
@@ -1077,7 +1078,7 @@ export async function findPobUpgrades(
   const searchParams: Trade2SearchParams = {
     league: params.league,
     category,
-    rarity: category === "jewel" ? "nonunique" : "nonunique",
+    rarity: params.rarity ?? "rare",
     max_level_req: build.level,
     min_es: minEs,
     min_evasion: minEvasion,

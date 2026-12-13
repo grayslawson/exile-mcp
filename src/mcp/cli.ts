@@ -982,7 +982,11 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       });
       printOutput(out, asJson, [
         `${out.item.name} (${out.item.baseType}, ${out.item.rarity}, ilvl ${out.item.ilvl})`,
-        `  Open slots: ${out.open_prefixes}P / ${out.open_suffixes}S`,
+        `  Open slots: ${out.open_prefixes}P / ${out.open_suffixes}S${
+          out.item.rarity === "magic" && out.rare_open_prefixes != null && out.rare_open_suffixes != null
+            ? ` (${out.rare_open_prefixes}P / ${out.rare_open_suffixes}S after Rare upgrade)`
+            : ""
+        }`,
         `  Recommended: ${out.recommended_action} (${(out.next_step_hit_prob * 100).toFixed(1)}% hit, EV ${out.expected_remaining_exalted} ex)`,
         `  Risk: ${out.collateral_risk}`,
         ...(out.whittling_target
@@ -1276,6 +1280,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
           max_price: strFlag(flags, "max-price"),
           preset: strFlag(flags, "preset"),
           league: defaultLeague,
+          rarity: strFlag(flags, "rarity") as never,
           sort: strFlag(flags, "sort"),
           limit: numFlag(flags, "limit"),
           execute: !boolFlag(flags, "no-execute"),

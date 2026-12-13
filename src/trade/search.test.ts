@@ -207,7 +207,9 @@ describe("trade/search live Trade2 search execution", () => {
     expect(res.total).toBe(42);
     expect(res.league).toBe("Conquerors of Wraeclast");
     expect(res.sort).toBe("dps_desc");
-    expect(res.trade_url).toBe("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/Q123abc");
+    expect(res.trade_url.startsWith("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=")).toBe(true);
+    const decodedTradeQ = JSON.parse(decodeURIComponent(res.trade_url.split("?q=")[1]!)) as { sort: Record<string, string> };
+    expect(decodedTradeQ.sort).toEqual({ dps: "desc" });
     expect(res.live_url).toBe("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/Q123abc/live");
     expect(res.resolved_stats).toHaveLength(1);
     expect(res.unresolved_stats).toEqual([]);
@@ -602,5 +604,27 @@ describe("trade/search live Trade2 search execution", () => {
     });
     expect(isTrade2ComplexityError(new Error("HTTP 400: Query is too complex."))).toBe(true);
     expect(isTrade2ComplexityError(new Error("HTTP 429: Rate limit"))).toBe(false);
+  });
+
+  it("preserves non-price_asc sort in trade_url via ?q= while keeping live_url as /{queryId}/live", async () => {
+    for (const [sortOpt, expectedSortObj] of [
+      ["es_desc", { es: "desc" }],
+      ["pdps_desc", { pdps: "desc" }],
+    ] as const) {
+      clearTrade2SearchCache();
+      resetTrade2RateLimitState();
+      const mockFetch: typeof fetch = async (input) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        if (url.includes("/api/trade2/search/")) {
+          return new Response(JSON.stringify({ id: `Q_${sortOpt}`, total: 0, result: [] }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ result: [] }), { status: 200 });
+      };
+      const res = await searchTrade2({ category: "armour.helmet", sort: sortOpt }, { fetchImpl: mockFetch });
+      expect(res.trade_url.startsWith("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=")).toBe(true);
+      const decoded = JSON.parse(decodeURIComponent(res.trade_url.split("?q=")[1]!)) as { sort: Record<string, string> };
+      expect(decoded.sort).toEqual(expectedSortObj);
+      expect(res.live_url).toBe(`https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/Q_${sortOpt}/live`);
+    }
   });
 });

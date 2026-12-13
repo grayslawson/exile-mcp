@@ -373,7 +373,8 @@ describe("craft plan (ssp.ts / mdp.ts) omen utilization, Essences & realistic Po
     expect(ringPlan.mechanics_used).toContain("catalysing_exaltation");
     expect(ringPlan.steps.some((s) => /Catalysing Exaltation|Dextral Exaltation|Perfect Exalted/i.test(s.action))).toBe(true);
 
-    const ringPlanEssences = computeCraftPlan({
+    // PoE2 1.0.0: NO Essence guarantees T1 Life (100-119), T1 Fire Res (41-45%), or T1 Cold Res (41-45%) on Rings
+    const ringPlanT1EssencesRefused = computeCraftPlan({
       pool: ringPool,
       ilvl: 82,
       targets: ["T1 maximum Life", "T1 Fire Resistance", "T1 Cold Resistance"],
@@ -381,9 +382,30 @@ describe("craft plan (ssp.ts / mdp.ts) omen utilization, Essences & realistic Po
       sims: 500,
       seed: 42,
     });
-    expect(ringPlanEssences.expected_cost_exalted).toBeLessThan(ringPlan.expected_cost_exalted);
-    expect(ringPlanEssences.expected_cost_exalted).toBeLessThan(1200);
+    expect(ringPlanT1EssencesRefused.mechanics_used).not.toContain("essence_greater");
+    expect(ringPlanT1EssencesRefused.expected_cost_exalted).toBe(ringPlan.expected_cost_exalted);
+
+    // Valid Ring Essences (Essence of the Body 80-99 Life / Greater Essence of Insulation 31-35% Fire Res) ARE used when targets allow them
+    const ringPlanNoEssMid = computeCraftPlan({
+      pool: ringPool,
+      ilvl: 82,
+      targets: ["maximum Life", "Fire Resistance", "Cold Resistance"],
+      prices: { baseEx: 100, greaterEssenceEx: 10 },
+      sims: 500,
+      seed: 42,
+    });
+    const ringPlanEssences = computeCraftPlan({
+      pool: ringPool,
+      ilvl: 82,
+      targets: ["maximum Life", "Fire Resistance", "Cold Resistance"],
+      prices: { baseEx: 100, greaterEssenceEx: 10 },
+      includeEssences: true,
+      sims: 500,
+      seed: 42,
+    });
+    expect(ringPlanEssences.expected_cost_exalted).toBeLessThan(ringPlanNoEssMid.expected_cost_exalted);
     expect(ringPlanEssences.mechanics_used).toContain("essence_greater");
+    expect(ringPlanEssences.steps.some((s) => /Essence of the Body|Greater Essence of (?:Insulation|Thawing)/.test(s.action))).toBe(true);
   }, 30_000);
 
   it("solves Amulet 3-mod craft with bottleneck-first principal path using Omens & Catalysts", () => {
@@ -570,8 +592,8 @@ describe("Wave-2 crafting fixes (BUG #20, #21, #23)", () => {
     expect(plan5.p50_exalted).toBeLessThanOrEqual(plan5.p80_exalted);
     expect(plan5.p80_exalted).toBeLessThanOrEqual(plan5.p95_exalted);
 
-    // With includeEssences: true, uses Greater Essence on step 1 and omens on remaining steps
-    const plan5Ess = computeCraftPlan({
+    // PoE2 1.0.0: None of these high-roll/T1 Ring targets (114 Life, 68 ES, 44% Fire, T1 Chaos, T1 Cold) have a legal Ring Essence -> must refuse Essences
+    const plan5EssRefused = computeCraftPlan({
       pool: catalysedBreachRingPool,
       ilvl: 82,
       targets: ["+114 to maximum Life", "+68 to maximum Energy Shield", "+44% to Fire Resistance", "T1 Chaos Resistance", "T1 Cold Resistance"],
@@ -579,8 +601,19 @@ describe("Wave-2 crafting fixes (BUG #20, #21, #23)", () => {
       sims: 200,
       seed: 42,
     });
+    expect(plan5EssRefused.mechanics_used).not.toContain("essence_greater");
+
+    // With a valid Ring Essence target on step 1 ("+80 to maximum Life" -> Essence of the Body), heuristic uses exact Essence name & mod text on step 1 and omens on remaining high-tier steps
+    const plan5Ess = computeCraftPlan({
+      pool: catalysedBreachRingPool,
+      ilvl: 82,
+      targets: ["+80 to maximum Life", "+68 to maximum Energy Shield", "+44% to Fire Resistance", "T1 Chaos Resistance", "T1 Cold Resistance"],
+      includeEssences: true,
+      sims: 200,
+      seed: 42,
+    });
     expect(plan5Ess.mechanics_used).toContain("essence_greater");
-    expect(plan5Ess.steps[0]!.action).toMatch(/Greater Essence/i);
+    expect(plan5Ess.steps[0]!.action).toContain("Essence of the Body");
     expect(plan5Ess.steps.slice(1).every((s) => /Catalysing Exaltation|Sinistral Exaltation|Dextral Exaltation/i.test(s.action))).toBe(true);
   });
 

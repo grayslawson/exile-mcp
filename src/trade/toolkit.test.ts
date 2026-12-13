@@ -209,6 +209,10 @@ describe("trade/toolkit PoE2 Trade2 power tools", () => {
 
     expect(helmUpgrade.build_flags.subterfuge_mask).toBe(true);
     expect(helmUpgrade.category).toBe("armour.helmet");
+    expect(
+      (helmUpgrade.query as { query: { filters: { type_filters?: { filters?: { rarity?: { option: string } } } } } }).query
+        .filters.type_filters?.filters?.rarity?.option,
+    ).toBe("rare");
     expect(helmUpgrade.full_weighted_trade_url).toContain("statgroup.0");
     expect(helmUpgrade.live_url).toBe("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/UPG1/live");
     // Unauth POST must NOT send type: "weight"
@@ -225,6 +229,20 @@ describe("trade/toolkit PoE2 Trade2 power tools", () => {
     });
     expect(ciHelm.build_flags.is_ci).toBe(true);
     expect(ciHelm.build_flags.subterfuge_mask).toBe(false);
+    expect(
+      (ciHelm.query as { query: { filters: { type_filters?: { filters?: { rarity?: { option: string } } } } } }).query
+        .filters.type_filters?.filters?.rarity?.option,
+    ).toBe("rare");
+    const ciHelmCustomRarity = await findPobUpgrades({
+      code_or_xml: stormweaverRaw,
+      slot: "Helmet",
+      rarity: "nonunique",
+      execute: false,
+    });
+    expect(
+      (ciHelmCustomRarity.query as { query: { filters: { type_filters?: { filters?: { rarity?: { option: string } } } } } })
+        .query.filters.type_filters?.filters?.rarity?.option,
+    ).toBe("nonunique");
     const weightFilterIds = (
       (ciHelm.query as { query: { stats: Array<{ filters: Array<{ id: string }> }> } }).query.stats[0]?.filters ?? []
     ).map((f) => f.id);

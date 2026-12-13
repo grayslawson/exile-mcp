@@ -1,4 +1,5 @@
 import type { AffixSide, CraftPrices, ForgemarkConfig, ModPoolSpec } from "../types.js";
+import { findMatchingEssences, type MatchedEssenceResult } from "../data/essences-1.0.js";
 import { computeCraftOdds, findBestCatalystForTarget, type CatalystSpec } from "./odds.js";
 
 export type { CraftPrices, ForgemarkConfig };
@@ -8,6 +9,8 @@ export interface ExtendedCraftPrices extends Required<CraftPrices> {
   catalysingEx: number;
   sinistralAnnulEx: number;
   dextralAnnulEx: number;
+  sinistralCrystallisationEx: number;
+  dextralCrystallisationEx: number;
 }
 
 export const DEFAULT_CRAFT_PRICES: Required<CraftPrices> = {
@@ -29,6 +32,8 @@ export const DEFAULT_CRAFT_PRICES: Required<CraftPrices> = {
   annulEx: 35,
   greaterEssenceEx: 45,
   perfectEssenceEx: 180,
+  sinistralCrystallisationEx: 30,
+  dextralCrystallisationEx: 95,
   forgemarkEx: 260,
   bloodvialEx: 110,
 };
@@ -38,6 +43,8 @@ const EXTRA_DEFAULT_CRAFT_PRICES = {
   catalysingEx: 45,
   sinistralAnnulEx: 95,
   dextralAnnulEx: 95,
+  sinistralCrystallisationEx: 30,
+  dextralCrystallisationEx: 95,
 };
 
 const PRICE_ALIASES: Record<string, keyof ExtendedCraftPrices> = {
@@ -91,6 +98,12 @@ const PRICE_ALIASES: Record<string, keyof ExtendedCraftPrices> = {
   perfect_essence: "perfectEssenceEx",
   essence_perfect: "perfectEssenceEx",
   perfectEssenceEx: "perfectEssenceEx",
+  sinistral_crystallisation: "sinistralCrystallisationEx",
+  omen_sinistral_crystallisation: "sinistralCrystallisationEx",
+  sinistralCrystallisationEx: "sinistralCrystallisationEx",
+  dextral_crystallisation: "dextralCrystallisationEx",
+  omen_dextral_crystallisation: "dextralCrystallisationEx",
+  dextralCrystallisationEx: "dextralCrystallisationEx",
   forgemark: "forgemarkEx",
   forgemark_lock: "forgemarkEx",
   forgemarkEx: "forgemarkEx",
@@ -147,12 +160,14 @@ export interface SspState {
   hitMask: number;
   junkP: number;
   junkS: number;
+  usedEssence?: 0 | 1;
 }
 
 export interface SspTransition {
   hitMask: number;
   junkP: number;
   junkS: number;
+  usedEssence?: 0 | 1;
   prob: number;
 }
 
@@ -204,8 +219,8 @@ export interface SspMdpResult {
   prematureLockWarning?: string;
 }
 
-export function sspStateKey(hitMask: number, junkP: number, junkS: number): string {
-  return `${hitMask}:${junkP}:${junkS}`;
+export function sspStateKey(hitMask: number, junkP: number, junkS: number, usedEssence?: 0 | 1): string {
+  return usedEssence === 1 ? `${hitMask}:${junkP}:${junkS}:ess` : `${hitMask}:${junkP}:${junkS}`;
 }
 
 interface DrawOutcome {
@@ -219,7 +234,7 @@ interface ActionSpec {
   action: string;
   costEx: number;
   hitProb: number;
-  transitions: Array<{ toIdx: number; hitMask: number; junkP: number; junkS: number; prob: number }>;
+  transitions: Array<{ toIdx: number; hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>;
 }
 
 /**
@@ -314,14 +329,40 @@ export function solveCraftSspMdp(
   const maxIterations = input.maxIterations ?? 200;
 
   const includeEssences = input.includeEssences === true;
-  const essenceEligible = new Set<number>();
+  const essenceAllowedIndices = new Set<number>();
   if (includeEssences) {
     if (input.essenceTargetIndices) {
       for (const idx of input.essenceTargetIndices) {
-        if (Number.isInteger(idx) && idx >= 0 && idx < n) essenceEligible.add(idx);
+        if (Number.isInteger(idx) && idx >= 0 && idx < n) essenceAllowedIndices.add(idx);
       }
     } else {
-      for (let k = 0; k < n; k++) essenceEligible.add(k);
+      for (let k = 0; k < n; k++) essenceAllowedIndices.add(k);
+    }
+  }
+
+  const magicEssenceByTarget: Array<MatchedEssenceResult | null> = new Array(n).fill(null);
+  const rareEssenceByTarget: Array<MatchedEssenceResult | null> = new Array(n).fill(null);
+  const essenceEligible = new Set<number>();
+  if (includeEssences && essenceAllowedIndices.size > 0) {
+    for (const k of essenceAllowedIndices) {
+      const targetStr = input.targets[k]!;
+      const magicRes = findMatchingEssences({
+        itemClass: input.pool.itemClass,
+        target: targetStr,
+        pool: input.pool,
+        mechanisms: ["magic_to_rare"],
+      });
+      const rareRes = findMatchingEssences({
+        itemClass: input.pool.itemClass,
+        target: targetStr,
+        pool: input.pool,
+        mechanisms: ["rare_replace", "rare_replace_fractured"],
+      });
+      magicEssenceByTarget[k] = magicRes.exactMatches[0] ?? null;
+      rareEssenceByTarget[k] = rareRes.exactMatches[0] ?? null;
+      if (magicEssenceByTarget[k] || rareEssenceByTarget[k]) {
+        essenceEligible.add(k);
+      }
     }
   }
 
@@ -345,13 +386,21 @@ export function solveCraftSspMdp(
       openPrefixes: maxP,
       openSuffixes: maxS,
     });
-    if (res.hitProbability <= 0 || res.matchedTiers.length === 0) return null;
-
-    const chosenTier = res.matchedTiers.find((t) => !usedGroups.has(t.group.toLowerCase()));
-    if (!chosenTier) return null; // Duplicate/overlapping mod group cannot coexist on one item
-    usedGroups.add(chosenTier.group.toLowerCase());
-    targetGroups.push(chosenTier.group);
-    targetSides.push(chosenTier.side);
+    if (res.hitProbability > 0 && res.matchedTiers.length > 0) {
+      const chosenTier = res.matchedTiers.find((t) => !usedGroups.has(t.group.toLowerCase()));
+      if (!chosenTier) return null; // Duplicate/overlapping mod group cannot coexist on one item
+      usedGroups.add(chosenTier.group.toLowerCase());
+      targetGroups.push(chosenTier.group);
+      targetSides.push(chosenTier.side);
+    } else {
+      const essFallback = magicEssenceByTarget[k] ?? rareEssenceByTarget[k];
+      if (!essFallback) return null;
+      const essGroup = `essence:${essFallback.essence.family.toLowerCase()}`;
+      if (usedGroups.has(essGroup)) return null;
+      usedGroups.add(essGroup);
+      targetGroups.push(essGroup);
+      targetSides.push(essFallback.rule.side === "both" ? "prefix" : essFallback.rule.side);
+    }
   }
 
   const totalTargetP = targetSides.filter((s) => s === "prefix").length;
@@ -359,6 +408,7 @@ export function solveCraftSspMdp(
   if (totalTargetP > maxP || totalTargetS > maxS) return null;
 
   const goalMask = (1 << n) - 1;
+  const hasAnyEssence = essenceEligible.size > 0;
 
   // Enumerate all valid non-terminal states.
   const states: SspState[] = [];
@@ -381,9 +431,13 @@ export function solveCraftSspMdp(
     if (hitP > maxP || hitS > maxS) continue;
     for (let junkP = 0; junkP <= maxP - hitP; junkP++) {
       for (let junkS = 0; junkS <= maxS - hitS; junkS++) {
-        const idx = states.length;
-        states.push({ hitMask, junkP, junkS });
-        stateIndex.set(sspStateKey(hitMask, junkP, junkS), idx);
+        const maxEss = hasAnyEssence && !(hitMask === 0 && junkP === 0 && junkS === 0) ? 1 : 0;
+        for (let ue = 0; ue <= maxEss; ue++) {
+          const usedEss = ue as 0 | 1;
+          const idx = states.length;
+          states.push(usedEss === 1 ? { hitMask, junkP, junkS, usedEssence: 1 } : { hitMask, junkP, junkS });
+          stateIndex.set(sspStateKey(hitMask, junkP, junkS, usedEss), idx);
+        }
       }
     }
   }
@@ -541,6 +595,8 @@ export function solveCraftSspMdp(
     let sumHitProb = 0;
 
     for (const k of unmetIndices) {
+      if (targetSides[k] === "prefix" && (openP <= 0 || hasDextral)) continue;
+      if (targetSides[k] === "suffix" && (openS <= 0 || hasSinistral)) continue;
       const r = computeCraftOdds({
         pool: input.pool,
         ilvl: input.ilvl,
@@ -596,27 +652,44 @@ export function solveCraftSspMdp(
     return { hitMask, junkP, junkS: junkS + 1 };
   };
 
-  const toTransitionArray = (map: Map<string, { hitMask: number; junkP: number; junkS: number; prob: number }>) => {
+  const toTransitionArray = (
+    map: Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>,
+  ) => {
     const out: ActionSpec["transitions"] = [];
     for (const v of map.values()) {
       if (v.prob <= 1e-15) continue;
-      const toIdx = v.hitMask === goalMask ? -1 : (stateIndex.get(sspStateKey(v.hitMask, v.junkP, v.junkS)) ?? -1);
-      out.push({ toIdx, hitMask: v.hitMask, junkP: v.junkP, junkS: v.junkS, prob: v.prob });
+      const isEmpty = v.hitMask === 0 && v.junkP === 0 && v.junkS === 0;
+      const ue: 0 | 1 = v.hitMask === goalMask || isEmpty ? 0 : (v.usedEssence ?? 0);
+      const toIdx = v.hitMask === goalMask ? -1 : stateIndex.get(sspStateKey(v.hitMask, v.junkP, v.junkS, ue));
+      if (v.hitMask !== goalMask && toIdx == null) {
+        throw new Error(`Missing SSP state ${sspStateKey(v.hitMask, v.junkP, v.junkS, ue)}`);
+      }
+      out.push({
+        toIdx: toIdx ?? -1,
+        hitMask: v.hitMask,
+        junkP: v.junkP,
+        junkS: v.junkS,
+        ...(ue === 1 ? { usedEssence: 1 } : {}),
+        prob: v.prob,
+      });
     }
     return out;
   };
 
   const addTransition = (
-    map: Map<string, { hitMask: number; junkP: number; junkS: number; prob: number }>,
+    map: Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>,
     hitMask: number,
     junkP: number,
     junkS: number,
     prob: number,
+    usedEssence: 0 | 1 = 0,
   ) => {
-    const k = sspStateKey(hitMask, junkP, junkS);
+    const isEmpty = hitMask === 0 && junkP === 0 && junkS === 0;
+    const ue: 0 | 1 = hitMask === goalMask || isEmpty ? 0 : usedEssence;
+    const k = sspStateKey(hitMask, junkP, junkS, ue);
     const prev = map.get(k);
     if (prev) prev.prob += prob;
-    else map.set(k, { hitMask, junkP, junkS, prob });
+    else map.set(k, { hitMask, junkP, junkS, ...(ue === 1 ? { usedEssence: 1 } : {}), prob });
   };
 
   // Precompute candidate actions for every non-terminal state.
@@ -624,16 +697,19 @@ export function solveCraftSspMdp(
   for (let i = 0; i < M; i++) {
     const st = states[i]!;
     const { hitMask, junkP, junkS } = st;
+    const curUsedEss: 0 | 1 = st.usedEssence === 1 ? 1 : 0;
     const { hitP, hitS } = hitCountsForMask(hitMask);
     const openP = maxP - hitP - junkP;
     const openS = maxS - hitS - junkS;
 
     let hasUnmetPrefix = false;
     let hasUnmetSuffix = false;
+    let hasUnmetRareEssence = false;
     for (let k = 0; k < n; k++) {
       if ((hitMask & (1 << k)) === 0) {
         if (targetSides[k] === "prefix") hasUnmetPrefix = true;
         else hasUnmetSuffix = true;
+        if (rareEssenceByTarget[k] != null) hasUnmetRareEssence = true;
       }
     }
 
@@ -650,12 +726,14 @@ export function solveCraftSspMdp(
       const outcomes = getSingleDraw(hitMask, openP, openS, lever, omen, catalyst);
       if (outcomes.length === 0) return;
       const hitProb = outcomes.filter((o) => o.kind >= 0).reduce((s, o) => s + o.prob, 0);
-      if (hitProb <= 0) return;
-      const map = new Map<string, { hitMask: number; junkP: number; junkS: number; prob: number }>();
+      const allowJunkPad = curUsedEss === 0 && hasUnmetRareEssence && lever === "exalt" && !omen && !catalyst;
+      if (hitProb <= 0 && !allowJunkPad) return;
+      const map = new Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>();
       for (const o of outcomes) {
         const next = applyOutcome(hitMask, junkP, junkS, o.kind);
-        addTransition(map, next.hitMask, next.junkP, next.junkS, o.prob);
+        addTransition(map, next.hitMask, next.junkP, next.junkS, o.prob, curUsedEss);
       }
+      if (map.size === 0) return;
       actions.push({ actionId, action, costEx, hitProb, transitions: toTransitionArray(map) });
     };
 
@@ -767,12 +845,12 @@ export function solveCraftSspMdp(
       for (const variant of greaterExaltVariants) {
         const firstOutcomes = getSingleDraw(hitMask, openP, openS, variant.lever, null);
         if (firstOutcomes.length === 0) continue;
-        const map = new Map<string, { hitMask: number; junkP: number; junkS: number; prob: number }>();
+        const map = new Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>();
         let hitProb = 0;
         for (const o1 of firstOutcomes) {
           const s1 = applyOutcome(hitMask, junkP, junkS, o1.kind);
           if (s1.hitMask === goalMask) {
-            addTransition(map, s1.hitMask, s1.junkP, s1.junkS, o1.prob);
+            addTransition(map, s1.hitMask, s1.junkP, s1.junkS, o1.prob, curUsedEss);
             hitProb += o1.prob;
             continue;
           }
@@ -781,14 +859,14 @@ export function solveCraftSspMdp(
           const os1 = maxS - c1.hitS - s1.junkS;
           const secondOutcomes = getSingleDraw(s1.hitMask, op1, os1, variant.lever, null);
           if (secondOutcomes.length === 0) {
-            addTransition(map, s1.hitMask, s1.junkP, s1.junkS, o1.prob);
+            addTransition(map, s1.hitMask, s1.junkP, s1.junkS, o1.prob, curUsedEss);
             if (s1.hitMask !== hitMask) hitProb += o1.prob;
             continue;
           }
           for (const o2 of secondOutcomes) {
             const s2 = applyOutcome(s1.hitMask, s1.junkP, s1.junkS, o2.kind);
             const p = o1.prob * o2.prob;
-            addTransition(map, s2.hitMask, s2.junkP, s2.junkS, p);
+            addTransition(map, s2.hitMask, s2.junkP, s2.junkS, p, curUsedEss);
             if (s2.hitMask !== hitMask) hitProb += p;
           }
         }
@@ -819,7 +897,7 @@ export function solveCraftSspMdp(
         { lever: "chaos_perfect", label: "Omen of Whittling + Perfect Chaos Orb (lvl >= 50)", orbCost: prices.perfectChaosEx },
       ];
       for (const wv of whittleVariants) {
-        const map = new Map<string, { hitMask: number; junkP: number; junkS: number; prob: number }>();
+        const map = new Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>();
         let hitProb = 0;
 
         if (junkP > 0) {
@@ -828,7 +906,7 @@ export function solveCraftSspMdp(
           for (const o of outcomes) {
             const next = applyOutcome(hitMask, junkP - 1, junkS, o.kind);
             const p = w * o.prob;
-            addTransition(map, next.hitMask, next.junkP, next.junkS, p);
+            addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss);
             if (o.kind >= 0) hitProb += p;
           }
         }
@@ -838,7 +916,7 @@ export function solveCraftSspMdp(
           for (const o of outcomes) {
             const next = applyOutcome(hitMask, junkP, junkS - 1, o.kind);
             const p = w * o.prob;
-            addTransition(map, next.hitMask, next.junkP, next.junkS, p);
+            addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss);
             if (o.kind >= 0) hitProb += p;
           }
         }
@@ -856,11 +934,11 @@ export function solveCraftSspMdp(
 
       // Orb of Annulment (removes random mod) + Sinistral/Dextral Annulment (side-targeted!)
       if (totalMods > 0) {
-        const annulMap = new Map<string, { hitMask: number; junkP: number; junkS: number; prob: number }>();
-        if (junkP > 0) addTransition(annulMap, hitMask, junkP - 1, junkS, junkP / totalMods);
-        if (junkS > 0) addTransition(annulMap, hitMask, junkP, junkS - 1, junkS / totalMods);
+        const annulMap = new Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>();
+        if (junkP > 0) addTransition(annulMap, hitMask, junkP - 1, junkS, junkP / totalMods, curUsedEss);
+        if (junkS > 0) addTransition(annulMap, hitMask, junkP, junkS - 1, junkS / totalMods, curUsedEss);
         for (const k of hitBits) {
-          addTransition(annulMap, hitMask & ~(1 << k), junkP, junkS, 1 / totalMods);
+          addTransition(annulMap, hitMask & ~(1 << k), junkP, junkS, 1 / totalMods, curUsedEss);
         }
         actions.push({
           actionId: "annul",
@@ -873,11 +951,11 @@ export function solveCraftSspMdp(
         // Omen of Sinistral Annulment (removes a prefix only — zero risk to suffix hits!)
         const prefixMods = hitP + junkP;
         if (junkP > 0 && prefixMods > 0 && hitS > 0) {
-          const sinAnnulMap = new Map<string, { hitMask: number; junkP: number; junkS: number; prob: number }>();
-          addTransition(sinAnnulMap, hitMask, junkP - 1, junkS, junkP / prefixMods);
+          const sinAnnulMap = new Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>();
+          addTransition(sinAnnulMap, hitMask, junkP - 1, junkS, junkP / prefixMods, curUsedEss);
           for (const k of hitBits) {
             if (targetSides[k] === "prefix") {
-              addTransition(sinAnnulMap, hitMask & ~(1 << k), junkP, junkS, 1 / prefixMods);
+              addTransition(sinAnnulMap, hitMask & ~(1 << k), junkP, junkS, 1 / prefixMods, curUsedEss);
             }
           }
           actions.push({
@@ -892,11 +970,11 @@ export function solveCraftSspMdp(
         // Omen of Dextral Annulment (removes a suffix only — zero risk to prefix hits!)
         const suffixMods = hitS + junkS;
         if (junkS > 0 && suffixMods > 0 && hitP > 0) {
-          const dexAnnulMap = new Map<string, { hitMask: number; junkP: number; junkS: number; prob: number }>();
-          addTransition(dexAnnulMap, hitMask, junkP, junkS - 1, junkS / suffixMods);
+          const dexAnnulMap = new Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>();
+          addTransition(dexAnnulMap, hitMask, junkP, junkS - 1, junkS / suffixMods, curUsedEss);
           for (const k of hitBits) {
             if (targetSides[k] === "suffix") {
-              addTransition(dexAnnulMap, hitMask & ~(1 << k), junkP, junkS, 1 / suffixMods);
+              addTransition(dexAnnulMap, hitMask & ~(1 << k), junkP, junkS, 1 / suffixMods, curUsedEss);
             }
           }
           actions.push({
@@ -910,10 +988,13 @@ export function solveCraftSspMdp(
       }
     }
 
-    // Specific Greater Essence (fresh base magic -> rare) and Perfect Essence (Crystallisation on rare)
-    if (includeEssences && essenceEligible.size > 0) {
+    // Verified PoE2 1.0.0 Magic-to-Rare Essence (from fresh base) and Rare-replace Essence (+ Crystallisation Omens)
+    // Enforces single-Essence-per-item semantics (only available when curUsedEss === 0).
+    if (includeEssences && essenceEligible.size > 0 && curUsedEss === 0) {
       if (hitMask === 0 && junkP === 0 && junkS === 0) {
         for (const k of essenceEligible) {
+          const magicMatch = magicEssenceByTarget[k];
+          if (!magicMatch) continue;
           const sideK = targetSides[k]!;
           const hasSlot = sideK === "prefix" ? openP > 0 : openS > 0;
           if (!hasSlot) continue;
@@ -922,16 +1003,16 @@ export function solveCraftSspMdp(
           const remOpenP = maxP - (sideK === "prefix" ? 1 : 0);
           const remOpenS = maxS - (sideK === "suffix" ? 1 : 0);
           const remTotal = remOpenP + remOpenS;
-          const essMap = new Map<string, { hitMask: number; junkP: number; junkS: number; prob: number }>();
+          const essMap = new Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>();
           if (remTotal <= 0) {
-            addTransition(essMap, nextMask, 0, 0, 1);
+            addTransition(essMap, nextMask, 0, 0, 1, 1);
           } else {
-            if (remOpenP > 0) addTransition(essMap, nextMask, 1, 0, remOpenP / remTotal);
-            if (remOpenS > 0) addTransition(essMap, nextMask, 0, 1, remOpenS / remTotal);
+            if (remOpenP > 0) addTransition(essMap, nextMask, 1, 0, remOpenP / remTotal, 1);
+            if (remOpenS > 0) addTransition(essMap, nextMask, 0, 1, remOpenS / remTotal, 1);
           }
           actions.push({
             actionId: "essence_greater",
-            action: `Greater Essence for "${input.targets[k]!}"`,
+            action: `${magicMatch.essence.name} ("${magicMatch.rule.modText}")`,
             costEx: prices.greaterEssenceEx,
             hitProb: 1,
             transitions: toTransitionArray(essMap),
@@ -940,45 +1021,88 @@ export function solveCraftSspMdp(
       } else if (totalMods > 0) {
         for (const k of essenceEligible) {
           if ((hitMask & (1 << k)) !== 0) continue;
+          const rareMatch = rareEssenceByTarget[k];
+          if (!rareMatch) continue;
+          const essSide = rareMatch.rule.side;
           const sideK = targetSides[k]!;
-          const canPlace =
-            sideK === "prefix"
+          const canPlaceUnomened =
+            essSide === "both" ||
+            (sideK === "prefix"
               ? openP > 0 || (hitS === 0 && junkS === 0)
-              : openS > 0 || (hitP === 0 && junkP === 0);
-          if (!canPlace) continue;
+              : openS > 0 || (hitP === 0 && junkP === 0));
 
-          const perfMap = new Map<string, { hitMask: number; junkP: number; junkS: number; prob: number }>();
-          if (junkP > 0) {
-            addTransition(perfMap, hitMask | (1 << k), junkP - 1, junkS, junkP / totalMods);
+          if (canPlaceUnomened) {
+            const perfMap = new Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>();
+            if (junkP > 0) {
+              addTransition(perfMap, hitMask | (1 << k), junkP - 1, junkS, junkP / totalMods, 1);
+            }
+            if (junkS > 0) {
+              addTransition(perfMap, hitMask | (1 << k), junkP, junkS - 1, junkS / totalMods, 1);
+            }
+            for (const b of hitBits) {
+              addTransition(perfMap, (hitMask & ~(1 << b)) | (1 << k), junkP, junkS, 1 / totalMods, 1);
+            }
+            actions.push({
+              actionId: "essence_perfect",
+              action: `${rareMatch.essence.name} ("${rareMatch.rule.modText}")`,
+              costEx: prices.perfectEssenceEx,
+              hitProb: totalJunk / totalMods,
+              transitions: toTransitionArray(perfMap),
+            });
           }
-          if (junkS > 0) {
-            addTransition(perfMap, hitMask | (1 << k), junkP, junkS - 1, junkS / totalMods);
+
+          // Omen of Sinistral Crystallisation (removes a prefix only)
+          const prefixModsCount = hitP + junkP;
+          if (junkP > 0 && prefixModsCount > 0 && (essSide !== "suffix" || openS > 0)) {
+            const sinMap = new Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>();
+            addTransition(sinMap, hitMask | (1 << k), junkP - 1, junkS, junkP / prefixModsCount, 1);
+            for (const b of hitBits) {
+              if (targetSides[b] === "prefix") {
+                addTransition(sinMap, (hitMask & ~(1 << b)) | (1 << k), junkP, junkS, 1 / prefixModsCount, 1);
+              }
+            }
+            actions.push({
+              actionId: "essence_perfect",
+              action: `Omen of Sinistral Crystallisation + ${rareMatch.essence.name} ("${rareMatch.rule.modText}")`,
+              costEx: prices.perfectEssenceEx + prices.sinistralCrystallisationEx,
+              hitProb: junkP / prefixModsCount,
+              transitions: toTransitionArray(sinMap),
+            });
           }
-          for (const b of hitBits) {
-            addTransition(perfMap, (hitMask & ~(1 << b)) | (1 << k), junkP, junkS, 1 / totalMods);
+
+          // Omen of Dextral Crystallisation (removes a suffix only)
+          const suffixModsCount = hitS + junkS;
+          if (junkS > 0 && suffixModsCount > 0 && (essSide !== "prefix" || openP > 0)) {
+            const dexMap = new Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>();
+            addTransition(dexMap, hitMask | (1 << k), junkP, junkS - 1, junkS / suffixModsCount, 1);
+            for (const b of hitBits) {
+              if (targetSides[b] === "suffix") {
+                addTransition(dexMap, (hitMask & ~(1 << b)) | (1 << k), junkP, junkS, 1 / suffixModsCount, 1);
+              }
+            }
+            actions.push({
+              actionId: "essence_perfect",
+              action: `Omen of Dextral Crystallisation + ${rareMatch.essence.name} ("${rareMatch.rule.modText}")`,
+              costEx: prices.perfectEssenceEx + prices.dextralCrystallisationEx,
+              hitProb: junkS / suffixModsCount,
+              transitions: toTransitionArray(dexMap),
+            });
           }
-          actions.push({
-            actionId: "essence_perfect",
-            action: `Perfect Essence for "${input.targets[k]!}"`,
-            costEx: prices.perfectEssenceEx,
-            hitProb: totalJunk / totalMods,
-            transitions: toTransitionArray(perfMap),
-          });
         }
       }
     }
 
     // Conquerors 1.0 Treasury Reforging (provisional pre-launch placeholders: Forgemark + Bloodvial)
     if (includeForgemarks && hitBits.length >= 1 && totalJunk > 0) {
-      const fmMap = new Map<string, { hitMask: number; junkP: number; junkS: number; prob: number }>();
+      const fmMap = new Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>();
       if (preserveLockedProb > 1e-12) {
-        addTransition(fmMap, hitMask, 0, 0, preserveLockedProb);
+        addTransition(fmMap, hitMask, 0, 0, preserveLockedProb, curUsedEss);
       }
       const failProb = 1 - preserveLockedProb;
       if (failProb > 1e-12) {
         const perHitFail = failProb / hitBits.length;
         for (const b of hitBits) {
-          addTransition(fmMap, hitMask & ~(1 << b), 0, 0, perHitFail);
+          addTransition(fmMap, hitMask & ~(1 << b), 0, 0, perHitFail, curUsedEss);
         }
       }
       actions.push({
@@ -1042,6 +1166,19 @@ export function solveCraftSspMdp(
       if (score < bestScore) {
         bestScore = score;
         chosen = a;
+      }
+    }
+    if (chosen === -1) {
+      let fallbackScore = Infinity;
+      for (let a = 0; a < actions.length; a++) {
+        const act = actions[a]!;
+        if ((act.actionId === "essence_perfect" || act.actionId === "whittling_chaos") && act.hitProb > 0) {
+          const score = act.costEx / act.hitProb;
+          if (score < fallbackScore) {
+            fallbackScore = score;
+            chosen = a;
+          }
+        }
       }
     }
     if (chosen === -1) {
@@ -1187,7 +1324,7 @@ export function solveCraftSspMdp(
         ? `Premature lock warning: locking ${hitCount} target(s) below recommended minimum (${minTargetsBeforeLock}) before Forgemark + Bloodvial (provisional Conquerors Reforging placeholder).`
         : undefined;
 
-    policy[sspStateKey(st.hitMask, st.junkP, st.junkS)] = {
+    policy[sspStateKey(st.hitMask, st.junkP, st.junkS, st.usedEssence)] = {
       state: st,
       actionId: chosen.actionId,
       action: chosen.action,
@@ -1200,6 +1337,7 @@ export function solveCraftSspMdp(
         hitMask: t.hitMask,
         junkP: t.junkP,
         junkS: t.junkS,
+        ...(t.usedEssence === 1 ? { usedEssence: 1 } : {}),
         prob: t.prob,
       })),
       ...(entryPrematureLockWarning ? { prematureLockWarning: entryPrematureLockWarning } : {}),
@@ -1212,7 +1350,7 @@ export function solveCraftSspMdp(
   const visitedPrincipal = new Set<string>();
   const maxPrincipalSteps = n + 6;
   for (let stepNum = 1; stepNum <= maxPrincipalSteps && cur.hitMask !== goalMask; stepNum++) {
-    const curKey = sspStateKey(cur.hitMask, cur.junkP, cur.junkS);
+    const curKey = sspStateKey(cur.hitMask, cur.junkP, cur.junkS, cur.usedEssence);
     if (visitedPrincipal.has(curKey)) break;
     visitedPrincipal.add(curKey);
 
@@ -1222,7 +1360,7 @@ export function solveCraftSspMdp(
     const destRemainingEv = (tr: SspTransition): number =>
       tr.hitMask === goalMask
         ? 0
-        : (policy[sspStateKey(tr.hitMask, tr.junkP, tr.junkS)]?.expectedRemainingEx ?? Infinity);
+        : (policy[sspStateKey(tr.hitMask, tr.junkP, tr.junkS, tr.usedEssence)]?.expectedRemainingEx ?? Infinity);
 
     let hitTransitions = entry.transitions
       .filter((tr) => (tr.hitMask & cur.hitMask) === cur.hitMask && (tr.hitMask & ~cur.hitMask) !== 0)
@@ -1235,14 +1373,23 @@ export function solveCraftSspMdp(
 
     let bestHit = hitTransitions[0];
     let isCleanupStep = false;
+    let isSetupStep = false;
     if (!bestHit) {
       const curJunk = cur.junkP + cur.junkS;
       const cleanupTransitions = entry.transitions
         .filter((tr) => tr.hitMask === cur.hitMask && tr.junkP + tr.junkS < curJunk)
         .sort((a, b) => b.prob - a.prob);
       bestHit = cleanupTransitions[0];
-      if (!bestHit) break;
-      isCleanupStep = true;
+      if (bestHit) {
+        isCleanupStep = true;
+      } else {
+        const setupTransitions = entry.transitions
+          .filter((tr) => tr.hitMask === cur.hitMask && destRemainingEv(tr) < entry.expectedRemainingEx - 1e-6)
+          .sort((a, b) => destRemainingEv(a) - destRemainingEv(b) || b.prob - a.prob);
+        bestHit = setupTransitions[0];
+        if (!bestHit) break;
+        isSetupStep = true;
+      }
     }
 
     const gainedMask = bestHit.hitMask & ~cur.hitMask;
@@ -1265,8 +1412,13 @@ export function solveCraftSspMdp(
       : "Guaranteed hit — no miss branch";
     let onMissState: SspState | null = null;
     if (bestMiss) {
-      onMissState = { hitMask: bestMiss.hitMask, junkP: bestMiss.junkP, junkS: bestMiss.junkS };
-      const missPolicy = policy[sspStateKey(bestMiss.hitMask, bestMiss.junkP, bestMiss.junkS)];
+      onMissState = {
+        hitMask: bestMiss.hitMask,
+        junkP: bestMiss.junkP,
+        junkS: bestMiss.junkS,
+        ...(bestMiss.usedEssence === 1 ? { usedEssence: 1 } : {}),
+      };
+      const missPolicy = policy[sspStateKey(bestMiss.hitMask, bestMiss.junkP, bestMiss.junkS, bestMiss.usedEssence)];
       if (missPolicy) {
         if (missPolicy.shouldRestart) {
           onMissAction = Number.isFinite(missPolicy.bestContinueEx)
@@ -1278,9 +1430,15 @@ export function solveCraftSspMdp(
       }
     }
 
-    const onHitState: SspState = { hitMask: bestHit.hitMask, junkP: bestHit.junkP, junkS: bestHit.junkS };
-    const stepAction =
-      isCleanupStep || entry.actionId === "essence_greater" || entry.actionId === "essence_perfect"
+    const onHitState: SspState = {
+      hitMask: bestHit.hitMask,
+      junkP: bestHit.junkP,
+      junkS: bestHit.junkS,
+      ...(bestHit.usedEssence === 1 ? { usedEssence: 1 } : {}),
+    };
+    const stepAction = isSetupStep
+      ? `${entry.action} (pad mod for Crystallisation)`
+      : isCleanupStep || entry.actionId === "essence_greater" || entry.actionId === "essence_perfect"
         ? entry.action
         : `${entry.action} for "${targetLabels.join(" + ")}"`;
 
@@ -1324,7 +1482,7 @@ export function solveCraftSspMdp(
     }
     for (const tr of entry.transitions) {
       if (tr.hitMask === goalMask || tr.prob <= 1e-12) continue;
-      const nextKey = sspStateKey(tr.hitMask, tr.junkP, tr.junkS);
+      const nextKey = sspStateKey(tr.hitMask, tr.junkP, tr.junkS, tr.usedEssence);
       if (!bfsVisited.has(nextKey)) {
         bfsVisited.add(nextKey);
         bfsQueue.push(nextKey);

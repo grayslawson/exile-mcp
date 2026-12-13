@@ -1,4 +1,5 @@
 import type { AffixSide, MidCraftResult, ModPoolSpec, ModTierSpec } from "../types.js";
+import { findMatchingEssences } from "../data/essences-1.0.js";
 import {
   collectPoe2100CraftWarnings,
   computeCraftOdds,
@@ -56,6 +57,7 @@ interface AnalyzedAffix {
   isDesecrated: boolean;
   isKeeper: boolean;
   keeperReason?: "target" | "fractured" | "explicit_keep" | "auto_high_value";
+  groupId?: number;
 }
 
 function matchesAffixPattern(a: AnalyzedAffix, pattern: string): boolean {
@@ -150,13 +152,37 @@ interface ScoredAlternative {
  */
 export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithClassifiedMods {
   const item = parsePoe2Item(input.item_text);
-  const maxP = input.pool.maxPrefixes ?? 3;
-  const maxS = input.pool.maxSuffixes ?? 3;
+  let maxP = input.pool.maxPrefixes ?? 3;
+  let maxS = input.pool.maxSuffixes ?? 3;
+  let prefixCapReduction = 0;
+  let suffixCapReduction = 0;
+  let sawSuffixCapMod = false;
+  for (const imp of item.implicits) {
+    const sufM = imp.match(/^\s*-(\d+)\s+Suffix\s+Modifiers?\s+allowed/i);
+    if (sufM) {
+      const red = Number(sufM[1]);
+      suffixCapReduction += red;
+      maxS = Math.max(0, maxS - red);
+      sawSuffixCapMod = true;
+    }
+    const preM = imp.match(/^\s*-(\d+)\s+Prefix\s+Modifiers?\s+allowed/i);
+    if (preM) {
+      const red = Number(preM[1]);
+      prefixCapReduction += red;
+      maxP = Math.max(0, maxP - red);
+    }
+  }
+  if (!sawSuffixCapMod && item.implicits.length === 0 && /\bdistorted\s+amulet\b/i.test(item.baseType)) {
+    suffixCapReduction += 1;
+    maxS = Math.max(0, maxS - 1);
+  }
+
   const fracturedSet = new Set((item.fracturedMods ?? []).map((m) => m.toLowerCase()));
   const desecratedSet = new Set(item.desecrated.map((m) => m.toLowerCase()));
 
   let usedP = 0;
   let usedS = 0;
+  const countedGroupIds = new Set<number>();
   const existingGroups: string[] = [];
   const analyzed: AnalyzedAffix[] = [];
   const allAffixLines = [...item.explicits, ...item.desecrated];
@@ -164,6 +190,10 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
   for (const line of allAffixLines) {
     const matched = matchModLineToTier(line, input.pool.tiers) ?? null;
     const hint = item.affixHints?.[line];
+    const groupId = item.affixGroupIds?.[line];
+    const isDuplicateHybridLine = groupId != null && countedGroupIds.has(groupId);
+    if (groupId != null) countedGroupIds.add(groupId);
+
     let side: AffixSide;
     if (hint?.side) {
       side = hint.side;
@@ -179,8 +209,10 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     }
 
     if (matched) existingGroups.push(matched.group);
-    if (side === "prefix") usedP++;
-    else usedS++;
+    if (!isDuplicateHybridLine) {
+      if (side === "prefix") usedP++;
+      else usedS++;
+    }
 
     analyzed.push({
       line,
@@ -190,11 +222,12 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       isFractured: fracturedSet.has(line.toLowerCase()),
       isDesecrated: desecratedSet.has(line.toLowerCase()),
       isKeeper: false,
+      ...(groupId != null ? { groupId } : {}),
     });
   }
 
-  const effMaxP = item.rarity === "magic" ? Math.min(1, maxP) : maxP;
-  const effMaxS = item.rarity === "magic" ? Math.min(1, maxS) : maxS;
+  const effMaxP = item.rarity === "magic" ? Math.max(0, Math.min(1, maxP) - prefixCapReduction) : maxP;
+  const effMaxS = item.rarity === "magic" ? Math.max(0, Math.min(1, maxS) - suffixCapReduction) : maxS;
   const open_prefixes = Math.max(0, effMaxP - usedP);
   const open_suffixes = Math.max(0, effMaxS - usedS);
   const rareOpenP = Math.max(0, maxP - usedP);
@@ -292,6 +325,8 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       item,
       open_prefixes,
       open_suffixes,
+      rare_open_prefixes: rareOpenP,
+      rare_open_suffixes: rareOpenS,
       matched_targets,
       missing_targets,
       recommended_action: `${lockReason} — cannot modify further. Sell as-is or restart on a fresh base.`,
@@ -311,6 +346,8 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       item,
       open_prefixes,
       open_suffixes,
+      rare_open_prefixes: rareOpenP,
+      rare_open_suffixes: rareOpenS,
       matched_targets,
       missing_targets,
       recommended_action:
@@ -359,13 +396,51 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
   }
 
   const nextTarget = missing_targets[0]!;
+  const itemClassForEssence = item.itemClass ?? input.pool.itemClass;
   const isJewelry = /ring|amulet|belt/i.test(input.pool.itemClass);
-  const totalKeepers = analyzed.filter((a) => a.isKeeper).length;
+
+  // Collapse hybrid multi-line mods sharing one groupId into single affix slots for slot-level counts.
+  interface SlotAffix {
+    side: AffixSide;
+    isFractured: boolean;
+    isDesecrated: boolean;
+    isKeeper: boolean;
+  }
+  const slotMap = new Map<string, SlotAffix>();
+  analyzed.forEach((a, idx) => {
+    const key = a.groupId != null ? `g:${a.groupId}` : `i:${idx}`;
+    const prev = slotMap.get(key);
+    if (prev) {
+      prev.isFractured = prev.isFractured || a.isFractured;
+      prev.isDesecrated = prev.isDesecrated || a.isDesecrated;
+      prev.isKeeper = prev.isKeeper || a.isKeeper;
+    } else {
+      slotMap.set(key, {
+        side: a.side,
+        isFractured: a.isFractured,
+        isDesecrated: a.isDesecrated,
+        isKeeper: a.isKeeper,
+      });
+    }
+  });
+  const uniqueSlots = [...slotMap.values()];
+  const totalKeepers = uniqueSlots.filter((a) => a.isKeeper).length;
   const hasValuableKeepers = totalKeepers >= 1 || item.fractured;
   const junkDesecrated = analyzed.filter((a) => a.isDesecrated && !a.isKeeper);
+  const nonFracturedP = uniqueSlots.filter((a) => a.side === "prefix" && !a.isFractured);
+  const nonFracturedS = uniqueSlots.filter((a) => a.side === "suffix" && !a.isFractured);
+  const junkP = nonFracturedP.filter((a) => !a.isKeeper);
+  const junkS = nonFracturedS.filter((a) => !a.isKeeper);
+  const removableTotal = nonFracturedP.length + nonFracturedS.length;
+
+  if (item.rarity === "magic" && (rareOpenP > open_prefixes || rareOpenS > open_suffixes)) {
+    strategic_notes.push(
+      `Magic Slot Capacity: At Magic cap (${usedP}P/${usedS}S used, ${open_prefixes}P/${open_suffixes}S open on Magic); upgrading to Rare via Regal Orb or Essence opens ${rareOpenP}P/${rareOpenS}S Rare slots (${maxP}P/${maxS}S cap).`,
+    );
+  }
 
   // Unfractured rare with 1-2 keepers & <= 3 non-desecrated mods: state the PoE2 1.0.0 Fracturing Orb rule
-  const fracturableModCount = analyzed.filter((a) => !a.isDesecrated && !a.isFractured).length;
+  const fracturableModCount = uniqueSlots.filter((a) => !a.isDesecrated && !a.isFractured).length;
   if (item.rarity === "rare" && !item.fractured && totalKeepers >= 1 && fracturableModCount <= 3) {
     strategic_notes.push(
       "Fracture Lock Rule (PoE2 1.0.0): Fracturing Orbs now require at least 4 fracturable (non-Desecrated) modifiers — Desecrated mods (revealed or unrevealed) cannot be fractured and do NOT count toward the 4-mod minimum, so the pre-1.0 1-in-3 unrevealed-Desecrate trick no longer works (expect 1-in-4 / 25% at 4 fracturable mods). Conquerors 1.0 Reforging (double/multi-fracturing) is provisional until live 1.0 odds and costs are confirmed.",
@@ -424,12 +499,33 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       risk: "Low (cheap 4-mod rare roll on normal base)",
     });
 
-    alternatives.push({
-      action: `Transmute -> Essence for guaranteed "${nextTarget}" (or Greater/Perfect Transmutation)`,
-      hit_prob: 1,
-      cost_exalted: 5,
-      risk: "Zero (deterministic essence upgrade to Rare if matching essence exists)",
+    const essMatch = findMatchingEssences({
+      itemClass: itemClassForEssence,
+      target: nextTarget,
+      pool: input.pool,
+      mechanisms: ["magic_to_rare"],
     });
+    const legalExactEss = essMatch.exactMatches.filter((m) =>
+      m.rule.side === "prefix" ? rareOpenP > 0 : m.rule.side === "suffix" ? rareOpenS > 0 : rareOpenP > 0 || rareOpenS > 0,
+    );
+    if (legalExactEss.length > 0) {
+      const bestEss = legalExactEss[0]!;
+      alternatives.push({
+        action: `Orb of Transmutation -> ${bestEss.essence.name} (guarantees "${bestEss.rule.modText}" on ${bestEss.canonicalClass})`,
+        hit_prob: 1,
+        cost_exalted: 5,
+        risk: "Zero (deterministic Magic-to-Rare upgrade; uses item's single Essence slot)",
+      });
+    } else if (essMatch.budgetDowngrades.length > 0) {
+      const bd = essMatch.budgetDowngrades[0]!;
+      strategic_notes.push(
+        `Essence Budget Alternative: No Essence guarantees "${nextTarget}" on ${bd.canonicalClass}; ${bd.essence.name} guarantees a lower-tier roll ("${bd.rule.modText}").`,
+      );
+    } else {
+      strategic_notes.push(
+        `Essence Check: No PoE2 1.0.0 Magic-to-Rare Essence guarantees "${nextTarget}" on ${essMatch.canonicalClass || itemClassForEssence}.`,
+      );
+    }
   } else if (item.rarity === "magic") {
     if (open_prefixes > 0 || open_suffixes > 0) {
       const aug = computeCraftOdds({
@@ -483,12 +579,42 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       });
     }
 
-    alternatives.push({
-      action: `Lesser/Normal/Greater Essence (upgrade Magic to Rare with guaranteed mod for "${nextTarget}")`,
-      hit_prob: 1,
-      cost_exalted: 5,
-      risk: "Low (preserves Magic mods, uses item's single Essence slot)",
+    const essMatch = findMatchingEssences({
+      itemClass: itemClassForEssence,
+      target: nextTarget,
+      pool: input.pool,
+      mechanisms: ["magic_to_rare"],
     });
+    const legalExactEss = essMatch.exactMatches.filter((m) =>
+      m.rule.side === "prefix" ? rareOpenP > 0 : m.rule.side === "suffix" ? rareOpenS > 0 : rareOpenP > 0 || rareOpenS > 0,
+    );
+    if (legalExactEss.length > 0) {
+      const bestEss = legalExactEss[0]!;
+      alternatives.push({
+        action: `${bestEss.essence.name} (upgrade Magic to Rare with guaranteed "${bestEss.rule.modText}")`,
+        hit_prob: 1,
+        cost_exalted: 5,
+        risk: "Low (preserves Magic mods, uses item's single Essence slot)",
+      });
+    } else if (essMatch.budgetDowngrades.length > 0) {
+      const bd = essMatch.budgetDowngrades.find((m) =>
+        m.rule.side === "prefix" ? rareOpenP > 0 : m.rule.side === "suffix" ? rareOpenS > 0 : rareOpenP > 0 || rareOpenS > 0,
+      );
+      if (bd) {
+        strategic_notes.push(
+          `Essence Budget Alternative: No Essence guarantees "${nextTarget}" on ${bd.canonicalClass}; ${bd.essence.name} guarantees a lower-tier roll ("${bd.rule.modText}").`,
+        );
+      }
+    } else if (essMatch.exactMatches.length > 0) {
+      const blocked = essMatch.exactMatches[0]!;
+      strategic_notes.push(
+        `Essence Slot Block: ${blocked.essence.name} guarantees "${blocked.rule.modText}" (${blocked.rule.side}), but 0 Rare ${blocked.rule.side} slots remain on this base.`,
+      );
+    } else {
+      strategic_notes.push(
+        `Essence Check: No PoE2 1.0.0 Magic-to-Rare Essence guarantees "${nextTarget}" on ${essMatch.canonicalClass || itemClassForEssence}.`,
+      );
+    }
   } else {
     // Rare item: first check if there's a junk Desecrated mod that Omen of Light can remove with 0% collateral risk!
     if (junkDesecrated.length > 0) {
@@ -810,11 +936,6 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       }
 
       // Check side-targeted Annulment (Omen of Sinistral/Dextral Erasure) when one side has non-fractured junk
-      const nonFracturedP = analyzed.filter((a) => a.side === "prefix" && !a.isFractured);
-      const nonFracturedS = analyzed.filter((a) => a.side === "suffix" && !a.isFractured);
-      const junkP = nonFracturedP.filter((a) => !a.isKeeper);
-      const junkS = nonFracturedS.filter((a) => !a.isKeeper);
-
       if ((!requiredSide || requiredSide === "prefix") && junkP.length > 0 && nonFracturedP.length > 0) {
         const safeRate = junkP.length / nonFracturedP.length;
         const keeperRiskCount = nonFracturedP.length - junkP.length;
@@ -854,7 +975,6 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         }
       }
 
-      const removableTotal = nonFracturedP.length + nonFracturedS.length;
       const targetSideJunk = requiredSide === "prefix" ? junkP.length : requiredSide === "suffix" ? junkS.length : junkP.length + junkS.length;
       const plainAnnulSafeRate = removableTotal > 0 ? targetSideJunk / removableTotal : 0.5;
       if (!requiredSide || targetSideJunk > 0) {
@@ -875,6 +995,73 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           cost_exalted: 0,
           risk: "Zero collateral risk",
         });
+      }
+    }
+
+    // Verified Rare-replace (Perfect / Corrupted) Essences + Crystallisation Omens
+    const essRareMatch = findMatchingEssences({
+      itemClass: itemClassForEssence,
+      target: nextTarget,
+      pool: input.pool,
+      mechanisms: ["rare_replace", "rare_replace_fractured"],
+    });
+    if (essRareMatch.exactMatches.length > 0 && removableTotal > 0) {
+      const bestRareEss = essRareMatch.exactMatches[0]!;
+      const essSide = bestRareEss.rule.side;
+      const canPlace =
+        essSide === "prefix"
+          ? open_prefixes > 0 || nonFracturedP.length > 0
+          : essSide === "suffix"
+            ? open_suffixes > 0 || nonFracturedS.length > 0
+            : open_prefixes + open_suffixes > 0 || removableTotal > 0;
+      if (canPlace) {
+        const unomenedCanRun =
+          (essSide === "prefix" && (open_prefixes > 0 || nonFracturedS.length === 0)) ||
+          (essSide === "suffix" && (open_suffixes > 0 || nonFracturedP.length === 0)) ||
+          essSide === "both";
+        if (unomenedCanRun) {
+          const safeRate = (junkP.length + junkS.length) / removableTotal;
+          alternatives.push({
+            action: `${bestRareEss.essence.name} (removes 1 random mod, guarantees "${bestRareEss.rule.modText}")`,
+            hit_prob: safeRate,
+            cost_exalted: 180,
+            brickProb: 1 - safeRate,
+            risk:
+              safeRate >= 1
+                ? "Zero collateral risk (all removable mods are non-keepers; uses item's single Essence slot)"
+                : `${Math.round((1 - safeRate) * 100)}% risk of removing a keeper mod (uses item's single Essence slot)`,
+          });
+        }
+        if (nonFracturedP.length > 0 && (essSide !== "suffix" || open_suffixes > 0)) {
+          const sinSafeRate = junkP.length / nonFracturedP.length;
+          if (sinSafeRate > 0) {
+            alternatives.push({
+              action: `Omen of Sinistral Crystallisation + ${bestRareEss.essence.name} (removes prefix only, guarantees "${bestRareEss.rule.modText}")`,
+              hit_prob: sinSafeRate,
+              cost_exalted: 210,
+              brickProb: 1 - sinSafeRate,
+              risk:
+                sinSafeRate >= 1
+                  ? "Zero collateral risk (removes junk prefix, protects all suffixes & fractured mods; uses item's single Essence slot)"
+                  : `${Math.round((1 - sinSafeRate) * 100)}% risk to keeper prefix (protects suffixes & fractured mods; uses item's single Essence slot)`,
+            });
+          }
+        }
+        if (nonFracturedS.length > 0 && (essSide !== "prefix" || open_prefixes > 0)) {
+          const dexSafeRate = junkS.length / nonFracturedS.length;
+          if (dexSafeRate > 0) {
+            alternatives.push({
+              action: `Omen of Dextral Crystallisation + ${bestRareEss.essence.name} (removes suffix only, guarantees "${bestRareEss.rule.modText}")`,
+              hit_prob: dexSafeRate,
+              cost_exalted: 275,
+              brickProb: 1 - dexSafeRate,
+              risk:
+                dexSafeRate >= 1
+                  ? "Zero collateral risk (removes junk suffix, protects all prefixes & fractured mods; uses item's single Essence slot)"
+                  : `${Math.round((1 - dexSafeRate) * 100)}% risk to keeper suffix (protects prefixes & fractured mods; uses item's single Essence slot)`,
+            });
+          }
+        }
       }
     }
   }
@@ -956,6 +1143,8 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     item,
     open_prefixes,
     open_suffixes,
+    rare_open_prefixes: rareOpenP,
+    rare_open_suffixes: rareOpenS,
     matched_targets,
     missing_targets,
     recommended_action: shouldBail

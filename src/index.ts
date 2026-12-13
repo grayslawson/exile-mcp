@@ -36,6 +36,19 @@ export {
 } from "./pob/buildFile.js";
 export { WAYSTONE_MODS, type WaystoneMod } from "./data/waystone-mods.js";
 export {
+  ESSENCE_CATALOG_1_0,
+  normalizeEssenceItemClass,
+  findEssenceByName,
+  findMatchingEssences,
+  type EssenceTier,
+  type EssenceMechanism,
+  type EssenceRule,
+  type EssenceSpec,
+  type MatchedEssenceResult,
+  type FindMatchingEssencesInput,
+  type FindMatchingEssencesResult,
+} from "./data/essences-1.0.js";
+export {
   resolveBundledModPool,
   listBundledModPoolClasses,
   getUserDataDir,

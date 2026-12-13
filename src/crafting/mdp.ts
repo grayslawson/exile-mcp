@@ -1,6 +1,7 @@
 import type { CraftPlanInput, CraftPlanResult, CraftPlanStep, ForgemarkConfig } from "../types.js";
+import { findMatchingEssences } from "../data/essences-1.0.js";
 import { computeCraftOdds, findBestCatalystForTarget } from "./odds.js";
-import { mergeCraftPrices, solveCraftSspMdp, sspStateKey, type CraftPrices } from "./ssp.js";
+import { mergeCraftPrices, solveCraftSspMdp, sspStateKey, type CraftPrices, type SspPolicyEntry, type SspTransition } from "./ssp.js";
 
 export type { CraftPlanInput, CraftPrices, ForgemarkConfig };
 
@@ -53,18 +54,19 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
       let hitMask = 0;
       let junkP = 0;
       let junkS = 0;
+      let usedEssence: 0 | 1 = 0;
       let spent = ssp.restartCostEx;
       let actions = 0;
 
       while (hitMask !== ssp.goalMask && actions < maxActionsPerSim) {
         actions++;
-        const entry = ssp.policy[sspStateKey(hitMask, junkP, junkS)];
+        const entry: SspPolicyEntry | undefined = ssp.policy[sspStateKey(hitMask, junkP, junkS, usedEssence)];
         if (!entry || entry.transitions.length === 0) break;
         spent += entry.costEx;
 
         const u = rand();
         let cum = 0;
-        let next = entry.transitions[entry.transitions.length - 1]!;
+        let next: SspTransition = entry.transitions[entry.transitions.length - 1]!;
         for (const tr of entry.transitions) {
           cum += tr.prob;
           if (u <= cum) {
@@ -75,6 +77,7 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
         hitMask = next.hitMask;
         junkP = next.junkP;
         junkS = next.junkS;
+        usedEssence = next.usedEssence ?? 0;
       }
 
       if (hitMask === ssp.goalMask) {
@@ -302,18 +305,31 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
     }
 
     const canUseEssenceHere =
-      includeEssences && !usedEssence && (!essenceAllowedIndices || essenceAllowedIndices.has(i));
+      i === 0 && includeEssences && !usedEssence && (!essenceAllowedIndices || essenceAllowedIndices.has(i));
     if (canUseEssenceHere && best.p > 0 && prices.greaterEssenceEx < best.ev) {
-      usedEssence = true;
-      best = {
-        name: "Greater Essence",
-        mech: "essence_greater",
-        p: 1,
-        cost: prices.greaterEssenceEx,
-        ev: prices.greaterEssenceEx,
-        group: best.group,
-        side: best.side,
-      };
+      const essMatch = findMatchingEssences({
+        itemClass: input.pool.itemClass,
+        target,
+        pool: input.pool,
+        mechanisms: ["magic_to_rare"],
+      });
+      const exactEss = essMatch.exactMatches[0];
+      if (exactEss) {
+        const essSide = exactEss.rule.side === "both" ? best.side : exactEss.rule.side;
+        const slotAvailable = essSide === "prefix" ? openP > 0 : essSide === "suffix" ? openS > 0 : openP + openS > 0;
+        if (slotAvailable) {
+          usedEssence = true;
+          best = {
+            name: `${exactEss.essence.name} ("${exactEss.rule.modText}")`,
+            mech: "essence_greater",
+            p: 1,
+            cost: prices.greaterEssenceEx,
+            ev: prices.greaterEssenceEx,
+            group: best.group || `essence:${exactEss.essence.family.toLowerCase()}`,
+            side: essSide,
+          };
+        }
+      }
     }
 
     if (best.p > 0) heuristicMechanics.add(best.mech);
@@ -341,7 +357,7 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
     });
     steps.push({
       step: i + 1,
-      action: `${best.name} for "${target}"`,
+      action: best.mech === "essence_greater" ? best.name : `${best.name} for "${target}"`,
       cost_exalted: best.cost,
       hit_prob: Math.round(best.p * 10000) / 10000,
       notes: best.p > 0 ? `~${(1 / best.p).toFixed(1)} attempts on this step` : "Target not reachable at this ilvl",

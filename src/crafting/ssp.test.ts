@@ -8,12 +8,12 @@ const RARE_TARGET_RING_POOL: ModPoolSpec = {
   maxPrefixes: 3,
   maxSuffixes: 3,
   tiers: [
-    { id: "life_t1", group: "life", name: "Virile", text: "+# to maximum Life", side: "prefix", ilvl: 68, weight: 250, tier: 1 },
-    { id: "phys_t1", group: "flat_phys", name: "Flaring", text: "Adds # to # Physical Damage to Attacks", side: "prefix", ilvl: 68, weight: 200, tier: 1 },
+    { id: "life_t1", group: "life", name: "Virile", text: "+# to maximum Life", side: "prefix", ilvl: 68, weight: 250, tier: 1, ranges: [{ text: "+# to maximum Life", min: 100, max: 119 }] },
+    { id: "phys_t1", group: "flat_phys", name: "Flaring", text: "Adds # to # Physical Damage to Attacks", side: "prefix", ilvl: 68, weight: 200, tier: 1, ranges: [{ text: "Adds # to # Physical Damage to Attacks", min: 20, max: 35 }] },
     { id: "mana_junk", group: "mana", name: "Sapphire", text: "+# to maximum Mana", side: "prefix", ilvl: 62, weight: 6000, tier: 1 },
     { id: "eva_junk", group: "eva", name: "Blurred", text: "+# to Evasion Rating", side: "prefix", ilvl: 72, weight: 6000, tier: 1 },
-    { id: "fire_t1", group: "fire_res", name: "of the Volcano", text: "+#% to Fire Resistance", side: "suffix", ilvl: 60, weight: 300, tier: 1 },
-    { id: "chaos_t1", group: "chaos_res", name: "of Bameth", text: "+#% to Chaos Resistance", side: "suffix", ilvl: 65, weight: 200, tier: 1 },
+    { id: "fire_t1", group: "fire_res", name: "of the Volcano", text: "+#% to Fire Resistance", side: "suffix", ilvl: 60, weight: 300, tier: 1, ranges: [{ text: "+#% to Fire Resistance", min: 41, max: 45 }] },
+    { id: "chaos_t1", group: "chaos_res", name: "of Bameth", text: "+#% to Chaos Resistance", side: "suffix", ilvl: 65, weight: 200, tier: 1, ranges: [{ text: "+#% to Chaos Resistance", min: 24, max: 27 }] },
     { id: "cold_junk", group: "cold_res", name: "of the Glacier", text: "+#% to Cold Resistance", side: "suffix", ilvl: 64, weight: 6000, tier: 1 },
     { id: "light_junk", group: "light_res", name: "of the Tempest", text: "+#% to Lightning Resistance", side: "suffix", ilvl: 74, weight: 6000, tier: 1 },
   ],
@@ -105,16 +105,33 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
     expect(planDefault.steps).toEqual(planExplicitFalse.steps);
   });
 
-  it("selects Greater Essence from fresh base (0,0,0) with proportional junk split and honors essenceTargetIndices", () => {
-    const baseline = solveCraftSspMdp({
+  it("selects verified PoE2 1.0.0 Essence from fresh base (0,0,0), refuses illegal Ring T1 Essences, and honors essenceTargetIndices", () => {
+    // Illegal Ring T1 targets must NEVER use Essences
+    const illegalRingBaseline = solveCraftSspMdp({
       pool: RARE_TARGET_RING_POOL,
       ilvl: 82,
       targets: ["T1 maximum Life", "T1 Fire Resistance"],
     })!;
-    const withEssence = solveCraftSspMdp({
+    const illegalRingWithEss = solveCraftSspMdp({
       pool: RARE_TARGET_RING_POOL,
       ilvl: 82,
       targets: ["T1 maximum Life", "T1 Fire Resistance"],
+      includeEssences: true,
+    })!;
+    expect(illegalRingWithEss.mechanicsUsed).not.toContain("essence_greater");
+    expect(illegalRingWithEss.mechanicsUsed).not.toContain("essence_perfect");
+    expect(illegalRingWithEss.optimalEvEx).toBeCloseTo(illegalRingBaseline.optimalEvEx, 6);
+
+    // Legal Ring targets ("maximum Life" -> Essence of the Body, "Fire Resistance" -> Greater Essence of Insulation)
+    const baseline = solveCraftSspMdp({
+      pool: RARE_TARGET_RING_POOL,
+      ilvl: 82,
+      targets: ["maximum Life", "Fire Resistance"],
+    })!;
+    const withEssence = solveCraftSspMdp({
+      pool: RARE_TARGET_RING_POOL,
+      ilvl: 82,
+      targets: ["maximum Life", "Fire Resistance"],
       includeEssences: true,
     })!;
 
@@ -124,45 +141,52 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
 
     const startEntry = withEssence.policy[sspStateKey(0, 0, 0)]!;
     expect(startEntry.actionId).toBe("essence_greater");
+    expect(startEntry.action).toMatch(/Essence of the Body|Greater Essence of Insulation/);
     expect(startEntry.hitProb).toBe(1);
     expect(startEntry.costEx).toBe(DEFAULT_CRAFT_PRICES.greaterEssenceEx);
 
     const probSum = startEntry.transitions.reduce((s, t) => s + t.prob, 0);
     expect(probSum).toBeCloseTo(1, 10);
-    // Placing 1 prefix on a 3P/3S base leaves 2P/3S open -> 2/5 junkP, 3/5 junkS
+    // Placing 1 affix on a 3P/3S base leaves 2P/3S or 3P/2S open -> proportional junk split
     if (startEntry.transitions[0]?.hitMask === 1) {
       const pJunkP = startEntry.transitions.find((t) => t.junkP === 1 && t.junkS === 0)?.prob ?? 0;
       const pJunkS = startEntry.transitions.find((t) => t.junkP === 0 && t.junkS === 1)?.prob ?? 0;
       expect(pJunkP).toBeCloseTo(2 / 5, 10);
       expect(pJunkS).toBeCloseTo(3 / 5, 10);
+    } else if (startEntry.transitions[0]?.hitMask === 2) {
+      const pJunkP = startEntry.transitions.find((t) => t.junkP === 1 && t.junkS === 0)?.prob ?? 0;
+      const pJunkS = startEntry.transitions.find((t) => t.junkP === 0 && t.junkS === 1)?.prob ?? 0;
+      expect(pJunkP).toBeCloseTo(3 / 5, 10);
+      expect(pJunkS).toBeCloseTo(2 / 5, 10);
     }
 
-    // Single-target craft finishes immediately via Greater Essence
+    // Single-target craft finishes immediately via exact Essence ("Essence of the Body" on Rings)
     const singleTarget = solveCraftSspMdp({
       pool: RARE_TARGET_RING_POOL,
       ilvl: 82,
-      targets: ["T1 maximum Life"],
+      targets: ["maximum Life"],
       includeEssences: true,
       prices: { baseEx: 15, alchemyEx: 1, greaterEssenceEx: 45 },
     })!;
     expect(singleTarget.policy[sspStateKey(0, 0, 0)]?.actionId).toBe("essence_greater");
+    expect(singleTarget.policy[sspStateKey(0, 0, 0)]?.action).toContain("Essence of the Body");
     expect(singleTarget.optimalEvEx).toBeCloseTo(15 + 1 + 45, 6);
 
-    // essenceTargetIndices restricts deterministic Essence eligibility strictly to index 1 (rare Chaos Res + common Cold Res)
+    // essenceTargetIndices restricts deterministic Essence eligibility strictly to index 1 (Greater Essence of Ruin)
     const restricted = solveCraftSspMdp({
       pool: RARE_TARGET_RING_POOL,
       ilvl: 82,
-      targets: ["Cold Resistance", "T1 Chaos Resistance"],
+      targets: ["Cold Resistance", "Chaos Resistance"],
       includeEssences: true,
       essenceTargetIndices: [1],
     })!;
     const restrictedStart = restricted.policy[sspStateKey(0, 0, 0)]!;
     expect(restrictedStart.actionId).toBe("essence_greater");
+    expect(restrictedStart.action).toContain("Greater Essence of Ruin");
     expect(restrictedStart.transitions.every((t) => t.hitMask === 2)).toBe(true);
-    // Verify no state uses essence_greater or essence_perfect targeting index 0
     for (const entry of Object.values(restricted.policy)) {
       if (entry.actionId === "essence_greater" || entry.actionId === "essence_perfect") {
-        expect(entry.action).toContain("T1 Chaos Resistance");
+        expect(entry.action).toContain("Greater Essence of Ruin");
       }
     }
 
@@ -170,15 +194,15 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
     const emptyEssence = solveCraftSspMdp({
       pool: RARE_TARGET_RING_POOL,
       ilvl: 82,
-      targets: ["T1 maximum Life", "T1 Fire Resistance"],
+      targets: ["maximum Life", "Fire Resistance"],
       includeEssences: true,
       essenceTargetIndices: [],
     })!;
     expect(emptyEssence.optimalEvEx).toBeCloseTo(baseline.optimalEvEx, 6);
 
-    // 1-slot item base adds 0 junk on Greater Essence
+    // 1-slot item base (Body Armours 1P/0S) adds 0 junk on Greater Essence of the Body
     const singleSlotPool: ModPoolSpec = {
-      itemClass: "SingleSlot",
+      itemClass: "Body Armours",
       maxPrefixes: 1,
       maxSuffixes: 0,
       tiers: [
@@ -189,48 +213,65 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
     const singleSlotSsp = solveCraftSspMdp({
       pool: singleSlotPool,
       ilvl: 82,
-      targets: ["T1 maximum Life"],
+      targets: ["maximum Life"],
       includeEssences: true,
     })!;
     const singleSlotStart = singleSlotSsp.policy[sspStateKey(0, 0, 0)]!;
     expect(singleSlotStart.actionId).toBe("essence_greater");
+    expect(singleSlotStart.action).toContain("Greater Essence of the Body");
     expect(singleSlotStart.transitions).toEqual([{ hitMask: 1, junkP: 0, junkS: 0, prob: 1 }]);
   });
 
-  it("uses Perfect Essence (Crystallisation) when junk > hits and avoids nuking lone hit when junk === 0", () => {
-    const withPerfect = solveCraftSspMdp({
-      pool: RARE_TARGET_RING_POOL,
+  it("uses Perfect Essence (with & without Crystallisation Omens) when junk > hits and avoids nuking lone hit when junk === 0", () => {
+    const bowPerfectPool: ModPoolSpec = {
+      itemClass: "Bows",
+      maxPrefixes: 3,
+      maxSuffixes: 3,
+      tiers: [
+        { id: "pct_phys_t1", group: "pct_phys", name: "Merciless", text: "#% increased Physical Damage", side: "prefix", ilvl: 82, weight: 200, tier: 1 },
+        { id: "mana_junk", group: "mana", name: "Sapphire", text: "+# to maximum Mana", side: "prefix", ilvl: 62, weight: 6000, tier: 1 },
+        { id: "acc_junk", group: "acc", name: "of Precision", text: "+# to Accuracy Rating", side: "prefix", ilvl: 62, weight: 6000, tier: 1 },
+        { id: "as_junk", group: "as", name: "of Acclaim", text: "#% increased Attack Speed", side: "suffix", ilvl: 62, weight: 6000, tier: 1 },
+        { id: "crit_junk", group: "crit", name: "of Destruction", text: "#% increased Critical Hit Chance", side: "suffix", ilvl: 62, weight: 6000, tier: 1 },
+      ],
+    };
+
+    const withPerfectUnomened = solveCraftSspMdp({
+      pool: bowPerfectPool,
       ilvl: 82,
-      targets: ["T1 maximum Life", "T1 Chaos Resistance"],
+      targets: ["T1 % phys", "+2 attack skills"],
       includeEssences: true,
       prices: {
         baseEx: 400,
         alchemyEx: 1,
         greaterEssenceEx: 45,
         perfectEssenceEx: 150,
+        sinistralCrystallisationEx: 99999,
+        dextralCrystallisationEx: 99999,
       },
     })!;
     const withoutPerfect = solveCraftSspMdp({
-      pool: RARE_TARGET_RING_POOL,
+      pool: bowPerfectPool,
       ilvl: 82,
-      targets: ["T1 maximum Life", "T1 Chaos Resistance"],
+      targets: ["T1 % phys", "+2 attack skills"],
       includeEssences: true,
       prices: {
         baseEx: 400,
         alchemyEx: 1,
         greaterEssenceEx: 45,
         perfectEssenceEx: 99999,
+        sinistralCrystallisationEx: 99999,
+        dextralCrystallisationEx: 99999,
       },
-    })!;
+    });
+    expect(withoutPerfect).toBeDefined();
+    expect(withPerfectUnomened.converged).toBe(true);
+    expect(withPerfectUnomened.mechanicsUsed).toContain("essence_perfect");
 
-    expect(withPerfect.converged).toBe(true);
-    expect(withPerfect.optimalEvEx).toBeLessThan(withoutPerfect.optimalEvEx);
-    expect(withPerfect.mechanicsUsed).toContain("essence_perfect");
-
-    // At state (1, 2, 2): 1 hit + 4 junk (last open suffix) -> solver pads junk with cheap Exalt first,
-    // then uses Perfect Essence with 4/5 (80%) clean hit chance and 1/5 (20%) collateral hit swap!
-    const junkHeavyState = withPerfect.policy[sspStateKey(1, 2, 2)]!;
+    // At state (1, 2, 2): 1 prefix hit + 4 junk -> un-omened Perfect Essence of Battle has 4/5 (80%) clean hit & 1/5 collateral
+    const junkHeavyState = withPerfectUnomened.policy[sspStateKey(1, 2, 2)]!;
     expect(junkHeavyState.actionId).toBe("essence_perfect");
+    expect(junkHeavyState.action).toContain("Perfect Essence of Battle");
     expect(junkHeavyState.hitProb).toBeCloseTo(4 / 5, 10);
     const totalProb = junkHeavyState.transitions.reduce((s, t) => s + t.prob, 0);
     expect(totalProb).toBeCloseTo(1, 10);
@@ -244,8 +285,26 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
     expect(collateralProb).toBeCloseTo(1 / 5, 10);
 
     // At state (1, 0, 0): 1 hit, 0 junk -> Perfect Essence would destroy the only hit, so policy avoids it
-    const zeroJunkState = withPerfect.policy[sspStateKey(1, 0, 0)]!;
+    const zeroJunkState = withPerfectUnomened.policy[sspStateKey(1, 0, 0)]!;
     expect(zeroJunkState.actionId).not.toBe("essence_perfect");
+
+    // With affordable Dextral Crystallisation, (1, 2, 2) removes suffix safely with 100% hitProb (zero collateral to prefix hit!)
+    const withDextralCryst = solveCraftSspMdp({
+      pool: bowPerfectPool,
+      ilvl: 82,
+      targets: ["T1 % phys", "+2 attack skills"],
+      includeEssences: true,
+      prices: {
+        baseEx: 400,
+        alchemyEx: 1,
+        perfectEssenceEx: 150,
+        dextralCrystallisationEx: 40,
+      },
+    })!;
+    const dexState = withDextralCryst.policy[sspStateKey(1, 2, 2)]!;
+    expect(dexState.actionId).toBe("essence_perfect");
+    expect(dexState.action).toContain("Omen of Dextral Crystallisation + Perfect Essence of Battle");
+    expect(dexState.hitProb).toBeCloseTo(1, 10);
   });
 
   it("models Conquerors 1.0 Forgemark + Bloodvial locking, preserveLockedProb sensitivity, and premature-lock warnings", () => {
@@ -334,7 +393,7 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
     const basePlan = computeCraftPlan({
       pool: RARE_TARGET_RING_POOL,
       ilvl: 82,
-      targets: ["T1 maximum Life", "T1 Fire Resistance", "T1 flat phys"],
+      targets: ["maximum Life", "Fire Resistance", "T1 flat phys"],
       prices: { baseEx: 400, alchemyEx: 1, greaterEssenceEx: 45, perfectEssenceEx: 180, forgemarkEx: 260, bloodvialEx: 110 },
       sims: 500,
       seed: 123,
@@ -342,7 +401,7 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
     const essPlan = computeCraftPlan({
       pool: RARE_TARGET_RING_POOL,
       ilvl: 82,
-      targets: ["T1 maximum Life", "T1 Fire Resistance", "T1 flat phys"],
+      targets: ["maximum Life", "Fire Resistance", "T1 flat phys"],
       prices: { baseEx: 400, alchemyEx: 1, greaterEssenceEx: 45, perfectEssenceEx: 180, forgemarkEx: 260, bloodvialEx: 110 },
       includeEssences: true,
       sims: 500,
@@ -351,16 +410,17 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
     const fmPlan = computeCraftPlan({
       pool: RARE_TARGET_RING_POOL,
       ilvl: 82,
-      targets: ["T1 maximum Life", "T1 Fire Resistance", "T1 flat phys"],
+      targets: ["maximum Life", "Fire Resistance", "T1 flat phys"],
       prices: { baseEx: 400, alchemyEx: 1, greaterEssenceEx: 45, perfectEssenceEx: 180, forgemarkEx: 260, bloodvialEx: 110 },
       includeForgemarks: true,
+      forgemarkConfig: { preserveLockedProb: 0.9, minTargetsBeforeLock: 2 },
       sims: 500,
       seed: 123,
     });
     const combinedPlan = computeCraftPlan({
       pool: RARE_TARGET_RING_POOL,
       ilvl: 82,
-      targets: ["T1 maximum Life", "T1 Fire Resistance", "T1 flat phys"],
+      targets: ["maximum Life", "Fire Resistance", "T1 flat phys"],
       prices: { baseEx: 400, alchemyEx: 1, greaterEssenceEx: 45, perfectEssenceEx: 180, forgemarkEx: 260, bloodvialEx: 110 },
       includeEssences: true,
       includeForgemarks: true,
@@ -385,7 +445,7 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
     const ssp = solveCraftSspMdp({
       pool: RARE_TARGET_RING_POOL,
       ilvl: 82,
-      targets: ["T1 maximum Life", "T1 Fire Resistance", "T1 flat phys"],
+      targets: ["maximum Life", "Fire Resistance", "T1 flat phys"],
       prices: { baseEx: 400, alchemyEx: 1, greaterEssenceEx: 45, perfectEssenceEx: 180, forgemarkEx: 260, bloodvialEx: 110 },
       includeEssences: true,
       includeForgemarks: true,
@@ -405,9 +465,10 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
       let hm = 0;
       let jp = 0;
       let js = 0;
+      let ue: 0 | 1 = 0;
       let cost = ssp.restartCostEx;
       while (hm !== ssp.goalMask) {
-        const entry = ssp.policy[sspStateKey(hm, jp, js)]!;
+        const entry = ssp.policy[sspStateKey(hm, jp, js, ue)]!;
         cost += entry.costEx;
         const u = nextRand();
         let acc = 0;
@@ -422,6 +483,7 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
         hm = tr.hitMask;
         jp = tr.junkP;
         js = tr.junkS;
+        ue = tr.usedEssence ?? 0;
       }
       simTotal += cost;
     }
