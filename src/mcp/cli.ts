@@ -543,7 +543,7 @@ Shell CLI Subcommands (add --json for machine-readable output):
   exile-mcp pob supports <code|xml|pobb.in|pob.codes|poe.ninja|maxroll|@file> [--skill <name>] [--top 10]
   exile-mcp pob roadmap [--code <code|xml|pobb.in|pob.codes>] [--fire <n> --cold <n> --lightning <n> --chaos <n>]
 
-  exile-mcp regex compile [--domain waystone] [--avoid-hazards] [--archetypes es_ci,crit] [--max-chars 50|250]
+  exile-mcp regex compile [--domain waystone|vendor|tablet|relic] [--preset cold_freeze] [--avoid-hazards] [--archetypes es_ci,crit] [--max-chars 50|250]
   exile-mcp trade url [--base <base>] [--unique <name>] [--category <cat>] [--rarity <r>] [--min-ilvl <n>] [--max-price <p>]
   exile-mcp trade search [--base <base>] [--unique <name>] [--category <cat>] [--sort price_asc|dps_desc|...] [--limit 5]
   exile-mcp trade bases [--base <base>] [--slot <slot>] [--target-mods <a,b>] [--exceptional] [--fractured-mod <m>] [--no-execute]
@@ -1118,9 +1118,12 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "regex" && sub === "compile") {
+    const preset = strFlag(flags, "preset", "build-preset");
     const out = compilePoe2Regex({
       domain: strFlag(flags, "domain") ?? "waystone",
-      avoid_hazards: boolFlag(flags, "avoid-hazards") || (!flags.has("must") && !flags.has("must-match")),
+      build_preset: preset,
+      avoid_hazards:
+        boolFlag(flags, "avoid-hazards") || (!preset && !flags.has("must") && !flags.has("must-match")),
       archetypes: listFlag(flags, "archetypes"),
       exclude: listFlag(flags, "exclude"),
       must_match: listFlag(flags, "must", "must-match"),
@@ -1129,6 +1132,9 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       min_pack_size: numFlag(flags, "min-pack-size"),
       min_item_rarity: numFlag(flags, "min-rarity"),
       min_waystone_drop: numFlag(flags, "min-waystone"),
+      min_tier: numFlag(flags, "min-tier"),
+      max_tier: numFlag(flags, "max-tier"),
+      round10: boolFlag(flags, "round10"),
       delirious: boolFlag(flags, "delirious"),
     });
     printOutput(out, asJson, [

@@ -34,7 +34,23 @@ export {
   type ParsedPoe2BuildStage,
   type ParsedPoe2BuildBundle,
 } from "./pob/buildFile.js";
-export { WAYSTONE_MODS, type WaystoneMod } from "./data/waystone-mods.js";
+export {
+  WAYSTONE_MODS,
+  WAYSTONE_HEADER_AND_PROPERTY_LINES,
+  WAYSTONE_BUILD_PRESETS,
+  WAYSTONE_PRESET_ALIASES,
+  WAYSTONE_OPTIMIZATION_TABLE,
+  type WaystoneMod,
+  type WaystoneArchetype,
+  type WaystoneBuildPreset,
+  type WaystoneOptimizationEntry,
+} from "./data/waystone-mods.js";
+export {
+  POE2_TABLET_MODS,
+  POE2_RELIC_MODS,
+  type Poe2ReSimpleMod,
+  type Poe2ReRelicMod,
+} from "./data/poe2re-tables.js";
 export {
   FORGEMARK_CATALOG_1_0,
   BLOODVIAL_CATALOG_1_0,
@@ -122,7 +138,14 @@ export {
   type SspTransition,
 } from "./crafting/ssp.js";
 export { adviseMidCraft } from "./crafting/midcraft.js";
-export { compilePoe2Regex, findMinimalUniqueToken, type CompileRegexInput } from "./regex/compiler.js";
+export {
+  compilePoe2Regex,
+  findMinimalUniqueToken,
+  generatePoe2NumberRegex,
+  POE2_DEFAULT_COMPACT_LIMIT,
+  POE2_CLIENT_MAX_CHARS,
+  type CompileRegexInput,
+} from "./regex/compiler.js";
 export { explainMechanic, searchKnowledge, type ExplainMechanicResult, type SubqueryMatchSummary } from "./knowledge/search.js";
 export {
   POE2_GLOSSARY_RULES,

@@ -419,7 +419,7 @@ describe("exile-mcp standalone suite", () => {
     expect(valueFlag.positionals).toEqual(["craft", "odds", "Rings"]);
   });
 
-  it("compiles exact Waystone numeric threshold regexes matching explicit mods and headers", () => {
+  it("compiles exact Waystone numeric threshold regexes matching poe2.re property lines", () => {
     const res = compilePoe2Regex({
       domain: "waystone",
       avoid_hazards: true,
@@ -435,17 +435,15 @@ describe("exile-mcp standalone suite", () => {
     expect(rarityClause).toBeDefined();
 
     const packRe = new RegExp(packClause!.formatted.slice(1, -1), "i");
-    expect(packRe.test("25% increased Monster Pack Size")).toBe(true);
-    expect(packRe.test("210% increased Monster Pack Size")).toBe(true);
-    expect(packRe.test("Monster Pack Size: +25%")).toBe(true);
-    expect(packRe.test("24% increased Monster Pack Size")).toBe(false);
-    expect(packRe.test("20% increased Monster Pack Size")).toBe(false);
+    expect(packRe.test("Pack Size: +25% (augmented)")).toBe(true);
+    expect(packRe.test("Pack Size: +210% (augmented)")).toBe(true);
+    expect(packRe.test("Pack Size: +24% (augmented)")).toBe(false);
+    expect(packRe.test("Pack Size: +20% (augmented)")).toBe(false);
 
     const rarityRe = new RegExp(rarityClause!.formatted.slice(1, -1), "i");
-    expect(rarityRe.test("60% increased Rarity of Items found in this Area")).toBe(true);
-    expect(rarityRe.test("120% increased Rarity of Items found in this Area")).toBe(true);
-    expect(rarityRe.test("Item Rarity: +60%")).toBe(true);
-    expect(rarityRe.test("59% increased Rarity of Items found in this Area")).toBe(false);
+    expect(rarityRe.test("Item Rarity: +60% (augmented)")).toBe(true);
+    expect(rarityRe.test("Item Rarity: +120% (augmented)")).toBe(true);
+    expect(rarityRe.test("Item Rarity: +59% (augmented)")).toBe(false);
 
     const waystoneRes = compilePoe2Regex({
       domain: "waystone",
@@ -456,11 +454,9 @@ describe("exile-mcp standalone suite", () => {
     const dropClause = waystoneRes.clauses.find((c) => c.label === "Waystone Drop >= 150%");
     expect(dropClause).toBeDefined();
     const dropRe = new RegExp(dropClause!.formatted.slice(1, -1), "i");
-    expect(dropRe.test("150% increased Waystones found in this Area")).toBe(true);
-    expect(dropRe.test("250% increased Waystones found in this Area")).toBe(true);
-    expect(dropRe.test("1050% increased Waystones found in this Area")).toBe(true);
-    expect(dropRe.test("Waystone Drop Chance: +150%")).toBe(true);
-    expect(dropRe.test("149% increased Waystones found in this Area")).toBe(false);
-    expect(dropRe.test("100% increased Waystones found in this Area")).toBe(false);
+    expect(dropRe.test("Waystone Drop Chance: +150% (augmented)")).toBe(true);
+    expect(dropRe.test("Waystone Drop Chance: +250% (augmented)")).toBe(true);
+    expect(dropRe.test("Waystone Drop Chance: +149% (augmented)")).toBe(false);
+    expect(dropRe.test("Waystone Drop Chance: +100% (augmented)")).toBe(false);
   });
 });

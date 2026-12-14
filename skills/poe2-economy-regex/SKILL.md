@@ -9,8 +9,9 @@ Use `exile-mcp` tools for all PoE2 search regexes, Trade2 links, live market pri
 
 ## Verified Regex Compilation
 
-- **Never hand-write a PoE2 stash, vendor, or waystone regex.** Always call `poe2_regex`.
-- Specify `domain: "waystone"` (or `"stash"` / `"vendor"`), `avoid_hazards: true`, `archetypes` (`es_ci` with aliases `es`/`ci`, `mana_heavy`, `leech`, `crit`, `evasion`, `minion`, `bleed`, `melee`), and `max_chars` (`50` compact or `250` client limit).
+- **Never hand-write a PoE2 stash, vendor, waystone, tablet, or relic regex.** Always call `poe2_regex`.
+- Negation in PoE2 MUST place `!` **inside** quotes (`"!term1|term2"`, matching `https://poe2.re`) — never `!"term1|term2"` outside quotes (which breaks quote parsing and filters out every map).
+- Specify `domain: "waystone"` (or `"vendor"` / `"tablet"` / `"relic"` / `"stash"`), `build_preset` (`cold_freeze`, `es_evasion`, `mana_stacker`, `crit`, `chaos_low`, `es_ci`, etc.) or `avoid_hazards: true` + `archetypes`, `poe2_re_compatible: true`, and `max_chars` (defaults to `50` universal safe limit; up to `250` client cap).
 - Confirm `false_positives === 0`, `false_negatives === 0`, and `within_client_limit === true` before presenting the regex string.
 - Read `exile-mcp://waystone-hazards` when explaining which mods were excluded for each archetype.
 

@@ -66,7 +66,7 @@ Use \`exile-mcp\` MCP tools or CLI commands as the single source of truth for Po
 - Use short currency forms with amounts: \`12 div\`, \`340 ex\`, \`5 chaos\`, \`3 annuls\`.
 - Rate is \`ex per div\` or \`div price\`. Moves in divs are \`in div terms\`.
 - Use full game names (\`Orb of Annulment\`, \`Orb of Alchemy\`, \`Divine Orb\`, \`Exalted Orb\`) when explaining mechanics, never lowercase-noun traps or capitalized currency plurals mid-sentence.
-- Always compile stash/waystone regexes with \`poe2_regex\` (0 false positives, \`<=50\` or \`<=250\` chars).
+- Always compile stash/waystone/vendor/tablet/relic regexes with \`poe2_regex\` (0 false positives, \`"!term1|term2"\` poe2.re negation inside quotes, default \`<=50\` universal limit or \`<=250\` client cap).
 `;
 
 const CURSOR_RULES_MDC = `---

@@ -3,6 +3,18 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.17](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.17) (2026-12-14)
+
+### Exact `poe2.re` Waystone, Vendor, Tablet & Relic Regex Compiler
+
+- **Fixed Critical PoE2 Negation Syntax Bug (`src/regex/compiler.ts`)**:
+  - Previously, `compilePoe2Regex` emitted `!"term1|term2"` (`!` *outside* quotes) and defaulted `max_chars` to `250`, causing PoE2's search parser to treat `!"first` as a literal token and split the remaining space-separated terms into positive `AND` clauses (filtering out 100% of maps) while emitting oversized multi-word fallback strings.
+  - Updated to match `https://poe2.re` (`veiset/poe.re`) client rules: quoted exclusions always place `!` **inside** the quotes (`"!term1|term2"`), single-word uncorrupted state uses `!corr`, `max_chars` defaults to PoE2's universal **`50`-character** safe limit (with full support up to `250`), and `0` false positives are verified against both unselected mods and Waystone header/property lines (`Monster Effectiveness`, `Waystone Drop Chance`, `Item Rarity`, `Pack Size`, `(augmented)`, etc.).
+- **Exact PoE2 1.0 (`1.0.0.3.3`) `poe2.re` Mod Tables, Optimization & Build Presets (`src/data/waystone-mods.ts`, `src/data/poe2re-tables.ts`, `src/regex/compiler.ts`)**:
+  - Replaced the incomplete 18-hazard pool with all **32** canonical PoE2 1.0 Waystone explicit modifiers (`ailment_threshold` -> `hr`, `monster_ele_res` -> `r el`, `ele_pen` -> `tes`, `extra_es_monsters` -> `f m`, `minus_max_res` -> `% ma`, `temporal_chains` -> `emp`, `extra_chaos` -> `a ch`, `less_recovery` -> `f l`, `ignited_ground` -> `gn`, `less_cooldown` -> `wn`, etc.) plus safe `optimizationTable` compression (excluding `men` which collides with `(augmented)`).
+  - Ported `poe2.re`'s `generateNumberRegex` (`round10`), Waystone Tier (`"er 1[456]\)"`), Revives (`"le: 0"`), Rarity (`"y: (m|r)"`), State (`delir`, `corr`, `!corr`), and Quantifier (`"k s.*"`, `"m rar.*"`, `"p c.*"`, `"r rar.*"`, `"r ef.*"`) formats, plus `Vendor` (including `#597` `"ysical damage($| to)"` fix), `Tablet` (86 mods + types + min uses), and `Relic` (31 mods) token tables.
+  - Added `build_preset` & `poe2_re_compatible` support to `poe2_regex` and `exile-mcp regex compile --preset ...` (`cold_freeze` / `ice_shot_deadeye` -> `"!hr|r el|f m|% ma|emp|a ch"`, `es_evasion`, `mana_stacker`, `crit`, `chaos_low`, `es_ci`, `minion`, `bleed`, `melee`, `leech`).
+
 ## [0.1.0-alpha.16](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.16) (2026-12-14)
 
 ### Conquerors of Wraeclast (1.0) Reforging, Trade2 Clean-DPS Hardening, PoB2 Data Packs & 6 New MCP Tools (36 → 42 Tools)

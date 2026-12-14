@@ -203,8 +203,9 @@ function assertValidPoe2RegexSyntax(regex: string): void {
   }
   expect(depth, `Unclosed parenthesis in regex: ${regex}`).toBe(0);
 
-  // Never emit broken `"!term"` (quote before bang) or empty negation `!""`
-  expect(regex).not.toMatch(/"!/);
+  // poe2.re rule: multi-term negation puts `!` INSIDE quotes (`"!term1|term2"`), NEVER `!"..."` outside quotes
+  expect(regex).not.toMatch(/!"/);
+  expect(regex).not.toContain('"!"');
   expect(regex).not.toContain('!""');
   expect(regex).not.toContain("!()");
 }

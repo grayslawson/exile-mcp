@@ -7,7 +7,7 @@ import { computeIlvlSweetspot } from "../crafting/sweetspot.js";
 import { loadBundledBuildsPack, saveCustomIndexedBuild } from "../data/builds.js";
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
 import { listBundledModPoolClasses, resolveBundledModPool } from "../data/pools.js";
-import { WAYSTONE_MODS } from "../data/waystone-mods.js";
+import { WAYSTONE_BUILD_PRESETS, WAYSTONE_MODS } from "../data/waystone-mods.js";
 import { scanCurrencyArbitrage, type CurrencyPairQuote } from "../economy/arbitrage.js";
 import { planBulkCraft, type BulkCraftParams } from "../economy/bulkCraft.js";
 import { planCommanderDispatch } from "../economy/commanders.js";
@@ -72,7 +72,7 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.16"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.17"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -107,21 +107,45 @@ export const EXILE_MCP_TOOLS = [
   },
   {
     name: "poe2_regex",
-    description: "Compile a verified PoE2 stash, vendor, or waystone search regex (<=50c compact or <=250c client cap) with 0 false positives.",
+    description:
+      "Compile a verified PoE2 stash, vendor, waystone, tablet, or relic search regex using exact poe2.re syntax (\"!term1|term2\" negation inside quotes, 0 false positives, default <=50c universal limit up to <=250c).",
     inputSchema: {
       type: "object",
       properties: {
-        domain: { type: "string" },
+        domain: { type: "string", enum: ["waystone", "vendor", "tablet", "relic", "stash", "item", "jewel"] },
         avoid_hazards: { type: "boolean" },
+        build_preset: { type: "string" },
+        poe2_re_compatible: { type: "boolean" },
+        round10: { type: "boolean" },
+        optimize_tokens: { type: "boolean" },
         archetypes: { type: "array", items: { type: "string" } },
         exclude: { type: "array", items: { type: "string" } },
         must_match: { type: "array", items: { type: "string" } },
         any_match: { type: "array", items: { type: "string" } },
+        wanted_mods: { type: "array", items: { type: "string" } },
+        wanted_mods_match: { type: "string", enum: ["any", "all"] },
         max_chars: { type: "integer" },
+        min_tier: { type: "integer" },
+        max_tier: { type: "integer" },
+        min_revives: { type: "integer" },
+        max_revives: { type: "integer" },
+        rarity: { type: ["string", "array"] },
+        corrupted: { type: "boolean" },
+        uncorrupted: { type: "boolean" },
         min_pack_size: { type: "integer" },
         min_item_rarity: { type: "integer" },
         min_waystone_drop: { type: "integer" },
+        min_monster_rarity: { type: "integer" },
+        min_monster_effectiveness: { type: "integer" },
         delirious: { type: "boolean" },
+        tablet_types: { type: "array", items: { type: "string" } },
+        min_uses: { type: "integer" },
+        min_ilvl: { type: "integer" },
+        max_ilvl: { type: "integer" },
+        min_clvl: { type: "integer" },
+        max_clvl: { type: "integer" },
+        quality: { type: "boolean" },
+        sockets: { type: "boolean" },
       },
     },
   },
@@ -1287,7 +1311,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           text = JSON.stringify({ rules: POE2_GLOSSARY_RULES }, null, 2);
           break;
         case "exile-mcp://waystone-hazards":
-          text = JSON.stringify({ patch, mods: WAYSTONE_MODS }, null, 2);
+          text = JSON.stringify({ patch, mods: WAYSTONE_MODS, presets: WAYSTONE_BUILD_PRESETS }, null, 2);
           break;
         case "exile-mcp://mod-pools":
           text = JSON.stringify({ patch, classes: listBundledModPoolClasses(opts.dataPath) }, null, 2);

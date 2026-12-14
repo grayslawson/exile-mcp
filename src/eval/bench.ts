@@ -282,8 +282,9 @@ export function runExileMcpEval(opts: { dataPath?: string } = {}): ExileMcpEvalR
     runCheck("regex-zero-fp", "Regex Compiler: <=50-char Zero-FP Waystone Filter", () => {
       const r = compilePoe2Regex({ domain: "waystone", avoid_hazards: true, archetypes: ["es_ci"], max_chars: 50 });
       const pass =
-        r.regex.startsWith('!"') &&
-        !r.regex.includes('"! ') &&
+        !r.regex.startsWith('!"') &&
+        !r.regex.startsWith('"! ') &&
+        r.regex.startsWith('"!') &&
         r.within_client_limit &&
         r.char_length <= 50 &&
         r.false_positives === 0;

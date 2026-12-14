@@ -243,8 +243,8 @@ Quality: +20%
 
   it("compiles a <=50-char CI/ES Waystone regex with valid negation syntax and 0 false positives", () => {
     const r = compilePoe2Regex({ domain: "waystone", avoid_hazards: true, archetypes: ["es_ci"], max_chars: 50 });
-    expect(r.regex.startsWith('!"')).toBe(true);
-    expect(r.regex).not.toContain('"! ');
+    expect(r.regex.startsWith('"!')).toBe(true);
+    expect(r.regex).not.toMatch(/!"/);
     expect(r.char_length).toBeLessThanOrEqual(50);
     expect(r.false_positives).toBe(0);
   });
@@ -271,7 +271,8 @@ Quality: +20%
       params: { name: "poe2_regex", arguments: { domain: "waystone", avoid_hazards: true, archetypes: ["es_ci"], max_chars: 50 } },
     });
     const sc = (call?.result as { structuredContent: { regex: string; false_positives: number } }).structuredContent;
-    expect(sc.regex.startsWith('!"')).toBe(true);
+    expect(sc.regex.startsWith('"!')).toBe(true);
+    expect(sc.regex).not.toMatch(/!"/);
     expect(sc.false_positives).toBe(0);
   });
 
