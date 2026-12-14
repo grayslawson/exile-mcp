@@ -71,6 +71,8 @@ export interface Trade2SearchParams {
   min_weighted_sum?: number;
   weight_mode?: "weight" | "weight2";
   exclude_stats?: Array<Trade2StatFilterInput | string | unknown> | string;
+  exclude_locked_sockets?: boolean;
+  exclude_base_types?: string[];
   corrupted?: boolean;
   uncorrupted?: boolean;
   twice_corrupted?: boolean;
@@ -373,6 +375,51 @@ export const CURRENCY_ALIASES: Record<string, string> = {
   "void-flux": "void-flux",
   "perfect flux": "perfect-flux",
   "perfect-flux": "perfect-flux",
+  // Conquerors of Wraeclast (1.0) Forgemarks & Bloodvials
+  "crimson copper forgemark": "crimson-copper-forgemark",
+  "crimson-copper-forgemark": "crimson-copper-forgemark",
+  "forgemark of crimson copper": "crimson-copper-forgemark",
+  "crimson leather forgemark": "crimson-leather-forgemark",
+  "crimson-leather-forgemark": "crimson-leather-forgemark",
+  "forgemark of crimson leather": "crimson-leather-forgemark",
+  "crimson silver forgemark": "crimson-silver-forgemark",
+  "crimson-silver-forgemark": "crimson-silver-forgemark",
+  "forgemark of crimson silver": "crimson-silver-forgemark",
+  "crimson iron forgemark": "crimson-iron-forgemark",
+  "crimson-iron-forgemark": "crimson-iron-forgemark",
+  "forgemark of crimson iron": "crimson-iron-forgemark",
+  "scarlet hide forgemark": "scarlet-hide-forgemark",
+  "scarlet-hide-forgemark": "scarlet-hide-forgemark",
+  "forgemark of scarlet hide": "scarlet-hide-forgemark",
+  "vermilion gold forgemark": "vermilion-gold-forgemark",
+  "vermilion-gold-forgemark": "vermilion-gold-forgemark",
+  "forgemark of vermilion gold": "vermilion-gold-forgemark",
+  "sanguine iron forgemark": "sanguine-iron-forgemark",
+  "sanguine-iron-forgemark": "sanguine-iron-forgemark",
+  "forgemark of sanguine iron": "sanguine-iron-forgemark",
+  "incurable hide forgemark": "incurable-hide-forgemark",
+  "incurable-hide-forgemark": "incurable-hide-forgemark",
+  "forgemark of incurable hide": "incurable-hide-forgemark",
+  "auric gold forgemark": "auric-gold-forgemark",
+  "auric-gold-forgemark": "auric-gold-forgemark",
+  "forgemark of auric gold": "auric-gold-forgemark",
+  "sovereign iron forgemark": "sovereign-iron-forgemark",
+  "sovereign-iron-forgemark": "sovereign-iron-forgemark",
+  "forgemark of sovereign iron": "sovereign-iron-forgemark",
+  "undying hide forgemark": "undying-hide-forgemark",
+  "undying-hide-forgemark": "undying-hide-forgemark",
+  "forgemark of undying hide": "undying-hide-forgemark",
+  "eternal gold forgemark": "eternal-gold-forgemark",
+  "eternal-gold-forgemark": "eternal-gold-forgemark",
+  "forgemark of eternal gold": "eternal-gold-forgemark",
+  "bloodvial of komaki": "bloodvial-of-komaki",
+  "bloodvial-of-komaki": "bloodvial-of-komaki",
+  "bloodvial of eldra": "bloodvial-of-eldra",
+  "bloodvial-of-eldra": "bloodvial-of-eldra",
+  "bloodvial of rithva": "bloodvial-of-rithva",
+  "bloodvial-of-rithva": "bloodvial-of-rithva",
+  "bloodvial of sevira": "bloodvial-of-sevira",
+  "bloodvial-of-sevira": "bloodvial-of-sevira",
 };
 
 function normalizeCurrency(raw: string): string {
@@ -1658,6 +1705,27 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
     text: "#% increased Freeze Buildup",
     aliases: ["freeze buildup"],
   },
+  // --- Conquerors 1.0 Runes & Prefix/Suffix Slot Modifiers ---
+  {
+    id: "rune.stat_1963398329",
+    text: "Can have # additional Crafted Modifier",
+    aliases: ["astrid's creativity", "can have 1 additional crafted modifier", "additional crafted modifier"],
+  },
+  {
+    id: "rune.stat_718638445",
+    text: "# Suffix Modifier allowed",
+    aliases: ["serle's triumph", "rune +1 suffix modifier allowed"],
+  },
+  {
+    id: "fractured.stat_718638445",
+    text: "# Suffix Modifier allowed",
+    aliases: ["fractured suffix modifier allowed", "fractured +1 suffix modifier allowed"],
+  },
+  {
+    id: "fractured.stat_3182714256",
+    text: "# Prefix Modifier allowed",
+    aliases: ["fractured prefix modifier allowed", "fractured +1 prefix modifier allowed"],
+  },
 
   // --- Minion & Presence ---
   {
@@ -2445,9 +2513,21 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
   const excludeStats = normalizeStatList(params.exclude_stats, statCtx);
   allResolved.push(...excludeStats.resolved);
   allUnresolved.push(...excludeStats.unresolved);
-  if (excludeStats.filters.length) {
-    statGroups.push({ type: "not", filters: excludeStats.filters });
-    summary.push(`exclude ${excludeStats.filters.length} stat(s)`);
+  const notFilters: Array<Record<string, unknown>> = [...excludeStats.filters];
+  if (params.exclude_locked_sockets) {
+    for (const lockedId of ["rune.stat_1963398329", "rune.stat_718638445"]) {
+      if (!notFilters.some((f) => f.id === lockedId)) {
+        notFilters.push({ id: lockedId });
+      }
+    }
+    summary.push("exclude locked/special rune sockets");
+  }
+  if (notFilters.length) {
+    statGroups.push({ type: "not", filters: notFilters });
+    if (excludeStats.filters.length) summary.push(`exclude ${excludeStats.filters.length} stat(s)`);
+  }
+  if (params.exclude_base_types?.length) {
+    summary.push(`exclude base types: ${params.exclude_base_types.join(", ")}`);
   }
 
   if (statGroups.length === 0) {

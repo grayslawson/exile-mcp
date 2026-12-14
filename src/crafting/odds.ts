@@ -1,4 +1,5 @@
 import type { AffixSide, CraftOddsResult, ModPoolSpec, ModTierSpec } from "../types.js";
+import { findBloodvialByName, findForgemarkByName } from "../data/conquerors-1.0.js";
 import { findEssenceByName, findMatchingEssences, normalizeEssenceItemClass } from "../data/essences-1.0.js";
 import {
   escapeRe,
@@ -77,6 +78,46 @@ export const LEVER_MIN_LEVEL: Record<string, number> = {
   desecrate: 0,
   preserved_bone: 0,
   ancient_bone: 40,
+  forgemark_upgrading: 0,
+  forgemark_standard: 0,
+  forgemark: 0,
+  forgemark_greater: 35,
+  greater_forgemark: 35,
+  forgemark_perfect: 50,
+  perfect_forgemark: 50,
+  crimson_copper: 0,
+  crimson_copper_forgemark: 0,
+  crimson_leather: 0,
+  crimson_leather_forgemark: 0,
+  crimson_silver: 0,
+  crimson_silver_forgemark: 0,
+  crimson_iron: 0,
+  crimson_iron_forgemark: 0,
+  scarlet_hide: 0,
+  scarlet_hide_forgemark: 0,
+  vermilion_gold: 0,
+  vermilion_gold_forgemark: 0,
+  sanguine_iron: 35,
+  sanguine_iron_forgemark: 35,
+  incurable_hide: 35,
+  incurable_hide_forgemark: 35,
+  auric_gold: 35,
+  auric_gold_forgemark: 35,
+  sovereign_iron: 50,
+  sovereign_iron_forgemark: 50,
+  undying_hide: 50,
+  undying_hide_forgemark: 50,
+  eternal_gold: 50,
+  eternal_gold_forgemark: 50,
+  bloodvial: 65,
+  bloodvial_of_komaki: 65,
+  komaki: 65,
+  bloodvial_of_eldra: 65,
+  eldra: 65,
+  bloodvial_of_rithva: 65,
+  rithva: 65,
+  bloodvial_of_sevira: 65,
+  sevira: 65,
 };
 
 /**
@@ -306,9 +347,24 @@ export function resolveLeverMinLevel(rawLever?: string): { lever: string; minMod
     return { lever, minModLevel: LEVER_MIN_LEVEL[lever]!, isDesecrate };
   }
 
+  const fm = rawLever ? findForgemarkByName(rawLever) : null;
+  if (fm) {
+    return { lever, minModLevel: fm.minModLevel, isDesecrate: false };
+  }
+  const bv = rawLever ? findBloodvialByName(rawLever) : null;
+  if (bv) {
+    return { lever, minModLevel: bv.minModLevel, isDesecrate: false };
+  }
+
   const isPerfect = /(?:^|_)perfect(?:$|_)/.test(lever);
   const isGreater = /(?:^|_)greater(?:$|_)/.test(lever);
 
+  if (lever.includes("forgemark")) {
+    return { lever, minModLevel: isPerfect ? 50 : isGreater ? 35 : 0, isDesecrate: false };
+  }
+  if (lever.includes("bloodvial")) {
+    return { lever, minModLevel: 65, isDesecrate: false };
+  }
   if (lever.includes("transmut") || lever.includes("augment")) {
     return { lever, minModLevel: isPerfect ? 70 : isGreater ? 44 : 0, isDesecrate };
   }
@@ -797,6 +853,18 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
     };
   }
 
+  const fmSpec = input.lever ? findForgemarkByName(input.lever) : null;
+  const bvSpec = input.lever ? findBloodvialByName(input.lever) : null;
+  const isBloodvialLever = Boolean(bvSpec || lever.includes("bloodvial"));
+  const isStandardForgemark =
+    lever === "forgemark_standard" || fmSpec?.tier === "standard";
+  const isUpgradingForgemark =
+    lever === "forgemark_upgrading" || fmSpec?.tier === "upgrading";
+
+  if (isBloodvialLever) {
+    allowedSides.delete("prefix");
+  }
+
   const wantInfluence = isDesecrate ? "Desecrated" : "Base";
   const eligible = input.pool.tiers.filter((t) =>
     allowedSides.has(t.side) &&
@@ -808,6 +876,28 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
   );
 
   const warnings: string[] = [];
+  const canonicalClass = normalizeEssenceItemClass(input.pool.itemClass);
+  if (fmSpec && canonicalClass && !fmSpec.allowedClasses.includes(canonicalClass)) {
+    warnings.push(`${fmSpec.name} cannot be applied to ${canonicalClass} in PoE2 1.0.`);
+  }
+  if (bvSpec && canonicalClass && !bvSpec.allowedClasses.includes(canonicalClass)) {
+    warnings.push(`${bvSpec.name} cannot be applied to ${canonicalClass} in PoE2 1.0.`);
+  }
+  if (isStandardForgemark && input.ilvl > 64) {
+    warnings.push(
+      `Standard Forgemarks (${fmSpec?.name ?? "Crimson Iron / Scarlet Hide / Vermilion Gold"}) only apply up to item level 64; ilvl ${input.ilvl} requires a Greater (minModLevel 35) or Perfect (minModLevel 50) Forgemark.`,
+    );
+  }
+  if (isUpgradingForgemark && input.ilvl > 35) {
+    warnings.push(
+      `Upgrading Forgemarks (${fmSpec?.name ?? "Crimson Copper / Leather / Silver"}) only apply up to item level 35 (item is ilvl ${input.ilvl}).`,
+    );
+  }
+  if (isBloodvialLever && input.ilvl < 65) {
+    warnings.push(
+      `${bvSpec?.name ?? "Bloodvial"} enforces minModLevel 65 on suffixes, which exceeds item level ${input.ilvl}.`,
+    );
+  }
   const rawCatalyst = input.catalyst ?? embeddedCatalystHint ?? null;
   const catalystSpec = resolveCatalystSpec(rawCatalyst);
   let catalystQuality: number | undefined;

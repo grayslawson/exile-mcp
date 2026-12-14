@@ -42,6 +42,8 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
     includeEssences: input.includeEssences,
     includeForgemarks: input.includeForgemarks,
     forgemarkConfig: input.forgemarkConfig,
+    serleTriumph: input.serleTriumph,
+    astridCreativityEnabled: input.astridCreativityEnabled,
     essenceTargetIndices: input.essenceTargetIndices,
   });
 
@@ -55,12 +57,13 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
       let junkP = 0;
       let junkS = 0;
       let usedEssence: 0 | 1 = 0;
+      let reforged: 0 | 1 = 0;
       let spent = ssp.restartCostEx;
       let actions = 0;
 
       while (hitMask !== ssp.goalMask && actions < maxActionsPerSim) {
         actions++;
-        const entry: SspPolicyEntry | undefined = ssp.policy[sspStateKey(hitMask, junkP, junkS, usedEssence)];
+        const entry: SspPolicyEntry | undefined = ssp.policy[sspStateKey(hitMask, junkP, junkS, usedEssence, reforged)];
         if (!entry || entry.transitions.length === 0) break;
         spent += entry.costEx;
 
@@ -78,6 +81,7 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
         junkP = next.junkP;
         junkS = next.junkS;
         usedEssence = next.usedEssence ?? 0;
+        reforged = next.reforged ?? 0;
       }
 
       if (hitMask === ssp.goalMask) {
@@ -125,8 +129,8 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
           : `Remaining EV ~${Math.round(pStep.expectedRemainingEx)} ex; stop and re-evaluate if spend exceeds p80 (${Math.round(p80)} ex).`;
 
       const stepNotes =
-        pStep.actionId === "forgemark_bloodvial"
-          ? `Lock preservation ${Math.round(pStep.hitProb * 100)}% (remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`
+        pStep.actionId === "forgemark_reforge" || pStep.actionId === "bloodvial_reforge"
+          ? `1-time Reforge hit prob ${(pStep.hitProb * 100).toFixed(1)}% (remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`
           : `~${(1 / Math.max(1e-9, pStep.hitProb)).toFixed(1)} attempts on this step (remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`;
 
       return {

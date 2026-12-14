@@ -1,4 +1,5 @@
 import type { AffixSide, MidCraftResult, ModPoolSpec, ModTierSpec } from "../types.js";
+import { findMatchingBloodvials, findMatchingForgemarks } from "../data/conquerors-1.0.js";
 import { findMatchingEssences } from "../data/essences-1.0.js";
 import {
   collectPoe2100CraftWarnings,
@@ -154,26 +155,32 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
   const item = parsePoe2Item(input.item_text);
   let maxP = input.pool.maxPrefixes ?? 3;
   let maxS = input.pool.maxSuffixes ?? 3;
-  let prefixCapReduction = 0;
-  let suffixCapReduction = 0;
+  let prefixCapDelta = 0;
+  let suffixCapDelta = 0;
   let sawSuffixCapMod = false;
-  for (const imp of item.implicits) {
-    const sufM = imp.match(/^\s*-(\d+)\s+Suffix\s+Modifiers?\s+allowed/i);
+  const capModifierLines = [
+    ...item.implicits,
+    ...(item.runes ?? []),
+    ...item.explicits,
+    ...item.desecrated,
+  ];
+  for (const line of capModifierLines) {
+    const sufM = line.match(/^\s*([+-]\d+)\s+Suffix\s+Modifiers?\s+allowed/i);
     if (sufM) {
-      const red = Number(sufM[1]);
-      suffixCapReduction += red;
-      maxS = Math.max(0, maxS - red);
+      const delta = Number(sufM[1]);
+      suffixCapDelta += delta;
+      maxS = Math.max(0, maxS + delta);
       sawSuffixCapMod = true;
     }
-    const preM = imp.match(/^\s*-(\d+)\s+Prefix\s+Modifiers?\s+allowed/i);
+    const preM = line.match(/^\s*([+-]\d+)\s+Prefix\s+Modifiers?\s+allowed/i);
     if (preM) {
-      const red = Number(preM[1]);
-      prefixCapReduction += red;
-      maxP = Math.max(0, maxP - red);
+      const delta = Number(preM[1]);
+      prefixCapDelta += delta;
+      maxP = Math.max(0, maxP + delta);
     }
   }
   if (!sawSuffixCapMod && item.implicits.length === 0 && /\bdistorted\s+amulet\b/i.test(item.baseType)) {
-    suffixCapReduction += 1;
+    suffixCapDelta -= 1;
     maxS = Math.max(0, maxS - 1);
   }
 
@@ -226,8 +233,8 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     });
   }
 
-  const effMaxP = item.rarity === "magic" ? Math.max(0, Math.min(1, maxP) - prefixCapReduction) : maxP;
-  const effMaxS = item.rarity === "magic" ? Math.max(0, Math.min(1, maxS) - suffixCapReduction) : maxS;
+  const effMaxP = item.rarity === "magic" ? Math.max(0, Math.min(1, 1 + prefixCapDelta)) : maxP;
+  const effMaxS = item.rarity === "magic" ? Math.max(0, Math.min(1, 1 + suffixCapDelta)) : maxS;
   const open_prefixes = Math.max(0, effMaxP - usedP);
   const open_suffixes = Math.max(0, effMaxS - usedS);
   const rareOpenP = Math.max(0, maxP - usedP);
@@ -439,11 +446,33 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     );
   }
 
+  // Track crafted modifiers & Astrid's Creativity (not socket-bound: allows 2nd crafted mod then overwrite with combat rune)
+  const usedCrafted = item.craftedMods?.length ?? 0;
+  const hasAstridCreativity = [...(item.runes ?? []), ...item.explicits].some(
+    (l) => /can have 1 additional crafted modifier/i.test(l) || /astrid/i.test(l),
+  );
+  if (!item.corrupted && !item.sanctified && !item.mirrored) {
+    if (hasAstridCreativity) {
+      strategic_notes.push(
+        `Astrid's Creativity active (${usedCrafted}/2 crafted mods): Astrid's Creativity is NOT socket-bound — once your 2nd crafted modifier is applied, you can overwrite Astrid's Creativity with a combat Rune/Soul Core.`,
+      );
+    } else if (usedCrafted >= 1 && item.sockets > 0) {
+      strategic_notes.push(
+        `Crafted Mod Slot (${usedCrafted} crafted mod present): Socketing Astrid's Creativity temporarily allows a 2nd crafted modifier, then can be overwritten with a combat Rune/Soul Core.`,
+      );
+    }
+  }
+
   // Unfractured rare with 1-2 keepers & <= 3 non-desecrated mods: state the PoE2 1.0.0 Fracturing Orb rule
   const fracturableModCount = uniqueSlots.filter((a) => !a.isDesecrated && !a.isFractured).length;
   if (item.rarity === "rare" && !item.fractured && totalKeepers >= 1 && fracturableModCount <= 3) {
     strategic_notes.push(
-      "Fracture Lock Rule (PoE2 1.0.0): Fracturing Orbs now require at least 4 fracturable (non-Desecrated) modifiers — Desecrated mods (revealed or unrevealed) cannot be fractured and do NOT count toward the 4-mod minimum, so the pre-1.0 1-in-3 unrevealed-Desecrate trick no longer works (expect 1-in-4 / 25% at 4 fracturable mods). Conquerors 1.0 Reforging (double/multi-fracturing) is provisional until live 1.0 odds and costs are confirmed.",
+      "Fracture Lock Rule (PoE2 1.0.0): Fracturing Orbs now require at least 4 fracturable (non-Desecrated) modifiers — Desecrated mods (revealed or unrevealed) cannot be fractured and do NOT count toward the 4-mod minimum, so the pre-1.0 1-in-3 unrevealed-Desecrate trick no longer works (expect 1-in-4 / 25% at 4 fracturable mods).",
+    );
+  }
+  if (item.rarity === "rare" && !item.fractured && item.desecrated.length > 0) {
+    strategic_notes.push(
+      "Desecrated Fracture Guard: Desecrated modifiers cannot be fractured at Varric's Reforging Bench or by a Fracturing Orb.",
     );
   }
 
@@ -995,6 +1024,62 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           cost_exalted: 0,
           risk: "Zero collateral risk",
         });
+      }
+    }
+
+    // Conquerors 1.0 Varric's Reforging Bench: Forgemarks (1 reforge per item, replacements become Fractured) & Bloodvials (suffix-only, minModLevel 65)
+    const nonDesecratedJunkCount = analyzed.filter((a) => !a.isKeeper && !a.isFractured && !a.isDesecrated).length;
+    if (!item.fractured && (junkP.length > 0 || junkS.length > 0)) {
+      const legalForgemarks = findMatchingForgemarks(itemClassForEssence, item.ilvl);
+      const bestFm = legalForgemarks[0];
+      if (bestFm && nonDesecratedJunkCount > 0) {
+        const fmOdds = computeCraftOdds({
+          pool: input.pool,
+          ilvl: item.ilvl,
+          target: nextTarget,
+          lever: bestFm.name,
+          existingGroups,
+          openPrefixes: junkP.length > 0 ? Math.max(1, open_prefixes) : open_prefixes,
+          openSuffixes: junkS.length > 0 ? Math.max(1, open_suffixes) : open_suffixes,
+        });
+        const fmMultiProb = 1 - Math.pow(1 - fmOdds.hitProbability, nonDesecratedJunkCount);
+        const fmCost = bestFm.tier === "perfect" ? 260 : bestFm.tier === "greater" ? 110 : 40;
+        if (fmMultiProb > 0) {
+          alternatives.push({
+            action: `${bestFm.name} at Varric's Reforging Bench (1 reforge per item; replaces ${nonDesecratedJunkCount} non-Desecrated junk mod(s) with Fractured mod(s), minModLevel ${bestFm.minModLevel})`,
+            hit_prob: fmMultiProb,
+            cost_exalted: fmCost,
+            risk:
+              item.desecrated.length > 0
+                ? "Low (uses item's single Reforging Bench slot; locks replacement mods as Fractured — Desecrated mods cannot be fractured)"
+                : "Low (uses item's single Reforging Bench slot; locks replacement mods as Fractured while keeping selected mods)",
+          });
+        }
+      }
+
+      if (item.ilvl >= 65 && (junkS.length > 0 || targetHasSuffix)) {
+        const legalBloodvials = findMatchingBloodvials(itemClassForEssence, item.ilvl);
+        const bestBv = legalBloodvials[0];
+        if (bestBv && junkS.length > 0) {
+          const bvOdds = computeCraftOdds({
+            pool: input.pool,
+            ilvl: item.ilvl,
+            target: nextTarget,
+            lever: bestBv.name,
+            existingGroups,
+            openPrefixes: 0,
+            openSuffixes: Math.max(1, junkS.length),
+          });
+          if (bvOdds.hitProbability > 0) {
+            alternatives.push({
+              action: `${bestBv.name} (suffix-only, minModLevel 65, max 1 per item; replaces junk suffix)`,
+              hit_prob: bvOdds.hitProbability,
+              cost_exalted: 110,
+              risk: "Low (targets suffix side only at minModLevel 65, max 1 Bloodvial per item)",
+              slotSide: "suffix",
+            });
+          }
+        }
       }
     }
 

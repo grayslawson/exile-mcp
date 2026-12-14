@@ -7,7 +7,7 @@
   <img src="https://img.shields.io/badge/Node-%3E%3D24%20(LTS%2026)-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node >=24 (LTS 26)" />
   <img src="https://img.shields.io/badge/Dependencies-0%20runtime-22d3ee?style=flat-square" alt="Zero Dependencies" />
   <img src="https://img.shields.io/badge/PoE2-1.0%20Conquerors-b45309?style=flat-square" alt="PoE2 1.0" />
-  <img src="https://img.shields.io/badge/MCP-32%20Tools%20%C2%B7%208%20Resources%20%C2%B7%206%20Prompts-6366f1?style=flat-square" alt="MCP 32 Tools 8 Resources 6 Prompts" />
+  <img src="https://img.shields.io/badge/MCP-42%20Tools%20%C2%B7%208%20Resources%20%C2%B7%206%20Prompts-6366f1?style=flat-square" alt="MCP 42 Tools 8 Resources 6 Prompts" />
   <img src="https://img.shields.io/badge/TypeScript-7.0%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 7.0 Strict" />
   <a href="https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md"><img src="https://img.shields.io/badge/Self--Eval-31%2F31%20Real--World%20Passing-16a34a?style=flat-square" alt="Self-Eval 31/31 Real-World Passing" /></a>
   <a href="https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md"><img src="https://img.shields.io/badge/Pricing%20Backtest-100%25%20Overlap%20%C2%B7%200.98%20Spearman-d97706?style=flat-square" alt="Pricing Backtest 100% Overlap 0.98 Spearman" /></a>
@@ -360,37 +360,52 @@ const plan = computeCraftPlan({
 
 ---
 
-## 26-Tool Matrix
+## 42-Tool Matrix
 
 | Domain | Tool | Purpose |
 | --- | --- | --- |
 | **System** | `exile-mcp_status` | Version, MIT license, patch coverage, bundled mod pools, and capabilities |
-| **Crafting** | `poe2_parse_item` | Parse raw `Ctrl+C` PoE2 item tooltip into rarity, item level, affixes, and tags |
-| **Crafting** | `poe2_craft_odds` | Exact conditional mod-pool hit odds for orbs, tiered currency, and omens |
+| **Crafting** | `poe2_parse_item` | Parse raw `Ctrl+C` / `Ctrl+Alt+C` PoE2 item tooltip into rarity, item level, affixes, craftedMods, and tags |
+| **Crafting** | `poe2_craft_odds` | Exact conditional mod-pool hit odds for orbs, tiered currency, Essences, Forgemarks, Bloodvials, and omens |
 | **Crafting** | `poe2_craft_sweetspot` | Sweep item levels `1..84` to locate peak hit rate before pool dilution |
-| **Crafting** | `poe2_craft_plan` | Bellman SSP MDP + Monte Carlo quantiles (`p10/p50/p80/p95`), bailout, buy-vs-craft |
-| **Crafting** | `poe2_craft_next` | Mid-craft `Ctrl+C` advisor: open affix slots, safe omen/exalt moves, sunk-cost bailout |
-| **PoB2** | `poe2_pob_audit` | Pinnacle Boss dewatering audit on PoB2 code, XML, or `pobb.in` URL + top-5 bottlenecks |
+| **Crafting** | `poe2_craft_plan` | Bellman SSP MDP + Monte Carlo quantiles (`p10/p50/p80/p95`), 1-time Reforge, bailout, buy-vs-craft |
+| **Crafting** | `poe2_craft_next` | Mid-craft `Ctrl+C` advisor: open affix slots, safe omen/exalt/forgemark moves, sunk-cost bailout |
+| **Crafting** | `poe2_bulk_craft` | White-base (`rarity: "normal"`) batch Essence & miss-resale EV planner |
+| **PoB2** | `poe2_pob_audit` | Pinnacle Boss dewatering audit, campaign checklist, config warnings, and top bottlenecks |
+| **PoB2** | `poe2_pob_tree` | Decode allocated PoE2 1.0 passive tree (Keystones, class-switchable Notables, Jewel Sockets) |
+| **PoB2** | `poe2_pob_tree_next` | Exact BFS shortest-path next Notables/Keystones/Jewel Sockets enforcing Weapon Set rules |
 | **PoB2** | `poe2_pob_spirit` | Exact 0/1 knapsack Spirit reservation solver and next Spirit breakpoint |
 | **PoB2** | `poe2_pob_fix_gaps` | Minimal Rune and Soul Core socket plan for elemental/chaos res and attributes |
+| **PoB2** | `poe2_rune_compare` | Compare 1.0 Runes, Soul Cores, Idols & socket-bound Augments with local-mod & Extra-Ele math |
+| **PoB2** | `poe2_anoint_plan` | Amulet Anoint & Liquid Emotion optimizer with live `poe2scout` prices and Trade2 URLs |
 | **PoB2** | `poe2_pob_supports` | Legal PoE2 support gem ranker (Tiers 1–5 + Lineage) enforcing per-skill uniqueness & 1-copy Lineage cap |
 | **PoB2** | `poe2_pob_compare` | Side-by-side PoB2 comparison across DPS, EHP, gear slots, and Gold respec cost |
 | **PoB2** | `poe2_pob_roadmap` | Multi-slot joint gear/rune/passive optimizer across 4 budget tiers (`0.5` to `50+ div`) |
+| **PoB2** | `poe2_upgrade_efficiency` | Multi-slot `% DPS/EHP per div` simulator using 1.0 gem scaling & Iron-stripped `clean_q20_dps` |
 | **Regex** | `poe2_regex` | Verified 0-false-positive waystone/vendor/stash regex (`<=50` or `<=250` chars) |
 | **Trade2** | `poe2_trade_url` | Deterministic official Trade2 search URL (zero API rate-limit cost) |
-| **Trade2** | `poe2_trade_search` | Live PoE2 Trade2 search + top-10 item fetch with sorting, rate-limit pacing, and 60s cache |
+| **Trade2** | `poe2_trade_search` | Live PoE2 Trade2 search + top-10 item fetch with sorting, `clean_q20_dps`, socket parsing & 60s cache |
+| **Trade2** | `poe2_trade_bases` | Crafting base finder (white/normal default, sweetspot ilvl, Exceptional sockets/quality, fractured mods) |
+| **Trade2** | `poe2_trade_craft_snipe` | Finish-me Rare snipes with open affix guarantees & rules-engine finish hints |
+| **Trade2** | `poe2_trade_craft_fix_snipe` | Unfractured Rare repair snipes ranked by validated Forgemark / Bloodvial / mid-craft fix plans |
+| **Trade2** | `poe2_trade_upgrade` | PoB2-aware slot upgrade search with Subterfuge Mask / CI / Kalandra's Touch detection |
 | **Trade2** | `poe2_trade_exchange` | Deterministic Currency Exchange bulk trade URL for `want`/`have` pairs |
 | **Economy** | `poe2_price_item` | Meta-aware zero-comp fundamental rare pricer (mod tiers, synergy, defence ceilings, Trade2 comp URL) |
 | **Economy** | `poe2_commander_plan` | Conquerors 1.0 Offline NPC Commander Waystone & Tablet ROI planner (dispatch vs manual vs sell) |
 | **Economy** | `poe2_econ_arbitrage` | Currency Exchange bid-ask spread scanner ranked by `ex` profit per 10k Gold |
 | **Economy** | `poe2_boss_ev` | Pinnacle boss entry cost vs chase drop EV and ROI |
 | **Economy** | `poe2_farming_strategy` | Atlas 1.0 farming strategy ranker by league stage and budget |
-| **Live** | `poe2_meta_live` | Live public `poe.ninja` PoE2 build meta & ascendancy shares |
-| **Live** | `poe2_prices_live` | Live public `poe2scout` PoE2 currency and item prices |
-| **Live** | `poe2_hype_scan` | Community breakout scanner (Reddit PoE2 + optional local creator transcripts) |
+| **Live & Builds** | `poe2_meta_live` | Live `poe.ninja` PoE2 meta, ascendancy/skill/level filtering & top builds (with 1.0 fallback) |
+| **Live & Builds** | `poe2_prices_live` | Live public `poe2scout` PoE2 currency and item prices |
+| **Live & Builds** | `poe2_creator_pulse` | Live YouTube RSS velocity & bait/nerf scan across curated PoE2 1.0 creators |
+| **Live & Builds** | `poe2_build_guides` | Indexed & live creator build guide matcher with stage filtering |
+| **Live & Builds** | `poe2_creators_manage` | Discover, list, add, or remove custom YouTube/RSS creator sources |
+| **Live & Builds** | `poe2_hype_scan` | Community breakout scanner (Reddit PoE2 + optional local creator transcripts) |
+| **Live & Builds** | `poe2_import_build_file` | Parse and save `.build` / `.zip` PoE2 1.0 multi-stage build bundles |
 | **Knowledge** | `poe2_explain_mechanic` | Authoritative PoE2 1.0 mechanics and anti-hallucination rule lookup |
 | **Knowledge** | `poe2_search_knowledge` | Full-text search across PoE2 1.0 mechanics, crafting, and 27 ascendancies |
-| **Glossary** | `poe2_check_copy` | Validate PoE2 guides, alerts, and chat copy against player-natural glossary rules |
+| **Glossary & QA** | `poe2_check_copy` | Validate PoE2 guides, alerts, and chat copy against player-natural glossary rules |
+| **Glossary & QA** | `poe2_report_outcome` | Opt-in sanitized sale reporting (`dry_run` preview supported) |
 
 ---
 
@@ -431,7 +446,7 @@ exile-mcp                                  # Start MCP stdio server (default)
 exile-mcp --http --port=8091               # Localhost (127.0.0.1) HTTP MCP + OpenAPI 3.1 server
 exile-mcp --http --host=0.0.0.0 --port=8091 --token=...  # Network-exposed HTTP server (token required)
 exile-mcp init --all [--dir <path>]        # Install configs & skills for all supported agents
-exile-mcp doctor                           # Verify Node >=24 (LTS 26), mod pools, 32 tools, 8 resources, 6 prompts
+exile-mcp doctor                           # Verify Node >=24 (LTS 26), mod pools, 42 tools, 8 resources, 6 prompts
 exile-mcp eval [--pricing]                 # Run 31-check offline conformance & pricing backtest suite
 exile-mcp telemetry status|enable|disable|preview  # Inspect or toggle strictly opt-in anonymous telemetry (OFF by default)
 exile-mcp report-sale --item @item.txt --sold "4 div" [--dry-run]  # Contribute an actual rare sale for pricing calibration

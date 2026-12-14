@@ -57,12 +57,12 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(templates).toEqual({ jsonrpc: "2.0", id: 9, result: { resourceTemplates: [] } });
   });
 
-  it("lists all 36 MCP tools", async () => {
+  it("lists all 42 MCP tools", async () => {
     const handle = createExileMcpMcpHandler();
     const res = await handle({ jsonrpc: "2.0", id: 2, method: "tools/list" });
     const tools = (res?.result as { tools: Array<{ name: string }> }).tools;
-    expect(tools).toHaveLength(36);
-    expect(EXILE_MCP_TOOLS).toHaveLength(36);
+    expect(tools).toHaveLength(42);
+    expect(EXILE_MCP_TOOLS).toHaveLength(42);
     const names = tools.map((t) => t.name);
     expect(names).toEqual(
       expect.arrayContaining([
@@ -76,10 +76,16 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
         "poe2_trade_search",
         "poe2_trade_bases",
         "poe2_trade_craft_snipe",
+        "poe2_trade_craft_fix_snipe",
+        "poe2_bulk_craft",
         "poe2_trade_upgrade",
+        "poe2_upgrade_efficiency",
         "poe2_trade_exchange",
         "poe2_econ_arbitrage",
         "poe2_pob_tree",
+        "poe2_pob_tree_next",
+        "poe2_anoint_plan",
+        "poe2_rune_compare",
         "poe2_pob_roadmap",
         "poe2_meta_live",
         "poe2_prices_live",
@@ -443,7 +449,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
 
   it("exports valid OpenAI, Anthropic, and OpenAPI 3.1.0 adapters and executes tools in-process", async () => {
     const openAiTools = getOpenAiTools();
-    expect(openAiTools).toHaveLength(36);
+    expect(openAiTools).toHaveLength(42);
     expect(openAiTools[0]).toMatchObject({
       type: "function",
       function: {
@@ -461,7 +467,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     }
 
     const anthropicTools = getAnthropicTools();
-    expect(anthropicTools).toHaveLength(36);
+    expect(anthropicTools).toHaveLength(42);
     expect(anthropicTools[0]).toMatchObject({
       name: "exile-mcp_status",
       input_schema: { type: "object" },
@@ -488,7 +494,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(spec.paths["/api/tools/poe2_trade_craft_snipe"]).toBeDefined();
     expect(spec.paths["/api/tools/poe2_trade_upgrade"]).toBeDefined();
     expect(spec.paths["/api/tools/poe2_pob_tree"]).toBeDefined();
-    expect(Object.keys(spec.paths)).toHaveLength(37);
+    expect(Object.keys(spec.paths)).toHaveLength(43);
 
     const statusOut = await executeExileMcpTool("exile-mcp_status");
     expect(statusOut.name).toBe("exile-mcp");
@@ -777,5 +783,70 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(promptText).toContain("Omen of Sinistral Exaltation");
     expect(promptText).toContain("50%");
     expect(checkPoe2Copy(promptText)).toEqual({ ok: true, issues: [] });
+  });
+
+  it("validates copy and executes all 6 new v0.1.0-alpha.16 MCP tools offline cleanly", async () => {
+    const newToolNames = [
+      "poe2_trade_craft_fix_snipe",
+      "poe2_pob_tree_next",
+      "poe2_upgrade_efficiency",
+      "poe2_anoint_plan",
+      "poe2_rune_compare",
+      "poe2_bulk_craft",
+    ];
+    for (const name of newToolNames) {
+      const def = EXILE_MCP_TOOLS.find((t) => t.name === name);
+      expect(def, `Missing tool ${name}`).toBeDefined();
+      expect(checkPoe2Copy(def!.description)).toEqual({ ok: true, issues: [] });
+    }
+
+    const sampleXml = `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="92" mainSocketGroup="1"/>
+      <Skills>
+        <Skill enabled="true" slot="Weapon 1">
+          <Gem nameSpec="Lightning Arrow" level="20" quality="20" enabled="true"/>
+        </Skill>
+      </Skills>
+      <Tree activeSpec="1">
+        <Spec treeVersion="1_0" classId="3" ascendClassId="1" nodes="50459">
+          <WeaponSet1 nodes=""/>
+          <WeaponSet2 nodes=""/>
+        </Spec>
+      </Tree>
+      <Items>
+        <Item id="1">Rarity: RARE
+Storm Bow
+Warmonger Bow
+Quality: +20%
+Physical Dmg: 220-380
+Attacks per Second: 1.45
+Implicits: 0
++140% increased Physical Damage
+        </Item>
+        <Slot name="Weapon 1" itemId="1"/>
+      </Items>
+    </PathOfBuilding2>`;
+
+    const handle = createExileMcpMcpHandler();
+    const toolCalls: Array<{ name: string; arguments: Record<string, unknown> }> = [
+      { name: "poe2_trade_craft_fix_snipe", arguments: { category: "weapon.bow", keeper_mods: [{ text: "+# to Level of all Projectile Skills", min: 4 }], execute: false } },
+      { name: "poe2_pob_tree_next", arguments: { code_or_xml: sampleXml, max_distance: 3 } },
+      { name: "poe2_upgrade_efficiency", arguments: { code_or_xml: sampleXml, slots: ["Weapon 1"], execute: false } },
+      { name: "poe2_anoint_plan", arguments: { code_or_xml: sampleXml, execute: false, limit: 5 } },
+      { name: "poe2_rune_compare", arguments: { code_or_xml: sampleXml, slot: "bow", execute: false, limit: 8 } },
+      { name: "poe2_bulk_craft", arguments: { base_type: "Warmonger Bow", target_mods: ["% increased Physical Damage"], execute: false } },
+    ];
+
+    for (const tc of toolCalls) {
+      const res = await handle({
+        jsonrpc: "2.0",
+        id: `new-tool-${tc.name}`,
+        method: "tools/call",
+        params: tc,
+      });
+      const result = res?.result as { isError?: boolean; structuredContent?: Record<string, unknown> };
+      expect(result.isError).toBeUndefined();
+      expect(result.structuredContent).toBeDefined();
+    }
   });
 });

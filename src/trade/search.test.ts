@@ -235,10 +235,14 @@ describe("trade/search live Trade2 search execution", () => {
       dps: 612.4,
       pdps: 498.1,
       edps: 114.3,
+      clean_q20_pdps: 498.1,
+      clean_q20_dps: 612.4,
       es: null,
       evasion: null,
       armour: null,
       sockets: 2,
+      freeSockets: 2,
+      lockedSockets: 0,
       quality: 20,
       corrupted: false,
       implicits: ["Repeatable Attacks fire an arrow"],
@@ -874,5 +878,86 @@ describe("trade/search live Trade2 search execution", () => {
     const res = await searchTrade2({ category: "weapon.bow", sort: "dps_desc" }, { fetchImpl: mockFetch });
     expect(res.items[0]!.id).toBe("q0");
     expect(res.warnings.some((w) => /Low-quality weapon steal.*700 effective DPS/i.test(w))).toBe(true);
+  });
+
+  it("strips Iron Runes into clean_q20_pdps/clean_q20_dps, parses socketedItems/lockedSockets, and applies Trade2 1.0 filters", async () => {
+    const built = buildTrade2SearchUrl({
+      category: "weapon.bow",
+      exclude_locked_sockets: true,
+      exclude_base_types: ["Crude Bow"],
+      max_price: "1 Sovereign Iron Forgemark",
+    });
+    const decoded = JSON.parse(decodeURIComponent(built.url.split("?q=")[1]!)) as {
+      query: {
+        stats: Array<{ type: string; filters: Array<{ id: string }> }>;
+        filters: { trade_filters?: { filters?: { price?: { option?: string } } } };
+      };
+    };
+    const notGroup = decoded.query.stats.find((s) => s.type === "not");
+    expect(notGroup?.filters.map((f) => f.id)).toEqual(
+      expect.arrayContaining(["rune.stat_1963398329", "rune.stat_718638445"]),
+    );
+    expect(decoded.query.filters.trade_filters?.filters?.price?.option).toBe("sovereign-iron-forgemark");
+
+    const normalizedIron = normalizeTrade2Item({
+      id: "ironbow",
+      listing: { price: { amount: 4, currency: "divine" } },
+      item: {
+        name: "Iron Inflated Bow",
+        baseType: "Warmonger Bow",
+        properties: [
+          { name: "[Quality]", type: 6, values: [["+0%", 0]] },
+          { name: "Attacks per Second", type: 13, values: [["1.50", 0]] },
+          { name: "Elemental Damage", type: 10, values: [["40-60", 5], ["20-40", 6]] },
+        ],
+        sockets: [{ group: 0 }, { group: 0 }],
+        socketedItems: [{ typeLine: "Serle's Triumph" }, { typeLine: "Perfect Iron Rune" }],
+        runeMods: ["20% increased Physical Damage", "+1 Suffix Modifier allowed"],
+        fracturedMods: ["100% increased Physical Damage"],
+        craftedMods: ["+30% to Fire Resistance", "+25% to Cold Resistance"],
+        extended: { pdps: 440, edps: 120, dps: 560, aps: 1.5 },
+      },
+    });
+    expect(normalizedIron?.aps).toBe(1.5);
+    expect(normalizedIron?.cold_dps).toBe(75);
+    expect(normalizedIron?.lightning_dps).toBe(45);
+    expect(normalizedIron?.lockedSockets).toBe(1);
+    expect(normalizedIron?.freeSockets).toBe(1);
+    expect(normalizedIron?.lockedRuneNames).toEqual(
+      expect.arrayContaining(["Serle's Triumph", "Astrid's Creativity (2 crafted mods)"]),
+    );
+    // 100% local + 20% iron rune => factor 2.0 / 2.2 = 0.90909 -> stripped pDPS 400 -> Q20 480
+    expect(normalizedIron?.clean_q20_pdps).toBe(480);
+    expect(normalizedIron?.clean_q20_dps).toBe(600);
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/search/")) {
+        return new Response(JSON.stringify({ id: "EXCL1", total: 2, result: ["keep1", "drop1"] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          result: [
+            {
+              id: "drop1",
+              listing: { price: { amount: 1, currency: "divine" } },
+              item: { baseType: "Crude Bow", extended: { pdps: 300, dps: 300 } },
+            },
+            {
+              id: "keep1",
+              listing: { price: { amount: 2, currency: "divine" } },
+              item: { baseType: "Warmonger Bow", extended: { pdps: 500, dps: 500 } },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    };
+
+    const excluded = await searchTrade2(
+      { category: "weapon.bow", exclude_base_types: ["Crude Bow"] },
+      { fetchImpl: mockFetch },
+    );
+    expect(excluded.items.map((i) => i.baseType)).toEqual(["Warmonger Bow"]);
   });
 });

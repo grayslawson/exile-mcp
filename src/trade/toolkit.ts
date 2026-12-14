@@ -1,6 +1,10 @@
 import { adviseMidCraft } from "../crafting/midcraft.js";
-import { matchesTargetMod } from "../crafting/odds.js";
+import { computeCraftOdds, matchesTargetMod } from "../crafting/odds.js";
 import { computeIlvlSweetspot } from "../crafting/sweetspot.js";
+import {
+  findMatchingBloodvials,
+  findMatchingForgemarks,
+} from "../data/conquerors-1.0.js";
 import { resolveBundledModPool } from "../data/pools.js";
 import { auditPobBuild } from "../pob/audit.js";
 import { parsePobBuild, pickStat, type ParsedPobBuild, type PobItemSlot } from "../pob/parser.js";
@@ -160,6 +164,8 @@ export interface FindCraftingBasesParams {
   exceptional?: boolean;
   exceptional_mode?: "sockets" | "quality";
   rarity?: "nonunique" | "normal" | "magic" | "rare";
+  /** Explicitly filter for white (Normal) crafting bases. Defaults to true when no target_mods, fractured_mod, or exceptional flag is provided. */
+  white_only?: boolean;
   fractured_mod?: Trade2StatFilterInput | string;
   uncorrupted?: boolean;
   non_mirrored?: boolean;
@@ -235,7 +241,14 @@ export async function findCraftingBases(
 
   const stats: Trade2StatFilterInput[] = [];
   let fracturedFlag: boolean | undefined;
-  let rarity = params.rarity ?? "nonunique";
+  const wantsWhiteOnly =
+    params.white_only === true ||
+    (params.white_only !== false &&
+      !params.rarity &&
+      !(params.target_mods?.length) &&
+      !params.fractured_mod &&
+      !params.exceptional);
+  let rarity = params.rarity ?? (wantsWhiteOnly ? "normal" : "nonunique");
   if (params.fractured_mod) {
     stats.push(toStatFilterWithDomain(params.fractured_mod, "fractured"));
     fracturedFlag = true;
@@ -551,6 +564,410 @@ export async function findCraftSnipes(
     filters: builtMeta.filters,
     query: builtMeta.query,
     items: analyzedItems,
+    rules_engine_guidance: rulesGuidance,
+    resolved_stats: res.resolved_stats,
+    unresolved_stats: res.unresolved_stats,
+    warnings: res.warnings,
+    provenance: res.provenance,
+  };
+}
+
+export interface FindCraftFixSnipesParams {
+  league?: string;
+  base_type?: string;
+  category?: string;
+  slot?: string;
+  fix_method?: "forgemark" | "bloodvial" | "any";
+  forgemark_tier?: "standard" | "greater" | "perfect";
+  min_ilvl?: number;
+  max_ilvl?: number;
+  keeper_mods?: Array<Trade2StatFilterInput | string>;
+  optional_mods?: Array<Trade2StatFilterInput | string>;
+  min_optional_match?: number;
+  junk_mods?: Array<Trade2StatFilterInput | string>;
+  target_replacement_mods?: string[];
+  exclude_locked_sockets?: boolean;
+  exclude_base_types?: string[];
+  min_dps?: number;
+  min_pdps?: number;
+  min_es?: number;
+  min_spirit?: number;
+  min_rune_sockets?: number;
+  max_price?: string | { amount: number; currency: string };
+  indexed?: string;
+  status?: "securable" | "available" | "onlineleague" | "online" | "any";
+  sort?: Trade2SortOption | string;
+  limit?: number;
+  execute?: boolean;
+  live?: boolean;
+  dataPath?: string;
+}
+
+export interface CraftFixPlan {
+  method: "forgemark" | "bloodvial" | "annul_or_chaos";
+  recommended_currency: string;
+  class_legal_currencies: string[];
+  estimated_hit_probability: number | null;
+  expected_attempts: number | null;
+  min_mod_level: number | null;
+  target_mod_evaluated: string | null;
+  fixable_junk_mods: string[];
+  desecrated_blocker_warning?: string;
+  steps: string[];
+  score: number;
+}
+
+export interface CraftFixSnipeItemAnalysis {
+  item: Trade2SearchItem;
+  eligible_for_reforge: boolean;
+  ineligible_reason?: string;
+  mod_counts: {
+    fractured: number;
+    explicit: number;
+    desecrated: number;
+    crafted: number;
+    implicit: number;
+  };
+  advice: {
+    open_prefixes: number;
+    open_suffixes: number;
+    recommended_action: string;
+    collateral_risk: string;
+  } | null;
+  fix_plan: CraftFixPlan;
+}
+
+export interface TradeCraftFixSnipeResult {
+  executed: boolean;
+  total: number | null;
+  trade_url: string;
+  live_url: string | null;
+  league: string;
+  fix_method: "forgemark" | "bloodvial" | "any";
+  filters: string[];
+  query: Record<string, unknown>;
+  items: CraftFixSnipeItemAnalysis[];
+  rules_engine_guidance: string[];
+  resolved_stats: ResolvedTrade2Stat[];
+  unresolved_stats: string[];
+  warnings: string[];
+  provenance: Trade2SearchProvenance | { engine: "exile-mcp"; source: "offline-url-builder"; league: string };
+}
+
+const JUNK_MOD_PATTERNS: readonly RegExp[] = [
+  /light radius/i,
+  /stun recovery|block and stun/i,
+  /reflects \d+ .* damage to attackers/i,
+  /life regeneration per second/i,
+  /accuracy rating/i,
+  /reduced attribute requirements/i,
+  /mana gained on kill|life gained on kill/i,
+  /charm charges gained/i,
+];
+
+function detectFixableJunkMods(
+  item: Trade2SearchItem,
+  keeperTargets: string[],
+  explicitJunkLabels: string[],
+): string[] {
+  const keeperLower = keeperTargets.map((t) => t.toLowerCase().replace(/^#+\s*%?\s*/, ""));
+  const junkLower = explicitJunkLabels.map((t) => t.toLowerCase().replace(/^#+\s*%?\s*/, ""));
+  const out: string[] = [];
+
+  for (const mod of item.explicitMods) {
+    const lower = mod.toLowerCase();
+    const isExplicitJunk = junkLower.some((j) => j.length > 2 && lower.includes(j));
+    const matchesKeeper = keeperLower.some((k) => k.length > 2 && lower.includes(k));
+    if (isExplicitJunk && !matchesKeeper) {
+      out.push(mod);
+      continue;
+    }
+    if (matchesKeeper) continue;
+    if (JUNK_MOD_PATTERNS.some((re) => re.test(mod))) {
+      out.push(mod);
+      continue;
+    }
+    // Low flat roll heuristic on explicit mod lines (e.g., "+8 to maximum Life", "12% increased ...")
+    const numMatch = mod.match(/(\d+(?:\.\d+)?)/);
+    if (numMatch) {
+      const val = Number(numMatch[1]);
+      if (
+        (/\bto (?:strength|dexterity|intelligence|all attributes)\b/i.test(mod) && val <= 14) ||
+        (/\bto maximum (?:life|mana)\b/i.test(mod) && val <= 35) ||
+        (/\bto (?:fire|cold|lightning|chaos) resistance\b/i.test(mod) && val <= 15)
+      ) {
+        out.push(mod);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Snipes unfractured, uncorrupted, non-mirrored, non-sanctified Rare items carrying keeper mods
+ * plus 1-2 fixable junk mods, and validates Conquerors 1.0 Forgemark / Bloodvial / mid-craft fix plans.
+ */
+export async function findCraftFixSnipes(
+  params: FindCraftFixSnipesParams,
+  opts: Trade2SearchOptions = {},
+): Promise<TradeCraftFixSnipeResult> {
+  const category = resolveSlotOrCategory(params.slot, params.category);
+  if (
+    !params.base_type?.trim() &&
+    !category &&
+    !(params.keeper_mods?.length || params.optional_mods?.length || params.junk_mods?.length)
+  ) {
+    throw new Error(
+      "poe2_trade_craft_fix_snipe requires a `base_type`, `category`/`slot`, or at least one keeper/junk mod.",
+    );
+  }
+
+  const fixMethod: "forgemark" | "bloodvial" | "any" = params.fix_method ?? "any";
+  const stats: Array<Trade2StatFilterInput | string> = [
+    ...(params.keeper_mods ?? []),
+    ...(params.junk_mods ?? []),
+  ];
+
+  const derivedMinIlvl =
+    fixMethod === "bloodvial"
+      ? Math.max(params.min_ilvl ?? 65, 65)
+      : params.min_ilvl ?? (params.forgemark_tier === "standard" ? undefined : 65);
+  const derivedMaxIlvl =
+    params.max_ilvl ?? (params.forgemark_tier === "standard" ? 64 : undefined);
+
+  const searchParams: Trade2SearchParams = {
+    league: params.league,
+    base_type: params.base_type,
+    category,
+    rarity: "rare",
+    min_ilvl: derivedMinIlvl,
+    max_ilvl: derivedMaxIlvl,
+    ...(stats.length ? { stats } : {}),
+    ...(params.optional_mods?.length ? { any_stats: params.optional_mods } : {}),
+    min_any_match: params.min_optional_match,
+    fractured: false,
+    uncorrupted: true,
+    non_mirrored: true,
+    sanctified: false,
+    exclude_locked_sockets: params.exclude_locked_sockets,
+    exclude_base_types: params.exclude_base_types,
+    min_dps: params.min_dps,
+    min_pdps: params.min_pdps,
+    min_es: params.min_es,
+    min_spirit: params.min_spirit,
+    min_rune_sockets: params.min_rune_sockets,
+    max_price: params.max_price,
+    indexed: params.indexed,
+    status: params.status,
+    sort: params.sort ?? "price_asc",
+    live: params.live,
+  };
+
+  const keeperTargets = [
+    ...(params.keeper_mods ?? []).map(extractModLabel),
+    ...(params.optional_mods ?? []).map(extractModLabel),
+  ].filter(Boolean);
+  const junkLabels = (params.junk_mods ?? []).map(extractModLabel).filter(Boolean);
+  const replacementTargets = (params.target_replacement_mods ?? []).filter(Boolean);
+
+  const rulesGuidance: string[] = [
+    "Forgemarks and Bloodvials require unfractured, uncorrupted, non-mirrored, non-sanctified Rare items.",
+    "Varric's Reforging Bench allows 1 Reforge per item; replaced mods become Fractured.",
+    "Desecrated mods cannot be fractured by Forgemarks or Bloodvials; Bloodvials (ilvl 65+) target suffixes only.",
+    "Paste any sniped item into `poe2_craft_next` before slamming to verify collateral-safe steps.",
+  ];
+
+  if (params.execute === false) {
+    const built = buildTrade2SearchUrl(searchParams, opts.defaultLeague);
+    return {
+      executed: false,
+      total: null,
+      trade_url: built.url,
+      live_url: built.live_url ?? null,
+      league: built.league,
+      fix_method: fixMethod,
+      filters: built.filters,
+      query: built.query,
+      items: [],
+      rules_engine_guidance: rulesGuidance,
+      resolved_stats: built.resolved_stats ?? [],
+      unresolved_stats: built.unresolved_stats ?? [],
+      warnings: built.warnings ?? [],
+      provenance: {
+        engine: "exile-mcp",
+        source: "offline-url-builder",
+        league: built.league,
+      },
+    };
+  }
+
+  const builtMeta = buildTrade2SearchUrl(searchParams, opts.defaultLeague);
+  const res = await searchTrade2({ ...searchParams, limit: params.limit }, opts);
+
+  const analyzed: CraftFixSnipeItemAnalysis[] = res.items.map((item) => {
+    const pool = resolveBundledModPool(item.baseType || params.base_type || category || "", params.dataPath);
+    const itemClass = pool?.itemClass ?? "";
+    const ilvl = item.ilvl ?? derivedMinIlvl ?? 82;
+
+    const eligible =
+      item.fracturedMods.length === 0 &&
+      !item.corrupted &&
+      !item.mirrored &&
+      !item.sanctified;
+    const ineligibleReason = !eligible
+      ? item.fracturedMods.length > 0
+        ? "Already fractured — ineligible for Varric's Reforging Bench."
+        : "Corrupted, mirrored, or sanctified — cannot be modified or reforged."
+      : undefined;
+
+    const junkMods = detectFixableJunkMods(item, keeperTargets, junkLabels);
+    const desecratedWarning =
+      item.desecratedMods.length > 0
+        ? `Item has ${item.desecratedMods.length} Desecrated mod(s); Desecrated mods cannot be fractured via Forgemarks or Bloodvials.`
+        : undefined;
+
+    const legalForgemarks = findMatchingForgemarks(itemClass, ilvl).filter((fm) => fm.tier !== "upgrading");
+    const legalBloodvials = findMatchingBloodvials(itemClass, ilvl);
+    const preferredTier = params.forgemark_tier ?? (ilvl <= 64 ? "standard" : "perfect");
+    const chosenForgemark =
+      legalForgemarks.find((fm) => fm.tier === preferredTier) ??
+      legalForgemarks[0] ??
+      null;
+    const chosenBloodvial = legalBloodvials[0] ?? null;
+
+    let chosenMethod: CraftFixPlan["method"] = "annul_or_chaos";
+    let recommendedCurrency = "Orb of Annulment / Chaos Orb";
+    let classLegalNames: string[] = [];
+    let leverKey: string | null = null;
+    if (eligible && (fixMethod === "bloodvial" || (fixMethod === "any" && chosenBloodvial && junkMods.length <= 1 && replacementTargets.some((t) => /res|crit|speed|attribute|spirit/i.test(t))))) {
+      if (chosenBloodvial) {
+        chosenMethod = "bloodvial";
+        recommendedCurrency = chosenBloodvial.name;
+        classLegalNames = legalBloodvials.map((b) => b.name);
+        leverKey = chosenBloodvial.name;
+      }
+    }
+    if (eligible && chosenMethod === "annul_or_chaos" && fixMethod !== "bloodvial" && chosenForgemark) {
+      chosenMethod = "forgemark";
+      recommendedCurrency = chosenForgemark.name;
+      classLegalNames = legalForgemarks.map((f) => f.name);
+      leverKey = chosenForgemark.name;
+    } else if (eligible && fixMethod === "bloodvial" && chosenBloodvial) {
+      chosenMethod = "bloodvial";
+      recommendedCurrency = chosenBloodvial.name;
+      classLegalNames = legalBloodvials.map((b) => b.name);
+      leverKey = chosenBloodvial.name;
+    }
+
+    let adviceSummary: CraftFixSnipeItemAnalysis["advice"] = null;
+    const steps: string[] = [];
+    if (pool) {
+      try {
+        const synthesized = synthesizeItemTextForMidCraft(item, pool.itemClass);
+        const advice = adviseMidCraft({
+          item_text: synthesized,
+          pool,
+          targets: replacementTargets.length ? replacementTargets : keeperTargets,
+        });
+        adviceSummary = {
+          open_prefixes: advice.open_prefixes,
+          open_suffixes: advice.open_suffixes,
+          recommended_action: advice.recommended_action,
+          collateral_risk: advice.collateral_risk,
+        };
+        if (advice.recommended_action) {
+          steps.push(`Rules engine: ${advice.recommended_action}`);
+        }
+      } catch {
+        // Ignore parser edge cases on unusual item snapshots
+      }
+    }
+
+    const evalTarget = replacementTargets[0] ?? keeperTargets[0] ?? null;
+    let estHitProb: number | null = null;
+    let expAttempts: number | null = null;
+    let minModLevel: number | null = null;
+    if (eligible && pool && evalTarget && leverKey) {
+      try {
+        const odds = computeCraftOdds({
+          pool,
+          ilvl,
+          target: evalTarget,
+          lever: leverKey,
+        });
+        estHitProb = Number(odds.hitProbability.toFixed(4));
+        expAttempts = odds.expectedAttempts;
+        minModLevel = odds.minModLevel;
+      } catch {
+        // Ignore if replacement target does not resolve cleanly in pool
+      }
+    }
+
+    if (eligible) {
+      if (chosenMethod === "forgemark" && chosenForgemark) {
+        steps.unshift(
+          `Use ${chosenForgemark.name} at Varric's Reforging Bench (mod floor ${chosenForgemark.minModLevel}, 1 reforge max; replacement mod becomes Fractured).`,
+        );
+      } else if (chosenMethod === "bloodvial" && chosenBloodvial) {
+        steps.unshift(
+          `Use ${chosenBloodvial.name} at Varric's Reforging Bench to replace a bad suffix (suffix-only, mod floor 65, Fractured result).`,
+        );
+      }
+      if (junkMods.length > 0) {
+        steps.push(`Target junk mod(s) for removal: ${junkMods.slice(0, 2).join("; ")}.`);
+      }
+    } else if (ineligibleReason) {
+      steps.push(ineligibleReason);
+    }
+
+    // Score higher when item is eligible, has 1-2 clean junk mods to fix, high hit odds, and no desecrated blockers
+    let score = eligible ? 100 : -100;
+    if (junkMods.length >= 1 && junkMods.length <= 2) score += 35;
+    else if (junkMods.length > 2) score += 10;
+    if (chosenMethod === "forgemark" || chosenMethod === "bloodvial") score += 25;
+    if (item.desecratedMods.length > 0) score -= 20;
+    if (estHitProb != null) score += Math.round(estHitProb * 50);
+
+    return {
+      item,
+      eligible_for_reforge: eligible,
+      ...(ineligibleReason ? { ineligible_reason: ineligibleReason } : {}),
+      mod_counts: {
+        fractured: item.fracturedMods.length,
+        explicit: item.explicitMods.length,
+        desecrated: item.desecratedMods.length,
+        crafted: item.craftedMods?.length ?? 0,
+        implicit: item.implicits.length,
+      },
+      advice: adviceSummary,
+      fix_plan: {
+        method: chosenMethod,
+        recommended_currency: recommendedCurrency,
+        class_legal_currencies: classLegalNames,
+        estimated_hit_probability: estHitProb,
+        expected_attempts: expAttempts,
+        min_mod_level: minModLevel,
+        target_mod_evaluated: evalTarget,
+        fixable_junk_mods: junkMods,
+        ...(desecratedWarning ? { desecrated_blocker_warning: desecratedWarning } : {}),
+        steps,
+        score,
+      },
+    };
+  });
+
+  analyzed.sort((a, b) => b.fix_plan.score - a.fix_plan.score);
+
+  return {
+    executed: true,
+    total: res.total,
+    trade_url: res.trade_url,
+    live_url: res.live_url,
+    league: res.league,
+    fix_method: fixMethod,
+    filters: builtMeta.filters,
+    query: builtMeta.query,
+    items: analyzed,
     rules_engine_guidance: rulesGuidance,
     resolved_stats: res.resolved_stats,
     unresolved_stats: res.unresolved_stats,

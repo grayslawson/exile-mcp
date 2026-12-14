@@ -93,8 +93,14 @@ export interface ParsedPobBuild {
   customMods?: string[];
   /** Numeric config overrides from active <ConfigSet><Input number="..."/> entries. */
   configNumbers?: Record<string, number>;
+  /** Quest reward config entries from active <ConfigSet><Input name="quest..." .../> entries. */
+  questConfig?: Record<string, string | boolean | number>;
   skillGroups: PobSkillGroup[];
   passiveNodeIds: number[];
+  /** Node IDs allocated exclusively for Weapon Set 1 (<WeaponSet1 nodes="..."/>). */
+  weaponSet1NodeIds?: number[];
+  /** Node IDs allocated exclusively for Weapon Set 2 (<WeaponSet2 nodes="..."/>). */
+  weaponSet2NodeIds?: number[];
 }
 
 export function decodePobCodeToXml(codeOrXml: string): string {
@@ -419,9 +425,13 @@ export function parsePobBuild(codeOrXml: string): ParsedPobBuild {
   const config = parseConfigEntries(configSource, "Input");
   const configPlaceholders = parseConfigEntries(configSource, "Placeholder");
   const configNumbers: Record<string, number> = {};
+  const questConfig: Record<string, string | boolean | number> = {};
   for (const [k, v] of Object.entries(config)) {
     if (typeof v === "number" && Number.isFinite(v)) {
       configNumbers[k] = v;
+    }
+    if (/^quest/i.test(k)) {
+      questConfig[k] = v;
     }
   }
   const rawCustomMods = typeof config.customMods === "string" ? config.customMods : "";
@@ -598,7 +608,25 @@ export function parsePobBuild(codeOrXml: string): ParsedPobBuild {
   }
   const specBody = chosenSpec?.[2] ?? "";
   const variantOverrides: Record<number, number> = {};
+  const weaponSet1NodeIds: number[] = [];
+  const weaponSet2NodeIds: number[] = [];
   if (specBody) {
+    const parseNodeIdList = (rawNodes: string | null): number[] => {
+      if (!rawNodes) return [];
+      const ids: number[] = [];
+      for (const part of rawNodes.split(",")) {
+        const n = Number(part.trim());
+        if (Number.isFinite(n) && n > 0) ids.push(n);
+      }
+      return ids;
+    };
+    for (const ws1 of specBody.matchAll(/<WeaponSet1\b([^>]*)\/?>/gi)) {
+      weaponSet1NodeIds.push(...parseNodeIdList(xmlAttr(ws1[1] ?? "", "nodes")));
+    }
+    for (const ws2 of specBody.matchAll(/<WeaponSet2\b([^>]*)\/?>/gi)) {
+      weaponSet2NodeIds.push(...parseNodeIdList(xmlAttr(ws2[1] ?? "", "nodes")));
+    }
+
     const overridesBlock = specBody.match(/<Overrides\b[^>]*>([\s\S]*?)<\/Overrides>/i)?.[1] ?? "";
     for (const vo of overridesBlock.matchAll(/<VariantOverride\b([^>]*)\/?>/gi)) {
       const va = vo[1] ?? "";
@@ -649,6 +677,7 @@ export function parsePobBuild(codeOrXml: string): ParsedPobBuild {
     config,
     configPlaceholders,
     configNumbers,
+    ...(Object.keys(questConfig).length > 0 ? { questConfig } : {}),
     customMods,
     items,
     emptySlots,
@@ -657,5 +686,7 @@ export function parsePobBuild(codeOrXml: string): ParsedPobBuild {
     activeWeaponSet,
     skillGroups,
     passiveNodeIds,
+    ...(weaponSet1NodeIds.length > 0 ? { weaponSet1NodeIds: [...new Set(weaponSet1NodeIds)] } : {}),
+    ...(weaponSet2NodeIds.length > 0 ? { weaponSet2NodeIds: [...new Set(weaponSet2NodeIds)] } : {}),
   };
 }

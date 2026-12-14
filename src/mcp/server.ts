@@ -9,6 +9,7 @@ import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
 import { listBundledModPoolClasses, resolveBundledModPool } from "../data/pools.js";
 import { WAYSTONE_MODS } from "../data/waystone-mods.js";
 import { scanCurrencyArbitrage, type CurrencyPairQuote } from "../economy/arbitrage.js";
+import { planBulkCraft, type BulkCraftParams } from "../economy/bulkCraft.js";
 import { planCommanderDispatch } from "../economy/commanders.js";
 import { pricePoe2Item, type LeaguePricingStage } from "../economy/pricing.js";
 import { computeBossEv, rankFarmingStrategies } from "../economy/strategies.js";
@@ -29,6 +30,7 @@ import {
   fetchRedditPoe2Signals,
   scanTranscriptDir,
 } from "../meta/fetchers.js";
+import { planAmuletAnoint, type AnointPlanParams } from "../pob/anoint.js";
 import { auditPobBuild, comparePobBuilds } from "../pob/audit.js";
 import {
   buildBundleToIndexedBuild,
@@ -38,17 +40,20 @@ import {
 } from "../pob/buildFile.js";
 import { parsePobBuild } from "../pob/parser.js";
 import { planBudgetTiers, planBuildRoadmap } from "../pob/roadmap.js";
-import { solveResistAndAttrGaps } from "../pob/runes.js";
+import { compareRunes, solveResistAndAttrGaps, type CompareRunesParams } from "../pob/runes.js";
+import { simulateUpgradeEfficiency, type UpgradeEfficiencyParams } from "../pob/simulator.js";
 import { solveSpiritKnapsack } from "../pob/spirit.js";
 import { rankSupportGems } from "../pob/supports.js";
-import { analyzePobTree } from "../pob/tree.js";
+import { analyzePobTree, planNextTreeNodes } from "../pob/tree.js";
 import { compilePoe2Regex, type CompileRegexInput } from "../regex/compiler.js";
 import { searchTrade2, type Trade2LiveSearchParams } from "../trade/search.js";
 import {
   findCraftingBases,
+  findCraftFixSnipes,
   findCraftSnipes,
   findPobUpgrades,
   type FindCraftingBasesParams,
+  type FindCraftFixSnipesParams,
   type FindCraftSnipesParams,
 } from "../trade/toolkit.js";
 import { buildTrade2ExchangeUrl, buildTrade2SearchUrl } from "../trade/url.js";
@@ -67,7 +72,7 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.15"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.16"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -265,6 +270,83 @@ export const EXILE_MCP_TOOLS = [
     },
   },
   {
+    name: "poe2_pob_tree_next",
+    description:
+      "Exact BFS passive tree pathing planner from allocated PoB2 1.0 nodes: ranks nearest Notables, Keystones, and Jewel Sockets by estimated DPS/EHP per point while strictly enforcing PoE2's Weapon Set Jewel Socket rule (Jewel Sockets & Keystones require global passive points).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path" },
+        code_or_url: { type: "string", description: "Alias for code_or_xml" },
+        max_distance: { type: "integer", minimum: 1, maximum: 10, description: "Max BFS point distance from allocated tree (default 4)" },
+        focus: { type: "string", enum: ["balanced", "dps", "ehp", "jewel"] },
+        weapon_set: { type: "integer", enum: [0, 1, 2], description: "Specify 1 or 2 if planning Weapon Set points (flags Keystones/Jewel Sockets blocked)" },
+        limit: { type: "integer", minimum: 1, maximum: 40 },
+      },
+    },
+  },
+  {
+    name: "poe2_anoint_plan",
+    description:
+      "Optimize Amulet Anoint Notables and Liquid Emotion costs using PoB2 1.0 LiquidEmotions + notable recipes (explicitly tagged inherited_from_0_5_verify_in_game where 1.0 tree data omits recipes), live poe2scout Emotion prices, and Allocates <Notable> Trade2 URLs.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        code_or_xml: { type: "string", description: "Optional PoB2 code, XML, URL, or file path for build-aware Notable scoring" },
+        code_or_url: { type: "string" },
+        league: { type: "string" },
+        focus: { type: "string", enum: ["balanced", "dps", "ehp"] },
+        budget_ex: { type: "number", description: "Max Liquid Emotion total cost in ex" },
+        ex_per_div: { type: "number" },
+        execute: { type: "boolean", description: "Set false to skip live poe2scout fetch and use offline Emotion fallback prices" },
+        limit: { type: "integer", minimum: 1, maximum: 25 },
+      },
+    },
+  },
+  {
+    name: "poe2_rune_compare",
+    description:
+      "Compare PoE2 1.0 Runes, Soul Cores, Idols, and Talisman/Bound Augments for weapon or armour sockets using local-mod math (e.g. Saqawal's vs Seske's vs Greater/Perfect Iron Rune), Extra-Ele diminishing returns, limit:1/isSocketBound guards, and live poe2scout prices.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        code_or_xml: { type: "string", description: "Optional PoB2 code, XML, URL, or file path to auto-read local Phys% and Extra-Ele%" },
+        code_or_url: { type: "string" },
+        slot: { type: "string", description: "Slot category (e.g. weapon, bow, wand, staff, body armour, helmet, gloves, boots, focus, shield)" },
+        subslot: { type: "string" },
+        league: { type: "string" },
+        existing_local_phys_pct: { type: "number" },
+        existing_extra_ele_pct: { type: "number" },
+        already_socketed_runes: { type: "array", items: { type: "string" } },
+        ex_per_div: { type: "number" },
+        execute: { type: "boolean" },
+        limit: { type: "integer", minimum: 1, maximum: 40 },
+      },
+    },
+  },
+  {
+    name: "poe2_upgrade_efficiency",
+    description:
+      "Multi-slot % DPS per div and % EHP per div upgrade efficiency simulator using PoB2 1.0 skill gem scaling tables, Iron-Rune-stripped clean_q20_dps, elemental conversion weighting, Extra-Ele/Attack Speed diminishing returns, and Trade2 or browser-fetched candidate items.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path" },
+        code_or_url: { type: "string" },
+        slots: { type: "array", items: { type: "string" }, description: "Slots to evaluate (default: Weapon 1, Body Armour, Amulet, Ring 1, Gloves, Helmet, Boots, Belt)" },
+        budget_div: { type: "number" },
+        league: { type: "string" },
+        ex_per_div: { type: "number" },
+        existing_extra_ele_pct: { type: "number" },
+        existing_inc_as_pct: { type: "number" },
+        candidate_items_override: { type: "object", description: "Optional map of slot -> Trade2SearchItem[] from external/browser fetches" },
+        execute: { type: "boolean", description: "Set false to return per-slot Trade2 URLs offline (still evaluates candidate_items_override if provided)" },
+        limit_per_slot: { type: "integer", minimum: 1, maximum: 10 },
+      },
+      required: ["code_or_xml"],
+    },
+  },
+  {
     name: "poe2_pob_compare",
     description: "Compare two PoB2 builds (code, XML, pobb.in URL, or local .pob/.xml file path) across DPS, EHP, Life/ES, gear slots, and Gold respec cost.",
     inputSchema: { type: "object", properties: { code_a: { type: "string" }, code_b: { type: "string" } }, required: ["code_a", "code_b"] },
@@ -348,6 +430,8 @@ export const EXILE_MCP_TOOLS = [
         desecrated: { type: "boolean" },
         sanctified: { type: "boolean" },
         unrevealed: { type: "boolean" },
+        exclude_locked_sockets: { type: "boolean", description: "Exclude items with socket-bound runes (e.g. Serle's Triumph / Astrid's Creativity)" },
+        exclude_base_types: { type: "array", items: { type: "string" }, description: "Base type names to filter out locally from returned listings" },
         indexed: { type: "string" },
         collapse: { type: "boolean" },
         sale_type: { type: "string", enum: ["any", "priced_with_info", "unpriced"] },
@@ -425,6 +509,8 @@ export const EXILE_MCP_TOOLS = [
         desecrated: { type: "boolean" },
         sanctified: { type: "boolean" },
         unrevealed: { type: "boolean" },
+        exclude_locked_sockets: { type: "boolean", description: "Exclude items with socket-bound runes (e.g. Serle's Triumph / Astrid's Creativity)" },
+        exclude_base_types: { type: "array", items: { type: "string" }, description: "Base type names to filter out locally from returned listings" },
         indexed: { type: "string" },
         collapse: { type: "boolean" },
         sale_type: { type: "string", enum: ["any", "priced_with_info", "unpriced"] },
@@ -447,7 +533,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_trade_bases",
     description:
-      "Find PoE2 crafting bases with mod-pool T1/sweetspot ilvl derivation, Exceptional extra rune socket or >20% quality filters, fractured-mod base matching, and uncorrupted/non-mirrored/non-sanctified guards. Set execute=false for zero-API URL mode.",
+      "Find PoE2 crafting bases with mod-pool T1/sweetspot ilvl derivation, Exceptional extra rune socket or >20% quality filters, fractured-mod base matching, and uncorrupted/non-mirrored/non-sanctified guards (defaults plain base searches to white/normal rarity). Set execute=false for zero-API URL mode.",
     inputSchema: {
       type: "object",
       properties: {
@@ -463,6 +549,7 @@ export const EXILE_MCP_TOOLS = [
         exceptional: { type: "boolean", description: "Filter for Exceptional bases via extra rune sockets or >20% quality" },
         exceptional_mode: { type: "string", enum: ["sockets", "quality"] },
         rarity: { type: "string", enum: ["nonunique", "normal", "magic", "rare"] },
+        white_only: { type: "boolean", description: "Force white/normal rarity base search" },
         fractured_mod: { type: "string", description: "Specific fractured mod to require (auto-rewritten to fractured.stat_...)" },
         uncorrupted: { type: "boolean" },
         non_mirrored: { type: "boolean" },
@@ -533,6 +620,66 @@ export const EXILE_MCP_TOOLS = [
         execute: { type: "boolean", description: "Set false to return URL/query offline without calling Trade2 API (default true)" },
         live: { type: "boolean" },
       },
+    },
+  },
+  {
+    name: "poe2_trade_craft_fix_snipe",
+    description:
+      "Snipe unfractured, uncorrupted, non-mirrored, non-sanctified Rare items carrying keeper mods plus 1-2 fixable junk mods, and validate Conquerors 1.0 Forgemark / Bloodvial (Varric's Reforging Bench) and mid-craft repair plans via the rules engine. Set execute=false for zero-API URL mode.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        league: { type: "string" },
+        base_type: { type: "string" },
+        category: { type: "string" },
+        slot: { type: "string" },
+        fix_method: { type: "string", enum: ["forgemark", "bloodvial", "any"] },
+        forgemark_tier: { type: "string", enum: ["standard", "greater", "perfect"] },
+        min_ilvl: { type: "integer" },
+        max_ilvl: { type: "integer" },
+        keeper_mods: { type: "array", items: { type: "object", properties: { id: { type: "string" }, text: { type: "string" }, min: { type: "number" }, max: { type: "number" } } } },
+        optional_mods: { type: "array", items: { type: "object", properties: { id: { type: "string" }, text: { type: "string" }, min: { type: "number" }, max: { type: "number" } } } },
+        min_optional_match: { type: "integer" },
+        junk_mods: { type: "array", items: { type: "object", properties: { id: { type: "string" }, text: { type: "string" }, min: { type: "number" }, max: { type: "number" } } } },
+        target_replacement_mods: { type: "array", items: { type: "string" } },
+        exclude_locked_sockets: { type: "boolean" },
+        exclude_base_types: { type: "array", items: { type: "string" } },
+        min_dps: { type: "number" },
+        min_pdps: { type: "number" },
+        min_es: { type: "number" },
+        min_spirit: { type: "number" },
+        min_rune_sockets: { type: "integer" },
+        max_price: { type: "string" },
+        indexed: { type: "string" },
+        status: { type: "string", enum: ["securable", "available", "onlineleague", "online", "any"] },
+        sort: { type: "string" },
+        limit: { type: "integer", minimum: 1, maximum: 10 },
+        execute: { type: "boolean" },
+        live: { type: "boolean" },
+      },
+    },
+  },
+  {
+    name: "poe2_bulk_craft",
+    description:
+      "White-base (rarity: normal) bulk crafting & miss-resale EV planner using ESSENCE_CATALOG_1_0, poe2scout/Trade2 pricing, PoE2 no-Scouring base consumption math, and break-even resale calculations.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        base_type: { type: "string", description: "White crafting base name (e.g. Warmonger Bow, Twilight Wand, Breach Ring)" },
+        target_mods: { type: "array", items: { type: "string" }, description: "1-2 target modifiers (e.g. ['+4 to Level of all Projectile Skills', '% increased Physical Damage'])" },
+        ilvl: { type: "integer" },
+        essence_name: { type: "string" },
+        batch_size: { type: "integer", minimum: 1, maximum: 500 },
+        league: { type: "string" },
+        ex_per_div: { type: "number" },
+        base_price_ex: { type: "number" },
+        essence_price_ex: { type: "number" },
+        hit_resale_div: { type: "number" },
+        miss_resale_ex: { type: "number" },
+        execute: { type: "boolean", description: "Set false for offline EV calculation without live Trade2/poe2scout requests" },
+      },
+      required: ["base_type", "target_mods"],
     },
   },
   {
@@ -666,12 +813,17 @@ export const EXILE_MCP_TOOLS = [
   },
   {
     name: "poe2_meta_live",
-    description: "Fetch live public poe.ninja PoE2 build meta & ascendancy shares.",
+    description: "Fetch live public poe.ninja PoE2 build meta & ascendancy shares, with optional ascendancy/skill/level filtering and top builds (falls back gracefully to bundled builds-1.0.json on HTTP 403/404).",
     inputSchema: {
       type: "object",
       properties: {
         league: { type: "string" },
         mode: { type: "string" },
+        ascendancy: { type: "string" },
+        skill: { type: "string" },
+        min_level: { type: "integer" },
+        max_level: { type: "integer" },
+        include_top_builds: { type: "boolean" },
       },
     },
   },
@@ -1414,6 +1566,65 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               ),
             };
           }
+          case "poe2_pob_tree_next": {
+            const rawTreeInput = args.code_or_xml ?? args.code_or_url;
+            const resolvedTree = rawTreeInput ? await resolvePobInput(String(rawTreeInput)) : undefined;
+            const wsRaw = typeof args.weapon_set === "number" ? args.weapon_set : undefined;
+            return {
+              jsonrpc: "2.0",
+              id,
+              result: textResult(
+                planNextTreeNodes({
+                  code_or_xml: resolvedTree,
+                  max_distance: typeof args.max_distance === "number" ? args.max_distance : undefined,
+                  focus: typeof args.focus === "string" ? (args.focus as "balanced" | "dps" | "ehp" | "jewel") : undefined,
+                  weapon_set: wsRaw === 0 || wsRaw === 1 || wsRaw === 2 ? wsRaw : undefined,
+                  limit: typeof args.limit === "number" ? args.limit : undefined,
+                  dataPath: opts.dataPath,
+                }),
+                patch,
+              ),
+            };
+          }
+          case "poe2_anoint_plan": {
+            const rawAnointInput = args.code_or_xml ?? args.code_or_url;
+            const resolvedAnoint = rawAnointInput ? await resolvePobInput(String(rawAnointInput)) : undefined;
+            const out = await planAmuletAnoint({
+              ...(args as AnointPlanParams),
+              code_or_xml: resolvedAnoint,
+              league: typeof args.league === "string" ? args.league : defaultLeague,
+              dataPath: opts.dataPath,
+            });
+            return { jsonrpc: "2.0", id, result: textResult(out, patch) };
+          }
+          case "poe2_rune_compare": {
+            const rawRuneInput = args.code_or_xml ?? args.code_or_url;
+            const resolvedRune = rawRuneInput ? await resolvePobInput(String(rawRuneInput)) : undefined;
+            const out = await compareRunes({
+              ...(args as CompareRunesParams),
+              code_or_xml: resolvedRune,
+              league: typeof args.league === "string" ? args.league : defaultLeague,
+              dataPath: opts.dataPath,
+            });
+            return { jsonrpc: "2.0", id, result: textResult(out, patch) };
+          }
+          case "poe2_upgrade_efficiency": {
+            const rawSimInput = String(args.code_or_xml ?? args.code_or_url ?? "");
+            const resolvedSim = await resolvePobInput(rawSimInput);
+            const out = await simulateUpgradeEfficiency(
+              {
+                ...(args as unknown as UpgradeEfficiencyParams),
+                code_or_xml: resolvedSim,
+                league: typeof args.league === "string" ? args.league : defaultLeague,
+                dataPath: opts.dataPath,
+              },
+              {
+                defaultLeague,
+                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+              },
+            );
+            return { jsonrpc: "2.0", id, result: textResult(out, patch) };
+          }
           case "poe2_pob_compare": {
             const [resolvedA, resolvedB] = await Promise.all([
               resolvePobInput(String(args.code_a ?? "")),
@@ -1461,6 +1672,30 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           case "poe2_trade_craft_snipe": {
             const out = await findCraftSnipes(
               { ...(args as FindCraftSnipesParams), dataPath: opts.dataPath },
+              {
+                defaultLeague,
+                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+              },
+            );
+            return { jsonrpc: "2.0", id, result: textResult(out, patch) };
+          }
+          case "poe2_trade_craft_fix_snipe": {
+            const out = await findCraftFixSnipes(
+              { ...(args as FindCraftFixSnipesParams), dataPath: opts.dataPath },
+              {
+                defaultLeague,
+                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+              },
+            );
+            return { jsonrpc: "2.0", id, result: textResult(out, patch) };
+          }
+          case "poe2_bulk_craft": {
+            const out = await planBulkCraft(
+              {
+                ...(args as unknown as BulkCraftParams),
+                league: typeof args.league === "string" ? args.league : defaultLeague,
+                dataPath: opts.dataPath,
+              },
               {
                 defaultLeague,
                 userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
@@ -1648,6 +1883,12 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             const data = await fetchPoeNinjaMeta({
               league: typeof args.league === "string" ? args.league : defaultLeague,
               mode: parseLeagueMode(args.mode),
+              ascendancy: typeof args.ascendancy === "string" ? args.ascendancy : undefined,
+              skill: typeof args.skill === "string" ? args.skill : undefined,
+              min_level: typeof args.min_level === "number" ? args.min_level : undefined,
+              max_level: typeof args.max_level === "number" ? args.max_level : undefined,
+              include_top_builds: typeof args.include_top_builds === "boolean" ? args.include_top_builds : undefined,
+              dataPath: opts.dataPath,
             });
             return { jsonrpc: "2.0", id, result: textResult(data, patch) };
           }

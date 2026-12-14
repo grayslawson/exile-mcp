@@ -1,4 +1,5 @@
 import type { AffixSide, CraftPrices, ForgemarkConfig, ModPoolSpec } from "../types.js";
+import { findMatchingBloodvials, findMatchingForgemarks } from "../data/conquerors-1.0.js";
 import { findMatchingEssences, type MatchedEssenceResult } from "../data/essences-1.0.js";
 import { computeCraftOdds, findBestCatalystForTarget, type CatalystSpec } from "./odds.js";
 
@@ -137,6 +138,10 @@ export interface SspSolveOptions {
   includeEssences?: boolean;
   includeForgemarks?: boolean;
   forgemarkConfig?: ForgemarkConfig;
+  /** Socket Serle's Triumph (+1 Suffix Modifier allowed, raising max suffixes to 4). */
+  serleTriumph?: boolean;
+  /** Account for Astrid's Creativity (+1 Crafted Modifier, not socket-bound). */
+  astridCreativityEnabled?: boolean;
   /** Optional subset of target indices that have a deterministic Essence mod; defaults to all targets when includeEssences is true. */
   essenceTargetIndices?: number[];
 }
@@ -153,7 +158,8 @@ export type SspActionId =
   | "annul"
   | "essence_greater"
   | "essence_perfect"
-  | "forgemark_bloodvial"
+  | "forgemark_reforge"
+  | "bloodvial_reforge"
   | "restart";
 
 export interface SspState {
@@ -161,6 +167,7 @@ export interface SspState {
   junkP: number;
   junkS: number;
   usedEssence?: 0 | 1;
+  reforged?: 0 | 1;
 }
 
 export interface SspTransition {
@@ -168,6 +175,7 @@ export interface SspTransition {
   junkP: number;
   junkS: number;
   usedEssence?: 0 | 1;
+  reforged?: 0 | 1;
   prob: number;
 }
 
@@ -219,8 +227,18 @@ export interface SspMdpResult {
   prematureLockWarning?: string;
 }
 
-export function sspStateKey(hitMask: number, junkP: number, junkS: number, usedEssence?: 0 | 1): string {
-  return usedEssence === 1 ? `${hitMask}:${junkP}:${junkS}:ess` : `${hitMask}:${junkP}:${junkS}`;
+export function sspStateKey(
+  hitMask: number,
+  junkP: number,
+  junkS: number,
+  usedEssence?: 0 | 1,
+  reforged?: 0 | 1,
+): string {
+  const base = `${hitMask}:${junkP}:${junkS}`;
+  if (usedEssence === 1 && reforged === 1) return `${base}:ess:ref`;
+  if (usedEssence === 1) return `${base}:ess`;
+  if (reforged === 1) return `${base}:ref`;
+  return base;
 }
 
 interface DrawOutcome {
@@ -234,7 +252,15 @@ interface ActionSpec {
   action: string;
   costEx: number;
   hitProb: number;
-  transitions: Array<{ toIdx: number; hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>;
+  transitions: Array<{
+    toIdx: number;
+    hitMask: number;
+    junkP: number;
+    junkS: number;
+    usedEssence?: 0 | 1;
+    reforged?: 0 | 1;
+    prob: number;
+  }>;
 }
 
 /**
@@ -320,7 +346,7 @@ export function solveCraftSspMdp(
   if (n < 1 || n > 4) return null;
 
   const maxP = input.pool.maxPrefixes ?? 3;
-  const maxS = input.pool.maxSuffixes ?? 3;
+  const maxS = (input.pool.maxSuffixes ?? 3) + (input.serleTriumph ? 1 : 0);
   if (maxP <= 0 && maxS <= 0) return null;
 
   const { resolved: prices } = mergeCraftPrices(input.prices);
@@ -370,6 +396,11 @@ export function solveCraftSspMdp(
   const rawPreserveProb = input.forgemarkConfig?.preserveLockedProb ?? 1.0;
   const preserveLockedProb = Math.max(0, Math.min(1, Number.isFinite(rawPreserveProb) ? rawPreserveProb : 1.0));
   const minTargetsBeforeLock = Math.max(1, Math.floor(input.forgemarkConfig?.minTargetsBeforeLock ?? 2));
+  const matchingForgemarks = includeForgemarks ? findMatchingForgemarks(input.pool.itemClass, input.ilvl) : [];
+  const chosenForgemark = matchingForgemarks[0] ?? null;
+  const matchingBloodvials =
+    includeForgemarks && input.ilvl >= 65 ? findMatchingBloodvials(input.pool.itemClass, input.ilvl) : [];
+  const chosenBloodvial = matchingBloodvials[0] ?? null;
 
   // Resolve each target to a distinct mod group and side.
   const targetGroups: string[] = [];
@@ -431,12 +462,23 @@ export function solveCraftSspMdp(
     if (hitP > maxP || hitS > maxS) continue;
     for (let junkP = 0; junkP <= maxP - hitP; junkP++) {
       for (let junkS = 0; junkS <= maxS - hitS; junkS++) {
-        const maxEss = hasAnyEssence && !(hitMask === 0 && junkP === 0 && junkS === 0) ? 1 : 0;
+        const isEmptyState = hitMask === 0 && junkP === 0 && junkS === 0;
+        const maxEss = hasAnyEssence && !isEmptyState ? 1 : 0;
+        const maxRef = includeForgemarks && !isEmptyState ? 1 : 0;
         for (let ue = 0; ue <= maxEss; ue++) {
-          const usedEss = ue as 0 | 1;
-          const idx = states.length;
-          states.push(usedEss === 1 ? { hitMask, junkP, junkS, usedEssence: 1 } : { hitMask, junkP, junkS });
-          stateIndex.set(sspStateKey(hitMask, junkP, junkS, usedEss), idx);
+          for (let rf = 0; rf <= maxRef; rf++) {
+            const usedEss = ue as 0 | 1;
+            const reforged = rf as 0 | 1;
+            const idx = states.length;
+            states.push({
+              hitMask,
+              junkP,
+              junkS,
+              ...(usedEss === 1 ? { usedEssence: 1 } : {}),
+              ...(reforged === 1 ? { reforged: 1 } : {}),
+            });
+            stateIndex.set(sspStateKey(hitMask, junkP, junkS, usedEss, reforged), idx);
+          }
         }
       }
     }
@@ -652,17 +694,25 @@ export function solveCraftSspMdp(
     return { hitMask, junkP, junkS: junkS + 1 };
   };
 
-  const toTransitionArray = (
-    map: Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>,
-  ) => {
+  type TransitionAcc = {
+    hitMask: number;
+    junkP: number;
+    junkS: number;
+    usedEssence?: 0 | 1;
+    reforged?: 0 | 1;
+    prob: number;
+  };
+
+  const toTransitionArray = (map: Map<string, TransitionAcc>) => {
     const out: ActionSpec["transitions"] = [];
     for (const v of map.values()) {
       if (v.prob <= 1e-15) continue;
       const isEmpty = v.hitMask === 0 && v.junkP === 0 && v.junkS === 0;
       const ue: 0 | 1 = v.hitMask === goalMask || isEmpty ? 0 : (v.usedEssence ?? 0);
-      const toIdx = v.hitMask === goalMask ? -1 : stateIndex.get(sspStateKey(v.hitMask, v.junkP, v.junkS, ue));
+      const rf: 0 | 1 = v.hitMask === goalMask || isEmpty ? 0 : (v.reforged ?? 0);
+      const toIdx = v.hitMask === goalMask ? -1 : stateIndex.get(sspStateKey(v.hitMask, v.junkP, v.junkS, ue, rf));
       if (v.hitMask !== goalMask && toIdx == null) {
-        throw new Error(`Missing SSP state ${sspStateKey(v.hitMask, v.junkP, v.junkS, ue)}`);
+        throw new Error(`Missing SSP state ${sspStateKey(v.hitMask, v.junkP, v.junkS, ue, rf)}`);
       }
       out.push({
         toIdx: toIdx ?? -1,
@@ -670,6 +720,7 @@ export function solveCraftSspMdp(
         junkP: v.junkP,
         junkS: v.junkS,
         ...(ue === 1 ? { usedEssence: 1 } : {}),
+        ...(rf === 1 ? { reforged: 1 } : {}),
         prob: v.prob,
       });
     }
@@ -677,19 +728,30 @@ export function solveCraftSspMdp(
   };
 
   const addTransition = (
-    map: Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>,
+    map: Map<string, TransitionAcc>,
     hitMask: number,
     junkP: number,
     junkS: number,
     prob: number,
     usedEssence: 0 | 1 = 0,
+    reforged: 0 | 1 = 0,
   ) => {
     const isEmpty = hitMask === 0 && junkP === 0 && junkS === 0;
     const ue: 0 | 1 = hitMask === goalMask || isEmpty ? 0 : usedEssence;
-    const k = sspStateKey(hitMask, junkP, junkS, ue);
+    const rf: 0 | 1 = hitMask === goalMask || isEmpty ? 0 : reforged;
+    const k = sspStateKey(hitMask, junkP, junkS, ue, rf);
     const prev = map.get(k);
     if (prev) prev.prob += prob;
-    else map.set(k, { hitMask, junkP, junkS, ...(ue === 1 ? { usedEssence: 1 } : {}), prob });
+    else {
+      map.set(k, {
+        hitMask,
+        junkP,
+        junkS,
+        ...(ue === 1 ? { usedEssence: 1 } : {}),
+        ...(rf === 1 ? { reforged: 1 } : {}),
+        prob,
+      });
+    }
   };
 
   // Precompute candidate actions for every non-terminal state.
@@ -698,6 +760,7 @@ export function solveCraftSspMdp(
     const st = states[i]!;
     const { hitMask, junkP, junkS } = st;
     const curUsedEss: 0 | 1 = st.usedEssence === 1 ? 1 : 0;
+    const curReforged: 0 | 1 = st.reforged === 1 ? 1 : 0;
     const { hitP, hitS } = hitCountsForMask(hitMask);
     const openP = maxP - hitP - junkP;
     const openS = maxS - hitS - junkS;
@@ -728,10 +791,10 @@ export function solveCraftSspMdp(
       const hitProb = outcomes.filter((o) => o.kind >= 0).reduce((s, o) => s + o.prob, 0);
       const allowJunkPad = curUsedEss === 0 && hasUnmetRareEssence && lever === "exalt" && !omen && !catalyst;
       if (hitProb <= 0 && !allowJunkPad) return;
-      const map = new Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>();
+      const map = new Map<string, TransitionAcc>();
       for (const o of outcomes) {
         const next = applyOutcome(hitMask, junkP, junkS, o.kind);
-        addTransition(map, next.hitMask, next.junkP, next.junkS, o.prob, curUsedEss);
+        addTransition(map, next.hitMask, next.junkP, next.junkS, o.prob, curUsedEss, curReforged);
       }
       if (map.size === 0) return;
       actions.push({ actionId, action, costEx, hitProb, transitions: toTransitionArray(map) });
@@ -845,12 +908,12 @@ export function solveCraftSspMdp(
       for (const variant of greaterExaltVariants) {
         const firstOutcomes = getSingleDraw(hitMask, openP, openS, variant.lever, null);
         if (firstOutcomes.length === 0) continue;
-        const map = new Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>();
+        const map = new Map<string, TransitionAcc>();
         let hitProb = 0;
         for (const o1 of firstOutcomes) {
           const s1 = applyOutcome(hitMask, junkP, junkS, o1.kind);
           if (s1.hitMask === goalMask) {
-            addTransition(map, s1.hitMask, s1.junkP, s1.junkS, o1.prob, curUsedEss);
+            addTransition(map, s1.hitMask, s1.junkP, s1.junkS, o1.prob, curUsedEss, curReforged);
             hitProb += o1.prob;
             continue;
           }
@@ -859,14 +922,14 @@ export function solveCraftSspMdp(
           const os1 = maxS - c1.hitS - s1.junkS;
           const secondOutcomes = getSingleDraw(s1.hitMask, op1, os1, variant.lever, null);
           if (secondOutcomes.length === 0) {
-            addTransition(map, s1.hitMask, s1.junkP, s1.junkS, o1.prob, curUsedEss);
+            addTransition(map, s1.hitMask, s1.junkP, s1.junkS, o1.prob, curUsedEss, curReforged);
             if (s1.hitMask !== hitMask) hitProb += o1.prob;
             continue;
           }
           for (const o2 of secondOutcomes) {
             const s2 = applyOutcome(s1.hitMask, s1.junkP, s1.junkS, o2.kind);
             const p = o1.prob * o2.prob;
-            addTransition(map, s2.hitMask, s2.junkP, s2.junkS, p, curUsedEss);
+            addTransition(map, s2.hitMask, s2.junkP, s2.junkS, p, curUsedEss, curReforged);
             if (s2.hitMask !== hitMask) hitProb += p;
           }
         }
@@ -897,7 +960,7 @@ export function solveCraftSspMdp(
         { lever: "chaos_perfect", label: "Omen of Whittling + Perfect Chaos Orb (lvl >= 50)", orbCost: prices.perfectChaosEx },
       ];
       for (const wv of whittleVariants) {
-        const map = new Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>();
+        const map = new Map<string, TransitionAcc>();
         let hitProb = 0;
 
         if (junkP > 0) {
@@ -906,7 +969,7 @@ export function solveCraftSspMdp(
           for (const o of outcomes) {
             const next = applyOutcome(hitMask, junkP - 1, junkS, o.kind);
             const p = w * o.prob;
-            addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss);
+            addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss, curReforged);
             if (o.kind >= 0) hitProb += p;
           }
         }
@@ -916,7 +979,7 @@ export function solveCraftSspMdp(
           for (const o of outcomes) {
             const next = applyOutcome(hitMask, junkP, junkS - 1, o.kind);
             const p = w * o.prob;
-            addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss);
+            addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss, curReforged);
             if (o.kind >= 0) hitProb += p;
           }
         }
@@ -934,11 +997,11 @@ export function solveCraftSspMdp(
 
       // Orb of Annulment (removes random mod) + Sinistral/Dextral Annulment (side-targeted!)
       if (totalMods > 0) {
-        const annulMap = new Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>();
-        if (junkP > 0) addTransition(annulMap, hitMask, junkP - 1, junkS, junkP / totalMods, curUsedEss);
-        if (junkS > 0) addTransition(annulMap, hitMask, junkP, junkS - 1, junkS / totalMods, curUsedEss);
+        const annulMap = new Map<string, TransitionAcc>();
+        if (junkP > 0) addTransition(annulMap, hitMask, junkP - 1, junkS, junkP / totalMods, curUsedEss, curReforged);
+        if (junkS > 0) addTransition(annulMap, hitMask, junkP, junkS - 1, junkS / totalMods, curUsedEss, curReforged);
         for (const k of hitBits) {
-          addTransition(annulMap, hitMask & ~(1 << k), junkP, junkS, 1 / totalMods, curUsedEss);
+          addTransition(annulMap, hitMask & ~(1 << k), junkP, junkS, 1 / totalMods, curUsedEss, curReforged);
         }
         actions.push({
           actionId: "annul",
@@ -951,11 +1014,11 @@ export function solveCraftSspMdp(
         // Omen of Sinistral Annulment (removes a prefix only — zero risk to suffix hits!)
         const prefixMods = hitP + junkP;
         if (junkP > 0 && prefixMods > 0 && hitS > 0) {
-          const sinAnnulMap = new Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>();
-          addTransition(sinAnnulMap, hitMask, junkP - 1, junkS, junkP / prefixMods, curUsedEss);
+          const sinAnnulMap = new Map<string, TransitionAcc>();
+          addTransition(sinAnnulMap, hitMask, junkP - 1, junkS, junkP / prefixMods, curUsedEss, curReforged);
           for (const k of hitBits) {
             if (targetSides[k] === "prefix") {
-              addTransition(sinAnnulMap, hitMask & ~(1 << k), junkP, junkS, 1 / prefixMods, curUsedEss);
+              addTransition(sinAnnulMap, hitMask & ~(1 << k), junkP, junkS, 1 / prefixMods, curUsedEss, curReforged);
             }
           }
           actions.push({
@@ -970,11 +1033,11 @@ export function solveCraftSspMdp(
         // Omen of Dextral Annulment (removes a suffix only — zero risk to prefix hits!)
         const suffixMods = hitS + junkS;
         if (junkS > 0 && suffixMods > 0 && hitP > 0) {
-          const dexAnnulMap = new Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>();
-          addTransition(dexAnnulMap, hitMask, junkP, junkS - 1, junkS / suffixMods, curUsedEss);
+          const dexAnnulMap = new Map<string, TransitionAcc>();
+          addTransition(dexAnnulMap, hitMask, junkP, junkS - 1, junkS / suffixMods, curUsedEss, curReforged);
           for (const k of hitBits) {
             if (targetSides[k] === "suffix") {
-              addTransition(dexAnnulMap, hitMask & ~(1 << k), junkP, junkS, 1 / suffixMods, curUsedEss);
+              addTransition(dexAnnulMap, hitMask & ~(1 << k), junkP, junkS, 1 / suffixMods, curUsedEss, curReforged);
             }
           }
           actions.push({
@@ -1003,12 +1066,12 @@ export function solveCraftSspMdp(
           const remOpenP = maxP - (sideK === "prefix" ? 1 : 0);
           const remOpenS = maxS - (sideK === "suffix" ? 1 : 0);
           const remTotal = remOpenP + remOpenS;
-          const essMap = new Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>();
+          const essMap = new Map<string, TransitionAcc>();
           if (remTotal <= 0) {
-            addTransition(essMap, nextMask, 0, 0, 1, 1);
+            addTransition(essMap, nextMask, 0, 0, 1, 1, curReforged);
           } else {
-            if (remOpenP > 0) addTransition(essMap, nextMask, 1, 0, remOpenP / remTotal, 1);
-            if (remOpenS > 0) addTransition(essMap, nextMask, 0, 1, remOpenS / remTotal, 1);
+            if (remOpenP > 0) addTransition(essMap, nextMask, 1, 0, remOpenP / remTotal, 1, curReforged);
+            if (remOpenS > 0) addTransition(essMap, nextMask, 0, 1, remOpenS / remTotal, 1, curReforged);
           }
           actions.push({
             actionId: "essence_greater",
@@ -1032,15 +1095,15 @@ export function solveCraftSspMdp(
               : openS > 0 || (hitP === 0 && junkP === 0));
 
           if (canPlaceUnomened) {
-            const perfMap = new Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>();
+            const perfMap = new Map<string, TransitionAcc>();
             if (junkP > 0) {
-              addTransition(perfMap, hitMask | (1 << k), junkP - 1, junkS, junkP / totalMods, 1);
+              addTransition(perfMap, hitMask | (1 << k), junkP - 1, junkS, junkP / totalMods, 1, curReforged);
             }
             if (junkS > 0) {
-              addTransition(perfMap, hitMask | (1 << k), junkP, junkS - 1, junkS / totalMods, 1);
+              addTransition(perfMap, hitMask | (1 << k), junkP, junkS - 1, junkS / totalMods, 1, curReforged);
             }
             for (const b of hitBits) {
-              addTransition(perfMap, (hitMask & ~(1 << b)) | (1 << k), junkP, junkS, 1 / totalMods, 1);
+              addTransition(perfMap, (hitMask & ~(1 << b)) | (1 << k), junkP, junkS, 1 / totalMods, 1, curReforged);
             }
             actions.push({
               actionId: "essence_perfect",
@@ -1054,11 +1117,11 @@ export function solveCraftSspMdp(
           // Omen of Sinistral Crystallisation (removes a prefix only)
           const prefixModsCount = hitP + junkP;
           if (junkP > 0 && prefixModsCount > 0 && (essSide !== "suffix" || openS > 0)) {
-            const sinMap = new Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>();
-            addTransition(sinMap, hitMask | (1 << k), junkP - 1, junkS, junkP / prefixModsCount, 1);
+            const sinMap = new Map<string, TransitionAcc>();
+            addTransition(sinMap, hitMask | (1 << k), junkP - 1, junkS, junkP / prefixModsCount, 1, curReforged);
             for (const b of hitBits) {
               if (targetSides[b] === "prefix") {
-                addTransition(sinMap, (hitMask & ~(1 << b)) | (1 << k), junkP, junkS, 1 / prefixModsCount, 1);
+                addTransition(sinMap, (hitMask & ~(1 << b)) | (1 << k), junkP, junkS, 1 / prefixModsCount, 1, curReforged);
               }
             }
             actions.push({
@@ -1073,11 +1136,11 @@ export function solveCraftSspMdp(
           // Omen of Dextral Crystallisation (removes a suffix only)
           const suffixModsCount = hitS + junkS;
           if (junkS > 0 && suffixModsCount > 0 && (essSide !== "prefix" || openP > 0)) {
-            const dexMap = new Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>();
-            addTransition(dexMap, hitMask | (1 << k), junkP, junkS - 1, junkS / suffixModsCount, 1);
+            const dexMap = new Map<string, TransitionAcc>();
+            addTransition(dexMap, hitMask | (1 << k), junkP, junkS - 1, junkS / suffixModsCount, 1, curReforged);
             for (const b of hitBits) {
               if (targetSides[b] === "suffix") {
-                addTransition(dexMap, (hitMask & ~(1 << b)) | (1 << k), junkP, junkS, 1 / suffixModsCount, 1);
+                addTransition(dexMap, (hitMask & ~(1 << b)) | (1 << k), junkP, junkS, 1 / suffixModsCount, 1, curReforged);
               }
             }
             actions.push({
@@ -1092,26 +1155,123 @@ export function solveCraftSspMdp(
       }
     }
 
-    // Conquerors 1.0 Treasury Reforging (provisional pre-launch placeholders: Forgemark + Bloodvial)
-    if (includeForgemarks && hitBits.length >= 1 && totalJunk > 0) {
-      const fmMap = new Map<string, { hitMask: number; junkP: number; junkS: number; usedEssence?: 0 | 1; prob: number }>();
-      if (preserveLockedProb > 1e-12) {
-        addTransition(fmMap, hitMask, 0, 0, preserveLockedProb, curUsedEss);
-      }
-      const failProb = 1 - preserveLockedProb;
-      if (failProb > 1e-12) {
-        const perHitFail = failProb / hitBits.length;
-        for (const b of hitBits) {
-          addTransition(fmMap, hitMask & ~(1 << b), 0, 0, perHitFail, curUsedEss);
+    // Conquerors 1.0 Varric's Reforging Bench: 1-time Reforge (reforged: 0 -> 1)
+    // Replaces junk prefixes/suffixes with fresh rolls at the Forgemark's minModLevel (or Bloodvial suffix-only at minModLevel 65).
+    if (includeForgemarks && curReforged === 0 && totalJunk > 0) {
+      if (hitBits.length >= 1) {
+        const fmLever =
+          chosenForgemark?.name ??
+          (input.ilvl >= 50 ? "forgemark_perfect" : input.ilvl >= 35 ? "forgemark_greater" : "forgemark_standard");
+        const fmLabel = chosenForgemark?.name ?? (input.ilvl >= 50 ? "Perfect Forgemark" : input.ilvl >= 35 ? "Greater Forgemark" : "Standard Forgemark");
+
+        let dist = new Map<string, { hitMask: number; junkP: number; junkS: number; prob: number }>();
+        const pushDist = (
+          m: Map<string, { hitMask: number; junkP: number; junkS: number; prob: number }>,
+          hm: number,
+          jp: number,
+          js: number,
+          prob: number,
+        ) => {
+          if (prob <= 1e-15) return;
+          const k = `${hm}:${jp}:${js}`;
+          const prev = m.get(k);
+          if (prev) prev.prob += prob;
+          else m.set(k, { hitMask: hm, junkP: jp, junkS: js, prob });
+        };
+
+        if (preserveLockedProb > 1e-12) {
+          pushDist(dist, hitMask, 0, 0, preserveLockedProb);
+        }
+        const failProb = 1 - preserveLockedProb;
+        if (failProb > 1e-12) {
+          const perHitFail = failProb / hitBits.length;
+          for (const b of hitBits) {
+            pushDist(dist, hitMask & ~(1 << b), 0, 0, perHitFail);
+          }
+        }
+
+        for (let pIdx = 0; pIdx < junkP; pIdx++) {
+          const nextDist = new Map<string, { hitMask: number; junkP: number; junkS: number; prob: number }>();
+          for (const curSt of dist.values()) {
+            if (curSt.hitMask === goalMask) {
+              pushDist(nextDist, curSt.hitMask, curSt.junkP, curSt.junkS, curSt.prob);
+              continue;
+            }
+            const outcomes = getSingleDraw(curSt.hitMask, 1, 0, fmLever, null);
+            if (outcomes.length === 0) {
+              pushDist(nextDist, curSt.hitMask, curSt.junkP + 1, curSt.junkS, curSt.prob);
+              continue;
+            }
+            for (const o of outcomes) {
+              const step = applyOutcome(curSt.hitMask, curSt.junkP, curSt.junkS, o.kind);
+              pushDist(nextDist, step.hitMask, step.junkP, step.junkS, curSt.prob * o.prob);
+            }
+          }
+          dist = nextDist;
+        }
+
+        for (let sIdx = 0; sIdx < junkS; sIdx++) {
+          const nextDist = new Map<string, { hitMask: number; junkP: number; junkS: number; prob: number }>();
+          for (const curSt of dist.values()) {
+            if (curSt.hitMask === goalMask) {
+              pushDist(nextDist, curSt.hitMask, curSt.junkP, curSt.junkS, curSt.prob);
+              continue;
+            }
+            const outcomes = getSingleDraw(curSt.hitMask, 0, 1, fmLever, null);
+            if (outcomes.length === 0) {
+              pushDist(nextDist, curSt.hitMask, curSt.junkP, curSt.junkS + 1, curSt.prob);
+              continue;
+            }
+            for (const o of outcomes) {
+              const step = applyOutcome(curSt.hitMask, curSt.junkP, curSt.junkS, o.kind);
+              pushDist(nextDist, step.hitMask, step.junkP, step.junkS, curSt.prob * o.prob);
+            }
+          }
+          dist = nextDist;
+        }
+
+        const fmMap = new Map<string, TransitionAcc>();
+        let gainedHitProb = 0;
+        for (const finalSt of dist.values()) {
+          addTransition(fmMap, finalSt.hitMask, finalSt.junkP, finalSt.junkS, finalSt.prob, curUsedEss, 1);
+          if ((finalSt.hitMask & ~hitMask) !== 0) {
+            gainedHitProb += finalSt.prob;
+          }
+        }
+        if (fmMap.size > 0) {
+          actions.push({
+            actionId: "forgemark_reforge",
+            action: `${fmLabel} Reforge at Varric's Reforging Bench (1-time reforge; replaces ${totalJunk} junk mod(s) with Fractured mod(s))`,
+            costEx: prices.forgemarkEx,
+            hitProb: gainedHitProb,
+            transitions: toTransitionArray(fmMap),
+          });
         }
       }
-      actions.push({
-        actionId: "forgemark_bloodvial",
-        action: "Forgemark + Bloodvial [provisional Conquerors Reforging placeholder] (lock hits, strip junk)",
-        costEx: prices.forgemarkEx + prices.bloodvialEx,
-        hitProb: preserveLockedProb,
-        transitions: toTransitionArray(fmMap),
-      });
+
+      if (input.ilvl >= 65 && junkS > 0 && hasUnmetSuffix) {
+        const bvLever = chosenBloodvial?.name ?? "bloodvial";
+        const bvLabel = chosenBloodvial?.name ?? "Bloodvial";
+        const outcomes = getSingleDraw(hitMask, 0, 1, bvLever, null);
+        if (outcomes.length > 0) {
+          const bvMap = new Map<string, TransitionAcc>();
+          let bvHitProb = 0;
+          for (const o of outcomes) {
+            const next = applyOutcome(hitMask, junkP, junkS - 1, o.kind);
+            addTransition(bvMap, next.hitMask, next.junkP, next.junkS, o.prob, curUsedEss, 1);
+            if (o.kind >= 0) bvHitProb += o.prob;
+          }
+          if (bvHitProb > 0) {
+            actions.push({
+              actionId: "bloodvial_reforge",
+              action: `${bvLabel} (suffix-only, minModLevel 65, max 1 per item; replaces junk suffix)`,
+              costEx: prices.bloodvialEx,
+              hitProb: bvHitProb,
+              transitions: toTransitionArray(bvMap),
+            });
+          }
+        }
+      }
     }
 
     // Restart on fresh base (available for every state != (0, 0, 0))
@@ -1157,7 +1317,8 @@ export function solveCraftSspMdp(
         act.actionId === "annul" ||
         act.actionId === "whittling_chaos" ||
         act.actionId === "essence_perfect" ||
-        act.actionId === "forgemark_bloodvial"
+        act.actionId === "forgemark_reforge" ||
+        act.actionId === "bloodvial_reforge"
       ) {
         continue;
       }
@@ -1320,11 +1481,11 @@ export function solveCraftSspMdp(
 
     const hitCount = popcount(st.hitMask);
     const entryPrematureLockWarning =
-      chosen.actionId === "forgemark_bloodvial" && hitCount < minTargetsBeforeLock
-        ? `Premature lock warning: locking ${hitCount} target(s) below recommended minimum (${minTargetsBeforeLock}) before Forgemark + Bloodvial (provisional Conquerors Reforging placeholder).`
+      chosen.actionId === "forgemark_reforge" && hitCount < minTargetsBeforeLock
+        ? `Premature lock warning: reforging with only ${hitCount} target(s) below recommended minimum (${minTargetsBeforeLock}) uses the item's single Varric's Reforging Bench slot early.`
         : undefined;
 
-    policy[sspStateKey(st.hitMask, st.junkP, st.junkS, st.usedEssence)] = {
+    policy[sspStateKey(st.hitMask, st.junkP, st.junkS, st.usedEssence, st.reforged)] = {
       state: st,
       actionId: chosen.actionId,
       action: chosen.action,
@@ -1338,6 +1499,7 @@ export function solveCraftSspMdp(
         junkP: t.junkP,
         junkS: t.junkS,
         ...(t.usedEssence === 1 ? { usedEssence: 1 } : {}),
+        ...(t.reforged === 1 ? { reforged: 1 } : {}),
         prob: t.prob,
       })),
       ...(entryPrematureLockWarning ? { prematureLockWarning: entryPrematureLockWarning } : {}),
@@ -1350,7 +1512,7 @@ export function solveCraftSspMdp(
   const visitedPrincipal = new Set<string>();
   const maxPrincipalSteps = n + 6;
   for (let stepNum = 1; stepNum <= maxPrincipalSteps && cur.hitMask !== goalMask; stepNum++) {
-    const curKey = sspStateKey(cur.hitMask, cur.junkP, cur.junkS, cur.usedEssence);
+    const curKey = sspStateKey(cur.hitMask, cur.junkP, cur.junkS, cur.usedEssence, cur.reforged);
     if (visitedPrincipal.has(curKey)) break;
     visitedPrincipal.add(curKey);
 
@@ -1360,7 +1522,7 @@ export function solveCraftSspMdp(
     const destRemainingEv = (tr: SspTransition): number =>
       tr.hitMask === goalMask
         ? 0
-        : (policy[sspStateKey(tr.hitMask, tr.junkP, tr.junkS, tr.usedEssence)]?.expectedRemainingEx ?? Infinity);
+        : (policy[sspStateKey(tr.hitMask, tr.junkP, tr.junkS, tr.usedEssence, tr.reforged)]?.expectedRemainingEx ?? Infinity);
 
     let hitTransitions = entry.transitions
       .filter((tr) => (tr.hitMask & cur.hitMask) === cur.hitMask && (tr.hitMask & ~cur.hitMask) !== 0)
@@ -1417,8 +1579,11 @@ export function solveCraftSspMdp(
         junkP: bestMiss.junkP,
         junkS: bestMiss.junkS,
         ...(bestMiss.usedEssence === 1 ? { usedEssence: 1 } : {}),
+        ...(bestMiss.reforged === 1 ? { reforged: 1 } : {}),
       };
-      const missPolicy = policy[sspStateKey(bestMiss.hitMask, bestMiss.junkP, bestMiss.junkS, bestMiss.usedEssence)];
+      const missPolicy = policy[
+        sspStateKey(bestMiss.hitMask, bestMiss.junkP, bestMiss.junkS, bestMiss.usedEssence, bestMiss.reforged)
+      ];
       if (missPolicy) {
         if (missPolicy.shouldRestart) {
           onMissAction = Number.isFinite(missPolicy.bestContinueEx)
@@ -1435,10 +1600,15 @@ export function solveCraftSspMdp(
       junkP: bestHit.junkP,
       junkS: bestHit.junkS,
       ...(bestHit.usedEssence === 1 ? { usedEssence: 1 } : {}),
+      ...(bestHit.reforged === 1 ? { reforged: 1 } : {}),
     };
     const stepAction = isSetupStep
       ? `${entry.action} (pad mod for Crystallisation)`
-      : isCleanupStep || entry.actionId === "essence_greater" || entry.actionId === "essence_perfect"
+      : isCleanupStep ||
+          entry.actionId === "essence_greater" ||
+          entry.actionId === "essence_perfect" ||
+          entry.actionId === "forgemark_reforge" ||
+          entry.actionId === "bloodvial_reforge"
         ? entry.action
         : `${entry.action} for "${targetLabels.join(" + ")}"`;
 
@@ -1482,7 +1652,7 @@ export function solveCraftSspMdp(
     }
     for (const tr of entry.transitions) {
       if (tr.hitMask === goalMask || tr.prob <= 1e-12) continue;
-      const nextKey = sspStateKey(tr.hitMask, tr.junkP, tr.junkS, tr.usedEssence);
+      const nextKey = sspStateKey(tr.hitMask, tr.junkP, tr.junkS, tr.usedEssence, tr.reforged);
       if (!bfsVisited.has(nextKey)) {
         bfsVisited.add(nextKey);
         bfsQueue.push(nextKey);
@@ -1490,11 +1660,28 @@ export function solveCraftSspMdp(
     }
   }
 
+  if (input.serleTriumph) {
+    mechanicsSet.add("serle_triumph");
+  }
+  if (input.astridCreativityEnabled) {
+    mechanicsSet.add("astrid_creativity");
+  }
+
   const mechanicsUsed = [...mechanicsSet];
   const provisionalNotes: string[] = [];
   if (includeForgemarks) {
     provisionalNotes.push(
-      `Provisional pre-launch placeholder: Conquerors 1.0 Forgemark + Bloodvial labels, costs, and lock probabilities (preserveLockedProb=${preserveLockedProb.toFixed(2)}) model the Conquerors of Wraeclast Reforging treasury mechanic (which replaces unwanted modifiers with locked random fractured modifiers); official 1.0.0 patch notes do not confirm those exact item names or drop/hit rates yet (pending Dec 11 patch-day game-data confirmation).`,
+      `Conquerors 1.0 Varric's Reforging Bench: 1-time Reforge per item using Forgemarks (replacement mods become Fractured; Desecrated mods cannot be fractured) and suffix-only Bloodvials (minModLevel 65, max 1 per item); market currency prices remain provisional (preserveLockedProb=${preserveLockedProb.toFixed(2)}).`,
+    );
+  }
+  if (input.serleTriumph) {
+    provisionalNotes.push(
+      "Serle's Triumph active: socket-bound rune raises max suffixes to 4 (+1 Suffix Modifier allowed).",
+    );
+  }
+  if (input.astridCreativityEnabled) {
+    provisionalNotes.push(
+      "Astrid's Creativity enabled: not socket-bound — allows a 2nd crafted modifier and can be overwritten with a combat rune afterward.",
     );
   }
   if (prematureLockWarning) {

@@ -1,3 +1,4 @@
+import { POE2_RUNES_AND_CORES } from "../pob/runes.js";
 import {
   buildTrade2SearchUrl,
   registerTrade2AllocateStats,
@@ -8,7 +9,7 @@ import {
   type Trade2SortOption,
 } from "./url.js";
 
-const DEFAULT_TRADE2_USER_AGENT = "exile-mcp/0.1.0-alpha.15 (+https://github.com/grayslawson/exile-mcp)";
+const DEFAULT_TRADE2_USER_AGENT = "exile-mcp/0.1.0-alpha.16 (+https://github.com/grayslawson/exile-mcp)";
 const TRADE2_API_BASE = "https://www.pathofexile.com/api/trade2";
 const TRADE2_WEB_BASE = "https://www.pathofexile.com/trade2/search/poe2";
 const FETCH_TIMEOUT_MS = 15_000;
@@ -54,14 +55,24 @@ export interface Trade2SearchItem {
   dps: number | null;
   pdps: number | null;
   edps: number | null;
+  aps?: number | null;
+  cold_dps?: number;
+  lightning_dps?: number;
+  fire_dps?: number;
+  chaos_dps?: number;
   q20_pdps?: number;
   q20_dps?: number;
+  clean_q20_pdps?: number;
+  clean_q20_dps?: number;
   es: number | null;
   evasion: number | null;
   armour: number | null;
   ward?: number | null;
   spirit?: number | null;
   sockets: number;
+  freeSockets?: number;
+  lockedSockets?: number;
+  lockedRuneNames?: string[];
   quality: number;
   corrupted: boolean;
   sanctified?: boolean;
@@ -71,8 +82,10 @@ export interface Trade2SearchItem {
   implicits: string[];
   fracturedMods: string[];
   explicitMods: string[];
+  craftedMods?: string[];
   desecratedMods: string[];
   runeMods?: string[];
+  socketedRunes?: string[];
   indexed: string | null;
   account: string | null;
   weighted_score?: number;
@@ -381,6 +394,91 @@ function readPropNumber(
   return null;
 }
 
+function parseRangeAverage(raw: unknown): number | null {
+  if (typeof raw !== "string") return null;
+  const rangeM = raw.match(/(-?\d+(?:\.\d+)?)\s*[-–]\s*(-?\d+(?:\.\d+)?)/);
+  if (rangeM) {
+    const a = Number(rangeM[1]);
+    const b = Number(rangeM[2]);
+    if (Number.isFinite(a) && Number.isFinite(b)) return (a + b) / 2;
+  }
+  return parseFirstNumber(raw);
+}
+
+function parseElementalAndChaosDps(
+  properties: unknown,
+  extended: Record<string, unknown>,
+  aps: number | null,
+): { fire_dps?: number; cold_dps?: number; lightning_dps?: number; chaos_dps?: number } {
+  let fireAvg = 0;
+  let coldAvg = 0;
+  let lightningAvg = 0;
+  let chaosAvg = 0;
+
+  if (Array.isArray(properties)) {
+    for (const entry of properties) {
+      if (!entry || typeof entry !== "object") continue;
+      const p = entry as RawPropOrReq;
+      const cleanName = typeof p.name === "string" ? cleanTrade2Markup(p.name) : "";
+      const values = Array.isArray(p.values) ? p.values : [];
+      if (/^Elemental Damage$/i.test(cleanName)) {
+        for (const tuple of values) {
+          if (!Array.isArray(tuple)) continue;
+          const avg = parseRangeAverage(tuple[0]);
+          const dmgKind = Number(tuple[1]);
+          if (avg === null) continue;
+          if (dmgKind === 4) fireAvg += avg;
+          else if (dmgKind === 5) coldAvg += avg;
+          else if (dmgKind === 6) lightningAvg += avg;
+        }
+      } else if (/^Fire Damage$/i.test(cleanName)) {
+        const avg = parseRangeAverage(Array.isArray(values[0]) ? values[0][0] : values[0]);
+        if (avg !== null) fireAvg += avg;
+      } else if (/^Cold Damage$/i.test(cleanName)) {
+        const avg = parseRangeAverage(Array.isArray(values[0]) ? values[0][0] : values[0]);
+        if (avg !== null) coldAvg += avg;
+      } else if (/^Lightning Damage$/i.test(cleanName)) {
+        const avg = parseRangeAverage(Array.isArray(values[0]) ? values[0][0] : values[0]);
+        if (avg !== null) lightningAvg += avg;
+      } else if (/^Chaos Damage$/i.test(cleanName)) {
+        const avg = parseRangeAverage(Array.isArray(values[0]) ? values[0][0] : values[0]);
+        if (avg !== null) chaosAvg += avg;
+      }
+    }
+  }
+
+  const effectiveAps = aps && aps > 0 ? aps : null;
+  const round1 = (v: number) => Math.round(v * 10) / 10;
+  const fire_dps = finiteOrNull(extended.fdps) ?? (effectiveAps && fireAvg > 0 ? round1(fireAvg * effectiveAps) : undefined);
+  const cold_dps = finiteOrNull(extended.cdps) ?? (effectiveAps && coldAvg > 0 ? round1(coldAvg * effectiveAps) : undefined);
+  const lightning_dps = finiteOrNull(extended.ldps) ?? (effectiveAps && lightningAvg > 0 ? round1(lightningAvg * effectiveAps) : undefined);
+  const chaos_dps = finiteOrNull(extended.chaos_dps) ?? (effectiveAps && chaosAvg > 0 ? round1(chaosAvg * effectiveAps) : undefined);
+
+  return {
+    ...(fire_dps !== undefined && fire_dps !== null ? { fire_dps } : {}),
+    ...(cold_dps !== undefined && cold_dps !== null ? { cold_dps } : {}),
+    ...(lightning_dps !== undefined && lightning_dps !== null ? { lightning_dps } : {}),
+    ...(chaos_dps !== undefined && chaos_dps !== null ? { chaos_dps } : {}),
+  };
+}
+
+const SOCKET_BOUND_RUNE_NAMES = new Set<string>([
+  ...POE2_RUNES_AND_CORES.filter((r) => r.socketBound).map((r) => r.name.toLowerCase()),
+  "serle's triumph",
+  "cadigan's epiphany",
+  "legacy of serle's grit",
+  "legacy of lifesprig rune",
+  "legacy of eyes of the runefather",
+  "aldur's legacy",
+]);
+
+const IRON_RUNE_PHYS_PCT: Readonly<Record<string, number>> = {
+  "lesser iron rune": 14,
+  "iron rune": 16,
+  "greater iron rune": 18,
+  "perfect iron rune": 20,
+};
+
 function finiteOrNull(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
@@ -419,8 +517,10 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
   const implicits: string[] = [];
   const fracturedMods: string[] = [];
   const explicitMods: string[] = [];
+  const craftedMods: string[] = [];
   const desecratedMods: string[] = [];
   const runeMods: string[] = [];
+  const socketedRunes: string[] = [];
 
   for (const m of extractModArray(item.enchantMods)) {
     pushUnique(enchantMods, m.text);
@@ -434,8 +534,27 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
   for (const m of extractModArray(item.desecratedMods)) {
     pushUnique(desecratedMods, m.text);
   }
+  for (const m of extractModArray(item.craftedMods)) {
+    pushUnique(craftedMods, m.text);
+  }
   for (const m of extractModArray(item.runeMods)) {
     pushUnique(runeMods, m.text);
+  }
+  if (Array.isArray(item.socketedItems)) {
+    for (const sock of item.socketedItems) {
+      if (!sock || typeof sock !== "object") continue;
+      const sObj = sock as Record<string, unknown>;
+      const rName = cleanTrade2Markup(
+        String(sObj.baseType ?? sObj.typeLine ?? sObj.name ?? "").trim(),
+      );
+      if (rName) socketedRunes.push(rName);
+      for (const rm of extractModArray(sObj.explicitMods)) {
+        pushUnique(runeMods, rm.text);
+      }
+      for (const rm of extractModArray(sObj.runeMods)) {
+        pushUnique(runeMods, rm.text);
+      }
+    }
   }
   for (const m of extractModArray(item.explicitMods)) {
     if (m.bucket === "fractured") {
@@ -459,8 +578,15 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
   const accountObj =
     listing.account && typeof listing.account === "object" ? (listing.account as Record<string, unknown>) : null;
 
-  const quality = readPropNumber(item.properties, { type: 6, namePattern: /\bquality\b/i }) ?? 0;
+  const quality =
+    readPropNumber(item.properties, { type: 6, namePattern: /^(?:\[)?quality(?:\])?:?$/i }) ??
+    readPropNumber(item.properties, { type: 6, namePattern: /\bquality\b/i }) ??
+    finiteOrNull(extended.quality) ??
+    0;
   const levelReq = readPropNumber(item.requirements, { type: 62, namePattern: /^level$/i });
+  const aps =
+    finiteOrNull(extended.aps) ??
+    readPropNumber(item.properties, { type: 13, namePattern: /\battacks per second\b/i });
 
   const es = finiteOrNull(extended.es) ?? readPropNumber(item.properties, { type: 18, namePattern: /\benergy shield\b/i });
   const evasion = finiteOrNull(extended.ev) ?? readPropNumber(item.properties, { type: 17, namePattern: /\bevasion\b/i });
@@ -469,6 +595,36 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
   const spirit = finiteOrNull(extended.spirit) ?? readPropNumber(item.properties, { namePattern: /\bspirit\b/i });
 
   const sockets = Array.isArray(item.sockets) ? item.sockets.length : 0;
+  const lockedRuneNames: string[] = [];
+  let lockedSockets = 0;
+  for (const rName of socketedRunes) {
+    if (SOCKET_BOUND_RUNE_NAMES.has(rName.toLowerCase())) {
+      lockedSockets++;
+      lockedRuneNames.push(rName);
+    }
+  }
+  if (lockedSockets === 0) {
+    for (const rMod of runeMods) {
+      if (/\+1\s+Suffix\s+Modifier\s+allowed/i.test(rMod)) {
+        lockedSockets++;
+        pushUnique(lockedRuneNames, "Serle's Triumph");
+      } else if (/Destroys all Augment Sockets/i.test(rMod)) {
+        lockedSockets++;
+        pushUnique(lockedRuneNames, "Cadigan's Epiphany");
+      } else if (/Maximum Quality is 40%/i.test(rMod)) {
+        lockedSockets++;
+        pushUnique(lockedRuneNames, "Legacy of Serle's Grit");
+      }
+    }
+  }
+  if (
+    craftedMods.length >= 2 &&
+    !lockedRuneNames.some((n) => /astrid/i.test(n))
+  ) {
+    lockedRuneNames.push("Astrid's Creativity (2 crafted mods)");
+  }
+  const freeSockets = sockets > 0 ? Math.max(0, sockets - lockedSockets) : 0;
+
   const corrupted = Boolean(item.corrupted);
   const sanctified = item.sanctified === true;
   const desecrated = item.desecrated === true || desecratedMods.length > 0;
@@ -477,13 +633,50 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
   const pdps = finiteOrNull(extended.pdps);
   const dps = finiteOrNull(extended.dps);
   const edps = finiteOrNull(extended.edps);
+  const eleDpsBreakdown = parseElementalAndChaosDps(item.properties, extended, aps);
   let q20Pdps: number | undefined;
   let q20Dps: number | undefined;
-  if (!corrupted && !sanctified && !mirrored && quality >= 0 && quality < 20 && pdps !== null && pdps > 0) {
-    const q20PdpsRaw = pdps * (1.2 / (1 + quality / 100));
-    q20Pdps = Math.round(q20PdpsRaw * 10) / 10;
+  let cleanQ20Pdps: number | undefined;
+  let cleanQ20Dps: number | undefined;
+
+  if (pdps !== null && pdps > 0) {
+    if (!corrupted && !sanctified && !mirrored && quality >= 0 && quality < 20) {
+      const q20PdpsRaw = pdps * (1.2 / (1 + quality / 100));
+      q20Pdps = Math.round(q20PdpsRaw * 10) / 10;
+      const baseDps = dps ?? pdps + (edps ?? 0);
+      q20Dps = Math.round((baseDps + (q20PdpsRaw - pdps)) * 10) / 10;
+    }
+
+    // Iron-Rune-stripped, Q20-normalized pDPS & total DPS
+    let localPctPhys = 0;
+    for (const mod of [...enchantMods, ...fracturedMods, ...explicitMods, ...craftedMods, ...desecratedMods]) {
+      const m = mod.match(/^(\d+(?:\.\d+)?)%\s+increased\s+Physical\s+Damage$/i);
+      if (m) localPctPhys += Number(m[1]);
+    }
+    let runePctPhys = 0;
+    for (const rMod of runeMods) {
+      const m = rMod.match(/^(\d+(?:\.\d+)?)%\s+increased\s+Physical\s+Damage$/i);
+      if (m) runePctPhys += Number(m[1]);
+    }
+    if (runePctPhys === 0 && socketedRunes.length > 0) {
+      for (const rName of socketedRunes) {
+        const pct = IRON_RUNE_PHYS_PCT[rName.toLowerCase()];
+        if (pct) runePctPhys += pct;
+      }
+    }
+
+    const strippedPdps =
+      runePctPhys > 0
+        ? pdps * ((1 + localPctPhys / 100) / (1 + (localPctPhys + runePctPhys) / 100))
+        : pdps;
+    const qFactor =
+      !corrupted && !sanctified && !mirrored && quality >= 0 && quality < 20
+        ? 1.2 / (1 + quality / 100)
+        : 1;
+    const cleanPdpsRaw = strippedPdps * qFactor;
+    cleanQ20Pdps = Math.round(cleanPdpsRaw * 10) / 10;
     const baseDps = dps ?? pdps + (edps ?? 0);
-    q20Dps = Math.round((baseDps + (q20PdpsRaw - pdps)) * 10) / 10;
+    cleanQ20Dps = Math.round((baseDps - pdps + cleanPdpsRaw) * 10) / 10;
   }
 
   return {
@@ -496,14 +689,20 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
     dps,
     pdps,
     edps,
+    ...(aps !== null ? { aps } : {}),
+    ...eleDpsBreakdown,
     ...(q20Pdps !== undefined ? { q20_pdps: q20Pdps } : {}),
     ...(q20Dps !== undefined ? { q20_dps: q20Dps } : {}),
+    ...(cleanQ20Pdps !== undefined ? { clean_q20_pdps: cleanQ20Pdps } : {}),
+    ...(cleanQ20Dps !== undefined ? { clean_q20_dps: cleanQ20Dps } : {}),
     es,
     evasion,
     armour,
     ...(ward !== null ? { ward } : {}),
     ...(spirit !== null ? { spirit } : {}),
     sockets,
+    ...(sockets > 0 || lockedSockets > 0 ? { freeSockets, lockedSockets } : {}),
+    ...(lockedRuneNames.length > 0 ? { lockedRuneNames } : {}),
     quality,
     corrupted,
     ...(sanctified ? { sanctified: true } : {}),
@@ -513,8 +712,10 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
     implicits,
     fracturedMods,
     explicitMods,
+    ...(craftedMods.length > 0 ? { craftedMods } : {}),
     desecratedMods,
     ...(runeMods.length > 0 ? { runeMods } : {}),
+    ...(socketedRunes.length > 0 ? { socketedRunes } : {}),
     indexed: typeof listing.indexed === "string" ? listing.indexed : null,
     account: accountObj && typeof accountObj.name === "string" ? accountObj.name : null,
   };
@@ -1037,7 +1238,11 @@ export async function searchTrade2(
 
   let items: Trade2SearchItem[] = [];
   if (queryId && allIds.length > 0 && total > 0) {
-    const batchIds = selectFallbackBatchIds(allIds, limit, Boolean(weightedExtract?.usedBudgetCeilingSort));
+    const fetchTargetLimit =
+      params.exclude_base_types && params.exclude_base_types.length > 0
+        ? Math.min(10, Math.max(limit * 2, limit + 4))
+        : limit;
+    const batchIds = selectFallbackBatchIds(allIds, fetchTargetLimit, Boolean(weightedExtract?.usedBudgetCeilingSort));
     const fetchUrl = `${TRADE2_API_BASE}/fetch/${batchIds.map(encodeURIComponent).join(",")}?query=${encodeURIComponent(queryId)}`;
     const fetchRes = await fetchTrade2WithRateLimit(
       fetchUrl,
@@ -1066,6 +1271,11 @@ export async function searchTrade2(
     }
   }
 
+  if (params.exclude_base_types && params.exclude_base_types.length > 0 && items.length > 0) {
+    const excluded = new Set(params.exclude_base_types.map((b) => b.trim().toLowerCase()).filter(Boolean));
+    items = items.filter((item) => !excluded.has(item.baseType.trim().toLowerCase())).slice(0, limit);
+  }
+
   if (weightedExtract && items.length > 0) {
     const divineInEx = opts.divineInExalted ?? DEFAULT_DIVINE_IN_EX;
     items = items
@@ -1092,8 +1302,8 @@ export async function searchTrade2(
   } else if (!weightedExtract && items.length > 0 && (sortResolved.option === "dps_desc" || sortResolved.option === "pdps_desc")) {
     const usePdps = sortResolved.option === "pdps_desc";
     items = [...items].sort((a, b) => {
-      const va = usePdps ? (a.q20_pdps ?? a.pdps ?? 0) : (a.q20_dps ?? a.dps ?? 0);
-      const vb = usePdps ? (b.q20_pdps ?? b.pdps ?? 0) : (b.q20_dps ?? b.dps ?? 0);
+      const va = usePdps ? (a.clean_q20_pdps ?? a.q20_pdps ?? a.pdps ?? 0) : (a.clean_q20_dps ?? a.q20_dps ?? a.dps ?? 0);
+      const vb = usePdps ? (b.clean_q20_pdps ?? b.q20_pdps ?? b.pdps ?? 0) : (b.clean_q20_dps ?? b.q20_dps ?? b.dps ?? 0);
       return vb - va;
     });
   }

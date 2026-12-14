@@ -10,8 +10,10 @@ Use `exile-mcp` MCP tools to turn raw PoB2 exports or `pobb.in` URLs into honest
 ## Core Workflow
 
 1. **Pinnacle Boss Dewatering Audit & Passive Tree Decoding**:
-   - Call `poe2_pob_audit` with the PoB2 export code, XML, `https://pobb.in/...` link, `poe.ninja` URL, or local `.pob`/`.xml` file path.
-   - Call `poe2_pob_tree` to decode the allocated PoE2 1.0 passive tree (Keystones, class/ascendancy-switchable Notables, Ascendancy points/notables, and Jewel Sockets linked to socketed Jewel items — catching empty allocated sockets or incomplete Ascendancy points).
+   - Call `poe2_pob_audit` with the PoB2 export code, XML, `https://pobb.in/...` link, `poe.ninja` URL, or local `.pob`/`.xml` file path to surface DPS inflation flags, `campaign_checklist` (+100 Spirit, +30% Ele Res, +20 Life, +24 Weapon Set points), and `config_warnings` for uncalibrated `enemyIsBoss`.
+   - Call `poe2_pob_tree` to decode the allocated PoE2 1.0 passive tree (Keystones, class/ascendancy-switchable Notables, Ascendancy points/notables, and Jewel Sockets linked to socketed Jewel items — catching empty allocated sockets or incomplete Ascendancy points), and `poe2_pob_tree_next` for exact BFS shortest-path next Notables/Keystones/Jewel Sockets (strictly enforcing PoE2's rule that Jewel Sockets and Keystones require global passive points and cannot be unlocked solely via Weapon Set branches).
+   - Call `poe2_anoint_plan` for Amulet Anoint optimization (`emotions-1.0.json` + live `poe2scout` Emotion prices + explicit `inherited_from_0_5_verify_in_game` provenance + `Allocates <Notable>` Trade2 URLs) and `poe2_rune_compare` for local-mod-aware Rune/Soul Core comparisons (`Saqawal's` vs `Seske's` vs `Greater/Perfect Iron`).
+   - Call `poe2_upgrade_efficiency` for multi-slot `% DPS per div` and `% EHP per div` simulation across your PoB build (or pass `candidate_items_override` with browser-fetched items).
    - Surface every inflation flag (non-boss enemy target, Shock > 20%, contradictory Full Life + Low Life, simultaneous 3-charge uptime) and compare raw sheet DPS vs `dewatered_dps`, explicitly noting `dewatered_dps` is a **heuristic config-discounted boss DPS estimate** (not a full PoB boss simulation against Pinnacle stats).
    - Present the top-5 ranked bottlenecks across defences, sustain, and utility.
 

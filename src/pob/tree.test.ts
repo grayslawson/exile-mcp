@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { auditPobBuild } from "./audit.js";
 import { parsePobBuild } from "./parser.js";
-import { analyzePobTree, clearTreeCache } from "./tree.js";
+import { analyzePobTree, clearTreeCache, planNextTreeNodes } from "./tree.js";
 
 const DEADEYE_POB = resolve(process.cwd(), "src/eval/fixtures/pobs/deadeye-lightning-arrow.pob");
 const STORMWEAVER_POB = resolve(process.cwd(), "src/eval/fixtures/pobs/stormweaver-ci-orb-of-storms.pob");
@@ -145,5 +145,39 @@ Notable Passive Skills in Radius also grant +8 to Spirit
     const stormweaver = analyzePobTree(parsePobBuild(readFileSync(STORMWEAVER_POB, "utf8")));
     expect(stormweaver.total_nodes_allocated).toBeGreaterThan(20);
     expect(stormweaver.keystones.length + stormweaver.notables.length).toBeGreaterThan(3);
+  });
+
+  it("planNextTreeNodes computes exact BFS shortest paths and enforces PoE2 Weapon Set Jewel Socket blocking", () => {
+    const wsBlockedXml = `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="92"/>
+      <Tree activeSpec="1">
+        <Spec treeVersion="1_0" classId="3" ascendClassId="1" nodes="50459,34617">
+          <WeaponSet1 nodes="34617"/>
+          <WeaponSet2 nodes=""/>
+        </Spec>
+      </Tree>
+    </PathOfBuilding2>`;
+
+    const wsBlocked = planNextTreeNodes({ code_or_xml: wsBlockedXml, max_distance: 2 });
+    expect(wsBlocked.weapon_set_1_count).toBe(1);
+    const blockedSocket = wsBlocked.blocked_jewel_or_keystone_paths.find((c) => c.node_id === 344);
+    expect(blockedSocket).toBeDefined();
+    expect(blockedSocket?.blocked_by_weapon_set).toBe(true);
+    expect(wsBlocked.candidates.some((c) => c.node_id === 344)).toBe(false);
+
+    const globalAllowedXml = `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="92"/>
+      <Tree activeSpec="1">
+        <Spec treeVersion="1_0" classId="3" ascendClassId="1" nodes="34617">
+          <WeaponSet1 nodes=""/>
+          <WeaponSet2 nodes=""/>
+        </Spec>
+      </Tree>
+    </PathOfBuilding2>`;
+    const allowed = planNextTreeNodes({ code_or_xml: globalAllowedXml, max_distance: 2, focus: "jewel" });
+    const openSocket = allowed.candidates.find((c) => c.node_id === 344);
+    expect(openSocket).toBeDefined();
+    expect(openSocket?.blocked_by_weapon_set).toBe(false);
+    expect(openSocket?.points_needed).toBe(1);
   });
 });

@@ -43,6 +43,7 @@ export interface ParsedPoe2Item {
   enchants?: string[];
   runes?: string[];
   explicits: string[];
+  craftedMods?: string[];
   desecrated: string[];
   defences?: { armour?: number; evasion?: number; energyShield?: number };
   affixHints?: Record<string, { side: AffixSide; tier?: number }>;
@@ -148,6 +149,8 @@ export interface CraftPlanInput {
   includeEssences?: boolean;
   includeForgemarks?: boolean;
   forgemarkConfig?: ForgemarkConfig;
+  serleTriumph?: boolean;
+  astridCreativityEnabled?: boolean;
   essenceTargetIndices?: number[];
 }
 

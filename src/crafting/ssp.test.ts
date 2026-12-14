@@ -82,7 +82,8 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
     expect(omitted.provisionalNotes).toEqual([]);
     expect(omitted.mechanicsUsed).not.toContain("essence_greater");
     expect(omitted.mechanicsUsed).not.toContain("essence_perfect");
-    expect(omitted.mechanicsUsed).not.toContain("forgemark_bloodvial");
+    expect(omitted.mechanicsUsed).not.toContain("forgemark_reforge");
+    expect(omitted.mechanicsUsed).not.toContain("bloodvial_reforge");
 
     const planDefault = computeCraftPlan({
       pool: RARE_TARGET_RING_POOL,
@@ -307,12 +308,12 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
     expect(dexState.hitProb).toBeCloseTo(1, 10);
   });
 
-  it("models Conquerors 1.0 Forgemark + Bloodvial locking, preserveLockedProb sensitivity, and premature-lock warnings", () => {
+  it("models Conquerors 1.0 1-time Reforge (reforged: 0|1), Bloodvial suffix craft, preserveLockedProb sensitivity, and Serle's Triumph / Astrid's Creativity", () => {
     const noForgemark = solveCraftSspMdp({
       pool: RARE_TARGET_RING_POOL,
       ilvl: 82,
       targets: ["T1 maximum Life", "T1 Fire Resistance", "T1 flat phys"],
-      prices: { baseEx: 500, alchemyEx: 1, forgemarkEx: 260, bloodvialEx: 110 },
+      prices: { baseEx: 500, alchemyEx: 1, forgemarkEx: 40, bloodvialEx: 30, whittlingEx: 400 },
     })!;
 
     const withForgemark = solveCraftSspMdp({
@@ -320,21 +321,28 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
       ilvl: 82,
       targets: ["T1 maximum Life", "T1 Fire Resistance", "T1 flat phys"],
       includeForgemarks: true,
-      prices: { baseEx: 500, alchemyEx: 1, forgemarkEx: 260, bloodvialEx: 110 },
+      prices: { baseEx: 500, alchemyEx: 1, forgemarkEx: 40, bloodvialEx: 30, whittlingEx: 400 },
     })!;
 
     expect(withForgemark.converged).toBe(true);
     expect(withForgemark.optimalEvEx).toBeLessThan(noForgemark.optimalEvEx);
-    expect(withForgemark.mechanicsUsed).toContain("forgemark_bloodvial");
-    expect(withForgemark.provisionalNotes.some((n) => /Conquerors 1\.0.*Forgemark.*Bloodvial/i.test(n))).toBe(true);
-    expect(withForgemark.provisionalNotes.some((n) => /Dec 11/i.test(n))).toBe(true);
+    expect(
+      withForgemark.mechanicsUsed.includes("forgemark_reforge") ||
+        withForgemark.mechanicsUsed.includes("bloodvial_reforge"),
+    ).toBe(true);
+    expect(withForgemark.provisionalNotes.some((n) => /Varric's Reforging Bench/i.test(n))).toBe(true);
 
-    // At state (3, 2, 1): 2 hits locked (prefix + suffix), prefixes full with 2 junk prefixes + 1 junk suffix
+    // At state (3, 2, 1): 2 hits locked (prefix + suffix), prefixes full with 2 junk prefixes + 1 junk suffix -> 1-time Reforge transitions to reforged: 1
     const lockedJunkState = withForgemark.policy[sspStateKey(3, 2, 1)]!;
-    expect(lockedJunkState.actionId).toBe("forgemark_bloodvial");
-    expect(lockedJunkState.costEx).toBe(260 + 110);
-    expect(lockedJunkState.transitions).toEqual([{ hitMask: 3, junkP: 0, junkS: 0, prob: 1 }]);
+    expect(lockedJunkState.actionId).toBe("forgemark_reforge");
+    expect(lockedJunkState.costEx).toBe(40);
+    expect(lockedJunkState.transitions.every((t) => t.hitMask === withForgemark.goalMask || t.reforged === 1)).toBe(true);
     expect(lockedJunkState.prematureLockWarning).toBeUndefined();
+
+    // Once reforged (reforged === 1), cannot reforge again!
+    const alreadyReforged = withForgemark.policy[sspStateKey(3, 2, 1, 0, 1)]!;
+    expect(alreadyReforged.actionId).not.toBe("forgemark_reforge");
+    expect(alreadyReforged.actionId).not.toBe("bloodvial_reforge");
 
     // Lowering preserveLockedProb increases EV monotonically and splits failure across locked hit bits
     const prob80 = solveCraftSspMdp({
@@ -342,24 +350,26 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
       ilvl: 82,
       targets: ["T1 maximum Life", "T1 Fire Resistance", "T1 flat phys"],
       forgemarkConfig: { enabled: true, preserveLockedProb: 0.8 },
-      prices: { baseEx: 500, alchemyEx: 1, forgemarkEx: 260, bloodvialEx: 110 },
+      prices: { baseEx: 500, alchemyEx: 1, forgemarkEx: 40, bloodvialEx: 30, whittlingEx: 400 },
     })!;
     const prob50 = solveCraftSspMdp({
       pool: RARE_TARGET_RING_POOL,
       ilvl: 82,
       targets: ["T1 maximum Life", "T1 Fire Resistance", "T1 flat phys"],
       forgemarkConfig: { enabled: true, preserveLockedProb: 0.5 },
-      prices: { baseEx: 500, alchemyEx: 1, forgemarkEx: 260, bloodvialEx: 110 },
+      prices: { baseEx: 500, alchemyEx: 1, forgemarkEx: 40, bloodvialEx: 30, whittlingEx: 400 },
     })!;
 
     expect(withForgemark.optimalEvEx).toBeLessThanOrEqual(prob80.optimalEvEx + 1e-6);
     expect(prob80.optimalEvEx).toBeLessThanOrEqual(prob50.optimalEvEx + 1e-6);
 
     const state80 = prob80.policy[sspStateKey(3, 2, 1)]!;
-    if (state80.actionId === "forgemark_bloodvial") {
-      expect(state80.transitions.find((t) => t.hitMask === 3)?.prob).toBeCloseTo(0.8, 10);
-      expect(state80.transitions.find((t) => t.hitMask === 1)?.prob).toBeCloseTo(0.1, 10);
-      expect(state80.transitions.find((t) => t.hitMask === 2)?.prob).toBeCloseTo(0.1, 10);
+    if (state80.actionId === "forgemark_reforge") {
+      const lostHitProb = state80.transitions
+        .filter((t) => (t.hitMask & 3) !== 3)
+        .reduce((s, t) => s + t.prob, 0);
+      expect(lostHitProb).toBeGreaterThan(0.15);
+      expect(lostHitProb).toBeLessThanOrEqual(0.2 + 1e-9);
     }
 
     // Premature-lock warning surfaces when locking only 1 target below minTargetsBeforeLock=2
@@ -368,11 +378,11 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
       ilvl: 82,
       targets: ["T1 maximum Life", "T1 Fire Resistance"],
       forgemarkConfig: { enabled: true, preserveLockedProb: 1.0, minTargetsBeforeLock: 2 },
-      prices: { baseEx: 5000, alchemyEx: 1, forgemarkEx: 20, bloodvialEx: 10 },
+      prices: { baseEx: 5000, alchemyEx: 1, forgemarkEx: 20, bloodvialEx: 500 },
     })!;
-    // At full-slot state (1, 2, 3): 1 hit locked + 5 junk -> optimal policy uses Forgemark + Bloodvial prematurely
+    // At full-slot state (1, 2, 3): 1 hit locked + 5 junk -> optimal policy uses Forgemark Reforge prematurely
     const oneHitJunk = premature.policy[sspStateKey(1, 2, 3)]!;
-    expect(oneHitJunk.actionId).toBe("forgemark_bloodvial");
+    expect(oneHitJunk.actionId).toBe("forgemark_reforge");
     expect(oneHitJunk.prematureLockWarning).toMatch(/Premature lock warning/i);
     expect(premature.prematureLockWarning).toMatch(/Premature lock warning/i);
     expect(premature.provisionalNotes.some((n) => /Premature lock warning/i.test(n))).toBe(true);
@@ -383,10 +393,24 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
       ilvl: 82,
       targets: ["T1 maximum Life", "T1 Fire Resistance"],
       forgemarkConfig: { enabled: true, preserveLockedProb: 1.0, minTargetsBeforeLock: 1 },
-      prices: { baseEx: 5000, alchemyEx: 1, forgemarkEx: 20, bloodvialEx: 10 },
+      prices: { baseEx: 5000, alchemyEx: 1, forgemarkEx: 20, bloodvialEx: 500 },
     })!;
     expect(allowedSingleLock.policy[sspStateKey(1, 2, 3)]?.prematureLockWarning).toBeUndefined();
     expect(allowedSingleLock.prematureLockWarning).toBeUndefined();
+
+    // Serle's Triumph raises maxSuffixes to 4 and Astrid's Creativity records mechanic/note
+    const withSerle = solveCraftSspMdp({
+      pool: RARE_TARGET_RING_POOL,
+      ilvl: 82,
+      targets: ["T1 maximum Life", "T1 Fire Resistance"],
+      serleTriumph: true,
+      astridCreativityEnabled: true,
+    })!;
+    expect(withSerle.maxSuffixes).toBe(4);
+    expect(withSerle.mechanicsUsed).toContain("serle_triumph");
+    expect(withSerle.mechanicsUsed).toContain("astrid_creativity");
+    expect(withSerle.provisionalNotes.some((n) => /Serle's Triumph/i.test(n))).toBe(true);
+    expect(withSerle.provisionalNotes.some((n) => /Astrid's Creativity/i.test(n))).toBe(true);
   });
 
   it("integrates Essences and Forgemarks in computeCraftPlan with Bellman monotonicity and exact Monte Carlo convergence", () => {
@@ -436,7 +460,7 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
 
     expect(combinedPlan.solver).toBe("ssp_mdp");
     expect(combinedPlan.mechanics_used).toContain("essence_greater");
-    expect(combinedPlan.provisional_notes?.some((n) => /Forgemark \+ Bloodvial/i.test(n))).toBe(true);
+    expect(combinedPlan.provisional_notes?.some((n) => /Varric's Reforging Bench/i.test(n))).toBe(true);
     expect(combinedPlan.p10_exalted).toBeLessThanOrEqual(combinedPlan.p50_exalted);
     expect(combinedPlan.p50_exalted).toBeLessThanOrEqual(combinedPlan.p80_exalted);
     expect(combinedPlan.p80_exalted).toBeLessThanOrEqual(combinedPlan.p95_exalted);
@@ -466,9 +490,10 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
       let jp = 0;
       let js = 0;
       let ue: 0 | 1 = 0;
+      let rf: 0 | 1 = 0;
       let cost = ssp.restartCostEx;
       while (hm !== ssp.goalMask) {
-        const entry = ssp.policy[sspStateKey(hm, jp, js, ue)]!;
+        const entry = ssp.policy[sspStateKey(hm, jp, js, ue, rf)]!;
         cost += entry.costEx;
         const u = nextRand();
         let acc = 0;
@@ -484,6 +509,7 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
         jp = tr.junkP;
         js = tr.junkS;
         ue = tr.usedEssence ?? 0;
+        rf = tr.reforged ?? 0;
       }
       simTotal += cost;
     }

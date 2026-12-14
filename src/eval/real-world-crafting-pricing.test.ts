@@ -637,7 +637,9 @@ Item Level: 82
       expect(plan.p80_exalted).toBeLessThanOrEqual(plan.p95_exalted);
       expect(Array.isArray(plan.provisional_notes)).toBe(true);
       expect(plan.provisional_notes!.some((n) => /Forgemark/i.test(n))).toBe(true);
-      expect(plan.mechanics_used).toContain("forgemark_bloodvial");
+      expect(
+        plan.mechanics_used?.includes("forgemark_reforge") || plan.mechanics_used?.includes("bloodvial_reforge"),
+      ).toBe(true);
       assertGlossaryClean(plan, "craft_plan_forgemarks");
     });
 

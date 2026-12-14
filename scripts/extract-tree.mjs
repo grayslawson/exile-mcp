@@ -238,10 +238,45 @@ function main() {
   const nodeEntries = Object.entries(rawNodes);
   const nodes = {};
   const smallNodeIds = [];
+  const classStartIds = [];
+  const adjSets = new Map();
 
+  const validNodeSet = new Set();
   for (const [idStr, node] of nodeEntries) {
     const id = Number(idStr);
     if (!Number.isFinite(id) || id <= 0 || !node || typeof node !== "object") continue;
+    if (node.isOnlyImage) continue;
+    validNodeSet.add(id);
+  }
+
+  for (const [idStr, node] of nodeEntries) {
+    const id = Number(idStr);
+    if (!validNodeSet.has(id)) continue;
+
+    if (node.classesStart) {
+      classStartIds.push(id);
+    }
+
+    const conns = Array.isArray(node.connections)
+      ? node.connections
+      : Object.values(node.connections || {});
+    for (const c of conns) {
+      const targetId = Number(c && typeof c === "object" ? c.id : c);
+      if (!Number.isFinite(targetId) || targetId <= 0 || targetId === id || !validNodeSet.has(targetId)) {
+        continue;
+      }
+      const tgtNode = rawNodes[String(targetId)];
+      if (!tgtNode || tgtNode.isOnlyImage) continue;
+      // Keep main tree and ascendancy graphs clean: if both belong to different ascendancies, skip
+      const ascA = typeof node.ascendancyName === "string" ? node.ascendancyName : "";
+      const ascB = typeof tgtNode.ascendancyName === "string" ? tgtNode.ascendancyName : "";
+      if (ascA && ascB && ascA !== ascB) continue;
+
+      if (!adjSets.has(id)) adjSets.set(id, new Set());
+      if (!adjSets.has(targetId)) adjSets.set(targetId, new Set());
+      adjSets.get(id).add(targetId);
+      adjSets.get(targetId).add(id);
+    }
 
     const isNotable = Boolean(node.isNotable);
     const isKeystone = Boolean(node.isKeystone);
@@ -305,6 +340,13 @@ function main() {
   }
 
   smallNodeIds.sort((a, b) => a - b);
+  classStartIds.sort((a, b) => a - b);
+
+  const adj = {};
+  const sortedAdjIds = [...adjSets.keys()].sort((a, b) => a - b);
+  for (const id of sortedAdjIds) {
+    adj[String(id)] = [...adjSets.get(id)].sort((a, b) => a - b);
+  }
 
   const pack = {
     version: "1_0",
@@ -312,6 +354,8 @@ function main() {
     classes,
     nodes,
     smallNodeIds,
+    classStartIds,
+    adj,
   };
 
   // Spot checks against PoE2 1.0 tree invariants
@@ -328,11 +372,14 @@ function main() {
       throw new Error(`Spot check failed for node #${id}: ${JSON.stringify(nodes[id])}`);
     }
   }
+  if (!Array.isArray(adj["55193"]) || adj["55193"].length === 0) {
+    throw new Error("Spot check failed: node #55193 missing adjacency edges");
+  }
 
   const json = JSON.stringify(pack);
   const gz = gzipSync(Buffer.from(json, "utf8"), { level: 9 });
-  if (gz.byteLength >= 120 * 1024) {
-    throw new Error(`Bundled tree gzipped size (${gz.byteLength} B) exceeds 120 KB budget!`);
+  if (gz.byteLength >= 160 * 1024) {
+    throw new Error(`Bundled tree gzipped size (${gz.byteLength} B) exceeds 160 KB budget!`);
   }
 
   mkdirSync(dirname(out), { recursive: true });

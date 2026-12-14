@@ -36,6 +36,38 @@ export {
 } from "./pob/buildFile.js";
 export { WAYSTONE_MODS, type WaystoneMod } from "./data/waystone-mods.js";
 export {
+  FORGEMARK_CATALOG_1_0,
+  BLOODVIAL_CATALOG_1_0,
+  findForgemarkByName,
+  findBloodvialByName,
+  findMatchingForgemarks,
+  findMatchingBloodvials,
+  type ForgemarkTier,
+  type ForgemarkFamily,
+  type ForgemarkSpec,
+  type BloodvialSpec,
+} from "./data/conquerors-1.0.js";
+export {
+  loadQuestsPack10,
+  loadRunesPack10,
+  loadSkillScalingPack10,
+  loadBasesPack10,
+  loadEmotionsPack10,
+  clearGamedataCache,
+  type QuestRewardEntry,
+  type QuestsPack10,
+  type RuneSlotEntry10,
+  type RunesPack10,
+  type SkillLevelScaling10,
+  type SkillScalingEntry10,
+  type SkillScalingPack10,
+  type BaseItemEntry10,
+  type BasesPack10,
+  type EmotionEntry10,
+  type NotableRecipeEntry10,
+  type EmotionsPack10,
+} from "./data/gamedata.js";
+export {
   ESSENCE_CATALOG_1_0,
   normalizeEssenceItemClass,
   findEssenceByName,
@@ -113,6 +145,8 @@ export {
 } from "./pob/parser.js";
 export {
   analyzePobTree,
+  planNextTreeNodes,
+  scorePassiveStatsForBuild,
   resolveTreePack,
   clearTreeCache,
   type BundledTreeNode,
@@ -120,6 +154,9 @@ export {
   type DecodedTreeNode,
   type DecodedJewelSocket,
   type PobTreeAnalysis,
+  type PlanNextTreeNodesInput,
+  type NextTreeNodeCandidate,
+  type PlanNextTreeNodesResult,
 } from "./pob/tree.js";
 export {
   auditPobBuild,
@@ -146,14 +183,31 @@ export {
 } from "./pob/spirit.js";
 export {
   solveResistAndAttrGaps,
+  compareRunes,
   POE2_RUNES_AND_CORES,
   POE2_REMOVED_RUNES,
   POE2_SOCKETABLE_LIMITS,
   canSocketLimitedRune,
   type GapSolverInput,
   type GapSolverResult,
+  type CompareRunesParams,
+  type RuneComparisonCandidate,
+  type CompareRunesResult,
   type RuneDef,
 } from "./pob/runes.js";
+export {
+  planAmuletAnoint,
+  type AnointPlanParams,
+  type AnointCandidate,
+  type AnointPlanResult,
+} from "./pob/anoint.js";
+export {
+  simulateUpgradeEfficiency,
+  type UpgradeEfficiencyParams,
+  type EvaluatedUpgradeCandidate,
+  type SlotUpgradeEfficiencyReport,
+  type UpgradeEfficiencyResult,
+} from "./pob/simulator.js";
 export {
   rankSupportGems,
   isAutoScaledGrantedSkill,
@@ -181,6 +235,12 @@ export {
   type BuildRoadmapResult,
 } from "./pob/roadmap.js";
 export { scanCurrencyArbitrage, type ArbitrageOpportunity, type CurrencyPairQuote } from "./economy/arbitrage.js";
+export {
+  planBulkCraft,
+  type BulkCraftParams,
+  type BulkCraftStrategyEvaluation,
+  type BulkCraftPlanResult,
+} from "./economy/bulkCraft.js";
 export {
   planCommanderDispatch,
   type CommanderDispatchInput,
@@ -304,6 +364,7 @@ export {
 export {
   findCraftingBases,
   findCraftSnipes,
+  findCraftFixSnipes,
   findPobUpgrades,
   extractSlotItemMetrics,
   detectSubterfugeMask,
@@ -312,6 +373,10 @@ export {
   type FindCraftSnipesParams,
   type CraftSnipeItemAnalysis,
   type TradeCraftSnipeResult,
+  type FindCraftFixSnipesParams,
+  type CraftFixPlan,
+  type CraftFixSnipeItemAnalysis,
+  type TradeCraftFixSnipeResult,
   type UpgradePreset,
   type FindPobUpgradesParams,
   type SlotItemMetrics,

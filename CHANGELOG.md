@@ -3,6 +3,25 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.16](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.16) (2026-12-14)
+
+### Conquerors of Wraeclast (1.0) Reforging, Trade2 Clean-DPS Hardening, PoB2 Data Packs & 6 New MCP Tools (36 → 42 Tools)
+
+- **Conquerors of Wraeclast (1.0) Forgemarks, Bloodvials, `Serle's Triumph` & `Astrid's Creativity` (`src/data/conquerors-1.0.ts`, `src/crafting/odds.ts`, `src/crafting/midcraft.ts`, `src/crafting/ssp.ts`, `src/crafting/mdp.ts`, `src/pob/runes.ts`)**:
+  - Catalogued all **12 Forgemarks** (`Crimson Copper/Leather/Silver`, `Crimson Iron/Scarlet Hide/Vermilion Gold`, `Sanguine Iron/Incurable Hide/Auric Gold`, `Sovereign Iron/Undying Hide/Eternal Gold`) and **4 Bloodvials** (`Komaki`, `Eldra`, `Rithva`, `Sevira` — suffix-only, min mod level 65, max 1 per item) used at **Varric's Reforging Bench** (1 Reforge per item, replacement mods become Fractured, Desecrated mods non-fracturable).
+  - Updated `Astrid's Creativity` (`socketBound: false`, `limit: 1`, `rune.stat_1963398329`) and `Serle's Triumph` (`socketBound: true`, `limit: 1`, `+1 Suffix Modifier allowed`, `rune.stat_718638445`); `midcraft` & `ssp` dynamically raise suffix caps to 4 and model 1-time Reforge (`reforged: 0 | 1`) + `craftedMods` tracking cleanly.
+- **6 New Focused MCP Tools (36 → 42 Tools)**:
+  - **`poe2_trade_craft_fix_snipe`** (`src/trade/toolkit.ts`): Snipes unfractured, uncorrupted, non-mirrored, non-sanctified Rares with keeper mods + 1–2 fixable junk mods and ranks validated Forgemark/Bloodvial/mid-craft fix plans via `adviseMidCraft` + `computeCraftOdds`.
+  - **`poe2_pob_tree_next`** (`src/pob/tree.ts`): Exact BFS shortest-path passive tree planner on `data/tree-1.0.json.gz` `adj`, strictly enforcing PoE2's Weapon Set rule (`Jewel Sockets` and `Keystones` cannot be unlocked solely through `WeaponSet1`/`WeaponSet2` points -> flagged `blocked_by_weapon_set: true`).
+  - **`poe2_upgrade_efficiency`** (`src/pob/simulator.ts`): Multi-slot `% DPS per div` and `% EHP per div` simulator using `skill-scaling-1.0.json`, `bases-1.0.json`, Iron-Rune-stripped `clean_q20_dps`, elemental conversion weighting, Extra-Ele/Attack Speed diminishing returns, and `candidate_items_override` / offline mode.
+  - **`poe2_anoint_plan`** (`src/pob/anoint.ts`): Amulet Anoint & Liquid Emotion optimizer using `emotions-1.0.json`, live `poe2scout` prices (with offline fallback), explicit `inherited_from_0_5_verify_in_game` recipe provenance, and `Allocates <Notable>` Trade2 URLs.
+  - **`poe2_rune_compare`** (`src/pob/runes.ts`): Weapon & Armour Rune/Soul Core comparator using `runes-1.0.json` + live `poe2scout` prices (`Saqawal's` vs `Seske's` vs `Greater/Perfect Iron`), local-mod math, `limit: 1`, and `isSocketBound` guards.
+  - **`poe2_bulk_craft`** (`src/economy/bulkCraft.ts`): White-base (`rarity: "normal"`) bulk Essence & miss-resale EV planner using `ESSENCE_CATALOG_1_0` and live/offline pricing.
+- **Trade2 Correctness Hardening, PoB2 1.0 Data Extraction, Campaign Checklist & `poe2_meta_live` Enhancements**:
+  - `src/trade/search.ts` & `src/trade/url.ts`: Added `socketedItems`/`craftedMods`/`freeSockets`/`lockedSockets`/`lockedRuneNames`, `[Quality]` bracket handling, `aps`, `fire_dps`/`cold_dps`/`lightning_dps`/`chaos_dps`, Iron-Rune-stripped `clean_q20_pdps` & `clean_q20_dps`, `exclude_locked_sockets`, `exclude_base_types`, and `white_only` / `"normal"` default on plain `poe2_trade_bases` searches.
+  - `scripts/extract-gamedata.mjs` & `scripts/extract-tree.mjs`: Bundled PoB2 1.0 `tree-1.0.json.gz` (with undirected `adj`, ~110 KB gzipped), `runes-1.0.json`, `skill-scaling-1.0.json`, `bases-1.0.json`, `emotions-1.0.json`, and `quests-1.0.json`; `poe2_pob_audit` now surfaces `campaign_checklist` (+100 Spirit, +30% Ele Res, +20 Life, +24 Weapon Set pts) and `config_warnings` for uncalibrated `enemyIsBoss`.
+  - `poe2_meta_live` (`src/meta/fetchers.ts`): Added `ascendancy`, `skill`, `min_level`, `max_level`, and `include_top_builds` with graceful fallback to `data/builds-1.0.json` when live endpoints return 403/404.
+
 ## [0.1.0-alpha.15](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.15) (2026-12-13)
 
 ### PoE2 1.0 Passive Tree Decoder, Multi-Skill Supports, Mechanics Guardrails & Trade2 Polish

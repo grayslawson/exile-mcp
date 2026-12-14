@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { searchIndexedBuilds } from "../data/builds.js";
 import {
   DEFAULT_POE2_LEAGUE,
   POE2_LEAGUE_CHRONOLOGY,
@@ -8,12 +9,24 @@ import {
 } from "../trade/url.js";
 import type { AscendancyRow } from "./analytics.js";
 
-const DEFAULT_USER_AGENT = "exile-mcp/0.1.0-alpha.7 (+https://github.com/grayslawson/exile-mcp)";
+const DEFAULT_USER_AGENT = "exile-mcp/0.1.0-alpha.16 (+https://github.com/grayslawson/exile-mcp)";
 const FETCH_TIMEOUT_MS = 15_000;
 
 export interface FetcherOptions {
   userAgent?: string;
   fetchImpl?: typeof fetch;
+}
+
+export interface MetaTopBuildEntry {
+  id?: string;
+  title: string;
+  ascendancy: string | null;
+  className: string | null;
+  level?: number;
+  mainSkill: string | null;
+  source: string;
+  url?: string;
+  pobUrl?: string;
 }
 
 export interface PoeNinjaMetaResult {
@@ -27,6 +40,8 @@ export interface PoeNinjaMetaResult {
   note?: string;
   totalCharacters: number;
   ascendancies: AscendancyRow[];
+  topBuilds?: MetaTopBuildEntry[];
+  buildsSource?: "poe.ninja" | "bundled_builds_1_0_fallback";
   allLeagues: Array<{ league: string; mode: "sc" | "hc" | "ssf" | "hcssf"; totalCharacters: number }>;
 }
 
@@ -75,7 +90,16 @@ function buildHeaders(userAgent?: string, accept = "application/json"): Record<s
  * Fetches poe.ninja's public PoE2 build-index-state (no Cloudflare bypass).
  */
 export async function fetchPoeNinjaMeta(
-  opts: FetcherOptions & { league?: string; mode?: "sc" | "hc" | "ssf" | "hcssf" } = {},
+  opts: FetcherOptions & {
+    league?: string;
+    mode?: "sc" | "hc" | "ssf" | "hcssf";
+    ascendancy?: string;
+    skill?: string;
+    min_level?: number;
+    max_level?: number;
+    include_top_builds?: boolean;
+    dataPath?: string;
+  } = {},
 ): Promise<PoeNinjaMetaResult> {
   const doFetch = opts.fetchImpl ?? fetch;
   const res = await doFetch("https://poe.ninja/poe2/api/data/build-index-state", {
@@ -241,6 +265,104 @@ export async function fetchPoeNinjaMeta(
     }
   }
 
+  let filteredAscendancies = ascendancies;
+  if (opts.ascendancy?.trim()) {
+    const ascQ = opts.ascendancy.trim().toLowerCase();
+    filteredAscendancies = ascendancies.filter(
+      (a) =>
+        a.ascendancy.toLowerCase().includes(ascQ) ||
+        (a.className ?? "").toLowerCase().includes(ascQ),
+    );
+  }
+
+  let topBuilds: MetaTopBuildEntry[] | undefined;
+  let buildsSource: PoeNinjaMetaResult["buildsSource"];
+  const wantTopBuilds =
+    opts.include_top_builds === true ||
+    Boolean(opts.skill?.trim()) ||
+    opts.min_level != null ||
+    opts.max_level != null;
+
+  if (wantTopBuilds) {
+    const leagueSlug = selected.leagueUrl?.trim() || normalizeLeagueKey(league);
+    let liveBuilds: MetaTopBuildEntry[] = [];
+    try {
+      const charRes = await doFetch(
+        `https://poe.ninja/poe2/api/data/getcharacteroverview?league=${encodeURIComponent(leagueSlug)}`,
+        {
+          headers: buildHeaders(opts.userAgent),
+          signal: AbortSignal.timeout(8_000),
+        },
+      );
+      if (charRes.ok) {
+        const rawChars = (await charRes.json()) as {
+          characters?: Array<{
+            name?: string;
+            class?: string;
+            ascendancy?: string;
+            level?: number;
+            mainSkill?: string;
+            skills?: string[];
+          }>;
+        };
+        const chars = Array.isArray(rawChars.characters) ? rawChars.characters : [];
+        liveBuilds = chars
+          .filter((ch) => {
+            if (opts.ascendancy?.trim()) {
+              const q = opts.ascendancy.trim().toLowerCase();
+              const ascMatch = `${ch.ascendancy ?? ""} ${ch.class ?? ""}`.toLowerCase().includes(q);
+              if (!ascMatch) return false;
+            }
+            if (opts.skill?.trim()) {
+              const sq = opts.skill.trim().toLowerCase();
+              const skillsStr = `${ch.mainSkill ?? ""} ${(ch.skills ?? []).join(" ")}`.toLowerCase();
+              if (!skillsStr.includes(sq)) return false;
+            }
+            if (opts.min_level != null && (ch.level ?? 0) < opts.min_level) return false;
+            if (opts.max_level != null && (ch.level ?? 100) > opts.max_level) return false;
+            return true;
+          })
+          .slice(0, 15)
+          .map((ch) => ({
+            title: ch.name || `${ch.ascendancy || ch.class || "Character"}`,
+            ascendancy: ch.ascendancy ?? null,
+            className: ch.class ?? null,
+            ...(ch.level !== undefined ? { level: ch.level } : {}),
+            mainSkill: ch.mainSkill ?? ch.skills?.[0] ?? null,
+            source: "poe.ninja",
+          }));
+      }
+    } catch {
+      // Fall back below on network/403 errors
+    }
+
+    if (liveBuilds.length > 0) {
+      topBuilds = liveBuilds;
+      buildsSource = "poe.ninja";
+    } else {
+      const bundled = searchIndexedBuilds({
+        ascendancy: opts.ascendancy,
+        query: opts.skill,
+        limit: 15,
+        dataPath: opts.dataPath,
+      });
+      topBuilds = bundled.builds.map((b) => ({
+        id: b.id,
+        title: b.title,
+        ascendancy: b.ascendancy ?? null,
+        className: b.className ?? null,
+        mainSkill: b.mainSkill ?? null,
+        source: b.source,
+        ...(b.url ? { url: b.url } : {}),
+        ...(b.pobUrl ? { pobUrl: b.pobUrl } : {}),
+      }));
+      buildsSource = "bundled_builds_1_0_fallback";
+      const fbNote =
+        "poe.ninja live character overview returned no public rows (or 403); fell back to bundled `builds-1.0.json` top builds.";
+      warning = warning ? `${warning} ${fbNote}` : fbNote;
+    }
+  }
+
   return {
     league,
     ...(requestedLeague ? { requestedLeague } : {}),
@@ -251,7 +373,8 @@ export async function fetchPoeNinjaMeta(
     isPrivateLeague: selectedIsPrivate,
     ...(privateNote ? { note: privateNote } : {}),
     totalCharacters: total,
-    ascendancies,
+    ascendancies: filteredAscendancies,
+    ...(topBuilds !== undefined ? { topBuilds, buildsSource } : {}),
     allLeagues,
   };
 }

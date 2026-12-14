@@ -34,6 +34,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
   const enchants: string[] = [];
   const runes: string[] = [];
   const explicits: string[] = [];
+  const craftedMods: string[] = [];
   const desecrated: string[] = [];
   const fracturedMods: string[] = [];
   const defences: { armour?: number; evasion?: number; energyShield?: number } = {};
@@ -49,12 +50,14 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
     hint: { side: AffixSide; tier?: number } | null;
     groupId: number | null;
     fractured: boolean;
+    crafted: boolean;
   } => {
-    const advM = line.match(/^\{\s*(?:[^{}]*\b)?(Prefix|Suffix)\s+Modifier\b/i);
-    if (advM) {
+    if (/^\{\s*(?:[^{}]*\b)?(Prefix|Suffix)\s+Modifier\b/i.test(line)) {
+      const advM = line.match(/^\{\s*(?:[^{}]*\b)?(Prefix|Suffix)\s+Modifier\b/i)!;
       const tierM = line.match(/\(Tier:\s*(\d+)\)/i);
       const isDesecratedHeader = /\bdesecrated\b/i.test(line);
       const isFracturedHeader = /\bfractured\b/i.test(line);
+      const isCraftedHeader = /\bcrafted\b/i.test(line);
       return {
         section: isDesecratedHeader ? "desecrated" : "explicit",
         hint: {
@@ -63,21 +66,25 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
         },
         groupId: nextGroupId++,
         fractured: isFracturedHeader,
+        crafted: isCraftedHeader,
       };
     }
     if (/^\{\s*(?:(?:Corruption|Vaal|Sanctified)\s+)?Implicit(?:\s+Modifier)?\b/i.test(line)) {
-      return { section: "implicit", hint: null, groupId: null, fractured: false };
+      return { section: "implicit", hint: null, groupId: null, fractured: false, crafted: false };
     }
     if (/^\{\s*(?:Enhancement|Enchant(?:ment)?(?:\s+Modifier)?)\b/i.test(line)) {
-      return { section: "enchant", hint: null, groupId: null, fractured: false };
+      return { section: "enchant", hint: null, groupId: null, fractured: false, crafted: false };
     }
     if (/^\{\s*(?:Rune\s+Modifier|Soul\s+Core\s+Modifier|Augmentation(?:\s+Modifier)?|Socketed(?:\s+Modifier)?)\b/i.test(line)) {
-      return { section: "rune", hint: null, groupId: null, fractured: false };
+      return { section: "rune", hint: null, groupId: null, fractured: false, crafted: false };
     }
     if (/^\{\s*Desecrated\s+Modifier\b/i.test(line)) {
-      return { section: "desecrated", hint: null, groupId: nextGroupId++, fractured: false };
+      return { section: "desecrated", hint: null, groupId: nextGroupId++, fractured: false, crafted: false };
     }
-    return { section: null, hint: null, groupId: null, fractured: false };
+    if (/^\{\s*Crafted\s+Modifier\b/i.test(line)) {
+      return { section: "explicit", hint: null, groupId: nextGroupId++, fractured: false, crafted: true };
+    }
+    return { section: null, hint: null, groupId: null, fractured: false, crafted: false };
   };
 
   const META_LINE =
@@ -117,12 +124,14 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
     let pendingHint: { side: AffixSide; tier?: number } | null = null;
     let pendingGroupId: number | null = null;
     let pendingFractured = false;
+    let pendingCrafted = false;
 
     const resetPending = () => {
       pendingSection = null;
       pendingHint = null;
       pendingGroupId = null;
       pendingFractured = false;
+      pendingCrafted = false;
     };
 
     for (const rawLine of lines) {
@@ -193,6 +202,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
         pendingHint = hdr.hint;
         pendingGroupId = hdr.groupId;
         pendingFractured = hdr.fractured;
+        pendingCrafted = hdr.crafted;
         if (hdr.fractured) fractured = true;
         continue;
       }
@@ -208,6 +218,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
       }
 
       const hasFractured = /\{fractured\}|\(fractured\)/i.test(line) || pendingFractured;
+      const hasCrafted = /\{crafted\}|\(crafted\)/i.test(line) || pendingCrafted;
       const hasDesecrated = /\{desecrated\}|\(desecrated\)/i.test(line);
       const hasEnchant = /\{enchant\}|\(enchant\)/i.test(line);
       const hasRune = /\{rune\}|\(rune\)/i.test(line);
@@ -236,6 +247,9 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
           fractured = true;
           fracturedMods.push(cleaned);
         }
+        if (hasCrafted) {
+          craftedMods.push(cleaned);
+        }
         if (pendingHint) affixHints[cleaned] = pendingHint;
         if (pendingGroupId != null) affixGroupIds[cleaned] = pendingGroupId;
       }
@@ -254,12 +268,14 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
       let pendingHint: { side: AffixSide; tier?: number } | null = null;
       let pendingGroupId: number | null = null;
       let pendingFractured = false;
+      let pendingCrafted = false;
 
       const resetPending = () => {
         pendingSection = null;
         pendingHint = null;
         pendingGroupId = null;
         pendingFractured = false;
+        pendingCrafted = false;
       };
 
       for (const line of lines) {
@@ -306,6 +322,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
           pendingHint = hdr.hint;
           pendingGroupId = hdr.groupId;
           pendingFractured = hdr.fractured;
+          pendingCrafted = hdr.crafted;
           if (hdr.fractured) fractured = true;
           continue;
         }
@@ -320,6 +337,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
 
         const isFracturedLine = /\{fractured\}|\(fractured\)/i.test(line) || pendingFractured;
         if (isFracturedLine) fractured = true;
+        const isCraftedLine = /\{crafted\}|\(crafted\)/i.test(line) || pendingCrafted;
         const isDesecratedLine = /\{desecrated\}|\(desecrated\)/i.test(line);
         const isImplicitLine = /\(implicit\)/i.test(line);
         const isEnchantLine = /\{enchant\}|\(enchant\)/i.test(line);
@@ -342,6 +360,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
         } else {
           explicits.push(cleaned);
           if (isFracturedLine) fracturedMods.push(cleaned);
+          if (isCraftedLine) craftedMods.push(cleaned);
           if (pendingHint) affixHints[cleaned] = pendingHint;
           if (pendingGroupId != null) affixGroupIds[cleaned] = pendingGroupId;
         }
@@ -368,6 +387,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
     ...(enchants.length > 0 ? { enchants } : {}),
     ...(runes.length > 0 ? { runes } : {}),
     explicits,
+    ...(craftedMods.length > 0 ? { craftedMods } : {}),
     desecrated,
     ...(Object.keys(defences).length > 0 ? { defences } : {}),
     ...(Object.keys(affixHints).length > 0 ? { affixHints } : {}),

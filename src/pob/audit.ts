@@ -1,3 +1,4 @@
+import { loadQuestsPack10 } from "../data/gamedata.js";
 import {
   extractBuildDps,
   pickPositiveStat,
@@ -119,7 +120,25 @@ export interface PobAuditResult {
     unknown_node_count: number;
   };
   inflation_flags: Array<{ flag: string; severity: "high" | "medium"; reason: string; dps_discount_pct: number }>;
+  config_warnings?: string[];
   migration_notes?: Array<{ flag: string; severity: "low" | "medium"; reason: string }>;
+  campaign_checklist: {
+    spirit_total: number;
+    spirit_granted: number;
+    ele_res_total: number;
+    ele_res_granted: number;
+    life_flat_granted: number;
+    passive_points_expected_at_level: number;
+    passive_points_spent: number;
+    passive_points_missing: number;
+    missing_or_disabled: Array<{
+      quest: string;
+      act: string;
+      reward: string;
+      status: "disabled" | "unselected" | "missing_points";
+    }>;
+    configured_choices: Array<{ quest: string; act: string; choice: string }>;
+  };
   bottlenecks: Array<{ rank: number; category: "defence" | "offence" | "sustain" | "utility"; issue: string; fix: string; impact: string }>;
   verdict: string;
 }
@@ -1278,6 +1297,103 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
       }))
     : [];
 
+  // Campaign quest checklist (PoB2 1.0 QuestRewards.lua: +100 Spirit, +30% Ele Res, +20 Life, +24 Weapon Set pts)
+  const questsPack = loadQuestsPack10();
+  const qConf = { ...c, ...(build.questConfig ?? {}) };
+  let spiritGranted = 0;
+  let eleResGranted = 0;
+  let lifeFlatGranted = 0;
+  const missingOrDisabled: PobAuditResult["campaign_checklist"]["missing_or_disabled"] = [];
+  const configuredChoices: PobAuditResult["campaign_checklist"]["configured_choices"] = [];
+
+  for (const q of questsPack.quests) {
+    if (!q.useConfig || !q.configKey) continue;
+    const rawVal = qConf[q.configKey];
+    const questLabel = `${q.area} (${q.info})`;
+    if (q.options && q.options.length > 0) {
+      if (typeof rawVal === "string" && rawVal.trim() && rawVal.trim().toLowerCase() !== "none") {
+        configuredChoices.push({ quest: questLabel, act: q.description, choice: rawVal.trim() });
+      } else {
+        missingOrDisabled.push({
+          quest: questLabel,
+          act: q.description,
+          reward: q.options.map((o) => o.replace(/\s+/g, " ").trim()).join(" OR "),
+          status: "unselected",
+        });
+      }
+      continue;
+    }
+
+    // PoB boolean quest inputs default to enabled unless explicitly set boolean="false".
+    const enabled = rawVal !== false && rawVal !== "false";
+    const statText = q.stat ?? "";
+    if (!enabled) {
+      missingOrDisabled.push({
+        quest: questLabel,
+        act: q.description,
+        reward: statText,
+        status: "disabled",
+      });
+      continue;
+    }
+
+    const spiritMatch = statText.match(/\+(\d+)\s+to Spirit/i);
+    if (spiritMatch) spiritGranted += Number(spiritMatch[1]);
+    const resMatch = statText.match(/\+(\d+)%\s+to (?:Fire|Cold|Lightning) Resistance/i);
+    if (resMatch) eleResGranted += Number(resMatch[1]);
+    const lifeMatch = statText.match(/\+(\d+)\s+to maximum Life/i);
+    if (lifeMatch) lifeFlatGranted += Number(lifeMatch[1]);
+  }
+
+  const expectedRegularAtLevel = Math.max(0, build.level - 1 + (build.level >= 65 ? questsPack.totals.weaponSetPoints : 0));
+  const spentRegular = tree.regular_points_spent;
+  const missingRegular =
+    build.level >= 65 && spentRegular > 0 && spentRegular < expectedRegularAtLevel
+      ? expectedRegularAtLevel - spentRegular
+      : 0;
+  if (missingRegular >= 2) {
+    missingOrDisabled.push({
+      quest: `Passive / Weapon Set Quest Points (${spentRegular}/${expectedRegularAtLevel})`,
+      act: "Campaign / Interludes / Epilogue",
+      reward: `Missing ${missingRegular} passive skill point(s) out of level ${build.level} + ${questsPack.totals.weaponSetPoints} quest points`,
+      status: "missing_points",
+    });
+  }
+
+  const campaign_checklist: PobAuditResult["campaign_checklist"] = {
+    spirit_total: questsPack.totals.spirit,
+    spirit_granted: spiritGranted,
+    ele_res_total: questsPack.totals.eleResFixedSum,
+    ele_res_granted: eleResGranted,
+    life_flat_granted: lifeFlatGranted,
+    passive_points_expected_at_level: expectedRegularAtLevel,
+    passive_points_spent: spentRegular,
+    passive_points_missing: missingRegular,
+    missing_or_disabled: missingOrDisabled,
+    configured_choices: configuredChoices,
+  };
+
+  const config_warnings: string[] = [];
+  if (!enemyIsBoss || enemyIsBoss === "None") {
+    config_warnings.push(
+      "Uncalibrated boss config: `enemyIsBoss` is unset or \"None\" — DPS is inflated against Pinnacle Bosses (set `enemyIsBoss` to \"Pinnacle\" in PoB Config).",
+    );
+  } else if (enemyIsBoss === "Boss") {
+    config_warnings.push(
+      "Boss config is set to Map \"Boss\" rather than \"Pinnacle\"; Pinnacle Bosses have higher resistances and ailment thresholds.",
+    );
+  }
+  if (spiritGranted < questsPack.totals.spirit) {
+    config_warnings.push(
+      `Campaign Spirit quests missing/disabled in PoB Config (${spiritGranted}/${questsPack.totals.spirit} Spirit granted: King In The Mists +30, Ignagduk +30, Lythara +40).`,
+    );
+  }
+  if (eleResGranted < questsPack.totals.eleResFixedSum) {
+    config_warnings.push(
+      `Campaign Resistance quests missing/disabled in PoB Config (${eleResGranted}%/${questsPack.totals.eleResFixedSum}% Ele Res granted: Beira +10% Cold, Sisters of Garukhan +10% Lightning, Blackjaw +10% Fire).`,
+    );
+  }
+
   return {
     build: {
       className: build.className,
@@ -1321,7 +1437,9 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
     jewel_summary,
     tree_summary,
     inflation_flags,
+    ...(config_warnings.length > 0 ? { config_warnings } : {}),
     ...(migration_notes.length > 0 ? { migration_notes } : {}),
+    campaign_checklist,
     bottlenecks: topBottlenecks,
     verdict,
   };

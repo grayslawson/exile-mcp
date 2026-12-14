@@ -1115,7 +1115,7 @@ Item Level: 82
     expect(checkPoe2Copy(allCopy).ok).toBe(true);
   });
 
-  it("clearly marks Forgemark + Bloodvial in ssp.ts as provisional pre-launch placeholders for Conquerors 1.0 Reforging", () => {
+  it("models Conquerors 1.0 Varric's Reforging Bench 1-time Reforge in ssp.ts with provisional price notes", () => {
     const ringPool = resolveBundledModPool("Rings")!;
     const ssp = solveCraftSspMdp({
       pool: ringPool,
@@ -1125,11 +1125,10 @@ Item Level: 82
       prices: { baseEx: 500, alchemyEx: 1, forgemarkEx: 40, bloodvialEx: 20, whittlingEx: 400 },
     })!;
 
-    expect(ssp.provisionalNotes.some((n) => /Provisional pre-launch placeholder/i.test(n))).toBe(true);
-    expect(ssp.provisionalNotes.some((n) => /Conquerors of Wraeclast Reforging treasury mechanic/i.test(n))).toBe(true);
-    expect(ssp.provisionalNotes.some((n) => /do not confirm those exact item names/i.test(n))).toBe(true);
-    const fmAction = Object.values(ssp.policy).find((e) => e.actionId === "forgemark_bloodvial");
-    expect(fmAction?.action).toMatch(/provisional Conquerors Reforging placeholder/i);
+    expect(ssp.provisionalNotes.some((n) => /Varric's Reforging Bench/i.test(n))).toBe(true);
+    expect(ssp.provisionalNotes.some((n) => /provisional/i.test(n))).toBe(true);
+    const fmAction = Object.values(ssp.policy).find((e) => e.actionId === "forgemark_reforge");
+    expect(fmAction?.action).toMatch(/Varric's Reforging Bench/i);
 
     const allCopy = [
       ...ssp.provisionalNotes,
@@ -1407,7 +1406,8 @@ Item Level: 82
 
     for (const expectedName of [
       "Thrud's Might",
-      "Astrid's Creativity Rune",
+      "Astrid's Creativity",
+      "Serle's Triumph",
       "Warding Rune of Equinox",
       "Medved's Tending",
       "Fox Idol",

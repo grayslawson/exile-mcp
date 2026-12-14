@@ -8,6 +8,7 @@ import { clearTrade2SearchCache, resetTrade2RateLimitState } from "./search.js";
 import {
   detectSubterfugeMask,
   findCraftingBases,
+  findCraftFixSnipes,
   findCraftSnipes,
   findPobUpgrades,
 } from "./toolkit.js";
@@ -313,5 +314,88 @@ Implicits: 0
     ).query.filters?.equipment_filters?.filters?.dps?.min;
     // Equipped: physAvg=400*1.5=600 pDPS (at 20% Q -> 500 0%Q pDPS) + eleAvg=75*1.5=112.5 eDPS => 612.5 0%Q DPS -> 0.9*612.5 = 551 (well below 712.5*0.9=641)
     expect(minDps).toBe(551);
+  });
+
+  it("defaults plain poe2_trade_bases searches to white/normal rarity and supports poe2_trade_craft_fix_snipe", async () => {
+    const plainWhite = await findCraftingBases({
+      base_type: "Warmonger Bow",
+      min_ilvl: 82,
+      execute: false,
+    });
+    const plainQuery = plainWhite.query as {
+      query: { filters?: { type_filters?: { filters?: { rarity?: { option?: string } } } } };
+    };
+    expect(plainQuery.query.filters?.type_filters?.filters?.rarity?.option).toBe("normal");
+
+    const fixOffline = await findCraftFixSnipes({
+      category: "weapon.bow",
+      fix_method: "forgemark",
+      keeper_mods: [{ text: "+# to Level of all Projectile Skills", min: 4 }],
+      execute: false,
+    });
+    expect(fixOffline.executed).toBe(false);
+    const fixQ = fixOffline.query as {
+      query: {
+        filters?: {
+          type_filters?: { filters?: { rarity?: { option?: string } } };
+          misc_filters?: { filters?: { fractured_item?: { option?: string } } };
+        };
+      };
+    };
+    expect(fixQ.query.filters?.type_filters?.filters?.rarity?.option).toBe("rare");
+    expect(fixQ.query.filters?.misc_filters?.filters?.fractured_item?.option).toBe("false");
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/search/")) {
+        return new Response(JSON.stringify({ id: "FIX1", total: 1, result: ["f1"] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          result: [
+            {
+              id: "f1",
+              listing: { price: { amount: 2, currency: "divine" } },
+              item: {
+                name: "Brood Bow",
+                baseType: "Warmonger Bow",
+                ilvl: 82,
+                explicitMods: [
+                  "+4 to Level of all Projectile Skills",
+                  "+140% increased Physical Damage",
+                  "+12% increased Light Radius",
+                ],
+                desecratedMods: ["Adds 12 to 24 Fire Damage"],
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    };
+
+    const liveFix = await findCraftFixSnipes(
+      {
+        base_type: "Warmonger Bow",
+        fix_method: "forgemark",
+        forgemark_tier: "perfect",
+        keeper_mods: ["+# to Level of all Projectile Skills"],
+        target_replacement_mods: ["Critical Hit Chance"],
+      },
+      { fetchImpl: mockFetch },
+    );
+    expect(liveFix.executed).toBe(true);
+    expect(liveFix.items).toHaveLength(1);
+    expect(liveFix.items[0]!.eligible_for_reforge).toBe(true);
+    expect(liveFix.items[0]!.fix_plan.method).toBe("forgemark");
+    expect(liveFix.items[0]!.fix_plan.recommended_currency).toBe("Sovereign Iron Forgemark");
+    expect(liveFix.items[0]!.fix_plan.fixable_junk_mods).toEqual(["+12% increased Light Radius"]);
+    expect(liveFix.items[0]!.fix_plan.desecrated_blocker_warning).toMatch(/Desecrated mods cannot be fractured/i);
+    for (const g of liveFix.rules_engine_guidance) {
+      expect(checkPoe2Copy(g).ok).toBe(true);
+    }
+    for (const step of liveFix.items[0]!.fix_plan.steps) {
+      expect(checkPoe2Copy(step).ok).toBe(true);
+    }
   });
 });
