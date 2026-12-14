@@ -217,7 +217,7 @@ const INDEXED_ENTRIES: IndexedEntry[] = POE2_MECHANICS_1_0.map((entry) => {
   const keywordPartStems = new Set<string>();
   const multiWordKeywords: Array<{ phrase: string; contentStems: string[] }> = [];
 
-  for (const kw of entry.keywords) {
+  for (const kw of [...entry.keywords, ...(entry.aliases ?? [])]) {
     const kwTokens = tokenize(kw);
     if (kwTokens.length === 1) {
       const only = kwTokens[0]!;
@@ -293,6 +293,7 @@ interface ScoredMatch {
   idfCoverage: number;
   strongMatchedQueryIdf: number;
   matchedTokenCount: number;
+  queryTokenCount: number;
   hasStrongMatch: boolean;
   hasPhraseMatch: boolean;
 }
@@ -305,8 +306,49 @@ const MIN_SEARCH_SCORE = 3.5;
 const MIN_SEARCH_COVERAGE = 0.22;
 const MIN_SEARCH_BODY_ONLY_SCORE = 5.0;
 
+// Bounded Levenshtein: returns max+1 when the distance exceeds max.
+function boundedEditDistance(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let rowMin = i;
+    for (let j = 1; j <= b.length; j++) {
+      const v = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+      cur.push(v);
+      if (v < rowMin) rowMin = v;
+    }
+    if (rowMin > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length]!;
+}
+
+let VOCAB: string[] | undefined;
+
+// Typo tolerance: unknown alphabetic tokens of >= 6 chars (same first letter) snap to the closest known stem
+// (distance <= 1, or <= 2 from 8 chars). Ties resolve by distance, then alphabetically.
+function correctTypo(token: string): string {
+  if (token.length < 6 || !/^[a-z]+$/.test(token) || STEM_DF.has(stemToken(token))) return token;
+  VOCAB ??= [...STEM_DF.keys()].filter((w) => /^[a-z]{4,}$/.test(w)).sort();
+  const max = token.length >= 8 ? 2 : 1;
+  let best = token;
+  let bestDist = max + 1;
+  for (const w of VOCAB) {
+    if (w[0] !== token[0]) continue;
+    const d = boundedEditDistance(token, w, Math.min(max, bestDist));
+    if (d < bestDist) {
+      best = w;
+      bestDist = d;
+    }
+  }
+  return best;
+}
+
 function extractQueryTokens(clause: string): string[] {
-  const raw = tokenize(clause).filter((t) => !STOPWORDS.has(t));
+  const raw = tokenize(clause)
+    .filter((t) => !STOPWORDS.has(t))
+    .map(correctTypo);
   const seen = new Set<string>();
   const out: string[] = [];
   for (const t of raw) {
@@ -327,6 +369,7 @@ function scoreIndexedEntry(idx: IndexedEntry, clause: string, queryTokens: strin
       idfCoverage: 0,
       strongMatchedQueryIdf: 0,
       matchedTokenCount: 0,
+      queryTokenCount: 0,
       hasStrongMatch: false,
       hasPhraseMatch: false,
     };
@@ -440,6 +483,7 @@ function scoreIndexedEntry(idx: IndexedEntry, clause: string, queryTokens: strin
     idfCoverage,
     strongMatchedQueryIdf,
     matchedTokenCount,
+    queryTokenCount: queryTokens.length,
     hasStrongMatch,
     hasPhraseMatch,
   };
@@ -503,6 +547,8 @@ export interface ExplainMechanicResult {
   matches: MechanicEntry[];
   related: Array<{ id: string; topic: string; summary: string }>;
   subqueries?: SubqueryMatchSummary[];
+  /** Closest weak matches when nothing is confident; `matched` stays null. */
+  low_confidence_candidates?: Array<{ id: string; topic: string; summary: string }>;
   note?: string;
   coverage_gap?: string;
 }
@@ -615,12 +661,16 @@ export function explainMechanic(topic: string): ExplainMechanicResult {
   const top = ranked[0];
 
   if (!top || !isConfidentExplainMatch(top)) {
+    const weak = lowConfidenceCandidates(ranked).slice(0, 3);
     return {
       patch: "1.0.0",
       query: topic,
       matched: null,
       matches: [],
       related: [],
+      ...(weak.length > 0
+        ? { low_confidence_candidates: weak.map((m) => ({ id: m.entry.id, topic: m.entry.topic, summary: m.entry.summary })) }
+        : {}),
       note: `No confident match found in the PoE2 1.0 mechanics knowledge base for "${topic}". Verify against live PoE2 1.0 game data or patch notes instead of extrapolating from unrelated entries.`,
       coverage_gap: `Uncovered topic: ${topic.trim()}`,
     };
@@ -641,6 +691,55 @@ export function explainMechanic(topic: string): ExplainMechanicResult {
   };
 }
 
+export type KnowledgeConfidence = "high" | "low" | "linked";
+
+export interface KnowledgeResultMeta {
+  id: string;
+  confidence: KnowledgeConfidence;
+  score: number;
+  /** Why a linked entry is included (set when confidence is "linked"). */
+  via?: string;
+  /** Id of the result that links to this one. */
+  linked_from?: string;
+}
+
+const ENTRY_BY_ID = new Map(POE2_MECHANICS_1_0.map((e) => [e.id, e]));
+
+// Appends entries linked from the top results (while room remains under `limit`).
+function withLinks(
+  scored: ScoredMatch[],
+  confidence: KnowledgeConfidence,
+  limit: number,
+  pool: IndexedEntry[],
+): { results: MechanicEntry[]; result_meta: KnowledgeResultMeta[] } {
+  const results: MechanicEntry[] = [];
+  const result_meta: KnowledgeResultMeta[] = [];
+  const seen = new Set<string>();
+  for (const m of scored.slice(0, limit)) {
+    if (seen.has(m.entry.id)) continue;
+    seen.add(m.entry.id);
+    results.push(m.entry);
+    result_meta.push({ id: m.entry.id, confidence, score: m.finalScore });
+  }
+  const inPool = new Set(pool.map((p) => p.entry.id));
+  for (const m of [...results.slice(0, 3)]) {
+    for (const link of m.related ?? []) {
+      if (results.length >= limit) return { results, result_meta };
+      const target = ENTRY_BY_ID.get(link.id);
+      if (!target || seen.has(link.id) || !inPool.has(link.id)) continue;
+      seen.add(link.id);
+      results.push(target);
+      result_meta.push({ id: target.id, confidence: "linked", score: 0, via: link.via, linked_from: m.id });
+    }
+  }
+  return { results, result_meta };
+}
+
+// Best weak candidates when nothing clears the confident thresholds.
+function lowConfidenceCandidates(ranked: ScoredMatch[]): ScoredMatch[] {
+  return ranked.filter((m) => m.matchedTokenCount * 2 >= m.queryTokenCount && (m.hasPhraseMatch || (m.hasStrongMatch && m.idfCoverage >= 0.15)));
+}
+
 export function searchKnowledge(
   query: string,
   opts: { category?: string; limit?: number } = {},
@@ -648,6 +747,8 @@ export function searchKnowledge(
   patch: string;
   query: string;
   results: MechanicEntry[];
+  result_meta?: KnowledgeResultMeta[];
+  confidence?: "high" | "low";
   note?: string;
   coverage_gap?: string;
 } {
@@ -712,23 +813,37 @@ export function searchKnowledge(
         coverage_gap: `Uncovered query: ${query.trim()}`,
       };
     }
-    return { patch: "1.0.0", query, results: trimmed };
+    const meta: KnowledgeResultMeta[] = trimmed.map((e) => ({
+      id: e.id,
+      confidence: "high",
+      score: remaining.get(e.id)?.finalScore ?? 0,
+    }));
+    return { patch: "1.0.0", query, results: trimmed, result_meta: meta, confidence: "high" };
   }
 
-  const ranked = rankPoolForClause(pool, clauses[0]!)
-    .filter(isConfidentSearchMatch)
-    .slice(0, limit)
-    .map((x) => x.entry);
+  const all = rankPoolForClause(pool, clauses[0]!);
+  const confident = all.filter(isConfidentSearchMatch);
+  if (confident.length > 0) {
+    return { patch: "1.0.0", query, ...withLinks(confident, "high", limit, pool), confidence: "high" };
+  }
 
-  if (ranked.length === 0) {
+  const weak = lowConfidenceCandidates(all);
+  if (weak.length > 0) {
     return {
       patch: "1.0.0",
       query,
-      results: [],
-      note: `No confident matches found in the PoE2 1.0 knowledge base for "${query}".`,
-      coverage_gap: `Uncovered query: ${query.trim()}`,
+      ...withLinks(weak, "low", Math.min(limit, 3), pool),
+      confidence: "low",
+      note: `No confident match for "${query}"; returning the closest low-confidence candidates. Verify against live PoE2 1.0 data before relying on them.`,
     };
   }
 
-  return { patch: "1.0.0", query, results: ranked };
+  return {
+    patch: "1.0.0",
+    query,
+    results: [],
+    note: `No confident matches found in the PoE2 1.0 knowledge base for "${query}".`,
+    coverage_gap: `Uncovered query: ${query.trim()}`,
+  };
 }
+

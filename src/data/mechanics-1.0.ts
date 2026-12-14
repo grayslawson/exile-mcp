@@ -1,4 +1,5 @@
 import type { MechanicEntry } from "../types.js";
+import { POE2_BOSSES_1_0 } from "./bosses-1.0.js";
 
 /**
  * Authoritative Path of Exile 2 (1.0.0 — Conquerors of Wraeclast) mechanics & anti-hallucination KB.
@@ -967,4 +968,5 @@ export const POE2_MECHANICS_1_0: readonly MechanicEntry[] = [
       "passive tree",
     ],
   },
+  ...POE2_BOSSES_1_0,
 ];

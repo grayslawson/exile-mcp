@@ -438,4 +438,67 @@ describe("knowledge search & explainMechanic", () => {
       }
     });
   });
+
+  describe("1.0 pinnacle boss entities, links, typos and low-confidence fallback", () => {
+    const ids = (q: string) => searchKnowledge(q).results.map((r) => r.id);
+
+    it("resolves 'Origin Cradle boss' to the Arbiter of Divinity and Hall entries (was an empty coverage gap)", () => {
+      const res = searchKnowledge("Origin Cradle boss");
+      expect(res.coverage_gap).toBeUndefined();
+      expect(res.confidence).toBe("high");
+      expect(res.results.map((r) => r.id)).toEqual(
+        expect.arrayContaining(["arbiter-of-divinity-origin-tower", "matriarch-patriarch-halls-phya-phyx"]),
+      );
+    });
+
+    it.each([
+      ["origin core", "arbiter-of-divinity-origin-tower"],
+      ["phya", "matriarch-patriarch-halls-phya-phyx"],
+      ["phyx origin spark", "matriarch-patriarch-halls-phya-phyx"],
+      ["arbiter", "arbiter-of-divinity-origin-tower"],
+      ["sevira signets", "sevira-sovereign-of-silas"],
+      ["crisis fragments", "arbiter-of-ash-burning-monolith"],
+      ["arbitor of divinty", "arbiter-of-divinity-origin-tower"],
+      ["sevira signits", "sevira-sovereign-of-silas"],
+    ])("finds %s -> %s", (q, id) => {
+      expect(ids(q)).toContain(id);
+    });
+
+    it("adds linked entries with a 'via' explanation", () => {
+      const res = searchKnowledge("phya");
+      expect(res.results[0]?.id).toBe("matriarch-patriarch-halls-phya-phyx");
+      const link = res.result_meta?.find((m) => m.confidence === "linked");
+      expect(link?.id).toBe("arbiter-of-divinity-origin-tower");
+      expect(link?.via).toMatch(/Origin Core/);
+      expect(link?.linked_from).toBe("matriarch-patriarch-halls-phya-phyx");
+    });
+
+    it("records sources, and a caveat where sources disagree", () => {
+      const halls = POE2_MECHANICS_1_0.find((e) => e.id === "matriarch-patriarch-halls-phya-phyx");
+      expect(halls?.caveat).toMatch(/reverses/);
+      for (const e of POE2_MECHANICS_1_0.filter((x) => x.category === "bosses")) {
+        expect(e.sources?.length).toBeGreaterThan(0);
+        for (const link of e.related ?? []) expect(POE2_MECHANICS_1_0.some((x) => x.id === link.id)).toBe(true);
+      }
+    });
+
+    it("returns low-confidence candidates instead of an empty list for a weak query", () => {
+      const res = searchKnowledge("chaos xylophone");
+      expect(res.confidence).toBe("low");
+      expect(res.coverage_gap).toBeUndefined();
+      expect(res.results.length).toBeGreaterThan(0);
+      expect(res.result_meta?.every((m) => m.confidence === "low")).toBe(true);
+    });
+
+    it("keeps coverage_gap for truly unrelated queries", () => {
+      const res = searchKnowledge("world of warcraft mythic rating");
+      expect(res.results).toEqual([]);
+      expect(res.coverage_gap).toBeTruthy();
+    });
+
+    it("explainMechanic resolves item names and typos to the boss entry", () => {
+      expect(explainMechanic("Origin Cradle boss").matched?.category).toBe("bosses");
+      expect(explainMechanic("arbitor of divinty").matched?.id).toBe("arbiter-of-divinity-origin-tower");
+    });
+  });
 });

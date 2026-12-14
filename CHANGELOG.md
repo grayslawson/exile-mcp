@@ -3,6 +3,29 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.19](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.19) (2026-12-14)
+
+### Smarter PoE2 Knowledge Search, 1.0 Pinnacle Boss Data & Calibrated Boss Readiness (44 -> 45 Tools)
+
+- **Knowledge search no longer misses items, keys and bosses (`src/knowledge/search.ts`)**:
+  - *Why it was broken*: there was no boss content at all, and entries could only be found by their own keywords, so a query naming a key item ("Origin Cradle") had nothing to land on.
+  - *Entity and alias index*: entries can now carry `aliases` (key items, fragments, drops, alternate names) that score like strong keywords, plus `sources` (a URL per entry) and a `caveat` for conflicting sources.
+  - *Relationship links*: entries carry `related: [{ id, via }]`. Search appends linked entries (room permitting) and reports them in `result_meta` with `confidence: "linked"`, a short `via` reason and `linked_from`.
+  - *Typo tolerance*: unknown words of 6+ letters snap to the closest known word (same first letter, edit distance 1, or 2 from 8 letters), so `arbitor of divinty` finds the Arbiter of Divinity. Existing plural, stem and British/American folding is unchanged.
+  - *Low-confidence fallback*: when nothing clears the confident bar but at least half the query words match, `poe2_search_knowledge` returns the closest candidates with `confidence: "low"` and a note instead of an empty list. `poe2_explain_mechanic` adds `low_confidence_candidates` (it keeps `matched: null`). `coverage_gap` now only appears when nothing relevant exists.
+  - *Before / after, query `Origin Cradle boss`*:
+    - Before: `results: []`, `coverage_gap: "Uncovered query: Origin Cradle boss"`.
+    - After: `confidence: "high"`; results `arbiter-of-divinity-origin-tower` (Origin Core = Origin Spark + Origin Cradle, fought at the top of the Origin Tower), `matriarch-patriarch-halls-phya-phyx` (Phya drops the Cradle) and `arbiter-of-ash-burning-monolith`, each with sources.
+- **New `bosses` content (`src/data/bosses-1.0.ts`)**: Arbiter of Divinity and the Origin Core chain, Phya and Phyx (Matriarch and Patriarch Halls), Arbiter of Ash and Crisis Fragments, Sevira, Sovereign of Silas and Sevira's Signets, and a keys overview for Xesht, Raven Trickster, Bodach, Aberration, Vessel of Kulemak and Atziri. Every entry cites sources and invents no HP or damage numbers. The Spark/Cradle drop assignment has a `caveat`: most sources say Phyx drops the Spark and Phya the Cradle, one guide reverses them.
+- **`poe2_boss_readiness` (new tool, `src/boss/readiness.ts`, `src/data/boss-stats-1.0.ts`)**:
+  - *Why*: an earlier readiness call told a level 88 Ice Shot Deadeye (148k sheet DPS, 1,521 life + 1,075 ES, 14.9k EHP) they were not ready for the Arbiter of Divinity; they killed it in about 5 seconds without taking damage. The tool had no boss HP, so it guessed a long fight and treated small resist gaps as disqualifying.
+  - *What it does*: takes a boss name and character stats, estimates time to kill from sourced boss HP (75% of sheet DPS assumed to land, stated in the output), checks resists against the boss's sourced damage types only, and returns `ready`, `borderline`, `not_ready` or `unknown` with a confidence and notes.
+  - *Missing data is never `not_ready`*: when boss life multiplier or phase heal is unpublished the time to kill is a lower bound and the verdict is `unknown` with an "attempt it, a failed attempt is cheap" note. `not_ready` needs a sourced time to kill that is far too long.
+  - *Outcomes as evidence*: pass `record_outcome: { killed, seconds, damage_taken }` to log an attempt locally (`boss-outcomes.json` in the cache dir, nothing is sent anywhere). A recorded kill at similar or lower DPS makes later calls return `ready`.
+  - *Calibration*: the build above against the Arbiter of Divinity is a regression test and an eval case (`boss-readiness-calibration`) and must never return `not_ready`.
+  - *What the Arbiter data says*: poe2db lists Life 246,035 and Energy Shield 24,603 at monster level 79 (excluding map, buff and atlas bonuses), phase 2 at roughly 40% health. The boss life multiplier is not published, so 246k is a lower bound; at 148k sheet DPS that alone is about 2.4 s, and a 5 s kill is plausible only if real boss life is under roughly 1 million. Phase heal percentage and hit sizes are unsourced and left null.
+- Doctor and docs now expect **45** tools; `eval` now runs **33** checks (two new: knowledge boss entity link, boss readiness calibration).
+
 ## [0.1.0-alpha.18](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.18) (2026-12-14)
 
 ### Constraint-Aware Gear Upgrade Search & Local Peer Snapshots (42 → 44 Tools)

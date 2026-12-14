@@ -146,7 +146,7 @@ export {
   POE2_CLIENT_MAX_CHARS,
   type CompileRegexInput,
 } from "./regex/compiler.js";
-export { explainMechanic, searchKnowledge, type ExplainMechanicResult, type SubqueryMatchSummary } from "./knowledge/search.js";
+export { explainMechanic, searchKnowledge, type ExplainMechanicResult, type SubqueryMatchSummary, type KnowledgeResultMeta, type KnowledgeConfidence } from "./knowledge/search.js";
 export {
   POE2_GLOSSARY_RULES,
   checkPoe2Copy,
@@ -499,3 +499,5 @@ export {
   type UpdateCheckResult,
   type ModPoolUpdateResult,
 } from "./mcp/upgrade.js";
+export { assessBossReadiness, findBoss, type BossReadinessInput, type BossCharacter } from "./boss/readiness.js";
+export { POE2_BOSS_STATS_1_0, type BossStats } from "./data/boss-stats-1.0.js";

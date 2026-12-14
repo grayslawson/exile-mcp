@@ -390,11 +390,11 @@ describe("exile-mcp standalone suite", () => {
     expect(good.issues).toEqual([]);
   });
 
-  it("passes all 31 built-in conformance checks in runExileMcpEval()", () => {
+  it("passes all 33 built-in conformance checks in runExileMcpEval()", () => {
     const report = runExileMcpEval();
-    expect(report.total).toBe(31);
+    expect(report.total).toBe(33);
     expect(report.failed).toBe(0);
-    expect(report.passed).toBe(31);
+    expect(report.passed).toBe(33);
     expect(report.results.every((r) => r.pass)).toBe(true);
   });
 

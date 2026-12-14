@@ -907,6 +907,7 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
         { label: "pob_fix_gaps", tool: "poe2_pob_fix_gaps", args: { fire_res: -32, cold_res: -50, lightning_res: -60, chaos_res: 8, available_sockets: 8 } },
         { label: "pob_compare", tool: "poe2_pob_compare", args: { code_a: pobInputs[0]!.path, code_b: pobInputs[3]!.path } },
         { label: "boss_ev", tool: "poe2_boss_ev", args: {} },
+        { label: "boss_readiness", tool: "poe2_boss_readiness", args: { boss: "Arbiter of Divinity", character: { sheet_dps: 148000 } } },
         { label: "farming_strategy", tool: "poe2_farming_strategy", args: { stage: "endgame", budget: "high" } },
         { label: "trade_url", tool: "poe2_trade_url", args: { category: "accessory.amulet", min_spirit: 45, stats: [{ text: "+# to Level of all Projectile Skills", min: 3 }] } },
         { label: "trade_bases(offline)", tool: "poe2_trade_bases", args: { base_type: "Breach Ring", target_mods: ["T1 maximum Life"], execute: false } },
@@ -959,7 +960,7 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
         calls.push({ label: `pob_spirit(${pob.label})`, tool: "poe2_pob_spirit", args: { code_or_xml: pob.path } });
       }
 
-      // Ensure every offline-capable tool (40 of 44; remaining 4 are live-only network tools) was exercised
+      // Ensure every offline-capable tool (41 of 45; remaining 4 are live-only network tools) was exercised
       const coveredTools = new Set(calls.map((c) => c.tool));
       const networkOnlyTools = new Set([
         "poe2_meta_live",

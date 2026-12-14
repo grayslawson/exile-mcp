@@ -227,4 +227,12 @@ export interface MechanicEntry {
   rules: string[];
   poe1Traps: string[];
   keywords: string[];
+  /** Alternate names, key items, fragments and drops that resolve to this entry. */
+  aliases?: string[];
+  /** Links to other entries; `via` is a short explanation shown with linked results. */
+  related?: Array<{ id: string; via: string }>;
+  /** Source URLs for the facts in this entry. */
+  sources?: string[];
+  /** Set when sources disagree. */
+  caveat?: string;
 }

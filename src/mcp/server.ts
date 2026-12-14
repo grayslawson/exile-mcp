@@ -15,6 +15,7 @@ import { pricePoe2Item, type LeaguePricingStage } from "../economy/pricing.js";
 import { computeBossEv, rankFarmingStrategies } from "../economy/strategies.js";
 import { checkPoe2Copy, POE2_GLOSSARY_RULES } from "../knowledge/glossary.js";
 import { explainMechanic, searchKnowledge } from "../knowledge/search.js";
+import { assessBossReadiness, type BossCharacter, type BossReadinessInput } from "../boss/readiness.js";
 import { metaSnapshot, type MetaSnapshotParams } from "../meta/snapshot.js";
 import {
   addCustomCreator,
@@ -74,7 +75,7 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.18"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.19"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -381,6 +382,26 @@ export const EXILE_MCP_TOOLS = [
     name: "poe2_boss_ev",
     description: "Compute PoE2 Pinnacle boss entry cost vs chase drop EV and ROI.",
     inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "poe2_boss_readiness",
+    description:
+      "Estimate whether a character is ready for a PoE2 1.0 pinnacle or hall boss: time to kill from sourced boss HP, defence checks against its known damage types, and a ready / borderline / not_ready / unknown verdict. Missing boss data yields 'unknown' (attempt it), never 'not_ready'. Pass record_outcome to log a kill or death as evidence for later calls.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        boss: { type: "string", description: "Boss name, e.g. 'Arbiter of Divinity', 'Phya', 'Sevira'" },
+        character: {
+          type: "object",
+          description: "Stats: level, sheet_dps (main skill), life, energy_shield, ehp, evade_chance, deflect_chance, max_hit {physical,fire,cold,lightning,chaos}, resists {fire,cold,lightning,chaos}. A poe.ninja-style stats object with the same keys also works.",
+        },
+        record_outcome: {
+          type: "object",
+          description: "Optional attempt result to store locally: { killed, seconds, damage_taken }",
+        },
+      },
+      required: ["boss", "character"],
+    },
   },
   {
     name: "poe2_farming_strategy",
@@ -1719,6 +1740,19 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           }
           case "poe2_boss_ev":
             return { jsonrpc: "2.0", id, result: textResult(computeBossEv(), patch) };
+          case "poe2_boss_readiness":
+            return {
+              jsonrpc: "2.0",
+              id,
+              result: textResult(
+                assessBossReadiness({
+                  boss: String(args.boss ?? ""),
+                  character: (args.character ?? {}) as BossCharacter,
+                  record_outcome: args.record_outcome as BossReadinessInput["record_outcome"],
+                }),
+                patch,
+              ),
+            };
           case "poe2_farming_strategy":
             return {
               jsonrpc: "2.0",

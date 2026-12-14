@@ -4,7 +4,7 @@ Every claim in `exile-mcp` is backed by **reproducible, offline-verifiable comma
 
 ```bash
 npx -y exile-mcp@latest doctor          # Verifies Node >=24 (LTS 26), 104 bundled mod pools, 31 tools, 8 resources, 6 prompts
-npx -y exile-mcp@latest eval            # Runs all 31 deterministic & real-world PoE2 1.0 conformance checks
+npx -y exile-mcp@latest eval            # Runs all 33 deterministic & real-world PoE2 1.0 conformance checks
 npx -y exile-mcp@latest eval --pricing  # Runs the 16-item empirical PoE2 1.0 pricing calibration backtest
 npm test                                # Runs the full unit, SSP, calibration, MCP 2026-07-28, and Reddit regression suite
 ```
@@ -48,7 +48,7 @@ Most AI tools fail on real PoE2 player questions because they fall back on PoE1 
 
 ---
 
-## 2. 31/31 Offline Conformance Scorecard (`exile-mcp eval`)
+## 2. 33/33 Offline Conformance Scorecard (`exile-mcp eval`)
 
 | # | Check ID | Domain | Verification |
 | --- | --- | --- | --- |
