@@ -15,6 +15,7 @@ import { pricePoe2Item, type LeaguePricingStage } from "../economy/pricing.js";
 import { computeBossEv, rankFarmingStrategies } from "../economy/strategies.js";
 import { checkPoe2Copy, POE2_GLOSSARY_RULES } from "../knowledge/glossary.js";
 import { explainMechanic, searchKnowledge } from "../knowledge/search.js";
+import { metaSnapshot, type MetaSnapshotParams } from "../meta/snapshot.js";
 import {
   addCustomCreator,
   discoverNewCreators,
@@ -56,6 +57,7 @@ import {
   type FindCraftFixSnipesParams,
   type FindCraftSnipesParams,
 } from "../trade/toolkit.js";
+import { searchUpgrades, type UpgradeSearchParams } from "../trade/upgradeSearch.js";
 import { buildTrade2ExchangeUrl, buildTrade2SearchUrl } from "../trade/url.js";
 import type { ModPoolSpec } from "../types.js";
 import {
@@ -72,7 +74,7 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.17"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.18"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -704,6 +706,61 @@ export const EXILE_MCP_TOOLS = [
         execute: { type: "boolean", description: "Set false for offline EV calculation without live Trade2/poe2scout requests" },
       },
       required: ["base_type", "target_mods"],
+    },
+  },
+  {
+    name: "poe2_trade_upgrade_search",
+    description:
+      "Constraint-aware gear upgrade finder: from character resists, attributes, spirit, level and current item, computes the minimum resists/attributes/spirit a replacement must carry, builds the exact Trade2 query (req level, Strength requirement, charm slots, excluded flat elements, budget), simulates Ice Shot style DPS change, rejects any listing that breaks a hard constraint, and returns the top results with direct one-item Trade2 links. Set preferences.dry_run for the query and constraints only.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        slot: { type: "string", enum: ["ring", "belt", "boots", "gloves", "helmet", "body_armour", "amulet", "bow", "quiver"] },
+        league: { type: "string" },
+        budget_div: { type: "number", description: "Max price in divines" },
+        character: {
+          type: "object",
+          description:
+            "level (default 85), resists {fire,cold,lightning,chaos}, poe_ninja_source (adds +15% elemental resist), attributes/min_attributes {str,dex,int}, spirit {total,used}, defence_profile (evasion|evasion_es|es|armour|any), baseline_dps, skill, damage_profile {base_phys,base_cold,base_light,base_fire,extra_cold_pct,extra_ele_pct,inc_generic_pct,inc_cold_pct,cold_pen_mult,inc_as_pct}",
+        },
+        current_item: {
+          description:
+            "Raw item text, or structured {fire_res,cold_res,light_res,chaos_res,str,dex,int,life,es,evasion,spirit,charm_slots,flat_phys,flat_cold,flat_light,flat_fire,inc_cold_pct,attack_speed_pct}",
+        },
+        preferences: {
+          type: "object",
+          description:
+            "exclude_flat_elements, preserve_charm_slots, min_chaos_res, min_life, min_evasion, min_es, want_attributes, min_attribute_bonus, max_results (default 5), dry_run",
+        },
+      },
+      required: ["slot", "budget_div"],
+    },
+  },
+  {
+    name: "poe2_meta_snapshot",
+    description:
+      "Local cached peer and ladder snapshots: save a set of peer builds (ascendancy, gear slots, stats), get slot consensus and freshness (TTL), compare your own gear and stats against peers with percentile lines, or list saved snapshots. Stored as JSON under the exile-mcp cache directory.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["save", "get", "compare", "list"] },
+        slug: { type: "string", description: "Snapshot name (lowercase letters, digits, - and _); derived from league, class and skill on save when omitted" },
+        cache_dir: { type: "string" },
+        league: { type: "string" },
+        class: { type: "string" },
+        skill: { type: "string" },
+        level_min: { type: "integer" },
+        level_max: { type: "integer" },
+        excluded_items: { type: "array", items: { type: "string" } },
+        peers: {
+          type: "array",
+          description: "{name, level, dps, ascendancy[], slots {boots, ring1, bow, ...: {base_type, evasion, es, life, ms, fire_res, cold_res, light_res, chaos_res, runes[]}}, stats}",
+          items: { type: "object" },
+        },
+        ttl_hours: { type: "number" },
+        mine: { type: "object", description: "compare: your {slots, stats, dps} in the same shape as a peer" },
+      },
+      required: ["action"],
     },
   },
   {
@@ -1725,6 +1782,17 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
               },
             );
+            return { jsonrpc: "2.0", id, result: textResult(out, patch) };
+          }
+          case "poe2_trade_upgrade_search": {
+            const out = await searchUpgrades(args as unknown as UpgradeSearchParams, {
+              defaultLeague,
+              userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+            });
+            return { jsonrpc: "2.0", id, result: textResult(out, patch) };
+          }
+          case "poe2_meta_snapshot": {
+            const out = metaSnapshot(args as unknown as MetaSnapshotParams);
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
           case "poe2_trade_upgrade": {

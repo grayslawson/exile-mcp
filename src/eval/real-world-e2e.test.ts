@@ -499,13 +499,13 @@ describe("exile-mcp Real-World E2E Invariant Suite (JSON-RPC MCP layer)", () => 
   const items = loadItemFixtures();
   const scenarios = loadScenarioFixtures();
 
-  it("initializes MCP handler and exposes all 42 tools via JSON-RPC", async () => {
+  it("initializes MCP handler and exposes all 44 tools via JSON-RPC", async () => {
     const handle = createExileMcpMcpHandler();
     const init = await handle({ jsonrpc: "2.0", id: rpcId++, method: "initialize" });
     expect(init?.error).toBeUndefined();
     const list = await handle({ jsonrpc: "2.0", id: rpcId++, method: "tools/list" });
     const tools = (list?.result as { tools: Array<{ name: string }> }).tools;
-    expect(tools.length).toBe(42);
+    expect(tools.length).toBe(44);
   });
 
   describe("Real PoB Invariants (every fixture PoB)", () => {

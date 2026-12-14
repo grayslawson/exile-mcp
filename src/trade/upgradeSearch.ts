@@ -1,0 +1,494 @@
+import { parsePoe2Item } from "../crafting/parser.js";
+import { searchTrade2, type Trade2SearchItem, type Trade2SearchOptions } from "./search.js";
+import {
+  buildTrade2SearchUrl,
+  DEFAULT_POE2_LEAGUE,
+  resolveTrade2StatId,
+  resolveTradeLeague,
+  type Trade2SearchParams,
+} from "./url.js";
+
+export type UpgradeSlot = "ring" | "belt" | "boots" | "gloves" | "helmet" | "body_armour" | "amulet" | "bow" | "quiver";
+export type Element = "fire" | "cold" | "lightning";
+export type DefenceProfile = "evasion" | "evasion_es" | "es" | "armour" | "any";
+
+/** Gear-derived numbers for one item (candidate or currently equipped). Missing fields count as 0. */
+export interface ItemStats {
+  fire_res?: number;
+  cold_res?: number;
+  light_res?: number;
+  chaos_res?: number;
+  str?: number;
+  dex?: number;
+  int?: number;
+  life?: number;
+  es?: number;
+  evasion?: number;
+  spirit?: number;
+  charm_slots?: number;
+  flat_phys?: number;
+  flat_cold?: number;
+  flat_light?: number;
+  flat_fire?: number;
+  inc_cold_pct?: number;
+  attack_speed_pct?: number;
+}
+
+export interface DamageProfile {
+  base_phys?: number;
+  base_cold?: number;
+  base_light?: number;
+  base_fire?: number;
+  extra_cold_pct?: number;
+  extra_ele_pct?: number;
+  inc_generic_pct?: number;
+  inc_cold_pct?: number;
+  cold_pen_mult?: number;
+  inc_as_pct?: number;
+}
+
+export interface UpgradeCharacter {
+  level?: number;
+  resists?: { fire?: number; cold?: number; lightning?: number; chaos?: number };
+  poe_ninja_source?: boolean;
+  attributes?: { str?: number; dex?: number; int?: number };
+  min_attributes?: { str?: number; dex?: number; int?: number };
+  spirit?: { total: number; used: number };
+  defence_profile?: DefenceProfile;
+  baseline_dps?: number;
+  skill?: string;
+  damage_profile?: DamageProfile;
+}
+
+export interface UpgradePreferences {
+  exclude_flat_elements?: string[];
+  preserve_charm_slots?: boolean;
+  min_chaos_res?: number;
+  min_life?: number;
+  min_evasion?: number;
+  min_es?: number;
+  want_attributes?: Array<"str" | "dex" | "int">;
+  min_attribute_bonus?: number;
+  max_results?: number;
+  dry_run?: boolean;
+}
+
+export interface SlotConstraints {
+  slot: UpgradeSlot;
+  max_req_level: number;
+  min_res: { fire: number; cold: number; lightning: number; chaos: number };
+  min_attributes: { str: number; dex: number; int: number };
+  min_spirit: number;
+  str_req_max: 0 | null;
+  min_charm_slots: number | null;
+  excluded_flat_elements: string[];
+  min_life: number;
+  min_es: number;
+  min_evasion: number;
+  notes: string[];
+}
+
+export interface UpgradeSearchParams {
+  slot: UpgradeSlot;
+  league?: string;
+  budget_div: number;
+  character?: UpgradeCharacter;
+  current_item?: string | ItemStats;
+  preferences?: UpgradePreferences;
+}
+
+export interface UpgradeCandidate {
+  name: string;
+  baseType: string;
+  price: string | null;
+  seller: string | null;
+  dps_delta_pct: number | null;
+  projected_dps: number | null;
+  stats: ItemStats;
+  direct_url: string;
+}
+
+export interface UpgradeSearchResult {
+  slot: UpgradeSlot;
+  league: string;
+  constraints: SlotConstraints;
+  query: Record<string, unknown>;
+  trade_url: string;
+  executed: boolean;
+  total: number;
+  candidates: UpgradeCandidate[];
+  rejected: Array<{ name: string; reasons: string[] }>;
+  warnings: string[];
+}
+
+const SLOT_CATEGORY: Record<UpgradeSlot, string> = {
+  ring: "accessory.ring",
+  belt: "accessory.belt",
+  amulet: "accessory.amulet",
+  boots: "armour.boots",
+  gloves: "armour.gloves",
+  helmet: "armour.helmet",
+  body_armour: "armour.chest",
+  bow: "weapon.bow",
+  quiver: "armour.quiver",
+};
+
+const ELEMENTS: Element[] = ["fire", "cold", "lightning"];
+const RES_KEY = { fire: "fire_res", cold: "cold_res", lightning: "light_res" } as const;
+const RES_CAP = 75;
+// poe.ninja omits campaign resist bonuses (+15% to each elemental res in PoE2).
+const POE_NINJA_CAMPAIGN_RES = 15;
+const PSEUDO_RES = {
+  fire: "pseudo.pseudo_total_fire_resistance",
+  cold: "pseudo.pseudo_total_cold_resistance",
+  lightning: "pseudo.pseudo_total_lightning_resistance",
+  chaos: "pseudo.pseudo_total_chaos_resistance",
+} as const;
+const PSEUDO_ATTR = {
+  str: "pseudo.pseudo_total_strength",
+  dex: "pseudo.pseudo_total_dexterity",
+  int: "pseudo.pseudo_total_intelligence",
+} as const;
+const PSEUDO_LIFE = "pseudo.pseudo_total_life";
+const SPIRIT_STAT = "explicit.stat_3981240776";
+/** Flat-damage stat ids per element: global weapon-style and "to Attacks" variants. */
+const FLAT_ELEMENT_STATS: Record<string, string[]> = {
+  fire: ["explicit.stat_709508406", "explicit.stat_1573130764"],
+  cold: ["explicit.stat_1037193709", "explicit.stat_4067062424"],
+  lightning: ["explicit.stat_3336890334", "explicit.stat_1754445556"],
+};
+
+const num = (n: number | undefined): number => (Number.isFinite(n) ? (n as number) : 0);
+const round1 = (n: number): number => Math.round(n * 10) / 10;
+
+/** Sums numeric tooltip mod lines into ItemStats. shortcut: regex-per-stat, only the stats this tool constrains; upgrade to the tier-aware mod parser if more stats are needed. */
+export function sumModLines(lines: readonly string[]): ItemStats {
+  const s: Required<ItemStats> = {
+    fire_res: 0, cold_res: 0, light_res: 0, chaos_res: 0, str: 0, dex: 0, int: 0, life: 0, es: 0, evasion: 0,
+    spirit: 0, charm_slots: 0, flat_phys: 0, flat_cold: 0, flat_light: 0, flat_fire: 0, inc_cold_pct: 0, attack_speed_pct: 0,
+  };
+  for (const raw of lines) {
+    const line = raw.replace(/\(.*?\)/g, " ").replace(/\[(?:[^\]|]*\|)?([^\]]*)\]/g, "$1");
+    const first = Number(line.match(/-?\d+(?:\.\d+)?/)?.[0] ?? NaN);
+    if (!Number.isFinite(first)) continue;
+    const range = line.match(/Adds (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?) (Physical|Cold|Lightning|Fire)/i);
+    if (range) {
+      const key = `flat_${range[3]!.toLowerCase() === "lightning" ? "light" : range[3]!.toLowerCase()}` as keyof ItemStats;
+      s[key] += (Number(range[1]) + Number(range[2])) / 2;
+      continue;
+    }
+    if (/to all Elemental Resistances/i.test(line)) {
+      s.fire_res += first;
+      s.cold_res += first;
+      s.light_res += first;
+    } else if (/to Fire Resistance/i.test(line)) s.fire_res += first;
+    else if (/to Cold Resistance/i.test(line)) s.cold_res += first;
+    else if (/to Lightning Resistance/i.test(line)) s.light_res += first;
+    else if (/to Chaos Resistance/i.test(line)) s.chaos_res += first;
+    else if (/to all Attributes/i.test(line)) {
+      s.str += first;
+      s.dex += first;
+      s.int += first;
+    } else if (/to Strength/i.test(line)) s.str += first;
+    else if (/to Dexterity/i.test(line)) s.dex += first;
+    else if (/to Intelligence/i.test(line)) s.int += first;
+    else if (/to maximum Life/i.test(line)) s.life += first;
+    else if (/to maximum Energy Shield/i.test(line)) s.es += first;
+    else if (/to Spirit/i.test(line)) s.spirit += first;
+    else if (/Charm Slots?/i.test(line)) s.charm_slots += first;
+    else if (/increased Cold Damage/i.test(line)) s.inc_cold_pct += first;
+    else if (/increased Attack Speed/i.test(line)) s.attack_speed_pct += first;
+  }
+  return s;
+}
+
+/** Normalizes `current_item` (raw Ctrl+C text or structured stats) into ItemStats. */
+export function resolveCurrentItem(current?: string | ItemStats): ItemStats {
+  if (!current) return {};
+  if (typeof current !== "string") return current;
+  const p = parsePoe2Item(current);
+  const stats = sumModLines([
+    ...p.implicits,
+    ...(p.enchants ?? []),
+    ...(p.runes ?? []),
+    ...p.explicits,
+    ...(p.craftedMods ?? []),
+    ...(p.fracturedMods ?? []),
+    ...p.desecrated,
+  ]);
+  stats.es = (stats.es ?? 0) + num(p.defences?.energyShield);
+  stats.evasion = num(p.defences?.evasion);
+  return stats;
+}
+
+/** Stats of a live Trade2 listing. shortcut: item.es / item.evasion are local totals incl. base defences. */
+export function candidateStats(item: Trade2SearchItem): ItemStats {
+  const s = sumModLines([
+    ...item.implicits,
+    ...(item.enchantMods ?? []),
+    ...(item.runeMods ?? []),
+    ...item.explicitMods,
+    ...(item.craftedMods ?? []),
+    ...item.fracturedMods,
+    ...item.desecratedMods,
+  ]);
+  s.es = num(item.es ?? undefined) + num(s.es);
+  s.evasion = num(item.evasion ?? undefined);
+  if (item.spirit) s.spirit = item.spirit;
+  return s;
+}
+
+/** Effective resist the build actually has (poe.ninja exports omit campaign bonuses). */
+function effectiveRes(c: UpgradeCharacter, el: Element | "chaos"): number {
+  const base = num(c.resists?.[el]);
+  return el !== "chaos" && c.poe_ninja_source ? base + POE_NINJA_CAMPAIGN_RES : base;
+}
+
+/** Deterministic per-slot hard constraints for a swap that must not break the character. */
+export function computeSlotConstraints(
+  character: UpgradeCharacter,
+  currentItem: ItemStats,
+  slot: UpgradeSlot,
+  prefs: UpgradePreferences = {},
+): SlotConstraints {
+  const notes: string[] = [];
+  const level = character.level ?? 85;
+  const res = {} as SlotConstraints["min_res"];
+  for (const el of ELEMENTS) {
+    const eff = effectiveRes(character, el);
+    res[el] = Math.max(0, RES_CAP - (eff - num(currentItem[RES_KEY[el]])));
+  }
+  const chaosTarget = prefs.min_chaos_res;
+  res.chaos =
+    chaosTarget === undefined
+      ? 0
+      : Math.max(0, chaosTarget - (effectiveRes(character, "chaos") - num(currentItem.chaos_res)));
+  if (character.poe_ninja_source) notes.push(`poe.ninja source: +${POE_NINJA_CAMPAIGN_RES}% added to fire/cold/lightning resist`);
+
+  const attrs = { str: 0, dex: 0, int: 0 };
+  for (const a of ["str", "dex", "int"] as const) {
+    const target = character.min_attributes?.[a];
+    if (target !== undefined) attrs[a] = Math.max(0, target - (num(character.attributes?.[a]) - num(currentItem[a])));
+    if (prefs.want_attributes?.includes(a) && prefs.min_attribute_bonus !== undefined) {
+      attrs[a] = Math.max(attrs[a], prefs.min_attribute_bonus);
+    }
+  }
+
+  const minSpirit = character.spirit
+    ? Math.max(0, character.spirit.used - (character.spirit.total - num(currentItem.spirit)))
+    : 0;
+
+  const dp = character.defence_profile;
+  const strZero = dp === "evasion" || dp === "evasion_es" || dp === "es";
+  if (strZero) notes.push("defence_profile excludes Strength requirements (req str max 0)");
+
+  const preserveCharms = (prefs.preserve_charm_slots ?? slot === "belt") && slot === "belt";
+  const charms = preserveCharms ? num(currentItem.charm_slots) : null;
+  if (charms) notes.push(`Belt must keep >= ${charms} charm slot(s)`);
+
+  return {
+    slot,
+    max_req_level: level,
+    min_res: res,
+    min_attributes: attrs,
+    min_spirit: minSpirit,
+    str_req_max: strZero ? 0 : null,
+    min_charm_slots: charms,
+    excluded_flat_elements: (prefs.exclude_flat_elements ?? []).map((e) => e.toLowerCase()),
+    min_life: num(prefs.min_life),
+    min_es: num(prefs.min_es),
+    min_evasion: num(prefs.min_evasion),
+    notes,
+  };
+}
+
+/**
+ * Ice Shot style DPS: 80% phys->cold conversion, gain-as-extra, % increased cold, cold penetration, attack speed.
+ * The profile already includes `current`; the swap removes its contribution and adds `candidate`'s.
+ * shortcut: flat added damage is applied as-is (no damage-effectiveness scaling) and fire/lightning get only generic inc; upgrade with skill-scaling-1.0.json.
+ */
+export function simulateDps(
+  profile: DamageProfile,
+  current: ItemStats,
+  candidate: ItemStats,
+  baselineDps?: number,
+): { baseline: number; projected: number; delta_pct: number; projected_dps: number | null } {
+  const calc = (it: ItemStats, base: DamageProfile): number => {
+    const phys = num(base.base_phys) + num(it.flat_phys);
+    const converted = phys * 0.8;
+    const extraEle = (phys * num(base.extra_ele_pct)) / 100 / 3;
+    const cold = num(base.base_cold) + num(it.flat_cold) + converted + (phys * num(base.extra_cold_pct)) / 100 + extraEle;
+    const light = num(base.base_light) + num(it.flat_light) + extraEle;
+    const fire = num(base.base_fire) + num(it.flat_fire) + extraEle;
+    const generic = 1 + num(base.inc_generic_pct) / 100;
+    const coldMult = (1 + (num(base.inc_cold_pct) + num(it.inc_cold_pct)) / 100) * (base.cold_pen_mult ?? 1);
+    const speed = 1 + (num(base.inc_as_pct) + num(it.attack_speed_pct)) / 100;
+    return (phys * 0.2 + cold * coldMult + light + fire) * generic * speed;
+  };
+  // Remove the equipped item's flat/inc contributions from the profile, then evaluate each item on that stripped base.
+  const stripped: DamageProfile = {
+    ...profile,
+    base_phys: num(profile.base_phys) - num(current.flat_phys),
+    base_cold: num(profile.base_cold) - num(current.flat_cold),
+    base_light: num(profile.base_light) - num(current.flat_light),
+    base_fire: num(profile.base_fire) - num(current.flat_fire),
+    inc_cold_pct: num(profile.inc_cold_pct) - num(current.inc_cold_pct),
+    inc_as_pct: num(profile.inc_as_pct) - num(current.attack_speed_pct),
+  };
+  const baseline = calc(current, stripped);
+  const projected = calc(candidate, stripped);
+  const delta = baseline > 0 ? ((projected - baseline) / baseline) * 100 : 0;
+  return {
+    baseline,
+    projected,
+    delta_pct: round1(delta),
+    projected_dps: baselineDps !== undefined ? Math.round(baselineDps * (1 + delta / 100)) : null,
+  };
+}
+
+/** Recomputes post-swap totals and returns every hard-constraint violation (empty = ok). */
+export function verifySwap(
+  character: UpgradeCharacter,
+  currentItem: ItemStats,
+  candidate: ItemStats,
+  constraints: SlotConstraints,
+  reqLevel: number | null,
+): string[] {
+  const reasons: string[] = [];
+  if (reqLevel !== null && reqLevel > constraints.max_req_level) {
+    reasons.push(`requires level ${reqLevel} > character level ${constraints.max_req_level}`);
+  }
+  for (const el of [...ELEMENTS, "chaos"] as const) {
+    const key = el === "chaos" ? "chaos_res" : RES_KEY[el];
+    const delta = num(candidate[key]) - num(currentItem[key]);
+    const need = constraints.min_res[el];
+    if (num(candidate[key]) < need) {
+      const after = effectiveRes(character, el) + delta;
+      reasons.push(`${el} resist ${after}% after swap (item gives ${num(candidate[key])}, needs ${need})`);
+    }
+  }
+  for (const a of ["str", "dex", "int"] as const) {
+    if (num(candidate[a]) < constraints.min_attributes[a]) {
+      reasons.push(`${a} ${num(candidate[a])} < required ${constraints.min_attributes[a]}`);
+    }
+  }
+  if (num(candidate.spirit) < constraints.min_spirit) {
+    reasons.push(`spirit ${num(candidate.spirit)} < required ${constraints.min_spirit} (would drop below used spirit)`);
+  }
+  if (constraints.min_charm_slots !== null && num(candidate.charm_slots) < constraints.min_charm_slots) {
+    reasons.push(`charm slots ${num(candidate.charm_slots)} < current ${constraints.min_charm_slots}`);
+  }
+  for (const el of constraints.excluded_flat_elements) {
+    if (num(candidate[`flat_${el === "lightning" ? "light" : el}` as keyof ItemStats]) > 0) {
+      reasons.push(`has excluded flat ${el} damage`);
+    }
+  }
+  if (num(candidate.life) < constraints.min_life) reasons.push(`life ${num(candidate.life)} < ${constraints.min_life}`);
+  if (num(candidate.es) < constraints.min_es) reasons.push(`ES ${num(candidate.es)} < ${constraints.min_es}`);
+  if (num(candidate.evasion) < constraints.min_evasion) reasons.push(`evasion ${num(candidate.evasion)} < ${constraints.min_evasion}`);
+  return reasons;
+}
+
+/** Trade2 search params implementing the constraints (server-side prefilter; verifySwap re-checks results). */
+function buildUpgradeQuery(params: UpgradeSearchParams, c: SlotConstraints): Trade2SearchParams {
+  const stats: Array<{ id: string; min: number }> = [];
+  for (const el of [...ELEMENTS, "chaos"] as const) {
+    if (c.min_res[el] > 0) stats.push({ id: PSEUDO_RES[el], min: c.min_res[el] });
+  }
+  for (const a of ["str", "dex", "int"] as const) {
+    if (c.min_attributes[a] > 0) stats.push({ id: PSEUDO_ATTR[a], min: c.min_attributes[a] });
+  }
+  if (c.min_life > 0) stats.push({ id: PSEUDO_LIFE, min: c.min_life });
+  if (c.min_spirit > 0) stats.push({ id: SPIRIT_STAT, min: c.min_spirit });
+  const excluded = c.excluded_flat_elements.flatMap((e) => FLAT_ELEMENT_STATS[e] ?? []).map((id) => ({ id }));
+  return {
+    league: params.league,
+    category: SLOT_CATEGORY[params.slot],
+    rarity: "rare",
+    max_level_req: c.max_req_level,
+    ...(c.str_req_max !== null ? { max_req_str: c.str_req_max } : {}),
+    stats,
+    ...(excluded.length ? { exclude_stats: excluded } : {}),
+    ...(c.min_charm_slots ? { min_charm_slots: c.min_charm_slots } : {}),
+    ...(c.min_es > 0 ? { min_es: c.min_es } : {}),
+    ...(c.min_evasion > 0 ? { min_evasion: c.min_evasion } : {}),
+    max_price: `${params.budget_div} div`,
+    sort: "price_asc",
+  };
+}
+
+/** Trade2 URL that returns exactly one listing: seller account + base type + 1-2 exact stat discriminators. */
+export function buildDirectItemTradeUrl(
+  item: Pick<Trade2SearchItem, "baseType" | "account" | "explicitMods" | "implicits">,
+  league: string = DEFAULT_POE2_LEAGUE,
+): string {
+  const discriminators: Array<{ id: string; min: number }> = [];
+  for (const line of [...item.explicitMods, ...item.implicits]) {
+    const value = Number(line.match(/-?\d+(?:\.\d+)?/)?.[0] ?? NaN);
+    const hit = Number.isFinite(value) ? resolveTrade2StatId(line) : null;
+    if (hit && !discriminators.some((d) => d.id === hit.id)) discriminators.push({ id: hit.id, min: value });
+    if (discriminators.length === 2) break;
+  }
+  return buildTrade2SearchUrl(
+    {
+      league,
+      base_type: item.baseType,
+      status: "securable",
+      indexed: "any",
+      stats: discriminators,
+      ...(item.account ? { seller_account: item.account } : {}),
+    },
+    league,
+  ).url;
+}
+
+export async function searchUpgrades(
+  params: UpgradeSearchParams,
+  opts: Trade2SearchOptions = {},
+): Promise<UpgradeSearchResult> {
+  const character = params.character ?? {};
+  const prefs = params.preferences ?? {};
+  const league = resolveTradeLeague(params.league, opts.defaultLeague ?? DEFAULT_POE2_LEAGUE);
+  const current = resolveCurrentItem(params.current_item);
+  const constraints = computeSlotConstraints(character, current, params.slot, prefs);
+  const queryParams = buildUpgradeQuery({ ...params, league }, constraints);
+  const built = buildTrade2SearchUrl(queryParams, league);
+  const base = {
+    slot: params.slot,
+    league,
+    constraints,
+    query: built.query,
+    trade_url: built.url,
+    warnings: built.warnings ?? [],
+  };
+  if (prefs.dry_run) return { ...base, executed: false, total: 0, candidates: [], rejected: [] };
+
+  const live = await searchTrade2({ ...queryParams, limit: 10 }, { ...opts, defaultLeague: league });
+  const rejected: UpgradeSearchResult["rejected"] = [];
+  const ranked: Array<UpgradeCandidate & { _score: number }> = [];
+  for (const item of live.items) {
+    const stats = candidateStats(item);
+    const reasons = verifySwap(character, current, stats, constraints, item.levelReq);
+    if (reasons.length) {
+      rejected.push({ name: item.name || item.baseType, reasons });
+      continue;
+    }
+    const sim = character.damage_profile
+      ? simulateDps(character.damage_profile, current, stats, character.baseline_dps)
+      : null;
+    ranked.push({
+      name: item.name || item.baseType,
+      baseType: item.baseType,
+      price: item.price?.formatted ?? null,
+      seller: item.account,
+      dps_delta_pct: sim?.delta_pct ?? null,
+      projected_dps: sim?.projected_dps ?? null,
+      stats,
+      direct_url: buildDirectItemTradeUrl(item, league),
+      _score: sim?.delta_pct ?? 0,
+    });
+  }
+  ranked.sort((a, b) => b._score - a._score);
+  const candidates = ranked.slice(0, prefs.max_results ?? 5).map(({ _score, ...rest }) => rest);
+  return { ...base, executed: true, total: live.total, candidates, rejected, warnings: [...base.warnings, ...live.warnings] };
+}

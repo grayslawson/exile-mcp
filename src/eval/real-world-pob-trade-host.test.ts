@@ -912,6 +912,8 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
         { label: "trade_bases(offline)", tool: "poe2_trade_bases", args: { base_type: "Breach Ring", target_mods: ["T1 maximum Life"], execute: false } },
         { label: "trade_craft_snipe(offline)", tool: "poe2_trade_craft_snipe", args: { category: "accessory.ring", keeper_mods: [{ text: "+# to maximum Life", min: 90 }], open_suffixes: 1, execute: false } },
         { label: "trade_craft_fix_snipe(offline)", tool: "poe2_trade_craft_fix_snipe", args: { category: "weapon.bow", keeper_mods: [{ text: "+# to Level of all Projectile Skills", min: 4 }], execute: false } },
+        { label: "trade_upgrade_search(dry_run)", tool: "poe2_trade_upgrade_search", args: { slot: "boots", budget_div: 5, character: { resists: { fire: 60 }, defence_profile: "evasion" }, preferences: { dry_run: true } } },
+        { label: "meta_snapshot(list)", tool: "poe2_meta_snapshot", args: { action: "list", cache_dir: "./.nonexistent-snapshot-cache" } },
         { label: "bulk_craft(offline)", tool: "poe2_bulk_craft", args: { base_type: "Warmonger Bow", target_mods: ["% increased Physical Damage", "+# to Level of all Projectile Skills"], execute: false } },
         { label: "anoint_plan(offline)", tool: "poe2_anoint_plan", args: { code_or_xml: pobInputs[0]!.path, execute: false } },
         { label: "rune_compare(offline)", tool: "poe2_rune_compare", args: { code_or_xml: pobInputs[0]!.path, slot: "bow", execute: false } },
@@ -957,7 +959,7 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
         calls.push({ label: `pob_spirit(${pob.label})`, tool: "poe2_pob_spirit", args: { code_or_xml: pob.path } });
       }
 
-      // Ensure every offline-capable tool (38 of 42; remaining 4 are live-only network tools) was exercised
+      // Ensure every offline-capable tool (40 of 44; remaining 4 are live-only network tools) was exercised
       const coveredTools = new Set(calls.map((c) => c.tool));
       const networkOnlyTools = new Set([
         "poe2_meta_live",

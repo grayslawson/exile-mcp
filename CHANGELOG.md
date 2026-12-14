@@ -3,6 +3,20 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.18](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.18) (2026-12-14)
+
+### Constraint-Aware Gear Upgrade Search & Local Peer Snapshots (42 → 44 Tools)
+
+- **`poe2_trade_upgrade_search` (`src/trade/upgradeSearch.ts`)**: finds a replacement for one slot (`ring`, `belt`, `boots`, `gloves`, `helmet`, `body_armour`, `amulet`, `bow`, `quiver`) that does not break your character.
+  - *What it does*: from your resists, attributes, spirit, level and the item you are replacing, it works out the minimum each stat the new item must carry (for example `min fire res = 75 - (your effective fire res - what the old item gave)`), builds the exact Trade2 query, then runs it through the existing rate-limited `searchTrade2`. Every listing is re-checked after the simulated swap and rejected with a reason if it would drop a resist, an attribute, spirit, charm slots, exceed your level, or carry an excluded flat element.
+  - *Why*: generic "best upgrade" searches return items that look strong but quietly uncap you or add a Strength requirement to an evasion build.
+  - *Details*: `poe_ninja_source: true` adds the +15% elemental resist poe.ninja leaves out; evasion / evasion-ES / ES profiles add `req str max 0`; belts keep their current charm-slot count; `exclude_flat_elements: ["fire"]` becomes a Trade2 `not` group on the flat fire stats; results are ranked by a simple Ice Shot style DPS simulation (80% physical to cold, gain-as-extra, % increased cold, cold penetration, attack speed) and each comes with a direct one-item Trade2 link (seller account plus 1-2 exact stats). `preferences.dry_run` returns the query and constraint breakdown with no network call.
+  - *Example*: `{ "slot": "boots", "budget_div": 5, "character": { "resists": { "fire": 70, "cold": 75, "lightning": 75 }, "poe_ninja_source": true, "defence_profile": "evasion" }, "current_item": "<Ctrl+C text>" }`.
+  - `Trade2SearchParams` gained `max_req_str` and `seller_account` filters to support this.
+- **`poe2_meta_snapshot` (`src/meta/snapshot.ts`)**: a local cache of peer builds so you can compare your gear without refetching the ladder.
+  - `save` stores league, class, skill, level range, excluded items and peers (ascendancy, slot items, stats) as `<cache>/meta-snapshots/<slug>.json` (cache is `EXILE_MCP_CACHE_DIR` or `~/.exile-mcp/cache`; default TTL 24h); `get` returns freshness and slot consensus (ascendancy pick rates, base-type distribution, median/average evasion, ES, life, resists, movement speed, common runes); `compare` returns lines such as `Your boots 723 EV beat 100% of peers; median 482 EV (+241)`; `list` shows every snapshot with age and peer count. Slugs are validated, so path traversal is rejected.
+- Doctor and docs now expect **44** tools.
+
 ## [0.1.0-alpha.17](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.17) (2026-12-14)
 
 ### Exact `poe2.re` Waystone, Vendor, Tablet & Relic Regex Compiler

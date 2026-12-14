@@ -407,6 +407,35 @@ export {
   type TradeUpgradeResult,
 } from "./trade/toolkit.js";
 export {
+  buildDirectItemTradeUrl,
+  candidateStats,
+  computeSlotConstraints,
+  resolveCurrentItem,
+  searchUpgrades,
+  simulateDps,
+  sumModLines,
+  verifySwap,
+  type DamageProfile,
+  type ItemStats,
+  type SlotConstraints,
+  type UpgradeCandidate,
+  type UpgradeCharacter,
+  type UpgradePreferences,
+  type UpgradeSearchParams,
+  type UpgradeSearchResult,
+  type UpgradeSlot,
+} from "./trade/upgradeSearch.js";
+export {
+  compareToSnapshot,
+  computeConsensus,
+  metaSnapshot,
+  metaSnapshotDir,
+  type MetaSnapshot,
+  type MetaSnapshotParams,
+  type SnapshotPeer,
+  type SnapshotSlotItem,
+} from "./meta/snapshot.js";
+export {
   runExileMcpEval,
   type ExileMcpEvalCheck,
   type ExileMcpEvalResult,
