@@ -518,7 +518,8 @@ describe("pricing 1.0.0 rules, synergy buckets, and legacy warnings", () => {
         "35% increased Damage with Bow Skills",
       ].join("\n"),
     });
-    expect(quiver.legacyWarnings?.some((w) => /Cremating Fire.*Quivers/i.test(w))).toBe(true);
+    // Regression: flat Fire/Cold/Lightning to Attacks still rolls on 1.0 Quivers (poe2db: Blasting/Polar/Discharging).
+    expect((quiver.legacyWarnings ?? []).some((w) => /Fire/i.test(w) && /Quiver/i.test(w))).toBe(false);
 
     const wand = pricePoe2Item({
       item_text: [

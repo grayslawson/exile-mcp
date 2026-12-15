@@ -168,13 +168,10 @@ export function applyPoe2100PoolOverlay(pack: BundledModPoolPack): BundledModPoo
     const nextTiers: ModPoolSpec["tiers"] = [];
 
     for (const tier of pool.tiers) {
-      if (isQuiver) {
-        if (
-          /^(?:AddedFireDamage|AddedColdDamage|AddedLightningDamage)\d*$/i.test(tier.id) ||
-          /^(?:Cremating|Entombing|Electrocuting)$/i.test(tier.name)
-        ) {
-          continue;
-        }
+      // Pre-1.0 top tiers (ilvl 75) absent from 1.0 quiver data on poe2db; the 1.0 Fire/Cold/Lightning tiers
+      // (Blasting/Polar/Discharging at ilvl 65) must stay in the pool.
+      if (isQuiver && /^(?:Cremating|Entombing|Electrocuting)$/i.test(tier.name)) {
+        continue;
       }
 
       if (isJewel) {

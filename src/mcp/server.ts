@@ -75,7 +75,7 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.19"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.20"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";

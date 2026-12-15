@@ -419,6 +419,15 @@ describe("knowledge search & explainMechanic", () => {
       }
     });
 
+    it("does not claim 1.0 Quivers lost flat Fire/Cold/Lightning damage to Attacks", () => {
+      const entry = POE2_MECHANICS_1_0.find((e) => e.id === "crit-jewels-gloves-armour-overhaul-1-0");
+      expect(entry).toBeDefined();
+      const text = [entry!.summary, ...entry!.rules, ...entry!.poe1Traps, ...entry!.keywords].join("\n");
+      expect(text).not.toMatch(/lost flat/i);
+      expect(text).not.toMatch(/Cremating|Entombing|Electrocuting/);
+      expect(text).toMatch(/Quivers can still roll flat added Fire\/Cold\/Lightning/);
+    });
+
     it("allows Omen of Catalysing Exaltation in checkPoe2Copy", () => {
       const res = checkPoe2Copy("Use Omen of Catalysing Exaltation with Omen of Dextral Exaltation and a Perfect Exalted Orb.");
       expect(res.ok).toBe(true);

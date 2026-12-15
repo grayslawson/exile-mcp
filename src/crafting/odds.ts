@@ -551,20 +551,6 @@ export function collectPoe2100CraftWarnings(input: Poe2100WarningInput): string[
     }
   }
 
-  if (/\bquivers?\b/i.test(combinedCls)) {
-    const wantsRemovedQuiverEle = allQueries.some(
-      (q) =>
-        /\b(?:cremating|entombing|electrocuting)\b/i.test(q) ||
-        (/\b(?:adds?|flat)\b/i.test(q) && /\b(?:fire|cold|lightning|ele(?:mental)?)\b/i.test(q)) ||
-        /\b(?:fire|cold|lightning)\s+damage\s+to\s+attacks\b/i.test(q),
-    );
-    if (wantsRemovedQuiverEle) {
-      add(
-        "PoE2 1.0.0 Quiver Pool Removal: Cremating (Fire), Entombing (Cold), and Electrocuting (Lightning) added elemental damage to Attacks modifiers can no longer roll on Quivers in PoE2 1.0.0.",
-      );
-    }
-  }
-
   if (/\b(?:emerald|sapphire|ruby|diamond|jewels?)\b/i.test(combinedCls)) {
     const removedMods: string[] = [];
     const hasCritChance =
