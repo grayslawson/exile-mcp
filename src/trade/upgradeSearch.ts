@@ -1,4 +1,15 @@
 import { parsePoe2Item } from "../crafting/parser.js";
+import {
+  baseDefenceProfile,
+  baseDefenceValues,
+  baseSuitabilityReasons,
+  defenceExclusionFilters,
+  defenceWarning,
+  resolveDefenceProfile,
+  type BaseDefence,
+  type DefenceOverride,
+  type ItemDefenceProfile,
+} from "./defence.js";
 import { searchTrade2, type Trade2SearchItem, type Trade2SearchOptions } from "./search.js";
 import {
   buildTrade2SearchUrl,
@@ -94,6 +105,10 @@ export interface UpgradeSearchParams {
   budget_div: number;
   character?: UpgradeCharacter;
   current_item?: string | ItemStats;
+  /** Base type of the equipped item (used when current_item is structured stats). */
+  base_type?: string;
+  /** Restricts candidates to one defence profile; "any" disables the restriction. Defaults to the current item's base. */
+  defence_profile?: DefenceOverride;
   preferences?: UpgradePreferences;
 }
 
@@ -106,6 +121,10 @@ export interface UpgradeCandidate {
   projected_dps: number | null;
   stats: ItemStats;
   direct_url: string;
+  base_defence: BaseDefence | null;
+  defence_profile: ItemDefenceProfile | null;
+  /** Set when this base's defence type differs from the current item's. */
+  defence_warning: string | null;
 }
 
 export interface UpgradeSearchResult {
@@ -119,6 +138,13 @@ export interface UpgradeSearchResult {
   candidates: UpgradeCandidate[];
   rejected: Array<{ name: string; reasons: string[] }>;
   warnings: string[];
+  defence: {
+    /** Profile candidates were restricted to (null = unrestricted). */
+    applied_profile: ItemDefenceProfile | null;
+    applied_from: "override" | "current_item" | "none";
+    current_base: string | null;
+    current_profile: ItemDefenceProfile | null;
+  };
 }
 
 const SLOT_CATEGORY: Record<UpgradeSlot, string> = {
@@ -134,6 +160,8 @@ const SLOT_CATEGORY: Record<UpgradeSlot, string> = {
 };
 
 const ELEMENTS: Element[] = ["fire", "cold", "lightning"];
+/** Slots whose bases carry armour, evasion or energy shield (defence type matters). */
+const DEFENCE_SLOTS = new Set<UpgradeSlot>(["gloves", "boots", "helmet", "body_armour"]);
 const RES_KEY = { fire: "fire_res", cold: "cold_res", lightning: "light_res" } as const;
 const RES_CAP = 75;
 // poe.ninja omits campaign resist bonuses (+15% to each elemental res in PoE2).
@@ -390,7 +418,11 @@ export function verifySwap(
 }
 
 /** Trade2 search params implementing the constraints (server-side prefilter; verifySwap re-checks results). */
-function buildUpgradeQuery(params: UpgradeSearchParams, c: SlotConstraints): Trade2SearchParams {
+function buildUpgradeQuery(
+  params: UpgradeSearchParams,
+  c: SlotConstraints,
+  defenceProfile: ItemDefenceProfile | null,
+): Trade2SearchParams {
   const stats: Array<{ id: string; min: number }> = [];
   for (const el of [...ELEMENTS, "chaos"] as const) {
     if (c.min_res[el] > 0) stats.push({ id: PSEUDO_RES[el], min: c.min_res[el] });
@@ -412,6 +444,7 @@ function buildUpgradeQuery(params: UpgradeSearchParams, c: SlotConstraints): Tra
     ...(c.min_charm_slots ? { min_charm_slots: c.min_charm_slots } : {}),
     ...(c.min_es > 0 ? { min_es: c.min_es } : {}),
     ...(c.min_evasion > 0 ? { min_evasion: c.min_evasion } : {}),
+    ...defenceExclusionFilters(defenceProfile),
     max_price: `${params.budget_div} div`,
     sort: "price_asc",
   };
@@ -450,8 +483,12 @@ export async function searchUpgrades(
   const prefs = params.preferences ?? {};
   const league = resolveTradeLeague(params.league, opts.defaultLeague ?? DEFAULT_POE2_LEAGUE);
   const current = resolveCurrentItem(params.current_item);
+  const currentBase =
+    params.base_type?.trim() || (typeof params.current_item === "string" ? parsePoe2Item(params.current_item).baseType : "") || undefined;
+  const currentProfile = baseDefenceProfile(currentBase);
+  const defence = resolveDefenceProfile(params.defence_profile, currentBase);
   const constraints = computeSlotConstraints(character, current, params.slot, prefs);
-  const queryParams = buildUpgradeQuery({ ...params, league }, constraints);
+  const queryParams = buildUpgradeQuery({ ...params, league }, constraints, defence.profile);
   const built = buildTrade2SearchUrl(queryParams, league);
   const base = {
     slot: params.slot,
@@ -460,7 +497,16 @@ export async function searchUpgrades(
     query: built.query,
     trade_url: built.url,
     warnings: built.warnings ?? [],
+    defence: {
+      applied_profile: defence.profile,
+      applied_from: defence.source,
+      current_base: currentBase ?? null,
+      current_profile: currentProfile,
+    },
   };
+  if (defence.source === "none" && DEFENCE_SLOTS.has(params.slot) && params.defence_profile === undefined) {
+    base.warnings.push("No current item base given: defence type is not restricted. Pass base_type or defence_profile to keep gear on the same defence type.");
+  }
   if (prefs.dry_run) return { ...base, executed: false, total: 0, candidates: [], rejected: [] };
 
   const live = await searchTrade2({ ...queryParams, limit: 10 }, { ...opts, defaultLeague: league });
@@ -468,7 +514,10 @@ export async function searchUpgrades(
   const ranked: Array<UpgradeCandidate & { _score: number }> = [];
   for (const item of live.items) {
     const stats = candidateStats(item);
-    const reasons = verifySwap(character, current, stats, constraints, item.levelReq);
+    const reasons = [
+      ...baseSuitabilityReasons(item.baseType, defence.profile, character.attributes),
+      ...verifySwap(character, current, stats, constraints, item.levelReq),
+    ];
     if (reasons.length) {
       rejected.push({ name: item.name || item.baseType, reasons });
       continue;
@@ -485,6 +534,9 @@ export async function searchUpgrades(
       projected_dps: sim?.projected_dps ?? null,
       stats,
       direct_url: buildDirectItemTradeUrl(item, league),
+      base_defence: baseDefenceValues(item.baseType),
+      defence_profile: baseDefenceProfile(item.baseType),
+      defence_warning: defenceWarning(item.baseType, currentProfile),
       _score: sim?.delta_pct ?? 0,
     });
   }

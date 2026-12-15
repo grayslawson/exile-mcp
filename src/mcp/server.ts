@@ -75,7 +75,7 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.20"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.21"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -369,6 +369,11 @@ export const EXILE_MCP_TOOLS = [
         candidate_items_override: { type: "object", description: "Optional map of slot -> Trade2SearchItem[] from external/browser fetches" },
         execute: { type: "boolean", description: "Set false to return per-slot Trade2 URLs offline (still evaluates candidate_items_override if provided)" },
         limit_per_slot: { type: "integer", minimum: 1, maximum: 10 },
+        defence_profile: {
+          type: "string",
+          enum: ["armour", "evasion", "es", "armour_evasion", "armour_es", "evasion_es", "armour_evasion_es", "any"],
+          description: "Defence type candidates must match. Defaults to each slot's equipped base; \"any\" allows every defence type.",
+        },
       },
       required: ["code_or_xml"],
     },
@@ -732,7 +737,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_trade_upgrade_search",
     description:
-      "Constraint-aware gear upgrade finder: from character resists, attributes, spirit, level and current item, computes the minimum resists/attributes/spirit a replacement must carry, builds the exact Trade2 query (req level, Strength requirement, charm slots, excluded flat elements, budget), simulates Ice Shot style DPS change, rejects any listing that breaks a hard constraint, and returns the top results with direct one-item Trade2 links. Set preferences.dry_run for the query and constraints only.",
+      "Constraint-aware gear upgrade finder: from character resists, attributes, spirit, level and current item, computes the minimum resists/attributes/spirit a replacement must carry, builds the exact Trade2 query (req level, Strength requirement, charm slots, excluded flat elements, budget), simulates Ice Shot style DPS change, keeps candidates on the same defence type as the current item (Armour, Evasion, Energy Shield or a mix), drops bases whose attribute requirements the character cannot meet, rejects any listing that breaks a hard constraint, and returns the top results with direct one-item Trade2 links. Set preferences.dry_run for the query and constraints only.",
     inputSchema: {
       type: "object",
       properties: {
@@ -747,6 +752,16 @@ export const EXILE_MCP_TOOLS = [
         current_item: {
           description:
             "Raw item text, or structured {fire_res,cold_res,light_res,chaos_res,str,dex,int,life,es,evasion,spirit,charm_slots,flat_phys,flat_cold,flat_light,flat_fire,inc_cold_pct,attack_speed_pct}",
+        },
+        base_type: {
+          type: "string",
+          description: "Base type of the equipped item (e.g. Polished Bracers). Sets the defence type candidates must match when current_item is structured.",
+        },
+        defence_profile: {
+          type: "string",
+          enum: ["armour", "evasion", "es", "armour_evasion", "armour_es", "evasion_es", "armour_evasion_es", "any"],
+          description:
+            "Defence type candidate armour bases must match. Defaults to the current item's base (Armour, Evasion, Energy Shield or a combination). Use \"any\" to allow every defence type.",
         },
         preferences: {
           type: "object",
@@ -804,6 +819,11 @@ export const EXILE_MCP_TOOLS = [
         preset: {
           type: "string",
           enum: ["bow", "quiver", "subterfuge_helm", "spirit_hybrid_chest", "attack_ring", "amulet", "charm_belt", "jewel"],
+        },
+        defence_profile: {
+          type: "string",
+          enum: ["armour", "evasion", "es", "armour_evasion", "armour_es", "evasion_es", "armour_evasion_es", "any"],
+          description: "Defence type listings must match. Defaults to the equipped item's base; \"any\" allows every defence type.",
         },
         league: { type: "string" },
         include_resists: { type: "boolean" },
@@ -1849,6 +1869,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 limit: typeof args.limit === "number" ? args.limit : undefined,
                 execute: typeof args.execute === "boolean" ? args.execute : undefined,
                 live: typeof args.live === "boolean" ? args.live : undefined,
+                defence_profile: typeof args.defence_profile === "string" ? (args.defence_profile as never) : undefined,
               },
               {
                 defaultLeague,

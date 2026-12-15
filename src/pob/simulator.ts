@@ -5,6 +5,7 @@ import {
   type SkillScalingEntry10,
 } from "../data/gamedata.js";
 import type { Trade2SearchItem, Trade2SearchOptions } from "../trade/search.js";
+import type { DefenceOverride } from "../trade/defence.js";
 import { findPobUpgrades } from "../trade/toolkit.js";
 import { auditPobBuild } from "./audit.js";
 import { parsePobBuild, type ParsedPobBuild, type PobItemSlot } from "./parser.js";
@@ -20,6 +21,8 @@ export interface UpgradeEfficiencyParams {
   candidate_items_override?: Record<string, Trade2SearchItem[]>;
   execute?: boolean;
   limit_per_slot?: number;
+  /** Restricts candidates to one defence profile; "any" disables it. Defaults to each slot's equipped base. */
+  defence_profile?: DefenceOverride;
   dataPath?: string;
 }
 
@@ -527,6 +530,7 @@ export async function simulateUpgradeEfficiency(
         budget_div: budgetDiv,
         limit: limitPerSlot,
         execute: shouldExecuteTrade,
+        defence_profile: params.defence_profile,
       },
       opts,
     );
