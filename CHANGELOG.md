@@ -3,6 +3,35 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.21](https://github.com/grayslawson/exile-mcp/compare/v0.1.0-alpha.20...v0.1.0-alpha.21) (2026-12-15)
+
+
+### Features
+
+* add bundled & hot-updatable PoE2 1.0 build index builds-1.0.json (v0.1.0-alpha.5) ([1e527c3](https://github.com/grayslawson/exile-mcp/commit/1e527c3da19abfffb196429802005f8765220563))
+* add live PoE2 Trade2 search execution (poe2_trade_search) (v0.1.0-alpha.12) ([d19a8d1](https://github.com/grayslawson/exile-mcp/commit/d19a8d1765be9ce016550aa1a1dde143258c0182))
+* add opt-in telemetry, report-sale tool [#30](https://github.com/grayslawson/exile-mcp/issues/30), VPS collector (v0.1.0-alpha.4) ([bf8ba82](https://github.com/grayslawson/exile-mcp/commit/bf8ba8267c0bfaf0c570dc9851e6d247eccfbe27))
+* add poe2_trade_upgrade_search and poe2_meta_snapshot tools (v0.1.0-alpha.18) ([46eabd4](https://github.com/grayslawson/exile-mcp/commit/46eabd4094db31819acc12020398f4e0387b7608))
+* align 1.0.0 Trap Tools, bases, supports, and runes from game data (v0.1.0-alpha.10) ([7b91c01](https://github.com/grayslawson/exile-mcp/commit/7b91c01ff8254071b3a601e524ea5c3de44d3d44))
+* Conquerors 1.0 crafting, Trade2 clean DPS hardening, PoB2 data packs & 6 new MCP tools (v0.1.0-alpha.16) ([1689301](https://github.com/grayslawson/exile-mcp/commit/1689301fc4f65b4196dc3b58b7c9fd0d632d80a8))
+* **knowledge:** alias/link/typo-aware PoE2 search, 1.0 pinnacle boss data and boss readiness tool (v0.1.0-alpha.19) ([6880122](https://github.com/grayslawson/exile-mcp/commit/6880122d66580cb1c5eb879944598493dac078dc))
+* official PoE2 1.0 .build & .zip importer, MCP tool [#31](https://github.com/grayslawson/exile-mcp/issues/31) (v0.1.0-alpha.6) ([9994dbf](https://github.com/grayslawson/exile-mcp/commit/9994dbf8029cdb6c4e9f05eaff1892f469ade0cc))
+* PoB2 v0.25.0 support and multi-stage .build level ordering (v0.1.0-alpha.9) ([65eaf55](https://github.com/grayslawson/exile-mcp/commit/65eaf552f35d9cf2c422243bd0824ede37b362be))
+* PoE2 1.0 passive tree decoder, multi-skill supports, mechanics guardrails & Trade2 polish (v0.1.0-alpha.15) ([0812573](https://github.com/grayslawson/exile-mcp/commit/081257382eda57ff6fc9f943c7635415190c9705))
+* PoE2 Trade2 power-tools, weighted scoring fallback & anti-hallucination hardening (v0.1.0-alpha.13) ([9865c46](https://github.com/grayslawson/exile-mcp/commit/9865c46a3bd0303a5ed0c3d6f3814176c9ecab41))
+* sync exile-mcp standalone release ([9cc3e47](https://github.com/grayslawson/exile-mcp/commit/9cc3e47552299bddb8a87f735c93ac129ea249d1))
+* sync exile-mcp standalone release ([83ce641](https://github.com/grayslawson/exile-mcp/commit/83ce6415331589bd91eb0df5beff8ab685b56727))
+
+
+### Bug Fixes
+
+* fix:  ([a3ca7a1](https://github.com/grayslawson/exile-mcp/commit/a3ca7a17a8fad7f38744d7873745175760afa65c))
+* codify poe2.re Waystone, Vendor, Tablet & Relic regex compiler (v0.1.0-alpha.17) ([36d3c56](https://github.com/grayslawson/exile-mcp/commit/36d3c560a9a09fb3e068984135d41758aca49aff))
+* **data:** correct 1.0 quiver elemental rule, add Vessel of Kulemak to Boss EV, verify Infinite essence (v0.1.0-alpha.20) ([#3](https://github.com/grayslawson/exile-mcp/issues/3)) ([452b777](https://github.com/grayslawson/exile-mcp/commit/452b777789ec13ff23fca837c47e75db98ba87fb))
+* harden HTTP/CORS/SSRF, preserve JSONC configs, fix PoB2 DPS, MCP 2025-06-18 & release workflow (v0.1.0-alpha.3) ([06f38ad](https://github.com/grayslawson/exile-mcp/commit/06f38ada77233ed7eed55351fb0b9aac80f85b6d))
+* ignore all JSON-RPC notifications and handle resources/templates/list (v0.1.0-alpha.8) ([8f2d09c](https://github.com/grayslawson/exile-mcp/commit/8f2d09c029260849c6827fc776db3361376e2ebb))
+* PoE2 1.0.0 Essence gating, Ctrl+Alt+C parser/slot fixes & Trade2 sort/rarity (v0.1.0-alpha.14) ([82e2bf0](https://github.com/grayslawson/exile-mcp/commit/82e2bf0b3af49100a77ecdf9659c207e97ae41bd))
+
 ## [0.1.0-alpha.20](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.20) (2026-12-15)
 
 ### Quiver Mod Fix, Vessel of Kulemak Boss EV & Data Corrections
