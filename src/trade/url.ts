@@ -1603,6 +1603,12 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
     aliases: ["projectile speed"],
   },
   {
+    // Trade2 text omits the "+" that in-game Ctrl+C text shows (e.g. "+29%"); foldStatText strips it.
+    id: "explicit.stat_2463230181",
+    text: "Bow Attacks have #% Surpassing chance to fire an additional Projectile",
+    aliases: ["surpassing chance to fire an additional projectile", "surpassing chance additional projectile"],
+  },
+  {
     id: "explicit.stat_3885405204",
     text: "Bow Attacks fire # additional Arrows",
     aliases: ["additional arrow", "additional arrows", "bow attacks fire an additional arrow"],

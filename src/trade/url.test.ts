@@ -287,6 +287,11 @@ describe("trade/url stat resolution & league handling", () => {
     expect(resolveTrade2StatId("Has # Charm Slot", { category: "accessory.belt" })?.id).toBe("implicit.stat_1416292992");
     expect(resolveTrade2StatId("# Charm Slot (Global)")?.id).toBe("explicit.stat_554899692");
     expect(resolveTrade2StatId("#% increased Attack Speed with Bows")?.id).toBe("explicit.stat_3759735052");
+    // Regression: in-game text shows "+29%" but Trade2 text omits the "+", so "+#%" and "+#" must still resolve.
+    const surpassing = "Bow Attacks have +#% Surpassing chance to fire an additional Projectile";
+    expect(resolveTrade2StatId(surpassing)?.id).toBe("explicit.stat_2463230181");
+    expect(resolveTrade2StatId("Bow Attacks have +29% Surpassing chance to fire an additional Projectile")?.id).toBe("explicit.stat_2463230181");
+    expect(resolveTrade2StatId("Bow Attacks have +# Surpassing chance to fire an additional Projectile")?.id).toBe("explicit.stat_2463230181");
     expect(resolveTrade2StatId("#% increased Attack Speed with Crossbows")?.id).toBe("explicit.stat_1135928777");
     expect(resolveTrade2StatId("#% increased Attack Speed with Spears")?.id).toBe("explicit.stat_1165163804");
     expect(resolveTrade2StatId("#% increased Attack Speed with Quarterstaves")?.id).toBe("explicit.stat_3283482523");
