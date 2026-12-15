@@ -3,6 +3,18 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.21](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.21) (2026-12-15)
+
+### Upgrade Suggestions Keep Your Defence Type
+
+- **Upgrade suggestions stick to your gear's defence type (`src/trade/defence.ts`, `src/trade/upgradeSearch.ts`, `src/trade/toolkit.ts`)**:
+  - *Why it was wrong*: the upgrade searches only filtered damage and attribute stats, so an evasion build with Polished Bracers could be offered Knightly Mitts (pure armour, Strength base).
+  - *What changed*: the defence type of the equipped base (Armour, Evasion, Energy Shield or a mix) is read from base data. Trade2 searches exclude the defences the base does not carry, and every listing's base is checked again before it is shown. Unknown bases are rejected when a type is enforced, because their defence cannot be verified.
+  - *Strength, Dexterity and Intelligence requirements*: bases the character cannot equip are dropped with a reason, when the character's attributes are known.
+  - *Per-candidate fields*: `poe2_trade_upgrade_search` returns each candidate's base defence values, its defence profile and a `defence_warning` when it differs from the current item.
+  - *Override*: `defence_profile` accepts `any` (old behaviour, no restriction) or a specific profile. `poe2_trade_upgrade_search` also takes `base_type` for the equipped item when only structured stats are given.
+  - *Affects*: `poe2_trade_upgrade_search`, `poe2_trade_upgrade` and `poe2_upgrade_efficiency`.
+
 ## [0.1.0-alpha.20](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.20) (2026-12-15)
 
 ### Quiver Mod Fix, Vessel of Kulemak Boss EV & Data Corrections

@@ -59,6 +59,10 @@ export interface Trade2SearchParams {
   min_armour?: number;
   min_evasion?: number;
   min_es?: number;
+  /** Upper bounds on equipment defences; `0` excludes items that carry that defence type. */
+  max_armour?: number;
+  max_evasion?: number;
+  max_es?: number;
   min_spirit?: number;
   min_block?: number;
   min_ward?: number;
@@ -2630,6 +2634,16 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
   if (params.min_es != null) {
     equipmentFilters.es = { min: params.min_es };
     summary.push(`${params.min_es}+ ES`);
+  }
+  for (const [key, field, label] of [
+    ["max_armour", "ar", "Armour"],
+    ["max_evasion", "ev", "Evasion"],
+    ["max_es", "es", "ES"],
+  ] as const) {
+    const max = params[key];
+    if (max == null) continue;
+    equipmentFilters[field] = { ...(equipmentFilters[field] as object | undefined), max };
+    summary.push(`${label} <= ${max}`);
   }
   if (params.min_spirit != null) {
     equipmentFilters.spirit = { min: params.min_spirit };

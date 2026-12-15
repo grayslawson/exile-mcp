@@ -17,6 +17,13 @@ import {
   type Trade2SearchProvenance,
 } from "./search.js";
 import {
+  baseSuitabilityReasons,
+  defenceExclusionFilters,
+  resolveDefenceProfile,
+  type DefenceOverride,
+  type ItemDefenceProfile,
+} from "./defence.js";
+import {
   buildTrade2SearchUrl,
   getTrade2SkillLevelCap,
   resolveTrade2Category,
@@ -1002,6 +1009,8 @@ export interface FindPobUpgradesParams {
   limit?: number;
   execute?: boolean;
   live?: boolean;
+  /** Restricts listings to one defence profile; "any" disables it. Defaults to the equipped item's base. */
+  defence_profile?: DefenceOverride;
 }
 
 export interface SlotItemMetrics {
@@ -1062,6 +1071,11 @@ export interface TradeUpgradeResult {
   resolved_stats: ResolvedTrade2Stat[];
   unresolved_stats: string[];
   warnings: string[];
+  defence: {
+    applied_profile: ItemDefenceProfile | null;
+    applied_from: "override" | "current_item" | "none";
+    current_base: string | null;
+  };
   provenance: Trade2SearchProvenance | { engine: "exile-mcp"; source: "offline-url-builder"; league: string };
 }
 
@@ -1281,6 +1295,18 @@ export async function findPobUpgrades(
   const lookupSlot = resolvePobSlotForLookup(slot);
   const curItem = activeItems.find((i) => i.slot.toLowerCase() === lookupSlot.toLowerCase());
   const cur = extractSlotItemMetrics(curItem);
+  const defence = resolveDefenceProfile(params.defence_profile, curItem?.base);
+  const defenceInfo = {
+    applied_profile: defence.profile,
+    applied_from: defence.source,
+    current_base: curItem?.base || null,
+  };
+  // Attributes are only enforced when the PoB export carries them.
+  const attributeLimits = {
+    ...(typeof build.stats.Str === "number" ? { str: build.stats.Str } : {}),
+    ...(typeof build.stats.Dex === "number" ? { dex: build.stats.Dex } : {}),
+    ...(typeof build.stats.Int === "number" ? { int: build.stats.Int } : {}),
+  };
 
   const isCI = audit.stats.is_ci;
   const subterfugeMask = detectSubterfugeMask(build);
@@ -1568,6 +1594,7 @@ export async function findPobUpgrades(
     min_es: minEs,
     min_evasion: minEvasion,
     min_armour: minArmour,
+    ...defenceExclusionFilters(defence.profile),
     min_spirit: minSpirit,
     min_dps: minDps,
     min_pdps: minPdps,
@@ -1603,6 +1630,7 @@ export async function findPobUpgrades(
       current_slot_metrics: cur,
       post_removal_deficits: deficits,
       total: null,
+      defence: defenceInfo,
       trade_url: fullBuilt.url,
       full_weighted_trade_url: fullBuilt.url,
       live_url: fullBuilt.live_url ?? null,
@@ -1622,10 +1650,19 @@ export async function findPobUpgrades(
   }
 
   const res = await searchTrade2({ ...searchParams, limit: params.limit }, opts);
+  // Server-side filters are a prefilter; re-check each listing's base against the defence profile and attributes.
+  const kept: Trade2SearchItem[] = [];
+  const dropped: string[] = [];
+  for (const item of res.items) {
+    const reasons = baseSuitabilityReasons(item.baseType, defence.profile, attributeLimits);
+    if (reasons.length) dropped.push(`${item.name || item.baseType}: ${reasons.join("; ")}`);
+    else kept.push(item);
+  }
   return {
     executed: true,
     slot,
     category,
+    defence: defenceInfo,
     build_flags: {
       ascendancy: build.ascendancy,
       level: build.level,
@@ -1645,10 +1682,16 @@ export async function findPobUpgrades(
     league: res.league,
     filters: fullBuilt.filters,
     query: fullBuilt.query,
-    items: res.items,
+    items: kept,
     resolved_stats: res.resolved_stats,
     unresolved_stats: res.unresolved_stats,
-    warnings: [...new Set([...warnings, ...res.warnings])],
+    warnings: [
+      ...new Set([
+        ...warnings,
+        ...res.warnings,
+        ...(dropped.length ? [`Dropped ${dropped.length} listing(s) that fail the defence/attribute check: ${dropped.join(" | ")}`] : []),
+      ]),
+    ],
     provenance: res.provenance,
   };
 }
