@@ -1237,11 +1237,16 @@ Item Level: 82
     }
   });
 
-  it("returns 0 hitProbability + 1.0.0 warnings on removed Quiver, Jewel, Gloves, and Wand Desecrated mods, plus Alloy/Flux levers", () => {
+  it("keeps 1.0 flat Fire/Cold/Lightning to Attacks on Quivers (Blasting/Polar/Discharging) and returns 0 hitProbability + 1.0.0 warnings on removed Jewel, Gloves, and Wand Desecrated mods, plus Alloy/Flux levers", () => {
+    // Regression: poe2db lists 1.0 quiver flat elemental tiers (top: Blasting, Polar, Discharging at ilvl 65);
+    // they must not be filtered out or flagged as removed.
     const quiverPool = resolveBundledModPool("Quivers")!;
+    const quiverTierNames = quiverPool.tiers.map((t) => t.name);
+    expect(quiverTierNames).toEqual(expect.arrayContaining(["Blasting", "Polar", "Discharging"]));
+    expect(quiverTierNames).not.toEqual(expect.arrayContaining(["Cremating", "Entombing", "Electrocuting"]));
     const quiverFire = computeCraftOdds({ pool: quiverPool, ilvl: 82, target: "flat fire", lever: "exalt" });
-    expect(quiverFire.hitProbability).toBe(0);
-    expect(quiverFire.warnings?.some((w) => /Quiver Pool Removal/i.test(w) && /Cremating/i.test(w))).toBe(true);
+    expect(quiverFire.hitProbability).toBeGreaterThan(0);
+    expect((quiverFire.warnings ?? []).some((w) => /Quiver Pool Removal/i.test(w))).toBe(false);
 
     const emerald = resolveBundledModPool("Emerald")!;
     const sapphire = resolveBundledModPool("Sapphire")!;

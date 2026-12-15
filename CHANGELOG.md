@@ -3,6 +3,16 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.20](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.20) (2026-12-15)
+
+### Quiver Mod Fix, Vessel of Kulemak Boss EV & Data Corrections
+
+- **Quivers can roll flat elemental damage again (`src/data/mechanics-1.0.ts`, `src/data/pools.ts`, `src/crafting/odds.ts`, `src/economy/pricing.ts`)**:
+  - *Why it was wrong*: the 1.0 rule text said Quivers lost flat added Fire/Cold/Lightning Damage to Attacks (Cremating, Entombing, Electrocuting). poe2db lists the 1.0 quiver tiers (Blasting, Polar and Discharging at ilvl 65 are the top tiers), so the rule was false.
+  - *What changed*: the rule text is corrected, the quiver pool no longer drops the flat elemental tiers, and odds and pricing no longer warn that they are removed. Only the pre-1.0 ilvl 75 names (Cremating, Entombing, Electrocuting) are still filtered out.
+- **Vessel of Kulemak added to `poe2_boss_ev` (`src/economy/strategies.ts`)**: entry item Kulemak's Invitation. Drop rates are counts from a recorded 100-run empowered sample on Farm of Exile (Ancient Jawbone 36%, Ancient Rib 35%, Ancient Collarbone 29%, Divine Orb 16%, Darkness Enthroned 59%, The Unborn Lich 38%, Undying Hate 3%, Tecrod's Revenge 7%). Grip of Kulemak is excluded from EV. Divine Orb, Jawbone, Collarbone and Undying Hate use default ex prices; Rib, Darkness Enthroned, The Unborn Lich and Tecrod's Revenge are priced at 0 until live `priceOverrides` supply them, so ROI is understated until then. Each row now carries `provenance` (`community_sample_100_runs` for Kulemak, with `source_url`), and the other bosses stay `provisional_pre_launch_estimates`.
+- **Essence of the Infinite (Lesser, normal, Greater)**: checked against poe2db, which lists the Dexterity tiers as spawning on quivers. The catalog already allowed quivers, so no data change; a regression test now pins it.
+
 ## [0.1.0-alpha.19](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.19) (2026-12-14)
 
 ### Smarter PoE2 Knowledge Search, 1.0 Pinnacle Boss Data & Calibrated Boss Readiness (44 -> 45 Tools)

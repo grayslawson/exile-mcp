@@ -254,12 +254,6 @@ function detectLegacy100Mods(item: ParsedPoe2Item, resolvedClass: string, allLin
       }
     }
 
-    if (isQuiver && /^Adds\s+\d+\s+to\s+\d+\s+(?:Fire|Cold|Lightning)\s+Damage\s+to\s+Attacks\b/i.test(line)) {
-      warnings.push(
-        `Legacy pre-1.0 roll check: "${line}" — top-tier flat added elemental damage modifiers (Cremating Fire, Entombing Cold, Electrocuting Lightning) can no longer roll on Quivers in PoE2 1.0.0.`,
-      );
-    }
-
     if (isWand && /\bmagnitude\s+of\s+bleeding\b/i.test(line)) {
       warnings.push(
         `Legacy pre-1.0 roll: "${line}" — the Desecrated Wand prefix granting Magnitude of Bleeding you inflict was replaced with 74–89% increased Damage Over Time in PoE2 1.0.0.`,

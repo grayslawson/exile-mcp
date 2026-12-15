@@ -255,7 +255,31 @@ Item Level: 82
     expect(trialmaster.drops.some((d) => d.item === "The Adorned")).toBe(true);
     expect(trialmaster.drops.some((d) => d.item === "Adorned")).toBe(false);
 
+    // Regression: Vessel of Kulemak drops come from a 100-run community sample, not provisional estimates.
+    const kulemak = POE2_PINNACLE_BOSSES.find((b) => b.id === "kulemak")!;
+    expect(kulemak.entryItem).toBe("Kulemak's Invitation");
+    expect(kulemak.provenance).toBe("community_sample_100_runs");
+    expect(kulemak.sourceUrl).toBe("https://farmofexile.com/poe2/article/vessel-of-kulemak-empowered");
+    const kulemakRates = Object.fromEntries(kulemak.drops.map((d) => [d.item, d.dropRate]));
+    expect(kulemakRates).toMatchObject({
+      "Ancient Jawbone": 0.36,
+      "Ancient Rib": 0.35,
+      "Ancient Collarbone": 0.29,
+      "Divine Orb": 0.16,
+      "Darkness Enthroned": 0.59,
+      "The Unborn Lich": 0.38,
+      "Undying Hate": 0.03,
+      "Tecrod's Revenge": 0.07,
+    });
+    expect(kulemak.drops.some((d) => /Grip of Kulemak/i.test(d.item))).toBe(false);
+
     const ev = computeBossEv();
+    const kulemakRow = ev.bosses.find((b) => b.boss === kulemak.name);
+    expect(kulemakRow?.provenance).toBe("community_sample_100_runs");
+    expect(kulemakRow?.source_url).toBe(kulemak.sourceUrl);
+    expect(ev.bosses.find((b) => b.boss === "The Trialmaster (Trial of Chaos)")?.provenance).toBe(
+      "provisional_pre_launch_estimates",
+    );
     expect(ev.patch).toBe("1.0.0");
     expect(ev.provenance).toBe("provisional_pre_launch_estimates");
     expect(ev.caveat.length).toBeGreaterThan(20);

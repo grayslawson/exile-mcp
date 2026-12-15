@@ -18,6 +18,18 @@ describe("PoE2 1.0.0 Essence Catalog & Strict Rules-Engine Gating", () => {
     expect(names.size).toBe(82);
   });
 
+  it("lets Lesser, normal and Greater Essence of the Infinite apply to Quivers (poe2db Dexterity tiers spawn on quiver)", () => {
+    const infinite = ESSENCE_CATALOG_1_0.filter((e) => e.family === "Infinite" && e.tier !== "perfect");
+    expect(infinite.map((e) => e.name)).toEqual([
+      "Lesser Essence of the Infinite",
+      "Essence of the Infinite",
+      "Greater Essence of the Infinite",
+    ]);
+    for (const essence of infinite) {
+      expect(essence.rules.some((r) => r.allowedClasses.includes("Quivers"))).toBe(true);
+    }
+  });
+
   it("normalizes bundled pool classes and PoE2 1.0 base classes accurately", () => {
     expect(normalizeEssenceItemClass("Body Armours (INT)")).toBe("Body Armours");
     expect(normalizeEssenceItemClass("Helmets (STR/DEX)")).toBe("Helmets");
