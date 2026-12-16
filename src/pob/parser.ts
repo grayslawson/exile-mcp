@@ -101,6 +101,8 @@ export interface ParsedPobBuild {
   weaponSet1NodeIds?: number[];
   /** Node IDs allocated exclusively for Weapon Set 2 (<WeaponSet2 nodes="..."/>). */
   weaponSet2NodeIds?: number[];
+  /** Node IDs allocated exclusively for Weapon Set 3 (<WeaponSet3 nodes="..."/>, PoB2 v0.25.0). */
+  weaponSet3NodeIds?: number[];
 }
 
 export function decodePobCodeToXml(codeOrXml: string): string {
@@ -610,6 +612,7 @@ export function parsePobBuild(codeOrXml: string): ParsedPobBuild {
   const variantOverrides: Record<number, number> = {};
   const weaponSet1NodeIds: number[] = [];
   const weaponSet2NodeIds: number[] = [];
+  const weaponSet3NodeIds: number[] = [];
   if (specBody) {
     const parseNodeIdList = (rawNodes: string | null): number[] => {
       if (!rawNodes) return [];
@@ -625,6 +628,9 @@ export function parsePobBuild(codeOrXml: string): ParsedPobBuild {
     }
     for (const ws2 of specBody.matchAll(/<WeaponSet2\b([^>]*)\/?>/gi)) {
       weaponSet2NodeIds.push(...parseNodeIdList(xmlAttr(ws2[1] ?? "", "nodes")));
+    }
+    for (const ws3 of specBody.matchAll(/<WeaponSet3\b([^>]*)\/?>/gi)) {
+      weaponSet3NodeIds.push(...parseNodeIdList(xmlAttr(ws3[1] ?? "", "nodes")));
     }
 
     const overridesBlock = specBody.match(/<Overrides\b[^>]*>([\s\S]*?)<\/Overrides>/i)?.[1] ?? "";
@@ -688,5 +694,6 @@ export function parsePobBuild(codeOrXml: string): ParsedPobBuild {
     passiveNodeIds,
     ...(weaponSet1NodeIds.length > 0 ? { weaponSet1NodeIds: [...new Set(weaponSet1NodeIds)] } : {}),
     ...(weaponSet2NodeIds.length > 0 ? { weaponSet2NodeIds: [...new Set(weaponSet2NodeIds)] } : {}),
+    ...(weaponSet3NodeIds.length > 0 ? { weaponSet3NodeIds: [...new Set(weaponSet3NodeIds)] } : {}),
   };
 }

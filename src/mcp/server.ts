@@ -75,7 +75,7 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.24"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.25"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -315,11 +315,11 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_anoint_plan",
     description:
-      "Optimize Amulet Anoint Notables and Liquid Emotion costs using PoB2 1.0 LiquidEmotions + notable recipes (explicitly tagged inherited_from_0_5_verify_in_game where 1.0 tree data omits recipes), live poe2scout Emotion prices, and Allocates <Notable> Trade2 URLs.",
+      "Optimize Amulet Anoint Notables and Liquid Emotion costs: each unallocated Notable is swapped in as the amulet's anoint in headless Path of Building and ranked by the net DPS (main skill) / Total EHP change (without a calc engine or a build it lists candidates by cost, with no numbers). Uses PoB2 1.0 LiquidEmotions + notable recipes (explicitly tagged inherited_from_0_5_verify_in_game where 1.0 tree data omits recipes), live poe2scout Emotion prices, and Allocates <Notable> Trade2 URLs.",
     inputSchema: {
       type: "object",
       properties: {
-        code_or_xml: { type: "string", description: "Optional PoB2 code, XML, URL, or file path for build-aware Notable scoring" },
+        code_or_xml: { type: "string", description: "PoB2 code, XML, URL, or file path; needed for DPS/EHP numbers" },
         code_or_url: { type: "string" },
         league: { type: "string" },
         focus: { type: "string", enum: ["balanced", "dps", "ehp"] },

@@ -60,6 +60,11 @@ export function resolveEngine(env: Env = process.env): EngineConfig {
   return { mode: "local", luajit, src };
 }
 
+/** Percent change from a build's current number; 0 when there is nothing to compare against. */
+export const pctChange = (now: number, was: number): number => (was > 0 ? ((now - was) / was) * 100 : 0);
+/** dkjson encodes empty Lua tables as {}, so every list from the engine is read through this. */
+export const list = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+
 // ---- one LuaJIT process, one request at a time ----
 interface Local {
   cfg: Extract<EngineConfig, { mode: "local" }>;

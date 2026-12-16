@@ -3,9 +3,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterAll, describe, expect, it } from "vitest";
+import { auditPobBuild } from "./audit.js";
 import { resolveEngine, runOp, shutdownEngine } from "./engine.js";
 import { parsePobBuild } from "./parser.js";
-import { planNextTreeNodes, rankNextTreeNodes, resolveTreePack } from "./tree.js";
+import { analyzePobTree, planNextTreeNodes, rankNextTreeNodes, resolveTreePack } from "./tree.js";
 
 /** A real level 92 Ice Shot Deadeye with 22 passives on each weapon set. */
 const ICE_SHOT = readFileSync(resolve(process.cwd(), "src/eval/fixtures/pobs/deadeye-ice-shot-lvl92.xml"), "utf8");
@@ -72,6 +73,17 @@ describe("passive tree pathing (no engine)", () => {
         expect(Boolean(raw.nodes[String(to)]) || smallIdSet.has(to), `unknown node ${to}`).toBe(true);
       }
     }
+  });
+
+  it("does not count both weapon sets as spent global points", () => {
+    const build = parsePobBuild(ICE_SHOT);
+    // Path of Building: 92 global points plus the larger weapon set (22), not all 136 allocated passives.
+    expect(analyzePobTree(build).regular_points_spent).toBe(114);
+    expect(auditPobBuild(build).campaign_checklist).toMatchObject({
+      passive_points_spent: 114,
+      passive_points_expected_at_level: 115,
+      passive_points_missing: 1,
+    });
   });
 
   it("finds far more than the old 8 candidates on the Ice Shot build", () => {

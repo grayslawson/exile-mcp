@@ -1,8 +1,9 @@
 import { loadEmotionsPack10, type NotableRecipeEntry10 } from "../data/gamedata.js";
 import { fetchPoe2ScoutPrices, type FetcherOptions } from "../meta/fetchers.js";
 import { buildTrade2SearchUrl, registerTrade2AllocateStats } from "../trade/url.js";
-import { parsePobBuild, type ParsedPobBuild } from "./parser.js";
-import { analyzePobTree, scorePassiveStatsForBuild } from "./tree.js";
+import { list, pctChange, runOp } from "./engine.js";
+import { decodePobCodeToXml, parsePobBuild, type ParsedPobBuild } from "./parser.js";
+import { analyzePobTree } from "./tree.js";
 
 export interface AnointPlanParams {
   code_or_xml?: string;
@@ -24,12 +25,13 @@ export interface AnointCandidate {
   recipe: string[];
   recipe_short: string[];
   recipe_provenance: NotableRecipeEntry10["recipe_provenance"];
-  estimated_dps_pct: number;
-  estimated_ehp_pct: number;
-  combined_score: number;
+  /** Net change from swapping the current anoint for this one, per Path of Building; null without a calculation. */
+  estimated_dps_pct: number | null;
+  estimated_ehp_pct: number | null;
+  combined_score: number | null;
   total_cost_ex: number;
   total_cost_div: number;
-  efficiency_per_100_ex: number;
+  efficiency_per_100_ex: number | null;
   trade_url: string;
   emotion_cost_breakdown: Array<{ name: string; price_ex: number }>;
 }
@@ -47,6 +49,10 @@ export interface AnointPlanResult {
   price_source: "poe2scout" | "override" | "offline_tier_fallback";
   recipe_provenance_note: string;
   ex_per_div: number;
+  calculation: "pob" | "candidates_only";
+  main_skill?: string;
+  base_dps?: number;
+  base_ehp?: number;
   recommendations: AnointCandidate[];
   warnings: string[];
 }
@@ -67,6 +73,12 @@ const OFFLINE_EMOTION_EX_FALLBACK: Readonly<Record<string, number>> = {
   "potent liquid contempt": 220,
 };
 
+interface EngineAnoints {
+  base: { dps: number; ehp: number };
+  main_skill?: string;
+  nodes: unknown;
+}
+
 function defaultEmotionPriceEx(name: string, tierLevel: number): number {
   const lower = name.toLowerCase();
   if (lower in OFFLINE_EMOTION_EX_FALLBACK) return OFFLINE_EMOTION_EX_FALLBACK[lower]!;
@@ -79,11 +91,12 @@ function defaultEmotionPriceEx(name: string, tierLevel: number): number {
 /**
  * Amulet Anoint & Liquid Emotion optimizer using bundled `emotions-1.0.json` recipes
  * (tagged `inherited_from_0_5_verify_in_game` where PoB2 1.0 tree data lacks recipes),
- * live `poe2scout` Liquid Emotion prices, build-aware scoring, and `Allocates <Notable>` Trade2 URLs.
+ * live `poe2scout` Liquid Emotion prices, DPS/EHP changes calculated by Path of Building, and `Allocates <Notable>`
+ * Trade2 URLs. Without a calc engine it lists candidates by cost with no numbers.
  */
 export async function planAmuletAnoint(
   params: AnointPlanParams,
-  opts: FetcherOptions = {},
+  opts: FetcherOptions & { env?: Record<string, string | undefined> } = {},
 ): Promise<AnointPlanResult> {
   const pack = loadEmotionsPack10(params.dataPath);
   const build =
@@ -154,50 +167,59 @@ export async function planAmuletAnoint(
     for (const n of tree.notables) allocatedIds.add(n.id);
   }
 
-  // Filter out already allocated notables & rank remaining anointables
-  const scored: AnointCandidate[] = [];
-  for (const notable of pack.notables) {
-    if (allocatedIds.has(notable.nodeId)) continue;
-
-    const score = build
-      ? scorePassiveStatsForBuild(notable.stats, "notable", build)
-      : scorePassiveStatsForBuild(notable.stats, "notable", {
-          className: "Unknown",
-          ascendancy: "None",
-          level: 90,
-          mainSkill: null,
-          stats: {},
-          config: {},
-          items: [],
-          skillGroups: [],
-          passiveNodeIds: [],
-        });
-
-    const combined =
-      focus === "dps"
-        ? score.dps_pct + score.ehp_pct * 0.25
-        : focus === "ehp"
-          ? score.ehp_pct + score.dps_pct * 0.25
-          : score.dps_pct + score.ehp_pct * 0.7;
-
-    if (combined <= 0) continue;
-
+  const affordable = pack.notables.flatMap((notable) => {
+    if (allocatedIds.has(notable.nodeId) || notable.name === currentAnoint) return [];
     const breakdown = notable.recipe.map((emName) => ({
       name: emName,
       price_ex: Math.round((priceMap.get(emName.toLowerCase()) ?? 10) * 100) / 100,
     }));
     const totalCostEx = Math.round(breakdown.reduce((sum, e) => sum + e.price_ex, 0) * 100) / 100;
-    if (params.budget_ex != null && totalCostEx > params.budget_ex) continue;
+    if (params.budget_ex != null && totalCostEx > params.budget_ex) return [];
+    return [{ notable, breakdown, totalCostEx }];
+  });
 
-    const totalCostDiv = Math.round((totalCostEx / exPerDiv) * 1000) / 1000;
-    const effPer100Ex = Math.round((combined / Math.max(1, totalCostEx)) * 100 * 10) / 10;
+  // Net DPS/EHP change per Notable name, from Path of Building. Null means no numbers: nothing is estimated.
+  let gains: Map<string, { dps: number; ehp: number }> | null = null;
+  let calculated: { main_skill?: string; base_dps: number; base_ehp: number } | null = null;
+  try {
+    if (!params.code_or_xml) throw new Error("no build XML to calculate");
+    const raw = await runOp<EngineAnoints>(
+      "anoints",
+      decodePobCodeToXml(params.code_or_xml),
+      { names: affordable.map((c) => c.notable.name) },
+      { env: opts.env },
+    );
+    const round2 = (n: number) => Math.round(n * 100) / 100;
+    gains = new Map(
+      list<{ name: string; stats: { dps: number; ehp: number } }>(raw.nodes).map((n) => [
+        n.name,
+        { dps: round2(pctChange(n.stats.dps, raw.base.dps)), ehp: round2(pctChange(n.stats.ehp, raw.base.ehp)) },
+      ]),
+    );
+    calculated = {
+      ...(raw.main_skill ? { main_skill: raw.main_skill } : {}),
+      base_dps: Math.round(raw.base.dps),
+      base_ehp: Math.round(raw.base.ehp),
+    };
+    if (raw.base.dps <= 0) warnings.push("The build's main skill deals no DPS in Path of Building, so every DPS change reads 0.");
+  } catch (e) {
+    warnings.push(
+      `No DPS/EHP numbers: Path of Building did not run (${e instanceof Error ? e.message : String(e)}). Candidates are listed by Liquid Emotion cost only, not by how good they are for the build.`,
+    );
+  }
 
-    registerTrade2AllocateStats([{ notable: notable.name, hash: String(notable.nodeId) }]);
-    const tradeUrl = buildTrade2SearchUrl({
-      league,
-      category: "accessory.amulet",
-      stats: [`Allocates ${notable.name}`],
-    }).url;
+  const scored: AnointCandidate[] = [];
+  for (const { notable, breakdown, totalCostEx } of affordable) {
+    const gain = gains?.get(notable.name);
+    const combined = !gain
+      ? null
+      : focus === "dps"
+        ? gain.dps + gain.ehp * 0.25
+        : focus === "ehp"
+          ? gain.ehp + gain.dps * 0.25
+          : gain.dps + gain.ehp * 0.7;
+    // With numbers, only Notables that improve on the current build are recommendations.
+    if (gains && (combined === null || combined < 0.05)) continue;
 
     scored.push({
       node_id: notable.nodeId,
@@ -206,18 +228,30 @@ export async function planAmuletAnoint(
       recipe: notable.recipe,
       recipe_short: notable.recipeShort,
       recipe_provenance: notable.recipe_provenance,
-      estimated_dps_pct: score.dps_pct,
-      estimated_ehp_pct: score.ehp_pct,
-      combined_score: Math.round(combined * 10) / 10,
+      estimated_dps_pct: gain?.dps ?? null,
+      estimated_ehp_pct: gain?.ehp ?? null,
+      combined_score: combined === null ? null : Math.round(combined * 10) / 10,
       total_cost_ex: totalCostEx,
-      total_cost_div: totalCostDiv,
-      efficiency_per_100_ex: effPer100Ex,
-      trade_url: tradeUrl,
+      total_cost_div: Math.round((totalCostEx / exPerDiv) * 1000) / 1000,
+      efficiency_per_100_ex: combined === null ? null : Math.round((combined / Math.max(1, totalCostEx)) * 100 * 10) / 10,
+      trade_url: "",
       emotion_cost_breakdown: breakdown,
     });
   }
 
-  scored.sort((a, b) => b.combined_score - a.combined_score || a.total_cost_ex - b.total_cost_ex);
+  scored.sort(
+    (a, b) => (b.combined_score ?? 0) - (a.combined_score ?? 0) || a.total_cost_ex - b.total_cost_ex || a.name.localeCompare(b.name),
+  );
+  const recommendations = scored.slice(0, limit);
+  for (const c of recommendations) {
+    registerTrade2AllocateStats([{ notable: c.name, hash: String(c.node_id) }]);
+    c.trade_url = buildTrade2SearchUrl({ league, category: "accessory.amulet", stats: [`Allocates ${c.name}`] }).url;
+  }
+  if (gains && recommendations.length === 0) {
+    warnings.push(
+      `No ${params.budget_ex != null ? "affordable " : ""}anoint improves DPS or EHP${currentAnoint ? ` over the current one (${currentAnoint})` : ""}.`,
+    );
+  }
 
   return {
     build: build
@@ -235,7 +269,9 @@ export async function planAmuletAnoint(
     recipe_provenance_note:
       "PoB2 TreeData/1_0 omits anoint recipes; recipes are loaded from 0_5/tree.lua (`inherited_from_0_5_verify_in_game`) with 1.0 Liquid Emotion tiers from LiquidEmotions.lua.",
     ex_per_div: exPerDiv,
-    recommendations: scored.slice(0, limit),
+    calculation: gains ? "pob" : "candidates_only",
+    ...calculated,
+    recommendations,
     warnings,
   };
 }
