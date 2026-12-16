@@ -57,12 +57,12 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(templates).toEqual({ jsonrpc: "2.0", id: 9, result: { resourceTemplates: [] } });
   });
 
-  it("lists all 45 MCP tools", async () => {
+  it("lists all 46 MCP tools", async () => {
     const handle = createExileMcpMcpHandler();
     const res = await handle({ jsonrpc: "2.0", id: 2, method: "tools/list" });
     const tools = (res?.result as { tools: Array<{ name: string }> }).tools;
-    expect(tools).toHaveLength(45);
-    expect(EXILE_MCP_TOOLS).toHaveLength(45);
+    expect(tools).toHaveLength(46);
+    expect(EXILE_MCP_TOOLS).toHaveLength(46);
     const names = tools.map((t) => t.name);
     expect(names).toEqual(
       expect.arrayContaining([
@@ -96,6 +96,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
         "poe2_report_outcome",
         "poe2_import_build_file",
         "poe2_boss_readiness",
+        "poe2_craft_validate",
       ]),
     );
   });
@@ -361,6 +362,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
       "codex",
       "antigravity",
       "opencode",
+      "t3",
     ]);
     expect(first.written.length).toBeGreaterThan(20);
     expect(existsSync(join(dir, ".mcp.json"))).toBe(true);
@@ -379,6 +381,8 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(existsSync(join(dir, ".agent", "workflows", "poe2-audit.md"))).toBe(true);
     expect(existsSync(join(dir, ".codex", "config.toml"))).toBe(true);
     expect(existsSync(join(dir, "opencode.json"))).toBe(true);
+    expect(existsSync(join(dir, ".agents", "skills", "poe2-crafting-coach", "SKILL.md"))).toBe(true);
+    expect(existsSync(join(dir, ".agents", "poe2-exile-mcp.md"))).toBe(true);
 
     const mcpJson = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")) as { mcpServers: { "exile-mcp": { command: string } } };
     expect(mcpJson.mcpServers["exile-mcp"].command).toBe("npx");
@@ -452,7 +456,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
 
   it("exports valid OpenAI, Anthropic, and OpenAPI 3.1.0 adapters and executes tools in-process", async () => {
     const openAiTools = getOpenAiTools();
-    expect(openAiTools).toHaveLength(45);
+    expect(openAiTools).toHaveLength(46);
     expect(openAiTools[0]).toMatchObject({
       type: "function",
       function: {
@@ -470,7 +474,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     }
 
     const anthropicTools = getAnthropicTools();
-    expect(anthropicTools).toHaveLength(45);
+    expect(anthropicTools).toHaveLength(46);
     expect(anthropicTools[0]).toMatchObject({
       name: "exile-mcp_status",
       input_schema: { type: "object" },
@@ -497,7 +501,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(spec.paths["/api/tools/poe2_trade_craft_snipe"]).toBeDefined();
     expect(spec.paths["/api/tools/poe2_trade_upgrade"]).toBeDefined();
     expect(spec.paths["/api/tools/poe2_pob_tree"]).toBeDefined();
-    expect(Object.keys(spec.paths)).toHaveLength(46);
+    expect(Object.keys(spec.paths)).toHaveLength(47);
 
     const statusOut = await executeExileMcpTool("exile-mcp_status");
     expect(statusOut.name).toBe("exile-mcp");

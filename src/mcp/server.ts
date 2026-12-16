@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { adviseMidCraft } from "../crafting/midcraft.js";
+import { guardMidCraft, guardPlan, runCraftValidate } from "../crafting/guard.js";
 import { computeCraftPlan } from "../crafting/mdp.js";
 import { computeCraftOdds } from "../crafting/odds.js";
 import { parsePoe2Item } from "../crafting/parser.js";
@@ -232,6 +233,20 @@ export const EXILE_MCP_TOOLS = [
         ssf: { type: "boolean" },
       },
       required: ["item_text", "targets"],
+    },
+  },
+  {
+    name: "poe2_craft_validate",
+    description: "Validate an ordered crafting sequence against the item's state before recommending it: item-level caps, rarity, slot class, open prefix/suffix slots, omen side, and removal risk to keeper mods. Returns a simulated item per step, blocked steps with the exact rule text, per-step risks, and a valid / invalid / unverified-rules-used verdict. Never suggest a step this tool blocks.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        item_text: { type: "string", description: "Pasted Ctrl+C / Ctrl+Alt+C item (Ctrl+Alt+C gives exact affix sides)" },
+        item: { type: "object", description: "Structured item instead of text: { itemClass, ilvl, rarity, mods: [{ text, side, fractured?, keep? }] }" },
+        steps: { type: "array", items: { anyOf: [{ type: "string" }, { type: "object" }] }, description: "Ordered steps, e.g. 'Perfect Essence of Haste + Omen of Dextral Crystallisation' or { action, omens?, target? }" },
+        keep: { type: "array", items: { type: "string" }, description: "Mod texts to protect; removal risk to these is reported" },
+      },
+      required: ["steps"],
     },
   },
   {
@@ -749,7 +764,7 @@ export const EXILE_MCP_TOOLS = [
         character: {
           type: "object",
           description:
-            "level (default 85), resists {fire,cold,lightning,chaos}, poe_ninja_source (adds +15% elemental resist), attributes/min_attributes {str,dex,int}, spirit {total,used}, defence_profile (evasion|evasion_es|es|armour|any), baseline_dps, skill, damage_profile {base_phys,base_cold,base_light,base_fire,extra_cold_pct,extra_ele_pct,inc_generic_pct,inc_cold_pct,cold_pen_mult,inc_as_pct}",
+            "level (default 85), resists {fire,cold,lightning,chaos}, poe_ninja_source (adds +15% elemental resist), attributes/min_attributes {str,dex,int}, spirit {total,used}, defence_profile (evasion|evasion_es|es|armour|any), notables (allocated passive notable names such as 'Subterfuge Mask', which forces Energy Shield helmet candidates), baseline_dps, skill, damage_profile {base_phys,base_cold,base_light,base_fire,extra_cold_pct,extra_ele_pct,inc_generic_pct,inc_cold_pct,cold_pen_mult,inc_as_pct}",
         },
         current_item: {
           description:
@@ -1563,16 +1578,20 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               jsonrpc: "2.0",
               id,
               result: textResult(
-                computeCraftPlan({
+                guardPlan(
                   pool,
-                  ilvl: Number(args.ilvl ?? 82),
-                  targets,
-                  buy_exalted: resolveBuyExaltedArg(args),
-                  sims: typeof args.sims === "number" ? args.sims : undefined,
-                  includeEssences: Boolean(args.include_essences),
-                  includeForgemarks: Boolean(args.include_forgemarks),
-                  prices: args.prices && typeof args.prices === "object" ? (args.prices as Record<string, number>) : undefined,
-                }),
+                  Number(args.ilvl ?? 82),
+                  computeCraftPlan({
+                    pool,
+                    ilvl: Number(args.ilvl ?? 82),
+                    targets,
+                    buy_exalted: resolveBuyExaltedArg(args),
+                    sims: typeof args.sims === "number" ? args.sims : undefined,
+                    includeEssences: Boolean(args.include_essences),
+                    includeForgemarks: Boolean(args.include_forgemarks),
+                    prices: args.prices && typeof args.prices === "object" ? (args.prices as Record<string, number>) : undefined,
+                  }),
+                ),
                 patch,
                 { toolName: name, args, elicitationCaps: clientElicitationCaps },
               ),
@@ -1592,20 +1611,31 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               jsonrpc: "2.0",
               id,
               result: textResult(
-                adviseMidCraft({
-                  item_text: itemText,
+                guardMidCraft(
+                  itemText,
                   pool,
-                  targets,
                   keep,
-                  catalyst: typeof args.catalyst === "string" ? args.catalyst : undefined,
-                  quality: typeof args.quality === "number" ? args.quality : undefined,
-                  buy_exalted: resolveBuyExaltedArg(args),
-                  ssf: Boolean(args.ssf),
-                }),
+                  adviseMidCraft({
+                    item_text: itemText,
+                    pool,
+                    targets,
+                    keep,
+                    catalyst: typeof args.catalyst === "string" ? args.catalyst : undefined,
+                    quality: typeof args.quality === "number" ? args.quality : undefined,
+                    buy_exalted: resolveBuyExaltedArg(args),
+                    ssf: Boolean(args.ssf),
+                  }),
+                ),
                 patch,
               ),
             };
           }
+          case "poe2_craft_validate":
+            return {
+              jsonrpc: "2.0",
+              id,
+              result: textResult(runCraftValidate(args), patch),
+            };
           case "poe2_pob_audit": {
             const resolved = await resolvePobInput(String(args.code_or_xml ?? args.code_or_url ?? ""));
             return {

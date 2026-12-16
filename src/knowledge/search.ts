@@ -441,9 +441,6 @@ function scoreIndexedEntry(idx: IndexedEntry, clause: string, queryTokens: strin
     } else if (idx.keywordPartExact.has(t)) {
       tokenScore += 2.8 * w;
       tokenStrong = true;
-    } else if (idx.keywordPartStems.has(s)) {
-      tokenScore += 2.2 * w;
-      tokenStrong = true;
     }
 
     if (idx.categoryExact.has(t) || idx.categoryStems.has(s)) {

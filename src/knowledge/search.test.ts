@@ -491,6 +491,14 @@ describe("knowledge search & explainMechanic", () => {
       }
     });
 
+    it("does not map a stray 'weather' query to Arbiter of Ash through 'weathered' stemming", () => {
+      const res = searchKnowledge("weather");
+      expect(res.results.map((r) => r.id)).not.toContain("arbiter-of-ash-burning-monolith");
+      expect(explainMechanic("weather").matched?.id).not.toBe("arbiter-of-ash-burning-monolith");
+      const crisis = searchKnowledge("weathered crisis fragment");
+      expect(crisis.results.map((r) => r.id)).toContain("arbiter-of-ash-burning-monolith");
+    });
+
     it("returns low-confidence candidates instead of an empty list for a weak query", () => {
       const res = searchKnowledge("chaos xylophone");
       expect(res.confidence).toBe("low");

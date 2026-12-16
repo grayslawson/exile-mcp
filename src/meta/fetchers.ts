@@ -781,8 +781,9 @@ export async function fetchRedditPoe2Signals(
   const subreddit = (opts.subreddit?.trim() || "PathOfExile2").replace(/^r\//i, "");
   const limit = Math.max(1, Math.min(100, Math.round(opts.limit ?? 25)));
   const query = opts.query?.trim() || null;
-  const days = typeof opts.days === "number" && Number.isFinite(opts.days) && opts.days > 0 ? opts.days : null;
-  const cutoffSec = days !== null ? Math.floor((Date.now() - days * 86_400_000) / 1000) : null;
+  // Arctic Shift times out (HTTP 422) on unbounded searches; default to the last 14 days.
+  const days = typeof opts.days === "number" && Number.isFinite(opts.days) && opts.days > 0 ? opts.days : 14;
+  const cutoffSec = Math.floor((Date.now() - days * 86_400_000) / 1000);
   const doFetch = opts.fetchImpl ?? fetch;
 
   const buildUrl = (withTitle: boolean, reqLimit: number, withAfter: boolean): string => {
@@ -790,7 +791,7 @@ export async function fetchRedditPoe2Signals(
     url.searchParams.set("sort", "desc");
     url.searchParams.set("subreddit", subreddit);
     url.searchParams.set("limit", String(reqLimit));
-    if (withAfter && cutoffSec !== null) {
+    if (withAfter) {
       url.searchParams.set("after", String(cutoffSec));
     }
     if (withTitle && query) {
@@ -799,7 +800,7 @@ export async function fetchRedditPoe2Signals(
     return url.toString();
   };
 
-  let res = await doFetch(buildUrl(Boolean(query), limit, cutoffSec !== null), {
+  let res = await doFetch(buildUrl(Boolean(query), limit, true), {
     headers: buildHeaders(opts.userAgent),
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
@@ -815,16 +816,15 @@ export async function fetchRedditPoe2Signals(
   }
 
   const primaryRows = Array.isArray(body) ? body : (Array.isArray(body?.data) ? body.data : null);
-  const needsFallback = (Boolean(query) || cutoffSec !== null) && (
+  const needsFallback =
     !res.ok ||
     primaryRows === null ||
-    (primaryRows.length === 0 && !Array.isArray(body) && Boolean(body?.error))
-  );
+    (primaryRows.length === 0 && !Array.isArray(body) && Boolean(body?.error));
 
   if (needsFallback) {
     // Fallback to latest subreddit posts + client-side filtering when Arctic Shift title/after search times out or returns 422
     clientFilter = true;
-    res = await doFetch(buildUrl(false, Math.min(100, Math.max(limit * 4, 100)), false), {
+    res = await doFetch(buildUrl(false, Math.min(100, Math.max(limit * 4, 100)), true), {
       headers: buildHeaders(opts.userAgent),
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });

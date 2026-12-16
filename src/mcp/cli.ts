@@ -85,6 +85,7 @@ const BOOLEAN_CLI_FLAGS = new Set([
   "codex",
   "antigravity",
   "opencode",
+  "t3",
   "all",
   "global",
   "http",
@@ -566,13 +567,13 @@ Shell CLI Subcommands (add --json for machine-readable output):
   exile-mcp knowledge search <query> [--category <cat>]
   exile-mcp knowledge explain <topic>
 
-  exile-mcp init [--claude|--claude-desktop|--hermes|--openclaw|--cursor|--vscode|--windsurf|--codex|--antigravity|--opencode|--all] [--dir <path>] [--global] [--pin] [--telemetry|--no-telemetry]
+  exile-mcp init [--claude|--claude-desktop|--hermes|--openclaw|--cursor|--vscode|--windsurf|--codex|--antigravity|--opencode|--t3|--all] [--dir <path>] [--global] [--pin] [--telemetry|--no-telemetry]
   exile-mcp telemetry status|enable|disable|preview [--endpoint <https://...>] [--json]
   exile-mcp report-sale --item <text|@file> --sold "<price>" [--stage day1_3|week1_2|mid_late] [--notes "..."] [--dry-run] [--json]
   exile-mcp upgrade [--check] [--refresh-skills] [--json]
   exile-mcp update-data [--url <https://...>] [--json]
   exile-mcp eval [--pricing] [--json]        Run 31-check PoE2 1.0 conformance & pricing backtest suite
-  exile-mcp doctor [--check-updates] [--json] Verify Node 24+ (LTS 26), mod pools, 45 tools, 8 resources, 6 prompts
+  exile-mcp doctor [--check-updates] [--json] Verify Node 24+ (LTS 26), mod pools, 46 tools, 8 resources, 6 prompts
   exile-mcp --version | --help
 `);
 }
@@ -651,6 +652,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       codex: boolFlag(flags, "codex"),
       antigravity: boolFlag(flags, "antigravity"),
       opencode: boolFlag(flags, "opencode"),
+      t3: boolFlag(flags, "t3"),
       all: boolFlag(flags, "all"),
     });
 
@@ -826,7 +828,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       ? await checkForUpdate({ currentVersion: EXILE_MCP_VERSION })
       : null;
     const report = {
-      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length === 45 && EXILE_MCP_RESOURCES.length === 8 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0,
+      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length === 46 && EXILE_MCP_RESOURCES.length === 8 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0,
       version: EXILE_MCP_VERSION,
       node: process.version,
       nodeOk: nodeMajor >= 24,
@@ -842,7 +844,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       `exile-mcp doctor v${EXILE_MCP_VERSION}`,
       `  Node.js: ${report.node} (${report.nodeOk ? "OK — LTS 26 recommended" : "REQUIRE >=24"})`,
       `  Bundled mod pools: ${report.bundledModPools} classes (${poolClasses.join(", ")})`,
-      `  MCP Tools: ${report.tools} (expected 45)`,
+      `  MCP Tools: ${report.tools} (expected 46)`,
       `  MCP Resources: ${report.resources} (expected 8, incl. 2 MCP App UI cards)`,
       `  MCP Prompts: ${report.prompts} (expected 6)`,
       ...(updateInfo

@@ -1099,6 +1099,7 @@ export async function discoverNewCreators(
         subreddit: sub,
         limit: "100",
         sort: "desc",
+        after: String(Math.floor((Date.now() - 30 * 86_400_000) / 1000)),
       });
       if (query) params.set("title", query);
       const arcticUrl = `https://arctic-shift.photon-reddit.com/api/posts/search?${params.toString()}`;

@@ -1,4 +1,5 @@
 import { POE2_RUNES_AND_CORES } from "../pob/runes.js";
+import { buildDirectItemTradeUrl } from "./itemUrl.js";
 import {
   buildTrade2SearchUrl,
   registerTrade2AllocateStats,
@@ -90,6 +91,8 @@ export interface Trade2SearchItem {
   socketedRunes?: string[];
   indexed: string | null;
   account: string | null;
+  /** Trade2 URL restricted to this listing's seller/base/key stats (returns the specific item row). */
+  direct_url?: string;
   weighted_score?: number;
   score_per_exalted?: number | null;
 }
@@ -1356,6 +1359,7 @@ export async function searchTrade2(
       if (q20Highlights >= 2) break;
     }
   }
+  items = items.map((item) => ({ ...item, direct_url: buildDirectItemTradeUrl(item, league) }));
 
   const result: Trade2SearchResult = {
     total,

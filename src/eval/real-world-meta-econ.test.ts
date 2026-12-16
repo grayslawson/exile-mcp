@@ -679,7 +679,7 @@ describe("Real-World General Advice, Live Meta, Economy, Boss EV & Commander Dis
                 title: "Stormweaver Spark 1.0 League Starter Notes",
                 author: "exile_tester",
                 subreddit: "PathOfExile2",
-                created_utc: 1765300000,
+                created_utc: Math.floor(Date.now() / 1000) - 3600,
                 score: 145,
                 num_comments: 38,
                 permalink: "/r/PathOfExile2/comments/r1/stormweaver_spark/",
@@ -691,7 +691,7 @@ describe("Real-World General Advice, Live Meta, Economy, Boss EV & Commander Dis
                 title: "Deadeye Bow Showcase",
                 author: "ranger_main",
                 subreddit: "PathOfExile2",
-                created_utc: 1765290000,
+                created_utc: Math.floor(Date.now() / 1000) - 7200,
                 score: 90,
                 num_comments: 12,
                 permalink: "/r/PathOfExile2/comments/r2/deadeye/",
@@ -706,6 +706,7 @@ describe("Real-World General Advice, Live Meta, Economy, Boss EV & Commander Dis
 
       const res = await fetchRedditPoe2Signals({ query: "Stormweaver", limit: 10, fetchImpl: mockFetch });
       expect(calls).toHaveLength(2);
+      expect(calls.every((u) => /[?&]after=/.test(u))).toBe(true);
       expect(res.posts).toHaveLength(1);
       expect(res.posts[0]!.id).toBe("r1");
       expect(res.posts[0]!.permalink).toBe("https://www.reddit.com/r/PathOfExile2/comments/r1/stormweaver_spark/");
