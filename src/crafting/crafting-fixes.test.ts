@@ -1,8 +1,9 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { applyPoe2100PoolOverlay, clearModPoolCache, resolveBundledModPool } from "../data/pools.js";
+import { clearModPoolCache, resolveBundledModPool } from "../data/pools.js";
 import { checkPoe2Copy } from "../knowledge/glossary.js";
 import { POE2_REMOVED_RUNES, POE2_RUNES_AND_CORES, solveResistAndAttrGaps } from "../pob/runes.js";
 import { computeCraftPlan } from "./mdp.js";
@@ -137,8 +138,8 @@ describe("craft_odds (odds.ts) lever minModLevel & Catalysing Exaltation fixes",
     expect(canonical.minModLevel).toBe(50);
     expect(human.hitProbability).toBeCloseTo(canonical.hitProbability, 8);
     expect(snake.hitProbability).toBeCloseTo(canonical.hitProbability, 8);
-    expect(human.hitProbability).toBeCloseTo(800 / 33100, 5);
-    expect(human.expectedAttempts).toBeCloseTo(41.38, 1);
+    expect(human.hitProbability).toBeCloseTo(800 / 33200, 5);
+    expect(human.expectedAttempts).toBeCloseTo(41.5, 1);
 
     // Check all Greater/Perfect orb floors
     expect(computeCraftOdds({ pool: amuPool, ilvl: 81, target: "T1 Spirit", lever: "Greater Exalted Orb" }).minModLevel).toBe(35);
@@ -187,8 +188,8 @@ describe("craft_odds (odds.ts) lever minModLevel & Catalysing Exaltation fixes",
     expect(combinedStr.catalystQuality).toBe(20);
     expect(combinedStr.catalystMultiplier).toBe(5);
     expect(combinedStr.targetWeight).toBe(4000);
-    expect(combinedStr.totalPoolWeight).toBe(50700);
-    expect(combinedStr.hitProbability).toBeCloseTo(4000 / 50700, 5);
+    expect(combinedStr.totalPoolWeight).toBe(50800);
+    expect(combinedStr.hitProbability).toBeCloseTo(4000 / 50800, 5);
     expect(combinedStr.hitProbability).toBeGreaterThan(dexOnly.hitProbability * 3);
     expect(combinedArr.hitProbability).toBeCloseTo(combinedStr.hitProbability, 8);
     expect(combinedStr.provenance).toMatch(/community-estimate/i);
@@ -285,7 +286,7 @@ describe("craft_next (midcraft.ts) Whittling keeper protection, Catalyst support
     expect(res.recommended_action).toMatch(/Catalysing Exaltation.*Xoph/i);
     expect(res.recommended_action).toMatch(/Dextral Exaltation/i);
     expect(res.recommended_action).toMatch(/Perfect Exalted Orb/i);
-    expect(res.next_step_hit_prob).toBeCloseTo(4000 / 50600, 4);
+    expect(res.next_step_hit_prob).toBeCloseTo(4000 / 50700, 4);
 
     // Must warn explicitly about Whittling targeting keeper ilvl 75 and the strict < 75 rule
     expect(res.strategic_notes?.some((n) => /WARNING: Omen of Whittling.*KEEPER.*\+3 to Level of all Projectile Skills/i.test(n))).toBe(true);
@@ -341,7 +342,7 @@ Item Level: 81
       quality: 20,
     });
     expect(withCatalyst.recommended_action).toMatch(/Xoph's Catalyst, 20%/i);
-    expect(withCatalyst.next_step_hit_prob).toBeCloseTo(4000 / 50600, 4);
+    expect(withCatalyst.next_step_hit_prob).toBeCloseTo(4000 / 50700, 4);
 
     const tooltipCatalystRaw = AMULET_START_RAW.replace("Quality: +20% (augmented)", "Quality (Fire Modifiers): +20% (augmented)");
     const fromTooltip = adviseMidCraft({
@@ -349,7 +350,7 @@ Item Level: 81
       pool: amuPool,
       targets: ["T1 all elemental resistances"],
     });
-    expect(fromTooltip.next_step_hit_prob).toBeCloseTo(4000 / 50600, 4);
+    expect(fromTooltip.next_step_hit_prob).toBeCloseTo(4000 / 50700, 4);
   });
 });
 
@@ -474,7 +475,7 @@ describe("Wave-2 crafting fixes (BUG #20, #21, #23)", () => {
     const ringPool = resolveBundledModPool("Breach Ring")!;
 
     // Concrete rolled targets on bundled Rings match their exact T1 tiers
-    const lifeOdds = computeCraftOdds({ pool: ringPool, ilvl: 82, target: "+114 to maximum Life", lever: "exalt" });
+    const lifeOdds = computeCraftOdds({ pool: ringPool, ilvl: 82, target: "+124 to maximum Life", lever: "exalt" });
     expect(lifeOdds.matchedTiers.map((t) => t.id)).toEqual(["IncreasedLife8"]);
     expect(lifeOdds.matchedTiers[0]!.tier).toBe(1);
 
@@ -507,7 +508,7 @@ describe("Wave-2 crafting fixes (BUG #20, #21, #23)", () => {
       maxPrefixes: 3,
       maxSuffixes: 3,
       tiers: [
-        ...ringPool.tiers.filter((t) => t.group !== "81"),
+        ...ringPool.tiers.filter((t) => !/^IncreasedLife\d/.test(t.id)),
         {
           id: "life_t2_uncat",
           group: "81",
@@ -764,7 +765,7 @@ Allocates Stormcharged (enchant)
     expect(catTip).toBeDefined();
     expect(catTip).toContain('"T1 all elemental resistances"');
     expect(catTip).toContain("2.42%");
-    expect(catTip).toContain("7.91%");
+    expect(catTip).toContain("7.89%");
     expect(catTip).not.toContain("7.27%");
     expect(catTip).not.toContain("23.72%");
     expect(xophRes.classified_mods).toEqual([
@@ -857,10 +858,10 @@ Item Level: 82
     const crest = resolveBundledModPool("Crest Shields")!;
     const targe = resolveBundledModPool("Targes")!;
     const stratifiedTarge = resolveBundledModPool("Stratified Targe")!;
-    expect(tower.itemClass).toBe("Shields (STR)");
-    expect(crest.itemClass).toBe("Shields (STR/INT)");
-    expect(targe.itemClass).toBe("Shields (STR/DEX)");
-    expect(stratifiedTarge.itemClass).toBe("Shields (STR/DEX)");
+    expect(tower.itemClass).toBe("Tower Shields");
+    expect(crest.itemClass).toBe("Crest Shields");
+    expect(targe.itemClass).toBe("Targes");
+    expect(stratifiedTarge.itemClass).toBe("Targes");
 
     const bladedSpear = resolveBundledModPool("Bladed Spear")!;
     expect(bladedSpear.itemClass).toBe("Spears");
@@ -869,14 +870,14 @@ Item Level: 82
     expect(resolveBundledModPool("Daggers")?.itemClass).toBe("Daggers");
     expect(resolveBundledModPool("Kopis")?.itemClass).toBe("One Hand Swords");
     expect(resolveBundledModPool("Flamberge")?.itemClass).toBe("Two Hand Swords");
-    expect(resolveBundledModPool("Ethereal Blade")?.itemClass).toBe("Daggers");
+    expect(resolveBundledModPool("Hexed Blade")?.itemClass).toBe("Daggers");
     expect(resolveBundledModPool("Scholar's Raiment")?.itemClass).toBe("Body Armours (INT)");
     expect(resolveBundledModPool("Warbow")?.itemClass).toBe("Bows");
     expect(resolveBundledModPool("Basket Trap")?.itemClass).toBe("Traps");
 
     const trapsPool = resolveBundledModPool("Traps")!;
     expect(trapsPool.itemClass).toBe("Traps");
-    expect(trapsPool.tiers).toEqual([]);
+    expect(trapsPool.tiers.some((x) => /^GlobalTrapSkillGemLevelWeapon/.test(x.id))).toBe(true);
 
     const targeRaw = `Item Class: Targes
 Rarity: Rare
@@ -914,8 +915,7 @@ Item Level: 82
     expect(spearAdvice.strategic_notes?.some((n) => /Sword Spear was renamed to Bladed Spear/i.test(n))).toBe(true);
 
     const trapOdds = computeCraftOdds({ pool: trapsPool, ilvl: 82, target: "T1 Critical Hit Chance", lever: "exalt" });
-    expect(trapOdds.hitProbability).toBe(0);
-    expect(trapOdds.warnings?.some((w) => /Provisional Class \(Traps\)/i.test(w))).toBe(true);
+    expect(trapOdds.hitProbability).toBeGreaterThan(0);
 
     const swordRaw = `Item Class: One Hand Swords
 Rarity: Rare
@@ -933,7 +933,6 @@ Item Level: 82
       targets: ["T1 % phys"],
     });
     expect(swordAdvice.classified_mods[0]).toMatchObject({ side: "suffix", tier: 1 });
-    expect(swordAdvice.strategic_notes?.some((n) => /Provisional Class \(One Hand Swords\)/i.test(n))).toBe(true);
 
     const allCopy = [
       ...(targeAdvice.strategic_notes ?? []),
@@ -1076,7 +1075,7 @@ Item Level: 82
       lever: "exalt",
     });
     expect(localCritTemplate.matchedTiers.length).toBeGreaterThan(0);
-    expect(localCritTemplate.matchedTiers.every((t) => /^LocalCriticalStrikeChance/i.test(t.id))).toBe(true);
+    expect(localCritTemplate.matchedTiers.every((t) => /^LocalIncreasedCriticalStrikeChance/i.test(t.id))).toBe(true);
     expect(localCritTemplate.warnings?.some((w) => /57–66% at Tier 1/i.test(w))).toBe(true);
 
     const localCritT1 = computeCraftOdds({
@@ -1085,7 +1084,7 @@ Item Level: 82
       target: "62% increased Critical Hit Chance",
       lever: "exalt",
     });
-    expect(localCritT1.matchedTiers.map((t) => t.id)).toEqual(["LocalCriticalStrikeChance6"]);
+    expect(localCritT1.matchedTiers.map((t) => t.id)).toEqual(["LocalIncreasedCriticalStrikeChance6"]);
 
     const alloyOmenOdds = computeCraftOdds({
       pool: daggerPool,
@@ -1174,8 +1173,8 @@ Siphoning Wand
 --------
 Item Level: 82
 --------
-75% increased Spell Damage
-65% increased Fire Damage
+50% more Spell Damage
+Gain 20% of Damage as Extra Fire Damage
 +80 to maximum Mana
 28% increased Cast Speed
 `;
@@ -1190,7 +1189,7 @@ Item Level: 82
     expect(advice.recommended_action).toMatch(/Sinistral Erasure|Annulment|fresh base/i);
     expect(advice.strategic_notes?.some((n) => /0 open prefix/i.test(n))).toBe(true);
 
-    // Overlay steps aside cleanly when sourceVersion starts with "1.", and bidirectional Shield split aliases work in 1.0 packs
+    // Old "Shields (...)" keys still resolve against a 1.0 pack
     const tmpDir = mkdtempSync(join(tmpdir(), "exile-mcp-1-0-pack-"));
     try {
       const packPath = join(tmpDir, "mod-pools-1.0.json");
@@ -1222,10 +1221,6 @@ Item Level: 82
         },
         baseClassByName: {},
       };
-      const untouched = applyPoe2100PoolOverlay(structuredClone(v1Pack));
-      expect(untouched.classes.Wands!.tiers[0]!.side).toBe("suffix");
-      expect(untouched.classes.Wands!.tiers[0]!.ranges![0]!.max).toBe(5);
-
       writeFileSync(packPath, JSON.stringify(v1Pack), "utf8");
       clearModPoolCache();
       expect(resolveBundledModPool("Shields (STR)", packPath)?.itemClass).toBe("Tower Shields");
@@ -1293,7 +1288,6 @@ Item Level: 82
       lever: "celestial_alloy",
     });
     expect(celestialOdds.warnings?.some((w) => /Celestial Alloy/i.test(w) && /5–8% increased Critical Hit Chance/i.test(w))).toBe(true);
-    expect(celestialOdds.warnings?.some((w) => /18 new suffix/i.test(w))).toBe(true);
 
     const beltPool = resolveBundledModPool("Belts")!;
     const swiftOdds = computeCraftOdds({
@@ -1342,7 +1336,7 @@ Item Level: 82
     const moreSpellParsed = matchModLineToTier("35% more Spell Damage", wandPool.tiers);
     expect(moreSpellParsed).toBeDefined();
     expect(moreSpellParsed!.side).toBe("prefix");
-    expect(moreSpellParsed!.group).toBe("721");
+    expect(moreSpellParsed!.id).toMatch(/^MoreSpellDamage(?:AndMana)?OnWeapon/);
 
     const moreSpellOdds = computeCraftOdds({
       pool: wandPool,
@@ -1352,7 +1346,7 @@ Item Level: 82
     });
     expect(moreSpellOdds.hitProbability).toBeGreaterThan(0);
     expect(moreSpellOdds.matchedTiers.length).toBeGreaterThan(0);
-    expect(moreSpellOdds.matchedTiers.every((t) => t.side === "prefix" && t.group === "721")).toBe(true);
+    expect(moreSpellOdds.matchedTiers.every((t) => t.side === "prefix" && /^MoreSpellDamage(?:AndMana)?OnWeapon/.test(t.id))).toBe(true);
 
     const moreFireOdds = computeCraftOdds({
       pool: wandPool,
@@ -1360,12 +1354,13 @@ Item Level: 82
       target: "more Fire Damage",
       lever: "exalt",
     });
-    expect(moreFireOdds.hitProbability).toBeGreaterThan(0);
+    // Element-specific damage prefixes no longer roll on 1.0 Wands.
+    expect(moreFireOdds.hitProbability).toBe(0);
 
     // Martial Weapon Local Crit realistic 1.0.0 breakpoints (NOT everything < 57% mapped to T2!)
     const bowPool = resolveBundledModPool("Warmonger Bow")!;
     expect(matchModLineToTier("15% increased Critical Hit Chance", bowPool.tiers)?.tier).not.toBe(2);
-    expect(matchModLineToTier("15% increased Critical Hit Chance", bowPool.tiers)?.tier).toBe(5);
+    expect(matchModLineToTier("15% increased Critical Hit Chance", bowPool.tiers)?.tier).toBe(6);
     expect(matchModLineToTier("30% increased Critical Hit Chance", bowPool.tiers)?.tier).toBe(4);
     expect(matchModLineToTier("40% increased Critical Hit Chance", bowPool.tiers)?.tier).toBe(3);
     expect(matchModLineToTier("50% increased Critical Hit Chance", bowPool.tiers)?.tier).toBe(2);
@@ -1443,5 +1438,27 @@ Item Level: 82
     expect(gaps.recommended_sockets.some((s) => /Soul Core of Citaqualotl/i.test(s.rune))).toBe(true);
 
     expect(checkPoe2Copy(JSON.stringify({ POE2_RUNES_AND_CORES, POE2_REMOVED_RUNES, gaps })).ok).toBe(true);
+  });
+});
+
+describe("stale user mod pack", () => {
+  it("ignores a pre-1.0 pack left by an old update-data and uses the bundled 1.0 pools", () => {
+    const home = mkdtempSync(join(tmpdir(), "exile-mcp-home-"));
+    const prev = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+    try {
+      process.env.HOME = process.env.USERPROFILE = home;
+      mkdirSync(join(home, ".exile-mcp", "data"), { recursive: true });
+      const stale = { patch: "1.0", sourceVersion: "0.5.5.10", classes: {}, baseClassByName: {} };
+      writeFileSync(join(home, ".exile-mcp", "data", "mod-pools-1.0.json.gz"), gzipSync(JSON.stringify(stale)));
+      clearModPoolCache();
+      expect(resolveBundledModPool("Quivers")?.tiers.length).toBeGreaterThan(0);
+    } finally {
+      for (const [k, v] of Object.entries(prev)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+      clearModPoolCache();
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });

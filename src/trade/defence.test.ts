@@ -170,7 +170,7 @@ describe("poe2_trade_upgrade_search defence restriction (no network)", () => {
     mockedSearch.mockResolvedValueOnce({ items: [listing("Titan Mitts"), listing("Fine Bracers")], total: 2, warnings: [] } as never);
     const res = await searchUpgrades({ ...evasionGloveCurrent, defence_profile: "any", character: { ...character, attributes: { str: 10, dex: 60, int: 0 } } }, {});
     expect(res.candidates.map((c) => c.baseType)).toEqual(["Fine Bracers"]);
-    expect(res.rejected[0]?.reasons.join("|")).toMatch(/requires 64 STR, character has 10/);
+    expect(res.rejected[0]?.reasons.join("|")).toMatch(/requires 67 STR, character has 10/);
   });
 
   it("warns when no current base is known for an armour slot", async () => {

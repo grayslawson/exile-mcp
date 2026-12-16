@@ -456,7 +456,6 @@ export interface Poe2100WarningInput {
   omens?: readonly string[];
   quality?: number;
   matchedTiers?: readonly Pick<ModTierSpec, "id" | "side" | "text">[];
-  poolTiersCount?: number;
 }
 
 const MARTIAL_WEAPON_CLASS_RE =
@@ -499,22 +498,7 @@ export function collectPoe2100CraftWarnings(input: Poe2100WarningInput): string[
 
   if (/\b(?:tower\s+shields?|crest\s+shields?|targes?|shields?\s*\()/i.test(combinedCls)) {
     add(
-      `PoE2 1.0.0 Shield Split: Shields split into Tower Shields, Crest Shields, and Targes (Targes grant Parry instead of Raise Shield); mapped to pre-1.0 bundled ${poolCls} pool until patch-day cutover.`,
-    );
-  }
-
-  if (/\btraps?\b/i.test(combinedCls) && (input.poolTiersCount ?? 1) === 0) {
-    add(
-      "PoE2 1.0.0 Provisional Class (Traps): Traps are a new Shadow base class in 1.0.0; bundled mod-pool data is pre-1.0 datamine and does not yet include Trap affix weights or tiers until patch-day cutover.",
-    );
-  } else if (/\b(?:one hand swords?|two hand swords?|daggers?)\b/i.test(combinedCls)) {
-    const label = /two hand sword/i.test(combinedCls)
-      ? "Two Hand Swords"
-      : /one hand sword/i.test(combinedCls)
-        ? "One Hand Swords"
-        : "Daggers";
-    add(
-      `PoE2 1.0.0 Provisional Class (${label}): Duelist Swords and Shadow Daggers use pre-1.0 datamined weapon pools (including 1.0.0 weapon local Critical Hit Chance and new suffix additions) until patch-day cutover.`,
+      `PoE2 1.0.0 Shield Split: Shields split into Tower Shields, Crest Shields, and Targes (Targes grant Parry instead of Raise Shield); using the ${poolCls} pool.`,
     );
   }
 
@@ -531,7 +515,7 @@ export function collectPoe2100CraftWarnings(input: Poe2100WarningInput): string[
       ) || matched.some((t) => /SpellGemsLevel/i.test(t.id) || /level of all .*spell skills/i.test(t.text));
     if (wantsSpellGem) {
       add(
-        "PoE2 1.0.0 Spell Gem Level Prefix Flip & Caps: On Staves, Wands, and Foci, +Level to Spell Skills flipped from Suffix to Prefix in 1.0.0 and was capped (Staff: +4 all / +5 specific; Wand: +3 all / +4 specific; Focus: +1 all). Once 1.0.0 is live, use Omen of Sinistral Exaltation (NOT Omen of Dextral Exaltation) to target spell gem levels; bundled mod pool data is pre-1.0 datamine (still tagged suffix with pre-1.0 caps) until patch-day cutover.",
+        "PoE2 1.0.0 Spell Gem Level Prefix Flip & Caps: On Staves, Wands, and Foci, +Level to Spell Skills flipped from Suffix to Prefix in 1.0.0 and was capped (Staff: +4 all / +5 specific; Wand: +3 all / +4 specific; Focus: +1 all). Use Omen of Sinistral Exaltation (NOT Omen of Dextral Exaltation) to target spell gem levels.",
       );
     }
 
@@ -540,7 +524,7 @@ export function collectPoe2100CraftWarnings(input: Poe2100WarningInput): string[
     );
     if (wantsCasterDmg) {
       add(
-        "PoE2 1.0.0 Caster Prefix Rework: Spell and specific-elemental damage prefixes on Staves, Wands, and Foci changed from increased to more damage in 1.0.0 (final values and new 1.0.0 suffixes await patch-day datamine).",
+        "PoE2 1.0.0 Caster Prefix Rework: Spell Damage prefixes on Staves, Wands, and Foci changed from increased to more damage, and the element-specific damage prefixes no longer roll.",
       );
     }
 
@@ -599,7 +583,7 @@ export function collectPoe2100CraftWarnings(input: Poe2100WarningInput): string[
 
     if (removedMods.length > 0) {
       add(
-        `PoE2 1.0.0 Jewel Pool Removal: ${removedMods.join(", ")} can no longer roll on Jewels in PoE2 1.0.0 (removed from Jewel modifier pools along with weapon/skill-specific Critical Damage Bonus and weapon-specific Attack Speed; generic Attack Speed, generic Critical Damage Bonus, and increased effect of Ailments from Critical Hits now roll on Ruby/Emerald/Sapphire/Diamond Jewels, and Liquid Contempt +1 Prefix / +1 Suffix mods are Fractured). Bundled mod pool data is pre-1.0 datamine until patch-day cutover.`,
+        `PoE2 1.0.0 Jewel Pool Removal: ${removedMods.join(", ")} can no longer roll on Jewels in PoE2 1.0.0 (removed from Jewel modifier pools along with weapon/skill-specific Critical Damage Bonus and weapon-specific Attack Speed; generic Attack Speed, generic Critical Damage Bonus, and increased effect of Ailments from Critical Hits now roll on Ruby/Emerald/Sapphire/Diamond Jewels, and Liquid Contempt +1 Prefix / +1 Suffix mods are Fractured).`,
       );
     } else if (
       /\b(?:ruby|emerald|sapphire)\b/i.test(combinedCls) &&
@@ -622,11 +606,11 @@ export function collectPoe2100CraftWarnings(input: Poe2100WarningInput): string[
 
     if (wantsCritBonus) {
       add(
-        "PoE2 1.0.0 Gloves Crit Swap: Critical Damage Bonus can no longer roll on Gloves in PoE2 1.0.0 (Critical Hit Chance now rolls on Gloves instead). Bundled mod pool data is pre-1.0 datamine until patch-day cutover.",
+        "PoE2 1.0.0 Gloves Crit Swap: Critical Damage Bonus can no longer roll on Gloves in PoE2 1.0.0 (Critical Hit Chance now rolls on Gloves instead).",
       );
     } else if (wantsCritChance) {
       add(
-        "PoE2 1.0.0 Gloves Crit Swap: Critical Hit Chance can now roll on Gloves in PoE2 1.0.0 (replacing Critical Damage Bonus); bundled pre-1.0 datamine does not yet include Gloves Critical Hit Chance tiers until patch-day cutover.",
+        "PoE2 1.0.0 Gloves Crit Swap: Critical Hit Chance can now roll on Gloves in PoE2 1.0.0 (replacing Critical Damage Bonus).",
       );
     }
     if (wantsRemovedGlovesDesecrated) {
@@ -642,15 +626,12 @@ export function collectPoe2100CraftWarnings(input: Poe2100WarningInput): string[
         (q) =>
           /\bcrit(?:ical)?\s*(?:hit\s*)?chance\b/i.test(q) &&
           !/\b(?:damage\s*bonus|dmg|damage|multi(?:plier)?)\b/i.test(q),
-      ) || matched.some((t) => /^LocalCriticalStrikeChance/i.test(t.id));
+      ) || matched.some((t) => /^Local(?:Increased)?CriticalStrikeChance/i.test(t.id));
     if (wantsWeaponCrit) {
       add(
-        "PoE2 1.0.0 Weapon Local Crit Chance: Critical Hit Chance modifiers on Martial Weapons converted from flat +#% to local #% increased Critical Hit Chance (57–66% at Tier 1); Celestial Alloy also grants 5–8% increased Critical Hit Chance on Martial Weapons. Bundled weights and tier ranges reflect pre-1.0 datamine until patch-day cutover.",
+        "PoE2 1.0.0 Weapon Local Crit Chance: Critical Hit Chance modifiers on Martial Weapons converted from flat +#% to local #% increased Critical Hit Chance (57–66% at Tier 1); Celestial Alloy also grants 5–8% increased Critical Hit Chance on Martial Weapons.",
       );
     }
-    add(
-      "PoE2 1.0.0 Martial Weapon Update: 18 new suffix modifiers were added to Weapons in 1.0.0 (diluting pre-1.0 suffix odds until patch-day datamine), and Two-Handed Martial Weapons received ~9% lower Physical/Elemental added-damage explicit ranges.",
-    );
   }
 
   const normLever = input.lever ? normalizeToken(input.lever) : "";
@@ -724,7 +705,6 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
       targets: [input.target],
       omens,
       quality: input.quality,
-      poolTiersCount: input.pool.tiers.length,
     });
 
     if (!classRule) {
@@ -1007,7 +987,6 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
     omens,
     quality: input.quality,
     matchedTiers: matched,
-    poolTiersCount: input.pool.tiers.length,
   })) {
     warnings.push(w);
   }

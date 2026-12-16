@@ -3,6 +3,39 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.24](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.24) (2026-12-16)
+
+### Game Data Refreshed to Path of Exile 2 1.0
+
+The bundled data was still a pre-1.0 snapshot (Craft of Exile 0.5.5.10) with hand-written 1.0 corrections on top. It is now real 1.0 data.
+
+**Sources** (fetched 2026-12-16; each pack records `sourceVersion` and `fetchedAt`):
+- Mod pools and weights: Craft of Exile 1.0.0.1 (Conquerors of Wraeclast). Weights are community estimates, not game data. Mod values were cross-checked against Path of Building 0.26.0 for the mods both list.
+- Bases, runes, passive tree, skills, quests and emotions: Path of Building (PoE2) 0.26.0.
+
+**What changes for you** (craft odds, plans and advice use these numbers):
+- **Bows:** weapon crit mods are now `% increased Critical Hit Chance` (10–16% up to 57–66%). New mods for Frenzy Charge gain, movement speed penalty and damaging ailment magnitude.
+- **Quivers:** flat fire, cold and lightning still roll (top tiers ilvl 65); the ilvl 75 tiers are gone. Top Projectile Speed is 36–40% (was 42–46%) and top Damage with Bow Skills 41–45% (was 51–59%).
+- **Rings:** top Life is 120–139 (was 100–119), top fire/cold/lightning/chaos damage 35–40% (was 27–30%), top Cast Speed 19–20% (was 22–24%).
+- **Amulets:** top Life 140–159 (was 120–149), top Spell Damage 39–45% (was 27–30%), top Cast Speed 21–24% (was 25–28%), and new +1 to +3 Trap Skill levels.
+- **Gloves:** higher Life tiers, and Critical Hit Chance (10–34%) now appears in the pool in place of Critical Damage Bonus.
+- **Jewels:** ranges are much tighter (for example 5–15% is now 8–12%). New trap, hazard, impale, shade, sword and dagger mods; crit chance, weapon-specific attack speed, bleed, poison, blind and daze mods are gone.
+- **Belts:** new Flask charges-per-second prefix (0.3–0.62).
+- **Wands, staves, foci:** Spell Damage prefixes are now `% more Spell Damage`; the fire/cold/lightning/chaos/physical damage prefixes no longer roll.
+- **Trap Tools:** they now have a full mod pool (before, there were no odds at all): up to +5 Trap Skill levels, 38% Trap cooldown recovery, +2 Trap Limit.
+- **Weights:** for mods that existed before, only Grasping Mail's weights changed.
+- **Names:** shields are now `Tower Shields`, `Crest Shields`, `Targes` (old names still work), and items pasted with a pre-1.0 base name (Mail Coat, Sword Spear, Magus Focus, ...) still resolve.
+- **Other packs:** 136 new bases and 36 gone (mostly renames), 16 new runes, 80 more skills with scaling data, five Liquid Emotions with new jewel mods, and Abyssal Lich nodes on the tree now keep their names.
+
+**Fixed along the way**
+- Craft warnings no longer say the data is "pre-1.0" or "awaiting datamine".
+- A mod pack cached by an old `exile-mcp update-data` no longer overrides the newer bundled data.
+- Matching for "more Spell Damage" and weapon crit targets used old mod names and numbers.
+
+**Not included:** Bloodmarked (Bloodvial) mods, whose weights are unknown; the essence catalogue, which is maintained by hand.
+
+**For developers:** `npm run extract:modpools` rebuilds the mod pack. The `applyPoe2100PoolOverlay` export is removed. Test expectations that encoded 0.5.5 numbers were updated (ring and weapon tier ranges, pool weight totals that now include amulet Trap levels, shield class names, renamed crit mod ids, Titan Mitts' Strength requirement), and nine pricing fixtures now use real 1.0 mod lines at the same tiers.
+
 ## [0.1.0-alpha.23](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.23) (2026-12-16)
 
 ### Skill and Affinity Stats Resolve, and Searches Stop on Unknown Filters

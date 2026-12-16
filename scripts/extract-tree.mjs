@@ -313,7 +313,8 @@ function main() {
       const opts = {};
       for (const [optKey, optVal] of Object.entries(node.options)) {
         if (!optVal || typeof optVal !== "object") continue;
-        const oEntry = { n: String(optVal.name || "") };
+        // PoB omits the name when an option only swaps ascendancy (Lich -> Abyssal Lich): keep the node's.
+        const oEntry = { n: String(optVal.name || node.name || "") };
         if (typeof optVal.ascendancyName === "string") oEntry.a = optVal.ascendancyName;
         const oStats = toStringArray(optVal.stats);
         if (oStats) oStats.length && (oEntry.s = oStats);
@@ -348,8 +349,14 @@ function main() {
     adj[String(id)] = [...adjSets.get(id)].sort((a, b) => a - b);
   }
 
+  // Provenance: the PoB2 release that shipped this tree.lua (manifest.xml sits two folders above TreeData/1_0).
+  const manifest = resolve(dirname(input), "../../manifest.xml");
+  const pobVersion = existsSync(manifest) && readFileSync(manifest, "utf8").match(/<Version[^>]*number="([^"]+)"/)?.[1];
+
   const pack = {
     version: "1_0",
+    sourceVersion: pobVersion ? `PoB2 ${pobVersion}` : "PoB2 (unknown version)",
+    fetchedAt: new Date().toISOString().slice(0, 10),
     nodeCount: nodeEntries.length,
     classes,
     nodes,
