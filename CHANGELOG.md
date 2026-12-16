@@ -3,6 +3,27 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.25](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.25) (2026-12-16)
+
+### Correct Passive Point Count, and Anoints Ranked by Real Path of Building Calculations
+
+**Passive points (`poe2_pob_tree`, `poe2_pob_audit`)**
+
+- **What was wrong.** Both weapon-set allocations were counted as spent global points. A level 92 Ice Shot Deadeye with 22 passives on each set read as 136 points spent, so the audit could not see that one point was unspent.
+- **What changed.** Points are counted the way Path of Building counts them: global points plus the largest weapon set, because a weapon-set point is spent once however many sets use it. The same build now reads 114 of 115. Weapon Set 3 passives are recognised too.
+- **How it affects you.** `regular_points_spent` and `passive_points_spent` are lower on builds with weapon-set passives, and the audit may now report missing passive points it used to hide.
+
+**Anoints (`poe2_anoint_plan`)**
+
+- **What was wrong.** DPS and EHP gains were guesses from keywords in the Notable's text, not calculations.
+- **What changed.** Each unallocated Notable replaces the amulet's current anoint in headless Path of Building, and the change in the main skill's DPS and in Total EHP is read back. Only Notables that come out ahead are recommended. New result fields: `calculation`, `main_skill`, `base_dps`, `base_ehp`.
+- **How it affects you.**
+  - The percentages are now net of giving up your current anoint, so a defensive option can show negative DPS.
+  - The list can be shorter than `limit`, or empty with a warning when nothing beats the anoint you have.
+  - Numbers need a build plus LuaJIT and Path of Building (see "Calculation engine" in the README). A call takes about 10 seconds.
+  - Without them the tool lists candidates by Liquid Emotion cost with `null` DPS/EHP and `calculation: "candidates_only"`. That list is not a ranking by quality.
+  - Two recipe entries (Inherited Strength, Shuriken) do not exist in Path of Building's tree and are left out of calculated results.
+
 ## [0.1.0-alpha.24](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.24) (2026-12-16)
 
 ### Game Data Refreshed to Path of Exile 2 1.0

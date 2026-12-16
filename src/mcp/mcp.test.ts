@@ -851,5 +851,5 @@ Implicits: 0
       expect(result.isError).toBeUndefined();
       expect(result.structuredContent).toBeDefined();
     }
-  });
+  }, 60_000); // with a local PoB engine, two of these tools run real calculations
 });

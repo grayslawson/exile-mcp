@@ -361,9 +361,11 @@ const plan = computeCraftPlan({
 
 ---
 
-## Calculation engine (for `poe2_pob_tree_next`)
+## Calculation engine (for `poe2_pob_tree_next` and `poe2_anoint_plan`)
 
 `poe2_pob_tree_next` runs real Path of Building (PoE2) calculations headless: each candidate passive is allocated with its shortest path and the change in main-skill DPS and Total EHP is read back. Without an engine it still lists paths and point costs, but reports no DPS or EHP numbers.
+
+`poe2_anoint_plan` uses the same engine: each Notable replaces the amulet's current anoint, and the net change is read back. Without an engine it lists candidates by Liquid Emotion cost, with no numbers.
 
 | Variable | Value |
 | --- | --- |
@@ -389,7 +391,7 @@ The Windows PoB install ships no `luajit.exe`, so run `scoop install luajit` or 
 | **PoB2** | `poe2_pob_spirit` | Exact 0/1 knapsack Spirit reservation solver and next Spirit breakpoint |
 | **PoB2** | `poe2_pob_fix_gaps` | Minimal Rune and Soul Core socket plan for elemental/chaos res and attributes |
 | **PoB2** | `poe2_rune_compare` | Compare 1.0 Runes, Soul Cores, Idols & socket-bound Augments with local-mod & Extra-Ele math |
-| **PoB2** | `poe2_anoint_plan` | Amulet Anoint & Liquid Emotion optimizer with live `poe2scout` prices and Trade2 URLs |
+| **PoB2** | `poe2_anoint_plan` | Amulet Anoint & Liquid Emotion optimizer: DPS/EHP changes calculated by Path of Building, live `poe2scout` prices and Trade2 URLs |
 | **PoB2** | `poe2_pob_supports` | Legal PoE2 support gem ranker (Tiers 1–5 + Lineage) enforcing per-skill uniqueness & 1-copy Lineage cap |
 | **PoB2** | `poe2_pob_compare` | Side-by-side PoB2 comparison across DPS, EHP, gear slots, and Gold respec cost |
 | **PoB2** | `poe2_pob_roadmap` | Multi-slot joint gear/rune/passive optimizer across 4 budget tiers (`0.5` to `50+ div`) |

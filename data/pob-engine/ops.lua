@@ -85,11 +85,37 @@ function M.passives(args)
 		active_weapon_set = activeSet, inactive_only = inactiveOnly }
 end
 
+-- What each named Notable adds as the amulet's anoint. It replaces the current anoint, the way PoB's Anoint tooltip
+-- compares, so the numbers are the net change. Without an amulet the Notable is just allocated.
+function M.anoints(args)
+	local calc, baseOut = build.calcsTab:GetMiscCalculator()
+	local items = build.itemsTab
+	local slot = items.activeItemSet["Amulet"]
+	local amulet = slot and items.items[slot.selItemId]
+	local found = {}
+	for _, name in ipairs(args.names or {}) do
+		local node = build.spec:ResolveGrantedPassiveNodes(name)[1]
+		if node then
+			local override = { addNodes = { [node] = true } }
+			if amulet then
+				local item = new("Item"):Item(amulet:BuildRaw())
+				item.id = amulet.id
+				item.enchantModLines[1] = { enchant = true, line = "Allocates " .. node.dn }
+				item:BuildAndParseRaw()
+				override = { repSlotName = "Amulet", repItem = item }
+			end
+			found[#found + 1] = { name = name, stats = numbers(calc(override)) }
+		end
+	end
+	local group = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
+	return { base = numbers(baseOut), nodes = found, main_skill = group and group.activeEffect.grantedEffect.name or nil }
+end
+
 -- One request: { op, key, xml, args }. Returns a table to send back.
 function M.handle(req)
-	if req.op ~= "passives" then error("unknown op " .. tostring(req.op)) end
+	if req.op ~= "passives" and req.op ~= "anoints" then error("unknown op " .. tostring(req.op)) end
 	ensure(req)
-	return M.passives(req.args or {})
+	return M[req.op](req.args or {})
 end
 
 return M

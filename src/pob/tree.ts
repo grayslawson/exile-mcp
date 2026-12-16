@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { getUserDataDir } from "../data/pools.js";
-import { runOp } from "./engine.js";
+import { list, pctChange as pct, runOp } from "./engine.js";
 import { decodePobCodeToXml, parsePobBuild, type ParsedPobBuild, type PobJewelSlot } from "./parser.js";
 
 export interface BundledTreeNode {
@@ -218,12 +218,16 @@ export function analyzePobTree(build: ParsedPobBuild, opts: { dataPath?: string 
   let small_passives_count = 0;
   let ascendancy_small_count = 0;
 
+  // Path of Building's rule: weapon sets are separate pools that reuse the same points, so only the largest set costs any.
+  const weaponSets = [build.weaponSet1NodeIds, build.weaponSet2NodeIds, build.weaponSet3NodeIds].map((ids) => new Set(ids));
+  const inWeaponSet = new Set(weaponSets.flatMap((s) => [...s]));
+
   for (const id of uniqueNodeIds) {
     const node = pack.nodes[String(id)];
     if (!node) {
       if (smallIdSet.has(id)) {
         small_passives_count++;
-        regular_points_spent++;
+        if (!inWeaponSet.has(id)) regular_points_spent++;
       } else {
         unknown_node_ids.push(id);
       }
@@ -268,7 +272,7 @@ export function analyzePobTree(build: ParsedPobBuild, opts: { dataPath?: string 
       continue;
     }
 
-    if (!isFree) regular_points_spent++;
+    if (!isFree && !inWeaponSet.has(id)) regular_points_spent++;
 
     if (node.k === "keystone") {
       keystones.push({
@@ -290,6 +294,8 @@ export function analyzePobTree(build: ParsedPobBuild, opts: { dataPath?: string 
       small_passives_count++;
     }
   }
+
+  regular_points_spent += Math.max(...weaponSets.map((s) => s.size));
 
   // Include any <Socket> jewel entries whose nodeId wasn't listed in passiveNodeIds (unallocated socket).
   for (const [nodeId, j] of jewelByNodeId.entries()) {
@@ -537,16 +543,17 @@ function planSettings(params: PlanNextTreeNodesInput) {
   // Weapon Set passives are allocated too, even when a source lists them only per set.
   const ws1 = build.weaponSet1NodeIds ?? [];
   const ws2 = build.weaponSet2NodeIds ?? [];
+  const ws3 = build.weaponSet3NodeIds ?? [];
   return {
     build,
     maxDistance: Math.max(1, Math.min(10, params.max_distance ?? 4)),
     focus: (params.focus ?? "balanced") as Focus,
     limit: Math.max(1, Math.min(40, params.limit ?? 12)),
     ws: params.weapon_set === 1 || params.weapon_set === 2 ? params.weapon_set : undefined,
-    allocatedIds: [...new Set([...build.passiveNodeIds, ...ws1, ...ws2])],
+    allocatedIds: [...new Set([...build.passiveNodeIds, ...ws1, ...ws2, ...ws3])],
     ws1Count: new Set(ws1).size,
     ws2Count: new Set(ws2).size,
-    wsAllSet: new Set([...ws1, ...ws2]),
+    wsAllSet: new Set([...ws1, ...ws2, ...ws3]),
   };
 }
 
@@ -728,9 +735,6 @@ export async function rankNextTreeNodes(
     return plan;
   }
 
-  const pct = (now: number, was: number) => (was > 0 ? ((now - was) / was) * 100 : 0);
-  // dkjson encodes empty Lua tables as {}, so every list is checked.
-  const list = <T>(v: T[] | unknown): T[] => (Array.isArray(v) ? v : []);
   const all = list<EnginePassives["nodes"][number]>(raw.nodes).map((n) =>
     makeCandidate(
       cfg,
