@@ -870,7 +870,7 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
 
   describe("7. Host Compatibility — <48 KB Payload Ceiling & Error Ergonomics", () => {
     // The long timeout is for machines with PoB installed, where poe2_pob_tree_next runs real calculations.
-    it("keeps structuredContent strictly under 48 KB across all offline-capable MCP tools and real inputs", { timeout: 120_000 }, async () => {
+    it("keeps structuredContent strictly under 48 KB across all offline-capable MCP tools and real inputs", { timeout: 300_000 }, async () => {
       const handle = createExileMcpMcpHandler();
       const txDir = makeTempDir("exile-tx-");
       mkdirSync(txDir, { recursive: true });
@@ -955,6 +955,7 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
 
       for (const pob of pobInputs) {
         calls.push({ label: `pob_audit(${pob.label})`, tool: "poe2_pob_audit", args: { code_or_xml: pob.path } });
+        calls.push({ label: `whatif(${pob.label})`, tool: "poe2_whatif", args: { code_or_xml: pob.path } });
         calls.push({ label: `pob_tree(${pob.label})`, tool: "poe2_pob_tree", args: { code_or_xml: pob.path } });
         calls.push({ label: `pob_tree_next(${pob.label})`, tool: "poe2_pob_tree_next", args: { code_or_xml: pob.path } });
         calls.push({ label: `pob_roadmap(${pob.label})`, tool: "poe2_pob_roadmap", args: { code_or_xml: pob.path } });
@@ -962,7 +963,7 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
         calls.push({ label: `pob_spirit(${pob.label})`, tool: "poe2_pob_spirit", args: { code_or_xml: pob.path } });
       }
 
-      // Ensure every offline-capable tool (41 of 45; remaining 4 are live-only network tools) was exercised
+      // Ensure every offline-capable tool (43 of 47; remaining 4 are live-only network tools) was exercised
       const coveredTools = new Set(calls.map((c) => c.tool));
       const networkOnlyTools = new Set([
         "poe2_meta_live",

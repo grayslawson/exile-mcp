@@ -7,7 +7,7 @@
   <img src="https://img.shields.io/badge/Node-%3E%3D24%20(LTS%2026)-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node >=24 (LTS 26)" />
   <img src="https://img.shields.io/badge/Dependencies-0%20runtime-22d3ee?style=flat-square" alt="Zero Dependencies" />
   <img src="https://img.shields.io/badge/PoE2-1.0%20Conquerors-b45309?style=flat-square" alt="PoE2 1.0" />
-  <img src="https://img.shields.io/badge/MCP-46%20Tools%20%C2%B7%208%20Resources%20%C2%B7%206%20Prompts-6366f1?style=flat-square" alt="MCP 46 Tools 8 Resources 6 Prompts" />
+  <img src="https://img.shields.io/badge/MCP-47%20Tools%20%C2%B7%208%20Resources%20%C2%B7%206%20Prompts-6366f1?style=flat-square" alt="MCP 47 Tools 8 Resources 6 Prompts" />
   <img src="https://img.shields.io/badge/TypeScript-7.0%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 7.0 Strict" />
   <a href="https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md"><img src="https://img.shields.io/badge/Self--Eval-33%2F33%20Real--World%20Passing-16a34a?style=flat-square" alt="Self-Eval 33/33 Real-World Passing" /></a>
   <a href="https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md"><img src="https://img.shields.io/badge/Pricing%20Backtest-100%25%20Overlap%20%C2%B7%200.98%20Spearman-d97706?style=flat-square" alt="Pricing Backtest 100% Overlap 0.98 Spearman" /></a>
@@ -372,9 +372,11 @@ const plan = computeCraftPlan({
 
 ---
 
-## Calculation engine (for `poe2_pob_tree_next` and `poe2_anoint_plan`)
+## Calculation engine (optional, for `poe2_whatif`, `poe2_pob_tree_next` and `poe2_anoint_plan`)
 
-`poe2_pob_tree_next` runs real Path of Building (PoE2) calculations headless: each candidate passive is allocated with its shortest path and the change in main-skill DPS and Total EHP is read back. Without an engine it still lists paths and point costs, but reports no DPS or EHP numbers.
+`poe2_whatif` runs real Path of Building (PoE2) calculations headless: changes (equip an item, allocate/unallocate passives, add/remove/swap supports, socket a jewel, set config) are applied in PoB's own calculator and before/after/delta is returned for DPS (every skill), life, ES, evasion, resists, attributes vs requirements and max hits. With no changes it returns the canonical character plus PoB-computed stats. Without an engine it says `no calc engine configured` and returns no numbers.
+
+`poe2_pob_tree_next` uses the same engine: each candidate passive is allocated with its shortest path and the change in main-skill DPS and Total EHP is read back. Without an engine it still lists paths and point costs, but reports no DPS or EHP numbers.
 
 `poe2_anoint_plan` uses the same engine: each Notable replaces the amulet's current anoint, and the net change is read back. Without an engine it lists candidates by Liquid Emotion cost, with no numbers.
 
@@ -382,12 +384,14 @@ const plan = computeCraftPlan({
 | --- | --- |
 | `EXILE_MCP_POESESSID` | Optional. Your pathofexile.com session cookie, sent only to the official Trade2 API so weighted searches run signed in. Never logged or returned. |
 | `EXILE_MCP_LIVE_COMPS` | Optional. Set `0` to make `poe2_price_item` skip live Trade2 comps and use the heuristic only (default on). |
+| `POB_ENGINE_URL` | Optional. An Orbweaver-style `services/pob-engine` HTTP service (`POST /op`). Alternative to the local LuaJIT engine. |
 | `EXILE_MCP_POB_SRC` | A [PathOfBuilding-PoE2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) v0.25.0 git checkout, or an installed PoB2 folder (nothing is written to it). On Windows the installed copy under `%APPDATA%` is found automatically. |
 | `LUAJIT` | A `luajit` executable (default: `luajit` on PATH, or the scoop/winget install). |
 
 The Windows PoB install ships no `luajit.exe`, so run `scoop install luajit` or `winget install DEVCOM.LuaJIT`. Linux and macOS also need the `luautf8` rock. A first call on a build takes about 10 seconds.
 
-## 46-Tool Matrix
+Build inputs accepted by `poe2_whatif` and the PoB tools: PoB export code, PoB XML, pobb.in / pob.codes / poe.ninja `/pob/` / maxroll links, a local file path, and raw poe.ninja character JSON (reading/audit only: it has no PoB class ids so it cannot be calculated). poe.ninja character *page* URLs sit behind a Cloudflare-protected internal endpoint that exile-mcp never calls; use the "Export to PoB" code instead. Link imports are cached for 6h under `$EXILE_MCP_CACHE_DIR/characters`.
+## 47-Tool Matrix
 
 | Domain | Tool | Purpose |
 | --- | --- | --- |
@@ -400,6 +404,7 @@ The Windows PoB install ships no `luajit.exe`, so run `scoop install luajit` or 
 | **Crafting** | `poe2_craft_validate` | Pre-flight check for a craft sequence on a pasted item: item-level caps, rarity, open slots, omen side, keeper-removal risk; blocked steps cite the exact rule; `valid` / `invalid` / `unverified-rules-used` verdict. `poe2_craft_plan` and `poe2_craft_next` run every step through it |
 | **Crafting** | `poe2_bulk_craft` | White-base (`rarity: "normal"`) batch Essence & miss-resale EV planner |
 | **PoB2** | `poe2_pob_audit` | Pinnacle Boss dewatering audit, campaign checklist, config warnings, and top bottlenecks |
+| **PoB2** | `poe2_whatif` | Real Path of Building calc for what-if changes (equip item, allocate nodes, swap supports, socket jewel, config): before/after/delta DPS, defences, attributes vs requirements, max hits |
 | **PoB2** | `poe2_pob_tree` | Decode allocated PoE2 1.0 passive tree (Keystones, class-switchable Notables, Jewel Sockets) |
 | **PoB2** | `poe2_pob_tree_next` | Next Notables/Keystones/Jewel Sockets ranked by Path of Building's calculated DPS/EHP per point, enforcing Weapon Set rules |
 | **PoB2** | `poe2_pob_spirit` | Exact 0/1 knapsack Spirit reservation solver and next Spirit breakpoint |
@@ -477,7 +482,7 @@ exile-mcp                                  # Start MCP stdio server (default)
 exile-mcp --http --port=8091               # Localhost (127.0.0.1) HTTP MCP + OpenAPI 3.1 server
 exile-mcp --http --host=0.0.0.0 --port=8091 --token=...  # Network-exposed HTTP server (token required)
 exile-mcp init --all [--dir <path>]        # Install configs & skills for all supported agents
-exile-mcp doctor                           # Verify Node >=24 (LTS 26), mod pools, 46 tools, 8 resources, 6 prompts
+exile-mcp doctor                           # Verify Node >=24 (LTS 26), mod pools, 47 tools, 8 resources, 6 prompts
 exile-mcp eval [--pricing|--real]          # 31-check offline conformance, pricing backtest, or real-question evals (fixtured network)
 exile-mcp telemetry status|enable|disable|preview  # Inspect or toggle strictly opt-in anonymous telemetry (OFF by default)
 exile-mcp report-sale --item @item.txt --sold "4 div" [--dry-run]  # Contribute an actual rare sale for pricing calibration

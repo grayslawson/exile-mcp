@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { importBuild } from "../character/import.js";
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
@@ -31,7 +32,6 @@ import {
   removeCustomCreator,
 } from "../meta/creators.js";
 import {
-  fetchPobImportCode,
   fetchPoe2ScoutPrices,
   fetchPoeNinjaMeta,
   fetchRedditPoe2Signals,
@@ -207,12 +207,7 @@ function readTextOrFile(input: string): string {
 }
 
 async function resolvePobOrFile(input: string): Promise<string> {
-  const trimmed = input.trim();
-  if (/^https?:\/\//i.test(trimmed)) {
-    const res = await fetchPobImportCode(trimmed);
-    return res.code;
-  }
-  return readTextOrFile(trimmed);
+  return (await importBuild(input)).xml;
 }
 
 function parseLeagueMode(mode?: string): "sc" | "hc" | "ssf" | "hcssf" | undefined {
@@ -578,7 +573,7 @@ Shell CLI Subcommands (add --json for machine-readable output):
   exile-mcp upgrade [--check] [--refresh-skills] [--json]
   exile-mcp update-data [--url <https://...>] [--json]
   exile-mcp eval [--pricing|--real] [--json] Run 31-check PoE2 1.0 conformance, pricing backtest, or real-question evals (fixtured network)
-  exile-mcp doctor [--check-updates] [--json] Verify Node 24+ (LTS 26), mod pools, 46 tools, 8 resources, 6 prompts
+  exile-mcp doctor [--check-updates] [--json] Verify Node 24+ (LTS 26), mod pools, 47 tools, 8 resources, 6 prompts
   exile-mcp --version | --help
 `);
 }
@@ -833,7 +828,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       ? await checkForUpdate({ currentVersion: EXILE_MCP_VERSION })
       : null;
     const report = {
-      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length === 46 && EXILE_MCP_RESOURCES.length === 8 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0,
+      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length === 47 && EXILE_MCP_RESOURCES.length === 8 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0,
       version: EXILE_MCP_VERSION,
       node: process.version,
       nodeOk: nodeMajor >= 24,
@@ -849,7 +844,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       `exile-mcp doctor v${EXILE_MCP_VERSION}`,
       `  Node.js: ${report.node} (${report.nodeOk ? "OK — LTS 26 recommended" : "REQUIRE >=24"})`,
       `  Bundled mod pools: ${report.bundledModPools} classes (${poolClasses.join(", ")})`,
-      `  MCP Tools: ${report.tools} (expected 46)`,
+      `  MCP Tools: ${report.tools} (expected 47)`,
       `  MCP Resources: ${report.resources} (expected 8, incl. 2 MCP App UI cards)`,
       `  MCP Prompts: ${report.prompts} (expected 6)`,
       ...(updateInfo
@@ -1311,7 +1306,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       const rawPob = strFlag(flags, "pob", "code", "file") ?? positionals[2] ?? "";
       const slot = strFlag(flags, "slot") ?? positionals[3] ?? "";
       if (!rawPob || !slot) throw new Error("Provide --pob <code|@file|url> and --slot <slot>");
-      const codeOrXml = /^https?:\/\//i.test(rawPob) ? (await fetchPobImportCode(rawPob)).code : readTextOrFile(rawPob);
+      const codeOrXml = await resolvePobOrFile(rawPob);
       const out = await findPobUpgrades(
         {
           code_or_xml: codeOrXml,

@@ -28,12 +28,13 @@ import {
   removeCustomCreator,
 } from "../meta/creators.js";
 import {
-  fetchPobImportCode,
   fetchPoe2ScoutPrices,
   fetchPoeNinjaMeta,
   fetchRedditPoe2Signals,
   scanTranscriptDir,
 } from "../meta/fetchers.js";
+import { importBuild } from "../character/import.js";
+import { computeCharacter, runWhatIf } from "../character/whatif.js";
 import { planAmuletAnoint, type AnointPlanParams } from "../pob/anoint.js";
 import { auditPobBuild, comparePobBuilds } from "../pob/audit.js";
 import {
@@ -256,8 +257,25 @@ export const EXILE_MCP_TOOLS = [
   },
   {
     name: "poe2_pob_audit",
-    description: "Audit a PoB2 code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path: surfaces damage breakdown (hit vs bleed/DoT), max hits, active gear & empty slots, socketed jewels, passive tree summary, config inflation flags with transparent heuristic estimates, and prioritized bottlenecks.",
-    inputSchema: { type: "object", properties: { code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path" } }, required: ["code_or_xml"] },
+    description: "Audit a PoB2 code, XML, pobb.in/pob.codes/poe.ninja-pob link, local .pob/.xml file path, or poe.ninja character JSON (poe.ninja character page URLs are Cloudflare-protected: pass the Export-to-PoB code or the JSON instead): surfaces damage breakdown (hit vs bleed/DoT), max hits, active gear & empty slots, socketed jewels, passive tree summary, config inflation flags with transparent heuristic estimates, and prioritized bottlenecks.",
+    inputSchema: { type: "object", properties: { code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja-pob URL, local .pob/.xml file path, or poe.ninja character JSON" } }, required: ["code_or_xml"] },
+  },
+  {
+    name: "poe2_whatif",
+    description: "Real Path of Building calculation for \"what if\" changes, so numbers are never guessed. Takes any build input (PoB code/XML, pobb.in/pob.codes/poe.ninja-pob/maxroll link, local file path, or raw poe.ninja character JSON for reading only; poe.ninja character pages need the Export-to-PoB code) plus changes: equip an item (pasted item text or a Trade2 item), allocate/unallocate passives by name or id, add/remove/swap supports or change gem level/quality, socket a jewel, set config flags. Returns before/after/delta for DPS (main skill and every other skill), life, ES, evasion, resists, attributes vs requirements and max hits, with warnings. With no changes, returns the canonical character plus PoB-computed stats. Needs a calc engine (POB_ENGINE_URL, or EXILE_MCP_POB_SRC + LUAJIT); without one it says \"no calc engine configured\" and returns no numbers.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes link, or local file path" },
+        code_or_url: { type: "string", description: "Alias for code_or_xml" },
+        changes: {
+          type: "array",
+          description: "Changes applied together. Each has a `type`: equip_item {slot, item_text|trade_item}, allocate {nodes}, unallocate {nodes}, gem {action: add|remove|swap|set, group?, gem, with?, level?, quality?, enabled?}, socket_jewel {node_id, item_text|trade_item}, config {key, value}",
+          items: { type: "object", properties: { type: { type: "string", enum: ["equip_item", "allocate", "unallocate", "gem", "socket_jewel", "config"] } }, required: ["type"] },
+        },
+      },
+      required: ["code_or_xml"],
+    },
   },
   {
     name: "poe2_pob_tree",
@@ -1263,13 +1281,9 @@ function resolveTextOrFileInput(raw: string): string {
   return s;
 }
 
+/** Any build input (PoB code/XML, share link, local file, poe.ninja character JSON) as PoB XML. poe.ninja character URLs throw with instructions. */
 async function resolvePobInput(raw: string): Promise<string> {
-  const s = raw.trim();
-  if (/^https?:\/\//i.test(s)) {
-    const res = await fetchPobImportCode(s);
-    return res.code;
-  }
-  return resolveTextOrFileInput(s);
+  return (await importBuild(raw)).xml;
 }
 
 function parseLeagueMode(mode: unknown): "sc" | "hc" | "ssf" | "hcssf" | undefined {
@@ -1654,6 +1668,12 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 elicitationCaps: clientElicitationCaps,
               }),
             };
+          }
+          case "poe2_whatif": {
+            const input = String(args.code_or_xml ?? args.code_or_url ?? "");
+            const changes = Array.isArray(args.changes) ? (args.changes as Parameters<typeof runWhatIf>[1]) : [];
+            const out = changes.length ? await runWhatIf(input, changes) : await computeCharacter(input);
+            return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
           case "poe2_pob_tree": {
             const resolved = await resolvePobInput(String(args.code_or_xml ?? args.code_or_url ?? ""));

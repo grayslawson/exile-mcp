@@ -123,6 +123,48 @@ export {
   type ModPoolDiffSummary,
   type ModPoolValidationResult,
 } from "./data/poolDiff.js";
+export {
+  importBuild,
+  importCharacter,
+  NinjaCharacterUrlError,
+  characterCacheDir,
+  type ImportedBuild,
+  type ImportOptions,
+} from "./character/import.js";
+export {
+  modsFromItemText,
+  itemFromText,
+  characterFromParsed,
+  characterFromXml,
+  type ItemMods,
+  type CharacterItem,
+  type CharacterGem,
+  type CharacterSkill,
+  type CharacterPassives,
+  type CharacterStats,
+  type SkillDps,
+  type CharacterSource,
+  type Character,
+} from "./character/model.js";
+export { isNinjaCharacterJson, ninjaJsonToXml } from "./character/ninja.js";
+export {
+  toEngineChanges,
+  whatIfWarnings,
+  buildWhatIfReport,
+  runWhatIf,
+  computeCharacter,
+  type WhatIfChange,
+} from "./character/whatif.js";
+export { escapeGGG, tradeItemText, type TradeItem } from "./pob/tradeItem.js";
+export {
+  resolveEngine,
+  engineStatus,
+  runOp,
+  shutdownEngine,
+  NoEngineError,
+  type EngineConfig,
+  type EngineStatus,
+} from "./pob/engine.js";
 export { matchModLineToTier, parsePoe2Item } from "./crafting/parser.js";
 export {
   computeCraftOdds,

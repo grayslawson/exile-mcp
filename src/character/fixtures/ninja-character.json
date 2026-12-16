@@ -1,0 +1,13 @@
+{
+  "character": {
+    "name": "SyntheticRanger", "class": "Deadeye", "level": 92,
+    "passives": { "hashes": [58814, 21336, 4313] },
+    "equipment": [
+      { "inventoryId": "Weapon", "rarity": "Rare", "name": "Pandemonium Mark", "typeLine": "Gemini Bow", "ilvl": 80,
+        "implicitMods": ["20% increased Critical Hit Chance"], "explicitMods": ["Adds 10 to 20 Lightning Damage"], "fracturedMods": ["+5% to Critical Damage Bonus"],
+        "desecratedMods": ["10% increased Attack Speed"],
+        "socketedItems": [ { "typeLine": "Lightning Arrow", "properties": [{ "name": "Level", "values": [["20", 0]] }] }, { "typeLine": "Pierce I", "support": true, "properties": [{ "name": "Level", "values": [["1", 0]] }] } ] },
+      { "inventoryId": "Helm", "rarity": "Magic", "typeLine": "Sturdy Hood", "ilvl": 70, "enchantMods": ["+10 to Dexterity"], "runeMods": ["+12% to Fire Resistance"], "explicitMods": ["+30 to maximum Life"] }
+    ]
+  }
+}

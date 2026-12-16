@@ -1,0 +1,127 @@
+/** "What if" on a character: apply changes in Path of Building's own calculator and report before/after/delta. */
+import { runOp, engineStatus, NoEngineError } from "../pob/engine.js";
+import { tradeItemText, type TradeItem } from "../pob/tradeItem.js";
+import type { Character, CharacterStats, SkillDps } from "./model.js";
+import { characterFromXml } from "./model.js";
+import { importBuild, type ImportOptions } from "./import.js";
+
+export type WhatIfChange =
+  | { type: "equip_item"; slot: string; item_text?: string; trade_item?: TradeItem }
+  | { type: "allocate" | "unallocate"; nodes: Array<string | number> }
+  | { type: "gem"; action: "add" | "remove" | "swap" | "set"; group?: string | number; gem?: string; with?: string; level?: number; quality?: number; enabled?: boolean }
+  | { type: "socket_jewel"; node_id: number; item_text?: string; trade_item?: TradeItem }
+  | { type: "config"; key: string; value: string | number | boolean };
+
+type EngineChange = Record<string, unknown>;
+
+function itemText(c: { item_text?: string; trade_item?: TradeItem }, what: string): string {
+  const t = c.item_text?.trim() || (c.trade_item ? tradeItemText(c.trade_item) : "");
+  if (!t) throw new Error(`${what}: give item_text (pasted Ctrl+C / PoB item text) or trade_item (a Trade2 item object)`);
+  return t;
+}
+
+/** Our change vocabulary -> the engine ops' (ops.lua mutate) vocabulary. */
+export function toEngineChanges(changes: WhatIfChange[]): EngineChange[] {
+  return changes.map((c, i): EngineChange => {
+    const at = `change ${i + 1} (${(c as { type?: string }).type})`;
+    switch (c.type) {
+      case "equip_item": if (!c.slot) throw new Error(`${at}: slot required (e.g. "Weapon 1", "Helmet", "Ring 1")`); return { kind: "item", slot: c.slot, text: itemText(c, at) };
+      case "socket_jewel": if (!Number.isInteger(c.node_id)) throw new Error(`${at}: node_id (the jewel socket's passive node id) required`); return { kind: "item", slot: `Jewel ${c.node_id}`, text: itemText(c, at) };
+      case "allocate": if (!c.nodes?.length) throw new Error(`${at}: nodes required`); return { kind: "nodes", add: c.nodes };
+      case "unallocate": if (!c.nodes?.length) throw new Error(`${at}: nodes required`); return { kind: "nodes", remove: c.nodes };
+      case "config": if (!c.key) throw new Error(`${at}: key required`); return { kind: "config", key: c.key, value: c.value };
+      case "gem": {
+        const op = c.action === "swap" ? "replace" : c.action;
+        if (!["add", "remove", "replace", "set"].includes(op)) throw new Error(`${at}: action must be add, remove, swap or set`);
+        if (op === "replace" && !c.with) throw new Error(`${at}: swap needs "with" (the new gem)`);
+        if (op === "add" && !(c.with ?? c.gem)) throw new Error(`${at}: add needs "gem"`);
+        if (op !== "add" && !c.gem) throw new Error(`${at}: "gem" (the existing gem's name) required`);
+        return { kind: "gem", op, group: c.group, gem: c.gem, with: c.with ?? c.gem, level: c.level, quality: c.quality, enabled: c.enabled };
+      }
+      default: throw new Error(`${at}: unknown change type`);
+    }
+  });
+}
+
+interface Snap { stats: CharacterStats; skills: SkillDps[] }
+interface RawWhatIf { before: Snap; after: Snap; warnings?: string[] }
+
+const diff = (a?: number, b?: number) => (typeof a === "number" && typeof b === "number" ? { before: a, after: b, delta: round(b - a), pct: a !== 0 ? round(((b - a) / Math.abs(a)) * 100) : null } : { before: a ?? null, after: b ?? null, delta: null, pct: null });
+const round = (n: number) => Math.round(n * 100) / 100;
+
+const DEFENCE_KEYS = ["Life", "EnergyShield", "Mana", "Spirit", "SpiritUnreserved", "Armour", "Evasion", "EvadeChance", "BlockChance", "TotalEHP"] as const;
+const RES = ["Fire", "Cold", "Lightning", "Chaos"] as const;
+const HITS = ["Physical", "Fire", "Cold", "Lightning", "Chaos"] as const;
+
+/** Warnings a human would want: things that got worse in a way the headline numbers hide. */
+export function whatIfWarnings(b: CharacterStats, a: CharacterStats): string[] {
+  const w: string[] = [];
+  for (const [attr, req, name] of [["Str", "ReqStr", "Strength"], ["Dex", "ReqDex", "Dexterity"], ["Int", "ReqInt", "Intelligence"]] as const) {
+    const have = a[attr], need = a[req];
+    if (typeof have === "number" && typeof need === "number" && have < need) {
+      const was = (b[attr] ?? 0) >= (b[req] ?? 0);
+      w.push(`${name} requirement not met: ${have} of ${need} needed (short by ${need - have})${was ? " - this change breaks it" : " - already short before"}.`);
+    }
+  }
+  for (const r of RES) {
+    const k = `${r}Resist` as keyof CharacterStats;
+    if (typeof a[k] === "number" && typeof b[k] === "number" && (a[k] as number) < 75 && (a[k] as number) < (b[k] as number)) w.push(`${r} resistance drops to ${a[k]}% (was ${b[k]}%); the cap is 75%.`);
+  }
+  if (typeof a.SpiritUnreserved === "number" && a.SpiritUnreserved < 0) w.push(`Spirit over-reserved by ${-a.SpiritUnreserved}: some skills would turn off.`);
+  if (typeof a.Life === "number" && typeof b.Life === "number" && a.Life < b.Life * 0.9) w.push(`Maximum life falls ${Math.round((1 - a.Life / b.Life) * 100)}%.`);
+  return w;
+}
+
+export function buildWhatIfReport(raw: RawWhatIf, character: Character, changes: WhatIfChange[]) {
+  const b = raw.before.stats, a = raw.after.stats;
+  const mainBefore = raw.before.skills.find((s) => s.main), mainAfter = raw.after.skills.find((s) => s.main);
+  const afterByIdx = new Map(raw.after.skills.map((s) => [s.index, s]));
+  return {
+    character: { className: character.className, ascendancy: character.ascendancy, level: character.level, mainSkill: character.mainSkill, source: character.source },
+    changes_applied: changes,
+    dps: {
+      main_skill: { skill: mainAfter?.skill ?? mainBefore?.skill ?? character.mainSkill, ...diff(b.CombinedDPS, a.CombinedDPS) },
+      full_dps: diff(b.FullDPS, a.FullDPS),
+      per_skill: raw.before.skills.map((s) => ({ skill: s.skill, group: s.label, main: s.main, ...diff(s.CombinedDPS, afterByIdx.get(s.index)?.CombinedDPS) })),
+      speed: diff(b.Speed, a.Speed), crit_chance: diff(b.CritChance, a.CritChance),
+    },
+    defence: Object.fromEntries(DEFENCE_KEYS.map((k) => [k, diff(b[k], a[k])])),
+    resistances: Object.fromEntries(RES.map((r) => [r.toLowerCase(), diff(b[`${r}Resist` as keyof CharacterStats], a[`${r}Resist` as keyof CharacterStats])])),
+    attributes: Object.fromEntries((["Str", "Dex", "Int"] as const).map((k) => [k.toLowerCase(), { have: diff(b[k], a[k]), required: diff(b[`Req${k}` as keyof CharacterStats], a[`Req${k}` as keyof CharacterStats]), met_after: typeof a[k] === "number" && typeof a[`Req${k}` as keyof CharacterStats] === "number" ? (a[k] as number) >= (a[`Req${k}` as keyof CharacterStats] as number) : null }])),
+    max_hit_taken: Object.fromEntries(HITS.map((t) => [t.toLowerCase(), diff(b[`${t}MaximumHitTaken` as keyof CharacterStats], a[`${t}MaximumHitTaken` as keyof CharacterStats])])),
+    warnings: [...whatIfWarnings(b, a), ...(raw.warnings ?? [])],
+  };
+}
+
+/** Full what-if: import any build input, run the changes in PoB, and shape the report. Throws NoEngineError with no engine. */
+export async function runWhatIf(input: string, changes: WhatIfChange[], opts: ImportOptions & { env?: Record<string, string | undefined> } = {}) {
+  const engineChanges = toEngineChanges(changes);
+  const build = await importBuild(input, opts);
+  if (build.generated) {
+    throw new Error("This build came from poe.ninja character JSON, which has no PoB class ids, so Path of Building cannot calculate it. Use the poe.ninja \"Export to PoB\" code (or any PoB code/pobb.in link) for what-if calculations.");
+  }
+  const character = characterFromXml(build.xml, build.source);
+  const raw = await runOp<RawWhatIf>("whatif", build.xml, { changes: engineChanges }, { env: opts.env, fetchImpl: opts.fetchImpl });
+  const report = buildWhatIfReport(raw, character, changes);
+  // A baseline far from the numbers saved in the export means the engine's PoB version or tree differs from the exporter's.
+  const saved = character.computed?.stats.CombinedDPS, now = raw.before.stats.CombinedDPS;
+  if (saved && now !== undefined && Math.abs(now - saved) / saved > 0.05) report.warnings.push(`Engine baseline DPS (${Math.round(now)}) differs ${Math.round((Math.abs(now - saved) / saved) * 100)}% from the DPS saved in the PoB export (${Math.round(saved)}): the engine's PoB version/tree differs from the exporter's, or config differs. Trust deltas more than absolutes.`);
+  return { ...report, engine: (await engineStatus(opts.env)).mode };
+}
+
+export { NoEngineError };
+
+/** The canonical character with PoB-computed stats from the engine (per-skill DPS included). With no engine the export's saved stats stay and `engine` says so. */
+export async function computeCharacter(input: string, opts: ImportOptions & { env?: Record<string, string | undefined> } = {}) {
+  const build = await importBuild(input, opts);
+  const character = characterFromXml(build.xml, build.source);
+  if (build.generated) return { character, engine: "skipped: poe.ninja JSON has no PoB class ids, so it cannot be calculated; use the Export to PoB code" };
+  try {
+    const r = await runOp<{ stats: CharacterStats; skillDps: SkillDps[] }>("character", build.xml, {}, { env: opts.env, fetchImpl: opts.fetchImpl });
+    character.computed = { source: "engine", stats: r.stats, skills: r.skillDps };
+    return { character, engine: (await engineStatus(opts.env)).mode };
+  } catch (e) {
+    if (e instanceof NoEngineError) return { character, engine: e.message };
+    throw e;
+  }
+}

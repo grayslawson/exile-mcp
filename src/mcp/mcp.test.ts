@@ -57,12 +57,12 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(templates).toEqual({ jsonrpc: "2.0", id: 9, result: { resourceTemplates: [] } });
   });
 
-  it("lists all 46 MCP tools", async () => {
+  it("lists all 47 MCP tools", async () => {
     const handle = createExileMcpMcpHandler();
     const res = await handle({ jsonrpc: "2.0", id: 2, method: "tools/list" });
     const tools = (res?.result as { tools: Array<{ name: string }> }).tools;
-    expect(tools).toHaveLength(46);
-    expect(EXILE_MCP_TOOLS).toHaveLength(46);
+    expect(tools).toHaveLength(47);
+    expect(EXILE_MCP_TOOLS).toHaveLength(47);
     const names = tools.map((t) => t.name);
     expect(names).toEqual(
       expect.arrayContaining([
@@ -84,6 +84,8 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
         "poe2_upgrade_efficiency",
         "poe2_trade_exchange",
         "poe2_econ_arbitrage",
+        "poe2_pob_audit",
+        "poe2_whatif",
         "poe2_pob_tree",
         "poe2_pob_tree_next",
         "poe2_anoint_plan",
@@ -456,7 +458,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
 
   it("exports valid OpenAI, Anthropic, and OpenAPI 3.1.0 adapters and executes tools in-process", async () => {
     const openAiTools = getOpenAiTools();
-    expect(openAiTools).toHaveLength(46);
+    expect(openAiTools).toHaveLength(47);
     expect(openAiTools[0]).toMatchObject({
       type: "function",
       function: {
@@ -474,7 +476,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     }
 
     const anthropicTools = getAnthropicTools();
-    expect(anthropicTools).toHaveLength(46);
+    expect(anthropicTools).toHaveLength(47);
     expect(anthropicTools[0]).toMatchObject({
       name: "exile-mcp_status",
       input_schema: { type: "object" },
@@ -501,7 +503,8 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(spec.paths["/api/tools/poe2_trade_craft_snipe"]).toBeDefined();
     expect(spec.paths["/api/tools/poe2_trade_upgrade"]).toBeDefined();
     expect(spec.paths["/api/tools/poe2_pob_tree"]).toBeDefined();
-    expect(Object.keys(spec.paths)).toHaveLength(47);
+    expect(spec.paths["/api/tools/poe2_whatif"]).toBeDefined();
+    expect(Object.keys(spec.paths)).toHaveLength(48);
 
     const statusOut = await executeExileMcpTool("exile-mcp_status");
     expect(statusOut.name).toBe("exile-mcp");
