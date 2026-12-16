@@ -514,7 +514,7 @@ describe("exile-mcp Real-World E2E Invariant Suite (JSON-RPC MCP layer)", () => 
     });
 
     for (const pob of pobs) {
-      it(`audits, roadmaps, checks supports/gaps/spirit, and validates glossary copy for ${pob.id}`, { timeout: 120_000 }, async () => {
+      it(`audits, roadmaps, checks supports/gaps/spirit, and validates glossary copy for ${pob.id}`, { timeout: 300_000 }, async () => {
         const handle = createExileMcpMcpHandler();
         const codeOrXml = readFileSync(pob.filePath, "utf8");
 

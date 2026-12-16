@@ -3,6 +3,30 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.27](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.27) (2026-12-16)
+
+### Crafting Guardrails, Live-Comp Pricing, Real PoB What-Ifs, and Complete Game Data (47 Tools)
+
+**Craft step validation (`poe2_craft_validate`)**
+- Added `poe2_craft_validate` and wired it into `poe2_craft_plan`, `poe2_craft_next`, and the `craft plan`/`craft next` CLI commands. Every proposed step is simulated against the item state: item-level caps (e.g. Crimson Copper on an ilvl 79 item is blocked with the exact rule text), rarity, slot class, open prefix/suffix slots, omen side, and keeper-removal risk. Blocked steps are removed or replaced with a clear reason; unverified rules are labelled `unverified-rules-used`.
+
+**Pricing (`poe2_price_item`)**
+- Prices now use live Trade2 comparable listings first: pseudo resist/attribute/life/ES totals plus top mods, relaxed in four steps, with Tukey outlier trimming of the cheapest comps and live Trade2 Currency Exchange rates for consistent chaos/exalted/divine conversions. The old zero-comp heuristic remains only as a clearly labelled `heuristic_fallback` with low confidence.
+- Added `eval --real` with a real-question pack (Gold Ring pricing, Origin Cradle boss search, Arbiter readiness, Subterfuge Mask helmet upgrade); the Subterfuge Mask case is now active and passes.
+
+**Real Path of Building what-if calculations (`poe2_whatif`)**
+- Added canonical character import (PoB code/XML, pobb.in/pob.codes/poe.ninja `/pob/`/maxroll links, local files, raw poe.ninja JSON for reading/audit) and the `poe2_whatif` tool. It applies equip/item, passive allocate/unallocate, support swap, jewel socket and config changes in headless Path of Building and returns before/after/delta DPS for every skill, life, ES, evasion, resists, attributes vs requirements and max hits. Supports local LuaJIT (`EXILE_MCP_POB_SRC`, `LUAJIT`) or HTTP (`POB_ENGINE_URL`) engines and refuses to invent numbers with no engine configured. poe.ninja character profile URLs return a clear Export-to-PoB/raw-JSON message; Cloudflare is never bypassed.
+
+**Game data (`feat/gamedata` port)**
+- Regenerated the passive tree from PoB2 0.26.0 plus the pinned public export: all 19 quest-reward nodes resolve (including `Gemcrust Skull` +40 Spirit), small nodes carry names and stats, and all previously missing live node IDs resolve. Added generated entity data (`data/entities-1.0.json.gz`: 516 uniques, 1,885 bases, 1,398 gems, 268 boss areas, 67 key items, 611 monsters) with alias/related links in knowledge search while hand-written entries keep precedence. Boss stats gain sourced export fields where available.
+
+**Trade, search and agent setup**
+- Every `poe2_trade_search` listing now carries a `direct_url` restricted to that seller/base/key stats; `poe2_trade_upgrade_search` accepts `character.notables` (e.g. `Subterfuge Mask` forces Energy Shield helmet candidates).
+- Knowledge search no longer maps a stray `weather` query to the Arbiter of Ash through `weathered` stemming.
+- Reddit scans now bound Arctic Shift requests to the last 14 days (30 days for creator discovery) instead of sending unbounded searches that timed out with HTTP 422/0 posts.
+- `exile-mcp init --t3` installs the bundled skills/rules into `.agents/skills` (or `~/.agents/skills` with `--global`) for T3 Code and writes `.mcp.json`.
+- `version:check` now compares manifests with normalized line endings, so Windows CRLF checkouts no longer report false drift.
+
 ## [0.1.0-alpha.26](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.26) (2026-12-16)
 
 ### Upgrades Measured in Path of Building, Correct Spirit, and Support Gems That Fit the Build
