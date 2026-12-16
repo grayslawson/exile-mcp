@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadBundledBuildsPack, searchIndexedBuilds, type IndexedBuildEntry } from "../data/builds.js";
+import { lruGet, lruSet, readResponseJsonWithCap, readResponseTextWithCap } from "../net/httpLimits.js";
 import type { FetcherOptions } from "./fetchers.js";
 
 export interface CreatorFetcherOptions extends FetcherOptions {
@@ -13,6 +14,8 @@ export interface CreatorFetcherOptions extends FetcherOptions {
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 const FEED_CACHE_TTL_MS = 15 * 60 * 1000;
+const MAX_FEED_CACHE_ENTRIES = 200;
+const MAX_CREATOR_RESPONSE_BYTES = 5 * 1024 * 1024; // 5 MiB
 
 export interface CreatorSource {
   name: string;
@@ -267,6 +270,13 @@ export function isPrivateOrReservedIp(rawIp: string): boolean {
     if (ip.startsWith("ff")) return true; // Multicast
     const v4Mapped = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
     if (v4Mapped) return isPrivateOrReservedIpv4(v4Mapped[1]!);
+    const v4MappedHex = ip.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
+    if (v4MappedHex) {
+      const hi = Number.parseInt(v4MappedHex[1]!, 16);
+      const lo = Number.parseInt(v4MappedHex[2]!, 16);
+      const dotted = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+      return isPrivateOrReservedIpv4(dotted);
+    }
     return false;
   }
   return true;
@@ -380,7 +390,7 @@ export async function resolveYoutubeChannel(
   if (!res.ok) {
     throw new Error(`Could not resolve YouTube channel from "${input}" (HTTP ${res.status})`);
   }
-  const html = await res.text();
+  const html = await readResponseTextWithCap(res, MAX_CREATOR_RESPONSE_BYTES, "YouTube channel page");
   const idMatch =
     html.match(/"externalId"\s*:\s*"(UC[A-Za-z0-9_-]{20,})"/) ??
     html.match(/"channelId"\s*:\s*"(UC[A-Za-z0-9_-]{20,})"/) ??
@@ -837,7 +847,7 @@ export async function fetchCreatorPulse(
         const feedUrl =
           creator.feed_url ?? `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(creator.youtube_channel_id!)}`;
         const cacheKey = `${feedUrl}|${days}|${Boolean(opts.includeAllPatches)}`;
-        const cached = feedCache.get(cacheKey);
+        const cached = lruGet(feedCache, cacheKey);
         if (!opts.fetchImpl && cached && cached.expiresAt > Date.now()) {
           return { ok: true as const, entries: cached.entries };
         }
@@ -854,14 +864,14 @@ export async function fetchCreatorPulse(
             signal: AbortSignal.timeout(timeoutMs),
           });
           if (!res.ok) return { ok: false as const, entries: [] as CreatorVideoSignal[] };
-          const xml = await res.text();
+          const xml = await readResponseTextWithCap(res, MAX_CREATOR_RESPONSE_BYTES, "Creator RSS feed");
           const entries = parseYoutubeAtomFeed(xml, creator, {
             days,
             includeAllPatches: opts.includeAllPatches,
             source: creator.feed_url ? "custom_rss" : "youtube_rss",
           });
           if (!opts.fetchImpl) {
-            feedCache.set(cacheKey, { expiresAt: Date.now() + FEED_CACHE_TTL_MS, entries });
+            lruSet(feedCache, cacheKey, { expiresAt: Date.now() + FEED_CACHE_TTL_MS, entries }, MAX_FEED_CACHE_ENTRIES);
           }
           return { ok: true as const, entries };
         } catch {
@@ -1109,9 +1119,9 @@ export async function discoverNewCreators(
           signal: AbortSignal.timeout(timeoutMs),
         });
         if (!res.ok) return [];
-        const body = (await res.json()) as {
+        const body = await readResponseJsonWithCap<{
           data?: Array<{ title?: string; selftext?: string; url?: string }>;
-        };
+        }>(res, MAX_CREATOR_RESPONSE_BYTES, "Arctic Shift posts");
         return body.data ?? [];
       } catch {
         return [];
@@ -1162,7 +1172,11 @@ export async function discoverNewCreators(
             signal: AbortSignal.timeout(Math.min(timeoutMs, 6_000)),
           });
           if (!r.ok) return null;
-          const j = (await r.json()) as { title?: string; author_name?: string; author_url?: string };
+          const j = await readResponseJsonWithCap<{ title?: string; author_name?: string; author_url?: string }>(
+            r,
+            256 * 1024,
+            "YouTube oEmbed",
+          );
           if (!j.author_name) return null;
           return {
             videoUrl,

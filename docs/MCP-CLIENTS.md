@@ -1,6 +1,6 @@
 # ExileMCP MCP Client & Deployment Setup Guide
 
-Connect **`exile-mcp`** (Path of Exile 2 1.0 intelligence engine — 31 MCP tools, 8 resources, 6 prompts, 0 runtime npm dependencies) to any AI coding agent, desktop client, LLM SDK, container, or Kubernetes cluster.
+Connect **`exile-mcp`** (Path of Exile 2 1.0 intelligence engine — 51 MCP tools, 8 resources, 6 prompts, 0 runtime npm dependencies) to any AI coding agent, desktop client, LLM SDK, container, or Kubernetes cluster.
 
 - **Runtime requirement:** Node.js `>=24` (**Node 26 Active LTS** recommended).
 - **Protocol:** MCP `2026-07-28` (`structuredContent` + stateless Streamable HTTP headers) and OpenAPI `3.1.0` REST.
@@ -23,11 +23,12 @@ npx -y exile-mcp doctor && npx -y exile-mcp eval
 7. [Hermes Agent](#7-hermes-agent)
 8. [OpenClaw](#8-openclaw)
 9. [Grokbot / xAI / OpenAI / LangChain](#9-grokbot--xai--openai--langchain)
-10. [Antigravity & OpenCode](#10-antigravity--opencode)
+10. [Antigravity, Gemini CLI, Cline, Roo Code, Zed, OpenCode & T3 Code](#10-antigravity-gemini-cli-cline-roo-code-zed-opencode--t3-code)
 11. [Docker & Docker Compose](#11-docker--docker-compose)
 12. [Nix Flake](#12-nix-flake)
 13. [Kubernetes (Helm, Kustomize, Flux)](#13-kubernetes-helm-kustomize-flux)
-14. [Troubleshooting & Environment Variables](#14-troubleshooting--environment-variables)
+14. [PoB2 LuaJIT Simulation, Signed-In Trade2 & Opt-In Telemetry](#14-pob2-luajit-simulation-signed-in-trade2--opt-in-telemetry)
+15. [Troubleshooting & Environment Variables](#15-troubleshooting--environment-variables)
 
 ---
 
@@ -219,7 +220,7 @@ Install `openclaw.plugin.json` and `skills/` into `.openclaw/plugins/exile-mcp/`
 npx -y exile-mcp init --openclaw
 ```
 
-The bundled `openclaw.plugin.json` manifest includes a validated `configSchema` for `defaultLeague` and `httpPort` so OpenClaw discovers all 31 PoE2 tools immediately.
+The bundled `openclaw.plugin.json` manifest includes a validated `configSchema` for `defaultLeague` and `httpPort` so OpenClaw discovers all 51 PoE2 tools immediately.
 
 ---
 
@@ -268,21 +269,50 @@ const plan = await executeExileMcpTool("poe2_craft_plan", {
 
 ---
 
-## 10. Antigravity & OpenCode
+## 10. Antigravity, Gemini CLI, Cline, Roo Code, Zed, OpenCode & T3 Code
 
-**Antigravity** — installs `.mcp.json`, `.agent/skills/`, `.agent/workflows/`, and `.agent/rules/poe2-exile-mcp.md`:
+**Antigravity** — installs `.mcp.json` (or `~/.gemini/settings.json` with `--global`), `.agent/skills/`, `.agent/workflows/`, and `.agent/rules/poe2-exile-mcp.md`:
 
 ```bash
 npx -y exile-mcp init --antigravity
 ```
 
-**OpenCode** - merges `mcp.exile-mcp` into `opencode.json`:
+**Gemini CLI** — merges `mcpServers["exile-mcp"]` into `.gemini/settings.json` (or `~/.gemini/settings.json` with `--global`):
+
+```json
+{
+  "mcpServers": {
+    "exile-mcp": {
+      "command": "npx",
+      "args": ["-y", "exile-mcp@latest"]
+    }
+  }
+}
+```
+
+**Cline & Roo Code** — merges `mcpServers["exile-mcp"]` into `.cline/mcp_settings.json` + `.clinerules/poe2-exile-mcp.md` (Cline) or `.roo/mcp.json` + `.roo/rules/poe2-exile-mcp.md` (Roo Code), or their cross-platform VS Code `globalStorage` settings paths with `global: true` (`saoudrizwan.claude-dev/settings/cline_mcp_settings.json` / `rooveterinaryinc.roo-cline/settings/mcp_settings.json`).
+
+**Zed** — merges `context_servers["exile-mcp"]` into `.zed/settings.json` (or `~/.config/zed/settings.json` on macOS/Linux, `%APPDATA%\Zed\settings.json` on Windows):
+
+```json
+{
+  "context_servers": {
+    "exile-mcp": {
+      "source": "custom",
+      "command": "npx",
+      "args": ["-y", "exile-mcp@latest"]
+    }
+  }
+}
+```
+
+**OpenCode** — merges `mcp.exile-mcp` into `opencode.json` (or `~/.config/opencode/opencode.json` with `--global`):
 
 ```bash
 npx -y exile-mcp init --opencode
 ```
 
-**T3 Code** - installs skills and rules into `.agents/skills/` (or `~/.agents/skills/` with `--global`, where T3 Code discovers shared skills) and writes `.mcp.json`:
+**T3 Code** — installs skills and anti-hallucination rules into `.agents/skills/` (or `~/.agents/skills/` with `--global`, where T3 Code discovers shared skills) and writes `.mcp.json`:
 
 ```bash
 npx -y exile-mcp init --t3
@@ -290,7 +320,9 @@ npx -y exile-mcp init --t3
 npx -y exile-mcp init --t3 --global
 ```
 
-Need every client config in one workspace? Run `npx -y exile-mcp init --all`.
+> **Cross-platform `--global` support:** `runInit({ ..., global: true })` resolves OS-native global config paths across Windows, macOS, and Linux for Claude Code (`~/.claude.json`), Claude Desktop (`claude_desktop_config.json`), Cursor (`~/.cursor/mcp.json`), VS Code (`Code/User/mcp.json`), Windsurf (`~/.codeium/windsurf/mcp_config.json`), Codex CLI (`~/.codex/config.toml`), Gemini CLI / Antigravity (`~/.gemini/settings.json`), Cline, Roo Code, Zed (`~/.config/zed/settings.json`), and OpenCode (`~/.config/opencode/opencode.json`).
+
+Need every workspace config in one step? Run `npx -y exile-mcp init --all`.
 
 ---
 
@@ -399,7 +431,50 @@ kubectl apply -f ./deploy/flux/helmrelease.yaml
 
 ---
 
-## 14. Troubleshooting & Environment Variables
+## 14. PoB2 LuaJIT Simulation, Signed-In Trade2 & Opt-In Telemetry
+
+### Headless PoB2 LuaJIT Calculation Engine
+
+Batched PoB2 simulations (`poe2_whatif`, `poe2_jewel_recommend`, `poe2_rune_compare`, `poe2_pob_tree_next`, `poe2_anoint_plan`, `poe2_pob_supports`, `poe2_upgrade_efficiency`) run real headless Path of Building (PoE2) math without ever inventing DPS or EHP numbers:
+
+- **Windows:** Installed PoB2 (`%APPDATA%\Path of Building Community (PoE2)`, `%LOCALAPPDATA%\Programs\...`, `Program Files`) and `luajit` (`PATH`, Scoop, Winget, Chocolatey) are auto-detected. Install LuaJIT once via `scoop install luajit` or `winget install DEVCOM.LuaJIT`.
+- **macOS / Linux:** Install `luajit` + `luautf8` (`brew install luajit luarocks && luarocks install luautf8` or distro packages) and point `EXILE_MCP_POB_SRC` at a `PathOfBuilding-PoE2` checkout or install directory (auto-detected if present in standard paths; nothing is written to it).
+
+### Signed-In Trade2 (`EXILE_MCP_POESESSID`)
+
+Set `EXILE_MCP_POESESSID` in your MCP server `env` block to run weighted Trade2 searches signed in. It is sent **only** to the official `pathofexile.com` Trade2 API and is never logged, returned, or included in telemetry.
+
+Example `.mcp.json` / `.cursor/mcp.json` with optional `env` overrides:
+
+```json
+{
+  "mcpServers": {
+    "exile-mcp": {
+      "command": "npx",
+      "args": ["-y", "exile-mcp@latest"],
+      "env": {
+        "EXILE_MCP_POESESSID": "your-optional-poesessid",
+        "EXILE_MCP_POB_SRC": "/optional/path/to/PathOfBuilding-PoE2",
+        "LUAJIT": "luajit"
+      }
+    }
+  }
+}
+```
+
+### Privacy-First Opt-In Telemetry & `report-sale`
+
+Anonymous telemetry is **strictly OFF by default** (`DO_NOT_TRACK=1` and `EXILE_MCP_TELEMETRY=0` are always honored). No IP addresses are written to datasets, and no PoB codes, `EXILE_MCP_POESESSID` cookies, account names, or local file paths are ever collected. Opting in or reporting actual rare sales directly improves PoE2 1.0 pricing and crafting calibration:
+
+```bash
+npx -y exile-mcp telemetry preview
+npx -y exile-mcp telemetry enable
+npx -y exile-mcp report-sale --item @item.txt --sold "4 div" --dry-run
+```
+
+---
+
+## 15. Troubleshooting & Environment Variables
 
 ### Diagnostics
 
@@ -413,16 +488,23 @@ npx -y exile-mcp eval
 `exile-mcp doctor` verifies:
 - Node.js runtime (`>=24`, **Node 26 Active LTS** recommended)
 - Bundled offline mod-pool pack (`data/mod-pools-1.0.json.gz`, 104+ item classes)
-- Full MCP surface (47 tools, 8 resources, 6 prompts)
+- Full MCP surface (51 tools, 8 resources, 6 prompts)
+- Local PoB2 LuaJIT engine auto-detection status (when installed)
 
 ### Environment Variables
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
+| `EXILE_MCP_POB_SRC` | Auto-detected (Windows/macOS/Linux) | Path to a `PathOfBuilding-PoE2` checkout or install folder for headless LuaJIT simulations |
+| `LUAJIT` | `luajit` on `PATH` (or Scoop/Winget/Choco) | Path to the `luajit` executable used by the headless PoB2 engine |
+| `POB_ENGINE_URL` | _(unset)_ | Optional HTTP `services/pob-engine` URL (`POST /op`) instead of local LuaJIT |
+| `EXILE_MCP_POESESSID` | _(unset)_ | Optional `pathofexile.com` session cookie for signed-in Trade2 weighted searches (never logged or sent to telemetry) |
+| `EXILE_MCP_LIVE_COMPS` | `1` (on) | Set `0` to skip live Trade2 comp pricing in `poe2_price_item` and use the zero-comp heuristic only |
 | `EXILE_MCP_DATA_PATH` | Bundled `data/mod-pools-1.0.json.gz` | Override path to a custom or patch-day PoE2 mod-pool `.json` / `.json.gz` pack |
 | `EXILE_MCP_TOKEN` | _(unset — open localhost)_ | Bearer token required on `/mcp` and `/api/tools/:name` in `--http` mode (verified with timing-safe SHA-256 comparison) |
 | `EXILE_MCP_PORT` | `8091` | HTTP listen port when `--port` is omitted |
-| `EXILE_MCP_DEFAULT_LEAGUE` | `Standard` | Default PoE2 league for live `poe.ninja` / `poe2scout` / Trade2 URL helpers |
+| `EXILE_MCP_DEFAULT_LEAGUE` | `Conquerors of Wraeclast` | Default PoE2 league for live `poe.ninja` / `poe2scout` / Trade2 lookups |
+| `EXILE_MCP_TELEMETRY` / `DO_NOT_TRACK` | OFF (`0`) | Opt-in telemetry is OFF by default; `DO_NOT_TRACK=1` or `EXILE_MCP_TELEMETRY=0` always disables it |
 
 ### Common Issues
 

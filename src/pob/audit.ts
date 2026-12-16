@@ -1,6 +1,9 @@
 import { loadQuestsPack10 } from "../data/gamedata.js";
+import { resolveEngine, runOp } from "./engine.js";
 import {
+  decodePobCodeToXml,
   extractBuildDps,
+  parsePobBuild,
   pickPositiveStat,
   pickStat,
   type ParsedPobBuild,
@@ -54,9 +57,12 @@ export interface PobAuditResult {
     dewatered_dps: number;
     dps_source_stat: string;
     dps_adjustment_method:
+      | "pob_engine_pinnacle_boss"
       | "boss_aware_heuristic_estimate (not simulated against boss stats)"
       | "heuristic_config_discount (not simulated against boss stats)"
       | "none";
+    estimation_method?: "pob_engine" | "heuristic_estimate" | "none";
+    pinnacle_boss_dps?: number;
     dps_adjustment_note: string;
     damage_breakdown: PobDamageBreakdown;
     ehp: number;
@@ -1409,6 +1415,7 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
       dewatered_dps,
       dps_source_stat: damage_breakdown.source_stat,
       dps_adjustment_method,
+      estimation_method: inflation_flags.length === 0 ? "none" : "heuristic_estimate",
       dps_adjustment_note,
       damage_breakdown,
       ehp: Math.round(ehp),
@@ -1517,4 +1524,81 @@ export function comparePobBuilds(a: ParsedPobBuild, b: ParsedPobBuild): PobCompa
     ...(questNotes.length ? { notes: questNotes } : {}),
     summary: `Build B vs A: DPS ${dps_pct !== null ? `${dps_pct >= 0 ? "+" : ""}${dps_pct}%` : "n/a"}, EHP ${ehp_pct !== null ? `${ehp_pct >= 0 ? "+" : ""}${ehp_pct}%` : "n/a"}, ${slot_diffs.length} gear diff(s), ~${respecNodes} passive swaps (~${estimated_gold_respec.toLocaleString()} Gold).`,
   };
+}
+
+interface EngineBossWhatIf {
+  before?: { stats?: { FullDPS?: number; CombinedDPS?: number; TotalDPS?: number } };
+  after?: { stats?: { FullDPS?: number; CombinedDPS?: number; TotalDPS?: number } };
+}
+
+/**
+ * Engine-backed audit: when a PoB2 calculation engine is available and `enemyIsBoss` is not already
+ * set to `"Pinnacle"`, runs a real `whatif` with `enemyIsBoss = "Pinnacle"` (`skipSkillDps: true`)
+ * to replace the flat 15-25% heuristic boss discount with PoB's actual Pinnacle Boss DPS.
+ * Falls back cleanly to the clearly-labeled heuristic audit when no engine is configured.
+ */
+export async function auditPobBuildWithEngine(
+  codeOrXml: string,
+  opts: { env?: Record<string, string | undefined>; assumeQuestRewards?: boolean } = {},
+): Promise<PobAuditResult> {
+  const xml = decodePobCodeToXml(codeOrXml);
+  const build = parsePobBuild(xml, { assumeQuestRewards: opts.assumeQuestRewards !== false });
+  const base = auditPobBuild(build);
+  const enemyIsBoss = base.config_summary.enemy_is_boss;
+  if (enemyIsBoss === "Pinnacle" || resolveEngine(opts.env).mode === "none") {
+    return base;
+  }
+
+  try {
+    const res = await runOp<EngineBossWhatIf>(
+      "whatif",
+      xml,
+      {
+        changes: [{ kind: "config", key: "enemyIsBoss", value: "Pinnacle" }],
+        skipSkillDps: true,
+      },
+      { env: opts.env, assumeQuestRewards: opts.assumeQuestRewards },
+    );
+    const beforeDps = res.before?.stats?.FullDPS ?? res.before?.stats?.CombinedDPS ?? res.before?.stats?.TotalDPS ?? 0;
+    const afterDps = res.after?.stats?.FullDPS ?? res.after?.stats?.CombinedDPS ?? res.after?.stats?.TotalDPS ?? 0;
+    if (!(afterDps > 0)) return base;
+
+    const realBossDiscPct =
+      beforeDps > 0 ? Math.max(0, Math.round(((beforeDps - afterDps) / beforeDps) * 1000) / 10) : 0;
+
+    // Recompute non-boss heuristic multiplier (if any other inflation flags exist) on top of real Pinnacle Boss DPS.
+    let otherMult = 1;
+    const updatedFlags = base.inflation_flags.map((f) => {
+      if (f.flag === "boss_not_set") {
+        return {
+          ...f,
+          dps_discount_pct: realBossDiscPct,
+          reason: `Target enemy was not set to Pinnacle Boss. Simulated in PoB with enemyIsBoss="Pinnacle": ${Math.round(beforeDps).toLocaleString()} -> ${Math.round(afterDps).toLocaleString()} DPS (-${realBossDiscPct}%).`,
+        };
+      }
+      otherMult *= 1 - f.dps_discount_pct / 100;
+      return f;
+    });
+
+    const pinnacleDps = Math.round(afterDps);
+    const adjustedDps = Math.round(pinnacleDps * otherMult);
+    const hasOtherFlags = updatedFlags.some((f) => f.flag !== "boss_not_set");
+    return {
+      ...base,
+      stats: {
+        ...base.stats,
+        dewatered_dps: adjustedDps,
+        pinnacle_boss_dps: pinnacleDps,
+        dps_adjustment_method: "pob_engine_pinnacle_boss",
+        estimation_method: "pob_engine",
+        dps_adjustment_note: hasOtherFlags
+          ? `Simulated in PoB with enemyIsBoss="Pinnacle" (${pinnacleDps.toLocaleString()} DPS, -${realBossDiscPct}% vs uncalibrated config), plus heuristic discount for additional config flags.`
+          : `Simulated in PoB with enemyIsBoss="Pinnacle": ${pinnacleDps.toLocaleString()} Pinnacle Boss DPS (-${realBossDiscPct}% vs uncalibrated config).`,
+      },
+      inflation_flags: updatedFlags,
+      verdict: `Found ${base.bottlenecks.length} priority bottleneck(s) and ${updatedFlags.length} config flag(s). Raw PoB DPS is ${base.stats.raw_pob_dps.toLocaleString()}; PoB-simulated Pinnacle Boss DPS is ${pinnacleDps.toLocaleString()} (-${realBossDiscPct}%).`,
+    };
+  } catch {
+    return base;
+  }
 }

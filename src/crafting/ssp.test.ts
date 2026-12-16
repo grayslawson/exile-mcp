@@ -144,7 +144,9 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
     expect(startEntry.actionId).toBe("essence_greater");
     expect(startEntry.action).toMatch(/Essence of the Body|Greater Essence of Insulation/);
     expect(startEntry.hitProb).toBe(1);
-    expect(startEntry.costEx).toBe(DEFAULT_CRAFT_PRICES.greaterEssenceEx);
+    // Essence of the Body on Rings is tier "normal" (8 ex), not greater (45 ex)
+    expect(startEntry.costEx).toBeLessThan(DEFAULT_CRAFT_PRICES.greaterEssenceEx);
+    expect(startEntry.costEx).toBeGreaterThan(0);
 
     const probSum = startEntry.transitions.reduce((s, t) => s + t.prob, 0);
     expect(probSum).toBeCloseTo(1, 10);
@@ -171,7 +173,7 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
     })!;
     expect(singleTarget.policy[sspStateKey(0, 0, 0)]?.actionId).toBe("essence_greater");
     expect(singleTarget.policy[sspStateKey(0, 0, 0)]?.action).toContain("Essence of the Body");
-    expect(singleTarget.optimalEvEx).toBeCloseTo(15 + 1 + 45, 6);
+    expect(singleTarget.optimalEvEx).toBeCloseTo(15 + 1 + 8, 6);
 
     // essenceTargetIndices restricts deterministic Essence eligibility strictly to index 1 (Greater Essence of Ruin)
     const restricted = solveCraftSspMdp({

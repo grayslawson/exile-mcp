@@ -210,9 +210,7 @@ describe("trade/search live Trade2 search execution", () => {
     expect(res.total).toBe(42);
     expect(res.league).toBe("Conquerors of Wraeclast");
     expect(res.sort).toBe("dps_desc");
-    expect(res.trade_url.startsWith("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=")).toBe(true);
-    const decodedTradeQ = JSON.parse(decodeURIComponent(res.trade_url.split("?q=")[1]!)) as { sort: Record<string, string> };
-    expect(decodedTradeQ.sort).toEqual({ dps: "desc" });
+    expect(res.trade_url).toBe("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/Q123abc");
     expect(res.live_url).toBe("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/Q123abc/live");
     expect(res.resolved_stats).toHaveLength(1);
     expect(res.unresolved_stats).toEqual([]);
@@ -504,7 +502,7 @@ describe("trade/search live Trade2 search execution", () => {
     expect(sc.total).toBe(1);
     expect(sc.trade_url).toBe("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/MCP1");
     expect((sc.items as Array<{ baseType: string }>)[0]?.baseType).toBe("Breach Ring");
-    expect(sc.provenance).toEqual({
+    expect(sc.provenance).toMatchObject({
       engine: "exile-mcp",
       version: EXILE_MCP_VERSION,
       patch: "1.0.0",
@@ -583,7 +581,8 @@ describe("trade/search live Trade2 search execution", () => {
     expect(res.items[0]!.score_per_exalted).toBeGreaterThan(0);
     expect(res.full_weighted_trade_url).toContain("statgroup.0");
     expect(res.trade_url).toBe(res.full_weighted_trade_url);
-    expect(res.live_url).toBe("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/W999/live");
+    expect(res.live_url).toBeNull();
+    expect(res.warnings.some((w) => /live_url omitted/i.test(w))).toBe(true);
     expect(res.warnings.some((w) => /Query is too complex/i.test(w))).toBe(true);
   });
 
@@ -615,11 +614,8 @@ describe("trade/search live Trade2 search execution", () => {
     expect(isTrade2ComplexityError(new Error("HTTP 429: Rate limit"))).toBe(false);
   });
 
-  it("preserves non-price_asc sort in trade_url via ?q= while keeping live_url as /{queryId}/live", async () => {
-    for (const [sortOpt, expectedSortObj] of [
-      ["es_desc", { es: "desc" }],
-      ["pdps_desc", { pdps: "desc" }],
-    ] as const) {
+  it("preserves apiTradeUrl for non-fallback non-default sorts while keeping live_url as /{queryId}/live", async () => {
+    for (const sortOpt of ["es_desc", "pdps_desc"] as const) {
       clearTrade2SearchCache();
       resetTrade2RateLimitState();
       const mockFetch: typeof fetch = async (input) => {
@@ -630,11 +626,63 @@ describe("trade/search live Trade2 search execution", () => {
         return new Response(JSON.stringify({ result: [] }), { status: 200 });
       };
       const res = await searchTrade2({ category: "armour.helmet", sort: sortOpt }, { fetchImpl: mockFetch });
-      expect(res.trade_url.startsWith("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=")).toBe(true);
-      const decoded = JSON.parse(decodeURIComponent(res.trade_url.split("?q=")[1]!)) as { sort: Record<string, string> };
-      expect(decoded.sort).toEqual(expectedSortObj);
+      expect(res.trade_url).toBe(`https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/Q_${sortOpt}`);
       expect(res.live_url).toBe(`https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/Q_${sortOpt}/live`);
     }
+  });
+
+  it("coalesces identical concurrent searches so Trade2 API is called only once", async () => {
+    let searchCalls = 0;
+    let fetchCalls = 0;
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      await new Promise((r) => setTimeout(r, 15));
+      if (url.includes("/api/trade2/search/")) {
+        searchCalls++;
+        return new Response(JSON.stringify({ id: "QCOALESCE", total: 1, result: ["i1"] }), { status: 200 });
+      }
+      if (url.includes("/api/trade2/fetch/")) {
+        fetchCalls++;
+        return new Response(
+          JSON.stringify({
+            result: [
+              {
+                id: "i1",
+                listing: { price: { amount: 2, currency: "divine" }, account: { name: "Coalesce#1" } },
+                item: {
+                  name: "Headhunter",
+                  baseType: "Heavy Belt",
+                  frameType: 3,
+                  ilvl: 82,
+                  explicitMods: ["+50 to Strength", "+45 to Dexterity"],
+                  fracturedMods: ["+35% to Fire Resistance"],
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    const [a, b] = await Promise.all([
+      searchTrade2({ unique_name: "Headhunter", status: "online" }, { fetchImpl: mockFetch }),
+      searchTrade2({ unique_name: "Headhunter", status: "online" }, { fetchImpl: mockFetch }),
+    ]);
+
+    expect(searchCalls).toBe(1);
+    expect(fetchCalls).toBe(1);
+    expect(a.items).toHaveLength(1);
+    expect(b.items).toHaveLength(1);
+    expect(b.provenance.cached).toBe(true);
+    const directQ = JSON.parse(decodeURIComponent(a.items[0]!.direct_url!.split("?q=")[1]!)) as {
+      query: Record<string, any>;
+    };
+    expect(directQ.query.name).toBe("Headhunter");
+    expect(directQ.query.type).toBe("Heavy Belt");
+    expect(directQ.query.status).toEqual({ option: "online" });
+    expect(directQ.query.stats[0].filters.some((f: { id: string }) => f.id.startsWith("fractured."))).toBe(true);
   });
 
   it("extracts enchantMods (string & object) and dynamically caches /api/trade2/data/stats for Allocates <Notable>", async () => {

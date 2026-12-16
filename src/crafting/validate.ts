@@ -1,4 +1,4 @@
-import { FORGEMARK_CATALOG_1_0, type ForgemarkSpec } from "../data/conquerors-1.0.js";
+import { BLOODVIAL_CATALOG_1_0, FORGEMARK_CATALOG_1_0, type BloodvialSpec, type ForgemarkSpec } from "../data/conquerors-1.0.js";
 import { ESSENCE_CATALOG_1_0, normalizeEssenceItemClass, type EssenceSpec } from "../data/essences-1.0.js";
 import { resolveBundledModPool } from "../data/pools.js";
 import type { AffixSide, ItemRarity, ModPoolSpec } from "../types.js";
@@ -93,8 +93,17 @@ export const DEFAULT_CRAFTING_RULES: readonly CraftingRule[] = [
   rule("orb.chaos", ["orb:chaos"], ["rare"], "Chaos Orb removes a random non-fractured modifier and adds a new one on a Rare item."),
   rule("orb.annul", ["orb:annul"], ["magic", "rare"], "Orb of Annulment removes a random non-fractured modifier."),
   rule("orb.divine", ["orb:divine"], ["magic", "rare"], "Divine Orb rerolls modifier values on a non-corrupted item."),
+  rule("orb.fracture", ["orb:fracture"], ["rare"], "Fracturing Orb locks 1 random non-Desecrated modifier on a Rare item with at least 4 fracturable modifiers (Desecrated mods cannot be fractured)."),
   rule("essence.magic_to_rare", ["essence:magic_to_rare"], ["magic"], "Lesser/Essence/Greater Essences upgrade a Magic item to Rare with a guaranteed modifier (Magic only)."),
   rule("essence.rare_replace", ["essence:rare_replace"], ["rare"], "Perfect Essences remove a random non-fractured modifier from a Rare item and add a guaranteed modifier."),
+  rule("essence.rare_replace_fractured", ["essence:rare_replace_fractured"], ["rare"], "Corrupted/Fracturing Essences remove a random non-fractured modifier from a Rare item and add a guaranteed Fractured modifier."),
+  rule("desecrate.base", ["desecrate"], ["rare"], "Desecrating (Preserved/Ancient Bone + Well of Souls) adds an unrevealed Desecrated modifier to an open affix slot on a Rare item."),
+  rule("desecrate.ancient", ["desecrate:ancient"], ["rare"], "Ancient Bone Desecration only rolls modifiers of level 40+.", { minModLevel: 40 }),
+  rule("bloodvial.suffix", ["bloodvial"], ["rare"], "Bloodvials replace a suffix on a Rare item with a suffix of modifier level 65+ (max 1 per item).", {
+    minModLevel: 65,
+    side: "suffix",
+    source: "exile-mcp conquerors catalog (bloodvial minModLevel 65)",
+  }),
   rule("forgemark.upgrading", ["forgemark:upgrading"], ["normal", "magic", "rare"], "Upgrading Forgemarks (Crimson Copper/Leather/Silver) can only be used on items of item level 35 or lower.", {
     maxItemLevel: 35,
     source: "exile-mcp conquerors catalog (upgrading <=35)",
@@ -108,6 +117,7 @@ export const DEFAULT_CRAFTING_RULES: readonly CraftingRule[] = [
 ];
 
 const ORB_PATTERNS: Array<[RegExp, string]> = [
+  [/fractur(?:ing|e)\s+orb/i, "fracture"],
   [/transmut/i, "transmute"],
   [/augment/i, "augment"],
   [/regal/i, "regal"],
@@ -124,30 +134,60 @@ export function extractOmens(text: string): string[] {
   return [...text.matchAll(OMEN_RE)].map((m) => `Omen of ${m[1]!.trim().replace(/\b\w/g, (c) => c.toUpperCase())}`);
 }
 
+type OmenKind =
+  | "exalt"
+  | "catalysing_exaltation"
+  | "greater_exaltation"
+  | "annul"
+  | "erasure"
+  | "crystallisation"
+  | "whittling"
+  | "light"
+  | "abyssal_echoes"
+  | "necromancy"
+  | "homogenising"
+  | "homogenising_regal"
+  | "other";
+
 interface Omen {
   name: string;
   side?: AffixSide;
-  kind: "exalt" | "annul" | "crystallisation" | "whittling" | "light" | "other";
+  kind: OmenKind;
 }
 
 function classifyOmen(name: string): Omen | null {
   const n = name.toLowerCase();
   const side: AffixSide | undefined = n.includes("sinistral") ? "prefix" : n.includes("dextral") ? "suffix" : undefined;
+  if (/catalys|catalyz/.test(n)) return { name, side, kind: "catalysing_exaltation" };
+  if (/greater\s+exaltation/.test(n)) return { name, side, kind: "greater_exaltation" };
+  if (/homogeni[sz]ing/.test(n)) {
+    return { name, side, kind: /coronation/.test(n) ? "homogenising_regal" : "homogenising" };
+  }
   if (/exaltation/.test(n)) return { name, side, kind: "exalt" };
-  if (/annulment|erasure/.test(n)) return { name, side, kind: "annul" };
+  if (/annulment/.test(n)) return { name, side, kind: "annul" };
+  if (/erasure/.test(n)) return { name, side, kind: "erasure" };
   if (/crystalli[sz]ation/.test(n)) return { name, side, kind: "crystallisation" };
   if (/whittling/.test(n)) return { name, kind: "whittling" };
   if (/light/.test(n)) return { name, kind: "light" };
+  if (/abyssal\s+echo/.test(n)) return { name, kind: "abyssal_echoes" };
+  if (/necromancy/.test(n)) return { name, side, kind: "necromancy" };
   return null;
 }
 
-const OMEN_APPLIES: Record<Omen["kind"], string> = {
-  exalt: "orb:exalt",
-  annul: "orb:annul",
-  crystallisation: "essence:rare_replace",
-  whittling: "orb:chaos",
-  light: "orb:annul",
-  other: "",
+const OMEN_APPLIES: Record<OmenKind, string[]> = {
+  exalt: ["orb:exalt"],
+  catalysing_exaltation: ["orb:exalt"],
+  greater_exaltation: ["orb:exalt"],
+  annul: ["orb:annul"],
+  erasure: ["orb:chaos"],
+  crystallisation: ["essence:rare_replace", "essence:rare_replace_fractured"],
+  whittling: ["orb:chaos"],
+  light: ["orb:annul"],
+  abyssal_echoes: ["desecrate"],
+  necromancy: ["desecrate"],
+  homogenising: ["orb:exalt", "orb:regal"],
+  homogenising_regal: ["orb:regal"],
+  other: [],
 };
 
 function findEssence(text: string): EssenceSpec | null {
@@ -159,6 +199,13 @@ function findForgemark(text: string): ForgemarkSpec | null {
   const t = text.toLowerCase();
   return (
     FORGEMARK_CATALOG_1_0.find((f) => t.includes(f.name.toLowerCase()) || f.aliases.some((a) => t.includes(a.toLowerCase()))) ?? null
+  );
+}
+
+function findBloodvial(text: string): BloodvialSpec | null {
+  const t = text.toLowerCase();
+  return (
+    BLOODVIAL_CATALOG_1_0.find((b) => t.includes(b.name.toLowerCase()) || b.aliases.some((a) => t.includes(a.toLowerCase()))) ?? null
   );
 }
 
@@ -217,17 +264,27 @@ export function itemStateFromText(text: string, opts: { pool?: ModPoolSpec | nul
 }
 
 /** Parses a free-text action ("Perfect Essence of Haste + Omen of Dextral Crystallisation") into a step with its action key. */
-export function actionKeys(step: CraftStep): { keys: string[]; essence?: EssenceSpec; forgemark?: ForgemarkSpec } {
+export function actionKeys(step: CraftStep): { keys: string[]; essence?: EssenceSpec; forgemark?: ForgemarkSpec; bloodvial?: BloodvialSpec } {
   const text = step.action;
   const essence = findEssence(text);
   if (essence) return { keys: [`essence:${essence.mechanism}`], essence };
   const forgemark = findForgemark(text);
   if (forgemark) return { keys: [`forgemark:${forgemark.tier}`], forgemark };
+  const bloodvial = findBloodvial(text);
+  if (bloodvial || /\bbloodvial\b/i.test(text)) return { keys: ["bloodvial"], ...(bloodvial ? { bloodvial } : {}) };
   const base = text.replace(OMEN_RE, "");
+  const genericFm = base.match(/\b(upgrading|standard|greater|perfect)?\s*forgemark\b/i);
+  if (genericFm) {
+    const tier = (genericFm[1] ?? "standard").toLowerCase();
+    return { keys: [`forgemark:${tier}`] };
+  }
   for (const [re, orb] of ORB_PATTERNS) {
     if (!re.test(base)) continue;
     const tier = /perfect/i.test(base) ? "perfect" : /greater/i.test(base) ? "greater" : "";
     return { keys: tier ? [`orb:${orb}`, `orb:${orb}:${tier}`] : [`orb:${orb}`] };
+  }
+  if (/\b(?:desecrat\w*|(?:preserved|ancient)\s+(?:jawbone|rib|collarbone|cranium|bone))\b/i.test(base)) {
+    return { keys: /\bancient\b/i.test(base) ? ["desecrate", "desecrate:ancient"] : ["desecrate"] };
   }
   return { keys: [] };
 }
@@ -246,9 +303,57 @@ export function validateCraftStep(
   rules: readonly CraftingRule[] = DEFAULT_CRAFTING_RULES,
   opts: { stateless?: boolean } = {},
 ): { result: StepValidation; next: CraftItemState } {
+  // Handle compound sequential steps such as "Orb of Transmutation -> Greater Essence of Haste"
+  const compoundParts = step.action
+    .split(/\s*->\s*/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (compoundParts.length > 1) {
+    let cur = item;
+    const allOmens: string[] = [];
+    const allReasons: string[] = [];
+    const allRisks: StepRisk[] = [];
+    const allRules: StepValidation["rules_applied"] = [];
+    let deterministic = true;
+    let status: StepValidation["status"] = "ok";
+    for (let idx = 0; idx < compoundParts.length; idx++) {
+      const sub = validateCraftStep(
+        cur,
+        { action: compoundParts[idx]!, ...(idx === 0 && step.omens ? { omens: step.omens } : {}), target: step.target },
+        rules,
+        opts,
+      );
+      allOmens.push(...sub.result.omens);
+      allReasons.push(...sub.result.reasons);
+      allRisks.push(...sub.result.risks);
+      allRules.push(...sub.result.rules_applied);
+      if (!sub.result.deterministic) deterministic = false;
+      if (sub.result.status === "blocked") {
+        status = "blocked";
+        break;
+      }
+      if (sub.result.status === "unrecognized" && status === "ok") {
+        status = "unrecognized";
+      }
+      cur = sub.next;
+    }
+    return {
+      result: {
+        status,
+        action: step.action,
+        omens: [...new Set(allOmens)],
+        reasons: allReasons,
+        risks: allRisks,
+        rules_applied: allRules,
+        deterministic,
+      },
+      next: status === "blocked" ? item : cur,
+    };
+  }
+
   const omenNames = [...new Set([...(step.omens ?? []), ...extractOmens(step.action)])];
   const out: StepValidation = { status: "ok", action: step.action, omens: omenNames, reasons: [], risks: [], rules_applied: [], deterministic: true };
-  const { keys, essence, forgemark } = actionKeys(step);
+  const { keys, essence, forgemark, bloodvial } = actionKeys(step);
   const isBlocked = () => (out.status as string) === "blocked";
   const block = (reason: string) => {
     out.status = "blocked";
@@ -294,6 +399,7 @@ export function validateCraftStep(
   const eRule = essence?.rules.find((r) => r.allowedClasses.includes(canon));
   if (essence && !eRule && canon) block(`${essence.name} cannot be used on ${item.itemClass}.`);
   if (forgemark && canon && !forgemark.allowedClasses.includes(canon)) block(`${forgemark.name} cannot be used on ${item.itemClass}.`);
+  if (bloodvial && canon && !bloodvial.allowedClasses.includes(canon)) block(`${bloodvial.name} cannot be used on ${item.itemClass}.`);
 
   // Omen validation
   let omenSide: AffixSide | undefined;
@@ -303,22 +409,27 @@ export function validateCraftStep(
       out.rules_applied.push({ id: "omen.unknown", effect: `${omenNames[i]} unrecognised`, verified: false, source: "validator" });
       return;
     }
-    if (!keys.includes(OMEN_APPLIES[o.kind]) && !(o.kind === "crystallisation" && essence)) {
-      block(`${o.name} does not apply to this action (${OMEN_APPLIES[o.kind]} only).`);
+    const allowedTargets = OMEN_APPLIES[o.kind];
+    if (o.kind === "crystallisation") {
+      if (!essence || essence.mechanism === "magic_to_rare") {
+        block(`${o.name} only applies to Rare-replace Essences (not Magic-to-Rare Essences or non-Essence actions).`);
+      }
+    } else if (!allowedTargets.some((t) => keys.includes(t))) {
+      block(`${o.name} does not apply to this action (${allowedTargets.join("/")} only).`);
     }
     if (o.side) omenSide = o.side;
   });
 
   if (isBlocked() || opts.stateless) return { result: out, next };
 
-  const slotCheck = (side: AffixSide | undefined, what: string) => {
+  const slotCheck = (side: AffixSide | undefined, what: string, targetItem: CraftItemState = item) => {
     const sides: AffixSide[] = side ? [side] : ["prefix", "suffix"];
-    const free = sides.map((s) => freeSlots(item, s));
+    const free = sides.map((s) => freeSlots(targetItem, s));
     const maxFree = Math.max(...free.map((f) => f[1]));
     const minFree = Math.max(...free.map((f) => f[0]));
     if (maxFree <= 0) {
       const msg = `${what} needs an open ${side ?? "affix"} slot; none is open.`;
-      if (item.uncertain) warn(`${msg} (earlier random removal may have freed one)`);
+      if (targetItem.uncertain) warn(`${msg} (earlier random removal may have freed one)`);
       else block(msg);
     } else if (minFree <= 0) warn(`Open ${side ?? "affix"} slot depends on mods whose side is unknown; paste Ctrl+Alt+C to confirm.`, "info");
   };
@@ -357,33 +468,83 @@ export function validateCraftStep(
     addMod(step.target ?? "(random mod)", side ?? "unknown");
     out.deterministic = false;
   } else if (k === "orb:annul") {
-    const o = omens.find((x) => x?.kind === "annul");
-    removeRandom(o?.side, o ? `${step.action}` : "Orb of Annulment");
+    const lightOmen = omens.find((x) => x?.kind === "light");
+    if (lightOmen) {
+      const desCands = item.mods.filter((m) => m.desecrated && !m.fractured);
+      if (!desCands.length) {
+        block("Omen of Light + Orb of Annulment requires a Desecrated modifier to remove; none is present.");
+      } else if (desCands.length === 1) {
+        const m = desCands[0]!;
+        next.mods = next.mods.filter((x) => x.text !== m.text);
+        out.deterministic = true;
+      } else {
+        out.deterministic = false;
+        next.uncertain = true;
+        warn(`Omen of Light + Orb of Annulment removes a random Desecrated modifier (${desCands.length} candidates).`, "info");
+      }
+    } else {
+      const o = omens.find((x) => x?.kind === "annul");
+      removeRandom(o?.side, o ? `${step.action}` : "Orb of Annulment");
+    }
   } else if (k === "orb:chaos") {
     const w = omens.find((x) => x?.kind === "whittling");
-    const cands = candidates(item).filter((m) => m.modLevel != null).sort((a, b) => a.modLevel! - b.modLevel!);
-    if (w && cands.length && cands.length === candidates(item).length && cands[0]!.modLevel !== cands[1]?.modLevel) {
+    const e = omens.find((x) => x?.kind === "erasure");
+    const side = e?.side;
+    const allSideCands = candidates(item, side);
+    const cands = allSideCands.filter((m) => m.modLevel != null).sort((a, b) => a.modLevel! - b.modLevel!);
+    if (w && cands.length && cands.length === allSideCands.length && cands[0]!.modLevel !== cands[1]?.modLevel) {
       const m = cands[0]!;
       next.mods = next.mods.filter((x) => x.text !== m.text);
       if (m.keep) warn(`Omen of Whittling removes the lowest-level modifier '${m.text}', which is a keeper (100%).`, "high");
       addMod(step.target ?? "(random mod)", "unknown");
     } else {
-      removeRandom(undefined, "Chaos Orb");
+      removeRandom(side, e ? step.action : "Chaos Orb");
       addMod(step.target ?? "(random mod)", "unknown");
     }
     out.deterministic = false;
+  } else if (k === "orb:fracture") {
+    if (item.mods.some((m) => m.fractured)) {
+      block("Item already has a Fractured modifier; Fracturing Orb cannot be used again.");
+    } else {
+      const fracturable = item.mods.filter((m) => !m.desecrated && !m.fractured);
+      if (fracturable.length < 4) {
+        block(`Fracturing Orb requires at least 4 non-Desecrated modifiers (item has ${fracturable.length}).`);
+      } else {
+        out.deterministic = false;
+        next.uncertain = true;
+        warn(`Fracturing Orb locks 1 random modifier out of ${fracturable.length} fracturable modifiers (${pct(1 / fracturable.length)} per mod).`, "info");
+      }
+    }
+  } else if (k === "desecrate") {
+    if (item.mods.some((m) => m.desecrated)) {
+      block("Item already has a Desecrated modifier; remove it with Omen of Light + Orb of Annulment first.");
+    } else {
+      const nec = omens.find((x) => x?.kind === "necromancy");
+      slotCheck(nec?.side, step.action);
+      addMod(step.target ?? "(desecrated mod)", nec?.side ?? "unknown", { desecrated: true });
+      out.deterministic = false;
+    }
+  } else if (k === "bloodvial") {
+    removeRandom("suffix", bloodvial?.name ?? step.action);
+    if (!isBlocked()) {
+      addMod(step.target ?? "(bloodvial suffix)", "suffix");
+      out.deterministic = false;
+    }
   } else if (k === "essence:magic_to_rare") {
     if (essence?.tier === "perfect") warn("Perfect Essences replace a mod and need a Rare item.");
     next.rarity = "rare";
-    slotCheck(eRule && eRule.side !== "both" ? eRule.side : undefined, essence!.name);
+    slotCheck(eRule && eRule.side !== "both" ? eRule.side : undefined, essence!.name, next);
     addMod(eRule?.modText ?? "(essence mod)", eRule && eRule.side !== "both" ? eRule.side : "unknown", { essence: true });
-  } else if (k === "essence:rare_replace") {
+  } else if (k === "essence:rare_replace" || k === "essence:rare_replace_fractured") {
     const o = omens.find((x) => x?.kind === "crystallisation");
     removeRandom(o?.side, `${essence!.name}${o ? ` + ${o.name}` : ""}`);
     if (!isBlocked()) {
       const es = eRule && eRule.side !== "both" ? eRule.side : "unknown";
       if (o?.side && es !== "unknown" && es !== o.side) warn(`${o.name} removes a ${o.side} but the essence adds a ${es}; the ${es} side needs a free slot (unverified).`);
-      addMod(eRule?.modText ?? "(essence mod)", es, { essence: true });
+      addMod(eRule?.modText ?? "(essence mod)", es, {
+        essence: true,
+        ...(k === "essence:rare_replace_fractured" ? { fractured: true } : {}),
+      });
     }
   } else if (k.startsWith("forgemark:")) {
     out.deterministic = false;

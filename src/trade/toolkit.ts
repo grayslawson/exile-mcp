@@ -1,6 +1,7 @@
 import { adviseMidCraft } from "../crafting/midcraft.js";
 import { computeCraftOdds, matchesTargetMod } from "../crafting/odds.js";
 import { computeIlvlSweetspot } from "../crafting/sweetspot.js";
+import { extractItemHeaderMetrics } from "../economy/pricing.js";
 import {
   findMatchingBloodvials,
   findMatchingForgemarks,
@@ -10,6 +11,7 @@ import { auditPobBuild } from "../pob/audit.js";
 import { parsePobBuild, pickStat, type ParsedPobBuild, type PobItemSlot } from "../pob/parser.js";
 import { solveBuildSpirit } from "../pob/spirit.js";
 import type { ModPoolSpec } from "../types.js";
+import { candidateStats } from "./upgradeSearch.js";
 import {
   searchTrade2,
   type Trade2SearchItem,
@@ -1143,16 +1145,17 @@ function resolvePobSlotForLookup(slot: string): string {
 
 export function extractSlotItemMetrics(item: PobItemSlot | undefined): SlotItemMetrics | null {
   if (!item) return null;
+  const header = extractItemHeaderMetrics(item.raw);
   const metrics: SlotItemMetrics = {
     es: 0,
     evasion: 0,
     armour: 0,
-    spirit: 0,
-    dps: 0,
-    pdps: 0,
+    spirit: header.spirit ?? 0,
+    dps: header.dps ?? 0,
+    pdps: header.pdps ?? 0,
     quality: item.quality ?? 0,
     block: 0,
-    charmSlots: 0,
+    charmSlots: header.charmSlots ?? 0,
     moveSpeed: 0,
     fireRes: 0,
     coldRes: 0,
@@ -1162,10 +1165,6 @@ export function extractSlotItemMetrics(item: PobItemSlot | undefined): SlotItemM
     dex: 0,
     int: 0,
   };
-
-  let physAvg = 0;
-  let eleAvg = 0;
-  let aps = 0;
 
   for (const rawLine of item.raw.split(/\r?\n/)) {
     const line = rawLine.trim();
@@ -1177,53 +1176,48 @@ export function extractSlotItemMetrics(item: PobItemSlot | undefined): SlotItemM
     if (evM) metrics.evasion = Number(evM[1]);
     const arM = line.match(/^Armour:\s*(\d+)/i);
     if (arM) metrics.armour = Number(arM[1]);
-    const spM = line.match(/^Spirit:\s*(\d+)/i);
-    if (spM) metrics.spirit = Number(spM[1]);
     const blkM = line.match(/^Block Chance:\s*(\d+(?:\.\d+)?)%?/i);
     if (blkM) metrics.block = Number(blkM[1]);
-    const charmM = line.match(/^Charm Slots:\s*(\d+)/i);
-    if (charmM) metrics.charmSlots = Math.max(metrics.charmSlots, Number(charmM[1]));
-    const physM = line.match(/^Physical Dmg:\s*(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)/i);
-    if (physM) physAvg = (Number(physM[1]) + Number(physM[2])) / 2;
-    const eleM = line.match(/^Elemental Dmg:\s*(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)/i);
-    if (eleM) eleAvg = (Number(eleM[1]) + Number(eleM[2])) / 2;
-    const apsM = line.match(/^Attacks per Second:\s*(\d+(?:\.\d+)?)/i);
-    if (apsM) aps = Number(apsM[1]);
-  }
-
-  if (aps > 0) {
-    metrics.pdps = Math.round(physAvg * aps * 10) / 10;
-    metrics.dps = Math.round((physAvg + eleAvg) * aps * 10) / 10;
   }
 
   const allMods = [...(item.implicits ?? []), ...(item.explicits ?? [])];
+  let modSpirit = 0;
   for (const mod of allMods) {
     const numM = mod.match(/-?\d+(?:\.\d+)?/);
     const val = numM ? Number(numM[0]) : 0;
     if (!Number.isFinite(val)) continue;
-    if (/to all Elemental Resistances/i.test(mod)) {
-      metrics.fireRes += val;
-      metrics.coldRes += val;
-      metrics.lightningRes += val;
-    } else if (/to Fire Resistance/i.test(mod)) metrics.fireRes += val;
-    else if (/to Cold Resistance/i.test(mod)) metrics.coldRes += val;
-    else if (/to Lightning Resistance/i.test(mod)) metrics.lightningRes += val;
-    else if (/to Chaos Resistance/i.test(mod)) metrics.chaosRes += val;
+    const resMatch = mod.match(/to\s+(.+?)\s+Resistances?\b/i);
+    if (resMatch) {
+      const what = resMatch[1]!.toLowerCase();
+      if (/\ball elemental\b/.test(what)) {
+        metrics.fireRes += val;
+        metrics.coldRes += val;
+        metrics.lightningRes += val;
+      } else {
+        if (/\bfire\b/.test(what)) metrics.fireRes += val;
+        if (/\bcold\b/.test(what)) metrics.coldRes += val;
+        if (/\blightning\b/.test(what)) metrics.lightningRes += val;
+        if (/\bchaos\b/.test(what)) metrics.chaosRes += val;
+      }
+    }
 
     if (/to all Attributes/i.test(mod)) {
       metrics.str += val;
       metrics.dex += val;
       metrics.int += val;
-    } else if (/to Strength/i.test(mod)) metrics.str += val;
-    else if (/to Dexterity/i.test(mod)) metrics.dex += val;
-    else if (/to Intelligence/i.test(mod)) metrics.int += val;
+    } else if (/\bto\b/i.test(mod) && /\b(?:Strength|Dexterity|Intelligence)\b/i.test(mod)) {
+      if (/\bstrength\b/i.test(mod)) metrics.str += val;
+      if (/\bdexterity\b/i.test(mod)) metrics.dex += val;
+      if (/\bintelligence\b/i.test(mod)) metrics.int += val;
+    }
 
-    if (/to Spirit/i.test(mod)) metrics.spirit = Math.max(metrics.spirit, val);
-    if (/Has\s+(\d+)\s+Charm\s+Slot|\+(\d+)\s+Charm\s+Slot/i.test(mod)) {
+    if (/to Spirit/i.test(mod)) modSpirit += val;
+    if (/Has\s+(\d+)\s+Charm\s+Slot|\+(\d+)\s+(?:to\s+)?Charm\s+Slot/i.test(mod)) {
       metrics.charmSlots = Math.max(metrics.charmSlots, val);
     }
     if (/increased Movement Speed/i.test(mod)) metrics.moveSpeed += val;
   }
+  metrics.spirit = Math.max(metrics.spirit, modSpirit);
 
   return metrics;
 }
@@ -1521,7 +1515,12 @@ export async function findPobUpgrades(
       addWeight("explicit.stat_2886964002", 1.8); // #% more Spell Damage
       addWeight("explicit.stat_2891184298", 3.0);
       addWeight("explicit.stat_737908626", 1.2);
-      if (category === "weapon.sceptre") addWeight("explicit.stat_3984865854", 1.5);
+      if (category === "weapon.sceptre") {
+        addWeight("explicit.stat_3984865854", 1.5);
+        if (deficits.spirit > 0) {
+          minSpirit = Math.max(minSpirit ?? 0, deficits.spirit);
+        }
+      }
     }
   } else if (category === "armour.focus") {
     if (preserveBaseline && cur && cur.es >= 80) minEs = Math.round(cur.es * 0.9);
@@ -1556,26 +1555,77 @@ export async function findPobUpgrades(
   }
 
   const isWeaponSlot = category.startsWith("weapon.") || category === "armour.quiver" || category === "jewel";
+  const hardRes = { fire: 0, cold: 0, lightning: 0, chaos: 0 };
+  const hardAttrs = { str: 0, dex: 0, int: 0 };
+  const hardSpirit = deficits.spirit > 0 ? deficits.spirit : 0;
+
   if (includeResists && !isWeaponSlot) {
     const resMult = kalandraMirrored ? 2.0 : 1.0;
-    if (deficits.fireRes > 0) addWeight("explicit.stat_3372524247", 1.3 * resMult);
-    else addWeight("explicit.stat_3372524247", 0.8 * resMult);
-    if (deficits.coldRes > 0) addWeight("explicit.stat_4220027924", 1.3 * resMult);
-    else addWeight("explicit.stat_4220027924", 0.8 * resMult);
-    if (deficits.lightningRes > 0) addWeight("explicit.stat_1671376347", 1.3 * resMult);
-    else addWeight("explicit.stat_1671376347", 0.8 * resMult);
+    if (deficits.fireRes > 0) {
+      addWeight("explicit.stat_3372524247", 1.3 * resMult);
+      if ((cur?.fireRes ?? 0) > 0 || deficits.fireRes <= 45) {
+        hardRes.fire = cur && cur.fireRes > 0 ? Math.min(deficits.fireRes, cur.fireRes) : deficits.fireRes;
+        andStats.push({ id: "pseudo.pseudo_total_fire_resistance", min: hardRes.fire });
+      }
+    } else {
+      addWeight("explicit.stat_3372524247", 0.8 * resMult);
+    }
+    if (deficits.coldRes > 0) {
+      addWeight("explicit.stat_4220027924", 1.3 * resMult);
+      if ((cur?.coldRes ?? 0) > 0 || deficits.coldRes <= 45) {
+        hardRes.cold = cur && cur.coldRes > 0 ? Math.min(deficits.coldRes, cur.coldRes) : deficits.coldRes;
+        andStats.push({ id: "pseudo.pseudo_total_cold_resistance", min: hardRes.cold });
+      }
+    } else {
+      addWeight("explicit.stat_4220027924", 0.8 * resMult);
+    }
+    if (deficits.lightningRes > 0) {
+      addWeight("explicit.stat_1671376347", 1.3 * resMult);
+      if ((cur?.lightningRes ?? 0) > 0 || deficits.lightningRes <= 45) {
+        hardRes.lightning =
+          cur && cur.lightningRes > 0 ? Math.min(deficits.lightningRes, cur.lightningRes) : deficits.lightningRes;
+        andStats.push({ id: "pseudo.pseudo_total_lightning_resistance", min: hardRes.lightning });
+      }
+    } else {
+      addWeight("explicit.stat_1671376347", 0.8 * resMult);
+    }
     if (!isCI) {
       addWeight("explicit.stat_2923486259", (deficits.chaosRes > 0 ? 2.2 : 1.5) * resMult);
+      if (deficits.chaosRes > 0 && cur && cur.chaosRes > 0) {
+        hardRes.chaos = Math.min(deficits.chaosRes, cur.chaosRes);
+        andStats.push({ id: "pseudo.pseudo_total_chaos_resistance", min: hardRes.chaos });
+      }
     }
     addWeight("explicit.stat_2901986750", 3.0 * resMult);
   }
 
   if (includeAttrs && !category.startsWith("weapon.") && category !== "jewel") {
-    if (deficits.str > 0) addWeight("explicit.stat_4080418644", 1.5);
-    if (deficits.dex > 0) addWeight("explicit.stat_3261801346", 1.5);
-    if (deficits.int > 0) addWeight("explicit.stat_328541901", 1.5);
+    if (deficits.str > 0) {
+      addWeight("explicit.stat_4080418644", 1.5);
+      hardAttrs.str = deficits.str;
+      andStats.push({ id: "pseudo.pseudo_total_strength", min: deficits.str });
+    }
+    if (deficits.dex > 0) {
+      addWeight("explicit.stat_3261801346", 1.5);
+      hardAttrs.dex = deficits.dex;
+      andStats.push({ id: "pseudo.pseudo_total_dexterity", min: deficits.dex });
+    }
+    if (deficits.int > 0) {
+      addWeight("explicit.stat_328541901", 1.5);
+      hardAttrs.int = deficits.int;
+      andStats.push({ id: "pseudo.pseudo_total_intelligence", min: deficits.int });
+    }
     if (deficits.str > 0 || deficits.dex > 0 || deficits.int > 0) {
       addWeight("explicit.stat_1379411836", 2.5);
+    }
+  }
+
+  // Enforce spirit deficit across all slots (equipment min_spirit for chest/sceptre, hard explicit stat for amulets/others)
+  if (hardSpirit > 0) {
+    if (category === "armour.chest" || category === "weapon.sceptre") {
+      minSpirit = Math.max(minSpirit ?? 0, hardSpirit);
+    } else {
+      andStats.push({ id: "explicit.stat_3981240776", min: hardSpirit });
     }
   }
 
@@ -1653,11 +1703,36 @@ export async function findPobUpgrades(
   }
 
   const res = await searchTrade2({ ...searchParams, limit: params.limit, spread_sample: params.spread_sample }, opts);
-  // Server-side filters are a prefilter; re-check each listing's base against the defence profile and attributes.
+  // Server-side filters are a prefilter; re-check each listing's base, resists, attributes, and spirit against deficits.
   const kept: Trade2SearchItem[] = [];
   const dropped: string[] = [];
   for (const item of res.items) {
     const reasons = baseSuitabilityReasons(item.baseType, defence.profile, attributeLimits);
+    const stats = candidateStats(item);
+    if (hardRes.fire > 0 && (stats.fire_res ?? 0) < hardRes.fire) {
+      reasons.push(`fire resist ${stats.fire_res ?? 0}% < required ${hardRes.fire}%`);
+    }
+    if (hardRes.cold > 0 && (stats.cold_res ?? 0) < hardRes.cold) {
+      reasons.push(`cold resist ${stats.cold_res ?? 0}% < required ${hardRes.cold}%`);
+    }
+    if (hardRes.lightning > 0 && (stats.light_res ?? 0) < hardRes.lightning) {
+      reasons.push(`lightning resist ${stats.light_res ?? 0}% < required ${hardRes.lightning}%`);
+    }
+    if (hardRes.chaos > 0 && (stats.chaos_res ?? 0) < hardRes.chaos) {
+      reasons.push(`chaos resist ${stats.chaos_res ?? 0}% < required ${hardRes.chaos}%`);
+    }
+    if (hardAttrs.str > 0 && (stats.str ?? 0) < hardAttrs.str) {
+      reasons.push(`STR ${stats.str ?? 0} < required ${hardAttrs.str}`);
+    }
+    if (hardAttrs.dex > 0 && (stats.dex ?? 0) < hardAttrs.dex) {
+      reasons.push(`DEX ${stats.dex ?? 0} < required ${hardAttrs.dex}`);
+    }
+    if (hardAttrs.int > 0 && (stats.int ?? 0) < hardAttrs.int) {
+      reasons.push(`INT ${stats.int ?? 0} < required ${hardAttrs.int}`);
+    }
+    if (hardSpirit > 0 && (stats.spirit ?? 0) < hardSpirit) {
+      reasons.push(`spirit ${stats.spirit ?? 0} < required ${hardSpirit}`);
+    }
     if (reasons.length) dropped.push(`${item.name || item.baseType}: ${reasons.join("; ")}`);
     else kept.push(item);
   }

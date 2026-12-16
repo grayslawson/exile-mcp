@@ -1,0 +1,1458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>exile-mcp — The Zero-Hallucination PoE 2 Copilot</title>
+  <meta name="description" content="Live Trade2 Comps, Rules-Validated PoE 2 1.0 Crafting &amp; Headless PoB2 Math for Claude Code, Cursor, T3 Code, Claude Desktop, and Codex CLI." />
+  <meta name="theme-color" content="#0b0d12" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-void: #0b0d12;
+      --bg-surface: #11151e;
+      --bg-surface-2: #161b27;
+      --bg-inset: #080a0f;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-gold: rgba(212, 168, 83, 0.34);
+      --border-ice: rgba(96, 165, 250, 0.34);
+      --gold: #d4a853;
+      --gold-bright: #e8c374;
+      --gold-dim: rgba(212, 168, 83, 0.14);
+      --ice: #60a5fa;
+      --ice-bright: #93c5fd;
+      --ice-dim: rgba(96, 165, 250, 0.13);
+      --emerald: #34d399;
+      --emerald-dim: rgba(52, 211, 153, 0.13);
+      --rose: #f87171;
+      --rose-dim: rgba(248, 113, 113, 0.13);
+      --text-main: #edf0f7;
+      --text-secondary: #b4bdd0;
+      --text-muted: #7f8aa3;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --shadow-card: 0 14px 40px rgba(0, 0, 0, 0.45);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg-void);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(900px 520px at 14% -8%, rgba(212, 168, 83, 0.11), transparent 62%),
+        radial-gradient(760px 460px at 88% 4%, rgba(96, 165, 250, 0.09), transparent 58%),
+        var(--bg-void);
+      line-height: 1.6;
+    }
+
+    a {
+      color: var(--ice-bright);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--gold);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Header */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      background: rgba(11, 13, 18, 0.82);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .header-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+      gap: 16px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text-main);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand:hover {
+      text-decoration: none;
+    }
+
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      display: grid;
+      place-items: center;
+      border-radius: 7px;
+      background: linear-gradient(145deg, rgba(212, 168, 83, 0.24), rgba(96, 165, 250, 0.12));
+      border: 1px solid var(--border-gold);
+      color: var(--gold-bright);
+    }
+
+    .brand-name {
+      font-family: var(--font-mono);
+      font-size: 0.98rem;
+      font-weight: 600;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      font-size: 0.9rem;
+    }
+
+    .nav-links a {
+      color: var(--text-secondary);
+      font-weight: 500;
+      transition: color 0.15s ease;
+    }
+
+    .nav-links a:hover {
+      color: var(--text-main);
+      text-decoration: none;
+    }
+
+    .nav-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 13px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-main) !important;
+      font-size: 0.85rem;
+      font-weight: 600;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .nav-cta:hover {
+      border-color: var(--border-gold);
+      background: var(--bg-surface-2);
+    }
+
+    /* Hero */
+    .hero {
+      padding: 64px 0 56px;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      gap: 40px;
+      align-items: center;
+    }
+
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 22px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+    }
+
+    .badge-gold {
+      border-color: var(--border-gold);
+      background: var(--gold-dim);
+      color: var(--gold-bright);
+    }
+
+    .badge-ice {
+      border-color: var(--border-ice);
+      background: var(--ice-dim);
+      color: var(--ice-bright);
+    }
+
+    .badge-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .hero h1 {
+      margin: 0 0 18px;
+      font-size: clamp(2.1rem, 4.1vw, 3.25rem);
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: -0.035em;
+      color: var(--text-main);
+    }
+
+    .hero h1 .accent-gold {
+      color: var(--gold-bright);
+    }
+
+    .hero-sub {
+      margin: 0 0 28px;
+      font-size: 1.08rem;
+      color: var(--text-secondary);
+      max-width: 56ch;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 30px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 20px;
+      border-radius: var(--radius-sm);
+      font-size: 0.94rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.14s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .btn:hover {
+      text-decoration: none;
+    }
+
+    .btn-primary {
+      background: linear-gradient(180deg, #dfb562 0%, #c4953f 100%);
+      color: #0b0d12;
+      box-shadow: 0 8px 24px rgba(212, 168, 83, 0.24);
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(180deg, #e8c374 0%, #d4a853 100%);
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      background: var(--bg-surface);
+      border-color: var(--border-subtle);
+      color: var(--text-main);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--border-ice);
+      background: var(--bg-surface-2);
+    }
+
+    .trust-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px 24px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border-subtle);
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+
+    .trust-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .trust-item strong {
+      color: var(--text-main);
+      font-weight: 600;
+    }
+
+    /* Signature Hero Artifact: PoE 2 Rare Item + Live Verdict */
+    .item-card {
+      background: linear-gradient(180deg, #131823 0%, #0d1017 100%);
+      border: 1px solid var(--border-gold);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card), 0 0 0 1px rgba(212, 168, 83, 0.08) inset;
+      overflow: hidden;
+    }
+
+    .item-header {
+      padding: 14px 18px;
+      text-align: center;
+      background: linear-gradient(180deg, rgba(212, 168, 83, 0.22) 0%, rgba(212, 168, 83, 0.06) 100%);
+      border-bottom: 1px solid rgba(212, 168, 83, 0.3);
+    }
+
+    .item-rarity {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: var(--gold);
+      margin-bottom: 2px;
+    }
+
+    .item-name {
+      font-size: 1.08rem;
+      font-weight: 700;
+      color: var(--gold-bright);
+      letter-spacing: 0.01em;
+    }
+
+    .item-base {
+      font-size: 0.86rem;
+      color: #d8c290;
+    }
+
+    .item-body {
+      padding: 16px 18px;
+      font-family: var(--font-mono);
+      font-size: 0.79rem;
+    }
+
+    .item-stats {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-bottom: 12px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+    }
+
+    .stat-ice {
+      color: var(--ice-bright);
+      font-weight: 600;
+    }
+
+    .item-mods {
+      list-style: none;
+      margin: 0 0 14px;
+      padding: 0;
+      display: grid;
+      gap: 5px;
+      color: #9dc2ff;
+    }
+
+    .item-verdict {
+      background: var(--bg-inset);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+    }
+
+    .verdict-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+
+    .verdict-tool {
+      font-size: 0.73rem;
+      color: var(--text-muted);
+    }
+
+    .verdict-price {
+      font-size: 1.02rem;
+      font-weight: 700;
+      color: var(--gold-bright);
+    }
+
+    .verdict-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .mini-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 0.7rem;
+      font-family: var(--font-mono);
+    }
+
+    .mini-pill-green {
+      background: var(--emerald-dim);
+      color: var(--emerald);
+      border: 1px solid rgba(52, 211, 153, 0.28);
+    }
+
+    .mini-pill-ice {
+      background: var(--ice-dim);
+      color: var(--ice-bright);
+      border: 1px solid rgba(96, 165, 250, 0.28);
+    }
+
+    .mini-pill-gold {
+      background: var(--gold-dim);
+      color: var(--gold-bright);
+      border: 1px solid rgba(212, 168, 83, 0.28);
+    }
+
+    /* Sections */
+    .section {
+      padding: 56px 0;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .section-head {
+      max-width: 68ch;
+      margin-bottom: 28px;
+    }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--gold);
+      margin-bottom: 8px;
+    }
+
+    .section h2 {
+      margin: 0 0 10px;
+      font-size: clamp(1.5rem, 2.8vw, 2.05rem);
+      font-weight: 750;
+      letter-spacing: -0.025em;
+      line-height: 1.18;
+    }
+
+    .section-desc {
+      margin: 0;
+      color: var(--text-secondary);
+      font-size: 0.98rem;
+    }
+
+    /* Install Tabs */
+    .install-shell {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+    }
+
+    .install-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 12px 16px;
+      background: rgba(8, 10, 15, 0.6);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .tab-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .tab-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 0.86rem;
+      font-weight: 600;
+      padding: 7px 13px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .tab-btn:hover {
+      color: var(--text-main);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .tab-btn[aria-selected="true"] {
+      background: var(--gold-dim);
+      border-color: var(--border-gold);
+      color: var(--gold-bright);
+    }
+
+    .toggle-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .toggle-wrap input {
+      accent-color: var(--gold);
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+
+    .toggle-wrap code {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--ice-bright);
+    }
+
+    .install-panel {
+      padding: 20px;
+    }
+
+    .install-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .install-hint {
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+    }
+
+    .install-hint code {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--gold-bright);
+      background: rgba(212, 168, 83, 0.1);
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    .copy-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface-2);
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+    }
+
+    .copy-btn:hover {
+      border-color: var(--border-gold);
+      color: var(--gold-bright);
+    }
+
+    .copy-btn[data-copied="true"] {
+      border-color: rgba(52, 211, 153, 0.5);
+      background: var(--emerald-dim);
+      color: var(--emerald);
+    }
+
+    .code-block {
+      margin: 0;
+      padding: 16px 18px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      font-family: var(--font-mono);
+      font-size: 0.83rem;
+      line-height: 1.62;
+      color: #dce4f5;
+      overflow-x: auto;
+    }
+
+    .install-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 14px 20px;
+      background: rgba(8, 10, 15, 0.5);
+      border-top: 1px solid var(--border-subtle);
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .install-foot code {
+      font-family: var(--font-mono);
+      color: var(--text-secondary);
+      font-size: 0.79rem;
+    }
+
+    /* Proof Cards */
+    .proof-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .proof-card {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      box-shadow: var(--shadow-card);
+      transition: border-color 0.18s ease, transform 0.18s ease;
+    }
+
+    .proof-card:hover {
+      border-color: var(--border-gold);
+      transform: translateY(-2px);
+    }
+
+    .proof-head {
+      padding: 18px 20px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .proof-tag-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .tool-chip {
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 5px;
+      background: var(--ice-dim);
+      color: var(--ice-bright);
+      border: 1px solid rgba(96, 165, 250, 0.25);
+    }
+
+    .tool-chip-gold {
+      background: var(--gold-dim);
+      color: var(--gold-bright);
+      border-color: rgba(212, 168, 83, 0.28);
+    }
+
+    .proof-card h3 {
+      margin: 0 0 6px;
+      font-size: 1.08rem;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+
+    .proof-card p {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+    }
+
+    .proof-output {
+      flex: 1;
+      padding: 16px 20px 20px;
+      background: var(--bg-inset);
+      font-family: var(--font-mono);
+      font-size: 0.77rem;
+      line-height: 1.55;
+      color: #d4dcf0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .kv-list {
+      display: grid;
+      gap: 7px;
+    }
+
+    .kv-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 6px;
+      border-bottom: 1px dashed rgba(255, 255, 255, 0.07);
+    }
+
+    .kv-row:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .kv-k {
+      color: var(--text-muted);
+    }
+
+    .kv-v {
+      color: var(--text-main);
+      text-align: right;
+      font-weight: 500;
+    }
+
+    .kv-v.gold { color: var(--gold-bright); }
+    .kv-v.ice { color: var(--ice-bright); }
+    .kv-v.green { color: var(--emerald); }
+    .kv-v.rose { color: var(--rose); }
+
+    .proof-note {
+      margin-top: auto;
+      padding: 9px 11px;
+      border-radius: var(--radius-sm);
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-subtle);
+      font-size: 0.74rem;
+      color: var(--text-secondary);
+    }
+
+    .proof-note strong {
+      color: var(--text-main);
+    }
+
+    /* Privacy & Footer */
+    .privacy-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .privacy-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 22px 24px;
+    }
+
+    .privacy-card h3 {
+      margin: 0 0 8px;
+      font-size: 1.04rem;
+      font-weight: 700;
+    }
+
+    .privacy-card p {
+      margin: 0 0 14px;
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+    }
+
+    .check-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 7px;
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+    }
+
+    .check-list li::before {
+      content: "✓ ";
+      color: var(--emerald);
+      font-weight: 700;
+      margin-right: 4px;
+    }
+
+    .cli-mini {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      margin-top: 10px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: #dce4f5;
+      overflow-x: auto;
+    }
+
+    .site-footer {
+      border-top: 1px solid var(--border-subtle);
+      padding: 32px 0 44px;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+
+    .footer-inner {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px 32px;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+    }
+
+    .footer-links a {
+      color: var(--text-secondary);
+    }
+
+    .footer-links a:hover {
+      color: var(--gold-bright);
+    }
+
+    @media (max-width: 960px) {
+      .hero-grid {
+        grid-template-columns: 1fr;
+        gap: 28px;
+      }
+      .proof-grid {
+        grid-template-columns: 1fr;
+      }
+      .privacy-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .container {
+        padding: 0 16px;
+      }
+      .hero {
+        padding: 40px 0 36px;
+      }
+      .section {
+        padding: 40px 0;
+      }
+      .nav-links a:not(.nav-cta) {
+        display: none;
+      }
+      .install-panel {
+        padding: 14px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+      .btn, .proof-card, .tab-btn, .copy-btn {
+        transition: none;
+      }
+      .btn-primary:hover, .proof-card:hover {
+        transform: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="exile-mcp home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"></polygon>
+            <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+        </span>
+        <span class="brand-name">exile-mcp</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#install">Install</a>
+        <a href="#proofs">Proofs</a>
+        <a href="#privacy">Privacy</a>
+        <a class="nav-cta" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 0C5.37 0 0 5.37 0 12c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58v-2.03c-3.34.73-4.04-1.61-4.04-1.61-.55-1.38-1.33-1.75-1.33-1.75-1.09-.74.08-.73.08-.73 1.2.08 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.49.99.11-.78.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6.01 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.24 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.81 5.63-5.48 5.92.43.37.81 1.1.81 2.22v3.29c0 .32.22.7.83.58C20.57 21.8 24 17.3 24 12c0-6.63-5.37-12-12-12z"/>
+          </svg>
+          GitHub
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="badge-row">
+            <span class="badge badge-gold"><span class="badge-dot" aria-hidden="true"></span>PoE 2 1.0 Conquerors of Wraeclast</span>
+            <span class="badge badge-ice">49+ MCP Tools</span>
+            <span class="badge">MIT / Open Source</span>
+          </div>
+          <h1>The Zero-Hallucination <span class="accent-gold">PoE 2 Copilot</span></h1>
+          <p class="hero-sub">
+            Live Trade2 Comps, Rules-Validated 1.0 Crafting &amp; Headless PoB2 Math — wired directly into Claude Code, Cursor, T3 Code, Claude Desktop, and Codex CLI with zero runtime dependencies.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#install">
+              Install in 10 Seconds
+              <span aria-hidden="true">&rarr;</span>
+            </a>
+            <a class="btn btn-secondary" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
+              View on GitHub
+            </a>
+          </div>
+          <div class="trust-strip">
+            <span class="trust-item"><strong>0</strong> runtime npm deps</span>
+            <span class="trust-item"><strong>100%</strong> GGG ToS-safe</span>
+            <span class="trust-item"><strong>Node &ge;24</strong> stdio &amp; HTTP MCP</span>
+          </div>
+        </div>
+
+        <!-- Signature Element: Authentic PoE 2 Rare Item Tooltip + Live Verdict -->
+        <aside class="item-card" aria-label="Sample PoE 2 rare item appraisal">
+          <div class="item-header">
+            <div class="item-rarity">Rare Helmet &middot; Item Level 82</div>
+            <div class="item-name">Tempest Veil</div>
+            <div class="item-base">Kamasan Tiara</div>
+          </div>
+          <div class="item-body">
+            <div class="item-stats">
+              <span>Energy Shield: <span class="stat-ice">448</span> (20% Q)</span>
+              <span>Sockets: <span class="stat-ice">2</span></span>
+            </div>
+            <ul class="item-mods">
+              <li>+112 to maximum Energy Shield</li>
+              <li>94% increased Energy Shield</li>
+              <li>+36% to Lightning Resistance</li>
+              <li>+31% to Cold Resistance</li>
+              <li>+24 to Intelligence</li>
+            </ul>
+            <div class="item-verdict">
+              <div class="verdict-top">
+                <span class="verdict-tool">poe2_price_item &middot; live_trade_comps</span>
+                <span class="verdict-price">5.5 div</span>
+              </div>
+              <div class="verdict-pills">
+                <span class="mini-pill mini-pill-green">Dilution Guard OK</span>
+                <span class="mini-pill mini-pill-ice">IQR 4.8&ndash;6.2 div</span>
+                <span class="mini-pill mini-pill-gold">Direct Trade2 URL</span>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Tabbed Install Section -->
+    <section id="install" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow">One-Click Setup</div>
+          <h2>Drop into any MCP client in seconds</h2>
+          <p class="section-desc">
+            Runs locally via <code style="font-family: var(--font-mono); color: var(--gold-bright);">npx -y exile-mcp</code> on Node 24/26 LTS. No API keys required; add your optional <code style="font-family: var(--font-mono); color: var(--ice-bright);">EXILE_MCP_POESESSID</code> only if you want signed-in Trade2 weighted searches.
+          </p>
+        </div>
+
+        <div class="install-shell">
+          <div class="install-bar">
+            <div class="tab-list" role="tablist" aria-label="MCP client install snippets">
+              <button class="tab-btn" type="button" role="tab" id="tab-claude-code" aria-selected="true" aria-controls="install-panel" data-client="claude-code">Claude Code</button>
+              <button class="tab-btn" type="button" role="tab" id="tab-cursor" aria-selected="false" aria-controls="install-panel" data-client="cursor">Cursor</button>
+              <button class="tab-btn" type="button" role="tab" id="tab-t3-code" aria-selected="false" aria-controls="install-panel" data-client="t3-code">T3 Code</button>
+              <button class="tab-btn" type="button" role="tab" id="tab-claude-desktop" aria-selected="false" aria-controls="install-panel" data-client="claude-desktop">Claude Desktop</button>
+              <button class="tab-btn" type="button" role="tab" id="tab-codex-cli" aria-selected="false" aria-controls="install-panel" data-client="codex-cli">Codex CLI</button>
+            </div>
+
+            <label class="toggle-wrap">
+              <input type="checkbox" id="toggle-poesessid" />
+              <span>Include <code>EXILE_MCP_POESESSID</code></span>
+            </label>
+          </div>
+
+          <div class="install-panel" id="install-panel" role="tabpanel" aria-labelledby="tab-claude-code">
+            <div class="install-meta">
+              <div class="install-hint" id="install-hint">
+                Project MCP config + skills + anti-hallucination rules via <code>.mcp.json</code>
+              </div>
+              <button class="copy-btn" type="button" id="copy-snippet-btn" aria-live="polite">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                </svg>
+                <span class="copy-label">Copy</span>
+              </button>
+            </div>
+            <pre class="code-block"><code id="install-code"></code></pre>
+          </div>
+
+          <div class="install-foot">
+            <span>Verify offline math &amp; tool wiring: <code>npx -y exile-mcp doctor &amp;&amp; npx -y exile-mcp eval</code></span>
+            <a href="https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md" target="_blank" rel="noopener noreferrer">Full 14-client guide &rarr;</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 Concrete Proof-of-Value Demos -->
+    <section id="proofs" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow">Verified Proofs &mdash; Not Vibes</div>
+          <h2>Real structured outputs your agent can act on</h2>
+          <p class="section-desc">
+            Every response carries explicit provenance (<code style="font-family: var(--font-mono); color: var(--ice-bright);">live_trade_comps</code>, <code style="font-family: var(--font-mono); color: var(--emerald);">verifiedByRulesEngine</code>, or headless PoB2 LuaJIT delta) so your AI never invents PoE 1 mechanics or bogus DPS numbers.
+          </p>
+        </div>
+
+        <div class="proof-grid">
+          <!-- Proof 1: Live Trade2 Comp Pricing -->
+          <article class="proof-card">
+            <div class="proof-head">
+              <div class="proof-tag-row">
+                <span class="tool-chip tool-chip-gold">poe2_price_item</span>
+                <span class="mini-pill mini-pill-green">live_trade_comps</span>
+              </div>
+              <h3>Live Trade2 Comp Pricing</h3>
+              <p>Progressive comp search with dilution guards, outlier stripping, and direct Trade2 links.</p>
+            </div>
+            <div class="proof-output">
+              <div class="kv-list">
+                <div class="kv-row">
+                  <span class="kv-k">item</span>
+                  <span class="kv-v gold">Tempest Veil (448 ES Tiara)</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-k">median_price</span>
+                  <span class="kv-v gold">5.5 div (660 ex)</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-k">iqr_band</span>
+                  <span class="kv-v">4.8 div &ndash; 6.2 div</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-k">comps_used</span>
+                  <span class="kv-v green">9 live (2 outliers trimmed)</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-k">dilution_guard</span>
+                  <span class="kv-v green">passed (min 410 ES floor)</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-k">trade2_url</span>
+                  <span class="kv-v ice">pathofexile.com/trade2/search/poe2/...</span>
+                </div>
+              </div>
+              <div class="proof-note">
+                <strong>Zero-comp safety:</strong> Falls back to calibrated heuristic only when live comps are insufficient, explicitly flagged as low confidence.
+              </div>
+            </div>
+          </article>
+
+          <!-- Proof 2: Rules-Validated 1.0 Crafting -->
+          <article class="proof-card">
+            <div class="proof-head">
+              <div class="proof-tag-row">
+                <span class="tool-chip">poe2_craft_plan</span>
+                <span class="mini-pill mini-pill-green">verifiedByRulesEngine</span>
+              </div>
+              <h3>Rules-Validated 1.0 Crafting</h3>
+              <p>Bellman SSP MDP plans with Well of Souls 3-choice unveiling and Omen keeper protection.</p>
+            </div>
+            <div class="proof-output">
+              <div class="kv-list">
+                <div class="kv-row">
+                  <span class="kv-k">expected_cost</span>
+                  <span class="kv-v gold">109.4 ex (vs 3,459.5 ex naive)</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-k">quantiles</span>
+                  <span class="kv-v">p50 86 ex &middot; p80 154 ex</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-k">unveil_step</span>
+                  <span class="kv-v ice">Well of Souls (3-choice)</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-k">omen_lever</span>
+                  <span class="kv-v ice">Omen of Abyssal Echoes</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-k">recovery</span>
+                  <span class="kv-v green">Omen of Light + Annul (0% collateral)</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-k">blocked_trap</span>
+                  <span class="kv-v rose">Whittling blocked on +3 Skills</span>
+                </div>
+              </div>
+              <div class="proof-note">
+                <strong>1.0 rules enforced:</strong> 4-fracturable-mod rule, Spell Gem prefix flip, and community-estimated mod weights clearly labeled.
+              </div>
+            </div>
+          </article>
+
+          <!-- Proof 3: Headless PoB2 + poe.ninja Peer Diff -->
+          <article class="proof-card">
+            <div class="proof-head">
+              <div class="proof-tag-row">
+                <span class="tool-chip">poe2_whatif</span>
+                <span class="mini-pill mini-pill-ice">LuaJIT + poe.ninja</span>
+              </div>
+              <h3>Headless PoB2 &amp; Peer Diff</h3>
+              <p>Batched PoB2 simulations paired with jewel audits and cached <code style="font-family: var(--font-mono);">poe.ninja</code> ladder diffs.</p>
+            </div>
+            <div class="proof-output">
+              <div class="kv-list">
+                <div class="kv-row">
+                  <span class="kv-k">poe2_whatif</span>
+                  <span class="kv-v green">+14.8% Full DPS &middot; +412 ES</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-k">max_hit_delta</span>
+                  <span class="kv-v green">Phys +640 &middot; Chaos +520</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-k">poe2_jewel_recommend</span>
+                  <span class="kv-v gold">Flagged dead Life mod on CI</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-k">top_socket_swap</span>
+                  <span class="kv-v ice">Sapphire (+6.4% DPS / 1.8 div)</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-k">poe2_meta_snapshot</span>
+                  <span class="kv-v">Peer diff vs top-50 ladder</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-k">slot_gap</span>
+                  <span class="kv-v rose">Amulet anoint lags 78% of peers</span>
+                </div>
+              </div>
+              <div class="proof-note">
+                <strong>No engine, no guess:</strong> Without local LuaJIT PoB2, tools return explicit <code style="font-family: var(--font-mono);">pathing_only</code> rather than inventing DPS.
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Privacy-First Telemetry & Open Source -->
+    <section id="privacy" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow">Privacy-First &amp; Open Source</div>
+          <h2>Zero-PII opt-in telemetry &amp; community pricing calibration</h2>
+          <p class="section-desc">
+            Telemetry is <strong>strictly OFF by default</strong> (<code style="font-family: var(--font-mono);">DO_NOT_TRACK=1</code> always honored). Inspect the exact payload before opting in, or contribute anonymized rare sales to sharpen 1.0 pricing comps.
+          </p>
+        </div>
+
+        <div class="privacy-grid">
+          <div class="privacy-card">
+            <h3>What never leaves your machine</h3>
+            <p>Built for players who care about account safety and zero-bloat local tooling.</p>
+            <ul class="check-list">
+              <li>Never reads game memory, injects overlays, or automates inputs</li>
+              <li>Never logs or transmits <code>EXILE_MCP_POESESSID</code>, PoB codes, or account names</li>
+              <li>No IP addresses written to datasets, no local paths, no chat transcripts</li>
+              <li>MIT-licensed TypeScript with zero runtime npm dependencies</li>
+            </ul>
+          </div>
+
+          <div class="privacy-card">
+            <h3>Opt in or report a rare sale</h3>
+            <p>Help calibrate PoE 2 1.0 pricing fixtures with dry-run previews at every step.</p>
+            <div class="cli-mini">
+              <code>exile-mcp telemetry enable</code>
+              <button class="copy-btn" type="button" data-copy-text="exile-mcp telemetry enable">Copy</button>
+            </div>
+            <div class="cli-mini">
+              <code>exile-mcp report-sale --item @item.txt --sold "5.5 div" --dry-run</code>
+              <button class="copy-btn" type="button" data-copy-text='exile-mcp report-sale --item @item.txt --sold "5.5 div" --dry-run'>Copy</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong style="color: var(--text-main);">exile-mcp</strong> &middot; MIT License &middot; Independent open-source project, not affiliated with or endorsed by Grinding Gear Games.
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">Repository</a>
+        <a href="https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md" target="_blank" rel="noopener noreferrer">Benchmarks</a>
+        <a href="https://github.com/grayslawson/exile-mcp/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">Privacy</a>
+        <a href="https://github.com/grayslawson/exile-mcp/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const clients = {
+        "claude-code": {
+          hint: 'One-command project setup (writes <code>.mcp.json</code>, skills, commands &amp; rules):',
+          snippet: function (withSess) {
+            if (!withSess) {
+              return [
+                "# Auto-configure .mcp.json, skills, slash commands & 1.0 rules",
+                "npx -y exile-mcp init --claude",
+                "",
+                "# Or register directly with the Claude Code CLI",
+                "claude mcp add exile-mcp -- npx -y exile-mcp"
+              ].join("\n");
+            }
+            return [
+              "# Register with optional signed-in Trade2 session cookie",
+              "claude mcp add exile-mcp -e EXILE_MCP_POESESSID=your-poesessid -- npx -y exile-mcp",
+              "",
+              "# Or add to .mcp.json",
+              JSON.stringify({
+                mcpServers: {
+                  "exile-mcp": {
+                    command: "npx",
+                    args: ["-y", "exile-mcp"],
+                    env: { EXILE_MCP_POESESSID: "your-poesessid" }
+                  }
+                }
+              }, null, 2)
+            ].join("\n");
+          }
+        },
+        "cursor": {
+          hint: 'Auto-installs <code>.cursor/mcp.json</code>, skills &amp; PoE 2 1.0 rules, or paste manually:',
+          snippet: function (withSess) {
+            const cfg = {
+              mcpServers: {
+                "exile-mcp": {
+                  command: "npx",
+                  args: ["-y", "exile-mcp"]
+                }
+              }
+            };
+            if (withSess) {
+              cfg.mcpServers["exile-mcp"].env = { EXILE_MCP_POESESSID: "your-poesessid" };
+            }
+            return [
+              "# One-command setup",
+              "npx -y exile-mcp init --cursor",
+              "",
+              "# .cursor/mcp.json",
+              JSON.stringify(cfg, null, 2)
+            ].join("\n");
+          }
+        },
+        "t3-code": {
+          hint: 'Installs shared skills into <code>~/.agents/skills</code> and writes <code>.mcp.json</code>:',
+          snippet: function (withSess) {
+            const cfg = {
+              mcpServers: {
+                "exile-mcp": {
+                  command: "npx",
+                  args: ["-y", "exile-mcp"]
+                }
+              }
+            };
+            if (withSess) {
+              cfg.mcpServers["exile-mcp"].env = { EXILE_MCP_POESESSID: "your-poesessid" };
+            }
+            return [
+              "# Install T3 Code skills globally + project .mcp.json",
+              "npx -y exile-mcp init --t3 --global",
+              "",
+              "# .mcp.json",
+              JSON.stringify(cfg, null, 2)
+            ].join("\n");
+          }
+        },
+        "claude-desktop": {
+          hint: 'Merge into <code>claude_desktop_config.json</code> (or run <code>npx -y exile-mcp init --claude-desktop</code>):',
+          snippet: function (withSess) {
+            const cfg = {
+              mcpServers: {
+                "exile-mcp": {
+                  command: "npx",
+                  args: ["-y", "exile-mcp"]
+                }
+              }
+            };
+            if (withSess) {
+              cfg.mcpServers["exile-mcp"].env = { EXILE_MCP_POESESSID: "your-poesessid" };
+            }
+            return JSON.stringify(cfg, null, 2);
+          }
+        },
+        "codex-cli": {
+          hint: 'Registers in <code>.codex/config.toml</code> and installs <code>.agents/skills/</code>:',
+          snippet: function (withSess) {
+            if (!withSess) {
+              return [
+                "# Register directly with OpenAI Codex CLI",
+                "codex mcp add exile-mcp -- npx -y exile-mcp",
+                "",
+                "# Or write .codex/config.toml + PoE 2 1.0 skills",
+                "npx -y exile-mcp init --codex",
+                "",
+                '[mcp_servers."exile-mcp"]',
+                'command = "npx"',
+                'args = ["-y", "exile-mcp"]'
+              ].join("\n");
+            }
+            return [
+              "# .codex/config.toml (with optional signed-in Trade2 session)",
+              '[mcp_servers."exile-mcp"]',
+              'command = "npx"',
+              'args = ["-y", "exile-mcp"]',
+              "",
+              '[mcp_servers."exile-mcp".env]',
+              'EXILE_MCP_POESESSID = "your-poesessid"'
+            ].join("\n");
+          }
+        }
+      };
+
+      const tabs = Array.from(document.querySelectorAll('.tab-btn[role="tab"]'));
+      const panel = document.getElementById("install-panel");
+      const hintEl = document.getElementById("install-hint");
+      const codeEl = document.getElementById("install-code");
+      const sessToggle = document.getElementById("toggle-poesessid");
+      const copyMainBtn = document.getElementById("copy-snippet-btn");
+
+      let activeClient = "claude-code";
+
+      function renderInstall() {
+        const entry = clients[activeClient];
+        if (!entry) return;
+        hintEl.innerHTML = entry.hint;
+        codeEl.textContent = entry.snippet(sessToggle.checked);
+        tabs.forEach(function (btn) {
+          const isSelected = btn.dataset.client === activeClient;
+          btn.setAttribute("aria-selected", String(isSelected));
+          btn.tabIndex = isSelected ? 0 : -1;
+          if (isSelected) {
+            panel.setAttribute("aria-labelledby", btn.id);
+          }
+        });
+      }
+
+      function copyText(text, button, labelEl) {
+        function markCopied() {
+          button.setAttribute("data-copied", "true");
+          if (labelEl) {
+            labelEl.textContent = "Copied!";
+          } else {
+            button.textContent = "Copied!";
+          }
+          window.setTimeout(function () {
+            button.removeAttribute("data-copied");
+            if (labelEl) {
+              labelEl.textContent = "Copy";
+            } else {
+              button.textContent = "Copy";
+            }
+          }, 1600);
+        }
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(markCopied).catch(function () {
+            fallbackCopy(text, markCopied);
+          });
+        } else {
+          fallbackCopy(text, markCopied);
+        }
+      }
+
+      function fallbackCopy(text, onDone) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand("copy");
+          onDone();
+        } finally {
+          document.body.removeChild(ta);
+        }
+      }
+
+      tabs.forEach(function (btn, idx) {
+        btn.addEventListener("click", function () {
+          activeClient = btn.dataset.client;
+          renderInstall();
+        });
+        btn.addEventListener("keydown", function (ev) {
+          if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
+            ev.preventDefault();
+            const nextIdx = ev.key === "ArrowRight"
+              ? (idx + 1) % tabs.length
+              : (idx - 1 + tabs.length) % tabs.length;
+            activeClient = tabs[nextIdx].dataset.client;
+            renderInstall();
+            tabs[nextIdx].focus();
+          }
+        });
+      });
+
+      sessToggle.addEventListener("change", renderInstall);
+
+      copyMainBtn.addEventListener("click", function () {
+        copyText(codeEl.textContent || "", copyMainBtn, copyMainBtn.querySelector(".copy-label"));
+      });
+
+      document.querySelectorAll("[data-copy-text]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          copyText(btn.getAttribute("data-copy-text") || "", btn, null);
+        });
+      });
+
+      renderInstall();
+    })();
+  </script>
+</body>
+</html>

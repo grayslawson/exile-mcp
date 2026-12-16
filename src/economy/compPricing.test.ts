@@ -5,7 +5,13 @@ import { conversionConsistent, loadRealQuestionPack, recordedTrade2Fetch, runRea
 import { clearExchangeRateCache } from "../trade/exchange.js";
 import { clearTrade2SearchCache, resetTrade2RateLimitState } from "../trade/search.js";
 import { priceItemWithComps, summarizeCompPrices } from "./compPricing.js";
-import { pricePoe2Item, summarizeResistances } from "./pricing.js";
+import {
+  extractItemHeaderMetrics,
+  isExceptionalSocketsForClass,
+  pricePoe2Item,
+  summarizeResistances,
+} from "./pricing.js";
+import { resolveTrade2StatId } from "../trade/url.js";
 
 const pack = loadRealQuestionPack();
 const RING = pack.fixtures.goldRing;
@@ -446,5 +452,134 @@ describe("live-item comp pricing regressions", () => {
     expect(bodies[1].query.type).toBeUndefined();
     expect(out.comps.usedLevel).toBeLessThanOrEqual(1);
     expect(out.estimatedMinDiv).toBeGreaterThanOrEqual(25);
+  });
+
+  it("comps unique items directly via unique_name, corrupted, and min_sockets instead of unconditional heuristic_fallback", async () => {
+    const UNIQUE_ITEM = [
+      "Item Class: Belts",
+      "Rarity: Unique",
+      "Headhunter",
+      "Heavy Belt",
+      "--------",
+      "Item Level: 82",
+      "--------",
+      "Has 2 Charm Slots (implicit)",
+      "--------",
+      "+48 to Strength",
+      "+42 to Dexterity",
+      "+55 to maximum Life",
+    ].join("\n");
+
+    const bodies: any[] = [];
+    const out = await priceItemWithComps({
+      item_text: UNIQUE_ITEM,
+      liveComps: true,
+      trade: trade(
+        makeMockTradeFetch(bodies, {
+          listings: [
+            { amount: 45, currency: "divine" },
+            { amount: 48, currency: "divine" },
+            { amount: 50, currency: "divine" },
+            { amount: 52, currency: "divine" },
+            { amount: 55, currency: "divine" },
+          ],
+        }),
+      ),
+    });
+    expect(out.pricingMethod).toBe("live_comps");
+    expect(bodies[0].query.name).toBe("Headhunter");
+    expect(bodies[0].query.filters.misc_filters.filters.corrupted.option).toBe("false");
+    expect(out.estimatedMinDiv).toBeGreaterThanOrEqual(45);
+  });
+
+  it("parses weapon DPS/pDPS/eDPS/Chaos/APS/Spirit/CharmSlots and passes min_pdps/min_edps/min_dps in levelParams", async () => {
+    const BOW = [
+      "Item Class: Bows",
+      "Rarity: Rare",
+      "Bramble Horn",
+      "Warmonger Bow",
+      "--------",
+      "Quality: +24% (augmented)",
+      "Physical Damage: 200-400 (augmented)",
+      "Elemental Damage: 50-100 (augmented), 30-70 (augmented)",
+      "Attacks per Second: 1.50 (augmented)",
+      "Critical Hit Chance: 8.50%",
+      "--------",
+      "Sockets: S S S",
+      "--------",
+      "Item Level: 82",
+      "--------",
+      "150% increased Physical Damage",
+      "20% increased Attack Speed",
+    ].join("\n");
+
+    const metrics = extractItemHeaderMetrics(BOW);
+    expect(metrics.pdps).toBe(450);
+    expect(metrics.edps).toBe(187.5);
+    expect(metrics.dps).toBe(637.5);
+    expect(metrics.aps).toBe(1.5);
+    expect(metrics.critChance).toBe(8.5);
+
+    const bodies: any[] = [];
+    const out = await priceItemWithComps({
+      item_text: BOW,
+      liveComps: true,
+      trade: trade(makeMockTradeFetch(bodies)),
+    });
+    expect(out.pricingMethod).toBe("live_comps");
+    // Level 0 passes BOTH base_type AND category, plus min_dps/min_pdps, min_quality, min_sockets, corrupted:false
+    expect(bodies[0].query.type).toBe("Warmonger Bow");
+    expect(bodies[0].query.filters.type_filters.filters.category.option).toBe("weapon.bow");
+    expect(bodies[0].query.filters.equipment_filters.filters.dps.min).toBe(Math.floor(637.5 * 0.9));
+    expect(bodies[0].query.filters.equipment_filters.filters.pdps.min).toBe(Math.floor(450 * 0.9));
+    expect(bodies[0].query.filters.type_filters.filters.quality.min).toBe(24);
+    expect(bodies[0].query.filters.misc_filters.filters.gem_sockets.min).toBe(3);
+    expect(bodies[0].query.filters.misc_filters.filters.corrupted.option).toBe("false");
+  });
+
+  it("never relaxes Jewels below 2 mods and refuses 1-mod jewel floor", async () => {
+    const JEWEL = [
+      "Item Class: Jewels",
+      "Rarity: Rare",
+      "Blight Shard",
+      "Sapphire",
+      "--------",
+      "Item Level: 82",
+      "--------",
+      "15% increased maximum Energy Shield",
+      "12% increased Spell Damage",
+      "4% increased Cast Speed",
+    ].join("\n");
+
+    const bodies: any[] = [];
+    const out = await priceItemWithComps({
+      item_text: JEWEL,
+      liveComps: true,
+      trade: trade(makeMockTradeFetch(bodies, { emptyUntilLevel: 10 })),
+    });
+    expect(out.pricingMethod).toBe("heuristic_fallback");
+    // Every attempted level for a Jewel must have >= 2 stat filters (never relaxed to 1 mod)
+    expect(bodies.length).toBeGreaterThan(0);
+    for (const b of bodies) {
+      expect(b.query.stats[0].filters.length).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it("resolves local scope via bases-1.0.json for Tiara/Bracers/Jacket/Hammer/Maul and fixes isExceptionalSockets", () => {
+    expect(resolveTrade2StatId("100% increased Energy Shield", { base_type: "Twilight Tiara" })?.id).toBe("explicit.stat_4015621042");
+    expect(resolveTrade2StatId("100% increased Evasion Rating", { base_type: "Polished Bracers" })?.id).toBe("explicit.stat_124859000");
+    expect(resolveTrade2StatId("100% increased Physical Damage", { base_type: "Ironwood Greathammer" })?.id).toBe("explicit.stat_1509134228");
+    expect(resolveTrade2StatId("100% increased Physical Damage", { base_type: "Oak Greathammer" })?.id).toBe("explicit.stat_1509134228");
+
+    expect(isExceptionalSocketsForClass("Body Armours", 2)).toBe(false);
+    expect(isExceptionalSocketsForClass("Body Armours", 3)).toBe(true);
+    expect(isExceptionalSocketsForClass("Bows", 2)).toBe(false);
+    expect(isExceptionalSocketsForClass("Bows", 3)).toBe(true);
+    expect(isExceptionalSocketsForClass("Helmets", 1)).toBe(false);
+    expect(isExceptionalSocketsForClass("Helmets", 2)).toBe(true);
+    expect(isExceptionalSocketsForClass("Gloves", 2)).toBe(true);
+    expect(isExceptionalSocketsForClass("Boots", 2)).toBe(true);
+    expect(isExceptionalSocketsForClass("One Hand Swords", 2)).toBe(true);
+    expect(isExceptionalSocketsForClass("Foci", 2)).toBe(false);
   });
 });

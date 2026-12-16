@@ -454,11 +454,12 @@ describe("MCP 2026-07-28 Interactive Elicitation (elicitation.ts)", () => {
     expect(req?.method).toBe("elicitation/create");
     expect(req?.params.mode).toBe("form");
     expect(Object.keys(req?.params.requestedSchema.properties ?? {})).toEqual(
-      expect.arrayContaining(["buy_exalted", "include_essences", "ssf"]),
+      expect.arrayContaining(["buy_exalted", "buy_div", "include_essences"]),
     );
+    expect(req?.params.requestedSchema.properties).not.toHaveProperty("ssf");
 
     expect(buildMissingParamElicitation("poe2_craft_plan", { buy_exalted: 200 })).toBeNull();
-    expect(buildMissingParamElicitation("poe2_craft_plan", { budget_exalted: 500 })).toBeNull();
+    expect(buildMissingParamElicitation("poe2_craft_plan", { buy_div: 2 })).toBeNull();
   });
 
   it("buildMissingParamElicitation works for poe2_price_item", () => {
@@ -486,17 +487,17 @@ describe("MCP 2026-07-28 Interactive Elicitation (elicitation.ts)", () => {
   });
 
   it("buildMissingParamElicitation works for poe2_commander_plan", () => {
-    const missing = buildMissingParamElicitation("poe2_commander_plan", { input_cost_ex: 10 });
+    const missing = buildMissingParamElicitation("poe2_commander_plan", {});
     expect(missing?.method).toBe("elicitation/create");
     expect(Object.keys(missing?.params.requestedSchema.properties ?? {})).toEqual(
-      expect.arrayContaining(["waystone_tier", "tablet_cost_ex"]),
+      expect.arrayContaining(["waystone_tier", "input_cost_ex"]),
     );
 
-    const onlyTabletMissing = buildMissingParamElicitation("poe2_commander_plan", { waystone_tier: 15 });
-    expect(Object.keys(onlyTabletMissing?.params.requestedSchema.properties ?? {})).toEqual(["tablet_cost_ex"]);
+    const onlyInputCostMissing = buildMissingParamElicitation("poe2_commander_plan", { waystone_tier: 15 });
+    expect(Object.keys(onlyInputCostMissing?.params.requestedSchema.properties ?? {})).toEqual(["input_cost_ex"]);
 
     expect(
-      buildMissingParamElicitation("poe2_commander_plan", { waystone_tier: 15, tablet_cost_ex: 12 }),
+      buildMissingParamElicitation("poe2_commander_plan", { waystone_tier: 15, input_cost_ex: 12 }),
     ).toBeNull();
   });
 

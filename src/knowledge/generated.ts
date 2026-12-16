@@ -76,7 +76,14 @@ export function buildGeneratedEntries(
     const id = uid("unique", u.n);
     const rules = u.m.map((m, i) => (i < u.i ? `Implicit: ${m}` : m));
     const baseId = u.b ? baseIdByName.get(u.b) : undefined;
-    if (u.b && baseId) uniquesByBase.set(baseId, [...(uniquesByBase.get(baseId) ?? []), id]);
+    if (u.b && baseId) {
+      let list = uniquesByBase.get(baseId);
+      if (!list) {
+        list = [];
+        uniquesByBase.set(baseId, list);
+      }
+      list.push(id);
+    }
     if (rules.length === 0) rules.push("Mods are not available in the bundled data.");
     uniqueEntries.push({
       id,
@@ -97,9 +104,11 @@ export function buildGeneratedEntries(
   }
 
   const gemEntries: MechanicEntry[] = [];
+  const seenGemTopics = new Set<string>();
   for (const g of pack.gems) {
     if (handFor(g.n)) continue;
-    const id = uid("gem", gemEntries.some((e) => e.topic === g.n) ? `${g.n} ${g.t}` : g.n);
+    const id = uid("gem", seenGemTopics.has(g.n) ? `${g.n} ${g.t}` : g.n);
+    seenGemTopics.add(g.n);
     const attr = ["Strength", "Dexterity", "Intelligence"].map((a, i) => (g.r[i] ? `${a} ${g.r[i]}` : "")).filter(Boolean);
     const kind = g.t === "support" ? "support gem" : g.t === "spirit" ? "meta/spirit gem" : "skill gem";
     gemEntries.push({
@@ -116,13 +125,23 @@ export function buildGeneratedEntries(
   }
 
   const areaIdOf = new Map<string, string>();
+  const areaById = new Map(pack.areas.map((a) => [a.id, a]));
   const areaEntries: MechanicEntry[] = [];
   const keysByArea = new Map<string, string[]>();
   const keyEntries: MechanicEntry[] = [];
+  const keyItemByName = new Map<string, EntitiesPack10["keyItems"][number]>();
   for (const k of pack.keyItems) {
+    if (!keyItemByName.has(k.n)) keyItemByName.set(k.n, k);
     if (handFor(k.n)) continue;
     const id = uid("key", k.n);
-    if (k.ar) keysByArea.set(k.ar, [...(keysByArea.get(k.ar) ?? []), id]);
+    if (k.ar) {
+      let list = keysByArea.get(k.ar);
+      if (!list) {
+        list = [];
+        keysByArea.set(k.ar, list);
+      }
+      list.push(id);
+    }
     keyEntries.push({
       id,
       topic: k.n,
@@ -170,10 +189,10 @@ export function buildGeneratedEntries(
   }
   // key item -> boss/area links (resolved after areas so hand-covered pinnacles link to the hand entry)
   for (const e of keyEntries) {
-    const src = pack.keyItems.find((k) => k.n === e.topic);
+    const src = keyItemByName.get(e.topic);
     const target = src?.ar ? areaIdOf.get(src.ar) : undefined;
     if (target) {
-      const area = pack.areas.find((a) => a.id === src!.ar);
+      const area = areaById.get(src!.ar!);
       e.related = [{ id: target, via: `Used at ${area?.n ?? "its boss area"} (${area?.b.join(", ")}).` }];
       e.rules.push(`Boss link: ${area?.n} - ${area?.b.join(", ")}.`);
     }

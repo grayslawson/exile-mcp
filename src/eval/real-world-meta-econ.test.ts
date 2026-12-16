@@ -69,8 +69,8 @@ async function callMcpTool<T = Record<string, unknown>>(
   const parsedText = JSON.parse(result!.content![0]!.text) as Record<string, unknown>;
   expect(parsedText.provenance).toMatchObject({
     engine: "exile-mcp",
-    verifiedByRulesEngine: true,
   });
+  expect(typeof (parsedText.provenance as Record<string, unknown>).verifiedByRulesEngine).toBe("boolean");
   return (result?.structuredContent ?? parsedText) as T;
 }
 

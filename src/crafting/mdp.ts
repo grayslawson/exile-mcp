@@ -1,7 +1,7 @@
 import type { CraftPlanInput, CraftPlanResult, CraftPlanStep, ForgemarkConfig } from "../types.js";
 import { findMatchingEssences } from "../data/essences-1.0.js";
 import { computeCraftOdds, findBestCatalystForTarget } from "./odds.js";
-import { mergeCraftPrices, solveCraftSspMdp, sspStateKey, type CraftPrices, type SspPolicyEntry, type SspTransition } from "./ssp.js";
+import { mergeCraftPrices, solveCraftSspMdp, type CraftPrices } from "./ssp.js";
 
 export type { CraftPlanInput, CraftPrices, ForgemarkConfig };
 
@@ -29,9 +29,12 @@ function quantile(sorted: number[], q: number): number {
  * and simulates `sims` complete finished items following the optimal policy for exact per-finished-item quantiles.
  * Falls back cleanly to the sequential heuristic planner when >4 targets or unmatchable targets are given.
  */
+export const MAX_CRAFT_PLAN_SIMS = 10_000;
+
 export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
   const { resolved: prices, pricesUsed } = mergeCraftPrices(input.prices);
-  const sims = Math.max(200, Math.min(10_000, input.sims ?? 2000));
+  const rawSims = typeof input.sims === "number" && Number.isFinite(input.sims) ? Math.trunc(input.sims) : 2000;
+  const sims = Math.max(200, Math.min(MAX_CRAFT_PLAN_SIMS, rawSims));
   const buy = input.buy_exalted ?? null;
 
   const ssp = solveCraftSspMdp({
@@ -51,40 +54,35 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
     const rand = mulberry32(input.seed ?? 42);
     const runCosts: number[] = [];
     const maxActionsPerSim = 100_000;
+    const policyByIdx = ssp.policyByIdx;
 
     for (let s = 0; s < sims; s++) {
-      let hitMask = 0;
-      let junkP = 0;
-      let junkS = 0;
-      let usedEssence: 0 | 1 = 0;
-      let reforged: 0 | 1 = 0;
+      let stateIdx = 0;
       let spent = ssp.restartCostEx;
       let actions = 0;
 
-      while (hitMask !== ssp.goalMask && actions < maxActionsPerSim) {
+      while (stateIdx >= 0 && actions < maxActionsPerSim) {
         actions++;
-        const entry: SspPolicyEntry | undefined = ssp.policy[sspStateKey(hitMask, junkP, junkS, usedEssence, reforged)];
+        const entry = policyByIdx[stateIdx];
         if (!entry || entry.transitions.length === 0) break;
         spent += entry.costEx;
 
         const u = rand();
         let cum = 0;
-        let next: SspTransition = entry.transitions[entry.transitions.length - 1]!;
-        for (const tr of entry.transitions) {
+        const trs = entry.transitions;
+        let nextIdx = trs[trs.length - 1]!.toIdx;
+        for (let t = 0; t < trs.length; t++) {
+          const tr = trs[t]!;
           cum += tr.prob;
           if (u <= cum) {
-            next = tr;
+            nextIdx = tr.toIdx;
             break;
           }
         }
-        hitMask = next.hitMask;
-        junkP = next.junkP;
-        junkS = next.junkS;
-        usedEssence = next.usedEssence ?? 0;
-        reforged = next.reforged ?? 0;
+        stateIdx = nextIdx;
       }
 
-      if (hitMask === ssp.goalMask) {
+      if (stateIdx === -1) {
         runCosts.push(spent);
       }
     }
@@ -312,7 +310,7 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
 
     const canUseEssenceHere =
       i === 0 && includeEssences && !usedEssence && (!essenceAllowedIndices || essenceAllowedIndices.has(i));
-    if (canUseEssenceHere && best.p > 0 && prices.greaterEssenceEx < best.ev) {
+    if (canUseEssenceHere && best.p > 0) {
       const essMatch = findMatchingEssences({
         itemClass: input.pool.itemClass,
         target,
@@ -321,16 +319,22 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
       });
       const exactEss = essMatch.exactMatches[0];
       if (exactEss) {
+        const essCost =
+          exactEss.essence.tier === "lesser"
+            ? prices.lesserEssenceEx
+            : exactEss.essence.tier === "normal"
+              ? prices.normalEssenceEx
+              : prices.greaterEssenceEx;
         const essSide = exactEss.rule.side === "both" ? best.side : exactEss.rule.side;
         const slotAvailable = essSide === "prefix" ? openP > 0 : essSide === "suffix" ? openS > 0 : openP + openS > 0;
-        if (slotAvailable) {
+        if (slotAvailable && essCost < best.ev) {
           usedEssence = true;
           best = {
             name: `${exactEss.essence.name} ("${exactEss.rule.modText}")`,
             mech: "essence_greater",
             p: 1,
-            cost: prices.greaterEssenceEx,
-            ev: prices.greaterEssenceEx,
+            cost: essCost,
+            ev: essCost,
             group: best.group || `essence:${exactEss.essence.family.toLowerCase()}`,
             side: essSide,
           };

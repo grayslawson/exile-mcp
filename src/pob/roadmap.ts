@@ -1431,6 +1431,9 @@ export function planBudgetTiers(
   candidates: readonly SlotCandidate[],
   opts: PlanBudgetTiersOptions = {},
 ): BudgetTierPlan[] {
+  if (!baseline || typeof baseline !== "object") {
+    throw new Error("planBudgetTiers requires a real BuildBaseline (refusing to invent synthetic character stats).");
+  }
   const eleCap = opts.eleCap ?? 75;
   const ehpWeight = opts.ehpWeight ?? 0.5;
   const effectiveCandidates = candidates.length > 0 ? candidates : synthesizeBaselineCandidates(baseline);
@@ -1460,6 +1463,9 @@ export function planBuildRoadmap(
   build: ParsedPobBuild,
   opts: PlanBudgetTiersOptions & { candidates?: readonly SlotCandidate[] } = {},
 ): BuildRoadmapResult {
+  if (!build || typeof build !== "object") {
+    throw new Error("planBuildRoadmap requires a parsed PoB2 build (refusing to invent synthetic baseline stats).");
+  }
   const eleCap = opts.eleCap ?? 75;
   const ehpWeight = opts.ehpWeight ?? 0.5;
   const baseline = extractRoadmapBaseline(build);

@@ -103,9 +103,70 @@ describe("character import", () => {
     }) as unknown as typeof fetch;
     const first = await importBuild("https://pobb.in/AbCdEf12", { fetchImpl, cacheDir: dir });
     expect(first.source.kind).toBe("pobb.in");
+    expect(first.calculable).toBe(true);
     const second = await importBuild("https://pobb.in/AbCdEf12", { fetchImpl, cacheDir: dir });
     expect(second.cached).toBe(true);
+    expect(second.calculable).toBe(true);
     expect(calls).toBe(1);
+  });
+
+  it("excludes PoE2 runes/soul cores/talismans from <Skill><Gem>, preserves WeaponSet1/2/3 and jewels without nodeId", async () => {
+    const runeHeavyNinja = JSON.stringify({
+      character: {
+        name: "RuneSafeRanger",
+        class: "Deadeye",
+        level: 95,
+        passives: {
+          hashes: [58814, 21336],
+          weaponSet1: [1001, 1002],
+          weaponSet2: [2001],
+          weaponSet3: [3001],
+        },
+        equipment: [
+          {
+            inventoryId: "Weapon",
+            rarity: "Rare",
+            name: "Storm Needle",
+            typeLine: "Gemini Bow",
+            socketedItems: [
+              { typeLine: "Iron Rune", baseType: "Iron Rune", frameType: 5 },
+              { typeLine: "Soul Core of Azcapa", baseType: "Soul Core of Azcapa", frameType: 5 },
+              { typeLine: "Fox Talisman", baseType: "Fox Talisman" },
+              { typeLine: "Owl Idol", baseType: "Owl Idol" },
+              { typeLine: "Lightning Arrow", frameType: 4, properties: [{ name: "Level", values: [["20", 0]] }] },
+              { typeLine: "Pierce I", support: true, frameType: 4, properties: [{ name: "Level", values: [["20", 0]] }] },
+            ],
+          },
+        ],
+        jewels: [
+          { typeLine: "Emerald", rarity: "Rare", explicitMods: ["+12% to Critical Hit Chance"] },
+        ],
+      },
+    });
+
+    const { character, build } = await importCharacter(runeHeavyNinja);
+    expect(build.xml).toContain('<WeaponSet1 nodes="1001,1002"/>');
+    expect(build.xml).toContain('<WeaponSet2 nodes="2001"/>');
+    expect(build.xml).toContain('<WeaponSet3 nodes="3001"/>');
+    expect(character.passives.weaponSet1NodeIds).toEqual([1001, 1002]);
+    expect(character.passives.weaponSet2NodeIds).toEqual([2001]);
+
+    // Runes/Soul Cores/Talismans/Idols must NEVER appear as <Gem> inside <Skill>
+    const allGemNames = character.skills.flatMap((s) => s.gems.map((g) => g.name));
+    expect(allGemNames).toEqual(["Lightning Arrow", "Pierce I"]);
+    expect(allGemNames).not.toContain("Iron Rune");
+    expect(allGemNames).not.toContain("Soul Core of Azcapa");
+    expect(allGemNames).not.toContain("Fox Talisman");
+    expect(allGemNames).not.toContain("Owl Idol");
+
+    // Socketed augments are preserved as Rune: lines on the item
+    const bow = character.items.find((i) => i.slot === "Weapon 1")!;
+    expect(bow.runes).toEqual(["Iron Rune", "Soul Core of Azcapa", "Fox Talisman", "Owl Idol"]);
+
+    // Jewel without nodeId is preserved in ItemSet instead of dropped
+    const jewelItem = character.items.find((i) => i.slot.startsWith("Jewel"));
+    expect(jewelItem).toBeDefined();
+    expect(jewelItem?.base).toBe("Emerald");
   });
 });
 

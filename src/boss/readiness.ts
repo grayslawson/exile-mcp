@@ -2,6 +2,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { POE2_BOSS_STATS_1_0 } from "../data/boss-stats-1.0.js";
+import { resolveEngine, runOp } from "../pob/engine.js";
+import { decodePobCodeToXml } from "../pob/parser.js";
 import { buildEnrichedBossProfiles, type DamageType, type EnrichedBossStats } from "./profiles.js";
 
 type Dmg = DamageType;
@@ -70,6 +72,8 @@ export interface BossReadinessInput {
   character: BossCharacter;
   /** Record a kill/death attempt; used as evidence by later calls. */
   record_outcome?: { killed: boolean; seconds?: number; damage_taken?: boolean };
+  /** Internal/advanced: when true, `character.sheet_dps` is already PoB-simulated with `enemyIsBoss="Pinnacle"`. */
+  pinnacle_dps_simulated?: boolean;
   cacheDir?: string;
 }
 
@@ -102,12 +106,20 @@ export function assessBossReadiness(input: BossReadinessInput) {
   out.damage_types = boss.damage_types;
   out.provenance = boss.provenance;
 
+  const dpsMethod: "pob_engine" | "heuristic_estimate" = input.pinnacle_dps_simulated ? "pob_engine" : "heuristic_estimate";
+  out.dps_estimation_method = dpsMethod;
+
   if (dps && effectiveHp !== null) {
+    const effectiveDps = input.pinnacle_dps_simulated ? dps : dps * BOSS_DPS_EFFICIENCY;
     ttk = {
-      seconds: Number((effectiveHp / (dps * BOSS_DPS_EFFICIENCY)).toFixed(1)),
+      seconds: Number((effectiveHp / effectiveDps).toFixed(1)),
       is_lower_bound: boss.life_multiplier === null || boss.phase_heal_fraction === null,
     };
-    assumptions.push(`Only ${BOSS_DPS_EFFICIENCY * 100}% of sheet DPS is assumed to land (boss ailment/freeze resistance, movement, downtime).`);
+    if (input.pinnacle_dps_simulated) {
+      assumptions.push("DPS was simulated directly in PoB with enemyIsBoss=\"Pinnacle\" (no flat heuristic discount applied).");
+    } else {
+      assumptions.push(`Heuristic estimate (PoB engine not run): only ${BOSS_DPS_EFFICIENCY * 100}% of sheet DPS is assumed to land (boss ailment/freeze resistance, movement, downtime).`);
+    }
     if (boss.life_multiplier === null) assumptions.push("Boss life multiplier is unpublished; base life is used, so the time to kill is a lower bound.");
     if (boss.phase_heal_fraction === null && boss.phase_threshold !== null) assumptions.push("The phase-change heal percentage is unpublished and not included.");
   }
@@ -175,4 +187,85 @@ export function assessBossReadiness(input: BossReadinessInput) {
   if (checks.some((k) => k.status !== "ok" && k.detail.includes("short"))) notes.push("Small resist gaps are not disqualifying on their own.");
   if (boss.caveat) notes.push(boss.caveat);
   return { ...out, verdict, confidence, notes, sources: boss.sources };
+}
+
+interface BossWhatIfSnap {
+  after?: {
+    stats?: {
+      FullDPS?: number;
+      CombinedDPS?: number;
+      TotalDPS?: number;
+      TotalEHP?: number;
+      Life?: number;
+      EnergyShield?: number;
+      FireResist?: number;
+      ColdResist?: number;
+      LightningResist?: number;
+      ChaosResist?: number;
+      PhysicalMaximumHitTaken?: number;
+      FireMaximumHitTaken?: number;
+      ColdMaximumHitTaken?: number;
+      LightningMaximumHitTaken?: number;
+      ChaosMaximumHitTaken?: number;
+    };
+  };
+}
+
+/**
+ * Engine-backed boss readiness check: when `code_or_xml` is provided and PoB engine is available,
+ * runs a real `enemyIsBoss = "Pinnacle"` simulation instead of applying a flat 25% heuristic discount.
+ * Falls back to `assessBossReadiness` (clearly labeled `heuristic_estimate`) when engine is unavailable.
+ */
+export async function assessBossReadinessWithPob(
+  input: BossReadinessInput & {
+    code_or_xml?: string;
+    env?: Record<string, string | undefined>;
+    assumeQuestRewards?: boolean;
+  },
+) {
+  if (!input.code_or_xml?.trim() || resolveEngine(input.env).mode === "none") {
+    return assessBossReadiness(input);
+  }
+  try {
+    const xml = decodePobCodeToXml(input.code_or_xml);
+    const res = await runOp<BossWhatIfSnap>(
+      "whatif",
+      xml,
+      { changes: [{ kind: "config", key: "enemyIsBoss", value: "Pinnacle" }], skipSkillDps: true },
+      { env: input.env, assumeQuestRewards: input.assumeQuestRewards },
+    );
+    const st = res.after?.stats;
+    const pinnacleDps = st?.FullDPS ?? st?.CombinedDPS ?? st?.TotalDPS;
+    if (!st || !pinnacleDps || pinnacleDps <= 0) {
+      return assessBossReadiness(input);
+    }
+    const mergedChar: BossCharacter = {
+      ...input.character,
+      sheet_dps: Math.round(pinnacleDps),
+      ehp: input.character.ehp ?? (st.TotalEHP ? Math.round(st.TotalEHP) : undefined),
+      life: input.character.life ?? (st.Life ? Math.round(st.Life) : undefined),
+      energy_shield: input.character.energy_shield ?? (st.EnergyShield ? Math.round(st.EnergyShield) : undefined),
+      resists: {
+        ...(st.FireResist !== undefined ? { fire: Math.round(st.FireResist) } : {}),
+        ...(st.ColdResist !== undefined ? { cold: Math.round(st.ColdResist) } : {}),
+        ...(st.LightningResist !== undefined ? { lightning: Math.round(st.LightningResist) } : {}),
+        ...(st.ChaosResist !== undefined ? { chaos: Math.round(st.ChaosResist) } : {}),
+        ...input.character.resists,
+      },
+      max_hit: {
+        ...(st.PhysicalMaximumHitTaken !== undefined ? { physical: Math.round(st.PhysicalMaximumHitTaken) } : {}),
+        ...(st.FireMaximumHitTaken !== undefined ? { fire: Math.round(st.FireMaximumHitTaken) } : {}),
+        ...(st.ColdMaximumHitTaken !== undefined ? { cold: Math.round(st.ColdMaximumHitTaken) } : {}),
+        ...(st.LightningMaximumHitTaken !== undefined ? { lightning: Math.round(st.LightningMaximumHitTaken) } : {}),
+        ...(st.ChaosMaximumHitTaken !== undefined ? { chaos: Math.round(st.ChaosMaximumHitTaken) } : {}),
+        ...input.character.max_hit,
+      },
+    };
+    return {
+      ...assessBossReadiness({ ...input, character: mergedChar, pinnacle_dps_simulated: true }),
+      pinnacle_boss_dps: Math.round(pinnacleDps),
+    };
+  } catch {
+    return assessBossReadiness(input);
+  }
 }

@@ -10,6 +10,7 @@ import { findPobUpgrades } from "../trade/toolkit.js";
 import { auditPobBuild } from "./audit.js";
 import { list, pctChange, runOp } from "./engine.js";
 import { decodePobCodeToXml, parsePobBuild, type ParsedPobBuild, type PobItemSlot } from "./parser.js";
+import { tradeItemText, type TradeItem } from "./tradeItem.js";
 
 export interface UpgradeEfficiencyParams {
   code_or_xml: string;
@@ -53,6 +54,8 @@ export interface EvaluatedUpgradeCandidate {
   resists_after?: { fire: number; cold: number; lightning: number };
   /** Elemental resists this swap leaves below cap and lower than now. */
   resist_violations?: string[];
+  /** Attribute requirements (Str/Dex/Int) broken or worsened by this swap. */
+  attribute_violations?: string[];
   notes: string[];
 }
 
@@ -272,34 +275,74 @@ const SLOT_NAMES = ["Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "
 const ELEMENTS = ["fire", "cold", "lightning"] as const;
 type Resists = Record<(typeof ELEMENTS)[number], number>;
 
-/** A Trade2 listing as PoB item text, so the engine can equip it. */
+/** A Trade2 listing as PoB item text, so the engine can equip it (delegating to tradeItemText to preserve rarity, sockets, runes, Spirit, defences, and tags). */
 export function pobItemText(item: Trade2SearchItem): string {
-  const implicits = [
-    ...(item.enchantMods ?? []).map((m) => `{enchant}${m}`),
-    // A socketed rune also lists its effect for every item type ("Wand or Staff: ..."): not this item's mods.
-    ...(item.runeMods ?? []).filter((m) => !/^(?!Bonded)[A-Za-z ]+: /.test(m)).map((m) => `{rune}${m}`),
-    ...item.implicits,
-  ];
-  return [
-    "Rarity: RARE",
-    item.name || item.baseType,
-    item.baseType,
-    ...(item.ilvl ? [`Item Level: ${item.ilvl}`] : []),
-    `Quality: ${item.quality ?? 0}`,
-    `Implicits: ${implicits.length}`,
-    ...implicits,
-    ...item.fracturedMods,
-    ...item.explicitMods,
-    ...(item.craftedMods ?? []),
-    ...item.desecratedMods,
-    ...(item.corrupted ? ["Corrupted"] : []),
-  ].join("\n");
+  const extra = item as Trade2SearchItem & { rarity?: string; frameType?: number };
+  const rarity =
+    extra.rarity ??
+    (extra.frameType === 3 ? "Unique" : extra.frameType === 1 ? "Magic" : extra.frameType === 0 ? "Normal" : "Rare");
+  const properties: NonNullable<TradeItem["properties"]> = [];
+  if (item.spirit != null) properties.push({ name: "Spirit", values: [[String(item.spirit), 0]] });
+  if (item.armour != null) properties.push({ name: "Armour", values: [[String(item.armour), 0]] });
+  if (item.evasion != null) properties.push({ name: "Evasion Rating", values: [[String(item.evasion), 0]] });
+  if (item.es != null) properties.push({ name: "Energy Shield", values: [[String(item.es), 0]] });
+  if (item.quality != null) properties.push({ name: "Quality", values: [[`+${item.quality}%`, 1]] });
+
+  const requirements: NonNullable<TradeItem["requirements"]> = [];
+  if (item.levelReq != null) requirements.push({ name: "Level", values: [[String(item.levelReq), 0]] });
+
+  const socketedRunes = item.socketedRunes?.length ? item.socketedRunes : item.lockedRuneNames;
+  const socketCount = Math.max(item.sockets ?? 0, socketedRunes?.length ?? 0);
+
+  return tradeItemText({
+    rarity,
+    name: item.name || undefined,
+    typeLine: item.baseType,
+    baseType: item.baseType,
+    ilvl: item.ilvl ?? undefined,
+    properties: properties.length ? properties : undefined,
+    requirements: requirements.length ? requirements : undefined,
+    sockets: socketCount > 0 ? Array.from({ length: socketCount }, () => ({})) : undefined,
+    socketedRunes: socketedRunes?.length ? socketedRunes : undefined,
+    enchantMods: item.enchantMods,
+    runeMods: item.runeMods,
+    implicitMods: item.implicits,
+    fracturedMods: item.fracturedMods,
+    explicitMods: item.explicitMods,
+    craftedMods: item.craftedMods,
+    desecratedMods: item.desecratedMods,
+    corrupted: item.corrupted,
+    mirrored: item.mirrored,
+    sanctified: item.sanctified,
+  });
 }
 
 function resistViolations(before: Resists, after: Resists): string[] {
   return ELEMENTS.filter((el) => after[el] < 75 && after[el] < before[el]).map(
     (el) => `${el} resist drops below cap: ${before[el]}% -> ${after[el]}%`,
   );
+}
+
+type AttrStats = { Str?: number; ReqStr?: number; Dex?: number; ReqDex?: number; Int?: number; ReqInt?: number };
+
+function attributeViolations(before: AttrStats, after: AttrStats): string[] {
+  const checks: Array<[keyof AttrStats, keyof AttrStats, string]> = [
+    ["Str", "ReqStr", "Strength"],
+    ["Dex", "ReqDex", "Dexterity"],
+    ["Int", "ReqInt", "Intelligence"],
+  ];
+  const out: string[] = [];
+  for (const [statKey, reqKey, label] of checks) {
+    const aStat = after[statKey] ?? 0;
+    const aReq = after[reqKey] ?? 0;
+    if (aReq <= 0 || aStat >= aReq) continue;
+    const afterShort = aReq - aStat;
+    const beforeShort = Math.max(0, (before[reqKey] ?? 0) - (before[statKey] ?? 0));
+    if (afterShort > beforeShort) {
+      out.push(`${label} requirement broken: ${Math.round(aStat)}/${Math.round(aReq)} (short ${Math.round(afterShort)})`);
+    }
+  }
+  return out;
 }
 
 function efficiency(c: { estimated_dps_delta_pct: number; estimated_ehp_delta_pct: number; price_div: number }) {
@@ -322,7 +365,7 @@ function byEfficiency(a: EvaluatedUpgradeCandidate, b: EvaluatedUpgradeCandidate
 }
 
 interface EngineItems {
-  base: Resists & { dps: number; ehp: number };
+  base: Resists & AttrStats & { dps: number; ehp: number };
   main_skill?: string;
   items?: unknown;
 }
@@ -748,6 +791,11 @@ export async function simulateUpgradeEfficiency(
           estimated_ehp_delta_pct: round1(pctChange(real.stats.ehp, engineBase.ehp)),
           price_div: estimate.price_div,
         };
+        const attrViolations = attributeViolations(engineBase, real.stats);
+        const engineNotes = [
+          ...(real.unread.length ? [`PoB could not read: ${real.unread.join("; ")}`] : []),
+          ...attrViolations,
+        ];
         return {
           ...estimate,
           ...deltas,
@@ -755,7 +803,8 @@ export async function simulateUpgradeEfficiency(
           method: "pob_engine" as const,
           resists_after: { fire: real.stats.fire, cold: real.stats.cold, lightning: real.stats.lightning },
           resist_violations: resistViolations(engineBase, real.stats),
-          notes: real.unread.length ? [`PoB could not read: ${real.unread.join("; ")}`] : [],
+          ...(attrViolations.length ? { attribute_violations: attrViolations } : {}),
+          notes: engineNotes,
         };
       })
       .sort(byEfficiency)

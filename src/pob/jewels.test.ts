@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runRealQuestionEval } from "../eval/real.js";
+import { resolveEngine } from "./engine.js";
 import { POE2_1_0_JEWEL_RULES, recommendJewels } from "./jewels.js";
 
 describe("recommendJewels", () => {
@@ -150,6 +151,25 @@ Implicits: 0
     expect(cm?.price_source).toBe("override");
     expect(cm?.within_budget).toBe(true);
   });
+
+  it.skipIf(resolveEngine().mode === "none")(
+    "evaluates jewel recommendations in a single batched items op and tests Against the Darkness across allocated sockets",
+    { timeout: 60_000 },
+    async () => {
+      const xml = readFileSync(resolve(process.cwd(), "src/eval/fixtures/pobs/deadeye-ice-shot-lvl92.xml"), "utf8");
+      const res = await recommendJewels({
+        code_or_xml: xml,
+        execute: true,
+        live_prices: false,
+      });
+
+      expect(res.calculation).toBe("pob_engine");
+      const allRecs = [...res.recommendations, ...res.over_budget_alternatives];
+      const atd = allRecs.find((r) => r.id === "against-the-darkness");
+      expect(atd?.calculation_method).toBe("pob_engine");
+      expect(atd?.poe2_1_0_notes.some((n) => /Evaluated across \d+ allocated jewel sockets/i.test(n))).toBe(true);
+    },
+  );
 });
 
 describe("real-question evals (jewel-choice fixtures)", () => {
@@ -157,7 +177,8 @@ describe("real-question evals (jewel-choice fixtures)", () => {
     const r = await runRealQuestionEval({ includePending: true });
     expect(r.failed).toBe(0);
     expect(r.pending).toBe(0);
-    expect(r.passed).toBe(6);
+    expect(r.passed).toBe(r.total);
+    expect(r.total).toBeGreaterThanOrEqual(6);
     expect(r.results.find((x) => x.id === "jewel-ice-shot-deadeye")?.status).toBe("pass");
     expect(r.results.find((x) => x.id === "jewel-ice-shot-deadeye-budget")?.status).toBe("pass");
   });

@@ -88,6 +88,165 @@ function slotKeyForDefences(cls: string): keyof typeof DEFENCE_CEILINGS | null {
   return null;
 }
 
+export interface ParsedItemHeaderMetrics {
+  pdps: number | null;
+  edps: number | null;
+  chaosDps: number | null;
+  dps: number | null;
+  aps: number | null;
+  critChance: number | null;
+  spirit: number | null;
+  charmSlots: number | null;
+  physAvg: number;
+  eleAvg: number;
+  fireAvg: number;
+  coldAvg: number;
+  lightningAvg: number;
+  chaosAvg: number;
+}
+
+function sumDamageRanges(text: string): number {
+  let total = 0;
+  for (const m of text.matchAll(/(\d+(?:\.\d+)?)\s*[-–]\s*(\d+(?:\.\d+)?)/g)) {
+    const lo = Number(m[1]);
+    const hi = Number(m[2]);
+    if (Number.isFinite(lo) && Number.isFinite(hi)) {
+      total += (lo + hi) / 2;
+    }
+  }
+  return total;
+}
+
+/**
+ * Parses weapon damage ranges (Physical, Elemental, Fire, Cold, Lightning, Chaos),
+ * Attacks per Second, Critical Hit Chance, base Spirit, and Charm Slots directly from PoE2 item text.
+ */
+export function extractItemHeaderMetrics(itemText: string): ParsedItemHeaderMetrics {
+  let physAvg = 0;
+  let eleAvg = 0;
+  let fireAvg = 0;
+  let coldAvg = 0;
+  let lightningAvg = 0;
+  let chaosAvg = 0;
+  let aps: number | null = null;
+  let critChance: number | null = null;
+  let spirit: number | null = null;
+  let charmSlots: number | null = null;
+
+  for (const rawLine of itemText.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    if (/^Physical\s+(?:Damage|Dmg):/i.test(line)) {
+      physAvg += sumDamageRanges(line);
+      continue;
+    }
+    if (/^Elemental\s+(?:Damage|Dmg):/i.test(line)) {
+      eleAvg += sumDamageRanges(line);
+      continue;
+    }
+    if (/^Fire\s+(?:Damage|Dmg):/i.test(line)) {
+      fireAvg += sumDamageRanges(line);
+      continue;
+    }
+    if (/^Cold\s+(?:Damage|Dmg):/i.test(line)) {
+      coldAvg += sumDamageRanges(line);
+      continue;
+    }
+    if (/^Lightning\s+(?:Damage|Dmg):/i.test(line)) {
+      lightningAvg += sumDamageRanges(line);
+      continue;
+    }
+    if (/^Chaos\s+(?:Damage|Dmg):/i.test(line)) {
+      chaosAvg += sumDamageRanges(line);
+      continue;
+    }
+
+    const apsM = line.match(/^Attacks\s+per\s+Second:\s*(\d+(?:\.\d+)?)/i);
+    if (apsM) {
+      const v = Number(apsM[1]);
+      if (Number.isFinite(v) && v > 0) aps = v;
+      continue;
+    }
+
+    const critM = line.match(/^Critical\s+(?:Hit|Strike)\s+Chance:\s*(\d+(?:\.\d+)?)%?/i);
+    if (critM) {
+      const v = Number(critM[1]);
+      if (Number.isFinite(v) && v > 0) critChance = v;
+      continue;
+    }
+
+    const spiritM = line.match(/^Spirit:\s*(\d+)/i);
+    if (spiritM) {
+      const v = Number(spiritM[1]);
+      if (Number.isFinite(v) && v > 0) spirit = Math.max(spirit ?? 0, v);
+      continue;
+    }
+
+    const charmHeaderM = line.match(/^Charm\s+Slots:\s*(\d+)/i);
+    if (charmHeaderM) {
+      const v = Number(charmHeaderM[1]);
+      if (Number.isFinite(v) && v > 0) charmSlots = Math.max(charmSlots ?? 0, v);
+      continue;
+    }
+
+    const charmModM = line.match(/^(?:Has\s+|\+?)(\d+)\s+(?:to\s+)?Charm\s+Slots?\b/i);
+    if (charmModM) {
+      const v = Number(charmModM[1]);
+      if (Number.isFinite(v) && v > 0) charmSlots = Math.max(charmSlots ?? 0, v);
+    }
+  }
+
+  const totalEleAvg = eleAvg + fireAvg + coldAvg + lightningAvg;
+  const round1 = (v: number) => Math.round(v * 10) / 10;
+  const pdps = aps && physAvg > 0 ? round1(physAvg * aps) : null;
+  const edps = aps && totalEleAvg > 0 ? round1(totalEleAvg * aps) : null;
+  const chaosDps = aps && chaosAvg > 0 ? round1(chaosAvg * aps) : null;
+  const totalAvg = physAvg + totalEleAvg + chaosAvg;
+  const dps = aps && totalAvg > 0 ? round1(totalAvg * aps) : null;
+
+  return {
+    pdps,
+    edps,
+    chaosDps,
+    dps,
+    aps,
+    critChance,
+    spirit,
+    charmSlots,
+    physAvg,
+    eleAvg: totalEleAvg,
+    fireAvg,
+    coldAvg,
+    lightningAvg,
+    chaosAvg,
+  };
+}
+
+export function isExceptionalSocketsForClass(itemClass: string, sockets: number): boolean {
+  if (!(sockets > 0)) return false;
+  const l = itemClass.toLowerCase();
+  if (/\bbody\b|\bchest\b/.test(l)) return sockets >= 3;
+  if (
+    /\btwo[\s-]?hand|\b2h\b|\bbows?\b|\bcrossbows?\b|\btrarthan\s+cannons?\b|\bstaff\b|\bstaves\b|\bquarterstaff|\bquarterstaves|\bwarstaff\b|\btraps?\b/.test(
+      l,
+    )
+  ) {
+    return sockets >= 3;
+  }
+  if (/\bfoc(?:us|i)\b|\brings?\b|\bamulets?\b|\bbelts?\b|\bquivers?\b|\bjewels?\b/.test(l)) {
+    return false;
+  }
+  if (
+    /\bhelmets?\b|\bgloves?\b|\bboots?\b|\bshields?\b|\btarges?\b|\bbucklers?\b|\bone[\s-]?hand|\b1h\b|\bwands?\b|\bsceptres?\b|\bdaggers?\b|\bclaws?\b|\bspears?\b|\bflails?\b|\bmaces?\b|\bswords?\b|\baxes?\b/.test(
+      l,
+    )
+  ) {
+    return sockets >= 2;
+  }
+  return false;
+}
+
 function isWeaponClass(cls: string): boolean {
   return /wand|bow|staves|staff|sceptre|crossbow|dagger|claw|spear|flail|mace|sword|axe|trap|trarthan\s+cannon/i.test(cls);
 }
@@ -702,7 +861,7 @@ export function pricePoe2Item(input: {
   }
 
   // Exceptional base & crafting state bonuses
-  const isExceptionalSockets = Boolean(slotKey && slotKey !== "focus" && item.sockets >= 2);
+  const isExceptionalSockets = isExceptionalSocketsForClass(resolvedClass, item.sockets);
   const isOverQuality = item.quality > 20;
   if (isExceptionalSockets) score += 16;
   if (isOverQuality) score += 12;

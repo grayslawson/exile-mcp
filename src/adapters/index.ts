@@ -3,6 +3,8 @@ import {
   EXILE_MCP_TOOLS,
   EXILE_MCP_VERSION,
   type ExileMcpServerOptions,
+  type JsonRpcRequest,
+  type JsonRpcResponse,
 } from "../mcp/server.js";
 
 export interface OpenAiToolDefinition {
@@ -51,7 +53,7 @@ function normalizeSchema(schema: Record<string, unknown>): Record<string, unknow
 
 /**
  * Returns OpenAI / xAI (Grokbot) / OpenRouter / LiteLLM / LangChain / CrewAI
- * compatible function-calling tool definitions for all 42 `exile-mcp` tools.
+ * compatible function-calling tool definitions for all registered `exile-mcp` tools.
  */
 export function getOpenAiTools(): OpenAiToolDefinition[] {
   return EXILE_MCP_TOOLS.map((tool) => ({
@@ -66,7 +68,7 @@ export function getOpenAiTools(): OpenAiToolDefinition[] {
 
 /**
  * Returns Anthropic SDK / Claude Messages API compatible tool definitions
- * (`{ name, description, input_schema }`) for all 42 `exile-mcp` tools.
+ * (`{ name, description, input_schema }`) for all registered `exile-mcp` tools.
  */
 export function getAnthropicTools(): AnthropicToolDefinition[] {
   return EXILE_MCP_TOOLS.map((tool) => ({
@@ -78,7 +80,7 @@ export function getAnthropicTools(): AnthropicToolDefinition[] {
 
 /**
  * Builds an OpenAPI 3.1.0 specification exposing `GET /health` and
- * `POST /api/tools/{name}` for all 42 `exile-mcp` tools.
+ * `POST /api/tools/{name}` for all registered `exile-mcp` tools.
  * Compatible with Grokbot HTTP tools, Custom GPTs, OpenWebUI, and n8n.
  */
 export function getOpenApiSpec(baseUrl = "http://localhost:8091"): Record<string, unknown> {
@@ -193,15 +195,14 @@ export function getOpenApiSpec(baseUrl = "http://localhost:8091"): Record<string
 }
 
 /**
- * Executes an `exile-mcp` tool in-process via the MCP handler and returns
+ * Executes an `exile-mcp` tool using an existing MCP handler instance and returns
  * its parsed structured JSON result with provenance metadata.
  */
-export async function executeExileMcpTool(
+export async function executeExileMcpToolWithHandler(
+  handle: (req: JsonRpcRequest) => Promise<JsonRpcResponse | null>,
   name: string,
   args: Record<string, unknown> = {},
-  opts: ExileMcpServerOptions = {},
 ): Promise<Record<string, unknown>> {
-  const handle = createExileMcpMcpHandler(opts);
   const res = await handle({
     jsonrpc: "2.0",
     id: 1,
@@ -245,4 +246,16 @@ export async function executeExileMcpTool(
   }
 
   return {};
+}
+
+/**
+ * Executes an `exile-mcp` tool in-process via the MCP handler and returns
+ * its parsed structured JSON result with provenance metadata.
+ */
+export async function executeExileMcpTool(
+  name: string,
+  args: Record<string, unknown> = {},
+  opts: ExileMcpServerOptions = {},
+): Promise<Record<string, unknown>> {
+  return executeExileMcpToolWithHandler(createExileMcpMcpHandler(opts), name, args);
 }

@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { getUserDataDir } from "../data/pools.js";
+import { lruGet, lruSet } from "../net/httpLimits.js";
 import { list, pctChange as pct, runOp } from "./engine.js";
 import { decodePobCodeToXml, parsePobBuild, type ParsedPobBuild, type PobJewelSlot } from "./parser.js";
 
@@ -88,6 +89,7 @@ interface IndexedTreePack {
   smallIdSet: Set<number>;
 }
 
+const MAX_TREE_CACHE_ENTRIES = 4;
 const treeCache = new Map<string, IndexedTreePack>();
 
 /** Clears the in-memory bundled PoE2 passive tree cache. */
@@ -119,7 +121,7 @@ function resolveTreeFile(dataPath?: string): string {
  */
 export function resolveTreePack(opts: { dataPath?: string } = {}): IndexedTreePack {
   const filePath = resolveTreeFile(opts.dataPath);
-  const cached = treeCache.get(filePath);
+  const cached = lruGet(treeCache, filePath);
   if (cached) return cached;
 
   const gz = readFileSync(filePath);
@@ -128,7 +130,7 @@ export function resolveTreePack(opts: { dataPath?: string } = {}): IndexedTreePa
     raw,
     smallIdSet: new Set(raw.smallNodeIds ?? []),
   };
-  treeCache.set(filePath, indexed);
+  lruSet(treeCache, filePath, indexed, MAX_TREE_CACHE_ENTRIES);
   return indexed;
 }
 
@@ -465,7 +467,13 @@ export function scorePassiveStatsForBuild(
   const isCi = (s.EnergyShield ?? 0) > 500 && (s.Life ?? 0) <= 50;
   const totalEle = (s.FireDPS ?? 0) + (s.ColdDPS ?? 0) + (s.LightningDPS ?? 0);
   const isSpell = (build.skillGroups ?? []).some(
-    (g) => g.enabled && g.gems.some((gm) => /spark|arc|orb|frostbolt|fireball|essence drain|contagion/i.test(gm.name)),
+    (g) =>
+      g.enabled &&
+      g.gems.some((gm) =>
+        /\b(?:spark|arc|orb|frostbolt|fireball|essence drain|contagion|comet|eye of winter|ice nova|frost bomb|frost wall|flame wall|ember fusillade|incinerate|detonate dead|hexblast|bonestorm|bone cage|unearth|profane ritual|dark effigy|despair|ball lightning|lightning conduit|living bomb|solar orb|firestorm|volcano|entangle|thrashing vines|impending doom|soulrend|blight|mana tempest|sigil of power|freezing shards|cold snap)\b/i.test(
+          gm.name,
+        ),
+      ),
   );
   const isCritHeavy = (s.CritChance ?? 0) >= 25 || (s.CritMultiplier ?? 0) >= 250;
 

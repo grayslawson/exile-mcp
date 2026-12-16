@@ -57,12 +57,12 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(templates).toEqual({ jsonrpc: "2.0", id: 9, result: { resourceTemplates: [] } });
   });
 
-  it("lists all 48 MCP tools", async () => {
+  it("lists all 52 MCP tools", async () => {
     const handle = createExileMcpMcpHandler();
     const res = await handle({ jsonrpc: "2.0", id: 2, method: "tools/list" });
     const tools = (res?.result as { tools: Array<{ name: string }> }).tools;
-    expect(tools).toHaveLength(48);
-    expect(EXILE_MCP_TOOLS).toHaveLength(48);
+    expect(tools).toHaveLength(52);
+    expect(EXILE_MCP_TOOLS).toHaveLength(52);
     const names = tools.map((t) => t.name);
     expect(names).toEqual(
       expect.arrayContaining([
@@ -99,16 +99,20 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
         "poe2_import_build_file",
         "poe2_boss_readiness",
         "poe2_craft_validate",
+        "poe2_filter_audit",
+        "poe2_price_batch",
+        "poe2_submit_feedback",
+        "poe2_memory",
       ]),
     );
   });
 
-  it("lists and reads all 8 authoritative MCP resources (6 data + 2 MCP App UI cards)", async () => {
+  it("lists and reads all 9 authoritative MCP resources (7 data + 2 MCP App UI cards)", async () => {
     const handle = createExileMcpMcpHandler();
     const listRes = await handle({ jsonrpc: "2.0", id: 3, method: "resources/list" });
     const resources = (listRes?.result as { resources: Array<{ uri: string }> }).resources;
-    expect(resources).toHaveLength(8);
-    expect(EXILE_MCP_RESOURCES).toHaveLength(8);
+    expect(resources).toHaveLength(9);
+    expect(EXILE_MCP_RESOURCES).toHaveLength(9);
 
     const expectedUris = [
       "exile-mcp://mechanics/1.0",
@@ -117,6 +121,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
       "exile-mcp://waystone-hazards",
       "exile-mcp://mod-pools",
       "exile-mcp://builds/1.0",
+      "exile-mcp://memory/profile",
       "exile-mcp://ui/craft-card",
       "exile-mcp://ui/price-card",
     ];
@@ -458,7 +463,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
 
   it("exports valid OpenAI, Anthropic, and OpenAPI 3.1.0 adapters and executes tools in-process", async () => {
     const openAiTools = getOpenAiTools();
-    expect(openAiTools).toHaveLength(48);
+    expect(openAiTools).toHaveLength(52);
     expect(openAiTools[0]).toMatchObject({
       type: "function",
       function: {
@@ -476,7 +481,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     }
 
     const anthropicTools = getAnthropicTools();
-    expect(anthropicTools).toHaveLength(48);
+    expect(anthropicTools).toHaveLength(52);
     expect(anthropicTools[0]).toMatchObject({
       name: "exile-mcp_status",
       input_schema: { type: "object" },
@@ -505,7 +510,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(spec.paths["/api/tools/poe2_pob_tree"]).toBeDefined();
     expect(spec.paths["/api/tools/poe2_whatif"]).toBeDefined();
     expect(spec.paths["/api/tools/poe2_jewel_recommend"]).toBeDefined();
-    expect(Object.keys(spec.paths)).toHaveLength(49);
+    expect(Object.keys(spec.paths)).toHaveLength(53);
 
     const statusOut = await executeExileMcpTool("exile-mcp_status");
     expect(statusOut.name).toBe("exile-mcp");
@@ -860,4 +865,127 @@ Implicits: 0
       expect(result.structuredContent).toBeDefined();
     }
   }, 60_000); // with a local PoB engine, two of these tools run real calculations
+
+  it("sets verifiedByRulesEngine=false for heuristic/invalid/static/unmatched results and preserves object provenance", async () => {
+    const handle = createExileMcpMcpHandler();
+
+    // 1. Static estimates: poe2_boss_ev & poe2_farming_strategy & poe2_commander_plan
+    for (const [toolName, args] of [
+      ["poe2_boss_ev", {}],
+      ["poe2_farming_strategy", { stage: "league_start", budget: "low" }],
+      ["poe2_commander_plan", { waystone_tier: 11, input_cost_ex: 8 }],
+    ] as const) {
+      const res = await handle({
+        jsonrpc: "2.0",
+        id: `prov-${toolName}`,
+        method: "tools/call",
+        params: { name: toolName, arguments: args },
+      });
+      const sc = (res?.result as { structuredContent: { provenance: Record<string, unknown> } }).structuredContent;
+      expect(sc.provenance.verifiedByRulesEngine, `${toolName} should not claim rules-engine verification`).toBe(false);
+    }
+
+    // 2. Heuristic fallback: poe2_price_item with live_comps: false
+    const priceRes = await handle({
+      jsonrpc: "2.0",
+      id: "prov-price-fallback",
+      method: "tools/call",
+      params: {
+        name: "poe2_price_item",
+        arguments: {
+          item_text: "Item Class: Rings\nRarity: Rare\nTest Ring\nBreach Ring\n--------\nItem Level: 82\n--------\n+80 to maximum Life",
+          live_comps: false,
+        },
+      },
+    });
+    const priceSc = (priceRes?.result as { structuredContent: { pricingMethod: string; provenance: Record<string, unknown> } }).structuredContent;
+    expect(priceSc.pricingMethod).toBe("heuristic_fallback");
+    expect(priceSc.provenance.verifiedByRulesEngine).toBe(false);
+
+    // 3. Invalid verdict: poe2_craft_validate with Fracturing Orb on a 1-mod rare (< 4 fracturable mods)
+    const valRes = await handle({
+      jsonrpc: "2.0",
+      id: "prov-validate-invalid",
+      method: "tools/call",
+      params: {
+        name: "poe2_craft_validate",
+        arguments: {
+          item_text: "Item Class: Rings\nRarity: Rare\nTest Ring\nBreach Ring\n--------\nItem Level: 82\n--------\n+80 to maximum Life",
+          steps: ["Fracturing Orb"],
+        },
+      },
+    });
+    const valSc = (valRes?.result as { structuredContent: { verdict: string; provenance: Record<string, unknown> } }).structuredContent;
+    expect(valSc.verdict).toBe("invalid");
+    expect(valSc.provenance.verifiedByRulesEngine).toBe(false);
+
+    // 4. Unmatched mechanic: poe2_explain_mechanic with matched: null
+    const mechRes = await handle({
+      jsonrpc: "2.0",
+      id: "prov-mech-null",
+      method: "tools/call",
+      params: { name: "poe2_explain_mechanic", arguments: { topic: "zzzznonexistentmechanic12345" } },
+    });
+    const mechSc = (mechRes?.result as { structuredContent: { matched: unknown; provenance: Record<string, unknown> } }).structuredContent;
+    expect(mechSc.matched).toBeNull();
+    expect(mechSc.provenance.verifiedByRulesEngine).toBe(false);
+  });
+
+  it("enforces schema fixes, anti-hallucination roadmap error, and static estimate disclosures", async () => {
+    const oddsTool = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_craft_odds");
+    const nextTool = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_craft_next");
+    const sweetspotTool = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_craft_sweetspot");
+    const planTool = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_craft_plan");
+    const bossEvTool = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_boss_ev");
+    const farmTool = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_farming_strategy");
+
+    expect(JSON.stringify(oddsTool?.inputSchema)).not.toContain("'resistance'");
+    expect(JSON.stringify(nextTool?.inputSchema)).not.toContain("'resistance'");
+    expect(sweetspotTool?.inputSchema.properties).toHaveProperty("omen");
+    expect(planTool?.inputSchema.properties).toHaveProperty("serle_triumph");
+    expect(planTool?.inputSchema.properties).toHaveProperty("astrid_creativity");
+    expect(bossEvTool?.description).toMatch(/static/i);
+    expect(farmTool?.description).toMatch(/static/i);
+    expect(checkPoe2Copy(bossEvTool!.description)).toEqual({ ok: true, issues: [] });
+    expect(checkPoe2Copy(farmTool!.description)).toEqual({ ok: true, issues: [] });
+
+    const handle = createExileMcpMcpHandler();
+
+    // poe2_pob_roadmap refuses to invent fake 100k DPS / 10k EHP stats when both code_or_xml and baseline are omitted
+    const roadmapErr = await handle({
+      jsonrpc: "2.0",
+      id: "roadmap-missing",
+      method: "tools/call",
+      params: { name: "poe2_pob_roadmap", arguments: {} },
+    });
+    const errRes = roadmapErr?.result as { isError?: boolean; content: Array<{ text: string }> };
+    expect(errRes.isError).toBe(true);
+    expect(errRes.content[0]?.text).toMatch(/code_or_xml|baseline/i);
+
+    // poe2_craft_sweetspot forwards omen
+    const sweetRes = await handle({
+      jsonrpc: "2.0",
+      id: "sweetspot-omen",
+      method: "tools/call",
+      params: {
+        name: "poe2_craft_sweetspot",
+        arguments: { base: "Breach Ring", targets: ["maximum Life"], omen: "Omen of Sinistral Exaltation" },
+      },
+    });
+    const sweetSc = (sweetRes?.result as { structuredContent: { bestIlvl: number; provenance: { verifiedByRulesEngine: boolean } } }).structuredContent;
+    expect(sweetSc.bestIlvl).toBeGreaterThan(0);
+    expect(sweetSc.provenance.verifiedByRulesEngine).toBe(true);
+
+    // Generic "Jewel" base returns helpful error naming Ruby/Emerald/Sapphire & Time-Lost variants
+    const jewelErr = await handle({
+      jsonrpc: "2.0",
+      id: "jewel-generic",
+      method: "tools/call",
+      params: { name: "poe2_craft_odds", arguments: { base: "Jewel", ilvl: 82, target: "maximum Life" } },
+    });
+    const jewelRes = jewelErr?.result as { isError?: boolean; content: Array<{ text: string }> };
+    expect(jewelRes.isError).toBe(true);
+    expect(jewelRes.content[0]?.text).toMatch(/Ruby.*Emerald.*Sapphire/);
+    expect(jewelRes.content[0]?.text).toMatch(/Time-Lost Ruby/);
+  });
 });

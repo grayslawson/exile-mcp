@@ -29,23 +29,33 @@ export interface EntitiesPack10 {
 }
 
 const cache = new Map<string, EntitiesPack10>();
+let resolvedDefaultPath: string | null = null;
 
 export function clearEntitiesCache(): void {
   cache.clear();
+  resolvedDefaultPath = null;
 }
 
 /** Loads `entities-1.0.json.gz` (override with `dataPath` or EXILE_MCP_ENTITIES_PATH). */
 export function loadEntitiesPack10(dataPath?: string): EntitiesPack10 {
-  const user = join(getUserDataDir(), "entities-1.0.json.gz");
-  const candidates = [
-    dataPath?.trim(),
-    process.env.EXILE_MCP_ENTITIES_PATH?.trim(),
-    existsSync(user) ? user : undefined,
-    fileURLToPath(new URL("../../data/entities-1.0.json.gz", import.meta.url)),
-    resolve(process.cwd(), "data/entities-1.0.json.gz"),
-  ].filter((p): p is string => Boolean(p));
-  const path = candidates.find((p) => existsSync(p));
-  if (!path) throw new Error(`Bundled entity pack not found. Checked: ${candidates.join(", ")}.`);
+  const explicit = dataPath?.trim();
+  const envPath = process.env.EXILE_MCP_ENTITIES_PATH?.trim();
+  let path: string | undefined;
+  if (!explicit && !envPath && resolvedDefaultPath) {
+    path = resolvedDefaultPath;
+  } else {
+    const user = join(getUserDataDir(), "entities-1.0.json.gz");
+    const candidates = [
+      explicit,
+      envPath,
+      existsSync(user) ? user : undefined,
+      fileURLToPath(new URL("../../data/entities-1.0.json.gz", import.meta.url)),
+      resolve(process.cwd(), "data/entities-1.0.json.gz"),
+    ].filter((p): p is string => Boolean(p));
+    path = candidates.find((p) => existsSync(p));
+    if (!path) throw new Error(`Bundled entity pack not found. Checked: ${candidates.join(", ")}.`);
+    if (!explicit && !envPath) resolvedDefaultPath = path;
+  }
   let pack = cache.get(path);
   if (!pack) {
     pack = JSON.parse(gunzipSync(readFileSync(path)).toString("utf8")) as EntitiesPack10;

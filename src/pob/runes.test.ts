@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { resolveEngine } from "./engine.js";
 import { compareRunes } from "./runes.js";
 
 describe("poe2_rune_compare 1.0 Runes & Soul Cores comparator", () => {
@@ -19,6 +22,7 @@ describe("poe2_rune_compare 1.0 Runes & Soul Cores comparator", () => {
       limit: 60,
     });
 
+    expect(res.estimationMethod).toBe("heuristic");
     expect(res.price_source).toBe("override");
     const perfIron = res.candidates.find((c) => c.name === "Perfect Iron Rune");
     const greaterIron = res.candidates.find((c) => c.name === "Greater Iron Rune");
@@ -38,4 +42,41 @@ describe("poe2_rune_compare 1.0 Runes & Soul Cores comparator", () => {
     expect(seske!.limit).toBe(1);
     expect(seske!.blocked_by_limit).toBe(false);
   });
+
+  it("retains utility/zero-score runes and does not score non-matching Totem/Warcry/Curse/Mark +level cores as universal DPS", async () => {
+    const res = await compareRunes({
+      slot: "bow",
+      execute: false,
+      limit: 80,
+    });
+
+    // Utility/zero-score runes must not be dropped
+    expect(res.candidates.some((c) => c.combined_score === 0)).toBe(true);
+    // Any Totem/Warcry/Curse/Mark +level rune must not score as universal DPS for a bow build
+    for (const c of res.candidates) {
+      if (c.stats.some((s) => /^\+\d+ to Level of.*\b(Totem|Warcry|Curse|Mark)\b/i.test(s))) {
+        expect(c.estimated_dps_delta_pct).toBe(0);
+      }
+    }
+  });
+
+  it.skipIf(resolveEngine().mode === "none")(
+    "uses batched M.runes PoB engine op when engine is available",
+    { timeout: 60_000 },
+    async () => {
+      const xml = readFileSync(resolve(process.cwd(), "src/eval/fixtures/pobs/deadeye-ice-shot-lvl92.xml"), "utf8");
+      const res = await compareRunes({
+        code_or_xml: xml,
+        slot: "bow",
+        execute: false,
+        limit: 40,
+      });
+
+      expect(res.estimationMethod).toBe("pob_engine");
+      const perfIron = res.candidates.find((c) => c.name === "Perfect Iron Rune");
+      expect(perfIron).toBeDefined();
+      expect(perfIron?.estimationMethod).toBe("pob_engine");
+      expect(perfIron!.estimated_dps_delta_pct).toBeGreaterThan(0);
+    },
+  );
 });

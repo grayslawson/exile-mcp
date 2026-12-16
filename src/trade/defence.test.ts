@@ -234,7 +234,10 @@ describe("PoB upgrade path (poe2_trade_upgrade, poe2_upgrade_efficiency)", () =>
       unresolved_stats: [],
       provenance: {},
     } as never);
-    const res = await findPobUpgrades({ code_or_xml: WITCH_POB, slot: "Gloves", limit: 5 }, {});
+    const res = await findPobUpgrades(
+      { code_or_xml: WITCH_POB, slot: "Gloves", limit: 5, include_resists: false, include_attributes: false },
+      {},
+    );
     expect(res.defence).toMatchObject({ applied_profile: "evasion", applied_from: "current_item", current_base: "Polished Bracers" });
     expect(res.items.map((i) => i.baseType)).toEqual(["Fine Bracers"]);
     expect(res.warnings.join("|")).toMatch(/Dropped 1 listing/);

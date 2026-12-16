@@ -1,4 +1,5 @@
 import { gzipSync } from "node:zlib";
+import { lookupBase } from "./defence.js";
 import { POE2_TRADE2_OPTION_STATS } from "./trade2-stat-options.js";
 
 /**
@@ -1938,25 +1939,43 @@ function inferLocalScope(ctx?: StatResolveContext): Set<NonNullable<Trade2StatDi
   const scopes = new Set<NonNullable<Trade2StatDictionaryEntry["localScope"]>>();
   const cat = (ctx?.category ?? "").toLowerCase();
   const base = (ctx?.base_type ?? "").toLowerCase();
-  const combined = `${cat} ${base}`;
+  const baseEntry = ctx?.base_type ? lookupBase(ctx.base_type) : undefined;
+  const resolvedBaseType = (baseEntry?.type ?? "").toLowerCase();
+  const resolvedBaseCat = resolvedBaseType ? (resolveTrade2Category(resolvedBaseType) ?? "").toLowerCase() : "";
+  const combined = `${cat} ${resolvedBaseCat} ${resolvedBaseType} ${base}`;
 
   if (
     cat.startsWith("weapon") ||
-    /\b(?:bow|crossbow|trarthan\s+cannons?|wand|staff|staves|quarterstaff|quarterstaves|sceptre|dagger|claw|spear|flail|mace|sword|axe|trap|traps)\b/.test(
+    resolvedBaseCat.startsWith("weapon") ||
+    Boolean(baseEntry?.weapon) ||
+    /\b(?:bow|crossbow|trarthan\s+cannons?|wand|staff|staves|quarterstaff|quarterstaves|sceptre|dagger|claw|spear|flail|mace|sword|axe|trap|traps|hammer|maul|club|blade|rapier|halberd|glaive)\b/.test(
       combined,
     )
   ) {
     scopes.add("weapon");
   }
-  if (cat.includes("sceptre") || /\bsceptre\b/.test(base)) {
+  if (cat.includes("sceptre") || resolvedBaseType === "sceptre" || /\bsceptre\b/.test(base)) {
     scopes.add("sceptre");
   }
-  if (cat.includes("shield") || cat.includes("buckler") || cat.includes("targe") || /\b(?:shield|buckler|targe)\b/.test(base)) {
+  const isQuiver = cat === "armour.quiver" || resolvedBaseType === "quiver";
+  if (
+    cat.includes("shield") ||
+    cat.includes("buckler") ||
+    cat.includes("targe") ||
+    resolvedBaseType === "shield" ||
+    resolvedBaseType === "buckler" ||
+    /\b(?:shield|buckler|targe)\b/.test(base)
+  ) {
     scopes.add("shield");
     scopes.add("armour");
   } else if (
-    cat.startsWith("armour") ||
-    /\b(?:body armour|helmet|boots|gloves|focus|foci|chest|vestments|robe|greaves|gauntlets|helm|circlet|hood)\b/.test(combined)
+    !isQuiver &&
+    (cat.startsWith("armour") ||
+      resolvedBaseCat.startsWith("armour") ||
+      Boolean(baseEntry?.armour) ||
+      /\b(?:body armour|helmet|boots|gloves|focus|foci|chest|vestments|robe|greaves|gauntlets|helm|circlet|hood|tiara|bracers|jacket|coat|mantle|garb|slippers|sandals|mitts|wraps|crown|mask|cap)\b/.test(
+        combined,
+      ))
   ) {
     scopes.add("armour");
   }
@@ -1984,7 +2003,8 @@ function resolveCritScope(
 function isBeltScope(ctx?: StatResolveContext): boolean {
   const cat = (ctx?.category ?? "").toLowerCase();
   const base = (ctx?.base_type ?? "").toLowerCase();
-  return cat.includes("belt") || /\bbelt\b/.test(base);
+  const baseEntry = ctx?.base_type ? lookupBase(ctx.base_type) : undefined;
+  return cat.includes("belt") || (baseEntry?.type ?? "").toLowerCase() === "belt" || /\bbelt\b|\bsash\b/.test(base);
 }
 
 function stripStatDomainTag(raw: string): { cleaned: string; domain?: Trade2StatDomainOverride } {

@@ -1,7 +1,7 @@
 {
   "name": "exile-mcp",
-  "version": "0.1.0-alpha.28",
-  "description": "PoE2 Genius kit: deterministic Path of Exile 2 (1.0) crafting MDP solver, mid-craft Ctrl+C coach, PoB2 build auditor, verified regex compiler, Trade2 URL builder, and live meta/price tools.",
+  "version": "0.1.0-alpha.29",
+  "description": "PoE2 Genius kit (52 MCP tools) for Path of Exile 2 1.0 Conquerors of Wraeclast: deterministic crafting MDP solver, mid-craft Ctrl+C coach, PoB2 build auditor, loot filter auditor, verified regex compiler, Trade2 URL builder, live-comp & batch pricing, local player memory, and zero-friction feedback.",
   "author": {
     "name": "Grayswandir"
   },

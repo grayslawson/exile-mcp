@@ -1,3 +1,5 @@
+import { lruGet, lruSet } from "../net/httpLimits.js";
+import { readTrade2DiskCache, TRADE2_EXCHANGE_DISK_TTL_MS, writeTrade2DiskCache } from "./diskCache.js";
 import { fetchTrade2WithRateLimit, TRADE2_API_BASE, type Trade2SearchOptions } from "./search.js";
 
 /** Live Currency Exchange rates for one league, all expressed as "units per 1 divine" or "chaos per 1 exalted". */
@@ -10,6 +12,7 @@ export interface ExchangeRates {
 }
 
 const RATE_TTL_MS = 5 * 60_000;
+const MAX_RATE_CACHE_ENTRIES = 50;
 const rateCache = new Map<string, { expiresAt: number; rates: ExchangeRates }>();
 
 export function clearExchangeRateCache(): void {
@@ -68,9 +71,24 @@ async function fetchPair(league: string, have: string, want: string, opts: Trade
 
 /** Fetches chaos/exalted/divine rates from the Trade2 Currency Exchange; never throws (returns "unavailable"). */
 export async function fetchExchangeRates(league: string, opts: Trade2SearchOptions = {}): Promise<ExchangeRates> {
-  const now = (opts.nowImpl ?? Date.now)();
-  const hit = rateCache.get(league);
-  if (hit && hit.expiresAt > now && !opts.bypassCache) return hit.rates;
+  const nowImpl = opts.nowImpl ?? Date.now;
+  const now = nowImpl();
+  const diskKey = league.trim().toLowerCase();
+
+  if (!opts.bypassCache) {
+    const hit = lruGet(rateCache, league);
+    if (hit && hit.expiresAt > now) return hit.rates;
+    if (hit) rateCache.delete(league);
+
+    const diskHit = readTrade2DiskCache<ExchangeRates>("exchange", diskKey, {
+      cacheDir: opts.cacheDir,
+      nowImpl,
+    });
+    if (diskHit) {
+      lruSet(rateCache, league, { expiresAt: now + RATE_TTL_MS, rates: diskHit }, MAX_RATE_CACHE_ENTRIES);
+      return diskHit;
+    }
+  }
 
   let chaosPerDivine: number | null = null;
   let chaosPerExalted: number | null = null;
@@ -87,6 +105,17 @@ export async function fetchExchangeRates(league: string, opts: Trade2SearchOptio
     source: chaosPerDivine && chaosPerExalted ? "trade2_exchange" : chaosPerDivine || chaosPerExalted ? "partial" : "unavailable",
     fetchedAt: new Date(now).toISOString(),
   };
-  if (rates.source !== "unavailable") rateCache.set(league, { expiresAt: now + RATE_TTL_MS, rates });
+  if (rates.source !== "unavailable") {
+    lruSet(rateCache, league, { expiresAt: now + RATE_TTL_MS, rates }, MAX_RATE_CACHE_ENTRIES);
+    const diskTtlMs = opts.cacheTtlMs ?? TRADE2_EXCHANGE_DISK_TTL_MS;
+    if (diskTtlMs > 0) {
+      writeTrade2DiskCache("exchange", diskKey, rates, diskTtlMs, {
+        cacheDir: opts.cacheDir,
+        nowImpl,
+      });
+    }
+  }
   return rates;
 }
+
+export const fetchTrade2ExchangeRates = fetchExchangeRates;

@@ -1,4 +1,4 @@
-import type { AffixSide, MidCraftResult, ModPoolSpec, ModTierSpec } from "../types.js";
+import type { AffixSide, CraftPrices, MidCraftResult, ModPoolSpec, ModTierSpec } from "../types.js";
 import { findMatchingBloodvials, findMatchingForgemarks } from "../data/conquerors-1.0.js";
 import { findMatchingEssences } from "../data/essences-1.0.js";
 import {
@@ -9,6 +9,7 @@ import {
   resolveCatalystSpec,
 } from "./odds.js";
 import { matchModLineToTier, parsePoe2Item } from "./parser.js";
+import { mergeCraftPrices } from "./ssp.js";
 
 function inferSideHeuristic(line: string, itemClass?: string): AffixSide | null {
   const l = line.toLowerCase();
@@ -47,6 +48,7 @@ export interface ClassifiedModEntry {
 
 export interface MidCraftResultWithClassifiedMods extends MidCraftResult {
   classified_mods: ClassifiedModEntry[];
+  provenance: string;
 }
 
 interface AnalyzedAffix {
@@ -133,6 +135,7 @@ export interface AdviseMidCraftInput {
   buy_exalted?: number | null;
   max_budget?: number | null;
   ssf?: boolean;
+  prices?: CraftPrices | Record<string, number>;
 }
 
 interface ScoredAlternative {
@@ -152,6 +155,9 @@ interface ScoredAlternative {
  * and computes honest finite-slot EV & sunk-cost bailout.
  */
 export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithClassifiedMods {
+  const MIDCRAFT_PROVENANCE = "exile-mcp mid-craft advisor (community-estimate mod weights)";
+  const { resolved: prices } = mergeCraftPrices(input.prices);
+  const hasPriceOverride = Boolean(input.prices && Object.keys(input.prices).length > 0);
   const item = parsePoe2Item(input.item_text);
   let maxP = input.pool.maxPrefixes ?? 3;
   let maxS = input.pool.maxSuffixes ?? 3;
@@ -344,6 +350,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       classified_mods,
       strategic_notes,
       alternatives: [],
+      provenance: MIDCRAFT_PROVENANCE,
     };
   }
 
@@ -366,6 +373,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       classified_mods,
       strategic_notes,
       alternatives: [],
+      provenance: MIDCRAFT_PROVENANCE,
     };
   }
 
@@ -523,7 +531,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     alternatives.push({
       action: "Orb of Alchemy (upgrade Normal to 4-mod Rare)",
       hit_prob: alch4Prob,
-      cost_exalted: 1,
+      cost_exalted: prices.alchemyEx,
       risk: "Low (cheap 4-mod rare roll on normal base)",
     });
 
@@ -538,10 +546,11 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     );
     if (legalExactEss.length > 0) {
       const bestEss = legalExactEss[0]!;
+      const essCost = hasPriceOverride ? prices.greaterEssenceEx : 5;
       alternatives.push({
         action: `Orb of Transmutation -> ${bestEss.essence.name} (guarantees "${bestEss.rule.modText}" on ${bestEss.canonicalClass})`,
         hit_prob: 1,
-        cost_exalted: 5,
+        cost_exalted: essCost,
         risk: "Zero (deterministic Magic-to-Rare upgrade; uses item's single Essence slot)",
       });
     } else if (essMatch.budgetDowngrades.length > 0) {
@@ -618,10 +627,11 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     );
     if (legalExactEss.length > 0) {
       const bestEss = legalExactEss[0]!;
+      const essCost = hasPriceOverride ? prices.greaterEssenceEx : 5;
       alternatives.push({
         action: `${bestEss.essence.name} (upgrade Magic to Rare with guaranteed "${bestEss.rule.modText}")`,
         hit_prob: 1,
-        cost_exalted: 5,
+        cost_exalted: essCost,
         risk: "Low (preserves Magic mods, uses item's single Essence slot)",
       });
     } else if (essMatch.budgetDowngrades.length > 0) {
@@ -683,7 +693,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         alternatives.push({
           action: "Exalted Orb slam",
           hit_prob: plain.hitProbability,
-          cost_exalted: 1,
+          cost_exalted: prices.exaltEx,
           risk: hasValuableKeepers
             ? "Medium-High (cheap orb, but a miss fills a precious slot on a valuable base — forces Annul/Whittling to recover)"
             : "Low (fills 1 open slot, preserves existing mods)",
@@ -704,7 +714,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         alternatives.push({
           action: "Greater Exalted Orb (lvl >= 35)",
           hit_prob: greater.hitProbability,
-          cost_exalted: 20,
+          cost_exalted: prices.greaterExaltEx,
           risk: "Low (cuts low-tier mod dilution, preserves existing mods)",
           slotSide: open_prefixes > 0 && open_suffixes > 0 ? "both" : open_prefixes > 0 ? "prefix" : "suffix",
         });
@@ -723,7 +733,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         alternatives.push({
           action: "Perfect Exalted Orb (lvl >= 50)",
           hit_prob: perfect.hitProbability,
-          cost_exalted: 85,
+          cost_exalted: prices.perfectExaltEx,
           risk: "Low (highest tier-floor protection for precious open slot, preserves existing mods)",
           slotSide: open_prefixes > 0 && open_suffixes > 0 ? "both" : open_prefixes > 0 ? "prefix" : "suffix",
         });
@@ -756,7 +766,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           alternatives.push({
             action: "Omen of Sinistral Exaltation + Perfect Exalted Orb (prefix-only, lvl >= 50)",
             hit_prob: sinPerfect.hitProbability,
-            cost_exalted: 105,
+            cost_exalted: prices.sinistralExaltEx + prices.perfectExaltEx,
             risk: "Low (locks draw to prefix side + lvl >= 50 floor, preserves existing mods)",
             slotSide: "prefix",
           });
@@ -764,7 +774,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           alternatives.push({
             action: "Omen of Sinistral Exaltation + Exalt",
             hit_prob: sinPlain.hitProbability,
-            cost_exalted: 21,
+            cost_exalted: prices.sinistralExaltEx + prices.exaltEx,
             risk: "Low (targets prefix only, preserves existing mods)",
             slotSide: "prefix",
           });
@@ -798,7 +808,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           alternatives.push({
             action: "Omen of Dextral Exaltation + Perfect Exalted Orb (suffix-only, lvl >= 50)",
             hit_prob: dexPerfect.hitProbability,
-            cost_exalted: 105,
+            cost_exalted: prices.dextralExaltEx + prices.perfectExaltEx,
             risk: "Low (locks draw to suffix side + lvl >= 50 floor, preserves existing mods)",
             slotSide: "suffix",
           });
@@ -806,7 +816,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           alternatives.push({
             action: "Omen of Dextral Exaltation + Exalt",
             hit_prob: dexPlain.hitProbability,
-            cost_exalted: 21,
+            cost_exalted: prices.dextralExaltEx + prices.exaltEx,
             risk: "Low (targets suffix only, preserves existing mods)",
             slotSide: "suffix",
           });
@@ -837,7 +847,12 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
             : targetSideOmen === "sinistral_exaltation"
               ? "Omen of Sinistral Exaltation + "
               : "";
-        const sideOmenCost = targetSideOmen ? 20 : 0;
+        const sideOmenCost =
+          targetSideOmen === "dextral_exaltation"
+            ? prices.dextralExaltEx
+            : targetSideOmen === "sinistral_exaltation"
+              ? prices.sinistralExaltEx
+              : 0;
         const unboostedRefProb =
           targetSideOmen === "dextral_exaltation"
             ? dexPerfectProb
@@ -864,7 +879,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
             alternatives.push({
               action: `Omen of Catalysing Exaltation (${explicitCatalyst.name}, ${effectiveCatalystQuality}%) + ${sidePrefixText}Perfect Exalted Orb (lvl >= 50)`,
               hit_prob: catOdds.hitProbability,
-              cost_exalted: 45 + sideOmenCost + 85,
+              cost_exalted: prices.catalysingEx + sideOmenCost + prices.perfectExaltEx,
               risk: `Low (consumes ${effectiveCatalystQuality}% ${explicitCatalyst.name} for ~${catOdds.catalystMultiplier?.toFixed(1) ?? "5.0"}x matching-tag weight [community estimate], preserves existing mods)`,
               slotSide: targetSideSlot,
             });
@@ -893,7 +908,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
             alternatives.push({
               action: `Omen of Catalysing Exaltation (${bestCat.catalyst.name}, 20%) + ${sidePrefixText}Perfect Exalted Orb (lvl >= 50)`,
               hit_prob: bestCat.boostedProb,
-              cost_exalted: 45 + sideOmenCost + 85,
+              cost_exalted: prices.catalysingEx + sideOmenCost + prices.perfectExaltEx,
               risk: `Low (apply 20% ${bestCat.catalyst.name} first; consumes quality for ~5.0x ${bestCat.catalyst.modifierLabel} weight [community estimate], preserves existing mods)`,
               slotSide: targetSideSlot,
             });
@@ -958,19 +973,19 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
             ? `Omen of Whittling + Greater Chaos Orb (safely rerolls "${whittling_target.line}" ilvl ${whittling_target.ilvl}, lvl >= 35)`
             : "Omen of Whittling + Greater Chaos Orb (rerolls lowest-ilvl mod, lvl >= 35)",
           hit_prob: whittle.hitProbability,
-          cost_exalted: 168,
+          cost_exalted: prices.whittlingEx + prices.greaterChaosEx,
           risk: "Low-Medium (preserves higher-ilvl keeper mods)",
         });
       }
 
-      // Check side-targeted Annulment (Omen of Sinistral/Dextral Erasure) when one side has non-fractured junk
+      // Check side-targeted Annulment (Omen of Sinistral/Dextral Annulment) when one side has non-fractured junk
       if ((!requiredSide || requiredSide === "prefix") && junkP.length > 0 && nonFracturedP.length > 0) {
         const safeRate = junkP.length / nonFracturedP.length;
         const keeperRiskCount = nonFracturedP.length - junkP.length;
         alternatives.push({
-          action: `Omen of Sinistral Erasure (Sinistral Annulment) + Orb of Annulment (removes a prefix: ${junkP.length}-in-${nonFracturedP.length} / ${Math.round(safeRate * 100)}% safe)`,
+          action: `Omen of Sinistral Annulment + Orb of Annulment (removes a prefix: ${junkP.length}-in-${nonFracturedP.length} / ${Math.round(safeRate * 100)}% safe)`,
           hit_prob: whittle.hitProbability * safeRate,
-          cost_exalted: 130,
+          cost_exalted: prices.sinistralAnnulEx + prices.annulEx,
           brickProb: 1 - safeRate,
           risk:
             safeRate >= 1
@@ -979,7 +994,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         });
         if (whittleUnsafe && keeperRiskCount > 0 && junkDesecrated.length === 0) {
           strategic_notes.push(
-            `Collateral Risk (6-Mod Item): With no junk desecrated mod and no safe Whittling target, Omen of Sinistral Erasure + Orb of Annulment isolates prefixes (${junkP.length}-in-${nonFracturedP.length} safe; ${keeperRiskCount}-in-${nonFracturedP.length} / ${Math.round((1 - safeRate) * 100)}% risk to keeper prefix(es)) while protecting all suffixes and fractured mods.`,
+            `Collateral Risk (6-Mod Item): With no junk desecrated mod and no safe Whittling target, Omen of Sinistral Annulment + Orb of Annulment isolates prefixes (${junkP.length}-in-${nonFracturedP.length} safe; ${keeperRiskCount}-in-${nonFracturedP.length} / ${Math.round((1 - safeRate) * 100)}% risk to keeper prefix(es)) while protecting all suffixes and fractured mods.`,
           );
         }
       }
@@ -987,9 +1002,9 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         const safeRate = junkS.length / nonFracturedS.length;
         const keeperRiskCount = nonFracturedS.length - junkS.length;
         alternatives.push({
-          action: `Omen of Dextral Erasure (Dextral Annulment) + Orb of Annulment (removes a suffix: ${junkS.length}-in-${nonFracturedS.length} / ${Math.round(safeRate * 100)}% safe)`,
+          action: `Omen of Dextral Annulment + Orb of Annulment (removes a suffix: ${junkS.length}-in-${nonFracturedS.length} / ${Math.round(safeRate * 100)}% safe)`,
           hit_prob: whittle.hitProbability * safeRate,
-          cost_exalted: 130,
+          cost_exalted: prices.dextralAnnulEx + prices.annulEx,
           brickProb: 1 - safeRate,
           risk:
             safeRate >= 1
@@ -998,7 +1013,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         });
         if (whittleUnsafe && keeperRiskCount > 0 && junkDesecrated.length === 0) {
           strategic_notes.push(
-            `Collateral Risk (6-Mod Item): With no junk desecrated mod and no safe Whittling target, Omen of Dextral Erasure + Orb of Annulment isolates suffixes (${junkS.length}-in-${nonFracturedS.length} safe; ${keeperRiskCount}-in-${nonFracturedS.length} / ${Math.round((1 - safeRate) * 100)}% risk to keeper suffix(es)) while protecting all prefixes and fractured mods.`,
+            `Collateral Risk (6-Mod Item): With no junk desecrated mod and no safe Whittling target, Omen of Dextral Annulment + Orb of Annulment isolates suffixes (${junkS.length}-in-${nonFracturedS.length} safe; ${keeperRiskCount}-in-${nonFracturedS.length} / ${Math.round((1 - safeRate) * 100)}% risk to keeper suffix(es)) while protecting all prefixes and fractured mods.`,
           );
         }
       }
@@ -1009,7 +1024,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         alternatives.push({
           action: "Orb of Annulment to reopen a slot",
           hit_prob: whittle.hitProbability * plainAnnulSafeRate,
-          cost_exalted: 35,
+          cost_exalted: prices.annulEx,
           brickProb: 1 - plainAnnulSafeRate,
           risk: whittleUnsafe
             ? `High (Whittling is UNSAFE because it hits keeper "${whittling_target!.line}" ilvl ${whittling_target!.ilvl}; blind Annul has ${Math.round((1 - plainAnnulSafeRate) * 100)}% chance to brick a keeper)`
@@ -1027,7 +1042,9 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     }
 
     // Conquerors 1.0 Varric's Reforging Bench: Forgemarks (1 reforge per item, replacements become Fractured) & Bloodvials (suffix-only, minModLevel 65)
-    const nonDesecratedJunkCount = analyzed.filter((a) => !a.isKeeper && !a.isFractured && !a.isDesecrated).length;
+    const nonDesJunkP = analyzed.filter((a) => a.side === "prefix" && !a.isKeeper && !a.isFractured && !a.isDesecrated).length;
+    const nonDesJunkS = analyzed.filter((a) => a.side === "suffix" && !a.isKeeper && !a.isFractured && !a.isDesecrated).length;
+    const nonDesecratedJunkCount = nonDesJunkP + nonDesJunkS;
     if (!item.fractured && (junkP.length > 0 || junkS.length > 0)) {
       const legalForgemarks = findMatchingForgemarks(itemClassForEssence, item.ilvl);
       const bestFm = legalForgemarks[0];
@@ -1038,11 +1055,17 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           target: nextTarget,
           lever: bestFm.name,
           existingGroups,
-          openPrefixes: junkP.length > 0 ? Math.max(1, open_prefixes) : open_prefixes,
-          openSuffixes: junkS.length > 0 ? Math.max(1, open_suffixes) : open_suffixes,
+          openPrefixes: nonDesJunkP > 0 ? nonDesJunkP : 0,
+          openSuffixes: nonDesJunkS > 0 ? nonDesJunkS : 0,
         });
         const fmMultiProb = 1 - Math.pow(1 - fmOdds.hitProbability, nonDesecratedJunkCount);
-        const fmCost = bestFm.tier === "perfect" ? 260 : bestFm.tier === "greater" ? 110 : 40;
+        const fmCost = hasPriceOverride
+          ? prices.forgemarkEx
+          : bestFm.tier === "perfect"
+            ? prices.forgemarkEx
+            : bestFm.tier === "greater"
+              ? 110
+              : 40;
         if (fmMultiProb > 0) {
           alternatives.push({
             action: `${bestFm.name} at Varric's Reforging Bench (1 reforge per item; replaces ${nonDesecratedJunkCount} non-Desecrated junk mod(s) with Fractured mod(s), minModLevel ${bestFm.minModLevel})`,
@@ -1073,7 +1096,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
             alternatives.push({
               action: `${bestBv.name} (suffix-only, minModLevel 65, max 1 per item; replaces junk suffix)`,
               hit_prob: bvOdds.hitProbability,
-              cost_exalted: 110,
+              cost_exalted: prices.bloodvialEx,
               risk: "Low (targets suffix side only at minModLevel 65, max 1 Bloodvial per item)",
               slotSide: "suffix",
             });
@@ -1108,7 +1131,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           alternatives.push({
             action: `${bestRareEss.essence.name} (removes 1 random mod, guarantees "${bestRareEss.rule.modText}")`,
             hit_prob: safeRate,
-            cost_exalted: 180,
+            cost_exalted: prices.perfectEssenceEx,
             brickProb: 1 - safeRate,
             risk:
               safeRate >= 1
@@ -1122,7 +1145,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
             alternatives.push({
               action: `Omen of Sinistral Crystallisation + ${bestRareEss.essence.name} (removes prefix only, guarantees "${bestRareEss.rule.modText}")`,
               hit_prob: sinSafeRate,
-              cost_exalted: 210,
+              cost_exalted: prices.perfectEssenceEx + prices.sinistralCrystallisationEx,
               brickProb: 1 - sinSafeRate,
               risk:
                 sinSafeRate >= 1
@@ -1137,7 +1160,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
             alternatives.push({
               action: `Omen of Dextral Crystallisation + ${bestRareEss.essence.name} (removes suffix only, guarantees "${bestRareEss.rule.modText}")`,
               hit_prob: dexSafeRate,
-              cost_exalted: 275,
+              cost_exalted: prices.perfectEssenceEx + prices.dextralCrystallisationEx,
               brickProb: 1 - dexSafeRate,
               risk:
                 dexSafeRate >= 1
@@ -1249,5 +1272,6 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       cost_exalted,
       risk,
     })),
+    provenance: MIDCRAFT_PROVENANCE,
   };
 }

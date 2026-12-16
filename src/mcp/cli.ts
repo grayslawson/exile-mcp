@@ -2,7 +2,7 @@
 import { importBuild } from "../character/import.js";
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import http from "node:http";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -13,7 +13,7 @@ import { computeCraftOdds } from "../crafting/odds.js";
 import { parsePoe2Item } from "../crafting/parser.js";
 import { computeIlvlSweetspot } from "../crafting/sweetspot.js";
 import { loadBundledBuildsPack, saveCustomIndexedBuild, searchIndexedBuilds } from "../data/builds.js";
-import { listBundledModPoolClasses, resolveBundledModPool } from "../data/pools.js";
+import { formatMissingModPoolError, listBundledModPoolClasses, resolveBundledModPool } from "../data/pools.js";
 import { scanCurrencyArbitrage, type CurrencyPairQuote } from "../economy/arbitrage.js";
 import { runPricingBacktest, suggestCalibrationMultipliers } from "../economy/calibration.js";
 import { planCommanderDispatch } from "../economy/commanders.js";
@@ -53,6 +53,7 @@ import { buildTrade2ExchangeUrl, buildTrade2SearchUrl } from "../trade/url.js";
 import { runInit } from "./init.js";
 import {
   buildSampleTelemetryPreview,
+  getOptInTelemetryTip,
   getUserConfigPath,
   isTelemetryEnabled,
   loadUserConfig,
@@ -61,13 +62,16 @@ import {
   submitSaleReport,
 } from "./telemetry.js";
 import { checkForUpdate, DEFAULT_CHECKSUMS_ASSET_URL, updateModPoolData } from "./upgrade.js";
-import { ExileMcpToolError, executeExileMcpTool, getOpenApiSpec } from "../adapters/index.js";
+import { ExileMcpToolError, executeExileMcpToolWithHandler, getOpenApiSpec } from "../adapters/index.js";
 import {
+  ALLOWED_MCP_PROTOCOL_VERSIONS,
   createExileMcpMcpHandler,
   EXILE_MCP_PROMPTS,
   EXILE_MCP_RESOURCES,
   EXILE_MCP_TOOLS,
   EXILE_MCP_VERSION,
+  parseLeagueMode,
+  resolveTextOrFileInput,
   type JsonRpcRequest,
 } from "./server.js";
 
@@ -192,30 +196,8 @@ function listFlag(flags: Map<string, string | boolean>, ...keys: string[]): stri
   return s.split(",").map((x) => x.trim()).filter(Boolean);
 }
 
-function readTextOrFile(input: string): string {
-  if (input.startsWith("@")) {
-    const filePath = input.slice(1);
-    return readFileSync(filePath, "utf8");
-  }
-  if (existsSync(input) && !input.includes("\n") && input.length < 260) {
-    try {
-      return readFileSync(input, "utf8");
-    } catch {
-      return input;
-    }
-  }
-  return input;
-}
-
 async function resolvePobOrFile(input: string): Promise<string> {
   return (await importBuild(input)).xml;
-}
-
-function parseLeagueMode(mode?: string): "sc" | "hc" | "ssf" | "hcssf" | undefined {
-  if (!mode) return undefined;
-  const m = mode.trim().toLowerCase();
-  if (m === "sc" || m === "hc" || m === "ssf" || m === "hcssf") return m;
-  return undefined;
 }
 
 function parseRarity(rarity?: string): "normal" | "magic" | "rare" | "unique" | "nonunique" | undefined {
@@ -237,14 +219,6 @@ export function verifyBearerToken(authHeader: string | undefined, expectedToken:
   const expected = sha256Buffer(expectedToken);
   return crypto.timingSafeEqual(provided, expected);
 }
-
-const ALLOWED_MCP_PROTOCOL_VERSIONS = new Set([
-  "2026-07-28",
-  "2025-11-25",
-  "2025-06-18",
-  "2025-03-26",
-  "2024-11-05",
-]);
 
 function isLoopbackHost(host: string): boolean {
   const h = host.trim().toLowerCase().replace(/^\[|\]$/g, "");
@@ -443,7 +417,7 @@ export function createExileMcpHttpServer(
             sendJson(res, 400, { error: "Request body must be a JSON object" });
             return;
           }
-          const out = await executeExileMcpTool(toolName, parsed as Record<string, unknown>, serverOpts);
+          const out = await executeExileMcpToolWithHandler(handle, toolName, parsed as Record<string, unknown>);
           sendJson(res, 200, out);
         } catch (err) {
           const status = err instanceof ExileMcpToolError ? err.statusCode : 400;
@@ -574,7 +548,7 @@ Shell CLI Subcommands (add --json for machine-readable output):
   exile-mcp upgrade [--check] [--refresh-skills] [--json]
   exile-mcp update-data [--url <https://...>] [--json]
   exile-mcp eval [--pricing|--real] [--json] Run 31-check PoE2 1.0 conformance, pricing backtest, or real-question evals (fixtured network)
-  exile-mcp doctor [--check-updates] [--json] Verify Node 24+ (LTS 26), mod pools, 47 tools, 8 resources, 6 prompts
+  exile-mcp doctor [--check-updates] [--json] Verify Node 24+ (LTS 26), mod pools, ${EXILE_MCP_TOOLS.length} tools, ${EXILE_MCP_RESOURCES.length} resources, ${EXILE_MCP_PROMPTS.length} prompts
   exile-mcp --version | --help
 `);
 }
@@ -582,8 +556,7 @@ Shell CLI Subcommands (add --json for machine-readable output):
 function needBundledPool(base: string, dataPath?: string) {
   const pool = resolveBundledModPool(base, dataPath);
   if (!pool) {
-    const avail = listBundledModPoolClasses(dataPath).join(", ");
-    throw new Error(`No bundled mod pool found for "${base}". Available classes: ${avail || "none"}.`);
+    throw new Error(formatMissingModPoolError(base, dataPath));
   }
   return pool;
 }
@@ -736,7 +709,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
     if (!rawItem || !sold) {
       throw new Error('Usage: exile-mcp report-sale --item <text|@file> --sold "4 div" [--stage day1_3|week1_2|mid_late] [--dry-run]');
     }
-    const itemText = readTextOrFile(rawItem);
+    const itemText = resolveTextOrFileInput(rawItem);
     const stageRaw = strFlag(flags, "stage");
     const leagueStage: LeaguePricingStage | undefined =
       stageRaw === "day1_3" || stageRaw === "week1_2" || stageRaw === "mid_late" ? stageRaw : undefined;
@@ -845,8 +818,9 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         return { total: 0, active: 0, pending: 0, error: err instanceof Error ? err.message : String(err) };
       }
     })();
+    const telemetryTip = getOptInTelemetryTip();
     const report = {
-      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length === 48 && EXILE_MCP_RESOURCES.length === 8 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0,
+      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length >= 48 && EXILE_MCP_RESOURCES.length >= 8 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0,
       version: EXILE_MCP_VERSION,
       node: process.version,
       nodeOk: nodeMajor >= 24,
@@ -860,14 +834,16 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       trade2Auth,
       realEvals,
       ...(updateInfo ? { update: updateInfo } : {}),
+      ...(telemetryTip ? { telemetry_tip: telemetryTip } : {}),
     };
     printOutput(report, asJson, [
       `exile-mcp doctor v${EXILE_MCP_VERSION}`,
       `  Node.js: ${report.node} (${report.nodeOk ? "OK — LTS 26 recommended" : "REQUIRE >=24"})`,
       `  Bundled mod pools: ${report.bundledModPools} classes (${poolClasses.join(", ")})`,
-      `  MCP Tools: ${report.tools} (expected 48)`,
-      `  MCP Resources: ${report.resources} (expected 8, incl. 2 MCP App UI cards)`,
-      `  MCP Prompts: ${report.prompts} (expected 6)`,
+      `  MCP Tools: ${report.tools} (expected ${EXILE_MCP_TOOLS.length})`,
+      `  MCP Resources: ${report.resources} (expected ${EXILE_MCP_RESOURCES.length}, incl. 2 MCP App UI cards)`,
+      `  MCP Prompts: ${report.prompts} (expected ${EXILE_MCP_PROMPTS.length})`,
+      ...(telemetryTip ? [`  Tip: ${telemetryTip}`] : []),
       pobEngine.available
         ? `  PoB2 Engine: ACTIVE (${pobEngine.mode}: ${pobEngine.detail}; bundled scripts: ${pobEngine.bundledScripts ? "yes" : "no"}${pobEngine.pob?.trees.length ? `; trees: ${pobEngine.pob.trees.join(", ")}` : ""})`
         : `  PoB2 Engine: HEURISTIC-ONLY (${pobEngine.detail}; bundled scripts: ${pobEngine.bundledScripts ? "yes" : "no"})${pobEngine.hint ? ` — ${pobEngine.hint}` : ""}`,
@@ -999,7 +975,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
     if (sub === "next") {
       const rawItem = strFlag(flags, "item", "file") ?? positionals[2] ?? "";
       if (!rawItem) throw new Error("Provide --item <text|@file>");
-      const itemText = readTextOrFile(rawItem);
+      const itemText = resolveTextOrFileInput(rawItem);
       const parsed = parsePoe2Item(itemText);
       const baseFlag = strFlag(flags, "base");
       const pool =
@@ -1133,7 +1109,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
     if (sub === "roadmap") {
       const code = strFlag(flags, "code", "file") ?? positionals[2];
       const candRaw = strFlag(flags, "candidates");
-      const candidates = candRaw ? JSON.parse(readTextOrFile(candRaw)) : undefined;
+      const candidates = candRaw ? JSON.parse(resolveTextOrFileInput(candRaw)) : undefined;
       const budgetDiv = numFlag(flags, "budget", "budget-div");
       if (code) {
         const parsed = parsePobBuild(await resolvePobOrFile(code));
@@ -1380,7 +1356,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   if (cmd === "econ") {
     if (sub === "arbitrage") {
       const rawQuotes = strFlag(flags, "quotes");
-      const quotes: CurrencyPairQuote[] = rawQuotes ? JSON.parse(readTextOrFile(rawQuotes)) : [];
+      const quotes: CurrencyPairQuote[] = rawQuotes ? JSON.parse(resolveTextOrFileInput(rawQuotes)) : [];
       const out = scanCurrencyArbitrage(quotes, {
         minSpreadPct: numFlag(flags, "min-spread"),
         limit: numFlag(flags, "limit"),
@@ -1449,7 +1425,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       const league_stage: LeaguePricingStage | undefined =
         stageFlag === "day1_3" || stageFlag === "week1_2" || stageFlag === "mid_late" ? stageFlag : undefined;
       const out = await priceItemWithComps({
-        item_text: readTextOrFile(rawItem),
+        item_text: resolveTextOrFileInput(rawItem),
         league: defaultLeague,
         league_stage,
         divine_in_exalted: numFlag(flags, "div-rate", "divine-in-exalted"),

@@ -1,3 +1,4 @@
+import { lruGet, lruSet } from "../net/httpLimits.js";
 import type { ModTierSpec } from "../types.js";
 
 export interface NormalizedTargetQuery {
@@ -12,13 +13,23 @@ export interface MatchTargetOptions {
   ignoreMinNumeric?: boolean;
 }
 
+const wordTokenReCache = new Map<string, RegExp>();
+const normalizeQueryCache = new Map<string, NormalizedTargetQuery>();
+const stripTierCache = new Map<string, { rest: string; minTier?: number; maxTier?: number }>();
+const MAX_CACHE_SIZE = 4096;
+
 export function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 export function hasWordToken(hay: string, tok: string): boolean {
   if (tok.length <= 4) {
-    return new RegExp(`(?:^|[^a-z0-9])${escapeRe(tok)}(?:$|[^a-z0-9])`, "i").test(hay);
+    let re = lruGet(wordTokenReCache, tok);
+    if (!re) {
+      re = new RegExp(`(?:^|[^a-z0-9])${escapeRe(tok)}(?:$|[^a-z0-9])`, "i");
+      lruSet(wordTokenReCache, tok, re, MAX_CACHE_SIZE);
+    }
+    return re.test(hay);
   }
   return hay.includes(tok);
 }
@@ -30,6 +41,8 @@ export function hasWordToken(hay: string, tok: string): boolean {
  * resolve to the exact mod group & qualifying tiers instead of false-positive substrings or 0-hit misses.
  */
 export function normalizeTargetQuery(raw: string): NormalizedTargetQuery {
+  const cached = lruGet(normalizeQueryCache, raw);
+  if (cached) return cached;
   let q = raw.trim().toLowerCase();
   const mustExclude: RegExp[] = [];
   let minNumericValue: number | undefined;
@@ -125,26 +138,34 @@ export function normalizeTargetQuery(raw: string): NormalizedTargetQuery {
     q = "maximum life";
   }
 
-  return { query: q.replace(/\s+/g, " ").trim(), minNumericValue, isSkillLevel, mustExclude };
+  const result: NormalizedTargetQuery = { query: q.replace(/\s+/g, " ").trim(), minNumericValue, isSkillLevel, mustExclude };
+  lruSet(normalizeQueryCache, raw, result, MAX_CACHE_SIZE);
+  return result;
 }
 
 export function stripTierQualifier(target: string): { rest: string; minTier?: number; maxTier?: number } {
+  const cached = lruGet(stripTierCache, target);
+  if (cached) return cached;
   const q = target.trim().toLowerCase().replace(/_/g, " ").replace(/\s+/g, " ").trim();
   const leadingTier = q.match(/^(?:tier\s*|t)(\d+)(?:\s*[-–to]+\s*(?:tier\s*|t)?(\d+))?\s+(.+)$/i);
   const trailingTier = !leadingTier
     ? q.match(/^(.+?)\s*\(?\b(?:tier\s*|t)(\d+)(?:\s*[-–to]+\s*(?:tier\s*|t)?(\d+))?\)?$/i)
     : null;
+  let result: { rest: string; minTier?: number; maxTier?: number };
   if (leadingTier || trailingTier) {
     const a = Number(leadingTier ? leadingTier[1] : trailingTier![2]);
     const bRaw = leadingTier ? leadingTier[2] : trailingTier![3];
     const b = bRaw ? Number(bRaw) : null;
-    return {
+    result = {
       rest: (leadingTier ? leadingTier[3]! : trailingTier![1]!).trim(),
       minTier: b != null ? Math.min(a, b) : 1,
       maxTier: b != null ? Math.max(a, b) : a,
     };
+  } else {
+    result = { rest: q };
   }
-  return { rest: q };
+  lruSet(stripTierCache, target, result, MAX_CACHE_SIZE);
+  return result;
 }
 
 export function getQueryTokens(query: string): string[] {

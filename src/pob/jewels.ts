@@ -1,7 +1,7 @@
 import { loadSkillScalingPack10, type SkillScalingEntry10 } from "../data/gamedata.js";
 import { fetchPoe2ScoutPrices, type FetcherOptions } from "../meta/fetchers.js";
 import { buildTrade2SearchUrl, DEFAULT_POE2_LEAGUE } from "../trade/url.js";
-import { pctChange, resolveEngine, runOp } from "./engine.js";
+import { list, pctChange, resolveEngine, runOp } from "./engine.js";
 import {
   decodePobCodeToXml,
   parsePobBuild,
@@ -145,9 +145,9 @@ interface CandidateTemplate {
   };
 }
 
-interface EngineWhatIfSnap {
-  before?: { stats?: { CombinedDPS?: number; TotalEHP?: number } };
-  after?: { stats?: { CombinedDPS?: number; TotalEHP?: number } };
+interface EngineItemsBatchResult {
+  base?: { dps?: number; ehp?: number; spirit?: number };
+  items?: unknown;
 }
 
 export const POE2_1_0_JEWEL_RULES: readonly string[] = [
@@ -682,23 +682,99 @@ export async function recommendJewels(
     }
   }
 
-  // Check if PoB engine is available for what-if calculation
+  // Check if PoB engine is available for batched items calculation
   const canRunEngine =
     Boolean(xml) &&
     params.execute !== false &&
     resolveEngine(params.env).mode !== "none";
+  const allocatedSocketIds = [
+    ...new Set([
+      ...(tree?.jewel_sockets.filter((s) => s.allocated).map((s) => s.node_id) ?? []),
+      ...(build?.jewels?.map((j) => j.nodeId) ?? []),
+    ]),
+  ];
   const targetSocketId =
     params.target_node_id ??
     tree?.jewel_sockets.find((s) => s.allocated && !s.occupied)?.node_id ??
     build?.jewels?.[0]?.nodeId ??
+    allocatedSocketIds[0] ??
     null;
 
   const templates = [...buildUniqueTemplates(), ...buildRareTemplates()];
-  const scored: JewelRecommendation[] = [];
-
-  for (const tpl of templates) {
+  const prepared = templates.map((tpl) => {
     const built = tpl.build_mods(profile, budgetDiv);
     const alreadyEquipped = Boolean(tpl.limited_to_1 && equippedNamesLower.has(tpl.unique_key ?? tpl.name.toLowerCase()));
+    return { tpl, built, alreadyEquipped };
+  });
+
+  // Single batched PoB engine `items` call across all eligible jewel candidates
+  // (evaluating Against the Darkness across all allocated jewel sockets when target_node_id is not pinned).
+  const batchCandidates: Array<{ slot: string; raw: string }> = [];
+  const batchIndexMap: Array<{ tplId: string; nodeId: number }> = [];
+  if (canRunEngine && xml) {
+    for (const { tpl, built, alreadyEquipped } of prepared) {
+      if (alreadyEquipped) continue;
+      const socketIds =
+        tpl.id === "against-the-darkness" && params.target_node_id === undefined && allocatedSocketIds.length > 0
+          ? allocatedSocketIds
+          : targetSocketId !== null
+            ? [targetSocketId]
+            : [];
+      for (const nodeId of socketIds) {
+        batchIndexMap.push({ tplId: tpl.id, nodeId });
+        batchCandidates.push({ slot: `Jewel ${nodeId}`, raw: built.pob_item_text });
+      }
+    }
+  }
+
+  const engineBestByTpl = new Map<
+    string,
+    { dpsDelta: number | null; ehpDelta: number | null; bestNodeId: number; socketsTested: number }
+  >();
+  if (canRunEngine && xml && batchCandidates.length > 0) {
+    try {
+      const raw = await runOp<EngineItemsBatchResult>(
+        "items",
+        xml,
+        { candidates: batchCandidates },
+        { env: params.env },
+      );
+      const bDps = raw.base?.dps ?? 0;
+      const bEhp = raw.base?.ehp ?? 0;
+      const rows = list<{ stats?: { dps?: number; ehp?: number; spirit?: number }; error?: string }>(raw.items);
+      const countByTpl = new Map<string, number>();
+      for (const meta of batchIndexMap) {
+        countByTpl.set(meta.tplId, (countByTpl.get(meta.tplId) ?? 0) + 1);
+      }
+      rows.forEach((row, i) => {
+        const meta = batchIndexMap[i];
+        if (!meta) return;
+        if (!row.stats) {
+          if (row.error) warnings.push(`PoB simulation failed for ${meta.tplId} (Jewel ${meta.nodeId}): ${row.error}`);
+          return;
+        }
+        const dpsDelta = bDps > 0 && row.stats.dps !== undefined ? Math.round(pctChange(row.stats.dps, bDps) * 100) / 100 : null;
+        const ehpDelta = bEhp > 0 && row.stats.ehp !== undefined ? Math.round(pctChange(row.stats.ehp, bEhp) * 100) / 100 : null;
+        const prev = engineBestByTpl.get(meta.tplId);
+        const curMetric = focus === "ehp" ? (ehpDelta ?? -Infinity) : (dpsDelta ?? -Infinity);
+        const prevMetric = prev ? (focus === "ehp" ? (prev.ehpDelta ?? -Infinity) : (prev.dpsDelta ?? -Infinity)) : -Infinity;
+        if (!prev || curMetric > prevMetric) {
+          engineBestByTpl.set(meta.tplId, {
+            dpsDelta,
+            ehpDelta,
+            bestNodeId: meta.nodeId,
+            socketsTested: countByTpl.get(meta.tplId) ?? 1,
+          });
+        }
+      });
+    } catch (err) {
+      warnings.push(`PoB batched jewel simulation failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  const scored: JewelRecommendation[] = [];
+
+  for (const { tpl, built, alreadyEquipped } of prepared) {
     const { cost_div, source } = resolvePrice(tpl, budgetDiv, params.price_overrides, scoutPrices);
     const withinBudget = budgetDiv === null || cost_div <= budgetDiv;
 
@@ -710,25 +786,17 @@ export async function recommendJewels(
     let dpsDelta: number | null = null;
     let ehpDelta: number | null = null;
     let calcMethod: JewelRecommendation["calculation_method"] = "archetype_scored";
+    const notes = [...built.notes];
 
-    if (canRunEngine && xml && targetSocketId !== null && !alreadyEquipped) {
-      try {
-        const res = await runOp<EngineWhatIfSnap>(
-          "whatif",
-          xml,
-          { changes: [{ kind: "item", slot: `Jewel ${targetSocketId}`, text: built.pob_item_text }] },
-          { env: params.env },
-        );
-        const bDps = res.before?.stats?.CombinedDPS ?? 0;
-        const aDps = res.after?.stats?.CombinedDPS ?? 0;
-        const bEhp = res.before?.stats?.TotalEHP ?? 0;
-        const aEhp = res.after?.stats?.TotalEHP ?? 0;
-        if (bDps > 0) dpsDelta = Math.round(pctChange(aDps, bDps) * 100) / 100;
-        if (bEhp > 0) ehpDelta = Math.round(pctChange(aEhp, bEhp) * 100) / 100;
-        calcMethod = "pob_engine";
-        if (dpsDelta !== null) fitScore += Math.min(20, Math.max(-10, dpsDelta));
-      } catch (err) {
-        warnings.push(`PoB simulation failed for ${tpl.name}: ${err instanceof Error ? err.message : String(err)}`);
+    const sim = engineBestByTpl.get(tpl.id);
+    if (sim) {
+      dpsDelta = sim.dpsDelta;
+      ehpDelta = sim.ehpDelta;
+      calcMethod = "pob_engine";
+      if (dpsDelta !== null) fitScore += Math.min(20, Math.max(-10, dpsDelta));
+      if (sim.socketsTested > 1) {
+        const sockName = socketNameById.get(sim.bestNodeId) ?? `Jewel ${sim.bestNodeId}`;
+        notes.push(`Evaluated across ${sim.socketsTested} allocated jewel sockets; best placement is #${sim.bestNodeId} (${sockName}).`);
       }
     }
 
@@ -750,7 +818,7 @@ export async function recommendJewels(
       within_budget: withinBudget,
       target_mods: built.target_mods,
       why: alreadyEquipped ? `Already equipped in your build (Limited to 1). ${built.why}` : built.why,
-      poe2_1_0_notes: built.notes,
+      poe2_1_0_notes: notes,
       trade_url: url,
       unresolved_trade_stats: unresolved,
     });

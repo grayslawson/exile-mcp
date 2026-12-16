@@ -11,7 +11,9 @@ body:
         - poe2_craft_plan / SSP MDP
         - poe2_craft_next (Ctrl+C mid-craft advisor)
         - poe2_craft_odds / sweetspot
-        - poe2_price_item (Zero-comp pricing)
+        - poe2_price_item (Live-comp & zero-comp pricing)
+        - poe2_price_batch (Bulk dump-tab pricing)
+        - poe2_filter_audit (Loot filter audit)
         - poe2_pob_audit / roadmap / supports
         - poe2_regex (Waystone / stash regex)
         - poe2_commander_plan

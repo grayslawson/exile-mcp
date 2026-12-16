@@ -1,5 +1,5 @@
 import { assessBossReadiness } from "../boss/readiness.js";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { adviseMidCraft } from "../crafting/midcraft.js";
@@ -230,20 +230,25 @@ export function runExileMcpEval(opts: { dataPath?: string } = {}): ExileMcpEvalR
     }),
 
     runCheck("boss-readiness-calibration", "Calibration: killed-in-5s Arbiter build is never 'not_ready'", () => {
-      const r = assessBossReadiness({
-        boss: "Arbiter of Divinity",
-        cacheDir: mkdtempSync(join(tmpdir(), "exile-mcp-boss-")),
-        character: {
-          level: 88,
-          sheet_dps: 148000,
-          life: 1521,
-          energy_shield: 1075,
-          ehp: 14900,
-          max_hit: { physical: 2686, fire: 7016, cold: 9271, lightning: 8374, chaos: 2573 },
-          resists: { fire: 66, cold: 75, lightning: 72, chaos: 20 },
-        },
-      });
-      return { pass: r.verdict !== "not_ready", detail: `verdict=${r.verdict}` };
+      const cacheDir = mkdtempSync(join(tmpdir(), "exile-mcp-boss-"));
+      try {
+        const r = assessBossReadiness({
+          boss: "Arbiter of Divinity",
+          cacheDir,
+          character: {
+            level: 88,
+            sheet_dps: 148000,
+            life: 1521,
+            energy_shield: 1075,
+            ehp: 14900,
+            max_hit: { physical: 2686, fire: 7016, cold: 9271, lightning: 8374, chaos: 2573 },
+            resists: { fire: 66, cold: 75, lightning: 72, chaos: 20 },
+          },
+        });
+        return { pass: r.verdict !== "not_ready", detail: `verdict=${r.verdict}` };
+      } finally {
+        rmSync(cacheDir, { recursive: true, force: true });
+      }
     }),
 
     runCheck("mechanics-no-alterations", "Anti-Hallucination: No Alterations/Scouring/Bench", () => {

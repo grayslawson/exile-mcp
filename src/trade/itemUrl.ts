@@ -6,10 +6,14 @@ import {
 } from "./url.js";
 
 export interface DirectLinkItem {
+  name?: string;
   baseType: string;
   account: string | null;
   explicitMods: string[];
   implicits: string[];
+  fracturedMods?: string[];
+  desecratedMods?: string[];
+  rarity?: string;
 }
 
 /**
@@ -58,14 +62,19 @@ export function buildDirectItemTradeUrl(
   status: NonNullable<Trade2SearchParams["status"]> = "available",
 ): string {
   const discriminators: Array<{ id: string; min: number }> = [];
-  const candidates: Array<{ line: string; domain?: "implicit" }> = [
+  const candidates: Array<{ line: string; domain?: "implicit" | "fractured" | "desecrated" }> = [
+    ...(item.fracturedMods ?? []).map((line) => ({ line, domain: "fractured" as const })),
     ...item.explicitMods.map((line) => ({ line })),
+    ...(item.desecratedMods ?? []).map((line) => ({ line, domain: "desecrated" as const })),
     ...item.implicits.map((line) => ({ line, domain: "implicit" as const })),
   ];
   for (const { line, domain } of candidates) {
     const value = Number(line.match(/-?\d+(?:\.\d+)?/)?.[0] ?? NaN);
     if (!Number.isFinite(value)) continue;
-    const hit = resolveTrade2StatId(line, domain ? { domain } : undefined);
+    const hit = resolveTrade2StatId(line, {
+      base_type: item.baseType,
+      ...(domain ? { domain } : {}),
+    });
     if (!hit || hit.matchType === "fuzzy" || hit.scope !== undefined) continue;
     if (RISKY_LOCAL_GLOBAL_STAT_IDS.has(baseStatId(hit.id))) continue;
     if (!discriminators.some((d) => d.id === hit.id)) {
@@ -73,9 +82,17 @@ export function buildDirectItemTradeUrl(
     }
     if (discriminators.length === 2) break;
   }
+  const trimmedName = item.name?.trim() ?? "";
+  const trimmedBase = item.baseType.trim();
+  const rarityLower = item.rarity?.toLowerCase();
+  const includeUniqueName =
+    Boolean(trimmedName && trimmedName !== trimmedBase) &&
+    (rarityLower === undefined || rarityLower === "unique");
+
   return buildTrade2SearchUrl(
     {
       league,
+      ...(includeUniqueName ? { unique_name: trimmedName } : {}),
       base_type: item.baseType,
       status,
       indexed: "any",

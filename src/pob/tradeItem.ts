@@ -8,6 +8,8 @@ type Property = { name?: string; values?: Array<[string, number]> };
 export interface TradeItem {
   name?: string; typeLine?: string; baseType?: string; rarity?: string; ilvl?: number;
   properties?: Property[]; requirements?: Property[]; sockets?: unknown[];
+  socketedRunes?: string[];
+  socketedItems?: Array<{ baseType?: string; typeLine?: string; name?: string }>;
   enchantMods?: ModLine[]; runeMods?: ModLine[]; implicitMods?: ModLine[]; explicitMods?: ModLine[];
   fracturedMods?: ModLine[]; desecratedMods?: ModLine[]; craftedMods?: ModLine[];
   corrupted?: boolean; doubleCorrupted?: boolean; mirrored?: boolean; sanctified?: boolean;
@@ -43,12 +45,24 @@ export function tradeItemText(item: TradeItem): string {
   const quality = prop("Quality");
   if (quality) lines.push(`Quality: ${quality.replace(/^\+/, "").replace(/%$/, "")}`);
   if (item.sockets?.length) lines.push(`Sockets: ${item.sockets.map(() => "S").join(" ")}`);
+  const runeNames =
+    item.socketedRunes?.filter((r) => Boolean(r?.trim())) ??
+    (item.socketedItems ?? [])
+      .map((s) => (s.baseType ?? s.typeLine ?? s.name ?? "").trim())
+      .filter(Boolean);
+  for (const r of runeNames) lines.push(`Rune: ${escapeGGG(r)}`);
   const level = item.requirements?.find((r) => r.name === "Level")?.values?.[0]?.[0];
   if (level) lines.push(`LevelReq: ${level}`);
   const radius = prop("Radius"), limit = prop("Limited to");
   if (radius) lines.push(`Radius: ${radius}`);
   if (limit) lines.push(`Limited to: ${limit}`);
-  const enchant = item.enchantMods ?? [], rune = item.runeMods ?? [], implicit = item.implicitMods ?? [];
+  const enchant = item.enchantMods ?? [];
+  // A socketed rune can also list per-item-type descriptions ("Martial Weapon: ..."): omit those so PoB doesn't misread them.
+  const rune = (item.runeMods ?? []).filter((m) => {
+    const raw = typeof m === "string" ? m : (m.description ?? "");
+    return !/^(?!Bonded)[A-Za-z ]+: /.test(escapeGGG(raw));
+  });
+  const implicit = item.implicitMods ?? [];
   lines.push(`Implicits: ${enchant.length + rune.length + implicit.length}`);
   for (const m of enchant) lines.push(lineText(m, "{enchant}"));
   for (const m of rune) lines.push(lineText(m, "{enchant}{rune}"));

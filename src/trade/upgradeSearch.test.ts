@@ -3,9 +3,12 @@ import { checkPoe2Copy } from "../knowledge/glossary.js";
 import { createExileMcpMcpHandler } from "../mcp/server.js";
 import {
   buildDirectItemTradeUrl,
+  candidateStats,
   computeSlotConstraints,
+  resolveCurrentItem,
   searchUpgrades,
   simulateDps,
+  sumModLines,
   verifySwap,
   type UpgradeCharacter,
 } from "./upgradeSearch.js";
@@ -30,9 +33,9 @@ describe("computeSlotConstraints", () => {
     expect(computeSlotConstraints({ ...character, spirit: { total: 100, used: 100 } }, current, "ring").min_spirit).toBe(0);
     expect(computeSlotConstraints({ ...character, spirit: { total: 100, used: 100 } }, { spirit: 30 }, "ring").min_spirit).toBe(30);
   });
-  it("adds +15% to elemental resists for poe.ninja sources", () => {
+  it("adds +10% to elemental resists for poe.ninja sources (PoE2 1.0)", () => {
     const n = computeSlotConstraints({ ...character, poe_ninja_source: true }, current, "ring");
-    expect(n.min_res).toEqual({ fire: 30, cold: 0, lightning: 10, chaos: 0 });
+    expect(n.min_res).toEqual({ fire: 35, cold: 0, lightning: 15, chaos: 0 });
   });
   it("guards Strength requirement, level and 2-charm belts", () => {
     expect(c.str_req_max).toBe(0);
@@ -169,5 +172,105 @@ describe("direct URL and dry_run query", () => {
         expect(checkPoe2Copy(t.description)).toEqual({ ok: true, issues: [] });
       }
     }
+  });
+
+  it("does not double-count local explicit ES on top of item.es and parses dual resists/attributes", () => {
+    const dual = sumModLines([
+      "+18% to Fire and Cold Resistances",
+      "+16% to Cold and Lightning Resistances",
+      "+20 to Strength and Intelligence",
+      "+14 to Dexterity and Intelligence",
+    ]);
+    expect(dual.fire_res).toBe(18);
+    expect(dual.cold_res).toBe(34);
+    expect(dual.light_res).toBe(16);
+    expect(dual.str).toBe(20);
+    expect(dual.dex).toBe(14);
+    expect(dual.int).toBe(34);
+
+    const helm = candidateStats({
+      id: "h1",
+      price: null,
+      name: "Aether Crown",
+      baseType: "Twilight Tiara",
+      ilvl: 82,
+      levelReq: 75,
+      dps: null,
+      pdps: null,
+      edps: null,
+      es: 448,
+      evasion: null,
+      armour: null,
+      sockets: 1,
+      quality: 20,
+      corrupted: false,
+      implicits: [],
+      fracturedMods: [],
+      explicitMods: ["+80 to maximum Energy Shield", "110% increased Energy Shield"],
+      desecratedMods: [],
+      indexed: null,
+      account: null,
+    });
+    expect(helm.es).toBe(448);
+
+    const helmFromText = resolveCurrentItem(
+      [
+        "Item Class: Helmets",
+        "Rarity: Rare",
+        "Aether Crown",
+        "Twilight Tiara",
+        "--------",
+        "Energy Shield: 448 (augmented)",
+        "--------",
+        "Item Level: 82",
+        "--------",
+        "+80 to maximum Energy Shield",
+      ].join("\n"),
+    );
+    expect(helmFromText.es).toBe(448);
+
+    // Jewellery (no header ES) still sums global explicit ES
+    const ring = candidateStats({
+      id: "r1",
+      price: null,
+      name: "Mind Loop",
+      baseType: "Sapphire Ring",
+      ilvl: 82,
+      levelReq: 60,
+      dps: null,
+      pdps: null,
+      edps: null,
+      es: null,
+      evasion: null,
+      armour: null,
+      sockets: 0,
+      quality: 0,
+      corrupted: false,
+      implicits: [],
+      fracturedMods: [],
+      explicitMods: ["+45 to maximum Energy Shield"],
+      desecratedMods: [],
+      indexed: null,
+      account: null,
+    });
+    expect(ring.es).toBe(45);
+  });
+
+  it("supports expanded slots and sorts near budget ceiling on multi-divine budgets", async () => {
+    const highBudget = await searchUpgrades(
+      { slot: "wand", budget_div: 15, character, preferences: { dry_run: true } },
+      {},
+    );
+    const highQ = highBudget.query as { query: Record<string, any>; sort: Record<string, string> };
+    expect(highQ.query.filters.type_filters.filters.category).toEqual({ option: "weapon.wand" });
+    expect(highQ.sort).toEqual({ price: "desc" });
+
+    const lowBudget = await searchUpgrades(
+      { slot: "focus", budget_div: 1, character, preferences: { dry_run: true } },
+      {},
+    );
+    const lowQ = lowBudget.query as { query: Record<string, any>; sort: Record<string, string> };
+    expect(lowQ.query.filters.type_filters.filters.category).toEqual({ option: "armour.focus" });
+    expect(lowQ.sort).toEqual({ price: "asc" });
   });
 });

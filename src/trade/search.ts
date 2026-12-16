@@ -1,4 +1,6 @@
+import { lruGet, lruSet } from "../net/httpLimits.js";
 import { POE2_RUNES_AND_CORES } from "../pob/runes.js";
+import { readTrade2DiskCache, TRADE2_SEARCH_DISK_TTL_MS, writeTrade2DiskCache } from "./diskCache.js";
 import { buildDirectItemTradeUrl } from "./itemUrl.js";
 import {
   buildTrade2SearchUrl,
@@ -17,6 +19,7 @@ const FETCH_TIMEOUT_MS = 15_000;
 const DEFAULT_CACHE_TTL_MS = 60_000;
 const TRADE2_STATS_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 100;
+const MAX_RATE_POLICY_ENTRIES = 64;
 const DEFAULT_MAX_RETRIES = 2;
 const MAX_RATE_LIMIT_WAIT_MS = 10_000;
 const DEFAULT_DIVINE_IN_EX = 200;
@@ -34,6 +37,8 @@ export interface Trade2SearchOptions {
   fetchImpl?: typeof fetch;
   bypassCache?: boolean;
   cacheTtlMs?: number;
+  /** Override persistent Trade2 disk cache directory (also enables disk caching during VITEST). */
+  cacheDir?: string;
   maxRetries?: number;
   maxWaitMs?: number;
   sleepImpl?: (ms: number) => Promise<void>;
@@ -53,6 +58,7 @@ export interface Trade2SearchItem {
   price: Trade2ItemPrice | null;
   name: string;
   baseType: string;
+  rarity?: "normal" | "magic" | "rare" | "unique";
   ilvl: number | null;
   levelReq: number | null;
   dps: number | null;
@@ -133,10 +139,12 @@ interface PolicyRateState {
 
 const rateStateByPolicy = new Map<string, PolicyRateState>();
 const searchCache = new Map<string, { expiresAt: number; result: Trade2SearchResult }>();
+const inFlightSearches = new Map<string, Promise<Trade2SearchResult>>();
 let trade2StatsCacheExpiresAt = 0;
 
 export function clearTrade2SearchCache(): void {
   searchCache.clear();
+  inFlightSearches.clear();
 }
 
 export function clearTrade2StatsCache(): void {
@@ -145,6 +153,13 @@ export function clearTrade2StatsCache(): void {
 
 export function resetTrade2RateLimitState(): void {
   rateStateByPolicy.clear();
+}
+
+/** Remaining rate-limit cooldown in milliseconds for a Trade2 policy key (0 if not blocked). */
+export function getTrade2RateLimitCooldownMs(policyKey = "trade-search", nowMs = Date.now()): number {
+  const state = rateStateByPolicy.get(policyKey);
+  if (!state) return 0;
+  return Math.max(0, state.blockedUntilMs - nowMs);
 }
 
 function defaultSleep(ms: number): Promise<void> {
@@ -226,7 +241,7 @@ function updateRateState(policyKey: string, headers: Headers, nowMs: number, max
     retryMs !== null ? nowMs + retryMs : 0,
   );
   if (effectiveBlockedUntil > nowMs) {
-    rateStateByPolicy.set(policyKey, { blockedUntilMs: effectiveBlockedUntil });
+    lruSet(rateStateByPolicy, policyKey, { blockedUntilMs: effectiveBlockedUntil }, MAX_RATE_POLICY_ENTRIES);
   } else {
     rateStateByPolicy.delete(policyKey);
   }
@@ -593,6 +608,18 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
 
   const name = rawName || rawTypeLine || rawBaseType || "";
   const baseType = rawBaseType || rawTypeLine || rawName || "";
+  const rawRarity = typeof item.rarity === "string" ? item.rarity.trim().toLowerCase() : "";
+  const frameType = typeof item.frameType === "number" ? item.frameType : null;
+  const rarity: Trade2SearchItem["rarity"] =
+    rawRarity === "unique" || frameType === 3
+      ? "unique"
+      : rawRarity === "rare" || frameType === 2
+        ? "rare"
+        : rawRarity === "magic" || frameType === 1
+          ? "magic"
+          : rawRarity === "normal" || frameType === 0
+            ? "normal"
+            : undefined;
 
   const accountObj =
     listing.account && typeof listing.account === "object" ? (listing.account as Record<string, unknown>) : null;
@@ -703,6 +730,7 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
     price,
     name,
     baseType,
+    ...(rarity ? { rarity } : {}),
     ilvl: finiteOrNull(item.ilvl),
     levelReq,
     dps,
@@ -1171,22 +1199,43 @@ export async function searchTrade2(
   let anonymous = getTrade2SessionCookie() === null;
   let weightedExtract: WeightedGroupExtract | null = null;
 
+  const cloneResult = (res: Trade2SearchResult, cached: boolean): Trade2SearchResult => ({
+    ...res,
+    items: res.items.map((item) => ({ ...item })),
+    warnings: [...res.warnings],
+    resolved_stats: [...res.resolved_stats],
+    unresolved_stats: [...res.unresolved_stats],
+    provenance: { ...res.provenance, cached },
+  });
+
   const cacheKey = JSON.stringify({ league, fullPayload, limit, spread: Boolean(params.spread_sample), signedIn: !anonymous });
+  const diskCacheTtlMs = opts.cacheTtlMs ?? TRADE2_SEARCH_DISK_TTL_MS;
   if (!opts.bypassCache && cacheTtlMs > 0) {
-    const hit = searchCache.get(cacheKey);
+    const hit = lruGet(searchCache, cacheKey);
     if (hit && hit.expiresAt > nowImpl()) {
-      return {
-        ...hit.result,
-        items: hit.result.items.map((item) => ({ ...item })),
-        warnings: [...hit.result.warnings],
-        resolved_stats: [...hit.result.resolved_stats],
-        unresolved_stats: [...hit.result.unresolved_stats],
-        provenance: { ...hit.result.provenance, cached: true },
-      };
+      return cloneResult(hit.result, true);
     }
     if (hit) searchCache.delete(cacheKey);
+
+    const diskHit = readTrade2DiskCache<Trade2SearchResult>("search", cacheKey, {
+      cacheDir: opts.cacheDir,
+      nowImpl,
+    });
+    if (diskHit) {
+      lruSet(searchCache, cacheKey, { expiresAt: nowImpl() + cacheTtlMs, result: diskHit }, MAX_CACHE_ENTRIES);
+      return cloneResult(diskHit, true);
+    }
   }
 
+  if (!opts.bypassCache) {
+    const existing = inFlightSearches.get(cacheKey);
+    if (existing) {
+      const shared = await existing;
+      return cloneResult(shared, true);
+    }
+  }
+
+  const executeSearch = async (): Promise<Trade2SearchResult> => {
   const searchUrl = `${TRADE2_API_BASE}/search/poe2/${encodeURIComponent(league)}`;
   const postSearch = (payload: Record<string, unknown>) =>
     fetchTrade2WithRateLimit(
@@ -1267,13 +1316,18 @@ export async function searchTrade2(
   const apiTradeUrl = queryId
     ? `${TRADE2_WEB_BASE}/${encodeURIComponent(league)}/${encodeURIComponent(queryId)}`
     : fallbackUrl;
-  const liveUrl = queryId
-    ? `${TRADE2_WEB_BASE}/${encodeURIComponent(league)}/${encodeURIComponent(queryId)}/live`
-    : (built.live_url ?? null);
-  const tradeUrl =
-    usedFallback || sortResolved.option !== "price_asc"
-      ? qTradeUrl
-      : apiTradeUrl;
+  let liveUrl: string | null;
+  if (usedFallback) {
+    liveUrl = null;
+    warnings.push(
+      "live_url omitted because this search used an unauthenticated count>=1 fallback instead of the full weighted query; open trade_url or full_weighted_trade_url in a signed-in browser for live alerts.",
+    );
+  } else {
+    liveUrl = queryId
+      ? `${TRADE2_WEB_BASE}/${encodeURIComponent(league)}/${encodeURIComponent(queryId)}/live`
+      : (built.live_url ?? null);
+  }
+  const tradeUrl = usedFallback ? qTradeUrl : apiTradeUrl;
 
   let items: Trade2SearchItem[] = [];
   if (queryId && allIds.length > 0 && total > 0) {
@@ -1359,7 +1413,18 @@ export async function searchTrade2(
       if (q20Highlights >= 2) break;
     }
   }
-  items = items.map((item) => ({ ...item, direct_url: buildDirectItemTradeUrl(item, league) }));
+  const directStatus = params.status ?? "available";
+  items = items.map((item) => ({
+    ...item,
+    direct_url: buildDirectItemTradeUrl(
+      {
+        ...item,
+        ...(item.rarity === undefined && params.rarity && params.rarity !== "nonunique" ? { rarity: params.rarity } : {}),
+      },
+      league,
+      directStatus,
+    ),
+  }));
 
   const result: Trade2SearchResult = {
     total,
@@ -1382,12 +1447,27 @@ export async function searchTrade2(
   };
 
   if (cacheTtlMs > 0) {
-    if (searchCache.size >= MAX_CACHE_ENTRIES) {
-      const oldestKey = searchCache.keys().next().value;
-      if (oldestKey !== undefined) searchCache.delete(oldestKey);
+    lruSet(searchCache, cacheKey, { expiresAt: nowImpl() + cacheTtlMs, result }, MAX_CACHE_ENTRIES);
+    if (diskCacheTtlMs > 0) {
+      writeTrade2DiskCache("search", cacheKey, result, diskCacheTtlMs, {
+        cacheDir: opts.cacheDir,
+        nowImpl,
+      });
     }
-    searchCache.set(cacheKey, { expiresAt: nowImpl() + cacheTtlMs, result });
   }
 
   return result;
+  };
+
+  if (opts.bypassCache) {
+    return executeSearch();
+  }
+
+  const promise = executeSearch().finally(() => {
+    if (inFlightSearches.get(cacheKey) === promise) {
+      inFlightSearches.delete(cacheKey);
+    }
+  });
+  inFlightSearches.set(cacheKey, promise);
+  return promise;
 }

@@ -1,10 +1,21 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { importCharacter } from "../character/import.js";
 import { searchIndexedBuilds } from "../data/builds.js";
+import { resolveTreePack } from "../pob/tree.js";
 import { DEFAULT_POE2_LEAGUE } from "../trade/url.js";
+import {
+  computeMetaOverview,
+  computeModComboLift,
+  computePassiveHeatmap,
+  computeTopBases,
+  diffCharacters,
+  type LadderChar,
+} from "./analytics.js";
 import { fetchPoeNinjaMeta } from "./fetchers.js";
 import {
+  characterToPeer,
   indexedBuildToPeer,
   ingestPeersToCache,
   peerCacheDir,
@@ -17,16 +28,62 @@ import {
 
 /** One equipped item in a peer's gear. Any numeric field present is aggregated; absent ones are skipped. */
 export interface SnapshotSlotItem {
+  name?: string;
   base_type?: string;
+  rarity?: string;
+  corrupted?: boolean;
+  armour?: number;
   evasion?: number;
   es?: number;
   life?: number;
   ms?: number;
+  spirit?: number;
+  block?: number;
+  weapon_dps?: number;
+  pdps?: number;
+  edps?: number;
+  iir?: number;
+  anoint?: string;
   fire_res?: number;
   cold_res?: number;
   light_res?: number;
   chaos_res?: number;
   runes?: string[];
+  mods?: string[];
+}
+
+export interface PeerJewel {
+  nodeId?: number;
+  name?: string;
+  base_type?: string;
+  rarity?: string;
+  corrupted?: boolean;
+  mods?: string[];
+}
+
+export interface PeerSkill {
+  name: string;
+  level?: number;
+  quality?: number;
+  supports?: string[];
+  main?: boolean;
+}
+
+export interface PeerPassives {
+  nodeIds: number[];
+  keystones?: string[];
+  notables?: string[];
+  weaponSet1NodeIds?: number[];
+  weaponSet2NodeIds?: number[];
+  weaponSet3NodeIds?: number[];
+}
+
+export interface SnapshotPeerStats {
+  ehp?: number;
+  spirit?: number;
+  item_rarity?: number;
+  dps_source?: string;
+  [key: string]: number | string | undefined;
 }
 
 export interface SnapshotPeer {
@@ -35,8 +92,13 @@ export interface SnapshotPeer {
   dps?: number;
   ascendancy?: string[];
   slots?: Record<string, SnapshotSlotItem>;
-  stats?: Record<string, number>;
+  jewels?: PeerJewel[];
+  skills?: PeerSkill[];
+  passives?: PeerPassives;
+  stats?: SnapshotPeerStats;
 }
+
+export type PeerCharacter = SnapshotPeer;
 
 export interface SnapshotProvenance {
   auto_populated: boolean;
@@ -85,17 +147,24 @@ export interface MetaSnapshotParams {
   limit?: number;
   ttl_hours?: number;
   /** compare: the user's gear/stats in the same shape as a peer. */
-  mine?: Pick<SnapshotPeer, "slots" | "stats" | "ascendancy" | "dps">;
+  mine?: Partial<SnapshotPeer>;
+  /** compare (metaSnapshotAsync): raw PoB2 code, XML, share URL, file path, or poe.ninja JSON imported via importCharacter(). */
+  code_or_xml?: string;
   now?: Date;
   fetchImpl?: typeof fetch;
   dataPath?: string;
 }
 
 const SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,79}$/;
-const NUMERIC_KEYS = ["evasion", "es", "life", "ms", "fire_res", "cold_res", "light_res", "chaos_res"] as const;
+const NUMERIC_KEYS = [
+  "armour", "evasion", "es", "life", "ms", "spirit", "block",
+  "weapon_dps", "pdps", "edps", "iir",
+  "fire_res", "cold_res", "light_res", "chaos_res",
+] as const;
 const LABELS: Record<string, string> = {
-  evasion: "EV", es: "ES", life: "Life", ms: "MS", fire_res: "fire res", cold_res: "cold res",
-  light_res: "lightning res", chaos_res: "chaos res", dps: "DPS",
+  armour: "Armour", evasion: "EV", es: "ES", life: "Life", ms: "MS", spirit: "Spirit", block: "Block%",
+  weapon_dps: "Weapon DPS", pdps: "pDPS", edps: "eDPS", iir: "IIR%",
+  fire_res: "fire res", cold_res: "cold res", light_res: "lightning res", chaos_res: "chaos res", dps: "DPS",
 };
 
 const slugify = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -170,9 +239,390 @@ export function compareToSnapshot(snap: MetaSnapshot, mine: NonNullable<MetaSnap
   }
   if (typeof mine.dps === "number") line("build", LABELS.dps!, mine.dps, snap.peers.flatMap((p) => p.dps ?? []));
   for (const [key, v] of Object.entries(mine.stats ?? {})) {
-    line("build", key, v, snap.peers.flatMap((p) => p.stats?.[key] ?? []));
+    if (typeof v !== "number" || !Number.isFinite(v)) continue;
+    const peerVals = snap.peers
+      .map((p) => p.stats?.[key])
+      .filter((x): x is number => typeof x === "number" && Number.isFinite(x));
+    line("build", key, v, peerVals);
   }
   return lines;
+}
+
+export interface StatPercentileEntry {
+  scope: "build" | string;
+  stat: string;
+  label: string;
+  value: number;
+  peer_median: number;
+  delta: number;
+  percentile: number;
+  sample_size: number;
+  dps_source?: string;
+}
+
+export interface PeerComparisonReport {
+  lines: string[];
+  dps_source: {
+    mine: string;
+    peers: Record<string, number>;
+  };
+  stat_percentiles: StatPercentileEntry[];
+  unique_gaps: Array<{ name: string; count: number; adoption_pct: number; slot?: string }>;
+  rare_base_consensus: Array<{
+    slot: string;
+    mine_base: string | null;
+    top_bases: Array<{ base: string; count: number; adoption_pct: number }>;
+  }>;
+  mod_combos: Record<string, Array<{ modA: string; modB: string; count: number; share: number; lift: number }>>;
+  support_gem_gaps: Array<{ name: string; count: number; adoption_pct: number }>;
+  anoint_consensus: {
+    mine_anoint: string | null;
+    top_anoints: Array<{ anoint: string; count: number; adoption_pct: number }>;
+  };
+  rune_consensus: Record<
+    string,
+    { mine_runes: string[]; top_runes: Array<{ rune: string; count: number; adoption_pct: number }> }
+  >;
+  jewel_adoption: {
+    mine_jewels: string[];
+    top_jewels: Array<{ name: string; count: number; adoption_pct: number; rarity?: string }>;
+  };
+  passive_heatmap: {
+    sampled_peers: number;
+    high_adoption_skipped: Array<{ nodeId: number; name: string; kind: string; count: number; adoption_pct: number }>;
+    low_adoption_spent: Array<{ nodeId: number; name: string; kind: string; count: number; adoption_pct: number }>;
+  };
+  overview: ReturnType<typeof computeMetaOverview>;
+  top_peer_diffs: Array<ReturnType<typeof diffCharacters>>;
+}
+
+function readNumStat(stats: SnapshotPeerStats | undefined, ...keys: string[]): number | null {
+  if (!stats) return null;
+  for (const k of keys) {
+    const v = stats[k];
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+  }
+  return null;
+}
+
+function peerToLadderChar(p: Partial<SnapshotPeer>, league: string, defaultSkill: string): LadderChar {
+  const uniques: string[] = [];
+  const rareBases: Array<{ slot: string; base: string }> = [];
+  const modsBySlot: Record<string, string[]> = {};
+
+  for (const [slot, item] of Object.entries(p.slots ?? {})) {
+    const isUnique = item.rarity?.toLowerCase() === "unique";
+    if (isUnique) {
+      const uName = item.name?.trim() || item.base_type?.trim();
+      if (uName) uniques.push(uName);
+    } else if (item.base_type?.trim()) {
+      rareBases.push({ slot, base: item.base_type.trim() });
+    }
+    if (item.mods?.length) {
+      modsBySlot[slot] = item.mods;
+    }
+  }
+  for (const j of p.jewels ?? []) {
+    if (j.rarity?.toLowerCase() === "unique") {
+      const uName = j.name?.trim() || j.base_type?.trim();
+      if (uName) uniques.push(uName);
+    }
+  }
+
+  const mainSkillObj = p.skills?.find((s) => s.main) ?? p.skills?.[0];
+  const mainSkill = mainSkillObj?.name ?? (defaultSkill !== "All" ? defaultSkill : null);
+  const supports = mainSkillObj?.supports?.length
+    ? [...mainSkillObj.supports]
+    : [...new Set((p.skills ?? []).flatMap((s) => s.supports ?? []))];
+
+  const moveSpeed = p.slots?.boots?.ms ?? null;
+  return {
+    league,
+    account: p.name ?? "Player",
+    name: p.name ?? "Player",
+    ascendancy: p.ascendancy?.[0] ?? "Unknown",
+    level: p.level ?? 1,
+    mainSkill,
+    supports,
+    keystones: p.passives?.keystones ?? [],
+    dps: typeof p.dps === "number" ? p.dps : null,
+    ehp: readNumStat(p.stats, "ehp", "TotalEHP"),
+    life: readNumStat(p.stats, "Life", "life"),
+    es: readNumStat(p.stats, "EnergyShield", "es"),
+    moveSpeed,
+    spirit: readNumStat(p.stats, "spirit", "Spirit"),
+    uniques: [...new Set(uniques)],
+    rareBases,
+    modsBySlot,
+    passiveNodes: p.passives?.nodeIds ?? [],
+  };
+}
+
+/**
+ * Structured comparison of a user's build against snapshot peers, wired through `src/meta/analytics.ts`.
+ */
+export function compareBuildToPeers(
+  snap: MetaSnapshot,
+  mine: Partial<SnapshotPeer>,
+): PeerComparisonReport {
+  const lines = compareToSnapshot(snap, mine);
+  const peers = snap.peers;
+  const nPeers = peers.length;
+  const pct = (count: number, denom = nPeers) => (denom > 0 ? round1((count / denom) * 100) : 0);
+
+  // Explicit DPS source provenance
+  const mineDpsSource =
+    typeof mine.stats?.dps_source === "string" && mine.stats.dps_source.trim()
+      ? mine.stats.dps_source.trim()
+      : typeof mine.dps === "number"
+        ? "manual"
+        : "none";
+  const peerDpsSources = countBy(
+    peers
+      .filter((p) => typeof p.dps === "number")
+      .map((p) => (typeof p.stats?.dps_source === "string" && p.stats.dps_source.trim() ? p.stats.dps_source.trim() : "unspecified")),
+  );
+
+  // Structured stat percentiles
+  const stat_percentiles: StatPercentileEntry[] = [];
+  const pushStat = (scope: string, stat: string, label: string, value: number, peerVals: number[], dpsSource?: string) => {
+    if (!peerVals.length) return;
+    const beat = round1((peerVals.filter((v) => v < value).length / peerVals.length) * 100);
+    const med = round1(median(peerVals));
+    stat_percentiles.push({
+      scope,
+      stat,
+      label,
+      value,
+      peer_median: med,
+      delta: round1(value - med),
+      percentile: beat,
+      sample_size: peerVals.length,
+      ...(dpsSource ? { dps_source: dpsSource } : {}),
+    });
+  };
+
+  if (typeof mine.dps === "number") {
+    pushStat(
+      "build",
+      "dps",
+      "DPS",
+      mine.dps,
+      peers.map((p) => p.dps).filter((v): v is number => typeof v === "number"),
+      mineDpsSource,
+    );
+  }
+  for (const [key, v] of Object.entries(mine.stats ?? {})) {
+    if (typeof v !== "number" || !Number.isFinite(v)) continue;
+    const peerVals = peers
+      .map((p) => p.stats?.[key])
+      .filter((x): x is number => typeof x === "number" && Number.isFinite(x));
+    pushStat("build", key, key, v, peerVals);
+  }
+  for (const [slot, item] of Object.entries(mine.slots ?? {})) {
+    for (const key of NUMERIC_KEYS) {
+      const v = item[key];
+      if (typeof v !== "number") continue;
+      const peerVals = peers
+        .map((p) => p.slots?.[slot]?.[key])
+        .filter((x): x is number => typeof x === "number");
+      pushStat(slot, key, LABELS[key] ?? key, v, peerVals);
+    }
+  }
+
+  // Convert peers & mine to LadderChar and invoke src/meta/analytics.ts
+  const peerLadders = peers.map((p) => peerToLadderChar(p, snap.league, snap.skill));
+  const mineLadder = peerToLadderChar(mine, snap.league, snap.skill);
+  const overview = computeMetaOverview(peerLadders, [], 20);
+
+  // Unique adoption gaps (>= 25% peer pick rate)
+  const mineUniqueSet = new Set(mineLadder.uniques.map((u) => u.toLowerCase()));
+  const uniqueSlotHints = new Map<string, string>();
+  for (const p of peers) {
+    for (const [slot, item] of Object.entries(p.slots ?? {})) {
+      if (item.rarity?.toLowerCase() === "unique") {
+        const uName = item.name?.trim() || item.base_type?.trim();
+        if (uName && !uniqueSlotHints.has(uName)) uniqueSlotHints.set(uName, slot);
+      }
+    }
+  }
+  const unique_gaps = overview.uniques
+    .filter((u) => u.share >= 0.25 && !mineUniqueSet.has(u.name.toLowerCase()))
+    .map((u) => ({
+      name: u.name,
+      count: u.count,
+      adoption_pct: round1(u.share * 100),
+      ...(uniqueSlotHints.has(u.name) ? { slot: uniqueSlotHints.get(u.name) } : {}),
+    }));
+
+  // Rare base consensus + mod combo lift per slot
+  const allSlots = [...new Set([...peers.flatMap((p) => Object.keys(p.slots ?? {})), ...Object.keys(mine.slots ?? {})])];
+  const rare_base_consensus: PeerComparisonReport["rare_base_consensus"] = [];
+  const mod_combos: PeerComparisonReport["mod_combos"] = {};
+  for (const slot of allSlots) {
+    const topBases = computeTopBases(peerLadders, slot, 5);
+    if (topBases.bases.length) {
+      rare_base_consensus.push({
+        slot,
+        mine_base: mine.slots?.[slot]?.base_type ?? null,
+        top_bases: topBases.bases.map((b) => ({
+          base: b.name,
+          count: b.count,
+          adoption_pct: round1(b.share * 100),
+        })),
+      });
+    }
+    const combos = computeModComboLift(peerLadders, slot, { minCount: 2, limit: 5 });
+    if (combos.combos.length) {
+      mod_combos[slot] = combos.combos;
+    }
+  }
+
+  // Main-skill support gem adoption gaps
+  const mineSupportSet = new Set(mineLadder.supports.map((s) => s.toLowerCase()));
+  const peersWithSupports = peerLadders.filter((p) => p.supports.length > 0).length;
+  const support_gem_gaps = overview.supports
+    .filter((s) => !mineSupportSet.has(s.name.toLowerCase()))
+    .map((s) => ({
+      name: s.name,
+      count: s.count,
+      adoption_pct: peersWithSupports > 0 ? pct(s.count, peersWithSupports) : round1(s.share * 100),
+    }))
+    .slice(0, 10);
+
+  // Top peer amulet anoints
+  const peerAnoints = peers.map((p) => p.slots?.amulet?.anoint).filter((a): a is string => Boolean(a?.trim()));
+  const anointCounts = Object.entries(countBy(peerAnoints))
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([anoint, count]) => ({ anoint, count, adoption_pct: pct(count, peerAnoints.length) }));
+  const anoint_consensus = {
+    mine_anoint: mine.slots?.amulet?.anoint ?? null,
+    top_anoints: anointCounts,
+  };
+
+  // Per-slot rune / soul core consensus
+  const rune_consensus: PeerComparisonReport["rune_consensus"] = {};
+  for (const slot of allSlots) {
+    const slotItems = peers.map((p) => p.slots?.[slot]).filter((s): s is SnapshotSlotItem => Boolean(s));
+    const slotRunes = slotItems.flatMap((s) => [...new Set(s.runes ?? [])]);
+    if (!slotRunes.length) continue;
+    const topRunes = Object.entries(countBy(slotRunes))
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([rune, count]) => ({ rune, count, adoption_pct: pct(count, slotItems.length) }));
+    rune_consensus[slot] = {
+      mine_runes: mine.slots?.[slot]?.runes ?? [],
+      top_runes: topRunes,
+    };
+  }
+
+  // Jewel adoption
+  const jewelLabel = (j: PeerJewel): string => (j.name && j.rarity?.toLowerCase() === "unique" ? j.name : j.base_type || j.name || "");
+  const mine_jewels = (mine.jewels ?? []).map(jewelLabel).filter(Boolean);
+  const peersWithJewels = peers.filter((p) => (p.jewels?.length ?? 0) > 0);
+  const jewelRarityMap = new Map<string, string>();
+  const jewelCounts = new Map<string, number>();
+  for (const p of peersWithJewels) {
+    const seen = new Set<string>();
+    for (const j of p.jewels ?? []) {
+      const lbl = jewelLabel(j);
+      if (!lbl || seen.has(lbl)) continue;
+      seen.add(lbl);
+      jewelCounts.set(lbl, (jewelCounts.get(lbl) ?? 0) + 1);
+      if (j.rarity && !jewelRarityMap.has(lbl)) jewelRarityMap.set(lbl, j.rarity);
+    }
+  }
+  const top_jewels = [...jewelCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10)
+    .map(([name, count]) => ({
+      name,
+      count,
+      adoption_pct: pct(count, peersWithJewels.length),
+      ...(jewelRarityMap.has(name) ? { rarity: jewelRarityMap.get(name) } : {}),
+    }));
+  const jewel_adoption = { mine_jewels, top_jewels };
+
+  // Passive tree heatmap (notables/keystones high-adoption skipped vs low-adoption spent)
+  const peersWithPassives = peerLadders.filter((p) => p.passiveNodes.length > 0);
+  const heatmap = computePassiveHeatmap(peersWithPassives, 300);
+  const peerShareByNode = new Map<number, { count: number; share: number }>(
+    heatmap.nodes.map((n) => [n.nodeId, { count: n.count, share: n.share }]),
+  );
+  const mineNodeSet = new Set(mineLadder.passiveNodes);
+  let treeNodes: Record<string, { n: string; k: string }> | null = null;
+  try {
+    treeNodes = resolveTreePack().raw.nodes;
+  } catch {
+    treeNodes = null;
+  }
+
+  const high_adoption_skipped: PeerComparisonReport["passive_heatmap"]["high_adoption_skipped"] = [];
+  const low_adoption_spent: PeerComparisonReport["passive_heatmap"]["low_adoption_spent"] = [];
+
+  if (peersWithPassives.length > 0) {
+    for (const row of heatmap.nodes) {
+      if (mineNodeSet.has(row.nodeId)) continue;
+      const meta = treeNodes?.[String(row.nodeId)];
+      const kind = meta?.k ?? "node";
+      if (treeNodes && kind !== "notable" && kind !== "keystone" && kind !== "ascendancy") continue;
+      if (row.share >= 0.3) {
+        high_adoption_skipped.push({
+          nodeId: row.nodeId,
+          name: meta?.n ?? `Node ${row.nodeId}`,
+          kind,
+          count: row.count,
+          adoption_pct: round1(row.share * 100),
+        });
+      }
+    }
+    for (const nodeId of mineNodeSet) {
+      const meta = treeNodes?.[String(nodeId)];
+      const kind = meta?.k ?? "node";
+      if (treeNodes && kind !== "notable" && kind !== "keystone" && kind !== "ascendancy") continue;
+      const stat = peerShareByNode.get(nodeId);
+      const share = stat?.share ?? 0;
+      if (share < 0.15) {
+        low_adoption_spent.push({
+          nodeId,
+          name: meta?.n ?? `Node ${nodeId}`,
+          kind,
+          count: stat?.count ?? 0,
+          adoption_pct: round1(share * 100),
+        });
+      }
+    }
+  }
+
+  // Top matching peer diffs via diffCharacters
+  const topPeers = [...peerLadders]
+    .sort((a, b) => (b.dps ?? 0) - (a.dps ?? 0) || b.level - a.level)
+    .slice(0, 3);
+  const top_peer_diffs = topPeers.map((p) => diffCharacters(mineLadder, p));
+
+  return {
+    lines,
+    dps_source: {
+      mine: mineDpsSource,
+      peers: peerDpsSources,
+    },
+    stat_percentiles,
+    unique_gaps,
+    rare_base_consensus,
+    mod_combos,
+    support_gem_gaps,
+    anoint_consensus,
+    rune_consensus,
+    jewel_adoption,
+    passive_heatmap: {
+      sampled_peers: peersWithPassives.length,
+      high_adoption_skipped: high_adoption_skipped.slice(0, 15),
+      low_adoption_spent: low_adoption_spent.slice(0, 15),
+    },
+    overview,
+    top_peer_diffs,
+  };
 }
 
 function readSnapshot(dir: string, slug: string): MetaSnapshot {
@@ -191,6 +641,9 @@ function toSnapshotPeer(p: CachedPeer): SnapshotPeer {
     ...(p.dps !== undefined ? { dps: p.dps } : {}),
     ...(p.ascendancy?.length ? { ascendancy: p.ascendancy } : {}),
     ...(p.slots && Object.keys(p.slots).length ? { slots: p.slots } : {}),
+    ...(p.jewels?.length ? { jewels: p.jewels } : {}),
+    ...(p.skills?.length ? { skills: p.skills } : {}),
+    ...(p.passives ? { passives: p.passives } : {}),
     ...(p.stats && Object.keys(p.stats).length ? { stats: p.stats } : {}),
   };
 }
@@ -477,13 +930,15 @@ export function metaSnapshot(params: MetaSnapshotParams): Record<string, unknown
     if (params.slug) {
       const snap = readSnapshot(dir, params.slug);
       const { fresh, age_hours } = freshness(snap, now);
+      const comparison = compareBuildToPeers(snap, params.mine);
       return {
         slug: snap.slug,
         fresh,
         age_hours,
         peers: snap.peers.length,
         ...(snap.provenance ? { provenance: snap.provenance } : {}),
-        lines: compareToSnapshot(snap, params.mine),
+        lines: comparison.lines,
+        comparison,
       };
     }
     const { peers, provenance } = resolveCachedAndBundledSync(params, now);
@@ -497,13 +952,15 @@ export function metaSnapshot(params: MetaSnapshotParams): Record<string, unknown
       ttl_hours: params.ttl_hours ?? 24,
       provenance,
     };
+    const comparison = compareBuildToPeers(ephemeral, params.mine);
     return {
       slug: null,
       fresh: true,
       age_hours: 0,
       peers: ephemeral.peers.length,
       provenance,
-      lines: compareToSnapshot(ephemeral, params.mine),
+      lines: comparison.lines,
+      comparison,
     };
   }
 
@@ -527,37 +984,79 @@ export async function metaSnapshotAsync(params: MetaSnapshotParams): Promise<Rec
   }
 
   if (params.action === "compare") {
-    if (!params.mine) throw new Error("compare requires mine (slots/stats/dps).");
-    if (params.slug) {
-      const snap = readSnapshot(dir, params.slug);
+    if (!params.mine && !params.code_or_xml?.trim()) {
+      throw new Error("compare requires mine (slots/stats/dps) or code_or_xml.");
+    }
+
+    let effectiveMine: Partial<SnapshotPeer> = params.mine ?? {};
+    let effectiveParams: MetaSnapshotParams = params;
+    let importedBuildSummary: Record<string, unknown> | undefined;
+
+    if (params.code_or_xml?.trim()) {
+      const { character } = await importCharacter(params.code_or_xml, {
+        fetchImpl: params.fetchImpl,
+        cacheDir: params.cache_dir,
+      });
+      const asPeer = toSnapshotPeer(characterToPeer(character, { league: params.league, now }));
+      effectiveMine = params.mine
+        ? {
+            ...asPeer,
+            ...params.mine,
+            slots: { ...(asPeer.slots ?? {}), ...(params.mine.slots ?? {}) },
+            stats: { ...(asPeer.stats ?? {}), ...(params.mine.stats ?? {}) },
+          }
+        : asPeer;
+      effectiveParams = {
+        ...params,
+        class: params.class ?? character.className,
+        ascendancy: params.ascendancy ?? (character.ascendancy !== "None" ? character.ascendancy : undefined),
+        skill: params.skill ?? character.mainSkill ?? undefined,
+      };
+      importedBuildSummary = {
+        className: character.className,
+        ascendancy: character.ascendancy,
+        level: character.level,
+        mainSkill: character.mainSkill,
+        source: character.source.kind,
+      };
+    }
+
+    if (effectiveParams.slug) {
+      const snap = readSnapshot(dir, effectiveParams.slug);
       const { fresh, age_hours } = freshness(snap, now);
+      const comparison = compareBuildToPeers(snap, effectiveMine);
       return {
         slug: snap.slug,
         fresh,
         age_hours,
         peers: snap.peers.length,
         ...(snap.provenance ? { provenance: snap.provenance } : {}),
-        lines: compareToSnapshot(snap, params.mine),
+        ...(importedBuildSummary ? { imported_character: importedBuildSummary } : {}),
+        lines: comparison.lines,
+        comparison,
       };
     }
-    const { peers, provenance } = await resolveCachedLiveAndBundledAsync(params, now);
+    const { peers, provenance } = await resolveCachedLiveAndBundledAsync(effectiveParams, now);
     const ephemeral: MetaSnapshot = {
       slug: "ephemeral",
-      league: params.league?.trim() || DEFAULT_POE2_LEAGUE,
-      class: params.class?.trim() || params.ascendancy?.trim() || "All",
-      skill: params.skill?.trim() || "All",
+      league: effectiveParams.league?.trim() || DEFAULT_POE2_LEAGUE,
+      class: effectiveParams.class?.trim() || effectiveParams.ascendancy?.trim() || "All",
+      skill: effectiveParams.skill?.trim() || "All",
       peers,
       savedAt: now.toISOString(),
-      ttl_hours: params.ttl_hours ?? 24,
+      ttl_hours: effectiveParams.ttl_hours ?? 24,
       provenance,
     };
+    const comparison = compareBuildToPeers(ephemeral, effectiveMine);
     return {
       slug: null,
       fresh: true,
       age_hours: 0,
       peers: ephemeral.peers.length,
       provenance,
-      lines: compareToSnapshot(ephemeral, params.mine),
+      ...(importedBuildSummary ? { imported_character: importedBuildSummary } : {}),
+      lines: comparison.lines,
+      comparison,
     };
   }
 

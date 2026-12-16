@@ -3,9 +3,11 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createExileMcpMcpHandler } from "./server.js";
+import { createExileMcpMcpHandler, EXILE_MCP_VERSION } from "./server.js";
 import {
   buildSampleTelemetryPreview,
+  extractTelemetryOutcome,
+  getOptInTelemetryTip,
   isTelemetryEnabled,
   loadUserConfig,
   parseSoldPriceToEx,
@@ -103,6 +105,23 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
     expect(reloaded.telemetryEnabled).toBe(true);
   });
 
+  it("returns an opt-in telemetry tip only when unprompted, disabled, and DO_NOT_TRACK is unset", () => {
+    const dir = mkTmp("exile-tel-tip-");
+    const cfgPath = path.join(dir, "config.json");
+
+    const tip = getOptInTelemetryTip(cfgPath);
+    expect(tip).toBeDefined();
+    expect(tip).toContain("npx exile-mcp telemetry enable");
+    expect(tip).toContain("npx exile-mcp telemetry disable");
+
+    process.env.DO_NOT_TRACK = "1";
+    expect(getOptInTelemetryTip(cfgPath)).toBeUndefined();
+    delete process.env.DO_NOT_TRACK;
+
+    setTelemetryPreference(false, { configPath: cfgPath });
+    expect(getOptInTelemetryTip(cfgPath)).toBeUndefined();
+  });
+
   it("strips emails, bearer tokens, local paths, PoB account names, and sensitive keys", () => {
     const dirty =
       'Error in /home/grays/secret/file.txt and C:\\Users\\Alice\\pob.xml for user@example.com with Bearer sk_live_1234567890abcd accountName="MyAccount" characterName="MyChar"';
@@ -148,6 +167,7 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
     expect(res.sent).toBe(false);
     expect(res.parsedSoldEx).toBeGreaterThan(0);
     expect(res.envelope.kind).toBe("sale_report");
+    expect(res.envelope.exileMcpVersion).toBe(EXILE_MCP_VERSION);
     expect(res.envelope.payload.baseType).toBe("Breach Ring");
     expect(mockFetch).not.toHaveBeenCalled();
 
@@ -263,5 +283,189 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+  });
+
+  it("extracts structured telemetry outcomes and records across all 48 tools with zero PII", async () => {
+    const dir = mkTmp("exile-tel-outcomes-");
+    const cfgPath = path.join(dir, "config.json");
+    setTelemetryPreference(true, { configPath: cfgPath, endpoint: "https://telemetry.example.com/v1/events" });
+
+    // Structured outcomes per tool family
+    expect(
+      extractTelemetryOutcome("poe2_price_item", {
+        pricingMethod: "heuristic_fallback",
+        fallbackReason: "zero comps",
+        usedLevel: 2,
+        comps: [{ id: "1" }, { id: "2" }],
+        confidence: "low",
+        item: { itemClass: "Rings", rarity: "Rare" },
+      }),
+    ).toEqual({
+      pricingMethod: "heuristic_fallback",
+      fallbackReason: "zero comps",
+      usedLevel: 2,
+      compCount: 2,
+      confidence: "low",
+      itemClass: "Rings",
+      rarity: "Rare",
+    });
+
+    expect(
+      extractTelemetryOutcome("poe2_trade_search", {
+        total: 0,
+        usedFallback: true,
+        warnings: ["HTTP 429 rate-limited"],
+        slot: "Ring 1",
+      }),
+    ).toEqual({
+      total: 0,
+      usedFallback: true,
+      rateLimited: true,
+      slot: "Ring 1",
+    });
+
+    expect(
+      extractTelemetryOutcome("poe2_craft_validate", {
+        verdict: "unverified-rules-used",
+        blocked_steps: [{ step: 1 }],
+        base: "Breach Ring",
+        ilvl: 82,
+      }),
+    ).toEqual({
+      verdict: "unverified-rules-used",
+      unverifiedRulesUsed: true,
+      blockedStepsCount: 1,
+      base: "Breach Ring",
+      ilvl: 82,
+    });
+
+    expect(
+      extractTelemetryOutcome("poe2_jewel_recommend", {
+        estimationMethod: "pob_engine",
+        build: { ascendancy: "Deadeye", mainSkill: "Ice Shot" },
+      }),
+    ).toEqual({
+      engineMode: "pob_engine",
+      ascendancy: "Deadeye",
+      mainSkill: "Ice Shot",
+    });
+
+    expect(extractTelemetryOutcome("poe2_meta_snapshot", { peerSource: "cache", peerCount: 12 })).toEqual({
+      peerSource: "cache",
+      peerCount: 12,
+    });
+
+    expect(extractTelemetryOutcome("poe2_explain_mechanic", { matched: null })).toEqual({ matched: false });
+
+    const errSummary = extractTelemetryOutcome(
+      "poe2_pob_audit",
+      null,
+      new Error("Failed to read C:\\Users\\Alice\\secret.xml with Bearer tok_1234567890"),
+    );
+    expect(errSummary.error).not.toContain("Alice");
+    expect(errSummary.error).not.toContain("tok_1234567890");
+
+    // Verify recordOptInToolOutcome covers non-legacy tools (e.g. poe2_trade_search) and strips PII/secrets
+    const captured: string[] = [];
+    const mockFetch = vi.fn(async (_url: string, init?: RequestInit) => {
+      captured.push(String(init?.body ?? ""));
+      return new Response(null, { status: 202 });
+    });
+
+    recordOptInToolOutcome({
+      tool: "poe2_trade_search",
+      args: {
+        base_type: "Breach Ring",
+        poesessid: "secret-cookie",
+        path: "C:\\Users\\Alice\\build.xml",
+        notes: "personal note",
+        code_or_xml: "eNrt...",
+      },
+      ok: true,
+      latencyMs: 42.3,
+      version: EXILE_MCP_VERSION,
+      patch: "1.0.0",
+      summary: { total: 5, usedFallback: false },
+      configPath: cfgPath,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(captured[0]!) as {
+      payload: {
+        tool: string;
+        args: Record<string, unknown>;
+        env: { hasPobEngine: boolean; hasPoesessid: boolean; platform: string };
+        summary: Record<string, unknown>;
+      };
+    };
+    expect(body.payload.tool).toBe("poe2_trade_search");
+    expect(body.payload.args.poesessid).toBeUndefined();
+    expect(body.payload.args.path).toBeUndefined();
+    expect(body.payload.args.notes).toBeUndefined();
+    expect(body.payload.args.code_or_xml).toBe("[omitted-pob-code]");
+    expect(typeof body.payload.env.hasPobEngine).toBe("boolean");
+    expect(typeof body.payload.env.hasPoesessid).toBe("boolean");
+    expect(body.payload.env.platform).toBe(process.platform);
+    expect(body.payload.summary).toEqual({ total: 5, usedFallback: false });
+  });
+
+  it("triages telemetry JSONL events into ranked Markdown and JSON summaries", async () => {
+    const mod = (await import("../../scripts/triage-telemetry.mjs")) as {
+      triageTelemetryEvents: (events: unknown[], opts?: { days?: number; nowMs?: number }) => Record<string, unknown>;
+      formatTriageMarkdown: (summary: Record<string, unknown>) => string;
+    };
+    const now = "2026-12-16T12:00:00.000Z";
+    const summary = mod.triageTelemetryEvents(
+      [
+        {
+          kind: "tool_outcome",
+          timestamp: now,
+          payload: { tool: "poe2_craft_odds", ok: false, latencyMs: 12, summary: { error: "No generic Jewel mod pool" } },
+        },
+        {
+          kind: "tool_outcome",
+          timestamp: now,
+          payload: { tool: "poe2_price_item", ok: true, latencyMs: 650, summary: { pricingMethod: "heuristic_fallback", fallbackReason: "no comps" } },
+        },
+        {
+          kind: "tool_outcome",
+          timestamp: now,
+          payload: { tool: "poe2_trade_search", ok: true, latencyMs: 120, summary: { total: 0, rateLimited: true, slot: "Ring 1" } },
+        },
+        {
+          kind: "tool_outcome",
+          timestamp: now,
+          payload: { tool: "poe2_craft_validate", ok: true, latencyMs: 10, summary: { unverifiedRulesUsed: true, base: "Breach Ring", ilvl: 82 } },
+        },
+        {
+          kind: "tool_outcome",
+          timestamp: now,
+          payload: { tool: "poe2_explain_mechanic", ok: true, latencyMs: 5, args: { topic: "unknown foo" }, summary: { matched: false } },
+        },
+        {
+          kind: "sale_report",
+          timestamp: now,
+          payload: { baseType: "Breach Ring", itemClass: "Rings", soldPriceEx: 1000, estimatedMinEx: 100, estimatedMaxEx: 200 },
+        },
+      ],
+      { days: 1, nowMs: Date.parse(now) },
+    );
+
+    expect(summary.totalEvents).toBe(6);
+    expect((summary.errors as unknown[]).length).toBe(1);
+    expect((summary.heuristicFallback as { count: number }).count).toBe(1);
+    expect((summary.rateLimits as { count: number }).count).toBe(1);
+    expect(summary.zeroResultSearchCount).toBe(1);
+    expect(summary.unverifiedRulesCount).toBe(1);
+    expect(summary.unmatchedMechanicsCount).toBe(1);
+    expect(summary.calibrationMissCount).toBe(1);
+    expect(summary.slowCallCount).toBe(1);
+
+    const md = mod.formatTriageMarkdown(summary);
+    expect(md).toContain("# exile-mcp Telemetry Triage");
+    expect(md).toContain("poe2_craft_odds");
+    expect(md).toContain("Breach Ring");
   });
 });

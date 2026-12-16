@@ -28,7 +28,7 @@ export interface BloodvialSpec {
   aliases: readonly string[];
 }
 
-export const WEAPONS_AND_QUIVERS_CLASSES: readonly string[] = [
+const WEAPONS_AND_QUIVERS_CLASSES: readonly string[] = [
   "One Hand Swords",
   "Two Hand Swords",
   "One Hand Axes",
@@ -50,7 +50,7 @@ export const WEAPONS_AND_QUIVERS_CLASSES: readonly string[] = [
   "Quivers",
 ];
 
-export const ARMOUR_AND_BELTS_CLASSES: readonly string[] = [
+const ARMOUR_AND_BELTS_CLASSES: readonly string[] = [
   "Helmets",
   "Body Armours",
   "Gloves",
@@ -64,9 +64,9 @@ export const ARMOUR_AND_BELTS_CLASSES: readonly string[] = [
   "Belts",
 ];
 
-export const AMULETS_AND_RINGS_CLASSES: readonly string[] = ["Amulets", "Rings"];
+const AMULETS_AND_RINGS_CLASSES: readonly string[] = ["Amulets", "Rings"];
 
-export const AMULETS_AND_BELTS_CLASSES: readonly string[] = ["Amulets", "Belts"];
+const AMULETS_AND_BELTS_CLASSES: readonly string[] = ["Amulets", "Belts"];
 
 /**
  * Conquerors of Wraeclast (PoE2 1.0) Forgemarks used at Varric's Reforging Bench.

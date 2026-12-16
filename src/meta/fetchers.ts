@@ -8,7 +8,19 @@ import {
   resolveTradeLeague,
 } from "../trade/url.js";
 import type { AscendancyRow } from "./analytics.js";
-import { topBuildToPeer, upsertCachedPeers } from "./peerCache.js";
+import {
+  createNinjaClient,
+  defaultNinjaClient,
+  type BuildIndexStateLeague,
+  type NinjaClient,
+} from "./ninjaClient.js";
+import { queryCachedPeers, topBuildToPeer, upsertCachedPeers } from "./peerCache.js";
+import {
+  DEFAULT_MAX_JSON_RESPONSE_BYTES,
+  DEFAULT_MAX_TEXT_RESPONSE_BYTES,
+  readResponseJsonWithCap,
+  readResponseTextWithCap,
+} from "../net/httpLimits.js";
 
 const DEFAULT_USER_AGENT = "exile-mcp/0.1.0-alpha.16 (+https://github.com/grayslawson/exile-mcp)";
 const FETCH_TIMEOUT_MS = 15_000;
@@ -34,6 +46,8 @@ export interface PoeNinjaMetaResult {
   league: string;
   requestedLeague?: string;
   resolvedLeague?: string | null;
+  version?: string;
+  snapshotName?: string;
   fallbackUsed?: boolean;
   warning?: string;
   mode: "sc" | "hc" | "ssf" | "hcssf";
@@ -42,15 +56,14 @@ export interface PoeNinjaMetaResult {
   totalCharacters: number;
   ascendancies: AscendancyRow[];
   topBuilds?: MetaTopBuildEntry[];
-  buildsSource?: "poe.ninja" | "bundled_builds_1_0_fallback";
-  allLeagues: Array<{ league: string; mode: "sc" | "hc" | "ssf" | "hcssf"; totalCharacters: number }>;
-}
-
-interface BuildIndexStateLeague {
-  leagueName?: string;
-  leagueUrl?: string;
-  total?: number;
-  statistics?: Array<{ class?: string; ascendancy?: string; count?: number; percentage?: number; trend?: number }>;
+  buildsSource?: "poe.ninja" | "cached_peers_fallback" | "bundled_builds_1_0_fallback";
+  allLeagues: Array<{
+    league: string;
+    mode: "sc" | "hc" | "ssf" | "hcssf";
+    totalCharacters: number;
+    version?: string;
+    snapshotName?: string;
+  }>;
 }
 
 function detectMode(leagueName: string): "sc" | "hc" | "ssf" | "hcssf" {
@@ -102,17 +115,23 @@ export async function fetchPoeNinjaMeta(
     dataPath?: string;
     cacheDir?: string;
     cachePeers?: boolean;
+    ninjaClient?: NinjaClient;
   } = {},
 ): Promise<PoeNinjaMetaResult> {
-  const doFetch = opts.fetchImpl ?? fetch;
-  const res = await doFetch("https://poe.ninja/poe2/api/data/build-index-state", {
-    headers: buildHeaders(opts.userAgent),
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-  });
-  if (!res.ok) {
-    throw new Error(`poe.ninja build-index-state HTTP ${res.status}`);
-  }
-  const payload = (await res.json()) as { leagueBuilds?: BuildIndexStateLeague[] };
+  const client =
+    opts.ninjaClient ??
+    (opts.fetchImpl
+      ? createNinjaClient({
+          fetchImpl: opts.fetchImpl,
+          userAgent: opts.userAgent,
+          rateLimitPerSec: 0,
+          maxRetries: 1,
+          defaultRetryAfterMs: 10,
+          timeoutMs: FETCH_TIMEOUT_MS,
+        })
+      : defaultNinjaClient);
+
+  const payload = await client.fetchBuildIndexState({ userAgent: opts.userAgent });
   const allBuilds = (payload.leagueBuilds ?? []).filter((lb) => lb.leagueName?.trim());
   const leagues = allBuilds.filter((lb) => lb.statistics?.length);
 
@@ -123,6 +142,8 @@ export async function fetchPoeNinjaMeta(
       league: name,
       mode: detectMode(name),
       totalCharacters: sum > 0 ? sum : (lb.total ?? 0),
+      ...(lb.version?.trim() ? { version: lb.version.trim() } : {}),
+      ...(lb.snapshotName?.trim() ? { snapshotName: lb.snapshotName.trim() } : {}),
     };
   });
 
@@ -290,53 +311,35 @@ export async function fetchPoeNinjaMeta(
     const leagueSlug = selected.leagueUrl?.trim() || normalizeLeagueKey(league);
     let liveBuilds: MetaTopBuildEntry[] = [];
     try {
-      const charRes = await doFetch(
-        `https://poe.ninja/poe2/api/data/getcharacteroverview?league=${encodeURIComponent(leagueSlug)}`,
-        {
-          headers: buildHeaders(opts.userAgent),
-          signal: AbortSignal.timeout(8_000),
-        },
-      );
-      if (charRes.ok) {
-        const rawChars = (await charRes.json()) as {
-          characters?: Array<{
-            name?: string;
-            class?: string;
-            ascendancy?: string;
-            level?: number;
-            mainSkill?: string;
-            skills?: string[];
-          }>;
-        };
-        const chars = Array.isArray(rawChars.characters) ? rawChars.characters : [];
-        liveBuilds = chars
-          .filter((ch) => {
-            if (opts.ascendancy?.trim()) {
-              const q = opts.ascendancy.trim().toLowerCase();
-              const ascMatch = `${ch.ascendancy ?? ""} ${ch.class ?? ""}`.toLowerCase().includes(q);
-              if (!ascMatch) return false;
-            }
-            if (opts.skill?.trim()) {
-              const sq = opts.skill.trim().toLowerCase();
-              const skillsStr = `${ch.mainSkill ?? ""} ${(ch.skills ?? []).join(" ")}`.toLowerCase();
-              if (!skillsStr.includes(sq)) return false;
-            }
-            if (opts.min_level != null && (ch.level ?? 0) < opts.min_level) return false;
-            if (opts.max_level != null && (ch.level ?? 100) > opts.max_level) return false;
-            return true;
-          })
-          .slice(0, 15)
-          .map((ch) => ({
-            title: ch.name || `${ch.ascendancy || ch.class || "Character"}`,
-            ascendancy: ch.ascendancy ?? null,
-            className: ch.class ?? null,
-            ...(ch.level !== undefined ? { level: ch.level } : {}),
-            mainSkill: ch.mainSkill ?? ch.skills?.[0] ?? null,
-            source: "poe.ninja",
-          }));
-      }
+      const rawChars = await client.fetchCharacterOverview(leagueSlug, { userAgent: opts.userAgent });
+      const chars = Array.isArray(rawChars.characters) ? rawChars.characters : [];
+      liveBuilds = chars
+        .filter((ch) => {
+          if (opts.ascendancy?.trim()) {
+            const q = opts.ascendancy.trim().toLowerCase();
+            const ascMatch = `${ch.ascendancy ?? ""} ${ch.class ?? ""}`.toLowerCase().includes(q);
+            if (!ascMatch) return false;
+          }
+          if (opts.skill?.trim()) {
+            const sq = opts.skill.trim().toLowerCase();
+            const skillsStr = `${ch.mainSkill ?? ""} ${(ch.skills ?? []).join(" ")}`.toLowerCase();
+            if (!skillsStr.includes(sq)) return false;
+          }
+          if (opts.min_level != null && (ch.level ?? 0) < opts.min_level) return false;
+          if (opts.max_level != null && (ch.level ?? 100) > opts.max_level) return false;
+          return true;
+        })
+        .slice(0, 15)
+        .map((ch) => ({
+          title: ch.name || `${ch.ascendancy || ch.class || "Character"}`,
+          ascendancy: ch.ascendancy ?? null,
+          className: ch.class ?? null,
+          ...(ch.level !== undefined ? { level: ch.level } : {}),
+          mainSkill: ch.mainSkill ?? ch.skills?.[0] ?? null,
+          source: "poe.ninja",
+        }));
     } catch {
-      // Fall back below on network/403 errors
+      // Degrade cleanly below on network/403/timeout errors (no Cloudflare bypass)
     }
 
     if (liveBuilds.length > 0) {
@@ -353,26 +356,54 @@ export async function fetchPoeNinjaMeta(
         }
       }
     } else {
-      const bundled = searchIndexedBuilds({
-        ascendancy: opts.ascendancy,
-        query: opts.skill,
-        limit: 15,
-        dataPath: opts.dataPath,
-      });
-      topBuilds = bundled.builds.map((b) => ({
-        id: b.id,
-        title: b.title,
-        ascendancy: b.ascendancy ?? null,
-        className: b.className ?? null,
-        mainSkill: b.mainSkill ?? null,
-        source: b.source,
-        ...(b.url ? { url: b.url } : {}),
-        ...(b.pobUrl ? { pobUrl: b.pobUrl } : {}),
-      }));
-      buildsSource = "bundled_builds_1_0_fallback";
-      const fbNote =
-        "poe.ninja live character overview returned no public rows (or 403); fell back to bundled `builds-1.0.json` top builds.";
-      warning = warning ? `${warning} ${fbNote}` : fbNote;
+      const cachedPeers =
+        opts.cacheDir && opts.cachePeers !== false
+          ? queryCachedPeers({
+              cacheDir: opts.cacheDir,
+              league,
+              ascendancy: opts.ascendancy,
+              skill: opts.skill,
+              level_min: opts.min_level,
+              level_max: opts.max_level,
+            }).slice(0, 15)
+          : [];
+      if (cachedPeers.length > 0) {
+        topBuilds = cachedPeers.map((p) => ({
+          id: p.id,
+          title: p.name,
+          ascendancy: p.ascendancy?.[0] ?? null,
+          className: p.className ?? null,
+          level: p.level,
+          mainSkill: p.skill ?? null,
+          source: p.source,
+          ...(p.sourceRef ? { url: p.sourceRef } : {}),
+        }));
+        buildsSource = "cached_peers_fallback";
+        const fbNote =
+          "poe.ninja live character overview returned no public rows (or 403/timeout); degraded to local cached peers.";
+        warning = warning ? `${warning} ${fbNote}` : fbNote;
+      } else {
+        const bundled = searchIndexedBuilds({
+          ascendancy: opts.ascendancy,
+          query: opts.skill,
+          limit: 15,
+          dataPath: opts.dataPath,
+        });
+        topBuilds = bundled.builds.map((b) => ({
+          id: b.id,
+          title: b.title,
+          ascendancy: b.ascendancy ?? null,
+          className: b.className ?? null,
+          mainSkill: b.mainSkill ?? null,
+          source: b.source,
+          ...(b.url ? { url: b.url } : {}),
+          ...(b.pobUrl ? { pobUrl: b.pobUrl } : {}),
+        }));
+        buildsSource = "bundled_builds_1_0_fallback";
+        const fbNote =
+          "poe.ninja live character overview returned no public rows (or 403); fell back to bundled `builds-1.0.json` top builds.";
+        warning = warning ? `${warning} ${fbNote}` : fbNote;
+      }
     }
   }
 
@@ -380,6 +411,8 @@ export async function fetchPoeNinjaMeta(
     league,
     ...(requestedLeague ? { requestedLeague } : {}),
     resolvedLeague: league,
+    ...(selected.version?.trim() ? { version: selected.version.trim() } : {}),
+    ...(selected.snapshotName?.trim() ? { snapshotName: selected.snapshotName.trim() } : {}),
     fallbackUsed,
     ...(warning ? { warning } : {}),
     mode,
@@ -551,7 +584,11 @@ export async function fetchPoe2ScoutPrices(
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });
       if (!lRes.ok) return [];
-      const rawLeagues = (await lRes.json()) as Array<{ Value?: string; ShortName?: string; IsCurrent?: boolean }>;
+      const rawLeagues = await readResponseJsonWithCap<Array<{ Value?: string; ShortName?: string; IsCurrent?: boolean }>>(
+        lRes,
+        DEFAULT_MAX_JSON_RESPONSE_BYTES,
+        "poe2scout leagues",
+      );
       return (Array.isArray(rawLeagues) ? rawLeagues : [])
         .filter((l): l is ScoutLeagueEntry => typeof l?.Value === "string" && l.Value.trim().length > 0)
         .map((l) => ({ Value: l.Value.trim(), ShortName: l.ShortName?.trim(), IsCurrent: Boolean(l.IsCurrent) }));
@@ -627,7 +664,11 @@ export async function fetchPoe2ScoutPrices(
   if (!res.ok) {
     throw new Error(`poe2scout HTTP ${res.status}`);
   }
-  const raw = (await res.json()) as Record<string, unknown>;
+  const raw = await readResponseJsonWithCap<Record<string, unknown>>(
+    res,
+    DEFAULT_MAX_JSON_RESPONSE_BYTES,
+    "poe2scout prices",
+  );
   const items = parseScoutPriceItems(raw, category);
 
   return {
@@ -675,7 +716,7 @@ export async function fetchPobImportCode(
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`pob.codes HTTP ${res.status} for ${rawUrl}`);
-    const code = (await res.text()).replace(/\s+/g, "");
+    const code = (await readResponseTextWithCap(res, DEFAULT_MAX_TEXT_RESPONSE_BYTES, "pob.codes")).replace(/\s+/g, "");
     if (!/^[A-Za-z0-9+/_=-]{16,}$/.test(code)) {
       throw new Error(`No valid PoB2 export code returned by ${rawUrl}`);
     }
@@ -690,7 +731,7 @@ export async function fetchPobImportCode(
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`poe.ninja PoB HTTP ${res.status} for ${pageUrl}`);
-    const html = await res.text();
+    const html = await readResponseTextWithCap(res, DEFAULT_MAX_TEXT_RESPONSE_BYTES, "poe.ninja PoB");
     const match = html.match(/\b(eN[A-Za-z0-9+/_-]{120,}={0,2})\b/);
     if (!match) {
       throw new Error(`No PoB2 export code found on ${pageUrl}. Export the PoB code from poe.ninja and paste it directly.`);
@@ -706,7 +747,7 @@ export async function fetchPobImportCode(
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`Maxroll PoB HTTP ${res.status} for ${pageUrl}`);
-    const html = await res.text();
+    const html = await readResponseTextWithCap(res, DEFAULT_MAX_TEXT_RESPONSE_BYTES, "Maxroll PoB");
     const match = html.match(/\b(eN[A-Za-z0-9+/_-]{120,}={0,2})\b/);
     if (!match) {
       throw new Error(`No PoB2 export code found on ${pageUrl}. Copy the PoB code from Maxroll and paste it directly.`);
@@ -750,7 +791,7 @@ export async function fetchPobbinCode(
   if (!res.ok) {
     throw new Error(`pobb.in HTTP ${res.status} for ${pageUrl}`);
   }
-  const html = await res.text();
+  const html = await readResponseTextWithCap(res, DEFAULT_MAX_TEXT_RESPONSE_BYTES, "pobb.in");
   const matches = [...html.matchAll(/<textarea[^>]*>([\s\S]*?)<\/textarea>/gi)];
   const candidates = matches
     .map((m) => decodeHtmlEntities(m[1] ?? "").trim())
@@ -822,7 +863,9 @@ export async function fetchRedditPoe2Signals(
 
   if (res.ok) {
     try {
-      body = (await res.json()) as { data?: Array<Record<string, unknown>> | null; error?: string } | Array<Record<string, unknown>>;
+      body = await readResponseJsonWithCap<
+        { data?: Array<Record<string, unknown>> | null; error?: string } | Array<Record<string, unknown>>
+      >(res, DEFAULT_MAX_JSON_RESPONSE_BYTES, "Arctic Shift");
     } catch {
       body = null;
     }
@@ -844,7 +887,9 @@ export async function fetchRedditPoe2Signals(
     if (!res.ok) {
       throw new Error(`Arctic Shift HTTP ${res.status}`);
     }
-    body = (await res.json()) as { data?: Array<Record<string, unknown>> | null } | Array<Record<string, unknown>>;
+    body = await readResponseJsonWithCap<
+      { data?: Array<Record<string, unknown>> | null } | Array<Record<string, unknown>>
+    >(res, DEFAULT_MAX_JSON_RESPONSE_BYTES, "Arctic Shift fallback");
   } else if (!res.ok) {
     throw new Error(`Arctic Shift HTTP ${res.status}`);
   }

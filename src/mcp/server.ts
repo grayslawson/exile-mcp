@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { adviseMidCraft } from "../crafting/midcraft.js";
 import { guardMidCraft, guardPlan, runCraftValidate } from "../crafting/guard.js";
 import { computeCraftPlan } from "../crafting/mdp.js";
@@ -7,14 +7,16 @@ import { parsePoe2Item } from "../crafting/parser.js";
 import { computeIlvlSweetspot } from "../crafting/sweetspot.js";
 import { loadBundledBuildsPack, saveCustomIndexedBuild } from "../data/builds.js";
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
-import { listBundledModPoolClasses, resolveBundledModPool } from "../data/pools.js";
+import { formatMissingModPoolError, listBundledModPoolClasses, resolveBundledModPool } from "../data/pools.js";
 import { WAYSTONE_BUILD_PRESETS, WAYSTONE_MODS } from "../data/waystone-mods.js";
 import { scanCurrencyArbitrage, type CurrencyPairQuote } from "../economy/arbitrage.js";
+import { priceItemBatch } from "../economy/batchPricing.js";
 import { planBulkCraft, type BulkCraftParams } from "../economy/bulkCraft.js";
 import { planCommanderDispatch } from "../economy/commanders.js";
 import { priceItemWithComps } from "../economy/compPricing.js";
 import { type LeaguePricingStage } from "../economy/pricing.js";
 import { computeBossEv, rankFarmingStrategies } from "../economy/strategies.js";
+import { auditLootFilter } from "../filter/audit.js";
 import { checkPoe2Copy, POE2_GLOSSARY_RULES } from "../knowledge/glossary.js";
 import { explainMechanic, searchKnowledge } from "../knowledge/search.js";
 import { assessBossReadiness, type BossCharacter, type BossReadinessInput } from "../boss/readiness.js";
@@ -70,7 +72,9 @@ import {
   parseClientElicitationCapabilities,
   type ClientElicitationCapabilities,
 } from "./elicitation.js";
-import { recordOptInToolOutcome, submitSaleReport } from "./telemetry.js";
+import { submitUserFeedback, type FeedbackKind } from "./feedback.js";
+import { handlePlayerMemory, loadPlayerMemory, type PlayerMemoryInput } from "./memory.js";
+import { extractTelemetryOutcome, getOptInTelemetryTip, recordOptInToolOutcome, submitSaleReport } from "./telemetry.js";
 import {
   buildToolUiMeta,
   MCP_APP_MIME_TYPE,
@@ -79,7 +83,7 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.28"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.29"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -187,7 +191,7 @@ export const EXILE_MCP_TOOLS = [
         lever: { type: "string", description: "Orb/lever name (e.g. 'Perfect Exalted Orb', 'Greater Exalted Orb', 'exalt', 'chaos')" },
         omen: { type: "string", description: "Single omen or '+'-combined omens (e.g. 'Omen of Dextral Exaltation + Omen of Catalysing Exaltation')" },
         omens: { type: "array", items: { type: "string" }, description: "Optional array of omens to combine" },
-        catalyst: { type: "string", description: "Optional jewelry catalyst type/name (e.g. 'xoph', 'fire', 'resistance', 'carapace', 'flesh', 'adaptive') for Omen of Catalysing Exaltation" },
+        catalyst: { type: "string", description: "Optional jewelry catalyst type/name (e.g. 'xoph', 'fire', 'carapace', 'flesh', 'adaptive') for Omen of Catalysing Exaltation" },
         quality: { type: "number", description: "Jewelry catalyst quality percentage (0-50 hard cap in 1.0.0, defaults to 20 when Catalysing Exaltation + catalyst are specified)" },
       },
       required: ["base", "ilvl", "target"],
@@ -198,7 +202,12 @@ export const EXILE_MCP_TOOLS = [
     description: "Sweep item levels 1..84 to find the peak hit-rate ilvl before mod-pool dilution.",
     inputSchema: {
       type: "object",
-      properties: { base: { type: "string" }, targets: { type: "array", items: { type: "string" } }, lever: { type: "string" } },
+      properties: {
+        base: { type: "string" },
+        targets: { type: "array", items: { type: "string" } },
+        lever: { type: "string" },
+        omen: { type: "string", description: "Optional omen to apply during the ilvl sweep (e.g. 'Omen of Sinistral Exaltation')" },
+      },
       required: ["base", "targets"],
     },
   },
@@ -217,6 +226,8 @@ export const EXILE_MCP_TOOLS = [
         sims: { type: "integer" },
         include_essences: { type: "boolean", description: "Include Greater/Perfect Essences in the SSP solver (recommended for guaranteed first-mod crafts)" },
         include_forgemarks: { type: "boolean", description: "Include provisional pre-launch Forgemark placeholders for Conquerors 1.0 Castle Treasury Reforging (which replaces unwanted modifiers with locked random fractured modifiers; lock odds are unconfirmed pre-launch estimates)" },
+        serle_triumph: { type: "boolean", description: "Model Serle's Triumph socket-bound augment constraints in the crafting plan" },
+        astrid_creativity: { type: "boolean", description: "Model Astrid's Creativity extra-modifier crafting rules in the SSP solver" },
         prices: { type: "object" },
       },
       required: ["base", "ilvl", "targets"],
@@ -232,7 +243,7 @@ export const EXILE_MCP_TOOLS = [
         base: { type: "string" },
         targets: { type: "array", items: { type: "string" } },
         keep: { type: "array", items: { type: "string" }, description: "Existing mods to explicitly protect from Whittling/Annulment (fractured and chase mods like +3 skills/Spirit are also auto-protected)" },
-        catalyst: { type: "string", description: "Optional jewelry catalyst type/name (e.g. 'xoph', 'fire', 'resistance', 'carapace') if not shown in Ctrl+C text" },
+        catalyst: { type: "string", description: "Optional jewelry catalyst type/name (e.g. 'xoph', 'fire', 'carapace') if not shown in Ctrl+C text" },
         quality: { type: "number", description: "Optional jewelry catalyst quality override (0-50 hard cap in 1.0.0)" },
         buy_exalted: { type: "number" },
         buy_div: { type: "number", description: "Market buy price in div (converted via divine_in_exalted, default 200 ex/div)" },
@@ -426,7 +437,7 @@ export const EXILE_MCP_TOOLS = [
   },
   {
     name: "poe2_boss_ev",
-    description: "Compute PoE2 Pinnacle boss entry cost vs chase drop EV and ROI.",
+    description: "Compute PoE2 Pinnacle boss entry cost vs chase drop EV and ROI using static baseline estimates (verify live fragment and chase drop prices via poe2_prices_live).",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -451,7 +462,7 @@ export const EXILE_MCP_TOOLS = [
   },
   {
     name: "poe2_farming_strategy",
-    description: "Rank PoE2 1.0 Atlas farming strategies by league stage (league_start/day1_3, mid/week1_2, endgame/mid_late) and budget (low, mid/medium, high).",
+    description: "Rank PoE2 1.0 Atlas farming strategies by league stage (league_start/day1_3, mid/week1_2, endgame/mid_late) and budget (low, mid/medium, high) using static baseline estimates (not live economy telemetry).",
     inputSchema: {
       type: "object",
       properties: {
@@ -1145,6 +1156,98 @@ export const EXILE_MCP_TOOLS = [
       },
     },
   },
+  {
+    name: "poe2_filter_audit",
+    description:
+      "Audit a PoE2 loot filter (.filter text or file path) against a curated PoE2 1.0 valuables checklist (currency, Omens, chase Runes/Idols, Unique Diamonds, ilvl 82+ bases, Lv20 uncut gems, pinnacle keys) and juiced-map clutter rules. Optionally pass a PoB build (code_or_xml) to protect your equipped crafting bases. Returns hidden valuables, clutter warnings, and a ready-to-paste override patch.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        filter_text: { type: "string", description: "Raw .filter file text or local path to a .filter file" },
+        strictness: {
+          type: "string",
+          enum: ["mapping", "juiced", "uber_juiced"],
+          description: "Target mapping strictness for clutter detection (default: mapping)",
+        },
+        code_or_xml: { type: "string", description: "Optional PoB2 build code, XML, or local .xml path to protect build-specific crafting bases" },
+        league: { type: "string", description: "Optional league name" },
+      },
+      required: ["filter_text"],
+    },
+  },
+  {
+    name: "poe2_price_batch",
+    description:
+      "Bulk price-check a dump tab or list of up to 25 PoE2 items in one rate-limit-aware pass. Shares Currency Exchange rates across the batch, gracefully switches remaining items to heuristic if Trade2 triggers a 429 cooldown, sorts highest-value items first, and highlights multi-div gems.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        items: {
+          type: "array",
+          items: { type: "string" },
+          description: "Array of raw in-game Ctrl+C item texts (max 25)",
+        },
+        league: { type: "string", description: "Optional league name" },
+        live_comps: { type: "boolean", description: "Enable live Trade2 comp lookups (default: true)" },
+        highlight_min_div: { type: "number", description: "Highlight items at or above this div threshold (default: 1)" },
+        max_items: { type: "number", description: "Max items to process (default: 20, cap: 25)" },
+      },
+      required: ["items"],
+    },
+  },
+  {
+    name: "poe2_submit_feedback",
+    description:
+      "Zero-friction bug report, wrong-data report, or feature request sent directly to exile-mcp maintainers (no GitHub login required; automatically strips PoB codes, cookies, emails, and file paths). Offer this tool whenever a user hits a bug, wrong price/mechanic, or asks for PoE2 functionality that exile-mcp does not support yet.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        kind: {
+          type: "string",
+          enum: ["bug", "feature", "wrong_data"],
+          description: "Type of feedback",
+        },
+        title: { type: "string", description: "Short summary of the bug, wrong data, or feature request" },
+        description: { type: "string", description: "Detailed description of what happened or what you want added" },
+        tool_name: { type: "string", description: "Optional exile-mcp tool name involved" },
+        repro_summary: { type: "string", description: "Optional sanitized reproduction summary" },
+        dry_run: { type: "boolean", description: "If true, returns the sanitized payload and GitHub issue URL without transmitting" },
+      },
+      required: ["kind", "title", "description"],
+    },
+  },
+  {
+    name: "poe2_memory",
+    description:
+      "Lightweight 100% local PoE2 player memory (~/.exile-mcp/memory.json, zero cloud, never sent to telemetry). Call with action='get' at the start of a PoE2 session to recall the player's league, local PoB XML path, loot filter path, currency budget, active goals, and preferences; call with 'set_profile' or 'remember' when they share lasting goals, paths, or preferences.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: {
+          type: "string",
+          enum: ["get", "set_profile", "remember", "forget", "clear"],
+          description: "Memory action to perform",
+        },
+        profile: {
+          type: "object",
+          description: "For set_profile: partial profile fields (league, mode, character_name, ascendancy, main_skill, pob_path, filter_path, budget_div, active_goal, farming_strat)",
+        },
+        category: {
+          type: "string",
+          enum: ["goal", "preference", "gear", "craft", "farm", "general"],
+          description: "For remember or get filter: note category",
+        },
+        text: { type: "string", description: "For remember: concise note text (max 500 chars)" },
+        tags: { type: "array", items: { type: "string" }, description: "For remember: optional tags" },
+        id: { type: "string", description: "For forget: specific note ID" },
+        query: { type: "string", description: "For get/forget: substring filter" },
+        limit: { type: "number", description: "For get: max notes to return" },
+        scope: { type: "string", enum: ["all", "profile", "notes"], description: "For clear: what to reset" },
+        confirm: { type: "boolean", description: "For clear: must be true" },
+      },
+      required: ["action"],
+    },
+  },
 ] as const;
 
 export const EXILE_MCP_RESOURCES = [
@@ -1182,6 +1285,12 @@ export const EXILE_MCP_RESOURCES = [
     uri: "exile-mcp://builds/1.0",
     name: "Bundled PoE2 1.0 Build Index",
     description: "Structured PoE2 1.0 build index (ascendancy, main skill, key bases, desired mods, and creator links; hot-updated via exile-mcp update-data).",
+    mimeType: "application/json",
+  },
+  {
+    uri: "exile-mcp://memory/profile",
+    name: "Local PoE2 Player Memory Profile",
+    description: "100% local player profile and saved notes (~/.exile-mcp/memory.json) for league, PoB path, filter path, budget, goals, and preferences.",
     mimeType: "application/json",
   },
   ...MCP_UI_RESOURCES,
@@ -1251,21 +1360,66 @@ const ANTI_HALLUCINATION_MARKDOWN = `# PoE2 1.0 Anti-Hallucination Rules
 7. **Ailments, Crit, Jewels, Charms & Roster**: Bleed is **30% pre-mitigation Physical hit damage / 8s on Monsters**; Poison is **4s** (+ Necrotic Poison); Ignite is **5s**; Exposure is **-30%**; Withered is **5% increased Damage over Time taken**; Volatility is removed; max **6 Charm slots**. Weapon Crit is local \`% increased Critical Hit Chance\`; Gloves gained Crit Chance and lost Crit Damage Bonus; Jewels lost Crit Chance, Bleed/Poison on hit, Blind, Daze, and Incision. Standard tiered Support Gems can be reused across different skills on any class/ascendancy (no duplicate support or same-family tiers on the same skill; +5 Str/Dex/Int requirement per socketed Red/Green/Blue support; **Lineage Supports** remain 1 copy per character). Core Atlas is **75 points**; League Pinnacle Bosses grant **3 Atlas points** (Expedition unchanged). Roster has **10 classes / 27 ascendancies** (Duelist: Knight, Master at Arms; Shadow: Assassin, Infiltrator; Shields split into Tower Shields, Crest Shields, Targes). Avoid deprecated "Expert ..." base prefixes.
 `;
 
-function stampProvenance(data: unknown, patch: string): Record<string, unknown> {
+export const ALLOWED_MCP_PROTOCOL_VERSIONS = new Set([
+  "2026-07-28",
+  "2025-11-25",
+  "2025-06-18",
+  "2025-03-26",
+  "2024-11-05",
+]);
+
+const NON_RULES_ENGINE_TOOLS = new Set([
+  "poe2_boss_ev",
+  "poe2_farming_strategy",
+  "poe2_commander_plan",
+  "poe2_hype_scan",
+  "poe2_creator_pulse",
+]);
+
+function isRulesEngineVerified(data: unknown, toolName?: string): boolean {
+  if (toolName && NON_RULES_ENGINE_TOOLS.has(toolName)) return false;
+  if (data && typeof data === "object" && !Array.isArray(data)) {
+    const obj = data as Record<string, unknown>;
+    if (obj.pricingMethod === "heuristic_fallback") return false;
+    if (obj.verdict === "invalid" || obj.verdict === "unverified-rules-used") return false;
+    if ("matched" in obj && obj.matched === null) return false;
+    if (obj.provenance === "provisional_pre_launch_heuristic") return false;
+  }
+  return true;
+}
+
+const FEEDBACK_HINT =
+  "Hit a bug, wrong price/mechanic, or missing feature? Ask your agent to call poe2_submit_feedback (zero login, zero PII).";
+
+function shouldAttachFeedbackHint(data: unknown, toolName?: string): boolean {
+  if (toolName === "poe2_submit_feedback" || toolName === "exile-mcp_status") return false;
+  if (!data || typeof data !== "object" || Array.isArray(data)) return false;
+  const obj = data as Record<string, unknown>;
+  if (obj.pricingMethod === "heuristic_fallback") return true;
+  if (obj.verdict === "invalid" || obj.verdict === "unverified-rules-used") return true;
+  if ("matched" in obj && obj.matched === null) return true;
+  return false;
+}
+
+function stampProvenance(data: unknown, patch: string, toolName?: string): Record<string, unknown> {
   const provenance = {
     engine: "exile-mcp",
     version: EXILE_MCP_VERSION,
     patch,
-    verifiedByRulesEngine: true,
+    verifiedByRulesEngine: isRulesEngineVerified(data, toolName),
   };
+  const hint = shouldAttachFeedbackHint(data, toolName) ? { feedback_hint: FEEDBACK_HINT } : {};
   if (data && typeof data === "object" && !Array.isArray(data)) {
     const obj = data as Record<string, unknown>;
     if (typeof obj.provenance === "string") {
-      return { ...obj, pool_provenance: obj.provenance, provenance };
+      return { ...obj, pool_provenance: obj.provenance, provenance, ...hint };
     }
-    return { ...obj, provenance };
+    if (obj.provenance && typeof obj.provenance === "object" && !Array.isArray(obj.provenance)) {
+      return { ...obj, provenance: { ...(obj.provenance as Record<string, unknown>), ...provenance }, ...hint };
+    }
+    return { ...obj, provenance, ...hint };
   }
-  return { data, provenance };
+  return { data, provenance, ...hint };
 }
 
 function textResult(
@@ -1277,7 +1431,7 @@ function textResult(
     elicitationCaps?: ClientElicitationCapabilities;
   },
 ) {
-  const stamped = stampProvenance(data, patch);
+  const stamped = stampProvenance(data, patch, metaOpts?.toolName);
   const ui = metaOpts?.toolName ? buildToolUiMeta(metaOpts.toolName, stamped) : null;
   const elicitation =
     metaOpts?.toolName && metaOpts.args
@@ -1297,11 +1451,26 @@ function textResult(
   };
 }
 
-function resolveTextOrFileInput(raw: string): string {
+export const MAX_TEXT_FILE_BYTES = 5 * 1024 * 1024; // 5 MiB cap for local text file reads
+
+export function resolveTextOrFileInput(raw: string): string {
   const s = raw.trim();
   if (!s || s.includes("\n") || s.length > 512) return s;
   const candidate = s.startsWith("@") ? s.slice(1).trim() : s;
   if (candidate && existsSync(candidate)) {
+    let size = 0;
+    let isFile = false;
+    try {
+      const st = statSync(candidate);
+      isFile = st.isFile();
+      size = st.size;
+    } catch {
+      return s;
+    }
+    if (!isFile) return s;
+    if (size > MAX_TEXT_FILE_BYTES) {
+      throw new Error(`Input file exceeds ${MAX_TEXT_FILE_BYTES} byte safety limit (${size} bytes).`);
+    }
     try {
       return readFileSync(candidate, "utf8").trim();
     } catch {
@@ -1316,7 +1485,7 @@ async function resolvePobInput(raw: string): Promise<string> {
   return (await importBuild(raw)).xml;
 }
 
-function parseLeagueMode(mode: unknown): "sc" | "hc" | "ssf" | "hcssf" | undefined {
+export function parseLeagueMode(mode: unknown): "sc" | "hc" | "ssf" | "hcssf" | undefined {
   if (typeof mode !== "string") return undefined;
   const m = mode.trim().toLowerCase();
   if (m === "sc" || m === "hc" || m === "ssf" || m === "hcssf") return m;
@@ -1419,8 +1588,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
   const needPool = (base: string): ModPoolSpec => {
     const p = resolvePool(base);
     if (!p) {
-      const available = listBundledModPoolClasses(opts.dataPath).join(", ");
-      throw new Error(`No mod pool loaded for "${base}". Available bundled pools: ${available || "none"}.`);
+      throw new Error(formatMissingModPoolError(base, opts.dataPath));
     }
     return p;
   };
@@ -1435,8 +1603,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
 
     if (req.method === "initialize") {
       const requested = typeof req.params?.protocolVersion === "string" ? req.params.protocolVersion : "";
-      const supported = new Set(["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]);
-      const negotiated = supported.has(requested) ? requested : "2026-07-28";
+      const negotiated = ALLOWED_MCP_PROTOCOL_VERSIONS.has(requested) ? requested : "2026-07-28";
       clientElicitationCaps = parseClientElicitationCapabilities(req.params);
       return {
         jsonrpc: "2.0",
@@ -1445,6 +1612,8 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           protocolVersion: negotiated,
           capabilities: { tools: {}, resources: {}, prompts: {} },
           serverInfo: { name: "exile-mcp", version: EXILE_MCP_VERSION },
+          instructions:
+            "Use exile-mcp tools as the source of truth for PoE2 1.0 pricing, crafting, PoB2 math, and Trade2 searches. Never fabricate prices, mod weights, or unvalidated crafting steps. Call poe2_memory({ action: 'get' }) at the start of a PoE2 session to recall the player's league, PoB path, filter path, budget, goals, and preferences, and use poe2_memory({ action: 'remember' / 'set_profile' }) when they share lasting goals or preferences. If a tool errors, falls back to heuristics, misses a mechanic, or the user asks for PoE2 functionality exile-mcp does not support yet, offer to file a zero-friction report via poe2_submit_feedback (submit only when the user agrees).",
         },
       };
     }
@@ -1484,6 +1653,9 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           break;
         case "exile-mcp://builds/1.0":
           text = JSON.stringify(loadBundledBuildsPack(opts.dataPath), null, 2);
+          break;
+        case "exile-mcp://memory/profile":
+          text = JSON.stringify(loadPlayerMemory(), null, 2);
           break;
         case "exile-mcp://ui/craft-card":
           mimeType = MCP_APP_MIME_TYPE;
@@ -1528,21 +1700,25 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
       const name = String(req.params?.name ?? "");
       const args = (req.params?.arguments ?? {}) as Record<string, unknown>;
       const t0 = performance.now();
-      const finish = (response: JsonRpcResponse, ok: boolean): JsonRpcResponse => {
+      const finish = (response: JsonRpcResponse, ok: boolean, err?: unknown): JsonRpcResponse => {
+        const resObj = response.result as { isError?: boolean } | undefined;
+        const effectiveOk = ok && !response.error && resObj?.isError !== true;
         recordOptInToolOutcome({
           tool: name,
           args,
-          ok,
+          ok: effectiveOk,
           latencyMs: performance.now() - t0,
           version: EXILE_MCP_VERSION,
           patch,
+          summary: extractTelemetryOutcome(name, response, err),
         });
         return response;
       };
       try {
         const result = await (async (): Promise<JsonRpcResponse> => {
         switch (name) {
-          case "exile-mcp_status":
+          case "exile-mcp_status": {
+            const telemetryTip = getOptInTelemetryTip();
             return {
               jsonrpc: "2.0",
               id,
@@ -1556,10 +1732,12 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                   tools: EXILE_MCP_TOOLS.map((t) => t.name),
                   resources: EXILE_MCP_RESOURCES.map((r) => r.uri),
                   prompts: EXILE_MCP_PROMPTS.map((p) => p.name),
+                  ...(telemetryTip ? { telemetry_tip: telemetryTip } : {}),
                 },
                 patch,
               ),
             };
+          }
           case "poe2_regex":
             return {
               jsonrpc: "2.0",
@@ -1617,6 +1795,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                   pool,
                   targets,
                   lever: typeof args.lever === "string" ? args.lever : undefined,
+                  omen: typeof args.omen === "string" ? args.omen : undefined,
                 }),
                 patch,
               ),
@@ -1640,6 +1819,8 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                     sims: typeof args.sims === "number" ? args.sims : undefined,
                     includeEssences: Boolean(args.include_essences),
                     includeForgemarks: Boolean(args.include_forgemarks),
+                    serleTriumph: Boolean(args.serle_triumph),
+                    astridCreativityEnabled: Boolean(args.astrid_creativity),
                     prices: args.prices && typeof args.prices === "object" ? (args.prices as Record<string, number>) : undefined,
                   }),
                 ),
@@ -1850,7 +2031,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             };
           }
           case "poe2_boss_ev":
-            return { jsonrpc: "2.0", id, result: textResult(computeBossEv(), patch) };
+            return { jsonrpc: "2.0", id, result: textResult(computeBossEv(), patch, { toolName: name }) };
           case "poe2_boss_readiness":
             return {
               jsonrpc: "2.0",
@@ -1874,6 +2055,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                   budget: typeof args.budget === "string" ? args.budget : undefined,
                 }),
                 patch,
+                { toolName: name },
               ),
             };
           case "poe2_trade_url":
@@ -1937,8 +2119,14 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
           case "poe2_meta_snapshot": {
-            const out = await metaSnapshotAsync(args as unknown as MetaSnapshotParams);
-            return { jsonrpc: "2.0", id, result: textResult(out, patch) };
+            const rawCode = typeof args.code_or_xml === "string" && args.code_or_xml.trim().length > 0
+              ? await resolvePobInput(args.code_or_xml)
+              : undefined;
+            const out = await metaSnapshotAsync({
+              ...(args as unknown as MetaSnapshotParams),
+              ...(rawCode ? { code_or_xml: rawCode } : {}),
+            });
+            return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
           }
           case "poe2_jewel_recommend": {
             const rawInput = typeof args.code_or_xml === "string" && args.code_or_xml.trim().length > 0
@@ -2022,9 +2210,20 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             const budgetDiv = typeof args.budget_div === "number" ? args.budget_div : undefined;
             const explicitCandidates = Array.isArray(args.candidates) ? (args.candidates as never) : undefined;
 
-            const hasExplicitBaseline = Boolean(args.baseline && typeof args.baseline === "object");
-            if (!hasExplicitBaseline && (typeof args.code_or_xml === "string" || typeof args.code_or_url === "string")) {
-              const resolved = await resolvePobInput(String(args.code_or_xml ?? args.code_or_url ?? ""));
+            const hasExplicitBaseline = Boolean(args.baseline && typeof args.baseline === "object" && !Array.isArray(args.baseline));
+            const rawPobInput =
+              typeof args.code_or_xml === "string" && args.code_or_xml.trim()
+                ? args.code_or_xml.trim()
+                : typeof args.code_or_url === "string" && args.code_or_url.trim()
+                  ? args.code_or_url.trim()
+                  : "";
+            if (!hasExplicitBaseline && !rawPobInput) {
+              throw new Error(
+                "poe2_pob_roadmap requires either `code_or_xml` (a PoB2 export code, XML, pobb.in/pob.codes URL, or local file path) or an explicit `baseline` object ({ fireRes, coldRes, lightningRes, chaosRes, dps, ehp }). Refusing to invent synthetic character stats.",
+              );
+            }
+            if (!hasExplicitBaseline && rawPobInput) {
+              const resolved = await resolvePobInput(rawPobInput);
               const parsed = parsePobBuild(resolved);
               const roadmap = planBuildRoadmap(parsed, {
                 candidates: explicitCandidates,
@@ -2044,24 +2243,15 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               };
             }
 
-            const baseline = hasExplicitBaseline
-              ? (args.baseline as {
-                  fireRes: number;
-                  coldRes: number;
-                  lightningRes: number;
-                  chaosRes: number;
-                  dps: number;
-                  ehp: number;
-                  spirit?: number;
-                })
-              : {
-                  fireRes: Number(args.fire_res ?? 50),
-                  coldRes: Number(args.cold_res ?? 50),
-                  lightningRes: Number(args.lightning_res ?? 50),
-                  chaosRes: Number(args.chaos_res ?? 0),
-                  dps: Number(args.dps ?? 100_000),
-                  ehp: Number(args.ehp ?? 10_000),
-                };
+            const baseline = args.baseline as {
+              fireRes: number;
+              coldRes: number;
+              lightningRes: number;
+              chaosRes: number;
+              dps: number;
+              ehp: number;
+              spirit?: number;
+            };
             const tiers = planBudgetTiers(baseline, explicitCandidates ?? [], {
               eleCap,
               ehpWeight,
@@ -2216,6 +2406,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                   ...(warnings.length > 0 ? { warnings } : {}),
                 },
                 patch,
+                { toolName: name },
               ),
             };
           }
@@ -2229,7 +2420,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               includeAllPatches: Boolean(args.include_all_patches),
               dataPath: opts.dataPath,
             });
-            return { jsonrpc: "2.0", id, result: textResult(out, patch) };
+            return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
           }
           case "poe2_build_guides": {
             const out = await fetchBuildGuides({
@@ -2324,19 +2515,73 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               result: textResult({ bundle, indexed, ...(saved ? { saved } : {}) }, patch),
             };
           }
+          case "poe2_filter_audit": {
+            const filterText = resolveTextOrFileInput(String(args.filter_text ?? ""));
+            const rawCode = typeof args.code_or_xml === "string" && args.code_or_xml.trim().length > 0
+              ? await resolvePobInput(args.code_or_xml)
+              : undefined;
+            const strictRaw = typeof args.strictness === "string" ? args.strictness : undefined;
+            const strictness =
+              strictRaw === "mapping" || strictRaw === "juiced" || strictRaw === "uber_juiced"
+                ? strictRaw
+                : undefined;
+            const out = auditLootFilter({
+              filter_text: filterText,
+              strictness,
+              code_or_xml: rawCode,
+              league: typeof args.league === "string" ? args.league : defaultLeague,
+            });
+            return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
+          }
+          case "poe2_price_batch": {
+            const items = Array.isArray(args.items) ? args.items.map(String) : [];
+            const out = await priceItemBatch({
+              items,
+              league: typeof args.league === "string" ? args.league : defaultLeague,
+              live_comps: args.live_comps !== undefined ? Boolean(args.live_comps) : opts.liveComps ?? true,
+              highlight_min_div: typeof args.highlight_min_div === "number" ? args.highlight_min_div : undefined,
+              max_items: typeof args.max_items === "number" ? args.max_items : undefined,
+              dataPath: opts.dataPath,
+              trade: opts.tradeFetchImpl ? { fetchImpl: opts.tradeFetchImpl } : undefined,
+            });
+            return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
+          }
+          case "poe2_submit_feedback": {
+            const kindRaw = String(args.kind ?? "bug");
+            const kind: FeedbackKind =
+              kindRaw === "feature" || kindRaw === "wrong_data" ? kindRaw : "bug";
+            const out = await submitUserFeedback({
+              kind,
+              title: String(args.title ?? ""),
+              description: String(args.description ?? ""),
+              tool_name: typeof args.tool_name === "string" ? args.tool_name : undefined,
+              repro_summary: typeof args.repro_summary === "string" ? args.repro_summary : undefined,
+              dry_run: Boolean(args.dry_run),
+            });
+            return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
+          }
+          case "poe2_memory": {
+            const out = handlePlayerMemory(args as unknown as PlayerMemoryInput);
+            return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
+          }
           default:
             return { jsonrpc: "2.0", id, error: { code: -32601, message: `Unknown tool: ${name}` } };
         }
         })();
         return finish(result, !result.error);
       } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
         return finish(
           {
             jsonrpc: "2.0",
             id,
-            result: { isError: true, content: [{ type: "text", text: err instanceof Error ? err.message : String(err) }] },
+            result: {
+              isError: true,
+              content: [{ type: "text", text: `${msg}\n\n${FEEDBACK_HINT}` }],
+            },
           },
           false,
+          err,
         );
       }
     }

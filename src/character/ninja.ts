@@ -84,6 +84,63 @@ export function isNinjaCharacterJson(v: unknown): boolean {
   return Boolean(c && str(c!.name) && (Array.isArray(c!.equipment) || Array.isArray(c!.items) || obj(c!.passives) || Array.isArray(c!.passiveSelection)));
 }
 
+const SOCKETABLE_AUGMENT_RE = /\b(?:Rune|Soul Core|Talisman|Idol)\b/i;
+
+/**
+ * Returns true when a `socketedItems` entry is a PoE2 socketable augment (Rune, Soul Core, Talisman, Idol)
+ * or a non-gem item (GGG `frameType !== 4` when `frameType` is present and not a support gem).
+ */
+export function isSocketableAugment(g: Record<string, unknown>): boolean {
+  if (g.isRune === true || g.socketable === true) return true;
+  const typeLine = str(g.typeLine) ?? "";
+  const baseType = str(g.baseType) ?? "";
+  const name = str(g.name) ?? "";
+  const cls = str(g.class) ?? str(g.category) ?? "";
+  if (
+    SOCKETABLE_AUGMENT_RE.test(typeLine) ||
+    SOCKETABLE_AUGMENT_RE.test(baseType) ||
+    SOCKETABLE_AUGMENT_RE.test(name) ||
+    SOCKETABLE_AUGMENT_RE.test(cls)
+  ) {
+    return true;
+  }
+  if (typeof g.frameType === "number" && g.frameType !== 4 && g.support !== true) {
+    return true;
+  }
+  return false;
+}
+
+/** Returns true when a `socketedItems` entry is a skill or support gem (not a Rune/Soul Core/Talisman/Idol). */
+export function isSkillGem(g: Record<string, unknown>): boolean {
+  if (isSocketableAugment(g)) return false;
+  return Boolean(str(g.typeLine) ?? str(g.baseType) ?? str(g.name));
+}
+
+function formatItemTextWithRunes(item: J, socketedRunes: string[]): string {
+  // Pass filtered `socketedRunes` explicitly so `tradeItemText` emits only real runes/soul cores (never skill gems).
+  return tradeItemText({ ...(item as TradeItem), socketedRunes });
+}
+
+function extractNumArray(v: unknown): number[] {
+  return arr(v).filter((n): n is number => typeof n === "number" && Number.isFinite(n) && n > 0);
+}
+
+function getTreeJewelSocketIds(): Set<number> {
+  try {
+    const pack = resolveTreePack();
+    const out = new Set<number>();
+    for (const [idStr, node] of Object.entries(pack.raw.nodes)) {
+      if (node.k === "jewel") {
+        const id = Number(idStr);
+        if (Number.isFinite(id) && id > 0) out.add(id);
+      }
+    }
+    return out;
+  } catch {
+    return new Set<number>();
+  }
+}
+
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const prop = (it: J, name: string) => arr(it.properties).map(obj).find((p) => p && str(p.name)?.toLowerCase() === name)?.values;
 const firstVal = (v: unknown) => num(Number(String(arr(arr(v)[0])[0] ?? "").replace(/[^\d.]/g, "")));
@@ -127,30 +184,78 @@ export function ninjaJsonToXml(json: unknown): string {
       item: obj(x.itemData) ?? x,
     }));
 
+  const passives = obj(c.passives);
+  const nodes = [...arr(passives?.hashes), ...arr(c.passiveSelection), ...arr(c.hashes)].filter(
+    (n): n is number => typeof n === "number" && Number.isFinite(n) && n > 0,
+  );
+  const weaponSetHashesObj = obj(passives?.weapon_set_hashes) ?? obj(passives?.weaponSetHashes);
+  const weaponSet1Nodes = [
+    ...new Set([
+      ...extractNumArray(passives?.weaponSet1),
+      ...extractNumArray(passives?.weaponSet1Hashes),
+      ...extractNumArray(passives?.weaponSet1NodeIds),
+      ...extractNumArray(c.weaponSet1NodeIds),
+      ...extractNumArray(c.passiveSelectionWeaponSet1),
+      ...extractNumArray(weaponSetHashesObj?.["1"]),
+    ]),
+  ];
+  const weaponSet2Nodes = [
+    ...new Set([
+      ...extractNumArray(passives?.weaponSet2),
+      ...extractNumArray(passives?.weaponSet2Hashes),
+      ...extractNumArray(passives?.weaponSet2NodeIds),
+      ...extractNumArray(c.weaponSet2NodeIds),
+      ...extractNumArray(c.passiveSelectionWeaponSet2),
+      ...extractNumArray(weaponSetHashesObj?.["2"]),
+    ]),
+  ];
+  const weaponSet3Nodes = [
+    ...new Set([
+      ...extractNumArray(passives?.weaponSet3),
+      ...extractNumArray(passives?.weaponSet3Hashes),
+      ...extractNumArray(passives?.weaponSet3NodeIds),
+      ...extractNumArray(c.weaponSet3NodeIds),
+      ...extractNumArray(c.passiveSelectionWeaponSet3),
+      ...extractNumArray(weaponSetHashesObj?.["3"]),
+    ]),
+  ];
+
   const items: string[] = [];
   const slots: string[] = [];
   const skills: string[] = [];
   const jewelSockets: string[] = [];
+  const usedJewelNodeIds = new Set<number>();
+  const unassignedJewelItemIds: number[] = [];
   let nextId = 1;
 
   for (const { slotRaw, nodeId, item } of eq) {
+    const socketedObjs = arr(item.socketedItems).map(obj).filter((g): g is J => Boolean(g));
+    const socketedRunes = socketedObjs
+      .filter(isSocketableAugment)
+      .map((r) => str(r.typeLine) ?? str(r.baseType) ?? str(r.name) ?? "")
+      .filter(Boolean);
     const id = nextId++;
-    items.push(`<Item id="${id}">\n${esc(tradeItemText(item as TradeItem))}\n</Item>`);
-    if (slotRaw.toLowerCase() === "passivejewels" && nodeId && nodeId > 0) {
-      jewelSockets.push(`<Socket nodeId="${nodeId}" itemId="${id}"/>`);
+    items.push(`<Item id="${id}">\n${esc(formatItemTextWithRunes(item, socketedRunes))}\n</Item>`);
+    const slotLower = slotRaw.toLowerCase();
+    if (slotLower === "passivejewels" || slotLower.startsWith("jewel")) {
+      if (nodeId && nodeId > 0) {
+        usedJewelNodeIds.add(nodeId);
+        jewelSockets.push(`<Socket nodeId="${nodeId}" itemId="${id}"/>`);
+      } else {
+        unassignedJewelItemIds.push(id);
+      }
     } else {
-      const slot = SLOTS[slotRaw.toLowerCase()];
+      const slot = SLOTS[slotLower];
       if (slot) slots.push(`<Slot name="${slot}" itemId="${id}"/>`);
     }
-    const gems = arr(item.socketedItems)
-      .map(obj)
-      .filter((g): g is J => Boolean(g))
+    const gems = socketedObjs
+      .filter(isSkillGem)
       .map(
         (g) =>
-          `<Gem nameSpec="${esc(str(g.typeLine) ?? str(g.baseType) ?? "")}" level="${firstVal(g.properties && prop(g, "level")) ?? 20}" quality="${firstVal(prop(g, "quality")) ?? 0}" enabled="true"${g.support === true ? ' skillId="Support"' : ""}/>`,
+          `<Gem nameSpec="${esc(str(g.typeLine) ?? str(g.baseType) ?? str(g.name) ?? "")}" level="${firstVal(g.properties && prop(g, "level")) ?? 20}" quality="${firstVal(prop(g, "quality")) ?? 0}" enabled="true"${g.support === true ? ' skillId="Support"' : ""}/>`,
       );
     if (gems.length) {
-      const slot = SLOTS[slotRaw.toLowerCase()];
+      const slot = SLOTS[slotLower];
       skills.push(`<Skill label="${esc(slotRaw)}" enabled="true"${slot ? ` slot="${slot}"` : ""}>${gems.join("")}</Skill>`);
     }
   }
@@ -160,7 +265,28 @@ export function ninjaJsonToXml(json: unknown): string {
     const item = obj(j.itemData) ?? obj(j.item) ?? j;
     const id = nextId++;
     items.push(`<Item id="${id}">\n${esc(tradeItemText(item as TradeItem))}\n</Item>`);
-    if (nodeId > 0) jewelSockets.push(`<Socket nodeId="${nodeId}" itemId="${id}"/>`);
+    if (nodeId > 0) {
+      usedJewelNodeIds.add(nodeId);
+      jewelSockets.push(`<Socket nodeId="${nodeId}" itemId="${id}"/>`);
+    } else {
+      unassignedJewelItemIds.push(id);
+    }
+  }
+
+  // Assign jewels without explicit nodeId to unused allocated tree jewel sockets, or fall back to Jewel N ItemSet slots.
+  if (unassignedJewelItemIds.length > 0) {
+    const treeJewelIds = getTreeJewelSocketIds();
+    const freeAllocatedSockets = nodes.filter((n) => treeJewelIds.has(n) && !usedJewelNodeIds.has(n));
+    let fallbackIdx = 1;
+    for (const itemId of unassignedJewelItemIds) {
+      const freeNode = freeAllocatedSockets.shift();
+      if (freeNode !== undefined) {
+        usedJewelNodeIds.add(freeNode);
+        jewelSockets.push(`<Socket nodeId="${freeNode}" itemId="${itemId}"/>`);
+      } else {
+        slots.push(`<Slot name="Jewel ${fallbackIdx++}" itemId="${itemId}"/>`);
+      }
+    }
   }
 
   // A flat skills list ({ name|typeLine, level, quality, supports: [...] }) when the source has one.
@@ -191,16 +317,17 @@ export function ninjaJsonToXml(json: unknown): string {
   if (rawStats.Life === undefined && rawStats.life === undefined) emitStat("Life", c.life);
   if (rawStats.EnergyShield === undefined && rawStats.energyShield === undefined) emitStat("EnergyShield", c.energyShield);
 
-  const passives = obj(c.passives);
-  const nodes = [...arr(passives?.hashes), ...arr(c.passiveSelection), ...arr(c.hashes)].filter(
-    (n): n is number => typeof n === "number",
-  );
   const specAttrs = [
     `treeVersion="1_0"`,
     ...(resolved.classId !== undefined ? [`classId="${resolved.classId}"`] : []),
     ...(resolved.ascendClassId !== undefined ? [`ascendClassId="${resolved.ascendClassId}"`] : []),
     `nodes="${nodes.join(",")}"`,
   ].join(" ");
+  const weaponSetBlocks = [
+    weaponSet1Nodes.length ? `<WeaponSet1 nodes="${weaponSet1Nodes.join(",")}"/>` : "",
+    weaponSet2Nodes.length ? `<WeaponSet2 nodes="${weaponSet2Nodes.join(",")}"/>` : "",
+    weaponSet3Nodes.length ? `<WeaponSet3 nodes="${weaponSet3Nodes.join(",")}"/>` : "",
+  ].join("");
   const socketsBlock = jewelSockets.length ? `<Sockets>${jewelSockets.join("")}</Sockets>` : "";
   const buildBlock = playerStats.length
     ? `<Build level="${level}" className="${esc(className)}" ascendClassName="${esc(asc)}" mainSocketGroup="1">${playerStats.join("")}</Build>`
@@ -210,7 +337,7 @@ export function ninjaJsonToXml(json: unknown): string {
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<PathOfBuilding2>`,
     buildBlock,
-    `<Tree activeSpec="1"><Spec ${specAttrs}>${socketsBlock}</Spec></Tree>`,
+    `<Tree activeSpec="1"><Spec ${specAttrs}>${weaponSetBlocks}${socketsBlock}</Spec></Tree>`,
     `<Skills activeSkillSet="1"><SkillSet id="1">${skills.join("")}</SkillSet></Skills>`,
     `<Items activeItemSet="1">${items.join("\n")}<ItemSet id="1">${slots.join("")}</ItemSet></Items>`,
     `</PathOfBuilding2>`,

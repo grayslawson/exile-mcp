@@ -7,6 +7,7 @@ import { parsePobBuild } from "../pob/parser.js";
 import { clearTrade2SearchCache, resetTrade2RateLimitState } from "./search.js";
 import {
   detectSubterfugeMask,
+  extractSlotItemMetrics,
   findCraftingBases,
   findCraftFixSnipes,
   findCraftSnipes,
@@ -215,7 +216,8 @@ describe("trade/toolkit PoE2 Trade2 power tools", () => {
         .filters.type_filters?.filters?.rarity?.option,
     ).toBe("rare");
     expect(helmUpgrade.full_weighted_trade_url).toContain("statgroup.0");
-    expect(helmUpgrade.live_url).toBe("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/UPG1/live");
+    expect(helmUpgrade.live_url).toBeNull();
+    expect(helmUpgrade.warnings.some((w) => /live_url omitted/i.test(w))).toBe(true);
     // Unauth POST must NOT send type: "weight"
     expect(sentBodies[0]!.query.stats.some((g) => g.type === "weight")).toBe(false);
     // Re-ranked locally: HelmHigh first
@@ -397,5 +399,118 @@ Implicits: 0
     for (const step of liveFix.items[0]!.fix_plan.steps) {
       expect(checkPoe2Copy(step).ok).toBe(true);
     }
+  });
+
+  it("extractSlotItemMetrics parses multi-range elemental + chaos damage and dual resists/attributes", () => {
+    const metrics = extractSlotItemMetrics({
+      slot: "Weapon 1",
+      name: "Chaos Storm",
+      base: "Warmonger Bow",
+      rarity: "RARE",
+      quality: 20,
+      implicits: ["+16% to Fire and Cold Resistances"],
+      explicits: ["+20 to Strength and Dexterity"],
+      isSwap: false,
+      raw: [
+        "Rarity: RARE",
+        "Chaos Storm",
+        "Warmonger Bow",
+        "Quality: +20%",
+        "Physical Damage: 100-200",
+        "Elemental Damage: 20-40, 10-50",
+        "Chaos Damage: 30-50",
+        "Attacks per Second: 1.5",
+      ].join("\n"),
+    });
+    expect(metrics).not.toBeNull();
+    // physAvg=150 -> pdps=225; eleAvg=30+30=60; chaosAvg=40 -> totalAvg=250 -> dps=375
+    expect(metrics!.pdps).toBe(225);
+    expect(metrics!.dps).toBe(375);
+    expect(metrics!.fireRes).toBe(16);
+    expect(metrics!.coldRes).toBe(16);
+    expect(metrics!.str).toBe(20);
+    expect(metrics!.dex).toBe(20);
+  });
+
+  it("findPobUpgrades enforces hard andStats and post-filters listings violating resist/attribute/spirit deficits (including amulets)", async () => {
+    const amuletPob = `<PathOfBuilding2>
+      <Build className="Witch" ascendClassName="Infernalist" level="90">
+        <PlayerStat stat="FireResist" value="75"/>
+        <PlayerStat stat="ColdResist" value="75"/>
+        <PlayerStat stat="LightningResist" value="75"/>
+        <PlayerStat stat="ChaosResist" value="0"/>
+        <PlayerStat stat="Str" value="100"/>
+        <PlayerStat stat="Dex" value="100"/>
+        <PlayerStat stat="Int" value="160"/>
+        <PlayerStat stat="ReqStr" value="100"/>
+        <PlayerStat stat="ReqDex" value="80"/>
+        <PlayerStat stat="ReqInt" value="150"/>
+        <PlayerStat stat="Spirit" value="150"/>
+        <PlayerStat stat="SpiritUnreserved" value="5"/>
+      </Build>
+      <Items>
+        <Item id="1">Rarity: RARE
+Soul Talisman
+Solar Amulet
+Item Level: 82
+Implicits: 1
++15 to Spirit
++30 to Spirit
++35% to Fire Resistance
++25 to Intelligence
+        </Item>
+        <Slot name="Amulet" itemId="1"/>
+      </Items>
+    </PathOfBuilding2>`;
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/search/")) {
+        return new Response(JSON.stringify({ id: "AMU1", total: 2, result: ["bad1", "good1"] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          result: [
+            {
+              id: "bad1",
+              listing: { price: { amount: 2, currency: "divine" } },
+              item: {
+                name: "Brick Amulet",
+                baseType: "Solar Amulet",
+                ilvl: 82,
+                explicitMods: ["+10% to Fire Resistance"],
+              },
+            },
+            {
+              id: "good1",
+              listing: { price: { amount: 4, currency: "divine" } },
+              item: {
+                name: "Compliant Amulet",
+                baseType: "Solar Amulet",
+                ilvl: 82,
+                explicitMods: ["+40 to Spirit", "+40% to Fire Resistance", "+25 to Intelligence"],
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    };
+
+    const res = await findPobUpgrades(
+      { code_or_xml: amuletPob, slot: "Amulet", budget_div: 5 },
+      { fetchImpl: mockFetch },
+    );
+
+    const qStats = (res.query as { query: { stats: Array<{ type: string; filters: Array<{ id: string; value?: { min?: number } }> }> } }).query.stats;
+    const andGroup = qStats.find((g) => g.type === "and");
+    expect(andGroup).toBeDefined();
+    const andIds = andGroup!.filters.map((f) => f.id);
+    expect(andIds).toContain("pseudo.pseudo_total_fire_resistance");
+    expect(andIds).toContain("pseudo.pseudo_total_intelligence");
+    expect(andIds).toContain("explicit.stat_3981240776");
+    // Post-filter drops Brick Amulet and keeps Compliant Amulet
+    expect(res.items.map((i) => i.id)).toEqual(["good1"]);
+    expect(res.warnings.join("|")).toMatch(/Dropped 1 listing/);
   });
 });

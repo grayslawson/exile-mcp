@@ -54,6 +54,8 @@ export interface CompileRegexInput {
 
 export const POE2_DEFAULT_COMPACT_LIMIT = 50;
 export const POE2_CLIENT_MAX_CHARS = 250;
+const MAX_REGEX_INPUT_TERMS = 100;
+const MAX_REGEX_TERM_CHARS = 200;
 
 const ARCHETYPE_TO_PRESET: Record<string, WaystoneBuildPreset> = {
   ...WAYSTONE_PRESET_ALIASES,
@@ -69,7 +71,14 @@ function resolvePreset(raw: string): WaystoneBuildPreset | undefined {
 
 function asList(v?: string | string[]): string[] {
   if (!v) return [];
-  return (Array.isArray(v) ? v : [v]).map((s) => s.trim()).filter(Boolean);
+  return (Array.isArray(v) ? v : [v])
+    .slice(0, MAX_REGEX_INPUT_TERMS)
+    .map((s) => String(s).trim().slice(0, MAX_REGEX_TERM_CHARS))
+    .filter(Boolean);
+}
+
+function escapeRegExpLiteral(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function expandModLines(mod: WaystoneMod): string[] {
@@ -668,10 +677,21 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
       if (keptTokens.length > 0) {
         const pat = keptTokens.join("|");
         const formatted = formatNegatedGroup(keptTokens);
-        const re = new RegExp(pat, "i");
-        const matchedExcludedTexts = targetList
-          .filter((m) => expandModLines(m).some((line) => re.test(line)))
-          .map((m) => m.text);
+        // Escape user-provided unmatched terms when building the internal verification RegExp
+        // to prevent SyntaxError crashes or ReDoS backtracking on untrusted input.
+        const unmatchedSet = new Set(unmatchedExcludeTerms);
+        const safePat = keptTokens.map((t) => (unmatchedSet.has(t) ? escapeRegExpLiteral(t) : t)).join("|");
+        let re: RegExp | null = null;
+        try {
+          re = new RegExp(safePat, "i");
+        } catch {
+          re = null;
+        }
+        const matchedExcludedTexts = re
+          ? targetList
+              .filter((m) => expandModLines(m).some((line) => re!.test(line)))
+              .map((m) => m.text)
+          : [];
         parts.push(formatted);
         clauses.push({
           kind: "exclude",
@@ -682,11 +702,13 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
           matched_mods: matchedExcludedTexts,
         });
 
-        for (const line of forbiddenLines) {
-          if (re.test(line)) falsePositives++;
-        }
-        for (const m of targetList) {
-          if (!expandModLines(m).some((line) => re.test(line))) falseNegatives++;
+        if (re) {
+          for (const line of forbiddenLines) {
+            if (re.test(line)) falsePositives++;
+          }
+          for (const m of targetList) {
+            if (!expandModLines(m).some((line) => re!.test(line))) falseNegatives++;
+          }
         }
       }
     }

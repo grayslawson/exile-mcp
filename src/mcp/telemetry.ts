@@ -6,6 +6,8 @@ import { parsePoe2Item } from "../crafting/parser.js";
 import { resolveBundledModPool } from "../data/pools.js";
 import { pricePoe2Item, type LeaguePricingStage } from "../economy/pricing.js";
 import { assertSafePublicUrl } from "../meta/creators.js";
+import { lruGet, lruSet } from "../net/httpLimits.js";
+import { EXILE_MCP_TOOLS, EXILE_MCP_VERSION } from "./server.js";
 
 /**
  * Default public HTTPS collector endpoint for OPT-IN anonymous contributions.
@@ -70,14 +72,21 @@ export function getUserConfigPath(overridePath?: string): string {
   return join(homedir(), ".exile-mcp", "config.json");
 }
 
+const MAX_USER_CONFIG_CACHE = 32;
+const userConfigCache = new Map<string, ExileMcpUserConfig>();
+
 export function loadUserConfig(configPath?: string): ExileMcpUserConfig {
   const file = getUserConfigPath(configPath);
+  const cached = lruGet(userConfigCache, file);
+  if (cached) return { ...cached };
   if (!existsSync(file)) {
-    return { telemetryEnabled: false, telemetryPrompted: false };
+    const empty: ExileMcpUserConfig = { telemetryEnabled: false, telemetryPrompted: false };
+    lruSet(userConfigCache, file, empty, MAX_USER_CONFIG_CACHE);
+    return { ...empty };
   }
   try {
     const raw = JSON.parse(readFileSync(file, "utf8")) as Partial<ExileMcpUserConfig>;
-    return {
+    const parsed: ExileMcpUserConfig = {
       telemetryEnabled: raw.telemetryEnabled === true,
       telemetryPrompted: raw.telemetryPrompted === true,
       ...(typeof raw.telemetryEndpoint === "string" && raw.telemetryEndpoint.trim()
@@ -88,8 +97,12 @@ export function loadUserConfig(configPath?: string): ExileMcpUserConfig {
         : {}),
       ...(typeof raw.updatedAt === "string" ? { updatedAt: raw.updatedAt } : {}),
     };
+    lruSet(userConfigCache, file, parsed, MAX_USER_CONFIG_CACHE);
+    return { ...parsed };
   } catch {
-    return { telemetryEnabled: false, telemetryPrompted: false };
+    const empty: ExileMcpUserConfig = { telemetryEnabled: false, telemetryPrompted: false };
+    lruSet(userConfigCache, file, empty, MAX_USER_CONFIG_CACHE);
+    return { ...empty };
   }
 }
 
@@ -103,6 +116,7 @@ export function saveUserConfig(next: ExileMcpUserConfig, configPath?: string): s
   const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
   writeFileSync(tmp, `${JSON.stringify(doc, null, 2)}\n`, "utf8");
   renameSync(tmp, file);
+  userConfigCache.delete(file);
   return file;
 }
 
@@ -112,6 +126,17 @@ export function isTelemetryEnabled(configPath?: string): boolean {
   if (envRaw === "1" || envRaw === "true" || envRaw === "on" || envRaw === "yes") return true;
   if (process.env.DO_NOT_TRACK === "1") return false;
   return loadUserConfig(configPath).telemetryEnabled === true;
+}
+
+/**
+ * Returns a single non-intrusive opt-in telemetry tip for status/doctor surfaces when the user
+ * has not yet opted in, has not been prompted, and has not set DO_NOT_TRACK=1.
+ */
+export function getOptInTelemetryTip(configPath?: string): string | undefined {
+  if (process.env.DO_NOT_TRACK === "1") return undefined;
+  if (isTelemetryEnabled(configPath)) return undefined;
+  if (loadUserConfig(configPath).telemetryPrompted) return undefined;
+  return "Optional: enable anonymous opt-in telemetry (zero PII, no PoB codes, no cookies, no IPs) to help calibrate PoE2 1.0 pricing and crafting accuracy: `npx exile-mcp telemetry enable` (or silence with `npx exile-mcp telemetry disable`).";
 }
 
 export function resolveTelemetryEndpoint(override?: string, configPath?: string): string {
@@ -146,12 +171,16 @@ export function setTelemetryPreference(
  */
 export function sanitizeTelemetryString(raw: string, maxLen = 4000): string {
   return raw
+    // Redact POESESSID cookie assignments
+    .replace(/\bPOESESSID\s*=\s*["']?[^\s"'`;,&]+["']?/gi, "[redacted-poesessid]")
     // Redact emails
     .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[redacted-email]")
     // Redact Bearer/auth tokens
     .replace(/\b(?:Bearer\s+|token=|api[_-]?key=)[A-Za-z0-9._~+/-]{8,}/gi, "[redacted-token]")
-    // Redact Unix & Windows home paths
-    .replace(/(?:\/(?:home|Users)\/[^\s"'`<>]+)|(?:[A-Za-z]:\\Users\\[^\s"'`<>]+)/g, "[redacted-path]")
+    // Redact bare 32+ hex session cookies (excludes hyphenated UUIDs)
+    .replace(/\b[a-f0-9]{32,}\b/gi, "[redacted-hex-token]")
+    // Redact Unix & Windows home/absolute paths
+    .replace(/(?:\/(?:home|Users)\/[^\s"'`<>]+)|(?:[A-Za-z]:\\[^\s"'`<>]+)/g, "[redacted-path]")
     // Redact PoB XML account/character names if XML was ever passed
     .replace(/\b(?:accountName|characterName)="[^"]*"/gi, 'accountName="[redacted]"')
     .slice(0, maxLen);
@@ -169,7 +198,7 @@ export function sanitizeTelemetryValue(value: unknown, depth = 0): unknown {
     const out: Record<string, unknown> = {};
     const entries = Object.entries(value as Record<string, unknown>).slice(0, 40);
     for (const [k, v] of entries) {
-      if (/token|secret|password|cookie|authorization|email|account|character|customPath|dataPath/i.test(k)) {
+      if (/token|secret|password|cookie|poesessid|authorization|email|account|character|customPath|dataPath|cache_dir|transcript_dir/i.test(k)) {
         continue;
       }
       out[k] = sanitizeTelemetryValue(v, depth + 1);
@@ -253,18 +282,152 @@ export async function postTelemetryEnvelope(
   }
 }
 
-const TELEMETRY_SAFE_TOOLS = new Set([
-  "poe2_craft_odds",
-  "poe2_craft_sweetspot",
-  "poe2_craft_plan",
-  "poe2_craft_next",
-  "poe2_price_item",
-  "poe2_regex",
-  "poe2_commander_plan",
-  "poe2_pob_audit",
-  "poe2_pob_tree",
-  "poe2_pob_supports",
-]);
+let cachedSafeTools: Set<string> | null = null;
+
+function getTelemetrySafeTools(): Set<string> {
+  if (!cachedSafeTools) {
+    cachedSafeTools = new Set<string>(EXILE_MCP_TOOLS.map((t) => t.name));
+  }
+  return cachedSafeTools;
+}
+
+function asPlainObj(v: unknown): Record<string, unknown> | null {
+  return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+}
+
+/**
+ * Extracts privacy-safe, structured outcome signals from a tool's result or error
+ * for opt-in telemetry triage (zero PII, zero raw PoB/item dumps).
+ */
+export function extractTelemetryOutcome(
+  tool: string,
+  result: unknown,
+  error?: unknown,
+): Record<string, unknown> {
+  const summary: Record<string, unknown> = {};
+
+  // Unwrap JsonRpcResponse or MCP CallToolResult if passed
+  const resObj = asPlainObj(result);
+  const rpcResult = asPlainObj(resObj?.result) ?? resObj;
+  const rpcError = asPlainObj(resObj?.error);
+  const sc = asPlainObj(rpcResult?.structuredContent) ?? rpcResult;
+
+  // Capture sanitized error message (max 200 chars)
+  let errMsg: string | null = null;
+  if (error !== undefined && error !== null) {
+    errMsg = error instanceof Error ? error.message : String(error);
+  } else if (typeof rpcError?.message === "string") {
+    errMsg = rpcError.message;
+  } else if (rpcResult?.isError === true) {
+    const content = Array.isArray(rpcResult.content) ? rpcResult.content : [];
+    const firstText = asPlainObj(content[0])?.text;
+    if (typeof firstText === "string") errMsg = firstText;
+  }
+  if (errMsg) {
+    summary.error = sanitizeTelemetryString(errMsg, 200);
+  }
+
+  if (!sc) return summary;
+
+  if (tool === "poe2_price_item") {
+    if (typeof sc.pricingMethod === "string") summary.pricingMethod = sc.pricingMethod;
+    if (typeof sc.fallbackReason === "string") summary.fallbackReason = sanitizeTelemetryString(sc.fallbackReason, 120);
+    if (typeof sc.usedLevel === "number" || typeof sc.usedLevel === "string") summary.usedLevel = sc.usedLevel;
+    const compCount =
+      typeof sc.compCount === "number"
+        ? sc.compCount
+        : Array.isArray(sc.comps)
+          ? sc.comps.length
+          : undefined;
+    if (compCount !== undefined) summary.compCount = compCount;
+    if (typeof sc.confidence === "string") summary.confidence = sc.confidence;
+    const item = asPlainObj(sc.item);
+    const itemClass = typeof item?.itemClass === "string" ? item.itemClass : typeof sc.itemClass === "string" ? sc.itemClass : undefined;
+    const rarity = typeof item?.rarity === "string" ? item.rarity : typeof sc.rarity === "string" ? sc.rarity : undefined;
+    if (itemClass) summary.itemClass = itemClass;
+    if (rarity) summary.rarity = rarity;
+  } else if (tool.startsWith("poe2_trade_")) {
+    if (typeof sc.total === "number") summary.total = sc.total;
+    else if (Array.isArray(sc.listings)) summary.total = sc.listings.length;
+    if (typeof sc.usedFallback === "boolean") summary.usedFallback = sc.usedFallback;
+    const warnings = Array.isArray(sc.warnings) ? sc.warnings.map(String).join(" ") : "";
+    const rateLimited =
+      sc.rateLimited === true ||
+      /\b429\b|rate[- ]?limit/i.test(warnings) ||
+      (typeof summary.error === "string" && /\b429\b|rate[- ]?limit/i.test(summary.error));
+    if (rateLimited) summary.rateLimited = true;
+    else if (typeof sc.rateLimited === "boolean") summary.rateLimited = sc.rateLimited;
+    if (typeof sc.slot === "string") summary.slot = sc.slot;
+  } else if (tool.startsWith("poe2_craft_")) {
+    const val = asPlainObj(sc.validation);
+    const verdict = typeof sc.verdict === "string" ? sc.verdict : typeof val?.verdict === "string" ? val.verdict : undefined;
+    if (verdict) summary.verdict = verdict;
+    const unverifiedRulesUsed =
+      sc.unverifiedRulesUsed === true ||
+      verdict === "unverified-rules-used";
+    if (unverifiedRulesUsed) summary.unverifiedRulesUsed = true;
+    const blockedArr = Array.isArray(sc.blocked_steps)
+      ? sc.blocked_steps
+      : Array.isArray(val?.blocked_steps)
+        ? val.blocked_steps
+        : null;
+    if (blockedArr) summary.blockedStepsCount = blockedArr.length;
+    else if (typeof sc.blockedStepsCount === "number") summary.blockedStepsCount = sc.blockedStepsCount;
+    const item = asPlainObj(sc.item);
+    const base = typeof sc.base === "string" ? sc.base : typeof item?.baseType === "string" ? item.baseType : undefined;
+    const ilvl = typeof sc.ilvl === "number" ? sc.ilvl : typeof item?.ilvl === "number" ? item.ilvl : undefined;
+    if (base) summary.base = base;
+    if (ilvl !== undefined) summary.ilvl = ilvl;
+  } else if (
+    tool.startsWith("poe2_pob_") ||
+    tool === "poe2_whatif" ||
+    tool === "poe2_jewel_recommend" ||
+    tool === "poe2_rune_compare"
+  ) {
+    const rawMethod =
+      typeof sc.engineMode === "string"
+        ? sc.engineMode
+        : typeof sc.estimationMethod === "string"
+          ? sc.estimationMethod
+          : typeof sc.method === "string"
+            ? sc.method
+            : undefined;
+    if (rawMethod) {
+      summary.engineMode = /pob|engine/i.test(rawMethod) ? "pob_engine" : "heuristic";
+    }
+    const build = asPlainObj(sc.build) ?? asPlainObj(sc.character);
+    const ascendancy =
+      typeof build?.ascendancy === "string"
+        ? build.ascendancy
+        : typeof sc.ascendancy === "string"
+          ? sc.ascendancy
+          : undefined;
+    const mainSkill =
+      typeof build?.mainSkill === "string"
+        ? build.mainSkill
+        : typeof sc.mainSkill === "string"
+          ? sc.mainSkill
+          : undefined;
+    if (ascendancy) summary.ascendancy = ascendancy;
+    if (mainSkill) summary.mainSkill = mainSkill;
+  } else if (tool === "poe2_meta_snapshot") {
+    const peerSource = typeof sc.peerSource === "string" ? sc.peerSource : typeof sc.source === "string" ? sc.source : undefined;
+    if (peerSource) summary.peerSource = peerSource;
+    const peerCount =
+      typeof sc.peerCount === "number"
+        ? sc.peerCount
+        : Array.isArray(sc.peers)
+          ? sc.peers.length
+          : undefined;
+    if (peerCount !== undefined) summary.peerCount = peerCount;
+  } else if (tool === "poe2_explain_mechanic") {
+    summary.matched = Boolean(sc.matched);
+  } else if (tool === "poe2_search_knowledge") {
+    summary.matched = Array.isArray(sc.results) && sc.results.length > 0 && !sc.coverage_gap;
+  }
+
+  return summary;
+}
 
 /**
  * Fire-and-forget opt-in tool telemetry. Does ZERO work and ZERO network I/O when telemetry is disabled.
@@ -280,17 +443,23 @@ export function recordOptInToolOutcome(input: {
   configPath?: string;
   fetchImpl?: typeof fetch;
 }): void {
-  if (!TELEMETRY_SAFE_TOOLS.has(input.tool)) return;
+  if (!getTelemetrySafeTools().has(input.tool)) return;
   if (!isTelemetryEnabled(input.configPath)) return;
 
   const cfg = loadUserConfig(input.configPath);
   const installId = cfg.installId || randomUUID();
-  // Never transmit raw PoB codes or custom URLs in automatic tool_outcome events
-  const safeArgs = { ...input.args };
-  if ("code_or_xml" in safeArgs) safeArgs.code_or_xml = "[omitted-pob-code]";
-  if ("code_or_url" in safeArgs) safeArgs.code_or_url = "[omitted-pob-code]";
-  if ("code_a" in safeArgs) safeArgs.code_a = "[omitted-pob-code]";
-  if ("code_b" in safeArgs) safeArgs.code_b = "[omitted-pob-code]";
+  // Never transmit raw PoB codes, cookies, local paths, or personal notes in automatic tool_outcome events
+  const safeArgs: Record<string, unknown> = { ...input.args };
+  for (const key of ["code_or_xml", "code_or_url", "code_a", "code_b", "pob_code", "pob_file"]) {
+    if (key in safeArgs) safeArgs[key] = "[omitted-pob-code]";
+  }
+  for (const key of ["poesessid", "path", "transcript_dir", "cache_dir", "notes", "build_json", "zip_base64", "ninja_characters", "candidate_items_override"]) {
+    delete safeArgs[key];
+  }
+
+  const pobSrc = process.env.EXILE_MCP_POB_SRC?.trim();
+  const hasPobEngine = Boolean(process.env.POB_ENGINE_URL?.trim() || (pobSrc && pobSrc !== "__disabled__"));
+  const hasPoesessid = Boolean(process.env.EXILE_MCP_POESESSID?.trim().replace(/^POESESSID=/i, ""));
 
   const envelope: TelemetryEventEnvelope = {
     schemaVersion: 1,
@@ -304,7 +473,14 @@ export function recordOptInToolOutcome(input: {
       ok: input.ok,
       latencyMs: Math.round(input.latencyMs * 10) / 10,
       args: sanitizeTelemetryValue(safeArgs),
-      ...(input.summary ? { summary: sanitizeTelemetryValue(input.summary) } : {}),
+      env: {
+        hasPobEngine,
+        hasPoesessid,
+        platform: process.platform,
+      },
+      ...(input.summary && Object.keys(input.summary).length > 0
+        ? { summary: sanitizeTelemetryValue(input.summary) }
+        : {}),
     },
   };
 
@@ -342,7 +518,7 @@ export async function submitSaleReport(input: SaleReportInput): Promise<SaleRepo
     kind: "sale_report",
     timestamp: new Date().toISOString(),
     installId,
-    exileMcpVersion: input.version ?? "0.1.0-alpha.7",
+    exileMcpVersion: input.version ?? EXILE_MCP_VERSION,
     patch: "1.0.0",
     payload: {
       league: estimate.league,

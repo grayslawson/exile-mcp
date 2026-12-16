@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { simulateUpgradeEfficiency } from "./simulator.js";
+import { parsePobBuild } from "./parser.js";
+import { pobItemText, simulateUpgradeEfficiency } from "./simulator.js";
+import { tradeItemText } from "./tradeItem.js";
 
 const SAMPLE_BOW_XML = `<PathOfBuilding2>
   <Build className="Ranger" ascendClassName="Deadeye" level="92" mainSocketGroup="1"/>
@@ -101,5 +103,67 @@ describe("poe2_upgrade_efficiency multi-slot % DPS/EHP per div simulator", () =>
     const wpnCand = res.ranked_upgrades.find((u) => u.slot === "Weapon 1");
     expect(wpnCand?.clean_q20_dps).toBe(610);
     expect(wpnCand?.notes.some((n) => /clean Q20 DPS/i.test(n))).toBe(true);
+  });
+
+  it("emits Rune: headers in tradeItemText and preserves Rarity/Sockets/Spirit/defences in pobItemText", () => {
+    const text = tradeItemText({
+      rarity: "Unique",
+      name: "Sacred Flame",
+      typeLine: "Shrine Sceptre",
+      ilvl: 82,
+      properties: [
+        { name: "Spirit", values: [["150", 0]] },
+        { name: "Quality", values: [["+20%", 1]] },
+      ],
+      sockets: [{}, {}],
+      socketedRunes: ["Greater Iron Rune", "Soul Core of Azcapa"],
+      runeMods: ["18% increased Physical Damage", "Martial Weapon: 18% increased Physical Damage"],
+      explicitMods: ["+50 to Spirit"],
+      corrupted: true,
+    });
+
+    expect(text).toContain("Rarity: Unique");
+    expect(text).toContain("Spirit: 150");
+    expect(text).toContain("Sockets: S S");
+    expect(text).toContain("Rune: Greater Iron Rune");
+    expect(text).toContain("Rune: Soul Core of Azcapa");
+    expect(text).not.toContain("Martial Weapon:");
+
+    // Verify parser populates item.runes from emitted Rune: headers
+    const xml = `<PathOfBuilding2><Build className="Ranger" ascendClassName="Deadeye" level="90"/><Items><Item id="1">\n${text}\n</Item><Slot name="Weapon 1" itemId="1"/></Items></PathOfBuilding2>`;
+    const parsed = parsePobBuild(xml);
+    expect(parsed.items[0]?.runes).toEqual(["Greater Iron Rune", "Soul Core of Azcapa"]);
+
+    // Verify pobItemText delegates to tradeItemText and preserves defences/sockets/runes
+    const simText = pobItemText({
+      id: "x1",
+      price: null,
+      name: "Viper Coat",
+      baseType: "Sleek Jacket",
+      ilvl: 81,
+      levelReq: 75,
+      dps: null,
+      pdps: null,
+      edps: null,
+      es: 180,
+      evasion: 620,
+      armour: null,
+      spirit: 40,
+      sockets: 2,
+      socketedRunes: ["Desert Rune"],
+      quality: 20,
+      corrupted: false,
+      implicits: [],
+      fracturedMods: [],
+      explicitMods: ["+90 to maximum Life"],
+      desecratedMods: [],
+      indexed: null,
+      account: null,
+    });
+    expect(simText).toContain("Spirit: 40");
+    expect(simText).toContain("Evasion: 620");
+    expect(simText).toContain("Energy Shield: 180");
+    expect(simText).toContain("Sockets: S S");
+    expect(simText).toContain("Rune: Desert Rune");
   });
 });

@@ -13,9 +13,36 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { withCampaignQuestRewards } from "./quests.js";
+import { readResponseTextWithCap } from "../net/httpLimits.js";
 
 const OP_TIMEOUT_MS = 120_000;
+const DEFAULT_IDLE_TIMEOUT_MS = 5 * 60_000;
+const MAX_STDOUT_BUFFER_BYTES = 32 * 1024 * 1024; // 32 MiB
+const MAX_HTTP_ENGINE_RESPONSE_BYTES = 20 * 1024 * 1024; // 20 MiB
 const ENGINE_DIR = fileURLToPath(new URL("../../data/pob-engine", import.meta.url));
+
+/**
+ * Strips sensitive session/cookie env vars (such as `EXILE_MCP_POESESSID`) before spawning LuaJIT
+ * so untrusted PoB scripts or child processes can never read user Trade2 session cookies.
+ */
+export function buildSafeEngineEnv(env: Env = process.env): NodeJS.ProcessEnv {
+  const safe: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(env)) {
+    if (v === undefined) continue;
+    if (/poesessid/i.test(k)) continue;
+    safe[k] = v;
+  }
+  return safe;
+}
+
+function resolveIdleTimeoutMs(env: Env = process.env): number {
+  const raw = env.EXILE_MCP_POB_IDLE_MS?.trim();
+  if (raw) {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed >= 0) return Math.trunc(parsed);
+  }
+  return DEFAULT_IDLE_TIMEOUT_MS;
+}
 
 export class NoEngineError extends Error {
   constructor(detail: string) {
@@ -90,7 +117,13 @@ export function findLuajit(env: Env = process.env): string | null {
   for (const c of raw) {
     if (!c || seen.has(c)) continue;
     seen.add(c);
-    const r = spawnSync(c, ["-v"], { encoding: "utf8", timeout: 10_000 });
+    const r = spawnSync(c, ["-v"], {
+      encoding: "utf8",
+      timeout: 10_000,
+      shell: false,
+      windowsHide: true,
+      env: buildSafeEngineEnv(env),
+    });
     if (r.status === 0 && /luajit/i.test(`${r.stdout ?? ""}${r.stderr ?? ""}`)) return c;
   }
   return null;
@@ -157,14 +190,48 @@ interface Local {
   pending: Map<string, { resolve: (m: Record<string, unknown>) => void; reject: (e: Error) => void }>;
   seq: number;
   queue: Promise<unknown>;
+  idleTimer: ReturnType<typeof setTimeout> | null;
 }
 let local: Local | null = null;
+let exitHookRegistered = false;
+
+function registerExitCleanup(): void {
+  if (exitHookRegistered) return;
+  exitHookRegistered = true;
+  process.once("exit", () => {
+    shutdownEngine();
+  });
+}
+
+function clearIdleTimer(l: Local): void {
+  if (l.idleTimer) {
+    clearTimeout(l.idleTimer);
+    l.idleTimer = null;
+  }
+}
+
+function armIdleTimer(l: Local, idleMs: number): void {
+  clearIdleTimer(l);
+  if (idleMs <= 0 || local !== l || l.pending.size > 0) return;
+  const t = setTimeout(() => {
+    if (local === l && l.pending.size === 0) {
+      stopLocal(l, `PoB engine idle timeout after ${idleMs}ms`);
+    }
+  }, idleMs);
+  t.unref?.();
+  l.idleTimer = t;
+}
 
 function stopLocal(l: Local, why: string): void {
+  clearIdleTimer(l);
   if (local === l) local = null;
   for (const p of l.pending.values()) p.reject(new Error(why));
   l.pending.clear();
-  l.proc.kill();
+  try {
+    l.proc.kill();
+  } catch {
+    // process already exited
+  }
 }
 
 /** Keeps node alive only while a request is in flight, so one-shot CLI runs can exit with the engine idle. */
@@ -173,26 +240,37 @@ function setRef(l: Local, on: boolean): void {
 }
 
 function startLocal(cfg: Extract<EngineConfig, { mode: "local" }>): Local {
+  registerExitCleanup();
   // PoB's Lua libraries and lua-utf8: <checkout>/runtime, or the install folder itself.
   const runtime = existsSync(join(dirname(cfg.src), "runtime", "lua")) ? join(dirname(cfg.src), "runtime") : cfg.src;
-  const env = {
-    ...process.env,
+  const env: NodeJS.ProcessEnv = {
+    ...buildSafeEngineEnv(process.env),
     ENGINE_DIR,
     LUA_PATH: [join(runtime, "lua", "?.lua"), join(runtime, "lua", "?", "init.lua"), "./?.lua"].join(";"),
     LUA_CPATH: [join(runtime, "?.dll"), join(runtime, "?.so"), ""].join(";"),
   };
-  const proc = spawn(cfg.luajit, [join(ENGINE_DIR, "engine.lua")], { cwd: cfg.src, env, stdio: ["pipe", "pipe", "pipe"] });
+  const proc = spawn(cfg.luajit, [join(ENGINE_DIR, "engine.lua")], {
+    cwd: cfg.src,
+    env,
+    stdio: ["pipe", "pipe", "pipe"],
+    shell: false,
+    windowsHide: true,
+  });
   let onReady!: () => void;
   let onDead!: (e: Error) => void;
   const ready = new Promise<void>((res, rej) => { onReady = res; onDead = rej; });
   ready.catch(() => undefined);
-  const l: Local = { cfg, proc, pending: new Map(), seq: 0, queue: Promise.resolve(), ready };
+  const l: Local = { cfg, proc, pending: new Map(), seq: 0, queue: Promise.resolve(), ready, idleTimer: null };
   const die = (why: string) => { onDead(new Error(why)); stopLocal(l, why); };
   let buf = "";
   let tail = "";
   proc.stdout.setEncoding("utf8");
   proc.stdout.on("data", (chunk: string) => {
     buf += chunk;
+    if (buf.length > MAX_STDOUT_BUFFER_BYTES) {
+      die(`PoB engine stdout exceeded ${MAX_STDOUT_BUFFER_BYTES} byte safety limit`);
+      return;
+    }
     let nl: number;
     while ((nl = buf.indexOf("\n")) >= 0) {
       const line = buf.slice(0, nl).replace(/\r$/, "");
@@ -226,7 +304,7 @@ async function httpOp<T>(url: string, op: string, xml: string, args: object, fet
     body: JSON.stringify({ op, xml, args }),
     signal: AbortSignal.timeout(OP_TIMEOUT_MS),
   });
-  const text = await res.text();
+  const text = await readResponseTextWithCap(res, MAX_HTTP_ENGINE_RESPONSE_BYTES, "pob-engine");
   let body: { ok?: boolean; result?: T; error?: string };
   try {
     body = JSON.parse(text);
@@ -263,7 +341,9 @@ async function runOnce<T>(op: string, xml: string, args: object, opts: { env?: E
     local = startLocal(cfg);
   }
   const l = local;
+  const idleMs = resolveIdleTimeoutMs(opts.env);
   const run = async (): Promise<T> => {
+    clearIdleTimer(l);
     setRef(l, true);
     const timer = setTimeout(() => stopLocal(l, `PoB engine timed out after ${OP_TIMEOUT_MS}ms`), OP_TIMEOUT_MS);
     try {
@@ -281,6 +361,7 @@ async function runOnce<T>(op: string, xml: string, args: object, opts: { env?: E
     } finally {
       clearTimeout(timer);
       setRef(l, false);
+      armIdleTimer(l, idleMs);
     }
   };
   const out = l.queue.then(run, run);

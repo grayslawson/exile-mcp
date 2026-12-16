@@ -19,7 +19,37 @@ import {
   type Trade2SearchParams,
 } from "./url.js";
 
-export type UpgradeSlot = "ring" | "belt" | "boots" | "gloves" | "helmet" | "body_armour" | "amulet" | "bow" | "quiver";
+export type UpgradeSlot =
+  | "ring"
+  | "belt"
+  | "boots"
+  | "gloves"
+  | "helmet"
+  | "body_armour"
+  | "amulet"
+  | "shield"
+  | "buckler"
+  | "focus"
+  | "quiver"
+  | "jewel"
+  | "bow"
+  | "crossbow"
+  | "wand"
+  | "staff"
+  | "quarterstaff"
+  | "sceptre"
+  | "spear"
+  | "dagger"
+  | "claw"
+  | "flail"
+  | "one_hand_sword"
+  | "two_hand_sword"
+  | "one_hand_axe"
+  | "two_hand_axe"
+  | "one_hand_mace"
+  | "two_hand_mace"
+  | "trap"
+  | "talisman";
 export type Element = "fire" | "cold" | "lightning";
 export type DefenceProfile = "evasion" | "evasion_es" | "es" | "armour" | "any";
 
@@ -157,17 +187,38 @@ const SLOT_CATEGORY: Record<UpgradeSlot, string> = {
   gloves: "armour.gloves",
   helmet: "armour.helmet",
   body_armour: "armour.chest",
-  bow: "weapon.bow",
+  shield: "armour.shield",
+  buckler: "armour.buckler",
+  focus: "armour.focus",
   quiver: "armour.quiver",
+  jewel: "jewel",
+  bow: "weapon.bow",
+  crossbow: "weapon.crossbow",
+  wand: "weapon.wand",
+  staff: "weapon.staff",
+  quarterstaff: "weapon.warstaff",
+  sceptre: "weapon.sceptre",
+  spear: "weapon.spear",
+  dagger: "weapon.dagger",
+  claw: "weapon.claw",
+  flail: "weapon.flail",
+  one_hand_sword: "weapon.onesword",
+  two_hand_sword: "weapon.twosword",
+  one_hand_axe: "weapon.oneaxe",
+  two_hand_axe: "weapon.twoaxe",
+  one_hand_mace: "weapon.onemace",
+  two_hand_mace: "weapon.twomace",
+  trap: "weapon.trap",
+  talisman: "weapon.talisman",
 };
 
 const ELEMENTS: Element[] = ["fire", "cold", "lightning"];
 /** Slots whose bases carry armour, evasion or energy shield (defence type matters). */
-const DEFENCE_SLOTS = new Set<UpgradeSlot>(["gloves", "boots", "helmet", "body_armour"]);
+const DEFENCE_SLOTS = new Set<UpgradeSlot>(["gloves", "boots", "helmet", "body_armour", "shield", "buckler", "focus"]);
 const RES_KEY = { fire: "fire_res", cold: "cold_res", lightning: "light_res" } as const;
 const RES_CAP = 75;
-// poe.ninja omits campaign resist bonuses (+15% to each elemental res in PoE2).
-const POE_NINJA_CAMPAIGN_RES = 15;
+// poe.ninja omits campaign resist bonuses (+10% to each elemental res in PoE2 1.0).
+const POE_NINJA_CAMPAIGN_RES = 10;
 const PSEUDO_RES = {
   fire: "pseudo.pseudo_total_fire_resistance",
   cold: "pseudo.pseudo_total_cold_resistance",
@@ -207,22 +258,34 @@ export function sumModLines(lines: readonly string[]): ItemStats {
       s[key] += (Number(range[1]) + Number(range[2])) / 2;
       continue;
     }
-    if (/to all Elemental Resistances/i.test(line)) {
-      s.fire_res += first;
-      s.cold_res += first;
-      s.light_res += first;
-    } else if (/to Fire Resistance/i.test(line)) s.fire_res += first;
-    else if (/to Cold Resistance/i.test(line)) s.cold_res += first;
-    else if (/to Lightning Resistance/i.test(line)) s.light_res += first;
-    else if (/to Chaos Resistance/i.test(line)) s.chaos_res += first;
-    else if (/to all Attributes/i.test(line)) {
+    const resMatch = line.match(/to\s+(.+?)\s+Resistances?\b/i);
+    if (resMatch) {
+      const what = resMatch[1]!.toLowerCase();
+      if (/\ball elemental\b/.test(what)) {
+        s.fire_res += first;
+        s.cold_res += first;
+        s.light_res += first;
+      } else {
+        if (/\bfire\b/.test(what)) s.fire_res += first;
+        if (/\bcold\b/.test(what)) s.cold_res += first;
+        if (/\blightning\b/.test(what)) s.light_res += first;
+        if (/\bchaos\b/.test(what)) s.chaos_res += first;
+      }
+      continue;
+    }
+    if (/to all Attributes/i.test(line)) {
       s.str += first;
       s.dex += first;
       s.int += first;
-    } else if (/to Strength/i.test(line)) s.str += first;
-    else if (/to Dexterity/i.test(line)) s.dex += first;
-    else if (/to Intelligence/i.test(line)) s.int += first;
-    else if (/to maximum Life/i.test(line)) s.life += first;
+      continue;
+    }
+    if (/\bto\b/i.test(line) && /\b(?:Strength|Dexterity|Intelligence)\b/i.test(line)) {
+      if (/\bstrength\b/i.test(line)) s.str += first;
+      if (/\bdexterity\b/i.test(line)) s.dex += first;
+      if (/\bintelligence\b/i.test(line)) s.int += first;
+      continue;
+    }
+    if (/to maximum Life/i.test(line)) s.life += first;
     else if (/to maximum Energy Shield/i.test(line)) s.es += first;
     else if (/to Spirit/i.test(line)) s.spirit += first;
     else if (/Charm Slots?/i.test(line)) s.charm_slots += first;
@@ -246,12 +309,13 @@ export function resolveCurrentItem(current?: string | ItemStats): ItemStats {
     ...(p.fracturedMods ?? []),
     ...p.desecrated,
   ]);
-  stats.es = (stats.es ?? 0) + num(p.defences?.energyShield);
+  const headerEs = num(p.defences?.energyShield);
+  stats.es = headerEs > 0 ? headerEs : num(stats.es);
   stats.evasion = num(p.defences?.evasion);
   return stats;
 }
 
-/** Stats of a live Trade2 listing. shortcut: item.es / item.evasion are local totals incl. base defences. */
+/** Stats of a live Trade2 listing. item.es / item.evasion already include local explicit ES/EV. */
 export function candidateStats(item: Trade2SearchItem): ItemStats {
   const s = sumModLines([
     ...item.implicits,
@@ -262,7 +326,8 @@ export function candidateStats(item: Trade2SearchItem): ItemStats {
     ...item.fracturedMods,
     ...item.desecratedMods,
   ]);
-  s.es = num(item.es ?? undefined) + num(s.es);
+  const itemEs = num(item.es ?? undefined);
+  s.es = itemEs > 0 ? itemEs : num(s.es);
   s.evasion = num(item.evasion ?? undefined);
   if (item.spirit) s.spirit = item.spirit;
   return s;
@@ -448,7 +513,8 @@ function buildUpgradeQuery(
     ...(c.min_evasion > 0 ? { min_evasion: c.min_evasion } : {}),
     ...defenceExclusionFilters(defenceProfile),
     max_price: `${params.budget_div} div`,
-    sort: "price_asc",
+    // Avoid returning 10 cheapest 1-exalt listings on multi-divine budgets: sample near budget ceiling instead.
+    sort: params.budget_div >= 2 ? "price_desc" : "price_asc",
   };
 }
 

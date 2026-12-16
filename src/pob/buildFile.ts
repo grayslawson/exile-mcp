@@ -595,15 +595,38 @@ export function importPoe2BuildFromPath(fileOrDirPath: string): ParsedPoe2BuildB
   }
   const stat = statSync(abs);
   if (stat.isDirectory()) {
-    const files = readdirSync(abs)
+    const names = readdirSync(abs)
       .filter((f) => /\.build$/i.test(f))
-      .sort()
-      .map((f) => ({ filename: f, content: readFileSync(join(abs, f)) }));
+      .sort();
+    if (names.length === 0) throw new Error(`No .build files found in directory: ${abs}`);
+    if (names.length > MAX_ZIP_ENTRIES) {
+      throw new Error(`Directory contains ${names.length} .build files (max ${MAX_ZIP_ENTRIES})`);
+    }
+    let totalBytes = 0;
+    const files: Array<{ filename: string; content: Buffer }> = [];
+    for (const f of names) {
+      const fp = join(abs, f);
+      const fStat = statSync(fp);
+      if (!fStat.isFile()) continue;
+      if (fStat.size > MAX_ZIP_ENTRY_BYTES) {
+        throw new Error(`Build file "${f}" exceeds 2 MiB safety limit (${fStat.size} bytes)`);
+      }
+      totalBytes += fStat.size;
+      if (totalBytes > MAX_ZIP_TOTAL_BYTES) {
+        throw new Error(`Directory .build files exceed 16 MiB total safety limit`);
+      }
+      files.push({ filename: f, content: readFileSync(fp) });
+    }
     if (files.length === 0) throw new Error(`No .build files found in directory: ${abs}`);
     return parsePoe2BuildBundle(files, basename(abs));
   }
+  const isZipPath = /\.zip$/i.test(abs);
+  const maxFileBytes = isZipPath ? MAX_ZIP_TOTAL_BYTES : MAX_ZIP_ENTRY_BYTES;
+  if (stat.size > maxFileBytes) {
+    throw new Error(`Build file "${basename(abs)}" exceeds ${Math.round(maxFileBytes / (1024 * 1024))} MiB safety limit (${stat.size} bytes)`);
+  }
   const buf = readFileSync(abs);
-  if (/\.zip$/i.test(abs) || (buf.length >= 4 && buf.readUInt32LE(0) === 0x04034b50)) {
+  if (isZipPath || (buf.length >= 4 && buf.readUInt32LE(0) === 0x04034b50)) {
     return parsePoe2BuildZipBuffer(buf, basename(abs, ".zip"));
   }
   return parsePoe2BuildBundle([{ filename: basename(abs), content: buf }], basename(abs, ".build"));

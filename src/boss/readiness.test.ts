@@ -1,8 +1,10 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { assessBossReadiness, ENRICHED_BOSS_STATS } from "./readiness.js";
+import { auditPobBuildWithEngine } from "../pob/audit.js";
+import { resolveEngine } from "../pob/engine.js";
+import { assessBossReadiness, assessBossReadinessWithPob, ENRICHED_BOSS_STATS } from "./readiness.js";
 
 // Real build that killed the Arbiter of Divinity in ~5s without taking damage.
 const ICE_SHOT_DEADEYE = {
@@ -96,6 +98,30 @@ describe("poe2_boss_readiness", () => {
 
   it("flags not_ready when time to kill is huge", () => {
     const cacheDir = mkdtempSync(join(tmpdir(), "boss-"));
-    expect(assessBossReadiness({ boss: "Arbiter of Divinity", character: { sheet_dps: 1000 }, cacheDir }).verdict).toBe("not_ready");
+    const r = assessBossReadiness({ boss: "Arbiter of Divinity", character: { sheet_dps: 1000 }, cacheDir });
+    expect(r.verdict).toBe("not_ready");
+    expect(r.dps_estimation_method).toBe("heuristic_estimate");
   });
+
+  it.skipIf(resolveEngine().mode === "none")(
+    "uses real PoB enemyIsBoss=Pinnacle simulation in assessBossReadinessWithPob and auditPobBuildWithEngine",
+    { timeout: 60_000 },
+    async () => {
+      const xml = readFileSync(resolve(process.cwd(), "src/eval/fixtures/pobs/deadeye-ice-shot-lvl92.xml"), "utf8");
+      const cacheDir = mkdtempSync(join(tmpdir(), "boss-"));
+      const bossRes = await assessBossReadinessWithPob({
+        boss: "Arbiter of Divinity",
+        character: {},
+        code_or_xml: xml,
+        cacheDir,
+      });
+      expect(bossRes.dps_estimation_method).toBe("pob_engine");
+      expect((bossRes as { pinnacle_boss_dps?: number }).pinnacle_boss_dps).toBeGreaterThan(0);
+
+      const auditRes = await auditPobBuildWithEngine(xml);
+      expect(auditRes.stats.dps_adjustment_method).toBe("pob_engine_pinnacle_boss");
+      expect(auditRes.stats.estimation_method).toBe("pob_engine");
+      expect(auditRes.stats.pinnacle_boss_dps).toBeGreaterThan(0);
+    },
+  );
 });

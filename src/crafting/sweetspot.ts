@@ -1,6 +1,10 @@
 import type { ModPoolSpec, SweetspotPoint, SweetspotResult } from "../types.js";
 import { computeCraftOdds } from "./odds.js";
 
+export interface SweetspotResultWithProvenance extends SweetspotResult {
+  provenance: string;
+}
+
 /**
  * Sweeps item levels 1..84 to find the peak hit-rate ilvl before higher-level mods dilute the pool.
  */
@@ -11,7 +15,7 @@ export function computeIlvlSweetspot(input: {
   omen?: string | null;
   minIlvl?: number;
   maxIlvl?: number;
-}): SweetspotResult {
+}): SweetspotResultWithProvenance {
   const minIlvl = Math.max(1, input.minIlvl ?? 1);
   const maxIlvl = Math.min(100, input.maxIlvl ?? 84);
   const lever = input.lever || "exalt";
@@ -71,5 +75,6 @@ export function computeIlvlSweetspot(input: {
     ilvl82HitProbability: at82.hitProbability,
     dilutionRatio,
     curve,
+    provenance: "exile-mcp ilvl sweetspot sweep (community-estimate mod weights)",
   };
 }

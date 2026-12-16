@@ -147,11 +147,17 @@ export interface EmotionsPack10 {
 }
 
 const jsonCache = new Map<string, unknown>();
+const defaultPathCache = new Map<string, string>();
 
 function resolveBundledDataFile(filename: string, explicitPath?: string): string {
+  const explicit = explicitPath?.trim();
+  if (!explicit) {
+    const cachedPath = defaultPathCache.get(filename);
+    if (cachedPath) return cachedPath;
+  }
   const userPack = join(getUserDataDir(), filename);
   const candidates = [
-    explicitPath?.trim(),
+    explicit,
     existsSync(userPack) ? userPack : undefined,
     fileURLToPath(new URL(`../../data/${filename}`, import.meta.url)),
     resolve(process.cwd(), "data", filename),
@@ -159,7 +165,10 @@ function resolveBundledDataFile(filename: string, explicitPath?: string): string
   ].filter((p): p is string => Boolean(p));
 
   for (const p of candidates) {
-    if (existsSync(p)) return p;
+    if (existsSync(p)) {
+      if (!explicit) defaultPathCache.set(filename, p);
+      return p;
+    }
   }
   throw new Error(`Bundled PoE2 data pack "${filename}" not found. Checked: ${candidates.join(", ")}.`);
 }
@@ -195,4 +204,5 @@ export function loadEmotionsPack10(dataPath?: string): EmotionsPack10 {
 
 export function clearGamedataCache(): void {
   jsonCache.clear();
+  defaultPathCache.clear();
 }

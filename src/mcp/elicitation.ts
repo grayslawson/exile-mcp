@@ -81,7 +81,7 @@ export function buildMissingParamElicitation(
 ): ElicitationFormRequest | null {
   switch (toolName) {
     case "poe2_craft_plan": {
-      if (isProvided(args, "buy_exalted") || isProvided(args, "budget_exalted")) {
+      if (isProvided(args, "buy_exalted") || isProvided(args, "buy_div")) {
         return null;
       }
       return {
@@ -89,7 +89,7 @@ export function buildMissingParamElicitation(
         params: {
           mode: "form",
           message:
-            "Optional crafting refinements: provide a comparable trade buy price in ex for a buy-vs-craft verdict, or toggle Essences / SSF rules.",
+            "Optional crafting refinements: provide a comparable trade buy price in ex or div for a buy-vs-craft verdict, or toggle Essences.",
           requestedSchema: {
             type: "object",
             properties: {
@@ -99,16 +99,16 @@ export function buildMissingParamElicitation(
                 description: "Current trade buy price in ex to compute buy-vs-craft verdict and bailout cap.",
                 minimum: 0,
               },
+              buy_div: {
+                type: "number",
+                title: "Comparable Buy Price (div)",
+                description: "Current trade buy price in div to compute buy-vs-craft verdict and bailout cap.",
+                minimum: 0,
+              },
               include_essences: {
                 type: "boolean",
                 title: "Include Essences",
                 description: "Allow Greater or Perfect Essence steps in the crafting plan.",
-                default: false,
-              },
-              ssf: {
-                type: "boolean",
-                title: "Solo Self-Found (SSF)",
-                description: "Weight crafting steps for self-farmed currency instead of trade prices.",
                 default: false,
               },
             },
@@ -157,8 +157,8 @@ export function buildMissingParamElicitation(
 
     case "poe2_commander_plan": {
       const missingTier = !isProvided(args, "waystone_tier");
-      const missingTabletCost = !isProvided(args, "tablet_cost_ex");
-      if (!missingTier && !missingTabletCost) {
+      const missingInputCost = !isProvided(args, "input_cost_ex");
+      if (!missingTier && !missingInputCost) {
         return null;
       }
       const properties: Record<string, unknown> = {};
@@ -172,11 +172,11 @@ export function buildMissingParamElicitation(
           default: 11,
         };
       }
-      if (missingTabletCost) {
-        properties.tablet_cost_ex = {
+      if (missingInputCost) {
+        properties.input_cost_ex = {
           type: "number",
-          title: "Tablet Cost (ex)",
-          description: "Combined market cost of attached Tablets in ex for net ROI calculation.",
+          title: "Input Cost (ex)",
+          description: "Combined market cost of the Waystone and attached Tablets in ex for net ROI calculation.",
           minimum: 0,
         };
       }
@@ -185,7 +185,7 @@ export function buildMissingParamElicitation(
         params: {
           mode: "form",
           message:
-            "Supply the Waystone tier and attached Tablet cost in ex to refine Offline Commander dispatch ROI.",
+            "Supply the Waystone tier and total Waystone + Tablet input cost in ex to refine Offline Commander dispatch ROI.",
           requestedSchema: {
             type: "object",
             properties,

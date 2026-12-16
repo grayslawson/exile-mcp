@@ -637,7 +637,6 @@ export interface ExplainMechanicResult {
 }
 
 export function explainMechanic(topic: string): ExplainMechanicResult {
-  generated();
   const clauses = splitCompoundClauses(topic);
 
   if (clauses.length === 0) {
@@ -788,7 +787,7 @@ export interface KnowledgeResultMeta {
 }
 
 const ENTRY_BY_ID = new Map(POE2_MECHANICS_1_0.map((e) => [e.id, e]));
-const entryById = (id: string): MechanicEntry | undefined => ENTRY_BY_ID.get(id) ?? GENERATED?.byId.get(id);
+const entryById = (id: string): MechanicEntry | undefined => ENTRY_BY_ID.get(id) ?? generated().byId.get(id);
 
 // Appends entries linked from the top results (while room remains under `limit`).
 function withLinks(
@@ -837,14 +836,14 @@ export function searchKnowledge(
   coverage_gap?: string;
 } {
   const limit = opts.limit ?? 5;
-  const gen = generated();
+  const isGenCat = isGeneratedCategory(opts.category);
   const pool = opts.category
-    ? (isGeneratedCategory(opts.category) ? gen.pool : INDEXED_ENTRIES).filter(
+    ? (isGenCat ? generated().pool : INDEXED_ENTRIES).filter(
         (idx) => idx.entry.category.toLowerCase() === opts.category!.toLowerCase(),
       )
     : INDEXED_ENTRIES;
   const poolIds = new Set(pool.map((p) => p.entry.id));
-  const allowed = (id: string): boolean => poolIds.has(id) || (!opts.category && gen.byId.has(id));
+  const allowed = (id: string): boolean => poolIds.has(id) || (!opts.category && generated().byId.has(id));
   const rank = (clause: string, confident: (m: ScoredMatch) => boolean): ScoredMatch[] =>
     opts.category ? rankPoolForClause(pool, clause) : rankClause(clause, confident);
 

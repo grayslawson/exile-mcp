@@ -13,6 +13,10 @@ export type InitTarget =
   | "windsurf"
   | "codex"
   | "antigravity"
+  | "gemini"
+  | "cline"
+  | "roo"
+  | "zed"
   | "opencode"
   | "t3";
 
@@ -30,9 +34,21 @@ export interface InitOptions {
   windsurf?: boolean;
   codex?: boolean;
   antigravity?: boolean;
+  gemini?: boolean;
+  cline?: boolean;
+  roo?: boolean;
+  zed?: boolean;
   opencode?: boolean;
   t3?: boolean;
   all?: boolean;
+}
+
+export interface ResolveClientPathOptions {
+  dir?: string;
+  global?: boolean;
+  platform?: NodeJS.Platform;
+  homeDir?: string;
+  env?: NodeJS.ProcessEnv;
 }
 
 export interface InitSkippedFile {
@@ -55,7 +71,7 @@ Use \`exile-mcp\` MCP tools or CLI commands as the single source of truth for Po
 ## Tool-or-Refuse + Provenance Protocol (Non-Negotiable)
 - **Crafting**: NEVER recommend a crafting step without \`poe2_craft_validate\` passing (or \`poe2_craft_plan\` / \`poe2_craft_next\` guarded output).
 - **Build, Tree, Gear & Jewel Upgrades**: NEVER give a DPS, EHP, passive tree, gear, or jewel upgrade recommendation without running \`poe2_whatif\`, \`poe2_pob_tree_next\`, \`poe2_trade_upgrade\`, or \`poe2_jewel_recommend\` on the actual character.
-- **Pricing**: NEVER estimate an item price without \`poe2_price_item\` (live comps) or \`poe2_prices_live\`.
+- **Pricing**: NEVER estimate an item price without \`poe2_price_item\` / \`poe2_price_batch\` (live comps) or \`poe2_prices_live\`.
 - **1.0 Purity**: NEVER mix PoE 1 mechanics or pre-1.0 PoE 2 memory into PoE 2 1.0 answers.
 - **Mandatory Provenance Tags**: Tag every factual claim with its provenance:
   - \`[PoB calc]\` — computed by Path of Building 2 on the actual character
@@ -126,7 +142,7 @@ function writeIdempotent(filePath: string, content: string, written: string[], u
  * Strips `//` line comments, `/* ... *\/` block comments, and trailing commas from JSONC
  * (VS Code / Cursor / Windsurf config files) without corrupting string literals.
  */
-export function stripJsonCommentsAndTrailingCommas(raw: string): string {
+function stripJsonCommentsAndTrailingCommas(raw: string): string {
   let out = "";
   let inString = false;
   let escaped = false;
@@ -301,6 +317,120 @@ function mergeOpenCodeJson(
   );
 }
 
+function mergeZedSettingsJson(
+  filePath: string,
+  spec: string,
+  written: string[],
+  unchanged: string[],
+  skipped: InitSkippedFile[],
+): void {
+  mergeJsonKey(
+    filePath,
+    "context_servers",
+    { source: "custom", command: "npx", args: ["-y", spec] },
+    written,
+    unchanged,
+    skipped,
+  );
+}
+
+function appDataDir(platform: NodeJS.Platform, home: string, env: NodeJS.ProcessEnv): string {
+  if (platform === "win32") {
+    return env.APPDATA || join(home, "AppData", "Roaming");
+  }
+  if (platform === "darwin") {
+    return join(home, "Library", "Application Support");
+  }
+  return env.XDG_CONFIG_HOME || join(home, ".config");
+}
+
+function xdgConfigDir(home: string, env: NodeJS.ProcessEnv): string {
+  return env.XDG_CONFIG_HOME || join(home, ".config");
+}
+
+/**
+ * Resolves the cross-platform (Windows / macOS / Linux) MCP configuration file path
+ * for a given IDE or agent target in either workspace-local or `--global` mode.
+ */
+export function resolveClientConfigPath(target: InitTarget, opts: ResolveClientPathOptions = {}): string {
+  const dir = resolve(opts.dir ?? process.cwd());
+  const home = opts.homeDir ?? homedir();
+  const platform = opts.platform ?? process.platform;
+  const env = opts.env ?? process.env;
+  const isGlobal = Boolean(opts.global);
+
+  switch (target) {
+    case "claude":
+      return isGlobal ? join(home, ".claude.json") : join(dir, ".mcp.json");
+    case "claude-desktop":
+      return isGlobal
+        ? join(appDataDir(platform, home, env), "Claude", "claude_desktop_config.json")
+        : join(dir, "claude_desktop_config.exile-mcp.json");
+    case "hermes":
+      return join(isGlobal ? join(home, ".hermes") : join(dir, ".hermes"), "exile-mcp-mcp.yaml");
+    case "openclaw":
+      return join(
+        isGlobal ? home : dir,
+        ".openclaw",
+        "plugins",
+        "exile-mcp",
+        "openclaw.plugin.json",
+      );
+    case "cursor":
+      return join(isGlobal ? home : dir, ".cursor", "mcp.json");
+    case "vscode":
+      return isGlobal
+        ? join(appDataDir(platform, home, env), "Code", "User", "mcp.json")
+        : join(dir, ".vscode", "mcp.json");
+    case "windsurf":
+      return isGlobal
+        ? join(home, ".codeium", "windsurf", "mcp_config.json")
+        : join(dir, ".windsurf", "mcp_config.json");
+    case "codex":
+      return join(isGlobal ? home : dir, ".codex", "config.toml");
+    case "antigravity":
+      return isGlobal ? join(home, ".gemini", "settings.json") : join(dir, ".mcp.json");
+    case "gemini":
+      return join(isGlobal ? home : dir, ".gemini", "settings.json");
+    case "cline":
+      return isGlobal
+        ? join(
+            appDataDir(platform, home, env),
+            "Code",
+            "User",
+            "globalStorage",
+            "saoudrizwan.claude-dev",
+            "settings",
+            "cline_mcp_settings.json",
+          )
+        : join(dir, ".cline", "mcp_settings.json");
+    case "roo":
+      return isGlobal
+        ? join(
+            appDataDir(platform, home, env),
+            "Code",
+            "User",
+            "globalStorage",
+            "rooveterinaryinc.roo-cline",
+            "settings",
+            "mcp_settings.json",
+          )
+        : join(dir, ".roo", "mcp.json");
+    case "zed":
+      return isGlobal
+        ? platform === "win32"
+          ? join(appDataDir(platform, home, env), "Zed", "settings.json")
+          : join(xdgConfigDir(home, env), "zed", "settings.json")
+        : join(dir, ".zed", "settings.json");
+    case "opencode":
+      return isGlobal
+        ? join(xdgConfigDir(home, env), "opencode", "opencode.json")
+        : join(dir, "opencode.json");
+    case "t3":
+      return join(dir, ".mcp.json");
+  }
+}
+
 function mergeCodexToml(filePath: string, spec: string, written: string[], unchanged: string[]): void {
   const header = "[mcp_servers.exile-mcp]";
   const block = `${header}\ncommand = "npx"\nargs = ["-y", "${spec}"]\n`;
@@ -362,6 +492,10 @@ export function runInit(opts: InitOptions = {}): InitResult {
       opts.windsurf ||
       opts.codex ||
       opts.antigravity ||
+      opts.gemini ||
+      opts.cline ||
+      opts.roo ||
+      opts.zed ||
       opts.opencode ||
       opts.t3,
   );
@@ -377,6 +511,10 @@ export function runInit(opts: InitOptions = {}): InitResult {
   if (useAll || opts.windsurf) targets.push("windsurf");
   if (useAll || opts.codex) targets.push("codex");
   if (useAll || opts.antigravity) targets.push("antigravity");
+  if (opts.gemini) targets.push("gemini");
+  if (opts.cline) targets.push("cline");
+  if (opts.roo) targets.push("roo");
+  if (opts.zed) targets.push("zed");
   if (useAll || opts.opencode) targets.push("opencode");
   if (useAll || opts.t3) targets.push("t3");
 
@@ -411,26 +549,29 @@ export function runInit(opts: InitOptions = {}): InitResult {
   const commandsSrc = join(pkgRoot, "commands");
   const agentsSrc = join(pkgRoot, "agents");
 
+  const pathOpts: ResolveClientPathOptions = { dir: targetDir, global: opts.global };
+
   if (targets.includes("claude")) {
-    trackMcpJson(join(targetDir, ".mcp.json"));
-    trackCopyDir(skillsSrc, join(targetDir, ".claude", "skills"));
-    trackCopyDir(commandsSrc, join(targetDir, ".claude", "commands"));
-    trackCopyDir(agentsSrc, join(targetDir, ".claude", "agents"));
-    trackWrite(join(targetDir, ".claude", "rules", "poe2-exile-mcp.md"), POE2_RULES_MD);
+    const claudeDir = opts.global ? join(homedir(), ".claude") : join(targetDir, ".claude");
+    trackMcpJson(resolveClientConfigPath("claude", pathOpts));
+    trackCopyDir(skillsSrc, join(claudeDir, "skills"));
+    trackCopyDir(commandsSrc, join(claudeDir, "commands"));
+    trackCopyDir(agentsSrc, join(claudeDir, "agents"));
+    trackWrite(join(claudeDir, "rules", "poe2-exile-mcp.md"), POE2_RULES_MD);
   }
 
   if (targets.includes("claude-desktop")) {
-    trackMcpJson(join(targetDir, "claude_desktop_config.exile-mcp.json"));
+    trackMcpJson(resolveClientConfigPath("claude-desktop", pathOpts));
   }
 
   if (targets.includes("hermes")) {
     const hermesDir = opts.global ? join(homedir(), ".hermes") : join(targetDir, ".hermes");
     trackCopyDir(skillsSrc, join(hermesDir, "skills"));
-    trackWrite(join(hermesDir, "exile-mcp-mcp.yaml"), hermesMcpYaml(spec));
+    trackWrite(resolveClientConfigPath("hermes", pathOpts), hermesMcpYaml(spec));
   }
 
   if (targets.includes("openclaw")) {
-    const openclawPluginDir = join(targetDir, ".openclaw", "plugins", "exile-mcp");
+    const openclawPluginDir = join(opts.global ? homedir() : targetDir, ".openclaw", "plugins", "exile-mcp");
     const openclawManifest = join(pkgRoot, "openclaw.plugin.json");
     if (existsSync(openclawManifest)) {
       trackWrite(join(openclawPluginDir, "openclaw.plugin.json"), readFileSync(openclawManifest, "utf8"));
@@ -439,13 +580,14 @@ export function runInit(opts: InitOptions = {}): InitResult {
   }
 
   if (targets.includes("cursor")) {
-    trackMcpJson(join(targetDir, ".cursor", "mcp.json"));
-    trackCopyDir(skillsSrc, join(targetDir, ".cursor", "skills"));
-    trackWrite(join(targetDir, ".cursor", "rules", "poe2-exile-mcp.mdc"), CURSOR_RULES_MDC);
+    const cursorDir = opts.global ? join(homedir(), ".cursor") : join(targetDir, ".cursor");
+    trackMcpJson(resolveClientConfigPath("cursor", pathOpts));
+    trackCopyDir(skillsSrc, join(cursorDir, "skills"));
+    trackWrite(join(cursorDir, "rules", "poe2-exile-mcp.mdc"), CURSOR_RULES_MDC);
   }
 
   if (targets.includes("vscode")) {
-    const vsPath = join(targetDir, ".vscode", "mcp.json");
+    const vsPath = resolveClientConfigPath("vscode", pathOpts);
     if (!seen.has(vsPath)) {
       seen.add(vsPath);
       mergeVsCodeMcpJson(vsPath, spec, written, unchanged, skipped);
@@ -453,25 +595,55 @@ export function runInit(opts: InitOptions = {}): InitResult {
   }
 
   if (targets.includes("windsurf")) {
-    trackMcpJson(join(targetDir, ".windsurf", "mcp_config.json"));
+    trackMcpJson(resolveClientConfigPath("windsurf", pathOpts));
   }
 
   if (targets.includes("codex")) {
-    trackMcpJson(join(targetDir, ".mcp.json"));
-    trackCodexToml(join(targetDir, ".codex", "config.toml"));
-    trackCopyDir(skillsSrc, join(targetDir, ".agents", "skills"));
-    trackWrite(join(targetDir, ".agents", "poe2-exile-mcp.md"), POE2_RULES_MD);
+    const agentsDir = opts.global ? join(homedir(), ".agents") : join(targetDir, ".agents");
+    if (!opts.global) {
+      trackMcpJson(join(targetDir, ".mcp.json"));
+    }
+    trackCodexToml(resolveClientConfigPath("codex", pathOpts));
+    trackCopyDir(skillsSrc, join(agentsDir, "skills"));
+    trackWrite(join(agentsDir, "poe2-exile-mcp.md"), POE2_RULES_MD);
   }
 
   if (targets.includes("antigravity")) {
-    trackMcpJson(join(targetDir, ".mcp.json"));
-    trackCopyDir(skillsSrc, join(targetDir, ".agent", "skills"));
-    trackCopyDir(commandsSrc, join(targetDir, ".agent", "workflows"));
-    trackWrite(join(targetDir, ".agent", "rules", "poe2-exile-mcp.md"), POE2_RULES_MD);
+    const agentDir = opts.global ? join(homedir(), ".agent") : join(targetDir, ".agent");
+    trackMcpJson(resolveClientConfigPath("antigravity", pathOpts));
+    trackCopyDir(skillsSrc, join(agentDir, "skills"));
+    trackCopyDir(commandsSrc, join(agentDir, "workflows"));
+    trackWrite(join(agentDir, "rules", "poe2-exile-mcp.md"), POE2_RULES_MD);
+  }
+
+  if (targets.includes("gemini")) {
+    trackMcpJson(resolveClientConfigPath("gemini", pathOpts));
+  }
+
+  if (targets.includes("cline")) {
+    trackMcpJson(resolveClientConfigPath("cline", pathOpts));
+    if (!opts.global) {
+      trackWrite(join(targetDir, ".clinerules", "poe2-exile-mcp.md"), POE2_RULES_MD);
+    }
+  }
+
+  if (targets.includes("roo")) {
+    trackMcpJson(resolveClientConfigPath("roo", pathOpts));
+    if (!opts.global) {
+      trackWrite(join(targetDir, ".roo", "rules", "poe2-exile-mcp.md"), POE2_RULES_MD);
+    }
+  }
+
+  if (targets.includes("zed")) {
+    const zedPath = resolveClientConfigPath("zed", pathOpts);
+    if (!seen.has(zedPath)) {
+      seen.add(zedPath);
+      mergeZedSettingsJson(zedPath, spec, written, unchanged, skipped);
+    }
   }
 
   if (targets.includes("opencode")) {
-    const ocPath = join(targetDir, "opencode.json");
+    const ocPath = resolveClientConfigPath("opencode", pathOpts);
     if (!seen.has(ocPath)) {
       seen.add(ocPath);
       mergeOpenCodeJson(ocPath, spec, written, unchanged, skipped);
@@ -480,7 +652,7 @@ export function runInit(opts: InitOptions = {}): InitResult {
 
   if (targets.includes("t3")) {
     const agentsDir = opts.global ? join(homedir(), ".agents") : join(targetDir, ".agents");
-    trackMcpJson(join(targetDir, ".mcp.json"));
+    trackMcpJson(resolveClientConfigPath("t3", pathOpts));
     trackCopyDir(skillsSrc, join(agentsDir, "skills"));
     trackWrite(join(agentsDir, "poe2-exile-mcp.md"), POE2_RULES_MD);
   }

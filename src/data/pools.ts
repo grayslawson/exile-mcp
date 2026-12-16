@@ -17,9 +17,12 @@ interface IndexedPack {
   classKeys: string[];
   classByLower: Map<string, string>;
   baseByLower: Map<string, string>;
+  basesByLen: Array<[string, string]>;
+  classesByLen: Array<{ cls: string; bare: string; bareSing: string; lower: string }>;
 }
 
 const packCache = new Map<string, IndexedPack>();
+let resolvedDefaultPackPath: string | null = null;
 
 const BUNDLED_PACK_PATH = fileURLToPath(new URL("../../data/mod-pools-1.0.json.gz", import.meta.url));
 
@@ -31,13 +34,20 @@ export function getUserDataDir(): string {
 /** Clears the in-memory mod-pool cache (e.g. after `exile-mcp update-data` writes a hotfix pack). */
 export function clearModPoolCache(): void {
   packCache.clear();
+  resolvedDefaultPackPath = null;
 }
 
 function resolveDataFile(dataPath?: string): string {
+  const explicit = dataPath?.trim();
+  const envPath = process.env.EXILE_MCP_DATA_PATH?.trim();
+  if (!explicit && !envPath && resolvedDefaultPackPath) {
+    return resolvedDefaultPackPath;
+  }
+
   const userPack = join(getUserDataDir(), "mod-pools-1.0.json.gz");
   const candidates = [
-    dataPath?.trim(),
-    process.env.EXILE_MCP_DATA_PATH?.trim(),
+    explicit,
+    envPath,
     existsSync(userPack) ? userPack : undefined,
     BUNDLED_PACK_PATH,
     resolve(process.cwd(), "data/mod-pools-1.0.json.gz"),
@@ -45,7 +55,10 @@ function resolveDataFile(dataPath?: string): string {
   ].filter((p): p is string => Boolean(p));
 
   for (const p of candidates) {
-    if (existsSync(p)) return p;
+    if (existsSync(p)) {
+      if (!explicit && !envPath) resolvedDefaultPackPath = p;
+      return p;
+    }
   }
   throw new Error(
     `Bundled PoE2 mod-pool pack not found. Checked: ${candidates.join(", ")}. Set EXILE_MCP_DATA_PATH or pass dataPath.`,
@@ -77,8 +90,17 @@ function loadPack(dataPath?: string): IndexedPack {
   for (const [baseName, cls] of Object.entries(raw.baseClassByName ?? {})) {
     baseByLower.set(baseName.toLowerCase(), cls);
   }
+  const basesByLen = [...baseByLower.entries()]
+    .filter(([baseName]) => baseName.length >= 6)
+    .sort((a, b) => b[0].length - a[0].length);
+  const classesByLen = classKeys
+    .map((cls) => {
+      const bare = stripVariantSuffix(cls);
+      return { cls, bare, bareSing: singularize(bare), lower: cls.toLowerCase() };
+    })
+    .sort((a, b) => b.bare.length - a.bare.length);
 
-  const indexed: IndexedPack = { raw, classKeys, classByLower, baseByLower };
+  const indexed: IndexedPack = { raw, classKeys, classByLower, baseByLower, basesByLen, classesByLen };
   packCache.set(filePath, indexed);
   return indexed;
 }
@@ -109,6 +131,7 @@ function escapeRe(s: string): string {
 }
 
 function hasWord(hay: string, word: string): boolean {
+  if (!hay.includes(word)) return false;
   return new RegExp(`(?:^|[^a-z0-9])${escapeRe(word)}(?:$|[^a-z0-9])`, "i").test(hay);
 }
 
@@ -266,9 +289,8 @@ export function resolveBundledModPool(baseOrClass: string, dataPath?: string): M
   }
 
   // 2c. Exact base item name contained as whole words inside magic item name (e.g. "Swift Intrepid Gloves of the Lynx")
-  const basesByLen = [...pack.baseByLower.entries()].sort((a, b) => b[0].length - a[0].length);
-  for (const [baseName, cls] of basesByLen) {
-    if (baseName.length >= 6 && hasWord(rawQ, baseName)) {
+  for (const [baseName, cls] of pack.basesByLen) {
+    if (hasWord(rawQ, baseName)) {
       return pack.raw.classes[cls] ?? null;
     }
   }
@@ -322,16 +344,13 @@ export function resolveBundledModPool(baseOrClass: string, dataPath?: string): M
   }
 
   // 6. Longest WORD-BOUNDARY match (prevents "Dualstring Bow" from matching "Rings"!)
-  const byLenDesc = [...pack.classKeys].sort((a, b) => stripVariantSuffix(b).length - stripVariantSuffix(a).length);
-  for (const cls of byLenDesc) {
-    const bare = stripVariantSuffix(cls);
-    const bareSing = singularize(bare);
+  for (const { cls, bare, bareSing, lower } of pack.classesByLen) {
     if (bareSing.length < 3) continue;
     if (hasWord(rawQ, bare) || hasWord(rawQ, bareSing)) {
-      if (defVariant && cls.toLowerCase().endsWith(defVariant)) {
+      if (defVariant && lower.endsWith(defVariant)) {
         return pack.raw.classes[cls] ?? null;
       }
-      if (cls.toLowerCase().includes("(base)") || !pack.classByLower.has(`${bare} (base)`)) {
+      if (lower.includes("(base)") || !pack.classByLower.has(`${bare} (base)`)) {
         return pack.raw.classes[cls] ?? null;
       }
     }
@@ -345,4 +364,17 @@ export function resolveBundledModPool(baseOrClass: string, dataPath?: string): M
  */
 export function listBundledModPoolClasses(dataPath?: string): string[] {
   return [...loadPack(dataPath).classKeys];
+}
+
+/**
+ * Formats a helpful error message when a base/class cannot be resolved to a mod pool,
+ * including specific guidance for generic "Jewel" queries.
+ */
+export function formatMissingModPoolError(base: string, dataPath?: string): string {
+  const trimmed = base.trim();
+  if (/^jewels?$/i.test(trimmed)) {
+    return `No generic "${trimmed}" mod pool exists because PoE2 jewels have separate mod pools by attribute type. Specify one of: "Ruby", "Emerald", "Sapphire" (or "Time-Lost Ruby", "Time-Lost Emerald", "Time-Lost Sapphire").`;
+  }
+  const available = listBundledModPoolClasses(dataPath).join(", ");
+  return `No mod pool loaded for "${base}". Available bundled pools: ${available || "none"}.`;
 }

@@ -684,6 +684,7 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
   const hasDextral = omens.some((o) => o.includes("dextral"));
   const hasGreaterExaltation = omens.some((o) => /(?:^|_)greater_exalt(?:ation)?(?:$|_)/.test(o));
   const hasCatalysing = omens.some((o) => o.includes("catalys") || o.includes("catalyz"));
+  const hasAbyssalEchoes = omens.some((o) => o.includes("abyssal_echo"));
 
   const allowedSides = new Set<AffixSide>();
   if (hasSinistral && !hasDextral) {
@@ -876,6 +877,10 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
           ? `Unknown catalyst "${rawCatalyst}" for Omen of Catalysing Exaltation — returning unboosted odds. Use a PoE2 catalyst such as xoph/fire, tul/cold, esh/lightning, chayula/chaos, flesh/life, neural/mana, carapace/defence, uul-netol/physical, reaver/attack, sibilant/caster, skittering/speed, or adaptive/attribute.`
           : "Omen of Catalysing Exaltation requires a catalyst type (e.g. catalyst: 'xoph'/'fire', 'flesh'/'life', 'carapace'/'defence', 'skittering'/'speed', 'sibilant'/'caster', 'reaver'/'attack') to apply the tag weight boost; returning unboosted odds.",
       );
+    } else if (!catalystSpec.isRealCatalyst) {
+      warnings.push(
+        `${catalystSpec.name} does not exist as a Breach Catalyst in PoE2 — returning unboosted odds (no fake tag multiplier applied). Real PoE2 Catalysts are Flesh (Life), Neural (Mana), Carapace (Defence), Uul-Netol's (Physical), Xoph's (Fire), Tul's (Cold), Esh's (Lightning), Chayula's (Chaos), Reaver (Attack), Sibilant (Caster), Skittering (Speed), and Adaptive (Attribute).`,
+      );
     } else {
       const q = input.quality != null && Number.isFinite(input.quality) ? Math.max(0, Math.min(50, input.quality)) : 20;
       catalystQuality = q;
@@ -886,9 +891,9 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
     }
   }
 
-  const catalystTagSet = catalystSpec ? new Set(catalystSpec.tags.map((t) => t.toLowerCase())) : null;
+  const catalystTagSet = catalystSpec?.isRealCatalyst ? new Set(catalystSpec.tags.map((t) => t.toLowerCase())) : null;
   const effectiveWeight = (t: ModTierSpec): number => {
-    if (!hasCatalysing || !catalystTagSet || catalystMultiplier <= 1) return t.weight;
+    if (!hasCatalysing || !catalystSpec?.isRealCatalyst || !catalystTagSet || catalystMultiplier <= 1) return t.weight;
     const matchesTag = (t.tags ?? []).some((tag) => catalystTagSet.has(tag.toLowerCase()));
     return matchesTag ? Math.round(t.weight * catalystMultiplier * 100) / 100 : t.weight;
   };
@@ -929,6 +934,56 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
   }
 
   let hitProb = totalPoolWeight > 0 ? targetWeight / totalPoolWeight : 0;
+
+  // Well of Souls unveiling presents 3 distinct mod-group choices without replacement (1 - Π(1 - p_i)).
+  // Omen of Abyssal Echoes rerolls all 3 choices once on miss: 1 - (1 - p_3)^2.
+  if (isDesecrate && hitProb > 0 && hitProb < 1) {
+    const matchedIds = new Set(matched.map((t) => t.id));
+    const groups: Array<{ total: number; nonTarget: number }> = [];
+    const groupMap = new Map<string, { total: number; nonTarget: number }>();
+    for (const t of eligible) {
+      const w = effectiveWeight(t);
+      const gk = t.group.toLowerCase();
+      let g = groupMap.get(gk);
+      if (!g) {
+        g = { total: 0, nonTarget: 0 };
+        groupMap.set(gk, g);
+        groups.push(g);
+      }
+      g.total += w;
+      if (!matchedIds.has(t.id)) g.nonTarget += w;
+    }
+    const totalNonTarget = totalPoolWeight - targetWeight;
+    let pMiss3 = 0;
+    for (let i = 0; i < groups.length; i++) {
+      const g1 = groups[i]!;
+      if (g1.nonTarget <= 0) continue;
+      const p1 = g1.nonTarget / totalPoolWeight;
+      const w1 = totalPoolWeight - g1.total;
+      const n1 = totalNonTarget - g1.nonTarget;
+      if (w1 <= 0) {
+        pMiss3 += p1;
+        continue;
+      }
+      if (n1 <= 0) continue;
+      for (let j = 0; j < groups.length; j++) {
+        if (j === i) continue;
+        const g2 = groups[j]!;
+        if (g2.nonTarget <= 0) continue;
+        const p2 = g2.nonTarget / w1;
+        const w2 = w1 - g2.total;
+        const n2 = n1 - g2.nonTarget;
+        if (w2 <= 0) {
+          pMiss3 += p1 * p2;
+          continue;
+        }
+        if (n2 <= 0) continue;
+        pMiss3 += p1 * p2 * Math.min(1, n2 / w2);
+      }
+    }
+    pMiss3 = Math.max(0, Math.min(1, pMiss3));
+    hitProb = hasAbyssalEchoes ? 1 - pMiss3 * pMiss3 : 1 - pMiss3;
+  }
 
   // Omen of Greater Exaltation performs 2 sequential draws without replacement on the same group
   const effectiveOpenSlots =
@@ -975,8 +1030,11 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
     hitProb = Math.min(1, hitProb + pMiss1Hit2);
   }
 
-  const defaultProvenance =
-    hasCatalysing && catalystSpec && catalystMultiplier > 1
+  const defaultProvenance = isDesecrate
+    ? hasAbyssalEchoes
+      ? "exile-mcp Well of Souls 3-choice unveil without replacement + Omen of Abyssal Echoes reroll (community-estimate weights)"
+      : "exile-mcp Well of Souls 3-choice unveil without replacement (community-estimate weights)"
+    : hasCatalysing && catalystSpec?.isRealCatalyst && catalystMultiplier > 1
       ? `exile-mcp exact mod-pool odds (community-estimate weights & ${catalystMultiplier.toFixed(1)}x Catalysing Exaltation multiplier at ${catalystQuality}% ${catalystSpec.name} quality)`
       : "exile-mcp exact mod-pool odds (community-estimate weights)";
 

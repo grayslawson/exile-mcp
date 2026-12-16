@@ -1,7 +1,14 @@
 import type { AffixSide, CraftPrices, ForgemarkConfig, ModPoolSpec } from "../types.js";
-import { findMatchingBloodvials, findMatchingForgemarks } from "../data/conquerors-1.0.js";
+import { findBloodvialByName, findMatchingBloodvials, findMatchingForgemarks } from "../data/conquerors-1.0.js";
 import { findMatchingEssences, type MatchedEssenceResult } from "../data/essences-1.0.js";
-import { computeCraftOdds, findBestCatalystForTarget, type CatalystSpec } from "./odds.js";
+import {
+  CATALYST_QUALITY_MULTIPLIER_PER_PCT,
+  computeCraftOdds,
+  findBestCatalystForTarget,
+  resolveCatalystSpec,
+  resolveLeverMinLevel,
+  type CatalystSpec,
+} from "./odds.js";
 
 export type { CraftPrices, ForgemarkConfig };
 
@@ -12,6 +19,8 @@ export interface ExtendedCraftPrices extends Required<CraftPrices> {
   dextralAnnulEx: number;
   sinistralCrystallisationEx: number;
   dextralCrystallisationEx: number;
+  lesserEssenceEx: number;
+  normalEssenceEx: number;
 }
 
 export const DEFAULT_CRAFT_PRICES: Required<CraftPrices> = {
@@ -46,6 +55,8 @@ const EXTRA_DEFAULT_CRAFT_PRICES = {
   dextralAnnulEx: 95,
   sinistralCrystallisationEx: 30,
   dextralCrystallisationEx: 95,
+  lesserEssenceEx: 2,
+  normalEssenceEx: 8,
 };
 
 const PRICE_ALIASES: Record<string, keyof ExtendedCraftPrices> = {
@@ -92,6 +103,12 @@ const PRICE_ALIASES: Record<string, keyof ExtendedCraftPrices> = {
   dextral_annulment: "dextralAnnulEx",
   omen_dextral_annulment: "dextralAnnulEx",
   dextralAnnulEx: "dextralAnnulEx",
+  lesser_essence: "lesserEssenceEx",
+  essence_lesser: "lesserEssenceEx",
+  lesserEssenceEx: "lesserEssenceEx",
+  normal_essence: "normalEssenceEx",
+  essence_normal: "normalEssenceEx",
+  normalEssenceEx: "normalEssenceEx",
   greater_essence: "greaterEssenceEx",
   essence: "greaterEssenceEx",
   essence_greater: "greaterEssenceEx",
@@ -206,6 +223,11 @@ export interface SspPrincipalStep {
   onMissAction: string;
 }
 
+export interface SspPolicyByIdxEntry {
+  costEx: number;
+  transitions: Array<{ toIdx: number; prob: number }>;
+}
+
 export interface SspMdpResult {
   targets: string[];
   targetGroups: string[];
@@ -217,6 +239,7 @@ export interface SspMdpResult {
   optimalEvEx: number;
   initialRemainingEx: number;
   policy: Record<string, SspPolicyEntry>;
+  policyByIdx: SspPolicyByIdxEntry[];
   restartStatesCount: number;
   principalPath: SspPrincipalStep[];
   iterations: number;
@@ -261,60 +284,6 @@ interface ActionSpec {
     reforged?: 0 | 1;
     prob: number;
   }>;
-}
-
-/**
- * Solves (I - P) V = c via Gaussian elimination with partial pivoting.
- * Returns null if the policy matrix is singular (improper / zero-escape cycle).
- */
-function solveLinearSystem(A: Float64Array[], b: Float64Array): Float64Array | null {
-  const n = b.length;
-  const M = A.map((row, i) => {
-    const copy = new Float64Array(n + 1);
-    copy.set(row);
-    copy[n] = b[i]!;
-    return copy;
-  });
-
-  for (let col = 0; col < n; col++) {
-    let pivot = col;
-    let maxVal = Math.abs(M[col]![col]!);
-    for (let row = col + 1; row < n; row++) {
-      const v = Math.abs(M[row]![col]!);
-      if (v > maxVal) {
-        maxVal = v;
-        pivot = row;
-      }
-    }
-    if (maxVal < 1e-12) return null;
-    if (pivot !== col) {
-      const tmp = M[col]!;
-      M[col] = M[pivot]!;
-      M[pivot] = tmp;
-    }
-
-    const pRow = M[col]!;
-    const inv = 1 / pRow[col]!;
-    for (let j = col; j <= n; j++) pRow[j] = pRow[j]! * inv;
-
-    for (let row = 0; row < n; row++) {
-      if (row === col) continue;
-      const rRow = M[row]!;
-      const factor = rRow[col]!;
-      if (factor === 0) continue;
-      for (let j = col; j <= n; j++) {
-        rRow[j] = rRow[j]! - factor * pRow[j]!;
-      }
-    }
-  }
-
-  const x = new Float64Array(n);
-  for (let i = 0; i < n; i++) {
-    const val = M[i]![n]!;
-    if (!Number.isFinite(val) || val < -1e-6) return null;
-    x[i] = Math.max(0, val);
-  }
-  return x;
 }
 
 function popcount(x: number): number {
@@ -402,9 +371,10 @@ export function solveCraftSspMdp(
     includeForgemarks && input.ilvl >= 65 ? findMatchingBloodvials(input.pool.itemClass, input.ilvl) : [];
   const chosenBloodvial = matchingBloodvials[0] ?? null;
 
-  // Resolve each target to a distinct mod group and side.
+  // Resolve each target to a distinct mod group and side, and record matched tier IDs for O(1) pool indexing.
   const targetGroups: string[] = [];
   const targetSides: AffixSide[] = [];
+  const matchedTierIdsByTarget: Array<Set<string>> = [];
   const usedGroups = new Set<string>();
 
   for (let k = 0; k < n; k++) {
@@ -423,6 +393,7 @@ export function solveCraftSspMdp(
       usedGroups.add(chosenTier.group.toLowerCase());
       targetGroups.push(chosenTier.group);
       targetSides.push(chosenTier.side);
+      matchedTierIdsByTarget.push(new Set(res.matchedTiers.map((t) => t.id)));
     } else {
       const essFallback = magicEssenceByTarget[k] ?? rareEssenceByTarget[k];
       if (!essFallback) return null;
@@ -431,6 +402,7 @@ export function solveCraftSspMdp(
       usedGroups.add(essGroup);
       targetGroups.push(essGroup);
       targetSides.push(essFallback.rule.side === "both" ? "prefix" : essFallback.rule.side);
+      matchedTierIdsByTarget.push(new Set());
     }
   }
 
@@ -509,6 +481,74 @@ export function solveCraftSspMdp(
     }
   }
 
+  // Pre-index pool.tiers once for fast single-pass draw computation (zero regexes / computeCraftOdds in hot loop).
+  const catIndexById = new Map<string, number>();
+  const catTagSets: Array<Set<string>> = [];
+  for (const spec of targetCatalysts) {
+    if (spec && spec.isRealCatalyst && !catIndexById.has(spec.id)) {
+      catIndexById.set(spec.id, catTagSets.length);
+      catTagSets.push(new Set(spec.tags.map((t) => t.toLowerCase())));
+    }
+  }
+  const targetGroupToBit = new Map<string, number>();
+  for (let k = 0; k < n; k++) {
+    targetGroupToBit.set(targetGroups[k]!.toLowerCase(), 1 << k);
+  }
+
+  interface IndexedTier {
+    side: 0 | 1; // 0 = prefix, 1 = suffix
+    ilvl: number;
+    weight: number;
+    groupMask: number;
+    hitMask: number;
+    catMask: number;
+  }
+  const indexedTiers: IndexedTier[] = [];
+  for (const t of input.pool.tiers) {
+    if (t.weight <= 0 || t.ilvl > input.ilvl) continue;
+    if (t.influence && t.influence !== "Base") continue;
+    const groupMask = targetGroupToBit.get(t.group.toLowerCase()) ?? 0;
+    let tierHitMask = 0;
+    for (let k = 0; k < n; k++) {
+      if (matchedTierIdsByTarget[k]!.has(t.id)) {
+        tierHitMask |= 1 << k;
+      }
+    }
+    let catMask = 0;
+    if (catTagSets.length > 0 && t.tags?.length) {
+      for (let c = 0; c < catTagSets.length; c++) {
+        const tagSet = catTagSets[c]!;
+        for (const tag of t.tags) {
+          if (tagSet.has(tag.toLowerCase())) {
+            catMask |= 1 << c;
+            break;
+          }
+        }
+      }
+    }
+    indexedTiers.push({
+      side: t.side === "prefix" ? 0 : 1,
+      ilvl: t.ilvl,
+      weight: t.weight,
+      groupMask,
+      hitMask: tierHitMask,
+      catMask,
+    });
+  }
+
+  const leverMetaCache = new Map<string, { minModLevel: number; isBloodvial: boolean }>();
+  const getLeverMeta = (rawLever: string) => {
+    let meta = leverMetaCache.get(rawLever);
+    if (!meta) {
+      const resolved = resolveLeverMinLevel(rawLever);
+      const isBloodvial = Boolean(findBloodvialByName(rawLever) || resolved.lever.includes("bloodvial"));
+      meta = { minModLevel: resolved.minModLevel, isBloodvial };
+      leverMetaCache.set(rawLever, meta);
+    }
+    return meta;
+  };
+  const catMult20 = 1 + CATALYST_QUALITY_MULTIPLIER_PER_PCT * 20;
+
   // Cache single-draw distributions by (hitMask, openP, openS, lever, omen, catalyst).
   const drawCache = new Map<string, DrawOutcome[]>();
 
@@ -526,7 +566,6 @@ export function solveCraftSspMdp(
 
     const hasSinistral = Boolean(omen?.includes("sinistral"));
     const hasDextral = Boolean(omen?.includes("dextral"));
-    const catQuality = catalyst ? 20 : undefined;
 
     if (openP + openS <= 0) {
       drawCache.set(cacheKey, []);
@@ -541,88 +580,45 @@ export function solveCraftSspMdp(
       return [];
     }
 
-    const existingGroups: string[] = [];
-    for (let k = 0; k < n; k++) {
-      if ((hitMask & (1 << k)) !== 0) existingGroups.push(targetGroups[k]!);
+    const { minModLevel, isBloodvial } = getLeverMeta(lever);
+    const allowPrefix = !isBloodvial && openP > 0 && !hasDextral;
+    const allowSuffix = openS > 0 && !hasSinistral;
+    if (!allowPrefix && !allowSuffix) {
+      drawCache.set(cacheKey, []);
+      return [];
     }
 
-    const unmetIndices: number[] = [];
-    for (let k = 0; k < n; k++) {
-      if ((hitMask & (1 << k)) === 0) unmetIndices.push(k);
-    }
-
-    const effectiveOmens = (sideOverride?: "sinistral_exaltation" | "dextral_exaltation"): string[] | undefined => {
-      const list: string[] = [];
-      if (sideOverride) {
-        list.push(sideOverride);
-      } else {
-        if (hasSinistral) list.push("sinistral_exaltation");
-        if (hasDextral) list.push("dextral_exaltation");
+    let catBit = 0;
+    if (catalyst) {
+      let cIdx = catIndexById.get(catalyst);
+      if (cIdx === undefined) {
+        const spec = resolveCatalystSpec(catalyst);
+        if (spec?.isRealCatalyst) cIdx = catIndexById.get(spec.id);
       }
-      if (catalyst) list.push("catalysing_exaltation");
-      return list.length > 0 ? list : undefined;
-    };
+      if (cIdx !== undefined) catBit = 1 << cIdx;
+    }
 
-    // Determine prefix vs suffix pool weights using computeCraftOdds
     let prefixPoolW = 0;
     let suffixPoolW = 0;
-    const probeTarget = input.targets[unmetIndices[0] ?? 0]!;
+    const targetW = new Float64Array(n);
+    const invHitMask = ~hitMask;
 
-    if ((hasSinistral && !hasDextral) || (!hasDextral && openS === 0)) {
-      const r = computeCraftOdds({
-        pool: input.pool,
-        ilvl: input.ilvl,
-        target: probeTarget,
-        lever,
-        omens: effectiveOmens(),
-        catalyst,
-        quality: catQuality,
-        existingGroups,
-        openPrefixes: openP,
-        openSuffixes: openS,
-      });
-      prefixPoolW = r.totalPoolWeight;
-    } else if ((hasDextral && !hasSinistral) || (!hasSinistral && openP === 0)) {
-      const r = computeCraftOdds({
-        pool: input.pool,
-        ilvl: input.ilvl,
-        target: probeTarget,
-        lever,
-        omens: effectiveOmens(),
-        catalyst,
-        quality: catQuality,
-        existingGroups,
-        openPrefixes: openP,
-        openSuffixes: openS,
-      });
-      suffixPoolW = r.totalPoolWeight;
-    } else {
-      const rp = computeCraftOdds({
-        pool: input.pool,
-        ilvl: input.ilvl,
-        target: probeTarget,
-        lever,
-        omens: effectiveOmens("sinistral_exaltation"),
-        catalyst,
-        quality: catQuality,
-        existingGroups,
-        openPrefixes: openP,
-        openSuffixes: openS,
-      });
-      const rs = computeCraftOdds({
-        pool: input.pool,
-        ilvl: input.ilvl,
-        target: probeTarget,
-        lever,
-        omens: effectiveOmens("dextral_exaltation"),
-        catalyst,
-        quality: catQuality,
-        existingGroups,
-        openPrefixes: openP,
-        openSuffixes: openS,
-      });
-      prefixPoolW = rp.totalPoolWeight;
-      suffixPoolW = rs.totalPoolWeight;
+    for (let idx = 0; idx < indexedTiers.length; idx++) {
+      const t = indexedTiers[idx]!;
+      if (t.ilvl < minModLevel) continue;
+      if (t.side === 0 ? !allowPrefix : !allowSuffix) continue;
+      if ((t.groupMask & hitMask) !== 0) continue;
+
+      const w = catBit !== 0 && (t.catMask & catBit) !== 0 ? Math.round(t.weight * catMult20 * 100) / 100 : t.weight;
+      if (t.side === 0) prefixPoolW += w;
+      else suffixPoolW += w;
+
+      const unhit = t.hitMask & invHitMask;
+      if (unhit !== 0) {
+        for (let k = 0; k < n; k++) {
+          if ((unhit & (1 << k)) !== 0) targetW[k] = targetW[k]! + w;
+        }
+      }
     }
 
     const totalPoolW = prefixPoolW + suffixPoolW;
@@ -636,28 +632,17 @@ export function solveCraftSspMdp(
     let hitSuffixW = 0;
     let sumHitProb = 0;
 
-    for (const k of unmetIndices) {
-      if (targetSides[k] === "prefix" && (openP <= 0 || hasDextral)) continue;
-      if (targetSides[k] === "suffix" && (openS <= 0 || hasSinistral)) continue;
-      const r = computeCraftOdds({
-        pool: input.pool,
-        ilvl: input.ilvl,
-        target: input.targets[k]!,
-        lever,
-        omens: effectiveOmens(),
-        catalyst,
-        quality: catQuality,
-        existingGroups,
-        openPrefixes: openP,
-        openSuffixes: openS,
-      });
-      if (r.hitProbability <= 0) continue;
-      // Ensure matched weight on target's resolved side aligns with state transitions
-      const p = r.hitProbability;
+    for (let k = 0; k < n; k++) {
+      if ((hitMask & (1 << k)) !== 0) continue;
+      if (targetSides[k] === "prefix" && !allowPrefix) continue;
+      if (targetSides[k] === "suffix" && !allowSuffix) continue;
+      const tw = targetW[k]!;
+      if (tw <= 0) continue;
+      const p = tw / totalPoolW;
       outcomes.push({ kind: k, prob: p });
       sumHitProb += p;
-      if (targetSides[k] === "prefix") hitPrefixW += r.targetWeight;
-      else hitSuffixW += r.targetWeight;
+      if (targetSides[k] === "prefix") hitPrefixW += tw;
+      else hitSuffixW += tw;
     }
 
     if (sumHitProb > 1) {
@@ -666,8 +651,8 @@ export function solveCraftSspMdp(
       return outcomes;
     }
 
-    const junkPrefixW = openP > 0 && !hasDextral ? Math.max(0, prefixPoolW - hitPrefixW) : 0;
-    const junkSuffixW = openS > 0 && !hasSinistral ? Math.max(0, suffixPoolW - hitSuffixW) : 0;
+    const junkPrefixW = allowPrefix ? Math.max(0, prefixPoolW - hitPrefixW) : 0;
+    const junkSuffixW = allowSuffix ? Math.max(0, suffixPoolW - hitSuffixW) : 0;
     const junkTotalW = junkPrefixW + junkSuffixW;
     const remainingProb = Math.max(0, 1 - sumHitProb);
 
@@ -675,8 +660,8 @@ export function solveCraftSspMdp(
       if (junkPrefixW > 0) outcomes.push({ kind: -1, prob: remainingProb * (junkPrefixW / junkTotalW) });
       if (junkSuffixW > 0) outcomes.push({ kind: -2, prob: remainingProb * (junkSuffixW / junkTotalW) });
     } else if (remainingProb > 1e-12) {
-      if (openP > 0 && !hasDextral) outcomes.push({ kind: -1, prob: remainingProb });
-      else if (openS > 0 && !hasSinistral) outcomes.push({ kind: -2, prob: remainingProb });
+      if (allowPrefix) outcomes.push({ kind: -1, prob: remainingProb });
+      else if (allowSuffix) outcomes.push({ kind: -2, prob: remainingProb });
     }
 
     drawCache.set(cacheKey, outcomes);
@@ -955,9 +940,9 @@ export function solveCraftSspMdp(
 
     if (totalJunk > 0) {
       const whittleVariants: Array<{ lever: string; label: string; orbCost: number }> = [
-        { lever: "chaos", label: "Omen of Whittling + Chaos Orb", orbCost: prices.chaosEx },
-        { lever: "chaos_greater", label: "Omen of Whittling + Greater Chaos Orb (lvl >= 35)", orbCost: prices.greaterChaosEx },
-        { lever: "chaos_perfect", label: "Omen of Whittling + Perfect Chaos Orb (lvl >= 50)", orbCost: prices.perfectChaosEx },
+        { lever: "chaos", label: "Omen of Whittling + Chaos Orb (requires junk mod to have strictly lowest mod ilvl)", orbCost: prices.chaosEx },
+        { lever: "chaos_greater", label: "Omen of Whittling + Greater Chaos Orb (lvl >= 35; requires junk mod to have strictly lowest mod ilvl)", orbCost: prices.greaterChaosEx },
+        { lever: "chaos_perfect", label: "Omen of Whittling + Perfect Chaos Orb (lvl >= 50; requires junk mod to have strictly lowest mod ilvl)", orbCost: prices.perfectChaosEx },
       ];
       for (const wv of whittleVariants) {
         const map = new Map<string, TransitionAcc>();
@@ -1073,10 +1058,16 @@ export function solveCraftSspMdp(
             if (remOpenP > 0) addTransition(essMap, nextMask, 1, 0, remOpenP / remTotal, 1, curReforged);
             if (remOpenS > 0) addTransition(essMap, nextMask, 0, 1, remOpenS / remTotal, 1, curReforged);
           }
+          const magicEssCost =
+            magicMatch.essence.tier === "lesser"
+              ? prices.lesserEssenceEx
+              : magicMatch.essence.tier === "normal"
+                ? prices.normalEssenceEx
+                : prices.greaterEssenceEx;
           actions.push({
             actionId: "essence_greater",
             action: `${magicMatch.essence.name} ("${magicMatch.rule.modText}")`,
-            costEx: prices.greaterEssenceEx,
+            costEx: magicEssCost,
             hitProb: 1,
             transitions: toTransitionArray(essMap),
           });
@@ -1349,23 +1340,115 @@ export function solveCraftSspMdp(
     policyIdx[i] = chosen;
   }
 
-  const evaluatePolicyLinear = (pi: Int32Array): Float64Array | null => {
-    const A: Float64Array[] = new Array(M);
-    const b = new Float64Array(M);
-    for (let i = 0; i < M; i++) {
-      const row = new Float64Array(M);
-      row[i] = 1;
+  // Reverse topological sweep order for VI fallback
+  const sweepOrder = Array.from({ length: M }, (_, i) => i).sort((a, b) => {
+    const sa = states[a]!;
+    const sb = states[b]!;
+    const depthA = popcount(sa.hitMask) + sa.junkP + sa.junkS;
+    const depthB = popcount(sb.hitMask) + sb.junkP + sb.junkS;
+    return depthB - depthA;
+  });
+
+  // Upper-triangular elimination ordering: states 1..M-1 sorted by depth ascending, state 0 last.
+  // Exalt, Essence, Forgemark, AND Restart transitions all map to higher column indices (strictly upper-triangular),
+  // leaving almost zero sub-diagonal entries so sparse-skipping Gaussian elimination runs in <1ms with exact precision.
+  const elimOrder = new Int32Array(M);
+  const nonZeroStates = Array.from({ length: M - 1 }, (_, k) => k + 1).sort((a, b) => {
+    const sa = states[a]!;
+    const sb = states[b]!;
+    const depthA = popcount(sa.hitMask) + sa.junkP + sa.junkS;
+    const depthB = popcount(sb.hitMask) + sb.junkP + sb.junkS;
+    return depthA - depthB;
+  });
+  for (let k = 0; k < nonZeroStates.length; k++) elimOrder[k] = nonZeroStates[k]!;
+  elimOrder[M - 1] = 0;
+  const stateToElimPos = new Int32Array(M);
+  for (let pos = 0; pos < M; pos++) stateToElimPos[elimOrder[pos]!] = pos;
+
+  const nzCols = new Int32Array(M + 1);
+  const xElim = new Float64Array(M);
+
+  const evaluatePolicyExact = (pi: Int32Array): Float64Array | null => {
+    const mat: Float64Array[] = new Array(M);
+    for (let r = 0; r < M; r++) {
+      const i = elimOrder[r]!;
+      const row = new Float64Array(M + 1);
+      row[r] = 1;
       const act = actionsByState[i]![pi[i]!]!;
-      b[i] = act.costEx;
-      for (const tr of act.transitions) {
-        if (tr.toIdx >= 0) row[tr.toIdx] = row[tr.toIdx]! - tr.prob;
+      row[M] = act.costEx;
+      const trs = act.transitions;
+      for (let t = 0; t < trs.length; t++) {
+        const tr = trs[t]!;
+        if (tr.toIdx >= 0) {
+          const c = stateToElimPos[tr.toIdx]!;
+          row[c] = row[c]! - tr.prob;
+        }
       }
-      A[i] = row;
+      mat[r] = row;
     }
-    return solveLinearSystem(A, b);
+
+    for (let col = 0; col < M; col++) {
+      let pivot = col;
+      let maxVal = Math.abs(mat[col]![col]!);
+      for (let row = col + 1; row < M; row++) {
+        const v = Math.abs(mat[row]![col]!);
+        if (v > maxVal) {
+          maxVal = v;
+          pivot = row;
+        }
+      }
+      if (maxVal < 1e-12) return null;
+      if (pivot !== col) {
+        const tmp = mat[col]!;
+        mat[col] = mat[pivot]!;
+        mat[pivot] = tmp;
+      }
+
+      const pRow = mat[col]!;
+      const inv = 1 / pRow[col]!;
+      pRow[col] = 1;
+      let nzCount = 0;
+      for (let j = col + 1; j <= M; j++) {
+        const val = pRow[j]!;
+        if (val !== 0) {
+          pRow[j] = val * inv;
+          nzCols[nzCount++] = j;
+        }
+      }
+
+      for (let row = col + 1; row < M; row++) {
+        const rRow = mat[row]!;
+        const factor = rRow[col]!;
+        if (factor === 0) continue;
+        rRow[col] = 0;
+        for (let k = 0; k < nzCount; k++) {
+          const j = nzCols[k]!;
+          rRow[j] = rRow[j]! - factor * pRow[j]!;
+        }
+      }
+    }
+
+    for (let row = M - 1; row >= 0; row--) {
+      const rRow = mat[row]!;
+      let sum = rRow[M]!;
+      for (let j = row + 1; j < M; j++) {
+        const v = rRow[j]!;
+        if (v !== 0) sum -= v * xElim[j]!;
+      }
+      if (!Number.isFinite(sum) || sum < -1e-6) return null;
+      xElim[row] = Math.max(0, sum);
+    }
+
+    const outV = new Float64Array(M);
+    for (let pos = 0; pos < M; pos++) {
+      outV[elimOrder[pos]!] = xElim[pos]!;
+    }
+    return outV;
   };
 
-  let V = evaluatePolicyLinear(policyIdx);
+  let V = evaluatePolicyExact(policyIdx);
+  let piConverged = false;
+  let piIterations = 0;
   if (!V) {
     // Fallback upper-bound initialization if initial policy matrix was singular
     const upperBound = Math.max(100, restartCostEx * 20);
@@ -1373,6 +1456,7 @@ export function solveCraftSspMdp(
   } else {
     // Howard Policy Iteration (converges to exact V* in ~3-6 steps even for tiny hit probabilities)
     for (let piIter = 0; piIter < 30; piIter++) {
+      piIterations = piIter + 1;
       let changed = false;
       for (let i = 0; i < M; i++) {
         const actions = actionsByState[i]!;
@@ -1392,51 +1476,49 @@ export function solveCraftSspMdp(
           changed = true;
         }
       }
-      if (!changed) break;
-      const nextV = evaluatePolicyLinear(policyIdx);
+      if (!changed) {
+        piConverged = true;
+        break;
+      }
+      const nextV = evaluatePolicyExact(policyIdx);
       if (!nextV) break;
       V = nextV;
     }
   }
 
-  // Gauss-Seidel Bellman value iteration in reverse topological order until maxDelta < tolerance
-  const sweepOrder = Array.from({ length: M }, (_, i) => i).sort((a, b) => {
-    const sa = states[a]!;
-    const sb = states[b]!;
-    const depthA = popcount(sa.hitMask) + sa.junkP + sa.junkS;
-    const depthB = popcount(sb.hitMask) + sb.junkP + sb.junkS;
-    return depthB - depthA;
-  });
-
-  let iterations = 0;
-  let maxDelta = Infinity;
-  for (let iter = 1; iter <= maxIterations; iter++) {
-    iterations = iter;
-    maxDelta = 0;
-    for (const i of sweepOrder) {
-      const actions = actionsByState[i]!;
-      let bestQ = Infinity;
-      let bestA = 0;
-      for (let a = 0; a < actions.length; a++) {
-        const q = evalQ(i, actions[a]!, V);
-        if (q < bestQ) {
-          bestQ = q;
-          bestA = a;
+  // Skip redundant Value Iteration when Howard PI exited with !changed (V is already exact V*).
+  let iterations = piIterations;
+  let maxDelta = piConverged ? 0 : Infinity;
+  if (!piConverged) {
+    for (let iter = 1; iter <= maxIterations; iter++) {
+      iterations = iter;
+      maxDelta = 0;
+      for (const i of sweepOrder) {
+        const actions = actionsByState[i]!;
+        let bestQ = Infinity;
+        let bestA = 0;
+        for (let a = 0; a < actions.length; a++) {
+          const q = evalQ(i, actions[a]!, V);
+          if (q < bestQ) {
+            bestQ = q;
+            bestA = a;
+          }
         }
+        const delta = Math.abs(bestQ - V[i]!);
+        if (delta > maxDelta) maxDelta = delta;
+        V[i] = bestQ;
+        policyIdx[i] = bestA;
       }
-      const delta = Math.abs(bestQ - V[i]!);
-      if (delta > maxDelta) maxDelta = delta;
-      V[i] = bestQ;
-      policyIdx[i] = bestA;
+      if (maxDelta < tolerance) break;
     }
-    if (maxDelta < tolerance) break;
   }
 
   const initialRemainingEx = V[0]!;
   const optimalEvEx = initialRemainingEx + restartCostEx;
 
-  // Build final policy map
+  // Build final policy map + flat numeric policyByIdx for zero-allocation Monte Carlo
   const policy: Record<string, SspPolicyEntry> = {};
+  const policyByIdx: SspPolicyByIdxEntry[] = new Array(M);
   let restartStatesCount = 0;
 
   for (let i = 0; i < M; i++) {
@@ -1484,6 +1566,11 @@ export function solveCraftSspMdp(
       chosen.actionId === "forgemark_reforge" && hitCount < minTargetsBeforeLock
         ? `Premature lock warning: reforging with only ${hitCount} target(s) below recommended minimum (${minTargetsBeforeLock}) uses the item's single Varric's Reforging Bench slot early.`
         : undefined;
+
+    policyByIdx[i] = {
+      costEx: chosen.costEx,
+      transitions: chosen.transitions.map((t) => ({ toIdx: t.toIdx, prob: t.prob })),
+    };
 
     policy[sspStateKey(st.hitMask, st.junkP, st.junkS, st.usedEssence, st.reforged)] = {
       state: st,
@@ -1685,6 +1772,11 @@ export function solveCraftSspMdp(
       "Astrid's Creativity enabled: not socket-bound — allows a 2nd crafted modifier and can be overwritten with a combat rune afterward.",
     );
   }
+  if (mechanicsSet.has("whittling_chaos")) {
+    provisionalNotes.push(
+      "Omen of Whittling prerequisite: Whittling always removes the lowest required-ilvl non-fractured modifier — verify your junk mod has strictly lower required mod ilvl than all keeper mods before using Whittling.",
+    );
+  }
   if (prematureLockWarning) {
     provisionalNotes.push(prematureLockWarning);
   }
@@ -1700,6 +1792,7 @@ export function solveCraftSspMdp(
     optimalEvEx,
     initialRemainingEx,
     policy,
+    policyByIdx,
     restartStatesCount,
     principalPath,
     iterations,

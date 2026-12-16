@@ -78,6 +78,8 @@ export interface BuildItemDemandMatch {
 
 let cachedPack: BundledBuildsPack | null = null;
 let cachedPackPath: string | null = null;
+let cachedDefaultBuildsFile: string | null | undefined = undefined;
+const customBuildsCache = new Map<string, IndexedBuildEntry[]>();
 
 function defaultBundledDataDir(): string {
   const here = dirname(fileURLToPath(import.meta.url));
@@ -96,10 +98,15 @@ function defaultBundledDataDir(): string {
 export function clearBundledBuildsCache(): void {
   cachedPack = null;
   cachedPackPath = null;
+  cachedDefaultBuildsFile = undefined;
+  customBuildsCache.clear();
 }
 
 function resolveBuildsFile(dataPath?: string): string | null {
   const explicit = dataPath?.trim() || process.env.EXILE_MCP_DATA_PATH?.trim();
+  if (!explicit && cachedDefaultBuildsFile !== undefined) {
+    return cachedDefaultBuildsFile;
+  }
   const candidates: string[] = [];
   if (explicit) {
     candidates.push(explicit.endsWith(".json") ? explicit : join(explicit, "builds-1.0.json"));
@@ -108,8 +115,12 @@ function resolveBuildsFile(dataPath?: string): string | null {
   candidates.push(join(defaultBundledDataDir(), "builds-1.0.json"));
 
   for (const file of candidates) {
-    if (existsSync(file)) return file;
+    if (existsSync(file)) {
+      if (!explicit) cachedDefaultBuildsFile = file;
+      return file;
+    }
   }
+  if (!explicit) cachedDefaultBuildsFile = null;
   return null;
 }
 
@@ -122,11 +133,19 @@ export function getCustomBuildsPath(overridePath?: string): string {
 
 function loadCustomBuilds(customPath?: string): IndexedBuildEntry[] {
   const file = getCustomBuildsPath(customPath);
-  if (!existsSync(file)) return [];
+  const cached = customBuildsCache.get(file);
+  if (cached) return cached;
+  if (!existsSync(file)) {
+    customBuildsCache.set(file, []);
+    return [];
+  }
   try {
     const raw = JSON.parse(readFileSync(file, "utf8")) as { builds?: IndexedBuildEntry[] };
-    return Array.isArray(raw.builds) ? raw.builds : [];
+    const builds = Array.isArray(raw.builds) ? raw.builds : [];
+    customBuildsCache.set(file, builds);
+    return builds;
   } catch {
+    customBuildsCache.set(file, []);
     return [];
   }
 }
@@ -136,7 +155,7 @@ export function saveCustomIndexedBuild(
   opts: { customPath?: string } = {},
 ): { saved: boolean; updated: boolean; customPath: string; totalCustomBuilds: number; entry: IndexedBuildEntry } {
   const customPath = getCustomBuildsPath(opts.customPath);
-  const existing = loadCustomBuilds(customPath);
+  const existing = [...loadCustomBuilds(customPath)];
   const idx = existing.findIndex((b) => b.id === entry.id || (entry.url && b.url === entry.url));
   let updated = false;
   if (idx >= 0) {
@@ -149,6 +168,7 @@ export function saveCustomIndexedBuild(
   const tmp = `${customPath}.tmp-${process.pid}-${Date.now()}`;
   writeFileSync(tmp, `${JSON.stringify({ schemaVersion: 1, updatedAt: new Date().toISOString(), builds: existing }, null, 2)}\n`, "utf8");
   renameSync(tmp, customPath);
+  customBuildsCache.delete(customPath);
   clearBundledBuildsCache();
   return { saved: true, updated, customPath, totalCustomBuilds: existing.length, entry };
 }
@@ -158,7 +178,7 @@ export function removeCustomIndexedBuild(
   opts: { customPath?: string } = {},
 ): { removed: boolean; removedTitle?: string; customPath: string } {
   const customPath = getCustomBuildsPath(opts.customPath);
-  const existing = loadCustomBuilds(customPath);
+  const existing = [...loadCustomBuilds(customPath)];
   const q = idOrTitle.trim().toLowerCase();
   const idx = existing.findIndex((b) => b.id.toLowerCase() === q || b.title.toLowerCase() === q);
   if (idx < 0) return { removed: false, customPath };
@@ -167,6 +187,7 @@ export function removeCustomIndexedBuild(
   const tmp = `${customPath}.tmp-${process.pid}-${Date.now()}`;
   writeFileSync(tmp, `${JSON.stringify({ schemaVersion: 1, updatedAt: new Date().toISOString(), builds: existing }, null, 2)}\n`, "utf8");
   renameSync(tmp, customPath);
+  customBuildsCache.delete(customPath);
   clearBundledBuildsCache();
   return { removed: true, removedTitle: removed?.title, customPath };
 }

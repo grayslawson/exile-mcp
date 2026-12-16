@@ -25,7 +25,7 @@ Separate genuine breakout builds and items from PoB-warrior hype by pairing comm
    - Extract the claimed core uniques, keystones, ascendancies, and any PoB links (`pobb.in/...`).
 
 2. **Cross-Check Against Live Meta & Prices**:
-   - Call `poe2_meta_live` to inspect live `poe.ninja` ascendancy shares and check whether ladder adoption matches the narrative.
+   - Call `poe2_meta_live` to inspect live `poe.ninja` ascendancy shares and check whether ladder adoption matches the narrative, and `poe2_meta_snapshot` (supporting `code_or_xml` comparison) to benchmark a build directly against cached/live ladder peers.
    - Call `poe2_prices_live` to check live `poe2scout` currency/unique pricing for price spikes or supply squeezes.
    - Call `poe2_trade_url` to build instant Trade2 search links for the highlighted uniques or crafting bases.
 

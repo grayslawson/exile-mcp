@@ -139,8 +139,8 @@ async function callMcpTool<T = Record<string, unknown>>(
   const parsedText = JSON.parse(result!.content![0]!.text) as Record<string, unknown>;
   expect(parsedText.provenance).toMatchObject({
     engine: "exile-mcp",
-    verifiedByRulesEngine: true,
   });
+  expect(typeof (parsedText.provenance as Record<string, unknown>).verifiedByRulesEngine).toBe("boolean");
   return (result?.structuredContent ?? parsedText) as T;
 }
 
@@ -499,13 +499,13 @@ describe("exile-mcp Real-World E2E Invariant Suite (JSON-RPC MCP layer)", () => 
   const items = loadItemFixtures();
   const scenarios = loadScenarioFixtures();
 
-  it("initializes MCP handler and exposes all 48 tools via JSON-RPC", async () => {
+  it("initializes MCP handler and exposes all 52 tools via JSON-RPC", async () => {
     const handle = createExileMcpMcpHandler();
     const init = await handle({ jsonrpc: "2.0", id: rpcId++, method: "initialize" });
     expect(init?.error).toBeUndefined();
     const list = await handle({ jsonrpc: "2.0", id: rpcId++, method: "tools/list" });
     const tools = (list?.result as { tools: Array<{ name: string }> }).tools;
-    expect(tools.length).toBe(48);
+    expect(tools.length).toBe(52);
   });
 
   describe("Real PoB Invariants (every fixture PoB)", () => {

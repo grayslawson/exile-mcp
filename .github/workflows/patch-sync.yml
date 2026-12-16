@@ -1,0 +1,258 @@
+name: Patch-Day Auto-Refresh
+
+on:
+  schedule:
+    # Run daily at 06:00 UTC to detect new PathOfBuilding-PoE2 game data updates
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Force extraction even if upstream PoB2 commit SHA/date matches current data"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  patch-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Check upstream PathOfBuilding-PoE2 commit
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE_SYNC: ${{ inputs.force || 'false' }}
+        run: |
+          node - <<'EOF'
+          import { existsSync, readFileSync, appendFileSync } from "node:fs";
+
+          const REPO = "PathOfBuildingCommunity/PathOfBuilding-PoE2";
+          const headers = {
+            "user-agent": "exile-mcp-patch-sync",
+            accept: "application/vnd.github+json",
+            ...(process.env.GH_TOKEN ? { authorization: `Bearer ${process.env.GH_TOKEN}` } : {}),
+          };
+
+          const repoRes = await fetch(`https://api.github.com/repos/${REPO}`, { headers });
+          if (!repoRes.ok) {
+            throw new Error(`Failed to fetch repo metadata for ${REPO}: HTTP ${repoRes.status}`);
+          }
+          const repoMeta = await repoRes.json();
+          const defaultBranch = repoMeta.default_branch || "dev";
+
+          const commitRes = await fetch(
+            `https://api.github.com/repos/${REPO}/commits/${encodeURIComponent(defaultBranch)}`,
+            { headers },
+          );
+          if (!commitRes.ok) {
+            throw new Error(`Failed to fetch latest commit for ${REPO}@${defaultBranch}: HTTP ${commitRes.status}`);
+          }
+          const commit = await commitRes.json();
+          const upstreamSha = String(commit.sha || "").trim();
+          const upstreamShortSha = upstreamSha.slice(0, 10);
+          const upstreamDate = String(commit.commit?.committer?.date || commit.commit?.author?.date || "").slice(0, 10);
+          const upstreamMessage = String(commit.commit?.message || "").split(/\r?\n/)[0].slice(0, 120);
+
+          const shaFile = "data/.pob2-sync-sha";
+          const trackedSha = existsSync(shaFile) ? readFileSync(shaFile, "utf8").trim() : "";
+
+          let currentFetchedAt = "";
+          if (existsSync("data/bases-1.0.json")) {
+            try {
+              const bases = JSON.parse(readFileSync("data/bases-1.0.json", "utf8"));
+              currentFetchedAt = String(bases.fetchedAt || "");
+            } catch {
+              currentFetchedAt = "";
+            }
+          }
+
+          const force = process.env.FORCE_SYNC === "true";
+          let shouldSync = false;
+          let reason = "";
+
+          if (force) {
+            shouldSync = true;
+            reason = "manual force dispatch";
+          } else if (trackedSha) {
+            shouldSync = trackedSha !== upstreamSha;
+            reason = shouldSync
+              ? `tracked SHA ${trackedSha.slice(0, 10)} != upstream ${upstreamShortSha}`
+              : `already synced to upstream SHA ${upstreamShortSha}`;
+          } else if (currentFetchedAt && upstreamDate) {
+            shouldSync = upstreamDate > currentFetchedAt;
+            reason = shouldSync
+              ? `upstream commit date ${upstreamDate} > data fetchedAt ${currentFetchedAt}`
+              : `data fetchedAt ${currentFetchedAt} >= upstream commit date ${upstreamDate}`;
+          } else {
+            shouldSync = true;
+            reason = "no tracked SHA or fetchedAt baseline found";
+          }
+
+          console.log(`Upstream ${REPO}@${defaultBranch}: ${upstreamShortSha} (${upstreamDate}) — ${upstreamMessage}`);
+          console.log(`Sync decision: should_sync=${shouldSync} (${reason})`);
+
+          const out = process.env.GITHUB_OUTPUT;
+          if (out) {
+            appendFileSync(out, `should_sync=${shouldSync}\n`);
+            appendFileSync(out, `upstream_sha=${upstreamSha}\n`);
+            appendFileSync(out, `upstream_short_sha=${upstreamShortSha}\n`);
+            appendFileSync(out, `upstream_date=${upstreamDate}\n`);
+            appendFileSync(out, `upstream_branch=${defaultBranch}\n`);
+            appendFileSync(out, `upstream_message=${upstreamMessage.replace(/[\r\n]/g, " ")}\n`);
+          }
+          EOF
+
+      - name: Cache npm downloads
+        if: steps.check.outputs.should_sync == 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-node24-${{ hashFiles('package.json') }}
+          restore-keys: |
+            npm-${{ runner.os }}-node24-
+
+      - name: Install dependencies
+        if: steps.check.outputs.should_sync == 'true'
+        run: npm install --ignore-scripts --prefer-offline --no-audit --no-fund
+
+      - name: Clone PathOfBuilding-PoE2 and run extractors
+        if: steps.check.outputs.should_sync == 'true'
+        env:
+          UPSTREAM_BRANCH: ${{ steps.check.outputs.upstream_branch }}
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/pob-poe2
+          git clone --depth 1 --branch "$UPSTREAM_BRANCH" https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2.git /tmp/pob-poe2
+
+          POB_DIR="/tmp/pob-poe2"
+          if [ -d "/tmp/pob-poe2/src/Data" ]; then
+            POB_DIR="/tmp/pob-poe2/src"
+            if [ -f "/tmp/pob-poe2/manifest.xml" ] && [ ! -f "$POB_DIR/manifest.xml" ]; then
+              cp /tmp/pob-poe2/manifest.xml "$POB_DIR/manifest.xml"
+            fi
+          fi
+
+          echo "Using PoB2 data directory: $POB_DIR"
+          npm run extract:gamedata -- --pob-dir "$POB_DIR"
+
+          if [ -f "$POB_DIR/TreeData/1_0/tree.lua" ]; then
+            npm run extract:tree -- --input "$POB_DIR/TreeData/1_0/tree.lua"
+          else
+            echo "Skipping extract:tree (TreeData/1_0/tree.lua not found in upstream repo)"
+          fi
+
+          npm run extract:entities -- --pob-dir "$POB_DIR"
+
+      - name: Check for meaningful game data changes
+        id: diff
+        if: steps.check.outputs.should_sync == 'true'
+        env:
+          UPSTREAM_SHA: ${{ steps.check.outputs.upstream_sha }}
+        run: |
+          node - <<'EOF'
+          import { execSync } from "node:child_process";
+          import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+
+          const changedFiles = execSync("git status --porcelain -- data/", { encoding: "utf8" })
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter(Boolean)
+            .map((l) => l.slice(2).trim());
+
+          const meaningful = [];
+          for (const file of changedFiles) {
+            if (file.endsWith(".json")) {
+              try {
+                const headRaw = execSync(`git show HEAD:${file}`, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+                const workRaw = readFileSync(file, "utf8");
+                const stripDate = (raw) => {
+                  const obj = JSON.parse(raw);
+                  delete obj.fetchedAt;
+                  return JSON.stringify(obj);
+                };
+                if (stripDate(headRaw) !== stripDate(workRaw)) {
+                  meaningful.push(file);
+                }
+              } catch {
+                meaningful.push(file);
+              }
+            } else {
+              meaningful.push(file);
+            }
+          }
+
+          if (meaningful.length === 0) {
+            console.log("No meaningful game data changes (only timestamps or identical outputs). Reverting data/ and exiting cleanly.");
+            execSync("git checkout -- data/", { stdio: "inherit" });
+            appendFileSync(process.env.GITHUB_OUTPUT, "has_data_changes=false\n");
+            process.exit(0);
+          }
+
+          writeFileSync("data/.pob2-sync-sha", `${process.env.UPSTREAM_SHA}\n`, "utf8");
+          console.log(`Meaningful data changes detected in: ${meaningful.join(", ")}`);
+          appendFileSync(process.env.GITHUB_OUTPUT, "has_data_changes=true\n");
+          appendFileSync(process.env.GITHUB_OUTPUT, `changed_files=${meaningful.join(", ")}\n`);
+          EOF
+
+      - name: Verify typecheck and test suite
+        if: steps.diff.outputs.has_data_changes == 'true'
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Open or update Draft PR
+        if: steps.diff.outputs.has_data_changes == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_SHA: ${{ steps.check.outputs.upstream_sha }}
+          UPSTREAM_SHORT_SHA: ${{ steps.check.outputs.upstream_short_sha }}
+          UPSTREAM_DATE: ${{ steps.check.outputs.upstream_date }}
+          UPSTREAM_BRANCH: ${{ steps.check.outputs.upstream_branch }}
+          UPSTREAM_MESSAGE: ${{ steps.check.outputs.upstream_message }}
+          CHANGED_FILES: ${{ steps.diff.outputs.changed_files }}
+        run: |
+          set -euo pipefail
+          BRANCH="chore/patch-sync-pob2"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "$BRANCH"
+          git add data/
+          git commit -m "chore(data): sync PoE2 game data from PoB2 (${UPSTREAM_SHORT_SHA})"
+          git push --force origin "$BRANCH"
+
+          TITLE="chore(data): sync PoE2 game data from PoB2 (${UPSTREAM_SHORT_SHA})"
+          BODY=$(cat <<EOF
+          Automated Patch-Day Auto-Refresh from \`PathOfBuildingCommunity/PathOfBuilding-PoE2@${UPSTREAM_BRANCH}\`.
+
+          - **Upstream commit**: [\`${UPSTREAM_SHORT_SHA}\`](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/commit/${UPSTREAM_SHA}) (${UPSTREAM_DATE})
+          - **Upstream message**: ${UPSTREAM_MESSAGE}
+          - **Changed data files**: ${CHANGED_FILES}
+          - **Verification**: \`npm run typecheck && npm test\` passed on Node 24.
+
+          Review the diff and mark ready for review once verified.
+          EOF
+          )
+
+          EXISTING_PR=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // ""')
+          if [ -n "$EXISTING_PR" ]; then
+            gh pr edit "$EXISTING_PR" --title "$TITLE" --body "$BODY"
+            echo "Updated existing Draft PR #${EXISTING_PR}"
+          else
+            gh pr create --draft --base main --head "$BRANCH" --title "$TITLE" --body "$BODY"
+          fi

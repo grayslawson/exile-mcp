@@ -722,11 +722,11 @@ Allocates Stormcharged (enchant)
     });
     // Must warn that junk Evasion (ilvl 77) >= +50 Spirit (ilvl 54)
     expect(res.strategic_notes?.some((n) => /57% increased Evasion Rating.*ilvl 77/i.test(n))).toBe(true);
-    // Must evaluate Sinistral Erasure with honest 1-in-3 (33%) prefix keeper risk
-    const sinErasure = res.alternatives.find((a) => /Sinistral Erasure/i.test(a.action));
-    expect(sinErasure).toBeDefined();
-    expect(sinErasure!.risk).toMatch(/1-in-3.*33%|33%.*prefix/i);
-    expect(res.recommended_action).toMatch(/Sinistral Erasure/i);
+    // Must evaluate Sinistral Annulment with honest 1-in-3 (33%) prefix keeper risk
+    const sinAnnul = res.alternatives.find((a) => /Sinistral Annulment/i.test(a.action));
+    expect(sinAnnul).toBeDefined();
+    expect(sinAnnul!.risk).toMatch(/1-in-3.*33%|33%.*prefix/i);
+    expect(res.recommended_action).toMatch(/Sinistral Annulment/i);
 
     // Classified mods check (23c): +50 Spirit is prefix tier 1 keeper desecrated
     const spiritEntry = res.classified_mods.find((m) => m.line === "+50 to Spirit");
@@ -1186,7 +1186,7 @@ Gain 20% of Damage as Extra Fire Damage
     expect(advice.open_prefixes).toBe(0);
     expect(advice.open_suffixes).toBe(2);
     expect(advice.recommended_action).not.toMatch(/Exalted Orb slam/i);
-    expect(advice.recommended_action).toMatch(/Sinistral Erasure|Annulment|fresh base/i);
+    expect(advice.recommended_action).toMatch(/Sinistral Annulment|Annulment|Forgemark|fresh base/i);
     expect(advice.strategic_notes?.some((n) => /0 open prefix/i.test(n))).toBe(true);
 
     // Old "Shields (...)" keys still resolve against a 1.0 pack

@@ -1,9 +1,17 @@
+import { MAX_ITEM_TEXT_BYTES } from "../crafting/parser.js";
 import { fetchTrade2WithRateLimit, searchTrade2, TRADE2_API_BASE, type Trade2ItemPrice, type Trade2SearchOptions } from "../trade/search.js";
 import { exchangeRateFromResponse, fetchExchangeRates, type ExchangeRates } from "../trade/exchange.js";
 import type { Trade2LiveSearchParams } from "../trade/search.js";
 import { resolveTrade2StatId } from "../trade/url.js";
 import { fetchPoe2ScoutPrices } from "../meta/fetchers.js";
-import { pricePoe2Item, summarizeResistances, type ZeroCompPriceEstimate } from "./pricing.js";
+import {
+  extractItemHeaderMetrics,
+  isExceptionalSocketsForClass,
+  pricePoe2Item,
+  summarizeResistances,
+  type ParsedItemHeaderMetrics,
+  type ZeroCompPriceEstimate,
+} from "./pricing.js";
 
 export type CompPricingMethod = "live_comps" | "heuristic_fallback";
 
@@ -71,6 +79,7 @@ const FLUFF_MOD_RE =
   /reduced Attribute Requirements|Light Radius|Regenerate \d+(?:\.\d+)? Life per second|Life Regeneration|Thorns damage|Reflects \d+ Physical Damage|Stun Threshold|Stun Recovery|Flask Charges|Flask Life Recovery|Flask Mana Recovery|^Unrevealed Desecrated/i;
 
 function highValueModBoost(line: string): number {
+  if (/^Allocates\s+/i.test(line)) return 9;
   if (/\+\d+\s+to Level of\b/i.test(line)) return 10;
   if (/\bSpirit\b/i.test(line)) return 9;
   if (/\bAdds\s+\d+(?:\.\d+)?\s+to\s+\d+(?:\.\d+)?\s+(?:Physical|Cold|Lightning|Fire|Chaos)\s+Damage\b/i.test(line)) return 8;
@@ -85,6 +94,19 @@ function highValueModBoost(line: string): number {
 function isDefenceGearClass(itemClass: string | null): boolean {
   if (!itemClass) return false;
   return /helmet|body\s*armour|shield|targe|buckler|foc(?:us|i)|boot|glove/i.test(itemClass);
+}
+
+function isJewelItem(itemClass: string | null, baseType: string): boolean {
+  const cls = (itemClass ?? "").toLowerCase();
+  const base = baseType.toLowerCase();
+  if (/\b(?:ring|rings|amulet|amulets|belt|belts)\b/.test(`${cls} ${base}`)) return false;
+  return /\bjewel(?:s)?\b/.test(cls) || /\b(?:jewel|emerald|sapphire|ruby|diamond)\b/.test(base);
+}
+
+function tagDomainLines(lines: readonly string[] | undefined, domain: "implicit" | "enchant"): string[] {
+  if (!lines?.length) return [];
+  const re = new RegExp(`\\(${domain}\\)`, "i");
+  return lines.map((l) => (re.test(l) ? l : `${l} (${domain})`));
 }
 
 const num = (s: string) => Number(s.replace(/\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)/g, ""));
@@ -102,7 +124,7 @@ function sumLines(lines: string[], re: RegExp): number {
 export function buildCompStats(
   lines: string[],
   weights: Map<string, number>,
-  resolveCtx?: { category?: string },
+  resolveCtx?: { category?: string; base_type?: string },
 ): { pseudo: CompStat[]; mods: CompStat[] } {
   const uniqueLines = [...new Set(lines)];
   const pseudo: CompStat[] = [];
@@ -119,7 +141,12 @@ export function buildCompStats(
   if (es >= 20) pseudo.push({ id: "pseudo.pseudo_total_energy_shield", base: es, label: `${es} energy shield` });
 
   const covered = /Resistances?\b|to (?:Strength|Dexterity|Intelligence|all Attributes)\b|to maximum (?:Life|Energy Shield)\b/i;
-  const modScore = (l: string) => (weights.get(l) ?? 0) + highValueModBoost(l);
+  const modScore = (l: string) => {
+    const clean = l.replace(/\s*\((?:implicit|enchant)\)\s*$/i, "");
+    const baseWeight = weights.get(l) ?? weights.get(clean) ?? 0;
+    const isImplicit = /\(implicit\)/i.test(l);
+    return baseWeight + highValueModBoost(clean) - (isImplicit ? 0.5 : 0);
+  };
   const mods = uniqueLines
     .filter((l) => !covered.test(l) && !FLUFF_MOD_RE.test(l) && resolveTrade2StatId(l, resolveCtx) !== null)
     .sort((a, b) => modScore(b) - modScore(a))
@@ -142,26 +169,71 @@ function levelParams(
     itemClass: string | null;
     baseType: string;
     corrupted?: boolean;
+    sockets?: number;
+    quality?: number;
     defences?: { armour?: number; evasion?: number; energyShield?: number };
   },
+  headerMetrics: ParsedItemHeaderMetrics,
   league?: string,
+  levelIndex = 0,
 ): { params: Trade2LiveSearchParams; labels: string[] } {
-  const chosen = [...stats.pseudo.slice(0, 4), ...stats.mods.slice(0, lvl.mods)];
+  const minCharmSlots = headerMetrics.charmSlots != null && headerMetrics.charmSlots >= 2 ? headerMetrics.charmSlots : undefined;
+  const filteredMods =
+    minCharmSlots != null
+      ? stats.mods.filter((m) => !/\bCharm\s+Slots?\b/i.test(m.label))
+      : stats.mods;
+  const chosen = [...stats.pseudo.slice(0, 4), ...filteredMods.slice(0, lvl.mods)];
   const defenceGear = isDefenceGearClass(item.itemClass);
   const def = item.defences;
   const minEs = defenceGear && def?.energyShield ? Math.floor(def.energyShield * lvl.defFactor) : undefined;
   const minEv = defenceGear && def?.evasion ? Math.floor(def.evasion * lvl.defFactor) : undefined;
   const minAr = defenceGear && def?.armour ? Math.floor(def.armour * lvl.defFactor) : undefined;
+
+  const minDps =
+    headerMetrics.dps != null && headerMetrics.dps >= 40
+      ? Math.floor(headerMetrics.dps * lvl.defFactor)
+      : undefined;
+  const minPdps =
+    headerMetrics.pdps != null &&
+    headerMetrics.pdps >= 40 &&
+    headerMetrics.pdps >= (headerMetrics.dps ?? 0) * 0.35
+      ? Math.floor(headerMetrics.pdps * lvl.defFactor)
+      : undefined;
+  const minEdps =
+    headerMetrics.edps != null &&
+    headerMetrics.edps >= 40 &&
+    headerMetrics.edps >= (headerMetrics.dps ?? 0) * 0.35
+      ? Math.floor(headerMetrics.edps * lvl.defFactor)
+      : undefined;
+
+  const sockets = item.sockets ?? 0;
+  const exceptionalSockets = isExceptionalSocketsForClass(item.itemClass ?? "", sockets);
+  const minSockets =
+    sockets > 0 && (exceptionalSockets || (sockets >= 2 && levelIndex <= 1)) ? sockets : undefined;
+  const minQuality = (item.quality ?? 0) > 20 ? (lvl.base ? item.quality : 21) : undefined;
+  const minSpirit =
+    headerMetrics.spirit != null && headerMetrics.spirit > 0
+      ? Math.floor(headerMetrics.spirit * lvl.defFactor)
+      : undefined;
+
   return {
     labels: chosen.map((c) => c.label),
     params: {
       league,
       rarity: "nonunique",
-      ...(lvl.base && item.baseType ? { base_type: item.baseType } : { category: item.itemClass || undefined }),
+      ...(lvl.base && item.baseType ? { base_type: item.baseType } : {}),
+      ...(item.itemClass ? { category: item.itemClass } : {}),
       ...(minEs != null ? { min_es: minEs } : {}),
       ...(minEv != null ? { min_evasion: minEv } : {}),
       ...(minAr != null ? { min_armour: minAr } : {}),
-      ...(defenceGear && item.corrupted ? { corrupted: true } : {}),
+      ...(minDps != null ? { min_dps: minDps } : {}),
+      ...(minPdps != null ? { min_pdps: minPdps } : {}),
+      ...(minEdps != null ? { min_edps: minEdps } : {}),
+      ...(minSockets != null ? { min_sockets: minSockets } : {}),
+      ...(minQuality != null ? { min_quality: minQuality } : {}),
+      ...(minSpirit != null ? { min_spirit: minSpirit } : {}),
+      ...(minCharmSlots != null ? { min_charm_slots: minCharmSlots } : {}),
+      corrupted: Boolean(item.corrupted),
       stats: chosen.map((c) => ({
         ...(c.id ? { id: c.id } : { text: c.text }),
         ...(c.base ? { min: Math.floor(c.base * (c.isRange ? lvl.rangeFactor : lvl.factor)) } : {}),
@@ -170,6 +242,90 @@ function levelParams(
       limit: CHEAPEST_N,
     },
   };
+}
+
+function buildUniqueLevelCandidates(
+  stats: { pseudo: CompStat[]; mods: CompStat[] },
+  item: {
+    name: string;
+    itemClass: string | null;
+    baseType: string;
+    corrupted?: boolean;
+    sockets?: number;
+    quality?: number;
+  },
+  headerMetrics: ParsedItemHeaderMetrics,
+  league?: string,
+): Array<{ params: Trade2LiveSearchParams; labels: string[] }> {
+  const minSockets = (item.sockets ?? 0) > 0 ? item.sockets : undefined;
+  const minQuality = (item.quality ?? 0) > 20 ? item.quality : undefined;
+  const minSpirit = headerMetrics.spirit != null && headerMetrics.spirit > 0 ? Math.floor(headerMetrics.spirit * 0.9) : undefined;
+  const minCharmSlots = headerMetrics.charmSlots != null && headerMetrics.charmSlots >= 2 ? headerMetrics.charmSlots : undefined;
+
+  const keyStats = [...stats.pseudo.slice(0, 2), ...stats.mods.slice(0, 3)].slice(0, 3);
+  const makeStats = (factor: number, count: number) => {
+    const slice = keyStats.slice(0, count);
+    return {
+      labels: slice.map((c) => c.label),
+      stats: slice.map((c) => ({
+        ...(c.id ? { id: c.id } : { text: c.text }),
+        ...(c.base ? { min: Math.floor(c.base * factor) } : {}),
+      })),
+    };
+  };
+
+  const candidates: Array<{ params: Trade2LiveSearchParams; labels: string[] }> = [];
+  const baseCommon: Trade2LiveSearchParams = {
+    league,
+    unique_name: item.name,
+    corrupted: Boolean(item.corrupted),
+    sort: "price_asc",
+    limit: CHEAPEST_N,
+  };
+
+  if (keyStats.length > 0) {
+    const s0 = makeStats(0.9, 3);
+    candidates.push({
+      labels: [item.name, ...s0.labels],
+      params: {
+        ...baseCommon,
+        ...(minSockets != null ? { min_sockets: minSockets } : {}),
+        ...(minQuality != null ? { min_quality: minQuality } : {}),
+        ...(minSpirit != null ? { min_spirit: minSpirit } : {}),
+        ...(minCharmSlots != null ? { min_charm_slots: minCharmSlots } : {}),
+        stats: s0.stats,
+      },
+    });
+
+    const s1 = makeStats(0.75, 2);
+    candidates.push({
+      labels: [item.name, ...s1.labels],
+      params: {
+        ...baseCommon,
+        ...(minSockets != null ? { min_sockets: minSockets } : {}),
+        stats: s1.stats,
+      },
+    });
+  }
+
+  candidates.push({
+    labels: [item.name, ...(minSockets != null ? [`${minSockets}+ sockets`] : [])],
+    params: {
+      ...baseCommon,
+      ...(minSockets != null ? { min_sockets: minSockets } : {}),
+      ...(minQuality != null ? { min_quality: minQuality } : {}),
+      ...(minCharmSlots != null ? { min_charm_slots: minCharmSlots } : {}),
+    },
+  });
+
+  if (minSockets != null || minQuality != null || minCharmSlots != null) {
+    candidates.push({
+      labels: [item.name],
+      params: baseCommon,
+    });
+  }
+
+  return candidates;
 }
 
 function toChaos(p: Trade2ItemPrice | null, r: { chaosPerDivine: number; chaosPerExalted: number }): number | null {
@@ -290,6 +446,9 @@ async function resolveCompExchangeRates(league: string, opts: Trade2SearchOption
  * zero-comp heuristic (labelled `heuristic_fallback`, low confidence) only when comps are insufficient or unavailable.
  */
 export async function priceItemWithComps(input: CompPriceInput): Promise<CompPriceResult> {
+  if (typeof input.item_text !== "string" || Buffer.byteLength(input.item_text, "utf8") > MAX_ITEM_TEXT_BYTES) {
+    throw new Error(`Item text exceeds ${MAX_ITEM_TEXT_BYTES} byte safety limit`);
+  }
   const live = input.liveComps ?? process.env.EXILE_MCP_LIVE_COMPS !== "0";
   const levels: CompLevelReport[] = [];
   let rates: ExchangeRates | null = null;
@@ -330,9 +489,25 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
 
   const heuristic = base();
   const item = heuristic.item;
-  if (item.rarity === "unique") return fallback("unique items are priced by name; use poe2_trade_search");
-  const lines = [...new Set([...item.explicits, ...item.desecrated, ...(item.fracturedMods ?? [])])];
-  if (lines.length === 0) return fallback("item has no explicit mods to search");
+  const isUnique = item.rarity === "unique";
+  const isJewel = isJewelItem(item.itemClass, item.baseType);
+  const headerMetrics = extractItemHeaderMetrics(input.item_text);
+
+  const lines = [
+    ...new Set([
+      ...item.explicits,
+      ...item.desecrated,
+      ...(item.fracturedMods ?? []),
+      ...tagDomainLines(item.implicits, "implicit"),
+      ...tagDomainLines(item.enchants, "enchant"),
+    ]),
+  ];
+  if (!isUnique && lines.length === 0 && headerMetrics.dps == null && headerMetrics.spirit == null) {
+    return fallback("item has no explicit mods to search");
+  }
+  if (isUnique && !item.name?.trim()) {
+    return fallback("unique item has no name to search");
+  }
 
   const league = heuristic.league;
   if (suppliedRates) {
@@ -345,15 +520,45 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
   const conv = { chaosPerDivine: rates.chaosPerDivine, chaosPerExalted: rates.chaosPerExalted };
 
   const weights = new Map(heuristic.modBreakdown.map((m) => [m.line, m.weightScore]));
-  const stats = buildCompStats(lines, weights, { category: item.itemClass ?? undefined });
-  if (stats.pseudo.length + stats.mods.length === 0) return fallback("no searchable mods");
+  const stats = buildCompStats(lines, weights, {
+    category: item.itemClass ?? undefined,
+    base_type: item.baseType || undefined,
+  });
+
+  if (!isUnique) {
+    if (isJewel && stats.pseudo.length + stats.mods.length < 2) {
+      return fallback("jewel has fewer than 2 searchable mods; refusing 1-mod floor");
+    }
+    if (stats.pseudo.length + stats.mods.length === 0 && headerMetrics.dps == null && headerMetrics.spirit == null) {
+      return fallback("no searchable mods");
+    }
+  }
+
+  const levelCandidates: Array<{ params: Trade2LiveSearchParams; labels: string[] }> = isUnique
+    ? buildUniqueLevelCandidates(
+        stats,
+        {
+          name: item.name!,
+          itemClass: item.itemClass,
+          baseType: item.baseType,
+          corrupted: item.corrupted,
+          sockets: item.sockets,
+          quality: item.quality,
+        },
+        headerMetrics,
+        league,
+      )
+    : LEVELS.map((lvl, idx) => ({ lvl, idx }))
+        .filter(({ lvl }) => !isJewel || lvl.mods >= 2)
+        .map(({ lvl, idx }) => levelParams(stats, lvl, item, headerMetrics, league, idx))
+        .filter(({ labels }) => !isJewel || labels.length >= 2);
 
   const minComps = input.minComps ?? 5;
   let best: { level: number; chaos: number[]; median: number; url: string; report: CompLevelReport } | null = null;
   let dilutedFallbackRejected = false;
   const seen = new Set<string>();
-  for (const [i, lvl] of LEVELS.entries()) {
-    const { params, labels } = levelParams(stats, lvl, item, league);
+  for (const [i, candidate] of levelCandidates.entries()) {
+    const { params, labels } = candidate;
     const key = JSON.stringify(params);
     if (seen.has(key)) continue;
     seen.add(key);

@@ -1,4 +1,8 @@
+import { lruGet, lruSet } from "../net/httpLimits.js";
 import type { AffixSide, ItemRarity, ModTierSpec, ParsedPoe2Item } from "../types.js";
+
+/** Maximum accepted item tooltip length (64 KiB) to prevent CPU/memory DoS on giant pastes. */
+export const MAX_ITEM_TEXT_BYTES = 64 * 1024;
 
 export interface ParsedPoe2ItemWithCatalyst extends ParsedPoe2Item {
   catalystType?: string;
@@ -11,6 +15,12 @@ export interface ParsedPoe2ItemWithCatalyst extends ParsedPoe2Item {
  * and `Ctrl+Alt+C` `{ Prefix/Suffix Modifier ... (Tier: N) }` headers.
  */
 export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
+  if (typeof raw !== "string") {
+    throw new Error("Item text must be a string");
+  }
+  if (Buffer.byteLength(raw, "utf8") > MAX_ITEM_TEXT_BYTES) {
+    throw new Error(`Item text exceeds ${MAX_ITEM_TEXT_BYTES} byte safety limit`);
+  }
   const sections = raw
     .replace(/\r\n?/g, "\n")
     .split(/\n-{5,}\n/)
@@ -407,9 +417,17 @@ function cleanModLine(line: string): string {
     .trim();
 }
 
+const templateRegexCache = new Map<string, RegExp | null>();
+const MAX_TEMPLATE_REGEX_CACHE = 4096;
+
 function buildTemplateRegex(template: string): RegExp | null {
+  const cached = lruGet(templateRegexCache, template);
+  if (cached !== undefined) return cached;
   const clean = template.replace(/\s+/g, " ").trim();
-  if (!clean) return null;
+  if (!clean) {
+    lruSet(templateRegexCache, template, null, MAX_TEMPLATE_REGEX_CACHE);
+    return null;
+  }
   const NUM_MARK = "\u0000NUM\u0000";
   const PLUS_NUM_MARK = "\u0000PNUM\u0000";
   const marked = clean.replace(/\+#/g, PLUS_NUM_MARK).replace(/#/g, NUM_MARK);
@@ -418,7 +436,9 @@ function buildTemplateRegex(template: string): RegExp | null {
     .replaceAll(PLUS_NUM_MARK, "([+-]?\\d+(?:\\.\\d+)?)")
     .replaceAll(NUM_MARK, "([+-]?\\d+(?:\\.\\d+)?)")
     .replace(/\s+/g, "\\s+");
-  return new RegExp(`^${pattern}$`, "i");
+  const re = new RegExp(`^${pattern}$`, "i");
+  lruSet(templateRegexCache, template, re, MAX_TEMPLATE_REGEX_CACHE);
+  return re;
 }
 
 function checkRangeValues(tier: ModTierSpec, values: number[]): boolean {

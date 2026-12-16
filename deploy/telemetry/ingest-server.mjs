@@ -15,7 +15,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const MAX_BODY_BYTES = 16 * 1024;
-export const ALLOWED_KINDS = new Set(["tool_outcome", "sale_report", "craft_outcome"]);
+export const ALLOWED_KINDS = new Set(["tool_outcome", "sale_report", "craft_outcome", "user_feedback"]);
 
 const UUID_LIKE_RE = /^[a-f0-9-]{8,64}$/i;
 

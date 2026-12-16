@@ -8,11 +8,11 @@ import { diffModPoolPacks, validateModPoolPack, type ModPoolDiffSummary, type Mo
 import { clearModPoolCache, getUserDataDir, type BundledModPoolPack } from "../data/pools.js";
 
 export const EXILE_MCP_REPO = "grayslawson/exile-mcp";
-export const DEFAULT_NPM_REGISTRY_URL = "https://registry.npmjs.org/exile-mcp/latest";
-export const DEFAULT_NPM_PACKAGE_URL = "https://registry.npmjs.org/exile-mcp";
-export const DEFAULT_GITHUB_RELEASE_API = `https://api.github.com/repos/${EXILE_MCP_REPO}/releases/latest`;
-export const DEFAULT_GITHUB_RELEASES_LIST_API = `https://api.github.com/repos/${EXILE_MCP_REPO}/releases?per_page=5`;
-export const DEFAULT_MOD_POOL_ASSET_URL = `https://github.com/${EXILE_MCP_REPO}/releases/latest/download/mod-pools-1.0.json.gz`;
+const DEFAULT_NPM_REGISTRY_URL = "https://registry.npmjs.org/exile-mcp/latest";
+const DEFAULT_NPM_PACKAGE_URL = "https://registry.npmjs.org/exile-mcp";
+const DEFAULT_GITHUB_RELEASE_API = `https://api.github.com/repos/${EXILE_MCP_REPO}/releases/latest`;
+const DEFAULT_GITHUB_RELEASES_LIST_API = `https://api.github.com/repos/${EXILE_MCP_REPO}/releases?per_page=5`;
+const DEFAULT_MOD_POOL_ASSET_URL = `https://github.com/${EXILE_MCP_REPO}/releases/latest/download/mod-pools-1.0.json.gz`;
 export const DEFAULT_CHECKSUMS_ASSET_URL = `https://github.com/${EXILE_MCP_REPO}/releases/latest/download/SHA256SUMS.txt`;
 const EXILE_MCP_UPDATER_UA = "exile-mcp-updater/0.1.0-alpha.28"; // x-release-please-version
 
