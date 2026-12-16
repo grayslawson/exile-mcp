@@ -62,6 +62,7 @@ import {
   submitSaleReport,
 } from "./telemetry.js";
 import { checkForUpdate, DEFAULT_CHECKSUMS_ASSET_URL, updateModPoolData } from "./upgrade.js";
+import { runClipboardWatch } from "./watch.js";
 import { ExileMcpToolError, executeExileMcpToolWithHandler, getOpenApiSpec } from "../adapters/index.js";
 import {
   ALLOWED_MCP_PROTOCOL_VERSIONS,
@@ -1631,6 +1632,30 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         : []),
     ]);
     return 0;
+  }
+
+  if (cmd === "watch") {
+    const intervalMs = numFlag(flags, "interval");
+    const league = strFlag(flags, "league");
+    const liveComps = !boolFlag(flags, "offline");
+    const once = boolFlag(flags, "once");
+    const controller = new AbortController();
+    const onSig = () => controller.abort();
+    process.once("SIGINT", onSig);
+    process.once("SIGTERM", onSig);
+    try {
+      await runClipboardWatch({
+        league,
+        intervalMs,
+        liveComps,
+        once,
+        signal: controller.signal,
+      });
+      return 0;
+    } finally {
+      process.off("SIGINT", onSig);
+      process.off("SIGTERM", onSig);
+    }
   }
 
   if (cmd === "knowledge") {

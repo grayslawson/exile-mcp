@@ -74,16 +74,20 @@ import {
 } from "./elicitation.js";
 import { submitUserFeedback, type FeedbackKind } from "./feedback.js";
 import { handlePlayerMemory, loadPlayerMemory, type PlayerMemoryInput } from "./memory.js";
+import { createMcpTaskManager, MCP_TASKS_EXTENSION_ID } from "./tasks.js";
 import { extractTelemetryOutcome, getOptInTelemetryTip, recordOptInToolOutcome, submitSaleReport } from "./telemetry.js";
 import {
   buildToolUiMeta,
   MCP_APP_MIME_TYPE,
   MCP_UI_RESOURCES,
+  renderBatchPriceCardAppHtml,
   renderCraftCardAppHtml,
+  renderFilterDiffCardAppHtml,
+  renderPeerDiffCardAppHtml,
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.29"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.30"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -1584,6 +1588,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
   const defaultLeague = opts.defaultLeague;
   const resolvePool = opts.resolvePool ?? ((base: string) => resolveBundledModPool(base, opts.dataPath));
   let clientElicitationCaps: ClientElicitationCapabilities = { form: false, url: false };
+  const taskManager = createMcpTaskManager();
 
   const needPool = (base: string): ModPoolSpec => {
     const p = resolvePool(base);
@@ -1610,7 +1615,18 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
         id,
         result: {
           protocolVersion: negotiated,
-          capabilities: { tools: {}, resources: {}, prompts: {} },
+          capabilities: {
+            tools: {},
+            resources: {},
+            prompts: {},
+            extensions: {
+              [MCP_TASKS_EXTENSION_ID]: {
+                list: {},
+                cancel: {},
+                requests: { tools: { call: {} } },
+              },
+            },
+          },
           serverInfo: { name: "exile-mcp", version: EXILE_MCP_VERSION },
           instructions:
             "Use exile-mcp tools as the source of truth for PoE2 1.0 pricing, crafting, PoB2 math, and Trade2 searches. Never fabricate prices, mod weights, or unvalidated crafting steps. Call poe2_memory({ action: 'get' }) at the start of a PoE2 session to recall the player's league, PoB path, filter path, budget, goals, and preferences, and use poe2_memory({ action: 'remember' / 'set_profile' }) when they share lasting goals or preferences. If a tool errors, falls back to heuristics, misses a mechanic, or the user asks for PoE2 functionality exile-mcp does not support yet, offer to file a zero-friction report via poe2_submit_feedback (submit only when the user agrees).",
@@ -1665,6 +1681,18 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           mimeType = MCP_APP_MIME_TYPE;
           text = renderPriceCardAppHtml();
           break;
+        case "exile-mcp://ui/batch-price-card":
+          mimeType = MCP_APP_MIME_TYPE;
+          text = renderBatchPriceCardAppHtml();
+          break;
+        case "exile-mcp://ui/peer-diff-card":
+          mimeType = MCP_APP_MIME_TYPE;
+          text = renderPeerDiffCardAppHtml();
+          break;
+        case "exile-mcp://ui/filter-diff-card":
+          mimeType = MCP_APP_MIME_TYPE;
+          text = renderFilterDiffCardAppHtml();
+          break;
         default:
           return { jsonrpc: "2.0", id, error: { code: -32602, message: `Unknown resource URI: ${uri}` } };
       }
@@ -1696,9 +1724,67 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
       };
     }
 
+    if (req.method === "tasks/get") {
+      const taskId = String(req.params?.taskId ?? "");
+      const task = taskManager.getTask(taskId);
+      if (!task) {
+        return { jsonrpc: "2.0", id, error: { code: -32602, message: `Unknown or expired taskId: ${taskId}` } };
+      }
+      return { jsonrpc: "2.0", id, result: task };
+    }
+
+    if (req.method === "tasks/list") {
+      const cursor = typeof req.params?.cursor === "string" ? req.params.cursor : undefined;
+      return { jsonrpc: "2.0", id, result: taskManager.listTasks(cursor) };
+    }
+
+    if (req.method === "tasks/cancel") {
+      const taskId = String(req.params?.taskId ?? "");
+      const reason = typeof req.params?.reason === "string" ? req.params.reason : undefined;
+      const task = taskManager.cancelTask(taskId, reason);
+      if (!task) {
+        return { jsonrpc: "2.0", id, error: { code: -32602, message: `Unknown or expired taskId: ${taskId}` } };
+      }
+      return { jsonrpc: "2.0", id, result: task };
+    }
+
+    if (req.method === "tasks/result") {
+      const taskId = String(req.params?.taskId ?? "");
+      const wait = req.params?.wait !== false;
+      const out = await taskManager.getTaskResult(taskId, { wait });
+      if (!out) {
+        return { jsonrpc: "2.0", id, error: { code: -32602, message: `Unknown or expired taskId: ${taskId}` } };
+      }
+      if (out.status === "completed") {
+        return { jsonrpc: "2.0", id, result: out.result };
+      }
+      if (out.status === "failed" || out.status === "cancelled") {
+        return {
+          jsonrpc: "2.0",
+          id,
+          result: { isError: true, content: [{ type: "text", text: out.error ?? `Task ${out.status}` }] },
+        };
+      }
+      return { jsonrpc: "2.0", id, result: { task: taskManager.getTask(taskId) } };
+    }
+
     if (req.method === "tools/call") {
       const name = String(req.params?.name ?? "");
       const args = (req.params?.arguments ?? {}) as Record<string, unknown>;
+      const wantsAsyncTask = Boolean(req.params?.task) && args._syncTaskExec !== true;
+      if (wantsAsyncTask) {
+        const task = taskManager.createTask(name, async () => {
+          const inner = await handle({
+            jsonrpc: "2.0",
+            id: `${String(id)}:task`,
+            method: "tools/call",
+            params: { name, arguments: { ...args, _syncTaskExec: true } },
+          });
+          if (inner?.error) throw new Error(inner.error.message);
+          return inner?.result;
+        });
+        return { jsonrpc: "2.0", id, result: { task } };
+      }
       const t0 = performance.now();
       const finish = (response: JsonRpcResponse, ok: boolean, err?: unknown): JsonRpcResponse => {
         const resObj = response.result as { isError?: boolean } | undefined;

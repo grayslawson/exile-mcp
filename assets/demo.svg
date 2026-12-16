@@ -102,13 +102,13 @@
       <text x="38" y="108" class="mono">
         <tspan fill="#3fb950" font-weight="700">✓</tspan>
         <tspan fill="#e6edf3"> Installed </tspan>
-        <tspan fill="#d29922" font-weight="700">30 MCP tools</tspan>
+        <tspan fill="#d29922" font-weight="700">52 MCP tools</tspan>
         <tspan fill="#8b949e">, </tspan>
-        <tspan fill="#d29922" font-weight="700">7 resources</tspan>
+        <tspan fill="#d29922" font-weight="700">12 resources</tspan>
         <tspan fill="#8b949e">, </tspan>
         <tspan fill="#d29922" font-weight="700">6 prompts</tspan>
         <tspan fill="#8b949e">, </tspan>
-        <tspan fill="#d29922" font-weight="700">6 skills</tspan>
+        <tspan fill="#d29922" font-weight="700">5 skills</tspan>
       </text>
     </g>
 

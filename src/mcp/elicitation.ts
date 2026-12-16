@@ -1,3 +1,34 @@
+import { randomUUID } from "node:crypto";
+
+export const TRADE2_SIGNED_IN_SETUP_URL =
+  "https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md#signed-in-trade2";
+
+export const POB2_LUAJIT_SETUP_URL =
+  "https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md#headless-pob2-luajit-calculation-engine";
+
+export const SIGNED_IN_TRADE2_TOOLS: readonly string[] = [
+  "poe2_trade_search",
+  "poe2_trade_upgrade",
+  "poe2_trade_upgrade_search",
+  "poe2_price_item",
+  "poe2_price_batch",
+];
+
+export const POB2_ENGINE_TOOLS: readonly string[] = [
+  "poe2_whatif",
+  "poe2_jewel_recommend",
+  "poe2_rune_compare",
+  "poe2_pob_tree_next",
+  "poe2_anoint_plan",
+  "poe2_pob_supports",
+  "poe2_upgrade_efficiency",
+  "poe2_pob_audit",
+  "poe2_pob_roadmap",
+];
+
+const SIGNED_IN_TRADE2_TOOL_SET = new Set<string>(SIGNED_IN_TRADE2_TOOLS);
+const POB2_ENGINE_TOOL_SET = new Set<string>(POB2_ENGINE_TOOLS);
+
 export interface ClientElicitationCapabilities {
   form?: boolean;
   url?: boolean;
@@ -16,9 +47,41 @@ export interface ElicitationFormRequest {
   };
 }
 
+export interface ElicitationUrlRequest {
+  method: "elicitation/create";
+  params: {
+    mode: "url";
+    elicitationId: string;
+    url: string;
+    message: string;
+  };
+}
+
+export type ElicitationRequest = ElicitationFormRequest | ElicitationUrlRequest;
+
 export interface ElicitationHint {
   supported: boolean;
-  request: ElicitationFormRequest | null;
+  request: ElicitationRequest | null;
+  url_request?: ElicitationUrlRequest;
+  url_supported?: boolean;
+}
+
+export interface ElicitationContext {
+  /** Override environment map (defaults to `process.env`) for deterministic testing. */
+  env?: Record<string, string | undefined>;
+  /** Optional deterministic elicitationId override (defaults to a fresh unique ID). */
+  elicitationId?: string;
+  /** True when a PoB tool ran in heuristic/fallback mode without headless PoB2 LuaJIT detected. */
+  pobHeuristicMode?: boolean;
+}
+
+function createElicitationId(prefix: string): string {
+  return `${prefix}-${randomUUID()}`;
+}
+
+export function isPoesessidConfigured(env: Record<string, string | undefined> = process.env): boolean {
+  const raw = env.EXILE_MCP_POESESSID;
+  return typeof raw === "string" && raw.trim().length > 0;
 }
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
@@ -233,16 +296,128 @@ export function buildMissingParamElicitation(
 }
 
 /**
- * Combines negotiated client elicitation capabilities with a non-blocking form-mode
- * follow-up request schema so MCP tool responses never stall non-interactive clients.
+ * Builds an MCP `2026-07-28` URL-Mode `elicitation/create` descriptor for signed-in Trade2
+ * setup when `EXILE_MCP_POESESSID` is not configured.
+ * Sensitive credentials must NEVER cross the MCP chat boundary; this directs users to
+ * configure `EXILE_MCP_POESESSID` out-of-band via their MCP client `env` block.
+ */
+export function buildTrade2AuthUrlElicitation(
+  toolName: string,
+  opts?: { env?: Record<string, string | undefined>; elicitationId?: string },
+): ElicitationUrlRequest | null {
+  if (!SIGNED_IN_TRADE2_TOOL_SET.has(toolName)) {
+    return null;
+  }
+  if (isPoesessidConfigured(opts?.env)) {
+    return null;
+  }
+  return {
+    method: "elicitation/create",
+    params: {
+      mode: "url",
+      elicitationId: opts?.elicitationId ?? createElicitationId("trade2-poesessid"),
+      url: TRADE2_SIGNED_IN_SETUP_URL,
+      message:
+        "Signed-in Trade2 searches require EXILE_MCP_POESESSID in your MCP client env config. NEVER paste POESESSID into chat or prompts; open the setup guide to configure it out-of-band.",
+    },
+  };
+}
+
+/**
+ * Builds an MCP `2026-07-28` URL-Mode `elicitation/create` descriptor for headless PoB2 LuaJIT
+ * setup when a PoB tool runs in heuristic mode without PoB2 detected.
+ */
+export function buildPob2SetupUrlElicitation(
+  toolName: string,
+  opts?: { heuristicMode?: boolean; elicitationId?: string },
+): ElicitationUrlRequest | null {
+  if (!POB2_ENGINE_TOOL_SET.has(toolName)) {
+    return null;
+  }
+  if (opts?.heuristicMode === false) {
+    return null;
+  }
+  return {
+    method: "elicitation/create",
+    params: {
+      mode: "url",
+      elicitationId: opts?.elicitationId ?? createElicitationId("pob2-luajit-setup"),
+      url: POB2_LUAJIT_SETUP_URL,
+      message:
+        "Headless PoB2 LuaJIT engine was not detected, so this result ran in heuristic mode. Open the setup guide to configure LuaJIT and EXILE_MCP_POB_SRC in your MCP client env config out-of-band.",
+    },
+  };
+}
+
+/**
+ * Resolves any applicable MCP `2026-07-28` URL-Mode elicitation for out-of-band setup
+ * (signed-in Trade2 `EXILE_MCP_POESESSID` or headless PoB2 LuaJIT heuristic fallback).
+ */
+export function buildUrlModeElicitation(
+  toolName: string,
+  context?: ElicitationContext,
+): ElicitationUrlRequest | null {
+  const tradeAuth = buildTrade2AuthUrlElicitation(toolName, {
+    env: context?.env,
+    elicitationId: context?.elicitationId,
+  });
+  if (tradeAuth) {
+    return tradeAuth;
+  }
+  if (context?.pobHeuristicMode) {
+    return buildPob2SetupUrlElicitation(toolName, {
+      heuristicMode: true,
+      elicitationId: context?.elicitationId,
+    });
+  }
+  return null;
+}
+
+/**
+ * Combines negotiated client elicitation capabilities with non-blocking form-mode and
+ * URL-mode follow-up request schemas so MCP tool responses never stall non-interactive clients.
  */
 export function buildElicitationHint(
   toolName: string,
   args: Record<string, unknown>,
   clientCaps: ClientElicitationCapabilities,
+  context?: ElicitationContext,
 ): ElicitationHint {
+  const formRequest = buildMissingParamElicitation(toolName, args);
+  const urlRequest = buildUrlModeElicitation(toolName, context);
+
+  if (formRequest && urlRequest) {
+    if (!clientCaps.form && clientCaps.url) {
+      return {
+        supported: true,
+        request: urlRequest,
+        url_supported: true,
+      };
+    }
+    return {
+      supported: Boolean(clientCaps.form),
+      request: formRequest,
+      url_request: urlRequest,
+      url_supported: Boolean(clientCaps.url),
+    };
+  }
+
+  if (formRequest) {
+    return {
+      supported: Boolean(clientCaps.form),
+      request: formRequest,
+    };
+  }
+
+  if (urlRequest) {
+    return {
+      supported: Boolean(clientCaps.url),
+      request: urlRequest,
+    };
+  }
+
   return {
-    supported: Boolean(clientCaps.form),
-    request: buildMissingParamElicitation(toolName, args),
+    supported: Boolean(clientCaps.form || clientCaps.url),
+    request: null,
   };
 }

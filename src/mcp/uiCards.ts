@@ -27,9 +27,121 @@ export interface UiCardAction {
   value: string;
 }
 
+export interface BatchPriceCardRow {
+  index: number;
+  name: string;
+  baseType: string;
+  rarity: string;
+  pricingMethod: "live_comps" | "heuristic_fallback";
+  confidence: string;
+  tierBand: string;
+  estimatedMinEx: number | null;
+  estimatedMaxEx: number | null;
+  estimatedMinDiv: number | null;
+  estimatedMaxDiv: number | null;
+  recommendedStartPrice: string;
+  compUrl: string | null;
+  isHighlight: boolean;
+  rateLimitedSkipped: boolean;
+  note?: string;
+}
+
+export interface BatchPriceCardData {
+  league: string;
+  highlightMinDiv: number;
+  totalItems: number;
+  pricedLive: number;
+  heuristicCount: number;
+  rateLimitedCount: number;
+  truncatedCount: number;
+  exaltedPerDivine: number | null;
+  rows: BatchPriceCardRow[];
+}
+
+export interface PeerStatPercentileBar {
+  scope: string;
+  stat: string;
+  label: string;
+  value: number;
+  peerMedian: number;
+  delta: number;
+  percentile: number;
+  sampleSize: number;
+}
+
+export interface PeerAdoptionItem {
+  name: string;
+  count: number;
+  adoptionPct: number;
+  slot?: string;
+  rarity?: string;
+  kind?: string;
+  nodeId?: number;
+}
+
+export interface PeerRuneSlotSummary {
+  slot: string;
+  mineRunes: string[];
+  topRunes: PeerAdoptionItem[];
+}
+
+export interface PeerDiffCardData {
+  slug: string | null;
+  peers: number;
+  fresh: boolean | null;
+  ageHours: number | null;
+  characterLabel: string;
+  dpsSourceMine: string | null;
+  statPercentiles: PeerStatPercentileBar[];
+  uniqueGaps: PeerAdoptionItem[];
+  mineAnoint: string | null;
+  topAnoints: PeerAdoptionItem[];
+  runeConsensus: PeerRuneSlotSummary[];
+  mineJewels: string[];
+  topJewels: PeerAdoptionItem[];
+  sampledPassivePeers: number;
+  highAdoptionSkipped: PeerAdoptionItem[];
+  lowAdoptionSpent: PeerAdoptionItem[];
+}
+
+export interface FilterHiddenValuableRow {
+  item: string;
+  category: string;
+  matchedRuleLine: number | null;
+  reason: string;
+}
+
+export interface FilterClutterWarningRow {
+  item: string;
+  matchedRuleLine: number | null;
+  suggestion: string;
+}
+
+export interface FilterDiffCardData {
+  verdict: "safe" | "hiding_valuables" | "cluttered";
+  strictness: string;
+  league: string | null;
+  buildLabel: string | null;
+  totalBlocks: number;
+  showBlocks: number;
+  hideBlocks: number;
+  minimalBlocks: number;
+  hiddenValuables: FilterHiddenValuableRow[];
+  clutterWarnings: FilterClutterWarningRow[];
+  suggestedPatch: string;
+}
+
 export interface ExileMcpUiCard {
   schemaVersion: "1.0";
-  kind: "craft_plan" | "price_item" | "pob_audit" | "commander_plan" | "waystone_regex";
+  kind:
+    | "craft_plan"
+    | "price_item"
+    | "pob_audit"
+    | "commander_plan"
+    | "waystone_regex"
+    | "batch_price"
+    | "peer_diff"
+    | "filter_diff";
   title: string;
   subtitle?: string;
   badges: UiCardBadge[];
@@ -38,6 +150,9 @@ export interface ExileMcpUiCard {
   warnings?: string[];
   actions?: UiCardAction[];
   resourceUri?: string;
+  batchPrice?: BatchPriceCardData;
+  peerDiff?: PeerDiffCardData;
+  filterDiff?: FilterDiffCardData;
 }
 
 export const MCP_APP_MIME_TYPE = "text/html;profile=mcp-app" as const;
@@ -53,6 +168,24 @@ export const MCP_UI_RESOURCES = [
     uri: "exile-mcp://ui/price-card",
     name: "ExileMcp Price Appraisal Card",
     description: "Interactive dark-theme MCP App card for PoE2 zero-comp item price checks, meta demand multipliers, and Trade2 comp links.",
+    mimeType: MCP_APP_MIME_TYPE,
+  },
+  {
+    uri: "exile-mcp://ui/batch-price-card",
+    name: "ExileMcp Batch Dump-Tab Price Table",
+    description: "Interactive dark-theme MCP App table for PoE2 dump-tab batch pricing with highlight thresholds, sortable value rows, live_comps vs heuristic_fallback badges, and clickable Trade2 comp links.",
+    mimeType: MCP_APP_MIME_TYPE,
+  },
+  {
+    uri: "exile-mcp://ui/peer-diff-card",
+    name: "ExileMcp PoB2 vs poe.ninja Peer Diff Card",
+    description: "Interactive dark-theme MCP App card comparing PoB2 characters against poe.ninja peers with stat percentile bars, unique adoption gaps, top peer anoints/runes/jewels, and passive tree heatmap gaps.",
+    mimeType: MCP_APP_MIME_TYPE,
+  },
+  {
+    uri: "exile-mcp://ui/filter-diff-card",
+    name: "ExileMcp Loot Filter Audit Card",
+    description: "Interactive dark-theme MCP App card for PoE2 loot filter audits showing verdict badge, hidden valuables alert table, juiced-map clutter warnings, and one-click copyable .filter override patch.",
     mimeType: MCP_APP_MIME_TYPE,
   },
 ] as const;
@@ -725,6 +858,531 @@ export function buildWaystoneRegexCard(payload: Record<string, unknown>): ExileM
   };
 }
 
+export function buildBatchPriceCard(payload: Record<string, unknown>): ExileMcpUiCard {
+  const league = asString(payload.league, "Standard");
+  const highlightMinDiv = asNumber(payload.highlight_min_div) ?? 1;
+  const rawItems = asRecordArray(payload.items);
+  const rawHighlights = asRecordArray(payload.highlights);
+  const rates = asRecord(payload.rates);
+  const exPerDiv = asNumber(rates?.exaltedPerDivine);
+  const truncatedCount = asNumber(payload.truncated_count) ?? 0;
+  const rateLimitedCount = asNumber(payload.rate_limited_count) ?? 0;
+
+  const sourceList = rawItems.length > 0 ? rawItems : rawHighlights;
+  const rows: BatchPriceCardRow[] = sourceList.map((row, idx) => {
+    const name = asString(row.name);
+    const baseType = asString(row.baseType, "Unknown Base");
+    const rarity = asString(row.rarity, "Rare");
+    const methodRaw = asString(row.pricingMethod, "heuristic_fallback");
+    const pricingMethod: "live_comps" | "heuristic_fallback" =
+      methodRaw === "live_comps" ? "live_comps" : "heuristic_fallback";
+    const confidence = asString(row.confidence, "low");
+    const tierBand = asString(row.tierBand, "average");
+    const estimatedMinEx = asNumber(row.estimatedMinEx);
+    const estimatedMaxEx = asNumber(row.estimatedMaxEx);
+    const estimatedMinDiv = asNumber(row.estimatedMinDiv);
+    const estimatedMaxDiv = asNumber(row.estimatedMaxDiv);
+    const recommendedStartPrice = asString(row.recommendedStartPrice, "n/a");
+    const compUrl = sanitizeHttpsUrl(row.compSearchUrl) ?? sanitizeHttpsUrl(row.tradeSearchUrl);
+    const rateLimitedSkipped = asBoolean(row.rate_limited_skipped) ?? false;
+    const note = asString(row.note) || undefined;
+    const isHighlight = estimatedMaxDiv !== null && estimatedMaxDiv >= highlightMinDiv;
+
+    return {
+      index: asNumber(row.index) ?? idx,
+      name: name || baseType,
+      baseType,
+      rarity,
+      pricingMethod,
+      confidence,
+      tierBand,
+      estimatedMinEx,
+      estimatedMaxEx,
+      estimatedMinDiv,
+      estimatedMaxDiv,
+      recommendedStartPrice,
+      compUrl,
+      isHighlight,
+      rateLimitedSkipped,
+      ...(note ? { note } : {}),
+    };
+  });
+
+  rows.sort((a, b) => (b.estimatedMaxDiv ?? -1) - (a.estimatedMaxDiv ?? -1) || (b.estimatedMaxEx ?? -1) - (a.estimatedMaxEx ?? -1));
+
+  const totalItems = asNumber(payload.total_items) ?? rows.length;
+  const pricedLive = asNumber(payload.priced_live) ?? rows.filter((r) => r.pricingMethod === "live_comps").length;
+  const heuristicCount = Math.max(0, rows.length - pricedLive);
+  const highlightRows = rows.filter((r) => r.isHighlight);
+  const highlightCount = rawHighlights.length > 0 ? Math.max(rawHighlights.length, highlightRows.length) : highlightRows.length;
+  const topRow = rows[0] ?? null;
+
+  const badges: UiCardBadge[] = [
+    {
+      label: `${highlightCount} Highlight${highlightCount === 1 ? "" : "s"} (>= ${formatNum(highlightMinDiv, 2)} div)`,
+      tone: highlightCount > 0 ? "gold" : "info",
+    },
+    { label: `${pricedLive} live_comps`, tone: pricedLive > 0 ? "positive" : "info" },
+  ];
+  if (heuristicCount > 0) {
+    badges.push({ label: `${heuristicCount} heuristic_fallback`, tone: "warning" });
+  }
+  if (rateLimitedCount > 0) {
+    badges.push({ label: `${rateLimitedCount} Rate Limited`, tone: "critical" });
+  }
+
+  const stats: UiCardStat[] = [
+    {
+      label: "Items Priced",
+      value: String(totalItems),
+      hint: truncatedCount > 0 ? `${truncatedCount} truncated by batch cap` : `League: ${league}`,
+      tone: "info",
+    },
+    {
+      label: `Highlights (>= ${formatNum(highlightMinDiv, 2)} div)`,
+      value: String(highlightCount),
+      hint: highlightCount > 0 ? "Priority dump-tab hits to list first" : "No items above highlight threshold",
+      tone: highlightCount > 0 ? "gold" : "info",
+    },
+    {
+      label: "Pricing Coverage",
+      value: `${pricedLive} live · ${heuristicCount} fallback`,
+      hint: exPerDiv !== null ? `Rate: ${formatNum(exPerDiv, 0)} ex per div` : "Live Trade2 comps + heuristic fallback",
+      tone: pricedLive > 0 ? "positive" : "warning",
+    },
+    {
+      label: "Top Dump-Tab Hit",
+      value: topRow
+        ? topRow.estimatedMaxDiv !== null && topRow.estimatedMaxDiv >= 1
+          ? formatDiv(topRow.estimatedMaxDiv)
+          : formatEx(topRow.estimatedMaxEx)
+        : "n/a",
+      hint: topRow ? `${topRow.name}${topRow.baseType !== topRow.name ? ` (${topRow.baseType})` : ""}` : "Submit Ctrl+C items to price",
+      tone: topRow?.isHighlight ? "gold" : "info",
+    },
+  ];
+
+  const steps: UiCardStep[] = highlightRows.slice(0, 5).map((r, idx) => ({
+    index: idx + 1,
+    title: `${r.name}${r.baseType && r.baseType !== r.name ? ` — ${r.baseType}` : ""}`,
+    detail: `${r.pricingMethod} · confidence: ${r.confidence} · start: ${r.recommendedStartPrice}`,
+    cost: r.estimatedMaxDiv !== null ? formatDiv(r.estimatedMaxDiv) : formatEx(r.estimatedMaxEx),
+  }));
+
+  const warnings: string[] = [...asStringArray(payload.warnings)];
+  if (rateLimitedCount > 0 && !warnings.some((w) => /rate|429/i.test(w))) {
+    warnings.push(`${rateLimitedCount} item(s) skipped live Trade2 comps due to rate-limit cooldown and used heuristic fallback.`);
+  }
+
+  const actions: UiCardAction[] = [];
+  if (topRow?.compUrl) {
+    actions.push({ label: "Open Top Comp on Trade2", kind: "url", value: topRow.compUrl });
+  }
+  if (highlightRows.length > 0) {
+    const summaryText = highlightRows
+      .slice(0, 10)
+      .map((r) => `${r.name} (${r.baseType}): ${r.recommendedStartPrice}`)
+      .join("\n");
+    actions.push({ label: "Copy Highlight Prices", kind: "copy", value: summaryText });
+  }
+
+  return {
+    schemaVersion: "1.0",
+    kind: "batch_price",
+    title: `Dump-Tab Batch Price Table (${league})`,
+    subtitle: `${totalItems} item${totalItems === 1 ? "" : "s"} evaluated · highlight threshold >= ${formatNum(highlightMinDiv, 2)} div`,
+    badges,
+    stats,
+    ...(steps.length > 0 ? { steps } : {}),
+    ...(warnings.length > 0 ? { warnings } : {}),
+    ...(actions.length > 0 ? { actions } : {}),
+    resourceUri: "exile-mcp://ui/batch-price-card",
+    batchPrice: {
+      league,
+      highlightMinDiv,
+      totalItems,
+      pricedLive,
+      heuristicCount,
+      rateLimitedCount,
+      truncatedCount,
+      exaltedPerDivine: exPerDiv,
+      rows,
+    },
+  };
+}
+
+export function buildPeerDiffCard(payload: Record<string, unknown>): ExileMcpUiCard {
+  const comparison = asRecord(payload.comparison) ?? payload;
+  const imported = asRecord(payload.imported_character);
+  const slug = asString(payload.slug) || null;
+  const peers = asNumber(payload.peers) ?? 0;
+  const fresh = asBoolean(payload.fresh);
+  const ageHours = asNumber(payload.age_hours);
+  const provenance = asRecord(payload.provenance);
+  const dpsSource = asRecord(comparison.dps_source);
+  const dpsSourceMine = asString(dpsSource?.mine) || null;
+
+  const ascendancy = asString(imported?.ascendancy) || asString(imported?.className);
+  const mainSkill = asString(imported?.mainSkill);
+  const level = asNumber(imported?.level);
+  const characterLabel =
+    ascendancy || mainSkill
+      ? `${ascendancy || "Character"}${level !== null ? ` (Lv ${level})` : ""}${mainSkill ? ` · ${mainSkill}` : ""}`
+      : slug
+        ? `Snapshot: ${slug}`
+        : "PoB2 vs poe.ninja Peers";
+
+  const statPercentiles: PeerStatPercentileBar[] = asRecordArray(comparison.stat_percentiles)
+    .map((s) => {
+      const value = asNumber(s.value);
+      const peerMedian = asNumber(s.peer_median);
+      const delta = asNumber(s.delta);
+      const percentile = asNumber(s.percentile);
+      if (value === null || peerMedian === null || percentile === null) return null;
+      return {
+        scope: asString(s.scope, "build"),
+        stat: asString(s.stat, "stat"),
+        label: asString(s.label) || asString(s.stat, "Stat"),
+        value,
+        peerMedian,
+        delta: delta ?? value - peerMedian,
+        percentile: Math.max(0, Math.min(100, percentile)),
+        sampleSize: asNumber(s.sample_size) ?? peers,
+      };
+    })
+    .filter((x): x is PeerStatPercentileBar => x !== null);
+
+  const uniqueGaps: PeerAdoptionItem[] = asRecordArray(comparison.unique_gaps)
+    .map((u) => {
+      const name = asString(u.name);
+      if (!name) return null;
+      const slot = asString(u.slot) || undefined;
+      return {
+        name,
+        count: asNumber(u.count) ?? 0,
+        adoptionPct: asNumber(u.adoption_pct) ?? 0,
+        ...(slot ? { slot } : {}),
+      };
+    })
+    .filter((x): x is PeerAdoptionItem => x !== null);
+
+  const anointObj = asRecord(comparison.anoint_consensus);
+  const mineAnoint = asString(anointObj?.mine_anoint) || null;
+  const topAnoints: PeerAdoptionItem[] = asRecordArray(anointObj?.top_anoints)
+    .map((a) => {
+      const name = asString(a.anoint) || asString(a.name);
+      if (!name) return null;
+      return {
+        name,
+        count: asNumber(a.count) ?? 0,
+        adoptionPct: asNumber(a.adoption_pct) ?? 0,
+      };
+    })
+    .filter((x): x is PeerAdoptionItem => x !== null);
+
+  const runeRec = asRecord(comparison.rune_consensus) ?? {};
+  const runeConsensus: PeerRuneSlotSummary[] = Object.entries(runeRec)
+    .map(([slot, val]) => {
+      const rec = asRecord(val);
+      if (!rec) return null;
+      const topRunes = asRecordArray(rec.top_runes)
+        .map((r) => {
+          const name = asString(r.rune) || asString(r.name);
+          if (!name) return null;
+          return {
+            name,
+            count: asNumber(r.count) ?? 0,
+            adoptionPct: asNumber(r.adoption_pct) ?? 0,
+          };
+        })
+        .filter((x): x is PeerAdoptionItem => x !== null);
+      if (topRunes.length === 0) return null;
+      return {
+        slot,
+        mineRunes: asStringArray(rec.mine_runes),
+        topRunes,
+      };
+    })
+    .filter((x): x is PeerRuneSlotSummary => x !== null);
+
+  const jewelObj = asRecord(comparison.jewel_adoption);
+  const mineJewels = asStringArray(jewelObj?.mine_jewels);
+  const topJewels: PeerAdoptionItem[] = asRecordArray(jewelObj?.top_jewels)
+    .map((j) => {
+      const name = asString(j.name);
+      if (!name) return null;
+      const rarity = asString(j.rarity) || undefined;
+      return {
+        name,
+        count: asNumber(j.count) ?? 0,
+        adoptionPct: asNumber(j.adoption_pct) ?? 0,
+        ...(rarity ? { rarity } : {}),
+      };
+    })
+    .filter((x): x is PeerAdoptionItem => x !== null);
+
+  const heatmapObj = asRecord(comparison.passive_heatmap);
+  const sampledPassivePeers = asNumber(heatmapObj?.sampled_peers) ?? 0;
+  const parsePassiveList = (arr: unknown): PeerAdoptionItem[] =>
+    asRecordArray(arr)
+      .map((n) => {
+        const name = asString(n.name);
+        if (!name) return null;
+        const kind = asString(n.kind) || undefined;
+        const nodeId = asNumber(n.nodeId) ?? undefined;
+        return {
+          name,
+          count: asNumber(n.count) ?? 0,
+          adoptionPct: asNumber(n.adoption_pct) ?? 0,
+          ...(kind ? { kind } : {}),
+          ...(nodeId !== undefined ? { nodeId } : {}),
+        };
+      })
+      .filter((x): x is PeerAdoptionItem => x !== null);
+
+  const highAdoptionSkipped = parsePassiveList(heatmapObj?.high_adoption_skipped);
+  const lowAdoptionSpent = parsePassiveList(heatmapObj?.low_adoption_spent);
+
+  const avgPct =
+    statPercentiles.length > 0
+      ? Math.round(statPercentiles.reduce((acc, s) => acc + s.percentile, 0) / statPercentiles.length)
+      : null;
+
+  const badges: UiCardBadge[] = [
+    { label: `${peers} Peer${peers === 1 ? "" : "s"}`, tone: peers >= 5 ? "positive" : peers > 0 ? "info" : "warning" },
+    {
+      label: fresh === false ? "Stale Snapshot" : "poe.ninja Peer Diff",
+      tone: fresh === false ? "warning" : "gold",
+    },
+  ];
+  if (dpsSourceMine) {
+    badges.push({ label: `DPS: ${dpsSourceMine}`, tone: "info" });
+  }
+
+  const stats: UiCardStat[] = [
+    {
+      label: "Peers Sampled",
+      value: String(peers),
+      hint: ageHours !== null ? `Snapshot age: ${formatNum(ageHours, 1)}h` : "poe.ninja ladder cohort",
+      tone: peers >= 5 ? "positive" : "info",
+    },
+    {
+      label: "Avg Stat Percentile",
+      value: avgPct !== null ? `P${avgPct}` : "n/a",
+      hint: `${statPercentiles.length} tracked stat${statPercentiles.length === 1 ? "" : "s"}`,
+      tone: avgPct === null ? "info" : avgPct >= 65 ? "positive" : avgPct >= 40 ? "gold" : "warning",
+    },
+    {
+      label: "Unique Adoption Gaps",
+      value: String(uniqueGaps.length),
+      hint: uniqueGaps[0] ? `Top gap: ${uniqueGaps[0].name} (${formatNum(uniqueGaps[0].adoptionPct, 0)}%)` : "No missing high-adoption uniques",
+      tone: uniqueGaps.length > 0 ? "gold" : "positive",
+    },
+    {
+      label: "Passive Heatmap Gaps",
+      value: `${highAdoptionSkipped.length} skipped · ${lowAdoptionSpent.length} off-meta`,
+      hint: sampledPassivePeers > 0 ? `${sampledPassivePeers} peers with passive trees` : "Run compare with PoB2 tree",
+      tone: highAdoptionSkipped.length > 3 ? "warning" : "info",
+    },
+  ];
+
+  const steps: UiCardStep[] = [];
+  for (const gap of uniqueGaps.slice(0, 3)) {
+    steps.push({
+      index: steps.length + 1,
+      title: `Unique Gap: ${gap.name}${gap.slot ? ` (${gap.slot})` : ""}`,
+      detail: `Equipped by ${formatNum(gap.adoptionPct, 1)}% of peers (${gap.count}/${peers || gap.count}).`,
+    });
+  }
+  for (const node of highAdoptionSkipped.slice(0, 3)) {
+    steps.push({
+      index: steps.length + 1,
+      title: `Skipped Passive: ${node.name}`,
+      detail: `${node.kind ? `${capitalize(node.kind)} · ` : ""}Taken by ${formatNum(node.adoptionPct, 1)}% of peers.`,
+    });
+  }
+
+  const warnings: string[] = [];
+  const provWarn = asString(provenance?.warning);
+  if (provWarn) warnings.push(provWarn);
+  if (fresh === false) {
+    warnings.push("Meta snapshot is older than its TTL; re-run with refresh: true for latest ladder peers.");
+  }
+
+  const actions: UiCardAction[] = [
+    { label: "Audit Build Bottlenecks", kind: "tool", value: "poe2_pob_audit" },
+    { label: "Next Passive Nodes", kind: "tool", value: "poe2_pob_tree_next" },
+  ];
+
+  return {
+    schemaVersion: "1.0",
+    kind: "peer_diff",
+    title: `Peer Diff: ${characterLabel}`,
+    subtitle: `PoB2 vs poe.ninja (${peers} peer${peers === 1 ? "" : "s"})${slug ? ` · ${slug}` : ""}`,
+    badges,
+    stats,
+    ...(steps.length > 0 ? { steps } : {}),
+    ...(warnings.length > 0 ? { warnings } : {}),
+    actions,
+    resourceUri: "exile-mcp://ui/peer-diff-card",
+    peerDiff: {
+      slug,
+      peers,
+      fresh,
+      ageHours,
+      characterLabel,
+      dpsSourceMine,
+      statPercentiles,
+      uniqueGaps,
+      mineAnoint,
+      topAnoints,
+      runeConsensus,
+      mineJewels,
+      topJewels,
+      sampledPassivePeers,
+      highAdoptionSkipped,
+      lowAdoptionSpent,
+    },
+  };
+}
+
+function filterVerdictInfo(verdict: string): { label: string; tone: UiBadgeTone; normalized: "safe" | "hiding_valuables" | "cluttered" } {
+  switch (verdict.toLowerCase()) {
+    case "hiding_valuables":
+      return { label: "HIDING VALUABLES", tone: "critical", normalized: "hiding_valuables" };
+    case "cluttered":
+      return { label: "CLUTTERED", tone: "warning", normalized: "cluttered" };
+    default:
+      return { label: "SAFE", tone: "positive", normalized: "safe" };
+  }
+}
+
+export function buildFilterDiffCard(payload: Record<string, unknown>): ExileMcpUiCard {
+  const verdictMeta = filterVerdictInfo(asString(payload.verdict, "safe"));
+  const strictness = asString(payload.strictness, "mapping");
+  const league = asString(payload.league) || null;
+  const buildCtx = asRecord(payload.build_context);
+  const rawStats = asRecord(payload.stats);
+
+  const totalBlocks = asNumber(rawStats?.totalBlocks) ?? 0;
+  const showBlocks = asNumber(rawStats?.showBlocks) ?? 0;
+  const hideBlocks = asNumber(rawStats?.hideBlocks) ?? 0;
+  const minimalBlocks = asNumber(rawStats?.minimalBlocks) ?? 0;
+
+  const hiddenValuables: FilterHiddenValuableRow[] = asRecordArray(payload.hidden_valuables).map((h) => ({
+    item: asString(h.item, "Valuable Item"),
+    category: asString(h.category, "valuable"),
+    matchedRuleLine: asNumber(h.matchedRuleLine),
+    reason: asString(h.reason, "Hidden by loot filter rule"),
+  }));
+
+  const clutterWarnings: FilterClutterWarningRow[] = asRecordArray(payload.clutter_warnings).map((c) => ({
+    item: asString(c.item, "Clutter Item"),
+    matchedRuleLine: asNumber(c.matchedRuleLine),
+    suggestion: asString(c.suggestion, "Tighten rule for juiced maps"),
+  }));
+
+  const suggestedPatch = typeof payload.suggested_patch === "string" ? payload.suggested_patch.trim() : "";
+
+  const buildAsc = asString(buildCtx?.ascendancy) || asString(buildCtx?.className);
+  const buildLvl = asNumber(buildCtx?.level);
+  const buildLabel = buildAsc ? `${buildAsc}${buildLvl !== null ? ` (Lv ${buildLvl})` : ""}` : null;
+
+  const badges: UiCardBadge[] = [
+    { label: verdictMeta.label, tone: verdictMeta.tone },
+    { label: `Strictness: ${strictness}`, tone: "info" },
+  ];
+  if (hiddenValuables.length > 0) {
+    badges.push({
+      label: `${hiddenValuables.length} Hidden Valuable${hiddenValuables.length === 1 ? "" : "s"}`,
+      tone: "critical",
+    });
+  }
+  if (clutterWarnings.length > 0) {
+    badges.push({
+      label: `${clutterWarnings.length} Clutter Warning${clutterWarnings.length === 1 ? "" : "s"}`,
+      tone: "warning",
+    });
+  }
+
+  const stats: UiCardStat[] = [
+    {
+      label: "Audit Verdict",
+      value: verdictMeta.label,
+      hint:
+        verdictMeta.normalized === "hiding_valuables"
+          ? "Apply override patch at top of .filter before mapping"
+          : verdictMeta.normalized === "cluttered"
+            ? "Filter shows low-value clutter in juiced maps"
+            : "All checked PoE2 valuables remain visible",
+      tone: verdictMeta.tone,
+    },
+    {
+      label: "Hidden Valuables",
+      value: String(hiddenValuables.length),
+      hint: hiddenValuables.length > 0 ? "High-value drops currently hidden" : "Zero valuables hidden",
+      tone: hiddenValuables.length > 0 ? "critical" : "positive",
+    },
+    {
+      label: "Clutter Warnings",
+      value: String(clutterWarnings.length),
+      hint: `Evaluated for ${strictness} strictness`,
+      tone: clutterWarnings.length > 0 ? "warning" : "positive",
+    },
+    {
+      label: "Filter Blocks",
+      value: String(totalBlocks),
+      hint: `Show ${showBlocks} · Hide ${hideBlocks} · Minimal ${minimalBlocks}`,
+      tone: "info",
+    },
+  ];
+
+  const steps: UiCardStep[] = hiddenValuables.slice(0, 6).map((h, idx) => ({
+    index: idx + 1,
+    title: `Hidden [${h.category}]: ${h.item}`,
+    detail: `${h.reason}${h.matchedRuleLine !== null ? ` (matched rule line ${h.matchedRuleLine})` : ""}`,
+  }));
+
+  const warnings: string[] = clutterWarnings.map(
+    (c) => `${c.item}${c.matchedRuleLine !== null ? ` (line ${c.matchedRuleLine})` : ""}: ${c.suggestion}`,
+  );
+
+  const actions: UiCardAction[] = [];
+  if (suggestedPatch) {
+    actions.push({ label: "Copy .filter Override Patch", kind: "copy", value: suggestedPatch });
+  }
+
+  const subtitleParts: string[] = [`strictness: ${strictness}`];
+  if (league) subtitleParts.push(league);
+  if (buildLabel) subtitleParts.push(buildLabel);
+
+  return {
+    schemaVersion: "1.0",
+    kind: "filter_diff",
+    title: "PoE2 Loot Filter Audit",
+    subtitle: subtitleParts.join(" · "),
+    badges,
+    stats,
+    ...(steps.length > 0 ? { steps } : {}),
+    ...(warnings.length > 0 ? { warnings } : {}),
+    ...(actions.length > 0 ? { actions } : {}),
+    resourceUri: "exile-mcp://ui/filter-diff-card",
+    filterDiff: {
+      verdict: verdictMeta.normalized,
+      strictness,
+      league,
+      buildLabel,
+      totalBlocks,
+      showBlocks,
+      hideBlocks,
+      minimalBlocks,
+      hiddenValuables,
+      clutterWarnings,
+      suggestedPatch,
+    },
+  };
+}
+
 export function buildToolUiMeta(
   toolName: string,
   payload: Record<string, unknown>,
@@ -736,6 +1394,15 @@ export function buildToolUiMeta(
       break;
     case "poe2_price_item":
       card = buildPriceItemCard(payload);
+      break;
+    case "poe2_price_batch":
+      card = buildBatchPriceCard(payload);
+      break;
+    case "poe2_meta_snapshot":
+      card = buildPeerDiffCard(payload);
+      break;
+    case "poe2_filter_audit":
+      card = buildFilterDiffCard(payload);
       break;
     case "poe2_pob_audit":
       card = buildPobAuditCard(payload);
@@ -953,7 +1620,216 @@ body {
   display: flex;
   justify-content: space-between;
 }
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 12px 0 8px;
+}
+.pill-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pill-btn {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pill-btn:hover {
+  color: var(--text);
+  border-color: rgba(201, 162, 85, 0.55);
+}
+.pill-btn.active {
+  color: var(--gold);
+  border-color: rgba(201, 162, 85, 0.7);
+  background: rgba(201, 162, 85, 0.14);
+}
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+table.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+table.data-table th,
+table.data-table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+table.data-table th {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: rgba(13, 15, 20, 0.55);
+  white-space: nowrap;
+}
+table.data-table th.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+table.data-table th.sortable:hover {
+  color: var(--gold);
+}
+table.data-table tr:last-child td {
+  border-bottom: none;
+}
+table.data-table tr.highlight-row {
+  background: rgba(201, 162, 85, 0.09);
+}
+table.data-table tr.alert-row {
+  background: rgba(248, 113, 113, 0.09);
+}
+.item-title {
+  font-weight: 600;
+  color: var(--text);
+}
+.item-sub {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+.link-inline {
+  color: var(--gold);
+  font-weight: 600;
+  text-decoration: none;
+  font-size: 0.78rem;
+}
+.link-inline:hover {
+  text-decoration: underline;
+}
+.bar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bar-row {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 11px;
+}
+.bar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 0.82rem;
+  margin-bottom: 5px;
+}
+.bar-track {
+  height: 7px;
+  width: 100%;
+  border-radius: 999px;
+  background: rgba(13, 15, 20, 0.85);
+  overflow: hidden;
+}
+.bar-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+.fill-gold { background: var(--gold); }
+.fill-positive { background: var(--positive); }
+.fill-warning { background: var(--warning); }
+.fill-critical { background: var(--critical); }
+.fill-info { background: var(--info); }
+.split-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+}
+.panel {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.panel-title {
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--gold);
+  margin: 0 0 8px;
+}
+.compact-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.81rem;
+}
+.compact-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.patch-box {
+  margin-top: 12px;
+  background: #0b0d12;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.patch-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--gold);
+}
+pre.code-patch {
+  margin: 0;
+  padding: 12px;
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: #dbe4f3;
+  white-space: pre;
+}
+.empty-note {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.hidden-panel {
+  display: none;
+}
 `;
+
+function safeJsonForScript(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
 
 function toneClass(tone?: UiBadgeTone): string {
   switch (tone) {
@@ -1350,4 +2226,1499 @@ export function renderPriceCardAppHtml(card?: ExileMcpUiCard): string {
     stepHeading: "Selling Tips",
     initialCard,
   });
+}
+
+function renderCardHeaderAndStatsHtml(card: ExileMcpUiCard): string {
+  const badgesHtml = card.badges
+    .map((b) => `<span class="badge ${toneClass(b.tone)}">${escapeHtml(b.label)}</span>`)
+    .join("");
+  const statsHtml = card.stats
+    .map(
+      (st) => `<div class="stat">
+  <div class="stat-label">${escapeHtml(st.label)}</div>
+  <div class="stat-value ${st.tone ? toneClass(st.tone) : ""}">${escapeHtml(st.value)}</div>
+  ${st.hint ? `<div class="stat-hint">${escapeHtml(st.hint)}</div>` : ""}
+</div>`,
+    )
+    .join("");
+  return `<div class="header">
+  <div>
+    <h1 class="title">${escapeHtml(card.title)}</h1>
+    ${card.subtitle ? `<p class="subtitle">${escapeHtml(card.subtitle)}</p>` : ""}
+  </div>
+  <div class="badges">${badgesHtml}</div>
+</div>
+<div class="stats">${statsHtml}</div>`;
+}
+
+function renderWarningsAndActionsHtml(card: ExileMcpUiCard): string {
+  const warningsHtml =
+    card.warnings && card.warnings.length > 0
+      ? `<div class="warnings"><ul>${card.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}</ul></div>`
+      : "";
+  const actionsHtml =
+    card.actions && card.actions.length > 0
+      ? `<div class="actions">${card.actions
+          .map((a) => {
+            if (a.kind === "url") {
+              const safe = sanitizeHttpsUrl(a.value);
+              if (!safe) return "";
+              return `<a class="btn" href="${escapeHtml(safe)}" target="_blank" rel="noopener noreferrer">${escapeHtml(a.label)}</a>`;
+            }
+            if (a.kind === "copy") {
+              return `<button type="button" class="btn" data-copy="${escapeHtml(a.value)}">${escapeHtml(a.label)}</button>`;
+            }
+            return `<span class="badge tone-info">${escapeHtml(a.label)}: ${escapeHtml(a.value)}</span>`;
+          })
+          .filter(Boolean)
+          .join("")}</div>`
+      : "";
+  return `${warningsHtml}${actionsHtml}`;
+}
+
+function renderBatchPriceTableRowsHtml(data: BatchPriceCardData | undefined): string {
+  if (!data || data.rows.length === 0) {
+    return `<div class="empty-note">No batch items loaded yet. Run <code>poe2_price_batch</code> to populate sortable dump-tab prices.</div>`;
+  }
+  const rowsHtml = data.rows
+    .map((r) => {
+      const safeUrl = sanitizeHttpsUrl(r.compUrl);
+      const methodBadge =
+        r.pricingMethod === "live_comps"
+          ? `<span class="badge tone-positive">live_comps</span>`
+          : `<span class="badge tone-warning">heuristic_fallback</span>`;
+      const hlBadge = r.isHighlight ? ` <span class="badge tone-gold">HIGHLIGHT</span>` : "";
+      const divRange =
+        r.estimatedMinDiv !== null && r.estimatedMaxDiv !== null
+          ? `${formatNum(r.estimatedMinDiv, 2)}–${formatNum(r.estimatedMaxDiv, 2)} div`
+          : "n/a";
+      const exRange =
+        r.estimatedMinEx !== null && r.estimatedMaxEx !== null
+          ? `${formatNum(r.estimatedMinEx, 0)}–${formatNum(r.estimatedMaxEx, 0)} ex`
+          : "n/a";
+      const compCell = safeUrl
+        ? `<a class="link-inline" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">Trade2 Comps</a>`
+        : `<span class="item-sub">—</span>`;
+      return `<tr class="${r.isHighlight ? "highlight-row" : ""}" data-highlight="${r.isHighlight ? "1" : "0"}">
+  <td>
+    <div class="item-title">${escapeHtml(r.name)}${hlBadge}</div>
+    <div class="item-sub">${escapeHtml(r.baseType)} · ${escapeHtml(r.rarity)}</div>
+  </td>
+  <td>${escapeHtml(divRange)}</td>
+  <td>${escapeHtml(exRange)}</td>
+  <td>${methodBadge}</td>
+  <td>${escapeHtml(r.confidence)}</td>
+  <td>${escapeHtml(r.recommendedStartPrice)}</td>
+  <td>${compCell}</td>
+</tr>`;
+    })
+    .join("\n");
+
+  return `<div class="toolbar">
+  <div class="section-title" style="margin:0;">Dump-Tab Price Table (Click Column Headers to Sort)</div>
+  <div class="pill-group">
+    <button type="button" class="pill-btn active" data-filter="all">All Items (${data.rows.length})</button>
+    <button type="button" class="pill-btn" data-filter="highlights">Highlights &gt;= ${escapeHtml(formatNum(data.highlightMinDiv, 2))} div</button>
+  </div>
+</div>
+<div class="table-wrap">
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th class="sortable" data-sort="name">Item</th>
+        <th class="sortable" data-sort="div">Value (div)</th>
+        <th class="sortable" data-sort="ex">Value (ex)</th>
+        <th class="sortable" data-sort="method">Method</th>
+        <th class="sortable" data-sort="confidence">Confidence</th>
+        <th>Start Price</th>
+        <th>Trade2</th>
+      </tr>
+    </thead>
+    <tbody id="batch-tbody">
+${rowsHtml}
+    </tbody>
+  </table>
+</div>`;
+}
+
+export function renderBatchPriceCardAppHtml(card?: ExileMcpUiCard): string {
+  const initialCard: ExileMcpUiCard = card ?? {
+    schemaVersion: "1.0",
+    kind: "batch_price",
+    title: "ExileMcp Batch Price Table",
+    subtitle: "Waiting for poe2_price_batch tool result…",
+    badges: [{ label: "Dump-Tab Pricer", tone: "gold" }],
+    stats: [
+      { label: "Items Priced", value: "—", tone: "info" },
+      { label: "Highlights (>= 1 div)", value: "—", tone: "gold" },
+      { label: "Pricing Coverage", value: "—", tone: "positive" },
+      { label: "Top Dump-Tab Hit", value: "—", tone: "gold" },
+    ],
+    resourceUri: "exile-mcp://ui/batch-price-card",
+  };
+
+  const bodyHtml = `${renderCardHeaderAndStatsHtml(initialCard)}${renderBatchPriceTableRowsHtml(initialCard.batchPrice)}${renderWarningsAndActionsHtml(initialCard)}`;
+  const initialDataJson = safeJsonForScript(initialCard);
+
+  const script = `
+(function () {
+  var state = {
+    card: ${initialDataJson},
+    sortKey: "div",
+    sortDir: "desc",
+    highlightsOnly: false
+  };
+
+  function isSafeHttps(url) {
+    if (typeof url !== "string") return null;
+    try {
+      var u = new URL(url.trim());
+      return u.protocol === "https:" ? u.toString() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function toneCls(tone) {
+    if (tone === "gold" || tone === "positive" || tone === "warning" || tone === "critical") {
+      return "tone-" + tone;
+    }
+    return "tone-info";
+  }
+
+  function wireCopyButtons(root) {
+    var btns = root.querySelectorAll("button[data-copy]");
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].addEventListener("click", function (ev) {
+        var btn = ev.currentTarget;
+        var val = btn.getAttribute("data-copy") || "";
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(val).then(function () {
+            var prev = btn.textContent;
+            btn.textContent = "Copied";
+            setTimeout(function () { btn.textContent = prev; }, 1200);
+          }).catch(function () {});
+        }
+      });
+    }
+  }
+
+  function fmtRange(minVal, maxVal, unit, digits) {
+    if (typeof minVal !== "number" || typeof maxVal !== "number") return "n/a";
+    var f = function (n) {
+      return digits > 0 ? Number(n.toFixed(digits)).toLocaleString("en-US") : Math.round(n).toLocaleString("en-US");
+    };
+    return f(minVal) + "–" + f(maxVal) + " " + unit;
+  }
+
+  function sortRows(rows) {
+    var list = rows.slice();
+    var key = state.sortKey;
+    var dir = state.sortDir === "asc" ? 1 : -1;
+    list.sort(function (a, b) {
+      if (key === "name") return String(a.name || "").localeCompare(String(b.name || "")) * dir;
+      if (key === "method") return String(a.pricingMethod || "").localeCompare(String(b.pricingMethod || "")) * dir;
+      if (key === "confidence") return String(a.confidence || "").localeCompare(String(b.confidence || "")) * dir;
+      if (key === "ex") return (((a.estimatedMaxEx != null ? a.estimatedMaxEx : -1) - (b.estimatedMaxEx != null ? b.estimatedMaxEx : -1)) * dir);
+      return (((a.estimatedMaxDiv != null ? a.estimatedMaxDiv : -1) - (b.estimatedMaxDiv != null ? b.estimatedMaxDiv : -1)) * dir);
+    });
+    return list;
+  }
+
+  function render() {
+    var root = document.getElementById("card-root");
+    var card = state.card;
+    if (!root || !card || typeof card !== "object") return;
+    while (root.firstChild) root.removeChild(root.firstChild);
+
+    var header = document.createElement("div");
+    header.className = "header";
+    var tWrap = document.createElement("div");
+    var h1 = document.createElement("h1");
+    h1.className = "title";
+    h1.textContent = String(card.title || "ExileMcp Batch Price Table");
+    tWrap.appendChild(h1);
+    if (card.subtitle) {
+      var sub = document.createElement("p");
+      sub.className = "subtitle";
+      sub.textContent = String(card.subtitle);
+      tWrap.appendChild(sub);
+    }
+    header.appendChild(tWrap);
+
+    var badgesEl = document.createElement("div");
+    badgesEl.className = "badges";
+    var badges = Array.isArray(card.badges) ? card.badges : [];
+    for (var i = 0; i < badges.length; i++) {
+      var b = badges[i];
+      if (!b || typeof b !== "object") continue;
+      var sp = document.createElement("span");
+      sp.className = "badge " + toneCls(b.tone);
+      sp.textContent = String(b.label || "");
+      badgesEl.appendChild(sp);
+    }
+    header.appendChild(badgesEl);
+    root.appendChild(header);
+
+    var statsEl = document.createElement("div");
+    statsEl.className = "stats";
+    var stats = Array.isArray(card.stats) ? card.stats : [];
+    for (var sIdx = 0; sIdx < stats.length; sIdx++) {
+      var st = stats[sIdx];
+      if (!st || typeof st !== "object") continue;
+      var box = document.createElement("div");
+      box.className = "stat";
+      var lbl = document.createElement("div");
+      lbl.className = "stat-label";
+      lbl.textContent = String(st.label || "");
+      var val = document.createElement("div");
+      val.className = "stat-value " + (st.tone ? toneCls(st.tone) : "");
+      val.textContent = String(st.value || "");
+      box.appendChild(lbl);
+      box.appendChild(val);
+      if (st.hint) {
+        var hint = document.createElement("div");
+        hint.className = "stat-hint";
+        hint.textContent = String(st.hint);
+        box.appendChild(hint);
+      }
+      statsEl.appendChild(box);
+    }
+    root.appendChild(statsEl);
+
+    var bp = card.batchPrice && typeof card.batchPrice === "object" ? card.batchPrice : null;
+    var allRows = bp && Array.isArray(bp.rows) ? bp.rows : [];
+    if (allRows.length === 0) {
+      var empty = document.createElement("div");
+      empty.className = "empty-note";
+      empty.textContent = "No batch items loaded yet. Run poe2_price_batch to populate sortable dump-tab prices.";
+      root.appendChild(empty);
+    } else {
+      var toolbar = document.createElement("div");
+      toolbar.className = "toolbar";
+      var secTitle = document.createElement("div");
+      secTitle.className = "section-title";
+      secTitle.style.margin = "0";
+      secTitle.textContent = "Dump-Tab Price Table (Click Column Headers to Sort)";
+      toolbar.appendChild(secTitle);
+
+      var pills = document.createElement("div");
+      pills.className = "pill-group";
+      var allBtn = document.createElement("button");
+      allBtn.type = "button";
+      allBtn.className = "pill-btn" + (!state.highlightsOnly ? " active" : "");
+      allBtn.textContent = "All Items (" + allRows.length + ")";
+      allBtn.addEventListener("click", function () { state.highlightsOnly = false; render(); });
+      pills.appendChild(allBtn);
+
+      var hlRows = allRows.filter(function (r) { return Boolean(r && r.isHighlight); });
+      var hlBtn = document.createElement("button");
+      hlBtn.type = "button";
+      hlBtn.className = "pill-btn" + (state.highlightsOnly ? " active" : "");
+      var minDiv = bp && typeof bp.highlightMinDiv === "number" ? bp.highlightMinDiv : 1;
+      hlBtn.textContent = "Highlights >= " + minDiv + " div (" + hlRows.length + ")";
+      hlBtn.addEventListener("click", function () { state.highlightsOnly = true; render(); });
+      pills.appendChild(hlBtn);
+      toolbar.appendChild(pills);
+      root.appendChild(toolbar);
+
+      var visibleRows = sortRows(state.highlightsOnly ? hlRows : allRows);
+      var wrap = document.createElement("div");
+      wrap.className = "table-wrap";
+      var table = document.createElement("table");
+      table.className = "data-table";
+      var thead = document.createElement("thead");
+      var htr = document.createElement("tr");
+      var cols = [
+        { key: "name", label: "Item", sortable: true },
+        { key: "div", label: "Value (div)", sortable: true },
+        { key: "ex", label: "Value (ex)", sortable: true },
+        { key: "method", label: "Method", sortable: true },
+        { key: "confidence", label: "Confidence", sortable: true },
+        { key: "start", label: "Start Price", sortable: false },
+        { key: "trade", label: "Trade2", sortable: false }
+      ];
+      for (var c = 0; c < cols.length; c++) {
+        (function (col) {
+          var th = document.createElement("th");
+          if (col.sortable) {
+            th.className = "sortable";
+            var arrow = state.sortKey === col.key ? (state.sortDir === "asc" ? " ▲" : " ▼") : "";
+            th.textContent = col.label + arrow;
+            th.addEventListener("click", function () {
+              if (state.sortKey === col.key) {
+                state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
+              } else {
+                state.sortKey = col.key;
+                state.sortDir = col.key === "name" ? "asc" : "desc";
+              }
+              render();
+            });
+          } else {
+            th.textContent = col.label;
+          }
+          htr.appendChild(th);
+        })(cols[c]);
+      }
+      thead.appendChild(htr);
+      table.appendChild(thead);
+
+      var tbody = document.createElement("tbody");
+      for (var rIdx = 0; rIdx < visibleRows.length; rIdx++) {
+        var r = visibleRows[rIdx];
+        if (!r || typeof r !== "object") continue;
+        var tr = document.createElement("tr");
+        if (r.isHighlight) tr.className = "highlight-row";
+
+        var tdItem = document.createElement("td");
+        var iTitle = document.createElement("div");
+        iTitle.className = "item-title";
+        iTitle.textContent = String(r.name || r.baseType || "Item");
+        if (r.isHighlight) {
+          var hBadge = document.createElement("span");
+          hBadge.className = "badge tone-gold";
+          hBadge.style.marginLeft = "6px";
+          hBadge.textContent = "HIGHLIGHT";
+          iTitle.appendChild(hBadge);
+        }
+        var iSub = document.createElement("div");
+        iSub.className = "item-sub";
+        iSub.textContent = String(r.baseType || "") + (r.rarity ? " · " + String(r.rarity) : "");
+        tdItem.appendChild(iTitle);
+        tdItem.appendChild(iSub);
+        tr.appendChild(tdItem);
+
+        var tdDiv = document.createElement("td");
+        tdDiv.textContent = fmtRange(r.estimatedMinDiv, r.estimatedMaxDiv, "div", 2);
+        tr.appendChild(tdDiv);
+
+        var tdEx = document.createElement("td");
+        tdEx.textContent = fmtRange(r.estimatedMinEx, r.estimatedMaxEx, "ex", 0);
+        tr.appendChild(tdEx);
+
+        var tdMethod = document.createElement("td");
+        var mBadge = document.createElement("span");
+        var isLive = r.pricingMethod === "live_comps";
+        mBadge.className = "badge " + (isLive ? "tone-positive" : "tone-warning");
+        mBadge.textContent = isLive ? "live_comps" : "heuristic_fallback";
+        tdMethod.appendChild(mBadge);
+        tr.appendChild(tdMethod);
+
+        var tdConf = document.createElement("td");
+        tdConf.textContent = String(r.confidence || "low");
+        tr.appendChild(tdConf);
+
+        var tdStart = document.createElement("td");
+        tdStart.textContent = String(r.recommendedStartPrice || "n/a");
+        tr.appendChild(tdStart);
+
+        var tdLink = document.createElement("td");
+        var safeUrl = isSafeHttps(r.compUrl || r.compSearchUrl || r.tradeSearchUrl);
+        if (safeUrl) {
+          var a = document.createElement("a");
+          a.className = "link-inline";
+          a.href = safeUrl;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          a.textContent = "Trade2 Comps";
+          tdLink.appendChild(a);
+        } else {
+          var dash = document.createElement("span");
+          dash.className = "item-sub";
+          dash.textContent = "—";
+          tdLink.appendChild(dash);
+        }
+        tr.appendChild(tdLink);
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+      wrap.appendChild(table);
+      root.appendChild(wrap);
+    }
+
+    var warnings = Array.isArray(card.warnings) ? card.warnings : [];
+    if (warnings.length > 0) {
+      var wBox = document.createElement("div");
+      wBox.className = "warnings";
+      var ul = document.createElement("ul");
+      for (var w = 0; w < warnings.length; w++) {
+        var wLi = document.createElement("li");
+        wLi.textContent = String(warnings[w]);
+        ul.appendChild(wLi);
+      }
+      wBox.appendChild(ul);
+      root.appendChild(wBox);
+    }
+
+    var actions = Array.isArray(card.actions) ? card.actions : [];
+    if (actions.length > 0) {
+      var aRow = document.createElement("div");
+      aRow.className = "actions";
+      for (var aIdx = 0; aIdx < actions.length; aIdx++) {
+        var act = actions[aIdx];
+        if (!act || typeof act !== "object") continue;
+        if (act.kind === "url") {
+          var safeActUrl = isSafeHttps(act.value);
+          if (!safeActUrl) continue;
+          var link = document.createElement("a");
+          link.className = "btn";
+          link.href = safeActUrl;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = String(act.label || "Open Link");
+          aRow.appendChild(link);
+        } else if (act.kind === "copy") {
+          var cBtn = document.createElement("button");
+          cBtn.type = "button";
+          cBtn.className = "btn";
+          cBtn.setAttribute("data-copy", String(act.value || ""));
+          cBtn.textContent = String(act.label || "Copy");
+          aRow.appendChild(cBtn);
+        }
+      }
+      if (aRow.childNodes.length > 0) root.appendChild(aRow);
+    }
+
+    wireCopyButtons(root);
+  }
+
+  function normalizeIncoming(msg) {
+    if (!msg || typeof msg !== "object" || msg.method !== "ui/notifications/tool-result") return null;
+    var p = msg.params && typeof msg.params === "object" ? msg.params : null;
+    if (!p) return null;
+    var sc = p.structuredContent && typeof p.structuredContent === "object" ? p.structuredContent : null;
+    var candidate = (sc && (sc.ui_card || sc.uiCard)) || p.uiCard || p.card || sc || null;
+    if (!candidate || typeof candidate !== "object") return null;
+    if (candidate.schemaVersion === "1.0" && candidate.kind === "batch_price") return candidate;
+    if (Array.isArray(candidate.items)) {
+      var minDiv = typeof candidate.highlight_min_div === "number" ? candidate.highlight_min_div : 1;
+      var rows = candidate.items.map(function (r, idx) {
+        return {
+          index: typeof r.index === "number" ? r.index : idx,
+          name: String(r.name || r.baseType || "Item"),
+          baseType: String(r.baseType || ""),
+          rarity: String(r.rarity || "Rare"),
+          pricingMethod: r.pricingMethod === "live_comps" ? "live_comps" : "heuristic_fallback",
+          confidence: String(r.confidence || "low"),
+          tierBand: String(r.tierBand || "average"),
+          estimatedMinEx: typeof r.estimatedMinEx === "number" ? r.estimatedMinEx : null,
+          estimatedMaxEx: typeof r.estimatedMaxEx === "number" ? r.estimatedMaxEx : null,
+          estimatedMinDiv: typeof r.estimatedMinDiv === "number" ? r.estimatedMinDiv : null,
+          estimatedMaxDiv: typeof r.estimatedMaxDiv === "number" ? r.estimatedMaxDiv : null,
+          recommendedStartPrice: String(r.recommendedStartPrice || "n/a"),
+          compUrl: isSafeHttps(r.compSearchUrl) || isSafeHttps(r.tradeSearchUrl),
+          isHighlight: typeof r.estimatedMaxDiv === "number" && r.estimatedMaxDiv >= minDiv
+        };
+      });
+      return {
+        schemaVersion: "1.0",
+        kind: "batch_price",
+        title: "Dump-Tab Batch Price Table (" + String(candidate.league || "Standard") + ")",
+        subtitle: rows.length + " items evaluated",
+        badges: [{ label: "Dump-Tab Pricer", tone: "gold" }],
+        stats: [{ label: "Items Priced", value: String(rows.length), tone: "info" }],
+        warnings: Array.isArray(candidate.warnings) ? candidate.warnings : [],
+        batchPrice: { league: String(candidate.league || "Standard"), highlightMinDiv: minDiv, rows: rows }
+      };
+    }
+    return null;
+  }
+
+  window.addEventListener("message", function (event) {
+    var data = event && event.data;
+    if (typeof data === "string") {
+      try { data = JSON.parse(data); } catch (_) { return; }
+    }
+    var nextCard = normalizeIncoming(data);
+    if (nextCard) {
+      state.card = nextCard;
+      render();
+    }
+  });
+
+  render();
+})();
+`;
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(initialCard.title || "ExileMcp Batch Price Table")}</title>
+<style>${SHARED_APP_CSS}</style>
+</head>
+<body>
+<main class="card" data-card-kind="batch_price">
+  <div id="card-root">${bodyHtml}</div>
+  <div class="footer">
+    <span>ExileMcp MCP App</span>
+    <span>PoE2 1.0 · Dump-Tab Batch Pricer</span>
+  </div>
+</main>
+<script>${script}</script>
+</body>
+</html>`;
+}
+
+function percentileFillClass(pctVal: number): string {
+  if (pctVal >= 75) return "fill-positive";
+  if (pctVal >= 50) return "fill-info";
+  if (pctVal >= 25) return "fill-warning";
+  return "fill-critical";
+}
+
+function renderPeerDiffSectionsHtml(data: PeerDiffCardData | undefined): string {
+  if (!data) {
+    return `<div class="empty-note">No peer comparison loaded yet. Run <code>poe2_meta_snapshot</code> with <code>action: "compare"</code> to inspect stat percentiles, unique gaps, anoints/runes/jewels, and passive heatmap gaps.</div>`;
+  }
+
+  const pctBarsHtml =
+    data.statPercentiles.length > 0
+      ? `<div class="bar-list">${data.statPercentiles
+          .map((s) => {
+            const width = Math.max(0, Math.min(100, Math.round(s.percentile)));
+            const deltaStr = `${s.delta >= 0 ? "+" : ""}${formatCompact(s.delta)}`;
+            return `<div class="bar-row">
+  <div class="bar-head">
+    <span><strong>${escapeHtml(s.label)}</strong> <span class="item-sub">(${escapeHtml(formatCompact(s.value))} vs median ${escapeHtml(formatCompact(s.peerMedian))}, ${escapeHtml(deltaStr)})</span></span>
+    <span class="badge ${s.percentile >= 75 ? "tone-positive" : s.percentile >= 50 ? "tone-info" : s.percentile >= 25 ? "tone-warning" : "tone-critical"}">P${width}</span>
+  </div>
+  <div class="bar-track"><div class="bar-fill ${percentileFillClass(width)}" style="width:${width}%"></div></div>
+</div>`;
+          })
+          .join("")}</div>`
+      : `<div class="empty-note">No comparable numeric stat percentiles found.</div>`;
+
+  const uniqueGapsHtml =
+    data.uniqueGaps.length > 0
+      ? `<div class="bar-list">${data.uniqueGaps
+          .map((u) => {
+            const width = Math.max(0, Math.min(100, Math.round(u.adoptionPct)));
+            return `<div class="bar-row">
+  <div class="bar-head">
+    <span><strong>${escapeHtml(u.name)}</strong>${u.slot ? ` <span class="item-sub">(${escapeHtml(u.slot)})</span>` : ""}</span>
+    <span class="badge tone-gold">${escapeHtml(formatNum(u.adoptionPct, 1))}% (${u.count} peers)</span>
+  </div>
+  <div class="bar-track"><div class="bar-fill fill-gold" style="width:${width}%"></div></div>
+</div>`;
+          })
+          .join("")}</div>`
+      : `<div class="empty-note">No high-adoption unique item gaps detected.</div>`;
+
+  const anointsList =
+    data.topAnoints.length > 0
+      ? `<ul class="compact-list">${data.topAnoints
+          .map(
+            (a) => `<li class="compact-item"><span>${escapeHtml(a.name)}</span><span class="badge tone-gold">${escapeHtml(formatNum(a.adoptionPct, 1))}%</span></li>`,
+          )
+          .join("")}</ul>`
+      : `<div class="item-sub">No peer anoint data</div>`;
+
+  const runesList =
+    data.runeConsensus.length > 0
+      ? `<ul class="compact-list">${data.runeConsensus
+          .slice(0, 6)
+          .map((slot) => {
+            const top = slot.topRunes
+              .slice(0, 2)
+              .map((r) => `${r.name} (${formatNum(r.adoptionPct, 0)}%)`)
+              .join(", ");
+            return `<li class="compact-item"><span><strong>${escapeHtml(slot.slot)}</strong>: ${escapeHtml(top)}</span></li>`;
+          })
+          .join("")}</ul>`
+      : `<div class="item-sub">No peer rune / soul core consensus</div>`;
+
+  const jewelsList =
+    data.topJewels.length > 0
+      ? `<ul class="compact-list">${data.topJewels
+          .slice(0, 6)
+          .map(
+            (j) => `<li class="compact-item"><span>${escapeHtml(j.name)}${j.rarity ? ` (${escapeHtml(j.rarity)})` : ""}</span><span class="badge tone-info">${escapeHtml(formatNum(j.adoptionPct, 1))}%</span></li>`,
+          )
+          .join("")}</ul>`
+      : `<div class="item-sub">No peer jewel consensus</div>`;
+
+  const skippedHtml =
+    data.highAdoptionSkipped.length > 0
+      ? `<ul class="compact-list">${data.highAdoptionSkipped
+          .map(
+            (n) => `<li class="compact-item"><span>${escapeHtml(n.name)}${n.kind ? ` <span class="item-sub">(${escapeHtml(n.kind)})</span>` : ""}</span><span class="badge tone-warning">${escapeHtml(formatNum(n.adoptionPct, 1))}%</span></li>`,
+          )
+          .join("")}</ul>`
+      : `<div class="item-sub">None skipped above 30% peer adoption</div>`;
+
+  const spentHtml =
+    data.lowAdoptionSpent.length > 0
+      ? `<ul class="compact-list">${data.lowAdoptionSpent
+          .map(
+            (n) => `<li class="compact-item"><span>${escapeHtml(n.name)}${n.kind ? ` <span class="item-sub">(${escapeHtml(n.kind)})</span>` : ""}</span><span class="badge tone-info">${escapeHtml(formatNum(n.adoptionPct, 1))}%</span></li>`,
+          )
+          .join("")}</ul>`
+      : `<div class="item-sub">No off-meta passive nodes below 15% peer adoption</div>`;
+
+  return `<div class="toolbar">
+  <div class="pill-group">
+    <button type="button" class="pill-btn active" data-tab="all">All Sections</button>
+    <button type="button" class="pill-btn" data-tab="percentiles">Stat Percentiles</button>
+    <button type="button" class="pill-btn" data-tab="uniques">Unique Gaps</button>
+    <button type="button" class="pill-btn" data-tab="gear">Anoints / Runes / Jewels</button>
+    <button type="button" class="pill-btn" data-tab="passives">Passive Heatmap</button>
+  </div>
+</div>
+<section data-section="percentiles">
+  <div class="section-title">Stat Percentile Bars (PoB2 vs poe.ninja Peers)</div>
+  ${pctBarsHtml}
+</section>
+<section data-section="uniques">
+  <div class="section-title">Unique Adoption Gaps</div>
+  ${uniqueGapsHtml}
+</section>
+<section data-section="gear">
+  <div class="section-title">Top Peer Anoints, Runes &amp; Jewels</div>
+  <div class="split-grid">
+    <div class="panel">
+      <h3 class="panel-title">Amulet Anoints${data.mineAnoint ? ` (Yours: ${escapeHtml(data.mineAnoint)})` : ""}</h3>
+      ${anointsList}
+    </div>
+    <div class="panel">
+      <h3 class="panel-title">Socketed Runes &amp; Soul Cores</h3>
+      ${runesList}
+    </div>
+    <div class="panel">
+      <h3 class="panel-title">Top Peer Jewels</h3>
+      ${jewelsList}
+    </div>
+  </div>
+</section>
+<section data-section="passives">
+  <div class="section-title">Passive Tree Heatmap Gaps (${data.sampledPassivePeers} peers sampled)</div>
+  <div class="split-grid">
+    <div class="panel">
+      <h3 class="panel-title">High-Adoption Skipped</h3>
+      ${skippedHtml}
+    </div>
+    <div class="panel">
+      <h3 class="panel-title">Low-Adoption Spent</h3>
+      ${spentHtml}
+    </div>
+  </div>
+</section>`;
+}
+
+export function renderPeerDiffCardAppHtml(card?: ExileMcpUiCard): string {
+  const initialCard: ExileMcpUiCard = card ?? {
+    schemaVersion: "1.0",
+    kind: "peer_diff",
+    title: "ExileMcp Peer Diff",
+    subtitle: "Waiting for poe2_meta_snapshot compare tool result…",
+    badges: [{ label: "poe.ninja Peer Diff", tone: "gold" }],
+    stats: [
+      { label: "Peers Sampled", value: "—", tone: "info" },
+      { label: "Avg Stat Percentile", value: "—", tone: "gold" },
+      { label: "Unique Adoption Gaps", value: "—", tone: "gold" },
+      { label: "Passive Heatmap Gaps", value: "—", tone: "info" },
+    ],
+    resourceUri: "exile-mcp://ui/peer-diff-card",
+  };
+
+  const bodyHtml = `${renderCardHeaderAndStatsHtml(initialCard)}${renderPeerDiffSectionsHtml(initialCard.peerDiff)}${renderWarningsAndActionsHtml(initialCard)}`;
+  const initialDataJson = safeJsonForScript(initialCard);
+
+  const script = `
+(function () {
+  var state = {
+    card: ${initialDataJson},
+    activeTab: "all"
+  };
+
+  function toneCls(tone) {
+    if (tone === "gold" || tone === "positive" || tone === "warning" || tone === "critical") return "tone-" + tone;
+    return "tone-info";
+  }
+
+  function pctFill(p) {
+    if (p >= 75) return "fill-positive";
+    if (p >= 50) return "fill-info";
+    if (p >= 25) return "fill-warning";
+    return "fill-critical";
+  }
+
+  function pctTone(p) {
+    if (p >= 75) return "tone-positive";
+    if (p >= 50) return "tone-info";
+    if (p >= 25) return "tone-warning";
+    return "tone-critical";
+  }
+
+  function fmtCompact(n) {
+    if (typeof n !== "number" || !isFinite(n)) return "n/a";
+    var abs = Math.abs(n);
+    if (abs >= 1000000) return (n / 1000000).toFixed(2) + "M";
+    if (abs >= 10000) return (n / 1000).toFixed(1) + "k";
+    return Math.round(n).toLocaleString("en-US");
+  }
+
+  function mkSection(name, titleText) {
+    var sec = document.createElement("section");
+    sec.setAttribute("data-section", name);
+    if (state.activeTab !== "all" && state.activeTab !== name) {
+      sec.className = "hidden-panel";
+    }
+    var h = document.createElement("div");
+    h.className = "section-title";
+    h.textContent = titleText;
+    sec.appendChild(h);
+    return sec;
+  }
+
+  function mkBarRow(label, subText, badgeText, badgeTone, pctVal, fillCls) {
+    var row = document.createElement("div");
+    row.className = "bar-row";
+    var head = document.createElement("div");
+    head.className = "bar-head";
+    var left = document.createElement("span");
+    var strong = document.createElement("strong");
+    strong.textContent = label;
+    left.appendChild(strong);
+    if (subText) {
+      var sub = document.createElement("span");
+      sub.className = "item-sub";
+      sub.textContent = " " + subText;
+      left.appendChild(sub);
+    }
+    var bdg = document.createElement("span");
+    bdg.className = "badge " + badgeTone;
+    bdg.textContent = badgeText;
+    head.appendChild(left);
+    head.appendChild(bdg);
+    row.appendChild(head);
+
+    var track = document.createElement("div");
+    track.className = "bar-track";
+    var fill = document.createElement("div");
+    fill.className = "bar-fill " + fillCls;
+    fill.style.width = Math.max(0, Math.min(100, Math.round(pctVal))) + "%";
+    track.appendChild(fill);
+    row.appendChild(track);
+    return row;
+  }
+
+  function render() {
+    var root = document.getElementById("card-root");
+    var card = state.card;
+    if (!root || !card || typeof card !== "object") return;
+    while (root.firstChild) root.removeChild(root.firstChild);
+
+    var header = document.createElement("div");
+    header.className = "header";
+    var tWrap = document.createElement("div");
+    var h1 = document.createElement("h1");
+    h1.className = "title";
+    h1.textContent = String(card.title || "ExileMcp Peer Diff");
+    tWrap.appendChild(h1);
+    if (card.subtitle) {
+      var sub = document.createElement("p");
+      sub.className = "subtitle";
+      sub.textContent = String(card.subtitle);
+      tWrap.appendChild(sub);
+    }
+    header.appendChild(tWrap);
+
+    var badgesEl = document.createElement("div");
+    badgesEl.className = "badges";
+    var badges = Array.isArray(card.badges) ? card.badges : [];
+    for (var i = 0; i < badges.length; i++) {
+      var b = badges[i];
+      if (!b || typeof b !== "object") continue;
+      var sp = document.createElement("span");
+      sp.className = "badge " + toneCls(b.tone);
+      sp.textContent = String(b.label || "");
+      badgesEl.appendChild(sp);
+    }
+    header.appendChild(badgesEl);
+    root.appendChild(header);
+
+    var statsEl = document.createElement("div");
+    statsEl.className = "stats";
+    var stats = Array.isArray(card.stats) ? card.stats : [];
+    for (var sIdx = 0; sIdx < stats.length; sIdx++) {
+      var st = stats[sIdx];
+      if (!st || typeof st !== "object") continue;
+      var box = document.createElement("div");
+      box.className = "stat";
+      var lbl = document.createElement("div");
+      lbl.className = "stat-label";
+      lbl.textContent = String(st.label || "");
+      var val = document.createElement("div");
+      val.className = "stat-value " + (st.tone ? toneCls(st.tone) : "");
+      val.textContent = String(st.value || "");
+      box.appendChild(lbl);
+      box.appendChild(val);
+      if (st.hint) {
+        var hint = document.createElement("div");
+        hint.className = "stat-hint";
+        hint.textContent = String(st.hint);
+        box.appendChild(hint);
+      }
+      statsEl.appendChild(box);
+    }
+    root.appendChild(statsEl);
+
+    var pd = card.peerDiff && typeof card.peerDiff === "object" ? card.peerDiff : null;
+    if (!pd) {
+      var empty = document.createElement("div");
+      empty.className = "empty-note";
+      empty.textContent = "No peer comparison loaded yet. Run poe2_meta_snapshot with action: compare.";
+      root.appendChild(empty);
+      return;
+    }
+
+    var toolbar = document.createElement("div");
+    toolbar.className = "toolbar";
+    var pills = document.createElement("div");
+    pills.className = "pill-group";
+    var tabs = [
+      { id: "all", label: "All Sections" },
+      { id: "percentiles", label: "Stat Percentiles" },
+      { id: "uniques", label: "Unique Gaps" },
+      { id: "gear", label: "Anoints / Runes / Jewels" },
+      { id: "passives", label: "Passive Heatmap" }
+    ];
+    for (var t = 0; t < tabs.length; t++) {
+      (function (tab) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "pill-btn" + (state.activeTab === tab.id ? " active" : "");
+        btn.textContent = tab.label;
+        btn.addEventListener("click", function () { state.activeTab = tab.id; render(); });
+        pills.appendChild(btn);
+      })(tabs[t]);
+    }
+    toolbar.appendChild(pills);
+    root.appendChild(toolbar);
+
+    var secPct = mkSection("percentiles", "Stat Percentile Bars (PoB2 vs poe.ninja Peers)");
+    var pctList = Array.isArray(pd.statPercentiles) ? pd.statPercentiles : [];
+    if (pctList.length > 0) {
+      var bList = document.createElement("div");
+      bList.className = "bar-list";
+      for (var pIdx = 0; pIdx < pctList.length; pIdx++) {
+        var spItem = pctList[pIdx];
+        var pVal = Math.max(0, Math.min(100, Math.round(spItem.percentile || 0)));
+        var dPrefix = (spItem.delta || 0) >= 0 ? "+" : "";
+        var subT = "(" + fmtCompact(spItem.value) + " vs median " + fmtCompact(spItem.peerMedian) + ", " + dPrefix + fmtCompact(spItem.delta) + ")";
+        bList.appendChild(mkBarRow(String(spItem.label || spItem.stat || "Stat"), subT, "P" + pVal, pctTone(pVal), pVal, pctFill(pVal)));
+      }
+      secPct.appendChild(bList);
+    } else {
+      var ePct = document.createElement("div");
+      ePct.className = "empty-note";
+      ePct.textContent = "No comparable numeric stat percentiles found.";
+      secPct.appendChild(ePct);
+    }
+    root.appendChild(secPct);
+
+    var secUniq = mkSection("uniques", "Unique Adoption Gaps");
+    var uniqs = Array.isArray(pd.uniqueGaps) ? pd.uniqueGaps : [];
+    if (uniqs.length > 0) {
+      var uList = document.createElement("div");
+      uList.className = "bar-list";
+      for (var uIdx = 0; uIdx < uniqs.length; uIdx++) {
+        var u = uniqs[uIdx];
+        var ap = Number(u.adoptionPct || 0);
+        uList.appendChild(mkBarRow(String(u.name || "Unique"), u.slot ? "(" + String(u.slot) + ")" : "", ap.toFixed(1) + "% (" + String(u.count || 0) + " peers)", "tone-gold", ap, "fill-gold"));
+      }
+      secUniq.appendChild(uList);
+    } else {
+      var eUniq = document.createElement("div");
+      eUniq.className = "empty-note";
+      eUniq.textContent = "No high-adoption unique item gaps detected.";
+      secUniq.appendChild(eUniq);
+    }
+    root.appendChild(secUniq);
+
+    var secGear = mkSection("gear", "Top Peer Anoints, Runes & Jewels");
+    var gearGrid = document.createElement("div");
+    gearGrid.className = "split-grid";
+
+    var anointPanel = document.createElement("div");
+    anointPanel.className = "panel";
+    var aTitle = document.createElement("h3");
+    aTitle.className = "panel-title";
+    aTitle.textContent = "Amulet Anoints" + (pd.mineAnoint ? " (Yours: " + String(pd.mineAnoint) + ")" : "");
+    anointPanel.appendChild(aTitle);
+    var anoints = Array.isArray(pd.topAnoints) ? pd.topAnoints : [];
+    if (anoints.length > 0) {
+      var aUl = document.createElement("ul");
+      aUl.className = "compact-list";
+      for (var aI = 0; aI < anoints.length; aI++) {
+        var aLi = document.createElement("li");
+        aLi.className = "compact-item";
+        var aName = document.createElement("span");
+        aName.textContent = String(anoints[aI].name || "");
+        var aPct = document.createElement("span");
+        aPct.className = "badge tone-gold";
+        aPct.textContent = Number(anoints[aI].adoptionPct || 0).toFixed(1) + "%";
+        aLi.appendChild(aName);
+        aLi.appendChild(aPct);
+        aUl.appendChild(aLi);
+      }
+      anointPanel.appendChild(aUl);
+    } else {
+      var aNone = document.createElement("div");
+      aNone.className = "item-sub";
+      aNone.textContent = "No peer anoint data";
+      anointPanel.appendChild(aNone);
+    }
+    gearGrid.appendChild(anointPanel);
+
+    var runePanel = document.createElement("div");
+    runePanel.className = "panel";
+    var rTitle = document.createElement("h3");
+    rTitle.className = "panel-title";
+    rTitle.textContent = "Socketed Runes & Soul Cores";
+    runePanel.appendChild(rTitle);
+    var runes = Array.isArray(pd.runeConsensus) ? pd.runeConsensus : [];
+    if (runes.length > 0) {
+      var rUl = document.createElement("ul");
+      rUl.className = "compact-list";
+      for (var rI = 0; rI < Math.min(6, runes.length); rI++) {
+        var rs = runes[rI];
+        var rLi = document.createElement("li");
+        rLi.className = "compact-item";
+        var topStr = (Array.isArray(rs.topRunes) ? rs.topRunes.slice(0, 2) : []).map(function (x) {
+          return String(x.name || "") + " (" + Math.round(Number(x.adoptionPct || 0)) + "%)";
+        }).join(", ");
+        var rSpan = document.createElement("span");
+        var rSlot = document.createElement("strong");
+        rSlot.textContent = String(rs.slot || "") + ": ";
+        rSpan.appendChild(rSlot);
+        rSpan.appendChild(document.createTextNode(topStr));
+        rLi.appendChild(rSpan);
+        rUl.appendChild(rLi);
+      }
+      runePanel.appendChild(rUl);
+    } else {
+      var rNone = document.createElement("div");
+      rNone.className = "item-sub";
+      rNone.textContent = "No peer rune / soul core consensus";
+      runePanel.appendChild(rNone);
+    }
+    gearGrid.appendChild(runePanel);
+
+    var jewelPanel = document.createElement("div");
+    jewelPanel.className = "panel";
+    var jTitle = document.createElement("h3");
+    jTitle.className = "panel-title";
+    jTitle.textContent = "Top Peer Jewels";
+    jewelPanel.appendChild(jTitle);
+    var jewels = Array.isArray(pd.topJewels) ? pd.topJewels : [];
+    if (jewels.length > 0) {
+      var jUl = document.createElement("ul");
+      jUl.className = "compact-list";
+      for (var jI = 0; jI < Math.min(6, jewels.length); jI++) {
+        var jw = jewels[jI];
+        var jLi = document.createElement("li");
+        jLi.className = "compact-item";
+        var jName = document.createElement("span");
+        jName.textContent = String(jw.name || "") + (jw.rarity ? " (" + String(jw.rarity) + ")" : "");
+        var jPct = document.createElement("span");
+        jPct.className = "badge tone-info";
+        jPct.textContent = Number(jw.adoptionPct || 0).toFixed(1) + "%";
+        jLi.appendChild(jName);
+        jLi.appendChild(jPct);
+        jUl.appendChild(jLi);
+      }
+      jewelPanel.appendChild(jUl);
+    } else {
+      var jNone = document.createElement("div");
+      jNone.className = "item-sub";
+      jNone.textContent = "No peer jewel consensus";
+      jewelPanel.appendChild(jNone);
+    }
+    gearGrid.appendChild(jewelPanel);
+    secGear.appendChild(gearGrid);
+    root.appendChild(secGear);
+
+    var secPass = mkSection("passives", "Passive Tree Heatmap Gaps (" + String(pd.sampledPassivePeers || 0) + " peers sampled)");
+    var pGrid = document.createElement("div");
+    pGrid.className = "split-grid";
+
+    function mkPassivePanel(title, items, badgeTone, emptyMsg) {
+      var panel = document.createElement("div");
+      panel.className = "panel";
+      var h3 = document.createElement("h3");
+      h3.className = "panel-title";
+      h3.textContent = title;
+      panel.appendChild(h3);
+      if (items.length > 0) {
+        var ul = document.createElement("ul");
+        ul.className = "compact-list";
+        for (var idx = 0; idx < items.length; idx++) {
+          var it = items[idx];
+          var li = document.createElement("li");
+          li.className = "compact-item";
+          var left = document.createElement("span");
+          left.textContent = String(it.name || "") + (it.kind ? " (" + String(it.kind) + ")" : "");
+          var right = document.createElement("span");
+          right.className = "badge " + badgeTone;
+          right.textContent = Number(it.adoptionPct || 0).toFixed(1) + "%";
+          li.appendChild(left);
+          li.appendChild(right);
+          ul.appendChild(li);
+        }
+        panel.appendChild(ul);
+      } else {
+        var emp = document.createElement("div");
+        emp.className = "item-sub";
+        emp.textContent = emptyMsg;
+        panel.appendChild(emp);
+      }
+      return panel;
+    }
+
+    pGrid.appendChild(mkPassivePanel("High-Adoption Skipped", Array.isArray(pd.highAdoptionSkipped) ? pd.highAdoptionSkipped : [], "tone-warning", "None skipped above 30% peer adoption"));
+    pGrid.appendChild(mkPassivePanel("Low-Adoption Spent", Array.isArray(pd.lowAdoptionSpent) ? pd.lowAdoptionSpent : [], "tone-info", "No off-meta passive nodes below 15% peer adoption"));
+    secPass.appendChild(pGrid);
+    root.appendChild(secPass);
+
+    var warnings = Array.isArray(card.warnings) ? card.warnings : [];
+    if (warnings.length > 0) {
+      var wBox = document.createElement("div");
+      wBox.className = "warnings";
+      var wUl = document.createElement("ul");
+      for (var wI = 0; wI < warnings.length; wI++) {
+        var wLi = document.createElement("li");
+        wLi.textContent = String(warnings[wI]);
+        wUl.appendChild(wLi);
+      }
+      wBox.appendChild(wUl);
+      root.appendChild(wBox);
+    }
+  }
+
+  function extractCard(msg) {
+    if (!msg || typeof msg !== "object" || msg.method !== "ui/notifications/tool-result") return null;
+    var p = msg.params && typeof msg.params === "object" ? msg.params : null;
+    if (!p) return null;
+    var sc = p.structuredContent && typeof p.structuredContent === "object" ? p.structuredContent : null;
+    var candidate = (sc && (sc.ui_card || sc.uiCard)) || p.uiCard || p.card || null;
+    if (candidate && candidate.schemaVersion === "1.0" && candidate.kind === "peer_diff") return candidate;
+    return null;
+  }
+
+  window.addEventListener("message", function (event) {
+    var data = event && event.data;
+    if (typeof data === "string") {
+      try { data = JSON.parse(data); } catch (_) { return; }
+    }
+    var nextCard = extractCard(data);
+    if (nextCard) {
+      state.card = nextCard;
+      render();
+    }
+  });
+
+  render();
+})();
+`;
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(initialCard.title || "ExileMcp Peer Diff")}</title>
+<style>${SHARED_APP_CSS}</style>
+</head>
+<body>
+<main class="card" data-card-kind="peer_diff">
+  <div id="card-root">${bodyHtml}</div>
+  <div class="footer">
+    <span>ExileMcp MCP App</span>
+    <span>PoE2 1.0 · poe.ninja Peer Diff</span>
+  </div>
+</main>
+<script>${script}</script>
+</body>
+</html>`;
+}
+
+function renderFilterDiffSectionsHtml(data: FilterDiffCardData | undefined): string {
+  if (!data) {
+    return `<div class="empty-note">No loot filter audit loaded yet. Run <code>poe2_filter_audit</code> to check hidden valuables, juiced-map clutter, and generate a copyable <code>.filter</code> override patch.</div>`;
+  }
+
+  const hiddenTableHtml =
+    data.hiddenValuables.length > 0
+      ? `<div class="table-wrap">
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Hidden Valuable</th>
+        <th>Category</th>
+        <th>Rule Line</th>
+        <th>Why It Matters</th>
+      </tr>
+    </thead>
+    <tbody>
+${data.hiddenValuables
+  .map(
+    (h) => `<tr class="alert-row">
+  <td class="item-title">${escapeHtml(h.item)}</td>
+  <td><span class="badge tone-critical">${escapeHtml(h.category)}</span></td>
+  <td>${h.matchedRuleLine !== null ? `Line ${escapeHtml(String(h.matchedRuleLine))}` : "—"}</td>
+  <td>${escapeHtml(h.reason)}</td>
+</tr>`,
+  )
+  .join("\n")}
+    </tbody>
+  </table>
+</div>`
+      : `<div class="empty-note" style="color: var(--positive); border-color: rgba(74, 222, 128, 0.35);">Zero high-value items are hidden by this filter.</div>`;
+
+  const clutterHtml =
+    data.clutterWarnings.length > 0
+      ? `<div class="table-wrap">
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Clutter Item</th>
+        <th>Rule Line</th>
+        <th>Suggested Tightening</th>
+      </tr>
+    </thead>
+    <tbody>
+${data.clutterWarnings
+  .map(
+    (c) => `<tr>
+  <td class="item-title">${escapeHtml(c.item)}</td>
+  <td>${c.matchedRuleLine !== null ? `Line ${escapeHtml(String(c.matchedRuleLine))}` : "Fallback"}</td>
+  <td>${escapeHtml(c.suggestion)}</td>
+</tr>`,
+  )
+  .join("\n")}
+    </tbody>
+  </table>
+</div>`
+      : `<div class="empty-note">No juiced-map clutter warnings for ${escapeHtml(data.strictness)} strictness.</div>`;
+
+  const patchHtml = data.suggestedPatch
+    ? `<div class="patch-box">
+  <div class="patch-head">
+    <span>Recommended .filter Override Patch (Paste at Top of Filter)</span>
+    <button type="button" class="btn" data-copy="${escapeHtml(data.suggestedPatch)}">Copy .filter Patch</button>
+  </div>
+  <pre class="code-patch">${escapeHtml(data.suggestedPatch)}</pre>
+</div>`
+    : `<div class="empty-note">No .filter override patch needed.</div>`;
+
+  return `<div class="section-title">Hidden Valuables Alert Table</div>
+${hiddenTableHtml}
+<div class="section-title">Juiced-Map Clutter Warnings</div>
+${clutterHtml}
+<div class="section-title">.filter Override Patch</div>
+${patchHtml}`;
+}
+
+export function renderFilterDiffCardAppHtml(card?: ExileMcpUiCard): string {
+  const initialCard: ExileMcpUiCard = card ?? {
+    schemaVersion: "1.0",
+    kind: "filter_diff",
+    title: "ExileMcp Loot Filter Audit",
+    subtitle: "Waiting for poe2_filter_audit tool result…",
+    badges: [{ label: "Filter Audit", tone: "gold" }],
+    stats: [
+      { label: "Audit Verdict", value: "—", tone: "info" },
+      { label: "Hidden Valuables", value: "—", tone: "critical" },
+      { label: "Clutter Warnings", value: "—", tone: "warning" },
+      { label: "Filter Blocks", value: "—", tone: "info" },
+    ],
+    resourceUri: "exile-mcp://ui/filter-diff-card",
+  };
+
+  const bodyHtml = `${renderCardHeaderAndStatsHtml(initialCard)}${renderFilterDiffSectionsHtml(initialCard.filterDiff)}`;
+  const initialDataJson = safeJsonForScript(initialCard);
+
+  const script = `
+(function () {
+  var state = {
+    card: ${initialDataJson}
+  };
+
+  function toneCls(tone) {
+    if (tone === "gold" || tone === "positive" || tone === "warning" || tone === "critical") return "tone-" + tone;
+    return "tone-info";
+  }
+
+  function wireCopyButtons(root) {
+    var btns = root.querySelectorAll("button[data-copy]");
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].addEventListener("click", function (ev) {
+        var btn = ev.currentTarget;
+        var val = btn.getAttribute("data-copy") || "";
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(val).then(function () {
+            var prev = btn.textContent;
+            btn.textContent = "Copied";
+            setTimeout(function () { btn.textContent = prev; }, 1200);
+          }).catch(function () {});
+        }
+      });
+    }
+  }
+
+  function render() {
+    var root = document.getElementById("card-root");
+    var card = state.card;
+    if (!root || !card || typeof card !== "object") return;
+    while (root.firstChild) root.removeChild(root.firstChild);
+
+    var header = document.createElement("div");
+    header.className = "header";
+    var tWrap = document.createElement("div");
+    var h1 = document.createElement("h1");
+    h1.className = "title";
+    h1.textContent = String(card.title || "ExileMcp Loot Filter Audit");
+    tWrap.appendChild(h1);
+    if (card.subtitle) {
+      var sub = document.createElement("p");
+      sub.className = "subtitle";
+      sub.textContent = String(card.subtitle);
+      tWrap.appendChild(sub);
+    }
+    header.appendChild(tWrap);
+
+    var badgesEl = document.createElement("div");
+    badgesEl.className = "badges";
+    var badges = Array.isArray(card.badges) ? card.badges : [];
+    for (var i = 0; i < badges.length; i++) {
+      var b = badges[i];
+      if (!b || typeof b !== "object") continue;
+      var sp = document.createElement("span");
+      sp.className = "badge " + toneCls(b.tone);
+      sp.textContent = String(b.label || "");
+      badgesEl.appendChild(sp);
+    }
+    header.appendChild(badgesEl);
+    root.appendChild(header);
+
+    var statsEl = document.createElement("div");
+    statsEl.className = "stats";
+    var stats = Array.isArray(card.stats) ? card.stats : [];
+    for (var sIdx = 0; sIdx < stats.length; sIdx++) {
+      var st = stats[sIdx];
+      if (!st || typeof st !== "object") continue;
+      var box = document.createElement("div");
+      box.className = "stat";
+      var lbl = document.createElement("div");
+      lbl.className = "stat-label";
+      lbl.textContent = String(st.label || "");
+      var val = document.createElement("div");
+      val.className = "stat-value " + (st.tone ? toneCls(st.tone) : "");
+      val.textContent = String(st.value || "");
+      box.appendChild(lbl);
+      box.appendChild(val);
+      if (st.hint) {
+        var hint = document.createElement("div");
+        hint.className = "stat-hint";
+        hint.textContent = String(st.hint);
+        box.appendChild(hint);
+      }
+      statsEl.appendChild(box);
+    }
+    root.appendChild(statsEl);
+
+    var fd = card.filterDiff && typeof card.filterDiff === "object" ? card.filterDiff : null;
+    if (!fd) {
+      var empty = document.createElement("div");
+      empty.className = "empty-note";
+      empty.textContent = "No loot filter audit loaded yet. Run poe2_filter_audit to inspect hidden valuables and copy the .filter override patch.";
+      root.appendChild(empty);
+      return;
+    }
+
+    var hTitle = document.createElement("div");
+    hTitle.className = "section-title";
+    hTitle.textContent = "Hidden Valuables Alert Table";
+    root.appendChild(hTitle);
+
+    var hidden = Array.isArray(fd.hiddenValuables) ? fd.hiddenValuables : [];
+    if (hidden.length > 0) {
+      var hWrap = document.createElement("div");
+      hWrap.className = "table-wrap";
+      var hTable = document.createElement("table");
+      hTable.className = "data-table";
+      var hHead = document.createElement("thead");
+      var hTr = document.createElement("tr");
+      var hCols = ["Hidden Valuable", "Category", "Rule Line", "Why It Matters"];
+      for (var hc = 0; hc < hCols.length; hc++) {
+        var th = document.createElement("th");
+        th.textContent = hCols[hc];
+        hTr.appendChild(th);
+      }
+      hHead.appendChild(hTr);
+      hTable.appendChild(hHead);
+      var hBody = document.createElement("tbody");
+      for (var hi = 0; hi < hidden.length; hi++) {
+        var row = hidden[hi];
+        var tr = document.createElement("tr");
+        tr.className = "alert-row";
+        var td1 = document.createElement("td");
+        td1.className = "item-title";
+        td1.textContent = String(row.item || "");
+        var td2 = document.createElement("td");
+        var catB = document.createElement("span");
+        catB.className = "badge tone-critical";
+        catB.textContent = String(row.category || "valuable");
+        td2.appendChild(catB);
+        var td3 = document.createElement("td");
+        td3.textContent = row.matchedRuleLine != null ? "Line " + String(row.matchedRuleLine) : "—";
+        var td4 = document.createElement("td");
+        td4.textContent = String(row.reason || "");
+        tr.appendChild(td1);
+        tr.appendChild(td2);
+        tr.appendChild(td3);
+        tr.appendChild(td4);
+        hBody.appendChild(tr);
+      }
+      hTable.appendChild(hBody);
+      hWrap.appendChild(hTable);
+      root.appendChild(hWrap);
+    } else {
+      var hOk = document.createElement("div");
+      hOk.className = "empty-note";
+      hOk.style.color = "var(--positive)";
+      hOk.textContent = "Zero high-value items are hidden by this filter.";
+      root.appendChild(hOk);
+    }
+
+    var cTitle = document.createElement("div");
+    cTitle.className = "section-title";
+    cTitle.textContent = "Juiced-Map Clutter Warnings";
+    root.appendChild(cTitle);
+
+    var clutter = Array.isArray(fd.clutterWarnings) ? fd.clutterWarnings : [];
+    if (clutter.length > 0) {
+      var cWrap = document.createElement("div");
+      cWrap.className = "table-wrap";
+      var cTable = document.createElement("table");
+      cTable.className = "data-table";
+      var cHead = document.createElement("thead");
+      var cTr = document.createElement("tr");
+      var cCols = ["Clutter Item", "Rule Line", "Suggested Tightening"];
+      for (var cc = 0; cc < cCols.length; cc++) {
+        var cth = document.createElement("th");
+        cth.textContent = cCols[cc];
+        cTr.appendChild(cth);
+      }
+      cHead.appendChild(cTr);
+      cTable.appendChild(cHead);
+      var cBody = document.createElement("tbody");
+      for (var ci = 0; ci < clutter.length; ci++) {
+        var cw = clutter[ci];
+        var ctr = document.createElement("tr");
+        var ctd1 = document.createElement("td");
+        ctd1.className = "item-title";
+        ctd1.textContent = String(cw.item || "");
+        var ctd2 = document.createElement("td");
+        ctd2.textContent = cw.matchedRuleLine != null ? "Line " + String(cw.matchedRuleLine) : "Fallback";
+        var ctd3 = document.createElement("td");
+        ctd3.textContent = String(cw.suggestion || "");
+        ctr.appendChild(ctd1);
+        ctr.appendChild(ctd2);
+        ctr.appendChild(ctd3);
+        cBody.appendChild(ctr);
+      }
+      cTable.appendChild(cBody);
+      cWrap.appendChild(cTable);
+      root.appendChild(cWrap);
+    } else {
+      var cOk = document.createElement("div");
+      cOk.className = "empty-note";
+      cOk.textContent = "No juiced-map clutter warnings for " + String(fd.strictness || "mapping") + " strictness.";
+      root.appendChild(cOk);
+    }
+
+    var pTitle = document.createElement("div");
+    pTitle.className = "section-title";
+    pTitle.textContent = ".filter Override Patch";
+    root.appendChild(pTitle);
+
+    if (fd.suggestedPatch) {
+      var pBox = document.createElement("div");
+      pBox.className = "patch-box";
+      var pHead = document.createElement("div");
+      pHead.className = "patch-head";
+      var pSpan = document.createElement("span");
+      pSpan.textContent = "Recommended .filter Override Patch (Paste at Top of Filter)";
+      var pBtn = document.createElement("button");
+      pBtn.type = "button";
+      pBtn.className = "btn";
+      pBtn.setAttribute("data-copy", String(fd.suggestedPatch));
+      pBtn.textContent = "Copy .filter Patch";
+      pHead.appendChild(pSpan);
+      pHead.appendChild(pBtn);
+      var pre = document.createElement("pre");
+      pre.className = "code-patch";
+      pre.textContent = String(fd.suggestedPatch);
+      pBox.appendChild(pHead);
+      pBox.appendChild(pre);
+      root.appendChild(pBox);
+    } else {
+      var pNone = document.createElement("div");
+      pNone.className = "empty-note";
+      pNone.textContent = "No .filter override patch needed.";
+      root.appendChild(pNone);
+    }
+
+    wireCopyButtons(root);
+  }
+
+  function extractCard(msg) {
+    if (!msg || typeof msg !== "object" || msg.method !== "ui/notifications/tool-result") return null;
+    var p = msg.params && typeof msg.params === "object" ? msg.params : null;
+    if (!p) return null;
+    var sc = p.structuredContent && typeof p.structuredContent === "object" ? p.structuredContent : null;
+    var candidate = (sc && (sc.ui_card || sc.uiCard)) || p.uiCard || p.card || null;
+    if (candidate && candidate.schemaVersion === "1.0" && candidate.kind === "filter_diff") return candidate;
+    return null;
+  }
+
+  window.addEventListener("message", function (event) {
+    var data = event && event.data;
+    if (typeof data === "string") {
+      try { data = JSON.parse(data); } catch (_) { return; }
+    }
+    var nextCard = extractCard(data);
+    if (nextCard) {
+      state.card = nextCard;
+      render();
+    }
+  });
+
+  render();
+})();
+`;
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(initialCard.title || "ExileMcp Loot Filter Audit")}</title>
+<style>${SHARED_APP_CSS}</style>
+</head>
+<body>
+<main class="card" data-card-kind="filter_diff">
+  <div id="card-root">${bodyHtml}</div>
+  <div class="footer">
+    <span>ExileMcp MCP App</span>
+    <span>PoE2 1.0 · Loot Filter Audit</span>
+  </div>
+</main>
+<script>${script}</script>
+</body>
+</html>`;
 }

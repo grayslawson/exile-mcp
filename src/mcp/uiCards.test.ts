@@ -6,8 +6,11 @@ import {
   parseClientElicitationCapabilities,
 } from "./elicitation.js";
 import {
+  buildBatchPriceCard,
   buildCommanderPlanCard,
   buildCraftPlanCard,
+  buildFilterDiffCard,
+  buildPeerDiffCard,
   buildPobAuditCard,
   buildPriceItemCard,
   buildToolUiMeta,
@@ -15,19 +18,25 @@ import {
   escapeHtml,
   MCP_APP_MIME_TYPE,
   MCP_UI_RESOURCES,
+  renderBatchPriceCardAppHtml,
   renderCraftCardAppHtml,
+  renderFilterDiffCardAppHtml,
+  renderPeerDiffCardAppHtml,
   renderPriceCardAppHtml,
   sanitizeHttpsUrl,
   type ExileMcpUiCard,
 } from "./uiCards.js";
 
 describe("MCP Apps UI Cards (uiCards.ts)", () => {
-  it("exports MCP App MIME type and UI resources for craft and price cards", () => {
+  it("exports MCP App MIME type and all 5 UI resources", () => {
     expect(MCP_APP_MIME_TYPE).toBe("text/html;profile=mcp-app");
-    expect(MCP_UI_RESOURCES).toHaveLength(2);
+    expect(MCP_UI_RESOURCES).toHaveLength(5);
     expect(MCP_UI_RESOURCES.map((r) => r.uri)).toEqual([
       "exile-mcp://ui/craft-card",
       "exile-mcp://ui/price-card",
+      "exile-mcp://ui/batch-price-card",
+      "exile-mcp://ui/peer-diff-card",
+      "exile-mcp://ui/filter-diff-card",
     ]);
     for (const res of MCP_UI_RESOURCES) {
       expect(res.mimeType).toBe(MCP_APP_MIME_TYPE);
@@ -289,15 +298,158 @@ describe("MCP Apps UI Cards (uiCards.ts)", () => {
     expect(card.steps).toHaveLength(2);
   });
 
-  it("gracefully handles empty/partial payloads across all 5 card builders", () => {
+  it("buildBatchPriceCard builds highlights, sortable rows, live_comps vs heuristic_fallback badges, and Trade2 comp links", () => {
+    const card = buildBatchPriceCard({
+      league: "Standard",
+      total_items: 2,
+      priced_live: 1,
+      rate_limited_count: 0,
+      highlight_min_div: 2,
+      truncated_count: 0,
+      rates: { exaltedPerDivine: 120 },
+      items: [
+        {
+          index: 0,
+          name: "Grim Band",
+          baseType: "Breach Ring",
+          rarity: "Rare",
+          pricingMethod: "heuristic_fallback",
+          confidence: "low",
+          tierBand: "average",
+          estimatedMinEx: 20,
+          estimatedMaxEx: 50,
+          estimatedMinDiv: 0.17,
+          estimatedMaxDiv: 0.42,
+          recommendedStartPrice: "50 ex",
+          tradeSearchUrl: "https://www.pathofexile.com/trade2/search/poe2/Standard?q=ring",
+          compSearchUrl: null,
+          rate_limited_skipped: false,
+        },
+        {
+          index: 1,
+          name: "Storm Coil",
+          baseType: "Siphoning Wand",
+          rarity: "Rare",
+          pricingMethod: "live_comps",
+          confidence: "high",
+          tierBand: "gg_premium",
+          estimatedMinEx: 600,
+          estimatedMaxEx: 1200,
+          estimatedMinDiv: 5,
+          estimatedMaxDiv: 10,
+          recommendedStartPrice: "10 div",
+          tradeSearchUrl: "https://www.pathofexile.com/trade2/search/poe2/Standard?q=wand",
+          compSearchUrl: "https://www.pathofexile.com/trade2/search/poe2/Standard/comp123",
+          rate_limited_skipped: false,
+        },
+      ],
+      warnings: [],
+    });
+
+    expect(card.kind).toBe("batch_price");
+    expect(card.resourceUri).toBe("exile-mcp://ui/batch-price-card");
+    expect(card.badges.some((b) => b.label.includes("1 Highlight") && b.tone === "gold")).toBe(true);
+    expect(card.badges.some((b) => b.label === "1 live_comps" && b.tone === "positive")).toBe(true);
+    expect(card.badges.some((b) => b.label === "1 heuristic_fallback" && b.tone === "warning")).toBe(true);
+    expect(card.batchPrice?.rows).toHaveLength(2);
+    // Sorted descending by max div so Storm Coil is first
+    expect(card.batchPrice?.rows[0]?.name).toBe("Storm Coil");
+    expect(card.batchPrice?.rows[0]?.isHighlight).toBe(true);
+    expect(card.batchPrice?.rows[0]?.compUrl).toBe("https://www.pathofexile.com/trade2/search/poe2/Standard/comp123");
+    expect(card.batchPrice?.rows[1]?.isHighlight).toBe(false);
+    expect(card.actions?.some((a) => a.kind === "url" && a.value.includes("comp123"))).toBe(true);
+    expect(card.actions?.some((a) => a.kind === "copy" && a.value.includes("Storm Coil"))).toBe(true);
+  });
+
+  it("buildPeerDiffCard builds stat percentiles, unique gaps, anoints/runes/jewels, and passive heatmap gaps", () => {
+    const card = buildPeerDiffCard({
+      slug: "standard-stormweaver-spark",
+      fresh: true,
+      age_hours: 1.5,
+      peers: 20,
+      imported_character: {
+        className: "Sorceress",
+        ascendancy: "Stormweaver",
+        level: 94,
+        mainSkill: "Spark",
+      },
+      comparison: {
+        dps_source: { mine: "pob2_xml", peers: { "poe.ninja": 20 } },
+        stat_percentiles: [
+          { scope: "build", stat: "dps", label: "DPS", value: 1_500_000, peer_median: 2_000_000, delta: -500_000, percentile: 35, sample_size: 20 },
+          { scope: "build", stat: "es", label: "Energy Shield", value: 7_200, peer_median: 6_000, delta: 1_200, percentile: 82, sample_size: 20 },
+        ],
+        unique_gaps: [{ name: "Ingenuity", slot: "belt", count: 16, adoption_pct: 80 }],
+        anoint_consensus: {
+          mine_anoint: "Lightning Rod",
+          top_anoints: [{ anoint: "Spaghettification", count: 14, adoption_pct: 70 }],
+        },
+        rune_consensus: {
+          body: {
+            mine_runes: ["Iron Rune"],
+            top_runes: [{ rune: "Soul Core of Tacati", count: 15, adoption_pct: 75 }],
+          },
+        },
+        jewel_adoption: {
+          mine_jewels: ["Sapphire"],
+          top_jewels: [{ name: "Against the Darkness", count: 12, adoption_pct: 60, rarity: "Unique" }],
+        },
+        passive_heatmap: {
+          sampled_peers: 18,
+          high_adoption_skipped: [{ nodeId: 101, name: "Wild Storm", kind: "notable", count: 15, adoption_pct: 83.3 }],
+          low_adoption_spent: [{ nodeId: 202, name: "Off-Meta Node", kind: "notable", count: 1, adoption_pct: 5.6 }],
+        },
+      },
+    });
+
+    expect(card.kind).toBe("peer_diff");
+    expect(card.resourceUri).toBe("exile-mcp://ui/peer-diff-card");
+    expect(card.title).toContain("Stormweaver");
+    expect(card.peerDiff?.statPercentiles).toHaveLength(2);
+    expect(card.peerDiff?.uniqueGaps[0]?.name).toBe("Ingenuity");
+    expect(card.peerDiff?.topAnoints[0]?.name).toBe("Spaghettification");
+    expect(card.peerDiff?.runeConsensus[0]?.slot).toBe("body");
+    expect(card.peerDiff?.topJewels[0]?.name).toBe("Against the Darkness");
+    expect(card.peerDiff?.highAdoptionSkipped[0]?.name).toBe("Wild Storm");
+    expect(card.peerDiff?.lowAdoptionSpent[0]?.name).toBe("Off-Meta Node");
+  });
+
+  it("buildFilterDiffCard builds verdict badge, hidden valuables, clutter warnings, and copyable .filter patch", () => {
+    const card = buildFilterDiffCard({
+      verdict: "hiding_valuables",
+      strictness: "juiced",
+      league: "Standard",
+      stats: { totalBlocks: 120, showBlocks: 85, hideBlocks: 30, minimalBlocks: 5 },
+      hidden_valuables: [
+        { item: "Divine Orb", category: "currency", matchedRuleLine: 42, reason: "Broad Hide Currency block hides Divine Orb." },
+      ],
+      clutter_warnings: [
+        { item: "Scroll of Wisdom", matchedRuleLine: 18, suggestion: "Hide low-tier currency in juiced maps." },
+      ],
+      suggested_patch: 'Show\n  BaseType == "Divine Orb"\n  SetFontSize 45\n  PlayAlertSound 6 300',
+    });
+
+    expect(card.kind).toBe("filter_diff");
+    expect(card.resourceUri).toBe("exile-mcp://ui/filter-diff-card");
+    expect(card.badges.some((b) => b.label === "HIDING VALUABLES" && b.tone === "critical")).toBe(true);
+    expect(card.filterDiff?.hiddenValuables).toHaveLength(1);
+    expect(card.filterDiff?.clutterWarnings).toHaveLength(1);
+    expect(card.filterDiff?.suggestedPatch).toContain('BaseType == "Divine Orb"');
+    expect(card.actions?.some((a) => a.kind === "copy" && a.value.includes("Divine Orb"))).toBe(true);
+  });
+
+  it("gracefully handles empty/partial payloads across all 8 card builders", () => {
     expect(buildCraftPlanCard({}).kind).toBe("craft_plan");
     expect(buildPriceItemCard({}).kind).toBe("price_item");
+    expect(buildBatchPriceCard({}).kind).toBe("batch_price");
+    expect(buildPeerDiffCard({}).kind).toBe("peer_diff");
+    expect(buildFilterDiffCard({}).kind).toBe("filter_diff");
     expect(buildPobAuditCard({}).kind).toBe("pob_audit");
     expect(buildCommanderPlanCard({}).kind).toBe("commander_plan");
     expect(buildWaystoneRegexCard({}).kind).toBe("waystone_regex");
   });
 
-  it("buildToolUiMeta dispatches to the right card builder and returns meta.ui", () => {
+  it("buildToolUiMeta dispatches to the right card builder and returns meta.ui for all 5 MCP App UI cards", () => {
     const craft = buildToolUiMeta("poe2_craft_plan", { base: "Rings", ilvl: 82 });
     expect(craft?.card.kind).toBe("craft_plan");
     expect(craft?.meta).toEqual({
@@ -308,6 +460,24 @@ describe("MCP Apps UI Cards (uiCards.ts)", () => {
     expect(price?.card.kind).toBe("price_item");
     expect(price?.meta).toEqual({
       ui: { resourceUri: "exile-mcp://ui/price-card", cardKind: "price_item" },
+    });
+
+    const batch = buildToolUiMeta("poe2_price_batch", { league: "Standard", items: [] });
+    expect(batch?.card.kind).toBe("batch_price");
+    expect(batch?.meta).toEqual({
+      ui: { resourceUri: "exile-mcp://ui/batch-price-card", cardKind: "batch_price" },
+    });
+
+    const peer = buildToolUiMeta("poe2_meta_snapshot", { peers: 10 });
+    expect(peer?.card.kind).toBe("peer_diff");
+    expect(peer?.meta).toEqual({
+      ui: { resourceUri: "exile-mcp://ui/peer-diff-card", cardKind: "peer_diff" },
+    });
+
+    const filter = buildToolUiMeta("poe2_filter_audit", { verdict: "safe" });
+    expect(filter?.card.kind).toBe("filter_diff");
+    expect(filter?.meta).toEqual({
+      ui: { resourceUri: "exile-mcp://ui/filter-diff-card", cardKind: "filter_diff" },
     });
 
     expect(buildToolUiMeta("poe2_pob_audit", {})?.card.kind).toBe("pob_audit");
@@ -409,15 +579,158 @@ describe("MCP Apps HTML Renderers & Security", () => {
     expect(html).toContain("data-copy=");
   });
 
-  it("renders valid self-contained default placeholder HTML when no card is passed", () => {
+  it("renderBatchPriceCardAppHtml escapes XSS, renders sortable table + badges, and rejects javascript: URLs", () => {
+    const card = buildBatchPriceCard({
+      league: "Standard",
+      highlight_min_div: 1,
+      items: [
+        {
+          index: 0,
+          name: `<script>alert("batch")</script> Wand`,
+          baseType: `"><img src=x onerror=alert(1)>`,
+          rarity: "Rare",
+          pricingMethod: "live_comps",
+          confidence: "high",
+          estimatedMinEx: 240,
+          estimatedMaxEx: 480,
+          estimatedMinDiv: 2,
+          estimatedMaxDiv: 4,
+          recommendedStartPrice: `4 div </script><script>evil()</script>`,
+          compSearchUrl: "javascript:alert(1)",
+          tradeSearchUrl: "https://www.pathofexile.com/trade2/search/poe2/Standard?q=safe",
+        },
+        {
+          index: 1,
+          name: "Plain Ring",
+          baseType: "Ruby Ring",
+          rarity: "Rare",
+          pricingMethod: "heuristic_fallback",
+          confidence: "low",
+          estimatedMinEx: 10,
+          estimatedMaxEx: 25,
+          estimatedMinDiv: 0.1,
+          estimatedMaxDiv: 0.2,
+          recommendedStartPrice: "25 ex",
+          tradeSearchUrl: "javascript:alert(2)",
+        },
+      ],
+    });
+
+    const html = renderBatchPriceCardAppHtml(card);
+    expect(html).toContain("<!DOCTYPE html>");
+    expect(html).toContain("#0d0f14");
+    expect(html).toContain('data-card-kind="batch_price"');
+    expect(html).toContain('data-sort="div"');
+    expect(html).toContain("live_comps");
+    expect(html).toContain("heuristic_fallback");
+    expect(html).toContain("HIGHLIGHT");
+    expect(html).toContain('window.addEventListener("message"');
+    expect(html).toContain("ui/notifications/tool-result");
+    expect(html).toContain('href="https://www.pathofexile.com/trade2/search/poe2/Standard?q=safe"');
+    expect(html).not.toContain('<script>alert("batch")</script>');
+    expect(html).not.toContain("<script>evil()</script>");
+    expect(html).not.toContain("<img src=x");
+    expect(html).not.toContain("javascript:alert(1)");
+    expect(html).not.toContain("javascript:alert(2)");
+  });
+
+  it("renderPeerDiffCardAppHtml escapes XSS and renders percentile bars, unique gaps, anoints/runes/jewels, and passive heatmap", () => {
+    const card = buildPeerDiffCard({
+      slug: "standard-stormweaver-spark",
+      peers: 15,
+      imported_character: {
+        ascendancy: `<script>alert("asc")</script>`,
+        level: 95,
+        mainSkill: "Spark",
+      },
+      comparison: {
+        stat_percentiles: [
+          { scope: "build", stat: "dps", label: "DPS <svg onload=alert(1)>", value: 1_200_000, peer_median: 1_500_000, delta: -300_000, percentile: 42, sample_size: 15 },
+        ],
+        unique_gaps: [{ name: "Ingenuity <script>x()</script>", slot: "belt", count: 12, adoption_pct: 80 }],
+        anoint_consensus: {
+          mine_anoint: "Lightning Rod",
+          top_anoints: [{ anoint: "Spaghettification", count: 11, adoption_pct: 73.3 }],
+        },
+        rune_consensus: {
+          body: { mine_runes: [], top_runes: [{ rune: "Soul Core of Tacati", count: 10, adoption_pct: 66.7 }] },
+        },
+        jewel_adoption: {
+          mine_jewels: [],
+          top_jewels: [{ name: "Against the Darkness", count: 9, adoption_pct: 60, rarity: "Unique" }],
+        },
+        passive_heatmap: {
+          sampled_peers: 14,
+          high_adoption_skipped: [{ nodeId: 11, name: "Wild Storm", kind: "notable", count: 12, adoption_pct: 85.7 }],
+          low_adoption_spent: [{ nodeId: 22, name: "Niche Node", kind: "notable", count: 1, adoption_pct: 7.1 }],
+        },
+      },
+    });
+
+    const html = renderPeerDiffCardAppHtml(card);
+    expect(html).toContain("<!DOCTYPE html>");
+    expect(html).toContain('data-card-kind="peer_diff"');
+    expect(html).toContain("Stat Percentile Bars");
+    expect(html).toContain("Unique Adoption Gaps");
+    expect(html).toContain("Spaghettification");
+    expect(html).toContain("Soul Core of Tacati");
+    expect(html).toContain("Against the Darkness");
+    expect(html).toContain("Wild Storm");
+    expect(html).toContain("Niche Node");
+    expect(html).toContain('window.addEventListener("message"');
+    expect(html).toContain("ui/notifications/tool-result");
+    expect(html).not.toContain('<script>alert("asc")</script>');
+    expect(html).not.toContain("<svg onload=alert(1)>");
+    expect(html).not.toContain("<script>x()</script>");
+  });
+
+  it("renderFilterDiffCardAppHtml escapes XSS and renders verdict, hidden valuables table, clutter warnings, and copyable .filter patch", () => {
+    const card = buildFilterDiffCard({
+      verdict: "hiding_valuables",
+      strictness: "uber_juiced",
+      stats: { totalBlocks: 50, showBlocks: 30, hideBlocks: 20, minimalBlocks: 0 },
+      hidden_valuables: [
+        { item: `Divine Orb <script>alert(1)</script>`, category: "currency", matchedRuleLine: 12, reason: `Hidden by <img src=x onerror=alert(2)>` },
+      ],
+      clutter_warnings: [
+        { item: "Armourer's Scrap", matchedRuleLine: 4, suggestion: "Hide low currency in uber_juiced maps." },
+      ],
+      suggested_patch: `Show\n  BaseType == "Divine Orb"\n  # </script><script>alert(3)</script>`,
+    });
+
+    const html = renderFilterDiffCardAppHtml(card);
+    expect(html).toContain("<!DOCTYPE html>");
+    expect(html).toContain('data-card-kind="filter_diff"');
+    expect(html).toContain("HIDING VALUABLES");
+    expect(html).toContain("Hidden Valuables Alert Table");
+    expect(html).toContain("Juiced-Map Clutter Warnings");
+    expect(html).toContain("Copy .filter Patch");
+    expect(html).toContain("data-copy=");
+    expect(html).toContain('window.addEventListener("message"');
+    expect(html).toContain("ui/notifications/tool-result");
+    expect(html).not.toContain("<script>alert(1)</script>");
+    expect(html).not.toContain("<img src=x onerror=alert(2)>");
+    expect(html).not.toContain("<script>alert(3)</script>");
+  });
+
+  it("renders valid self-contained default placeholder HTML when no card is passed for all 5 UI cards", () => {
     const craftHtml = renderCraftCardAppHtml();
     const priceHtml = renderPriceCardAppHtml();
+    const batchHtml = renderBatchPriceCardAppHtml();
+    const peerHtml = renderPeerDiffCardAppHtml();
+    const filterHtml = renderFilterDiffCardAppHtml();
+
     expect(craftHtml).toContain("ExileMcp Craft Plan");
     expect(priceHtml).toContain("ExileMcp Price Check");
-    expect(craftHtml).not.toMatch(/<script[^>]+src=/i);
-    expect(priceHtml).not.toMatch(/<script[^>]+src=/i);
-    expect(craftHtml).not.toMatch(/<link[^>]+href=/i);
-    expect(priceHtml).not.toMatch(/<link[^>]+href=/i);
+    expect(batchHtml).toContain("ExileMcp Batch Price Table");
+    expect(peerHtml).toContain("ExileMcp Peer Diff");
+    expect(filterHtml).toContain("ExileMcp Loot Filter Audit");
+
+    for (const html of [craftHtml, priceHtml, batchHtml, peerHtml, filterHtml]) {
+      expect(html).toContain("<!DOCTYPE html>");
+      expect(html).not.toMatch(/<script[^>]+src=/i);
+      expect(html).not.toMatch(/<link[^>]+href=/i);
+    }
   });
 });
 
@@ -578,6 +891,47 @@ describe("MCP 2026-07-28 Interactive Elicitation (elicitation.ts)", () => {
           expectedNetProfitExPerMap: 12,
           expectedOfflineProfitEx: 432,
           riskTier: "low",
+        }),
+      ),
+      JSON.stringify(
+        buildBatchPriceCard({
+          league: "Standard",
+          highlight_min_div: 1,
+          items: [
+            {
+              index: 0,
+              name: "Storm Coil",
+              baseType: "Breach Ring",
+              rarity: "Rare",
+              pricingMethod: "live_comps",
+              confidence: "high",
+              estimatedMinEx: 240,
+              estimatedMaxEx: 480,
+              estimatedMinDiv: 2,
+              estimatedMaxDiv: 4,
+              recommendedStartPrice: "4 div",
+            },
+          ],
+        }),
+      ),
+      JSON.stringify(
+        buildPeerDiffCard({
+          peers: 12,
+          comparison: {
+            stat_percentiles: [
+              { scope: "build", stat: "dps", label: "DPS", value: 1_000_000, peer_median: 1_200_000, delta: -200_000, percentile: 45, sample_size: 12 },
+            ],
+            unique_gaps: [{ name: "Ingenuity", slot: "belt", count: 9, adoption_pct: 75 }],
+          },
+        }),
+      ),
+      JSON.stringify(
+        buildFilterDiffCard({
+          verdict: "hiding_valuables",
+          strictness: "juiced",
+          stats: { totalBlocks: 20, showBlocks: 12, hideBlocks: 8, minimalBlocks: 0 },
+          hidden_valuables: [{ item: "Divine Orb", category: "currency", matchedRuleLine: 10, reason: "Hidden by broad rule." }],
+          suggested_patch: 'Show\n  BaseType == "Divine Orb"',
         }),
       ),
       JSON.stringify(buildMissingParamElicitation("poe2_craft_plan", {})),
