@@ -9,6 +9,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { withCampaignQuestRewards } from "./quests.js";
 
 const OP_TIMEOUT_MS = 120_000;
 const ENGINE_DIR = fileURLToPath(new URL("../../data/pob-engine", import.meta.url));
@@ -136,7 +137,8 @@ function startLocal(cfg: Extract<EngineConfig, { mode: "local" }>): Local {
 export function shutdownEngine(): void { if (local) stopLocal(local, "shutdown"); }
 
 /** Runs one engine op against a build's XML. Throws NoEngineError when no engine is configured. */
-export async function runOp<T>(op: string, xml: string, args: object = {}, opts: { env?: Env } = {}): Promise<T> {
+export async function runOp<T>(op: string, xml: string, args: object = {}, opts: { env?: Env; assumeQuestRewards?: boolean } = {}): Promise<T> {
+  if (opts.assumeQuestRewards !== false) xml = withCampaignQuestRewards(xml);
   try {
     return await runOnce<T>(op, xml, args, opts);
   } catch (e) {

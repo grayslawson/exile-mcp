@@ -45,7 +45,7 @@ import { planBudgetTiers, planBuildRoadmap } from "../pob/roadmap.js";
 import { compareRunes, solveResistAndAttrGaps, type CompareRunesParams } from "../pob/runes.js";
 import { simulateUpgradeEfficiency, type UpgradeEfficiencyParams } from "../pob/simulator.js";
 import { solveSpiritKnapsack } from "../pob/spirit.js";
-import { rankSupportGems } from "../pob/supports.js";
+import { rankSupportGemsWithEngine } from "../pob/supports.js";
 import { analyzePobTree, rankNextTreeNodes } from "../pob/tree.js";
 import { compilePoe2Regex, type CompileRegexInput } from "../regex/compiler.js";
 import { searchTrade2, type Trade2LiveSearchParams } from "../trade/search.js";
@@ -75,7 +75,7 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.25"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.26"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -259,7 +259,8 @@ export const EXILE_MCP_TOOLS = [
       properties: {
         code_or_xml: { type: "string", description: "Optional PoB2 export code, XML, URL, or local .pob/.xml file path for build-aware Spirit reservation" },
         code_or_url: { type: "string" },
-        max_spirit: { type: "integer" },
+        max_spirit: { type: "integer", description: "Override the character's total Spirit" },
+        assume_quest_rewards: { type: "boolean", description: "Default true: an endgame character with PoB quest rewards unticked still has them (+100 Spirit)" },
         reserved_spirit: { type: "integer" },
         archetype: { type: "string", enum: ["minion", "caster", "attack", "bleed", "es", "balanced"] },
         objective: { type: "string", enum: ["balanced", "dps", "ehp"] },
@@ -285,7 +286,7 @@ export const EXILE_MCP_TOOLS = [
   },
   {
     name: "poe2_pob_supports",
-    description: "Rank legal PoE2 support gems (Tiers 1-5 + Lineage) from a PoB2 code, XML, pobb.in URL, or local .pob/.xml file path, for either mainSkill or any specified skill_name, enforcing per-skill/same-family uniqueness and the 1-copy-per-character Lineage Support cap.",
+    description: "Rank legal PoE2 support gems (Tiers 1-5 + Lineage) from a PoB2 code, XML, pobb.in URL, or local .pob/.xml file path, for either mainSkill or any specified skill_name (the main socket group, else the most supported one). With the PoB calc engine each support is swapped in for the weakest one and ranked by real DPS; without it a labelled catalog estimate. Enforces same-family uniqueness and the 1-copy Lineage cap, and excludes supports that need Combo, add Fire to a non-fire skill or stop Freeze.",
     inputSchema: {
       type: "object",
       properties: {
@@ -354,7 +355,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_upgrade_efficiency",
     description:
-      "Multi-slot % DPS per div and % EHP per div upgrade efficiency simulator using PoB2 1.0 skill gem scaling tables, Iron-Rune-stripped clean_q20_dps, elemental conversion weighting, Extra-Ele/Attack Speed diminishing returns, and Trade2 or browser-fetched candidate items.",
+      "Multi-slot upgrade finder ranked by % DPS and % EHP per div. Trade2 (or caller-fetched) candidates are sampled across the price range and equipped in the headless Path of Building engine (method: pob_engine; a scaling estimate, labelled heuristic_estimate, without it). Flags elemental resists dropped below cap, and never swaps a unique quiver unless slots names Weapon 2. Signed-in Trade2 weighted searches need EXILE_MCP_POESESSID.",
     inputSchema: {
       type: "object",
       properties: {
@@ -369,6 +370,7 @@ export const EXILE_MCP_TOOLS = [
         candidate_items_override: { type: "object", description: "Optional map of slot -> Trade2SearchItem[] from external/browser fetches" },
         execute: { type: "boolean", description: "Set false to return per-slot Trade2 URLs offline (still evaluates candidate_items_override if provided)" },
         limit_per_slot: { type: "integer", minimum: 1, maximum: 10 },
+        assume_quest_rewards: { type: "boolean", description: "Default true: unticked PoB quest rewards are treated as done for an endgame character" },
         defence_profile: {
           type: "string",
           enum: ["armour", "evasion", "es", "armour_evasion", "armour_es", "evasion_es", "armour_evasion_es", "any"],
@@ -1631,7 +1633,9 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 : typeof args.code_or_url === "string"
                   ? args.code_or_url
                   : "";
-            const build = rawPob.trim() ? parsePobBuild(await resolvePobInput(rawPob)) : undefined;
+            const build = rawPob.trim()
+              ? parsePobBuild(await resolvePobInput(rawPob), { assumeQuestRewards: args.assume_quest_rewards !== false })
+              : undefined;
             const archetype =
               args.archetype === "minion" ||
               args.archetype === "caster" ||
@@ -1647,7 +1651,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               result: textResult(
                 solveSpiritKnapsack({
                   build,
-                  maxSpirit: typeof args.max_spirit === "number" ? args.max_spirit : 100,
+                  maxSpirit: typeof args.max_spirit === "number" ? args.max_spirit : undefined,
                   reservedSpirit: typeof args.reserved_spirit === "number" ? args.reserved_spirit : undefined,
                   archetype,
                   objective: args.objective === "dps" || args.objective === "ehp" ? args.objective : "balanced",
@@ -1680,7 +1684,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               jsonrpc: "2.0",
               id,
               result: textResult(
-                rankSupportGems(parsePobBuild(resolved), {
+                await rankSupportGemsWithEngine(resolved, {
                   skill_name: typeof args.skill_name === "string" ? args.skill_name : undefined,
                   top: typeof args.top === "number" ? args.top : undefined,
                 }),

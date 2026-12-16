@@ -3,6 +3,33 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.26](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.26) (2026-12-16)
+
+### Upgrades Measured in Path of Building, Correct Spirit, and Support Gems That Fit the Build
+
+**Upgrade search (`poe2_upgrade_efficiency`)**
+
+- **What was wrong.** `EXILE_MCP_POESESSID` was never read, so weighted searches always ran signed out and were rejected. The fallback only sampled listings right at your budget, and DPS/EHP gains were estimates from the item's text.
+- **What changed.** The cookie is now sent to the official Trade2 API (and nowhere else) and weighted searches run signed in. Each slot is sampled twice, by strength and across the whole price range. Every listing is equipped in headless Path of Building and the change in main-skill DPS and Total EHP is read back.
+- **How it affects you.**
+  - Cheap upgrades can now show up; listings that are downgrades show negative numbers.
+  - `calculation` and `method` say whether a number is from Path of Building (`pob_engine`) or the old estimate (`heuristic_estimate`, used only without the engine).
+  - A listing that drops an elemental resist below its cap is flagged in `resist_violations`.
+  - A unique quiver is left alone: Weapon 2 is skipped unless you ask for it with `slots`.
+  - A full run makes about twice as many Trade2 requests and can wait up to a minute for a rate-limit window. If GGG refuses a search, a warning names the slots that are incomplete.
+
+**Spirit and resists (`poe2_pob_spirit`, audit, supports, passives, anoints)**
+
+- **What was wrong.** A PoB file with the campaign quest rewards unticked lost them all. A level 92 character with 151 Spirit read as 51 with none free.
+- **What changed.** For characters of level 65 and up, unticked quest rewards are assumed completed (+100 Spirit, +10% to each elemental resistance), with a note saying so.
+- **How it affects you.** Spirit and resists match the game more closely. Optional "choose one" rewards are still not assumed. Pass `assume_quest_rewards: false` or `max_spirit` to override.
+
+**Support gems (`poe2_pob_supports`)**
+
+- **What was wrong.** It could pick a granted copy of the skill instead of your main socket group, and suggested supports by keyword, including fire, Combo and freeze-breaking gems on a cold freeze bow build.
+- **What changed.** It picks your main socket group (or the one with most supports) and says which. Each legal support is swapped into that group in Path of Building, replacing its weakest support, and ranked by the DPS change.
+- **How it affects you.** Recommendations carry `dps_delta_pct` and `replaces`. Gems whose bonus depends on a condition are listed last and marked `conditional`; gems that do not fit are listed under `excluded` with the reason.
+
 ## [0.1.0-alpha.25](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.25) (2026-12-16)
 
 ### Correct Passive Point Count, and Anoints Ranked by Real Path of Building Calculations

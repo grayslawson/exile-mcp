@@ -369,6 +369,7 @@ const plan = computeCraftPlan({
 
 | Variable | Value |
 | --- | --- |
+| `EXILE_MCP_POESESSID` | Optional. Your pathofexile.com session cookie, sent only to the official Trade2 API so weighted searches run signed in. Never logged or returned. |
 | `EXILE_MCP_POB_SRC` | A [PathOfBuilding-PoE2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) v0.25.0 git checkout, or an installed PoB2 folder (nothing is written to it). On Windows the installed copy under `%APPDATA%` is found automatically. |
 | `LUAJIT` | A `luajit` executable (default: `luajit` on PATH, or the scoop/winget install). |
 

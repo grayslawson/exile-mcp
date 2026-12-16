@@ -1489,7 +1489,7 @@ export function planBuildRoadmap(
     };
   }
 
-  const notes: string[] = [];
+  const notes: string[] = build.questRewardNote ? [build.questRewardNote] : [];
   if (!userSupplied) {
     notes.push(
       "Upgrade candidates and DPS/EHP deltas are heuristic estimates synthesized from your PoB gear, jewels, resistances, and max hits (not PoB-simulated). Import candidate items into PoB2 to confirm exact numbers.",

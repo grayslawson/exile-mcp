@@ -1,4 +1,5 @@
-import type { ParsedPobBuild, PobSkillGroup } from "./parser.js";
+import { list, pctChange, runOp } from "./engine.js";
+import { decodePobCodeToXml, parsePobBuild, type ParsedPobBuild, type PobSkillGroup } from "./parser.js";
 
 export interface SupportGemCandidate {
   name: string;
@@ -161,7 +162,52 @@ export interface SupportSweepResult {
   removed_supports_detected?: string[];
   mechanics_notes?: string[];
   warnings?: string[];
-  recommendations: Array<SupportGemCandidate & { legal: boolean; blocked_reason?: string }>;
+  /** Which socket group was analysed and why, when `skill_name` was given. */
+  skill_group_choice?: string;
+  calculation: "pob_engine" | "heuristic_estimate";
+  /** Engine only: what each socketed support adds, per PoB. */
+  current_supports?: Array<{ name: string; dps_share_pct: number }>;
+  /** Engine only: supports PoB would rank as a DPS gain that do not fit this build. */
+  excluded?: Array<{ name: string; dps_delta_pct: number; reason: string }>;
+  recommendations: SupportRecommendation[];
+}
+
+export interface SupportRecommendation {
+  name: string;
+  tier?: SupportGemCandidate["tier"];
+  tags: string[];
+  notes: string;
+  legal: boolean;
+  blocked_reason?: string;
+  /** Catalog estimate (heuristic only). */
+  moreDpsPct?: number;
+  manaCostMult?: number;
+  /** PoB calculation: change from swapping this support in for `replaces`. */
+  dps_delta_pct?: number;
+  ehp_delta_pct?: number;
+  replaces?: string;
+  /** The DPS gain depends on something PoB assumes is always true. */
+  conditional?: true;
+}
+
+/** Spends a resource or depends on position: PoB counts the bonus as always on. */
+const CONDITIONAL_SUPPORT_RE = /consum\w+[^.]*\b(?:charges?|rage)\b|mana flask|runic ward|how close|\bif you\b/i;
+
+/** Why a support that would raise DPS on paper does not work for this skill, or null. */
+export function supportMisfit(
+  text: string,
+  tags: readonly string[],
+  skill: { fire: boolean; freezes: boolean; combo: boolean },
+): string | null {
+  if (!skill.combo && /\bCombo\b/i.test(text)) return "Needs Combo, which this skill does not build";
+  if (!skill.fire && (tags.some((t) => /^(?:fire|ignite)$/i.test(t)) || /\bignit/i.test(text))) {
+    return "Fire/Ignite support on a skill that deals no Fire damage";
+  }
+  if (skill.freezes && /cannot (?:build up |inflict )?freeze|(?:unable to|cannot) inflict elemental ailments/i.test(text)) {
+    return "Stops the skill from Freezing";
+  }
+  if (/cannot be used until|can only be used after/i.test(text)) return "Adds a usage condition";
+  return null;
 }
 
 const RENAMED_SUPPORTS_1_0: Readonly<Record<string, string>> = {
@@ -197,7 +243,7 @@ const normalizeSupportName = (name: string): string => {
 function resolveTargetSkillGroup(
   build: ParsedPobBuild,
   requestedSkillName?: string,
-): { targetIndex: number; targetSkill: string; targetGroup?: PobSkillGroup } {
+): { targetIndex: number; targetSkill: string; targetGroup?: PobSkillGroup; choice?: string } {
   const query = requestedSkillName?.trim();
   if (!query) {
     const mainSkill = build.mainSkill ?? build.skillGroups[0]?.label ?? "Main Skill";
@@ -216,21 +262,15 @@ function resolveTargetSkillGroup(
   const qLower = query.toLowerCase();
   const activeMatches = (g: PobSkillGroup, matchFn: (name: string) => boolean) =>
     matchFn(g.label) || g.gems.some((gm) => !gm.isSupport && matchFn(gm.name));
+  const all = build.skillGroups.map((_, i) => i);
+  const matching = (matchFn: (name: string) => boolean) => all.filter((i) => activeMatches(build.skillGroups[i]!, matchFn));
+  // Exact names first, then substrings; enabled groups before disabled ones.
+  let found = matching((n) => n.trim().toLowerCase() === qLower);
+  if (!found.length) found = matching((n) => n.trim().toLowerCase().includes(qLower));
+  const enabled = found.filter((i) => build.skillGroups[i]!.enabled);
+  if (enabled.length) found = enabled;
 
-  // 1. Exact case-insensitive match (preferring enabled groups)
-  let idx = build.skillGroups.findIndex((g) => g.enabled && activeMatches(g, (n) => n.trim().toLowerCase() === qLower));
-  if (idx < 0) {
-    idx = build.skillGroups.findIndex((g) => activeMatches(g, (n) => n.trim().toLowerCase() === qLower));
-  }
-  // 2. Substring match (preferring enabled groups)
-  if (idx < 0) {
-    idx = build.skillGroups.findIndex((g) => g.enabled && activeMatches(g, (n) => n.trim().toLowerCase().includes(qLower)));
-  }
-  if (idx < 0) {
-    idx = build.skillGroups.findIndex((g) => activeMatches(g, (n) => n.trim().toLowerCase().includes(qLower)));
-  }
-
-  if (idx < 0) {
+  if (!found.length) {
     const available = build.skillGroups
       .map((g) => g.gems.find((gm) => !gm.isSupport)?.name ?? g.label)
       .filter(Boolean);
@@ -238,6 +278,12 @@ function resolveTargetSkillGroup(
       `Skill "${query}" not found in PoB skill groups. Available active skills: ${available.length ? available.join(", ") : "none"}.`,
     );
   }
+
+  // Several groups can hold the skill (granted copies, triggers): the main group, else the most supported one.
+  const supportCount = (i: number) => build.skillGroups[i]!.gems.filter((gm) => gm.isSupport && gm.enabled).length;
+  const isMain = build.mainSkillGroup != null && found.includes(build.mainSkillGroup);
+  const idx = isMain ? build.mainSkillGroup! : found.reduce((best, i) => (supportCount(i) > supportCount(best) ? i : best));
+  const choice = `Group ${idx + 1} of ${build.skillGroups.length} (${isMain ? "main socket group" : "most supports"}, ${supportCount(idx)} supports)${found.length > 1 ? `; ${found.length} groups contain "${query}"` : ""}`;
 
   const group = build.skillGroups[idx]!;
   const matchedGem =
@@ -250,6 +296,7 @@ function resolveTargetSkillGroup(
     targetIndex: idx,
     targetSkill: matchedGem?.name ?? group.label,
     targetGroup: group,
+    choice,
   };
 }
 
@@ -266,7 +313,7 @@ export function rankSupportGems(
   build: ParsedPobBuild,
   opts: { skill_name?: string; tags?: string[]; top?: number } = {},
 ): SupportSweepResult {
-  const { targetIndex, targetSkill, targetGroup } = resolveTargetSkillGroup(build, opts.skill_name);
+  const { targetIndex, targetSkill, targetGroup, choice } = resolveTargetSkillGroup(build, opts.skill_name);
 
   const usedInTarget = new Set<string>();
   const usedElsewhere = new Set<string>();
@@ -385,6 +432,11 @@ export function rankSupportGems(
     }
   }
 
+  const profile = {
+    fire: inferredTags.has("fire"),
+    freezes: inferredTags.has("cold") && !isHeraldOfIce,
+    combo: !inferredTags.has("projectile"),
+  };
   const filtered = POE2_SUPPORT_CATALOG.map((cand) => {
     const lc = cand.name.toLowerCase();
     const norm = normalizeSupportName(cand.name);
@@ -392,7 +444,8 @@ export function rankSupportGems(
     const isLineage = cand.tier === "Lineage";
     const elsewhere = isLineage && (usedElsewhere.has(lc) || usedElsewhere.has(norm));
     const tagFit = inferredTags.size === 0 || cand.tags.some((t) => inferredTags.has(t));
-    const legal = !inTarget && !elsewhere && tagFit;
+    const misfit = supportMisfit(cand.notes, cand.tags, profile);
+    const legal = !inTarget && !elsewhere && tagFit && !misfit;
     return {
       ...cand,
       legal,
@@ -402,7 +455,9 @@ export function rankSupportGems(
           ? { blocked_reason: "PoE2 Lineage Support limit: already used in another skill group (1 copy per character)" }
           : !tagFit
             ? { blocked_reason: "Tag mismatch" }
-            : {}),
+            : misfit
+              ? { blocked_reason: misfit }
+              : {}),
     };
   })
     .filter((r) => r.legal || r.blocked_reason?.startsWith("PoE2"))
@@ -418,6 +473,8 @@ export function rankSupportGems(
     main_skill: targetSkill,
     target_skill: targetSkill,
     skill_group_index: targetIndex,
+    ...(choice ? { skill_group_choice: choice } : {}),
+    calculation: "heuristic_estimate",
     ...(targetGroup?.source ? { skill_source: targetGroup.source } : {}),
     ...(isGranted ? { is_granted_skill: true } : {}),
     ...(socketedSupports.length > 0 ? { socketed_supports: socketedSupports } : {}),
@@ -428,5 +485,121 @@ export function rankSupportGems(
     ...(mechanics_notes.length > 0 ? { mechanics_notes } : {}),
     ...(warnings.length > 0 ? { warnings } : {}),
     recommendations: ranked,
+  };
+}
+
+interface EngineSupports {
+  base: { dps: number; ehp: number };
+  skill?: string;
+  skill_tags?: string;
+  current?: unknown;
+  candidates?: unknown;
+}
+
+interface EngineSupportCandidate {
+  name: string;
+  replaces?: string;
+  stats: { dps: number; ehp: number };
+  lineage: boolean;
+  description?: string;
+  tags?: string;
+}
+
+const tierOf = (name: string, lineage: boolean): SupportGemCandidate["tier"] | undefined => {
+  if (lineage) return "Lineage";
+  const roman = ["I", "II", "III", "IV", "V"].indexOf(name.match(/ (I|II|III|IV|V)$/)?.[1] ?? "");
+  return roman >= 0 ? ((roman + 1) as 1 | 2 | 3 | 4 | 5) : undefined;
+};
+
+/**
+ * `rankSupportGems` with real numbers: PoB swaps every support that can legally support the skill into its socket
+ * group, in place of the weakest one. Without the engine the catalog estimate is returned, labelled.
+ */
+export async function rankSupportGemsWithEngine(
+  codeOrXml: string,
+  opts: { skill_name?: string; tags?: string[]; top?: number; env?: Record<string, string | undefined> } = {},
+): Promise<SupportSweepResult> {
+  const xml = decodePobCodeToXml(codeOrXml);
+  const build = parsePobBuild(xml);
+  const estimate = rankSupportGems(build, opts);
+  const group = build.skillGroups[estimate.skill_group_index];
+  let raw: EngineSupports;
+  try {
+    if (!group) throw new Error("no skill group to analyse");
+    raw = await runOp<EngineSupports>(
+      "supports",
+      xml,
+      { gems: group.gems.map((g) => g.name), source: group.source, skill: estimate.target_skill },
+      { env: opts.env },
+    );
+  } catch (e) {
+    const why = `Heuristic catalog estimate, not a PoB calculation: ${e instanceof Error ? e.message : String(e)}`;
+    return { ...estimate, warnings: [...(estimate.warnings ?? []), why] };
+  }
+
+  const tags = (raw.skill_tags ?? "").split(",").map((t) => t.trim()).filter(Boolean);
+  const current = list<{ name: string; dps_without: number }>(raw.current);
+  const candidates = list<EngineSupportCandidate>(raw.candidates);
+  const socketedText = current.map((c) => `${c.name} ${candidates.find((x) => x.name === c.name)?.description ?? ""}`).join(" ");
+  const profile = {
+    fire: tags.includes("Fire"),
+    // Ice Bite and Freeze pay off only while the skill can still Freeze.
+    freezes: (tags.includes("Cold") && !/herald of ice/i.test(estimate.target_skill)) || /\bfreez|ice bite/i.test(socketedText),
+    combo: /combo/i.test(socketedText),
+  };
+
+  const round1 = (n: number) => Math.round(n * 10) / 10;
+  const measured = candidates
+    .map((c) => ({ ...c, dps_delta_pct: round1(pctChange(c.stats.dps, raw.base.dps)), ehp_delta_pct: round1(pctChange(c.stats.ehp, raw.base.ehp)) }))
+    .sort((a, b) => b.dps_delta_pct - a.dps_delta_pct || b.ehp_delta_pct - a.ehp_delta_pct || a.name.localeCompare(b.name));
+
+  const recommendations: SupportRecommendation[] = [];
+  const excluded: NonNullable<SupportSweepResult["excluded"]> = [];
+  const families = new Set<string>();
+  for (const c of measured) {
+    if (c.dps_delta_pct <= 0) break;
+    const family = c.name.replace(/ (?:I|II|III|IV|V)$/, "");
+    if (families.has(family)) continue;
+    families.add(family);
+    const gemTags = (c.tags ?? "").split(",").map((t) => t.trim()).filter(Boolean);
+    const reason = REMOVED_SUPPORT_SET_1_0.has(c.name.toLowerCase())
+      ? "Removed from PoE2 1.0"
+      : supportMisfit(c.description ?? "", gemTags, profile);
+    if (reason) {
+      excluded.push({ name: c.name, dps_delta_pct: c.dps_delta_pct, reason });
+      continue;
+    }
+    recommendations.push({
+      name: c.name,
+      ...(tierOf(c.name, c.lineage) !== undefined ? { tier: tierOf(c.name, c.lineage) } : {}),
+      tags: gemTags,
+      notes: c.description ?? "",
+      legal: true,
+      dps_delta_pct: c.dps_delta_pct,
+      ehp_delta_pct: c.ehp_delta_pct,
+      ...(c.replaces ? { replaces: c.replaces } : {}),
+      ...(CONDITIONAL_SUPPORT_RE.test(c.description ?? "") ? { conditional: true as const } : {}),
+    });
+  }
+  // Gains that hold without upkeep come first (the sort is stable, so each half stays in DPS order).
+  recommendations.sort((a, b) => Number(a.conditional ?? false) - Number(b.conditional ?? false));
+
+  const shares = current.map((c) => ({ name: c.name, dps_share_pct: round1(-pctChange(c.dps_without, raw.base.dps)) || 0 }));
+  const unmeasured = shares.filter((c) => c.dps_share_pct === 0).map((c) => c.name);
+  const notes = [
+    ...(raw.skill && raw.skill !== estimate.target_skill ? [`Path of Building calculated this group's ${raw.skill}.`] : []),
+    "Ranked by PoB: each support is swapped in for the weakest socketed one (or the one of its family). PoB assumes a support's own condition (charges, range) is always met: those are marked conditional and listed last.",
+    ...(unmeasured.length
+      ? [`PoB counts no DPS for ${unmeasured.join(", ")} (utility, or a condition not ticked in Config), so it is not picked for replacement. Judge that slot yourself.`]
+      : []),
+    ...(recommendations.length ? [] : ["No legal support that fits raises DPS over the current setup."]),
+  ];
+  return {
+    ...estimate,
+    calculation: "pob_engine",
+    mechanics_notes: [...(estimate.mechanics_notes ?? []), ...notes],
+    current_supports: shares,
+    ...(excluded.length ? { excluded: excluded.slice(0, 8) } : {}),
+    recommendations: recommendations.slice(0, opts.top ?? 10),
   };
 }

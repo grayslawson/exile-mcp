@@ -4,11 +4,12 @@ import {
   type BaseItemEntry10,
   type SkillScalingEntry10,
 } from "../data/gamedata.js";
-import type { Trade2SearchItem, Trade2SearchOptions } from "../trade/search.js";
-import type { DefenceOverride } from "../trade/defence.js";
+import { getTrade2SessionCookie, type Trade2SearchItem, type Trade2SearchOptions } from "../trade/search.js";
+import { baseDefenceProfile, type DefenceOverride } from "../trade/defence.js";
 import { findPobUpgrades } from "../trade/toolkit.js";
 import { auditPobBuild } from "./audit.js";
-import { parsePobBuild, type ParsedPobBuild, type PobItemSlot } from "./parser.js";
+import { list, pctChange, runOp } from "./engine.js";
+import { decodePobCodeToXml, parsePobBuild, type ParsedPobBuild, type PobItemSlot } from "./parser.js";
 
 export interface UpgradeEfficiencyParams {
   code_or_xml: string;
@@ -24,6 +25,10 @@ export interface UpgradeEfficiencyParams {
   /** Restricts candidates to one defence profile; "any" disables it. Defaults to each slot's equipped base. */
   defence_profile?: DefenceOverride;
   dataPath?: string;
+  /** Default true: an endgame character's unticked PoB quest rewards are treated as done. */
+  assume_quest_rewards?: boolean;
+  /** Engine environment override (tests). */
+  env?: Record<string, string | undefined>;
 }
 
 export interface EvaluatedUpgradeCandidate {
@@ -43,6 +48,11 @@ export interface EvaluatedUpgradeCandidate {
   dps_pct_per_div: number;
   ehp_pct_per_div: number;
   combined_efficiency_per_div: number;
+  /** `pob_engine`: the item was equipped in PoB. Otherwise the DPS/EHP deltas are a scaling estimate. */
+  method: "pob_engine" | "heuristic_estimate";
+  resists_after?: { fire: number; cold: number; lightning: number };
+  /** Elemental resists this swap leaves below cap and lower than now. */
+  resist_violations?: string[];
   notes: string[];
 }
 
@@ -79,6 +89,7 @@ export interface UpgradeEfficiencyResult {
     ex_per_div: number;
   };
   executed: boolean;
+  calculation: "pob_engine" | "heuristic_estimate";
   ranked_upgrades: EvaluatedUpgradeCandidate[];
   slot_reports: SlotUpgradeEfficiencyReport[];
   warnings: string[];
@@ -252,10 +263,74 @@ function computeGemLevelMultiplierRatio(
   return Math.pow(1.095, levelDelta);
 }
 
+/** A unique quiver is a deliberate choice (often one per content type): never swap it out unasked. */
+function uniqueQuiver(build: ParsedPobBuild): PobItemSlot | undefined {
+  return build.items.find((i) => !i.isSwap && i.slot === "Weapon 2" && i.rarity === "unique" && /quiver/i.test(i.base));
+}
+
+const SLOT_NAMES = ["Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt"];
+const ELEMENTS = ["fire", "cold", "lightning"] as const;
+type Resists = Record<(typeof ELEMENTS)[number], number>;
+
+/** A Trade2 listing as PoB item text, so the engine can equip it. */
+export function pobItemText(item: Trade2SearchItem): string {
+  const implicits = [
+    ...(item.enchantMods ?? []).map((m) => `{enchant}${m}`),
+    // A socketed rune also lists its effect for every item type ("Wand or Staff: ..."): not this item's mods.
+    ...(item.runeMods ?? []).filter((m) => !/^(?!Bonded)[A-Za-z ]+: /.test(m)).map((m) => `{rune}${m}`),
+    ...item.implicits,
+  ];
+  return [
+    "Rarity: RARE",
+    item.name || item.baseType,
+    item.baseType,
+    ...(item.ilvl ? [`Item Level: ${item.ilvl}`] : []),
+    `Quality: ${item.quality ?? 0}`,
+    `Implicits: ${implicits.length}`,
+    ...implicits,
+    ...item.fracturedMods,
+    ...item.explicitMods,
+    ...(item.craftedMods ?? []),
+    ...item.desecratedMods,
+    ...(item.corrupted ? ["Corrupted"] : []),
+  ].join("\n");
+}
+
+function resistViolations(before: Resists, after: Resists): string[] {
+  return ELEMENTS.filter((el) => after[el] < 75 && after[el] < before[el]).map(
+    (el) => `${el} resist drops below cap: ${before[el]}% -> ${after[el]}%`,
+  );
+}
+
+function efficiency(c: { estimated_dps_delta_pct: number; estimated_ehp_delta_pct: number; price_div: number }) {
+  const round1 = (n: number) => Math.round(n * 10) / 10;
+  return {
+    dps_pct_per_div: round1(c.estimated_dps_delta_pct / c.price_div),
+    ehp_pct_per_div: round1(c.estimated_ehp_delta_pct / c.price_div),
+    combined_efficiency_per_div: round1(
+      (Math.max(0, c.estimated_dps_delta_pct) + Math.max(0, c.estimated_ehp_delta_pct) * 0.75) / c.price_div,
+    ),
+  };
+}
+
+/** Best value per divine first; the raw gain breaks ties (e.g. between downgrades, all worth 0 per div). */
+function byEfficiency(a: EvaluatedUpgradeCandidate, b: EvaluatedUpgradeCandidate): number {
+  return (
+    b.combined_efficiency_per_div - a.combined_efficiency_per_div ||
+    b.estimated_dps_delta_pct + b.estimated_ehp_delta_pct - (a.estimated_dps_delta_pct + a.estimated_ehp_delta_pct)
+  );
+}
+
+interface EngineItems {
+  base: Resists & { dps: number; ehp: number };
+  main_skill?: string;
+  items?: unknown;
+}
+
 function defaultSlotsForBuild(build: ParsedPobBuild): string[] {
   const hasSlot = new Set(build.items.filter((i) => !i.isSwap).map((i) => i.slot.toLowerCase()));
   const out = ["Weapon 1"];
-  if (hasSlot.has("weapon 2")) out.push("Weapon 2");
+  if (hasSlot.has("weapon 2") && !uniqueQuiver(build)) out.push("Weapon 2");
   out.push("Body Armour", "Amulet", "Ring 1", "Gloves", "Helmet", "Boots", "Belt");
   return out;
 }
@@ -448,10 +523,35 @@ function evaluateCandidateItem(params: {
   const priceDiv = Math.max(0.05, priceToDivines(candidate.price, exPerDiv) ?? 1);
   const dpsRounded = Math.round(dpsPct * 10) / 10;
   const ehpRounded = Math.round(ehpPct * 10) / 10;
-  const dpsPerDiv = Math.round((dpsRounded / priceDiv) * 10) / 10;
-  const ehpPerDiv = Math.round((ehpRounded / priceDiv) * 10) / 10;
-  const combinedPerDiv =
-    Math.round(((Math.max(0, dpsRounded) + Math.max(0, ehpRounded) * 0.75) / priceDiv) * 10) / 10;
+
+  // Without the engine: the saved resists, moved by the difference in the two items' resist mods.
+  const itemRes = (mods: string[], el: string) =>
+    sumModNumbers(mods, new RegExp(`\\+(\\d+)% to ${el} Resistance`, "i")) +
+    sumModNumbers(mods, /\+(\d+)% to all Elemental Resistances/i);
+  const equippedLines = [...(equippedItem?.implicits ?? []), ...(equippedItem?.explicits ?? []), ...(equippedItem?.runes ?? [])];
+  const candidateLines = [
+    ...(candidate.enchantMods ?? []),
+    ...(candidate.runeMods ?? []),
+    ...candidate.implicits,
+    ...candidate.fracturedMods,
+    ...candidate.explicitMods,
+    ...(candidate.craftedMods ?? []),
+    ...candidate.desecratedMods,
+  ];
+  let resists: Pick<EvaluatedUpgradeCandidate, "resists_after" | "resist_violations"> = {};
+  if (ELEMENTS.every((el) => build.stats[`${el[0]!.toUpperCase()}${el.slice(1)}Resist`] !== undefined)) {
+    const before = {} as Resists;
+    const after = {} as Resists;
+    for (const el of ELEMENTS) {
+      const key = el[0]!.toUpperCase() + el.slice(1);
+      before[el] = build.stats[`${key}Resist`]!;
+      after[el] = Math.min(
+        Math.max(75, before[el]),
+        before[el] + (build.stats[`${key}ResistOverCap`] ?? 0) + itemRes(candidateLines, el) - itemRes(equippedLines, el),
+      );
+    }
+    resists = { resists_after: after, resist_violations: resistViolations(before, after) };
+  }
 
   return {
     slot,
@@ -467,9 +567,9 @@ function evaluateCandidateItem(params: {
     ...(baseInfo ? { base_item_ref: `${baseInfo.name} (${baseInfo.type})` } : {}),
     estimated_dps_delta_pct: dpsRounded,
     estimated_ehp_delta_pct: ehpRounded,
-    dps_pct_per_div: dpsPerDiv,
-    ehp_pct_per_div: ehpPerDiv,
-    combined_efficiency_per_div: combinedPerDiv,
+    ...efficiency({ estimated_dps_delta_pct: dpsRounded, estimated_ehp_delta_pct: ehpRounded, price_div: Math.round(priceDiv * 100) / 100 }),
+    method: "heuristic_estimate",
+    ...resists,
     notes,
   };
 }
@@ -484,7 +584,8 @@ export async function simulateUpgradeEfficiency(
   params: UpgradeEfficiencyParams,
   opts: Trade2SearchOptions = {},
 ): Promise<UpgradeEfficiencyResult> {
-  const build = parsePobBuild(params.code_or_xml);
+  const xml = decodePobCodeToXml(params.code_or_xml);
+  const build = parsePobBuild(xml, { assumeQuestRewards: params.assume_quest_rewards !== false });
   const audit = auditPobBuild(build);
   const skillPack = loadSkillScalingPack10(params.dataPath);
   const basesPack = loadBasesPack10(params.dataPath);
@@ -509,40 +610,127 @@ export async function simulateUpgradeEfficiency(
   const targetSlots = params.slots?.length ? params.slots : defaultSlotsForBuild(build);
   const budgetDiv = params.budget_div ?? 10;
   const limitPerSlot = Math.max(1, Math.min(10, params.limit_per_slot ?? 5));
-  const warnings: string[] = [];
+  const warnings: string[] = build.questRewardNote ? [build.questRewardNote] : [];
+  const quiver = uniqueQuiver(build);
+  if (quiver && !params.slots?.length) {
+    warnings.push(`Weapon 2 skipped: ${quiver.name} is a unique quiver. Pass slots: ["Weapon 2"] to compare replacements.`);
+  }
+  const signedIn = getTrade2SessionCookie() !== null;
+  // Waiting out a short rate-limit window beats losing a slot.
+  const tradeOpts = { maxWaitMs: 65_000, ...opts };
 
-  const slotReports: SlotUpgradeEfficiencyReport[] = [];
-  const allCandidates: EvaluatedUpgradeCandidate[] = [];
+  const slotData: Array<{
+    slot: string;
+    equipped: PobItemSlot | null;
+    tradeUrl: string;
+    warnings: string[];
+    found: Trade2SearchItem[];
+  }> = [];
 
-  for (const slot of targetSlots) {
+  for (const requested of targetSlots) {
+    const slot = SLOT_NAMES.find((n) => n.toLowerCase() === requested.toLowerCase()) ?? requested;
     const equipped =
       build.items.find((i) => !i.isSwap && i.slot.toLowerCase() === slot.toLowerCase()) ?? null;
     const overrideItems =
       params.candidate_items_override?.[slot] ??
+      params.candidate_items_override?.[requested] ??
       params.candidate_items_override?.[slot.toLowerCase()];
 
     const shouldExecuteTrade = params.execute !== false && !overrideItems;
-    const searchRes = await findPobUpgrades(
-      {
-        code_or_xml: params.code_or_xml,
-        slot,
-        league: params.league,
-        budget_div: budgetDiv,
-        limit: limitPerSlot,
-        execute: shouldExecuteTrade,
-        defence_profile: params.defence_profile,
-      },
-      opts,
-    );
-
-    const rawCandidates = overrideItems ?? searchRes.items;
-    const evaluated = rawCandidates
-      .slice(0, limitPerSlot)
-      .map((cand) =>
-        evaluateCandidateItem({
+    const search = (sort: string | undefined, spread: boolean) =>
+      findPobUpgrades(
+        {
+          code_or_xml: xml,
           slot,
+          league: params.league,
+          budget_div: budgetDiv,
+          limit: 10,
+          execute: shouldExecuteTrade,
+          defence_profile: params.defence_profile,
+          assume_quest_rewards: params.assume_quest_rewards,
+          sort,
+          spread_sample: spread,
+        },
+        tradeOpts,
+      );
+
+    // Two samples of the budget: the strongest by stat, and a spread across price so cheap strong items show up.
+    // Signed in, the stat sample is the real weighted search. Anonymous, Trade2 only sorts by item properties.
+    const defence = baseDefenceProfile(equipped?.base);
+    const statSort = signedIn
+      ? "weight_desc"
+      : /^weapon 1$/i.test(slot)
+        ? "dps_desc"
+        : defence?.includes("evasion")
+          ? "evasion_desc"
+          : defence?.includes("es")
+            ? "es_desc"
+            : defence
+              ? "armour_desc"
+              : "price_desc";
+
+    const found = new Map<string, Trade2SearchItem>();
+    const slotWarnings: string[] = [];
+    let tradeUrl = "";
+    for (const [sort, spread] of shouldExecuteTrade ? [[statSort, false], ["price_asc", true]] as const : [[undefined, false]] as const) {
+      try {
+        const res = await search(sort, spread);
+        tradeUrl ||= res.trade_url;
+        slotWarnings.push(...res.warnings);
+        for (const item of res.items) found.set(item.id, item);
+      } catch (e) {
+        slotWarnings.push(`${sort} search failed: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    slotData.push({
+      slot,
+      equipped,
+      tradeUrl,
+      warnings: [...new Set(slotWarnings)],
+      found: overrideItems ?? [...found.values()],
+    });
+  }
+
+  // Equip every candidate in PoB in one pass; the scaling estimate stays for whatever the engine cannot do.
+  const pending = slotData.flatMap((d) => d.found.map((item) => ({ slot: d.slot, item })));
+  const measured = new Map<Trade2SearchItem, { stats: EngineItems["base"]; unread: string[] }>();
+  let engineBase: EngineItems["base"] | null = null;
+  if (pending.length) {
+    try {
+      const raw = await runOp<EngineItems>(
+        "items",
+        xml,
+        { candidates: pending.map((p) => ({ slot: p.slot, raw: pobItemText(p.item) })) },
+        { env: params.env, assumeQuestRewards: params.assume_quest_rewards },
+      );
+      engineBase = raw.base;
+      list<{ stats?: EngineItems["base"]; unread?: unknown; error?: string }>(raw.items).forEach((r, i) => {
+        if (r.stats) measured.set(pending[i]!.item, { stats: r.stats, unread: list<string>(r.unread) });
+      });
+    } catch (e) {
+      warnings.push(`DPS/EHP deltas are heuristic estimates, not PoB calculations: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  if (engineBase) {
+    warnings.push("Listings are compared as listed (no extra runes or quality added) against your equipped item as saved in PoB.");
+  }
+
+  const incomplete = slotData.filter((d) => d.warnings.some((w) => w.includes(" search failed: "))).map((d) => d.slot);
+  if (incomplete.length) {
+    warnings.push(`Trade2 searches failed for ${incomplete.join(", ")}; results there are missing or partial (see slot_reports). Retry later.`);
+  }
+
+  const slotReports: SlotUpgradeEfficiencyReport[] = [];
+  const allCandidates: EvaluatedUpgradeCandidate[] = [];
+  const round1 = (n: number) => Math.round(n * 10) / 10;
+
+  for (const data of slotData) {
+    const evaluated = data.found
+      .map((cand) => {
+        const estimate = evaluateCandidateItem({
+          slot: data.slot,
           candidate: cand,
-          equippedItem: equipped,
+          equippedItem: data.equipped,
           build,
           skill: skillEntry,
           gemLevel,
@@ -552,24 +740,41 @@ export async function simulateUpgradeEfficiency(
           bases: basesPack.bases,
           lifeEhpWeight,
           esEhpWeight,
-        }),
-      )
-      .sort((a, b) => b.combined_efficiency_per_div - a.combined_efficiency_per_div);
+        });
+        const real = measured.get(cand);
+        if (!real || !engineBase) return estimate;
+        const deltas = {
+          estimated_dps_delta_pct: round1(pctChange(real.stats.dps, engineBase.dps)),
+          estimated_ehp_delta_pct: round1(pctChange(real.stats.ehp, engineBase.ehp)),
+          price_div: estimate.price_div,
+        };
+        return {
+          ...estimate,
+          ...deltas,
+          ...efficiency(deltas),
+          method: "pob_engine" as const,
+          resists_after: { fire: real.stats.fire, cold: real.stats.cold, lightning: real.stats.lightning },
+          resist_violations: resistViolations(engineBase, real.stats),
+          notes: real.unread.length ? [`PoB could not read: ${real.unread.join("; ")}`] : [],
+        };
+      })
+      .sort(byEfficiency)
+      .slice(0, limitPerSlot);
 
     allCandidates.push(...evaluated);
     slotReports.push({
-      slot,
-      equipped_name: equipped?.name || "Empty",
-      equipped_base: equipped?.base || "None",
-      trade_url: searchRes.trade_url,
-      candidates_evaluated: evaluated.length,
+      slot: data.slot,
+      equipped_name: data.equipped?.name || "Empty",
+      equipped_base: data.equipped?.base || "None",
+      trade_url: data.tradeUrl,
+      candidates_evaluated: data.found.length,
       best_candidate: evaluated[0] ?? null,
       candidates: evaluated,
-      warnings: searchRes.warnings,
+      warnings: data.warnings,
     });
   }
 
-  allCandidates.sort((a, b) => b.combined_efficiency_per_div - a.combined_efficiency_per_div);
+  allCandidates.sort(byEfficiency);
 
   return {
     build: {
@@ -593,6 +798,7 @@ export async function simulateUpgradeEfficiency(
       ex_per_div: exPerDiv,
     },
     executed: params.execute !== false || Boolean(params.candidate_items_override),
+    calculation: allCandidates.some((c) => c.method === "pob_engine") ? "pob_engine" : "heuristic_estimate",
     ranked_upgrades: allCandidates.slice(0, 15),
     slot_reports: slotReports,
     warnings,
