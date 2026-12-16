@@ -1,0 +1,175 @@
+/**
+ * Optional Path of Building calculation engine: one long-lived LuaJIT process running data/pob-engine/engine.lua against
+ * EXILE_MCP_POB_SRC (a PathOfBuilding-PoE2 checkout or install; on Windows the installed PoB is found automatically),
+ * with LUAJIT (or luajit on PATH). Without it callers get NoEngineError: no number is ever invented.
+ */
+import { createHash } from "node:crypto";
+import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const OP_TIMEOUT_MS = 120_000;
+const ENGINE_DIR = fileURLToPath(new URL("../../data/pob-engine", import.meta.url));
+
+export class NoEngineError extends Error {
+  constructor(detail: string) {
+    super(`no calc engine configured (${detail}). Set EXILE_MCP_POB_SRC (PathOfBuilding-PoE2 v0.25.0 checkout or install) and LUAJIT; see "Calculation engine" in the README.`);
+    this.name = "NoEngineError";
+  }
+}
+
+export type EngineConfig = { mode: "local"; luajit: string; src: string } | { mode: "none"; reason: string };
+
+type Env = Record<string, string | undefined>;
+
+/** The directory PoB runs from: a checkout's src/ (HeadlessWrapper.lua), or an installed copy (Launch.lua + Modules/ + lua/). */
+function resolvePobSrc(p: string): string | null {
+  const root = resolve(p);
+  for (const c of [join(root, "src"), root]) {
+    if (existsSync(join(c, "HeadlessWrapper.lua"))) return c;
+    if (existsSync(join(c, "Launch.lua")) && existsSync(join(c, "Modules")) && existsSync(join(c, "lua", "dkjson.lua"))) return c;
+  }
+  return null;
+}
+
+/** LUAJIT env, then luajit on PATH, then the usual Windows installs (scoop, winget). */
+function findLuajit(env: Env): string | null {
+  const candidates = [env.LUAJIT, "luajit"];
+  if (process.platform === "win32") {
+    const home = env.USERPROFILE ?? homedir();
+    candidates.push(join(home, "scoop", "shims", "luajit.exe"), join(env.LOCALAPPDATA ?? "", "Microsoft", "WinGet", "Links", "luajit.exe"));
+  }
+  for (const c of candidates) {
+    if (!c) continue;
+    const r = spawnSync(c, ["-v"], { encoding: "utf8", timeout: 10_000 });
+    if (r.status === 0 && /luajit/i.test(r.stdout)) return c;
+  }
+  return null;
+}
+
+export function resolveEngine(env: Env = process.env): EngineConfig {
+  const install = process.platform === "win32" && env.APPDATA ? join(env.APPDATA, "Path of Building Community (PoE2)") : undefined;
+  const srcEnv = env.EXILE_MCP_POB_SRC?.trim() || (install && existsSync(install) ? install : undefined);
+  if (!srcEnv) return { mode: "none", reason: "EXILE_MCP_POB_SRC is not set and no PoB install was found" };
+  const src = resolvePobSrc(srcEnv);
+  if (!src) return { mode: "none", reason: `${srcEnv} is not a PathOfBuilding-PoE2 checkout or install` };
+  const luajit = findLuajit(env);
+  if (!luajit) return { mode: "none", reason: "LuaJIT not found: set LUAJIT to a luajit executable (Windows: scoop install luajit)" };
+  return { mode: "local", luajit, src };
+}
+
+// ---- one LuaJIT process, one request at a time ----
+interface Local {
+  cfg: Extract<EngineConfig, { mode: "local" }>;
+  proc: ChildProcessWithoutNullStreams;
+  ready: Promise<void>;
+  pending: Map<string, { resolve: (m: Record<string, unknown>) => void; reject: (e: Error) => void }>;
+  seq: number;
+  queue: Promise<unknown>;
+}
+let local: Local | null = null;
+
+function stopLocal(l: Local, why: string): void {
+  if (local === l) local = null;
+  for (const p of l.pending.values()) p.reject(new Error(why));
+  l.pending.clear();
+  l.proc.kill();
+}
+
+/** Keeps node alive only while a request is in flight, so one-shot CLI runs can exit with the engine idle. */
+function setRef(l: Local, on: boolean): void {
+  for (const h of [l.proc, l.proc.stdin, l.proc.stdout, l.proc.stderr] as unknown as Array<{ ref?: () => void; unref?: () => void }>) (on ? h.ref : h.unref)?.call(h);
+}
+
+function startLocal(cfg: Extract<EngineConfig, { mode: "local" }>): Local {
+  // PoB's Lua libraries and lua-utf8: <checkout>/runtime, or the install folder itself.
+  const runtime = existsSync(join(dirname(cfg.src), "runtime", "lua")) ? join(dirname(cfg.src), "runtime") : cfg.src;
+  const env = {
+    ...process.env,
+    ENGINE_DIR,
+    LUA_PATH: [join(runtime, "lua", "?.lua"), join(runtime, "lua", "?", "init.lua"), "./?.lua"].join(";"),
+    LUA_CPATH: [join(runtime, "?.dll"), join(runtime, "?.so"), ""].join(";"),
+  };
+  const proc = spawn(cfg.luajit, [join(ENGINE_DIR, "engine.lua")], { cwd: cfg.src, env, stdio: ["pipe", "pipe", "pipe"] });
+  let onReady!: () => void;
+  let onDead!: (e: Error) => void;
+  const ready = new Promise<void>((res, rej) => { onReady = res; onDead = rej; });
+  ready.catch(() => undefined);
+  const l: Local = { cfg, proc, pending: new Map(), seq: 0, queue: Promise.resolve(), ready };
+  const die = (why: string) => { onDead(new Error(why)); stopLocal(l, why); };
+  let buf = "";
+  let tail = "";
+  proc.stdout.setEncoding("utf8");
+  proc.stdout.on("data", (chunk: string) => {
+    buf += chunk;
+    let nl: number;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).replace(/\r$/, "");
+      buf = buf.slice(nl + 1);
+      if (line === "READY") onReady();
+      else if (line.startsWith("@@")) {
+        try {
+          const msg = JSON.parse(line.slice(2)) as Record<string, unknown>;
+          const p = l.pending.get(String(msg.id));
+          if (p) { l.pending.delete(String(msg.id)); p.resolve(msg); }
+        } catch { /* PoB's own log noise */ }
+      }
+    }
+  });
+  proc.stderr.setEncoding("utf8");
+  proc.stderr.on("data", (c: string) => { tail = (tail + c).slice(-600); });
+  proc.stdin.on("error", () => undefined); // the exit handler reports it
+  proc.on("error", (e) => die(`could not start LuaJIT (${cfg.luajit}): ${e.message}`));
+  proc.on("exit", (code) => die(`PoB engine exited (code ${code})${tail ? `: ${tail.trim()}` : ""}`));
+  setRef(l, false);
+  return l;
+}
+
+/** Stops the LuaJIT process (tests, shutdown). */
+export function shutdownEngine(): void { if (local) stopLocal(local, "shutdown"); }
+
+/** Runs one engine op against a build's XML. Throws NoEngineError when no engine is configured. */
+export async function runOp<T>(op: string, xml: string, args: object = {}, opts: { env?: Env } = {}): Promise<T> {
+  try {
+    return await runOnce<T>(op, xml, args, opts);
+  } catch (e) {
+    // shortcut: if LuaJIT still dies inside PoB, one fresh process gets past a one-off crash.
+    if (!(e instanceof Error && e.message.startsWith("PoB engine exited"))) throw e;
+    return runOnce<T>(op, xml, args, opts);
+  }
+}
+
+async function runOnce<T>(op: string, xml: string, args: object, opts: { env?: Env }): Promise<T> {
+  const cfg = resolveEngine(opts.env);
+  if (cfg.mode === "none") throw new NoEngineError(cfg.reason);
+  if (!local || local.cfg.src !== cfg.src || local.cfg.luajit !== cfg.luajit) {
+    if (local) stopLocal(local, "engine reconfigured");
+    local = startLocal(cfg);
+  }
+  const l = local;
+  const run = async (): Promise<T> => {
+    setRef(l, true);
+    const timer = setTimeout(() => stopLocal(l, `PoB engine timed out after ${OP_TIMEOUT_MS}ms`), OP_TIMEOUT_MS);
+    try {
+      await l.ready;
+      if (local !== l) throw new Error("PoB engine exited before this request");
+      const id = String(++l.seq);
+      const key = createHash("sha1").update(xml).digest("hex"); // the engine reloads only when this changes
+      const payload = Buffer.from(JSON.stringify({ op, key, xml, args })).toString("base64");
+      const msg = await new Promise<Record<string, unknown>>((res, reject) => {
+        l.pending.set(id, { resolve: res, reject });
+        l.proc.stdin.write(`${id}\t${payload}\n`);
+      });
+      if (!msg.ok) throw new Error(`PoB engine: ${String(msg.error ?? "failed")}`);
+      return msg.result as T;
+    } finally {
+      clearTimeout(timer);
+      setRef(l, false);
+    }
+  };
+  const out = l.queue.then(run, run);
+  l.queue = out.catch(() => undefined);
+  return out;
+}

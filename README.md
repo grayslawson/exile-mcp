@@ -360,6 +360,17 @@ const plan = computeCraftPlan({
 
 ---
 
+## Calculation engine (for `poe2_pob_tree_next`)
+
+`poe2_pob_tree_next` runs real Path of Building (PoE2) calculations headless: each candidate passive is allocated with its shortest path and the change in main-skill DPS and Total EHP is read back. Without an engine it still lists paths and point costs, but reports no DPS or EHP numbers.
+
+| Variable | Value |
+| --- | --- |
+| `EXILE_MCP_POB_SRC` | A [PathOfBuilding-PoE2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) v0.25.0 git checkout, or an installed PoB2 folder (nothing is written to it). On Windows the installed copy under `%APPDATA%` is found automatically. |
+| `LUAJIT` | A `luajit` executable (default: `luajit` on PATH, or the scoop/winget install). |
+
+The Windows PoB install ships no `luajit.exe`, so run `scoop install luajit` or `winget install DEVCOM.LuaJIT`. Linux and macOS also need the `luautf8` rock. A first call on a build takes about 10 seconds.
+
 ## 45-Tool Matrix
 
 | Domain | Tool | Purpose |
@@ -373,7 +384,7 @@ const plan = computeCraftPlan({
 | **Crafting** | `poe2_bulk_craft` | White-base (`rarity: "normal"`) batch Essence & miss-resale EV planner |
 | **PoB2** | `poe2_pob_audit` | Pinnacle Boss dewatering audit, campaign checklist, config warnings, and top bottlenecks |
 | **PoB2** | `poe2_pob_tree` | Decode allocated PoE2 1.0 passive tree (Keystones, class-switchable Notables, Jewel Sockets) |
-| **PoB2** | `poe2_pob_tree_next` | Exact BFS shortest-path next Notables/Keystones/Jewel Sockets enforcing Weapon Set rules |
+| **PoB2** | `poe2_pob_tree_next` | Next Notables/Keystones/Jewel Sockets ranked by Path of Building's calculated DPS/EHP per point, enforcing Weapon Set rules |
 | **PoB2** | `poe2_pob_spirit` | Exact 0/1 knapsack Spirit reservation solver and next Spirit breakpoint |
 | **PoB2** | `poe2_pob_fix_gaps` | Minimal Rune and Soul Core socket plan for elemental/chaos res and attributes |
 | **PoB2** | `poe2_rune_compare` | Compare 1.0 Runes, Soul Cores, Idols & socket-bound Augments with local-mod & Extra-Ele math |
