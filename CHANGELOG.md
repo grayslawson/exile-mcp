@@ -3,6 +3,28 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.22](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.22) (2026-12-16)
+
+### Passive Tree Planner Uses Real Path of Building Calculations
+
+**What was wrong.** `poe2_pob_tree_next` returned nonsense on a real level 92 Ice Shot Deadeye:
+
+- Its DPS and EHP numbers were guesses from keywords in the passive's text. Heartstopper, a keystone about damage over time taken, showed as +50% DPS per point, and Agonising Calamity, for Herald builds, as +17.6% DPS.
+- Its path search could not walk through small passives, so it saw only 8 candidates and missed Spectral Ward (+31% EHP), Trained Deflection (+15% EHP), Immaterial (+11% EHP), Escape Velocity (+8% EHP), Kite Runner (+7.7% DPS), Storm Swell (+5.3%), Tenfold Attacks (+4.9%) and Killer Instinct (+2.7%).
+
+**What changed.**
+
+- Each candidate is now allocated with its shortest path in headless Path of Building, and the change in the main skill's DPS and in Total EHP is read back (`data/pob-engine/`, `src/pob/engine.ts`). Point costs and path node names are Path of Building's own.
+- Path search walks through small passives, and Weapon Set passives count as allocated. Keystones and Jewel Sockets still need an unbroken path of global points.
+- A passive reachable cheaply only through the weapon set your main skill does not use is no longer offered at that price: it is shown with its global-point path, or left out (a warning says how many, and `weapon_set` shows them).
+- New result fields: `calculation`, `main_skill`, `base_dps`, `base_ehp`, `attaches_to_weapon_set`, `global_points_needed`.
+
+**How it affects you.**
+
+- To get DPS/EHP numbers you need LuaJIT and Path of Building (see "Calculation engine" in the README). On Windows with PoB2 installed, `scoop install luajit` is enough. A first call takes about 10 seconds.
+- Without them the tool returns paths and point costs with `null` DPS/EHP and `calculation: "pathing_only"`. It no longer invents estimates.
+- `poe2_anoint_plan` still scores notables with the old text heuristic.
+
 ## [0.1.0-alpha.21](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.21) (2026-12-15)
 
 ### Upgrade Suggestions Keep Your Defence Type

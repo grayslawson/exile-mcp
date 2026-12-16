@@ -3,7 +3,8 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { getUserDataDir } from "../data/pools.js";
-import { parsePobBuild, type ParsedPobBuild, type PobJewelSlot } from "./parser.js";
+import { runOp } from "./engine.js";
+import { decodePobCodeToXml, parsePobBuild, type ParsedPobBuild, type PobJewelSlot } from "./parser.js";
 
 export interface BundledTreeNode {
   n: string;
@@ -369,11 +370,16 @@ export interface NextTreeNodeCandidate {
   points_needed: number;
   path_node_ids: number[];
   path_names: string[];
-  estimated_dps_pct: number;
-  estimated_ehp_pct: number;
-  dps_per_point_pct: number;
-  ehp_per_point_pct: number;
-  value_per_point: number;
+  /** PoB-calculated change from allocating the whole path; null when no calc engine ran. */
+  estimated_dps_pct: number | null;
+  estimated_ehp_pct: number | null;
+  dps_per_point_pct: number | null;
+  ehp_per_point_pct: number | null;
+  value_per_point: number | null;
+  /** Set when the shortest path starts on a Weapon Set passive. */
+  attaches_to_weapon_set?: number;
+  /** Points needed using global passive points only, when the path above starts on a Weapon Set passive. */
+  global_points_needed?: number;
   blocked_by_weapon_set: boolean;
   block_reason?: string;
 }
@@ -386,6 +392,11 @@ export interface PlanNextTreeNodesResult {
   weapon_set_2_count: number;
   max_distance: number;
   focus: "balanced" | "dps" | "ehp" | "jewel";
+  /** "pob": DPS/EHP come from Path of Building. "pathing_only": no engine ran, so there are no DPS/EHP numbers. */
+  calculation: "pob" | "pathing_only";
+  main_skill?: string;
+  base_dps?: number;
+  base_ehp?: number;
   candidates: NextTreeNodeCandidate[];
   blocked_jewel_or_keystone_paths: NextTreeNodeCandidate[];
   warnings: string[];
@@ -486,7 +497,9 @@ function bfsReachable(
       if (classStartSet.has(nbr) && !allocatedSet.has(nbr)) continue;
       if (forbiddenNodes.has(nbr)) continue;
 
-      const nbrNode = pack.raw.nodes[String(nbr)];
+      // Small passives have no entry in `nodes`, only an id: they are still part of every path.
+      const nbrNode: BundledTreeNode | undefined =
+        pack.raw.nodes[String(nbr)] ?? (pack.smallIdSet.has(nbr) ? { n: "Small Passive", k: "small" } : undefined);
       if (!nbrNode) continue;
       // Do not path through another ascendancy unless already allocated
       if (nbrNode.a && build.ascendancy && build.ascendancy !== "None" && nbrNode.a !== build.ascendancy && !allocatedSet.has(nbr)) {
@@ -512,139 +525,240 @@ function bfsReachable(
   return visited;
 }
 
-/**
- * Exact BFS passive tree pathing planner from allocated nodes (`tree-1.0.json.gz`),
- * enforcing PoE2's rule that Jewel Sockets and Keystones require global passive points
- * and cannot be connected solely through Weapon Set 1 or Weapon Set 2 allocations.
- */
-export function planNextTreeNodes(params: PlanNextTreeNodesInput): PlanNextTreeNodesResult {
-  const build =
-    params.build ??
-    (params.code_or_xml ? parsePobBuild(params.code_or_xml) : null);
+type Focus = PlanNextTreeNodesResult["focus"];
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+function planSettings(params: PlanNextTreeNodesInput) {
+  const build = params.build ?? (params.code_or_xml ? parsePobBuild(params.code_or_xml) : null);
   if (!build) {
     throw new Error("poe2_pob_tree_next requires either `code_or_xml` or a parsed `build`.");
   }
+  // Weapon Set passives are allocated too, even when a source lists them only per set.
+  const ws1 = build.weaponSet1NodeIds ?? [];
+  const ws2 = build.weaponSet2NodeIds ?? [];
+  return {
+    build,
+    maxDistance: Math.max(1, Math.min(10, params.max_distance ?? 4)),
+    focus: (params.focus ?? "balanced") as Focus,
+    limit: Math.max(1, Math.min(40, params.limit ?? 12)),
+    ws: params.weapon_set === 1 || params.weapon_set === 2 ? params.weapon_set : undefined,
+    allocatedIds: [...new Set([...build.passiveNodeIds, ...ws1, ...ws2])],
+    ws1Count: new Set(ws1).size,
+    ws2Count: new Set(ws2).size,
+    wsAllSet: new Set([...ws1, ...ws2]),
+  };
+}
 
-  const pack = resolveTreePack({ dataPath: params.dataPath });
-  if (!pack.raw.adj || Object.keys(pack.raw.adj).length === 0) {
-    throw new Error("Bundled tree-1.0.json.gz does not contain passive graph adjacency (`adj`). Run `npm run extract:tree`.");
-  }
+function makeCandidate(
+  cfg: ReturnType<typeof planSettings>,
+  node: Pick<NextTreeNodeCandidate, "node_id" | "name" | "kind" | "stats" | "path_node_ids" | "path_names">,
+  blocked: boolean,
+  gain: { dps: number; ehp: number } | null,
+  extra: Pick<NextTreeNodeCandidate, "attaches_to_weapon_set" | "global_points_needed"> = {},
+): NextTreeNodeCandidate {
+  const points = Math.max(1, node.path_node_ids.length);
+  const globalOnly = node.kind !== "notable";
+  const isBlocked = globalOnly && (blocked || cfg.ws !== undefined);
+  const dpsPt = gain ? gain.dps / points : 0;
+  const ehpPt = gain ? gain.ehp / points : 0;
+  const value =
+    cfg.focus === "dps"
+      ? dpsPt + ehpPt * 0.25
+      : cfg.focus === "ehp"
+        ? ehpPt + dpsPt * 0.25
+        : cfg.focus === "jewel"
+          ? (node.kind === "jewel" ? 50 : 0) + dpsPt + ehpPt * 0.6
+          : dpsPt + ehpPt * 0.7;
+  return {
+    ...node,
+    points_needed: points,
+    estimated_dps_pct: gain ? round2(gain.dps) : null,
+    estimated_ehp_pct: gain ? round2(gain.ehp) : null,
+    dps_per_point_pct: gain ? round2(dpsPt) : null,
+    ehp_per_point_pct: gain ? round2(ehpPt) : null,
+    value_per_point: gain ? round2(value) : null,
+    ...extra,
+    blocked_by_weapon_set: isBlocked,
+    ...(isBlocked
+      ? {
+          block_reason: cfg.ws !== undefined
+            ? `PoE2 forbids allocating ${node.kind === "jewel" ? "Jewel Sockets" : "Keystones"} with Weapon Set ${cfg.ws} points — use global passive points.`
+            : `Nearest path crosses Weapon Set 1/2 passives; PoE2 requires an unbroken global passive path to allocate this ${node.kind === "jewel" ? "Jewel Socket" : "Keystone"}.`,
+        }
+      : {}),
+  };
+}
 
-  const maxDistance = Math.max(1, Math.min(10, params.max_distance ?? 4));
-  const focus = params.focus ?? "balanced";
-  const limit = Math.max(1, Math.min(40, params.limit ?? 12));
-
-  const allocatedIds = [...new Set(build.passiveNodeIds)];
-  const allocatedSet = new Set(allocatedIds);
-  const ws1Set = new Set(build.weaponSet1NodeIds ?? []);
-  const ws2Set = new Set(build.weaponSet2NodeIds ?? []);
-  const wsAllSet = new Set([...ws1Set, ...ws2Set]);
-  const globalAllocated = allocatedIds.filter((id) => !wsAllSet.has(id));
-
-  // If user didn't specify a tree at all, seed from class start node if known
-  const effectiveGlobalStarts = globalAllocated.length > 0 ? globalAllocated : allocatedIds;
-  const globalBfs = bfsReachable(effectiveGlobalStarts, allocatedSet, wsAllSet, pack, build, maxDistance, false);
-  const fullBfs = bfsReachable(allocatedIds, allocatedSet, new Set<number>(), pack, build, maxDistance, false);
-
-  const candidates: NextTreeNodeCandidate[] = [];
-  const blocked: NextTreeNodeCandidate[] = [];
-
-  for (const [nodeId, rawReach] of fullBfs.entries()) {
-    if (allocatedSet.has(nodeId)) continue;
-    const node = pack.raw.nodes[String(nodeId)];
-    if (!node) continue;
-    if (node.k !== "notable" && node.k !== "keystone" && node.k !== "jewel" && node.js !== 1) {
-      continue;
-    }
-
-    const kind: NextTreeNodeCandidate["kind"] =
-      node.k === "jewel" || node.js === 1
-        ? "jewel"
-        : node.k === "keystone"
-          ? "keystone"
-          : "notable";
-
-    const resolved = resolveNodeForBuild(nodeId, node, build);
-    const score = scorePassiveStatsForBuild(resolved.stats, kind, build);
-
-    const isGlobalOnlyKind = kind === "jewel" || kind === "keystone";
-    const globalReach = globalBfs.get(nodeId);
-    const explicitlyRequestedWs = params.weapon_set === 1 || params.weapon_set === 2;
-    const onlyViaWeaponSet = !globalReach && rawReach.distance > 0;
-    const blockedByWs =
-      isGlobalOnlyKind &&
-      (onlyViaWeaponSet || (explicitlyRequestedWs && wsAllSet.size >= 0));
-
-    const effectiveReach = isGlobalOnlyKind && globalReach ? globalReach : rawReach;
-    const pointsNeeded = Math.max(1, effectiveReach.distance);
-    const dpsPerPt = Math.round((score.dps_pct / pointsNeeded) * 100) / 100;
-    const ehpPerPt = Math.round((score.ehp_pct / pointsNeeded) * 100) / 100;
-    const valuePerPoint =
-      focus === "dps"
-        ? dpsPerPt + ehpPerPt * 0.25
-        : focus === "ehp"
-          ? ehpPerPt + dpsPerPt * 0.25
-          : focus === "jewel"
-            ? (kind === "jewel" ? 50 : 0) + dpsPerPt + ehpPerPt * 0.6
-            : dpsPerPt + ehpPerPt * 0.7;
-
-    const candidate: NextTreeNodeCandidate = {
-      node_id: nodeId,
-      name: resolved.name || (kind === "jewel" ? "Jewel Socket" : `Node #${nodeId}`),
-      kind,
-      stats: resolved.stats,
-      points_needed: pointsNeeded,
-      path_node_ids: effectiveReach.path,
-      path_names: effectiveReach.path.map((pid) => {
-        const pn = pack.raw.nodes[String(pid)];
-        return pn ? resolveNodeForBuild(pid, pn, build).name : `#${pid}`;
-      }),
-      estimated_dps_pct: score.dps_pct,
-      estimated_ehp_pct: score.ehp_pct,
-      dps_per_point_pct: dpsPerPt,
-      ehp_per_point_pct: ehpPerPt,
-      value_per_point: Math.round(valuePerPoint * 100) / 100,
-      blocked_by_weapon_set: blockedByWs,
-      ...(blockedByWs
-        ? {
-            block_reason:
-              explicitlyRequestedWs
-                ? `PoE2 forbids allocating ${kind === "jewel" ? "Jewel Sockets" : "Keystones"} with Weapon Set ${params.weapon_set} points — use global passive points.`
-                : `Nearest path crosses Weapon Set 1/2 passives; PoE2 requires an unbroken global passive path to allocate this ${kind === "jewel" ? "Jewel Socket" : "Keystone"}.`,
-          }
-        : {}),
-    };
-
-    if (blockedByWs) {
-      blocked.push(candidate);
-    } else {
-      candidates.push(candidate);
-    }
-  }
-
-  candidates.sort((a, b) => b.value_per_point - a.value_per_point || a.points_needed - b.points_needed);
-  blocked.sort((a, b) => a.points_needed - b.points_needed || b.value_per_point - a.value_per_point);
-
-  const warnings: string[] = [];
+function finishPlan(
+  cfg: ReturnType<typeof planSettings>,
+  all: NextTreeNodeCandidate[],
+  calculation: PlanNextTreeNodesResult["calculation"],
+  warnings: string[] = [],
+): PlanNextTreeNodesResult {
+  const jewelFirst = (c: NextTreeNodeCandidate) => (cfg.focus === "jewel" && c.kind === "jewel" ? 1 : 0);
+  const candidates = all.filter((c) => !c.blocked_by_weapon_set);
+  const blocked = all.filter((c) => c.blocked_by_weapon_set);
+  candidates.sort(
+    (a, b) => jewelFirst(b) - jewelFirst(a) || (b.value_per_point ?? 0) - (a.value_per_point ?? 0) || a.points_needed - b.points_needed,
+  );
+  blocked.sort((a, b) => a.points_needed - b.points_needed || (b.value_per_point ?? 0) - (a.value_per_point ?? 0));
   if (blocked.length > 0) {
     warnings.push(
       `${blocked.length} nearby Jewel Socket / Keystone path(s) were flagged \`blocked_by_weapon_set: true\` because PoE2 requires global passive points for Jewel Sockets and Keystones.`,
     );
   }
-  if (allocatedIds.length === 0) {
+  if (cfg.allocatedIds.length === 0) {
     warnings.push("Build contains 0 allocated passive node IDs; cannot compute reachable nodes.");
   }
-
   return {
-    class_name: build.className,
-    ascendancy: build.ascendancy,
-    allocated_count: allocatedIds.length,
-    weapon_set_1_count: ws1Set.size,
-    weapon_set_2_count: ws2Set.size,
-    max_distance: maxDistance,
-    focus,
-    candidates: candidates.slice(0, limit),
+    class_name: cfg.build.className,
+    ascendancy: cfg.build.ascendancy,
+    allocated_count: cfg.allocatedIds.length,
+    weapon_set_1_count: cfg.ws1Count,
+    weapon_set_2_count: cfg.ws2Count,
+    max_distance: cfg.maxDistance,
+    focus: cfg.focus,
+    calculation,
+    candidates: candidates.slice(0, cfg.limit),
     blocked_jewel_or_keystone_paths: blocked.slice(0, 10),
     warnings,
   };
+}
+
+/**
+ * Pathing only (bundled `tree-1.0.json.gz`), no DPS/EHP: BFS shortest paths from allocated passives, enforcing PoE2's
+ * rule that Jewel Sockets and Keystones require global passive points. `rankNextTreeNodes` adds real PoB numbers.
+ */
+export function planNextTreeNodes(params: PlanNextTreeNodesInput): PlanNextTreeNodesResult {
+  const cfg = planSettings(params);
+  const { build, maxDistance, allocatedIds, wsAllSet } = cfg;
+  const pack = resolveTreePack({ dataPath: params.dataPath });
+  if (!pack.raw.adj || Object.keys(pack.raw.adj).length === 0) {
+    throw new Error("Bundled tree-1.0.json.gz does not contain passive graph adjacency (`adj`). Run `npm run extract:tree`.");
+  }
+
+  const allocatedSet = new Set(allocatedIds);
+  const globalAllocated = allocatedIds.filter((id) => !wsAllSet.has(id));
+  // If user didn't specify a tree at all, seed from class start node if known
+  const effectiveGlobalStarts = globalAllocated.length > 0 ? globalAllocated : allocatedIds;
+  const globalBfs = bfsReachable(effectiveGlobalStarts, allocatedSet, wsAllSet, pack, build, maxDistance, false);
+  const fullBfs = bfsReachable(allocatedIds, allocatedSet, new Set<number>(), pack, build, maxDistance, false);
+
+  const all: NextTreeNodeCandidate[] = [];
+  for (const [nodeId, rawReach] of fullBfs.entries()) {
+    if (allocatedSet.has(nodeId)) continue;
+    const node = pack.raw.nodes[String(nodeId)];
+    if (!node) continue;
+    if (node.k !== "notable" && node.k !== "keystone" && node.k !== "jewel" && node.js !== 1) continue;
+
+    const kind: NextTreeNodeCandidate["kind"] =
+      node.k === "jewel" || node.js === 1 ? "jewel" : node.k === "keystone" ? "keystone" : "notable";
+    const resolved = resolveNodeForBuild(nodeId, node, build);
+    const globalReach = globalBfs.get(nodeId);
+    const reach = kind !== "notable" && globalReach ? globalReach : rawReach;
+
+    all.push(
+      makeCandidate(
+        cfg,
+        {
+          node_id: nodeId,
+          name: resolved.name || (kind === "jewel" ? "Jewel Socket" : `Node #${nodeId}`),
+          kind,
+          stats: resolved.stats,
+          path_node_ids: reach.path,
+          path_names: reach.path.map((pid) => {
+            const pn = pack.raw.nodes[String(pid)];
+            return pn ? resolveNodeForBuild(pid, pn, build).name : `Small Passive #${pid}`;
+          }),
+        },
+        !globalReach && rawReach.distance > 0,
+        null,
+      ),
+    );
+  }
+
+  return finishPlan(cfg, all, "pathing_only");
+}
+
+interface EnginePassives {
+  base: { dps: number; ehp: number };
+  main_skill?: string;
+  active_weapon_set: number;
+  inactive_only: number;
+  nodes: Array<{
+    id: number;
+    name: string;
+    kind: NextTreeNodeCandidate["kind"];
+    lines?: string[] | Record<string, never>;
+    path_ids: number[];
+    path_names: string[];
+    weapon_set?: number;
+    global_points?: number;
+    blocked: boolean;
+    stats: { dps: number; ehp: number };
+  }>;
+}
+
+const engineCache = new Map<string, EnginePassives>();
+
+/**
+ * Nearby Notables, Keystones and Jewel Sockets ranked by what Path of Building calculates for each one plus its
+ * shortest path. Without a working engine it falls back to `planNextTreeNodes` and says so; it never estimates.
+ */
+export async function rankNextTreeNodes(
+  params: PlanNextTreeNodesInput,
+  opts: { env?: Record<string, string | undefined> } = {},
+): Promise<PlanNextTreeNodesResult> {
+  const cfg = planSettings(params);
+  let raw: EnginePassives;
+  try {
+    if (!params.code_or_xml) throw new Error("no build XML to calculate");
+    const xml = decodePobCodeToXml(params.code_or_xml);
+    const args = { maxDistance: cfg.maxDistance, weaponSet: cfg.ws };
+    const key = `${JSON.stringify(args)}\n${xml}`;
+    raw = engineCache.get(key) ?? (await runOp<EnginePassives>("passives", xml, args, opts));
+    engineCache.set(key, raw);
+    if (engineCache.size > 8) engineCache.delete(engineCache.keys().next().value!);
+  } catch (e) {
+    const plan = planNextTreeNodes(params);
+    plan.warnings.unshift(
+      `No DPS/EHP numbers: Path of Building did not run (${e instanceof Error ? e.message : String(e)}). Candidates are listed by path length only.`,
+    );
+    return plan;
+  }
+
+  const pct = (now: number, was: number) => (was > 0 ? ((now - was) / was) * 100 : 0);
+  // dkjson encodes empty Lua tables as {}, so every list is checked.
+  const list = <T>(v: T[] | unknown): T[] => (Array.isArray(v) ? v : []);
+  const all = list<EnginePassives["nodes"][number]>(raw.nodes).map((n) =>
+    makeCandidate(
+      cfg,
+      { node_id: n.id, name: n.name, kind: n.kind, stats: list<string>(n.lines), path_node_ids: n.path_ids, path_names: n.path_names },
+      n.blocked,
+      { dps: pct(n.stats.dps, raw.base.dps), ehp: pct(n.stats.ehp, raw.base.ehp) },
+      {
+        ...(n.weapon_set ? { attaches_to_weapon_set: n.weapon_set } : {}),
+        ...(n.global_points ? { global_points_needed: n.global_points } : {}),
+      },
+    ),
+  );
+  const warnings: string[] = [];
+  if (raw.base.dps <= 0) warnings.push("The build's main skill deals no DPS in Path of Building, so every DPS change reads 0.");
+  if (cfg.ws !== undefined && cfg.ws !== raw.active_weapon_set) {
+    warnings.push(`DPS/EHP are calculated as if each passive applied to the main skill; Weapon Set ${cfg.ws} points apply only while set ${cfg.ws} is in use.`);
+  }
+  if (raw.inactive_only > 0) {
+    const other = (cfg.ws ?? raw.active_weapon_set) === 1 ? 2 : 1;
+    warnings.push(
+      `${raw.inactive_only} Notable(s) are only close via Weapon Set ${other} passives, which add nothing while the other set is in use, so they are not listed. Pass weapon_set: ${other} to see them.`,
+    );
+  }
+  if (all.some((c) => c.attaches_to_weapon_set && !c.blocked_by_weapon_set)) {
+    warnings.push(
+      "Candidates with `attaches_to_weapon_set` continue from that set's passives: take them with that set's points, or see `global_points_needed` for global points.",
+    );
+  }
+  const plan = finishPlan(cfg, all, "pob", warnings);
+  return { ...plan, ...(raw.main_skill ? { main_skill: raw.main_skill } : {}), base_dps: Math.round(raw.base.dps), base_ehp: Math.round(raw.base.ehp) };
 }

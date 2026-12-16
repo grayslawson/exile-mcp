@@ -869,7 +869,8 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
   });
 
   describe("7. Host Compatibility — <48 KB Payload Ceiling & Error Ergonomics", () => {
-    it("keeps structuredContent strictly under 48 KB across all offline-capable MCP tools and real inputs", async () => {
+    // The long timeout is for machines with PoB installed, where poe2_pob_tree_next runs real calculations.
+    it("keeps structuredContent strictly under 48 KB across all offline-capable MCP tools and real inputs", { timeout: 120_000 }, async () => {
       const handle = createExileMcpMcpHandler();
       const txDir = makeTempDir("exile-tx-");
       mkdirSync(txDir, { recursive: true });

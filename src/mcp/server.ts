@@ -46,7 +46,7 @@ import { compareRunes, solveResistAndAttrGaps, type CompareRunesParams } from ".
 import { simulateUpgradeEfficiency, type UpgradeEfficiencyParams } from "../pob/simulator.js";
 import { solveSpiritKnapsack } from "../pob/spirit.js";
 import { rankSupportGems } from "../pob/supports.js";
-import { analyzePobTree, planNextTreeNodes } from "../pob/tree.js";
+import { analyzePobTree, rankNextTreeNodes } from "../pob/tree.js";
 import { compilePoe2Regex, type CompileRegexInput } from "../regex/compiler.js";
 import { searchTrade2, type Trade2LiveSearchParams } from "../trade/search.js";
 import {
@@ -75,7 +75,7 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.21"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.22"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -299,7 +299,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_pob_tree_next",
     description:
-      "Exact BFS passive tree pathing planner from allocated PoB2 1.0 nodes: ranks nearest Notables, Keystones, and Jewel Sockets by estimated DPS/EHP per point while strictly enforcing PoE2's Weapon Set Jewel Socket rule (Jewel Sockets & Keystones require global passive points).",
+      "Next passives for a PoB2 1.0 build: nearby Notables, Keystones and Jewel Sockets, each allocated with its shortest path in headless Path of Building and ranked by the calculated DPS (main skill) / Total EHP change per point, with exact path points and names. Enforces the Weapon Set rule (Jewel Sockets & Keystones need global points). Without a calc engine (EXILE_MCP_POB_SRC + LUAJIT) it returns paths only, with no DPS/EHP numbers.",
     inputSchema: {
       type: "object",
       properties: {
@@ -307,7 +307,7 @@ export const EXILE_MCP_TOOLS = [
         code_or_url: { type: "string", description: "Alias for code_or_xml" },
         max_distance: { type: "integer", minimum: 1, maximum: 10, description: "Max BFS point distance from allocated tree (default 4)" },
         focus: { type: "string", enum: ["balanced", "dps", "ehp", "jewel"] },
-        weapon_set: { type: "integer", enum: [0, 1, 2], description: "Specify 1 or 2 if planning Weapon Set points (flags Keystones/Jewel Sockets blocked)" },
+        weapon_set: { type: "integer", enum: [0, 1, 2], description: "Specify 1 or 2 if planning Weapon Set points (follows that set's passives, flags Keystones/Jewel Sockets blocked)" },
         limit: { type: "integer", minimum: 1, maximum: 40 },
       },
     },
@@ -1696,7 +1696,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               jsonrpc: "2.0",
               id,
               result: textResult(
-                planNextTreeNodes({
+                await rankNextTreeNodes({
                   code_or_xml: resolvedTree,
                   max_distance: typeof args.max_distance === "number" ? args.max_distance : undefined,
                   focus: typeof args.focus === "string" ? (args.focus as "balanced" | "dps" | "ehp" | "jewel") : undefined,
