@@ -12,7 +12,8 @@ import { WAYSTONE_BUILD_PRESETS, WAYSTONE_MODS } from "../data/waystone-mods.js"
 import { scanCurrencyArbitrage, type CurrencyPairQuote } from "../economy/arbitrage.js";
 import { planBulkCraft, type BulkCraftParams } from "../economy/bulkCraft.js";
 import { planCommanderDispatch } from "../economy/commanders.js";
-import { pricePoe2Item, type LeaguePricingStage } from "../economy/pricing.js";
+import { priceItemWithComps } from "../economy/compPricing.js";
+import { type LeaguePricingStage } from "../economy/pricing.js";
 import { computeBossEv, rankFarmingStrategies } from "../economy/strategies.js";
 import { checkPoe2Copy, POE2_GLOSSARY_RULES } from "../knowledge/glossary.js";
 import { explainMechanic, searchKnowledge } from "../knowledge/search.js";
@@ -101,6 +102,10 @@ export interface ExileMcpServerOptions {
   patch?: string;
   /** Default PoE2 league for Trade2 and live price/meta lookups. */
   defaultLeague?: string;
+  /** Test/embedding hook: fetch used for live Trade2 comp pricing (defaults to global fetch). */
+  tradeFetchImpl?: typeof fetch;
+  /** Live Trade2 comps in poe2_price_item (default true unless EXILE_MCP_LIVE_COMPS=0). */
+  liveComps?: boolean;
 }
 
 export const EXILE_MCP_TOOLS = [
@@ -899,7 +904,7 @@ export const EXILE_MCP_TOOLS = [
   },
   {
     name: "poe2_price_item",
-    description: "Meta-aware zero-comp fundamental PoE2 item pricer: scores mod tiers, mutual synergy, defence ceiling ratios, resistance totals, exceptional bases, and live meta build demand when Trade2 has few or zero comparable listings, plus returns a Trade2 comp search link.",
+    description: "PoE2 item pricer. First runs a live Trade2 comp search from the item's meaningful mods (pseudo resist/attribute totals, relaxed progressively) and returns quartiles of the cheapest comps (outliers removed) with the comp search link, converted with live Currency Exchange rates (pricingMethod \"live_comps\"). Falls back to the meta-aware zero-comp heuristic (tiers, synergy, defence ceilings, resist totals, meta demand) only when comps are insufficient (pricingMethod \"heuristic_fallback\", low confidence).",
     inputSchema: {
       type: "object",
       properties: {
@@ -907,6 +912,8 @@ export const EXILE_MCP_TOOLS = [
         league: { type: "string" },
         league_stage: { type: "string", enum: ["day1_3", "week1_2", "mid_late"] },
         divine_in_exalted: { type: "number" },
+        chaos_per_divine: { type: "number", description: "Override the live chaos-per-divine rate (supply with divine_in_exalted to skip the Currency Exchange lookup)." },
+        live_comps: { type: "boolean", description: "Set false to skip live Trade2 comps and use the heuristic only (default true)." },
         meta_context: {
           type: "object",
           description: "Optional live meta context ({ topAscendancies: [{ name, sharePct }], hotSkills, hotBases }) to scale valuation by build demand.",
@@ -2014,11 +2021,17 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             const stageRaw = typeof args.league_stage === "string" ? args.league_stage : undefined;
             const league_stage: LeaguePricingStage | undefined =
               stageRaw === "day1_3" || stageRaw === "week1_2" || stageRaw === "mid_late" ? stageRaw : undefined;
-            const out = pricePoe2Item({
+            const out = await priceItemWithComps({
               item_text: resolveTextOrFileInput(String(args.item_text ?? "")),
               league: typeof args.league === "string" ? args.league : defaultLeague,
               league_stage,
               divine_in_exalted: typeof args.divine_in_exalted === "number" ? args.divine_in_exalted : undefined,
+              chaos_per_divine: typeof args.chaos_per_divine === "number" ? args.chaos_per_divine : undefined,
+              liveComps: typeof args.live_comps === "boolean" ? args.live_comps : opts.liveComps,
+              trade: {
+                fetchImpl: opts.tradeFetchImpl,
+                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+              },
               meta_context:
                 args.meta_context && typeof args.meta_context === "object"
                   ? (args.meta_context as never)

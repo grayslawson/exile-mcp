@@ -370,6 +370,7 @@ const plan = computeCraftPlan({
 | Variable | Value |
 | --- | --- |
 | `EXILE_MCP_POESESSID` | Optional. Your pathofexile.com session cookie, sent only to the official Trade2 API so weighted searches run signed in. Never logged or returned. |
+| `EXILE_MCP_LIVE_COMPS` | Optional. Set `0` to make `poe2_price_item` skip live Trade2 comps and use the heuristic only (default on). |
 | `EXILE_MCP_POB_SRC` | A [PathOfBuilding-PoE2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) v0.25.0 git checkout, or an installed PoB2 folder (nothing is written to it). On Windows the installed copy under `%APPDATA%` is found automatically. |
 | `LUAJIT` | A `luajit` executable (default: `luajit` on PATH, or the scoop/winget install). |
 
@@ -407,7 +408,7 @@ The Windows PoB install ships no `luajit.exe`, so run `scoop install luajit` or 
 | **Trade2** | `poe2_trade_upgrade` | PoB2-aware slot upgrade search with Subterfuge Mask / CI / Kalandra's Touch detection |
 | **Trade2** | `poe2_trade_upgrade_search` | Constraint-aware upgrade finder: min resists / attributes / spirit / charm slots / Str-requirement guard, Ice Shot DPS simulation, post-swap verification, direct one-item Trade2 links |
 | **Trade2** | `poe2_trade_exchange` | Deterministic Currency Exchange bulk trade URL for `want`/`have` pairs |
-| **Economy** | `poe2_price_item` | Meta-aware zero-comp fundamental rare pricer (mod tiers, synergy, defence ceilings, Trade2 comp URL) |
+| **Economy** | `poe2_price_item` | Live-comp rare pricer: Trade2 comp search from pseudo totals + top mods (relaxed progressively), quartiles of the cheapest comps with outliers removed, live Currency Exchange conversion; falls back to the zero-comp heuristic (`pricingMethod: "heuristic_fallback"`, low confidence) only when comps are insufficient |
 | **Economy** | `poe2_commander_plan` | Conquerors 1.0 Offline NPC Commander Waystone & Tablet ROI planner (dispatch vs manual vs sell) |
 | **Economy** | `poe2_econ_arbitrage` | Currency Exchange bid-ask spread scanner ranked by `ex` profit per 10k Gold |
 | **Economy** | `poe2_boss_ev` | Pinnacle boss entry cost vs chase drop EV and ROI |
@@ -466,7 +467,7 @@ exile-mcp --http --port=8091               # Localhost (127.0.0.1) HTTP MCP + Op
 exile-mcp --http --host=0.0.0.0 --port=8091 --token=...  # Network-exposed HTTP server (token required)
 exile-mcp init --all [--dir <path>]        # Install configs & skills for all supported agents
 exile-mcp doctor                           # Verify Node >=24 (LTS 26), mod pools, 46 tools, 8 resources, 6 prompts
-exile-mcp eval [--pricing]                 # Run 31-check offline conformance & pricing backtest suite
+exile-mcp eval [--pricing|--real]          # 31-check offline conformance, pricing backtest, or real-question evals (fixtured network)
 exile-mcp telemetry status|enable|disable|preview  # Inspect or toggle strictly opt-in anonymous telemetry (OFF by default)
 exile-mcp report-sale --item @item.txt --sold "4 div" [--dry-run]  # Contribute an actual rare sale for pricing calibration
 

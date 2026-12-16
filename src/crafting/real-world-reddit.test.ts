@@ -257,7 +257,7 @@ Item Level: 82
 `;
 
     const pJunk = pricePoe2Item({ item_text: vendorJunk, league_stage: "day1_3" });
-    const pDay1 = pricePoe2Item({ item_text: day1EssenceBoots, league_stage: "day1_3", divine_in_exalted: 45 });
+    const pDay1 = pricePoe2Item({ item_text: day1EssenceBoots, league_stage: "day1_3", divine_in_exalted: 45, chaos_per_divine: 20 });
     const pGg = pricePoe2Item({ item_text: ggExceptionalBoots, league_stage: "week1_2", divine_in_exalted: 120 });
 
     expect(pJunk.tierBand).toBe("vendor");

@@ -271,7 +271,15 @@ export {
   type CommanderDispatchPlan,
 } from "./economy/commanders.js";
 export {
+  priceItemWithComps,
+  summarizeCompPrices,
+  type CompPriceInput,
+  type CompPriceResult,
+} from "./economy/compPricing.js";
+export {
   pricePoe2Item,
+  summarizeResistances,
+  type ResistanceSummary,
   type LeaguePricingStage,
   type MetaPricingContext,
   type PricedModAssessment,
@@ -369,6 +377,7 @@ export {
   type ResolvedTrade2Stat,
   type Trade2StatDictionaryEntry,
 } from "./trade/url.js";
+export { fetchExchangeRates, type ExchangeRates } from "./trade/exchange.js";
 export {
   searchTrade2,
   clearTrade2SearchCache,
@@ -436,6 +445,7 @@ export {
   type SnapshotPeer,
   type SnapshotSlotItem,
 } from "./meta/snapshot.js";
+export { runRealQuestionEval, type RealEvalResult } from "./eval/real.js";
 export {
   runExileMcpEval,
   type ExileMcpEvalCheck,

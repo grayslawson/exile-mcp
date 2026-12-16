@@ -11,7 +11,7 @@ import {
 } from "./url.js";
 
 const DEFAULT_TRADE2_USER_AGENT = "exile-mcp/0.1.0-alpha.16 (+https://github.com/grayslawson/exile-mcp)";
-const TRADE2_API_BASE = "https://www.pathofexile.com/api/trade2";
+export const TRADE2_API_BASE = "https://www.pathofexile.com/api/trade2";
 const TRADE2_WEB_BASE = "https://www.pathofexile.com/trade2/search/poe2";
 const FETCH_TIMEOUT_MS = 15_000;
 const DEFAULT_CACHE_TTL_MS = 60_000;
@@ -242,7 +242,7 @@ export function getTrade2SessionCookie(): string | null {
   return raw && /^[A-Za-z0-9_-]{8,128}$/.test(raw) ? `POESESSID=${raw}` : null;
 }
 
-async function fetchTrade2WithRateLimit(
+export async function fetchTrade2WithRateLimit(
   url: string,
   init: RequestInit,
   policyKey: string,

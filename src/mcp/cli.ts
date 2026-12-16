@@ -15,7 +15,9 @@ import { listBundledModPoolClasses, resolveBundledModPool } from "../data/pools.
 import { scanCurrencyArbitrage, type CurrencyPairQuote } from "../economy/arbitrage.js";
 import { runPricingBacktest, suggestCalibrationMultipliers } from "../economy/calibration.js";
 import { planCommanderDispatch } from "../economy/commanders.js";
-import { pricePoe2Item, type LeaguePricingStage } from "../economy/pricing.js";
+import { priceItemWithComps } from "../economy/compPricing.js";
+import { type LeaguePricingStage } from "../economy/pricing.js";
+import { runRealQuestionEval } from "../eval/real.js";
 import { computeBossEv, rankFarmingStrategies } from "../economy/strategies.js";
 import { runExileMcpEval } from "../eval/bench.js";
 import { explainMechanic, searchKnowledge } from "../knowledge/search.js";
@@ -114,6 +116,8 @@ const BOOLEAN_CLI_FLAGS = new Set([
   "refresh-skills",
   "check-updates",
   "pricing",
+  "real",
+  "no-live",
   "allow-unauthenticated",
   "no-save",
   "exceptional",
@@ -572,7 +576,7 @@ Shell CLI Subcommands (add --json for machine-readable output):
   exile-mcp report-sale --item <text|@file> --sold "<price>" [--stage day1_3|week1_2|mid_late] [--notes "..."] [--dry-run] [--json]
   exile-mcp upgrade [--check] [--refresh-skills] [--json]
   exile-mcp update-data [--url <https://...>] [--json]
-  exile-mcp eval [--pricing] [--json]        Run 31-check PoE2 1.0 conformance & pricing backtest suite
+  exile-mcp eval [--pricing|--real] [--json] Run 31-check PoE2 1.0 conformance, pricing backtest, or real-question evals (fixtured network)
   exile-mcp doctor [--check-updates] [--json] Verify Node 24+ (LTS 26), mod pools, 46 tools, 8 resources, 6 prompts
   exile-mcp --version | --help
 `);
@@ -864,6 +868,14 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "eval") {
+    if (boolFlag(flags, "real")) {
+      const result = await runRealQuestionEval();
+      printOutput(result, asJson, [
+        `exile-mcp real-question eval: ${result.passed} passed, ${result.failed} failed, ${result.pending} pending (${result.total} cases; network fixtured)`,
+        ...result.results.map((r) => `  [${r.status.toUpperCase()}] ${r.id}: ${r.question}\n      ${r.detail}`),
+      ]);
+      return result.failed > 0 ? 1 : 0;
+    }
     if (boolFlag(flags, "pricing")) {
       const report = runPricingBacktest({ dataPath });
       const rec = suggestCalibrationMultipliers(report);
@@ -1412,15 +1424,17 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       const stageFlag = strFlag(flags, "stage");
       const league_stage: LeaguePricingStage | undefined =
         stageFlag === "day1_3" || stageFlag === "week1_2" || stageFlag === "mid_late" ? stageFlag : undefined;
-      const out = pricePoe2Item({
+      const out = await priceItemWithComps({
         item_text: readTextOrFile(rawItem),
         league: defaultLeague,
         league_stage,
         divine_in_exalted: numFlag(flags, "div-rate", "divine-in-exalted"),
+        chaos_per_divine: numFlag(flags, "chaos-per-divine"),
+        liveComps: boolFlag(flags, "no-live") ? false : undefined,
         dataPath,
       });
       printOutput(out, asJson, [
-        `${out.item.name || out.item.baseType} (${out.resolvedPool ?? out.item.itemClass ?? "unknown"}) [${out.tierBand}]`,
+        `${out.item.name || out.item.baseType} (${out.resolvedPool ?? out.item.itemClass ?? "unknown"}) [${out.pricingMethod}, ${out.confidence} confidence]`,
         `Estimated: ${out.estimatedMinEx}-${out.estimatedMaxEx} ex (${out.estimatedMinDiv}-${out.estimatedMaxDiv} div @ ${out.divineInExalted} ex/div)`,
         `Suggested list: ${out.recommendedStartPrice}`,
         `Trade2 comp check: ${out.tradeSearchUrl}`,
