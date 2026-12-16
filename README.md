@@ -80,7 +80,7 @@ npx -y exile-mcp@latest doctor && npx -y exile-mcp@latest eval && npx -y exile-m
 
 ### Effortless Upgrades & Patch-Day Hotfixes
 
-- **Zero-touch MCP upgrades:** `exile-mcp init` configures clients with `npx -y exile-mcp@latest` by default so every restart picks up new releases automatically (pass `--pin` to lock an exact version).
+- **Zero-touch MCP upgrades:** `exile-mcp init` configures clients with `npx -y exile-mcp@latest` by default so every restart picks up new releases automatically (pass `--pin` to lock an exact version). After installing a release, restart your MCP host or start a new agent thread so it reloads the updated tool list.
 - **CLI & skill refresh:** run `exile-mcp upgrade --check` or `exile-mcp upgrade --refresh-skills` (and `exile-mcp doctor --check-updates`).
 - **1-second PoE2 patch-day mod-pool hotfix:** run `exile-mcp update-data` to download, invariant-validate, and atomically install the latest `mod-pools-1.0.json.gz` into `~/.exile-mcp/data/` without reinstalling the package.
 - **Bundled data sources (PoE2 1.0):** mod pools and weights come from Craft of Exile 1.0.0.1 (`npm run extract:modpools`; weights are community estimates); generated entities (uniques, bases, gems, key items, boss areas, monsters) come from repoe-fork/poe2 plus Path of Building (PoE2) (`npm run extract:entities`); bases, runes, passive tree, skills, emotions and quests come from Path of Building (PoE2) 0.26.0 (`npm run extract:gamedata`, `npm run extract:tree`), with quest-reward passives from the pinned repoe export. Each pack records its `sourceVersion`/`fetchedAt` or `source` provenance.
