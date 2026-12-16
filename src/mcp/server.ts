@@ -75,7 +75,7 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.22"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.23"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -500,7 +500,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_trade_search",
     description:
-      "Execute a live PoE2 Trade2 search against pathofexile.com/api/trade2 (reusing verified Trade2 stat resolution, unauthenticated weighted-sum local re-ranking fallback, polite rate-limit pacing, and a 60s TTL cache) and return live priced item listings plus trade_url and live_url.",
+      "Execute a live PoE2 Trade2 search against pathofexile.com/api/trade2 (reusing verified Trade2 stat resolution, unauthenticated weighted-sum local re-ranking fallback, polite rate-limit pacing, and a 60s TTL cache) and return live priced item listings plus trade_url and live_url. A stat filter that cannot be resolved fails the search with an error (never a search without that filter); reword it to its Trade2 text or pass its raw Trade2 stat ID.",
     inputSchema: {
       type: "object",
       properties: {

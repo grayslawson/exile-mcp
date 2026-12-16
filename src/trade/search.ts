@@ -1115,6 +1115,16 @@ export async function searchTrade2(
       // Non-fatal: retain initial unresolved_stats if /data/stats cannot be reached
     }
   }
+  // Running without an unresolved filter returns unrelated listings, so fail before any network call.
+  const unresolvedBeforeSearch = built.unresolved_stats ?? [];
+  if (unresolvedBeforeSearch.length > 0) {
+    throw new Error(
+      `Trade2 search not run: could not resolve stat filter(s) ${unresolvedBeforeSearch.map((s) => `"${s}"`).join(", ")}. ` +
+        "Searching without them would return unrelated listings. Reword each stat to its Trade2 text " +
+        '(e.g. "+# to Level of all Ice Shot Skills") or pass its raw Trade2 stat ID (e.g. "explicit.stat_448592698|61"). ' +
+        "poe2_trade_url builds the query without searching.",
+    );
+  }
   const league = built.league;
   const fullPayload = built.query;
   const hasWeightGroup =
