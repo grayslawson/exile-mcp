@@ -344,8 +344,8 @@ describe("knowledge search & explainMechanic", () => {
   describe("confidence threshold & coverage gap detection", () => {
     it("returns matched: null with note and coverage_gap for unknown uniques or unrelated topics", () => {
       const unknownQueries = [
-        "Mageblood utility flask enchantment",
-        "Astramentis unique amulet attributes",
+        "Harvest horticrafting seed enchantment",
+        "Voidforge unique attributes",
         "Heist blueprints and Rogue Markers",
         "UnknownUniqueXYZ with damage",
         "   ",
@@ -368,7 +368,7 @@ describe("knowledge search & explainMechanic", () => {
     });
 
     it("reports partial coverage gaps in compound queries while returning matched sub-queries", () => {
-      const res = explainMechanic("Kalandra's Touch reflect; Mageblood utility flask enchantment");
+      const res = explainMechanic("Kalandra's Touch reflect; Harvest horticrafting seed enchantment");
       expect(res.matched?.id).toBe("kalandras-touch-ring-reflection");
       expect(res.matches.map((m) => m.id)).toEqual(["kalandras-touch-ring-reflection"]);
       expect(res.subqueries).toEqual([
@@ -377,12 +377,12 @@ describe("knowledge search & explainMechanic", () => {
           matched_id: "kalandras-touch-ring-reflection",
         }),
         expect.objectContaining({
-          query: "Mageblood utility flask enchantment",
+          query: "Harvest horticrafting seed enchantment",
           matched_id: null,
         }),
       ]);
-      expect(res.note).toContain("Mageblood utility flask enchantment");
-      expect(res.coverage_gap).toContain("Mageblood utility flask enchantment");
+      expect(res.note).toContain("Harvest horticrafting seed enchantment");
+      expect(res.coverage_gap).toContain("Harvest horticrafting seed enchantment");
     });
   });
 

@@ -1,0 +1,224 @@
+import { loadEntitiesPack10, type EntitiesPack10 } from "../data/entities.js";
+import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
+import type { MechanicEntry } from "../types.js";
+
+/** Entity categories produced from the generated data pack (hand-written entries use other categories). */
+export const GENERATED_CATEGORIES = ["unique", "base", "gem", "key-item", "boss-area", "monster"] as const;
+
+const normName = (s: string): string =>
+  s.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const slug = (s: string): string => normName(s).replace(/ /g, "-");
+const fmt = (n: number): string => n.toLocaleString("en-US");
+
+const pct = (r: number[]): string =>
+  `fire ${r[0]}%, cold ${r[1]}%, lightning ${r[2]}%, chaos ${r[3]}%`;
+
+/**
+ * Builds search entries from the generated pack. Hand-written entries take precedence: a generated entity
+ * whose name is already a topic/keyword/alias of a hand-written entry is skipped, and boss areas link to the
+ * hand-written entry that covers their boss. Output order and ids are deterministic.
+ */
+export function buildGeneratedEntries(
+  pack: EntitiesPack10,
+  hand: readonly MechanicEntry[] = POE2_MECHANICS_1_0,
+): MechanicEntry[] {
+  const handNames = new Map<string, string>();
+  for (const e of hand) {
+    for (const name of [e.topic, ...e.keywords, ...(e.aliases ?? [])]) {
+      const k = normName(name);
+      if (k && !handNames.has(k)) handNames.set(k, e.id);
+    }
+  }
+  const handFor = (name: string): string | undefined => handNames.get(normName(name));
+
+  const repoeSrc = `${pack.source.repoe.url}/tree/${pack.source.repoe.commit}/data`;
+  const pobSrc = `${pack.source.pob.name} ${pack.source.pob.version}`;
+  const used = new Set<string>(hand.map((e) => e.id));
+  const uid = (prefix: string, name: string): string => {
+    let id = `${prefix}-${slug(name)}`;
+    for (let i = 2; used.has(id); i++) id = `${prefix}-${slug(name)}-${i}`;
+    used.add(id);
+    return id;
+  };
+  const prov = (extra: string[] = []): string[] => [repoeSrc, ...extra];
+
+  const entries: MechanicEntry[] = [];
+
+  // bases first so uniques can link to them
+  const baseIdByName = new Map<string, string>();
+  const baseEntries: MechanicEntry[] = [];
+  for (const b of pack.bases) {
+    if (handFor(b.n)) continue;
+    const id = uid("base", baseIdByName.has(b.n) ? `${b.n} ${b.c}` : b.n);
+    if (!baseIdByName.has(b.n)) baseIdByName.set(b.n, id);
+    const rules: string[] = [`Item class: ${b.c}; drop level ${b.l}.`];
+    if (b.r) rules.push(`Requires ${b.r.map((v, i) => (v ? `${v} ${["Str", "Dex", "Int"][i]}` : "")).filter(Boolean).join(", ")}.`);
+    if (b.d) rules.push(`Base defences: ${b.d[0]} armour, ${b.d[1]} evasion, ${b.d[2]} energy shield.`);
+    if (b.w) rules.push(`Base weapon: ${b.w[0]}-${b.w[1]} physical, ${(1000 / b.w[2]!).toFixed(2)} attacks/s, ${(b.w[3]! / 100).toFixed(2)}% crit.`);
+    for (const m of b.m ?? []) rules.push(`Implicit: ${m}`);
+    baseEntries.push({
+      id,
+      topic: b.n,
+      category: "base",
+      patch: "1.0.0",
+      summary: `${b.n} is a ${b.c} base type (drop level ${b.l}).`,
+      rules,
+      poe1Traps: [],
+      keywords: [b.n.toLowerCase(), b.c.toLowerCase(), "base type"],
+      sources: prov(),
+    });
+  }
+
+  const uniquesByBase = new Map<string, string[]>();
+  const uniqueEntries: MechanicEntry[] = [];
+  for (const u of pack.uniques) {
+    if (handFor(u.n)) continue;
+    const id = uid("unique", u.n);
+    const rules = u.m.map((m, i) => (i < u.i ? `Implicit: ${m}` : m));
+    const baseId = u.b ? baseIdByName.get(u.b) : undefined;
+    if (u.b && baseId) uniquesByBase.set(baseId, [...(uniquesByBase.get(baseId) ?? []), id]);
+    if (rules.length === 0) rules.push("Mods are not available in the bundled data.");
+    uniqueEntries.push({
+      id,
+      topic: u.n,
+      category: "unique",
+      patch: "1.0.0",
+      summary: `${u.n} is a unique ${u.b ?? u.c ?? "item"}${u.l ? ` (requires level ${u.l})` : ""}${u.lg ? `, from ${u.lg}` : ""}.`,
+      rules,
+      poe1Traps: [],
+      keywords: [u.n.toLowerCase(), ...(u.b ? [u.b.toLowerCase()] : []), ...(u.c ? [u.c.toLowerCase()] : []), "unique"],
+      ...(baseId ? { related: [{ id: baseId, via: `Base type: ${u.b}.` }] } : {}),
+      sources: prov([pobSrc]),
+    });
+  }
+  for (const e of baseEntries) {
+    const uniq = uniquesByBase.get(e.id);
+    if (uniq) e.related = uniq.slice(0, 6).map((id) => ({ id, via: "Unique item on this base type." }));
+  }
+
+  const gemEntries: MechanicEntry[] = [];
+  for (const g of pack.gems) {
+    if (handFor(g.n)) continue;
+    const id = uid("gem", gemEntries.some((e) => e.topic === g.n) ? `${g.n} ${g.t}` : g.n);
+    const attr = ["Strength", "Dexterity", "Intelligence"].map((a, i) => (g.r[i] ? `${a} ${g.r[i]}` : "")).filter(Boolean);
+    const kind = g.t === "support" ? "support gem" : g.t === "spirit" ? "meta/spirit gem" : "skill gem";
+    gemEntries.push({
+      id,
+      topic: g.n,
+      category: "gem",
+      patch: "1.0.0",
+      summary: `${g.n} is a ${kind}${g.g.length ? ` tagged ${g.g.join(", ")}` : ""}.`,
+      rules: [`Gem type: ${g.t}.`, `Tags: ${g.g.join(", ") || "none"}.`, `Attribute requirement weighting: ${attr.join(", ") || "none"}.`],
+      poe1Traps: [],
+      keywords: [g.n.toLowerCase(), kind, ...g.g.map((t) => t.replace(/_/g, " "))],
+      sources: prov(),
+    });
+  }
+
+  const areaIdOf = new Map<string, string>();
+  const areaEntries: MechanicEntry[] = [];
+  const keysByArea = new Map<string, string[]>();
+  const keyEntries: MechanicEntry[] = [];
+  for (const k of pack.keyItems) {
+    if (handFor(k.n)) continue;
+    const id = uid("key", k.n);
+    if (k.ar) keysByArea.set(k.ar, [...(keysByArea.get(k.ar) ?? []), id]);
+    keyEntries.push({
+      id,
+      topic: k.n,
+      category: "key-item",
+      patch: "1.0.0",
+      summary: `${k.n} is a ${k.c} key item/fragment${k.x ? `: ${k.x}` : "."}`,
+      rules: [`Item class: ${k.c}.`, ...(k.x ? [`In-game text: ${k.x}`] : [])],
+      poe1Traps: [],
+      keywords: [k.n.toLowerCase(), "key item", "fragment", "boss key"],
+      sources: prov(),
+    });
+  }
+  for (const a of pack.areas) {
+    const cover = a.b.map(handFor).find(Boolean) ?? handFor(a.n);
+    if (cover && a.pin) {
+      // keep the hand-written boss entry authoritative; only attach key links to it implicitly via aliases
+      areaIdOf.set(a.id, cover);
+      continue;
+    }
+    const id = uid("area", `${a.n} ${a.id}`);
+    areaIdOf.set(a.id, id);
+    const life = pack.levelStats[String(a.lv)]?.life;
+    const rules = [
+      `Area level ${a.lv}${a.act ? `, act ${a.act}` : ""}.`,
+      `Boss monster${a.b.length > 1 ? "s" : ""}: ${a.b.join(", ")} (labels derived from ${a.bm.map((m) => m.split("/").pop()).join(", ")}).`,
+      ...(life ? [`Default monster base life at level ${a.lv}: ${fmt(life)} (before boss/rarity multipliers, which the export does not include).`] : []),
+    ];
+    const bossKeys = keysByArea.get(a.id);
+    areaEntries.push({
+      id,
+      topic: `${a.n}: ${a.b.join(" / ")}`,
+      category: "boss-area",
+      patch: "1.0.0",
+      summary: `${a.n} (area level ${a.lv}) is the arena of ${a.b.join(" and ")}.`,
+      rules,
+      poe1Traps: [],
+      keywords: [a.n.toLowerCase(), ...a.b.map((b) => b.toLowerCase()), "boss"],
+      aliases: [a.id],
+      related: [
+        ...(cover ? [{ id: cover, via: `Hand-written entry covering ${a.b[0]}.` }] : []),
+        ...(bossKeys ?? []).map((k) => ({ id: k, via: "Key item whose in-game text names this area." })),
+      ],
+      sources: prov(),
+    });
+  }
+  // key item -> boss/area links (resolved after areas so hand-covered pinnacles link to the hand entry)
+  for (const e of keyEntries) {
+    const src = pack.keyItems.find((k) => k.n === e.topic);
+    const target = src?.ar ? areaIdOf.get(src.ar) : undefined;
+    if (target) {
+      const area = pack.areas.find((a) => a.id === src!.ar);
+      e.related = [{ id: target, via: `Used at ${area?.n ?? "its boss area"} (${area?.b.join(", ")}).` }];
+      e.rules.push(`Boss link: ${area?.n} - ${area?.b.join(", ")}.`);
+    }
+  }
+  for (const e of areaEntries) {
+    e.related = (e.related ?? []).filter((r) => used.has(r.id));
+  }
+
+  const seenMonster = new Set<string>();
+  const monsterEntries: MechanicEntry[] = [];
+  for (const m of pack.monsters) {
+    const key = `${normName(m.n)}|${m.r.join(",")}|${m.lf ?? ""}`;
+    if (seenMonster.has(key) || handFor(m.n)) continue;
+    seenMonster.add(key);
+    monsterEntries.push({
+      id: uid("monster", m.n),
+      topic: m.n,
+      category: "monster",
+      patch: "1.0.0",
+      summary: `${m.n}${m.c ? ` (${m.c})` : ""}: ${m.lf !== undefined ? `life x${m.lf} of the level base, ` : ""}resistances ${pct(m.r)}.`,
+      rules: [
+        ...(m.lf !== undefined ? [`Life multiplier: x${m.lf} relative to the base monster life of its level.`] : []),
+        `Resistances: ${pct(m.r)}.`,
+        ...(m.a?.length ? [`Spawns in: ${m.a.join("; ")}.`] : []),
+      ],
+      poe1Traps: [],
+      keywords: [m.n.toLowerCase(), "monster", ...(m.c ? [m.c.toLowerCase()] : [])],
+      sources: prov([pobSrc]),
+    });
+  }
+
+  entries.push(...uniqueEntries, ...baseEntries, ...gemEntries, ...keyEntries, ...areaEntries, ...monsterEntries);
+  return entries;
+}
+
+let cached: MechanicEntry[] | undefined;
+
+/** Generated entries from the bundled pack (built once, lazily). Empty if the pack is missing. */
+export function getGeneratedEntries(): MechanicEntry[] {
+  if (!cached) {
+    try {
+      cached = buildGeneratedEntries(loadEntitiesPack10());
+    } catch {
+      cached = [];
+    }
+  }
+  return cached;
+}

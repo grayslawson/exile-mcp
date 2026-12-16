@@ -64,6 +64,16 @@ export {
   type BloodvialSpec,
 } from "./data/conquerors-1.0.js";
 export {
+  loadEntitiesPack10,
+  clearEntitiesCache,
+  type EntitiesPack10,
+} from "./data/entities.js";
+export {
+  GENERATED_CATEGORIES,
+  buildGeneratedEntries,
+  getGeneratedEntries,
+} from "./knowledge/generated.js";
+export {
   loadQuestsPack10,
   loadRunesPack10,
   loadSkillScalingPack10,
@@ -171,7 +181,9 @@ export {
   planNextTreeNodes,
   scorePassiveStatsForBuild,
   resolveTreePack,
+  lookupTreeNode,
   clearTreeCache,
+  type TreeNodeLookup,
   type BundledTreeNode,
   type BundledTreePack,
   type DecodedTreeNode,

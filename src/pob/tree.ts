@@ -16,6 +16,8 @@ export interface BundledTreeNode {
   mc?: 1;
   mv?: 1;
   js?: 1;
+  /** Quest-reward passive (free, not on the drawn graph). */
+  q?: 1;
   s?: string[];
   o?: Record<string, { n: string; a?: string; s?: string[] }>;
   v?: Array<{ eid?: number; n: string; s?: string[] }>;
@@ -23,6 +25,10 @@ export interface BundledTreeNode {
 
 export interface BundledTreePack {
   version: "1_0";
+  sourceVersion?: string;
+  fetchedAt?: string;
+  /** Provenance: PoB tree version, pinned repoe commit for quest nodes, generation date. */
+  source?: { pob: string; quest_nodes?: { url: string; commit: string; file: string }; generated: string };
   nodeCount: number;
   classes: Record<string, { integerId: number; ascendancies: string[] }>;
   classStartIds?: number[];
@@ -69,6 +75,8 @@ export interface PobTreeAnalysis {
   notables: DecodedTreeNode[];
   ascendancy_notables: DecodedTreeNode[];
   ascendancy_small_count: number;
+  /** Allocated free quest-reward passives (not counted as small passives or points). */
+  quest_rewards: DecodedTreeNode[];
   jewel_sockets: DecodedJewelSocket[];
   empty_jewel_sockets: number;
   unknown_node_ids: number[];
@@ -122,6 +130,36 @@ export function resolveTreePack(opts: { dataPath?: string } = {}): IndexedTreePa
   };
   treeCache.set(filePath, indexed);
   return indexed;
+}
+
+export interface TreeNodeLookup {
+  id: number;
+  name: string;
+  kind: BundledTreeNode["k"];
+  stats: string[];
+  ascendancy?: string;
+  connections: number[];
+  free: boolean;
+  quest_reward: boolean;
+  jewel_socket: boolean;
+}
+
+/** Looks up one node of the bundled tree by passive id (small, notable, keystone, socket, ascendancy, quest). */
+export function lookupTreeNode(id: number, opts: { dataPath?: string } = {}): TreeNodeLookup | undefined {
+  const { raw } = resolveTreePack(opts);
+  const node = raw.nodes[String(id)];
+  if (!node) return undefined;
+  return {
+    id,
+    name: node.n,
+    kind: node.k,
+    stats: node.s ?? [],
+    ...(node.a ? { ascendancy: node.a } : {}),
+    connections: raw.adj?.[String(id)] ?? [],
+    free: Boolean(node.as || node.fa || node.mc),
+    quest_reward: Boolean(node.q),
+    jewel_socket: Boolean(node.js),
+  };
 }
 
 function resolveNodeForBuild(
@@ -209,6 +247,7 @@ export function analyzePobTree(build: ParsedPobBuild, opts: { dataPath?: string 
   const keystones: DecodedTreeNode[] = [];
   const notables: DecodedTreeNode[] = [];
   const ascendancy_notables: DecodedTreeNode[] = [];
+  const quest_rewards: DecodedTreeNode[] = [];
   const jewel_sockets: DecodedJewelSocket[] = [];
   const unknown_node_ids: number[] = [];
   const seenSocketNodeIds = new Set<number>();
@@ -235,6 +274,10 @@ export function analyzePobTree(build: ParsedPobBuild, opts: { dataPath?: string 
     }
 
     const resolved = resolveNodeForBuild(id, node, build);
+    if (node.q) {
+      quest_rewards.push({ id, name: resolved.name, stats: resolved.stats, is_free: true });
+      continue;
+    }
     const isFree = Boolean(node.as || node.fa || node.mc);
     const isAsc = Boolean(resolved.ascendancyName || node.k === "ascendancy");
 
@@ -351,6 +394,7 @@ export function analyzePobTree(build: ParsedPobBuild, opts: { dataPath?: string 
     notables,
     ascendancy_notables,
     ascendancy_small_count,
+    quest_rewards,
     jewel_sockets,
     empty_jewel_sockets,
     unknown_node_ids,

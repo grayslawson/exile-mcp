@@ -78,7 +78,8 @@
     "version:sync": "node scripts/sync-version.mjs",
     "extract:tree": "node scripts/extract-tree.mjs",
     "extract:gamedata": "node scripts/extract-gamedata.mjs",
-    "extract:modpools": "node scripts/build-mod-pools.mjs"
+    "extract:modpools": "node scripts/build-mod-pools.mjs",
+    "extract:entities": "node scripts/extract-entities.mjs"
   },
   "devDependencies": {
     "typescript": "7.0.2",

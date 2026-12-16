@@ -83,7 +83,7 @@ npx -y exile-mcp@latest doctor && npx -y exile-mcp@latest eval && npx -y exile-m
 - **Zero-touch MCP upgrades:** `exile-mcp init` configures clients with `npx -y exile-mcp@latest` by default so every restart picks up new releases automatically (pass `--pin` to lock an exact version).
 - **CLI & skill refresh:** run `exile-mcp upgrade --check` or `exile-mcp upgrade --refresh-skills` (and `exile-mcp doctor --check-updates`).
 - **1-second PoE2 patch-day mod-pool hotfix:** run `exile-mcp update-data` to download, invariant-validate, and atomically install the latest `mod-pools-1.0.json.gz` into `~/.exile-mcp/data/` without reinstalling the package.
-- **Bundled data sources (PoE2 1.0):** mod pools and weights come from Craft of Exile 1.0.0.1 (`npm run extract:modpools`; weights are community estimates); bases, runes, passive tree, skills, emotions and quests come from Path of Building (PoE2) 0.26.0 (`npm run extract:gamedata`, `npm run extract:tree`). Each pack records its `sourceVersion` and `fetchedAt`.
+- **Bundled data sources (PoE2 1.0):** mod pools and weights come from Craft of Exile 1.0.0.1 (`npm run extract:modpools`; weights are community estimates); generated entities (uniques, bases, gems, key items, boss areas, monsters) come from repoe-fork/poe2 plus Path of Building (PoE2) (`npm run extract:entities`); bases, runes, passive tree, skills, emotions and quests come from Path of Building (PoE2) 0.26.0 (`npm run extract:gamedata`, `npm run extract:tree`), with quest-reward passives from the pinned repoe export. Each pack records its `sourceVersion`/`fetchedAt` or `source` provenance.
 - **Containers, Nix & Kubernetes:** `docker pull ghcr.io/grayslawson/exile-mcp:alpha` (or `:latest` for stable releases), `nix flake update exile-mcp`, `helm upgrade exile-mcp oci://ghcr.io/grayslawson/charts/exile-mcp --devel`, or Flux `HelmRelease` semver auto-reconciliation.
 
 <details>
@@ -544,6 +544,16 @@ See [**`BENCHMARKS.md`**](https://github.com/grayslawson/exile-mcp/blob/main/BEN
 | 29 | `conformance-1-0-bleed-exposure-withered` | PoE2 1.0.0 Bleed `30%`/`8s`, Exposure `-30%`, and Withered `5%` increased DoT taken |
 | 30 | `conformance-1-0-jewel-crit-removal` | PoE2 1.0.0 Jewel `Critical Hit Chance` removal (`0` hit odds + explicit warning) |
 | 31 | `conformance-1-0-shield-3way-split` | PoE2 1.0.0 Shield 3-way split (`Tower Shields`, `Crest Shields`, `Targes`) pool resolution |
+
+---
+
+## Generated Game Data
+
+`poe2_search_knowledge` and `poe2_explain_mechanic` also search entities generated from public data exports (hand-written mechanic entries always rank first):
+
+- `data/entities-1.0.json.gz`: uniques with mods, base items, skill/support gems with tags, key items and fragments, boss areas, monster resistances and per-level base life. Built by `npm run extract:entities` from [repoe-fork/poe2](https://github.com/repoe-fork/poe2) (pinned commit, recorded in the file's `source`) plus the PoB2 install for unique mods and monster resistances, which the repoe export lacks.
+- `data/tree-1.0.json.gz`: every passive node (small nodes with stats, quest-reward passives, ascendancy, sockets), plus PoB2 `sourceVersion`/`fetchedAt` provenance. `npm run extract:tree`.
+- Env: `EXILE_MCP_ENTITIES_PATH` / `EXILE_MCP_TREE_PATH` point at replacement packs. Boss life multipliers and boss resistances are not in the export and are never guessed.
 
 ---
 
