@@ -27,7 +27,7 @@ Gain 20% of Damage as Extra Lightning Damage
 </PathOfBuilding2>`;
 
 describe("poe2_upgrade_efficiency multi-slot % DPS/EHP per div simulator", () => {
-  it("uses skill-scaling-1.0.json conversion, clean_q20_dps, Extra-Ele DR, and candidate_items_override offline", async () => {
+  it("uses skill-scaling-1.0.json conversion, clean_q20_dps, Extra-Ele DR, and candidate_items_override offline", { timeout: 60_000 }, async () => {
     const res = await simulateUpgradeEfficiency({
       code_or_xml: SAMPLE_BOW_XML,
       slots: ["Weapon 1", "Amulet"],

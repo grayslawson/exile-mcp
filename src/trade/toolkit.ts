@@ -1011,6 +1011,9 @@ export interface FindPobUpgradesParams {
   live?: boolean;
   /** Restricts listings to one defence profile; "any" disables it. Defaults to the equipped item's base. */
   defence_profile?: DefenceOverride;
+  /** Fetch listings spread evenly across the sorted results instead of the first ones. */
+  spread_sample?: boolean;
+  assume_quest_rewards?: boolean;
 }
 
 export interface SlotItemMetrics {
@@ -1286,7 +1289,7 @@ export async function findPobUpgrades(
     throw new Error("poe2_trade_upgrade requires `code_or_xml` (PoB2 code, XML, URL, or file path).");
   }
   const slot = normalizeSlotName(params.slot);
-  const build = parsePobBuild(params.code_or_xml);
+  const build = parsePobBuild(params.code_or_xml, { assumeQuestRewards: params.assume_quest_rewards !== false });
   const audit = auditPobBuild(build);
   const spirit = solveBuildSpirit(build);
 
@@ -1355,7 +1358,7 @@ export async function findPobUpgrades(
   const includeResists = params.include_resists !== false;
   const includeAttrs = params.include_attributes !== false;
 
-  const warnings: string[] = [];
+  const warnings: string[] = build.questRewardNote ? [build.questRewardNote] : [];
   if (kalandraMirrored) {
     warnings.push(
       `Kalandra's Touch detected in the opposite ring slot: every modifier on this ${slot} is effectively doubled by Kalandra's Touch.`,
@@ -1649,7 +1652,7 @@ export async function findPobUpgrades(
     };
   }
 
-  const res = await searchTrade2({ ...searchParams, limit: params.limit }, opts);
+  const res = await searchTrade2({ ...searchParams, limit: params.limit, spread_sample: params.spread_sample }, opts);
   // Server-side filters are a prefilter; re-check each listing's base against the defence profile and attributes.
   const kept: Trade2SearchItem[] = [];
   const dropped: string[] = [];

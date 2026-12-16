@@ -26,6 +26,8 @@ export interface SpiritKnapsackResult {
   objective: "balanced" | "dps" | "ehp";
   selected: SpiritSkillOption[];
   total_value: number;
+  /** Assumptions behind max_spirit (e.g. quest rewards unticked in the PoB file). */
+  notes?: string[];
   next_breakpoint: {
     skill: string;
     spirit_needed_total: number;
@@ -337,21 +339,22 @@ export function solveSpiritKnapsack(input: {
 }): SpiritKnapsackResult {
   const build = input.build;
   const build_aware = Boolean(build);
-  const rawMaxSpirit = build
-    ? pickPositiveStat(build.stats, "Spirit", "MaximumSpirit") || (input.maxSpirit ?? 100)
-    : (input.maxSpirit ?? 100);
+  const savedSpirit = build ? pickPositiveStat(build.stats, "Spirit", "MaximumSpirit") : 0;
+  // An explicit maxSpirit wins over the number saved in the build.
+  const rawMaxSpirit = input.maxSpirit ?? (savedSpirit || 100);
   const max_spirit = Math.min(2000, Math.max(0, Number.isFinite(rawMaxSpirit) ? Math.floor(rawMaxSpirit) : 0));
 
+  // Negative when the build reserves more than PoB thinks it has, so reserved stays right under an override.
   const buildUnreserved =
     build && typeof build.stats.SpiritUnreserved === "number" && Number.isFinite(build.stats.SpiritUnreserved)
-      ? Math.max(0, Math.floor(build.stats.SpiritUnreserved))
+      ? Math.floor(build.stats.SpiritUnreserved)
       : undefined;
 
   const rawReserved =
     typeof input.reservedSpirit === "number" && Number.isFinite(input.reservedSpirit)
       ? Math.max(0, Math.floor(input.reservedSpirit))
       : buildUnreserved !== undefined
-        ? Math.max(0, max_spirit - buildUnreserved)
+        ? Math.max(0, (savedSpirit || max_spirit) - buildUnreserved)
         : 0;
   const currently_reserved_spirit = Math.min(max_spirit, rawReserved);
   const currently_free_spirit = Math.max(0, max_spirit - currently_reserved_spirit);
@@ -446,6 +449,7 @@ export function solveSpiritKnapsack(input: {
     objective,
     selected,
     total_value,
+    ...(build?.questRewardNote && input.maxSpirit === undefined ? { notes: [build.questRewardNote] } : {}),
     next_breakpoint: unselected[0] ?? null,
   };
 }

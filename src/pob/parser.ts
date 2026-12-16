@@ -1,4 +1,5 @@
 import { inflateSync } from "node:zlib";
+import { applyCampaignQuestRewards } from "./quests.js";
 
 export interface PobSkillGroup {
   label: string;
@@ -95,6 +96,8 @@ export interface ParsedPobBuild {
   configNumbers?: Record<string, number>;
   /** Quest reward config entries from active <ConfigSet><Input name="quest..." .../> entries. */
   questConfig?: Record<string, string | boolean | number>;
+  /** Set when quest rewards are unticked in the file: what `stats` assumes about them. */
+  questRewardNote?: string;
   skillGroups: PobSkillGroup[];
   passiveNodeIds: number[];
   /** Node IDs allocated exclusively for Weapon Set 1 (<WeaponSet1 nodes="..."/>). */
@@ -392,7 +395,7 @@ function parseConfigEntries(source: string, tagName: "Input" | "Placeholder"): R
 /**
  * Parses a Path of Building 2 export code (base64+zlib) or raw XML into a structured build object.
  */
-export function parsePobBuild(codeOrXml: string): ParsedPobBuild {
+export function parsePobBuild(codeOrXml: string, opts: { assumeQuestRewards?: boolean } = {}): ParsedPobBuild {
   const xml = decodePobCodeToXml(codeOrXml);
   const buildTag = xml.match(/<Build\b[^>]*>/i)?.[0] ?? "";
   const className = xmlAttr(buildTag, "className") ?? "Unknown";
@@ -436,6 +439,8 @@ export function parsePobBuild(codeOrXml: string): ParsedPobBuild {
       questConfig[k] = v;
     }
   }
+  const questRewardNote = opts.assumeQuestRewards === false ? undefined : applyCampaignQuestRewards(stats, questConfig, level);
+
   const rawCustomMods = typeof config.customMods === "string" ? config.customMods : "";
   const customMods = rawCustomMods
     .split(/\r?\n/)
@@ -684,6 +689,7 @@ export function parsePobBuild(codeOrXml: string): ParsedPobBuild {
     configPlaceholders,
     configNumbers,
     ...(Object.keys(questConfig).length > 0 ? { questConfig } : {}),
+    ...(questRewardNote ? { questRewardNote } : {}),
     customMods,
     items,
     emptySlots,

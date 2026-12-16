@@ -233,6 +233,7 @@ export {
 } from "./pob/simulator.js";
 export {
   rankSupportGems,
+  rankSupportGemsWithEngine,
   isAutoScaledGrantedSkill,
   POE2_SUPPORT_CATALOG,
   POE2_REMOVED_SUPPORTS_1_0,

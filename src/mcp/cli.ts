@@ -40,7 +40,7 @@ import { parsePobBuild } from "../pob/parser.js";
 import { planBudgetTiers, planBuildRoadmap } from "../pob/roadmap.js";
 import { solveResistAndAttrGaps } from "../pob/runes.js";
 import { solveSpiritKnapsack, type SpiritArchetype } from "../pob/spirit.js";
-import { rankSupportGems } from "../pob/supports.js";
+import { rankSupportGemsWithEngine } from "../pob/supports.js";
 import { analyzePobTree } from "../pob/tree.js";
 import { compilePoe2Regex } from "../regex/compiler.js";
 import { searchTrade2 } from "../trade/search.js";
@@ -1032,7 +1032,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         ]);
         return 0;
       }
-      const supports = rankSupportGems(build, {
+      const supports = await rankSupportGemsWithEngine(xmlOrCode, {
         skill_name: strFlag(flags, "skill", "skill-name"),
         top: numFlag(flags, "top"),
       });
@@ -1051,7 +1051,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
     if (sub === "spirit") {
       const raw = strFlag(flags, "code", "file");
       const build = raw ? parsePobBuild(await resolvePobOrFile(raw)) : undefined;
-      const maxSpirit = numFlag(flags, "max", "max-spirit") ?? Number(positionals[2] ?? 100);
+      const maxSpirit = numFlag(flags, "max", "max-spirit") ?? (positionals[2] !== undefined ? Number(positionals[2]) : undefined);
       const reservedSpirit = numFlag(flags, "reserved", "reserved-spirit");
       const archRaw = strFlag(flags, "archetype");
       const archetype =

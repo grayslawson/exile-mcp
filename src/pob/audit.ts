@@ -159,6 +159,7 @@ export interface PobCompareResult {
     estimated_gold_respec: number;
   };
   slot_diffs: Array<{ slot: string; build_a: string; build_b: string }>;
+  notes?: string[];
   summary: string;
 }
 
@@ -1373,7 +1374,7 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
     configured_choices: configuredChoices,
   };
 
-  const config_warnings: string[] = [];
+  const config_warnings: string[] = build.questRewardNote ? [build.questRewardNote] : [];
   if (!enemyIsBoss || enemyIsBoss === "None") {
     config_warnings.push(
       "Uncalibrated boss config: `enemyIsBoss` is unset or \"None\" — DPS is inflated against Pinnacle Bosses (set `enemyIsBoss` to \"Pinnacle\" in PoB Config).",
@@ -1453,6 +1454,7 @@ function stripPobColorCodes(text: string): string {
  * Side-by-side PoB2 build comparison across DPS, EHP, Life/ES, resistances, gear slots, and passive respec Gold cost.
  */
 export function comparePobBuilds(a: ParsedPobBuild, b: ParsedPobBuild): PobCompareResult {
+  const questNotes = [...new Set([a.questRewardNote, b.questRewardNote].filter((n): n is string => Boolean(n)))];
   const dpsA = extractBuildDps(a.stats).primary_dps;
   const dpsB = extractBuildDps(b.stats).primary_dps;
   const ehpA = pickPositiveStat(a.stats, "TotalEHP", "EHP");
@@ -1512,6 +1514,7 @@ export function comparePobBuilds(a: ParsedPobBuild, b: ParsedPobBuild): PobCompa
       estimated_gold_respec,
     },
     slot_diffs,
+    ...(questNotes.length ? { notes: questNotes } : {}),
     summary: `Build B vs A: DPS ${dps_pct !== null ? `${dps_pct >= 0 ? "+" : ""}${dps_pct}%` : "n/a"}, EHP ${ehp_pct !== null ? `${ehp_pct >= 0 ? "+" : ""}${ehp_pct}%` : "n/a"}, ${slot_diffs.length} gear diff(s), ~${respecNodes} passive swaps (~${estimated_gold_respec.toLocaleString()} Gold).`,
   };
 }

@@ -23,6 +23,8 @@ const DEFAULT_DIVINE_IN_EX = 200;
 export interface Trade2LiveSearchParams extends Trade2SearchParams {
   sort?: Trade2SortOption | string;
   limit?: number;
+  /** Fetch listings spread evenly across the result list (whole price range under price sorts). */
+  spread_sample?: boolean;
 }
 
 export interface Trade2SearchOptions {
@@ -164,6 +166,7 @@ function parseRateLimitTriples(headerValue: string | null): Array<[number, numbe
 export function parseRateLimitHeaders(
   headers: Headers,
   nowMs: number,
+  maxWindowWaitMs = MAX_RATE_LIMIT_WAIT_MS,
 ): { policy: string; buckets: RateLimitBucket[]; blockedUntilMs: number } {
   const policy = headers.get("x-rate-limit-policy")?.trim() || "default";
   const limits = parseRateLimitTriples(headers.get("x-rate-limit-ip") ?? headers.get("x-rate-limit-account"));
@@ -191,7 +194,7 @@ export function parseRateLimitHeaders(
       blockedUntilMs = Math.max(blockedUntilMs, nowMs + activePenaltySec * 1000);
     } else if (max > 0 && current >= max && windowSec > 0) {
       // At ceiling on this bucket; pause politely before the next call against this policy.
-      blockedUntilMs = Math.max(blockedUntilMs, nowMs + Math.min(windowSec * 1000, MAX_RATE_LIMIT_WAIT_MS));
+      blockedUntilMs = Math.max(blockedUntilMs, nowMs + Math.min(windowSec * 1000, maxWindowWaitMs));
     }
   }
 
@@ -212,8 +215,8 @@ function parseRetryAfterMs(headers: Headers, nowMs: number): number | null {
   return null;
 }
 
-function updateRateState(policyKey: string, headers: Headers, nowMs: number): number {
-  const parsed = parseRateLimitHeaders(headers, nowMs);
+function updateRateState(policyKey: string, headers: Headers, nowMs: number, maxWindowWaitMs: number): number {
+  const parsed = parseRateLimitHeaders(headers, nowMs, maxWindowWaitMs);
   const retryMs = parseRetryAfterMs(headers, nowMs);
   const effectiveBlockedUntil = Math.max(
     parsed.blockedUntilMs,
@@ -227,6 +230,15 @@ function updateRateState(policyKey: string, headers: Headers, nowMs: number): nu
   return effectiveBlockedUntil;
 }
 
+/**
+ * Optional signed-in Trade2 session (lifts GGG's anonymous query-complexity limit, which rejects weighted searches).
+ * Opt-in via EXILE_MCP_POESESSID; the value is only ever sent as a cookie to Trade2 API URLs, never logged or returned.
+ */
+export function getTrade2SessionCookie(): string | null {
+  const raw = process.env.EXILE_MCP_POESESSID?.trim().replace(/^POESESSID=/i, "");
+  return raw && /^[A-Za-z0-9_-]{8,128}$/.test(raw) ? `POESESSID=${raw}` : null;
+}
+
 async function fetchTrade2WithRateLimit(
   url: string,
   init: RequestInit,
@@ -238,6 +250,8 @@ async function fetchTrade2WithRateLimit(
     nowImpl: () => number;
     maxRetries: number;
     maxWaitMs: number;
+    /** Never send the session cookie (used after GGG rejects it). */
+    anonymous?: boolean;
   },
 ): Promise<Response> {
   for (let attempt = 0; attempt <= opts.maxRetries; attempt++) {
@@ -255,13 +269,15 @@ async function fetchTrade2WithRateLimit(
       }
     }
 
+    const cookie = !opts.anonymous && url.startsWith(`${TRADE2_API_BASE}/`) ? getTrade2SessionCookie() : null;
     const res = await opts.fetchImpl(url, {
       ...init,
+      ...(cookie ? { headers: { ...(init.headers as Record<string, string>), cookie } } : {}),
       signal: init.signal ?? AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
 
     const afterNow = opts.nowImpl();
-    const blockedUntil = updateRateState(policyKey, res.headers, afterNow);
+    const blockedUntil = updateRateState(policyKey, res.headers, afterNow, opts.maxWaitMs);
 
     if (res.status !== 429) {
       return res;
@@ -978,6 +994,13 @@ function selectFallbackBatchIds(allIds: string[], limit: number, stratifiedBudge
   return selectedIndices.map((idx) => allIds[idx]!);
 }
 
+/** `count` ids spread evenly from the first result to the last. */
+function spreadBatchIds(allIds: string[], count: number): string[] {
+  const n = Math.min(10, count, allIds.length);
+  if (n === allIds.length || n < 2) return allIds.slice(0, n);
+  return Array.from({ length: n }, (_, i) => allIds[Math.round((i * (allIds.length - 1)) / (n - 1))]!);
+}
+
 async function fetchAndCacheTrade2Allocates(opts: {
   fetchImpl: typeof fetch;
   sleepImpl: (ms: number) => Promise<void>;
@@ -1139,21 +1162,13 @@ export async function searchTrade2(
   const resolvedStats = built.resolved_stats ?? [];
   const unresolvedStats = built.unresolved_stats ?? [];
 
-  // Unauthenticated POST /api/trade2/search rejects every `type: "weight"` query with HTTP 400
-  // ("Query is too complex"). Transform weighted queries into a `count: { min: 1 }` fallback of
-  // the top 6 positive weighted terms for the live API POST, then score & re-rank locally in TS.
-  const weightedExtract = buildUnauthWeightedFallbackPayload(fullPayload, 6);
-  const postPayload = weightedExtract ? weightedExtract.fallbackPayload : fullPayload;
-  if (weightedExtract) {
-    const sortStrategyNote = weightedExtract.usedBudgetCeilingSort
-      ? "sampled near max_price ceiling via price:desc"
-      : "sampled via price:asc";
-    warnings.push(
-      `Unauthenticated PoE2 Trade2 API rejects type:"weight" queries ("Query is too complex"); queried top ${Math.min(6, weightedExtract.weightedFilters.filter((f) => f.weight > 0).length)} positive weighted mods via count>=1 fallback (${sortStrategyNote}), scored & re-ranked results locally, and preserved the full weighted search in trade_url / full_weighted_trade_url.`,
-    );
-  }
+  // Anonymous POST /api/trade2/search rejects every `type: "weight"` query with HTTP 400 ("Query is too complex").
+  // Signed in, send the full query. Otherwise, or if GGG refuses it, send a `count: { min: 1 }` fallback of the top
+  // positive weighted terms and score & re-rank locally.
+  let anonymous = getTrade2SessionCookie() === null;
+  let weightedExtract: WeightedGroupExtract | null = null;
 
-  const cacheKey = JSON.stringify({ league, fullPayload, limit });
+  const cacheKey = JSON.stringify({ league, fullPayload, limit, spread: Boolean(params.spread_sample), signedIn: !anonymous });
   if (!opts.bypassCache && cacheTtlMs > 0) {
     const hit = searchCache.get(cacheKey);
     if (hit && hit.expiresAt > nowImpl()) {
@@ -1170,54 +1185,65 @@ export async function searchTrade2(
   }
 
   const searchUrl = `${TRADE2_API_BASE}/search/poe2/${encodeURIComponent(league)}`;
-  let searchRes = await fetchTrade2WithRateLimit(
-    searchUrl,
-    {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json",
-        "user-agent": userAgent,
+  const postSearch = (payload: Record<string, unknown>) =>
+    fetchTrade2WithRateLimit(
+      searchUrl,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json",
+          "user-agent": userAgent,
+        },
+        body: JSON.stringify(payload),
       },
-      body: JSON.stringify(postPayload),
-    },
-    "trade-search",
-    fallbackUrl,
-    { fetchImpl, sleepImpl, nowImpl, maxRetries, maxWaitMs },
+      "trade-search",
+      fallbackUrl,
+      { fetchImpl, sleepImpl, nowImpl, maxRetries, maxWaitMs, anonymous },
+    );
+  const useFallback = (reason: string): Record<string, unknown> => {
+    weightedExtract = buildUnauthWeightedFallbackPayload(fullPayload, 6);
+    if (!weightedExtract) return fullPayload;
+    const terms = Math.min(6, weightedExtract.weightedFilters.filter((f) => f.weight > 0).length);
+    const strategy = weightedExtract.usedBudgetCeilingSort ? "sampled near max_price ceiling via price:desc" : "sampled via price:asc";
+    warnings.push(
+      `${reason}; queried top ${terms} positive weighted mods via count>=1 fallback (${strategy}), scored & re-ranked results locally, and preserved the full weighted search in trade_url / full_weighted_trade_url.`,
+    );
+    return weightedExtract.fallbackPayload;
+  };
+
+  let searchRes = await postSearch(
+    anonymous && hasWeightGroup
+      ? useFallback(
+          'Unauthenticated PoE2 Trade2 API rejects type:"weight" queries ("Query is too complex"; set EXILE_MCP_POESESSID to run them signed in)',
+        )
+      : fullPayload,
   );
 
+  if (!anonymous && (searchRes.status === 401 || searchRes.status === 403)) {
+    anonymous = true;
+    warnings.push("GGG rejected the EXILE_MCP_POESESSID session (expired or invalid); searched anonymously.");
+    searchRes = await postSearch(hasWeightGroup ? useFallback('Anonymous Trade2 rejects type:"weight" queries') : fullPayload);
+  }
+
   if (!searchRes.ok) {
-    const detail = await readTrade2ErrorMessage(searchRes);
-    if (weightedExtract && isTrade2ComplexityError(detail)) {
-      const simpler = buildUnauthWeightedFallbackPayload(fullPayload, 3);
-      if (simpler) {
-        searchRes = await fetchTrade2WithRateLimit(
-          searchUrl,
-          {
-            method: "POST",
-            headers: {
-              "content-type": "application/json",
-              accept: "application/json",
-              "user-agent": userAgent,
-            },
-            body: JSON.stringify(simpler.fallbackPayload),
-          },
-          "trade-search",
-          fallbackUrl,
-          { fetchImpl, sleepImpl, nowImpl, maxRetries, maxWaitMs },
-        );
-        if (!searchRes.ok) {
-          const retryDetail = await readTrade2ErrorMessage(searchRes);
-          throw new Error(`PoE2 Trade2 search failed (${retryDetail}). Open search directly in browser: ${fallbackUrl}`);
-        }
-        warnings.push("Simplified fallback query further (top 3 weighted stats) to fit unauthenticated API complexity cap.");
-      } else {
-        throw new Error(`PoE2 Trade2 search failed (${detail}). Open search directly in browser: ${fallbackUrl}`);
-      }
-    } else {
+    let detail = await readTrade2ErrorMessage(searchRes);
+    if (hasWeightGroup && !weightedExtract && isTrade2ComplexityError(detail)) {
+      searchRes = await postSearch(useFallback("GGG refused the signed-in weighted query as too complex"));
+      detail = searchRes.ok ? "" : await readTrade2ErrorMessage(searchRes);
+    }
+    const simpler = weightedExtract && isTrade2ComplexityError(detail) ? buildUnauthWeightedFallbackPayload(fullPayload, 3) : null;
+    if (simpler) {
+      searchRes = await postSearch(simpler.fallbackPayload);
+      detail = searchRes.ok ? "" : await readTrade2ErrorMessage(searchRes);
+      if (searchRes.ok) warnings.push("Simplified fallback query further (top 3 weighted stats) to fit unauthenticated API complexity cap.");
+    }
+    if (!searchRes.ok) {
       throw new Error(`PoE2 Trade2 search failed (${detail}). Open search directly in browser: ${fallbackUrl}`);
     }
   }
+  // Assigned inside useFallback, which TypeScript cannot follow.
+  const usedFallback = weightedExtract as WeightedGroupExtract | null;
 
   const searchJson = (await searchRes.json()) as {
     id?: string;
@@ -1242,7 +1268,7 @@ export async function searchTrade2(
     ? `${TRADE2_WEB_BASE}/${encodeURIComponent(league)}/${encodeURIComponent(queryId)}/live`
     : (built.live_url ?? null);
   const tradeUrl =
-    weightedExtract || sortResolved.option !== "price_asc"
+    usedFallback || sortResolved.option !== "price_asc"
       ? qTradeUrl
       : apiTradeUrl;
 
@@ -1252,7 +1278,9 @@ export async function searchTrade2(
       params.exclude_base_types && params.exclude_base_types.length > 0
         ? Math.min(10, Math.max(limit * 2, limit + 4))
         : limit;
-    const batchIds = selectFallbackBatchIds(allIds, fetchTargetLimit, Boolean(weightedExtract?.usedBudgetCeilingSort));
+    const batchIds = params.spread_sample
+      ? spreadBatchIds(allIds, fetchTargetLimit)
+      : selectFallbackBatchIds(allIds, fetchTargetLimit, Boolean(usedFallback?.usedBudgetCeilingSort));
     const fetchUrl = `${TRADE2_API_BASE}/fetch/${batchIds.map(encodeURIComponent).join(",")}?query=${encodeURIComponent(queryId)}`;
     const fetchRes = await fetchTrade2WithRateLimit(
       fetchUrl,
@@ -1265,7 +1293,7 @@ export async function searchTrade2(
       },
       "trade-fetch",
       tradeUrl,
-      { fetchImpl, sleepImpl, nowImpl, maxRetries, maxWaitMs },
+      { fetchImpl, sleepImpl, nowImpl, maxRetries, maxWaitMs, anonymous },
     );
 
     if (!fetchRes.ok) {
@@ -1286,11 +1314,11 @@ export async function searchTrade2(
     items = items.filter((item) => !excluded.has(item.baseType.trim().toLowerCase())).slice(0, limit);
   }
 
-  if (weightedExtract && items.length > 0) {
+  if (usedFallback && items.length > 0) {
     const divineInEx = opts.divineInExalted ?? DEFAULT_DIVINE_IN_EX;
     items = items
       .map((item) => {
-        const scored = scoreItemLocally(item, weightedExtract.weightedFilters, {
+        const scored = scoreItemLocally(item, usedFallback.weightedFilters, {
           category: params.category,
           base_type: params.base_type,
           divineInExalted: divineInEx,
@@ -1309,7 +1337,7 @@ export async function searchTrade2(
         return pa - pb;
       })
       .slice(0, limit);
-  } else if (!weightedExtract && items.length > 0 && (sortResolved.option === "dps_desc" || sortResolved.option === "pdps_desc")) {
+  } else if (!hasWeightGroup && items.length > 0 && (sortResolved.option === "dps_desc" || sortResolved.option === "pdps_desc")) {
     const usePdps = sortResolved.option === "pdps_desc";
     items = [...items].sort((a, b) => {
       const va = usePdps ? (a.clean_q20_pdps ?? a.q20_pdps ?? a.pdps ?? 0) : (a.clean_q20_dps ?? a.q20_dps ?? a.dps ?? 0);
@@ -1333,7 +1361,7 @@ export async function searchTrade2(
     total,
     trade_url: tradeUrl,
     live_url: liveUrl,
-    ...(weightedExtract ? { full_weighted_trade_url: fallbackUrl } : {}),
+    ...(hasWeightGroup ? { full_weighted_trade_url: fallbackUrl } : {}),
     league,
     sort: sortResolved.option,
     items,
