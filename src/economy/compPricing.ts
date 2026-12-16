@@ -1,6 +1,8 @@
-import { searchTrade2, type Trade2ItemPrice, type Trade2SearchOptions } from "../trade/search.js";
-import { fetchExchangeRates, type ExchangeRates } from "../trade/exchange.js";
+import { fetchTrade2WithRateLimit, searchTrade2, TRADE2_API_BASE, type Trade2ItemPrice, type Trade2SearchOptions } from "../trade/search.js";
+import { exchangeRateFromResponse, fetchExchangeRates, type ExchangeRates } from "../trade/exchange.js";
 import type { Trade2LiveSearchParams } from "../trade/search.js";
+import { resolveTrade2StatId } from "../trade/url.js";
+import { fetchPoe2ScoutPrices } from "../meta/fetchers.js";
 import { pricePoe2Item, summarizeResistances, type ZeroCompPriceEstimate } from "./pricing.js";
 
 export type CompPricingMethod = "live_comps" | "heuristic_fallback";
@@ -51,17 +53,39 @@ interface CompStat {
   text?: string;
   /** Scaled by the relaxation factor of each ladder level. */
   base?: number;
+  /** True for two-value damage range mods ("Adds A to B ..."), which use rangeFactor on (A + B) / 2. */
+  isRange?: boolean;
   label: string;
 }
 
 const LEVELS = [
-  { factor: 0.9, mods: 3, base: true },
-  { factor: 0.75, mods: 2, base: true },
-  { factor: 0.6, mods: 1, base: false },
-  { factor: 0.5, mods: 0, base: false },
+  { factor: 0.9, rangeFactor: 0.85, defFactor: 0.9, mods: 6, base: true },
+  { factor: 0.82, rangeFactor: 0.82, defFactor: 0.9, mods: 4, base: false },
+  { factor: 0.7, rangeFactor: 0.75, defFactor: 0.85, mods: 3, base: false },
+  { factor: 0.55, rangeFactor: 0.65, defFactor: 0.8, mods: 1, base: false },
 ] as const;
 const MIN_USABLE = 3;
 const CHEAPEST_N = 10;
+
+const FLUFF_MOD_RE =
+  /reduced Attribute Requirements|Light Radius|Regenerate \d+(?:\.\d+)? Life per second|Life Regeneration|Thorns damage|Reflects \d+ Physical Damage|Stun Threshold|Stun Recovery|Flask Charges|Flask Life Recovery|Flask Mana Recovery|^Unrevealed Desecrated/i;
+
+function highValueModBoost(line: string): number {
+  if (/\+\d+\s+to Level of\b/i.test(line)) return 10;
+  if (/\bSpirit\b/i.test(line)) return 9;
+  if (/\bAdds\s+\d+(?:\.\d+)?\s+to\s+\d+(?:\.\d+)?\s+(?:Physical|Cold|Lightning|Fire|Chaos)\s+Damage\b/i.test(line)) return 8;
+  if (/\bincreased (?:Attack Speed|Cast Speed|Movement Speed)\b/i.test(line)) return 7;
+  if (/\bCritical\b/i.test(line)) return 6;
+  if (/\bDeflection\b/i.test(line)) return 5;
+  if (/\bincreased Rarity of Items found\b/i.test(line)) return 4;
+  if (/\bincreased (?:Physical|Elemental|Spell) Damage\b|\bincreased (?:Energy Shield|Evasion|Armour)\b/i.test(line)) return 3;
+  return 0;
+}
+
+function isDefenceGearClass(itemClass: string | null): boolean {
+  if (!itemClass) return false;
+  return /helmet|body\s*armour|shield|targe|buckler|foc(?:us|i)|boot|glove/i.test(itemClass);
+}
 
 const num = (s: string) => Number(s.replace(/\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)/g, ""));
 
@@ -78,27 +102,34 @@ function sumLines(lines: string[], re: RegExp): number {
 export function buildCompStats(
   lines: string[],
   weights: Map<string, number>,
+  resolveCtx?: { category?: string },
 ): { pseudo: CompStat[]; mods: CompStat[] } {
+  const uniqueLines = [...new Set(lines)];
   const pseudo: CompStat[] = [];
-  const res = summarizeResistances(lines);
+  const res = summarizeResistances(uniqueLines);
   if (res.elemental >= 20) pseudo.push({ id: "pseudo.pseudo_total_elemental_resistance", base: res.elemental, label: `${res.elemental}% total elemental resistance` });
   if (res.chaos >= 10) pseudo.push({ id: "pseudo.pseudo_total_chaos_resistance", base: res.chaos, label: `${res.chaos}% chaos resistance` });
   const attrs =
-    sumLines(lines, /\+(\d+) to (?:Strength|Dexterity|Intelligence)\b/i) +
-    3 * sumLines(lines, /\+(\d+) to all Attributes/i);
+    sumLines(uniqueLines, /\+(\d+) to (?:Strength|Dexterity|Intelligence)\b/i) +
+    3 * sumLines(uniqueLines, /\+(\d+) to all Attributes/i);
   if (attrs >= 20) pseudo.push({ id: "pseudo.pseudo_total_attributes", base: attrs, label: `${attrs} total attributes` });
-  const life = sumLines(lines, /\+(\d+) to maximum Life/i);
+  const life = sumLines(uniqueLines, /\+(\d+) to maximum Life/i);
   if (life >= 20) pseudo.push({ id: "pseudo.pseudo_total_life", base: life, label: `${life} life` });
-  const es = sumLines(lines, /\+(\d+) to maximum Energy Shield/i);
+  const es = sumLines(uniqueLines, /\+(\d+) to maximum Energy Shield/i);
   if (es >= 20) pseudo.push({ id: "pseudo.pseudo_total_energy_shield", base: es, label: `${es} energy shield` });
 
   const covered = /Resistances?\b|to (?:Strength|Dexterity|Intelligence|all Attributes)\b|to maximum (?:Life|Energy Shield)\b/i;
-  const mods = lines
-    .filter((l) => !covered.test(l))
-    .sort((a, b) => (weights.get(b) ?? 0) - (weights.get(a) ?? 0))
+  const modScore = (l: string) => (weights.get(l) ?? 0) + highValueModBoost(l);
+  const mods = uniqueLines
+    .filter((l) => !covered.test(l) && !FLUFF_MOD_RE.test(l) && resolveTrade2StatId(l, resolveCtx) !== null)
+    .sort((a, b) => modScore(b) - modScore(a))
     .map((l): CompStat => {
       const nums = [...l.replace(/\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)/g, "").matchAll(/\d+(?:\.\d+)?/g)];
-      // Two-value mods ("Adds # to #") are matched by existence only: Trade2 min applies per-value.
+      // Trade2 filters "Adds A to B ... Damage" by the average (A + B) / 2.
+      if (nums.length === 2 && /\bAdds\s+\d+(?:\.\d+)?\s+to\s+\d+(?:\.\d+)?\b/i.test(l)) {
+        const avg = (Number(nums[0]![0]) + Number(nums[1]![0])) / 2;
+        return { text: l, label: l, base: avg, isRange: true };
+      }
       return { text: l, label: l, ...(nums.length === 1 ? { base: num(nums[0]![0]) } : {}) };
     });
   return { pseudo, mods };
@@ -107,19 +138,33 @@ export function buildCompStats(
 function levelParams(
   stats: { pseudo: CompStat[]; mods: CompStat[] },
   lvl: (typeof LEVELS)[number],
-  item: { itemClass: string | null; baseType: string },
+  item: {
+    itemClass: string | null;
+    baseType: string;
+    corrupted?: boolean;
+    defences?: { armour?: number; evasion?: number; energyShield?: number };
+  },
   league?: string,
 ): { params: Trade2LiveSearchParams; labels: string[] } {
   const chosen = [...stats.pseudo.slice(0, 4), ...stats.mods.slice(0, lvl.mods)];
+  const defenceGear = isDefenceGearClass(item.itemClass);
+  const def = item.defences;
+  const minEs = defenceGear && def?.energyShield ? Math.floor(def.energyShield * lvl.defFactor) : undefined;
+  const minEv = defenceGear && def?.evasion ? Math.floor(def.evasion * lvl.defFactor) : undefined;
+  const minAr = defenceGear && def?.armour ? Math.floor(def.armour * lvl.defFactor) : undefined;
   return {
     labels: chosen.map((c) => c.label),
     params: {
       league,
       rarity: "nonunique",
       ...(lvl.base && item.baseType ? { base_type: item.baseType } : { category: item.itemClass || undefined }),
+      ...(minEs != null ? { min_es: minEs } : {}),
+      ...(minEv != null ? { min_evasion: minEv } : {}),
+      ...(minAr != null ? { min_armour: minAr } : {}),
+      ...(defenceGear && item.corrupted ? { corrupted: true } : {}),
       stats: chosen.map((c) => ({
         ...(c.id ? { id: c.id } : { text: c.text }),
-        ...(c.base ? { min: Math.floor(c.base * lvl.factor) } : {}),
+        ...(c.base ? { min: Math.floor(c.base * (c.isRange ? lvl.rangeFactor : lvl.factor)) } : {}),
       })),
       sort: "price_asc",
       limit: CHEAPEST_N,
@@ -162,6 +207,82 @@ export function summarizeCompPrices(prices: number[]): { q1: number; median: num
     kept: kept.length,
     removed: sorted.length - kept.length,
   };
+}
+
+async function fetchDirectExPerDivine(league: string, opts: Trade2SearchOptions = {}): Promise<number | null> {
+  try {
+    const url = `${TRADE2_API_BASE}/exchange/poe2/${encodeURIComponent(league)}`;
+    const res = await fetchTrade2WithRateLimit(
+      url,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json",
+          "user-agent": opts.userAgent?.trim() || "exile-mcp",
+        },
+        body: JSON.stringify({ query: { status: { option: "online" }, have: ["exalted"], want: ["divine"] }, sort: { have: "asc" }, engine: "new" }),
+      },
+      "trade-exchange",
+      `https://www.pathofexile.com/trade2/exchange/poe2/${encodeURIComponent(league)}`,
+      {
+        fetchImpl: opts.fetchImpl ?? fetch,
+        sleepImpl: opts.sleepImpl ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
+        nowImpl: opts.nowImpl ?? Date.now,
+        maxRetries: opts.maxRetries ?? 1,
+        maxWaitMs: opts.maxWaitMs ?? 10_000,
+      },
+    );
+    return res.ok ? exchangeRateFromResponse(await res.json(), "exalted", "divine") : null;
+  } catch {
+    return null;
+  }
+}
+
+async function resolveCompExchangeRates(league: string, opts: Trade2SearchOptions = {}): Promise<ExchangeRates> {
+  const rates = await fetchExchangeRates(league, opts);
+  const suspiciousExRate =
+    rates.chaosPerExalted != null &&
+    rates.chaosPerExalted >= 0.99 &&
+    (rates.chaosPerDivine == null || rates.chaosPerDivine > 5);
+
+  if (rates.chaosPerDivine && rates.chaosPerExalted && !suspiciousExRate) {
+    return rates;
+  }
+
+  if (rates.chaosPerDivine) {
+    const directExPerDiv = await fetchDirectExPerDivine(league, opts);
+    if (directExPerDiv && directExPerDiv > rates.chaosPerDivine) {
+      return {
+        chaosPerDivine: rates.chaosPerDivine,
+        chaosPerExalted: rates.chaosPerDivine / directExPerDiv,
+        exaltedPerDivine: directExPerDiv,
+        source: "trade2_exchange",
+        fetchedAt: rates.fetchedAt,
+      };
+    }
+  }
+
+  try {
+    const scout = await fetchPoe2ScoutPrices({ league, category: "currency", fetchImpl: opts.fetchImpl });
+    const divEx = scout.items.find((i) => /^divine orb$/i.test(i.name))?.priceEx ?? null;
+    const chaosEx = scout.items.find((i) => /^chaos orb$/i.test(i.name))?.priceEx ?? null;
+    if (divEx && divEx > 0 && chaosEx && chaosEx > 0) {
+      const chaosPerDivine = rates.chaosPerDivine ?? divEx / chaosEx;
+      const exaltedPerDivine = divEx;
+      return {
+        chaosPerDivine,
+        chaosPerExalted: chaosPerDivine / exaltedPerDivine,
+        exaltedPerDivine,
+        source: "trade2_exchange",
+        fetchedAt: new Date().toISOString(),
+      };
+    }
+  } catch {
+    // poe2scout unavailable: fall back to whatever Trade2 exchange returned
+  }
+
+  return rates;
 }
 
 /**
@@ -210,7 +331,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
   const heuristic = base();
   const item = heuristic.item;
   if (item.rarity === "unique") return fallback("unique items are priced by name; use poe2_trade_search");
-  const lines = [...item.explicits, ...item.desecrated];
+  const lines = [...new Set([...item.explicits, ...item.desecrated, ...(item.fracturedMods ?? [])])];
   if (lines.length === 0) return fallback("item has no explicit mods to search");
 
   const league = heuristic.league;
@@ -218,17 +339,18 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     const cpd = input.chaos_per_divine!;
     rates = { chaosPerDivine: cpd, chaosPerExalted: cpd / input.divine_in_exalted!, exaltedPerDivine: input.divine_in_exalted!, source: "trade2_exchange", fetchedAt: new Date().toISOString() };
   } else {
-    rates = await fetchExchangeRates(league, input.trade);
+    rates = await resolveCompExchangeRates(league, input.trade);
   }
   if (!rates.chaosPerDivine || !rates.chaosPerExalted) return fallback("live Currency Exchange rates unavailable");
   const conv = { chaosPerDivine: rates.chaosPerDivine, chaosPerExalted: rates.chaosPerExalted };
 
   const weights = new Map(heuristic.modBreakdown.map((m) => [m.line, m.weightScore]));
-  const stats = buildCompStats(lines, weights);
+  const stats = buildCompStats(lines, weights, { category: item.itemClass ?? undefined });
   if (stats.pseudo.length + stats.mods.length === 0) return fallback("no searchable mods");
 
   const minComps = input.minComps ?? 5;
-  let best: { level: number; chaos: number[]; url: string; report: CompLevelReport } | null = null;
+  let best: { level: number; chaos: number[]; median: number; url: string; report: CompLevelReport } | null = null;
+  let dilutedFallbackRejected = false;
   const seen = new Set<string>();
   for (const [i, lvl] of LEVELS.entries()) {
     const { params, labels } = levelParams(stats, lvl, item, league);
@@ -245,7 +367,21 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
       const chaos = priced.map((it) => toChaos(it.price, conv)).filter((c): c is number => c !== null);
       const summary = chaos.length ? summarizeCompPrices(chaos) : null;
       report.usable = summary?.kept ?? 0;
-      if (!best || report.usable > best.report.usable) best = { level: i, chaos, url: res.trade_url, report };
+      const isDilutedFallback =
+        best !== null &&
+        best.level <= 1 &&
+        best.report.usable >= 2 &&
+        i >= 2 &&
+        report.total > 50 &&
+        summary !== null &&
+        summary.median < best.median * 0.4;
+      if (isDilutedFallback) {
+        dilutedFallbackRejected = true;
+        break;
+      }
+      if (!best || report.usable > best.report.usable) {
+        best = { level: i, chaos, median: summary?.median ?? 0, url: res.trade_url, report };
+      }
       if (report.usable >= minComps) break;
     } catch (err) {
       report.error = err instanceof Error ? err.message.split(". Open search")[0]! : "search failed";
@@ -253,8 +389,9 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     }
   }
 
-  if (!best || best.report.usable < MIN_USABLE) {
-    return fallback(`only ${best?.report.usable ?? 0} usable comps (need ${MIN_USABLE}+)`);
+  const minRequired = best && best.level <= 1 && dilutedFallbackRejected ? 2 : MIN_USABLE;
+  if (!best || best.report.usable < minRequired) {
+    return fallback(`only ${best?.report.usable ?? 0} usable comps (need ${minRequired}+)`);
   }
 
   const sum = summarizeCompPrices(best.chaos);

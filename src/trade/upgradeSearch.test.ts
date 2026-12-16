@@ -81,17 +81,56 @@ describe("simulateDps", () => {
 });
 
 describe("direct URL and dry_run query", () => {
-  it("builds a one-item URL with securable status, base type, seller and stat discriminators", () => {
+  it("builds a one-item URL with available status, base type, seller and safe stat discriminators", () => {
     const url = buildDirectItemTradeUrl(
       { baseType: "Sekhema Sandals", account: "Seller#1234", explicitMods: ["+27% to Fire Resistance", "+80 to maximum Life"], implicits: [] },
       "Conquerors of Wraeclast",
     );
     const q = JSON.parse(decodeURIComponent(url.split("?q=")[1]!)) as { query: Record<string, any> };
-    expect(q.query.status).toEqual({ option: "securable" });
+    expect(q.query.status).toEqual({ option: "available" });
     expect(q.query.type).toBe("Sekhema Sandals");
     expect(q.query.filters.trade_filters.filters.account).toEqual({ input: "Seller#1234" });
     expect(q.query.stats[0].filters).toHaveLength(2);
     expect(q.query.stats[0].filters[0].value.min).toBe(27);
+  });
+  it("supports an explicit status override on buildDirectItemTradeUrl", () => {
+    const url = buildDirectItemTradeUrl(
+      { baseType: "Sekhema Sandals", account: "Seller#1234", explicitMods: ["+27% to Fire Resistance"], implicits: [] },
+      "Conquerors of Wraeclast",
+      "securable",
+    );
+    const q = JSON.parse(decodeURIComponent(url.split("?q=")[1]!)) as { query: Record<string, any> };
+    expect(q.query.status).toEqual({ option: "securable" });
+  });
+  it("does not emit broken global % increased Energy Shield or local defence discriminators on helmets/gloves", () => {
+    const helmetUrl = buildDirectItemTradeUrl(
+      {
+        baseType: "Ancestral Tiara",
+        account: "Seller#1234",
+        explicitMods: ["94% increased Energy Shield", "+42 to maximum Energy Shield", "+35% to Cold Resistance"],
+        implicits: [],
+      },
+      "Conquerors of Wraeclast",
+    );
+    const helmetQuery = JSON.parse(decodeURIComponent(helmetUrl.split("?q=")[1]!)) as { query: Record<string, any> };
+    expect(helmetQuery.query.status).toEqual({ option: "available" });
+    const helmetStatIds = (helmetQuery.query.stats?.[0]?.filters ?? []).map((f: { id: string }) => f.id);
+    expect(helmetStatIds).not.toContain("explicit.stat_2482852589");
+    expect(helmetStatIds).not.toContain("explicit.stat_3489782002");
+    expect(helmetStatIds).toEqual(["explicit.stat_4220027924"]);
+
+    const glovesUrl = buildDirectItemTradeUrl(
+      {
+        baseType: "Intricate Gloves",
+        account: "Seller#5678",
+        explicitMods: ["85% increased Energy Shield", "60% increased Evasion Rating"],
+        implicits: [],
+      },
+      "Conquerors of Wraeclast",
+    );
+    const glovesQuery = JSON.parse(decodeURIComponent(glovesUrl.split("?q=")[1]!)) as { query: Record<string, any> };
+    expect(glovesQuery.query.status).toEqual({ option: "available" });
+    expect(glovesQuery.query.stats).toEqual([{ type: "and", filters: [] }]);
   });
   it("dry_run returns the exact Trade2 query without network", async () => {
     const res = await searchUpgrades(

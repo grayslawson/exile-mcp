@@ -181,3 +181,270 @@ describe("poe2_price_item MCP tool", () => {
     expect((await call({ live_comps: false })).pricingMethod).toBe("heuristic_fallback");
   });
 });
+
+describe("live-item comp pricing regressions", () => {
+  const TEMPEST_VEIL = [
+    "Item Class: Helmets",
+    "Rarity: Rare",
+    "Tempest Veil",
+    "Twilight Tiara",
+    "--------",
+    "Quality: +20% (augmented)",
+    "Energy Shield: 448 (augmented)",
+    "--------",
+    "Item Level: 82",
+    "--------",
+    "+45 to maximum Energy Shield",
+    "110% increased Energy Shield",
+    "+32% to Fire Resistance",
+    "16% reduced Attribute Requirements",
+    "--------",
+    "Corrupted",
+  ].join("\n");
+
+  const GRIM_PALM = [
+    "Item Class: Gloves",
+    "Rarity: Rare",
+    "Grim Palm",
+    "Polished Bracers",
+    "--------",
+    "Quality: +20% (augmented)",
+    "Armour: 185 (augmented)",
+    "Evasion Rating: 185 (augmented)",
+    "--------",
+    "Item Level: 82",
+    "--------",
+    "Adds 21 to 37 Cold Damage to Attacks",
+    "Adds 3 to 53 Lightning Damage to Attacks (fractured)",
+    "16% increased Attack Speed",
+    "Gain Deflection Rating equal to 22% of Evasion Rating",
+    "16% reduced Attribute Requirements",
+    "--------",
+    "Fractured Item",
+  ].join("\n");
+
+  const WOE_KNUCKLE = [
+    "Item Class: Rings",
+    "Rarity: Rare",
+    "Woe Knuckle",
+    "Amethyst Ring",
+    "--------",
+    "Item Level: 82",
+    "--------",
+    "+19% to Chaos Resistance (implicit)",
+    "--------",
+    "Adds 22 to 38 Cold Damage to Attacks",
+    "Adds 4 to 68 Lightning Damage to Attacks",
+    "+42 to Strength",
+    "+38 to Dexterity",
+    "--------",
+    "Fractured Item",
+  ].join("\n");
+
+  const makeMockTradeFetch = (
+    searchBodies: any[],
+    opts?: {
+      emptyUntilLevel?: number;
+      chaosPerDiv?: number;
+      chaosPerEx?: number;
+      exPerDiv?: number;
+      listings?: Array<{ amount: number; currency: string }>;
+    },
+  ): typeof fetch => {
+    const cpd = opts?.chaosPerDiv ?? 30.5;
+    const cpe = opts?.chaosPerEx ?? 0.13;
+    const epd = opts?.exPerDiv ?? 235;
+    const listings = opts?.listings ?? [
+      { amount: 12, currency: "divine" },
+      { amount: 14, currency: "divine" },
+      { amount: 15, currency: "divine" },
+      { amount: 16, currency: "divine" },
+      { amount: 18, currency: "divine" },
+    ];
+    return (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/trade2/exchange/")) {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        const have = body?.query?.have?.[0];
+        const want = body?.query?.want?.[0];
+        if (have === "chaos" && want === "divine") {
+          return new Response(JSON.stringify({ result: { o1: { listing: { offers: [{ exchange: { currency: "chaos", amount: cpd }, item: { currency: "divine", amount: 1 } }] } } } }), { status: 200 });
+        }
+        if (have === "chaos" && want === "exalted") {
+          return new Response(JSON.stringify({ result: { o1: { listing: { offers: [{ exchange: { currency: "chaos", amount: cpe }, item: { currency: "exalted", amount: 1 } }] } } } }), { status: 200 });
+        }
+        if (have === "exalted" && want === "divine") {
+          return new Response(JSON.stringify({ result: { o1: { listing: { offers: [{ exchange: { currency: "exalted", amount: epd }, item: { currency: "divine", amount: 1 } }] } } } }), { status: 200 });
+        }
+      }
+      if (url.includes("/api/trade2/search/")) {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        searchBodies.push(body);
+        if (opts?.emptyUntilLevel != null && searchBodies.length <= opts.emptyUntilLevel) {
+          return new Response(JSON.stringify({ id: `Q${searchBodies.length}`, total: 0, result: [] }), { status: 200 });
+        }
+        const ids = listings.map((_, i) => `item_${i}`);
+        return new Response(JSON.stringify({ id: `Q${searchBodies.length}`, total: ids.length, result: ids }), { status: 200 });
+      }
+      if (url.includes("/api/trade2/fetch/")) {
+        const result = listings.map((price, i) => ({
+          id: `item_${i}`,
+          listing: { price: { amount: price.amount, currency: price.currency, type: "~price" }, indexed: "2026-01-01T00:00:00Z", account: { name: `acc_${i}` } },
+          item: { name: "Mock", typeLine: "Mock", ilvl: 82, properties: [], explicitMods: [] },
+        }));
+        return new Response(JSON.stringify({ result }), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+  };
+
+  it("strips item-state footers like Fractured Item, Corrupted, Mirrored, Sanctified from explicits", () => {
+    for (const footer of ["Fractured Item", "Corrupted", "Twice Corrupted", "Mirrored", "Sanctified", "Split"]) {
+      const parsed = parsePoe2Item(`${GRIM_PALM.replace(/Fractured Item$/, footer)}`);
+      expect(parsed.explicits).not.toContain(footer);
+    }
+    expect(parsePoe2Item(TEMPEST_VEIL).corrupted).toBe(true);
+    expect(parsePoe2Item(TEMPEST_VEIL).explicits).not.toContain("Corrupted");
+    expect(parsePoe2Item(GRIM_PALM).fractured).toBe(true);
+    expect(parsePoe2Item(GRIM_PALM).explicits).not.toContain("Fractured Item");
+  });
+
+  it("Tempest Veil (448 ES corrupted Twilight Tiara) passes min_es and corrupted:true across relaxation levels", async () => {
+    const bodies: any[] = [];
+    const out = await priceItemWithComps({
+      item_text: TEMPEST_VEIL,
+      liveComps: true,
+      trade: trade(makeMockTradeFetch(bodies, { emptyUntilLevel: 2, listings: [{ amount: 2.5, currency: "divine" }, { amount: 3, currency: "divine" }, { amount: 3.2, currency: "divine" }] })),
+    });
+    expect(out.pricingMethod).toBe("live_comps");
+    expect(out.comps.usedLevel).toBe(2);
+    // Level 0-1: 90% of 448 = 403; Level 2: 85% of 448 = 380
+    expect(bodies[0].query.filters.equipment_filters.filters.es.min).toBe(403);
+    expect(bodies[1].query.filters.equipment_filters.filters.es.min).toBe(403);
+    expect(bodies[2].query.filters.equipment_filters.filters.es.min).toBe(380);
+    expect(bodies[0].query.filters.misc_filters.filters.corrupted.option).toBe("true");
+    expect(bodies[2].query.filters.misc_filters.filters.corrupted.option).toBe("true");
+  });
+
+  it("Grim Palm keeps BOTH Cold and fractured Lightning damage in level-0 with average-based min and filters fluff mods", async () => {
+    const bodies: any[] = [];
+    const out = await priceItemWithComps({
+      item_text: GRIM_PALM,
+      liveComps: true,
+      trade: trade(makeMockTradeFetch(bodies)),
+    });
+    expect(out.pricingMethod).toBe("live_comps");
+    expect(out.comps.levels[0]!.error).toBeUndefined();
+    const filters0: Array<{ id: string; value?: { min?: number } }> = bodies[0].query.stats[0].filters;
+    expect(filters0.length).toBeGreaterThanOrEqual(4);
+    // Cold (21+37)/2 = 29 -> floor(29 * 0.85) = 24; Lightning (3+53)/2 = 28 -> floor(28 * 0.85) = 23
+    const mins = filters0.map((f) => f.value?.min);
+    expect(mins).toContain(24);
+    expect(mins).toContain(23);
+    // Fluff mod "16% reduced Attribute Requirements" must not be sent
+    expect(out.comps.levels[0]!.stats.join("|")).not.toMatch(/Attribute Requirements/i);
+    // Defences on gloves also included
+    expect(bodies[0].query.filters.equipment_filters.filters.ar.min).toBe(Math.floor(185 * 0.9));
+    expect(bodies[0].query.filters.equipment_filters.filters.ev.min).toBe(Math.floor(185 * 0.9));
+  });
+
+  it("Woe Knuckle includes double-T1 flat Cold + Lightning (average min) and dual-attribute pseudo", async () => {
+    const bodies: any[] = [];
+    const out = await priceItemWithComps({
+      item_text: WOE_KNUCKLE,
+      liveComps: true,
+      trade: trade(makeMockTradeFetch(bodies)),
+    });
+    expect(out.pricingMethod).toBe("live_comps");
+    const filters0: Array<{ id: string; value?: { min?: number } }> = bodies[0].query.stats[0].filters;
+    // Cold (22+38)/2 = 30 -> floor(30 * 0.85) = 25; Lightning (4+68)/2 = 36 -> floor(36 * 0.85) = 30
+    const mins = filters0.map((f) => f.value?.min);
+    expect(mins).toContain(25);
+    expect(mins).toContain(30);
+    expect(filters0.some((f) => f.id === "pseudo.pseudo_total_attributes")).toBe(true);
+  });
+
+  it("fixes exaltedPerDivine vs chaosPerDivine conflation when chaos>exalted returns 1", async () => {
+    const bodies: any[] = [];
+    const out = await priceItemWithComps({
+      item_text: WOE_KNUCKLE,
+      liveComps: true,
+      trade: trade(makeMockTradeFetch(bodies, { chaosPerDiv: 30.5, chaosPerEx: 1, exPerDiv: 235 })),
+    });
+    expect(out.pricingMethod).toBe("live_comps");
+    expect(out.comps.rates?.chaosPerDivine).toBe(30.5);
+    expect(out.comps.rates?.exaltedPerDivine).toBe(235);
+    expect(out.comps.rates?.chaosPerExalted).toBeCloseTo(30.5 / 235, 4);
+    expect(out.divineInExalted).toBe(235);
+  });
+
+  it("drops exact base on L1 before relaxing stats and rejects diluted L2 floods", async () => {
+    const bodies: any[] = [];
+    let searchIdx = 0;
+    const f = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/exchange/")) {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        const have = body.query?.have?.[0];
+        const want = body.query?.want?.[0];
+        if (have === "chaos" && want === "divine") {
+          return new Response(
+            JSON.stringify({ result: { a: { listing: { offers: [{ exchange: { amount: 30, currency: "chaos" }, item: { amount: 1, currency: "divine" } }] } } } }),
+            { status: 200 },
+          );
+        }
+        if (have === "exalted" && want === "divine") {
+          return new Response(
+            JSON.stringify({ result: { a: { listing: { offers: [{ exchange: { amount: 200, currency: "exalted" }, item: { amount: 1, currency: "divine" } }] } } } }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({ result: { a: { listing: { offers: [{ exchange: { amount: 0.15, currency: "chaos" }, item: { amount: 1, currency: "exalted" } }] } } } }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/search/")) {
+        bodies.push(JSON.parse(String(init?.body ?? "{}")));
+        const idx = searchIdx++;
+        if (idx === 0) return new Response(JSON.stringify({ id: "QL0", total: 2, result: ["l0a", "l0b"] }), { status: 200 });
+        if (idx === 1) return new Response(JSON.stringify({ id: "QL1", total: 2, result: ["l1a", "l1b"] }), { status: 200 });
+        return new Response(
+          JSON.stringify({ id: "QL2", total: 208, result: ["l2a", "l2b", "l2c", "l2d", "l2e", "l2f"] }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/fetch/")) {
+        if (url.includes("l0a") || url.includes("l1a")) {
+          return new Response(
+            JSON.stringify({
+              result: [
+                { id: "a", listing: { price: { amount: 25, currency: "divine" } }, item: { name: "High A" } },
+                { id: "b", listing: { price: { amount: 35, currency: "divine" } }, item: { name: "High B" } },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            result: [1, 2, 3, 4, 5, 6].map((n) => ({
+              id: `c${n}`,
+              listing: { price: { amount: 2, currency: "divine" } },
+              item: { name: `Cheap ${n}` },
+            })),
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+
+    const out = await priceItemWithComps({ item_text: WOE_KNUCKLE, liveComps: true, trade: trade(f) });
+    expect(out.pricingMethod).toBe("live_comps");
+    expect(bodies[0].query.type).toBe("Amethyst Ring");
+    expect(bodies[1].query.type).toBeUndefined();
+    expect(out.comps.usedLevel).toBeLessThanOrEqual(1);
+    expect(out.estimatedMinDiv).toBeGreaterThanOrEqual(25);
+  });
+});

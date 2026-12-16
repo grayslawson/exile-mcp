@@ -143,7 +143,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
       const rar = line.match(/^Rarity:\s*(Normal|Magic|Rare|Unique)/i);
       if (rar) { rarity = rar[1]!.toLowerCase() as ItemRarity; resetPending(); continue; }
 
-      const isStatus = /^(?:Corrupted|Twice Corrupted|Sanctified|Mirrored|Split)$/i.test(line);
+      const isStatus = /^(?:Corrupted|Twice Corrupted|Sanctified|Mirrored|Split|Fractured(?:\s+Item)?|Synthesised\s+Item|Unidentified)$/i.test(line);
       const isBraceMod = /^\{[^}]+\}/.test(line);
       if (inHeader && !META_LINE.test(line) && !isStatus && !isBraceMod && headerTitleLines.length < 2) {
         headerTitleLines.push(line);
@@ -186,7 +186,8 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
       if (/^(?:Corrupted|Twice Corrupted)$/i.test(line)) { corrupted = true; resetPending(); continue; }
       if (/^Sanctified$/i.test(line)) { sanctified = true; corrupted = true; resetPending(); continue; }
       if (/^Mirrored$/i.test(line)) { mirrored = true; resetPending(); continue; }
-      if (/^Split$/i.test(line)) { resetPending(); continue; }
+      if (/^Fractured(?:\s+Item)?$/i.test(line)) { fractured = true; resetPending(); continue; }
+      if (/^(?:Split|Synthesised\s+Item|Shaper\s+Item|Elder\s+Item|Unidentified)$/i.test(line)) { resetPending(); continue; }
 
       const impCountM = line.match(/^Implicits:\s*(\d+)/i);
       if (impCountM) {
@@ -308,7 +309,8 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
         if (/^(?:Corrupted|Twice Corrupted)$/i.test(line)) { corrupted = true; resetPending(); continue; }
         if (/^Sanctified$/i.test(line)) { sanctified = true; corrupted = true; resetPending(); continue; }
         if (/^Mirrored$/i.test(line)) { mirrored = true; resetPending(); continue; }
-        if (/^Split$/i.test(line)) { resetPending(); continue; }
+        if (/^Fractured(?:\s+Item)?$/i.test(line)) { fractured = true; resetPending(); continue; }
+        if (/^(?:Split|Synthesised\s+Item|Shaper\s+Item|Elder\s+Item|Unidentified)$/i.test(line)) { resetPending(); continue; }
 
         if (META_LINE.test(line)) {
           resetPending();
