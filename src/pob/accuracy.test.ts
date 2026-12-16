@@ -96,6 +96,7 @@ describe("upgrade efficiency", () => {
     const res = await run({});
     expect(res.slot_reports.map((r) => r.slot)).not.toContain("Weapon 2");
     expect(res.warnings.join(" ")).toContain("Cadiro's Gambit is a unique quiver");
+    expect(res.slot_reports.flatMap((r) => r.warnings).join(" ")).not.toContain("quest rewards");
     expect((await run({ slots: ["Weapon 2"] })).slot_reports[0]!.slot).toBe("Weapon 2");
   });
 

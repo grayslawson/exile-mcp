@@ -676,7 +676,7 @@ export async function simulateUpgradeEfficiency(
       try {
         const res = await search(sort, spread);
         tradeUrl ||= res.trade_url;
-        slotWarnings.push(...res.warnings);
+        slotWarnings.push(...res.warnings.filter((w) => w !== build.questRewardNote)); // said once, at the top
         for (const item of res.items) found.set(item.id, item);
       } catch (e) {
         slotWarnings.push(`${sort} search failed: ${e instanceof Error ? e.message : String(e)}`);
