@@ -1,4 +1,5 @@
 import { gzipSync } from "node:zlib";
+import { POE2_TRADE2_OPTION_STATS } from "./trade2-stat-options.js";
 
 /**
  * Deterministic, zero-API-call PoE2 Trade2 search & bulk exchange URL builder.
@@ -1831,6 +1832,12 @@ for (const entry of POE2_TRADE2_STAT_ENTRIES) {
     }
   }
 }
+// Option-style stats ("+# to Level of all Ice Shot Skills") are exact-match only: they stay out of the
+// fuzzy token search so unrelated mods cannot be matched to them. Static entries above take precedence.
+for (const [id, text] of POE2_TRADE2_OPTION_STATS) {
+  const folded = foldStatText(text);
+  if (!EXACT_STAT_MAP.has(folded)) EXACT_STAT_MAP.set(folded, { id, text });
+}
 
 export type Trade2StatDomainOverride = "fractured" | "desecrated" | "implicit" | "enchant";
 
@@ -2121,6 +2128,13 @@ export function resolveTrade2StatId(raw: string, ctx?: StatResolveContext): Stat
   return null;
 }
 
+/** A number typed into an option stat's `#` slot ("+2 to Level of all Ice Shot Skills") is its min roll. Raw IDs never carry one. */
+function optionStatMinFromText(resolved: StatResolutionResult, raw: string): number | undefined {
+  if (resolved.matchType === "id" || !resolved.id.includes("|") || !resolved.text.includes("#")) return undefined;
+  const m = raw.match(/\d+(?:\.\d+)?/);
+  return m ? Number(m[0]) : undefined;
+}
+
 function parseFiniteNum(v: unknown): number | undefined {
   if (typeof v === "number" && Number.isFinite(v)) return v;
   if (typeof v === "string" && v.trim() !== "") {
@@ -2145,14 +2159,16 @@ function toStatFilter(
     if (!raw) return { filter: null };
     const resolved = resolveTrade2StatId(raw, ctx);
     if (!resolved) return { filter: null, unresolved: raw };
+    const min = optionStatMinFromText(resolved, raw);
     return {
-      filter: { id: resolved.id },
+      filter: min !== undefined ? { id: resolved.id, value: { min } } : { id: resolved.id },
       resolved: {
         input: raw,
         id: resolved.id,
         text: resolved.text,
         matchType: resolved.matchType,
         ...(resolved.scope ? { scope: resolved.scope } : {}),
+        ...(min !== undefined ? { min } : {}),
       },
     };
   }
@@ -2197,7 +2213,7 @@ function toStatFilter(
   }
 
   const nestedVal = e.value && typeof e.value === "object" ? (e.value as Record<string, unknown>) : undefined;
-  const min = parseFiniteNum(e.min ?? nestedVal?.min);
+  const min = parseFiniteNum(e.min ?? nestedVal?.min) ?? optionStatMinFromText(resolved, rawIdentifier);
   const max = parseFiniteNum(e.max ?? nestedVal?.max);
   const weight = parseFiniteNum(e.weight ?? nestedVal?.weight);
 

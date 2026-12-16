@@ -3,6 +3,20 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.23](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.23) (2026-12-16)
+
+### Skill and Affinity Stats Resolve, and Searches Stop on Unknown Filters
+
+- **Option stats like skill levels and affinities resolve from text (`src/trade/url.ts`, `src/trade/trade2-stat-options.ts`)**:
+  - *Why it was wrong*: Trade2 models stats such as "+# to Level of all Ice Shot Skills" (Prism of Belief) and "Grants Greater Glacial Affinity" (Pale Sovereign's Demand) as one base stat with a numbered option. Those texts were not in the bundled dictionary, so they were reported as unresolved and dropped.
+  - *What changed*: 542 option stats from Trade2's stat dictionary are bundled (regenerate with `scripts/extract-trade-stat-options.mjs`). "+# to Level of all Ice Shot Skills" resolves to `explicit.stat_448592698|61`, and "Grants Greater Glacial Affinity" to `explicit.stat_2541588780|2`. A number typed into the slot becomes the minimum: "+2 to Level of all Ice Shot Skills" sends `min: 2`.
+  - *Scope*: exact text match. Fuzzy matching does not reach option stats, so a near-miss stays unresolved rather than matching a different skill. "Allocates <Notable>" still uses its runtime registry.
+- **A search no longer runs without a stat filter it could not resolve (`src/trade/search.ts`)**:
+  - *Why it was wrong*: the search ran without the dropped stat and returned unrelated listings. An Ice Shot jewel search that dropped its stat came back with "+1 to Level of all Enfeeble Skills" Prism of Belief listings.
+  - *What changed*: the six tools that run a live search (`poe2_trade_search`, `poe2_trade_bases`, `poe2_trade_craft_snipe`, `poe2_trade_craft_fix_snipe`, `poe2_trade_upgrade` and `poe2_trade_upgrade_search`) now return an error that names each unresolved stat. No request is sent to Trade2. Reword the stat to its Trade2 text, or pass its raw Trade2 stat ID.
+  - *Unchanged*: URL-only output (`poe2_trade_url`, or `execute: false`) still lists `unresolved_stats` with a warning and builds the link without the dropped stat, so the link can be inspected.
+  - *Affects*: any live search with a stat that cannot be resolved now fails instead of running broader. Upgrade searches built from an item's own mods fail the same way when one of those mods is unresolved.
+
 ## [0.1.0-alpha.22](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.22) (2026-12-16)
 
 ### Passive Tree Planner Uses Real Path of Building Calculations
