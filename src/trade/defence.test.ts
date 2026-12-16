@@ -177,6 +177,44 @@ describe("poe2_trade_upgrade_search defence restriction (no network)", () => {
     const res = await searchUpgrades({ slot: "gloves", budget_div: 5, character, current_item: { evasion: 170 }, preferences: { dry_run: true } }, {});
     expect(res.warnings.join("|")).toMatch(/defence type is not restricted/);
   });
+
+  it("allocated Subterfuge Mask forces Energy Shield helmet candidates even when the current helmet is not ES", async () => {
+    mockedSearch.mockResolvedValueOnce({
+      items: [listing("Vermeil Circlet"), listing("Corsair Cap")],
+      total: 2,
+      warnings: [],
+    } as never);
+    const res = await searchUpgrades(
+      {
+        slot: "helmet",
+        budget_div: 3,
+        character: {
+          ...character,
+          attributes: { str: 50, dex: 120, int: 100 },
+          defence_profile: "evasion",
+          notables: ["Subterfuge Mask"],
+        },
+        base_type: "Solid Mask",
+      },
+      {},
+    );
+    expect(res.defence).toMatchObject({ applied_profile: "es", applied_from: "notable" });
+    expect(res.warnings.join("|")).toMatch(/Subterfuge Mask allocated/);
+    expect(res.candidates.map((c) => c.baseType)).toEqual(["Vermeil Circlet"]);
+    expect(res.rejected.map((r) => r.name)).toEqual(["Corsair Cap"]);
+    const dry = await searchUpgrades(
+      {
+        slot: "helmet",
+        budget_div: 3,
+        character: { ...character, attributes: { str: 50, dex: 120, int: 100 }, notables: ["Subterfuge Mask"] },
+        base_type: "Solid Mask",
+        preferences: { dry_run: true },
+      },
+      {},
+    );
+    expect(JSON.stringify(dry.query)).toMatch(/"ar":\{"max":0\}/);
+    expect(JSON.stringify(dry.query)).toMatch(/"ev":\{"max":0\}/);
+  });
 });
 
 describe("PoB upgrade path (poe2_trade_upgrade, poe2_upgrade_efficiency)", () => {

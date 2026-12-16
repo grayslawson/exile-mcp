@@ -870,7 +870,7 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
 
   describe("7. Host Compatibility — <48 KB Payload Ceiling & Error Ergonomics", () => {
     // The long timeout is for machines with PoB installed, where poe2_pob_tree_next runs real calculations.
-    it("keeps structuredContent strictly under 48 KB across all offline-capable MCP tools and real inputs", { timeout: 120_000 }, async () => {
+    it("keeps structuredContent strictly under 48 KB across all offline-capable MCP tools and real inputs", { timeout: 300_000 }, async () => {
       const handle = createExileMcpMcpHandler();
       const txDir = makeTempDir("exile-tx-");
       mkdirSync(txDir, { recursive: true });
@@ -905,6 +905,7 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
         { label: "craft_next(amulet_start)", tool: "poe2_craft_next", args: { item_text: amuletStart, targets: ["T1 all elemental resistances", "T1 maximum Life"], catalyst: "xoph", quality: 20 } },
         { label: "craft_next(Tempest Coil)", tool: "poe2_craft_next", args: { item_text: tempestCoil, targets: ["T1 Chaos Resistance", "T1 Cold Resistance"], buy_div: 8 } },
         { label: "craft_next(Damnation Pendant)", tool: "poe2_craft_next", args: { item_text: damnationPendant, targets: ["maximum Energy Shield"], keep: ["Projectile Skills", "to Spirit"] } },
+        { label: "craft_validate(Crimson Copper on rare ring)", tool: "poe2_craft_validate", args: { item_text: tempestCoil, steps: ["Crimson Copper Forgemark"] } },
         { label: "pob_fix_gaps", tool: "poe2_pob_fix_gaps", args: { fire_res: -32, cold_res: -50, lightning_res: -60, chaos_res: 8, available_sockets: 8 } },
         { label: "pob_compare", tool: "poe2_pob_compare", args: { code_a: pobInputs[0]!.path, code_b: pobInputs[3]!.path } },
         { label: "boss_ev", tool: "poe2_boss_ev", args: {} },
@@ -954,6 +955,7 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
 
       for (const pob of pobInputs) {
         calls.push({ label: `pob_audit(${pob.label})`, tool: "poe2_pob_audit", args: { code_or_xml: pob.path } });
+        calls.push({ label: `whatif(${pob.label})`, tool: "poe2_whatif", args: { code_or_xml: pob.path } });
         calls.push({ label: `pob_tree(${pob.label})`, tool: "poe2_pob_tree", args: { code_or_xml: pob.path } });
         calls.push({ label: `pob_tree_next(${pob.label})`, tool: "poe2_pob_tree_next", args: { code_or_xml: pob.path } });
         calls.push({ label: `pob_roadmap(${pob.label})`, tool: "poe2_pob_roadmap", args: { code_or_xml: pob.path } });
@@ -961,7 +963,7 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
         calls.push({ label: `pob_spirit(${pob.label})`, tool: "poe2_pob_spirit", args: { code_or_xml: pob.path } });
       }
 
-      // Ensure every offline-capable tool (41 of 45; remaining 4 are live-only network tools) was exercised
+      // Ensure every offline-capable tool (43 of 47; remaining 4 are live-only network tools) was exercised
       const coveredTools = new Set(calls.map((c) => c.tool));
       const networkOnlyTools = new Set([
         "poe2_meta_live",

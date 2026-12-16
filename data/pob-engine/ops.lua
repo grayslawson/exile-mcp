@@ -17,9 +17,13 @@ local function checkIdentity(xml)
 	local tag = xml:match("<Build%s[^>]*>")
 	if not tag then return end
 	local got = { className = build.spec.curClassName, ascendClassName = build.spec.curAscendClassName, level = tostring(build.characterLevel) }
+	-- characterLevelAutoMode lets PoB set the level from the tree, so the header level is not an identity constraint.
+	local autoLevel = tag:find('characterLevelAutoMode="true"', 1, true) ~= nil
 	for k, v in pairs(got) do
-		local want = tag:match("%s" .. k .. '="([^"]*)"')
-		if want and want ~= "" and want ~= v then error(string.format("stale build: asked for %s=%s, engine holds %s", k, want, v)) end
+		if k ~= "level" or not autoLevel then
+			local want = tag:match("%s" .. k .. '="([^"]*)"')
+			if want and want ~= "" and want ~= v then error(string.format("stale build: asked for %s=%s, engine holds %s", k, want, v)) end
+		end
 	end
 end
 
@@ -237,10 +241,243 @@ function M.supports(args)
 		skill_tags = active.activeEffect.gemData and active.activeEffect.gemData.tagString or nil }
 end
 
+-- ---- canonical character / what-if ops (ported from feat/pob-calc) ----
+-- Every stat read back from PoB for a what-if result. Names are PoB's own output names.
+M.STATS = {
+	"FullDPS", "CombinedDPS", "TotalDPS", "TotalDotDPS", "AverageHit", "Speed", "HitChance", "CritChance", "CritMultiplier",
+	"Life", "LifeUnreserved", "EnergyShield", "Mana", "ManaUnreserved", "Spirit", "SpiritUnreserved",
+	"Armour", "Evasion", "EvadeChance", "BlockChance", "SpellBlockChance", "TotalEHP",
+	"PhysicalMaximumHitTaken", "FireMaximumHitTaken", "ColdMaximumHitTaken", "LightningMaximumHitTaken", "ChaosMaximumHitTaken",
+	"FireResist", "ColdResist", "LightningResist", "ChaosResist",
+	"FireResistOverCap", "ColdResistOverCap", "LightningResistOverCap", "ChaosResistOverCap",
+	"LifeRegenRecovery", "EnergyShieldRegenRecovery", "ManaRegenRecovery", "ManaCost", "ManaPerSecondCost",
+	"MovementSpeedMod", "Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt",
+}
+
+local function optnum(v) if type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge then return v end return nil end
+
+function M.readStats(o)
+	local s = {}
+	for _, k in ipairs(M.STATS) do s[k] = optnum(o[k]) end
+	if o.Minion then s.MinionDPS = optnum(o.Minion.CombinedDPS) end
+	-- PoB's FullDPS needs skills ticked "include in full DPS"; without it use what PoB's own trade sort uses.
+	if not s.FullDPS or s.FullDPS == 0 then s.FullDPS = (optnum(o.CombinedDPS) or 0) + (s.MinionDPS or 0) end
+	return s
+end
+
+local function output() return build.calcsTab.mainOutput end
+
+local function itemInfo(item)
+	if not item then return nil end
+	return { name = item.name, base = item.baseName, rarity = item.rarity, type = item.type, text = item:BuildRaw(),
+		levelReq = item.requirements and item.requirements.level or nil, corrupted = item.corrupted or false }
+end
+
+local function buildWarnings()
+	local out = {}
+	local w = build.controls and build.controls.warnings and build.controls.warnings.lines or {}
+	for _, line in pairs(w) do if type(line) == "string" then out[#out + 1] = (line:gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", "")) end end
+	return out
+end
+
+local function gemInfo(g)
+	local ge = g.gemData and g.gemData.grantedEffect
+	return { name = g.nameSpec, level = g.level, quality = g.quality, enabled = g.enabled ~= false,
+		support = ge and ge.support or false, known = g.gemData ~= nil }
+end
+
+local function plain(s) return (tostring(s or ""):gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", "")) end
+
+local configList
+local function configOptions()
+	if not configList then configList = require("Modules.ConfigOptions") end
+	return configList
+end
+
+-- Only options set away from their defaults: those are the assumptions the numbers rest on.
+local function configDiff()
+	local out, defaults = {}, build.configTab.defaultState or {}
+	local labels = {}
+	for _, o in ipairs(configOptions()) do if o.var then labels[o.var] = plain(o.label) end end
+	for k, v in pairs(build.configTab.input or {}) do
+		if type(v) ~= "table" and defaults[k] ~= v and not (defaults[k] == nil and (v == false or v == 0 or v == "")) then
+			out[#out + 1] = { key = k, value = v, label = labels[k] }
+		end
+	end
+	table.sort(out, function(a, b) return a.key < b.key end)
+	return out
+end
+
+-- Everything PoB knows about the build, in the words PoB uses.
+function M.summary()
+	local o = output()
+	local slots = {}
+	for _, slot in ipairs(build.itemsTab.orderedSlots or {}) do
+		local item = build.itemsTab.items[slot.selItemId]
+		if item then slots[#slots + 1] = { slot = slot.slotName, item = itemInfo(item) } end
+	end
+	local skills = {}
+	for i, g in ipairs(build.skillsTab.socketGroupList) do
+		local gems = {}
+		for _, gem in ipairs(g.gemList or {}) do gems[#gems + 1] = gemInfo(gem) end
+		skills[#skills + 1] = { index = i, label = g.displayLabel or g.label, slot = g.slot, enabled = g.enabled ~= false,
+			main = (i == build.mainSocketGroup), gems = gems }
+	end
+	local spec = build.spec
+	local notables, keystones, ascendancy, points = {}, {}, {}, 0
+	for _, node in pairs(spec.allocNodes) do
+		if node.type == "Keystone" then keystones[#keystones + 1] = node.dn
+		elseif node.ascendancyName then if node.type ~= "AscendClassStart" then ascendancy[#ascendancy + 1] = node.dn end
+		elseif node.type == "Notable" then notables[#notables + 1] = node.dn end
+		if node.type ~= "ClassStart" and node.type ~= "AscendClassStart" and not node.ascendancyName then points = points + 1 end
+	end
+	table.sort(notables); table.sort(keystones); table.sort(ascendancy)
+	local mainSkill = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
+	return {
+		className = spec.curClassName, ascendancy = spec.curAscendClassName, level = build.characterLevel,
+		mainSkill = mainSkill and mainSkill.activeEffect and mainSkill.activeEffect.grantedEffect.name or nil,
+		stats = M.readStats(o), items = slots, skills = skills,
+		passives = { points = points, notables = notables, keystones = keystones, ascendancy = ascendancy },
+		config = configDiff(), warnings = buildWarnings(),
+	}
+end
+
+-- Finds passive nodes by id or by name (the first unallocated or allocated match, as asked).
+local function findNodes(list, wantAlloc)
+	local out, missing = {}, {}
+	for _, ref in ipairs(list or {}) do
+		local node = build.spec.nodes[tonumber(ref) or -1]
+		if not node then
+			local lower = tostring(ref):lower()
+			for _, n in pairs(build.spec.nodes) do
+				if n.dn and n.dn:lower() == lower and (wantAlloc == nil or (n.alloc and true or false) == wantAlloc)
+					and (not node or (n.pathDist or 1000) < (node.pathDist or 1000)) then node = n end
+			end
+		end
+		if node then out[#out + 1] = node else missing[#missing + 1] = tostring(ref) end
+	end
+	return out, missing
+end
+
+local function newItem(text)
+	local ok, item = pcall(function() return new("Item"):Item(text) end)
+	if not ok or not item or not item.base then return nil, "Path of Building doesn't recognise this item's base type" end
+	return item
+end
+
+local function findGroup(ref)
+	local list = build.skillsTab.socketGroupList
+	if tonumber(ref) then return list[tonumber(ref)] end
+	if ref == nil then return list[build.mainSocketGroup] end
+	local lower = tostring(ref):lower()
+	for _, g in ipairs(list) do
+		if (g.displayLabel or g.label or ""):lower():find(lower, 1, true) then return g end
+		for _, gem in ipairs(g.gemList or {}) do if (gem.nameSpec or ""):lower() == lower then return g end end
+	end
+	return nil
+end
+
+-- Changes the live build for one change. Returns nil or an error.
+local function mutate(ch)
+	if ch.kind == "gem" then
+		local g = findGroup(ch.group)
+		if not g then return "no skill group matches " .. tostring(ch.group) end
+		local gems = g.gemList
+		local idx
+		for i, gem in ipairs(gems) do if ch.gem and (gem.nameSpec or ""):lower() == ch.gem:lower() then idx = i end end
+		if ch.op == "add" then
+			gems[#gems + 1] = { nameSpec = ch.with or ch.gem, level = ch.level or 20, quality = ch.quality or 0, enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = 1 }
+		elseif not idx then return "the skill group has no gem named " .. tostring(ch.gem)
+		elseif ch.op == "remove" then table.remove(gems, idx)
+		elseif ch.op == "replace" then
+			local old = gems[idx]
+			gems[idx] = { nameSpec = ch.with, level = ch.level or old.level, quality = ch.quality or old.quality, enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = 1 }
+		elseif ch.op == "set" then
+			if ch.level then gems[idx].level = ch.level end
+			if ch.quality then gems[idx].quality = ch.quality end
+			if ch.enabled ~= nil then gems[idx].enabled = ch.enabled end
+		else return "unknown gem change " .. tostring(ch.op) end
+		build.skillsTab:ProcessSocketGroup(g)
+		for _, gem in ipairs(g.gemList) do
+			if not gem.gemData then return "Path of Building doesn't know the gem " .. tostring(gem.nameSpec) end
+		end
+	elseif ch.kind == "config" then
+		build.configTab.input[ch.key] = ch.value
+		build.configTab:BuildModList()
+	elseif ch.kind == "mainSkill" then
+		local g = findGroup(ch.group)
+		if not g then return "no skill group matches " .. tostring(ch.group) end
+		for i, x in ipairs(build.skillsTab.socketGroupList) do if x == g then build.mainSocketGroup = i end end
+	elseif ch.kind == "item" then
+		local item, err = newItem(ch.text)
+		if not item then return err end
+		build.itemsTab:AddItem(item, true)
+		local slot = build.itemsTab.slots[ch.slot]
+		if not slot then return "no slot named " .. tostring(ch.slot) end
+		slot:SetSelItemId(item.id)
+	elseif ch.kind == "nodes" then
+		local add, m1 = findNodes(ch.add, false)
+		local remove, m2 = findNodes(ch.remove, true)
+		if #m1 + #m2 > 0 then return "no passive named " .. table.concat(m1, ", ") .. table.concat(m2, ", ") end
+		for _, n in ipairs(add) do if not n.alloc then build.spec:AllocNode(n) end end
+		for _, n in ipairs(remove) do if n.alloc then build.spec:DeallocNode(n) end end
+		build.spec:BuildAllDependsAndPaths()
+	elseif ch.kind == "level" then
+		build.characterLevel = ch.value
+		build.characterLevelAutoMode = false
+	else
+		return "unknown change " .. tostring(ch.kind)
+	end
+	build.buildFlag = true
+	return nil
+end
+
+-- DPS of every enabled skill group that has an active skill, by making each one the main skill in turn.
+local function skillDps()
+	local out, main = {}, build.mainSocketGroup
+	for i, g in ipairs(build.skillsTab.socketGroupList) do
+		local active
+		for _, gem in ipairs(g.gemList or {}) do
+			if gem.enabled ~= false and gem.gemData and gem.gemData.grantedEffect and not gem.gemData.grantedEffect.support then active = active or gem.nameSpec end
+		end
+		if g.enabled ~= false and active then
+			build.mainSocketGroup = i; build.buildFlag = true; runCallback("OnFrame")
+			local st = M.readStats(output())
+			out[#out + 1] = { index = i, label = g.displayLabel or g.label or active, skill = active, main = (i == main), CombinedDPS = st.CombinedDPS, TotalDPS = st.TotalDPS, TotalDotDPS = st.TotalDotDPS, Speed = st.Speed }
+		end
+	end
+	build.mainSocketGroup = main; build.buildFlag = true; runCallback("OnFrame")
+	return out
+end
+
+-- Every stat plus per-skill DPS, then the same after all of args.changes are applied together to the loaded build.
+-- The build is left changed, so the next request reloads it.
+function M.whatif(args)
+	loadedKey = nil
+	local function snap() return { stats = M.readStats(output()), skills = skillDps() } end
+	local before = snap()
+	for _, ch in ipairs(args.changes or {}) do
+		local err = mutate(ch)
+		if err then error(err, 0) end
+	end
+	runCallback("OnFrame")
+	local after = snap()
+	return { before = before, after = after, warnings = buildWarnings() }
+end
+
+function M.character()
+	local r = M.summary()
+	r.skillDps = skillDps()
+	return r
+end
+
 -- One request: { op, key, xml, args }. Returns a table to send back.
+local KNOWN_OPS = { passives = true, anoints = true, items = true, supports = true, whatif = true, character = true }
 function M.handle(req)
-	if req.op ~= "passives" and req.op ~= "anoints" and req.op ~= "items" and req.op ~= "supports" then error("unknown op " .. tostring(req.op)) end
+	if not KNOWN_OPS[req.op] then error("unknown op " .. tostring(req.op)) end
 	ensure(req)
+	if req.op == "whatif" then return M.whatif(req.args or {}) end
+	if req.op == "character" then return M.character() end
 	return M[req.op](req.args or {})
 end
 

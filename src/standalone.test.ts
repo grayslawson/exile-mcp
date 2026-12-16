@@ -233,7 +233,7 @@ describe("exile-mcp standalone suite", () => {
                 title: "Siphoning Wand crafting guide",
                 author: "exile_dev",
                 subreddit: "PathOfExile2",
-                created_utc: 1765000000,
+                created_utc: Math.floor(Date.now() / 1000) - 3600,
                 score: 142,
                 num_comments: 28,
                 permalink: "/r/PathOfExile2/comments/p1/siphoning_wand/",

@@ -51,6 +51,12 @@ export interface ZeroCompPriceEstimate {
   recommendedStartPrice: string;
   defenseCeilingRatio: number | null;
   totalResistance: number;
+  resistances: ResistanceSummary;
+  /** Where divineInExalted / chaosPerDivine came from. Chaos figures are only printed when a chaos rate is known. */
+  rateSource: "input" | "live_exchange" | "stage_default";
+  chaosPerDivine: number | null;
+  estimatedMinChaos: number | null;
+  estimatedMaxChaos: number | null;
   synergyScore: number;
   metaDemandMultiplier: number;
   metaDemandBuilds: string[];
@@ -336,22 +342,43 @@ function classifySynergyBucket(line: string): string {
   return "utility";
 }
 
-function sumResistance(lines: string[]): number {
-  let total = 0;
-  for (const line of lines) {
-    const allM = line.match(/\+(\d+)%\s+to\s+all\s+Elemental\s+Resistances/i);
-    if (allM) {
-      total += Number(allM[1]) * 3;
+export interface ResistanceSummary {
+  fire: number;
+  cold: number;
+  lightning: number;
+  chaos: number;
+  /** fire + cold + lightning, with "all Elemental Resistances" counted into each of the three. */
+  elemental: number;
+  /** elemental + chaos (chaos counted once, not weighted). */
+  total: number;
+}
+
+/** Sums resistances from mod lines; tolerates `+36(36-40)%` roll ranges and "Fire and Cold" dual mods. */
+export function summarizeResistances(lines: readonly string[]): ResistanceSummary {
+  const r = { fire: 0, cold: 0, lightning: 0, chaos: 0 };
+  for (const raw of lines) {
+    const line = raw.replace(/\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)/g, "");
+    const m = line.match(/([+-]?\d+(?:\.\d+)?)%\s+to\s+(.+?)\s+Resistances?\b/i);
+    if (!m) continue;
+    const val = Number(m[1]);
+    const what = m[2]!.toLowerCase();
+    if (/\ball elemental\b/.test(what)) {
+      r.fire += val;
+      r.cold += val;
+      r.lightning += val;
       continue;
     }
-    const singleM = line.match(/\+(\d+)%\s+to\s+(?:Fire|Cold|Lightning|Chaos)\s+Resistance/i);
-    if (singleM) {
-      const val = Number(singleM[1]);
-      // Chaos resistance carries ~1.5x value weight on PoE2 gear
-      total += /chaos/i.test(line) ? Math.round(val * 1.4) : val;
-    }
+    if (/\bfire\b/.test(what)) r.fire += val;
+    if (/\bcold\b/.test(what)) r.cold += val;
+    if (/\blightning\b/.test(what)) r.lightning += val;
+    if (/\bchaos\b/.test(what)) r.chaos += val;
   }
-  return total;
+  const elemental = r.fire + r.cold + r.lightning;
+  return { ...r, elemental, total: elemental + r.chaos };
+}
+
+function sumResistance(lines: string[]): number {
+  return summarizeResistances(lines).total;
 }
 
 function extractMovementSpeed(lines: string[]): number {
@@ -560,6 +587,8 @@ export function pricePoe2Item(input: {
   league?: string;
   league_stage?: LeaguePricingStage;
   divine_in_exalted?: number;
+  /** Live chaos per 1 divine (Currency Exchange). Enables chaos figures consistent with the same rate. */
+  chaos_per_divine?: number;
   meta_context?: MetaPricingContext;
   calibration?: PricingCalibrationProfile;
   dataPath?: string;
@@ -642,7 +671,8 @@ export function pricePoe2Item(input: {
     }
   }
 
-  const totalResistance = sumResistance(allLines);
+  const resistances = summarizeResistances(allLines);
+  const totalResistance = resistances.total;
   const ms = extractMovementSpeed(allLines);
 
   // Combine into a 0..180+ composite score balanced across weapons, armour, foci, and jewelry
@@ -756,18 +786,20 @@ export function pricePoe2Item(input: {
   const estimatedMinEx = Math.round(estimatedMinDiv * divRate);
   const estimatedMaxEx = Math.round(estimatedMaxDiv * divRate);
 
-  const recommendedListCurrency: ZeroCompPriceEstimate["recommendedListCurrency"] =
-    estimatedMinDiv >= 1
-      ? "divine"
-      : stage === "day1_3" || stage === "week1_2"
-        ? "chaos"
-        : "exalted";
+  const chaosPerDivine =
+    typeof input.chaos_per_divine === "number" && input.chaos_per_divine > 0 ? input.chaos_per_divine : null;
+  const estimatedMinChaos = chaosPerDivine ? Math.round(estimatedMinDiv * chaosPerDivine * 10) / 10 : null;
+  const estimatedMaxChaos = chaosPerDivine ? Math.round(estimatedMaxDiv * chaosPerDivine * 10) / 10 : null;
 
+  const recommendedListCurrency: ZeroCompPriceEstimate["recommendedListCurrency"] =
+    estimatedMinDiv >= 1 ? "divine" : chaosPerDivine ? "chaos" : "exalted";
+
+  // Every converted figure derives from the same rates, so an "equivalent" can never contradict them.
   const recommendedStartPrice =
     recommendedListCurrency === "divine"
       ? `${estimatedMaxDiv} div (walk down toward ${estimatedMinDiv} div if unsold)`
       : recommendedListCurrency === "chaos"
-        ? `~${Math.max(1, Math.round(estimatedMaxEx / 1.6))} chaos (equivalent to ~${estimatedMaxEx} ex; chaos holds value better early league)`
+        ? `~${Math.max(1, Math.round(estimatedMaxChaos!))} chaos (~${estimatedMaxEx} ex, ~${estimatedMaxDiv} div at 1 div = ${chaosPerDivine} chaos = ${divRate} ex)`
         : `${estimatedMaxEx} ex (walk down toward ${estimatedMinEx} ex)`;
 
   const sellingTips: string[] = [];
@@ -843,6 +875,11 @@ export function pricePoe2Item(input: {
     recommendedStartPrice,
     defenseCeilingRatio,
     totalResistance,
+    resistances,
+    rateSource: typeof input.divine_in_exalted === "number" && input.divine_in_exalted > 0 ? "input" : "stage_default",
+    chaosPerDivine,
+    estimatedMinChaos,
+    estimatedMaxChaos,
     synergyScore,
     metaDemandMultiplier: metaDemand.multiplier,
     metaDemandBuilds: metaDemand.builds,

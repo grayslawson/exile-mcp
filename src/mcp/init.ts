@@ -13,7 +13,8 @@ export type InitTarget =
   | "windsurf"
   | "codex"
   | "antigravity"
-  | "opencode";
+  | "opencode"
+  | "t3";
 
 export interface InitOptions {
   dir?: string;
@@ -30,6 +31,7 @@ export interface InitOptions {
   codex?: boolean;
   antigravity?: boolean;
   opencode?: boolean;
+  t3?: boolean;
   all?: boolean;
 }
 
@@ -348,7 +350,8 @@ export function runInit(opts: InitOptions = {}): InitResult {
       opts.windsurf ||
       opts.codex ||
       opts.antigravity ||
-      opts.opencode,
+      opts.opencode ||
+      opts.t3,
   );
   const useAll = Boolean(opts.all) || !explicitAny;
 
@@ -363,6 +366,7 @@ export function runInit(opts: InitOptions = {}): InitResult {
   if (useAll || opts.codex) targets.push("codex");
   if (useAll || opts.antigravity) targets.push("antigravity");
   if (useAll || opts.opencode) targets.push("opencode");
+  if (useAll || opts.t3) targets.push("t3");
 
   const written: string[] = [];
   const unchanged: string[] = [];
@@ -383,7 +387,11 @@ export function runInit(opts: InitOptions = {}): InitResult {
     seen.add(filePath);
     mergeCodexToml(filePath, spec, written, unchanged);
   };
+  const copiedDirs = new Set<string>();
   const trackCopyDir = (srcDir: string, dstDir: string) => {
+    const key = resolve(dstDir);
+    if (copiedDirs.has(key)) return;
+    copiedDirs.add(key);
     copyDirIdempotent(srcDir, dstDir, written, unchanged);
   };
 
@@ -456,6 +464,13 @@ export function runInit(opts: InitOptions = {}): InitResult {
       seen.add(ocPath);
       mergeOpenCodeJson(ocPath, spec, written, unchanged, skipped);
     }
+  }
+
+  if (targets.includes("t3")) {
+    const agentsDir = opts.global ? join(homedir(), ".agents") : join(targetDir, ".agents");
+    trackMcpJson(join(targetDir, ".mcp.json"));
+    trackCopyDir(skillsSrc, join(agentsDir, "skills"));
+    trackWrite(join(agentsDir, "poe2-exile-mcp.md"), POE2_RULES_MD);
   }
 
   return { targetDir, targets, written, unchanged, skipped };

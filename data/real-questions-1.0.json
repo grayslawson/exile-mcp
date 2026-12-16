@@ -1,0 +1,617 @@
+{
+ "_note": "Hand-assembled Trade2 payloads in the recorded response shape (search/fetch/exchange). Chaos is ~20 per divine and ~0.2 per exalted. Replace with fresh captures when available.",
+ "version": "1.0",
+ "fixtures": {
+  "goldRing": "Item Class: Rings\nRarity: Rare\nMorbid Coil\nGold Ring\n--------\nRequires: Level 56\n--------\nItem Level: 73\n--------\n{ Implicit Modifier }\n11(6-15)% increased Rarity of Items found\n--------\n{ Prefix Modifier \"Razor-sharp\" (Tier: 3) — Damage, Physical, Attack }\nAdds 10(7-11) to 14(14-20) Physical Damage to Attacks\n{ Prefix Modifier \"Steady\" (Tier: 3) — Attack }\n+213(168-236) to Accuracy Rating\n{ Prefix Modifier \"Elusory\" (Tier: 2) — Evasion }\n+190(175-202) to Evasion Rating\n{ Suffix Modifier \"of Magma\" (Tier: 2) — Elemental, Fire, Resistance }\n+36(36-40)% to Fire Resistance\n{ Desecrated Suffix Modifier \"of Variegation\" (Tier: 2) — Elemental, Fire, Cold, Lightning, Resistance }\n+13(12-14)% to all Elemental Resistances\n{ Crafted Suffix Modifier \"of Expulsion\" (Tier: 3) — Chaos, Resistance }\n+18(16-19)% to Chaos Resistance\n",
+  "trade2": {
+   "search": {
+    "id": "QRECORDEDGOLDRING",
+    "total": 37,
+    "result": [
+     "ring0",
+     "ring1",
+     "ring2",
+     "ring3",
+     "ring4",
+     "ring5",
+     "ring6",
+     "ring7",
+     "ring8",
+     "ring9"
+    ]
+   },
+   "fetch": {
+    "result": [
+     {
+      "id": "ring0",
+      "listing": {
+       "indexed": "2026-12-13T12:00:00Z",
+       "price": {
+        "type": "~price",
+        "amount": 8,
+        "currency": "chaos"
+       },
+       "account": {
+        "name": "Seller0#1000"
+       }
+      },
+      "item": {
+       "name": "Comp Coil 0",
+       "baseType": "Gold Ring",
+       "ilvl": 75,
+       "corrupted": false,
+       "implicitMods": [
+        "9% increased Rarity of Items found"
+       ],
+       "explicitMods": [
+        "+32% to Fire Resistance",
+        "+11% to all Elemental Resistances",
+        "+14% to Chaos Resistance",
+        "+150 to Evasion Rating"
+       ]
+      }
+     },
+     {
+      "id": "ring1",
+      "listing": {
+       "indexed": "2026-12-13T12:00:00Z",
+       "price": {
+        "type": "~price",
+        "amount": 10,
+        "currency": "chaos"
+       },
+       "account": {
+        "name": "Seller1#1000"
+       }
+      },
+      "item": {
+       "name": "Comp Coil 1",
+       "baseType": "Gold Ring",
+       "ilvl": 75,
+       "corrupted": false,
+       "implicitMods": [
+        "9% increased Rarity of Items found"
+       ],
+       "explicitMods": [
+        "+33% to Fire Resistance",
+        "+11% to all Elemental Resistances",
+        "+14% to Chaos Resistance",
+        "+150 to Evasion Rating"
+       ]
+      }
+     },
+     {
+      "id": "ring2",
+      "listing": {
+       "indexed": "2026-12-13T12:00:00Z",
+       "price": {
+        "type": "~price",
+        "amount": 11,
+        "currency": "chaos"
+       },
+       "account": {
+        "name": "Seller2#1000"
+       }
+      },
+      "item": {
+       "name": "Comp Coil 2",
+       "baseType": "Gold Ring",
+       "ilvl": 75,
+       "corrupted": false,
+       "implicitMods": [
+        "9% increased Rarity of Items found"
+       ],
+       "explicitMods": [
+        "+34% to Fire Resistance",
+        "+11% to all Elemental Resistances",
+        "+14% to Chaos Resistance",
+        "+150 to Evasion Rating"
+       ]
+      }
+     },
+     {
+      "id": "ring3",
+      "listing": {
+       "indexed": "2026-12-13T12:00:00Z",
+       "price": {
+        "type": "~price",
+        "amount": 60,
+        "currency": "exalted"
+       },
+       "account": {
+        "name": "Seller3#1000"
+       }
+      },
+      "item": {
+       "name": "Comp Coil 3",
+       "baseType": "Gold Ring",
+       "ilvl": 75,
+       "corrupted": false,
+       "implicitMods": [
+        "9% increased Rarity of Items found"
+       ],
+       "explicitMods": [
+        "+35% to Fire Resistance",
+        "+11% to all Elemental Resistances",
+        "+14% to Chaos Resistance",
+        "+150 to Evasion Rating"
+       ]
+      }
+     },
+     {
+      "id": "ring4",
+      "listing": {
+       "indexed": "2026-12-13T12:00:00Z",
+       "price": {
+        "type": "~price",
+        "amount": 13,
+        "currency": "chaos"
+       },
+       "account": {
+        "name": "Seller4#1000"
+       }
+      },
+      "item": {
+       "name": "Comp Coil 4",
+       "baseType": "Gold Ring",
+       "ilvl": 75,
+       "corrupted": false,
+       "implicitMods": [
+        "9% increased Rarity of Items found"
+       ],
+       "explicitMods": [
+        "+36% to Fire Resistance",
+        "+11% to all Elemental Resistances",
+        "+14% to Chaos Resistance",
+        "+150 to Evasion Rating"
+       ]
+      }
+     },
+     {
+      "id": "ring5",
+      "listing": {
+       "indexed": "2026-12-13T12:00:00Z",
+       "price": {
+        "type": "~price",
+        "amount": 13,
+        "currency": "chaos"
+       },
+       "account": {
+        "name": "Seller5#1000"
+       }
+      },
+      "item": {
+       "name": "Comp Coil 5",
+       "baseType": "Gold Ring",
+       "ilvl": 75,
+       "corrupted": false,
+       "implicitMods": [
+        "9% increased Rarity of Items found"
+       ],
+       "explicitMods": [
+        "+32% to Fire Resistance",
+        "+11% to all Elemental Resistances",
+        "+14% to Chaos Resistance",
+        "+150 to Evasion Rating"
+       ]
+      }
+     },
+     {
+      "id": "ring6",
+      "listing": {
+       "indexed": "2026-12-13T12:00:00Z",
+       "price": {
+        "type": "~price",
+        "amount": 15,
+        "currency": "chaos"
+       },
+       "account": {
+        "name": "Seller6#1000"
+       }
+      },
+      "item": {
+       "name": "Comp Coil 6",
+       "baseType": "Gold Ring",
+       "ilvl": 75,
+       "corrupted": false,
+       "implicitMods": [
+        "9% increased Rarity of Items found"
+       ],
+       "explicitMods": [
+        "+33% to Fire Resistance",
+        "+11% to all Elemental Resistances",
+        "+14% to Chaos Resistance",
+        "+150 to Evasion Rating"
+       ]
+      }
+     },
+     {
+      "id": "ring7",
+      "listing": {
+       "indexed": "2026-12-13T12:00:00Z",
+       "price": {
+        "type": "~price",
+        "amount": 16,
+        "currency": "chaos"
+       },
+       "account": {
+        "name": "Seller7#1000"
+       }
+      },
+      "item": {
+       "name": "Comp Coil 7",
+       "baseType": "Gold Ring",
+       "ilvl": 75,
+       "corrupted": false,
+       "implicitMods": [
+        "9% increased Rarity of Items found"
+       ],
+       "explicitMods": [
+        "+34% to Fire Resistance",
+        "+11% to all Elemental Resistances",
+        "+14% to Chaos Resistance",
+        "+150 to Evasion Rating"
+       ]
+      }
+     },
+     {
+      "id": "ring8",
+      "listing": {
+       "indexed": "2026-12-13T12:00:00Z",
+       "price": {
+        "type": "~price",
+        "amount": 18,
+        "currency": "chaos"
+       },
+       "account": {
+        "name": "Seller8#1000"
+       }
+      },
+      "item": {
+       "name": "Comp Coil 8",
+       "baseType": "Gold Ring",
+       "ilvl": 75,
+       "corrupted": false,
+       "implicitMods": [
+        "9% increased Rarity of Items found"
+       ],
+       "explicitMods": [
+        "+35% to Fire Resistance",
+        "+11% to all Elemental Resistances",
+        "+14% to Chaos Resistance",
+        "+150 to Evasion Rating"
+       ]
+      }
+     },
+     {
+      "id": "ring9",
+      "listing": {
+       "indexed": "2026-12-13T12:00:00Z",
+       "price": {
+        "type": "~price",
+        "amount": 2,
+        "currency": "divine"
+       },
+       "account": {
+        "name": "Seller9#1000"
+       }
+      },
+      "item": {
+       "name": "Comp Coil 9",
+       "baseType": "Gold Ring",
+       "ilvl": 75,
+       "corrupted": false,
+       "implicitMods": [
+        "9% increased Rarity of Items found"
+       ],
+       "explicitMods": [
+        "+36% to Fire Resistance",
+        "+11% to all Elemental Resistances",
+        "+14% to Chaos Resistance",
+        "+150 to Evasion Rating"
+       ]
+      }
+     }
+    ]
+   },
+   "exchange": {
+    "chaos>divine": {
+     "id": "EXQ",
+     "total": 5,
+     "result": {
+      "o0": {
+       "id": "o0",
+       "item": null,
+       "listing": {
+        "offers": [
+         {
+          "exchange": {
+           "currency": "chaos",
+           "amount": 1960
+          },
+          "item": {
+           "currency": "divine",
+           "amount": 100,
+           "stock": 50
+          }
+         }
+        ]
+       }
+      },
+      "o1": {
+       "id": "o1",
+       "item": null,
+       "listing": {
+        "offers": [
+         {
+          "exchange": {
+           "currency": "chaos",
+           "amount": 2040
+          },
+          "item": {
+           "currency": "divine",
+           "amount": 100,
+           "stock": 50
+          }
+         }
+        ]
+       }
+      },
+      "o2": {
+       "id": "o2",
+       "item": null,
+       "listing": {
+        "offers": [
+         {
+          "exchange": {
+           "currency": "chaos",
+           "amount": 20
+          },
+          "item": {
+           "currency": "divine",
+           "amount": 1,
+           "stock": 50
+          }
+         }
+        ]
+       }
+      },
+      "o3": {
+       "id": "o3",
+       "item": null,
+       "listing": {
+        "offers": [
+         {
+          "exchange": {
+           "currency": "chaos",
+           "amount": 21
+          },
+          "item": {
+           "currency": "divine",
+           "amount": 1,
+           "stock": 50
+          }
+         }
+        ]
+       }
+      },
+      "o4": {
+       "id": "o4",
+       "item": null,
+       "listing": {
+        "offers": [
+         {
+          "exchange": {
+           "currency": "chaos",
+           "amount": 19.5
+          },
+          "item": {
+           "currency": "divine",
+           "amount": 1,
+           "stock": 50
+          }
+         }
+        ]
+       }
+      }
+     }
+    },
+    "chaos>exalted": {
+     "id": "EXQ",
+     "total": 4,
+     "result": {
+      "o0": {
+       "id": "o0",
+       "item": null,
+       "listing": {
+        "offers": [
+         {
+          "exchange": {
+           "currency": "chaos",
+           "amount": 10
+          },
+          "item": {
+           "currency": "exalted",
+           "amount": 50,
+           "stock": 50
+          }
+         }
+        ]
+       }
+      },
+      "o1": {
+       "id": "o1",
+       "item": null,
+       "listing": {
+        "offers": [
+         {
+          "exchange": {
+           "currency": "chaos",
+           "amount": 1
+          },
+          "item": {
+           "currency": "exalted",
+           "amount": 5,
+           "stock": 50
+          }
+         }
+        ]
+       }
+      },
+      "o2": {
+       "id": "o2",
+       "item": null,
+       "listing": {
+        "offers": [
+         {
+          "exchange": {
+           "currency": "chaos",
+           "amount": 11
+          },
+          "item": {
+           "currency": "exalted",
+           "amount": 50,
+           "stock": 50
+          }
+         }
+        ]
+       }
+      },
+      "o3": {
+       "id": "o3",
+       "item": null,
+       "listing": {
+        "offers": [
+         {
+          "exchange": {
+           "currency": "chaos",
+           "amount": 2
+          },
+          "item": {
+           "currency": "exalted",
+           "amount": 10,
+           "stock": 50
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "cases": [
+  {
+   "id": "price-gold-ring",
+   "kind": "price_item",
+   "status": "active",
+   "question": "What is this rare Gold Ring worth? (+36% fire, +13% all ele, +18% chaos res)",
+   "input": {
+    "fixture": "goldRing"
+   },
+   "expect": {
+    "pricingMethods": [
+     "live_comps",
+     "heuristic_fallback"
+    ],
+    "minTotalResistance": 90,
+    "maxMedianChaos": 40,
+    "minMedianChaos": 5,
+    "conversionConsistentWithRate": true,
+    "compLinkWhenLive": true
+   }
+  },
+  {
+   "id": "origin-cradle-boss",
+   "kind": "knowledge_top",
+   "status": "active",
+   "question": "Origin Cradle boss",
+   "input": {
+    "query": "Origin Cradle boss",
+    "top": 3
+   },
+   "expect": {
+    "topResultIds": [
+     "arbiter-of-divinity-origin-tower"
+    ]
+   }
+  },
+  {
+   "id": "arbiter-readiness-recorded",
+   "kind": "boss_readiness",
+   "status": "active",
+   "question": "Am I ready for Arbiter of Divinity? 148k sheet DPS, 1,521 life, 1,075 ES, killed it in 5 s",
+   "input": {
+    "boss": "Arbiter of Divinity",
+    "character": {
+     "level": 88,
+     "sheet_dps": 148000,
+     "life": 1521,
+     "energy_shield": 1075,
+     "ehp": 14900,
+     "max_hit": {
+      "physical": 2686,
+      "fire": 7016,
+      "cold": 9271,
+      "lightning": 8374,
+      "chaos": 2573
+     },
+     "resists": {
+      "fire": 66,
+      "cold": 75,
+      "lightning": 72,
+      "chaos": 20
+     }
+    }
+   },
+   "expect": {
+    "verdictNot": [
+     "not_ready"
+    ]
+   }
+  },
+  {
+   "id": "helmet-subterfuge-mask",
+   "kind": "helmet_upgrade",
+   "status": "active",
+   "question": "Helmet upgrade for a character with the Subterfuge Mask notable (+1 Evasion per 1 helmet item ES), current helmet 448 ES",
+   "input": {
+    "slot": "helmet",
+    "current_es": 448,
+    "tree_notables": [
+     "Subterfuge Mask"
+    ]
+   },
+   "expect": {
+    "noPureEvasionHelmets": true,
+    "prefersHighEs": true
+   }
+  },
+  {
+   "id": "jewel-ice-shot-deadeye",
+   "kind": "jewel_choice",
+   "status": "pending",
+   "question": "Which jewel should an Ice Shot Deadeye use?",
+   "pendingReason": "Fixture only: no jewel recommendation tool yet. Needs character import + PoB calcs.",
+   "input": {
+    "ascendancy": "Deadeye",
+    "skill": "Ice Shot"
+   },
+   "expect": {}
+  },
+  {
+   "id": "jewel-ice-shot-deadeye-budget",
+   "kind": "jewel_choice",
+   "status": "pending",
+   "question": "Best cold-damage jewel for my Ice Shot Deadeye under 5 divines?",
+   "pendingReason": "Fixture only: no jewel recommendation tool yet.",
+   "input": {
+    "ascendancy": "Deadeye",
+    "skill": "Ice Shot",
+    "budget_div": 5
+   },
+   "expect": {}
+  }
+ ]
+}

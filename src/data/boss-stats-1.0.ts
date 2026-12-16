@@ -1,3 +1,5 @@
+import { loadEntitiesPack10, type EntitiesPack10 } from "./entities.js";
+
 /**
  * Sourced boss stats for readiness estimates. Every non-null number carries a source URL;
  * unsourced fields stay null. `base_life` is the poe2db monster-page Life at the monster level,
@@ -20,12 +22,25 @@ export interface BossStats {
   damage_types: Array<"physical" | "fire" | "cold" | "lightning" | "chaos">;
   sources: string[];
   caveat?: string;
+  /** Export fields (repoe-fork/poe2 world_areas + default_monster_stats; see `enrichFromExport`). */
+  export?: {
+    area_id: string;
+    area_name: string;
+    area_level: number;
+    /** Boss monster metadata ids the export lists for the arena. */
+    boss_monsters: string[];
+    /** Default monster base life at area_level, BEFORE any boss/rarity multiplier (not the boss's real life). */
+    level_base_life: number | null;
+    /** Boss resistances: the export has no per-monster resist table, so this stays null. */
+    resistances: { fire: number; cold: number; lightning: number; chaos: number } | null;
+    commit: string;
+  };
 }
 
 const POEDB_AOD = "https://poe2db.tw/us/The_Arbiter_of_Divinity";
 const TIMESAVER_AOD = "https://timesaver.gg/blog/poe2-arbiter-of-divinity-guide";
 
-export const POE2_BOSS_STATS_1_0: readonly BossStats[] = [
+const BASE_BOSS_STATS: readonly BossStats[] = [
   {
     id: "arbiter-of-divinity",
     name: "The Arbiter of Divinity",
@@ -117,3 +132,54 @@ export const POE2_BOSS_STATS_1_0: readonly BossStats[] = [
     caveat: "Arena area level only; no sourced life or damage data.",
   })),
 ];
+
+/** Boss id -> arena area id in the export; arenas are matched by the arena names the hand-written boss entries give. */
+const EXPORT_AREA: Record<string, string> = {
+  "arbiter-of-divinity": "MapUberBoss_Divinity",
+  "arbiter-of-ash": "MapUberBoss_Monolith",
+  phya: "MapMothersoul_Female",
+  phyx: "MapMothersoul_Male",
+  sevira: "Conquerors_Castle_Vampire_Arena",
+  xesht: "BreachDomain_01",
+  "raven-trickster": "MapUberBoss_Delirium",
+  bodach: "MapUberBoss_Ritual",
+  aberration: "MapUberBoss_FallenStar",
+  kulemak: "Abyss_Pinnacle",
+};
+
+/**
+ * Adds arena level, boss monster ids and the default per-level base life from the bundled entity pack.
+ * Fills `level` only when it was unsourced; never touches base_life or multipliers (the export has neither).
+ */
+export function enrichFromExport(stats: readonly BossStats[], pack: EntitiesPack10): BossStats[] {
+  const areas = new Map(pack.areas.map((a) => [a.id, a]));
+  const src = `${pack.source.repoe.url}/tree/${pack.source.repoe.commit}/data`;
+  return stats.map((b) => {
+    const area = areas.get(EXPORT_AREA[b.id] ?? "");
+    if (!area) return b;
+    return {
+      ...b,
+      level: b.level ?? area.lv,
+      sources: b.sources.includes(src) ? b.sources : [...b.sources, src],
+      export: {
+        area_id: area.id,
+        area_name: area.n,
+        area_level: area.lv,
+        boss_monsters: area.bm,
+        level_base_life: pack.levelStats[String(area.lv)]?.life ?? null,
+        resistances: null,
+        commit: pack.source.repoe.commit,
+      },
+    };
+  });
+}
+
+function load(): readonly BossStats[] {
+  try {
+    return enrichFromExport(BASE_BOSS_STATS, loadEntitiesPack10());
+  } catch {
+    return BASE_BOSS_STATS;
+  }
+}
+
+export const POE2_BOSS_STATS_1_0: readonly BossStats[] = load();

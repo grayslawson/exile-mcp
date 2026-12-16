@@ -10,11 +10,11 @@ import {
   type DefenceOverride,
   type ItemDefenceProfile,
 } from "./defence.js";
+import { buildDirectItemTradeUrl } from "./itemUrl.js";
 import { searchTrade2, type Trade2SearchItem, type Trade2SearchOptions } from "./search.js";
 import {
   buildTrade2SearchUrl,
   DEFAULT_POE2_LEAGUE,
-  resolveTrade2StatId,
   resolveTradeLeague,
   type Trade2SearchParams,
 } from "./url.js";
@@ -66,6 +66,8 @@ export interface UpgradeCharacter {
   min_attributes?: { str?: number; dex?: number; int?: number };
   spirit?: { total: number; used: number };
   defence_profile?: DefenceProfile;
+  /** Allocated passive notable names, used for tree-dependent item constraints (e.g. "Subterfuge Mask" requires an ES helmet). */
+  notables?: string[];
   baseline_dps?: number;
   skill?: string;
   damage_profile?: DamageProfile;
@@ -141,7 +143,7 @@ export interface UpgradeSearchResult {
   defence: {
     /** Profile candidates were restricted to (null = unrestricted). */
     applied_profile: ItemDefenceProfile | null;
-    applied_from: "override" | "current_item" | "none";
+    applied_from: "override" | "current_item" | "notable" | "none";
     current_base: string | null;
     current_profile: ItemDefenceProfile | null;
   };
@@ -451,29 +453,7 @@ function buildUpgradeQuery(
 }
 
 /** Trade2 URL that returns exactly one listing: seller account + base type + 1-2 exact stat discriminators. */
-export function buildDirectItemTradeUrl(
-  item: Pick<Trade2SearchItem, "baseType" | "account" | "explicitMods" | "implicits">,
-  league: string = DEFAULT_POE2_LEAGUE,
-): string {
-  const discriminators: Array<{ id: string; min: number }> = [];
-  for (const line of [...item.explicitMods, ...item.implicits]) {
-    const value = Number(line.match(/-?\d+(?:\.\d+)?/)?.[0] ?? NaN);
-    const hit = Number.isFinite(value) ? resolveTrade2StatId(line) : null;
-    if (hit && !discriminators.some((d) => d.id === hit.id)) discriminators.push({ id: hit.id, min: value });
-    if (discriminators.length === 2) break;
-  }
-  return buildTrade2SearchUrl(
-    {
-      league,
-      base_type: item.baseType,
-      status: "securable",
-      indexed: "any",
-      stats: discriminators,
-      ...(item.account ? { seller_account: item.account } : {}),
-    },
-    league,
-  ).url;
-}
+export { buildDirectItemTradeUrl } from "./itemUrl.js";
 
 export async function searchUpgrades(
   params: UpgradeSearchParams,
@@ -486,8 +466,16 @@ export async function searchUpgrades(
   const currentBase =
     params.base_type?.trim() || (typeof params.current_item === "string" ? parsePoe2Item(params.current_item).baseType : "") || undefined;
   const currentProfile = baseDefenceProfile(currentBase);
-  const defence = resolveDefenceProfile(params.defence_profile, currentBase);
-  const constraints = computeSlotConstraints(character, current, params.slot, prefs);
+  const hasSubterfugeMask = (character.notables ?? []).some((n) => /^subterfuge mask$/i.test(String(n).trim()));
+  const subterfugeHelmet = params.slot === "helmet" && hasSubterfugeMask && params.defence_profile === undefined;
+  const defence = subterfugeHelmet
+    ? { profile: "es" as ItemDefenceProfile, source: "notable" as const }
+    : resolveDefenceProfile(params.defence_profile, currentBase);
+  const effectiveCharacter =
+    params.slot === "helmet" && hasSubterfugeMask && !character.defence_profile
+      ? { ...character, defence_profile: "es" as DefenceProfile }
+      : character;
+  const constraints = computeSlotConstraints(effectiveCharacter, current, params.slot, prefs);
   const queryParams = buildUpgradeQuery({ ...params, league }, constraints, defence.profile);
   const built = buildTrade2SearchUrl(queryParams, league);
   const base = {
@@ -504,6 +492,11 @@ export async function searchUpgrades(
       current_profile: currentProfile,
     },
   };
+  if (subterfugeHelmet) {
+    base.warnings.push(
+      "Subterfuge Mask allocated: helmet search restricted to Energy Shield bases. Pass defence_profile: \"any\" or an explicit profile to override.",
+    );
+  }
   if (defence.source === "none" && DEFENCE_SLOTS.has(params.slot) && params.defence_profile === undefined) {
     base.warnings.push("No current item base given: defence type is not restricted. Pass base_type or defence_profile to keep gear on the same defence type.");
   }

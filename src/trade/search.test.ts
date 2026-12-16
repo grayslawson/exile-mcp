@@ -225,7 +225,7 @@ describe("trade/search live Trade2 search execution", () => {
     });
 
     expect(res.items).toHaveLength(2);
-    expect(res.items[0]).toEqual({
+    expect(res.items[0]).toMatchObject({
       id: "id1",
       price: { amount: 5, currency: "divine", type: "~b/o", formatted: "5 div" },
       name: "Doom Stinger",
@@ -252,6 +252,8 @@ describe("trade/search live Trade2 search execution", () => {
       indexed: "2026-12-13T12:00:00Z",
       account: "ExileSeller#1234",
     });
+    expect(res.items[0]!.direct_url).toContain("ExileSeller%231234");
+    expect(res.items[0]!.direct_url).toContain("Warmonger%20Bow");
 
     expect(res.items[1]).toMatchObject({
       name: "Vile Robe",

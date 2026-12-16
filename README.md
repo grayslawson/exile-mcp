@@ -7,7 +7,7 @@
   <img src="https://img.shields.io/badge/Node-%3E%3D24%20(LTS%2026)-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node >=24 (LTS 26)" />
   <img src="https://img.shields.io/badge/Dependencies-0%20runtime-22d3ee?style=flat-square" alt="Zero Dependencies" />
   <img src="https://img.shields.io/badge/PoE2-1.0%20Conquerors-b45309?style=flat-square" alt="PoE2 1.0" />
-  <img src="https://img.shields.io/badge/MCP-45%20Tools%20%C2%B7%208%20Resources%20%C2%B7%206%20Prompts-6366f1?style=flat-square" alt="MCP 45 Tools 8 Resources 6 Prompts" />
+  <img src="https://img.shields.io/badge/MCP-47%20Tools%20%C2%B7%208%20Resources%20%C2%B7%206%20Prompts-6366f1?style=flat-square" alt="MCP 47 Tools 8 Resources 6 Prompts" />
   <img src="https://img.shields.io/badge/TypeScript-7.0%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 7.0 Strict" />
   <a href="https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md"><img src="https://img.shields.io/badge/Self--Eval-33%2F33%20Real--World%20Passing-16a34a?style=flat-square" alt="Self-Eval 33/33 Real-World Passing" /></a>
   <a href="https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md"><img src="https://img.shields.io/badge/Pricing%20Backtest-100%25%20Overlap%20%C2%B7%200.98%20Spearman-d97706?style=flat-square" alt="Pricing Backtest 100% Overlap 0.98 Spearman" /></a>
@@ -80,10 +80,10 @@ npx -y exile-mcp@latest doctor && npx -y exile-mcp@latest eval && npx -y exile-m
 
 ### Effortless Upgrades & Patch-Day Hotfixes
 
-- **Zero-touch MCP upgrades:** `exile-mcp init` configures clients with `npx -y exile-mcp@latest` by default so every restart picks up new releases automatically (pass `--pin` to lock an exact version).
+- **Zero-touch MCP upgrades:** `exile-mcp init` configures clients with `npx -y exile-mcp@latest` by default so every restart picks up new releases automatically (pass `--pin` to lock an exact version). After installing a release, restart your MCP host or start a new agent thread so it reloads the updated tool list.
 - **CLI & skill refresh:** run `exile-mcp upgrade --check` or `exile-mcp upgrade --refresh-skills` (and `exile-mcp doctor --check-updates`).
 - **1-second PoE2 patch-day mod-pool hotfix:** run `exile-mcp update-data` to download, invariant-validate, and atomically install the latest `mod-pools-1.0.json.gz` into `~/.exile-mcp/data/` without reinstalling the package.
-- **Bundled data sources (PoE2 1.0):** mod pools and weights come from Craft of Exile 1.0.0.1 (`npm run extract:modpools`; weights are community estimates); bases, runes, passive tree, skills, emotions and quests come from Path of Building (PoE2) 0.26.0 (`npm run extract:gamedata`, `npm run extract:tree`). Each pack records its `sourceVersion` and `fetchedAt`.
+- **Bundled data sources (PoE2 1.0):** mod pools and weights come from Craft of Exile 1.0.0.1 (`npm run extract:modpools`; weights are community estimates); generated entities (uniques, bases, gems, key items, boss areas, monsters) come from repoe-fork/poe2 plus Path of Building (PoE2) (`npm run extract:entities`); bases, runes, passive tree, skills, emotions and quests come from Path of Building (PoE2) 0.26.0 (`npm run extract:gamedata`, `npm run extract:tree`), with quest-reward passives from the pinned repoe export. Each pack records its `sourceVersion`/`fetchedAt` or `source` provenance.
 - **Containers, Nix & Kubernetes:** `docker pull ghcr.io/grayslawson/exile-mcp:alpha` (or `:latest` for stable releases), `nix flake update exile-mcp`, `helm upgrade exile-mcp oci://ghcr.io/grayslawson/charts/exile-mcp --devel`, or Flux `HelmRelease` semver auto-reconciliation.
 
 <details>
@@ -266,6 +266,17 @@ npx -y exile-mcp init --opencode
 </details>
 
 <details>
+<summary><strong>11b. T3 Code</strong> — <code>npx -y exile-mcp init --t3</code></summary>
+
+Installs `.agents/skills/` and `.agents/poe2-exile-mcp.md` where T3 Code discovers shared agent skills (use `--t3 --global` for `~/.agents/skills`), plus `.mcp.json`:
+
+```bash
+npx -y exile-mcp init --t3 --global
+```
+
+</details>
+
+<details>
 <summary><strong>12. Docker</strong> — Multi-stage <code>node:26-alpine</code> HTTP + OpenAPI Server</summary>
 
 ```bash
@@ -361,21 +372,26 @@ const plan = computeCraftPlan({
 
 ---
 
-## Calculation engine (for `poe2_pob_tree_next` and `poe2_anoint_plan`)
+## Calculation engine (optional, for `poe2_whatif`, `poe2_pob_tree_next` and `poe2_anoint_plan`)
 
-`poe2_pob_tree_next` runs real Path of Building (PoE2) calculations headless: each candidate passive is allocated with its shortest path and the change in main-skill DPS and Total EHP is read back. Without an engine it still lists paths and point costs, but reports no DPS or EHP numbers.
+`poe2_whatif` runs real Path of Building (PoE2) calculations headless: changes (equip an item, allocate/unallocate passives, add/remove/swap supports, socket a jewel, set config) are applied in PoB's own calculator and before/after/delta is returned for DPS (every skill), life, ES, evasion, resists, attributes vs requirements and max hits. With no changes it returns the canonical character plus PoB-computed stats. Without an engine it says `no calc engine configured` and returns no numbers.
+
+`poe2_pob_tree_next` uses the same engine: each candidate passive is allocated with its shortest path and the change in main-skill DPS and Total EHP is read back. Without an engine it still lists paths and point costs, but reports no DPS or EHP numbers.
 
 `poe2_anoint_plan` uses the same engine: each Notable replaces the amulet's current anoint, and the net change is read back. Without an engine it lists candidates by Liquid Emotion cost, with no numbers.
 
 | Variable | Value |
 | --- | --- |
 | `EXILE_MCP_POESESSID` | Optional. Your pathofexile.com session cookie, sent only to the official Trade2 API so weighted searches run signed in. Never logged or returned. |
+| `EXILE_MCP_LIVE_COMPS` | Optional. Set `0` to make `poe2_price_item` skip live Trade2 comps and use the heuristic only (default on). |
+| `POB_ENGINE_URL` | Optional. An Orbweaver-style `services/pob-engine` HTTP service (`POST /op`). Alternative to the local LuaJIT engine. |
 | `EXILE_MCP_POB_SRC` | A [PathOfBuilding-PoE2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) v0.25.0 git checkout, or an installed PoB2 folder (nothing is written to it). On Windows the installed copy under `%APPDATA%` is found automatically. |
 | `LUAJIT` | A `luajit` executable (default: `luajit` on PATH, or the scoop/winget install). |
 
 The Windows PoB install ships no `luajit.exe`, so run `scoop install luajit` or `winget install DEVCOM.LuaJIT`. Linux and macOS also need the `luautf8` rock. A first call on a build takes about 10 seconds.
 
-## 45-Tool Matrix
+Build inputs accepted by `poe2_whatif` and the PoB tools: PoB export code, PoB XML, pobb.in / pob.codes / poe.ninja `/pob/` / maxroll links, a local file path, and raw poe.ninja character JSON (reading/audit only: it has no PoB class ids so it cannot be calculated). poe.ninja character *page* URLs sit behind a Cloudflare-protected internal endpoint that exile-mcp never calls; use the "Export to PoB" code instead. Link imports are cached for 6h under `$EXILE_MCP_CACHE_DIR/characters`.
+## 47-Tool Matrix
 
 | Domain | Tool | Purpose |
 | --- | --- | --- |
@@ -385,8 +401,10 @@ The Windows PoB install ships no `luajit.exe`, so run `scoop install luajit` or 
 | **Crafting** | `poe2_craft_sweetspot` | Sweep item levels `1..84` to locate peak hit rate before pool dilution |
 | **Crafting** | `poe2_craft_plan` | Bellman SSP MDP + Monte Carlo quantiles (`p10/p50/p80/p95`), 1-time Reforge, bailout, buy-vs-craft |
 | **Crafting** | `poe2_craft_next` | Mid-craft `Ctrl+C` advisor: open affix slots, safe omen/exalt/forgemark moves, sunk-cost bailout |
+| **Crafting** | `poe2_craft_validate` | Pre-flight check for a craft sequence on a pasted item: item-level caps, rarity, open slots, omen side, keeper-removal risk; blocked steps cite the exact rule; `valid` / `invalid` / `unverified-rules-used` verdict. `poe2_craft_plan` and `poe2_craft_next` run every step through it |
 | **Crafting** | `poe2_bulk_craft` | White-base (`rarity: "normal"`) batch Essence & miss-resale EV planner |
 | **PoB2** | `poe2_pob_audit` | Pinnacle Boss dewatering audit, campaign checklist, config warnings, and top bottlenecks |
+| **PoB2** | `poe2_whatif` | Real Path of Building calc for what-if changes (equip item, allocate nodes, swap supports, socket jewel, config): before/after/delta DPS, defences, attributes vs requirements, max hits |
 | **PoB2** | `poe2_pob_tree` | Decode allocated PoE2 1.0 passive tree (Keystones, class-switchable Notables, Jewel Sockets) |
 | **PoB2** | `poe2_pob_tree_next` | Next Notables/Keystones/Jewel Sockets ranked by Path of Building's calculated DPS/EHP per point, enforcing Weapon Set rules |
 | **PoB2** | `poe2_pob_spirit` | Exact 0/1 knapsack Spirit reservation solver and next Spirit breakpoint |
@@ -399,14 +417,14 @@ The Windows PoB install ships no `luajit.exe`, so run `scoop install luajit` or 
 | **PoB2** | `poe2_upgrade_efficiency` | Multi-slot `% DPS/EHP per div` simulator using 1.0 gem scaling & Iron-stripped `clean_q20_dps` |
 | **Regex** | `poe2_regex` | Exact `poe2.re`-compatible Waystone/Vendor/Tablet/Relic/Stash regex (`"!..."` negation, `build_preset`, 0 FP, `<=50`/`<=250` chars) |
 | **Trade2** | `poe2_trade_url` | Deterministic official Trade2 search URL (zero API rate-limit cost) |
-| **Trade2** | `poe2_trade_search` | Live PoE2 Trade2 search + top-10 item fetch with sorting, `clean_q20_dps`, socket parsing & 60s cache |
+| **Trade2** | `poe2_trade_search` | Live PoE2 Trade2 search + top-10 item fetch with sorting, per-listing `direct_url`, `clean_q20_dps`, socket parsing & 60s cache |
 | **Trade2** | `poe2_trade_bases` | Crafting base finder (white/normal default, sweetspot ilvl, Exceptional sockets/quality, fractured mods) |
 | **Trade2** | `poe2_trade_craft_snipe` | Finish-me Rare snipes with open affix guarantees & rules-engine finish hints |
 | **Trade2** | `poe2_trade_craft_fix_snipe` | Unfractured Rare repair snipes ranked by validated Forgemark / Bloodvial / mid-craft fix plans |
 | **Trade2** | `poe2_trade_upgrade` | PoB2-aware slot upgrade search with Subterfuge Mask / CI / Kalandra's Touch detection |
-| **Trade2** | `poe2_trade_upgrade_search` | Constraint-aware upgrade finder: min resists / attributes / spirit / charm slots / Str-requirement guard, Ice Shot DPS simulation, post-swap verification, direct one-item Trade2 links |
+| **Trade2** | `poe2_trade_upgrade_search` | Constraint-aware upgrade finder: min resists / attributes / spirit / charm slots / Str-requirement guard, passive-tree notable context (`character.notables`, e.g. Subterfuge Mask → ES helmet), Ice Shot DPS simulation, post-swap verification, direct one-item Trade2 links |
 | **Trade2** | `poe2_trade_exchange` | Deterministic Currency Exchange bulk trade URL for `want`/`have` pairs |
-| **Economy** | `poe2_price_item` | Meta-aware zero-comp fundamental rare pricer (mod tiers, synergy, defence ceilings, Trade2 comp URL) |
+| **Economy** | `poe2_price_item` | Live-comp rare pricer: Trade2 comp search from pseudo totals + top mods (relaxed progressively), quartiles of the cheapest comps with outliers removed, live Currency Exchange conversion; falls back to the zero-comp heuristic (`pricingMethod: "heuristic_fallback"`, low confidence) only when comps are insufficient |
 | **Economy** | `poe2_commander_plan` | Conquerors 1.0 Offline NPC Commander Waystone & Tablet ROI planner (dispatch vs manual vs sell) |
 | **Economy** | `poe2_econ_arbitrage` | Currency Exchange bid-ask spread scanner ranked by `ex` profit per 10k Gold |
 | **Economy** | `poe2_boss_ev` | Pinnacle boss entry cost vs chase drop EV and ROI |
@@ -464,8 +482,8 @@ exile-mcp                                  # Start MCP stdio server (default)
 exile-mcp --http --port=8091               # Localhost (127.0.0.1) HTTP MCP + OpenAPI 3.1 server
 exile-mcp --http --host=0.0.0.0 --port=8091 --token=...  # Network-exposed HTTP server (token required)
 exile-mcp init --all [--dir <path>]        # Install configs & skills for all supported agents
-exile-mcp doctor                           # Verify Node >=24 (LTS 26), mod pools, 45 tools, 8 resources, 6 prompts
-exile-mcp eval [--pricing]                 # Run 31-check offline conformance & pricing backtest suite
+exile-mcp doctor                           # Verify Node >=24 (LTS 26), mod pools, 47 tools, 8 resources, 6 prompts
+exile-mcp eval [--pricing|--real]          # 31-check offline conformance, pricing backtest, or real-question evals (fixtured network)
 exile-mcp telemetry status|enable|disable|preview  # Inspect or toggle strictly opt-in anonymous telemetry (OFF by default)
 exile-mcp report-sale --item @item.txt --sold "4 div" [--dry-run]  # Contribute an actual rare sale for pricing calibration
 
@@ -542,6 +560,16 @@ See [**`BENCHMARKS.md`**](https://github.com/grayslawson/exile-mcp/blob/main/BEN
 | 29 | `conformance-1-0-bleed-exposure-withered` | PoE2 1.0.0 Bleed `30%`/`8s`, Exposure `-30%`, and Withered `5%` increased DoT taken |
 | 30 | `conformance-1-0-jewel-crit-removal` | PoE2 1.0.0 Jewel `Critical Hit Chance` removal (`0` hit odds + explicit warning) |
 | 31 | `conformance-1-0-shield-3way-split` | PoE2 1.0.0 Shield 3-way split (`Tower Shields`, `Crest Shields`, `Targes`) pool resolution |
+
+---
+
+## Generated Game Data
+
+`poe2_search_knowledge` and `poe2_explain_mechanic` also search entities generated from public data exports (hand-written mechanic entries always rank first):
+
+- `data/entities-1.0.json.gz`: uniques with mods, base items, skill/support gems with tags, key items and fragments, boss areas, monster resistances and per-level base life. Built by `npm run extract:entities` from [repoe-fork/poe2](https://github.com/repoe-fork/poe2) (pinned commit, recorded in the file's `source`) plus the PoB2 install for unique mods and monster resistances, which the repoe export lacks.
+- `data/tree-1.0.json.gz`: every passive node (small nodes with stats, quest-reward passives, ascendancy, sockets), plus PoB2 `sourceVersion`/`fetchedAt` provenance. `npm run extract:tree`.
+- Env: `EXILE_MCP_ENTITIES_PATH` / `EXILE_MCP_TREE_PATH` point at replacement packs. Boss life multipliers and boss resistances are not in the export and are never guessed.
 
 ---
 

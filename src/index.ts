@@ -64,6 +64,16 @@ export {
   type BloodvialSpec,
 } from "./data/conquerors-1.0.js";
 export {
+  loadEntitiesPack10,
+  clearEntitiesCache,
+  type EntitiesPack10,
+} from "./data/entities.js";
+export {
+  GENERATED_CATEGORIES,
+  buildGeneratedEntries,
+  getGeneratedEntries,
+} from "./knowledge/generated.js";
+export {
   loadQuestsPack10,
   loadRunesPack10,
   loadSkillScalingPack10,
@@ -113,6 +123,48 @@ export {
   type ModPoolDiffSummary,
   type ModPoolValidationResult,
 } from "./data/poolDiff.js";
+export {
+  importBuild,
+  importCharacter,
+  NinjaCharacterUrlError,
+  characterCacheDir,
+  type ImportedBuild,
+  type ImportOptions,
+} from "./character/import.js";
+export {
+  modsFromItemText,
+  itemFromText,
+  characterFromParsed,
+  characterFromXml,
+  type ItemMods,
+  type CharacterItem,
+  type CharacterGem,
+  type CharacterSkill,
+  type CharacterPassives,
+  type CharacterStats,
+  type SkillDps,
+  type CharacterSource,
+  type Character,
+} from "./character/model.js";
+export { isNinjaCharacterJson, ninjaJsonToXml } from "./character/ninja.js";
+export {
+  toEngineChanges,
+  whatIfWarnings,
+  buildWhatIfReport,
+  runWhatIf,
+  computeCharacter,
+  type WhatIfChange,
+} from "./character/whatif.js";
+export { escapeGGG, tradeItemText, type TradeItem } from "./pob/tradeItem.js";
+export {
+  resolveEngine,
+  engineStatus,
+  runOp,
+  shutdownEngine,
+  NoEngineError,
+  type EngineConfig,
+  type EngineStatus,
+} from "./pob/engine.js";
 export { matchModLineToTier, parsePoe2Item } from "./crafting/parser.js";
 export {
   computeCraftOdds,
@@ -171,7 +223,9 @@ export {
   planNextTreeNodes,
   scorePassiveStatsForBuild,
   resolveTreePack,
+  lookupTreeNode,
   clearTreeCache,
+  type TreeNodeLookup,
   type BundledTreeNode,
   type BundledTreePack,
   type DecodedTreeNode,
@@ -271,7 +325,15 @@ export {
   type CommanderDispatchPlan,
 } from "./economy/commanders.js";
 export {
+  priceItemWithComps,
+  summarizeCompPrices,
+  type CompPriceInput,
+  type CompPriceResult,
+} from "./economy/compPricing.js";
+export {
   pricePoe2Item,
+  summarizeResistances,
+  type ResistanceSummary,
   type LeaguePricingStage,
   type MetaPricingContext,
   type PricedModAssessment,
@@ -369,6 +431,7 @@ export {
   type ResolvedTrade2Stat,
   type Trade2StatDictionaryEntry,
 } from "./trade/url.js";
+export { fetchExchangeRates, type ExchangeRates } from "./trade/exchange.js";
 export {
   searchTrade2,
   clearTrade2SearchCache,
@@ -436,6 +499,7 @@ export {
   type SnapshotPeer,
   type SnapshotSlotItem,
 } from "./meta/snapshot.js";
+export { runRealQuestionEval, type RealEvalResult } from "./eval/real.js";
 export {
   runExileMcpEval,
   type ExileMcpEvalCheck,

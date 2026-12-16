@@ -1,5 +1,6 @@
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
 import type { MechanicEntry } from "../types.js";
+import { GENERATED_CATEGORIES, getGeneratedEntries } from "./generated.js";
 
 const STOPWORDS = new Set([
   "a",
@@ -200,7 +201,7 @@ interface IndexedEntry {
   allStems: Set<string>;
 }
 
-const INDEXED_ENTRIES: IndexedEntry[] = POE2_MECHANICS_1_0.map((entry) => {
+function indexEntry(entry: MechanicEntry): IndexedEntry {
   const idTokens = [
     ...tokenize(entry.id, { splitHyphens: true }),
     ...tokenize(entry.id, { splitHyphens: false }),
@@ -268,7 +269,62 @@ const INDEXED_ENTRIES: IndexedEntry[] = POE2_MECHANICS_1_0.map((entry) => {
     bodyStems: bodySets.stems,
     allStems,
   };
-});
+}
+
+const INDEXED_ENTRIES: IndexedEntry[] = POE2_MECHANICS_1_0.map(indexEntry);
+
+// Entities generated from the bundled data pack (uniques, bases, gems, key items, boss areas, monsters).
+// Built lazily on the first search; hand-written entries always rank first and generated entries only
+// answer when no hand-written entry is confident, or when the query names the entity exactly.
+interface GeneratedIndex {
+  /** Full scoring index; built on first use because it is the expensive part. */
+  readonly pool: IndexedEntry[];
+  byId: Map<string, MechanicEntry>;
+  stems: Set<string>;
+  /** Normalised topic phrases for exact-name hits, longest first. */
+  names: Array<{ phrase: string; entry: MechanicEntry }>;
+}
+let GENERATED: GeneratedIndex | undefined;
+
+function generated(): GeneratedIndex {
+  if (GENERATED) return GENERATED;
+  const entries = getGeneratedEntries();
+  let pool: IndexedEntry[] | undefined;
+  const stems = new Set<string>();
+  for (const e of entries) for (const t of tokenize(e.topic)) stems.add(stemToken(t));
+  const names = entries
+    .map((entry) => ({ phrase: normalizePhrase(entry.topic.split(":")[0]!), entry }))
+    .filter((n) => n.phrase.length >= 5 && n.entry.category !== "boss-area")
+    .sort((a, b) => b.phrase.length - a.phrase.length || a.entry.id.localeCompare(b.entry.id));
+  GENERATED = {
+    get pool() {
+      return (pool ??= entries.map(indexEntry));
+    },
+    byId: new Map(entries.map((e) => [e.id, e])),
+    stems,
+    names,
+  };
+  return GENERATED;
+}
+
+/** Generated entities whose exact name appears in the query (deduplicated, longest names first). */
+function nameHits(clause: string): MechanicEntry[] {
+  const padded = ` ${normalizePhrase(clause)} `;
+  const hits: MechanicEntry[] = [];
+  const seen = new Set<string>();
+  for (const n of generated().names) {
+    if (padded.includes(` ${n.phrase} `) && !seen.has(n.entry.topic)) {
+      seen.add(n.entry.topic);
+      hits.push(n.entry);
+      if (hits.length >= 3) break;
+    }
+  }
+  return hits;
+}
+
+function isGeneratedCategory(category?: string): boolean {
+  return Boolean(category) && (GENERATED_CATEGORIES as readonly string[]).includes(category!.toLowerCase());
+}
 
 const DOC_COUNT = INDEXED_ENTRIES.length;
 const STEM_DF = new Map<string, number>();
@@ -329,7 +385,9 @@ let VOCAB: string[] | undefined;
 // Typo tolerance: unknown alphabetic tokens of >= 6 chars (same first letter) snap to the closest known stem
 // (distance <= 1, or <= 2 from 8 chars). Ties resolve by distance, then alphabetically.
 function correctTypo(token: string): string {
-  if (token.length < 6 || !/^[a-z]+$/.test(token) || STEM_DF.has(stemToken(token))) return token;
+  if (token.length < 6 || !/^[a-z]+$/.test(token) || STEM_DF.has(stemToken(token)) || GENERATED?.stems.has(stemToken(token))) {
+    return token;
+  }
   VOCAB ??= [...STEM_DF.keys()].filter((w) => /^[a-z]{4,}$/.test(w)).sort();
   const max = token.length >= 8 ? 2 : 1;
   let best = token;
@@ -441,9 +499,6 @@ function scoreIndexedEntry(idx: IndexedEntry, clause: string, queryTokens: strin
     } else if (idx.keywordPartExact.has(t)) {
       tokenScore += 2.8 * w;
       tokenStrong = true;
-    } else if (idx.keywordPartStems.has(s)) {
-      tokenScore += 2.2 * w;
-      tokenStrong = true;
     }
 
     if (idx.categoryExact.has(t) || idx.categoryStems.has(s)) {
@@ -525,6 +580,34 @@ function rankPoolForClause(pool: IndexedEntry[], clause: string): ScoredMatch[] 
     .sort(compareScoredMatches);
 }
 
+// Hand-written entries first; generated entities answer when no hand entry is confident or the query names one exactly.
+function rankClause(clause: string, confident: (m: ScoredMatch) => boolean): ScoredMatch[] {
+  const hand = rankPoolForClause(INDEXED_ENTRIES, clause);
+  const handOk = hand[0] !== undefined && confident(hand[0]);
+  if (handOk && hand[0]!.hasPhraseMatch) return hand;
+  const hits = nameHits(clause);
+  if (hits.length > 0) {
+    const tokens = extractQueryTokens(clause).length;
+    const synthetic = hits.map((entry, i): ScoredMatch => ({
+      entry,
+      rawScore: 100 - i,
+      finalScore: 100 - i,
+      idfCoverage: 1,
+      strongMatchedQueryIdf: 100 - i,
+      matchedTokenCount: tokens,
+      queryTokenCount: tokens,
+      hasStrongMatch: true,
+      hasPhraseMatch: true,
+    }));
+    return [...synthetic, ...hand];
+  }
+  if (handOk) return hand;
+  const gen = rankPoolForClause(generated().pool, clause);
+  // Generated entities are many and short-named, so a lone shared word must not count as a confident match.
+  const g = gen[0];
+  return g !== undefined && confident(g) && (g.hasPhraseMatch || g.idfCoverage >= 0.6) ? gen : hand;
+}
+
 function splitCompoundClauses(query: string): string[] {
   const parts = query
     .split(/[;\n]+|\s+\|\s+/)
@@ -554,6 +637,7 @@ export interface ExplainMechanicResult {
 }
 
 export function explainMechanic(topic: string): ExplainMechanicResult {
+  generated();
   const clauses = splitCompoundClauses(topic);
 
   if (clauses.length === 0) {
@@ -577,7 +661,7 @@ export function explainMechanic(topic: string): ExplainMechanicResult {
     const unmatchedClauses: string[] = [];
 
     for (const clause of clauses) {
-      const ranked = rankPoolForClause(INDEXED_ENTRIES, clause);
+      const ranked = rankClause(clause, isConfidentExplainMatch);
       const top = ranked[0];
       if (top && isConfidentExplainMatch(top)) {
         subqueries.push({
@@ -657,7 +741,7 @@ export function explainMechanic(topic: string): ExplainMechanicResult {
   }
 
   // Single-topic query
-  const ranked = rankPoolForClause(INDEXED_ENTRIES, clauses[0]!);
+  const ranked = rankClause(clauses[0]!, isConfidentExplainMatch);
   const top = ranked[0];
 
   if (!top || !isConfidentExplainMatch(top)) {
@@ -704,13 +788,14 @@ export interface KnowledgeResultMeta {
 }
 
 const ENTRY_BY_ID = new Map(POE2_MECHANICS_1_0.map((e) => [e.id, e]));
+const entryById = (id: string): MechanicEntry | undefined => ENTRY_BY_ID.get(id) ?? GENERATED?.byId.get(id);
 
 // Appends entries linked from the top results (while room remains under `limit`).
 function withLinks(
   scored: ScoredMatch[],
   confidence: KnowledgeConfidence,
   limit: number,
-  pool: IndexedEntry[],
+  allowed: (id: string) => boolean,
 ): { results: MechanicEntry[]; result_meta: KnowledgeResultMeta[] } {
   const results: MechanicEntry[] = [];
   const result_meta: KnowledgeResultMeta[] = [];
@@ -721,12 +806,11 @@ function withLinks(
     results.push(m.entry);
     result_meta.push({ id: m.entry.id, confidence, score: m.finalScore });
   }
-  const inPool = new Set(pool.map((p) => p.entry.id));
   for (const m of [...results.slice(0, 3)]) {
     for (const link of m.related ?? []) {
       if (results.length >= limit) return { results, result_meta };
-      const target = ENTRY_BY_ID.get(link.id);
-      if (!target || seen.has(link.id) || !inPool.has(link.id)) continue;
+      const target = entryById(link.id);
+      if (!target || seen.has(link.id) || !allowed(link.id)) continue;
       seen.add(link.id);
       results.push(target);
       result_meta.push({ id: target.id, confidence: "linked", score: 0, via: link.via, linked_from: m.id });
@@ -753,9 +837,16 @@ export function searchKnowledge(
   coverage_gap?: string;
 } {
   const limit = opts.limit ?? 5;
+  const gen = generated();
   const pool = opts.category
-    ? INDEXED_ENTRIES.filter((idx) => idx.entry.category.toLowerCase() === opts.category!.toLowerCase())
+    ? (isGeneratedCategory(opts.category) ? gen.pool : INDEXED_ENTRIES).filter(
+        (idx) => idx.entry.category.toLowerCase() === opts.category!.toLowerCase(),
+      )
     : INDEXED_ENTRIES;
+  const poolIds = new Set(pool.map((p) => p.entry.id));
+  const allowed = (id: string): boolean => poolIds.has(id) || (!opts.category && gen.byId.has(id));
+  const rank = (clause: string, confident: (m: ScoredMatch) => boolean): ScoredMatch[] =>
+    opts.category ? rankPoolForClause(pool, clause) : rankClause(clause, confident);
 
   if (!query.trim()) {
     return {
@@ -782,7 +873,7 @@ export function searchKnowledge(
     const remaining = new Map<string, ScoredMatch>();
 
     for (const clause of clauses) {
-      const ranked = rankPoolForClause(pool, clause).filter(isConfidentSearchMatch);
+      const ranked = rank(clause, isConfidentSearchMatch).filter(isConfidentSearchMatch);
       const top = ranked[0];
       if (top && !seen.has(top.entry.id)) {
         seen.add(top.entry.id);
@@ -821,10 +912,10 @@ export function searchKnowledge(
     return { patch: "1.0.0", query, results: trimmed, result_meta: meta, confidence: "high" };
   }
 
-  const all = rankPoolForClause(pool, clauses[0]!);
+  const all = rank(clauses[0]!, isConfidentSearchMatch);
   const confident = all.filter(isConfidentSearchMatch);
   if (confident.length > 0) {
-    return { patch: "1.0.0", query, ...withLinks(confident, "high", limit, pool), confidence: "high" };
+    return { patch: "1.0.0", query, ...withLinks(confident, "high", limit, allowed), confidence: "high" };
   }
 
   const weak = lowConfidenceCandidates(all);
@@ -832,7 +923,7 @@ export function searchKnowledge(
     return {
       patch: "1.0.0",
       query,
-      ...withLinks(weak, "low", Math.min(limit, 3), pool),
+      ...withLinks(weak, "low", Math.min(limit, 3), allowed),
       confidence: "low",
       note: `No confident match for "${query}"; returning the closest low-confidence candidates. Verify against live PoE2 1.0 data before relying on them.`,
     };

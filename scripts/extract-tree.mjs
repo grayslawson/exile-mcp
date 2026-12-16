@@ -4,7 +4,11 @@
  * `TreeData/1_0/tree.lua` into `data/tree-1.0.json.gz`.
  *
  * Usage:
- *   node scripts/extract-tree.mjs [--input <path/to/tree.lua>] [--out <path/to/tree-1.0.json.gz>]
+ *   node scripts/extract-tree.mjs [--input <path/to/tree.lua>] [--repoe-tree <Default.json>] [--out <path/to/tree-1.0.json.gz>]
+ *
+ * PoB `tree.lua` drops image-only nodes and the quest-reward passives (free, not drawn on the graph).
+ * Those come from the pinned repoe-fork/poe2 export of GGG's tree (`passive_skill_trees/Default.json`),
+ * downloaded (or read from --repoe-tree / REPOE_TREE_JSON) and merged in. Small nodes keep name + stats.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -14,12 +18,43 @@ import { gzipSync } from "node:zlib";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, "..");
 
+const REPOE_REPO = "https://github.com/repoe-fork/poe2";
+const REPOE_COMMIT = "7e93110c833f3308300521bae822862e9f1c1c44";
+const REPOE_TREE_URL = `https://raw.githubusercontent.com/repoe-fork/poe2/${REPOE_COMMIT}/data/passive_skill_trees/Default.json`;
+
+// Quest-reward stat ids have no English stat description in the export; plain templates cover all of them.
+const QUEST_STAT_TEXT = {
+  base_spirit: "+# to Spirit",
+  base_maximum_life: "+# to maximum Life",
+  "maximum_life_+%": "#% increased maximum Life",
+  "maximum_mana_+%": "#% increased maximum Mana",
+  "base_cold_damage_resistance_%": "+#% to Cold Resistance",
+  "base_fire_damage_resistance_%": "+#% to Fire Resistance",
+  "base_lightning_damage_resistance_%": "+#% to Lightning Resistance",
+  "base_resist_all_elements_%": "+#% to all Elemental Resistances",
+};
+function questStatLines(stats) {
+  return Object.entries(stats || {}).map(([id, v]) =>
+    QUEST_STAT_TEXT[id] ? QUEST_STAT_TEXT[id].replace("#", String(v)) : `${id}: ${v}`,
+  );
+}
+
+async function loadRepoeTree(path) {
+  if (path) return JSON.parse(readFileSync(path, "utf8"));
+  const res = await fetch(REPOE_TREE_URL);
+  if (!res.ok) throw new Error(`Failed to fetch ${REPOE_TREE_URL}: ${res.status}`);
+  return JSON.parse(await res.text());
+}
+
 function parseArgs(argv) {
   let input = process.env.POB2_TREE_LUA;
+  let repoeTree = process.env.REPOE_TREE_JSON;
   let out = resolve(ROOT, "data/tree-1.0.json.gz");
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--input" && argv[i + 1]) {
       input = argv[++i];
+    } else if (argv[i] === "--repoe-tree" && argv[i + 1]) {
+      repoeTree = resolve(process.cwd(), argv[++i]);
     } else if (argv[i] === "--out" && argv[i + 1]) {
       out = resolve(process.cwd(), argv[++i]);
     }
@@ -32,7 +67,7 @@ function parseArgs(argv) {
     ];
     input = candidates.find((p) => p && existsSync(p)) || candidates[0];
   }
-  return { input, out };
+  return { input, out, repoeTree };
 }
 
 /**
@@ -210,8 +245,8 @@ function toStringArray(stats) {
   return cleaned.length > 0 ? cleaned : undefined;
 }
 
-function main() {
-  const { input, out } = parseArgs(process.argv.slice(2));
+async function main() {
+  const { input, out, repoeTree } = parseArgs(process.argv.slice(2));
   if (!existsSync(input)) {
     console.error(`tree.lua not found at: ${input}`);
     process.exit(1);
@@ -285,6 +320,8 @@ function main() {
 
     if (!isNotable && !isKeystone && !ascendancyName && !isJewelSocket) {
       smallNodeIds.push(id);
+      const smallStats = toStringArray(node.stats);
+      nodes[String(id)] = { n: String(node.name || ""), k: "small", ...(smallStats ? { s: smallStats } : {}) };
       continue;
     }
 
@@ -340,6 +377,17 @@ function main() {
     nodes[String(id)] = compact;
   }
 
+  // Quest-reward passives (free, off-graph) that PoB omits; every other missing node is image-only/unused.
+  const repoe = await loadRepoeTree(repoeTree);
+  let questCount = 0;
+  for (const p of Object.values(repoe.passives || {})) {
+    if (!/^QuestFlagReward/.test(p.id) || nodes[String(p.hash)]) continue;
+    const stats = questStatLines(p.stats);
+    nodes[String(p.hash)] = { n: p.name, k: "small", fa: 1, q: 1, ...(stats.length ? { s: stats } : {}) };
+    smallNodeIds.push(p.hash);
+    questCount++;
+  }
+
   smallNodeIds.sort((a, b) => a - b);
   classStartIds.sort((a, b) => a - b);
 
@@ -349,14 +397,19 @@ function main() {
     adj[String(id)] = [...adjSets.get(id)].sort((a, b) => a - b);
   }
 
-  // Provenance: the PoB2 release that shipped this tree.lua (manifest.xml sits two folders above TreeData/1_0).
-  const manifest = resolve(dirname(input), "../../manifest.xml");
-  const pobVersion = existsSync(manifest) && readFileSync(manifest, "utf8").match(/<Version[^>]*number="([^"]+)"/)?.[1];
-
+  const pobDir = resolve(dirname(input), "..", "..");
+  const pobVersion = existsSync(join(pobDir, "manifest.xml"))
+    ? (readFileSync(join(pobDir, "manifest.xml"), "utf8").match(/<Version[^>]*number="([^"]+)"/) || [])[1]
+    : undefined;
   const pack = {
     version: "1_0",
     sourceVersion: pobVersion ? `PoB2 ${pobVersion}` : "PoB2 (unknown version)",
     fetchedAt: new Date().toISOString().slice(0, 10),
+    source: {
+      pob: `PathOfBuilding-PoE2 TreeData/1_0/tree.lua${pobVersion ? ` (v${pobVersion})` : ""}`,
+      quest_nodes: { url: REPOE_REPO, commit: REPOE_COMMIT, file: "data/passive_skill_trees/Default.json" },
+      generated: new Date().toISOString().slice(0, 10),
+    },
     nodeCount: nodeEntries.length,
     classes,
     nodes,
@@ -385,17 +438,17 @@ function main() {
 
   const json = JSON.stringify(pack);
   const gz = gzipSync(Buffer.from(json, "utf8"), { level: 9 });
-  if (gz.byteLength >= 160 * 1024) {
-    throw new Error(`Bundled tree gzipped size (${gz.byteLength} B) exceeds 160 KB budget!`);
+  if (gz.byteLength >= 220 * 1024) {
+    throw new Error(`Bundled tree gzipped size (${gz.byteLength} B) exceeds 220 KB budget!`);
   }
 
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, gz);
 
   console.log(
-    `Extracted ${Object.keys(nodes).length} key nodes + ${smallNodeIds.length} small node IDs (${nodeEntries.length} total).`,
+    `Extracted ${Object.keys(nodes).length} nodes (${smallNodeIds.length} small, ${questCount} quest-reward) (${nodeEntries.length} total).`,
   );
   console.log(`Wrote ${out} (${json.length} B raw / ${gz.byteLength} B gzipped)`);
 }
 
-main();
+await main();

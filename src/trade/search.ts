@@ -1,4 +1,5 @@
 import { POE2_RUNES_AND_CORES } from "../pob/runes.js";
+import { buildDirectItemTradeUrl } from "./itemUrl.js";
 import {
   buildTrade2SearchUrl,
   registerTrade2AllocateStats,
@@ -10,7 +11,7 @@ import {
 } from "./url.js";
 
 const DEFAULT_TRADE2_USER_AGENT = "exile-mcp/0.1.0-alpha.16 (+https://github.com/grayslawson/exile-mcp)";
-const TRADE2_API_BASE = "https://www.pathofexile.com/api/trade2";
+export const TRADE2_API_BASE = "https://www.pathofexile.com/api/trade2";
 const TRADE2_WEB_BASE = "https://www.pathofexile.com/trade2/search/poe2";
 const FETCH_TIMEOUT_MS = 15_000;
 const DEFAULT_CACHE_TTL_MS = 60_000;
@@ -90,6 +91,8 @@ export interface Trade2SearchItem {
   socketedRunes?: string[];
   indexed: string | null;
   account: string | null;
+  /** Trade2 URL restricted to this listing's seller/base/key stats (returns the specific item row). */
+  direct_url?: string;
   weighted_score?: number;
   score_per_exalted?: number | null;
 }
@@ -239,7 +242,7 @@ export function getTrade2SessionCookie(): string | null {
   return raw && /^[A-Za-z0-9_-]{8,128}$/.test(raw) ? `POESESSID=${raw}` : null;
 }
 
-async function fetchTrade2WithRateLimit(
+export async function fetchTrade2WithRateLimit(
   url: string,
   init: RequestInit,
   policyKey: string,
@@ -1356,6 +1359,7 @@ export async function searchTrade2(
       if (q20Highlights >= 2) break;
     }
   }
+  items = items.map((item) => ({ ...item, direct_url: buildDirectItemTradeUrl(item, league) }));
 
   const result: Trade2SearchResult = {
     total,

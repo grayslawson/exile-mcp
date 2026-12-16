@@ -332,13 +332,15 @@ export function buildPriceItemCard(payload: Record<string, unknown>): ExileMcpUi
   const subtitleParts: string[] = [];
   if (ilvl !== null && ilvl > 0) subtitleParts.push(`ilvl ${ilvl}`);
   if (leagueStage) subtitleParts.push(`stage: ${leagueStage}`);
-  if (totalRes !== null && totalRes > 0) subtitleParts.push(`${totalRes}% weighted res`);
+  if (totalRes !== null && totalRes > 0) subtitleParts.push(`${totalRes}% total res`);
 
   const bandMeta = tierBandInfo(tierBand);
   const badges: UiCardBadge[] = [
     bandMeta,
-    { label: `Confidence: ${confidence}`, tone: confidence === "medium" ? "info" : "warning" },
+    { label: `Confidence: ${confidence}`, tone: confidence === "medium" || confidence === "high" ? "info" : "warning" },
   ];
+  const pricingMethod = asString(payload.pricingMethod);
+  if (pricingMethod) badges.push({ label: pricingMethod === "live_comps" ? "Live comps" : "Heuristic fallback", tone: pricingMethod === "live_comps" ? "positive" : "warning" });
   if (metaMult !== null) {
     badges.push({
       label: `Meta ${metaMult.toFixed(2)}x`,

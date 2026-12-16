@@ -1,11 +1,14 @@
 /**
- * Optional Path of Building calculation engine: one long-lived LuaJIT process running data/pob-engine/engine.lua against
- * EXILE_MCP_POB_SRC (a PathOfBuilding-PoE2 checkout or install; on Windows the installed PoB is found automatically),
- * with LUAJIT (or luajit on PATH). Without it callers get NoEngineError: no number is ever invented.
+ * Optional Path of Building calculation engine. Two modes, both env-configured:
+ *  - HTTP:  POB_ENGINE_URL -> an Orbweaver-style services/pob-engine (POST /op {op, xml, args}).
+ *  - Local: one long-lived LuaJIT process running data/pob-engine/engine.lua against EXILE_MCP_POB_SRC
+ *           (a PathOfBuilding-PoE2 checkout or install; on Windows the installed PoB is found automatically),
+ *           with LUAJIT (or luajit on PATH).
+ * Without either callers get NoEngineError: no number is ever invented.
  */
 import { createHash } from "node:crypto";
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,12 +19,15 @@ const ENGINE_DIR = fileURLToPath(new URL("../../data/pob-engine", import.meta.ur
 
 export class NoEngineError extends Error {
   constructor(detail: string) {
-    super(`no calc engine configured (${detail}). Set EXILE_MCP_POB_SRC (PathOfBuilding-PoE2 v0.25.0 checkout or install) and LUAJIT; see "Calculation engine" in the README.`);
+    super(`no calc engine configured (${detail}). Set EXILE_MCP_POB_SRC (PathOfBuilding-PoE2 v0.25.0 checkout or install) and LUAJIT, or POB_ENGINE_URL for an HTTP engine; see "Calculation engine" in the README.`);
     this.name = "NoEngineError";
   }
 }
 
-export type EngineConfig = { mode: "local"; luajit: string; src: string } | { mode: "none"; reason: string };
+export type EngineConfig =
+  | { mode: "http"; url: string }
+  | { mode: "local"; luajit: string; src: string }
+  | { mode: "none"; reason: string };
 
 type Env = Record<string, string | undefined>;
 
@@ -51,6 +57,7 @@ function findLuajit(env: Env): string | null {
 }
 
 export function resolveEngine(env: Env = process.env): EngineConfig {
+  if (env.POB_ENGINE_URL?.trim()) return { mode: "http", url: env.POB_ENGINE_URL.trim().replace(/\/+$/, "") };
   const install = process.platform === "win32" && env.APPDATA ? join(env.APPDATA, "Path of Building Community (PoE2)") : undefined;
   const srcEnv = env.EXILE_MCP_POB_SRC?.trim() || (install && existsSync(install) ? install : undefined);
   if (!srcEnv) return { mode: "none", reason: "EXILE_MCP_POB_SRC is not set and no PoB install was found" };
@@ -59,6 +66,37 @@ export function resolveEngine(env: Env = process.env): EngineConfig {
   const luajit = findLuajit(env);
   if (!luajit) return { mode: "none", reason: "LuaJIT not found: set LUAJIT to a luajit executable (Windows: scoop install luajit)" };
   return { mode: "local", luajit, src };
+}
+
+export interface EngineStatus {
+  available: boolean;
+  mode: EngineConfig["mode"];
+  detail: string;
+  pob?: { trees: string[]; ref: string | null };
+  hint?: string;
+}
+
+export async function engineStatus(env: Env = process.env, fetchImpl: typeof fetch = fetch): Promise<EngineStatus> {
+  const cfg = resolveEngine(env);
+  if (cfg.mode === "none") return { available: false, mode: "none", detail: cfg.reason, hint: new NoEngineError(cfg.reason).message };
+  if (cfg.mode === "http") {
+    try {
+      const v = (await (await fetchImpl(`${cfg.url}/version`, { signal: AbortSignal.timeout(5000) })).json()) as { ref?: string | null; trees?: string[] };
+      return { available: true, mode: "http", detail: cfg.url, pob: { trees: v.trees ?? [], ref: v.ref ?? null } };
+    } catch {
+      return { available: true, mode: "http", detail: `${cfg.url} (version endpoint not reachable)` };
+    }
+  }
+  const gv = (() => { try { return readFileSync(join(cfg.src, "GameVersions.lua"), "utf8"); } catch { return ""; } })();
+  const list = /treeVersionList\s*=\s*\{([^}]*)\}/.exec(gv);
+  const trees = list ? [...list[1]!.matchAll(/"([^"]+)"/g)].map((m) => m[1]!) : [];
+  return {
+    available: true,
+    mode: "local",
+    detail: `${cfg.luajit} + ${cfg.src}`,
+    pob: { trees, ref: null },
+    ...(trees.includes("1_0") ? {} : { hint: "this PoB checkout has no 1_0 passive tree; use v0.25.0 or newer" }),
+  };
 }
 
 /** Percent change from a build's current number; 0 when there is nothing to compare against. */
@@ -136,8 +174,31 @@ function startLocal(cfg: Extract<EngineConfig, { mode: "local" }>): Local {
 /** Stops the LuaJIT process (tests, shutdown). */
 export function shutdownEngine(): void { if (local) stopLocal(local, "shutdown"); }
 
+async function httpOp<T>(url: string, op: string, xml: string, args: object, fetchImpl: typeof fetch): Promise<T> {
+  const res = await fetchImpl(`${url}/op`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ op, xml, args }),
+    signal: AbortSignal.timeout(OP_TIMEOUT_MS),
+  });
+  const text = await res.text();
+  let body: { ok?: boolean; result?: T; error?: string };
+  try {
+    body = JSON.parse(text);
+  } catch {
+    throw new Error(`pob-engine ${res.status}: ${text.slice(0, 200)}`);
+  }
+  if (!body.ok || body.result === undefined) throw new Error(`PoB engine: ${body.error ?? `HTTP ${res.status}`}`);
+  return body.result;
+}
+
 /** Runs one engine op against a build's XML. Throws NoEngineError when no engine is configured. */
-export async function runOp<T>(op: string, xml: string, args: object = {}, opts: { env?: Env; assumeQuestRewards?: boolean } = {}): Promise<T> {
+export async function runOp<T>(
+  op: string,
+  xml: string,
+  args: object = {},
+  opts: { env?: Env; assumeQuestRewards?: boolean; fetchImpl?: typeof fetch } = {},
+): Promise<T> {
   if (opts.assumeQuestRewards !== false) xml = withCampaignQuestRewards(xml);
   try {
     return await runOnce<T>(op, xml, args, opts);
@@ -148,9 +209,10 @@ export async function runOp<T>(op: string, xml: string, args: object = {}, opts:
   }
 }
 
-async function runOnce<T>(op: string, xml: string, args: object, opts: { env?: Env }): Promise<T> {
+async function runOnce<T>(op: string, xml: string, args: object, opts: { env?: Env; fetchImpl?: typeof fetch }): Promise<T> {
   const cfg = resolveEngine(opts.env);
   if (cfg.mode === "none") throw new NoEngineError(cfg.reason);
+  if (cfg.mode === "http") return httpOp<T>(cfg.url, op, xml, args, opts.fetchImpl ?? fetch);
   if (!local || local.cfg.src !== cfg.src || local.cfg.luajit !== cfg.luajit) {
     if (local) stopLocal(local, "engine reconfigured");
     local = startLocal(cfg);

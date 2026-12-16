@@ -38,7 +38,8 @@ const updated = [];
 
 function checkOrWrite(relPath, transform) {
   const fullPath = resolve(ROOT, relPath);
-  const before = readFileSync(fullPath, "utf8");
+  const raw = readFileSync(fullPath, "utf8");
+  const before = raw.replace(/\r\n/g, "\n");
   const after = transform(before);
   if (before !== after) {
     if (checkOnly) {

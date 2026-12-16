@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { adviseMidCraft } from "../crafting/midcraft.js";
+import { guardMidCraft, guardPlan, runCraftValidate } from "../crafting/guard.js";
 import { computeCraftPlan } from "../crafting/mdp.js";
 import { computeCraftOdds } from "../crafting/odds.js";
 import { parsePoe2Item } from "../crafting/parser.js";
@@ -11,7 +12,8 @@ import { WAYSTONE_BUILD_PRESETS, WAYSTONE_MODS } from "../data/waystone-mods.js"
 import { scanCurrencyArbitrage, type CurrencyPairQuote } from "../economy/arbitrage.js";
 import { planBulkCraft, type BulkCraftParams } from "../economy/bulkCraft.js";
 import { planCommanderDispatch } from "../economy/commanders.js";
-import { pricePoe2Item, type LeaguePricingStage } from "../economy/pricing.js";
+import { priceItemWithComps } from "../economy/compPricing.js";
+import { type LeaguePricingStage } from "../economy/pricing.js";
 import { computeBossEv, rankFarmingStrategies } from "../economy/strategies.js";
 import { checkPoe2Copy, POE2_GLOSSARY_RULES } from "../knowledge/glossary.js";
 import { explainMechanic, searchKnowledge } from "../knowledge/search.js";
@@ -26,12 +28,13 @@ import {
   removeCustomCreator,
 } from "../meta/creators.js";
 import {
-  fetchPobImportCode,
   fetchPoe2ScoutPrices,
   fetchPoeNinjaMeta,
   fetchRedditPoe2Signals,
   scanTranscriptDir,
 } from "../meta/fetchers.js";
+import { importBuild } from "../character/import.js";
+import { computeCharacter, runWhatIf } from "../character/whatif.js";
 import { planAmuletAnoint, type AnointPlanParams } from "../pob/anoint.js";
 import { auditPobBuild, comparePobBuilds } from "../pob/audit.js";
 import {
@@ -75,7 +78,7 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.26"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.27"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -100,6 +103,10 @@ export interface ExileMcpServerOptions {
   patch?: string;
   /** Default PoE2 league for Trade2 and live price/meta lookups. */
   defaultLeague?: string;
+  /** Test/embedding hook: fetch used for live Trade2 comp pricing (defaults to global fetch). */
+  tradeFetchImpl?: typeof fetch;
+  /** Live Trade2 comps in poe2_price_item (default true unless EXILE_MCP_LIVE_COMPS=0). */
+  liveComps?: boolean;
 }
 
 export const EXILE_MCP_TOOLS = [
@@ -235,9 +242,40 @@ export const EXILE_MCP_TOOLS = [
     },
   },
   {
+    name: "poe2_craft_validate",
+    description: "Validate an ordered crafting sequence against the item's state before recommending it: item-level caps, rarity, slot class, open prefix/suffix slots, omen side, and removal risk to keeper mods. Returns a simulated item per step, blocked steps with the exact rule text, per-step risks, and a valid / invalid / unverified-rules-used verdict. Never suggest a step this tool blocks.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        item_text: { type: "string", description: "Pasted Ctrl+C / Ctrl+Alt+C item (Ctrl+Alt+C gives exact affix sides)" },
+        item: { type: "object", description: "Structured item instead of text: { itemClass, ilvl, rarity, mods: [{ text, side, fractured?, keep? }] }" },
+        steps: { type: "array", items: { anyOf: [{ type: "string" }, { type: "object" }] }, description: "Ordered steps, e.g. 'Perfect Essence of Haste + Omen of Dextral Crystallisation' or { action, omens?, target? }" },
+        keep: { type: "array", items: { type: "string" }, description: "Mod texts to protect; removal risk to these is reported" },
+      },
+      required: ["steps"],
+    },
+  },
+  {
     name: "poe2_pob_audit",
-    description: "Audit a PoB2 code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path: surfaces damage breakdown (hit vs bleed/DoT), max hits, active gear & empty slots, socketed jewels, passive tree summary, config inflation flags with transparent heuristic estimates, and prioritized bottlenecks.",
-    inputSchema: { type: "object", properties: { code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path" } }, required: ["code_or_xml"] },
+    description: "Audit a PoB2 code, XML, pobb.in/pob.codes/poe.ninja-pob link, local .pob/.xml file path, or poe.ninja character JSON (poe.ninja character page URLs are Cloudflare-protected: pass the Export-to-PoB code or the JSON instead): surfaces damage breakdown (hit vs bleed/DoT), max hits, active gear & empty slots, socketed jewels, passive tree summary, config inflation flags with transparent heuristic estimates, and prioritized bottlenecks.",
+    inputSchema: { type: "object", properties: { code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja-pob URL, local .pob/.xml file path, or poe.ninja character JSON" } }, required: ["code_or_xml"] },
+  },
+  {
+    name: "poe2_whatif",
+    description: "Real Path of Building calculation for \"what if\" changes, so numbers are never guessed. Takes any build input (PoB code/XML, pobb.in/pob.codes/poe.ninja-pob/maxroll link, local file path, or raw poe.ninja character JSON for reading only; poe.ninja character pages need the Export-to-PoB code) plus changes: equip an item (pasted item text or a Trade2 item), allocate/unallocate passives by name or id, add/remove/swap supports or change gem level/quality, socket a jewel, set config flags. Returns before/after/delta for DPS (main skill and every other skill), life, ES, evasion, resists, attributes vs requirements and max hits, with warnings. With no changes, returns the canonical character plus PoB-computed stats. Needs a calc engine (POB_ENGINE_URL, or EXILE_MCP_POB_SRC + LUAJIT); without one it says \"no calc engine configured\" and returns no numbers.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes link, or local file path" },
+        code_or_url: { type: "string", description: "Alias for code_or_xml" },
+        changes: {
+          type: "array",
+          description: "Changes applied together. Each has a `type`: equip_item {slot, item_text|trade_item}, allocate {nodes}, unallocate {nodes}, gem {action: add|remove|swap|set, group?, gem, with?, level?, quality?, enabled?}, socket_jewel {node_id, item_text|trade_item}, config {key, value}",
+          items: { type: "object", properties: { type: { type: "string", enum: ["equip_item", "allocate", "unallocate", "gem", "socket_jewel", "config"] } }, required: ["type"] },
+        },
+      },
+      required: ["code_or_xml"],
+    },
   },
   {
     name: "poe2_pob_tree",
@@ -502,7 +540,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_trade_search",
     description:
-      "Execute a live PoE2 Trade2 search against pathofexile.com/api/trade2 (reusing verified Trade2 stat resolution, unauthenticated weighted-sum local re-ranking fallback, polite rate-limit pacing, and a 60s TTL cache) and return live priced item listings plus trade_url and live_url. A stat filter that cannot be resolved fails the search with an error (never a search without that filter); reword it to its Trade2 text or pass its raw Trade2 stat ID.",
+      "Execute a live PoE2 Trade2 search against pathofexile.com/api/trade2 (reusing verified Trade2 stat resolution, unauthenticated weighted-sum local re-ranking fallback, polite rate-limit pacing, and a 60s TTL cache) and return live priced item listings plus trade_url and live_url. Each listing includes direct_url, a Trade2 search restricted to that listing's seller, base and key stats. A stat filter that cannot be resolved fails the search with an error (never a search without that filter); reword it to its Trade2 text or pass its raw Trade2 stat ID.",
     inputSchema: {
       type: "object",
       properties: {
@@ -739,7 +777,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_trade_upgrade_search",
     description:
-      "Constraint-aware gear upgrade finder: from character resists, attributes, spirit, level and current item, computes the minimum resists/attributes/spirit a replacement must carry, builds the exact Trade2 query (req level, Strength requirement, charm slots, excluded flat elements, budget), simulates Ice Shot style DPS change, keeps candidates on the same defence type as the current item (Armour, Evasion, Energy Shield or a mix), drops bases whose attribute requirements the character cannot meet, rejects any listing that breaks a hard constraint, and returns the top results with direct one-item Trade2 links. Set preferences.dry_run for the query and constraints only.",
+      "Constraint-aware gear upgrade finder: from character resists, attributes, spirit, level and current item, computes the minimum resists/attributes/spirit a replacement must carry, builds the exact Trade2 query (req level, Strength requirement, charm slots, excluded flat elements, budget), simulates Ice Shot style DPS change, keeps candidates on the same defence type as the current item (Armour, Evasion, Energy Shield or a mix), drops bases whose attribute requirements the character cannot meet, respects passive-tree context passed in character.notables (e.g. Subterfuge Mask forces Energy Shield helmets), rejects any listing that breaks a hard constraint, and returns the top results with direct one-item Trade2 links. Set preferences.dry_run for the query and constraints only.",
     inputSchema: {
       type: "object",
       properties: {
@@ -749,7 +787,7 @@ export const EXILE_MCP_TOOLS = [
         character: {
           type: "object",
           description:
-            "level (default 85), resists {fire,cold,lightning,chaos}, poe_ninja_source (adds +15% elemental resist), attributes/min_attributes {str,dex,int}, spirit {total,used}, defence_profile (evasion|evasion_es|es|armour|any), baseline_dps, skill, damage_profile {base_phys,base_cold,base_light,base_fire,extra_cold_pct,extra_ele_pct,inc_generic_pct,inc_cold_pct,cold_pen_mult,inc_as_pct}",
+            "level (default 85), resists {fire,cold,lightning,chaos}, poe_ninja_source (adds +15% elemental resist), attributes/min_attributes {str,dex,int}, spirit {total,used}, defence_profile (evasion|evasion_es|es|armour|any), notables (allocated passive notable names such as 'Subterfuge Mask', which forces Energy Shield helmet candidates), baseline_dps, skill, damage_profile {base_phys,base_cold,base_light,base_fire,extra_cold_pct,extra_ele_pct,inc_generic_pct,inc_cold_pct,cold_pen_mult,inc_as_pct}",
         },
         current_item: {
           description:
@@ -884,7 +922,7 @@ export const EXILE_MCP_TOOLS = [
   },
   {
     name: "poe2_price_item",
-    description: "Meta-aware zero-comp fundamental PoE2 item pricer: scores mod tiers, mutual synergy, defence ceiling ratios, resistance totals, exceptional bases, and live meta build demand when Trade2 has few or zero comparable listings, plus returns a Trade2 comp search link.",
+    description: "PoE2 item pricer. First runs a live Trade2 comp search from the item's meaningful mods (pseudo resist/attribute totals, relaxed progressively) and returns quartiles of the cheapest comps (outliers removed) with the comp search link, converted with live Currency Exchange rates (pricingMethod \"live_comps\"). Falls back to the meta-aware zero-comp heuristic (tiers, synergy, defence ceilings, resist totals, meta demand) only when comps are insufficient (pricingMethod \"heuristic_fallback\", low confidence).",
     inputSchema: {
       type: "object",
       properties: {
@@ -892,6 +930,8 @@ export const EXILE_MCP_TOOLS = [
         league: { type: "string" },
         league_stage: { type: "string", enum: ["day1_3", "week1_2", "mid_late"] },
         divine_in_exalted: { type: "number" },
+        chaos_per_divine: { type: "number", description: "Override the live chaos-per-divine rate (supply with divine_in_exalted to skip the Currency Exchange lookup)." },
+        live_comps: { type: "boolean", description: "Set false to skip live Trade2 comps and use the heuristic only (default true)." },
         meta_context: {
           type: "object",
           description: "Optional live meta context ({ topAscendancies: [{ name, sharePct }], hotSkills, hotBases }) to scale valuation by build demand.",
@@ -1241,13 +1281,9 @@ function resolveTextOrFileInput(raw: string): string {
   return s;
 }
 
+/** Any build input (PoB code/XML, share link, local file, poe.ninja character JSON) as PoB XML. poe.ninja character URLs throw with instructions. */
 async function resolvePobInput(raw: string): Promise<string> {
-  const s = raw.trim();
-  if (/^https?:\/\//i.test(s)) {
-    const res = await fetchPobImportCode(s);
-    return res.code;
-  }
-  return resolveTextOrFileInput(s);
+  return (await importBuild(raw)).xml;
 }
 
 function parseLeagueMode(mode: unknown): "sc" | "hc" | "ssf" | "hcssf" | undefined {
@@ -1563,16 +1599,20 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               jsonrpc: "2.0",
               id,
               result: textResult(
-                computeCraftPlan({
+                guardPlan(
                   pool,
-                  ilvl: Number(args.ilvl ?? 82),
-                  targets,
-                  buy_exalted: resolveBuyExaltedArg(args),
-                  sims: typeof args.sims === "number" ? args.sims : undefined,
-                  includeEssences: Boolean(args.include_essences),
-                  includeForgemarks: Boolean(args.include_forgemarks),
-                  prices: args.prices && typeof args.prices === "object" ? (args.prices as Record<string, number>) : undefined,
-                }),
+                  Number(args.ilvl ?? 82),
+                  computeCraftPlan({
+                    pool,
+                    ilvl: Number(args.ilvl ?? 82),
+                    targets,
+                    buy_exalted: resolveBuyExaltedArg(args),
+                    sims: typeof args.sims === "number" ? args.sims : undefined,
+                    includeEssences: Boolean(args.include_essences),
+                    includeForgemarks: Boolean(args.include_forgemarks),
+                    prices: args.prices && typeof args.prices === "object" ? (args.prices as Record<string, number>) : undefined,
+                  }),
+                ),
                 patch,
                 { toolName: name, args, elicitationCaps: clientElicitationCaps },
               ),
@@ -1592,20 +1632,31 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               jsonrpc: "2.0",
               id,
               result: textResult(
-                adviseMidCraft({
-                  item_text: itemText,
+                guardMidCraft(
+                  itemText,
                   pool,
-                  targets,
                   keep,
-                  catalyst: typeof args.catalyst === "string" ? args.catalyst : undefined,
-                  quality: typeof args.quality === "number" ? args.quality : undefined,
-                  buy_exalted: resolveBuyExaltedArg(args),
-                  ssf: Boolean(args.ssf),
-                }),
+                  adviseMidCraft({
+                    item_text: itemText,
+                    pool,
+                    targets,
+                    keep,
+                    catalyst: typeof args.catalyst === "string" ? args.catalyst : undefined,
+                    quality: typeof args.quality === "number" ? args.quality : undefined,
+                    buy_exalted: resolveBuyExaltedArg(args),
+                    ssf: Boolean(args.ssf),
+                  }),
+                ),
                 patch,
               ),
             };
           }
+          case "poe2_craft_validate":
+            return {
+              jsonrpc: "2.0",
+              id,
+              result: textResult(runCraftValidate(args), patch),
+            };
           case "poe2_pob_audit": {
             const resolved = await resolvePobInput(String(args.code_or_xml ?? args.code_or_url ?? ""));
             return {
@@ -1617,6 +1668,12 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 elicitationCaps: clientElicitationCaps,
               }),
             };
+          }
+          case "poe2_whatif": {
+            const input = String(args.code_or_xml ?? args.code_or_url ?? "");
+            const changes = Array.isArray(args.changes) ? (args.changes as Parameters<typeof runWhatIf>[1]) : [];
+            const out = changes.length ? await runWhatIf(input, changes) : await computeCharacter(input);
+            return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
           case "poe2_pob_tree": {
             const resolved = await resolvePobInput(String(args.code_or_xml ?? args.code_or_url ?? ""));
@@ -1984,11 +2041,17 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             const stageRaw = typeof args.league_stage === "string" ? args.league_stage : undefined;
             const league_stage: LeaguePricingStage | undefined =
               stageRaw === "day1_3" || stageRaw === "week1_2" || stageRaw === "mid_late" ? stageRaw : undefined;
-            const out = pricePoe2Item({
+            const out = await priceItemWithComps({
               item_text: resolveTextOrFileInput(String(args.item_text ?? "")),
               league: typeof args.league === "string" ? args.league : defaultLeague,
               league_stage,
               divine_in_exalted: typeof args.divine_in_exalted === "number" ? args.divine_in_exalted : undefined,
+              chaos_per_divine: typeof args.chaos_per_divine === "number" ? args.chaos_per_divine : undefined,
+              liveComps: typeof args.live_comps === "boolean" ? args.live_comps : opts.liveComps,
+              trade: {
+                fetchImpl: opts.tradeFetchImpl,
+                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+              },
               meta_context:
                 args.meta_context && typeof args.meta_context === "object"
                   ? (args.meta_context as never)

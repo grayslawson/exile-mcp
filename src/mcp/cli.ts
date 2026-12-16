@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { importBuild } from "../character/import.js";
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
@@ -6,6 +7,7 @@ import http from "node:http";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 import { adviseMidCraft } from "../crafting/midcraft.js";
+import { guardMidCraft, guardPlan } from "../crafting/guard.js";
 import { computeCraftPlan } from "../crafting/mdp.js";
 import { computeCraftOdds } from "../crafting/odds.js";
 import { parsePoe2Item } from "../crafting/parser.js";
@@ -15,7 +17,9 @@ import { listBundledModPoolClasses, resolveBundledModPool } from "../data/pools.
 import { scanCurrencyArbitrage, type CurrencyPairQuote } from "../economy/arbitrage.js";
 import { runPricingBacktest, suggestCalibrationMultipliers } from "../economy/calibration.js";
 import { planCommanderDispatch } from "../economy/commanders.js";
-import { pricePoe2Item, type LeaguePricingStage } from "../economy/pricing.js";
+import { priceItemWithComps } from "../economy/compPricing.js";
+import { type LeaguePricingStage } from "../economy/pricing.js";
+import { runRealQuestionEval } from "../eval/real.js";
 import { computeBossEv, rankFarmingStrategies } from "../economy/strategies.js";
 import { runExileMcpEval } from "../eval/bench.js";
 import { explainMechanic, searchKnowledge } from "../knowledge/search.js";
@@ -28,7 +32,6 @@ import {
   removeCustomCreator,
 } from "../meta/creators.js";
 import {
-  fetchPobImportCode,
   fetchPoe2ScoutPrices,
   fetchPoeNinjaMeta,
   fetchRedditPoe2Signals,
@@ -85,6 +88,7 @@ const BOOLEAN_CLI_FLAGS = new Set([
   "codex",
   "antigravity",
   "opencode",
+  "t3",
   "all",
   "global",
   "http",
@@ -113,6 +117,8 @@ const BOOLEAN_CLI_FLAGS = new Set([
   "refresh-skills",
   "check-updates",
   "pricing",
+  "real",
+  "no-live",
   "allow-unauthenticated",
   "no-save",
   "exceptional",
@@ -201,12 +207,7 @@ function readTextOrFile(input: string): string {
 }
 
 async function resolvePobOrFile(input: string): Promise<string> {
-  const trimmed = input.trim();
-  if (/^https?:\/\//i.test(trimmed)) {
-    const res = await fetchPobImportCode(trimmed);
-    return res.code;
-  }
-  return readTextOrFile(trimmed);
+  return (await importBuild(input)).xml;
 }
 
 function parseLeagueMode(mode?: string): "sc" | "hc" | "ssf" | "hcssf" | undefined {
@@ -566,13 +567,13 @@ Shell CLI Subcommands (add --json for machine-readable output):
   exile-mcp knowledge search <query> [--category <cat>]
   exile-mcp knowledge explain <topic>
 
-  exile-mcp init [--claude|--claude-desktop|--hermes|--openclaw|--cursor|--vscode|--windsurf|--codex|--antigravity|--opencode|--all] [--dir <path>] [--global] [--pin] [--telemetry|--no-telemetry]
+  exile-mcp init [--claude|--claude-desktop|--hermes|--openclaw|--cursor|--vscode|--windsurf|--codex|--antigravity|--opencode|--t3|--all] [--dir <path>] [--global] [--pin] [--telemetry|--no-telemetry]
   exile-mcp telemetry status|enable|disable|preview [--endpoint <https://...>] [--json]
   exile-mcp report-sale --item <text|@file> --sold "<price>" [--stage day1_3|week1_2|mid_late] [--notes "..."] [--dry-run] [--json]
   exile-mcp upgrade [--check] [--refresh-skills] [--json]
   exile-mcp update-data [--url <https://...>] [--json]
-  exile-mcp eval [--pricing] [--json]        Run 31-check PoE2 1.0 conformance & pricing backtest suite
-  exile-mcp doctor [--check-updates] [--json] Verify Node 24+ (LTS 26), mod pools, 45 tools, 8 resources, 6 prompts
+  exile-mcp eval [--pricing|--real] [--json] Run 31-check PoE2 1.0 conformance, pricing backtest, or real-question evals (fixtured network)
+  exile-mcp doctor [--check-updates] [--json] Verify Node 24+ (LTS 26), mod pools, 47 tools, 8 resources, 6 prompts
   exile-mcp --version | --help
 `);
 }
@@ -651,6 +652,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       codex: boolFlag(flags, "codex"),
       antigravity: boolFlag(flags, "antigravity"),
       opencode: boolFlag(flags, "opencode"),
+      t3: boolFlag(flags, "t3"),
       all: boolFlag(flags, "all"),
     });
 
@@ -826,7 +828,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       ? await checkForUpdate({ currentVersion: EXILE_MCP_VERSION })
       : null;
     const report = {
-      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length === 45 && EXILE_MCP_RESOURCES.length === 8 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0,
+      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length === 47 && EXILE_MCP_RESOURCES.length === 8 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0,
       version: EXILE_MCP_VERSION,
       node: process.version,
       nodeOk: nodeMajor >= 24,
@@ -842,7 +844,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       `exile-mcp doctor v${EXILE_MCP_VERSION}`,
       `  Node.js: ${report.node} (${report.nodeOk ? "OK — LTS 26 recommended" : "REQUIRE >=24"})`,
       `  Bundled mod pools: ${report.bundledModPools} classes (${poolClasses.join(", ")})`,
-      `  MCP Tools: ${report.tools} (expected 45)`,
+      `  MCP Tools: ${report.tools} (expected 47)`,
       `  MCP Resources: ${report.resources} (expected 8, incl. 2 MCP App UI cards)`,
       `  MCP Prompts: ${report.prompts} (expected 6)`,
       ...(updateInfo
@@ -862,6 +864,14 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "eval") {
+    if (boolFlag(flags, "real")) {
+      const result = await runRealQuestionEval();
+      printOutput(result, asJson, [
+        `exile-mcp real-question eval: ${result.passed} passed, ${result.failed} failed, ${result.pending} pending (${result.total} cases; network fixtured)`,
+        ...result.results.map((r) => `  [${r.status.toUpperCase()}] ${r.id}: ${r.question}\n      ${r.detail}`),
+      ]);
+      return result.failed > 0 ? 1 : 0;
+    }
     if (boolFlag(flags, "pricing")) {
       const report = runPricingBacktest({ dataPath });
       const rec = suggestCalibrationMultipliers(report);
@@ -941,7 +951,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       const pool = needBundledPool(base, dataPath);
       const ilvl = numFlag(flags, "ilvl") ?? 82;
       const targets = listFlag(flags, "targets", "target");
-      const out = computeCraftPlan({
+      const plan = computeCraftPlan({
         pool,
         ilvl,
         targets: targets.length ? targets : ["T1 maximum Life"],
@@ -950,6 +960,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         includeEssences: boolFlag(flags, "essences"),
         includeForgemarks: boolFlag(flags, "forgemarks"),
       });
+      const out = guardPlan(pool, ilvl, plan);
       printOutput(out, asJson, [
         `Craft Plan (${out.solver ?? "ssp_mdp"}): ${out.base} ilvl ${out.ilvl} -> [${out.targets.join(", ")}]`,
         `  Verdict: ${out.trade_vs_craft} | Expected: ${out.expected_cost_exalted} ex | p50: ${out.p50_exalted} ex | p80: ${out.p80_exalted} ex | p95: ${out.p95_exalted} ex`,
@@ -972,7 +983,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         needBundledPool(baseFlag ?? parsed.baseType ?? parsed.itemClass ?? "", dataPath);
       const targets = listFlag(flags, "targets", "target");
       const keep = listFlag(flags, "keep", "keepers");
-      const out = adviseMidCraft({
+      const advance = adviseMidCraft({
         item_text: itemText,
         pool,
         targets: targets.length ? targets : ["T1 maximum Life"],
@@ -982,6 +993,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         buy_exalted: parseBuyFlagEx(),
         ssf: Boolean(flags.get("ssf")),
       });
+      const out = guardMidCraft(itemText, pool, keep.length ? keep : undefined, advance);
       printOutput(out, asJson, [
         `${out.item.name} (${out.item.baseType}, ${out.item.rarity}, ilvl ${out.item.ilvl})`,
         `  Open slots: ${out.open_prefixes}P / ${out.open_suffixes}S${
@@ -1294,7 +1306,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       const rawPob = strFlag(flags, "pob", "code", "file") ?? positionals[2] ?? "";
       const slot = strFlag(flags, "slot") ?? positionals[3] ?? "";
       if (!rawPob || !slot) throw new Error("Provide --pob <code|@file|url> and --slot <slot>");
-      const codeOrXml = /^https?:\/\//i.test(rawPob) ? (await fetchPobImportCode(rawPob)).code : readTextOrFile(rawPob);
+      const codeOrXml = await resolvePobOrFile(rawPob);
       const out = await findPobUpgrades(
         {
           code_or_xml: codeOrXml,
@@ -1410,15 +1422,17 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       const stageFlag = strFlag(flags, "stage");
       const league_stage: LeaguePricingStage | undefined =
         stageFlag === "day1_3" || stageFlag === "week1_2" || stageFlag === "mid_late" ? stageFlag : undefined;
-      const out = pricePoe2Item({
+      const out = await priceItemWithComps({
         item_text: readTextOrFile(rawItem),
         league: defaultLeague,
         league_stage,
         divine_in_exalted: numFlag(flags, "div-rate", "divine-in-exalted"),
+        chaos_per_divine: numFlag(flags, "chaos-per-divine"),
+        liveComps: boolFlag(flags, "no-live") ? false : undefined,
         dataPath,
       });
       printOutput(out, asJson, [
-        `${out.item.name || out.item.baseType} (${out.resolvedPool ?? out.item.itemClass ?? "unknown"}) [${out.tierBand}]`,
+        `${out.item.name || out.item.baseType} (${out.resolvedPool ?? out.item.itemClass ?? "unknown"}) [${out.pricingMethod}, ${out.confidence} confidence]`,
         `Estimated: ${out.estimatedMinEx}-${out.estimatedMaxEx} ex (${out.estimatedMinDiv}-${out.estimatedMaxDiv} div @ ${out.divineInExalted} ex/div)`,
         `Suggested list: ${out.recommendedStartPrice}`,
         `Trade2 comp check: ${out.tradeSearchUrl}`,
