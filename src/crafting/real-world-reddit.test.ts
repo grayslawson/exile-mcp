@@ -147,7 +147,7 @@ Breach Ring
 Item Level: 82
 --------
 { Prefix Modifier "Vigorous" (Tier: 1) — Life }
-+118 to maximum Life
++128 to maximum Life
 { Suffix Modifier "of the Tempest" (Tier: 1) — Elemental, Lightning, Resistance }
 +42% to Lightning Resistance
 { Suffix Modifier "of the Walrus" (Tier: 2) — Elemental, Cold, Resistance }
@@ -155,11 +155,11 @@ Item Level: 82
 `;
     const parsed = parsePoe2Item(raw);
     expect(parsed.explicits).toEqual([
-      "+118 to maximum Life",
+      "+128 to maximum Life",
       "+42% to Lightning Resistance",
       "+33% to Cold Resistance",
     ]);
-    expect(parsed.affixHints?.["+118 to maximum Life"]).toEqual({ side: "prefix", tier: 1 });
+    expect(parsed.affixHints?.["+128 to maximum Life"]).toEqual({ side: "prefix", tier: 1 });
     expect(parsed.affixHints?.["+42% to Lightning Resistance"]).toEqual({ side: "suffix", tier: 1 });
 
     const pool = resolveBundledModPool("Breach Ring")!;

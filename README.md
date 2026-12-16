@@ -83,6 +83,7 @@ npx -y exile-mcp@latest doctor && npx -y exile-mcp@latest eval && npx -y exile-m
 - **Zero-touch MCP upgrades:** `exile-mcp init` configures clients with `npx -y exile-mcp@latest` by default so every restart picks up new releases automatically (pass `--pin` to lock an exact version).
 - **CLI & skill refresh:** run `exile-mcp upgrade --check` or `exile-mcp upgrade --refresh-skills` (and `exile-mcp doctor --check-updates`).
 - **1-second PoE2 patch-day mod-pool hotfix:** run `exile-mcp update-data` to download, invariant-validate, and atomically install the latest `mod-pools-1.0.json.gz` into `~/.exile-mcp/data/` without reinstalling the package.
+- **Bundled data sources (PoE2 1.0):** mod pools and weights come from Craft of Exile 1.0.0.1 (`npm run extract:modpools`; weights are community estimates); bases, runes, passive tree, skills, emotions and quests come from Path of Building (PoE2) 0.26.0 (`npm run extract:gamedata`, `npm run extract:tree`). Each pack records its `sourceVersion` and `fetchedAt`.
 - **Containers, Nix & Kubernetes:** `docker pull ghcr.io/grayslawson/exile-mcp:alpha` (or `:latest` for stable releases), `nix flake update exile-mcp`, `helm upgrade exile-mcp oci://ghcr.io/grayslawson/charts/exile-mcp --devel`, or Flux `HelmRelease` semver auto-reconciliation.
 
 <details>

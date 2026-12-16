@@ -318,7 +318,6 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       existingLines: allAffixLines,
       quality: effectiveQualityForNotes,
       matchedTiers: analyzed.map((a) => a.tier).filter((t): t is ModTierSpec => t !== null),
-      poolTiersCount: input.pool.tiers.length,
     }),
   );
 

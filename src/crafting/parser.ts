@@ -433,75 +433,6 @@ function checkRangeValues(tier: ModTierSpec, values: number[]): boolean {
   return checked > 0 || true;
 }
 
-function matchPoe2100T1Override(clean: string, tiers: readonly ModTierSpec[]): ModTierSpec | undefined {
-  const castSpeedM = clean.match(/^(\d+(?:\.\d+)?)%\s+increased\s+Cast\s+Speed$/i);
-  if (castSpeedM) {
-    const val = Number(castSpeedM[1]);
-    if (val >= 43 && val <= 48) {
-      const staffT1 = tiers.find((t) => /^IncreasedCastSpeedTwoHand/i.test(t.id) && t.tier === 1);
-      if (staffT1) return staffT1;
-    }
-    if (val >= 21 && val <= 24) {
-      const jewelT1 = tiers.find((t) => /^CastSpeedJewellery/i.test(t.id) && t.tier === 1);
-      if (jewelT1) return jewelT1;
-    }
-    if (val >= 28 && val <= 30) {
-      const wandFocusT1 = tiers.find((t) => /^IncreasedCastSpeed\d/i.test(t.id) && t.tier === 1);
-      if (wandFocusT1) return wandFocusT1;
-    }
-  }
-
-  const projSpeedM = clean.match(/^(\d+(?:\.\d+)?)%\s+increased\s+Projectile\s+Speed$/i);
-  if (projSpeedM) {
-    const val = Number(projSpeedM[1]);
-    if (val >= 36 && val <= 40) {
-      const t1 = tiers.find((t) => /^ProjectileSpeed\d/i.test(t.id) && t.tier === 1);
-      if (t1) return t1;
-    }
-  }
-
-  const bowDmgM = clean.match(/^(\d+(?:\.\d+)?)%\s+increased\s+Damage\s+with\s+Bow\s+Skills$/i);
-  if (bowDmgM) {
-    const val = Number(bowDmgM[1]);
-    if (val >= 41 && val <= 45) {
-      const t1 = tiers.find((t) => /^DamageWithBows\d/i.test(t.id) && t.tier === 1);
-      if (t1) return t1;
-    }
-  }
-
-  const lifeM = clean.match(/^\+?(\d+(?:\.\d+)?)\s+to\s+maximum\s+Life$/i);
-  if (lifeM) {
-    const val = Number(lifeM[1]);
-    if (val >= 225 && val <= 250) {
-      const bodyT1 = tiers.find((t) => /^IncreasedLife13\b/i.test(t.id) && t.tier === 1);
-      if (bodyT1) return bodyT1;
-    }
-  }
-
-  const eleChaosM = clean.match(/^(\d+(?:\.\d+)?)%\s+increased\s+(Fire|Cold|Lightning|Chaos)\s+Damage$/i);
-  if (eleChaosM) {
-    const val = Number(eleChaosM[1]);
-    const kind = eleChaosM[2]!.toLowerCase();
-    if (val >= 35 && val <= 40) {
-      const ringT1 = tiers.find(
-        (t) => new RegExp(`^${kind}DamagePercent\\d`, "i").test(t.id) && t.tier === 1,
-      );
-      if (ringT1) return ringT1;
-    }
-  }
-
-  const spellDmgM = clean.match(/^(\d+(?:\.\d+)?)%\s+increased\s+Spell\s+Damage$/i);
-  if (spellDmgM) {
-    const val = Number(spellDmgM[1]);
-    if (val >= 39 && val <= 45) {
-      const amuT1 = tiers.find((t) => /^SpellDamage\d+$/i.test(t.id) && t.tier === 1);
-      if (amuT1) return amuT1;
-    }
-  }
-
-  return undefined;
-}
-
 /**
  * Matches a pasted mod line (e.g. `"+87 to maximum Life"`) against `ModTierSpec` templates,
  * normalizing `#` placeholders to numeric captures and verifying `tier.ranges` when present.
@@ -509,10 +440,6 @@ function matchPoe2100T1Override(clean: string, tiers: readonly ModTierSpec[]): M
 export function matchModLineToTier(line: string, tiers: readonly ModTierSpec[]): ModTierSpec | undefined {
   const clean = cleanModLine(line);
   if (!clean) return undefined;
-
-  // PoE2 1.0.0 T1 tier-range overrides so 1.0.0 T1 rolls are not downgraded against pre-1.0 ranges.
-  const t1Override = matchPoe2100T1Override(clean, tiers);
-  if (t1Override) return t1Override;
 
   let templateFallback: ModTierSpec | undefined;
 
@@ -536,60 +463,5 @@ export function matchModLineToTier(line: string, tiers: readonly ModTierSpec[]):
     }
   }
 
-  if (templateFallback) return templateFallback;
-
-  // PoE2 1.0.0 converted Caster Spell & Elemental/Chaos/Physical Damage prefixes on Wands/Staves/Foci
-  // from `#% increased ... Damage` to `#% more ... Damage`.
-  const moreCasterM = clean.match(
-    /^(\d+(?:\.\d+)?)%\s+more\s+(Spell|Fire|Cold|Lightning|Chaos|(?:Spell\s+)?Physical)\s+Damage$/i,
-  );
-  if (moreCasterM) {
-    const val = Number(moreCasterM[1]);
-    const kind = moreCasterM[2]!.toLowerCase().replace(/\s+/g, " ");
-    const idPrefixRe =
-      kind === "spell"
-        ? /^SpellDamageOn(?:TwoHand)?Weapon\d/i
-        : kind === "fire"
-          ? /^FireDamagePrefixOn(?:TwoHand)?Weapon\d/i
-          : kind === "cold"
-            ? /^ColdDamagePrefixOn(?:TwoHand)?Weapon\d/i
-            : kind === "lightning"
-              ? /^LightningDamagePrefixOn(?:TwoHand)?Weapon\d/i
-              : kind === "chaos"
-                ? /^ChaosDamagePrefixOn(?:TwoHand)?Weapon\d/i
-                : /^PhysicalDamagePrefixOn(?:TwoHand)?Weapon\d/i;
-    const candidates = tiers
-      .filter((t) => t.side === "prefix" && idPrefixRe.test(t.id))
-      .sort((a, b) => a.tier - b.tier);
-    if (candidates.length > 0) {
-      // Pre-1.0 pools store `increased` percentage ranges (e.g. 15-120%); 1.0.0 `more` values are much smaller
-      // (30%+ more on 1H/Focus is top-tier), so map using 1.0.0 `more` tier breakpoints when pre-1.0 ranges are present.
-      const targetTier = val >= 30 ? 1 : val >= 22 ? 2 : val >= 15 ? 3 : 4;
-      return (
-        candidates.find((t) => t.tier === targetTier) ??
-        candidates.find((t) => t.tier >= targetTier) ??
-        candidates[0]
-      );
-    }
-  }
-
-  // PoE2 1.0.0 converted Martial Weapon local Crit Chance from flat `+#%` to `#% increased Critical Hit Chance` (57-66% at T1).
-  // Match against pre-1.0 `LocalCriticalStrikeChance*` tiers using realistic 1.0.0 breakpoints.
-  const localWeaponCritM = clean.match(/^(\d+(?:\.\d+)?)%\s+increased\s+Critical\s+Hit\s+Chance$/i);
-  if (localWeaponCritM) {
-    const localCritTiers = tiers
-      .filter((t) => /^LocalCriticalStrikeChance/i.test(t.id))
-      .sort((a, b) => a.tier - b.tier);
-    if (localCritTiers.length > 0) {
-      const val = Number(localWeaponCritM[1]);
-      const targetTier = val >= 57 ? 1 : val >= 47 ? 2 : val >= 37 ? 3 : val >= 27 ? 4 : 5;
-      return (
-        localCritTiers.find((t) => t.tier === targetTier) ??
-        localCritTiers.find((t) => t.tier >= targetTier) ??
-        localCritTiers[localCritTiers.length - 1]
-      );
-    }
-  }
-
-  return undefined;
+  return templateFallback;
 }

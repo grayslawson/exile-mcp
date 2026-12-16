@@ -420,11 +420,11 @@ export const POE2_MECHANICS_1_0: readonly MechanicEntry[] = [
     topic: "Spell Gem Level Prefix Flip, Caps & More Spell Damage (1.0.0)",
     category: "crafting",
     patch: "1.0.0",
-    summary: "In PoE2 1.0.0, all Spell Gem level modifiers on Staves, Wands, and Foci moved from SUFFIXES to PREFIXES with reduced caps (Staves +4 all / +5 specific, Wands +3 all / +4 specific, Foci +1 all), and caster damage prefixes now grant MORE damage instead of increased. Use Prefix omens (Omen of Sinistral Exaltation), NOT Suffix omens (Omen of Dextral Exaltation), when rolling caster gem levels.",
+    summary: "In PoE2 1.0.0, all Spell Gem level modifiers on Staves, Wands, and Foci moved from SUFFIXES to PREFIXES with reduced caps (Staves +4 all / +5 specific, Wands +3 all / +4 specific, Foci +1 all), and Spell Damage prefixes now grant MORE damage instead of increased (element-specific damage prefixes no longer roll). Use Prefix omens (Omen of Sinistral Exaltation), NOT Suffix omens (Omen of Dextral Exaltation), when rolling caster gem levels.",
     rules: [
       "Spell Gem level modifiers on Staves, Wands, and Foci are now PREFIXES instead of SUFFIXES in 1.0.0.",
       "New 1.0.0 Spell Gem level caps: Staves up to +4 to all Spell Gems (was +6) and +5 to specific Spell Gem tags (was +7); Wands up to +3 to all Spell Gems (was +4) and +4 to specific Spell Gem tags (was +5); Foci +1 to all Spell Gems (was up to +2).",
-      "Prefixes on Staves, Wands, and Foci that previously granted increased Spell Damage or increased elemental/type Damage now grant MORE damage of the appropriate type instead (generally lower numeric tiers than the increased mods they replaced).",
+      "Prefixes on Staves, Wands, and Foci that previously granted increased Spell Damage now grant MORE Spell Damage (lower numbers than the increased mods they replaced); the increased elemental/type Damage prefixes no longer roll.",
       "Crafting omen rule: because +Spell Gem levels are now Prefixes, use Omen of Sinistral Exaltation or Omen of Sinistral Crystallisation (Prefix side) — NEVER Omen of Dextral Exaltation (Suffix side) — when targeting caster gem levels in 1.0.0.",
       "New Suffix modifiers were added to Staves, Wands, and Foci alongside adjusted T1 Cast Speed caps (Wands/Foci 28–30%, Staves 43–48%, Jewellery 21–24%).",
     ],
@@ -892,16 +892,16 @@ export const POE2_MECHANICS_1_0: readonly MechanicEntry[] = [
     topic: "1.0.0 Shadow Traps: Trap Tool Weapons, Active Trap Skills & Trap Supports",
     category: "mechanics",
     patch: "1.0.0",
-    summary: "Confirmed PoE2 1.0.0 game data defines 22 two-handed TrapTool weapons (Basket Trap through Masterwork Trap), 10 Trap active skills (including Cluster Trap, Null Trap, Poison Trap, Fire Trap, Freezing Trap, Electrocution Trap, Concussive Trap, Weaver's Trap), Trap Tool weapon affixes (+1–4 Trap Skill Levels, Trap Cooldown Recovery Rate, +1 Trap Limit), and Rearm I/II (20%/30% hazard rearm at 1.10x cost), Multitrap, and Calculated Traps supports.",
+    summary: "Confirmed PoE2 1.0.0 game data defines 22 two-handed TrapTool weapons (Basket Trap through Masterwork Trap), 10 Trap active skills (including Cluster Trap, Null Trap, Poison Trap, Fire Trap, Freezing Trap, Electrocution Trap, Concussive Trap, Weaver's Trap), Trap Tool weapon affixes (+1–5 Trap Skill Levels, Trap Cooldown Recovery Rate, +1–2 Trap Limit), and Rearm I/II (20%/30% hazard rearm at 1.10x cost), Multitrap, and Calculated Traps supports.",
     rules: [
       "TrapTool Weapons (2H): All 22 released 1.0.0 Trap Tool bases (Basket Trap L1 through Masterwork Trap L78) are two-handed ranged weapons (two_hand_weapon, ranged, trap tags) and do not take an off-hand.",
-      "Confirmed 1.0.0 Trap Tool Affixes: Trap Tools roll +1 to +4 to Level of all Trap Skills (suffix), Trap Cooldown Recovery Rate (15–23%+ suffix, ilvl 42+), +1 to Trap Limit (suffix, ilvl 50+), Dexterity/Intelligence, Attack Speed, Crit Chance/Bonus, and 2H flat/percent weapon damage prefixes. Pre-launch Trap Throwing Speed mods were disabled in 1.0.0, and Craft of Exile roll weights for Traps are not published yet.",
+      "Confirmed 1.0.0 Trap Tool Affixes: Trap Tools roll +2 to +5 to Level of all Trap Skills (suffix, +5 at ilvl 81), Trap Cooldown Recovery Rate (15–38% suffix, ilvl 42+), +1 to +2 Trap Limit (suffix, ilvl 50+), Dexterity/Intelligence, Attack Speed, Crit Chance/Bonus, and 2H flat/percent weapon damage prefixes. Pre-launch Trap Throwing Speed mods were disabled in 1.0.0.",
       "1.0.0 Trap Active Skills: Cluster Trap (lvl 13 uncut, Dagger & Trap, Attack/Trigger/Trap/Projectile/Area/Physical/Hazard tags), Null Trap, Poison Trap, Fire Trap, Freezing Trap, Electrocution Trap, Concussive Trap, Shrapnel Trap, Weaver's Trap, and Conduit.",
       "1.0.0 Trap & Hazard Supports: Rearm I (20% chance for Hazards to rearm after triggering, 1.10x cost) and Rearm II (30% chance, 1.10x cost) support Hazard skills including Traps. Multitrap throws an additional Trap per cast for less per-trap damage (spending a Cooldown use per trap). Calculated Traps prevents proximity triggering so Traps can be detonated by Detonators for more damage. Conceal grants Darkness when Stealth skills enter Stealth.",
     ],
     poe1Traps: [
       "Do NOT treat Trap Tools as one-handed weapons or off-hands: all 22 released 1.0.0 TrapTool bases are two-handed weapons.",
-      "Do NOT recommend removed/disabled 'Trap Throwing Speed' mods on 1.0.0 Trap Tools; look for +Level of Trap Skills, Trap Cooldown Recovery Rate, and +1 Trap Limit suffixes instead (noting Trap roll weights remain provisional until Craft of Exile publishes 1.0 weights).",
+      "Do NOT recommend removed/disabled 'Trap Throwing Speed' mods on 1.0.0 Trap Tools; look for +Level of Trap Skills, Trap Cooldown Recovery Rate, and +Trap Limit suffixes instead (Craft of Exile weights are community estimates).",
     ],
     keywords: [
       "trap",

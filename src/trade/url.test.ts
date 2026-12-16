@@ -467,12 +467,12 @@ describe("pricing 1.0.0 rules, synergy buckets, and legacy warnings", () => {
         "--------",
         "Item Level: 82",
         "--------",
-        "35% more Spell Damage",
+        "55% more Spell Damage",
         "+3 to Level of all Spell Skills",
         "29% increased Cast Speed",
       ].join("\n"),
     });
-    const moreSpellMod = wand.modBreakdown.find((m) => /35% more Spell Damage/i.test(m.line));
+    const moreSpellMod = wand.modBreakdown.find((m) => /55% more Spell Damage/i.test(m.line));
     expect(moreSpellMod?.synergyBucket).toBe("caster_damage");
     expect(moreSpellMod?.weightScore).toBeGreaterThan(0.5);
 
@@ -652,7 +652,7 @@ describe("pricing 1.0.0 rules, synergy buckets, and legacy warnings", () => {
         "+35% to Fire Resistance",
       ].join("\n"),
     });
-    expect(targePre10.resolvedPool).toBe("Shields (STR/DEX)");
+    expect(targePre10.resolvedPool).toBe("Targes");
 
     const dir = mkdtempSync(join(tmpdir(), "exile-shield-split-"));
     try {

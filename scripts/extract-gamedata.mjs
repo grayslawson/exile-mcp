@@ -698,6 +698,12 @@ function extractQuests(pobDir) {
   };
 }
 
+function readPobVersion(pobDir) {
+  const manifest = join(pobDir, "manifest.xml");
+  const m = existsSync(manifest) && readFileSync(manifest, "utf8").match(/<Version[^>]*number="([^"]+)"/);
+  return m ? `PoB2 ${m[1]}` : "PoB2 (unknown version)";
+}
+
 function main() {
   const { pobDir, outDir } = parseArgs(process.argv.slice(2));
   if (!existsSync(join(pobDir, "Data"))) {
@@ -705,6 +711,10 @@ function main() {
     process.exit(1);
   }
   mkdirSync(outDir, { recursive: true });
+
+  // Provenance stamped into every pack: which PoB2 release the data came from, and when.
+  const sourceVersion = readPobVersion(pobDir);
+  const fetchedAt = new Date().toISOString().slice(0, 10);
 
   const outputs = [
     ["runes-1.0.json", extractRunes(pobDir)],
@@ -716,7 +726,7 @@ function main() {
 
   for (const [filename, data] of outputs) {
     const outPath = join(outDir, filename);
-    const json = JSON.stringify(data);
+    const json = JSON.stringify({ sourceVersion, fetchedAt, ...data });
     writeFileSync(outPath, json, "utf8");
     console.log(`Wrote ${outPath} (${(json.length / 1024).toFixed(1)} KB)`);
   }

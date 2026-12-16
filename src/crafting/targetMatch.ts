@@ -110,7 +110,7 @@ export function normalizeTargetQuery(raw: string): NormalizedTargetQuery {
     .replace(/\bmax\s+energy\s+shield\b/gi, "maximum energy shield");
 
   // PoE2 1.0.0 converted Martial Weapon local Crit Chance from flat `+#%` to `#% increased Critical Hit Chance`.
-  // Allow "increased Critical Hit Chance" to match pre-1.0 `+#% to Critical Hit Chance` weapon tiers without false-matching
+  // Allow "increased Critical Hit Chance" to match any wording of the weapon crit tiers without false-matching
   // spell/minion/ally/projectile-conditional crit mods.
   if (
     /\b(?:increased|inc)\s+critical\s+hit\s+chance\b/i.test(q) &&
@@ -167,27 +167,6 @@ export function getTierMaxRollForTokens(tier: ModTierSpec, tokens: string[]): nu
   return Math.max(...targetRanges.map((r) => r.max ?? r.min ?? 0));
 }
 
-function matchesCasterMorePrefixKind(tier: ModTierSpec, kind: string): boolean {
-  if (tier.side !== "prefix") return false;
-  switch (kind) {
-    case "spell":
-      return /^SpellDamageOn(?:TwoHand)?Weapon\d/i.test(tier.id) || tier.group === "721";
-    case "fire":
-      return /^FireDamagePrefixOn(?:TwoHand)?Weapon\d/i.test(tier.id) || tier.group === "762";
-    case "cold":
-      return /^ColdDamagePrefixOn(?:TwoHand)?Weapon\d/i.test(tier.id) || tier.group === "763";
-    case "lightning":
-      return /^LightningDamagePrefixOn(?:TwoHand)?Weapon\d/i.test(tier.id) || tier.group === "764";
-    case "chaos":
-      return /^ChaosDamagePrefixOn(?:TwoHand)?Weapon\d/i.test(tier.id) || tier.group === "723";
-    case "physical":
-    case "spell physical":
-      return /^PhysicalDamagePrefixOn(?:TwoHand)?Weapon\d/i.test(tier.id) || tier.group === "760";
-    default:
-      return false;
-  }
-}
-
 export function matchesTargetMod(tier: ModTierSpec, target: string, options?: MatchTargetOptions): boolean {
   const qRaw = target.trim().toLowerCase();
   if (!qRaw) return false;
@@ -204,18 +183,8 @@ export function matchesTargetMod(tier: ModTierSpec, target: string, options?: Ma
   if (mustExclude?.some((re) => re.test(textLower))) return false;
 
   const hay = `${tier.text} ${tier.name} ${(tier.tags ?? []).join(" ")}`.toLowerCase();
-  let tokens = getQueryTokens(query);
-  let textMatches = !tokens.length ? hay.includes(query) : tokens.every((tok) => hasWordToken(hay, tok));
-
-  // PoE2 1.0.0 converted Wand/Staff/Focus Spell & Elemental/Chaos/Physical Damage prefixes from `increased` to `more`.
-  const moreCasterM = !textMatches
-    ? query.match(/\bmore\s+(spell|fire|cold|lightning|chaos|(?:spell\s+)?physical)\s+damage\b/i)
-    : null;
-  if (moreCasterM && matchesCasterMorePrefixKind(tier, moreCasterM[1]!.toLowerCase().replace(/\s+/g, " "))) {
-    const pre10Query = query.replace(/\bmore\b/gi, "increased");
-    tokens = getQueryTokens(pre10Query);
-    textMatches = !tokens.length ? hay.includes(pre10Query) : tokens.every((tok) => hasWordToken(hay, tok));
-  }
+  const tokens = getQueryTokens(query);
+  const textMatches = !tokens.length ? hay.includes(query) : tokens.every((tok) => hasWordToken(hay, tok));
 
   if (!textMatches) return false;
 

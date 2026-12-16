@@ -21,6 +21,8 @@ interface IndexedPack {
 
 const packCache = new Map<string, IndexedPack>();
 
+const BUNDLED_PACK_PATH = fileURLToPath(new URL("../../data/mod-pools-1.0.json.gz", import.meta.url));
+
 /** Returns the user-level ExileMcp data directory (`~/.exile-mcp/data`) used by `exile-mcp update-data`. */
 export function getUserDataDir(): string {
   return join(homedir(), ".exile-mcp", "data");
@@ -37,7 +39,7 @@ function resolveDataFile(dataPath?: string): string {
     dataPath?.trim(),
     process.env.EXILE_MCP_DATA_PATH?.trim(),
     existsSync(userPack) ? userPack : undefined,
-    fileURLToPath(new URL("../../data/mod-pools-1.0.json.gz", import.meta.url)),
+    BUNDLED_PACK_PATH,
     resolve(process.cwd(), "data/mod-pools-1.0.json.gz"),
     resolve(process.cwd(), "packages/exile-mcp/data/mod-pools-1.0.json.gz"),
   ].filter((p): p is string => Boolean(p));
@@ -50,199 +52,10 @@ function resolveDataFile(dataPath?: string): string {
   );
 }
 
-const JEWEL_CLASS_RE = /^(?:Emerald|Sapphire|Ruby|Diamond|Time-Lost\s+(?:Emerald|Sapphire|Ruby|Diamond))$/i;
-
-const REMOVED_JEWEL_MOD_ID_RE =
-  /^(?:Jewel(?:Radius)?(?:(?:Attack|Spell|Minion)?CriticalChance|CriticalStrikeChance.*|(?:Bow|Crossbow|Quarterstaff)Speed|SpearAttackSpeed|(?:Attack|Spell|Spear)CriticalDamage|BleedingChance|BlindonHit|DazeBuildup|IncisionChance|PoisonChance)|AbyssModJewelPrefix(?:Bleed|Poison)ChanceAndMagnitude)$/i;
-
-function isSpellGemLevelTier(t: ModPoolSpec["tiers"][number]): boolean {
-  return (
-    /^Global(?:Chaos|Physical|Fire|Cold|Lightning)?SpellGemsLevel/i.test(t.id) ||
-    /\+#\s+to\s+Level\s+of\s+all(?:\s+\w+)?\s+Spell\s+Skills/i.test(t.text)
-  );
-}
-
-function getTierSortRoll(t: ModPoolSpec["tiers"][number]): number {
-  if (!t.ranges?.length) return -t.tier;
-  return Math.max(...t.ranges.map((r) => r.max ?? r.min ?? 0));
-}
-
-/**
- * Confirmed PoE2 1.0.0 released equipment bases added in the 1.0 game-data export that may be
- * absent from a pre-1.0 Craft of Exile mod-pool bundle.
- */
-const BASE_1_0_GAME_DATA_MAPPINGS: Readonly<Record<string, string>> = {
-  // Shadow Traps (22 TrapTool bases)
-  "Basket Trap": "Traps",
-  "Clay Trap": "Traps",
-  "Clamping Trap": "Traps",
-  "Urn Trap": "Traps",
-  "Brazier Trap": "Traps",
-  "Bladed Trap": "Traps",
-  "Spike Trap": "Traps",
-  "Conduit Trap": "Traps",
-  "Snare Trap": "Traps",
-  "Lead Trap": "Traps",
-  "Medallion Trap": "Traps",
-  "Clockwork Trap": "Traps",
-  "Refined Trap": "Traps",
-  "Jaw Trap": "Traps",
-  "Amphora Trap": "Traps",
-  "Arsonist's Trap": "Traps",
-  "Lethal Trap": "Traps",
-  "Voltaic Trap": "Traps",
-  "Hook Trap": "Traps",
-  "Heavy Trap": "Traps",
-  "Mechanised Trap": "Traps",
-  "Masterwork Trap": "Traps",
-  // Shadow Daggers
-  "Ethereal Blade": "Daggers",
-  "Hexed Blade": "Daggers",
-  // Duelist One Hand Swords
-  "Slaughter Blade": "One Hand Swords",
-  Kopis: "One Hand Swords",
-  Sabre: "One Hand Swords",
-  Machete: "One Hand Swords",
-  "Temporal Blade": "One Hand Swords",
-  // Duelist Two Hand Swords
-  "Arced Blade": "Two Hand Swords",
-  "Saw Blade": "Two Hand Swords",
-  Montante: "Two Hand Swords",
-  Khanda: "Two Hand Swords",
-  Flamberge: "Two Hand Swords",
-  "Lithe Blade": "Two Hand Swords",
-  "Tyrant Blade": "Two Hand Swords",
-  "Covetous Blade": "Two Hand Swords",
-  "Cursed Blade": "Two Hand Swords",
-  "Primordial Blade": "Two Hand Swords",
-  "Runeforged Arced Blade": "Two Hand Swords",
-  // 1.0 Armour, Weapons, Jewellery & Flask bases
-  "Scholar's Raiment": "Body Armours (INT)",
-  "Runeforged Scholar's Raiment": "Body Armours (INT)",
-  "Runemastered Scholar's Raiment": "Body Armours (INT)",
-  "Overclad Armour": "Body Armours (STR/DEX)",
-  "Runeforged Overclad Armour": "Body Armours (STR/DEX)",
-  "Maji Platemail": "Body Armours (STR/DEX)",
-  "Umbral Garb": "Body Armours (DEX/INT)",
-  "Runeforged Umbral Garb": "Body Armours (DEX/INT)",
-  "Plumed Cap": "Helmets (DEX)",
-  "Runeforged Plumed Cap": "Helmets (DEX)",
-  "Runemastered Plumed Cap": "Helmets (DEX)",
-  "Rotwood Oar": "Staves",
-  "Scarlet Pendant": "Amulets",
-  "Anemic Flask": "Mana Flasks",
-  Warbow: "Bows",
-  "Conscripted Instrument": "Crossbows",
-};
-
-/**
- * Applies PoE2 1.0.0 ("Conquerors of Wraeclast") pre-datamine mod-pool adjustments when loading
- * a pre-1.0 bundle (`sourceVersion` not starting with `"1."`), stepping aside automatically once
- * 1.0.0 datamined data lands.
- */
-export function applyPoe2100PoolOverlay(pack: BundledModPoolPack): BundledModPoolPack {
-  if (!pack.baseClassByName) pack.baseClassByName = {};
-  for (const [baseName, cls] of Object.entries(BASE_1_0_GAME_DATA_MAPPINGS)) {
-    if (!(baseName in pack.baseClassByName)) {
-      pack.baseClassByName[baseName] = cls;
-    }
-  }
-
-  if (String(pack.sourceVersion ?? "").startsWith("1.")) {
-    return pack;
-  }
-
-  for (const [cls, pool] of Object.entries(pack.classes ?? {})) {
-    const isWand = /^wands\b/i.test(cls);
-    const isStaff = /^staves\b/i.test(cls);
-    const isFocus = /^foci\b/i.test(cls);
-    const isQuiver = /^quivers\b/i.test(cls);
-    const isGloves = /^gloves\b/i.test(cls);
-    const isJewel = JEWEL_CLASS_RE.test(cls);
-
-    if (!isWand && !isStaff && !isFocus && !isQuiver && !isGloves && !isJewel) {
-      continue;
-    }
-
-    const affectedSpellGroups = new Set<string>();
-    const nextTiers: ModPoolSpec["tiers"] = [];
-
-    for (const tier of pool.tiers) {
-      // Pre-1.0 top tiers (ilvl 75) absent from 1.0 quiver data on poe2db; the 1.0 Fire/Cold/Lightning tiers
-      // (Blasting/Polar/Discharging at ilvl 65) must stay in the pool.
-      if (isQuiver && /^(?:Cremating|Entombing|Electrocuting)$/i.test(tier.name)) {
-        continue;
-      }
-
-      if (isJewel) {
-        if (
-          REMOVED_JEWEL_MOD_ID_RE.test(tier.id) ||
-          /^\s*#% increased Critical Hit Chance(?:\s+for\s+(?:Attacks|Spells))?\s*$/i.test(
-            tier.ranges?.[0]?.text ?? "",
-          )
-        ) {
-          continue;
-        }
-      }
-
-      if (isGloves) {
-        if (
-          /^CriticalMultiplier\d*$/i.test(tier.id) ||
-          /^AbyssModGloves(?:AmanamuSuffixDazeChance|UlamanSuffixIncisionChance)$/i.test(tier.id)
-        ) {
-          continue;
-        }
-      }
-
-      if (isWand && /^AbyssModWandUlamanPrefixBleedMagnitude$/i.test(tier.id)) {
-        continue;
-      }
-
-      if ((isWand || isStaff || isFocus) && isSpellGemLevelTier(tier)) {
-        const isSpecific =
-          /(?:Chaos|Physical|Fire|Cold|Lightning)SpellGemsLevel/i.test(tier.id) ||
-          /\b(?:Chaos|Physical|Fire|Cold|Lightning)\s+Spell\s+Skills/i.test(tier.text);
-        const cap = isFocus ? 1 : isWand ? (isSpecific ? 4 : 3) : isSpecific ? 5 : 4;
-
-        const ranges = tier.ranges ?? [];
-        const exceedsMin = ranges.some((r) => {
-          const minVal = r.min ?? r.max;
-          return minVal != null && minVal > cap;
-        });
-        if (exceedsMin) {
-          continue;
-        }
-
-        const clampedRanges = ranges.map((r) =>
-          r.max != null && r.max > cap ? { ...r, max: cap } : r,
-        );
-        affectedSpellGroups.add(tier.group);
-        nextTiers.push({
-          ...tier,
-          side: "prefix",
-          ...(tier.ranges ? { ranges: clampedRanges } : {}),
-        });
-        continue;
-      }
-
-      nextTiers.push(tier);
-    }
-
-    if (affectedSpellGroups.size > 0) {
-      for (const group of affectedSpellGroups) {
-        const groupTiers = nextTiers
-          .filter((t) => t.group === group)
-          .sort((a, b) => getTierSortRoll(b) - getTierSortRoll(a) || a.tier - b.tier);
-        groupTiers.forEach((t, idx) => {
-          t.tier = idx + 1;
-        });
-      }
-    }
-
-    pool.tiers = nextTiers;
-  }
-
-  return pack;
+function readPack(filePath: string): BundledModPoolPack {
+  const buf = readFileSync(/*turbopackIgnore: true*/ filePath);
+  const jsonStr = filePath.endsWith(".gz") ? gunzipSync(buf).toString("utf8") : buf.toString("utf8");
+  return JSON.parse(jsonStr) as BundledModPoolPack;
 }
 
 function loadPack(dataPath?: string): IndexedPack {
@@ -250,9 +63,11 @@ function loadPack(dataPath?: string): IndexedPack {
   const cached = packCache.get(filePath);
   if (cached) return cached;
 
-  const buf = readFileSync(/*turbopackIgnore: true*/ filePath);
-  const jsonStr = filePath.endsWith(".gz") ? gunzipSync(buf).toString("utf8") : buf.toString("utf8");
-  const raw = applyPoe2100PoolOverlay(JSON.parse(jsonStr) as BundledModPoolPack);
+  let raw = readPack(filePath);
+  // A pre-1.0 pack left behind by an old `update-data` must not shadow the bundled 1.0 data.
+  if (filePath === join(getUserDataDir(), "mod-pools-1.0.json.gz") && !raw.sourceVersion?.startsWith("1.")) {
+    raw = readPack(BUNDLED_PACK_PATH);
+  }
   const classKeys = Object.keys(raw.classes ?? {}).sort();
   const classByLower = new Map<string, string>();
   for (const cls of classKeys) {
@@ -315,9 +130,37 @@ function detectDefenseVariant(q: string): string | null {
   return `(${parts.join("/")})`;
 }
 
-/** PoE2 1.0.0 base item renames mapped back to pre-1.0 bundled base keys when needed. */
+/** Pre-1.0 base names -> 1.0 names, so old items still resolve (PoB2 0.26.0 Data/RenamedBases_1_0.lua). */
 const RENAMED_BASE_ALIASES: Record<string, string> = {
-  "bladed spear": "sword spear",
+  "armoured vest": "adorned coat",
+  "devout garb": "umbral garb",
+  "mail coat": "belted coat",
+  "plated raiment": "scholar's raiment",
+  "runeforged armoured vest": "runeforged adorned coat",
+  "runeforged devout garb": "runeforged umbral garb",
+  "runeforged mail coat": "runeforged belted coat",
+  "runeforged plated raiment": "runeforged scholar's raiment",
+  "runeforged slayer armour": "runeforged overclad armour",
+  "runeforged torment jacket": "runeforged reckoner jacket",
+  "runemastered armoured vest": "runemastered adorned coat",
+  "runemastered enlightened robe": "runemastered arcane raiment",
+  "runemastered plated raiment": "runemastered scholar's raiment",
+  "slayer armour": "overclad armour",
+  "torment jacket": "reckoner jacket",
+  "runeforged steeltoe boots": "runeforged studded boots",
+  "runemastered steeltoe boots": "runemastered studded boots",
+  "steeltoe boots": "studded boots",
+  "elegant focus": "attuned focus",
+  "magus focus": "oracular focus",
+  "grand mitts": "destroyer mitts",
+  "runeforged grand mitts": "runeforged destroyer mitts",
+  "armoured cap": "plumed cap",
+  "runeforged armoured cap": "runeforged plumed cap",
+  "runemastered armoured cap": "runemastered plumed cap",
+  "pious sceptre": "chronal sceptre",
+  "sword spear": "bladed spear",
+  "spriggan staff": "druidic staff",
+  "wyrm quarterstaff": "aeonic quarterstaff",
 };
 
 /**
@@ -334,6 +177,7 @@ const SHIELD_SPLIT_ALIASES: Record<string, string> = {
   targes: "shields (str/dex)",
   targe: "shields (str/dex)",
   "shields (str/dex)": "targes",
+  "shields (str/dex/int)": "shield (str/dex/int)",
 };
 
 function lookupClassWithShieldAlias(pack: IndexedPack, keyLower: string): ModPoolSpec | null {
@@ -397,7 +241,7 @@ export function resolveBundledModPool(baseOrClass: string, dataPath?: string): M
   // 2. Exact case-insensitive base item name match
   const exactBase = pack.baseByLower.get(rawQ);
   if (exactBase) {
-    return pack.raw.classes[exactBase] ?? (exactBase === "Traps" ? { itemClass: "Traps", maxPrefixes: 3, maxSuffixes: 3, tiers: [] } : null);
+    return pack.raw.classes[exactBase] ?? null;
   }
 
   // 2b. Strip deprecated EA / magic quality prefixes (e.g. "Expert Dualstring Bow", "Superior Breach Ring")
@@ -410,7 +254,7 @@ export function resolveBundledModPool(baseOrClass: string, dataPath?: string): M
     if (cleanPool) return cleanPool;
     const cleanBase = pack.baseByLower.get(cleaned);
     if (cleanBase) {
-      return pack.raw.classes[cleanBase] ?? (cleanBase === "Traps" ? { itemClass: "Traps", maxPrefixes: 3, maxSuffixes: 3, tiers: [] } : null);
+      return pack.raw.classes[cleanBase] ?? null;
     }
   }
 
@@ -491,16 +335,6 @@ export function resolveBundledModPool(baseOrClass: string, dataPath?: string): M
         return pack.raw.classes[cls] ?? null;
       }
     }
-  }
-
-  // 7. Provisional PoE2 1.0.0 Shadow Traps fallback when pre-1.0 pack has no Trap pool yet
-  if (/\btrap(?:s)?\b/i.test(cleaned || rawQ)) {
-    return {
-      itemClass: "Traps",
-      maxPrefixes: 3,
-      maxSuffixes: 3,
-      tiers: [],
-    };
   }
 
   return null;
