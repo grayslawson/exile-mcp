@@ -6,6 +6,7 @@ import http from "node:http";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 import { adviseMidCraft } from "../crafting/midcraft.js";
+import { guardMidCraft, guardPlan } from "../crafting/guard.js";
 import { computeCraftPlan } from "../crafting/mdp.js";
 import { computeCraftOdds } from "../crafting/odds.js";
 import { parsePoe2Item } from "../crafting/parser.js";
@@ -955,7 +956,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       const pool = needBundledPool(base, dataPath);
       const ilvl = numFlag(flags, "ilvl") ?? 82;
       const targets = listFlag(flags, "targets", "target");
-      const out = computeCraftPlan({
+      const plan = computeCraftPlan({
         pool,
         ilvl,
         targets: targets.length ? targets : ["T1 maximum Life"],
@@ -964,6 +965,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         includeEssences: boolFlag(flags, "essences"),
         includeForgemarks: boolFlag(flags, "forgemarks"),
       });
+      const out = guardPlan(pool, ilvl, plan);
       printOutput(out, asJson, [
         `Craft Plan (${out.solver ?? "ssp_mdp"}): ${out.base} ilvl ${out.ilvl} -> [${out.targets.join(", ")}]`,
         `  Verdict: ${out.trade_vs_craft} | Expected: ${out.expected_cost_exalted} ex | p50: ${out.p50_exalted} ex | p80: ${out.p80_exalted} ex | p95: ${out.p95_exalted} ex`,
@@ -986,7 +988,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         needBundledPool(baseFlag ?? parsed.baseType ?? parsed.itemClass ?? "", dataPath);
       const targets = listFlag(flags, "targets", "target");
       const keep = listFlag(flags, "keep", "keepers");
-      const out = adviseMidCraft({
+      const advance = adviseMidCraft({
         item_text: itemText,
         pool,
         targets: targets.length ? targets : ["T1 maximum Life"],
@@ -996,6 +998,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         buy_exalted: parseBuyFlagEx(),
         ssf: Boolean(flags.get("ssf")),
       });
+      const out = guardMidCraft(itemText, pool, keep.length ? keep : undefined, advance);
       printOutput(out, asJson, [
         `${out.item.name} (${out.item.baseType}, ${out.item.rarity}, ilvl ${out.item.ilvl})`,
         `  Open slots: ${out.open_prefixes}P / ${out.open_suffixes}S${
