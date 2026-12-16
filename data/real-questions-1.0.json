@@ -574,9 +574,8 @@
   {
    "id": "helmet-subterfuge-mask",
    "kind": "helmet_upgrade",
-   "status": "pending",
+   "status": "active",
    "question": "Helmet upgrade for a character with the Subterfuge Mask notable (+1 Evasion per 1 helmet item ES), current helmet 448 ES",
-   "pendingReason": "poe2_trade_upgrade_search takes no passive-tree context (it cannot see Subterfuge Mask), so it cannot avoid recommending pure-evasion helmets. Enable once character import + PoB calcs land and the upgrade tool accepts tree/notable context.",
    "input": {
     "slot": "helmet",
     "current_es": 448,

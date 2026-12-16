@@ -266,6 +266,17 @@ npx -y exile-mcp init --opencode
 </details>
 
 <details>
+<summary><strong>11b. T3 Code</strong> — <code>npx -y exile-mcp init --t3</code></summary>
+
+Installs `.agents/skills/` and `.agents/poe2-exile-mcp.md` where T3 Code discovers shared agent skills (use `--t3 --global` for `~/.agents/skills`), plus `.mcp.json`:
+
+```bash
+npx -y exile-mcp init --t3 --global
+```
+
+</details>
+
+<details>
 <summary><strong>12. Docker</strong> — Multi-stage <code>node:26-alpine</code> HTTP + OpenAPI Server</summary>
 
 ```bash
@@ -401,12 +412,12 @@ The Windows PoB install ships no `luajit.exe`, so run `scoop install luajit` or 
 | **PoB2** | `poe2_upgrade_efficiency` | Multi-slot `% DPS/EHP per div` simulator using 1.0 gem scaling & Iron-stripped `clean_q20_dps` |
 | **Regex** | `poe2_regex` | Exact `poe2.re`-compatible Waystone/Vendor/Tablet/Relic/Stash regex (`"!..."` negation, `build_preset`, 0 FP, `<=50`/`<=250` chars) |
 | **Trade2** | `poe2_trade_url` | Deterministic official Trade2 search URL (zero API rate-limit cost) |
-| **Trade2** | `poe2_trade_search` | Live PoE2 Trade2 search + top-10 item fetch with sorting, `clean_q20_dps`, socket parsing & 60s cache |
+| **Trade2** | `poe2_trade_search` | Live PoE2 Trade2 search + top-10 item fetch with sorting, per-listing `direct_url`, `clean_q20_dps`, socket parsing & 60s cache |
 | **Trade2** | `poe2_trade_bases` | Crafting base finder (white/normal default, sweetspot ilvl, Exceptional sockets/quality, fractured mods) |
 | **Trade2** | `poe2_trade_craft_snipe` | Finish-me Rare snipes with open affix guarantees & rules-engine finish hints |
 | **Trade2** | `poe2_trade_craft_fix_snipe` | Unfractured Rare repair snipes ranked by validated Forgemark / Bloodvial / mid-craft fix plans |
 | **Trade2** | `poe2_trade_upgrade` | PoB2-aware slot upgrade search with Subterfuge Mask / CI / Kalandra's Touch detection |
-| **Trade2** | `poe2_trade_upgrade_search` | Constraint-aware upgrade finder: min resists / attributes / spirit / charm slots / Str-requirement guard, Ice Shot DPS simulation, post-swap verification, direct one-item Trade2 links |
+| **Trade2** | `poe2_trade_upgrade_search` | Constraint-aware upgrade finder: min resists / attributes / spirit / charm slots / Str-requirement guard, passive-tree notable context (`character.notables`, e.g. Subterfuge Mask → ES helmet), Ice Shot DPS simulation, post-swap verification, direct one-item Trade2 links |
 | **Trade2** | `poe2_trade_exchange` | Deterministic Currency Exchange bulk trade URL for `want`/`have` pairs |
 | **Economy** | `poe2_price_item` | Live-comp rare pricer: Trade2 comp search from pseudo totals + top mods (relaxed progressively), quartiles of the cheapest comps with outliers removed, live Currency Exchange conversion; falls back to the zero-comp heuristic (`pricingMethod: "heuristic_fallback"`, low confidence) only when comps are insufficient |
 | **Economy** | `poe2_commander_plan` | Conquerors 1.0 Offline NPC Commander Waystone & Tablet ROI planner (dispatch vs manual vs sell) |

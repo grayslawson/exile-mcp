@@ -5,8 +5,10 @@ import { fileURLToPath } from "node:url";
 import { assessBossReadiness } from "../boss/readiness.js";
 import { priceItemWithComps, type CompPriceResult } from "../economy/compPricing.js";
 import { searchKnowledge } from "../knowledge/search.js";
+import { baseSuitabilityReasons } from "../trade/defence.js";
 import { clearExchangeRateCache } from "../trade/exchange.js";
 import { clearTrade2SearchCache, resetTrade2RateLimitState } from "../trade/search.js";
+import { searchUpgrades } from "../trade/upgradeSearch.js";
 
 export interface RealCase {
   id: string;
@@ -123,6 +125,25 @@ export async function runRealQuestionEval(opts: { dataPath?: string } = {}): Pro
         const r = assessBossReadiness({ ...(c.input as { boss: string; character: any }), cacheDir: mkdtempSync(join(tmpdir(), "exile-mcp-real-")) });
         if (c.expect.verdictNot.includes(r.verdict)) bad.push(`verdict=${r.verdict}`);
         detail = `verdict=${r.verdict}`;
+      } else if (c.kind === "helmet_upgrade") {
+        const notables: string[] = Array.isArray(c.input.tree_notables) ? c.input.tree_notables.map(String) : [];
+        const res = await searchUpgrades({
+          slot: "helmet",
+          budget_div: 5,
+          character: { level: 90, notables },
+          current_item: { es: typeof c.input.current_es === "number" ? c.input.current_es : 400 },
+          preferences: { dry_run: true },
+        });
+        const profile = res.defence.applied_profile;
+        const rejectsEvasion = baseSuitabilityReasons("Corsair Cap", profile).length > 0;
+        const acceptsEs = baseSuitabilityReasons("Vermeil Circlet", profile).length === 0;
+        if (c.expect.noPureEvasionHelmets && !(profile === "es" && rejectsEvasion)) {
+          bad.push(`profile=${profile} rejectsEvasion=${rejectsEvasion}`);
+        }
+        if (c.expect.prefersHighEs && !(profile === "es" && acceptsEs)) {
+          bad.push(`ES preference profile=${profile} acceptsES=${acceptsEs}`);
+        }
+        detail = `profile=${profile}, rejectsEvasion=${rejectsEvasion}, acceptsES=${acceptsEs}, from=${res.defence.applied_from}`;
       } else {
         bad.push(`unknown case kind "${c.kind}"`);
       }

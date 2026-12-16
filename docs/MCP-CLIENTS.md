@@ -276,10 +276,18 @@ const plan = await executeExileMcpTool("poe2_craft_plan", {
 npx -y exile-mcp init --antigravity
 ```
 
-**OpenCode** — merges `mcp.exile-mcp` into `opencode.json`:
+**OpenCode** - merges `mcp.exile-mcp` into `opencode.json`:
 
 ```bash
 npx -y exile-mcp init --opencode
+```
+
+**T3 Code** - installs skills and rules into `.agents/skills/` (or `~/.agents/skills/` with `--global`, where T3 Code discovers shared skills) and writes `.mcp.json`:
+
+```bash
+npx -y exile-mcp init --t3
+# Global skills on Windows/macOS/Linux:
+npx -y exile-mcp init --t3 --global
 ```
 
 Need every client config in one workspace? Run `npx -y exile-mcp init --all`.

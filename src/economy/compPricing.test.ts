@@ -153,9 +153,9 @@ describe("real-question evals", () => {
   it("passes every active case and keeps pending cases visible", async () => {
     const r = await runRealQuestionEval();
     expect(r.failed).toBe(0);
-    expect(r.passed).toBe(3);
-    expect(r.pending).toBeGreaterThanOrEqual(3);
-    expect(r.results.find((x) => x.id === "helmet-subterfuge-mask")?.status).toBe("pending");
+    expect(r.passed).toBe(4);
+    expect(r.pending).toBeGreaterThanOrEqual(2);
+    expect(r.results.find((x) => x.id === "helmet-subterfuge-mask")?.status).toBe("pass");
   });
 });
 

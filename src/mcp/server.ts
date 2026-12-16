@@ -522,7 +522,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_trade_search",
     description:
-      "Execute a live PoE2 Trade2 search against pathofexile.com/api/trade2 (reusing verified Trade2 stat resolution, unauthenticated weighted-sum local re-ranking fallback, polite rate-limit pacing, and a 60s TTL cache) and return live priced item listings plus trade_url and live_url. A stat filter that cannot be resolved fails the search with an error (never a search without that filter); reword it to its Trade2 text or pass its raw Trade2 stat ID.",
+      "Execute a live PoE2 Trade2 search against pathofexile.com/api/trade2 (reusing verified Trade2 stat resolution, unauthenticated weighted-sum local re-ranking fallback, polite rate-limit pacing, and a 60s TTL cache) and return live priced item listings plus trade_url and live_url. Each listing includes direct_url, a Trade2 search restricted to that listing's seller, base and key stats. A stat filter that cannot be resolved fails the search with an error (never a search without that filter); reword it to its Trade2 text or pass its raw Trade2 stat ID.",
     inputSchema: {
       type: "object",
       properties: {
@@ -759,7 +759,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_trade_upgrade_search",
     description:
-      "Constraint-aware gear upgrade finder: from character resists, attributes, spirit, level and current item, computes the minimum resists/attributes/spirit a replacement must carry, builds the exact Trade2 query (req level, Strength requirement, charm slots, excluded flat elements, budget), simulates Ice Shot style DPS change, keeps candidates on the same defence type as the current item (Armour, Evasion, Energy Shield or a mix), drops bases whose attribute requirements the character cannot meet, rejects any listing that breaks a hard constraint, and returns the top results with direct one-item Trade2 links. Set preferences.dry_run for the query and constraints only.",
+      "Constraint-aware gear upgrade finder: from character resists, attributes, spirit, level and current item, computes the minimum resists/attributes/spirit a replacement must carry, builds the exact Trade2 query (req level, Strength requirement, charm slots, excluded flat elements, budget), simulates Ice Shot style DPS change, keeps candidates on the same defence type as the current item (Armour, Evasion, Energy Shield or a mix), drops bases whose attribute requirements the character cannot meet, respects passive-tree context passed in character.notables (e.g. Subterfuge Mask forces Energy Shield helmets), rejects any listing that breaks a hard constraint, and returns the top results with direct one-item Trade2 links. Set preferences.dry_run for the query and constraints only.",
     inputSchema: {
       type: "object",
       properties: {
