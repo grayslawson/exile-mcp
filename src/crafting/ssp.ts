@@ -1007,7 +1007,7 @@ export function solveCraftSspMdp(
           actionId: "annul",
           action: "Orb of Annulment",
           costEx: prices.annulEx,
-          hitProb: 0,
+          hitProb: totalJunk / totalMods,
           transitions: toTransitionArray(annulMap),
         });
 
@@ -1025,7 +1025,7 @@ export function solveCraftSspMdp(
             actionId: "annul",
             action: "Omen of Sinistral Annulment + Orb of Annulment",
             costEx: prices.sinistralAnnulEx + prices.annulEx,
-            hitProb: 0,
+            hitProb: junkP / prefixMods,
             transitions: toTransitionArray(sinAnnulMap),
           });
         }
@@ -1044,7 +1044,7 @@ export function solveCraftSspMdp(
             actionId: "annul",
             action: "Omen of Dextral Annulment + Orb of Annulment",
             costEx: prices.dextralAnnulEx + prices.annulEx,
-            hitProb: 0,
+            hitProb: junkS / suffixMods,
             transitions: toTransitionArray(dexAnnulMap),
           });
         }
@@ -1612,6 +1612,7 @@ export function solveCraftSspMdp(
         ? entry.action
         : `${entry.action} for "${targetLabels.join(" + ")}"`;
 
+    const stepHitProb = (isCleanupStep || isSetupStep) && entry.hitProb <= 0 ? bestHit.prob : entry.hitProb;
     principalPath.push({
       step: stepNum,
       state: cur,
@@ -1619,7 +1620,7 @@ export function solveCraftSspMdp(
       action: stepAction,
       targetLabels,
       costEx: entry.costEx,
-      hitProb: entry.hitProb,
+      hitProb: stepHitProb,
       expectedRemainingEx: entry.expectedRemainingEx,
       onHitState,
       onMissState,

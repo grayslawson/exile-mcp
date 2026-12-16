@@ -7,8 +7,8 @@ const SEVIRA_SRC = "https://wikily.gg/path-of-exile-2/quests/the-sovereign-of-si
 
 /**
  * PoE2 1.0 pinnacle / endgame boss entries. GGG has not published its own 1.0 pinnacle list, so
- * facts come from community guides that mirror live game data (see `sources`). No HP or damage
- * numbers are recorded because no reliable source states them.
+ * facts come from community guides and PoE2DB/repoe exports (see `sources`). Use `poe2_boss_readiness`
+ * for character-specific TTK, resistance, and defence checks.
  */
 export const POE2_BOSSES_1_0: readonly MechanicEntry[] = [
   {
@@ -28,7 +28,7 @@ export const POE2_BOSSES_1_0: readonly MechanicEntry[] = [
     ],
     poe1Traps: [
       "Do NOT treat this as a PoE1 Atlas boss; the key is a crafted Origin Core, not a fragment set.",
-      "Do NOT invent HP, damage or heal-percentage numbers; none are published in the sources.",
+      "Do NOT invent phase-heal percentages; PoE2DB gives base life/ES (990% monster life, 10% ES at lv 79), but the phase-2 restore percentage is unpublished.",
     ],
     keywords: ["arbiter of divinity", "origin tower", "precursor reactor", "final boss", "pinnacle boss", "uber pinnacle", "atlas boss"],
     aliases: [

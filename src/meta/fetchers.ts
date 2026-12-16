@@ -8,6 +8,7 @@ import {
   resolveTradeLeague,
 } from "../trade/url.js";
 import type { AscendancyRow } from "./analytics.js";
+import { topBuildToPeer, upsertCachedPeers } from "./peerCache.js";
 
 const DEFAULT_USER_AGENT = "exile-mcp/0.1.0-alpha.16 (+https://github.com/grayslawson/exile-mcp)";
 const FETCH_TIMEOUT_MS = 15_000;
@@ -99,6 +100,8 @@ export async function fetchPoeNinjaMeta(
     max_level?: number;
     include_top_builds?: boolean;
     dataPath?: string;
+    cacheDir?: string;
+    cachePeers?: boolean;
   } = {},
 ): Promise<PoeNinjaMetaResult> {
   const doFetch = opts.fetchImpl ?? fetch;
@@ -339,6 +342,16 @@ export async function fetchPoeNinjaMeta(
     if (liveBuilds.length > 0) {
       topBuilds = liveBuilds;
       buildsSource = "poe.ninja";
+      if (opts.cachePeers !== false) {
+        try {
+          upsertCachedPeers(
+            liveBuilds.map((b) => topBuildToPeer(b, { league, buildsSource: "poe.ninja" })),
+            { cacheDir: opts.cacheDir },
+          );
+        } catch {
+          // peer cache is best-effort
+        }
+      }
     } else {
       const bundled = searchIndexedBuilds({
         ascendancy: opts.ascendancy,

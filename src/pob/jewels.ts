@@ -1,0 +1,787 @@
+import { loadSkillScalingPack10, type SkillScalingEntry10 } from "../data/gamedata.js";
+import { fetchPoe2ScoutPrices, type FetcherOptions } from "../meta/fetchers.js";
+import { buildTrade2SearchUrl, DEFAULT_POE2_LEAGUE } from "../trade/url.js";
+import { pctChange, resolveEngine, runOp } from "./engine.js";
+import {
+  decodePobCodeToXml,
+  parsePobBuild,
+  type ParsedPobBuild,
+  type PobJewelSlot,
+} from "./parser.js";
+import { analyzePobTree, type PobTreeAnalysis } from "./tree.js";
+
+export type JewelDamageFocus =
+  | "cold"
+  | "fire"
+  | "lightning"
+  | "physical"
+  | "chaos"
+  | "dot"
+  | "minion"
+  | "spell"
+  | "attack";
+
+export interface JewelRecommendParams {
+  /** PoB share code, pobb.in/raw XML, or XML string. Optional when ascendancy/skill are provided. */
+  code_or_xml?: string;
+  /** Pre-parsed PoB build (alternative to code_or_xml). */
+  build?: ParsedPobBuild;
+  /** Ascendancy name (e.g. "Deadeye", "Stormweaver", "Blood Mage"). */
+  ascendancy?: string;
+  /** Main skill name (e.g. "Ice Shot", "Lightning Arrow", "Spark"). */
+  skill?: string;
+  /** Explicit damage focus override (e.g. "cold", "fire", "lightning", "physical", "chaos", "dot"). */
+  damage_focus?: "cold" | "fire" | "lightning" | "physical" | "chaos" | "dot";
+  /** Optimization focus: "balanced" (default), "dps", or "ehp". */
+  focus?: "balanced" | "dps" | "ehp";
+  /** Optional budget cap in Divine Orbs. */
+  budget_div?: number;
+  /** PoE2 trade league. */
+  league?: string;
+  /** Exalted-to-Divine ratio used when converting prices. */
+  ex_per_div?: number;
+  /** Optional passive tree jewel socket nodeId to simulate in PoB what-if. */
+  target_node_id?: number;
+  /** Max recommendations to return (default 6, max 15). */
+  limit?: number;
+  /** Run PoB engine what-if calculations when an engine is configured and XML is available (default true). */
+  execute?: boolean;
+  /** Fetch live poe2scout prices when available (default false for offline determinism). */
+  live_prices?: boolean;
+  /** Price overrides in divines keyed by jewel id or lowercase name. */
+  price_overrides?: Record<string, number>;
+  /** Custom data directory path. */
+  dataPath?: string;
+  /** Engine environment override (tests). */
+  env?: Record<string, string | undefined>;
+}
+
+export interface EvaluatedEquippedJewel {
+  node_id: number;
+  socket_name: string;
+  name: string;
+  base: string;
+  rarity: string;
+  ilvl: number;
+  mods: string[];
+  score: number;
+  flags: string[];
+  status: "strong" | "ok" | "weak" | "empty";
+}
+
+export interface JewelRecommendation {
+  id: string;
+  name: string;
+  rarity: "unique" | "rare";
+  base_type: string;
+  limited_to_1: boolean;
+  already_equipped: boolean;
+  fit_score: number;
+  estimated_dps_delta_pct: number | null;
+  estimated_ehp_delta_pct: number | null;
+  calculation_method: "pob_engine" | "archetype_scored";
+  estimated_cost_div: number;
+  price_source: "poe2scout" | "override" | "offline_tier_estimate";
+  within_budget: boolean;
+  target_mods: string[];
+  why: string;
+  poe2_1_0_notes: string[];
+  trade_url: string;
+  unresolved_trade_stats: string[];
+}
+
+export interface JewelRecommendResult {
+  build: {
+    className: string;
+    ascendancy: string;
+    level: number;
+    mainSkill: string | null;
+    is_ci: boolean;
+    damage_focus: JewelDamageFocus[];
+    empty_sockets: number;
+    occupied_sockets: number;
+  };
+  budget_div: number | null;
+  league: string;
+  calculation: "pob_engine" | "archetype_scored";
+  equipped_jewels: EvaluatedEquippedJewel[];
+  recommendations: JewelRecommendation[];
+  over_budget_alternatives: JewelRecommendation[];
+  poe2_1_0_rules: string[];
+  warnings: string[];
+}
+
+interface BuildProfile {
+  className: string;
+  ascendancy: string;
+  level: number;
+  mainSkill: string | null;
+  isCi: boolean;
+  damageFocus: Set<JewelDamageFocus>;
+  isBowOrProj: boolean;
+  isSpell: boolean;
+  isAttack: boolean;
+  needsSpirit: boolean;
+}
+
+interface CandidateTemplate {
+  id: string;
+  name: string;
+  rarity: "unique" | "rare";
+  base_type: string;
+  limited_to_1: boolean;
+  unique_key?: string;
+  /** Offline baseline price in divines. */
+  default_cost_div: number;
+  /** Base fit score before build-specific bonuses. */
+  base_score: number;
+  build_mods: (p: BuildProfile, budgetDiv: number | null) => {
+    target_mods: string[];
+    trade_stats: string[];
+    pob_item_text: string;
+    score_bonus: number;
+    why: string;
+    notes: string[];
+  };
+}
+
+interface EngineWhatIfSnap {
+  before?: { stats?: { CombinedDPS?: number; TotalEHP?: number } };
+  after?: { stats?: { CombinedDPS?: number; TotalEHP?: number } };
+}
+
+export const POE2_1_0_JEWEL_RULES: readonly string[] = [
+  "Jewels can no longer roll Critical Hit Chance, weapon-specific Attack Speed (only global Attack Speed), weapon/skill-specific Critical Damage Bonus, Bleeding on Hit, Blind on Hit, Daze on Hit, Incision on Hit, or Poison Chance.",
+  "All Radius Jewel radii (including Against the Darkness and Controlled Metamorphosis) were reduced by 30% in PoE2 1.0.0; Against the Darkness grants +6-8 Spirit on Notables in radius (down from +8-12).",
+  "Ancient Liquid Despair grants Ailment Magnitude on Emeralds and Skill Effect Duration on Sapphires; Concentrated Liquid Fear grants global Critical Hit Damage on all Jewels.",
+  "PoE2 1.0.0 places 63 Jewel Sockets behind Notables/connectors rather than main stat highways.",
+];
+
+const REMOVED_JEWEL_MOD_PATTERNS: Array<{ re: RegExp; label: string }> = [
+  { re: /critical hit chance/i, label: "legacy_crit_chance_removed_in_1_0" },
+  { re: /bleeding on hit|chance to bleed/i, label: "legacy_bleed_on_hit_removed_in_1_0" },
+  { re: /poison on hit|chance to poison/i, label: "legacy_poison_on_hit_removed_in_1_0" },
+  { re: /attack speed with (bows|spears|maces|crossbows|quarterstaves|axes|swords)/i, label: "legacy_weapon_specific_as_removed_in_1_0" },
+];
+
+const AFFINITY_BY_ELEMENT: Record<"cold" | "fire" | "lightning" | "physical" | "chaos", string[]> = {
+  cold: ["Grants Greater Glacial Affinity", "Grants Moderate Glacial Affinity", "Grants Lesser Glacial Affinity"],
+  fire: ["Grants Greater Volcanic Affinity", "Grants Moderate Volcanic Affinity", "Grants Lesser Volcanic Affinity"],
+  lightning: ["Grants Greater Storm Affinity", "Grants Moderate Storm Affinity", "Grants Lesser Storm Affinity"],
+  physical: ["Grants Greater Brutal Affinity", "Grants Moderate Brutal Affinity", "Grants Lesser Brutal Affinity"],
+  chaos: ["Grants Greater Decay Affinity", "Grants Moderate Decay Affinity", "Grants Lesser Decay Affinity"],
+};
+
+function primaryElement(focus: Set<JewelDamageFocus>): "cold" | "fire" | "lightning" | "physical" | "chaos" {
+  for (const el of ["cold", "fire", "lightning", "chaos", "physical"] as const) {
+    if (focus.has(el)) return el;
+  }
+  return "cold";
+}
+
+function inferSkillScaling(skillName: string | null, dataPath?: string): SkillScalingEntry10 | null {
+  if (!skillName) return null;
+  const pack = loadSkillScalingPack10(dataPath);
+  const needle = skillName.trim().toLowerCase();
+  return Object.values(pack.skills).find((s) => s.name.toLowerCase() === needle) ?? null;
+}
+
+function buildProfileFromInputs(
+  params: JewelRecommendParams,
+  build: ParsedPobBuild | null,
+  tree: PobTreeAnalysis | null,
+): BuildProfile {
+  const ascendancy = params.ascendancy?.trim() || build?.ascendancy || "Unknown";
+  const className = build?.className || inferClassFromAscendancy(ascendancy);
+  const level = build?.level || 90;
+  const mainSkill = params.skill?.trim() || build?.mainSkill || null;
+  const isCi = Boolean(
+    tree?.keystones.some((k) => /chaos inoculation/i.test(k.name)) ||
+      (build?.stats.Life === 1 && (build?.stats.EnergyShield ?? 0) > 0),
+  );
+
+  const damageFocus = new Set<JewelDamageFocus>();
+  if (params.damage_focus) damageFocus.add(params.damage_focus);
+
+  const scaling = inferSkillScaling(mainSkill, params.dataPath);
+  let isAttack = Boolean(scaling?.isAttack);
+  let isSpell = Boolean(scaling?.isSpell);
+  let isBowOrProj = false;
+
+  if (scaling) {
+    const conv = scaling.physConversion ?? {};
+    if ((conv.cold ?? 0) >= 25) damageFocus.add("cold");
+    if ((conv.fire ?? 0) >= 25) damageFocus.add("fire");
+    if ((conv.lightning ?? 0) >= 25) damageFocus.add("lightning");
+    if ((conv.chaos ?? 0) >= 25) damageFocus.add("chaos");
+    for (const dt of scaling.damageTypes ?? []) {
+      const t = dt.toLowerCase();
+      if (t === "cold") damageFocus.add("cold");
+      if (t === "fire") damageFocus.add("fire");
+      if (t === "lightning") damageFocus.add("lightning");
+      if (t === "chaos") damageFocus.add("chaos");
+      if (t === "physical") damageFocus.add("physical");
+    }
+    for (const wt of scaling.weaponTypes ?? []) {
+      if (/bow|crossbow/i.test(wt)) isBowOrProj = true;
+    }
+  }
+
+  const skillLower = (mainSkill ?? "").toLowerCase();
+  const ascLower = ascendancy.toLowerCase();
+  if (/ice|glacial|frost|freeze|cold|comet|hypothermia/.test(skillLower)) damageFocus.add("cold");
+  if (/fire|ignite|flame|ember|incinerate|detonate/.test(skillLower)) damageFocus.add("fire");
+  if (/lightning|shock|spark|arc|galvanic|tempest|storm/.test(skillLower)) damageFocus.add("lightning");
+  if (/poison|chaos|contagion|essence drain|hexblast/.test(skillLower)) damageFocus.add("chaos");
+  if (/bleed|rake|spear|lacerate|bone|shield wall|slam/.test(skillLower)) damageFocus.add("physical");
+  if (/raging spirit|minion|skeleton|zombie|spectre/.test(skillLower)) damageFocus.add("minion");
+  if (/shot|arrow|bow|crossbow|galvanic|projectile|spear/.test(skillLower) || /deadeye|pathfinder/.test(ascLower)) {
+    isAttack = true;
+    isBowOrProj = true;
+  }
+  if (/stormweaver|chronomancer|infernalist|blood mage/.test(ascLower) && !isAttack) {
+    isSpell = true;
+  }
+  if (/bleed|poison|ignite/.test(skillLower)) damageFocus.add("dot");
+  if (isAttack) damageFocus.add("attack");
+  if (isSpell) damageFocus.add("spell");
+
+  if (!damageFocus.has("cold") && !damageFocus.has("fire") && !damageFocus.has("lightning") && !damageFocus.has("chaos") && !damageFocus.has("physical")) {
+    damageFocus.add(isBowOrProj ? "cold" : "physical");
+  }
+
+  const needsSpirit = Boolean(
+    (build?.stats.SpiritUnreserved !== undefined && build.stats.SpiritUnreserved < 30) ||
+      damageFocus.has("minion") ||
+      isAttack,
+  );
+
+  return {
+    className,
+    ascendancy,
+    level,
+    mainSkill,
+    isCi,
+    damageFocus,
+    isBowOrProj,
+    isSpell,
+    isAttack,
+    needsSpirit,
+  };
+}
+
+function inferClassFromAscendancy(ascendancy: string): string {
+  const a = ascendancy.toLowerCase();
+  if (/deadeye|pathfinder/.test(a)) return "Ranger";
+  if (/stormweaver|chronomancer/.test(a)) return "Sorceress";
+  if (/infernalist|blood mage|lich/.test(a)) return "Witch";
+  if (/invoker|acolyte/.test(a)) return "Monk";
+  if (/witchhunter|gemling|tactician/.test(a)) return "Mercenary";
+  if (/titan|warbringer|smith/.test(a)) return "Warrior";
+  if (/amazon|ritualist/.test(a)) return "Huntress";
+  return "Unknown";
+}
+
+function evaluateEquippedJewel(
+  jewel: PobJewelSlot,
+  socketName: string,
+  profile: BuildProfile,
+): EvaluatedEquippedJewel {
+  const mods = [...jewel.implicits, ...jewel.explicits];
+  const flags: string[] = [];
+  let score = 50;
+
+  if (jewel.rarity.toLowerCase() === "rare" && jewel.ilvl > 0 && jewel.ilvl < 70 && profile.level >= 85) {
+    flags.push(`low_ilvl (ilvl ${jewel.ilvl} on lv${profile.level} build)`);
+    score -= 15;
+  }
+  for (const mod of mods) {
+    for (const removed of REMOVED_JEWEL_MOD_PATTERNS) {
+      if (removed.re.test(mod)) flags.push(removed.label);
+    }
+    if (/spell/i.test(mod) && profile.isAttack && !profile.isSpell) {
+      flags.push(`off_profile_spell_mod: ${mod}`);
+      score -= 12;
+    }
+    if (/(maximum life|life regeneration)/i.test(mod) && profile.isCi) {
+      flags.push(`dead_life_mod_on_ci: ${mod}`);
+      score -= 15;
+    }
+    if (/(extra cold|cold damage|elemental damage|attack speed|critical damage|movement speed|spirit|level of all .* skills|affinity)/i.test(mod)) {
+      score += 12;
+    }
+  }
+  if (/prism of belief|against the darkness|controlled metamorphosis|pale sovereign|heart of the well/i.test(jewel.name)) {
+    score += 18;
+  }
+  if (mods.length <= 2 && jewel.rarity.toLowerCase() === "rare") {
+    flags.push(`only_${mods.length}_mods`);
+    score -= 10;
+  }
+
+  score = Math.max(0, Math.min(100, score));
+  const status: EvaluatedEquippedJewel["status"] =
+    flags.length >= 2 || score < 40 ? "weak" : score >= 72 ? "strong" : "ok";
+
+  return {
+    node_id: jewel.nodeId,
+    socket_name: socketName,
+    name: jewel.name,
+    base: jewel.base,
+    rarity: jewel.rarity,
+    ilvl: jewel.ilvl,
+    mods,
+    score,
+    flags,
+    status,
+  };
+}
+
+function buildUniqueTemplates(): CandidateTemplate[] {
+  return [
+    {
+      id: "prism-of-belief",
+      name: "Prism of Belief",
+      rarity: "unique",
+      base_type: "Diamond",
+      limited_to_1: true,
+      unique_key: "prism of belief",
+      default_cost_div: 2.5,
+      base_score: 88,
+      build_mods: (p, budgetDiv) => {
+        const skill = p.mainSkill || "Ice Shot";
+        const tier = budgetDiv !== null && budgetDiv < 8 ? 1 : 2;
+        const stat = `+${tier} to Level of all ${skill} Skills`;
+        return {
+          target_mods: [stat],
+          trade_stats: [stat],
+          pob_item_text: `Rarity: UNIQUE\nPrism of Belief\nDiamond\nLimited to: 1\nImplicits: 0\n${stat}`,
+          score_bonus: p.mainSkill ? 10 : 4,
+          why: `+${tier} gem level on ${skill} scales base damage and skill scaling multiplicatively in a single socket${tier === 1 ? " (+1 tier keeps cost within budget)" : ""}.`,
+          notes: [`Uses Trade2 option-expanded stat "${stat}". Limited to 1.`],
+        };
+      },
+    },
+    {
+      id: "heart-of-the-well",
+      name: "Heart of the Well",
+      rarity: "unique",
+      base_type: "Diamond",
+      limited_to_1: true,
+      unique_key: "heart of the well",
+      default_cost_div: 3.5,
+      base_score: 85,
+      build_mods: (p) => {
+        const el = primaryElement(p.damageFocus);
+        const capEl = el[0]!.toUpperCase() + el.slice(1);
+        const extraMod =
+          el === "physical" || el === "chaos"
+            ? "Gain 12% of Damage as Extra Cold Damage"
+            : `Gain 12% of Damage as Extra ${capEl} Damage`;
+        const secondMod = p.isAttack ? "4% increased Attack Speed" : "4% increased Cast Speed";
+        return {
+          target_mods: [extraMod, secondMod, "1% increased Movement Speed", "Critical Damage Bonus / Penetration"],
+          trade_stats: [extraMod],
+          pob_item_text: `Rarity: UNIQUE\nHeart of the Well\nDiamond\nLimited to: 1\nImplicits: 0\n{desecrated}${extraMod}\n{desecrated}${secondMod}\n{desecrated}1% increased Movement Speed`,
+          score_bonus: p.damageFocus.has("cold") || p.damageFocus.has("fire") || p.damageFocus.has("lightning") ? 8 : 3,
+          why: `Desecrated Diamond granting ${extraMod} plus speed/utility in one jewel socket.`,
+          notes: ["Limited to 1. 2-mod rolls are affordable (~3-4 div); 3-4 perfect desecrated rolls scale much higher."],
+        };
+      },
+    },
+    {
+      id: "pale-sovereigns-demand",
+      name: "Pale Sovereign's Demand",
+      rarity: "unique",
+      base_type: "Diamond",
+      limited_to_1: true,
+      unique_key: "pale sovereign's demand",
+      default_cost_div: 2.5,
+      base_score: 80,
+      build_mods: (p) => {
+        const el = primaryElement(p.damageFocus);
+        const affinities = AFFINITY_BY_ELEMENT[el];
+        return {
+          target_mods: affinities,
+          trade_stats: [affinities[0]!],
+          pob_item_text: `Rarity: UNIQUE\nPale Sovereign's Demand\nDiamond\nLimited to: 1\nImplicits: 0\n${affinities.join("\n")}`,
+          score_bonus: el === "cold" || el === "fire" || el === "lightning" ? 7 : 2,
+          why: `Stacks ${el} Affinity bonuses (${affinities[0]}) for high elemental scaling at a modest price.`,
+          notes: ["Uses Trade2 option-stat filter for Affinity rolls. Limited to 1."],
+        };
+      },
+    },
+    {
+      id: "against-the-darkness",
+      name: "Against the Darkness",
+      rarity: "unique",
+      base_type: "Time-Lost Diamond",
+      limited_to_1: true,
+      unique_key: "against the darkness",
+      default_cost_div: 12,
+      base_score: 84,
+      build_mods: (p, budgetDiv) => {
+        const el = primaryElement(p.damageFocus);
+        const capEl = el[0]!.toUpperCase() + el.slice(1);
+        const extraLine =
+          el === "physical"
+            ? "Small Passive Skills in Radius also grant Gain 4% of Damage as Extra Cold Damage"
+            : `Small Passive Skills in Radius also grant Gain 4% of Damage as Extra ${capEl} Damage`;
+        const isBudget = budgetDiv !== null && budgetDiv < 8;
+        const targetMods = isBudget
+          ? ["Notable Passive Skills in Radius also grant +6 to Spirit"]
+          : [extraLine, "Notable Passive Skills in Radius also grant +6 to Spirit"];
+        return {
+          target_mods: targetMods,
+          trade_stats: [],
+          pob_item_text: `Rarity: UNIQUE\nAgainst the Darkness\nTime-Lost Diamond\nLimited to: 1\nRadius: Medium\nImplicits: 0\nNotable Passive Skills in Radius also grant +7 to Spirit\n${extraLine}`,
+          score_bonus: p.needsSpirit ? 8 : 4,
+          why: isBudget
+            ? "Grants +6-8 Spirit per Notable in radius (check 1.0 reduced radius around your socket)."
+            : `Adds +6-8 Spirit on Notables plus Extra ${capEl} Damage on every Small Passive in radius.`,
+          notes: ["PoE2 1.0.0 reduced radius by 30% and lowered Spirit roll to +6-8 (was +8-12). Limited to 1."],
+        };
+      },
+    },
+    {
+      id: "controlled-metamorphosis",
+      name: "Controlled Metamorphosis",
+      rarity: "unique",
+      base_type: "Diamond",
+      limited_to_1: true,
+      unique_key: "controlled metamorphosis",
+      default_cost_div: 8,
+      base_score: 78,
+      build_mods: () => ({
+        target_mods: [
+          "Only affects Passives in Medium/Large Ring",
+          "Allocates high-value Notables in ring without pathing",
+          "-5% to -15% Elemental & Chaos Resistances",
+        ],
+        trade_stats: [],
+        pob_item_text: "Rarity: UNIQUE\nControlled Metamorphosis\nDiamond\nLimited to: 1\nImplicits: 0\n-10% to all Elemental Resistances\n-10% to Chaos Resistance",
+        score_bonus: 3,
+        why: "Saves 4-8 travel points by allocating disconnected Notables in ring radius, provided your build covers the resistance penalty.",
+        notes: ["PoE2 1.0.0 reduced ring radii by 30%; verify exact ring coverage in PoB before buying. Limited to 1."],
+      }),
+    },
+  ];
+}
+
+function buildRareTemplates(): CandidateTemplate[] {
+  return [
+    {
+      id: "rare-emerald",
+      name: "Rare Emerald (Attack / Cold / Projectile)",
+      rarity: "rare",
+      base_type: "Emerald",
+      limited_to_1: false,
+      default_cost_div: 1.5,
+      base_score: 76,
+      build_mods: (p) => {
+        const el = primaryElement(p.damageFocus);
+        const capEl = el[0]!.toUpperCase() + el.slice(1);
+        const dmgMod = p.isBowOrProj
+          ? `#% increased Bow Damage / #% increased ${capEl} Damage`
+          : `#% increased ${capEl} Damage`;
+        const speedMod = "#% increased Attack Speed";
+        const mods = [
+          dmgMod,
+          speedMod,
+          "#% increased Critical Damage Bonus (global)",
+          p.damageFocus.has("dot") ? "#% increased Magnitude of Ailments you inflict" : "#% increased Evasion Rating / Movement Speed",
+        ];
+        const tradeStats = p.damageFocus.has("cold")
+          ? ["#% increased Cold Damage", "#% increased Attack Speed"]
+          : ["#% increased Attack Speed"];
+        return {
+          target_mods: mods,
+          trade_stats: tradeStats,
+          pob_item_text: `Rarity: RARE\nRecommended Emerald\nEmerald\nImplicits: 0\n15% increased ${capEl} Damage\n5% increased Attack Speed\n18% increased Critical Damage Bonus`,
+          score_bonus: p.isAttack || p.isBowOrProj ? 10 : -8,
+          why: `Flexible, budget-friendly DPS + speed jewel (${capEl} Damage + global Attack Speed + Critical Damage Bonus).`,
+          notes: [
+            "PoE2 1.0.0: Emeralds cannot roll Critical Hit Chance or Bow/Spear-specific Attack Speed; roll global Attack Speed and global Critical Damage Bonus instead.",
+          ],
+        };
+      },
+    },
+    {
+      id: "rare-sapphire",
+      name: "Rare Sapphire (ES / Elemental / Spell)",
+      rarity: "rare",
+      base_type: "Sapphire",
+      limited_to_1: false,
+      default_cost_div: 1.5,
+      base_score: 72,
+      build_mods: (p) => {
+        const el = primaryElement(p.damageFocus);
+        const capEl = el[0]!.toUpperCase() + el.slice(1);
+        const mods = [
+          "#% increased maximum Energy Shield",
+          `#% increased ${capEl} Damage`,
+          p.isSpell ? "#% increased Cast Speed" : "#% increased Critical Damage Bonus (global)",
+          "#% increased Magnitude of Freeze / Shock",
+        ];
+        const tradeStats = p.isCi
+          ? ["#% increased maximum Energy Shield", `#% increased ${capEl} Damage`]
+          : [`#% increased ${capEl} Damage`];
+        return {
+          target_mods: mods,
+          trade_stats: tradeStats,
+          pob_item_text: `Rarity: RARE\nRecommended Sapphire\nSapphire\nImplicits: 0\n15% increased maximum Energy Shield\n15% increased ${capEl} Damage\n15% increased Critical Damage Bonus`,
+          score_bonus: p.isCi || p.isSpell ? 12 : p.damageFocus.has("cold") || p.damageFocus.has("lightning") ? 4 : -5,
+          why: p.isCi
+            ? `Pairs % maximum Energy Shield with ${capEl} Damage for CI/ES builds.`
+            : `Strong ${capEl} Damage and ES/ailment scaling jewel.`,
+          notes: ["PoE2 1.0.0: Sapphires cannot roll Critical Hit Chance; Ancient Liquid Despair grants Skill Effect Duration."],
+        };
+      },
+    },
+    {
+      id: "rare-ruby",
+      name: "Rare Ruby (Life / Armour / Fire / Physical)",
+      rarity: "rare",
+      base_type: "Ruby",
+      limited_to_1: false,
+      default_cost_div: 1.5,
+      base_score: 68,
+      build_mods: (p) => {
+        const el = primaryElement(p.damageFocus);
+        const dmgMod =
+          el === "fire"
+            ? "#% increased Fire Damage"
+            : el === "physical"
+              ? "#% increased Physical Damage"
+              : "#% increased Attack Damage";
+        return {
+          target_mods: [
+            "#% increased maximum Life",
+            dmgMod,
+            "#% increased Magnitude of Ailments you inflict",
+            "#% increased Armour",
+          ],
+          trade_stats: [dmgMod],
+          pob_item_text: `Rarity: RARE\nRecommended Ruby\nRuby\nImplicits: 0\n5% increased maximum Life\n15% increased Physical Damage\n15% increased Magnitude of Ailments you inflict`,
+          score_bonus: !p.isCi && (el === "fire" || el === "physical" || p.damageFocus.has("dot")) ? 12 : -10,
+          why: "Provides % maximum Life alongside Fire/Physical/Ailment scaling for Life-based builds.",
+          notes: ["Skip Ruby jewels on Chaos Inoculation (CI) builds where % maximum Life is dead."],
+        };
+      },
+    },
+  ];
+}
+
+function resolvePrice(
+  template: CandidateTemplate,
+  budgetDiv: number | null,
+  overrides?: Record<string, number>,
+  scoutPrices?: Map<string, number>,
+): { cost_div: number; source: JewelRecommendation["price_source"] } {
+  const lowerName = template.name.toLowerCase();
+  if (overrides) {
+    if (typeof overrides[template.id] === "number") return { cost_div: overrides[template.id]!, source: "override" };
+    if (typeof overrides[lowerName] === "number") return { cost_div: overrides[lowerName]!, source: "override" };
+  }
+  if (scoutPrices && template.rarity === "unique") {
+    const live = scoutPrices.get(lowerName);
+    if (typeof live === "number" && live > 0) return { cost_div: Math.round(live * 100) / 100, source: "poe2scout" };
+  }
+  // Adjust tiered uniques (e.g. Against the Darkness single-mod vs double-mod) when budget is constrained
+  if (template.id === "against-the-darkness" && budgetDiv !== null && budgetDiv < 8) {
+    return { cost_div: 4, source: "offline_tier_estimate" };
+  }
+  return { cost_div: template.default_cost_div, source: "offline_tier_estimate" };
+}
+
+function safeTradeUrl(
+  template: CandidateTemplate,
+  tradeStats: string[],
+  league: string,
+  budgetDiv: number | null,
+): { url: string; unresolved: string[] } {
+  try {
+    const res = buildTrade2SearchUrl(
+      {
+        category: "jewel",
+        league,
+        rarity: template.rarity,
+        ...(template.rarity === "unique" ? { unique_name: template.name } : { base_type: template.base_type }),
+        ...(tradeStats.length > 0 ? { stats: tradeStats } : {}),
+        ...(budgetDiv !== null ? { max_price: { amount: budgetDiv, currency: "divine" } } : {}),
+      },
+      league,
+    );
+    return { url: res.url, unresolved: res.unresolved_stats ?? [] };
+  } catch {
+    const fallback = buildTrade2SearchUrl(
+      {
+        category: "jewel",
+        league,
+        rarity: template.rarity,
+        ...(template.rarity === "unique" ? { unique_name: template.name } : { base_type: template.base_type }),
+        ...(budgetDiv !== null ? { max_price: { amount: budgetDiv, currency: "divine" } } : {}),
+      },
+      league,
+    );
+    return { url: fallback.url, unresolved: tradeStats };
+  }
+}
+
+/**
+ * Evaluate equipped jewels in a PoB build and recommend unique & rare jewels
+ * (Prism of Belief, Heart of the Well, Pale Sovereign's Demand, Against the Darkness,
+ * Controlled Metamorphosis, Rare Emerald/Sapphire/Ruby) with PoE2 1.0 rules, budget filtering,
+ * Trade2 search links, and optional Path of Building what-if calculations.
+ */
+export async function recommendJewels(
+  params: JewelRecommendParams,
+  opts: FetcherOptions = {},
+): Promise<JewelRecommendResult> {
+  const league = params.league?.trim() || DEFAULT_POE2_LEAGUE;
+  const exPerDiv = Math.max(1, params.ex_per_div ?? 120);
+  const budgetDiv = typeof params.budget_div === "number" && params.budget_div > 0 ? params.budget_div : null;
+  const limit = Math.max(1, Math.min(15, params.limit ?? 6));
+  const focus = params.focus ?? "balanced";
+  const warnings: string[] = [];
+
+  let xml: string | null = null;
+  let build: ParsedPobBuild | null = params.build ?? null;
+  if (!build && params.code_or_xml?.trim()) {
+    xml = decodePobCodeToXml(params.code_or_xml.trim());
+    build = parsePobBuild(xml);
+  }
+  const tree = build ? analyzePobTree(build, { dataPath: params.dataPath }) : null;
+  const profile = buildProfileFromInputs(params, build, tree);
+
+  // Inspect equipped jewels & sockets
+  const socketNameById = new Map<number, string>(
+    (tree?.jewel_sockets ?? []).map((s) => [s.node_id, s.socket_name]),
+  );
+  const equippedJewels: EvaluatedEquippedJewel[] = (build?.jewels ?? []).map((j) =>
+    evaluateEquippedJewel(j, socketNameById.get(j.nodeId) ?? `Jewel ${j.nodeId}`, profile),
+  );
+  const equippedNamesLower = new Set(equippedJewels.map((j) => j.name.toLowerCase()));
+  const emptySockets = tree?.empty_jewel_sockets ?? 0;
+  if (emptySockets > 0) {
+    warnings.push(`${emptySockets} allocated Jewel Socket(s) are currently empty.`);
+  }
+
+  // Optional live poe2scout pricing
+  let scoutPrices: Map<string, number> | undefined;
+  if (params.live_prices) {
+    try {
+      const scout = await fetchPoe2ScoutPrices({ ...opts, category: "jewels", league });
+      scoutPrices = new Map<string, number>();
+      for (const item of scout.items ?? []) {
+        const div = item.priceEx !== null && item.priceEx > 0 ? item.priceEx / exPerDiv : 0;
+        if (div > 0) scoutPrices.set(item.name.toLowerCase(), div);
+      }
+    } catch (err) {
+      warnings.push(`Live poe2scout jewel pricing unavailable (${err instanceof Error ? err.message : String(err)}); using offline tier estimates.`);
+    }
+  }
+
+  // Check if PoB engine is available for what-if calculation
+  const canRunEngine =
+    Boolean(xml) &&
+    params.execute !== false &&
+    resolveEngine(params.env).mode !== "none";
+  const targetSocketId =
+    params.target_node_id ??
+    tree?.jewel_sockets.find((s) => s.allocated && !s.occupied)?.node_id ??
+    build?.jewels?.[0]?.nodeId ??
+    null;
+
+  const templates = [...buildUniqueTemplates(), ...buildRareTemplates()];
+  const scored: JewelRecommendation[] = [];
+
+  for (const tpl of templates) {
+    const built = tpl.build_mods(profile, budgetDiv);
+    const alreadyEquipped = Boolean(tpl.limited_to_1 && equippedNamesLower.has(tpl.unique_key ?? tpl.name.toLowerCase()));
+    const { cost_div, source } = resolvePrice(tpl, budgetDiv, params.price_overrides, scoutPrices);
+    const withinBudget = budgetDiv === null || cost_div <= budgetDiv;
+
+    let fitScore = tpl.base_score + built.score_bonus;
+    if (alreadyEquipped) fitScore -= 25;
+    if (focus === "ehp" && (tpl.id === "rare-sapphire" || tpl.id === "rare-ruby")) fitScore += 8;
+    if (focus === "dps" && (tpl.id === "prism-of-belief" || tpl.id === "heart-of-the-well")) fitScore += 6;
+
+    let dpsDelta: number | null = null;
+    let ehpDelta: number | null = null;
+    let calcMethod: JewelRecommendation["calculation_method"] = "archetype_scored";
+
+    if (canRunEngine && xml && targetSocketId !== null && !alreadyEquipped) {
+      try {
+        const res = await runOp<EngineWhatIfSnap>(
+          "whatif",
+          xml,
+          { changes: [{ kind: "item", slot: `Jewel ${targetSocketId}`, text: built.pob_item_text }] },
+          { env: params.env },
+        );
+        const bDps = res.before?.stats?.CombinedDPS ?? 0;
+        const aDps = res.after?.stats?.CombinedDPS ?? 0;
+        const bEhp = res.before?.stats?.TotalEHP ?? 0;
+        const aEhp = res.after?.stats?.TotalEHP ?? 0;
+        if (bDps > 0) dpsDelta = Math.round(pctChange(aDps, bDps) * 100) / 100;
+        if (bEhp > 0) ehpDelta = Math.round(pctChange(aEhp, bEhp) * 100) / 100;
+        calcMethod = "pob_engine";
+        if (dpsDelta !== null) fitScore += Math.min(20, Math.max(-10, dpsDelta));
+      } catch (err) {
+        warnings.push(`PoB simulation failed for ${tpl.name}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+
+    const { url, unresolved } = safeTradeUrl(tpl, built.trade_stats, league, budgetDiv);
+
+    scored.push({
+      id: tpl.id,
+      name: tpl.name,
+      rarity: tpl.rarity,
+      base_type: tpl.base_type,
+      limited_to_1: tpl.limited_to_1,
+      already_equipped: alreadyEquipped,
+      fit_score: Math.round(fitScore * 10) / 10,
+      estimated_dps_delta_pct: dpsDelta,
+      estimated_ehp_delta_pct: ehpDelta,
+      calculation_method: calcMethod,
+      estimated_cost_div: cost_div,
+      price_source: source,
+      within_budget: withinBudget,
+      target_mods: built.target_mods,
+      why: alreadyEquipped ? `Already equipped in your build (Limited to 1). ${built.why}` : built.why,
+      poe2_1_0_notes: built.notes,
+      trade_url: url,
+      unresolved_trade_stats: unresolved,
+    });
+  }
+
+  scored.sort((a, b) => Number(b.within_budget) - Number(a.within_budget) || b.fit_score - a.fit_score);
+
+  const inBudget = scored.filter((r) => r.within_budget).slice(0, limit);
+  const overBudget = budgetDiv !== null ? scored.filter((r) => !r.within_budget) : [];
+  const overallCalc = scored.some((r) => r.calculation_method === "pob_engine")
+    ? "pob_engine"
+    : "archetype_scored";
+
+  return {
+    build: {
+      className: profile.className,
+      ascendancy: profile.ascendancy,
+      level: profile.level,
+      mainSkill: profile.mainSkill,
+      is_ci: profile.isCi,
+      damage_focus: [...profile.damageFocus],
+      empty_sockets: emptySockets,
+      occupied_sockets: equippedJewels.length,
+    },
+    budget_div: budgetDiv,
+    league,
+    calculation: overallCalc,
+    equipped_jewels: equippedJewels,
+    recommendations: inBudget,
+    over_budget_alternatives: overBudget,
+    poe2_1_0_rules: [...POE2_1_0_JEWEL_RULES],
+    warnings,
+  };
+}

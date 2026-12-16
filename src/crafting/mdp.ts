@@ -131,7 +131,9 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
       const stepNotes =
         pStep.actionId === "forgemark_reforge" || pStep.actionId === "bloodvial_reforge"
           ? `1-time Reforge hit prob ${(pStep.hitProb * 100).toFixed(1)}% (remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`
-          : `~${(1 / Math.max(1e-9, pStep.hitProb)).toFixed(1)} attempts on this step (remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`;
+          : pStep.hitProb > 0
+            ? `~${(1 / pStep.hitProb).toFixed(1)} attempts on this step (remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`
+            : `Target not reachable at this ilvl (remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`;
 
       return {
         step: pStep.step,

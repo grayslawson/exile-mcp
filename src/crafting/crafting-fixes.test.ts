@@ -1462,3 +1462,57 @@ describe("stale user mod pack", () => {
     }
   });
 });
+
+describe("report.md crafting regressions (a, b, c)", () => {
+  it("(a) poe2_craft_odds on Masterwork Trap (ilvl 82) / Trap Tools -> Traps returns eligible weight tiers", () => {
+    const masterwork = resolveBundledModPool("Masterwork Trap");
+    const trapTools = resolveBundledModPool("Trap Tools");
+    expect(masterwork?.itemClass).toBe("Traps");
+    expect(trapTools?.itemClass).toBe("Traps");
+    const odds = computeCraftOdds({
+      pool: masterwork!,
+      ilvl: 82,
+      target: "Level of all Trap Skills",
+      lever: "exalt",
+    });
+    expect(odds.matchedTiers.length).toBeGreaterThan(0);
+    expect(odds.eligibleTierCount).toBeGreaterThan(0);
+    expect(odds.targetWeight).toBeGreaterThan(0);
+    expect(odds.totalPoolWeight).toBeGreaterThan(0);
+    expect(odds.hitProbability).toBeGreaterThan(0);
+  });
+
+  it("(b) poe2_craft_odds for bow local '#% increased Attack Speed' matches LocalIncreasedAttackSpeed tiers", () => {
+    const bowPool = resolveBundledModPool("Bows")!;
+    const odds = computeCraftOdds({
+      pool: bowPool,
+      ilvl: 82,
+      target: "#% increased Attack Speed",
+      lever: "exalt",
+    });
+    expect(odds.matchedTiers.length).toBeGreaterThan(0);
+    expect(odds.matchedTiers.every((t) => /^LocalIncreasedAttackSpeed/.test(t.id))).toBe(true);
+    expect(odds.hitProbability).toBeGreaterThan(0);
+  });
+
+  it("(c) poe2_craft_plan never emits hit_prob: 0 or ~1e9 attempts on Sinistral/Dextral Annulment cleanup steps", () => {
+    const bowPool = resolveBundledModPool("Bows")!;
+    const plan = computeCraftPlan({
+      pool: bowPool,
+      ilvl: 82,
+      targets: [
+        "increased Physical Damage",
+        "adds Cold Damage",
+        "increased Attack Speed",
+        "Level of all Projectile Skills",
+      ],
+      includeEssences: true,
+      sims: 50,
+    });
+    expect(plan.steps.length).toBeGreaterThan(0);
+    for (const step of plan.steps) {
+      expect(step.hit_prob).toBeGreaterThan(0);
+      expect(step.notes).not.toMatch(/1000000000/);
+    }
+  });
+});

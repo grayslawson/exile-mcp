@@ -57,12 +57,12 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(templates).toEqual({ jsonrpc: "2.0", id: 9, result: { resourceTemplates: [] } });
   });
 
-  it("lists all 47 MCP tools", async () => {
+  it("lists all 48 MCP tools", async () => {
     const handle = createExileMcpMcpHandler();
     const res = await handle({ jsonrpc: "2.0", id: 2, method: "tools/list" });
     const tools = (res?.result as { tools: Array<{ name: string }> }).tools;
-    expect(tools).toHaveLength(47);
-    expect(EXILE_MCP_TOOLS).toHaveLength(47);
+    expect(tools).toHaveLength(48);
+    expect(EXILE_MCP_TOOLS).toHaveLength(48);
     const names = tools.map((t) => t.name);
     expect(names).toEqual(
       expect.arrayContaining([
@@ -458,7 +458,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
 
   it("exports valid OpenAI, Anthropic, and OpenAPI 3.1.0 adapters and executes tools in-process", async () => {
     const openAiTools = getOpenAiTools();
-    expect(openAiTools).toHaveLength(47);
+    expect(openAiTools).toHaveLength(48);
     expect(openAiTools[0]).toMatchObject({
       type: "function",
       function: {
@@ -476,7 +476,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     }
 
     const anthropicTools = getAnthropicTools();
-    expect(anthropicTools).toHaveLength(47);
+    expect(anthropicTools).toHaveLength(48);
     expect(anthropicTools[0]).toMatchObject({
       name: "exile-mcp_status",
       input_schema: { type: "object" },
@@ -504,7 +504,8 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(spec.paths["/api/tools/poe2_trade_upgrade"]).toBeDefined();
     expect(spec.paths["/api/tools/poe2_pob_tree"]).toBeDefined();
     expect(spec.paths["/api/tools/poe2_whatif"]).toBeDefined();
-    expect(Object.keys(spec.paths)).toHaveLength(48);
+    expect(spec.paths["/api/tools/poe2_jewel_recommend"]).toBeDefined();
+    expect(Object.keys(spec.paths)).toHaveLength(49);
 
     const statusOut = await executeExileMcpTool("exile-mcp_status");
     expect(statusOut.name).toBe("exile-mcp");

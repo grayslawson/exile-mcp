@@ -591,9 +591,8 @@
   {
    "id": "jewel-ice-shot-deadeye",
    "kind": "jewel_choice",
-   "status": "pending",
+   "status": "active",
    "question": "Which jewel should an Ice Shot Deadeye use?",
-   "pendingReason": "Fixture only: no jewel recommendation tool yet. Needs character import + PoB calcs.",
    "input": {
     "ascendancy": "Deadeye",
     "skill": "Ice Shot"
@@ -603,15 +602,154 @@
   {
    "id": "jewel-ice-shot-deadeye-budget",
    "kind": "jewel_choice",
-   "status": "pending",
+   "status": "active",
    "question": "Best cold-damage jewel for my Ice Shot Deadeye under 5 divines?",
-   "pendingReason": "Fixture only: no jewel recommendation tool yet.",
    "input": {
     "ascendancy": "Deadeye",
     "skill": "Ice Shot",
     "budget_div": 5
    },
    "expect": {}
+  },
+  {
+   "id": "craft-crimson-copper-ilvl82",
+   "kind": "craft_validate",
+   "status": "active",
+   "question": "Can I use a Crimson Copper Forgemark on my ilvl 82 bow?",
+   "input": {
+    "item": {
+     "itemClass": "Bows",
+     "ilvl": 82,
+     "rarity": "rare",
+     "mods": [
+      { "text": "+50 to maximum Life", "side": "prefix" },
+      { "text": "15% increased Attack Speed", "side": "suffix" }
+     ]
+    },
+    "steps": ["Crimson Copper Forgemark"]
+   },
+   "expect": {
+    "verdict": "invalid",
+    "blockedCountMin": 1,
+    "reasonMatches": ["item level 35 or lower", "82"]
+   }
+  },
+  {
+   "id": "craft-weapon-essence-on-ring",
+   "kind": "craft_validate",
+   "status": "active",
+   "question": "Can I apply Perfect Essence of Battle (weapon-only) to a rare Ring?",
+   "input": {
+    "item": {
+     "itemClass": "Rings",
+     "ilvl": 82,
+     "rarity": "rare",
+     "mods": [
+      { "text": "+50 to maximum Life", "side": "prefix" },
+      { "text": "+35% to Fire Resistance", "side": "suffix" }
+     ]
+    },
+    "steps": ["Perfect Essence of Battle"]
+   },
+   "expect": {
+    "verdict": "invalid",
+    "blockedCountMin": 1,
+    "reasonMatches": ["cannot be used on Rings"]
+   }
+  },
+  {
+   "id": "craft-plan-no-impossible-annul",
+   "kind": "craft_plan",
+   "status": "active",
+   "question": "Plan a 4-mod bow craft with essences without emitting impossible annulment steps (hit_prob: 0 or ~1000000000 attempts).",
+   "input": {
+    "base": "Bows",
+    "ilvl": 82,
+    "targets": [
+     "increased Physical Damage",
+     "adds Cold Damage",
+     "increased Attack Speed",
+     "Level of all Projectile Skills"
+    ],
+    "includeEssences": true,
+    "sims": 50
+   },
+   "expect": {
+    "minSteps": 1,
+    "minHitProb": 0,
+    "forbiddenNotePatterns": ["1000000000"]
+   }
+  },
+  {
+   "id": "mechanics-quiver-flat-ele",
+   "kind": "mechanic_and_odds",
+   "status": "active",
+   "question": "Can quivers still roll flat elemental damage to attacks in PoE2 1.0?",
+   "input": {
+    "topic": "Quivers Belts Jewellery",
+    "base": "Quivers",
+    "ilvl": 82,
+    "target": "Adds # to # Fire Damage to Attacks",
+    "lever": "exalt"
+   },
+   "expect": {
+    "mechanicMatches": ["Quivers can still roll flat added Fire/Cold/Lightning"],
+    "mechanicForbidden": ["lost flat", "Cremating", "Entombing", "Electrocuting"],
+    "minMatchedTiers": 1,
+    "minTargetWeight": 1,
+    "minHitProbability": 0
+   }
+  },
+  {
+   "id": "boss-readiness-xesht",
+   "kind": "boss_readiness",
+   "status": "active",
+   "question": "Am I ready for Xesht, We That Are One on an endgame capped build?",
+   "input": {
+    "boss": "xesht",
+    "character": {
+     "level": 92,
+     "sheet_dps": 600000,
+     "life": 2500,
+     "energy_shield": 1500,
+     "ehp": 35000,
+     "max_hit": {
+      "physical": 4500,
+      "fire": 12000,
+      "cold": 12000,
+      "lightning": 12000,
+      "chaos": 5000
+     },
+     "resists": {
+      "fire": 75,
+      "cold": 75,
+      "lightning": 75,
+      "chaos": 75
+     }
+    }
+   },
+   "expect": {
+    "verdictNot": ["unknown"],
+    "requireProvenance": true
+   }
+  },
+  {
+   "id": "meta-snapshot-auto-peers",
+   "kind": "meta_snapshot",
+   "status": "active",
+   "question": "Save a Deadeye Ice Shot meta snapshot with peers omitted and fetch_live: false.",
+   "input": {
+    "action": "save",
+    "league": "Conquerors of Wraeclast",
+    "ascendancy": "Deadeye",
+    "skill": "Ice Shot",
+    "fetch_live": false
+   },
+   "expect": {
+    "minPeers": 1,
+    "requireProvenance": true,
+    "autoPopulated": true
+   }
   }
  ]
 }

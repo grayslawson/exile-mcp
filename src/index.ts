@@ -566,3 +566,6 @@ export {
 } from "./mcp/upgrade.js";
 export { assessBossReadiness, findBoss, type BossReadinessInput, type BossCharacter } from "./boss/readiness.js";
 export { POE2_BOSS_STATS_1_0, type BossStats } from "./data/boss-stats-1.0.js";
+export { metaSnapshotAsync } from "./meta/snapshot.js";
+export { peerCacheDir, ingestPeersToCache, queryCachedPeers } from "./meta/peerCache.js";
+export { recommendJewels, POE2_1_0_JEWEL_RULES, type JewelRecommendParams } from "./pob/jewels.js";

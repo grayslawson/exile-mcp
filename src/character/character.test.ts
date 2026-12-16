@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,8 +6,9 @@ import { deflateSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { importBuild, importCharacter, NinjaCharacterUrlError } from "./import.js";
 import { modsFromItemText } from "./model.js";
+import { ninjaJsonToXml, resolveNinjaClassIds } from "./ninja.js";
 import { toEngineChanges, whatIfWarnings, runWhatIf, computeCharacter } from "./whatif.js";
-import { NoEngineError, resolveEngine, runOp, shutdownEngine } from "../pob/engine.js";
+import { findLuajit, NoEngineError, resolveEngine, resolvePobSrc, runOp, shutdownEngine } from "../pob/engine.js";
 
 const fixDir = new URL("../eval/fixtures/pobs/", import.meta.url);
 const pobCode = readFileSync(new URL("deadeye-lightning-arrow.pob", fixDir), "utf8").trim();
@@ -45,9 +46,11 @@ describe("character import", () => {
     expect(m).toMatchObject({ rune: ["+12% to Fire Resistance"], implicit: ["5% increased Damage"], fractured: ["+3 to Level"], desecrated: ["Desec mod"], crafted: ["Crafted mod"], explicit: ["Plain mod"] });
   });
 
-  it("converts raw poe.ninja character JSON (reading only)", async () => {
+  it("converts raw poe.ninja character JSON with PoB class ids, jewels, and stats", async () => {
     const { character, build } = await importCharacter(ninja);
     expect(build.generated).toBe(true);
+    expect(build.calculable).toBe(true);
+    expect(build.xml).toContain('classId="2" ascendClassId="1"');
     expect(character.source.kind).toBe("poe.ninja-json");
     expect(character.className).toBe("Ranger");
     expect(character.ascendancy).toBe("Deadeye");
@@ -58,7 +61,27 @@ describe("character import", () => {
     expect(helm.mods.rune).toEqual(["+12% to Fire Resistance"]);
     expect(helm.mods.enchant).toEqual(["+10 to Dexterity"]);
     expect(character.skills[0]!.gems.map((g) => [g.name, g.support])).toEqual([["Lightning Arrow", false], ["Pierce I", true]]);
-    await expect(runWhatIf(ninja, [], noEngine)).rejects.toThrow(/class ids/);
+    // Known class now reaches the engine (and throws NoEngineError when none is configured)
+    await expect(runWhatIf(ninja, [], noEngine)).rejects.toBeInstanceOf(NoEngineError);
+    // Unknown class has no PoB class ids and still throws a clear class-id error
+    const unknownClassNinja = JSON.stringify({ character: { name: "Mystery", class: "UnmappedClass", level: 90, equipment: [] } });
+    await expect(runWhatIf(unknownClassNinja, [], noEngine)).rejects.toThrow(/class ids/);
+
+    // Resolves newer PoE2 ascendancies and emits PlayerStat + Jewel sockets
+    expect(resolveNinjaClassIds("Spirit Walker", "Spirit Walker")).toMatchObject({ className: "Huntress", ascendancy: "Spirit Walker", classId: 8, ascendClassId: 2 });
+    const richXml = ninjaJsonToXml({
+      character: {
+        name: "Rich",
+        class: "Spirit Walker",
+        level: 95,
+        stats: { dps: 123456, life: 2400 },
+        jewels: [{ nodeId: 26725, typeLine: "Emerald", rarity: "Rare", explicitMods: ["+10% to Critical Hit Chance"] }],
+        passives: { hashes: [26725] },
+      },
+    });
+    expect(richXml).toContain('classId="8" ascendClassId="2"');
+    expect(richXml).toContain('<PlayerStat stat="CombinedDPS" value="123456"/>');
+    expect(richXml).toContain('<Socket nodeId="26725"');
   });
 
   it("tells the agent what to pass instead of a poe.ninja character URL", async () => {
@@ -146,16 +169,87 @@ describe("HTTP engine mode (mocked service)", () => {
     expect(out.attributes.dex.met_after).toBe(false);
     expect(out.warnings.join("\n")).toMatch(/Dexterity requirement not met/);
     expect(out.warnings).toContain("pob says hi");
+
+    const ninjaOut = await runWhatIf(ninja, [{ type: "allocate", nodes: ["Feathered Fletching"] }], { env: { POB_ENGINE_URL: url } });
+    expect(ninjaOut.engine).toBe("http");
+    expect(ninjaOut.warnings.join("\n")).toMatch(/synthesized PoB XML/i);
   });
 });
 
-const realSrc = process.env.EXILE_MCP_POB_SRC;
-describe.skipIf(!realSrc || resolveEngine().mode !== "local")("real local engine", () => {
+describe("engine auto-detection", () => {
+  const makeFakePob = (dir: string) => {
+    mkdirSync(join(dir, "Modules"), { recursive: true });
+    mkdirSync(join(dir, "lua"), { recursive: true });
+    writeFileSync(join(dir, "Launch.lua"), "-- fake launch");
+    writeFileSync(join(dir, "lua", "dkjson.lua"), "return {}");
+  };
+
+  it("rejects wrapper-only data/pob-engine directory as a standalone PoB2 source", () => {
+    const wrapperDir = join(process.cwd(), "data", "pob-engine");
+    expect(resolvePobSrc(wrapperDir)).toBeNull();
+  });
+
+  it("preserves POB_ENGINE_URL and EXILE_MCP_POB_SRC priority over auto-detection", () => {
+    const fakePob = mkdtempSync(join(tmpdir(), "pob-src-"));
+    makeFakePob(fakePob);
+
+    expect(resolveEngine({ POB_ENGINE_URL: "http://127.0.0.1:9999/", EXILE_MCP_POB_SRC: fakePob })).toEqual({
+      mode: "http",
+      url: "http://127.0.0.1:9999",
+    });
+
+    const explicit = resolveEngine({ EXILE_MCP_POB_SRC: fakePob });
+    if (findLuajit({}) !== null) {
+      expect(explicit).toMatchObject({ mode: "local", src: fakePob });
+    } else {
+      expect(explicit.mode).toBe("none");
+    }
+
+    expect(resolveEngine({ EXILE_MCP_POB_SRC: join(tmpdir(), "does-not-exist-pob") })).toEqual({
+      mode: "none",
+      reason: expect.stringContaining("is not a PathOfBuilding-PoE2 checkout or install"),
+    });
+  });
+
+  it("auto-detects PoB2 install from APPDATA when EXILE_MCP_POB_SRC is unset", () => {
+    const fakeAppData = mkdtempSync(join(tmpdir(), "pob-appdata-"));
+    const pobInstall = join(fakeAppData, "Path of Building Community (PoE2)");
+    makeFakePob(pobInstall);
+
+    const cfg = resolveEngine({ APPDATA: fakeAppData, LOCALAPPDATA: "", ProgramFiles: "" });
+    if (findLuajit({}) !== null) {
+      expect(cfg).toMatchObject({ mode: "local", src: pobInstall });
+    } else {
+      expect(cfg.mode).toBe("none");
+    }
+  });
+
+  it("finds luajit on this machine when available and respects explicit LUAJIT", () => {
+    const found = findLuajit({});
+    if (found) {
+      expect(findLuajit({ LUAJIT: found })).toBe(found);
+    } else {
+      expect(found).toBeNull();
+    }
+  });
+});
+
+describe.skipIf(resolveEngine().mode !== "local")("real local engine", () => {
   it("allocating Feathered Fletching changes Lightning Arrow DPS", async () => {
     const out = await runWhatIf(pobCode, [{ type: "allocate", nodes: ["Feathered Fletching"] }]);
     shutdownEngine();
     expect(out.engine).toBe("local");
     expect(out.dps.main_skill.before).toBeGreaterThan(0);
     expect(out.dps.main_skill.after).not.toBe(out.dps.main_skill.before);
+  }, 180_000);
+
+  it("computes real PoB stats for deadeye-ice-shot-lvl92.xml", async () => {
+    const iceShotXml = readFileSync(new URL("deadeye-ice-shot-lvl92.xml", fixDir), "utf8");
+    const out = await computeCharacter(iceShotXml);
+    shutdownEngine();
+    expect(out.engine).toBe("local");
+    expect(out.character.computed?.source).toBe("engine");
+    expect(out.character.computed?.stats.CombinedDPS).toBeGreaterThan(10_000);
+    expect(out.character.computed?.stats.Life).toBeGreaterThan(500);
   }, 180_000);
 });

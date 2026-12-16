@@ -52,6 +52,18 @@ export const POE2_RULES_MD = `# Path of Exile 2 (1.0) Rules — exile-mcp
 
 Use \`exile-mcp\` MCP tools or CLI commands as the single source of truth for PoE2 1.0 crafting math, waystone regexes, PoB2 audits, and mechanics.
 
+## Tool-or-Refuse + Provenance Protocol (Non-Negotiable)
+- **Crafting**: NEVER recommend a crafting step without \`poe2_craft_validate\` passing (or \`poe2_craft_plan\` / \`poe2_craft_next\` guarded output).
+- **Build, Tree, Gear & Jewel Upgrades**: NEVER give a DPS, EHP, passive tree, gear, or jewel upgrade recommendation without running \`poe2_whatif\`, \`poe2_pob_tree_next\`, \`poe2_trade_upgrade\`, or \`poe2_jewel_recommend\` on the actual character.
+- **Pricing**: NEVER estimate an item price without \`poe2_price_item\` (live comps) or \`poe2_prices_live\`.
+- **1.0 Purity**: NEVER mix PoE 1 mechanics or pre-1.0 PoE 2 memory into PoE 2 1.0 answers.
+- **Mandatory Provenance Tags**: Tag every factual claim with its provenance:
+  - \`[PoB calc]\` — computed by Path of Building 2 on the actual character
+  - \`[Live Trade2]\` — live Trade2 comps, \`poe2scout\`, or \`poe.ninja\` telemetry
+  - \`[1.0 game data]\` — verified against \`exile-mcp\` 1.0 game data or crafting engine
+  - \`[Community estimate]\` — heuristic, creator/community signal, or provisional estimate
+- **Refuse Unverified Claims**: If no tool can verify a claim, explicitly refuse and state \`"unverified — no 1.0 tool data"\` instead of guessing.
+
 ## Anti-Hallucination Guardrails (Never Repeat PoE1 Rules)
 - **Block cap**: 50% by default (unified for attacks and spells; NOT 75%). Deflection is Evasion's 40% hit mitigation layer.
 - **Energy Shield & Chaos**: Chaos hits deal **2x damage to ES** (do not bypass ES). Poison and Bleed DoT bypass ES, but **Chaos Inoculation (CI)** grants immunity to Chaos and Bleeding.

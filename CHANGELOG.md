@@ -3,6 +3,18 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha.28](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.28) (2026-12-16)
+
+### Jewel Recommender, Full Boss Readiness, Auto-Detected PoB2 Engine, Cached Peer Snapshots & Hardened Guardrails (48 Tools)
+
+- **New tool `poe2_jewel_recommend` (Tool #48):** Evaluates equipped jewels (flagging 1.0-removed mods, dead Life on CI, low ilvl, Limited-to-1 conflicts) and recommends unique & rare PoE2 1.0 jewels (`Prism of Belief`, `Heart of the Well`, `Pale Sovereign's Demand`, `Against the Darkness`, `Controlled Metamorphosis`, Rare Emerald/Sapphire/Ruby) with budget caps, Trade2 search URLs, optional live prices, and optional PoB2 what-if calculations.
+- **Boss readiness (`poe2_boss_readiness`):** Populated grounded HP, resistances, damage profiles, and provenance across all 11 pinnacle & endgame bosses (`src/boss/profiles.ts`) — eliminating `unknown` verdicts.
+- **Meta ladder & poe.ninja (`poe2_meta_snapshot`, `src/character/ninja.ts`):** Added persistent local peer cache (`src/meta/peerCache.ts`), optional `peers` auto-population (`metaSnapshotAsync`, `ingest`, `peers` actions), and PoE2 1.0 `classId`/`ascendClassId` resolution so imported poe.ninja JSONs can run through `poe2_whatif`.
+- **Zero-config local PoB2 engine (`src/pob/engine.ts`):** Auto-detects installed `luajit` (PATH, Scoop, WinGet, standard dirs) and Path of Building Community (PoE2) when `EXILE_MCP_POB_SRC` / `LUAJIT` are unset.
+- **Crafting & validation fixes:** Fixed `hitProb: 0` / `~1000000000` attempts on annulment steps (`src/crafting/ssp.ts`, `src/crafting/mdp.ts`), normalized case-insensitive `rarity` in `poe2_craft_validate`, and added regression tests for Traps (`Masterwork Trap`) and bow local Attack Speed.
+- **Hardened anti-hallucination rules & evals:** Added the non-negotiable Tool-or-Refuse + Provenance Protocol to `POE2_RULES_MD` and all 5 bundled skills; expanded `data/real-questions-1.0.json` from 6 → 12 active fixtures (0 pending, 12/12 passing); upgraded `exile-mcp doctor` to report live PoB2 engine, Trade2 auth, and real-eval health.
+- **CI hygiene:** Switched `.github/workflows/release-please.yml` to `workflow_dispatch` with concurrency guards to prevent duplicate release PRs.
+
 ## [0.1.0-alpha.27](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.27) (2026-12-16)
 
 ### Crafting Guardrails, Live-Comp Pricing, Real PoB What-Ifs, and Complete Game Data (47 Tools)

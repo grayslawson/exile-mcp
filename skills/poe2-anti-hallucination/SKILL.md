@@ -5,6 +5,14 @@ description: Enforce authoritative Path of Exile 2 (1.0) mechanics, prevent PoE1
 
 # PoE2 1.0 Anti-Hallucination & Copy Rules
 
+## Tool-or-Refuse + Provenance Protocol (Non-Negotiable)
+
+- **Crafting**: NEVER recommend a crafting step without `poe2_craft_validate` passing (or `poe2_craft_plan` / `poe2_craft_next` guarded output).
+- **Build, Tree, Gear & Jewel Upgrades**: NEVER give a DPS, EHP, passive tree, gear, or jewel upgrade recommendation without running `poe2_whatif`, `poe2_pob_tree_next`, `poe2_trade_upgrade`, or `poe2_jewel_recommend` on the actual character.
+- **Pricing**: NEVER estimate an item price without `poe2_price_item` (live comps) or `poe2_prices_live`.
+- **1.0 Purity**: NEVER mix PoE 1 mechanics or pre-1.0 PoE 2 memory into PoE 2 1.0 answers.
+- **Mandatory Provenance Tags**: Tag every factual claim with `[PoB calc]`, `[Live Trade2]`, `[1.0 game data]`, or `[Community estimate]`. If no tool can verify a claim, explicitly refuse and state `"unverified — no 1.0 tool data"` instead of guessing.
+
 Before stating any PoE2 mechanic, crafting rule, or glossary term from memory, verify it with `exile-mcp` tools and resources:
 - `poe2_explain_mechanic` / `poe2_search_knowledge`
 - `exile-mcp://mechanics/1.0`

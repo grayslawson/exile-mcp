@@ -97,12 +97,16 @@ export function buildWhatIfReport(raw: RawWhatIf, character: Character, changes:
 export async function runWhatIf(input: string, changes: WhatIfChange[], opts: ImportOptions & { env?: Record<string, string | undefined> } = {}) {
   const engineChanges = toEngineChanges(changes);
   const build = await importBuild(input, opts);
-  if (build.generated) {
+  const hasClassIds = !build.generated || /<Spec\b[^>]*\bclassId="\d+"/i.test(build.xml);
+  if (!hasClassIds) {
     throw new Error("This build came from poe.ninja character JSON, which has no PoB class ids, so Path of Building cannot calculate it. Use the poe.ninja \"Export to PoB\" code (or any PoB code/pobb.in link) for what-if calculations.");
   }
   const character = characterFromXml(build.xml, build.source);
   const raw = await runOp<RawWhatIf>("whatif", build.xml, { changes: engineChanges }, { env: opts.env, fetchImpl: opts.fetchImpl });
   const report = buildWhatIfReport(raw, character, changes);
+  if (build.generated) {
+    report.warnings.push("Built from poe.ninja character JSON (synthesized PoB XML without PoB config or gem variant IDs); treat absolute numbers as approximate.");
+  }
   // A baseline far from the numbers saved in the export means the engine's PoB version or tree differs from the exporter's.
   const saved = character.computed?.stats.CombinedDPS, now = raw.before.stats.CombinedDPS;
   if (saved && now !== undefined && Math.abs(now - saved) / saved > 0.05) report.warnings.push(`Engine baseline DPS (${Math.round(now)}) differs ${Math.round((Math.abs(now - saved) / saved) * 100)}% from the DPS saved in the PoB export (${Math.round(saved)}): the engine's PoB version/tree differs from the exporter's, or config differs. Trust deltas more than absolutes.`);
@@ -115,7 +119,8 @@ export { NoEngineError };
 export async function computeCharacter(input: string, opts: ImportOptions & { env?: Record<string, string | undefined> } = {}) {
   const build = await importBuild(input, opts);
   const character = characterFromXml(build.xml, build.source);
-  if (build.generated) return { character, engine: "skipped: poe.ninja JSON has no PoB class ids, so it cannot be calculated; use the Export to PoB code" };
+  const hasClassIds = !build.generated || /<Spec\b[^>]*\bclassId="\d+"/i.test(build.xml);
+  if (!hasClassIds) return { character, engine: "skipped: poe.ninja JSON has no PoB class ids, so it cannot be calculated; use the Export to PoB code" };
   try {
     const r = await runOp<{ stats: CharacterStats; skillDps: SkillDps[] }>("character", build.xml, {}, { env: opts.env, fetchImpl: opts.fetchImpl });
     character.computed = { source: "engine", stats: r.stats, skills: r.skillDps };

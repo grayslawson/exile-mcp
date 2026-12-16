@@ -12,8 +12,11 @@ const CACHE_TTL_MS = 6 * 3600_000;
 
 export interface ImportedBuild {
   xml: string; source: CharacterSource;
-  /** True when the XML was synthesised from poe.ninja JSON: fine for reading and auditing, but it has no PoB class ids so the calc engine cannot run it. */
-  generated: boolean; cached: boolean;
+  /** True when the XML was synthesised from poe.ninja JSON. */
+  generated: boolean;
+  /** True when the XML has PoB class IDs and can be sent to the calc engine. */
+  calculable?: boolean;
+  cached: boolean;
 }
 export interface ImportOptions { fetchImpl?: typeof fetch; cacheDir?: string }
 
@@ -51,12 +54,13 @@ function fromText(text: string, source: CharacterSource): ImportedBuild {
     let json: unknown;
     try { json = JSON.parse(t); } catch { throw new Error("Input looks like JSON but does not parse."); }
     if (!isNinjaCharacterJson(json)) throw new Error("JSON input is not a poe.ninja/GGG character (expected name plus equipment/items/passives).");
-    return { xml: ninjaJsonToXml(json), source: { kind: "poe.ninja-json" }, generated: true, cached: false };
+    const xml = ninjaJsonToXml(json);
+    return { xml, source: { kind: "poe.ninja-json" }, generated: true, calculable: /<Spec\b[^>]*\bclassId="\d+"/i.test(xml), cached: false };
   }
   let xml: string;
   try { xml = decodePobCodeToXml(t); } catch { throw new Error("Input is not a PoB2 export code, XML, share link, file path, or poe.ninja character JSON."); }
   if (!/<PathOfBuilding2?\b/i.test(xml)) throw new Error("Decoded input is not a Path of Building build.");
-  return { xml, source, generated: false, cached: false };
+  return { xml, source, generated: false, calculable: true, cached: false };
 }
 
 export async function importBuild(raw: string, opts: ImportOptions = {}): Promise<ImportedBuild> {

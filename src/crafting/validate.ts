@@ -163,8 +163,9 @@ function findForgemark(text: string): ForgemarkSpec | null {
 }
 
 function caps(item: CraftItemState): { p: number; s: number } {
-  if (item.rarity === "magic") return { p: 1, s: 1 };
-  if (item.rarity === "normal") return { p: 0, s: 0 };
+  const rar = String(item.rarity ?? "").toLowerCase();
+  if (rar === "magic") return { p: 1, s: 1 };
+  if (rar === "normal") return { p: 0, s: 0 };
   return { p: item.maxPrefixes ?? 3, s: item.maxSuffixes ?? 3 };
 }
 
@@ -277,10 +278,11 @@ export function validateCraftStep(
     return { result: out, next };
   }
 
+  const normRarity = String(item.rarity ?? "").toLowerCase() as ItemRarity;
   for (const r of applicable) {
     out.rules_applied.push({ id: r.id, effect: r.effect, verified: r.verified, source: r.source });
     const tag = `${r.effect} [${r.id}]`;
-    if (!opts.stateless && r.rarity.length && !r.rarity.includes(item.rarity)) block(`${tag} Item is ${item.rarity}, needs ${r.rarity.join("/")}.`);
+    if (!opts.stateless && r.rarity.length && !r.rarity.includes(normRarity)) block(`${tag} Item is ${item.rarity}, needs ${r.rarity.join("/")}.`);
     if (r.maxItemLevel != null && item.ilvl > r.maxItemLevel) block(`${tag} Item level ${item.ilvl} exceeds the cap of ${r.maxItemLevel}.`);
     if (r.minModLevel != null && item.ilvl < r.minModLevel) block(`${tag} Item level ${item.ilvl} is below the minimum mod level ${r.minModLevel}.`);
   }

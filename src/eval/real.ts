@@ -1,10 +1,16 @@
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assessBossReadiness } from "../boss/readiness.js";
+import { runCraftValidate } from "../crafting/guard.js";
+import { computeCraftPlan } from "../crafting/mdp.js";
+import { computeCraftOdds } from "../crafting/odds.js";
+import { resolveBundledModPool } from "../data/pools.js";
 import { priceItemWithComps, type CompPriceResult } from "../economy/compPricing.js";
-import { searchKnowledge } from "../knowledge/search.js";
+import { explainMechanic, searchKnowledge } from "../knowledge/search.js";
+import { metaSnapshotAsync, type MetaSnapshotParams } from "../meta/snapshot.js";
+import { recommendJewels } from "../pob/jewels.js";
 import { baseSuitabilityReasons } from "../trade/defence.js";
 import { clearExchangeRateCache } from "../trade/exchange.js";
 import { clearTrade2SearchCache, resetTrade2RateLimitState } from "../trade/search.js";
@@ -95,11 +101,11 @@ function checkPrice(c: RealCase, p: CompPriceResult): string[] {
   return bad;
 }
 
-export async function runRealQuestionEval(opts: { dataPath?: string } = {}): Promise<RealEvalResult> {
+export async function runRealQuestionEval(opts: { dataPath?: string; includePending?: boolean } = {}): Promise<RealEvalResult> {
   const pack = loadRealQuestionPack(opts.dataPath);
   const results: RealEvalCheck[] = [];
   for (const c of pack.cases) {
-    if (c.status === "pending") {
+    if (c.status === "pending" && !opts.includePending) {
       results.push({ id: c.id, question: c.question, status: "pending", detail: c.pendingReason ?? "pending" });
       continue;
     }
@@ -122,9 +128,19 @@ export async function runRealQuestionEval(opts: { dataPath?: string } = {}): Pro
         if (!c.expect.topResultIds.every((id: string) => ids.includes(id))) bad.push(`top=${ids.join(",")}`);
         detail = `top=${ids.join(",")}`;
       } else if (c.kind === "boss_readiness") {
-        const r = assessBossReadiness({ ...(c.input as { boss: string; character: any }), cacheDir: mkdtempSync(join(tmpdir(), "exile-mcp-real-")) });
-        if (c.expect.verdictNot.includes(r.verdict)) bad.push(`verdict=${r.verdict}`);
-        detail = `verdict=${r.verdict}`;
+        const cacheDir = mkdtempSync(join(tmpdir(), "exile-mcp-real-"));
+        try {
+          const r = assessBossReadiness({ ...(c.input as { boss: string; character: any }), cacheDir });
+          if (c.expect.verdictNot.includes(r.verdict)) bad.push(`verdict=${r.verdict}`);
+          const prov = "provenance" in r ? r.provenance : undefined;
+          if (c.expect.requireProvenance && (!prov || typeof prov !== "object" || !("hp" in prov))) {
+            bad.push("missing provenance");
+          }
+          const ehp = "effective_hp" in r ? r.effective_hp : undefined;
+          detail = `verdict=${r.verdict}${ehp != null ? `, ehp=${ehp}` : ""}`;
+        } finally {
+          rmSync(cacheDir, { recursive: true, force: true });
+        }
       } else if (c.kind === "helmet_upgrade") {
         const notables: string[] = Array.isArray(c.input.tree_notables) ? c.input.tree_notables.map(String) : [];
         const res = await searchUpgrades({
@@ -144,6 +160,128 @@ export async function runRealQuestionEval(opts: { dataPath?: string } = {}): Pro
           bad.push(`ES preference profile=${profile} acceptsES=${acceptsEs}`);
         }
         detail = `profile=${profile}, rejectsEvasion=${rejectsEvasion}, acceptsES=${acceptsEs}, from=${res.defence.applied_from}`;
+      } else if (c.kind === "jewel_choice") {
+        const budgetDiv = typeof c.input.budget_div === "number" ? c.input.budget_div : undefined;
+        const damageFocus =
+          typeof c.input.damage_focus === "string"
+            ? (c.input.damage_focus as "cold" | "fire" | "lightning" | "physical" | "chaos" | "dot")
+            : /cold/i.test(c.question)
+              ? "cold"
+              : undefined;
+        const res = await recommendJewels({
+          ascendancy: typeof c.input.ascendancy === "string" ? c.input.ascendancy : undefined,
+          skill: typeof c.input.skill === "string" ? c.input.skill : undefined,
+          ...(damageFocus ? { damage_focus: damageFocus } : {}),
+          ...(budgetDiv !== undefined ? { budget_div: budgetDiv } : {}),
+          execute: false,
+          live_prices: false,
+        });
+        if (res.recommendations.length === 0) bad.push("no jewel recommendations returned");
+        if (damageFocus && !res.build.damage_focus.includes(damageFocus)) {
+          bad.push(`damage_focus=${res.build.damage_focus.join(",")} missing ${damageFocus}`);
+        }
+        if (budgetDiv !== undefined && res.recommendations.some((r) => !r.within_budget || r.estimated_cost_div > budgetDiv)) {
+          bad.push(`budget>${budgetDiv} div`);
+        }
+        if (res.recommendations.some((r) => !r.trade_url.startsWith("https://"))) {
+          bad.push("missing trade_url");
+        }
+        if (res.recommendations.some((r) => r.unresolved_trade_stats.length > 0)) {
+          bad.push(`unresolved_trade_stats=${res.recommendations.flatMap((r) => r.unresolved_trade_stats).join(",")}`);
+        }
+        if (Array.isArray(c.expect.expectedTopNames) && c.expect.expectedTopNames.length > 0) {
+          const names = res.recommendations.map((r) => r.name.toLowerCase());
+          if (!c.expect.expectedTopNames.some((n: string) => names.some((x) => x.includes(n.toLowerCase())))) {
+            bad.push(`top=${res.recommendations.map((r) => r.name).join(",")}`);
+          }
+        }
+        detail = `top=${res.recommendations.slice(0, 3).map((r) => `${r.name} (~${r.estimated_cost_div}d)`).join(", ")}; focus=${res.build.damage_focus.join(",")}`;
+      } else if (c.kind === "craft_validate") {
+        const out = runCraftValidate(c.input);
+        if (c.expect.verdict && out.verdict !== c.expect.verdict) {
+          bad.push(`verdict=${out.verdict} expected=${c.expect.verdict}`);
+        }
+        if (typeof c.expect.blockedCountMin === "number" && out.blocked.length < c.expect.blockedCountMin) {
+          bad.push(`blocked=${out.blocked.length} < ${c.expect.blockedCountMin}`);
+        }
+        const reasonText = out.blocked.flatMap((b) => b.reasons).join(" ");
+        for (const pattern of (c.expect.reasonMatches ?? []) as string[]) {
+          if (!new RegExp(pattern, "i").test(reasonText)) {
+            bad.push(`missing reason /${pattern}/ in "${reasonText}"`);
+          }
+        }
+        detail = `verdict=${out.verdict}, blocked=${out.blocked.length}`;
+      } else if (c.kind === "craft_plan") {
+        const pool = resolveBundledModPool(String(c.input.base ?? ""));
+        if (!pool) {
+          bad.push(`missing bundled pool for "${c.input.base}"`);
+        } else {
+          const plan = computeCraftPlan({
+            pool,
+            ilvl: Number(c.input.ilvl ?? 82),
+            targets: Array.isArray(c.input.targets) ? c.input.targets.map(String) : [],
+            includeEssences: Boolean(c.input.includeEssences),
+            sims: typeof c.input.sims === "number" ? c.input.sims : 50,
+          });
+          const minSteps = typeof c.expect.minSteps === "number" ? c.expect.minSteps : 1;
+          if (plan.steps.length < minSteps) bad.push(`steps=${plan.steps.length} < ${minSteps}`);
+          const minHitProb = typeof c.expect.minHitProb === "number" ? c.expect.minHitProb : 0;
+          const zeroSteps = plan.steps.filter((s) => !(s.hit_prob > minHitProb));
+          if (zeroSteps.length > 0) bad.push(`zero/low hit_prob on steps: ${zeroSteps.map((s) => s.action).join(", ")}`);
+          for (const pat of (c.expect.forbiddenNotePatterns ?? []) as string[]) {
+            const re = new RegExp(pat, "i");
+            const hit = plan.steps.find((s) => re.test(s.notes));
+            if (hit) bad.push(`forbidden note /${pat}/ on step "${hit.action}": ${hit.notes}`);
+          }
+          detail = `steps=${plan.steps.length}, p50=${plan.p50_exalted}`;
+        }
+      } else if (c.kind === "mechanic_and_odds") {
+        const mech = explainMechanic(String(c.input.topic ?? ""));
+        const mechText = JSON.stringify(mech);
+        for (const pat of (c.expect.mechanicMatches ?? []) as string[]) {
+          if (!new RegExp(pat, "i").test(mechText)) bad.push(`mechanic missing /${pat}/`);
+        }
+        for (const pat of (c.expect.mechanicForbidden ?? []) as string[]) {
+          if (new RegExp(pat, "i").test(mechText)) bad.push(`mechanic matched forbidden /${pat}/`);
+        }
+        const pool = resolveBundledModPool(String(c.input.base ?? ""));
+        if (!pool) {
+          bad.push(`missing bundled pool for "${c.input.base}"`);
+        } else {
+          const odds = computeCraftOdds({
+            pool,
+            ilvl: Number(c.input.ilvl ?? 82),
+            target: String(c.input.target ?? ""),
+            lever: typeof c.input.lever === "string" ? c.input.lever : undefined,
+          });
+          if (typeof c.expect.minMatchedTiers === "number" && odds.matchedTiers.length < c.expect.minMatchedTiers) {
+            bad.push(`matchedTiers=${odds.matchedTiers.length}`);
+          }
+          if (typeof c.expect.minTargetWeight === "number" && odds.targetWeight < c.expect.minTargetWeight) {
+            bad.push(`targetWeight=${odds.targetWeight}`);
+          }
+          if (typeof c.expect.minHitProbability === "number" && !(odds.hitProbability > c.expect.minHitProbability)) {
+            bad.push(`hitProbability=${odds.hitProbability}`);
+          }
+          detail = `matches=${mech.matches.length}, tiers=${odds.matchedTiers.length}, p=${odds.hitProbability.toFixed(4)}`;
+        }
+      } else if (c.kind === "meta_snapshot") {
+        const cache_dir = mkdtempSync(join(tmpdir(), "exile-mcp-meta-"));
+        try {
+          const out = await metaSnapshotAsync({ ...(c.input as unknown as MetaSnapshotParams), cache_dir });
+          const peers = typeof out.peers === "number" ? out.peers : 0;
+          if (typeof c.expect.minPeers === "number" && peers < c.expect.minPeers) {
+            bad.push(`peers=${peers} < ${c.expect.minPeers}`);
+          }
+          const prov = out.provenance as { auto_populated?: boolean } | undefined;
+          if (c.expect.requireProvenance && !prov) bad.push("missing provenance");
+          if (c.expect.autoPopulated && prov?.auto_populated !== true) {
+            bad.push(`auto_populated=${String(prov?.auto_populated)}`);
+          }
+          detail = `peers=${peers}, auto_populated=${String(prov?.auto_populated)}`;
+        } finally {
+          rmSync(cache_dir, { recursive: true, force: true });
+        }
       } else {
         bad.push(`unknown case kind "${c.kind}"`);
       }

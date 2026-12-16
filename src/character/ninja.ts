@@ -2,9 +2,9 @@
  * poe.ninja character support. Their character endpoint (/api/protected/characters/...) is Cloudflare-protected and
  * documented as internal, so exile-mcp never calls it. A browser-capable agent can fetch that JSON itself and hand it
  * over; this converts it (GGG character-API item shape, which poe.ninja mirrors) to PoB-shaped XML so the canonical
- * model and the audit tools can read it. That XML has no PoB class ids, so the calc engine cannot run it: use the
- * "Export to PoB" code for what-if calculations.
+ * model, audit tools, and (when class IDs resolve) the PoB calc engine can read it.
  */
+import { resolveTreePack } from "../pob/tree.js";
 import { tradeItemText, type TradeItem } from "../pob/tradeItem.js";
 
 type J = Record<string, unknown>;
@@ -17,12 +17,67 @@ const SLOTS: Record<string, string> = {
   weapon: "Weapon 1", weapon1: "Weapon 1", offhand: "Weapon 2", offhand1: "Weapon 2", weapon2: "Weapon 1 Swap", offhand2: "Weapon 2 Swap",
   helm: "Helmet", helmet: "Helmet", bodyarmour: "Body Armour", gloves: "Gloves", boots: "Boots", amulet: "Amulet", ring: "Ring 1", ring1: "Ring 1", ring2: "Ring 2", belt: "Belt",
 };
-const ASCENDANCY_CLASS: Record<string, string> = {
-  infernalist: "Witch", "blood mage": "Witch", lich: "Witch", "abyssal lich": "Witch", deadeye: "Ranger", pathfinder: "Ranger",
-  titan: "Warrior", warbringer: "Warrior", "smith of kitava": "Warrior", stormweaver: "Sorceress", chronomancer: "Sorceress", "disciple of varashta": "Sorceress",
-  witchhunter: "Mercenary", "gemling legionnaire": "Mercenary", tactician: "Mercenary", invoker: "Monk", "acolyte of chayula": "Monk", "martial artist": "Monk",
-  amazon: "Huntress", ritualist: "Huntress", oracle: "Druid", shaman: "Druid",
+
+const FALLBACK_CLASSES: Record<string, { integerId: number; ascendancies: string[] }> = {
+  Witch: { integerId: 1, ascendancies: ["Infernalist", "Blood Mage", "Lich", "Abyssal Lich"] },
+  Ranger: { integerId: 2, ascendancies: ["Deadeye", "Pathfinder"] },
+  Duelist: { integerId: 3, ascendancies: ["Master at Arms", "Knight"] },
+  Shadow: { integerId: 4, ascendancies: ["Assassin", "Infiltrator"] },
+  Warrior: { integerId: 6, ascendancies: ["Titan", "Warbringer", "Smith of Kitava"] },
+  Sorceress: { integerId: 7, ascendancies: ["Stormweaver", "Chronomancer", "Disciple of Varashta"] },
+  Huntress: { integerId: 8, ascendancies: ["Amazon", "Spirit Walker", "Ritualist"] },
+  Mercenary: { integerId: 9, ascendancies: ["Tactician", "Witchhunter", "Gemling Legionnaire"] },
+  Monk: { integerId: 10, ascendancies: ["Martial Artist", "Invoker", "Acolyte of Chayula"] },
+  Druid: { integerId: 11, ascendancies: ["Oracle", "Shaman"] },
 };
+
+function getClassesMap(): Record<string, { integerId: number; ascendancies: string[] }> {
+  try {
+    const pack = resolveTreePack();
+    if (pack.raw.classes && Object.keys(pack.raw.classes).length > 0) return pack.raw.classes;
+  } catch {
+    // Fall back to static PoE2 1.0 class table if tree pack is unavailable
+  }
+  return FALLBACK_CLASSES;
+}
+
+const normName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+export function resolveNinjaClassIds(
+  className: string,
+  ascendancy: string,
+): { className: string; ascendancy: string; classId?: number; ascendClassId?: number } {
+  const classes = getClassesMap();
+  const ascNorm = normName(ascendancy);
+  const clsNorm = normName(className);
+
+  // Match by ascendancy first (poe.ninja often puts the ascendancy name in `character.class`)
+  for (const [canonClass, info] of Object.entries(classes)) {
+    const idx = info.ascendancies.findIndex((a) => normName(a) === ascNorm || normName(a) === clsNorm);
+    if (idx >= 0) {
+      return {
+        className: canonClass,
+        ascendancy: info.ascendancies[idx]!,
+        classId: info.integerId,
+        ascendClassId: idx + 1,
+      };
+    }
+  }
+
+  // Match by base class name
+  for (const [canonClass, info] of Object.entries(classes)) {
+    if (normName(canonClass) === clsNorm) {
+      return {
+        className: canonClass,
+        ascendancy: ascendancy && ascendancy !== "None" ? ascendancy : "None",
+        classId: info.integerId,
+        ascendClassId: 0,
+      };
+    }
+  }
+
+  return { className, ascendancy };
+}
 
 export function isNinjaCharacterJson(v: unknown): boolean {
   const c = obj(v) && (obj((v as J).character) ?? (v as J));
@@ -33,39 +88,129 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const prop = (it: J, name: string) => arr(it.properties).map(obj).find((p) => p && str(p.name)?.toLowerCase() === name)?.values;
 const firstVal = (v: unknown) => num(Number(String(arr(arr(v)[0])[0] ?? "").replace(/[^\d.]/g, "")));
 
+const STAT_KEY_MAP: Record<string, string> = {
+  dps: "CombinedDPS",
+  combinedDps: "CombinedDPS",
+  totalDps: "TotalDPS",
+  fullDps: "FullDPS",
+  ehp: "TotalEHP",
+  totalEhp: "TotalEHP",
+  life: "Life",
+  energyShield: "EnergyShield",
+  es: "EnergyShield",
+  mana: "Mana",
+  spirit: "Spirit",
+  armour: "Armour",
+  evasion: "Evasion",
+  fireRes: "FireResist",
+  coldRes: "ColdResist",
+  lightningRes: "LightningResist",
+  chaosRes: "ChaosResist",
+};
+
 export function ninjaJsonToXml(json: unknown): string {
   const root = obj(json) ?? {};
   const c = obj(root.character) ?? root;
-  const cls = str(c.class) ?? str(c.className) ?? "Unknown";
-  const asc = str(c.ascendancyClass) ?? str(c.ascendancy) ?? (ASCENDANCY_CLASS[cls.toLowerCase()] ? cls : "None");
-  const className = ASCENDANCY_CLASS[cls.toLowerCase()] ?? cls;
+  const rawCls = str(c.class) ?? str(c.className) ?? "Unknown";
+  const rawAsc = str(c.ascendancyClass) ?? str(c.ascendancy) ?? rawCls;
+  const resolved = resolveNinjaClassIds(rawCls, rawAsc);
+  const className = resolved.className;
+  const asc = resolved.ascendancy || "None";
   const level = num(c.level) ?? 1;
 
-  const eq = [...arr(c.equipment), ...arr(c.items)].map((x) => obj(x)).filter((x): x is J => Boolean(x)).map((x) => ({ slotRaw: str(x.inventoryId) ?? str(x.slot) ?? "", item: obj(x.itemData) ?? x }));
-  const items: string[] = [], slots: string[] = [], skills: string[] = [];
-  eq.forEach(({ slotRaw, item }, i) => {
-    const id = i + 1;
+  const eq = [...arr(c.equipment), ...arr(c.items)]
+    .map((x) => obj(x))
+    .filter((x): x is J => Boolean(x))
+    .map((x) => ({
+      slotRaw: str(x.inventoryId) ?? str(x.slot) ?? "",
+      nodeId: num(x.nodeId) ?? num(x.socketNodeId),
+      item: obj(x.itemData) ?? x,
+    }));
+
+  const items: string[] = [];
+  const slots: string[] = [];
+  const skills: string[] = [];
+  const jewelSockets: string[] = [];
+  let nextId = 1;
+
+  for (const { slotRaw, nodeId, item } of eq) {
+    const id = nextId++;
     items.push(`<Item id="${id}">\n${esc(tradeItemText(item as TradeItem))}\n</Item>`);
-    const slot = SLOTS[slotRaw.toLowerCase()];
-    if (slot) slots.push(`<Slot name="${slot}" itemId="${id}"/>`);
-    const gems = arr(item.socketedItems).map(obj).filter((g): g is J => Boolean(g)).map((g) => `<Gem nameSpec="${esc(str(g.typeLine) ?? str(g.baseType) ?? "")}" level="${firstVal(g.properties && prop(g, "level")) ?? 20}" quality="${firstVal(prop(g, "quality")) ?? 0}" enabled="true"${g.support === true ? ' skillId="Support"' : ""}/>`);
-    if (gems.length) skills.push(`<Skill label="${esc(slotRaw)}" enabled="true"${slot ? ` slot="${slot}"` : ""}>${gems.join("")}</Skill>`);
-  });
+    if (slotRaw.toLowerCase() === "passivejewels" && nodeId && nodeId > 0) {
+      jewelSockets.push(`<Socket nodeId="${nodeId}" itemId="${id}"/>`);
+    } else {
+      const slot = SLOTS[slotRaw.toLowerCase()];
+      if (slot) slots.push(`<Slot name="${slot}" itemId="${id}"/>`);
+    }
+    const gems = arr(item.socketedItems)
+      .map(obj)
+      .filter((g): g is J => Boolean(g))
+      .map(
+        (g) =>
+          `<Gem nameSpec="${esc(str(g.typeLine) ?? str(g.baseType) ?? "")}" level="${firstVal(g.properties && prop(g, "level")) ?? 20}" quality="${firstVal(prop(g, "quality")) ?? 0}" enabled="true"${g.support === true ? ' skillId="Support"' : ""}/>`,
+      );
+    if (gems.length) {
+      const slot = SLOTS[slotRaw.toLowerCase()];
+      skills.push(`<Skill label="${esc(slotRaw)}" enabled="true"${slot ? ` slot="${slot}"` : ""}>${gems.join("")}</Skill>`);
+    }
+  }
+
+  for (const j of arr(c.jewels).map(obj).filter((x): x is J => Boolean(x))) {
+    const nodeId = num(j.nodeId) ?? num(j.socketNodeId) ?? 0;
+    const item = obj(j.itemData) ?? obj(j.item) ?? j;
+    const id = nextId++;
+    items.push(`<Item id="${id}">\n${esc(tradeItemText(item as TradeItem))}\n</Item>`);
+    if (nodeId > 0) jewelSockets.push(`<Socket nodeId="${nodeId}" itemId="${id}"/>`);
+  }
+
   // A flat skills list ({ name|typeLine, level, quality, supports: [...] }) when the source has one.
   for (const s of arr(c.skills).map(obj).filter((x): x is J => Boolean(x))) {
     const name = str(s.name) ?? str(s.typeLine);
     if (!name) continue;
-    const g = (n: string, l: unknown, q: unknown, sup: boolean) => `<Gem nameSpec="${esc(n)}" level="${num(l) ?? 20}" quality="${num(q) ?? 0}" enabled="true"${sup ? ' skillId="Support"' : ""}/>`;
-    const supports = arr(s.supports).map((x) => (typeof x === "string" ? { name: x } : obj(x))).filter((x): x is J => Boolean(x) && Boolean(str(x!.name)));
-    skills.push(`<Skill label="${esc(name)}" enabled="true">${g(name, s.level, s.quality, false)}${supports.map((x) => g(str(x.name)!, x.level, x.quality, true)).join("")}</Skill>`);
+    const g = (n: string, l: unknown, q: unknown, sup: boolean) =>
+      `<Gem nameSpec="${esc(n)}" level="${num(l) ?? 20}" quality="${num(q) ?? 0}" enabled="true"${sup ? ' skillId="Support"' : ""}/>`;
+    const supports = arr(s.supports)
+      .map((x) => (typeof x === "string" ? { name: x } : obj(x)))
+      .filter((x): x is J => Boolean(x) && Boolean(str(x!.name)));
+    skills.push(
+      `<Skill label="${esc(name)}" enabled="true">${g(name, s.level, s.quality, false)}${supports.map((x) => g(str(x.name)!, x.level, x.quality, true)).join("")}</Skill>`,
+    );
   }
 
+  const playerStats: string[] = [];
+  const rawStats = obj(c.stats) ?? {};
+  const emitStat = (stat: string, v: unknown) => {
+    const n = num(v);
+    if (n !== undefined) playerStats.push(`<PlayerStat stat="${esc(stat)}" value="${n}"/>`);
+  };
+  for (const [k, v] of Object.entries(rawStats)) {
+    emitStat(STAT_KEY_MAP[k] ?? k, v);
+  }
+  if (rawStats.CombinedDPS === undefined && rawStats.dps === undefined) emitStat("CombinedDPS", c.dps);
+  if (rawStats.TotalEHP === undefined && rawStats.ehp === undefined) emitStat("TotalEHP", c.ehp);
+  if (rawStats.Life === undefined && rawStats.life === undefined) emitStat("Life", c.life);
+  if (rawStats.EnergyShield === undefined && rawStats.energyShield === undefined) emitStat("EnergyShield", c.energyShield);
+
   const passives = obj(c.passives);
-  const nodes = [...arr(passives?.hashes), ...arr(c.passiveSelection), ...arr(c.hashes)].filter((n): n is number => typeof n === "number");
+  const nodes = [...arr(passives?.hashes), ...arr(c.passiveSelection), ...arr(c.hashes)].filter(
+    (n): n is number => typeof n === "number",
+  );
+  const specAttrs = [
+    `treeVersion="1_0"`,
+    ...(resolved.classId !== undefined ? [`classId="${resolved.classId}"`] : []),
+    ...(resolved.ascendClassId !== undefined ? [`ascendClassId="${resolved.ascendClassId}"`] : []),
+    `nodes="${nodes.join(",")}"`,
+  ].join(" ");
+  const socketsBlock = jewelSockets.length ? `<Sockets>${jewelSockets.join("")}</Sockets>` : "";
+  const buildBlock = playerStats.length
+    ? `<Build level="${level}" className="${esc(className)}" ascendClassName="${esc(asc)}" mainSocketGroup="1">${playerStats.join("")}</Build>`
+    : `<Build level="${level}" className="${esc(className)}" ascendClassName="${esc(asc)}" mainSocketGroup="1"/>`;
+
   return [
-    `<?xml version="1.0" encoding="UTF-8"?>`, `<PathOfBuilding2>`,
-    `<Build level="${level}" className="${esc(className)}" ascendClassName="${esc(asc)}" mainSocketGroup="1"/>`,
-    `<Tree activeSpec="1"><Spec treeVersion="1_0" nodes="${nodes.join(",")}"/></Tree>`,
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<PathOfBuilding2>`,
+    buildBlock,
+    `<Tree activeSpec="1"><Spec ${specAttrs}>${socketsBlock}</Spec></Tree>`,
     `<Skills activeSkillSet="1"><SkillSet id="1">${skills.join("")}</SkillSet></Skills>`,
     `<Items activeItemSet="1">${items.join("\n")}<ItemSet id="1">${slots.join("")}</ItemSet></Items>`,
     `</PathOfBuilding2>`,

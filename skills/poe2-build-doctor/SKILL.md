@@ -7,6 +7,14 @@ description: Audit Path of Building 2 (PoB2) codes, XML, or pobb.in links for Pi
 
 Use `exile-mcp` MCP tools to turn raw PoB2 exports or `pobb.in` URLs into honest Pinnacle Boss audits and budget-tiered upgrade plans.
 
+## Tool-or-Refuse + Provenance Protocol (Non-Negotiable)
+
+- NEVER give a DPS, EHP, passive tree, gear, or jewel upgrade recommendation without running `poe2_whatif`, `poe2_pob_tree_next`, `poe2_trade_upgrade`, or `poe2_jewel_recommend` on the actual character.
+- NEVER recommend a crafting step without `poe2_craft_validate` passing (or `poe2_craft_plan` / `poe2_craft_next` guarded output).
+- NEVER estimate an item price without `poe2_price_item` (live comps) or `poe2_prices_live`.
+- NEVER mix PoE 1 mechanics or pre-1.0 PoE 2 memory into PoE 2 1.0 answers.
+- Tag every factual claim with provenance (`[PoB calc]`, `[Live Trade2]`, `[1.0 game data]`, `[Community estimate]`). If no tool can verify a claim, explicitly refuse and state `"unverified — no 1.0 tool data"` instead of guessing.
+
 ## Core Workflow
 
 1. **Pinnacle Boss Dewatering Audit & Passive Tree Decoding**:

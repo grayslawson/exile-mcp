@@ -1,9 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { POE2_BOSS_STATS_1_0, type BossStats } from "../data/boss-stats-1.0.js";
+import { POE2_BOSS_STATS_1_0 } from "../data/boss-stats-1.0.js";
+import { buildEnrichedBossProfiles, type DamageType, type EnrichedBossStats } from "./profiles.js";
 
-type Dmg = "physical" | "fire" | "cold" | "lightning" | "chaos";
+type Dmg = DamageType;
+
+export const ENRICHED_BOSS_STATS: readonly EnrichedBossStats[] = buildEnrichedBossProfiles(POE2_BOSS_STATS_1_0);
 
 export interface BossCharacter {
   level?: number;
@@ -54,10 +57,10 @@ export function recordBossOutcome(o: Omit<BossOutcome, "at">, cacheDir?: string)
   return rec;
 }
 
-export function findBoss(name: string): BossStats | undefined {
+export function findBoss(name: string): EnrichedBossStats | undefined {
   const q = name.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
   if (!q) return undefined;
-  return POE2_BOSS_STATS_1_0.find(
+  return ENRICHED_BOSS_STATS.find(
     (b) => b.id === q.replace(/ /g, "-") || b.aliases.includes(q) || b.name.toLowerCase().includes(q) || q.includes(b.id),
   );
 }
@@ -88,11 +91,22 @@ export function assessBossReadiness(input: BossReadinessInput) {
 
   // Time to kill
   let ttk: { seconds: number; is_lower_bound: boolean } | null = null;
-  if (dps && boss.base_life !== null) {
+  let effectiveHp: number | null = null;
+  if (boss.base_life !== null) {
     const hp = (boss.base_life + (boss.base_energy_shield ?? 0)) * (boss.life_multiplier ?? 1);
     const heal = boss.phase_heal_fraction ?? 0;
-    const effective = hp * (1 + heal);
-    ttk = { seconds: Number((effective / (dps * BOSS_DPS_EFFICIENCY)).toFixed(1)), is_lower_bound: boss.life_multiplier === null || boss.phase_heal_fraction === null };
+    effectiveHp = Math.round(hp * (1 + heal));
+  }
+  out.effective_hp = effectiveHp;
+  out.boss_resistances = boss.resistances;
+  out.damage_types = boss.damage_types;
+  out.provenance = boss.provenance;
+
+  if (dps && effectiveHp !== null) {
+    ttk = {
+      seconds: Number((effectiveHp / (dps * BOSS_DPS_EFFICIENCY)).toFixed(1)),
+      is_lower_bound: boss.life_multiplier === null || boss.phase_heal_fraction === null,
+    };
     assumptions.push(`Only ${BOSS_DPS_EFFICIENCY * 100}% of sheet DPS is assumed to land (boss ailment/freeze resistance, movement, downtime).`);
     if (boss.life_multiplier === null) assumptions.push("Boss life multiplier is unpublished; base life is used, so the time to kill is a lower bound.");
     if (boss.phase_heal_fraction === null && boss.phase_threshold !== null) assumptions.push("The phase-change heal percentage is unpublished and not included.");
@@ -102,6 +116,21 @@ export function assessBossReadiness(input: BossReadinessInput) {
   // Defence checks against known damage types only
   const checks: Array<{ check: string; status: "ok" | "minor_gap" | "gap"; detail: string }> = [];
   for (const t of boss.damage_types) {
+    if (t === "physical" && c.resists?.physical === undefined) {
+      if (c.max_hit?.physical !== undefined) {
+        const mh = c.max_hit.physical;
+        checks.push({
+          check: "physical mitigation",
+          status: mh >= 2000 ? "ok" : mh >= 1200 ? "minor_gap" : "gap",
+          detail: `physical max hit ${mh}${c.evade_chance !== undefined ? ` (evade ${c.evade_chance}%)` : ""}`,
+        });
+      } else if (c.ehp !== undefined) {
+        checks.push({ check: "physical mitigation", status: "ok", detail: `EHP ${c.ehp} (physical max hit not provided)` });
+      } else {
+        checks.push({ check: "physical mitigation", status: "ok", detail: "not provided; skipped" });
+      }
+      continue;
+    }
     const res = c.resists?.[t];
     if (res === undefined) {
       checks.push({ check: `${t} resist`, status: "ok", detail: "not provided; skipped" });

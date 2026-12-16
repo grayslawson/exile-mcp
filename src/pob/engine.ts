@@ -31,38 +31,83 @@ export type EngineConfig =
 
 type Env = Record<string, string | undefined>;
 
-/** The directory PoB runs from: a checkout's src/ (HeadlessWrapper.lua), or an installed copy (Launch.lua + Modules/ + lua/). */
-function resolvePobSrc(p: string): string | null {
+/** The directory PoB runs from: a checkout's src/ (HeadlessWrapper.lua + Modules/), or an installed copy (Launch.lua + Modules/ + lua/). */
+export function resolvePobSrc(p: string): string | null {
   const root = resolve(p);
   for (const c of [join(root, "src"), root]) {
-    if (existsSync(join(c, "HeadlessWrapper.lua"))) return c;
+    if (existsSync(join(c, "HeadlessWrapper.lua")) && existsSync(join(c, "Modules"))) return c;
     if (existsSync(join(c, "Launch.lua")) && existsSync(join(c, "Modules")) && existsSync(join(c, "lua", "dkjson.lua"))) return c;
   }
   return null;
 }
 
-/** LUAJIT env, then luajit on PATH, then the usual Windows installs (scoop, winget). */
-function findLuajit(env: Env): string | null {
-  const candidates = [env.LUAJIT, "luajit"];
+function winPaths(env: Env) {
+  const home = env.USERPROFILE !== undefined ? env.USERPROFILE.trim() : homedir();
+  const appData = env.APPDATA !== undefined ? env.APPDATA.trim() : (home ? join(home, "AppData", "Roaming") : "");
+  const localAppData = env.LOCALAPPDATA !== undefined ? env.LOCALAPPDATA.trim() : (home ? join(home, "AppData", "Local") : "");
+  const programFiles = env.ProgramFiles !== undefined ? env.ProgramFiles.trim() : "C:\\Program Files";
+  const choco = env.ChocolateyInstall !== undefined ? env.ChocolateyInstall.trim() : "C:\\ProgramData\\chocolatey";
+  return { home, appData, localAppData, programFiles, choco };
+}
+
+/** Auto-detect PoB2 source: bundled data/pob-engine (if full PoB2 tree), then standard Windows install dirs. */
+export function findPobSrc(env: Env = process.env): string | null {
+  const candidates: string[] = [ENGINE_DIR];
   if (process.platform === "win32") {
-    const home = env.USERPROFILE ?? homedir();
-    candidates.push(join(home, "scoop", "shims", "luajit.exe"), join(env.LOCALAPPDATA ?? "", "Microsoft", "WinGet", "Links", "luajit.exe"));
+    const { appData, localAppData, programFiles } = winPaths(env);
+    if (appData) candidates.push(join(appData, "Path of Building Community (PoE2)"));
+    if (localAppData) candidates.push(join(localAppData, "Programs", "Path of Building Community (PoE2)"));
+    if (programFiles) candidates.push(join(programFiles, "Path of Building Community (PoE2)"));
   }
   for (const c of candidates) {
-    if (!c) continue;
+    const resolved = resolvePobSrc(c);
+    if (resolved) return resolved;
+  }
+  return null;
+}
+
+/** LUAJIT env, then luajit on PATH, then the usual Windows installs (scoop, winget, Program Files, chocolatey). */
+export function findLuajit(env: Env = process.env): string | null {
+  const raw: Array<string | undefined> = [env.LUAJIT?.trim(), "luajit"];
+  if (process.platform === "win32") {
+    const { home, localAppData, programFiles, choco } = winPaths(env);
+    if (home) {
+      raw.push(
+        join(home, "scoop", "shims", "luajit.exe"),
+        join(home, "scoop", "apps", "luajit", "current", "luajit.exe"),
+      );
+    }
+    if (localAppData) {
+      raw.push(
+        join(localAppData, "Microsoft", "WinGet", "Links", "luajit.exe"),
+        join(localAppData, "Programs", "luajit", "luajit.exe"),
+      );
+    }
+    if (programFiles) raw.push(join(programFiles, "luajit", "luajit.exe"));
+    if (choco) raw.push(join(choco, "bin", "luajit.exe"));
+  }
+  const seen = new Set<string>();
+  for (const c of raw) {
+    if (!c || seen.has(c)) continue;
+    seen.add(c);
     const r = spawnSync(c, ["-v"], { encoding: "utf8", timeout: 10_000 });
-    if (r.status === 0 && /luajit/i.test(r.stdout)) return c;
+    if (r.status === 0 && /luajit/i.test(`${r.stdout ?? ""}${r.stderr ?? ""}`)) return c;
   }
   return null;
 }
 
 export function resolveEngine(env: Env = process.env): EngineConfig {
   if (env.POB_ENGINE_URL?.trim()) return { mode: "http", url: env.POB_ENGINE_URL.trim().replace(/\/+$/, "") };
-  const install = process.platform === "win32" && env.APPDATA ? join(env.APPDATA, "Path of Building Community (PoE2)") : undefined;
-  const srcEnv = env.EXILE_MCP_POB_SRC?.trim() || (install && existsSync(install) ? install : undefined);
-  if (!srcEnv) return { mode: "none", reason: "EXILE_MCP_POB_SRC is not set and no PoB install was found" };
-  const src = resolvePobSrc(srcEnv);
-  if (!src) return { mode: "none", reason: `${srcEnv} is not a PathOfBuilding-PoE2 checkout or install` };
+  const explicitSrc = env.EXILE_MCP_POB_SRC?.trim();
+  const src = explicitSrc ? resolvePobSrc(explicitSrc) : findPobSrc(env);
+  if (!src) {
+    return {
+      mode: "none",
+      reason: explicitSrc
+        ? `${explicitSrc} is not a PathOfBuilding-PoE2 checkout or install`
+        : "EXILE_MCP_POB_SRC is not set and no PoB install was found",
+    };
+  }
   const luajit = findLuajit(env);
   if (!luajit) return { mode: "none", reason: "LuaJIT not found: set LUAJIT to a luajit executable (Windows: scoop install luajit)" };
   return { mode: "local", luajit, src };

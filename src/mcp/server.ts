@@ -18,7 +18,8 @@ import { computeBossEv, rankFarmingStrategies } from "../economy/strategies.js";
 import { checkPoe2Copy, POE2_GLOSSARY_RULES } from "../knowledge/glossary.js";
 import { explainMechanic, searchKnowledge } from "../knowledge/search.js";
 import { assessBossReadiness, type BossCharacter, type BossReadinessInput } from "../boss/readiness.js";
-import { metaSnapshot, type MetaSnapshotParams } from "../meta/snapshot.js";
+import { metaSnapshotAsync, type MetaSnapshotParams } from "../meta/snapshot.js";
+import { recommendJewels, type JewelRecommendParams } from "../pob/jewels.js";
 import {
   addCustomCreator,
   discoverNewCreators,
@@ -78,7 +79,7 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.27"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.28"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -815,28 +816,57 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_meta_snapshot",
     description:
-      "Local cached peer and ladder snapshots: save a set of peer builds (ascendancy, gear slots, stats), get slot consensus and freshness (TTL), compare your own gear and stats against peers with percentile lines, or list saved snapshots. Stored as JSON under the exile-mcp cache directory.",
+      "Local cached peer and ladder snapshots: save a set of peer builds (auto-populates from local peer cache + live poe2_meta_live + bundled builds-1.0.json when peers is omitted), ingest raw poe.ninja character JSON into the persistent peer cache, query cached peers, get slot consensus and freshness (TTL), compare your own gear and stats against peers with percentile lines, or list saved snapshots.",
     inputSchema: {
       type: "object",
       properties: {
-        action: { type: "string", enum: ["save", "get", "compare", "list"] },
+        action: { type: "string", enum: ["save", "get", "compare", "list", "ingest", "peers"] },
         slug: { type: "string", description: "Snapshot name (lowercase letters, digits, - and _); derived from league, class and skill on save when omitted" },
         cache_dir: { type: "string" },
         league: { type: "string" },
         class: { type: "string" },
+        ascendancy: { type: "string", description: "Filter or target ascendancy (e.g. 'Deadeye')" },
         skill: { type: "string" },
         level_min: { type: "integer" },
         level_max: { type: "integer" },
         excluded_items: { type: "array", items: { type: "string" } },
         peers: {
           type: "array",
-          description: "{name, level, dps, ascendancy[], slots {boots, ring1, bow, ...: {base_type, evasion, es, life, ms, fire_res, cold_res, light_res, chaos_res, runes[]}}, stats}",
+          description: "Optional on save (auto-populates from peer cache + poe2_meta_live + builds-1.0.json when omitted): {name, level, dps, ascendancy[], slots {...}, stats}",
           items: { type: "object" },
         },
+        ninja_characters: {
+          description: "For action='ingest': raw poe.ninja character JSON string, object, or array of character JSONs to normalize and cache as peers",
+        },
+        fetch_live: { type: "boolean", description: "Whether save may fetch live poe.ninja top builds when cache has fewer than min_peers" },
+        refresh: { type: "boolean", description: "Force refreshing live peers on save" },
+        min_peers: { type: "integer", description: "Minimum cached peers before fetching live fallback" },
+        limit: { type: "integer", description: "Max peers to return/include" },
         ttl_hours: { type: "number" },
         mine: { type: "object", description: "compare: your {slots, stats, dps} in the same shape as a peer" },
       },
       required: ["action"],
+    },
+  },
+  {
+    name: "poe2_jewel_recommend",
+    description:
+      "Evaluate equipped jewels (flagging 1.0-removed mods, dead Life on CI, low ilvl, Limited-to-1 conflicts) and recommend unique & rare PoE2 1.0 jewels (Prism of Belief, Heart of the Well, Pale Sovereign's Demand, Against the Darkness, Controlled Metamorphosis, Rare Emerald/Sapphire/Ruby) with budget filtering, Trade2 search URLs, optional live prices, and optional PoB calculation.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        code_or_xml: { type: "string", description: "Optional PoB2 export code, XML, URL, or file path" },
+        ascendancy: { type: "string", description: "Ascendancy name for archetype mode (e.g. 'Deadeye')" },
+        skill: { type: "string", description: "Main skill name for archetype mode (e.g. 'Ice Shot')" },
+        damage_focus: { type: "string", description: "Optional damage focus (e.g. 'cold', 'lightning', 'fire', 'physical', 'chaos')" },
+        focus: { type: "string", enum: ["dps", "ehp", "balanced"] },
+        budget_div: { type: "number", description: "Optional maximum budget in divines" },
+        league: { type: "string" },
+        target_node_id: { type: "integer", description: "Optional passive tree jewel socket node ID for PoB what-if simulation" },
+        limit: { type: "integer" },
+        execute: { type: "boolean", description: "Run PoB what-if calculation when engine is available" },
+        live_prices: { type: "boolean", description: "Fetch live poe2scout jewel prices" },
+      },
     },
   },
   {
@@ -1907,7 +1937,18 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
           case "poe2_meta_snapshot": {
-            const out = metaSnapshot(args as unknown as MetaSnapshotParams);
+            const out = await metaSnapshotAsync(args as unknown as MetaSnapshotParams);
+            return { jsonrpc: "2.0", id, result: textResult(out, patch) };
+          }
+          case "poe2_jewel_recommend": {
+            const rawInput = typeof args.code_or_xml === "string" && args.code_or_xml.trim().length > 0
+              ? await resolvePobInput(args.code_or_xml)
+              : undefined;
+            const out = await recommendJewels({
+              ...(args as unknown as JewelRecommendParams),
+              code_or_xml: rawInput,
+              league: typeof args.league === "string" ? args.league : defaultLeague,
+            });
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
           case "poe2_trade_upgrade": {

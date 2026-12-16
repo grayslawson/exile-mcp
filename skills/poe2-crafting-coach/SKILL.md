@@ -7,6 +7,13 @@ description: Plan optimal Path of Exile 2 (1.0) item crafts, find item level swe
 
 Use `exile-mcp` MCP tools to compute exact PoE2 mod-pool probabilities, Bellman SSP MDP crafting plans, and collateral-safe mid-craft moves. Never guess crafting odds or steps from memory.
 
+## Tool-or-Refuse + Provenance Protocol (Non-Negotiable)
+
+- NEVER recommend a crafting step without `poe2_craft_validate` passing (or `poe2_craft_plan` / `poe2_craft_next` guarded output).
+- NEVER estimate an item or base price without `poe2_price_item` (live comps) or `poe2_prices_live`.
+- NEVER mix PoE 1 mechanics or pre-1.0 PoE 2 memory into PoE 2 1.0 answers.
+- Tag every factual claim with provenance (`[1.0 game data]`, `[Live Trade2]`, `[PoB calc]`, `[Community estimate]`). If no tool can verify a claim, explicitly refuse and state `"unverified — no 1.0 tool data"` instead of guessing.
+
 ## Core Workflow
 
 1. **Pre-craft planning**:

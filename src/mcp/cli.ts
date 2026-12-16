@@ -19,7 +19,7 @@ import { runPricingBacktest, suggestCalibrationMultipliers } from "../economy/ca
 import { planCommanderDispatch } from "../economy/commanders.js";
 import { priceItemWithComps } from "../economy/compPricing.js";
 import { type LeaguePricingStage } from "../economy/pricing.js";
-import { runRealQuestionEval } from "../eval/real.js";
+import { loadRealQuestionPack, runRealQuestionEval } from "../eval/real.js";
 import { computeBossEv, rankFarmingStrategies } from "../economy/strategies.js";
 import { runExileMcpEval } from "../eval/bench.js";
 import { explainMechanic, searchKnowledge } from "../knowledge/search.js";
@@ -39,6 +39,7 @@ import {
 } from "../meta/fetchers.js";
 import { auditPobBuild, comparePobBuilds } from "../pob/audit.js";
 import { buildBundleToIndexedBuild, importPoe2BuildFromPath } from "../pob/buildFile.js";
+import { engineStatus } from "../pob/engine.js";
 import { parsePobBuild } from "../pob/parser.js";
 import { planBudgetTiers, planBuildRoadmap } from "../pob/roadmap.js";
 import { solveResistAndAttrGaps } from "../pob/runes.js";
@@ -827,8 +828,25 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
     const updateInfo = boolFlag(flags, "check-updates")
       ? await checkForUpdate({ currentVersion: EXILE_MCP_VERSION })
       : null;
+    const pobStatus = await engineStatus();
+    const bundledPobScripts = existsSync(fileURLToPath(new URL("../../data/pob-engine/engine.lua", import.meta.url)));
+    const pobEngine = {
+      ...pobStatus,
+      bundledScripts: bundledPobScripts,
+    };
+    const trade2Auth = Boolean(process.env.EXILE_MCP_POESESSID?.trim().replace(/^POESESSID=/i, ""));
+    const realEvals = (() => {
+      try {
+        const pack = loadRealQuestionPack();
+        const active = pack.cases.filter((c) => c.status === "active").length;
+        const pending = pack.cases.filter((c) => c.status === "pending").length;
+        return { total: pack.cases.length, active, pending };
+      } catch (err) {
+        return { total: 0, active: 0, pending: 0, error: err instanceof Error ? err.message : String(err) };
+      }
+    })();
     const report = {
-      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length === 47 && EXILE_MCP_RESOURCES.length === 8 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0,
+      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length === 48 && EXILE_MCP_RESOURCES.length === 8 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0,
       version: EXILE_MCP_VERSION,
       node: process.version,
       nodeOk: nodeMajor >= 24,
@@ -838,15 +856,23 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       tools: EXILE_MCP_TOOLS.length,
       resources: EXILE_MCP_RESOURCES.length,
       prompts: EXILE_MCP_PROMPTS.length,
+      pobEngine,
+      trade2Auth,
+      realEvals,
       ...(updateInfo ? { update: updateInfo } : {}),
     };
     printOutput(report, asJson, [
       `exile-mcp doctor v${EXILE_MCP_VERSION}`,
       `  Node.js: ${report.node} (${report.nodeOk ? "OK — LTS 26 recommended" : "REQUIRE >=24"})`,
       `  Bundled mod pools: ${report.bundledModPools} classes (${poolClasses.join(", ")})`,
-      `  MCP Tools: ${report.tools} (expected 47)`,
+      `  MCP Tools: ${report.tools} (expected 48)`,
       `  MCP Resources: ${report.resources} (expected 8, incl. 2 MCP App UI cards)`,
       `  MCP Prompts: ${report.prompts} (expected 6)`,
+      pobEngine.available
+        ? `  PoB2 Engine: ACTIVE (${pobEngine.mode}: ${pobEngine.detail}; bundled scripts: ${pobEngine.bundledScripts ? "yes" : "no"}${pobEngine.pob?.trees.length ? `; trees: ${pobEngine.pob.trees.join(", ")}` : ""})`
+        : `  PoB2 Engine: HEURISTIC-ONLY (${pobEngine.detail}; bundled scripts: ${pobEngine.bundledScripts ? "yes" : "no"})${pobEngine.hint ? ` — ${pobEngine.hint}` : ""}`,
+      `  Trade2 Auth: ${trade2Auth ? "EXILE_MCP_POESESSID set (signed-in weighted searches enabled)" : "anonymous (set EXILE_MCP_POESESSID for weighted searches)"}`,
+      `  Real Evals: ${realEvals.active} active, ${realEvals.pending} pending (${realEvals.total} total in data/real-questions-1.0.json)${realEvals.error ? ` [error: ${realEvals.error}]` : ""}`,
       ...(updateInfo
         ? [
             `  Updates: ${

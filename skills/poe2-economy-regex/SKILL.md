@@ -7,6 +7,14 @@ description: Compile verified 0-false-positive PoE2 stash, vendor, and waystone 
 
 Use `exile-mcp` tools for all PoE2 search regexes, Trade2 links, live market pricing, Currency Exchange arbitrage, and Atlas/Boss EV calculations.
 
+## Tool-or-Refuse + Provenance Protocol (Non-Negotiable)
+
+- NEVER estimate an item price without `poe2_price_item` (live comps) or `poe2_prices_live`.
+- NEVER give a gear or jewel upgrade recommendation without running `poe2_trade_upgrade`, `poe2_whatif`, or `poe2_jewel_recommend` on the actual character.
+- NEVER recommend a crafting step without `poe2_craft_validate` passing (or `poe2_craft_plan` / `poe2_craft_next` guarded output).
+- NEVER mix PoE 1 mechanics or pre-1.0 PoE 2 memory into PoE 2 1.0 answers.
+- Tag every factual claim with provenance (`[Live Trade2]`, `[1.0 game data]`, `[PoB calc]`, `[Community estimate]`). If no tool can verify a claim, explicitly refuse and state `"unverified — no 1.0 tool data"` instead of guessing.
+
 ## Verified Regex Compilation
 
 - **Never hand-write a PoE2 stash, vendor, waystone, tablet, or relic regex.** Always call `poe2_regex`.

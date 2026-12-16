@@ -150,12 +150,23 @@ describe("EXILE_MCP_POESESSID", () => {
 });
 
 describe("real-question evals", () => {
-  it("passes every active case and keeps pending cases visible", async () => {
+  it("passes every active case with zero pending cases", async () => {
     const r = await runRealQuestionEval();
     expect(r.failed).toBe(0);
-    expect(r.passed).toBe(4);
-    expect(r.pending).toBeGreaterThanOrEqual(2);
+    expect(r.passed).toBe(12);
+    expect(r.pending).toBe(0);
+    expect(r.total).toBe(12);
     expect(r.results.find((x) => x.id === "helmet-subterfuge-mask")?.status).toBe("pass");
+    for (const id of [
+      "craft-crimson-copper-ilvl82",
+      "craft-weapon-essence-on-ring",
+      "craft-plan-no-impossible-annul",
+      "mechanics-quiver-flat-ele",
+      "boss-readiness-xesht",
+      "meta-snapshot-auto-peers",
+    ]) {
+      expect(r.results.find((x) => x.id === id)?.status, id).toBe("pass");
+    }
   });
 });
 
