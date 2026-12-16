@@ -7,7 +7,8 @@
   <img src="https://img.shields.io/badge/Node-%3E%3D24%20(LTS%2026)-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node >=24 (LTS 26)" />
   <img src="https://img.shields.io/badge/Dependencies-0%20runtime-22d3ee?style=flat-square" alt="Zero Dependencies" />
   <img src="https://img.shields.io/badge/PoE2-1.0%20Conquerors-b45309?style=flat-square" alt="PoE2 1.0" />
-  <img src="https://img.shields.io/badge/MCP-51%20Tools%20%C2%B7%208%20Resources%20%C2%B7%206%20Prompts-6366f1?style=flat-square" alt="MCP 51 Tools 8 Resources 6 Prompts" />
+  <img src="https://img.shields.io/badge/MCP-52%20Tools%20%C2%B7%2012%20Resources%20%C2%B7%206%20Prompts-6366f1?style=flat-square" alt="MCP 52 Tools 12 Resources 6 Prompts" />
+  <a href="https://grayslawson.github.io/exile-mcp/"><img src="https://img.shields.io/badge/Website-grayslawson.github.io%2Fexile--mcp-d4a24c?style=flat-square" alt="ExileMCP Website" /></a>
   <img src="https://img.shields.io/badge/TypeScript-7.0%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 7.0 Strict" />
   <a href="https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md"><img src="https://img.shields.io/badge/Self--Eval-33%2F33%20Real--World%20Passing-16a34a?style=flat-square" alt="Self-Eval 33/33 Real-World Passing" /></a>
   <a href="https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md"><img src="https://img.shields.io/badge/Pricing%20Backtest-100%25%20Overlap%20%C2%B7%200.98%20Spearman-d97706?style=flat-square" alt="Pricing Backtest 100% Overlap 0.98 Spearman" /></a>
@@ -47,7 +48,7 @@ General LLMs hallucinate Path of Exile 1 mechanics (Alteration spam, Orb of Scou
 | **Batched PoB2 Simulations & `poe.ninja` Peer Comparisons** | Real headless PoB2 LuaJIT simulations (`poe2_whatif`, `poe2_jewel_recommend`, `poe2_rune_compare`, `poe2_pob_tree_next`, `poe2_anoint_plan`, `poe2_pob_supports`, `poe2_upgrade_efficiency`) never invent DPS or EHP numbers without a configured engine. Pair with `poe2_meta_snapshot` (accepting `code_or_xml`) to benchmark your own gear, jewels, skills, and stats directly against cached and live `poe.ninja` ladder peers. |
 | **0 False-Positive `poe2.re` Waystone Regex** | Compiles exact [`poe2.re`](https://poe2.re)-compatible Waystone, Vendor, Tablet, and Relic filters (`"!term1|term2"` negation inside quotes, `build_preset` presets like `cold_freeze`/`es_evasion`/`mana_stacker`/`crit`/`chaos_low`, and safe 50-char universal default / 250-char client cap) with **`0` false positives** across all **32** PoE2 1.0 Waystone mods and tooltip property lines. |
 | **Live Creator Feeds, 1.0 Build Guides & Custom Sources** | Live-scans **52 verified PoE2 YouTube creators** (zero API keys via Atom RSS) for views/hr breakouts, `pobb.in` / Mobalytics / Maxroll 1.0 guide links, and bait/nerf alerts — plus `poe2_creators_manage` to **discover**, **add**, or **remove** your own YouTube channels or RSS feeds in `~/.exile-mcp/creators-custom.json`. |
-| **Zero-Hallucination Provenance & Zero-Bloat Footprint** | **0 runtime npm dependencies**, **104 bundled PoE2 1.0 mod-pool classes (13,217 tiers)** offline, **48 MCP tools**, **8 resources** (incl. bundled 1.0 build index + interactive MCP App HTML cards), **6 prompts**, **Form-Mode Elicitation**, **30/30 exact Direct TS vs MCP parity (< 1 ms)**, **33/33 real-world `eval` checks**. Every response stamps explicit provenance (`verifiedByRulesEngine`, `pricingMethod`, `calculation` mode). See [**`BENCHMARKS.md`**](https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md) & [**`docs/MCP-CLIENTS.md`**](https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md). |
+| **Zero-Hallucination Provenance & Zero-Bloat Footprint** | **0 runtime npm dependencies**, **105 bundled PoE2 1.0 mod-pool classes (13,217 tiers)** offline, **52 MCP tools**, **12 resources** (7 data + 5 interactive MCP App HTML cards), **6 prompts**, **MCP 2026-07-28 Async Tasks (`io.modelcontextprotocol/tasks`) + Form & URL Elicitation**, **100% local player memory (`poe2_memory`)**, **in-game clipboard watcher (`exile-mcp watch`)**, **30/30 exact Direct TS vs MCP parity (< 1 ms)**, **33/33 real-world `eval` checks**. Every response stamps explicit provenance (`verifiedByRulesEngine`, `pricingMethod`, `calculation` mode). See [**`BENCHMARKS.md`**](https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md) & [**`docs/MCP-CLIENTS.md`**](https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md). |
 
 ---
 
@@ -59,10 +60,10 @@ General LLMs hallucinate Path of Exile 1 mechanics (Alteration spam, Orb of Scou
   <img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/demo-chat-craft.svg" alt="ExileMCP Live AI Agent Mid-Craft Coaching Demo" width="100%" />
 </p>
 
-### 2. Zero-Comp Meta Appraisal, 0-FP Waystone Regex & Conquerors 1.0 Commanders
+### 2. Live Trade2 Comp Pricing, 0-FP Waystone Regex & Loot Filter Audit
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/demo-price-regex.svg" alt="ExileMCP Zero-Comp Meta Pricing, Waystone Regex, and Commander ROI Demo" width="100%" />
+  <img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/demo-price-regex.svg" alt="ExileMCP Live Trade2 Comp Pricing, Waystone Regex, and Loot Filter Audit Demo" width="100%" />
 </p>
 
 ---
@@ -410,13 +411,14 @@ Build inputs accepted by PoB2 tools (and `poe2_meta_snapshot` via `code_or_xml`)
 
 ---
 
-## 51-Tool Matrix
+## 52-Tool Matrix
 
-**Category breakdown (51 tools):** System (1) · Crafting (7) · PoB2 (13) · Regex & Filter (2) · Trade2 (8) · Economy (7) · Live & Builds (8) · Knowledge (2) · Glossary & QA (3).
+**Category breakdown (52 tools):** System & Memory (2) · Crafting (7) · PoB2 (13) · Regex & Filter (2) · Trade2 (8) · Economy (7) · Live & Builds (8) · Knowledge (2) · Glossary & QA (3).
 
 | Domain | Tool | Purpose |
 | --- | --- | --- |
 | **System** | `exile-mcp_status` | Version, MIT license, patch coverage, bundled mod pools, and capabilities |
+| **Memory** | `poe2_memory` | 100% local PoE2 player memory (`~/.exile-mcp/memory.json`, zero cloud): recalls & saves your league, PoB/filter paths, budget, active goals, and preferences across chats |
 | **Crafting** | `poe2_parse_item` | Parse raw `Ctrl+C` / `Ctrl+Alt+C` PoE2 item tooltip into rarity, item level, affixes, craftedMods, and tags |
 | **Crafting** | `poe2_craft_odds` | Exact conditional mod-pool hit odds for orbs, tiered currency, Essences, Forgemarks, Bloodvials, and omens |
 | **Crafting** | `poe2_craft_sweetspot` | Sweep item levels `1..84` to locate peak hit rate before pool dilution |
@@ -470,7 +472,7 @@ Build inputs accepted by PoB2 tools (and `poe2_meta_snapshot` via `code_or_xml`)
 
 ---
 
-## 8 MCP Resources & 6 MCP Prompts
+## 12 MCP Resources & 6 MCP Prompts
 
 ### Resources
 
@@ -482,8 +484,12 @@ Build inputs accepted by PoB2 tools (and `poe2_meta_snapshot` via `code_or_xml`)
 | `exile-mcp://waystone-hazards` | `application/json` | Curated Waystone explicit mod pool used for 0-false-positive regex checks |
 | `exile-mcp://mod-pools` | `application/json` | Item classes and base types bundled in offline mod-pool storage |
 | `exile-mcp://builds/1.0` | `application/json` | Bundled PoE2 1.0 build index (ascendancy, main skill, key bases, desired mods, creator links) |
+| `exile-mcp://memory/profile` | `application/json` | 100% local player profile and saved notes (`~/.exile-mcp/memory.json`) for league, PoB/filter paths, budget, and goals |
 | `exile-mcp://ui/craft-card` | `text/html;profile=mcp-app` | Interactive MCP Apps HTML card for Bellman SSP crafting plans |
 | `exile-mcp://ui/price-card` | `text/html;profile=mcp-app` | Interactive MCP Apps HTML card for live-comp & zero-comp rare appraisals |
+| `exile-mcp://ui/batch-price-card` | `text/html;profile=mcp-app` | Interactive MCP Apps HTML card for sortable dump-tab batch price checks |
+| `exile-mcp://ui/peer-diff-card` | `text/html;profile=mcp-app` | Interactive MCP Apps HTML card for PoB2 vs `poe.ninja` peer diffs |
+| `exile-mcp://ui/filter-diff-card` | `text/html;profile=mcp-app` | Interactive MCP Apps HTML card for loot filter audits & 1-click `.filter` patches |
 
 ### Guided Prompts
 
@@ -508,7 +514,8 @@ exile-mcp                                  # Start MCP stdio server (default)
 exile-mcp --http --port=8091               # Localhost (127.0.0.1) HTTP MCP + OpenAPI 3.1 server
 exile-mcp --http --host=0.0.0.0 --port=8091 --token=...  # Network-exposed HTTP server (token required)
 exile-mcp init --all [--dir <path>]        # Install configs & skills for all supported agents
-exile-mcp doctor                           # Verify Node >=24 (LTS 26), mod pools, 51 tools, 8 resources, 6 prompts
+exile-mcp doctor                           # Verify Node >=24 (LTS 26), mod pools, 52 tools, 12 resources, 6 prompts
+exile-mcp watch [--league ...] [--offline] # In-game Ctrl+C clipboard watcher for instant live Trade2 comp pricing
 exile-mcp eval [--pricing|--real]          # 31-check offline conformance, pricing backtest, or real-question evals (fixtured network)
 exile-mcp telemetry status|enable|disable|preview  # Inspect or toggle strictly opt-in anonymous telemetry (OFF by default)
 exile-mcp report-sale --item @item.txt --sold "4 div" [--dry-run]  # Contribute an actual rare sale for pricing calibration

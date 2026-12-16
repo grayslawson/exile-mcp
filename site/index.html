@@ -700,6 +700,7 @@
 
     .proof-output {
       flex: 1;
+      min-width: 0;
       padding: 16px 20px 20px;
       background: var(--bg-inset);
       font-family: var(--font-mono);
@@ -714,12 +715,15 @@
     .kv-list {
       display: grid;
       gap: 7px;
+      min-width: 0;
     }
 
     .kv-row {
       display: flex;
       justify-content: space-between;
-      gap: 10px;
+      align-items: baseline;
+      gap: 12px;
+      min-width: 0;
       padding-bottom: 6px;
       border-bottom: 1px dashed rgba(255, 255, 255, 0.07);
     }
@@ -731,12 +735,15 @@
 
     .kv-k {
       color: var(--text-muted);
+      flex-shrink: 0;
     }
 
     .kv-v {
       color: var(--text-main);
       text-align: right;
       font-weight: 500;
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
 
     .kv-v.gold { color: var(--gold-bright); }
@@ -812,9 +819,20 @@
       border: 1px solid var(--border-subtle);
       border-radius: var(--radius-sm);
       font-family: var(--font-mono);
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       color: #dce4f5;
       overflow-x: auto;
+    }
+
+    .cli-mini code {
+      white-space: nowrap;
+      overflow-x: auto;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .cli-mini .copy-btn {
+      flex-shrink: 0;
     }
 
     .site-footer {
@@ -923,12 +941,12 @@
         <div>
           <div class="badge-row">
             <span class="badge badge-gold"><span class="badge-dot" aria-hidden="true"></span>PoE 2 1.0 Conquerors of Wraeclast</span>
-            <span class="badge badge-ice">49+ MCP Tools</span>
-            <span class="badge">MIT / Open Source</span>
+            <span class="badge badge-ice">52 MCP Tools &middot; 12 Resources</span>
+            <span class="badge">MCP 2026-07-28 &middot; MIT</span>
           </div>
           <h1>The Zero-Hallucination <span class="accent-gold">PoE 2 Copilot</span></h1>
           <p class="hero-sub">
-            Live Trade2 Comps, Rules-Validated 1.0 Crafting &amp; Headless PoB2 Math — wired directly into Claude Code, Cursor, T3 Code, Claude Desktop, and Codex CLI with zero runtime dependencies.
+            Live Trade2 Comps, Rules-Validated 1.0 Crafting, Headless PoB2 Math, Loot Filter Audits, Local Player Memory &amp; Clipboard Watch — wired directly into Claude Code, Cursor, T3 Code, Claude Desktop, Windsurf, Codex &amp; Gemini CLI.
           </p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="#install">
@@ -949,30 +967,29 @@
         <!-- Signature Element: Authentic PoE 2 Rare Item Tooltip + Live Verdict -->
         <aside class="item-card" aria-label="Sample PoE 2 rare item appraisal">
           <div class="item-header">
-            <div class="item-rarity">Rare Helmet &middot; Item Level 82</div>
+            <div class="item-rarity">Rare Helmet &middot; Corrupted</div>
             <div class="item-name">Tempest Veil</div>
-            <div class="item-base">Kamasan Tiara</div>
+            <div class="item-base">Twilight Tiara</div>
           </div>
           <div class="item-body">
             <div class="item-stats">
               <span>Energy Shield: <span class="stat-ice">448</span> (20% Q)</span>
-              <span>Sockets: <span class="stat-ice">2</span></span>
+              <span>Sockets: <span class="stat-ice">1</span></span>
             </div>
             <ul class="item-mods">
-              <li>+112 to maximum Energy Shield</li>
-              <li>94% increased Energy Shield</li>
-              <li>+36% to Lightning Resistance</li>
-              <li>+31% to Cold Resistance</li>
-              <li>+24 to Intelligence</li>
+              <li>16% reduced Attribute Requirements (corrupted)</li>
+              <li>+33% to Cold Resistance</li>
+              <li>+40 to maximum Life</li>
+              <li>18% increased Armour, Evasion and ES</li>
             </ul>
             <div class="item-verdict">
               <div class="verdict-top">
-                <span class="verdict-tool">poe2_price_item &middot; live_trade_comps</span>
+                <span class="verdict-tool">poe2_price_item &middot; live_comps</span>
                 <span class="verdict-price">5.5 div</span>
               </div>
               <div class="verdict-pills">
                 <span class="mini-pill mini-pill-green">Dilution Guard OK</span>
-                <span class="mini-pill mini-pill-ice">IQR 4.8&ndash;6.2 div</span>
+                <span class="mini-pill mini-pill-ice">IQR 5.0&ndash;7.75 div</span>
                 <span class="mini-pill mini-pill-gold">Direct Trade2 URL</span>
               </div>
             </div>
@@ -1039,7 +1056,7 @@
           <div class="eyebrow">Verified Proofs &mdash; Not Vibes</div>
           <h2>Real structured outputs your agent can act on</h2>
           <p class="section-desc">
-            Every response carries explicit provenance (<code style="font-family: var(--font-mono); color: var(--ice-bright);">live_trade_comps</code>, <code style="font-family: var(--font-mono); color: var(--emerald);">verifiedByRulesEngine</code>, or headless PoB2 LuaJIT delta) so your AI never invents PoE 1 mechanics or bogus DPS numbers.
+            Every response carries explicit provenance (<code style="font-family: var(--font-mono); color: var(--ice-bright);">live_comps</code>, <code style="font-family: var(--font-mono); color: var(--emerald);">verifiedByRulesEngine</code>, or headless PoB2 LuaJIT delta) so your AI never invents PoE 1 mechanics or bogus DPS numbers.
           </p>
         </div>
 
@@ -1049,10 +1066,10 @@
             <div class="proof-head">
               <div class="proof-tag-row">
                 <span class="tool-chip tool-chip-gold">poe2_price_item</span>
-                <span class="mini-pill mini-pill-green">live_trade_comps</span>
+                <span class="mini-pill mini-pill-green">live_comps</span>
               </div>
               <h3>Live Trade2 Comp Pricing</h3>
-              <p>Progressive comp search with dilution guards, outlier stripping, and direct Trade2 links.</p>
+              <p>Progressive comp search with dilution guards, persistent disk cache, and direct Trade2 links.</p>
             </div>
             <div class="proof-output">
               <div class="kv-list">
@@ -1062,27 +1079,27 @@
                 </div>
                 <div class="kv-row">
                   <span class="kv-k">median_price</span>
-                  <span class="kv-v gold">5.5 div (660 ex)</span>
+                  <span class="kv-v gold">5.5 div (~168 chaos)</span>
                 </div>
                 <div class="kv-row">
                   <span class="kv-k">iqr_band</span>
-                  <span class="kv-v">4.8 div &ndash; 6.2 div</span>
+                  <span class="kv-v">5.0 &ndash; 7.75 div</span>
                 </div>
                 <div class="kv-row">
                   <span class="kv-k">comps_used</span>
-                  <span class="kv-v green">9 live (2 outliers trimmed)</span>
+                  <span class="kv-v green">10 / 37 live (L1)</span>
                 </div>
                 <div class="kv-row">
                   <span class="kv-k">dilution_guard</span>
-                  <span class="kv-v green">passed (min 410 ES floor)</span>
+                  <span class="kv-v green">passed (es &ge; 403)</span>
                 </div>
                 <div class="kv-row">
                   <span class="kv-k">trade2_url</span>
-                  <span class="kv-v ice">pathofexile.com/trade2/search/poe2/...</span>
+                  <span class="kv-v ice">pathofexile.com/trade2/...</span>
                 </div>
               </div>
               <div class="proof-note">
-                <strong>Zero-comp safety:</strong> Falls back to calibrated heuristic only when live comps are insufficient, explicitly flagged as low confidence.
+                <strong>Zero-comp safety:</strong> Also supports dump-tab batching (<code>poe2_price_batch</code>) &amp; clipboard watch (<code>exile-mcp watch</code>).
               </div>
             </div>
           </article>
