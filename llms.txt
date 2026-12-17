@@ -1,6 +1,6 @@
 # exile-mcp
 
-> Standalone, MIT-licensed Path of Exile 2 (1.0 — Conquerors of Wraeclast) MCP server, CLI, and SDK adapter kit with 52 MCP tools, 12 resources, 6 prompts, and zero runtime npm dependencies (`Node >=24`).
+> Standalone, MIT-licensed Path of Exile 2 (1.0 — Conquerors of Wraeclast) MCP server, CLI, and SDK adapter kit with 54 MCP tools, 12 resources, 6 prompts, and zero runtime npm dependencies (`Node >=24`).
 
 `exile-mcp` provides deterministic PoE2 1.0 Bellman SSP MDP crafting plans, `Ctrl+C` mid-craft guidance, headless Path of Building 2 audits and Pareto upgrade roadmaps, 0-false-positive `poe2.re` regex compilation, zero-rate-limit Trade2 URLs, live `poe.ninja` / `poe2scout` meta and comp pricing, loot filter auditing, and 52+ YouTube creator RSS feeds.
 
@@ -21,11 +21,11 @@
 - [Server Manifest](https://github.com/grayslawson/exile-mcp/blob/main/server.json): Official MCP Registry metadata (`io.github.grayslawson/exile-mcp`).
 - [Website](https://grayslawson.github.io/exile-mcp/): Project site and documentation.
 
-## 52 MCP Tools by Domain
+## 54 MCP Tools by Domain
 
 - **Crafting & Item Analysis:** `poe2_parse_item`, `poe2_craft_odds`, `poe2_craft_sweetspot`, `poe2_craft_plan`, `poe2_craft_next`, `poe2_craft_validate`
-- **Path of Building 2 & Upgrades:** `poe2_pob_audit`, `poe2_whatif`, `poe2_pob_tree`, `poe2_pob_spirit`, `poe2_pob_fix_gaps`, `poe2_pob_supports`, `poe2_pob_tree_next`, `poe2_anoint_plan`, `poe2_rune_compare`, `poe2_upgrade_efficiency`, `poe2_pob_compare`, `poe2_pob_roadmap`, `poe2_jewel_recommend`, `poe2_import_build_file`
-- **Trade2, Economy & Farming:** `poe2_trade_url`, `poe2_trade_search`, `poe2_trade_bases`, `poe2_trade_craft_snipe`, `poe2_trade_craft_fix_snipe`, `poe2_bulk_craft`, `poe2_trade_upgrade_search`, `poe2_trade_upgrade`, `poe2_trade_exchange`, `poe2_econ_arbitrage`, `poe2_price_item`, `poe2_price_batch`, `poe2_prices_live`, `poe2_boss_ev`, `poe2_boss_readiness`, `poe2_farming_strategy`, `poe2_commander_plan`
+- **Path of Building 2 & Upgrades:** `poe2_pob_audit`, `poe2_whatif`, `poe2_pob_tree`, `poe2_pob_spirit`, `poe2_pob_fix_gaps`, `poe2_pob_supports`, `poe2_pob_tree_next`, `poe2_anoint_plan`, `poe2_rune_compare`, `poe2_upgrade_efficiency`, `poe2_pob_compare`, `poe2_pob_roadmap`, `poe2_jewel_recommend`, `poe2_import_build_file`, `poe2_pob_weights`
+- **Trade2, Economy & Farming:** `poe2_trade_url`, `poe2_trade_search`, `poe2_trade_bases`, `poe2_trade_craft_snipe`, `poe2_trade_craft_fix_snipe`, `poe2_bulk_craft`, `poe2_trade_upgrade_search`, `poe2_trade_upgrade`, `poe2_trade_exchange`, `poe2_econ_arbitrage`, `poe2_price_item`, `poe2_price_batch`, `poe2_prices_live`, `poe2_boss_ev`, `poe2_boss_readiness`, `poe2_farming_strategy`, `poe2_commander_plan`, `poe2_profit_craft`
 - **Meta, Creators & Knowledge:** `poe2_meta_snapshot`, `poe2_meta_live`, `poe2_hype_scan`, `poe2_creator_pulse`, `poe2_build_guides`, `poe2_creators_manage`, `poe2_explain_mechanic`, `poe2_search_knowledge`, `poe2_check_copy`
 - **Regex, Filters, State & Diagnostics:** `poe2_regex`, `poe2_filter_audit`, `poe2_memory`, `poe2_report_outcome`, `poe2_submit_feedback`, `exile-mcp_status`
 

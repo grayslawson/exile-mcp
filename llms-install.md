@@ -9,7 +9,7 @@ This guide gives AI coding agents (Cline, Claude Code, Cursor, Roo Code, Windsur
 - **Version:** `0.2.0-alpha.1`
 - **License:** MIT
 - **Runtime:** Node.js `>=24` (Node 26 Active LTS recommended), **0 runtime npm dependencies**
-- **MCP Surface:** 52 tools, 12 resources, 6 prompts (`MCP 2026-07-28`, stdio + Streamable HTTP + OpenAPI 3.1.0 REST)
+- **MCP Surface:** 54 tools, 12 resources, 6 prompts (`MCP 2026-07-28`, stdio + Streamable HTTP + OpenAPI 3.1.0 REST)
 - **GGG ToS Safety:** 100% read-only & offline math. Never reads game memory, injects overlays, or automates inputs.
 
 ---
