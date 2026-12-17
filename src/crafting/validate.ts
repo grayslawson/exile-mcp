@@ -176,6 +176,7 @@ export function extractOmens(text: string): string[] {
 
 type OmenKind =
   | "exalt"
+  | "coronation"
   | "catalysing_exaltation"
   | "greater_exaltation"
   | "annul"
@@ -212,6 +213,7 @@ function classifyOmen(name: string): Omen | null {
   if (/putrefaction/.test(n)) return { name, side, kind: "putrefaction" };
   if (/sanctification/.test(n)) return { name, side, kind: "sanctification" };
   if (/exaltation/.test(n)) return { name, side, kind: "exalt" };
+  if (/coronation/.test(n) && side) return { name, side, kind: "coronation" };
   if (/annulment/.test(n)) return { name, side, kind: "annul" };
   if (/erasure/.test(n)) return { name, side, kind: "erasure" };
   if (/crystalli[sz]ation/.test(n)) return { name, side, kind: "crystallisation" };
@@ -224,6 +226,7 @@ function classifyOmen(name: string): Omen | null {
 
 const OMEN_APPLIES: Record<OmenKind, string[]> = {
   exalt: ["orb:exalt"],
+  coronation: ["orb:regal"],
   catalysing_exaltation: ["orb:exalt"],
   greater_exaltation: ["orb:exalt"],
   annul: ["orb:annul"],

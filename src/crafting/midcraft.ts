@@ -1041,9 +1041,9 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
   }
 
   const totalKeepers = uniqueSlots.filter((a) => a.isKeeper).length;
-  const chaseKeeperCount = uniqueSlots.filter((a) => a.isKeeper && (a.isFractured || a.isChase)).length;
+  const chaseKeeperCount = uniqueSlots.filter((a) => (a.isKeeper && (a.isFractured || a.isChase)) || a.isChase).length;
   const commonKeeperCount = Math.max(0, totalKeepers - chaseKeeperCount);
-  const hasValuableKeepers = totalKeepers >= 1 || item.fractured;
+  const hasValuableKeepers = totalKeepers >= 1 || chaseKeeperCount >= 1 || item.fractured;
   const junkDesecrated = analyzed.filter((a) => a.isDesecrated && !a.isKeeper);
   const nonFracturedP = uniqueSlots.filter((a) => a.side === "prefix" && !a.isFractured);
   const nonFracturedS = uniqueSlots.filter((a) => a.side === "suffix" && !a.isFractured);
@@ -1055,33 +1055,68 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
   const sideAnnulAvgCost = (prices.sinistralAnnulEx + prices.dextralAnnulEx) / 2 + prices.annulEx;
   const baseRecoveryCost = Math.max(whittleRecoveryCost * 1.07, sideAnnulAvgCost);
   const baseRestartEx = Math.max(2, prices.baseEx + prices.alchemyEx);
+
+  // Estimate rarity-based replacement cost for endgame chase/T1 affixes (e.g. 35% MS = ~0.88% on i82 boots != 64 ex!)
+  let chaseReplacementEx = 0;
+  if (item.ilvl >= 65 && chaseKeeperCount >= 1) {
+    const baseTiers = input.pool.tiers.filter((t) => t.ilvl <= item.ilvl && (t.weight ?? 0) > 1 && t.influence !== "Desecrated");
+    const totalPWeight = baseTiers.filter((t) => t.side === "prefix").reduce((s, t) => s + (t.weight ?? 0), 0);
+    const totalSWeight = baseTiers.filter((t) => t.side === "suffix").reduce((s, t) => s + (t.weight ?? 0), 0);
+    let combinedRollProb = 1;
+    const seenGroupsForChase = new Set<string>();
+    for (const a of analyzed) {
+      if (!a.isChase && !a.isFractured) continue;
+      const gKey = a.tier?.group ?? a.line;
+      if (seenGroupsForChase.has(gKey)) continue;
+      seenGroupsForChase.add(gKey);
+      const w = a.tier?.weight ?? 0;
+      const sideTotal = a.side === "prefix" ? totalPWeight : a.side === "suffix" ? totalSWeight : totalPWeight + totalSWeight;
+      if (w > 0 && sideTotal > 0) {
+        const p = Math.min(0.5, Math.max(0.002, w / sideTotal));
+        combinedRollProb *= p;
+      } else {
+        combinedRollProb *= 0.05;
+      }
+    }
+    const rawEst = baseRestartEx / Math.max(0.0005, combinedRollProb);
+    // Keep explicit cheap early-map baseEx capped unless caller omitted baseEx or item has multiple T1 endgame chase mods
+    const capCeiling = !hasExplicitBaseEx || chaseKeeperCount >= 2 ? 15_000 : 3_000;
+    chaseReplacementEx = Math.min(capCeiling, Math.round(rawEst));
+  }
+
   let effectiveRestartCap: number;
   if (item.fractured) {
     effectiveRestartCap = Infinity;
   } else if (item.ilvl < 65) {
     effectiveRestartCap = baseRestartEx + totalKeepers * Math.max(2, baseRestartEx * 1.25);
   } else if (prices.baseEx <= 25) {
-    if (totalKeepers === 0) {
+    if (totalKeepers === 0 && chaseKeeperCount === 0) {
       effectiveRestartCap = baseRestartEx;
     } else if (totalKeepers === 1 && chaseKeeperCount === 0) {
       effectiveRestartCap = baseRestartEx * 2.5;
     } else {
       const chaseUnit =
         !hasExplicitBaseEx && item.ilvl >= 75
-          ? Math.max(60, baseRestartEx * 4)
-          : Math.max(18, baseRestartEx * 2.2);
+          ? Math.max(250, baseRestartEx * 10)
+          : Math.max(40, baseRestartEx * 3);
       const commonUnit = Math.max(4, baseRestartEx * 0.8);
-      effectiveRestartCap = baseRestartEx + commonKeeperCount * commonUnit + chaseKeeperCount * chaseUnit;
+      const heuristicCap = baseRestartEx + commonKeeperCount * commonUnit + chaseKeeperCount * chaseUnit;
+      effectiveRestartCap =
+        !hasExplicitBaseEx && chaseKeeperCount >= 1
+          ? Math.max(heuristicCap, chaseReplacementEx)
+          : hasExplicitBaseEx && chaseKeeperCount >= 2
+            ? Math.max(heuristicCap, Math.min(chaseReplacementEx, baseRecoveryCost * 1.5))
+            : heuristicCap;
     }
   } else {
-    const chaseUnit = Math.max(80, baseRestartEx * 3.5);
+    const chaseUnit = Math.max(250, baseRestartEx * 5);
     const commonUnit = Math.max(15, baseRestartEx * 1.2);
-    effectiveRestartCap = baseRestartEx + commonKeeperCount * commonUnit + chaseKeeperCount * chaseUnit;
+    effectiveRestartCap = Math.max(baseRestartEx + commonKeeperCount * commonUnit + chaseKeeperCount * chaseUnit, chaseReplacementEx);
   }
 
   const rawSlotPenaltyEx =
-    item.rarity === "rare" && hasValuableKeepers
-      ? Math.round(item.fractured || totalKeepers >= 2 ? baseRecoveryCost : baseRecoveryCost * 0.5)
+    (item.rarity === "rare" || item.rarity === "magic") && hasValuableKeepers
+      ? Math.round(item.fractured || totalKeepers >= 2 || chaseKeeperCount >= 2 ? baseRecoveryCost : baseRecoveryCost * 0.5)
       : 0;
   const rawBrickPenaltyEx = hasValuableKeepers
     ? Math.round(item.fractured || totalKeepers >= 2 ? baseRecoveryCost * 2.8 : baseRecoveryCost * 1.4)
@@ -1305,54 +1340,124 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       });
     }
 
-    const regal = computeCraftOdds({
-      pool: input.pool,
-      ilvl: item.ilvl,
-      target: nextTarget,
-      lever: "regal",
-      existingGroups,
-      existingFamilies,
-      openPrefixes: rareOpenP,
-      openSuffixes: rareOpenS,
-    });
-    alternatives.push({
-      action: "Regal Orb (upgrade Magic to Rare + 1 mod)",
-      hit_prob: regal.hitProbability,
-      cost_exalted: 2,
-      risk: "Low (preserves existing Magic mods)",
-    });
+    const regalEx = resolveOptionalPrice(input.prices, pricesUsed, prices, ["regalEx", "regal"], 1);
+    const greaterRegalEx = resolveOptionalPrice(input.prices, pricesUsed, prices, ["greaterRegalEx", "greater_regal", "regal_greater"], 12);
+    const perfectRegalEx = resolveOptionalPrice(input.prices, pricesUsed, prices, ["perfectRegalEx", "perfect_regal", "regal_perfect"], 85);
+    const sinCoronationEx = resolveOptionalPrice(input.prices, pricesUsed, prices, ["sinistralCoronationEx", "sinistral_coronation"], 25);
+    const dexCoronationEx = resolveOptionalPrice(input.prices, pricesUsed, prices, ["dextralCoronationEx", "dextral_coronation"], 25);
 
-    const greaterRegal = computeCraftOdds({
-      pool: input.pool,
-      ilvl: item.ilvl,
-      target: nextTarget,
-      lever: "regal_greater",
-      existingGroups,
-      existingFamilies,
-      openPrefixes: rareOpenP,
-      openSuffixes: rareOpenS,
-    });
-    if (greaterRegal.hitProbability > regal.hitProbability) {
-      alternatives.push({
-        action: "Greater Regal Orb (lvl >= 35)",
-        hit_prob: greaterRegal.hitProbability,
-        cost_exalted: 12,
-        risk: "Low (preserves existing Magic mods)",
-      });
+    if (effectiveRestartCap >= 400 && item.ilvl >= 70) {
+      const estDiv = Math.round((effectiveRestartCap / 266) * 10) / 10;
+      strategic_notes.push(
+        `High-Value Magic Base (~${Math.round(effectiveRestartCap)} ex / ~${estDiv} div estimated replacement cost): Do NOT blind-slam a plain Regal Orb — prefer a 100% deterministic Greater/Normal Essence for a target mod, or Omen of Sinistral/Dextral Coronation + Greater/Perfect Regal Orb to isolate the target side and protect your chase mods.`,
+      );
     }
 
-    const essMatch = findMatchingEssences({
+    const regalLevers: Array<{ lever: string; label: string; cost: number; suffixNote: string }> = [
+      { lever: "regal", label: "Regal Orb", cost: regalEx, suffixNote: "upgrade Magic to Rare + 1 mod" },
+      { lever: "regal_greater", label: "Greater Regal Orb", cost: greaterRegalEx, suffixNote: "lvl >= 35" },
+      { lever: "regal_perfect", label: "Perfect Regal Orb", cost: perfectRegalEx, suffixNote: "lvl >= 50" },
+    ];
+    let prevUnomenedProb = -1;
+    for (const rl of regalLevers) {
+      const rOdds = computeCraftOdds({
+        pool: input.pool,
+        ilvl: item.ilvl,
+        target: nextTarget,
+        lever: rl.lever,
+        existingGroups,
+        existingFamilies,
+        openPrefixes: rareOpenP,
+        openSuffixes: rareOpenS,
+      });
+      if (rl.lever === "regal" || rOdds.hitProbability > prevUnomenedProb) {
+        alternatives.push({
+          action: `${rl.label} (${rl.suffixNote})`,
+          hit_prob: rOdds.hitProbability,
+          cost_exalted: rl.cost,
+          risk:
+            effectiveRestartCap >= 400 && rl.lever === "regal"
+              ? "Medium-High (low-tier junk roll consumes 1 of 4 open Rare slots on an expensive base; prefer Essence or Coronation + Greater/Perfect Regal)"
+              : "Low (preserves existing Magic mods)",
+        });
+        prevUnomenedProb = rOdds.hitProbability;
+      }
+
+      // Side-locked Coronation omens (Omen of Sinistral / Dextral Coronation)
+      const matchedSide = rOdds.matchedTiers[0]?.side;
+      if (matchedSide === "prefix" && rareOpenP > 0 && rareOpenS > 0) {
+        const sinOdds = computeCraftOdds({
+          pool: input.pool,
+          ilvl: item.ilvl,
+          target: nextTarget,
+          lever: rl.lever,
+          existingGroups,
+          existingFamilies,
+          openPrefixes: rareOpenP,
+          openSuffixes: 0,
+        });
+        if (sinOdds.hitProbability > rOdds.hitProbability) {
+          alternatives.push({
+            action: `Omen of Sinistral Coronation + ${rl.label} (prefix-only, ${rl.suffixNote})`,
+            hit_prob: sinOdds.hitProbability,
+            cost_exalted: rl.cost + sinCoronationEx,
+            slotSide: "prefix",
+            risk: "Low (locks Regal to prefix only, preserves existing Magic mods)",
+          });
+        }
+      } else if (matchedSide === "suffix" && rareOpenS > 0 && rareOpenP > 0) {
+        const dexOdds = computeCraftOdds({
+          pool: input.pool,
+          ilvl: item.ilvl,
+          target: nextTarget,
+          lever: rl.lever,
+          existingGroups,
+          existingFamilies,
+          openPrefixes: 0,
+          openSuffixes: rareOpenS,
+        });
+        if (dexOdds.hitProbability > rOdds.hitProbability) {
+          alternatives.push({
+            action: `Omen of Dextral Coronation + ${rl.label} (suffix-only, ${rl.suffixNote})`,
+            hit_prob: dexOdds.hitProbability,
+            cost_exalted: rl.cost + dexCoronationEx,
+            slotSide: "suffix",
+            risk: "Low (locks Regal to suffix only, preserves existing Magic mods)",
+          });
+        }
+      }
+    }
+
+    // Check ALL missing_targets (not just nextTarget!) for 100% deterministic Magic-to-Rare Essences
+    let essMatch = findMatchingEssences({
       itemClass: itemClassForEssence,
       target: nextTarget,
       pool: input.pool,
       mechanisms: ["magic_to_rare"],
     });
+    let essTargetLabel = nextTarget;
+    if (essMatch.exactMatches.length === 0 && missing_targets.length > 1) {
+      for (const altTarget of missing_targets) {
+        if (altTarget === nextTarget) continue;
+        const candidateMatch = findMatchingEssences({
+          itemClass: itemClassForEssence,
+          target: altTarget,
+          pool: input.pool,
+          mechanisms: ["magic_to_rare"],
+        });
+        if (candidateMatch.exactMatches.length > 0) {
+          essMatch = candidateMatch;
+          essTargetLabel = altTarget;
+          break;
+        }
+      }
+    }
     const legalExactEss = essMatch.exactMatches.filter((m) => {
       const sideOk =
         m.rule.side === "prefix" ? rareOpenP > 0 : m.rule.side === "suffix" ? rareOpenS > 0 : rareOpenP > 0 || rareOpenS > 0;
       if (!sideOk) return false;
       if (m.essence.family === "Infinite") {
-        return resolveInfiniteEssenceHitProb(input.pool, nextTarget, m.essence.name).hitProb > 0;
+        return resolveInfiniteEssenceHitProb(input.pool, essTargetLabel, m.essence.name).hitProb > 0;
       }
       return true;
     });
@@ -1360,24 +1465,24 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       const blockedEss = legalExactEss[0]!;
       strategic_notes.push(
         hasAstridCreativity
-          ? `Crafted Mod Cap (${usedCrafted}/${maxCraftedMods} used): Cannot apply ${blockedEss.essence.name} for "${nextTarget}" — PoE2 1.0 limits items to 2 crafted modifiers even with Astrid's Creativity (Socket-bound).`
-          : `Crafted Mod Cap (${usedCrafted}/${maxCraftedMods} used): Cannot apply ${blockedEss.essence.name} for "${nextTarget}" — PoE2 1.0 limits items to 1 crafted modifier unless Astrid's Creativity (Socket-bound, Limited to: 1) is socketed${item.sockets > 0 ? "" : " (requires an open Rune Socket)"}.`,
+          ? `Crafted Mod Cap (${usedCrafted}/${maxCraftedMods} used): Cannot apply ${blockedEss.essence.name} for "${essTargetLabel}" — PoE2 1.0 limits items to 2 crafted modifiers even with Astrid's Creativity (Socket-bound).`
+          : `Crafted Mod Cap (${usedCrafted}/${maxCraftedMods} used): Cannot apply ${blockedEss.essence.name} for "${essTargetLabel}" — PoE2 1.0 limits items to 1 crafted modifier unless Astrid's Creativity (Socket-bound, Limited to: 1) is socketed${item.sockets > 0 ? "" : " (requires an open Rune Socket)"}.`,
       );
     } else if (legalExactEss.length > 0) {
       const bestEss = legalExactEss[0]!;
-      const essCost = hasPriceOverride ? prices.greaterEssenceEx : 5;
+      const essCost = hasPriceOverride ? prices.greaterEssenceEx : prices.greaterEssenceEx;
       const infRes =
         bestEss.essence.family === "Infinite"
-          ? resolveInfiniteEssenceHitProb(input.pool, nextTarget, bestEss.essence.name)
+          ? resolveInfiniteEssenceHitProb(input.pool, essTargetLabel, bestEss.essence.name)
           : { hitProb: 1, spawnableAttrs: [], requestedAttrs: [] };
       alternatives.push({
-        action: `${bestEss.essence.name} (upgrade Magic to Rare with guaranteed "${bestEss.rule.modText}")`,
+        action: `${bestEss.essence.name} (upgrade Magic to Rare with guaranteed "${bestEss.rule.modText}" for "${essTargetLabel}")`,
         hit_prob: infRes.hitProb,
         cost_exalted: essCost,
         risk:
           infRes.hitProb < 1
-            ? `Low (${(infRes.hitProb * 100).toFixed(1)}% hit for target attribute across ${infRes.spawnableAttrs.join(" / ")}; preserves Magic mods, uses item's single Essence slot)`
-            : "Low (preserves Magic mods, uses item's single Essence slot)",
+            ? `Low (${(infRes.hitProb * 100).toFixed(1)}% hit for target attribute across ${infRes.spawnableAttrs.join(" / ")}; preserves Magic mods, uses item's single crafted mod slot)`
+            : "Zero miss risk (100% deterministic upgrade to Rare; preserves both Magic mods, uses item's single crafted mod slot)",
       });
     } else if (essMatch.budgetDowngrades.length > 0) {
       const bd = essMatch.budgetDowngrades.find((m) =>
@@ -2516,6 +2621,9 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           : uncappedEv;
         ev = Math.round(boundedEv * 10) / 10;
       }
+    } else if (item.rarity === "magic" && alt.hit_prob > 0 && alt.hit_prob < 1 && slotPenaltyEx > 0) {
+      // Include expected miss-recovery penalty for Magic->Rare upgrades on high-value bases (not just cost/p!)
+      ev = Math.round((alt.cost_exalted + (1 - alt.hit_prob) * Math.min(recoveryPerTry, effectiveRestartCap)) * 10) / 10;
     }
     return { ev, windowSlots, pWindow, sideLabel };
   };
