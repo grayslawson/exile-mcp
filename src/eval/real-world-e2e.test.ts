@@ -500,7 +500,7 @@ describe("exile-mcp Real-World E2E Invariant Suite (JSON-RPC MCP layer)", () => 
   const scenarios = loadScenarioFixtures();
 
   it("initializes MCP handler and exposes all 54 tools via JSON-RPC", async () => {
-    const handle = createExileMcpMcpHandler();
+    const handle = createExileMcpMcpHandler({ profile: "full" });
     const init = await handle({ jsonrpc: "2.0", id: rpcId++, method: "initialize" });
     expect(init?.error).toBeUndefined();
     const list = await handle({ jsonrpc: "2.0", id: rpcId++, method: "tools/list" });
@@ -515,7 +515,7 @@ describe("exile-mcp Real-World E2E Invariant Suite (JSON-RPC MCP layer)", () => 
 
     for (const pob of pobs) {
       it(`audits, roadmaps, checks supports/gaps/spirit, and validates glossary copy for ${pob.id}`, { timeout: 300_000 }, async () => {
-        const handle = createExileMcpMcpHandler();
+        const handle = createExileMcpMcpHandler({ profile: "full" });
         const codeOrXml = readFileSync(pob.filePath, "utf8");
 
         const audit = await callMcpTool<PobAuditPayload>(handle, "poe2_pob_audit", {
@@ -631,7 +631,7 @@ describe("exile-mcp Real-World E2E Invariant Suite (JSON-RPC MCP layer)", () => 
 
     for (const item of items) {
       it(`parses ${item.id} cleanly without metadata leaks and validates crafting invariants`, async () => {
-        const handle = createExileMcpMcpHandler();
+        const handle = createExileMcpMcpHandler({ profile: "full" });
         const parsed = await callMcpTool<{
           itemClass: string | null;
           rarity: string;
@@ -834,7 +834,7 @@ describe("exile-mcp Real-World E2E Invariant Suite (JSON-RPC MCP layer)", () => 
     }
 
     it("enforces exact cross-tool odds agreement on a clean-side item and catalyst monotonicity on jewelry", async () => {
-      const handle = createExileMcpMcpHandler();
+      const handle = createExileMcpMcpHandler({ profile: "full" });
 
       // Exact cross-tool agreement when target side (suffix) has 0 existing mods
       const cleanSideNext = await callMcpTool<{
@@ -963,7 +963,7 @@ describe("exile-mcp Real-World E2E Invariant Suite (JSON-RPC MCP layer)", () => 
 
     for (const tc of tradeCases) {
       it(`resolves verified stat IDs for ${tc.label} without dropping filters`, async () => {
-        const handle = createExileMcpMcpHandler();
+        const handle = createExileMcpMcpHandler({ profile: "full" });
         const res = await callMcpTool<{
           url: string;
           query: { query: { stats: Array<{ filters: Array<{ id: string; value?: { min?: number } }> }> } };
@@ -983,7 +983,7 @@ describe("exile-mcp Real-World E2E Invariant Suite (JSON-RPC MCP layer)", () => 
     }
 
     it("surfaces unknown stat texts in unresolved_stats and warnings (never silently drops)", async () => {
-      const handle = createExileMcpMcpHandler();
+      const handle = createExileMcpMcpHandler({ profile: "full" });
       const badStat = "+999 to Fake Cosmic Quantum Damage";
       const res = await callMcpTool<{
         query: { query: { stats: Array<{ filters: unknown[] }> } };
@@ -1003,7 +1003,7 @@ describe("exile-mcp Real-World E2E Invariant Suite (JSON-RPC MCP layer)", () => 
 
   describe("Knowledge Invariants", () => {
     it("resolves single-topic and compound ';'-separated queries, and flags out-of-domain queries with coverage_gap", async () => {
-      const handle = createExileMcpMcpHandler();
+      const handle = createExileMcpMcpHandler({ profile: "full" });
 
       const single = await callMcpTool<{
         matched: { id: string; topic: string } | null;

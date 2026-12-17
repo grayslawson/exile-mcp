@@ -14,6 +14,7 @@ import { parsePoe2Item } from "../crafting/parser.js";
 import { computeIlvlSweetspot } from "../crafting/sweetspot.js";
 import { loadBundledBuildsPack, saveCustomIndexedBuild, searchIndexedBuilds } from "../data/builds.js";
 import { formatMissingModPoolError, listBundledModPoolClasses, resolveBundledModPool } from "../data/pools.js";
+import { runUpdateData } from "../data/updateData.js";
 import { scanCurrencyArbitrage, type CurrencyPairQuote } from "../economy/arbitrage.js";
 import { runPricingBacktest, suggestCalibrationMultipliers } from "../economy/calibration.js";
 import { planCommanderDispatch } from "../economy/commanders.js";
@@ -41,6 +42,7 @@ import {
 import { auditPobBuild, auditPobBuildWithEngine, comparePobBuilds } from "../pob/audit.js";
 import { buildBundleToIndexedBuild, importPoe2BuildFromPath } from "../pob/buildFile.js";
 import { engineStatus, resolveEngine } from "../pob/engine.js";
+import { listLocalPobBuilds, readLocalPobBuild } from "../pob/localDiscovery.js";
 import { parsePobBuild } from "../pob/parser.js";
 import { planBudgetTiers, planBuildRoadmap } from "../pob/roadmap.js";
 import { solveResistAndAttrGaps } from "../pob/runes.js";
@@ -52,6 +54,7 @@ import { compilePoe2Regex } from "../regex/compiler.js";
 import { searchTrade2 } from "../trade/search.js";
 import { findCraftingBases, findCraftSnipes, findPobUpgrades } from "../trade/toolkit.js";
 import { buildTrade2ExchangeUrl, buildTrade2SearchUrl } from "../trade/url.js";
+import { formatDoctorReport, runDoctor } from "./doctor.js";
 import { runInit } from "./init.js";
 import {
   buildSampleTelemetryPreview,
@@ -83,6 +86,7 @@ import {
   resolveTextOrFileInput,
   type JsonRpcRequest,
 } from "./server.js";
+import { POE2_MODULE_TOOL_DEF, resolveMcpProfile, type McpProfile } from "./profile.js";
 
 const MAX_HTTP_BODY_BYTES = 2 * 1024 * 1024; // 2 MiB
 
@@ -130,6 +134,8 @@ const BOOLEAN_CLI_FLAGS = new Set([
   "check",
   "refresh-skills",
   "check-updates",
+  "check-network",
+  "list",
   "pricing",
   "real",
   "no-live",
@@ -329,12 +335,20 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown): void
 }
 
 export function createExileMcpHttpServer(
-  opts: { token?: string; dataPath?: string; patch?: string; defaultLeague?: string; corsOrigins?: string[] } = {},
+  opts: {
+    token?: string;
+    dataPath?: string;
+    patch?: string;
+    defaultLeague?: string;
+    corsOrigins?: string[];
+    profile?: McpProfile;
+  } = {},
 ) {
   const serverOpts = {
     dataPath: opts.dataPath,
     patch: opts.patch,
     defaultLeague: opts.defaultLeague,
+    profile: opts.profile,
   };
   const handle = createExileMcpMcpHandler(serverOpts);
   const token = opts.token?.trim() || process.env.EXILE_MCP_TOKEN?.trim() || "";
@@ -343,7 +357,7 @@ export function createExileMcpHttpServer(
     .map((s) => s.trim())
     .filter(Boolean);
   const allowedOrigins = new Set<string>([...(opts.corsOrigins ?? []), ...envCors]);
-  const knownToolNames = new Set<string>(EXILE_MCP_TOOLS.map((t) => t.name));
+  const knownToolNames = new Set<string>([...EXILE_MCP_TOOLS.map((t) => t.name), POE2_MODULE_TOOL_DEF.name]);
 
   return http.createServer(async (req, res) => {
     try {
@@ -476,7 +490,9 @@ export function createExileMcpHttpServer(
   });
 }
 
-function startStdioServer(opts: { dataPath?: string; patch?: string; defaultLeague?: string } = {}): void {
+function startStdioServer(
+  opts: { dataPath?: string; patch?: string; defaultLeague?: string; profile?: McpProfile } = {},
+): void {
   const handle = createExileMcpMcpHandler(opts);
   const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
   rl.on("line", async (line) => {
@@ -510,9 +526,9 @@ function printHelp(): void {
   process.stdout.write(`exile-mcp v${EXILE_MCP_VERSION} — Path of Exile 2 (1.0) Genius MCP Server & CLI
 
 Usage:
-  exile-mcp                                  Start MCP stdio server (default)
-  exile-mcp mcp [--http] [--port=8091] [--token=...]
-  exile-mcp --http [--port=8091] [--token=...]
+  exile-mcp                                  Start MCP stdio server (default core profile: 8 tools)
+  exile-mcp mcp [--profile=core|full] [--http] [--port=8091] [--token=...]
+  exile-mcp --profile=core|full [--http] [--port=8091] [--token=...]
 
 Shell CLI Subcommands (add --json for machine-readable output):
   exile-mcp craft odds --base <base> --ilvl <n> --target <mod> [--lever exalt] [--omen <omen>]
@@ -595,6 +611,10 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
 
   // Default or `mcp`: stdio or Streamable HTTP MCP server
   if (!cmd || cmd === "mcp") {
+    if (flags.get("profile") === true) {
+      throw new Error('Missing value for --profile. Expected "core" or "full".');
+    }
+    const profile = resolveMcpProfile({ profile: strFlag(flags, "profile") });
     if (boolFlag(flags, "http")) {
       const port = numFlag(flags, "port") ?? Number(process.env.EXILE_MCP_PORT || 8091);
       const host = strFlag(flags, "host") ?? process.env.EXILE_MCP_HOST?.trim() ?? "127.0.0.1";
@@ -611,16 +631,16 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         return 1;
       }
 
-      const server = createExileMcpHttpServer({ token, dataPath, defaultLeague, corsOrigins });
+      const server = createExileMcpHttpServer({ token, dataPath, defaultLeague, corsOrigins, profile });
       server.listen(port, host, () => {
         console.error(
           `exile-mcp HTTP server v${EXILE_MCP_VERSION} listening on http://${host}:${port} ` +
-            `(${token ? "bearer auth enabled" : "local loopback, no token"} · MCP: /mcp, OpenAPI: /openapi.json, REST: /api/tools/:name)`,
+            `(${token ? "bearer auth enabled" : "local loopback, no token"} · profile: ${profile} · MCP: /mcp, OpenAPI: /openapi.json, REST: /api/tools/:name)`,
         );
       });
       return 0;
     }
-    startStdioServer({ dataPath, defaultLeague });
+    startStdioServer({ dataPath, defaultLeague, profile });
     return 0;
   }
 
@@ -785,27 +805,38 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
 
   if (cmd === "update-data") {
     const customUrl = strFlag(flags, "url");
-    const res = await updateModPoolData({
-      url: customUrl,
-      expectedSha256: strFlag(flags, "sha256"),
-      checksumsUrl: strFlag(flags, "checksums-url"),
-      targetPath: strFlag(flags, "target"),
+    const offline = boolFlag(flags, "offline");
+    const res = offline
+      ? { ok: true, skipped: true as const, targetPath: "", bytes: 0, sourceUrl: "offline", checksumVerified: false, validation: { stats: { classes: 0, tiers: 0, bases: 0 } } }
+      : await updateModPoolData({
+          url: customUrl,
+          expectedSha256: strFlag(flags, "sha256"),
+          checksumsUrl: strFlag(flags, "checksums-url"),
+          targetPath: strFlag(flags, "target"),
+        });
+    const gamedataRes = await runUpdateData({
+      league: strFlag(flags, "league"),
+      offline,
+      outPath: strFlag(flags, "gamedata-out"),
     });
-    printOutput(res, asJson, res.ok
+    const ok = res.ok && gamedataRes.updated;
+    printOutput({ ...res, gamedata: gamedataRes }, asJson, ok
       ? [
-          `exile-mcp update-data complete -> ${res.targetPath}`,
-          `  Downloaded: ${(res.bytes / 1024).toFixed(1)} KB from ${res.sourceUrl}`,
-          `  SHA-256: ${res.sha256 ?? "n/a"} (${res.checksumVerified ? "verified against SHA256SUMS.txt" : "unverified"})`,
-          `  Validated: ${res.validation.stats.classes} classes, ${res.validation.stats.tiers} tiers, ${res.validation.stats.bases} bases`,
-          ...(res.diff
-            ? [`  Diff: +${res.diff.addedClasses.length}/-${res.diff.removedClasses.length} classes, +${res.diff.addedBases.length}/-${res.diff.removedBases.length} bases`]
-            : []),
-          ...(res.buildsUpdated
-            ? [`  Builds: updated builds-1.0.json (${res.buildsCount ?? 0} builds)`]
-            : []),
+          ...(offline
+            ? [`exile-mcp update-data (offline) — skipped remote mod-pool download`]
+            : [
+                `exile-mcp update-data complete -> ${res.targetPath}`,
+                `  Downloaded: ${(res.bytes / 1024).toFixed(1)} KB from ${res.sourceUrl}`,
+                `  SHA-256: ${"sha256" in res && res.sha256 ? res.sha256 : "n/a"} (${res.checksumVerified ? "verified against SHA256SUMS.txt" : "unverified"})`,
+                `  Validated: ${res.validation.stats.classes} classes, ${res.validation.stats.tiers} tiers, ${res.validation.stats.bases} bases`,
+              ]),
+          `  Gamedata SQLite: ${gamedataRes.dbPath} (${gamedataRes.liveItemCount} live items, league=${gamedataRes.league})`,
+          ...gamedataRes.warnings.map((w) => `  ! ${w}`),
         ]
-      : [`exile-mcp update-data FAILED: ${res.error ?? "unknown error"}`]);
-    return res.ok ? 0 : 1;
+      : [
+          `exile-mcp update-data FAILED: ${"error" in res && res.error ? res.error : gamedataRes.warnings.join("; ") || "unknown error"}`,
+        ]);
+    return ok ? 0 : 1;
   }
 
   if (cmd === "doctor") {
@@ -832,8 +863,9 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       }
     })();
     const telemetryTip = getOptInTelemetryTip();
+    const diag = await runDoctor({ checkNetwork: boolFlag(flags, "check-network") });
     const report = {
-      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length >= 48 && EXILE_MCP_RESOURCES.length >= 8 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0,
+      ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length >= 48 && EXILE_MCP_RESOURCES.length >= 8 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0 && diag.ok,
       version: EXILE_MCP_VERSION,
       node: process.version,
       nodeOk: nodeMajor >= 24,
@@ -846,6 +878,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       pobEngine,
       trade2Auth,
       realEvals,
+      checks: diag.checks,
       ...(updateInfo ? { update: updateInfo } : {}),
       ...(telemetryTip ? { telemetry_tip: telemetryTip } : {}),
     };
@@ -874,6 +907,8 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
           ]
         : []),
       `  Status: ${report.ok ? "HEALTHY" : "CHECK WARNINGS"}`,
+      "",
+      ...formatDoctorReport(diag).split("\n"),
     ]);
     return report.ok ? 0 : 1;
   }
@@ -1063,6 +1098,29 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "pob") {
+    if (sub === "import-local") {
+      const dir = strFlag(flags, "dir");
+      const target = strFlag(flags, "name", "file") ?? positionals[2];
+      if (!target || boolFlag(flags, "list")) {
+        const builds = listLocalPobBuilds({ dir });
+        printOutput(builds, asJson, builds.length
+          ? [
+              `Found ${builds.length} local PoB2 build(s):`,
+              ...builds.map((b) => `  - ${b.name} (${(b.sizeBytes / 1024).toFixed(1)} KB, updated ${b.updatedAt.slice(0, 10)}) — ${b.path}`),
+            ]
+          : ["No local PoB2 builds found (set EXILE_MCP_POB_BUILDS_DIR or pass --dir)."]);
+        return 0;
+      }
+      const found = readLocalPobBuild(target, { dir });
+      const parsed = parsePobBuild(found.xml);
+      printOutput({ ...found, build: parsed }, asJson, [
+        `Loaded local PoB2 build: ${found.name} (${found.path})`,
+        `  Class: ${parsed.ascendancy ?? parsed.className ?? "unknown"} (Lv ${parsed.level ?? "?"})`,
+        `  Main skill: ${parsed.mainSkill ?? "unknown"}`,
+        `  Items: ${parsed.items.length}, Skill groups: ${parsed.skillGroups.length}`,
+      ]);
+      return 0;
+    }
     if (sub === "parse" || sub === "audit" || sub === "tree" || sub === "supports") {
       const raw = strFlag(flags, "code", "file") ?? positionals[2] ?? "";
       if (!raw) throw new Error(`Provide PoB2 code, XML, pobb.in URL, or @file for pob ${sub}`);

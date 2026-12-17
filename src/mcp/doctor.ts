@@ -1,0 +1,371 @@
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { engineStatus } from "../pob/engine.js";
+import { getDefaultPobBuildsDirs, listLocalPobBuilds } from "../pob/localDiscovery.js";
+
+const STALE_CATALOG_DAYS = 14;
+const NETWORK_TIMEOUT_MS = 5000;
+const POE2SCOUT_HEALTH_URL = "https://api.poe2scout.com/poe2/Leagues";
+
+export type DoctorCheckStatus = "pass" | "warn" | "fail";
+
+export interface DoctorCheck {
+  id: string;
+  label: string;
+  status: DoctorCheckStatus;
+  detail: string;
+  fix?: string;
+}
+
+export interface DoctorReport {
+  ok: boolean;
+  version: string;
+  platform: NodeJS.Platform;
+  nodeVersion: string;
+  checks: DoctorCheck[];
+}
+
+export interface RunDoctorOptions {
+  checkNetwork?: boolean;
+  rootDir?: string;
+  dataDir?: string;
+  env?: NodeJS.ProcessEnv;
+  platform?: NodeJS.Platform;
+  homeDir?: string;
+  nodeVersion?: string;
+  fetchImpl?: typeof fetch;
+  nowMs?: number;
+}
+
+function findPackageRoot(): string {
+  let cur = dirname(fileURLToPath(import.meta.url));
+  for (let i = 0; i < 6; i += 1) {
+    const pkgPath = join(cur, "package.json");
+    if (existsSync(pkgPath)) {
+      try {
+        const parsed = JSON.parse(readFileSync(pkgPath, "utf8")) as { name?: string };
+        if (parsed.name === "exile-mcp") return cur;
+      } catch {
+        // continue walking up
+      }
+    }
+    const parent = dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+  return resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+}
+
+function readPackageVersion(rootDir: string): string {
+  try {
+    const raw = readFileSync(join(rootDir, "package.json"), "utf8");
+    const parsed = JSON.parse(raw) as { version?: unknown };
+    return typeof parsed.version === "string" && parsed.version.trim() ? parsed.version.trim() : "0.0.0";
+  } catch {
+    return "0.0.0";
+  }
+}
+
+function formatKb(bytes: number): string {
+  return `${(bytes / 1024).toFixed(1)} KB`;
+}
+
+function checkNodeVersion(nodeVersion: string): DoctorCheck {
+  const major = Number(nodeVersion.replace(/^v/i, "").split(".")[0]);
+  const ok = Number.isFinite(major) && major >= 24;
+  return {
+    id: "node-version",
+    label: "Node.js",
+    status: ok ? "pass" : "fail",
+    detail: ok ? `${nodeVersion} (>=24 required, LTS 26 recommended)` : `${nodeVersion} (requires Node >=24)`,
+    ...(ok ? {} : { fix: "Install Node.js 24+ (Active LTS 26 recommended) from https://nodejs.org/" }),
+  };
+}
+
+function checkDistCli(rootDir: string): DoctorCheck {
+  const cliPath = join(rootDir, "dist", "mcp", "cli.js");
+  const built = existsSync(cliPath);
+  return {
+    id: "dist-cli",
+    label: "Built CLI",
+    status: built ? "pass" : "fail",
+    detail: built ? "dist/mcp/cli.js present" : "dist/mcp/cli.js not found",
+    ...(built ? {} : { fix: "Run npm run build" }),
+  };
+}
+
+function checkEntitiesPack(dataDir: string, env: NodeJS.ProcessEnv): DoctorCheck {
+  const envEntities = env.EXILE_MCP_ENTITIES_PATH?.trim();
+  const target = envEntities && existsSync(envEntities) ? envEntities : join(dataDir, "entities-1.0.json.gz");
+  if (!existsSync(target)) {
+    return {
+      id: "entities-pack",
+      label: "Entities pack",
+      status: "fail",
+      detail: "data/entities-1.0.json.gz not found",
+      fix: "Run npm run extract:entities or reinstall exile-mcp",
+    };
+  }
+  const st = statSync(target);
+  return {
+    id: "entities-pack",
+    label: "Entities pack",
+    status: "pass",
+    detail: `data/entities-1.0.json.gz present (${formatKb(st.size)})`,
+  };
+}
+
+function checkLiveCatalog(dataDir: string, nowMs: number): DoctorCheck {
+  const catalogPath = join(dataDir, "live-catalog-1.0.json");
+  if (!existsSync(catalogPath)) {
+    return {
+      id: "live-catalog",
+      label: "Live catalog",
+      status: "warn",
+      detail: "data/live-catalog-1.0.json not found",
+      fix: "Run npm run audit:catalog:live",
+    };
+  }
+
+  let fetchedAtMs: number | null = null;
+  let league: string | undefined;
+  try {
+    const parsed = JSON.parse(readFileSync(catalogPath, "utf8")) as { fetchedAt?: unknown; league?: unknown };
+    if (typeof parsed.fetchedAt === "string") {
+      const t = Date.parse(parsed.fetchedAt);
+      if (Number.isFinite(t)) fetchedAtMs = t;
+    }
+    if (typeof parsed.league === "string" && parsed.league.trim()) {
+      league = parsed.league.trim();
+    }
+  } catch {
+    // Fall back to file mtime below if JSON is unreadable
+  }
+
+  const st = statSync(catalogPath);
+  const refMs = fetchedAtMs ?? st.mtimeMs;
+  const ageDays = Math.max(0, (nowMs - refMs) / 86_400_000);
+  const stale = ageDays > STALE_CATALOG_DAYS;
+  const leagueTag = league ? `, league: ${league}` : "";
+
+  return {
+    id: "live-catalog",
+    label: "Live catalog",
+    status: stale ? "warn" : "pass",
+    detail: stale
+      ? `${ageDays.toFixed(1)} days old (> ${STALE_CATALOG_DAYS}d threshold${leagueTag})`
+      : `Fresh (${ageDays.toFixed(1)} days old${leagueTag})`,
+    ...(stale ? { fix: "Run npm run audit:catalog:live to refresh catalog" } : {}),
+  };
+}
+
+function checkGamedataSqlite(dataDir: string): DoctorCheck {
+  const sqlitePath = join(dataDir, "gamedata.sqlite");
+  if (!existsSync(sqlitePath)) {
+    return {
+      id: "gamedata-sqlite",
+      label: "Gamedata SQLite",
+      status: "warn",
+      detail: "Optional data/gamedata.sqlite not present (using bundled JSON/gzip packs)",
+      fix: "Optional: only needed for local SQLite gamedata snapshots",
+    };
+  }
+  const st = statSync(sqlitePath);
+  return {
+    id: "gamedata-sqlite",
+    label: "Gamedata SQLite",
+    status: "pass",
+    detail: `data/gamedata.sqlite present (${(st.size / (1024 * 1024)).toFixed(2)} MB)`,
+  };
+}
+
+async function checkPobEngine(
+  dataDir: string,
+  env: NodeJS.ProcessEnv,
+  fetchImpl: typeof fetch,
+): Promise<DoctorCheck> {
+  const hasBundledScripts = existsSync(join(dataDir, "pob-engine", "engine.lua"));
+  const status = await engineStatus(env, fetchImpl);
+  if (status.available) {
+    const trees = status.pob?.trees.length ? `; trees: ${status.pob.trees.join(", ")}` : "";
+    return {
+      id: "pob-engine",
+      label: "PoB2 LuaJIT",
+      status: "pass",
+      detail: `Active (${status.mode}: ${status.detail}${trees})`,
+    };
+  }
+  return {
+    id: "pob-engine",
+    label: "PoB2 LuaJIT",
+    status: "warn",
+    detail: `Heuristic-only (${status.detail}; bundled scripts: ${hasBundledScripts ? "yes" : "no"})`,
+    ...(status.hint ? { fix: status.hint } : {}),
+  };
+}
+
+function checkLocalPobBuilds(opts: RunDoctorOptions, env: NodeJS.ProcessEnv): DoctorCheck {
+  const discoveryOpts = {
+    env,
+    platform: opts.platform,
+    homeDir: opts.homeDir,
+  };
+  const candidateDirs = getDefaultPobBuildsDirs(discoveryOpts);
+  const existingDirs = candidateDirs.filter((d) => {
+    try {
+      return existsSync(d) && statSync(d).isDirectory();
+    } catch {
+      return false;
+    }
+  });
+  const builds = listLocalPobBuilds(discoveryOpts);
+
+  if (existingDirs.length === 0) {
+    return {
+      id: "pob-local-builds",
+      label: "Local PoB2 builds",
+      status: "warn",
+      detail: `No PoB2 Builds folder found (checked ${candidateDirs.join(", ")})`,
+      fix: "Install Path of Building (PoE2) or set EXILE_MCP_POB_BUILDS_DIR",
+    };
+  }
+
+  return {
+    id: "pob-local-builds",
+    label: "Local PoB2 builds",
+    status: "pass",
+    detail: `${builds.length} .xml build(s) in ${existingDirs.join(", ")}`,
+  };
+}
+
+function checkTrade2Auth(env: NodeJS.ProcessEnv): DoctorCheck {
+  const raw = env.EXILE_MCP_POESESSID?.trim().replace(/^POESESSID=/i, "") ?? "";
+  const isSet = raw.length > 0;
+  return {
+    id: "trade2-auth",
+    label: "Trade2 POESESSID",
+    status: isSet ? "pass" : "warn",
+    detail: isSet
+      ? "EXILE_MCP_POESESSID set (value redacted)"
+      : "Not set (anonymous Trade2 queries work; weighted searches require session)",
+    ...(isSet ? {} : { fix: "Set EXILE_MCP_POESESSID if you need signed-in Trade2 weighted searches" }),
+  };
+}
+
+async function checkPoe2Scout(version: string, fetchImpl: typeof fetch): Promise<DoctorCheck> {
+  const startMs = Date.now();
+  try {
+    const res = await fetchImpl(POE2SCOUT_HEALTH_URL, {
+      headers: {
+        accept: "application/json",
+        "user-agent": `exile-mcp/${version} (+https://github.com/grayslawson/exile-mcp)`,
+      },
+      signal: AbortSignal.timeout(NETWORK_TIMEOUT_MS),
+    });
+    const elapsedMs = Date.now() - startMs;
+    if (res.ok) {
+      return {
+        id: "poe2scout-network",
+        label: "poe2scout API",
+        status: "pass",
+        detail: `Reachable (HTTP ${res.status} in ${elapsedMs}ms)`,
+      };
+    }
+    return {
+      id: "poe2scout-network",
+      label: "poe2scout API",
+      status: "warn",
+      detail: `HTTP ${res.status} from api.poe2scout.com`,
+      fix: "Check poe2scout availability or run offline",
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      id: "poe2scout-network",
+      label: "poe2scout API",
+      status: "warn",
+      detail: `Unreachable (${msg})`,
+      fix: "Check internet connection/firewall or omit --check-network",
+    };
+  }
+}
+
+/**
+ * Runs environment, bundled-data, PoB2 engine, local build discovery, auth,
+ * and optional poe2scout reachability diagnostics.
+ */
+export async function runDoctor(opts: RunDoctorOptions = {}): Promise<DoctorReport> {
+  const rootDir = opts.rootDir ? resolve(opts.rootDir) : findPackageRoot();
+  const dataDir = opts.dataDir ? resolve(opts.dataDir) : join(rootDir, "data");
+  const env = opts.env ?? process.env;
+  const platform = opts.platform ?? process.platform;
+  const nodeVersion = opts.nodeVersion ?? process.version;
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  const nowMs = opts.nowMs ?? Date.now();
+  const version = readPackageVersion(rootDir);
+
+  const checks: DoctorCheck[] = [
+    checkNodeVersion(nodeVersion),
+    checkDistCli(rootDir),
+    checkEntitiesPack(dataDir, env),
+    checkLiveCatalog(dataDir, nowMs),
+    checkGamedataSqlite(dataDir),
+    await checkPobEngine(dataDir, env, fetchImpl),
+    checkLocalPobBuilds(opts, env),
+    checkTrade2Auth(env),
+  ];
+
+  if (opts.checkNetwork) {
+    checks.push(await checkPoe2Scout(version, fetchImpl));
+  }
+
+  return {
+    ok: checks.every((c) => c.status !== "fail"),
+    version,
+    platform,
+    nodeVersion,
+    checks,
+  };
+}
+
+/**
+ * Formats a `DoctorReport` as a clean, aligned human-readable terminal table.
+ */
+export function formatDoctorReport(report: DoctorReport): string {
+  const statusTag = (s: DoctorCheckStatus): string => `[${s.toUpperCase()}]`;
+  const statusWidth = 6;
+  const labelWidth = Math.max("Check".length, ...report.checks.map((c) => c.label.length));
+  const detailWidth = Math.min(
+    80,
+    Math.max("Detail".length, ...report.checks.map((c) => c.detail.length)),
+  );
+
+  const rule = `+${"-".repeat(statusWidth + 2)}+${"-".repeat(labelWidth + 2)}+${"-".repeat(detailWidth + 2)}+`;
+  const formatRow = (col1: string, col2: string, col3: string) =>
+    `| ${col1.padEnd(statusWidth)} | ${col2.padEnd(labelWidth)} | ${col3.padEnd(detailWidth)} |`;
+
+  const lines: string[] = [
+    `exile-mcp doctor v${report.version} (${report.platform}, Node ${report.nodeVersion})`,
+    rule,
+    formatRow("Status", "Check", "Detail"),
+    rule,
+  ];
+
+  for (const check of report.checks) {
+    lines.push(formatRow(statusTag(check.status), check.label, check.detail));
+    if (check.fix) {
+      lines.push(`  Fix (${check.id}): ${check.fix}`);
+    }
+  }
+
+  lines.push(rule);
+
+  const passCount = report.checks.filter((c) => c.status === "pass").length;
+  const warnCount = report.checks.filter((c) => c.status === "warn").length;
+  const failCount = report.checks.filter((c) => c.status === "fail").length;
+  const overall = !report.ok ? "UNHEALTHY" : warnCount > 0 ? "HEALTHY (with warnings)" : "HEALTHY";
+  lines.push(`Result: ${overall} (${passCount} pass, ${warnCount} warn, ${failCount} fail)`);
+
+  return lines.join("\n");
+}

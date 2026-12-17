@@ -552,7 +552,7 @@ Immune to Chill (fractured)
     });
 
     it("P2 #21 (Ancestral Tiara): exposes baseType in poe2_craft_validate schema and resolves Helmets (INT) instead of Helmets (BASE)", async () => {
-      const handle = createExileMcpMcpHandler();
+      const handle = createExileMcpMcpHandler({ profile: "full" });
       const listRes = await handle({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
       const tools = (listRes?.result as { tools: Array<{ name: string; inputSchema: Record<string, unknown> }> }).tools;
       const validateTool = tools.find((t) => t.name === "poe2_craft_validate");

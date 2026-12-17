@@ -1,5 +1,8 @@
 node_modules/
 dist/
+dist-mcpb/
+data/gamedata.sqlite
+data/gamedata.sqlite-*
 package-lock.json
 *.tgz
 .DS_Store

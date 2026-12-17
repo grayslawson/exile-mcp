@@ -255,7 +255,7 @@ describe("trade/toolkit PoE2 Trade2 power tools", () => {
   });
 
   it("exposes poe2_trade_bases, poe2_trade_craft_snipe, and poe2_trade_upgrade via MCP with glossary-clean descriptions", async () => {
-    const handle = createExileMcpMcpHandler();
+    const handle = createExileMcpMcpHandler({ profile: "full" });
     const list = await handle({ jsonrpc: "2.0", id: 1, method: "tools/list" });
     const tools = (list?.result as { tools: Array<{ name: string; description: string }> }).tools;
 

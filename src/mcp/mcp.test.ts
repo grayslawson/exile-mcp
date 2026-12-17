@@ -58,7 +58,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
   });
 
   it("lists all 54 MCP tools", async () => {
-    const handle = createExileMcpMcpHandler();
+    const handle = createExileMcpMcpHandler({ profile: "full" });
     const res = await handle({ jsonrpc: "2.0", id: 2, method: "tools/list" });
     const tools = (res?.result as { tools: Array<{ name: string }> }).tools;
     expect(tools).toHaveLength(54);
@@ -1122,7 +1122,7 @@ Implicits: 0
   });
 
   it("emits MCP annotations with all 4 boolean hints, 100% schema property descriptions, and glossary-clean copy across all 54 tools", async () => {
-    const handle = createExileMcpMcpHandler();
+    const handle = createExileMcpMcpHandler({ profile: "full" });
     const listRes = await handle({ jsonrpc: "2.0", id: "tdqs-list", method: "tools/list" });
     const tools = (
       listRes?.result as {

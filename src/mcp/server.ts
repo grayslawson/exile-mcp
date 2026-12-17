@@ -103,6 +103,13 @@ import {
   type UpdateAvailableNotice,
   type UpdateCheckResult,
 } from "./upgrade.js";
+import {
+  buildModuleDescribePayload,
+  buildModuleListPayload,
+  getExposedToolsForProfile,
+  resolveMcpProfile,
+  type McpProfile,
+} from "./profile.js";
 
 export const EXILE_MCP_VERSION = "0.2.0-alpha.1"; // x-release-please-version
 
@@ -135,6 +142,8 @@ export interface ExileMcpServerOptions {
   liveComps?: boolean;
   /** Optional update check override for MCP session startup (default: enabled outside VITEST). */
   updateCheck?: boolean | (() => Promise<UpdateCheckResult | null>);
+  /** MCP tool surface profile: "core" (8 tools + poe2_module dispatcher) or "full" (all tools). */
+  profile?: McpProfile;
 }
 
 export interface McpToolAnnotations {
@@ -2034,6 +2043,8 @@ function renderPrompt(name: string, args: Record<string, unknown>): { descriptio
  * Can be mounted over stdio (`cli.ts`), Node HTTP (`Streamable HTTP`), or invoked directly in-process.
  */
 export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
+  const profile = resolveMcpProfile({ profile: opts.profile });
+  const exposedTools = getExposedToolsForProfile(EXILE_MCP_TOOLS, profile);
   const patch = opts.patch ?? "1.0.0c";
   const defaultLeague = opts.defaultLeague;
   const resolvePool = opts.resolvePool ?? ((base: string) => resolveBundledModPool(base, opts.dataPath));
@@ -2134,7 +2145,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
     }
 
     if (req.method === "tools/list") {
-      return { jsonrpc: "2.0", id, result: { tools: EXILE_MCP_TOOLS } };
+      return { jsonrpc: "2.0", id, result: { tools: exposedTools } };
     }
 
     if (req.method === "resources/list") {
@@ -2351,8 +2362,11 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                   version: EXILE_MCP_VERSION,
                   license: "MIT",
                   patch,
+                  mcp_profile: profile,
+                  exposed_tool_count: exposedTools.length,
+                  total_tool_count: EXILE_MCP_TOOLS.length,
                   bundledPoolClasses: listBundledModPoolClasses(opts.dataPath),
-                  tools: EXILE_MCP_TOOLS.map((t) => t.name),
+                  tools: exposedTools.map((t) => t.name),
                   resources: EXILE_MCP_RESOURCES.map((r) => r.uri),
                   prompts: EXILE_MCP_PROMPTS.map((p) => p.name),
                   memory: { hasProfile, noteCount: mem.notes.length },
@@ -3394,6 +3408,57 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           case "poe2_memory": {
             const out = handlePlayerMemory(args as unknown as PlayerMemoryInput);
             return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
+          }
+          case "poe2_module": {
+            const action = String(args.action ?? "").trim().toLowerCase();
+            if (action === "list") {
+              return {
+                jsonrpc: "2.0",
+                id,
+                result: textResult(buildModuleListPayload(EXILE_MCP_TOOLS, profile, args.module), patch),
+              };
+            }
+            if (action === "describe") {
+              return {
+                jsonrpc: "2.0",
+                id,
+                result: textResult(
+                  buildModuleDescribePayload(EXILE_MCP_TOOLS, { module: args.module, tool: args.tool }),
+                  patch,
+                ),
+              };
+            }
+            if (action === "call") {
+              const targetTool = typeof args.tool === "string" ? args.tool.trim() : "";
+              if (!targetTool) {
+                throw new Error('For action="call", provide "tool" (the target tool name).');
+              }
+              if (targetTool === "poe2_module") {
+                throw new Error("poe2_module cannot recursively call itself.");
+              }
+              let targetArgs: Record<string, unknown> = {};
+              if (args.args !== undefined) {
+                if (!args.args || typeof args.args !== "object" || Array.isArray(args.args)) {
+                  throw new Error('For action="call", "args" must be a plain JSON object.');
+                }
+                targetArgs = { ...(args.args as Record<string, unknown>) };
+                delete targetArgs._syncTaskExec;
+              }
+              const dispatched = await handle({
+                jsonrpc: "2.0",
+                id: `${String(id)}:module`,
+                method: "tools/call",
+                params: { name: targetTool, arguments: targetArgs },
+              });
+              if (!dispatched) {
+                throw new Error(`No response when calling tool "${targetTool}".`);
+              }
+              if (dispatched.error) {
+                return { jsonrpc: "2.0", id, error: dispatched.error };
+              }
+              return { jsonrpc: "2.0", id, result: dispatched.result };
+            }
+            throw new Error(`Unknown action "${action}". Use "list", "describe", or "call".`);
           }
           default:
             return { jsonrpc: "2.0", id, error: { code: -32601, message: `Unknown tool: ${name}` } };
