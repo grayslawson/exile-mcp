@@ -554,10 +554,31 @@ function parseScoutPriceItems(raw: Record<string, unknown>, category: string): P
  * Resolves league aliases via `resolveTradeLeague`, fuzzy-matches against available poe2scout leagues,
  * and reports `requestedLeague`, `resolvedLeague`, `fallbackUsed`, and `warning` whenever a fallback is required.
  */
+const POE2SCOUT_CATEGORY_ALIASES: Readonly<Record<string, string>> = {
+  omen: "ritual",
+  omens: "ritual",
+  jewels: "jewel",
+  idols: "idol",
+  essence: "essences",
+  rune: "runes",
+  catalyst: "breach",
+  catalysts: "breach",
+  emotion: "delirium",
+  emotions: "delirium",
+  liquid: "delirium",
+  liquids: "delirium",
+  fragment: "fragments",
+  armours: "armour",
+  weapons: "weapon",
+  accessories: "accessory",
+  flasks: "flask",
+};
+
 export async function fetchPoe2ScoutPrices(
   opts: FetcherOptions & { league?: string; category?: string; kind?: string } = {},
 ): Promise<Poe2ScoutPricesResult> {
-  const category = opts.category?.trim() || opts.kind?.trim() || "currency";
+  const rawCategory = (opts.category?.trim() || opts.kind?.trim() || "currency").toLowerCase();
+  const category = POE2SCOUT_CATEGORY_ALIASES[rawCategory] ?? rawCategory;
   const doFetch = opts.fetchImpl ?? fetch;
 
   const isUniqueCategory = /^(?:unique|armour|weapon|accessory|flask|jewel|sanctum|relic)/i.test(category);

@@ -1194,7 +1194,7 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
     pushBottleneck(
       "defence",
       `Chaos Resistance below 75% cap (${Math.round(chaosRes)}%, missing ${gap}%)`,
-      `Socket 1x Soul Core of Tacati (+7% Chaos Res) or gain +${gap}% Chaos Res on ring/boots/shield suffixes.${kalandraTip}`,
+      `Socket 1x Soul Core of Tacati (+13% Chaos Res) or gain +${gap}% Chaos Res on ring/boots/shield suffixes.${kalandraTip}`,
       `At ${Math.round(chaosRes)}% Chaos Res you take ${extraDmgPct}% more Chaos damage than at the 75% cap.`,
     );
   }

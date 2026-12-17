@@ -741,7 +741,7 @@ export function synthesizeBaselineCandidates(
     out.push({
       id: "rune-fire",
       slot: "Socket: Fire",
-      label: "Desert Rune (+12% Fire Res)",
+      label: "Desert Rune (+14% Fire Res)",
       source: "rune",
       costDiv: 0.05,
       deltaDpsPct: 0,
@@ -755,7 +755,7 @@ export function synthesizeBaselineCandidates(
     out.push({
       id: "rune-cold",
       slot: "Socket: Cold",
-      label: "Glacial Rune (+12% Cold Res)",
+      label: "Glacial Rune (+14% Cold Res)",
       source: "rune",
       costDiv: 0.05,
       deltaDpsPct: 0,
@@ -769,7 +769,7 @@ export function synthesizeBaselineCandidates(
     out.push({
       id: "rune-light",
       slot: "Socket: Lightning",
-      label: "Storm Rune (+12% Lightning Res)",
+      label: "Storm Rune (+14% Lightning Res)",
       source: "rune",
       costDiv: 0.05,
       deltaDpsPct: 0,
@@ -787,7 +787,7 @@ export function synthesizeBaselineCandidates(
     out.push({
       id: "core-chaos-quick",
       slot: "Socket: Chaos",
-      label: `Soul Core of Tacati (+7% Chaos Res, closes ${Math.min(7, gap)}% of ${gap}% gap)`,
+      label: `Soul Core of Tacati (+13% Chaos Res, closes ${Math.min(13, gap)}% of ${gap}% gap)`,
       source: "rune",
       costDiv: 0.15,
       deltaDpsPct: 0,
@@ -975,7 +975,7 @@ export function synthesizeBuildUpgradeCandidates(
     out.push({
       id: "rune-fire",
       slot: "Socket: Fire",
-      label: "Desert Rune (+12% Fire Res)",
+      label: "Desert Rune (+14% Fire Res)",
       source: "rune",
       costDiv: 0.05,
       deltaDpsPct: 0,
@@ -989,7 +989,7 @@ export function synthesizeBuildUpgradeCandidates(
     out.push({
       id: "rune-cold",
       slot: "Socket: Cold",
-      label: "Glacial Rune (+12% Cold Res)",
+      label: "Glacial Rune (+14% Cold Res)",
       source: "rune",
       costDiv: 0.05,
       deltaDpsPct: 0,
@@ -1003,7 +1003,7 @@ export function synthesizeBuildUpgradeCandidates(
     out.push({
       id: "rune-light",
       slot: "Socket: Lightning",
-      label: "Storm Rune (+12% Lightning Res)",
+      label: "Storm Rune (+14% Lightning Res)",
       source: "rune",
       costDiv: 0.05,
       deltaDpsPct: 0,
@@ -1021,7 +1021,7 @@ export function synthesizeBuildUpgradeCandidates(
     out.push({
       id: "core-chaos-cap",
       slot: "Socket: Chaos",
-      label: `Soul Core of Tacati (+7% Chaos Res, closes ${Math.round(baseline.chaosRes)}% -> ${Math.min(75, Math.round(baseline.chaosRes) + 7)}%)`,
+      label: `Soul Core of Tacati (+13% Chaos Res, closes ${Math.round(baseline.chaosRes)}% -> ${Math.min(75, Math.round(baseline.chaosRes) + 13)}%)`,
       source: "rune",
       costDiv: 0.15,
       deltaDpsPct: 0,

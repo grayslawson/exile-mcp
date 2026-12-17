@@ -158,7 +158,7 @@ export function runCraftCoach(input: CraftCoachInput): CraftCoachResult {
     notes: advice.strategic_notes ?? [],
     caveats: [
       "Community-estimated mod weights: odds are ranges, not guarantees.",
-      "Prices are in ex; pass exPerDiv to also see div costs. Re-check the rules with poe2_craft_validate before spending.",
+      "Prices are in ex (default 1.0.0c rate ~263 ex/div when exPerDiv is omitted). All returned steps are already validated via poe2_craft_validate — avoid redundant poe2_craft_next/poe2_craft_validate calls for the same step unless changing targets or checking live Trade2 comps.",
     ],
   };
 }

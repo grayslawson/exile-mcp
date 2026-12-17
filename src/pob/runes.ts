@@ -64,10 +64,10 @@ export function canSocketLimitedRune(name: string, alreadySocketedCount: number)
 
 export const POE2_RUNES_AND_CORES: readonly RuneDef[] = [
   // Armour socketables (PoE2 1.0.0)
-  { name: "Desert Rune", slot: "armour", fireRes: 12 },
-  { name: "Glacial Rune", slot: "armour", coldRes: 12 },
-  { name: "Storm Rune", slot: "armour", lightningRes: 12 },
-  { name: "Soul Core of Tacati", slot: "armour", chaosRes: 7 },
+  { name: "Desert Rune", slot: "armour", fireRes: 14 },
+  { name: "Glacial Rune", slot: "armour", coldRes: 14 },
+  { name: "Storm Rune", slot: "armour", lightningRes: 14 },
+  { name: "Soul Core of Tacati", slot: "armour", chaosRes: 13 },
   {
     name: "Soul Core of Citaqualotl",
     slot: "armour",
@@ -337,10 +337,10 @@ export function solveResistAndAttrGaps(input: GapSolverInput): GapSolverResult {
       add("Soul Core of Citaqualotl (+10% all ele)", "Closes multiple elemental deficits in 1 socket");
       continue;
     }
-    if (rem.fire > 0) { rem.fire = Math.max(0, rem.fire - 12); add("Desert Rune (+12% Fire Res)", "Caps Fire Resistance"); continue; }
-    if (rem.cold > 0) { rem.cold = Math.max(0, rem.cold - 12); add("Glacial Rune (+12% Cold Res)", "Caps Cold Resistance"); continue; }
-    if (rem.lightning > 0) { rem.lightning = Math.max(0, rem.lightning - 12); add("Storm Rune (+12% Lightning Res)", "Caps Lightning Resistance"); continue; }
-    if (rem.chaos > 0) { rem.chaos = Math.max(0, rem.chaos - 7); add("Soul Core of Tacati (+7% Chaos Res)", "Closes Chaos Resistance gap"); continue; }
+    if (rem.fire > 0) { rem.fire = Math.max(0, rem.fire - 14); add("Desert Rune (+14% Fire Res)", "Caps Fire Resistance"); continue; }
+    if (rem.cold > 0) { rem.cold = Math.max(0, rem.cold - 14); add("Glacial Rune (+14% Cold Res)", "Caps Cold Resistance"); continue; }
+    if (rem.lightning > 0) { rem.lightning = Math.max(0, rem.lightning - 14); add("Storm Rune (+14% Lightning Res)", "Caps Lightning Resistance"); continue; }
+    if (rem.chaos > 0) { rem.chaos = Math.max(0, rem.chaos - 13); add("Soul Core of Tacati (+13% Chaos Res)", "Closes Chaos Resistance gap"); continue; }
     if (rem.str > 0) { rem.str = Math.max(0, rem.str - 15); add("Robust Rune (+15 Str)", "Fixes Strength requirement"); continue; }
     if (rem.dex > 0) { rem.dex = Math.max(0, rem.dex - 15); add("Adept Rune (+15 Dex)", "Fixes Dexterity requirement"); continue; }
     if (rem.int > 0) { rem.int = Math.max(0, rem.int - 15); add("Resolve Rune (+15 Int)", "Fixes Intelligence requirement"); continue; }
