@@ -220,7 +220,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(sc.provenance).toEqual({
       engine: "exile-mcp",
       version: EXILE_MCP_VERSION,
-      patch: "1.0.0",
+      patch: "1.0.0c",
       verifiedByRulesEngine: true,
     });
   });

@@ -10,7 +10,7 @@ import {
 
 export const GITHUB_ISSUES_NEW_URL = "https://github.com/grayslawson/exile-mcp/issues/new";
 const FEEDBACK_TIMEOUT_MS = 3_000;
-const FEEDBACK_PATCH = "1.0.0";
+const FEEDBACK_PATCH = "1.0.0c";
 const MAX_TITLE_CHARS = 200;
 const MAX_DESCRIPTION_CHARS = 4_000;
 const MAX_REPRO_CHARS = 2_000;

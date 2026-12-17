@@ -11,6 +11,8 @@ export interface CommanderDispatchInput {
   inputCostEx: number;
   /** Commander troop readiness / gear tier (1..100, default 75). */
   commanderPower?: number;
+  /** Patch 1.0.0c troop tier from Atlas Recruitment Outposts: standard (1.0x), veteran (+50% Army Power), elite (+100% Army Power). */
+  troopTier?: "standard" | "veteran" | "elite";
   /** Hours you will be offline (1..24, default 8). */
   offlineHours?: number;
   /** Number of active Offline Commanders (1..3, default 3). */
@@ -45,7 +47,10 @@ export function planCommanderDispatch(input: CommanderDispatchInput): CommanderD
   const mods = Math.max(0, Math.min(8, Math.round(input.waystoneMods ?? 4)));
   const tablets = Math.max(0, Math.min(3, Math.round(input.tabletCount ?? 1)));
   const inputCost = Math.max(0, Number(input.inputCostEx) || 0);
-  const power = Math.max(1, Math.min(100, Math.round(input.commanderPower ?? 75)));
+  const basePower = Math.max(1, Math.min(100, Math.round(input.commanderPower ?? 75)));
+  const troopTier = input.troopTier ?? "standard";
+  const troopPowerMult = troopTier === "elite" ? 2.0 : troopTier === "veteran" ? 1.5 : 1.0;
+  const power = Math.min(100, Math.round(basePower * troopPowerMult));
   const hours = Math.max(1, Math.min(24, Number(input.offlineHours ?? 8)));
   const commanders = Math.max(1, Math.min(3, Math.round(input.commanders ?? 3)));
   const stage = input.stage ?? "week1_2";
@@ -91,22 +96,22 @@ export function planCommanderDispatch(input: CommanderDispatchInput): CommanderD
   }
 
   const caveat =
-    "PoE2 1.0.0 patch notes confirm real-time Atlas Commanders clearing queued Waystones with recruited troops, while exact loot multiplier (78% baseline heuristic), success curve, and maps-per-hour clear rates are provisional pre-launch estimates until live 1.0.0 launch telemetry lands.";
+    "PoE2 1.0.0c confirms real-time Atlas Commanders, halved Endgame troop Gold costs, Map Owner Mission Gold Caches, Veteran (+50%) / Elite (+100%) Outpost troops, and Verisium Alloys from Expedition Tablets; exact loot multiplier (78% baseline heuristic), success curve, and maps-per-hour clear rates remain provisional heuristics.";
 
   const tips: string[] = [
+    "Patch 1.0.0c halved Endgame troop recruitment/upgrade Gold costs and added a Map Owner Gold Cache at the end of every Endgame Conquerors Mission to offset unit losses.",
+    "Scout Atlas Recruitment Outposts for Veteran (+50% Army Power) and Elite (+100% Army Power) troops, and leverage your Faction's captured Castles for increased item rarity and Castle Treasury reforging materials (Sanguar Resin/Thread/Oil & Forgemarks).",
+    "Attach Expedition Tablets on Commander runs when targeting Verisium Alloys (added in 1.0.0c); Boss Fragments still scale only with Waystone-chance mods on the Waystone itself.",
     "Feed Commanders safe 4–5 mod Waystones without lethal mods (-max res or less recovery), and never risk fail-on-death maps (The Jade Isles, Sacred Reservoir, Derelict Mansion, Sealed Vault, The Patriarch Halls, The Matriarch Halls) on unprepped runs.",
-    "Leverage your Faction's captured Castles across the 100+ siegeable Castles in Conquerors of Wraeclast as Atlas launch points for increased item rarity, special rewarding maps, and Castle Treasury fractured reforging materials.",
-    "Boss Fragments (Ancient/Faded/Weathered Crisis Fragments, Origin Cradle, Origin Spark) scale with Waystone-chance mods on the Waystone itself—not Tablet Waystone-chance modifiers—so reserve high Waystone-chance rolls for manual boss-fragment farming.",
-    "Match Waystone tiers to affix breakpoints (T1 ilvl 65 Boots/Helms, T7 ilvl 71 Belts/Res, T11+ ilvl 75 Amulets/Weapons) and keep all 3 Commanders queued with troops before logging off.",
   ];
   if (tablets === 0 && tier >= 11) {
     tips.push(
-      "Attach 1–2 mid-tier Tablets on T11+ Commander runs for Breach, Expedition, or Ritual mechanic exposure (Waystone-chance Tablets do not boost Boss Fragment drops in 1.0.0).",
+      "Attach 1–2 mid-tier Tablets on T11+ Commander runs for Breach, Expedition (Verisium Alloys in 1.0.0c), or Ritual mechanic exposure.",
     );
   }
 
   return {
-    patch: "1.0.0",
+    patch: "1.0.0c",
     provenance: "provisional_pre_launch_heuristic",
     caveat,
     recommendation,

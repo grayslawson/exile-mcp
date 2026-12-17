@@ -6,7 +6,7 @@
   <a href="https://github.com/grayslawson/exile-mcp/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-d4a24c?style=flat-square" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/Node-%3E%3D24%20(LTS%2026)-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node >=24 (LTS 26)" />
   <img src="https://img.shields.io/badge/Dependencies-0%20runtime-22d3ee?style=flat-square" alt="Zero Dependencies" />
-  <img src="https://img.shields.io/badge/PoE2-1.0%20Conquerors-b45309?style=flat-square" alt="PoE2 1.0" />
+  <img src="https://img.shields.io/badge/PoE2-1.0.0c%20Conquerors-b45309?style=flat-square" alt="PoE2 1.0.0c" />
   <img src="https://img.shields.io/badge/MCP-52%20Tools%20%C2%B7%2012%20Resources%20%C2%B7%206%20Prompts-6366f1?style=flat-square" alt="MCP 52 Tools 12 Resources 6 Prompts" />
   <a href="https://grayslawson.github.io/exile-mcp/"><img src="https://img.shields.io/badge/Website-grayslawson.github.io%2Fexile--mcp-d4a24c?style=flat-square" alt="ExileMCP Website" /></a>
   <img src="https://img.shields.io/badge/TypeScript-7.0%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 7.0 Strict" />

@@ -505,7 +505,7 @@ describe("trade/search live Trade2 search execution", () => {
     expect(sc.provenance).toMatchObject({
       engine: "exile-mcp",
       version: EXILE_MCP_VERSION,
-      patch: "1.0.0",
+      patch: "1.0.0c",
       verifiedByRulesEngine: true,
     });
 

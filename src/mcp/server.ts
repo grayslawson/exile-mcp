@@ -87,7 +87,7 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.30"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.31"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -997,6 +997,11 @@ export const EXILE_MCP_TOOLS = [
         tablet_count: { type: "integer", minimum: 0, maximum: 3 },
         input_cost_ex: { type: "number" },
         commander_power: { type: "integer", minimum: 1, maximum: 100 },
+        troop_tier: {
+          type: "string",
+          enum: ["standard", "veteran", "elite"],
+          description: "Patch 1.0.0c Atlas Outpost troop tier: standard (1.0x), veteran (+50% Army Power), elite (+100% Army Power)",
+        },
         offline_hours: { type: "number", minimum: 1, maximum: 24 },
         commanders: { type: "integer", minimum: 1, maximum: 3 },
         stage: { type: "string", enum: ["day1_3", "week1_2", "mid_late"] },
@@ -1584,7 +1589,7 @@ function renderPrompt(name: string, args: Record<string, unknown>): { descriptio
  * Can be mounted over stdio (`cli.ts`), Node HTTP (`Streamable HTTP`), or invoked directly in-process.
  */
 export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
-  const patch = opts.patch ?? "1.0.0";
+  const patch = opts.patch ?? "1.0.0c";
   const defaultLeague = opts.defaultLeague;
   const resolvePool = opts.resolvePool ?? ((base: string) => resolveBundledModPool(base, opts.dataPath));
   let clientElicitationCaps: ClientElicitationCapabilities = { form: false, url: false };
@@ -2389,6 +2394,9 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             const stageRaw = typeof args.stage === "string" ? args.stage : undefined;
             const stage =
               stageRaw === "day1_3" || stageRaw === "week1_2" || stageRaw === "mid_late" ? stageRaw : undefined;
+            const troopRaw = typeof args.troop_tier === "string" ? args.troop_tier : undefined;
+            const troopTier =
+              troopRaw === "standard" || troopRaw === "veteran" || troopRaw === "elite" ? troopRaw : undefined;
             const out = planCommanderDispatch({
               waystoneTier: Number(args.waystone_tier ?? 11),
               waystoneMods: typeof args.waystone_mods === "number" ? args.waystone_mods : undefined,
@@ -2396,6 +2404,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               tabletCount: typeof args.tablet_count === "number" ? args.tablet_count : undefined,
               inputCostEx: Number(args.input_cost_ex ?? 8),
               commanderPower: typeof args.commander_power === "number" ? args.commander_power : undefined,
+              troopTier,
               offlineHours: typeof args.offline_hours === "number" ? args.offline_hours : undefined,
               commanders: typeof args.commanders === "number" ? args.commanders : undefined,
               stage,

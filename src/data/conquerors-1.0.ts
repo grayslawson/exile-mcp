@@ -75,9 +75,10 @@ const AMULETS_AND_BELTS_CLASSES: readonly string[] = ["Amulets", "Belts"];
  */
 export const FORGEMARK_CATALOG_1_0: readonly ForgemarkSpec[] = [
   // Upgrading tier (max ilvl 35, upgrades Normal/Magic -> Rare / campaign leveling)
+  // Renamed in PoE2 1.0.0c: Crimson Copper -> Sanguar Resin, Crimson Leather -> Sanguar Thread, Crimson Silver -> Sanguar Oil
   {
-    name: "Crimson Copper Forgemark",
-    slug: "crimson-copper-forgemark",
+    name: "Sanguar Resin",
+    slug: "sanguar-resin",
     tier: "upgrading",
     family: "iron_copper",
     maxIlvl: 35,
@@ -87,11 +88,11 @@ export const FORGEMARK_CATALOG_1_0: readonly ForgemarkSpec[] = [
     fracturesReplacedMods: true,
     maxReforgesPerItem: 1,
     allowedClasses: WEAPONS_AND_QUIVERS_CLASSES,
-    aliases: ["crimson copper", "crimson copper forgemark", "forgemark of crimson copper"],
+    aliases: ["sanguar resin", "sanguar resin forgemark", "crimson copper", "crimson copper forgemark", "forgemark of crimson copper"],
   },
   {
-    name: "Crimson Leather Forgemark",
-    slug: "crimson-leather-forgemark",
+    name: "Sanguar Thread",
+    slug: "sanguar-thread",
     tier: "upgrading",
     family: "hide_leather",
     maxIlvl: 35,
@@ -101,11 +102,11 @@ export const FORGEMARK_CATALOG_1_0: readonly ForgemarkSpec[] = [
     fracturesReplacedMods: true,
     maxReforgesPerItem: 1,
     allowedClasses: ARMOUR_AND_BELTS_CLASSES,
-    aliases: ["crimson leather", "crimson leather forgemark", "forgemark of crimson leather"],
+    aliases: ["sanguar thread", "sanguar thread forgemark", "crimson leather", "crimson leather forgemark", "forgemark of crimson leather"],
   },
   {
-    name: "Crimson Silver Forgemark",
-    slug: "crimson-silver-forgemark",
+    name: "Sanguar Oil",
+    slug: "sanguar-oil",
     tier: "upgrading",
     family: "gold_silver",
     maxIlvl: 35,
@@ -115,7 +116,7 @@ export const FORGEMARK_CATALOG_1_0: readonly ForgemarkSpec[] = [
     fracturesReplacedMods: true,
     maxReforgesPerItem: 1,
     allowedClasses: AMULETS_AND_RINGS_CLASSES,
-    aliases: ["crimson silver", "crimson silver forgemark", "forgemark of crimson silver"],
+    aliases: ["sanguar oil", "sanguar oil forgemark", "crimson silver", "crimson silver forgemark", "forgemark of crimson silver"],
   },
 
   // Standard tier (max ilvl 64, minModLevel 0)

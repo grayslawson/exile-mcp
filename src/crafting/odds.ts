@@ -857,7 +857,7 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
   }
   if (isUpgradingForgemark && input.ilvl > 35) {
     warnings.push(
-      `Upgrading Forgemarks (${fmSpec?.name ?? "Crimson Copper / Leather / Silver"}) only apply up to item level 35 (item is ilvl ${input.ilvl}).`,
+      `Upgrading Reforging currencies (${fmSpec?.name ?? "Sanguar Resin / Thread / Oil (formerly Crimson Copper / Leather / Silver)"}) only apply up to item level 35 (item is ilvl ${input.ilvl}).`,
     );
   }
   if (isBloodvialLever && input.ilvl < 65) {

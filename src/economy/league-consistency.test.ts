@@ -186,7 +186,7 @@ Item Level: 82
       stage: "week1_2",
     });
 
-    expect(plan.patch).toBe("1.0.0");
+    expect(plan.patch).toBe("1.0.0c");
     expect(plan.provenance).toBe("provisional_pre_launch_heuristic");
     expect(plan.caveat.length).toBeGreaterThan(20);
     expect(plan.caveat).toMatch(/provisional/i);

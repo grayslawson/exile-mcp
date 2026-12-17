@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { formatMissingModPoolError, resolveBundledModPool } from "../data/pools.js";
+import { findForgemarkByName } from "../data/conquerors-1.0.js";
+import { planCommanderDispatch } from "../economy/commanders.js";
 import { explainMechanic, searchKnowledge } from "../knowledge/search.js";
 import { createExileMcpMcpHandler } from "../mcp/server.js";
 import {
@@ -417,6 +419,41 @@ describe("golden real-world regressions", () => {
       expect(parsed.payload.args.poesessid).toBeUndefined();
       expect(parsed.payload.args.path).toBeUndefined();
       expect(parsed.payload.env.hasPoesessid).toBe(true);
+    });
+  });
+
+  describe("Patch 1.0.0b & 1.0.0c integration", () => {
+    it("resolves Sanguar Resin/Thread/Oil and preserves legacy Crimson Copper/Leather/Silver aliases", () => {
+      expect(findForgemarkByName("Sanguar Resin")?.slug).toBe("sanguar-resin");
+      expect(findForgemarkByName("Crimson Copper Forgemark")?.slug).toBe("sanguar-resin");
+      expect(findForgemarkByName("Sanguar Thread")?.slug).toBe("sanguar-thread");
+      expect(findForgemarkByName("Crimson Leather")?.slug).toBe("sanguar-thread");
+      expect(findForgemarkByName("Sanguar Oil")?.slug).toBe("sanguar-oil");
+      expect(findForgemarkByName("Crimson Silver")?.slug).toBe("sanguar-oil");
+    });
+
+    it("answers 1.0.0b and 1.0.0c patch mechanics accurately via explainMechanic", () => {
+      const m100c = explainMechanic("Sanguar Resin Desert Adept Atsak's Sight 1.0.0c");
+      expect(m100c.matched).not.toBeNull();
+      const textC = JSON.stringify(m100c);
+      expect(textC).toMatch(/Sanguar Resin/i);
+      expect(textC).toMatch(/Ambushing Hits inflict Poison/i);
+      expect(textC).toMatch(/15% increased chance/i);
+
+      const m100b = explainMechanic("Festering Wounds Blazing Vortex 1.0.0b");
+      expect(m100b.matched).not.toBeNull();
+      const textB = JSON.stringify(m100b);
+      expect(textB).toMatch(/8 seconds/i);
+      expect(textB).toMatch(/Returning Projectiles/i);
+    });
+
+    it("models 1.0.0c Veteran (+50%) and Elite (+100%) troop tiers in poe2_commander_plan", () => {
+      const std = planCommanderDispatch({ waystoneTier: 14, waystoneMods: 5, inputCostEx: 10, commanderPower: 50, troopTier: "standard" });
+      const vet = planCommanderDispatch({ waystoneTier: 14, waystoneMods: 5, inputCostEx: 10, commanderPower: 50, troopTier: "veteran" });
+      const elite = planCommanderDispatch({ waystoneTier: 14, waystoneMods: 5, inputCostEx: 10, commanderPower: 50, troopTier: "elite" });
+      expect(std.patch).toBe("1.0.0c");
+      expect(vet.estimatedSuccessRate).toBeGreaterThan(std.estimatedSuccessRate);
+      expect(elite.estimatedSuccessRate).toBeGreaterThan(vet.estimatedSuccessRate);
     });
   });
 });
