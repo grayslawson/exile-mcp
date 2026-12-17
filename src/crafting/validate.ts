@@ -176,7 +176,6 @@ export function extractOmens(text: string): string[] {
 
 type OmenKind =
   | "exalt"
-  | "coronation"
   | "catalysing_exaltation"
   | "greater_exaltation"
   | "annul"
@@ -190,6 +189,7 @@ type OmenKind =
   | "sanctification"
   | "homogenising"
   | "homogenising_regal"
+  | "removed_legacy"
   | "chaotic_removed"
   | "other";
 
@@ -213,7 +213,9 @@ function classifyOmen(name: string): Omen | null {
   if (/putrefaction/.test(n)) return { name, side, kind: "putrefaction" };
   if (/sanctification/.test(n)) return { name, side, kind: "sanctification" };
   if (/exaltation/.test(n)) return { name, side, kind: "exalt" };
-  if (/coronation/.test(n) && side) return { name, side, kind: "coronation" };
+  if (/coronation|(?:sinistral|dextral)\s+alchemy|greater\s+annulment/.test(n)) {
+    return { name, side, kind: "removed_legacy" };
+  }
   if (/annulment/.test(n)) return { name, side, kind: "annul" };
   if (/erasure/.test(n)) return { name, side, kind: "erasure" };
   if (/crystalli[sz]ation/.test(n)) return { name, side, kind: "crystallisation" };
@@ -226,7 +228,6 @@ function classifyOmen(name: string): Omen | null {
 
 const OMEN_APPLIES: Record<OmenKind, string[]> = {
   exalt: ["orb:exalt"],
-  coronation: ["orb:regal"],
   catalysing_exaltation: ["orb:exalt"],
   greater_exaltation: ["orb:exalt"],
   annul: ["orb:annul"],
@@ -240,6 +241,7 @@ const OMEN_APPLIES: Record<OmenKind, string[]> = {
   sanctification: ["orb:divine", "omen:sanctification"],
   homogenising: [],
   homogenising_regal: [],
+  removed_legacy: [],
   chaotic_removed: [],
   other: [],
 };
@@ -860,12 +862,18 @@ export function validateCraftStep(
   const next: CraftItemState = { ...resolvedItem, mods: resolvedItem.mods.map((m) => ({ ...m })) };
 
   const removedOmens = omens.filter(
-    (o): o is Omen => Boolean(o && (o.kind === "homogenising" || o.kind === "homogenising_regal" || o.kind === "chaotic_removed")),
+    (o): o is Omen => Boolean(o && (o.kind === "homogenising" || o.kind === "homogenising_regal" || o.kind === "removed_legacy" || o.kind === "chaotic_removed")),
   );
   if (removedOmens.length > 0) {
     for (const ro of removedOmens) {
+      const ruleId =
+        ro.kind === "chaotic_removed"
+          ? "omen.removed_ritual"
+          : ro.kind === "removed_legacy"
+            ? "omen.removed_omen"
+            : "omen.removed_homogenising";
       out.rules_applied.push({
-        id: ro.kind === "chaotic_removed" ? "omen.removed_ritual" : "omen.removed_homogenising",
+        id: ruleId,
         effect: `${ro.name} was removed / is no longer obtainable in PoE 2 1.0.0.`,
         verified: true,
         source: "exile-mcp built-in (PoE2 1.0.0 mechanics notes)",

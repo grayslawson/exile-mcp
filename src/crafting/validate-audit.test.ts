@@ -753,18 +753,27 @@ Adds 2 to 55 Lightning Damage
       ...over,
     });
 
-    it("P0: blocks removed 1.0.0 Omens (Homogenising Exaltation/Coronation and Chaotic Rarity/Quantity/Monsters/Effectiveness)", () => {
+    it("P0: blocks removed 1.0.0 Omens (Homogenising, Coronation, Sinistral/Dextral Alchemy, Greater Annulment, and Chaotic Ritual)", () => {
       const removed = [
         "Omen of Homogenising Exaltation + Exalted Orb",
         "Omen of Homogenising Coronation + Regal Orb",
         "Omen of Homogenising Exaltation",
+        "Omen of Sinistral Coronation + Regal Orb",
+        "Omen of Dextral Coronation + Regal Orb",
+        "Omen of Sinistral Alchemy + Orb of Alchemy",
+        "Omen of Dextral Alchemy + Orb of Alchemy",
+        "Omen of Greater Annulment + Orb of Annulment",
         "Omen of Chaotic Rarity + Chaos Orb",
         "Omen of Chaotic Quantity",
         "Omen of Chaotic Monsters",
         "Omen of Chaotic Effectiveness",
       ];
       for (const action of removed) {
-        const start = /Coronation/.test(action) ? rareStaff({ rarity: "magic" }) : rareStaff();
+        const start = /Coronation/.test(action)
+          ? rareStaff({ rarity: "magic" })
+          : /Alchemy/.test(action)
+            ? rareStaff({ rarity: "normal", mods: [] })
+            : rareStaff();
         const res = validateCraftStep(start, { action });
         expect(res.result.status, action).toBe("blocked");
         expect(res.result.reasons.join(" "), action).toMatch(/removed|no longer obtainable/i);

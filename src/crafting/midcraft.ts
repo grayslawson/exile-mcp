@@ -951,7 +951,9 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           ? `${missing_targets.length} missing target(s) exceed available affix capacity (${availableTotal} total open/replaceable slots across ${maxP}P/${maxS}S)`
           : null;
   if (slotImpossibleReason) {
-    strategic_notes.push(`Unreachable Target (Slot Capacity): ${slotImpossibleReason}.`);
+    strategic_notes.push(
+      `Unreachable Target (Slot Capacity): ${slotImpossibleReason}. Re-call poe2_craft_next with a smaller subset of targets that fits (e.g. drop 1 excess prefix/suffix) rather than guessing plain Regal/Exalt steps manually.`,
+    );
     return {
       item,
       open_prefixes,
@@ -1340,16 +1342,14 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       });
     }
 
-    const regalEx = resolveOptionalPrice(input.prices, pricesUsed, prices, ["regalEx", "regal"], 1);
-    const greaterRegalEx = resolveOptionalPrice(input.prices, pricesUsed, prices, ["greaterRegalEx", "greater_regal", "regal_greater"], 12);
-    const perfectRegalEx = resolveOptionalPrice(input.prices, pricesUsed, prices, ["perfectRegalEx", "perfect_regal", "regal_perfect"], 85);
-    const sinCoronationEx = resolveOptionalPrice(input.prices, pricesUsed, prices, ["sinistralCoronationEx", "sinistral_coronation"], 25);
-    const dexCoronationEx = resolveOptionalPrice(input.prices, pricesUsed, prices, ["dextralCoronationEx", "dextral_coronation"], 25);
+    const regalEx = resolveOptionalPrice(input.prices, pricesUsed, prices, ["regalEx", "regal"], 1.02);
+    const greaterRegalEx = resolveOptionalPrice(input.prices, pricesUsed, prices, ["greaterRegalEx", "greater_regal", "regal_greater"], 2.32);
+    const perfectRegalEx = resolveOptionalPrice(input.prices, pricesUsed, prices, ["perfectRegalEx", "perfect_regal", "regal_perfect"], 37.98);
 
     if (effectiveRestartCap >= 400 && item.ilvl >= 70) {
       const estDiv = Math.round((effectiveRestartCap / 266) * 10) / 10;
       strategic_notes.push(
-        `High-Value Magic Base (~${Math.round(effectiveRestartCap)} ex / ~${estDiv} div estimated replacement cost): Do NOT blind-slam a plain Regal Orb — prefer a 100% deterministic Greater/Normal Essence for a target mod, or Omen of Sinistral/Dextral Coronation + Greater/Perfect Regal Orb to isolate the target side and protect your chase mods.`,
+        `High-Value Magic Base (~${Math.round(effectiveRestartCap)} ex / ~${estDiv} div estimated replacement cost): Do NOT blind-slam a plain Regal Orb — prefer a 100% deterministic Greater/Normal Essence for a target mod (e.g. Insulation/Grounding/Ruin/Opulence), or a Perfect Regal Orb (~${Math.round(perfectRegalEx)} ex, lvl >= 50) / Greater Regal Orb (~${greaterRegalEx} ex, lvl >= 35) to protect your chase mods. (Note: Coronation & Sinistral/Dextral Alchemy omens are removed in PoE 2 1.0; use Omen of Sinistral/Dextral Exaltation and Preserved/Ancient Bone Desecration once Rare.)`,
       );
     }
 
@@ -1377,54 +1377,10 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           cost_exalted: rl.cost,
           risk:
             effectiveRestartCap >= 400 && rl.lever === "regal"
-              ? "Medium-High (low-tier junk roll consumes 1 of 4 open Rare slots on an expensive base; prefer Essence or Coronation + Greater/Perfect Regal)"
+              ? "Medium-High (low-tier junk roll consumes 1 of 4 open Rare slots on an expensive base; prefer a deterministic Essence or Greater/Perfect Regal Orb)"
               : "Low (preserves existing Magic mods)",
         });
         prevUnomenedProb = rOdds.hitProbability;
-      }
-
-      // Side-locked Coronation omens (Omen of Sinistral / Dextral Coronation)
-      const matchedSide = rOdds.matchedTiers[0]?.side;
-      if (matchedSide === "prefix" && rareOpenP > 0 && rareOpenS > 0) {
-        const sinOdds = computeCraftOdds({
-          pool: input.pool,
-          ilvl: item.ilvl,
-          target: nextTarget,
-          lever: rl.lever,
-          existingGroups,
-          existingFamilies,
-          openPrefixes: rareOpenP,
-          openSuffixes: 0,
-        });
-        if (sinOdds.hitProbability > rOdds.hitProbability) {
-          alternatives.push({
-            action: `Omen of Sinistral Coronation + ${rl.label} (prefix-only, ${rl.suffixNote})`,
-            hit_prob: sinOdds.hitProbability,
-            cost_exalted: rl.cost + sinCoronationEx,
-            slotSide: "prefix",
-            risk: "Low (locks Regal to prefix only, preserves existing Magic mods)",
-          });
-        }
-      } else if (matchedSide === "suffix" && rareOpenS > 0 && rareOpenP > 0) {
-        const dexOdds = computeCraftOdds({
-          pool: input.pool,
-          ilvl: item.ilvl,
-          target: nextTarget,
-          lever: rl.lever,
-          existingGroups,
-          existingFamilies,
-          openPrefixes: 0,
-          openSuffixes: rareOpenS,
-        });
-        if (dexOdds.hitProbability > rOdds.hitProbability) {
-          alternatives.push({
-            action: `Omen of Dextral Coronation + ${rl.label} (suffix-only, ${rl.suffixNote})`,
-            hit_prob: dexOdds.hitProbability,
-            cost_exalted: rl.cost + dexCoronationEx,
-            slotSide: "suffix",
-            risk: "Low (locks Regal to suffix only, preserves existing Magic mods)",
-          });
-        }
       }
     }
 

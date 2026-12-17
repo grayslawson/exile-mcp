@@ -199,6 +199,11 @@ export const RENAMED_BASETYPES_1_0: Readonly<Record<string, string>> = {
 export const REMOVED_BASETYPES_1_0: readonly string[] = [
   "Omen of Homogenising Exaltation",
   "Omen of Homogenising Coronation",
+  "Omen of Sinistral Coronation",
+  "Omen of Dextral Coronation",
+  "Omen of Sinistral Alchemy",
+  "Omen of Dextral Alchemy",
+  "Omen of Greater Annulment",
   "Omen of Chaotic Rarity",
   "Omen of Chaotic Quantity",
   "Omen of Chaotic Monsters",
