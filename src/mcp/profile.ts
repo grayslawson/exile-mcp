@@ -71,6 +71,9 @@ const TOOL_MODULE_MAP: Readonly<Record<string, ExileMcpModule>> = {
   poe2_jewel_recommend: "pob",
   poe2_pob_roadmap: "pob",
   poe2_import_build_file: "pob",
+  poe2_pob_patch_impact: "pob",
+  poe2_map_clear: "pob",
+  poe2_explain_calc: "pob",
 
   // trade
   poe2_trade_url: "trade",
@@ -81,6 +84,8 @@ const TOOL_MODULE_MAP: Readonly<Record<string, ExileMcpModule>> = {
   poe2_trade_upgrade_search: "trade",
   poe2_trade_upgrade: "trade",
   poe2_trade_exchange: "trade",
+  poe2_trade_joint_cart: "trade",
+  poe2_trade_semi_finished: "trade",
 
   // economy
   poe2_boss_ev: "economy",
@@ -97,12 +102,15 @@ const TOOL_MODULE_MAP: Readonly<Record<string, ExileMcpModule>> = {
   // filter
   poe2_regex: "filter",
   poe2_filter_audit: "filter",
+  poe2_filter_generate: "filter",
+  poe2_filter_restyle: "filter",
 
   // meta
   "exile-mcp_status": "meta",
   poe2_module: "meta",
   poe2_meta_snapshot: "meta",
   poe2_meta_live: "meta",
+  poe2_ninja_builds: "meta",
   poe2_hype_scan: "meta",
   poe2_creator_pulse: "meta",
   poe2_build_guides: "meta",
@@ -133,7 +141,9 @@ export function classifyToolModule(toolName: string): ExileMcpModule {
     lower.includes("jewel") ||
     lower.includes("boss_readiness") ||
     lower.includes("upgrade_efficiency") ||
-    lower.includes("import_build")
+    lower.includes("import_build") ||
+    lower.includes("map_clear") ||
+    lower.includes("explain_calc")
   ) {
     return "pob";
   }
@@ -158,7 +168,7 @@ export function classifyToolModule(toolName: string): ExileMcpModule {
 export const POE2_MODULE_TOOL_DEF: McpToolDefinition = {
   name: "poe2_module",
   description:
-    "Discover and invoke any exile-mcp PoE2 tool on demand without loading all 54 schemas upfront. Use action='list' for compact module summaries, action='describe' for full parameter schemas of a module or tool, and action='call' to forward args to any tool by name.",
+    "Discover and invoke any exile-mcp PoE2 tool on demand without loading all 62 schemas upfront. Use action='list' for compact module summaries, action='describe' for full parameter schemas of a module or tool, and action='call' to forward args to any tool by name.",
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   inputSchema: {
     type: "object",

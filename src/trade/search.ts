@@ -14,6 +14,7 @@ import {
   writeTrade2RateLimitStateFile,
 } from "./diskCache.js";
 import { buildDirectItemTradeUrl } from "./itemUrl.js";
+import { loadPoesessid } from "./keyring.js";
 import {
   buildTrade2SearchUrl,
   registerTrade2AllocateStats,
@@ -740,11 +741,21 @@ function updateRateState(
 
 /**
  * Optional signed-in Trade2 session (lifts GGG's anonymous query-complexity limit, which rejects weighted searches).
- * Opt-in via EXILE_MCP_POESESSID; the value is only ever sent as a cookie to Trade2 API URLs, never logged or returned.
+ * Opt-in via EXILE_MCP_POESESSID or OS keyring (`loadPoesessid()`); the value is only ever sent as a cookie to Trade2 API URLs, never logged or returned.
  */
 export function getTrade2SessionCookie(): string | null {
   const raw = process.env.EXILE_MCP_POESESSID?.trim().replace(/^POESESSID=/i, "");
-  return raw && /^[A-Za-z0-9_-]{8,128}$/.test(raw) ? `POESESSID=${raw}` : null;
+  if (raw) {
+    return /^[A-Za-z0-9_-]{8,128}$/.test(raw) ? `POESESSID=${raw}` : null;
+  }
+  try {
+    const keyringToken = loadPoesessid();
+    return keyringToken && /^[A-Za-z0-9_-]{8,128}$/.test(keyringToken)
+      ? `POESESSID=${keyringToken}`
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 function detectCloudflareBlock(res: Response, bodyText: string): boolean {

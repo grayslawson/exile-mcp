@@ -18,9 +18,20 @@ import { priceItemWithComps } from "../economy/compPricing.js";
 import { type LeaguePricingStage } from "../economy/pricing.js";
 import { computeBossEv, rankFarmingStrategies } from "../economy/strategies.js";
 import { auditLootFilter } from "../filter/audit.js";
+import {
+  generateLootFilter,
+  type FilterStrictness,
+  type FilterTheme,
+} from "../filter/generator.js";
+import { healAndRestyleFilter } from "../filter/restyler.js";
 import { checkPoe2Copy, POE2_GLOSSARY_RULES } from "../knowledge/glossary.js";
 import { explainMechanic, searchKnowledge } from "../knowledge/search.js";
 import { assessBossReadiness, assessBossReadinessWithPob, type BossCharacter, type BossReadinessInput } from "../boss/readiness.js";
+import {
+  NinjaBuildStore,
+  syncNinjaBuildsFromRelease,
+  type NinjaSearchPreset,
+} from "../meta/ninjaIndex.js";
 import { metaSnapshotAsync, type MetaSnapshotParams } from "../meta/snapshot.js";
 import { recommendJewels, type JewelRecommendParams } from "../pob/jewels.js";
 import {
@@ -48,7 +59,10 @@ import {
   parsePoe2BuildBundle,
   parsePoe2BuildZipBuffer,
 } from "../pob/buildFile.js";
-import { extractBuildDps, parsePobBuild, pickPositiveStat, pickStat } from "../pob/parser.js";
+import { extractBuildDps, parsePobBuild, pickPositiveStat, pickStat, type ParsedPobBuild } from "../pob/parser.js";
+import { explainBuildCalc } from "../pob/explainCalc.js";
+import { simulateMapClear } from "../pob/mapClear.js";
+import { analyzeBuildPatchImpact } from "../pob/patchImpact.js";
 import {
   planBudgetTiers,
   planBuildRoadmap,
@@ -73,6 +87,16 @@ import {
   type FindCraftSnipesParams,
 } from "../trade/toolkit.js";
 import { searchUpgrades, type UpgradeSearchParams } from "../trade/upgradeSearch.js";
+import {
+  evaluateJointCart,
+  type CartCandidate,
+  type JointCartGoal,
+} from "../trade/jointCart.js";
+import {
+  compareSemiFinishedVsFinished,
+  type FinishedListingInput,
+  type SemiFinishedListingInput,
+} from "../trade/semiFinished.js";
 import { buildTrade2ExchangeUrl, buildTrade2SearchUrl } from "../trade/url.js";
 import type { ModPoolSpec } from "../types.js";
 import {
@@ -1711,6 +1735,238 @@ export const EXILE_MCP_TOOLS = [
       required: ["action"],
     },
   },
+  {
+    name: "poe2_ninja_builds",
+    description:
+      "Query the local indexed poe.ninja build SQLite database (~/.cache/exile-mcp/builds.sqlite) by league, ascendancy, main skill, required uniques, excluded terms, DPS/EHP/level floors, and ranking preset (dps, tanky, fast, sleeper). Optionally set sync=true to fetch the latest rolling build-index release before querying. Read-only query against local SQLite (or GitHub Release fetch when sync=true); returns { count, builds, stats, sync? }.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    inputSchema: {
+      type: "object",
+      properties: {
+        league: { type: "string", description: "PoE2 league name filter (e.g. Conquerors of Wraeclast)" },
+        ascendancy: { type: "string", description: "Ascendancy or class filter; prefix terms with ! to exclude (e.g. 'Deadeye !Pathfinder')" },
+        main_skill: { type: "string", description: "Main skill substring filter; prefix terms with ! to exclude" },
+        include_uniques: {
+          type: "array",
+          items: { type: "string" },
+          description: "Required unique item names (supports !Name to exclude)",
+        },
+        exclude_terms: {
+          type: "array",
+          items: { type: "string" },
+          description: "Terms to exclude across skill, ascendancy, uniques, and keystones",
+        },
+        min_dps: { type: "number", description: "Minimum indexed DPS filter" },
+        min_ehp: { type: "number", description: "Minimum indexed EHP filter" },
+        min_level: { type: "integer", description: "Minimum character level filter" },
+        preset: {
+          type: "string",
+          enum: ["sleeper", "dps", "tanky", "fast"],
+          description: "Ranking preset: dps (default), tanky, fast, or sleeper (high power relative to popularity)",
+        },
+        limit: { type: "integer", description: "Maximum builds to return (default 25, max 500)" },
+        sync: { type: "boolean", description: "If true, syncs the rolling build-index SQLite database from GitHub Releases before querying (default false)" },
+        db_path: { type: "string", description: "Optional local builds.sqlite path override" },
+      },
+    },
+  },
+  {
+    name: "poe2_pob_patch_impact",
+    description:
+      "Scan a PoB2 build's gems, supports, runes, uniques, ascendancy, and keystones against PoE2 1.0.0 / 1.0.0c patch changes and mechanics rules. Flags removed or renamed supports (e.g. Volatility, Catharsis, Arcane/Martial Tempo), legacy runes, and reworked interactions with exact replacement actions. Read-only; returns { patch, summary, breaking_count, warning_count, findings }.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    inputSchema: {
+      type: "object",
+      properties: {
+        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path" },
+        code_or_url: { type: "string", description: "Alias for code_or_xml" },
+        pob_code: { type: "string", description: "Alias for code_or_xml" },
+        pob_file: { type: "string", description: "Alias for code_or_xml" },
+        build: { type: "object", description: "Optional pre-parsed ParsedPobBuild object when not passing code_or_xml" },
+        patch: { type: "string", description: "Target PoE2 patch label (default: 1.0.0c)" },
+      },
+    },
+  },
+  {
+    name: "poe2_map_clear",
+    description:
+      "Simulate PoE2 1.0 Waystone clear safety, estimated white/magic/rare/boss TTK, revive count, and lethal map-mod flags against a PoB2 build's actual DPS and defensive layers. Accepts a pasted Ctrl+C Waystone tooltip or explicit tier/mods/tablets and optional Hardcore mode. Read-only; returns { tier, monster_level, verdict, estimated_ttk_sec, dangers, revives_available, assumptions, recommendations }.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    inputSchema: {
+      type: "object",
+      properties: {
+        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path" },
+        code_or_url: { type: "string", description: "Alias for code_or_xml" },
+        pob_code: { type: "string", description: "Alias for code_or_xml" },
+        pob_file: { type: "string", description: "Alias for code_or_xml" },
+        build: { type: "object", description: "Optional pre-parsed ParsedPobBuild object when not passing code_or_xml" },
+        waystone_text: { type: "string", description: "Raw Ctrl+C Waystone tooltip text or local file path" },
+        tier: { type: "integer", description: "Waystone tier 1-16 (default: parsed from waystone_text or 15)" },
+        mods: {
+          type: "array",
+          items: { type: "string" },
+          description: "Additional explicit Waystone mod lines to simulate",
+        },
+        tablet_count: { type: "integer", description: "Number of active Precursor Tablets (0-3)" },
+        hardcore: { type: "boolean", description: "Use Hardcore revive and lethality rules (default: false)" },
+      },
+    },
+  },
+  {
+    name: "poe2_explain_calc",
+    description:
+      "Explain how a core PoB2 stat (dps, life, energy_shield, evasion, armour, ehp, fire_res, cold_res, lightning_res, chaos_res, spirit, crit_chance, move_speed, or any raw PlayerStat key) is composed from exported PoB stats plus parsed gear, rune, jewel, and quest contributions. Read-only; returns { stat, resolved_value, unit, source, breakdown, formula_summary, warnings }.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    inputSchema: {
+      type: "object",
+      properties: {
+        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path" },
+        code_or_url: { type: "string", description: "Alias for code_or_xml" },
+        pob_code: { type: "string", description: "Alias for code_or_xml" },
+        pob_file: { type: "string", description: "Alias for code_or_xml" },
+        build: { type: "object", description: "Optional pre-parsed ParsedPobBuild object when not passing code_or_xml" },
+        stat: { type: "string", description: "Stat name to break down (e.g. dps, life, energy_shield, ehp, fire_res, spirit, crit_chance, move_speed)" },
+      },
+      required: ["stat"],
+    },
+  },
+  {
+    name: "poe2_trade_joint_cart",
+    description:
+      "Evaluate multi-slot upgrade combinations across candidate listings within a total div budget using beam search, enforcing joint elemental resist caps, attribute requirements, and Spirit constraints. Computes safe topological equip order and flags temporary attribute bridges. Read-only; returns { carts, warnings }.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    inputSchema: {
+      type: "object",
+      properties: {
+        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path" },
+        code_or_url: { type: "string", description: "Alias for code_or_xml" },
+        pob_code: { type: "string", description: "Alias for code_or_xml" },
+        pob_file: { type: "string", description: "Alias for code_or_xml" },
+        build: { type: "object", description: "Optional pre-parsed ParsedPobBuild object when not passing code_or_xml" },
+        candidates_by_slot: {
+          type: "object",
+          description: "Map of slot name (e.g. Helmet, Ring 1) to arrays of candidate items ({ id, label, slot, priceDiv, deltaDpsPct, deltaEhpPct, deltaFireRes, ... })",
+        },
+        budget_div: { type: "number", description: "Maximum total spend across the cart in div" },
+        ex_per_div: { type: "number", description: "Exchange rate in ex per div (default: 266)" },
+        goal: {
+          type: "string",
+          enum: ["balanced", "dps", "ehp", "mf_rarity"],
+          description: "Cart ranking goal: balanced (default), dps, ehp, or mf_rarity",
+        },
+        max_carts: { type: "integer", description: "Maximum ranked cart combinations to return (default: 10)" },
+        include_unpriced: { type: "boolean", description: "Include candidates with null priceDiv at 0 div cost (default: false)" },
+      },
+      required: ["candidates_by_slot", "budget_div"],
+    },
+  },
+  {
+    name: "poe2_trade_semi_finished",
+    description:
+      "Compare finished Trade2 listings side-by-side against semi-finished craft bases by estimating expected finishing cost in ex and div via the crafting rules engine, ranking both by total expected cost (listing price + finish EV). Always discloses community-estimated mod weight caveats. Read-only offline calculation; returns { ranked, verdict, savingsEx, savingsPct, bestFinished, bestSemiFinished, skipped, caveats, exPerDiv }.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: {
+      type: "object",
+      properties: {
+        finished_listings: {
+          type: "array",
+          description: "Finished Trade2 listings to benchmark against semi-finished bases",
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string", description: "Listing identifier" },
+              label: { type: "string", description: "Display label for the finished item" },
+              priceEx: { type: "number", description: "Asking price in ex" },
+              url: { type: "string", description: "Optional Trade2 listing URL" },
+            },
+          },
+        },
+        semi_finished_listings: {
+          type: "array",
+          description: "Semi-finished Trade2 listings with raw Ctrl+C item text to evaluate finishing cost",
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string", description: "Listing identifier" },
+              label: { type: "string", description: "Display label for the semi-finished item" },
+              priceEx: { type: "number", description: "Asking price in ex" },
+              rawText: { type: "string", description: "Raw Ctrl+C item tooltip text" },
+              url: { type: "string", description: "Optional Trade2 listing URL" },
+            },
+          },
+        },
+        targets: {
+          type: "array",
+          items: { type: "string" },
+          description: "Target crafting mods needed to finish each semi-finished item",
+        },
+        ex_per_div: { type: "number", description: "Exchange rate in ex per div (default: 266)" },
+        prices: { type: "object", description: "Optional currency price overrides in ex" },
+        max_results: { type: "integer", description: "Maximum ranked entries to return (default: 20, max: 100)" },
+      },
+      required: ["finished_listings", "semi_finished_listings", "targets"],
+    },
+  },
+  {
+    name: "poe2_filter_generate",
+    description:
+      "Generate a clean-room PoE2 1.0.0c .filter file from scratch with configurable strictness, visual theme, optional PoB2 equipped base highlighting, Exceptional base rules, Waystone tier floor, and 1.0.0c inflation guards (zero PoE1 socket traps or removed BaseTypes, verified via auditLootFilter). Read-only; returns { filterText, stats, auditResult, warnings }.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    inputSchema: {
+      type: "object",
+      properties: {
+        strictness: {
+          type: "string",
+          enum: ["regular", "semi_strict", "strict", "very_strict", "uber_strict"],
+          description: "Loot filter strictness preset (default: strict)",
+        },
+        theme: {
+          type: "string",
+          enum: ["obsidian_gold", "arcane_violet", "crimson_iron", "clean_minimal", "colorblind_safe"],
+          description: "Visual palette theme (default: obsidian_gold)",
+        },
+        code_or_xml: { type: "string", description: "Optional PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path to highlight equipped bases" },
+        code_or_url: { type: "string", description: "Alias for code_or_xml" },
+        pob_code: { type: "string", description: "Alias for code_or_xml" },
+        pob_file: { type: "string", description: "Alias for code_or_xml" },
+        build: { type: "object", description: "Optional pre-parsed ParsedPobBuild object when not passing code_or_xml" },
+        extra_priority_bases: {
+          type: "array",
+          items: { type: "string" },
+          description: "Additional BaseType names to highlight in the priority block",
+        },
+        show_exceptional: { type: "boolean", description: "Highlight Exceptional 3+ socket or >20% quality bases (default: true)" },
+        min_waystone_tier: { type: "integer", description: "Minimum Waystone tier to display (defaults by strictness)" },
+        include_inflation_guard: { type: "boolean", description: "Guard valuable 1.0.0c bases, Sanguar forgemarks, and Omens from hiding (default: true)" },
+      },
+    },
+  },
+  {
+    name: "poe2_filter_restyle",
+    description:
+      "Heal and restyle an existing PoE2 .filter file or text: renames 1.0.0c renamed BaseTypes, strips removed BaseTypes and PoE1 socket traps, optionally restyles Show blocks to a chosen theme, and optionally injects equipped PoB2 priority bases. Read-only; returns { filterText, changes, auditBefore, auditAfter }.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    inputSchema: {
+      type: "object",
+      properties: {
+        filter_text: { type: "string", description: "Raw .filter file text or local path to a .filter file" },
+        theme: {
+          type: "string",
+          enum: ["obsidian_gold", "arcane_violet", "crimson_iron", "clean_minimal", "colorblind_safe"],
+          description: "Optional palette theme to restyle Show blocks",
+        },
+        code_or_xml: { type: "string", description: "Optional PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path to inject equipped bases" },
+        code_or_url: { type: "string", description: "Alias for code_or_xml" },
+        pob_code: { type: "string", description: "Alias for code_or_xml" },
+        pob_file: { type: "string", description: "Alias for code_or_xml" },
+        build: { type: "object", description: "Optional pre-parsed ParsedPobBuild object when not passing code_or_xml" },
+        heal_deprecated: { type: "boolean", description: "Rename 1.0.0c renamed BaseTypes and strip removed BaseTypes / PoE1 traps (default: true)" },
+        inject_build_bases: { type: "boolean", description: "Inject a Show block for the PoB build's equipped bases (default: true when build is provided)" },
+        extra_hide_below_ex: { type: "number", description: "Optional ex threshold below which low-value clutter bases are hidden when live prices are provided" },
+      },
+      required: ["filter_text"],
+    },
+  },
 ] as const satisfies readonly McpToolDefinition[];
 
 export const EXILE_MCP_RESOURCES = [
@@ -1946,6 +2202,37 @@ export function resolveTextOrFileInput(raw: string): string {
 /** Any build input (PoB code/XML, share link, local file, poe.ninja character JSON) as PoB XML. poe.ninja character URLs throw with instructions. */
 async function resolvePobInput(raw: string): Promise<string> {
   return (await importBuild(raw)).xml;
+}
+
+async function resolveParsedPobArg(args: Record<string, unknown>, required: true): Promise<ParsedPobBuild>;
+async function resolveParsedPobArg(args: Record<string, unknown>, required: false): Promise<ParsedPobBuild | undefined>;
+async function resolveParsedPobArg(
+  args: Record<string, unknown>,
+  required: boolean,
+): Promise<ParsedPobBuild | undefined> {
+  if (args.build && typeof args.build === "object" && !Array.isArray(args.build)) {
+    return args.build as ParsedPobBuild;
+  }
+  const rawInput =
+    typeof args.code_or_xml === "string" && args.code_or_xml.trim()
+      ? args.code_or_xml.trim()
+      : typeof args.code_or_url === "string" && args.code_or_url.trim()
+        ? args.code_or_url.trim()
+        : typeof args.pob_code === "string" && args.pob_code.trim()
+          ? args.pob_code.trim()
+          : typeof args.pob_file === "string" && args.pob_file.trim()
+            ? args.pob_file.trim()
+            : "";
+  if (!rawInput) {
+    if (required) {
+      throw new Error(
+        "Provide `code_or_xml` (a PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path) or a parsed `build` object.",
+      );
+    }
+    return undefined;
+  }
+  const resolved = await resolvePobInput(rawInput);
+  return parsePobBuild(resolved);
 }
 
 export function parseLeagueMode(mode: unknown): "sc" | "hc" | "ssf" | "hcssf" | undefined {
@@ -3407,6 +3694,183 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           }
           case "poe2_memory": {
             const out = handlePlayerMemory(args as unknown as PlayerMemoryInput);
+            return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
+          }
+          case "poe2_ninja_builds": {
+            const dbPath = typeof args.db_path === "string" && args.db_path.trim() ? args.db_path.trim() : undefined;
+            const syncResult = args.sync
+              ? await syncNinjaBuildsFromRelease({ outPath: dbPath })
+              : undefined;
+            const presetRaw = typeof args.preset === "string" ? args.preset.trim().toLowerCase() : undefined;
+            const preset: NinjaSearchPreset | undefined =
+              presetRaw === "sleeper" || presetRaw === "dps" || presetRaw === "tanky" || presetRaw === "fast"
+                ? presetRaw
+                : undefined;
+            const store = new NinjaBuildStore(dbPath);
+            try {
+              const stats = store.getStats();
+              const builds = store.searchBuilds({
+                league: typeof args.league === "string" && args.league.trim() ? args.league.trim() : undefined,
+                ascendancy: typeof args.ascendancy === "string" ? args.ascendancy : undefined,
+                mainSkill: typeof args.main_skill === "string" ? args.main_skill : undefined,
+                includeUniques: Array.isArray(args.include_uniques) ? args.include_uniques.map(String) : undefined,
+                excludeTerms: Array.isArray(args.exclude_terms) ? args.exclude_terms.map(String) : undefined,
+                minDps: typeof args.min_dps === "number" ? args.min_dps : undefined,
+                minEhp: typeof args.min_ehp === "number" ? args.min_ehp : undefined,
+                minLevel: typeof args.min_level === "number" ? args.min_level : undefined,
+                preset,
+                limit: typeof args.limit === "number" ? args.limit : 25,
+              });
+              return {
+                jsonrpc: "2.0",
+                id,
+                result: textResult(
+                  {
+                    count: builds.length,
+                    builds,
+                    stats,
+                    ...(syncResult ? { sync: syncResult } : {}),
+                  },
+                  patch,
+                  { toolName: name },
+                ),
+              };
+            } finally {
+              store.close();
+            }
+          }
+          case "poe2_pob_patch_impact": {
+            const build = await resolveParsedPobArg(args, true);
+            const targetPatch = typeof args.patch === "string" && args.patch.trim() ? args.patch.trim() : undefined;
+            const out = analyzeBuildPatchImpact(build, { patch: targetPatch });
+            return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
+          }
+          case "poe2_map_clear": {
+            const build = await resolveParsedPobArg(args, true);
+            const waystoneText =
+              typeof args.waystone_text === "string" && args.waystone_text.trim()
+                ? resolveTextOrFileInput(args.waystone_text)
+                : undefined;
+            const out = simulateMapClear(build, {
+              waystoneText,
+              tier: typeof args.tier === "number" ? args.tier : undefined,
+              mods: Array.isArray(args.mods) ? args.mods.map(String) : undefined,
+              tabletCount: typeof args.tablet_count === "number" ? args.tablet_count : undefined,
+              hardcore: typeof args.hardcore === "boolean" ? args.hardcore : undefined,
+            });
+            return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
+          }
+          case "poe2_explain_calc": {
+            const build = await resolveParsedPobArg(args, true);
+            const stat = String(args.stat ?? "").trim();
+            if (!stat) {
+              throw new Error("Provide `stat` (e.g. dps, life, energy_shield, ehp, fire_res, spirit, crit_chance, move_speed).");
+            }
+            const out = explainBuildCalc(build, stat);
+            return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
+          }
+          case "poe2_trade_joint_cart": {
+            const build = await resolveParsedPobArg(args, true);
+            const rawCandidates = (args.candidates_by_slot ?? args.candidatesBySlot) as unknown;
+            if (!rawCandidates || typeof rawCandidates !== "object" || Array.isArray(rawCandidates)) {
+              throw new Error("Provide `candidates_by_slot` as a map from slot name to candidate listing arrays.");
+            }
+            const budgetDiv = Number(args.budget_div ?? args.budgetDiv);
+            if (!Number.isFinite(budgetDiv) || budgetDiv < 0) {
+              throw new Error("Provide a non-negative `budget_div` number.");
+            }
+            const goalRaw = typeof args.goal === "string" ? args.goal.trim().toLowerCase() : undefined;
+            const goal: JointCartGoal | undefined =
+              goalRaw === "balanced" || goalRaw === "dps" || goalRaw === "ehp" || goalRaw === "mf_rarity"
+                ? goalRaw
+                : undefined;
+            const out = evaluateJointCart({
+              build,
+              candidatesBySlot: rawCandidates as Record<string, CartCandidate[]>,
+              budgetDiv,
+              exPerDiv: typeof args.ex_per_div === "number" ? args.ex_per_div : undefined,
+              goal,
+              maxCarts: typeof args.max_carts === "number" ? args.max_carts : undefined,
+              includeUnpriced: typeof args.include_unpriced === "boolean" ? args.include_unpriced : undefined,
+            });
+            return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
+          }
+          case "poe2_trade_semi_finished": {
+            const finishedListings = Array.isArray(args.finished_listings)
+              ? (args.finished_listings as FinishedListingInput[])
+              : [];
+            const semiFinishedListings = Array.isArray(args.semi_finished_listings)
+              ? (args.semi_finished_listings as SemiFinishedListingInput[])
+              : [];
+            const targets = Array.isArray(args.targets) ? args.targets.map(String) : [];
+            const prices =
+              args.prices && typeof args.prices === "object" && !Array.isArray(args.prices)
+                ? (args.prices as Record<string, number>)
+                : undefined;
+            const out = compareSemiFinishedVsFinished({
+              finishedListings,
+              semiFinishedListings,
+              targets,
+              exPerDiv: typeof args.ex_per_div === "number" ? args.ex_per_div : undefined,
+              prices,
+              maxResults: typeof args.max_results === "number" ? args.max_results : undefined,
+            });
+            return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
+          }
+          case "poe2_filter_generate": {
+            const build = await resolveParsedPobArg(args, false);
+            const strictnessRaw = typeof args.strictness === "string" ? args.strictness.trim().toLowerCase() : undefined;
+            const strictness: FilterStrictness | undefined =
+              strictnessRaw === "regular" ||
+              strictnessRaw === "semi_strict" ||
+              strictnessRaw === "strict" ||
+              strictnessRaw === "very_strict" ||
+              strictnessRaw === "uber_strict"
+                ? strictnessRaw
+                : undefined;
+            const themeRaw = typeof args.theme === "string" ? args.theme.trim().toLowerCase() : undefined;
+            const theme: FilterTheme | undefined =
+              themeRaw === "obsidian_gold" ||
+              themeRaw === "arcane_violet" ||
+              themeRaw === "crimson_iron" ||
+              themeRaw === "clean_minimal" ||
+              themeRaw === "colorblind_safe"
+                ? themeRaw
+                : undefined;
+            const out = generateLootFilter({
+              strictness,
+              theme,
+              build,
+              extraPriorityBases: Array.isArray(args.extra_priority_bases)
+                ? args.extra_priority_bases.map(String)
+                : undefined,
+              showExceptional: typeof args.show_exceptional === "boolean" ? args.show_exceptional : undefined,
+              minWaystoneTier: typeof args.min_waystone_tier === "number" ? args.min_waystone_tier : undefined,
+              includeInflationGuard:
+                typeof args.include_inflation_guard === "boolean" ? args.include_inflation_guard : undefined,
+            });
+            return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
+          }
+          case "poe2_filter_restyle": {
+            const filterText = resolveTextOrFileInput(String(args.filter_text ?? ""));
+            const build = await resolveParsedPobArg(args, false);
+            const themeRaw = typeof args.theme === "string" ? args.theme.trim().toLowerCase() : undefined;
+            const theme: FilterTheme | undefined =
+              themeRaw === "obsidian_gold" ||
+              themeRaw === "arcane_violet" ||
+              themeRaw === "crimson_iron" ||
+              themeRaw === "clean_minimal" ||
+              themeRaw === "colorblind_safe"
+                ? themeRaw
+                : undefined;
+            const out = healAndRestyleFilter(filterText, {
+              theme,
+              build,
+              healDeprecated: typeof args.heal_deprecated === "boolean" ? args.heal_deprecated : undefined,
+              injectBuildBases: typeof args.inject_build_bases === "boolean" ? args.inject_build_bases : undefined,
+              extraHideBelowEx:
+                typeof args.extra_hide_below_ex === "number" ? args.extra_hide_below_ex : undefined,
+            });
             return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
           }
           case "poe2_module": {

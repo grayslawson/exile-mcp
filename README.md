@@ -17,6 +17,8 @@
   <img src="https://img.shields.io/badge/Kubernetes-Helm%20%C2%B7%20Flux%20%C2%B7%20Kustomize-326ce5?style=flat-square&logo=kubernetes&logoColor=white" alt="Kubernetes Helm Flux Kustomize" />
 </p>
 
+<p align="center"><a href="README.md"><strong>English</strong></a> · <a href="README_ZH.md"><strong>简体中文</strong></a></p>
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/demo.svg" alt="ExileMCP Live CLI & MCP Demo" width="100%" />
 </p>

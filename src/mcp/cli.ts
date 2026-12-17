@@ -39,11 +39,20 @@ import {
   fetchRedditPoe2Signals,
   scanTranscriptDir,
 } from "../meta/fetchers.js";
+import {
+  NinjaBuildStore,
+  syncNinjaBuildsFromRelease,
+  type NinjaSearchPreset,
+} from "../meta/ninjaIndex.js";
+import { startOverlayServer } from "../overlay/server.js";
 import { auditPobBuild, auditPobBuildWithEngine, comparePobBuilds } from "../pob/audit.js";
 import { buildBundleToIndexedBuild, importPoe2BuildFromPath } from "../pob/buildFile.js";
 import { engineStatus, resolveEngine } from "../pob/engine.js";
+import { explainBuildCalc } from "../pob/explainCalc.js";
 import { listLocalPobBuilds, readLocalPobBuild } from "../pob/localDiscovery.js";
+import { simulateMapClear } from "../pob/mapClear.js";
 import { parsePobBuild } from "../pob/parser.js";
+import { analyzeBuildPatchImpact } from "../pob/patchImpact.js";
 import { planBudgetTiers, planBuildRoadmap } from "../pob/roadmap.js";
 import { solveResistAndAttrGaps } from "../pob/runes.js";
 import { solveSpiritKnapsack, type SpiritArchetype } from "../pob/spirit.js";
@@ -51,6 +60,17 @@ import { rankSupportGemsWithEngine } from "../pob/supports.js";
 import { analyzePobTree } from "../pob/tree.js";
 import { computePobStatWeights } from "../pob/weights.js";
 import { compilePoe2Regex } from "../regex/compiler.js";
+import {
+  generateLootFilter,
+  type FilterStrictness,
+  type FilterTheme,
+} from "../filter/generator.js";
+import { healAndRestyleFilter } from "../filter/restyler.js";
+import {
+  deletePoesessid,
+  getPoesessidStatus,
+  storePoesessid,
+} from "../trade/keyring.js";
 import { searchTrade2 } from "../trade/search.js";
 import { findCraftingBases, findCraftSnipes, findPobUpgrades } from "../trade/toolkit.js";
 import { buildTrade2ExchangeUrl, buildTrade2SearchUrl } from "../trade/url.js";
@@ -146,6 +166,11 @@ const BOOLEAN_CLI_FLAGS = new Set([
   "no-execute",
   "sweetspot",
   "use-sweetspot",
+  "sync",
+  "hc",
+  "hardcore",
+  "heal-deprecated",
+  "inject-build-bases",
 ]);
 
 export function parseCliArgs(argv: readonly string[]): ParsedArgs {
@@ -164,7 +189,7 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
       } else {
         const key = a.slice(2);
         const next = argv[i + 1];
-        if (next !== undefined && !next.startsWith("-") && !["mcp", "craft", "pob", "regex", "trade", "econ", "meta", "hype", "knowledge", "eval", "doctor", "init"].includes(next)) {
+        if (next !== undefined && !next.startsWith("-") && !["mcp", "craft", "pob", "regex", "trade", "econ", "meta", "hype", "knowledge", "eval", "doctor", "init", "auth", "overlay", "filter", "map-clear"].includes(next)) {
           // Only consume value flags known to accept arguments if not boolean-only
           if (BOOLEAN_CLI_FLAGS.has(key)) {
             flags.set(key, true);
@@ -546,6 +571,15 @@ Shell CLI Subcommands (add --json for machine-readable output):
   exile-mcp pob runes --fire <n> --cold <n> --lightning <n> --chaos <n> [--sockets 8]
   exile-mcp pob supports <code|xml|pobb.in|pob.codes|poe.ninja|maxroll|@file> [--skill <name>] [--top 10]
   exile-mcp pob roadmap [--code <code|xml|pobb.in|pob.codes>] [--fire <n> --cold <n> --lightning <n> --chaos <n>]
+  exile-mcp pob patch-impact <code|xml|pobb.in|pob.codes|poe.ninja|maxroll|@file> [--patch 1.0.0c]
+  exile-mcp pob explain <code|xml|pobb.in|pob.codes|poe.ninja|maxroll|@file> [--stat dps|life|ehp|...]
+  exile-mcp map-clear <code|xml|pobb.in|pob.codes|poe.ninja|maxroll|@file> [--waystone <text|@file>] [--tier 15] [--mods <a,b>] [--tablets 0..3] [--hc]
+
+  exile-mcp filter generate [--strictness regular|semi_strict|strict|very_strict|uber_strict] [--theme obsidian_gold|...] [--code <pob>] [--bases <a,b>]
+  exile-mcp filter restyle --filter <text|@file> [--theme ...] [--code <pob>] [--heal-deprecated] [--inject-build-bases] [--hide-below-ex <n>]
+
+  exile-mcp auth login|logout|status
+  exile-mcp overlay [--port 4320] [--host 127.0.0.1] [--client-log <path>] [--build <path>] [--league <name>]
 
   exile-mcp regex compile [--domain waystone|vendor|tablet|relic] [--preset cold_freeze] [--avoid-hazards] [--archetypes es_ci,crit] [--max-chars 50|250]
   exile-mcp trade url [--base <base>] [--unique <name>] [--category <cat>] [--rarity <r>] [--min-ilvl <n>] [--max-price <p>]
@@ -564,6 +598,7 @@ Shell CLI Subcommands (add --json for machine-readable output):
   exile-mcp econ profit-craft [--archetypes <a,b>] [--max-bankroll <div>] [--ex-per-div <n>] [--execute] [--sims <n>] [--limit <n>]
 
   exile-mcp meta live [--league <name>] [--mode sc|hc|ssf]
+  exile-mcp meta builds [--league <name>] [--ascendancy <name>] [--skill <name>] [--preset dps|tanky|fast|sleeper] [--sync] [--limit 25]
   exile-mcp hype scan [--transcripts <dir>] [--query <text>] [--limit 10]
   exile-mcp creators list|pulse|discover|add|remove [options]
   exile-mcp builds [search|import] [<path>] [--query <text>] [--ascendancy <name>] [--source <src>] [--no-save]
@@ -1285,6 +1320,178 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       printOutput({ baseline, tiers }, asJson);
       return 0;
     }
+    if (sub === "patch-impact") {
+      const raw = strFlag(flags, "code", "file") ?? positionals[2] ?? "";
+      if (!raw) throw new Error("Provide PoB2 code, XML, pobb.in URL, or @file for pob patch-impact");
+      const build = parsePobBuild(await resolvePobOrFile(raw));
+      const out = analyzeBuildPatchImpact(build, { patch: strFlag(flags, "patch") });
+      printOutput(out, asJson, [
+        `Patch Impact (${out.patch}): ${out.summary}`,
+        ...out.findings.map((f) => `  [${f.severity.toUpperCase()} · ${f.category}] ${f.subject}: ${f.detail} -> ${f.action}`),
+      ]);
+      return 0;
+    }
+    if (sub === "explain") {
+      const raw = strFlag(flags, "code", "file") ?? positionals[2] ?? "";
+      if (!raw) throw new Error("Provide PoB2 code, XML, pobb.in URL, or @file for pob explain");
+      const stat = strFlag(flags, "stat") ?? positionals[3] ?? "dps";
+      const build = parsePobBuild(await resolvePobOrFile(raw));
+      const out = explainBuildCalc(build, stat);
+      printOutput(out, asJson, [
+        `${out.stat}: ${out.resolved_value} ${out.unit} (${out.source})`,
+        `  ${out.formula_summary}`,
+        ...out.breakdown.map((b) => `  - [${b.kind}] ${b.label}: ${b.value}${b.note ? ` (${b.note})` : ""}`),
+        ...out.warnings.map((w) => `  [Warning] ${w}`),
+      ]);
+      return 0;
+    }
+  }
+
+  if (cmd === "map-clear") {
+    const raw = strFlag(flags, "code", "file", "pob", "build") ?? positionals[1] ?? "";
+    if (!raw) throw new Error("Provide PoB2 code, XML, pobb.in URL, or @file for map-clear");
+    const build = parsePobBuild(await resolvePobOrFile(raw));
+    const rawWaystone = strFlag(flags, "waystone", "waystone-text");
+    const waystoneText = rawWaystone ? resolveTextOrFileInput(rawWaystone) : undefined;
+    const mods = listFlag(flags, "mods", "mod");
+    const out = simulateMapClear(build, {
+      waystoneText,
+      tier: numFlag(flags, "tier"),
+      mods: mods.length ? mods : undefined,
+      tabletCount: numFlag(flags, "tablets", "tablet-count"),
+      hardcore: boolFlag(flags, "hc", "hardcore"),
+    });
+    printOutput(out, asJson, [
+      `Map Clear (Tier ${out.tier}, mlvl ${out.monster_level}, revives=${out.revives_available}): verdict=${out.verdict.toUpperCase()}`,
+      `  TTK (s): white=${out.estimated_ttk_sec.white ?? "-"} | magic=${out.estimated_ttk_sec.magic ?? "-"} | rare=${out.estimated_ttk_sec.rare ?? "-"} | boss=${out.estimated_ttk_sec.unique_boss ?? "-"}`,
+      ...out.dangers.map((d) => `  [${d.severity.toUpperCase()}] ${d.mod} — ${d.reason}`),
+      ...out.recommendations.map((r) => `  - ${r}`),
+    ]);
+    return 0;
+  }
+
+  if (cmd === "filter") {
+    if (sub === "generate") {
+      const rawCode = strFlag(flags, "code", "pob", "build");
+      const build = rawCode ? parsePobBuild(await resolvePobOrFile(rawCode)) : undefined;
+      const strictRaw = strFlag(flags, "strictness");
+      const strictness: FilterStrictness | undefined =
+        strictRaw === "regular" ||
+        strictRaw === "semi_strict" ||
+        strictRaw === "strict" ||
+        strictRaw === "very_strict" ||
+        strictRaw === "uber_strict"
+          ? strictRaw
+          : undefined;
+      const themeRaw = strFlag(flags, "theme");
+      const theme: FilterTheme | undefined =
+        themeRaw === "obsidian_gold" ||
+        themeRaw === "arcane_violet" ||
+        themeRaw === "crimson_iron" ||
+        themeRaw === "clean_minimal" ||
+        themeRaw === "colorblind_safe"
+          ? themeRaw
+          : undefined;
+      const extraBases = listFlag(flags, "bases", "priority-bases", "extra-priority-bases");
+      const out = generateLootFilter({
+        strictness,
+        theme,
+        build,
+        extraPriorityBases: extraBases.length ? extraBases : undefined,
+        showExceptional: flags.has("exceptional") ? boolFlag(flags, "exceptional") : undefined,
+        minWaystoneTier: numFlag(flags, "min-waystone-tier", "waystone-tier"),
+      });
+      if (asJson) {
+        printOutput(out, true);
+      } else {
+        process.stdout.write(out.filterText);
+      }
+      return 0;
+    }
+    if (sub === "restyle") {
+      const rawFilter = strFlag(flags, "filter", "file", "input") ?? positionals[2] ?? "";
+      if (!rawFilter) throw new Error("Provide --filter <text|@file> or path for filter restyle");
+      const filterText = resolveTextOrFileInput(rawFilter);
+      const rawCode = strFlag(flags, "code", "pob", "build");
+      const build = rawCode ? parsePobBuild(await resolvePobOrFile(rawCode)) : undefined;
+      const themeRaw = strFlag(flags, "theme");
+      const theme: FilterTheme | undefined =
+        themeRaw === "obsidian_gold" ||
+        themeRaw === "arcane_violet" ||
+        themeRaw === "crimson_iron" ||
+        themeRaw === "clean_minimal" ||
+        themeRaw === "colorblind_safe"
+          ? themeRaw
+          : undefined;
+      const out = healAndRestyleFilter(filterText, {
+        theme,
+        build,
+        healDeprecated: flags.has("heal-deprecated") ? boolFlag(flags, "heal-deprecated") : undefined,
+        injectBuildBases: flags.has("inject-build-bases") ? boolFlag(flags, "inject-build-bases") : undefined,
+        extraHideBelowEx: numFlag(flags, "hide-below-ex", "extra-hide-below-ex"),
+      });
+      if (asJson) {
+        printOutput(out, true);
+      } else {
+        process.stdout.write(out.filterText);
+      }
+      return 0;
+    }
+  }
+
+  if (cmd === "auth") {
+    if (sub === "login") {
+      const secret = await readSecretFromStdin("Enter POESESSID (input hidden): ");
+      if (!secret) {
+        throw new Error("No POESESSID provided on stdin.");
+      }
+      const res = storePoesessid(secret);
+      printOutput(res, asJson, [
+        `Stored POESESSID in ${res.backend} (${res.service}/${res.account}).`,
+      ]);
+      return 0;
+    }
+    if (sub === "logout") {
+      const res = deletePoesessid();
+      printOutput(res, asJson, [
+        res.deleted
+          ? `Removed POESESSID from ${res.backend}.`
+          : `No stored POESESSID found in ${res.backend}.`,
+      ]);
+      return 0;
+    }
+    if (sub === "status") {
+      const res = getPoesessidStatus();
+      printOutput(res, asJson, [
+        `POESESSID configured: ${res.configured ? "yes" : "no"} (source=${res.source}, backend=${res.backend})`,
+      ]);
+      return 0;
+    }
+    throw new Error("Usage: exile-mcp auth <login|logout|status>");
+  }
+
+  if (cmd === "overlay") {
+    const running = await startOverlayServer({
+      port: numFlag(flags, "port") ?? 4320,
+      host: strFlag(flags, "host") ?? "127.0.0.1",
+      clientLogPath: strFlag(flags, "client-log"),
+      buildPath: strFlag(flags, "build"),
+      league: defaultLeague,
+    });
+    if (asJson) {
+      printOutput({ ok: true, url: running.url, host: running.host, port: running.port }, true);
+    } else {
+      console.error(`exile-mcp overlay companion listening on ${running.url}`);
+      console.error("Press Ctrl+C to stop.");
+    }
+    await new Promise<void>((resolveStop) => {
+      const stop = () => {
+        void running.close().finally(resolveStop);
+      };
+      process.once("SIGINT", stop);
+      process.once("SIGTERM", stop);
+    });
+    return 0;
   }
 
   if (cmd === "regex" && sub === "compile") {
@@ -1611,6 +1818,50 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
     return 0;
   }
 
+  if (cmd === "meta" && sub === "builds") {
+    const dbPath = strFlag(flags, "db", "db-path");
+    const syncResult = boolFlag(flags, "sync")
+      ? await syncNinjaBuildsFromRelease({ outPath: dbPath })
+      : undefined;
+    const presetRaw = strFlag(flags, "preset")?.toLowerCase();
+    const preset: NinjaSearchPreset | undefined =
+      presetRaw === "sleeper" || presetRaw === "dps" || presetRaw === "tanky" || presetRaw === "fast"
+        ? presetRaw
+        : undefined;
+    const includeUniques = listFlag(flags, "uniques", "include-uniques");
+    const excludeTerms = listFlag(flags, "exclude", "exclude-terms");
+    const store = new NinjaBuildStore(dbPath);
+    try {
+      const stats = store.getStats();
+      const builds = store.searchBuilds({
+        league: defaultLeague,
+        ascendancy: strFlag(flags, "ascendancy", "asc"),
+        mainSkill: strFlag(flags, "skill", "main-skill"),
+        includeUniques: includeUniques.length ? includeUniques : undefined,
+        excludeTerms: excludeTerms.length ? excludeTerms : undefined,
+        minDps: numFlag(flags, "min-dps"),
+        minEhp: numFlag(flags, "min-ehp"),
+        minLevel: numFlag(flags, "min-level"),
+        preset,
+        limit: numFlag(flags, "limit") ?? 25,
+      });
+      printOutput(
+        { count: builds.length, builds, stats, ...(syncResult ? { sync: syncResult } : {}) },
+        asJson,
+        [
+          `Indexed poe.ninja Builds (${builds.length} shown / ${stats.count} total in ${stats.dbPath})${syncResult ? ` [sync=${syncResult.status}]` : ""}:`,
+          ...builds.map(
+            (b) =>
+              `  - [${b.ascendancy || b.className} Lv${b.level}] ${b.character} — ${b.mainSkill} | DPS ${Math.round(b.dps).toLocaleString()} | EHP ${Math.round(b.ehp).toLocaleString()}`,
+          ),
+        ],
+      );
+      return 0;
+    } finally {
+      store.close();
+    }
+  }
+
   if (cmd === "hype" && sub === "scan") {
     const query = strFlag(flags, "query") ?? positionals[2];
     const transcriptDir = strFlag(flags, "transcripts", "transcript-dir");
@@ -1861,6 +2112,61 @@ function isMainModule(): boolean {
   } catch {
     return false;
   }
+}
+
+async function readSecretFromStdin(promptText: string): Promise<string> {
+  if (!process.stdin.isTTY) {
+    const chunks: Buffer[] = [];
+    for await (const chunk of process.stdin) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
+    }
+    const line = Buffer.concat(chunks).toString("utf8").split(/\r?\n/)[0] ?? "";
+    return line.trim();
+  }
+
+  return await new Promise<string>((resolveSecret, rejectSecret) => {
+    process.stderr.write(promptText);
+    const stdin = process.stdin;
+    const wasRaw = Boolean(stdin.isRaw);
+    let buf = "";
+    stdin.setRawMode?.(true);
+    stdin.resume();
+
+    const cleanup = () => {
+      stdin.off("data", onData);
+      try {
+        stdin.setRawMode?.(wasRaw);
+      } catch {
+        // ignore
+      }
+      stdin.pause();
+    };
+
+    const onData = (data: Buffer | string) => {
+      const str = typeof data === "string" ? data : data.toString("utf8");
+      for (const ch of str) {
+        if (ch === "\u0003") {
+          cleanup();
+          process.stderr.write("\n");
+          rejectSecret(new Error("Cancelled."));
+          return;
+        }
+        if (ch === "\r" || ch === "\n" || ch === "\u0004") {
+          cleanup();
+          process.stderr.write("\n");
+          resolveSecret(buf.trim());
+          return;
+        }
+        if (ch === "\u007f" || ch === "\b") {
+          buf = buf.slice(0, -1);
+        } else if (ch >= " ") {
+          buf += ch;
+        }
+      }
+    };
+
+    stdin.on("data", onData);
+  });
 }
 
 if (isMainModule()) {

@@ -957,6 +957,39 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
             save: false,
           },
         },
+        { label: "ninja_builds(offline)", tool: "poe2_ninja_builds", args: { db_path: "./.nonexistent-builds.sqlite", limit: 5 } },
+        { label: "pob_patch_impact", tool: "poe2_pob_patch_impact", args: { code_or_xml: pobInputs[0]!.path } },
+        { label: "map_clear", tool: "poe2_map_clear", args: { code_or_xml: pobInputs[0]!.path, tier: 15, mods: ["Monsters deal 100% of Physical Damage as Extra Cold"] } },
+        { label: "explain_calc", tool: "poe2_explain_calc", args: { code_or_xml: pobInputs[0]!.path, stat: "dps" } },
+        {
+          label: "trade_joint_cart",
+          tool: "poe2_trade_joint_cart",
+          args: {
+            code_or_xml: pobInputs[0]!.path,
+            budget_div: 5,
+            candidates_by_slot: {
+              Helmet: [{ id: "h1", label: "Res Helm", slot: "Helmet", priceDiv: 2, deltaDpsPct: 8, deltaFireRes: 30 }],
+            },
+          },
+        },
+        {
+          label: "trade_semi_finished",
+          tool: "poe2_trade_semi_finished",
+          args: {
+            finished_listings: [{ id: "fin-1", label: "Finished Ring", priceEx: 400 }],
+            semi_finished_listings: [{ id: "semi-1", label: "Semi Ring", priceEx: 100, rawText: tempestCoil }],
+            targets: ["T1 maximum Life", "T1 Chaos Resistance"],
+          },
+        },
+        { label: "filter_generate", tool: "poe2_filter_generate", args: { strictness: "strict", theme: "obsidian_gold" } },
+        {
+          label: "filter_restyle",
+          tool: "poe2_filter_restyle",
+          args: {
+            filter_text: "Show\n\tBaseType == \"Crimson Copper\" \"Divine Orb\"\nHide\n\tBaseType == \"Scroll of Wisdom\"",
+            theme: "arcane_violet",
+          },
+        },
       ];
 
       for (const pob of pobInputs) {

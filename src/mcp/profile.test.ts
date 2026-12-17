@@ -32,7 +32,7 @@ describe("MCP profile (core vs full) & poe2_module dispatcher", () => {
     expect(tools.map((t) => t.name)).toEqual([...CORE_TOOL_NAMES]);
   });
 
-  it("exposes all 54 tools when profile is 'full' or EXILE_MCP_PROFILE=full", async () => {
+  it("exposes all 62 tools when profile is 'full' or EXILE_MCP_PROFILE=full", async () => {
     const fullHandle = createExileMcpMcpHandler({ profile: "full" });
     const fullList = await fullHandle({ jsonrpc: "2.0", id: 1, method: "tools/list" });
     const fullTools = (fullList?.result as { tools: Array<{ name: string }> }).tools;
@@ -101,6 +101,14 @@ describe("MCP profile (core vs full) & poe2_module dispatcher", () => {
     expect(classifyToolModule("poe2_memory_custom_future")).toBe("memory");
     expect(classifyToolModule("poe2_knowledge_custom_future")).toBe("knowledge");
     expect(classifyToolModule("poe2_other_custom_future")).toBe("meta");
+    expect(classifyToolModule("poe2_ninja_builds")).toBe("meta");
+    expect(classifyToolModule("poe2_pob_patch_impact")).toBe("pob");
+    expect(classifyToolModule("poe2_map_clear")).toBe("pob");
+    expect(classifyToolModule("poe2_explain_calc")).toBe("pob");
+    expect(classifyToolModule("poe2_trade_joint_cart")).toBe("trade");
+    expect(classifyToolModule("poe2_trade_semi_finished")).toBe("trade");
+    expect(classifyToolModule("poe2_filter_generate")).toBe("filter");
+    expect(classifyToolModule("poe2_filter_restyle")).toBe("filter");
   });
 
   it("validates POE2_MODULE_TOOL_DEF annotations, property descriptions, and glossary-clean copy", () => {
@@ -161,8 +169,13 @@ describe("MCP profile (core vs full) & poe2_module dispatcher", () => {
       }
     ).structuredContent;
     expect(descModSc.module).toBe("filter");
-    expect(descModSc.tool_count).toBe(2);
-    expect(descModSc.tools.map((t) => t.name)).toEqual(["poe2_regex", "poe2_filter_audit"]);
+    expect(descModSc.tool_count).toBe(4);
+    expect(descModSc.tools.map((t) => t.name)).toEqual([
+      "poe2_regex",
+      "poe2_filter_audit",
+      "poe2_filter_generate",
+      "poe2_filter_restyle",
+    ]);
 
     // 3. describe a single tool
     const descToolRes = await handle({

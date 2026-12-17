@@ -86,6 +86,9 @@
     "audit:catalog:live": "node scripts/audit-live-catalog.mjs --live --write",
     "build:gamedata-db": "node scripts/build-gamedata-db.mjs",
     "build:mcpb": "node scripts/build-mcpb.mjs",
+    "sync:ninja": "node scripts/sync-ninja-builds.mjs",
+    "i18n:check": "node scripts/extract-i18n.mjs --check",
+    "overlay": "node dist/mcp/cli.js overlay",
     "telemetry:dashboard": "node deploy/telemetry/dashboard/server.mjs"
   },
   "devDependencies": {
