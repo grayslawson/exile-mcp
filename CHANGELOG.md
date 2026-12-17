@@ -3,6 +3,45 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.2.0-alpha.2](https://github.com/grayslawson/exile-mcp/compare/v0.2.0-alpha.1...v0.2.0-alpha.2) (2026-12-17)
+
+
+### Features
+
+* add default core MCP profile, SQLite+FTS5 gamedata DB, .mcpb bundler, local PoB2 discovery, and doctor checks ([39cc735](https://github.com/grayslawson/exile-mcp/commit/39cc73530ca543e9213b85815c8707cb86da3999))
+* add loot filter generator/restyler, ToS-safe Windows overlay companion, and multilingual i18n aliases + README_ZH ([5aa7eb0](https://github.com/grayslawson/exile-mcp/commit/5aa7eb0cfe1ddce47b720936246ce4ba2396a03f))
+* add poe.ninja protobuf index, patch-impact/map-clear/explain-calc, joint cart, semi-finished trade, odds ranges, and OS keyring ([8aaa3d3](https://github.com/grayslawson/exile-mcp/commit/8aaa3d3ab8439db59e100df10d28960260191443))
+* add poe2_module search, validated poe2_craft_coach, and GeForce NOW support for filter & overlay ([3558ad7](https://github.com/grayslawson/exile-mcp/commit/3558ad7203be23e3faf84ecae3d0ffb11278d647))
+* add Raw vs Sustainable audit summary + Deflect, wiki lookup, strategic craft flow, Divine caveat, and roadmap rune deltas ([7e80ad4](https://github.com/grayslawson/exile-mcp/commit/7e80ad467e79d9033f7f4280a5eae306a18eb2b4))
+* add Trade2 rate-limit pacing, PoB2 stat weights, buy-vs-craft, profit-craft scanner, telemetry pipelines, release train & docs refresh ([be871cb](https://github.com/grayslawson/exile-mcp/commit/be871cbbaef1abdd303c9458d588c29af8b3fd3d))
+* **eval:** add public 22-task reproducible A/B LLM benchmark with stratified sample results ([2c0ed41](https://github.com/grayslawson/exile-mcp/commit/2c0ed41d5c5f352e9a7775ec9902ae586f1649c1))
+* **mcp:** add tool annotations, schema descriptions, and routing cues ([#18](https://github.com/grayslawson/exile-mcp/issues/18)) ([4eab6d5](https://github.com/grayslawson/exile-mcp/commit/4eab6d574f514e5d453f92858d914939621a62d8))
+* **mcp:** wire 8 new MCP tools (62 total), CLI commands, OS keyring fallback, and README_ZH link ([2ae9a0b](https://github.com/grayslawson/exile-mcp/commit/2ae9a0bbd80652d0f25cf3e6cbadab136d665404))
+
+
+### Bug Fixes
+
+* add live 1.0 catalog guardrail and fix stale gems, poe2scout slugs, and Magic base valuation ([47b002d](https://github.com/grayslawson/exile-mcp/commit/47b002dba146bb218c2962198866fa4a07829ff5))
+* alias poe2scout categories (omens-&gt;ritual), clarify 20% quality orb cap, sync 1.0 Tacati/resist rune values, and reduce coach re-calls ([d173d4e](https://github.com/grayslawson/exile-mcp/commit/d173d4e221d4e09694f538dad46a28755f83ea9d))
+* block removed Coronation, Alchemy, and Greater Annulment omens and sync live Regal prices ([dcd4256](https://github.com/grayslawson/exile-mcp/commit/dcd4256acec93db4b45dc0cb09d1900bc97bd77f))
+* **crafting:** explicitly state Sinistral=prefix and Dextral=suffix in Magic base note ([0666c3f](https://github.com/grayslawson/exile-mcp/commit/0666c3fc97af9f626fc835fd596807e7633e3e52))
+* refine generic (BASE) armour pools by targets, return null on unmatched sweetspot, support +% shorthand & score unmatched +N skill mods ([0f3b1c6](https://github.com/grayslawson/exile-mcp/commit/0f3b1c69fd5887511afaf2498206c21ac5d9668d))
+* **telemetry:** honor receivedAt when filtering triage windows ([#14](https://github.com/grayslawson/exile-mcp/issues/14)) ([41c5a2f](https://github.com/grayslawson/exile-mcp/commit/41c5a2f89ffd5aa96992726cae959c3c295c19b7))
+* value endgame Magic bases by chase-mod rarity, add Perfect Regal & Sinistral/Dextral Coronation in midcraft ([89d7efa](https://github.com/grayslawson/exile-mcp/commit/89d7efa9c1950bd161b54301bf62dcb3c19172ec))
+
+
+### Performance & Math
+
+* add poe2_module batch + inline param hints, multi-category poe2_prices_live, and 5-min poe2scout cache ([ad93144](https://github.com/grayslawson/exile-mcp/commit/ad93144941c86dc68b5266dbea9be18207879ecb))
+
+
+### Documentation
+
+* add llms-install.md, llms.txt, and 400x400 logo ([#16](https://github.com/grayslawson/exile-mcp/issues/16)) ([d1aee3b](https://github.com/grayslawson/exile-mcp/commit/d1aee3bda0835ff401e14dab9d1ba297aa01f69f))
+* embed 7 real-world Claude Code demo videos and 60s highlight reel ([4bca808](https://github.com/grayslawson/exile-mcp/commit/4bca80883c993ce07baf9cccb0429e1fe7d03056))
+* update benchmark charts & SVGs to 72/72 (100%), 53 tool calls, and 63 tools ([0a279e8](https://github.com/grayslawson/exile-mcp/commit/0a279e89e424d12cdf9e2d65ea34e42a17e56895))
+* update to 63 tools (9 core), add anonymized benchmark charts, Glama/registry workflow, and .mcpb release asset ([a2f5e44](https://github.com/grayslawson/exile-mcp/commit/a2f5e4483938624b25f119fc48719ed5994fb083))
+
 ## [0.2.0-alpha.1](https://github.com/grayslawson/exile-mcp/releases/tag/v0.2.0-alpha.1) (2026-12-17)
 
 ### PoE 2 `1.0.0c` Crafting Overhaul, Clean-Room Oracle, Systemic Upgrade/Pricing Fixes & Privacy-First Telemetry
