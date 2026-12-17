@@ -11,7 +11,15 @@ import {
   type MatchTargetOptions,
 } from "./targetMatch.js";
 
+import {
+  computeOddsRange,
+  type AttemptsRange,
+  type OddsRange,
+  type WeightSource,
+} from "./oddsRange.js";
+
 export { matchesTargetMod, type MatchTargetOptions };
+export type { AttemptsRange, OddsRange, WeightSource };
 
 export const LEVER_MIN_LEVEL: Record<string, number> = {
   transmute: 0,
@@ -408,6 +416,24 @@ export interface CraftOddsResultWithDetails extends CraftOddsResult {
   warnings?: string[];
   desecratedWeightsEstimated?: boolean;
   exclusivePool?: string;
+  hitProbabilityRange?: OddsRange;
+  expectedAttemptsRange?: AttemptsRange | null;
+  weightSource?: WeightSource;
+}
+
+function attachOddsRange(
+  result: CraftOddsResultWithDetails,
+  weightSource: WeightSource,
+): CraftOddsResultWithDetails {
+  const resolvedSource: WeightSource =
+    result.hitProbability <= 0 || result.hitProbability >= 1 ? "deterministic" : weightSource;
+  const range = computeOddsRange(result.hitProbability, { weightSource: resolvedSource });
+  return {
+    ...result,
+    hitProbabilityRange: range.hitProbabilityRange,
+    expectedAttemptsRange: range.expectedAttemptsRange,
+    weightSource: resolvedSource,
+  };
 }
 
 /** Mod families whose member mod groups are mutually exclusive on an item in PoE2 1.0. */
@@ -800,7 +826,7 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
       warnings.push(
         `${essence.name} cannot be applied to ${canonicalClass || input.pool.itemClass} in PoE2 1.0.0.`,
       );
-      return {
+      return attachOddsRange({
         base: input.pool.itemClass,
         ilvl: input.ilvl,
         lever,
@@ -815,7 +841,7 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
         eligibleTierCount: 0,
         matchedTiers: [],
         provenance: input.provenance ?? "exile-mcp PoE2 1.0.0 essence rules engine",
-      };
+      }, "deterministic");
     }
 
     const slotOpen =
@@ -837,7 +863,7 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
       warnings.push(
         `${essence.name} guarantees "${classRule.modText}" (${classRule.side}), but no ${classRule.side} slot is open.`,
       );
-      return {
+      return attachOddsRange({
         base: input.pool.itemClass,
         ilvl: input.ilvl,
         lever,
@@ -852,7 +878,7 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
         eligibleTierCount: 0,
         matchedTiers: [],
         provenance: input.provenance ?? "exile-mcp PoE2 1.0.0 essence rules engine",
-      };
+      }, "deterministic");
     }
 
     if (!exact) {
@@ -861,7 +887,7 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
           ? downgrade.reason
           : `${essence.name} on ${canonicalClass} guarantees "${classRule.modText}" (mod level ${classRule.modLevel}), which does not match "${input.target}".`,
       );
-      return {
+      return attachOddsRange({
         base: input.pool.itemClass,
         ilvl: input.ilvl,
         lever,
@@ -876,7 +902,7 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
         eligibleTierCount: 0,
         matchedTiers: [],
         provenance: input.provenance ?? "exile-mcp PoE2 1.0.0 essence rules engine",
-      };
+      }, "deterministic");
     }
 
     const tierSide: AffixSide = classRule.side === "both" ? "prefix" : classRule.side;
@@ -888,7 +914,7 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
       warnings.push(infResolution.note);
     }
     if (infResolution.hitProb <= 0) {
-      return {
+      return attachOddsRange({
         base: input.pool.itemClass,
         ilvl: input.ilvl,
         lever,
@@ -903,7 +929,7 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
         eligibleTierCount: 0,
         matchedTiers: [],
         provenance: input.provenance ?? "exile-mcp PoE2 1.0.0 essence rules engine",
-      };
+      }, "deterministic");
     }
     const essPoolWeight =
       infResolution.hitProb < 1 && infResolution.spawnableAttrs.length > 0
@@ -913,7 +939,7 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
       infResolution.hitProb < 1 && infResolution.spawnableAttrs.length > 0
         ? Math.max(1, Math.round(infResolution.hitProb * essPoolWeight))
         : 1;
-    return {
+    return attachOddsRange({
       base: input.pool.itemClass,
       ilvl: input.ilvl,
       lever,
@@ -938,7 +964,7 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
         },
       ],
       provenance: input.provenance ?? "exile-mcp PoE2 1.0.0 essence rules engine",
-    };
+    }, "deterministic");
   }
 
   const fmSpec = input.lever ? findForgemarkByName(input.lever) : null;
@@ -990,7 +1016,7 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
     warnings.push(
       `${fmSpec?.name ?? "Sanguar Resin / Thread / Oil"} upgrades an existing modifier's tier by +1 at Varric's Reforging Bench (up to ilvl 35); it does NOT replace modifiers from the random mod pool or fracture modifiers.`,
     );
-    return {
+    return attachOddsRange({
       base: input.pool.itemClass,
       ilvl: input.ilvl,
       lever,
@@ -1007,7 +1033,7 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
       provenance:
         input.provenance ??
         "exile-mcp PoE2 1.0.0c Upgrading Forgemark rules (+1 tier upgrade, no random pool replacement)",
-    };
+    }, "deterministic");
   }
 
   const hasBloodforgedTiers = input.pool.tiers.some((t) => t.influence?.toLowerCase() === "bloodforged");
@@ -1024,7 +1050,7 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
     warnings.push(
       `${BLOODFORGED_POOL_NOTE} Bundled mod pools do not contain exclusive bloodforged suffix weights, so standard base suffix odds are not returned.`,
     );
-    return {
+    return attachOddsRange({
       base: input.pool.itemClass,
       ilvl: input.ilvl,
       lever,
@@ -1042,7 +1068,7 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
       provenance:
         input.provenance ??
         "exile-mcp PoE2 1.0.0c Bloodvial exclusive bloodforged suffix pool (weights unavailable in bundled base pool)",
-    };
+    }, "deterministic");
   }
 
   const wantInfluence = isBloodvialLever ? "Bloodforged" : isDesecrate ? "Desecrated" : "Base";
@@ -1275,33 +1301,36 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
     warnings.push(w);
   }
 
-  return {
-    base: input.pool.itemClass,
-    ilvl: input.ilvl,
-    lever,
-    minModLevel,
-    omen,
-    ...(omens.length > 0 ? { omens } : {}),
-    ...(catalystSpec ? { catalyst: catalystSpec.name, catalystQuality, catalystMultiplier } : {}),
-    ...(desecratedWeightsEstimated ? { desecratedWeightsEstimated: true } : {}),
-    ...(isBloodvialLever ? { exclusivePool: "bloodforged" } : {}),
-    ...(warnings.length > 0 ? { warnings } : {}),
-    hitProbability: hitProb,
-    expectedAttempts: hitProb > 0 ? Math.round((1 / hitProb) * 100) / 100 : null,
-    targetWeight,
-    totalPoolWeight,
-    eligibleTierCount: eligible.length,
-    matchedTiers: matched.map((t) => ({
-      id: t.id,
-      group: t.group,
-      text: t.text,
-      tier: t.tier,
-      ilvl: t.ilvl,
-      weight: tierWeight(t),
-      side: t.side,
-    })),
-    provenance: input.provenance ?? defaultProvenance,
-  };
+  return attachOddsRange(
+    {
+      base: input.pool.itemClass,
+      ilvl: input.ilvl,
+      lever,
+      minModLevel,
+      omen,
+      ...(omens.length > 0 ? { omens } : {}),
+      ...(catalystSpec ? { catalyst: catalystSpec.name, catalystQuality, catalystMultiplier } : {}),
+      ...(desecratedWeightsEstimated ? { desecratedWeightsEstimated: true } : {}),
+      ...(isBloodvialLever ? { exclusivePool: "bloodforged" } : {}),
+      ...(warnings.length > 0 ? { warnings } : {}),
+      hitProbability: hitProb,
+      expectedAttempts: hitProb > 0 ? Math.round((1 / hitProb) * 100) / 100 : null,
+      targetWeight,
+      totalPoolWeight,
+      eligibleTierCount: eligible.length,
+      matchedTiers: matched.map((t) => ({
+        id: t.id,
+        group: t.group,
+        text: t.text,
+        tier: t.tier,
+        ilvl: t.ilvl,
+        weight: tierWeight(t),
+        side: t.side,
+      })),
+      provenance: input.provenance ?? defaultProvenance,
+    },
+    hitProb <= 0 || hitProb >= 1 ? "deterministic" : "community_estimate",
+  );
 }
 
 /**

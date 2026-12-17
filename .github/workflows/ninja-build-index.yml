@@ -1,0 +1,99 @@
+name: Ninja Build Index
+
+on:
+  schedule:
+    # Run daily at 06:00 UTC to refresh the rolling poe.ninja build-index snapshot
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+    inputs:
+      league:
+        description: "Optional PoE2 league override (defaults to active league)"
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  sync-build-index:
+    name: Sync poe.ninja Build Index
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Build and sync poe.ninja build index
+        id: sync
+        env:
+          EXILE_MCP_BUILDS_DB: ${{ github.workspace }}/builds.sqlite
+          POE2_LEAGUE: ${{ inputs.league }}
+        run: |
+          set -euo pipefail
+          npm ci && npm run build && node scripts/sync-ninja-builds.mjs --gzip | tee sync-summary.json
+
+          node - <<'EOF'
+          import { appendFileSync, existsSync, readFileSync } from "node:fs";
+
+          const out = process.env.GITHUB_OUTPUT;
+          let summary = {};
+          try {
+            summary = JSON.parse(readFileSync("sync-summary.json", "utf8"));
+          } catch {
+            summary = { reachable: false };
+          }
+
+          const reachable = Boolean(summary.reachable) && existsSync("builds.sqlite.gz");
+          if (!reachable) {
+            const reason = summary.warning || "poe.ninja unreachable";
+            console.log(`::notice::Skipping rolling build-index release: ${reason}`);
+            if (out) appendFileSync(out, "should_release=false\n");
+            process.exit(0);
+          }
+
+          if (out) {
+            appendFileSync(out, "should_release=true\n");
+            appendFileSync(out, `league=${String(summary.league || "")}\n`);
+            appendFileSync(out, `leagues_found=${String(summary.leaguesFound || 0)}\n`);
+            appendFileSync(out, `builds_upserted=${String(summary.buildsUpserted || 0)}\n`);
+          }
+          EOF
+
+      - name: Prepare release checksums and notes
+        if: steps.sync.outputs.should_release == 'true'
+        run: |
+          set -euo pipefail
+          sha256sum builds.sqlite.gz builds.sqlite > SHA256SUMS.txt
+          cat > RELEASE_NOTES.md <<EOF
+          Rolling \`poe.ninja\` PoE2 build-index SQLite snapshot.
+
+          - **Primary league**: ${{ steps.sync.outputs.league }}
+          - **Leagues indexed**: ${{ steps.sync.outputs.leagues_found }}
+          - **Character rows upserted**: ${{ steps.sync.outputs.builds_upserted }}
+          - **Updated at**: $(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          EOF
+
+      - name: Update rolling build-index GitHub Release
+        if: steps.sync.outputs.should_release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-index
+          name: "Rolling poe.ninja Build Index"
+          prerelease: true
+          make_latest: "false"
+          body_path: RELEASE_NOTES.md
+          files: |
+            builds.sqlite.gz
+            builds.sqlite
+            sync-summary.json
+            SHA256SUMS.txt

@@ -1,0 +1,1458 @@
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { gunzipSync } from "node:zlib";
+import {
+  DEFAULT_MAX_JSON_RESPONSE_BYTES,
+  readResponseJsonWithCap,
+} from "../net/httpLimits.js";
+import { DEFAULT_POE2_LEAGUE, normalizeLeagueKey } from "../trade/url.js";
+
+const DEFAULT_USER_AGENT =
+  "exile-mcp/0.2.0 (+https://github.com/grayslawson/exile-mcp)";
+const FETCH_TIMEOUT_MS = 15_000;
+const MAX_RELEASE_DOWNLOAD_BYTES = 128 * 1024 * 1024; // 128 MiB safety cap
+const DEFAULT_BUILD_INDEX_URL = "https://poe.ninja/poe2/api/data/build-index-state";
+const DEFAULT_GITHUB_REPO = "grayslawson/exile-mcp";
+const DEFAULT_RELEASE_TAG = "build-index";
+
+function buildHeaders(
+  userAgent?: string,
+  accept = "application/json",
+): Record<string, string> {
+  return {
+    accept,
+    "user-agent": userAgent?.trim() || DEFAULT_USER_AGENT,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Zero-dependency Protobuf wire-format decoder
+// ---------------------------------------------------------------------------
+
+export const enum ProtobufWireType {
+  Varint = 0,
+  Fixed64 = 1,
+  LengthDelimited = 2,
+  StartGroup = 3,
+  EndGroup = 4,
+  Fixed32 = 5,
+}
+
+export interface ProtobufField {
+  fieldNumber: number;
+  wireType: ProtobufWireType;
+  varint?: bigint;
+  fixed64?: Uint8Array;
+  bytes?: Uint8Array;
+  fixed32?: Uint8Array;
+}
+
+/**
+ * Decodes an unsigned base-128 protobuf varint starting at `offset`.
+ * Supports up to 64-bit (10-byte) varints with bounds and overflow checks.
+ */
+export function readVarint(
+  buf: Uint8Array,
+  offset = 0,
+): { value: bigint; nextOffset: number } {
+  if (offset < 0 || offset >= buf.length) {
+    throw new Error(`Protobuf varint out of bounds at offset ${offset} (length ${buf.length})`);
+  }
+
+  let result = 0n;
+  let shift = 0n;
+  let pos = offset;
+
+  for (let i = 0; i < 10; i++) {
+    if (pos >= buf.length) {
+      throw new Error(`Truncated protobuf varint starting at offset ${offset}`);
+    }
+    const byte = buf[pos++]!;
+    if (i === 9 && byte > 0x01) {
+      throw new Error(`Malformed 64-bit protobuf varint overflow at offset ${offset}`);
+    }
+    result |= BigInt(byte & 0x7f) << shift;
+    if ((byte & 0x80) === 0) {
+      return { value: result, nextOffset: pos };
+    }
+    shift += 7n;
+  }
+
+  throw new Error(`Protobuf varint exceeded 10 bytes at offset ${offset}`);
+}
+
+/** Decodes a signed ZigZag-encoded varint (`sint32` / `sint64`). */
+export function decodeZigZag(value: bigint): bigint {
+  return (value >> 1n) ^ -(value & 1n);
+}
+
+/** Decodes a protobuf length-delimited `Uint8Array` as UTF-8 text. */
+export function bytesToUtf8(bytes: Uint8Array): string {
+  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("utf8");
+}
+
+/** Reads an IEEE-754 little-endian 32-bit float from a wire-type 5 field. */
+export function fixed32ToFloat(bytes: Uint8Array): number {
+  if (bytes.byteLength !== 4) {
+    throw new Error(`Expected 4 bytes for fixed32, got ${bytes.byteLength}`);
+  }
+  return new DataView(bytes.buffer, bytes.byteOffset, 4).getFloat32(0, true);
+}
+
+/** Reads a little-endian unsigned 32-bit integer from a wire-type 5 field. */
+export function fixed32ToUint32(bytes: Uint8Array): number {
+  if (bytes.byteLength !== 4) {
+    throw new Error(`Expected 4 bytes for fixed32, got ${bytes.byteLength}`);
+  }
+  return new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0, true);
+}
+
+/** Reads an IEEE-754 little-endian 64-bit float (`double`) from a wire-type 1 field. */
+export function fixed64ToDouble(bytes: Uint8Array): number {
+  if (bytes.byteLength !== 8) {
+    throw new Error(`Expected 8 bytes for fixed64, got ${bytes.byteLength}`);
+  }
+  return new DataView(bytes.buffer, bytes.byteOffset, 8).getFloat64(0, true);
+}
+
+/** Reads a little-endian unsigned 64-bit integer from a wire-type 1 field. */
+export function fixed64ToUint64(bytes: Uint8Array): bigint {
+  if (bytes.byteLength !== 8) {
+    throw new Error(`Expected 8 bytes for fixed64, got ${bytes.byteLength}`);
+  }
+  return new DataView(bytes.buffer, bytes.byteOffset, 8).getBigUint64(0, true);
+}
+
+/**
+ * Decodes all top-level wire fields in a protobuf message buffer.
+ * Supports wire types 0 (varint), 1 (64-bit), 2 (length-delimited), 3/4 (groups), and 5 (32-bit).
+ */
+export function decodeProtobufFields(buf: Uint8Array): ProtobufField[] {
+  const fields: ProtobufField[] = [];
+  let offset = 0;
+
+  while (offset < buf.length) {
+    const tag = readVarint(buf, offset);
+    offset = tag.nextOffset;
+
+    const wireType = Number(tag.value & 0x07n) as ProtobufWireType;
+    const fieldNumber = Number(tag.value >> 3n);
+    if (!Number.isSafeInteger(fieldNumber) || fieldNumber <= 0) {
+      throw new Error(`Invalid protobuf field number ${fieldNumber} before offset ${offset}`);
+    }
+
+    switch (wireType) {
+      case ProtobufWireType.Varint: {
+        const val = readVarint(buf, offset);
+        offset = val.nextOffset;
+        fields.push({ fieldNumber, wireType, varint: val.value });
+        break;
+      }
+      case ProtobufWireType.Fixed64: {
+        if (offset + 8 > buf.length) {
+          throw new Error(`Truncated protobuf fixed64 for field ${fieldNumber} at offset ${offset}`);
+        }
+        fields.push({
+          fieldNumber,
+          wireType,
+          fixed64: buf.subarray(offset, offset + 8),
+        });
+        offset += 8;
+        break;
+      }
+      case ProtobufWireType.LengthDelimited: {
+        const len = readVarint(buf, offset);
+        offset = len.nextOffset;
+        const byteLen = Number(len.value);
+        if (!Number.isSafeInteger(byteLen) || byteLen < 0 || offset + byteLen > buf.length) {
+          throw new Error(
+            `Invalid protobuf length-delimited field ${fieldNumber} (len=${len.value}) at offset ${offset}`,
+          );
+        }
+        fields.push({
+          fieldNumber,
+          wireType,
+          bytes: buf.subarray(offset, offset + byteLen),
+        });
+        offset += byteLen;
+        break;
+      }
+      case ProtobufWireType.StartGroup:
+      case ProtobufWireType.EndGroup: {
+        fields.push({ fieldNumber, wireType });
+        break;
+      }
+      case ProtobufWireType.Fixed32: {
+        if (offset + 4 > buf.length) {
+          throw new Error(`Truncated protobuf fixed32 for field ${fieldNumber} at offset ${offset}`);
+        }
+        fields.push({
+          fieldNumber,
+          wireType,
+          fixed32: buf.subarray(offset, offset + 4),
+        });
+        offset += 4;
+        break;
+      }
+      default:
+        throw new Error(`Unsupported protobuf wire type ${wireType} on field ${fieldNumber}`);
+    }
+  }
+
+  return fields;
+}
+
+function asVarintNumber(field: ProtobufField | undefined): number | undefined {
+  if (!field) return undefined;
+  if (field.varint !== undefined) return Number(field.varint);
+  if (field.fixed32) return fixed32ToFloat(field.fixed32);
+  if (field.fixed64) return fixed64ToDouble(field.fixed64);
+  return undefined;
+}
+
+// ---------------------------------------------------------------------------
+// NDIC dictionary detection & poe.ninja protobuf snapshot/SearchResult parser
+// ---------------------------------------------------------------------------
+
+const NDIC_MAGIC = [0x4e, 0x44, 0x49, 0x43] as const; // "NDIC"
+
+export interface NdicInspection {
+  hasNdic: boolean;
+  payloadOffset: number;
+  dictionaryEntries: string[];
+  warning?: string;
+}
+
+/**
+ * Detects an `NDIC` dictionary header prefix on binary poe.ninja payloads.
+ * When a self-contained length-prefixed UTF-8 dictionary table is present,
+ * extracts the dictionary strings and payload offset; otherwise returns a
+ * structured fallback warning without throwing.
+ */
+export function inspectNdicPayload(buf: Uint8Array): NdicInspection {
+  const hasNdic =
+    buf.length >= 4 &&
+    buf[0] === NDIC_MAGIC[0] &&
+    buf[1] === NDIC_MAGIC[1] &&
+    buf[2] === NDIC_MAGIC[2] &&
+    buf[3] === NDIC_MAGIC[3];
+
+  if (!hasNdic) {
+    return { hasNdic: false, payloadOffset: 0, dictionaryEntries: [] };
+  }
+
+  if (buf.length < 8) {
+    return {
+      hasNdic: true,
+      payloadOffset: buf.length,
+      dictionaryEntries: [],
+      warning: "Detected truncated NDIC dictionary header; cannot decode payload without dictionary body.",
+    };
+  }
+
+  // Try clean-room self-contained NDIC container:
+  // "NDIC" (4 bytes) + uint32le dictionaryByteLen (4 bytes) + [varint/uint32 count or newline/length-prefixed strings] + protobuf payload
+  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  const dictByteLenLE = view.getUint32(4, true);
+  if (dictByteLenLE > 0 && 8 + dictByteLenLE <= buf.length) {
+    const dictSlice = buf.subarray(8, 8 + dictByteLenLE);
+    const entries = decodeNdicStringTable(dictSlice);
+    if (entries.length > 0) {
+      return {
+        hasNdic: true,
+        payloadOffset: 8 + dictByteLenLE,
+        dictionaryEntries: entries,
+      };
+    }
+  }
+
+  // Try protobuf-wrapped NDIC payload immediately following an 8-byte header ("NDIC" + 4-byte version/id)
+  if (buf.length > 8) {
+    try {
+      const candidateFields = decodeProtobufFields(buf.subarray(8));
+      if (candidateFields.length > 0) {
+        return {
+          hasNdic: true,
+          payloadOffset: 8,
+          dictionaryEntries: [],
+          warning:
+            "Detected NDIC dictionary header prefix; decoded remaining protobuf wire fields without external dictionary lookup.",
+        };
+      }
+    } catch {
+      // fall through to structured warning
+    }
+  }
+
+  return {
+    hasNdic: true,
+    payloadOffset: 4,
+    dictionaryEntries: [],
+    warning:
+      "Detected NDIC dictionary-encoded poe.ninja payload requiring an external/opaque dictionary table; surfaced empty fallback safely.",
+  };
+}
+
+function decodeNdicStringTable(slice: Uint8Array): string[] {
+  // Attempt varint-count + varint-length-prefixed UTF-8 strings first
+  try {
+    const countVar = readVarint(slice, 0);
+    const count = Number(countVar.value);
+    if (Number.isSafeInteger(count) && count > 0 && count <= 100_000) {
+      let pos = countVar.nextOffset;
+      const entries: string[] = [];
+      let valid = true;
+      for (let i = 0; i < count; i++) {
+        const lenVar = readVarint(slice, pos);
+        pos = lenVar.nextOffset;
+        const len = Number(lenVar.value);
+        if (!Number.isSafeInteger(len) || len < 0 || pos + len > slice.length) {
+          valid = false;
+          break;
+        }
+        entries.push(bytesToUtf8(slice.subarray(pos, pos + len)));
+        pos += len;
+      }
+      if (valid && pos === slice.length) {
+        return entries;
+      }
+    }
+  } catch {
+    // fallback to NUL-delimited UTF-8 table
+  }
+
+  const rawText = bytesToUtf8(slice);
+  if (rawText.includes("\0") && !rawText.includes("\ufffd")) {
+    return rawText.split("\0").filter((s) => s.length > 0);
+  }
+  return [];
+}
+
+// ---------------------------------------------------------------------------
+// build-index-state types, parser & fetcher
+// ---------------------------------------------------------------------------
+
+export interface NinjaLeagueStatistic {
+  class?: string;
+  ascendancy?: string;
+  count?: number;
+  percentage?: number;
+  trend?: number;
+}
+
+export interface NinjaLeagueOverview {
+  total?: number;
+  hardcore?: boolean;
+  frozen?: boolean;
+  status?: number;
+  category?: number;
+  statistics?: NinjaLeagueStatistic[];
+}
+
+export interface NinjaLeagueBuildSummary {
+  leagueName: string;
+  leagueUrl: string;
+  snapshotName: string;
+  timeMachineLabels?: string[];
+  version?: string;
+  overview?: NinjaLeagueOverview;
+}
+
+export interface NinjaBuildIndexState {
+  leagueBuilds: NinjaLeagueBuildSummary[];
+  fetchedAt: string;
+  source: string;
+  warning?: string;
+}
+
+export interface NinjaBuildRecord {
+  account: string;
+  character: string;
+  league: string;
+  level: number;
+  className: string;
+  ascendancy: string;
+  mainSkill: string;
+  dps: number;
+  ehp: number;
+  life: number;
+  es: number;
+  moveSpeed: number;
+  uniques: string[];
+  keystones: string[];
+  snapshotName: string;
+  fetchedAt: string;
+}
+
+export interface NinjaSearchResultDecode {
+  builds: NinjaBuildRecord[];
+  totalCount?: number;
+  hasNdic: boolean;
+  dictionaryEntries: string[];
+  warning?: string;
+}
+
+function normalizeOverview(raw: Record<string, unknown>): NinjaLeagueOverview | undefined {
+  const nested =
+    raw.overview && typeof raw.overview === "object" && !Array.isArray(raw.overview)
+      ? (raw.overview as Record<string, unknown>)
+      : undefined;
+  const src = nested ?? raw;
+
+  const total = typeof src.total === "number" && Number.isFinite(src.total) ? src.total : undefined;
+  const hardcore = typeof src.hardcore === "boolean" ? src.hardcore : undefined;
+  const frozen = typeof src.frozen === "boolean" ? src.frozen : undefined;
+  const status = typeof src.status === "number" && Number.isFinite(src.status) ? src.status : undefined;
+  const category = typeof src.category === "number" && Number.isFinite(src.category) ? src.category : undefined;
+  const statistics = Array.isArray(src.statistics)
+    ? src.statistics
+        .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === "object"))
+        .map((s) => ({
+          ...(typeof s.class === "string" ? { class: s.class } : {}),
+          ...(typeof s.ascendancy === "string" ? { ascendancy: s.ascendancy } : {}),
+          ...(typeof s.count === "number" && Number.isFinite(s.count) ? { count: s.count } : {}),
+          ...(typeof s.percentage === "number" && Number.isFinite(s.percentage) ? { percentage: s.percentage } : {}),
+          ...(typeof s.trend === "number" && Number.isFinite(s.trend) ? { trend: s.trend } : {}),
+        }))
+    : undefined;
+
+  if (
+    total === undefined &&
+    hardcore === undefined &&
+    frozen === undefined &&
+    status === undefined &&
+    category === undefined &&
+    !statistics?.length
+  ) {
+    return undefined;
+  }
+
+  return {
+    ...(total !== undefined ? { total } : {}),
+    ...(hardcore !== undefined ? { hardcore } : {}),
+    ...(frozen !== undefined ? { frozen } : {}),
+    ...(status !== undefined ? { status } : {}),
+    ...(category !== undefined ? { category } : {}),
+    ...(statistics?.length ? { statistics } : {}),
+  };
+}
+
+/**
+ * Parses a JSON `build-index-state` object into a normalized `NinjaBuildIndexState`.
+ */
+export function parseNinjaBuildIndexStateJson(
+  payload: unknown,
+  opts: { fetchedAt?: string; source?: string } = {},
+): NinjaBuildIndexState {
+  const fetchedAt = opts.fetchedAt ?? new Date().toISOString();
+  const source = opts.source ?? "poe.ninja/poe2/api/data/build-index-state";
+  const root =
+    payload && typeof payload === "object" && !Array.isArray(payload)
+      ? (payload as Record<string, unknown>)
+      : {};
+  const rawList = Array.isArray(root.leagueBuilds) ? root.leagueBuilds : [];
+
+  const leagueBuilds: NinjaLeagueBuildSummary[] = [];
+  for (const item of rawList) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const row = item as Record<string, unknown>;
+    const leagueName = typeof row.leagueName === "string" ? row.leagueName.trim() : "";
+    if (!leagueName) continue;
+
+    const leagueUrl =
+      typeof row.leagueUrl === "string" && row.leagueUrl.trim()
+        ? row.leagueUrl.trim()
+        : normalizeLeagueKey(leagueName);
+    const snapshotName =
+      typeof row.snapshotName === "string" && row.snapshotName.trim()
+        ? row.snapshotName.trim()
+        : leagueUrl;
+    const timeMachineLabels = Array.isArray(row.timeMachineLabels)
+      ? row.timeMachineLabels.filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+      : undefined;
+    const version =
+      typeof row.version === "string" && row.version.trim() ? row.version.trim() : undefined;
+    const overview = normalizeOverview(row);
+
+    leagueBuilds.push({
+      leagueName,
+      leagueUrl,
+      snapshotName,
+      ...(timeMachineLabels?.length ? { timeMachineLabels } : {}),
+      ...(version ? { version } : {}),
+      ...(overview ? { overview } : {}),
+    });
+  }
+
+  return {
+    leagueBuilds,
+    fetchedAt,
+    source,
+  };
+}
+
+/**
+ * Decodes a protobuf-encoded `build-index-state` payload into `NinjaBuildIndexState`.
+ * Expected wire layout per LeagueBuild message (field 1 repeated):
+ *   1: leagueName (string), 2: leagueUrl (string), 3: snapshotName (string),
+ *   4: timeMachineLabels (repeated string), 5: version (string), 6: total (varint).
+ */
+export function parseNinjaBuildIndexStateProtobuf(
+  buf: Uint8Array,
+  opts: { fetchedAt?: string; source?: string } = {},
+): NinjaBuildIndexState {
+  const fetchedAt = opts.fetchedAt ?? new Date().toISOString();
+  const source = opts.source ?? "poe.ninja/protobuf";
+  const ndic = inspectNdicPayload(buf);
+  const slice = buf.subarray(ndic.payloadOffset);
+  if (slice.length === 0) {
+    return {
+      leagueBuilds: [],
+      fetchedAt,
+      source,
+      ...(ndic.warning ? { warning: ndic.warning } : {}),
+    };
+  }
+
+  const topFields = decodeProtobufFields(slice);
+  const leagueBuilds: NinjaLeagueBuildSummary[] = [];
+
+  for (const field of topFields) {
+    if (field.fieldNumber !== 1 || field.wireType !== ProtobufWireType.LengthDelimited || !field.bytes) {
+      continue;
+    }
+    const subFields = decodeProtobufFields(field.bytes);
+    let leagueName = "";
+    let leagueUrl = "";
+    let snapshotName = "";
+    const timeMachineLabels: string[] = [];
+    let version: string | undefined;
+    let total: number | undefined;
+
+    for (const sf of subFields) {
+      if (sf.fieldNumber === 1 && sf.bytes) leagueName = bytesToUtf8(sf.bytes).trim();
+      else if (sf.fieldNumber === 2 && sf.bytes) leagueUrl = bytesToUtf8(sf.bytes).trim();
+      else if (sf.fieldNumber === 3 && sf.bytes) snapshotName = bytesToUtf8(sf.bytes).trim();
+      else if (sf.fieldNumber === 4 && sf.bytes) {
+        const lbl = bytesToUtf8(sf.bytes).trim();
+        if (lbl) timeMachineLabels.push(lbl);
+      } else if (sf.fieldNumber === 5 && sf.bytes) {
+        const v = bytesToUtf8(sf.bytes).trim();
+        if (v) version = v;
+      } else if (sf.fieldNumber === 6 && sf.varint !== undefined) {
+        total = Number(sf.varint);
+      }
+    }
+
+    if (!leagueName) continue;
+    const resolvedUrl = leagueUrl || normalizeLeagueKey(leagueName);
+    leagueBuilds.push({
+      leagueName,
+      leagueUrl: resolvedUrl,
+      snapshotName: snapshotName || resolvedUrl,
+      ...(timeMachineLabels.length ? { timeMachineLabels } : {}),
+      ...(version ? { version } : {}),
+      ...(total !== undefined ? { overview: { total } } : {}),
+    });
+  }
+
+  return {
+    leagueBuilds,
+    fetchedAt,
+    source,
+    ...(ndic.warning ? { warning: ndic.warning } : {}),
+  };
+}
+
+/**
+ * Parses either a JSON object/string or a binary protobuf `Uint8Array` into `NinjaBuildIndexState`.
+ */
+export function parseNinjaBuildIndexStatePayload(
+  raw: unknown | Uint8Array,
+  opts: { fetchedAt?: string; source?: string } = {},
+): NinjaBuildIndexState {
+  if (raw instanceof Uint8Array) {
+    const trimmed = bytesToUtf8(raw).trimStart();
+    if (trimmed.startsWith("{")) {
+      return parseNinjaBuildIndexStateJson(JSON.parse(trimmed), opts);
+    }
+    return parseNinjaBuildIndexStateProtobuf(raw, opts);
+  }
+  if (typeof raw === "string") {
+    return parseNinjaBuildIndexStateJson(JSON.parse(raw), opts);
+  }
+  return parseNinjaBuildIndexStateJson(raw, opts);
+}
+
+function resolveProtoStringOrDict(
+  field: ProtobufField,
+  dict: readonly string[],
+): string | undefined {
+  if (field.wireType === ProtobufWireType.LengthDelimited && field.bytes) {
+    return bytesToUtf8(field.bytes).trim();
+  }
+  if (field.wireType === ProtobufWireType.Varint && field.varint !== undefined) {
+    const idx = Number(field.varint);
+    if (Number.isSafeInteger(idx) && idx >= 0 && idx < dict.length) {
+      return dict[idx];
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Decodes a protobuf `SearchResult` payload (with optional `NDIC` dictionary header).
+ *
+ * Canonical `SearchResult` wire layout:
+ * - Top-level field 1 (varint): totalCount
+ * - Top-level field 2 (repeated length-delimited): embedded `BuildRow` messages
+ * - Top-level field 3 (repeated string): optional string dictionary table
+ *
+ * `BuildRow` fields:
+ *   1: account, 2: character, 3: league, 4: level (varint),
+ *   5: className, 6: ascendancy, 7: mainSkill,
+ *   8: dps (varint/fixed32/fixed64), 9: ehp, 10: life, 11: es, 12: moveSpeed,
+ *   13: uniques (repeated string or dict index), 14: keystones (repeated string or dict index),
+ *   15: snapshotName.
+ */
+export function parseNinjaSearchResultProtobuf(
+  buf: Uint8Array,
+  opts: { league?: string; snapshotName?: string; fetchedAt?: string } = {},
+): NinjaSearchResultDecode {
+  const fetchedAt = opts.fetchedAt ?? new Date().toISOString();
+  const ndic = inspectNdicPayload(buf);
+  const payload = buf.subarray(ndic.payloadOffset);
+
+  if (payload.length === 0) {
+    return {
+      builds: [],
+      hasNdic: ndic.hasNdic,
+      dictionaryEntries: ndic.dictionaryEntries,
+      ...(ndic.warning ? { warning: ndic.warning } : {}),
+    };
+  }
+
+  let topFields: ProtobufField[];
+  try {
+    topFields = decodeProtobufFields(payload);
+  } catch (err) {
+    return {
+      builds: [],
+      hasNdic: ndic.hasNdic,
+      dictionaryEntries: ndic.dictionaryEntries,
+      warning:
+        ndic.warning ??
+        `Unable to decode SearchResult protobuf payload (${err instanceof Error ? err.message : String(err)})`,
+    };
+  }
+
+  // Merge NDIC dictionary entries with any top-level field-3 string dictionary
+  const dict = [...ndic.dictionaryEntries];
+  for (const f of topFields) {
+    if (f.fieldNumber === 3 && f.wireType === ProtobufWireType.LengthDelimited && f.bytes) {
+      dict.push(bytesToUtf8(f.bytes));
+    }
+  }
+
+  let totalCount: number | undefined;
+  const builds: NinjaBuildRecord[] = [];
+
+  for (const f of topFields) {
+    if (f.fieldNumber === 1 && f.varint !== undefined) {
+      totalCount = Number(f.varint);
+      continue;
+    }
+    if (f.fieldNumber !== 2 || f.wireType !== ProtobufWireType.LengthDelimited || !f.bytes) {
+      continue;
+    }
+
+    let rowFields: ProtobufField[];
+    try {
+      rowFields = decodeProtobufFields(f.bytes);
+    } catch {
+      continue;
+    }
+
+    let account = "";
+    let character = "";
+    let league = opts.league ?? DEFAULT_POE2_LEAGUE;
+    let level = 1;
+    let className = "";
+    let ascendancy = "";
+    let mainSkill = "";
+    let dps = 0;
+    let ehp = 0;
+    let life = 0;
+    let es = 0;
+    let moveSpeed = 0;
+    const uniques: string[] = [];
+    const keystones: string[] = [];
+    let snapshotName = opts.snapshotName ?? "";
+
+    for (const rf of rowFields) {
+      switch (rf.fieldNumber) {
+        case 1:
+          account = resolveProtoStringOrDict(rf, dict) ?? account;
+          break;
+        case 2:
+          character = resolveProtoStringOrDict(rf, dict) ?? character;
+          break;
+        case 3:
+          league = resolveProtoStringOrDict(rf, dict) || league;
+          break;
+        case 4:
+          level = asVarintNumber(rf) ?? level;
+          break;
+        case 5:
+          className = resolveProtoStringOrDict(rf, dict) ?? className;
+          break;
+        case 6:
+          ascendancy = resolveProtoStringOrDict(rf, dict) ?? ascendancy;
+          break;
+        case 7:
+          mainSkill = resolveProtoStringOrDict(rf, dict) ?? mainSkill;
+          break;
+        case 8:
+          dps = asVarintNumber(rf) ?? dps;
+          break;
+        case 9:
+          ehp = asVarintNumber(rf) ?? ehp;
+          break;
+        case 10:
+          life = asVarintNumber(rf) ?? life;
+          break;
+        case 11:
+          es = asVarintNumber(rf) ?? es;
+          break;
+        case 12:
+          moveSpeed = asVarintNumber(rf) ?? moveSpeed;
+          break;
+        case 13: {
+          const u = resolveProtoStringOrDict(rf, dict);
+          if (u) uniques.push(u);
+          break;
+        }
+        case 14: {
+          const k = resolveProtoStringOrDict(rf, dict);
+          if (k) keystones.push(k);
+          break;
+        }
+        case 15:
+          snapshotName = resolveProtoStringOrDict(rf, dict) || snapshotName;
+          break;
+        default:
+          break;
+      }
+    }
+
+    if (!character && !account) continue;
+    builds.push({
+      account,
+      character: character || account,
+      league,
+      level,
+      className,
+      ascendancy,
+      mainSkill,
+      dps,
+      ehp,
+      life,
+      es,
+      moveSpeed,
+      uniques,
+      keystones,
+      snapshotName,
+      fetchedAt,
+    });
+  }
+
+  let warning = ndic.warning;
+  if (ndic.hasNdic && builds.length === 0 && !warning) {
+    warning = "Detected NDIC dictionary header on SearchResult payload, but no build rows could be decoded.";
+  }
+
+  return {
+    builds,
+    ...(totalCount !== undefined ? { totalCount } : {}),
+    hasNdic: ndic.hasNdic,
+    dictionaryEntries: dict,
+    ...(warning ? { warning } : {}),
+  };
+}
+
+/**
+ * Fetches `poe.ninja`'s public `build-index-state` endpoint cleanly (no Cloudflare bypass).
+ * Handles HTTP 403/404/network errors gracefully by returning an empty `leagueBuilds` list
+ * with a structured `warning`.
+ */
+export async function fetchNinjaBuildIndexState(
+  opts: { fetchImpl?: typeof fetch; userAgent?: string; url?: string } = {},
+): Promise<NinjaBuildIndexState> {
+  const doFetch = opts.fetchImpl ?? fetch;
+  const url = opts.url ?? DEFAULT_BUILD_INDEX_URL;
+  const fetchedAt = new Date().toISOString();
+
+  let res: Response;
+  try {
+    res = await doFetch(url, {
+      headers: buildHeaders(opts.userAgent, "application/json, application/x-protobuf"),
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+  } catch (err) {
+    return {
+      leagueBuilds: [],
+      fetchedAt,
+      source: url,
+      warning: `poe.ninja build-index-state request failed (${err instanceof Error ? err.message : String(err)})`,
+    };
+  }
+
+  if (res.status === 403) {
+    return {
+      leagueBuilds: [],
+      fetchedAt,
+      source: url,
+      warning: "poe.ninja build-index-state returned HTTP 403 (Cloudflare / access denied; no bypass attempted).",
+    };
+  }
+
+  if (!res.ok) {
+    return {
+      leagueBuilds: [],
+      fetchedAt,
+      source: url,
+      warning: `poe.ninja build-index-state returned HTTP ${res.status}.`,
+    };
+  }
+
+  const contentType = (res.headers?.get?.("content-type") ?? "").toLowerCase();
+  if (contentType.includes("protobuf") || contentType.includes("octet-stream")) {
+    const buf = new Uint8Array(await res.arrayBuffer());
+    if (buf.byteLength > DEFAULT_MAX_JSON_RESPONSE_BYTES) {
+      return {
+        leagueBuilds: [],
+        fetchedAt,
+        source: url,
+        warning: `poe.ninja build-index-state protobuf exceeded ${DEFAULT_MAX_JSON_RESPONSE_BYTES} byte limit.`,
+      };
+    }
+    return parseNinjaBuildIndexStatePayload(buf, { fetchedAt, source: url });
+  }
+
+  try {
+    const raw = await readResponseJsonWithCap<unknown>(
+      res,
+      DEFAULT_MAX_JSON_RESPONSE_BYTES,
+      "poe.ninja build-index-state",
+    );
+    return parseNinjaBuildIndexStateJson(raw, { fetchedAt, source: url });
+  } catch (err) {
+    return {
+      leagueBuilds: [],
+      fetchedAt,
+      source: url,
+      warning: `poe.ninja build-index-state parse failed (${err instanceof Error ? err.message : String(err)})`,
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// NinjaBuildStore (Node 24 built-in node:sqlite, lazy open)
+// ---------------------------------------------------------------------------
+
+export type NinjaSearchPreset = "sleeper" | "dps" | "tanky" | "fast";
+
+export interface NinjaBuildSearchFilter {
+  league?: string;
+  ascendancy?: string;
+  mainSkill?: string;
+  includeUniques?: string[];
+  excludeTerms?: string[];
+  minDps?: number;
+  minEhp?: number;
+  minLevel?: number;
+  preset?: NinjaSearchPreset;
+  limit?: number;
+}
+
+export interface NinjaBuildStoreStats {
+  count: number;
+  leagues: string[];
+  leagueCounts: Record<string, number>;
+  updatedAt: string | null;
+  dbPath: string;
+}
+
+/** Resolves the builds SQLite database path (`explicit` -> `EXILE_MCP_BUILDS_DB` -> `~/.cache/exile-mcp/builds.sqlite`). */
+export function resolveBuildsDbPath(dbPath?: string): string {
+  const explicit = dbPath?.trim();
+  if (explicit) return resolve(explicit);
+
+  const envPath = process.env.EXILE_MCP_BUILDS_DB?.trim();
+  if (envPath) return resolve(envPath);
+
+  return join(homedir(), ".cache", "exile-mcp", "builds.sqlite");
+}
+
+function parseInlineNegations(
+  raw: string | undefined,
+  excludes: string[],
+): string | undefined {
+  if (!raw) return undefined;
+  const keep: string[] = [];
+  for (const token of raw.trim().split(/\s+/)) {
+    if (!token) continue;
+    if (token.startsWith("!") && token.length > 1) {
+      excludes.push(token.slice(1).toLowerCase());
+    } else {
+      keep.push(token);
+    }
+  }
+  const joined = keep.join(" ").trim();
+  return joined || undefined;
+}
+
+function safeJsonArray(raw: string): string[] {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+interface RawBuildRow {
+  account: string;
+  character: string;
+  league: string;
+  level: number;
+  class_name: string;
+  ascendancy: string;
+  main_skill: string;
+  dps: number;
+  ehp: number;
+  life: number;
+  es: number;
+  move_speed: number;
+  uniques_json: string;
+  keystones_json: string;
+  snapshot_name: string;
+  fetched_at: string;
+}
+
+function rowToRecord(row: RawBuildRow): NinjaBuildRecord {
+  return {
+    account: String(row.account),
+    character: String(row.character),
+    league: String(row.league),
+    level: Number(row.level),
+    className: String(row.class_name),
+    ascendancy: String(row.ascendancy),
+    mainSkill: String(row.main_skill),
+    dps: Number(row.dps),
+    ehp: Number(row.ehp),
+    life: Number(row.life),
+    es: Number(row.es),
+    moveSpeed: Number(row.move_speed),
+    uniques: safeJsonArray(String(row.uniques_json)),
+    keystones: safeJsonArray(String(row.keystones_json)),
+    snapshotName: String(row.snapshot_name),
+    fetchedAt: String(row.fetched_at),
+  };
+}
+
+/**
+ * Local SQLite store (`node:sqlite` `DatabaseSync`, lazily opened) for indexed `poe.ninja` builds.
+ */
+export class NinjaBuildStore {
+  readonly dbPath: string;
+  private db: DatabaseSync | null = null;
+
+  constructor(dbPathOrOpts?: string | { dbPath?: string }) {
+    const raw = typeof dbPathOrOpts === "string" ? dbPathOrOpts : dbPathOrOpts?.dbPath;
+    this.dbPath = resolveBuildsDbPath(raw);
+  }
+
+  private ensureDb(): DatabaseSync {
+    if (this.db) return this.db;
+    mkdirSync(dirname(this.dbPath), { recursive: true });
+    const db = new DatabaseSync(this.dbPath);
+    db.exec(`
+      PRAGMA journal_mode = WAL;
+      PRAGMA synchronous = NORMAL;
+      CREATE TABLE IF NOT EXISTS builds (
+        account TEXT NOT NULL,
+        character TEXT NOT NULL,
+        league TEXT NOT NULL,
+        level INTEGER NOT NULL,
+        class_name TEXT NOT NULL,
+        ascendancy TEXT NOT NULL,
+        main_skill TEXT NOT NULL,
+        dps REAL NOT NULL,
+        ehp REAL NOT NULL,
+        life REAL NOT NULL,
+        es REAL NOT NULL,
+        move_speed REAL NOT NULL,
+        uniques_json TEXT NOT NULL,
+        keystones_json TEXT NOT NULL,
+        snapshot_name TEXT NOT NULL,
+        fetched_at TEXT NOT NULL,
+        PRIMARY KEY (league, account, character)
+      );
+      CREATE INDEX IF NOT EXISTS idx_builds_league ON builds(league);
+      CREATE INDEX IF NOT EXISTS idx_builds_ascendancy ON builds(ascendancy);
+      CREATE INDEX IF NOT EXISTS idx_builds_skill ON builds(main_skill);
+      CREATE INDEX IF NOT EXISTS idx_builds_dps ON builds(dps DESC);
+      CREATE INDEX IF NOT EXISTS idx_builds_ehp ON builds(ehp DESC);
+      CREATE TABLE IF NOT EXISTS meta (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+    `);
+    this.db = db;
+    return db;
+  }
+
+  close(): void {
+    if (this.db) {
+      try {
+        this.db.close();
+      } catch {
+        // ignore close errors
+      }
+      this.db = null;
+    }
+  }
+
+  setMeta(key: string, value: string): void {
+    const db = this.ensureDb();
+    db.prepare(
+      "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    ).run(key, value);
+  }
+
+  getMeta(key: string): string | null {
+    if (!this.db && !existsSync(this.dbPath)) return null;
+    const db = this.ensureDb();
+    const row = db.prepare("SELECT value FROM meta WHERE key = ? LIMIT 1").get(key) as
+      | { value?: string }
+      | undefined;
+    return row?.value != null ? String(row.value) : null;
+  }
+
+  upsertBuilds(records: readonly NinjaBuildRecord[]): { upserted: number } {
+    const db = this.ensureDb();
+    const nowIso = new Date().toISOString();
+    if (records.length === 0) {
+      this.setMeta("updatedAt", nowIso);
+      return { upserted: 0 };
+    }
+
+    const stmt = db.prepare(`
+      INSERT INTO builds (
+        account, character, league, level, class_name, ascendancy, main_skill,
+        dps, ehp, life, es, move_speed, uniques_json, keystones_json, snapshot_name, fetched_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(league, account, character) DO UPDATE SET
+        level = excluded.level,
+        class_name = excluded.class_name,
+        ascendancy = excluded.ascendancy,
+        main_skill = excluded.main_skill,
+        dps = excluded.dps,
+        ehp = excluded.ehp,
+        life = excluded.life,
+        es = excluded.es,
+        move_speed = excluded.move_speed,
+        uniques_json = excluded.uniques_json,
+        keystones_json = excluded.keystones_json,
+        snapshot_name = excluded.snapshot_name,
+        fetched_at = excluded.fetched_at
+    `);
+
+    let upserted = 0;
+    db.exec("BEGIN IMMEDIATE;");
+    try {
+      for (const r of records) {
+        const charName = r.character.trim();
+        const acctName = r.account.trim() || charName;
+        const league = r.league.trim() || DEFAULT_POE2_LEAGUE;
+        if (!charName) continue;
+
+        stmt.run(
+          acctName,
+          charName,
+          league,
+          Math.max(1, Math.trunc(r.level || 1)),
+          r.className ?? "",
+          r.ascendancy ?? "",
+          r.mainSkill ?? "",
+          Number.isFinite(r.dps) ? r.dps : 0,
+          Number.isFinite(r.ehp) ? r.ehp : 0,
+          Number.isFinite(r.life) ? r.life : 0,
+          Number.isFinite(r.es) ? r.es : 0,
+          Number.isFinite(r.moveSpeed) ? r.moveSpeed : 0,
+          JSON.stringify(Array.isArray(r.uniques) ? r.uniques : []),
+          JSON.stringify(Array.isArray(r.keystones) ? r.keystones : []),
+          r.snapshotName ?? "",
+          r.fetchedAt || nowIso,
+        );
+        upserted++;
+      }
+      db.prepare(
+        "INSERT INTO meta (key, value) VALUES ('updatedAt', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      ).run(nowIso);
+      db.exec("COMMIT;");
+    } catch (err) {
+      try {
+        db.exec("ROLLBACK;");
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
+
+    return { upserted };
+  }
+
+  searchBuilds(filter: NinjaBuildSearchFilter = {}): NinjaBuildRecord[] {
+    if (!this.db && !existsSync(this.dbPath)) {
+      return [];
+    }
+    const db = this.ensureDb();
+
+    const excludes: string[] = [];
+    for (const term of filter.excludeTerms ?? []) {
+      const clean = term.trim().replace(/^!/, "").toLowerCase();
+      if (clean) excludes.push(clean);
+    }
+
+    const requiredUniques: string[] = [];
+    for (const u of filter.includeUniques ?? []) {
+      const trimmed = u.trim();
+      if (!trimmed) continue;
+      if (trimmed.startsWith("!") && trimmed.length > 1) {
+        excludes.push(trimmed.slice(1).toLowerCase());
+      } else {
+        requiredUniques.push(trimmed.toLowerCase());
+      }
+    }
+
+    const ascQuery = parseInlineNegations(filter.ascendancy, excludes)?.toLowerCase();
+    const skillQuery = parseInlineNegations(filter.mainSkill, excludes)?.toLowerCase();
+    const leagueQuery = filter.league?.trim().toLowerCase();
+    const limit = Math.max(1, Math.min(500, Math.trunc(filter.limit ?? 50)));
+
+    const where: string[] = [];
+    const params: Array<string | number> = [];
+
+    if (leagueQuery) {
+      where.push("LOWER(league) = ?");
+      params.push(leagueQuery);
+    }
+    if (filter.minDps != null && Number.isFinite(filter.minDps)) {
+      where.push("dps >= ?");
+      params.push(filter.minDps);
+    }
+    if (filter.minEhp != null && Number.isFinite(filter.minEhp)) {
+      where.push("ehp >= ?");
+      params.push(filter.minEhp);
+    }
+    if (filter.minLevel != null && Number.isFinite(filter.minLevel)) {
+      where.push("level >= ?");
+      params.push(filter.minLevel);
+    }
+
+    const whereClause = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
+    const rows = db
+      .prepare(
+        `SELECT account, character, league, level, class_name, ascendancy, main_skill,
+                dps, ehp, life, es, move_speed, uniques_json, keystones_json, snapshot_name, fetched_at
+         FROM builds ${whereClause}`,
+      )
+      .all(...params) as unknown as RawBuildRow[];
+
+    const allRecordsInScope = rows.map(rowToRecord);
+
+    // Compute (ascendancy, mainSkill) popularity across the league/scope before filtering
+    // so the "sleeper" preset accurately penalizes saturated meta archetypes.
+    const comboCounts = new Map<string, number>();
+    for (const rec of allRecordsInScope) {
+      const key = `${rec.ascendancy.toLowerCase()}::${rec.mainSkill.toLowerCase()}`;
+      comboCounts.set(key, (comboCounts.get(key) ?? 0) + 1);
+    }
+
+    const matched = allRecordsInScope.filter((rec) => {
+      if (ascQuery) {
+        const hay = `${rec.ascendancy} ${rec.className}`.toLowerCase();
+        if (!hay.includes(ascQuery)) return false;
+      }
+      if (skillQuery) {
+        if (!rec.mainSkill.toLowerCase().includes(skillQuery)) return false;
+      }
+      if (requiredUniques.length > 0) {
+        const uniqueHay = rec.uniques.map((u) => u.toLowerCase());
+        for (const req of requiredUniques) {
+          if (!uniqueHay.some((u) => u.includes(req))) return false;
+        }
+      }
+      if (excludes.length > 0) {
+        const fullHay = [
+          rec.account,
+          rec.character,
+          rec.className,
+          rec.ascendancy,
+          rec.mainSkill,
+          ...rec.uniques,
+          ...rec.keystones,
+        ]
+          .join(" \n ")
+          .toLowerCase();
+        for (const ex of excludes) {
+          if (fullHay.includes(ex)) return false;
+        }
+      }
+      return true;
+    });
+
+    const preset = filter.preset ?? "dps";
+    if (preset === "tanky") {
+      matched.sort(
+        (a, b) =>
+          b.ehp - a.ehp ||
+          b.life + b.es - (a.life + a.es) ||
+          b.dps - a.dps ||
+          b.level - a.level,
+      );
+    } else if (preset === "fast") {
+      matched.sort(
+        (a, b) => b.moveSpeed - a.moveSpeed || b.dps - a.dps || b.ehp - a.ehp || b.level - a.level,
+      );
+    } else if (preset === "sleeper") {
+      const maxDps = Math.max(1, ...matched.map((r) => r.dps));
+      const maxEhp = Math.max(1, ...matched.map((r) => r.ehp));
+      const maxMs = Math.max(1, ...matched.map((r) => r.moveSpeed));
+
+      const sleeperScore = (r: NinjaBuildRecord): number => {
+        const key = `${r.ascendancy.toLowerCase()}::${r.mainSkill.toLowerCase()}`;
+        const popularity = comboCounts.get(key) ?? 1;
+        const normDps = r.dps / maxDps;
+        const normEhp = r.ehp / maxEhp;
+        const normMs = r.moveSpeed / maxMs;
+        // Balanced power + survivability + speed score, boosted for low-popularity combos
+        const power = 0.5 * normDps + 0.3 * normEhp + 0.2 * normMs;
+        return power / Math.sqrt(popularity);
+      };
+
+      matched.sort((a, b) => sleeperScore(b) - sleeperScore(a) || b.dps - a.dps);
+    } else {
+      matched.sort((a, b) => b.dps - a.dps || b.ehp - a.ehp || b.level - a.level);
+    }
+
+    return matched.slice(0, limit);
+  }
+
+  getStats(): NinjaBuildStoreStats {
+    if (!this.db && !existsSync(this.dbPath)) {
+      return {
+        count: 0,
+        leagues: [],
+        leagueCounts: {},
+        updatedAt: null,
+        dbPath: this.dbPath,
+      };
+    }
+
+    const db = this.ensureDb();
+    const totalRow = db.prepare("SELECT COUNT(*) AS cnt FROM builds").get() as
+      | { cnt?: number }
+      | undefined;
+    const leagueRows = db
+      .prepare("SELECT league, COUNT(*) AS cnt FROM builds GROUP BY league ORDER BY league ASC")
+      .all() as Array<{ league: string; cnt: number }>;
+
+    const leagues: string[] = [];
+    const leagueCounts: Record<string, number> = {};
+    for (const r of leagueRows) {
+      const name = String(r.league);
+      leagues.push(name);
+      leagueCounts[name] = Number(r.cnt);
+    }
+
+    return {
+      count: Number(totalRow?.cnt ?? 0),
+      leagues,
+      leagueCounts,
+      updatedAt: this.getMeta("updatedAt"),
+      dbPath: this.dbPath,
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Rolling GitHub Release Sync (ETag conditional caching + atomic .tmp -> rename)
+// ---------------------------------------------------------------------------
+
+export interface SyncNinjaBuildsResult {
+  status: "updated" | "not_modified" | "unavailable";
+  updated: boolean;
+  outPath: string;
+  etagPath: string;
+  etag?: string;
+  sourceUrl?: string;
+  bytes?: number;
+  error?: string;
+}
+
+function readCachedEtag(etagPath: string): string | undefined {
+  if (!existsSync(etagPath)) return undefined;
+  try {
+    const raw = readFileSync(etagPath, "utf8").trim();
+    if (!raw) return undefined;
+    if (raw.startsWith("{")) {
+      const parsed = JSON.parse(raw) as { etag?: unknown };
+      return typeof parsed.etag === "string" && parsed.etag.trim() ? parsed.etag.trim() : undefined;
+    }
+    return raw;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeAtomicFile(targetPath: string, data: Uint8Array | string): void {
+  mkdirSync(dirname(targetPath), { recursive: true });
+  const tmpPath = `${targetPath}.tmp.${process.pid}.${Date.now()}`;
+  try {
+    writeFileSync(tmpPath, data);
+    renameSync(tmpPath, targetPath);
+  } catch (err) {
+    try {
+      unlinkSync(tmpPath);
+    } catch {
+      // ignore cleanup error
+    }
+    throw err;
+  }
+}
+
+function isGzipPayload(bytes: Uint8Array, url: string): boolean {
+  if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) return true;
+  return url.toLowerCase().endsWith(".gz");
+}
+
+/**
+ * Downloads the rolling `build-index` GitHub Release asset (`builds.sqlite.gz` or `builds.sqlite`)
+ * using `If-None-Match` ETag caching and atomic `.tmp` -> rename replacement.
+ */
+export async function syncNinjaBuildsFromRelease(
+  opts: {
+    repo?: string;
+    releaseTag?: string;
+    outPath?: string;
+    etagPath?: string;
+    fetchImpl?: typeof fetch;
+    userAgent?: string;
+  } = {},
+): Promise<SyncNinjaBuildsResult> {
+  const repo = opts.repo?.trim() || DEFAULT_GITHUB_REPO;
+  const releaseTag = opts.releaseTag?.trim() || DEFAULT_RELEASE_TAG;
+  const outPath = resolveBuildsDbPath(opts.outPath);
+  const etagPath = opts.etagPath?.trim() ? resolve(opts.etagPath) : `${outPath}.etag`;
+  const doFetch = opts.fetchImpl ?? fetch;
+
+  const cachedEtag = readCachedEtag(etagPath);
+  const candidateUrls = [
+    `https://github.com/${repo}/releases/download/${releaseTag}/builds.sqlite.gz`,
+    `https://github.com/${repo}/releases/download/${releaseTag}/builds.sqlite`,
+  ];
+
+  let lastError = "No release asset available";
+
+  for (const url of candidateUrls) {
+    const headers: Record<string, string> = {
+      ...buildHeaders(opts.userAgent, "application/octet-stream"),
+      ...(cachedEtag ? { "if-none-match": cachedEtag } : {}),
+    };
+
+    let res: Response;
+    try {
+      res = await doFetch(url, {
+        headers,
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
+      continue;
+    }
+
+    if (res.status === 304) {
+      return {
+        status: "not_modified",
+        updated: false,
+        outPath,
+        etagPath,
+        ...(cachedEtag ? { etag: cachedEtag } : {}),
+        sourceUrl: url,
+      };
+    }
+
+    if (res.status === 404) {
+      lastError = `HTTP 404 for ${url}`;
+      continue;
+    }
+
+    if (!res.ok) {
+      lastError = `HTTP ${res.status} for ${url}`;
+      continue;
+    }
+
+    const rawBytes = new Uint8Array(await res.arrayBuffer());
+    if (rawBytes.byteLength > MAX_RELEASE_DOWNLOAD_BYTES) {
+      return {
+        status: "unavailable",
+        updated: false,
+        outPath,
+        etagPath,
+        sourceUrl: url,
+        error: `Release asset exceeded ${MAX_RELEASE_DOWNLOAD_BYTES} byte limit`,
+      };
+    }
+
+    const sqliteBytes = isGzipPayload(rawBytes, url)
+      ? new Uint8Array(gunzipSync(rawBytes))
+      : rawBytes;
+
+    writeAtomicFile(outPath, sqliteBytes);
+
+    const responseEtag = res.headers?.get?.("etag")?.trim();
+    if (responseEtag) {
+      writeAtomicFile(etagPath, `${responseEtag}\n`);
+    }
+
+    return {
+      status: "updated",
+      updated: true,
+      outPath,
+      etagPath,
+      ...(responseEtag ? { etag: responseEtag } : {}),
+      sourceUrl: url,
+      bytes: sqliteBytes.byteLength,
+    };
+  }
+
+  return {
+    status: "unavailable",
+    updated: false,
+    outPath,
+    etagPath,
+    error: lastError,
+  };
+}
