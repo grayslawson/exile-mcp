@@ -56,6 +56,30 @@ General LLMs hallucinate Path of Exile 1 mechanics (Alteration spam, Orb of Scou
 
 ---
 
+## Real-World Live Demos (Claude Code + `exile-mcp`, Unscripted)
+
+Every clip below is a **real, unedited Claude Code CLI conversation** calling the live `exile-mcp` MCP server on PoE 2 `1.0.0c` (*no `POESESSID`, no mocked outputs*).
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/demos/real-demo-highlight-60s.mp4">
+    <img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/demos/previews/real-demo-midcraft-end.png" alt="Watch the 60-second ExileMCP live highlight reel" width="90%" />
+  </a>
+  <br/>
+  <strong><a href="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/demos/real-demo-highlight-60s.mp4">&#9654; Watch the 60-Second Highlight Reel (MP4)</a></strong>
+</p>
+
+| Demo | Real Player Prompt | Preview &amp; Video |
+| --- | --- | --- |
+| **Mid-Craft Finish** (`16s`) | *"I have this item, going for ES and Fire Res — how do I finish crafting it?"* (Magic `ilvl 82` Sekhema Sandals) | [<img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/demos/previews/real-demo-midcraft-end.png" width="220" alt="Mid-craft demo" />](https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/demos/real-demo-midcraft.mp4) |
+| **Mirror-Tier Craft** (`20s`) | *"How do I craft a mirror tier bow for ice shot deadeye"* | [<img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/demos/previews/real-demo-crafting-end.png" width="220" alt="Crafting demo" />](https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/demos/real-demo-crafting.mp4) |
+| **Build &amp; Boss Audit** (`32s`) | *"Analyze my build and tell me why I keep dying during abyss encounters. Is it ready for Uber Arbiter?"* | [<img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/demos/previews/real-demo-build-abyss-end.png" width="220" alt="Build & boss audit demo" />](https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/demos/real-demo-build-abyss.mp4) |
+| **Price Check** (`16s`) | *"Can you price check this item?"* (`Ctrl+C` Rare `+4 Attack` Gemini Bow) | [<img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/demos/previews/real-demo-pricecheck-end.png" width="220" alt="Price check demo" />](https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/demos/real-demo-pricecheck.mp4) |
+| **Profit Crafting** (`52s`) | *"Search for profit crafting opportunities and generate crafting guides for each item."* | [<img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/demos/previews/real-demo-profit-craft-end.png" width="220" alt="Profit craft demo" />](https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/demos/real-demo-profit-craft.mp4) |
+| **Farming Strategy** (`24s`) | *"What's the most profitable farming methods right now that my build can handle?"* | [<img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/demos/previews/real-demo-farming-end.png" width="220" alt="Farming demo" />](https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/demos/real-demo-farming.mp4) |
+| **Market Pulse** (`14s`) | *"What's the market looking like? Any big movers today?"* | [<img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/demos/previews/real-demo-market-end.png" width="220" alt="Market pulse demo" />](https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/demos/real-demo-market.mp4) |
+
+---
+
 ## See ExileMCP In Action
 
 ### 1. Live AI Agent Mid-Craft Coaching (Catches Omen of Whittling Keeper Traps)
