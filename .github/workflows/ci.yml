@@ -52,6 +52,8 @@ jobs:
             npm-${{ runner.os }}-node${{ matrix.node-version }}-
       - run: npm install --ignore-scripts --prefer-offline --no-audit --no-fund
       - run: npm run version:check
+      - run: npm run audit:catalog
+      - run: npm run i18n:check
       - run: npm run build
       - run: npm run typecheck
       - run: npm test

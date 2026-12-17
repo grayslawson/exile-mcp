@@ -3,11 +3,48 @@
 Every claim in `exile-mcp` is backed by **reproducible, offline-verifiable commands** you can run in under 3 seconds with zero API keys and zero external dependencies.
 
 ```bash
-npx -y exile-mcp@latest doctor          # Verifies Node >=24 (LTS 26), 104 bundled mod pools, 47 tools, 8 resources, 6 prompts
+npx -y exile-mcp@latest doctor          # Verifies Node >=24 (LTS 26), 104 bundled mod pools, 63 tools, 8 resources, 6 prompts
 npx -y exile-mcp@latest eval            # Runs all 33 deterministic & real-world PoE2 1.0 conformance checks
 npx -y exile-mcp@latest eval --pricing  # Runs the 16-item empirical PoE2 1.0 pricing calibration backtest
 npm test                                # Runs the full unit, SSP, calibration, MCP 2026-07-28, and Reddit regression suite
 ```
+
+---
+
+## 0. Head-to-Head: 7 Real-World PoE 2 `1.0.0c` Questions (`v0.2.0-alpha.2`, 63 tools, 9 core)
+
+Same model (`DeepSeek V4.1 Flash 1214` via `pi 1.10.0`), same 7 questions, same `deadeye-ice-shot-lvl92.xml` fixture, all servers out-of-the-box.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/bench-accuracy.svg" alt="Accuracy on 7 real-world PoE 2 questions" width="100%" />
+</p>
+<p align="center">
+  <img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/bench-efficiency.svg" alt="Total wall time and tool calls" width="100%" />
+</p>
+
+| Server | Exposed tools | Time | Tool calls | Errors | Score | Traps |
+| --- | --- | --- | --- | --- | --- | --- |
+| **`exile-mcp`** | 9 (of 63) | `170.9s` | 81 | 0 | **`71/72` (98.6%)** | 0 |
+| Tool A | 6 (of 64) | `308.4s` | 150 | 0 | `68/72` (94.4%) | 0 |
+| Tool B | 13 | `159.1s` | 75 | 0 | `57/72` (79.2%) | 0 |
+| Tool C | 65 (all upfront) | `362.8s` | 105 | 2 (1 timeout on `profit-craft`) | `55/72` (76.4%) | 1 |
+| Baseline (No MCP) | 0 | `39.5s` | 0 | 0 | `46/72` (63.9%) | 0 |
+
+> **Caveat:** Evaluated using our own 72-point automated rubric; all servers ran out-of-the-box without the optional headless PoB2 LuaJIT bootstrap. The full runner and raw transcripts are local-only; `benchmarks/` contains our public reproducible 22-task A/B suite.
+
+### 20-Question All-Tools Suite
+Same model, 4 concurrent, `192.9s` wall time: **`19/20` (95.0%)** exact task pass, **`53/55` (96.4%)** sub-checks, `0` timeouts, `0` errors. Crafting `5/5`, PoB & Build `7/7`, Trade & Economy `6/6`, Filter & Knowledge `2/2`, Regex `0/1` (compiled `"!emp|f l|tes"` with 0 false positives in `poe2.re` quote-inside syntax; the test expected `!"..."` outside quotes).
+
+### Public A/B Suite (`benchmarks/results/claude-ab-sample.json`)
+Stratified `n=6` of 22 tasks (1 per pillar, 21 checks, Claude CLI `2.1.352`; full `n=22` pending):
+
+| | Tasks | Checks | Hallucinations |
+| --- | --- | --- | --- |
+| Baseline (no MCP) | `1/6` (16.7%) | `12/21` (57.1%) | 1 |
+| With `exile-mcp` | **`6/6` (100.0%)** | **`21/21` (100.0%)** | **0** |
+
+### Offline Suite
+`87` test files, `1,004+` tests passing (`0` failed), `33/33` offline eval, `6/6` clean-room Monte Carlo oracle, `1,095`-item live `poe2scout` catalog guardrail, and `341` verified i18n aliases across 5 languages (`zh-CN`, `zh-TW`, `ko`, `ja`, `ru`).
 
 ---
 

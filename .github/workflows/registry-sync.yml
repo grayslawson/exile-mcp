@@ -1,0 +1,104 @@
+name: Registry Sync
+
+on:
+  release:
+    types: [published]
+  push:
+    branches: [main]
+    paths:
+      - "glama.json"
+      - "server.json"
+      - "smithery.yaml"
+      - "Dockerfile"
+      - "package.json"
+      - "data/live-catalog-1.0.json"
+      - "data/i18n-aliases-1.0.json"
+  workflow_dispatch:
+
+concurrency:
+  group: registry-sync-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate registry metadata
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Validate glama.json, server.json, smithery.yaml
+        run: |
+          python3 - <<'PY'
+          import json, sys, yaml
+          errors = []
+          pkg = json.load(open("package.json", encoding="utf-8"))
+
+          glama = json.load(open("glama.json", encoding="utf-8"))
+          if not glama.get("$schema"):
+              errors.append("glama.json: missing $schema")
+          m = glama.get("maintainers")
+          if not isinstance(m, list) or not m:
+              errors.append("glama.json: maintainers must be a non-empty array")
+
+          server = json.load(open("server.json", encoding="utf-8"))
+          if server.get("name") != "io.github.grayslawson/exile-mcp":
+              errors.append("server.json: unexpected name %r" % server.get("name"))
+          if server.get("version") != pkg["version"]:
+              errors.append("server.json: version %r != package.json %r" % (server.get("version"), pkg["version"]))
+
+          with open("smithery.yaml", encoding="utf-8") as f:
+              if not isinstance(yaml.safe_load(f), dict):
+                  errors.append("smithery.yaml: not a YAML mapping")
+
+          if errors:
+              print("\n".join(errors))
+              sys.exit(1)
+          print("glama.json, server.json, smithery.yaml OK")
+          PY
+
+      - name: Catalog audit and i18n check (offline)
+        run: |
+          npm run audit:catalog
+          npm run i18n:check
+
+  status:
+    name: Registry status summary (non-blocking)
+    runs-on: ubuntu-latest
+    needs: [validate]
+    continue-on-error: true
+    steps:
+      - name: Probe registries and write summary
+        continue-on-error: true
+        run: |
+          probe() {
+            code=$(curl -sS -o /dev/null -L --max-time 20 -w '%{http_code}' -A 'exile-mcp-registry-sync' "$1" 2>/dev/null || echo "n/a")
+            echo "$code"
+          }
+          GLAMA_URL="https://glama.ai/mcp/servers/grayslawson/exile-mcp"
+          REG_URL="https://registry.modelcontextprotocol.io/v0/servers?search=io.github.grayslawson%2Fexile-mcp"
+          GLAMA=$(probe "$GLAMA_URL")
+          REG=$(probe "$REG_URL")
+          {
+            echo "## Registry status"
+            echo ""
+            echo "| Registry | HTTP | Link |"
+            echo "| --- | --- | --- |"
+            echo "| Glama | ${GLAMA} | ${GLAMA_URL} |"
+            echo "| Official MCP Registry | ${REG} | ${REG_URL} |"
+            echo ""
+            echo "- Glama re-indexes the repo automatically on its own polling cadence; to force a refresh, open the Glama page above and use the server admin/refresh option."
+            echo "- Official MCP Registry listings are published with \`mcp-publisher\` against \`server.json\`."
+            echo "- Smithery reads \`smithery.yaml\` from the default branch: https://smithery.ai/"
+            echo "- npm: https://www.npmjs.com/package/exile-mcp"
+            echo "- GHCR: https://github.com/${GITHUB_REPOSITORY_OWNER}/exile-mcp/pkgs/container/exile-mcp"
+            echo ""
+            echo "_Non-2xx codes (429/5xx) from external hosts are informational and never fail this workflow._"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 0

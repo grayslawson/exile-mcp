@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/Node-%3E%3D24%20(LTS%2026)-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node >=24 (LTS 26)" />
   <img src="https://img.shields.io/badge/Dependencies-0%20runtime-22d3ee?style=flat-square" alt="Zero Dependencies" />
   <img src="https://img.shields.io/badge/PoE2-1.0.0c%20Conquerors-b45309?style=flat-square" alt="PoE2 1.0.0c" />
-  <img src="https://img.shields.io/badge/MCP-54%20Tools%20%C2%B7%2012%20Resources%20%C2%B7%206%20Prompts-6366f1?style=flat-square" alt="MCP 54 Tools 12 Resources 6 Prompts" />
+  <img src="https://img.shields.io/badge/MCP-63%20Tools%20%C2%B7%2012%20Resources%20%C2%B7%206%20Prompts-6366f1?style=flat-square" alt="MCP 63 Tools 12 Resources 6 Prompts" />
   <img src="https://img.shields.io/badge/TypeScript-7.0%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 7.0 Strict" />
 </p>
 
@@ -72,16 +72,35 @@ npm run build && npm run build:mcpb
 
 ## MCP 工具精简模式（`core` vs `--profile full`）
 
-为避免 54 个工具一次性撑爆 AI 上下文窗口，`exile-mcp` 默认以 **`core` 精简模式** 启动：
+为避免 63 个工具一次性撑爆 AI 上下文窗口，`exile-mcp` 默认以 **`core` 精简模式** 启动：
 
 | 模式 | 启动方式 | 暴露工具数 | 说明 |
 | --- | --- | --- | --- |
 | **`core`（默认）** | `exile-mcp` 或 `exile-mcp mcp` | **8 个核心工具** | 包含 `exile-mcp_status`、`poe2_search_knowledge`、`poe2_craft_next`、`poe2_craft_plan`、`poe2_pob_audit`、`poe2_price_item`、`poe2_trade_search`，以及 **`poe2_module` 动态调度器** |
-| **`full`（完整）** | `exile-mcp --profile=full` 或 `exile-mcp mcp --profile=full` | **全部 54 个工具** | 直接展开全量 54 个 MCP 工具、12 个资源与 6 个引导提示词 |
+| **`full`（完整）** | `exile-mcp --profile=full` 或 `exile-mcp mcp --profile=full` | **全部 63 个工具** | 直接展开全量 63 个 MCP 工具、12 个资源与 6 个引导提示词 |
 
 在默认的 `core` 模式下，AI 可以通过 **`poe2_module`** 按 8 大模块（`knowledge`、`crafting`、`pob`、`trade`、`economy`、`filter`、`meta`、`memory`）按需列出并调用剩余工具，兼顾低 token 消耗与完整能力。
 
 ---
+
+## v0.2.0-alpha.2 新特性与基准测试
+
+- **`core` 9 工具精简模式** + `poe2_module` 调度器（`list`/`search`/`describe`/`call`）；`--profile full` 展开全部 63 个工具。
+- `poe2_craft_coach`、联合购物车 + 半成品交易、概率置信区间；SQLite+FTS5 `gamedata.sqlite` + `exile-mcp update-data`；`include_wiki`。
+- PoB2：`pob import-local`、`patch-impact` / `map-clear` / `explain-calc`、Raw vs. Sustainable 审计摘要 + Deflect %。
+- `poe.ninja` protobuf 索引、系统钥匙串登录（`auth login`）、GFN 安全掩码过滤器生成/修复（`--gfn`）、GFN Steam 覆盖层模式（`--mode gfn`）。
+- `.mcpb` Claude Desktop 扩展包；5 种语言共 341 个已验证别名；`poe2scout` 实时目录护栏。
+
+基准测试（7 个真实 PoE 2 `1.0.0c` 问题，同模型、同存档、开箱即用）：
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/bench-accuracy.svg" alt="准确率：exile-mcp 98.6%" width="100%" />
+</p>
+<p align="center">
+  <img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/bench-efficiency.svg" alt="总耗时与工具调用次数" width="100%" />
+</p>
+
+说明：采用我们自己的 72 分自动评分标准（DeepSeek V4.1 Flash 1214 via pi 1.10.0），所有服务器均未启用可选的 PoB2 LuaJIT 引导。详见 [BENCHMARKS.md](./BENCHMARKS.md)。
 
 ## 常用 CLI 命令速查
 
@@ -89,7 +108,7 @@ npm run build && npm run build:mcpb
 
 ```bash
 # 环境诊断、热更新与本地 PoB2 导入
-exile-mcp doctor                              # 检查 Node >=24、词缀池、54 工具、12 资源、6 提示词与 PoB2 引擎
+exile-mcp doctor                              # 检查 Node >=24、词缀池、63 工具、12 资源、6 提示词与 PoB2 引擎
 exile-mcp update-data                         # 1 秒在线热更新 mod-pools-1.0.json.gz 至 ~/.exile-mcp/data/（无需重装包）
 exile-mcp pob import-local --list             # 列出本地 Path of Building (PoE2) 存档目录中的角色配装
 exile-mcp pob import-local <名称或路径>       # 直接导入本地 PoB2 XML 配装并解析

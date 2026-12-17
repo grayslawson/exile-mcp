@@ -170,11 +170,14 @@ jobs:
             console.log(`Extracted ${endIdx - startIdx} lines from CHANGELOG.md for v${ver}.`);
           '
 
+      - name: Build Claude Desktop .mcpb bundle
+        run: npm run build:mcpb
+
       - name: Generate verification summary + SHA256SUMS.txt
         run: |
           EVAL_LINE=$(node dist/mcp/cli.js eval | head -n 1)
           PRICE_LINES=$(node dist/mcp/cli.js eval --pricing | sed 's/^/- /')
-          sha256sum data/mod-pools-1.0.json.gz data/creators-1.0.json data/builds-1.0.json BENCHMARKS.md > SHA256SUMS.txt
+          sha256sum data/mod-pools-1.0.json.gz data/creators-1.0.json data/builds-1.0.json BENCHMARKS.md dist-mcpb/exile-mcp-*.mcpb > SHA256SUMS.txt
           cp CHANGELOG_SECTION.md RELEASE_BODY.md
           cat >> RELEASE_BODY.md <<EOF
           ### Verified Release Checks (\`exile-mcp ${{ needs.verify.outputs.tag }}\`)
@@ -197,6 +200,7 @@ jobs:
             data/creators-1.0.json
             data/builds-1.0.json
             BENCHMARKS.md
+            dist-mcpb/exile-mcp-*.mcpb
             SHA256SUMS.txt
 
   publish-npm:
