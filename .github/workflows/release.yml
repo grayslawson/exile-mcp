@@ -244,6 +244,50 @@ jobs:
           fi
           npm publish --ignore-scripts --provenance --access public --tag "${PUBLISH_TAG}"
 
+  publish-mcp-registry:
+    name: Publish to Official MCP Registry
+    needs: [verify, publish-npm]
+    if: ${{ github.event_name == 'push' || inputs.publish_npm }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.34
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Sync server.json version
+        run: node scripts/sync-version.mjs --set "${{ needs.verify.outputs.version }}"
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v4
+
+      - name: Download & verify mcp-publisher
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "${base_url}/${archive}"
+          curl --fail --location --silent --show-error --output "${archive}.sigstore.json" "${base_url}/${archive}.sigstore.json"
+          cosign verify-blob \
+            --bundle "${archive}.sigstore.json" \
+            --certificate-identity-regexp "https://github.com/modelcontextprotocol/registry/.github/workflows/.*" \
+            --certificate-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar -xzf "$archive"
+          chmod +x mcp-publisher
+
+      - name: Validate & publish to registry.modelcontextprotocol.io via GitHub OIDC
+        run: |
+          ./mcp-publisher validate server.json
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish server.json
+
   publish-docker:
     name: Publish Docker Image (GHCR)
     needs: [verify]

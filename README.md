@@ -9,6 +9,7 @@
   <img src="https://img.shields.io/badge/PoE2-1.0.0c%20Conquerors-b45309?style=flat-square" alt="PoE2 1.0.0c" />
   <img src="https://img.shields.io/badge/MCP-52%20Tools%20%C2%B7%2012%20Resources%20%C2%B7%206%20Prompts-6366f1?style=flat-square" alt="MCP 52 Tools 12 Resources 6 Prompts" />
   <a href="https://grayslawson.github.io/exile-mcp/"><img src="https://img.shields.io/badge/Website-grayslawson.github.io%2Fexile--mcp-d4a24c?style=flat-square" alt="ExileMCP Website" /></a>
+  <a href="https://glama.ai/mcp/servers/@grayslawson/exile-mcp"><img src="https://glama.ai/mcp/servers/grayslawson/exile-mcp/badges/score.svg" alt="ExileMCP Glama MCP Server Score" height="20" /></a>
   <img src="https://img.shields.io/badge/TypeScript-7.0%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 7.0 Strict" />
   <a href="https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md"><img src="https://img.shields.io/badge/Self--Eval-33%2F33%20Real--World%20Passing-16a34a?style=flat-square" alt="Self-Eval 33/33 Real-World Passing" /></a>
   <a href="https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md"><img src="https://img.shields.io/badge/Pricing%20Backtest-100%25%20Overlap%20%C2%B7%200.98%20Spearman-d97706?style=flat-square" alt="Pricing Backtest 100% Overlap 0.98 Spearman" /></a>
@@ -24,6 +25,8 @@
 > **100% GGG ToS-Safe:** `exile-mcp` never reads game memory, injects overlays, or automates inputs. It operates strictly on offline math, text you copy (`Ctrl+C`) and paste, headless PoB2 calculations, and read-only Trade2 / `poe.ninja` / `poe2scout` / YouTube RSS / Reddit feeds (with optional `EXILE_MCP_POESESSID` sent only to the official Trade2 API for signed-in weighted searches).
 It gives any AI agent, IDE, bot, or developer exact Bellman SSP MDP crafting plans, mid-craft `Ctrl+C` guidance, Path of Building 2 audits and Pareto upgrade roadmaps, 0-false-positive regex compilation, zero-rate-limit Trade2 URLs, and live `poe.ninja` / `poe2scout` meta and price tools.
 Connect over stdio MCP, hardened Streamable HTTP + OpenAPI 3.1.0 REST, OpenAI/Anthropic function adapters, cross-agent `SKILL.md` packs, or the shell CLI.
+
+> **Try or inspect online:** View all 52 tools, quality/security score, and test interactively in the browser via the [Glama MCP Server listing](https://glama.ai/mcp/servers/@grayslawson/exile-mcp) and [MCP Inspector](https://glama.ai/mcp/inspector).
 
 ```mermaid
 flowchart LR

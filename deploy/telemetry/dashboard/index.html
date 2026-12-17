@@ -1,0 +1,1791 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>exile-mcp — Live Telemetry &amp; Feedback Observatory</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-void: #0B0D11;
+      --bg-panel: #12161E;
+      --bg-panel-hover: #171C26;
+      --bg-inset: #0D1016;
+      --border: #232A37;
+      --border-strong: #323C4F;
+      --brass: #D4A459;
+      --brass-soft: rgba(212, 164, 89, 0.14);
+      --brass-glow: rgba(212, 164, 89, 0.34);
+      --verdigris: #4CC3A1;
+      --verdigris-soft: rgba(76, 195, 161, 0.14);
+      --crimson: #E05A5A;
+      --crimson-soft: rgba(224, 90, 90, 0.14);
+      --cobalt: #68A0E8;
+      --cobalt-soft: rgba(104, 160, 232, 0.14);
+      --amber: #E5A04B;
+      --ink: #EAE6DF;
+      --ink-secondary: #B8BECA;
+      --ink-muted: #7C8496;
+      --font-display: "Cinzel", "Palatino Linotype", Georgia, serif;
+      --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
+      --radius: 10px;
+      --radius-sm: 6px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-void);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      background-image:
+        radial-gradient(900px 340px at 14% -8%, rgba(212, 164, 89, 0.08), transparent 65%),
+        radial-gradient(700px 280px at 88% -10%, rgba(76, 195, 161, 0.06), transparent 60%);
+      min-height: 100vh;
+    }
+
+    /* Header / Top Console Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(11, 13, 17, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-sigil {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, rgba(212, 164, 89, 0.22), rgba(212, 164, 89, 0.04));
+      border: 1px solid rgba(212, 164, 89, 0.45);
+      display: grid;
+      place-items: center;
+      color: var(--brass);
+      flex-shrink: 0;
+    }
+    .brand-title {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: 0.06em;
+      color: var(--ink);
+      margin: 0;
+      line-height: 1.15;
+    }
+    .brand-sub {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      font-family: var(--font-mono);
+    }
+
+    .topbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-panel);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-secondary);
+    }
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--ink-muted);
+    }
+    .live-pill.state-live {
+      border-color: rgba(76, 195, 161, 0.45);
+      color: var(--verdigris);
+    }
+    .live-pill.state-live .live-dot {
+      background: var(--verdigris);
+      box-shadow: 0 0 0 0 rgba(76, 195, 161, 0.65);
+      animation: pulse-dot 2s infinite;
+    }
+    .live-pill.state-polling {
+      border-color: rgba(212, 164, 89, 0.45);
+      color: var(--brass);
+    }
+    .live-pill.state-polling .live-dot { background: var(--brass); }
+    .live-pill.state-degraded, .live-pill.state-error {
+      border-color: rgba(224, 90, 90, 0.5);
+      color: var(--crimson);
+    }
+    .live-pill.state-degraded .live-dot, .live-pill.state-error .live-dot { background: var(--crimson); }
+
+    @keyframes pulse-dot {
+      0% { box-shadow: 0 0 0 0 rgba(76, 195, 161, 0.65); }
+      70% { box-shadow: 0 0 0 7px rgba(76, 195, 161, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(76, 195, 161, 0); }
+    }
+
+    .segmented {
+      display: inline-flex;
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 2px;
+    }
+    .segmented button {
+      background: transparent;
+      border: none;
+      color: var(--ink-muted);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: color 120ms, background 120ms;
+    }
+    .segmented button:hover { color: var(--ink); }
+    .segmented button.active {
+      background: var(--bg-panel-hover);
+      color: var(--brass);
+      font-weight: 600;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-strong);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: border-color 140ms, background 140ms;
+    }
+    .btn:hover { border-color: var(--brass); background: var(--bg-panel-hover); }
+    .btn:disabled { opacity: 0.55; cursor: wait; }
+    .btn-brass {
+      background: var(--brass-soft);
+      border-color: rgba(212, 164, 89, 0.45);
+      color: var(--brass);
+    }
+    .btn-brass:hover { background: rgba(212, 164, 89, 0.22); }
+
+    /* Main Container */
+    .wrap {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 20px 24px 64px;
+    }
+
+    /* Alert Banner (error or status info) */
+    .alert-banner {
+      display: none;
+      margin-bottom: 16px;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid rgba(224, 90, 90, 0.45);
+      background: var(--crimson-soft);
+      color: #F7C2C2;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .alert-banner.visible { display: flex; }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .kpi-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      position: relative;
+      overflow: hidden;
+    }
+    .kpi-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 2px;
+      background: transparent;
+    }
+    .kpi-card.accent-brass::before { background: var(--brass); }
+    .kpi-card.accent-verdigris::before { background: var(--verdigris); }
+    .kpi-card.accent-cobalt::before { background: var(--cobalt); }
+    .kpi-card.accent-crimson::before { background: var(--crimson); }
+    .kpi-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-size: 26px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+      line-height: 1.15;
+    }
+    .kpi-meta {
+      font-size: 12px;
+      color: var(--ink-muted);
+      font-family: var(--font-mono);
+    }
+
+    /* Navigation Tabs */
+    .tab-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+    .tabs {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--ink-muted);
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      font-weight: 500;
+      padding: 10px 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: color 120ms, border-color 120ms;
+    }
+    .tab-btn:hover { color: var(--ink); }
+    .tab-btn.active {
+      color: var(--brass);
+      border-bottom-color: var(--brass);
+      font-weight: 600;
+    }
+    .badge-count {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      color: var(--ink-secondary);
+    }
+    .badge-count.hot {
+      background: var(--crimson-soft);
+      border-color: rgba(224, 90, 90, 0.45);
+      color: var(--crimson);
+    }
+    .badge-count.brass {
+      background: var(--brass-soft);
+      border-color: rgba(212, 164, 89, 0.45);
+      color: var(--brass);
+    }
+    .sync-meta {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      padding-bottom: 8px;
+    }
+
+    /* Panels & Grids */
+    .view-section { display: none; }
+    .view-section.active { display: block; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .grid-equal {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .panel-head {
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .panel-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink);
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .panel-sub {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-muted);
+    }
+    .panel-body { padding: 14px 16px; }
+    .panel-body.flush { padding: 0; }
+
+    /* SVG Chart */
+    .chart-wrap {
+      width: 100%;
+      height: 220px;
+      position: relative;
+    }
+    .chart-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .chart-tooltip {
+      position: absolute;
+      pointer-events: none;
+      background: #0D1016;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 7px 10px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      transition: opacity 100ms;
+      white-space: nowrap;
+      z-index: 10;
+    }
+
+    /* Bar Lists */
+    .bar-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .bar-item { display: flex; flex-direction: column; gap: 4px; }
+    .bar-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+    .bar-track {
+      height: 7px;
+      border-radius: 999px;
+      background: var(--bg-inset);
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--brass), #E5C282);
+    }
+    .bar-fill.cobalt { background: linear-gradient(90deg, #4B83CC, var(--cobalt)); }
+    .bar-fill.verdigris { background: linear-gradient(90deg, #359E80, var(--verdigris)); }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    th {
+      text-align: left;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+      padding: 9px 14px;
+      background: var(--bg-inset);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    td {
+      padding: 9px 14px;
+      border-bottom: 1px solid rgba(35, 42, 55, 0.65);
+      color: var(--ink-secondary);
+      vertical-align: middle;
+    }
+    tr:last-child td { border-bottom: none; }
+    tbody tr.clickable { cursor: pointer; transition: background 110ms; }
+    tbody tr.clickable:hover { background: var(--bg-panel-hover); }
+    tbody tr.flash-new {
+      animation: row-flash 2.2s ease-out;
+    }
+    @keyframes row-flash {
+      0% { background: rgba(212, 164, 89, 0.28); }
+      100% { background: transparent; }
+    }
+
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .text-ink { color: var(--ink); }
+    .text-muted { color: var(--ink-muted); }
+    .text-brass { color: var(--brass); }
+    .text-ok { color: var(--verdigris); }
+    .text-err { color: var(--crimson); }
+    .text-cobalt { color: var(--cobalt); }
+
+    /* Kind & Status Chips */
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .chip-tool { background: rgba(104, 160, 232, 0.12); border-color: rgba(104, 160, 232, 0.35); color: var(--cobalt); }
+    .chip-sale { background: var(--brass-soft); border-color: rgba(212, 164, 89, 0.4); color: var(--brass); }
+    .chip-feedback { background: rgba(76, 195, 161, 0.14); border-color: rgba(76, 195, 161, 0.4); color: var(--verdigris); }
+    .chip-bug { background: var(--crimson-soft); border-color: rgba(224, 90, 90, 0.45); color: var(--crimson); }
+    .chip-ok { background: var(--verdigris-soft); color: var(--verdigris); }
+    .chip-err { background: var(--crimson-soft); color: var(--crimson); }
+
+    /* Feed Controls */
+    .filter-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-inset);
+    }
+    .input {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      padding: 6px 10px;
+      outline: none;
+    }
+    .input:focus { border-color: var(--brass); }
+    .input-search { min-width: 240px; flex: 1; max-width: 420px; }
+
+    /* Feedback Cards */
+    .feedback-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+      gap: 14px;
+    }
+    .feedback-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .feedback-card:hover { border-color: var(--border-strong); }
+    .feedback-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .feedback-title {
+      font-weight: 600;
+      font-size: 14.5px;
+      color: var(--ink);
+      margin: 0;
+    }
+    .feedback-desc {
+      color: var(--ink-secondary);
+      font-size: 13px;
+      margin: 0;
+      white-space: pre-wrap;
+    }
+    .feedback-repro {
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      white-space: pre-wrap;
+    }
+    .feedback-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* Empty State */
+    .empty-state {
+      padding: 36px 20px;
+      text-align: center;
+      color: var(--ink-muted);
+    }
+    .empty-state h3 {
+      margin: 0 0 6px;
+      font-size: 15px;
+      color: var(--ink);
+      font-weight: 600;
+    }
+    .empty-state p {
+      margin: 0 auto;
+      max-width: 520px;
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+    .empty-code {
+      display: inline-block;
+      margin-top: 12px;
+      padding: 6px 12px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--brass);
+    }
+
+    /* Inspector Drawer */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 7, 10, 0.62);
+      z-index: 50;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 160ms;
+    }
+    .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: min(580px, 94vw);
+      height: 100vh;
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border-strong);
+      z-index: 51;
+      transform: translateX(100%);
+      transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+      display: flex;
+      flex-direction: column;
+    }
+    .drawer.open { transform: translateX(0); }
+    .drawer-head {
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .drawer-body {
+      padding: 16px 18px;
+      overflow-y: auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .kv-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .kv-box {
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+    }
+    .kv-box label {
+      display: block;
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+      margin-bottom: 2px;
+    }
+    .kv-box div {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--ink);
+      word-break: break-word;
+    }
+    .json-pre {
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-secondary);
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin: 0;
+    }
+    .item-card-pre {
+      background: linear-gradient(180deg, rgba(212, 164, 89, 0.08), rgba(13, 16, 22, 0.96));
+      border: 1px solid rgba(212, 164, 89, 0.35);
+      border-radius: var(--radius-sm);
+      padding: 12px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #F0DFC1;
+      white-space: pre-wrap;
+      margin: 0;
+    }
+
+    /* Toast */
+    .toast-stack {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .toast {
+      pointer-events: auto;
+      background: #141923;
+      border: 1px solid var(--brass);
+      border-radius: var(--radius-sm);
+      padding: 10px 14px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+      font-size: 12.5px;
+      color: var(--ink);
+      max-width: 360px;
+      animation: toast-in 180ms ease-out;
+    }
+    @keyframes toast-in {
+      from { transform: translateY(10px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    @media (max-width: 1120px) {
+      .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .grid-2, .grid-equal { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 680px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .topbar-inner, .wrap { padding-left: 14px; padding-right: 14px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .live-dot, .flash-new, .toast { animation: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-sigil" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <circle cx="12" cy="12" r="9" />
+            <circle cx="12" cy="12" r="3" />
+            <path d="M12 3v4M12 17v4M3 12h4M17 12h4" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">EXILE-MCP OBSERVATORY</h1>
+          <div class="brand-sub" id="source-sub">Connecting to VPS telemetry stream…</div>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="live-pill" id="live-pill" title="Real-time SSE + SSH tail status">
+          <span class="live-dot"></span>
+          <span id="live-pill-text">CONNECTING</span>
+        </div>
+
+        <div class="segmented" role="group" aria-label="Time window">
+          <button type="button" data-window="24h">24h</button>
+          <button type="button" data-window="7d">7d</button>
+          <button type="button" data-window="30d" class="active">30d</button>
+          <button type="button" data-window="all">All</button>
+        </div>
+
+        <button class="btn" id="refresh-btn" type="button">Refresh now</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="alert-banner" id="error-banner" role="alert">
+      <span id="error-banner-text"></span>
+      <button class="btn" type="button" id="retry-btn">Retry sync</button>
+    </div>
+
+    <!-- KPI Strip -->
+    <section class="kpi-grid" aria-label="Key telemetry metrics">
+      <div class="kpi-card accent-brass">
+        <div class="kpi-label">Events <span id="kpi-window-tag">30d</span></div>
+        <div class="kpi-value" id="kpi-events">—</div>
+        <div class="kpi-meta" id="kpi-events-sub">Loading…</div>
+      </div>
+      <div class="kpi-card accent-verdigris">
+        <div class="kpi-label">Active Installs</div>
+        <div class="kpi-value" id="kpi-installs">—</div>
+        <div class="kpi-meta" id="kpi-installs-sub">Unique anonymous IDs</div>
+      </div>
+      <div class="kpi-card accent-cobalt">
+        <div class="kpi-label">Feedback Inbox</div>
+        <div class="kpi-value" id="kpi-feedback">—</div>
+        <div class="kpi-meta" id="kpi-feedback-sub">Bugs, features &amp; UX</div>
+      </div>
+      <div class="kpi-card accent-crimson">
+        <div class="kpi-label">Tool Error Rate</div>
+        <div class="kpi-value" id="kpi-errors">—</div>
+        <div class="kpi-meta" id="kpi-errors-sub">0 failures</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Latency (p50 / p95)</div>
+        <div class="kpi-value" id="kpi-latency">—</div>
+        <div class="kpi-meta" id="kpi-latency-sub">Across tool calls</div>
+      </div>
+    </section>
+
+    <!-- Tab Bar -->
+    <div class="tab-bar">
+      <nav class="tabs" role="tablist" aria-label="Dashboard sections">
+        <button class="tab-btn active" role="tab" data-tab="overview">Overview</button>
+        <button class="tab-btn" role="tab" data-tab="live">Live Feed <span class="badge-count" id="tab-badge-live">0</span></button>
+        <button class="tab-btn" role="tab" data-tab="feedback">Feedback <span class="badge-count brass" id="tab-badge-feedback">0</span></button>
+        <button class="tab-btn" role="tab" data-tab="pricing">Pricing &amp; Drift <span class="badge-count" id="tab-badge-pricing">0</span></button>
+        <button class="tab-btn" role="tab" data-tab="errors">Errors &amp; Slow <span class="badge-count hot" id="tab-badge-errors">0</span></button>
+      </nav>
+      <div class="sync-meta" id="sync-meta">Syncing…</div>
+    </div>
+
+    <!-- VIEW 1: OVERVIEW -->
+    <section class="view-section active" id="view-overview">
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title" id="chart-title">Event Volume</h2>
+            <span class="panel-sub" id="chart-sub">Daily breakdown</span>
+          </div>
+          <div class="panel-body">
+            <div class="chart-wrap" id="activity-chart-wrap">
+              <svg class="chart-svg" id="activity-chart" aria-label="Telemetry event volume chart"></svg>
+              <div class="chart-tooltip" id="chart-tooltip"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Version Adoption</h2>
+            <span class="panel-sub" id="version-sub">Events &amp; installs</span>
+          </div>
+          <div class="panel-body">
+            <div class="bar-list" id="version-bars"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Top MCP Tools</h2>
+            <span class="panel-sub" id="tools-sub">Calls, errors &amp; latency</span>
+          </div>
+          <div class="panel-body flush table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tool</th>
+                  <th class="num">Calls</th>
+                  <th class="num">Err %</th>
+                  <th class="num">p50</th>
+                  <th class="num">p95</th>
+                  <th class="num">Slow (&ge;500ms)</th>
+                </tr>
+              </thead>
+              <tbody id="tools-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Installs &amp; MCP Clients</h2>
+            <span class="panel-sub" id="installs-sub">Anonymous cohorts</span>
+          </div>
+          <div class="panel-body flush">
+            <div id="clients-block" style="padding: 12px 16px; border-bottom: 1px solid var(--border); display: none;">
+              <div class="panel-sub" style="margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.05em;">MCP Clients (v0.1.0-alpha.32+)</div>
+              <div class="bar-list" id="client-bars"></div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Install</th>
+                    <th>Version</th>
+                    <th class="num">Events</th>
+                    <th>Last Seen</th>
+                  </tr>
+                </thead>
+                <tbody id="installs-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">Latest Incoming Events</h2>
+          <button class="btn" type="button" id="jump-live-btn">Open full live feed &rarr;</button>
+        </div>
+        <div class="panel-body flush table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Kind</th>
+                <th>Tool / Summary</th>
+                <th>Version</th>
+                <th>Install</th>
+                <th class="num">Latency</th>
+              </tr>
+            </thead>
+            <tbody id="overview-recent-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: LIVE FEED -->
+    <section class="view-section" id="view-live">
+      <div class="panel">
+        <div class="filter-row">
+          <div class="segmented" id="feed-kind-filter">
+            <button type="button" data-kind="all" class="active">All</button>
+            <button type="button" data-kind="tool_outcome">Tools</button>
+            <button type="button" data-kind="user_feedback">Feedback</button>
+            <button type="button" data-kind="sale_report">Sales</button>
+          </div>
+          <input class="input input-search" id="feed-search" type="search" placeholder="Filter by tool, item base, error, install…" />
+          <button class="btn" id="pause-feed-btn" type="button">Pause live stream</button>
+          <span class="panel-sub" id="feed-count-label">0 events</span>
+        </div>
+        <div class="panel-body flush table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Kind</th>
+                <th>Tool / Title</th>
+                <th>Status / Detail</th>
+                <th>Version</th>
+                <th>Install</th>
+                <th class="num">Latency</th>
+              </tr>
+            </thead>
+            <tbody id="live-feed-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: FEEDBACK INBOX -->
+    <section class="view-section" id="view-feedback">
+      <div class="panel" style="margin-bottom: 16px;">
+        <div class="panel-head">
+          <h2 class="panel-title">User Feedback &amp; Feature Requests</h2>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <div class="segmented" id="feedback-kind-filter">
+              <button type="button" data-fkind="all" class="active">All</button>
+              <button type="button" data-fkind="bug">Bugs</button>
+              <button type="button" data-fkind="feature">Features</button>
+              <button type="button" data-fkind="accuracy">Accuracy</button>
+              <button type="button" data-fkind="ux">UX</button>
+            </div>
+          </div>
+        </div>
+        <div class="panel-body" id="feedback-container"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: PRICING & DRIFT -->
+    <section class="view-section" id="view-pricing">
+      <div class="grid-equal">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Live-vs-Heuristic Pricing Drift</h2>
+            <span class="panel-sub" id="drift-sub">Passive calibration (v0.1.0-alpha.32+)</span>
+          </div>
+          <div class="panel-body flush table-wrap" id="drift-wrap"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Sale Report Calibration</h2>
+            <span class="panel-sub" id="sales-sub">Reported real sales vs estimate</span>
+          </div>
+          <div class="panel-body flush table-wrap" id="sales-wrap"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">Heuristic Fallback Reasons &amp; Price Check Health</h2>
+          <span class="panel-sub" id="pricing-health-sub">Live comps vs fallback</span>
+        </div>
+        <div class="panel-body" id="fallback-reasons-body"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 5: ERRORS & SLOW CALLS -->
+    <section class="view-section" id="view-errors">
+      <div class="grid-equal">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Grouped Tool Errors</h2>
+            <span class="panel-sub" id="errors-sub">Ranked by frequency</span>
+          </div>
+          <div class="panel-body flush table-wrap" id="errors-table-wrap"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Slow Tool Calls (&ge; 500ms)</h2>
+            <span class="panel-sub" id="slow-sub">Worst latency first</span>
+          </div>
+          <div class="panel-body flush table-wrap" id="slow-table-wrap"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Slide-over Event Inspector Drawer -->
+  <div class="drawer-backdrop" id="drawer-backdrop"></div>
+  <aside class="drawer" id="inspector-drawer" aria-label="Event payload inspector">
+    <div class="drawer-head">
+      <div>
+        <div class="panel-title" id="drawer-title">Event Inspector</div>
+        <div class="panel-sub" id="drawer-sub"></div>
+      </div>
+      <div style="display: flex; gap: 8px;">
+        <button class="btn" id="drawer-copy-btn" type="button">Copy JSON</button>
+        <button class="btn" id="drawer-close-btn" type="button">Close</button>
+      </div>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </aside>
+
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      const state = {
+        window: "30d",
+        tab: "overview",
+        feedKind: "all",
+        feedSearch: "",
+        feedbackKind: "all",
+        paused: false,
+        snapshot: null,
+        feedEvents: [],
+        newKeys: new Set(),
+        inspected: null,
+        sse: null,
+        refreshDebounce: null,
+      };
+
+      const $ = (id) => document.getElementById(id);
+
+      function esc(str) {
+        return String(str ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function fmtBytes(bytes) {
+        if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+        return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
+      }
+
+      function fmtRelTime(iso) {
+        if (!iso) return "—";
+        const ms = Date.parse(iso);
+        if (!Number.isFinite(ms)) return "—";
+        const diffSec = Math.floor((Date.now() - ms) / 1000);
+        if (diffSec < 5) return "just now";
+        if (diffSec < 60) return `${diffSec}s ago`;
+        const diffMin = Math.floor(diffSec / 60);
+        if (diffMin < 60) return `${diffMin}m ago`;
+        const diffHr = Math.floor(diffMin / 60);
+        if (diffHr < 48) return `${diffHr}h ago`;
+        return `${Math.floor(diffHr / 24)}d ago`;
+      }
+
+      function fmtTimeShort(iso) {
+        if (!iso) return "—";
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return iso;
+        return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      }
+
+      function fmtMs(ms) {
+        if (ms === null || ms === undefined || !Number.isFinite(ms)) return "—";
+        if (ms >= 1000) return `${(ms / 1000).toFixed(2)}s`;
+        return `${Math.round(ms)}ms`;
+      }
+
+      function kindChip(ev) {
+        if (ev.kind === "user_feedback") {
+          const fk = ev.payload?.feedbackKind || "feedback";
+          const cls = fk === "bug" ? "chip-bug" : "chip-feedback";
+          return `<span class="chip ${cls}">feedback:${esc(fk)}</span>`;
+        }
+        if (ev.kind === "sale_report") return `<span class="chip chip-sale">sale_report</span>`;
+        return `<span class="chip chip-tool">tool_outcome</span>`;
+      }
+
+      function eventHeadline(ev) {
+        const p = ev.payload || {};
+        if (ev.kind === "user_feedback") return p.title || "(untitled feedback)";
+        if (ev.kind === "sale_report") return `${p.baseType || "Item"} — sold ${p.soldPriceRaw || `${p.soldPriceEx ?? "?"} ex`}`;
+        return p.tool || "unknown_tool";
+      }
+
+      function eventDetail(ev) {
+        const p = ev.payload || {};
+        if (ev.kind === "user_feedback") {
+          return p.toolName ? `tool: ${p.toolName}` : (p.description || "").slice(0, 72);
+        }
+        if (ev.kind === "sale_report") {
+          return `est ${p.estimatedMinEx ?? "?"}-${p.estimatedMaxEx ?? "?"} ex · ilvl ${p.ilvl ?? "?"}`;
+        }
+        if (p.ok === false) {
+          return `<span class="chip chip-err">${esc(p.summary?.error || "error")}</span>`;
+        }
+        const sum = p.summary || {};
+        if (sum.pricingMethod) {
+          return `${esc(sum.pricingMethod)}${sum.baseType ? ` · ${esc(sum.baseType)}` : ""}${sum.calibrationRatio ? ` · ${sum.calibrationRatio}x` : ""}`;
+        }
+        const args = p.args || {};
+        if (args.base || args.base_type) return `${esc(args.base || args.base_type)}${args.ilvl ? ` (ilvl ${args.ilvl})` : ""}`;
+        if (args.domain) return `domain: ${esc(args.domain)}`;
+        if (args.topic || args.query) return esc(String(args.topic || args.query).slice(0, 56));
+        return `<span class="chip chip-ok">ok</span>`;
+      }
+
+      function showToast(title, body) {
+        const stack = $("toast-stack");
+        const el = document.createElement("div");
+        el.className = "toast";
+        el.innerHTML = `<div style="font-weight:600; color:var(--brass); margin-bottom:2px;">${esc(title)}</div><div class="mono" style="font-size:11.5px; color:var(--ink-secondary);">${esc(body)}</div>`;
+        stack.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = "0";
+          el.style.transition = "opacity 220ms";
+          setTimeout(() => el.remove(), 240);
+        }, 5200);
+      }
+
+      function renderStatus(st) {
+        if (!st) return;
+        const pill = $("live-pill");
+        const txt = $("live-pill-text");
+        pill.className = `live-pill state-${st.connectionState || "connecting"}`;
+        if (st.connectionState === "live") {
+          txt.textContent = st.sourceMode === "local-dir" ? "LIVE · LOCAL WATCH" : `LIVE · SSE + SSH TAIL`;
+        } else if (st.connectionState === "polling") {
+          txt.textContent = "POLLING VPS";
+        } else if (st.connectionState === "degraded" || st.connectionState === "error") {
+          txt.textContent = "SYNC DEGRADED";
+        } else {
+          txt.textContent = "CONNECTING";
+        }
+
+        $("source-sub").textContent = `${st.target} · collector:${st.vpsServiceState} · ${st.fileCount} files (${fmtBytes(st.totalBytes)})`;
+        $("sync-meta").textContent = st.lastSyncAt
+          ? `Last sync ${fmtRelTime(st.lastSyncAt)} · Last event ${fmtRelTime(st.lastEventAt)}`
+          : "Waiting for initial sync…";
+
+        const banner = $("error-banner");
+        if (st.lastError) {
+          $("error-banner-text").textContent = `VPS sync issue: ${st.lastError}`;
+          banner.classList.add("visible");
+        } else {
+          banner.classList.remove("visible");
+        }
+      }
+
+      function renderActivityChart(snap) {
+        const svg = $("activity-chart");
+        const tooltip = $("chart-tooltip");
+        const isHourly = snap.window === "24h" || snap.window === "1h";
+        const series = isHourly
+          ? (snap.timelineHourly || []).map((d) => ({ label: d.hour.slice(11), fullLabel: d.hour, total: d.total, errors: d.errors }))
+          : (snap.timelineDaily || []).map((d) => ({ label: d.date.slice(5), fullLabel: d.date, total: d.total, errors: d.errors }));
+
+        $("chart-title").textContent = isHourly ? "Hourly Event Volume" : "Daily Event Volume";
+        $("chart-sub").textContent = `${series.length} bucket${series.length === 1 ? "" : "s"} · hover bars for breakdown`;
+
+        if (!series.length) {
+          svg.innerHTML = `<text x="50%" y="50%" text-anchor="middle" fill="#7C8496" font-family="JetBrains Mono" font-size="12">No events in this time window</text>`;
+          return;
+        }
+
+        const W = 760;
+        const H = 220;
+        const pad = { top: 18, right: 16, bottom: 30, left: 40 };
+        const innerW = W - pad.left - pad.right;
+        const innerH = H - pad.top - pad.bottom;
+        const maxVal = Math.max(1, ...series.map((s) => s.total));
+        const stepX = innerW / series.length;
+        const barW = Math.min(44, Math.max(8, stepX * 0.56));
+
+        const gridLines = [0, 0.25, 0.5, 0.75, 1].map((frac) => {
+          const y = pad.top + innerH - frac * innerH;
+          const val = Math.round(maxVal * frac);
+          return `
+            <line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="#232A37" stroke-dasharray="3 4" />
+            <text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" fill="#7C8496" font-family="JetBrains Mono" font-size="10">${val}</text>
+          `;
+        }).join("");
+
+        const bars = series.map((s, idx) => {
+          const cx = pad.left + idx * stepX + stepX / 2;
+          const x = cx - barW / 2;
+          const h = Math.max(2, (s.total / maxVal) * innerH);
+          const y = pad.top + innerH - h;
+          const errH = s.errors > 0 ? Math.max(3, (s.errors / maxVal) * innerH) : 0;
+          const errY = pad.top + innerH - errH;
+          const showLabel = series.length <= 12 || idx % Math.ceil(series.length / 10) === 0 || idx === series.length - 1;
+          return `
+            <g class="chart-bar-g" data-idx="${idx}" style="cursor:pointer;">
+              <rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="3" fill="url(#brassGrad)" opacity="0.92" />
+              ${errH > 0 ? `<rect x="${x}" y="${errY}" width="${barW}" height="${errH}" rx="2" fill="#E05A5A" />` : ""}
+              ${showLabel ? `<text x="${cx}" y="${H - 10}" text-anchor="middle" fill="#8E95A4" font-family="JetBrains Mono" font-size="10">${esc(s.label)}</text>` : ""}
+              <rect x="${pad.left + idx * stepX}" y="${pad.top}" width="${stepX}" height="${innerH}" fill="transparent" />
+            </g>
+          `;
+        }).join("");
+
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        svg.innerHTML = `
+          <defs>
+            <linearGradient id="brassGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#E4BC76" />
+              <stop offset="100%" stop-color="#9A7132" />
+            </linearGradient>
+          </defs>
+          ${gridLines}
+          ${bars}
+        `;
+
+        const wrap = $("activity-chart-wrap");
+        svg.querySelectorAll(".chart-bar-g").forEach((g) => {
+          g.addEventListener("mousemove", (ev) => {
+            const idx = Number(g.getAttribute("data-idx"));
+            const d = series[idx];
+            if (!d) return;
+            const rect = wrap.getBoundingClientRect();
+            tooltip.innerHTML = `<div style="color:var(--brass); font-weight:600;">${esc(d.fullLabel)}</div><div>${d.total} event${d.total === 1 ? "" : "s"}${d.errors ? ` · <span style="color:var(--crimson)">${d.errors} err</span>` : ""}</div>`;
+            tooltip.style.opacity = "1";
+            tooltip.style.left = `${Math.min(rect.width - 170, Math.max(8, ev.clientX - rect.left + 12))}px`;
+            tooltip.style.top = `${Math.max(8, ev.clientY - rect.top - 48)}px`;
+          });
+          g.addEventListener("mouseleave", () => {
+            tooltip.style.opacity = "0";
+          });
+        });
+      }
+
+      function renderOverview(snap) {
+        renderActivityChart(snap);
+
+        // Version bars
+        const vMax = Math.max(1, ...(snap.versions || []).map((v) => v.events));
+        $("version-bars").innerHTML = (snap.versions || []).length
+          ? snap.versions.slice(0, 8).map((v) => `
+              <div class="bar-item">
+                <div class="bar-row">
+                  <span class="text-ink">v${esc(v.version)}</span>
+                  <span class="text-muted">${v.events} ev · ${v.installs} install${v.installs === 1 ? "" : "s"}</span>
+                </div>
+                <div class="bar-track"><div class="bar-fill" style="width:${Math.max(3, Math.round((v.events / vMax) * 100))}%"></div></div>
+              </div>
+            `).join("")
+          : `<div class="text-muted mono">No version data yet.</div>`;
+
+        // Tools table
+        $("tools-tbody").innerHTML = (snap.tools || []).length
+          ? snap.tools.slice(0, 14).map((t) => `
+              <tr class="clickable" data-filter-tool="${esc(t.tool)}">
+                <td class="mono text-ink">${esc(t.tool)}</td>
+                <td class="num text-ink">${t.count}</td>
+                <td class="num ${t.errors > 0 ? "text-err" : "text-muted"}">${t.errorRatePct}%</td>
+                <td class="num">${fmtMs(t.p50Ms)}</td>
+                <td class="num ${t.p95Ms >= 500 ? "text-brass" : ""}">${fmtMs(t.p95Ms)}</td>
+                <td class="num ${t.slowCount > 0 ? "text-brass" : "text-muted"}">${t.slowCount}</td>
+              </tr>
+            `).join("")
+          : `<tr><td colspan="6" class="text-muted mono">No tool outcomes in this window.</td></tr>`;
+
+        // Clients block
+        const clients = snap.clients || [];
+        const cBlock = $("clients-block");
+        if (clients.length > 0) {
+          cBlock.style.display = "block";
+          const cMax = Math.max(1, ...clients.map((c) => c.count));
+          $("client-bars").innerHTML = clients.slice(0, 6).map((c) => `
+            <div class="bar-item">
+              <div class="bar-row">
+                <span class="text-ink">${esc(c.name)}</span>
+                <span class="text-muted">${c.count} calls</span>
+              </div>
+              <div class="bar-track"><div class="bar-fill cobalt" style="width:${Math.max(4, Math.round((c.count / cMax) * 100))}%"></div></div>
+            </div>
+          `).join("");
+        } else {
+          cBlock.style.display = "none";
+        }
+
+        // Installs table
+        $("installs-tbody").innerHTML = (snap.installs || []).length
+          ? snap.installs.slice(0, 12).map((i) => `
+              <tr>
+                <td class="mono text-ink">${esc(i.shortId)}${i.clientName ? ` <span class="chip chip-tool">${esc(i.clientName)}</span>` : ""}</td>
+                <td class="mono text-brass">v${esc(i.latestVersion)}</td>
+                <td class="num">${i.events}</td>
+                <td class="mono text-muted" title="${esc(i.latestAt || "")}">${fmtRelTime(i.latestAt)}</td>
+              </tr>
+            `).join("")
+          : `<tr><td colspan="4" class="text-muted mono">No installs recorded yet.</td></tr>`;
+
+        // Recent events mini-table
+        const recent = (snap.recentEvents || []).slice(0, 14);
+        $("overview-recent-tbody").innerHTML = recent.length
+          ? recent.map((ev) => `
+              <tr class="clickable ${state.newKeys.has(ev.key) ? "flash-new" : ""}" data-ev-key="${esc(ev.key)}">
+                <td class="mono text-muted" title="${esc(ev.receivedAt || "")}">${fmtRelTime(ev.receivedAt)}</td>
+                <td>${kindChip(ev)}</td>
+                <td class="mono text-ink">${esc(eventHeadline(ev))}</td>
+                <td class="mono text-muted">v${esc(ev.version)}</td>
+                <td class="mono text-muted">${esc(ev.installShort)}</td>
+                <td class="num">${fmtMs(ev.payload?.latencyMs)}</td>
+              </tr>
+            `).join("")
+          : `<tr><td colspan="6" class="text-muted mono">Waiting for telemetry events…</td></tr>`;
+      }
+
+      function renderLiveFeed() {
+        const list = state.feedEvents.filter((ev) => {
+          if (state.feedKind !== "all" && ev.kind !== state.feedKind) return false;
+          if (state.feedSearch) {
+            const hay = `${ev.kind} ${ev.version} ${ev.installShort} ${JSON.stringify(ev.payload)}`.toLowerCase();
+            if (!hay.includes(state.feedSearch)) return false;
+          }
+          return true;
+        });
+
+        $("feed-count-label").textContent = `${list.length} shown`;
+        $("live-feed-tbody").innerHTML = list.length
+          ? list.slice(0, 250).map((ev) => `
+              <tr class="clickable ${state.newKeys.has(ev.key) ? "flash-new" : ""}" data-ev-key="${esc(ev.key)}">
+                <td class="mono text-muted" title="${esc(ev.receivedAt || "")}">${fmtTimeShort(ev.receivedAt)}</td>
+                <td>${kindChip(ev)}</td>
+                <td class="mono text-ink">${esc(eventHeadline(ev))}</td>
+                <td>${eventDetail(ev)}</td>
+                <td class="mono text-muted">v${esc(ev.version)}</td>
+                <td class="mono text-muted">${esc(ev.installShort)}</td>
+                <td class="num">${fmtMs(ev.payload?.latencyMs)}</td>
+              </tr>
+            `).join("")
+          : `<tr><td colspan="7"><div class="empty-state"><h3>No matching events</h3><p>Clear your filter or widen the time window to view older telemetry.</p></div></td></tr>`;
+      }
+
+      function renderFeedback(snap) {
+        const all = snap.feedback || [];
+        const items = state.feedbackKind === "all" ? all : all.filter((f) => f.feedbackKind === state.feedbackKind);
+        const container = $("feedback-container");
+
+        if (!items.length) {
+          container.innerHTML = `
+            <div class="empty-state">
+              <h3>${all.length ? "No feedback in this category" : "Feedback inbox is clear"}</h3>
+              <p>
+                ${all.length
+                  ? "Switch the category filter above to inspect other incoming reports."
+                  : "When users ask their AI agent to report a bug or request a feature via poe2_submit_feedback, it streams in here in real time from pd-vps01."}
+              </p>
+              <div class="empty-code">poe2_submit_feedback · POST https://exilemcp.duckdns.org/v1/events</div>
+            </div>
+          `;
+          return;
+        }
+
+        container.innerHTML = `<div class="feedback-grid">${items.map((f, i) => `
+          <article class="feedback-card">
+            <div class="feedback-head">
+              <h3 class="feedback-title">${esc(f.title)}</h3>
+              <span class="chip ${f.feedbackKind === "bug" ? "chip-bug" : "chip-feedback"}">${esc(f.feedbackKind)}</span>
+            </div>
+            <p class="feedback-desc">${esc(f.description || "No description provided.")}</p>
+            ${f.reproSummary ? `<div class="feedback-repro">${esc(f.reproSummary)}</div>` : ""}
+            <div class="feedback-foot">
+              <span>${f.toolName ? `tool: ${esc(f.toolName)} · ` : ""}v${esc(f.version)} · ${esc(f.installShort)} · ${fmtRelTime(f.receivedAt)}</span>
+              <button class="btn btn-brass" type="button" data-copy-issue="${i}">Copy GitHub Issue</button>
+            </div>
+          </article>
+        `).join("")}</div>`;
+
+        container.querySelectorAll("[data-copy-issue]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const f = items[Number(btn.getAttribute("data-copy-issue"))];
+            if (!f) return;
+            const md = [
+              `## [${f.feedbackKind}] ${f.title}`,
+              ``,
+              f.description || "",
+              f.reproSummary ? `\n### Repro / Context\n\`\`\`\n${f.reproSummary}\n\`\`\`` : "",
+              ``,
+              `- **Tool**: ${f.toolName || "n/a"}`,
+              `- **exile-mcp version**: v${f.version} (patch ${f.patch || "1.0"})`,
+              `- **Reported**: ${f.receivedAt || "unknown"}`,
+            ].join("\n");
+            try {
+              await navigator.clipboard.writeText(md);
+              btn.textContent = "Copied!";
+              setTimeout(() => { btn.textContent = "Copy GitHub Issue"; }, 1800);
+            } catch {}
+          });
+        });
+      }
+
+      function renderPricing(snap) {
+        const k = snap.kpis;
+        $("pricing-health-sub").textContent = `${k.priceCheckCount} price checks · ${k.liveCompsCount} live comps · ${k.heuristicFallbackCount} fallbacks (${k.heuristicFallbackPct}%)`;
+
+        // Calibration drift table
+        const drift = snap.calibrationDrift || [];
+        $("drift-wrap").innerHTML = drift.length
+          ? `<table>
+              <thead>
+                <tr><th>Base</th><th class="num">ilvl</th><th class="num">Live Mid</th><th class="num">Heur Mid</th><th class="num">Ratio</th><th>When</th></tr>
+              </thead>
+              <tbody>
+                ${drift.map((d) => `
+                  <tr>
+                    <td class="mono text-ink">${esc(d.baseType)}</td>
+                    <td class="num">${d.ilvl ?? "—"}</td>
+                    <td class="num text-ok">${d.liveMidDiv ?? "—"} div</td>
+                    <td class="num text-muted">${d.heuristicMidDiv ?? "—"} div</td>
+                    <td class="num ${d.calibrationRatio >= 2 || d.calibrationRatio <= 0.5 ? "text-err" : "text-brass"}">${d.calibrationRatio}x</td>
+                    <td class="mono text-muted">${fmtRelTime(d.receivedAt)}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>`
+          : `<div class="empty-state"><h3>No passive drift recorded yet</h3><p>Builds running v0.1.0-alpha.32+ automatically emit anonymous live-vs-heuristic ratios whenever Trade2 comps diverge from the offline heuristic.</p></div>`;
+
+        // Sale reports table
+        const sales = snap.saleReports || [];
+        $("sales-wrap").innerHTML = sales.length
+          ? `<table>
+              <thead>
+                <tr><th>Base</th><th class="num">Sold</th><th class="num">Est Range</th><th class="num">Rel Err</th><th>When</th></tr>
+              </thead>
+              <tbody>
+                ${sales.map((s, idx) => `
+                  <tr class="clickable" data-sale-idx="${idx}">
+                    <td class="mono text-ink">${esc(s.baseType)} <span class="text-muted">(${esc(s.itemClass)})</span></td>
+                    <td class="num text-brass">${esc(s.soldPriceRaw || `${s.soldPriceEx} ex`)}</td>
+                    <td class="num text-muted">${s.estimatedMinEx ?? "?"}-${s.estimatedMaxEx ?? "?"} ex</td>
+                    <td class="num ${s.relError !== null && s.relError >= 1 ? "text-err" : "text-ok"}">${s.relError !== null ? `${s.relError}x` : "—"}</td>
+                    <td class="mono text-muted">${fmtRelTime(s.receivedAt)}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>`
+          : `<div class="empty-state"><h3>No sale reports in this window</h3><p>Reported sales via poe2_report_outcome or exile-mcp report-sale appear here.</p></div>`;
+
+        $("sales-wrap").querySelectorAll("[data-sale-idx]").forEach((tr) => {
+          tr.addEventListener("click", () => {
+            const s = sales[Number(tr.getAttribute("data-sale-idx"))];
+            if (s) openInspector({ kind: "sale_report", receivedAt: s.receivedAt, version: s.version, installShort: s.installShort, payload: s.payload });
+          });
+        });
+
+        // Fallback reasons
+        const reasons = snap.fallbackReasons || [];
+        $("fallback-reasons-body").innerHTML = reasons.length
+          ? `<div class="bar-list">${reasons.map((r) => `
+              <div class="bar-item">
+                <div class="bar-row"><span class="text-ink">${esc(r.reason)}</span><span class="text-muted">${r.count}x</span></div>
+                <div class="bar-track"><div class="bar-fill" style="width:${Math.max(6, Math.round((r.count / Math.max(1, k.heuristicFallbackCount)) * 100))}%"></div></div>
+              </div>
+            `).join("")}</div>`
+          : `<div class="mono text-muted">Zero heuristic fallback reasons logged in this window (${k.priceCheckCount} total price checks, ${k.rateLimitCount} rate limits).</div>`;
+      }
+
+      function renderErrors(snap) {
+        const errs = snap.errors || [];
+        $("errors-table-wrap").innerHTML = errs.length
+          ? `<table>
+              <thead>
+                <tr><th>Tool</th><th>Error Signature</th><th class="num">Count</th><th>Version</th><th>Last Seen</th></tr>
+              </thead>
+              <tbody>
+                ${errs.map((e) => `
+                  <tr>
+                    <td class="mono text-ink">${esc(e.tool)}</td>
+                    <td class="mono text-err">${esc(e.error)}</td>
+                    <td class="num text-ink">${e.count}</td>
+                    <td class="mono text-muted">v${esc(e.version || "?")}</td>
+                    <td class="mono text-muted">${fmtRelTime(e.latestAt)}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>`
+          : `<div class="empty-state"><h3>Zero tool errors</h3><p>All recorded tool calls in this window succeeded cleanly.</p></div>`;
+
+        const slow = snap.slowCalls || [];
+        $("slow-table-wrap").innerHTML = slow.length
+          ? `<table>
+              <thead>
+                <tr><th>Tool</th><th class="num">Latency</th><th>Version</th><th>Install</th><th>When</th></tr>
+              </thead>
+              <tbody>
+                ${slow.map((c) => `
+                  <tr>
+                    <td class="mono text-ink">${esc(c.tool)}</td>
+                    <td class="num ${c.latencyMs >= 2000 ? "text-err" : "text-brass"}">${fmtMs(c.latencyMs)}</td>
+                    <td class="mono text-muted">v${esc(c.version || "?")}</td>
+                    <td class="mono text-muted">${esc(c.installShort || "—")}</td>
+                    <td class="mono text-muted">${fmtRelTime(c.receivedAt)}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>`
+          : `<div class="empty-state"><h3>No slow calls (&ge;500ms)</h3><p>Every recorded tool completed under 500ms in this window.</p></div>`;
+      }
+
+      function renderAll() {
+        const snap = state.snapshot;
+        if (!snap) return;
+        const k = snap.kpis;
+
+        $("kpi-window-tag").textContent = snap.window;
+        $("kpi-events").textContent = k.totalEvents.toLocaleString();
+        $("kpi-events-sub").textContent = `${k.allTimeEvents.toLocaleString()} all-time · ${k.toolOutcomes} tools · ${k.saleReportCount} sales`;
+        $("kpi-installs").textContent = k.uniqueInstalls.toLocaleString();
+        $("kpi-installs-sub").textContent = `${(snap.versions || []).length} version${(snap.versions || []).length === 1 ? "" : "s"} observed`;
+        $("kpi-feedback").textContent = k.feedbackCount.toLocaleString();
+        $("kpi-feedback-sub").textContent = k.feedbackCount > 0 ? "Needs review in Inbox" : "Zero open reports";
+        $("kpi-errors").textContent = `${k.errorRatePct}%`;
+        $("kpi-errors-sub").textContent = `${k.errorCount} error${k.errorCount === 1 ? "" : "s"} · ${k.rateLimitCount} 429s`;
+        $("kpi-latency").textContent = `${fmtMs(k.p50LatencyMs)} / ${fmtMs(k.p95LatencyMs)}`;
+        $("kpi-latency-sub").textContent = `${(snap.slowCalls || []).length} calls >= 500ms`;
+
+        $("tab-badge-live").textContent = k.totalEvents;
+        $("tab-badge-feedback").textContent = k.feedbackCount;
+        $("tab-badge-pricing").textContent = k.saleReportCount + k.calibrationDriftCount;
+        $("tab-badge-errors").textContent = k.errorCount;
+
+        renderStatus(snap.status);
+        renderOverview(snap);
+        renderLiveFeed();
+        renderFeedback(snap);
+        renderPricing(snap);
+        renderErrors(snap);
+      }
+
+      function openInspector(ev) {
+        state.inspected = ev;
+        $("drawer-title").textContent = eventHeadline(ev);
+        $("drawer-sub").textContent = `${ev.kind} · ${fmtTimeShort(ev.receivedAt)} · v${ev.version || "?"}`;
+
+        const itemText = ev.payload?.args?.item_text || ev.payload?.itemText || null;
+        $("drawer-body").innerHTML = `
+          <div class="kv-grid">
+            <div class="kv-box"><label>Kind</label><div>${esc(ev.kind)}</div></div>
+            <div class="kv-box"><label>Timestamp (UTC)</label><div>${esc(ev.receivedAt || "—")}</div></div>
+            <div class="kv-box"><label>Install</label><div>${esc(ev.installShort || "—")}</div></div>
+            <div class="kv-box"><label>Version / Patch</label><div>v${esc(ev.version || "?")} (${esc(ev.patch || "1.0")})</div></div>
+          </div>
+          ${itemText ? `<div><div class="panel-sub" style="margin-bottom:6px;">ITEM SNAPSHOT</div><pre class="item-card-pre">${esc(itemText)}</pre></div>` : ""}
+          <div>
+            <div class="panel-sub" style="margin-bottom:6px;">RAW TELEMETRY PAYLOAD</div>
+            <pre class="json-pre">${esc(JSON.stringify(ev.payload, null, 2))}</pre>
+          </div>
+        `;
+        $("drawer-backdrop").classList.add("open");
+        $("inspector-drawer").classList.add("open");
+      }
+
+      function closeInspector() {
+        $("drawer-backdrop").classList.remove("open");
+        $("inspector-drawer").classList.remove("open");
+      }
+
+      async function fetchSnapshot(forceRefresh = false) {
+        const btn = $("refresh-btn");
+        if (forceRefresh) {
+          btn.disabled = true;
+          btn.textContent = "Syncing VPS…";
+        }
+        try {
+          const endpoint = forceRefresh
+            ? `/api/refresh?window=${encodeURIComponent(state.window)}`
+            : `/api/snapshot?window=${encodeURIComponent(state.window)}`;
+          const res = await fetch(endpoint, { method: forceRefresh ? "POST" : "GET" });
+          const data = await res.json();
+          state.snapshot = data;
+          if (!state.paused) {
+            state.feedEvents = data.recentEvents || [];
+          }
+          renderAll();
+        } catch (err) {
+          $("error-banner-text").textContent = `Could not reach local dashboard server: ${err.message || err}`;
+          $("error-banner").classList.add("visible");
+        } finally {
+          if (forceRefresh) {
+            btn.disabled = false;
+            btn.textContent = "Refresh now";
+          }
+        }
+      }
+
+      function connectSse() {
+        if (state.sse) state.sse.close();
+        const es = new EventSource("/api/stream");
+        state.sse = es;
+
+        es.addEventListener("status", (ev) => {
+          try {
+            const st = JSON.parse(ev.data);
+            if (state.snapshot) state.snapshot.status = st;
+            renderStatus(st);
+          } catch {}
+        });
+
+        es.addEventListener("new_event", (ev) => {
+          try {
+            const item = JSON.parse(ev.data);
+            state.newKeys.add(item.key);
+            setTimeout(() => state.newKeys.delete(item.key), 3000);
+            if (!state.paused) {
+              state.feedEvents.unshift(item);
+              if (state.feedEvents.length > 500) state.feedEvents.length = 500;
+              renderLiveFeed();
+            }
+            if (item.kind === "user_feedback") {
+              showToast(`New Feedback (${item.payload?.feedbackKind || "report"})`, item.payload?.title || "Open Feedback tab to review");
+            } else if (item.payload?.ok === false) {
+              showToast(`Tool Error: ${item.payload?.tool || "unknown"}`, item.payload?.summary?.error || "Check Errors tab");
+            } else {
+              showToast(`Live Event: ${eventHeadline(item)}`, `v${item.version} · ${item.installShort}`);
+            }
+          } catch {}
+        });
+
+        es.addEventListener("snapshot_hint", () => {
+          clearTimeout(state.refreshDebounce);
+          state.refreshDebounce = setTimeout(() => fetchSnapshot(false), 400);
+        });
+
+        es.onerror = () => {
+          renderStatus({ ...(state.snapshot?.status || {}), connectionState: "degraded", lastError: "Reconnecting to local SSE stream…" });
+        };
+      }
+
+      // Wire controls
+      document.querySelectorAll("[data-window]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("[data-window]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          state.window = btn.getAttribute("data-window");
+          fetchSnapshot(false);
+        });
+      });
+
+      function switchTab(tab) {
+        state.tab = tab;
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-tab") === tab));
+        document.querySelectorAll(".view-section").forEach((s) => s.classList.toggle("active", s.id === `view-${tab}`));
+      }
+
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => switchTab(btn.getAttribute("data-tab")));
+      });
+
+      $("jump-live-btn").addEventListener("click", () => switchTab("live"));
+      $("refresh-btn").addEventListener("click", () => fetchSnapshot(true));
+      $("retry-btn").addEventListener("click", () => fetchSnapshot(true));
+
+      document.querySelectorAll("#feed-kind-filter button").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#feed-kind-filter button").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          state.feedKind = btn.getAttribute("data-kind");
+          renderLiveFeed();
+        });
+      });
+
+      document.querySelectorAll("#feedback-kind-filter button").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#feedback-kind-filter button").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          state.feedbackKind = btn.getAttribute("data-fkind");
+          if (state.snapshot) renderFeedback(state.snapshot);
+        });
+      });
+
+      $("feed-search").addEventListener("input", (e) => {
+        state.feedSearch = e.target.value.trim().toLowerCase();
+        renderLiveFeed();
+      });
+
+      $("pause-feed-btn").addEventListener("click", () => {
+        state.paused = !state.paused;
+        $("pause-feed-btn").textContent = state.paused ? "Resume live stream" : "Pause live stream";
+        $("pause-feed-btn").classList.toggle("btn-brass", state.paused);
+        if (!state.paused && state.snapshot) {
+          state.feedEvents = state.snapshot.recentEvents || [];
+          renderLiveFeed();
+        }
+      });
+
+      // Click event row -> open inspector; click tool row -> filter live feed by tool
+      document.addEventListener("click", (e) => {
+        const toolRow = e.target.closest("tr[data-filter-tool]");
+        if (toolRow) {
+          const tool = toolRow.getAttribute("data-filter-tool");
+          state.feedKind = "tool_outcome";
+          state.feedSearch = tool.toLowerCase();
+          $("feed-search").value = tool;
+          document.querySelectorAll("#feed-kind-filter button").forEach((b) => b.classList.toggle("active", b.getAttribute("data-kind") === "tool_outcome"));
+          switchTab("live");
+          renderLiveFeed();
+          return;
+        }
+        const evRow = e.target.closest("tr[data-ev-key]");
+        if (evRow) {
+          const key = evRow.getAttribute("data-ev-key");
+          const found = state.feedEvents.find((x) => x.key === key) || (state.snapshot?.recentEvents || []).find((x) => x.key === key);
+          if (found) openInspector(found);
+        }
+      });
+
+      $("drawer-backdrop").addEventListener("click", closeInspector);
+      $("drawer-close-btn").addEventListener("click", closeInspector);
+      $("drawer-copy-btn").addEventListener("click", async () => {
+        if (!state.inspected) return;
+        try {
+          await navigator.clipboard.writeText(JSON.stringify(state.inspected, null, 2));
+          $("drawer-copy-btn").textContent = "Copied!";
+          setTimeout(() => { $("drawer-copy-btn").textContent = "Copy JSON"; }, 1600);
+        } catch {}
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeInspector();
+      });
+
+      // Boot
+      fetchSnapshot(false);
+      connectSse();
+      // Keep relative timestamps fresh
+      setInterval(() => {
+        if (state.snapshot) renderStatus(state.snapshot.status);
+      }, 15_000);
+    })();
+  </script>
+</body>
+</html>

@@ -96,7 +96,7 @@ import {
   type UpdateCheckResult,
 } from "./upgrade.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.32"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.1.0-alpha.33"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";

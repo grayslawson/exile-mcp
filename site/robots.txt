@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://grayslawson.github.io/exile-mcp/sitemap.xml
