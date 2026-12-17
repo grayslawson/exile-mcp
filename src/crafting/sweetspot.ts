@@ -66,15 +66,18 @@ export function computeIlvlSweetspot(input: {
   const at82 = curve.find((c) => c.ilvl === 82) ?? curve.at(-1)!;
   const dilutionRatio = at82.hitProbability > 0 ? Math.round((best.hitProbability / at82.hitProbability) * 100) / 100 : 1;
 
+  const hasAnyHit = best.hitProbability > 0;
   return {
     base: input.pool.itemClass,
     targets: input.targets,
     lever,
-    bestIlvl: best.ilvl,
+    bestIlvl: hasAnyHit ? best.ilvl : null,
     bestHitProbability: best.hitProbability,
     ilvl82HitProbability: at82.hitProbability,
-    dilutionRatio,
+    dilutionRatio: hasAnyHit ? dilutionRatio : null as unknown as number,
     curve,
-    provenance: "exile-mcp ilvl sweetspot sweep (community-estimate mod weights)",
+    provenance: hasAnyHit
+      ? "exile-mcp ilvl sweetspot sweep (community-estimate mod weights)"
+      : "exile-mcp ilvl sweetspot sweep — NO matching tiers for all targets at any ilvl in this range (check base defence class e.g. Helmets (DEX) / (INT) / (STR), or exact mod wording)",
   };
 }
