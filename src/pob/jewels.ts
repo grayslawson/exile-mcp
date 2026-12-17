@@ -672,7 +672,7 @@ export async function recommendJewels(
   if (params.live_prices) {
     try {
       const [scout, scoutCurrency] = await Promise.all([
-        fetchPoe2ScoutPrices({ ...opts, category: "jewels", league }),
+        fetchPoe2ScoutPrices({ ...opts, category: "jewel", league }),
         !params.ex_per_div
           ? fetchPoe2ScoutPrices({ ...opts, category: "currency", league }).catch(() => null)
           : Promise.resolve(null),

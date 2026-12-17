@@ -68,7 +68,15 @@ export const DEFAULT_POE2_SPIRIT_SKILLS: readonly SpiritSkillOption[] = [
     notes: "1.0.0: Swarms have no duration and attack 40% faster; summons 3–5 Swarms at gem levels 4–20",
   },
   { name: "Cast on Minion Death", cost: 60, dpsValue: 30, ehpValue: 4, category: "meta", archetypes: ["minion"] },
-  { name: "Grim Feast", cost: 30, dpsValue: 0, ehpValue: 32, category: "aura", archetypes: ["minion", "caster", "es", "balanced"] },
+  {
+    name: "Grim Feast",
+    cost: 30,
+    dpsValue: 18,
+    ehpValue: 10,
+    category: "minion",
+    archetypes: ["minion"],
+    notes: "Reworked in 0.3.0+: collects remnants from dead Reviving Minions to re-summon minions (no longer grants Energy Shield)",
+  },
   { name: "Ghost Dance", cost: 30, dpsValue: 0, ehpValue: 26, category: "aura", archetypes: ["attack", "bleed", "es", "balanced"] },
   {
     name: "Wind Dancer",

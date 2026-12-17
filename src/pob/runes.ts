@@ -600,11 +600,24 @@ export async function compareRunes(
     }
   } else if (params.execute !== false) {
     try {
-      const [scoutRunes, scoutCurrency] = await Promise.all([
+      const [scoutRunes, scoutIdols, scoutUltimatum, scoutIncursion, scoutAbyss, scoutRitual, scoutCurrency] = await Promise.all([
         fetchPoe2ScoutPrices({ league, category: "runes", fetchImpl: opts.fetchImpl, userAgent: opts.userAgent }).catch(() => null),
+        fetchPoe2ScoutPrices({ league, category: "idol", fetchImpl: opts.fetchImpl, userAgent: opts.userAgent }).catch(() => null),
+        fetchPoe2ScoutPrices({ league, category: "ultimatum", fetchImpl: opts.fetchImpl, userAgent: opts.userAgent }).catch(() => null),
+        fetchPoe2ScoutPrices({ league, category: "incursion", fetchImpl: opts.fetchImpl, userAgent: opts.userAgent }).catch(() => null),
+        fetchPoe2ScoutPrices({ league, category: "abyss", fetchImpl: opts.fetchImpl, userAgent: opts.userAgent }).catch(() => null),
+        fetchPoe2ScoutPrices({ league, category: "ritual", fetchImpl: opts.fetchImpl, userAgent: opts.userAgent }).catch(() => null),
         fetchPoe2ScoutPrices({ league, category: "currency", fetchImpl: opts.fetchImpl, userAgent: opts.userAgent }).catch(() => null),
       ]);
-      const rows = [...(scoutRunes?.items ?? []), ...(scoutCurrency?.items ?? [])];
+      const rows = [
+        ...(scoutRunes?.items ?? []),
+        ...(scoutIdols?.items ?? []),
+        ...(scoutUltimatum?.items ?? []),
+        ...(scoutIncursion?.items ?? []),
+        ...(scoutAbyss?.items ?? []),
+        ...(scoutRitual?.items ?? []),
+        ...(scoutCurrency?.items ?? []),
+      ];
       let matched = 0;
       for (const row of rows) {
         if (row.priceEx == null) continue;

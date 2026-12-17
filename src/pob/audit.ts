@@ -895,7 +895,7 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
   }
 
   const hasVisionRune = build.items.some((item) =>
-    (item.runes ?? []).some((r) => /\bvision rune\b/i.test(r)),
+    (item.runes ?? []).some((r) => /^\s*vision rune\s*$/i.test(r)),
   );
   if (hasVisionRune) {
     migration_notes.push({

@@ -1080,9 +1080,9 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         combinedRollProb *= 0.05;
       }
     }
-    const rawEst = baseRestartEx / Math.max(0.0005, combinedRollProb);
-    // Keep explicit cheap early-map baseEx capped unless caller omitted baseEx or item has multiple T1 endgame chase mods
-    const capCeiling = !hasExplicitBaseEx || chaseKeeperCount >= 2 ? 15_000 : 3_000;
+    const rawEst = baseRestartEx / Math.max(0.005, combinedRollProb);
+    // Conservative internal self-roll heuristic for ranking only (never quote as live Trade2 market value)
+    const capCeiling = !hasExplicitBaseEx || chaseKeeperCount >= 2 ? 2_500 : 1_200;
     chaseReplacementEx = Math.min(capCeiling, Math.round(rawEst));
   }
 
@@ -1347,9 +1347,11 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     const perfectRegalEx = resolveOptionalPrice(input.prices, pricesUsed, prices, ["perfectRegalEx", "perfect_regal", "regal_perfect"], 37.98);
 
     if (effectiveRestartCap >= 400 && item.ilvl >= 70) {
-      const estDiv = Math.round((effectiveRestartCap / 266) * 10) / 10;
+      const valueContext = hasExplicitBaseEx
+        ? `caller-supplied base_ex: ${prices.baseEx} ex`
+        : "no live Trade2 price supplied — check Trade2 before quoting a div value";
       strategic_notes.push(
-        `High-Value Magic Base (~${Math.round(effectiveRestartCap)} ex / ~${estDiv} div estimated replacement cost): Do NOT blind-slam a plain Regal Orb — prefer a 100% deterministic Greater/Normal Essence for a target mod (e.g. Insulation/Grounding/Ruin/Opulence), or a Perfect Regal Orb (~${Math.round(perfectRegalEx)} ex, lvl >= 50) / Greater Regal Orb (~${greaterRegalEx} ex, lvl >= 35) to protect your chase mods. (Note: Coronation & Sinistral/Dextral Alchemy omens are removed in PoE 2 1.0; use Omen of Sinistral/Dextral Exaltation and Preserved/Ancient Bone Desecration once Rare.)`,
+        `High-Value Magic Base (${valueContext}): Do NOT blind-slam a plain Regal Orb — prefer a 100% deterministic Greater/Normal Essence for a target mod (e.g. Insulation/Grounding/Ruin/Opulence), or a Perfect Regal Orb (~${Math.round(perfectRegalEx)} ex, lvl >= 50) / Greater Regal Orb (~${greaterRegalEx} ex, lvl >= 35) to protect your chase mods. (Note: Coronation, Sinistral/Dextral Alchemy, and Greater Annulment omens are removed in PoE 2 1.0; use Omen of Sinistral/Dextral Exaltation and Preserved/Ancient Bone Desecration once Rare.)`,
       );
     }
 

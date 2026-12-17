@@ -86,7 +86,7 @@ export const POE2_SUPPORT_CATALOG: readonly SupportGemCandidate[] = [
   { name: "Elemental Focus", tier: 2, tags: ["elemental", "spell", "attack"], moreDpsPct: 25, manaCostMult: 1.2, notes: "+25% more Elemental damage; cannot inflict elemental ailments (optimal on Herald of Ice unless using Polcirkeln or Herald of Thunder shock-chaining)" },
   { name: "Rapid Attacks I", tier: 1, tags: ["attack"], moreDpsPct: 15, manaCostMult: 1.0, notes: "1.0.0: +15% more Attack Speed (0 mana mult)" },
   { name: "Rapid Attacks II", tier: 2, tags: ["attack"], moreDpsPct: 25, manaCostMult: 1.0, notes: "1.0.0 (replaces Martial Tempo): +25% more Attack Speed (0 mana mult)" },
-  { name: "Arcane Tempo", tier: 1, tags: ["spell"], moreDpsPct: 25, manaCostMult: 1.0, notes: "+25% more Cast Speed (0 mana mult)" },
+  { name: "Rapid Casting II", tier: 2, tags: ["spell"], moreDpsPct: 25, manaCostMult: 1.0, notes: "1.0.0 (replaces Arcane Tempo): +25% more Cast Speed (0 mana mult)" },
   { name: "Elemental Armament I", tier: 1, tags: ["attack", "elemental"], moreDpsPct: 20, manaCostMult: 1.2, notes: "1.0.0: +20% more Elemental Damage with Attacks" },
   { name: "Elemental Armament II", tier: 2, tags: ["attack", "elemental"], moreDpsPct: 25, manaCostMult: 1.2, notes: "1.0.0 (replaces Primal Armament): +25% more Elemental Damage with Attacks" },
   { name: "Window of Opportunity I", tier: 1, tags: ["channelling", "perfect_timing"], moreDpsPct: 35, manaCostMult: 1.0, notes: "1.0.0: +35% more Damage when released during Perfect Timing window (Channelled skills such as Snipe)" },
@@ -212,6 +212,7 @@ export function supportMisfit(
 
 const RENAMED_SUPPORTS_1_0: Readonly<Record<string, string>> = {
   ambush: "find weakness",
+  "arcane tempo": "rapid casting",
   "concentrated effect": "concentrated area",
   "elemental armament iii": "elemental conflux",
   glaciation: "freeze",

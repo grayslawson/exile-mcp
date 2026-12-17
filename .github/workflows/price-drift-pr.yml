@@ -33,7 +33,7 @@ jobs:
           import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
 
           const LEAGUE = "Conquerors of Wraeclast";
-          const CATEGORIES = ["currency", "omens", "essences"];
+          const CATEGORIES = ["currency", "ritual", "essences"];
           const CURRENCY_KEY_MAP = {
             "Orb of Alchemy": "alchemyEx",
             "Greater Exalted Orb": "greaterExaltEx",

@@ -82,6 +82,8 @@
     "extract:modpools": "node scripts/build-mod-pools.mjs",
     "extract:entities": "node scripts/extract-entities.mjs",
     "eval:oracle": "node scripts/verify-craft-oracle.mjs --self-check",
+    "audit:catalog": "node scripts/audit-live-catalog.mjs",
+    "audit:catalog:live": "node scripts/audit-live-catalog.mjs --live --write",
     "telemetry:dashboard": "node deploy/telemetry/dashboard/server.mjs"
   },
   "devDependencies": {

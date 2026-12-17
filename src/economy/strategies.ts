@@ -246,10 +246,10 @@ export const POE2_FARMING_STRATEGIES: readonly FarmingStrategy[] = [
     bestBuilds: ["Deadeye", "Assassin", "Stormweaver", "Clear-speed mappers"],
     estDivPerHour: "5 – 9 div/hr",
     summary:
-      "Stack Breach Precursor Tablets + Distilled Paranoia/Greed for dense Breach Rings, raw div drops, and Simulacrum Splinters that now drop mid-encounter.",
+      "Stack Breach Precursor Tablets + Liquid Paranoia / Diluted Liquid Greed for dense Breach Rings, raw div drops, and Simulacrum Splinters that now drop mid-encounter.",
     requirements: [
       "55 Core Atlas points (75-point 1.0.0 Core Atlas)",
-      "Breach Precursor Tablets + Distilled Emotions",
+      "Breach Precursor Tablets + Liquid Emotions",
       "High clear-speed T15/T16 mapper",
     ],
     tips: [
