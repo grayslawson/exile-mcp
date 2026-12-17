@@ -1,0 +1,588 @@
+import type { ParsedPobBuild } from "../pob/parser.js";
+import {
+  auditLootFilter,
+  RENAMED_BASETYPES_1_0,
+  REMOVED_BASETYPES_1_0,
+  VALUABLE_ITEMS_CHECKLIST,
+  type AuditLootFilterResult,
+} from "./audit.js";
+import {
+  extractBuildPriorityBases,
+  FILTER_THEMES,
+  sanitizeBaseTypeName,
+  type FilterTheme,
+  type StyleTier,
+} from "./generator.js";
+
+export interface HealAndRestyleOptions {
+  theme?: FilterTheme;
+  build?: ParsedPobBuild;
+  healDeprecated?: boolean;
+  injectBuildBases?: boolean;
+  extraHideBelowEx?: number;
+  livePricesEx?: Record<string, number>;
+}
+
+export interface FilterRestyleChange {
+  type: "renamed" | "removed" | "restyle" | "injected" | "poe1_trap";
+  detail: string;
+  line?: number;
+}
+
+export interface HealAndRestyleResult {
+  filterText: string;
+  changes: FilterRestyleChange[];
+  auditBefore: AuditLootFilterResult;
+  auditAfter: AuditLootFilterResult;
+}
+
+const RENAMED_MAP = new Map<string, { from: string; to: string }>(
+  Object.entries(RENAMED_BASETYPES_1_0).map(([from, to]) => [from.toLowerCase(), { from, to }]),
+);
+
+const REMOVED_MAP = new Map<string, string>(
+  REMOVED_BASETYPES_1_0.map((name) => [name.toLowerCase(), name]),
+);
+
+const POE1_TRAP_KEYWORDS = new Set<string>(["linkedsockets", "socketgroup", "rgb"]);
+const OPERATORS = new Set<string>(["==", "!=", "<=", ">=", "=", "!", "<", ">"]);
+const VALUABLE_BASE_SET = new Set<string>(
+  VALUABLE_ITEMS_CHECKLIST.map((v) => v.item.baseType.toLowerCase()),
+);
+
+const CHASE_KEYWORDS = [
+  "mirror of kalandra",
+  "hinekora's lock",
+  "divine orb",
+  "fracturing orb",
+  "perfect jeweller's orb",
+  "omen of light",
+  "omen of whittling",
+];
+
+interface SplitLine {
+  indent: string;
+  code: string;
+  comment: string | null;
+}
+
+function splitLinePreservingIndent(line: string): SplitLine {
+  const indentMatch = line.match(/^(\s*)/);
+  const indent = indentMatch ? indentMatch[1]! : "";
+  const rest = line.slice(indent.length);
+  let inQuotes = false;
+  for (let i = 0; i < rest.length; i++) {
+    const ch = rest[i];
+    if (ch === '"' && rest[i - 1] !== "\\") {
+      inQuotes = !inQuotes;
+    } else if (ch === "#" && !inQuotes) {
+      return {
+        indent,
+        code: rest.slice(0, i).trim(),
+        comment: rest.slice(i).trim(),
+      };
+    }
+  }
+  return { indent, code: rest.trim(), comment: null };
+}
+
+function tokenizeCode(code: string): string[] {
+  const tokens: string[] = [];
+  let i = 0;
+  const n = code.length;
+  while (i < n) {
+    while (i < n && /\s/.test(code[i]!)) i++;
+    if (i >= n) break;
+    if (code[i] === '"') {
+      i++;
+      let val = "";
+      while (i < n && code[i] !== '"') {
+        if (code[i] === "\\" && i + 1 < n) {
+          val += code[i + 1];
+          i += 2;
+        } else {
+          val += code[i];
+          i++;
+        }
+      }
+      if (i < n && code[i] === '"') i++;
+      tokens.push(val);
+    } else {
+      let val = "";
+      while (i < n && !/\s/.test(code[i]!) && code[i] !== '"') {
+        val += code[i];
+        i++;
+      }
+      if (val.length > 0) tokens.push(val);
+    }
+  }
+  return tokens;
+}
+
+function quoteBaseValues(values: string[]): string {
+  return values.map((v) => `"${v.replace(/"/g, '\\"')}"`).join(" ");
+}
+
+interface RawLineEntry {
+  lineNum: number;
+  text: string;
+}
+
+interface RawBlock {
+  action: "Show" | "Hide" | "Minimal";
+  lines: RawLineEntry[];
+  disabled?: boolean;
+}
+
+function splitIntoBlocks(filterText: string): {
+  preamble: RawLineEntry[];
+  blocks: RawBlock[];
+} {
+  const rawLines = filterText.split(/\r?\n/);
+  const preamble: RawLineEntry[] = [];
+  const blocks: RawBlock[] = [];
+  let current: RawBlock | null = null;
+
+  for (let i = 0; i < rawLines.length; i++) {
+    const lineNum = i + 1;
+    const text = rawLines[i]!;
+    const { code } = splitLinePreservingIndent(text);
+    const tokens = code ? tokenizeCode(code) : [];
+    const first = tokens[0];
+
+    if (first === "Show" || first === "Hide" || first === "Minimal") {
+      if (current) blocks.push(current);
+      current = { action: first, lines: [{ lineNum, text }] };
+      continue;
+    }
+
+    if (!current) {
+      preamble.push({ lineNum, text });
+    } else {
+      current.lines.push({ lineNum, text });
+    }
+  }
+
+  if (current) blocks.push(current);
+  return { preamble, blocks };
+}
+
+function commentOutLine(raw: string, tag: string): string {
+  const trimmed = raw.trimStart();
+  if (!trimmed) return raw;
+  if (trimmed.startsWith("#")) return raw;
+  const indent = raw.slice(0, raw.length - trimmed.length);
+  return `${indent}# [${tag}] ${trimmed}`;
+}
+
+function detectBlockTier(block: RawBlock): StyleTier {
+  let fontSize = 0;
+  let hasAlertSound = false;
+  let isHighAlert = false;
+  let hasMinimapIcon = false;
+  let allText = "";
+
+  for (const entry of block.lines) {
+    const { code } = splitLinePreservingIndent(entry.text);
+    if (!code) continue;
+    allText += ` ${code.toLowerCase()}`;
+    const tokens = tokenizeCode(code);
+    const kw = tokens[0]?.toLowerCase();
+    if (kw === "setfontsize") {
+      const n = Number.parseInt(tokens[1] ?? "", 10);
+      if (Number.isFinite(n)) fontSize = n;
+    } else if (
+      kw === "playalertsound" ||
+      kw === "playalertsoundpositional" ||
+      kw === "customalertsound"
+    ) {
+      hasAlertSound = true;
+      if (tokens[1] === "6") isHighAlert = true;
+    } else if (kw === "minimapicon") {
+      hasMinimapIcon = true;
+    }
+  }
+
+  if (CHASE_KEYWORDS.some((k) => allText.includes(k)) || fontSize >= 44 || isHighAlert) {
+    return "chase";
+  }
+  if (allText.includes("pinnacle keys")) return "pinnacle";
+  if (allText.includes('"omen"') || allText.includes("class omen")) return "omen";
+  if (allText.includes("uncut") || allText.includes("gemlevel")) return "gem";
+  if (allText.includes("waystones") || allText.includes("waystonetier")) return "waystone";
+  if (allText.includes("rarity == unique") || allText.includes("rarity unique")) return "unique";
+  if (allText.includes("quality >= 21") || allText.includes("sockets >= 3")) return "exceptional";
+  if (allText.includes("itemlevel >= 81") || allText.includes("itemlevel >= 82")) return "base";
+  if (fontSize >= 40 || hasAlertSound || hasMinimapIcon) return "high";
+  return "mid";
+}
+
+function appendHealTag(comment: string | null): string {
+  if (!comment) return "# [exile-mcp healed]";
+  if (comment.includes("[exile-mcp healed]")) return comment;
+  return `${comment} [exile-mcp healed]`;
+}
+
+function healBlock(block: RawBlock, changes: FilterRestyleChange[]): void {
+  let emptyBaseTypeRemoved = false;
+  let remainingConditions = 0;
+  let hadConditions = false;
+  let removedPoe1Trap = false;
+
+  const updatedLines: RawLineEntry[] = [];
+
+  for (const entry of block.lines) {
+    const { indent, code, comment } = splitLinePreservingIndent(entry.text);
+    if (!code) {
+      updatedLines.push(entry);
+      continue;
+    }
+    const tokens = tokenizeCode(code);
+    const first = tokens[0] ?? "";
+    const firstLower = first.toLowerCase();
+
+    if (first === "Show" || first === "Hide" || first === "Minimal" || first === "Continue") {
+      updatedLines.push(entry);
+      continue;
+    }
+
+    if (
+      firstLower === "setfontsize" ||
+      firstLower === "settextcolor" ||
+      firstLower === "setbordercolor" ||
+      firstLower === "setbackgroundcolor" ||
+      firstLower === "playalertsound" ||
+      firstLower === "playalertsoundpositional" ||
+      firstLower === "customalertsound" ||
+      firstLower === "customalertsoundoptional" ||
+      firstLower === "disableDropsound".toLowerCase() ||
+      firstLower === "enabledropsound" ||
+      firstLower === "disabledropsoundifalertsound" ||
+      firstLower === "enabledropsoundifalertsound" ||
+      firstLower === "minimapicon" ||
+      firstLower === "playeffect"
+    ) {
+      updatedLines.push(entry);
+      continue;
+    }
+
+    hadConditions = true;
+
+    if (POE1_TRAP_KEYWORDS.has(firstLower)) {
+      removedPoe1Trap = true;
+      changes.push({
+        type: "poe1_trap",
+        detail: `Removed PoE1-only directive "${code}"`,
+        line: entry.lineNum,
+      });
+      updatedLines.push({
+        lineNum: entry.lineNum,
+        text: commentOutLine(entry.text, "exile-mcp healed"),
+      });
+      continue;
+    }
+
+    if (firstLower === "basetype") {
+      const hasOp = tokens.length >= 2 && OPERATORS.has(tokens[1]!);
+      const op = hasOp ? tokens[1]! : null;
+      const rawValues = hasOp ? tokens.slice(2) : tokens.slice(1);
+      const keptValues: string[] = [];
+      let lineChanged = false;
+
+      for (const val of rawValues) {
+        const key = val.trim().toLowerCase();
+        if (!key) continue;
+
+        const removed = REMOVED_MAP.get(key);
+        if (removed) {
+          lineChanged = true;
+          changes.push({
+            type: "removed",
+            detail: `Removed deprecated PoE 2 1.0.0 BaseType "${removed}"`,
+            line: entry.lineNum,
+          });
+          continue;
+        }
+
+        const renamed = RENAMED_MAP.get(key);
+        if (renamed) {
+          lineChanged = true;
+          keptValues.push(renamed.to);
+          changes.push({
+            type: "renamed",
+            detail: `Replaced "${renamed.from}" -> "${renamed.to}"`,
+            line: entry.lineNum,
+          });
+          continue;
+        }
+
+        keptValues.push(val);
+      }
+
+      if (rawValues.length > 0 && keptValues.length === 0) {
+        emptyBaseTypeRemoved = true;
+        updatedLines.push({
+          lineNum: entry.lineNum,
+          text: commentOutLine(entry.text, "exile-mcp healed: all BaseTypes removed"),
+        });
+        continue;
+      }
+
+      remainingConditions++;
+      if (lineChanged) {
+        const opPart = op ? ` ${op}` : "";
+        const rebuilt = `${indent}${first}${opPart} ${quoteBaseValues(keptValues)} ${appendHealTag(comment)}`;
+        updatedLines.push({ lineNum: entry.lineNum, text: rebuilt });
+      } else {
+        updatedLines.push(entry);
+      }
+      continue;
+    }
+
+    remainingConditions++;
+    updatedLines.push(entry);
+  }
+
+  // Comment out the whole block if all BaseTypes on a BaseType line were removed,
+  // or if removing PoE1 directives left the block completely unconditional.
+  if (emptyBaseTypeRemoved || (removedPoe1Trap && hadConditions && remainingConditions === 0)) {
+    block.disabled = true;
+    const reason = emptyBaseTypeRemoved
+      ? "exile-mcp healed: block disabled (all BaseTypes removed)"
+      : "exile-mcp healed: block disabled (no valid PoE 2 conditions left)";
+    block.lines = updatedLines.map((entry, idx) => {
+      const trimmed = entry.text.trimStart();
+      if (!trimmed || trimmed.startsWith("#")) return entry;
+      return {
+        lineNum: entry.lineNum,
+        text: commentOutLine(entry.text, idx === 0 ? reason : "exile-mcp healed"),
+      };
+    });
+  } else {
+    block.lines = updatedLines;
+  }
+}
+
+function restyleShowBlock(
+  block: RawBlock,
+  theme: FilterTheme,
+  changes: FilterRestyleChange[],
+): void {
+  if (block.disabled || block.action !== "Show") return;
+  const tier = detectBlockTier(block);
+  const spec = FILTER_THEMES[theme][tier];
+
+  let hasTextColor = false;
+  let hasBorderColor = false;
+  let hasBackgroundColor = false;
+  let blockIndent = "    ";
+  let lastNonEmptyIdx = 0;
+
+  for (let i = 0; i < block.lines.length; i++) {
+    const entry = block.lines[i]!;
+    const { indent, code, comment } = splitLinePreservingIndent(entry.text);
+    if (!code) continue;
+    lastNonEmptyIdx = i;
+    if (i > 0 && indent.length > 0) blockIndent = indent;
+    const tokens = tokenizeCode(code);
+    const kw = tokens[0]?.toLowerCase();
+    const commentSuffix = comment ? ` ${comment}` : "";
+
+    if (kw === "settextcolor") {
+      hasTextColor = true;
+      const next = `${indent}SetTextColor ${spec.textColor}${commentSuffix}`;
+      if (next !== entry.text) {
+        entry.text = next;
+        changes.push({
+          type: "restyle",
+          detail: `Restyled SetTextColor to ${theme}/${tier} (${spec.textColor})`,
+          line: entry.lineNum,
+        });
+      }
+    } else if (kw === "setbordercolor") {
+      hasBorderColor = true;
+      const next = `${indent}SetBorderColor ${spec.borderColor}${commentSuffix}`;
+      if (next !== entry.text) {
+        entry.text = next;
+        changes.push({
+          type: "restyle",
+          detail: `Restyled SetBorderColor to ${theme}/${tier} (${spec.borderColor})`,
+          line: entry.lineNum,
+        });
+      }
+    } else if (kw === "setbackgroundcolor") {
+      hasBackgroundColor = true;
+      const next = `${indent}SetBackgroundColor ${spec.backgroundColor}${commentSuffix}`;
+      if (next !== entry.text) {
+        entry.text = next;
+        changes.push({
+          type: "restyle",
+          detail: `Restyled SetBackgroundColor to ${theme}/${tier} (${spec.backgroundColor})`,
+          line: entry.lineNum,
+        });
+      }
+    }
+  }
+
+  const additions: RawLineEntry[] = [];
+  if (!hasTextColor) {
+    additions.push({ lineNum: 0, text: `${blockIndent}SetTextColor ${spec.textColor}` });
+  }
+  if (!hasBorderColor) {
+    additions.push({ lineNum: 0, text: `${blockIndent}SetBorderColor ${spec.borderColor}` });
+  }
+  if (!hasBackgroundColor) {
+    additions.push({ lineNum: 0, text: `${blockIndent}SetBackgroundColor ${spec.backgroundColor}` });
+  }
+  if (additions.length > 0) {
+    block.lines.splice(lastNonEmptyIdx + 1, 0, ...additions);
+    changes.push({
+      type: "restyle",
+      detail: `Applied ${theme}/${tier} color palette to Show block`,
+      line: block.lines[0]?.lineNum,
+    });
+  }
+}
+
+/**
+ * Heal PoE 2 1.0.0c deprecated/removed BaseTypes and PoE1 traps in an existing `.filter`
+ * (such as NeverSink), optionally restyle with a FilterTheme and inject PoB2 build-priority bases.
+ */
+export function healAndRestyleFilter(
+  filterText: string,
+  opts: HealAndRestyleOptions = {},
+): HealAndRestyleResult {
+  const auditBefore = auditLootFilter({ filter_text: filterText });
+  const healDeprecated = opts.healDeprecated ?? true;
+  const injectBuildBases = opts.injectBuildBases ?? Boolean(opts.build);
+  const theme = opts.theme;
+  const palette = FILTER_THEMES[theme ?? "obsidian_gold"];
+  const changes: FilterRestyleChange[] = [];
+
+  const { preamble, blocks } = splitIntoBlocks(filterText);
+
+  if (healDeprecated) {
+    for (const block of blocks) {
+      healBlock(block, changes);
+    }
+  }
+
+  if (theme) {
+    for (const block of blocks) {
+      restyleShowBlock(block, theme, changes);
+    }
+  }
+
+  const prependedBlocks: string[] = [];
+  const protectedBaseKeys = new Set<string>();
+
+  if (injectBuildBases && opts.build) {
+    const warnings: string[] = [];
+    const buildBases = extractBuildPriorityBases(opts.build, warnings);
+    for (const w of warnings) {
+      changes.push({ type: "renamed", detail: w });
+    }
+
+    if (buildBases.length > 0) {
+      const baseNames = buildBases.map((b) => b.baseType);
+      for (const name of baseNames) protectedBaseKeys.add(name.toLowerCase());
+      const style = palette.build_base;
+      prependedBlocks.push(
+        [
+          `# [exile-mcp build-priority bases] (${opts.build.ascendancy || opts.build.className} lvl ${opts.build.level})`,
+          `Show # [exile-mcp build-priority bases] Equipped Endgame Bases (ilvl 81+)`,
+          `    ItemLevel >= 81`,
+          `    Rarity <= Rare`,
+          `    BaseType == ${quoteBaseValues(baseNames)}`,
+          `    SetFontSize ${style.fontSize}`,
+          `    SetTextColor ${style.textColor}`,
+          `    SetBorderColor ${style.borderColor}`,
+          `    SetBackgroundColor ${style.backgroundColor}`,
+          ...(style.alertSound ? [`    ${style.alertSound}`] : []),
+          ...(style.minimapIcon ? [`    MinimapIcon ${style.minimapIcon}`] : []),
+          ...(style.playEffect ? [`    PlayEffect ${style.playEffect}`] : []),
+        ].join("\n"),
+      );
+      changes.push({
+        type: "injected",
+        detail: `Injected # [exile-mcp build-priority bases] block for ${baseNames.length} equipped base(s): ${baseNames.join(", ")}`,
+      });
+    }
+  }
+
+  if (opts.livePricesEx) {
+    const warnings: string[] = [];
+    const highValue: string[] = [];
+    const hideCheap: string[] = [];
+    const threshold = opts.extraHideBelowEx;
+
+    for (const [rawName, price] of Object.entries(opts.livePricesEx)) {
+      if (!Number.isFinite(price)) continue;
+      const clean = sanitizeBaseTypeName(rawName, warnings, "livePricesEx");
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      if (price >= 5) {
+        highValue.push(clean);
+      } else if (
+        threshold !== undefined &&
+        price < threshold &&
+        !VALUABLE_BASE_SET.has(key) &&
+        !protectedBaseKeys.has(key)
+      ) {
+        hideCheap.push(clean);
+      }
+    }
+
+    if (highValue.length > 0) {
+      const style = palette.chase;
+      prependedBlocks.push(
+        [
+          `Show # [exile-mcp live-price highlights] >= 5 ex`,
+          `    BaseType == ${quoteBaseValues(highValue)}`,
+          `    SetFontSize ${style.fontSize}`,
+          `    SetTextColor ${style.textColor}`,
+          `    SetBorderColor ${style.borderColor}`,
+          `    SetBackgroundColor ${style.backgroundColor}`,
+          ...(style.alertSound ? [`    ${style.alertSound}`] : []),
+          ...(style.minimapIcon ? [`    MinimapIcon ${style.minimapIcon}`] : []),
+          ...(style.playEffect ? [`    PlayEffect ${style.playEffect}`] : []),
+        ].join("\n"),
+      );
+      changes.push({
+        type: "injected",
+        detail: `Injected live-price highlight block for ${highValue.length} item(s)`,
+      });
+    }
+
+    if (hideCheap.length > 0) {
+      prependedBlocks.push(
+        [
+          `Hide # [exile-mcp live-price hide] < ${threshold} ex`,
+          `    BaseType == ${quoteBaseValues(hideCheap)}`,
+        ].join("\n"),
+      );
+      changes.push({
+        type: "injected",
+        detail: `Injected live-price hide block for ${hideCheap.length} item(s) below ${threshold} ex`,
+      });
+    }
+  }
+
+  const preambleText = preamble.map((l) => l.text).join("\n").trimEnd();
+  const blocksText = blocks.map((b) => b.lines.map((l) => l.text).join("\n")).join("\n");
+
+  const parts: string[] = [];
+  if (preambleText) parts.push(preambleText);
+  if (prependedBlocks.length > 0) parts.push(prependedBlocks.join("\n\n"));
+  if (blocksText) parts.push(blocksText);
+
+  const outText = `${parts.join("\n\n")}\n`;
+  const auditAfter = auditLootFilter({ filter_text: outText });
+
+  return {
+    filterText: outText,
+    changes,
+    auditBefore,
+    auditAfter,
+  };
+}

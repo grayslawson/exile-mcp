@@ -1,0 +1,801 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>exile-mcp Overlay</title>
+  <style>
+    :root {
+      --bg: rgba(11, 13, 19, 0.94);
+      --panel: rgba(19, 23, 33, 0.96);
+      --panel-soft: rgba(27, 32, 46, 0.85);
+      --border: rgba(200, 155, 60, 0.28);
+      --border-soft: rgba(255, 255, 255, 0.08);
+      --text: #e6e8ef;
+      --muted: #939bb0;
+      --gold: #d9a441;
+      --normal: #c8c8c8;
+      --magic: #7f9dff;
+      --rare: #f6dc74;
+      --unique: #df7738;
+      --green: #4fd18b;
+      --red: #f16c6c;
+      --cyan: #59c8e8;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 12.5px;
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .hud {
+      width: 100%;
+      max-width: 440px;
+      margin: 0 auto;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+      overflow: hidden;
+      backdrop-filter: blur(8px);
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      background: linear-gradient(180deg, rgba(28, 33, 47, 0.98), rgba(17, 21, 31, 0.98));
+      border-bottom: 1px solid var(--border-soft);
+      -webkit-app-region: drag;
+      user-select: none;
+      cursor: grab;
+    }
+
+    .topbar button, .topbar select, .topbar input, .no-drag {
+      -webkit-app-region: no-drag;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .dot.live {
+      background: var(--green);
+      box-shadow: 0 0 8px rgba(79, 209, 139, 0.65);
+    }
+
+    .dot.err {
+      background: var(--red);
+    }
+
+    .zone-pill {
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 195px;
+    }
+
+    .sub-pill {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--gold);
+      background: rgba(217, 164, 65, 0.12);
+      border: 1px solid rgba(217, 164, 65, 0.25);
+      border-radius: 4px;
+      padding: 1px 5px;
+      white-space: nowrap;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      appearance: none;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      border: 1px solid var(--border-soft);
+      border-radius: 5px;
+      padding: 2px 7px;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+
+    .icon-btn:hover {
+      background: rgba(217, 164, 65, 0.18);
+      border-color: var(--border);
+    }
+
+    .charbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 5px 10px;
+      font-size: 11px;
+      color: var(--muted);
+      background: rgba(13, 16, 24, 0.85);
+      border-bottom: 1px solid var(--border-soft);
+    }
+
+    .charbar strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .death-badge {
+      color: var(--red);
+      font-family: var(--mono);
+    }
+
+    .body {
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .hud.collapsed .body,
+    .hud.collapsed .charbar {
+      display: none;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      padding: 9px 10px;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 16px 10px;
+      color: var(--muted);
+    }
+
+    .empty-state kbd {
+      display: inline-block;
+      padding: 1px 5px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--gold);
+      background: rgba(217, 164, 65, 0.12);
+      border: 1px solid rgba(217, 164, 65, 0.28);
+      border-radius: 4px;
+    }
+
+    .item-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .item-title {
+      font-weight: 700;
+      font-size: 13.5px;
+      line-height: 1.25;
+    }
+
+    .rarity-normal { color: var(--normal); }
+    .rarity-magic { color: var(--magic); }
+    .rarity-rare { color: var(--rare); }
+    .rarity-unique { color: var(--unique); }
+
+    .item-base {
+      color: var(--muted);
+      font-size: 11.5px;
+      margin-top: 1px;
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      justify-content: flex-end;
+    }
+
+    .badge {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--panel-soft);
+      border: 1px solid var(--border-soft);
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .badge.warn {
+      color: var(--red);
+      border-color: rgba(241, 108, 108, 0.35);
+      background: rgba(241, 108, 108, 0.1);
+    }
+
+    .badge.good {
+      color: var(--green);
+      border-color: rgba(79, 209, 139, 0.35);
+      background: rgba(79, 209, 139, 0.1);
+    }
+
+    .badge.gold {
+      color: var(--gold);
+      border-color: rgba(217, 164, 65, 0.35);
+      background: rgba(217, 164, 65, 0.12);
+    }
+
+    .verdict-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-soft);
+    }
+
+    .price-main {
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--gold);
+    }
+
+    .price-sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .slot-pills {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+      margin-top: 7px;
+    }
+
+    .mod-list {
+      list-style: none;
+      margin: 7px 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .mod-list li {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      font-size: 11.5px;
+      padding: 2px 5px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.025);
+    }
+
+    .mod-tag {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--cyan);
+      flex-shrink: 0;
+    }
+
+    .mod-tag.keeper {
+      color: var(--green);
+    }
+
+    .section-label {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 4px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .craft-action {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--green);
+    }
+
+    .craft-meta {
+      margin-top: 4px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    input[type="text"], textarea, select {
+      width: 100%;
+      background: rgba(10, 12, 18, 0.9);
+      color: var(--text);
+      border: 1px solid var(--border-soft);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-family: var(--sans);
+      font-size: 11.5px;
+      outline: none;
+    }
+
+    input[type="text"]:focus, textarea:focus, select:focus {
+      border-color: var(--border);
+    }
+
+    textarea {
+      font-family: var(--mono);
+      font-size: 11px;
+      min-height: 76px;
+      resize: vertical;
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .btn-primary {
+      appearance: none;
+      background: linear-gradient(180deg, #d9a441, #b38025);
+      color: #101218;
+      border: 0;
+      border-radius: 6px;
+      padding: 5px 11px;
+      font-weight: 700;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.08);
+    }
+
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    a.trade-link {
+      color: var(--cyan);
+      text-decoration: none;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    a.trade-link:hover {
+      text-decoration: underline;
+    }
+
+    .error-banner {
+      color: var(--red);
+      background: rgba(241, 108, 108, 0.1);
+      border: 1px solid rgba(241, 108, 108, 0.3);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 11.5px;
+    }
+
+    .footer-hint {
+      font-size: 10.5px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div id="hud" class="hud">
+    <div class="topbar pywebview-drag-region">
+      <div class="brand">
+        <span id="connDot" class="dot" title="SSE connection"></span>
+        <span id="zoneLabel" class="zone-pill">Waiting for Client.txt…</span>
+        <span id="areaLevelBadge" class="sub-pill" style="display:none;">Lv --</span>
+      </div>
+      <div class="top-actions">
+        <button id="togglePasteBtn" class="icon-btn" type="button" title="Toggle manual paste &amp; settings">Paste</button>
+        <button id="collapseBtn" class="icon-btn" type="button" title="Collapse / Expand (`)">—</button>
+      </div>
+    </div>
+
+    <div class="charbar">
+      <span id="charInfo">exile-mcp HUD · <strong>ToS-safe</strong></span>
+      <span id="deathInfo" class="death-badge" style="display:none;">Deaths: 0</span>
+    </div>
+
+    <div class="body">
+      <div id="errorBox" class="error-banner" style="display:none;"></div>
+
+      <div id="verdictCard" class="card">
+        <div class="empty-state">
+          Copy an item in PoE 2 (<kbd>Ctrl+C</kbd> / <kbd>Ctrl+Alt+C</kbd>) or press <kbd>Ctrl+V</kbd> here for an instant offline price, open-affix count, and next craft step.
+        </div>
+      </div>
+
+      <div id="craftCard" class="card" style="display:none;"></div>
+      <div id="pobCard" class="card" style="display:none;"></div>
+
+      <div id="controlsCard" class="card controls" style="display:none;">
+        <div class="section-label">
+          <span>Craft Targets (comma-separated)</span>
+          <span id="logStatusText"></span>
+        </div>
+        <input id="targetsInput" type="text" placeholder="e.g. 35% increased Movement Speed, +# to maximum Energy Shield" />
+
+        <div class="section-label" style="margin-top:4px;">
+          <span>PoB2 Build (optional swap verdict)</span>
+        </div>
+        <select id="buildSelect">
+          <option value="">None (price &amp; craft only)</option>
+        </select>
+
+        <div class="section-label" style="margin-top:4px;">
+          <span>Paste PoE 2 Item Text</span>
+        </div>
+        <textarea id="rawInput" placeholder="Item Class: Boots&#10;Rarity: Magic&#10;Sekhema Sandals&#10;--------&#10;Item Level: 82&#10;--------&#10;35% increased Movement Speed"></textarea>
+
+        <div class="row">
+          <label class="checkbox-label">
+            <input id="liveCompsCheck" type="checkbox" />
+            Live Trade2 comps
+          </label>
+          <button id="inspectBtn" class="btn-primary" type="button">Inspect</button>
+        </div>
+      </div>
+
+      <div class="footer-hint">
+        <span><kbd style="font-family:var(--mono)">Ctrl+C</kbd> in-game · <kbd style="font-family:var(--mono)">Ctrl+Shift+O</kbd> show/hide</span>
+        <span>127.0.0.1 local-only</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const hud = document.getElementById("hud");
+      const connDot = document.getElementById("connDot");
+      const zoneLabel = document.getElementById("zoneLabel");
+      const areaLevelBadge = document.getElementById("areaLevelBadge");
+      const charInfo = document.getElementById("charInfo");
+      const deathInfo = document.getElementById("deathInfo");
+      const errorBox = document.getElementById("errorBox");
+      const verdictCard = document.getElementById("verdictCard");
+      const craftCard = document.getElementById("craftCard");
+      const pobCard = document.getElementById("pobCard");
+      const controlsCard = document.getElementById("controlsCard");
+      const togglePasteBtn = document.getElementById("togglePasteBtn");
+      const collapseBtn = document.getElementById("collapseBtn");
+      const targetsInput = document.getElementById("targetsInput");
+      const buildSelect = document.getElementById("buildSelect");
+      const rawInput = document.getElementById("rawInput");
+      const liveCompsCheck = document.getElementById("liveCompsCheck");
+      const inspectBtn = document.getElementById("inspectBtn");
+      const logStatusText = document.getElementById("logStatusText");
+
+      try {
+        const savedTargets = localStorage.getItem("exileMcpOverlayTargets");
+        if (savedTargets) targetsInput.value = savedTargets;
+      } catch {}
+
+      targetsInput.addEventListener("change", () => {
+        try { localStorage.setItem("exileMcpOverlayTargets", targetsInput.value); } catch {}
+      });
+
+      function escapeHtml(str) {
+        return String(str ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function showError(msg) {
+        if (!msg) {
+          errorBox.style.display = "none";
+          errorBox.textContent = "";
+          return;
+        }
+        errorBox.textContent = msg;
+        errorBox.style.display = "block";
+      }
+
+      function renderTracker(tracker, clientLogPath) {
+        if (!tracker) return;
+        zoneLabel.textContent = tracker.currentZone || (clientLogPath ? "In PoE 2 (awaiting zone)" : "Client.txt not found");
+        if (typeof tracker.areaLevel === "number") {
+          areaLevelBadge.textContent = `Area ${tracker.areaLevel}`;
+          areaLevelBadge.style.display = "inline-block";
+        } else {
+          areaLevelBadge.style.display = "none";
+        }
+
+        if (tracker.character) {
+          const asc = tracker.ascendancy ? ` (${escapeHtml(tracker.ascendancy)})` : "";
+          const lvl = typeof tracker.level === "number" ? ` Lv ${tracker.level}` : "";
+          charInfo.innerHTML = `<strong>${escapeHtml(tracker.character)}</strong>${asc}${lvl}`;
+        }
+
+        if (tracker.deaths > 0) {
+          deathInfo.textContent = `Deaths: ${tracker.deaths}`;
+          deathInfo.style.display = "inline";
+        } else {
+          deathInfo.style.display = "none";
+        }
+
+        if (logStatusText) {
+          logStatusText.textContent = clientLogPath ? "Client.txt active" : "No Client.txt";
+        }
+      }
+
+      function renderInspection(data) {
+        showError("");
+        if (!data || !data.item) return;
+
+        const item = data.item;
+        const price = data.price || {};
+        const slots = data.slots || {};
+        const rarity = (item.rarity || "normal").toLowerCase();
+        const title = item.name && item.baseType && item.name.toLowerCase() !== item.baseType.toLowerCase()
+          ? `${item.name}`
+          : (item.baseType || item.name || "Unknown Item");
+        const sub = item.name && item.baseType && item.name.toLowerCase() !== item.baseType.toLowerCase()
+          ? item.baseType
+          : (item.itemClass || "");
+
+        const badges = [];
+        badges.push(`<span class="badge">ilvl ${escapeHtml(item.ilvl)}</span>`);
+        if (item.quality > 0) badges.push(`<span class="badge">+${escapeHtml(item.quality)}% Q</span>`);
+        if (item.fractured) badges.push(`<span class="badge gold">Fractured</span>`);
+        if (item.corrupted) badges.push(`<span class="badge warn">${item.sanctified ? "Sanctified" : "Corrupted"}</span>`);
+
+        const activePrice = data.liveComps || price;
+        const currencyStr = activePrice.estimatedMinDiv >= 1
+          ? `${activePrice.estimatedMinDiv}–${activePrice.estimatedMaxDiv} div`
+          : `${activePrice.estimatedMinEx ?? "?"}–${activePrice.estimatedMaxEx ?? "?"} ex`;
+        const methodTag = data.liveComps && data.liveComps.pricingMethod === "live_comps"
+          ? `Live comps (${data.liveComps.comps?.count ?? 0})`
+          : "Offline estimate";
+
+        const modRows = (slots.classifiedMods || []).map((m) => {
+          const tags = [];
+          if (m.side) tags.push(m.side === "prefix" ? "P" : "S");
+          if (m.tier != null) tags.push(`T${m.tier}`);
+          if (m.fractured) tags.push("FRAC");
+          if (m.desecrated) tags.push("DES");
+          const cls = m.is_keeper ? "mod-tag keeper" : "mod-tag";
+          return `<li><span>${escapeHtml(m.line)}</span><span class="${cls}">${escapeHtml(tags.join(" · "))}</span></li>`;
+        }).join("");
+
+        verdictCard.innerHTML = `
+          <div class="item-header">
+            <div>
+              <div class="item-title rarity-${escapeHtml(rarity)}">${escapeHtml(title)}</div>
+              <div class="item-base">${escapeHtml(sub)}${data.resolvedPool ? ` · ${escapeHtml(data.resolvedPool)}` : ""}</div>
+            </div>
+            <div class="badges">${badges.join("")}</div>
+          </div>
+          <div class="slot-pills">
+            <span class="badge ${slots.openPrefixes > 0 ? "good" : ""}">Open P: ${slots.openPrefixes ?? 0}/${slots.maxPrefixes ?? 3}</span>
+            <span class="badge ${slots.openSuffixes > 0 ? "good" : ""}">Open S: ${slots.openSuffixes ?? 0}/${slots.maxSuffixes ?? 3}</span>
+            ${rarity === "magic" ? `<span class="badge">Rare cap: ${slots.rareOpenPrefixes ?? 0}P / ${slots.rareOpenSuffixes ?? 0}S</span>` : ""}
+            ${price.tierBand ? `<span class="badge gold">${escapeHtml(String(price.tierBand).replace(/_/g, " "))}</span>` : ""}
+          </div>
+          <div class="verdict-row">
+            <div>
+              <div class="price-main">${escapeHtml(currencyStr)}</div>
+              <div class="price-sub">${escapeHtml(methodTag)} · ${escapeHtml(activePrice.recommendedStartPrice || "")}</div>
+            </div>
+            ${activePrice.tradeSearchUrl ? `<a class="trade-link" href="${escapeHtml(activePrice.tradeSearchUrl)}" target="_blank" rel="noopener noreferrer">Trade2 ↗</a>` : ""}
+          </div>
+          ${modRows ? `<ul class="mod-list">${modRows}</ul>` : ""}
+        `;
+
+        if (data.midcraft) {
+          const mc = data.midcraft;
+          const pct = typeof mc.next_step_hit_prob === "number" ? `${(mc.next_step_hit_prob * 100).toFixed(1)}% hit` : "";
+          const ev = typeof mc.expected_remaining_exalted === "number" ? `${mc.expected_remaining_exalted} ex EV` : "";
+          craftCard.innerHTML = `
+            <div class="section-label"><span>Next Craft Step</span><span>${escapeHtml([pct, ev].filter(Boolean).join(" · "))}</span></div>
+            <div class="craft-action">${escapeHtml(mc.recommended_action)}</div>
+            <div class="craft-meta">Risk: ${escapeHtml(mc.collateral_risk || "None")}</div>
+          `;
+          craftCard.style.display = "block";
+        } else {
+          craftCard.style.display = "none";
+        }
+
+        if (data.pobCompare) {
+          const pc = data.pobCompare;
+          if (pc.available && pc.dps) {
+            const dpsPct = pc.dps.pct != null ? `${pc.dps.pct >= 0 ? "+" : ""}${pc.dps.pct}%` : "n/a";
+            const ehpPct = pc.ehp?.pct != null ? `${pc.ehp.pct >= 0 ? "+" : ""}${pc.ehp.pct}%` : "n/a";
+            pobCard.innerHTML = `
+              <div class="section-label"><span>PoB2 Swap (${escapeHtml(pc.slot || "")})</span><span>${escapeHtml(pc.buildName)}</span></div>
+              <div class="slot-pills">
+                <span class="badge ${pc.dps.pct >= 0 ? "good" : "warn"}">DPS: ${escapeHtml(dpsPct)}</span>
+                <span class="badge ${pc.ehp?.pct >= 0 ? "good" : "warn"}">EHP: ${escapeHtml(ehpPct)}</span>
+              </div>
+              ${pc.warnings?.length ? `<div class="craft-meta">${escapeHtml(pc.warnings.join(" | "))}</div>` : ""}
+            `;
+          } else {
+            pobCard.innerHTML = `
+              <div class="section-label"><span>PoB2 Swap (${escapeHtml(pc.slot || "unknown")})</span><span>${escapeHtml(pc.buildName)}</span></div>
+              <div class="craft-meta">${escapeHtml(pc.equippedItem ? `Equipped: ${pc.equippedItem.name || pc.equippedItem.base}. ` : "")}${escapeHtml(pc.note || "")}</div>
+            `;
+          }
+          pobCard.style.display = "block";
+        } else {
+          pobCard.style.display = "none";
+        }
+      }
+
+      async function inspectRawText(rawText) {
+        if (!rawText || !rawText.trim()) return;
+        const targets = targetsInput.value
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+
+        try {
+          const res = await fetch("/api/inspect", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              rawText,
+              targets,
+              liveComps: Boolean(liveCompsCheck.checked),
+              broadcast: false,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            showError(data.error || `HTTP ${res.status}`);
+            return;
+          }
+          renderInspection(data);
+        } catch (err) {
+          showError(err instanceof Error ? err.message : String(err));
+        }
+      }
+
+      async function refreshStatus() {
+        try {
+          const res = await fetch("/api/status");
+          const st = await res.json();
+          renderTracker(st.tracker, st.clientLog?.path);
+          const builds = st.build?.availableLocalBuilds || [];
+          const currentPath = st.build?.path || "";
+          buildSelect.innerHTML = '<option value="">None (price &amp; craft only)</option>';
+          for (const b of builds) {
+            const opt = document.createElement("option");
+            opt.value = b.path;
+            opt.textContent = b.name;
+            if (b.path === currentPath) opt.selected = true;
+            buildSelect.appendChild(opt);
+          }
+          if (st.lastInspection) {
+            renderInspection(st.lastInspection);
+          }
+        } catch {}
+      }
+
+      buildSelect.addEventListener("change", async () => {
+        try {
+          await fetch("/api/build", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ buildPath: buildSelect.value }),
+          });
+          if (rawInput.value.trim()) {
+            await inspectRawText(rawInput.value);
+          }
+        } catch (err) {
+          showError(err instanceof Error ? err.message : String(err));
+        }
+      });
+
+      togglePasteBtn.addEventListener("click", () => {
+        const open = controlsCard.style.display !== "none";
+        controlsCard.style.display = open ? "none" : "flex";
+      });
+
+      const toggleCollapse = () => {
+        hud.classList.toggle("collapsed");
+        collapseBtn.textContent = hud.classList.contains("collapsed") ? "+" : "—";
+      };
+      collapseBtn.addEventListener("click", toggleCollapse);
+
+      inspectBtn.addEventListener("click", () => inspectRawText(rawInput.value));
+
+      document.addEventListener("paste", (ev) => {
+        const text = ev.clipboardData?.getData("text/plain");
+        if (!text || !/Rarity:/i.test(text)) return;
+        if (document.activeElement !== targetsInput) {
+          rawInput.value = text;
+          inspectRawText(text);
+        }
+      });
+
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "`" && document.activeElement?.tagName !== "INPUT" && document.activeElement?.tagName !== "TEXTAREA") {
+          ev.preventDefault();
+          toggleCollapse();
+        }
+      });
+
+      function connectSse() {
+        const es = new EventSource("/events");
+        es.addEventListener("open", () => {
+          connDot.className = "dot live";
+        });
+        es.addEventListener("state", (ev) => {
+          connDot.className = "dot live";
+          const payload = JSON.parse(ev.data);
+          renderTracker(payload.tracker, payload.clientLogPath);
+          if (payload.lastInspection) renderInspection(payload.lastInspection);
+        });
+        es.addEventListener("log", (ev) => {
+          const payload = JSON.parse(ev.data);
+          renderTracker(payload.tracker, true);
+        });
+        es.addEventListener("inspect", (ev) => {
+          const payload = JSON.parse(ev.data);
+          if (payload?.item?.raw) rawInput.value = payload.item.raw;
+          renderInspection(payload);
+        });
+        es.addEventListener("error", () => {
+          connDot.className = "dot err";
+        });
+      }
+
+      refreshStatus();
+      connectSse();
+    })();
+  </script>
+</body>
+</html>
