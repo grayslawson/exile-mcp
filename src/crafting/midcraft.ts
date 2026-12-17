@@ -1351,7 +1351,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         ? `caller-supplied base_ex: ${prices.baseEx} ex`
         : "no live Trade2 price supplied — check Trade2 before quoting a div value";
       strategic_notes.push(
-        `High-Value Magic Base (${valueContext}): Do NOT blind-slam a plain Regal Orb — prefer a 100% deterministic Greater/Normal Essence for a target mod (e.g. Insulation/Grounding/Ruin/Opulence), or a Perfect Regal Orb (~${Math.round(perfectRegalEx)} ex, lvl >= 50) / Greater Regal Orb (~${greaterRegalEx} ex, lvl >= 35) to protect your chase mods. (Note: Coronation, Sinistral/Dextral Alchemy, and Greater Annulment omens are removed in PoE 2 1.0; use Omen of Sinistral/Dextral Exaltation and Preserved/Ancient Bone Desecration once Rare.)`,
+        `High-Value Magic Base (${valueContext}): Do NOT blind-slam a plain Regal Orb — prefer a 100% deterministic Greater/Normal Essence for a target mod (e.g. Insulation/Grounding/Ruin/Opulence), or a Perfect Regal Orb (~${Math.round(perfectRegalEx)} ex, lvl >= 50) / Greater Regal Orb (~${greaterRegalEx} ex, lvl >= 35) to protect your chase mods. (Note: Coronation, Sinistral/Dextral Alchemy, and Greater Annulment omens are removed in PoE 2 1.0. Once Rare, use Omen of Sinistral Exaltation for a PREFIX or Omen of Dextral Exaltation for a SUFFIX, and validate any follow-up step with poe2_craft_validate.)`,
       );
     }
 
