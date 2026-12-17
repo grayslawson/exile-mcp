@@ -75,6 +75,12 @@ function normalizeErrorKey(err) {
     .slice(0, 160);
 }
 
+function getEventTimestamp(ev) {
+  if (typeof ev.timestamp === "string" && ev.timestamp) return ev.timestamp;
+  if (typeof ev.receivedAt === "string" && ev.receivedAt) return ev.receivedAt;
+  return null;
+}
+
 /**
  * Aggregates raw exile-mcp telemetry envelopes into a ranked triage summary.
  */
@@ -86,7 +92,8 @@ export function triageTelemetryEvents(events, opts = {}) {
   const filtered = events.filter((ev) => {
     if (!ev || typeof ev !== "object") return false;
     if (cutoffMs <= 0) return true;
-    const ts = typeof ev.timestamp === "string" ? Date.parse(ev.timestamp) : NaN;
+    const rawTs = getEventTimestamp(ev);
+    const ts = rawTs ? Date.parse(rawTs) : NaN;
     return !Number.isFinite(ts) || ts >= cutoffMs;
   });
 
@@ -110,6 +117,7 @@ export function triageTelemetryEvents(events, opts = {}) {
   for (const ev of filtered) {
     const kind = ev.kind;
     const payload = ev.payload && typeof ev.payload === "object" ? ev.payload : {};
+    const eventTs = getEventTimestamp(ev);
 
     if (kind === "tool_outcome") {
       toolOutcomeCount++;
@@ -139,17 +147,17 @@ export function triageTelemetryEvents(events, opts = {}) {
           liveMidDiv: summary.liveMidDiv ?? null,
           heuristicMidDiv: summary.heuristicMidDiv ?? null,
           calibrationRatio: summary.calibrationRatio,
-          timestamp: ev.timestamp ?? ev.receivedAt ?? null,
+          timestamp: eventTs,
         });
       }
 
       if (!ok || typeof summary.error === "string") {
         const rawErr = typeof summary.error === "string" ? summary.error : "tool_error";
         const key = `${tool}::${normalizeErrorKey(rawErr)}`;
-        const prev = errorsMap.get(key) ?? { tool, error: rawErr, count: 0, latestAt: ev.timestamp ?? null };
+        const prev = errorsMap.get(key) ?? { tool, error: rawErr, count: 0, latestAt: eventTs };
         prev.count++;
-        if (typeof ev.timestamp === "string" && (!prev.latestAt || ev.timestamp > prev.latestAt)) {
-          prev.latestAt = ev.timestamp;
+        if (eventTs && (!prev.latestAt || eventTs > prev.latestAt)) {
+          prev.latestAt = eventTs;
         }
         errorsMap.set(key, prev);
       }
@@ -173,7 +181,7 @@ export function triageTelemetryEvents(events, opts = {}) {
           tool,
           slot: summary.slot ?? null,
           usedFallback: Boolean(summary.usedFallback),
-          timestamp: ev.timestamp ?? null,
+          timestamp: eventTs,
         });
       }
 
@@ -183,7 +191,7 @@ export function triageTelemetryEvents(events, opts = {}) {
           base: summary.base ?? null,
           ilvl: summary.ilvl ?? null,
           verdict: summary.verdict ?? null,
-          timestamp: ev.timestamp ?? null,
+          timestamp: eventTs,
         });
       }
 
@@ -192,7 +200,7 @@ export function triageTelemetryEvents(events, opts = {}) {
         unmatchedMechanics.push({
           tool,
           query: args.topic ?? args.query ?? null,
-          timestamp: ev.timestamp ?? null,
+          timestamp: eventTs,
         });
       }
 
@@ -202,7 +210,7 @@ export function triageTelemetryEvents(events, opts = {}) {
           latencyMs,
           ok,
           engineMode: summary.engineMode ?? null,
-          timestamp: ev.timestamp ?? null,
+          timestamp: eventTs,
         });
       }
     } else if (kind === "sale_report") {
@@ -220,7 +228,7 @@ export function triageTelemetryEvents(events, opts = {}) {
           estimatedMinEx: minEx,
           estimatedMaxEx: maxEx,
           relError: Math.round(relError * 100) / 100,
-          timestamp: ev.timestamp ?? null,
+          timestamp: eventTs,
         });
       }
     } else if (kind === "user_feedback") {
@@ -232,7 +240,7 @@ export function triageTelemetryEvents(events, opts = {}) {
         toolName: payload.toolName ?? null,
         reproSummary: payload.reproSummary ?? null,
         version: ev.exileMcpVersion ?? null,
-        timestamp: ev.timestamp ?? ev.receivedAt ?? null,
+        timestamp: eventTs,
       });
     }
   }
