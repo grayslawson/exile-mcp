@@ -1,0 +1,37 @@
+# exile-mcp
+
+> Standalone, MIT-licensed Path of Exile 2 (1.0 — Conquerors of Wraeclast) MCP server, CLI, and SDK adapter kit with 54 MCP tools, 12 resources, 6 prompts, and zero runtime npm dependencies (`Node >=24`).
+
+`exile-mcp` provides deterministic PoE2 1.0 Bellman SSP MDP crafting plans, `Ctrl+C` mid-craft guidance, headless Path of Building 2 audits and Pareto upgrade roadmaps, 0-false-positive `poe2.re` regex compilation, zero-rate-limit Trade2 URLs, live `poe.ninja` / `poe2scout` meta and comp pricing, loot filter auditing, and 52+ YouTube creator RSS feeds.
+
+## Quickstart
+
+- Stdio MCP server: `npx -y exile-mcp@latest`
+- One-command client setup (Cline, Claude Code, Cursor, VS Code, Windsurf, Codex, Roo Code, etc.): `npx -y exile-mcp@latest init --cline` (or `--all`)
+- Streamable HTTP + OpenAPI 3.1.0 REST: `npx -y exile-mcp@latest --http --port=8091 --token=<secret>`
+- Diagnostics & offline eval: `npx -y exile-mcp@latest doctor && npx -y exile-mcp@latest eval`
+
+## Documentation & Metadata
+
+- [README](https://github.com/grayslawson/exile-mcp/blob/main/README.md): Overview, verified proofs, tool surface, and quickstart.
+- [LLM & Agent Installation Guide](https://github.com/grayslawson/exile-mcp/blob/main/llms-install.md): Zero-guesswork MCP setup for Cline and 15+ AI clients.
+- [MCP Client & Deployment Guide](https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md): Detailed config for 18 clients, Docker, Nix, and Kubernetes/Helm.
+- [Benchmarks & Verification](https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md): Crafting MDP, pricing backtest, and 33/33 real-world eval checks.
+- [Privacy Policy](https://github.com/grayslawson/exile-mcp/blob/main/PRIVACY.md): Telemetry is strictly off by default (`DO_NOT_TRACK=1` honored).
+- [Server Manifest](https://github.com/grayslawson/exile-mcp/blob/main/server.json): Official MCP Registry metadata (`io.github.grayslawson/exile-mcp`).
+- [Website](https://grayslawson.github.io/exile-mcp/): Project site and documentation.
+
+## 54 MCP Tools by Domain
+
+- **Crafting & Item Analysis:** `poe2_parse_item`, `poe2_craft_odds`, `poe2_craft_sweetspot`, `poe2_craft_plan`, `poe2_craft_next`, `poe2_craft_validate`
+- **Path of Building 2 & Upgrades:** `poe2_pob_audit`, `poe2_whatif`, `poe2_pob_tree`, `poe2_pob_spirit`, `poe2_pob_fix_gaps`, `poe2_pob_supports`, `poe2_pob_tree_next`, `poe2_anoint_plan`, `poe2_rune_compare`, `poe2_upgrade_efficiency`, `poe2_pob_compare`, `poe2_pob_roadmap`, `poe2_jewel_recommend`, `poe2_import_build_file`, `poe2_pob_weights`
+- **Trade2, Economy & Farming:** `poe2_trade_url`, `poe2_trade_search`, `poe2_trade_bases`, `poe2_trade_craft_snipe`, `poe2_trade_craft_fix_snipe`, `poe2_bulk_craft`, `poe2_trade_upgrade_search`, `poe2_trade_upgrade`, `poe2_trade_exchange`, `poe2_econ_arbitrage`, `poe2_price_item`, `poe2_price_batch`, `poe2_prices_live`, `poe2_boss_ev`, `poe2_boss_readiness`, `poe2_farming_strategy`, `poe2_commander_plan`, `poe2_profit_craft`
+- **Meta, Creators & Knowledge:** `poe2_meta_snapshot`, `poe2_meta_live`, `poe2_hype_scan`, `poe2_creator_pulse`, `poe2_build_guides`, `poe2_creators_manage`, `poe2_explain_mechanic`, `poe2_search_knowledge`, `poe2_check_copy`
+- **Regex, Filters, State & Diagnostics:** `poe2_regex`, `poe2_filter_audit`, `poe2_memory`, `poe2_report_outcome`, `poe2_submit_feedback`, `exile-mcp_status`
+
+## Optional
+
+- [Changelog](https://github.com/grayslawson/exile-mcp/blob/main/CHANGELOG.md): Release history.
+- [Contributing](https://github.com/grayslawson/exile-mcp/blob/main/CONTRIBUTING.md): Contributor guide and conventions.
+- [Security](https://github.com/grayslawson/exile-mcp/blob/main/SECURITY.md): Security policy and hardening notes.
+- [License](https://github.com/grayslawson/exile-mcp/blob/main/LICENSE): MIT License.
