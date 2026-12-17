@@ -1120,4 +1120,123 @@ Implicits: 0
     });
     expect((roadmapGoalRes?.result as { isError?: boolean }).isError).toBeUndefined();
   });
+
+  it("emits MCP annotations with all 4 boolean hints, 100% schema property descriptions, and glossary-clean copy across all 54 tools", async () => {
+    const handle = createExileMcpMcpHandler();
+    const listRes = await handle({ jsonrpc: "2.0", id: "tdqs-list", method: "tools/list" });
+    const tools = (
+      listRes?.result as {
+        tools: Array<{
+          name: string;
+          description: string;
+          annotations?: Record<string, unknown>;
+          inputSchema: Record<string, unknown>;
+        }>;
+      }
+    ).tools;
+
+    expect(tools).toHaveLength(54);
+
+    let checkedProps = 0;
+    const assertSchemaDescriptions = (toolName: string, schema: Record<string, unknown>, path: string) => {
+      const props = schema.properties;
+      if (props && typeof props === "object" && !Array.isArray(props)) {
+        for (const [key, rawProp] of Object.entries(props as Record<string, unknown>)) {
+          checkedProps++;
+          const propPath = `${toolName}.${path}.${key}`;
+          expect(rawProp, `${propPath} must be an object`).toBeTypeOf("object");
+          const prop = rawProp as Record<string, unknown>;
+          expect(typeof prop.description, `${propPath} missing string description`).toBe("string");
+          expect((prop.description as string).trim().length, `${propPath} has empty description`).toBeGreaterThan(0);
+          expect(checkPoe2Copy(prop.description as string), `${propPath} failed checkPoe2Copy()`).toEqual({
+            ok: true,
+            issues: [],
+          });
+          assertSchemaDescriptions(toolName, prop, `${path}.${key}`);
+        }
+      }
+      if (schema.items && typeof schema.items === "object" && !Array.isArray(schema.items)) {
+        assertSchemaDescriptions(toolName, schema.items as Record<string, unknown>, `${path}[]`);
+      }
+      for (const unionKey of ["anyOf", "oneOf"] as const) {
+        const union = schema[unionKey];
+        if (Array.isArray(union)) {
+          union.forEach((sub, idx) => {
+            if (sub && typeof sub === "object" && !Array.isArray(sub)) {
+              assertSchemaDescriptions(toolName, sub as Record<string, unknown>, `${path}.${unionKey}[${idx}]`);
+            }
+          });
+        }
+      }
+    };
+
+    for (const tool of tools) {
+      expect(typeof tool.description).toBe("string");
+      expect(tool.description.trim().length, `${tool.name} description too short`).toBeGreaterThan(30);
+      expect(checkPoe2Copy(tool.description), `${tool.name} description failed checkPoe2Copy()`).toEqual({
+        ok: true,
+        issues: [],
+      });
+
+      expect(tool.annotations, `${tool.name} missing annotations`).toBeDefined();
+      for (const hint of ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"] as const) {
+        expect(typeof tool.annotations?.[hint], `${tool.name}.annotations.${hint} must be boolean`).toBe("boolean");
+      }
+
+      assertSchemaDescriptions(tool.name, tool.inputSchema, "inputSchema");
+    }
+
+    expect(checkedProps).toBeGreaterThanOrEqual(630);
+
+    // Spot-check annotation accuracy across offline, live, mutating, and destructive categories
+    const byName = new Map(tools.map((t) => [t.name, t]));
+    expect(byName.get("poe2_craft_plan")?.annotations).toEqual({
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    });
+    expect(byName.get("poe2_trade_search")?.annotations).toEqual({
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: true,
+    });
+    expect(byName.get("poe2_meta_live")?.annotations).toEqual({
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    });
+    expect(byName.get("poe2_memory")?.annotations).toEqual({
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: false,
+    });
+    expect(byName.get("poe2_creators_manage")?.annotations).toEqual({
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: true,
+    });
+    expect(byName.get("poe2_report_outcome")?.annotations).toEqual({
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: true,
+    });
+    expect(byName.get("poe2_submit_feedback")?.annotations).toEqual({
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: true,
+    });
+    expect(byName.get("poe2_import_build_file")?.annotations).toEqual({
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    });
+  });
 });
