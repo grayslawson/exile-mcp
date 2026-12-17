@@ -282,6 +282,19 @@ jobs:
           tar -xzf "$archive"
           chmod +x mcp-publisher
 
+      - name: Wait for npm CDN propagation
+        run: |
+          VER="$(node -p "require('./package.json').version")"
+          for i in $(seq 1 36); do
+            if npm view --registry=https://registry.npmjs.org --prefer-online "exile-mcp@${VER}" version 2>/dev/null | grep -qx "${VER}"; then
+              echo "Confirmed exile-mcp@${VER} visible on registry.npmjs.org (attempt ${i})."
+              exit 0
+            fi
+            echo "Waiting for exile-mcp@${VER} to propagate on npm (${i}/36)..."
+            sleep 10
+          done
+          echo "::warning::Timed out waiting for npm propagation after 6m; proceeding to mcp-publisher."
+
       - name: Validate & publish to registry.modelcontextprotocol.io via GitHub OIDC
         run: |
           ./mcp-publisher validate server.json

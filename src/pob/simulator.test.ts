@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { checkPoe2Copy } from "../knowledge/glossary.js";
 import { parsePobBuild } from "./parser.js";
 import { pobItemText, simulateUpgradeEfficiency } from "./simulator.js";
 import { tradeItemText } from "./tradeItem.js";
@@ -342,5 +343,186 @@ Implicits: 0
     // Violating ring must never appear at #1 overall in ranked_upgrades
     expect(res.ranked_upgrades[0]!.resist_violations?.length ?? 0).toBe(0);
     expect(res.violating_count).toBe(1);
+  });
+
+  it("ranks candidates using mf_rarity and mapping goal presets and computes head-to-head craft_comparison", { timeout: 30_000 }, async () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="90" mainSocketGroup="1"/>
+      <Skills>
+        <Skill enabled="true" slot="Weapon 1">
+          <Gem nameSpec="Lightning Arrow" level="20" quality="20" enabled="true"/>
+        </Skill>
+      </Skills>
+      <Items>
+        <Item id="1">Rarity: RARE
+Starter Ring
+Prismatic Ring
+Item Level: 82
+Implicits: 0
++45 to maximum Life
+        </Item>
+        <Item id="2">Rarity: RARE
+Starter Boots
+Sekhema Sandals
+Item Level: 82
+Implicits: 0
++40 to maximum Life
+        </Item>
+        <Slot name="Ring 1" itemId="1"/>
+        <Slot name="Boots" itemId="2"/>
+      </Items>
+      <PlayerStat stat="CombinedDPS" value="250000"/>
+      <PlayerStat stat="TotalEHP" value="22000"/>
+      <PlayerStat stat="Life" value="2200"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="FireResistOverCap" value="20"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="ColdResistOverCap" value="20"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="LightningResistOverCap" value="20"/>
+    </PathOfBuilding2>`;
+
+    const overrides = {
+      "Ring 1": [
+        {
+          id: "ring_dps",
+          price: { amount: 15, currency: "divine", type: "~price", formatted: "15 div" },
+          name: "DPS Ring",
+          baseType: "Prismatic Ring",
+          ilvl: 82,
+          levelReq: 70,
+          dps: null,
+          pdps: null,
+          edps: null,
+          es: null,
+          evasion: null,
+          armour: null,
+          sockets: 0,
+          quality: 0,
+          corrupted: false,
+          implicits: [],
+          fracturedMods: [],
+          explicitMods: ["14% increased Attack Speed", "Adds 20 to 40 Lightning damage to Attacks", "+80 to maximum Life"],
+          desecratedMods: [],
+          indexed: null,
+          account: "SellerDPS",
+        },
+        {
+          id: "ring_mf",
+          price: { amount: 15, currency: "divine", type: "~price", formatted: "15 div" },
+          name: "Goldfind Ring",
+          baseType: "Prismatic Ring",
+          ilvl: 82,
+          levelReq: 70,
+          dps: null,
+          pdps: null,
+          edps: null,
+          es: null,
+          evasion: null,
+          armour: null,
+          sockets: 0,
+          quality: 0,
+          corrupted: false,
+          implicits: [],
+          fracturedMods: [],
+          explicitMods: ["40% increased Rarity of Items found", "+70 to maximum Life"],
+          desecratedMods: [],
+          indexed: null,
+          account: "SellerMF",
+        },
+      ],
+      Boots: [
+        {
+          id: "boots_tank",
+          price: { amount: 2, currency: "divine", type: "~price", formatted: "2 div" },
+          name: "Tank Boots",
+          baseType: "Sekhema Sandals",
+          ilvl: 82,
+          levelReq: 70,
+          dps: null,
+          pdps: null,
+          edps: null,
+          es: 220,
+          evasion: 450,
+          armour: null,
+          sockets: 0,
+          quality: 20,
+          corrupted: false,
+          implicits: [],
+          fracturedMods: [],
+          explicitMods: ["+110 to maximum Life", "+30% to Chaos Resistance"],
+          desecratedMods: [],
+          indexed: null,
+          account: "SellerTank",
+        },
+        {
+          id: "boots_speed",
+          price: { amount: 2, currency: "divine", type: "~price", formatted: "2 div" },
+          name: "Zoom Boots",
+          baseType: "Sekhema Sandals",
+          ilvl: 82,
+          levelReq: 70,
+          dps: null,
+          pdps: null,
+          edps: null,
+          es: null,
+          evasion: null,
+          armour: null,
+          sockets: 0,
+          quality: 0,
+          corrupted: false,
+          implicits: [],
+          fracturedMods: [],
+          explicitMods: ["35% increased Movement Speed", "+60 to maximum Life"],
+          desecratedMods: [],
+          indexed: null,
+          account: "SellerZoom",
+        },
+      ],
+    };
+
+    const balanced = await simulateUpgradeEfficiency({
+      code_or_xml: xml,
+      slots: ["Ring 1", "Boots"],
+      execute: false,
+      goal: "balanced",
+      candidate_items_override: overrides,
+    });
+    expect(balanced.slot_reports.find((r) => r.slot === "Ring 1")?.best_candidate?.item_id).toBe("ring_dps");
+
+    const mf = await simulateUpgradeEfficiency({
+      code_or_xml: xml,
+      slots: ["Ring 1", "Boots"],
+      execute: false,
+      goal: "mf_rarity",
+      include_craft_comparison: true,
+      craft_targets: {
+        "Ring 1": ["maximum Life", "Fire Resistance"],
+      },
+      candidate_items_override: overrides,
+    });
+    const mfRing = mf.slot_reports.find((r) => r.slot === "Ring 1")!;
+    expect(mfRing.best_candidate?.item_id).toBe("ring_mf");
+    expect(mfRing.best_candidate?.objective_score).toBeGreaterThan(0);
+
+    // Craft EV for 2-mod ring (Life + Fire Res) is far below 15 div Trade2 buy price -> craft_beats_buy: true
+    expect(mfRing.craft_comparison).toBeDefined();
+    expect(mfRing.craft_comparison?.buy_div).toBe(15);
+    expect(mfRing.craft_comparison?.craft_ev_div).not.toBeNull();
+    expect(mfRing.craft_comparison!.craft_ev_div!).toBeLessThan(15);
+    expect(mfRing.craft_comparison?.craft_beats_buy).toBe(true);
+    expect(["craft", "finish_current"]).toContain(mfRing.craft_comparison?.recommendation);
+    expect(mfRing.craft_comparison?.finish_current_step).toBeTruthy();
+    expect(["low", "medium", "high"]).toContain(mfRing.craft_comparison?.variance_badge);
+
+    const mapping = await simulateUpgradeEfficiency({
+      code_or_xml: xml,
+      slots: ["Boots"],
+      execute: false,
+      goal: "mapping",
+      candidate_items_override: { Boots: overrides.Boots },
+    });
+    expect(mapping.slot_reports[0]?.best_candidate?.item_id).toBe("boots_speed");
+    expect(checkPoe2Copy(JSON.stringify(mf)).ok).toBe(true);
   });
 });

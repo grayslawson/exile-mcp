@@ -24,14 +24,17 @@ exile-mcp report-sale --item @item.txt --sold "4 div"            # Submit saniti
 
 ## What Is Collected (Only When Opted In or Explicitly Submitted)
 
-- **Anonymous random install ID:** A random UUIDv4 stored in `~/.exile-mcp/config.json` (never derived from your hostname, username, MAC address, or hardware).
+- **Anonymous monthly rotating install ID:** A random UUIDv4 stored locally in `~/.exile-mcp/config.json` (never derived from your hostname, username, MAC address, or hardware). Before leaving your machine, it is hashed with a **monthly rotating UTC salt** via `SHA-256("${installId}:${YYYY-MM}")` (`getMonthlyAnonymousId`), preventing cross-month correlation while preserving `k >= 5` distinct-install deduplication within each calendar month. Set `EXILE_MCP_TELEMETRY=0` (or `DO_NOT_TRACK=1`) at any time to disable all telemetry immediately.
 - **Tool outcomes (`tool_outcome`):**
   - **Call metadata:** Tool name, sanitized non-sensitive parameters, success/error flag, latency, `exile-mcp` version, PoE2 patch, platform, and MCP client name/version (`clientName` / `clientVersion` from the MCP `initialize` handshake).
-  - **Bucketed build meta (`poe2_pob_*`, `poe2_whatif`, `poe2_jewel_recommend`, `poe2_rune_compare`):** Engine mode, class/ascendancy, main skill, support gem names (max 6), equipped unique item names only (never rares), keystone count, and bucketed level band (`<70`, `70-79`, `80-89`, `90-94`, `95-99`, `100`).
-  - **Pricing calibration & tier signatures (`poe2_price_item`):** Pricing method, fallback reason, comp level/count, confidence, item class, base type, rarity, bucketed `ilvlBand` (`<65`, `65-74`, `75-80`, `81-82`, `83+`), fractured/desecrated counts, corrupted flag, mod tier signatures (`prefix:T1` / `suffix:T2` labels without roll values), live vs. heuristic midpoint Divines, and calibration ratio.
-  - **Crafting demand & diagnostics (`poe2_craft_*`):** Base type, ilvl, verdict, unverified-rule / blocked-step counts, reachability, target/fractured counts, bucketed `expectedCostBand` (`unreachable`, `<50ex`, `50-250ex`, `250ex-1div`, `1-5div`, `5-25div`, `25div+`), sanitized first unreachable reason, and deduplicated crafting lever tokens.
+  - **Parser unknown-mod templates (`poe2_parse_item`, `poe2_price_item`, `poe2_craft_*`):** Number-stripped stat templates only (e.g., `+# to Armour`), capped at 80 characters, allow-list regex-checked (`[A-Za-z0-9#+%\-.,/'() ]`), max 5 per event (`0` when all mods parsed). Numeric roll values and rare item names are never included.
+  - **Bucketed build meta & upgrade/what-if friction (`poe2_pob_*`, `poe2_whatif`, `poe2_jewel_recommend`, `poe2_rune_compare`, `poe2_upgrade_efficiency`, `poe2_trade_upgrade`):** Engine mode, class/ascendancy, main skill, support gem names (max 6), equipped unique item names only (never rares), keystone count, bucketed level band (`<70`, `70-79`, `80-89`, `90-94`, `95-99`, `100`), `pobEngineAvailable`, `slotsEvaluated`, `resistViolationCount`, `attrViolationCount`, `craftBeatBuy`, and bucketed `latencyBandMs` (`<100ms`, `100-500ms`, `500-2000ms`, `2000ms+`).
+  - **Pricing calibration & tier signatures (`poe2_price_item`):** Pricing method, fallback reason, comp level/count, confidence, item class, base type, rarity, bucketed `ilvlBand` (`<65`, `65-74`, `75-80`, `81-82`, `83+`), fractured/desecrated counts, corrupted flag, mod tier signatures (`prefix:T1` / `suffix:T2` labels without roll values), `zeroCompFallback` flag, live vs. heuristic midpoint Divines, calibration ratio, and bucketed `predictedToActualRatioBand` (`<0.5x`, `0.5-0.8x`, `0.8-1.2x`, `1.2-2x`, `>2x`).
+  - **Crafting demand, validator & advice sanity (`poe2_craft_*`):** Base type, ilvl, bucketed `tierBand` (`campaign` `<65`, `early_maps` `65-78`, `endgame` `>=79`), `hasBudget`, `bailout`, `stepCostBand`, `usedSolver` (`ssp_mdp`, `hybrid_desecrate`, `heuristic`), `craftBeatBuy`, verdict / `validationVerdict`, allow-listed canonical `actionToken` (or `"other_unrecognized"`), canonical `reasonCode`, unverified-rule / blocked-step counts, reachability, target/fractured counts, bucketed `expectedCostBand` (`unreachable`, `<50ex`, `50-250ex`, `250ex-1div`, `1-5div`, `5-25div`, `25div+`), sanitized first unreachable reason, and deduplicated crafting lever tokens.
+  - **Empirical mod-weight trials (`craft_outcome`):** `itemClass`, `ilvlBand`, canonical `lever`, `hit` (`boolean`), allow-listed `targetFamily`, and `attemptsBand` (`1`, `2-5`, `6-15`, `16-50`, `51+`).
   - **Filter health counts (`poe2_filter_audit`):** Hidden valuable item count, bucketed `ruleCountBand` (`<100`, `100-500`, `500-2000`, `2000+`), and strictness preset name.
-- **Sale reports (`sale_report`):** Explicitly submitted PoE2 `Ctrl+C` item text (scrubbed for paths/tokens/names), parsed base/ilvl/mods, reported sale price, model estimate, league/stage, and optional user note.
+- **Sale reports (`sale_report`):** Explicitly submitted PoE2 `Ctrl+C` item text (scrubbed for paths/tokens/names), parsed base/ilvl/mods, reported sale price, model estimate, `predictedToActualRatioBand`, league/stage, and optional user note.
+- **User feedback (`user_feedback`):** Explicitly submitted bug/feature reports (`feedbackKind`, `title`, `description`, `toolName`, `reproSummary`). On the ingest collector (`deploy/telemetry/ingest-server.mjs`), optional forwarding to GitHub Issues is **disabled by default** and only runs when `EXILE_MCP_GH_TOKEN` is configured; forwarded text is scrubbed for tokens, cookies, emails, paths, and PoB codes, rate-limited to max 5 issues/hour per SHA-256-hashed IP, and fail-open (never blocks the HTTP 202 response).
 
 ## What Is Never Collected
 
@@ -48,13 +51,14 @@ Both the client (`src/mcp/telemetry.ts`) and the ingest collector (`deploy/telem
 - **No local memory notes, paths, or filter text:** Local filesystem paths, user memory notes (`notes`, `profile`, `text`), and `filter_text` contents are never transmitted.
 - **No game client data or automation state.**
 
-## K-Anonymity Gate (`k >= 5`) for Community Aggregates
+## K-Anonymity Gate (`k >= 5`) & Empirical Weights Gate (`k >= 5`, `n >= 50`)
 
 Before any community aggregate snapshot is published via `scripts/build-community-aggregates.mjs`:
 
-- Every single aggregate bucket (build meta, pricing benchmarks, crafting demand/unreachable reasons, MCP clients) tracks a `Set` of distinct `installId`s.
+- Every single aggregate bucket (build meta, pricing benchmarks, crafting demand/unreachable reasons, MCP clients) tracks a `Set` of distinct monthly anonymous `installId`s.
 - Repeated events from the same `installId` count as **1** install toward the threshold (100 events from 1 install = `1`, not `100`).
 - Any bucket with fewer than **`k = 5` distinct installs** (`uniqueInstalls < 5`, configurable via `--min-k`, minimum `5` for public snapshots) is **completely suppressed**. If total distinct installs in the window is below `minK`, `totalUniqueInstalls` is emitted as `0` and all aggregate lists are empty.
+- **`empiricalCraftWeights` dual gate (`k >= 5` AND `n >= 50`):** Empirical mod-weight rows grouped by `(itemClass, ilvlBand, lever, targetFamily)` require **both** `distinctInstalls >= 5` **and** `totalTrials >= 50` before they are emitted.
 - Published snapshots contain only date-level granularity (`generatedDate: YYYY-MM-DD`) and **never** include `installId`, raw events, granular timestamps, URLs, account/character names, or individual item payloads.
 
 ## Background Update Check

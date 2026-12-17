@@ -941,6 +941,7 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
         { label: "price_batch(offline)", tool: "poe2_price_batch", args: { items: [tempestCoil, damnationPendant], live_comps: false } },
         { label: "submit_feedback(dry_run)", tool: "poe2_submit_feedback", args: { kind: "feature", title: "Test feedback", description: "Payload ceiling test", dry_run: true } },
         { label: "memory(get)", tool: "poe2_memory", args: { action: "get" } },
+        { label: "profit_craft(offline)", tool: "poe2_profit_craft", args: { execute: false, archetypes: ["es_helmet", "breach_ring"], sims: 200 } },
         {
           label: "import_build_file",
           tool: "poe2_import_build_file",
@@ -966,6 +967,7 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
         calls.push({ label: `pob_roadmap(${pob.label})`, tool: "poe2_pob_roadmap", args: { code_or_xml: pob.path } });
         calls.push({ label: `pob_supports(${pob.label})`, tool: "poe2_pob_supports", args: { code_or_xml: pob.path } });
         calls.push({ label: `pob_spirit(${pob.label})`, tool: "poe2_pob_spirit", args: { code_or_xml: pob.path } });
+        calls.push({ label: `pob_weights(${pob.label})`, tool: "poe2_pob_weights", args: { code_or_xml: pob.path } });
       }
 
       // Ensure every offline-capable tool (43 of 47; remaining 4 are live-only network tools) was exercised

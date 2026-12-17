@@ -3,8 +3,8 @@
  * Zero-dependency telemetry triage script for exile-mcp JSONL event logs.
  *
  * Usage:
- *   node scripts/triage-telemetry.mjs --dir /var/lib/exile-mcp-telemetry --days 1 [--json]
- *   cat events.jsonl | node scripts/triage-telemetry.mjs [--days 7] [--json]
+ *   node scripts/triage-telemetry.mjs --dir /var/lib/exile-mcp-telemetry --days 1 [--json] [--fixture-stub]
+ *   cat events.jsonl | node scripts/triage-telemetry.mjs [--days 7] [--json] [--fixture-stub]
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -14,10 +14,13 @@ function parseArgs(argv) {
   let dir = null;
   let days = 1;
   let asJson = false;
+  let fixtureStub = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--json") {
       asJson = true;
+    } else if (a === "--fixture-stub") {
+      fixtureStub = true;
     } else if (a === "--dir" && argv[i + 1]) {
       dir = argv[++i];
     } else if (a.startsWith("--dir=")) {
@@ -28,7 +31,7 @@ function parseArgs(argv) {
       days = Math.max(0, Number(a.slice("--days=".length)) || 1);
     }
   }
-  return { dir, days, asJson };
+  return { dir, days, asJson, fixtureStub };
 }
 
 function parseJsonlLines(raw) {
@@ -110,6 +113,30 @@ export function triageTelemetryEvents(events, opts = {}) {
   const byTool = new Map();
   const byClient = new Map();
 
+  // New telemetry pipeline signals
+  const unknownModsMap = new Map();
+  let unknownModCount = 0;
+  let totalCraftChecks = 0;
+  let recommendationReplacedCount = 0;
+  let invalidStepsRemovedCount = 0;
+  let otherUnrecognizedCount = 0;
+  let unrecognizedTokensCount = 0;
+  const actionTokensMap = new Map();
+  let campaignEarlyMapCount = 0;
+  let campaignEarlyMapBailoutCount = 0;
+  let totalCraftAdviceCount = 0;
+  let totalBailoutCount = 0;
+  let hasBudgetCount = 0;
+  const solverCounts = new Map();
+  let zeroCompFallbackCount = 0;
+  const ratioBandCounts = new Map();
+  let craftBeatBuyEvaluatedCount = 0;
+  let craftBeatBuyCount = 0;
+  let totalUpgradeCalls = 0;
+  let pobEngineAvailableCount = 0;
+  let resistViolationTotal = 0;
+  let attrViolationTotal = 0;
+
   let toolOutcomeCount = 0;
   let saleReportCount = 0;
   let feedbackCount = 0;
@@ -136,6 +163,31 @@ export function triageTelemetryEvents(events, opts = {}) {
       if (typeof envObj.clientName === "string" && envObj.clientName) {
         byClient.set(envObj.clientName, (byClient.get(envObj.clientName) ?? 0) + 1);
       }
+
+      if (Array.isArray(summary.unknownModTemplates)) {
+        for (const tmpl of summary.unknownModTemplates) {
+          if (typeof tmpl !== "string" || !tmpl.trim()) continue;
+          const cleanTmpl = tmpl.trim();
+          unknownModCount++;
+          const prev = unknownModsMap.get(cleanTmpl) ?? { template: cleanTmpl, count: 0, tools: new Set() };
+          prev.count++;
+          prev.tools.add(tool);
+          unknownModsMap.set(cleanTmpl, prev);
+        }
+      }
+
+      if (typeof summary.predictedToActualRatioBand === "string" && summary.predictedToActualRatioBand) {
+        ratioBandCounts.set(
+          summary.predictedToActualRatioBand,
+          (ratioBandCounts.get(summary.predictedToActualRatioBand) ?? 0) + 1,
+        );
+      }
+
+      if (typeof summary.craftBeatBuy === "boolean") {
+        craftBeatBuyEvaluatedCount++;
+        if (summary.craftBeatBuy) craftBeatBuyCount++;
+      }
+
       if (
         tool === "poe2_price_item" &&
         typeof summary.calibrationRatio === "number" &&
@@ -169,11 +221,13 @@ export function triageTelemetryEvents(events, opts = {}) {
           const reason = typeof summary.fallbackReason === "string" ? summary.fallbackReason : "unspecified";
           heuristicFallbacks.reasons.set(reason, (heuristicFallbacks.reasons.get(reason) ?? 0) + 1);
         }
-      }
-
-      if (summary.rateLimited === true || (typeof summary.error === "string" && /\b429\b|rate[- ]?limit/i.test(summary.error))) {
-        rateLimits.count++;
-        rateLimits.byTool.set(tool, (rateLimits.byTool.get(tool) ?? 0) + 1);
+        if (
+          summary.zeroCompFallback === true ||
+          summary.pricingMethod === "zero_comp_fundamental_heuristic" ||
+          (summary.pricingMethod === "heuristic_fallback" && summary.compCount === 0)
+        ) {
+          zeroCompFallbackCount++;
+        }
       }
 
       if (tool.startsWith("poe2_trade_") && summary.total === 0) {
@@ -185,14 +239,92 @@ export function triageTelemetryEvents(events, opts = {}) {
         });
       }
 
-      if (tool.startsWith("poe2_craft_") && summary.unverifiedRulesUsed === true) {
-        unverifiedRules.push({
-          tool,
-          base: summary.base ?? null,
-          ilvl: summary.ilvl ?? null,
-          verdict: summary.verdict ?? null,
-          timestamp: eventTs,
-        });
+      if (tool.startsWith("poe2_craft_")) {
+        totalCraftChecks++;
+        const verdict =
+          typeof summary.validationVerdict === "string"
+            ? summary.validationVerdict
+            : typeof summary.verdict === "string"
+              ? summary.verdict
+              : null;
+        if (verdict === "recommendation-replaced") recommendationReplacedCount++;
+        if (verdict === "invalid-steps-removed") invalidStepsRemovedCount++;
+        if (summary.actionToken === "other_unrecognized") {
+          otherUnrecognizedCount++;
+          unrecognizedTokensCount++;
+        } else if (
+          typeof summary.actionToken === "string" &&
+          summary.actionToken &&
+          (verdict === "unverified-rules-used" || verdict === "invalid-steps-removed" || verdict === "recommendation-replaced" || verdict === "invalid")
+        ) {
+          if (summary.reasonCode === "unrecognized_action") {
+            unrecognizedTokensCount++;
+          }
+        }
+        if (typeof summary.actionToken === "string" && summary.actionToken) {
+          const reasonCode = typeof summary.reasonCode === "string" ? summary.reasonCode : "unknown";
+          const status =
+            verdict === "recommendation-replaced"
+              ? "recommendation-replaced"
+              : summary.actionToken === "other_unrecognized" || reasonCode === "unrecognized_action"
+                ? "unrecognized"
+                : "blocked";
+          const key = `${tool}::${status}::${summary.actionToken}::${reasonCode}`;
+          const prev = actionTokensMap.get(key) ?? {
+            tool,
+            status,
+            actionToken: summary.actionToken,
+            reasonCode,
+            validationVerdict: verdict,
+            count: 0,
+          };
+          prev.count++;
+          actionTokensMap.set(key, prev);
+        }
+
+        if (summary.unverifiedRulesUsed === true) {
+          unverifiedRules.push({
+            tool,
+            base: summary.base ?? null,
+            ilvl: summary.ilvl ?? null,
+            verdict: summary.verdict ?? null,
+            timestamp: eventTs,
+          });
+        }
+
+        if (
+          typeof summary.bailout === "boolean" ||
+          typeof summary.tierBand === "string" ||
+          typeof summary.hasBudget === "boolean" ||
+          typeof summary.usedSolver === "string"
+        ) {
+          totalCraftAdviceCount++;
+          if (summary.bailout === true) totalBailoutCount++;
+          if (summary.hasBudget === true) hasBudgetCount++;
+          if (typeof summary.usedSolver === "string" && summary.usedSolver) {
+            solverCounts.set(summary.usedSolver, (solverCounts.get(summary.usedSolver) ?? 0) + 1);
+          }
+          if (summary.tierBand === "campaign" || summary.tierBand === "early_maps") {
+            campaignEarlyMapCount++;
+            if (summary.bailout === true) campaignEarlyMapBailoutCount++;
+          }
+        }
+      }
+
+      if (tool === "poe2_upgrade_efficiency" || tool === "poe2_trade_upgrade" || tool === "poe2_whatif") {
+        totalUpgradeCalls++;
+        if (summary.pobEngineAvailable === true) pobEngineAvailableCount++;
+        if (typeof summary.resistViolationCount === "number" && Number.isFinite(summary.resistViolationCount)) {
+          resistViolationTotal += summary.resistViolationCount;
+        }
+        if (typeof summary.attrViolationCount === "number" && Number.isFinite(summary.attrViolationCount)) {
+          attrViolationTotal += summary.attrViolationCount;
+        }
+      }
+
+      if (summary.rateLimited === true || (typeof summary.error === "string" && /\b429\b|rate[- ]?limit/i.test(summary.error))) {
+        rateLimits.count++;
+        rateLimits.byTool.set(tool, (rateLimits.byTool.get(tool) ?? 0) + 1);
       }
 
       if ((tool === "poe2_explain_mechanic" || tool === "poe2_search_knowledge") && summary.matched === false) {
@@ -215,6 +347,12 @@ export function triageTelemetryEvents(events, opts = {}) {
       }
     } else if (kind === "sale_report") {
       saleReportCount++;
+      if (typeof payload.predictedToActualRatioBand === "string" && payload.predictedToActualRatioBand) {
+        ratioBandCounts.set(
+          payload.predictedToActualRatioBand,
+          (ratioBandCounts.get(payload.predictedToActualRatioBand) ?? 0) + 1,
+        );
+      }
       const sold = typeof payload.soldPriceEx === "number" ? payload.soldPriceEx : null;
       const minEx = typeof payload.estimatedMinEx === "number" ? payload.estimatedMinEx : null;
       const maxEx = typeof payload.estimatedMaxEx === "number" ? payload.estimatedMaxEx : null;
@@ -255,6 +393,20 @@ export function triageTelemetryEvents(events, opts = {}) {
   slowCalls.sort((a, b) => b.latencyMs - a.latencyMs);
   calibrationMisses.sort((a, b) => b.relError - a.relError);
 
+  const unknownModTemplates = [...unknownModsMap.values()]
+    .map((entry) => ({
+      template: entry.template,
+      count: entry.count,
+      tools: [...entry.tools].sort(),
+    }))
+    .sort((a, b) => b.count - a.count || a.template.localeCompare(b.template));
+
+  const blockedOrUnrecognizedActions = [...actionTokensMap.values()].sort(
+    (a, b) => b.count - a.count || a.actionToken.localeCompare(b.actionToken),
+  );
+
+  const pct = (num, den) => (den > 0 ? Math.round((num / den) * 1000) / 10 : 0);
+
   return {
     windowDays: days,
     totalEvents: filtered.length,
@@ -269,11 +421,44 @@ export function triageTelemetryEvents(events, opts = {}) {
     heuristicFallback: {
       count: heuristicFallbacks.count,
       totalPriceChecks: heuristicFallbacks.totalPriceChecks,
-      ratePct:
-        heuristicFallbacks.totalPriceChecks > 0
-          ? Math.round((heuristicFallbacks.count / heuristicFallbacks.totalPriceChecks) * 1000) / 10
-          : 0,
+      ratePct: pct(heuristicFallbacks.count, heuristicFallbacks.totalPriceChecks),
       reasons: fallbackReasons,
+    },
+    pricingSanity: {
+      totalPriceChecks: heuristicFallbacks.totalPriceChecks,
+      zeroCompFallbackCount,
+      zeroCompFallbackPct: pct(zeroCompFallbackCount, heuristicFallbacks.totalPriceChecks),
+      ratioBands: Object.fromEntries([...ratioBandCounts.entries()].sort((a, b) => a[0].localeCompare(b[0]))),
+    },
+    unknownModCount,
+    unknownModTemplates: unknownModTemplates.slice(0, 25),
+    craftValidation: {
+      totalCraftChecks,
+      recommendationReplacedCount,
+      recommendationReplacedPct: pct(recommendationReplacedCount, totalCraftChecks),
+      invalidStepsRemovedCount,
+      otherUnrecognizedCount,
+      unrecognizedTokensCount,
+      blockedOrUnrecognizedActions: blockedOrUnrecognizedActions.slice(0, 25),
+    },
+    craftSanity: {
+      totalCraftAdviceCount,
+      campaignEarlyMapCount,
+      campaignEarlyMapBailoutCount,
+      campaignEarlyMapBailoutPct: pct(campaignEarlyMapBailoutCount, campaignEarlyMapCount),
+      totalBailoutCount,
+      bailoutPct: pct(totalBailoutCount, totalCraftAdviceCount),
+      hasBudgetCount,
+      usedSolvers: Object.fromEntries([...solverCounts.entries()].sort((a, b) => b[1] - a[1])),
+      craftBeatBuyEvaluatedCount,
+      craftBeatBuyCount,
+      craftBeatBuyPct: pct(craftBeatBuyCount, craftBeatBuyEvaluatedCount),
+    },
+    upgradeFriction: {
+      totalUpgradeCalls,
+      pobEngineAvailableCount,
+      resistViolationTotal,
+      attrViolationTotal,
     },
     rateLimits: {
       count: rateLimits.count,
@@ -292,6 +477,66 @@ export function triageTelemetryEvents(events, opts = {}) {
   };
 }
 
+/**
+ * Generates ready-to-paste Vitest regression test stubs for any recurring
+ * unrecognized/blocked actionToken or unknownModTemplate observed in triage.
+ */
+export function buildRegressionFixtureStubs(summary, opts = {}) {
+  const minCount = typeof opts.minCount === "number" && opts.minCount >= 1 ? opts.minCount : 1;
+  const unknownMods = Array.isArray(summary?.unknownModTemplates)
+    ? summary.unknownModTemplates.filter((m) => (m?.count ?? 0) >= minCount)
+    : [];
+  const actionIssues = Array.isArray(summary?.craftValidation?.blockedOrUnrecognizedActions)
+    ? summary.craftValidation.blockedOrUnrecognizedActions.filter((a) => (a?.count ?? 0) >= minCount)
+    : [];
+
+  if (unknownMods.length === 0 && actionIssues.length === 0) {
+    return "// No recurring unknownModTemplates or blocked/unrecognized actionTokens found.\n";
+  }
+
+  const lines = [
+    'import { describe, expect, it } from "vitest";',
+    "",
+    'describe("telemetry regression stubs", () => {',
+  ];
+
+  for (const mod of unknownMods.slice(0, 10)) {
+    const label = JSON.stringify(`parses unknown mod template (${mod.count}x): ${mod.template}`);
+    const tmpl = JSON.stringify(mod.template);
+    lines.push(
+      `  it(${label}, () => {`,
+      `    const template = ${tmpl};`,
+      `    // TODO: feed a realistic item line matching template into parsePoe2Item / matchModLineToTier`,
+      `    expect(template.length).toBeGreaterThan(0);`,
+      `  });`,
+      "",
+    );
+  }
+
+  for (const act of actionIssues.slice(0, 10)) {
+    const label = JSON.stringify(
+      `handles ${act.status} actionToken=${act.actionToken} reason=${act.reasonCode} (${act.count}x in ${act.tool})`,
+    );
+    lines.push(
+      `  it(${label}, () => {`,
+      `    const fixture = ${JSON.stringify({
+        tool: act.tool,
+        status: act.status,
+        actionToken: act.actionToken,
+        reasonCode: act.reasonCode,
+        validationVerdict: act.validationVerdict ?? null,
+      })};`,
+      `    // TODO: add craft validator / planner regression assertion for this actionToken & reasonCode`,
+      `    expect(fixture.actionToken).toBeTruthy();`,
+      `  });`,
+      "",
+    );
+  }
+
+  lines.push("});", "");
+  return lines.join("\n");
+}
+
 export function formatTriageMarkdown(s) {
   const lines = [
     `# exile-mcp Telemetry Triage (last ${s.windowDays}d)`,
@@ -299,7 +544,13 @@ export function formatTriageMarkdown(s) {
     `- **Total events**: ${s.totalEvents} (${s.toolOutcomes} tool outcomes, ${s.saleReports} sale reports, ${s.userFeedbackCount ?? 0} user feedback)`,
     `- **Errors**: ${s.errors.reduce((a, e) => a + e.count, 0)} across ${s.errors.length} distinct signatures`,
     `- **Heuristic fallback rate**: ${s.heuristicFallback.count}/${s.heuristicFallback.totalPriceChecks} (${s.heuristicFallback.ratePct}%)`,
+    `- **Zero-comp fallback rate**: ${s.pricingSanity?.zeroCompFallbackCount ?? 0}/${s.pricingSanity?.totalPriceChecks ?? 0} (${s.pricingSanity?.zeroCompFallbackPct ?? 0}%)`,
     `- **Live-vs-heuristic drift (>=2x or <=0.5x)**: ${s.liveCalibrationDriftCount ?? 0}`,
+    `- **Craft recommendation-replaced**: ${s.craftValidation?.recommendationReplacedCount ?? 0}/${s.craftValidation?.totalCraftChecks ?? 0} (${s.craftValidation?.recommendationReplacedPct ?? 0}%)`,
+    `- **Craft other_unrecognized tokens**: ${s.craftValidation?.otherUnrecognizedCount ?? 0}`,
+    `- **Campaign/early-map bailout rate**: ${s.craftSanity?.campaignEarlyMapBailoutCount ?? 0}/${s.craftSanity?.campaignEarlyMapCount ?? 0} (${s.craftSanity?.campaignEarlyMapBailoutPct ?? 0}%)`,
+    `- **Craft-beat-buy rate**: ${s.craftSanity?.craftBeatBuyCount ?? 0}/${s.craftSanity?.craftBeatBuyEvaluatedCount ?? 0} (${s.craftSanity?.craftBeatBuyPct ?? 0}%)`,
+    `- **Unknown mod templates**: ${s.unknownModCount ?? 0}`,
     `- **Rate limits (429)**: ${s.rateLimits.count}`,
     `- **Zero-result Trade2 searches**: ${s.zeroResultSearchCount}`,
     `- **Unverified crafting rules**: ${s.unverifiedRulesCount}`,
@@ -307,6 +558,19 @@ export function formatTriageMarkdown(s) {
     `- **Sale calibration misses**: ${s.calibrationMissCount}`,
     `- **Slow calls (>=500ms)**: ${s.slowCallCount}`,
   ];
+
+  if (Array.isArray(s.unknownModTemplates) && s.unknownModTemplates.length > 0) {
+    lines.push("", "## Top Unknown Mod Templates");
+    for (const m of s.unknownModTemplates.slice(0, 15)) {
+      lines.push(`- \`${m.template}\` (${m.count}x, tools: ${m.tools.join(", ")})`);
+    }
+  }
+  if (Array.isArray(s.craftValidation?.blockedOrUnrecognizedActions) && s.craftValidation.blockedOrUnrecognizedActions.length > 0) {
+    lines.push("", "## Blocked / Unrecognized Craft Actions");
+    for (const a of s.craftValidation.blockedOrUnrecognizedActions.slice(0, 15)) {
+      lines.push(`- \`${a.tool}\` [${a.status}] \`${a.actionToken}\` (${a.reasonCode}): ${a.count}x`);
+    }
+  }
 
   if (s.errors.length > 0) {
     lines.push("", "## Top Errors");
@@ -360,7 +624,7 @@ export function formatTriageMarkdown(s) {
 }
 
 async function main() {
-  const { dir, days, asJson } = parseArgs(process.argv.slice(2));
+  const { dir, days, asJson, fixtureStub } = parseArgs(process.argv.slice(2));
   const cutoffMs = days > 0 ? Date.now() - days * 24 * 60 * 60 * 1000 : 0;
   let events = [];
   if (dir) {
@@ -371,7 +635,18 @@ async function main() {
     events = parseJsonlLines(Buffer.concat(chunks).toString("utf8"));
   }
   const summary = triageTelemetryEvents(events, { days });
-  process.stdout.write(asJson ? `${JSON.stringify(summary, null, 2)}\n` : formatTriageMarkdown(summary));
+  if (asJson) {
+    const output = fixtureStub
+      ? { ...summary, fixtureStubs: buildRegressionFixtureStubs(summary) }
+      : summary;
+    process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
+  } else {
+    let md = formatTriageMarkdown(summary);
+    if (fixtureStub) {
+      md += `\n## Vitest Regression Fixture Stubs\n\n\`\`\`ts\n${buildRegressionFixtureStubs(summary)}\`\`\`\n`;
+    }
+    process.stdout.write(md);
+  }
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));

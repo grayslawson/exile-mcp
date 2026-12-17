@@ -57,12 +57,12 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(templates).toEqual({ jsonrpc: "2.0", id: 9, result: { resourceTemplates: [] } });
   });
 
-  it("lists all 52 MCP tools", async () => {
+  it("lists all 54 MCP tools", async () => {
     const handle = createExileMcpMcpHandler();
     const res = await handle({ jsonrpc: "2.0", id: 2, method: "tools/list" });
     const tools = (res?.result as { tools: Array<{ name: string }> }).tools;
-    expect(tools).toHaveLength(52);
-    expect(EXILE_MCP_TOOLS).toHaveLength(52);
+    expect(tools).toHaveLength(54);
+    expect(EXILE_MCP_TOOLS).toHaveLength(54);
     const names = tools.map((t) => t.name);
     expect(names).toEqual(
       expect.arrayContaining([
@@ -78,10 +78,12 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
         "poe2_trade_craft_snipe",
         "poe2_trade_craft_fix_snipe",
         "poe2_bulk_craft",
+        "poe2_profit_craft",
         "poe2_trade_upgrade_search",
         "poe2_meta_snapshot",
         "poe2_trade_upgrade",
         "poe2_upgrade_efficiency",
+        "poe2_pob_weights",
         "poe2_trade_exchange",
         "poe2_econ_arbitrage",
         "poe2_pob_audit",
@@ -466,7 +468,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
 
   it("exports valid OpenAI, Anthropic, and OpenAPI 3.1.0 adapters and executes tools in-process", async () => {
     const openAiTools = getOpenAiTools();
-    expect(openAiTools).toHaveLength(52);
+    expect(openAiTools).toHaveLength(54);
     expect(openAiTools[0]).toMatchObject({
       type: "function",
       function: {
@@ -484,7 +486,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     }
 
     const anthropicTools = getAnthropicTools();
-    expect(anthropicTools).toHaveLength(52);
+    expect(anthropicTools).toHaveLength(54);
     expect(anthropicTools[0]).toMatchObject({
       name: "exile-mcp_status",
       input_schema: { type: "object" },
@@ -513,11 +515,12 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(spec.paths["/api/tools/poe2_pob_tree"]).toBeDefined();
     expect(spec.paths["/api/tools/poe2_whatif"]).toBeDefined();
     expect(spec.paths["/api/tools/poe2_jewel_recommend"]).toBeDefined();
-    expect(Object.keys(spec.paths)).toHaveLength(53);
+    expect(Object.keys(spec.paths)).toHaveLength(55);
 
     const statusOut = await executeExileMcpTool("exile-mcp_status");
     expect(statusOut.name).toBe("exile-mcp");
     expect(statusOut.version).toBe(EXILE_MCP_VERSION);
+    expect(statusOut.trade_rate_limit).toBeDefined();
 
     await expect(executeExileMcpTool("nonexistent_tool")).rejects.toThrow(ExileMcpToolError);
   });
@@ -1055,5 +1058,66 @@ Implicits: 0
     expect(statusSc.update_available?.latest).toBe("9.9.9");
     expect(typeof statusSc.memory?.hasProfile).toBe("boolean");
     expect(typeof statusSc.memory?.noteCount).toBe("number");
+  });
+
+  it("wires poe2_pob_weights, poe2_profit_craft, goal/objective_weights options, and trade_rate_limit cleanly", async () => {
+    for (const toolName of ["poe2_pob_weights", "poe2_profit_craft"]) {
+      const def = EXILE_MCP_TOOLS.find((t) => t.name === toolName);
+      expect(def, `Missing tool ${toolName}`).toBeDefined();
+      expect(checkPoe2Copy(def!.description)).toEqual({ ok: true, issues: [] });
+    }
+
+    const effTool = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_upgrade_efficiency");
+    expect(effTool?.inputSchema.properties).toHaveProperty("goal");
+    expect(effTool?.inputSchema.properties).toHaveProperty("objective_weights");
+    expect(effTool?.inputSchema.properties).toHaveProperty("include_craft_comparison");
+
+    const roadmapTool = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_pob_roadmap");
+    expect(roadmapTool?.inputSchema.properties).toHaveProperty("goal");
+    expect(roadmapTool?.inputSchema.properties).toHaveProperty("objective_weights");
+
+    const upgradeSearchTool = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_trade_upgrade_search");
+    expect((upgradeSearchTool?.inputSchema.properties as Record<string, { description?: string }>).preferences?.description).toContain("min_rarity");
+    expect((upgradeSearchTool?.inputSchema.properties as Record<string, { description?: string }>).preferences?.description).toContain("min_move_speed");
+
+    const handle = createExileMcpMcpHandler();
+    const profitRes = await handle({
+      jsonrpc: "2.0",
+      id: "profit-craft-offline",
+      method: "tools/call",
+      params: { name: "poe2_profit_craft", arguments: { execute: false, limit: 2, sims: 200 } },
+    });
+    const profitSc = (profitRes?.result as { isError?: boolean; structuredContent: { executed: boolean; opportunities: Array<{ break_even_resale_div: number; net_ev_div: number | null }> } }).structuredContent;
+    expect((profitRes?.result as { isError?: boolean }).isError).toBeUndefined();
+    expect(profitSc.executed).toBe(false);
+    expect(profitSc.opportunities).toHaveLength(2);
+    expect(profitSc.opportunities[0]?.break_even_resale_div).toBeGreaterThanOrEqual(0);
+    expect(profitSc.opportunities[0]?.net_ev_div).toBeNull();
+
+    const sampleXml = `<PathOfBuilding2><Build className="Ranger" ascendClassName="Deadeye" level="90" mainSocketGroup="1"/></PathOfBuilding2>`;
+    const weightsRes = await handle({
+      jsonrpc: "2.0",
+      id: "pob-weights",
+      method: "tools/call",
+      params: { name: "poe2_pob_weights", arguments: { code_or_xml: sampleXml } },
+    });
+    const weightsSc = (weightsRes?.result as { isError?: boolean; structuredContent: { method: string } }).structuredContent;
+    expect((weightsRes?.result as { isError?: boolean }).isError).toBeUndefined();
+    expect(["pob_engine", "unavailable"]).toContain(weightsSc.method);
+
+    const roadmapGoalRes = await handle({
+      jsonrpc: "2.0",
+      id: "roadmap-goal",
+      method: "tools/call",
+      params: {
+        name: "poe2_pob_roadmap",
+        arguments: {
+          baseline: { fireRes: 50, coldRes: 50, lightningRes: 50, chaosRes: 0, dps: 100000, ehp: 10000 },
+          goal: "mf_rarity",
+          objective_weights: { rarity: 2 },
+        },
+      },
+    });
+    expect((roadmapGoalRes?.result as { isError?: boolean }).isError).toBeUndefined();
   });
 });

@@ -181,7 +181,8 @@ describe("trade/diskCache", () => {
       sleepImpl: async () => {},
     });
     expect(afterExpiry.provenance.cached).toBe(false);
-    expect(fetchCalls).toBe(6);
+    // /search re-runs after 5m TTL, while item1 is still served from 10m per-ID fetch-item disk cache (5 calls instead of 6)
+    expect(fetchCalls).toBe(5);
   });
 
   it("persists fetchExchangeRates across in-memory cache clears with 15m disk TTL and respects bypassCache", async () => {

@@ -106,7 +106,7 @@
       <rect x="44" y="402" width="792" height="42" rx="8" fill="#0d1117" stroke="#c9a255" stroke-opacity="0.35" stroke-width="1"/>
       <text x="60" y="421" fill="#f0d38a" font-size="11.5" font-weight="700" class="sans">SYNERGY TIP:</text>
       <text x="150" y="421" fill="#cbd5e1" font-size="11.5" class="sans">Apply 20% Caster/Defense Catalysts + Omen of Catalysing Exaltation before slamming; trade bailout disabled in SSF.</text>
-      <text x="60" y="437" fill="#64748b" font-size="10.5" class="mono">provenance: exile-mcp v0.1.0-alpha.30 · PoE2 1.0 · verifiedByRulesEngine: true · resource: exile-mcp://ui/craft-card</text>
+      <text x="60" y="437" fill="#64748b" font-size="10.5" class="mono">provenance: exile-mcp v0.2.0 · PoE2 1.0.0c · 54 tools · verifiedByRulesEngine: true · exile-mcp://ui/craft-card</text>
     </g>
   </g>
 

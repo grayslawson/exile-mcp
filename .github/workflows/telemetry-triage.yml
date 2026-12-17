@@ -1,0 +1,187 @@
+name: Telemetry Triage Digest
+
+on:
+  schedule:
+    - cron: "0 13 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check TELEMETRY_DIGEST_URL secret
+        id: check-secret
+        env:
+          TELEMETRY_DIGEST_URL: ${{ secrets.TELEMETRY_DIGEST_URL }}
+        run: |
+          if [ -z "$TELEMETRY_DIGEST_URL" ]; then
+            echo "::notice::TELEMETRY_DIGEST_URL is unset; skipping telemetry triage."
+            echo "has_url=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_url=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.check-secret.outputs.has_url == 'true'
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        if: steps.check-secret.outputs.has_url == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Download digest and run triage-telemetry.mjs
+        if: steps.check-secret.outputs.has_url == 'true'
+        id: triage
+        env:
+          TELEMETRY_DIGEST_URL: ${{ secrets.TELEMETRY_DIGEST_URL }}
+        run: |
+          node - <<'EOF'
+          import { writeFileSync, appendFileSync } from "node:fs";
+          import { execFileSync } from "node:child_process";
+
+          const url = process.env.TELEMETRY_DIGEST_URL;
+          const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+          if (!res.ok) {
+            throw new Error(`Failed to fetch TELEMETRY_DIGEST_URL: HTTP ${res.status}`);
+          }
+          const rawText = await res.text();
+
+          // Normalize either JSON array, { events: [...] }, or JSONL into JSONL
+          let jsonl = rawText;
+          const trimmed = rawText.trim();
+          if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+            try {
+              const parsed = JSON.parse(trimmed);
+              const list = Array.isArray(parsed)
+                ? parsed
+                : Array.isArray(parsed?.events)
+                  ? parsed.events
+                  : [parsed];
+              jsonl = list.map((e) => JSON.stringify(e)).join("\n") + "\n";
+            } catch {
+              // Keep rawText as JSONL
+            }
+          }
+          writeFileSync("triage-events.jsonl", jsonl, "utf8");
+
+          const jsonOut = execFileSync(
+            process.execPath,
+            ["scripts/triage-telemetry.mjs", "--days", "1", "--json", "--fixture-stub"],
+            { input: jsonl, encoding: "utf8" },
+          );
+          writeFileSync("triage-summary.json", jsonOut, "utf8");
+
+          const mdOut = execFileSync(
+            process.execPath,
+            ["scripts/triage-telemetry.mjs", "--days", "1", "--fixture-stub"],
+            { input: jsonl, encoding: "utf8" },
+          );
+          writeFileSync("triage-report.md", mdOut, "utf8");
+
+          const summary = JSON.parse(jsonOut);
+          const recommendationReplacedPct = Number(summary?.craftValidation?.recommendationReplacedPct ?? 0);
+          const unknownMods = Number(summary?.unknownModCount ?? 0);
+          const unrecognizedTokens = Number(
+            summary?.craftValidation?.unrecognizedTokensCount ??
+              summary?.craftValidation?.otherUnrecognizedCount ??
+              0,
+          );
+          const zeroCompFallbackPct = Number(summary?.pricingSanity?.zeroCompFallbackPct ?? 0);
+          const errors = Array.isArray(summary?.errors)
+            ? summary.errors.reduce((acc, e) => acc + Number(e?.count ?? 0), 0)
+            : 0;
+
+          const reasons = [];
+          if (recommendationReplacedPct > 2) reasons.push(`recommendationReplacedPct=${recommendationReplacedPct}% (>2%)`);
+          if (unknownMods > 0) reasons.push(`unknownMods=${unknownMods} (>0)`);
+          if (unrecognizedTokens > 0) reasons.push(`unrecognizedTokens=${unrecognizedTokens} (>0)`);
+          if (zeroCompFallbackPct > 25) reasons.push(`zeroCompFallbackPct=${zeroCompFallbackPct}% (>25%)`);
+          if (errors > 5) reasons.push(`errors=${errors} (>5)`);
+
+          const alert = reasons.length > 0;
+          console.log(`Triage alert=${alert}${reasons.length ? ` (${reasons.join(", ")})` : " (all thresholds healthy)"}`);
+          const out = process.env.GITHUB_OUTPUT;
+          if (out) {
+            appendFileSync(out, `alert=${alert}\n`);
+            appendFileSync(out, `reasons=${reasons.join("; ")}\n`);
+          }
+          EOF
+
+      - name: Open or update telemetry-digest GitHub issue on threshold trip
+        if: steps.check-secret.outputs.has_url == 'true' && steps.triage.outputs.alert == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          ALERT_REASONS: ${{ steps.triage.outputs.reasons }}
+        run: |
+          node - <<'EOF'
+          import { readFileSync } from "node:fs";
+
+          const repo = process.env.GITHUB_REPOSITORY;
+          const token = process.env.GH_TOKEN;
+          const reasons = process.env.ALERT_REASONS || "threshold tripped";
+          const reportMd = readFileSync("triage-report.md", "utf8");
+          const today = new Date().toISOString().slice(0, 10);
+
+          const headers = {
+            accept: "application/vnd.github+json",
+            authorization: `Bearer ${token}`,
+            "content-type": "application/json",
+            "user-agent": "exile-mcp-telemetry-triage",
+          };
+
+          const listRes = await fetch(
+            `https://api.github.com/repos/${repo}/issues?state=open&labels=telemetry-digest&per_page=10`,
+            { headers },
+          );
+          if (!listRes.ok) {
+            throw new Error(`Failed to list issues: HTTP ${listRes.status}`);
+          }
+          const existingIssues = await listRes.json();
+          const title = `[telemetry-digest] Daily triage alert (${today})`;
+          const body = [
+            `Automated daily telemetry triage alert triggered on **${today}**.`,
+            ``,
+            `**Triggered thresholds:** ${reasons}`,
+            ``,
+            reportMd,
+          ].join("\n").slice(0, 60_000);
+
+          if (Array.isArray(existingIssues) && existingIssues.length > 0) {
+            const issueNumber = existingIssues[0].number;
+            const patchRes = await fetch(`https://api.github.com/repos/${repo}/issues/${issueNumber}`, {
+              method: "PATCH",
+              headers,
+              body: JSON.stringify({ title, body }),
+            });
+            if (!patchRes.ok) {
+              throw new Error(`Failed to update issue #${issueNumber}: HTTP ${patchRes.status}`);
+            }
+            console.log(`Updated telemetry-digest issue #${issueNumber}`);
+          } else {
+            const createRes = await fetch(`https://api.github.com/repos/${repo}/issues`, {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                title,
+                body,
+                labels: ["telemetry-digest"],
+              }),
+            });
+            if (!createRes.ok) {
+              throw new Error(`Failed to create telemetry-digest issue: HTTP ${createRes.status}`);
+            }
+            const created = await createRes.json();
+            console.log(`Created telemetry-digest issue #${created.number}`);
+          }
+          EOF

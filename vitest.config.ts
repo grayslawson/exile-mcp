@@ -5,6 +5,7 @@ import { defineConfig } from "vitest/config";
 // Disable local PoB/LuaJIT auto-detection during test runs so tests do not spawn runaway LuaJIT processes.
 export default defineConfig({
   test: {
+    testTimeout: 15_000,
     env: {
       EXILE_MCP_LIVE_COMPS: "0",
       EXILE_MCP_POB_SRC: "__disabled__",

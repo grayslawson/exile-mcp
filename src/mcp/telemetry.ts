@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -74,6 +74,16 @@ export function getUserConfigPath(overridePath?: string): string {
 
 const MAX_USER_CONFIG_CACHE = 32;
 const userConfigCache = new Map<string, ExileMcpUserConfig>();
+
+/**
+ * Computes a rotating monthly anonymous install identifier using SHA-256 of `${installId}:${YYYY-MM}` (UTC).
+ * Prevents cross-month user tracking while preserving `k >= 5` distinct-install counting within a month.
+ */
+export function getMonthlyAnonymousId(installId: string, date: Date = new Date()): string {
+  const safeDate = Number.isNaN(date.getTime()) ? new Date() : date;
+  const yyyyMm = safeDate.toISOString().slice(0, 7);
+  return createHash("sha256").update(`${installId}:${yyyyMm}`).digest("hex");
+}
 
 export function loadUserConfig(configPath?: string): ExileMcpUserConfig {
   const file = getUserConfigPath(configPath);
@@ -203,7 +213,8 @@ export function sanitizeTelemetryValue(value: unknown, depth = 0): unknown {
     const entries = Object.entries(value as Record<string, unknown>).slice(0, 40);
     for (const [k, v] of entries) {
       if (
-        /token|secret|password|cookie|poesessid|authorization|email|account|character|seller|whisper|pob_url|ninja_url|item_text|filter_text|weighted_stats|any_stats|exclude_stats|customPath|dataPath|cache_dir|transcript_dir/i.test(
+        k !== "actionToken" &&
+        /token|secret|password|cookie|poesessid|authorization|email|account|character|seller|whisper|pob_url|ninja_url|item_text|filter_text|weighted_stats|any_stats|exclude_stats|customPath|dataPath|cache_dir|transcript_dir|filePath|file_path|pobCode|pob_code|raw_item|ip_address|client_ip|build_json|zip_base64/i.test(
           k,
         )
       ) {
@@ -233,7 +244,7 @@ export function buildSampleTelemetryPreview(version: string, patch = "1.0.0"): T
     schemaVersion: 1,
     kind: "sale_report",
     timestamp: new Date().toISOString(),
-    installId: "00000000-0000-4000-8000-000000000000",
+    installId: getMonthlyAnonymousId("00000000-0000-4000-8000-000000000000"),
     exileMcpVersion: version,
     patch,
     payload: {
@@ -248,6 +259,7 @@ export function buildSampleTelemetryPreview(version: string, patch = "1.0.0"): T
       soldPriceEx: 3192,
       estimatedMinEx: 50,
       estimatedMaxEx: 152,
+      predictedToActualRatioBand: "<0.5x",
       notes: "Sold within 2 hours",
     },
   };
@@ -515,6 +527,262 @@ function extractEquippedUniques(sc: Record<string, unknown>, build: Record<strin
   return [...seen].slice(0, 12);
 }
 
+const UNKNOWN_MOD_TEMPLATE_RE = /^[A-Za-z0-9#+%\-.,/'() ]{1,80}$/;
+
+function normalizeUnknownModTemplate(raw: string): string | null {
+  const sanitized = sanitizeTelemetryString(raw, 200);
+  if (!sanitized || sanitized.includes("[redacted-")) return null;
+  const templated = sanitized
+    .replace(/\d+(?:\.\d+)?/g, "#")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80)
+    .trim();
+  if (!templated || !/[A-Za-z]/.test(templated)) return null;
+  if (!UNKNOWN_MOD_TEMPLATE_RE.test(templated)) return null;
+  return templated;
+}
+
+function extractUnknownModTemplates(sc: Record<string, unknown>, tool: string): string[] | 0 | undefined {
+  const candidates: string[] = [];
+  for (const arrKey of ["unknownModTemplates", "unknownMods", "unrecognizedMods"] as const) {
+    const arr = sc[arrKey];
+    if (!Array.isArray(arr)) continue;
+    for (const entry of arr) {
+      if (typeof entry === "string") {
+        candidates.push(entry);
+      } else {
+        const obj = asPlainObj(entry);
+        const line = obj?.line ?? obj?.text ?? obj?.mod ?? obj?.template;
+        if (typeof line === "string") candidates.push(line);
+      }
+    }
+  }
+  for (const modListKey of ["classified_mods", "modBreakdown"] as const) {
+    const arr = sc[modListKey];
+    if (!Array.isArray(arr)) continue;
+    for (const entry of arr) {
+      const obj = asPlainObj(entry);
+      if (!obj) continue;
+      if (obj.tier === null || obj.side === "unknown" || obj.side === null || obj.unrecognized === true) {
+        const line = obj.line ?? obj.text ?? obj.mod;
+        if (typeof line === "string") candidates.push(line);
+      }
+    }
+  }
+
+  const unique: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of candidates) {
+    const tmpl = normalizeUnknownModTemplate(raw);
+    if (!tmpl || seen.has(tmpl)) continue;
+    seen.add(tmpl);
+    unique.push(tmpl);
+    if (unique.length >= 5) break;
+  }
+
+  if (unique.length > 0) return unique;
+  const explicitlyParsed =
+    tool === "poe2_parse_item" ||
+    Array.isArray(sc.unknownModTemplates) ||
+    Array.isArray(sc.unknownMods) ||
+    Array.isArray(sc.unrecognizedMods) ||
+    Array.isArray(sc.classified_mods) ||
+    Array.isArray(sc.modBreakdown);
+  return explicitlyParsed ? 0 : undefined;
+}
+
+const CANONICAL_ACTION_TOKENS = new Set([
+  "transmute",
+  "augment",
+  "regal",
+  "alchemy",
+  "exalt",
+  "exalt_greater",
+  "exalt_perfect",
+  "chaos",
+  "chaos_greater",
+  "chaos_perfect",
+  "annul",
+  "divine",
+  "fracture",
+  "vaal",
+  "essence",
+  "essence_greater",
+  "essence_perfect",
+  "desecrate",
+  "desecrate_ancient",
+  "forgemark",
+  "bloodvial",
+  "catalyst",
+  "alloy",
+  "liquid",
+  "flux",
+  "lock",
+  "reforge",
+  "omen_dextral",
+  "omen_sinistral",
+  "omen_whittling",
+  "omen_catalysing",
+  "omen_greater_exaltation",
+  "omen_light",
+  "omen_sanctification",
+  "abyssal_echoes",
+  "astrid_creativity",
+  "orb:transmute",
+  "orb:augment",
+  "orb:regal",
+  "orb:alchemy",
+  "orb:exalt",
+  "orb:chaos",
+  "orb:annul",
+  "orb:divine",
+  "orb:fracture",
+  "orb:flux",
+  "orb:lock",
+  "essence:magic_to_rare",
+  "essence:rare_replace",
+  "essence:rare_replace_fractured",
+  "alloy:rare_replace",
+  "liquid:rare_replace",
+  "conquerors:reforge",
+  "forgemark:upgrading",
+  "forgemark:standard",
+  "forgemark:greater",
+  "forgemark:perfect",
+  "other_unrecognized",
+]);
+
+function canonicalizeActionToken(rawAction: string): string {
+  const clean = rawAction.trim().toLowerCase();
+  if (!clean) return "other_unrecognized";
+  if (CANONICAL_ACTION_TOKENS.has(clean)) return clean;
+  for (const [re, token] of STEP_ACTION_LEVER_RULES) {
+    if (re.test(rawAction)) return token;
+  }
+  if (/\bomen\s+of\s+light\b/i.test(rawAction)) return "omen_light";
+  if (/\bomen\s+of\s+sanctif/i.test(rawAction)) return "omen_sanctification";
+  if (/\babyssal\s+echoes\b/i.test(rawAction)) return "abyssal_echoes";
+  if (/\balloy\b/i.test(rawAction)) return "alloy";
+  if (/\bliquid\b/i.test(rawAction)) return "liquid";
+  if (/\bflux\b/i.test(rawAction)) return "flux";
+  if (/\bhinekora|\block\b/i.test(rawAction)) return "lock";
+  if (/\breforg/i.test(rawAction)) return "reforge";
+  if (/\bessence\b/i.test(rawAction)) return "essence";
+  if (/\bexalted?\s+orb\b|\bexalt\b/i.test(rawAction)) return "exalt";
+  if (/\bchaos\s+orb\b|\bchaos\b/i.test(rawAction)) return "chaos";
+  return "other_unrecognized";
+}
+
+function canonicalizeReasonCode(rawReason: string): string {
+  const clean = rawReason.trim().toLowerCase();
+  if (!clean) return "other_reason";
+  if (/corrupt/i.test(clean)) return "corrupted_item";
+  if (/mirror/i.test(clean)) return "mirrored_item";
+  if (/sanctif/i.test(clean)) return "sanctified_item";
+  if (/no open prefix|prefix(?:es)? (?:are )?full|max.*prefix/i.test(clean)) return "no_open_prefixes";
+  if (/no open suffix|suffix(?:es)? (?:are )?full|max.*suffix/i.test(clean)) return "no_open_suffixes";
+  if (/no open (?:affix|mod|slot)|6 mods|full 6/i.test(clean)) return "no_open_affixes";
+  if (/crafted mod|astrid/i.test(clean)) return "crafted_mod_cap";
+  if (/maxitemlevel|35 or lower|above.*35/i.test(clean)) return "ilvl_too_high";
+  if (/ilvl|item level|minmodlevel|too low/i.test(clean)) return "ilvl_too_low";
+  if (/already present|duplicate|already exists/i.test(clean)) return "mod_already_present";
+  if (/fractur/i.test(clean)) return "fractured_constraint";
+  if (/desecrat/i.test(clean)) return "desecrated_constraint";
+  if (/reforge/i.test(clean)) return "reforge_limit_reached";
+  if (/unrecognized|unknown action|cannot parse/i.test(clean)) return "unrecognized_action";
+  if (/unreachable/i.test(clean)) return "unreachable_target";
+  if (/normal|magic|rare|rarity/i.test(clean)) return "wrong_rarity";
+  if (/^[a-z0-9_]{2,48}$/.test(clean)) return clean;
+  return "other_reason";
+}
+
+function bucketTierBand(ilvl: number): "campaign" | "early_maps" | "endgame" {
+  if (ilvl < 65) return "campaign";
+  if (ilvl <= 78) return "early_maps";
+  return "endgame";
+}
+
+const ALLOWED_SOLVERS = new Set(["ssp_mdp", "hybrid_desecrate", "heuristic"]);
+const ALLOWED_COST_BANDS = new Set(["unreachable", "<50ex", "50-250ex", "250ex-1div", "1-5div", "5-25div", "25div+"]);
+const ALLOWED_ILVL_BANDS = new Set(["<65", "65-74", "75-80", "81-82", "83+"]);
+const ALLOWED_ATTEMPTS_BANDS = new Set(["1", "2-5", "6-15", "16-50", "51+"]);
+const ALLOWED_RATIO_BANDS = new Set(["<0.5x", "0.5-0.8x", "0.8-1.2x", "1.2-2x", ">2x"]);
+const ALLOWED_LATENCY_BANDS = new Set(["<100ms", "100-500ms", "500-2000ms", "2000ms+"]);
+
+const ALLOWED_TARGET_FAMILIES = new Set([
+  "life",
+  "mana",
+  "spirit",
+  "energy_shield",
+  "armour",
+  "evasion",
+  "fire_res",
+  "cold_res",
+  "lightning_res",
+  "chaos_res",
+  "all_res",
+  "attributes",
+  "strength",
+  "dexterity",
+  "intelligence",
+  "attack_speed",
+  "cast_speed",
+  "movement_speed",
+  "crit_chance",
+  "crit_damage",
+  "spell_damage",
+  "phys_damage",
+  "flat_phys",
+  "ele_damage",
+  "flat_ele",
+  "chaos_damage",
+  "gem_level",
+  "skill_level",
+  "minion",
+  "rarity",
+  "accuracy",
+  "leech",
+  "flask",
+  "ailment",
+  "stun",
+  "block",
+  "area",
+  "projectile",
+  "cooldown",
+  "regen",
+  "damage_over_time",
+  "other",
+]);
+
+function bucketAttempts(attempts: number): "1" | "2-5" | "6-15" | "16-50" | "51+" {
+  if (attempts <= 1) return "1";
+  if (attempts <= 5) return "2-5";
+  if (attempts <= 15) return "6-15";
+  if (attempts <= 50) return "16-50";
+  return "51+";
+}
+
+function bucketPredictedToActualRatio(ratio: number): "<0.5x" | "0.5-0.8x" | "0.8-1.2x" | "1.2-2x" | ">2x" {
+  if (ratio < 0.5) return "<0.5x";
+  if (ratio < 0.8) return "0.5-0.8x";
+  if (ratio <= 1.2) return "0.8-1.2x";
+  if (ratio <= 2.0) return "1.2-2x";
+  return ">2x";
+}
+
+function bucketLatencyMs(ms: number): "<100ms" | "100-500ms" | "500-2000ms" | "2000ms+" {
+  if (ms < 100) return "<100ms";
+  if (ms < 500) return "100-500ms";
+  if (ms <= 2000) return "500-2000ms";
+  return "2000ms+";
+}
+
+function countViolations(arr: unknown): number {
+  if (!Array.isArray(arr)) return 0;
+  return arr.length;
+}
+
 /**
  * Extracts privacy-safe, structured outcome signals from a tool's result or error
  * for opt-in telemetry triage (zero PII, zero raw PoB/item dumps).
@@ -549,7 +817,75 @@ export function extractTelemetryOutcome(
 
   if (!sc) return summary;
 
-  if (tool === "poe2_price_item") {
+  if (tool === "poe2_parse_item") {
+    if (typeof sc.itemClass === "string" && sc.itemClass.trim()) {
+      summary.itemClass = sanitizeTelemetryString(sc.itemClass.trim(), 40);
+    }
+    if (typeof sc.rarity === "string" && sc.rarity.trim()) {
+      summary.rarity = sanitizeTelemetryString(sc.rarity.trim(), 24);
+    }
+    if (typeof sc.ilvl === "number" && Number.isFinite(sc.ilvl)) {
+      summary.ilvlBand = bucketIlvl(sc.ilvl);
+    }
+    const unknownMods = extractUnknownModTemplates(sc, tool);
+    if (unknownMods !== undefined) summary.unknownModTemplates = unknownMods;
+  } else if (tool === "craft_outcome" || tool === "poe2_craft_outcome") {
+    const item = asPlainObj(sc.item);
+    const rawClass =
+      typeof sc.itemClass === "string"
+        ? sc.itemClass
+        : typeof item?.itemClass === "string"
+          ? item.itemClass
+          : undefined;
+    if (rawClass?.trim()) {
+      summary.itemClass = sanitizeTelemetryString(rawClass.trim(), 40);
+    }
+    if (typeof sc.ilvlBand === "string" && ALLOWED_ILVL_BANDS.has(sc.ilvlBand)) {
+      summary.ilvlBand = sc.ilvlBand;
+    } else {
+      const ilvl = typeof sc.ilvl === "number" ? sc.ilvl : typeof item?.ilvl === "number" ? item.ilvl : undefined;
+      if (ilvl !== undefined && Number.isFinite(ilvl)) {
+        summary.ilvlBand = bucketIlvl(ilvl);
+      }
+    }
+    if (typeof sc.lever === "string" && sc.lever.trim()) {
+      summary.lever = canonicalizeActionToken(sc.lever);
+    }
+    if (typeof sc.hit === "boolean") {
+      summary.hit = sc.hit;
+    }
+    if (typeof sc.targetFamily === "string" && sc.targetFamily.trim()) {
+      const normFamily = sc.targetFamily.trim().toLowerCase().replace(/[\s-]+/g, "_");
+      summary.targetFamily = ALLOWED_TARGET_FAMILIES.has(normFamily) ? normFamily : "other";
+    }
+    if (typeof sc.attemptsBand === "string" && ALLOWED_ATTEMPTS_BANDS.has(sc.attemptsBand)) {
+      summary.attemptsBand = sc.attemptsBand;
+    } else if (typeof sc.attempts === "number" && Number.isFinite(sc.attempts) && sc.attempts >= 1) {
+      summary.attemptsBand = bucketAttempts(sc.attempts);
+    }
+  } else if (tool === "sale_report") {
+    if (typeof sc.itemClass === "string" && sc.itemClass.trim()) {
+      summary.itemClass = sanitizeTelemetryString(sc.itemClass.trim(), 40);
+    }
+    if (typeof sc.ilvl === "number" && Number.isFinite(sc.ilvl)) {
+      summary.ilvlBand = bucketIlvl(sc.ilvl);
+    }
+    if (typeof sc.predictedToActualRatioBand === "string" && ALLOWED_RATIO_BANDS.has(sc.predictedToActualRatioBand)) {
+      summary.predictedToActualRatioBand = sc.predictedToActualRatioBand;
+    } else if (typeof sc.soldPriceEx === "number" && sc.soldPriceEx > 0) {
+      const estMin = typeof sc.estimatedMinEx === "number" ? sc.estimatedMinEx : null;
+      const estMax = typeof sc.estimatedMaxEx === "number" ? sc.estimatedMaxEx : null;
+      const estMid =
+        typeof sc.estimatedMidEx === "number"
+          ? sc.estimatedMidEx
+          : estMin !== null && estMax !== null
+            ? (estMin + estMax) / 2
+            : null;
+      if (estMid !== null && Number.isFinite(estMid) && estMid > 0) {
+        summary.predictedToActualRatioBand = bucketPredictedToActualRatio(estMid / sc.soldPriceEx);
+      }
+    }
+  } else if (tool === "poe2_price_item") {
     const compsObj = asPlainObj(sc.comps);
     if (typeof sc.pricingMethod === "string") summary.pricingMethod = sc.pricingMethod;
     const fallbackReason =
@@ -595,6 +931,47 @@ export function extractTelemetryOutcome(
     const modTierSignature = extractModTierSignature(sc.classifiedMods ?? sc.modTiers ?? sc.modBreakdown);
     if (modTierSignature.length > 0) summary.modTierSignature = modTierSignature;
 
+    const unknownMods = extractUnknownModTemplates(sc, tool);
+    if (unknownMods !== undefined) summary.unknownModTemplates = unknownMods;
+
+    if (typeof sc.zeroCompFallback === "boolean") {
+      summary.zeroCompFallback = sc.zeroCompFallback;
+    } else if (
+      sc.pricingMethod === "zero_comp_fundamental_heuristic" ||
+      (sc.pricingMethod === "heuristic_fallback" && compCount === 0)
+    ) {
+      summary.zeroCompFallback = true;
+    }
+
+    if (typeof sc.predictedToActualRatioBand === "string" && ALLOWED_RATIO_BANDS.has(sc.predictedToActualRatioBand)) {
+      summary.predictedToActualRatioBand = sc.predictedToActualRatioBand;
+    } else if (
+      typeof sc.predictedToActualRatio === "number" &&
+      Number.isFinite(sc.predictedToActualRatio) &&
+      sc.predictedToActualRatio > 0
+    ) {
+      summary.predictedToActualRatioBand = bucketPredictedToActualRatio(sc.predictedToActualRatio);
+    } else if (typeof sc.soldPriceEx === "number" && sc.soldPriceEx > 0) {
+      const estMin = typeof sc.estimatedMinEx === "number" ? sc.estimatedMinEx : null;
+      const estMax = typeof sc.estimatedMaxEx === "number" ? sc.estimatedMaxEx : null;
+      const estMid =
+        typeof sc.estimatedMidEx === "number"
+          ? sc.estimatedMidEx
+          : estMin !== null && estMax !== null
+            ? (estMin + estMax) / 2
+            : null;
+      if (estMid !== null && Number.isFinite(estMid) && estMid > 0) {
+        summary.predictedToActualRatioBand = bucketPredictedToActualRatio(estMid / sc.soldPriceEx);
+      }
+    } else if (
+      typeof sc.predictedMidDiv === "number" &&
+      sc.predictedMidDiv > 0 &&
+      typeof sc.actualMidDiv === "number" &&
+      sc.actualMidDiv > 0
+    ) {
+      summary.predictedToActualRatioBand = bucketPredictedToActualRatio(sc.predictedMidDiv / sc.actualMidDiv);
+    }
+
     // Passive live-vs-heuristic pricing calibration signal (zero PII)
     if (sc.pricingMethod === "live_comps") {
       const liveMinDiv = typeof sc.estimatedMinDiv === "number" ? sc.estimatedMinDiv : null;
@@ -623,6 +1000,21 @@ export function extractTelemetryOutcome(
     if (rateLimited) summary.rateLimited = true;
     else if (typeof sc.rateLimited === "boolean") summary.rateLimited = sc.rateLimited;
     if (typeof sc.slot === "string") summary.slot = sc.slot;
+    if (tool === "poe2_trade_upgrade") {
+      if (typeof sc.pobEngineAvailable === "boolean") summary.pobEngineAvailable = sc.pobEngineAvailable;
+      else if (typeof sc.calculation === "string" || typeof sc.executed === "boolean") {
+        summary.pobEngineAvailable = Boolean(sc.executed || sc.calculation === "pob_engine");
+      }
+      if (typeof sc.slotsEvaluated === "number") summary.slotsEvaluated = sc.slotsEvaluated;
+      if (typeof sc.resistViolationCount === "number") summary.resistViolationCount = sc.resistViolationCount;
+      if (typeof sc.attrViolationCount === "number") summary.attrViolationCount = sc.attrViolationCount;
+      if (typeof sc.craftBeatBuy === "boolean") summary.craftBeatBuy = sc.craftBeatBuy;
+      if (typeof sc.latencyBandMs === "string" && ALLOWED_LATENCY_BANDS.has(sc.latencyBandMs)) {
+        summary.latencyBandMs = sc.latencyBandMs;
+      } else if (typeof sc.latencyMs === "number" && Number.isFinite(sc.latencyMs) && sc.latencyMs >= 0) {
+        summary.latencyBandMs = bucketLatencyMs(sc.latencyMs);
+      }
+    }
   } else if (tool.startsWith("poe2_craft_")) {
     const val = asPlainObj(sc.validation);
     const verdict = typeof sc.verdict === "string" ? sc.verdict : typeof val?.verdict === "string" ? val.verdict : undefined;
@@ -679,11 +1071,171 @@ export function extractTelemetryOutcome(
       const usedLevers = extractUsedLevers(sc.steps);
       if (usedLevers.length > 0) summary.usedLevers = usedLevers;
     }
+
+    // Validator self-block / unrecognized tokens
+    const valRecommended = asPlainObj(val?.recommended);
+    const hasValidationDetail =
+      Boolean(val) ||
+      typeof sc.validationVerdict === "string" ||
+      verdict === "recommendation-replaced" ||
+      verdict === "invalid-steps-removed" ||
+      verdict === "invalid" ||
+      Array.isArray(sc.unrecognized_steps) ||
+      Array.isArray(sc.blocked_alternatives) ||
+      Array.isArray(sc.blocked) ||
+      Array.isArray(sc.unrecognized_rules) ||
+      typeof sc.actionToken === "string" ||
+      typeof sc.reasonCode === "string";
+
+    if (hasValidationDetail) {
+      const resolvedValidationVerdict =
+        typeof sc.validationVerdict === "string" ? sc.validationVerdict : verdict;
+      if (resolvedValidationVerdict) {
+        summary.validationVerdict = resolvedValidationVerdict;
+      }
+
+      // Locate first blocked or unrecognized action & reason
+      let firstProblemAction: string | null = null;
+      let firstProblemReason: string | null = null;
+
+      const problemLists = [
+        sc.unrecognized_steps,
+        sc.blocked_steps,
+        sc.blocked_alternatives,
+        sc.blocked,
+        val?.blocked_steps,
+      ];
+      for (const list of problemLists) {
+        if (!Array.isArray(list) || list.length === 0) continue;
+        const entry = asPlainObj(list[0]);
+        if (entry) {
+          if (!firstProblemAction && typeof entry.action === "string") firstProblemAction = entry.action;
+          if (!firstProblemReason) {
+            if (Array.isArray(entry.reasons) && typeof entry.reasons[0] === "string") {
+              firstProblemReason = entry.reasons[0];
+            } else if (typeof entry.reason === "string") {
+              firstProblemReason = entry.reason;
+            }
+          }
+        } else if (typeof list[0] === "string" && !firstProblemAction) {
+          firstProblemAction = list[0];
+        }
+        if (firstProblemAction && firstProblemReason) break;
+      }
+
+      if ((!firstProblemAction || !firstProblemReason) && Array.isArray(sc.steps)) {
+        for (const rawStep of sc.steps) {
+          const stepObj = asPlainObj(rawStep);
+          const stepRes = asPlainObj(stepObj?.result) ?? stepObj;
+          const st = typeof stepRes?.status === "string" ? stepRes.status : "";
+          if (st === "blocked" || st === "unrecognized") {
+            if (!firstProblemAction && typeof stepRes?.action === "string") firstProblemAction = stepRes.action;
+            if (!firstProblemAction && typeof stepObj?.action === "string") firstProblemAction = stepObj.action;
+            if (!firstProblemReason && Array.isArray(stepRes?.reasons) && typeof stepRes.reasons[0] === "string") {
+              firstProblemReason = stepRes.reasons[0];
+            }
+            break;
+          }
+        }
+      }
+
+      if (valRecommended && (valRecommended.status === "blocked" || valRecommended.status === "unrecognized")) {
+        if (!firstProblemReason && Array.isArray(valRecommended.reasons) && typeof valRecommended.reasons[0] === "string") {
+          firstProblemReason = valRecommended.reasons[0];
+        }
+        if (!firstProblemAction && typeof sc.recommended_action === "string") {
+          firstProblemAction = sc.recommended_action;
+        }
+      }
+
+      if (typeof sc.actionToken === "string" && sc.actionToken.trim()) {
+        summary.actionToken = canonicalizeActionToken(sc.actionToken);
+      } else if (firstProblemAction) {
+        summary.actionToken = canonicalizeActionToken(firstProblemAction);
+      }
+
+      if (typeof sc.reasonCode === "string" && sc.reasonCode.trim()) {
+        summary.reasonCode = canonicalizeReasonCode(sc.reasonCode);
+      } else if (firstProblemReason) {
+        summary.reasonCode = canonicalizeReasonCode(firstProblemReason);
+      } else if (Array.isArray(val?.reasons) && typeof val.reasons[0] === "string") {
+        summary.reasonCode = canonicalizeReasonCode(val.reasons[0]);
+      }
+    }
+
+    // Craft advice sanity
+    const rawSolver = typeof sc.usedSolver === "string" ? sc.usedSolver : typeof sc.solver === "string" ? sc.solver : undefined;
+    if (rawSolver && ALLOWED_SOLVERS.has(rawSolver)) {
+      summary.usedSolver = rawSolver;
+    }
+
+    if (typeof sc.hasBudget === "boolean") {
+      summary.hasBudget = sc.hasBudget;
+    } else if (typeof sc.buy_exalted === "number" && Number.isFinite(sc.buy_exalted) && sc.buy_exalted > 0) {
+      summary.hasBudget = true;
+    } else if (sc.buy_exalted === null) {
+      summary.hasBudget = false;
+    } else if (typeof sc.trade_vs_craft === "string") {
+      summary.hasBudget = sc.trade_vs_craft !== "NO_BUY_PRICE";
+    }
+
+    if (typeof sc.bailout === "boolean") {
+      summary.bailout = sc.bailout;
+    } else if (typeof sc.recommended_action === "string" && /\bbail\s*out\b/i.test(sc.recommended_action)) {
+      summary.bailout = true;
+    } else if (typeof sc.bailout_exalted === "number" && Number.isFinite(sc.bailout_exalted)) {
+      summary.bailout = sc.bailout_exalted > 0;
+    } else if (sc.bailout_exalted === null) {
+      summary.bailout = false;
+    }
+
+    if (typeof sc.craftBeatBuy === "boolean") {
+      summary.craftBeatBuy = sc.craftBeatBuy;
+    } else if (sc.trade_vs_craft === "CRAFT") {
+      summary.craftBeatBuy = true;
+    } else if (sc.trade_vs_craft === "BUY") {
+      summary.craftBeatBuy = false;
+    }
+
+    if (typeof sc.stepCostBand === "string" && ALLOWED_COST_BANDS.has(sc.stepCostBand)) {
+      summary.stepCostBand = sc.stepCostBand;
+    } else if (typeof sc.step_cost_exalted === "number" && Number.isFinite(sc.step_cost_exalted) && sc.step_cost_exalted >= 0) {
+      summary.stepCostBand = bucketExpectedCostEx(sc.step_cost_exalted);
+    } else if (Array.isArray(sc.steps)) {
+      let maxStepCost: number | null = null;
+      for (const s of sc.steps) {
+        const sObj = asPlainObj(s);
+        if (typeof sObj?.cost_exalted === "number" && Number.isFinite(sObj.cost_exalted) && sObj.cost_exalted >= 0) {
+          maxStepCost = maxStepCost === null ? sObj.cost_exalted : Math.max(maxStepCost, sObj.cost_exalted);
+        }
+      }
+      if (maxStepCost !== null) {
+        summary.stepCostBand = bucketExpectedCostEx(maxStepCost);
+      }
+    }
+
+    if (typeof sc.tierBand === "string" && (sc.tierBand === "campaign" || sc.tierBand === "early_maps" || sc.tierBand === "endgame")) {
+      summary.tierBand = sc.tierBand;
+    } else if (
+      ilvl !== undefined &&
+      Number.isFinite(ilvl) &&
+      (summary.usedSolver !== undefined ||
+        summary.hasBudget !== undefined ||
+        summary.bailout !== undefined ||
+        summary.stepCostBand !== undefined ||
+        typeof sc.recommended_action === "string")
+    ) {
+      summary.tierBand = bucketTierBand(ilvl);
+    }
+
+    const unknownMods = extractUnknownModTemplates(sc, tool);
+    if (unknownMods !== undefined) summary.unknownModTemplates = unknownMods;
   } else if (
     tool.startsWith("poe2_pob_") ||
     tool === "poe2_whatif" ||
     tool === "poe2_jewel_recommend" ||
-    tool === "poe2_rune_compare"
+    tool === "poe2_rune_compare" ||
+    tool === "poe2_upgrade_efficiency"
   ) {
     const rawMethod =
       typeof sc.engineMode === "string"
@@ -692,7 +1244,9 @@ export function extractTelemetryOutcome(
           ? sc.estimationMethod
           : typeof sc.method === "string"
             ? sc.method
-            : undefined;
+            : typeof sc.calculation === "string"
+              ? sc.calculation
+              : undefined;
     if (rawMethod) {
       summary.engineMode = /pob|engine/i.test(rawMethod) ? "pob_engine" : "heuristic";
     }
@@ -763,6 +1317,61 @@ export function extractTelemetryOutcome(
         summary.keystoneCount = rawKeystoneCount;
       }
     }
+
+    // Upgrade / what-if friction signals
+    if (typeof sc.pobEngineAvailable === "boolean") {
+      summary.pobEngineAvailable = sc.pobEngineAvailable;
+    } else if (tool === "poe2_upgrade_efficiency" && (typeof sc.executed === "boolean" || typeof sc.calculation === "string")) {
+      summary.pobEngineAvailable = Boolean(sc.executed || sc.calculation === "pob_engine");
+    } else if (typeof sc.pob_engine_mode === "string") {
+      summary.pobEngineAvailable = sc.pob_engine_mode !== "none";
+    }
+
+    if (typeof sc.slotsEvaluated === "number" && Number.isFinite(sc.slotsEvaluated)) {
+      summary.slotsEvaluated = sc.slotsEvaluated;
+    } else if (Array.isArray(sc.slot_reports)) {
+      summary.slotsEvaluated = sc.slot_reports.length;
+    } else if (Array.isArray(sc.slotReports)) {
+      summary.slotsEvaluated = sc.slotReports.length;
+    }
+
+    if (typeof sc.resistViolationCount === "number" && Number.isFinite(sc.resistViolationCount)) {
+      summary.resistViolationCount = sc.resistViolationCount;
+    } else if (Array.isArray(sc.resist_violations) || Array.isArray(sc.ranked_upgrades)) {
+      let count = countViolations(sc.resist_violations);
+      if (Array.isArray(sc.ranked_upgrades)) {
+        for (const cand of sc.ranked_upgrades) {
+          count += countViolations(asPlainObj(cand)?.resist_violations);
+        }
+      }
+      summary.resistViolationCount = count;
+    }
+
+    if (typeof sc.attrViolationCount === "number" && Number.isFinite(sc.attrViolationCount)) {
+      summary.attrViolationCount = sc.attrViolationCount;
+    } else if (Array.isArray(sc.attribute_violations) || Array.isArray(sc.ranked_upgrades)) {
+      let count = countViolations(sc.attribute_violations);
+      if (Array.isArray(sc.ranked_upgrades)) {
+        for (const cand of sc.ranked_upgrades) {
+          count += countViolations(asPlainObj(cand)?.attribute_violations);
+        }
+      }
+      summary.attrViolationCount = count;
+    }
+
+    if (typeof sc.craftBeatBuy === "boolean") {
+      summary.craftBeatBuy = sc.craftBeatBuy;
+    } else if (sc.trade_vs_craft === "CRAFT") {
+      summary.craftBeatBuy = true;
+    } else if (sc.trade_vs_craft === "BUY") {
+      summary.craftBeatBuy = false;
+    }
+
+    if (typeof sc.latencyBandMs === "string" && ALLOWED_LATENCY_BANDS.has(sc.latencyBandMs)) {
+      summary.latencyBandMs = sc.latencyBandMs;
+    } else if (typeof sc.latencyMs === "number" && Number.isFinite(sc.latencyMs) && sc.latencyMs >= 0) {
+      summary.latencyBandMs = bucketLatencyMs(sc.latencyMs);
+    }
   } else if (tool === "poe2_filter_audit") {
     if (typeof sc.hiddenValuableCount === "number" && Number.isFinite(sc.hiddenValuableCount)) {
       summary.hiddenValuableCount = sc.hiddenValuableCount;
@@ -823,7 +1432,8 @@ export function recordOptInToolOutcome(input: {
   if (!isTelemetryEnabled(input.configPath)) return;
 
   const cfg = loadUserConfig(input.configPath);
-  const installId = cfg.installId || randomUUID();
+  const rawInstallId = cfg.installId || randomUUID();
+  const installId = getMonthlyAnonymousId(rawInstallId);
   // Never transmit raw PoB codes, cookies, local paths, memory profiles, filter texts, or personal notes
   const safeArgs: Record<string, unknown> = { ...input.args };
   for (const key of ["code_or_xml", "code_or_url", "code_a", "code_b", "pob_code", "pob_file"]) {
@@ -922,7 +1532,13 @@ export async function submitSaleReport(input: SaleReportInput): Promise<SaleRepo
 
   const parsedSoldEx = parseSoldPriceToEx(input.soldPrice, estimate.divineInExalted);
   const cfg = loadUserConfig(input.configPath);
-  const installId = cfg.installId || randomUUID();
+  const rawInstallId = cfg.installId || randomUUID();
+  const installId = getMonthlyAnonymousId(rawInstallId);
+  const estMidEx = (estimate.estimatedMinEx + estimate.estimatedMaxEx) / 2;
+  const predictedToActualRatioBand =
+    parsedSoldEx !== null && parsedSoldEx > 0 && estMidEx > 0
+      ? bucketPredictedToActualRatio(estMidEx / parsedSoldEx)
+      : undefined;
 
   const envelope: TelemetryEventEnvelope = {
     schemaVersion: 1,
@@ -951,6 +1567,7 @@ export async function submitSaleReport(input: SaleReportInput): Promise<SaleRepo
       estimatedMinEx: estimate.estimatedMinEx,
       estimatedMaxEx: estimate.estimatedMaxEx,
       estimatedTierBand: estimate.tierBand,
+      ...(predictedToActualRatioBand ? { predictedToActualRatioBand } : {}),
       ...(input.notes?.trim() ? { notes: sanitizeTelemetryString(input.notes.trim(), 500) } : {}),
     },
   };

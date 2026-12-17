@@ -7,10 +7,41 @@ import {
 import { getTrade2SessionCookie, type Trade2SearchItem, type Trade2SearchOptions } from "../trade/search.js";
 import { baseDefenceProfile, type DefenceOverride } from "../trade/defence.js";
 import { findPobUpgrades } from "../trade/toolkit.js";
+import type { CraftPrices } from "../types.js";
 import { auditPobBuild } from "./audit.js";
 import { list, pctChange, runOp } from "./engine.js";
 import { decodePobCodeToXml, parsePobBuild, type ParsedPobBuild, type PobItemSlot } from "./parser.js";
+import {
+  buildCraftAndFinishCandidates,
+  computeObjectiveScore,
+  resolveObjectiveWeights,
+  UPGRADE_GOAL_PRESETS,
+  type CraftVarianceBadge,
+  type UpgradeGoalPreset,
+  type UpgradeObjectiveWeights,
+} from "./roadmap.js";
 import { tradeItemText, type TradeItem } from "./tradeItem.js";
+
+export {
+  buildCraftAndFinishCandidates,
+  resolveObjectiveWeights,
+  UPGRADE_GOAL_PRESETS,
+  type CraftVarianceBadge,
+  type UpgradeGoalPreset,
+  type UpgradeObjectiveWeights,
+};
+
+export interface SlotCraftComparison {
+  buy_div: number | null;
+  craft_ev_div: number | null;
+  craft_p50_div: number | null;
+  craft_p80_div: number | null;
+  finish_current_step?: string;
+  finish_current_ev_div?: number | null;
+  craft_beats_buy: boolean;
+  recommendation: "buy" | "craft" | "finish_current" | "unknown";
+  variance_badge?: CraftVarianceBadge;
+}
 
 export interface UpgradeEfficiencyParams {
   code_or_xml: string;
@@ -30,6 +61,16 @@ export interface UpgradeEfficiencyParams {
   assume_quest_rewards?: boolean;
   /** Engine environment override (tests). */
   env?: Record<string, string | undefined>;
+  /** Goal preset for objective ranking ("balanced" | "bossing" | "mapping" | "mf_rarity"). */
+  goal?: UpgradeGoalPreset;
+  /** Optional objective weight overrides for ranking feasible candidates. */
+  objective_weights?: UpgradeObjectiveWeights;
+  /** When true (or when craft_targets is provided), attaches head-to-head buy vs. craft vs. finish-current comparison per slot. */
+  include_craft_comparison?: boolean;
+  /** Optional per-slot (or shared) crafting target mods for craft_comparison. */
+  craft_targets?: Record<string, string[]> | string[];
+  /** Optional craft currency price overrides (in ex). */
+  craft_prices?: CraftPrices | Record<string, number>;
 }
 
 export interface EvaluatedUpgradeCandidate {
@@ -49,6 +90,8 @@ export interface EvaluatedUpgradeCandidate {
   estimated_ehp_delta_pct: number;
   delta_rarity?: number;
   delta_move_speed?: number;
+  delta_chaos_res?: number;
+  objective_score?: number;
   dps_pct_per_div: number | null;
   ehp_pct_per_div: number | null;
   combined_efficiency_per_div: number | null;
@@ -72,6 +115,7 @@ export interface SlotUpgradeEfficiencyReport {
   unpriced_count?: number;
   best_candidate: EvaluatedUpgradeCandidate | null;
   candidates: EvaluatedUpgradeCandidate[];
+  craft_comparison?: SlotCraftComparison;
   warnings: string[];
 }
 
@@ -163,6 +207,7 @@ function extractModSummary(mods: string[]): {
   incEsPct: number;
   incLifePct: number;
   totalRes: number;
+  chaosRes: number;
   spirit: number;
   rarityPct: number;
   moveSpeedPct: number;
@@ -195,6 +240,7 @@ function extractModSummary(mods: string[]): {
     totalRes:
       sumModNumbers(mods, /\+(\d+)% to (?:Fire|Cold|Lightning|Chaos) Resistance/i) +
       3 * sumModNumbers(mods, /\+(\d+)% to all Elemental Resistances/i),
+    chaosRes: sumModNumbers(mods, /\+(\d+)% to Chaos Resistance/i),
     spirit: sumModNumbers(mods, /\+(\d+) to Spirit/i),
     rarityPct: sumModNumbers(mods, /(-?\d+(?:\.\d+)?)% increased Rarity of Items found/i),
     moveSpeedPct:
@@ -393,8 +439,58 @@ function byEfficiency(a: EvaluatedUpgradeCandidate, b: EvaluatedUpgradeCandidate
   );
 }
 
+/** Comparator ranking feasible priced candidates by goal-weighted objective score per divine. */
+export function byObjective(a: EvaluatedUpgradeCandidate, b: EvaluatedUpgradeCandidate): number {
+  const aFeasible = isFeasibleCandidate(a);
+  const bFeasible = isFeasibleCandidate(b);
+  if (aFeasible !== bFeasible) return aFeasible ? -1 : 1;
+  const aPriced = a.price_div !== null && !a.unpriced;
+  const bPriced = b.price_div !== null && !b.unpriced;
+  if (aPriced !== bPriced) return aPriced ? -1 : 1;
+  return (
+    (b.combined_efficiency_per_div ?? 0) - (a.combined_efficiency_per_div ?? 0) ||
+    (b.objective_score ?? b.estimated_dps_delta_pct + b.estimated_ehp_delta_pct) -
+      (a.objective_score ?? a.estimated_dps_delta_pct + a.estimated_ehp_delta_pct)
+  );
+}
+
+function applyObjectiveScore(
+  cand: EvaluatedUpgradeCandidate,
+  objectiveWeights: Required<UpgradeObjectiveWeights> | undefined,
+  isCi: boolean,
+  baselineChaosRes: number,
+): EvaluatedUpgradeCandidate {
+  if (!objectiveWeights) return cand;
+  const round1 = (n: number) => Math.round(n * 10) / 10;
+  const rawChaos = cand.delta_chaos_res ?? 0;
+  const chaosDelta = isCi
+    ? 0
+    : rawChaos >= 0
+      ? Math.max(0, Math.min(Math.max(0, 75 - baselineChaosRes), rawChaos))
+      : rawChaos;
+  const objScore = round1(
+    computeObjectiveScore(
+      {
+        dpsPct: cand.estimated_dps_delta_pct,
+        ehpPct: cand.estimated_ehp_delta_pct,
+        rarityPct: cand.delta_rarity ?? 0,
+        moveSpeedPct: cand.delta_move_speed ?? 0,
+        chaosResPct: chaosDelta,
+      },
+      objectiveWeights,
+    ),
+  );
+  const effPerDiv =
+    cand.price_div !== null && cand.price_div > 0 ? round1(objScore / cand.price_div) : null;
+  return {
+    ...cand,
+    objective_score: objScore,
+    combined_efficiency_per_div: effPerDiv,
+  };
+}
+
 interface EngineItems {
-  base: Resists & AttrStats & { dps: number; ehp: number };
+  base: Resists & AttrStats & { dps: number; ehp: number; chaos?: number };
   main_skill?: string;
   items?: unknown;
 }
@@ -619,8 +715,10 @@ function evaluateCandidateItem(params: {
   const candExtraMods = extractModSummary(candidateLines);
   const deltaRarity = Math.round((candExtraMods.rarityPct - eqExtraMods.rarityPct) * 10) / 10;
   const deltaMoveSpeed = Math.round((candExtraMods.moveSpeedPct - eqExtraMods.moveSpeedPct) * 10) / 10;
+  const deltaChaosRes = Math.round((candExtraMods.chaosRes - eqExtraMods.chaosRes) * 10) / 10;
   const hasRarity = candExtraMods.rarityPct !== 0 || eqExtraMods.rarityPct !== 0;
   const hasMoveSpeed = candExtraMods.moveSpeedPct !== 0 || eqExtraMods.moveSpeedPct !== 0;
+  const hasChaosRes = candExtraMods.chaosRes !== 0 || eqExtraMods.chaosRes !== 0;
 
   let resists: Pick<EvaluatedUpgradeCandidate, "resists_after" | "resist_violations"> = {};
   if (ELEMENTS.every((el) => build.stats[`${el[0]!.toUpperCase()}${el.slice(1)}Resist`] !== undefined)) {
@@ -656,6 +754,7 @@ function evaluateCandidateItem(params: {
     estimated_ehp_delta_pct: ehpRounded,
     ...(hasRarity ? { delta_rarity: deltaRarity } : {}),
     ...(hasMoveSpeed ? { delta_move_speed: deltaMoveSpeed } : {}),
+    ...(hasChaosRes ? { delta_chaos_res: deltaChaosRes } : {}),
     ...efficiency({ estimated_dps_delta_pct: dpsRounded, estimated_ehp_delta_pct: ehpRounded, price_div: priceDiv }),
     method: "heuristic_estimate",
     ...resists,
@@ -812,6 +911,25 @@ export async function simulateUpgradeEfficiency(
   const slotReports: SlotUpgradeEfficiencyReport[] = [];
   const allCandidates: EvaluatedUpgradeCandidate[] = [];
   const round1 = (n: number) => Math.round(n * 10) / 10;
+  const objectiveWeights =
+    params.goal !== undefined || params.objective_weights !== undefined
+      ? resolveObjectiveWeights(params.goal, params.objective_weights)
+      : undefined;
+  const comparator = objectiveWeights ? byObjective : byEfficiency;
+  const baselineChaosRes = engineBase?.chaos ?? build.stats.ChaosResist ?? 0;
+  const includeCraftComparison = Boolean(params.include_craft_comparison || params.craft_targets);
+
+  const resolveSlotCraftTargets = (slot: string): string[] => {
+    if (!params.craft_targets) return [];
+    if (Array.isArray(params.craft_targets)) return params.craft_targets;
+    const direct = params.craft_targets[slot];
+    if (direct) return direct;
+    const lower = slot.toLowerCase();
+    for (const [k, v] of Object.entries(params.craft_targets)) {
+      if (k.toLowerCase() === lower) return v;
+    }
+    return [];
+  };
 
   for (const data of slotData) {
     const evaluatedAll = data.found
@@ -831,7 +949,9 @@ export async function simulateUpgradeEfficiency(
           esEhpWeight,
         });
         const real = measured.get(cand);
-        if (!real || !engineBase) return estimate;
+        if (!real || !engineBase) {
+          return applyObjectiveScore(estimate, objectiveWeights, isCi, baselineChaosRes);
+        }
         const deltas = {
           estimated_dps_delta_pct: round1(pctChange(real.stats.dps, engineBase.dps)),
           estimated_ehp_delta_pct: round1(pctChange(real.stats.ehp, engineBase.ehp)),
@@ -845,18 +965,28 @@ export async function simulateUpgradeEfficiency(
           ...resViolations,
           ...attrViolations,
         ];
-        return {
-          ...estimate,
-          ...deltas,
-          ...efficiency(deltas),
-          method: "pob_engine" as const,
-          resists_after: { fire: real.stats.fire, cold: real.stats.cold, lightning: real.stats.lightning },
-          resist_violations: resViolations,
-          ...(attrViolations.length ? { attribute_violations: attrViolations } : {}),
-          notes: engineNotes,
-        };
+        const engineChaosDelta =
+          real.stats.chaos !== undefined && engineBase.chaos !== undefined
+            ? round1(real.stats.chaos - engineBase.chaos)
+            : estimate.delta_chaos_res;
+        return applyObjectiveScore(
+          {
+            ...estimate,
+            ...deltas,
+            ...(engineChaosDelta !== undefined ? { delta_chaos_res: engineChaosDelta } : {}),
+            ...efficiency(deltas),
+            method: "pob_engine" as const,
+            resists_after: { fire: real.stats.fire, cold: real.stats.cold, lightning: real.stats.lightning },
+            resist_violations: resViolations,
+            ...(attrViolations.length ? { attribute_violations: attrViolations } : {}),
+            notes: engineNotes,
+          },
+          objectiveWeights,
+          isCi,
+          baselineChaosRes,
+        );
       })
-      .sort(byEfficiency);
+      .sort(comparator);
 
     const violatingCount = evaluatedAll.filter((c) => !isFeasibleCandidate(c)).length;
     const unpricedCount = evaluatedAll.filter((c) => c.unpriced).length;
@@ -878,6 +1008,48 @@ export async function simulateUpgradeEfficiency(
       slotWarnings.push(`${unpricedCount} unpriced listing(s) marked price_div: null and ranked after priced listings.`);
     }
 
+    let craftComparison: SlotCraftComparison | undefined;
+    if (includeCraftComparison) {
+      const buyDiv = bestFeasible?.price_div ?? null;
+      const slotTargets = resolveSlotCraftTargets(data.slot);
+      const craftRes = buildCraftAndFinishCandidates(data.slot, data.equipped, slotTargets, {
+        exPerDiv,
+        buyDiv,
+        prices: params.craft_prices,
+        dataPath: params.dataPath,
+        isCi,
+        seed: 1337,
+      });
+      const craftEvDiv = craftRes.craft_from_scratch?.expected_cost_div ?? null;
+      const craftP50Div = craftRes.craft_from_scratch?.p50_div ?? null;
+      const craftP80Div = craftRes.craft_from_scratch?.p80_div ?? null;
+      const finishEvDiv = craftRes.finish_current?.expected_cost_div ?? null;
+      const craftBeatsBuy = buyDiv !== null && craftEvDiv !== null ? craftEvDiv < buyDiv : false;
+
+      const options: Array<{ kind: "buy" | "craft" | "finish_current"; cost: number }> = [];
+      if (buyDiv !== null) options.push({ kind: "buy", cost: buyDiv });
+      if (craftEvDiv !== null) options.push({ kind: "craft", cost: craftEvDiv });
+      if (finishEvDiv !== null) options.push({ kind: "finish_current", cost: finishEvDiv });
+      options.sort((a, b) => a.cost - b.cost);
+      const recommendation = options[0]?.kind ?? "unknown";
+
+      craftComparison = {
+        buy_div: buyDiv,
+        craft_ev_div: craftEvDiv,
+        craft_p50_div: craftP50Div,
+        craft_p80_div: craftP80Div,
+        ...(craftRes.finish_current
+          ? {
+              finish_current_step: craftRes.finish_current.step,
+              finish_current_ev_div: finishEvDiv,
+            }
+          : {}),
+        craft_beats_buy: craftBeatsBuy,
+        recommendation,
+        ...(craftRes.craft_from_scratch ? { variance_badge: craftRes.craft_from_scratch.variance_badge } : {}),
+      };
+    }
+
     const evaluated = evaluatedAll.slice(0, limitPerSlot);
     allCandidates.push(...evaluated);
     slotReports.push({
@@ -890,11 +1062,12 @@ export async function simulateUpgradeEfficiency(
       ...(unpricedCount > 0 ? { unpriced_count: unpricedCount } : {}),
       best_candidate: bestFeasible,
       candidates: evaluated,
+      ...(craftComparison ? { craft_comparison: craftComparison } : {}),
       warnings: slotWarnings,
     });
   }
 
-  allCandidates.sort(byEfficiency);
+  allCandidates.sort(comparator);
   const totalViolatingCount = slotReports.reduce((acc, r) => acc + (r.violating_count ?? 0), 0);
   if (totalViolatingCount > 0) {
     const topRawDpsOverall = [...allCandidates].sort((a, b) => b.estimated_dps_delta_pct - a.estimated_dps_delta_pct)[0];

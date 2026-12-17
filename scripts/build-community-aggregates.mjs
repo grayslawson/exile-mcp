@@ -194,6 +194,7 @@ function emptyAggregates(generatedDate, windowDays, minK) {
       topBases: [],
       unreachableReasons: [],
       expectedCostBands: [],
+      empiricalCraftWeights: [],
     },
     clients: [],
   };
@@ -242,9 +243,36 @@ export function buildCommunityAggregates(events, opts = {}) {
   const craftBasesMap = new Map();
   const craftUnreachableMap = new Map();
   const craftCostBandsMap = new Map();
+  const empiricalCraftMap = new Map();
 
   const clientMap = new Map();
   const clientInstalls = new Set();
+
+  const recordEmpiricalCraftOutcome = (src, installId) => {
+    const itemClass = cleanLabel(src.itemClass, 40);
+    const ilvlBand = cleanLabel(src.ilvlBand ?? toIlvlBand(src.ilvl), 24);
+    const lever = cleanLabel(src.lever, 40);
+    const targetFamily = cleanLabel(src.targetFamily, 40);
+    const hit = typeof src.hit === "boolean" ? src.hit : null;
+    if (!itemClass || !ilvlBand || !lever || !targetFamily || hit === null) return;
+    const key = `${itemClass}|${ilvlBand}|${lever}|${targetFamily}`;
+    let group = empiricalCraftMap.get(key);
+    if (!group) {
+      group = {
+        itemClass,
+        ilvlBand,
+        lever,
+        targetFamily,
+        installs: new Set(),
+        totalTrials: 0,
+        hits: 0,
+      };
+      empiricalCraftMap.set(key, group);
+    }
+    group.installs.add(installId);
+    group.totalTrials += 1;
+    if (hit) group.hits += 1;
+  };
 
   for (const ev of events) {
     if (!ev || typeof ev !== "object" || Array.isArray(ev)) continue;
@@ -351,6 +379,16 @@ export function buildCommunityAggregates(events, opts = {}) {
           addCountInstallBucket(craftCostBandsMap, summary.expectedCostBand, installId);
         }
       }
+
+      if (tool === "craft_outcome" || tool === "poe2_craft_outcome") {
+        recordEmpiricalCraftOutcome({ ...payload, ...summary }, installId);
+      }
+    } else if (ev.kind === "craft_outcome") {
+      const summary =
+        payload.summary && typeof payload.summary === "object" && !Array.isArray(payload.summary)
+          ? payload.summary
+          : {};
+      recordEmpiricalCraftOutcome({ ...payload, ...summary }, installId);
     }
   }
 
@@ -382,6 +420,29 @@ export function buildCommunityAggregates(events, opts = {}) {
       a.baseType.localeCompare(b.baseType),
   );
 
+  const minEmpiricalK = Math.max(minK, 5);
+  const empiricalCraftWeights = [];
+  for (const group of empiricalCraftMap.values()) {
+    if (group.installs.size < minEmpiricalK || group.totalTrials < 50) continue;
+    empiricalCraftWeights.push({
+      itemClass: group.itemClass,
+      ilvlBand: group.ilvlBand,
+      lever: group.lever,
+      targetFamily: group.targetFamily,
+      distinctInstalls: group.installs.size,
+      totalTrials: group.totalTrials,
+      hits: group.hits,
+      hitRate: Math.round((group.hits / group.totalTrials) * 10000) / 10000,
+    });
+  }
+  empiricalCraftWeights.sort(
+    (a, b) =>
+      b.totalTrials - a.totalTrials ||
+      b.distinctInstalls - a.distinctInstalls ||
+      a.itemClass.localeCompare(b.itemClass) ||
+      a.lever.localeCompare(b.lever),
+  );
+
   return {
     schemaVersion: 1,
     generatedDate,
@@ -402,6 +463,7 @@ export function buildCommunityAggregates(events, opts = {}) {
       topBases: emitCountList(craftBasesMap, "base", minK),
       unreachableReasons: emitCountList(craftUnreachableMap, "reason", minK),
       expectedCostBands: emitCountList(craftCostBandsMap, "band", minK),
+      empiricalCraftWeights,
     },
     clients: emitShareList(clientMap, clientInstalls.size, minK),
   };
