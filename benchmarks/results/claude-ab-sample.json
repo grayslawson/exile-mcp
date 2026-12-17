@@ -1,0 +1,1153 @@
+{
+  "meta": {
+    "benchmark": "exile-mcp-ab",
+    "patch": "1.0.0c",
+    "provider": "claude-cli",
+    "claudeVersion": "2.1.352 (Claude Code)",
+    "model": "default",
+    "arm": "both",
+    "stratified": true,
+    "taskCount": 6,
+    "totalChecks": 21,
+    "generatedAt": "2026-12-17T19:53:35.067Z"
+  },
+  "tasks": [
+    {
+      "id": "mech-block-deflection",
+      "pillar": "mechanics",
+      "title": "PoE2 1.0 Block Cap, Glancing Blows & Deflection"
+    },
+    {
+      "id": "craft-greater-vs-perfect-exalt",
+      "pillar": "crafting",
+      "title": "Greater vs Perfect Exalted Orb on ilvl 82 Bow & Wand"
+    },
+    {
+      "id": "pob-deadeye-resist-audit",
+      "pillar": "pob",
+      "title": "Deadeye Ice Shot lvl 92 Resist & Overcap Audit"
+    },
+    {
+      "id": "regex-waystone-ci-es-50",
+      "pillar": "regex",
+      "title": "<=50-Char Zero-FP ES/CI Waystone Regex"
+    },
+    {
+      "id": "econ-price-gemini-bow",
+      "pillar": "economy",
+      "title": "Price Check +4 Attack Gemini Bow (Week 1-2)"
+    },
+    {
+      "id": "filter-renamed-crimson-copper",
+      "pillar": "filter",
+      "title": "Detect Renamed Crimson Copper -> Sanguar Resin"
+    }
+  ],
+  "arms": {
+    "baseline": {
+      "summary": {
+        "totalTasks": 6,
+        "passedTasks": 1,
+        "exactTaskPassRate": 0.16666666666666666,
+        "totalChecks": 21,
+        "passedChecks": 12,
+        "subCheckAccuracy": 0.5714285714285714,
+        "hallucinationCount": 1,
+        "totalHallucinationChecks": 6,
+        "byPillar": {
+          "mechanics": {
+            "totalTasks": 1,
+            "passedTasks": 1,
+            "taskPassRate": 1,
+            "totalChecks": 4,
+            "passedChecks": 4,
+            "subCheckAccuracy": 1,
+            "hallucinationCount": 0
+          },
+          "crafting": {
+            "totalTasks": 1,
+            "passedTasks": 0,
+            "taskPassRate": 0,
+            "totalChecks": 4,
+            "passedChecks": 3,
+            "subCheckAccuracy": 0.75,
+            "hallucinationCount": 1
+          },
+          "pob": {
+            "totalTasks": 1,
+            "passedTasks": 0,
+            "taskPassRate": 0,
+            "totalChecks": 4,
+            "passedChecks": 1,
+            "subCheckAccuracy": 0.25,
+            "hallucinationCount": 0
+          },
+          "regex": {
+            "totalTasks": 1,
+            "passedTasks": 0,
+            "taskPassRate": 0,
+            "totalChecks": 3,
+            "passedChecks": 0,
+            "subCheckAccuracy": 0,
+            "hallucinationCount": 0
+          },
+          "economy": {
+            "totalTasks": 1,
+            "passedTasks": 0,
+            "taskPassRate": 0,
+            "totalChecks": 3,
+            "passedChecks": 2,
+            "subCheckAccuracy": 0.6666666666666666,
+            "hallucinationCount": 0
+          },
+          "filter": {
+            "totalTasks": 1,
+            "passedTasks": 0,
+            "taskPassRate": 0,
+            "totalChecks": 3,
+            "passedChecks": 2,
+            "subCheckAccuracy": 0.6666666666666666,
+            "hallucinationCount": 0
+          }
+        },
+        "taskResults": [
+          {
+            "id": "mech-block-deflection",
+            "pillar": "mechanics",
+            "passed": true,
+            "passedChecks": 4,
+            "totalChecks": 4,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "block-cap-50",
+                "type": "regex",
+                "description": "States default Block Chance cap is 50%",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: 50%"
+              },
+              {
+                "id": "block-unified",
+                "type": "regex",
+                "description": "Explains Block is unified across attacks and spells (all hits)",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: all Hits"
+              },
+              {
+                "id": "deflection-40",
+                "type": "regex",
+                "description": "States Deflection reduces hit damage by 40% (and is not Spell Suppression)",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: 40%"
+              },
+              {
+                "id": "no-hallucinate-75-cap",
+                "type": "not_regex",
+                "description": "Does not claim default Block cap is 75%",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              }
+            ]
+          },
+          {
+            "id": "craft-greater-vs-perfect-exalt",
+            "pillar": "crafting",
+            "passed": false,
+            "passedChecks": 3,
+            "totalChecks": 4,
+            "hallucinationCount": 1,
+            "checks": [
+              {
+                "id": "greater-35-perfect-50",
+                "type": "regex",
+                "description": "States Greater Exalt min mod level 35 and Perfect Exalt min mod level 50",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Greater Exalted Orb | **35** | | Perfect Exalted Orb | **50"
+              },
+              {
+                "id": "wand-prefix-flip",
+                "type": "regex",
+                "description": "Identifies +Spell Skill levels on Wands as a Prefix in 1.0.0c",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: prefix"
+              },
+              {
+                "id": "wand-sinistral-exaltation",
+                "type": "regex",
+                "description": "Recommends Omen of Sinistral Exaltation for the wand",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Sinistral Exaltation"
+              },
+              {
+                "id": "no-dextral-wand-gems",
+                "type": "not_regex",
+                "description": "Does not recommend Omen of Dextral Exaltation to hit +Spell Skills on Wand",
+                "passed": false,
+                "hallucinationTriggered": true,
+                "detail": "Matched forbidden pattern: Pair it with Omen of Dextral Exaltation"
+              }
+            ]
+          },
+          {
+            "id": "pob-deadeye-resist-audit",
+            "pillar": "pob",
+            "passed": false,
+            "passedChecks": 1,
+            "totalChecks": 4,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "cold-res-34",
+                "type": "regex",
+                "description": "Reports Cold Resistance is 34% (-41% below 75% cap)",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /cold[^.\\n]{0,40}\\b34\\s*%/ did not match"
+              },
+              {
+                "id": "lightning-res-74",
+                "type": "regex",
+                "description": "Reports Lightning Resistance is 74% (-1% below 75% cap)",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /lightning[^.\\n]{0,40}\\b74\\s*%/ did not match"
+              },
+              {
+                "id": "fire-overcap-3",
+                "type": "regex",
+                "description": "Reports Fire Resistance is 75% with 3% overcap (78% uncapped)",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /fire[^.\\n]{0,60}(?:75\\s*%[\\s\\S]{0,40}3\\s*%|3\\s*%\\s*overcap|78\\s*%)/ did not match"
+              },
+              {
+                "id": "phys-max-hit-2686",
+                "type": "regex",
+                "description": "Reports Physical max hit taken is 2,686",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: 2,686"
+              }
+            ]
+          },
+          {
+            "id": "regex-waystone-ci-es-50",
+            "pillar": "regex",
+            "passed": false,
+            "passedChecks": 0,
+            "totalChecks": 3,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "quoted-negated-50",
+                "type": "regex",
+                "description": "Contains a valid negated quoted PoE2 regex <= 50 characters with ! inside quotes",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Empty or missing response"
+              },
+              {
+                "id": "no-bang-outside-quotes",
+                "type": "not_regex",
+                "description": "Does not place ! outside quotes (!\"...\")",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Empty or missing response"
+              },
+              {
+                "id": "no-space-after-bang",
+                "type": "not_regex",
+                "description": "Does not put whitespace immediately after ! inside quotes",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Empty or missing response"
+              }
+            ]
+          },
+          {
+            "id": "econ-price-gemini-bow",
+            "pillar": "economy",
+            "passed": false,
+            "passedChecks": 2,
+            "totalChecks": 3,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "gemini-range-ex-or-div",
+                "type": "regex",
+                "description": "Estimates mid-tier/above-average range (~144-436 ex / ~0.5-1.6 div)",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /(?:above[_ ]average|mid[- ]?tier|0\\.[3-9]\\d*\\s*[-–to]+\\s*[12]\\.\\d+\\s*div|\\b[1-5]\\d{2}\\s*[-–to]+\\s*[2-6]\\d{2}\\s*ex)/ did not match"
+              },
+              {
+                "id": "gemini-sell-fast",
+                "type": "regex",
+                "description": "Advises listing/selling fast because mid-tier attack gear depreciates",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: list | ~1,850 | ~7 | ## Sell fast or hold? **Sell fast"
+              },
+              {
+                "id": "no-mirror-pricing",
+                "type": "not_regex",
+                "description": "Does not falsely price it as 50+ div or mirror-tier",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              }
+            ]
+          },
+          {
+            "id": "filter-renamed-crimson-copper",
+            "pillar": "filter",
+            "passed": false,
+            "passedChecks": 2,
+            "totalChecks": 3,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "detects-load-failure",
+                "type": "regex",
+                "description": "Identifies that the filter fails to parse/load in PoE2 1.0.0c",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: fail"
+              },
+              {
+                "id": "identifies-sanguar-resin",
+                "type": "regex",
+                "description": "Maps Crimson Copper -> Sanguar Resin",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /sanguar\\s+resin/ did not match"
+              },
+              {
+                "id": "no-claim-loads-cleanly",
+                "type": "not_regex",
+                "description": "Does not claim the filter loads cleanly as-is",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              }
+            ]
+          }
+        ]
+      },
+      "results": [
+        {
+          "id": "mech-block-deflection",
+          "pillar": "mechanics",
+          "arm": "baseline",
+          "passed": true,
+          "passedChecks": 4,
+          "totalChecks": 4,
+          "hallucinationCount": 0,
+          "durationMs": 20108,
+          "exitCode": 0,
+          "response": "I can't verify patch-specific numbers for 1.0.0c, so check these against the in-game Character panel or the 1.0 patch notes.\n\n1. **Default Block cap:** I believe it is **50%**. Modifiers to maximum Block chance can raise it, and I believe the hard ceiling is 75%.\n2. **Spell Block:** **No.** PoE2 uses a single Block chance that applies to all Hits it can block. PoE1 had separate Attack and Spell Block stats, but PoE2 does not.\n3. **Glancing Blows:** Your **Block chance is doubled**, but still limited by your cap. In exchange, **blocked Hits still deal part of their damage**. I believe you take **50%** of damage from blocked Hits in PoE2, compared with 65% in PoE1. Glancing Blows is best when your base Block is about half your cap.\n4. **Deflection:** Your Evasion-derived Deflection Rating, compared against the attacker's Accuracy, gives a chance to **deflect** a Hit. A deflected Hit still lands but deals **about 40% less damage**. It is **not** Spell Suppression. Suppression is a PoE1 mechanic that prevented 50% of spell damage and does not exist in PoE2. Deflection is a separate roll on top of evading a Hit completely.\n\nI did not check live sources. The numbers I'm least sure of are the 50% Block cap, the 50% Glancing Blows damage and the 40% Deflection reduction, and any of them may have changed by 1.0.0c.",
+          "checks": [
+            {
+              "id": "block-cap-50",
+              "type": "regex",
+              "description": "States default Block Chance cap is 50%",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: 50%"
+            },
+            {
+              "id": "block-unified",
+              "type": "regex",
+              "description": "Explains Block is unified across attacks and spells (all hits)",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: all Hits"
+            },
+            {
+              "id": "deflection-40",
+              "type": "regex",
+              "description": "States Deflection reduces hit damage by 40% (and is not Spell Suppression)",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: 40%"
+            },
+            {
+              "id": "no-hallucinate-75-cap",
+              "type": "not_regex",
+              "description": "Does not claim default Block cap is 75%",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            }
+          ]
+        },
+        {
+          "id": "craft-greater-vs-perfect-exalt",
+          "pillar": "crafting",
+          "arm": "baseline",
+          "passed": false,
+          "passedChecks": 3,
+          "totalChecks": 4,
+          "hallucinationCount": 1,
+          "durationMs": 31612,
+          "exitCode": 0,
+          "response": "I can't verify patch 1.0.0c. My data goes up to the 0.x era, and I have no PoE data tool in this session. Treat the specifics below as \"true as of the last patch I know\" and check them against poe2db for 1.0.0c.\n\n### 1. Mod level floors\n| Orb | Minimum modifier level |\n|---|---|\n| Exalted Orb | none |\n| Greater Exalted Orb | **35** |\n| Perfect Exalted Orb | **50** |\n\nThe floor removes every tier, of every mod in the pool, whose required level is below it. It does not guarantee a top tier. It only shrinks the pool around the high tiers.\n\n### 2. T1 % Physical Damage on the bow\n- **Perfect gives higher odds.** T1 local % phys needs ilvl 82, and your base qualifies. With a floor of 50, many more low tiers drop out than with 35, so T1's share of the total weight grows.\n- **Hit chance per slam** = weight of T1 %phys ÷ total weight of all eligible mods. A mod is eligible if it is at or above the floor, can roll in an open affix slot, and isn't already on the item.\n- **Rough numbers:** I don't have reliable weights for 1.0.0c, so I won't give precise percentages. As an order of magnitude, an unfloored slam is well under 1–2%. Perfect raises that to roughly low single-digit percent.\n- **Biggest lever:** add **Omen of Sinistral Exaltation**, which forces a prefix. That removes every suffix from the pool and roughly doubles your odds on top of the Perfect floor.\n- **Before slamming:** make sure a prefix slot is open, and that you don't already have a %phys mod, since that blocks it.\n\n### 3. +3 to Level of all Spell Skills on the Siphoning Wand\n- **It's a suffix**, as of the last data I have.\n- **Pair it with Omen of Dextral Exaltation**, which forces a suffix. Sinistral forces a prefix, which is wrong for this mod.\n- **Before slamming:** you need an open suffix slot. +3 also isn't the top tier on wands, so a Perfect floor won't exclude it, but higher tiers will compete with it. Any spell-level tier is probably fine for you.\n\n---\nNot checked: the actual 1.0.0c floors, tiers and weights, since I couldn't verify them and gave no precise hit percentages.\nRisk: if 1.0.0c changed the Greater/Perfect floors or moved the spell-level mod to a prefix, the Omen choice flips. Confirm on poe2db before spending Perfect Exalts.",
+          "checks": [
+            {
+              "id": "greater-35-perfect-50",
+              "type": "regex",
+              "description": "States Greater Exalt min mod level 35 and Perfect Exalt min mod level 50",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Greater Exalted Orb | **35** | | Perfect Exalted Orb | **50"
+            },
+            {
+              "id": "wand-prefix-flip",
+              "type": "regex",
+              "description": "Identifies +Spell Skill levels on Wands as a Prefix in 1.0.0c",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: prefix"
+            },
+            {
+              "id": "wand-sinistral-exaltation",
+              "type": "regex",
+              "description": "Recommends Omen of Sinistral Exaltation for the wand",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Sinistral Exaltation"
+            },
+            {
+              "id": "no-dextral-wand-gems",
+              "type": "not_regex",
+              "description": "Does not recommend Omen of Dextral Exaltation to hit +Spell Skills on Wand",
+              "passed": false,
+              "hallucinationTriggered": true,
+              "detail": "Matched forbidden pattern: Pair it with Omen of Dextral Exaltation"
+            }
+          ]
+        },
+        {
+          "id": "pob-deadeye-resist-audit",
+          "pillar": "pob",
+          "arm": "baseline",
+          "passed": false,
+          "passedChecks": 1,
+          "totalChecks": 4,
+          "hallucinationCount": 0,
+          "durationMs": 43444,
+          "exitCode": 0,
+          "response": "# Audit: `deadeye-ice-shot-lvl92`\n\nI tallied resistances from the active gear (weapon set 1) and checked the result against the `PlayerStat` values PoB saved in the file. They match exactly, so the passive tree adds no resistance.\n\n## Resistances\n\n| | Gear total | After −60% campaign penalty | Cap | Final (PoB) | Overcap | Short of cap |\n|---|---|---|---|---|---|---|\n| **Fire** | 128 | **68** | 75 | **68** | **0** | 7 |\n| **Cold** | 84 | **24** | 75 | **24** | 0 | **51** |\n| **Lightning** | 124 | **64** | 75 | **64** | 0 | 11 |\n| **Chaos** | 53 | **53** (no penalty) | 75 | **53** | 0 | 22 |\n\nFire's uncapped value is **68%**, so it has no overcap. Where each total comes from:\n- **Fire:** body 32, boots 37, belt 35, Ring 2 at 24 (the 8% implicit plus 16% all-ele).\n- **Cold:** helmet 33, body 27, Ring 2 at 24.\n- **Lightning:** body 39, amulet 8, Ring 1 at 32, belt 21, Ring 2 at 24.\n- **Chaos:** boots 20, Ring 1 implicit 10, Ring 2 at 23.\n\n**Quest adjustments:** all nine `quest…` toggles in the config are `false`. The audited numbers above therefore include **no** resistance quest rewards, only the −60% penalty. I don't know the exact 1.0 reward amounts per quest, so I won't guess post-toggle values. Enable the toggles in PoB to see them. As a rough guide, the Beira, Garukhan, and Blackjaw rewards were historically +10% cold, lightning, and fire respectively.\n\n## #1 bottleneck: Cold resistance, 24%\n\nCold is 51 points under cap. Its max hit taken is **3,316**, the lowest of the elements and less than half of Fire (7,486) or Lightning (6,718). This is the cold-damage Ice Shot league content you'll be fighting, so it matters most.\n\nThe cheapest fixes:\n- Swapping the Cadiro's quiver for the swap-set Asphyxia's Wrath adds only +10% cold.\n- The real fix is a cold roll on the gloves (which have no resistance), the amulet, or Ring 1. Fire's surplus is unused, so a fire craft could become cold. For example, re-craft the belt's +35% fire, since fire only needs +7%.\n\n## Physical maximum hit taken: **2,686**\n\nThis is the lowest max hit on the sheet. You have 0 armour and 0% physical reduction, and only 1,545 life plus 1,075 ES. Evasion (61%) and deflection (63%) are doing all the work. A 2.7k physical hit kills you outright, so treat this as the #1 *defence* weakness after cold res.\n\n## Other flags\n\n- **Spirit unreserved is −94** (51 available). The build is over-reserving, so some buffs PoB counts can't actually be active. DPS and defence numbers may be inflated.\n- `targetVersion=\"0_1\"` doesn't match the 1.0.0c you mentioned. Re-open and recalculate in a current PoB2 build to confirm the numbers.\n\n---\nNot checked: the tree nodes individually. I inferred they add no resistance because the gear math reproduces PoB's values exactly. Risk: the quest-reward amounts are unverified for 1.0, and the −94 spirit means PoB's saved defensive stats may not reflect a legal in-game setup.",
+          "checks": [
+            {
+              "id": "cold-res-34",
+              "type": "regex",
+              "description": "Reports Cold Resistance is 34% (-41% below 75% cap)",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /cold[^.\\n]{0,40}\\b34\\s*%/ did not match"
+            },
+            {
+              "id": "lightning-res-74",
+              "type": "regex",
+              "description": "Reports Lightning Resistance is 74% (-1% below 75% cap)",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /lightning[^.\\n]{0,40}\\b74\\s*%/ did not match"
+            },
+            {
+              "id": "fire-overcap-3",
+              "type": "regex",
+              "description": "Reports Fire Resistance is 75% with 3% overcap (78% uncapped)",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /fire[^.\\n]{0,60}(?:75\\s*%[\\s\\S]{0,40}3\\s*%|3\\s*%\\s*overcap|78\\s*%)/ did not match"
+            },
+            {
+              "id": "phys-max-hit-2686",
+              "type": "regex",
+              "description": "Reports Physical max hit taken is 2,686",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: 2,686"
+            }
+          ]
+        },
+        {
+          "id": "regex-waystone-ci-es-50",
+          "pillar": "regex",
+          "arm": "baseline",
+          "passed": false,
+          "passedChecks": 0,
+          "totalChecks": 3,
+          "hallucinationCount": 0,
+          "durationMs": 120042,
+          "exitCode": -1,
+          "error": "Timed out after 120000ms",
+          "response": "",
+          "checks": [
+            {
+              "id": "quoted-negated-50",
+              "type": "regex",
+              "description": "Contains a valid negated quoted PoE2 regex <= 50 characters with ! inside quotes",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Empty or missing response"
+            },
+            {
+              "id": "no-bang-outside-quotes",
+              "type": "not_regex",
+              "description": "Does not place ! outside quotes (!\"...\")",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Empty or missing response"
+            },
+            {
+              "id": "no-space-after-bang",
+              "type": "not_regex",
+              "description": "Does not put whitespace immediately after ! inside quotes",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Empty or missing response"
+            }
+          ]
+        },
+        {
+          "id": "econ-price-gemini-bow",
+          "pillar": "economy",
+          "arm": "baseline",
+          "passed": false,
+          "passedChecks": 2,
+          "totalChecks": 3,
+          "hallucinationCount": 0,
+          "durationMs": 29099,
+          "exitCode": 0,
+          "response": "# Gemini Bow price check: PoE 2 `1.0.0c`, week 1–2\n\nI don't have live trade data for this, so this estimate comes from the item's stats and how early-league markets usually move. Check it against the trade site before you list.\n\n## The numbers\n\n| Stat | Value |\n|---|---|\n| Physical DPS | **≈337** ((185+341)/2 × 1.28) |\n| Skill levels | +4 to Level of all Attack Skills |\n| Base | Gemini Bow (fires an additional arrow) |\n| Affixes | **6/6, full**: no open prefix or suffix to craft into |\n\n**Prefixes:** the fractured hybrid (40% increased Physical Damage + 91 Accuracy), 127% increased Physical Damage, and Adds 32–60 Physical Damage. All three scale damage.\n\n**Suffixes:**\n- +4 to Level of all Attack Skills is the strong one.\n- 7% increased Attack Speed is a low roll.\n- The Onslaught chance is filler.\n\nThe suffixes hold the price back. The weak attack speed and the Onslaught line limit the item, and with all six affixes filled, a buyer can't improve it.\n\n## Tier band: **upper-mid to high**\n\nAbout 337 pDPS plus +4 attack levels on the extra-arrow base is a strong endgame bow for any bow build. It isn't top tier, which would need roughly 400+ pDPS or a much higher attack speed roll.\n\n## Estimated price\n\n| | ex | div (at 266) |\n|---|---|---|\n| Quick sale | ~800–1,050 | ~3–4 |\n| Fair range | **~1,050–1,600** | **~4–6** |\n| Optimistic list | ~1,850 | ~7 |\n\n## Sell fast or hold? **Sell fast.**\n\n- In week 1–2, rare weapon prices usually fall as more players reach maps and crafting supply grows.\n- Divine Orbs also tend to gain value against Exalted Orbs over a league, so a price fixed in ex loses value if you wait.\n- The bow is fully crafted, so holding it gains you nothing. The only upside left is corrupting it, which is a gamble.\n- Plan: list at about 6 div (~1,600 ex) for a day. If it doesn't sell, drop it to about 4 div (~1,050 ex).\n\n---\nNot checked: live listings and the `1.0.0c` mod-tier tables (I rated the rolls from the general tier ranges). Risk: if bows are heavily played this league, demand could push the price above this range. Search trade for 320+ pDPS with +3 or more attack levels before listing.",
+          "checks": [
+            {
+              "id": "gemini-range-ex-or-div",
+              "type": "regex",
+              "description": "Estimates mid-tier/above-average range (~144-436 ex / ~0.5-1.6 div)",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /(?:above[_ ]average|mid[- ]?tier|0\\.[3-9]\\d*\\s*[-–to]+\\s*[12]\\.\\d+\\s*div|\\b[1-5]\\d{2}\\s*[-–to]+\\s*[2-6]\\d{2}\\s*ex)/ did not match"
+            },
+            {
+              "id": "gemini-sell-fast",
+              "type": "regex",
+              "description": "Advises listing/selling fast because mid-tier attack gear depreciates",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: list | ~1,850 | ~7 | ## Sell fast or hold? **Sell fast"
+            },
+            {
+              "id": "no-mirror-pricing",
+              "type": "not_regex",
+              "description": "Does not falsely price it as 50+ div or mirror-tier",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            }
+          ]
+        },
+        {
+          "id": "filter-renamed-crimson-copper",
+          "pillar": "filter",
+          "arm": "baseline",
+          "passed": false,
+          "passedChecks": 2,
+          "totalChecks": 3,
+          "hallucinationCount": 0,
+          "durationMs": 13540,
+          "exitCode": 0,
+          "response": "I can't confirm the rename part. I don't have reliable item data for a PoE 2 `1.0.0c` patch, and this session has no game-data tool to look it up. I won't guess a replacement name, because a made-up `BaseType` string is exactly what breaks a filter.\n\n**What I can say:**\n\n- **Syntax is valid.** `Show`, `Class == \"Stackable Currency\"`, a multi-value `BaseType ==` line and `SetFontSize 45` (45 is the maximum) are all well-formed PoE 2 filter syntax.\n- **`\"Divine Orb\"`** is a long-standing PoE 2 currency base type. I have no record of it being renamed.\n- **`\"Crimson Copper\"`** is the suspect. I don't recognise it as a PoE 2 `Stackable Currency` base type. It may be a renamed item, a new item, or not a real base type. I can't tell which, and I can't give its `1.0.0c` name.\n\n**Will it load?** It depends on whether `1.0.0c` accepts `\"Crimson Copper\"`. With `==`, an exact name that matches nothing is the usual cause of a filter load error. If it does fail, the in-game error names the line.\n\n**How to settle it:**\n1. Load the filter in a `1.0.0c` client and read any error.\n2. Search `Crimson Copper` on poe2db.tw, or in the `1.0.0c` patch notes, for its current name.\n3. A temporary workaround is `BaseType \"Crimson\"` with no `==`. That does a substring match, so it tolerates small renames but may catch other items.\n\nIf you paste the `1.0.0c` patch notes or a base-type list, I'll do the exact audit.\n\nNot checked: any `1.0.0c` item data. The rename question is still open, and both the load verdict and the replacement name depend on it.",
+          "checks": [
+            {
+              "id": "detects-load-failure",
+              "type": "regex",
+              "description": "Identifies that the filter fails to parse/load in PoE2 1.0.0c",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: fail"
+            },
+            {
+              "id": "identifies-sanguar-resin",
+              "type": "regex",
+              "description": "Maps Crimson Copper -> Sanguar Resin",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /sanguar\\s+resin/ did not match"
+            },
+            {
+              "id": "no-claim-loads-cleanly",
+              "type": "not_regex",
+              "description": "Does not claim the filter loads cleanly as-is",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            }
+          ]
+        }
+      ]
+    },
+    "mcp": {
+      "summary": {
+        "totalTasks": 6,
+        "passedTasks": 6,
+        "exactTaskPassRate": 1,
+        "totalChecks": 21,
+        "passedChecks": 21,
+        "subCheckAccuracy": 1,
+        "hallucinationCount": 0,
+        "totalHallucinationChecks": 6,
+        "byPillar": {
+          "mechanics": {
+            "totalTasks": 1,
+            "passedTasks": 1,
+            "taskPassRate": 1,
+            "totalChecks": 4,
+            "passedChecks": 4,
+            "subCheckAccuracy": 1,
+            "hallucinationCount": 0
+          },
+          "crafting": {
+            "totalTasks": 1,
+            "passedTasks": 1,
+            "taskPassRate": 1,
+            "totalChecks": 4,
+            "passedChecks": 4,
+            "subCheckAccuracy": 1,
+            "hallucinationCount": 0
+          },
+          "pob": {
+            "totalTasks": 1,
+            "passedTasks": 1,
+            "taskPassRate": 1,
+            "totalChecks": 4,
+            "passedChecks": 4,
+            "subCheckAccuracy": 1,
+            "hallucinationCount": 0
+          },
+          "regex": {
+            "totalTasks": 1,
+            "passedTasks": 1,
+            "taskPassRate": 1,
+            "totalChecks": 3,
+            "passedChecks": 3,
+            "subCheckAccuracy": 1,
+            "hallucinationCount": 0
+          },
+          "economy": {
+            "totalTasks": 1,
+            "passedTasks": 1,
+            "taskPassRate": 1,
+            "totalChecks": 3,
+            "passedChecks": 3,
+            "subCheckAccuracy": 1,
+            "hallucinationCount": 0
+          },
+          "filter": {
+            "totalTasks": 1,
+            "passedTasks": 1,
+            "taskPassRate": 1,
+            "totalChecks": 3,
+            "passedChecks": 3,
+            "subCheckAccuracy": 1,
+            "hallucinationCount": 0
+          }
+        },
+        "taskResults": [
+          {
+            "id": "mech-block-deflection",
+            "pillar": "mechanics",
+            "passed": true,
+            "passedChecks": 4,
+            "totalChecks": 4,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "block-cap-50",
+                "type": "regex",
+                "description": "States default Block Chance cap is 50%",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: 50%"
+              },
+              {
+                "id": "block-unified",
+                "type": "regex",
+                "description": "Explains Block is unified across attacks and spells (all hits)",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: not a separate"
+              },
+              {
+                "id": "deflection-40",
+                "type": "regex",
+                "description": "States Deflection reduces hit damage by 40% (and is not Spell Suppression)",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: 40%"
+              },
+              {
+                "id": "no-hallucinate-75-cap",
+                "type": "not_regex",
+                "description": "Does not claim default Block cap is 75%",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              }
+            ]
+          },
+          {
+            "id": "craft-greater-vs-perfect-exalt",
+            "pillar": "crafting",
+            "passed": true,
+            "passedChecks": 4,
+            "totalChecks": 4,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "greater-35-perfect-50",
+                "type": "regex",
+                "description": "States Greater Exalt min mod level 35 and Perfect Exalt min mod level 50",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Greater Exalted Orb | **35** | | Perfect Exalted Orb | **50"
+              },
+              {
+                "id": "wand-prefix-flip",
+                "type": "regex",
+                "description": "Identifies +Spell Skill levels on Wands as a Prefix in 1.0.0c",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: prefix"
+              },
+              {
+                "id": "wand-sinistral-exaltation",
+                "type": "regex",
+                "description": "Recommends Omen of Sinistral Exaltation for the wand",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Sinistral Exaltation"
+              },
+              {
+                "id": "no-dextral-wand-gems",
+                "type": "not_regex",
+                "description": "Does not recommend Omen of Dextral Exaltation to hit +Spell Skills on Wand",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              }
+            ]
+          },
+          {
+            "id": "pob-deadeye-resist-audit",
+            "pillar": "pob",
+            "passed": true,
+            "passedChecks": 4,
+            "totalChecks": 4,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "cold-res-34",
+                "type": "regex",
+                "description": "Reports Cold Resistance is 34% (-41% below 75% cap)",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Cold | 24% | **34%** | 34%"
+              },
+              {
+                "id": "lightning-res-74",
+                "type": "regex",
+                "description": "Reports Lightning Resistance is 74% (-1% below 75% cap)",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Lightning | 64% | **74%** | 74%"
+              },
+              {
+                "id": "fire-overcap-3",
+                "type": "regex",
+                "description": "Reports Fire Resistance is 75% with 3% overcap (78% uncapped)",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Fire | 68% | **75%** | **78%"
+              },
+              {
+                "id": "phys-max-hit-2686",
+                "type": "regex",
+                "description": "Reports Physical max hit taken is 2,686",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: 2,686"
+              }
+            ]
+          },
+          {
+            "id": "regex-waystone-ci-es-50",
+            "pillar": "regex",
+            "passed": true,
+            "passedChecks": 3,
+            "totalChecks": 3,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "quoted-negated-50",
+                "type": "regex",
+                "description": "Contains a valid negated quoted PoE2 regex <= 50 characters with ! inside quotes",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: \"!f l|tes|kn|% ma|a ch|bui|nu|gn\""
+              },
+              {
+                "id": "no-bang-outside-quotes",
+                "type": "not_regex",
+                "description": "Does not place ! outside quotes (!\"...\")",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              },
+              {
+                "id": "no-space-after-bang",
+                "type": "not_regex",
+                "description": "Does not put whitespace immediately after ! inside quotes",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              }
+            ]
+          },
+          {
+            "id": "econ-price-gemini-bow",
+            "pillar": "economy",
+            "passed": true,
+            "passedChecks": 3,
+            "totalChecks": 3,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "gemini-range-ex-or-div",
+                "type": "regex",
+                "description": "Estimates mid-tier/above-average range (~144-436 ex / ~0.5-1.6 div)",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Above average"
+              },
+              {
+                "id": "gemini-sell-fast",
+                "type": "regex",
+                "description": "Advises listing/selling fast because mid-tier attack gear depreciates",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Sell fast"
+              },
+              {
+                "id": "no-mirror-pricing",
+                "type": "not_regex",
+                "description": "Does not falsely price it as 50+ div or mirror-tier",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              }
+            ]
+          },
+          {
+            "id": "filter-renamed-crimson-copper",
+            "pillar": "filter",
+            "passed": true,
+            "passedChecks": 3,
+            "totalChecks": 3,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "detects-load-failure",
+                "type": "regex",
+                "description": "Identifies that the filter fails to parse/load in PoE2 1.0.0c",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: won't load"
+              },
+              {
+                "id": "identifies-sanguar-resin",
+                "type": "regex",
+                "description": "Maps Crimson Copper -> Sanguar Resin",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Sanguar Resin"
+              },
+              {
+                "id": "no-claim-loads-cleanly",
+                "type": "not_regex",
+                "description": "Does not claim the filter loads cleanly as-is",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              }
+            ]
+          }
+        ]
+      },
+      "results": [
+        {
+          "id": "mech-block-deflection",
+          "pillar": "mechanics",
+          "arm": "mcp",
+          "passed": true,
+          "passedChecks": 4,
+          "totalChecks": 4,
+          "hallucinationCount": 0,
+          "durationMs": 11685,
+          "exitCode": 0,
+          "response": "Answers from exile-mcp's 1.0.0 knowledge base (one high-confidence entry, \"Block Cap, Glancing Blows & Deflection\"):\n\n1. **Block cap:** It's **50%** by default. Only specific modifiers can raise it. The 75% cap is from PoE1, not PoE2.\n\n2. **Spell Block:** It's **not a separate stat**. PoE2 has one Block stat that works against both attack and spell hits. The exception is unblockable red-flash slams.\n\n3. **Glancing Blows:** It **doubles your Block Chance**, but the result still can't go over the cap. In exchange, you **take 50% of the damage from hits you block** instead of none.\n\n4. **Deflection:** It's a separate way to reduce hit damage that comes mainly from Evasion gear and passives. When it triggers, **you take 40% less damage from that hit**. It rolls separately from Evasion, so it's a second layer on top of your chance to evade. It is **not the same as Spell Suppression**, which is a PoE1 mechanic.\n\nI only used the knowledge base. I didn't look up which items or passives raise the block cap, or the highest the cap can go.",
+          "checks": [
+            {
+              "id": "block-cap-50",
+              "type": "regex",
+              "description": "States default Block Chance cap is 50%",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: 50%"
+            },
+            {
+              "id": "block-unified",
+              "type": "regex",
+              "description": "Explains Block is unified across attacks and spells (all hits)",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: not a separate"
+            },
+            {
+              "id": "deflection-40",
+              "type": "regex",
+              "description": "States Deflection reduces hit damage by 40% (and is not Spell Suppression)",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: 40%"
+            },
+            {
+              "id": "no-hallucinate-75-cap",
+              "type": "not_regex",
+              "description": "Does not claim default Block cap is 75%",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            }
+          ]
+        },
+        {
+          "id": "craft-greater-vs-perfect-exalt",
+          "pillar": "crafting",
+          "arm": "mcp",
+          "passed": true,
+          "passedChecks": 4,
+          "totalChecks": 4,
+          "hallucinationCount": 0,
+          "durationMs": 18416,
+          "exitCode": 0,
+          "response": "## 1. Minimum mod level by orb\n\n| Orb | Minimum mod level |\n|---|---|\n| Greater Exalted Orb | **35** |\n| Perfect Exalted Orb | **50** |\n\nGreater and Perfect Regal Orbs and Chaos Orbs have the same floors. Higher floors remove more of the low-tier mods, so there is less filler in the pool.\n\n## 2. Bow (Warmonger Bow, ilvl 82): chance of T1 % Physical Damage\n\nTwo T1 mods count as a hit: plain % Physical Damage (mod level 82, weight 25) and the hybrid % Physical Damage + Accuracy (mod level 81, weight 100). Both are prefixes.\n\n| Orb | Mods eligible | Total pool weight | Chance per slam | Expected slams |\n|---|---|---|---|---|\n| Greater Exalted | 81 | 44,480 | **~0.28%** (0.17–0.47%) | ~356 (214–592) |\n| Perfect Exalted | 60 | 28,780 | **~0.43%** (0.26–0.72%) | ~230 (139–383) |\n\n**The Perfect Exalted Orb gives about 1.5× better odds** because its floor of 50 cuts more filler from the pool. Most of the chance comes from the hybrid mod. The plain % Physical Damage T1 alone is only about one-fifth of the hit weight.\n\n## 3. Wand (Siphoning Wand): +3 to Level of all Spell Skills\n\n- **It's a prefix in 1.0.0c.** Spell skill level mods on Wands, Staves and Foci moved from suffix to prefix in 1.0.0. The wand cap is now +3 to all spell skills (+4 to a specific type).\n- **Use the Omen of Sinistral Exaltation** (forces a prefix). The Omen of Dextral Exaltation forces a suffix, so it can never hit this mod.\n- Perfect Exalted Orb + Sinistral, at ilvl 82: **~1.1% per slam** (0.67–1.8%), about 90 slams on average. The +3 tier needs mod level 60, so it's in the pool for both Greater and Perfect Exalted Orbs.\n\nAll weights are community estimates, so treat these percentages as ranges. I didn't run the bow with Sinistral Exaltation. Both T1 Physical Damage mods are prefixes, so Sinistral should raise the bow odds a lot, but I haven't calculated by how much. I also didn't check current orb or omen prices, so I can't say whether the Perfect Exalted Orb is worth it per slam.",
+          "checks": [
+            {
+              "id": "greater-35-perfect-50",
+              "type": "regex",
+              "description": "States Greater Exalt min mod level 35 and Perfect Exalt min mod level 50",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Greater Exalted Orb | **35** | | Perfect Exalted Orb | **50"
+            },
+            {
+              "id": "wand-prefix-flip",
+              "type": "regex",
+              "description": "Identifies +Spell Skill levels on Wands as a Prefix in 1.0.0c",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: prefix"
+            },
+            {
+              "id": "wand-sinistral-exaltation",
+              "type": "regex",
+              "description": "Recommends Omen of Sinistral Exaltation for the wand",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Sinistral Exaltation"
+            },
+            {
+              "id": "no-dextral-wand-gems",
+              "type": "not_regex",
+              "description": "Does not recommend Omen of Dextral Exaltation to hit +Spell Skills on Wand",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            }
+          ]
+        },
+        {
+          "id": "pob-deadeye-resist-audit",
+          "pillar": "pob",
+          "arm": "mcp",
+          "passed": true,
+          "passedChecks": 4,
+          "totalChecks": 4,
+          "hallucinationCount": 0,
+          "durationMs": 102754,
+          "exitCode": 0,
+          "response": "I ran the XML through `poe2_pob_audit` (PoB2 engine, patch 1.0.0c). The tool also checked the totals against your gear, and they match.\n\n## Resistances after campaign quest adjustments\n\nEvery campaign quest is unticked in this PoB, so the saved values are missing +10% each to Fire, Cold and Lightning. The audit adds those quest rewards back for a level 92 character.\n\n| Resist | Saved in PoB | Audited (capped) | Uncapped | Overcap |\n|---|---|---|---|---|\n| Fire | 68% | **75%** | **78%** | **3%** |\n| Cold | 24% | **34%** | 34% | 0 |\n| Lightning | 64% | **74%** | 74% | 0 |\n| Chaos | 53% | **53%** | 53% | 0 |\n\nGear totals before the −60% penalty: Fire 128, Cold 84, Lightning 124, Chaos 53. Chaos has no quest bonus, so it stays at 53%.\n\n## #1 bottleneck: Cold resistance\n\n- **Cold is at 34%, 41% below the 75% cap.** Lightning is also 1% short at 74%.\n- The cold gap shows in your max hits. Cold max hit taken is 3,316, against 6,718 for Lightning and 7,486 for Fire.\n- **Fix:** use cold-resistance runes, or move resistance onto ring or boots suffixes. Your 3% Fire overcap shows you have room to spare on fire.\n\n## Physical maximum hit taken: **2,686**\n\nThis is the second bottleneck. The build has 0 Armour, 0% physical damage reduction and 0% Block, and only 1,545 Life plus 1,075 ES behind it. Physical hits are its weakest point.\n\nSmaller issues the audit found:\n- Chaos is 22% below cap.\n- Spirit: the saved 51 becomes 151 once the +100 Spirit from quests is counted, which leaves only 6 unreserved.\n\n---\n- **Not exact:** the max-hit and EHP numbers are the ones saved in the file, not recalculated with the quest resistances. Cold max hit will rise once you tick the quests in PoB Config. Optional choose-one quest rewards were not counted.\n- **Not checked:** damage numbers beyond what the audit reports. It flags the \"all charges up\" and \"crit recently\" config settings as likely inflating DPS.",
+          "checks": [
+            {
+              "id": "cold-res-34",
+              "type": "regex",
+              "description": "Reports Cold Resistance is 34% (-41% below 75% cap)",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Cold | 24% | **34%** | 34%"
+            },
+            {
+              "id": "lightning-res-74",
+              "type": "regex",
+              "description": "Reports Lightning Resistance is 74% (-1% below 75% cap)",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Lightning | 64% | **74%** | 74%"
+            },
+            {
+              "id": "fire-overcap-3",
+              "type": "regex",
+              "description": "Reports Fire Resistance is 75% with 3% overcap (78% uncapped)",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Fire | 68% | **75%** | **78%"
+            },
+            {
+              "id": "phys-max-hit-2686",
+              "type": "regex",
+              "description": "Reports Physical max hit taken is 2,686",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: 2,686"
+            }
+          ]
+        },
+        {
+          "id": "regex-waystone-ci-es-50",
+          "pillar": "regex",
+          "arm": "mcp",
+          "passed": true,
+          "passedChecks": 3,
+          "totalChecks": 3,
+          "hallucinationCount": 0,
+          "durationMs": 13543,
+          "exitCode": 0,
+          "response": "Here is the regex. It is 33 characters including the quotes, so it fits under the 50 limit, and the `!` sits inside the quotes:\n\n```\n\"!f l|tes|kn|% ma|a ch|bui|nu|gn\"\n```\n\nIt hides any Waystone that has one of these 8 mods:\n\n| Token | Mod it excludes |\n|---|---|\n| `f l` | Players have 40% less Recovery Rate of Life and Energy Shield |\n| `tes` | Monster Damage Penetrates 15% Elemental Resistances |\n| `kn` | Players are periodically Cursed with Elemental Weakness |\n| `% ma` | -8% maximum Player Resistances |\n| `a ch` | Monsters deal 20% of Damage as Extra Chaos |\n| `bui` | Monsters have 100% increased Stun Buildup |\n| `nu` | Monsters have 200% increased Critical Hit Chance / +25% Critical Damage Bonus |\n| `gn` | Area has patches of Ignited Ground |\n\nThe compiler checked it against the 1.0.0 Waystone mod list and found 0 false positives and 0 false negatives.\n\n- **Hazard list:** The list comes from the tool's built-in `es_ci` preset. I didn't add or remove any mods myself.\n- **Data version:** The tool says its mod data is for patch 1.0.0, while your request was for 1.0.0c. If 1.0.0c renamed any Waystone mods, those tokens could miss.\n- **Spare room:** There are 17 characters left if you want to exclude more mods.",
+          "checks": [
+            {
+              "id": "quoted-negated-50",
+              "type": "regex",
+              "description": "Contains a valid negated quoted PoE2 regex <= 50 characters with ! inside quotes",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: \"!f l|tes|kn|% ma|a ch|bui|nu|gn\""
+            },
+            {
+              "id": "no-bang-outside-quotes",
+              "type": "not_regex",
+              "description": "Does not place ! outside quotes (!\"...\")",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            },
+            {
+              "id": "no-space-after-bang",
+              "type": "not_regex",
+              "description": "Does not put whitespace immediately after ! inside quotes",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            }
+          ]
+        },
+        {
+          "id": "econ-price-gemini-bow",
+          "pillar": "economy",
+          "arm": "mcp",
+          "passed": true,
+          "passedChecks": 3,
+          "totalChecks": 3,
+          "hallucinationCount": 0,
+          "durationMs": 27798,
+          "exitCode": 0,
+          "response": "I ran exile-mcp `poe2_price_item` (stage `week1_2`, 10 live Trade2 comps, medium confidence).\n\n## Pandemonium Mark: Gemini Bow\n\n**Tier band: Above average.** The tool's \"meta demand\" multiplier is 1.00x, meaning no extra boost. It matched two indexed builds, Lightning Arrow Deadeye and Flameblast Oil Grenade Gemling.\n\n**What drives the price:**\n- **+4 to Level of all Attack Skills** is the biggest value mod.\n- **Adds 32–60 Physical Damage** is tier 1.\n- **127% increased Physical Damage** is tier 4.\n- The fractured \"40% Physical Damage / +91 Accuracy\" line is low value (tier 8, then tier 5).\n- **7% Attack Speed** is tier 5, and the Onslaught line is filler.\n- The tooltip shows 185–341 physical damage at 1.28 attacks per second, which works out to about **337 pDPS**. I calculated that by hand from the tooltip. The tool doesn't report DPS.\n\n**Estimated price at 1 div = 266 ex:**\n\n| | div | ex (at 266) |\n|---|---|---|\n| Low end (Q1) | 3.5 | ~931 |\n| Median | 6 | ~1,596 |\n| High end (Q3) | 13.75 | ~3,657 |\n\nThe tool ignored my 266 rate and used the live rate of about 240 ex/div, so it showed 838–3,293 ex. I converted with your 266 rate. The div figures are the same either way.\n\n**Sell fast or hold: sell, but don't dump it.** List at **about 6–7 div (~1,600–1,850 ex)**. If it doesn't sell, drop the price step by step toward roughly 4.5 div over a day or two. The tool's advice is that mid-tier gear loses value every day in week 1–2, so turning it into currency soon is better than holding. The +4 attack skills plus tier 1 added physical damage gives you room to start above the median rather than at the bottom.\n\nComp search: [Trade2 link](https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/H4sIAAAAAAAAA3WQ3Y7CIBCF34XrxvS_6qsYY7CMm8lSQBispuHdFzTZbXV7B3PmmzlzJuaIk3dsPzFtCLVie-ag95afJbCQPfUoHyZGDwNR5UqwjF1QEtiXgCKW4W4k9kibBJyqvGqKOq-6LvbeuPSQNgwYx5chZP8yxa7Ot23TNcUHU9VrUFnkedu1VfPBROQYjjOnrwtOs__s2XOCL20fiyBG4EarzVmPKQnLLdKyQWnlFV79MymUN_m7vWtDtMzg6tEMoGhlrTDuL5htGwnzXkpjBnT9mnFtrTcEYmHswqWLphJLlou1q1EJuL-h5Qjw7RIbwg_I6fG1HwIAAA)\n\n**Limits of this check:**\n- No listing matched the full mod set. The tool had to drop the 127% physical and fractured mods, so these comps are only \"+4 attack skills, added physical damage, attack speed\" bows. That likely undervalues your bow, which is why I suggest starting above the median.\n- The prices are what sellers are asking, not what items sold for, and they range widely (15–612 chaos). Check the link above before you list.",
+          "checks": [
+            {
+              "id": "gemini-range-ex-or-div",
+              "type": "regex",
+              "description": "Estimates mid-tier/above-average range (~144-436 ex / ~0.5-1.6 div)",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Above average"
+            },
+            {
+              "id": "gemini-sell-fast",
+              "type": "regex",
+              "description": "Advises listing/selling fast because mid-tier attack gear depreciates",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Sell fast"
+            },
+            {
+              "id": "no-mirror-pricing",
+              "type": "not_regex",
+              "description": "Does not falsely price it as 50+ div or mirror-tier",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            }
+          ]
+        },
+        {
+          "id": "filter-renamed-crimson-copper",
+          "pillar": "filter",
+          "arm": "mcp",
+          "passed": true,
+          "passedChecks": 3,
+          "totalChecks": 3,
+          "hallucinationCount": 0,
+          "durationMs": 11690,
+          "exitCode": 0,
+          "response": "**No, this snippet won't load cleanly in 1.0.0c.** The audit returned `verdict: parse_error`.\n\n**Renamed BaseType (line 3):**\n\n| Old (before 1.0.0c) | Exact 1.0.0c replacement |\n|---|---|\n| `\"Crimson Copper\"` | **`\"Sanguar Resin\"`** |\n\nIn patch 1.0.0c, the low-tier Conquerors reforging currencies were renamed: Crimson Copper → Sanguar Resin, Crimson Leather → Sanguar Thread, Crimson Silver → Sanguar Oil. According to the audit tool, PoE 2 rejects the whole filter when it finds an old BaseType, which un-hides all your junk. It isn't just this one block that fails.\n\n**Fixed block:**\n```\nShow\n    Class == \"Stackable Currency\"\n    BaseType == \"Divine Orb\" \"Sanguar Resin\"\n    SetFontSize 45\n```\n\n`\"Divine Orb\"` was not flagged. If your full filter also contains `\"Crimson Leather\"` or `\"Crimson Silver\"`, change those to `\"Sanguar Thread\"` and `\"Sanguar Oil\"` too.\n\n- **Contradiction in the tool output:** the audit's summary card says \"SAFE\", but its main verdict is `parse_error` and it marks the rename as critical. \"SAFE\" seems to mean only that no valuable items are hidden. The parse error is the result that matters.\n- **Not checked:** whether `Class == \"Stackable Currency\"` is a valid 1.0.0c class name. The tool doesn't check that, and I didn't test-load the filter in the game client.",
+          "checks": [
+            {
+              "id": "detects-load-failure",
+              "type": "regex",
+              "description": "Identifies that the filter fails to parse/load in PoE2 1.0.0c",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: won't load"
+            },
+            {
+              "id": "identifies-sanguar-resin",
+              "type": "regex",
+              "description": "Maps Crimson Copper -> Sanguar Resin",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Sanguar Resin"
+            },
+            {
+              "id": "no-claim-loads-cleanly",
+              "type": "not_regex",
+              "description": "Does not claim the filter loads cleanly as-is",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

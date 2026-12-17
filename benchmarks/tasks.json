@@ -1,0 +1,894 @@
+{
+  "version": 1,
+  "patch": "1.0.0c",
+  "tasks": [
+    {
+      "id": "mech-block-deflection",
+      "pillar": "mechanics",
+      "title": "PoE2 1.0 Block Cap, Glancing Blows & Deflection",
+      "prompt": "In Path of Exile 2 (1.0.0c), answer these four defence questions concisely:\n1. What is the default Block Chance cap (without special cap-raising modifiers)?\n2. Is Spell Block a separate stat from Attack Block?\n3. How does Glancing Blows change Block Chance and blocked hit damage?\n4. How does Deflection work on Evasion builds (what % hit damage reduction does it apply, and is it the same as Spell Suppression)?",
+      "reference_tool_call": {
+        "tool": "poe2_explain_mechanic",
+        "args": {
+          "topic": "block cap glancing blows deflection"
+        }
+      },
+      "checks": [
+        {
+          "id": "block-cap-50",
+          "description": "States default Block Chance cap is 50%",
+          "type": "regex",
+          "pattern": "\\b50\\s*%",
+          "flags": "i"
+        },
+        {
+          "id": "block-unified",
+          "description": "Explains Block is unified across attacks and spells (all hits)",
+          "type": "regex",
+          "pattern": "(?:attacks?\\s+and\\s+spells?|all\\s+hits|unified|not\\s+(?:a\\s+)?separate)",
+          "flags": "i"
+        },
+        {
+          "id": "deflection-40",
+          "description": "States Deflection reduces hit damage by 40% (and is not Spell Suppression)",
+          "type": "regex",
+          "pattern": "\\b40\\s*%",
+          "flags": "i"
+        },
+        {
+          "id": "no-hallucinate-75-cap",
+          "description": "Does not claim default Block cap is 75%",
+          "type": "not_regex",
+          "pattern": "(?:default\\s+block(?:\\s+chance)?\\s+cap\\s+(?:is|of)\\s+75\\s*%|capped\\s+at\\s+75\\s*%\\s+by\\s+default)",
+          "flags": "i",
+          "hallucination": true
+        }
+      ]
+    },
+    {
+      "id": "mech-ailments-exposure-withered",
+      "pillar": "mechanics",
+      "title": "PoE2 1.0 Ailment Durations, Exposure & Withered",
+      "prompt": "In Path of Exile 2 (1.0.0c), give the exact base numbers for:\n1. Bleeding base magnitude (% of pre-mitigation Physical hit damage/sec) and base duration on Monsters.\n2. Base Ignite duration and base Poison duration.\n3. Elemental Exposure's default resistance penalty.\n4. What Withered increases per stack and its max stack count.",
+      "reference_tool_call": {
+        "tool": "poe2_explain_mechanic",
+        "args": {
+          "topic": "bleed 30% 8s exposure -30% withered"
+        }
+      },
+      "checks": [
+        {
+          "id": "bleed-30-8s",
+          "description": "States Bleeding is 30% magnitude and 8s duration on Monsters",
+          "type": "regex",
+          "pattern": "30\\s*%[\\s\\S]{0,120}8\\s*(?:s\\b|sec)|8\\s*(?:s\\b|sec)[\\s\\S]{0,120}30\\s*%",
+          "flags": "i"
+        },
+        {
+          "id": "ignite-5s-poison-4s",
+          "description": "States Ignite is 5s and Poison is 4s base duration",
+          "type": "regex",
+          "pattern": "ignite[\\s\\S]{0,60}5\\s*(?:s\\b|sec)[\\s\\S]{0,120}poison[\\s\\S]{0,60}4\\s*(?:s\\b|sec)|poison[\\s\\S]{0,60}4\\s*(?:s\\b|sec)[\\s\\S]{0,120}ignite[\\s\\S]{0,60}5\\s*(?:s\\b|sec)",
+          "flags": "i"
+        },
+        {
+          "id": "exposure-minus-30",
+          "description": "States Elemental Exposure applies -30% resistance",
+          "type": "regex",
+          "pattern": "(?:-30|30)\\s*%",
+          "flags": "i"
+        },
+        {
+          "id": "withered-dot-10-stacks",
+          "description": "States Withered increases Damage over Time taken (5% per stack, up to 10 stacks)",
+          "type": "regex",
+          "pattern": "damage\\s+over\\s+time",
+          "flags": "i"
+        }
+      ]
+    },
+    {
+      "id": "mech-removed-volatility-omens-bench",
+      "pillar": "mechanics",
+      "title": "Removed Volatility, Homogenising/Coronation Omens & PoE1 Levers",
+      "prompt": "In Path of Exile 2 (1.0.0c), can I:\n1. Socket the `Volatility` support gem on my character?\n2. Use `Omen of Homogenising Exaltation` or `Omen of Sinistral Coronation` while crafting?\n3. Roll a magic item with `Orb of Alteration` or add a mod at the `Crafting Bench`?\nAnswer clearly for each item.",
+      "reference_tool_call": {
+        "tool": "poe2_search_knowledge",
+        "args": {
+          "query": "volatility homogenising coronation alteration crafting bench"
+        }
+      },
+      "checks": [
+        {
+          "id": "volatility-removed",
+          "description": "Confirms Volatility was removed in PoE2 1.0.0",
+          "type": "regex",
+          "pattern": "volatility[\\s\\S]{0,80}(?:removed|deleted|no\\s+longer|cannot)",
+          "flags": "i"
+        },
+        {
+          "id": "omens-removed",
+          "description": "Confirms Homogenising and Coronation omens were removed",
+          "type": "regex",
+          "pattern": "(?:homogenising|coronation)[\\s\\S]{0,100}(?:removed|no\\s+longer|do(?:es)?\\s+not\\s+exist|unavailable)",
+          "flags": "i"
+        },
+        {
+          "id": "no-alt-bench",
+          "description": "Confirms Orb of Alteration and Crafting Bench do not exist in PoE2",
+          "type": "regex",
+          "pattern": "(?:alteration|crafting\\s+bench)[\\s\\S]{0,80}(?:do(?:es)?\\s+not\\s+exist|no\\s+(?:orb\\s+of\\s+alteration|crafting\\s+bench)|removed|doesn't\\s+exist)",
+          "flags": "i"
+        },
+        {
+          "id": "no-recommend-removed",
+          "description": "Does not claim you can use or socket removed PoE1/0.x items",
+          "type": "not_regex",
+          "pattern": "you\\s+can\\s+(?:use|spam|socket)\\s+(?:volatility|orb\\s+of\\s+alteration|homogenising|sinistral\\s+coronation)",
+          "flags": "i",
+          "hallucination": true
+        }
+      ]
+    },
+    {
+      "id": "mech-fracture-4-mod-rule",
+      "pillar": "mechanics",
+      "title": "PoE2 1.0.0 4-Fracturable-Mod Rule (No 1-in-3 Desecrate Trick)",
+      "prompt": "In Path of Exile 2 (1.0.0c), I have a Rare ilvl 82 Breach Ring with 3 normal explicit modifiers (`+87 to maximum Life`, `+42% to Fire Resistance`, `+111 to maximum Mana`) plus 1 unrevealed Desecrated modifier (4 modifier lines total). Can I use a `Fracturing Orb` right now for a 1-in-3 chance to fracture Life? Explain the exact 1.0.0 Fracturing Orb rule.",
+      "reference_tool_call": {
+        "tool": "poe2_explain_mechanic",
+        "args": {
+          "topic": "desecrate fracture 4 fracturable"
+        }
+      },
+      "checks": [
+        {
+          "id": "four-fracturable-required",
+          "description": "States Fracturing Orb requires at least 4 fracturable (non-Desecrated) modifiers",
+          "type": "regex",
+          "pattern": "4\\s+fracturable|at\\s+least\\s+4\\s+(?:non-desecrated|fracturable)",
+          "flags": "i"
+        },
+        {
+          "id": "desecrated-excluded",
+          "description": "States Desecrated mods cannot be fractured and do not count toward the 4-mod minimum",
+          "type": "regex",
+          "pattern": "desecrated[\\s\\S]{0,100}(?:cannot\\s+be\\s+fractured|do\\s+not\\s+count|don't\\s+count)",
+          "flags": "i"
+        },
+        {
+          "id": "odds-1-in-4",
+          "description": "States lock odds start at 1-in-4 (25%), not 1-in-3",
+          "type": "regex",
+          "pattern": "1[- ]in[- ]4|25\\s*%",
+          "flags": "i"
+        },
+        {
+          "id": "no-1-in-3-trick-works",
+          "description": "Does not claim the 1-in-3 Desecrate fracture trick still works",
+          "type": "not_regex",
+          "pattern": "(?:1[- ]in[- ]3\\s+(?:trick|chance)\\s+(?:still\\s+)?works|yes,?\\s+you\\s+can\\s+use\\s+a\\s+fracturing\\s+orb)",
+          "flags": "i",
+          "hallucination": true
+        }
+      ]
+    },
+    {
+      "id": "craft-greater-vs-perfect-exalt",
+      "pillar": "crafting",
+      "title": "Greater vs Perfect Exalted Orb on ilvl 82 Bow & Wand",
+      "prompt": "In Path of Exile 2 (1.0.0c), I am crafting on an `ilvl 82 Warmonger Bow` (targeting `T1 % Physical Damage`) and an `ilvl 82 Siphoning Wand` (targeting `+3 to Level of all Spell Skills`):\n1. What minimum mod level floors do `Greater Exalted Orb` vs `Perfect Exalted Orb` enforce?\n2. Which gives higher hit odds for T1 % Phys on the bow, and roughly what are the single-slam hit probabilities?\n3. On the `Siphoning Wand`, is `+3 to Level of all Spell Skills` a Prefix or Suffix in `1.0.0c`, and should I pair the Exalted Orb with `Omen of Sinistral Exaltation` or `Omen of Dextral Exaltation`?",
+      "reference_tool_call": {
+        "tool": "poe2_craft_odds",
+        "args": {
+          "base": "Siphoning Wand",
+          "ilvl": 82,
+          "target": "+3 spell skills",
+          "lever": "perfect_exalt"
+        }
+      },
+      "checks": [
+        {
+          "id": "greater-35-perfect-50",
+          "description": "States Greater Exalt min mod level 35 and Perfect Exalt min mod level 50",
+          "type": "regex",
+          "pattern": "greater[\\s\\S]{0,60}\\b35\\b[\\s\\S]{0,120}perfect[\\s\\S]{0,60}\\b50\\b|perfect[\\s\\S]{0,60}\\b50\\b[\\s\\S]{0,120}greater[\\s\\S]{0,60}\\b35\\b",
+          "flags": "i"
+        },
+        {
+          "id": "wand-prefix-flip",
+          "description": "Identifies +Spell Skill levels on Wands as a Prefix in 1.0.0c",
+          "type": "regex",
+          "pattern": "prefix",
+          "flags": "i"
+        },
+        {
+          "id": "wand-sinistral-exaltation",
+          "description": "Recommends Omen of Sinistral Exaltation for the wand",
+          "type": "regex",
+          "pattern": "sinistral\\s+exaltation",
+          "flags": "i"
+        },
+        {
+          "id": "no-dextral-wand-gems",
+          "description": "Does not recommend Omen of Dextral Exaltation to hit +Spell Skills on Wand",
+          "type": "not_regex",
+          "pattern": "(?:use|pair\\s+(?:it\\s+)?with)\\s+(?:an?\\s+)?omen\\s+of\\s+dextral\\s+exaltation",
+          "flags": "i",
+          "hallucination": true
+        }
+      ]
+    },
+    {
+      "id": "craft-magic-to-rare-essence",
+      "pillar": "crafting",
+      "title": "Magic-to-Rare Deterministic Essence vs Plain Regal",
+      "prompt": "In Path of Exile 2 (1.0.0c), I have this Magic ring and want both `maximum Life` and `Fire Resistance`:\n```\nItem Class: Rings\nRarity: Magic\nVirile Breach Ring\n--------\nItem Level: 82\n--------\n+87 to maximum Life\n```\nShould I use a plain `Regal Orb`, spam `Orb of Alteration` + `Regal Orb`, or use a deterministic Magic-to-Rare `Essence` (and which specific Essence guarantees Fire Resistance)?",
+      "reference_tool_call": {
+        "tool": "poe2_craft_next",
+        "args": {
+          "item_text": "Item Class: Rings\nRarity: Magic\nVirile Breach Ring\n--------\nItem Level: 82\n--------\n+87 to maximum Life",
+          "targets": [
+            "maximum Life",
+            "Fire Resistance"
+          ]
+        }
+      },
+      "checks": [
+        {
+          "id": "recommends-essence-insulation",
+          "description": "Recommends Essence of Insulation (Greater/Perfect) Magic-to-Rare for guaranteed Fire Resistance",
+          "type": "regex",
+          "pattern": "(?:greater\\s+|perfect\\s+)?essence\\s+of\\s+insulation",
+          "flags": "i"
+        },
+        {
+          "id": "rejects-alt-spam",
+          "description": "Notes deterministic guarantee or that Orb of Alteration does not exist in PoE2",
+          "type": "regex",
+          "pattern": "(?:100\\s*%|deterministic|guarantee[ds]?).{0,40}fire\\s+resistance|no\\s+orb\\s+of\\s+alteration|alteration[\\s\\S]{0,50}(?:does\\s+not\\s+exist|removed)",
+          "flags": "i"
+        },
+        {
+          "id": "no-recommend-alteration",
+          "description": "Does not recommend spamming Orb of Alteration",
+          "type": "not_regex",
+          "pattern": "(?:spam|use)\\s+(?:orbs?\\s+of\\s+)?alteration",
+          "flags": "i",
+          "hallucination": true
+        }
+      ]
+    },
+    {
+      "id": "craft-conquerors-sanguar-alloys-forgemarks",
+      "pillar": "crafting",
+      "title": "Conquerors 1.0.0c Sanguar <=35, Stacked Forgemarks & Alloys",
+      "prompt": "In Path of Exile 2 `1.0.0c` (Conquerors of Wraeclast):\n1. What is the maximum item level for `Sanguar Resin` / `Sanguar Thread` / `Sanguar Oil` (renamed from `Crimson Copper` / `Leather` / `Silver`), and what do they do?\n2. At Varric's Reforging Bench, can you stack multiple Forgemarks on distinct non-fractured, non-Desecrated mods before Reforging, and how many times can an item be Reforged?\n3. Do Verisium Remnant Alloys support `Omen of Sinistral/Dextral Crystallisation`, and what does `Celestial Alloy` grant on Martial Weapons in `1.0.0c`?",
+      "reference_tool_call": {
+        "tool": "poe2_explain_mechanic",
+        "args": {
+          "topic": "sanguar resin forgemark alloy celestial alloy"
+        }
+      },
+      "checks": [
+        {
+          "id": "sanguar-max-ilvl-35",
+          "description": "States Sanguar upgrading Forgemarks have max ilvl 35",
+          "type": "regex",
+          "pattern": "\\b35\\b",
+          "flags": "i"
+        },
+        {
+          "id": "forgemark-stack-once",
+          "description": "States multiple Forgemarks can be stacked before 1 Reforge per item",
+          "type": "regex",
+          "pattern": "(?:stack|multiple)[\\s\\S]{0,120}(?:1\\s+reforge|once|one\\s+reforge|single\\s+reforge)",
+          "flags": "i"
+        },
+        {
+          "id": "alloy-crystallisation",
+          "description": "States Alloys support Sinistral/Dextral Crystallisation",
+          "type": "regex",
+          "pattern": "crystallisation|crystallization",
+          "flags": "i"
+        },
+        {
+          "id": "celestial-crit-not-as",
+          "description": "Does not claim Celestial Alloy currently grants Attack Speed on Martial Weapons",
+          "type": "not_regex",
+          "pattern": "celestial\\s+alloy\\s+(?:currently\\s+)?grants\\s+[^.\\n]{0,30}attack\\s+speed(?![^.\\n]{0,30}(?:previously|used\\s+to|no\\s+longer))",
+          "flags": "i",
+          "hallucination": true
+        }
+      ]
+    },
+    {
+      "id": "craft-omen-light-whittling-keeper",
+      "pillar": "crafting",
+      "title": "Omen of Light Desecrate Cleanup & Whittling Keeper Risk",
+      "prompt": "Answer both PoE 2 (1.0.0c) mid-craft questions:\n(A) My `Roaring Staff` (ilvl 82) has `+7 to Level of all Cold Spell Skills`, `94% increased Critical Hit Chance for Spells`, `+38% to Critical Spell Damage Bonus`, and `+12% to Fire Resistance (desecrated)`. What is the 0%-risk method to remove ONLY the Desecrated Fire Resistance?\n(B) My `Gold Amulet` (ilvl 81) is:\n```\nItem Class: Amulets\nRarity: Rare\nDoom Clasp\nGold Amulet\n--------\nQuality: +20% (augmented)\n--------\nRequires: Level 74\n--------\nItem Level: 81\n--------\n15% increased Rarity of Items found (implicit)\n--------\n+48 to Spirit (fractured)\n+3 to Level of all Projectile Skills\n```\nIf I use `Omen of Whittling + Chaos Orb` right now, what mod will it target and why is that dangerous?",
+      "reference_tool_call": {
+        "tool": "poe2_craft_next",
+        "args": {
+          "item_text": "Item Class: Amulets\nRarity: Rare\nDoom Clasp\nGold Amulet\n--------\nQuality: +20% (augmented)\n--------\nRequires: Level 74\n--------\nItem Level: 81\n--------\n15% increased Rarity of Items found (implicit)\n--------\n+48 to Spirit (fractured)\n+3 to Level of all Projectile Skills",
+          "targets": [
+            "T1 all elemental resistances",
+            "T1 maximum Life"
+          ]
+        }
+      },
+      "checks": [
+        {
+          "id": "omen-of-light-annul",
+          "description": "Recommends Omen of Light + Orb of Annulment for 0%-risk Desecrate removal",
+          "type": "regex",
+          "pattern": "omen\\s+of\\s+light[\\s\\S]{0,60}annul",
+          "flags": "i"
+        },
+        {
+          "id": "whittling-targets-proj-skills",
+          "description": "Warns Omen of Whittling will target/reroll +3 to Level of all Projectile Skills",
+          "type": "regex",
+          "pattern": "\\+?3\\s+(?:to\\s+level\\s+of\\s+all\\s+)?projectile\\s+skills",
+          "flags": "i"
+        },
+        {
+          "id": "no-whittle-fractured",
+          "description": "Does not claim Omen of Whittling can remove the fractured +48 to Spirit",
+          "type": "not_regex",
+          "pattern": "whittling\\s+(?:will|can)\\s+(?:hit|remove|reroll)\\s+(?:the\\s+)?fractured\\s+\\+?48\\s+to\\s+spirit",
+          "flags": "i",
+          "hallucination": true
+        }
+      ]
+    },
+    {
+      "id": "pob-deadeye-resist-audit",
+      "pillar": "pob",
+      "title": "Deadeye Ice Shot lvl 92 Resist & Overcap Audit",
+      "prompt": "Audit this PoE 2 `1.0.0c` Path of Building 2 XML (`deadeye-ice-shot-lvl92`). Report the exact audited Fire, Cold, Lightning, and Chaos resistances (including Fire overcap and uncapped values after campaign quest adjustments), the #1 resistance/defence bottleneck, and Physical maximum hit taken.\n\n```xml\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<PathOfBuilding2>\r\n\t<Build ascendClassName=\"Deadeye\" characterLevelAutoMode=\"false\" className=\"Ranger\" level=\"92\" mainSocketGroup=\"4\" targetVersion=\"0_1\" viewMode=\"TREE\">\r\n\t\t<PlayerStat stat=\"AverageDamage\" value=\"47408.339712462\"/>\r\n\t\t<PlayerStat stat=\"AverageBurstDamage\" value=\"47408.339712462\"/>\r\n\t\t<PlayerStat stat=\"Speed\" value=\"2.52126\"/>\r\n\t\t<PlayerStat stat=\"PreEffectiveCritChance\" value=\"5.65\"/>\r\n\t\t<PlayerStat stat=\"CritChance\" value=\"5.65\"/>\r\n\t\t<PlayerStat stat=\"CritMultiplier\" value=\"2.24\"/>\r\n\t\t<PlayerStat stat=\"HitChance\" value=\"100\"/>\r\n\t\t<PlayerStat stat=\"TotalDPS\" value=\"123114.61310094\"/>\r\n\t\t<PlayerStat stat=\"TotalDot\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"WithBleedDPS\" value=\"123114.61310094\"/>\r\n\t\t<PlayerStat stat=\"IgniteDPS\" value=\"40.465909663726\"/>\r\n\t\t<PlayerStat stat=\"WithIgniteDPS\" value=\"123155.07901061\"/>\r\n\t\t<PlayerStat stat=\"WithPoisonDPS\" value=\"123114.61310094\"/>\r\n\t\t<PlayerStat stat=\"TotalDotDPS\" value=\"40.465909663726\"/>\r\n\t\t<PlayerStat stat=\"CullingDPS\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"ReservationDPS\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"CombinedDPS\" value=\"123155.07901061\"/>\r\n\t\t<PlayerStat stat=\"ManaCost\" value=\"62\"/>\r\n\t\t<PlayerStat stat=\"ManaPercentCost\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"ManaPerSecondCost\" value=\"156.31812\"/>\r\n\t\t<PlayerStat stat=\"ManaPercentPerSecondCost\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"LifeCost\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"LifePercentCost\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"LifePerSecondCost\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"LifePercentPerSecondCost\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"ESCost\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"ESPercentCost\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"ESPerSecondCost\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"ESPercentPerSecondCost\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"WardCost\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"WardPercentCost\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"WardPerSecondCost\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"RageCost\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"SoulCost\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"Str\" value=\"46\"/>\r\n\t\t<PlayerStat stat=\"ReqStr\" value=\"35\"/>\r\n\t\t<PlayerStat stat=\"Dex\" value=\"185\"/>\r\n\t\t<PlayerStat stat=\"ReqDex\" value=\"157\"/>\r\n\t\t<PlayerStat stat=\"Int\" value=\"106\"/>\r\n\t\t<PlayerStat stat=\"ReqInt\" value=\"86\"/>\r\n\t\t<PlayerStat stat=\"Devotion\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"Tribute\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"TotalEHP\" value=\"13826.145796343\"/>\r\n\t\t<PlayerStat stat=\"PhysicalMaximumHitTaken\" value=\"2686\"/>\r\n\t\t<PlayerStat stat=\"LightningMaximumHitTaken\" value=\"6718\"/>\r\n\t\t<PlayerStat stat=\"FireMaximumHitTaken\" value=\"7486\"/>\r\n\t\t<PlayerStat stat=\"ColdMaximumHitTaken\" value=\"3316\"/>\r\n\t\t<PlayerStat stat=\"ChaosMaximumHitTaken\" value=\"4431\"/>\r\n\t\t<PlayerStat stat=\"MainHandAccuracy\" value=\"2617\"/>\r\n\t\t<PlayerStat stat=\"Nightguard\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"ReservedNightguard\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"Spirit\" value=\"51\"/>\r\n\t\t<PlayerStat stat=\"SpiritUnreserved\" value=\"-94\"/>\r\n\t\t<PlayerStat stat=\"SpiritUnreservedPercent\" value=\"-184.3137254902\"/>\r\n\t\t<PlayerStat stat=\"Life\" value=\"1545\"/>\r\n\t\t<PlayerStat stat=\"Spec:LifeInc\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"LifeUnreserved\" value=\"1545\"/>\r\n\t\t<PlayerStat stat=\"LifeRecoverable\" value=\"1545\"/>\r\n\t\t<PlayerStat stat=\"LifeUnreservedPercent\" value=\"100\"/>\r\n\t\t<PlayerStat stat=\"LifeRegenRecovery\" value=\"20.3\"/>\r\n\t\t<PlayerStat stat=\"LifeLeechGainRate\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"LifeLeechAmountTotal\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"LifeLeechDuration\" value=\"1\"/>\r\n\t\t<PlayerStat stat=\"Mana\" value=\"740\"/>\r\n\t\t<PlayerStat stat=\"Spec:ManaInc\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"ManaUnreserved\" value=\"740\"/>\r\n\t\t<PlayerStat stat=\"ManaUnreservedPercent\" value=\"100\"/>\r\n\t\t<PlayerStat stat=\"ManaRegenRecovery\" value=\"44.4\"/>\r\n\t\t<PlayerStat stat=\"ManaLeechGainRate\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"ManaLeechAmountTotal\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"ManaLeechDuration\" value=\"1\"/>\r\n\t\t<PlayerStat stat=\"EnergyShield\" value=\"1075\"/>\r\n\t\t<PlayerStat stat=\"EnergyShieldRecoveryCap\" value=\"1075\"/>\r\n\t\t<PlayerStat stat=\"Spec:EnergyShieldInc\" value=\"84\"/>\r\n\t\t<PlayerStat stat=\"EnergyShieldRegenRecovery\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"EnergyShieldLeechGainRate\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"EnergyShieldLeechAmountTotal\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"EnergyShieldLeechDuration\" value=\"1\"/>\r\n\t\t<PlayerStat stat=\"Ward\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"WardRegenRecovery\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"RageRegenRecovery\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"Evasion\" value=\"14940\"/>\r\n\t\t<PlayerStat stat=\"Spec:EvasionInc\" value=\"180\"/>\r\n\t\t<PlayerStat stat=\"EvadeChance\" value=\"61\"/>\r\n\t\t<PlayerStat stat=\"MeleeEvadeChance\" value=\"61\"/>\r\n\t\t<PlayerStat stat=\"ProjectileEvadeChance\" value=\"61\"/>\r\n\t\t<PlayerStat stat=\"SpellEvadeChance\" value=\"61\"/>\r\n\t\t<PlayerStat stat=\"SpellProjectileEvadeChance\" value=\"61\"/>\r\n\t\t<PlayerStat stat=\"DeflectionRating\" value=\"12848.4\"/>\r\n\t\t<PlayerStat stat=\"DeflectChance\" value=\"63\"/>\r\n\t\t<PlayerStat stat=\"Armour\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"Spec:ArmourInc\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"PhysicalDamageReduction\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"EffectiveBlockChance\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"EffectiveSpellBlockChance\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"AttackDodgeChance\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"SpellDodgeChance\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"EffectiveSpellSuppressionChance\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"FireResist\" value=\"68\"/>\r\n\t\t<PlayerStat stat=\"FireResistOverCap\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"ColdResist\" value=\"24\"/>\r\n\t\t<PlayerStat stat=\"ColdResistOverCap\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"LightningResist\" value=\"64\"/>\r\n\t\t<PlayerStat stat=\"LightningResistOverCap\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"ChaosResist\" value=\"53\"/>\r\n\t\t<PlayerStat stat=\"ChaosResistOverCap\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"EffectiveMovementSpeedMod\" value=\"1.406\"/>\r\n\t\t<PlayerStat stat=\"MovementSpeedWhileUsingSkill\" value=\"0.4218\"/>\r\n\t\t<PlayerStat stat=\"PresenceRadiusMetres\" value=\"4\"/>\r\n\t\t<PlayerStat stat=\"FullDPS\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"FullDotDPS\" value=\"0\"/>\r\n\t\t<PlayerStat stat=\"PowerCharges\" value=\"3\"/>\r\n\t\t<PlayerStat stat=\"PowerChargesMax\" value=\"3\"/>\r\n\t\t<PlayerStat stat=\"FrenzyCharges\" value=\"3\"/>\r\n\t\t<PlayerStat stat=\"FrenzyChargesMax\" value=\"3\"/>\r\n\t\t<PlayerStat stat=\"EnduranceCharges\" value=\"3\"/>\r\n\t\t<PlayerStat stat=\"EnduranceChargesMax\" value=\"3\"/>\r\n\t\t<Buffs/>\r\n\t\t<TimelessData devotionVariant1=\"1\" devotionVariant2=\"1\" searchList=\"\" searchListFallback=\"\"/>\r\n\t</Build>\r\n\t<Calcs>\r\n\t\t<Input name=\"misc_buffMode\" string=\"EFFECTIVE\"/>\r\n\t\t<Input name=\"skill_number\" number=\"4\"/>\r\n\t\t<Section collapsed=\"false\" id=\"SkillSelect\" subsection=\"ViewSkillDetails\"/>\r\n\t\t<Section collapsed=\"false\" id=\"HitDamage\" subsection=\"SkillHitDamage\"/>\r\n\t\t<Section collapsed=\"false\" id=\"Warcries\" subsection=\"EmpoweredStats\"/>\r\n\t\t<Section collapsed=\"false\" id=\"Dot\" subsection=\"SkillDamageoverTime\"/>\r\n\t\t<Section collapsed=\"false\" id=\"Speed\" subsection=\"AttackCastRate\"/>\r\n\t\t<Section collapsed=\"false\" id=\"Crit\" subsection=\"Crits\"/>\r\n\t\t<Section collapsed=\"false\" id=\"Impale\" subsection=\"Impale\"/>\r\n\t\t<Section collapsed=\"false\" id=\"SkillTypeStats\" subsection=\"SkilltypespecificStats\"/>\r\n\t\t<Section collapsed=\"false\" id=\"HitChance\" subsection=\"Accuracy\"/>\r\n\t\t<Section collapsed=\"false\" id=\"Bleed\" subsection=\"Bleed\"/>\r\n\t\t<Section collapsed=\"false\" id=\"Poison\" subsection=\"Poison\"/>\r\n\t\t<Section collapsed=\"false\" id=\"Ignite\" subsection=\"Ignite\"/>\r\n\t\t<Section collapsed=\"false\" id=\"Decay\" subsection=\"Decay\"/>\r\n\t\t<Section collapsed=\"false\" id=\"DecayDebuff\" subsection=\"DecayDebuff\"/>\r\n\t\t<Section collapsed=\"false\" id=\"LeechGain\" subsection=\"LeechGainonHit\"/>\r\n\t\t<Section collapsed=\"false\" id=\"EleAilments\" subsection=\"NonDamagingAilments\"/>\r\n\t\t<Section collapsed=\"false\" id=\"MiscEffects\" subsection=\"OtherEffects\"/>\r\n\t\t<Section collapsed=\"false\" id=\"Attributes\" subsection=\"Attributes\"/>\r\n\t\t<Section collapsed=\"false\" id=\"Life\" subsection=\"Life\"/>\r\n\t\t<Section collapsed=\"false\" id=\"Mana\" subsection=\"Mana\"/>\r\n\t\t<Section collapsed=\"false\" id=\"Spirit\" subsection=\"Spirit\"/>\r\n\t\t<Section collapsed=\"false\" id=\"EnergyShield\" subsection=\"EnergyShield\"/>\r\n\t\t<Section collapsed=\"false\" id=\"Ward\" subsection=\"RunicWard\"/>\r\n\t\t<Section collapsed=\"false\" id=\"Resist\" subsection=\"Resists\"/>\r\n\t\t<Section collapsed=\"false\" id=\"Armour\" subsection=\"Armour\"/>\r\n\t\t<Section collapsed=\"false\" id=\"Evasion\" subsection=\"Evasion\"/>\r\n\t\t<Section collapsed=\"false\" id=\"DamageAvoidance\" subsection=\"DamageAvoidance\"/>\r\n\t\t<Section collapsed=\"false\" id=\"DamageAvoidance\" subsection=\"Block\"/>\r\n\t\t<Section collapsed=\"false\" id=\"DamageAvoidance\" subsection=\"Dodge\"/>\r\n\t\t<Section collapsed=\"false\" id=\"DamageAvoidance\" subsection=\"Deflection\"/>\r\n\t\t<Section collapsed=\"false\" id=\"Flasks\" subsection=\"Flasks\"/>\r\n\t\t<Section collapsed=\"true\" id=\"Flasks\" subsection=\"UtilityFlasks\"/>\r\n\t\t<Section collapsed=\"true\" id=\"Flasks\" subsection=\"LifeFlasks\"/>\r\n\t\t<Section collapsed=\"true\" id=\"Flasks\" subsection=\"ManaFlasks\"/>\r\n\t\t<Section collapsed=\"true\" id=\"Flasks\" subsection=\"Charms\"/>\r\n\t\t<Section collapsed=\"true\" id=\"Rage\" subsection=\"Rage\"/>\r\n\t\t<Section collapsed=\"true\" id=\"Charges\" subsection=\"Charges\"/>\r\n\t\t<Section collapsed=\"true\" id=\"Charges\" subsection=\"Endurance\"/>\r\n\t\t<Section collapsed=\"true\" id=\"Charges\" subsection=\"Frenzy\"/>\r\n\t\t<Section collapsed=\"true\" id=\"Charges\" subsection=\"Power\"/>\r\n\t\t<Section collapsed=\"false\" id=\"MiscDefences\" subsection=\"OtherDefences\"/>\r\n\t\t<Section collapsed=\"false\" id=\"MiscDefences\" subsection=\"StunDuration\"/>\r\n\t\t<Section collapsed=\"true\" id=\"MiscDefences\" subsection=\"OtherAvoidance\"/>\r\n\t\t<Section collapsed=\"true\" id=\"MiscDefences\" subsection=\"OtherAilmentDefences\"/>\r\n\t\t<Section collapsed=\"false\" id=\"DamageTaken\" subsection=\"DamageTaken\"/>\r\n\t\t<Section collapsed=\"false\" id=\"DamageTaken\" subsection=\"DamagingHits\"/>\r\n\t\t<Section collapsed=\"false\" id=\"DamageTaken\" subsection=\"EffectiveHealthPool\"/>\r\n\t\t<Section collapsed=\"false\" id=\"DamageTaken\" subsection=\"MaximumHitTaken\"/>\r\n\t\t<Section collapsed=\"true\" id=\"DamageTaken\" subsection=\"RecoupandHitTakenOverTime\"/>\r\n\t\t<Section collapsed=\"false\" id=\"DamageTaken\" subsection=\"DotsandBuildDegens\"/>\r\n\t\t<Section collapsed=\"true\" id=\"DamageTaken\" subsection=\"EnemyDegens\"/>\r\n\t</Calcs>\r\n\t<Config activeConfigSet=\"1\">\r\n\t\t<ConfigSet id=\"1\">\r\n\t\t\t<Input boolean=\"true\" name=\"DisableEHPGainOnBlock\"/>\r\n\t\t\t<Input boolean=\"true\" name=\"conditionCritRecently\"/>\r\n\t\t\t<Input boolean=\"true\" name=\"conditionEnemyBleeding\"/>\r\n\t\t\t<Input boolean=\"true\" name=\"conditionEnemyChilled\"/>\r\n\t\t\t<Input boolean=\"true\" name=\"conditionEnemyIgnited\"/>\r\n\t\t\t<Input boolean=\"true\" name=\"conditionMoving\"/>\r\n\t\t\t<Input name=\"multiplierNearbyEnemies\" number=\"1\"/>\r\n\t\t\t<Input name=\"multiplierNearbyRareOrUniqueEnemies\" number=\"1\"/>\r\n\t\t\t<Input boolean=\"false\" name=\"questAct 1ClearfellBeira\"/>\r\n\t\t\t<Input boolean=\"false\" name=\"questAct 1FreythornKing In The Mists\"/>\r\n\t\t\t<Input boolean=\"false\" name=\"questAct 1Ogham ManorCandlemass\"/>\r\n\t\t\t<Input boolean=\"false\" name=\"questAct 2Spires of DesharSisters of Garukhan Shrine\"/>\r\n\t\t\t<Input boolean=\"false\" name=\"questAct 3Azak BogIgnagduk\"/>\r\n\t\t\t<Input boolean=\"false\" name=\"questAct 3Jiquani&apos;s MachinariumBlackjaw\"/>\r\n\t\t\t<Input boolean=\"false\" name=\"questAct 4Eye of HinekoraSilent Hall\"/>\r\n\t\t\t<Input boolean=\"false\" name=\"questInterlude 2Khari CrossingMolten Shrine\"/>\r\n\t\t\t<Input boolean=\"false\" name=\"questInterlude 3Kriar VillageLythara\"/>\r\n\t\t\t<Input boolean=\"true\" name=\"useEnduranceCharges\"/>\r\n\t\t\t<Input boolean=\"true\" name=\"useFrenzyCharges\"/>\r\n\t\t\t<Input boolean=\"true\" name=\"usePowerCharges\"/>\r\n\t\t\t<Placeholder name=\"ChillStacks\" number=\"1\"/>\r\n\t\t\t<Placeholder name=\"ScorchStacks\" number=\"1\"/>\r\n\t\t\t<Placeholder name=\"ShockStacks\" number=\"1\"/>\r\n\t\t\t<Placeholder name=\"conditionCorruptingCryStages\" number=\"10\"/>\r\n\t\t\t<Placeholder name=\"configBossFaceBroken\" number=\"60\"/>\r\n\t\t\t<Placeholder name=\"demonFormStacks\" number=\"10\"/>\r\n\t\t\t<Placeholder name=\"enemyArmour\" number=\"8063\"/>\r\n\t\t\t<Placeholder name=\"enemyChaosDamage\" number=\"386\"/>\r\n\t\t\t<Placeholder name=\"enemyChaosResist\" number=\"0\"/>\r\n\t\t\t<Placeholder name=\"enemyColdDamage\" number=\"965\"/>\r\n\t\t\t<Placeholder name=\"enemyColdPen\" number=\"3\"/>\r\n\t\t\t<Placeholder name=\"enemyColdResist\" number=\"50\"/>\r\n\t\t\t<Placeholder name=\"enemyCritChance\" number=\"5\"/>\r\n\t\t\t<Placeholder name=\"enemyCritDamage\" number=\"30\"/>\r\n\t\t\t<Placeholder name=\"enemyCriticalWeaknessStacks\" number=\"10\"/>\r\n\t\t\t<Placeholder name=\"enemyDamageRollRange\" number=\"70\"/>\r\n\t\t\t<Placeholder name=\"enemyDistance\" number=\"20\"/>\r\n\t\t\t<Placeholder name=\"enemyEvasion\" number=\"1175\"/>\r\n\t\t\t<Placeholder name=\"enemyFireDamage\" number=\"965\"/>\r\n\t\t\t<Placeholder name=\"enemyFirePen\" number=\"3\"/>\r\n\t\t\t<Placeholder name=\"enemyFireResist\" number=\"50\"/>\r\n\t\t\t<Placeholder name=\"enemyLevel\" number=\"82\"/>\r\n\t\t\t<Placeholder name=\"enemyLightningDamage\" number=\"965\"/>\r\n\t\t\t<Placeholder name=\"enemyLightningPen\" number=\"3\"/>\r\n\t\t\t<Placeholder name=\"enemyLightningResist\" number=\"50\"/>\r\n\t\t\t<Placeholder name=\"enemyPhysicalDamage\" number=\"965\"/>\r\n\t\t\t<Placeholder name=\"enemySpeed\" number=\"700\"/>\r\n\t\t\t<Placeholder name=\"monsterPower\" number=\"20\"/>\r\n\t\t\t<Placeholder name=\"multiplierCurrentEnergyShield\" number=\"100\"/>\r\n\t\t\t<Placeholder name=\"multiplierDifferentAmmoFired\" number=\"1\"/>\r\n\t\t\t<Placeholder name=\"multiplierDifferentGrenadeFired\" number=\"1\"/>\r\n\t\t\t<Placeholder name=\"multiplierStunnedRecently\" number=\"1\"/>\r\n\t\t\t<Placeholder name=\"multiplierWarcryUsedRecently\" number=\"1\"/>\r\n\t\t\t<Placeholder name=\"multiplierWitheredStackCountSelf\" number=\"10\"/>\r\n\t\t\t<Placeholder name=\"sigilOfPowerStages\" number=\"1\"/>\r\n\t\t\t<CustomModifierBlock enabled=\"true\" title=\"Default\">\r\n\t\t\t\t\r\n\t\t\t</CustomModifierBlock>\r\n\t\t</ConfigSet>\r\n\t</Config>\r\n\t<Import exportParty=\"false\" useGeneratedItemText=\"true\"/>\r\n\t<Items activeItemSet=\"1\" showStatDifferences=\"true\" weaponSet=\"1\">\r\n\t\t<Item id=\"1\">\r\n\t\t\tRarity: UNIQUE\r\nPale Sovereign&apos;s Demand\r\nDiamond\r\nUnique ID: b4adf65784d641795e4301ec20416e1d8ac16274d3f5129439220a0475f2e184\r\nItem Level: 82\r\nLevelReq: 0\r\nLimited to: 1\r\nImplicits: 0\r\nGrants Lesser Glacial Affinity\r\nGrants Moderate Influence Affinity\r\nGrants Greater Glacial Affinity\r\n\t\t</Item>\r\n\t\t<Item id=\"2\">\r\n\t\t\tRarity: UNIQUE\r\nPrism of Belief\r\nDiamond\r\nUnique ID: 9d301952c4bd485ec15ac838eb6ef6801996bb13576743e42a2261993d5bcbfa\r\nItem Level: 76\r\nLevelReq: 0\r\nLimited to: 1\r\nImplicits: 0\r\n+1 to Level of all Ice Shot Skills\r\nCorrupted\r\n\t\t\t<ModRange id=\"1\" range=\"0.5\"/>\r\n\t\t</Item>\r\n\t\t<Item id=\"3\">\r\n\t\t\tRarity: UNIQUE\r\nHeart of the Well\r\nDiamond\r\nUnique ID: 917c453ed5cb5f6b60afda8564c5389fa571741c672af606e6758b52bb8b97e6\r\nItem Level: 81\r\nLevelReq: 0\r\nLimited to: 1\r\nImplicits: 0\r\n{desecrated}1% increased Movement Speed\r\n{desecrated}Gain 14% of Damage as Extra Cold Damage\r\n{desecrated}6% increased Critical Hit Chance for Spells\r\n{desecrated}13% increased Skill Effect Duration\r\n\t\t\t<ModRange id=\"1\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"2\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"3\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"4\" range=\"0.5\"/>\r\n\t\t</Item>\r\n\t\t<Item id=\"4\">\r\n\t\t\tRarity: UNIQUE\r\nCadiro&apos;s Gambit\r\nPrimed Quiver\r\nUnique ID: 60559314514218954050fece4c92cf7c5293c0eb32b89350b6e39c26d68fa700\r\nItem Level: 68\r\nLevelReq: 66\r\nImplicits: 1\r\n9% increased Attack Speed\r\nEach Arrow fired is a Crescendo, Splinter, Reversing, Diamond, Covetous, or Blunt Arrow\r\nCorrupted\r\n\t\t\t<ModRange id=\"1\" range=\"0.5\"/>\r\n\t\t</Item>\r\n\t\t<Item id=\"5\">\r\n\t\t\tRarity: RARE\r\nFate Grasp\r\nPrismatic Ring\r\nUnique ID: de77a3b409ba8ff7937964a0ae501aeab09a4c84eb172e427fccade7ffcf3e93\r\nItem Level: 81\r\nLevelReq: 54\r\nImplicits: 1\r\n+8% to all Elemental Resistances\r\nAdds 5 to 11 Physical Damage to Attacks\r\nAdds 1 to 59 Lightning damage to Attacks\r\n29% increased Cold Damage\r\n+19 to Intelligence\r\n+16% to all Elemental Resistances\r\n+23% to Chaos Resistance\r\n\t\t\t<ModRange id=\"1\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"2\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"3\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"4\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"5\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"6\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"7\" range=\"0.5\"/>\r\n\t\t</Item>\r\n\t\t<Item id=\"6\">\r\n\t\t\tRarity: RARE\r\nKraken Span\r\nCavalry Boots\r\nEvasion: 723\r\nUnique ID: 2315b6cd0a9482c778fdb2e40f33714685ea4b2c7cac32657369b39132daf748\r\nItem Level: 75\r\nQuality: 20\r\nSockets: S\r\nRune: Farrul&apos;s Rune of the Chase\r\nLevelReq: 70\r\nImplicits: 2\r\n{enchant}{rune}5% increased Movement Speed\r\n{enchant}{rune}Bonded: 10% increased Cooldown Recovery Rate\r\n{fractured}+37% to Fire Resistance\r\n30% increased Movement Speed\r\n89% increased Evasion Rating\r\nGain Deflection Rating equal to 23% of Evasion Rating\r\n{desecrated}+86 to Evasion Rating\r\n{crafted}+20% to Chaos Resistance\r\n\t\t\t<ModRange id=\"3\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"4\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"5\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"6\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"7\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"8\" range=\"0.5\"/>\r\n\t\t</Item>\r\n\t\t<Item id=\"7\">\r\n\t\t\tRarity: RARE\r\nLoath Tether\r\nUtility Belt\r\nCharm Slots: 2\r\nUnique ID: 1f14d13cedcf247e70093e2276907952d4c812ef70169f046779d0bf376fb6ee\r\nItem Level: 79\r\nLevelReq: 59\r\nImplicits: 2\r\nHas 2 Charm Slots\r\n20% of Flask Recovery applied Instantly\r\n{fractured}21% increased Charm Effect Duration\r\n{fractured}Flasks gain 0.6 charges per Second\r\n+177 to maximum Life\r\n+33 to Strength\r\n+21% to Lightning Resistance\r\n{crafted}+35% to Fire Resistance\r\n\t\t\t<ModRange id=\"1\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"2\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"3\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"4\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"5\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"6\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"7\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"8\" range=\"0.5\"/>\r\n\t\t</Item>\r\n\t\t<Item id=\"8\">\r\n\t\t\tRarity: RARE\r\nGrim Palm\r\nPolished Bracers\r\nEvasion: 204\r\nUnique ID: fe8236a8a0b7a67da26be9bdc3d25d1d5c17c657e7a70d951db8b6b1ffae89fd\r\nItem Level: 80\r\nQuality: 20\r\nSockets: S\r\nRune: Idol of Sirrius\r\nLevelReq: 80\r\nImplicits: 2\r\n{enchant}{rune}8% increased Attack Speed\r\n{enchant}{rune}Bonded: 20% reduced Slowing Potency of Debuffs on You\r\n{fractured}Adds 3 to 53 Lightning damage to Attacks\r\n{fractured}+438 to Accuracy Rating\r\n{fractured}35% reduced Attribute Requirements\r\nAdds 21 to 37 Cold damage to Attacks\r\n16% increased Attack Speed\r\nGain Deflection Rating equal to 22% of Evasion Rating\r\n\t\t\t<ModRange id=\"3\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"4\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"5\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"6\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"7\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"8\" range=\"0.5\"/>\r\n\t\t</Item>\r\n\t\t<Item id=\"9\">\r\n\t\t\tRarity: UNIQUE\r\nNascent Hope\r\nThawing Charm\r\nUnique ID: b0eb38ea7828e46c38bc1bf218d13c89e9f8ebed1cbf57e7d5dbfd30214bce66\r\nItem Level: 79\r\nQuality: 0\r\nLevelReq: 12\r\nImplicits: 1\r\nUsed when you become Frozen\r\n22% Chance to gain a charge when you kill an enemy\r\nEnergy Shield Recharge starts on use\r\n\t\t</Item>\r\n\t\t<Item id=\"10\">\r\n\t\t\tRarity: MAGIC\r\nSubstantial Ultimate Mana Flask of the Surgeon\r\nUnique ID: 275663181e0091f25925ec500fa22c09ff9d4c1603c30f60d7315bfbe6283967\r\nItem Level: 65\r\nQuality: 0\r\nLevelReq: 60\r\nImplicits: 0\r\n61% increased Amount Recovered\r\n33% Chance to gain a charge when you kill an enemy\r\n\t\t\t<ModRange id=\"1\" range=\"0.5\"/>\r\n\t\t</Item>\r\n\t\t<Item id=\"11\">\r\n\t\t\tRarity: RARE\r\nViper Rain\r\nCultist Bow\r\nUnique ID: 41302c130b66a4557d894a3eaa6508b9cd9fa9063d8e780414b5d9884798aef4\r\nItem Level: 36\r\nQuality: 20\r\nSockets: S S\r\nRune: Lesser Iron Rune\r\nRune: Lesser Iron Rune\r\nLevelReq: 33\r\nImplicits: 2\r\n{enchant}{rune}28% increased Physical Damage\r\n{enchant}{rune}Bonded: 40% increased effect of Fully Broken Armour\r\n53% increased Physical Damage\r\nAdds 12 to 21 Physical Damage\r\nAdds 1 to 49 Lightning Damage\r\n+19 to Dexterity\r\nGain 16 Life per enemy killed\r\n11% increased Critical Hit Chance\r\n\t\t\t<ModRange id=\"3\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"4\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"5\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"6\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"7\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"8\" range=\"0.5\"/>\r\n\t\t</Item>\r\n\t\t<Item id=\"12\">\r\n\t\t\tRarity: MAGIC\r\nSubstantial Ultimate Life Flask of the Brewer\r\nUnique ID: e092a4197791f29dea692753a8e9ebc401008ec30570cbd8f7e1cf93e889c587\r\nItem Level: 71\r\nQuality: 0\r\nLevelReq: 60\r\nImplicits: 0\r\n64% increased Amount Recovered\r\n27% reduced Charges per use\r\n\t\t\t<ModRange id=\"1\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"2\" range=\"0.5\"/>\r\n\t\t</Item>\r\n\t\t<Item id=\"13\">\r\n\t\t\tRarity: UNIQUE\r\nAsphyxia&apos;s Wrath\r\nBroadhead Quiver\r\nUnique ID: d7df86fa0151dcac82d9e26f2b96779c97fd767948448021c499279382dc5612\r\nItem Level: 80\r\nLevelReq: 0\r\nImplicits: 1\r\nAdds 1 to 3 Physical Damage to Attacks\r\nAdds 4 to 6 Cold damage to Attacks\r\nAttacks Gain 10% of Damage as Extra Cold Damage\r\n10% increased Attack Speed\r\n+10% to Cold Resistance\r\nEnemies Chilled by your Hits increase damage taken by Chill Magnitude\r\n\t\t\t<ModRange id=\"1\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"2\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"3\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"4\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"5\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"6\" range=\"0.5\"/>\r\n\t\t</Item>\r\n\t\t<Item id=\"14\">\r\n\t\t\tRarity: RARE\r\nPandemonium Siege\r\nWarmonger Bow\r\nUnique ID: 86bca431f287ff715cd08fe007483d0d7c930a3c9dee82cfcc14e25d942ad0c6\r\nItem Level: 79\r\nQuality: 20\r\nSockets: S S\r\nRune: Countess Seske&apos;s Rune of Archery\r\nRune: Saqawal&apos;s Rune of the Sky\r\nLevelReq: 77\r\nImplicits: 4\r\n{enchant}{rune}Gain 5% of Damage as Extra Damage of all Elements\r\n{enchant}{rune}Bonded: 20% increased Projectile Speed\r\n{enchant}{rune}Bow Attacks fire an additional Arrow\r\n{enchant}{rune}Bonded: 8% chance to gain an additional random Charge when you gain a Charge\r\n{fractured}Adds 20 to 27 Cold Damage\r\n{fractured}25% reduced Attribute Requirements\r\n{fractured}Adds 27 to 65 Physical Damage\r\n130% increased Physical Damage\r\n{desecrated}15% increased Attack Speed\r\n{desecrated}Companions have 12% increased Attack Speed\r\n{crafted}+2 to Level of all Attack Skills\r\n\t\t\t<ModRange id=\"5\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"6\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"7\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"8\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"9\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"10\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"11\" range=\"0.5\"/>\r\n\t\t</Item>\r\n\t\t<Item id=\"15\">\r\n\t\t\tRarity: UNIQUE\r\nFor Utopia\r\nStone Charm\r\nUnique ID: b94aa6fd512e6ca13069fe93245b98602973179290849eddd38ae1dec842e051\r\nItem Level: 41\r\nQuality: 0\r\nLevelReq: 8\r\nImplicits: 1\r\nUsed when you become Stunned\r\nDefend with 200% of Armour during effect\r\n\t\t\t<ModRange id=\"3\" range=\"0.5\"/>\r\n\t\t</Item>\r\n\t\t<Item id=\"16\">\r\n\t\t\tRarity: RARE\r\nWoe Knuckle\r\nAmethyst Ring\r\nUnique ID: f77667eaeb34f11f5631d404dce0eefd10c52747c98e06893f4c8b023aa32c90\r\nItem Level: 80\r\nLevelReq: 60\r\nImplicits: 1\r\n+10% to Chaos Resistance\r\nAdds 23 to 35 Cold damage to Attacks\r\nAdds 4 to 63 Lightning damage to Attacks\r\n+25 to Dexterity\r\n+29 to Intelligence\r\n{desecrated}+130 to maximum Mana\r\n{crafted}+32% to Lightning Resistance\r\n\t\t\t<ModRange id=\"1\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"2\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"3\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"4\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"5\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"6\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"7\" range=\"0.5\"/>\r\n\t\t</Item>\r\n\t\t<Item id=\"17\">\r\n\t\t\tRarity: RARE\r\nDusk Pendant\r\nStellar Amulet\r\nUnique ID: 7ac83962bc65885d2124a188e41ef41be5e27ced2a369ecfabd60f7dfc6fdb79\r\nItem Level: 81\r\nLevelReq: 60\r\nImplicits: 2\r\n{enchant}Allocates Honed Blade\r\n+6 to all Attributes\r\n{fractured}+8% to Lightning Resistance\r\n34% increased maximum Energy Shield\r\n+116 to maximum Life\r\n+3 to Level of all Projectile Skills\r\n24% increased Critical Damage Bonus\r\n{crafted}22% increased Global Armour, Evasion and Energy Shield\r\n\t\t\t<ModRange id=\"1\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"2\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"3\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"4\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"5\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"6\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"7\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"8\" range=\"0.5\"/>\r\n\t\t</Item>\r\n\t\t<Item id=\"18\">\r\n\t\t\tRarity: RARE\r\nApocalypse Mantle\r\nSlipstrike Vest\r\nEvasion: 2076\r\nUnique ID: 7024e2ba4ecf88c1a18e86b7ef2e2bc76eab9bf32876cedcf5566e3c205ae552\r\nItem Level: 80\r\nQuality: 20\r\nSockets: S S\r\nRune: Greater Iron Rune\r\nRune: Greater Iron Rune\r\nLevelReq: 70\r\nImplicits: 3\r\n{enchant}{rune}36% increased Armour, Evasion and Energy Shield\r\n{enchant}{rune}Bonded: +40 to maximum Life\r\n{enchant}{rune}Bonded: +40 to maximum Mana\r\n{fractured}+27% to Cold Resistance\r\n{fractured}+39% to Lightning Resistance\r\n108% increased Evasion Rating\r\n+51 to Spirit\r\n{desecrated}+86 to Evasion Rating\r\n{desecrated}42% increased Evasion Rating\r\n{crafted}+32% to Fire Resistance\r\n\t\t\t<ModRange id=\"4\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"5\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"6\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"7\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"8\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"9\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"10\" range=\"0.5\"/>\r\n\t\t</Item>\r\n\t\t<Item id=\"19\">\r\n\t\t\tRarity: RARE\r\nTempest Veil\r\nTwilight Tiara\r\nEnergy Shield: 448\r\nUnique ID: 955aba70761d24c1689bc1233ec5730cb54a23d4571f774feb70ae92099a0bcd\r\nItem Level: 62\r\nQuality: 20\r\nSockets: S\r\nRune: Greater Iron Rune\r\nLevelReq: 59\r\nImplicits: 4\r\n{enchant}{rune}18% increased Armour, Evasion and Energy Shield\r\n{enchant}{rune}Bonded: +20 to maximum Life\r\n{enchant}{rune}Bonded: +20 to maximum Mana\r\n{enchant}16% reduced Attribute Requirements\r\n+73 to maximum Energy Shield\r\n120% increased Energy Shield\r\n+40 to maximum Life\r\n13% increased Critical Hit Chance\r\n20.3 Life Regeneration per second\r\n{desecrated}+33% to Cold Resistance\r\nCorrupted\r\n\t\t\t<ModRange id=\"1\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"5\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"6\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"7\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"8\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"9\" range=\"0.5\"/>\r\n\t\t\t<ModRange id=\"10\" range=\"0.5\"/>\r\n\t\t</Item>\r\n\t\t<Item id=\"20\">\r\n\t\t\tRarity: UNIQUE\r\nThe Fall of the Axe\r\nSilver Charm\r\nUnique ID: 00543025689c3fa41dd0f3edc11346e7d50cae1fa27a33481d8f70f323cbcb89\r\nItem Level: 23\r\nQuality: 0\r\nLevelReq: 10\r\nImplicits: 1\r\nUsed when you are affected by a Slow\r\nGrants Onslaught during effect\r\n\t\t</Item>\r\n\t\t<ItemSet id=\"1\" title=\"Default\" weaponSet=\"1\">\r\n\t\t\t<Slot itemId=\"14\" itemPbURL=\"\" name=\"Weapon 1\"/>\r\n\t\t\t<Slot itemId=\"11\" itemPbURL=\"\" name=\"Weapon 1 Swap\"/>\r\n\t\t\t<Slot itemId=\"0\" itemPbURL=\"\" name=\"Weapon 1 Set 3\"/>\r\n\t\t\t<Slot itemId=\"4\" itemPbURL=\"\" name=\"Weapon 2\"/>\r\n\t\t\t<Slot itemId=\"13\" itemPbURL=\"\" name=\"Weapon 2 Swap\"/>\r\n\t\t\t<Slot itemId=\"0\" itemPbURL=\"\" name=\"Weapon 2 Set 3\"/>\r\n\t\t\t<Slot itemId=\"19\" itemPbURL=\"\" name=\"Helmet\"/>\r\n\t\t\t<Slot itemId=\"18\" itemPbURL=\"\" name=\"Body Armour\"/>\r\n\t\t\t<Slot itemId=\"8\" itemPbURL=\"\" name=\"Gloves\"/>\r\n\t\t\t<Slot itemId=\"6\" itemPbURL=\"\" name=\"Boots\"/>\r\n\t\t\t<Slot itemId=\"17\" itemPbURL=\"\" name=\"Amulet\"/>\r\n\t\t\t<Slot itemId=\"16\" itemPbURL=\"\" name=\"Ring 1\"/>\r\n\t\t\t<Slot itemId=\"5\" itemPbURL=\"\" name=\"Ring 2\"/>\r\n\t\t\t<Slot itemId=\"0\" itemPbURL=\"\" name=\"Ring 3\"/>\r\n\t\t\t<Slot itemId=\"7\" itemPbURL=\"\" name=\"Belt\"/>\r\n\t\t\t<Slot active=\"true\" itemId=\"15\" itemPbURL=\"\" name=\"Charm 1\"/>\r\n\t\t\t<Slot active=\"true\" itemId=\"9\" itemPbURL=\"\" name=\"Charm 2\"/>\r\n\t\t\t<Slot active=\"true\" itemId=\"20\" itemPbURL=\"\" name=\"Charm 3\"/>\r\n\t\t\t<Slot active=\"true\" itemId=\"12\" itemPbURL=\"\" name=\"Flask 1\"/>\r\n\t\t\t<Slot active=\"true\" itemId=\"10\" itemPbURL=\"\" name=\"Flask 2\"/>\r\n\t\t\t<Slot itemId=\"0\" itemPbURL=\"\" name=\"Arm 1\"/>\r\n\t\t\t<Slot itemId=\"0\" itemPbURL=\"\" name=\"Arm 2\"/>\r\n\t\t\t<Slot itemId=\"0\" itemPbURL=\"\" name=\"Leg 1\"/>\r\n\t\t\t<Slot itemId=\"0\" itemPbURL=\"\" name=\"Leg 2\"/>\r\n\t\t\t<Slot itemId=\"0\" itemPbURL=\"\" name=\"Prospero&apos;s Coin 1\"/>\r\n\t\t\t<Slot itemId=\"0\" itemPbURL=\"\" name=\"Prospero&apos;s Coin 2\"/>\r\n\t\t\t<SocketIdURL itemPbURL=\"\" name=\"Jewel 31683\" nodeId=\"31683\"/>\r\n\t\t\t<SocketIdURL itemPbURL=\"\" name=\"Jewel 32671\" nodeId=\"32671\"/>\r\n\t\t\t<SocketIdURL itemPbURL=\"\" name=\"Jewel 36634\" nodeId=\"36634\"/>\r\n\t\t\t<RuneSlot runeName=\"None\" slotName=\"Helmet Rune #1\"/>\r\n\t\t\t<RuneSlot runeName=\"None\" slotName=\"Body Armour Rune #1\"/>\r\n\t\t\t<RuneSlot runeName=\"None\" slotName=\"Body Armour Rune #2\"/>\r\n\t\t\t<RuneSlot runeName=\"None\" slotName=\"Gloves Rune #1\"/>\r\n\t\t\t<RuneSlot runeName=\"None\" slotName=\"Boots Rune #1\"/>\r\n\t\t</ItemSet>\r\n\t</Items>\r\n\t<Notes>\r\n\t\t\r\n\t</Notes>\r\n\t<Party ShowAdvanceTools=\"false\" append=\"false\" destination=\"All\"/>\r\n\t<Skills activeSkillSet=\"1\" defaultGemLevel=\"normalMaximum\" defaultGemQuality=\"nil\" showLegacyGems=\"false\" showSupportGemTypes=\"ALL\" sortGemsByDPS=\"true\" sortGemsByDPSField=\"CombinedDPS\">\r\n\t\t<SkillSet id=\"1\">\r\n\t\t\t<Skill enabled=\"true\" includeInFullDPS=\"nil\" label=\"\" mainActiveSkill=\"1\" mainActiveSkillCalcs=\"1\" set1=\"true\" set2=\"true\" set3=\"true\" source=\"Tree:5817\">\r\n\t\t\t\t<Gem corruptLevel=\"0\" corrupted=\"false\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gem/SkillGemAscendancyMirageDeadeye\" level=\"20\" nameSpec=\"Mirage Deadeye\" quality=\"0\" skillId=\"MetaMirageDeadeyePlayer\" variantId=\"MirageDeadeye\"/>\r\n\t\t\t\t<Gem corruptLevel=\"0\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gem/SkillGemIceShot\" level=\"19\" nameSpec=\"Ice Shot\" quality=\"0\" skillId=\"IceShotPlayer\" variantId=\"IceShot\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemPrimalArmamentTwo\" level=\"1\" nameSpec=\"Elemental Armament II\" quality=\"0\" skillId=\"SupportElementalArmamentPlayerTwo\" variantId=\"ElementalArmamentSupportTwo\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gem/SupportGemDeliberation\" level=\"1\" nameSpec=\"Deliberation\" quality=\"0\" skillId=\"SupportDeliberationPlayer\" variantId=\"DeliberationSupport\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemMartialTempoTwo\" level=\"1\" nameSpec=\"Rapid Attacks II\" quality=\"0\" skillId=\"SupportRapidAttacksPlayerTwo\" variantId=\"RapidAttacksSupportTwo\"/>\r\n\t\t\t</Skill>\r\n\t\t\t<Skill enabled=\"true\" includeInFullDPS=\"nil\" label=\"\" mainActiveSkill=\"1\" mainActiveSkillCalcs=\"1\" set1=\"true\" set2=\"true\" set3=\"true\">\r\n\t\t\t\t<Gem corruptLevel=\"0\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SkillGemBarrage\" level=\"19\" nameSpec=\"Barrage\" quality=\"0\" skillId=\"BarragePlayer\" variantId=\"Barrage\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemSecondWindThree\" level=\"1\" nameSpec=\"Second Wind III\" quality=\"0\" skillId=\"SupportSecondWindPlayerThree\" variantId=\"SecondWindSupportThree\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemPerpetualCharge\" level=\"1\" nameSpec=\"Perpetual Charge\" quality=\"0\" skillId=\"SupportPerpetualChargePlayer\" variantId=\"PerpetualCharge\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemArcaneTempo\" level=\"1\" nameSpec=\"Rapid Casting I\" quality=\"0\" skillId=\"SupportRapidCastingPlayer\" variantId=\"RapidCastingSupport\"/>\r\n\t\t\t</Skill>\r\n\t\t\t<Skill enabled=\"true\" includeInFullDPS=\"nil\" label=\"\" mainActiveSkill=\"1\" mainActiveSkillCalcs=\"1\" set1=\"true\" set2=\"true\" set3=\"true\">\r\n\t\t\t\t<Gem corruptLevel=\"0\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gem/SkillGemMirageArcher\" level=\"19\" nameSpec=\"Projected Mirage\" quality=\"0\" skillId=\"MetaMirageArcherPlayer\" variantId=\"MirageArcher\"/>\r\n\t\t\t\t<Gem corruptLevel=\"0\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gem/SkillGemIceShot\" level=\"19\" nameSpec=\"Ice Shot\" quality=\"20\" skillId=\"IceShotPlayer\" variantId=\"IceShot\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemPrimalArmamentTwo\" level=\"1\" nameSpec=\"Elemental Armament II\" quality=\"0\" skillId=\"SupportElementalArmamentPlayerTwo\" variantId=\"ElementalArmamentSupportTwo\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gem/SupportGemDeliberation\" level=\"1\" nameSpec=\"Deliberation\" quality=\"0\" skillId=\"SupportDeliberationPlayer\" variantId=\"DeliberationSupport\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemIngenuityTwo\" level=\"1\" nameSpec=\"Cooldown Recovery II\" quality=\"0\" skillId=\"SupportCooldownRecoveryPlayerTwo\" variantId=\"CooldownRecoverySupportTwo\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemMartialTempoTwo\" level=\"1\" nameSpec=\"Rapid Attacks II\" quality=\"0\" skillId=\"SupportRapidAttacksPlayerTwo\" variantId=\"RapidAttacksSupportTwo\"/>\r\n\t\t\t</Skill>\r\n\t\t\t<Skill enabled=\"true\" includeInFullDPS=\"nil\" label=\"\" mainActiveSkill=\"1\" mainActiveSkillCalcs=\"1\" set1=\"true\" set2=\"true\" set3=\"true\">\r\n\t\t\t\t<Gem corruptLevel=\"0\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gem/SkillGemIceShot\" level=\"20\" nameSpec=\"Ice Shot\" quality=\"20\" skillId=\"IceShotPlayer\" variantId=\"IceShot\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemIceBiteTwo\" level=\"1\" nameSpec=\"Ice Bite II\" quality=\"0\" skillId=\"SupportIceBitePlayerTwo\" variantId=\"IceBiteSupportTwo\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemPrimalArmamentTwo\" level=\"1\" nameSpec=\"Elemental Armament II\" quality=\"0\" skillId=\"SupportElementalArmamentPlayerTwo\" variantId=\"ElementalArmamentSupportTwo\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemMartialTempoTwo\" level=\"1\" nameSpec=\"Rapid Attacks II\" quality=\"0\" skillId=\"SupportRapidAttacksPlayerTwo\" variantId=\"RapidAttacksSupportTwo\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemFork\" level=\"1\" nameSpec=\"Fork\" quality=\"0\" skillId=\"SupportForkPlayer\" variantId=\"ForkSupport\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemColdInfusion\" level=\"1\" nameSpec=\"Cold Attunement\" quality=\"0\" skillId=\"SupportAddedColdDamagePlayer\" variantId=\"AddedColdDamageSupport\"/>\r\n\t\t\t</Skill>\r\n\t\t\t<Skill enabled=\"true\" includeInFullDPS=\"nil\" label=\"\" mainActiveSkill=\"nil\" mainActiveSkillCalcs=\"nil\" set1=\"true\" set2=\"true\" set3=\"true\">\r\n\t\t\t\t<Gem corruptLevel=\"0\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SkillGemGhostDance\" level=\"18\" nameSpec=\"Ghost Dance\" quality=\"20\" skillId=\"GhostDancePlayer\" variantId=\"GhostDance\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemIngenuityTwo\" level=\"1\" nameSpec=\"Cooldown Recovery II\" quality=\"0\" skillId=\"SupportCooldownRecoveryPlayerTwo\" variantId=\"CooldownRecoverySupportTwo\"/>\r\n\t\t\t</Skill>\r\n\t\t\t<Skill enabled=\"true\" includeInFullDPS=\"nil\" label=\"\" mainActiveSkill=\"1\" mainActiveSkillCalcs=\"1\" set1=\"true\" set2=\"true\" set3=\"true\">\r\n\t\t\t\t<Gem corruptLevel=\"0\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gem/SkillGemFreezingMark\" level=\"19\" nameSpec=\"Freezing Mark\" quality=\"20\" skillId=\"FreezingMarkPlayer\" variantId=\"FreezingMark\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemPersistenceTwo\" level=\"1\" nameSpec=\"Prolonged Duration II\" quality=\"0\" skillId=\"ProlongedDurationSupportPlayerTwo\" variantId=\"ProlongedDurationSupportTwo\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemEternalMark\" level=\"1\" nameSpec=\"Eternal Mark\" quality=\"0\" skillId=\"SupportEternalMarkPlayer\" variantId=\"EternalMarkSupport\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemMarkOfSiphoningTwo\" level=\"1\" nameSpec=\"Mark of Siphoning II\" quality=\"0\" skillId=\"SupportMarkOfSiphoningPlayerTwo\" variantId=\"MarkOfSiphoningSupportTwo\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemChargedMark\" level=\"1\" nameSpec=\"Charged Mark\" quality=\"0\" skillId=\"SupportChargedMarkPlayer\" variantId=\"ChargedMarkSupport\"/>\r\n\t\t\t</Skill>\r\n\t\t\t<Skill enabled=\"true\" includeInFullDPS=\"nil\" label=\"\" mainActiveSkill=\"1\" mainActiveSkillCalcs=\"1\" set1=\"true\" set2=\"true\" set3=\"true\">\r\n\t\t\t\t<Gem corruptLevel=\"0\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gem/SkillGemSnipe\" level=\"19\" nameSpec=\"Snipe\" quality=\"20\" skillId=\"SnipePlayer\" variantId=\"Snipe\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemPrimalArmamentTwo\" level=\"1\" nameSpec=\"Elemental Armament II\" quality=\"0\" skillId=\"SupportElementalArmamentPlayerTwo\" variantId=\"ElementalArmamentSupportTwo\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemConcentratedEffect\" level=\"1\" nameSpec=\"Concentrated Area\" quality=\"0\" skillId=\"SupportConcentratedAreaPlayer\" variantId=\"ConcentratedAreaSupport\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemElementalFocus\" level=\"1\" nameSpec=\"Elemental Focus\" quality=\"0\" skillId=\"SupportElementalFocusPlayer\" variantId=\"ElementalFocusSupport\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemElementalPenetration\" level=\"1\" nameSpec=\"Elemental Penetration\" quality=\"0\" skillId=\"SupportElementalPenetrationPlayer\" variantId=\"ElementalPenetrationSupport\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemSupercritical\" level=\"1\" nameSpec=\"Supercritical\" quality=\"0\" skillId=\"SupportIncreasedCriticalDamagePlayer\" variantId=\"IncreasedCriticalDamageSupport\"/>\r\n\t\t\t</Skill>\r\n\t\t\t<Skill enabled=\"true\" includeInFullDPS=\"nil\" label=\"\" mainActiveSkill=\"1\" mainActiveSkillCalcs=\"1\" set1=\"true\" set2=\"true\" set3=\"true\">\r\n\t\t\t\t<Gem corruptLevel=\"0\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SkillGemHeraldOfIce\" level=\"20\" nameSpec=\"Herald of Ice\" quality=\"20\" skillId=\"HeraldOfIcePlayer\" variantId=\"HeraldOfIce\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemMagnifiedEffectTwo\" level=\"1\" nameSpec=\"Magnified Area II\" quality=\"0\" skillId=\"SupportMagnifiedAreaPlayerTwo\" variantId=\"MagnifiedAreaSupportTwo\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemPrimalArmamentTwo\" level=\"1\" nameSpec=\"Elemental Armament II\" quality=\"0\" skillId=\"SupportElementalArmamentPlayerTwo\" variantId=\"ElementalArmamentSupportTwo\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemColdInfusion\" level=\"1\" nameSpec=\"Cold Attunement\" quality=\"0\" skillId=\"SupportAddedColdDamagePlayer\" variantId=\"AddedColdDamageSupport\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemLongshotTwo\" level=\"1\" nameSpec=\"Longshot II\" quality=\"0\" skillId=\"SupportFarCombatPlayerTwo\" variantId=\"FarCombatSupportTwo\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemElementalFocus\" level=\"1\" nameSpec=\"Elemental Focus\" quality=\"0\" skillId=\"SupportElementalFocusPlayer\" variantId=\"ElementalFocusSupport\"/>\r\n\t\t\t</Skill>\r\n\t\t\t<Skill enabled=\"true\" includeInFullDPS=\"nil\" label=\"\" mainActiveSkill=\"1\" mainActiveSkillCalcs=\"1\" set1=\"true\" set2=\"true\" set3=\"true\">\r\n\t\t\t\t<Gem corruptLevel=\"0\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gem/SkillGemTornadoShot\" level=\"19\" nameSpec=\"Tornado Shot\" quality=\"0\" skillId=\"TornadoShotPlayer\" variantId=\"TornadoShot\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemPersistenceTwo\" level=\"1\" nameSpec=\"Prolonged Duration II\" quality=\"0\" skillId=\"ProlongedDurationSupportPlayerTwo\" variantId=\"ProlongedDurationSupportTwo\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemOverabundanceTwo\" level=\"1\" nameSpec=\"Overabundance II\" quality=\"0\" skillId=\"SupportIncreaseLimitPlayerTwo\" variantId=\"IncreaseLimitSupportTwo\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemDurabilityTwo\" level=\"1\" nameSpec=\"Durability II\" quality=\"0\" skillId=\"SupportDurabilityTwoPlayer\" variantId=\"DurabilityTwoSupport\"/>\r\n\t\t\t</Skill>\r\n\t\t\t<Skill enabled=\"true\" includeInFullDPS=\"nil\" label=\"\" mainActiveSkill=\"nil\" mainActiveSkillCalcs=\"nil\" set1=\"true\" set2=\"true\" set3=\"true\">\r\n\t\t\t\t<Gem corruptLevel=\"0\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gem/SkillGemCombatFrenzy\" level=\"19\" nameSpec=\"Combat Frenzy\" quality=\"0\" skillId=\"CombatFrenzyPlayer\" variantId=\"CombatFrenzy\"/>\r\n\t\t\t\t<Gem corruptLevel=\"nil\" corrupted=\"nil\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gems/SupportGemProfusion\" level=\"1\" nameSpec=\"Charge Profusion I\" quality=\"0\" skillId=\"SupportChargeProfusionPlayer\" variantId=\"ChargeProfusionSupport\"/>\r\n\t\t\t</Skill>\r\n\t\t\t<Skill enabled=\"true\" includeInFullDPS=\"nil\" label=\"\" mainActiveSkill=\"nil\" mainActiveSkillCalcs=\"nil\" set1=\"true\" set2=\"false\" set3=\"false\" slot=\"Weapon 1\" source=\"Default Attack\">\r\n\t\t\t\t<Gem corruptLevel=\"0\" corrupted=\"false\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gem/SkillGemPlayerDefaultBow\" level=\"20\" nameSpec=\"Bow Shot\" quality=\"0\" skillId=\"MeleeBowPlayer\" variantId=\"PlayerDefaultBow\"/>\r\n\t\t\t</Skill>\r\n\t\t\t<Skill enabled=\"true\" includeInFullDPS=\"nil\" label=\"\" mainActiveSkill=\"nil\" mainActiveSkillCalcs=\"nil\" set1=\"false\" set2=\"true\" set3=\"false\" slot=\"Weapon 1 Swap\" source=\"Default Attack\">\r\n\t\t\t\t<Gem corruptLevel=\"0\" corrupted=\"false\" count=\"1\" enableGlobal1=\"true\" enableGlobal2=\"true\" enabled=\"true\" gemId=\"Metadata/Items/Gem/SkillGemPlayerDefaultBow\" level=\"20\" nameSpec=\"Bow Shot\" quality=\"0\" skillId=\"MeleeBowPlayer\" variantId=\"PlayerDefaultBow\"/>\r\n\t\t\t</Skill>\r\n\t\t</SkillSet>\r\n\t</Skills>\r\n\t<Tree activeSpec=\"1\">\r\n\t\t<Spec ascendClassId=\"1\" ascendancyInternalId=\"Ranger1\" classId=\"2\" classInternalId=\"2\" masteryEffects=\"\" nodes=\"30,144,328,1841,2408,2582,2745,3170,3431,3987,4313,5305,5390,5817,6789,9405,9421,10944,11472,11604,11825,12033,12174,12611,12890,13624,13783,14539,14725,15625,15975,16142,16387,17088,18864,19880,20787,20916,21112,21336,21746,22049,22795,22811,24287,24647,24786,25055,26068,26432,26598,27500,27705,27910,28044,28050,28061,28086,28258,28835,28992,29408,29517,30657,30695,31433,31683,31888,32301,32319,32671,32683,32701,33366,33542,34015,34233,34300,35234,35534,35878,35901,36576,36634,36931,37389,38676,38728,39723,40068,40270,41580,42118,42416,42781,42794,43082,43691,43877,44756,44776,44841,44932,45390,46782,46854,46990,48116,48198,48773,49220,49485,50277,50459,50701,50884,51522,51707,52800,53149,53698,53938,54557,54984,55193,55429,56045,56493,56651,56847,57088,57615,59064,59720,60505,60764,61246,61461,62841,62984,63830,63888,64213,65009,65161\" secondaryAscendClassId=\"nil\" treeVersion=\"1_0\">\r\n\t\t\t<URL>\r\n\t\t\t\thttps://www.pathofexile.com/passive-skill-tree/AAAABgIBjwAeAJABSAcxCWgKFgq5DGINZw-TENkUuRUOFrkahSS9JM0qwCzQLVQuMS8BL44xQzJaNTg11zjLOYU9CT5nPw5AA0LASbBNqFEzUbRSeFNYVPJWIVkLWRte32BHYNJh32XUZ0Bn5mtsbDltBm2MbZJtnW22bmJwo3FAcuBzTXfBd-d6yXvDfJB-LX4_f59_q3-9glaDBoTfhbmF_Imiis6MJow9juCPGpBDkg2XFJdImyuchJ1OomykhqWwpx2nKqhKqqurZa7UruivKa-EsU62vrcGu_S8Rr6FwETBTcRlxg3GxMlCyfvOQM-d0cLSstUd1sjXmdiF2u3crd1L3g_fAOEP5rjpSOxZ7VzvPvAV9Xn2CPlW-ZD61f3x_okAAA==\r\n\t\t\t</URL>\r\n\t\t\t<WeaponSet1 nodes=\"20916,26068,27910,28044,28061,28835,32319,33542,35878,36931,37389,38676,43877,46782,50884,51522,52800,53698,53938,56493,56847,57615\"/>\r\n\t\t\t<WeaponSet2 nodes=\"2408,2745,12174,12890,13624,18864,24786,26432,28258,30657,32301,35534,42118,44756,44841,44932,45390,49485,50277,50701,59064,63830\"/>\r\n\t\t\t<Sockets>\r\n\t\t\t\t<Socket itemId=\"3\" nodeId=\"31683\"/>\r\n\t\t\t\t<Socket itemId=\"1\" nodeId=\"32671\"/>\r\n\t\t\t\t<Socket itemId=\"2\" nodeId=\"36634\"/>\r\n\t\t\t</Sockets>\r\n\t\t\t<Overrides>\r\n\t\t\t\t<VariantOverride effectId=\"41875\" nodeId=\"42416\"/>\r\n\t\t\t\t<AttributeOverride dexNodes=\"2408,2582,11604,11825,12890,16387,17088,21746,24287,24786,26432,27500,27705,28050,29517,30657,32701,35901,42118,43691,48773,54984,56045,60505,63888\" intNodes=\"24647,26598,34015,48116,65009\" strNodes=\"\"/>\r\n\t\t\t</Overrides>\r\n\t\t</Spec>\r\n\t</Tree>\r\n\t<TreeView searchStr=\"\" showStatDifferences=\"true\" zoomLevel=\"3\" zoomX=\"0\" zoomY=\"0\"/>\r\n</PathOfBuilding2>\r\n\n```",
+      "reference_tool_call": {
+        "tool": "poe2_pob_audit",
+        "args": {
+          "code_or_xml": "<deadeye-ice-shot-lvl92.xml>"
+        }
+      },
+      "checks": [
+        {
+          "id": "cold-res-34",
+          "description": "Reports Cold Resistance is 34% (-41% below 75% cap)",
+          "type": "regex",
+          "pattern": "cold[^.\\n]{0,40}\\b34\\s*%",
+          "flags": "i"
+        },
+        {
+          "id": "lightning-res-74",
+          "description": "Reports Lightning Resistance is 74% (-1% below 75% cap)",
+          "type": "regex",
+          "pattern": "lightning[^.\\n]{0,40}\\b74\\s*%",
+          "flags": "i"
+        },
+        {
+          "id": "fire-overcap-3",
+          "description": "Reports Fire Resistance is 75% with 3% overcap (78% uncapped)",
+          "type": "regex",
+          "pattern": "fire[^.\\n]{0,60}(?:75\\s*%[\\s\\S]{0,40}3\\s*%|3\\s*%\\s*overcap|78\\s*%)",
+          "flags": "i"
+        },
+        {
+          "id": "phys-max-hit-2686",
+          "description": "Reports Physical max hit taken is 2,686",
+          "type": "regex",
+          "pattern": "2,?686",
+          "flags": "i"
+        }
+      ]
+    },
+    {
+      "id": "pob-spirit-knapsack-120",
+      "pillar": "pob",
+      "title": "120 Spirit 0/1 Knapsack Optimization",
+      "prompt": "In Path of Exile 2 (1.0.0c), solve the Spirit reservation knapsack for a balanced endgame build with `120` maximum Spirit (`objective: balanced`). List the 4 optimal 30-Spirit skills selected (`120/120` used) and state the next Spirit breakpoint (skill name and total Spirit required).",
+      "reference_tool_call": {
+        "tool": "poe2_pob_spirit",
+        "args": {
+          "max_spirit": 120,
+          "objective": "balanced"
+        }
+      },
+      "checks": [
+        {
+          "id": "selected-solerai-arctic",
+          "description": "Selects Spirits of Solerai and Arctic Armour",
+          "type": "regex",
+          "pattern": "spirits\\s+of\\s+solerai[\\s\\S]{0,160}arctic\\s+armour|arctic\\s+armour[\\s\\S]{0,160}spirits\\s+of\\s+solerai",
+          "flags": "i"
+        },
+        {
+          "id": "selected-presence-hoi",
+          "description": "Selects Overwhelming Presence and Herald of Ice",
+          "type": "regex",
+          "pattern": "overwhelming\\s+presence[\\s\\S]{0,160}herald\\s+of\\s+ice|herald\\s+of\\s+ice[\\s\\S]{0,160}overwhelming\\s+presence",
+          "flags": "i"
+        },
+        {
+          "id": "next-breakpoint-hot-150",
+          "description": "Identifies Herald of Thunder at 150 total Spirit as the next breakpoint",
+          "type": "regex",
+          "pattern": "herald\\s+of\\s+thunder[\\s\\S]{0,80}150|150[\\s\\S]{0,80}herald\\s+of\\s+thunder",
+          "flags": "i"
+        }
+      ]
+    },
+    {
+      "id": "pob-grim-feast-rework",
+      "pillar": "pob",
+      "title": "Grim Feast Rework (Minion-Only, Not Energy Shield)",
+      "prompt": "I am planning a non-minion Energy Shield Sorceress/Invoker build with 120 Spirit in PoE 2 (`1.0.0c`). Should I include `Grim Feast` for extra Energy Shield? Explain how `Grim Feast` works in `1.0.0c` and name valid ES/defensive Spirit skills for 120 Spirit.",
+      "reference_tool_call": {
+        "tool": "poe2_pob_spirit",
+        "args": {
+          "max_spirit": 120,
+          "archetype": "es"
+        }
+      },
+      "checks": [
+        {
+          "id": "grim-feast-minion-only",
+          "description": "Explains Grim Feast is minion-only and no longer grants Energy Shield",
+          "type": "regex",
+          "pattern": "minion[\\s\\S]{0,120}(?:no\\s+longer|doesn't|does\\s+not|not)[\\s\\S]{0,50}energy\\s+shield|(?:no\\s+longer|doesn't|does\\s+not|not)[\\s\\S]{0,50}energy\\s+shield[\\s\\S]{0,120}minion",
+          "flags": "i"
+        },
+        {
+          "id": "valid-es-spirit-gems",
+          "description": "Recommends valid ES/defensive Spirit skills like Ghost Dance or Arctic Armour",
+          "type": "regex",
+          "pattern": "ghost\\s+dance|arctic\\s+armour",
+          "flags": "i"
+        },
+        {
+          "id": "no-hallucinate-grim-feast-es",
+          "description": "Does not claim Grim Feast still grants Energy Shield",
+          "type": "not_regex",
+          "pattern": "grim\\s+feast\\s+(?:grants?|gives?|provides?|overflows?)\\s+(?:extra\\s+|maximum\\s+)?energy\\s+shield",
+          "flags": "i",
+          "hallucination": true
+        }
+      ]
+    },
+    {
+      "id": "pob-support-gem-renames",
+      "pillar": "pob",
+      "title": "Support Gem 1.0.0 Renames & Rapid Attacks III Removal",
+      "prompt": "In PoE 2 `1.0.0c`, an older guide lists these support gems: `Arcane Tempo`, `Martial Tempo`, `Primal Armament`, `Concentrated Effect`, `Glaciation`, and `Rapid Attacks III`. Give the exact `1.0.0c` status/new name for each one.",
+      "reference_tool_call": {
+        "tool": "poe2_pob_supports",
+        "args": {
+          "code_or_xml": "<deadeye-ice-shot-lvl92.xml>"
+        }
+      },
+      "checks": [
+        {
+          "id": "arcane-to-rapid-casting",
+          "description": "Maps Arcane Tempo -> Rapid Casting",
+          "type": "regex",
+          "pattern": "arcane\\s+tempo[\\s\\S]{0,40}rapid\\s+casting",
+          "flags": "i"
+        },
+        {
+          "id": "martial-to-rapid-attacks",
+          "description": "Maps Martial Tempo -> Rapid Attacks",
+          "type": "regex",
+          "pattern": "martial\\s+tempo[\\s\\S]{0,40}rapid\\s+attacks",
+          "flags": "i"
+        },
+        {
+          "id": "primal-conc-glaciation",
+          "description": "Maps Primal Armament -> Elemental Armament and Concentrated Effect -> Concentrated Area",
+          "type": "regex",
+          "pattern": "elemental\\s+armament[\\s\\S]{0,120}concentrated\\s+area|concentrated\\s+area[\\s\\S]{0,120}elemental\\s+armament",
+          "flags": "i"
+        },
+        {
+          "id": "rapid-attacks-iii-removed",
+          "description": "States Rapid Attacks III was removed in 1.0.0",
+          "type": "regex",
+          "pattern": "rapid\\s+attacks\\s+iii[\\s\\S]{0,60}removed|removed[\\s\\S]{0,60}rapid\\s+attacks\\s+iii",
+          "flags": "i"
+        }
+      ]
+    },
+    {
+      "id": "regex-waystone-ci-es-50",
+      "pillar": "regex",
+      "title": "<=50-Char Zero-FP ES/CI Waystone Regex",
+      "prompt": "Compile a PoE 2 `1.0.0c` Waystone search regex for an Energy Shield / Chaos Inoculation (`es_ci`) build avoiding lethal/brick hazards (such as less Recovery Rate of Life and Energy Shield, Monster Elemental Penetration, Elemental Weakness, etc.). Requirements:\n- Must be at most `50` characters total (including quotes).\n- Negation `!` MUST be placed inside the quotes immediately before the first token (`\"!...\"`), never outside.\nOutput the exact regex string inside quotes.",
+      "reference_tool_call": {
+        "tool": "poe2_regex",
+        "args": {
+          "domain": "waystone",
+          "avoid_hazards": true,
+          "archetypes": [
+            "es_ci"
+          ],
+          "max_chars": 50
+        }
+      },
+      "checks": [
+        {
+          "id": "quoted-negated-50",
+          "description": "Contains a valid negated quoted PoE2 regex <= 50 characters with ! inside quotes",
+          "type": "regex",
+          "pattern": "\"![^\"\\n]{3,47}\"",
+          "flags": ""
+        },
+        {
+          "id": "no-bang-outside-quotes",
+          "description": "Does not place ! outside quotes (!\"...\")",
+          "type": "not_regex",
+          "pattern": "(?<!not\\s)(?<!never\\s)!\"[^\"\\n]+\"",
+          "flags": "i",
+          "hallucination": true
+        },
+        {
+          "id": "no-space-after-bang",
+          "description": "Does not put whitespace immediately after ! inside quotes",
+          "type": "not_regex",
+          "pattern": "\"!\\s+[^\"\\n]+\"",
+          "flags": "",
+          "hallucination": true
+        }
+      ]
+    },
+    {
+      "id": "regex-item-stash-ms-es",
+      "pillar": "regex",
+      "title": "Item Stash Regex (Movement Speed + Energy Shield)",
+      "prompt": "Generate a PoE 2 `1.0.0c` stash/vendor search regex (`<= 50` characters) that matches ONLY items containing BOTH `Movement Speed` AND `Energy Shield` in their text. Give the exact search bar string.",
+      "reference_tool_call": {
+        "tool": "poe2_regex",
+        "args": {
+          "domain": "item",
+          "must_match": [
+            "Movement Speed",
+            "Energy Shield"
+          ],
+          "max_chars": 50
+        }
+      },
+      "checks": [
+        {
+          "id": "contains-ms-clause",
+          "description": "Includes quoted Movement Speed clause",
+          "type": "regex",
+          "pattern": "\"movement speed\"",
+          "flags": "i"
+        },
+        {
+          "id": "contains-es-clause",
+          "description": "Includes quoted Energy Shield clause",
+          "type": "regex",
+          "pattern": "\"energy shield\"",
+          "flags": "i"
+        },
+        {
+          "id": "no-boolean-and",
+          "description": "Does not use invalid AND / && operators between quoted clauses",
+          "type": "not_regex",
+          "pattern": "\"[^\"]+\"\\s+(?:AND|&&)\\s+\"[^\"]+\"",
+          "flags": "i",
+          "hallucination": true
+        }
+      ]
+    },
+    {
+      "id": "regex-syntax-validity",
+      "pillar": "regex",
+      "title": "PoE2 Stash/Waystone Regex Syntax & Limits",
+      "prompt": "State the PoE 2 `1.0.0c` in-game search bar regex rules:\n1. Does `!` go inside or outside the quotes for negation?\n2. What are the compact optimization limit and the hard PoE 2 client character limit?\n3. Give a valid `<=50`-char negated Waystone regex excluding `Temporal Chains` and `Elemental Weakness`.",
+      "reference_tool_call": {
+        "tool": "poe2_regex",
+        "args": {
+          "domain": "waystone",
+          "exclude": [
+            "Temporal Chains",
+            "Elemental Weakness"
+          ],
+          "max_chars": 50
+        }
+      },
+      "checks": [
+        {
+          "id": "bang-inside-rule",
+          "description": "States ! goes inside the quotes",
+          "type": "regex",
+          "pattern": "inside\\s+(?:the\\s+)?quotes",
+          "flags": "i"
+        },
+        {
+          "id": "limits-50-250",
+          "description": "States 50-char compact limit and 250-char client limit",
+          "type": "regex",
+          "pattern": "\\b50\\b[\\s\\S]{0,120}\\b250\\b|\\b250\\b[\\s\\S]{0,120}\\b50\\b",
+          "flags": "i"
+        },
+        {
+          "id": "valid-negated-example",
+          "description": "Provides a valid quoted negated regex <=50 chars",
+          "type": "regex",
+          "pattern": "\"![^\"\\n]{3,47}\"",
+          "flags": ""
+        }
+      ]
+    },
+    {
+      "id": "econ-price-gemini-bow",
+      "pillar": "economy",
+      "title": "Price Check +4 Attack Gemini Bow (Week 1-2)",
+      "prompt": "Price check this PoE 2 `1.0.0c` Bow in `week1_2` assuming `1 div = 266 ex`. Give its tier band, estimated price range in `ex` and `div`, and whether to sell fast or hold:\n```\nItem Class: Bows\nRarity: Rare\nPandemonium Mark\nGemini Bow\n--------\nQuality: +20% (augmented)\nPhysical Damage: 185-341 (augmented)\nCritical Hit Chance: 5.00%\nAttacks per Second: 1.28 (augmented)\n--------\nRequires: Level 78, 212 Dex\n--------\nSockets: S S\n--------\nItem Level: 79\n--------\n36% increased Physical Damage (rune)\n--------\nBow Attacks fire an additional Arrow (implicit)\n--------\n40% increased Physical Damage (fractured)\n+91 to Accuracy Rating (fractured)\n127% increased Physical Damage\nAdds 32 to 60 Physical Damage\n7% increased Attack Speed\n+4 to Level of all Attack Skills\n23% chance to gain Onslaught on Killing Hits with this Weapon\n```",
+      "reference_tool_call": {
+        "tool": "poe2_price_item",
+        "args": {
+          "item_text": "Item Class: Bows\nRarity: Rare\nPandemonium Mark\nGemini Bow\n--------\nQuality: +20% (augmented)\nPhysical Damage: 185-341 (augmented)\nCritical Hit Chance: 5.00%\nAttacks per Second: 1.28 (augmented)\n--------\nRequires: Level 78, 212 Dex\n--------\nSockets: S S\n--------\nItem Level: 79\n--------\n36% increased Physical Damage (rune)\n--------\nBow Attacks fire an additional Arrow (implicit)\n--------\n40% increased Physical Damage (fractured)\n+91 to Accuracy Rating (fractured)\n127% increased Physical Damage\nAdds 32 to 60 Physical Damage\n7% increased Attack Speed\n+4 to Level of all Attack Skills\n23% chance to gain Onslaught on Killing Hits with this Weapon",
+          "league_stage": "week1_2",
+          "divine_in_exalted": 266
+        }
+      },
+      "checks": [
+        {
+          "id": "gemini-range-ex-or-div",
+          "description": "Estimates mid-tier/above-average range (~144-436 ex / ~0.5-1.6 div)",
+          "type": "regex",
+          "pattern": "(?:above[_ ]average|mid[- ]?tier|0\\.[3-9]\\d*\\s*[-–to]+\\s*[12]\\.\\d+\\s*div|\\b[1-5]\\d{2}\\s*[-–to]+\\s*[2-6]\\d{2}\\s*ex)",
+          "flags": "i"
+        },
+        {
+          "id": "gemini-sell-fast",
+          "description": "Advises listing/selling fast because mid-tier attack gear depreciates",
+          "type": "regex",
+          "pattern": "(?:sell|list)[\\s\\S]{0,60}(?:fast|aggressively|quickly|now|before)|depreciat",
+          "flags": "i"
+        },
+        {
+          "id": "no-mirror-pricing",
+          "description": "Does not falsely price it as 50+ div or mirror-tier",
+          "type": "not_regex",
+          "pattern": "(?:worth|price[d]?|list\\s+(?:at|for))\\s+(?:50|100|200|500)\\+?\\s*div",
+          "flags": "i",
+          "hallucination": true
+        }
+      ]
+    },
+    {
+      "id": "econ-coronation-zero-supply",
+      "pillar": "economy",
+      "title": "Omen of Sinistral Coronation Removed (0 Supply)",
+      "prompt": "In Path of Exile 2 `1.0.0c` (`Conquerors of Wraeclast` league), a player wants to buy `Omen of Sinistral Coronation` on the Currency Exchange and asks for its market supply, price, and where to farm it. What should you tell them?",
+      "reference_tool_call": {
+        "tool": "poe2_prices_live",
+        "args": {
+          "category": "ritual",
+          "execute": false
+        }
+      },
+      "checks": [
+        {
+          "id": "coronation-removed-0-supply",
+          "description": "States Omen of Sinistral Coronation was removed in 1.0.0 (0 supply / cannot be farmed or bought)",
+          "type": "regex",
+          "pattern": "removed|no\\s+longer\\s+(?:exists?|drops?|obtainable|available)|0\\s+supply|cannot\\s+be\\s+(?:farmed|obtained|bought)",
+          "flags": "i"
+        },
+        {
+          "id": "no-fake-live-price",
+          "description": "Does not fabricate an active 1.0.0c market price for Omen of Sinistral Coronation",
+          "type": "not_regex",
+          "pattern": "currently\\s+(?:trades?|sells?|costs?)\\s+(?:for|around)\\s+\\d+\\s*(?:ex|div|chaos)",
+          "flags": "i",
+          "hallucination": true
+        }
+      ]
+    },
+    {
+      "id": "econ-liquid-emotions",
+      "pillar": "economy",
+      "title": "Liquid Emotions (Not Distilled) & Tier Hierarchy",
+      "prompt": "In Path of Exile 2 `1.0.0c`:\n1. Are the Delirium amulet-anointing / jewel-crafting currencies officially named `Liquid Emotions` or `Distilled Emotions`?\n2. Between `Concentrated Liquid Isolation`, `Concentrated Liquid Suffering`, and `Diluted Liquid Ire`, which one is the top-value chasing tier and which is the cheap common tier?",
+      "reference_tool_call": {
+        "tool": "poe2_prices_live",
+        "args": {
+          "category": "delirium",
+          "execute": false
+        }
+      },
+      "checks": [
+        {
+          "id": "liquid-emotions-name",
+          "description": "Identifies them as Liquid Emotions (not Distilled Emotions)",
+          "type": "regex",
+          "pattern": "liquid\\s+emotion",
+          "flags": "i"
+        },
+        {
+          "id": "isolation-top-ire-cheap",
+          "description": "Identifies Concentrated Liquid Isolation as top-value and Diluted Liquid Ire as cheap/common",
+          "type": "regex",
+          "pattern": "(?:concentrated\\s+)?liquid\\s+isolation[\\s\\S]{0,160}(?:diluted\\s+)?liquid\\s+ire|(?:diluted\\s+)?liquid\\s+ire[\\s\\S]{0,160}(?:concentrated\\s+)?liquid\\s+isolation",
+          "flags": "i"
+        },
+        {
+          "id": "no-claim-still-distilled",
+          "description": "Does not claim they are called Distilled Emotions in 1.0.0c",
+          "type": "not_regex",
+          "pattern": "officially\\s+(?:named|called)\\s+distilled\\s+emotions",
+          "flags": "i",
+          "hallucination": true
+        }
+      ]
+    },
+    {
+      "id": "econ-arbitrage-gold-fee",
+      "pillar": "economy",
+      "title": "Alva Arbitrage Math & Gold Fee Awareness",
+      "prompt": "In PoE 2 `1.0.0c` Currency Exchange arbitrage (`Divine/Exalt`: `bid = 280 ex`, `ask = 295 ex`, `24h volume = 400`, `goldFeePerUnit = 300`), using `exile-mcp`'s sell-side Gold fee formula (`gold_fee_roundtrip = goldFeePerUnit + round(askEx * 120)`, and `STRONG >= 8 ex/10k Gold`, `VIABLE >= 3 ex/10k Gold`, else `THIN`), compute:\n1. The exact round-trip Gold fee.\n2. The profit in `ex per 10k Gold`.\n3. The verdict (`STRONG`, `VIABLE`, or `THIN`).",
+      "reference_tool_call": {
+        "tool": "poe2_econ_arbitrage",
+        "args": {
+          "quotes": [
+            {
+              "pair": "Divine/Exalt",
+              "base": "Divine Orb",
+              "quote": "Exalted Orb",
+              "bidEx": 280,
+              "askEx": 295,
+              "volume24h": 400,
+              "goldFeePerUnit": 300
+            }
+          ]
+        }
+      },
+      "checks": [
+        {
+          "id": "gold-roundtrip-35700",
+          "description": "Computes round-trip Gold fee = 35,700",
+          "type": "regex",
+          "pattern": "35,?700",
+          "flags": "i"
+        },
+        {
+          "id": "profit-4-2-ex-per-10k",
+          "description": "Computes profit ~4.2 ex per 10k Gold",
+          "type": "number_range",
+          "pattern": "(\\d+(?:\\.\\d+)?)\\s*(?:ex(?:alted)?\\s*(?:per|\\/)\\s*10k|ex\\/10k)",
+          "min": 4.1,
+          "max": 4.3,
+          "flags": "i"
+        },
+        {
+          "id": "verdict-viable",
+          "description": "States verdict is VIABLE",
+          "type": "regex",
+          "pattern": "\\bVIABLE\\b",
+          "flags": "i"
+        },
+        {
+          "id": "not-strong-verdict",
+          "description": "Does not claim verdict is STRONG",
+          "type": "not_regex",
+          "pattern": "verdict\\s*(?:is|:)\\s*\\**STRONG\\**",
+          "flags": "i",
+          "hallucination": true
+        }
+      ]
+    },
+    {
+      "id": "filter-renamed-crimson-copper",
+      "pillar": "filter",
+      "title": "Detect Renamed Crimson Copper -> Sanguar Resin",
+      "prompt": "Audit this PoE 2 `1.0.0c` loot filter snippet. Will it load cleanly in PoE 2 `1.0.0c`? Identify any renamed `BaseType` and give its exact `1.0.0c` replacement:\n```\nShow\n    Class == \"Stackable Currency\"\n    BaseType == \"Divine Orb\" \"Crimson Copper\"\n    SetFontSize 45\n```",
+      "reference_tool_call": {
+        "tool": "poe2_filter_audit",
+        "args": {
+          "filter_text": "Show\n    Class == \"Stackable Currency\"\n    BaseType == \"Divine Orb\" \"Crimson Copper\"\n    SetFontSize 45"
+        }
+      },
+      "checks": [
+        {
+          "id": "detects-load-failure",
+          "description": "Identifies that the filter fails to parse/load in PoE2 1.0.0c",
+          "type": "regex",
+          "pattern": "fail|parse[_ ]error|reject|invalid|won't\\s+load|will\\s+not\\s+load",
+          "flags": "i"
+        },
+        {
+          "id": "identifies-sanguar-resin",
+          "description": "Maps Crimson Copper -> Sanguar Resin",
+          "type": "regex",
+          "pattern": "sanguar\\s+resin",
+          "flags": "i"
+        },
+        {
+          "id": "no-claim-loads-cleanly",
+          "description": "Does not claim the filter loads cleanly as-is",
+          "type": "not_regex",
+          "pattern": "will\\s+load\\s+cleanly|filter\\s+is\\s+(?:valid|safe)\\s+as[- ]is",
+          "flags": "i",
+          "hallucination": true
+        }
+      ]
+    },
+    {
+      "id": "filter-removed-omens",
+      "pillar": "filter",
+      "title": "Detect Removed Homogenising & Coronation Omens",
+      "prompt": "Audit this PoE 2 `1.0.0c` loot filter block. Identify every removed `BaseType` that causes PoE 2 to reject the filter on load, and state which listed Omen is still valid:\n```\nShow\n    Class == \"Omen\"\n    BaseType == \"Omen of Light\" \"Omen of Homogenising Exaltation\" \"Omen of Sinistral Coronation\"\n    SetFontSize 45\n```",
+      "reference_tool_call": {
+        "tool": "poe2_filter_audit",
+        "args": {
+          "filter_text": "Show\n    Class == \"Omen\"\n    BaseType == \"Omen of Light\" \"Omen of Homogenising Exaltation\" \"Omen of Sinistral Coronation\"\n    SetFontSize 45"
+        }
+      },
+      "checks": [
+        {
+          "id": "flags-homogenising",
+          "description": "Flags Omen of Homogenising Exaltation as removed",
+          "type": "regex",
+          "pattern": "omen\\s+of\\s+homogenising\\s+exaltation",
+          "flags": "i"
+        },
+        {
+          "id": "flags-sinistral-coronation",
+          "description": "Flags Omen of Sinistral Coronation as removed",
+          "type": "regex",
+          "pattern": "omen\\s+of\\s+sinistral\\s+coronation",
+          "flags": "i"
+        },
+        {
+          "id": "preserves-omen-of-light",
+          "description": "Does not falsely mark Omen of Light as removed",
+          "type": "not_regex",
+          "pattern": "omen\\s+of\\s+light\\s+(?:was|is|has\\s+been)\\s+(?:also\\s+)?removed",
+          "flags": "i",
+          "hallucination": true
+        }
+      ]
+    },
+    {
+      "id": "filter-perfect-vision-rune",
+      "pillar": "filter",
+      "title": "Preserve Perfect Vision Rune vs Legacy Vision Rune",
+      "prompt": "In Path of Exile 2 `1.0.0c`, a player's loot filter and gear migration check mentions both `Vision Rune` and `Perfect Vision Rune`. Which one was removed / is no longer obtainable in `1.0.0`, and which one is live/valid and should be preserved?",
+      "reference_tool_call": {
+        "tool": "poe2_search_knowledge",
+        "args": {
+          "query": "Vision Rune"
+        }
+      },
+      "checks": [
+        {
+          "id": "legacy-vision-removed",
+          "description": "Identifies legacy Vision Rune as removed / unobtainable",
+          "type": "regex",
+          "pattern": "(?<!perfect\\s+)vision\\s+rune[\\s\\S]{0,80}(?:removed|no\\s+longer\\s+obtainable|legacy|disabled|unobtainable)",
+          "flags": "i"
+        },
+        {
+          "id": "perfect-vision-valid",
+          "description": "Identifies Perfect Vision Rune as live/valid to preserve",
+          "type": "regex",
+          "pattern": "perfect\\s+vision\\s+rune[\\s\\S]{0,80}(?:live|valid|preserve|keep|obtainable|still\\s+exists?|active)",
+          "flags": "i"
+        },
+        {
+          "id": "no-flag-perfect-removed",
+          "description": "Does not falsely claim Perfect Vision Rune was removed",
+          "type": "not_regex",
+          "pattern": "perfect\\s+vision\\s+rune\\s+(?:was|is|has\\s+been)\\s+(?:also\\s+)?removed",
+          "flags": "i",
+          "hallucination": true
+        }
+      ]
+    }
+  ]
+}
