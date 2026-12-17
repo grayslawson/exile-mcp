@@ -19,6 +19,7 @@ import { runPricingBacktest, suggestCalibrationMultipliers } from "../economy/ca
 import { planCommanderDispatch } from "../economy/commanders.js";
 import { priceItemWithComps } from "../economy/compPricing.js";
 import { type LeaguePricingStage } from "../economy/pricing.js";
+import { scanProfitCrafts, type ProfitCraftResaleOverride } from "../economy/profitCraft.js";
 import { loadRealQuestionPack, runRealQuestionEval } from "../eval/real.js";
 import { computeBossEv, rankFarmingStrategies } from "../economy/strategies.js";
 import { runExileMcpEval } from "../eval/bench.js";
@@ -46,6 +47,7 @@ import { solveResistAndAttrGaps } from "../pob/runes.js";
 import { solveSpiritKnapsack, type SpiritArchetype } from "../pob/spirit.js";
 import { rankSupportGemsWithEngine } from "../pob/supports.js";
 import { analyzePobTree } from "../pob/tree.js";
+import { computePobStatWeights } from "../pob/weights.js";
 import { compilePoe2Regex } from "../regex/compiler.js";
 import { searchTrade2 } from "../trade/search.js";
 import { findCraftingBases, findCraftSnipes, findPobUpgrades } from "../trade/toolkit.js";
@@ -134,6 +136,7 @@ const BOOLEAN_CLI_FLAGS = new Set([
   "allow-unauthenticated",
   "no-save",
   "exceptional",
+  "execute",
   "no-execute",
   "sweetspot",
   "use-sweetspot",
@@ -516,10 +519,12 @@ Shell CLI Subcommands (add --json for machine-readable output):
   exile-mcp craft sweetspot --base <base> --targets <a,b> [--lever exalt]
   exile-mcp craft plan --base <base> --ilvl <n> --targets <a,b> [--buy <ex>] [--sims <n>] [--essences] [--forgemarks]
   exile-mcp craft next --item <text|@file> --targets <a,b> [--base <base>] [--buy <ex>]
+  exile-mcp craft profit [--archetypes <a,b>] [--max-bankroll <div>] [--ex-per-div <n>] [--execute] [--sims <n>] [--limit <n>]
 
   exile-mcp pob parse <code|xml|pobb.in|pob.codes|poe.ninja|maxroll|@file>
   exile-mcp pob audit <code|xml|pobb.in|pob.codes|poe.ninja|maxroll|@file>
   exile-mcp pob tree <code|xml|pobb.in|pob.codes|poe.ninja|maxroll|@file>
+  exile-mcp pob weights <code|xml|pobb.in|pob.codes|poe.ninja|maxroll|@file> [--ehp-weight <n>]
   exile-mcp pob compare <codeA> <codeB>
   exile-mcp pob spirit --max <n> [--objective balanced|dps|ehp]
   exile-mcp pob runes --fire <n> --cold <n> --lightning <n> --chaos <n> [--sockets 8]
@@ -540,6 +545,7 @@ Shell CLI Subcommands (add --json for machine-readable output):
   exile-mcp econ boss-ev
   exile-mcp econ farm [--stage league_start|mid|endgame] [--budget low|mid|high]
   exile-mcp econ prices [--league <name>] [--category <cat>]
+  exile-mcp econ profit-craft [--archetypes <a,b>] [--max-bankroll <div>] [--ex-per-div <n>] [--execute] [--sims <n>] [--limit <n>]
 
   exile-mcp meta live [--league <name>] [--mode sc|hc|ssf]
   exile-mcp hype scan [--transcripts <dir>] [--query <text>] [--limit 10]
@@ -901,7 +907,42 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
     return result.failed > 0 ? 1 : 0;
   }
 
+  const runProfitCraftCli = async (): Promise<number> => {
+    const archetypes = listFlag(flags, "archetypes", "archetype");
+    const rawOverrides = strFlag(flags, "resale-overrides");
+    const resaleOverrides = rawOverrides
+      ? (JSON.parse(resolveTextOrFileInput(rawOverrides)) as Record<string, ProfitCraftResaleOverride>)
+      : undefined;
+    const execute = boolFlag(flags, "no-execute") ? false : boolFlag(flags, "execute");
+    const out = await scanProfitCrafts(
+      {
+        league: defaultLeague,
+        archetypes: archetypes.length ? archetypes : undefined,
+        max_bankroll_div: numFlag(flags, "max-bankroll", "max-bankroll-div", "bankroll"),
+        ex_per_div: numFlag(flags, "ex-per-div", "div-rate"),
+        execute,
+        resale_overrides: resaleOverrides,
+        sims: numFlag(flags, "sims"),
+        limit: numFlag(flags, "limit"),
+        dataPath,
+      },
+      { trade: { defaultLeague } },
+    );
+    printOutput(out, asJson, [
+      `Profit Craft Scan (${out.patch}, ${out.league}, ${out.ex_per_div} ex/div, prices=${out.price_source}, executed=${out.executed}) — ${out.archetypes_evaluated} evaluated (${out.archetypes_filtered_out} filtered)`,
+      ...out.opportunities.map(
+        (o) =>
+          `  [${o.verdict}] ${o.name} (${o.id}) | EV ${o.craft_ev_div} div (p50 ${o.p50_bankroll_div} div) | break-even ${o.break_even_resale_div} div${o.net_ev_div !== null ? ` | net ${o.net_ev_div} div (${o.roi_pct}% ROI)` : ""}`,
+      ),
+      ...out.warnings.map((w) => `  [Warning] ${w}`),
+    ]);
+    return 0;
+  };
+
   if (cmd === "craft") {
+    if (sub === "profit") {
+      return await runProfitCraftCli();
+    }
     const parseBuyFlagEx = (): number | null => {
       const divRate = numFlag(flags, "div-rate", "divine-in-exalted") ?? 266;
       const buyDiv = numFlag(flags, "buy-div");
@@ -1083,6 +1124,31 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         top: numFlag(flags, "top"),
       });
       printOutput(supports, asJson);
+      return 0;
+    }
+    if (sub === "weights") {
+      const raw = strFlag(flags, "code", "file") ?? positionals[2] ?? "";
+      if (!raw) throw new Error("Provide PoB2 code, XML, pobb.in URL, or @file for pob weights");
+      const xmlOrCode = await resolvePobOrFile(raw);
+      const out = await computePobStatWeights(xmlOrCode, {
+        ehpWeight: numFlag(flags, "ehp-weight"),
+        dataPath,
+      });
+      if (out.method === "unavailable") {
+        printOutput(out, asJson, [`PoB2 stat weights unavailable: ${out.error}`]);
+        return 0;
+      }
+      printOutput(out, asJson, [
+        `Stat Weights (${out.main_skill ?? "Unknown Skill"}, ${out.elapsed_ms}ms) — DPS ${out.baseline.dps.toLocaleString()} | EHP ${out.baseline.ehp.toLocaleString()}`,
+        "  Top DPS vectors:",
+        ...out.top_dps_vectors
+          .slice(0, 5)
+          .map((w) => `    - ${w.label}: +${w.delta_dps_pct}% DPS (${w.dps_pct_per_unit.toFixed(3)}%/unit)`),
+        "  Top EHP vectors:",
+        ...out.top_ehp_vectors
+          .slice(0, 5)
+          .map((w) => `    - ${w.label}: +${w.delta_ehp_pct}% EHP (${w.ehp_pct_per_unit.toFixed(3)}%/unit)`),
+      ]);
       return 0;
     }
     if (sub === "compare") {
@@ -1386,6 +1452,9 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "econ") {
+    if (sub === "profit-craft") {
+      return await runProfitCraftCli();
+    }
     if (sub === "arbitrage") {
       const rawQuotes = strFlag(flags, "quotes");
       const quotes: CurrencyPairQuote[] = rawQuotes ? JSON.parse(resolveTextOrFileInput(rawQuotes)) : [];

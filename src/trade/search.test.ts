@@ -1,12 +1,20 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createExileMcpMcpHandler, EXILE_MCP_VERSION } from "../mcp/server.js";
 import { checkPoe2Copy } from "../knowledge/glossary.js";
 import {
   clearTrade2SearchCache,
   clearTrade2StatsCache,
+  fetchTrade2Items,
+  fetchTrade2WithRateLimit,
+  getTradeRateLimitStats,
   isTrade2ComplexityError,
   normalizeTrade2Item,
+  parseRateLimitHeaders,
   resetTrade2RateLimitState,
+  resetTradeRateLimitState,
   searchTrade2,
 } from "./search.js";
 import { buildTrade2SearchUrl, clearTrade2AllocateStatsRegistry, resolveTrade2Sort } from "./url.js";
@@ -1009,5 +1017,495 @@ describe("trade/search live Trade2 search execution", () => {
       { fetchImpl: mockFetch },
     );
     expect(excluded.items.map((i) => i.baseType)).toEqual(["Warmonger Bow"]);
+  });
+
+  it("parses multi-tier Ip and Account rate-limit headers and isolates search vs fetch policies", async () => {
+    const now = 1_700_000_000_000;
+    const headers = new Headers({
+      "x-rate-limit-policy": "trade-search-request-limit",
+      "x-rate-limit-rules": "Ip,Account",
+      "x-rate-limit-ip": "5:10:60,15:60:120,30:300:1800",
+      "x-rate-limit-ip-state": "3:10:0,10:60:0,12:300:0",
+      "x-rate-limit-account": "8:10:60",
+      "x-rate-limit-account-state": "4:10:0",
+    });
+
+    const parsed = parseRateLimitHeaders(headers, now);
+    expect(parsed.policy).toBe("trade-search-request-limit");
+    expect(parsed.rules).toEqual(["Ip", "Account"]);
+    expect(parsed.buckets).toEqual([
+      { rule: "Ip", max: 5, windowSec: 10, penaltySec: 60, current: 3, activePenaltySec: 0 },
+      { rule: "Ip", max: 15, windowSec: 60, penaltySec: 120, current: 10, activePenaltySec: 0 },
+      { rule: "Ip", max: 30, windowSec: 300, penaltySec: 1800, current: 12, activePenaltySec: 0 },
+      { rule: "Account", max: 8, windowSec: 10, penaltySec: 60, current: 4, activePenaltySec: 0 },
+    ]);
+    expect(parsed.blockedUntilMs).toBe(0);
+
+    // Search policy hits active Account penalty, while fetch policy remains unblocked (0 wait)
+    let fakeNow = now;
+    const searchSlept: number[] = [];
+    const fetchSlept: number[] = [];
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes("/api/trade2/search/")) {
+        return new Response(JSON.stringify({ id: "QPOL", total: 0, result: [] }), {
+          status: 200,
+          headers: {
+            "x-rate-limit-policy": "trade-search-request-limit",
+            "x-rate-limit-rules": "Ip,Account",
+            "x-rate-limit-ip": "5:10:60",
+            "x-rate-limit-ip-state": "1:10:0",
+            "x-rate-limit-account": "8:10:60",
+            "x-rate-limit-account-state": "8:10:12", // 12s active Account penalty
+          },
+        });
+      }
+      return new Response(JSON.stringify({ result: [] }), {
+        status: 200,
+        headers: {
+          "x-rate-limit-policy": "trade-fetch-request-limit",
+          "x-rate-limit-rules": "Ip",
+          "x-rate-limit-ip": "12:4:10",
+          "x-rate-limit-ip-state": "1:4:0",
+        },
+      });
+    };
+
+    await fetchTrade2WithRateLimit(
+      "https://www.pathofexile.com/api/trade2/search/poe2/Standard",
+      { method: "POST", body: "{}" },
+      "trade-search",
+      "https://www.pathofexile.com/trade2/search/poe2/Standard",
+      {
+        fetchImpl: mockFetch,
+        nowImpl: () => fakeNow,
+        sleepImpl: async (ms) => {
+          searchSlept.push(ms);
+          fakeNow += ms;
+        },
+        maxRetries: 1,
+        maxWaitMs: 25_000,
+      },
+    );
+    expect(searchSlept).toEqual([]);
+
+    // Fetch call immediately after must NOT stall behind search policy's 12s Account penalty
+    await fetchTrade2WithRateLimit(
+      "https://www.pathofexile.com/api/trade2/fetch/item1?query=QPOL",
+      { method: "GET" },
+      "trade-fetch",
+      "https://www.pathofexile.com/trade2/search/poe2/Standard/QPOL",
+      {
+        fetchImpl: mockFetch,
+        nowImpl: () => fakeNow,
+        sleepImpl: async (ms) => {
+          fetchSlept.push(ms);
+          fakeNow += ms;
+        },
+        maxRetries: 1,
+        maxWaitMs: 25_000,
+      },
+    );
+    expect(fetchSlept).toEqual([]);
+  });
+
+  it("proactively paces sliding-window tiers until earliest slot expires without issuing 429s", async () => {
+    let fakeNow = 1_700_000_000_000;
+    const slept: number[] = [];
+    const dispatchTimes: number[] = [];
+
+    const mockFetch: typeof fetch = async () => {
+      dispatchTimes.push(fakeNow);
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: {
+          "x-rate-limit-policy": "trade-search-request-limit",
+          "x-rate-limit-rules": "Ip",
+          "x-rate-limit-ip": "3:10:60,5:60:120",
+          "x-rate-limit-ip-state": `${Math.min(3, dispatchTimes.length)}:10:0,${dispatchTimes.length}:60:0`,
+        },
+      });
+    };
+
+    const runCall = () =>
+      fetchTrade2WithRateLimit(
+        "https://www.pathofexile.com/api/trade2/search/poe2/Standard",
+        { method: "POST", body: "{}" },
+        "trade-search",
+        "https://www.pathofexile.com/trade2/search/poe2/Standard",
+        {
+          fetchImpl: mockFetch,
+          nowImpl: () => fakeNow,
+          sleepImpl: async (ms) => {
+            slept.push(ms);
+            fakeNow += ms;
+          },
+          maxRetries: 1,
+          maxWaitMs: 60_000,
+        },
+      );
+
+    // 3 hits at t=0, t=1000, t=2000 (fills 3:10 tier)
+    await runCall();
+    fakeNow += 1_000;
+    await runCall();
+    fakeNow += 1_000;
+    await runCall();
+    expect(slept).toEqual([]);
+
+    // 4th hit at t=3000: earliest slot (t=0) expires at t=10_000 -> sleeps ONLY 7000ms!
+    fakeNow += 1_000;
+    await runCall();
+    expect(slept).toEqual([7_000]);
+    expect(dispatchTimes[3]).toBe(1_700_000_010_000);
+
+    // 5th hit at t=10_500: 10s tier has [1000, 2000, 10000] -> wait? Wait: 1000 expired at 11_000!
+    // At t=10_500, 1000 and 2000 and 10000 are in (500, 10500] -> sleeps 500ms until t=11_000.
+    fakeNow += 500;
+    await runCall();
+    expect(slept).toEqual([7_000, 500]);
+
+    // 6th hit at t=25_000: 10s tier is clear (0 hits), BUT 5:60 tier has 5 hits starting at t=0 -> sleeps 35_000ms until t=60_000!
+    fakeNow = 1_700_000_025_000;
+    await runCall();
+    expect(slept).toEqual([7_000, 500, 35_000]);
+
+    const stats = getTradeRateLimitStats(fakeNow);
+    expect(stats.requestsSent).toBe(6);
+    expect(stats.retries429).toBe(0);
+    expect(stats.proactiveWaitMs).toBe(42_500);
+    expect(stats.policies["trade-search-request-limit"]?.requestsSent).toBe(6);
+  });
+
+  it("applies conservative cold-start bucket (4/10s) and deduplicates concurrent search & fetch requests with stats", async () => {
+    let searchCalls = 0;
+    let fetchCalls = 0;
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      await new Promise((r) => setTimeout(r, 10));
+      if (url.includes("/api/trade2/search/")) {
+        searchCalls++;
+        return new Response(JSON.stringify({ id: "QDEDUP", total: 1, result: ["item-d1"] }), { status: 200 });
+      }
+      if (url.includes("/api/trade2/fetch/")) {
+        fetchCalls++;
+        const ids = url.split("/fetch/")[1]!.split("?")[0]!.split(",");
+        return new Response(
+          JSON.stringify({
+            result: ids.map((id) => ({
+              id,
+              listing: { price: { amount: 1, currency: "divine" } },
+              item: { name: `Item ${id}`, baseType: "Gold Ring", ilvl: 82 },
+            })),
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    const [s1, s2] = await Promise.all([
+      searchTrade2({ base_type: "Gold Ring", min_ilvl: 82 }, { fetchImpl: mockFetch }),
+      searchTrade2({ base_type: "Gold Ring", min_ilvl: 82 }, { fetchImpl: mockFetch }),
+    ]);
+    expect(searchCalls).toBe(1);
+    expect(fetchCalls).toBe(1);
+    expect(s1.provenance.cached).toBe(false);
+    expect(s2.provenance.cached).toBe(true);
+
+    // Also deduplicate overlapping concurrent fetchTrade2Items calls
+    const [f1, f2] = await Promise.all([
+      fetchTrade2Items(["ov1", "ov2"], { fetchImpl: mockFetch }),
+      fetchTrade2Items(["ov2", "ov3"], { fetchImpl: mockFetch }),
+    ]);
+    expect(f1.map((i) => i.id)).toEqual(["ov1", "ov2"]);
+    expect(f2.map((i) => i.id)).toEqual(["ov2", "ov3"]);
+    // ov2 was deduped in-flight across the 2 concurrent fetch calls
+    const stats = getTradeRateLimitStats();
+    expect(stats.deduped).toBeGreaterThanOrEqual(2);
+    expect(stats.requestsSent).toBe(4); // 1 search + 1 search-fetch + 2 item-fetch batches
+
+    // Cold-start conservative search limit (4 per 10s before any headers): 5th sequential search sleeps 10_000ms
+    resetTradeRateLimitState();
+    clearTrade2SearchCache();
+    let coldNow = 1_700_000_000_000;
+    const coldSlept: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      await fetchTrade2WithRateLimit(
+        "https://www.pathofexile.com/api/trade2/search/poe2/Standard",
+        { method: "POST", body: "{}" },
+        "trade-search",
+        "https://www.pathofexile.com/trade2/search/poe2/Standard",
+        {
+          fetchImpl: async () => new Response(JSON.stringify({ id: `C${i}`, total: 0, result: [] }), { status: 200 }),
+          nowImpl: () => coldNow,
+          sleepImpl: async (ms) => {
+            coldSlept.push(ms);
+            coldNow += ms;
+          },
+          maxRetries: 0,
+          maxWaitMs: 15_000,
+        },
+      );
+    }
+    expect(coldSlept).toEqual([10_000]);
+  });
+
+  it("batches /fetch in chunks of 10, resolves partial disk-cache hits first, and honors noCache & TTL envs", async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "exile-mcp-fetch-batch-"));
+    const prevSearchTtl = process.env.EXILE_MCP_TRADE_SEARCH_CACHE_TTL_MS;
+    const prevFetchTtl = process.env.EXILE_MCP_TRADE_FETCH_CACHE_TTL_MS;
+    try {
+      let now = 1_700_000_000_000;
+      const fetchedBatches: string[][] = [];
+
+      const mockFetch: typeof fetch = async (input) => {
+        const url = String(input);
+        const ids = url.split("/fetch/")[1]!.split("?")[0]!.split(",");
+        fetchedBatches.push(ids);
+        return new Response(
+          JSON.stringify({
+            result: ids.map((id) => ({
+              id,
+              listing: { price: { amount: 5, currency: "exalted" } },
+              item: { name: `Item ${id}`, baseType: "Breach Ring", ilvl: 82 },
+            })),
+          }),
+          { status: 200 },
+        );
+      };
+
+      // Pre-populate 4 IDs into disk cache
+      await fetchTrade2Items(["id2", "id5", "id8", "id11"], {
+        cacheDir: tempDir,
+        fetchImpl: mockFetch,
+        nowImpl: () => now,
+      });
+      expect(fetchedBatches).toEqual([["id2", "id5", "id8", "id11"]]);
+
+      // Simulate fresh process by clearing in-memory caches and stats
+      clearTrade2SearchCache();
+      resetTradeRateLimitState();
+      fetchedBatches.length = 0;
+
+      // Request 12 IDs where 4 are already cached on disk -> ONLY 1 fetch batch of the 8 missing IDs!
+      const twelveIds = Array.from({ length: 12 }, (_, i) => `id${i + 1}`);
+      const items = await fetchTrade2Items(twelveIds, {
+        cacheDir: tempDir,
+        fetchImpl: mockFetch,
+        nowImpl: () => now,
+      });
+
+      expect(fetchedBatches).toEqual([["id1", "id3", "id4", "id6", "id7", "id9", "id10", "id12"]]);
+      expect(items.map((x) => x.id)).toEqual(twelveIds);
+      const stats = getTradeRateLimitStats(now);
+      expect(stats.cacheHits).toBe(4);
+      expect(stats.cacheMisses).toBe(8);
+      expect(stats.requestsSent).toBe(1);
+
+      // 0 cached of 12 IDs -> packed into 2 batches of 10 + 2
+      clearTrade2SearchCache();
+      resetTradeRateLimitState();
+      fetchedBatches.length = 0;
+      const twelveFreshIds = Array.from({ length: 12 }, (_, i) => `fresh${i + 1}`);
+      const freshItems = await fetchTrade2Items(twelveFreshIds, {
+        cacheDir: tempDir,
+        fetchImpl: mockFetch,
+        nowImpl: () => now,
+      });
+      expect(fetchedBatches.map((b) => b.length)).toEqual([10, 2]);
+      expect(freshItems).toHaveLength(12);
+
+      // noCache: true neither reads nor writes cache
+      fetchedBatches.length = 0;
+      await fetchTrade2Items(["id1", "uncached99"], {
+        cacheDir: tempDir,
+        fetchImpl: mockFetch,
+        nowImpl: () => now,
+        noCache: true,
+      });
+      expect(fetchedBatches).toEqual([["id1", "uncached99"]]);
+      clearTrade2SearchCache();
+      fetchedBatches.length = 0;
+      await fetchTrade2Items(["uncached99"], {
+        cacheDir: tempDir,
+        fetchImpl: mockFetch,
+        nowImpl: () => now,
+      });
+      // uncached99 was NOT written during noCache:true, so it still misses
+      expect(fetchedBatches).toEqual([["uncached99"]]);
+
+      // EXILE_MCP_TRADE_FETCH_CACHE_TTL_MS override expires item early
+      process.env.EXILE_MCP_TRADE_FETCH_CACHE_TTL_MS = "1000";
+      process.env.EXILE_MCP_TRADE_SEARCH_CACHE_TTL_MS = "1000";
+      clearTrade2SearchCache();
+      fetchedBatches.length = 0;
+      await fetchTrade2Items(["env1"], { cacheDir: tempDir, fetchImpl: mockFetch, nowImpl: () => now });
+      clearTrade2SearchCache();
+      now += 1_500;
+      await fetchTrade2Items(["env1"], { cacheDir: tempDir, fetchImpl: mockFetch, nowImpl: () => now });
+      expect(fetchedBatches).toEqual([["env1"], ["env1"]]);
+    } finally {
+      if (prevSearchTtl !== undefined) process.env.EXILE_MCP_TRADE_SEARCH_CACHE_TTL_MS = prevSearchTtl;
+      else delete process.env.EXILE_MCP_TRADE_SEARCH_CACHE_TTL_MS;
+      if (prevFetchTtl !== undefined) process.env.EXILE_MCP_TRADE_FETCH_CACHE_TTL_MS = prevFetchTtl;
+      else delete process.env.EXILE_MCP_TRADE_FETCH_CACHE_TTL_MS;
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("shares rate-limit budget across processes via atomic JSON state and honors EXILE_MCP_TRADE_NO_DISK_CACHE=1", async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "exile-mcp-rl-shared-"));
+    const prevNoDisk = process.env.EXILE_MCP_TRADE_NO_DISK_CACHE;
+    try {
+      let now = 1_700_000_000_000;
+      const stateFile = join(tempDir, "rate-limit-state.json");
+
+      // Process A hits search endpoint twice and writes shared rate-limit-state.json
+      await fetchTrade2WithRateLimit(
+        "https://www.pathofexile.com/api/trade2/search/poe2/Standard",
+        { method: "POST", body: "{}" },
+        "trade-search",
+        "https://www.pathofexile.com/trade2/search/poe2/Standard",
+        {
+          cacheDir: tempDir,
+          fetchImpl: async () =>
+            new Response(JSON.stringify({ id: "P1", total: 0, result: [] }), {
+              status: 200,
+              headers: {
+                "x-rate-limit-policy": "trade-search-request-limit",
+                "x-rate-limit-ip": "2:10:60",
+                "x-rate-limit-ip-state": "2:10:0",
+              },
+            }),
+          nowImpl: () => now,
+          sleepImpl: async () => {},
+          maxRetries: 0,
+          maxWaitMs: 25_000,
+        },
+      );
+
+      const persisted = JSON.parse(readFileSync(stateFile, "utf8")) as {
+        v: number;
+        policies: Record<string, { hitRecords: Array<{ ts: number }>; tiers: Array<{ maxHits: number }> }>;
+      };
+      expect(persisted.v).toBe(1);
+      expect(persisted.policies["trade-search-request-limit"]?.tiers[0]?.maxHits).toBe(2);
+
+      // Simulate Process B reading pre-populated shared state (without wiping stateFile via resetTradeRateLimitState)
+      const sharedFile2 = join(tempDir, "proc-b-state.json");
+      writeFileSync(
+        sharedFile2,
+        JSON.stringify({
+          v: 1,
+          policies: {
+            "trade-search-request-limit": {
+              blockedUntilMs: now + 6_000,
+              hitRecords: [{ ts: now, nonce: "procA" }],
+              tiers: [{ rule: "Ip", maxHits: 2, periodSec: 10, penaltySec: 60, externalHits: 1, observedAtMs: now, activePenaltySec: 6 }],
+              hasObservedHeaders: true,
+              updatedAtMs: now,
+            },
+          },
+        }),
+        "utf8",
+      );
+
+      const sleptB: number[] = [];
+      await fetchTrade2WithRateLimit(
+        "https://www.pathofexile.com/api/trade2/search/poe2/Standard",
+        { method: "POST", body: "{}" },
+        "trade-search",
+        "https://www.pathofexile.com/trade2/search/poe2/Standard",
+        {
+          rateLimitStateFile: sharedFile2,
+          fetchImpl: async () => new Response("{}", { status: 200 }),
+          nowImpl: () => now,
+          sleepImpl: async (ms) => {
+            sleptB.push(ms);
+            now += ms;
+          },
+          maxRetries: 0,
+          maxWaitMs: 25_000,
+        },
+      );
+      expect(sleptB[0]).toBeGreaterThanOrEqual(6_000);
+
+      // EXILE_MCP_TRADE_NO_DISK_CACHE=1 disables writing rate-limit state file
+      process.env.EXILE_MCP_TRADE_NO_DISK_CACHE = "1";
+      const disabledFile = join(tempDir, "should-not-exist.json");
+      await fetchTrade2WithRateLimit(
+        "https://www.pathofexile.com/api/trade2/search/poe2/Standard",
+        { method: "POST", body: "{}" },
+        "trade-search",
+        "https://www.pathofexile.com/trade2/search/poe2/Standard",
+        {
+          rateLimitStateFile: disabledFile,
+          fetchImpl: async () => new Response("{}", { status: 200 }),
+          nowImpl: () => now,
+          sleepImpl: async () => {},
+          maxRetries: 0,
+          maxWaitMs: 25_000,
+        },
+      );
+      expect(() => readFileSync(disabledFile, "utf8")).toThrow();
+    } finally {
+      if (prevNoDisk !== undefined) process.env.EXILE_MCP_TRADE_NO_DISK_CACHE = prevNoDisk;
+      else delete process.env.EXILE_MCP_TRADE_NO_DISK_CACHE;
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves Retry-After 429 retry tracking and immediate cloudflare_blocked errors in observability stats", async () => {
+    let calls = 0;
+    const slept: number[] = [];
+    const retryRes = await fetchTrade2WithRateLimit(
+      "https://www.pathofexile.com/api/trade2/search/poe2/Standard",
+      { method: "POST", body: "{}" },
+      "trade-search",
+      "https://www.pathofexile.com/trade2/search/poe2/Standard",
+      {
+        fetchImpl: async () => {
+          calls++;
+          if (calls === 1) {
+            return new Response(JSON.stringify({ error: { message: "Rate limit" } }), {
+              status: 429,
+              headers: { "retry-after": "3" },
+            });
+          }
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        },
+        nowImpl: () => 1_700_000_000_000,
+        sleepImpl: async (ms) => {
+          slept.push(ms);
+        },
+        maxRetries: 1,
+        maxWaitMs: 10_000,
+      },
+    );
+    expect(retryRes.status).toBe(200);
+    expect(slept).toEqual([3_000]);
+    expect(getTradeRateLimitStats().retries429).toBe(1);
+
+    await expect(
+      fetchTrade2WithRateLimit(
+        "https://www.pathofexile.com/api/trade2/search/poe2/Standard",
+        { method: "POST", body: "{}" },
+        "trade-search",
+        "https://www.pathofexile.com/trade2/search/poe2/Standard",
+        {
+          fetchImpl: async () =>
+            new Response("<html><title>Just a moment...</title></html>", {
+              status: 403,
+              headers: { "cf-mitigated": "challenge", "content-type": "text/html" },
+            }),
+          nowImpl: () => 1_700_000_000_000,
+          sleepImpl: async () => {},
+          maxRetries: 2,
+          maxWaitMs: 10_000,
+        },
+      ),
+    ).rejects.toThrow(/cloudflare_blocked/i);
+    expect(getTradeRateLimitStats().cloudflareBlocks).toBe(1);
   });
 });

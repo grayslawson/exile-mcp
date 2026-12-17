@@ -83,7 +83,7 @@ export interface SweetspotResult {
   base: string;
   targets: string[];
   lever: string;
-  bestIlvl: number;
+  bestIlvl: number | null;
   bestHitProbability: number;
   ilvl82HitProbability: number;
   dilutionRatio: number;

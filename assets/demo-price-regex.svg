@@ -28,7 +28,7 @@
     <circle cx="64" cy="21" r="5.5" fill="#27c93f"/>
     <text x="90" y="26" fill="#e6edf3" font-size="13" font-weight="600" class="sans">ExileMCP MCP Apps — Live Trade2 Comps · 0-FP Regex · Loot Filter Audit</text>
     <rect x="694" y="10" width="168" height="22" rx="11" fill="#c9a255" fill-opacity="0.16" stroke="#c9a255" stroke-opacity="0.5" stroke-width="1"/>
-    <text x="778" y="25" text-anchor="middle" fill="#f0d38a" font-size="11" font-weight="700" class="mono">v0.1.0-alpha.30</text>
+    <text x="778" y="25" text-anchor="middle" fill="#f0d38a" font-size="11" font-weight="700" class="mono">v0.2.0 · 1.0.0c</text>
 
     <!-- LEFT PANEL: Live Trade2 Comp Pricing -->
     <rect x="20" y="58" width="414" height="362" rx="12" fill="#131926" stroke="#c9a255" stroke-opacity="0.4" stroke-width="1.2"/>
@@ -90,11 +90,11 @@
     <text x="466" y="294" fill="#94a3b8" font-size="11.5" class="sans">Top-down .filter simulator · Juiced strictness · Build base guard</text>
 
     <rect x="466" y="306" width="376" height="46" rx="8" fill="#ef4444" fill-opacity="0.14" stroke="#f87171" stroke-opacity="0.55" stroke-width="1.2"/>
-    <text x="480" y="326" fill="#fca5a5" font-size="12" font-weight="800" class="mono">HIDING VALUABLES (2)</text>
+    <text x="480" y="326" fill="#fca5a5" font-size="12" font-weight="800" class="mono">1.0.0c FILTER ERRORS (2)</text>
     <text x="664" y="326" fill="#86efac" font-size="11.5" font-weight="700" class="mono">Patch Ready ✓</text>
-    <text x="480" y="344" fill="#fecaca" font-size="11" class="sans">Rescued: Omen of Light · ilvl 82 Twilight Tiara · Hid clutter</text>
+    <text x="480" y="344" fill="#fecaca" font-size="11" class="sans">Fixed: Crimson Copper → Sanguar Resin · Removed Homogenising</text>
 
-    <text x="466" y="376" fill="#94a3b8" font-size="10.5" class="mono">52 Tools · 12 Resources (5 MCP App UI Cards) · poe2_memory</text>
+    <text x="466" y="376" fill="#94a3b8" font-size="10.5" class="mono">54 Tools · 12 Resources (5 MCP App UI Cards) · poe2_memory</text>
     <text x="466" y="396" fill="#64748b" font-size="10.5" class="mono">MCP 2026-07-28 Tasks · URL Elicitation · Feedback</text>
   </g>
 

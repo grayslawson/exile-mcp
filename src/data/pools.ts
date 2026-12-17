@@ -360,6 +360,33 @@ export function resolveBundledModPool(baseOrClass: string, dataPath?: string): M
 }
 
 /**
+ * When a caller passes a generic armour class (e.g. `"Helmets"` -> `"Helmets (BASE)"`) whose `(BASE)` pool
+ * contains zero Armour/Evasion/Energy Shield mods, automatically refines it to the matching defence sub-pool
+ * (`(STR)`, `(DEX)`, `(INT)`, `(STR/DEX)`, `(DEX/INT)`, `(STR/INT)`, `(STR/DEX/INT)`) whenever the target
+ * mod list explicitly asks for defence stats.
+ */
+export function refineBasePoolForTargets(
+  pool: ModPoolSpec | null,
+  targets: readonly string[],
+  dataPath?: string,
+): ModPoolSpec | null {
+  if (!pool || !/\(base\)$/i.test(pool.itemClass) || !targets.length) return pool;
+  const joined = targets.join(" ").toLowerCase();
+  const wantStr = /\barmour\b|\barmor\b/.test(joined);
+  const wantDex = /\bevasion\b|\bev\b/.test(joined);
+  const wantInt = /\benergy\s+shield\b|\bes\b/.test(joined);
+  if (!wantStr && !wantDex && !wantInt) return pool;
+  const attrs: string[] = [];
+  if (wantStr) attrs.push("STR");
+  if (wantDex) attrs.push("DEX");
+  if (wantInt) attrs.push("INT");
+  const bare = pool.itemClass.replace(/\s*\(base\)$/i, "").trim();
+  const pack = loadPack(dataPath);
+  const candidate = pack.classByLower.get(`${bare.toLowerCase()} (${attrs.join("/").toLowerCase()})`);
+  return candidate ? (pack.raw.classes[candidate] ?? pool) : pool;
+}
+
+/**
  * Lists all item class keys available in the bundled PoE2 1.0 mod-pool pack.
  */
 export function listBundledModPoolClasses(dataPath?: string): string[] {

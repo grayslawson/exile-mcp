@@ -7,11 +7,12 @@ import { parsePoe2Item } from "../crafting/parser.js";
 import { computeIlvlSweetspot } from "../crafting/sweetspot.js";
 import { loadBundledBuildsPack, saveCustomIndexedBuild } from "../data/builds.js";
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
-import { formatMissingModPoolError, listBundledModPoolClasses, resolveBundledModPool } from "../data/pools.js";
+import { formatMissingModPoolError, listBundledModPoolClasses, refineBasePoolForTargets, resolveBundledModPool } from "../data/pools.js";
 import { WAYSTONE_BUILD_PRESETS, WAYSTONE_MODS } from "../data/waystone-mods.js";
 import { scanCurrencyArbitrage, type CurrencyPairQuote } from "../economy/arbitrage.js";
 import { priceItemBatch } from "../economy/batchPricing.js";
 import { planBulkCraft, type BulkCraftParams } from "../economy/bulkCraft.js";
+import { PROFIT_CRAFT_ARCHETYPES_1_0, scanProfitCrafts, type ScanProfitCraftsParams } from "../economy/profitCraft.js";
 import { planCommanderDispatch } from "../economy/commanders.js";
 import { priceItemWithComps } from "../economy/compPricing.js";
 import { type LeaguePricingStage } from "../economy/pricing.js";
@@ -48,14 +49,20 @@ import {
   parsePoe2BuildZipBuffer,
 } from "../pob/buildFile.js";
 import { extractBuildDps, parsePobBuild, pickPositiveStat, pickStat } from "../pob/parser.js";
-import { planBudgetTiers, planBuildRoadmap } from "../pob/roadmap.js";
+import {
+  planBudgetTiers,
+  planBuildRoadmap,
+  type UpgradeGoalPreset,
+  type UpgradeObjectiveWeights,
+} from "../pob/roadmap.js";
 import { compareRunes, solveResistAndAttrGaps, type CompareRunesParams } from "../pob/runes.js";
 import { simulateUpgradeEfficiency, type UpgradeEfficiencyParams } from "../pob/simulator.js";
 import { solveSpiritKnapsack } from "../pob/spirit.js";
 import { rankSupportGemsWithEngine } from "../pob/supports.js";
 import { analyzePobTree, rankNextTreeNodes } from "../pob/tree.js";
+import { computePobStatWeights } from "../pob/weights.js";
 import { compilePoe2Regex, type CompileRegexInput } from "../regex/compiler.js";
-import { searchTrade2, type Trade2LiveSearchParams } from "../trade/search.js";
+import { getTradeRateLimitStats, searchTrade2, type Trade2LiveSearchParams } from "../trade/search.js";
 import {
   findCraftingBases,
   findCraftFixSnipes,
@@ -478,8 +485,42 @@ export const EXILE_MCP_TOOLS = [
           enum: ["armour", "evasion", "es", "armour_evasion", "armour_es", "evasion_es", "armour_evasion_es", "any"],
           description: "Defence type candidates must match. Defaults to each slot's equipped base; \"any\" allows every defence type.",
         },
+        goal: {
+          type: "string",
+          enum: ["balanced", "bossing", "mapping", "mf_rarity"],
+          description: "Goal preset for objective ranking (balanced | bossing | mapping | mf_rarity).",
+        },
+        objective_weights: {
+          type: "object",
+          description: "Optional objective weight overrides: { dps, ehp, rarity, move_speed, chaos_res }.",
+          properties: {
+            dps: { type: "number" },
+            ehp: { type: "number" },
+            rarity: { type: "number" },
+            move_speed: { type: "number" },
+            chaos_res: { type: "number" },
+          },
+        },
+        include_craft_comparison: {
+          type: "boolean",
+          description: "When true, attaches head-to-head buy vs. craft vs. finish-current comparison per slot.",
+        },
       },
       required: ["code_or_xml"],
+    },
+  },
+  {
+    name: "poe2_pob_weights",
+    description:
+      "Compute exact build-specific stat weights via a single batched headless PoB2 perturbation pass: returns dDPS%/dEHP% per unit, normalized DPS/EHP weights, top DPS/EHP vectors, and Trade2 weighted stat filter entries for gear upgrades (refuses cleanly with unavailable if no PoB2 engine is configured).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path" },
+        code_or_url: { type: "string", description: "Alias for code_or_xml" },
+        pob_code: { type: "string", description: "Alias for code_or_xml" },
+        build_file: { type: "string", description: "Alias for code_or_xml (local .pob/.xml file path)" },
+      },
     },
   },
   {
@@ -855,6 +896,31 @@ export const EXILE_MCP_TOOLS = [
     },
   },
   {
+    name: "poe2_profit_craft",
+    description:
+      "PoE 2 1.0.0c profit-craft scanner across 12 verified meta archetypes using computeCraftPlan (ssp_mdp / 4t + Desecrate / Essence / Transcendent Alloy), live poe2scout currency prices (in ex / div), and tiered partial-hit resale (returns exact break_even_resale_div without fabricating profit when execute is false and no resale_overrides are supplied).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        league: { type: "string" },
+        archetypes: {
+          type: "array",
+          items: { type: "string" },
+          description: `Optional archetype IDs or build tags to filter (${PROFIT_CRAFT_ARCHETYPES_1_0.map((a) => a.id).join(", ")})`,
+        },
+        max_bankroll_div: { type: "number", description: "Filter out crafts whose p50 bankroll exceeds this div cap" },
+        ex_per_div: { type: "number", description: "Override ex per div rate" },
+        execute: { type: "boolean", description: "Set true to fetch live poe2scout currency prices and Trade2 comp resale prices (default false)" },
+        resale_overrides: {
+          type: "object",
+          description: "Optional map of archetype ID -> { jackpot_div, partial_div?, brick_ex?, base_ex? }",
+        },
+        sims: { type: "integer", minimum: 200, maximum: 2000 },
+        limit: { type: "integer", minimum: 1, maximum: 50 },
+      },
+    },
+  },
+  {
     name: "poe2_trade_upgrade_search",
     description:
       "Constraint-aware gear upgrade finder: from character resists, attributes, spirit, level and current item, computes the minimum resists/attributes/spirit a replacement must carry, builds the exact Trade2 query (req level, Strength requirement, charm slots, excluded flat elements, budget), simulates Ice Shot style DPS change, keeps candidates on the same defence type as the current item (Armour, Evasion, Energy Shield or a mix), drops bases whose attribute requirements the character cannot meet, respects passive-tree context passed in character.notables (e.g. Subterfuge Mask forces Energy Shield helmets), rejects any listing that breaks a hard constraint, and returns the top results with direct one-item Trade2 links. Set preferences.dry_run for the query and constraints only.",
@@ -886,7 +952,7 @@ export const EXILE_MCP_TOOLS = [
         preferences: {
           type: "object",
           description:
-            "exclude_flat_elements, preserve_charm_slots, min_chaos_res, min_life, min_evasion, min_es, want_attributes, min_attribute_bonus, max_results (default 5), dry_run",
+            "exclude_flat_elements, preserve_charm_slots, min_chaos_res, min_life, min_evasion, min_es, min_rarity, min_move_speed, want_attributes, min_attribute_bonus, max_results (default 5), dry_run",
         },
       },
       required: ["slot", "budget_div"],
@@ -1086,6 +1152,22 @@ export const EXILE_MCP_TOOLS = [
         ele_cap: { type: "number" },
         ehp_weight: { type: "number" },
         beam_width: { type: "integer" },
+        goal: {
+          type: "string",
+          enum: ["balanced", "bossing", "mapping", "mf_rarity"],
+          description: "Goal preset for objective ranking (balanced | bossing | mapping | mf_rarity).",
+        },
+        objective_weights: {
+          type: "object",
+          description: "Optional objective weight overrides: { dps, ehp, rarity, move_speed, chaos_res }.",
+          properties: {
+            dps: { type: "number" },
+            ehp: { type: "number" },
+            rarity: { type: "number" },
+            move_speed: { type: "number" },
+            chaos_res: { type: "number" },
+          },
+        },
       },
     },
   },
@@ -1975,6 +2057,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                   resources: EXILE_MCP_RESOURCES.map((r) => r.uri),
                   prompts: EXILE_MCP_PROMPTS.map((p) => p.name),
                   memory: { hasProfile, noteCount: mem.notes.length },
+                  trade_rate_limit: getTradeRateLimitStats(),
                   ...(latestUpdateNotice ? { update_available: latestUpdateNotice } : {}),
                   ...(telemetryTip ? { telemetry_tip: telemetryTip } : {}),
                 },
@@ -2009,7 +2092,8 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           case "poe2_parse_item":
             return { jsonrpc: "2.0", id, result: textResult(parsePoe2Item(resolveTextOrFileInput(String(args.text ?? ""))), patch) };
           case "poe2_craft_odds": {
-            const pool = needPool(String(args.base ?? ""));
+            const target = String(args.target ?? "");
+            const pool = refineBasePoolForTargets(needPool(String(args.base ?? "")), [target], opts.dataPath)!;
             return {
               jsonrpc: "2.0",
               id,
@@ -2017,7 +2101,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 computeCraftOdds({
                   pool,
                   ilvl: Number(args.ilvl ?? 82),
-                  target: String(args.target ?? ""),
+                  target,
                   lever: typeof args.lever === "string" ? args.lever : undefined,
                   omen: typeof args.omen === "string" ? args.omen : undefined,
                   omens: Array.isArray(args.omens) ? args.omens.map(String) : undefined,
@@ -2029,8 +2113,8 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             };
           }
           case "poe2_craft_sweetspot": {
-            const pool = needPool(String(args.base ?? ""));
             const targets = Array.isArray(args.targets) ? args.targets.map(String) : [String(args.targets ?? "")];
+            const pool = refineBasePoolForTargets(needPool(String(args.base ?? "")), targets, opts.dataPath)!;
             return {
               jsonrpc: "2.0",
               id,
@@ -2047,9 +2131,9 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           }
           case "poe2_craft_plan": {
             const baseName = String(args.base ?? "");
-            const pool = needPool(baseName);
             const ilvl = Number(args.ilvl ?? 82);
             const targets = Array.isArray(args.targets) ? args.targets.map(String) : [String(args.targets ?? "")];
+            const pool = refineBasePoolForTargets(needPool(baseName), targets, opts.dataPath)!;
             const serleTriumph = Boolean(args.serle_triumph);
             const astridCreativityEnabled = Boolean(args.astrid_creativity);
             const fracturedMods = Array.isArray(args.fractured_mods) ? args.fractured_mods.map(String) : undefined;
@@ -2316,18 +2400,50 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           case "poe2_upgrade_efficiency": {
             const rawSimInput = String(args.code_or_xml ?? args.code_or_url ?? "");
             const resolvedSim = await resolvePobInput(rawSimInput);
+            const goalRaw = typeof args.goal === "string" ? args.goal : undefined;
+            const goal: UpgradeGoalPreset | undefined =
+              goalRaw === "balanced" || goalRaw === "bossing" || goalRaw === "mapping" || goalRaw === "mf_rarity"
+                ? goalRaw
+                : undefined;
+            const objectiveWeights =
+              args.objective_weights && typeof args.objective_weights === "object" && !Array.isArray(args.objective_weights)
+                ? (args.objective_weights as UpgradeObjectiveWeights)
+                : undefined;
+            const includeCraftComparison =
+              typeof args.include_craft_comparison === "boolean" ? args.include_craft_comparison : undefined;
             const out = await simulateUpgradeEfficiency(
               {
                 ...(args as unknown as UpgradeEfficiencyParams),
                 code_or_xml: resolvedSim,
                 league: typeof args.league === "string" ? args.league : defaultLeague,
                 dataPath: opts.dataPath,
+                ...(goal !== undefined ? { goal } : {}),
+                ...(objectiveWeights !== undefined ? { objective_weights: objectiveWeights } : {}),
+                ...(includeCraftComparison !== undefined ? { include_craft_comparison: includeCraftComparison } : {}),
               },
               {
                 defaultLeague,
                 userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
               },
             );
+            return { jsonrpc: "2.0", id, result: textResult(out, patch) };
+          }
+          case "poe2_pob_weights": {
+            const rawPob =
+              typeof args.code_or_xml === "string" && args.code_or_xml.trim()
+                ? args.code_or_xml
+                : typeof args.pob_code === "string" && args.pob_code.trim()
+                  ? args.pob_code
+                  : typeof args.build_file === "string" && args.build_file.trim()
+                    ? args.build_file
+                    : typeof args.code_or_url === "string" && args.code_or_url.trim()
+                      ? args.code_or_url
+                      : "";
+            if (!rawPob) {
+              throw new Error("poe2_pob_weights requires code_or_xml (or code_or_url, pob_code, or build_file).");
+            }
+            const resolved = await resolvePobInput(rawPob);
+            const out = await computePobStatWeights(resolved, { dataPath: opts.dataPath });
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
           case "poe2_pob_compare": {
@@ -2491,6 +2607,25 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             );
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
+          case "poe2_profit_craft": {
+            const out = await scanProfitCrafts(
+              {
+                ...(args as ScanProfitCraftsParams),
+                league: typeof args.league === "string" ? args.league : defaultLeague,
+                dataPath: opts.dataPath,
+              },
+              {
+                fetchImpl: opts.tradeFetchImpl,
+                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+                trade: {
+                  defaultLeague,
+                  fetchImpl: opts.tradeFetchImpl,
+                  userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+                },
+              },
+            );
+            return { jsonrpc: "2.0", id, result: textResult(out, patch) };
+          }
           case "poe2_trade_upgrade_search": {
             const out = await searchUpgrades(args as unknown as UpgradeSearchParams, {
               defaultLeague,
@@ -2589,6 +2724,15 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             const beamWidth = typeof args.beam_width === "number" ? args.beam_width : undefined;
             const budgetDiv = typeof args.budget_div === "number" ? args.budget_div : undefined;
             const explicitCandidates = Array.isArray(args.candidates) ? (args.candidates as never) : undefined;
+            const goalRaw = typeof args.goal === "string" ? args.goal : undefined;
+            const goal: UpgradeGoalPreset | undefined =
+              goalRaw === "balanced" || goalRaw === "bossing" || goalRaw === "mapping" || goalRaw === "mf_rarity"
+                ? goalRaw
+                : undefined;
+            const objectiveWeights =
+              args.objective_weights && typeof args.objective_weights === "object" && !Array.isArray(args.objective_weights)
+                ? (args.objective_weights as UpgradeObjectiveWeights)
+                : undefined;
 
             const hasExplicitBaseline = Boolean(args.baseline && typeof args.baseline === "object" && !Array.isArray(args.baseline));
             const rawPobInput =
@@ -2611,6 +2755,8 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 ehpWeight,
                 beamWidth,
                 budgetDiv,
+                goal,
+                objectiveWeights,
               });
               return {
                 jsonrpc: "2.0",
@@ -2637,6 +2783,8 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               ehpWeight,
               beamWidth,
               budgetDiv,
+              goal,
+              objectiveWeights,
             });
             return {
               jsonrpc: "2.0",

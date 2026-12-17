@@ -1,6 +1,18 @@
+import { randomBytes } from "node:crypto";
 import { lruGet, lruSet } from "../net/httpLimits.js";
 import { POE2_RUNES_AND_CORES } from "../pob/runes.js";
-import { readTrade2DiskCache, TRADE2_SEARCH_DISK_TTL_MS, writeTrade2DiskCache } from "./diskCache.js";
+import {
+  clearTrade2RateLimitStateFile,
+  getTrade2FetchCacheTtlMs,
+  getTrade2SearchCacheTtlMs,
+  readTrade2DiskCache,
+  readTrade2RateLimitStateFile,
+  resolveTrade2RateLimitStatePath,
+  TRADE2_FETCH_DISK_TTL_MS,
+  TRADE2_SEARCH_DISK_TTL_MS,
+  writeTrade2DiskCache,
+  writeTrade2RateLimitStateFile,
+} from "./diskCache.js";
 import { buildDirectItemTradeUrl } from "./itemUrl.js";
 import {
   buildTrade2SearchUrl,
@@ -19,11 +31,19 @@ const FETCH_TIMEOUT_MS = 15_000;
 const DEFAULT_CACHE_TTL_MS = 60_000;
 const TRADE2_STATS_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 100;
+const MAX_FETCH_ITEM_CACHE_ENTRIES = 500;
+const MAX_FETCH_BATCH_SIZE = 10;
 const MAX_RATE_POLICY_ENTRIES = 64;
 const DEFAULT_MAX_RETRIES = 2;
 const MAX_RATE_LIMIT_WAIT_MS = 25_000;
 const BASE_BACKOFF_MS = 2_000;
 const DEFAULT_DIVINE_IN_EX = 200;
+const MAX_HIT_HISTORY_RETAIN_MS = 60 * 60 * 1000;
+const ORIGINAL_DATE_NOW = Date.now;
+
+export const POLICY_TRADE_SEARCH = "trade-search-request-limit";
+export const POLICY_TRADE_FETCH = "trade-fetch-request-limit";
+export const POLICY_TRADE_EXCHANGE = "trade-exchange-request-limit";
 
 export type Trade2ErrorKind = "rate_limited" | "cloudflare_blocked" | "http_error";
 
@@ -82,9 +102,17 @@ export interface Trade2SearchOptions {
   userAgent?: string;
   fetchImpl?: typeof fetch;
   bypassCache?: boolean;
+  /** Opt out of reading and writing search and fetch caches (memory + disk). */
+  noCache?: boolean;
   cacheTtlMs?: number;
+  /** Override per-ID `/fetch` item cache TTL (defaults to 10 min / EXILE_MCP_TRADE_FETCH_CACHE_TTL_MS). */
+  fetchCacheTtlMs?: number;
   /** Override persistent Trade2 disk cache directory (also enables disk caching during VITEST). */
   cacheDir?: string;
+  /** Override cross-process shared rate-limit state file path (for tests). */
+  rateLimitStateFile?: string;
+  /** Override proactive pacing jitter in ms (defaults to 50-150ms on real timers, 0 on mocked timers). */
+  jitterMs?: number;
   maxRetries?: number;
   maxWaitMs?: number;
   sleepImpl?: (ms: number) => Promise<void>;
@@ -171,26 +199,287 @@ export interface Trade2SearchResult {
   provenance: Trade2SearchProvenance;
 }
 
+export type RateLimitRuleKind = "Ip" | "Account";
+
 interface RateLimitBucket {
   max: number;
   windowSec: number;
   penaltySec: number;
   current: number;
   activePenaltySec: number;
+  rule?: RateLimitRuleKind;
+}
+
+interface RateLimitTierState {
+  rule: RateLimitRuleKind;
+  maxHits: number;
+  periodSec: number;
+  penaltySec: number;
+  externalHits: number;
+  observedAtMs: number;
+  activePenaltySec: number;
+}
+
+interface HitRecord {
+  ts: number;
+  nonce: string;
 }
 
 interface PolicyRateState {
   blockedUntilMs: number;
+  hitRecords: HitRecord[];
+  tiers: RateLimitTierState[];
+  hasObservedHeaders: boolean;
+  updatedAtMs: number;
+}
+
+interface PersistedRateLimitFile {
+  v: 1;
+  policies: Record<
+    string,
+    {
+      blockedUntilMs: number;
+      hitRecords: HitRecord[];
+      tiers: RateLimitTierState[];
+      hasObservedHeaders: boolean;
+      updatedAtMs: number;
+    }
+  >;
+}
+
+interface PolicyCounter {
+  requestsSent: number;
+  proactiveWaitMs: number;
+  retries429: number;
+  cloudflareBlocks: number;
+}
+
+export interface TradeRateLimitTierStats {
+  rule: RateLimitRuleKind;
+  maxHits: number;
+  periodSec: number;
+  penaltySec: number;
+  used: number;
+  remaining: number;
+  activePenaltySec: number;
+}
+
+export interface TradeRateLimitPolicyStats {
+  policy: string;
+  blockedUntilMs: number;
+  cooldownMs: number;
+  requestsSent: number;
+  proactiveWaitMs: number;
+  retries429: number;
+  cloudflareBlocks: number;
+  tiers: TradeRateLimitTierStats[];
+}
+
+export interface TradeRateLimitStats {
+  requestsSent: number;
+  cacheHits: number;
+  cacheMisses: number;
+  deduped: number;
+  proactiveWaitMs: number;
+  retries429: number;
+  cloudflareBlocks: number;
+  policies: Record<string, TradeRateLimitPolicyStats>;
 }
 
 const rateStateByPolicy = new Map<string, PolicyRateState>();
+const policyScheduleChains = new Map<string, Promise<void>>();
+const policyCounters = new Map<string, PolicyCounter>();
+const touchedRateLimitStatePaths = new Set<string>();
+
 const searchCache = new Map<string, { expiresAt: number; result: Trade2SearchResult }>();
 const inFlightSearches = new Map<string, Promise<Trade2SearchResult>>();
+const fetchItemCache = new Map<string, { expiresAt: number; item: Trade2SearchItem }>();
+const inFlightFetchItems = new Map<string, Promise<Trade2SearchItem | null>>();
 let trade2StatsCacheExpiresAt = 0;
+
+let statsRequestsSent = 0;
+let statsCacheHits = 0;
+let statsCacheMisses = 0;
+let statsDeduped = 0;
+let statsProactiveWaitMs = 0;
+let statsRetries429 = 0;
+let statsCloudflareBlocks = 0;
+
+function canonicalizePolicyKey(policyKey: string, headerPolicy?: string): string {
+  const raw = policyKey.trim().toLowerCase();
+  if (raw === "trade-search" || raw === POLICY_TRADE_SEARCH) return POLICY_TRADE_SEARCH;
+  if (raw === "trade-fetch" || raw === POLICY_TRADE_FETCH) return POLICY_TRADE_FETCH;
+  if (raw === "trade-exchange" || raw === POLICY_TRADE_EXCHANGE) return POLICY_TRADE_EXCHANGE;
+  if (raw === "default" && headerPolicy && headerPolicy.trim() && headerPolicy.trim().toLowerCase() !== "default") {
+    return canonicalizePolicyKey(headerPolicy.trim());
+  }
+  return policyKey.trim() || "default";
+}
+
+function defaultTiersForPolicy(canonicalPolicy: string): RateLimitTierState[] {
+  if (canonicalPolicy === POLICY_TRADE_FETCH) {
+    return [{ rule: "Ip", maxHits: 6, periodSec: 10, penaltySec: 10, externalHits: 0, observedAtMs: 0, activePenaltySec: 0 }];
+  }
+  return [{ rule: "Ip", maxHits: 4, periodSec: 10, penaltySec: 60, externalHits: 0, observedAtMs: 0, activePenaltySec: 0 }];
+}
+
+function getOrCreatePolicyState(canonicalPolicy: string): PolicyRateState {
+  const existing = rateStateByPolicy.get(canonicalPolicy);
+  if (existing) return existing;
+  const fresh: PolicyRateState = {
+    blockedUntilMs: 0,
+    hitRecords: [],
+    tiers: defaultTiersForPolicy(canonicalPolicy),
+    hasObservedHeaders: false,
+    updatedAtMs: 0,
+  };
+  lruSet(rateStateByPolicy, canonicalPolicy, fresh, MAX_RATE_POLICY_ENTRIES);
+  return fresh;
+}
+
+function getOrCreatePolicyCounter(canonicalPolicy: string): PolicyCounter {
+  let c = policyCounters.get(canonicalPolicy);
+  if (!c) {
+    c = { requestsSent: 0, proactiveWaitMs: 0, retries429: 0, cloudflareBlocks: 0 };
+    policyCounters.set(canonicalPolicy, c);
+  }
+  return c;
+}
+
+function effectiveTierCeiling(tier: RateLimitTierState): number {
+  const safetyMargin = tier.maxHits >= 12 && tier.penaltySec >= 60 ? 1 : 0;
+  return Math.max(1, tier.maxHits - safetyMargin);
+}
+
+function countTierUsage(state: PolicyRateState, tier: RateLimitTierState, nowMs: number): number {
+  const periodMs = tier.periodSec * 1000;
+  const windowStart = nowMs - periodMs;
+  let localCount = 0;
+  for (const hit of state.hitRecords) {
+    if (hit.ts > windowStart && hit.ts <= nowMs) {
+      localCount++;
+    }
+  }
+  const extActive = tier.externalHits > 0 && tier.observedAtMs + periodMs > nowMs ? tier.externalHits : 0;
+  return localCount + extActive;
+}
+
+function computeTierWaitMs(state: PolicyRateState, nowMs: number): number {
+  let waitMs = 0;
+  for (const tier of state.tiers) {
+    if (tier.maxHits <= 0 || tier.periodSec <= 0) continue;
+    const periodMs = tier.periodSec * 1000;
+    if (tier.activePenaltySec > 0) {
+      const penaltyUntil = tier.observedAtMs + tier.activePenaltySec * 1000;
+      if (penaltyUntil > nowMs) {
+        waitMs = Math.max(waitMs, penaltyUntil - nowMs);
+      }
+    }
+    const windowStart = nowMs - periodMs;
+    const expirations: number[] = [];
+    for (const hit of state.hitRecords) {
+      if (hit.ts > windowStart && hit.ts <= nowMs) {
+        expirations.push(hit.ts + periodMs);
+      }
+    }
+    const extExpiresAt = tier.observedAtMs + periodMs;
+    if (tier.externalHits > 0 && extExpiresAt > nowMs) {
+      for (let k = 0; k < tier.externalHits; k++) {
+        expirations.push(extExpiresAt);
+      }
+    }
+    const ceiling = effectiveTierCeiling(tier);
+    if (expirations.length >= ceiling) {
+      expirations.sort((a, b) => a - b);
+      const unlockAt = expirations[expirations.length - ceiling]!;
+      if (unlockAt > nowMs) {
+        waitMs = Math.max(waitMs, unlockAt - nowMs);
+      }
+    }
+  }
+  return waitMs;
+}
+
+function pruneHitRecords(state: PolicyRateState, nowMs: number): void {
+  const maxPeriodMs = state.tiers.reduce((acc, t) => Math.max(acc, t.periodSec * 1000), 60_000);
+  const cutoff = nowMs - Math.min(MAX_HIT_HISTORY_RETAIN_MS, Math.max(60_000, maxPeriodMs));
+  if (state.hitRecords.length > 0 && state.hitRecords[0]!.ts <= cutoff) {
+    state.hitRecords = state.hitRecords.filter((h) => h.ts > cutoff);
+  }
+}
+
+function mergeHitRecords(a: HitRecord[], b: HitRecord[], cutoffMs: number): HitRecord[] {
+  const seen = new Set<string>();
+  const merged: HitRecord[] = [];
+  for (const h of [...a, ...b]) {
+    if (!h || typeof h.ts !== "number" || !Number.isFinite(h.ts) || h.ts <= cutoffMs) continue;
+    const nonce = typeof h.nonce === "string" ? h.nonce : "";
+    const k = `${h.ts}:${nonce}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    merged.push({ ts: h.ts, nonce });
+  }
+  merged.sort((x, y) => x.ts - y.ts);
+  return merged.slice(-200);
+}
+
+function syncPolicyStateFromDisk(statePath: string, nowMs: number): void {
+  const file = readTrade2RateLimitStateFile<PersistedRateLimitFile>(statePath);
+  if (!file || file.v !== 1 || !file.policies || typeof file.policies !== "object") return;
+  for (const [policyKey, remote] of Object.entries(file.policies)) {
+    if (!remote || typeof remote !== "object") continue;
+    const canonical = canonicalizePolicyKey(policyKey);
+    const local = getOrCreatePolicyState(canonical);
+    const maxPeriodMs = (remote.tiers ?? local.tiers).reduce((acc, t) => Math.max(acc, (t.periodSec ?? 60) * 1000), 60_000);
+    const cutoff = nowMs - Math.min(MAX_HIT_HISTORY_RETAIN_MS, Math.max(60_000, maxPeriodMs));
+    local.blockedUntilMs = Math.max(local.blockedUntilMs, Number(remote.blockedUntilMs) || 0);
+    local.hitRecords = mergeHitRecords(local.hitRecords, Array.isArray(remote.hitRecords) ? remote.hitRecords : [], cutoff);
+    if (Array.isArray(remote.tiers) && remote.tiers.length > 0 && (remote.updatedAtMs ?? 0) > local.updatedAtMs) {
+      local.tiers = remote.tiers.map((t) => ({ ...t }));
+      local.hasObservedHeaders = Boolean(remote.hasObservedHeaders);
+      local.updatedAtMs = remote.updatedAtMs;
+    }
+  }
+}
+
+function syncPolicyStateToDisk(statePath: string, nowMs: number): void {
+  const existing = readTrade2RateLimitStateFile<PersistedRateLimitFile>(statePath);
+  const outPolicies: PersistedRateLimitFile["policies"] = {};
+  if (existing && existing.v === 1 && existing.policies && typeof existing.policies === "object") {
+    for (const [k, v] of Object.entries(existing.policies)) {
+      if (v && typeof v === "object") {
+        outPolicies[canonicalizePolicyKey(k)] = v;
+      }
+    }
+  }
+  for (const [policyKey, local] of rateStateByPolicy.entries()) {
+    pruneHitRecords(local, nowMs);
+    const prev = outPolicies[policyKey];
+    const maxPeriodMs = local.tiers.reduce((acc, t) => Math.max(acc, t.periodSec * 1000), 60_000);
+    const cutoff = nowMs - Math.min(MAX_HIT_HISTORY_RETAIN_MS, Math.max(60_000, maxPeriodMs));
+    const mergedHits = mergeHitRecords(local.hitRecords, prev?.hitRecords ?? [], cutoff);
+    const blockedUntilMs = Math.max(local.blockedUntilMs, prev?.blockedUntilMs ?? 0);
+    const keepTiers = prev && (prev.updatedAtMs ?? 0) > local.updatedAtMs ? prev.tiers : local.tiers;
+    const keepObserved = prev && (prev.updatedAtMs ?? 0) > local.updatedAtMs ? prev.hasObservedHeaders : local.hasObservedHeaders;
+    const updatedAtMs = Math.max(local.updatedAtMs, prev?.updatedAtMs ?? 0);
+    if (mergedHits.length > 0 || blockedUntilMs > nowMs || keepObserved) {
+      outPolicies[policyKey] = {
+        blockedUntilMs,
+        hitRecords: mergedHits,
+        tiers: keepTiers.map((t) => ({ ...t })),
+        hasObservedHeaders: keepObserved,
+        updatedAtMs,
+      };
+    }
+  }
+  writeTrade2RateLimitStateFile(statePath, { v: 1, policies: outPolicies } satisfies PersistedRateLimitFile);
+}
 
 export function clearTrade2SearchCache(): void {
   searchCache.clear();
   inFlightSearches.clear();
+  fetchItemCache.clear();
+  inFlightFetchItems.clear();
 }
 
 export function clearTrade2StatsCache(): void {
@@ -199,13 +488,81 @@ export function clearTrade2StatsCache(): void {
 
 export function resetTrade2RateLimitState(): void {
   rateStateByPolicy.clear();
+  policyScheduleChains.clear();
+  policyCounters.clear();
+  statsRequestsSent = 0;
+  statsCacheHits = 0;
+  statsCacheMisses = 0;
+  statsDeduped = 0;
+  statsProactiveWaitMs = 0;
+  statsRetries429 = 0;
+  statsCloudflareBlocks = 0;
+  for (const statePath of touchedRateLimitStatePaths) {
+    clearTrade2RateLimitStateFile(statePath);
+  }
+  touchedRateLimitStatePaths.clear();
 }
+
+export const resetTradeRateLimitState = resetTrade2RateLimitState;
+
+/** Returns observability counters and per-policy rate-limit tier states. */
+export function getTradeRateLimitStats(nowMs = Date.now()): TradeRateLimitStats {
+  const policies: Record<string, TradeRateLimitPolicyStats> = {};
+  const allPolicyKeys = new Set<string>([...rateStateByPolicy.keys(), ...policyCounters.keys()]);
+  for (const policy of allPolicyKeys) {
+    const state = rateStateByPolicy.get(policy);
+    const counter = policyCounters.get(policy);
+    const blockedUntilMs = state?.blockedUntilMs ?? 0;
+    const tierWaitMs = state ? computeTierWaitMs(state, nowMs) : 0;
+    const cooldownMs = Math.max(0, blockedUntilMs - nowMs, tierWaitMs);
+    const tiers: TradeRateLimitTierStats[] = (state?.tiers ?? []).map((tier) => {
+      const used = state ? countTierUsage(state, tier, nowMs) : 0;
+      const ceiling = effectiveTierCeiling(tier);
+      const activePenaltySec =
+        tier.activePenaltySec > 0 && tier.observedAtMs + tier.activePenaltySec * 1000 > nowMs
+          ? Math.ceil((tier.observedAtMs + tier.activePenaltySec * 1000 - nowMs) / 1000)
+          : 0;
+      return {
+        rule: tier.rule,
+        maxHits: tier.maxHits,
+        periodSec: tier.periodSec,
+        penaltySec: tier.penaltySec,
+        used,
+        remaining: Math.max(0, ceiling - used),
+        activePenaltySec,
+      };
+    });
+    policies[policy] = {
+      policy,
+      blockedUntilMs,
+      cooldownMs,
+      requestsSent: counter?.requestsSent ?? 0,
+      proactiveWaitMs: counter?.proactiveWaitMs ?? 0,
+      retries429: counter?.retries429 ?? 0,
+      cloudflareBlocks: counter?.cloudflareBlocks ?? 0,
+      tiers,
+    };
+  }
+  return {
+    requestsSent: statsRequestsSent,
+    cacheHits: statsCacheHits,
+    cacheMisses: statsCacheMisses,
+    deduped: statsDeduped,
+    proactiveWaitMs: statsProactiveWaitMs,
+    retries429: statsRetries429,
+    cloudflareBlocks: statsCloudflareBlocks,
+    policies,
+  };
+}
+
+export const getTrade2RateLimitStats = getTradeRateLimitStats;
 
 /** Remaining rate-limit cooldown in milliseconds for a Trade2 policy key (0 if not blocked). */
 export function getTrade2RateLimitCooldownMs(policyKey = "trade-search", nowMs = Date.now()): number {
-  const state = rateStateByPolicy.get(policyKey);
+  const canonical = canonicalizePolicyKey(policyKey);
+  const state = rateStateByPolicy.get(canonical);
   if (!state) return 0;
-  return Math.max(0, state.blockedUntilMs - nowMs);
+  return Math.max(0, state.blockedUntilMs - nowMs, computeTierWaitMs(state, nowMs));
 }
 
 function defaultSleep(ms: number): Promise<void> {
@@ -227,17 +584,15 @@ function parseRateLimitTriples(headerValue: string | null): Array<[number, numbe
   return triples;
 }
 
-export function parseRateLimitHeaders(
-  headers: Headers,
+function parseRuleBuckets(
+  rule: RateLimitRuleKind,
+  limitsHeader: string | null,
+  statesHeader: string | null,
   nowMs: number,
-  maxWindowWaitMs = MAX_RATE_LIMIT_WAIT_MS,
-): { policy: string; buckets: RateLimitBucket[]; blockedUntilMs: number } {
-  const policy = headers.get("x-rate-limit-policy")?.trim() || "default";
-  const limits = parseRateLimitTriples(headers.get("x-rate-limit-ip") ?? headers.get("x-rate-limit-account"));
-  const states = parseRateLimitTriples(
-    headers.get("x-rate-limit-ip-state") ?? headers.get("x-rate-limit-account-state"),
-  );
-
+  maxWindowWaitMs: number,
+): { buckets: RateLimitBucket[]; blockedUntilMs: number } {
+  const limits = parseRateLimitTriples(limitsHeader);
+  const states = parseRateLimitTriples(statesHeader);
   const buckets: RateLimitBucket[] = [];
   let blockedUntilMs = 0;
 
@@ -251,18 +606,63 @@ export function parseRateLimitHeaders(
     const activePenaltySec = st?.[2] ?? 0;
 
     if (max > 0 || windowSec > 0) {
-      buckets.push({ max, windowSec, penaltySec, current, activePenaltySec });
+      buckets.push({ max, windowSec, penaltySec, current, activePenaltySec, rule });
     }
 
     if (activePenaltySec > 0) {
       blockedUntilMs = Math.max(blockedUntilMs, nowMs + activePenaltySec * 1000);
     } else if (max > 0 && current >= max && windowSec > 0) {
-      // At ceiling on this bucket; pause politely before the next call against this policy.
       blockedUntilMs = Math.max(blockedUntilMs, nowMs + Math.min(windowSec * 1000, maxWindowWaitMs));
     }
   }
 
-  return { policy, buckets, blockedUntilMs };
+  return { buckets, blockedUntilMs };
+}
+
+export function parseRateLimitHeaders(
+  headers: Headers,
+  nowMs: number,
+  maxWindowWaitMs = MAX_RATE_LIMIT_WAIT_MS,
+): { policy: string; rules: RateLimitRuleKind[]; buckets: RateLimitBucket[]; blockedUntilMs: number } {
+  const policy = headers.get("x-rate-limit-policy")?.trim() || "default";
+  const rawRules = headers.get("x-rate-limit-rules")?.trim() ?? "";
+  const parsedRules: RateLimitRuleKind[] = [];
+  if (rawRules) {
+    for (const part of rawRules.split(",")) {
+      const normalized = part.trim().toLowerCase();
+      if (normalized === "ip" && !parsedRules.includes("Ip")) parsedRules.push("Ip");
+      if (normalized === "account" && !parsedRules.includes("Account")) parsedRules.push("Account");
+    }
+  }
+  const hasIp = headers.has("x-rate-limit-ip") || headers.has("x-rate-limit-ip-state");
+  const hasAccount = headers.has("x-rate-limit-account") || headers.has("x-rate-limit-account-state");
+  const activeRules: RateLimitRuleKind[] =
+    parsedRules.length > 0
+      ? parsedRules
+      : [
+          ...(hasIp ? (["Ip"] as const) : []),
+          ...(hasAccount ? (["Account"] as const) : []),
+        ];
+
+  const buckets: RateLimitBucket[] = [];
+  let blockedUntilMs = 0;
+
+  for (const rule of activeRules) {
+    const res =
+      rule === "Ip"
+        ? parseRuleBuckets("Ip", headers.get("x-rate-limit-ip"), headers.get("x-rate-limit-ip-state"), nowMs, maxWindowWaitMs)
+        : parseRuleBuckets(
+            "Account",
+            headers.get("x-rate-limit-account"),
+            headers.get("x-rate-limit-account-state"),
+            nowMs,
+            maxWindowWaitMs,
+          );
+    buckets.push(...res.buckets);
+    blockedUntilMs = Math.max(blockedUntilMs, res.blockedUntilMs);
+  }
+
+  return { policy, rules: activeRules, buckets, blockedUntilMs };
 }
 
 function parseRetryAfterMs(headers: Headers, nowMs: number): number | null {
@@ -279,19 +679,63 @@ function parseRetryAfterMs(headers: Headers, nowMs: number): number | null {
   return null;
 }
 
-function updateRateState(policyKey: string, headers: Headers, nowMs: number, maxWindowWaitMs: number): number {
+function updateRateState(
+  canonicalPolicy: string,
+  headers: Headers,
+  nowMs: number,
+  maxWindowWaitMs: number,
+  status: number,
+  statePath: string | null,
+): number {
   const parsed = parseRateLimitHeaders(headers, nowMs, maxWindowWaitMs);
   const retryMs = parseRetryAfterMs(headers, nowMs);
-  const effectiveBlockedUntil = Math.max(
-    parsed.blockedUntilMs,
-    retryMs !== null ? nowMs + retryMs : 0,
-  );
-  if (effectiveBlockedUntil > nowMs) {
-    lruSet(rateStateByPolicy, policyKey, { blockedUntilMs: effectiveBlockedUntil }, MAX_RATE_POLICY_ENTRIES);
-  } else {
-    rateStateByPolicy.delete(policyKey);
+  const state = getOrCreatePolicyState(canonicalPolicy);
+
+  let penaltyBlockedUntil = retryMs !== null ? nowMs + retryMs : 0;
+  for (const b of parsed.buckets) {
+    if (b.activePenaltySec > 0) {
+      penaltyBlockedUntil = Math.max(penaltyBlockedUntil, nowMs + b.activePenaltySec * 1000);
+    }
   }
-  return effectiveBlockedUntil;
+  if (status === 429 && parsed.blockedUntilMs > nowMs) {
+    penaltyBlockedUntil = Math.max(penaltyBlockedUntil, parsed.blockedUntilMs);
+  }
+
+  state.blockedUntilMs = penaltyBlockedUntil > nowMs ? penaltyBlockedUntil : 0;
+
+  if (parsed.buckets.length > 0) {
+    state.hasObservedHeaders = true;
+    state.tiers = parsed.buckets
+      .filter((b) => b.max > 0 && b.windowSec > 0)
+      .map((b) => {
+        const periodMs = b.windowSec * 1000;
+        const windowStart = nowMs - periodMs;
+        let localCount = 0;
+        for (const hit of state.hitRecords) {
+          if (hit.ts > windowStart && hit.ts <= nowMs) {
+            localCount++;
+          }
+        }
+        return {
+          rule: b.rule ?? "Ip",
+          maxHits: b.max,
+          periodSec: b.windowSec,
+          penaltySec: b.penaltySec,
+          externalHits: Math.max(0, b.current - localCount),
+          observedAtMs: nowMs,
+          activePenaltySec: b.activePenaltySec,
+        };
+      });
+  }
+  state.updatedAtMs = nowMs;
+  pruneHitRecords(state, nowMs);
+
+  if (statePath) {
+    touchedRateLimitStatePaths.add(statePath);
+    syncPolicyStateToDisk(statePath, nowMs);
+  }
+
+  return Math.max(penaltyBlockedUntil, parsed.blockedUntilMs);
 }
 
 /**
@@ -320,6 +764,80 @@ function detectCloudflareBlock(res: Response, bodyText: string): boolean {
   return (res.status === 403 || res.status === 503) && isCloudflareServer && looksHtml;
 }
 
+async function acquireRateLimitSlot(
+  canonicalPolicy: string,
+  fallbackUrl: string,
+  opts: {
+    sleepImpl: (ms: number) => Promise<void>;
+    nowImpl: () => number;
+    maxWaitMs: number;
+    statePath: string | null;
+    jitterMs?: number;
+  },
+): Promise<void> {
+  const prev = policyScheduleChains.get(canonicalPolicy) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const nextChain = prev.then(
+    () => gate,
+    () => gate,
+  );
+  policyScheduleChains.set(canonicalPolicy, nextChain);
+
+  try {
+    await prev;
+    const now = opts.nowImpl();
+    if (opts.statePath) {
+      touchedRateLimitStatePaths.add(opts.statePath);
+      syncPolicyStateFromDisk(opts.statePath, now);
+    }
+    const state = getOrCreatePolicyState(canonicalPolicy);
+    pruneHitRecords(state, now);
+
+    const blockedWait = state.blockedUntilMs > now ? state.blockedUntilMs - now : 0;
+    const tierWait = computeTierWaitMs(state, now);
+    let waitMs = Math.max(blockedWait, tierWait);
+
+    if (waitMs > 0) {
+      const jitter =
+        opts.jitterMs !== undefined
+          ? Math.max(0, Math.trunc(opts.jitterMs))
+          : tierWait > blockedWait && opts.nowImpl === ORIGINAL_DATE_NOW && opts.sleepImpl === defaultSleep
+            ? 50 + Math.floor(Math.random() * 101)
+            : 0;
+      waitMs += jitter;
+
+      if (waitMs > opts.maxWaitMs) {
+        const retryAfterSec = Math.ceil(waitMs / 1000);
+        throw new Trade2RequestError(
+          `PoE2 Trade2 rate_limited (rate limit cooldown active; retry after ~${retryAfterSec}s). Open search directly in browser: ${fallbackUrl}`,
+          { code: "rate_limited", status: 429, retryAfterSec, policy: canonicalPolicy, fallbackUrl },
+        );
+      }
+
+      statsProactiveWaitMs += waitMs;
+      getOrCreatePolicyCounter(canonicalPolicy).proactiveWaitMs += waitMs;
+      await opts.sleepImpl(waitMs);
+    }
+
+    const sendNow = opts.nowImpl();
+    state.hitRecords.push({ ts: sendNow, nonce: randomBytes(3).toString("hex") });
+    state.updatedAtMs = sendNow;
+    pruneHitRecords(state, sendNow);
+    if (opts.statePath) {
+      touchedRateLimitStatePaths.add(opts.statePath);
+      syncPolicyStateToDisk(opts.statePath, sendNow);
+    }
+  } finally {
+    release();
+    if (policyScheduleChains.get(canonicalPolicy) === nextChain) {
+      policyScheduleChains.delete(canonicalPolicy);
+    }
+  }
+}
+
 export async function fetchTrade2WithRateLimit(
   url: string,
   init: RequestInit,
@@ -333,26 +851,39 @@ export async function fetchTrade2WithRateLimit(
     maxWaitMs: number;
     /** Never send the session cookie (used after GGG rejects it). */
     anonymous?: boolean;
+    cacheDir?: string;
+    rateLimitStateFile?: string;
+    jitterMs?: number;
   },
 ): Promise<Response> {
+  const canonicalPolicy = canonicalizePolicyKey(policyKey);
+  const statePath = resolveTrade2RateLimitStatePath(opts.cacheDir, opts.rateLimitStateFile);
+  const counter = getOrCreatePolicyCounter(canonicalPolicy);
+
   for (let attempt = 0; attempt <= opts.maxRetries; attempt++) {
     if (attempt === 0) {
-      const now = opts.nowImpl();
-      const state = rateStateByPolicy.get(policyKey);
-      if (state && state.blockedUntilMs > now) {
-        const waitMs = state.blockedUntilMs - now;
-        if (waitMs > opts.maxWaitMs) {
-          const retryAfterSec = Math.ceil(waitMs / 1000);
-          throw new Trade2RequestError(
-            `PoE2 Trade2 rate_limited (rate limit cooldown active; retry after ~${retryAfterSec}s). Open search directly in browser: ${fallbackUrl}`,
-            { code: "rate_limited", status: 429, retryAfterSec, policy: policyKey, fallbackUrl },
-          );
-        }
-        await opts.sleepImpl(waitMs);
+      await acquireRateLimitSlot(canonicalPolicy, fallbackUrl, {
+        sleepImpl: opts.sleepImpl,
+        nowImpl: opts.nowImpl,
+        maxWaitMs: opts.maxWaitMs,
+        statePath,
+        jitterMs: opts.jitterMs,
+      });
+    } else {
+      const retryNow = opts.nowImpl();
+      const state = getOrCreatePolicyState(canonicalPolicy);
+      state.hitRecords.push({ ts: retryNow, nonce: randomBytes(3).toString("hex") });
+      state.updatedAtMs = retryNow;
+      pruneHitRecords(state, retryNow);
+      if (statePath) {
+        touchedRateLimitStatePaths.add(statePath);
+        syncPolicyStateToDisk(statePath, retryNow);
       }
     }
 
     const cookie = !opts.anonymous && url.startsWith(`${TRADE2_API_BASE}/`) ? getTrade2SessionCookie() : null;
+    statsRequestsSent++;
+    counter.requestsSent++;
     const res = await opts.fetchImpl(url, {
       ...init,
       ...(cookie ? { headers: { ...(init.headers as Record<string, string>), cookie } } : {}),
@@ -365,15 +896,20 @@ export async function fetchTrade2WithRateLimit(
         .text()
         .catch(() => "");
       if (detectCloudflareBlock(res, bodyPreview)) {
+        statsCloudflareBlocks++;
+        counter.cloudflareBlocks++;
         throw new Trade2RequestError(
           `PoE2 Trade2 cloudflare_blocked (HTTP ${res.status}): Cloudflare anti-bot challenge blocked automated Trade2 access. Automated bypass is not supported; open search directly in browser: ${fallbackUrl}`,
-          { code: "cloudflare_blocked", status: res.status, policy: policyKey, fallbackUrl },
+          { code: "cloudflare_blocked", status: res.status, policy: canonicalPolicy, fallbackUrl },
         );
       }
     }
 
     const afterNow = opts.nowImpl();
-    const blockedUntil = updateRateState(policyKey, res.headers, afterNow, opts.maxWaitMs);
+    const headerPolicy = res.headers.get("x-rate-limit-policy")?.trim();
+    const effectivePolicy =
+      canonicalPolicy === "default" && headerPolicy ? canonicalizePolicyKey(canonicalPolicy, headerPolicy) : canonicalPolicy;
+    const blockedUntil = updateRateState(effectivePolicy, res.headers, afterNow, opts.maxWaitMs, res.status, statePath);
 
     if (res.status !== 429) {
       return res;
@@ -395,16 +931,18 @@ export async function fetchTrade2WithRateLimit(
       const retryAfterSec = Math.ceil(waitMs / 1000);
       throw new Trade2RequestError(
         `PoE2 Trade2 rate_limited (rate limit exceeded, HTTP 429; retry after ~${retryAfterSec}s). Open search directly in browser: ${fallbackUrl}`,
-        { code: "rate_limited", status: 429, retryAfterSec, policy: policyKey, fallbackUrl },
+        { code: "rate_limited", status: 429, retryAfterSec, policy: canonicalPolicy, fallbackUrl },
       );
     }
 
+    statsRetries429++;
+    counter.retries429++;
     await opts.sleepImpl(waitMs);
   }
 
   throw new Trade2RequestError(
     `PoE2 Trade2 rate_limited (request failed after retries). Open search directly in browser: ${fallbackUrl}`,
-    { code: "rate_limited", status: 429, policy: policyKey, fallbackUrl },
+    { code: "rate_limited", status: 429, policy: canonicalPolicy, fallbackUrl },
   );
 }
 
@@ -1129,6 +1667,9 @@ async function fetchAndCacheTrade2Allocates(opts: {
   maxWaitMs: number;
   userAgent: string;
   fallbackUrl: string;
+  cacheDir?: string;
+  rateLimitStateFile?: string;
+  jitterMs?: number;
 }): Promise<void> {
   const now = opts.nowImpl();
   if (trade2StatsCacheExpiresAt > now) return;
@@ -1150,6 +1691,9 @@ async function fetchAndCacheTrade2Allocates(opts: {
       nowImpl: opts.nowImpl,
       maxRetries: opts.maxRetries,
       maxWaitMs: opts.maxWaitMs,
+      cacheDir: opts.cacheDir,
+      rateLimitStateFile: opts.rateLimitStateFile,
+      jitterMs: opts.jitterMs,
     },
   );
   if (!res.ok) return;
@@ -1208,6 +1752,203 @@ async function readTrade2ErrorMessage(res: Response): Promise<string> {
   }
 }
 
+export interface FetchTrade2ItemsOptions extends Trade2SearchOptions {
+  /** Query ID from `/api/trade2/search` (appended as `?query=<queryId>`). */
+  queryId?: string;
+  /** Browser fallback URL included in structured errors. */
+  fallbackUrl?: string;
+  /** Whether to omit POESESSID session cookie. */
+  anonymous?: boolean;
+}
+
+/**
+ * Fetches Trade2 item payloads by ID:
+ * 1. Resolves any cached IDs from memory LRU + persistent per-ID disk cache first.
+ * 2. Deduplicates in-flight IDs across concurrent callers.
+ * 3. Packs ONLY missing IDs into batches of up to 10 per `/api/trade2/fetch` request.
+ */
+export async function fetchTrade2Items(
+  ids: string[],
+  opts: FetchTrade2ItemsOptions = {},
+): Promise<Trade2SearchItem[]> {
+  const uniqueIds: string[] = [];
+  const seenInput = new Set<string>();
+  for (const rawId of ids) {
+    const id = typeof rawId === "string" ? rawId.trim() : "";
+    if (!id || seenInput.has(id)) continue;
+    seenInput.add(id);
+    uniqueIds.push(id);
+  }
+  if (uniqueIds.length === 0) return [];
+
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  const sleepImpl = opts.sleepImpl ?? defaultSleep;
+  const nowImpl = opts.nowImpl ?? Date.now;
+  const userAgent = opts.userAgent?.trim() || DEFAULT_TRADE2_USER_AGENT;
+  const maxRetries = opts.maxRetries ?? DEFAULT_MAX_RETRIES;
+  const maxWaitMs = opts.maxWaitMs ?? MAX_RATE_LIMIT_WAIT_MS;
+  const skipCacheRead = Boolean(opts.bypassCache || opts.noCache);
+  const skipCacheWrite = Boolean(opts.noCache);
+  const fetchItemTtlMs = opts.cacheTtlMs === 0 ? 0 : getTrade2FetchCacheTtlMs(opts.fetchCacheTtlMs);
+  const fallbackUrl = opts.fallbackUrl ?? TRADE2_WEB_BASE;
+
+  const resolvedById = new Map<string, Trade2SearchItem>();
+  const missingIds: string[] = [];
+
+  for (const id of uniqueIds) {
+    if (!skipCacheRead && fetchItemTtlMs > 0) {
+      const memHit = lruGet(fetchItemCache, id);
+      if (memHit && memHit.expiresAt > nowImpl()) {
+        statsCacheHits++;
+        resolvedById.set(id, { ...memHit.item });
+        continue;
+      }
+      if (memHit) fetchItemCache.delete(id);
+
+      const diskHit = readTrade2DiskCache<Trade2SearchItem>("fetch-item", id, {
+        cacheDir: opts.cacheDir,
+        nowImpl,
+        noCache: opts.noCache,
+      });
+      if (diskHit) {
+        statsCacheHits++;
+        lruSet(fetchItemCache, id, { expiresAt: nowImpl() + fetchItemTtlMs, item: diskHit }, MAX_FETCH_ITEM_CACHE_ENTRIES);
+        resolvedById.set(id, { ...diskHit });
+        continue;
+      }
+    }
+    missingIds.push(id);
+  }
+
+  const inFlightPromises: Array<{ id: string; promise: Promise<Trade2SearchItem | null> }> = [];
+  const toFetchIds: string[] = [];
+
+  if (!skipCacheRead) {
+    for (const id of missingIds) {
+      const existing = inFlightFetchItems.get(id);
+      if (existing) {
+        statsDeduped++;
+        inFlightPromises.push({ id, promise: existing });
+      } else {
+        toFetchIds.push(id);
+      }
+    }
+  } else {
+    toFetchIds.push(...missingIds);
+  }
+
+  statsCacheMisses += toFetchIds.length;
+  const requestedIdSet = new Set(uniqueIds);
+  const unmatchedFetchedItems: Trade2SearchItem[] = [];
+
+  const batchPromises: Array<Promise<void>> = [];
+  for (let offset = 0; offset < toFetchIds.length; offset += MAX_FETCH_BATCH_SIZE) {
+    const batchIds = toFetchIds.slice(offset, offset + MAX_FETCH_BATCH_SIZE);
+    const querySuffix = opts.queryId ? `?query=${encodeURIComponent(opts.queryId)}` : "";
+    const fetchUrl = `${TRADE2_API_BASE}/fetch/${batchIds.map(encodeURIComponent).join(",")}${querySuffix}`;
+
+    const batchPromise = (async (): Promise<Map<string, Trade2SearchItem>> => {
+      const fetchRes = await fetchTrade2WithRateLimit(
+        fetchUrl,
+        {
+          method: "GET",
+          headers: {
+            accept: "application/json",
+            "user-agent": userAgent,
+          },
+        },
+        POLICY_TRADE_FETCH,
+        fallbackUrl,
+        {
+          fetchImpl,
+          sleepImpl,
+          nowImpl,
+          maxRetries,
+          maxWaitMs,
+          anonymous: opts.anonymous,
+          cacheDir: opts.cacheDir,
+          rateLimitStateFile: opts.rateLimitStateFile,
+          jitterMs: opts.jitterMs,
+        },
+      );
+
+      if (!fetchRes.ok) {
+        const detail = await readTrade2ErrorMessage(fetchRes);
+        throw new Error(`PoE2 Trade2 fetch failed (${detail}). Open search directly in browser: ${fallbackUrl}`);
+      }
+
+      const fetchJson = (await fetchRes.json()) as { result?: unknown };
+      const batchMap = new Map<string, Trade2SearchItem>();
+      if (Array.isArray(fetchJson.result)) {
+        for (let idx = 0; idx < fetchJson.result.length; idx++) {
+          const normalized = normalizeTrade2Item(fetchJson.result[idx]);
+          if (!normalized) continue;
+          const itemId = normalized.id || batchIds[idx] || "";
+          const item = itemId && normalized.id !== itemId ? { ...normalized, id: itemId } : normalized;
+          if (!itemId || !requestedIdSet.has(itemId)) {
+            unmatchedFetchedItems.push(item);
+            continue;
+          }
+          batchMap.set(itemId, item);
+          if (!skipCacheWrite && fetchItemTtlMs > 0) {
+            lruSet(
+              fetchItemCache,
+              itemId,
+              { expiresAt: nowImpl() + fetchItemTtlMs, item },
+              MAX_FETCH_ITEM_CACHE_ENTRIES,
+            );
+            writeTrade2DiskCache("fetch-item", itemId, item, fetchItemTtlMs, {
+              cacheDir: opts.cacheDir,
+              nowImpl,
+              noCache: opts.noCache,
+            });
+          }
+        }
+      }
+      return batchMap;
+    })();
+
+    if (!skipCacheRead) {
+      for (const id of batchIds) {
+        const itemPromise = batchPromise
+          .then((batchMap) => batchMap.get(id) ?? null)
+          .finally(() => {
+            if (inFlightFetchItems.get(id) === itemPromise) {
+              inFlightFetchItems.delete(id);
+            }
+          });
+        inFlightFetchItems.set(id, itemPromise);
+      }
+    }
+
+    batchPromises.push(
+      batchPromise.then((batchMap) => {
+        for (const [id, item] of batchMap.entries()) {
+          resolvedById.set(id, { ...item });
+        }
+      }),
+    );
+  }
+
+  await Promise.all([
+    ...batchPromises,
+    ...inFlightPromises.map(async ({ id, promise }) => {
+      const item = await promise;
+      if (item) resolvedById.set(id, { ...item });
+    }),
+  ]);
+
+  const ordered: Trade2SearchItem[] = [];
+  for (const id of uniqueIds) {
+    const item = resolvedById.get(id);
+    if (item) ordered.push(item);
+  }
+  if (unmatchedFetchedItems.length > 0) {
+    ordered.push(...unmatchedFetchedItems);
+  }
+  return ordered;
+}
+
 /**
  * Executes a live PoE2 Trade2 search (`POST /api/trade2/search/poe2/:league`)
  * and fetches the top `limit` (1-10) item listings (`GET /api/trade2/fetch/:ids?query=:id`),
@@ -1224,6 +1965,8 @@ export async function searchTrade2(
   const cacheTtlMs = opts.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS;
   const maxRetries = opts.maxRetries ?? DEFAULT_MAX_RETRIES;
   const maxWaitMs = opts.maxWaitMs ?? MAX_RATE_LIMIT_WAIT_MS;
+  const skipCacheRead = Boolean(opts.bypassCache || opts.noCache);
+  const skipCacheWrite = Boolean(opts.noCache);
 
   const rawLimit = params.limit;
   let limit = 5;
@@ -1252,6 +1995,9 @@ export async function searchTrade2(
         maxWaitMs,
         userAgent,
         fallbackUrl: built.url,
+        cacheDir: opts.cacheDir,
+        rateLimitStateFile: opts.rateLimitStateFile,
+        jitterMs: opts.jitterMs,
       });
       built = buildTrade2SearchUrl(params, opts.defaultLeague);
     } catch {
@@ -1297,11 +2043,21 @@ export async function searchTrade2(
     provenance: { ...res.provenance, cached },
   });
 
-  const cacheKey = JSON.stringify({ league, fullPayload, limit, spread: Boolean(params.spread_sample), signedIn: !anonymous });
-  const diskCacheTtlMs = opts.cacheTtlMs ?? TRADE2_SEARCH_DISK_TTL_MS;
-  if (!opts.bypassCache && cacheTtlMs > 0) {
+  const excludedBases =
+    params.exclude_base_types?.map((b) => b.trim().toLowerCase()).filter(Boolean).sort() ?? [];
+  const cacheKey = JSON.stringify({
+    league,
+    fullPayload,
+    limit,
+    spread: Boolean(params.spread_sample),
+    ...(excludedBases.length > 0 ? { excludeBaseTypes: excludedBases } : {}),
+    signedIn: !anonymous,
+  });
+  const diskCacheTtlMs = getTrade2SearchCacheTtlMs(opts.cacheTtlMs);
+  if (!skipCacheRead && cacheTtlMs > 0) {
     const hit = lruGet(searchCache, cacheKey);
     if (hit && hit.expiresAt > nowImpl()) {
+      statsCacheHits++;
       return cloneResult(hit.result, true);
     }
     if (hit) searchCache.delete(cacheKey);
@@ -1309,22 +2065,26 @@ export async function searchTrade2(
     const diskHit = readTrade2DiskCache<Trade2SearchResult>("search", cacheKey, {
       cacheDir: opts.cacheDir,
       nowImpl,
+      noCache: opts.noCache,
     });
     if (diskHit) {
+      statsCacheHits++;
       lruSet(searchCache, cacheKey, { expiresAt: nowImpl() + cacheTtlMs, result: diskHit }, MAX_CACHE_ENTRIES);
       return cloneResult(diskHit, true);
     }
   }
 
-  if (!opts.bypassCache) {
+  if (!skipCacheRead) {
     const existing = inFlightSearches.get(cacheKey);
     if (existing) {
+      statsDeduped++;
       const shared = await existing;
       return cloneResult(shared, true);
     }
   }
 
   const executeSearch = async (): Promise<Trade2SearchResult> => {
+  statsCacheMisses++;
   const searchUrl = `${TRADE2_API_BASE}/search/poe2/${encodeURIComponent(league)}`;
   const postSearch = (payload: Record<string, unknown>) =>
     fetchTrade2WithRateLimit(
@@ -1338,9 +2098,19 @@ export async function searchTrade2(
         },
         body: JSON.stringify(payload),
       },
-      "trade-search",
+      POLICY_TRADE_SEARCH,
       fallbackUrl,
-      { fetchImpl, sleepImpl, nowImpl, maxRetries, maxWaitMs, anonymous },
+      {
+        fetchImpl,
+        sleepImpl,
+        nowImpl,
+        maxRetries,
+        maxWaitMs,
+        anonymous,
+        cacheDir: opts.cacheDir,
+        rateLimitStateFile: opts.rateLimitStateFile,
+        jitterMs: opts.jitterMs,
+      },
     );
   const useFallback = (reason: string): Record<string, unknown> => {
     weightedExtract = buildUnauthWeightedFallbackPayload(fullPayload, 6);
@@ -1427,32 +2197,18 @@ export async function searchTrade2(
     const batchIds = params.spread_sample
       ? spreadBatchIds(allIds, fetchTargetLimit)
       : selectFallbackBatchIds(allIds, fetchTargetLimit, Boolean(usedFallback?.usedBudgetCeilingSort));
-    const fetchUrl = `${TRADE2_API_BASE}/fetch/${batchIds.map(encodeURIComponent).join(",")}?query=${encodeURIComponent(queryId)}`;
-    const fetchRes = await fetchTrade2WithRateLimit(
-      fetchUrl,
-      {
-        method: "GET",
-        headers: {
-          accept: "application/json",
-          "user-agent": userAgent,
-        },
-      },
-      "trade-fetch",
-      tradeUrl,
-      { fetchImpl, sleepImpl, nowImpl, maxRetries, maxWaitMs, anonymous },
-    );
-
-    if (!fetchRes.ok) {
-      const detail = await readTrade2ErrorMessage(fetchRes);
-      throw new Error(`PoE2 Trade2 fetch failed (${detail}). Open search directly in browser: ${tradeUrl}`);
-    }
-
-    const fetchJson = (await fetchRes.json()) as { result?: unknown };
-    if (Array.isArray(fetchJson.result)) {
-      items = fetchJson.result
-        .map((entry) => normalizeTrade2Item(entry))
-        .filter((item): item is Trade2SearchItem => item !== null);
-    }
+    items = await fetchTrade2Items(batchIds, {
+      ...opts,
+      queryId,
+      fallbackUrl: tradeUrl,
+      anonymous,
+      userAgent,
+      fetchImpl,
+      sleepImpl,
+      nowImpl,
+      maxRetries,
+      maxWaitMs,
+    });
   }
 
   if (params.exclude_base_types && params.exclude_base_types.length > 0 && items.length > 0) {
@@ -1535,12 +2291,13 @@ export async function searchTrade2(
     },
   };
 
-  if (cacheTtlMs > 0) {
+  if (!skipCacheWrite && cacheTtlMs > 0) {
     lruSet(searchCache, cacheKey, { expiresAt: nowImpl() + cacheTtlMs, result }, MAX_CACHE_ENTRIES);
     if (diskCacheTtlMs > 0) {
       writeTrade2DiskCache("search", cacheKey, result, diskCacheTtlMs, {
         cacheDir: opts.cacheDir,
         nowImpl,
+        noCache: opts.noCache,
       });
     }
   }
@@ -1548,7 +2305,7 @@ export async function searchTrade2(
   return result;
   };
 
-  if (opts.bypassCache) {
+  if (skipCacheRead) {
     return executeSearch();
   }
 

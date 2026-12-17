@@ -3,6 +3,8 @@
   "release-type": "node",
   "include-component-in-tag": false,
   "include-v-in-tag": true,
+  "draft": false,
+  "pull-request-title-pattern": "chore(release): release v${version}",
   "versioning": "prerelease",
   "prerelease": true,
   "prerelease-type": "alpha",

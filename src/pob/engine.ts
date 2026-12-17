@@ -315,6 +315,83 @@ async function httpOp<T>(url: string, op: string, xml: string, args: object, fet
   return body.result;
 }
 
+export interface EngineBasicStats {
+  dps: number;
+  ehp: number;
+  fire: number;
+  cold: number;
+  lightning: number;
+  chaos: number;
+  spirit: number;
+  spirit_unreserved: number;
+  Str: number;
+  ReqStr: number;
+  Dex: number;
+  ReqDex: number;
+  Int: number;
+  ReqInt: number;
+}
+
+export interface EngineItemCandidate {
+  slot: string;
+  raw: string;
+}
+
+export interface EngineItemsResult {
+  base: EngineBasicStats;
+  items: Array<{ stats?: EngineBasicStats; unread?: unknown; error?: string }>;
+  main_skill?: string | null;
+}
+
+export type EngineWhatIfChange =
+  | {
+      kind: "gem";
+      group?: string | number;
+      gem?: string;
+      op: "add" | "remove" | "replace" | "set";
+      with?: string;
+      level?: number;
+      quality?: number;
+      enabled?: boolean;
+    }
+  | { kind: "config"; key: string; value: string | boolean | number }
+  | { kind: "mainSkill"; group: string | number }
+  | { kind: "item"; slot: string; text: string }
+  | { kind: "nodes"; add?: Array<string | number>; remove?: Array<string | number> }
+  | { kind: "level"; value: number };
+
+export interface EngineWhatIfResult {
+  before: { stats: Record<string, number | undefined>; skills: unknown[] };
+  after: { stats: Record<string, number | undefined>; skills: unknown[] };
+  warnings: string[];
+}
+
+/** Runs a single what-if mutation batch against a build's XML. */
+export async function runWhatIf(
+  xml: string,
+  changes: readonly EngineWhatIfChange[],
+  opts: { env?: Env; assumeQuestRewards?: boolean; fetchImpl?: typeof fetch; skipSkillDps?: boolean } = {},
+): Promise<EngineWhatIfResult> {
+  return runOp<EngineWhatIfResult>(
+    "whatif",
+    xml,
+    { changes, skipSkillDps: opts.skipSkillDps ?? true },
+    opts,
+  );
+}
+
+/**
+ * Evaluates a batch of synthetic/candidate items in a single LuaJIT `items` pass,
+ * reusing PoB's GetMiscCalculator() without reloading the build per perturbation.
+ */
+export async function runBatchedItemPerturbations(
+  xml: string,
+  candidates: readonly EngineItemCandidate[],
+  opts: { env?: Env; assumeQuestRewards?: boolean; fetchImpl?: typeof fetch } = {},
+): Promise<EngineItemsResult> {
+  return runOp<EngineItemsResult>("items", xml, { candidates }, opts);
+}
+
 /** Runs one engine op against a build's XML. Throws NoEngineError when no engine is configured. */
 export async function runOp<T>(
   op: string,

@@ -200,7 +200,7 @@ export function normalizeTargetQuery(raw: string): NormalizedTargetQuery {
 
   // Detect template numeric shape before stripping leading placeholders ("+#", "#%", "+#%", "% ...")
   if (numericKind === "any") {
-    if (/^[+-]?#%/.test(q) || /^%\s*/.test(q) || /#%/.test(q)) {
+    if (/^[+-]?#%/.test(q) || /^[+-]?%\s*/.test(q) || /#%/.test(q)) {
       numericKind = "percent";
     } else if (/^[+-]?#(?:\s|$)/.test(q)) {
       numericKind = "flat";
@@ -242,8 +242,8 @@ export function normalizeTargetQuery(raw: string): NormalizedTargetQuery {
   if (/\bflat\s+(armour|evasion|es|energy\s+shield|life|mana)\b/i.test(q)) {
     q = q.replace(/\bflat\s+(armour|evasion|es|energy\s+shield|life|mana)\b/gi, "$1");
     numericKind = "flat";
-  } else if (/^%\s*(armour|evasion|es|energy\s+shield|maximum\s+life|life|maximum\s+mana|mana|increased\b.*)$/i.test(q)) {
-    q = q.replace(/^%\s*/i, "");
+  } else if (/^[+-]?%\s*(armour|evasion|es|energy\s+shield|maximum\s+life|life|maximum\s+mana|mana|increased\b.*)$/i.test(q)) {
+    q = q.replace(/^[+-]?%\s*/i, "");
     numericKind = "percent";
   }
 

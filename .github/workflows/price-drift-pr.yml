@@ -1,0 +1,234 @@
+name: Price Drift Check
+
+on:
+  schedule:
+    - cron: "0 14 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  price-drift:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Fetch poe2scout Conquerors of Wraeclast medians and compare against DEFAULT_CRAFT_PRICES
+        id: check
+        run: |
+          node - <<'EOF'
+          import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
+
+          const LEAGUE = "Conquerors of Wraeclast";
+          const CATEGORIES = ["currency", "omens", "essences"];
+          const CURRENCY_KEY_MAP = {
+            "Orb of Alchemy": "alchemyEx",
+            "Greater Exalted Orb": "greaterExaltEx",
+            "Perfect Exalted Orb": "perfectExaltEx",
+            "Chaos Orb": "chaosEx",
+            "Greater Chaos Orb": "greaterChaosEx",
+            "Perfect Chaos Orb": "perfectChaosEx",
+            "Orb of Annulment": "annulEx",
+            "Omen of Whittling": "whittlingEx",
+            "Omen of Sinistral Exaltation": "sinistralExaltEx",
+            "Omen of Dextral Exaltation": "dextralExaltEx",
+            "Omen of Greater Exaltation": "greaterExaltOmenEx",
+            "Omen of Catalysing Exaltation": "catalysingEx",
+            "Omen of Sinistral Annulment": "sinistralAnnulEx",
+            "Omen of Dextral Annulment": "dextralAnnulEx",
+            "Omen of Sinistral Crystallisation": "sinistralCrystallisationEx",
+            "Omen of Dextral Crystallisation": "dextralCrystallisationEx",
+          };
+
+          const sspSrc = readFileSync("src/crafting/ssp.ts", "utf8");
+          const blockMatch = sspSrc.match(/export const DEFAULT_CRAFT_PRICES[\s\S]*?=\s*\{([\s\S]*?)\};/);
+          if (!blockMatch) {
+            throw new Error("Could not locate DEFAULT_CRAFT_PRICES in src/crafting/ssp.ts");
+          }
+          const currentDefaults = {};
+          for (const m of blockMatch[1].matchAll(/^\s*([A-Za-z0-9_]+)\s*:\s*([0-9]+(?:\.[0-9]+)?)\s*,/gm)) {
+            currentDefaults[m[1]] = Number(m[2]);
+          }
+
+          const liveByName = new Map();
+          let anyOk = false;
+          for (const cat of CATEGORIES) {
+            const url = new URL(`https://api.poe2scout.com/poe2/Leagues/${encodeURIComponent(LEAGUE)}/Currencies/ByCategory`);
+            url.searchParams.set("category", cat);
+            url.searchParams.set("page", "1");
+            url.searchParams.set("perPage", "250");
+            url.searchParams.set("referenceCurrency", "exalted");
+            try {
+              const res = await fetch(url.toString(), {
+                headers: { "user-agent": "exile-mcp-price-drift-ci" },
+                signal: AbortSignal.timeout(15_000),
+              });
+              if (!res.ok) continue;
+              const raw = await res.json();
+              const list = Array.isArray(raw) ? raw : Array.isArray(raw?.Items) ? raw.Items : Array.isArray(raw?.items) ? raw.items : [];
+              for (const row of list) {
+                const name = String(row?.Text ?? row?.text ?? row?.Name ?? row?.name ?? "").trim();
+                const price = Number(row?.CurrentPrice ?? row?.currentPrice ?? row?.Price ?? row?.price);
+                if (name && Number.isFinite(price) && price > 0) {
+                  liveByName.set(name, Math.round(price * 100) / 100);
+                  anyOk = true;
+                }
+              }
+            } catch {
+              // Ignore transient category fetch failure
+            }
+          }
+
+          const out = process.env.GITHUB_OUTPUT;
+          if (!anyOk) {
+            console.log(`::notice::poe2scout "${LEAGUE}" prices unavailable; skipping drift check.`);
+            if (out) appendFileSync(out, "has_drift=false\n");
+            process.exit(0);
+          }
+
+          const drifted = [];
+          let updatedSsp = sspSrc;
+          for (const [name, key] of Object.entries(CURRENCY_KEY_MAP)) {
+            const currentEx = currentDefaults[key];
+            const liveEx = liveByName.get(name);
+            if (!Number.isFinite(currentEx) || currentEx <= 0 || !Number.isFinite(liveEx)) continue;
+            const driftPct = Math.round(((liveEx - currentEx) / currentEx) * 1000) / 10;
+            if (Math.abs(driftPct) > 20) {
+              drifted.push({ name, key, currentEx, liveEx, driftPct });
+              const keyRe = new RegExp(`(^\\s*${key}\\s*:\\s*)[0-9]+(?:\\.[0-9]+)?(\\s*,)`, "gm");
+              updatedSsp = updatedSsp.replace(keyRe, `$1${liveEx}$2`);
+            }
+          }
+
+          if (drifted.length === 0) {
+            console.log(`::notice::All matched ${LEAGUE} currencies are within +/-20% of DEFAULT_CRAFT_PRICES.`);
+            if (out) appendFileSync(out, "has_drift=false\n");
+            process.exit(0);
+          }
+
+          const tableLines = [
+            `| Currency | Key | Current (ex) | Live poe2scout (ex) | Drift |`,
+            `|---|---|---:|---:|---:|`,
+            ...drifted.map((d) => `| ${d.name} | \`${d.key}\` | ${d.currentEx} | ${d.liveEx} | ${d.driftPct > 0 ? "+" : ""}${d.driftPct}% |`),
+          ];
+          writeFileSync("price-drift-report.md", tableLines.join("\n") + "\n", "utf8");
+          writeFileSync("src/crafting/ssp.ts", updatedSsp, "utf8");
+
+          console.log(`Detected ${drifted.length} currencies with >20% drift vs DEFAULT_CRAFT_PRICES.`);
+          if (out) {
+            appendFileSync(out, "has_drift=true\n");
+            appendFileSync(out, `drift_count=${drifted.length}\n`);
+          }
+          EOF
+
+      - name: Verify typecheck and ssp tests on drifted defaults
+        if: steps.check.outputs.has_drift == 'true'
+        id: verify
+        continue-on-error: true
+        run: |
+          npm install --ignore-scripts --prefer-offline --no-audit --no-fund
+          npm run typecheck
+          npx vitest run src/crafting/ssp.test.ts
+
+      - name: Open draft PR (or fallback report issue) for >20% currency drift
+        if: steps.check.outputs.has_drift == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          DRIFT_COUNT: ${{ steps.check.outputs.drift_count }}
+          VERIFY_OUTCOME: ${{ steps.verify.outcome }}
+        run: |
+          set -e
+          TODAY=$(date -u +%Y-%m-%d)
+          BRANCH="chore/price-drift-${TODAY}"
+
+          if [ "$VERIFY_OUTCOME" = "success" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git checkout -b "$BRANCH"
+            git add src/crafting/ssp.ts
+            git commit -m "chore(pricing): refresh DEFAULT_CRAFT_PRICES from poe2scout (${TODAY})"
+            git push origin "$BRANCH" --force
+          fi
+
+          node - <<'EOF'
+          import { readFileSync } from "node:fs";
+
+          const repo = process.env.GITHUB_REPOSITORY;
+          const token = process.env.GH_TOKEN;
+          const driftCount = process.env.DRIFT_COUNT || "0";
+          const verifyOk = process.env.VERIFY_OUTCOME === "success";
+          const today = new Date().toISOString().slice(0, 10);
+          const branch = `chore/price-drift-${today}`;
+          const tableMd = readFileSync("price-drift-report.md", "utf8");
+
+          const headers = {
+            accept: "application/vnd.github+json",
+            authorization: `Bearer ${token}`,
+            "content-type": "application/json",
+            "user-agent": "exile-mcp-price-drift-ci",
+          };
+
+          const body = [
+            `Detected **${driftCount}** key crafting currencies in **Conquerors of Wraeclast** drifting by **>20%** vs \`DEFAULT_CRAFT_PRICES\` in \`src/crafting/ssp.ts\`.`,
+            ``,
+            tableMd,
+            verifyOk
+              ? `Typecheck and \`src/crafting/ssp.test.ts\` passed on the updated defaults.`
+              : `Verification failed or could not open draft PR automatically; please review manually.`,
+          ].join("\n");
+
+          let prOpened = false;
+          if (verifyOk) {
+            const repoRes = await fetch(`https://api.github.com/repos/${repo}`, { headers });
+            const repoMeta = repoRes.ok ? await repoRes.json() : {};
+            const base = repoMeta.default_branch || "main";
+
+            const prRes = await fetch(`https://api.github.com/repos/${repo}/pulls`, {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                title: `chore(pricing): update DEFAULT_CRAFT_PRICES (>20% poe2scout drift, ${today})`,
+                head: branch,
+                base,
+                body,
+                draft: true,
+              }),
+            });
+            if (prRes.ok) {
+              const pr = await prRes.json();
+              console.log(`Opened draft PR #${pr.number}`);
+              prOpened = true;
+            }
+          }
+
+          if (!prOpened) {
+            const issueRes = await fetch(`https://api.github.com/repos/${repo}/issues`, {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                title: `[price-drift] Conquerors of Wraeclast DEFAULT_CRAFT_PRICES drifted >20% (${today})`,
+                body,
+                labels: ["price-drift"],
+              }),
+            });
+            if (!issueRes.ok) {
+              throw new Error(`Failed to open price-drift report issue: HTTP ${issueRes.status}`);
+            }
+            const issue = await issueRes.json();
+            console.log(`Opened price-drift report issue #${issue.number}`);
+          }
+          EOF

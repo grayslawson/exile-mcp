@@ -1,6 +1,6 @@
 # ExileMCP MCP Client & Deployment Setup Guide
 
-Connect **`exile-mcp`** (Path of Exile 2 1.0 intelligence engine — 52 MCP tools, 12 resources, 6 prompts, 0 runtime npm dependencies, MCP `2026-07-28` Async Tasks & Form/URL Elicitation) to any AI coding agent, desktop client, LLM SDK, container, or Kubernetes cluster.
+Connect **`exile-mcp`** (Path of Exile 2 `1.0.0c` *Conquerors of Wraeclast* intelligence engine — **54 MCP tools**, 12 resources, 6 prompts, 0 runtime npm dependencies, MCP `2026-07-28` Async Tasks & Form/URL Elicitation, Official MCP Registry `io.github.grayslawson/exile-mcp`) to any AI coding agent, desktop client, LLM SDK, container, or Kubernetes cluster.
 
 - **Runtime requirement:** Node.js `>=24` (**Node 26 Active LTS** recommended).
 - **Protocol:** MCP `2026-07-28` (`structuredContent` + stateless Streamable HTTP headers) and OpenAPI `3.1.0` REST.
@@ -220,7 +220,7 @@ Install `openclaw.plugin.json` and `skills/` into `.openclaw/plugins/exile-mcp/`
 npx -y exile-mcp init --openclaw
 ```
 
-The bundled `openclaw.plugin.json` manifest includes a validated `configSchema` for `defaultLeague` and `httpPort` so OpenClaw discovers all 51 PoE2 tools immediately.
+The bundled `openclaw.plugin.json` manifest includes a validated `configSchema` for `defaultLeague` and `httpPort` so OpenClaw discovers all 54 PoE2 tools immediately.
 
 ---
 
@@ -435,14 +435,14 @@ kubectl apply -f ./deploy/flux/helmrelease.yaml
 
 ### Headless PoB2 LuaJIT Calculation Engine
 
-Batched PoB2 simulations (`poe2_whatif`, `poe2_jewel_recommend`, `poe2_rune_compare`, `poe2_pob_tree_next`, `poe2_anoint_plan`, `poe2_pob_supports`, `poe2_upgrade_efficiency`) run real headless Path of Building (PoE2) math without ever inventing DPS or EHP numbers:
+Batched PoB2 simulations (`poe2_whatif`, `poe2_pob_weights`, `poe2_pob_audit`, `poe2_boss_readiness`, `poe2_jewel_recommend`, `poe2_rune_compare`, `poe2_pob_tree_next`, `poe2_anoint_plan`, `poe2_pob_supports`, `poe2_upgrade_efficiency`, `poe2_pob_roadmap`) run real headless Path of Building (PoE2) math without ever inventing DPS or EHP numbers (`poe2_pob_weights` runs a single-call batched perturbation pass in ~`478ms` warm and refuses cleanly if no engine is configured):
 
 - **Windows:** Installed PoB2 (`%APPDATA%\Path of Building Community (PoE2)`, `%LOCALAPPDATA%\Programs\...`, `Program Files`) and `luajit` (`PATH`, Scoop, Winget, Chocolatey) are auto-detected. Install LuaJIT once via `scoop install luajit` or `winget install DEVCOM.LuaJIT`.
 - **macOS / Linux:** Install `luajit` + `luautf8` (`brew install luajit luarocks && luarocks install luautf8` or distro packages) and point `EXILE_MCP_POB_SRC` at a `PathOfBuilding-PoE2` checkout or install directory (auto-detected if present in standard paths; nothing is written to it).
 
-### Signed-In Trade2 (`EXILE_MCP_POESESSID`)
+### Rate-Limit-Safe Trade2 & Signed-In Searches (`EXILE_MCP_POESESSID`)
 
-Set `EXILE_MCP_POESESSID` in your MCP server `env` block to run weighted Trade2 searches signed in. It is sent **only** to the official `pathofexile.com` Trade2 API and is never logged, returned, or included in telemetry.
+`exile-mcp` uses header-aware `X-Rate-Limit-*` proactive pacing (separate `search` / `fetch` / `exchange` buckets for `Ip` + `Account`), in-flight deduplication, 10-item fetch batching with a 10m per-ID disk cache (5m search cache), and atomic cross-process rate-limit state sharing. Set `EXILE_MCP_POESESSID` in your MCP server `env` block to run weighted Trade2 searches signed in. It is sent **only** to the official `pathofexile.com` Trade2 API and is never logged, returned, or included in telemetry.
 
 Example `.mcp.json` / `.cursor/mcp.json` with optional `env` overrides:
 
@@ -464,7 +464,7 @@ Example `.mcp.json` / `.cursor/mcp.json` with optional `env` overrides:
 
 ### Privacy-First Opt-In Telemetry & `report-sale`
 
-Anonymous telemetry is **strictly OFF by default** (`DO_NOT_TRACK=1` and `EXILE_MCP_TELEMETRY=0` are always honored). No IP addresses are written to datasets, and no PoB codes, `EXILE_MCP_POESESSID` cookies, account names, or local file paths are ever collected. Opting in or reporting actual rare sales directly improves PoE2 1.0 pricing and crafting calibration:
+Anonymous telemetry is **strictly OFF by default** (`DO_NOT_TRACK=1` and `EXILE_MCP_TELEMETRY=0` kill-switch are always honored). Only allow-listed bucketed signals with a monthly rotating anonymous ID salt and a `k >= 5` + `n >= 50` empirical craft weight gate are ever aggregated; no IP addresses are written to datasets, and no PoB codes, `EXILE_MCP_POESESSID` cookies, account names, or local file paths are ever collected. See `PRIVACY.md`. Opting in or reporting actual rare sales directly improves PoE2 `1.0.0c` pricing and crafting calibration:
 
 ```bash
 npx -y exile-mcp telemetry preview
@@ -488,7 +488,7 @@ npx -y exile-mcp eval
 `exile-mcp doctor` verifies:
 - Node.js runtime (`>=24`, **Node 26 Active LTS** recommended)
 - Bundled offline mod-pool pack (`data/mod-pools-1.0.json.gz`, 104+ item classes)
-- Full MCP surface (52 tools, 12 resources, 6 prompts, `io.modelcontextprotocol/tasks`, Form & URL Elicitation)
+- Full MCP surface (54 tools, 12 resources, 6 prompts, `io.modelcontextprotocol/tasks`, Form & URL Elicitation)
 - Local PoB2 LuaJIT engine auto-detection status (when installed)
 
 ### Environment Variables

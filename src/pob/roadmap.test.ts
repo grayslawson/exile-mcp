@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { checkPoe2Copy } from "../knowledge/glossary.js";
 import { auditPobBuild } from "./audit.js";
-import { parsePobBuild } from "./parser.js";
-import { extractRoadmapBaseline, solveJointUpgrades, type BuildBaseline, type SlotCandidate } from "./roadmap.js";
+import { parsePobBuild, type PobItemSlot } from "./parser.js";
+import {
+  buildCraftAndFinishCandidates,
+  extractRoadmapBaseline,
+  solveJointUpgrades,
+  type BuildBaseline,
+  type SlotCandidate,
+} from "./roadmap.js";
 
 describe("roadmap attribute/rarity constraints and Flux resistance swaps", () => {
   it("tracks deltaStr/Dex/Int/Rarity/MoveSpeed and enforces minRarity/minDex in solveJointUpgrades", () => {
@@ -149,5 +156,108 @@ describe("roadmap attribute/rarity constraints and Flux resistance swaps", () =>
     expect(baseline.fireResOvercap).toBe(28);
     expect(baseline.coldResOvercap).toBe(14);
     expect(baseline.lightningResOvercap).toBeUndefined();
+  });
+
+  it("ranks bundles using mf_rarity and mapping goal presets when provided while staying backwards-compatible", () => {
+    const baseline: BuildBaseline = {
+      fireRes: 75,
+      coldRes: 75,
+      lightningRes: 75,
+      chaosRes: 50,
+      dps: 300_000,
+      ehp: 25_000,
+      rarity: 20,
+      moveSpeed: 20,
+    };
+
+    const candidates: SlotCandidate[] = [
+      {
+        id: "boots-dps",
+        slot: "Boots",
+        label: "DPS Boots (+10% DPS, +5% EHP)",
+        source: "trade",
+        costDiv: 2,
+        deltaDpsPct: 10,
+        deltaEhpPct: 5,
+        deltaMoveSpeed: 0,
+        deltaRarity: 0,
+      },
+      {
+        id: "boots-zoom-mf",
+        slot: "Boots",
+        label: "Zoom MF Boots (+2% DPS, +2% EHP, +25% Move Speed, +20% Rarity)",
+        source: "trade",
+        costDiv: 2,
+        deltaDpsPct: 2,
+        deltaEhpPct: 2,
+        deltaMoveSpeed: 25,
+        deltaRarity: 20,
+      },
+    ];
+
+    // Default (omitted goal): pure DPS + 0.5 * EHP -> boots-dps wins (12.5 vs 3.0)
+    const defaultBundles = solveJointUpgrades(baseline, candidates, { maxBudgetDiv: 2, eleCap: 75 });
+    expect(defaultBundles[0]!.candidates[0]!.id).toBe("boots-dps");
+
+    // Mapping & MF presets: boots-zoom-mf wins
+    const mappingBundles = solveJointUpgrades(baseline, candidates, {
+      maxBudgetDiv: 2,
+      eleCap: 75,
+      goal: "mapping",
+    });
+    expect(mappingBundles[0]!.candidates[0]!.id).toBe("boots-zoom-mf");
+
+    const mfBundles = solveJointUpgrades(baseline, candidates, {
+      maxBudgetDiv: 2,
+      eleCap: 75,
+      goal: "mf_rarity",
+    });
+    expect(mfBundles[0]!.candidates[0]!.id).toBe("boots-zoom-mf");
+  });
+
+  it("computes real computeCraftPlan EV and adviseMidCraft finish candidates via buildCraftAndFinishCandidates", () => {
+    const openRareRing: PobItemSlot = {
+      slot: "Ring 1",
+      name: "Viper Loop",
+      base: "Prismatic Ring",
+      rarity: "rare",
+      ilvl: 82,
+      implicits: [],
+      explicits: ["+70 to maximum Life", "+30% to Fire Resistance"],
+      raw: `Rarity: RARE
+Viper Loop
+Prismatic Ring
+Item Level: 82
+Implicits: 0
++70 to maximum Life
++30% to Fire Resistance`,
+    };
+
+    const res266 = buildCraftAndFinishCandidates(
+      "Ring 1",
+      openRareRing,
+      ["maximum Life", "Chaos Resistance"],
+      { exPerDiv: 266, buyDiv: 10 },
+    );
+    expect(res266.craft_from_scratch).not.toBeNull();
+    expect(res266.craft_from_scratch!.expected_cost_div).toBeGreaterThan(0);
+    expect(res266.craft_from_scratch!.p80_div).toBeGreaterThanOrEqual(res266.craft_from_scratch!.p50_div);
+    expect(["low", "medium", "high"]).toContain(res266.craft_from_scratch!.variance_badge);
+    expect(res266.finish_current).not.toBeNull();
+    expect(res266.finish_current!.open_prefixes + res266.finish_current!.open_suffixes).toBeGreaterThan(0);
+    expect(res266.finish_current!.step.length).toBeGreaterThan(0);
+
+    // Changing exPerDiv scales EV cleanly in div terms
+    const res133 = buildCraftAndFinishCandidates(
+      "Ring 1",
+      openRareRing,
+      ["maximum Life", "Chaos Resistance"],
+      { exPerDiv: 133, buyDiv: 10 },
+    );
+    expect(res133.craft_from_scratch!.expected_cost_div).toBeCloseTo(
+      res266.craft_from_scratch!.expected_cost_div * 2,
+      1,
+    );
+    expect(checkPoe2Copy(JSON.stringify(res266)).ok).toBe(true);
   });
 });

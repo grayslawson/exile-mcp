@@ -9,6 +9,7 @@
  *   the IP address — no IP addresses, User-Agents, or HTTP headers are ever written to disk.
  * - Appends validated records to daily-rotated JSONL files: events-YYYY-MM-DD.jsonl
  */
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -76,9 +77,65 @@ export function validateEnvelope(raw) {
   return { ok: true, record, receivedDate };
 }
 
-function createRateLimiter(maxPerMinute) {
+export function scrubFeedbackText(raw, maxLen = 2000) {
+  if (typeof raw !== "string") return "";
+  return raw
+    .replace(/\bPOESESSID\s*=\s*["']?[^\s"'`;,&]+["']?/gi, "[redacted-poesessid]")
+    .replace(/\b(?:cookie|set-cookie)\s*[:=]\s*[^\r\n;]+/gi, "[redacted-cookie]")
+    .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[redacted-email]")
+    .replace(/\b(?:gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{16,})\b/g, "[redacted-token]")
+    .replace(/\b(?:Bearer\s+|token=|api[_-]?key=)[A-Za-z0-9._~+/-]{8,}/gi, "[redacted-token]")
+    .replace(/\b[a-f0-9]{32,}\b/gi, "[redacted-hex-token]")
+    .replace(/(?:\/(?:home|Users)\/[^\s"'`<>]+)|(?:[A-Za-z]:\\[^\s"'`<>]+)/g, "[redacted-path]")
+    .replace(/\beNrt[A-Za-z0-9_+/-]{24,}={0,2}\b/g, "[redacted-pob-code]")
+    .replace(/\b(?:accountName|characterName)="[^"]*"/gi, 'accountName="[redacted]"')
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "")
+    .trim()
+    .slice(0, maxLen);
+}
+
+async function forwardFeedbackToGitHub(record, { ghToken, ghRepo, fetchImpl }) {
+  if (!ghToken || !ghRepo || typeof fetchImpl !== "function") return;
+  const p = record.payload && typeof record.payload === "object" ? record.payload : {};
+  const kindRaw = typeof p.feedbackKind === "string" ? p.feedbackKind.trim().toLowerCase() : "bug";
+  const cleanKind = /^[a-z0-9_-]{2,24}$/.test(kindRaw) ? kindRaw : "bug";
+  const cleanTitle = scrubFeedbackText(typeof p.title === "string" ? p.title : "Untitled feedback", 120) || "Untitled feedback";
+  const cleanDesc = scrubFeedbackText(typeof p.description === "string" ? p.description : "", 2000);
+  const cleanTool = typeof p.toolName === "string" ? scrubFeedbackText(p.toolName, 60) : "";
+  const cleanRepro = typeof p.reproSummary === "string" ? scrubFeedbackText(p.reproSummary, 500) : "";
+
+  const bodyLines = [
+    `Submitted via opt-in \`exile-mcp\` user feedback (PII-scrubbed, no installId/IP retained).`,
+    ``,
+    `- **Kind:** ${cleanKind}`,
+    `- **Version:** ${scrubFeedbackText(String(record.exileMcpVersion || "unknown"), 40)}`,
+    `- **Patch:** ${scrubFeedbackText(String(record.patch || "unknown"), 24)}`,
+    ...(cleanTool ? [`- **Tool:** \`${cleanTool}\``] : []),
+    ``,
+    `### Description`,
+    cleanDesc || "_(no description provided)_",
+    ...(cleanRepro ? ["", "### Repro Summary", cleanRepro] : []),
+  ];
+
+  await fetchImpl(`https://api.github.com/repos/${ghRepo}/issues`, {
+    method: "POST",
+    headers: {
+      accept: "application/vnd.github+json",
+      authorization: `Bearer ${ghToken}`,
+      "content-type": "application/json",
+      "user-agent": "exile-mcp-telemetry-ingest",
+    },
+    body: JSON.stringify({
+      title: `[user-feedback/${cleanKind}] ${cleanTitle}`,
+      body: bodyLines.join("\n"),
+      labels: ["user-feedback"],
+    }),
+    signal: AbortSignal.timeout(5_000),
+  });
+}
+
+function createRateLimiter(maxPerWindow, windowMs = 60_000) {
   const buckets = new Map();
-  const windowMs = 60_000;
 
   return function allow(key) {
     const now = Date.now();
@@ -93,7 +150,7 @@ function createRateLimiter(maxPerMinute) {
       buckets.set(key, { count: 1, windowStart: now });
       return true;
     }
-    if (existing.count >= maxPerMinute) return false;
+    if (existing.count >= maxPerWindow) return false;
     existing.count += 1;
     return true;
   };
@@ -152,7 +209,14 @@ export function createTelemetryIngestServer(opts = {}) {
   const dataDir = opts.dataDir || process.env.EXILE_MCP_TELEMETRY_DIR || path.resolve("./telemetry-data");
   const maxPerMinute = Number(opts.maxPerMinute ?? process.env.EXILE_MCP_TELEMETRY_RPM ?? 60);
   const trustProxy = Boolean(opts.trustProxy ?? process.env.EXILE_MCP_TRUST_PROXY === "1");
-  const allowIp = createRateLimiter(Number.isFinite(maxPerMinute) && maxPerMinute > 0 ? maxPerMinute : 60);
+  const allowIp = createRateLimiter(Number.isFinite(maxPerMinute) && maxPerMinute > 0 ? maxPerMinute : 60, 60_000);
+  const maxFeedbackPerHour = Number(opts.maxFeedbackPerHour ?? process.env.EXILE_MCP_GH_MAX_PER_HOUR ?? 5);
+  const allowFeedbackIssue = createRateLimiter(
+    Number.isFinite(maxFeedbackPerHour) && maxFeedbackPerHour > 0 ? maxFeedbackPerHour : 5,
+    3_600_000,
+  );
+  const ghRepo = (typeof opts.ghRepo === "string" ? opts.ghRepo : process.env.EXILE_MCP_GH_REPO || "grayslawson/exile-mcp").trim();
+  const fetchImpl = opts.fetchImpl ?? globalThis.fetch;
 
   fs.mkdirSync(dataDir, { recursive: true });
 
@@ -207,6 +271,19 @@ export function createTelemetryIngestServer(opts = {}) {
           encoding: "utf8",
           mode: 0o640,
         });
+
+        // Optional PII-scrubbed user_feedback -> GitHub Issue forwarding (default disabled, fail-open).
+        const resolvedGhToken = (typeof opts.ghToken === "string" ? opts.ghToken : process.env.EXILE_MCP_GH_TOKEN || "").trim();
+        if (validated.record.kind === "user_feedback" && resolvedGhToken) {
+          const hashedIp = createHash("sha256").update(rateKey).digest("hex");
+          if (allowFeedbackIssue(hashedIp)) {
+            void forwardFeedbackToGitHub(validated.record, {
+              ghToken: resolvedGhToken,
+              ghRepo,
+              fetchImpl,
+            }).catch(() => {});
+          }
+        }
 
         return sendJson(res, 202, { ok: true, accepted: true });
       }

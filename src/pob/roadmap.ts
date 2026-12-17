@@ -1,5 +1,10 @@
+import { computeCraftPlan } from "../crafting/mdp.js";
+import { adviseMidCraft } from "../crafting/midcraft.js";
+import { computeCraftOdds } from "../crafting/odds.js";
+import { resolveBundledModPool } from "../data/pools.js";
+import type { CraftPrices, ModPoolSpec } from "../types.js";
 import { auditPobBuild, isOneHandedWeaponBase, isValidOffHandBase } from "./audit.js";
-import { extractBuildDps, pickPositiveStat, pickStat, type ParsedPobBuild } from "./parser.js";
+import { extractBuildDps, pickPositiveStat, pickStat, type ParsedPobBuild, type PobItemSlot } from "./parser.js";
 import { isAutoScaledGrantedSkill } from "./supports.js";
 
 export interface BuildBaseline {
@@ -94,6 +99,110 @@ export interface BudgetTierPlan {
   paretoFrontier: JointUpgradeBundle[];
 }
 
+export type UpgradeGoalPreset = "balanced" | "bossing" | "mapping" | "mf_rarity";
+
+export interface UpgradeObjectiveWeights {
+  dps?: number;
+  ehp?: number;
+  rarity?: number;
+  move_speed?: number;
+  chaos_res?: number;
+}
+
+export const UPGRADE_GOAL_PRESETS: Readonly<Record<UpgradeGoalPreset, Required<UpgradeObjectiveWeights>>> = {
+  balanced: { dps: 1, ehp: 0.6, rarity: 0.1, move_speed: 0.2, chaos_res: 0.2 },
+  bossing: { dps: 1.2, ehp: 1.2, rarity: 0, move_speed: 0.05, chaos_res: 0.4 },
+  mapping: { dps: 0.9, ehp: 0.5, rarity: 0.25, move_speed: 0.8, chaos_res: 0.15 },
+  mf_rarity: { dps: 0.6, ehp: 0.5, rarity: 1.5, move_speed: 0.5, chaos_res: 0.15 },
+};
+
+export function resolveObjectiveWeights(
+  goal?: UpgradeGoalPreset,
+  overrides?: UpgradeObjectiveWeights,
+): Required<UpgradeObjectiveWeights> {
+  const base = UPGRADE_GOAL_PRESETS[goal ?? "balanced"];
+  return {
+    dps: overrides?.dps ?? base.dps,
+    ehp: overrides?.ehp ?? base.ehp,
+    rarity: overrides?.rarity ?? base.rarity,
+    move_speed: overrides?.move_speed ?? base.move_speed,
+    chaos_res: overrides?.chaos_res ?? base.chaos_res,
+  };
+}
+
+export function computeObjectiveScore(
+  deltas: { dpsPct: number; ehpPct: number; rarityPct?: number; moveSpeedPct?: number; chaosResPct?: number },
+  weights: Required<UpgradeObjectiveWeights>,
+): number {
+  return (
+    weights.dps * deltas.dpsPct +
+    weights.ehp * deltas.ehpPct +
+    weights.rarity * (deltas.rarityPct ?? 0) +
+    weights.move_speed * (deltas.moveSpeedPct ?? 0) +
+    weights.chaos_res * (deltas.chaosResPct ?? 0)
+  );
+}
+
+export type CraftVarianceBadge = "low" | "medium" | "high";
+
+export interface BuildCraftCandidatesOptions {
+  exPerDiv?: number;
+  ilvl?: number;
+  baseName?: string;
+  dataPath?: string;
+  prices?: CraftPrices | Record<string, number>;
+  buyDiv?: number | null;
+  sims?: number;
+  seed?: number;
+  pool?: ModPoolSpec;
+  isCi?: boolean;
+  isDot?: boolean;
+  baseline?: BuildBaseline;
+  estimatedDpsDeltaPct?: number;
+  estimatedEhpDeltaPct?: number;
+  deltaChaosRes?: number;
+  deltaSpirit?: number;
+  craftCandidateId?: string;
+  finishCandidateId?: string;
+  craftLabel?: string;
+  finishLabel?: string;
+  skipFinishCurrent?: boolean;
+}
+
+export interface CraftFromScratchEstimate {
+  slot: string;
+  base: string;
+  ilvl: number;
+  targets: string[];
+  expected_cost_div: number;
+  p50_div: number;
+  p80_div: number;
+  variance_badge: CraftVarianceBadge;
+  recommended_strategy: string;
+  candidate: SlotCandidate;
+}
+
+export interface FinishCurrentEstimate {
+  slot: string;
+  base: string;
+  ilvl: number;
+  targets: string[];
+  expected_cost_div: number;
+  step: string;
+  open_prefixes: number;
+  open_suffixes: number;
+  has_wrong_element_res: boolean;
+  candidate: SlotCandidate;
+}
+
+export interface CraftAndFinishResult {
+  slot: string;
+  targets: string[];
+  craft_from_scratch: CraftFromScratchEstimate | null;
+  finish_current: FinishCurrentEstimate | null;
+  candidates: SlotCandidate[];
+}
+
 export interface SolveJointOptions {
   maxBudgetDiv: number;
   beamWidth?: number;
@@ -103,6 +212,8 @@ export interface SolveJointOptions {
   minStr?: number;
   minDex?: number;
   minInt?: number;
+  goal?: UpgradeGoalPreset;
+  objectiveWeights?: UpgradeObjectiveWeights;
 }
 
 export interface PlanBudgetTiersOptions {
@@ -113,6 +224,10 @@ export interface PlanBudgetTiersOptions {
   minStr?: number;
   minDex?: number;
   minInt?: number;
+  goal?: UpgradeGoalPreset;
+  objectiveWeights?: UpgradeObjectiveWeights;
+  exPerDiv?: number;
+  craftPrices?: CraftPrices | Record<string, number>;
   /** Optional custom target budget in div to solve alongside the 4 standard tiers. */
   budgetDiv?: number;
 }
@@ -272,11 +387,353 @@ export function extractRoadmapBaseline(build: ParsedPobBuild): BuildBaseline {
   };
 }
 
+function cleanPobModTag(line: string): string {
+  return line
+    .replace(/\{(?:tags|range|crafted|fractured|desecrated|enchant|rune|scourge|crucible):?[^}]*\}/gi, "")
+    .trim();
+}
+
+function pobItemToCtrlCText(item: PobItemSlot, fallbackIlvl = 82): string {
+  const rarity = item.rarity ? item.rarity[0]!.toUpperCase() + item.rarity.slice(1).toLowerCase() : "Rare";
+  const lines: string[] = [`Rarity: ${rarity}`, item.name || item.base, item.base, "--------"];
+  lines.push(`Item Level: ${item.ilvl && item.ilvl > 0 ? item.ilvl : fallbackIlvl}`);
+  const implicits = (item.implicits ?? []).map(cleanPobModTag).filter(Boolean);
+  if (implicits.length) {
+    lines.push("--------");
+    for (const imp of implicits) lines.push(`${imp} (implicit)`);
+  }
+  const explicits = (item.explicits ?? []).map(cleanPobModTag).filter(Boolean);
+  if (explicits.length) {
+    lines.push("--------");
+    for (const exp of explicits) lines.push(exp);
+  }
+  if (item.corrupted) {
+    lines.push("--------");
+    lines.push("Corrupted");
+  }
+  return lines.join("\n");
+}
+
+function slotPoolFallback(slot: string, currentItem?: PobItemSlot | null, opts?: BuildCraftCandidatesOptions): string {
+  if (currentItem?.base) return currentItem.base;
+  if (opts?.baseName) return opts.baseName;
+  const s = slot.toLowerCase();
+  if (s.startsWith("ring")) return "Rings";
+  if (s.startsWith("amulet")) return "Amulets";
+  if (s.startsWith("belt")) return "Belts";
+  if (s.startsWith("gloves")) return "Gloves (EV)";
+  if (s.startsWith("boots")) return "Boots (EV)";
+  if (s.startsWith("helmet")) return "Helmets (EV)";
+  if (s.startsWith("body armour")) return "Body Armours (EV)";
+  if (s.startsWith("weapon 2")) return "Quivers";
+  return "Bows";
+}
+
+function computeVarianceBadge(expectedDiv: number, p50Div: number, p80Div: number): CraftVarianceBadge {
+  if (expectedDiv <= 0 || p50Div <= 0) return "low";
+  const spread = p80Div / Math.max(0.01, p50Div);
+  if (spread <= 1.35) return "low";
+  if (spread <= 2.2) return "medium";
+  return "high";
+}
+
+function pickReachableTargets(pool: ModPoolSpec, ilvl: number, candidates: readonly string[], maxCount = 2): string[] {
+  const picked: string[] = [];
+  for (const t of candidates) {
+    if (picked.length >= maxCount) break;
+    try {
+      const exaltOdds = computeCraftOdds({ pool, ilvl, target: t, lever: "exalt" });
+      if (exaltOdds.hitProbability > 0) {
+        picked.push(t);
+        continue;
+      }
+      const essOdds = computeCraftOdds({ pool, ilvl, target: t, lever: "essence" });
+      if (essOdds.hitProbability > 0) picked.push(t);
+    } catch {
+      // skip unknown target
+    }
+  }
+  return picked;
+}
+
+function inferDefaultCraftTargets(
+  slot: string,
+  pool: ModPoolSpec,
+  ilvl: number,
+  opts?: BuildCraftCandidatesOptions,
+): string[] {
+  const s = slot.toLowerCase();
+  const isCi = Boolean(opts?.isCi);
+  const poolCls = pool.itemClass.toLowerCase();
+  const chaosNeeded = !isCi && (opts?.baseline?.chaosRes ?? 75) < 75;
+  const defMod = isCi ? "maximum Energy Shield" : "maximum Life";
+  const resMod = chaosNeeded ? "Chaos Resistance" : "Fire Resistance";
+
+  let desired: string[];
+  if (/\bwand\b/.test(poolCls)) {
+    desired = ["+3 spell skills", "Spell Damage"];
+  } else if (/\bstaff|staves\b/.test(poolCls) && !/quarterstaff|warstaff/.test(poolCls)) {
+    desired = ["+4 spell skills", "Spell Damage"];
+  } else if (/\bfoci|focus\b/.test(poolCls)) {
+    desired = ["Spell Damage", "maximum Energy Shield"];
+  } else if (s.startsWith("weapon 1")) {
+    desired = ["% phys", "Attack Speed"];
+  } else if (s.startsWith("boots")) {
+    desired = ["Movement Speed", defMod];
+  } else if (s.startsWith("amulet")) {
+    desired = ["Spirit", defMod];
+  } else if (s.startsWith("gloves")) {
+    desired = opts?.isDot ? ["Attack Speed", defMod] : ["Critical Hit Chance", defMod];
+  } else if (s.startsWith("ring") || s.startsWith("belt")) {
+    desired = [defMod, resMod];
+  } else {
+    desired = [defMod, resMod];
+  }
+
+  const reachable = pickReachableTargets(pool, ilvl, desired, 2);
+  if (reachable.length > 0) return reachable;
+  return pickReachableTargets(pool, ilvl, [defMod, "Fire Resistance", "Cold Resistance", "Lightning Resistance", "Attack Speed", "Spell Damage"], 2);
+}
+
+function detectWrongElementRes(
+  item: PobItemSlot,
+  targets: readonly string[],
+  baseline?: BuildBaseline,
+): boolean {
+  const explicits = (item.explicits ?? []).join("\n");
+  if (!explicits) return false;
+  const hasFire = /\+\d+% to Fire Resistance/i.test(explicits);
+  const hasCold = /\+\d+% to Cold Resistance/i.test(explicits);
+  const hasLight = /\+\d+% to Lightning Resistance/i.test(explicits);
+  if (!hasFire && !hasCold && !hasLight) return false;
+
+  if (baseline) {
+    const fireOvercap = baseline.fireResOvercap ?? 0;
+    const coldOvercap = baseline.coldResOvercap ?? 0;
+    const lightOvercap = baseline.lightningResOvercap ?? 0;
+    const needFire = baseline.fireRes < 75;
+    const needCold = baseline.coldRes < 75;
+    const needLight = baseline.lightningRes < 75;
+    if ((hasFire && fireOvercap >= 10 && (needCold || needLight)) ||
+        (hasCold && coldOvercap >= 10 && (needFire || needLight)) ||
+        (hasLight && lightOvercap >= 10 && (needFire || needCold))) {
+      return true;
+    }
+  }
+
+  const targetText = targets.join(" ").toLowerCase();
+  if (/fire resistance/i.test(targetText) && !hasFire && (hasCold || hasLight)) return true;
+  if (/cold resistance/i.test(targetText) && !hasCold && (hasFire || hasLight)) return true;
+  if (/lightning resistance/i.test(targetText) && !hasLight && (hasFire || hasCold)) return true;
+  return false;
+}
+
+const CRAFT_PLAN_CACHE_MAX = 128;
+const craftPlanCache = new Map<string, ReturnType<typeof computeCraftPlan>>();
+
+function getCachedCraftPlan(
+  pool: ModPoolSpec,
+  ilvl: number,
+  targets: readonly string[],
+  buyEx: number | null,
+  prices: CraftPrices | Record<string, number> | undefined,
+  sims: number,
+  seed: number,
+  baseName: string,
+): ReturnType<typeof computeCraftPlan> {
+  const pricesKey = prices
+    ? Object.entries(prices)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, v]) => `${k}=${v}`)
+        .join(",")
+    : "";
+  const baseKey = /breach\s+ring/i.test(baseName) ? baseName.toLowerCase() : "";
+  const key = `${pool.itemClass}|${ilvl}|${baseKey}|${targets.join(",")}|${buyEx ?? "null"}|${sims}|${seed}|${pricesKey}`;
+  const cached = craftPlanCache.get(key);
+  if (cached) return cached;
+  const computed = computeCraftPlan({
+    pool,
+    ilvl,
+    targets: [...targets],
+    buy_exalted: buyEx,
+    prices,
+    sims,
+    seed,
+    includeEssences: true,
+    baseName,
+  });
+  if (craftPlanCache.size >= CRAFT_PLAN_CACHE_MAX) {
+    const firstKey = craftPlanCache.keys().next().value;
+    if (firstKey !== undefined) craftPlanCache.delete(firstKey);
+  }
+  craftPlanCache.set(key, computed);
+  return computed;
+}
+
+/**
+ * Computes real crafting EV ("Craft from scratch" via `computeCraftPlan`) and mid-craft
+ * completion advice ("Finish/Upgrade current" via `adviseMidCraft`) for a gear slot.
+ */
+export function buildCraftAndFinishCandidates(
+  slot: string,
+  currentItem: PobItemSlot | null | undefined,
+  targets: readonly string[] = [],
+  opts: BuildCraftCandidatesOptions = {},
+): CraftAndFinishResult {
+  const exPerDiv = Math.max(1, opts.exPerDiv ?? 266);
+  const ilvl = opts.ilvl ?? (currentItem?.ilvl && currentItem.ilvl >= 70 ? currentItem.ilvl : 82);
+  const baseName = opts.baseName ?? (currentItem?.base || slotPoolFallback(slot, currentItem, opts));
+  const pool =
+    opts.pool ??
+    (currentItem?.base ? resolveBundledModPool(currentItem.base, opts.dataPath) : null) ??
+    (opts.baseName ? resolveBundledModPool(opts.baseName, opts.dataPath) : null) ??
+    resolveBundledModPool(slotPoolFallback(slot, currentItem, opts), opts.dataPath);
+
+  if (!pool) {
+    return { slot, targets: [...targets], craft_from_scratch: null, finish_current: null, candidates: [] };
+  }
+
+  const effectiveTargets =
+    targets.length > 0 ? [...targets] : inferDefaultCraftTargets(slot, pool, ilvl, opts);
+  if (effectiveTargets.length === 0) {
+    return { slot, targets: [], craft_from_scratch: null, finish_current: null, candidates: [] };
+  }
+
+  const buyEx = opts.buyDiv !== undefined && opts.buyDiv !== null ? opts.buyDiv * exPerDiv : null;
+  const est = "heuristic_estimate" as const;
+  const candidates: SlotCandidate[] = [];
+  let craftFromScratch: CraftFromScratchEstimate | null = null;
+  let finishCurrent: FinishCurrentEstimate | null = null;
+
+  try {
+    const plan = getCachedCraftPlan(
+      pool,
+      ilvl,
+      effectiveTargets,
+      buyEx,
+      opts.prices,
+      opts.sims ?? 400,
+      opts.seed ?? 1337,
+      baseName,
+    );
+    if (plan.reachable !== false && Number.isFinite(plan.expected_cost_exalted) && plan.expected_cost_exalted >= 0) {
+      const expectedDiv = Math.max(0.05, round(plan.expected_cost_exalted / exPerDiv, 2));
+      const p50Div = Math.max(0.05, round(plan.p50_exalted / exPerDiv, 2));
+      const p80Div = Math.max(0.05, round(plan.p80_exalted / exPerDiv, 2));
+      const varianceBadge = computeVarianceBadge(expectedDiv, p50Div, p80Div);
+      const slug = slot.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      const label =
+        opts.craftLabel ??
+        `Craft ${baseName} (${effectiveTargets.slice(0, 2).join(" + ")}, ~${expectedDiv} div EV)`;
+      const candidate: SlotCandidate = {
+        id: opts.craftCandidateId ?? `craft-${slug}`,
+        slot,
+        label,
+        source: "craft",
+        costDiv: expectedDiv,
+        deltaDpsPct: opts.estimatedDpsDeltaPct ?? 12,
+        deltaEhpPct: opts.estimatedEhpDeltaPct ?? 8,
+        ...(opts.deltaChaosRes ? { deltaChaosRes: opts.deltaChaosRes } : {}),
+        ...(opts.deltaSpirit ? { deltaSpirit: opts.deltaSpirit } : {}),
+        estimationMethod: est,
+        notes: `Craft EV ${expectedDiv} div (p50 ${p50Div} div, p80 ${p80Div} div, ${varianceBadge} variance).`,
+      };
+      craftFromScratch = {
+        slot,
+        base: baseName,
+        ilvl,
+        targets: effectiveTargets,
+        expected_cost_div: expectedDiv,
+        p50_div: p50Div,
+        p80_div: p80Div,
+        variance_badge: varianceBadge,
+        recommended_strategy: plan.recommended_strategy,
+        candidate,
+      };
+      candidates.push(candidate);
+    }
+  } catch {
+    // Gracefully skip if mod pool / targets cannot be planned.
+  }
+
+  if (
+    !opts.skipFinishCurrent &&
+    currentItem &&
+    /^rare$/i.test(currentItem.rarity) &&
+    !currentItem.corrupted &&
+    currentItem.raw.trim()
+  ) {
+    const hasWrongEle = detectWrongElementRes(currentItem, effectiveTargets, opts.baseline);
+    const explicitCount = (currentItem.explicits ?? []).length;
+    if (explicitCount < 6 || hasWrongEle) {
+      try {
+        const itemText = pobItemToCtrlCText(currentItem, ilvl);
+        const mid = adviseMidCraft({
+          item_text: itemText,
+          pool,
+          targets: effectiveTargets,
+          buy_exalted: buyEx,
+          prices: opts.prices,
+        });
+        const hasOpenSlots = mid.open_prefixes > 0 || mid.open_suffixes > 0;
+        if ((hasOpenSlots || hasWrongEle) && Number.isFinite(mid.expected_remaining_exalted)) {
+          const expectedDiv = Math.max(0.02, round(mid.expected_remaining_exalted / exPerDiv, 2));
+          const slug = slot.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+          const stepSummary = mid.recommended_action.replace(/\s+/g, " ").trim();
+          const openTag = hasOpenSlots ? `${mid.open_prefixes}P/${mid.open_suffixes}S open` : "wrong-element res";
+          const label =
+            opts.finishLabel ??
+            `Finish current ${currentItem.name || baseName} (${openTag}: ${stepSummary.slice(0, 48)})`;
+          const candidate: SlotCandidate = {
+            id: opts.finishCandidateId ?? `finish-${slug}`,
+            slot,
+            label,
+            source: "craft",
+            costDiv: expectedDiv,
+            deltaDpsPct: Math.max(3, Math.round((opts.estimatedDpsDeltaPct ?? 10) * 0.65)),
+            deltaEhpPct: Math.max(2, Math.round((opts.estimatedEhpDeltaPct ?? 6) * 0.65)),
+            ...(opts.deltaChaosRes ? { deltaChaosRes: Math.round(opts.deltaChaosRes * 0.65) } : {}),
+            estimationMethod: est,
+            notes: `Mid-craft finish EV ${expectedDiv} div (${Math.round(mid.expected_remaining_exalted)} ex): ${truncateLabelAtWord(stepSummary, 64)}`,
+          };
+          finishCurrent = {
+            slot,
+            base: baseName,
+            ilvl,
+            targets: effectiveTargets,
+            expected_cost_div: expectedDiv,
+            step: stepSummary,
+            open_prefixes: mid.open_prefixes,
+            open_suffixes: mid.open_suffixes,
+            has_wrong_element_res: hasWrongEle,
+            candidate,
+          };
+          candidates.push(candidate);
+        }
+      } catch {
+        // Gracefully skip mid-craft if item text cannot be mapped cleanly to mod pool.
+      }
+    }
+  }
+
+  return {
+    slot,
+    targets: effectiveTargets,
+    craft_from_scratch: craftFromScratch,
+    finish_current: finishCurrent,
+    candidates,
+  };
+}
+
 /**
  * Synthesizes budget-spanning fallback candidates from baseline numbers alone when no full
  * PoB build or caller-supplied candidate list is available.
  */
-export function synthesizeBaselineCandidates(baseline: BuildBaseline): SlotCandidate[] {
+export function synthesizeBaselineCandidates(
+  baseline: BuildBaseline,
+  opts: { exPerDiv?: number; craftPrices?: CraftPrices | Record<string, number> } = {},
+): SlotCandidate[] {
+  const exPerDiv = Math.max(1, opts.exPerDiv ?? 266);
   const out: SlotCandidate[] = [];
   const est = "heuristic_estimate" as const;
 
@@ -438,17 +895,36 @@ export function synthesizeBaselineCandidates(baseline: BuildBaseline): SlotCandi
       estimationMethod: est,
       notes: "Heuristic estimate (not PoB-simulated): 10 div tier primary offensive upgrade.",
     },
-    {
-      id: "weapon-endgame",
-      slot: "Weapon 1",
-      label: "Chase Corrupted / Crafted Endgame Weapon (50+ div tier)",
-      source: "craft",
-      costDiv: 55,
-      deltaDpsPct: 32,
-      deltaEhpPct: 4,
-      estimationMethod: est,
-      notes: "Heuristic estimate (not PoB-simulated): 50+ div endgame ceiling upgrade; verify exact gain in PoB.",
-    },
+    (() => {
+      const weaponCraft = buildCraftAndFinishCandidates(
+        "Weapon 1",
+        null,
+        ["T1 % phys", "T1 flat phys", "T1 Attack Speed"],
+        {
+          baseName: "Warmonger Bow",
+          ilvl: 82,
+          exPerDiv,
+          prices: opts.craftPrices,
+          estimatedDpsDeltaPct: 32,
+          estimatedEhpDeltaPct: 4,
+          craftCandidateId: "weapon-endgame",
+          craftLabel: "Craft Endgame Weapon (T1 % Phys + Flat Phys + Attack Speed)",
+        },
+      );
+      return (
+        weaponCraft.craft_from_scratch?.candidate ?? {
+          id: "weapon-endgame",
+          slot: "Weapon 1",
+          label: "Chase Corrupted / Crafted Endgame Weapon (50+ div tier)",
+          source: "craft" as const,
+          costDiv: 55,
+          deltaDpsPct: 32,
+          deltaEhpPct: 4,
+          estimationMethod: est,
+          notes: "Heuristic estimate (not PoB-simulated): 50+ div endgame ceiling upgrade; verify exact gain in PoB.",
+        }
+      );
+    })(),
     {
       id: "jewelry-endgame",
       slot: "Amulet / Ring",
@@ -476,8 +952,10 @@ export function synthesizeBaselineCandidates(baseline: BuildBaseline): SlotCandi
 export function synthesizeBuildUpgradeCandidates(
   build: ParsedPobBuild,
   baselineInput?: BuildBaseline,
+  opts: { exPerDiv?: number; craftPrices?: CraftPrices | Record<string, number> } = {},
 ): SlotCandidate[] {
   const baseline = baselineInput ?? extractRoadmapBaseline(build);
+  const exPerDiv = Math.max(1, opts.exPerDiv ?? 266);
   const audit = auditPobBuild(build);
   const out: SlotCandidate[] = [];
   const est = "heuristic_estimate" as const;
@@ -749,7 +1227,40 @@ export function synthesizeBuildUpgradeCandidates(
     const chaosNeedPerRing = !isCI && baseline.chaosRes < 75 ? Math.ceil((75 - baseline.chaosRes) / 2) : 0;
     const chaosNote = chaosNeedPerRing > 0 ? ` +${chaosNeedPerRing}% Chaos Res on ring = +${chaosNeedPerRing * 2}% total (caps 75%)` : "";
     const defAffix = isCI ? "Energy Shield" : "Life";
-    const chaosSuffix = isCI ? "" : " + T1 Chaos Res";
+    const pinnacleCraftTargets = isCI
+      ? ["maximum Energy Shield", "Attack Speed"]
+      : ["T1 maximum Life", "T1 Chaos Resistance"];
+    const endgameCraftTargets = isCI
+      ? ["T1 maximum Energy Shield", "T1 Attack Speed", "T1 Fire Resistance"]
+      : ["T1 maximum Life", "T1 Attack Speed", "T1 Chaos Resistance"];
+    const kalandraPinnacle = buildCraftAndFinishCandidates(rSlot, kalandraMirrored, pinnacleCraftTargets, {
+      baseName: kalandraMirrored.base || "Prismatic Ring",
+      ilvl: 82,
+      exPerDiv,
+      prices: opts.craftPrices,
+      isCi: isCI,
+      isDot: isDotProfile,
+      baseline,
+      estimatedDpsDeltaPct: 12,
+      estimatedEhpDeltaPct: 12,
+      deltaChaosRes: isCI ? 0 : chaosNeedPerRing > 0 ? Math.max(12, chaosNeedPerRing * 2 + 4) : 10,
+      craftCandidateId: "kalandra-ring-pinnacle",
+      craftLabel: `Craft Pinnacle ${rSlot} (2x via Kalandra's Touch): ${pinnacleCraftTargets.join(" + ")}`,
+    });
+    const kalandraEndgame = buildCraftAndFinishCandidates(rSlot, null, endgameCraftTargets, {
+      baseName: kalandraMirrored.base || "Breach Ring",
+      ilvl: 82,
+      exPerDiv,
+      prices: opts.craftPrices,
+      isCi: isCI,
+      isDot: isDotProfile,
+      baseline,
+      estimatedDpsDeltaPct: 24,
+      estimatedEhpDeltaPct: 18,
+      deltaChaosRes: isCI ? 0 : 16,
+      craftCandidateId: "kalandra-ring-endgame",
+      craftLabel: `Craft Endgame ${rSlot} (2x via Kalandra's Touch): ${endgameCraftTargets.join(" + ")}`,
+    });
     out.push(
       {
         id: "kalandra-ring-early",
@@ -763,10 +1274,10 @@ export function synthesizeBuildUpgradeCandidates(
         estimationMethod: est,
         notes: `Heuristic estimate (not PoB-simulated): Kalandra's Touch doubles every mod on ${rLabel}.${chaosNote}`,
       },
-      {
+      kalandraPinnacle.craft_from_scratch?.candidate ?? {
         id: "kalandra-ring-pinnacle",
         slot: rSlot,
-        label: `Pinnacle ${rSlot} (2x via Kalandra's Touch): T1 flat Phys + Attack Speed + ${defAffix}${chaosSuffix}`,
+        label: `Pinnacle ${rSlot} (2x via Kalandra's Touch): T1 flat Phys + Attack Speed + ${defAffix}${isCI ? "" : " + T1 Chaos Res"}`,
         source: "craft",
         costDiv: 10,
         deltaDpsPct: 12,
@@ -775,10 +1286,10 @@ export function synthesizeBuildUpgradeCandidates(
         estimationMethod: est,
         notes: `Heuristic estimate (not PoB-simulated): replaces ${rLabel} with clean 6-mod ring doubled by Kalandra's Touch; verify exact Bleed/Hit scaling in PoB.`,
       },
-      {
+      kalandraEndgame.craft_from_scratch?.candidate ?? {
         id: "kalandra-ring-endgame",
         slot: rSlot,
-        label: `Chase Endgame ${rSlot} (2x via Kalandra's Touch): T1 flat Phys + T1 Attack Speed + T1 ${defAffix}${chaosSuffix} + Catalyst`,
+        label: `Chase Endgame ${rSlot} (2x via Kalandra's Touch): T1 flat Phys + T1 Attack Speed + T1 ${defAffix}${isCI ? "" : " + T1 Chaos Res"} + Catalyst`,
         source: "craft",
         costDiv: 65,
         deltaDpsPct: 24,
@@ -788,6 +1299,9 @@ export function synthesizeBuildUpgradeCandidates(
         notes: `Heuristic estimate (not PoB-simulated): highest-leverage 50+ div upgrade because Kalandra's Touch mirrors all mods onto Ring 1.`,
       },
     );
+    if (kalandraPinnacle.finish_current) {
+      out.push(kalandraPinnacle.finish_current.candidate);
+    }
   }
 
   // 6. Weak / low-ilvl socketed jewels (e.g. Eagle Hope ilvl 53 with 10% increased Elemental Damage on a 96.5% bleed build)
@@ -885,6 +1399,24 @@ export function synthesizeBuildUpgradeCandidates(
         },
       );
     } else if (isWandBase(activeWeapon1.base)) {
+      const wandCraft = buildCraftAndFinishCandidates(
+        activeWeapon1Slot,
+        activeWeapon1,
+        ["+3 spell skills", "T1 Spell Damage", "T1 Cast Speed"],
+        {
+          baseName: activeWeapon1.base,
+          ilvl: 82,
+          exPerDiv,
+          prices: opts.craftPrices,
+          isCi: isCI,
+          isDot: isDotProfile,
+          baseline,
+          estimatedDpsDeltaPct: 26,
+          estimatedEhpDeltaPct: 0,
+          craftCandidateId: "weapon1-endgame",
+          craftLabel: `Craft Endgame ${activeWeapon1.base}: +3/+4 Spell Prefix + Spell Damage + Cast Speed`,
+        },
+      );
       out.push(
         {
           id: "weapon1-pinnacle",
@@ -897,7 +1429,7 @@ export function synthesizeBuildUpgradeCandidates(
           estimationMethod: est,
           notes: "Heuristic estimate (not PoB-simulated): 1.0.0 Wand +Spell Gem levels (+3 all / +4 specific) are Prefixes (use Omen of Sinistral Exaltation), and spell/elemental damage prefixes grant more damage.",
         },
-        {
+        wandCraft.craft_from_scratch?.candidate ?? {
           id: "weapon1-endgame",
           slot: activeWeapon1Slot,
           label: `Chase Endgame ${activeWeapon1.base}: +3 all / +4 specific Spell Prefix + more Spell/Ele Prefixes`,
@@ -909,7 +1441,26 @@ export function synthesizeBuildUpgradeCandidates(
           notes: "Heuristic estimate (not PoB-simulated): 50+ div 1.0.0 Wand ceiling (+3/+4 Spell Prefix via Omen of Sinistral Exaltation + more Spell/Ele damage prefixes); verify in PoB.",
         },
       );
+      if (wandCraft.finish_current) out.push(wandCraft.finish_current.candidate);
     } else if (isSpellStaffBase(activeWeapon1.base)) {
+      const staffCraft = buildCraftAndFinishCandidates(
+        activeWeapon1Slot,
+        activeWeapon1,
+        ["+4 spell skills", "T1 Spell Damage", "T1 Cast Speed"],
+        {
+          baseName: activeWeapon1.base,
+          ilvl: 82,
+          exPerDiv,
+          prices: opts.craftPrices,
+          isCi: isCI,
+          isDot: isDotProfile,
+          baseline,
+          estimatedDpsDeltaPct: 26,
+          estimatedEhpDeltaPct: 0,
+          craftCandidateId: "weapon1-endgame",
+          craftLabel: `Craft Endgame ${activeWeapon1.base}: +4/+5 Spell Prefix + Spell Damage + Cast Speed`,
+        },
+      );
       out.push(
         {
           id: "weapon1-pinnacle",
@@ -922,7 +1473,7 @@ export function synthesizeBuildUpgradeCandidates(
           estimationMethod: est,
           notes: "Heuristic estimate (not PoB-simulated): 1.0.0 Staff +Spell Gem levels (+4 all / +5 specific) are Prefixes (use Omen of Sinistral Exaltation), and spell/elemental damage prefixes grant more damage.",
         },
-        {
+        staffCraft.craft_from_scratch?.candidate ?? {
           id: "weapon1-endgame",
           slot: activeWeapon1Slot,
           label: `Chase Endgame ${activeWeapon1.base}: +4 all / +5 specific Spell Prefix + more Spell/Ele Prefixes`,
@@ -934,7 +1485,26 @@ export function synthesizeBuildUpgradeCandidates(
           notes: "Heuristic estimate (not PoB-simulated): 50+ div 1.0.0 Staff ceiling (+4/+5 Spell Prefix via Omen of Sinistral Exaltation + more Spell/Ele damage prefixes); verify in PoB.",
         },
       );
+      if (staffCraft.finish_current) out.push(staffCraft.finish_current.candidate);
     } else {
+      const wpnCraft = buildCraftAndFinishCandidates(
+        activeWeapon1Slot,
+        activeWeapon1,
+        ["T1 % phys", "T1 flat phys", "T1 Attack Speed"],
+        {
+          baseName: activeWeapon1.base,
+          ilvl: 82,
+          exPerDiv,
+          prices: opts.craftPrices,
+          isCi: isCI,
+          isDot: isDotProfile,
+          baseline,
+          estimatedDpsDeltaPct: 26,
+          estimatedEhpDeltaPct: 0,
+          craftCandidateId: "weapon1-endgame",
+          craftLabel: `Craft Endgame ${activeWeapon1.base} (T1 % Phys + Flat Phys + Attack Speed)`,
+        },
+      );
       out.push(
         {
           id: "weapon1-pinnacle",
@@ -947,7 +1517,7 @@ export function synthesizeBuildUpgradeCandidates(
           estimationMethod: est,
           notes: "Heuristic estimate (not PoB-simulated): 10 div tier primary weapon upgrade; verify exact gain in PoB.",
         },
-        {
+        wpnCraft.craft_from_scratch?.candidate ?? {
           id: "weapon1-endgame",
           slot: activeWeapon1Slot,
           label: `Chase Endgame ${activeWeapon1.base} Upgrade (50+ div tier)`,
@@ -959,6 +1529,7 @@ export function synthesizeBuildUpgradeCandidates(
           notes: "Heuristic estimate (not PoB-simulated): 50+ div weapon ceiling upgrade; verify in PoB.",
         },
       );
+      if (wpnCraft.finish_current) out.push(wpnCraft.finish_current.candidate);
     }
   }
 
@@ -1078,7 +1649,7 @@ export function synthesizeBuildUpgradeCandidates(
   if (out.length === 0 || !out.some((c) => c.costDiv <= 0.5) || !out.some((c) => c.costDiv >= 10)) {
     const existingIds = new Set(out.map((c) => c.id));
     const existingSlots = new Set(out.map((c) => c.slot));
-    for (const fb of synthesizeBaselineCandidates(baseline)) {
+    for (const fb of synthesizeBaselineCandidates(baseline, { exPerDiv, craftPrices: opts.craftPrices })) {
       if (fb.slot === "Weapon 1" && activeWeapon1Slot !== "Weapon 1") continue;
       if (embraceTheNight && (fb.id === "spirit-amulet-early" || (fb.deltaSpirit ?? 0) > 0)) continue;
       if (!existingIds.has(fb.id) && !existingSlots.has(fb.slot)) {
@@ -1195,6 +1766,62 @@ function combinedScore(dpsPct: number, ehpPct: number, ehpWeight: number): numbe
   return dpsPct + ehpWeight * ehpPct;
 }
 
+function stateObjectiveScore(
+  state: Pick<BeamState, "totalDpsGainPct" | "totalEhpGainPct" | "rarity" | "moveSpeed" | "chaos">,
+  baseline: BuildBaseline,
+  ehpWeight: number,
+  objectiveWeights?: Required<UpgradeObjectiveWeights>,
+): number {
+  if (!objectiveWeights) {
+    return combinedScore(state.totalDpsGainPct, state.totalEhpGainPct, ehpWeight);
+  }
+  const rarityPct = state.rarity - (baseline.rarity ?? 0);
+  const moveSpeedPct = state.moveSpeed - (baseline.moveSpeed ?? 0);
+  const isCi =
+    Boolean(baseline.isCi) || (baseline.life === 1 && (baseline.es ?? 0) >= 500) || baseline.chaosRes >= 100;
+  const chaosResPct = isCi
+    ? 0
+    : Math.min(75, state.chaos) - Math.min(75, baseline.chaosRes);
+  return computeObjectiveScore(
+    {
+      dpsPct: state.totalDpsGainPct,
+      ehpPct: state.totalEhpGainPct,
+      rarityPct,
+      moveSpeedPct,
+      chaosResPct,
+    },
+    objectiveWeights,
+  );
+}
+
+function bundleObjectiveScore(
+  bundle: JointUpgradeBundle,
+  baseline: BuildBaseline,
+  ehpWeight: number,
+  objectiveWeights?: Required<UpgradeObjectiveWeights>,
+): number {
+  if (!objectiveWeights) {
+    return combinedScore(bundle.totalDpsGainPct, bundle.totalEhpGainPct, ehpWeight);
+  }
+  const rarityPct = bundle.candidates.reduce((acc, c) => acc + (c.deltaRarity ?? 0), 0);
+  const moveSpeedPct = bundle.candidates.reduce((acc, c) => acc + (c.deltaMoveSpeed ?? 0), 0);
+  const isCi =
+    Boolean(baseline.isCi) || (baseline.life === 1 && (baseline.es ?? 0) >= 500) || baseline.chaosRes >= 100;
+  const chaosResPct = isCi
+    ? 0
+    : Math.min(75, bundle.resultingRes.chaos) - Math.min(75, baseline.chaosRes);
+  return computeObjectiveScore(
+    {
+      dpsPct: bundle.totalDpsGainPct,
+      ehpPct: bundle.totalEhpGainPct,
+      rarityPct,
+      moveSpeedPct,
+      chaosResPct,
+    },
+    objectiveWeights,
+  );
+}
+
 function isWorthConsidering(c: SlotCandidate): boolean {
   return (
     c.deltaDpsPct > 0 ||
@@ -1214,10 +1841,12 @@ function isWorthConsidering(c: SlotCandidate): boolean {
 
 function toBundle(
   state: BeamState,
+  baseline: BuildBaseline,
   eleCap: number,
   ehpWeight: number,
   mins: MinStatConstraints = {},
   includeExtendedStats = false,
+  objectiveWeights?: Required<UpgradeObjectiveWeights>,
 ): JointUpgradeBundle {
   const totalCostDiv = round(state.totalCostDiv, 3);
   const totalDpsGainPct = round(state.totalDpsGainPct, 2);
@@ -1234,10 +1863,11 @@ function toBundle(
     resultingRes.cold >= eleCap &&
     resultingRes.lightning >= eleCap &&
     extraDef === 0;
-  const score = combinedScore(totalDpsGainPct, totalEhpGainPct, ehpWeight);
+  const score = stateObjectiveScore(state, baseline, ehpWeight, objectiveWeights);
   const gainPerDiv = round(score / Math.max(totalCostDiv, PRICE_FLOOR_DIV), 2);
   const hasExtended =
     includeExtendedStats ||
+    Boolean(objectiveWeights) ||
     mins.minStr !== undefined ||
     mins.minDex !== undefined ||
     mins.minInt !== undefined ||
@@ -1268,6 +1898,7 @@ function toBundle(
 
 function selectBeam(
   states: BeamState[],
+  baseline: BuildBaseline,
   beamWidth: number,
   eleCap: number,
   ehpWeight: number,
@@ -1279,6 +1910,7 @@ function selectBeam(
   remMaxInt: number,
   remMaxRarity: number,
   mins: MinStatConstraints,
+  objectiveWeights?: Required<UpgradeObjectiveWeights>,
 ): BeamState[] {
   if (states.length <= beamWidth) return states;
 
@@ -1297,7 +1929,7 @@ function selectBeam(
         mins,
       );
     const currentDeficit = eleDeficit(s, eleCap) + statConstraintDeficit(s, mins);
-    const gain = combinedScore(s.totalDpsGainPct, s.totalEhpGainPct, ehpWeight);
+    const gain = stateObjectiveScore(s, baseline, ehpWeight, objectiveWeights);
     return {
       s,
       feasibleScore: gain - unrecoverable * 100 - currentDeficit * 0.25,
@@ -1396,17 +2028,19 @@ export function computeParetoFrontier(
 function compareBundles(
   a: JointUpgradeBundle,
   b: JointUpgradeBundle,
+  baseline: BuildBaseline,
   eleCap: number,
   ehpWeight: number,
   mins: MinStatConstraints = {},
+  objectiveWeights?: Required<UpgradeObjectiveWeights>,
 ): number {
   if (a.capsFixed !== b.capsFixed) return a.capsFixed ? -1 : 1;
   const defA = bundleConstraintDeficit(a, eleCap, mins);
   const defB = bundleConstraintDeficit(b, eleCap, mins);
   if (defA !== defB) return defA - defB;
 
-  const scoreA = combinedScore(a.totalDpsGainPct, a.totalEhpGainPct, ehpWeight);
-  const scoreB = combinedScore(b.totalDpsGainPct, b.totalEhpGainPct, ehpWeight);
+  const scoreA = bundleObjectiveScore(a, baseline, ehpWeight, objectiveWeights);
+  const scoreB = bundleObjectiveScore(b, baseline, ehpWeight, objectiveWeights);
   if (Math.abs(scoreB - scoreA) > 0.05) return scoreB - scoreA;
 
   if (b.gainPerDiv !== a.gainPerDiv) return b.gainPerDiv - a.gainPerDiv;
@@ -1428,6 +2062,10 @@ export function solveJointUpgrades(
   const beamWidth = Math.max(1, opts.beamWidth ?? 40);
   const eleCap = opts.eleCap ?? 75;
   const ehpWeight = opts.ehpWeight ?? 0.5;
+  const objectiveWeights =
+    opts.goal !== undefined || opts.objectiveWeights !== undefined
+      ? resolveObjectiveWeights(opts.goal, opts.objectiveWeights)
+      : undefined;
   const mins: MinStatConstraints = {
     minRarity: opts.minRarity,
     minStr: opts.minStr,
@@ -1526,6 +2164,7 @@ export function solveJointUpgrades(
 
     beam = selectBeam(
       nextBeam,
+      baseline,
       beamWidth,
       eleCap,
       ehpWeight,
@@ -1537,19 +2176,20 @@ export function solveJointUpgrades(
       remMaxInt[i]!,
       remMaxRarity[i]!,
       mins,
+      objectiveWeights,
     );
   }
 
   const bundles = beam
     .filter((s) => s.chosen.length > 0)
-    .map((s) => toBundle(s, eleCap, ehpWeight, mins, hasExtendedStats));
+    .map((s) => toBundle(s, baseline, eleCap, ehpWeight, mins, hasExtendedStats, objectiveWeights));
 
   const frontier = computeParetoFrontier(bundles, eleCap);
   const frontierKeys = new Set(frontier.map(bundleKey));
 
   return bundles
     .map((b) => ({ ...b, paretoOptimal: frontierKeys.has(bundleKey(b)) }))
-    .sort((a, b) => compareBundles(a, b, eleCap, ehpWeight, mins));
+    .sort((a, b) => compareBundles(a, b, baseline, eleCap, ehpWeight, mins, objectiveWeights));
 }
 
 const MAX_PARETO_FRONTIER_PER_TIER = 3;
@@ -1647,6 +2287,8 @@ function solveTierPlan(
     minStr?: number;
     minDex?: number;
     minInt?: number;
+    goal?: UpgradeGoalPreset;
+    objectiveWeights?: UpgradeObjectiveWeights;
   },
 ): { bestBundle: JointUpgradeBundle | null; paretoFrontier: JointUpgradeBundle[] } {
   const solved = solveJointUpgrades(baseline, candidates, {
@@ -1658,6 +2300,8 @@ function solveTierPlan(
     minStr: opts.minStr,
     minDex: opts.minDex,
     minInt: opts.minInt,
+    goal: opts.goal,
+    objectiveWeights: opts.objectiveWeights,
   });
   const fullFrontier = computeParetoFrontier(solved, opts.eleCap);
   const cappedFrontier = fullFrontier.filter((b) => b.capsFixed);
@@ -1682,7 +2326,10 @@ export function planBudgetTiers(
   }
   const eleCap = opts.eleCap ?? 75;
   const ehpWeight = opts.ehpWeight ?? 0.5;
-  const effectiveCandidates = candidates.length > 0 ? candidates : synthesizeBaselineCandidates(baseline);
+  const effectiveCandidates =
+    candidates.length > 0
+      ? candidates
+      : synthesizeBaselineCandidates(baseline, { exPerDiv: opts.exPerDiv, craftPrices: opts.craftPrices });
 
   return DEFAULT_BUDGET_TIERS.map((tier) => {
     const { bestBundle, paretoFrontier } = solveTierPlan(baseline, effectiveCandidates, tier.maxBudgetDiv, {
@@ -1693,6 +2340,8 @@ export function planBudgetTiers(
       minStr: opts.minStr,
       minDex: opts.minDex,
       minInt: opts.minInt,
+      goal: opts.goal,
+      objectiveWeights: opts.objectiveWeights,
     });
     return {
       id: tier.id,
@@ -1722,7 +2371,7 @@ export function planBuildRoadmap(
   const userSupplied = Array.isArray(opts.candidates) && opts.candidates.length > 0;
   const candidates = userSupplied
     ? opts.candidates!.map((c) => ({ ...c, estimationMethod: c.estimationMethod ?? ("user_supplied" as const) }))
-    : synthesizeBuildUpgradeCandidates(build, baseline);
+    : synthesizeBuildUpgradeCandidates(build, baseline, { exPerDiv: opts.exPerDiv, craftPrices: opts.craftPrices });
 
   const tiers = planBudgetTiers(baseline, candidates, {
     beamWidth: opts.beamWidth,
@@ -1732,6 +2381,10 @@ export function planBuildRoadmap(
     minStr: opts.minStr,
     minDex: opts.minDex,
     minInt: opts.minInt,
+    goal: opts.goal,
+    objectiveWeights: opts.objectiveWeights,
+    exPerDiv: opts.exPerDiv,
+    craftPrices: opts.craftPrices,
   });
 
   let customBudgetPlan: BuildRoadmapResult["customBudgetPlan"] = null;
@@ -1744,6 +2397,8 @@ export function planBuildRoadmap(
       minStr: opts.minStr,
       minDex: opts.minDex,
       minInt: opts.minInt,
+      goal: opts.goal,
+      objectiveWeights: opts.objectiveWeights,
     });
     customBudgetPlan = {
       label: `${opts.budgetDiv} div Target Budget`,
