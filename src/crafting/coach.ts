@@ -64,7 +64,7 @@ export function runCraftCoach(input: CraftCoachInput): CraftCoachResult {
   }
 
   const advice = adviseMidCraft({ item_text: input.itemText, pool, targets, prices: input.prices });
-  const exPerDiv = input.exPerDiv && input.exPerDiv > 0 ? input.exPerDiv : undefined;
+  const exPerDiv = input.exPerDiv && input.exPerDiv > 0 ? input.exPerDiv : 263;
   const toDiv = (ex: number | null) => (ex !== null && exPerDiv ? Math.round((ex / exPerDiv) * 1000) / 1000 : null);
 
   const state = itemStateFromText(input.itemText, { pool });
@@ -159,6 +159,7 @@ export function runCraftCoach(input: CraftCoachInput): CraftCoachResult {
     caveats: [
       "Community-estimated mod weights: odds are ranges, not guarantees.",
       "Prices are in ex (default 1.0.0c rate ~263 ex/div when exPerDiv is omitted). All returned steps are already validated via poe2_craft_validate — avoid redundant poe2_craft_next/poe2_craft_validate calls for the same step unless changing targets or checking live Trade2 comps.",
+      "Divine Orbs only reroll numeric values WITHIN an existing mod's rolled tier — they never upgrade tiers (e.g. cannot turn T7 into T1).",
     ],
   };
 }

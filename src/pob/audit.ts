@@ -37,7 +37,18 @@ export interface PobAuditJewelEntry {
   flags: string[];
 }
 
+export interface PobAuditSummaryTable {
+  raw: {
+    dps: number; ehp: number; life: number; es: number; evasion: number;
+    deflect_pct: number | null; armour: number; block_pct: number | null;
+    phys_max_hit: number; ele_max_hit: number;
+    resists: { fire: number; cold: number; lightning: number; chaos: number };
+  };
+  sustainable: { dps: number; ehp: number; inflation_discount_pct: number };
+}
+
 export interface PobAuditResult {
+  summary_table?: PobAuditSummaryTable;
   build: {
     className: string;
     ascendancy: string;
@@ -1475,6 +1486,26 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
       chaos_res_uncapped: Math.round(chaosResInfo.uncapped),
       block_chance: Math.round(block),
       max_hits,
+    },
+    summary_table: {
+      raw: {
+        dps,
+        ehp: Math.round(ehp),
+        life: Math.round(life),
+        es: Math.round(es),
+        evasion: Math.round(evasion),
+        deflect_pct: (() => { const d = pickPositiveStat(s, "DeflectChance", "EffectiveDeflectChance", "DeflectionChance"); return d > 0 ? Math.round(d * 10) / 10 : null; })(),
+        armour: Math.round(armour),
+        block_pct: block > 0 ? Math.round(block) : null,
+        phys_max_hit: max_hits.physical,
+        ele_max_hit: (() => { const v = [max_hits.fire, max_hits.cold, max_hits.lightning].filter((x) => x > 0); return v.length ? Math.min(...v) : 0; })(),
+        resists: { fire: Math.round(fireRes), cold: Math.round(coldRes), lightning: Math.round(lightRes), chaos: Math.round(chaosRes) },
+      },
+      sustainable: {
+        dps: dewatered_dps,
+        ehp: Math.round(ehp),
+        inflation_discount_pct: dps > 0 ? Math.max(0, Math.round((1 - dewatered_dps / dps) * 100)) : 0,
+      },
     },
     config_summary,
     gear_summary: {

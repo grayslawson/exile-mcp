@@ -225,6 +225,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(sc.base).toBe("Rings");
     expect(typeof sc.expected_cost_exalted).toBe("number");
     expect(Array.isArray(sc.steps)).toBe(true);
+    expect(String(sc.strategic_flow)).toContain("fracture key prefix/suffix (4+ fracturable mods");
     expect(sc.ui_card).toMatchObject({ kind: "craft_plan", resourceUri: "exile-mcp://ui/craft-card" });
     expect(meta?.ui).toEqual({ resourceUri: "exile-mcp://ui/craft-card", cardKind: "craft_plan" });
     expect(sc.provenance).toEqual({

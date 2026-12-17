@@ -31,5 +31,12 @@ describe("runCraftCoach", () => {
     const text = JSON.stringify(r);
     expect(text).toContain("Community-estimated mod weights");
     expect(text).not.toMatch(/the Divine|against the Divine/i);
+    expect(r.caveats.join(" ")).toContain("Divine Orbs only reroll numeric values WITHIN");
+  });
+
+  it("defaults ex/div to 263 when exPerDiv is omitted", () => {
+    const r = runCraftCoach({ itemText: SANDALS, targets: ["% increased Energy Shield", "Fire Resistance"] });
+    const c = r.recommended!;
+    if (c.cost_ex !== null) expect(c.cost_div).toBeCloseTo(c.cost_ex / 263, 2);
   });
 });

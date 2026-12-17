@@ -2,6 +2,25 @@ import { describe, expect, it } from "vitest";
 import { auditPobBuild } from "./audit.js";
 import { parsePobBuild } from "./parser.js";
 
+describe("poe2_pob_audit summary_table", () => {
+  it("reports raw vs sustainable values from PlayerStat, null deflect when absent", () => {
+    const mk = (extra: string) =>
+      auditPobBuild(
+        parsePobBuild(`<PathOfBuilding2><Build className="Ranger" ascendClassName="Deadeye" level="90"/>
+      <PlayerStat stat="CombinedDPS" value="250000"/><PlayerStat stat="TotalEHP" value="22000"/>
+      <PlayerStat stat="Life" value="2200"/><PlayerStat stat="Armour" value="5000"/>${extra}</PathOfBuilding2>`),
+      );
+    const a = mk("");
+    expect(a.summary_table?.raw.dps).toBe(250000);
+    expect(a.summary_table?.raw.ehp).toBe(22000);
+    expect(a.summary_table?.raw.armour).toBe(5000);
+    expect(a.summary_table?.raw.deflect_pct).toBeNull();
+    expect(a.summary_table?.sustainable.dps).toBeLessThanOrEqual(250000);
+    const b = mk('<PlayerStat stat="DeflectChance" value="23"/>');
+    expect(b.summary_table?.raw.deflect_pct).toBe(23);
+  });
+});
+
 describe("poe2_pob_audit 1.0 campaign checklist & enemyIsBoss calibration warnings", () => {
   it("flags disabled campaign Spirit/Res quests, unselected options, missing passive points, and uncalibrated enemyIsBoss", () => {
     const xml = `<PathOfBuilding2>

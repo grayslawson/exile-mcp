@@ -746,7 +746,7 @@ export function synthesizeBaselineCandidates(
       costDiv: 0.05,
       deltaDpsPct: 0,
       deltaEhpPct: 6,
-      deltaFireRes: 12,
+      deltaFireRes: 14,
       estimationMethod: est,
       notes: "Heuristic estimate (not PoB-simulated): caps Fire Resistance cheaply.",
     });
@@ -760,7 +760,7 @@ export function synthesizeBaselineCandidates(
       costDiv: 0.05,
       deltaDpsPct: 0,
       deltaEhpPct: 6,
-      deltaColdRes: 12,
+      deltaColdRes: 14,
       estimationMethod: est,
       notes: "Heuristic estimate (not PoB-simulated): caps Cold Resistance cheaply.",
     });
@@ -774,7 +774,7 @@ export function synthesizeBaselineCandidates(
       costDiv: 0.05,
       deltaDpsPct: 0,
       deltaEhpPct: 6,
-      deltaLightningRes: 12,
+      deltaLightningRes: 14,
       estimationMethod: est,
       notes: "Heuristic estimate (not PoB-simulated): caps Lightning Resistance cheaply.",
     });
@@ -792,7 +792,7 @@ export function synthesizeBaselineCandidates(
       costDiv: 0.15,
       deltaDpsPct: 0,
       deltaEhpPct: gap <= 10 ? 5 : 8,
-      deltaChaosRes: 7,
+      deltaChaosRes: 13,
       estimationMethod: est,
       notes: "Heuristic estimate (not PoB-simulated): reduces incoming Chaos damage via armour socket.",
     });
@@ -980,7 +980,7 @@ export function synthesizeBuildUpgradeCandidates(
       costDiv: 0.05,
       deltaDpsPct: 0,
       deltaEhpPct: 6,
-      deltaFireRes: 12,
+      deltaFireRes: 14,
       estimationMethod: est,
       notes: "Heuristic estimate (not PoB-simulated): immediate Fire Res cap fix.",
     });
@@ -994,7 +994,7 @@ export function synthesizeBuildUpgradeCandidates(
       costDiv: 0.05,
       deltaDpsPct: 0,
       deltaEhpPct: 6,
-      deltaColdRes: 12,
+      deltaColdRes: 14,
       estimationMethod: est,
       notes: "Heuristic estimate (not PoB-simulated): immediate Cold Res cap fix.",
     });
@@ -1008,7 +1008,7 @@ export function synthesizeBuildUpgradeCandidates(
       costDiv: 0.05,
       deltaDpsPct: 0,
       deltaEhpPct: 6,
-      deltaLightningRes: 12,
+      deltaLightningRes: 14,
       estimationMethod: est,
       notes: "Heuristic estimate (not PoB-simulated): immediate Lightning Res cap fix.",
     });
@@ -1026,9 +1026,9 @@ export function synthesizeBuildUpgradeCandidates(
       costDiv: 0.15,
       deltaDpsPct: 0,
       deltaEhpPct: gap <= 10 ? 5 : 8,
-      deltaChaosRes: 7,
+      deltaChaosRes: 13,
       estimationMethod: est,
-      notes: "Heuristic estimate (not PoB-simulated): swaps 1 armour socket for +7% Chaos Res (note: if all sockets are occupied by high-value runes/idols, cap Chaos Res via Ring 2 or Weapon 2 instead).",
+      notes: "Heuristic estimate (not PoB-simulated): swaps 1 armour socket for +13% Chaos Res (note: if all sockets are occupied by high-value runes/idols, cap Chaos Res via Ring 2 or Weapon 2 instead).",
     });
   }
 
