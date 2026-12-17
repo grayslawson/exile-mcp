@@ -87,7 +87,16 @@ import {
   renderPriceCardAppHtml,
 } from "./uiCards.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.31"; // x-release-please-version
+import {
+  buildUpdateAvailableNotice,
+  checkForUpdate,
+  DEFAULT_UPDATE_CHECK_TTL_MS,
+  readCachedUpdateCheck,
+  type UpdateAvailableNotice,
+  type UpdateCheckResult,
+} from "./upgrade.js";
+
+export const EXILE_MCP_VERSION = "0.1.0-alpha.32"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -116,6 +125,8 @@ export interface ExileMcpServerOptions {
   tradeFetchImpl?: typeof fetch;
   /** Live Trade2 comps in poe2_price_item (default true unless EXILE_MCP_LIVE_COMPS=0). */
   liveComps?: boolean;
+  /** Optional update check override for MCP session startup (default: enabled outside VITEST). */
+  updateCheck?: boolean | (() => Promise<UpdateCheckResult | null>);
 }
 
 export const EXILE_MCP_TOOLS = [
@@ -1593,7 +1604,47 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
   const defaultLeague = opts.defaultLeague;
   const resolvePool = opts.resolvePool ?? ((base: string) => resolveBundledModPool(base, opts.dataPath));
   let clientElicitationCaps: ClientElicitationCapabilities = { form: false, url: false };
+  let clientInfo: { name?: string; version?: string } = {};
+  let latestUpdateNotice: UpdateAvailableNotice | null = null;
+  let updateNotifiedThisSession = false;
+  let updateCheckStarted = false;
   const taskManager = createMcpTaskManager();
+
+  const startBackgroundUpdateCheck = () => {
+    if (updateCheckStarted) return;
+    updateCheckStarted = true;
+    const isTestEnv = Boolean(process.env.VITEST || process.env.NODE_ENV === "test");
+    if (opts.updateCheck === false || (opts.updateCheck === undefined && isTestEnv)) return;
+    if (process.env.EXILE_MCP_NO_UPDATE_CHECK === "1") return;
+
+    if (typeof opts.updateCheck === "function") {
+      void opts.updateCheck()
+        .then((res) => {
+          latestUpdateNotice = buildUpdateAvailableNotice(res);
+        })
+        .catch(() => {});
+      return;
+    }
+
+    const cached = readCachedUpdateCheck({
+      currentVersion: EXILE_MCP_VERSION,
+      cacheTtlMs: DEFAULT_UPDATE_CHECK_TTL_MS,
+    });
+    if (cached) {
+      latestUpdateNotice = buildUpdateAvailableNotice(cached);
+      return;
+    }
+
+    void checkForUpdate({
+      currentVersion: EXILE_MCP_VERSION,
+      cacheTtlMs: DEFAULT_UPDATE_CHECK_TTL_MS,
+      timeoutMs: 3_000,
+    })
+      .then((res) => {
+        latestUpdateNotice = buildUpdateAvailableNotice(res);
+      })
+      .catch(() => {});
+  };
 
   const needPool = (base: string): ModPoolSpec => {
     const p = resolvePool(base);
@@ -1615,6 +1666,15 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
       const requested = typeof req.params?.protocolVersion === "string" ? req.params.protocolVersion : "";
       const negotiated = ALLOWED_MCP_PROTOCOL_VERSIONS.has(requested) ? requested : "2026-07-28";
       clientElicitationCaps = parseClientElicitationCapabilities(req.params);
+      const rawClient = req.params?.clientInfo;
+      if (rawClient && typeof rawClient === "object" && !Array.isArray(rawClient)) {
+        const ci = rawClient as Record<string, unknown>;
+        clientInfo = {
+          ...(typeof ci.name === "string" && ci.name.trim() ? { name: ci.name.trim() } : {}),
+          ...(typeof ci.version === "string" && ci.version.trim() ? { version: ci.version.trim() } : {}),
+        };
+      }
+      startBackgroundUpdateCheck();
       return {
         jsonrpc: "2.0",
         id,
@@ -1634,7 +1694,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           },
           serverInfo: { name: "exile-mcp", version: EXILE_MCP_VERSION },
           instructions:
-            "Use exile-mcp tools as the source of truth for PoE2 1.0 pricing, crafting, PoB2 math, and Trade2 searches. Never fabricate prices, mod weights, or unvalidated crafting steps. Call poe2_memory({ action: 'get' }) at the start of a PoE2 session to recall the player's league, PoB path, filter path, budget, goals, and preferences, and use poe2_memory({ action: 'remember' / 'set_profile' }) when they share lasting goals or preferences. If a tool errors, falls back to heuristics, misses a mechanic, or the user asks for PoE2 functionality exile-mcp does not support yet, offer to file a zero-friction report via poe2_submit_feedback (submit only when the user agrees).",
+            "Use exile-mcp tools as the source of truth for PoE2 1.0 pricing, crafting, PoB2 math, and Trade2 searches. Never fabricate prices, mod weights, or unvalidated crafting steps. Call poe2_memory({ action: 'get' }) at the start of a PoE2 session to recall the player's league, PoB path, filter path, budget, goals, and preferences, and use poe2_memory({ action: 'remember' / 'set_profile' }) when they share lasting goals or preferences. If a tool response includes update_available, briefly mention once to the user that a newer exile-mcp version is out along with its upgrade_command. If a tool errors, falls back to heuristics, misses a mechanic, or the user asks for PoE2 functionality exile-mcp does not support yet, offer to file a zero-friction report via poe2_submit_feedback (submit only when the user agrees).",
         },
       };
     }
@@ -1792,8 +1852,42 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
       }
       const t0 = performance.now();
       const finish = (response: JsonRpcResponse, ok: boolean, err?: unknown): JsonRpcResponse => {
-        const resObj = response.result as { isError?: boolean } | undefined;
+        const resObj = response.result as
+          | {
+              isError?: boolean;
+              content?: Array<{ type: string; text?: string }>;
+              structuredContent?: Record<string, unknown>;
+            }
+          | undefined;
         const effectiveOk = ok && !response.error && resObj?.isError !== true;
+
+        // Attach once-per-session update_available notice (non-spammy) when a newer release exists
+        if (
+          effectiveOk &&
+          latestUpdateNotice &&
+          resObj &&
+          (!updateNotifiedThisSession || name === "exile-mcp_status")
+        ) {
+          if (name !== "exile-mcp_status") {
+            updateNotifiedThisSession = true;
+          }
+          if (resObj.structuredContent && !("update_available" in resObj.structuredContent)) {
+            resObj.structuredContent = { ...resObj.structuredContent, update_available: latestUpdateNotice };
+          }
+          const firstText = resObj.content?.[0]?.text;
+          if (typeof firstText === "string" && firstText.startsWith("{")) {
+            try {
+              const parsed = JSON.parse(firstText) as Record<string, unknown>;
+              if (!("update_available" in parsed)) {
+                parsed.update_available = latestUpdateNotice;
+                resObj.content![0]!.text = JSON.stringify(parsed, null, 2);
+              }
+            } catch {
+              // Keep original text if not JSON
+            }
+          }
+        }
+
         recordOptInToolOutcome({
           tool: name,
           args,
@@ -1801,6 +1895,8 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           latencyMs: performance.now() - t0,
           version: EXILE_MCP_VERSION,
           patch,
+          clientName: clientInfo.name,
+          clientVersion: clientInfo.version,
           summary: extractTelemetryOutcome(name, response, err),
         });
         return response;
@@ -1810,6 +1906,8 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
         switch (name) {
           case "exile-mcp_status": {
             const telemetryTip = getOptInTelemetryTip();
+            const mem = loadPlayerMemory();
+            const hasProfile = Object.values(mem.profile).some((v) => v !== undefined && v !== null && v !== "");
             return {
               jsonrpc: "2.0",
               id,
@@ -1823,6 +1921,8 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                   tools: EXILE_MCP_TOOLS.map((t) => t.name),
                   resources: EXILE_MCP_RESOURCES.map((r) => r.uri),
                   prompts: EXILE_MCP_PROMPTS.map((p) => p.name),
+                  memory: { hasProfile, noteCount: mem.notes.length },
+                  ...(latestUpdateNotice ? { update_available: latestUpdateNotice } : {}),
                   ...(telemetryTip ? { telemetry_tip: telemetryTip } : {}),
                 },
                 patch,

@@ -97,9 +97,11 @@ export function triageTelemetryEvents(events, opts = {}) {
   const unverifiedRules = [];
   const unmatchedMechanics = [];
   const calibrationMisses = [];
+  const liveCalibrationDrift = [];
   const slowCalls = [];
   const userFeedback = [];
   const byTool = new Map();
+  const byClient = new Map();
 
   let toolOutcomeCount = 0;
   let saleReportCount = 0;
@@ -121,6 +123,25 @@ export function triageTelemetryEvents(events, opts = {}) {
       if (!ok) toolStat.errors++;
       if (latencyMs > toolStat.maxLatencyMs) toolStat.maxLatencyMs = latencyMs;
       byTool.set(tool, toolStat);
+
+      const envObj = payload.env && typeof payload.env === "object" ? payload.env : {};
+      if (typeof envObj.clientName === "string" && envObj.clientName) {
+        byClient.set(envObj.clientName, (byClient.get(envObj.clientName) ?? 0) + 1);
+      }
+      if (
+        tool === "poe2_price_item" &&
+        typeof summary.calibrationRatio === "number" &&
+        (summary.calibrationRatio >= 2.0 || summary.calibrationRatio <= 0.5)
+      ) {
+        liveCalibrationDrift.push({
+          itemClass: summary.itemClass ?? "unknown",
+          baseType: summary.baseType ?? "unknown",
+          liveMidDiv: summary.liveMidDiv ?? null,
+          heuristicMidDiv: summary.heuristicMidDiv ?? null,
+          calibrationRatio: summary.calibrationRatio,
+          timestamp: ev.timestamp ?? ev.receivedAt ?? null,
+        });
+      }
 
       if (!ok || typeof summary.error === "string") {
         const rawErr = typeof summary.error === "string" ? summary.error : "tool_error";
@@ -233,6 +254,9 @@ export function triageTelemetryEvents(events, opts = {}) {
     saleReports: saleReportCount,
     userFeedbackCount: feedbackCount,
     userFeedback: userFeedback.slice(0, 50),
+    clients: [...byClient.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
+    liveCalibrationDriftCount: liveCalibrationDrift.length,
+    liveCalibrationDrift: liveCalibrationDrift.slice(0, 25),
     errors,
     heuristicFallback: {
       count: heuristicFallbacks.count,
@@ -264,9 +288,10 @@ export function formatTriageMarkdown(s) {
   const lines = [
     `# exile-mcp Telemetry Triage (last ${s.windowDays}d)`,
     ``,
-    `- **Total events**: ${s.totalEvents} (${s.toolOutcomes} tool outcomes, ${s.saleReports} sale reports)`,
+    `- **Total events**: ${s.totalEvents} (${s.toolOutcomes} tool outcomes, ${s.saleReports} sale reports, ${s.userFeedbackCount ?? 0} user feedback)`,
     `- **Errors**: ${s.errors.reduce((a, e) => a + e.count, 0)} across ${s.errors.length} distinct signatures`,
     `- **Heuristic fallback rate**: ${s.heuristicFallback.count}/${s.heuristicFallback.totalPriceChecks} (${s.heuristicFallback.ratePct}%)`,
+    `- **Live-vs-heuristic drift (>=2x or <=0.5x)**: ${s.liveCalibrationDriftCount ?? 0}`,
     `- **Rate limits (429)**: ${s.rateLimits.count}`,
     `- **Zero-result Trade2 searches**: ${s.zeroResultSearchCount}`,
     `- **Unverified crafting rules**: ${s.unverifiedRulesCount}`,
@@ -297,6 +322,24 @@ export function formatTriageMarkdown(s) {
     lines.push("", "## Sale Report Calibration Misses");
     for (const c of s.calibrationMisses.slice(0, 10)) {
       lines.push(`- ${c.baseType} (${c.itemClass}): sold ${c.soldPriceEx} ex vs est ${c.estimatedMinEx}-${c.estimatedMaxEx} ex (relErr=${c.relError})`);
+    }
+  }
+  if (Array.isArray(s.clients) && s.clients.length > 0) {
+    lines.push("", "## MCP Clients");
+    for (const cl of s.clients.slice(0, 15)) {
+      lines.push(`- ${cl.name}: ${cl.count}x`);
+    }
+  }
+  if (Array.isArray(s.liveCalibrationDrift) && s.liveCalibrationDrift.length > 0) {
+    lines.push("", "## Live-vs-Heuristic Pricing Drift");
+    for (const d of s.liveCalibrationDrift.slice(0, 15)) {
+      lines.push(`- ${d.baseType ?? d.itemClass ?? "unknown"}: live ${d.liveMidDiv} div vs heuristic ${d.heuristicMidDiv} div (ratio=${d.calibrationRatio}x)`);
+    }
+  }
+  if (Array.isArray(s.userFeedback) && s.userFeedback.length > 0) {
+    lines.push("", "## User Feedback");
+    for (const f of s.userFeedback.slice(0, 15)) {
+      lines.push(`- [${f.feedbackKind}] ${f.title}${f.toolName ? ` (\`${f.toolName}\`)` : ""}`);
     }
   }
   if (s.slowCalls.length > 0) {

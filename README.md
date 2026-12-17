@@ -40,7 +40,7 @@ flowchart LR
 
 General LLMs hallucinate Path of Exile 1 mechanics (Alteration spam, Orb of Scouring, Crafting Bench, 75% block cap), miscount prefix/suffix slots, recommend reckless 1-ex blind slams on 50-div fractured items, and fail when Trade2 has zero comps. **`exile-mcp` replaces guesswork with deterministic PoE2 1.0 math — verified offline in < 2 seconds:**
 
-| Proof | Real-World Result (Run `npx -y exile-mcp eval` to Reproduce) |
+| Proof | Real-World Result (Run `npx -y exile-mcp@latest eval` to Reproduce) |
 | --- | --- |
 | **31.6× Cheaper Crafting Plans (+ Essences, Well of Souls & Reforging)** | Exact Bellman SSP MDP (Howard Policy Iteration + Gauss-Seidel) converges to **`109.42 ex`** vs **`3,459.50 ex`** naive exalt-and-restart on an ilvl 82 Breach Ring — with optional Greater/Perfect Essence crystallisation, Well of Souls 3-choice unveiling (`Omen of Abyssal Echoes`, `Omen of Light`), side-targeted `Sinistral/Dextral Annulment` vs `Erasure`, Conquerors 1.0 Castle Treasury Reforging lock transitions, true finished-item quantiles (`p10 / p50 / p80 / p95`), and exact restart thresholds. Every recommended step is rules-validated via `poe2_craft_validate`. |
 | **Battle-Tested on Real `r/PathOfExile2` Crafts** | Tested directly on live Reddit mid-crafts: tracks per-mod `(fractured)` and `(desecrated)`, warns before **Omen of Whittling** deletes a keeper (`+3 Projectile/Spell Skills` ilvl 75), protects chase Desecrated keepers while recommending **Omen of Light + Orb of Annulment** (0% collateral risk) on junk Desecrated mods, distinguishes **Sinistral/Dextral Annulment** from **Erasure**, and enforces official **PoE2 1.0.0** rules: **4-fracturable-mod rule** (no pre-1.0 1-in-3 Desecrate fracture trick), **Spell Gem prefix flip** (`+3/+4` Wands, `+4/+5` Staves, `+1` Foci as prefixes), **50% quality cap / Essence of the Breach**, **Alloys & Fluxes**, and Conquerors 1.0 Reforging. |
@@ -89,12 +89,12 @@ npx -y exile-mcp@latest doctor && npx -y exile-mcp@latest eval && npx -y exile-m
 - **Containers, Nix & Kubernetes:** `docker pull ghcr.io/grayslawson/exile-mcp:alpha` (or `:latest` for stable releases), `nix flake update exile-mcp`, `helm upgrade exile-mcp oci://ghcr.io/grayslawson/charts/exile-mcp --devel`, or Flux `HelmRelease` semver auto-reconciliation.
 
 <details>
-<summary><strong>1. Claude Code Plugin</strong> — <code>npx -y exile-mcp init --claude</code> or <code>claude --plugin-dir</code></summary>
+<summary><strong>1. Claude Code Plugin</strong> — <code>npx -y exile-mcp@latest init --claude</code> or <code>claude --plugin-dir</code></summary>
 
 Install into the current project (`.mcp.json`, `.claude/skills/`, `.claude/commands/`, `.claude/agents/`, `.claude/rules/poe2-exile-mcp.md`):
 
 ```bash
-npx -y exile-mcp init --claude
+npx -y exile-mcp@latest init --claude
 ```
 
 Or load directly from a clone as a Claude Code plugin:
@@ -108,12 +108,12 @@ Includes `.claude-plugin/plugin.json`, `.mcp.json`, 5 `SKILL.md` packs, 7 `/poe2
 </details>
 
 <details>
-<summary><strong>2. Claude Desktop</strong> — <code>npx -y exile-mcp init --claude-desktop</code></summary>
+<summary><strong>2. Claude Desktop</strong> — <code>npx -y exile-mcp@latest init --claude-desktop</code></summary>
 
 Generate a ready-to-merge `claude_desktop_config.exile-mcp.json`:
 
 ```bash
-npx -y exile-mcp init --claude-desktop
+npx -y exile-mcp@latest init --claude-desktop
 ```
 
 Merge into your `claude_desktop_config.json`:
@@ -132,12 +132,12 @@ Merge into your `claude_desktop_config.json`:
 </details>
 
 <details>
-<summary><strong>3. Hermes Agent</strong> — <code>npx -y exile-mcp init --hermes</code></summary>
+<summary><strong>3. Hermes Agent</strong> — <code>npx -y exile-mcp@latest init --hermes</code></summary>
 
 Install `skills/` into `.hermes/skills/` (or `~/.hermes/skills/` with `--global`) and write `.hermes/exile-mcp-mcp.yaml`:
 
 ```bash
-npx -y exile-mcp init --hermes --global
+npx -y exile-mcp@latest init --hermes --global
 ```
 
 Generated `exile-mcp-mcp.yaml`:
@@ -152,12 +152,12 @@ mcp_servers:
 </details>
 
 <details>
-<summary><strong>4. OpenClaw</strong> — <code>npx -y exile-mcp init --openclaw</code></summary>
+<summary><strong>4. OpenClaw</strong> — <code>npx -y exile-mcp@latest init --openclaw</code></summary>
 
 Install `openclaw.plugin.json` and `skills/` into `.openclaw/plugins/exile-mcp/`:
 
 ```bash
-npx -y exile-mcp init --openclaw
+npx -y exile-mcp@latest init --openclaw
 ```
 
 Ships a validated `openclaw.plugin.json` manifest with `configSchema` for `defaultLeague` and `httpPort`.
@@ -170,7 +170,7 @@ Ships a validated `openclaw.plugin.json` manifest with `configSchema` for `defau
 Start the hardened HTTP server (exposes `/mcp`, `/openapi.json`, `/api/tools/:name`, and `/health` with CORS + optional Bearer auth + 2 MiB body cap):
 
 ```bash
-npx -y exile-mcp --http --port=8091 --token=your-secret-token
+npx -y exile-mcp@latest --http --port=8091 --token=your-secret-token
 ```
 
 Point Custom GPTs, OpenWebUI, n8n, or Grokbot HTTP tools at `http://localhost:8091/openapi.json`, or use the in-process SDK adapters (see [`examples/bot.ts`](./examples/bot.ts)):
@@ -190,23 +190,23 @@ const result = await executeExileMcpTool("poe2_craft_plan", {
 </details>
 
 <details>
-<summary><strong>6. Cursor</strong> — <code>npx -y exile-mcp init --cursor</code></summary>
+<summary><strong>6. Cursor</strong> — <code>npx -y exile-mcp@latest init --cursor</code></summary>
 
 Installs `.cursor/mcp.json`, `.cursor/skills/`, and `.cursor/rules/poe2-exile-mcp.mdc`:
 
 ```bash
-npx -y exile-mcp init --cursor
+npx -y exile-mcp@latest init --cursor
 ```
 
 </details>
 
 <details>
-<summary><strong>7. VS Code Copilot</strong> — <code>npx -y exile-mcp init --vscode</code></summary>
+<summary><strong>7. VS Code Copilot</strong> — <code>npx -y exile-mcp@latest init --vscode</code></summary>
 
 Writes/merges `.vscode/mcp.json`:
 
 ```bash
-npx -y exile-mcp init --vscode
+npx -y exile-mcp@latest init --vscode
 ```
 
 ```json
@@ -224,56 +224,56 @@ npx -y exile-mcp init --vscode
 </details>
 
 <details>
-<summary><strong>8. OpenAI Codex CLI</strong> — <code>npx -y exile-mcp init --codex</code></summary>
+<summary><strong>8. OpenAI Codex CLI</strong> — <code>npx -y exile-mcp@latest init --codex</code></summary>
 
 Merges `[mcp_servers."exile-mcp"]` into `.codex/config.toml` and installs `.agents/skills/` + `.agents/poe2-exile-mcp.md`:
 
 ```bash
-npx -y exile-mcp init --codex
+npx -y exile-mcp@latest init --codex
 ```
 
 </details>
 
 <details>
-<summary><strong>9. Antigravity</strong> — <code>npx -y exile-mcp init --antigravity</code></summary>
+<summary><strong>9. Antigravity</strong> — <code>npx -y exile-mcp@latest init --antigravity</code></summary>
 
 Installs `.mcp.json`, `.agent/skills/`, `.agent/workflows/`, and `.agent/rules/poe2-exile-mcp.md`:
 
 ```bash
-npx -y exile-mcp init --antigravity
+npx -y exile-mcp@latest init --antigravity
 ```
 
 </details>
 
 <details>
-<summary><strong>10. Windsurf</strong> — <code>npx -y exile-mcp init --windsurf</code></summary>
+<summary><strong>10. Windsurf</strong> — <code>npx -y exile-mcp@latest init --windsurf</code></summary>
 
 Writes/merges `.windsurf/mcp_config.json`:
 
 ```bash
-npx -y exile-mcp init --windsurf
+npx -y exile-mcp@latest init --windsurf
 ```
 
 </details>
 
 <details>
-<summary><strong>11. OpenCode</strong> — <code>npx -y exile-mcp init --opencode</code></summary>
+<summary><strong>11. OpenCode</strong> — <code>npx -y exile-mcp@latest init --opencode</code></summary>
 
 Writes/merges `mcp.exile-mcp` into `opencode.json`:
 
 ```bash
-npx -y exile-mcp init --opencode
+npx -y exile-mcp@latest init --opencode
 ```
 
 </details>
 
 <details>
-<summary><strong>11b. T3 Code</strong> — <code>npx -y exile-mcp init --t3</code></summary>
+<summary><strong>11b. T3 Code</strong> — <code>npx -y exile-mcp@latest init --t3</code></summary>
 
 Installs `.agents/skills/` and `.agents/poe2-exile-mcp.md` where T3 Code discovers shared agent skills (use `--t3 --global` for `~/.agents/skills`), plus `.mcp.json`:
 
 ```bash
-npx -y exile-mcp init --t3 --global
+npx -y exile-mcp@latest init --t3 --global
 ```
 
 </details>
@@ -346,10 +346,10 @@ Once running, connect remote MCP clients to `https://exile-mcp.local/mcp` or Ope
 <summary><strong>15. Shell CLI</strong> — Direct Terminal Usage with <code>--json</code></summary>
 
 ```bash
-npx -y exile-mcp craft plan --base "Rings" --ilvl 82 --targets "T1 maximum Life,T1 Fire Resistance" --buy 450
-npx -y exile-mcp pob audit https://pobb.in/example
-npx -y exile-mcp regex compile --domain waystone --avoid-hazards --archetypes es_ci --max-chars 50
-npx -y exile-mcp trade url --base "Breach Ring" --min-ilvl 82 --max-price "2 div"
+npx -y exile-mcp@latest craft plan --base "Rings" --ilvl 82 --targets "T1 maximum Life,T1 Fire Resistance" --buy 450
+npx -y exile-mcp@latest pob audit https://pobb.in/example
+npx -y exile-mcp@latest regex compile --domain waystone --avoid-hazards --archetypes es_ci --max-chars 50
+npx -y exile-mcp@latest trade url --base "Breach Ring" --min-ilvl 82 --max-price "2 div"
 ```
 
 </details>

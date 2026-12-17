@@ -5,12 +5,15 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  buildUpdateAvailableNotice,
   checkForUpdate,
   compareSemver,
   detectInstallMethod,
   EXILE_MCP_REPO,
+  formatUpdateStderrBanner,
   formatUpgradeInstructions,
   parseSha256Sums,
+  readCachedUpdateCheck,
   resolveLatestReleaseAssetUrls,
   updateModPoolData,
 } from "./upgrade.js";
@@ -175,5 +178,45 @@ describe("exile-mcp upgrade & hot data updates", () => {
     expect(resolved.modPoolsUrl).toBe(`https://github.com/${EXILE_MCP_REPO}/releases/latest/download/mod-pools-1.0.json.gz`);
     expect(resolved.checksumsUrl).toBe(`https://github.com/${EXILE_MCP_REPO}/releases/latest/download/SHA256SUMS.txt`);
     expect(resolved.buildsUrl).toBe(`https://github.com/${EXILE_MCP_REPO}/releases/latest/download/builds-1.0.json`);
+  });
+
+  it("reads cached update checks synchronously (0ms) and formats MCP notice + stderr banner", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "exile-mcp-cache-sync-"));
+    tempDirs.push(dir);
+    const cacheFile = join(dir, "update-check.json");
+
+    expect(readCachedUpdateCheck({ currentVersion: "0.1.0-alpha.31", cacheFile })).toBeNull();
+
+    const fakeFetch: typeof fetch = (async () =>
+      new Response(JSON.stringify({ version: "0.1.0-alpha.32" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })) as unknown as typeof fetch;
+
+    await checkForUpdate({ currentVersion: "0.1.0-alpha.31", fetchImpl: fakeFetch, cacheFile });
+
+    const cached = readCachedUpdateCheck({ currentVersion: "0.1.0-alpha.31", cacheFile });
+    expect(cached).not.toBeNull();
+    expect(cached?.updateAvailable).toBe(true);
+    expect(cached?.latestVersion).toBe("0.1.0-alpha.32");
+    expect(cached?.source).toBe("cache");
+
+    const notice = buildUpdateAvailableNotice(cached!);
+    expect(notice).toMatchObject({
+      current: "0.1.0-alpha.31",
+      latest: "0.1.0-alpha.32",
+    });
+    expect(notice?.release_url).toContain("v0.1.0-alpha.32");
+    expect(notice?.message).toContain("0.1.0-alpha.32");
+
+    const banner = formatUpdateStderrBanner(cached!);
+    expect(banner).toContain("v0.1.0-alpha.31");
+    expect(banner).toContain("v0.1.0-alpha.32");
+
+    // Same version returns null notice & null banner
+    const upToDate = readCachedUpdateCheck({ currentVersion: "0.1.0-alpha.32", cacheFile });
+    expect(upToDate?.updateAvailable).toBe(false);
+    expect(buildUpdateAvailableNotice(upToDate!)).toBeNull();
+    expect(formatUpdateStderrBanner(upToDate!)).toBeNull();
   });
 });

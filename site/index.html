@@ -1005,7 +1005,7 @@
           <div class="eyebrow">One-Click Setup</div>
           <h2>Drop into any MCP client in seconds</h2>
           <p class="section-desc">
-            Runs locally via <code style="font-family: var(--font-mono); color: var(--gold-bright);">npx -y exile-mcp</code> on Node 24/26 LTS. No API keys required; add your optional <code style="font-family: var(--font-mono); color: var(--ice-bright);">EXILE_MCP_POESESSID</code> only if you want signed-in Trade2 weighted searches.
+            Runs locally via <code style="font-family: var(--font-mono); color: var(--gold-bright);">npx -y exile-mcp@latest</code> on Node 24/26 LTS. No API keys required; add your optional <code style="font-family: var(--font-mono); color: var(--ice-bright);">EXILE_MCP_POESESSID</code> only if you want signed-in Trade2 weighted searches.
           </p>
         </div>
 
@@ -1042,7 +1042,7 @@
           </div>
 
           <div class="install-foot">
-            <span>Verify offline math &amp; tool wiring: <code>npx -y exile-mcp doctor &amp;&amp; npx -y exile-mcp eval</code></span>
+            <span>Verify offline math &amp; tool wiring: <code>npx -y exile-mcp@latest doctor &amp;&amp; npx -y exile-mcp@latest eval</code></span>
             <a href="https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md" target="_blank" rel="noopener noreferrer">Full 14-client guide &rarr;</a>
           </div>
         </div>
@@ -1256,22 +1256,22 @@
             if (!withSess) {
               return [
                 "# Auto-configure .mcp.json, skills, slash commands & 1.0 rules",
-                "npx -y exile-mcp init --claude",
+                "npx -y exile-mcp@latest init --claude",
                 "",
                 "# Or register directly with the Claude Code CLI",
-                "claude mcp add exile-mcp -- npx -y exile-mcp"
+                "claude mcp add exile-mcp -- npx -y exile-mcp@latest"
               ].join("\n");
             }
             return [
               "# Register with optional signed-in Trade2 session cookie",
-              "claude mcp add exile-mcp -e EXILE_MCP_POESESSID=your-poesessid -- npx -y exile-mcp",
+              "claude mcp add exile-mcp -e EXILE_MCP_POESESSID=your-poesessid -- npx -y exile-mcp@latest",
               "",
               "# Or add to .mcp.json",
               JSON.stringify({
                 mcpServers: {
                   "exile-mcp": {
                     command: "npx",
-                    args: ["-y", "exile-mcp"],
+                    args: ["-y", "exile-mcp@latest"],
                     env: { EXILE_MCP_POESESSID: "your-poesessid" }
                   }
                 }
@@ -1286,7 +1286,7 @@
               mcpServers: {
                 "exile-mcp": {
                   command: "npx",
-                  args: ["-y", "exile-mcp"]
+                  args: ["-y", "exile-mcp@latest"]
                 }
               }
             };
@@ -1295,7 +1295,7 @@
             }
             return [
               "# One-command setup",
-              "npx -y exile-mcp init --cursor",
+              "npx -y exile-mcp@latest init --cursor",
               "",
               "# .cursor/mcp.json",
               JSON.stringify(cfg, null, 2)
@@ -1309,7 +1309,7 @@
               mcpServers: {
                 "exile-mcp": {
                   command: "npx",
-                  args: ["-y", "exile-mcp"]
+                  args: ["-y", "exile-mcp@latest"]
                 }
               }
             };
@@ -1318,7 +1318,7 @@
             }
             return [
               "# Install T3 Code skills globally + project .mcp.json",
-              "npx -y exile-mcp init --t3 --global",
+              "npx -y exile-mcp@latest init --t3 --global",
               "",
               "# .mcp.json",
               JSON.stringify(cfg, null, 2)
@@ -1326,13 +1326,13 @@
           }
         },
         "claude-desktop": {
-          hint: 'Merge into <code>claude_desktop_config.json</code> (or run <code>npx -y exile-mcp init --claude-desktop</code>):',
+          hint: 'Merge into <code>claude_desktop_config.json</code> (or run <code>npx -y exile-mcp@latest init --claude-desktop</code>):',
           snippet: function (withSess) {
             const cfg = {
               mcpServers: {
                 "exile-mcp": {
                   command: "npx",
-                  args: ["-y", "exile-mcp"]
+                  args: ["-y", "exile-mcp@latest"]
                 }
               }
             };
@@ -1348,21 +1348,21 @@
             if (!withSess) {
               return [
                 "# Register directly with OpenAI Codex CLI",
-                "codex mcp add exile-mcp -- npx -y exile-mcp",
+                "codex mcp add exile-mcp -- npx -y exile-mcp@latest",
                 "",
                 "# Or write .codex/config.toml + PoE 2 1.0 skills",
-                "npx -y exile-mcp init --codex",
+                "npx -y exile-mcp@latest init --codex",
                 "",
                 '[mcp_servers."exile-mcp"]',
                 'command = "npx"',
-                'args = ["-y", "exile-mcp"]'
+                'args = ["-y", "exile-mcp@latest"]'
               ].join("\n");
             }
             return [
               "# .codex/config.toml (with optional signed-in Trade2 session)",
               '[mcp_servers."exile-mcp"]',
               'command = "npx"',
-              'args = ["-y", "exile-mcp"]',
+              'args = ["-y", "exile-mcp@latest"]',
               "",
               '[mcp_servers."exile-mcp".env]',
               'EXILE_MCP_POESESSID = "your-poesessid"'

@@ -14,7 +14,7 @@ const DEFAULT_GITHUB_RELEASE_API = `https://api.github.com/repos/${EXILE_MCP_REP
 const DEFAULT_GITHUB_RELEASES_LIST_API = `https://api.github.com/repos/${EXILE_MCP_REPO}/releases?per_page=5`;
 const DEFAULT_MOD_POOL_ASSET_URL = `https://github.com/${EXILE_MCP_REPO}/releases/latest/download/mod-pools-1.0.json.gz`;
 export const DEFAULT_CHECKSUMS_ASSET_URL = `https://github.com/${EXILE_MCP_REPO}/releases/latest/download/SHA256SUMS.txt`;
-const EXILE_MCP_UPDATER_UA = "exile-mcp-updater/0.1.0-alpha.31"; // x-release-please-version
+const EXILE_MCP_UPDATER_UA = "exile-mcp-updater/0.1.0-alpha.32"; // x-release-please-version
 
 export type InstallMethod =
   | "npx"
@@ -137,8 +137,78 @@ export function formatUpgradeInstructions(method: InstallMethod, latestVersion?:
     case "nix":
       return `nix flake update exile-mcp && nix run github:${EXILE_MCP_REPO}`;
     default:
-      return `git pull && pnpm --filter exile-mcp build # or npm install -g exile-mcp@latest`;
+      return `git pull && npm run build # or npm install -g exile-mcp@latest`;
   }
+}
+
+export const DEFAULT_UPDATE_CHECK_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
+
+export interface UpdateAvailableNotice {
+  current: string;
+  latest: string;
+  install_method: InstallMethod;
+  upgrade_command: string;
+  release_url: string;
+  message: string;
+}
+
+export function buildUpdateAvailableNotice(res: UpdateCheckResult | null | undefined): UpdateAvailableNotice | null {
+  if (!res || !res.updateAvailable || !res.latestVersion) return null;
+  const latest = res.latestVersion.replace(/^v/i, "");
+  const current = res.currentVersion.replace(/^v/i, "");
+  return {
+    current,
+    latest,
+    install_method: res.installMethod,
+    upgrade_command: res.upgradeCommand,
+    release_url: `https://github.com/${EXILE_MCP_REPO}/releases/tag/v${latest}`,
+    message: `A newer version of exile-mcp (v${latest}) is available (currently v${current}). Upgrade: ${res.upgradeCommand}`,
+  };
+}
+
+export function formatUpdateStderrBanner(res: UpdateCheckResult | null | undefined): string | null {
+  const notice = buildUpdateAvailableNotice(res);
+  if (!notice) return null;
+  return `[exile-mcp] Update available: v${notice.current} -> v${notice.latest} (${notice.upgrade_command} | disable: EXILE_MCP_NO_UPDATE_CHECK=1)`;
+}
+
+/**
+ * Synchronous 0ms read of the local update-check cache file.
+ * Returns null if update checks are disabled, missing, corrupt, or expired.
+ */
+export function readCachedUpdateCheck(opts: {
+  currentVersion: string;
+  cacheFile?: string;
+  cacheTtlMs?: number;
+}): UpdateCheckResult | null {
+  if (process.env.EXILE_MCP_NO_UPDATE_CHECK === "1") return null;
+  const cacheFile = opts.cacheFile ?? defaultCacheFile();
+  const ttlMs = opts.cacheTtlMs ?? DEFAULT_UPDATE_CHECK_TTL_MS;
+  if (!existsSync(cacheFile)) return null;
+  try {
+    const cached = JSON.parse(readFileSync(cacheFile, "utf8")) as {
+      latestVersion?: string;
+      checkedAt?: string;
+    };
+    if (cached.latestVersion && cached.checkedAt) {
+      const ageMs = Date.now() - Date.parse(cached.checkedAt);
+      if (Number.isFinite(ageMs) && ageMs >= 0 && ageMs < ttlMs) {
+        const method = detectInstallMethod();
+        return {
+          currentVersion: opts.currentVersion,
+          latestVersion: cached.latestVersion,
+          updateAvailable: compareSemver(opts.currentVersion, cached.latestVersion) < 0,
+          source: "cache",
+          installMethod: method,
+          upgradeCommand: formatUpgradeInstructions(method, cached.latestVersion),
+          checkedAt: cached.checkedAt,
+        };
+      }
+    }
+  } catch {
+    // Ignore corrupt cache file
+  }
+  return null;
 }
 
 function defaultCacheFile(): string {
@@ -172,7 +242,7 @@ export async function checkForUpdate(opts: {
   }
 
   const cacheFile = opts.cacheFile ?? defaultCacheFile();
-  const ttlMs = opts.cacheTtlMs ?? 24 * 60 * 60 * 1000;
+  const ttlMs = opts.cacheTtlMs ?? DEFAULT_UPDATE_CHECK_TTL_MS;
   if (!opts.bypassCache && existsSync(cacheFile)) {
     try {
       const cached = JSON.parse(readFileSync(cacheFile, "utf8")) as {

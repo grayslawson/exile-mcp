@@ -61,7 +61,13 @@ import {
   setTelemetryPreference,
   submitSaleReport,
 } from "./telemetry.js";
-import { checkForUpdate, DEFAULT_CHECKSUMS_ASSET_URL, updateModPoolData } from "./upgrade.js";
+import {
+  checkForUpdate,
+  DEFAULT_CHECKSUMS_ASSET_URL,
+  formatUpdateStderrBanner,
+  readCachedUpdateCheck,
+  updateModPoolData,
+} from "./upgrade.js";
 import { runClipboardWatch } from "./watch.js";
 import { ExileMcpToolError, executeExileMcpToolWithHandler, getOpenApiSpec } from "../adapters/index.js";
 import {
@@ -801,7 +807,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
     const poolClasses = listBundledModPoolClasses(dataPath);
     const updateInfo = boolFlag(flags, "check-updates")
       ? await checkForUpdate({ currentVersion: EXILE_MCP_VERSION })
-      : null;
+      : readCachedUpdateCheck({ currentVersion: EXILE_MCP_VERSION });
     const pobStatus = await engineStatus();
     const bundledPobScripts = existsSync(fileURLToPath(new URL("../../data/pob-engine/engine.lua", import.meta.url)));
     const pobEngine = {
@@ -842,7 +848,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       `  Node.js: ${report.node} (${report.nodeOk ? "OK — LTS 26 recommended" : "REQUIRE >=24"})`,
       `  Bundled mod pools: ${report.bundledModPools} classes (${poolClasses.join(", ")})`,
       `  MCP Tools: ${report.tools} (expected ${EXILE_MCP_TOOLS.length})`,
-      `  MCP Resources: ${report.resources} (expected ${EXILE_MCP_RESOURCES.length}, incl. 2 MCP App UI cards)`,
+      `  MCP Resources: ${report.resources} (expected ${EXILE_MCP_RESOURCES.length}, incl. 5 MCP App UI cards)`,
       `  MCP Prompts: ${report.prompts} (expected ${EXILE_MCP_PROMPTS.length})`,
       ...(telemetryTip ? [`  Tip: ${telemetryTip}`] : []),
       pobEngine.available
@@ -1708,6 +1714,10 @@ function isMainModule(): boolean {
 if (isMainModule()) {
   runCli().then(
     (code) => {
+      if (!process.env.VITEST && process.argv.length > 2) {
+        const banner = formatUpdateStderrBanner(readCachedUpdateCheck({ currentVersion: EXILE_MCP_VERSION }));
+        if (banner) console.error(banner);
+      }
       if (code !== 0) process.exitCode = code;
     },
     (err) => {

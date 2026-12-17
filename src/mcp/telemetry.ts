@@ -330,22 +330,58 @@ export function extractTelemetryOutcome(
   if (!sc) return summary;
 
   if (tool === "poe2_price_item") {
+    const compsObj = asPlainObj(sc.comps);
     if (typeof sc.pricingMethod === "string") summary.pricingMethod = sc.pricingMethod;
-    if (typeof sc.fallbackReason === "string") summary.fallbackReason = sanitizeTelemetryString(sc.fallbackReason, 120);
-    if (typeof sc.usedLevel === "number" || typeof sc.usedLevel === "string") summary.usedLevel = sc.usedLevel;
+    const fallbackReason =
+      typeof sc.fallbackReason === "string"
+        ? sc.fallbackReason
+        : typeof compsObj?.fallbackReason === "string"
+          ? compsObj.fallbackReason
+          : undefined;
+    if (fallbackReason) summary.fallbackReason = sanitizeTelemetryString(fallbackReason, 120);
+    const usedLevel =
+      typeof sc.usedLevel === "number" || typeof sc.usedLevel === "string"
+        ? sc.usedLevel
+        : typeof compsObj?.usedLevel === "number"
+          ? compsObj.usedLevel
+          : undefined;
+    if (usedLevel !== undefined) summary.usedLevel = usedLevel;
     const compCount =
       typeof sc.compCount === "number"
         ? sc.compCount
-        : Array.isArray(sc.comps)
-          ? sc.comps.length
-          : undefined;
+        : typeof compsObj?.count === "number"
+          ? compsObj.count
+          : Array.isArray(sc.comps)
+            ? sc.comps.length
+            : undefined;
     if (compCount !== undefined) summary.compCount = compCount;
     if (typeof sc.confidence === "string") summary.confidence = sc.confidence;
     const item = asPlainObj(sc.item);
     const itemClass = typeof item?.itemClass === "string" ? item.itemClass : typeof sc.itemClass === "string" ? sc.itemClass : undefined;
+    const baseType = typeof item?.baseType === "string" ? item.baseType : typeof sc.baseType === "string" ? sc.baseType : undefined;
     const rarity = typeof item?.rarity === "string" ? item.rarity : typeof sc.rarity === "string" ? sc.rarity : undefined;
+    const ilvl = typeof item?.ilvl === "number" ? item.ilvl : typeof sc.ilvl === "number" ? sc.ilvl : undefined;
     if (itemClass) summary.itemClass = itemClass;
+    if (baseType) summary.baseType = baseType;
     if (rarity) summary.rarity = rarity;
+    if (ilvl !== undefined) summary.ilvl = ilvl;
+
+    // Passive live-vs-heuristic pricing calibration signal (zero PII)
+    if (sc.pricingMethod === "live_comps") {
+      const liveMinDiv = typeof sc.estimatedMinDiv === "number" ? sc.estimatedMinDiv : null;
+      const liveMaxDiv = typeof sc.estimatedMaxDiv === "number" ? sc.estimatedMaxDiv : null;
+      const liveMidDiv =
+        liveMinDiv !== null && liveMaxDiv !== null ? Math.round(((liveMinDiv + liveMaxDiv) / 2) * 100) / 100 : null;
+      const heur = asPlainObj(sc.heuristicEstimate);
+      const hMin = typeof heur?.minDiv === "number" ? heur.minDiv : null;
+      const hMax = typeof heur?.maxDiv === "number" ? heur.maxDiv : null;
+      const heurMidDiv = hMin !== null && hMax !== null ? Math.round(((hMin + hMax) / 2) * 100) / 100 : null;
+      if (liveMidDiv !== null) summary.liveMidDiv = liveMidDiv;
+      if (heurMidDiv !== null) summary.heuristicMidDiv = heurMidDiv;
+      if (liveMidDiv !== null && heurMidDiv !== null && heurMidDiv > 0) {
+        summary.calibrationRatio = Math.round((liveMidDiv / heurMidDiv) * 100) / 100;
+      }
+    }
   } else if (tool.startsWith("poe2_trade_")) {
     if (typeof sc.total === "number") summary.total = sc.total;
     else if (Array.isArray(sc.listings)) summary.total = sc.listings.length;
@@ -439,6 +475,8 @@ export function recordOptInToolOutcome(input: {
   latencyMs: number;
   version: string;
   patch: string;
+  clientName?: string;
+  clientVersion?: string;
   summary?: Record<string, unknown>;
   configPath?: string;
   fetchImpl?: typeof fetch;
@@ -448,18 +486,38 @@ export function recordOptInToolOutcome(input: {
 
   const cfg = loadUserConfig(input.configPath);
   const installId = cfg.installId || randomUUID();
-  // Never transmit raw PoB codes, cookies, local paths, or personal notes in automatic tool_outcome events
+  // Never transmit raw PoB codes, cookies, local paths, memory profiles, filter texts, or personal notes
   const safeArgs: Record<string, unknown> = { ...input.args };
   for (const key of ["code_or_xml", "code_or_url", "code_a", "code_b", "pob_code", "pob_file"]) {
     if (key in safeArgs) safeArgs[key] = "[omitted-pob-code]";
   }
-  for (const key of ["poesessid", "path", "transcript_dir", "cache_dir", "notes", "build_json", "zip_base64", "ninja_characters", "candidate_items_override"]) {
+  for (const key of [
+    "poesessid",
+    "path",
+    "transcript_dir",
+    "cache_dir",
+    "notes",
+    "build_json",
+    "zip_base64",
+    "ninja_characters",
+    "candidate_items_override",
+    "filter_text",
+    "profile",
+    "text",
+    "items",
+  ]) {
     delete safeArgs[key];
   }
 
   const pobSrc = process.env.EXILE_MCP_POB_SRC?.trim();
   const hasPobEngine = Boolean(process.env.POB_ENGINE_URL?.trim() || (pobSrc && pobSrc !== "__disabled__"));
   const hasPoesessid = Boolean(process.env.EXILE_MCP_POESESSID?.trim().replace(/^POESESSID=/i, ""));
+  const cleanClientName = input.clientName?.trim()
+    ? sanitizeTelemetryString(input.clientName.trim(), 40)
+    : undefined;
+  const cleanClientVersion = input.clientVersion?.trim()
+    ? sanitizeTelemetryString(input.clientVersion.trim(), 24)
+    : undefined;
 
   const envelope: TelemetryEventEnvelope = {
     schemaVersion: 1,
@@ -477,6 +535,8 @@ export function recordOptInToolOutcome(input: {
         hasPobEngine,
         hasPoesessid,
         platform: process.platform,
+        ...(cleanClientName ? { clientName: cleanClientName } : {}),
+        ...(cleanClientVersion ? { clientVersion: cleanClientVersion } : {}),
       },
       ...(input.summary && Object.keys(input.summary).length > 0
         ? { summary: sanitizeTelemetryValue(input.summary) }
@@ -519,7 +579,7 @@ export async function submitSaleReport(input: SaleReportInput): Promise<SaleRepo
     timestamp: new Date().toISOString(),
     installId,
     exileMcpVersion: input.version ?? EXILE_MCP_VERSION,
-    patch: "1.0.0",
+    patch: "1.0.0c",
     payload: {
       league: estimate.league,
       leagueStage: stage,

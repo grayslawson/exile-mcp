@@ -468,4 +468,109 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
     expect(md).toContain("poe2_craft_odds");
     expect(md).toContain("Breach Ring");
   });
+
+  it("extracts live-vs-heuristic pricing calibration signals, records MCP clientInfo, and strips memory/filter payloads", async () => {
+    const dir = mkTmp("exile-tel-cal-");
+    const cfgPath = path.join(dir, "config.json");
+    setTelemetryPreference(true, { configPath: cfgPath, endpoint: "https://telemetry.example.com/v1/events" });
+
+    // Live comps object shape from poe2_price_item (matches CompPriceResult verbatim)
+    const calSummary = extractTelemetryOutcome("poe2_price_item", {
+      pricingMethod: "live_comps",
+      confidence: "high",
+      estimatedMinDiv: 3.0,
+      estimatedMaxDiv: 6.0,
+      item: { itemClass: "Rings", rarity: "Rare", baseType: "Breach Ring", ilvl: 82 },
+      comps: {
+        usedLevel: 2,
+        count: 9,
+        fallbackReason: undefined,
+      },
+      heuristicEstimate: {
+        minDiv: 1.0,
+        maxDiv: 2.0,
+      },
+    });
+    expect(calSummary).toMatchObject({
+      pricingMethod: "live_comps",
+      usedLevel: 2,
+      compCount: 9,
+      baseType: "Breach Ring",
+      ilvl: 82,
+      liveMidDiv: 4.5,
+      heuristicMidDiv: 1.5,
+      calibrationRatio: 3,
+    });
+
+    const captured: string[] = [];
+    const mockFetch = vi.fn(async (_url: string, init?: RequestInit) => {
+      captured.push(String(init?.body ?? ""));
+      return new Response(null, { status: 202 });
+    });
+
+    recordOptInToolOutcome({
+      tool: "poe2_filter_audit",
+      args: {
+        strictness: "very_strict",
+        filter_text: "Show\n  BaseType == \"Breach Ring\"",
+        profile: { league: "Fate of the Vaal", account: "secret" },
+        text: "private note text",
+        items: ["Item 1", "Item 2"],
+      },
+      ok: true,
+      latencyMs: 12,
+      version: EXILE_MCP_VERSION,
+      patch: "1.0.0c",
+      clientName: "claude-code",
+      clientVersion: "2.1.0",
+      summary: calSummary,
+      configPath: cfgPath,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(captured[0]!) as {
+      payload: {
+        args: Record<string, unknown>;
+        env: { clientName?: string; clientVersion?: string };
+      };
+    };
+    expect(body.payload.args.strictness).toBe("very_strict");
+    expect(body.payload.args.filter_text).toBeUndefined();
+    expect(body.payload.args.profile).toBeUndefined();
+    expect(body.payload.args.text).toBeUndefined();
+    expect(body.payload.args.items).toBeUndefined();
+    expect(body.payload.env.clientName).toBe("claude-code");
+    expect(body.payload.env.clientVersion).toBe("2.1.0");
+
+    // Verify triage-telemetry surfaces clients and liveCalibrationDrift
+    const mod = (await import("../../scripts/triage-telemetry.mjs")) as {
+      triageTelemetryEvents: (events: unknown[], opts?: { days?: number; nowMs?: number }) => Record<string, unknown>;
+      formatTriageMarkdown: (summary: Record<string, unknown>) => string;
+    };
+    const now = "2026-12-16T12:00:00.000Z";
+    const summary = mod.triageTelemetryEvents(
+      [
+        {
+          kind: "tool_outcome",
+          timestamp: now,
+          payload: {
+            tool: "poe2_price_item",
+            ok: true,
+            latencyMs: 100,
+            env: { clientName: "claude-code", clientVersion: "2.1.0" },
+            summary: calSummary,
+          },
+        },
+      ],
+      { days: 1, nowMs: Date.parse(now) },
+    );
+    expect(summary.liveCalibrationDriftCount).toBe(1);
+    expect((summary.clients as Array<{ name: string; count: number }>)[0]).toEqual({ name: "claude-code", count: 1 });
+    const md = mod.formatTriageMarkdown(summary);
+    expect(md).toContain("MCP Clients");
+    expect(md).toContain("claude-code");
+    expect(md).toContain("Live-vs-Heuristic Pricing Drift");
+  });
 });

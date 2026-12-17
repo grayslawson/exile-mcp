@@ -991,4 +991,69 @@ Implicits: 0
     expect(jewelRes.content[0]?.text).toMatch(/Ruby.*Emerald.*Sapphire/);
     expect(jewelRes.content[0]?.text).toMatch(/Time-Lost Ruby/);
   });
+
+  it("pokes once per session with update_available when a newer version is found, and always includes update_available + memory summary on exile-mcp_status", async () => {
+    const handle = createExileMcpMcpHandler({
+      updateCheck: async () => ({
+        currentVersion: EXILE_MCP_VERSION,
+        latestVersion: "9.9.9",
+        updateAvailable: true,
+        installMethod: "npx",
+        upgradeCommand: "npx -y exile-mcp@latest",
+        source: "npm",
+      }),
+    });
+
+    const init = await handle({
+      jsonrpc: "2.0",
+      id: "upd-init",
+      method: "initialize",
+      params: {
+        protocolVersion: "2026-07-28",
+        clientInfo: { name: "test-client", version: "1.2.3" },
+      },
+    });
+    expect((init?.result as { instructions?: string }).instructions).toContain("update_available");
+
+    // Let microtask resolve the injected updateCheck
+    await new Promise((r) => setTimeout(r, 10));
+
+    // First tool call gets the once-per-session update_available poke
+    const first = await handle({
+      jsonrpc: "2.0",
+      id: "upd-1",
+      method: "tools/call",
+      params: { name: "poe2_check_copy", arguments: { text: "12 div" } },
+    });
+    const firstSc = (first?.result as { structuredContent: { update_available?: { latest: string; upgrade_command: string } } }).structuredContent;
+    expect(firstSc.update_available?.latest).toBe("9.9.9");
+    expect(firstSc.update_available?.upgrade_command).toContain("exile-mcp@latest");
+
+    // Second regular tool call does NOT spam update_available again
+    const second = await handle({
+      jsonrpc: "2.0",
+      id: "upd-2",
+      method: "tools/call",
+      params: { name: "poe2_check_copy", arguments: { text: "12 div" } },
+    });
+    const secondSc = (second?.result as { structuredContent: { update_available?: unknown } }).structuredContent;
+    expect(secondSc.update_available).toBeUndefined();
+
+    // exile-mcp_status ALWAYS includes update_available and local memory summary
+    const status = await handle({
+      jsonrpc: "2.0",
+      id: "upd-status",
+      method: "tools/call",
+      params: { name: "exile-mcp_status", arguments: {} },
+    });
+    const statusSc = (status?.result as {
+      structuredContent: {
+        update_available?: { latest: string };
+        memory?: { hasProfile: boolean; noteCount: number };
+      };
+    }).structuredContent;
+    expect(statusSc.update_available?.latest).toBe("9.9.9");
+    expect(typeof statusSc.memory?.hasProfile).toBe("boolean");
+    expect(typeof statusSc.memory?.noteCount).toBe("number");
+  });
 });
