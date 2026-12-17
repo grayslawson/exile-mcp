@@ -7,7 +7,7 @@ import { parsePoe2Item } from "../crafting/parser.js";
 import { computeIlvlSweetspot } from "../crafting/sweetspot.js";
 import { loadBundledBuildsPack, saveCustomIndexedBuild } from "../data/builds.js";
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
-import { formatMissingModPoolError, listBundledModPoolClasses, resolveBundledModPool } from "../data/pools.js";
+import { formatMissingModPoolError, listBundledModPoolClasses, refineBasePoolForTargets, resolveBundledModPool } from "../data/pools.js";
 import { WAYSTONE_BUILD_PRESETS, WAYSTONE_MODS } from "../data/waystone-mods.js";
 import { scanCurrencyArbitrage, type CurrencyPairQuote } from "../economy/arbitrage.js";
 import { priceItemBatch } from "../economy/batchPricing.js";
@@ -2092,7 +2092,8 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           case "poe2_parse_item":
             return { jsonrpc: "2.0", id, result: textResult(parsePoe2Item(resolveTextOrFileInput(String(args.text ?? ""))), patch) };
           case "poe2_craft_odds": {
-            const pool = needPool(String(args.base ?? ""));
+            const target = String(args.target ?? "");
+            const pool = refineBasePoolForTargets(needPool(String(args.base ?? "")), [target], opts.dataPath)!;
             return {
               jsonrpc: "2.0",
               id,
@@ -2100,7 +2101,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 computeCraftOdds({
                   pool,
                   ilvl: Number(args.ilvl ?? 82),
-                  target: String(args.target ?? ""),
+                  target,
                   lever: typeof args.lever === "string" ? args.lever : undefined,
                   omen: typeof args.omen === "string" ? args.omen : undefined,
                   omens: Array.isArray(args.omens) ? args.omens.map(String) : undefined,
@@ -2112,8 +2113,8 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             };
           }
           case "poe2_craft_sweetspot": {
-            const pool = needPool(String(args.base ?? ""));
             const targets = Array.isArray(args.targets) ? args.targets.map(String) : [String(args.targets ?? "")];
+            const pool = refineBasePoolForTargets(needPool(String(args.base ?? "")), targets, opts.dataPath)!;
             return {
               jsonrpc: "2.0",
               id,
@@ -2130,9 +2131,9 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           }
           case "poe2_craft_plan": {
             const baseName = String(args.base ?? "");
-            const pool = needPool(baseName);
             const ilvl = Number(args.ilvl ?? 82);
             const targets = Array.isArray(args.targets) ? args.targets.map(String) : [String(args.targets ?? "")];
+            const pool = refineBasePoolForTargets(needPool(baseName), targets, opts.dataPath)!;
             const serleTriumph = Boolean(args.serle_triumph);
             const astridCreativityEnabled = Boolean(args.astrid_creativity);
             const fracturedMods = Array.isArray(args.fractured_mods) ? args.fractured_mods.map(String) : undefined;

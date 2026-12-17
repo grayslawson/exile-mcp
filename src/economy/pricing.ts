@@ -548,7 +548,7 @@ function extractMovementSpeed(lines: string[]): number {
   return 0;
 }
 
-function tierPoints(tier: number | null, bucket: string): number {
+function tierPoints(tier: number | null, bucket: string, line?: string): number {
   const bucketMult =
     bucket === "skill_levels" || bucket === "spirit" || bucket === "movement_speed"
       ? 1.35
@@ -558,6 +558,15 @@ function tierPoints(tier: number | null, bucket: string): number {
           ? 0.55
           : 1.0;
   if (tier == null) {
+    // Essence/Desecrated/unmatched +N to Level of all ... Skills (e.g. Perfect Essence of Battle +4 Attack Skills on Bow)
+    if (bucket === "skill_levels" && line) {
+      const m = line.match(/\+(\d+)\s+to\s+level\s+of\s+all\b/i);
+      const lvl = m ? Number(m[1]) : 0;
+      if (lvl >= 4) return 2.4 * bucketMult;
+      if (lvl === 3) return 2.0 * bucketMult;
+      if (lvl === 2) return 1.5 * bucketMult;
+      if (lvl === 1) return 1.1 * bucketMult;
+    }
     // Unknown tier (e.g. Desecrated or unmatched line): conservative mid score if useful bucket
     return bucket === "utility" ? 0.15 : 0.7 * bucketMult;
   }
@@ -778,7 +787,7 @@ export function pricePoe2Item(input: {
     const tier = hint?.tier ?? matched?.tier ?? null;
     const side = hint?.side ?? matched?.side ?? null;
     const bucket = classifySynergyBucket(line);
-    const weightScore = Math.round(tierPoints(tier, bucket) * 100) / 100;
+    const weightScore = Math.round(tierPoints(tier, bucket, line) * 100) / 100;
     if (weightScore >= 0.7) {
       bucketCounts.set(bucket, (bucketCounts.get(bucket) ?? 0) + 1);
     }
@@ -848,7 +857,7 @@ export function pricePoe2Item(input: {
   // Offensive weapon parity bonus (balances armour defence-ceiling + resistance bonuses)
   if (isWeapon) {
     const offensiveSynergy = Math.max(attackMods, casterMods);
-    const hasHighSkill = modBreakdown.some((m) => m.synergyBucket === "skill_levels" && m.tier != null && m.tier <= 2);
+    const hasHighSkill = modBreakdown.some((m) => m.synergyBucket === "skill_levels" && ((m.tier != null && m.tier <= 2) || m.weightScore >= 2.4));
     if (offensiveSynergy >= 5 && t1Count >= 1) score += 14;
     else if (offensiveSynergy >= 4 && t1t2Count >= 3) score += 8;
     else if (hasHighSkill && strongModCount >= 2) score += 5;

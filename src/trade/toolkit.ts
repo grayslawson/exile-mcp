@@ -112,9 +112,16 @@ function deriveModPoolIlvl(
 
   if (useSweetspot) {
     const sweet = computeIlvlSweetspot({ pool, targets: targetMods });
+    if (sweet.bestIlvl == null) {
+      return {
+        ilvl: 82,
+        rationale: `Defaulted to ilvl 82 because computeIlvlSweetspot found 0 matching tiers on ${pool.itemClass} for [${targetMods.join(", ")}].`,
+        warning: sweet.provenance,
+      };
+    }
     const ilvl = Math.max(1, sweet.bestIlvl);
     const warning =
-      sweet.dilutionRatio >= 1.15 && ilvl < 82
+      sweet.dilutionRatio != null && sweet.dilutionRatio >= 1.15 && ilvl < 82
         ? `ilvl ${ilvl} sweetspot avoids ${sweet.dilutionRatio}x pool dilution vs ilvl 82 (best hit ${(sweet.bestHitProbability * 100).toFixed(2)}% vs ${(sweet.ilvl82HitProbability * 100).toFixed(2)}%).`
         : undefined;
     return {
