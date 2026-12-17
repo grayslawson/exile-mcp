@@ -14,7 +14,7 @@
 ## Documentation & Metadata
 
 - [README](https://github.com/grayslawson/exile-mcp/blob/main/README.md): Overview, verified proofs, tool surface, and quickstart.
-- [LLM & Agent Installation Guide](https://github.com/grayslawson/exile-mcp/blob/main/llms-installation.md): Zero-guesswork MCP setup for Cline and 15+ AI clients.
+- [LLM & Agent Installation Guide](https://github.com/grayslawson/exile-mcp/blob/main/llms-install.md): Zero-guesswork MCP setup for Cline and 15+ AI clients.
 - [MCP Client & Deployment Guide](https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md): Detailed config for 18 clients, Docker, Nix, and Kubernetes/Helm.
 - [Benchmarks & Verification](https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md): Crafting MDP, pricing backtest, and 33/33 real-world eval checks.
 - [Privacy Policy](https://github.com/grayslawson/exile-mcp/blob/main/PRIVACY.md): Telemetry is strictly off by default (`DO_NOT_TRACK=1` honored).
