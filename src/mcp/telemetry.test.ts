@@ -989,4 +989,44 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
       expect(strippedKey in envelope.payload.args).toBe(false);
     }
   });
+
+  it("filters collector envelopes by receivedAt when timestamp is absent", async () => {
+    const mod = (await import("../../scripts/triage-telemetry.mjs")) as {
+      triageTelemetryEvents: (events: unknown[], opts?: { days?: number; nowMs?: number }) => Record<string, unknown>;
+    };
+    const nowIso = "2026-12-17T12:00:00.000Z";
+    const recentIso = "2026-12-17T06:00:00.000Z";
+    const staleIso = "2026-12-10T22:00:00.000Z";
+
+    const summary = mod.triageTelemetryEvents(
+      [
+        {
+          kind: "tool_outcome",
+          receivedAt: staleIso,
+          payload: { tool: "poe2_pob_audit", ok: false, latencyMs: 50 },
+        },
+        {
+          kind: "sale_report",
+          receivedAt: staleIso,
+          payload: { baseType: "Solar Amulet", itemClass: "Amulets", soldPriceEx: 480, estimatedMinEx: 8, estimatedMaxEx: 24 },
+        },
+        {
+          kind: "tool_outcome",
+          receivedAt: recentIso,
+          payload: { tool: "poe2_craft_odds", ok: false, latencyMs: 620 },
+        },
+      ],
+      { days: 1, nowMs: Date.parse(nowIso) },
+    );
+
+    expect(summary.totalEvents).toBe(1);
+    expect(summary.saleReports).toBe(0);
+    expect(summary.calibrationMissCount).toBe(0);
+    const errors = summary.errors as Array<{ tool: string; latestAt: string | null }>;
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatchObject({ tool: "poe2_craft_odds", latestAt: recentIso });
+    const slowCalls = summary.slowCalls as Array<{ tool: string; timestamp: string | null }>;
+    expect(slowCalls).toHaveLength(1);
+    expect(slowCalls[0]).toMatchObject({ tool: "poe2_craft_odds", timestamp: recentIso });
+  });
 });
