@@ -1529,6 +1529,7 @@ export const EXILE_MCP_TOOLS = [
         league: { type: "string", description: "PoE2 league name" },
         category: { type: "string", description: "poe2scout category (currency, ritual [omens], essences, breach [catalysts], delirium [liquid emotions], abyss, runes, idol, ultimatum, expedition, fragments, incursion, jewel, armour, weapon, accessory, flask; aliases like 'omen'/'omens'/'jewels'/'idols' are normalized automatically)" },
         kind: { type: "string", description: "Optional sub-kind filter within the category" },
+        categories: { type: "array", items: { type: "string" }, description: "Optional list of categories (or comma-separated category) fetched in parallel (max 6); returns { by_category }" },
       },
     },
   },
@@ -3520,6 +3521,46 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             return { jsonrpc: "2.0", id, result: textResult(data, patch) };
           }
           case "poe2_prices_live": {
+            const multiCats: string[] = Array.isArray(args.categories)
+              ? args.categories.filter((c): c is string => typeof c === "string" && c.trim().length > 0).map((c) => c.trim())
+              : typeof args.category === "string" && args.category.includes(",")
+                ? args.category.split(",").map((c) => c.trim()).filter(Boolean)
+                : [];
+            if (multiCats.length > 1) {
+              const cats = [...new Set(multiCats)].slice(0, 6);
+              const leagueArg = typeof args.league === "string" ? args.league : defaultLeague;
+              const results = await Promise.all(
+                cats.map((c) =>
+                  fetchPoe2ScoutPrices({
+                    league: leagueArg,
+                    category: c,
+                    kind: typeof args.kind === "string" ? args.kind : undefined,
+                  }),
+                ),
+              );
+              const by_category: Record<string, unknown> = {};
+              cats.forEach((c, i) => {
+                by_category[c] = results[i]!.items;
+              });
+              const divItem = results
+                .flatMap((r) => r.items)
+                .find((it) => /^divine orb$/i.test(it.name) && typeof it.priceEx === "number");
+              return {
+                jsonrpc: "2.0",
+                id,
+                result: textResult(
+                  {
+                    source: "poe2scout",
+                    league: results[0]!.league,
+                    categories: cats,
+                    by_category,
+                    exPerDiv: divItem?.priceEx ?? null,
+                    fetchedAt: new Date().toISOString(),
+                  },
+                  patch,
+                ),
+              };
+            }
             const data = await fetchPoe2ScoutPrices({
               league: typeof args.league === "string" ? args.league : defaultLeague,
               category: typeof args.category === "string" ? args.category : undefined,
@@ -3996,7 +4037,51 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               }
               return { jsonrpc: "2.0", id, result: dispatched.result };
             }
-            throw new Error(`Unknown action "${action}". Use "list", "search", "describe", or "call".`);
+            if (action === "batch") {
+              if (!Array.isArray(args.calls) || args.calls.length === 0) {
+                throw new Error('For action="batch", provide "calls": [{ tool, args? }].');
+              }
+              if (args.calls.length > 8) {
+                throw new Error('For action="batch", "calls" is capped at 8 entries.');
+              }
+              const calls = args.calls as unknown[];
+              const parsedCalls = calls.map((c) => {
+                const rec = c && typeof c === "object" && !Array.isArray(c) ? (c as Record<string, unknown>) : {};
+                const tool = typeof rec.tool === "string" ? rec.tool.trim() : "";
+                if (!tool) throw new Error('Each batch call needs a "tool" name.');
+                if (tool === "poe2_module") throw new Error("poe2_module cannot recursively call itself.");
+                let a: Record<string, unknown> = {};
+                if (rec.args !== undefined) {
+                  if (!rec.args || typeof rec.args !== "object" || Array.isArray(rec.args)) {
+                    throw new Error(`Batch call "${tool}": "args" must be a plain JSON object.`);
+                  }
+                  a = { ...(rec.args as Record<string, unknown>) };
+                  delete a._syncTaskExec;
+                }
+                return { tool, args: a };
+              });
+              const results = await Promise.all(
+                parsedCalls.map(async (c, i) => {
+                  try {
+                    const d = await handle({
+                      jsonrpc: "2.0",
+                      id: `${String(id)}:batch:${i}`,
+                      method: "tools/call",
+                      params: { name: c.tool, arguments: c.args },
+                    });
+                    if (!d) return { tool: c.tool, ok: false, error: "No response." };
+                    if (d.error) return { tool: c.tool, ok: false, error: d.error.message };
+                    const r = d.result as { isError?: boolean; structuredContent?: unknown };
+                    if (r?.isError) return { tool: c.tool, ok: false, error: JSON.stringify(r.structuredContent ?? r) };
+                    return { tool: c.tool, ok: true, result: r?.structuredContent ?? r };
+                  } catch (e) {
+                    return { tool: c.tool, ok: false, error: e instanceof Error ? e.message : String(e) };
+                  }
+                }),
+              );
+              return { jsonrpc: "2.0", id, result: textResult({ results }, patch) };
+            }
+            throw new Error(`Unknown action "${action}". Use "list", "search", "describe", "call", or "batch".`);
           }
           default:
             return { jsonrpc: "2.0", id, error: { code: -32601, message: `Unknown tool: ${name}` } };

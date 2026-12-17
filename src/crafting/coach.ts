@@ -46,6 +46,7 @@ export interface CraftCoachResult {
   } | null;
   notes: string[];
   caveats: string[];
+  self_contained: true;
 }
 
 const TERMINAL_RE =
@@ -156,7 +157,9 @@ export function runCraftCoach(input: CraftCoachInput): CraftCoachResult {
     blocked_alternatives: blocked,
     odds,
     notes: advice.strategic_notes ?? [],
+    self_contained: true,
     caveats: [
+      "Complete validated result — includes next step, odds range, and validation; do NOT re-call poe2_craft_next or poe2_craft_validate for the same item/targets.",
       "Community-estimated mod weights: odds are ranges, not guarantees.",
       "Prices are in ex (default 1.0.0c rate ~263 ex/div when exPerDiv is omitted). All returned steps are already validated via poe2_craft_validate — avoid redundant poe2_craft_next/poe2_craft_validate calls for the same step unless changing targets or checking live Trade2 comps.",
       "Divine Orbs only reroll numeric values WITHIN an existing mod's rolled tier — they never upgrade tiers (e.g. cannot turn T7 into T1).",

@@ -170,14 +170,14 @@ export function classifyToolModule(toolName: string): ExileMcpModule {
 export const POE2_MODULE_TOOL_DEF: McpToolDefinition = {
   name: "poe2_module",
   description:
-    "Discover and invoke any exile-mcp PoE2 tool on demand without loading all 63 schemas upfront. Use action='list' for compact module summaries, action='search' with a query to find tools by keyword, action='describe' for full parameter schemas of a module or tool, and action='call' to forward args to any tool by name.",
+    "Discover and invoke any exile-mcp PoE2 tool on demand without loading all 63 schemas upfront. Use action='list' for compact module summaries, action='search' with a query to find tools by keyword, action='describe' for full parameter schemas of a module or tool, action='call' to forward args to any tool by name, and action='batch' to run up to 8 independent tool calls in parallel. list/search include compact params so describe is rarely needed.",
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   inputSchema: {
     type: "object",
     properties: {
       action: {
         type: "string",
-        enum: ["list", "search", "describe", "call"],
+        enum: ["list", "search", "describe", "call", "batch"],
         description:
           "Module operation: 'list' returns modules with tool counts and 1-line summaries; 'describe' returns full schemas for a module or single tool; 'call' invokes a named tool with args.",
       },
@@ -196,6 +196,16 @@ export const POE2_MODULE_TOOL_DEF: McpToolDefinition = {
       args: {
         type: "object",
         description: "JSON object of input arguments forwarded to the target tool when action='call'.",
+      },
+      calls: {
+        type: "array",
+        maxItems: 8,
+        description: "For action='batch': up to 8 independent tool calls run in parallel; returns { results: [{ tool, ok, result?, error? }] }.",
+        items: {
+          type: "object",
+          properties: { tool: { type: "string" }, args: { type: "object" } },
+          required: ["tool"],
+        },
       },
     },
     required: ["action"],
@@ -286,6 +296,13 @@ function summarizeDescription(description: string): string {
   return `${first.slice(0, 137)}...`;
 }
 
+/** Compact parameter hint: names with a trailing `*` when required. */
+function compactParams(tool: McpToolDefinition): string[] {
+  const schema = tool.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
+  const req = new Set(schema.required ?? []);
+  return Object.keys(schema.properties ?? {}).map((k) => (req.has(k) ? `${k}*` : k));
+}
+
 export function parseModuleName(raw: unknown): ExileMcpModule {
   const value = typeof raw === "string" ? raw.trim().toLowerCase() : "";
   if (MODULE_NAME_SET.has(value)) {
@@ -316,6 +333,7 @@ export function buildModuleListPayload(allTools: readonly McpToolDefinition[], p
         name: t.name,
         summary: summarizeDescription(t.description),
         core: CORE_TOOL_NAME_SET.has(t.name),
+        params: compactParams(t),
       })),
     };
   });
@@ -381,7 +399,7 @@ export function buildModuleSearchPayload(allTools: readonly McpToolDefinition[],
       if (mod.includes(tok)) score += 2;
       if (desc.includes(tok)) score += 1;
     }
-    return { name: t.name, module: mod, score, summary: summarizeDescription(t.description) };
+    return { name: t.name, module: mod, score, summary: summarizeDescription(t.description), params: compactParams(t) };
   });
   const matches = scored
     .filter((m) => m.score > 0)

@@ -574,8 +574,46 @@ const POE2SCOUT_CATEGORY_ALIASES: Readonly<Record<string, string>> = {
   flasks: "flask",
 };
 
+const POE2SCOUT_CACHE_TTL_MS = 5 * 60_000;
+const poe2ScoutCache = new Map<string, { at: number; value: Poe2ScoutPricesResult }>();
+const poe2ScoutInflight = new Map<string, Promise<Poe2ScoutPricesResult>>();
+
+/** Clears the in-memory poe2scout price cache and in-flight dedup map. */
+export function clearPoe2ScoutCache(): void {
+  poe2ScoutCache.clear();
+  poe2ScoutInflight.clear();
+}
+
+/**
+ * Cached poe2scout price fetch (5-minute TTL + in-flight dedup). Bypassed when a custom
+ * `fetchImpl` is supplied unless `useCache === true`, so mocked tests stay deterministic.
+ */
 export async function fetchPoe2ScoutPrices(
-  opts: FetcherOptions & { league?: string; category?: string; kind?: string } = {},
+  opts: FetcherOptions & { league?: string; category?: string; kind?: string; useCache?: boolean } = {},
+): Promise<Poe2ScoutPricesResult> {
+  const useCache = opts.useCache ?? !opts.fetchImpl;
+  if (!useCache) return fetchPoe2ScoutPricesUncached(opts);
+  const league = (opts.league?.trim() || process.env.POE2_LEAGUE?.trim() || process.env.POE_LEAGUE?.trim() || "").toLowerCase();
+  const cat = (opts.category?.trim() || opts.kind?.trim() || "currency").toLowerCase();
+  const key = `${league}|${cat}`;
+  const hit = poe2ScoutCache.get(key);
+  if (hit && Date.now() - hit.at < POE2SCOUT_CACHE_TTL_MS) return hit.value;
+  const pending = poe2ScoutInflight.get(key);
+  if (pending) return pending;
+  const p = fetchPoe2ScoutPricesUncached(opts)
+    .then((value) => {
+      poe2ScoutCache.set(key, { at: Date.now(), value });
+      return value;
+    })
+    .finally(() => {
+      poe2ScoutInflight.delete(key);
+    });
+  poe2ScoutInflight.set(key, p);
+  return p;
+}
+
+async function fetchPoe2ScoutPricesUncached(
+  opts: FetcherOptions & { league?: string; category?: string; kind?: string },
 ): Promise<Poe2ScoutPricesResult> {
   const rawCategory = (opts.category?.trim() || opts.kind?.trim() || "currency").toLowerCase();
   const category = POE2SCOUT_CATEGORY_ALIASES[rawCategory] ?? rawCategory;

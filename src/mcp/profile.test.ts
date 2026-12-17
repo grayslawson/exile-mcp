@@ -317,3 +317,41 @@ describe("poe2_module search", () => {
     expect(sc.matches).toHaveLength(2);
   });
 });
+
+describe("poe2_module batch and params hints", () => {
+  const call = (handler: ReturnType<typeof createExileMcpMcpHandler>, args: Record<string, unknown>) =>
+    handler({ jsonrpc: "2.0", id: 77, method: "tools/call", params: { name: "poe2_module", arguments: args } });
+
+  it("includes compact params in list and search", async () => {
+    const handler = createExileMcpMcpHandler({ profile: "core" });
+    const res = await call(handler, { action: "list", module: "filter" });
+    const sc = (res?.result as { structuredContent: { modules: Array<{ tools: Array<{ name: string; params: string[] }> }> } }).structuredContent;
+    expect(Array.isArray(sc.modules[0]!.tools[0]!.params)).toBe(true);
+    const { buildModuleSearchPayload } = await import("./profile.js");
+    expect(Array.isArray(buildModuleSearchPayload(EXILE_MCP_TOOLS, "regex", 1).matches[0]!.params)).toBe(true);
+  });
+
+  it("runs batch calls in parallel and returns per-call results", async () => {
+    const handler = createExileMcpMcpHandler({ profile: "core" });
+    const res = await call(handler, {
+      action: "batch",
+      calls: [
+        { tool: "poe2_explain_mechanic", args: { topic: "chaos inoculation" } },
+        { tool: "poe2_regex", args: { domain: "waystone", avoid_hazards: true, archetypes: ["es_ci"], max_chars: 50 } },
+        { tool: "poe2_no_such_tool" },
+      ],
+    });
+    const sc = (res?.result as { structuredContent: { results: Array<{ tool: string; ok: boolean }> } }).structuredContent;
+    expect(sc.results.map((r) => r.ok)).toEqual([true, true, false]);
+    expect(sc.results[0]!.tool).toBe("poe2_explain_mechanic");
+  });
+
+  it("rejects >8 calls and nested poe2_module", async () => {
+    const handler = createExileMcpMcpHandler({ profile: "core" });
+    const many = Array.from({ length: 9 }, () => ({ tool: "poe2_explain_mechanic", args: { topic: "x" } }));
+    const over = await call(handler, { action: "batch", calls: many });
+    expect(JSON.stringify(over)).toMatch(/capped at 8/);
+    const nested = await call(handler, { action: "batch", calls: [{ tool: "poe2_module", args: { action: "list" } }] });
+    expect(JSON.stringify(nested)).toMatch(/recursively/);
+  });
+});
