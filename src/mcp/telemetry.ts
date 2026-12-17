@@ -35,7 +35,15 @@ export interface TelemetryEventEnvelope {
   installId: string;
   exileMcpVersion: string;
   patch: string;
+  /** Present (true) only when EXILE_MCP_TELEMETRY_INTERNAL=1 (owner/dev traffic). Omitted for real users. */
+  internal?: true;
   payload: Record<string, unknown>;
+}
+
+/** True when EXILE_MCP_TELEMETRY_INTERNAL is "1"/"true": events are tagged `internal: true` so dashboards hide them. */
+export function isInternalTelemetry(): boolean {
+  const v = process.env.EXILE_MCP_TELEMETRY_INTERNAL?.trim().toLowerCase();
+  return v === "1" || v === "true";
 }
 
 export interface SaleReportInput {
@@ -1487,6 +1495,7 @@ export function recordOptInToolOutcome(input: {
     installId,
     exileMcpVersion: input.version,
     patch: input.patch,
+    ...(isInternalTelemetry() ? { internal: true as const } : {}),
     payload: {
       tool: input.tool,
       ok: input.ok,
@@ -1547,6 +1556,7 @@ export async function submitSaleReport(input: SaleReportInput): Promise<SaleRepo
     installId,
     exileMcpVersion: input.version ?? EXILE_MCP_VERSION,
     patch: "1.0.0c",
+    ...(isInternalTelemetry() ? { internal: true as const } : {}),
     payload: {
       league: estimate.league,
       leagueStage: stage,

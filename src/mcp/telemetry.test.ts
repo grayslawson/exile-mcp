@@ -10,6 +10,7 @@ import {
   extractTelemetryOutcome,
   getMonthlyAnonymousId,
   getOptInTelemetryTip,
+  isInternalTelemetry,
   isTelemetryEnabled,
   loadUserConfig,
   parseSoldPriceToEx,
@@ -47,6 +48,25 @@ afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+describe("isInternalTelemetry env flag", () => {
+  it("is false by default and true for 1/true", () => {
+    const prev = process.env.EXILE_MCP_TELEMETRY_INTERNAL;
+    try {
+      delete process.env.EXILE_MCP_TELEMETRY_INTERNAL;
+      expect(isInternalTelemetry()).toBe(false);
+      process.env.EXILE_MCP_TELEMETRY_INTERNAL = "1";
+      expect(isInternalTelemetry()).toBe(true);
+      process.env.EXILE_MCP_TELEMETRY_INTERNAL = "true";
+      expect(isInternalTelemetry()).toBe(true);
+      process.env.EXILE_MCP_TELEMETRY_INTERNAL = "0";
+      expect(isInternalTelemetry()).toBe(false);
+    } finally {
+      if (prev === undefined) delete process.env.EXILE_MCP_TELEMETRY_INTERNAL;
+      else process.env.EXILE_MCP_TELEMETRY_INTERNAL = prev;
+    }
+  });
 });
 
 describe("exile-mcp opt-in telemetry & report-sale", () => {

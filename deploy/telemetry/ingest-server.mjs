@@ -73,6 +73,8 @@ export function validateEnvelope(raw) {
     exileMcpVersion: raw.exileMcpVersion,
     patch: raw.patch,
     payload: stripForbiddenKeys(raw.payload),
+    // Owner/dev traffic marker (EXILE_MCP_TELEMETRY_INTERNAL=1): stored, hidden by the dashboard by default.
+    ...(raw.internal === true ? { internal: true } : {}),
   };
   return { ok: true, record, receivedDate };
 }

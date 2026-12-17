@@ -158,4 +158,40 @@ describe("exile-mcp local telemetry & feedback dashboard", () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
+
+  it("hides the owner's own events by default (internal flag, install prefix, monthly-hashed raw id)", async () => {
+    const { createHash } = await import("node:crypto");
+    // @ts-expect-error plain ESM without types
+    const mod = await import("../../deploy/telemetry/dashboard/server.mjs");
+    const rawId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const nowIso = new Date().toISOString();
+    const hashed = createHash("sha256").update(`${rawId}:${nowIso.slice(0, 7)}`).digest("hex");
+    const mk = (installId: string, extra: Record<string, unknown> = {}) => ({
+      schemaVersion: 1,
+      kind: "tool_outcome",
+      receivedAt: nowIso,
+      installId,
+      exileMcpVersion: "0.2.0",
+      patch: "1.0.0c",
+      payload: { tool: `t_${installId.slice(0, 4)}`, ok: true, latencyMs: 10 },
+      ...extra,
+    });
+    const events = [
+      mk("11111111-1111-4111-8111-111111111111"),
+      mk("22222222-2222-4222-8222-222222222222", { internal: true }),
+      mk("f3e19c00-0000-4000-8000-000000000000"),
+      mk(hashed),
+    ];
+    const opts = { excludeInstallIds: ["F3E19C"], excludeRawIds: [rawId] };
+    const hidden = mod.buildDashboardSnapshot(events, opts);
+    expect(hidden.kpis.totalEvents).toBe(1);
+    expect(hidden.excludedEvents).toBe(3);
+    expect(hidden.includeSelf).toBe(false);
+    expect(hidden.tools).toHaveLength(1);
+    const shown = mod.buildDashboardSnapshot(events, { ...opts, includeSelf: true });
+    expect(shown.kpis.totalEvents).toBe(4);
+    expect(shown.excludedEvents).toBe(0);
+    expect(shown.includeSelf).toBe(true);
+    expect(mod.parseIdList(" A, b  c ")).toEqual(["a", "b", "c"]);
+  });
 });

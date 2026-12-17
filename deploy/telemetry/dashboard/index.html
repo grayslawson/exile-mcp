@@ -155,6 +155,7 @@
       100% { box-shadow: 0 0 0 0 rgba(76, 195, 161, 0); }
     }
 
+    .btn[hidden] { display: none; }
     .segmented {
       display: inline-flex;
       background: var(--bg-inset);
@@ -790,6 +791,7 @@
           <button type="button" data-window="all">All</button>
         </div>
 
+        <button type="button" class="btn" id="self-toggle" aria-pressed="false" hidden></button>
         <button class="btn" id="refresh-btn" type="button">Refresh now</button>
       </div>
     </div>
@@ -1067,6 +1069,7 @@
     (function () {
       const state = {
         window: "30d",
+        includeSelf: false,
         tab: "overview",
         feedKind: "all",
         feedSearch: "",
@@ -1557,6 +1560,16 @@
           : `<div class="empty-state"><h3>No slow calls (&ge;500ms)</h3><p>Every recorded tool completed under 500ms in this window.</p></div>`;
       }
 
+      function renderSelfToggle(snap) {
+        const btn = $("self-toggle");
+        const hidden = snap.excludedEvents || 0;
+        const on = state.includeSelf;
+        btn.hidden = !(hidden > 0 || on);
+        btn.classList.toggle("active", on);
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+        btn.textContent = on ? "Including mine" : `Include mine (${hidden} hidden)`;
+      }
+
       function renderAll() {
         const snap = state.snapshot;
         if (!snap) return;
@@ -1580,6 +1593,7 @@
         $("tab-badge-errors").textContent = k.errorCount;
 
         renderStatus(snap.status);
+        renderSelfToggle(snap);
         renderOverview(snap);
         renderLiveFeed();
         renderFeedback(snap);
@@ -1623,8 +1637,8 @@
         }
         try {
           const endpoint = forceRefresh
-            ? `/api/refresh?window=${encodeURIComponent(state.window)}`
-            : `/api/snapshot?window=${encodeURIComponent(state.window)}`;
+            ? `/api/refresh?window=${encodeURIComponent(state.window)}${state.includeSelf ? "&includeSelf=1" : ""}`
+            : `/api/snapshot?window=${encodeURIComponent(state.window)}${state.includeSelf ? "&includeSelf=1" : ""}`;
           const res = await fetch(endpoint, { method: forceRefresh ? "POST" : "GET" });
           const data = await res.json();
           state.snapshot = data;
@@ -1707,6 +1721,10 @@
       });
 
       $("jump-live-btn").addEventListener("click", () => switchTab("live"));
+      $("self-toggle").addEventListener("click", () => {
+        state.includeSelf = !state.includeSelf;
+        fetchSnapshot(false);
+      });
       $("refresh-btn").addEventListener("click", () => fetchSnapshot(true));
       $("retry-btn").addEventListener("click", () => fetchSnapshot(true));
 

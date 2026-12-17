@@ -14,11 +14,55 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
+import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const HTML_PATH = path.join(__dirname, "index.html");
+
+/** Comma/space-separated list -> trimmed, lowercased, non-empty entries. */
+export function parseIdList(raw) {
+  return String(raw || "")
+    .split(/[\s,]+/)
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+function monthKey(ev) {
+  const ms = eventTimeMs(ev);
+  const d = ms > 0 ? new Date(ms) : new Date();
+  return d.toISOString().slice(0, 7);
+}
+
+/**
+ * Builds an `isExcludedEvent(ev)` predicate for the owner's own traffic:
+ *  - `ev.internal === true` (EXILE_MCP_TELEMETRY_INTERNAL=1 clients)
+ *  - `ev.installId` equals / starts with an entry of `excludeInstallIds`
+ *  - `ev.installId` equals SHA-256(`${rawId}:${YYYY-MM}`) for the event's UTC month, or the raw id itself
+ *    (user_feedback events carry the unhashed installId).
+ */
+export function makeExcludeMatcher({ excludeInstallIds = [], excludeRawIds = [] } = {}) {
+  const prefixes = excludeInstallIds.map((s) => String(s).trim().toLowerCase()).filter(Boolean);
+  const raws = excludeRawIds.map((s) => String(s).trim().toLowerCase()).filter(Boolean);
+  const hashCache = new Map();
+  const hashesFor = (month) => {
+    let set = hashCache.get(month);
+    if (!set) {
+      set = new Set(raws.map((r) => crypto.createHash("sha256").update(`${r}:${month}`).digest("hex")));
+      hashCache.set(month, set);
+    }
+    return set;
+  };
+  return function isExcludedEvent(ev) {
+    if (ev?.internal === true) return true;
+    const id = typeof ev?.installId === "string" ? ev.installId.toLowerCase() : "";
+    if (!id) return false;
+    if (prefixes.some((p) => id === p || id.startsWith(p))) return true;
+    if (raws.length === 0) return false;
+    return raws.includes(id) || hashesFor(monthKey(ev)).has(id);
+  };
+}
 
 export function parseArgs(argv) {
   let port = Number(process.env.EXILE_MCP_DASHBOARD_PORT || "4318");
@@ -27,6 +71,8 @@ export function parseArgs(argv) {
   let remoteDir = process.env.EXILE_MCP_VPS_TELEMETRY_DIR || "/var/lib/exile-mcp-telemetry";
   let localDir = process.env.EXILE_MCP_LOCAL_TELEMETRY_DIR || null;
   let syncIntervalSec = Number(process.env.EXILE_MCP_DASHBOARD_SYNC_SEC || "45");
+  let excludeInstallIds = parseIdList(process.env.EXILE_MCP_DASHBOARD_EXCLUDE_INSTALL_IDS);
+  let excludeRawIds = parseIdList(process.env.EXILE_MCP_DASHBOARD_EXCLUDE_RAW_IDS);
 
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -36,6 +82,8 @@ export function parseArgs(argv) {
     else if (a === "--remote-dir" && argv[i + 1]) remoteDir = argv[++i];
     else if (a === "--local-dir" && argv[i + 1]) localDir = argv[++i];
     else if (a === "--sync-sec" && argv[i + 1]) syncIntervalSec = Number(argv[++i]);
+    else if (a === "--exclude-install-ids" && argv[i + 1]) excludeInstallIds = parseIdList(argv[++i]);
+    else if (a === "--exclude-raw-ids" && argv[i + 1]) excludeRawIds = parseIdList(argv[++i]);
   }
   return {
     port: Number.isFinite(port) && port >= 0 ? port : 4318,
@@ -43,6 +91,8 @@ export function parseArgs(argv) {
     sshHost,
     remoteDir,
     localDir,
+    excludeInstallIds,
+    excludeRawIds,
     syncIntervalSec: Number.isFinite(syncIntervalSec) && syncIntervalSec >= 5 ? syncIntervalSec : 45,
   };
 }
@@ -118,11 +168,17 @@ export function buildDashboardSnapshot(events, opts = {}) {
   const windowMs = parseWindowMs(windowLabel);
   const cutoffMs = windowMs > 0 ? nowMs - windowMs : 0;
 
-  const sortedAll = [...events].sort((a, b) => eventTimeMs(b) - eventTimeMs(a));
-  const filtered = cutoffMs > 0 ? sortedAll.filter((e) => {
+  const includeSelf = opts.includeSelf === true;
+  const isExcludedEvent = opts.isExcludedEvent || makeExcludeMatcher(opts);
+  const inWindow = (e) => {
     const ms = eventTimeMs(e);
-    return ms === 0 || ms >= cutoffMs;
-  }) : sortedAll;
+    return cutoffMs <= 0 || ms === 0 || ms >= cutoffMs;
+  };
+
+  const sortedEvery = [...events].sort((a, b) => eventTimeMs(b) - eventTimeMs(a));
+  const excludedEvents = includeSelf ? 0 : sortedEvery.filter((e) => inWindow(e) && isExcludedEvent(e)).length;
+  const sortedAll = includeSelf ? sortedEvery : sortedEvery.filter((e) => !isExcludedEvent(e));
+  const filtered = cutoffMs > 0 ? sortedAll.filter(inWindow) : sortedAll;
 
   const byDay = new Map();
   const byHour = new Map();
@@ -394,6 +450,8 @@ export function buildDashboardSnapshot(events, opts = {}) {
   return {
     generatedAt: new Date(nowMs).toISOString(),
     window: windowLabel,
+    includeSelf,
+    excludedEvents,
     kpis: {
       totalEvents: filtered.length,
       allTimeEvents: sortedAll.length,
@@ -485,6 +543,11 @@ export function createTelemetryDashboardServer(opts = {}) {
   const localDir = opts.localDir ?? null;
   const syncIntervalSec = opts.syncIntervalSec ?? 45;
   const disableAutoStart = Boolean(opts.disableAutoStart);
+  const isExcludedEvent = makeExcludeMatcher({
+    excludeInstallIds: opts.excludeInstallIds ?? [],
+    excludeRawIds: opts.excludeRawIds ?? [],
+  });
+  const wantsSelf = (u) => /^(1|true|yes)$/i.test(u.searchParams.get("includeSelf") || "");
 
   const eventMap = new Map();
   const sseClients = new Set();
@@ -541,6 +604,7 @@ export function createTelemetryDashboardServer(opts = {}) {
     }
     if (added > 0 && emitLive) {
       for (const ev of newlyAdded) {
+        if (isExcludedEvent(ev)) continue; // owner traffic is stored but not live-pushed
         broadcastSse("new_event", {
           key: eventKey(ev),
           kind: ev.kind || "unknown",
@@ -727,7 +791,7 @@ export function createTelemetryDashboardServer(opts = {}) {
 
       if (req.method === "GET" && pathname === "/api/snapshot") {
         const win = url.searchParams.get("window") || "30d";
-        const snap = buildDashboardSnapshot([...eventMap.values()], { window: win });
+        const snap = buildDashboardSnapshot([...eventMap.values()], { window: win, includeSelf: wantsSelf(url), isExcludedEvent });
         return sendJson(res, 200, { ...snap, status });
       }
 
@@ -741,6 +805,7 @@ export function createTelemetryDashboardServer(opts = {}) {
         const cutoffMs = windowMs > 0 ? Date.now() - windowMs : 0;
 
         let list = [...eventMap.values()].sort((a, b) => eventTimeMs(b) - eventTimeMs(a));
+        if (!wantsSelf(url)) list = list.filter((e) => !isExcludedEvent(e));
         if (cutoffMs > 0) {
           list = list.filter((e) => {
             const ms = eventTimeMs(e);
@@ -777,7 +842,7 @@ export function createTelemetryDashboardServer(opts = {}) {
           startLiveTail();
         }
         const win = url.searchParams.get("window") || "30d";
-        const snap = buildDashboardSnapshot([...eventMap.values()], { window: win });
+        const snap = buildDashboardSnapshot([...eventMap.values()], { window: win, includeSelf: wantsSelf(url), isExcludedEvent });
         return sendJson(res, 200, { ...snap, status, syncResult: result });
       }
 

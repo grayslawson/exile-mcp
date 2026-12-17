@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { assertSafePublicUrl } from "../meta/creators.js";
 import { EXILE_MCP_VERSION } from "./server.js";
 import {
+  isInternalTelemetry,
   loadUserConfig,
   MAX_TELEMETRY_PAYLOAD_BYTES,
   resolveTelemetryEndpoint,
@@ -49,6 +50,8 @@ export interface UserFeedbackEnvelope {
   installId: string;
   exileMcpVersion: string;
   patch: string;
+  /** Present (true) only when EXILE_MCP_TELEMETRY_INTERNAL=1 (owner/dev traffic). */
+  internal?: true;
   payload: UserFeedbackPayload;
 }
 
@@ -205,6 +208,7 @@ export async function submitUserFeedback(input: UserFeedbackInput): Promise<User
     installId,
     exileMcpVersion: version,
     patch: FEEDBACK_PATCH,
+    ...(isInternalTelemetry() ? { internal: true as const } : {}),
     payload: {
       feedbackKind: input.kind,
       title,
