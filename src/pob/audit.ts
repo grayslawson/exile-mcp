@@ -78,6 +78,14 @@ export interface PobAuditResult {
     cold_res: number;
     lightning_res: number;
     chaos_res: number;
+    fire_res_overcap?: number;
+    cold_res_overcap?: number;
+    lightning_res_overcap?: number;
+    chaos_res_overcap?: number;
+    fire_res_uncapped?: number;
+    cold_res_uncapped?: number;
+    lightning_res_uncapped?: number;
+    chaos_res_uncapped?: number;
     block_chance: number;
     max_hits: {
       physical: number;
@@ -176,13 +184,13 @@ export const POE2_CLASSES_AND_ASCENDANCIES: Readonly<Record<string, readonly str
   Warrior: ["Warbringer", "Titan", "Smith of Kitava"],
   Mercenary: ["Witchhunter", "Witch Hunter", "Gemling Legionnaire", "Tactician"],
   Monk: ["Invoker", "Acolyte of Chayula", "Martial Artist"],
-  Ranger: ["Deadeye", "Pathfinder", "Spirit Walker"],
-  Huntress: ["Amazon", "Ritualist"],
+  Ranger: ["Deadeye", "Pathfinder"],
+  Huntress: ["Amazon", "Ritualist", "Spirit Walker"],
   Sorceress: ["Stormweaver", "Chronomancer", "Disciple of Varashta"],
   Witch: ["Blood Mage", "Infernalist", "Lich", "Abyssal Lich"],
   Druid: ["Oracle", "Shaman"],
-  Duelist: ["Knight", "Master at Arms"],
-  Shadow: ["Assassin", "Infiltrator"],
+  Duelist: ["Knight", "Gladiator", "Master at Arms"],
+  Shadow: ["Assassin", "Infiltrator", "Saboteur"],
 };
 
 export function isRecognizedPoe2Class(className: string, ascendancy?: string): boolean {
@@ -423,6 +431,28 @@ function findJewelIssues(
   return flags;
 }
 
+function resolveResistanceStat(
+  s: Record<string, number>,
+  baseKey: string,
+  overCapKey: string,
+  totalKey: string,
+): { capped: number; overcap: number; uncapped: number } {
+  const capped = pickStat(s, baseKey);
+  const hasOver = typeof s[overCapKey] === "number" && Number.isFinite(s[overCapKey]);
+  const hasTotal = typeof s[totalKey] === "number" && Number.isFinite(s[totalKey]);
+  if (hasOver) {
+    const overcap = Math.max(0, s[overCapKey]!);
+    const uncapped = hasTotal ? Math.max(capped + overcap, s[totalKey]!) : capped + overcap;
+    return { capped, overcap, uncapped };
+  }
+  if (hasTotal) {
+    const uncapped = s[totalKey]!;
+    const overcap = Math.max(0, uncapped - capped);
+    return { capped, overcap, uncapped };
+  }
+  return { capped, overcap: 0, uncapped: capped };
+}
+
 /**
  * Pinnacle Boss Dewatering & Telemetry Audit:
  * - Extracts full DPS breakdown (hit vs Bleed/Ignite/Poison DoT) and max-hit defensive profile
@@ -447,10 +477,14 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
   const armour = pickStat(s, "Armour");
   const evasion = pickStat(s, "Evasion");
   const physDr = pickStat(s, "PhysicalDamageReduction");
-  const fireRes = pickStat(s, "FireResist");
-  const coldRes = pickStat(s, "ColdResist");
-  const lightRes = pickStat(s, "LightningResist");
-  const chaosRes = pickStat(s, "ChaosResist");
+  const fireResInfo = resolveResistanceStat(s, "FireResist", "FireResistOverCap", "FireResistTotal");
+  const coldResInfo = resolveResistanceStat(s, "ColdResist", "ColdResistOverCap", "ColdResistTotal");
+  const lightResInfo = resolveResistanceStat(s, "LightningResist", "LightningResistOverCap", "LightningResistTotal");
+  const chaosResInfo = resolveResistanceStat(s, "ChaosResist", "ChaosResistOverCap", "ChaosResistTotal");
+  const fireRes = fireResInfo.capped;
+  const coldRes = coldResInfo.capped;
+  const lightRes = lightResInfo.capped;
+  const chaosRes = chaosResInfo.capped;
   const is_ci = (life === 1 && es >= 500) || chaosRes >= 100;
   const block = pickPositiveStat(s, "EffectiveBlockChance", "BlockChance");
 
@@ -1431,6 +1465,14 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
       cold_res: Math.round(coldRes),
       lightning_res: Math.round(lightRes),
       chaos_res: Math.round(chaosRes),
+      fire_res_overcap: Math.round(fireResInfo.overcap),
+      cold_res_overcap: Math.round(coldResInfo.overcap),
+      lightning_res_overcap: Math.round(lightResInfo.overcap),
+      chaos_res_overcap: Math.round(chaosResInfo.overcap),
+      fire_res_uncapped: Math.round(fireResInfo.uncapped),
+      cold_res_uncapped: Math.round(coldResInfo.uncapped),
+      lightning_res_uncapped: Math.round(lightResInfo.uncapped),
+      chaos_res_uncapped: Math.round(chaosResInfo.uncapped),
       block_chance: Math.round(block),
       max_hits,
     },

@@ -25,15 +25,41 @@ exile-mcp report-sale --item @item.txt --sold "4 div"            # Submit saniti
 ## What Is Collected (Only When Opted In or Explicitly Submitted)
 
 - **Anonymous random install ID:** A random UUIDv4 stored in `~/.exile-mcp/config.json` (never derived from your hostname, username, MAC address, or hardware).
-- **Tool outcomes (`tool_outcome`):** Tool name (crafting, pricing, regex, PoB audit, Commander ROI), sanitized tool parameters (excluding raw PoB codes and file paths), success/error flag, latency, `exile-mcp` version, and PoE2 patch.
-- **Sale reports (`sale_report`):** Sanitized PoE2 `Ctrl+C` item text, parsed base/ilvl/mods, reported sale price, model estimate, league/stage, and optional user note.
+- **Tool outcomes (`tool_outcome`):**
+  - **Call metadata:** Tool name, sanitized non-sensitive parameters, success/error flag, latency, `exile-mcp` version, PoE2 patch, platform, and MCP client name/version (`clientName` / `clientVersion` from the MCP `initialize` handshake).
+  - **Bucketed build meta (`poe2_pob_*`, `poe2_whatif`, `poe2_jewel_recommend`, `poe2_rune_compare`):** Engine mode, class/ascendancy, main skill, support gem names (max 6), equipped unique item names only (never rares), keystone count, and bucketed level band (`<70`, `70-79`, `80-89`, `90-94`, `95-99`, `100`).
+  - **Pricing calibration & tier signatures (`poe2_price_item`):** Pricing method, fallback reason, comp level/count, confidence, item class, base type, rarity, bucketed `ilvlBand` (`<65`, `65-74`, `75-80`, `81-82`, `83+`), fractured/desecrated counts, corrupted flag, mod tier signatures (`prefix:T1` / `suffix:T2` labels without roll values), live vs. heuristic midpoint Divines, and calibration ratio.
+  - **Crafting demand & diagnostics (`poe2_craft_*`):** Base type, ilvl, verdict, unverified-rule / blocked-step counts, reachability, target/fractured counts, bucketed `expectedCostBand` (`unreachable`, `<50ex`, `50-250ex`, `250ex-1div`, `1-5div`, `5-25div`, `25div+`), sanitized first unreachable reason, and deduplicated crafting lever tokens.
+  - **Filter health counts (`poe2_filter_audit`):** Hidden valuable item count, bucketed `ruleCountBand` (`<100`, `100-500`, `500-2000`, `2000+`), and strictness preset name.
+- **Sale reports (`sale_report`):** Explicitly submitted PoE2 `Ctrl+C` item text (scrubbed for paths/tokens/names), parsed base/ilvl/mods, reported sale price, model estimate, league/stage, and optional user note.
 
 ## What Is Never Collected
 
-- IP addresses are **never written to telemetry datasets** (the ingest collector uses them only in memory for abuse rate-limiting and discards them before writing JSONL; standard edge reverse-proxy/WAF logs are rotated and never joined with telemetry data)
-- Usernames, emails, GGG account names, or PoB character names (scrubbed before sending)
-- Local filesystem paths, custom creator URLs, tokens, or raw chat transcripts
-- Any game client data or automation state
+Both the client (`src/mcp/telemetry.ts`) and the ingest collector (`deploy/telemetry/ingest-server.mjs`) scrub sensitive keys and values. The following are **never collected or stored**:
+
+- **No third-party scrapes:** No `poe.ninja` or Mobalytics URLs, scrapes, or character dumps.
+- **No raw Trade2 search queries or filters:** Raw Trade2 `query`, `stats`, `weighted_stats`, `any_stats`, and `exclude_stats` payloads are stripped.
+- **No seller handles or whispers:** Seller account/character handles and trade whisper strings are stripped.
+- **No PoB codes or XML:** `code_or_xml`, `code_or_url`, `code_a`, `code_b`, `pob_code`, `pob_file`, and `build_json` are omitted/replaced before sending.
+- **No raw rare item dumps or custom rare names:** Rare item names and raw numeric roll values are excluded from `tool_outcome` payloads.
+- **No account or character names:** GGG account names, PoB `accountName`, and `characterName` fields are scrubbed.
+- **No `EXILE_MCP_POESESSID`, cookies, or auth tokens:** Session cookies (`POESESSID`), `Authorization` headers, bearer tokens, passwords, and emails are stripped on both client and ingest server.
+- **No IP addresses:** IP addresses are **never written to telemetry datasets** (the ingest collector uses them only in memory for per-IP rate limiting and discards them immediately before writing JSONL; edge reverse-proxy logs are rotated and never joined with telemetry data).
+- **No local memory notes, paths, or filter text:** Local filesystem paths, user memory notes (`notes`, `profile`, `text`), and `filter_text` contents are never transmitted.
+- **No game client data or automation state.**
+
+## K-Anonymity Gate (`k >= 5`) for Community Aggregates
+
+Before any community aggregate snapshot is published via `scripts/build-community-aggregates.mjs`:
+
+- Every single aggregate bucket (build meta, pricing benchmarks, crafting demand/unreachable reasons, MCP clients) tracks a `Set` of distinct `installId`s.
+- Repeated events from the same `installId` count as **1** install toward the threshold (100 events from 1 install = `1`, not `100`).
+- Any bucket with fewer than **`k = 5` distinct installs** (`uniqueInstalls < 5`, configurable via `--min-k`, minimum `5` for public snapshots) is **completely suppressed**. If total distinct installs in the window is below `minK`, `totalUniqueInstalls` is emitted as `0` and all aggregate lists are empty.
+- Published snapshots contain only date-level granularity (`generatedDate: YYYY-MM-DD`) and **never** include `installId`, raw events, granular timestamps, URLs, account/character names, or individual item payloads.
+
+## Background Update Check
+
+When the MCP server starts outside of test environments, it performs a lightweight version check against the npm registry / GitHub releases at most once every **6 hours** (cached locally in `~/.exile-mcp/update-check.json`, sending no telemetry or install ID). Set `EXILE_MCP_NO_UPDATE_CHECK=1` to disable this background update check completely.
 
 ## Default Collector Endpoint
 
@@ -43,4 +69,5 @@ When you opt in or run `report-sale` / `poe2_report_outcome`, sanitized payloads
 
 Opt-in contributions are used solely to:
 1. Calibrate PoE2 mod weights and zero-comp rare pricing models (`pricing-fixtures-1.0.json`).
-2. Build evaluation fixtures and fine-tune open Path of Exile 2 crafting and build-coaching models.
+2. Publish k-anonymized (`k >= 5`) community meta, crafting, and pricing benchmark summaries.
+3. Build evaluation fixtures and improve Path of Exile 2 crafting, filter-audit, and build-coaching tools.

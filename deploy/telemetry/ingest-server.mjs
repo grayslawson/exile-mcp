@@ -18,6 +18,24 @@ export const MAX_BODY_BYTES = 16 * 1024;
 export const ALLOWED_KINDS = new Set(["tool_outcome", "sale_report", "craft_outcome", "user_feedback"]);
 
 const UUID_LIKE_RE = /^[a-f0-9-]{8,64}$/i;
+const FORBIDDEN_KEY_RE =
+  /^(poesessid|cookie|authorization|token|password|secret|email|accountname|charactername|seller|whisper|filter_text|item_text|code_or_xml)$/i;
+
+export function stripForbiddenKeys(value, depth = 0) {
+  if (depth > 8 || value === null || value === undefined || typeof value !== "object") {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => stripForbiddenKeys(item, depth + 1));
+  }
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (k === "__proto__" || k === "constructor" || k === "prototype") continue;
+    if (FORBIDDEN_KEY_RE.test(k)) continue;
+    out[k] = stripForbiddenKeys(v, depth + 1);
+  }
+  return out;
+}
 
 export function validateEnvelope(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -53,7 +71,7 @@ export function validateEnvelope(raw) {
     installId: raw.installId,
     exileMcpVersion: raw.exileMcpVersion,
     patch: raw.patch,
-    payload: raw.payload,
+    payload: stripForbiddenKeys(raw.payload),
   };
   return { ok: true, record, receivedDate };
 }

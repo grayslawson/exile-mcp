@@ -39,16 +39,19 @@ export interface EvaluatedUpgradeCandidate {
   base_type: string;
   ilvl: number | null;
   price_formatted: string;
-  price_div: number;
+  price_div: number | null;
+  unpriced?: boolean;
   clean_q20_pdps?: number;
   clean_q20_dps?: number;
   raw_dps?: number | null;
   base_item_ref?: string;
   estimated_dps_delta_pct: number;
   estimated_ehp_delta_pct: number;
-  dps_pct_per_div: number;
-  ehp_pct_per_div: number;
-  combined_efficiency_per_div: number;
+  delta_rarity?: number;
+  delta_move_speed?: number;
+  dps_pct_per_div: number | null;
+  ehp_pct_per_div: number | null;
+  combined_efficiency_per_div: number | null;
   /** `pob_engine`: the item was equipped in PoB. Otherwise the DPS/EHP deltas are a scaling estimate. */
   method: "pob_engine" | "heuristic_estimate";
   resists_after?: { fire: number; cold: number; lightning: number };
@@ -65,6 +68,8 @@ export interface SlotUpgradeEfficiencyReport {
   equipped_base: string;
   trade_url: string;
   candidates_evaluated: number;
+  violating_count?: number;
+  unpriced_count?: number;
   best_candidate: EvaluatedUpgradeCandidate | null;
   candidates: EvaluatedUpgradeCandidate[];
   warnings: string[];
@@ -94,6 +99,7 @@ export interface UpgradeEfficiencyResult {
   executed: boolean;
   calculation: "pob_engine" | "heuristic_estimate";
   ranked_upgrades: EvaluatedUpgradeCandidate[];
+  violating_count?: number;
   slot_reports: SlotUpgradeEfficiencyReport[];
   warnings: string[];
   provenance: {
@@ -108,7 +114,7 @@ function priceToDivines(price: Trade2SearchItem["price"], exPerDiv: number): num
   const cur = price.currency.toLowerCase();
   if (cur === "divine" || cur === "div") return price.amount;
   if (cur === "exalted" || cur === "ex") return price.amount / Math.max(1, exPerDiv);
-  if (cur === "chaos") return (price.amount * 2) / Math.max(1, exPerDiv);
+  if (cur === "chaos") return (price.amount * 11.79) / Math.max(1, exPerDiv);
   if (cur === "mirror") return price.amount * 1500;
   return price.amount / Math.max(1, exPerDiv);
 }
@@ -158,6 +164,8 @@ function extractModSummary(mods: string[]): {
   incLifePct: number;
   totalRes: number;
   spirit: number;
+  rarityPct: number;
+  moveSpeedPct: number;
 } {
   return {
     extraElePct: sumModNumbers(
@@ -188,6 +196,10 @@ function extractModSummary(mods: string[]): {
       sumModNumbers(mods, /\+(\d+)% to (?:Fire|Cold|Lightning|Chaos) Resistance/i) +
       3 * sumModNumbers(mods, /\+(\d+)% to all Elemental Resistances/i),
     spirit: sumModNumbers(mods, /\+(\d+) to Spirit/i),
+    rarityPct: sumModNumbers(mods, /(-?\d+(?:\.\d+)?)% increased Rarity of Items found/i),
+    moveSpeedPct:
+      sumModNumbers(mods, /(-?\d+(?:\.\d+)?)% increased Movement Speed/i) -
+      sumModNumbers(mods, /(\d+(?:\.\d+)?)% reduced Movement Speed/i),
   };
 }
 
@@ -345,7 +357,18 @@ function attributeViolations(before: AttrStats, after: AttrStats): string[] {
   return out;
 }
 
-function efficiency(c: { estimated_dps_delta_pct: number; estimated_ehp_delta_pct: number; price_div: number }) {
+function isFeasibleCandidate(c: EvaluatedUpgradeCandidate): boolean {
+  return (!c.resist_violations || c.resist_violations.length === 0) && (!c.attribute_violations || c.attribute_violations.length === 0);
+}
+
+function efficiency(c: { estimated_dps_delta_pct: number; estimated_ehp_delta_pct: number; price_div: number | null }) {
+  if (c.price_div === null || c.price_div <= 0) {
+    return {
+      dps_pct_per_div: null,
+      ehp_pct_per_div: null,
+      combined_efficiency_per_div: null,
+    };
+  }
   const round1 = (n: number) => Math.round(n * 10) / 10;
   return {
     dps_pct_per_div: round1(c.estimated_dps_delta_pct / c.price_div),
@@ -356,10 +379,16 @@ function efficiency(c: { estimated_dps_delta_pct: number; estimated_ehp_delta_pc
   };
 }
 
-/** Best value per divine first; the raw gain breaks ties (e.g. between downgrades, all worth 0 per div). */
+/** Feasible candidates strictly first, priced before unpriced, then best value per divine (raw gain breaks ties). */
 function byEfficiency(a: EvaluatedUpgradeCandidate, b: EvaluatedUpgradeCandidate): number {
+  const aFeasible = isFeasibleCandidate(a);
+  const bFeasible = isFeasibleCandidate(b);
+  if (aFeasible !== bFeasible) return aFeasible ? -1 : 1;
+  const aPriced = a.price_div !== null && !a.unpriced;
+  const bPriced = b.price_div !== null && !b.unpriced;
+  if (aPriced !== bPriced) return aPriced ? -1 : 1;
   return (
-    b.combined_efficiency_per_div - a.combined_efficiency_per_div ||
+    (b.combined_efficiency_per_div ?? 0) - (a.combined_efficiency_per_div ?? 0) ||
     b.estimated_dps_delta_pct + b.estimated_ehp_delta_pct - (a.estimated_dps_delta_pct + a.estimated_ehp_delta_pct)
   );
 }
@@ -563,7 +592,12 @@ function evaluateCandidateItem(params: {
   // Resistance headroom
   ehpPct += (candMods.totalRes - equippedMods.totalRes) * 0.12;
 
-  const priceDiv = Math.max(0.05, priceToDivines(candidate.price, exPerDiv) ?? 1);
+  const rawPriceDiv = priceToDivines(candidate.price, exPerDiv);
+  const unpriced = rawPriceDiv === null;
+  const priceDiv = unpriced ? null : Math.round(Math.max(0.05, rawPriceDiv) * 100) / 100;
+  if (unpriced) {
+    notes.push("Listing has no price; marked unpriced (excluded from DPS/div efficiency ranking).");
+  }
   const dpsRounded = Math.round(dpsPct * 10) / 10;
   const ehpRounded = Math.round(ehpPct * 10) / 10;
 
@@ -581,6 +615,13 @@ function evaluateCandidateItem(params: {
     ...(candidate.craftedMods ?? []),
     ...candidate.desecratedMods,
   ];
+  const eqExtraMods = extractModSummary(equippedLines);
+  const candExtraMods = extractModSummary(candidateLines);
+  const deltaRarity = Math.round((candExtraMods.rarityPct - eqExtraMods.rarityPct) * 10) / 10;
+  const deltaMoveSpeed = Math.round((candExtraMods.moveSpeedPct - eqExtraMods.moveSpeedPct) * 10) / 10;
+  const hasRarity = candExtraMods.rarityPct !== 0 || eqExtraMods.rarityPct !== 0;
+  const hasMoveSpeed = candExtraMods.moveSpeedPct !== 0 || eqExtraMods.moveSpeedPct !== 0;
+
   let resists: Pick<EvaluatedUpgradeCandidate, "resists_after" | "resist_violations"> = {};
   if (ELEMENTS.every((el) => build.stats[`${el[0]!.toUpperCase()}${el.slice(1)}Resist`] !== undefined)) {
     const before = {} as Resists;
@@ -593,7 +634,9 @@ function evaluateCandidateItem(params: {
         before[el] + (build.stats[`${key}ResistOverCap`] ?? 0) + itemRes(candidateLines, el) - itemRes(equippedLines, el),
       );
     }
-    resists = { resists_after: after, resist_violations: resistViolations(before, after) };
+    const resViolations = resistViolations(before, after);
+    if (resViolations.length) notes.push(...resViolations);
+    resists = { resists_after: after, resist_violations: resViolations };
   }
 
   return {
@@ -602,15 +645,18 @@ function evaluateCandidateItem(params: {
     name: candidate.name || candidate.baseType,
     base_type: candidate.baseType,
     ilvl: candidate.ilvl,
-    price_formatted: candidate.price?.formatted ?? `${priceDiv} div`,
-    price_div: Math.round(priceDiv * 100) / 100,
+    price_formatted: candidate.price?.formatted ?? (unpriced ? "Unpriced" : `${priceDiv} div`),
+    price_div: priceDiv,
+    ...(unpriced ? { unpriced: true } : {}),
     ...(candidate.clean_q20_pdps !== undefined ? { clean_q20_pdps: candidate.clean_q20_pdps } : {}),
     ...(candidate.clean_q20_dps !== undefined ? { clean_q20_dps: candidate.clean_q20_dps } : {}),
     raw_dps: candidate.dps,
     ...(baseInfo ? { base_item_ref: `${baseInfo.name} (${baseInfo.type})` } : {}),
     estimated_dps_delta_pct: dpsRounded,
     estimated_ehp_delta_pct: ehpRounded,
-    ...efficiency({ estimated_dps_delta_pct: dpsRounded, estimated_ehp_delta_pct: ehpRounded, price_div: Math.round(priceDiv * 100) / 100 }),
+    ...(hasRarity ? { delta_rarity: deltaRarity } : {}),
+    ...(hasMoveSpeed ? { delta_move_speed: deltaMoveSpeed } : {}),
+    ...efficiency({ estimated_dps_delta_pct: dpsRounded, estimated_ehp_delta_pct: ehpRounded, price_div: priceDiv }),
     method: "heuristic_estimate",
     ...resists,
     notes,
@@ -634,7 +680,7 @@ export async function simulateUpgradeEfficiency(
   const basesPack = loadBasesPack10(params.dataPath);
 
   const { entry: skillEntry, gemLevel } = resolveMainSkillScaling(build, skillPack.skills);
-  const exPerDiv = Math.max(1, params.ex_per_div ?? 120);
+  const exPerDiv = Math.max(1, params.ex_per_div ?? 266);
 
   // Estimate existing Extra Ele & Attack/Cast Speed pools from equipped gear
   const allEquippedMods = build.items
@@ -768,7 +814,7 @@ export async function simulateUpgradeEfficiency(
   const round1 = (n: number) => Math.round(n * 10) / 10;
 
   for (const data of slotData) {
-    const evaluated = data.found
+    const evaluatedAll = data.found
       .map((cand) => {
         const estimate = evaluateCandidateItem({
           slot: data.slot,
@@ -791,9 +837,12 @@ export async function simulateUpgradeEfficiency(
           estimated_ehp_delta_pct: round1(pctChange(real.stats.ehp, engineBase.ehp)),
           price_div: estimate.price_div,
         };
+        const resViolations = resistViolations(engineBase, real.stats);
         const attrViolations = attributeViolations(engineBase, real.stats);
         const engineNotes = [
+          ...(estimate.unpriced ? ["Listing has no price; marked unpriced (excluded from DPS/div efficiency ranking)."] : []),
           ...(real.unread.length ? [`PoB could not read: ${real.unread.join("; ")}`] : []),
+          ...resViolations,
           ...attrViolations,
         ];
         return {
@@ -802,14 +851,34 @@ export async function simulateUpgradeEfficiency(
           ...efficiency(deltas),
           method: "pob_engine" as const,
           resists_after: { fire: real.stats.fire, cold: real.stats.cold, lightning: real.stats.lightning },
-          resist_violations: resistViolations(engineBase, real.stats),
+          resist_violations: resViolations,
           ...(attrViolations.length ? { attribute_violations: attrViolations } : {}),
           notes: engineNotes,
         };
       })
-      .sort(byEfficiency)
-      .slice(0, limitPerSlot);
+      .sort(byEfficiency);
 
+    const violatingCount = evaluatedAll.filter((c) => !isFeasibleCandidate(c)).length;
+    const unpricedCount = evaluatedAll.filter((c) => c.unpriced).length;
+    const bestFeasible = evaluatedAll.find(isFeasibleCandidate) ?? null;
+    const slotWarnings = [...data.warnings];
+    if (violatingCount > 0) {
+      const topRawDps = [...evaluatedAll].sort((a, b) => b.estimated_dps_delta_pct - a.estimated_dps_delta_pct)[0];
+      if (topRawDps && !isFeasibleCandidate(topRawDps)) {
+        const reasons = [...(topRawDps.resist_violations ?? []), ...(topRawDps.attribute_violations ?? [])].join("; ");
+        slotWarnings.push(
+          `Demoted ${violatingCount} cap-violating candidate(s) (highest raw DPS "${topRawDps.name}" at ${topRawDps.estimated_dps_delta_pct >= 0 ? "+" : ""}${topRawDps.estimated_dps_delta_pct}% DPS: ${reasons}) below feasible upgrades.`,
+        );
+      }
+      if (!bestFeasible) {
+        slotWarnings.push(`All ${violatingCount} evaluated candidate(s) in ${data.slot} break resist or attribute requirements; best_candidate set to null.`);
+      }
+    }
+    if (unpricedCount > 0) {
+      slotWarnings.push(`${unpricedCount} unpriced listing(s) marked price_div: null and ranked after priced listings.`);
+    }
+
+    const evaluated = evaluatedAll.slice(0, limitPerSlot);
     allCandidates.push(...evaluated);
     slotReports.push({
       slot: data.slot,
@@ -817,13 +886,24 @@ export async function simulateUpgradeEfficiency(
       equipped_base: data.equipped?.base || "None",
       trade_url: data.tradeUrl,
       candidates_evaluated: data.found.length,
-      best_candidate: evaluated[0] ?? null,
+      violating_count: violatingCount,
+      ...(unpricedCount > 0 ? { unpriced_count: unpricedCount } : {}),
+      best_candidate: bestFeasible,
       candidates: evaluated,
-      warnings: data.warnings,
+      warnings: slotWarnings,
     });
   }
 
   allCandidates.sort(byEfficiency);
+  const totalViolatingCount = slotReports.reduce((acc, r) => acc + (r.violating_count ?? 0), 0);
+  if (totalViolatingCount > 0) {
+    const topRawDpsOverall = [...allCandidates].sort((a, b) => b.estimated_dps_delta_pct - a.estimated_dps_delta_pct)[0];
+    if (topRawDpsOverall && !isFeasibleCandidate(topRawDpsOverall)) {
+      warnings.push(
+        `Demoted ${totalViolatingCount} resist/attribute-violating candidate(s) below feasible upgrades (top raw-DPS "${topRawDpsOverall.name}" in ${topRawDpsOverall.slot} broke constraints).`,
+      );
+    }
+  }
 
   return {
     build: {
@@ -849,6 +929,7 @@ export async function simulateUpgradeEfficiency(
     executed: params.execute !== false || Boolean(params.candidate_items_override),
     calculation: allCandidates.some((c) => c.method === "pob_engine") ? "pob_engine" : "heuristic_estimate",
     ranked_upgrades: allCandidates.slice(0, 15),
+    violating_count: totalViolatingCount,
     slot_reports: slotReports,
     warnings,
     provenance: {

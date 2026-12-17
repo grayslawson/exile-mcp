@@ -19,7 +19,7 @@ import { computeBossEv, rankFarmingStrategies } from "../economy/strategies.js";
 import { auditLootFilter } from "../filter/audit.js";
 import { checkPoe2Copy, POE2_GLOSSARY_RULES } from "../knowledge/glossary.js";
 import { explainMechanic, searchKnowledge } from "../knowledge/search.js";
-import { assessBossReadiness, type BossCharacter, type BossReadinessInput } from "../boss/readiness.js";
+import { assessBossReadiness, assessBossReadinessWithPob, type BossCharacter, type BossReadinessInput } from "../boss/readiness.js";
 import { metaSnapshotAsync, type MetaSnapshotParams } from "../meta/snapshot.js";
 import { recommendJewels, type JewelRecommendParams } from "../pob/jewels.js";
 import {
@@ -39,14 +39,15 @@ import {
 import { importBuild } from "../character/import.js";
 import { computeCharacter, runWhatIf } from "../character/whatif.js";
 import { planAmuletAnoint, type AnointPlanParams } from "../pob/anoint.js";
-import { auditPobBuild, comparePobBuilds } from "../pob/audit.js";
+import { auditPobBuild, auditPobBuildWithEngine, comparePobBuilds } from "../pob/audit.js";
+import { resolveEngine } from "../pob/engine.js";
 import {
   buildBundleToIndexedBuild,
   importPoe2BuildFromPath,
   parsePoe2BuildBundle,
   parsePoe2BuildZipBuffer,
 } from "../pob/buildFile.js";
-import { parsePobBuild } from "../pob/parser.js";
+import { extractBuildDps, parsePobBuild, pickPositiveStat, pickStat } from "../pob/parser.js";
 import { planBudgetTiers, planBuildRoadmap } from "../pob/roadmap.js";
 import { compareRunes, solveResistAndAttrGaps, type CompareRunesParams } from "../pob/runes.js";
 import { simulateUpgradeEfficiency, type UpgradeEfficiencyParams } from "../pob/simulator.js";
@@ -96,7 +97,7 @@ import {
   type UpdateCheckResult,
 } from "./upgrade.js";
 
-export const EXILE_MCP_VERSION = "0.1.0-alpha.33"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.2.0-alpha.1"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -239,10 +240,19 @@ export const EXILE_MCP_TOOLS = [
         buy_div: { type: "number", description: "Market buy price in div (converted via divine_in_exalted, default 200 ex/div)" },
         divine_in_exalted: { type: "number", description: "Ex per div conversion rate when buy_div is given (default 200)" },
         sims: { type: "integer" },
-        include_essences: { type: "boolean", description: "Include Greater/Perfect Essences in the SSP solver (recommended for guaranteed first-mod crafts)" },
+        include_essences: { type: "boolean", description: "Include Greater/Perfect Essences in the SSP solver (default true; pass false to disable)" },
         include_forgemarks: { type: "boolean", description: "Include provisional pre-launch Forgemark placeholders for Conquerors 1.0 Castle Treasury Reforging (which replaces unwanted modifiers with locked random fractured modifiers; lock odds are unconfirmed pre-launch estimates)" },
         serle_triumph: { type: "boolean", description: "Model Serle's Triumph socket-bound augment constraints in the crafting plan" },
-        astrid_creativity: { type: "boolean", description: "Model Astrid's Creativity extra-modifier crafting rules in the SSP solver" },
+        astrid_creativity: { type: "boolean", description: "Model Astrid's Creativity extra-modifier crafting rules (+1 crafted modifier capacity, up to 2) in the SSP solver" },
+        fractured_mods: {
+          type: "array",
+          items: { type: "string" },
+          description: "Optional 1–4 pre-existing fractured mod lines on the starting base (consumes prefix/suffix slots, marks matching targets satisfied, and prevents annulling/replacing them)",
+        },
+        quality: {
+          type: "number",
+          description: "Optional jewelry catalyst quality (0–50; defaults to 50 for Breach Ring with Catalysing Exaltation, or 20 otherwise)",
+        },
         prices: { type: "object" },
       },
       required: ["base", "ilvl", "targets"],
@@ -264,6 +274,7 @@ export const EXILE_MCP_TOOLS = [
         buy_div: { type: "number", description: "Market buy price in div (converted via divine_in_exalted, default 200 ex/div)" },
         divine_in_exalted: { type: "number" },
         ssf: { type: "boolean" },
+        prices: { type: "object", description: "Optional currency, omen, bone, essence, and catalyst price overrides in ex" },
       },
       required: ["item_text", "targets"],
     },
@@ -275,7 +286,33 @@ export const EXILE_MCP_TOOLS = [
       type: "object",
       properties: {
         item_text: { type: "string", description: "Pasted Ctrl+C / Ctrl+Alt+C item (Ctrl+Alt+C gives exact affix sides)" },
-        item: { type: "object", description: "Structured item instead of text: { itemClass, ilvl, rarity, mods: [{ text, side, fractured?, keep? }] }" },
+        item: {
+          type: "object",
+          description: "Structured item instead of text: { itemClass, baseType?, ilvl, rarity, mods: [{ text, side, fractured?, keep? }] }. Pass baseType (e.g. 'Ancestral Tiara') for subtype-specific pools instead of generic (BASE).",
+          properties: {
+            itemClass: { type: "string", description: "Item class (e.g. 'Helmets', 'Body Armours', 'Rings')" },
+            baseType: { type: "string", description: "Optional base type (e.g. 'Ancestral Tiara', 'Slipstrike Vest') to resolve INT/STR/DEX or elemental subtype mod pools" },
+            ilvl: { type: "integer", description: "Item level" },
+            rarity: { type: "string", enum: ["normal", "magic", "rare", "Normal", "Magic", "Rare"] },
+            corrupted: { type: "boolean" },
+            mirrored: { type: "boolean" },
+            serle_triumph: { type: "boolean" },
+            mods: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  text: { type: "string" },
+                  side: { type: "string", enum: ["prefix", "suffix", "unknown"] },
+                  fractured: { type: "boolean" },
+                  desecrated: { type: "boolean" },
+                  keep: { type: "boolean" },
+                },
+                required: ["text"],
+              },
+            },
+          },
+        },
         steps: { type: "array", items: { anyOf: [{ type: "string" }, { type: "object" }] }, description: "Ordered steps, e.g. 'Perfect Essence of Haste + Omen of Dextral Crystallisation' or { action, omens?, target? }" },
         keep: { type: "array", items: { type: "string" }, description: "Mod texts to protect; removal risk to these is reported" },
       },
@@ -284,8 +321,8 @@ export const EXILE_MCP_TOOLS = [
   },
   {
     name: "poe2_pob_audit",
-    description: "Audit a PoB2 code, XML, pobb.in/pob.codes/poe.ninja-pob link, local .pob/.xml file path, or poe.ninja character JSON (poe.ninja character page URLs are Cloudflare-protected: pass the Export-to-PoB code or the JSON instead): surfaces damage breakdown (hit vs bleed/DoT), max hits, active gear & empty slots, socketed jewels, passive tree summary, config inflation flags with transparent heuristic estimates, and prioritized bottlenecks.",
-    inputSchema: { type: "object", properties: { code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja-pob URL, local .pob/.xml file path, or poe.ninja character JSON" } }, required: ["code_or_xml"] },
+    description: "Audit a PoB2 code, XML, pobb.in/pob.codes/poe.ninja-pob link, local .pob/.xml file path, or poe.ninja character JSON (poe.ninja character page URLs are Cloudflare-protected: pass the Export-to-PoB code or the JSON instead): surfaces damage breakdown (hit vs bleed/DoT), max hits, active gear & empty slots, socketed jewels, passive tree summary, config inflation flags, and prioritized bottlenecks. Uses the headless PoB2 engine (enemyIsBoss=\"Pinnacle\") when configured, falling back to transparent heuristic estimates otherwise.",
+    inputSchema: { type: "object", properties: { code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja-pob URL, local .pob/.xml file path, or poe.ninja character JSON" }, code_or_url: { type: "string", description: "Alias for code_or_xml" } }, required: ["code_or_xml"] },
   },
   {
     name: "poe2_whatif",
@@ -458,21 +495,37 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_boss_readiness",
     description:
-      "Estimate whether a character is ready for a PoE2 1.0 pinnacle or hall boss: time to kill from sourced boss HP, defence checks against its known damage types, and a ready / borderline / not_ready / unknown verdict. Missing boss data yields 'unknown' (attempt it), never 'not_ready'. Pass record_outcome to log a kill or death as evidence for later calls.",
+      "Estimate whether a character is ready for a PoE2 1.0 pinnacle or hall boss: time to kill from sourced boss HP, defence checks against its known damage types, and a ready / borderline / not_ready / unknown verdict. Pass code_or_xml (or pob_code / build_file) to simulate real enemyIsBoss='Pinnacle' DPS in Path of Building when configured (falling back cleanly to heuristic estimates when absent or engine unavailable). Missing boss data yields 'unknown' (attempt it), never 'not_ready'. Pass record_outcome to log a kill or death as evidence for later calls.",
     inputSchema: {
       type: "object",
       properties: {
         boss: { type: "string", description: "Boss name, e.g. 'Arbiter of Divinity', 'Phya', 'Sevira'" },
         character: {
           type: "object",
-          description: "Stats: level, sheet_dps (main skill), life, energy_shield, ehp, evade_chance, deflect_chance, max_hit {physical,fire,cold,lightning,chaos}, resists {fire,cold,lightning,chaos}. A poe.ninja-style stats object with the same keys also works.",
+          description: "Optional when code_or_xml is provided. Stats: level, sheet_dps (main skill), life, energy_shield, ehp, evade_chance, deflect_chance, max_hit {physical,fire,cold,lightning,chaos}, resists {fire,cold,lightning,chaos}. A poe.ninja-style stats object with the same keys also works.",
+        },
+        code_or_xml: {
+          type: "string",
+          description: "Optional PoB2 export code, XML, pobb.in/pob.codes/poe.ninja-pob URL, or local .pob/.xml file path for PoB Pinnacle Boss simulation.",
+        },
+        pob_code: {
+          type: "string",
+          description: "Alias for code_or_xml (PoB2 export code or XML).",
+        },
+        build_file: {
+          type: "string",
+          description: "Alias for code_or_xml (local .pob/.xml file path).",
+        },
+        assume_quest_rewards: {
+          type: "boolean",
+          description: "Default true: unticked PoB campaign quest rewards are treated as done when simulating PoB input.",
         },
         record_outcome: {
           type: "object",
           description: "Optional attempt result to store locally: { killed, seconds, damage_taken }",
         },
       },
-      required: ["boss", "character"],
+      required: ["boss"],
     },
   },
   {
@@ -814,7 +867,7 @@ export const EXILE_MCP_TOOLS = [
         character: {
           type: "object",
           description:
-            "level (default 85), resists {fire,cold,lightning,chaos}, poe_ninja_source (adds +15% elemental resist), attributes/min_attributes {str,dex,int}, spirit {total,used}, defence_profile (evasion|evasion_es|es|armour|any), notables (allocated passive notable names such as 'Subterfuge Mask', which forces Energy Shield helmet candidates), baseline_dps, skill, damage_profile {base_phys,base_cold,base_light,base_fire,extra_cold_pct,extra_ele_pct,inc_generic_pct,inc_cold_pct,cold_pen_mult,inc_as_pct}",
+            "level (default 85), resists {fire,cold,lightning,chaos}, poe_ninja_source (adds +10% elemental resist), attributes/min_attributes {str,dex,int}, spirit {total,used}, defence_profile (evasion|evasion_es|es|armour|any), notables (allocated passive notable names such as 'Subterfuge Mask', which forces Energy Shield helmet candidates), baseline_dps, skill, damage_profile {base_phys,base_cold,base_light,base_fire,extra_cold_pct,extra_ele_pct,inc_generic_pct,inc_cold_pct,cold_pen_mult,inc_as_pct}",
         },
         current_item: {
           description:
@@ -1993,28 +2046,72 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             };
           }
           case "poe2_craft_plan": {
-            const pool = needPool(String(args.base ?? ""));
+            const baseName = String(args.base ?? "");
+            const pool = needPool(baseName);
+            const ilvl = Number(args.ilvl ?? 82);
             const targets = Array.isArray(args.targets) ? args.targets.map(String) : [String(args.targets ?? "")];
+            const serleTriumph = Boolean(args.serle_triumph);
+            const astridCreativityEnabled = Boolean(args.astrid_creativity);
+            const fracturedMods = Array.isArray(args.fractured_mods) ? args.fractured_mods.map(String) : undefined;
+            const plan = computeCraftPlan({
+              pool,
+              ilvl,
+              targets,
+              buy_exalted: resolveBuyExaltedArg(args),
+              sims: typeof args.sims === "number" ? args.sims : undefined,
+              includeEssences: args.include_essences === undefined ? true : Boolean(args.include_essences),
+              includeForgemarks: Boolean(args.include_forgemarks),
+              serleTriumph,
+              astridCreativityEnabled,
+              fracturedMods,
+              quality: typeof args.quality === "number" ? args.quality : undefined,
+              baseName,
+              prices: args.prices && typeof args.prices === "object" ? (args.prices as Record<string, number>) : undefined,
+            });
+            const defaultMaxP = pool.maxPrefixes ?? 3;
+            const defaultMaxS = (pool.maxSuffixes ?? 3) + (serleTriumph ? 1 : 0);
+            const defaultMaxCrafted = astridCreativityEnabled ? 2 : 1;
+            const planForGuard = {
+              ...plan,
+              starting_rarity: plan.starting_rarity ?? (fracturedMods?.length ? "rare" : "normal"),
+              slot_capacity: plan.slot_capacity
+                ? {
+                    ...plan.slot_capacity,
+                    max_suffixes: serleTriumph
+                      ? Math.max(plan.slot_capacity.max_suffixes, defaultMaxS)
+                      : plan.slot_capacity.max_suffixes,
+                    max_crafted_mods: astridCreativityEnabled
+                      ? Math.max(plan.slot_capacity.max_crafted_mods, 2)
+                      : plan.slot_capacity.max_crafted_mods,
+                  }
+                : {
+                    max_prefixes: defaultMaxP,
+                    max_suffixes: defaultMaxS,
+                    max_affixes: defaultMaxP + defaultMaxS,
+                    max_crafted_mods: defaultMaxCrafted,
+                    pre_locked_prefixes: 0,
+                    pre_locked_suffixes: 0,
+                    remaining_open_prefixes: defaultMaxP,
+                    remaining_open_suffixes: defaultMaxS,
+                    available_crafted_mod_slots: defaultMaxCrafted,
+                  },
+            };
+            const guarded = guardPlan(pool, ilvl, planForGuard);
+            if (plan.reachable === false) {
+              guarded.validation = {
+                verdict: "invalid",
+                blocked: plan.unreachable_targets?.length ?? 1,
+                unrecognized: guarded.validation.unrecognized,
+                ...(plan.validation?.reasons ? { reasons: plan.validation.reasons } : {}),
+              } as typeof guarded.validation;
+            } else if (guarded.validation.blocked > 0) {
+              (guarded as { reachable?: boolean }).reachable = false;
+            }
             return {
               jsonrpc: "2.0",
               id,
               result: textResult(
-                guardPlan(
-                  pool,
-                  Number(args.ilvl ?? 82),
-                  computeCraftPlan({
-                    pool,
-                    ilvl: Number(args.ilvl ?? 82),
-                    targets,
-                    buy_exalted: resolveBuyExaltedArg(args),
-                    sims: typeof args.sims === "number" ? args.sims : undefined,
-                    includeEssences: Boolean(args.include_essences),
-                    includeForgemarks: Boolean(args.include_forgemarks),
-                    serleTriumph: Boolean(args.serle_triumph),
-                    astridCreativityEnabled: Boolean(args.astrid_creativity),
-                    prices: args.prices && typeof args.prices === "object" ? (args.prices as Record<string, number>) : undefined,
-                  }),
-                ),
+                guarded,
                 patch,
                 { toolName: name, args, elicitationCaps: clientElicitationCaps },
               ),
@@ -2047,6 +2144,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                     quality: typeof args.quality === "number" ? args.quality : undefined,
                     buy_exalted: resolveBuyExaltedArg(args),
                     ssf: Boolean(args.ssf),
+                    prices: args.prices && typeof args.prices === "object" ? (args.prices as Record<string, number>) : undefined,
                   }),
                 ),
                 patch,
@@ -2061,14 +2159,36 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             };
           case "poe2_pob_audit": {
             const resolved = await resolvePobInput(String(args.code_or_xml ?? args.code_or_url ?? ""));
+            const engineMode = resolveEngine().mode;
+            const audit =
+              engineMode !== "none"
+                ? await auditPobBuildWithEngine(resolved)
+                : auditPobBuild(parsePobBuild(resolved));
+            const calculationMethod =
+              audit.stats.estimation_method === "pob_engine"
+                ? "pob_engine"
+                : audit.stats.estimation_method === "none"
+                  ? "pob_xml_pinnacle_config"
+                  : "heuristic_fallback";
             return {
               jsonrpc: "2.0",
               id,
-              result: textResult(auditPobBuild(parsePobBuild(resolved)), patch, {
-                toolName: name,
-                args,
-                elicitationCaps: clientElicitationCaps,
-              }),
+              result: textResult(
+                {
+                  ...audit,
+                  provenance: {
+                    calculation_method: calculationMethod,
+                    pob_engine_mode: engineMode,
+                    dps_adjustment_method: audit.stats.dps_adjustment_method,
+                  },
+                },
+                patch,
+                {
+                  toolName: name,
+                  args,
+                  elicitationCaps: clientElicitationCaps,
+                },
+              ),
             };
           }
           case "poe2_whatif": {
@@ -2223,19 +2343,88 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           }
           case "poe2_boss_ev":
             return { jsonrpc: "2.0", id, result: textResult(computeBossEv(), patch, { toolName: name }) };
-          case "poe2_boss_readiness":
+          case "poe2_boss_readiness": {
+            const rawBossPob =
+              typeof args.code_or_xml === "string" && args.code_or_xml.trim()
+                ? args.code_or_xml
+                : typeof args.pob_code === "string" && args.pob_code.trim()
+                  ? args.pob_code
+                  : typeof args.build_file === "string" && args.build_file.trim()
+                    ? args.build_file
+                    : typeof args.code_or_url === "string" && args.code_or_url.trim()
+                      ? args.code_or_url
+                      : undefined;
+            const resolvedBossPob = rawBossPob ? await resolvePobInput(rawBossPob) : undefined;
+            const baseCharacter = (args.character ?? {}) as BossCharacter;
+            const assumeQuestRewards = args.assume_quest_rewards !== false;
+            const bossInput: BossReadinessInput = {
+              boss: String(args.boss ?? ""),
+              character: baseCharacter,
+              record_outcome: args.record_outcome as BossReadinessInput["record_outcome"],
+            };
+
+            const buildFallbackCharFromPob = (xml: string): BossCharacter => {
+              const parsed = parsePobBuild(xml, { assumeQuestRewards });
+              return {
+                level: parsed.level,
+                sheet_dps: Math.round(extractBuildDps(parsed.stats).primary_dps),
+                life: Math.round(pickPositiveStat(parsed.stats, "Life")) || undefined,
+                energy_shield: Math.round(pickPositiveStat(parsed.stats, "EnergyShield", "Spec:EnergyShield")) || undefined,
+                ehp: Math.round(pickPositiveStat(parsed.stats, "TotalEHP", "EHP")) || undefined,
+                ...baseCharacter,
+                resists: {
+                  fire: Math.round(pickStat(parsed.stats, "FireResist")),
+                  cold: Math.round(pickStat(parsed.stats, "ColdResist")),
+                  lightning: Math.round(pickStat(parsed.stats, "LightningResist")),
+                  chaos: Math.round(pickStat(parsed.stats, "ChaosResist")),
+                  ...baseCharacter.resists,
+                },
+                max_hit: {
+                  physical: Math.round(pickPositiveStat(parsed.stats, "PhysicalMaximumHitTaken")) || undefined,
+                  fire: Math.round(pickPositiveStat(parsed.stats, "FireMaximumHitTaken")) || undefined,
+                  cold: Math.round(pickPositiveStat(parsed.stats, "ColdMaximumHitTaken")) || undefined,
+                  lightning: Math.round(pickPositiveStat(parsed.stats, "LightningMaximumHitTaken")) || undefined,
+                  chaos: Math.round(pickPositiveStat(parsed.stats, "ChaosMaximumHitTaken")) || undefined,
+                  ...baseCharacter.max_hit,
+                },
+              };
+            };
+
+            const engineMode = resolveEngine().mode;
+            let readinessResult: Record<string, unknown>;
+            if (resolvedBossPob && engineMode !== "none") {
+              readinessResult = await assessBossReadinessWithPob({
+                ...bossInput,
+                code_or_xml: resolvedBossPob,
+                assumeQuestRewards,
+              });
+              if (
+                readinessResult.dps_estimation_method !== "pob_engine" &&
+                !(baseCharacter.sheet_dps && baseCharacter.sheet_dps > 0)
+              ) {
+                const alreadyRecorded = readinessResult.recorded;
+                const fallbackResult = assessBossReadiness({
+                  ...bossInput,
+                  record_outcome: alreadyRecorded ? undefined : bossInput.record_outcome,
+                  character: buildFallbackCharFromPob(resolvedBossPob),
+                });
+                readinessResult = alreadyRecorded ? { ...fallbackResult, recorded: alreadyRecorded } : fallbackResult;
+              }
+            } else if (resolvedBossPob && !(baseCharacter.sheet_dps && baseCharacter.sheet_dps > 0)) {
+              readinessResult = assessBossReadiness({
+                ...bossInput,
+                character: buildFallbackCharFromPob(resolvedBossPob),
+              });
+            } else {
+              readinessResult = assessBossReadiness(bossInput);
+            }
+
             return {
               jsonrpc: "2.0",
               id,
-              result: textResult(
-                assessBossReadiness({
-                  boss: String(args.boss ?? ""),
-                  character: (args.character ?? {}) as BossCharacter,
-                  record_outcome: args.record_outcome as BossReadinessInput["record_outcome"],
-                }),
-                patch,
-              ),
+              result: textResult(readinessResult, patch),
             };
+          }
           case "poe2_farming_strategy":
             return {
               jsonrpc: "2.0",

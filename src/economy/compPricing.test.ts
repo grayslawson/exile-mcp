@@ -454,6 +454,135 @@ describe("live-item comp pricing regressions", () => {
     expect(out.estimatedMinDiv).toBeGreaterThanOrEqual(25);
   });
 
+  it("rejects diluted Level-1 base-drop floods when Level-0 has 2+ high-value comps", async () => {
+    const bodies: any[] = [];
+    let searchIdx = 0;
+    const f = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/exchange/")) {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        const have = body.query?.have?.[0];
+        const want = body.query?.want?.[0];
+        if (have === "chaos" && want === "divine") {
+          return new Response(
+            JSON.stringify({ result: { a: { listing: { offers: [{ exchange: { amount: 30, currency: "chaos" }, item: { amount: 1, currency: "divine" } }] } } } }),
+            { status: 200 },
+          );
+        }
+        if (have === "exalted" && want === "divine") {
+          return new Response(
+            JSON.stringify({ result: { a: { listing: { offers: [{ exchange: { amount: 266, currency: "exalted" }, item: { amount: 1, currency: "divine" } }] } } } }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({ result: { a: { listing: { offers: [{ exchange: { amount: 30 / 266, currency: "chaos" }, item: { amount: 1, currency: "exalted" } }] } } } }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/search/")) {
+        bodies.push(JSON.parse(String(init?.body ?? "{}")));
+        const idx = searchIdx++;
+        if (idx === 0) return new Response(JSON.stringify({ id: "QL0", total: 2, result: ["l0a", "l0b"] }), { status: 200 });
+        return new Response(
+          JSON.stringify({ id: "QL1", total: 80, result: ["l1a", "l1b", "l1c", "l1d", "l1e", "l1f"] }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/fetch/")) {
+        if (url.includes("l0a")) {
+          return new Response(
+            JSON.stringify({
+              result: [
+                { id: "l0a", listing: { price: { amount: 28, currency: "divine" } }, item: { name: "GG A" } },
+                { id: "l0b", listing: { price: { amount: 34, currency: "divine" } }, item: { name: "GG B" } },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            result: [1, 2, 3, 4, 5, 6].map((n) => ({
+              id: `l1${n}`,
+              listing: { price: { amount: 2, currency: "divine" } },
+              item: { name: `Junk ${n}` },
+            })),
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+
+    const out = await priceItemWithComps({ item_text: WOE_KNUCKLE, liveComps: true, trade: trade(f) });
+    expect(out.pricingMethod).toBe("live_comps");
+    expect(out.comps.usedLevel).toBe(0);
+    expect(out.estimatedMinDiv).toBeGreaterThanOrEqual(25);
+  });
+
+  it("guards Level-1 relaxation with same category, min_ilvl >= ilvl - 3, and spread sampling instead of raw floor", async () => {
+    const bodies: any[] = [];
+    const fetchedIds: string[] = [];
+    let searchIdx = 0;
+    const f = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/exchange/")) {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        const have = body.query?.have?.[0];
+        const want = body.query?.want?.[0];
+        if (have === "chaos" && want === "divine") {
+          return new Response(
+            JSON.stringify({ result: { a: { listing: { offers: [{ exchange: { amount: 30, currency: "chaos" }, item: { amount: 1, currency: "divine" } }] } } } }),
+            { status: 200 },
+          );
+        }
+        if (have === "exalted" && want === "divine") {
+          return new Response(
+            JSON.stringify({ result: { a: { listing: { offers: [{ exchange: { amount: 266, currency: "exalted" }, item: { amount: 1, currency: "divine" } }] } } } }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({ result: { a: { listing: { offers: [{ exchange: { amount: 30 / 266, currency: "chaos" }, item: { amount: 1, currency: "exalted" } }] } } } }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/search/")) {
+        bodies.push(JSON.parse(String(init?.body ?? "{}")));
+        const idx = searchIdx++;
+        if (idx === 0) return new Response(JSON.stringify({ id: "QL0", total: 0, result: [] }), { status: 200 });
+        const ids = Array.from({ length: 30 }, (_, k) => `id_${k}`);
+        return new Response(JSON.stringify({ id: "QL1", total: 30, result: ids }), { status: 200 });
+      }
+      if (url.includes("/fetch/")) {
+        const rawIds = url.split("/fetch/")[1]!.split("?")[0]!.split(",");
+        fetchedIds.push(...rawIds);
+        return new Response(
+          JSON.stringify({
+            result: rawIds.map((id) => {
+              const k = Number(id.replace("id_", ""));
+              // Cheapest few are 1-2 div floor, spread across 30 yields 10-28 div
+              const amt = k < 5 ? 2 : 10 + Math.floor(k * 0.6);
+              return { id, listing: { price: { amount: amt, currency: "divine" } }, item: { name: `Comp ${k}` } };
+            }),
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+
+    const out = await priceItemWithComps({ item_text: WOE_KNUCKLE, liveComps: true, trade: trade(f) });
+    expect(out.pricingMethod).toBe("live_comps");
+    expect(out.comps.usedLevel).toBe(1);
+    expect(bodies[1].query.filters.type_filters.filters.category.option).toBe("accessory.ring");
+    expect(bodies[1].query.filters.type_filters.filters.ilvl.min).toBe(79);
+    // Spread sample should reach beyond id_0..id_9 floor
+    expect(fetchedIds.some((id) => Number(id.replace("id_", "")) >= 20)).toBe(true);
+    expect(out.estimatedMinDiv).toBeGreaterThanOrEqual(10);
+  });
+
   it("comps unique items directly via unique_name, corrupted, and min_sockets instead of unconditional heuristic_fallback", async () => {
     const UNIQUE_ITEM = [
       "Item Class: Belts",

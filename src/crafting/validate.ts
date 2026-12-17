@@ -1,8 +1,17 @@
-import { BLOODVIAL_CATALOG_1_0, FORGEMARK_CATALOG_1_0, type BloodvialSpec, type ForgemarkSpec } from "../data/conquerors-1.0.js";
+import {
+  BLOODFORGED_KNOWN_MODS,
+  BLOODVIAL_CATALOG_1_0,
+  FORGEMARK_CATALOG_1_0,
+  RUNEFORGED_INTERACTION_1_0,
+  type BloodvialSpec,
+  type ForgemarkSpec,
+} from "../data/conquerors-1.0.js";
 import { ESSENCE_CATALOG_1_0, normalizeEssenceItemClass, type EssenceSpec } from "../data/essences-1.0.js";
 import { resolveBundledModPool } from "../data/pools.js";
-import type { AffixSide, ItemRarity, ModPoolSpec } from "../types.js";
-import { matchModLineToTier, parsePoe2Item } from "./parser.js";
+import type { AffixSide, ItemRarity, ModPoolSpec, ModTierSpec } from "../types.js";
+import { findHybridModMatches, matchModLineToTier, matchesModTemplate, parsePoe2Item } from "./parser.js";
+import { EXCLUSIVE_MOD_FAMILIES } from "./odds.js";
+import { matchesTargetMod } from "./targetMatch.js";
 
 /** Declarative crafting rule. `appliesTo` holds action keys (e.g. "forgemark:upgrading", "orb:exalt:greater") or "*". */
 export interface CraftingRule {
@@ -24,6 +33,7 @@ export interface ItemMod {
   side: AffixSide | "unknown";
   tier?: number;
   modLevel?: number;
+  groupId?: number;
   fractured?: boolean;
   desecrated?: boolean;
   crafted?: boolean;
@@ -41,6 +51,18 @@ export interface CraftItemState {
   mirrored?: boolean;
   maxPrefixes?: number;
   maxSuffixes?: number;
+  maxCraftedMods?: number;
+  max_crafted_mods?: number;
+  astridCreativity?: boolean;
+  astrid_creativity?: boolean;
+  serleTriumph?: boolean;
+  serle_triumph?: boolean;
+  /** Set after Varric's Reforging Bench has been used once on this item (max 1 Reforge per item). */
+  reforgedOnce?: boolean;
+  /** Number of Forgemarks currently staged on distinct mods before clicking Reforge. */
+  forgemarksApplied?: number;
+  /** Number of Bloodvials currently staged on a distinct suffix before clicking Reforge (max 1). */
+  bloodvialsApplied?: number;
   /** Set after a random removal whose outcome is unknown; slot checks then warn instead of block. */
   uncertain?: boolean;
 }
@@ -48,8 +70,10 @@ export interface CraftItemState {
 export interface CraftStep {
   action: string;
   omens?: string[];
-  /** Mod text the step is meant to add (informational). */
+  /** Mod text the step is meant to add (informational / reachability check). */
   target?: string;
+  /** Optional hit probability from a planner step; <= 0 flags an unreachable step. */
+  hit_prob?: number;
 }
 
 export interface StepRisk {
@@ -94,21 +118,29 @@ export const DEFAULT_CRAFTING_RULES: readonly CraftingRule[] = [
   rule("orb.annul", ["orb:annul"], ["magic", "rare"], "Orb of Annulment removes a random non-fractured modifier."),
   rule("orb.divine", ["orb:divine"], ["magic", "rare"], "Divine Orb rerolls modifier values on a non-corrupted item."),
   rule("orb.fracture", ["orb:fracture"], ["rare"], "Fracturing Orb locks 1 random non-Desecrated modifier on a Rare item with at least 4 fracturable modifiers (Desecrated mods cannot be fractured)."),
-  rule("essence.magic_to_rare", ["essence:magic_to_rare"], ["magic"], "Lesser/Essence/Greater Essences upgrade a Magic item to Rare with a guaranteed modifier (Magic only)."),
-  rule("essence.rare_replace", ["essence:rare_replace"], ["rare"], "Perfect Essences remove a random non-fractured modifier from a Rare item and add a guaranteed modifier."),
-  rule("essence.rare_replace_fractured", ["essence:rare_replace_fractured"], ["rare"], "Corrupted/Fracturing Essences remove a random non-fractured modifier from a Rare item and add a guaranteed Fractured modifier."),
-  rule("desecrate.base", ["desecrate"], ["rare"], "Desecrating (Preserved/Ancient Bone + Well of Souls) adds an unrevealed Desecrated modifier to an open affix slot on a Rare item."),
+  rule("essence.magic_to_rare", ["essence:magic_to_rare"], ["magic"], "Lesser/Normal/Greater Essences upgrade a Magic item to Rare with a guaranteed crafted modifier (Magic only; 1 crafted modifier cap unless Astrid's Creativity is socketed)."),
+  rule("essence.rare_replace", ["essence:rare_replace"], ["rare"], "Perfect/Corrupted Essences remove a random non-fractured modifier from a Rare item and add a guaranteed crafted modifier (Rare only; 1 crafted modifier cap unless Astrid's Creativity is socketed)."),
+  rule("essence.rare_replace_fractured", ["essence:rare_replace_fractured"], ["rare"], "Corrupted/Fracturing Essences remove a random non-fractured modifier from a Rare item and add a guaranteed Fractured crafted modifier (Rare only)."),
+  rule("alloy.rare_replace", ["alloy:rare_replace"], ["rare"], "Verisium Remnant Alloys remove a random non-fractured modifier from a Rare item and add a guaranteed crafted modifier (Rare only; 1 crafted modifier cap unless Astrid's Creativity is socketed)."),
+  rule("liquid.rare_replace", ["liquid:rare_replace"], ["rare"], "Liquid Emotions on Rare Jewels remove a random non-fractured modifier and add a guaranteed Jewel modifier (Rare Jewels only)."),
+  rule("rune.astrid_creativity", ["rune:astrid_creativity"], ["normal", "magic", "rare"], "Astrid's Creativity (Socket-bound, Limited to 1) grants 'Can have 1 additional Crafted Modifier', raising the crafted modifier cap to 2."),
+  rule("rune.astrid_overwrite", ["rune:astrid_overwrite"], ["normal", "magic", "rare"], "Astrid's Creativity is Socket-bound and cannot be overwritten while 2 crafted modifiers exist on the item."),
+  rule("orb.flux", ["orb:flux"], ["magic", "rare"], "Fluxes (Blazing/Chilling/Crackling/Void/Perfect Flux) transform a non-fractured modifier into the target element/tier without duplicating existing modifier types."),
+  rule("orb.lock", ["orb:lock"], ["normal", "magic", "rare"], "Hinekora's Lock previews the outcome of the next currency applied to the item without modifying it."),
+  rule("omen.sanctification", ["omen:sanctification"], ["normal", "magic", "rare"], "Omen of Sanctification (with Divine Orb) irreversibly Sanctifies/Corrupts the item while scaling modifier values; no further modification is possible afterward."),
+  rule("desecrate.base", ["desecrate"], ["rare"], "Desecrating (Preserved/Ancient Bone + Well of Souls) adds an unrevealed Desecrated modifier to an open affix slot on a Rare item (or replaces 1 random modifier on a full 6-mod Rare)."),
   rule("desecrate.ancient", ["desecrate:ancient"], ["rare"], "Ancient Bone Desecration only rolls modifiers of level 40+.", { minModLevel: 40 }),
-  rule("bloodvial.suffix", ["bloodvial"], ["rare"], "Bloodvials replace a suffix on a Rare item with a suffix of modifier level 65+ (max 1 per item).", {
+  rule("bloodvial.suffix", ["bloodvial"], ["rare"], "Bloodvials mark a non-fractured, non-Desecrated suffix on a Rare item (ilvl 65+, max 1 per item) to reforge into an exclusive Bloodforged suffix (minModLevel 65) at Varric's Reforging Bench.", {
     minModLevel: 65,
     side: "suffix",
     source: "exile-mcp conquerors catalog (bloodvial minModLevel 65)",
   }),
-  rule("forgemark.upgrading", ["forgemark:upgrading"], ["normal", "magic", "rare"], "Upgrading Forgemarks (Crimson Copper/Leather/Silver) can only be used on items of item level 35 or lower.", {
+  rule("forgemark.upgrading", ["forgemark:upgrading"], ["magic", "rare"], "Upgrading Forgemarks (Sanguar Resin/Thread/Oil, legacy Crimson Copper/Leather/Silver) upgrade a chosen existing modifier by +1 tier on items of item level 35 or lower (do not upgrade Normal/Magic to Rare, randomize, or fracture).", {
     maxItemLevel: 35,
     source: "exile-mcp conquerors catalog (upgrading <=35)",
   }),
-  rule("forgemark.reforge", ["forgemark:standard", "forgemark:greater", "forgemark:perfect"], ["rare"], "Forgemarks replace unwanted modifiers on a Rare item with locked fractured modifiers."),
+  rule("forgemark.reforge", ["forgemark:standard", "forgemark:greater", "forgemark:perfect"], ["rare"], "Forgemarks mark non-fractured, non-Desecrated modifiers on an unfractured Rare item to reforge into Fractured modifiers at Varric's Reforging Bench (N Forgemarks + up to 1 Bloodvial may be stacked onto distinct mods before the single Reforge)."),
+  rule("conquerors.reforge", ["conquerors:reforge"], ["rare"], "Varric's Reforging Bench executes all staged Forgemarks and Bloodvial marks in a single Reforge (max 1 Reforge per item)."),
   rule("omen.whittling", ["omen:whittling"], ["rare"], "Omen of Whittling makes Chaos Orb remove the lowest-level non-fractured modifier.", { verified: false }),
   ...FLOORS.flatMap(([orb, g, p]) => [
     rule(`orb.${orb}.greater`, [`orb:${orb}:greater`], ["normal", "magic", "rare"], `Greater ${orb} only rolls modifiers of level ${g}+.`, { minModLevel: g }),
@@ -123,15 +155,23 @@ const ORB_PATTERNS: Array<[RegExp, string]> = [
   [/regal/i, "regal"],
   [/alchemy/i, "alchemy"],
   [/exalt/i, "exalt"],
-  [/chaos/i, "chaos"],
+  [/\b(?:(?:greater|perfect)\s+)?chaos\s+orb\b|\bchaos\s+(?:spam|roll)\b/i, "chaos"],
   [/annul/i, "annul"],
   [/divine/i, "divine"],
 ];
 
 const OMEN_RE = /omen of ([a-z' ]+?)(?=\s*(?:\+|,|;|&|\band\b|\bfor\b|\bon\b|\(|$))/gi;
 
+function stripQuotedTargets(text: string): string {
+  return text
+    .replace(/\bfor\s+(?:"[^"]*"|'[^']*')(?:\s*\([^)]*\))?/gi, " ")
+    .replace(/"[^"]*"/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function extractOmens(text: string): string[] {
-  return [...text.matchAll(OMEN_RE)].map((m) => `Omen of ${m[1]!.trim().replace(/\b\w/g, (c) => c.toUpperCase())}`);
+  return [...stripQuotedTargets(text).matchAll(OMEN_RE)].map((m) => `Omen of ${m[1]!.trim().replace(/\b\w/g, (c) => c.toUpperCase())}`);
 }
 
 type OmenKind =
@@ -145,8 +185,11 @@ type OmenKind =
   | "light"
   | "abyssal_echoes"
   | "necromancy"
+  | "putrefaction"
+  | "sanctification"
   | "homogenising"
   | "homogenising_regal"
+  | "chaotic_removed"
   | "other";
 
 interface Omen {
@@ -163,6 +206,11 @@ function classifyOmen(name: string): Omen | null {
   if (/homogeni[sz]ing/.test(n)) {
     return { name, side, kind: /coronation/.test(n) ? "homogenising_regal" : "homogenising" };
   }
+  if (/chaotic\s+(?:rarity|quantity|monsters|effectiveness)/.test(n)) {
+    return { name, side, kind: "chaotic_removed" };
+  }
+  if (/putrefaction/.test(n)) return { name, side, kind: "putrefaction" };
+  if (/sanctification/.test(n)) return { name, side, kind: "sanctification" };
   if (/exaltation/.test(n)) return { name, side, kind: "exalt" };
   if (/annulment/.test(n)) return { name, side, kind: "annul" };
   if (/erasure/.test(n)) return { name, side, kind: "erasure" };
@@ -180,15 +228,144 @@ const OMEN_APPLIES: Record<OmenKind, string[]> = {
   greater_exaltation: ["orb:exalt"],
   annul: ["orb:annul"],
   erasure: ["orb:chaos"],
-  crystallisation: ["essence:rare_replace", "essence:rare_replace_fractured"],
+  crystallisation: ["essence:rare_replace", "essence:rare_replace_fractured", "alloy:rare_replace"],
   whittling: ["orb:chaos"],
   light: ["orb:annul"],
   abyssal_echoes: ["desecrate"],
   necromancy: ["desecrate"],
-  homogenising: ["orb:exalt", "orb:regal"],
-  homogenising_regal: ["orb:regal"],
+  putrefaction: ["desecrate"],
+  sanctification: ["orb:divine", "omen:sanctification"],
+  homogenising: [],
+  homogenising_regal: [],
+  chaotic_removed: [],
   other: [],
 };
+
+interface AlloySpec {
+  name: string;
+  aliases: readonly string[];
+  side: AffixSide | "unknown";
+  modText?: string;
+  templateText?: string;
+  ranges?: Array<{ text: string; min: number; max: number }>;
+}
+
+const ALLOY_CATALOG_LOCAL: readonly AlloySpec[] = [
+  { name: "Adaptive Alloy", aliases: ["adaptive alloy"], side: "unknown" },
+  { name: "Celestial Alloy", aliases: ["celestial alloy"], side: "unknown" },
+  { name: "Cyclonic Alloy", aliases: ["cyclonic alloy"], side: "unknown" },
+  { name: "Expansive Alloy", aliases: ["expansive alloy"], side: "unknown" },
+  { name: "Mystic Alloy", aliases: ["mystic alloy"], side: "unknown" },
+  { name: "Prismatic Alloy", aliases: ["prismatic alloy"], side: "unknown" },
+  { name: "Protective Alloy", aliases: ["protective alloy"], side: "unknown" },
+  { name: "Runic Alloy", aliases: ["runic alloy"], side: "unknown" },
+  { name: "Sovereign Alloy", aliases: ["sovereign alloy"], side: "unknown" },
+  { name: "Swift Alloy", aliases: ["swift alloy"], side: "unknown" },
+  { name: "The Runebinder's Alloy", aliases: ["the runebinder's alloy", "runebinder's alloy", "the runebinders alloy", "runebinders alloy"], side: "unknown" },
+  { name: "The Runefather's Alloy", aliases: ["the runefather's alloy", "runefather's alloy", "the runefathers alloy", "runefathers alloy"], side: "unknown" },
+  {
+    name: "Transcendent Alloy",
+    aliases: ["transcendent alloy"],
+    side: "suffix",
+    modText: "39-47% increased Cast Speed / Gain 11-16% of Elemental Damage as Extra Cold Damage",
+    templateText: "#% increased Cast Speed / Gain #% of Elemental Damage as Extra Cold Damage",
+    ranges: [
+      { text: "#% increased Cast Speed", min: 39, max: 47 },
+      { text: "Gain #% of Elemental Damage as Extra Cold Damage", min: 11, max: 16 },
+    ],
+  },
+];
+
+interface LiquidEmotionSpec {
+  name: string;
+  family: string;
+  isAncient: boolean;
+}
+
+const JEWEL_BASE_RE = /^(?:time-lost\s+)?(?:sapphire|emerald|ruby|diamond)$/i;
+
+function isJewelItem(itemClass?: string, baseType?: string): boolean {
+  const cls = (itemClass ?? "").trim();
+  const base = (baseType ?? "").trim();
+  if (/\bjewels?\b/i.test(cls) || /\bjewel\b/i.test(base)) return true;
+  if (JEWEL_BASE_RE.test(cls) || JEWEL_BASE_RE.test(base)) return true;
+  return false;
+}
+
+function effectiveMaxCraftedMods(item: CraftItemState): number {
+  const explicit = item.maxCraftedMods ?? item.max_crafted_mods;
+  const hasAstrid = Boolean(item.astridCreativity || item.astrid_creativity);
+  return Math.max(1, explicit ?? (hasAstrid ? 2 : 1));
+}
+
+function hasAstridSocketed(item: CraftItemState): boolean {
+  return Boolean(item.astridCreativity || item.astrid_creativity || (item.maxCraftedMods ?? item.max_crafted_mods ?? 1) >= 2);
+}
+
+function findAlloy(text: string): AlloySpec | null {
+  const t = text.toLowerCase().replace(/[\u2018\u2019`]/g, "'");
+  const candidates: Array<{ alloy: AlloySpec; alias: string }> = [];
+  for (const alloy of ALLOY_CATALOG_LOCAL) {
+    for (const alias of alloy.aliases) {
+      if (t.includes(alias)) candidates.push({ alloy, alias });
+    }
+  }
+  candidates.sort((a, b) => b.alias.length - a.alias.length);
+  return candidates[0]?.alloy ?? null;
+}
+
+const LIQUID_EMOTION_RE =
+  /\b((?:ancient\s+)?(?:diluted\s+|concentrated\s+|potent\s+)?liquid\s+(?:emotion|disgust|paranoia|envy|fear|despair|guilt|greed|ire|suffering|isolation|melancholy|ferocity|contempt))\b/i;
+
+function findLiquidEmotion(text: string): LiquidEmotionSpec | null {
+  const m = text.match(LIQUID_EMOTION_RE);
+  if (!m) return null;
+  const rawName = m[1]!.replace(/\s+/g, " ").trim();
+  const formatted = rawName.replace(/\b\w/g, (c) => c.toUpperCase());
+  const familyM = rawName.match(/\bliquid\s+([a-z]+)$/i);
+  const family = (familyM?.[1] ?? "emotion").toLowerCase();
+  return {
+    name: formatted,
+    family,
+    isAncient: /\bancient\b/i.test(rawName),
+  };
+}
+
+function resolveLiquidEmotionSide(spec: LiquidEmotionSpec, itemClass?: string, baseType?: string): ItemMod["side"] {
+  const jewelHint = `${itemClass ?? ""} ${baseType ?? ""}`.toLowerCase();
+  const jewelKind = /\bruby\b/.test(jewelHint)
+    ? "ruby"
+    : /\bsapphire\b/.test(jewelHint)
+      ? "sapphire"
+      : /\bemerald\b/.test(jewelHint)
+        ? "emerald"
+        : /\bdiamond\b/.test(jewelHint)
+          ? "diamond"
+          : undefined;
+  switch (spec.family) {
+    case "ire":
+    case "guilt":
+    case "greed":
+      return "prefix";
+    case "disgust":
+    case "fear":
+      return "suffix";
+    case "isolation":
+      return spec.isAncient ? "prefix" : "suffix";
+    case "melancholy":
+      return spec.isAncient ? "prefix" : "suffix";
+    case "paranoia":
+      return jewelKind === "ruby" ? "prefix" : jewelKind === "sapphire" || jewelKind === "emerald" ? "suffix" : "unknown";
+    case "envy":
+      return jewelKind === "sapphire" ? "prefix" : jewelKind === "ruby" || jewelKind === "emerald" ? "suffix" : "unknown";
+    case "despair":
+      return jewelKind === "emerald" ? "prefix" : jewelKind === "ruby" || jewelKind === "sapphire" ? "suffix" : "unknown";
+    case "suffering":
+      return jewelKind === "ruby" || jewelKind === "sapphire" ? "prefix" : jewelKind === "emerald" ? "suffix" : "unknown";
+    default:
+      return "unknown";
+  }
+}
 
 function findEssence(text: string): EssenceSpec | null {
   const t = text.toLowerCase();
@@ -211,45 +388,229 @@ function findBloodvial(text: string): BloodvialSpec | null {
 
 function caps(item: CraftItemState): { p: number; s: number } {
   const rar = String(item.rarity ?? "").toLowerCase();
+  const serleBonus = item.serleTriumph || item.serle_triumph ? 1 : 0;
   if (rar === "magic") return { p: 1, s: 1 };
   if (rar === "normal") return { p: 0, s: 0 };
-  return { p: item.maxPrefixes ?? 3, s: item.maxSuffixes ?? 3 };
+  const defaultCap = isJewelItem(item.itemClass, item.baseType) ? 2 : 3;
+  return {
+    p: Math.max(0, item.maxPrefixes ?? defaultCap),
+    s: Math.max(0, (item.maxSuffixes ?? defaultCap) + serleBonus),
+  };
+}
+
+/** Collapses 2-line hybrid modifiers sharing a single Ctrl+Alt+C groupId into one affix slot. */
+function uniqueSlotMods(mods: readonly ItemMod[]): ItemMod[] {
+  const seen = new Set<number>();
+  const out: ItemMod[] = [];
+  for (const m of mods) {
+    if (m.groupId != null) {
+      if (seen.has(m.groupId)) continue;
+      seen.add(m.groupId);
+    }
+    out.push(m);
+  }
+  return out;
 }
 
 /** Free slots as [pessimistic, optimistic] (unknown-side mods may occupy either side). */
 function freeSlots(item: CraftItemState, side: AffixSide): [number, number] {
   const c = caps(item);
-  const used = item.mods.filter((m) => m.side === side).length;
-  const unk = item.mods.filter((m) => m.side === "unknown").length;
+  const slotMods = uniqueSlotMods(item.mods);
+  const used = slotMods.filter((m) => m.side === side).length;
+  const unk = slotMods.filter((m) => m.side === "unknown").length;
   const cap = side === "prefix" ? c.p : c.s;
   return [cap - used - unk, cap - used];
 }
 
 const pct = (n: number) => `${Math.round(n * 1000) / 10}%`;
 
+/**
+ * Infers affix side for known PoE2 1.0 mods that may be missing from the bundled pool
+ * (where `matchModLineToTier` returns undefined and the line would otherwise stay `"unknown"`).
+ */
+export function inferKnownModSide(line: string, itemClass?: string, baseType?: string): AffixSide | undefined {
+  const l = line.toLowerCase();
+  const resolvedClass = itemClass?.trim() || (baseType?.trim() ? resolveBundledModPool(baseType)?.itemClass ?? "" : "");
+  const canonical = resolvedClass ? normalizeEssenceItemClass(resolvedClass) : "";
+  if (canonical) {
+    for (const ess of ESSENCE_CATALOG_1_0) {
+      for (const r of ess.rules) {
+        if (r.side === "both" || !r.allowedClasses.includes(canonical)) continue;
+        const templates = new Set<string>([r.templateText, ...r.ranges.map((rng) => rng.text)]);
+        for (const tmpl of templates) {
+          if (tmpl && matchesModTemplate(line, tmpl)) return r.side;
+        }
+      }
+    }
+  } else {
+    const matchedSides = new Set<AffixSide>();
+    for (const ess of ESSENCE_CATALOG_1_0) {
+      for (const r of ess.rules) {
+        if (r.side === "both") continue;
+        const templates = new Set<string>([r.templateText, ...r.ranges.map((rng) => rng.text)]);
+        for (const tmpl of templates) {
+          if (tmpl && matchesModTemplate(line, tmpl)) matchedSides.add(r.side);
+        }
+      }
+    }
+    if (matchedSides.size === 1) return [...matchedSides][0]!;
+  }
+  const isRing = /\brings?\b/i.test(itemClass ?? "") || /\bring\b/i.test(baseType ?? "");
+  if (isRing && /\bmana\s+cost\s+efficiency\s+of\s+spells\b/i.test(l)) return "prefix";
+  if (
+    /\bcritical\s+(?:spell\s+)?damage\s+bonus\b/i.test(l) ||
+    /\bimmune\s+to\s+(?:chill|freeze|ignite|shock|bleeding|poison|cursed|corrupted\s+blood|maim|hinder|stun)\b/i.test(l) ||
+    /\bevasion\s+rating\s+also\s+grants\s+elemental\s+damage\s+reduction\b/i.test(l) ||
+    /\barmour\s+also\s+applies\s+to\s+elemental\s+damage\b/i.test(l) ||
+    /\b(?:mana\s+)?cost\s+efficiency\b/i.test(l) ||
+    /\bgain\s+(?:#|\d+(?:\.\d+)?(?:\s+to\s+\d+(?:\.\d+)?)?)\s+(?:life|mana)\s+per\s+enemy\s+killed\b/i.test(l)
+  ) {
+    return "suffix";
+  }
+  return undefined;
+}
+
 /** Builds a state from a Ctrl+C / Ctrl+Alt+C paste, using the bundled pool to infer affix sides when the paste has none. */
 export function itemStateFromText(text: string, opts: { pool?: ModPoolSpec | null; keep?: string[] } = {}): CraftItemState {
   const p = parsePoe2Item(text);
-  const pool = opts.pool ?? resolveBundledModPool(p.baseType || p.itemClass || "");
+  const pool =
+    opts.pool ??
+    ((p.baseType ? resolveBundledModPool(p.baseType) : null) ?? (p.itemClass ? resolveBundledModPool(p.itemClass) : null));
+  let prefixCapDelta = 0;
+  let suffixCapDelta = 0;
+  let sawSuffixCapMod = false;
+  let astridCreativity = false;
+  let extraCraftedMods = 0;
+  for (const line of [...p.implicits, ...(p.runes ?? []), ...p.explicits, ...p.desecrated]) {
+    const sufM = line.match(/^\s*([+-]\d+)\s+Suffix\s+Modifiers?\s+allowed/i);
+    if (sufM) {
+      suffixCapDelta += Number(sufM[1]);
+      sawSuffixCapMod = true;
+    }
+    const preM = line.match(/^\s*([+-]\d+)\s+Prefix\s+Modifiers?\s+allowed/i);
+    if (preM) prefixCapDelta += Number(preM[1]);
+    const craftM = line.match(/Can\s+have\s+(\d+)\s+additional\s+Crafted\s+Modifier/i);
+    if (craftM) {
+      astridCreativity = true;
+      extraCraftedMods = Math.max(extraCraftedMods, Number(craftM[1]) || 1);
+    } else if (/\bastrid'?s\s+creativity\b/i.test(line)) {
+      astridCreativity = true;
+      extraCraftedMods = Math.max(extraCraftedMods, 1);
+    }
+  }
+  if (!sawSuffixCapMod && p.implicits.length === 0 && /\bdistorted\s+amulet\b/i.test(p.baseType)) {
+    suffixCapDelta -= 1;
+  }
   const fractured = new Set((p.fracturedMods ?? []).map((m) => m.toLowerCase()));
   const des = new Set(p.desecrated.map((m) => m.toLowerCase()));
   const crafted = new Set((p.craftedMods ?? []).map((m) => m.toLowerCase()));
   const keepers = (opts.keep ?? []).map((k) => k.toLowerCase());
-  const mods: ItemMod[] = [...p.explicits, ...p.desecrated].map((line) => {
-    const hint = p.affixHints?.[line];
-    const tier = pool ? matchModLineToTier(line, pool.tiers) : undefined;
+
+  interface RawStateEntry {
+    index: number;
+    line: string;
+    hint?: { side: AffixSide; tier?: number };
+    groupId?: number;
+    isFractured: boolean;
+    isDesecrated: boolean;
+    isCrafted: boolean;
+  }
+
+  const rawEntries: RawStateEntry[] = [];
+  let idx = 0;
+  for (const line of p.explicits) {
     const l = line.toLowerCase();
-    return {
-      text: line,
-      side: hint?.side ?? tier?.side ?? "unknown",
-      tier: hint?.tier ?? tier?.tier,
-      modLevel: tier?.ilvl,
-      fractured: fractured.has(l) || undefined,
-      desecrated: des.has(l) || undefined,
-      crafted: crafted.has(l) || undefined,
-      keep: keepers.some((k) => l.includes(k)) || undefined,
-    };
-  });
+    rawEntries.push({
+      index: idx++,
+      line,
+      hint: p.affixHints?.[line],
+      groupId: p.affixGroupIds?.[line],
+      isFractured: fractured.has(l),
+      isDesecrated: false,
+      isCrafted: crafted.has(l),
+    });
+  }
+  for (const line of p.desecrated) {
+    const l = line.toLowerCase();
+    rawEntries.push({
+      index: idx++,
+      line,
+      hint: p.affixHints?.[line],
+      groupId: p.affixGroupIds?.[line],
+      isFractured: fractured.has(l),
+      isDesecrated: true,
+      isCrafted: crafted.has(l),
+    });
+  }
+
+  const consumed = new Set<number>();
+  const orderedMods: Array<{ order: number; mod: ItemMod }> = [];
+
+  if (pool) {
+    const buckets = new Map<string, RawStateEntry[]>();
+    for (const entry of rawEntries) {
+      if (entry.groupId != null) continue;
+      const key = `${entry.isFractured}:${entry.isDesecrated}:${entry.isCrafted}`;
+      const list = buckets.get(key) ?? [];
+      list.push(entry);
+      buckets.set(key, list);
+    }
+    for (const bucket of buckets.values()) {
+      if (bucket.length < 2) continue;
+      const hybridMatches = findHybridModMatches(
+        bucket.map((e) => ({ line: e.line, sideHint: e.hint?.side, tierHint: e.hint?.tier })),
+        pool.tiers,
+      );
+      for (const match of hybridMatches) {
+        const matchedEntries = match.indices.map((i) => bucket[i]!).sort((a, b) => a.index - b.index);
+        for (const e of matchedEntries) consumed.add(e.index);
+        const lines = matchedEntries.map((e) => e.line);
+        const hint = matchedEntries.find((e) => e.hint)?.hint;
+        orderedMods.push({
+          order: matchedEntries[0]!.index,
+          mod: {
+            text: lines.join(" / "),
+            side: hint?.side ?? match.tier.side,
+            tier: hint?.tier ?? match.tier.tier,
+            modLevel: match.tier.ilvl,
+            fractured: matchedEntries[0]!.isFractured || undefined,
+            desecrated: matchedEntries[0]!.isDesecrated || undefined,
+            crafted: matchedEntries[0]!.isCrafted || undefined,
+            keep: keepers.some((k) => lines.some((ln) => ln.toLowerCase().includes(k))) || undefined,
+          },
+        });
+      }
+    }
+  }
+
+  for (const entry of rawEntries) {
+    if (consumed.has(entry.index)) continue;
+    const tier = pool ? matchModLineToTier(entry.line, pool.tiers) : undefined;
+    const l = entry.line.toLowerCase();
+    orderedMods.push({
+      order: entry.index,
+      mod: {
+        text: entry.line,
+        side:
+          entry.hint?.side ??
+          tier?.side ??
+          inferKnownModSide(entry.line, p.itemClass ?? pool?.itemClass, p.baseType) ??
+          "unknown",
+        tier: entry.hint?.tier ?? tier?.tier,
+        modLevel: tier?.ilvl,
+        ...(entry.groupId != null ? { groupId: entry.groupId } : {}),
+        fractured: entry.isFractured || undefined,
+        desecrated: entry.isDesecrated || undefined,
+        crafted: entry.isCrafted || undefined,
+        keep: keepers.some((k) => l.includes(k)) || undefined,
+      },
+    });
+  }
+
+  orderedMods.sort((a, b) => a.order - b.order);
+  const mods: ItemMod[] = orderedMods.map((entry) => entry.mod);
+
+  const defaultAffixCap = isJewelItem(p.itemClass ?? pool?.itemClass, p.baseType) ? 2 : 3;
   return {
     itemClass: p.itemClass ?? pool?.itemClass ?? "",
     baseType: p.baseType,
@@ -258,39 +619,157 @@ export function itemStateFromText(text: string, opts: { pool?: ModPoolSpec | nul
     mods,
     corrupted: p.corrupted || p.sanctified || undefined,
     mirrored: p.mirrored || undefined,
-    maxPrefixes: pool?.maxPrefixes,
-    maxSuffixes: pool?.maxSuffixes,
+    ...(astridCreativity ? { astridCreativity: true, maxCraftedMods: 1 + extraCraftedMods } : {}),
+    maxPrefixes: Math.max(0, (pool?.maxPrefixes ?? defaultAffixCap) + prefixCapDelta),
+    maxSuffixes: Math.max(0, (pool?.maxSuffixes ?? defaultAffixCap) + suffixCapDelta),
   };
 }
 
 /** Parses a free-text action ("Perfect Essence of Haste + Omen of Dextral Crystallisation") into a step with its action key. */
-export function actionKeys(step: CraftStep): { keys: string[]; essence?: EssenceSpec; forgemark?: ForgemarkSpec; bloodvial?: BloodvialSpec } {
-  const text = step.action;
+export function actionKeys(step: CraftStep): {
+  keys: string[];
+  essence?: EssenceSpec;
+  alloy?: AlloySpec;
+  liquidEmotion?: LiquidEmotionSpec;
+  fluxName?: string;
+  forgemark?: ForgemarkSpec;
+  bloodvial?: BloodvialSpec;
+  forgemarkCount?: number;
+  bloodvialCount?: number;
+  hasReforge?: boolean;
+} {
+  const text = stripQuotedTargets(step.action);
   const essence = findEssence(text);
   if (essence) return { keys: [`essence:${essence.mechanism}`], essence };
-  const forgemark = findForgemark(text);
-  if (forgemark) return { keys: [`forgemark:${forgemark.tier}`], forgemark };
-  const bloodvial = findBloodvial(text);
-  if (bloodvial || /\bbloodvial\b/i.test(text)) return { keys: ["bloodvial"], ...(bloodvial ? { bloodvial } : {}) };
+
+  const alloy = findAlloy(text);
+  if (alloy) return { keys: ["alloy:rare_replace"], alloy };
+
+  const liquidEmotion = findLiquidEmotion(text);
+  if (liquidEmotion) return { keys: ["liquid:rare_replace"], liquidEmotion };
+
   const base = text.replace(OMEN_RE, "");
-  const genericFm = base.match(/\b(upgrading|standard|greater|perfect)?\s*forgemark\b/i);
-  if (genericFm) {
-    const tier = (genericFm[1] ?? "standard").toLowerCase();
-    return { keys: [`forgemark:${tier}`] };
+  const segments = base
+    .split(/\s*(?:\+|,|;|&|\band\b)\s*/i)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  let forgemark: ForgemarkSpec | undefined;
+  let forgemarkTier: string | undefined;
+  let forgemarkCount = 0;
+  let bloodvial: BloodvialSpec | undefined;
+  let bloodvialCount = 0;
+
+  for (const seg of segments) {
+    const multM = seg.match(/^(\d+)\s*[x×]\s+/i);
+    const mult = multM ? Math.max(1, Number(multM[1])) : 1;
+    const fm = findForgemark(seg);
+    const genericFm = fm ? null : seg.match(/\b(upgrading|standard|greater|perfect)?\s*forgemark\b/i);
+    const bv = findBloodvial(seg);
+    const genericBv = !bv && /\bbloodvial\b/i.test(seg);
+
+    if (fm || genericFm) {
+      if (fm && !forgemark) forgemark = fm;
+      if (!forgemarkTier) forgemarkTier = fm ? fm.tier : (genericFm![1] ?? "standard").toLowerCase();
+      forgemarkCount += mult;
+    }
+    if (bv || genericBv) {
+      if (bv && !bloodvial) bloodvial = bv;
+      bloodvialCount += mult;
+    }
+  }
+
+  const hasReforge = /\breforg(?:e|ing)\b/i.test(base);
+  const conquerorKeys: string[] = [];
+  if (forgemarkTier) conquerorKeys.push(`forgemark:${forgemarkTier}`);
+  if (bloodvialCount > 0) conquerorKeys.push("bloodvial");
+  if (hasReforge && conquerorKeys.length === 0) conquerorKeys.push("conquerors:reforge");
+
+  if (conquerorKeys.length > 0) {
+    return {
+      keys: conquerorKeys,
+      ...(forgemark ? { forgemark } : {}),
+      ...(bloodvial ? { bloodvial } : {}),
+      forgemarkCount,
+      bloodvialCount,
+      hasReforge,
+    };
+  }
+
+  if (
+    /\b(?:overwrite|replace|remove|unsocket|swap(?:\s+out)?|over)\b.*\bastrid'?s?\s+creativity\b|\bastrid'?s?\s+creativity\b.*\b(?:overwrit|replac|remov|swap)|\b(?:overwrite|replace)\s+(?:socketed\s+)?(?:rune|soul\s+core)\b/i.test(
+      base,
+    )
+  ) {
+    return { keys: ["rune:astrid_overwrite"] };
+  }
+  if (/\bastrid'?s?\s+creativity\b/i.test(base)) {
+    return { keys: ["rune:astrid_creativity"] };
+  }
+
+  const fluxM = base.match(/\b((?:blazing|chilling|crackling|void|perfect)\s+flux)\b/i);
+  if (fluxM) {
+    const fluxName = fluxM[1]!.replace(/\b\w/g, (c) => c.toUpperCase());
+    return { keys: ["orb:flux"], fluxName };
+  }
+
+  if (/\bhinekora'?s?\s+lock\b/i.test(base)) {
+    return { keys: ["orb:lock"] };
+  }
+
+  if (/\b(?:desecrat(?:e|es|ing|ion)|(?:preserved|ancient|echoing)\s+(?:jawbone|rib|collarbone|cranium|bone))\b/i.test(base)) {
+    return { keys: /\bancient\b/i.test(base) ? ["desecrate", "desecrate:ancient"] : ["desecrate"] };
   }
   for (const [re, orb] of ORB_PATTERNS) {
     if (!re.test(base)) continue;
     const tier = /perfect/i.test(base) ? "perfect" : /greater/i.test(base) ? "greater" : "";
     return { keys: tier ? [`orb:${orb}`, `orb:${orb}:${tier}`] : [`orb:${orb}`] };
   }
-  if (/\b(?:desecrat\w*|(?:preserved|ancient)\s+(?:jawbone|rib|collarbone|cranium|bone))\b/i.test(base)) {
+  if (/\bdesecrat\w*\b/i.test(base)) {
     return { keys: /\bancient\b/i.test(base) ? ["desecrate", "desecrate:ancient"] : ["desecrate"] };
+  }
+
+  const extractedOmens = extractOmens(text).map((n) => classifyOmen(n));
+  if (extractedOmens.some((o) => o?.kind === "putrefaction")) {
+    return { keys: ["desecrate"] };
+  }
+  if (extractedOmens.some((o) => o?.kind === "sanctification") || /\bsanctif(?:ication|y)\b/i.test(base)) {
+    return { keys: ["omen:sanctification"] };
   }
   return { keys: [] };
 }
 
 function candidates(item: CraftItemState, side?: AffixSide): ItemMod[] {
-  return item.mods.filter((m) => !m.fractured && (!side || m.side === side || m.side === "unknown"));
+  return uniqueSlotMods(item.mods).filter((m) => !m.fractured && (!side || m.side === side || m.side === "unknown"));
+}
+
+function extractStepTargets(step: CraftStep): string[] {
+  const raw =
+    step.target?.trim() ||
+    step.action.match(/\bfor\s+"([^"]+)"/i)?.[1]?.trim() ||
+    step.action.match(/\bfor\s+'([^']+)'/i)?.[1]?.trim() ||
+    "";
+  if (!raw || raw === "(random mod)") return [];
+  return raw
+    .split(/\s+\+\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function syntheticTierFromLine(line: string, side: AffixSide): ModTierSpec {
+  const nums = [...line.matchAll(/[+-]?\d+(?:\.\d+)?/g)].map((m) => Math.abs(Number(m[0])));
+  const tmpl = line.replace(/\+#|[+-]?\d+(?:\.\d+)?/g, (m) => (m.startsWith("+") ? "+#" : "#"));
+  return {
+    id: `fractured:${line}`,
+    group: `fractured:${line.toLowerCase()}`,
+    name: line,
+    text: tmpl,
+    side,
+    ilvl: 1,
+    weight: 1,
+    tier: 1,
+    ranges: nums.length ? [{ text: tmpl, min: Math.min(...nums), max: Math.max(...nums) }] : undefined,
+  };
 }
 
 /**
@@ -319,7 +798,12 @@ export function validateCraftStep(
     for (let idx = 0; idx < compoundParts.length; idx++) {
       const sub = validateCraftStep(
         cur,
-        { action: compoundParts[idx]!, ...(idx === 0 && step.omens ? { omens: step.omens } : {}), target: step.target },
+        {
+          action: compoundParts[idx]!,
+          ...(idx === 0 && step.omens ? { omens: step.omens } : {}),
+          target: step.target,
+          ...(idx === compoundParts.length - 1 && step.hit_prob !== undefined ? { hit_prob: step.hit_prob } : {}),
+        },
         rules,
         opts,
       );
@@ -351,16 +835,42 @@ export function validateCraftStep(
     };
   }
 
+  const resolvedMods: ItemMod[] = item.mods.map((m) =>
+    m.side === "unknown"
+      ? { ...m, side: inferKnownModSide(m.text, item.itemClass, item.baseType) ?? "unknown" }
+      : m,
+  );
+  const resolvedItem: CraftItemState =
+    resolvedMods.some((m, i) => m !== item.mods[i]) ? { ...item, mods: resolvedMods } : item;
+
   const omenNames = [...new Set([...(step.omens ?? []), ...extractOmens(step.action)])];
   const out: StepValidation = { status: "ok", action: step.action, omens: omenNames, reasons: [], risks: [], rules_applied: [], deterministic: true };
-  const { keys, essence, forgemark, bloodvial } = actionKeys(step);
+  const omens = omenNames.map((n) => classifyOmen(n));
+  const { keys, essence, alloy, liquidEmotion, fluxName, forgemark, bloodvial, forgemarkCount = 0, bloodvialCount = 0, hasReforge = false } =
+    actionKeys(step);
   const isBlocked = () => (out.status as string) === "blocked";
   const block = (reason: string) => {
     out.status = "blocked";
     out.reasons.push(reason);
   };
   const warn = (text: string, severity: StepRisk["severity"] = "warn") => out.risks.push({ severity, text });
-  const next: CraftItemState = { ...item, mods: item.mods.map((m) => ({ ...m })) };
+  const next: CraftItemState = { ...resolvedItem, mods: resolvedItem.mods.map((m) => ({ ...m })) };
+
+  const removedOmens = omens.filter(
+    (o): o is Omen => Boolean(o && (o.kind === "homogenising" || o.kind === "homogenising_regal" || o.kind === "chaotic_removed")),
+  );
+  if (removedOmens.length > 0) {
+    for (const ro of removedOmens) {
+      out.rules_applied.push({
+        id: ro.kind === "chaotic_removed" ? "omen.removed_ritual" : "omen.removed_homogenising",
+        effect: `${ro.name} was removed / is no longer obtainable in PoE 2 1.0.0.`,
+        verified: true,
+        source: "exile-mcp built-in (PoE2 1.0.0 mechanics notes)",
+      });
+      block(`${ro.name} was removed / is no longer obtainable in PoE 2 1.0.0 and cannot be used.`);
+    }
+    return { result: out, next: item };
+  }
 
   if (!keys.length) {
     out.status = "unrecognized";
@@ -374,7 +884,6 @@ export function validateCraftStep(
   if (forgemark?.maxIlvl != null && !covered(forgemark.maxIlvl)) {
     dynamic.push({ id: `forgemark.${forgemark.slug}.ilvl`, appliesTo: ["*"], rarity: ["normal", "magic", "rare"], maxItemLevel: forgemark.maxIlvl, effect: `${forgemark.name} can only be used on items of item level ${forgemark.maxIlvl} or lower.`, source: "exile-mcp conquerors catalog", verified: true });
   }
-  const omens = omenNames.map((n) => classifyOmen(n));
   for (const o of omens) if (o?.kind === "whittling") keys.push("omen:whittling");
   const applicable = [...rules, ...dynamic].filter((r) => r.appliesTo.includes("*") || r.appliesTo.some((k) => keys.includes(k)));
   if (!applicable.length) {
@@ -387,7 +896,9 @@ export function validateCraftStep(
   for (const r of applicable) {
     out.rules_applied.push({ id: r.id, effect: r.effect, verified: r.verified, source: r.source });
     const tag = `${r.effect} [${r.id}]`;
-    if (!opts.stateless && r.rarity.length && !r.rarity.includes(normRarity)) block(`${tag} Item is ${item.rarity}, needs ${r.rarity.join("/")}.`);
+    if (!opts.stateless && r.rarity.length && !r.rarity.includes(normRarity)) {
+      block(`${tag} Item is ${item.rarity}, needs ${r.rarity.join("/")} starting rarity.`);
+    }
     if (r.maxItemLevel != null && item.ilvl > r.maxItemLevel) block(`${tag} Item level ${item.ilvl} exceeds the cap of ${r.maxItemLevel}.`);
     if (r.minModLevel != null && item.ilvl < r.minModLevel) block(`${tag} Item level ${item.ilvl} is below the minimum mod level ${r.minModLevel}.`);
   }
@@ -398,7 +909,21 @@ export function validateCraftStep(
   const canon = normalizeEssenceItemClass(item.itemClass);
   const eRule = essence?.rules.find((r) => r.allowedClasses.includes(canon));
   if (essence && !eRule && canon) block(`${essence.name} cannot be used on ${item.itemClass}.`);
-  if (forgemark && canon && !forgemark.allowedClasses.includes(canon)) block(`${forgemark.name} cannot be used on ${item.itemClass}.`);
+  if (alloy && (item.itemClass || item.baseType) && isJewelItem(item.itemClass, item.baseType)) {
+    block(`${alloy.name} cannot be used on Jewels.`);
+  }
+  if (liquidEmotion && (item.itemClass || item.baseType) && !isJewelItem(item.itemClass, item.baseType)) {
+    block(`${liquidEmotion.name} can only be used on Jewels (cannot be used on ${item.itemClass || item.baseType}).`);
+  }
+  if (forgemark) {
+    if (forgemark.slug === "raw-bloodstone") {
+      if ((item.itemClass || item.baseType) && !isJewelItem(item.itemClass, item.baseType)) {
+        block(`${forgemark.name} can only be used on Jewels (cannot be used on ${item.itemClass || item.baseType}).`);
+      }
+    } else if (canon && !forgemark.allowedClasses.includes(canon)) {
+      block(`${forgemark.name} cannot be used on ${item.itemClass}.`);
+    }
+  }
   if (bloodvial && canon && !bloodvial.allowedClasses.includes(canon)) block(`${bloodvial.name} cannot be used on ${item.itemClass}.`);
 
   // Omen validation
@@ -411,8 +936,9 @@ export function validateCraftStep(
     }
     const allowedTargets = OMEN_APPLIES[o.kind];
     if (o.kind === "crystallisation") {
-      if (!essence || essence.mechanism === "magic_to_rare") {
-        block(`${o.name} only applies to Rare-replace Essences (not Magic-to-Rare Essences or non-Essence actions).`);
+      const isRareEssence = Boolean(essence && essence.mechanism !== "magic_to_rare");
+      if (!isRareEssence && !alloy) {
+        block(`${o.name} only applies to Rare-replace Essences and Alloys (not Magic-to-Rare Essences or non-Essence actions).`);
       }
     } else if (!allowedTargets.some((t) => keys.includes(t))) {
       block(`${o.name} does not apply to this action (${allowedTargets.join("/")} only).`);
@@ -420,23 +946,46 @@ export function validateCraftStep(
     if (o.side) omenSide = o.side;
   });
 
+  if (typeof step.hit_prob === "number" && (!Number.isFinite(step.hit_prob) || step.hit_prob <= 0)) {
+    block(`${step.action} has hit_prob ${step.hit_prob}; target is unreachable with this step.`);
+  }
+
   if (isBlocked() || opts.stateless) return { result: out, next };
 
-  const slotCheck = (side: AffixSide | undefined, what: string, targetItem: CraftItemState = item) => {
+  const slotCheck = (side: AffixSide | undefined, what: string, targetItem: CraftItemState = resolvedItem) => {
+    const c = caps(targetItem);
+    const slotMods = uniqueSlotMods(targetItem.mods);
+    const totalFree = c.p + c.s - slotMods.length;
     const sides: AffixSide[] = side ? [side] : ["prefix", "suffix"];
     const free = sides.map((s) => freeSlots(targetItem, s));
     const maxFree = Math.max(...free.map((f) => f[1]));
     const minFree = Math.max(...free.map((f) => f[0]));
-    if (maxFree <= 0) {
-      const msg = `${what} needs an open ${side ?? "affix"} slot; none is open.`;
-      if (targetItem.uncertain) warn(`${msg} (earlier random removal may have freed one)`);
+    if (maxFree <= 0 || totalFree <= 0) {
+      const msg =
+        maxFree <= 0
+          ? `${what} needs an open ${side ?? "affix"} slot; none is open.`
+          : `${what} needs an open ${side ?? "affix"} slot; item already has ${slotMods.length}/${c.p + c.s} modifiers (none open).`;
+      if (targetItem.uncertain && totalFree > 0) warn(`${msg} (earlier random removal may have freed one)`);
       else block(msg);
     } else if (minFree <= 0) warn(`Open ${side ?? "affix"} slot depends on mods whose side is unknown; paste Ctrl+Alt+C to confirm.`, "info");
   };
 
   const addMod = (text: string, s: ItemMod["side"], extra: Partial<ItemMod> = {}) => next.mods.push({ text, side: s, ...extra });
+  const dropOneModFromNext = (m: ItemMod) => {
+    if (m.groupId != null) {
+      next.mods = next.mods.filter((x) => x.groupId !== m.groupId);
+      return;
+    }
+    const exactIdx = next.mods.findIndex((x) => x.text === m.text && !x.fractured && x.side === m.side);
+    if (exactIdx !== -1) {
+      next.mods.splice(exactIdx, 1);
+      return;
+    }
+    const fallbackIdx = next.mods.findIndex((x) => x.text === m.text && !x.fractured);
+    if (fallbackIdx !== -1) next.mods.splice(fallbackIdx, 1);
+  };
   const removeRandom = (side?: AffixSide, label = step.action) => {
-    const cands = candidates(item, side);
+    const cands = candidates(resolvedItem, side);
     if (!cands.length) {
       block(`${label} needs a non-fractured ${side ?? ""} modifier to remove; there is none.`.replace("  ", " "));
       return;
@@ -445,10 +994,13 @@ export function validateCraftStep(
     const where = side ?? "modifier";
     if (cands.length === 1) {
       const m = cands[0]!;
-      next.mods = next.mods.filter((x) => x.text !== m.text);
+      dropOneModFromNext(m);
       if (m.keep) warn(`${label} removes the only candidate '${m.text}', which is marked as a keeper (100%).`, "high");
       return;
     }
+    // Drop 1 representative non-keeper, non-crafted/essence candidate so next.mods.length reflects 1 removal without dropping an existing crafted mod needed for Astrid's Creativity cap checks.
+    const rep = cands.find((m) => !m.keep && !m.crafted && !m.essence) ?? cands.find((m) => !m.keep) ?? cands[0]!;
+    dropOneModFromNext(rep);
     out.deterministic = false;
     next.uncertain = true;
     for (const k of keepers) warn(`${label} removes a random ${where}: ${pct(1 / cands.length)} chance to remove '${k.text}'`, "high");
@@ -456,13 +1008,238 @@ export function validateCraftStep(
   };
 
   const k = keys[0]!;
+  const pool =
+    (resolvedItem.baseType?.trim() ? resolveBundledModPool(resolvedItem.baseType) : null) ??
+    (resolvedItem.itemClass ? resolveBundledModPool(resolvedItem.itemClass) : null);
+  const stepTargets = extractStepTargets(step);
+  const fracturedMods = uniqueSlotMods(resolvedItem.mods).filter((m) => m.fractured);
+  const fracturedGroups = new Set<string>();
+  const unpooledFracturedTiers: ModTierSpec[] = [];
+  for (const fm of fracturedMods) {
+    const ft = pool ? matchModLineToTier(fm.text, pool.tiers) : undefined;
+    if (ft) fracturedGroups.add(ft.group.toLowerCase());
+    else unpooledFracturedTiers.push(syntheticTierFromLine(fm.text, fm.side === "unknown" ? "prefix" : fm.side));
+  }
+
+  const getModExclusiveFamilies = (m: ItemMod): string[] => {
+    if (!pool) return [];
+    const direct = matchModLineToTier(m.text, pool.tiers);
+    const matchedTiers: ModTierSpec[] = direct
+      ? [direct]
+      : m.text.includes(" / ")
+        ? m.text
+            .split(" / ")
+            .map((part) => matchModLineToTier(part.trim(), pool.tiers))
+            .filter((t): t is ModTierSpec => Boolean(t))
+        : [];
+    const fams: string[] = [];
+    for (const t of matchedTiers) {
+      for (const f of t.families ?? []) {
+        if (EXCLUSIVE_MOD_FAMILIES.has(f.toLowerCase())) fams.push(f);
+      }
+    }
+    return fams;
+  };
+
+  const buildBlockedExclusiveFamilies = (explicitlyRemoved: ReadonlySet<ItemMod>) => {
+    const blockedFams = new Map<string, { family: string; modText: string }>();
+    for (const m of uniqueSlotMods(resolvedItem.mods)) {
+      if (explicitlyRemoved.has(m)) continue;
+      for (const fam of getModExclusiveFamilies(m)) {
+        const key = fam.toLowerCase();
+        if (!blockedFams.has(key)) blockedFams.set(key, { family: fam, modText: m.text });
+      }
+    }
+    return blockedFams;
+  };
+
+  const checkPoolTargetReachability = () => {
+    if (!stepTargets.length) return;
+    const isAdditive = k === "orb:augment" || k === "orb:exalt" || k === "desecrate";
+    const erasureOmen = omens.find((o) => o?.kind === "erasure");
+    const wantInfluence = k === "desecrate" ? "Desecrated" : "Base";
+    const minModLevel = Math.max(0, ...applicable.map((r) => r.minModLevel ?? 0), forgemark?.minModLevel ?? 0, bloodvial?.minModLevel ?? 0);
+    const c = caps(resolvedItem);
+    const allowedSides = new Set<AffixSide>();
+    const explicitlyRemoved = new Set<ItemMod>();
+    if (k === "bloodvial") {
+      allowedSides.add("suffix");
+    } else if (k === "desecrate") {
+      const hasPutrefaction = omens.some((x) => x?.kind === "putrefaction");
+      const slotTotal = uniqueSlotMods(resolvedItem.mods).length;
+      const isFullItem =
+        !resolvedItem.uncertain &&
+        (c.p + c.s - slotTotal <= 0 || (freeSlots(resolvedItem, "prefix")[1] <= 0 && freeSlots(resolvedItem, "suffix")[1] <= 0));
+      if (hasPutrefaction) {
+        if (c.p > 0) allowedSides.add("prefix");
+        if (c.s > 0) allowedSides.add("suffix");
+        for (const m of uniqueSlotMods(resolvedItem.mods)) {
+          if (!m.fractured) explicitlyRemoved.add(m);
+        }
+      } else if (isFullItem && !resolvedItem.mods.some((m) => m.desecrated)) {
+        const remCands = candidates(resolvedItem, omenSide);
+        if (remCands.length === 1) explicitlyRemoved.add(remCands[0]!);
+        if (omenSide) {
+          if (candidates(resolvedItem, omenSide).length > 0) allowedSides.add(omenSide);
+        } else {
+          for (const s of ["prefix", "suffix"] as const) {
+            if (candidates(resolvedItem, s).length > 0) allowedSides.add(s);
+          }
+        }
+      } else if (omenSide) {
+        if (resolvedItem.uncertain || freeSlots(resolvedItem, omenSide)[1] > 0) allowedSides.add(omenSide);
+      } else {
+        for (const s of ["prefix", "suffix"] as const) {
+          if (resolvedItem.uncertain || freeSlots(resolvedItem, s)[1] > 0) allowedSides.add(s);
+        }
+      }
+    } else if (k === "orb:exalt" && omenSide) {
+      if (resolvedItem.uncertain || freeSlots(resolvedItem, omenSide)[1] > 0) allowedSides.add(omenSide);
+    } else if (isAdditive) {
+      for (const s of ["prefix", "suffix"] as const) {
+        if (resolvedItem.uncertain || freeSlots(resolvedItem, s)[1] > 0) allowedSides.add(s);
+      }
+    } else if (k === "orb:regal") {
+      const rareItem: CraftItemState = { ...resolvedItem, rarity: "rare" };
+      for (const s of ["prefix", "suffix"] as const) {
+        if (resolvedItem.uncertain || freeSlots(rareItem, s)[1] > 0) allowedSides.add(s);
+      }
+    } else if (k === "orb:chaos") {
+      const whittlingOmen = omens.find((o) => o?.kind === "whittling");
+      const allSideCands = candidates(resolvedItem, erasureOmen?.side);
+      if (whittlingOmen) {
+        const candsLvl = allSideCands.filter((m) => m.modLevel != null).sort((a, b) => a.modLevel! - b.modLevel!);
+        if (candsLvl.length && candsLvl.length === allSideCands.length && candsLvl[0]!.modLevel !== candsLvl[1]?.modLevel) {
+          explicitlyRemoved.add(candsLvl[0]!);
+        } else if (allSideCands.length === 1) {
+          explicitlyRemoved.add(allSideCands[0]!);
+        }
+      } else if (allSideCands.length === 1) {
+        explicitlyRemoved.add(allSideCands[0]!);
+      }
+      if (erasureOmen?.side) {
+        const remSide = erasureOmen.side;
+        const otherSide: AffixSide = remSide === "prefix" ? "suffix" : "prefix";
+        const otherFull = !resolvedItem.uncertain && freeSlots(resolvedItem, otherSide)[1] <= 0;
+        if (otherFull) {
+          allowedSides.add(remSide);
+        } else {
+          if (c.p > 0 && (resolvedItem.uncertain || freeSlots(resolvedItem, "prefix")[1] > 0 || candidates(resolvedItem, "prefix").length > 0)) {
+            allowedSides.add("prefix");
+          }
+          if (c.s > 0 && (resolvedItem.uncertain || freeSlots(resolvedItem, "suffix")[1] > 0 || candidates(resolvedItem, "suffix").length > 0)) {
+            allowedSides.add("suffix");
+          }
+        }
+      } else {
+        if (c.p > 0 && (resolvedItem.uncertain || freeSlots(resolvedItem, "prefix")[1] > 0 || candidates(resolvedItem, "prefix").length > 0)) {
+          allowedSides.add("prefix");
+        }
+        if (c.s > 0 && (resolvedItem.uncertain || freeSlots(resolvedItem, "suffix")[1] > 0 || candidates(resolvedItem, "suffix").length > 0)) {
+          allowedSides.add("suffix");
+        }
+      }
+    } else {
+      if (c.p > 0) allowedSides.add("prefix");
+      if (c.s > 0) allowedSides.add("suffix");
+    }
+
+    const blockedExclusiveFamilies = buildBlockedExclusiveFamilies(explicitlyRemoved);
+
+    const targetFailures: string[] = [];
+    let anyReachable = false;
+    for (const subTarget of stepTargets) {
+      if (k === "bloodvial" && BLOODFORGED_KNOWN_MODS.some((bm) => bm.toLowerCase().includes(subTarget.toLowerCase()) || subTarget.toLowerCase().includes(bm.toLowerCase()))) {
+        anyReachable = true;
+        continue;
+      }
+      const hitsUnpooledFractured = unpooledFracturedTiers.some((ft) => matchesTargetMod(ft, subTarget, { ignoreMinNumeric: true }));
+      if (hitsUnpooledFractured) {
+        targetFailures.push(`"${subTarget}" is already present as a fractured modifier`);
+        continue;
+      }
+      if (!pool) {
+        anyReachable = true;
+        continue;
+      }
+      const allMatching = pool.tiers.filter((t) => matchesTargetMod(t, subTarget));
+      if (allMatching.length === 0) {
+        const baseHint =
+          !resolvedItem.baseType?.trim() && /\(BASE\)$/i.test(pool.itemClass)
+            ? " (pass item.baseType, e.g. 'Ancestral Tiara', to resolve subtype-specific mod pools)"
+            : "";
+        targetFailures.push(`"${subTarget}" has 0 matching tiers in the ${pool.itemClass} mod pool${baseHint}`);
+        continue;
+      }
+      const infMatching = allMatching.filter((t) => !t.influence || t.influence === wantInfluence);
+      if (infMatching.length === 0) {
+        targetFailures.push(`"${subTarget}" cannot roll with ${step.action} (Desecrated/non-base mod only)`);
+        continue;
+      }
+      const sideMatching = infMatching.filter((t) => allowedSides.has(t.side));
+      if (sideMatching.length === 0) {
+        if (allowedSides.size > 0) {
+          targetFailures.push(`"${subTarget}" cannot roll on the allowed/open affix side (${[...allowedSides].join("/")})`);
+        }
+        continue;
+      }
+      const levelMatching = sideMatching.filter((t) => t.weight > 0 && t.ilvl <= item.ilvl && t.ilvl >= minModLevel);
+      if (levelMatching.length === 0) {
+        targetFailures.push(`"${subTarget}" has 0 reachable tiers at ilvl ${item.ilvl} (minModLevel ${minModLevel})`);
+        continue;
+      }
+      const nonFracturedMatching = levelMatching.filter((t) => !fracturedGroups.has(t.group.toLowerCase()));
+      if (nonFracturedMatching.length === 0) {
+        targetFailures.push(`mod group for "${subTarget}" is already present as a fractured modifier`);
+        continue;
+      }
+      const nonExclusiveMatching = nonFracturedMatching.filter(
+        (t) => !t.families?.some((f) => blockedExclusiveFamilies.has(f.toLowerCase())),
+      );
+      if (nonExclusiveMatching.length === 0) {
+        const famHit = nonFracturedMatching
+          .flatMap((t) => t.families ?? [])
+          .map((f) => blockedExclusiveFamilies.get(f.toLowerCase()))
+          .find((x): x is { family: string; modText: string } => Boolean(x));
+        targetFailures.push(
+          `"${subTarget}" conflicts with exclusive mod family ${famHit?.family ?? "IncreaseSocketedGemLevel"} already occupied by "${famHit?.modText ?? "existing modifier"}"`,
+        );
+        continue;
+      }
+      anyReachable = true;
+    }
+
+    if (!anyReachable && targetFailures.length > 0) {
+      block(`${step.action} cannot roll target: ${targetFailures.join("; ")}.`);
+    }
+  };
+
+  const isUpgradingForgemarkOnly = keys.length === 1 && k === "forgemark:upgrading";
+  const isPoolRollAction =
+    !isUpgradingForgemarkOnly &&
+    (k === "orb:transmute" ||
+      k === "orb:augment" ||
+      k === "orb:regal" ||
+      k === "orb:alchemy" ||
+      k === "orb:exalt" ||
+      k === "orb:chaos" ||
+      k === "desecrate" ||
+      k === "bloodvial" ||
+      k.startsWith("forgemark:"));
+
+  if (isPoolRollAction) checkPoolTargetReachability();
+
+  const hasForgemarkKey = keys.some((x) => x.startsWith("forgemark:"));
+  const hasBloodvialKey = keys.includes("bloodvial");
+  const hasConquerorsReforge = keys.includes("conquerors:reforge") || hasReforge;
+
   if (k === "orb:transmute" || k === "orb:alchemy") {
     next.rarity = k === "orb:transmute" ? "magic" : "rare";
     for (let i = 0; i < (k === "orb:transmute" ? 1 : 4); i++) addMod(step.target ?? "(random mod)", "unknown");
     out.deterministic = false;
   } else if (k === "orb:augment" || k === "orb:regal" || k === "orb:exalt") {
     const exaltOmen = omens.find((o) => o?.kind === "exalt");
-    const side = exaltOmen?.side;
+    const side = exaltOmen?.side ?? omenSide;
     if (k !== "orb:regal") slotCheck(side, step.action);
     if (k === "orb:regal") next.rarity = "rare";
     addMod(step.target ?? "(random mod)", side ?? "unknown");
@@ -470,14 +1247,14 @@ export function validateCraftStep(
   } else if (k === "orb:annul") {
     const lightOmen = omens.find((x) => x?.kind === "light");
     if (lightOmen) {
-      const desCands = item.mods.filter((m) => m.desecrated && !m.fractured);
+      const desCands = uniqueSlotMods(resolvedItem.mods).filter((m) => m.desecrated && !m.fractured);
       if (!desCands.length) {
         block("Omen of Light + Orb of Annulment requires a Desecrated modifier to remove; none is present.");
       } else if (desCands.length === 1) {
-        const m = desCands[0]!;
-        next.mods = next.mods.filter((x) => x.text !== m.text);
+        dropOneModFromNext(desCands[0]!);
         out.deterministic = true;
       } else {
+        dropOneModFromNext(desCands.find((m) => !m.keep) ?? desCands[0]!);
         out.deterministic = false;
         next.uncertain = true;
         warn(`Omen of Light + Orb of Annulment removes a random Desecrated modifier (${desCands.length} candidates).`, "info");
@@ -490,23 +1267,23 @@ export function validateCraftStep(
     const w = omens.find((x) => x?.kind === "whittling");
     const e = omens.find((x) => x?.kind === "erasure");
     const side = e?.side;
-    const allSideCands = candidates(item, side);
+    const allSideCands = candidates(resolvedItem, side);
     const cands = allSideCands.filter((m) => m.modLevel != null).sort((a, b) => a.modLevel! - b.modLevel!);
     if (w && cands.length && cands.length === allSideCands.length && cands[0]!.modLevel !== cands[1]?.modLevel) {
       const m = cands[0]!;
-      next.mods = next.mods.filter((x) => x.text !== m.text);
+      dropOneModFromNext(m);
       if (m.keep) warn(`Omen of Whittling removes the lowest-level modifier '${m.text}', which is a keeper (100%).`, "high");
       addMod(step.target ?? "(random mod)", "unknown");
     } else {
-      removeRandom(side, e ? step.action : "Chaos Orb");
-      addMod(step.target ?? "(random mod)", "unknown");
+      removeRandom(side, w || e ? step.action : "Chaos Orb");
+      if (!isBlocked()) addMod(step.target ?? "(random mod)", "unknown");
     }
     out.deterministic = false;
   } else if (k === "orb:fracture") {
-    if (item.mods.some((m) => m.fractured)) {
+    if (resolvedItem.mods.some((m) => m.fractured)) {
       block("Item already has a Fractured modifier; Fracturing Orb cannot be used again.");
     } else {
-      const fracturable = item.mods.filter((m) => !m.desecrated && !m.fractured);
+      const fracturable = uniqueSlotMods(resolvedItem.mods).filter((m) => !m.desecrated && !m.fractured);
       if (fracturable.length < 4) {
         block(`Fracturing Orb requires at least 4 non-Desecrated modifiers (item has ${fracturable.length}).`);
       } else {
@@ -515,45 +1292,362 @@ export function validateCraftStep(
         warn(`Fracturing Orb locks 1 random modifier out of ${fracturable.length} fracturable modifiers (${pct(1 / fracturable.length)} per mod).`, "info");
       }
     }
+  } else if (k === "orb:divine" || k === "omen:sanctification") {
+    const hasSanctification = k === "omen:sanctification" || omens.some((x) => x?.kind === "sanctification");
+    out.deterministic = false;
+    if (hasSanctification) {
+      next.corrupted = true;
+      warn(
+        "Omen of Sanctification irreversibly Sanctifies/Corrupts the item while scaling modifier values — finish all crafting, quality, and sockets first, and disable any Sanctification omen before normal Divining.",
+        "warn",
+      );
+    }
+  } else if (k === "orb:lock") {
+    out.deterministic = true;
+    warn(
+      "Hinekora's Lock previews the outcome of the next currency without changing the item; apply a different currency or quality/socket step to reset foresight if undesirable.",
+      "info",
+    );
+  } else if (k === "orb:flux") {
+    const nonFrac = candidates(resolvedItem);
+    if (!nonFrac.length) {
+      block(`${fluxName ?? "Flux"} requires at least one non-fractured modifier to transform.`);
+    } else {
+      out.deterministic = false;
+      next.uncertain = true;
+      const fluxElem = /blazing/i.test(fluxName ?? "")
+        ? "Fire"
+        : /chilling/i.test(fluxName ?? "")
+          ? "Cold"
+          : /crackling/i.test(fluxName ?? "")
+            ? "Lightning"
+            : /void/i.test(fluxName ?? "")
+              ? "Chaos"
+              : undefined;
+      const hybridChaosMods = uniqueSlotMods(resolvedItem.mods).filter((m) =>
+        /\b(?:fire|cold|lightning)\s+and\s+chaos\s+resistances?\b/i.test(m.text),
+      );
+      const matchingResMods = fluxElem
+        ? uniqueSlotMods(resolvedItem.mods).filter((m) =>
+            new RegExp(`\\b${fluxElem}(?:\\s+and\\s+(?:fire|cold|lightning|chaos))?\\s+resistances?\\b`, "i").test(m.text),
+          )
+        : [];
+      const isElementalFlux = fluxElem === "Fire" || fluxElem === "Cold" || fluxElem === "Lightning";
+      const extraNotes: string[] = [];
+      if (isElementalFlux || hybridChaosMods.length > 0) {
+        const hybridDesc =
+          hybridChaosMods.length > 0
+            ? ` (preserving any hybrid Chaos portion on ${hybridChaosMods.map((m) => `'${m.text}'`).join(", ")})`
+            : " (preserving any hybrid Chaos portion on e.g. Fire/Cold/Lightning and Chaos Resistances)";
+        extraNotes.push(
+          `${fluxName ?? "Flux"} swaps the Elemental Resistance${hybridDesc} and cannot duplicate an existing matching resistance.`,
+        );
+      }
+      if (matchingResMods.length > 0) {
+        extraNotes.push(
+          `Existing matching ${fluxElem} Resistance (${matchingResMods.map((m) => `'${m.text}'`).join(", ")}) cannot be duplicated.`,
+        );
+      }
+      warn(
+        `${fluxName ?? "Flux"} transforms a non-fractured modifier to the target element/tier without duplicating existing modifier types in PoE 2 1.0.0.${extraNotes.length ? ` ${extraNotes.join(" ")}` : ""}`,
+        "info",
+      );
+    }
+  } else if (k === "rune:astrid_creativity") {
+    if ((resolvedItem.itemClass || resolvedItem.baseType) && isJewelItem(resolvedItem.itemClass, resolvedItem.baseType)) {
+      block("Jewels do not have rune sockets; Astrid's Creativity cannot be socketed into a Jewel.");
+    } else if (hasAstridSocketed(resolvedItem)) {
+      block("Astrid's Creativity is Limited to 1 per item and is already socketed.");
+    } else {
+      next.astridCreativity = true;
+      next.maxCraftedMods = Math.max(2, effectiveMaxCraftedMods(resolvedItem));
+      warn(
+        "Astrid's Creativity is Socket-bound (Limited to 1): raises the crafted modifier cap to 2, and cannot be overwritten while 2 crafted modifiers exist on the item.",
+        "info",
+      );
+    }
+  } else if (k === "rune:astrid_overwrite") {
+    const craftedCount = uniqueSlotMods(resolvedItem.mods).filter((m) => m.crafted || m.essence).length;
+    if (craftedCount >= 2) {
+      block(
+        "Astrid's Creativity is Socket-bound and cannot be overwritten while 2 crafted modifiers exist on the item; remove a crafted modifier first.",
+      );
+    } else {
+      next.astridCreativity = false;
+      next.astrid_creativity = false;
+      next.maxCraftedMods = 1;
+      next.max_crafted_mods = 1;
+      warn("Removing or overwriting Astrid's Creativity lowers the crafted modifier cap back to 1.", "info");
+    }
   } else if (k === "desecrate") {
-    if (item.mods.some((m) => m.desecrated)) {
+    const hasPutrefaction = omens.some((x) => x?.kind === "putrefaction");
+    if (hasPutrefaction) {
+      out.deterministic = false;
+      next.uncertain = true;
+      next.corrupted = true;
+      const c = caps(resolvedItem);
+      const totalTargetMods = c.p + c.s;
+      next.mods = Array.from({ length: Math.max(1, totalTargetMods) }, () => ({
+        text: "(unrevealed desecrated mod)",
+        side: "unknown" as const,
+        desecrated: true,
+      }));
+      warn(
+        "CRITICAL: Add Quality and Sockets BEFORE applying Omen of Putrefaction — it replaces modifiers with 6 unrevealed Desecrated modifiers and Corrupts the item (no further modification, socket, or quality changes afterward).",
+        "warn",
+      );
+    } else if (resolvedItem.mods.some((m) => m.desecrated)) {
       block("Item already has a Desecrated modifier; remove it with Omen of Light + Orb of Annulment first.");
     } else {
       const nec = omens.find((x) => x?.kind === "necromancy");
-      slotCheck(nec?.side, step.action);
-      addMod(step.target ?? "(desecrated mod)", nec?.side ?? "unknown", { desecrated: true });
-      out.deterministic = false;
+      const c = caps(resolvedItem);
+      const slotCount = uniqueSlotMods(resolvedItem.mods).length;
+      const isFullRare =
+        !resolvedItem.uncertain &&
+        (c.p + c.s - slotCount <= 0 || (freeSlots(resolvedItem, "prefix")[1] <= 0 && freeSlots(resolvedItem, "suffix")[1] <= 0));
+      if (isFullRare) {
+        const beforeRisks = out.risks.length;
+        removeRandom(nec?.side, step.action);
+        if (!isBlocked()) {
+          if (out.risks.length === beforeRisks) {
+            warn(
+              `${step.action} on a full Rare item randomly removes 1 existing modifier${nec?.side ? ` (${nec.side} via ${nec.name})` : ""} and replaces it with the Desecrated modifier.`,
+              "warn",
+            );
+          }
+          addMod(step.target ?? "(desecrated mod)", nec?.side ?? "unknown", { desecrated: true });
+          out.deterministic = false;
+        }
+      } else {
+        slotCheck(nec?.side, step.action);
+        addMod(step.target ?? "(desecrated mod)", nec?.side ?? "unknown", { desecrated: true });
+        out.deterministic = false;
+      }
     }
-  } else if (k === "bloodvial") {
-    removeRandom("suffix", bloodvial?.name ?? step.action);
+  } else if (hasForgemarkKey || hasBloodvialKey || hasConquerorsReforge) {
+    const isUpgrading = keys.includes("forgemark:upgrading");
+    const isFracturingFm = keys.some((x) => x.startsWith("forgemark:") && x !== "forgemark:upgrading");
+
+    if (resolvedItem.reforgedOnce) {
+      block("Item has already been reforged at Varric's Reforging Bench (max 1 Reforge per item); no further Forgemarks, Bloodvials, or Reforges can be applied.");
+    }
+
+    if (!isBlocked() && isUpgrading) {
+      if (
+        /\b(?:fractur(?:e|ed|ing)|upgrade\s*(?:normal|magic)?\s*(?:to|->)\s*rare|normal\s*(?:->|to)\s*rare|magic\s*(?:->|to)\s*rare|randomize|replace\s+mods)\b/i.test(
+          step.action,
+        ) ||
+        (step.target && /\bfractur/i.test(step.target))
+      ) {
+        block(
+          "Sanguar Resin/Thread/Oil (Upgrading Forgemarks) upgrade an existing modifier by +1 tier; they do not fracture modifiers, randomize mods, or upgrade Normal/Magic items to Rare.",
+        );
+      } else if (uniqueSlotMods(resolvedItem.mods).length === 0) {
+        block("Upgrading Forgemarks (Sanguar Resin/Thread/Oil) require at least one existing modifier to upgrade by +1 tier.");
+      }
+    }
+
+    if (!isBlocked() && isFracturingFm && fracturedMods.length > 0) {
+      block("Item already has a Fractured modifier; Forgemarks cannot be applied to an already-fractured item.");
+    }
+
+    const existingBloodvials = resolvedItem.bloodvialsApplied ?? 0;
+    if (!isBlocked() && hasBloodvialKey && existingBloodvials + bloodvialCount > 1) {
+      block("At most 1 Bloodvial can be applied per item before reforging (max 1 per item).");
+    }
+
+    const markableMods = uniqueSlotMods(resolvedItem.mods).filter((m) => !m.fractured && !m.desecrated);
+    const alreadyMarked = (resolvedItem.forgemarksApplied ?? 0) + (resolvedItem.bloodvialsApplied ?? 0);
+    const remainingMarkable = Math.max(0, markableMods.length - alreadyMarked);
+    const newMarks = (hasForgemarkKey ? forgemarkCount : 0) + (hasBloodvialKey ? bloodvialCount : 0);
+
+    if (!isBlocked() && newMarks > 0 && remainingMarkable < newMarks) {
+      if (resolvedItem.mods.some((m) => m.desecrated) && markableMods.length === 0) {
+        block("Desecrated modifiers cannot be targeted by Forgemarks or Bloodvials; no non-fractured, non-Desecrated modifiers remain.");
+      } else {
+        block(
+          `${step.action} requires ${newMarks} distinct non-fractured, non-Desecrated modifier(s) to mark (${remainingMarkable} available).`,
+        );
+      }
+    }
+
+    if (!isBlocked() && hasBloodvialKey) {
+      const markableSuffixes = markableMods.filter((m) => m.side === "suffix" || m.side === "unknown");
+      if (markableSuffixes.length < bloodvialCount) {
+        block(
+          `${bloodvial?.name ?? "Bloodvial"} targets a suffix only and requires at least one non-fractured, non-Desecrated suffix modifier.`,
+        );
+      }
+    }
+
+    if (!isBlocked() && keys.includes("conquerors:reforge") && !hasForgemarkKey && !hasBloodvialKey && alreadyMarked === 0) {
+      block("Reforge at Varric's Reforging Bench requires at least one Forgemark or Bloodvial applied to a modifier first.");
+    }
+
     if (!isBlocked()) {
-      addMod(step.target ?? "(bloodvial suffix)", "suffix");
-      out.deterministic = false;
+      if (hasBloodvialKey) {
+        warn(
+          "Bloodvials roll from an exclusive Bloodforged suffix pool (minModLevel 65) rather than standard base item suffixes.",
+          "info",
+        );
+      }
+      if (hasReforge) {
+        next.reforgedOnce = true;
+        next.forgemarksApplied = 0;
+        next.bloodvialsApplied = 0;
+        if (!isUpgrading) {
+          out.deterministic = false;
+          next.uncertain = true;
+          const keepers = resolvedItem.mods.filter((m) => m.keep && !m.fractured);
+          if (keepers.length) {
+            warn(
+              `${step.action} reforges marked modifiers into Fractured mods; keepers (${keepers.map((m) => `'${m.text}'`).join(", ")}) must not be marked (unverified odds).`,
+              "high",
+            );
+          }
+          out.rules_applied.push({
+            id: "forgemark.lock-odds",
+            effect: "Which modifiers are replaced/locked is not confirmed.",
+            verified: false,
+            source: "validator",
+          });
+        }
+      } else {
+        next.forgemarksApplied = (resolvedItem.forgemarksApplied ?? 0) + forgemarkCount;
+        next.bloodvialsApplied = (resolvedItem.bloodvialsApplied ?? 0) + bloodvialCount;
+      }
     }
-  } else if (k === "essence:magic_to_rare") {
-    if (essence?.tier === "perfect") warn("Perfect Essences replace a mod and need a Rare item.");
-    next.rarity = "rare";
-    slotCheck(eRule && eRule.side !== "both" ? eRule.side : undefined, essence!.name, next);
-    addMod(eRule?.modText ?? "(essence mod)", eRule && eRule.side !== "both" ? eRule.side : "unknown", { essence: true });
-  } else if (k === "essence:rare_replace" || k === "essence:rare_replace_fractured") {
-    const o = omens.find((x) => x?.kind === "crystallisation");
-    removeRandom(o?.side, `${essence!.name}${o ? ` + ${o.name}` : ""}`);
+  } else if (
+    k === "essence:magic_to_rare" ||
+    k === "essence:rare_replace" ||
+    k === "essence:rare_replace_fractured" ||
+    k === "alloy:rare_replace" ||
+    k === "liquid:rare_replace"
+  ) {
+    const actionLabel = essence?.name ?? alloy?.name ?? liquidEmotion?.name ?? step.action;
+    const isCraftedCurrency = Boolean(essence || alloy);
+    const es: ItemMod["side"] = essence
+      ? eRule && eRule.side !== "both"
+        ? eRule.side
+        : "unknown"
+      : alloy
+        ? alloy.side
+        : liquidEmotion
+          ? resolveLiquidEmotionSide(liquidEmotion, resolvedItem.itemClass, resolvedItem.baseType)
+          : "unknown";
+    const guaranteedTemplate = eRule?.templateText ?? alloy?.templateText;
+    const guaranteedModText = eRule?.modText ?? alloy?.modText;
+    const guaranteedModLevel = eRule?.modLevel ?? 1;
+    const guaranteedRanges = eRule?.ranges ?? alloy?.ranges;
+
+    if (guaranteedTemplate && guaranteedModText) {
+      const synTier: ModTierSpec = {
+        id: `crafted:${actionLabel}`,
+        group: `crafted:${(essence?.family ?? alloy?.name ?? actionLabel).toLowerCase()}`,
+        name: actionLabel,
+        text: guaranteedTemplate,
+        side: es === "unknown" ? "prefix" : es,
+        ilvl: guaranteedModLevel,
+        weight: 1,
+        tier: 1,
+        ranges: guaranteedRanges,
+      };
+      const poolTier = pool ? matchModLineToTier(guaranteedTemplate, pool.tiers) : undefined;
+      const dupFractured =
+        (poolTier && fracturedGroups.has(poolTier.group.toLowerCase())) ||
+        fracturedMods.some((fm) => Boolean(matchModLineToTier(fm.text, [synTier])));
+      const essExplicitlyRemoved = new Set<ItemMod>();
+      if (k !== "essence:magic_to_rare") {
+        const o = omens.find((x) => x?.kind === "crystallisation");
+        const otherSide: AffixSide | undefined = es === "prefix" ? "suffix" : es === "suffix" ? "prefix" : undefined;
+        const fullBothSidesLock =
+          !o?.side &&
+          !resolvedItem.uncertain &&
+          es !== "unknown" &&
+          otherSide !== undefined &&
+          freeSlots(resolvedItem, es)[1] <= 0 &&
+          freeSlots(resolvedItem, otherSide)[1] <= 0;
+        const remSide = o?.side ?? (fullBothSidesLock ? es : undefined);
+        const remCands = candidates(resolvedItem, remSide);
+        if (remCands.length === 1) essExplicitlyRemoved.add(remCands[0]!);
+      }
+      const essBlockedFams = buildBlockedExclusiveFamilies(essExplicitlyRemoved);
+      const conflictFam = poolTier?.families
+        ?.map((f) => essBlockedFams.get(f.toLowerCase()))
+        .find((x): x is { family: string; modText: string } => Boolean(x));
+      if (dupFractured) {
+        block(`${actionLabel} adds "${guaranteedModText}", which is already present as a fractured modifier.`);
+      } else if (conflictFam) {
+        block(
+          `${actionLabel} adds "${guaranteedModText}", which conflicts with exclusive mod family ${conflictFam.family} already occupied by "${conflictFam.modText}".`,
+        );
+      } else if (stepTargets.length > 0 && !stepTargets.some((t) => matchesTargetMod(synTier, t, { ignoreMinNumeric: true }))) {
+        block(`${actionLabel} guarantees "${guaranteedModText}", which does not match target "${stepTargets.join(" + ")}".`);
+      }
+    }
+
+    if (!isBlocked() && isCraftedCurrency) {
+      const craftedCount = uniqueSlotMods(resolvedItem.mods).filter((m) => m.crafted || m.essence).length;
+      const craftedCap = effectiveMaxCraftedMods(resolvedItem);
+      if (craftedCount >= craftedCap) {
+        block(
+          `Item already has ${craftedCount}/${craftedCap} crafted modifier(s); PoE 2 1.0 limits items to 1 crafted modifier unless Astrid's Creativity is socketed (max 2).`,
+        );
+      }
+    }
+
     if (!isBlocked()) {
-      const es = eRule && eRule.side !== "both" ? eRule.side : "unknown";
-      if (o?.side && es !== "unknown" && es !== o.side) warn(`${o.name} removes a ${o.side} but the essence adds a ${es}; the ${es} side needs a free slot (unverified).`);
-      addMod(eRule?.modText ?? "(essence mod)", es, {
-        essence: true,
-        ...(k === "essence:rare_replace_fractured" ? { fractured: true } : {}),
-      });
+      if (k === "essence:magic_to_rare") {
+        if (essence?.tier === "perfect") warn("Perfect Essences replace a mod and need a Rare item.");
+        next.rarity = "rare";
+        slotCheck(es !== "unknown" ? es : undefined, actionLabel, next);
+        addMod(guaranteedModText ?? "(essence mod)", es, { essence: true, crafted: true, modLevel: eRule?.modLevel });
+      } else {
+        const o = omens.find((x) => x?.kind === "crystallisation");
+        const otherSide: AffixSide | undefined = es === "prefix" ? "suffix" : es === "suffix" ? "prefix" : undefined;
+        const fullBothSidesLock =
+          !o?.side &&
+          !resolvedItem.uncertain &&
+          es !== "unknown" &&
+          otherSide !== undefined &&
+          freeSlots(resolvedItem, es)[1] <= 0 &&
+          freeSlots(resolvedItem, otherSide)[1] <= 0;
+        const removalSide = o?.side ?? (fullBothSidesLock ? es : undefined);
+        removeRandom(removalSide, `${actionLabel}${o ? ` + ${o.name}` : ""}`);
+        if (!isBlocked()) {
+          if (o?.side && es !== "unknown" && o.side !== es) {
+            slotCheck(es, actionLabel, resolvedItem);
+          } else if (es !== "unknown" && removalSide !== es && !next.uncertain) {
+            slotCheck(es, actionLabel, next);
+          } else if (es !== "unknown" && removalSide !== es && freeSlots(resolvedItem, es)[1] <= 0) {
+            warn(`If ${actionLabel} removes a non-${es} modifier, there will be no open ${es} slot.`, "high");
+          }
+          if (!isBlocked()) {
+            const isFracturedOutcome =
+              k === "essence:rare_replace_fractured" || Boolean(liquidEmotion?.isAncient && liquidEmotion.family === "contempt");
+            addMod(guaranteedModText ?? `(${liquidEmotion ? liquidEmotion.name : alloy ? alloy.name : "essence"} mod)`, es, {
+              ...(essence ? { essence: true, crafted: true, modLevel: eRule?.modLevel } : {}),
+              ...(alloy ? { crafted: true } : {}),
+              ...(isFracturedOutcome ? { fractured: true } : {}),
+            });
+          }
+        }
+      }
     }
-  } else if (k.startsWith("forgemark:")) {
-    out.deterministic = false;
-    next.uncertain = true;
-    const keepers = item.mods.filter((m) => m.keep && !m.fractured);
-    if (keepers.length) warn(`${step.action} replaces unwanted modifiers; keepers (${keepers.map((m) => `'${m.text}'`).join(", ")}) must be locked/fractured first (unverified).`, "high");
-    out.rules_applied.push({ id: "forgemark.lock-odds", effect: "Which modifiers are replaced/locked is not confirmed.", verified: false, source: "validator" });
   }
   if (isBlocked()) return { result: out, next: item };
+
+  const isRuneforgedBase = Boolean(
+    resolvedItem.baseType && RUNEFORGED_INTERACTION_1_0.basePrefixPattern.test(resolvedItem.baseType.trim()),
+  );
+  const hasBloodforgedSkillMod = resolvedItem.mods.some((m) => /^\s*Grants Skill:/i.test(m.text));
+  if (isRuneforgedBase && (fracturedMods.length > 0 || hasBloodforgedSkillMod)) {
+    warn(
+      `Runeforged base (${resolvedItem.baseType}): Kalguuran Runeforging at Farrow's Verisium Anvil adds Runic Ward (trading off base Armour/Evasion/ES above ilvl 55) and carries un-fracture risk that can strip Fractured status${hasBloodforgedSkillMod ? " or bug/strip Bloodforged 'Grants Skill:' modifiers" : ""}.`,
+      "warn",
+    );
+  }
+
   return { result: out, next };
 }
 

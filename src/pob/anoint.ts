@@ -90,7 +90,8 @@ function defaultEmotionPriceEx(name: string, tierLevel: number): number {
 
 /**
  * Amulet Anoint & Liquid Emotion optimizer using bundled `emotions-1.0.json` recipes
- * (tagged `inherited_from_0_5_verify_in_game` where PoB2 1.0 tree data lacks recipes),
+ * (checking PoB2 `TreeData/1_0/tree.lua` first and falling back to `0_5/tree.lua` tagged
+ * `inherited_from_0_5_verify_in_game` where 1.0 tree data lacks recipes),
  * live `poe2scout` Liquid Emotion prices, DPS/EHP changes calculated by Path of Building, and `Allocates <Notable>`
  * Trade2 URLs. Without a calc engine it lists candidates by cost with no numbers.
  */
@@ -115,7 +116,7 @@ export async function planAmuletAnoint(
   }
 
   let priceSource: AnointPlanResult["price_source"] = "offline_tier_fallback";
-  let exPerDiv = Math.max(1, params.ex_per_div ?? 120);
+  let exPerDiv = Math.max(1, params.ex_per_div ?? 266);
 
   if (params.emotion_prices_override) {
     priceSource = "override";
@@ -253,6 +254,15 @@ export async function planAmuletAnoint(
     );
   }
 
+  const confirmed10Count = pack.notables.filter((n) => n.recipe_provenance === "confirmed_1_0").length;
+  const inherited05Count = pack.notables.length - confirmed10Count;
+  const recipeProvenanceNote =
+    confirmed10Count === pack.notables.length && pack.notables.length > 0
+      ? "Anoint recipes loaded from PoB2 TreeData/1_0/tree.lua (`confirmed_1_0`) with 1.0 Liquid Emotion tiers from LiquidEmotions.lua."
+      : confirmed10Count > 0
+        ? `Anoint recipes check PoB2 TreeData/1_0/tree.lua first (${confirmed10Count} confirmed_1_0) and fall back to 0_5/tree.lua where 1_0 lacks them (${inherited05Count} inherited_from_0_5_verify_in_game), with 1.0 Liquid Emotion tiers from LiquidEmotions.lua.`
+        : `Anoint recipes check PoB2 TreeData/1_0/tree.lua first; 1_0 currently omits recipes, so all ${inherited05Count} recipes fall back to 0_5/tree.lua (\`inherited_from_0_5_verify_in_game\` — verify in-game) with 1.0 Liquid Emotion tiers from LiquidEmotions.lua.`;
+
   return {
     build: build
       ? {
@@ -266,8 +276,7 @@ export async function planAmuletAnoint(
     league,
     focus,
     price_source: priceSource,
-    recipe_provenance_note:
-      "PoB2 TreeData/1_0 omits anoint recipes; recipes are loaded from 0_5/tree.lua (`inherited_from_0_5_verify_in_game`) with 1.0 Liquid Emotion tiers from LiquidEmotions.lua.",
+    recipe_provenance_note: recipeProvenanceNote,
     ex_per_div: exPerDiv,
     calculation: gains ? "pob" : "candidates_only",
     ...calculated,

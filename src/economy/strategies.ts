@@ -53,7 +53,7 @@ export const POE2_PINNACLE_BOSSES: readonly BossSpec[] = [
   {
     // Drop rates = counts per 100 recorded empowered runs (Farm of Exile). Grip of Kulemak (guaranteed ring) is
     // excluded on purpose: its value depends on the desecrated mods it rolls.
-    // Divine-priced rows use 120 ex/div (bulkCraft default). Chaos-only rows (Rib, Darkness Enthroned, Unborn Lich,
+    // Divine-priced rows use 266 ex/div (live 1.0.0c poe2scout rate). Chaos-only rows (Rib, Darkness Enthroned, Unborn Lich,
     // Tecrod's Revenge) have no verified chaos->ex rate, so they stay 0 until priceOverrides supplies live prices.
     id: "kulemak",
     name: "Vessel of Kulemak (empowered)",
@@ -65,7 +65,7 @@ export const POE2_PINNACLE_BOSSES: readonly BossSpec[] = [
       { item: "Ancient Jawbone", dropRate: 0.36, defaultPriceEx: 192 },
       { item: "Ancient Rib", dropRate: 0.35, defaultPriceEx: 0 },
       { item: "Ancient Collarbone", dropRate: 0.29, defaultPriceEx: 168 },
-      { item: "Divine Orb", dropRate: 0.16, defaultPriceEx: 120 },
+      { item: "Divine Orb", dropRate: 0.16, defaultPriceEx: 266 },
       { item: "Darkness Enthroned", dropRate: 0.59, defaultPriceEx: 0 },
       { item: "The Unborn Lich", dropRate: 0.38, defaultPriceEx: 0 },
       { item: "Undying Hate", dropRate: 0.03, defaultPriceEx: 336 },

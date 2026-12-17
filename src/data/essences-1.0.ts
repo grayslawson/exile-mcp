@@ -57,6 +57,7 @@ const ONE_HAND_MELEE_OR_BOW = [
   "One Hand Maces",
   "Spears",
   "Daggers",
+  "Claws",
   "Bows",
   "Flails",
 ] as const;
@@ -81,6 +82,7 @@ const MELEE_WEAPON = [
   "Spears",
   "Quarterstaves",
   "Daggers",
+  "Claws",
   "Flails",
   "Talismans",
 ] as const;
@@ -98,9 +100,11 @@ const MARTIAL_WEAPON = [
   "Bows",
   "Quarterstaves",
   "Daggers",
+  "Claws",
   "Crossbows",
   "Flails",
   "Talismans",
+  "Traps",
 ] as const;
 
 const SHIELDS = ["Tower Shields", "Crest Shields", "Targes", "Bucklers"] as const;
@@ -1132,6 +1136,12 @@ const SINGULAR_CLASS_ALIASES: Record<string, string> = {
   wand: "Wands",
   wands: "Wands",
   staff: "Staves",
+  sword: "One Hand Swords",
+  swords: "One Hand Swords",
+  axe: "One Hand Axes",
+  axes: "One Hand Axes",
+  mace: "One Hand Maces",
+  maces: "One Hand Maces",
   staves: "Staves",
   quarterstaff: "Quarterstaves",
   quarterstaves: "Quarterstaves",
@@ -1185,9 +1195,121 @@ const SINGULAR_CLASS_ALIASES: Record<string, string> = {
   "two hand axes": "Two Hand Axes",
   "one hand mace": "One Hand Maces",
   "one hand maces": "One Hand Maces",
+  // C. Flux Resistance Swapping (PoE2 1.0)
+  // Exported separately from ESSENCE_CATALOG_1_0 so the 82-Essence catalog count remains unchanged.
   "two hand mace": "Two Hand Maces",
   "two hand maces": "Two Hand Maces",
+  claw: "Claws",
+  claws: "Claws",
+  jewel: "Jewels",
+  jewels: "Jewels",
+  ruby: "Ruby",
+  emerald: "Emerald",
+  sapphire: "Sapphire",
+  diamond: "Diamond",
+  "time-lost ruby": "Time-Lost Ruby",
+  "time-lost emerald": "Time-Lost Emerald",
+  "time-lost sapphire": "Time-Lost Sapphire",
+  "time-lost diamond": "Time-Lost Diamond",
 };
+
+export interface FluxSpec {
+  id: string;
+  name: string;
+  targetElement: "fire" | "cold" | "lightning" | "chaos" | "any_resistance";
+  tier: "standard" | "perfect";
+  preservesHybridChaos: boolean;
+  note: string;
+}
+
+/**
+ * PoE2 1.0 Flux currencies for swapping Elemental/Chaos Resistance modifiers
+ * (preserving hybrid Chaos Resistance portions where applicable and preventing duplicate mod types).
+ */
+export const FLUX_CATALOG_1_0: readonly FluxSpec[] = [
+  {
+    id: "blazing-flux",
+    name: "Blazing Flux",
+    targetElement: "fire",
+    tier: "standard",
+    preservesHybridChaos: true,
+    note: "Swaps an existing Elemental Resistance modifier to Fire Resistance (preserving any hybrid Chaos Resistance portion where applicable, without creating duplicate modifier types).",
+  },
+  {
+    id: "chilling-flux",
+    name: "Chilling Flux",
+    targetElement: "cold",
+    tier: "standard",
+    preservesHybridChaos: true,
+    note: "Swaps an existing Elemental Resistance modifier to Cold Resistance (preserving any hybrid Chaos Resistance portion where applicable, without creating duplicate modifier types).",
+  },
+  {
+    id: "crackling-flux",
+    name: "Crackling Flux",
+    targetElement: "lightning",
+    tier: "standard",
+    preservesHybridChaos: true,
+    note: "Swaps an existing Elemental Resistance modifier to Lightning Resistance (preserving any hybrid Chaos Resistance portion where applicable, without creating duplicate modifier types).",
+  },
+  {
+    id: "void-flux",
+    name: "Void Flux",
+    targetElement: "chaos",
+    tier: "standard",
+    preservesHybridChaos: true,
+    note: "Swaps/transforms a single resistance modifier toward Chaos Resistance without duplicating existing modifier types.",
+  },
+  {
+    id: "perfect-flux",
+    name: "Perfect Flux",
+    targetElement: "any_resistance",
+    tier: "perfect",
+    preservesHybridChaos: true,
+    note: "Endgame Flux currency for swapping/transforming resistance modifiers while preserving hybrid Chaos portions where applicable (exact targeting rules provisional).",
+  },
+];
+
+export function findFluxByName(rawName: string): FluxSpec | null {
+  const norm = normalizeEssenceName(rawName);
+  if (!norm) return null;
+  return FLUX_CATALOG_1_0.find((f) => normalizeEssenceName(f.name) === norm || f.id === rawName.trim().toLowerCase()) ?? null;
+}
+
+/**
+ * Liquid Emotions verified in PoE2 1.0 (`data/emotions-1.0.json`).
+ * On Rare Jewels (2P/2S, no mod tiers), Liquid Emotions act like `rare_replace` Essences.
+ */
+export const LIQUID_EMOTION_NAMES_1_0: readonly string[] = [
+  "Diluted Liquid Ire",
+  "Diluted Liquid Guilt",
+  "Diluted Liquid Greed",
+  "Liquid Paranoia",
+  "Liquid Envy",
+  "Liquid Disgust",
+  "Liquid Despair",
+  "Concentrated Liquid Fear",
+  "Concentrated Liquid Suffering",
+  "Concentrated Liquid Isolation",
+  "Ancient Diluted Liquid Ire",
+  "Ancient Diluted Liquid Guilt",
+  "Ancient Diluted Liquid Greed",
+  "Ancient Liquid Paranoia",
+  "Ancient Liquid Envy",
+  "Ancient Liquid Disgust",
+  "Ancient Liquid Despair",
+  "Ancient Concentrated Liquid Fear",
+  "Ancient Concentrated Liquid Suffering",
+  "Ancient Concentrated Liquid Isolation",
+  "Potent Liquid Melancholy",
+  "Potent Liquid Ferocity",
+  "Potent Liquid Contempt",
+  "Ancient Potent Liquid Melancholy",
+  "Ancient Potent Liquid Ferocity",
+  "Ancient Potent Liquid Contempt",
+];
+
+export const LIQUID_EMOTION_JEWEL_NOTE =
+  "Liquid Emotions act as rare_replace Essences on Rare 2P/2S Jewels (Ruby, Sapphire, Emerald, Diamond; no mod tiers): applying one replaces a random existing modifier (for example, Liquid Disgust forces a Suffix on Ruby/Sapphire/Emerald; on a full 2P/2S Jewel, a Suffix Liquid Emotion deterministically replaces one of the 2 Suffixes). Ancient variants target Time-Lost / Radius Jewels, and Ancient Liquid Contempt / Ancient Potent Liquid Contempt +1 Prefix / +1 Suffix mods are Fractured in PoE2 1.0.0.";
 
 /**
  * Normalizes a PoE2 `Item Class` or bundled `mod-pools-1.0.json.gz` class key

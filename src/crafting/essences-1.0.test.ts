@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { ALLOY_CATALOG_1_0, findAlloyByName } from "../data/alloys-1.0.js";
 import { resolveBundledModPool } from "../data/pools.js";
 import {
   ESSENCE_CATALOG_1_0,
+  FLUX_CATALOG_1_0,
+  LIQUID_EMOTION_JEWEL_NOTE,
+  LIQUID_EMOTION_NAMES_1_0,
+  findFluxByName,
   findMatchingEssences,
   normalizeEssenceItemClass,
 } from "../data/essences-1.0.js";
@@ -225,5 +230,66 @@ Item Level: 82
     });
     expect(plan.expected_cost_exalted).toBeGreaterThan(0);
     expect(plan.steps.some((s) => /Greater Essence of Ice|Perfect Essence of Battle/.test(s.action))).toBe(true);
+  });
+
+  it("includes Traps and Claws in MARTIAL_WEAPON essences (Seeking, Battle, Perfect Haste)", () => {
+    expect(normalizeEssenceItemClass("Trap Tool")).toBe("Traps");
+    expect(normalizeEssenceItemClass("Claw")).toBe("Claws");
+
+    for (const itemClass of ["Traps", "Claws"] as const) {
+      const seeking = findMatchingEssences({ itemClass, target: "Critical Hit Chance" });
+      expect(seeking.exactMatches.some((m) => m.essence.name === "Greater Essence of Seeking")).toBe(true);
+
+      const battle = findMatchingEssences({ itemClass, target: "Accuracy Rating" });
+      expect(battle.exactMatches.some((m) => m.essence.name === "Greater Essence of Battle")).toBe(true);
+
+      const haste = findMatchingEssences({
+        itemClass,
+        target: "chance to gain Onslaught on Killing Hits with this Weapon",
+        mechanisms: ["rare_replace"],
+      });
+      expect(haste.exactMatches.some((m) => m.essence.name === "Perfect Essence of Haste")).toBe(true);
+    }
+  });
+
+  it("exports all 13 Verisium Remnant Alloys, 5 Fluxes, and Liquid Emotion Jewel rules with clean copy", () => {
+    expect(ALLOY_CATALOG_1_0).toHaveLength(13);
+    expect(new Set(ALLOY_CATALOG_1_0.map((a) => a.name)).size).toBe(13);
+    expect(new Set(ALLOY_CATALOG_1_0.map((a) => a.id)).size).toBe(13);
+
+    for (const alloy of ALLOY_CATALOG_1_0) {
+      expect(alloy.mode).toBe("rare_replace");
+      expect(alloy.isCraftedMod).toBe(true);
+      expect(alloy.supportsCrystallisation).toBe(true);
+      expect(checkPoe2Copy(alloy.name)).toEqual({ ok: true, issues: [] });
+      expect(checkPoe2Copy(alloy.note)).toEqual({ ok: true, issues: [] });
+    }
+
+    const transcendent = findAlloyByName("Transcendent Alloy");
+    expect(transcendent?.id).toBe("transcendent-alloy");
+    expect(transcendent?.verifiedSide).toBe("suffix");
+    expect(transcendent?.note).toMatch(/39–47% increased Cast Speed/);
+    expect(transcendent?.note).toMatch(/11–16% of Elemental Damage as Extra Cold Damage/);
+    expect(findAlloyByName("The Runebinder's")?.name).toBe("The Runebinder's Alloy");
+    expect(findAlloyByName("the runefathers alloy")?.name).toBe("The Runefather's Alloy");
+    expect(findAlloyByName("Unknown Alloy")).toBeNull();
+
+    expect(FLUX_CATALOG_1_0.map((f) => f.name)).toEqual([
+      "Blazing Flux",
+      "Chilling Flux",
+      "Crackling Flux",
+      "Void Flux",
+      "Perfect Flux",
+    ]);
+    expect(findFluxByName("Blazing Flux")?.preservesHybridChaos).toBe(true);
+    for (const flux of FLUX_CATALOG_1_0) {
+      expect(checkPoe2Copy(flux.note)).toEqual({ ok: true, issues: [] });
+    }
+
+    expect(LIQUID_EMOTION_NAMES_1_0).toContain("Liquid Disgust");
+    expect(LIQUID_EMOTION_JEWEL_NOTE).toMatch(/2P\/2S/);
+    expect(LIQUID_EMOTION_JEWEL_NOTE).toMatch(/rare_replace/);
+    expect(LIQUID_EMOTION_JEWEL_NOTE).toMatch(/Liquid Disgust/);
+    expect(checkPoe2Copy(LIQUID_EMOTION_JEWEL_NOTE)).toEqual({ ok: true, issues: [] });
   });
 });

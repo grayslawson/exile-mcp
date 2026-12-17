@@ -1,7 +1,7 @@
 {
   "name": "exile-mcp",
   "mcpName": "io.github.grayslawson/exile-mcp",
-  "version": "0.1.0-alpha.33",
+  "version": "0.2.0-alpha.1",
   "description": "Standalone, MIT-licensed Path of Exile 2 (1.0) Genius kit: crafting MDP solver, ilvl sweetspot analyzer, mid-craft Ctrl+C advisor, PoB2 build auditor & upgrade roadmap, verified regex compiler, Trade2 URL builder, and live meta/price MCP server + CLI.",
   "license": "MIT",
   "author": "Grayswandir",
@@ -81,6 +81,7 @@
     "extract:gamedata": "node scripts/extract-gamedata.mjs",
     "extract:modpools": "node scripts/build-mod-pools.mjs",
     "extract:entities": "node scripts/extract-entities.mjs",
+    "eval:oracle": "node scripts/verify-craft-oracle.mjs --self-check",
     "telemetry:dashboard": "node deploy/telemetry/dashboard/server.mjs"
   },
   "devDependencies": {

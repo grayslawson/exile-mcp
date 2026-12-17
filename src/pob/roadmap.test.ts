@@ -1,0 +1,153 @@
+import { describe, expect, it } from "vitest";
+import { auditPobBuild } from "./audit.js";
+import { parsePobBuild } from "./parser.js";
+import { extractRoadmapBaseline, solveJointUpgrades, type BuildBaseline, type SlotCandidate } from "./roadmap.js";
+
+describe("roadmap attribute/rarity constraints and Flux resistance swaps", () => {
+  it("tracks deltaStr/Dex/Int/Rarity/MoveSpeed and enforces minRarity/minDex in solveJointUpgrades", () => {
+    const baseline: BuildBaseline = {
+      fireRes: 75,
+      coldRes: 75,
+      lightningRes: 75,
+      chaosRes: 50,
+      dps: 300_000,
+      ehp: 25_000,
+      str: 60,
+      dex: 150,
+      int: 100,
+      rarity: 35,
+      moveSpeed: 25,
+    };
+
+    const candidates: SlotCandidate[] = [
+      {
+        id: "helm-no-dex",
+        slot: "Helmet",
+        label: "High DPS Helm (-10 Dex, +0 Rarity)",
+        source: "trade",
+        costDiv: 2,
+        deltaDpsPct: 22,
+        deltaEhpPct: 5,
+        deltaDex: -10,
+        deltaRarity: 0,
+      },
+      {
+        id: "helm-with-rarity",
+        slot: "Helmet",
+        label: "Rarity + Dex Helm (+5 Dex, +25 Rarity)",
+        source: "trade",
+        costDiv: 2,
+        deltaDpsPct: 16,
+        deltaEhpPct: 5,
+        deltaDex: 5,
+        deltaRarity: 25,
+        deltaMoveSpeed: 5,
+      },
+      {
+        id: "ring-attrs",
+        slot: "Ring 1",
+        label: "Attr Ring (+20 Str, +15 Dex, +10 Int)",
+        source: "trade",
+        costDiv: 1,
+        deltaDpsPct: 4,
+        deltaEhpPct: 2,
+        deltaStr: 20,
+        deltaDex: 15,
+        deltaInt: 10,
+      },
+    ];
+
+    const bundles = solveJointUpgrades(baseline, candidates, {
+      maxBudgetDiv: 4,
+      eleCap: 75,
+      minDex: 147,
+      minStr: 75,
+      minInt: 105,
+      minRarity: 55,
+    });
+
+    expect(bundles.length).toBeGreaterThan(0);
+    const best = bundles[0]!;
+    expect(best.capsFixed).toBe(true);
+    expect(best.resultingStats?.str).toBeGreaterThanOrEqual(75);
+    expect(best.resultingStats?.dex).toBeGreaterThanOrEqual(147);
+    expect(best.resultingStats?.int).toBeGreaterThanOrEqual(105);
+    expect(best.resultingStats?.rarity).toBeGreaterThanOrEqual(55);
+    expect(best.candidates.some((c) => c.id === "helm-with-rarity")).toBe(true);
+    expect(best.candidates.some((c) => c.id === "ring-attrs")).toBe(true);
+  });
+
+  it("pairs a killer Helmet that drops Fire Res with a cheap Blazing Flux swap when Cold Res is overcapped", () => {
+    const baseline: BuildBaseline = {
+      fireRes: 75,
+      fireResOvercap: 0,
+      coldRes: 75,
+      coldResOvercap: 35,
+      lightningRes: 75,
+      lightningResOvercap: 5,
+      chaosRes: 60,
+      dps: 400_000,
+      ehp: 30_000,
+    };
+
+    const candidates: SlotCandidate[] = [
+      {
+        id: "killer-helm",
+        slot: "Helmet",
+        label: "Killer ES/Crit Helmet (-25 Fire Res)",
+        source: "trade",
+        costDiv: 3,
+        deltaDpsPct: 25,
+        deltaEhpPct: 12,
+        deltaFireRes: -25,
+      },
+    ];
+
+    const bundles = solveJointUpgrades(baseline, candidates, {
+      maxBudgetDiv: 5,
+      eleCap: 75,
+    });
+
+    expect(bundles.length).toBeGreaterThan(0);
+    const best = bundles[0]!;
+    expect(best.capsFixed).toBe(true);
+    expect(best.resultingRes.fire).toBeGreaterThanOrEqual(75);
+    expect(best.resultingRes.cold).toBeGreaterThanOrEqual(75);
+    expect(best.resultingRes.lightning).toBeGreaterThanOrEqual(75);
+    expect(best.candidates.some((c) => c.id === "killer-helm")).toBe(true);
+    const flux = best.candidates.find((c) => c.id.startsWith("flux-fire-"));
+    expect(flux).toBeDefined();
+    expect(flux?.label).toContain("Blazing Flux");
+    expect(flux?.costDiv).toBe(0.02);
+  });
+
+  it("exposes uncapped and overcap resistances in auditPobBuild and extractRoadmapBaseline", () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="92"/>
+      <PlayerStat stat="CombinedDPS" value="350000"/>
+      <PlayerStat stat="TotalEHP" value="28000"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="FireResistOverCap" value="28"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="ColdResistOverCap" value="14"/>
+      <PlayerStat stat="LightningResist" value="72"/>
+      <PlayerStat stat="LightningResistOverCap" value="0"/>
+      <PlayerStat stat="ChaosResist" value="55"/>
+    </PathOfBuilding2>`;
+
+    const parsed = parsePobBuild(xml);
+    const audit = auditPobBuild(parsed);
+    expect(audit.stats.fire_res).toBe(75);
+    expect(audit.stats.fire_res_overcap).toBe(28);
+    expect(audit.stats.fire_res_uncapped).toBe(103);
+    expect(audit.stats.cold_res_overcap).toBe(14);
+    expect(audit.stats.cold_res_uncapped).toBe(89);
+    expect(audit.stats.lightning_res_overcap).toBe(0);
+    expect(audit.stats.lightning_res_uncapped).toBe(72);
+
+    const baseline = extractRoadmapBaseline(parsed);
+    expect(baseline.fireResOvercap).toBe(28);
+    expect(baseline.coldResOvercap).toBe(14);
+    expect(baseline.lightningResOvercap).toBeUndefined();
+  });
+});

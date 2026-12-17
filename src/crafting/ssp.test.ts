@@ -21,8 +21,8 @@ const RARE_TARGET_RING_POOL: ModPoolSpec = {
 
 describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
   it("resolves default prices and aliases for Essences, Forgemarks, and Bloodvials", () => {
-    expect(DEFAULT_CRAFT_PRICES.greaterEssenceEx).toBe(45);
-    expect(DEFAULT_CRAFT_PRICES.perfectEssenceEx).toBe(180);
+    expect(DEFAULT_CRAFT_PRICES.greaterEssenceEx).toBe(3.16);
+    expect(DEFAULT_CRAFT_PRICES.perfectEssenceEx).toBe(4.29);
     expect(DEFAULT_CRAFT_PRICES.forgemarkEx).toBe(260);
     expect(DEFAULT_CRAFT_PRICES.bloodvialEx).toBe(110);
 
@@ -173,7 +173,8 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
     })!;
     expect(singleTarget.policy[sspStateKey(0, 0, 0)]?.actionId).toBe("essence_greater");
     expect(singleTarget.policy[sspStateKey(0, 0, 0)]?.action).toContain("Essence of the Body");
-    expect(singleTarget.optimalEvEx).toBeCloseTo(15 + 1 + 8, 6);
+    // Single-target normal Essence of the Body (synced to live 1.0.0c normalEssenceEx = 2 ex)
+    expect(singleTarget.optimalEvEx).toBeCloseTo(15 + 1 + 2, 6);
 
     // essenceTargetIndices restricts deterministic Essence eligibility strictly to index 1 (Greater Essence of Ruin)
     const restricted = solveCraftSspMdp({
@@ -337,7 +338,8 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
     // At state (3, 2, 1): 2 hits locked (prefix + suffix), prefixes full with 2 junk prefixes + 1 junk suffix -> 1-time Reforge transitions to reforged: 1
     const lockedJunkState = withForgemark.policy[sspStateKey(3, 2, 1)]!;
     expect(lockedJunkState.actionId).toBe("forgemark_reforge");
-    expect(lockedJunkState.costEx).toBe(40);
+    // Batch Forgemark charges N * forgemarkEx for N marked junk mods (here 2 junk prefixes * 40 = 80 ex)
+    expect(lockedJunkState.costEx).toBe(80);
     expect(lockedJunkState.transitions.every((t) => t.hitMask === withForgemark.goalMask || t.reforged === 1)).toBe(true);
     expect(lockedJunkState.prematureLockWarning).toBeUndefined();
 

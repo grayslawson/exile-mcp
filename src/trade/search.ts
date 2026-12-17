@@ -21,8 +21,54 @@ const TRADE2_STATS_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 100;
 const MAX_RATE_POLICY_ENTRIES = 64;
 const DEFAULT_MAX_RETRIES = 2;
-const MAX_RATE_LIMIT_WAIT_MS = 10_000;
+const MAX_RATE_LIMIT_WAIT_MS = 25_000;
+const BASE_BACKOFF_MS = 2_000;
 const DEFAULT_DIVINE_IN_EX = 200;
+
+export type Trade2ErrorKind = "rate_limited" | "cloudflare_blocked" | "http_error";
+
+export interface Trade2StructuredErrorInfo {
+  error_code: Trade2ErrorKind;
+  status: number;
+  retry_after_sec?: number;
+  policy?: string;
+  fallback_url: string;
+}
+
+export class Trade2RequestError extends Error {
+  readonly code: Trade2ErrorKind;
+  readonly status: number;
+  readonly retryAfterSec?: number;
+  readonly policy?: string;
+  readonly fallbackUrl: string;
+  readonly details: Trade2StructuredErrorInfo;
+
+  constructor(
+    message: string,
+    info: {
+      code: Trade2ErrorKind;
+      status: number;
+      retryAfterSec?: number;
+      policy?: string;
+      fallbackUrl: string;
+    },
+  ) {
+    super(message);
+    this.name = "Trade2RequestError";
+    this.code = info.code;
+    this.status = info.status;
+    this.retryAfterSec = info.retryAfterSec;
+    this.policy = info.policy;
+    this.fallbackUrl = info.fallbackUrl;
+    this.details = {
+      error_code: info.code,
+      status: info.status,
+      ...(info.retryAfterSec !== undefined ? { retry_after_sec: info.retryAfterSec } : {}),
+      ...(info.policy ? { policy: info.policy } : {}),
+      fallback_url: info.fallbackUrl,
+    };
+  }
+}
 
 export interface Trade2LiveSearchParams extends Trade2SearchParams {
   sort?: Trade2SortOption | string;
@@ -257,6 +303,23 @@ export function getTrade2SessionCookie(): string | null {
   return raw && /^[A-Za-z0-9_-]{8,128}$/.test(raw) ? `POESESSID=${raw}` : null;
 }
 
+function detectCloudflareBlock(res: Response, bodyText: string): boolean {
+  const cfMitigated = res.headers.get("cf-mitigated")?.toLowerCase() ?? "";
+  if (cfMitigated.includes("challenge")) return true;
+  const serverHeader = res.headers.get("server")?.toLowerCase() ?? "";
+  const isCloudflareServer = serverHeader.includes("cloudflare") || res.headers.has("cf-ray");
+  const contentType = res.headers.get("content-type")?.toLowerCase() ?? "";
+  const looksHtml = contentType.includes("text/html") || /^\s*<!doctype\s+html|^\s*<html/i.test(bodyText);
+  if (
+    /just a moment|attention required!?\s*\|\s*cloudflare|cdn-cgi\/challenge-platform|cf-browser-verification|cf-turnstile|verify you are human|checking your browser before accessing/i.test(
+      bodyText,
+    )
+  ) {
+    return true;
+  }
+  return (res.status === 403 || res.status === 503) && isCloudflareServer && looksHtml;
+}
+
 export async function fetchTrade2WithRateLimit(
   url: string,
   init: RequestInit,
@@ -279,8 +342,10 @@ export async function fetchTrade2WithRateLimit(
       if (state && state.blockedUntilMs > now) {
         const waitMs = state.blockedUntilMs - now;
         if (waitMs > opts.maxWaitMs) {
-          throw new Error(
-            `PoE2 Trade2 rate limit cooldown active (~${Math.ceil(waitMs / 1000)}s remaining). Open search directly in browser: ${fallbackUrl}`,
+          const retryAfterSec = Math.ceil(waitMs / 1000);
+          throw new Trade2RequestError(
+            `PoE2 Trade2 rate_limited (rate limit cooldown active; retry after ~${retryAfterSec}s). Open search directly in browser: ${fallbackUrl}`,
+            { code: "rate_limited", status: 429, retryAfterSec, policy: policyKey, fallbackUrl },
           );
         }
         await opts.sleepImpl(waitMs);
@@ -294,6 +359,19 @@ export async function fetchTrade2WithRateLimit(
       signal: init.signal ?? AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
 
+    if (res.status === 403 || res.status === 429 || res.status === 503) {
+      const bodyPreview = await res
+        .clone()
+        .text()
+        .catch(() => "");
+      if (detectCloudflareBlock(res, bodyPreview)) {
+        throw new Trade2RequestError(
+          `PoE2 Trade2 cloudflare_blocked (HTTP ${res.status}): Cloudflare anti-bot challenge blocked automated Trade2 access. Automated bypass is not supported; open search directly in browser: ${fallbackUrl}`,
+          { code: "cloudflare_blocked", status: res.status, policy: policyKey, fallbackUrl },
+        );
+      }
+    }
+
     const afterNow = opts.nowImpl();
     const blockedUntil = updateRateState(policyKey, res.headers, afterNow, opts.maxWaitMs);
 
@@ -302,21 +380,32 @@ export async function fetchTrade2WithRateLimit(
     }
 
     const retryAfterMs = parseRetryAfterMs(res.headers, afterNow);
-    const waitMs = Math.max(
-      100,
-      retryAfterMs ?? (blockedUntil > afterNow ? blockedUntil - afterNow : 2000),
-    );
+    const expBackoffMs = BASE_BACKOFF_MS * Math.pow(2, attempt);
+    let waitMs: number;
+    if (retryAfterMs !== null && retryAfterMs > 0) {
+      waitMs = attempt > 0 ? Math.max(retryAfterMs, expBackoffMs) : retryAfterMs;
+    } else if (blockedUntil > afterNow) {
+      waitMs = attempt > 0 ? Math.max(blockedUntil - afterNow, expBackoffMs) : blockedUntil - afterNow;
+    } else {
+      waitMs = expBackoffMs;
+    }
+    waitMs = Math.max(100, waitMs);
 
     if (attempt >= opts.maxRetries || waitMs > opts.maxWaitMs) {
-      throw new Error(
-        `PoE2 Trade2 rate limit exceeded (HTTP 429; retry after ~${Math.ceil(waitMs / 1000)}s). Open search directly in browser: ${fallbackUrl}`,
+      const retryAfterSec = Math.ceil(waitMs / 1000);
+      throw new Trade2RequestError(
+        `PoE2 Trade2 rate_limited (rate limit exceeded, HTTP 429; retry after ~${retryAfterSec}s). Open search directly in browser: ${fallbackUrl}`,
+        { code: "rate_limited", status: 429, retryAfterSec, policy: policyKey, fallbackUrl },
       );
     }
 
     await opts.sleepImpl(waitMs);
   }
 
-  throw new Error(`PoE2 Trade2 request failed after retries. Open search directly in browser: ${fallbackUrl}`);
+  throw new Trade2RequestError(
+    `PoE2 Trade2 rate_limited (request failed after retries). Open search directly in browser: ${fallbackUrl}`,
+    { code: "rate_limited", status: 429, policy: policyKey, fallbackUrl },
+  );
 }
 
 function cleanTrade2Markup(raw: string): string {

@@ -37,9 +37,9 @@ import {
   fetchRedditPoe2Signals,
   scanTranscriptDir,
 } from "../meta/fetchers.js";
-import { auditPobBuild, comparePobBuilds } from "../pob/audit.js";
+import { auditPobBuild, auditPobBuildWithEngine, comparePobBuilds } from "../pob/audit.js";
 import { buildBundleToIndexedBuild, importPoe2BuildFromPath } from "../pob/buildFile.js";
-import { engineStatus } from "../pob/engine.js";
+import { engineStatus, resolveEngine } from "../pob/engine.js";
 import { parsePobBuild } from "../pob/parser.js";
 import { planBudgetTiers, planBuildRoadmap } from "../pob/roadmap.js";
 import { solveResistAndAttrGaps } from "../pob/runes.js";
@@ -903,7 +903,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
 
   if (cmd === "craft") {
     const parseBuyFlagEx = (): number | null => {
-      const divRate = numFlag(flags, "div-rate", "divine-in-exalted") ?? 200;
+      const divRate = numFlag(flags, "div-rate", "divine-in-exalted") ?? 266;
       const buyDiv = numFlag(flags, "buy-div");
       if (buyDiv !== undefined) return Math.round(buyDiv * divRate);
       const rawBuy = strFlag(flags, "buy", "buy-exalted");
@@ -1044,10 +1044,35 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         return 0;
       }
       if (sub === "audit") {
-        const audit = auditPobBuild(build);
-        printOutput(audit, asJson, [
+        const engineMode = resolveEngine().mode;
+        const audit =
+          engineMode !== "none"
+            ? await auditPobBuildWithEngine(xmlOrCode)
+            : auditPobBuild(build);
+        const estLabel =
+          audit.stats.estimation_method === "pob_engine"
+            ? "PoB Pinnacle Boss"
+            : audit.stats.estimation_method === "none"
+              ? "PoB Pinnacle"
+              : "Heuristic Est";
+        const calculationMethod =
+          audit.stats.estimation_method === "pob_engine"
+            ? "pob_engine"
+            : audit.stats.estimation_method === "none"
+              ? "pob_xml_pinnacle_config"
+              : "heuristic_fallback";
+        const auditWithProvenance = {
+          ...audit,
+          provenance: {
+            calculation_method: calculationMethod,
+            pob_engine_mode: engineMode,
+            dps_adjustment_method: audit.stats.dps_adjustment_method,
+          },
+        };
+        printOutput(auditWithProvenance, asJson, [
           `${audit.build.ascendancy} (${audit.build.className} lvl ${audit.build.level}) — ${audit.build.mainSkill ?? "Unknown Skill"}`,
-          `  DPS: ${audit.stats.dps.toLocaleString()} -> Heuristic Est: ${audit.stats.dewatered_dps.toLocaleString()} (${audit.stats.damage_breakdown.dominant_profile}) | EHP: ${audit.stats.ehp.toLocaleString()} | Phys Max Hit: ${audit.stats.max_hits.physical.toLocaleString()}`,
+          `  DPS: ${audit.stats.dps.toLocaleString()} -> ${estLabel}: ${audit.stats.dewatered_dps.toLocaleString()} (${audit.stats.damage_breakdown.dominant_profile}) | EHP: ${audit.stats.ehp.toLocaleString()} | Phys Max Hit: ${audit.stats.max_hits.physical.toLocaleString()}`,
+          `  Method: ${audit.stats.dps_adjustment_method} (engine: ${engineMode})`,
           `  Res: ${audit.stats.fire_res}/${audit.stats.cold_res}/${audit.stats.lightning_res} ele, ${audit.stats.chaos_res}% chaos`,
           ...audit.bottlenecks.map((b) => `  #${b.rank} [${b.category}] ${b.issue} -> ${b.fix}`),
         ]);

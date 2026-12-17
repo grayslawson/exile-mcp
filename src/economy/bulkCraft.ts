@@ -1,4 +1,6 @@
+import { computeCraftPlan } from "../crafting/mdp.js";
 import { computeCraftOdds } from "../crafting/odds.js";
+import { DEFAULT_CRAFT_PRICES } from "../crafting/ssp.js";
 import { findEssenceByName, findMatchingEssences, type EssenceSpec } from "../data/essences-1.0.js";
 import { resolveBundledModPool } from "../data/pools.js";
 import { fetchPoe2ScoutPrices, type FetcherOptions } from "../meta/fetchers.js";
@@ -17,13 +19,16 @@ export interface BulkCraftParams {
   essence_price_ex?: number;
   currency_prices_override?: Record<string, number>;
   hit_resale_div?: number;
+  partial_hit_resale_div?: number;
+  partial_hit_rate?: number;
   miss_resale_ex?: number;
+  use_mdp?: boolean;
   execute?: boolean;
   dataPath?: string;
 }
 
 export interface BulkCraftStrategyEvaluation {
-  strategy_id: "blue_roll_then_essence" | "essence_then_exalt" | "transmute_aug_regal";
+  strategy_id: "blue_roll_then_essence" | "essence_then_exalt" | "transmute_aug_regal" | "mdp_optimal";
   label: string;
   essence_used: string | null;
   hit_probability_per_base: number;
@@ -35,6 +40,7 @@ export interface BulkCraftStrategyEvaluation {
   expected_hits_in_batch: number;
   batch_total_cost_ex: number;
   batch_total_cost_div: number;
+  batch_partial_recovery_ex: number;
   batch_miss_recovery_ex: number;
   batch_gross_revenue_ex: number;
   batch_net_profit_ex: number;
@@ -58,6 +64,9 @@ export interface BulkCraftPlanResult {
     base_price_ex: number;
     essence_price_ex: number;
     hit_resale_div: number;
+    hit_resale_is_placeholder: boolean;
+    partial_hit_resale_div: number;
+    partial_hit_rate: number;
     miss_resale_ex: number;
     poe2_no_scour_note: string;
   };
@@ -74,11 +83,46 @@ function defaultCurrencyPrices(): Record<string, number> {
     augment_perfect: 8,
     regal: 0.5,
     regal_perfect: 12,
-    exalt: 1,
-    exalt_greater: 10,
-    exalt_perfect: 45,
+    alchemy: DEFAULT_CRAFT_PRICES.alchemyEx,
+    exalt: DEFAULT_CRAFT_PRICES.exaltEx,
+    exalt_greater: DEFAULT_CRAFT_PRICES.greaterExaltEx,
+    exalt_perfect: DEFAULT_CRAFT_PRICES.perfectExaltEx,
+    chaos: DEFAULT_CRAFT_PRICES.chaosEx,
+    annul: DEFAULT_CRAFT_PRICES.annulEx,
+    whittling: DEFAULT_CRAFT_PRICES.whittlingEx,
+    greater_essence: DEFAULT_CRAFT_PRICES.greaterEssenceEx,
   };
 }
+
+const SCOUT_CURRENCY_KEY_PATTERNS: ReadonlyArray<{ pattern: RegExp; key: string }> = [
+  { pattern: /^greater exalted orb$/i, key: "exalt_greater" },
+  { pattern: /^perfect exalted orb$/i, key: "exalt_perfect" },
+  { pattern: /^exalted orb$/i, key: "exalt" },
+  { pattern: /^regal orb$/i, key: "regal" },
+  { pattern: /^greater regal orb$/i, key: "regal_greater" },
+  { pattern: /^perfect regal orb$/i, key: "regal_perfect" },
+  { pattern: /^orb of alchemy$/i, key: "alchemy" },
+  { pattern: /^orb of transmutation$/i, key: "transmute" },
+  { pattern: /^orb of augmentation$/i, key: "augment" },
+  { pattern: /^chaos orb$/i, key: "chaos" },
+  { pattern: /^greater chaos orb$/i, key: "chaos_greater" },
+  { pattern: /^perfect chaos orb$/i, key: "chaos_perfect" },
+  { pattern: /^orb of annulment$/i, key: "annul" },
+  { pattern: /^omen of whittling$/i, key: "whittling" },
+  { pattern: /^omen of sinistral exaltation$/i, key: "sinistral_exaltation" },
+  { pattern: /^omen of dextral exaltation$/i, key: "dextral_exaltation" },
+  { pattern: /^omen of greater exaltation$/i, key: "greater_exaltation" },
+  { pattern: /^omen of catalysing exaltation$/i, key: "catalysing_exaltation" },
+  { pattern: /^omen of sinistral annulment$/i, key: "sinistral_annulment" },
+  { pattern: /^omen of dextral annulment$/i, key: "dextral_annulment" },
+  { pattern: /^omen of sinistral erasure$/i, key: "sinistral_erasure" },
+  { pattern: /^omen of dextral erasure$/i, key: "dextral_erasure" },
+  { pattern: /^omen of light$/i, key: "omen_of_light" },
+  { pattern: /^omen of abyssal echoes$/i, key: "abyssal_echoes" },
+  { pattern: /^omen of sinistral necromancy$/i, key: "sinistral_necromancy" },
+  { pattern: /^omen of dextral necromancy$/i, key: "dextral_necromancy" },
+  { pattern: /^greater essence$/i, key: "greater_essence" },
+];
 
 /**
  * White-base (`rarity: "normal"`) bulk crafting & miss-resale EV planner using `ESSENCE_CATALOG_1_0`
@@ -106,11 +150,15 @@ export async function planBulkCraft(
   const warnings: string[] = [];
 
   const currPrices = { ...defaultCurrencyPrices(), ...(params.currency_prices_override ?? {}) };
-  let exPerDiv = Math.max(1, params.ex_per_div ?? 120);
+  let exPerDiv = Math.max(1, params.ex_per_div ?? 266);
   let basePriceEx = params.base_price_ex ?? 8;
-  let essencePriceEx = params.essence_price_ex ?? 14;
+  let essencePriceEx = params.essence_price_ex ?? DEFAULT_CRAFT_PRICES.greaterEssenceEx;
   let priceSource: BulkCraftPlanResult["price_source"] =
-    params.base_price_ex !== undefined || params.essence_price_ex !== undefined ? "override" : "offline_fallback";
+    params.base_price_ex !== undefined ||
+    params.essence_price_ex !== undefined ||
+    (params.currency_prices_override && Object.keys(params.currency_prices_override).length > 0)
+      ? "override"
+      : "offline_fallback";
 
   // Build white-base Trade2 query (always rarity: "normal")
   const whiteBaseQuery = await findCraftingBases(
@@ -165,31 +213,81 @@ export async function planBulkCraft(
     }
   }
 
-  if (params.execute !== false && params.essence_price_ex === undefined) {
-    try {
-      const [scoutEss, scoutCurr] = await Promise.all([
-        fetchPoe2ScoutPrices({ league, category: "essences", fetchImpl: opts.fetchImpl, userAgent: opts.userAgent }).catch(() => null),
-        fetchPoe2ScoutPrices({ league, category: "currency", fetchImpl: opts.fetchImpl, userAgent: opts.userAgent }).catch(() => null),
-      ]);
-      const rows = [...(scoutEss?.items ?? []), ...(scoutCurr?.items ?? [])];
+  if (params.execute !== false) {
+    const [essRes, currRes, ritualRes] = await Promise.allSettled([
+      fetchPoe2ScoutPrices({ league, category: "essences", fetchImpl: opts.fetchImpl, userAgent: opts.userAgent }),
+      fetchPoe2ScoutPrices({ league, category: "currency", fetchImpl: opts.fetchImpl, userAgent: opts.userAgent }),
+      fetchPoe2ScoutPrices({ league, category: "ritual", fetchImpl: opts.fetchImpl, userAgent: opts.userAgent }),
+    ]);
+    if (essRes.status === "rejected" && currRes.status === "rejected") {
+      warnings.push("Could not reach poe2scout for live Essence/currency prices; using offline fallback estimates.");
+    } else {
+      const essItems = essRes.status === "fulfilled" ? essRes.value.items : [];
+      const currItems = currRes.status === "fulfilled" ? currRes.value.items : [];
+      const ritualItems = ritualRes.status === "fulfilled" ? ritualRes.value.items : [];
+      const rows = [...essItems, ...currItems, ...ritualItems];
+      const greaterEssencePrices: number[] = [];
+      let matchedSelectedEssence = false;
+      let sawLiveScoutPrice = false;
+      const overrides = params.currency_prices_override ?? {};
+
       for (const r of rows) {
-        if (r.priceEx == null) continue;
+        if (r.priceEx == null || r.priceEx <= 0) continue;
         const lower = r.name.toLowerCase();
         if (lower === "divine orb" && !params.ex_per_div) {
           exPerDiv = Math.max(1, r.priceEx);
+          sawLiveScoutPrice = true;
         }
-        if (selectedEssence && lower === selectedEssence.name.toLowerCase()) {
+        if (/^greater essence of /i.test(lower)) {
+          greaterEssencePrices.push(r.priceEx);
+        }
+        if (selectedEssence && lower === selectedEssence.name.toLowerCase() && params.essence_price_ex === undefined) {
           essencePriceEx = Math.round(r.priceEx * 100) / 100;
-          priceSource = "live";
+          matchedSelectedEssence = true;
+          sawLiveScoutPrice = true;
+        }
+        for (const entry of SCOUT_CURRENCY_KEY_PATTERNS) {
+          if (entry.pattern.test(r.name) && overrides[entry.key] === undefined) {
+            currPrices[entry.key] = Math.round(r.priceEx * 100) / 100;
+            sawLiveScoutPrice = true;
+            break;
+          }
         }
       }
-    } catch {
-      warnings.push("Could not reach poe2scout for live Essence prices; using offline fallback estimates.");
+
+      if (greaterEssencePrices.length > 0) {
+        greaterEssencePrices.sort((a, b) => a - b);
+        const medianGreater = Math.round(greaterEssencePrices[Math.floor(greaterEssencePrices.length / 2)]! * 100) / 100;
+        if (overrides.greater_essence === undefined) {
+          currPrices.greater_essence = medianGreater;
+          sawLiveScoutPrice = true;
+        }
+        if (
+          !matchedSelectedEssence &&
+          params.essence_price_ex === undefined &&
+          (!selectedEssence || selectedEssence.tier === "greater")
+        ) {
+          essencePriceEx = medianGreater;
+        }
+      }
+
+      if (sawLiveScoutPrice) {
+        priceSource = "live";
+      }
     }
   }
 
+  const hitResaleIsPlaceholder = params.hit_resale_div === undefined;
   const hitResaleDiv = params.hit_resale_div ?? 4;
+  if (hitResaleIsPlaceholder) {
+    warnings.push(
+      `UNVERIFIED PLACEHOLDER hit_resale_div = ${hitResaleDiv} div: caller did not supply hit_resale_div. Gross revenue, net profit, and ROI are NOT live market profit — pass hit_resale_div from live comps for real EV.`,
+    );
+  }
   const hitResaleEx = hitResaleDiv * exPerDiv;
+  const partialHitResaleDiv = Math.max(0, params.partial_hit_resale_div ?? 0);
+  const partialHitRate = Math.max(0, Math.min(1, params.partial_hit_rate ?? 0));
+  const partialHitResaleEx = partialHitResaleDiv * exPerDiv;
   const missResaleEx = params.miss_resale_ex ?? Math.round(basePriceEx * 0.25 * 100) / 100;
 
   const targetA = params.target_mods[0]!;
@@ -206,20 +304,25 @@ export async function planBulkCraft(
     steps: string[];
   }): BulkCraftStrategyEvaluation => {
     const p = Math.max(0, Math.min(1, s.hitProb));
+    const effectivePartialRate = Math.min(1 - p, partialHitRate);
     const expectedBasesPerHit = p > 0 ? Math.round((1 / p) * 10) / 10 : null;
     const expectedCostPerHitEx = p > 0 ? Math.round((s.costPerBaseEx / p) * 10) / 10 : null;
     const expectedCostPerHitDiv =
       expectedCostPerHitEx !== null ? Math.round((expectedCostPerHitEx / exPerDiv) * 100) / 100 : null;
     const expectedHits = Math.round(batchSize * p * 100) / 100;
-    const expectedMisses = Math.max(0, batchSize - expectedHits);
+    const expectedPartialHits = Math.round(batchSize * effectivePartialRate * 100) / 100;
+    const expectedMisses = Math.max(0, batchSize - expectedHits - expectedPartialHits);
     const batchCostEx = Math.round(batchSize * s.costPerBaseEx * 10) / 10;
+    const batchPartialRecEx = Math.round(expectedPartialHits * partialHitResaleEx * 10) / 10;
     const batchMissRecEx = Math.round(expectedMisses * missResaleEx * 10) / 10;
-    const batchGrossEx = Math.round((expectedHits * hitResaleEx + batchMissRecEx) * 10) / 10;
+    const batchGrossEx = Math.round((expectedHits * hitResaleEx + batchPartialRecEx + batchMissRecEx) * 10) / 10;
     const batchNetEx = Math.round((batchGrossEx - batchCostEx) * 10) / 10;
     const roiPct = batchCostEx > 0 ? Math.round((batchNetEx / batchCostEx) * 1000) / 10 : 0;
+    const perBaseNonHitRecoveryEx =
+      effectivePartialRate * partialHitResaleEx + (1 - p - effectivePartialRate) * missResaleEx;
     const breakEvenDiv =
       p > 0
-        ? Math.round((((s.costPerBaseEx - (1 - p) * missResaleEx) / p) / exPerDiv) * 100) / 100
+        ? Math.round((((s.costPerBaseEx - perBaseNonHitRecoveryEx) / p) / exPerDiv) * 100) / 100
         : null;
 
     return {
@@ -235,6 +338,7 @@ export async function planBulkCraft(
       expected_hits_in_batch: expectedHits,
       batch_total_cost_ex: batchCostEx,
       batch_total_cost_div: Math.round((batchCostEx / exPerDiv) * 100) / 100,
+      batch_partial_recovery_ex: batchPartialRecEx,
       batch_miss_recovery_ex: batchMissRecEx,
       batch_gross_revenue_ex: batchGrossEx,
       batch_net_profit_ex: batchNetEx,
@@ -267,13 +371,13 @@ export async function planBulkCraft(
         strategy_id: "blue_roll_then_essence",
         label: `Transmute + Augment white bases for "${blueTarget}", finish winners with ${selectedEssence.name}`,
         essence_used: selectedEssence.name,
-        hitProb: targetB ? blueProb : Math.max(blueProb, 1),
+        hitProb: Math.min(1, Math.max(0, blueProb)),
         costPerBaseEx: costPerBase,
         steps: [
           `1. Buy ${batchSize} white (${ilvl}+) ${params.base_type} bases at ~${basePriceEx} ex each (no Orb of Scouring in PoE2 — misses are salvaged/resold).`,
           `2. Use Orb of Transmutation + Orb of Augmentation on each white base to hit "${blueTarget}" (~${(blueProb * 100).toFixed(2)}% per base).`,
           `3. Apply ${selectedEssence.name} (~${essencePriceEx} ex) only on blue hits to deterministically lock the second target mod as Rare.`,
-          `4. Resell failed bases / salvageable bricks at ~${missResaleEx} ex; sell hits at ~${hitResaleDiv} div.`,
+          `4. Resell failed bases / salvageable bricks at ~${missResaleEx} ex; sell hits at ~${hitResaleDiv} div${hitResaleIsPlaceholder ? " (unverified placeholder — supply hit_resale_div)" : ""}.`,
         ],
       }),
     );
@@ -325,6 +429,91 @@ export async function planBulkCraft(
     }),
   );
 
+  const useMdp = params.use_mdp ?? params.target_mods.length <= 5;
+  if (useMdp) {
+    const mdpPrices: Record<string, number> = {
+      ...(params.currency_prices_override ?? {}),
+      baseEx: basePriceEx,
+      alchemyEx: currPrices.alchemy!,
+      exaltEx: currPrices.exalt!,
+      greaterExaltEx: currPrices.exalt_greater!,
+      perfectExaltEx: currPrices.exalt_perfect!,
+      chaosEx: currPrices.chaos!,
+      annulEx: currPrices.annul!,
+      whittlingEx: currPrices.whittling!,
+      greaterEssenceEx: essencePriceEx,
+      ...(currPrices.sinistral_exaltation !== undefined ? { sinistralExaltEx: currPrices.sinistral_exaltation } : {}),
+      ...(currPrices.dextral_exaltation !== undefined ? { dextralExaltEx: currPrices.dextral_exaltation } : {}),
+      ...(currPrices.greater_exaltation !== undefined ? { greaterExaltOmenEx: currPrices.greater_exaltation } : {}),
+      ...(currPrices.catalysing_exaltation !== undefined ? { catalysingEx: currPrices.catalysing_exaltation } : {}),
+      ...(currPrices.sinistral_annulment !== undefined ? { sinistralAnnulEx: currPrices.sinistral_annulment } : {}),
+      ...(currPrices.dextral_annulment !== undefined ? { dextralAnnulEx: currPrices.dextral_annulment } : {}),
+      ...(currPrices.sinistral_erasure !== undefined ? { sinistralErasureEx: currPrices.sinistral_erasure } : {}),
+      ...(currPrices.dextral_erasure !== undefined ? { dextralErasureEx: currPrices.dextral_erasure } : {}),
+      ...(currPrices.omen_of_light !== undefined ? { omenOfLightEx: currPrices.omen_of_light } : {}),
+      ...(currPrices.abyssal_echoes !== undefined ? { abyssalEchoesEx: currPrices.abyssal_echoes } : {}),
+      ...(currPrices.sinistral_necromancy !== undefined ? { sinistralNecromancyEx: currPrices.sinistral_necromancy } : {}),
+      ...(currPrices.dextral_necromancy !== undefined ? { dextralNecromancyEx: currPrices.dextral_necromancy } : {}),
+    };
+    const mdpPlan = computeCraftPlan({
+      pool,
+      ilvl,
+      targets: params.target_mods,
+      baseName: params.base_type,
+      prices: mdpPrices,
+      includeEssences: true,
+      sims: 600,
+      seed: 1,
+    });
+    if (
+      mdpPlan.reachable !== false &&
+      Number.isFinite(mdpPlan.expected_cost_exalted) &&
+      mdpPlan.expected_cost_exalted > 0 &&
+      mdpPlan.steps.length > 0
+    ) {
+      const expectedHitCostEx = Math.max(basePriceEx, mdpPlan.expected_cost_exalted);
+      let survProb = 1;
+      let seqCostPerBase = basePriceEx;
+      for (const st of mdpPlan.steps) {
+        const stepProb = Math.max(0, Math.min(1, st.hit_prob));
+        seqCostPerBase += survProb * Math.max(0, st.cost_exalted);
+        const usesRecovery = st.recovery?.onMiss
+          ? /annul|whittl|erasure|omen of light/i.test(st.recovery.onMiss) && !/restart/i.test(st.recovery.onMiss)
+          : false;
+        if (!usesRecovery) {
+          survProb *= stepProb;
+        }
+      }
+      const costPerBase = Math.min(expectedHitCostEx, Math.max(basePriceEx, seqCostPerBase));
+      const hitProbPerBase = Math.min(1, Math.max(1e-4, costPerBase / expectedHitCostEx));
+      const mdpEssenceMatch =
+        mdpPlan.steps
+          .map((s) => s.action.match(/((?:Lesser|Greater|Perfect)?\s*Essence of [^(\->,]+)/i)?.[1]?.trim())
+          .find(Boolean) ?? null;
+      const mechanicsLabel = mdpPlan.mechanics_used?.length ? ` [${mdpPlan.mechanics_used.join(", ")}]` : "";
+      strategies.push(
+        finalizeStrategy({
+          strategy_id: "mdp_optimal",
+          label: `MDP optimal (${mdpPlan.solver ?? "ssp_mdp"}${mechanicsLabel}): ${mdpPlan.recommended_strategy}`,
+          essence_used: mdpEssenceMatch,
+          hitProb: hitProbPerBase,
+          costPerBaseEx: costPerBase,
+          steps: [
+            `MDP (${mdpPlan.solver ?? "ssp_mdp"}, ${mdpPlan.sims} sims): expected ${Math.round(expectedHitCostEx * 10) / 10} ex (${Math.round((expectedHitCostEx / exPerDiv) * 100) / 100} div) per hit.`,
+            ...mdpPlan.steps.map((step, idx) => {
+              const missPart = step.recovery?.onMiss ? ` — miss: ${step.recovery.onMiss}` : "";
+              return `${idx + 1}. ${step.action} (~${step.cost_exalted} ex, ~${(step.hit_prob * 100).toFixed(2)}% hit)${missPart}`;
+            }),
+          ],
+        }),
+      );
+    } else if (mdpPlan.unreachable_targets?.length) {
+      warnings.push(
+        `MDP optimal strategy could not reach target(s): ${mdpPlan.unreachable_targets.map((u) => `${u.target} (${u.reason})`).join("; ")}`,
+      );
+    }
+  }
+
   strategies.sort((a, b) => b.batch_net_profit_ex - a.batch_net_profit_ex);
 
   return {
@@ -341,6 +530,9 @@ export async function planBulkCraft(
       base_price_ex: basePriceEx,
       essence_price_ex: essencePriceEx,
       hit_resale_div: hitResaleDiv,
+      hit_resale_is_placeholder: hitResaleIsPlaceholder,
+      partial_hit_resale_div: partialHitResaleDiv,
+      partial_hit_rate: partialHitRate,
       miss_resale_ex: missResaleEx,
       poe2_no_scour_note: "PoE2 has no Orb of Scouring — each failed white-base attempt consumes the base unless resold as salvage.",
     },

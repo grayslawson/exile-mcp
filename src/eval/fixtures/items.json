@@ -447,7 +447,7 @@
       "text": "Item Class: Charms\nRarity: Magic\nBright Silver Charm of the Bountiful\n--------\nLasts 3 Seconds\nConsumes 40 of 120 Charges on use\nCurrently has 0 Charges\n--------\nRequires: Level 37\n--------\nItem Level: 81\n--------\nUsed when you are affected by a Slow (implicit)\n--------\nGain 59 Guard during Effect\n50% increased Charges",
       "expected": {
         "itemClass": "Charms",
-        "baseType": "Bright Silver Charm of the Bountiful",
+        "baseType": "Silver Charm",
         "rarity": "magic",
         "ilvl": 81,
         "fractured": false,

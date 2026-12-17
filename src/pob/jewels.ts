@@ -639,7 +639,7 @@ export async function recommendJewels(
   opts: FetcherOptions = {},
 ): Promise<JewelRecommendResult> {
   const league = params.league?.trim() || DEFAULT_POE2_LEAGUE;
-  const exPerDiv = Math.max(1, params.ex_per_div ?? 120);
+  let exPerDiv = Math.max(1, params.ex_per_div ?? 266);
   const budgetDiv = typeof params.budget_div === "number" && params.budget_div > 0 ? params.budget_div : null;
   const limit = Math.max(1, Math.min(15, params.limit ?? 6));
   const focus = params.focus ?? "balanced";
@@ -671,7 +671,18 @@ export async function recommendJewels(
   let scoutPrices: Map<string, number> | undefined;
   if (params.live_prices) {
     try {
-      const scout = await fetchPoe2ScoutPrices({ ...opts, category: "jewels", league });
+      const [scout, scoutCurrency] = await Promise.all([
+        fetchPoe2ScoutPrices({ ...opts, category: "jewels", league }),
+        !params.ex_per_div
+          ? fetchPoe2ScoutPrices({ ...opts, category: "currency", league }).catch(() => null)
+          : Promise.resolve(null),
+      ]);
+      const divineRow = (scoutCurrency?.items ?? []).find(
+        (r) => r.name.toLowerCase() === "divine orb" && r.priceEx !== null && r.priceEx > 0,
+      );
+      if (divineRow?.priceEx) {
+        exPerDiv = Math.max(1, divineRow.priceEx);
+      }
       scoutPrices = new Map<string, number>();
       for (const item of scout.items ?? []) {
         const div = item.priceEx !== null && item.priceEx > 0 ? item.priceEx / exPerDiv : 0;

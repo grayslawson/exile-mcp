@@ -1,9 +1,122 @@
-import type { CraftPlanInput, CraftPlanResult, CraftPlanStep, ForgemarkConfig } from "../types.js";
-import { findMatchingEssences } from "../data/essences-1.0.js";
-import { computeCraftOdds, findBestCatalystForTarget } from "./odds.js";
-import { mergeCraftPrices, solveCraftSspMdp, type CraftPrices } from "./ssp.js";
+import type { AffixSide, CraftPlanInput, CraftPlanResult, CraftPlanStep, ForgemarkConfig, ModPoolSpec } from "../types.js";
+import { findMatchingBloodvials, matchBloodforgedKnownMod } from "../data/conquerors-1.0.js";
+import { findMatchingEssences, type MatchedEssenceResult } from "../data/essences-1.0.js";
+import { computeCraftOdds, EXCLUSIVE_MOD_FAMILIES, findBestCatalystForTarget, resolveInfiniteEssenceHitProb, resolveLeverMinLevel } from "./odds.js";
+import {
+  getBoneName,
+  getBonePriceEx,
+  getCatalystUnitPriceEx,
+  getEssencePriceEx,
+  matchTranscendentAlloyForTarget,
+  mergeCraftPrices,
+  resolveCatalystQualityForPlan,
+  resolveFracturedMods,
+  solveCraftSspMdp,
+  type CraftPrices,
+  type CraftPricesWithExtras,
+  type FracturedModResolution,
+  type SspMdpResult,
+} from "./ssp.js";
 
-export type { CraftPlanInput, CraftPrices, ForgemarkConfig };
+export type { CraftPlanInput, CraftPrices, CraftPricesWithExtras, ForgemarkConfig };
+
+export interface CraftPlanExtendedInput extends CraftPlanInput {
+  /** Optional 1..4 pre-existing fractured modifier lines on the starting base. */
+  fracturedMods?: string[];
+  /** Snake-case alias accepted from MCP callers. */
+  fractured_mods?: string[];
+  /** Optional catalyst quality (0..50; Breach Ring defaults to 50 when Catalysing Exaltation is active). */
+  quality?: number;
+  /** Optional base item name (e.g. "Breach Ring") used for base-specific caps such as 50% quality. */
+  baseName?: string;
+}
+
+export interface CraftPlanStepExtended extends CraftPlanStep {
+  is_union_step?: boolean;
+  primary_target_hit_prob?: number;
+  per_target_hit_probs?: Record<string, number>;
+}
+
+export interface CraftPlanAlternative {
+  label: "optimal" | "budget" | "deterministic";
+  summary: string;
+  expected_cost_exalted: number | null;
+  max_step_cost_ex?: number;
+  note?: string;
+  steps: CraftPlanStepExtended[];
+}
+
+export interface CraftPlanSlotCapacity {
+  max_prefixes: number;
+  max_suffixes: number;
+  max_affixes: number;
+  max_crafted_mods: number;
+  pre_locked_prefixes: number;
+  pre_locked_suffixes: number;
+  remaining_open_prefixes: number;
+  remaining_open_suffixes: number;
+  available_crafted_mod_slots: number;
+}
+
+export interface CraftPlanResultExtended extends CraftPlanResult {
+  reachable?: boolean;
+  unreachable_targets?: Array<{ target: string; reason: string }>;
+  starting_rarity?: "normal" | "magic" | "rare";
+  fractured_mods_applied?: Array<{ line: string; side: AffixSide; group: string; satisfiedTargets: string[] }>;
+  slot_capacity?: CraftPlanSlotCapacity;
+  catalyst_quality?: number;
+  alternatives?: CraftPlanAlternative[];
+  validation?: { verdict: string; blocked: number; unrecognized: number; reasons?: string[] };
+}
+
+function maxStepCostEx(steps: readonly CraftPlanStepExtended[]): number {
+  if (!steps.length) return 0;
+  return Math.round(Math.max(0, ...steps.map((s) => s.cost_exalted)) * 10) / 10;
+}
+
+function applyNormalToRareSetupPrefix(
+  action: string,
+  totalStepsAfterSetup: number,
+  hasDesecrateFinisher: boolean,
+  budgetOnly?: boolean,
+  maxTotalMods = 6,
+): { action: string; setupNote: string | null } {
+  if (/^(?:Orb of Transmutation|Orb of Alchemy)\b/i.test(action)) {
+    return { action, setupNote: null };
+  }
+  const nonDesCount = Math.max(0, totalStepsAfterSetup - (hasDesecrateFinisher ? 1 : 0));
+  const maxAlchSteps = maxTotalMods - 4;
+  const maxAugRegalSteps = maxTotalMods - 3;
+  const maxTransmuteRegalSteps = maxTotalMods - 2;
+  if (maxAlchSteps >= 1 && totalStepsAfterSetup <= maxAlchSteps && !budgetOnly) {
+    return {
+      action: `Orb of Alchemy -> ${action}`,
+      setupNote: "Orb of Alchemy upgrades Normal -> Rare before rolling",
+    };
+  }
+  if (budgetOnly && maxAugRegalSteps >= 1 && totalStepsAfterSetup <= maxAugRegalSteps) {
+    return {
+      action: `Orb of Transmutation -> Orb of Augmentation -> Regal Orb -> ${action}`,
+      setupNote: "Orb of Transmutation -> Orb of Augmentation -> Regal Orb upgrades Normal -> Magic -> Rare before rolling",
+    };
+  }
+  if (nonDesCount <= maxTransmuteRegalSteps) {
+    return {
+      action: `Orb of Transmutation -> Regal Orb -> ${action}`,
+      setupNote: "Orb of Transmutation -> Regal Orb upgrades Normal -> Magic -> Rare before rolling",
+    };
+  }
+  if (nonDesCount <= maxTotalMods - 1) {
+    return {
+      action: `Orb of Transmutation -> Regal Orb -> Orb of Annulment -> ${action}`,
+      setupNote: "Orb of Transmutation -> Regal Orb -> Orb of Annulment prepares a Rare base with open affix capacity before rolling",
+    };
+  }
+  return {
+    action: `Orb of Transmutation -> Regal Orb -> Orb of Annulment -> Orb of Annulment -> ${action}`,
+    setupNote: "Orb of Transmutation -> Regal Orb -> 2x Orb of Annulment clears setup affixes so all slots are open for target rolling",
+  };
+}
 
 /** Fast deterministic PRNG (Mulberry32) so Monte Carlo quantiles are reproducible. */
 function mulberry32(seed: number): () => number {
@@ -22,73 +135,724 @@ function quantile(sorted: number[], q: number): number {
   return Math.round(sorted[idx]! * 10) / 10;
 }
 
+function diagnoseUnreachableTarget(input: {
+  pool: ModPoolSpec;
+  ilvl: number;
+  target: string;
+  blockedGroups: string[];
+  isFracturedStart: boolean;
+  includeEssences: boolean | undefined;
+  availP: number;
+  availS: number;
+}): string {
+  const { pool, ilvl, target, blockedGroups, isFracturedStart, includeEssences, availP, availS } = input;
+
+  if (availP <= 0 && availS <= 0) {
+    return "No open affix slots remain after pre-locked fractured modifiers.";
+  }
+
+  // Check if blocked specifically by a fractured mod group or filled side
+  if (blockedGroups.length > 0 || availP < (pool.maxPrefixes ?? 3) || availS < (pool.maxSuffixes ?? 3)) {
+    const unrestricted = computeCraftOdds({
+      pool,
+      ilvl,
+      target,
+      lever: "exalt",
+    });
+    if (unrestricted.hitProbability > 0) {
+      const hasOpenSide = unrestricted.matchedTiers.some(
+        (t) => (t.side === "prefix" && availP > 0) || (t.side === "suffix" && availS > 0),
+      );
+      if (!hasOpenSide) {
+        return `No open ${unrestricted.matchedTiers[0]?.side ?? "affix"} slots remain (${availP}P/${availS}S open after fractured modifiers).`;
+      }
+      return "Mod group is already occupied by a pre-locked fractured modifier that does not satisfy this target.";
+    }
+  }
+
+  const baseOdds = computeCraftOdds({ pool, ilvl, target, lever: "exalt" });
+
+  // Check if a higher ilvl unlocks the target
+  const highIlvlOdds = computeCraftOdds({ pool, ilvl: 100, target, lever: "exalt" });
+  if (highIlvlOdds.hitProbability > 0 && highIlvlOdds.matchedTiers.length > 0) {
+    const minReqIlvl = Math.min(...highIlvlOdds.matchedTiers.map((t) => t.ilvl));
+    return `Requires ilvl ${minReqIlvl}+ (item is ilvl ${ilvl}).`;
+  }
+
+  // Check Desecrated-only pool
+  const desecrateOdds = computeCraftOdds({ pool, ilvl, target, lever: "desecrate" });
+  if (desecrateOdds.hitProbability > 0) {
+    return "Desecrated-only modifier (requires Well of Souls / Preserved or Ancient Bone; cannot roll with standard Exalted/Chaos orbs).";
+  }
+
+  // Check Essence catalog
+  const anyEss = findMatchingEssences({ itemClass: pool.itemClass, target, pool });
+  if (anyEss.exactMatches.length > 0) {
+    const ex = anyEss.exactMatches[0]!;
+    if (isFracturedStart && ex.essence.mechanism === "magic_to_rare") {
+      return `Only guaranteed by Magic-only ${ex.essence.name} ("${ex.rule.modText}"), which cannot be applied to a fractured Rare item.`;
+    }
+    if (includeEssences === false) {
+      return `Essence-only modifier (${ex.essence.name} guarantees "${ex.rule.modText}"); enable include_essences: true to use it.`;
+    }
+  }
+
+  if (baseOdds.warnings && baseOdds.warnings.length > 0) {
+    return baseOdds.warnings[0]!;
+  }
+
+  const matchedBf = matchBloodforgedKnownMod(target);
+  if (matchedBf) {
+    if (ilvl < 65) {
+      return `Bloodforged exclusive suffix ("${matchedBf}") requires ilvl 65+ Bloodvial Reforge (item is ilvl ${ilvl}).`;
+    }
+    if (findMatchingBloodvials(pool.itemClass, ilvl).length > 0) {
+      return `Bloodforged exclusive suffix ("${matchedBf}"); enable include_forgemarks: true to plan a Bloodvial Reforge.`;
+    }
+  }
+
+  return `Not present in ${pool.itemClass} mod pool at ilvl ${ilvl} (0 matching tiers).`;
+}
+
+function estimatePrefixWeightShare(
+  pool: ModPoolSpec,
+  ilvl: number,
+  lever: string,
+  blockedGroups: readonly string[],
+): number {
+  const { minModLevel } = resolveLeverMinLevel(lever);
+  const blocked = new Set(blockedGroups.map((g) => g.toLowerCase()));
+  let pW = 0;
+  let sW = 0;
+  for (const t of pool.tiers) {
+    if (t.weight <= 0 || t.ilvl > ilvl || t.ilvl < minModLevel) continue;
+    if (t.influence && t.influence !== "Base") continue;
+    if (blocked.has(t.group.toLowerCase())) continue;
+    if (t.side === "prefix") pW += t.weight;
+    else sW += t.weight;
+  }
+  const total = pW + sW;
+  return total > 0 ? pW / total : 0.5;
+}
+
+function buildSlotCapacity(input: {
+  maxP: number;
+  maxS: number;
+  maxCraftedMods: number;
+  fracP: number;
+  fracS: number;
+  targetP: number;
+  targetS: number;
+}): CraftPlanSlotCapacity {
+  const remP = Math.max(0, input.maxP - input.fracP - input.targetP);
+  const remS = Math.max(0, input.maxS - input.fracS - input.targetS);
+  const remTotal = remP + remS;
+  return {
+    max_prefixes: input.maxP,
+    max_suffixes: input.maxS,
+    max_affixes: input.maxP + input.maxS,
+    max_crafted_mods: input.maxCraftedMods,
+    pre_locked_prefixes: input.fracP,
+    pre_locked_suffixes: input.fracS,
+    remaining_open_prefixes: remP,
+    remaining_open_suffixes: remS,
+    available_crafted_mod_slots: Math.min(input.maxCraftedMods, remTotal),
+  };
+}
+
+function formatFracturedApplied(
+  resolved: readonly FracturedModResolution[],
+  targets: readonly string[],
+): Array<{ line: string; side: AffixSide; group: string; satisfiedTargets: string[] }> {
+  return resolved.map((r) => ({
+    line: r.line,
+    side: r.side,
+    group: r.group,
+    satisfiedTargets: r.satisfiedTargetIndices.map((idx) => targets[idx]!),
+  }));
+}
+
 /**
  * Stochastic Shortest-Path (SSP) MDP & Monte Carlo crafting planner.
  * For 1..4 resolvable targets, solves exact Bellman value iteration over `(hitMask, junkP, junkS)`
  * including Exalt / Greater / Perfect / Side-Targeted Omens / Greater Exaltation / Whittling / Annul / Restart,
  * and simulates `sims` complete finished items following the optimal policy for exact per-finished-item quantiles.
- * Falls back cleanly to the sequential heuristic planner when >4 targets or unmatchable targets are given.
+ * Falls back cleanly to the Annul-recovery sequential heuristic planner when >4 targets remain.
  */
 export const MAX_CRAFT_PLAN_SIMS = 10_000;
 
-export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
-  const { resolved: prices, pricesUsed } = mergeCraftPrices(input.prices);
+export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResultExtended {
+  const { resolved: prices, pricesUsed, catalystPrices, essencePrices } = mergeCraftPrices(input.prices);
   const rawSims = typeof input.sims === "number" && Number.isFinite(input.sims) ? Math.trunc(input.sims) : 2000;
   const sims = Math.max(200, Math.min(MAX_CRAFT_PLAN_SIMS, rawSims));
   const buy = input.buy_exalted ?? null;
 
-  const ssp = solveCraftSspMdp({
-    pool: input.pool,
-    ilvl: input.ilvl,
-    targets: input.targets,
-    prices,
-    includeEssences: input.includeEssences,
-    includeForgemarks: input.includeForgemarks,
-    forgemarkConfig: input.forgemarkConfig,
-    serleTriumph: input.serleTriumph,
-    astridCreativityEnabled: input.astridCreativityEnabled,
-    essenceTargetIndices: input.essenceTargetIndices,
-  });
+  const maxP = input.pool.maxPrefixes ?? 3;
+  const maxS = (input.pool.maxSuffixes ?? 3) + (input.serleTriumph ? 1 : 0);
+  const maxCraftedMods = input.astridCreativityEnabled ? 2 : 1;
 
-  if (ssp) {
-    const rand = mulberry32(input.seed ?? 42);
+  const rawFractured = input.fracturedMods ?? input.fractured_mods;
+  const fracInfo = resolveFracturedMods(input.pool, input.ilvl, rawFractured, input.targets, maxP);
+  const fracP = fracInfo.fracP;
+  const fracS = fracInfo.fracS;
+  const availP = Math.max(0, maxP - fracP);
+  const availS = Math.max(0, maxS - fracS);
+  const isFracturedStart = fracP + fracS > 0;
+
+  const isJewelry = /ring|amulet|belt/i.test(input.pool.itemClass);
+  const catalystQuality = isJewelry
+    ? resolveCatalystQualityForPlan({
+        pool: input.pool,
+        baseName: input.baseName,
+        quality: input.quality,
+        fracturedLines: fracInfo.resolved.map((f) => f.line),
+      })
+    : undefined;
+
+  const makeUnreachable = (
+    unreachableTargets: Array<{ target: string; reason: string }>,
+    extraNotes: string[] = [],
+    mechanicsUsed: string[] = [],
+  ): CraftPlanResultExtended => {
+    const reasons = unreachableTargets.map((u) => `${u.target}: ${u.reason}`);
+    return {
+      base: input.pool.itemClass,
+      ilvl: input.ilvl,
+      targets: input.targets,
+      reachable: false,
+      unreachable_targets: unreachableTargets,
+      recommended_strategy: `Unreachable target(s): ${unreachableTargets.map((u) => `${u.target} (${u.reason})`).join("; ")}`,
+      steps: [],
+      expected_cost_exalted: null as unknown as number,
+      p10_exalted: null as unknown as number,
+      p50_exalted: null as unknown as number,
+      p80_exalted: null as unknown as number,
+      p95_exalted: null as unknown as number,
+      buy_exalted: buy,
+      bailout_exalted: null as unknown as number,
+      trade_vs_craft: buy !== null ? "BUY" : "UNPRICED",
+      sims,
+      provenance: "exile-mcp MDP + Monte Carlo solver (community-estimate weights)",
+      prices_used: pricesUsed,
+      solver: "heuristic",
+      mechanics_used: mechanicsUsed,
+      ...(fracInfo.resolved.length > 0
+        ? { fractured_mods_applied: formatFracturedApplied(fracInfo.resolved, input.targets) }
+        : {}),
+      ...(catalystQuality !== undefined ? { catalyst_quality: catalystQuality } : {}),
+      provisional_notes: [...unreachableTargets.map((u) => `Unreachable target "${u.target}": ${u.reason}`), ...extraNotes],
+      validation: {
+        verdict: "invalid",
+        blocked: unreachableTargets.length,
+        unrecognized: 0,
+        reasons,
+      },
+    };
+  };
+
+  if (fracP > maxP || fracS > maxS) {
+    return makeUnreachable([
+      {
+        target: rawFractured?.join(", ") || "fractured_mods",
+        reason: `Pre-locked fractured modifiers (${fracP}P/${fracS}S) exceed base capacity (${maxP}P/${maxS}S).`,
+      },
+    ]);
+  }
+
+  // Partition targets into fractured-satisfied vs remaining active targets
+  const activeOrigIndices: number[] = [];
+  const activeTargets: string[] = [];
+  for (let i = 0; i < input.targets.length; i++) {
+    if (!fracInfo.satisfiedTargetIndices.has(i)) {
+      activeOrigIndices.push(i);
+      activeTargets.push(input.targets[i]!);
+    }
+  }
+
+  // Pre-flight reachability check on every active target (0 pool/Essence/Desecrate candidates, ilvl cap, or 0 open slots on side)
+  const unreachableTargets: Array<{ target: string; reason: string }> = [];
+  const usedGroupsCheck = new Set<string>(fracInfo.blockedGroups.map((g) => g.toLowerCase()));
+  const usedFamiliesCheck = new Set<string>(fracInfo.blockedFamilies.map((f) => f.toLowerCase()));
+  let slotOverflowTargets: Array<{ target: string; reason: string }> = [];
+  let countActiveP = 0;
+  let countActiveS = 0;
+  let craftedOnlyCount = 0;
+  let hasBloodvialTarget = false;
+  const desecrateOnlyIndices: number[] = [];
+  const allowBloodforged =
+    Boolean(input.includeForgemarks || input.forgemarkConfig?.enabled) &&
+    input.ilvl >= 65 &&
+    findMatchingBloodvials(input.pool.itemClass, input.ilvl).length > 0;
+  const getTierExclusiveFamily = (tierId: string): string | null => {
+    const full = input.pool.tiers.find((pt) => pt.id === tierId);
+    return full?.families?.find((f) => EXCLUSIVE_MOD_FAMILIES.has(f.toLowerCase()))?.toLowerCase() ?? null;
+  };
+
+  // Determine Essence eligibility per active target (honoring explicit false vs true vs auto-for-Essence-exclusive)
+  const essenceAllowedByActiveIdx = new Map<number, boolean>();
+  const explicitEssIndices = input.essenceTargetIndices ? new Set(input.essenceTargetIndices) : null;
+
+  for (let k = 0; k < activeTargets.length; k++) {
+    const origIdx = activeOrigIndices[k]!;
+    const target = activeTargets[k]!;
+    const allowEssThisTarget =
+      input.includeEssences === false
+        ? false
+        : input.includeEssences === true
+          ? !explicitEssIndices || explicitEssIndices.has(origIdx)
+          : undefined;
+
+    const odds = computeCraftOdds({
+      pool: input.pool,
+      ilvl: input.ilvl,
+      target,
+      lever: "exalt",
+      existingGroups: fracInfo.blockedGroups,
+      openPrefixes: availP,
+      openSuffixes: availS,
+    });
+
+    const chosenPoolTier =
+      odds.hitProbability > 0
+        ? odds.matchedTiers.find((t) => {
+            if (usedGroupsCheck.has(t.group.toLowerCase())) return false;
+            const fam = getTierExclusiveFamily(t.id);
+            return !fam || !usedFamiliesCheck.has(fam);
+          })
+        : undefined;
+
+    if (chosenPoolTier) {
+      usedGroupsCheck.add(chosenPoolTier.group.toLowerCase());
+      const exclFam = getTierExclusiveFamily(chosenPoolTier.id);
+      if (exclFam) usedFamiliesCheck.add(exclFam);
+      if (chosenPoolTier.side === "prefix") {
+        countActiveP++;
+        if (countActiveP > availP) {
+          slotOverflowTargets.push({
+            target,
+            reason: `Exceeds open prefix slots (${availP}P open after ${fracP} fractured prefix(es)).`,
+          });
+        }
+      } else {
+        countActiveS++;
+        if (countActiveS > availS) {
+          slotOverflowTargets.push({
+            target,
+            reason: `Exceeds open suffix slots (${availS}S open after ${fracS} fractured suffix(es)).`,
+          });
+        }
+      }
+      essenceAllowedByActiveIdx.set(k, allowEssThisTarget === true);
+      continue;
+    }
+
+    // If the target matched base-pool tiers but ALL matched tiers were blocked by an exclusive mod family or duplicate group,
+    // fail reachability immediately rather than falling through to Desecrate/Essence!
+    if (odds.hitProbability > 0 && odds.matchedTiers.length > 0) {
+      const famBlockedTier = odds.matchedTiers.find((t) => {
+        if (usedGroupsCheck.has(t.group.toLowerCase())) return false;
+        const fam = getTierExclusiveFamily(t.id);
+        return fam != null && usedFamiliesCheck.has(fam);
+      });
+      const reason = famBlockedTier
+        ? `Blocked by exclusive modifier family (${getTierExclusiveFamily(famBlockedTier.id)}): only one modifier from this family can exist per item.`
+        : "Conflicts with another target sharing the same modifier group.";
+      unreachableTargets.push({ target, reason });
+      continue;
+    }
+
+    // Pool had 0 reachable (or non-duplicate) tiers -> check Essences if enabled or default (not explicitly false)
+    const canTryEssence = allowEssThisTarget !== false;
+    const essRes = canTryEssence
+      ? findMatchingEssences({
+          itemClass: input.pool.itemClass,
+          target,
+          pool: input.pool,
+          mechanisms: isFracturedStart ? ["rare_replace", "rare_replace_fractured"] : undefined,
+        })
+      : { exactMatches: [] as MatchedEssenceResult[] };
+
+    const chosenEss = essRes.exactMatches.find((m) => {
+      if (usedGroupsCheck.has(`essence:${m.essence.family.toLowerCase()}`)) return false;
+      if (m.essence.family === "Infinite") {
+        return resolveInfiniteEssenceHitProb(input.pool, target, m.essence.name).hitProb > 0;
+      }
+      return true;
+    });
+    if (chosenEss) {
+      const essSide: AffixSide = chosenEss.rule.side === "both" ? (availP - countActiveP > 0 ? "prefix" : "suffix") : chosenEss.rule.side;
+      if ((essSide === "prefix" && availP <= 0) || (essSide === "suffix" && availS <= 0)) {
+        unreachableTargets.push({
+          target,
+          reason: `No open ${essSide} slot available for ${chosenEss.essence.name} (${availP}P/${availS}S open).`,
+        });
+        continue;
+      }
+      if (craftedOnlyCount >= maxCraftedMods) {
+        unreachableTargets.push({
+          target,
+          reason:
+            maxCraftedMods < 2
+              ? "Requires 2 crafted modifiers; PoE 2 1.0 limits items to 1 crafted modifier unless Astrid's Creativity (Socket-bound) is socketed"
+              : `Exceeds max ${maxCraftedMods} crafted modifiers allowed per item (even with Astrid's Creativity).`,
+        });
+        continue;
+      }
+      craftedOnlyCount++;
+      usedGroupsCheck.add(`essence:${chosenEss.essence.family.toLowerCase()}`);
+      if (essSide === "prefix") {
+        countActiveP++;
+        if (countActiveP > availP) {
+          slotOverflowTargets.push({
+            target,
+            reason: `Exceeds open prefix slots (${availP}P open after ${fracP} fractured prefix(es)).`,
+          });
+        }
+      } else {
+        countActiveS++;
+        if (countActiveS > availS) {
+          slotOverflowTargets.push({
+            target,
+            reason: `Exceeds open suffix slots (${availS}S open after ${fracS} fractured suffix(es)).`,
+          });
+        }
+      }
+      essenceAllowedByActiveIdx.set(k, true);
+      continue;
+    }
+
+    // Check Transcendent Alloy on Staves when target isn't in base pool (e.g. direct Alloy Extra Cold / combined query)
+    const chosenAlloy = canTryEssence ? matchTranscendentAlloyForTarget(input.pool.itemClass, target) : null;
+    if (chosenAlloy && !usedGroupsCheck.has(`alloy:${chosenAlloy.id}`)) {
+      if (availS <= 0) {
+        unreachableTargets.push({
+          target,
+          reason: `No open suffix slot available for ${chosenAlloy.name} (${availP}P/${availS}S open).`,
+        });
+        continue;
+      }
+      if (craftedOnlyCount >= maxCraftedMods) {
+        unreachableTargets.push({
+          target,
+          reason:
+            maxCraftedMods < 2
+              ? "Requires 2 crafted modifiers; PoE 2 1.0 limits items to 1 crafted modifier unless Astrid's Creativity (Socket-bound) is socketed"
+              : `Exceeds max ${maxCraftedMods} crafted modifiers allowed per item (even with Astrid's Creativity).`,
+        });
+        continue;
+      }
+      craftedOnlyCount++;
+      usedGroupsCheck.add(`alloy:${chosenAlloy.id}`);
+      countActiveS++;
+      if (countActiveS > availS) {
+        slotOverflowTargets.push({
+          target,
+          reason: `Exceeds open suffix slots (${availS}S open after ${fracS} fractured suffix(es)).`,
+        });
+      }
+      essenceAllowedByActiveIdx.set(k, true);
+      continue;
+    }
+
+    // Check Desecrated-only pool (at most 1 Desecrated modifier per item; can be finished via Preserved/Ancient Bone)
+    const desOdds = computeCraftOdds({
+      pool: input.pool,
+      ilvl: input.ilvl,
+      target,
+      lever: "desecrate",
+      existingGroups: fracInfo.blockedGroups,
+      openPrefixes: availP,
+      openSuffixes: availS,
+    });
+    const chosenDesTier =
+      desOdds.hitProbability > 0
+        ? desOdds.matchedTiers.find((t) => {
+            if (usedGroupsCheck.has(t.group.toLowerCase())) return false;
+            const fam = getTierExclusiveFamily(t.id);
+            return !fam || !usedFamiliesCheck.has(fam);
+          })
+        : undefined;
+    if (desOdds.hitProbability > 0 && !chosenDesTier) {
+      const famBlockedDes = desOdds.matchedTiers.find((t) => {
+        if (usedGroupsCheck.has(t.group.toLowerCase())) return false;
+        const fam = getTierExclusiveFamily(t.id);
+        return fam != null && usedFamiliesCheck.has(fam);
+      });
+      unreachableTargets.push({
+        target,
+        reason: famBlockedDes
+          ? `Blocked by exclusive modifier family (${getTierExclusiveFamily(famBlockedDes.id)}): only one modifier from this family can exist per item.`
+          : "Conflicts with another target sharing the same modifier group.",
+      });
+      continue;
+    }
+    if (chosenDesTier && activeTargets.length <= 5) {
+      if (desecrateOnlyIndices.length >= 1) {
+        unreachableTargets.push({
+          target,
+          reason: "An item can only hold 1 Desecrated modifier at a time (multiple Desecrated-only targets requested).",
+        });
+        continue;
+      }
+      usedGroupsCheck.add(chosenDesTier.group.toLowerCase());
+      const desExclFam = getTierExclusiveFamily(chosenDesTier.id);
+      if (desExclFam) usedFamiliesCheck.add(desExclFam);
+      if (chosenDesTier.side === "prefix") {
+        countActiveP++;
+        if (countActiveP > availP) {
+          slotOverflowTargets.push({
+            target,
+            reason: `Exceeds open prefix slots (${availP}P open after ${fracP} fractured prefix(es)).`,
+          });
+        }
+      } else {
+        countActiveS++;
+        if (countActiveS > availS) {
+          slotOverflowTargets.push({
+            target,
+            reason: `Exceeds open suffix slots (${availS}S open after ${fracS} fractured suffix(es)).`,
+          });
+        }
+      }
+      desecrateOnlyIndices.push(k);
+      essenceAllowedByActiveIdx.set(k, false);
+      continue;
+    }
+
+    // Check Bloodforged exclusive suffix pool when Bloodvial Reforge is enabled
+    const matchedBf = allowBloodforged ? matchBloodforgedKnownMod(target) : null;
+    if (matchedBf) {
+      const bfGroup = `bloodforged:${matchedBf.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`;
+      if (hasBloodvialTarget) {
+        unreachableTargets.push({
+          target,
+          reason: "At most 1 Bloodvial / Bloodforged modifier can be applied per item (max 1 Bloodvial per Reforge).",
+        });
+        continue;
+      }
+      if (usedGroupsCheck.has(bfGroup)) {
+        unreachableTargets.push({
+          target,
+          reason: "Conflicts with another target sharing the same Bloodforged modifier.",
+        });
+        continue;
+      }
+      if (availS <= 0) {
+        unreachableTargets.push({
+          target,
+          reason: `No open suffix slot available for Bloodvial Reforge (${availP}P/${availS}S open).`,
+        });
+        continue;
+      }
+      hasBloodvialTarget = true;
+      usedGroupsCheck.add(bfGroup);
+      countActiveS++;
+      if (countActiveS > availS) {
+        slotOverflowTargets.push({
+          target,
+          reason: `Exceeds open suffix slots (${availS}S open after ${fracS} fractured suffix(es)).`,
+        });
+      }
+      essenceAllowedByActiveIdx.set(k, false);
+      continue;
+    }
+
+    // Unreachable target!
+    const reason =
+      odds.hitProbability > 0 && !chosenPoolTier
+        ? "Conflicts with another target sharing the same modifier group."
+        : diagnoseUnreachableTarget({
+            pool: input.pool,
+            ilvl: input.ilvl,
+            target,
+            blockedGroups: fracInfo.blockedGroups,
+            isFracturedStart,
+            includeEssences: input.includeEssences,
+            availP,
+            availS,
+          });
+    unreachableTargets.push({ target, reason });
+  }
+
+  if (unreachableTargets.length > 0) {
+    return makeUnreachable(unreachableTargets);
+  }
+  if (slotOverflowTargets.length > 0) {
+    return makeUnreachable(slotOverflowTargets);
+  }
+
+  // All targets already satisfied by pre-locked fractured mods!
+  if (activeTargets.length === 0) {
+    const slotCapacity = buildSlotCapacity({
+      maxP,
+      maxS,
+      maxCraftedMods,
+      fracP,
+      fracS,
+      targetP: 0,
+      targetS: 0,
+    });
+
+    return {
+      base: input.pool.itemClass,
+      ilvl: input.ilvl,
+      targets: input.targets,
+      reachable: true,
+      starting_rarity: "rare",
+      recommended_strategy: "All target modifiers are already satisfied by fractured modifiers.",
+      steps: [],
+      expected_cost_exalted: 0,
+      p10_exalted: 0,
+      p50_exalted: 0,
+      p80_exalted: 0,
+      p95_exalted: 0,
+      buy_exalted: buy,
+      bailout_exalted: 0,
+      trade_vs_craft: buy !== null && buy > 0 ? "CRAFT" : "UNPRICED",
+      sims,
+      provenance: "exile-mcp SSP MDP + Monte Carlo solver (community-estimate weights)",
+      prices_used: pricesUsed,
+      solver: "ssp_mdp",
+      sunk_cost_restart_ex: 0,
+      mechanics_used: [],
+      fractured_mods_applied: formatFracturedApplied(fracInfo.resolved, input.targets),
+      slot_capacity: slotCapacity,
+      ...(catalystQuality !== undefined ? { catalyst_quality: catalystQuality } : {}),
+      provisional_notes: [
+        `All ${input.targets.length} target(s) are already present on the ${fracInfo.resolved.length} pre-locked fractured mod(s).`,
+      ],
+      validation: { verdict: "valid", blocked: 0, unrecognized: 0 },
+    };
+  }
+
+  // Build effective essenceTargetIndices (mapping back to original indices for solveCraftSspMdp)
+  const autoEssOrigIndices: number[] = [];
+  let effectiveIncludeEssences = input.includeEssences;
+  for (let k = 0; k < activeTargets.length; k++) {
+    if (essenceAllowedByActiveIdx.get(k)) {
+      autoEssOrigIndices.push(activeOrigIndices[k]!);
+    }
+  }
+  if (input.includeEssences === undefined && autoEssOrigIndices.length > 0) {
+    effectiveIncludeEssences = true;
+  }
+
+  const buildSspPlanParts = (
+    ssp: SspMdpResult,
+    simCount: number,
+    seedOffset: number,
+    desecrateFinisher?: {
+      target: string;
+      side: AffixSide;
+      boneName: string;
+      boneCost: number;
+      necroOmen: string | null;
+      necroCost: number;
+      useEchoes: boolean;
+      echoesCost: number;
+      hitProb: number;
+      useLightRetry: boolean;
+      lightAnnulCost: number;
+      estimatedWeights: boolean;
+      totalEvEx: number;
+    },
+    budgetOnly?: boolean,
+  ): CraftPlanResultExtended => {
+    const rand = mulberry32((input.seed ?? 42) + seedOffset);
     const runCosts: number[] = [];
     const maxActionsPerSim = 100_000;
     const policyByIdx = ssp.policyByIdx;
 
-    for (let s = 0; s < sims; s++) {
-      let stateIdx = 0;
-      let spent = ssp.restartCostEx;
-      let actions = 0;
+    if (!desecrateFinisher) {
+      for (let s = 0; s < simCount; s++) {
+        let stateIdx = 0;
+        let spent = ssp.restartCostEx;
+        let actions = 0;
 
-      while (stateIdx >= 0 && actions < maxActionsPerSim) {
-        actions++;
-        const entry = policyByIdx[stateIdx];
-        if (!entry || entry.transitions.length === 0) break;
-        spent += entry.costEx;
+        while (stateIdx >= 0 && actions < maxActionsPerSim) {
+          actions++;
+          const entry = policyByIdx[stateIdx];
+          if (!entry || entry.transitions.length === 0) break;
+          spent += entry.costEx;
 
-        const u = rand();
-        let cum = 0;
-        const trs = entry.transitions;
-        let nextIdx = trs[trs.length - 1]!.toIdx;
-        for (let t = 0; t < trs.length; t++) {
-          const tr = trs[t]!;
-          cum += tr.prob;
-          if (u <= cum) {
-            nextIdx = tr.toIdx;
-            break;
+          const u = rand();
+          let cum = 0;
+          const trs = entry.transitions;
+          let nextIdx = trs[trs.length - 1]!.toIdx;
+          for (let t = 0; t < trs.length; t++) {
+            const tr = trs[t]!;
+            cum += tr.prob;
+            if (u <= cum) {
+              nextIdx = tr.toIdx;
+              break;
+            }
+          }
+          stateIdx = nextIdx;
+        }
+
+        if (stateIdx === -1) {
+          runCosts.push(spent);
+        }
+      }
+    } else {
+      const clickCost = desecrateFinisher.boneCost + desecrateFinisher.necroCost + desecrateFinisher.echoesCost;
+      for (let s = 0; s < simCount; s++) {
+        let stateIdx = 0;
+        let spent = ssp.restartCostEx;
+        let actions = 0;
+        let finished = false;
+
+        while (!finished && actions < maxActionsPerSim) {
+          while (stateIdx >= 0 && actions < maxActionsPerSim) {
+            actions++;
+            const entry = policyByIdx[stateIdx];
+            if (!entry || entry.transitions.length === 0) break;
+            spent += entry.costEx;
+
+            const u = rand();
+            let cum = 0;
+            const trs = entry.transitions;
+            let nextIdx = trs[trs.length - 1]!.toIdx;
+            for (let t = 0; t < trs.length; t++) {
+              const tr = trs[t]!;
+              cum += tr.prob;
+              if (u <= cum) {
+                nextIdx = tr.toIdx;
+                break;
+              }
+            }
+            stateIdx = nextIdx;
+          }
+          if (stateIdx !== -1) break;
+
+          // Attempt Desecrate finisher
+          while (actions < maxActionsPerSim) {
+            actions++;
+            spent += clickCost;
+            if (rand() < desecrateFinisher.hitProb) {
+              finished = true;
+              break;
+            }
+            if (desecrateFinisher.useLightRetry) {
+              spent += desecrateFinisher.lightAnnulCost;
+            } else {
+              // Cheaper to restart the 4-target base craft than pay Omen of Light
+              stateIdx = 0;
+              spent += ssp.restartCostEx;
+              break;
+            }
           }
         }
-        stateIdx = nextIdx;
-      }
 
-      if (stateIdx === -1) {
-        runCosts.push(spent);
+        if (finished) {
+          runCosts.push(spent);
+        }
       }
     }
 
     runCosts.sort((a, b) => a - b);
-    const expected = Math.round(ssp.optimalEvEx * 10) / 10;
+    const expectedRaw = desecrateFinisher ? desecrateFinisher.totalEvEx : ssp.optimalEvEx;
+    const expected = Math.round(expectedRaw * 10) / 10;
     const p10 = quantile(runCosts, 0.1);
     const p50 = quantile(runCosts, 0.5);
     const p80 = quantile(runCosts, 0.8);
@@ -103,7 +867,23 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
             ? "BUY"
             : "BORDERLINE";
 
-    const steps: CraftPlanStep[] = ssp.principalPath.map((pStep, idx) => {
+    const totalTargetP =
+      ssp.targetSides.filter((s) => s === "prefix").length + (desecrateFinisher?.side === "prefix" ? 1 : 0);
+    const totalTargetS =
+      ssp.targetSides.filter((s) => s === "suffix").length + (desecrateFinisher?.side === "suffix" ? 1 : 0);
+    const slotCapacity = buildSlotCapacity({
+      maxP: ssp.maxPrefixes,
+      maxS: ssp.maxSuffixes,
+      maxCraftedMods: ssp.maxCraftedMods,
+      fracP,
+      fracS,
+      targetP: totalTargetP,
+      targetS: totalTargetS,
+    });
+
+    let startingRarity: "normal" | "magic" | "rare" = isFracturedStart ? "rare" : "normal";
+    const totalAdditiveSteps = ssp.principalPath.length + (desecrateFinisher ? 1 : 0);
+    const steps: CraftPlanStepExtended[] = ssp.principalPath.map((pStep, idx) => {
       let hitP = 0;
       let hitS = 0;
       for (let k = 0; k < ssp.targetSides.length; k++) {
@@ -112,13 +892,34 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
           else hitS++;
         }
       }
-      const openP = Math.max(0, ssp.maxPrefixes - hitP - pStep.onHitState.junkP);
-      const openS = Math.max(0, ssp.maxSuffixes - hitS - pStep.onHitState.junkS);
-      const isLast = pStep.onHitState.hitMask === ssp.goalMask || idx === ssp.principalPath.length - 1;
+      const openP = Math.max(0, ssp.maxPrefixes - fracP - hitP - pStep.onHitState.junkP);
+      const openS = Math.max(0, ssp.maxSuffixes - fracS - hitS - pStep.onHitState.junkS);
+      const isLast = !desecrateFinisher && (pStep.onHitState.hitMask === ssp.goalMask || idx === ssp.principalPath.length - 1);
+
+      const needsTransmuteSetup =
+        idx === 0 && pStep.actionId === "essence_greater" && !isFracturedStart && !/^Orb of Transmutation\b/i.test(pStep.action);
+      if (needsTransmuteSetup) {
+        startingRarity = "normal";
+      }
+      let stepAction = needsTransmuteSetup ? `Orb of Transmutation -> ${pStep.action}` : pStep.action;
+      let normalSetupNote: string | null = null;
+      if (idx === 0 && !needsTransmuteSetup && !isFracturedStart) {
+        const setup = applyNormalToRareSetupPrefix(
+          stepAction,
+          totalAdditiveSteps,
+          Boolean(desecrateFinisher),
+          budgetOnly,
+          ssp.maxPrefixes + ssp.maxSuffixes,
+        );
+        stepAction = setup.action;
+        normalSetupNote = setup.setupNote;
+      }
 
       const onHit = isLast
-        ? "Item complete — divine/quality & sell"
-        : `Proceed to step ${idx + 2} (${hitP}P/${hitS}S locked, ${openP}P/${openS}S open)`;
+        ? input.astridCreativityEnabled && slotCapacity.available_crafted_mod_slots > 0
+          ? `Item complete — ${slotCapacity.available_crafted_mod_slots} crafted modifier slot(s) usable via Astrid's Creativity (Socket-bound, Limited to: 1; cannot be overwritten while 2 crafted mods exist)`
+          : "Item complete — divine/quality & sell"
+        : `Proceed to step ${idx + 2} (${hitP + fracP}P/${hitS + fracS}S locked, ${openP}P/${openS}S open)`;
       const bailoutNote =
         buy !== null && buy > 0
           ? pStep.expectedRemainingEx > buy * 0.85
@@ -126,18 +927,33 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
             : `Remaining EV ~${Math.round(pStep.expectedRemainingEx)} ex vs ${Math.round(bailout)} ex bailout cap (85% of ${Math.round(buy)} ex buy) — stop if cumulative spend crosses ${Math.round(bailout)} ex.`
           : `Remaining EV ~${Math.round(pStep.expectedRemainingEx)} ex; stop and re-evaluate if spend exceeds p80 (${Math.round(p80)} ex).`;
 
-      const stepNotes =
-        pStep.actionId === "forgemark_reforge" || pStep.actionId === "bloodvial_reforge"
-          ? `1-time Reforge hit prob ${(pStep.hitProb * 100).toFixed(1)}% (remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`
-          : pStep.hitProb > 0
-            ? `~${(1 / pStep.hitProb).toFixed(1)} attempts on this step (remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`
-            : `Target not reachable at this ilvl (remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`;
+      let stepNotes: string;
+      if (pStep.actionId === "forgemark_reforge" || pStep.actionId === "bloodvial_reforge") {
+        stepNotes = `1-time Reforge hit prob ${(pStep.hitProb * 100).toFixed(1)}% (remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`;
+      } else if (needsTransmuteSetup) {
+        stepNotes =
+          pStep.hitProb < 1 && pStep.hitProb > 0
+            ? `~${(1 / pStep.hitProb).toFixed(1)} attempts — Orb of Transmutation upgrades Normal -> Magic before Magic-only Essence (skip Transmute if starting on a Magic base; remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`
+            : `Orb of Transmutation upgrades Normal -> Magic before Magic-only Essence (skip Transmute if starting on a Magic base; remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`;
+      } else if (pStep.isUnionStep && pStep.primaryTargetHitProb != null) {
+        stepNotes = `~${(1 / pStep.hitProb).toFixed(1)} attempts for any remaining target (union); principal "${pStep.targetLabels.join(" + ")}" single-target prob ${(pStep.primaryTargetHitProb * 100).toFixed(3)}% (remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`;
+      } else if (pStep.hitProb > 0) {
+        stepNotes = `~${(1 / pStep.hitProb).toFixed(1)} attempts on this step (remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`;
+      } else {
+        stepNotes = `Target not reachable at this ilvl (remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`;
+      }
+      if (normalSetupNote) {
+        stepNotes = `${normalSetupNote}; ${stepNotes}`;
+      }
 
       return {
-        step: pStep.step,
-        action: pStep.action,
+        step: idx + 1,
+        action: stepAction,
         cost_exalted: Math.round(pStep.costEx * 10) / 10,
         hit_prob: Math.round(pStep.hitProb * 10000) / 10000,
+        ...(pStep.isUnionStep ? { is_union_step: true } : {}),
+        ...(pStep.primaryTargetHitProb !== undefined ? { primary_target_hit_prob: pStep.primaryTargetHitProb } : {}),
+        ...(pStep.perTargetHitProbs ? { per_target_hit_probs: pStep.perTargetHitProbs } : {}),
         notes: stepNotes,
         recovery: {
           onHit,
@@ -147,10 +963,81 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
       };
     });
 
+    const mechanicsUsed = [...ssp.mechanicsUsed];
+    const sspNotes = [...ssp.provisionalNotes];
+
+    if (desecrateFinisher) {
+      const clickCost = desecrateFinisher.boneCost + desecrateFinisher.necroCost + desecrateFinisher.echoesCost;
+      const necroLabel =
+        desecrateFinisher.necroOmen === "sinistral_necromancy"
+          ? " + Omen of Sinistral Necromancy"
+          : desecrateFinisher.necroOmen === "dextral_necromancy"
+            ? " + Omen of Dextral Necromancy"
+            : "";
+      const echoesLabel = desecrateFinisher.useEchoes ? " + Omen of Abyssal Echoes" : "";
+      const desStepNum = steps.length + 1;
+      const onHitText =
+        input.astridCreativityEnabled && slotCapacity.available_crafted_mod_slots > 0
+          ? `Item complete — ${slotCapacity.available_crafted_mod_slots} crafted modifier slot(s) usable via Astrid's Creativity (Socket-bound, Limited to: 1; cannot be overwritten while 2 crafted mods exist)`
+          : "Item complete — divine/quality & sell";
+      const onMissText = desecrateFinisher.useLightRetry
+        ? `Omen of Light + Orb of Annulment (~${Math.round(desecrateFinisher.lightAnnulCost)} ex) to remove failed Desecrated modifier and retry Desecrate`
+        : `Restart on fresh base (~${Math.round(ssp.optimalEvEx)} ex to rebuild 4 base targets — cheaper than Omen of Light ${Math.round(desecrateFinisher.lightAnnulCost)} ex)`;
+      const remEvDes = Math.max(0, expectedRaw - ssp.optimalEvEx);
+      const bailoutNoteDes =
+        buy !== null && buy > 0
+          ? remEvDes > buy * 0.85
+            ? `Remaining EV (~${Math.round(remEvDes)} ex) exceeds 85% of buy price (${Math.round(buy)} ex) — buy finished item instead.`
+            : `Remaining EV ~${Math.round(remEvDes)} ex vs ${Math.round(bailout)} ex bailout cap — stop if cumulative spend crosses ${Math.round(bailout)} ex.`
+          : `Remaining EV ~${Math.round(remEvDes)} ex; stop and re-evaluate if spend exceeds p80 (${Math.round(p80)} ex).`;
+
+      steps.push({
+        step: desStepNum,
+        action: `Desecrate (${desecrateFinisher.boneName}${necroLabel}${echoesLabel}) for "${desecrateFinisher.target}"`,
+        cost_exalted: Math.round(clickCost * 10) / 10,
+        hit_prob: Math.round(desecrateFinisher.hitProb * 10000) / 10000,
+        notes: `~${(1 / desecrateFinisher.hitProb).toFixed(1)} attempts — Well of Souls 3-choice unveil without replacement${desecrateFinisher.useEchoes ? " + Abyssal Echoes reroll" : ""}${desecrateFinisher.estimatedWeights ? " (Desecrated weights estimated)" : ""}`,
+        recovery: {
+          onHit: onHitText,
+          onMiss: onMissText,
+          bailoutNote: bailoutNoteDes,
+        },
+      });
+      if (!mechanicsUsed.includes("desecrate")) mechanicsUsed.push("desecrate");
+      if (desecrateFinisher.useLightRetry && !mechanicsUsed.includes("omen_of_light_annul")) {
+        mechanicsUsed.push("omen_of_light_annul");
+      }
+      if (desecrateFinisher.estimatedWeights) {
+        sspNotes.push(
+          "Estimated Desecrated Odds: Bundled PoE2 1.0.0 data uses placeholder w=1 weights for Desecrated-only modifiers, so Desecrate unveil odds are estimated uniformly across eligible Desecrated-only modifiers on that side.",
+        );
+      }
+    }
+
+    for (let k = 0; k < ssp.targets.length; k++) {
+      const targetStr = ssp.targets[k]!;
+      const infStep = steps.find((s) => /Essence of the Infinite/i.test(s.action));
+      if (infStep && /\b(?:strength|dexterity|intelligence|str|dex|int)\b/i.test(targetStr)) {
+        const inf = resolveInfiniteEssenceHitProb(input.pool, targetStr, "Greater Essence of the Infinite");
+        if (inf.note && !sspNotes.includes(inf.note)) sspNotes.push(inf.note);
+      }
+    }
+
+    if (steps.length === 0 && activeTargets.length > 0) {
+      return makeUnreachable(
+        activeTargets.map((t) => ({
+          target: t,
+          reason: "Planner could not construct a valid crafting step sequence for this target combination.",
+        })),
+      );
+    }
+
     return {
       base: input.pool.itemClass,
       ilvl: input.ilvl,
       targets: input.targets,
+      reachable: true,
+      starting_rarity: startingRarity,
       recommended_strategy: steps.map((s) => s.action).join(" -> "),
       steps,
       expected_cost_exalted: expected,
@@ -161,18 +1048,604 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
       buy_exalted: buy,
       bailout_exalted: bailout,
       trade_vs_craft: verdict,
-      sims,
-      provenance: "exile-mcp SSP MDP + Monte Carlo solver (community-estimate weights)",
+      sims: simCount,
+      provenance: desecrateFinisher
+        ? "exile-mcp SSP MDP + Well of Souls Desecrate hybrid solver (community-estimate weights)"
+        : "exile-mcp SSP MDP + Monte Carlo solver (community-estimate weights)",
       prices_used: pricesUsed,
       solver: "ssp_mdp",
       sunk_cost_restart_ex: expected,
-      mechanics_used: ssp.mechanicsUsed,
-      provisional_notes: ssp.provisionalNotes,
+      mechanics_used: mechanicsUsed,
+      ...(fracInfo.resolved.length > 0
+        ? { fractured_mods_applied: formatFracturedApplied(fracInfo.resolved, input.targets) }
+        : {}),
+      slot_capacity: slotCapacity,
+      ...(ssp.catalystQuality !== undefined ? { catalyst_quality: ssp.catalystQuality } : {}),
+      provisional_notes: sspNotes,
     };
+  };
+
+  const solveHybridBasePlusDesecrate = (opts: {
+    budgetOnly?: boolean;
+    preferEchoes?: boolean;
+    simCount?: number;
+    seedOffset?: number;
+  }): CraftPlanResultExtended | null => {
+    if (activeTargets.length < 2 || activeTargets.length > 5) return null;
+    const candidateIndices =
+      desecrateOnlyIndices.length === 1
+        ? [desecrateOnlyIndices[0]!]
+        : activeTargets.map((_, idx) => idx);
+
+    const satisfiedOrigTargets = input.targets.filter((_, idx) => fracInfo.satisfiedTargetIndices.has(idx));
+    const essOrigSet = new Set(
+      input.includeEssences === undefined && autoEssOrigIndices.length > 0
+        ? autoEssOrigIndices
+        : input.essenceTargetIndices ?? [],
+    );
+    const hasExplicitEssSubset =
+      (input.includeEssences === undefined && autoEssOrigIndices.length > 0) ||
+      (input.includeEssences === true && input.essenceTargetIndices != null);
+
+    let bestHybrid: {
+      totalEv: number;
+      ssp: SspMdpResult;
+      finisher: {
+        target: string;
+        side: AffixSide;
+        boneName: string;
+        boneCost: number;
+        necroOmen: string | null;
+        necroCost: number;
+        useEchoes: boolean;
+        echoesCost: number;
+        hitProb: number;
+        useLightRetry: boolean;
+        lightAnnulCost: number;
+        estimatedWeights: boolean;
+        totalEvEx: number;
+      };
+    } | null = null;
+
+    for (const d of candidateIndices) {
+      const desTarget = activeTargets[d]!;
+      const restTargets = activeTargets.filter((_, idx) => idx !== d);
+      const restOrigIndices = activeOrigIndices.filter((_, idx) => idx !== d);
+
+      const desProbe = computeCraftOdds({
+        pool: input.pool,
+        ilvl: input.ilvl,
+        target: desTarget,
+        lever: "preserved_bone",
+        existingGroups: fracInfo.blockedGroups,
+        openPrefixes: availP,
+        openSuffixes: availS,
+      });
+      const desAncientProbe =
+        desProbe.hitProbability > 0
+          ? desProbe
+          : computeCraftOdds({
+              pool: input.pool,
+              ilvl: input.ilvl,
+              target: desTarget,
+              lever: "ancient_bone",
+              existingGroups: fracInfo.blockedGroups,
+              openPrefixes: availP,
+              openSuffixes: availS,
+            });
+      const desEligibleTiers = desAncientProbe.matchedTiers.filter((t) => {
+        const fam = getTierExclusiveFamily(t.id);
+        return !fam || !fracInfo.blockedFamilies.includes(fam);
+      });
+      if (desAncientProbe.hitProbability <= 0 || desEligibleTiers.length === 0) continue;
+
+      const possibleSides = [...new Set(desEligibleTiers.map((t) => t.side))];
+      const hybridTargets = [...satisfiedOrigTargets, ...restTargets];
+      const remappedEssIndices: number[] = [];
+      if (hasExplicitEssSubset) {
+        restOrigIndices.forEach((origIdx, rIdx) => {
+          if (essOrigSet.has(origIdx)) remappedEssIndices.push(satisfiedOrigTargets.length + rIdx);
+        });
+      }
+
+      for (const sideD of possibleSides) {
+        const resP = sideD === "prefix" ? 1 : 0;
+        const resS = sideD === "suffix" ? 1 : 0;
+        const baseSsp = solveCraftSspMdp({
+          pool: input.pool,
+          ilvl: input.ilvl,
+          targets: hybridTargets,
+          prices,
+          includeEssences: effectiveIncludeEssences,
+          includeForgemarks: input.includeForgemarks,
+          forgemarkConfig: input.forgemarkConfig,
+          serleTriumph: input.serleTriumph,
+          astridCreativityEnabled: input.astridCreativityEnabled,
+          essenceTargetIndices: hasExplicitEssSubset ? remappedEssIndices : undefined,
+          fracturedMods: rawFractured,
+          quality: input.quality,
+          baseName: input.baseName,
+          reserveOpenPrefixes: resP,
+          reserveOpenSuffixes: resS,
+          budgetOnly: opts.budgetOnly,
+          catalystPrices,
+          essencePrices,
+        });
+        if (!baseSsp) continue;
+
+        const baseTargetP = baseSsp.targetSides.filter((s) => s === "prefix").length;
+        const baseTargetS = baseSsp.targetSides.filter((s) => s === "suffix").length;
+        const needsNecro = sideD === "prefix" ? availS - baseTargetS > 0 : availP - baseTargetP > 0;
+        const necroOmen = needsNecro
+          ? sideD === "prefix"
+            ? "sinistral_necromancy"
+            : "dextral_necromancy"
+          : null;
+        const necroCost = needsNecro
+          ? sideD === "prefix"
+            ? prices.sinistralNecromancyEx
+            : prices.dextralNecromancyEx
+          : 0;
+        const boneTiers: Array<"preserved" | "ancient"> = opts.budgetOnly ? ["preserved"] : ["preserved", "ancient"];
+        const echoOpts: boolean[] = opts.budgetOnly
+          ? [false]
+          : opts.preferEchoes
+            ? [true, false]
+            : [false, true];
+
+        for (const boneTier of boneTiers) {
+          const boneName = getBoneName(input.pool.itemClass, boneTier);
+          const boneCost = getBonePriceEx(input.pool.itemClass, boneTier, prices);
+          const boneLever = boneTier === "ancient" ? "ancient_bone" : "preserved_bone";
+
+          for (const useEchoes of echoOpts) {
+            const echoesCost = useEchoes ? prices.abyssalEchoesEx : 0;
+            const desOmens = [
+              ...(necroOmen ? [necroOmen] : []),
+              ...(useEchoes ? ["abyssal_echoes"] : []),
+            ];
+            const desOdds = computeCraftOdds({
+              pool: input.pool,
+              ilvl: input.ilvl,
+              target: desTarget,
+              lever: boneLever,
+              omens: desOmens,
+              existingGroups: [...fracInfo.blockedGroups, ...baseSsp.targetGroups],
+              openPrefixes: sideD === "prefix" ? 1 : 0,
+              openSuffixes: sideD === "suffix" ? 1 : 0,
+            });
+            const desHasUnblockedFamily = desOdds.matchedTiers.some((t) => {
+              const fam = getTierExclusiveFamily(t.id);
+              return !fam || !fracInfo.blockedFamilies.includes(fam);
+            });
+            if (desOdds.hitProbability <= 0 || !desHasUnblockedFamily) continue;
+
+            const pDes = desOdds.hitProbability;
+            const clickCost = boneCost + necroCost + echoesCost;
+            const lightAnnulCost = prices.omenOfLightEx + prices.annulEx;
+            const useLightRetry = !opts.budgetOnly && lightAnnulCost < baseSsp.optimalEvEx;
+            const retryCost = useLightRetry ? lightAnnulCost : baseSsp.optimalEvEx;
+            const totalEv = baseSsp.optimalEvEx + (clickCost + (1 - pDes) * retryCost) / pDes;
+
+            const shouldSelect = opts.preferEchoes
+              ? !bestHybrid ||
+                (useEchoes && !bestHybrid.finisher.useEchoes) ||
+                (useEchoes === bestHybrid.finisher.useEchoes && totalEv < bestHybrid.totalEv)
+              : !bestHybrid || totalEv < bestHybrid.totalEv;
+
+            if (shouldSelect) {
+              bestHybrid = {
+                totalEv,
+                ssp: baseSsp,
+                finisher: {
+                  target: desTarget,
+                  side: sideD,
+                  boneName,
+                  boneCost,
+                  necroOmen,
+                  necroCost,
+                  useEchoes,
+                  echoesCost,
+                  hitProb: pDes,
+                  useLightRetry,
+                  lightAnnulCost,
+                  estimatedWeights: Boolean(desOdds.desecratedWeightsEstimated),
+                  totalEvEx: totalEv,
+                },
+              };
+            }
+          }
+        }
+      }
+    }
+
+    if (!bestHybrid) return null;
+    return buildSspPlanParts(bestHybrid.ssp, opts.simCount ?? sims, opts.seedOffset ?? 0, bestHybrid.finisher, opts.budgetOnly);
+  };
+
+  const attachAlternatives = (primary: CraftPlanResultExtended): CraftPlanResultExtended => {
+    const altSims = Math.min(sims, 400);
+    const optEv = primary.expected_cost_exalted ?? 0;
+    const optMaxStep = maxStepCostEx(primary.steps);
+    const alts: CraftPlanAlternative[] = [
+      {
+        label: "optimal",
+        summary: primary.recommended_strategy,
+        expected_cost_exalted: primary.expected_cost_exalted,
+        max_step_cost_ex: optMaxStep,
+        steps: primary.steps,
+      },
+    ];
+
+    // Budget alternative: avoid Perfect Exalt/Chaos, Greater Exaltation, Sinistral/Dextral Exaltation, Whittling, Erasure, side-targeted Annul, Abyssal Echoes, Omen of Light, and costly catalysts (>50 ex per slam)
+    let budgetCandidate: CraftPlanResultExtended | null = null;
+    if (activeTargets.length <= 4 && desecrateOnlyIndices.length === 0) {
+      const budgetSsp = solveCraftSspMdp({
+        pool: input.pool,
+        ilvl: input.ilvl,
+        targets: input.targets,
+        prices,
+        includeEssences: effectiveIncludeEssences ?? true,
+        includeForgemarks: input.includeForgemarks,
+        forgemarkConfig: input.forgemarkConfig,
+        serleTriumph: input.serleTriumph,
+        astridCreativityEnabled: input.astridCreativityEnabled,
+        essenceTargetIndices:
+          input.includeEssences === undefined && autoEssOrigIndices.length > 0
+            ? autoEssOrigIndices
+            : input.essenceTargetIndices,
+        fracturedMods: rawFractured,
+        quality: input.quality,
+        baseName: input.baseName,
+        budgetOnly: true,
+        catalystPrices,
+        essencePrices,
+      });
+      if (budgetSsp) {
+        budgetCandidate = buildSspPlanParts(budgetSsp, altSims, 101, undefined, true);
+      }
+    } else if (activeTargets.length === 5 || desecrateOnlyIndices.length === 1) {
+      budgetCandidate = solveHybridBasePlusDesecrate({ budgetOnly: true, simCount: altSims, seedOffset: 101 });
+    }
+
+    const optimalIsCheapestNote = "Optimal route is already the lowest-EV full route; to spend less, drop the rarest target mod.";
+    if (budgetCandidate && budgetCandidate.reachable !== false && budgetCandidate.steps.length > 0) {
+      const bEv = budgetCandidate.expected_cost_exalted ?? 0;
+      const bMaxStep = maxStepCostEx(budgetCandidate.steps);
+      if (bEv > optEv + 0.05) {
+        if (bMaxStep < optMaxStep - 0.5) {
+          const settledCount = Math.max(1, input.targets.length - 1);
+          alts.push({
+            label: "budget",
+            summary: `Low per-click cost (no expensive omens) — higher total restart EV than optimal for all ${input.targets.length} targets; recommended to settle at ${settledCount} mods on a tight budget`,
+            expected_cost_exalted: bEv,
+            max_step_cost_ex: bMaxStep,
+            note: `Lower per-click spend (max ${bMaxStep} ex vs ${optMaxStep} ex optimal), but higher total restart EV (${bEv} ex vs ${optEv} ex) for all ${input.targets.length} targets; drop the rarest target mod on a tight budget.`,
+            steps: budgetCandidate.steps,
+          });
+        } else {
+          alts.push({
+            label: "budget",
+            summary: `${primary.recommended_strategy} — ${optimalIsCheapestNote}`,
+            expected_cost_exalted: optEv,
+            max_step_cost_ex: optMaxStep,
+            note: optimalIsCheapestNote,
+            steps: primary.steps,
+          });
+        }
+      } else if (budgetCandidate.recommended_strategy === primary.recommended_strategy) {
+        alts.push({
+          label: "budget",
+          summary: `${budgetCandidate.recommended_strategy} — ${optimalIsCheapestNote}`,
+          expected_cost_exalted: bEv,
+          max_step_cost_ex: bMaxStep,
+          note: optimalIsCheapestNote,
+          steps: budgetCandidate.steps,
+        });
+      } else {
+        alts.push({
+          label: "budget",
+          summary: budgetCandidate.recommended_strategy,
+          expected_cost_exalted: bEv,
+          max_step_cost_ex: bMaxStep,
+          note:
+            bMaxStep < optMaxStep - 0.5
+              ? `Low per-click cost (no expensive omens, max ${bMaxStep} ex vs ${optMaxStep} ex optimal) with <= optimal total EV.`
+              : "Budget route without expensive omens.",
+          steps: budgetCandidate.steps,
+        });
+      }
+    } else {
+      alts.push({
+        label: "budget",
+        summary: `${primary.recommended_strategy} — ${optimalIsCheapestNote}`,
+        expected_cost_exalted: primary.expected_cost_exalted,
+        max_step_cost_ex: optMaxStep,
+        note: optimalIsCheapestNote,
+        steps: primary.steps,
+      });
+    }
+
+    // Deterministic / low-variance alternative: Essences + Abyssal Echoes Desecrate finisher
+    let detAdded = false;
+    if (activeTargets.length >= 2 && activeTargets.length <= 5) {
+      const detHybrid = solveHybridBasePlusDesecrate({
+        preferEchoes: true,
+        simCount: altSims,
+        seedOffset: 202,
+      });
+      if (detHybrid && detHybrid.reachable !== false && detHybrid.steps.length > 0) {
+        alts.push({
+          label: "deterministic",
+          summary: detHybrid.recommended_strategy,
+          expected_cost_exalted: detHybrid.expected_cost_exalted,
+          max_step_cost_ex: maxStepCostEx(detHybrid.steps),
+          steps: detHybrid.steps,
+        });
+        detAdded = true;
+      }
+    }
+    if (!detAdded) {
+      alts.push({
+        label: "deterministic",
+        summary: primary.recommended_strategy,
+        expected_cost_exalted: primary.expected_cost_exalted,
+        max_step_cost_ex: optMaxStep,
+        steps: primary.steps,
+      });
+    }
+
+    return {
+      ...primary,
+      alternatives: alts,
+    };
+  };
+
+  const ssp =
+    desecrateOnlyIndices.length === 0
+      ? solveCraftSspMdp({
+          pool: input.pool,
+          ilvl: input.ilvl,
+          targets: input.targets,
+          prices,
+          includeEssences: effectiveIncludeEssences,
+          includeForgemarks: input.includeForgemarks,
+          forgemarkConfig: input.forgemarkConfig,
+          serleTriumph: input.serleTriumph,
+          astridCreativityEnabled: input.astridCreativityEnabled,
+          essenceTargetIndices:
+            input.includeEssences === undefined && autoEssOrigIndices.length > 0
+              ? autoEssOrigIndices
+              : input.essenceTargetIndices,
+          fracturedMods: rawFractured,
+          quality: input.quality,
+          baseName: input.baseName,
+          catalystPrices,
+          essencePrices,
+        })
+      : null;
+
+  if (ssp) {
+    const built = buildSspPlanParts(ssp, sims, 0);
+    return built.reachable === false ? built : attachAlternatives(built);
   }
 
-  // Fallback heuristic sequential planner (for >4 targets or unmatchable/duplicate targets)
-  const steps: CraftPlanStep[] = [];
+  // Evaluate 4-target ssp_mdp + 5th-mod Desecrate hybrid for 5-target crafts (and Desecrated-only targets <= 5)
+  const hybridDesecratePlan =
+    activeTargets.length === 5 || desecrateOnlyIndices.length === 1
+      ? solveHybridBasePlusDesecrate({ simCount: sims, seedOffset: 0 })
+      : null;
+  if (desecrateOnlyIndices.length === 1) {
+    if (hybridDesecratePlan && hybridDesecratePlan.reachable !== false) return attachAlternatives(hybridDesecratePlan);
+    return makeUnreachable([
+      {
+        target: activeTargets[desecrateOnlyIndices[0]!]!,
+        reason: "Desecrated-only modifier cannot fit alongside the remaining base targets.",
+      },
+    ]);
+  }
+
+  // Fallback heuristic sequential planner + Annul-recovery Monte Carlo (for 5..6 remaining targets)
+  const heuristicMechanics = new Set<string>();
+  const usedGroups: string[] = [...fracInfo.blockedGroups];
+  const resolvedCatQuality = catalystQuality ?? 20;
+
+  interface HeuristicTargetOption {
+    origIdx: number;
+    target: string;
+    side: AffixSide;
+    group: string;
+    magicEssence: MatchedEssenceResult | null;
+    magicEssProb: number;
+    magicEssCost: number;
+    magicEssEv: number;
+    rareEssence: MatchedEssenceResult | null;
+    bestExaltEv: number;
+    bestExaltProb: number;
+  }
+
+  const probeOptions: HeuristicTargetOption[] = [];
+  for (let k = 0; k < activeTargets.length; k++) {
+    const target = activeTargets[k]!;
+    const allowEss = essenceAllowedByActiveIdx.get(k) === true;
+
+    const odds = computeCraftOdds({
+      pool: input.pool,
+      ilvl: input.ilvl,
+      target,
+      lever: "exalt",
+      existingGroups: fracInfo.blockedGroups,
+      openPrefixes: availP,
+      openSuffixes: availS,
+    });
+    const bestGreater = computeCraftOdds({
+      pool: input.pool,
+      ilvl: input.ilvl,
+      target,
+      lever: "exalt_greater",
+      existingGroups: fracInfo.blockedGroups,
+      openPrefixes: availP,
+      openSuffixes: availS,
+    });
+    const bestPerf = computeCraftOdds({
+      pool: input.pool,
+      ilvl: input.ilvl,
+      target,
+      lever: "exalt_perfect",
+      existingGroups: fracInfo.blockedGroups,
+      openPrefixes: availP,
+      openSuffixes: availS,
+    });
+
+    let magicEss =
+      allowEss && !isFracturedStart
+        ? findMatchingEssences({
+            itemClass: input.pool.itemClass,
+            target,
+            pool: input.pool,
+            mechanisms: ["magic_to_rare"],
+          }).exactMatches[0] ?? null
+        : null;
+    let magicEssProb = 1;
+    if (magicEss && magicEss.essence.family === "Infinite") {
+      const inf = resolveInfiniteEssenceHitProb(input.pool, target, magicEss.essence.name);
+      if (inf.hitProb <= 0) magicEss = null;
+      else magicEssProb = inf.hitProb;
+    }
+    let rareEss = allowEss
+      ? findMatchingEssences({
+          itemClass: input.pool.itemClass,
+          target,
+          pool: input.pool,
+          mechanisms: ["rare_replace", "rare_replace_fractured"],
+        }).exactMatches[0] ?? null
+      : null;
+    if (rareEss && rareEss.essence.family === "Infinite") {
+      const inf = resolveInfiniteEssenceHitProb(input.pool, target, rareEss.essence.name);
+      if (inf.hitProb <= 0) rareEss = null;
+    }
+
+    const tier = odds.matchedTiers[0] ?? bestPerf.matchedTiers[0];
+    const side: AffixSide = tier
+      ? tier.side
+      : magicEss
+        ? magicEss.rule.side === "both"
+          ? "prefix"
+          : magicEss.rule.side
+        : rareEss
+          ? rareEss.rule.side === "both"
+            ? "suffix"
+            : rareEss.rule.side
+          : "prefix";
+    const group = tier
+      ? tier.group
+      : magicEss
+        ? `essence:${magicEss.essence.family.toLowerCase()}`
+        : rareEss
+          ? `essence:${rareEss.essence.family.toLowerCase()}`
+          : "";
+
+    const bestProb = Math.max(odds.hitProbability, bestGreater.hitProbability, bestPerf.hitProbability);
+    const step1Pen = prices.baseEx + prices.alchemyEx;
+    const step1Ev = (p: number, orbCost: number): number => (p > 0 ? (orbCost + (1 - p) * step1Pen) / p : Infinity);
+    const bestExaltEv = Math.min(
+      step1Ev(odds.hitProbability, prices.exaltEx),
+      step1Ev(bestGreater.hitProbability, prices.greaterExaltEx),
+      step1Ev(bestPerf.hitProbability, prices.perfectExaltEx),
+    );
+
+    const magicEssCost = magicEss
+      ? getEssencePriceEx(magicEss.essence.name, magicEss.essence.tier, prices, essencePrices)
+      : Infinity;
+    const magicEssEv =
+      magicEss && magicEssProb > 0
+        ? (magicEssCost + (1 - magicEssProb) * (prices.baseEx + prices.alchemyEx)) / magicEssProb
+        : Infinity;
+
+    probeOptions.push({
+      origIdx: activeOrigIndices[k]!,
+      target,
+      side,
+      group,
+      magicEssence: magicEss,
+      magicEssProb,
+      magicEssCost,
+      magicEssEv,
+      rareEssence: rareEss,
+      bestExaltEv: bestExaltEv,
+      bestExaltProb: bestProb,
+    });
+  }
+
+  // Order targets smartly:
+  // 1) Best Magic-to-Rare Essence (if non-fractured start and it's cheaper than Exalting or target is Essence-exclusive).
+  //    If any target is Essence-exclusive (bestExaltProb <= 0), reserve the single Essence slot for it rather than burning it on a pool-rollable mod!
+  // 2) Non-Essence-exclusive targets sorted hardest (lowest hit probability) first
+  // 3) Rare-replace Essence targets placed after at least 1 mod exists on the item
+  const hasAnyEssenceExclusive = probeOptions.some((o) => o.bestExaltProb <= 0);
+  let chosenMagicFirstIdx = -1;
+  if (!isFracturedStart) {
+    let bestEssScore = Infinity;
+    let bestEssExaltProb = Infinity;
+    for (let i = 0; i < probeOptions.length; i++) {
+      const opt = probeOptions[i]!;
+      if (!opt.magicEssence) continue;
+      if (hasAnyEssenceExclusive && opt.bestExaltProb > 0) continue;
+      if (opt.bestExaltProb <= 0 || opt.magicEssEv < opt.bestExaltEv) {
+        if (
+          opt.magicEssEv < bestEssScore - 1e-6 ||
+          (Math.abs(opt.magicEssEv - bestEssScore) <= 1e-6 && opt.bestExaltProb < bestEssExaltProb)
+        ) {
+          bestEssScore = opt.magicEssEv;
+          bestEssExaltProb = opt.bestExaltProb;
+          chosenMagicFirstIdx = i;
+        }
+      }
+    }
+  }
+
+  const orderedOptions: HeuristicTargetOption[] = [];
+  if (chosenMagicFirstIdx >= 0) {
+    orderedOptions.push(probeOptions[chosenMagicFirstIdx]!);
+  }
+  const rareEssDeferred: HeuristicTargetOption[] = [];
+  const normalPoolOpts: HeuristicTargetOption[] = [];
+  for (let i = 0; i < probeOptions.length; i++) {
+    if (i === chosenMagicFirstIdx) continue;
+    const opt = probeOptions[i]!;
+    if (opt.rareEssence && (opt.bestExaltProb <= 0 || prices.perfectEssenceEx + prices.dextralCrystallisationEx < opt.bestExaltEv)) {
+      rareEssDeferred.push(opt);
+    } else {
+      normalPoolOpts.push(opt);
+    }
+  }
+  // Hunt highest Step-1 EV (hardest/most expensive mod to roll from scratch) first on a cheap fresh base
+  normalPoolOpts.sort((a, b) => b.bestExaltEv - a.bestExaltEv || a.bestExaltProb - b.bestExaltProb || a.origIdx - b.origIdx);
+  orderedOptions.push(...normalPoolOpts);
+  // Insert rare-replace Essence targets right after the first mod (or at the end if all others are rare-replace)
+  if (rareEssDeferred.length > 0) {
+    const insertAt = Math.min(orderedOptions.length, Math.max(1, orderedOptions.length - 1));
+    orderedOptions.splice(insertAt, 0, ...rareEssDeferred);
+  }
+
+  interface PlannedStepSpec {
+    target: string;
+    side: AffixSide;
+    kind: "exalt" | "magic_essence" | "rare_essence";
+    p: number;
+    cost: number;
+    stepEv: number;
+    missJunkPProb: number;
+    /** Better orb/omen choice when re-rolling this target with existing keepers (missPenalty = recoveryCost). */
+    recoveryP?: number;
+    recoveryCost?: number;
+    recoveryMissJunkPProb?: number;
+    essenceName?: string;
+    essenceModText?: string;
+    rareNeedsPad?: boolean;
+  }
+
+  const steps: CraftPlanStepExtended[] = [];
   const stepMeta: Array<{
     stepEv: number;
     openAfter: number;
@@ -180,30 +1653,184 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
     openS: number;
     lockedP: number;
     lockedS: number;
-    side?: "prefix" | "suffix";
+    side: AffixSide;
     isLast: boolean;
   }> = [];
+  const plannedSpecs: PlannedStepSpec[] = [];
 
-  const stepProbs: Array<{ p: number; cost: number }> = [];
-  const usedGroups: string[] = [];
-  let openP = input.pool.maxPrefixes ?? 3;
-  let openS = input.pool.maxSuffixes ?? 3;
-  let lockedP = 0;
-  let lockedS = 0;
-
-  const isJewelry = /ring|amulet|belt/i.test(input.pool.itemClass);
-  const heuristicMechanics = new Set<string>();
-  const includeEssences = input.includeEssences === true;
-  const essenceAllowedIndices =
-    includeEssences && input.essenceTargetIndices ? new Set(input.essenceTargetIndices) : null;
+  let openP = availP;
+  let openS = availS;
+  let lockedP = fracP;
+  let lockedS = fracS;
   let usedEssence = false;
+  let guaranteedNonFracP = 0;
+  let guaranteedNonFracS = 0;
+  let guaranteedUnknown = 0;
+  let startingRarity: "normal" | "magic" | "rare" = isFracturedStart ? "rare" : "rare";
+
   const recoveryCost = Math.min(
     prices.whittlingEx + prices.chaosEx,
+    prices.sinistralErasureEx + prices.chaosEx,
+    prices.dextralErasureEx + prices.chaosEx,
     Math.min(prices.sinistralAnnulEx, prices.dextralAnnulEx) + prices.annulEx,
   );
 
-  for (let i = 0; i < input.targets.length; i++) {
-    const target = input.targets[i]!;
+  for (let i = 0; i < orderedOptions.length; i++) {
+    const opt = orderedOptions[i]!;
+    const target = opt.target;
+
+    // 1) Magic-to-Rare Essence at Step 1 (only when selected by chosenMagicFirstIdx so Essence-exclusive targets are never starved)
+    if (i === 0 && chosenMagicFirstIdx >= 0 && !isFracturedStart && !usedEssence && opt.magicEssence) {
+      const essSide: AffixSide = opt.magicEssence.rule.side === "both" ? opt.side : opt.magicEssence.rule.side;
+      const slotAvail = essSide === "prefix" ? openP > 0 : openS > 0;
+      if (slotAvail && (opt.bestExaltProb <= 0 || opt.magicEssEv < opt.bestExaltEv)) {
+        usedEssence = true;
+        startingRarity = "normal";
+        heuristicMechanics.add("essence_greater");
+        if (opt.group) usedGroups.push(opt.group);
+        if (essSide === "prefix") {
+          openP = Math.max(0, openP - 1);
+          lockedP++;
+          guaranteedNonFracP++;
+        } else {
+          openS = Math.max(0, openS - 1);
+          lockedS++;
+          guaranteedNonFracS++;
+        }
+        // Orb of Transmutation adds 1 unknown-side mod before Greater Essence upgrades Magic -> Rare
+        guaranteedUnknown++;
+
+        const actionName = `Orb of Transmutation -> ${opt.magicEssence.essence.name} ("${opt.magicEssence.rule.modText}")`;
+        plannedSpecs.push({
+          target,
+          side: essSide,
+          kind: "magic_essence",
+          p: opt.magicEssProb,
+          cost: opt.magicEssCost,
+          stepEv: opt.magicEssEv,
+          missJunkPProb: 0.5,
+          essenceName: opt.magicEssence.essence.name,
+          essenceModText: opt.magicEssence.rule.modText,
+        });
+        stepMeta.push({
+          stepEv: opt.magicEssEv,
+          openAfter: openP + openS,
+          openP,
+          openS,
+          lockedP,
+          lockedS,
+          side: essSide,
+          isLast: false,
+        });
+        steps.push({
+          step: steps.length + 1,
+          action: actionName,
+          cost_exalted: opt.magicEssCost,
+          hit_prob: Math.round(opt.magicEssProb * 10000) / 10000,
+          notes:
+            opt.magicEssProb < 1
+              ? `~${(1 / opt.magicEssProb).toFixed(1)} attempts — Orb of Transmutation upgrades Normal -> Magic before Magic-only Essence (skip Transmute if starting on a Magic base)`
+              : "Orb of Transmutation upgrades Normal -> Magic before Magic-only Essence (skip Transmute if starting on a Magic base)",
+        });
+
+        // If all open affix slots are required by the target list (e.g. 6-target craft),
+        // Transmute -> Greater Essence creates 2 mods (1 target + 1 random Magic mod), leaving only 4 slots.
+        // Emit an explicit Orb of Annulment step to remove the random Magic mod before filling remaining slots.
+        if (activeTargets.length >= availP + availS && guaranteedUnknown > 0) {
+          guaranteedUnknown--;
+          heuristicMechanics.add("annul");
+          stepMeta.push({
+            stepEv: prices.annulEx * 2 + prices.baseEx,
+            openAfter: openP + openS,
+            openP,
+            openS,
+            lockedP,
+            lockedS,
+            side: essSide,
+            isLast: false,
+          });
+          steps.push({
+            step: steps.length + 1,
+            action: "Orb of Annulment",
+            cost_exalted: prices.annulEx,
+            hit_prob: 0.5,
+            notes:
+              "2.0 attempts — removes the random Magic mod created by Orb of Transmutation while keeping the Essence mod so all remaining slots fit (restart on miss)",
+          });
+        }
+        continue;
+      }
+    }
+
+    // 2) Rare-replace Essence (Perfect / Corrupted Essence + Crystallisation Omen)
+    if (!usedEssence && opt.rareEssence && (opt.bestExaltProb <= 0 || prices.perfectEssenceEx + prices.dextralCrystallisationEx < opt.bestExaltEv)) {
+      const essSide: AffixSide = opt.rareEssence.rule.side === "both" ? opt.side : opt.rareEssence.rule.side;
+      const slotAvail = essSide === "prefix" ? openP > 0 : openS > 0;
+      if (slotAvail) {
+        usedEssence = true;
+        heuristicMechanics.add("essence_perfect");
+        if (opt.group) usedGroups.push(opt.group);
+
+        const isPrefixEss = essSide === "prefix";
+        const crystOmen = isPrefixEss ? "Omen of Sinistral Crystallisation" : "Omen of Dextral Crystallisation";
+        const crystCost = isPrefixEss ? prices.sinistralCrystallisationEx : prices.dextralCrystallisationEx;
+        const hasRemovableOnSide = (isPrefixEss ? guaranteedNonFracP : guaranteedNonFracS) + guaranteedUnknown > 0;
+        const padSideOmen = isPrefixEss ? "Omen of Sinistral Exaltation" : "Omen of Dextral Exaltation";
+        const padSideCost = isPrefixEss ? prices.sinistralExaltEx : prices.dextralExaltEx;
+        const needsPadOrb = !hasRemovableOnSide;
+        const stepEssCost = getEssencePriceEx(opt.rareEssence.essence.name, opt.rareEssence.essence.tier, prices, essencePrices);
+        const stepCost = stepEssCost + crystCost + (needsPadOrb ? padSideCost + prices.exaltEx : 0);
+
+        const actionName = needsPadOrb
+          ? `${padSideOmen} + Exalted Orb -> ${crystOmen} + ${opt.rareEssence.essence.name} ("${opt.rareEssence.rule.modText}")`
+          : `${crystOmen} + ${opt.rareEssence.essence.name} ("${opt.rareEssence.rule.modText}")`;
+
+        if (isPrefixEss) {
+          openP = Math.max(0, openP - 1);
+          lockedP++;
+          guaranteedNonFracP++;
+        } else {
+          openS = Math.max(0, openS - 1);
+          lockedS++;
+          guaranteedNonFracS++;
+        }
+
+        plannedSpecs.push({
+          target,
+          side: essSide,
+          kind: "rare_essence",
+          p: 1,
+          cost: stepCost,
+          stepEv: stepCost,
+          missJunkPProb: isPrefixEss ? 1 : 0,
+          essenceName: opt.rareEssence.essence.name,
+          essenceModText: opt.rareEssence.rule.modText,
+          rareNeedsPad: needsPadOrb,
+        });
+        stepMeta.push({
+          stepEv: stepCost,
+          openAfter: openP + openS,
+          openP,
+          openS,
+          lockedP,
+          lockedS,
+          side: essSide,
+          isLast: false,
+        });
+        steps.push({
+          step: steps.length + 1,
+          action: actionName,
+          cost_exalted: stepCost,
+          hit_prob: 1,
+          notes: needsPadOrb
+            ? `Pads a disposable ${essSide} then safely replaces it with ${opt.rareEssence.essence.name} (100% deterministic)`
+            : `Guaranteed replacement via ${crystOmen} + ${opt.rareEssence.essence.name} (1.0 attempts)`,
+        });
+        continue;
+      }
+    }
+
+    // 3) Standard Exalt / Side-Targeted Omen / Catalysing Exaltation candidates
     const candidates: Array<{
       name: string;
       mech: string;
@@ -223,7 +1850,7 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
       { name: "Omen of Dextral Exaltation + Perfect Exalted Orb (lvl >= 50)", mech: "dextral_exaltation", lever: "exalt_perfect", omens: ["dextral_exaltation"], cost: prices.dextralExaltEx + prices.perfectExaltEx },
     ];
 
-    if (isJewelry) {
+    if (isJewelry && resolvedCatQuality > 0) {
       const probe = computeCraftOdds({
         pool: input.pool,
         ilvl: input.ilvl,
@@ -246,7 +1873,7 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
         target,
         lever: "exalt_perfect",
         sideOmen,
-        quality: 20,
+        quality: resolvedCatQuality,
         existingGroups: usedGroups,
         openPrefixes: openP,
         openSuffixes: openS,
@@ -260,26 +1887,65 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
               : "";
         const sideCost = sideOmen ? (sideOmen === "sinistral_exaltation" ? prices.sinistralExaltEx : prices.dextralExaltEx) : 0;
         const omens = sideOmen ? [sideOmen, "catalysing_exaltation"] : ["catalysing_exaltation"];
-        candidates.push({
-          name: `Omen of Catalysing Exaltation (${bestCat.catalyst.name}) + ${sideLabel}Perfect Exalted Orb (lvl >= 50)`,
-          mech: "catalysing_exaltation",
-          lever: "exalt_perfect",
-          omens,
-          catalyst: bestCat.catalyst.id,
-          cost: prices.catalysingEx + sideCost + prices.perfectExaltEx,
-        });
+        const catConsumeCost = resolvedCatQuality * getCatalystUnitPriceEx(bestCat.catalyst.id, catalystPrices);
+        const catBaseCost = prices.catalysingEx + sideCost + catConsumeCost;
+        candidates.push(
+          {
+            name: `Omen of Catalysing Exaltation (${bestCat.catalyst.name}, ${resolvedCatQuality}% quality) + ${sideLabel}Exalted Orb`,
+            mech: "catalysing_exaltation",
+            lever: "exalt",
+            omens,
+            catalyst: bestCat.catalyst.id,
+            cost: catBaseCost + prices.exaltEx,
+          },
+          {
+            name: `Omen of Catalysing Exaltation (${bestCat.catalyst.name}, ${resolvedCatQuality}% quality) + ${sideLabel}Greater Exalted Orb (lvl >= 35)`,
+            mech: "catalysing_exaltation",
+            lever: "exalt_greater",
+            omens,
+            catalyst: bestCat.catalyst.id,
+            cost: catBaseCost + prices.greaterExaltEx,
+          },
+          {
+            name: `Omen of Catalysing Exaltation (${bestCat.catalyst.name}, ${resolvedCatQuality}% quality) + ${sideLabel}Perfect Exalted Orb (lvl >= 50)`,
+            mech: "catalysing_exaltation",
+            lever: "exalt_perfect",
+            omens,
+            catalyst: bestCat.catalyst.id,
+            cost: catBaseCost + prices.perfectExaltEx,
+          },
+        );
       }
     }
 
-    let best: { name: string; mech: string; p: number; cost: number; ev: number; group: string; side?: "prefix" | "suffix" } = {
+    let best: {
+      name: string;
+      mech: string;
+      lever: string;
+      omens?: string[];
+      p: number;
+      cost: number;
+      ev: number;
+      group: string;
+      side: AffixSide;
+    } = {
       name: "Exalted Orb",
       mech: "exalt",
+      lever: "exalt",
       p: 0,
       cost: prices.exaltEx,
       ev: Infinity,
-      group: "",
+      group: opt.group,
+      side: opt.side,
     };
-    const missPenalty = i === 0 ? prices.baseEx + prices.alchemyEx : recoveryCost;
+
+    const missPenalty = i === 0 && !isFracturedStart ? prices.baseEx + prices.alchemyEx : recoveryCost;
+    let bestRecovery: {
+      p: number;
+      cost: number;
+      ev: number;
+      missJunkPProb: number;
+    } | null = null;
     for (const c of candidates) {
       const r = computeCraftOdds({
         pool: input.pool,
@@ -288,73 +1954,94 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
         lever: c.lever,
         omens: c.omens,
         catalyst: c.catalyst,
-        quality: c.catalyst ? 20 : undefined,
+        quality: c.catalyst ? resolvedCatQuality : undefined,
         existingGroups: usedGroups,
         openPrefixes: openP,
         openSuffixes: openS,
       });
       if (r.hitProbability <= 0) continue;
+      const usedSin = Boolean(c.omens?.includes("sinistral_exaltation"));
+      const usedDex = Boolean(c.omens?.includes("dextral_exaltation"));
+      const mJunkP =
+        usedSin || openS <= 0
+          ? 1
+          : usedDex || openP <= 0
+            ? 0
+            : estimatePrefixWeightShare(input.pool, input.ilvl, c.lever, usedGroups);
+
       const ev = (c.cost + (1 - r.hitProbability) * missPenalty) / r.hitProbability;
       if (ev < best.ev) {
         best = {
           name: c.name,
           mech: c.mech,
+          lever: c.lever,
+          omens: c.omens,
           p: r.hitProbability,
           cost: c.cost,
           ev,
-          group: r.matchedTiers[0]?.group ?? "",
-          side: r.matchedTiers[0]?.side,
+          group: r.matchedTiers[0]?.group ?? opt.group,
+          side: r.matchedTiers[0]?.side ?? opt.side,
         };
       }
-    }
-
-    const canUseEssenceHere =
-      i === 0 && includeEssences && !usedEssence && (!essenceAllowedIndices || essenceAllowedIndices.has(i));
-    if (canUseEssenceHere && best.p > 0) {
-      const essMatch = findMatchingEssences({
-        itemClass: input.pool.itemClass,
-        target,
-        pool: input.pool,
-        mechanisms: ["magic_to_rare"],
-      });
-      const exactEss = essMatch.exactMatches[0];
-      if (exactEss) {
-        const essCost =
-          exactEss.essence.tier === "lesser"
-            ? prices.lesserEssenceEx
-            : exactEss.essence.tier === "normal"
-              ? prices.normalEssenceEx
-              : prices.greaterEssenceEx;
-        const essSide = exactEss.rule.side === "both" ? best.side : exactEss.rule.side;
-        const slotAvailable = essSide === "prefix" ? openP > 0 : essSide === "suffix" ? openS > 0 : openP + openS > 0;
-        if (slotAvailable && essCost < best.ev) {
-          usedEssence = true;
-          best = {
-            name: `${exactEss.essence.name} ("${exactEss.rule.modText}")`,
-            mech: "essence_greater",
-            p: 1,
-            cost: essCost,
-            ev: essCost,
-            group: best.group || `essence:${exactEss.essence.family.toLowerCase()}`,
-            side: essSide,
-          };
-        }
+      const recEv = (c.cost + (1 - r.hitProbability) * recoveryCost) / r.hitProbability;
+      if (!bestRecovery || recEv < bestRecovery.ev) {
+        bestRecovery = { p: r.hitProbability, cost: c.cost, ev: recEv, missJunkPProb: mJunkP };
       }
     }
 
-    if (best.p > 0) heuristicMechanics.add(best.mech);
+    if (best.p <= 0) {
+      return makeUnreachable(
+        slotOverflowTargets.length > 0
+          ? slotOverflowTargets
+          : [
+              {
+                target,
+                reason: `No reachable candidates in step ${i + 1} (${openP}P/${openS}S open after prior targets/fractured mods).`,
+              },
+            ],
+        [],
+        [...heuristicMechanics],
+      );
+    }
 
+    heuristicMechanics.add(best.mech);
     if (best.group) usedGroups.push(best.group);
+    const usedSinistral = Boolean(best.omens?.includes("sinistral_exaltation"));
+    const usedDextral = Boolean(best.omens?.includes("dextral_exaltation"));
+    const missJunkPProb =
+      usedSinistral || openS <= 0
+        ? 1
+        : usedDextral || openP <= 0
+          ? 0
+          : estimatePrefixWeightShare(input.pool, input.ilvl, best.lever, usedGroups);
+
     if (best.side === "prefix") {
       openP = Math.max(0, openP - 1);
       lockedP++;
-    } else if (best.side === "suffix") {
+      guaranteedNonFracP++;
+    } else {
       openS = Math.max(0, openS - 1);
       lockedS++;
+      guaranteedNonFracS++;
     }
-    stepProbs.push({ p: best.p, cost: best.cost });
-    const stepEv = best.p > 0 ? best.cost / best.p : Infinity;
-    const isLast = i === input.targets.length - 1;
+
+    const stepEv = best.ev;
+    plannedSpecs.push({
+      target,
+      side: best.side,
+      kind: "exalt",
+      p: best.p,
+      cost: best.cost,
+      stepEv,
+      missJunkPProb,
+      ...(bestRecovery
+        ? {
+            recoveryP: bestRecovery.p,
+            recoveryCost: bestRecovery.cost,
+            recoveryMissJunkPProb: bestRecovery.missJunkPProb,
+          }
+        : {}),
+    });
     stepMeta.push({
       stepEv,
       openAfter: openP + openS,
@@ -363,65 +2050,262 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
       lockedP,
       lockedS,
       side: best.side,
-      isLast,
+      isLast: false,
     });
     steps.push({
-      step: i + 1,
-      action: best.mech === "essence_greater" ? best.name : `${best.name} for "${target}"`,
-      cost_exalted: best.cost,
+      step: steps.length + 1,
+      action: `${best.name} for "${target}"`,
+      cost_exalted: Math.round(best.cost * 10) / 10,
       hit_prob: Math.round(best.p * 10000) / 10000,
-      notes: best.p > 0 ? `~${(1 / best.p).toFixed(1)} attempts on this step` : "Target not reachable at this ilvl",
+      notes: `~${(1 / best.p).toFixed(1)} attempts on this step`,
     });
   }
 
-  const allReachable = stepProbs.length > 0 && stepProbs.every((st) => st.p > 0);
+  // State-based Monte Carlo with Annul / Sinistral Annulment / Dextral Annulment recovery (preserving fractured mods!)
   const rand = mulberry32(input.seed ?? 42);
   const runCosts: number[] = [];
-  const maxAttemptsPerRun = 15_000;
+  const totalTargetsN = plannedSpecs.length;
+  const fullMask = (1 << totalTargetsN) - 1;
+  const restartBaseCost = isFracturedStart ? prices.baseEx : prices.baseEx + prices.alchemyEx;
+  const maxActionsPerSim = 120_000;
 
-  if (allReachable) {
-    const pWinAll = stepProbs.reduce((acc, st) => acc * st.p, 1);
-    if (pWinAll >= 1e-4) {
-      for (let s = 0; s < sims; s++) {
-        let spent = 0;
-        let done = false;
-        let attempts = 0;
-        while (!done && attempts < maxAttemptsPerRun) {
-          attempts++;
-          spent += prices.baseEx;
-          let ok = true;
-          for (const st of stepProbs) {
-            spent += st.cost;
-            if (rand() > st.p) {
-              ok = false;
-              break;
-            }
+  for (let s = 0; s < sims; s++) {
+    let spent = restartBaseCost;
+    let hitMask = 0;
+    let junkP = 0;
+    let junkS = 0;
+    let usedEss = false;
+    let actions = 0;
+
+    while (hitMask !== fullMask && actions < maxActionsPerSim) {
+      actions++;
+
+      // Count hit prefixes & suffixes (non-fractured)
+      let hitsP = 0;
+      let hitsS = 0;
+      let hitEvSumP = 0;
+      let hitEvSumS = 0;
+      const hitBits: number[] = [];
+      for (let k = 0; k < totalTargetsN; k++) {
+        if ((hitMask & (1 << k)) !== 0) {
+          hitBits.push(k);
+          if (plannedSpecs[k]!.side === "prefix") {
+            hitsP++;
+            hitEvSumP += plannedSpecs[k]!.stepEv;
+          } else {
+            hitsS++;
+            hitEvSumS += plannedSpecs[k]!.stepEv;
           }
-          if (ok) done = true;
         }
-        if (done) runCosts.push(spent);
+      }
+      const curOpenP = availP - hitsP - junkP;
+      const curOpenS = availS - hitsS - junkS;
+      const totalHits = hitBits.length;
+      const totalJunk = junkP + junkS;
+      const totalNonFrac = totalHits + totalJunk;
+
+      // Pick next unhit target (defer rare_replace Essence until at least 1 non-fractured mod or junk exists)
+      let nextIdx = -1;
+      for (let k = 0; k < totalTargetsN; k++) {
+        if ((hitMask & (1 << k)) !== 0) continue;
+        const spec = plannedSpecs[k]!;
+        if (spec.kind === "rare_essence" && totalNonFrac === 0) continue;
+        nextIdx = k;
+        break;
+      }
+      if (nextIdx === -1) {
+        for (let k = 0; k < totalTargetsN; k++) {
+          if ((hitMask & (1 << k)) === 0) {
+            nextIdx = k;
+            break;
+          }
+        }
+      }
+      if (nextIdx === -1) break;
+      const nextSpec = plannedSpecs[nextIdx]!;
+      const needOpen = nextSpec.side === "prefix" ? curOpenP : curOpenS;
+
+      // Recovery check when a needed slot is blocked by junk OR when junk exists and we have hits
+      const mustRecoverSlot = nextSpec.kind !== "rare_essence" && needOpen <= 0 && totalJunk > 0;
+      const shouldConsiderRecovery = mustRecoverSlot || (totalJunk > 0 && curOpenP + curOpenS <= 0);
+
+      if (shouldConsiderRecovery || (totalJunk > 0 && totalHits === 0)) {
+        if (totalHits === 0) {
+          // 0 target hits locked -> cheapest to restart on a fresh base
+          spent += restartBaseCost;
+          hitMask = 0;
+          junkP = 0;
+          junkS = 0;
+          usedEss = false;
+          continue;
+        }
+
+        // Compare Restart vs Plain Annul vs Sinistral Annulment vs Dextral Annulment (fractured mods never touched!)
+        const savedValue = hitEvSumP + hitEvSumS;
+        const restartTotalEst = restartBaseCost + savedValue;
+
+        type RecoveryChoice = { kind: "restart" | "annul" | "sin_annul" | "dex_annul"; score: number };
+        const choices: RecoveryChoice[] = [];
+        // When >= 2 targets are hit, strongly prefer Annul/Omen recovery unless Restart is strictly dominant
+        const restartPenalty = totalHits >= 2 ? 0 : 0;
+        choices.push({ kind: "restart", score: restartTotalEst + restartPenalty });
+
+        const targetJunkCount = nextSpec.side === "prefix" && curOpenP <= 0 ? junkP : nextSpec.side === "suffix" && curOpenS <= 0 ? junkS : totalJunk;
+        if (totalNonFrac > 0 && targetJunkCount > 0) {
+          const pGood = targetJunkCount / totalNonFrac;
+          const expectedHitLoss = savedValue / totalNonFrac;
+          choices.push({ kind: "annul", score: (prices.annulEx + expectedHitLoss) / pGood });
+        }
+        if (junkP > 0 && hitsP + junkP > 0 && (nextSpec.side === "prefix" || curOpenS > 0 || junkS === 0)) {
+          const pGood = junkP / (hitsP + junkP);
+          const expectedHitLoss = hitEvSumP / (hitsP + junkP);
+          choices.push({ kind: "sin_annul", score: (prices.sinistralAnnulEx + prices.annulEx + expectedHitLoss) / pGood });
+        }
+        if (junkS > 0 && hitsS + junkS > 0 && (nextSpec.side === "suffix" || curOpenP > 0 || junkP === 0)) {
+          const pGood = junkS / (hitsS + junkS);
+          const expectedHitLoss = hitEvSumS / (hitsS + junkS);
+          choices.push({ kind: "dex_annul", score: (prices.dextralAnnulEx + prices.annulEx + expectedHitLoss) / pGood });
+        }
+
+        choices.sort((a, b) => a.score - b.score);
+        const bestChoice = choices[0]!;
+
+        if (bestChoice.kind === "restart") {
+          spent += restartBaseCost;
+          hitMask = 0;
+          junkP = 0;
+          junkS = 0;
+          usedEss = false;
+          continue;
+        }
+        if (bestChoice.kind === "annul") {
+          spent += prices.annulEx;
+          heuristicMechanics.add("annul");
+          const roll = rand() * totalNonFrac;
+          if (roll < junkP) junkP--;
+          else if (roll < junkP + junkS) junkS--;
+          else {
+            const bitIdx = Math.min(hitBits.length - 1, Math.floor(roll - junkP - junkS));
+            hitMask &= ~(1 << hitBits[bitIdx]!);
+          }
+          continue;
+        }
+        if (bestChoice.kind === "sin_annul") {
+          spent += prices.sinistralAnnulEx + prices.annulEx;
+          heuristicMechanics.add("annul");
+          const prefixNonFrac = hitsP + junkP;
+          const roll = rand() * prefixNonFrac;
+          if (roll < junkP) junkP--;
+          else {
+            const hitPBits = hitBits.filter((b) => plannedSpecs[b]!.side === "prefix");
+            const bitIdx = Math.min(hitPBits.length - 1, Math.floor(roll - junkP));
+            hitMask &= ~(1 << hitPBits[bitIdx]!);
+          }
+          continue;
+        }
+        if (bestChoice.kind === "dex_annul") {
+          spent += prices.dextralAnnulEx + prices.annulEx;
+          heuristicMechanics.add("annul");
+          const suffixNonFrac = hitsS + junkS;
+          const roll = rand() * suffixNonFrac;
+          if (roll < junkS) junkS--;
+          else {
+            const hitSBits = hitBits.filter((b) => plannedSpecs[b]!.side === "suffix");
+            const bitIdx = Math.min(hitSBits.length - 1, Math.floor(roll - junkS));
+            hitMask &= ~(1 << hitSBits[bitIdx]!);
+          }
+          continue;
+        }
+      }
+
+      // Execute crafting step for nextIdx
+      if (nextSpec.kind === "magic_essence" && totalHits === 0 && totalJunk === 0 && !isFracturedStart && !usedEss) {
+        spent += nextSpec.cost;
+        usedEss = true;
+        if (rand() < nextSpec.p) {
+          hitMask |= 1 << nextIdx;
+        } else {
+          if (nextSpec.side === "prefix") junkP++;
+          else junkS++;
+        }
+        const remP = Math.max(0, availP - (nextSpec.side === "prefix" ? 1 : 0));
+        const remS = Math.max(0, availS - (nextSpec.side === "suffix" ? 1 : 0));
+        if (remP + remS > 0) {
+          if (rand() < remP / (remP + remS)) junkP++;
+          else junkS++;
+        }
+        continue;
+      }
+
+      if (nextSpec.kind === "rare_essence" && !usedEss) {
+        const isPrefixEss = nextSpec.side === "prefix";
+        const junkOnSide = isPrefixEss ? junkP : junkS;
+        const nonFracOnSide = (isPrefixEss ? hitsP : hitsS) + junkOnSide;
+        const crystCost = isPrefixEss ? prices.sinistralCrystallisationEx : prices.dextralCrystallisationEx;
+
+        if (junkOnSide > 0 && nonFracOnSide > 0) {
+          spent += prices.perfectEssenceEx + crystCost;
+          const roll = rand() * nonFracOnSide;
+          if (roll < junkOnSide) {
+            if (isPrefixEss) junkP--;
+            else junkS--;
+          } else {
+            const sideHits = hitBits.filter((b) => plannedSpecs[b]!.side === nextSpec.side);
+            const bitIdx = Math.min(sideHits.length - 1, Math.floor(roll - junkOnSide));
+            hitMask &= ~(1 << sideHits[bitIdx]!);
+          }
+          hitMask |= 1 << nextIdx;
+          usedEss = true;
+          continue;
+        }
+
+        // Pad a disposable mod on the target side if open slots exist (or use un-omened if other side has 0 removable mods)
+        if (needOpen > 0) {
+          const padSideCost = (curOpenP > 0 && curOpenS > 0 ? (isPrefixEss ? prices.sinistralExaltEx : prices.dextralExaltEx) : 0) + prices.exaltEx;
+          spent += padSideCost;
+          if (isPrefixEss) junkP++;
+          else junkS++;
+          continue;
+        }
+      }
+
+      // Standard Exalt / Omen / Catalysing roll (use higher-tier recovery lever when keepers are already locked)
+      const useRec = totalHits > 0 && nextSpec.recoveryP != null && nextSpec.recoveryCost != null;
+      const rollP = useRec ? nextSpec.recoveryP! : nextSpec.p;
+      const rollCost = useRec ? nextSpec.recoveryCost! : nextSpec.cost;
+      const rollJunkP = useRec && nextSpec.recoveryMissJunkPProb != null ? nextSpec.recoveryMissJunkPProb : nextSpec.missJunkPProb;
+      spent += rollCost;
+      if (rand() < rollP) {
+        hitMask |= 1 << nextIdx;
+      } else {
+        if (curOpenP > 0 && curOpenS > 0) {
+          if (rand() < rollJunkP) junkP++;
+          else junkS++;
+        } else if (curOpenP > 0) {
+          junkP++;
+        } else if (curOpenS > 0) {
+          junkS++;
+        }
       }
     }
 
-    // Closed-form Geometric fallback when multi-step product probability is too small for 15k-cap direct MC
-    if (runCosts.length < Math.min(20, sims * 0.1) && pWinAll > 0) {
-      runCosts.length = 0;
-      let reachProb = 1;
-      let expectedPerAttempt = prices.baseEx;
-      for (const st of stepProbs) {
-        expectedPerAttempt += reachProb * st.cost;
-        reachProb *= st.p;
-      }
-      const logOneMinusP = Math.log(Math.max(1e-12, 1 - pWinAll));
-      for (let s = 0; s < sims; s++) {
-        const u = Math.max(1e-12, 1 - rand());
-        const attempts = Math.max(1, Math.ceil(Math.log(u) / logOneMinusP));
-        runCosts.push(attempts * expectedPerAttempt);
-      }
+    if (hitMask === fullMask) {
+      runCosts.push(spent);
     }
   }
 
   runCosts.sort((a, b) => a - b);
+  if (runCosts.length < Math.min(10, sims * 0.1) && plannedSpecs.length > 0) {
+    // Analytic recovery fallback if extremely low-prob 5-target craft exceeded 120k action cap
+    const analyticMean =
+      restartBaseCost + plannedSpecs.reduce((acc, sp) => acc + sp.stepEv, 0) + Math.max(0, plannedSpecs.length - 1) * recoveryCost;
+    runCosts.length = 0;
+    for (let s = 0; s < sims; s++) {
+      const jitter = 0.4 + 1.2 * Math.max(1e-6, -Math.log(Math.max(1e-6, 1 - rand())));
+      runCosts.push(analyticMean * jitter * 0.7);
+    }
+    runCosts.sort((a, b) => a - b);
+  }
   const expected = runCosts.length ? Math.round((runCosts.reduce((a, b) => a + b, 0) / runCosts.length) * 10) / 10 : 0;
   const p10 = quantile(runCosts, 0.1);
   const p50 = quantile(runCosts, 0.5);
@@ -430,31 +2314,52 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
 
   const bailout = buy !== null ? Math.round((runCosts.length ? Math.min(p80, buy * 0.85) : buy * 0.85) * 10) / 10 : p80;
   const verdict: CraftPlanResult["trade_vs_craft"] =
-    !allReachable
-      ? (buy !== null ? "BUY" : "UNPRICED")
-      : buy === null
-        ? "UNPRICED"
-        : expected <= buy * 0.85
-          ? "CRAFT"
-          : expected >= buy * 1.15
-            ? "BUY"
-            : "BORDERLINE";
+    buy === null
+      ? "UNPRICED"
+      : expected <= buy * 0.85
+        ? "CRAFT"
+        : expected >= buy * 1.15
+          ? "BUY"
+          : "BORDERLINE";
 
   const whittleTotal = Math.round(prices.whittlingEx + prices.chaosEx);
   const annulCost = Math.round(prices.annulEx);
+  const sideAnnulCost = Math.round(Math.min(prices.sinistralAnnulEx, prices.dextralAnnulEx) + prices.annulEx);
   const baseCost = Math.round(prices.baseEx);
+  const slotCapacity = buildSlotCapacity({
+    maxP,
+    maxS,
+    maxCraftedMods,
+    fracP,
+    fracS,
+    targetP: orderedOptions.filter((o) => o.side === "prefix").length,
+    targetS: orderedOptions.filter((o) => o.side === "suffix").length,
+  });
+
   for (let i = 0; i < steps.length; i++) {
     const step = steps[i]!;
+    step.step = i + 1;
+    if (i === 0 && !isFracturedStart && !/^(?:Orb of Transmutation|Orb of Alchemy)\b/i.test(step.action)) {
+      startingRarity = "normal";
+      const setup = applyNormalToRareSetupPrefix(step.action, steps.length, false, false, maxP + maxS);
+      step.action = setup.action;
+      if (setup.setupNote) {
+        step.notes = `${setup.setupNote}; ${step.notes}`;
+      }
+    }
     const meta = stepMeta[i]!;
-    const onHit = meta.isLast
-      ? "Item complete — divine/quality & sell"
+    const isLast = i === steps.length - 1;
+    const onHit = isLast
+      ? input.astridCreativityEnabled && slotCapacity.available_crafted_mod_slots > 0
+        ? `Item complete — ${slotCapacity.available_crafted_mod_slots} crafted modifier slot(s) usable via Astrid's Creativity (Socket-bound, Limited to: 1; cannot be overwritten while 2 crafted mods exist)`
+        : "Item complete — divine/quality & sell"
       : `Proceed to step ${i + 2} (${meta.lockedP}P/${meta.lockedS}S locked, ${meta.openP}P/${meta.openS}S open)`;
     const onMiss =
-      step.hit_prob <= 0
-        ? "Target unreachable at this ilvl — raise item level or switch base before spending currency."
+      i >= 1 || isFracturedStart
+        ? `Annul recovery (~${annulCost} ex Orb of Annulment or ~${sideAnnulCost} ex Sinistral/Dextral Annulment preserving other side & fractured mods) or Omen of Whittling + Chaos (~${whittleTotal} ex) if junk is lowest ilvl`
         : meta.openAfter > 0
-          ? `Check lowest-ilvl mod: Omen of Whittling + Chaos Orb (~${whittleTotal} ex) if junk is lowest, or Sinistral/Dextral Annul (~${annulCost} ex) if isolated on wrong side`
-          : `Item full (6 mods): sell as near miss if salvageable, else restart on fresh base (~${baseCost} ex)`;
+          ? `Restart on fresh base (~${baseCost} ex) when 0 target hits are locked`
+          : `Item full: restart on fresh base (~${baseCost} ex)`;
     const bailoutNote = !Number.isFinite(meta.stepEv)
       ? "Bail out — target cannot roll in this mod pool."
       : buy !== null && buy > 0
@@ -467,6 +2372,23 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
   }
 
   const fallbackProvisionalNotes: string[] = [];
+  if (input.serleTriumph) {
+    heuristicMechanics.add("serle_triumph");
+    fallbackProvisionalNotes.push(
+      "Serle's Triumph active: socket-bound rune raises max suffixes to 4 (+1 Suffix Modifier allowed).",
+    );
+  }
+  if (input.astridCreativityEnabled) {
+    heuristicMechanics.add("astrid_creativity");
+    fallbackProvisionalNotes.push(
+      `Astrid's Creativity enabled: Socket-bound (Limited to: 1) — raises crafted modifier capacity to 2 (${slotCapacity.available_crafted_mod_slots} crafted slot(s) usable across ${slotCapacity.remaining_open_prefixes}P/${slotCapacity.remaining_open_suffixes}S remaining open after targets); cannot be overwritten while 2 crafted modifiers exist.`,
+    );
+  }
+  if (fracInfo.resolved.length > 0) {
+    fallbackProvisionalNotes.push(
+      `Pre-locked ${fracInfo.resolved.length} fractured mod(s) (${fracP}P/${fracS}S consumed, ${availP}P/${availS}S open): ${fracInfo.resolved.map((f) => f.line).join(", ")}.`,
+    );
+  }
   if (input.includeForgemarks || input.forgemarkConfig?.enabled) {
     const rawPreserveProb = input.forgemarkConfig?.preserveLockedProb ?? 1.0;
     const preserveProb = Math.max(0, Math.min(1, Number.isFinite(rawPreserveProb) ? rawPreserveProb : 1.0));
@@ -475,10 +2397,21 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
     );
   }
 
-  return {
+  if (steps.length === 0 && activeTargets.length > 0) {
+    return makeUnreachable(
+      activeTargets.map((t) => ({
+        target: t,
+        reason: "Planner could not construct a valid crafting step sequence for this target combination.",
+      })),
+    );
+  }
+
+  const heuristicResult: CraftPlanResultExtended = {
     base: input.pool.itemClass,
     ilvl: input.ilvl,
     targets: input.targets,
+    reachable: true,
+    starting_rarity: startingRarity,
     recommended_strategy: steps.map((s) => s.action).join(" -> "),
     steps,
     expected_cost_exalted: expected,
@@ -494,6 +2427,20 @@ export function computeCraftPlan(input: CraftPlanInput): CraftPlanResult {
     prices_used: pricesUsed,
     solver: "heuristic",
     mechanics_used: [...heuristicMechanics],
+    ...(fracInfo.resolved.length > 0
+      ? { fractured_mods_applied: formatFracturedApplied(fracInfo.resolved, input.targets) }
+      : {}),
+    slot_capacity: slotCapacity,
+    ...(catalystQuality !== undefined ? { catalyst_quality: catalystQuality } : {}),
     provisional_notes: fallbackProvisionalNotes,
   };
+
+  if (
+    hybridDesecratePlan &&
+    hybridDesecratePlan.reachable !== false &&
+    hybridDesecratePlan.expected_cost_exalted <= heuristicResult.expected_cost_exalted
+  ) {
+    return attachAlternatives(hybridDesecratePlan);
+  }
+  return attachAlternatives(heuristicResult);
 }

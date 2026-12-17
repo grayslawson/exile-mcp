@@ -7,12 +7,17 @@ export interface BuildBaseline {
   coldRes: number;
   lightningRes: number;
   chaosRes: number;
+  fireResOvercap?: number;
+  coldResOvercap?: number;
+  lightningResOvercap?: number;
   dps: number;
   ehp: number;
   spirit?: number;
   str?: number;
   dex?: number;
   int?: number;
+  rarity?: number;
+  moveSpeed?: number;
   bleedDps?: number;
   hitDps?: number;
   igniteDps?: number;
@@ -45,6 +50,11 @@ export interface SlotCandidate {
   deltaLightningRes?: number;
   deltaChaosRes?: number;
   deltaSpirit?: number;
+  deltaStr?: number;
+  deltaDex?: number;
+  deltaInt?: number;
+  deltaRarity?: number;
+  deltaMoveSpeed?: number;
   notes?: string;
   tradeUrl?: string;
   craftHref?: string;
@@ -62,6 +72,13 @@ export interface JointUpgradeBundle {
     cold: number;
     lightning: number;
     chaos: number;
+  };
+  resultingStats?: {
+    str?: number;
+    dex?: number;
+    int?: number;
+    rarity?: number;
+    moveSpeed?: number;
   };
   capsFixed: boolean;
   paretoOptimal: boolean;
@@ -82,12 +99,20 @@ export interface SolveJointOptions {
   beamWidth?: number;
   eleCap?: number;
   ehpWeight?: number;
+  minRarity?: number;
+  minStr?: number;
+  minDex?: number;
+  minInt?: number;
 }
 
 export interface PlanBudgetTiersOptions {
   beamWidth?: number;
   eleCap?: number;
   ehpWeight?: number;
+  minRarity?: number;
+  minStr?: number;
+  minDex?: number;
+  minInt?: number;
   /** Optional custom target budget in div to solve alongside the 4 standard tiers. */
   budgetDiv?: number;
 }
@@ -129,6 +154,11 @@ interface BeamState {
   cold: number;
   lightning: number;
   chaos: number;
+  str: number;
+  dex: number;
+  int: number;
+  rarity: number;
+  moveSpeed: number;
 }
 
 const round = (x: number, decimals = 2): number => {
@@ -188,17 +218,40 @@ export function extractRoadmapBaseline(build: ParsedPobBuild): BuildBaseline {
   const isCi = (life === 1 && es >= 500) || chaosRes >= 100;
   const embraceTheNight = hasKeystoneMention(build, /\b(?:embrace[\s_]+the[\s_]+night|nightguard)\b/i);
 
+  const fireRes = Math.round(pickStat(s, "FireResist"));
+  const coldRes = Math.round(pickStat(s, "ColdResist"));
+  const lightningRes = Math.round(pickStat(s, "LightningResist"));
+  const resolveOvercap = (base: number, overKey: string, totalKey: string): number => {
+    if (typeof s[overKey] === "number" && Number.isFinite(s[overKey])) {
+      return Math.max(0, Math.round(s[overKey]!));
+    }
+    if (typeof s[totalKey] === "number" && Number.isFinite(s[totalKey])) {
+      return Math.max(0, Math.round(s[totalKey]! - base));
+    }
+    return 0;
+  };
+  const fireResOvercap = resolveOvercap(fireRes, "FireResistOverCap", "FireResistTotal");
+  const coldResOvercap = resolveOvercap(coldRes, "ColdResistOverCap", "ColdResistTotal");
+  const lightningResOvercap = resolveOvercap(lightningRes, "LightningResistOverCap", "LightningResistTotal");
+  const rarityStat = Math.round(pickStat(s, "ItemRarity", "Rarity"));
+  const moveSpeedStat = Math.round(pickStat(s, "EffectiveMovementSpeedMod", "MovementSpeed"));
+
   return {
-    fireRes: Math.round(pickStat(s, "FireResist")),
-    coldRes: Math.round(pickStat(s, "ColdResist")),
-    lightningRes: Math.round(pickStat(s, "LightningResist")),
+    fireRes,
+    coldRes,
+    lightningRes,
     chaosRes,
+    ...(fireResOvercap > 0 ? { fireResOvercap } : {}),
+    ...(coldResOvercap > 0 ? { coldResOvercap } : {}),
+    ...(lightningResOvercap > 0 ? { lightningResOvercap } : {}),
     dps: dmg.primary_dps,
     ehp: Math.round(pickPositiveStat(s, "TotalEHP", "EHP")),
     spirit: embraceTheNight ? 0 : Math.round(pickPositiveStat(s, "Spirit", "MaximumSpirit")),
     str: Math.round(pickStat(s, "Str")),
     dex: Math.round(pickStat(s, "Dex")),
     int: Math.round(pickStat(s, "Int")),
+    ...(rarityStat !== 0 ? { rarity: rarityStat } : {}),
+    ...(moveSpeedStat !== 0 ? { moveSpeed: moveSpeedStat } : {}),
     bleedDps: dmg.bleed_dps,
     hitDps: dmg.hit_dps,
     igniteDps: dmg.ignite_dps,
@@ -482,6 +535,7 @@ export function synthesizeBuildUpgradeCandidates(
       notes: "Heuristic estimate (not PoB-simulated): immediate Lightning Res cap fix.",
     });
   }
+  out.push(...buildFluxSwapCandidates(baseline, out, 75));
 
   // 2. Chaos resistance gap (including 69% -> 75% endgame cap)
   if (!isCI && baseline.chaosRes < 75) {
@@ -1044,6 +1098,99 @@ function eleDeficit(res: { fire: number; cold: number; lightning: number }, eleC
   );
 }
 
+interface MinStatConstraints {
+  minRarity?: number;
+  minStr?: number;
+  minDex?: number;
+  minInt?: number;
+}
+
+function statConstraintDeficit(
+  stats: { str: number; dex: number; int: number; rarity: number },
+  mins: MinStatConstraints,
+): number {
+  return (
+    (mins.minStr !== undefined ? Math.max(0, mins.minStr - stats.str) : 0) +
+    (mins.minDex !== undefined ? Math.max(0, mins.minDex - stats.dex) : 0) +
+    (mins.minInt !== undefined ? Math.max(0, mins.minInt - stats.int) : 0) +
+    (mins.minRarity !== undefined ? Math.max(0, mins.minRarity - stats.rarity) : 0)
+  );
+}
+
+function bundleConstraintDeficit(b: JointUpgradeBundle, eleCap: number, mins: MinStatConstraints = {}): number {
+  return (
+    eleDeficit(b.resultingRes, eleCap) +
+    statConstraintDeficit(
+      {
+        str: b.resultingStats?.str ?? 0,
+        dex: b.resultingStats?.dex ?? 0,
+        int: b.resultingStats?.int ?? 0,
+        rarity: b.resultingStats?.rarity ?? 0,
+      },
+      mins,
+    )
+  );
+}
+
+function buildFluxSwapCandidates(
+  baseline: BuildBaseline,
+  candidates: readonly SlotCandidate[],
+  eleCap: number,
+): SlotCandidate[] {
+  const start = {
+    fire: baseline.fireRes + Math.max(0, baseline.fireResOvercap ?? 0),
+    cold: baseline.coldRes + Math.max(0, baseline.coldResOvercap ?? 0),
+    lightning: baseline.lightningRes + Math.max(0, baseline.lightningResOvercap ?? 0),
+  };
+  const overcap = {
+    fire: Math.max(0, start.fire - eleCap),
+    cold: Math.max(0, start.cold - eleCap),
+    lightning: Math.max(0, start.lightning - eleCap),
+  };
+  const needs = {
+    fire: start.fire < eleCap || candidates.some((c) => (c.deltaFireRes ?? 0) < 0),
+    cold: start.cold < eleCap || candidates.some((c) => (c.deltaColdRes ?? 0) < 0),
+    lightning: start.lightning < eleCap || candidates.some((c) => (c.deltaLightningRes ?? 0) < 0),
+  };
+  const existingIds = new Set(candidates.map((c) => c.id));
+  const out: SlotCandidate[] = [];
+  const specs = [
+    { target: "fire", flux: "Blazing Flux", label: "Fire" },
+    { target: "cold", flux: "Chilling Flux", label: "Cold" },
+    { target: "lightning", flux: "Crackling Flux", label: "Lightning" },
+  ] as const;
+
+  for (const { target, flux, label } of specs) {
+    if (!needs[target]) continue;
+    for (const source of ["fire", "cold", "lightning"] as const) {
+      if (source === target) continue;
+      if (overcap[source] < 10) continue;
+      const id = `flux-${target}-from-${source}`;
+      if (existingIds.has(id)) continue;
+      const swap = Math.min(40, Math.floor(overcap[source]));
+      const srcLabel = source[0]!.toUpperCase() + source.slice(1);
+      out.push({
+        id,
+        slot: `Flux: ${flux} (Boots/Gloves/Ring)`,
+        label: `${flux} (${srcLabel} -> ${label} Res ~${swap}% on Boots/Gloves/Ring)`,
+        source: "craft",
+        costDiv: 0.02,
+        deltaDpsPct: 0,
+        deltaEhpPct: 0,
+        ...(target === "fire" ? { deltaFireRes: swap } : {}),
+        ...(target === "cold" ? { deltaColdRes: swap } : {}),
+        ...(target === "lightning" ? { deltaLightningRes: swap } : {}),
+        ...(source === "fire" ? { deltaFireRes: -swap } : {}),
+        ...(source === "cold" ? { deltaColdRes: -swap } : {}),
+        ...(source === "lightning" ? { deltaLightningRes: -swap } : {}),
+        estimationMethod: "heuristic_estimate",
+        notes: `Cheap ~2-5 ex ${flux} swap on Boots/Gloves/Ring using ${Math.round(overcap[source])}% ${srcLabel} overcap (preserves hybrid Chaos Res if present).`,
+      });
+    }
+  }
+  return out;
+}
+
 function combinedScore(dpsPct: number, ehpPct: number, ehpWeight: number): number {
   return dpsPct + ehpWeight * ehpPct;
 }
@@ -1056,7 +1203,12 @@ function isWorthConsidering(c: SlotCandidate): boolean {
     (c.deltaColdRes ?? 0) > 0 ||
     (c.deltaLightningRes ?? 0) > 0 ||
     (c.deltaChaosRes ?? 0) > 0 ||
-    (c.deltaSpirit ?? 0) > 0
+    (c.deltaSpirit ?? 0) > 0 ||
+    (c.deltaStr ?? 0) > 0 ||
+    (c.deltaDex ?? 0) > 0 ||
+    (c.deltaInt ?? 0) > 0 ||
+    (c.deltaRarity ?? 0) > 0 ||
+    (c.deltaMoveSpeed ?? 0) > 0
   );
 }
 
@@ -1064,6 +1216,8 @@ function toBundle(
   state: BeamState,
   eleCap: number,
   ehpWeight: number,
+  mins: MinStatConstraints = {},
+  includeExtendedStats = false,
 ): JointUpgradeBundle {
   const totalCostDiv = round(state.totalCostDiv, 3);
   const totalDpsGainPct = round(state.totalDpsGainPct, 2);
@@ -1074,12 +1228,20 @@ function toBundle(
     lightning: round(state.lightning, 1),
     chaos: round(state.chaos, 1),
   };
+  const extraDef = statConstraintDeficit(state, mins);
   const capsFixed =
     resultingRes.fire >= eleCap &&
     resultingRes.cold >= eleCap &&
-    resultingRes.lightning >= eleCap;
+    resultingRes.lightning >= eleCap &&
+    extraDef === 0;
   const score = combinedScore(totalDpsGainPct, totalEhpGainPct, ehpWeight);
   const gainPerDiv = round(score / Math.max(totalCostDiv, PRICE_FLOOR_DIV), 2);
+  const hasExtended =
+    includeExtendedStats ||
+    mins.minStr !== undefined ||
+    mins.minDex !== undefined ||
+    mins.minInt !== undefined ||
+    mins.minRarity !== undefined;
 
   return {
     candidates: state.chosen,
@@ -1088,6 +1250,17 @@ function toBundle(
     totalEhpGainPct,
     gainPerDiv,
     resultingRes,
+    ...(hasExtended
+      ? {
+          resultingStats: {
+            str: round(state.str, 0),
+            dex: round(state.dex, 0),
+            int: round(state.int, 0),
+            rarity: round(state.rarity, 0),
+            moveSpeed: round(state.moveSpeed, 0),
+          },
+        }
+      : {}),
     capsFixed,
     paretoOptimal: false,
   };
@@ -1101,6 +1274,11 @@ function selectBeam(
   remMaxFire: number,
   remMaxCold: number,
   remMaxLightning: number,
+  remMaxStr: number,
+  remMaxDex: number,
+  remMaxInt: number,
+  remMaxRarity: number,
+  mins: MinStatConstraints,
 ): BeamState[] {
   if (states.length <= beamWidth) return states;
 
@@ -1108,8 +1286,17 @@ function selectBeam(
     const unrecoverable =
       Math.max(0, eleCap - (s.fire + remMaxFire)) +
       Math.max(0, eleCap - (s.cold + remMaxCold)) +
-      Math.max(0, eleCap - (s.lightning + remMaxLightning));
-    const currentDeficit = eleDeficit(s, eleCap);
+      Math.max(0, eleCap - (s.lightning + remMaxLightning)) +
+      statConstraintDeficit(
+        {
+          str: s.str + remMaxStr,
+          dex: s.dex + remMaxDex,
+          int: s.int + remMaxInt,
+          rarity: s.rarity + remMaxRarity,
+        },
+        mins,
+      );
+    const currentDeficit = eleDeficit(s, eleCap) + statConstraintDeficit(s, mins);
     const gain = combinedScore(s.totalDpsGainPct, s.totalEhpGainPct, ehpWeight);
     return {
       s,
@@ -1211,10 +1398,11 @@ function compareBundles(
   b: JointUpgradeBundle,
   eleCap: number,
   ehpWeight: number,
+  mins: MinStatConstraints = {},
 ): number {
   if (a.capsFixed !== b.capsFixed) return a.capsFixed ? -1 : 1;
-  const defA = eleDeficit(a.resultingRes, eleCap);
-  const defB = eleDeficit(b.resultingRes, eleCap);
+  const defA = bundleConstraintDeficit(a, eleCap, mins);
+  const defB = bundleConstraintDeficit(b, eleCap, mins);
   if (defA !== defB) return defA - defB;
 
   const scoreA = combinedScore(a.totalDpsGainPct, a.totalEhpGainPct, ehpWeight);
@@ -1228,8 +1416,8 @@ function compareBundles(
 /**
  * Phase 1: Beam-search joint multi-slot constraint solver.
  * Groups candidates by slot (with a 0-cost keep-current option per slot), explores cross-slot combinations
- * up to `maxBudgetDiv`, and jointly tracks elemental/chaos resistances so DPS pieces that drop resists
- * can be paired with resist-fixing pieces or runes to satisfy `>= eleCap`.
+ * up to `maxBudgetDiv`, and jointly tracks elemental/chaos resistances, attributes, rarity, and movement speed
+ * so DPS pieces that drop resists can be paired with resist-fixing pieces, runes, or Flux swaps to satisfy `>= eleCap`.
  */
 export function solveJointUpgrades(
   baseline: BuildBaseline,
@@ -1240,9 +1428,27 @@ export function solveJointUpgrades(
   const beamWidth = Math.max(1, opts.beamWidth ?? 40);
   const eleCap = opts.eleCap ?? 75;
   const ehpWeight = opts.ehpWeight ?? 0.5;
+  const mins: MinStatConstraints = {
+    minRarity: opts.minRarity,
+    minStr: opts.minStr,
+    minDex: opts.minDex,
+    minInt: opts.minInt,
+  };
+
+  const augmentedCandidates =
+    candidates.length > 0 ? [...candidates, ...buildFluxSwapCandidates(baseline, candidates, eleCap)] : [...candidates];
+
+  const hasExtendedStats = augmentedCandidates.some(
+    (c) =>
+      c.deltaStr !== undefined ||
+      c.deltaDex !== undefined ||
+      c.deltaInt !== undefined ||
+      c.deltaRarity !== undefined ||
+      c.deltaMoveSpeed !== undefined,
+  );
 
   const bySlot = new Map<string, SlotCandidate[]>();
-  for (const c of candidates) {
+  for (const c of augmentedCandidates) {
     if (!Number.isFinite(c.costDiv) || c.costDiv < 0 || c.costDiv > maxBudgetDiv + COST_EPS) continue;
     if (!isWorthConsidering(c)) continue;
     const list = bySlot.get(c.slot) ?? [];
@@ -1258,12 +1464,20 @@ export function solveJointUpgrades(
   const remMaxFire = new Array<number>(n).fill(0);
   const remMaxCold = new Array<number>(n).fill(0);
   const remMaxLightning = new Array<number>(n).fill(0);
+  const remMaxStr = new Array<number>(n).fill(0);
+  const remMaxDex = new Array<number>(n).fill(0);
+  const remMaxInt = new Array<number>(n).fill(0);
+  const remMaxRarity = new Array<number>(n).fill(0);
 
   for (let i = n - 2; i >= 0; i--) {
     const next = slots[i + 1]!;
     remMaxFire[i] = remMaxFire[i + 1]! + Math.max(0, ...next.map((c) => c.deltaFireRes ?? 0));
     remMaxCold[i] = remMaxCold[i + 1]! + Math.max(0, ...next.map((c) => c.deltaColdRes ?? 0));
     remMaxLightning[i] = remMaxLightning[i + 1]! + Math.max(0, ...next.map((c) => c.deltaLightningRes ?? 0));
+    remMaxStr[i] = remMaxStr[i + 1]! + Math.max(0, ...next.map((c) => c.deltaStr ?? 0));
+    remMaxDex[i] = remMaxDex[i + 1]! + Math.max(0, ...next.map((c) => c.deltaDex ?? 0));
+    remMaxInt[i] = remMaxInt[i + 1]! + Math.max(0, ...next.map((c) => c.deltaInt ?? 0));
+    remMaxRarity[i] = remMaxRarity[i + 1]! + Math.max(0, ...next.map((c) => c.deltaRarity ?? 0));
   }
 
   let beam: BeamState[] = [
@@ -1272,10 +1486,15 @@ export function solveJointUpgrades(
       totalCostDiv: 0,
       totalDpsGainPct: 0,
       totalEhpGainPct: 0,
-      fire: baseline.fireRes,
-      cold: baseline.coldRes,
-      lightning: baseline.lightningRes,
+      fire: baseline.fireRes + Math.max(0, baseline.fireResOvercap ?? 0),
+      cold: baseline.coldRes + Math.max(0, baseline.coldResOvercap ?? 0),
+      lightning: baseline.lightningRes + Math.max(0, baseline.lightningResOvercap ?? 0),
       chaos: baseline.chaosRes,
+      str: baseline.str ?? 0,
+      dex: baseline.dex ?? 0,
+      int: baseline.int ?? 0,
+      rarity: baseline.rarity ?? 0,
+      moveSpeed: baseline.moveSpeed ?? 0,
     },
   ];
 
@@ -1296,6 +1515,11 @@ export function solveJointUpgrades(
           cold: state.cold + (c.deltaColdRes ?? 0),
           lightning: state.lightning + (c.deltaLightningRes ?? 0),
           chaos: state.chaos + (c.deltaChaosRes ?? 0),
+          str: state.str + (c.deltaStr ?? 0),
+          dex: state.dex + (c.deltaDex ?? 0),
+          int: state.int + (c.deltaInt ?? 0),
+          rarity: state.rarity + (c.deltaRarity ?? 0),
+          moveSpeed: state.moveSpeed + (c.deltaMoveSpeed ?? 0),
         });
       }
     }
@@ -1308,19 +1532,24 @@ export function solveJointUpgrades(
       remMaxFire[i]!,
       remMaxCold[i]!,
       remMaxLightning[i]!,
+      remMaxStr[i]!,
+      remMaxDex[i]!,
+      remMaxInt[i]!,
+      remMaxRarity[i]!,
+      mins,
     );
   }
 
   const bundles = beam
     .filter((s) => s.chosen.length > 0)
-    .map((s) => toBundle(s, eleCap, ehpWeight));
+    .map((s) => toBundle(s, eleCap, ehpWeight, mins, hasExtendedStats));
 
   const frontier = computeParetoFrontier(bundles, eleCap);
   const frontierKeys = new Set(frontier.map(bundleKey));
 
   return bundles
     .map((b) => ({ ...b, paretoOptimal: frontierKeys.has(bundleKey(b)) }))
-    .sort((a, b) => compareBundles(a, b, eleCap, ehpWeight));
+    .sort((a, b) => compareBundles(a, b, eleCap, ehpWeight, mins));
 }
 
 const MAX_PARETO_FRONTIER_PER_TIER = 3;
@@ -1341,6 +1570,11 @@ function compactCandidate(c: SlotCandidate, conciseLabel = false): SlotCandidate
     costDiv: c.costDiv,
     deltaDpsPct: c.deltaDpsPct,
     deltaEhpPct: c.deltaEhpPct,
+    ...(c.deltaStr !== undefined ? { deltaStr: c.deltaStr } : {}),
+    ...(c.deltaDex !== undefined ? { deltaDex: c.deltaDex } : {}),
+    ...(c.deltaInt !== undefined ? { deltaInt: c.deltaInt } : {}),
+    ...(c.deltaRarity !== undefined ? { deltaRarity: c.deltaRarity } : {}),
+    ...(c.deltaMoveSpeed !== undefined ? { deltaMoveSpeed: c.deltaMoveSpeed } : {}),
   };
 }
 
@@ -1405,13 +1639,25 @@ function solveTierPlan(
   baseline: BuildBaseline,
   candidates: readonly SlotCandidate[],
   maxBudgetDiv: number,
-  opts: { beamWidth?: number; eleCap: number; ehpWeight: number },
+  opts: {
+    beamWidth?: number;
+    eleCap: number;
+    ehpWeight: number;
+    minRarity?: number;
+    minStr?: number;
+    minDex?: number;
+    minInt?: number;
+  },
 ): { bestBundle: JointUpgradeBundle | null; paretoFrontier: JointUpgradeBundle[] } {
   const solved = solveJointUpgrades(baseline, candidates, {
     maxBudgetDiv,
     beamWidth: opts.beamWidth,
     eleCap: opts.eleCap,
     ehpWeight: opts.ehpWeight,
+    minRarity: opts.minRarity,
+    minStr: opts.minStr,
+    minDex: opts.minDex,
+    minInt: opts.minInt,
   });
   const fullFrontier = computeParetoFrontier(solved, opts.eleCap);
   const cappedFrontier = fullFrontier.filter((b) => b.capsFixed);
@@ -1443,6 +1689,10 @@ export function planBudgetTiers(
       beamWidth: opts.beamWidth,
       eleCap,
       ehpWeight,
+      minRarity: opts.minRarity,
+      minStr: opts.minStr,
+      minDex: opts.minDex,
+      minInt: opts.minInt,
     });
     return {
       id: tier.id,
@@ -1478,6 +1728,10 @@ export function planBuildRoadmap(
     beamWidth: opts.beamWidth,
     eleCap,
     ehpWeight,
+    minRarity: opts.minRarity,
+    minStr: opts.minStr,
+    minDex: opts.minDex,
+    minInt: opts.minInt,
   });
 
   let customBudgetPlan: BuildRoadmapResult["customBudgetPlan"] = null;
@@ -1486,6 +1740,10 @@ export function planBuildRoadmap(
       beamWidth: opts.beamWidth,
       eleCap,
       ehpWeight,
+      minRarity: opts.minRarity,
+      minStr: opts.minStr,
+      minDex: opts.minDex,
+      minInt: opts.minInt,
     });
     customBudgetPlan = {
       label: `${opts.budgetDiv} div Target Budget`,

@@ -73,6 +73,8 @@ export interface ItemStats {
   flat_fire?: number;
   inc_cold_pct?: number;
   attack_speed_pct?: number;
+  rarity?: number;
+  move_speed?: number;
 }
 
 export interface DamageProfile {
@@ -110,6 +112,8 @@ export interface UpgradePreferences {
   min_life?: number;
   min_evasion?: number;
   min_es?: number;
+  min_rarity?: number;
+  min_move_speed?: number;
   want_attributes?: Array<"str" | "dex" | "int">;
   min_attribute_bonus?: number;
   max_results?: number;
@@ -128,6 +132,8 @@ export interface SlotConstraints {
   min_life: number;
   min_es: number;
   min_evasion: number;
+  min_rarity: number;
+  min_move_speed: number;
   notes: string[];
 }
 
@@ -151,6 +157,7 @@ export interface UpgradeCandidate {
   seller: string | null;
   dps_delta_pct: number | null;
   projected_dps: number | null;
+  dps_calculation?: "heuristic_cold_attack_estimate";
   stats: ItemStats;
   direct_url: string;
   base_defence: BaseDefence | null;
@@ -167,6 +174,7 @@ export interface UpgradeSearchResult {
   trade_url: string;
   executed: boolean;
   total: number;
+  dps_calculation?: "heuristic_cold_attack_estimate";
   candidates: UpgradeCandidate[];
   rejected: Array<{ name: string; reasons: string[] }>;
   warnings: string[];
@@ -231,6 +239,8 @@ const PSEUDO_ATTR = {
   int: "pseudo.pseudo_total_intelligence",
 } as const;
 const PSEUDO_LIFE = "pseudo.pseudo_total_life";
+const RARITY_STAT = "explicit.stat_3917489142";
+const PSEUDO_MOVE_SPEED = "pseudo.pseudo_increased_movement_speed";
 const SPIRIT_STAT = "explicit.stat_3981240776";
 /** Flat-damage stat ids per element: global weapon-style and "to Attacks" variants. */
 const FLAT_ELEMENT_STATS: Record<string, string[]> = {
@@ -247,6 +257,7 @@ export function sumModLines(lines: readonly string[]): ItemStats {
   const s: Required<ItemStats> = {
     fire_res: 0, cold_res: 0, light_res: 0, chaos_res: 0, str: 0, dex: 0, int: 0, life: 0, es: 0, evasion: 0,
     spirit: 0, charm_slots: 0, flat_phys: 0, flat_cold: 0, flat_light: 0, flat_fire: 0, inc_cold_pct: 0, attack_speed_pct: 0,
+    rarity: 0, move_speed: 0,
   };
   for (const raw of lines) {
     const line = raw.replace(/\(.*?\)/g, " ").replace(/\[(?:[^\]|]*\|)?([^\]]*)\]/g, "$1");
@@ -291,6 +302,9 @@ export function sumModLines(lines: readonly string[]): ItemStats {
     else if (/Charm Slots?/i.test(line)) s.charm_slots += first;
     else if (/increased Cold Damage/i.test(line)) s.inc_cold_pct += first;
     else if (/increased Attack Speed/i.test(line)) s.attack_speed_pct += first;
+    else if (/increased Rarity of Items found/i.test(line)) s.rarity += first;
+    else if (/increased Movement Speed/i.test(line)) s.move_speed += first;
+    else if (/reduced Movement Speed/i.test(line)) s.move_speed -= first;
   }
   return s;
 }
@@ -393,21 +407,29 @@ export function computeSlotConstraints(
     min_life: num(prefs.min_life),
     min_es: num(prefs.min_es),
     min_evasion: num(prefs.min_evasion),
+    min_rarity: num(prefs.min_rarity),
+    min_move_speed: num(prefs.min_move_speed),
     notes,
   };
 }
 
 /**
- * Ice Shot style DPS: 80% phys->cold conversion, gain-as-extra, % increased cold, cold penetration, attack speed.
+ * Heuristic cold attack estimate (`heuristic_cold_attack_estimate`, NOT exact PoB DPS):
+ * Ice Shot style 80% phys->cold conversion, gain-as-extra, % increased cold, cold penetration, attack speed.
  * The profile already includes `current`; the swap removes its contribution and adds `candidate`'s.
- * shortcut: flat added damage is applied as-is (no damage-effectiveness scaling) and fire/lightning get only generic inc; upgrade with skill-scaling-1.0.json.
  */
 export function simulateDps(
   profile: DamageProfile,
   current: ItemStats,
   candidate: ItemStats,
   baselineDps?: number,
-): { baseline: number; projected: number; delta_pct: number; projected_dps: number | null } {
+): {
+  baseline: number;
+  projected: number;
+  delta_pct: number;
+  projected_dps: number | null;
+  calculation: "heuristic_cold_attack_estimate";
+} {
   const calc = (it: ItemStats, base: DamageProfile): number => {
     const phys = num(base.base_phys) + num(it.flat_phys);
     const converted = phys * 0.8;
@@ -438,6 +460,7 @@ export function simulateDps(
     projected,
     delta_pct: round1(delta),
     projected_dps: baselineDps !== undefined ? Math.round(baselineDps * (1 + delta / 100)) : null,
+    calculation: "heuristic_cold_attack_estimate",
   };
 }
 
@@ -481,6 +504,8 @@ export function verifySwap(
   if (num(candidate.life) < constraints.min_life) reasons.push(`life ${num(candidate.life)} < ${constraints.min_life}`);
   if (num(candidate.es) < constraints.min_es) reasons.push(`ES ${num(candidate.es)} < ${constraints.min_es}`);
   if (num(candidate.evasion) < constraints.min_evasion) reasons.push(`evasion ${num(candidate.evasion)} < ${constraints.min_evasion}`);
+  if (num(candidate.rarity) < constraints.min_rarity) reasons.push(`rarity ${num(candidate.rarity)}% < ${constraints.min_rarity}%`);
+  if (num(candidate.move_speed) < constraints.min_move_speed) reasons.push(`movement speed ${num(candidate.move_speed)}% < ${constraints.min_move_speed}%`);
   return reasons;
 }
 
@@ -499,6 +524,8 @@ function buildUpgradeQuery(
   }
   if (c.min_life > 0) stats.push({ id: PSEUDO_LIFE, min: c.min_life });
   if (c.min_spirit > 0) stats.push({ id: SPIRIT_STAT, min: c.min_spirit });
+  if (c.min_rarity > 0) stats.push({ id: RARITY_STAT, min: c.min_rarity });
+  if (c.min_move_speed > 0) stats.push({ id: PSEUDO_MOVE_SPEED, min: c.min_move_speed });
   const excluded = c.excluded_flat_elements.flatMap((e) => FLAT_ELEMENT_STATS[e] ?? []).map((id) => ({ id }));
   return {
     league: params.league,
@@ -513,8 +540,8 @@ function buildUpgradeQuery(
     ...(c.min_evasion > 0 ? { min_evasion: c.min_evasion } : {}),
     ...defenceExclusionFilters(defenceProfile),
     max_price: `${params.budget_div} div`,
-    // Avoid returning 10 cheapest 1-exalt listings on multi-divine budgets: sample near budget ceiling instead.
-    sort: params.budget_div >= 2 ? "price_desc" : "price_asc",
+    // Sort ascending within max_price (paired with spread_sample on multi-divine budgets) so cheap upgrades are never hidden.
+    sort: "price_asc",
   };
 }
 
@@ -566,9 +593,27 @@ export async function searchUpgrades(
   if (defence.source === "none" && DEFENCE_SLOTS.has(params.slot) && params.defence_profile === undefined) {
     base.warnings.push("No current item base given: defence type is not restricted. Pass base_type or defence_profile to keep gear on the same defence type.");
   }
-  if (prefs.dry_run) return { ...base, executed: false, total: 0, candidates: [], rejected: [] };
+  const usesHeuristicDps = Boolean(character.damage_profile);
+  if (usesHeuristicDps) {
+    base.warnings.push(
+      "DPS deltas use heuristic_cold_attack_estimate (approx 80% phys-to-cold Ice Shot model, not exact PoB DPS).",
+    );
+  }
+  if (prefs.dry_run) {
+    return {
+      ...base,
+      ...(usesHeuristicDps ? { dps_calculation: "heuristic_cold_attack_estimate" as const } : {}),
+      executed: false,
+      total: 0,
+      candidates: [],
+      rejected: [],
+    };
+  }
 
-  const live = await searchTrade2({ ...queryParams, limit: 10 }, { ...opts, defaultLeague: league });
+  const live = await searchTrade2(
+    { ...queryParams, limit: 10, ...(params.budget_div >= 2 ? { spread_sample: true } : {}) },
+    { ...opts, defaultLeague: league },
+  );
   const rejected: UpgradeSearchResult["rejected"] = [];
   const ranked: Array<UpgradeCandidate & { _score: number }> = [];
   for (const item of live.items) {
@@ -591,6 +636,7 @@ export async function searchUpgrades(
       seller: item.account,
       dps_delta_pct: sim?.delta_pct ?? null,
       projected_dps: sim?.projected_dps ?? null,
+      ...(sim ? { dps_calculation: sim.calculation } : {}),
       stats,
       direct_url: buildDirectItemTradeUrl(item, league),
       base_defence: baseDefenceValues(item.baseType),
@@ -601,5 +647,13 @@ export async function searchUpgrades(
   }
   ranked.sort((a, b) => b._score - a._score);
   const candidates = ranked.slice(0, prefs.max_results ?? 5).map(({ _score, ...rest }) => rest);
-  return { ...base, executed: true, total: live.total, candidates, rejected, warnings: [...base.warnings, ...live.warnings] };
+  return {
+    ...base,
+    ...(usesHeuristicDps ? { dps_calculation: "heuristic_cold_attack_estimate" as const } : {}),
+    executed: true,
+    total: live.total,
+    candidates,
+    rejected,
+    warnings: [...base.warnings, ...live.warnings],
+  };
 }

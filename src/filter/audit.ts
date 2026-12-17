@@ -6,7 +6,7 @@ export const MAX_FILTER_TEXT_BYTES = 5 * 1024 * 1024;
 export type FilterStrictness = "mapping" | "juiced" | "uber_juiced";
 export type FilterAction = "Show" | "Hide" | "Minimal";
 export type ItemRarity = "Normal" | "Magic" | "Rare" | "Unique";
-export type AuditVerdict = "safe" | "hiding_valuables" | "cluttered";
+export type AuditVerdict = "safe" | "hiding_valuables" | "cluttered" | "parse_error";
 
 export type ComparisonOp = "=" | "==" | "!=" | "!" | "<" | "<=" | ">" | ">=";
 
@@ -101,6 +101,15 @@ export interface ClutterWarningFinding {
   suggestion: string;
 }
 
+export interface DeprecatedBaseTypeFinding {
+  baseType: string;
+  status: "renamed" | "removed";
+  replacement?: string;
+  line: number;
+  severity: "critical";
+  reason: string;
+}
+
 export interface AuditLootFilterInput {
   filter_text: string;
   strictness?: FilterStrictness;
@@ -112,6 +121,7 @@ export interface AuditLootFilterResult {
   verdict: AuditVerdict;
   hidden_valuables: HiddenValuableFinding[];
   clutter_warnings: ClutterWarningFinding[];
+  deprecated_basetypes: DeprecatedBaseTypeFinding[];
   stats: {
     totalBlocks: number;
     showBlocks: number;
@@ -154,6 +164,54 @@ const STYLE_KEYWORDS = new Set<string>([
   "SetBorderColor",
   "SetBackgroundColor",
 ]);
+
+/**
+ * PoE 2 1.0.0 & 1.0.0c renamed BaseTypes. Any filter referencing the old BaseType fails
+ * PoE 2 client validation on load, silently disabling the filter and unhiding all junk.
+ */
+export const RENAMED_BASETYPES_1_0: Readonly<Record<string, string>> = {
+  // Patch 1.0.0c Conquerors Upgrading Forgemark renames
+  "Crimson Copper": "Sanguar Resin",
+  "Crimson Leather": "Sanguar Thread",
+  "Crimson Silver": "Sanguar Oil",
+  // Patch 1.0.0 base item renames (PoB2 Data/RenamedBases_1_0.lua)
+  "Armoured Vest": "Adorned Coat",
+  "Devout Garb": "Umbral Garb",
+  "Mail Coat": "Belted Coat",
+  "Plated Raiment": "Scholar's Raiment",
+  "Slayer Armour": "Overclad Armour",
+  "Torment Jacket": "Reckoner Jacket",
+  "Steeltoe Boots": "Studded Boots",
+  "Elegant Focus": "Attuned Focus",
+  "Magus Focus": "Oracular Focus",
+  "Grand Mitts": "Destroyer Mitts",
+  "Armoured Cap": "Plumed Cap",
+  "Pious Sceptre": "Chronal Sceptre",
+  "Sword Spear": "Bladed Spear",
+  "Spriggan Staff": "Druidic Staff",
+  "Wyrm Quarterstaff": "Aeonic Quarterstaff",
+};
+
+/**
+ * BaseTypes removed from PoE 2 in 1.0.0; referencing them in a filter causes PoE 2 to
+ * reject the entire filter on load.
+ */
+export const REMOVED_BASETYPES_1_0: readonly string[] = [
+  "Omen of Homogenising Exaltation",
+  "Omen of Homogenising Coronation",
+  "Omen of Chaotic Rarity",
+  "Omen of Chaotic Quantity",
+  "Omen of Chaotic Monsters",
+  "Omen of Chaotic Effectiveness",
+];
+
+const RENAMED_BASETYPE_LOOKUP = new Map<string, { from: string; to: string }>(
+  Object.entries(RENAMED_BASETYPES_1_0).map(([from, to]) => [from.toLowerCase(), { from, to }]),
+);
+
+const REMOVED_BASETYPE_LOOKUP = new Map<string, string>(
+  REMOVED_BASETYPES_1_0.map((name) => [name.toLowerCase(), name]),
+);
 
 /**
  * Curated PoE 2 1.0 Never-Hide Valuable Items Checklist.
@@ -292,19 +350,7 @@ export const VALUABLE_ITEMS_CHECKLIST: ValuableChecklistEntry[] = [
     category: "omen",
     reason: "Suffix-only Annulment meta-craft Omen.",
   },
-  {
-    item: {
-      name: "Omen of Homogenising Exaltation",
-      itemClass: "Omen",
-      baseType: "Omen of Homogenising Exaltation",
-      rarity: "Normal",
-      itemLevel: 82,
-      areaLevel: 82,
-      stackSize: 1,
-    },
-    category: "omen",
-    reason: "High-value deterministic Exaltation crafting Omen.",
-  },
+  // Note: Omen of Homogenising Exaltation / Coronation were removed in PoE 2 1.0.0.
 
   // High-value Socketables / Runes / Idols
   {
@@ -1123,17 +1169,92 @@ function inferItemClassFromSlot(slot: string, base: string): string | null {
 }
 
 /**
- * Generate a ready-to-paste PoE 2 `.filter` override block for all hidden valuables.
+ * Scan all BaseType conditions in a parsed filter for PoE 2 1.0.0 / 1.0.0c renamed or removed BaseTypes.
  */
-function buildSuggestedPatch(hiddenEntries: ValuableChecklistEntry[]): string {
-  if (hiddenEntries.length === 0) return "";
+export function findDeprecatedBaseTypes(parsed: ParsedLootFilter): DeprecatedBaseTypeFinding[] {
+  const findings: DeprecatedBaseTypeFinding[] = [];
+  const seen = new Set<string>();
 
-  const sections: string[] = [
-    "# =============================================================================",
-    "# EXILE-MCP SAFETY OVERRIDE PATCH — Paste at the VERY TOP of your .filter file",
-    "# Rescues valuable items that were hidden by your current filter rules.",
-    "# =============================================================================",
-  ];
+  for (const block of parsed.blocks) {
+    for (const cond of block.conditions) {
+      if (cond.keyword.toLowerCase() !== "basetype") continue;
+      for (const rawVal of cond.values) {
+        const key = rawVal.trim().toLowerCase();
+        if (!key) continue;
+        const dedupKey = `${cond.line}:${key}`;
+        if (seen.has(dedupKey)) continue;
+
+        const renamed = RENAMED_BASETYPE_LOOKUP.get(key);
+        if (renamed) {
+          seen.add(dedupKey);
+          findings.push({
+            baseType: renamed.from,
+            status: "renamed",
+            replacement: renamed.to,
+            line: cond.line,
+            severity: "critical",
+            reason: `BaseType "${renamed.from}" was renamed to "${renamed.to}" in PoE 2 1.0; PoE 2 fails to parse the entire filter and unhides all junk if an old BaseType remains.`,
+          });
+          continue;
+        }
+
+        const removed = REMOVED_BASETYPE_LOOKUP.get(key);
+        if (removed) {
+          seen.add(dedupKey);
+          findings.push({
+            baseType: removed,
+            status: "removed",
+            line: cond.line,
+            severity: "critical",
+            reason: `BaseType "${removed}" was removed in PoE 2 1.0.0; PoE 2 fails to parse the entire filter and unhides all junk if a removed BaseType remains.`,
+          });
+        }
+      }
+    }
+  }
+
+  return findings;
+}
+
+/**
+ * Generate a ready-to-paste PoE 2 `.filter` override block for all hidden valuables
+ * and line-level replacement notes for any critical deprecated/removed BaseType errors.
+ */
+function buildSuggestedPatch(
+  hiddenEntries: ValuableChecklistEntry[],
+  deprecatedFindings: DeprecatedBaseTypeFinding[] = [],
+): string {
+  if (hiddenEntries.length === 0 && deprecatedFindings.length === 0) return "";
+
+  const sections: string[] = [];
+
+  if (deprecatedFindings.length > 0) {
+    const fixLines = deprecatedFindings.map((f) =>
+      f.status === "renamed" && f.replacement
+        ? `# Line ${f.line}: Replace "${f.baseType}" -> "${f.replacement}"`
+        : `# Line ${f.line}: Remove "${f.baseType}" (removed in PoE 2 1.0.0)`,
+    );
+    sections.push(
+      [
+        "# =============================================================================",
+        "# CRITICAL: PoE 2 PARSE ERROR FIXES — Edit these lines in-place in your .filter",
+        "# PoE 2 rejects the entire filter and unhides all junk if any old BaseType stays.",
+        ...fixLines,
+        "# =============================================================================",
+      ].join("\n"),
+    );
+  }
+
+  if (hiddenEntries.length > 0) {
+    sections.push(
+      [
+        "# =============================================================================",
+        "# EXILE-MCP SAFETY OVERRIDE PATCH — Paste at the VERY TOP of your .filter file",
+        "# Rescues valuable items that were hidden by your current filter rules.",
+        "# =============================================================================",
+      ].join("\n"),
+    );
+  }
 
   // Group simple BaseType currency/omen/socketable/pinnacle items by class
   const bySimpleClass = new Map<string, string[]>();
@@ -1311,6 +1432,9 @@ export function auditLootFilter(input: AuditLootFilterInput): AuditLootFilterRes
     }
   }
 
+  // 0. Check for renamed or removed PoE 2 1.0.0 / 1.0.0c BaseTypes (causes PoE 2 parse failure)
+  const deprecated_basetypes = findDeprecatedBaseTypes(parsed);
+
   // 1. Evaluate Valuable Items Checklist
   const hidden_valuables: HiddenValuableFinding[] = [];
   const hiddenEntries: ValuableChecklistEntry[] = [];
@@ -1351,19 +1475,22 @@ export function auditLootFilter(input: AuditLootFilterInput): AuditLootFilterRes
 
   // 3. Determine verdict
   let verdict: AuditVerdict = "safe";
-  if (hidden_valuables.length > 0) {
+  if (deprecated_basetypes.length > 0) {
+    verdict = "parse_error";
+  } else if (hidden_valuables.length > 0) {
     verdict = "hiding_valuables";
   } else if (clutter_warnings.length > 0) {
     verdict = "cluttered";
   }
 
-  // 4. Generate ready-to-paste override patch for hidden valuables
-  const suggested_patch = buildSuggestedPatch(hiddenEntries);
+  // 4. Generate ready-to-paste override patch for hidden valuables and deprecated BaseTypes
+  const suggested_patch = buildSuggestedPatch(hiddenEntries, deprecated_basetypes);
 
   return {
     verdict,
     hidden_valuables,
     clutter_warnings,
+    deprecated_basetypes,
     stats: {
       totalBlocks: parsed.totalBlocks,
       showBlocks: parsed.showBlocks,

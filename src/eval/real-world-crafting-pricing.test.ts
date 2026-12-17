@@ -958,7 +958,7 @@ Corrupted`;
       });
       expect(day1.estimatedMaxDiv).toBeLessThan(midLate.estimatedMaxDiv);
       expect(day1.divineInExalted).toBe(45);
-      expect(midLate.divineInExalted).toBe(250);
+      expect(midLate.divineInExalted).toBe(320);
 
       const noMeta = await callMcpTool<PriceItemPayload>(handle, "poe2_price_item", {
         item_text: wand.itemText,

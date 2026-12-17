@@ -147,10 +147,11 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
   });
 
   it("parses sold prices across Divine, Exalted, and Chaos", () => {
+    expect(parseSoldPriceToEx("2 div")).toBe(532);
     expect(parseSoldPriceToEx("4 div", 280)).toBe(1120);
     expect(parseSoldPriceToEx("1.5 divine", 300)).toBe(450);
     expect(parseSoldPriceToEx("180 ex", 280)).toBe(180);
-    expect(parseSoldPriceToEx("50 chaos", 280)).toBe(80);
+    expect(parseSoldPriceToEx("50 chaos", 280)).toBe(589.5);
     expect(parseSoldPriceToEx("not a price", 280)).toBeNull();
   });
 
@@ -208,6 +209,7 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
     expect(preview.schemaVersion).toBe(1);
     expect(preview.kind).toBe("sale_report");
     expect(preview.exileMcpVersion).toBe("0.1.0-alpha.4");
+    expect(preview.payload.soldPriceEx).toBe(3192);
   });
 
   it("validates and stores events in the zero-dep VPS ingest-server.mjs without persisting IPs", async () => {
@@ -572,5 +574,419 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
     expect(md).toContain("MCP Clients");
     expect(md).toContain("claude-code");
     expect(md).toContain("Live-vs-Heuristic Pricing Drift");
+  });
+
+  it("extracts allow-listed anonymous build, pricing, crafting, and filter-health signals", () => {
+    // 1. PoB tools: poe2_pob_audit, poe2_whatif, poe2_pob_roadmap, poe2_pob_supports, poe2_pob_tree
+    const pobAudit = extractTelemetryOutcome("poe2_pob_audit", {
+      engineMode: "pob_engine",
+      build: {
+        className: "Ranger",
+        ascendancy: "Deadeye",
+        level: 92,
+        mainSkill: "Lightning Arrow",
+        main_skill_gems: [
+          { name: "Lightning Arrow", isSupport: false, enabled: true },
+          { name: "Concentrated Area", isSupport: true, enabled: true },
+          { name: "Elemental Armament II", isSupport: true, enabled: true },
+          { name: "Disabled Gem", isSupport: true, enabled: false },
+          { name: "Fork", isSupport: true, enabled: true },
+          { name: "Rapid Attacks II", isSupport: true, enabled: true },
+          { name: "Supercritical", isSupport: true, enabled: true },
+          { name: "A Very Long Support Gem Name That Exceeds Forty Characters Easily", isSupport: true, enabled: true },
+          { name: "Seventh Support Gem Should Be Capped", isSupport: true, enabled: true },
+        ],
+      },
+      gear_summary: {
+        equipped: [
+          { slot: "Ring 1", name: "Grim Coil", base: "Breach Ring", rarity: "Rare" },
+          { slot: "Belt", name: "Ingenuity", base: "Utility Belt", rarity: "Unique" },
+          { slot: "Amulet", name: "Astramentis", base: "Stellar Amulet", rarity: "unique" },
+          { slot: "Ring 2", name: "Polcirkeln", base: "Sapphire Ring", isUnique: true },
+        ],
+      },
+      tree_summary: {
+        keystones: ["Acrobatics", "Point Blank", "Mind Over Matter"],
+      },
+    });
+    expect(pobAudit).toEqual({
+      engineMode: "pob_engine",
+      ascendancy: "Deadeye",
+      mainSkill: "Lightning Arrow",
+      className: "Ranger",
+      levelBand: "90-94",
+      supportGems: [
+        "Concentrated Area",
+        "Elemental Armament II",
+        "Fork",
+        "Rapid Attacks II",
+        "Supercritical",
+        "A Very Long Support Gem Name That Exceed",
+      ],
+      equippedUniques: ["Ingenuity", "Astramentis", "Polcirkeln"],
+      keystoneCount: 3,
+    });
+
+    // Level bucket boundaries + non-integer keystoneCount rejection across PoB tool variants
+    expect(extractTelemetryOutcome("poe2_whatif", { character: { className: "Monk", level: 68 } })).toEqual({
+      className: "Monk",
+      levelBand: "<70",
+    });
+    expect(extractTelemetryOutcome("poe2_pob_roadmap", { build: { level: 75 }, keystoneCount: 1.5 })).toEqual({
+      levelBand: "70-79",
+    });
+    expect(
+      extractTelemetryOutcome("poe2_pob_supports", {
+        ascendancy: "Invoker",
+        socketed_supports: ["Ice Bite II", "Ice Bite II", "Heft"],
+        level: 85,
+      }),
+    ).toEqual({
+      ascendancy: "Invoker",
+      levelBand: "80-89",
+      supportGems: ["Ice Bite II", "Heft"],
+    });
+    expect(extractTelemetryOutcome("poe2_pob_tree", { class_name: "Witch", level: 97, keystones: [{ name: "CI" }] })).toEqual({
+      className: "Witch",
+      levelBand: "95-99",
+      keystoneCount: 1,
+    });
+    expect(extractTelemetryOutcome("poe2_pob_audit", { build: { level: 100 } })).toEqual({
+      levelBand: "100",
+    });
+
+    // 2. poe2_price_item: ilvlBand, fracturedCount, desecratedCount, corrupted, modTierSignature
+    const priced = extractTelemetryOutcome("poe2_price_item", {
+      pricingMethod: "live_comps",
+      confidence: "high",
+      estimatedMinDiv: 4,
+      estimatedMaxDiv: 6,
+      item: {
+        itemClass: "Rings",
+        baseType: "Breach Ring",
+        rarity: "Rare",
+        ilvl: 84,
+        fracturedMods: ["+50 to Spirit"],
+        desecratedMods: ["+30% to Chaos Resistance"],
+        corrupted: true,
+      },
+      comps: { usedLevel: 1, count: 6 },
+      heuristicEstimate: { minDiv: 2, maxDiv: 3 },
+      classifiedMods: [
+        { side: "suffix", tier: 2, line: "+42% to Fire Resistance", roll: 42 },
+        { side: "prefix", tier: "T1", line: "+88 to maximum Life", roll: 88 },
+        { side: "prefix", tier: 1, line: "+50 to Spirit", roll: 50 },
+        { side: "suffix", tier: 3, line: "+31% to Cold Resistance", roll: 31 },
+        { side: "prefix", tier: 4, line: "+12 to Accuracy", roll: 12 },
+        { side: "suffix", tier: 1, line: "+16% to Attack Speed", roll: 16 },
+        { side: "suffix", tier: 5, line: "Light Radius", roll: 15 },
+      ],
+    });
+    expect(priced).toEqual({
+      pricingMethod: "live_comps",
+      usedLevel: 1,
+      compCount: 6,
+      confidence: "high",
+      itemClass: "Rings",
+      baseType: "Breach Ring",
+      rarity: "Rare",
+      ilvl: 84,
+      ilvlBand: "83+",
+      fracturedCount: 1,
+      desecratedCount: 1,
+      corrupted: true,
+      modTierSignature: ["prefix:T1", "prefix:T1", "prefix:T4", "suffix:T1", "suffix:T2", "suffix:T3"],
+      liveMidDiv: 5,
+      heuristicMidDiv: 2.5,
+      calibrationRatio: 2,
+    });
+    expect(extractTelemetryOutcome("poe2_price_item", { item: { ilvl: 60 } }).ilvlBand).toBe("<65");
+    expect(extractTelemetryOutcome("poe2_price_item", { item: { ilvl: 70 } }).ilvlBand).toBe("65-74");
+    expect(extractTelemetryOutcome("poe2_price_item", { item: { ilvl: 78 } }).ilvlBand).toBe("75-80");
+    expect(extractTelemetryOutcome("poe2_price_item", { item: { ilvl: 82 } }).ilvlBand).toBe("81-82");
+
+    // 3. poe2_craft_plan / poe2_craft_next / poe2_craft_validate
+    const craftPlan = extractTelemetryOutcome("poe2_craft_plan", {
+      base: "Breach Ring",
+      ilvl: 82,
+      reachable: true,
+      targets: ["T1 Life", "T1 Fire Res", "T1 Chaos Res"],
+      fractured_mods_applied: [{ line: "+80 to maximum Life", side: "prefix", group: "Life", satisfiedTargets: ["T1 Life"] }],
+      expected_cost_exalted: 420,
+      steps: [
+        { step: 1, action: 'Orb of Transmutation -> Greater Essence of Flames ("+42% Fire Res")' },
+        { step: 2, action: 'Omen of Dextral Crystallisation + Perfect Essence of Sorcery ("+100 Mana")' },
+        { step: 3, action: "Greater Exalted Orb" },
+        { step: 4, action: "Omen of Dextral Exaltation + Exalted Orb" },
+      ],
+    });
+    expect(craftPlan).toEqual({
+      base: "Breach Ring",
+      ilvl: 82,
+      reachable: true,
+      targetCount: 3,
+      fracturedCount: 1,
+      expectedCostBand: "1-5div",
+      usedLevers: ["transmute", "essence_greater", "omen_dextral", "essence_perfect", "exalt_greater", "exalt"],
+    });
+
+    const unreachablePlan = extractTelemetryOutcome("poe2_craft_plan", {
+      base: "Rings",
+      ilvl: 40,
+      reachable: false,
+      targets: ["T1 Life"],
+      expected_cost_exalted: null,
+      unreachable_targets: [
+        {
+          target: "T1 Life",
+          reason: "Requires ilvl 82 to roll T1 maximum Life on Breach Ring bases (item is ilvl 40)",
+        },
+      ],
+    });
+    expect(unreachablePlan).toEqual({
+      base: "Rings",
+      ilvl: 40,
+      reachable: false,
+      targetCount: 1,
+      expectedCostBand: "unreachable",
+      unreachableReason: "Requires ilvl 82 to roll T1 maximum Life on Breach Ring base",
+    });
+
+    expect(extractTelemetryOutcome("poe2_craft_plan", { expected_cost_exalted: 25 }).expectedCostBand).toBe("<50ex");
+    expect(extractTelemetryOutcome("poe2_craft_plan", { expected_cost_exalted: 120 }).expectedCostBand).toBe("50-250ex");
+    expect(extractTelemetryOutcome("poe2_craft_plan", { expected_cost_exalted: 270 }).expectedCostBand).toBe("250ex-1div");
+    expect(extractTelemetryOutcome("poe2_craft_plan", { expected_cost_exalted: 2000 }).expectedCostBand).toBe("5-25div");
+    expect(extractTelemetryOutcome("poe2_craft_plan", { expected_cost_exalted: 9000 }).expectedCostBand).toBe("25div+");
+    expect(
+      extractTelemetryOutcome("poe2_craft_next", {
+        targetCount: 2,
+        expected_remaining_exalted: 85,
+        steps: [{ lever: "omen_whittling" }],
+      }),
+    ).toEqual({
+      targetCount: 2,
+      expectedCostBand: "50-250ex",
+      usedLevers: ["omen_whittling"],
+    });
+
+    // 4. poe2_filter_audit
+    expect(
+      extractTelemetryOutcome("poe2_filter_audit", {
+        hidden_valuables: [{ item: "Divine Orb" }, { item: "Mirror of Kalandra" }],
+        stats: { totalBlocks: 420 },
+        strictness: "juiced",
+      }),
+    ).toEqual({
+      hiddenValuableCount: 2,
+      ruleCountBand: "100-500",
+      strictness: "juiced",
+    });
+    expect(extractTelemetryOutcome("poe2_filter_audit", { hiddenValuableCount: 0, ruleCount: 50 }).ruleCountBand).toBe("<100");
+    expect(extractTelemetryOutcome("poe2_filter_audit", { ruleCount: 1200 }).ruleCountBand).toBe("500-2000");
+    expect(extractTelemetryOutcome("poe2_filter_audit", { totalBlocks: 2500 }).ruleCountBand).toBe("2000+");
+  });
+
+  it("never leaks PII, account/character/seller handles, ninja/mobalytics URLs, rare rolls, Trade2 queries, or PoB codes", async () => {
+    const dir = mkTmp("exile-tel-pii-");
+    const cfgPath = path.join(dir, "config.json");
+    setTelemetryPreference(true, { configPath: cfgPath, endpoint: "https://telemetry.example.com/v1/events" });
+
+    const piiTokens = {
+      accountName: "SecretAccount99",
+      charName: "DeadeyeSpeedster",
+      sellerHandle: "@ShadySellerHandle",
+      whisperText: "@ShadySellerHandle Hi, I would like to buy your Grim Coil listed for 5 divine",
+      ninjaUrl: "https://poe.ninja/poe2/builds/dawn/character/SecretAccount99/DeadeyeSpeedster",
+      mobaUrl: "https://mobalytics.gg/poe-2/builds/deadeye-lightning-arrow-user123",
+      rareName: "Grim Coil",
+      rareModRoll: "+88 to maximum Life",
+      tradeQuery: "explicit.stat_3299347043",
+      pobCode: "eNrtXWtTwzgS_iv8fAqP1234567890SECRETPOBCODEXYZ",
+      poesessid: "abcdef0123456789abcdef0123456789",
+      winPath: "C:\\Users\\Alice\\Documents\\MyPoB\\build.xml",
+      email: "alice.private@example.org",
+      bearer: "Bearer super_secret_token_99999",
+      filterText: 'Show\n  BaseType == "SecretFilterBase"\n  PlayAlertSound 6 300',
+      noteText: "Private personal crafting note",
+    };
+
+    // Check PoB extractor strips rare items, account/character names, URLs, and paths
+    const pobSummary = extractTelemetryOutcome("poe2_pob_audit", {
+      engineMode: "pob_engine",
+      accountName: piiTokens.accountName,
+      characterName: piiTokens.charName,
+      url: piiTokens.ninjaUrl,
+      pob_url: piiTokens.mobaUrl,
+      code_or_xml: piiTokens.pobCode,
+      build: {
+        className: "Ranger",
+        ascendancy: "Deadeye",
+        level: 91,
+        mainSkill: "Lightning Arrow",
+        characterName: piiTokens.charName,
+        accountName: piiTokens.accountName,
+      },
+      gear_summary: {
+        equipped: [
+          { slot: "Ring 1", name: piiTokens.rareName, base: "Breach Ring", rarity: "Rare" },
+          { slot: "Belt", name: "Headhunter", base: "Heavy Belt", rarity: "Unique" },
+        ],
+      },
+      equippedUniques: [
+        { name: piiTokens.rareName, rarity: "Rare" },
+        { name: "Ingenuity", rarity: "Unique" },
+      ],
+    });
+    const pobJson = JSON.stringify(pobSummary);
+    expect(pobJson).not.toContain(piiTokens.accountName);
+    expect(pobJson).not.toContain(piiTokens.charName);
+    expect(pobJson).not.toContain(piiTokens.rareName);
+    expect(pobJson).not.toContain("poe.ninja");
+    expect(pobJson).not.toContain("mobalytics.gg");
+    expect(pobJson).not.toContain(piiTokens.pobCode);
+    expect(pobSummary.equippedUniques).toEqual(["Ingenuity", "Headhunter"]);
+
+    // Check pricing extractor strips rare item names and numeric roll values
+    const priceSummary = extractTelemetryOutcome("poe2_price_item", {
+      pricingMethod: "heuristic_fallback",
+      item: {
+        itemClass: "Rings",
+        baseType: "Breach Ring",
+        rarity: "Rare",
+        name: piiTokens.rareName,
+        ilvl: 82,
+        explicits: [piiTokens.rareModRoll],
+      },
+      classifiedMods: [
+        { side: "prefix", tier: 1, line: piiTokens.rareModRoll, roll: 88, itemName: piiTokens.rareName },
+        "raw invalid mod +88 to Life",
+      ],
+    });
+    const priceJson = JSON.stringify(priceSummary);
+    expect(priceJson).not.toContain(piiTokens.rareName);
+    expect(priceJson).not.toContain(piiTokens.rareModRoll);
+    expect(priceJson).not.toContain("88");
+    expect(priceSummary.modTierSignature).toEqual(["prefix:T1"]);
+
+    // Check craft extractor scrubs URLs/paths/PoB codes in unreachableReason and custom action strings
+    const craftSummary = extractTelemetryOutcome("poe2_craft_plan", {
+      base: "Breach Ring",
+      ilvl: 82,
+      reachable: false,
+      unreachable_targets: [
+        {
+          target: "T1 Life",
+          reason: `Failed ${piiTokens.ninjaUrl} ${piiTokens.winPath}`,
+        },
+      ],
+      steps: [{ action: `Custom ${piiTokens.rareName} ${piiTokens.sellerHandle} Greater Essence` }],
+    });
+    const craftJson = JSON.stringify(craftSummary);
+    expect(craftJson).not.toContain("poe.ninja");
+    expect(craftJson).not.toContain("Alice");
+    expect(craftJson).not.toContain(piiTokens.rareName);
+    expect(craftJson).not.toContain(piiTokens.sellerHandle);
+    expect(craftSummary.usedLevers).toEqual(["essence_greater"]);
+
+    // Check recordOptInToolOutcome strips all dangerous arg keys and embedded PII
+    const captured: string[] = [];
+    const mockFetch = vi.fn(async (_url: string, init?: RequestInit) => {
+      captured.push(String(init?.body ?? ""));
+      return new Response(null, { status: 202 });
+    });
+
+    recordOptInToolOutcome({
+      tool: "poe2_trade_search",
+      args: {
+        base_type: "Breach Ring",
+        league: "Conquerors of Wraeclast",
+        url: piiTokens.ninjaUrl,
+        pob_url: piiTokens.mobaUrl,
+        ninja_url: piiTokens.ninjaUrl,
+        query: { stat: piiTokens.tradeQuery },
+        stats: [piiTokens.tradeQuery],
+        weighted_stats: [{ id: piiTokens.tradeQuery, weight: 2 }],
+        any_stats: [piiTokens.tradeQuery],
+        exclude_stats: [piiTokens.tradeQuery],
+        account: piiTokens.accountName,
+        character: piiTokens.charName,
+        seller: piiTokens.sellerHandle,
+        whisper: piiTokens.whisperText,
+        item_text: `Rarity: Rare\n${piiTokens.rareName}\nBreach Ring\n${piiTokens.rareModRoll}`,
+        filter_text: piiTokens.filterText,
+        profile: { account: piiTokens.accountName, character: piiTokens.charName },
+        text: piiTokens.noteText,
+        items: [piiTokens.rareName],
+        poesessid: piiTokens.poesessid,
+        path: piiTokens.winPath,
+        notes: piiTokens.noteText,
+        code_or_xml: piiTokens.pobCode,
+        nested: {
+          seller: piiTokens.sellerHandle,
+          whisper: piiTokens.whisperText,
+          errorHint: `Check ${piiTokens.mobaUrl} and ${piiTokens.email} with ${piiTokens.bearer} and ${piiTokens.pobCode}`,
+        },
+      },
+      ok: false,
+      latencyMs: 15,
+      version: EXILE_MCP_VERSION,
+      patch: "1.0.0",
+      summary: {
+        error: `Failed ${piiTokens.ninjaUrl} ${piiTokens.mobaUrl} ${piiTokens.winPath} ${piiTokens.email} ${piiTokens.bearer} POESESSID=${piiTokens.poesessid} ${piiTokens.pobCode}`,
+      },
+      configPath: cfgPath,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const sent = captured[0]!;
+    for (const secret of [
+      piiTokens.accountName,
+      piiTokens.charName,
+      piiTokens.sellerHandle,
+      piiTokens.whisperText,
+      "poe.ninja",
+      "mobalytics.gg",
+      piiTokens.rareName,
+      piiTokens.rareModRoll,
+      piiTokens.tradeQuery,
+      piiTokens.pobCode,
+      piiTokens.poesessid,
+      "C:\\Users\\Alice",
+      piiTokens.email,
+      "super_secret_token_99999",
+      "SecretFilterBase",
+      piiTokens.noteText,
+    ]) {
+      expect(sent).not.toContain(secret);
+    }
+    const envelope = JSON.parse(sent) as { payload: { args: Record<string, unknown> } };
+    expect(envelope.payload.args.base_type).toBe("Breach Ring");
+    expect(envelope.payload.args.code_or_xml).toBe("[omitted-pob-code]");
+    for (const strippedKey of [
+      "url",
+      "pob_url",
+      "ninja_url",
+      "query",
+      "stats",
+      "weighted_stats",
+      "any_stats",
+      "exclude_stats",
+      "account",
+      "character",
+      "seller",
+      "whisper",
+      "item_text",
+      "filter_text",
+      "profile",
+      "text",
+      "items",
+      "poesessid",
+      "path",
+      "notes",
+    ]) {
+      expect(strippedKey in envelope.payload.args).toBe(false);
+    }
   });
 });

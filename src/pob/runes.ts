@@ -244,11 +244,11 @@ export const POE2_RUNES_AND_CORES: readonly RuneDef[] = [
     slot: "weapon",
     weaponSubslot: "all",
     limit: 1,
-    socketBound: false,
+    socketBound: true,
     tradeHash: "rune.stat_1963398329",
     effect: "Can have 1 additional Crafted Modifier",
     itemConstraints: ["Weapon", "Armour", "Caster", "Jewellery"],
-    notes: "Not socket-bound (limit 1): grants 'Can have 1 additional Crafted Modifier' (rune.stat_1963398329); can be socketed to apply a 2nd crafted mod then overwritten with a combat rune (PoE2 1.0.0 ModRunes.lua).",
+    notes: "Socket-bound (limit 1): raises the Crafted Modifier cap from 1 to 2 (rune.stat_1963398329); cannot be overwritten while 2 crafted modifiers exist on the item until one is removed (PoE2 1.0.0 PoE2DB).",
   },
   {
     name: "Serle's Triumph",
@@ -589,7 +589,7 @@ export async function compareRunes(
   const warnings: string[] = [];
   const priceMap = new Map<string, number>();
   let priceSource: CompareRunesResult["price_source"] = "none";
-  let exPerDiv = Math.max(1, params.ex_per_div ?? 120);
+  let exPerDiv = Math.max(1, params.ex_per_div ?? 266);
 
   if (params.prices_override) {
     priceSource = "override";

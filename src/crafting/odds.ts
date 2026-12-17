@@ -1,5 +1,5 @@
 import type { AffixSide, CraftOddsResult, ModPoolSpec, ModTierSpec } from "../types.js";
-import { findBloodvialByName, findForgemarkByName } from "../data/conquerors-1.0.js";
+import { BLOODFORGED_POOL_NOTE, RUNEFORGED_INTERACTION_1_0, findBloodvialByName, findForgemarkByName } from "../data/conquerors-1.0.js";
 import { findEssenceByName, findMatchingEssences, normalizeEssenceItemClass } from "../data/essences-1.0.js";
 import {
   escapeRe,
@@ -79,6 +79,12 @@ export const LEVER_MIN_LEVEL: Record<string, number> = {
   preserved_bone: 0,
   ancient_bone: 40,
   forgemark_upgrading: 0,
+  sanguar_resin: 0,
+  sanguar_resin_forgemark: 0,
+  sanguar_thread: 0,
+  sanguar_thread_forgemark: 0,
+  sanguar_oil: 0,
+  sanguar_oil_forgemark: 0,
   forgemark_standard: 0,
   forgemark: 0,
   forgemark_greater: 35,
@@ -387,6 +393,7 @@ export interface ComputeOddsInput {
   catalyst?: string | null;
   quality?: number;
   existingGroups?: string[];
+  existingFamilies?: string[];
   openPrefixes?: number;
   openSuffixes?: number;
   minTier?: number; // e.g. 1 means T1 only; 2 means T1 or T2
@@ -399,6 +406,65 @@ export interface CraftOddsResultWithDetails extends CraftOddsResult {
   catalystQuality?: number;
   catalystMultiplier?: number;
   warnings?: string[];
+  desecratedWeightsEstimated?: boolean;
+  exclusivePool?: string;
+}
+
+/** Mod families whose member mod groups are mutually exclusive on an item in PoE2 1.0. */
+export const EXCLUSIVE_MOD_FAMILIES = new Set<string>(["increasesocketedgemlevel"]);
+
+const BASE_ATTRIBUTES = ["Strength", "Dexterity", "Intelligence"] as const;
+
+/**
+ * Resolves hit probability for Essence of the Infinite ("Strength, Dexterity or Intelligence"),
+ * which rolls uniformly among the attributes that can actually spawn in the item's base mod pool.
+ */
+export function resolveInfiniteEssenceHitProb(
+  pool: ModPoolSpec,
+  target: string,
+  essenceName: string,
+): { hitProb: number; spawnableAttrs: string[]; requestedAttrs: string[]; note?: string } {
+  if (!/\bInfinite\b/i.test(essenceName)) {
+    return { hitProb: 1, spawnableAttrs: [], requestedAttrs: [] };
+  }
+  const spawnableAttrs = BASE_ATTRIBUTES.filter((attr) =>
+    pool.tiers.some(
+      (t) =>
+        (!t.influence || t.influence === "Base") &&
+        t.weight > 0 &&
+        (t.ranges?.some((r) => new RegExp(`^\\+#\\s+to\\s+${attr}$`, "i").test((r.text ?? "").trim())) ||
+          new RegExp(`(?:^|\\s)\\+#\\s+to\\s+${attr}$`, "i").test(t.text.trim())),
+    ),
+  );
+  const tl = target.toLowerCase();
+  if (
+    /\ball\s+attributes\b/i.test(tl) ||
+    (/\bstrength\b/i.test(tl) && /\bdexterity\b/i.test(tl) && /\bintelligence\b/i.test(tl))
+  ) {
+    return { hitProb: 1, spawnableAttrs: [...spawnableAttrs], requestedAttrs: [...BASE_ATTRIBUTES] };
+  }
+  const requestedAttrs = BASE_ATTRIBUTES.filter((attr) => {
+    const abbr = attr === "Strength" ? "str" : attr === "Dexterity" ? "dex" : "int";
+    return new RegExp(`\\b${attr.toLowerCase()}\\b|\\b${abbr}\\b`, "i").test(tl);
+  });
+  if (requestedAttrs.length === 0 || spawnableAttrs.length === 0) {
+    return { hitProb: 1, spawnableAttrs: [...spawnableAttrs], requestedAttrs: [...requestedAttrs] };
+  }
+  const matching = requestedAttrs.filter((a) => spawnableAttrs.includes(a));
+  if (matching.length === 0) {
+    return {
+      hitProb: 0,
+      spawnableAttrs: [...spawnableAttrs],
+      requestedAttrs: [...requestedAttrs],
+      note: `${essenceName} can only roll ${spawnableAttrs.join(" / ")} on ${pool.itemClass} (${requestedAttrs.join(", ")} cannot spawn in this pool).`,
+    };
+  }
+  const hitProb = matching.length / spawnableAttrs.length;
+  const note =
+    spawnableAttrs.length === 1
+      ? `${essenceName} rolls ${spawnableAttrs[0]} (100% — only ${spawnableAttrs[0]} spawns in ${pool.itemClass}).`
+      : `${essenceName} chooses uniformly among ${spawnableAttrs.join(" / ")} on ${pool.itemClass} (${(hitProb * 100).toFixed(1)}% / ${matching.length}-in-${spawnableAttrs.length} for ${matching.join(", ")}).`;
+  return { hitProb, spawnableAttrs: [...spawnableAttrs], requestedAttrs: [...requestedAttrs], note };
 }
 
 // Target matching helpers imported from ./targetMatch.ts
@@ -450,6 +516,8 @@ export interface Poe2100WarningInput {
   itemClass: string;
   poolItemClass?: string;
   baseType?: string;
+  ilvl?: number;
+  hasFractured?: boolean;
   lever?: string;
   targets?: readonly string[];
   existingLines?: readonly string[];
@@ -663,6 +731,21 @@ export function collectPoe2100CraftWarnings(input: Poe2100WarningInput): string[
     );
   }
 
+  const isRuneforgedBase = Boolean(
+    input.baseType && RUNEFORGED_INTERACTION_1_0.basePrefixPattern.test(input.baseType.trim()),
+  );
+  const hasBloodforgedSkillMod = allQueries.some((q) => /^\s*Grants Skill:/i.test(q));
+  const hasFractured = Boolean(input.hasFractured) || lines.some((l) => /\(fractured\)/i.test(l));
+  if (isRuneforgedBase && (hasFractured || hasBloodforgedSkillMod)) {
+    add(
+      `Runeforged base (${input.baseType}): Kalguuran Runeforging at Farrow's Verisium Anvil adds Runic Ward (trading off base Armour/Evasion/ES above ilvl 55) and carries un-fracture risk that can strip Fractured status${hasBloodforgedSkillMod ? " or bug/strip/de-level Bloodforged 'Grants Skill:' modifiers" : ""}.`,
+    );
+  } else if (isRuneforgedBase && (input.ilvl == null || input.ilvl > 55)) {
+    add(
+      `Runeforged base (${input.baseType}): Kalguuran Runeforging at Farrow's Verisium Anvil adds Runic Ward (trading off base Armour/Evasion/ES above ilvl 55) and carries un-fracture risk if applied to Fractured or Bloodforged 'Grants Skill:' items.`,
+    );
+  }
+
   return warnings;
 }
 
@@ -676,6 +759,11 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
   const { lever, minModLevel, isDesecrate } = resolveLeverMinLevel(input.lever);
   const { normalized: omens, display: omen, embeddedCatalystHint } = parseOmensInput(input.omen, input.omens);
   const blocked = new Set((input.existingGroups ?? []).map((g) => g.toLowerCase()));
+  const blockedFamilies = new Set(
+    (input.existingFamilies ?? [])
+      .map((f) => f.toLowerCase())
+      .filter((f) => EXCLUSIVE_MOD_FAMILIES.has(f)),
+  );
 
   const openP = input.openPrefixes ?? (input.pool.maxPrefixes ?? 3);
   const openS = input.openSuffixes ?? (input.pool.maxSuffixes ?? 3);
@@ -792,6 +880,39 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
     }
 
     const tierSide: AffixSide = classRule.side === "both" ? "prefix" : classRule.side;
+    const infResolution =
+      essence.family === "Infinite"
+        ? resolveInfiniteEssenceHitProb(input.pool, input.target, essence.name)
+        : { hitProb: 1, spawnableAttrs: [], requestedAttrs: [] };
+    if (infResolution.note) {
+      warnings.push(infResolution.note);
+    }
+    if (infResolution.hitProb <= 0) {
+      return {
+        base: input.pool.itemClass,
+        ilvl: input.ilvl,
+        lever,
+        minModLevel: classRule.modLevel,
+        omen,
+        ...(omens.length > 0 ? { omens } : {}),
+        warnings,
+        hitProbability: 0,
+        expectedAttempts: null,
+        targetWeight: 0,
+        totalPoolWeight: 1,
+        eligibleTierCount: 0,
+        matchedTiers: [],
+        provenance: input.provenance ?? "exile-mcp PoE2 1.0.0 essence rules engine",
+      };
+    }
+    const essPoolWeight =
+      infResolution.hitProb < 1 && infResolution.spawnableAttrs.length > 0
+        ? infResolution.spawnableAttrs.length
+        : 1;
+    const essTargetWeight =
+      infResolution.hitProb < 1 && infResolution.spawnableAttrs.length > 0
+        ? Math.max(1, Math.round(infResolution.hitProb * essPoolWeight))
+        : 1;
     return {
       base: input.pool.itemClass,
       ilvl: input.ilvl,
@@ -800,10 +921,10 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
       omen,
       ...(omens.length > 0 ? { omens } : {}),
       ...(warnings.length > 0 ? { warnings } : {}),
-      hitProbability: 1,
-      expectedAttempts: 1,
-      targetWeight: 1,
-      totalPoolWeight: 1,
+      hitProbability: infResolution.hitProb,
+      expectedAttempts: Math.round((1 / infResolution.hitProb) * 100) / 100,
+      targetWeight: essTargetWeight,
+      totalPoolWeight: essPoolWeight,
       eligibleTierCount: 1,
       matchedTiers: [
         {
@@ -812,7 +933,7 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
           text: classRule.modText,
           tier: 1,
           ilvl: classRule.modLevel,
-          weight: 1,
+          weight: essTargetWeight,
           side: tierSide,
         },
       ],
@@ -831,16 +952,6 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
   if (isBloodvialLever) {
     allowedSides.delete("prefix");
   }
-
-  const wantInfluence = isDesecrate ? "Desecrated" : "Base";
-  const eligible = input.pool.tiers.filter((t) =>
-    allowedSides.has(t.side) &&
-    (!t.influence || t.influence === wantInfluence) &&
-    t.weight > 0 &&
-    t.ilvl <= input.ilvl &&
-    t.ilvl >= minModLevel &&
-    !blocked.has(t.group.toLowerCase()),
-  );
 
   const warnings: string[] = [];
   const canonicalClass = normalizeEssenceItemClass(input.pool.itemClass);
@@ -865,6 +976,86 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
       `${bvSpec?.name ?? "Bloodvial"} enforces minModLevel 65 on suffixes, which exceeds item level ${input.ilvl}.`,
     );
   }
+
+  if (isUpgradingForgemark) {
+    for (const w of collectPoe2100CraftWarnings({
+      itemClass: input.pool.itemClass,
+      lever,
+      targets: [input.target],
+      omens,
+      quality: input.quality,
+    })) {
+      if (!warnings.includes(w)) warnings.push(w);
+    }
+    warnings.push(
+      `${fmSpec?.name ?? "Sanguar Resin / Thread / Oil"} upgrades an existing modifier's tier by +1 at Varric's Reforging Bench (up to ilvl 35); it does NOT replace modifiers from the random mod pool or fracture modifiers.`,
+    );
+    return {
+      base: input.pool.itemClass,
+      ilvl: input.ilvl,
+      lever,
+      minModLevel,
+      omen,
+      ...(omens.length > 0 ? { omens } : {}),
+      warnings,
+      hitProbability: 0,
+      expectedAttempts: null,
+      targetWeight: 0,
+      totalPoolWeight: 0,
+      eligibleTierCount: 0,
+      matchedTiers: [],
+      provenance:
+        input.provenance ??
+        "exile-mcp PoE2 1.0.0c Upgrading Forgemark rules (+1 tier upgrade, no random pool replacement)",
+    };
+  }
+
+  const hasBloodforgedTiers = input.pool.tiers.some((t) => t.influence?.toLowerCase() === "bloodforged");
+  if (isBloodvialLever && !hasBloodforgedTiers) {
+    for (const w of collectPoe2100CraftWarnings({
+      itemClass: input.pool.itemClass,
+      lever,
+      targets: [input.target],
+      omens,
+      quality: input.quality,
+    })) {
+      if (!warnings.includes(w)) warnings.push(w);
+    }
+    warnings.push(
+      `${BLOODFORGED_POOL_NOTE} Bundled mod pools do not contain exclusive bloodforged suffix weights, so standard base suffix odds are not returned.`,
+    );
+    return {
+      base: input.pool.itemClass,
+      ilvl: input.ilvl,
+      lever,
+      minModLevel,
+      omen,
+      ...(omens.length > 0 ? { omens } : {}),
+      exclusivePool: "bloodforged",
+      warnings,
+      hitProbability: 0,
+      expectedAttempts: null,
+      targetWeight: 0,
+      totalPoolWeight: 0,
+      eligibleTierCount: 0,
+      matchedTiers: [],
+      provenance:
+        input.provenance ??
+        "exile-mcp PoE2 1.0.0c Bloodvial exclusive bloodforged suffix pool (weights unavailable in bundled base pool)",
+    };
+  }
+
+  const wantInfluence = isBloodvialLever ? "Bloodforged" : isDesecrate ? "Desecrated" : "Base";
+  let eligible = input.pool.tiers.filter((t) =>
+    allowedSides.has(t.side) &&
+    (isBloodvialLever
+      ? t.influence?.toLowerCase() === "bloodforged"
+      : !t.influence || t.influence === wantInfluence) &&
+    t.weight > 0 &&
+    t.ilvl <= input.ilvl &&
+    t.ilvl >= minModLevel &&
+    !blocked.has(t.group.toLowerCase()),
+  );
   const rawCatalyst = input.catalyst ?? embeddedCatalystHint ?? null;
   const catalystSpec = resolveCatalystSpec(rawCatalyst);
   let catalystQuality: number | undefined;
@@ -898,9 +1089,13 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
     return matchesTag ? Math.round(t.weight * catalystMultiplier * 100) / 100 : t.weight;
   };
 
-  const totalPoolWeight = eligible.reduce((s, t) => s + effectiveWeight(t), 0);
+  const isFamilyBlocked = (t: ModTierSpec): boolean =>
+    blockedFamilies.size > 0 && Boolean(t.families?.some((f) => blockedFamilies.has(f.toLowerCase())));
+
   let matched = eligible.filter((t) =>
-    matchesTargetMod(t, input.target) && (input.minTier == null || t.tier <= input.minTier),
+    !isFamilyBlocked(t) &&
+    matchesTargetMod(t, input.target) &&
+    (input.minTier == null || t.tier <= input.minTier),
   );
   if (matched.length === 0) {
     const { rest } = stripTierQualifier(input.target);
@@ -910,19 +1105,44 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
       const poolTextMatches = input.pool.tiers.filter(
         (t) =>
           (!t.influence || t.influence === wantInfluence) &&
+          !isFamilyBlocked(t) &&
           matchesTargetMod(t, input.target, { ignoreMinNumeric: true }),
       );
       const poolMax = poolTextMatches.reduce((mx, t) => Math.max(mx, getTierMaxRollForTokens(t, tokens)), 0);
       if (poolMax > 0 && norm.minNumericValue > poolMax) {
         matched = eligible.filter(
           (t) =>
+            !isFamilyBlocked(t) &&
             matchesTargetMod(t, input.target, { clampMaxRoll: poolMax }) &&
             (input.minTier == null || t.tier <= input.minTier),
         );
       }
     }
   }
-  const targetWeight = matched.reduce((s, t) => s + effectiveWeight(t), 0);
+
+  // Do not dilute placeholder w=1 Desecrated-only tiers into the full 100,000+ Base mod pool.
+  // When all matched Desecrated tiers carry placeholder weight <= 1 and basePoolWeight > 1000,
+  // compute uniform odds strictly over the Desecrated-only tier pool on the matched side(s).
+  let desecratedWeightsEstimated = false;
+  if (isDesecrate && matched.length > 0 && matched.every((t) => t.influence === "Desecrated" && t.weight <= 1)) {
+    const basePoolWeight = eligible
+      .filter((t) => !t.influence || t.influence === "Base")
+      .reduce((s, t) => s + effectiveWeight(t), 0);
+    if (basePoolWeight > 1000) {
+      desecratedWeightsEstimated = true;
+      const matchedSides = new Set(matched.map((t) => t.side));
+      const matchedIdSet = new Set(matched.map((t) => t.id));
+      eligible = eligible.filter((t) => t.influence === "Desecrated" && matchedSides.has(t.side));
+      matched = eligible.filter((t) => matchedIdSet.has(t.id));
+      warnings.push(
+        "Desecrated mod weights are estimated uniformly across eligible Desecrated-only modifiers on that side (bundled dataset uses placeholder w=1 weights for Desecrated modifiers).",
+      );
+    }
+  }
+
+  const tierWeight = (t: ModTierSpec): number => (desecratedWeightsEstimated ? 1 : effectiveWeight(t));
+  const totalPoolWeight = eligible.reduce((s, t) => s + tierWeight(t), 0);
+  const targetWeight = matched.reduce((s, t) => s + tierWeight(t), 0);
 
   if (hasCatalysing && catalystSpec && catalystTagSet && catalystMultiplier > 1 && matched.length > 0) {
     const anyTargetBoosted = matched.some((t) => (t.tags ?? []).some((tag) => catalystTagSet.has(tag.toLowerCase())));
@@ -942,7 +1162,7 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
     const groups: Array<{ total: number; nonTarget: number }> = [];
     const groupMap = new Map<string, { total: number; nonTarget: number }>();
     for (const t of eligible) {
-      const w = effectiveWeight(t);
+      const w = tierWeight(t);
       const gk = t.group.toLowerCase();
       let g = groupMap.get(gk);
       if (!g) {
@@ -1030,13 +1250,19 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
     hitProb = Math.min(1, hitProb + pMiss1Hit2);
   }
 
-  const defaultProvenance = isDesecrate
-    ? hasAbyssalEchoes
-      ? "exile-mcp Well of Souls 3-choice unveil without replacement + Omen of Abyssal Echoes reroll (community-estimate weights)"
-      : "exile-mcp Well of Souls 3-choice unveil without replacement (community-estimate weights)"
-    : hasCatalysing && catalystSpec?.isRealCatalyst && catalystMultiplier > 1
-      ? `exile-mcp exact mod-pool odds (community-estimate weights & ${catalystMultiplier.toFixed(1)}x Catalysing Exaltation multiplier at ${catalystQuality}% ${catalystSpec.name} quality)`
-      : "exile-mcp exact mod-pool odds (community-estimate weights)";
+  const defaultProvenance = isBloodvialLever
+    ? "exile-mcp PoE2 1.0.0c Bloodvial exclusive bloodforged suffix pool (community-estimate weights)"
+    : isDesecrate
+      ? desecratedWeightsEstimated
+        ? hasAbyssalEchoes
+          ? "exile-mcp Well of Souls 3-choice unveil without replacement + Omen of Abyssal Echoes reroll (estimated uniform Desecrated-only weights)"
+          : "exile-mcp Well of Souls 3-choice unveil without replacement (estimated uniform Desecrated-only weights)"
+        : hasAbyssalEchoes
+          ? "exile-mcp Well of Souls 3-choice unveil without replacement + Omen of Abyssal Echoes reroll (community-estimate weights)"
+          : "exile-mcp Well of Souls 3-choice unveil without replacement (community-estimate weights)"
+      : hasCatalysing && catalystSpec?.isRealCatalyst && catalystMultiplier > 1
+        ? `exile-mcp exact mod-pool odds (community-estimate weights & ${catalystMultiplier.toFixed(1)}x Catalysing Exaltation multiplier at ${catalystQuality}% ${catalystSpec.name} quality)`
+        : "exile-mcp exact mod-pool odds (community-estimate weights)";
 
   for (const w of collectPoe2100CraftWarnings({
     itemClass: input.pool.itemClass,
@@ -1057,6 +1283,8 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
     omen,
     ...(omens.length > 0 ? { omens } : {}),
     ...(catalystSpec ? { catalyst: catalystSpec.name, catalystQuality, catalystMultiplier } : {}),
+    ...(desecratedWeightsEstimated ? { desecratedWeightsEstimated: true } : {}),
+    ...(isBloodvialLever ? { exclusivePool: "bloodforged" } : {}),
     ...(warnings.length > 0 ? { warnings } : {}),
     hitProbability: hitProb,
     expectedAttempts: hitProb > 0 ? Math.round((1 / hitProb) * 100) / 100 : null,
@@ -1069,7 +1297,7 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
       text: t.text,
       tier: t.tier,
       ilvl: t.ilvl,
-      weight: effectiveWeight(t),
+      weight: tierWeight(t),
       side: t.side,
     })),
     provenance: input.provenance ?? defaultProvenance,
@@ -1088,6 +1316,7 @@ export function findBestCatalystForTarget(input: {
   sideOmen?: "sinistral_exaltation" | "dextral_exaltation" | null;
   quality?: number;
   existingGroups?: string[];
+  existingFamilies?: string[];
   openPrefixes?: number;
   openSuffixes?: number;
   minTier?: number;
@@ -1109,6 +1338,7 @@ export function findBestCatalystForTarget(input: {
     lever: input.lever,
     omen: input.sideOmen ?? null,
     existingGroups: input.existingGroups,
+    existingFamilies: input.existingFamilies,
     openPrefixes: input.openPrefixes,
     openSuffixes: input.openSuffixes,
     minTier: input.minTier,
@@ -1147,6 +1377,7 @@ export function findBestCatalystForTarget(input: {
       catalyst: spec.id,
       quality,
       existingGroups: input.existingGroups,
+      existingFamilies: input.existingFamilies,
       openPrefixes: input.openPrefixes,
       openSuffixes: input.openSuffixes,
       minTier: input.minTier,

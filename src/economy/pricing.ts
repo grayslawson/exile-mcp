@@ -339,7 +339,7 @@ function detectLegacy100Mods(item: ParsedPoe2Item, resolvedClass: string, allLin
   if (/\bthe\s+dancing\s+mirage\b/i.test(nameAndBase)) {
     warnings.push('Legacy Unique name: "The Dancing Mirage" was reworked and renamed to "Vow of Noama" in PoE2 1.0.0.');
   }
-  if (/\bruneforged\b/i.test(nameAndBase)) {
+  if (/\bruneforged\b/i.test(nameAndBase) && (item.rarity === "unique" || /radiant grief|lace hood/i.test(nameAndBase))) {
     warnings.push(
       'Legacy base label: "Runeforged" on Radiant Grief (Lace Hood) was renamed to "Runemastered" in PoE2 1.0.0 (verify whether this base uses the Runemastered tier).',
     );
@@ -760,8 +760,8 @@ export function pricePoe2Item(input: {
       : stage === "day1_3"
         ? 45
         : stage === "week1_2"
-          ? 120
-          : 250;
+          ? 266
+          : 320;
 
   const pool = input.pool ?? resolvePricingModPool(item, input.dataPath);
 

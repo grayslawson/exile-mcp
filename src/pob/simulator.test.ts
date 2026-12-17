@@ -166,4 +166,181 @@ describe("poe2_upgrade_efficiency multi-slot % DPS/EHP per div simulator", () =>
     expect(simText).toContain("Sockets: S S");
     expect(simText).toContain("Rune: Desert Rune");
   });
+
+  it("never ranks resist-violating items above feasible items, handles unpriced/11.79ex/266 defaults, and tracks rarity & move speed", async () => {
+    const resXml = `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="92" mainSocketGroup="1"/>
+      <Skills>
+        <Skill enabled="true" slot="Weapon 1">
+          <Gem nameSpec="Ice Shot" level="20" quality="20" enabled="true"/>
+        </Skill>
+      </Skills>
+      <Items>
+        <Item id="1">Rarity: RARE
+Tempest Band
+Prismatic Ring
+Implicits: 0
++35% to Fire Resistance
++10% increased Rarity of Items found
+        </Item>
+        <Item id="2">Rarity: RARE
+Wind Treads
+Sekhema Sandals
+Implicits: 0
+20% increased Movement Speed
+        </Item>
+        <Slot name="Ring 1" itemId="1"/>
+        <Slot name="Boots" itemId="2"/>
+      </Items>
+      <PlayerStat stat="CombinedDPS" value="200000"/>
+      <PlayerStat stat="TotalEHP" value="20000"/>
+      <PlayerStat stat="Life" value="2200"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="FireResistOverCap" value="0"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="ColdResistOverCap" value="20"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="LightningResistOverCap" value="20"/>
+    </PathOfBuilding2>`;
+
+    const res = await simulateUpgradeEfficiency({
+      code_or_xml: resXml,
+      slots: ["Ring 1", "Boots"],
+      execute: false,
+      candidate_items_override: {
+        "Ring 1": [
+          {
+            id: "ring_violating",
+            price: { amount: 1, currency: "divine", type: "~price", formatted: "1 div" },
+            name: "Greedy DPS Ring",
+            baseType: "Ruby Ring",
+            ilvl: 82,
+            levelReq: 70,
+            dps: null,
+            pdps: null,
+            edps: null,
+            es: null,
+            evasion: null,
+            armour: null,
+            sockets: 0,
+            quality: 0,
+            corrupted: false,
+            implicits: [],
+            fracturedMods: [],
+            explicitMods: [
+              "Adds 20 to 40 Cold damage to Attacks",
+              "15% increased Attack Speed",
+              "+30% increased Critical Damage Bonus",
+            ],
+            desecratedMods: [],
+            indexed: null,
+            account: "SellerA",
+          },
+          {
+            id: "ring_feasible",
+            price: { amount: 100, currency: "chaos", type: "~price", formatted: "100 chaos" },
+            name: "Safe Res Ring",
+            baseType: "Prismatic Ring",
+            ilvl: 82,
+            levelReq: 70,
+            dps: null,
+            pdps: null,
+            edps: null,
+            es: null,
+            evasion: null,
+            armour: null,
+            sockets: 0,
+            quality: 0,
+            corrupted: false,
+            implicits: [],
+            fracturedMods: [],
+            explicitMods: [
+              "+35% to Fire Resistance",
+              "8% increased Attack Speed",
+              "28% increased Rarity of Items found",
+            ],
+            desecratedMods: [],
+            indexed: null,
+            account: "SellerB",
+          },
+          {
+            id: "ring_unpriced",
+            price: null,
+            name: "Unpriced Res Ring",
+            baseType: "Prismatic Ring",
+            ilvl: 82,
+            levelReq: 70,
+            dps: null,
+            pdps: null,
+            edps: null,
+            es: null,
+            evasion: null,
+            armour: null,
+            sockets: 0,
+            quality: 0,
+            corrupted: false,
+            implicits: [],
+            fracturedMods: [],
+            explicitMods: ["+35% to Fire Resistance", "12% increased Attack Speed"],
+            desecratedMods: [],
+            indexed: null,
+            account: "SellerC",
+          },
+        ],
+        Boots: [
+          {
+            id: "boots_fast",
+            price: { amount: 266, currency: "exalted", type: "~price", formatted: "266 ex" },
+            name: "Gale Boots",
+            baseType: "Sekhema Sandals",
+            ilvl: 82,
+            levelReq: 70,
+            dps: null,
+            pdps: null,
+            edps: null,
+            es: null,
+            evasion: null,
+            armour: null,
+            sockets: 0,
+            quality: 0,
+            corrupted: false,
+            implicits: [],
+            fracturedMods: [],
+            explicitMods: ["35% increased Movement Speed", "+80 to maximum Life"],
+            desecratedMods: [],
+            indexed: null,
+            account: "SellerD",
+          },
+        ],
+      },
+    });
+
+    expect(res.skill_scaling_model.ex_per_div).toBe(266);
+    const ringReport = res.slot_reports.find((r) => r.slot === "Ring 1")!;
+    expect(ringReport.violating_count).toBe(1);
+    expect(ringReport.unpriced_count).toBe(1);
+    expect(ringReport.best_candidate?.item_id).toBe("ring_feasible");
+    expect(ringReport.candidates[0]!.item_id).toBe("ring_feasible");
+    expect(ringReport.candidates[1]!.item_id).toBe("ring_unpriced");
+    expect(ringReport.candidates[2]!.item_id).toBe("ring_violating");
+
+    // Chaos uses 11.79 ex / 266 ex/div = 4.43 div
+    expect(ringReport.best_candidate?.price_div).toBeCloseTo((100 * 11.79) / 266, 2);
+    expect(ringReport.best_candidate?.delta_rarity).toBe(18);
+
+    // Unpriced item must NOT get 1 div fabricated
+    const unpriced = ringReport.candidates.find((c) => c.item_id === "ring_unpriced")!;
+    expect(unpriced.price_div).toBeNull();
+    expect(unpriced.unpriced).toBe(true);
+    expect(unpriced.dps_pct_per_div).toBeNull();
+
+    // Boots track movement speed delta (35 - 20 = +15) and 266 ex = 1 div
+    const bootsReport = res.slot_reports.find((r) => r.slot === "Boots")!;
+    expect(bootsReport.best_candidate?.price_div).toBe(1);
+    expect(bootsReport.best_candidate?.delta_move_speed).toBe(15);
+
+    // Violating ring must never appear at #1 overall in ranked_upgrades
+    expect(res.ranked_upgrades[0]!.resist_violations?.length ?? 0).toBe(0);
+    expect(res.violating_count).toBe(1);
+  });
 });

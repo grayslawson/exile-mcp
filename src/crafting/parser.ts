@@ -1,5 +1,72 @@
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 import { lruGet, lruSet } from "../net/httpLimits.js";
 import type { AffixSide, ItemRarity, ModTierSpec, ParsedPoe2Item } from "../types.js";
+
+let cachedKnownBaseNames: Map<string, string> | null = null;
+
+function getKnownBaseNames(): Map<string, string> {
+  if (cachedKnownBaseNames) return cachedKnownBaseNames;
+  const map = new Map<string, string>();
+  const envPath = process.env.EXILE_MCP_DATA_PATH?.trim();
+  const bundledPath = fileURLToPath(new URL("../../data/mod-pools-1.0.json.gz", import.meta.url));
+  const candidates = [
+    envPath,
+    bundledPath,
+    resolve(process.cwd(), "data/mod-pools-1.0.json.gz"),
+    resolve(process.cwd(), "packages/exile-mcp/data/mod-pools-1.0.json.gz"),
+  ].filter((p): p is string => Boolean(p));
+  for (const p of candidates) {
+    if (!existsSync(p)) continue;
+    try {
+      const buf = readFileSync(/*turbopackIgnore: true*/ p);
+      const jsonStr = p.endsWith(".gz") ? gunzipSync(buf).toString("utf8") : buf.toString("utf8");
+      const raw = JSON.parse(jsonStr) as { baseClassByName?: Record<string, string> };
+      for (const baseName of Object.keys(raw.baseClassByName ?? {})) {
+        map.set(baseName.toLowerCase(), baseName);
+      }
+      break;
+    } catch {
+      // Try next candidate
+    }
+  }
+  cachedKnownBaseNames = map;
+  return map;
+}
+
+/** Resolves a Magic item's title line (e.g. "Heavy Warden Bow of the Fox") to its canonical base type without stripping real base adjectives like "Heavy Belt". */
+function resolveMagicBaseType(rawLine: string): string {
+  const trimmed = rawLine.trim();
+  if (!trimmed) return trimmed;
+  const bases = getKnownBaseNames();
+  if (!bases.size) return trimmed;
+
+  const exact = bases.get(trimmed.toLowerCase());
+  if (exact) return exact;
+
+  const suffixVariants: string[] = [trimmed];
+  const ofIndices: number[] = [];
+  for (const m of trimmed.matchAll(/\s+of\s+/gi)) {
+    if (m.index != null) ofIndices.push(m.index);
+  }
+  for (let i = ofIndices.length - 1; i >= 0; i--) {
+    const sub = trimmed.slice(0, ofIndices[i]!).trim();
+    if (sub) suffixVariants.push(sub);
+  }
+
+  for (let prefixStrip = 0; prefixStrip <= 2; prefixStrip++) {
+    for (const variant of suffixVariants) {
+      const words = variant.split(/\s+/);
+      if (words.length <= prefixStrip) continue;
+      const candidate = words.slice(prefixStrip).join(" ");
+      const matched = bases.get(candidate.toLowerCase());
+      if (matched) return matched;
+    }
+  }
+  return trimmed;
+}
 
 /** Maximum accepted item tooltip length (64 KiB) to prevent CPU/memory DoS on giant pastes. */
 export const MAX_ITEM_TEXT_BYTES = 64 * 1024;
@@ -85,7 +152,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
     if (/^\{\s*(?:Enhancement|Enchant(?:ment)?(?:\s+Modifier)?)\b/i.test(line)) {
       return { section: "enchant", hint: null, groupId: null, fractured: false, crafted: false };
     }
-    if (/^\{\s*(?:Rune\s+Modifier|Soul\s+Core\s+Modifier|Augmentation(?:\s+Modifier)?|Socketed(?:\s+Modifier)?)\b/i.test(line)) {
+    if (/^\{\s*(?:Rune\s+Modifier|Soul\s+Core\s+Modifier|Augmentation(?:\s+Modifier)?|Socketed(?:\s+Modifier)?|Bonded(?:\s+(?:Rune|Modifier))?)\b/i.test(line)) {
       return { section: "rune", hint: null, groupId: null, fractured: false, crafted: false };
     }
     if (/^\{\s*Desecrated\s+Modifier\b/i.test(line)) {
@@ -121,7 +188,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
       baseType = rest[1]!;
     } else if (rest.length >= 1) {
       name = rest[0]!;
-      baseType = rest[0]!;
+      baseType = rarity === "magic" ? resolveMagicBaseType(rest[0]!) : rest[0]!;
     }
   }
 
@@ -155,7 +222,8 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
 
       const isStatus = /^(?:Corrupted|Twice Corrupted|Sanctified|Mirrored|Split|Fractured(?:\s+Item)?|Synthesised\s+Item|Unidentified)$/i.test(line);
       const isBraceMod = /^\{[^}]+\}/.test(line);
-      if (inHeader && !META_LINE.test(line) && !isStatus && !isBraceMod && headerTitleLines.length < 2) {
+      const isSocketedLine = /^Socketed:/i.test(line);
+      if (inHeader && !META_LINE.test(line) && !isStatus && !isBraceMod && !isSocketedLine && headerTitleLines.length < 2) {
         headerTitleLines.push(line);
         continue;
       }
@@ -183,6 +251,14 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
 
       const sockM = line.match(/^Sockets:\s*(.+)$/i);
       if (sockM) { sockets = (sockM[1]!.match(/[SRGBW]/gi) ?? []).length; resetPending(); continue; }
+
+      const socketedM = line.match(/^Socketed:\s*(.+)$/i);
+      if (socketedM) {
+        const sockVal = cleanModLine(socketedM[1]!);
+        if (sockVal) runes.push(sockVal);
+        resetPending();
+        continue;
+      }
 
       const armM = line.match(/^Armour:\s*(\d+)/i);
       if (armM) { defences.armour = Number(armM[1]); resetPending(); continue; }
@@ -271,7 +347,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
       baseType = headerTitleLines[1]!;
     } else if (headerTitleLines.length >= 1) {
       name = headerTitleLines[0]!;
-      baseType = headerTitleLines[0]!;
+      baseType = rarity === "magic" ? resolveMagicBaseType(headerTitleLines[0]!) : headerTitleLines[0]!;
     }
   } else {
     for (const lines of sections.slice(1)) {
@@ -306,6 +382,14 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
 
         const sockM = line.match(/^Sockets:\s*(.+)$/i);
         if (sockM) { sockets = (sockM[1]!.match(/[SRGBW]/gi) ?? []).length; resetPending(); continue; }
+
+        const socketedM = line.match(/^Socketed:\s*(.+)$/i);
+        if (socketedM) {
+          const sockVal = cleanModLine(socketedM[1]!);
+          if (sockVal) runes.push(sockVal);
+          resetPending();
+          continue;
+        }
 
         const armM = line.match(/^Armour:\s*(\d+)/i);
         if (armM) { defences.armour = Number(armM[1]); resetPending(); continue; }
@@ -441,11 +525,30 @@ function buildTemplateRegex(template: string): RegExp | null {
   return re;
 }
 
-function checkRangeValues(tier: ModTierSpec, values: number[]): boolean {
-  if (!tier.ranges?.length || !values.length) return true;
+function matchLineToTemplateNumbers(line: string, template: string): number[] | null {
+  const clean = cleanModLine(line);
+  if (!clean) return null;
+  const re = buildTemplateRegex(template);
+  if (!re) return null;
+  const m = clean.match(re);
+  if (!m) return null;
+  const nums = m.slice(1).map(Number);
+  return nums.every(Number.isFinite) ? nums : null;
+}
+
+/** Returns true if `line` structurally matches the `#`-placeholder template (ignoring range bounds). */
+export function matchesModTemplate(line: string, template: string): boolean {
+  return matchLineToTemplateNumbers(line, template) !== null;
+}
+
+function checkRangeList(
+  ranges: ReadonlyArray<{ min?: number | null; max?: number | null }>,
+  values: number[],
+): boolean {
+  if (!ranges.length || !values.length) return true;
   let checked = 0;
-  for (let i = 0; i < values.length && i < tier.ranges.length; i++) {
-    const r = tier.ranges[i]!;
+  for (let i = 0; i < values.length && i < ranges.length; i++) {
+    const r = ranges[i]!;
     if (r.min == null && r.max == null) continue;
     checked++;
     const v = values[i]!;
@@ -453,6 +556,20 @@ function checkRangeValues(tier: ModTierSpec, values: number[]): boolean {
     if (r.max != null && v > r.max) return false;
   }
   return checked > 0 || true;
+}
+
+function checkRangeValues(tier: ModTierSpec, values: number[], matchedTemplate?: string): boolean {
+  if (!tier.ranges?.length || !values.length) return true;
+  if (matchedTemplate) {
+    const normTmpl = matchedTemplate.replace(/\s+/g, " ").trim().toLowerCase();
+    const matchingRanges = tier.ranges.filter(
+      (r) => typeof r.text === "string" && r.text.replace(/\s+/g, " ").trim().toLowerCase() === normTmpl,
+    );
+    if (matchingRanges.length > 0) {
+      return checkRangeList(matchingRanges, values);
+    }
+  }
+  return checkRangeList(tier.ranges, values);
 }
 
 /**
@@ -475,15 +592,130 @@ export function matchModLineToTier(line: string, tiers: readonly ModTierSpec[]):
     if (tier.text?.trim()) templates.add(tier.text);
 
     for (const tmpl of templates) {
-      const re = buildTemplateRegex(tmpl);
-      if (!re) continue;
-      const m = clean.match(re);
-      if (!m) continue;
-      const nums = m.slice(1).map(Number).filter(Number.isFinite);
-      if (checkRangeValues(tier, nums)) return tier;
+      const nums = matchLineToTemplateNumbers(clean, tmpl);
+      if (!nums) continue;
+      if (checkRangeValues(tier, nums, tmpl)) return tier;
       if (!templateFallback) templateFallback = tier;
     }
   }
 
   return templateFallback;
+}
+
+interface HybridTemplateGroup {
+  text: string;
+  ranges: Array<{ min?: number | null; max?: number | null }>;
+}
+
+function getHybridTemplateGroups(tier: ModTierSpec): HybridTemplateGroup[] | null {
+  if (!tier.ranges || tier.ranges.length < 2) return null;
+  const groups = new Map<string, HybridTemplateGroup>();
+  for (const r of tier.ranges) {
+    if (typeof r.text !== "string") continue;
+    const norm = r.text.replace(/\s+/g, " ").trim();
+    if (!norm) continue;
+    const key = norm.toLowerCase();
+    const existing = groups.get(key);
+    if (existing) {
+      existing.ranges.push({ min: r.min, max: r.max });
+    } else {
+      groups.set(key, { text: norm, ranges: [{ min: r.min, max: r.max }] });
+    }
+  }
+  if (groups.size < 2) return null;
+  return [...groups.values()];
+}
+
+function matchEntriesToHybridTier(
+  entries: ReadonlyArray<{ line: string; sideHint?: AffixSide; tierHint?: number }>,
+  tier: ModTierSpec,
+  groups: HybridTemplateGroup[],
+  usedIndices: ReadonlySet<number>,
+  ignoreRanges: boolean,
+): number[] | null {
+  const picked: number[] = [];
+  const localUsed = new Set<number>(usedIndices);
+
+  for (const grp of groups) {
+    let foundIdx = -1;
+    for (let i = 0; i < entries.length; i++) {
+      if (localUsed.has(i)) continue;
+      const entry = entries[i]!;
+      if (entry.sideHint && entry.sideHint !== tier.side) continue;
+      const nums = matchLineToTemplateNumbers(entry.line, grp.text);
+      if (!nums) continue;
+      if (!ignoreRanges && !checkRangeList(grp.ranges, nums)) continue;
+      foundIdx = i;
+      break;
+    }
+    if (foundIdx === -1) return null;
+    localUsed.add(foundIdx);
+    picked.push(foundIdx);
+  }
+  return picked;
+}
+
+/**
+ * Matches an explicit multi-line group (such as lines under a single `Ctrl+Alt+C` header)
+ * to a multi-line hybrid `ModTierSpec` (e.g. `LocalIncreasedPhysicalDamagePercentAndAccuracyRating`).
+ */
+export function matchHybridModLinesToTier(
+  lines: readonly string[],
+  tiers: readonly ModTierSpec[],
+  options?: { ignoreRanges?: boolean; side?: AffixSide; tierNum?: number },
+): ModTierSpec | undefined {
+  if (lines.length < 2) return undefined;
+  const entries = lines.map((line) => ({ line }));
+  const candidates: Array<{ tier: ModTierSpec; groups: HybridTemplateGroup[] }> = [];
+  for (const tier of tiers) {
+    if (options?.side && tier.side !== options.side) continue;
+    const groups = getHybridTemplateGroups(tier);
+    if (!groups || groups.length !== lines.length) continue;
+    candidates.push({ tier, groups });
+  }
+  candidates.sort((a, b) => {
+    const aHint = options?.tierNum != null && a.tier.tier === options.tierNum ? 0 : 1;
+    const bHint = options?.tierNum != null && b.tier.tier === options.tierNum ? 0 : 1;
+    if (aHint !== bHint) return aHint - bHint;
+    return a.tier.tier - b.tier.tier;
+  });
+  const emptyUsed = new Set<number>();
+  for (const { tier, groups } of candidates) {
+    if (matchEntriesToHybridTier(entries, tier, groups, emptyUsed, Boolean(options?.ignoreRanges))) {
+      return tier;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Detects multi-line hybrid affixes among ungrouped explicit/desecrated lines in a single
+ * fracture/desecration bucket by requiring every template of a hybrid `ModTierSpec` to match
+ * distinct lines within that tier's numeric ranges.
+ */
+export function findHybridModMatches(
+  entries: ReadonlyArray<{ line: string; sideHint?: AffixSide; tierHint?: number }>,
+  tiers: readonly ModTierSpec[],
+): Array<{ tier: ModTierSpec; indices: number[] }> {
+  if (entries.length < 2) return [];
+  const candidates: Array<{ tier: ModTierSpec; groups: HybridTemplateGroup[] }> = [];
+  for (const tier of tiers) {
+    const groups = getHybridTemplateGroups(tier);
+    if (!groups || groups.length > entries.length) continue;
+    candidates.push({ tier, groups });
+  }
+  candidates.sort((a, b) => {
+    if (b.groups.length !== a.groups.length) return b.groups.length - a.groups.length;
+    return a.tier.tier - b.tier.tier;
+  });
+
+  const used = new Set<number>();
+  const matches: Array<{ tier: ModTierSpec; indices: number[] }> = [];
+  for (const { tier, groups } of candidates) {
+    const picked = matchEntriesToHybridTier(entries, tier, groups, used, false);
+    if (!picked) continue;
+    for (const idx of picked) used.add(idx);
+    matches.push({ tier, indices: picked });
+  }
+  return matches;
 }

@@ -1325,11 +1325,16 @@ export async function findPobUpgrades(
   const reqDex = pickStat(build.stats, "ReqDex");
   const reqInt = pickStat(build.stats, "ReqInt");
 
+  const uncappedFireRes = audit.stats.fire_res_uncapped ?? audit.stats.fire_res;
+  const uncappedColdRes = audit.stats.cold_res_uncapped ?? audit.stats.cold_res;
+  const uncappedLightRes = audit.stats.lightning_res_uncapped ?? audit.stats.lightning_res;
+  const uncappedChaosRes = audit.stats.chaos_res_uncapped ?? audit.stats.chaos_res;
+
   const deficits: PobUpgradeDeficits = {
-    fireRes: Math.max(0, 75 - (audit.stats.fire_res - (cur?.fireRes ?? 0))),
-    coldRes: Math.max(0, 75 - (audit.stats.cold_res - (cur?.coldRes ?? 0))),
-    lightningRes: Math.max(0, 75 - (audit.stats.lightning_res - (cur?.lightningRes ?? 0))),
-    chaosRes: isCI ? 0 : Math.max(0, 75 - (audit.stats.chaos_res - (cur?.chaosRes ?? 0))),
+    fireRes: Math.max(0, 75 - (uncappedFireRes - (cur?.fireRes ?? 0))),
+    coldRes: Math.max(0, 75 - (uncappedColdRes - (cur?.coldRes ?? 0))),
+    lightningRes: Math.max(0, 75 - (uncappedLightRes - (cur?.lightningRes ?? 0))),
+    chaosRes: isCI ? 0 : Math.max(0, 75 - (uncappedChaosRes - (cur?.chaosRes ?? 0))),
     str: Math.max(0, reqStr - (str - (cur?.str ?? 0))),
     dex: Math.max(0, reqDex - (dex - (cur?.dex ?? 0))),
     int: Math.max(0, reqInt - (intStat - (cur?.int ?? 0))),
@@ -1495,11 +1500,18 @@ export async function findPobUpgrades(
       const isProjSpear =
         category === "weapon.spear" &&
         /lightning spear|spearfield|glacial lance|fangs|proj|throw/i.test(build.mainSkill ?? "");
-      const skillId =
-        category === "weapon.bow" || category === "weapon.crossbow" || isProjSpear
-          ? "explicit.stat_1202301673"
-          : "explicit.stat_9187492";
-      addWeight(skillId, 35);
+      if (category === "weapon.bow" || category === "weapon.crossbow") {
+        // Bows/Crossbows scale with both natural +Projectile Skills and Essence-crafted +Attack Skills (Perfect Essence of Battle).
+        addWeight("explicit.stat_1202301673", 35); // +Projectile Skills
+        addWeight("explicit.stat_3035140377", 35); // +Attack Skills
+      } else if (isProjSpear) {
+        addWeight("explicit.stat_1202301673", 35); // +Projectile Skills
+        addWeight("explicit.stat_9187492", 25); // +Melee Skills
+        addWeight("explicit.stat_3035140377", 35); // +Attack Skills
+      } else {
+        addWeight("explicit.stat_9187492", 35); // +Melee Skills
+        addWeight("explicit.stat_3035140377", 35); // +Attack Skills
+      }
       addWeight("explicit.stat_210067635", 4.0); // local Attack Speed
       addWeight("explicit.stat_587431675", 1.2); // local Crit Chance
       addWeight("explicit.stat_3556824919", 2.0); // Crit Damage Bonus

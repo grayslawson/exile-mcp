@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkPoe2Copy } from "../knowledge/glossary.js";
 import { createExileMcpMcpHandler } from "../mcp/server.js";
+import { findPobUpgrades } from "./toolkit.js";
 import {
   buildDirectItemTradeUrl,
   candidateStats,
@@ -76,10 +77,41 @@ describe("simulateDps", () => {
     expect(better.delta_pct).toBeGreaterThan(10);
     expect(better.projected_dps).toBeGreaterThan(1100);
   });
-  it("converts 80% of physical to cold: flat phys uses the conversion", () => {
+  it("converts 80% of physical to cold and labels output as heuristic_cold_attack_estimate", () => {
     const r = simulateDps({ base_phys: 0 }, {}, { flat_phys: 100 });
     expect(r.baseline).toBe(0);
     expect(r.projected).toBe(100);
+    expect(r.calculation).toBe("heuristic_cold_attack_estimate");
+  });
+
+  it("supports min_rarity and min_move_speed in constraints, verifySwap, and Trade2 queries", async () => {
+    const c = computeSlotConstraints(character, current, "boots", { min_rarity: 25, min_move_speed: 30 });
+    expect(c.min_rarity).toBe(25);
+    expect(c.min_move_speed).toBe(30);
+
+    const bad = verifySwap(character, current, { fire_res: 45, cold_res: 10, light_res: 25, dex: 20, rarity: 10, move_speed: 20 }, c, 80);
+    expect(bad.join("|")).toMatch(/rarity 10% < 25%/);
+    expect(bad.join("|")).toMatch(/movement speed 20% < 30%/);
+
+    const good = verifySwap(character, current, { fire_res: 45, cold_res: 10, light_res: 25, dex: 20, rarity: 30, move_speed: 35 }, c, 80);
+    expect(good).toEqual([]);
+
+    const res = await searchUpgrades(
+      {
+        slot: "boots",
+        budget_div: 5,
+        character: { ...character, damage_profile: profile },
+        current_item: current,
+        preferences: { dry_run: true, min_rarity: 25, min_move_speed: 30 },
+      },
+      {},
+    );
+    expect(res.dps_calculation).toBe("heuristic_cold_attack_estimate");
+    expect(res.warnings.some((w) => /heuristic_cold_attack_estimate/i.test(w))).toBe(true);
+    const q = res.query as { query: { stats: Array<{ filters: Array<{ id: string; value?: { min?: number } }> }> } };
+    const filters = q.query.stats[0]!.filters;
+    expect(filters.find((f) => f.id === "explicit.stat_3917489142")?.value?.min).toBe(25);
+    expect(filters.find((f) => f.id === "pseudo.pseudo_increased_movement_speed")?.value?.min).toBe(30);
   });
 });
 
@@ -256,14 +288,15 @@ describe("direct URL and dry_run query", () => {
     expect(ring.es).toBe(45);
   });
 
-  it("supports expanded slots and sorts near budget ceiling on multi-divine budgets", async () => {
+  it("supports expanded slots and sorts ascending with max_price so cheap upgrades are not hidden on multi-divine budgets", async () => {
     const highBudget = await searchUpgrades(
       { slot: "wand", budget_div: 15, character, preferences: { dry_run: true } },
       {},
     );
     const highQ = highBudget.query as { query: Record<string, any>; sort: Record<string, string> };
     expect(highQ.query.filters.type_filters.filters.category).toEqual({ option: "weapon.wand" });
-    expect(highQ.sort).toEqual({ price: "desc" });
+    expect(highQ.query.filters.trade_filters.filters.price).toEqual({ max: 15, option: "divine" });
+    expect(highQ.sort).toEqual({ price: "asc" });
 
     const lowBudget = await searchUpgrades(
       { slot: "focus", budget_div: 1, character, preferences: { dry_run: true } },
@@ -272,5 +305,53 @@ describe("direct URL and dry_run query", () => {
     const lowQ = lowBudget.query as { query: Record<string, any>; sort: Record<string, string> };
     expect(lowQ.query.filters.type_filters.filters.category).toEqual({ option: "armour.focus" });
     expect(lowQ.sort).toEqual({ price: "asc" });
+  });
+
+  it("findPobUpgrades uses uncapped overcap resistance headroom and weights +Attack Skills on bows", async () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="92"/>
+      <Skills>
+        <Skill enabled="true" slot="Weapon 1">
+          <Gem nameSpec="Ice Shot" level="20" enabled="true"/>
+        </Skill>
+      </Skills>
+      <Items>
+        <Item id="1">Rarity: RARE
+Storm Bow
+Warmonger Bow
+Quality: +20%
+Physical Dmg: 240-360
+Attacks per Second: 1.40
+Implicits: 0
++140% increased Physical Damage
+        </Item>
+        <Item id="2">Rarity: RARE
+Ember Loop
+Ruby Ring
+Implicits: 0
++35% to Fire Resistance
+        </Item>
+        <Slot name="Weapon 1" itemId="1"/>
+        <Slot name="Ring 1" itemId="2"/>
+      </Items>
+      <PlayerStat stat="CombinedDPS" value="300000"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="FireResistOverCap" value="25"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="ColdResistOverCap" value="0"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="LightningResistOverCap" value="0"/>
+    </PathOfBuilding2>`;
+
+    const ringRes = await findPobUpgrades({ code_or_xml: xml, slot: "Ring 1", execute: false });
+    // Uncapped fire res = 100%, removing +35% leaves 65% -> deficit is 10%, not 35%!
+    expect(ringRes.post_removal_deficits.fireRes).toBe(10);
+
+    const bowRes = await findPobUpgrades({ code_or_xml: xml, slot: "Bow", execute: false });
+    const bowWeightIds = (
+      (bowRes.query as { query: { stats: Array<{ filters: Array<{ id: string }> }> } }).query.stats[0]?.filters ?? []
+    ).map((f) => f.id);
+    expect(bowWeightIds).toContain("explicit.stat_1202301673"); // +Projectile Skills
+    expect(bowWeightIds).toContain("explicit.stat_3035140377"); // +Attack Skills
   });
 });

@@ -217,7 +217,7 @@ Item Level: 82
     expect(validateCraftStep(bow({ ilvl: 82 }), { action: "Bloodvial of Komaki" }).result.status).toBe("ok");
     expect(validateCraftStep(bow({ ilvl: 82 }), { action: "Desecrate (Preserved Bone) + Omen of Abyssal Echoes + Omen of Sinistral Necromancy" }).result.status).toBe("ok");
     expect(validateCraftStep(bow({ ilvl: 82 }), { action: "Omen of Catalysing Exaltation + Omen of Greater Exaltation + Exalted Orb" }).result.status).toBe("ok");
-    expect(validateCraftStep(bow({ ilvl: 82 }), { action: "Omen of Homogenising Exaltation + Exalted Orb" }).result.status).toBe("ok");
+    expect(validateCraftStep(bow({ ilvl: 82 }), { action: "Omen of Homogenising Exaltation + Exalted Orb" }).result.status).toBe("blocked");
 
     // Fracturing Orb requires 4 non-Desecrated mods and no existing fractured mod
     const threeNonDes = bow({
@@ -345,7 +345,7 @@ Item Level: 82
     const adv = adviseMidCraft({ item_text: paste, pool, targets: ["T1 increased Physical Damage"], prices: { exaltEx: 7, greaterExaltEx: 33, perfectExaltEx: 123, sinistralExaltEx: 20 } });
     expect(adv.provenance).toMatch(/community-estimate/i);
     expect(adv.alternatives.find((a) => a.action === "Exalted Orb slam")?.cost_exalted).toBe(7);
-    expect(adv.alternatives.find((a) => /Greater Exalted Orb/.test(a.action))?.cost_exalted).toBe(33);
+    expect(adv.alternatives.find((a) => /^Greater Exalted Orb/.test(a.action))?.cost_exalted).toBe(33);
     expect(adv.alternatives.find((a) => /Sinistral Exaltation \+ Perfect Exalted Orb/.test(a.action))?.cost_exalted).toBe(143);
 
     // Whittling caveat in SSP

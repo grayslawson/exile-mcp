@@ -48,7 +48,7 @@ Item Level: 82
     expect(res.missing_targets).toEqual(["T1 Cast Speed", "T1 ES"]);
     // Must NOT recommend a naive 1-ex blind slam on a fractured +50 Spirit +3 Spell Skills amulet
     expect(res.recommended_action).not.toMatch(/^Exalted Orb slam/i);
-    expect(res.recommended_action).toMatch(/Perfect Exalted|Dextral Exaltation/i);
+    expect(res.recommended_action).toMatch(/Perfect Exalted|Dextral Exaltation|Dextral Necromancy/i);
     // Exact Whittling warning: +3 Spell Skills is the only non-fractured mod (keeper!)
     expect(res.whittling_target?.is_keeper).toBe(true);
     expect(res.strategic_notes?.some((n) => /Catalysing Exaltation/i.test(n))).toBe(true);

@@ -168,6 +168,7 @@ function levelParams(
   item: {
     itemClass: string | null;
     baseType: string;
+    ilvl?: number;
     corrupted?: boolean;
     sockets?: number;
     quality?: number;
@@ -216,6 +217,8 @@ function levelParams(
       ? Math.floor(headerMetrics.spirit * lvl.defFactor)
       : undefined;
 
+  const minIlvl = levelIndex >= 1 && item.ilvl && item.ilvl > 3 ? Math.max(1, item.ilvl - 3) : undefined;
+
   return {
     labels: chosen.map((c) => c.label),
     params: {
@@ -223,6 +226,7 @@ function levelParams(
       rarity: "nonunique",
       ...(lvl.base && item.baseType ? { base_type: item.baseType } : {}),
       ...(item.itemClass ? { category: item.itemClass } : {}),
+      ...(minIlvl != null ? { min_ilvl: minIlvl } : {}),
       ...(minEs != null ? { min_es: minEs } : {}),
       ...(minEv != null ? { min_evasion: minEv } : {}),
       ...(minAr != null ? { min_armour: minAr } : {}),
@@ -240,6 +244,7 @@ function levelParams(
       })),
       sort: "price_asc",
       limit: CHEAPEST_N,
+      ...(levelIndex >= 1 ? { spread_sample: true } : {}),
     },
   };
 }
@@ -576,8 +581,8 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
         best !== null &&
         best.level <= 1 &&
         best.report.usable >= 2 &&
-        i >= 2 &&
-        report.total > 50 &&
+        i > best.level &&
+        report.total > (best.level === 0 && i === 1 ? 25 : 50) &&
         summary !== null &&
         summary.median < best.median * 0.4;
       if (isDilutedFallback) {
@@ -628,7 +633,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     recommendedStartPrice: `${start}; comp range ${sum.q1}-${sum.q3} chaos`,
     tradeSearchUrl: best.url,
     compSearchUrl: best.url,
-    caveat: `Priced from ${sum.kept} live Trade2 comps (cheapest ${CHEAPEST_N}, outliers removed${sum.removed ? `: ${sum.removed}` : ""}; relaxation level ${best.level}). Quartiles of asking prices, not sale prices. The zero-comp heuristic estimate is in heuristicEstimate.`,
+    caveat: `Priced from ${sum.kept} live Trade2 comps (${best.level >= 1 ? `spread-sampled ${CHEAPEST_N}, ilvl/class guarded` : `cheapest ${CHEAPEST_N}`}, outliers removed${sum.removed ? `: ${sum.removed}` : ""}; relaxation level ${best.level}). Quartiles of asking prices, not sale prices. The zero-comp heuristic estimate is in heuristicEstimate.`,
     comps: { levels, usedLevel: best.level, count: sum.kept, outliersRemoved: sum.removed, chaos: { q1: sum.q1, median: sum.median, q3: sum.q3, min: sum.min, max: sum.max }, rates: ratesView(rates) },
     heuristicEstimate: { minEx: heuristic.estimatedMinEx, maxEx: heuristic.estimatedMaxEx, minDiv: heuristic.estimatedMinDiv, maxDiv: heuristic.estimatedMaxDiv, tierBand: heuristic.tierBand },
   };

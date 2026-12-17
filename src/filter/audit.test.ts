@@ -3,6 +3,8 @@ import {
   auditLootFilter,
   evaluateItemAgainstFilter,
   parseLootFilter,
+  RENAMED_BASETYPES_1_0,
+  VALUABLE_ITEMS_CHECKLIST,
   type SimulatedItem,
 } from "./audit.js";
 
@@ -185,6 +187,7 @@ describe("auditLootFilter", () => {
     expect(result.verdict).toBe("safe");
     expect(result.hidden_valuables).toHaveLength(0);
     expect(result.clutter_warnings).toHaveLength(0);
+    expect(result.deprecated_basetypes).toHaveLength(0);
     expect(result.suggested_patch).toBe("");
     expect(result.stats).toMatchObject({
       totalBlocks: 10,
@@ -389,5 +392,74 @@ Item Level: 82
     });
     expect(patched.verdict).toBe("safe");
     expect(patched.hidden_valuables).toHaveLength(0);
+  });
+
+  it("omits removed Homogenising omens from VALUABLE_ITEMS_CHECKLIST", () => {
+    const names = VALUABLE_ITEMS_CHECKLIST.map((entry) => entry.item.baseType);
+    expect(names).not.toContain("Omen of Homogenising Exaltation");
+    expect(names).not.toContain("Omen of Homogenising Coronation");
+
+    const hideAll = auditLootFilter({ filter_text: "Hide\n", strictness: "juiced" });
+    expect(hideAll.hidden_valuables.map((h) => h.item)).not.toContain("Omen of Homogenising Exaltation");
+  });
+
+  it("flags 1.0.0c renamed BaseTypes (Crimson Copper/Leather/Silver -> Sanguar Resin/Thread/Oil) and removed Omens as critical parse errors", () => {
+    expect(RENAMED_BASETYPES_1_0["Crimson Copper"]).toBe("Sanguar Resin");
+    expect(RENAMED_BASETYPES_1_0["Crimson Leather"]).toBe("Sanguar Thread");
+    expect(RENAMED_BASETYPES_1_0["Crimson Silver"]).toBe("Sanguar Oil");
+
+    const brokenFilter = `
+Show # Legacy 1.0.0 Forgemarks (broken in 1.0.0c!)
+    BaseType == "Crimson Copper" "Crimson Leather" "Crimson Silver"
+
+Show # Removed 1.0.0 Omens
+    Class == "Omen"
+    BaseType == "Omen of Homogenising Exaltation" "Omen of Homogenising Coronation" "Omen of Chaotic Rarity" "Omen of Chaotic Quantity" "Omen of Chaotic Monsters" "Omen of Chaotic Effectiveness"
+
+${CLEAN_JUICED_FILTER}
+`;
+
+    const res = auditLootFilter({
+      filter_text: brokenFilter,
+      strictness: "juiced",
+    });
+
+    expect(res.verdict).toBe("parse_error");
+    expect(res.deprecated_basetypes).toHaveLength(9);
+    for (const finding of res.deprecated_basetypes) {
+      expect(finding.severity).toBe("critical");
+    }
+
+    const copper = res.deprecated_basetypes.find((f) => f.baseType === "Crimson Copper");
+    expect(copper).toMatchObject({
+      baseType: "Crimson Copper",
+      status: "renamed",
+      replacement: "Sanguar Resin",
+      line: 3,
+      severity: "critical",
+    });
+    expect(res.deprecated_basetypes.find((f) => f.baseType === "Crimson Leather")?.replacement).toBe("Sanguar Thread");
+    expect(res.deprecated_basetypes.find((f) => f.baseType === "Crimson Silver")?.replacement).toBe("Sanguar Oil");
+
+    const homo = res.deprecated_basetypes.find((f) => f.baseType === "Omen of Homogenising Exaltation");
+    expect(homo).toMatchObject({
+      baseType: "Omen of Homogenising Exaltation",
+      status: "removed",
+      line: 7,
+      severity: "critical",
+    });
+    expect(res.suggested_patch).toContain('Replace "Crimson Copper" -> "Sanguar Resin"');
+    expect(res.suggested_patch).toContain('Remove "Omen of Homogenising Exaltation"');
+
+    // Updating the filter to 1.0.0c Sanguar names and dropping removed Omens clears all parse errors
+    const fixedFilter = `
+Show # Updated 1.0.0c Forgemarks
+    BaseType == "Sanguar Resin" "Sanguar Thread" "Sanguar Oil"
+
+${CLEAN_JUICED_FILTER}
+`;
+    const fixedRes = auditLootFilter({ filter_text: fixedFilter, strictness: "juiced" });
+    expect(fixedRes.verdict).toBe("safe");
+    expect(fixedRes.deprecated_basetypes).toHaveLength(0);
   });
 });

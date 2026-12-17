@@ -1,7 +1,7 @@
 import { normalizeEssenceItemClass } from "./essences-1.0.js";
 
 export type ForgemarkTier = "upgrading" | "standard" | "greater" | "perfect";
-export type ForgemarkFamily = "iron_copper" | "hide_leather" | "gold_silver";
+export type ForgemarkFamily = "iron_copper" | "hide_leather" | "gold_silver" | "bloodstone";
 
 export interface ForgemarkSpec {
   name: string;
@@ -11,9 +11,11 @@ export interface ForgemarkSpec {
   maxIlvl: number | null;
   minModLevel: number;
   upgradesToRare?: boolean;
+  upgradesExistingModTierBy?: number;
   reforgesRare: boolean;
   fracturesReplacedMods: boolean;
   maxReforgesPerItem: 1;
+  effect?: string;
   allowedClasses: readonly string[];
   aliases: readonly string[];
 }
@@ -50,7 +52,7 @@ const WEAPONS_AND_QUIVERS_CLASSES: readonly string[] = [
   "Quivers",
 ];
 
-const ARMOUR_AND_BELTS_CLASSES: readonly string[] = [
+const ARMOUR_ONLY_CLASSES: readonly string[] = [
   "Helmets",
   "Body Armours",
   "Gloves",
@@ -61,20 +63,34 @@ const ARMOUR_AND_BELTS_CLASSES: readonly string[] = [
   "Targes",
   "Bucklers",
   "Foci",
-  "Belts",
 ];
+
+const ARMOUR_AND_BELTS_CLASSES: readonly string[] = [...ARMOUR_ONLY_CLASSES, "Belts"];
 
 const AMULETS_AND_RINGS_CLASSES: readonly string[] = ["Amulets", "Rings"];
 
 const AMULETS_AND_BELTS_CLASSES: readonly string[] = ["Amulets", "Belts"];
 
+const JEWEL_CLASSES: readonly string[] = [
+  "Jewels",
+  "Ruby",
+  "Emerald",
+  "Sapphire",
+  "Diamond",
+  "Time-Lost Ruby",
+  "Time-Lost Emerald",
+  "Time-Lost Sapphire",
+  "Time-Lost Diamond",
+];
+
 /**
- * Conquerors of Wraeclast (PoE2 1.0) Forgemarks used at Varric's Reforging Bench.
- * Applying a Forgemark reforges selected junk mods into random Fractured modifiers (1 reforge per item).
- * Desecrated modifiers cannot be fractured and cannot be targeted for fracturing.
+ * Conquerors of Wraeclast (PoE2 1.0.0c) Forgemarks used at Varric's Reforging Bench.
+ * Standard/Greater/Perfect Forgemarks mark selected non-fractured, non-Desecrated mods to reforge into Fractured modifiers (1 reforge per item).
+ * Upgrading Forgemarks (Sanguar Resin/Thread/Oil, <= ilvl 35) upgrade a chosen existing modifier by +1 tier without randomizing, fracturing, or upgrading rarity.
+ * Multiple Forgemarks + up to 1 Bloodvial may be stacked onto distinct non-fractured, non-Desecrated mods before the single Reforge.
  */
 export const FORGEMARK_CATALOG_1_0: readonly ForgemarkSpec[] = [
-  // Upgrading tier (max ilvl 35, upgrades Normal/Magic -> Rare / campaign leveling)
+  // Upgrading tier (max ilvl 35, upgrades a chosen existing modifier by +1 tier; does NOT upgrade Normal/Magic -> Rare, randomize, or fracture)
   // Renamed in PoE2 1.0.0c: Crimson Copper -> Sanguar Resin, Crimson Leather -> Sanguar Thread, Crimson Silver -> Sanguar Oil
   {
     name: "Sanguar Resin",
@@ -83,10 +99,12 @@ export const FORGEMARK_CATALOG_1_0: readonly ForgemarkSpec[] = [
     family: "iron_copper",
     maxIlvl: 35,
     minModLevel: 0,
-    upgradesToRare: true,
-    reforgesRare: true,
-    fracturesReplacedMods: true,
+    upgradesToRare: false,
+    upgradesExistingModTierBy: 1,
+    reforgesRare: false,
+    fracturesReplacedMods: false,
     maxReforgesPerItem: 1,
+    effect: "Upgrades a chosen existing modifier by +1 tier at Varric's Reforging Bench (does not upgrade Normal/Magic to Rare, randomize mods, or fracture).",
     allowedClasses: WEAPONS_AND_QUIVERS_CLASSES,
     aliases: ["sanguar resin", "sanguar resin forgemark", "crimson copper", "crimson copper forgemark", "forgemark of crimson copper"],
   },
@@ -97,10 +115,12 @@ export const FORGEMARK_CATALOG_1_0: readonly ForgemarkSpec[] = [
     family: "hide_leather",
     maxIlvl: 35,
     minModLevel: 0,
-    upgradesToRare: true,
-    reforgesRare: true,
-    fracturesReplacedMods: true,
+    upgradesToRare: false,
+    upgradesExistingModTierBy: 1,
+    reforgesRare: false,
+    fracturesReplacedMods: false,
     maxReforgesPerItem: 1,
+    effect: "Upgrades a chosen existing modifier by +1 tier at Varric's Reforging Bench (does not upgrade Normal/Magic to Rare, randomize mods, or fracture).",
     allowedClasses: ARMOUR_AND_BELTS_CLASSES,
     aliases: ["sanguar thread", "sanguar thread forgemark", "crimson leather", "crimson leather forgemark", "forgemark of crimson leather"],
   },
@@ -111,10 +131,12 @@ export const FORGEMARK_CATALOG_1_0: readonly ForgemarkSpec[] = [
     family: "gold_silver",
     maxIlvl: 35,
     minModLevel: 0,
-    upgradesToRare: true,
-    reforgesRare: true,
-    fracturesReplacedMods: true,
+    upgradesToRare: false,
+    upgradesExistingModTierBy: 1,
+    reforgesRare: false,
+    fracturesReplacedMods: false,
     maxReforgesPerItem: 1,
+    effect: "Upgrades a chosen existing modifier by +1 tier at Varric's Reforging Bench (does not upgrade Normal/Magic to Rare, randomize mods, or fracture).",
     allowedClasses: AMULETS_AND_RINGS_CLASSES,
     aliases: ["sanguar oil", "sanguar oil forgemark", "crimson silver", "crimson silver forgemark", "forgemark of crimson silver"],
   },
@@ -241,11 +263,105 @@ export const FORGEMARK_CATALOG_1_0: readonly ForgemarkSpec[] = [
     allowedClasses: AMULETS_AND_RINGS_CLASSES,
     aliases: ["eternal gold", "eternal gold forgemark", "forgemark of eternal gold"],
   },
+
+  // Jewel Forgemark (PoE2DB 13th Forgemark; Drop Level 65, Rare Jewels)
+  {
+    name: "Raw Bloodstone",
+    slug: "raw-bloodstone",
+    tier: "greater",
+    family: "bloodstone",
+    maxIlvl: null,
+    minModLevel: 0,
+    reforgesRare: true,
+    fracturesReplacedMods: true,
+    maxReforgesPerItem: 1,
+    effect: "Drop level 65: applies a Forgemark in place of a chosen modifier on a Rare Jewel (Ruby/Emerald/Sapphire/Diamond) to reforge it into a Fractured modifier at Varric's Reforging Bench (1 reforge per item).",
+    allowedClasses: JEWEL_CLASSES,
+    aliases: ["raw bloodstone", "raw bloodstone forgemark", "bloodstone"],
+  },
 ];
 
 /**
+ * Conquerors of Wraeclast (PoE2 1.0.0c) Varric's Reforging Bench stacking & legality metadata.
+ * An item can only be Reforged once, and already-fractured items cannot be Forgemarked,
+ * but N Forgemarks + up to 1 Bloodvial may be stacked on distinct non-fractured, non-Desecrated mods before Reforging.
+ */
+export const CONQUERORS_REFORGE_RULES_1_0 = {
+  maxReforgesPerItem: 1,
+  canStackMarksBeforeReforge: true,
+  maxBloodvialsPerItem: 1,
+  cannotTargetAlreadyFracturedItem: true,
+  cannotTargetDesecratedMods: true,
+  requiresDistinctTargetMods: true,
+  note:
+    "Items can only be reforged at Varric's Reforging Bench once (maxReforgesPerItem: 1) and cannot be Forgemarked once any modifier is Fractured. Before that single Reforge, N Forgemarks plus up to 1 Bloodvial (suffix-only, minModLevel 65) may be stacked onto distinct non-fractured, non-Desecrated modifiers; Reforging converts all marked modifiers simultaneously.",
+} as const;
+
+export const BLOODFORGED_TOTAL_POOL_SIZE = 70;
+
+/**
+ * Provisional approximate per-Bloodvial suffix counts summing to PoE2DB's 70 total
+ * Bloodforged suffixes (individual per-vial splits are provisional estimates).
+ */
+export const BLOODFORGED_POOL_SIZE_BY_VIAL = {
+  komaki: 20,
+  eldra: 20,
+  rithva: 15,
+  sevira: 15,
+} as const;
+
+export const BLOODFORGED_POOL_NOTE =
+  "Bloodvials (Komaki, Eldra, Rithva, Sevira) apply a suffix-only Bloodmark (max 1 per item, minModLevel 65) that reforges into an exclusive pool of 70 Bloodforged suffix modifiers (provisional approximate split: ~15–20 per vial; 5 confirmed strings mapped, remaining 65/70 pending full PoE2DB datamine) rather than standard base item suffixes.";
+
+/**
+ * Known PoE2 1.0 Bloodforged suffix modifiers (5/70 confirmed strings; remaining 65/70 pending full PoE2DB datamine).
+ */
+export const BLOODFORGED_KNOWN_MODS: readonly string[] = [
+  "Grants Skill: Spellslinger",
+  "Grants Skill: Purity of Ice",
+  "+1 Charm Slot",
+  "Opening Blows Leech 30% of Physical Attack Damage as Life",
+  "Opening Blows Leech 30% of Physical Damage as Life",
+  "Always Poison on Hit",
+];
+
+function normalizeBloodforgedText(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/\bphysical\s+attack\s+damage\b/g, "physical damage")
+    .replace(/\s+/g, " ");
+}
+
+/**
+ * Matches a target query against `BLOODFORGED_KNOWN_MODS`, tolerating `"Physical Attack Damage"` vs `"Physical Damage"`.
+ */
+export function matchBloodforgedKnownMod(query: string): string | null {
+  const qNorm = normalizeBloodforgedText(query);
+  if (!qNorm) return null;
+  for (const mod of BLOODFORGED_KNOWN_MODS) {
+    const mNorm = normalizeBloodforgedText(mod);
+    if (mNorm === qNorm || mNorm.includes(qNorm) || qNorm.includes(mNorm)) {
+      return mod;
+    }
+  }
+  return null;
+}
+
+export const RUNEFORGED_INTERACTION_1_0 = {
+  system: "Kalguuran Runeforging (Farrow's Verisium Anvil)",
+  basePrefixPattern: /^Runeforged\s+/i,
+  addsRunicWardAboveIlvl: 55,
+  tradesOffNativeDefences: true,
+  canStripFracturedStatus: true,
+  canStripBloodforgedGrantedSkills: true,
+  note:
+    "Runeforged bases come from Kalguuran Runeforging at Farrow's Verisium Anvil (Refined Verisium + Crests), adding Runic Ward above ilvl 55 in exchange for native Armour/Evasion/Energy Shield. Runeforging an item can strip/reset Fractured status and can bug out or strip Bloodforged 'Grants Skill:' modifiers.",
+} as const;
+
+/**
  * Conquerors of Wraeclast (PoE2 1.0) Bloodvials.
- * Suffix-only crafting modifiers with minModLevel 65 and max 1 per item.
+ * Suffix-only crafting modifiers with minModLevel 65 and max 1 per item (roll exclusive Bloodforged suffix pool).
  */
 export const BLOODVIAL_CATALOG_1_0: readonly BloodvialSpec[] = [
   {
@@ -263,7 +379,7 @@ export const BLOODVIAL_CATALOG_1_0: readonly BloodvialSpec[] = [
     side: "suffix",
     minModLevel: 65,
     maxPerItem: 1,
-    allowedClasses: ARMOUR_AND_BELTS_CLASSES,
+    allowedClasses: ARMOUR_ONLY_CLASSES,
     aliases: ["eldra", "bloodvial of eldra", "bloodvial_of_eldra"],
   },
   {

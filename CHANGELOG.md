@@ -3,6 +3,35 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.2.0-alpha.1](https://github.com/grayslawson/exile-mcp/releases/tag/v0.2.0-alpha.1) (2026-12-17)
+
+### PoE 2 `1.0.0c` Crafting Overhaul, Clean-Room Oracle, Systemic Upgrade/Pricing Fixes & Privacy-First Telemetry
+
+Validated across **132 varied scenarios** (campaign/leveling, early maps, endgame, adversarial edge cases, and 14 patch `1.0` creator guides — **0 `FAIL` / 0 P0 / 0 P1**).
+
+- **EV & Route Optimization (`ssp.ts`, `mdp.ts`, `midcraft.ts`, `odds.ts`):**
+  - Fixed `Omen of Catalysing Exaltation` 0-cost Catalyst bug — now charges actual consumed Catalyst quality cost (`quality * catalystUnitPriceEx`), preventing `Sibilant` (`168.65 ex/ea`) spam (`Breach Ring` `627 ex` fake → `1,972 ex` honest, zero Sibilant spam).
+  - Added **`4-target ssp_mdp + 5th-mod Desecrate`** hybrid solving (`Ornate Greaves` `2.99M ex` → `7,933 ex`, **376× cheaper**; `Sekhema Sandals` `359k ex` → `6,195 ex`, **58× cheaper**), `Omen of Sinistral/Dextral Erasure`, exact order-statistic `Omen of Whittling` keeper-`ilvl` collision risk, and `alternatives[]` (`optimal`, `budget`, `deterministic`) with `max_step_cost_ex`.
+  - Synced `DEFAULT_CRAFT_PRICES` & per-bone pricing (`Preserved Collarbone` `75.57` / `Rib` `12.32` / `Jawbone` `4.50` ex, `Omen of Light` `2,560.47 ex`, `Perfect Exalt` `416.63 ex`, `Whittling` `696.69 ex`, `Greater/Perfect Essence` `3.16 / 4.29 ex`) to live `1.0.0c` `poe2scout` medians and defaulted `include_essences` to `true`.
+  - Fixed campaign & early-map crafting: Normal-base plans now prepend legal `Orb of Alchemy` / `Transmute -> Augment -> Regal` (never `Exalted Orb` Step 1), `adviseMidCraft` caps `slotPenaltyEx` by replacement/base value and filters by `max_budget` (stopping `777 ex` `Abyssal Echoes` recs and false `BAIL OUT`s on `1–14 ex` bases), and `ilvl`-unreachable targets explicitly report `ilvl X < Y`.
+  - Fixed `Unique` early lock, `EXCLUSIVE_MOD_FAMILIES` (`IncreaseSocketedGemLevel`) enforcement across planner/validator/midcraft/odds, `2P/2S` Jewel setup & caps, 2-line hybrid mod merging (`validate.ts`), combined hybrid target queries & `"Added <ele> Damage"` normalization (`targetMatch.ts`), quoted-target `/chaos/i` hijack in `validate.ts`, and `removeRandom` `+1` mod inflation.
+- **PoE 2 `1.0.0c` Conquerors & Creator-Guide Rules:**
+  - Fixed `Sanguar Resin/Thread/Oil` (`<= ilvl 35`) to `+1 tier` Upgrading Forgemarks (no randomizing/fracturing), added `Raw Bloodstone` (13th Forgemark for Jewels), fixed multi-Forgemark (`N * forgemarkEx`) + 1 Bloodvial batch Reforge, fixed `Bloodvial of Eldra` scope (Armour only), updated Bloodforged segmented pool denominator (`~70` suffixes across 4 vials, not `3`), and added `Runeforged` Verisium Anvil warnings.
+  - Added all **13 Verisium Remnant Alloys** (`src/data/alloys-1.0.ts`, enabling `Crystallisation` on Alloys and wiring `Transcendent Alloy` into `ssp.ts`/`midcraft.ts`), **5 `Flux`** resistance swaps, **Jewel `Liquid Emotions`**, `Omen of Putrefaction` (corrupts + Quality/Sockets-first warning), `Hinekora's Lock`, `Omen of Sanctification`, `"Traps"`/`"Claws"` in `MARTIAL_WEAPON`, full-side (`3P/3S`) un-omened `rare_replace` (`0%` opposite-side risk), and **6-mod Rare Desecrate save**.
+  - Fixed `Astrid's Creativity` (`Socket-bound`, `Limited to: 1`) across data/planner/validator/runes and enforced the **1-Crafted-Modifier cap** (`2` with `Astrid's Creativity`).
+  - Blocked removed `1.0.0` `Omen of Homogenising Exaltation/Coronation` and the 4 removed `Chaotic` Ritual Omens in `validate.ts`.
+- **Independent Clean-Room Crafting Oracle (`scripts/verify-craft-oracle.mjs`, `npm run eval:oracle`):**
+  - Zero-dep Monte Carlo oracle with zero imports from `src/crafting/` (6/6 self-check, 10/10 tests), validating Conquerors batch Reforge, Perfect Exalt odds within 3σ, Desecrate + `Omen of Light`, Essence vs Exalt A/B, and `Serle's Triumph`.
+- **Systemic Upgrade, Pricing, Filter & Engine Fixes:**
+  - Wired `auditPobBuildWithEngine` (`poe2_pob_audit` + CLI) and `assessBossReadinessWithPob` (`poe2_boss_readiness`, added `code_or_xml`).
+  - Fixed `poe2_upgrade_efficiency` (`simulator.ts`) to rank feasible items strictly before resist/attribute-violating items, stopped fabricating `1 div` for unpriced listings, and tracked `delta_rarity`/`delta_move_speed`.
+  - Fixed `poe2_bulk_craft` `Math.max(blueProb, 1)` 100% hit-probability bug, wired `computeCraftPlan` (`mdp_optimal`), synced live `1.0.0c` rates, and added `UNVERIFIED PLACEHOLDER` warning when `hit_resale_div` is omitted.
+  - Added Level-0 → Level-1 dilution guard in `compPricing.ts`, uncapped/overcap resist resolution + `Huntress`/`Duelist`/`Shadow` `1.0` ascendancies in `audit.ts`, bow `+Attack Skills` (`stat_3035140377`) weighting in `toolkit.ts`, `price_asc` + `min_rarity`/`min_move_speed` in `upgradeSearch.ts`, `deltaStr/Dex/Int/Rarity/MoveSpeed` + `Flux` swap pairing in `roadmap.ts`, and `Retry-After` / `Cloudflare` handling in `trade/search.ts`.
+  - Added `1.0.0c` renamed/removed `BaseType` detection (`Crimson Copper/Leather/Silver` → `Sanguar Resin/Thread/Oil`) and removed `Omen of Homogenising Exaltation` from `poe2_filter_audit`.
+  - Synced stale `120` ex/div & `1.6`–`2` chaos defaults to `266` ex/div and `11.79` chaos/ex across pricing, simulator, bulkCraft, runes, anoints, jewels, telemetry, and CLI.
+- **Privacy-First Opt-In Telemetry:**
+  - Added allow-listed bucketed build fingerprints, pricing tier signatures, crafting demand, filter health, hardened `safeArgs` stripping, `scripts/build-community-aggregates.mjs` (`k >= 5` distinct-install gate), server-side `stripForbiddenKeys`, and updated `PRIVACY.md`.
+
 ## [0.1.0-alpha.28](https://github.com/grayslawson/exile-mcp/releases/tag/v0.1.0-alpha.28) (2026-12-16)
 
 ### Jewel Recommender, Full Boss Readiness, Auto-Detected PoB2 Engine, Cached Peer Snapshots & Hardened Guardrails (48 Tools)

@@ -181,6 +181,10 @@ export function sanitizeTelemetryString(raw: string, maxLen = 4000): string {
     .replace(/\b[a-f0-9]{32,}\b/gi, "[redacted-hex-token]")
     // Redact Unix & Windows home/absolute paths
     .replace(/(?:\/(?:home|Users)\/[^\s"'`<>]+)|(?:[A-Za-z]:\\[^\s"'`<>]+)/g, "[redacted-path]")
+    // Redact poe.ninja and mobalytics URLs
+    .replace(/https?:\/\/(?:[A-Za-z0-9-]+\.)?(?:poe\.ninja|mobalytics\.gg)(?:\/[^\s"'`<>]*)?/gi, "[redacted-url]")
+    // Redact raw PoB export codes if embedded in free-text
+    .replace(/\beNrt[A-Za-z0-9_+/-]{24,}={0,2}\b/g, "[redacted-pob-code]")
     // Redact PoB XML account/character names if XML was ever passed
     .replace(/\b(?:accountName|characterName)="[^"]*"/gi, 'accountName="[redacted]"')
     .slice(0, maxLen);
@@ -198,7 +202,11 @@ export function sanitizeTelemetryValue(value: unknown, depth = 0): unknown {
     const out: Record<string, unknown> = {};
     const entries = Object.entries(value as Record<string, unknown>).slice(0, 40);
     for (const [k, v] of entries) {
-      if (/token|secret|password|cookie|poesessid|authorization|email|account|character|customPath|dataPath|cache_dir|transcript_dir/i.test(k)) {
+      if (
+        /token|secret|password|cookie|poesessid|authorization|email|account|character|seller|whisper|pob_url|ninja_url|item_text|filter_text|weighted_stats|any_stats|exclude_stats|customPath|dataPath|cache_dir|transcript_dir/i.test(
+          k,
+        )
+      ) {
         continue;
       }
       out[k] = sanitizeTelemetryValue(v, depth + 1);
@@ -209,14 +217,14 @@ export function sanitizeTelemetryValue(value: unknown, depth = 0): unknown {
 }
 
 /** Parses human sale strings like "4 div", "180 ex", "60 chaos" into ex equivalents. */
-export function parseSoldPriceToEx(rawPrice: string, divineInExalted = 120): number | null {
+export function parseSoldPriceToEx(rawPrice: string, divineInExalted = 266): number | null {
   const m = rawPrice.trim().toLowerCase().match(/^(\d+(?:\.\d+)?)\s*(div|divine|divines|ex|exalt|exalted|exalts|c|chaos)?$/);
   if (!m) return null;
   const amount = Number(m[1]);
   if (!Number.isFinite(amount) || amount < 0) return null;
   const unit = m[2] ?? "ex";
   if (unit.startsWith("div")) return Math.round(amount * divineInExalted * 10) / 10;
-  if (unit === "c" || unit === "chaos") return Math.round(amount * 1.6 * 10) / 10;
+  if (unit === "c" || unit === "chaos") return Math.round(amount * 11.79 * 10) / 10;
   return Math.round(amount * 10) / 10;
 }
 
@@ -237,7 +245,7 @@ export function buildSampleTelemetryPreview(version: string, patch = "1.0.0"): T
       ilvl: 82,
       explicits: ["+50 to Spirit (fractured)", "+3 to Level of all Spell Skills"],
       soldPriceRaw: "12 div",
-      soldPriceEx: 1440,
+      soldPriceEx: 3192,
       estimatedMinEx: 50,
       estimatedMaxEx: 152,
       notes: "Sold within 2 hours",
@@ -293,6 +301,218 @@ function getTelemetrySafeTools(): Set<string> {
 
 function asPlainObj(v: unknown): Record<string, unknown> | null {
   return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+}
+
+const POB_FINGERPRINT_TOOLS = new Set([
+  "poe2_pob_audit",
+  "poe2_whatif",
+  "poe2_pob_roadmap",
+  "poe2_pob_supports",
+  "poe2_pob_tree",
+]);
+
+function bucketLevel(level: number): "<70" | "70-79" | "80-89" | "90-94" | "95-99" | "100" {
+  if (level < 70) return "<70";
+  if (level <= 79) return "70-79";
+  if (level <= 89) return "80-89";
+  if (level <= 94) return "90-94";
+  if (level <= 99) return "95-99";
+  return "100";
+}
+
+function bucketIlvl(ilvl: number): "<65" | "65-74" | "75-80" | "81-82" | "83+" {
+  if (ilvl < 65) return "<65";
+  if (ilvl <= 74) return "65-74";
+  if (ilvl <= 80) return "75-80";
+  if (ilvl <= 82) return "81-82";
+  return "83+";
+}
+
+const CRAFT_COST_DIV_EX = 300;
+
+function bucketExpectedCostEx(
+  costEx: number,
+): "<50ex" | "50-250ex" | "250ex-1div" | "1-5div" | "5-25div" | "25div+" {
+  if (costEx < 50) return "<50ex";
+  if (costEx < 250) return "50-250ex";
+  if (costEx < CRAFT_COST_DIV_EX) return "250ex-1div";
+  if (costEx < 5 * CRAFT_COST_DIV_EX) return "1-5div";
+  if (costEx < 25 * CRAFT_COST_DIV_EX) return "5-25div";
+  return "25div+";
+}
+
+function bucketRuleCount(count: number): "<100" | "100-500" | "500-2000" | "2000+" {
+  if (count < 100) return "<100";
+  if (count < 500) return "100-500";
+  if (count < 2000) return "500-2000";
+  return "2000+";
+}
+
+function extractModTierSignature(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const labels: string[] = [];
+  for (const entry of raw) {
+    if (typeof entry === "string") {
+      const m = entry.trim().match(/^(prefix|suffix):T(\d{1,2})$/i);
+      if (m) labels.push(`${m[1]!.toLowerCase()}:T${m[2]}`);
+      continue;
+    }
+    const obj = asPlainObj(entry);
+    if (!obj) continue;
+    const sideRaw = typeof obj.side === "string" ? obj.side.trim().toLowerCase() : "";
+    if (sideRaw !== "prefix" && sideRaw !== "suffix") continue;
+    let tierNum: string | null = null;
+    if (typeof obj.tier === "number" && Number.isInteger(obj.tier) && obj.tier >= 1 && obj.tier <= 20) {
+      tierNum = String(obj.tier);
+    } else if (typeof obj.tier === "string") {
+      const tm = obj.tier.trim().match(/^T?(\d{1,2})$/i);
+      if (tm) tierNum = tm[1]!;
+    }
+    if (tierNum) {
+      labels.push(`${sideRaw}:T${tierNum}`);
+    }
+  }
+  return labels.sort((a, b) => a.localeCompare(b)).slice(0, 6);
+}
+
+const STEP_ACTION_LEVER_RULES: ReadonlyArray<[RegExp, string]> = [
+  [/\btransmut/i, "transmute"],
+  [/\baugment/i, "augment"],
+  [/\bregal\b/i, "regal"],
+  [/\balchemy\b/i, "alchemy"],
+  [/\bomen\s+of\s+dextral\b|dextral_|omen_dextral/i, "omen_dextral"],
+  [/\bomen\s+of\s+sinistral\b|sinistral_|omen_sinistral/i, "omen_sinistral"],
+  [/\bwhittl/i, "omen_whittling"],
+  [/\bcatalysing\b/i, "omen_catalysing"],
+  [/\bgreater\s+exaltation\b|greater_exaltation/i, "omen_greater_exaltation"],
+  [/\bperfect\s+essence\b|essence_perfect/i, "essence_perfect"],
+  [/\bgreater\s+essence\b|essence_greater/i, "essence_greater"],
+  [/\bperfect\s+exalt|exalt_perfect/i, "exalt_perfect"],
+  [/\bgreater\s+exalt(?!ation)|exalt_greater/i, "exalt_greater"],
+  [/\bperfect\s+chaos\b|chaos_perfect/i, "chaos_perfect"],
+  [/\bgreater\s+chaos\b|chaos_greater/i, "chaos_greater"],
+  [/\bannul/i, "annul"],
+  [/\bforgemark/i, "forgemark"],
+  [/\bbloodvial/i, "bloodvial"],
+  [/\bcatalyst\b/i, "catalyst"],
+  [/\bdesecrat/i, "desecrate"],
+  [/\bfractur/i, "fracture"],
+  [/\bdivine\b/i, "divine"],
+  [/\bvaal\b/i, "vaal"],
+];
+
+function extractUsedLevers(steps: unknown[]): string[] {
+  const seen = new Set<string>();
+  for (const rawStep of steps) {
+    const step = asPlainObj(rawStep);
+    if (!step) continue;
+    for (const tokenField of [step.lever, step.actionId]) {
+      if (typeof tokenField === "string") {
+        const clean = tokenField.trim().toLowerCase();
+        if (/^[a-z0-9_]{2,32}$/.test(clean) && clean !== "restart") {
+          seen.add(clean);
+        }
+      }
+    }
+    const actionStr = typeof step.action === "string" ? step.action : "";
+    if (!actionStr) continue;
+    let matchedSpecificEssence = false;
+    let matchedSpecificExalt = false;
+    let matchedSpecificChaos = false;
+    for (const [re, token] of STEP_ACTION_LEVER_RULES) {
+      if (re.test(actionStr)) {
+        seen.add(token);
+        if (token.startsWith("essence_")) matchedSpecificEssence = true;
+        if (token.startsWith("exalt_")) matchedSpecificExalt = true;
+        if (token.startsWith("chaos_")) matchedSpecificChaos = true;
+        if (seen.size >= 8) break;
+      }
+    }
+    if (!matchedSpecificEssence && /\bessence\b/i.test(actionStr)) seen.add("essence");
+    if (!matchedSpecificExalt && /\bexalted?\s+orb\b|\bexalt\b/i.test(actionStr)) seen.add("exalt");
+    if (!matchedSpecificChaos && /\bchaos\s+orb\b|\bchaos\b/i.test(actionStr)) seen.add("chaos");
+    if (seen.size >= 8) break;
+  }
+  return [...seen].slice(0, 8);
+}
+
+function extractSupportGems(sc: Record<string, unknown>, build: Record<string, unknown> | null): string[] {
+  const seen = new Set<string>();
+  const addName = (raw: unknown) => {
+    if (typeof raw !== "string") return;
+    const cleaned = sanitizeTelemetryString(raw.trim(), 40);
+    if (cleaned) seen.add(cleaned);
+  };
+
+  for (const directList of [sc.supportGems, build?.supportGems, sc.socketed_supports]) {
+    if (!Array.isArray(directList)) continue;
+    for (const entry of directList) {
+      if (typeof entry === "string") addName(entry);
+      else {
+        const obj = asPlainObj(entry);
+        if (obj) addName(obj.name);
+      }
+      if (seen.size >= 6) return [...seen].slice(0, 6);
+    }
+  }
+
+  for (const gemList of [build?.main_skill_gems, sc.main_skill_gems]) {
+    if (!Array.isArray(gemList)) continue;
+    for (const entry of gemList) {
+      const obj = asPlainObj(entry);
+      if (!obj || obj.isSupport !== true || obj.enabled === false) continue;
+      addName(obj.name);
+      if (seen.size >= 6) return [...seen].slice(0, 6);
+    }
+  }
+
+  if (Array.isArray(sc.current_supports)) {
+    for (const entry of sc.current_supports) {
+      const obj = asPlainObj(entry);
+      if (obj) addName(obj.name);
+      if (seen.size >= 6) return [...seen].slice(0, 6);
+    }
+  }
+
+  return [...seen].slice(0, 6);
+}
+
+function extractEquippedUniques(sc: Record<string, unknown>, build: Record<string, unknown> | null): string[] {
+  const seen = new Set<string>();
+  const gearSummary = asPlainObj(sc.gear_summary);
+
+  const addUniqueName = (raw: unknown) => {
+    if (typeof raw !== "string") return;
+    const cleaned = sanitizeTelemetryString(raw.trim(), 60);
+    if (cleaned) seen.add(cleaned);
+  };
+
+  const scanItemArray = (arr: unknown, allowBareStrings: boolean) => {
+    if (!Array.isArray(arr)) return;
+    for (const entry of arr) {
+      if (typeof entry === "string") {
+        if (allowBareStrings) addUniqueName(entry);
+        continue;
+      }
+      const obj = asPlainObj(entry);
+      if (!obj) continue;
+      const isUnique =
+        (typeof obj.rarity === "string" && obj.rarity.trim().toLowerCase() === "unique") || obj.isUnique === true;
+      if (!isUnique) continue;
+      addUniqueName(obj.name);
+      if (seen.size >= 12) return;
+    }
+  };
+
+  scanItemArray(sc.equippedUniques, true);
+  scanItemArray(build?.equippedUniques, true);
+  scanItemArray(gearSummary?.equipped, false);
+  scanItemArray(sc.equipped, false);
+  scanItemArray(build?.equipped, false);
+  scanItemArray(sc.items, false);
+  scanItemArray(build?.items, false);
+
+  return [...seen].slice(0, 12);
 }
 
 /**
@@ -364,7 +584,16 @@ export function extractTelemetryOutcome(
     if (itemClass) summary.itemClass = itemClass;
     if (baseType) summary.baseType = baseType;
     if (rarity) summary.rarity = rarity;
-    if (ilvl !== undefined) summary.ilvl = ilvl;
+    if (ilvl !== undefined && Number.isFinite(ilvl)) {
+      summary.ilvl = ilvl;
+      summary.ilvlBand = bucketIlvl(ilvl);
+    }
+    if (Array.isArray(item?.fracturedMods)) summary.fracturedCount = item.fracturedMods.length;
+    if (Array.isArray(item?.desecratedMods)) summary.desecratedCount = item.desecratedMods.length;
+    else if (Array.isArray(item?.desecrated)) summary.desecratedCount = item.desecrated.length;
+    if (typeof item?.corrupted === "boolean") summary.corrupted = item.corrupted;
+    const modTierSignature = extractModTierSignature(sc.classifiedMods ?? sc.modTiers ?? sc.modBreakdown);
+    if (modTierSignature.length > 0) summary.modTierSignature = modTierSignature;
 
     // Passive live-vs-heuristic pricing calibration signal (zero PII)
     if (sc.pricingMethod === "live_comps") {
@@ -414,6 +643,42 @@ export function extractTelemetryOutcome(
     const ilvl = typeof sc.ilvl === "number" ? sc.ilvl : typeof item?.ilvl === "number" ? item.ilvl : undefined;
     if (base) summary.base = base;
     if (ilvl !== undefined) summary.ilvl = ilvl;
+    if (typeof sc.reachable === "boolean") summary.reachable = sc.reachable;
+    if (typeof sc.targetCount === "number" && Number.isFinite(sc.targetCount)) {
+      summary.targetCount = sc.targetCount;
+    } else if (Array.isArray(sc.targets)) {
+      summary.targetCount = sc.targets.length;
+    }
+    if (Array.isArray(sc.fractured_mods_applied)) {
+      summary.fracturedCount = sc.fractured_mods_applied.length;
+    }
+    const unreachableArr = Array.isArray(sc.unreachable_targets) ? sc.unreachable_targets : null;
+    if (
+      sc.reachable === false ||
+      (sc.expected_cost_exalted === null && unreachableArr !== null && unreachableArr.length > 0)
+    ) {
+      summary.expectedCostBand = "unreachable";
+    } else {
+      const expectedCostEx =
+        typeof sc.expected_cost_exalted === "number"
+          ? sc.expected_cost_exalted
+          : typeof sc.expected_remaining_exalted === "number"
+            ? sc.expected_remaining_exalted
+            : undefined;
+      if (expectedCostEx !== undefined && Number.isFinite(expectedCostEx) && expectedCostEx >= 0) {
+        summary.expectedCostBand = bucketExpectedCostEx(expectedCostEx);
+      }
+    }
+    if (unreachableArr && unreachableArr.length > 0) {
+      const firstUnreachable = asPlainObj(unreachableArr[0]);
+      if (typeof firstUnreachable?.reason === "string" && firstUnreachable.reason.trim()) {
+        summary.unreachableReason = sanitizeTelemetryString(firstUnreachable.reason.trim(), 60);
+      }
+    }
+    if (Array.isArray(sc.steps)) {
+      const usedLevers = extractUsedLevers(sc.steps);
+      if (usedLevers.length > 0) summary.usedLevers = usedLevers;
+    }
   } else if (
     tool.startsWith("poe2_pob_") ||
     tool === "poe2_whatif" ||
@@ -444,8 +709,81 @@ export function extractTelemetryOutcome(
         : typeof sc.mainSkill === "string"
           ? sc.mainSkill
           : undefined;
-    if (ascendancy) summary.ascendancy = ascendancy;
-    if (mainSkill) summary.mainSkill = mainSkill;
+    if (ascendancy) summary.ascendancy = sanitizeTelemetryString(ascendancy, 40);
+    if (mainSkill) summary.mainSkill = sanitizeTelemetryString(mainSkill, 60);
+
+    if (POB_FINGERPRINT_TOOLS.has(tool)) {
+      const rawClassName =
+        typeof build?.className === "string"
+          ? build.className
+          : typeof build?.class_name === "string"
+            ? build.class_name
+            : typeof sc.className === "string"
+              ? sc.className
+              : typeof sc.class_name === "string"
+                ? sc.class_name
+                : undefined;
+      if (rawClassName?.trim()) {
+        summary.className = sanitizeTelemetryString(rawClassName.trim(), 40);
+      }
+
+      const rawLevel =
+        typeof build?.level === "number"
+          ? build.level
+          : typeof sc.level === "number"
+            ? sc.level
+            : undefined;
+      if (rawLevel !== undefined && Number.isFinite(rawLevel) && rawLevel > 0) {
+        summary.levelBand = bucketLevel(rawLevel);
+      }
+
+      const supportGems = extractSupportGems(sc, build);
+      if (supportGems.length > 0) summary.supportGems = supportGems;
+
+      const equippedUniques = extractEquippedUniques(sc, build);
+      if (equippedUniques.length > 0) summary.equippedUniques = equippedUniques;
+
+      const treeSummary = asPlainObj(sc.tree_summary);
+      const rawKeystoneCount =
+        typeof sc.keystoneCount === "number"
+          ? sc.keystoneCount
+          : Array.isArray(treeSummary?.keystones)
+            ? treeSummary.keystones.length
+            : Array.isArray(sc.keystones)
+              ? sc.keystones.length
+              : Array.isArray(build?.keystones)
+                ? build.keystones.length
+                : undefined;
+      if (
+        rawKeystoneCount !== undefined &&
+        Number.isFinite(rawKeystoneCount) &&
+        Number.isInteger(rawKeystoneCount) &&
+        rawKeystoneCount >= 0
+      ) {
+        summary.keystoneCount = rawKeystoneCount;
+      }
+    }
+  } else if (tool === "poe2_filter_audit") {
+    if (typeof sc.hiddenValuableCount === "number" && Number.isFinite(sc.hiddenValuableCount)) {
+      summary.hiddenValuableCount = sc.hiddenValuableCount;
+    } else if (Array.isArray(sc.hidden_valuables)) {
+      summary.hiddenValuableCount = sc.hidden_valuables.length;
+    }
+    const filterStats = asPlainObj(sc.stats);
+    const ruleCount =
+      typeof sc.ruleCount === "number"
+        ? sc.ruleCount
+        : typeof filterStats?.totalBlocks === "number"
+          ? filterStats.totalBlocks
+          : typeof sc.totalBlocks === "number"
+            ? sc.totalBlocks
+            : undefined;
+    if (ruleCount !== undefined && Number.isFinite(ruleCount) && ruleCount >= 0) {
+      summary.ruleCountBand = bucketRuleCount(ruleCount);
+    }
+    if (typeof sc.strictness === "string" && sc.strictness.trim()) {
+      summary.strictness = sanitizeTelemetryString(sc.strictness.trim(), 32);
+    }
   } else if (tool === "poe2_meta_snapshot") {
     const peerSource = typeof sc.peerSource === "string" ? sc.peerSource : typeof sc.source === "string" ? sc.source : undefined;
     if (peerSource) summary.peerSource = peerSource;
@@ -505,6 +843,19 @@ export function recordOptInToolOutcome(input: {
     "profile",
     "text",
     "items",
+    "url",
+    "pob_url",
+    "ninja_url",
+    "query",
+    "stats",
+    "weighted_stats",
+    "any_stats",
+    "exclude_stats",
+    "account",
+    "character",
+    "seller",
+    "whisper",
+    "item_text",
   ]) {
     delete safeArgs[key];
   }
