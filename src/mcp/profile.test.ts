@@ -22,17 +22,17 @@ afterEach(() => {
 });
 
 describe("MCP profile (core vs full) & poe2_module dispatcher", () => {
-  it("defaults to core profile exposing only the 8 core tools", async () => {
+  it("defaults to core profile exposing only the 9 core tools", async () => {
     delete process.env.EXILE_MCP_PROFILE;
     const handle = createExileMcpMcpHandler();
     const listRes = await handle({ jsonrpc: "2.0", id: 1, method: "tools/list" });
     const tools = (listRes?.result as { tools: Array<{ name: string }> }).tools;
 
-    expect(tools).toHaveLength(8);
+    expect(tools).toHaveLength(9);
     expect(tools.map((t) => t.name)).toEqual([...CORE_TOOL_NAMES]);
   });
 
-  it("exposes all 62 tools when profile is 'full' or EXILE_MCP_PROFILE=full", async () => {
+  it("exposes all 63 tools when profile is 'full' or EXILE_MCP_PROFILE=full", async () => {
     const fullHandle = createExileMcpMcpHandler({ profile: "full" });
     const fullList = await fullHandle({ jsonrpc: "2.0", id: 1, method: "tools/list" });
     const fullTools = (fullList?.result as { tools: Array<{ name: string }> }).tools;
@@ -47,7 +47,7 @@ describe("MCP profile (core vs full) & poe2_module dispatcher", () => {
     // Explicit profile option overrides EXILE_MCP_PROFILE
     const explicitCore = createExileMcpMcpHandler({ profile: "core" });
     const coreList = await explicitCore({ jsonrpc: "2.0", id: 3, method: "tools/list" });
-    expect((coreList?.result as { tools: Array<{ name: string }> }).tools).toHaveLength(8);
+    expect((coreList?.result as { tools: Array<{ name: string }> }).tools).toHaveLength(9);
   });
 
   it("resolves profile precedence: explicit option -> --profile CLI arg -> EXILE_MCP_PROFILE -> core", () => {
@@ -273,7 +273,7 @@ describe("MCP profile (core vs full) & poe2_module dispatcher", () => {
       }
     ).structuredContent;
     expect(statusSc.mcp_profile).toBe("core");
-    expect(statusSc.exposed_tool_count).toBe(8);
+    expect(statusSc.exposed_tool_count).toBe(9);
     expect(statusSc.total_tool_count).toBe(EXILE_MCP_TOOLS.length);
     expect(statusSc.tools).toEqual([...CORE_TOOL_NAMES]);
   });
@@ -291,10 +291,29 @@ describe("MCP profile (core vs full) & poe2_module dispatcher", () => {
       });
       expect(res.status).toBe(200);
       const body = (await res.json()) as { result: { tools: Array<{ name: string }> } };
-      expect(body.result.tools).toHaveLength(8);
+      expect(body.result.tools).toHaveLength(9);
       expect(body.result.tools.map((t) => t.name)).toContain("poe2_module");
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+  });
+});
+
+describe("poe2_module search", () => {
+  it("ranks tools by name/module/description token matches and honours limit", async () => {
+    const { buildModuleSearchPayload } = await import("./profile.js");
+    const out = buildModuleSearchPayload(EXILE_MCP_TOOLS, "craft coach", 3);
+    expect(out.matches.length).toBeLessThanOrEqual(3);
+    expect(out.matches[0]!.name).toBe("poe2_craft_coach");
+    expect(out.matches[0]!.module).toBe("crafting");
+    const handler = createExileMcpMcpHandler({ profile: "core" });
+    const res = await handler({
+      jsonrpc: "2.0",
+      id: 9,
+      method: "tools/call",
+      params: { name: "poe2_module", arguments: { action: "search", query: "trade", limit: 2 } },
+    });
+    const sc = (res?.result as { structuredContent: { matches: unknown[] } }).structuredContent;
+    expect(sc.matches).toHaveLength(2);
   });
 });

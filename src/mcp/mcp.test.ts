@@ -57,12 +57,12 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(templates).toEqual({ jsonrpc: "2.0", id: 9, result: { resourceTemplates: [] } });
   });
 
-  it("lists all 62 MCP tools", async () => {
+  it("lists all 63 MCP tools", async () => {
     const handle = createExileMcpMcpHandler({ profile: "full" });
     const res = await handle({ jsonrpc: "2.0", id: 2, method: "tools/list" });
     const tools = (res?.result as { tools: Array<{ name: string }> }).tools;
-    expect(tools).toHaveLength(62);
-    expect(EXILE_MCP_TOOLS).toHaveLength(62);
+    expect(tools).toHaveLength(63);
+    expect(EXILE_MCP_TOOLS).toHaveLength(63);
     const names = tools.map((t) => t.name);
     expect(names).toEqual(
       expect.arrayContaining([
@@ -476,7 +476,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
 
   it("exports valid OpenAI, Anthropic, and OpenAPI 3.1.0 adapters and executes tools in-process", async () => {
     const openAiTools = getOpenAiTools();
-    expect(openAiTools).toHaveLength(62);
+    expect(openAiTools).toHaveLength(63);
     expect(openAiTools[0]).toMatchObject({
       type: "function",
       function: {
@@ -494,7 +494,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     }
 
     const anthropicTools = getAnthropicTools();
-    expect(anthropicTools).toHaveLength(62);
+    expect(anthropicTools).toHaveLength(63);
     expect(anthropicTools[0]).toMatchObject({
       name: "exile-mcp_status",
       input_schema: { type: "object" },
@@ -531,7 +531,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(spec.paths["/api/tools/poe2_trade_semi_finished"]).toBeDefined();
     expect(spec.paths["/api/tools/poe2_filter_generate"]).toBeDefined();
     expect(spec.paths["/api/tools/poe2_filter_restyle"]).toBeDefined();
-    expect(Object.keys(spec.paths)).toHaveLength(63);
+    expect(Object.keys(spec.paths)).toHaveLength(64);
 
     const statusOut = await executeExileMcpTool("exile-mcp_status");
     expect(statusOut.name).toBe("exile-mcp");
@@ -1137,7 +1137,7 @@ Implicits: 0
     expect((roadmapGoalRes?.result as { isError?: boolean }).isError).toBeUndefined();
   });
 
-  it("emits MCP annotations with all 4 boolean hints, 100% schema property descriptions, and glossary-clean copy across all 62 tools", async () => {
+  it("emits MCP annotations with all 4 boolean hints, 100% schema property descriptions, and glossary-clean copy across all 63 tools", async () => {
     const handle = createExileMcpMcpHandler({ profile: "full" });
     const listRes = await handle({ jsonrpc: "2.0", id: "tdqs-list", method: "tools/list" });
     const tools = (
@@ -1151,7 +1151,7 @@ Implicits: 0
       }
     ).tools;
 
-    expect(tools).toHaveLength(62);
+    expect(tools).toHaveLength(63);
 
     let checkedProps = 0;
     const assertSchemaDescriptions = (toolName: string, schema: Record<string, unknown>, path: string) => {

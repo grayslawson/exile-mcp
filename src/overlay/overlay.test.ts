@@ -197,4 +197,62 @@ describe("overlay companion server", () => {
     await reader.cancel();
     expect(sawLogEvent).toBe(true);
   });
+
+  it("gfn mode auto-generates a token and enforces it on every route", async () => {
+    const srv = await startOverlayServer({ port: 0, clientLogPath: null, mode: "gfn" });
+    activeServers.push(srv);
+
+    expect(srv.mode).toBe("gfn");
+    expect(srv.authToken).toMatch(/^[0-9a-f]{64}$/);
+    expect(srv.accessUrl).toBe(`${srv.url}/?token=${srv.authToken}`);
+    const token = srv.authToken!;
+
+    for (const path of ["/", "/api/status", "/events"]) {
+      const res = await fetch(`${srv.url}${path}`);
+      expect(res.status).toBe(401);
+      expect(await res.json()).toEqual({ error: "unauthorized" });
+    }
+    const badInspect = await fetch(`${srv.url}/api/inspect`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rawText: MAGIC_SEKHEMA_SANDALS }),
+    });
+    expect(badInspect.status).toBe(401);
+    expect((await fetch(`${srv.url}/api/status?token=wrong`)).status).toBe(401);
+    expect((await fetch(`${srv.url}/api/status?token=${token.slice(0, 10)}`)).status).toBe(401);
+
+    expect((await fetch(`${srv.url}/?token=${token}`)).status).toBe(200);
+    const statusRes = await fetch(`${srv.url}/api/status`, { headers: { Authorization: `Bearer ${token}` } });
+    expect(statusRes.status).toBe(200);
+    const status = (await statusRes.json()) as { mode: string; authRequired: boolean; clientLogAvailable: boolean };
+    expect(status.mode).toBe("gfn");
+    expect(status.authRequired).toBe(true);
+    expect(status.clientLogAvailable).toBe(false);
+
+    const okInspect = await fetch(`${srv.url}/api/inspect`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ rawText: MAGIC_SEKHEMA_SANDALS }),
+    });
+    expect(okInspect.status).toBe(200);
+  });
+
+  it("allows 0.0.0.0 only in gfn mode with a token; local mode still rejects it", async () => {
+    expect(() => createOverlayServer({ host: "0.0.0.0", clientLogPath: null, mode: "local" })).toThrow(/loopback/i);
+    expect(() =>
+      createOverlayServer({ host: "0.0.0.0", clientLogPath: null, mode: "local", authToken: "secret" }),
+    ).toThrow(/loopback/i);
+
+    const srv = await startOverlayServer({
+      port: 0,
+      host: "0.0.0.0",
+      clientLogPath: null,
+      mode: "gfn",
+      authToken: "my-test-token",
+    });
+    activeServers.push(srv);
+    expect(srv.authToken).toBe("my-test-token");
+    const res = await fetch(`http://127.0.0.1:${srv.port}/api/status?token=my-test-token`);
+    expect(res.status).toBe(200);
+  });
 });

@@ -324,3 +324,61 @@ Show
     expect(res.filterText).toContain('"Astramentis"');
   });
 });
+
+describe("GeForce NOW (gfnSafe)", () => {
+  const SNIPPET = [
+    "# NeverSink style",
+    "",
+    "",
+    "Show",
+    '    BaseType == "Crimson Copper"',
+    '    CustomAlertSound "divine.mp3" 300',
+    "",
+    "Show",
+    '    BaseType == "Omen of Sinistral Coronation"',
+    '    CustomAlertSound Positional "mirror.wav"',
+    "",
+    "Show",
+    '    BaseType == "Mirror of Kalandra"',
+    '    CustomAlertSound Positional "mirror.wav"',
+    "",
+    "Hide",
+    "",
+  ].join("\n");
+
+  it("rewrites to CustomAlertSoundOptional in optional mode", () => {
+    const res = healAndRestyleFilter(SNIPPET, { gfnSafe: true });
+    expect(res.gfn?.ready).toBe(true);
+    expect(res.gfn?.soundRewrites).toBe(2);
+    expect(res.gfn?.uploadUrl).toContain("pathofexile.com");
+    expect(res.filterText).not.toMatch(/^\s*CustomAlertSound\s/m);
+    expect(res.filterText).toContain('CustomAlertSoundOptional "divine.mp3" 300');
+    expect(res.filterText).toContain('CustomAlertSoundOptional Positional "mirror.wav"');
+    expect(res.filterText).not.toContain("Crimson Copper");
+  });
+
+  it("rewrites to PlayAlertSound in builtin mode", () => {
+    const res = healAndRestyleFilter(SNIPPET, { gfnSafe: true, gfnSoundMode: "builtin" });
+    expect(res.gfn?.ready).toBe(true);
+    expect(res.filterText).not.toMatch(/^\s*CustomAlertSound/m);
+    expect(res.filterText).toMatch(/PlayAlertSound 6 300/);
+    expect(res.filterText).toMatch(/PlayAlertSoundPositional 6 200/);
+  });
+
+  it("compact strips comments and blank runs without breaking blocks", () => {
+    const res = healAndRestyleFilter(SNIPPET, { gfnSafe: true, compact: true });
+    const lines = res.filterText.split("\n");
+    expect(lines.filter((l) => l.trim().startsWith("#")).length).toBeLessThanOrEqual(1);
+    expect(res.filterText).not.toMatch(/\n\n\n/);
+    expect(res.filterText).toMatch(/^Show$/m);
+    expect(res.filterText).toMatch(/^Hide$/m);
+    expect(res.gfn?.ready).toBe(true);
+  });
+
+  it("generateLootFilter gfnSafe + compact is ready", () => {
+    const res = generateLootFilter({ gfnSafe: true, compact: true });
+    expect(res.gfn?.ready).toBe(true);
+    expect(res.filterText).not.toMatch(/^\s*CustomAlertSound\s/m);
+    expect(res.filterText.split("\n").filter((l) => l.trim().startsWith("#")).length).toBeLessThanOrEqual(1);
+  });
+});

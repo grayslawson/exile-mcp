@@ -1,3 +1,4 @@
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import { basename, resolve } from "node:path";
@@ -40,6 +41,10 @@ export interface OverlayServerOptions {
   leagueStage?: LeaguePricingStage;
   pollIntervalMs?: number;
   watchClientLog?: boolean;
+  /** `local` (default): loopback only. `gfn`: GeForce NOW Steam-Overlay browser via tunnel; token auth required. */
+  mode?: "local" | "gfn";
+  /** Shared secret. In `gfn` mode a 32-byte hex token is generated when omitted. */
+  authToken?: string;
 }
 
 export interface OverlaySlotsSummary {
@@ -134,6 +139,11 @@ export interface RunningOverlayServer {
   host: string;
   port: number;
   url: string;
+  mode: "local" | "gfn";
+  /** Only set when a token is configured. Print locally only; never send to telemetry. */
+  authToken?: string;
+  /** Tokenized URL to pin in the Steam Overlay browser (gfn mode). */
+  accessUrl?: string;
   close(): Promise<void>;
 }
 
@@ -165,6 +175,29 @@ function assertLoopbackHost(host: string): string {
   return normalized;
 }
 
+function assertAllowedHost(host: string, mode: "local" | "gfn", authToken: string | undefined): string {
+  const normalized = host.trim();
+  if (mode === "gfn" && authToken && authToken.length > 0) return normalized;
+  return assertLoopbackHost(normalized);
+}
+
+function tokenMatches(expected: string, provided: string | null | undefined): boolean {
+  if (!provided) return false;
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(provided, "utf8");
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
+function extractToken(req: IncomingMessage, urlObj: URL): string | null {
+  const header = req.headers.authorization;
+  if (typeof header === "string") {
+    const m = /^Bearer\s+(.+)$/i.exec(header.trim());
+    if (m) return m[1]!.trim();
+  }
+  return urlObj.searchParams.get("token");
+}
+
 function resolveHtmlPath(explicitPath?: string): string {
   const candidates = [
     explicitPath?.trim(),
@@ -186,7 +219,7 @@ function setSecurityHeaders(req: IncomingMessage, res: ServerResponse): void {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Vary", "Origin");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
   }
 }
 
@@ -533,7 +566,9 @@ export async function inspectOverlayItem(
  * Strictly binds loopback only (refuses `0.0.0.0` or any non-loopback host).
  */
 export function createOverlayServer(opts: OverlayServerOptions = {}): http.Server {
-  const defaultHost = assertLoopbackHost(opts.host ?? DEFAULT_OVERLAY_HOST);
+  const mode: "local" | "gfn" = opts.mode === "gfn" ? "gfn" : "local";
+  const authToken = opts.authToken?.trim() || (mode === "gfn" ? randomBytes(32).toString("hex") : undefined);
+  const defaultHost = assertAllowedHost(opts.host ?? DEFAULT_OVERLAY_HOST, mode, authToken);
   const htmlPath = resolveHtmlPath(opts.htmlPath);
 
   let trackerState: ClientLogState = createInitialClientLogState();
@@ -549,13 +584,11 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
     }
   }
 
-  const shouldWatchLog = opts.watchClientLog !== false && opts.clientLogPath !== null;
-  const resolvedClientLogPath =
-    opts.clientLogPath === null
-      ? null
-      : opts.clientLogPath?.trim()
-        ? resolve(opts.clientLogPath.trim())
-        : findExistingClientLogPath();
+  const explicitLogPath = opts.clientLogPath?.trim() ? resolve(opts.clientLogPath.trim()) : null;
+  // GFN runs the game in a cloud VM: no local Client.txt, so don't go looking for one.
+  const skipClientLog = opts.clientLogPath === null || (mode === "gfn" && !explicitLogPath);
+  const shouldWatchLog = opts.watchClientLog !== false && !skipClientLog;
+  const resolvedClientLogPath = skipClientLog ? null : (explicitLogPath ?? findExistingClientLogPath());
 
   const sseClients = new Set<ServerResponse>();
   let tailer: ClientLogTailer | null = null;
@@ -655,6 +688,9 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
       host: bound.host,
       port: bound.port,
       url: `http://${bound.host}:${bound.port}`,
+      mode,
+      authRequired: Boolean(authToken),
+      clientLogAvailable: Boolean(resolvedClientLogPath),
       clientLog: {
         path: resolvedClientLogPath,
         watching: Boolean(tailer),
@@ -690,6 +726,11 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
 
       const urlObj = new URL(req.url ?? "/", `http://${defaultHost}`);
       const pathname = urlObj.pathname;
+
+      if (authToken && !tokenMatches(authToken, extractToken(req, urlObj))) {
+        sendJson(req, res, 401, { error: "unauthorized" });
+        return;
+      }
 
       if (req.method === "GET" && (pathname === "/" || pathname === "/index.html")) {
         if (!existsSync(htmlPath)) {
@@ -864,13 +905,13 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
     if (first && typeof first === "object" && !Array.isArray(first)) {
       const listenOpts = { ...(first as Record<string, unknown>) };
       const chosenHost = typeof listenOpts.host === "string" ? listenOpts.host : defaultHost;
-      listenOpts.host = assertLoopbackHost(chosenHost);
+      listenOpts.host = assertAllowedHost(chosenHost, mode, authToken);
       args[0] = listenOpts;
       return (rawListen as (...a: unknown[]) => http.Server)(...args);
     }
     if (typeof first === "number") {
       if (typeof args[1] === "string") {
-        args[1] = assertLoopbackHost(args[1]);
+        args[1] = assertAllowedHost(args[1], mode, authToken);
         return (rawListen as (...a: unknown[]) => http.Server)(...args);
       }
       const cb = typeof args[1] === "function" ? args[1] : undefined;
@@ -889,9 +930,11 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
  * or `0` for an ephemeral test port) and returns a handle with `close()`.
  */
 export async function startOverlayServer(opts: OverlayServerOptions = {}): Promise<RunningOverlayServer> {
-  const host = assertLoopbackHost(opts.host ?? DEFAULT_OVERLAY_HOST);
+  const mode: "local" | "gfn" = opts.mode === "gfn" ? "gfn" : "local";
+  const authToken = opts.authToken?.trim() || (mode === "gfn" ? randomBytes(32).toString("hex") : undefined);
+  const host = assertAllowedHost(opts.host ?? DEFAULT_OVERLAY_HOST, mode, authToken);
   const requestedPort = opts.port ?? DEFAULT_OVERLAY_PORT;
-  const server = createOverlayServer({ ...opts, host, port: requestedPort });
+  const server = createOverlayServer({ ...opts, mode, authToken, host, port: requestedPort });
 
   await new Promise<void>((resolvePromise, rejectPromise) => {
     const onError = (err: Error) => {
@@ -916,6 +959,10 @@ export async function startOverlayServer(opts: OverlayServerOptions = {}): Promi
     host,
     port: actualPort,
     url: `http://${actualHost}:${actualPort}`,
+    mode,
+    ...(authToken
+      ? { authToken, accessUrl: `http://${actualHost}:${actualPort}/?token=${authToken}` }
+      : {}),
     close: () =>
       new Promise<void>((resolveClose) => {
         server.close(() => resolveClose());

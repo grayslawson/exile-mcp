@@ -170,6 +170,9 @@ const BOOLEAN_CLI_FLAGS = new Set([
   "hc",
   "hardcore",
   "heal-deprecated",
+  "gfn",
+  "compact",
+  "copy",
   "inject-build-bases",
 ]);
 
@@ -1393,6 +1396,9 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
           ? themeRaw
           : undefined;
       const extraBases = listFlag(flags, "bases", "priority-bases", "extra-priority-bases");
+      const soundModeRaw = strFlag(flags, "gfn-sound-mode", "sound-mode");
+      const gfnSoundMode = soundModeRaw === "builtin" ? "builtin" : soundModeRaw === "optional" ? "optional" : undefined;
+      const gfnSafe = boolFlag(flags, "gfn");
       const out = generateLootFilter({
         strictness,
         theme,
@@ -1400,7 +1406,22 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         extraPriorityBases: extraBases.length ? extraBases : undefined,
         showExceptional: flags.has("exceptional") ? boolFlag(flags, "exceptional") : undefined,
         minWaystoneTier: numFlag(flags, "min-waystone-tier", "waystone-tier"),
+        gfnSafe: gfnSafe || undefined,
+        compact: boolFlag(flags, "compact") || undefined,
+        gfnSoundMode,
       });
+      if (boolFlag(flags, "copy")) {
+        const clipCmd = process.platform === "win32" ? "clip" : process.platform === "darwin" ? "pbcopy" : "xclip";
+        const clipArgs = process.platform === "linux" ? ["-selection", "clipboard"] : [];
+        const cp = spawnSync(clipCmd, clipArgs, { input: out.filterText, encoding: "utf8" });
+        if (cp.status === 0) console.error("Copied filter text to clipboard.");
+        else console.error(`Could not copy to clipboard (${clipCmd} exited ${cp.status ?? "err"}).`);
+      }
+      if (out.gfn && !asJson) {
+        console.error(`[GFN] ready=${out.gfn.ready} (sound rewrites: ${out.gfn.soundRewrites}) — upload: ${out.gfn.uploadUrl}`);
+        console.error(`[GFN] ${out.gfn.instructions}`);
+        for (const w of out.gfn.warnings) console.error(`[GFN] ! ${w}`);
+      }
       if (asJson) {
         printOutput(out, true);
       } else {
@@ -1423,13 +1444,31 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         themeRaw === "colorblind_safe"
           ? themeRaw
           : undefined;
+      const soundModeRaw = strFlag(flags, "gfn-sound-mode", "sound-mode");
+      const gfnSoundMode = soundModeRaw === "builtin" ? "builtin" : soundModeRaw === "optional" ? "optional" : undefined;
+      const gfnSafe = boolFlag(flags, "gfn");
       const out = healAndRestyleFilter(filterText, {
         theme,
         build,
         healDeprecated: flags.has("heal-deprecated") ? boolFlag(flags, "heal-deprecated") : undefined,
         injectBuildBases: flags.has("inject-build-bases") ? boolFlag(flags, "inject-build-bases") : undefined,
         extraHideBelowEx: numFlag(flags, "hide-below-ex", "extra-hide-below-ex"),
+        gfnSafe: gfnSafe || undefined,
+        compact: boolFlag(flags, "compact") || undefined,
+        gfnSoundMode,
       });
+      if (boolFlag(flags, "copy")) {
+        const clipCmd = process.platform === "win32" ? "clip" : process.platform === "darwin" ? "pbcopy" : "xclip";
+        const clipArgs = process.platform === "linux" ? ["-selection", "clipboard"] : [];
+        const cp = spawnSync(clipCmd, clipArgs, { input: out.filterText, encoding: "utf8" });
+        if (cp.status === 0) console.error("Copied filter text to clipboard.");
+        else console.error(`Could not copy to clipboard (${clipCmd} exited ${cp.status ?? "err"}).`);
+      }
+      if (out.gfn && !asJson) {
+        console.error(`[GFN] ready=${out.gfn.ready} (sound rewrites: ${out.gfn.soundRewrites}) — upload: ${out.gfn.uploadUrl}`);
+        console.error(`[GFN] ${out.gfn.instructions}`);
+        for (const w of out.gfn.warnings) console.error(`[GFN] ! ${w}`);
+      }
       if (asJson) {
         printOutput(out, true);
       } else {
@@ -1471,17 +1510,37 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "overlay") {
+    const modeRaw = strFlag(flags, "mode");
+    const mode: "local" | "gfn" = modeRaw === "gfn" ? "gfn" : "local";
+    if (modeRaw && modeRaw !== "local" && modeRaw !== "gfn") {
+      throw new Error(`Invalid --mode "${modeRaw}". Expected "local" or "gfn".`);
+    }
     const running = await startOverlayServer({
       port: numFlag(flags, "port") ?? 4320,
       host: strFlag(flags, "host") ?? "127.0.0.1",
       clientLogPath: strFlag(flags, "client-log"),
       buildPath: strFlag(flags, "build"),
       league: defaultLeague,
+      mode,
+      authToken: strFlag(flags, "token"),
     });
     if (asJson) {
-      printOutput({ ok: true, url: running.url, host: running.host, port: running.port }, true);
+      printOutput(
+        {
+          ok: true,
+          mode: running.mode,
+          url: running.url,
+          ...(running.accessUrl ? { accessUrl: running.accessUrl } : {}),
+          host: running.host,
+          port: running.port,
+        },
+        true,
+      );
     } else {
-      console.error(`exile-mcp overlay companion listening on ${running.url}`);
+      console.error(`exile-mcp overlay companion (${running.mode}) listening on ${running.accessUrl ?? running.url}`);
+      if (running.mode === "gfn") {
+        console.error("GFN mode: expose via a tunnel (e.g. cloudflared tunnel --url " + running.url + ") and open the tokenized URL in Steam Overlay (Shift+Tab).");
+      }
       console.error("Press Ctrl+C to stop.");
     }
     await new Promise<void>((resolveStop) => {

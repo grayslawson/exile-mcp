@@ -7,7 +7,10 @@ import {
   type AuditLootFilterResult,
 } from "./audit.js";
 import {
+  buildGfnInfo,
   extractBuildPriorityBases,
+  sanitizeFilterForGfn,
+  type GfnInfo,
   FILTER_THEMES,
   sanitizeBaseTypeName,
   type FilterTheme,
@@ -21,6 +24,9 @@ export interface HealAndRestyleOptions {
   injectBuildBases?: boolean;
   extraHideBelowEx?: number;
   livePricesEx?: Record<string, number>;
+  gfnSafe?: boolean;
+  compact?: boolean;
+  gfnSoundMode?: "optional" | "builtin";
 }
 
 export interface FilterRestyleChange {
@@ -34,6 +40,7 @@ export interface HealAndRestyleResult {
   changes: FilterRestyleChange[];
   auditBefore: AuditLootFilterResult;
   auditAfter: AuditLootFilterResult;
+  gfn?: GfnInfo;
 }
 
 const RENAMED_MAP = new Map<string, { from: string; to: string }>(
@@ -453,7 +460,7 @@ export function healAndRestyleFilter(
   opts: HealAndRestyleOptions = {},
 ): HealAndRestyleResult {
   const auditBefore = auditLootFilter({ filter_text: filterText });
-  const healDeprecated = opts.healDeprecated ?? true;
+  const healDeprecated = opts.gfnSafe ? true : (opts.healDeprecated ?? true);
   const injectBuildBases = opts.injectBuildBases ?? Boolean(opts.build);
   const theme = opts.theme;
   const palette = FILTER_THEMES[theme ?? "obsidian_gold"];
@@ -576,7 +583,12 @@ export function healAndRestyleFilter(
   if (prependedBlocks.length > 0) parts.push(prependedBlocks.join("\n\n"));
   if (blocksText) parts.push(blocksText);
 
-  const outText = `${parts.join("\n\n")}\n`;
+  let outText = `${parts.join("\n\n")}\n`;
+  let gfnSanitized: ReturnType<typeof sanitizeFilterForGfn> | undefined;
+  if (opts.gfnSafe || opts.compact) {
+    gfnSanitized = sanitizeFilterForGfn(outText, { soundMode: opts.gfnSoundMode, compact: opts.compact });
+    outText = gfnSanitized.filterText;
+  }
   const auditAfter = auditLootFilter({ filter_text: outText });
 
   return {
@@ -584,5 +596,8 @@ export function healAndRestyleFilter(
     changes,
     auditBefore,
     auditAfter,
+    ...(opts.gfnSafe && gfnSanitized
+      ? { gfn: buildGfnInfo(gfnSanitized, auditAfter.deprecated_basetypes.length) }
+      : {}),
   };
 }

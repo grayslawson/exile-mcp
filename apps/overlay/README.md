@@ -47,6 +47,27 @@ node -e "import('./dist/overlay/server.js').then(m => m.startOverlayServer({ por
   python apps/overlay/launch-overlay.py
   ```
 
+## GeForce NOW (Steam Overlay Browser) Setup
+
+GeForce NOW runs PoE 2 in a cloud VM, so a local clipboard watcher and `Client.txt` tailer cannot see the game. The HUD instead runs as a web page you open in the Steam Overlay browser (`Shift+Tab`) and you paste items into it. Still passive: no memory reads, injection, or input automation.
+
+1. Start the server in GFN mode (generates a random 32-byte token and prints a tokenized URL locally; never share it):
+
+   ```powershell
+   exile-mcp overlay --mode gfn
+   ```
+
+2. Expose it with a tunnel (keeps the server bound to `127.0.0.1`), e.g.:
+
+   ```powershell
+   cloudflared tunnel --url http://127.0.0.1:4320
+   ```
+
+   Tailscale Funnel or a homelab reverse proxy work too. Binding a non-loopback host (`0.0.0.0`) is only allowed in `gfn` mode with a token; every request (`/`, `/api/*`, `/events`) needs `?token=<tok>` or `Authorization: Bearer <tok>`, otherwise it gets `401`.
+
+3. Open `<tunnel-url>/?token=<token>` once in the Steam Overlay browser and pin it. The page passes the token on its API and event calls.
+4. In game: `Ctrl+C` on an item, `Shift+Tab`, `Ctrl+V` in the page. It inspects automatically, with no button click.
+
 ## Hotkeys & Controls
 
 | Shortcut | Action |

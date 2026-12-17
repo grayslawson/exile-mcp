@@ -35,6 +35,7 @@ export const CORE_TOOL_NAMES = [
   "poe2_price_item",
   "poe2_trade_search",
   "poe2_module",
+  "poe2_craft_coach",
 ] as const;
 
 const CORE_TOOL_NAME_SET = new Set<string>(CORE_TOOL_NAMES);
@@ -53,6 +54,7 @@ const TOOL_MODULE_MAP: Readonly<Record<string, ExileMcpModule>> = {
   poe2_craft_plan: "crafting",
   poe2_craft_next: "crafting",
   poe2_craft_validate: "crafting",
+  poe2_craft_coach: "crafting",
 
   // pob
   poe2_pob_audit: "pob",
@@ -168,14 +170,14 @@ export function classifyToolModule(toolName: string): ExileMcpModule {
 export const POE2_MODULE_TOOL_DEF: McpToolDefinition = {
   name: "poe2_module",
   description:
-    "Discover and invoke any exile-mcp PoE2 tool on demand without loading all 62 schemas upfront. Use action='list' for compact module summaries, action='describe' for full parameter schemas of a module or tool, and action='call' to forward args to any tool by name.",
+    "Discover and invoke any exile-mcp PoE2 tool on demand without loading all 63 schemas upfront. Use action='list' for compact module summaries, action='search' with a query to find tools by keyword, action='describe' for full parameter schemas of a module or tool, and action='call' to forward args to any tool by name.",
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   inputSchema: {
     type: "object",
     properties: {
       action: {
         type: "string",
-        enum: ["list", "describe", "call"],
+        enum: ["list", "search", "describe", "call"],
         description:
           "Module operation: 'list' returns modules with tool counts and 1-line summaries; 'describe' returns full schemas for a module or single tool; 'call' invokes a named tool with args.",
       },
@@ -185,6 +187,8 @@ export const POE2_MODULE_TOOL_DEF: McpToolDefinition = {
         description:
           "Optional module name to filter 'list' or inspect with 'describe' (knowledge, crafting, pob, trade, economy, filter, meta, memory).",
       },
+      query: { type: "string", description: "Keywords for action='search' (matched against tool name, module, and description)." },
+      limit: { type: "number", description: "Max results for action='search' (default 10)." },
       tool: {
         type: "string",
         description: "Tool name for action='describe' (single tool schema) or action='call' (target tool to invoke).",
@@ -359,4 +363,29 @@ export function buildModuleDescribePayload(
   }
 
   throw new Error('For action="describe", provide either "tool" or "module".');
+}
+
+export function buildModuleSearchPayload(allTools: readonly McpToolDefinition[], query: string, limit = 10) {
+  const tokens = String(query ?? "")
+    .toLowerCase()
+    .split(/[^a-z0-9_]+/)
+    .filter(Boolean);
+  const max = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 10;
+  const scored = allTools.map((t) => {
+    const name = t.name.toLowerCase();
+    const mod = classifyToolModule(t.name);
+    const desc = t.description.toLowerCase();
+    let score = 0;
+    for (const tok of tokens) {
+      if (name.includes(tok)) score += 4;
+      if (mod.includes(tok)) score += 2;
+      if (desc.includes(tok)) score += 1;
+    }
+    return { name: t.name, module: mod, score, summary: summarizeDescription(t.description) };
+  });
+  const matches = scored
+    .filter((m) => m.score > 0)
+    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
+    .slice(0, max);
+  return { action: "search", query, total_tools: allTools.length, matches };
 }

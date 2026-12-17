@@ -420,6 +420,24 @@
       font-size: 11.5px;
     }
 
+    .gfn-pill {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #76e04a;
+      background: rgba(118, 224, 74, 0.12);
+      border: 1px solid rgba(118, 224, 74, 0.35);
+      border-radius: 999px;
+      padding: 1px 8px;
+      white-space: nowrap;
+    }
+
+    .gfn-hint {
+      font-size: 10.5px;
+      color: var(--muted);
+      text-align: center;
+    }
+
     .footer-hint {
       font-size: 10.5px;
       color: var(--muted);
@@ -436,6 +454,7 @@
         <span id="connDot" class="dot" title="SSE connection"></span>
         <span id="zoneLabel" class="zone-pill">Waiting for Client.txt…</span>
         <span id="areaLevelBadge" class="sub-pill" style="display:none;">Lv --</span>
+        <span id="gfnBadge" class="gfn-pill" style="display:none;">GFN · Steam Overlay</span>
       </div>
       <div class="top-actions">
         <button id="togglePasteBtn" class="icon-btn" type="button" title="Toggle manual paste &amp; settings">Paste</button>
@@ -450,6 +469,8 @@
 
     <div class="body">
       <div id="errorBox" class="error-banner" style="display:none;"></div>
+
+      <div id="gfnHint" class="gfn-hint" style="display:none;">Copy / Paste: Ctrl+C in game -&gt; Shift+Tab -&gt; Ctrl+V here</div>
 
       <div id="verdictCard" class="card">
         <div class="empty-state">
@@ -516,6 +537,38 @@
       const liveCompsCheck = document.getElementById("liveCompsCheck");
       const inspectBtn = document.getElementById("inspectBtn");
       const logStatusText = document.getElementById("logStatusText");
+      const gfnBadge = document.getElementById("gfnBadge");
+      const gfnHint = document.getElementById("gfnHint");
+
+      const authToken = new URLSearchParams(location.search).get("token");
+      let gfnMode = false;
+
+      function apiFetch(url, init) {
+        const opts = { ...(init || {}) };
+        if (authToken) {
+          opts.headers = { ...(opts.headers || {}), Authorization: `Bearer ${authToken}` };
+        }
+        return fetch(url, opts);
+      }
+
+      function applyGfnMode() {
+        if (gfnMode) return;
+        gfnMode = true;
+        gfnBadge.style.display = "inline-block";
+        gfnHint.style.display = "block";
+        controlsCard.style.display = "flex";
+        zoneLabel.textContent = "GeForce NOW";
+        rawInput.focus();
+      }
+
+      let pasteTimer = null;
+      function scheduleAutoInspect(text) {
+        if (pasteTimer) clearTimeout(pasteTimer);
+        pasteTimer = setTimeout(() => {
+          pasteTimer = null;
+          inspectRawText(text);
+        }, 50);
+      }
 
       try {
         const savedTargets = localStorage.getItem("exileMcpOverlayTargets");
@@ -546,7 +599,7 @@
 
       function renderTracker(tracker, clientLogPath) {
         if (!tracker) return;
-        zoneLabel.textContent = tracker.currentZone || (clientLogPath ? "In PoE 2 (awaiting zone)" : "Client.txt not found");
+        zoneLabel.textContent = tracker.currentZone || (clientLogPath ? "In PoE 2 (awaiting zone)" : (gfnMode ? "GeForce NOW" : "Client.txt not found"));
         if (typeof tracker.areaLevel === "number") {
           areaLevelBadge.textContent = `Area ${tracker.areaLevel}`;
           areaLevelBadge.style.display = "inline-block";
@@ -568,7 +621,7 @@
         }
 
         if (logStatusText) {
-          logStatusText.textContent = clientLogPath ? "Client.txt active" : "No Client.txt";
+          logStatusText.textContent = clientLogPath ? "Client.txt active" : (gfnMode ? "" : "No Client.txt");
         }
       }
 
@@ -682,7 +735,7 @@
           .filter(Boolean);
 
         try {
-          const res = await fetch("/api/inspect", {
+          const res = await apiFetch("/api/inspect", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -705,8 +758,13 @@
 
       async function refreshStatus() {
         try {
-          const res = await fetch("/api/status");
+          const res = await apiFetch("/api/status");
           const st = await res.json();
+          if (res.status === 401) {
+            showError("Unauthorized: open this page with ?token=<token>");
+            return;
+          }
+          if (st.mode === "gfn") applyGfnMode();
           renderTracker(st.tracker, st.clientLog?.path);
           const builds = st.build?.availableLocalBuilds || [];
           const currentPath = st.build?.path || "";
@@ -726,7 +784,7 @@
 
       buildSelect.addEventListener("change", async () => {
         try {
-          await fetch("/api/build", {
+          await apiFetch("/api/build", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ buildPath: buildSelect.value }),
@@ -754,11 +812,25 @@
 
       document.addEventListener("paste", (ev) => {
         const text = ev.clipboardData?.getData("text/plain");
-        if (!text || !/Rarity:/i.test(text)) return;
+        if (!text || !(/^\s*Item Class:/i.test(text) || /Rarity:/i.test(text))) return;
         if (document.activeElement !== targetsInput) {
+          ev.preventDefault();
           rawInput.value = text;
-          inspectRawText(text);
+          scheduleAutoInspect(text);
         }
+      });
+
+      function focusRawInGfn() {
+        if (gfnMode && document.activeElement !== targetsInput && document.activeElement !== rawInput) {
+          rawInput.focus();
+        }
+      }
+      document.addEventListener("click", (ev) => {
+        if (ev.target && /^(INPUT|SELECT|BUTTON|A|TEXTAREA)$/.test(ev.target.tagName)) return;
+        focusRawInGfn();
+      });
+      document.addEventListener("keydown", (ev) => {
+        if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "v") focusRawInGfn();
       });
 
       document.addEventListener("keydown", (ev) => {
@@ -769,7 +841,7 @@
       });
 
       function connectSse() {
-        const es = new EventSource("/events");
+        const es = new EventSource(authToken ? `/events?token=${encodeURIComponent(authToken)}` : "/events");
         es.addEventListener("open", () => {
           connDot.className = "dot live";
         });

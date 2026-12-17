@@ -580,6 +580,9 @@ export interface GenerateLootFilterOptions {
   showExceptional?: boolean;
   minWaystoneTier?: number;
   includeInflationGuard?: boolean;
+  gfnSafe?: boolean;
+  compact?: boolean;
+  gfnSoundMode?: "optional" | "builtin";
 }
 
 export interface GenerateLootFilterStats {
@@ -590,11 +593,124 @@ export interface GenerateLootFilterStats {
   lines: number;
 }
 
+
+export const GFN_UPLOAD_URL = "https://www.pathofexile.com/account/view-profile";
+export const GFN_INSTRUCTIONS =
+  "Log into pathofexile.com -> My Account -> Item Filters -> Create New Item Filter -> Platform: PoE 2 -> paste the filter text -> Save -> in game open Options -> Game -> Item Filter and select it.";
+
+export interface GfnSanitizeOptions {
+  soundMode?: "optional" | "builtin";
+  compact?: boolean;
+}
+
+export interface GfnSanitizeResult {
+  filterText: string;
+  rewrites: number;
+  warnings: string[];
+}
+
+export interface GfnInfo {
+  ready: boolean;
+  uploadUrl: string;
+  instructions: string;
+  soundRewrites: number;
+  warnings: string[];
+}
+
+const GFN_SOUND_KEYWORDS: Array<[RegExp, number]> = [
+  [/mirror|divine|chase|ultimate|pinnacle/i, 6],
+  [/exalt|chaos|high|unique/i, 2],
+  [/omen|waystone|map/i, 4],
+  [/gem|currency/i, 5],
+  [/mid|alert/i, 3],
+  [/low|minor/i, 1],
+];
+
+function gfnBuiltinSoundId(file: string): number {
+  for (const [re, id] of GFN_SOUND_KEYWORDS) if (re.test(file)) return id;
+  const m = /([1-6])(?=\D*$)/.exec(file);
+  return m ? Number(m[1]) : 2;
+}
+
+export function sanitizeFilterForGfn(
+  filterText: string,
+  opts: GfnSanitizeOptions = {},
+): GfnSanitizeResult {
+  const soundMode = opts.soundMode ?? "optional";
+  const compact = opts.compact ?? false;
+  const warnings: string[] = [];
+  let rewrites = 0;
+  const lineRe = /^(\s*)CustomAlertSound(\s+Positional)?\s+("[^"]*"|\S+)(?:\s+(\d+))?\s*(#.*)?$/;
+  const out: string[] = [];
+  for (const raw of filterText.replace(/\r\n/g, "\n").split("\n")) {
+    if (!/^\s*CustomAlertSound(?!Optional)\b/.test(raw)) {
+      out.push(raw);
+      continue;
+    }
+    const m = lineRe.exec(raw);
+    if (!m) {
+      warnings.push(`Could not convert CustomAlertSound line, commented out: ${raw.trim()}`);
+      out.push(`${/^\s*/.exec(raw)![0]}# [gfn unconverted] ${raw.trim()}`);
+      continue;
+    }
+    const [, indent, pos, file, vol] = m;
+    rewrites++;
+    if (soundMode === "optional") {
+      out.push(`${indent}CustomAlertSoundOptional${pos ?? ""} ${file}${vol ? ` ${vol}` : ""}`);
+    } else {
+      const id = gfnBuiltinSoundId(file);
+      const cmd = pos ? "PlayAlertSoundPositional" : "PlayAlertSound";
+      out.push(`${indent}${cmd} ${id} ${vol ?? "200"}${compact ? "" : " # [gfn builtin sound]"}`);
+    }
+  }
+  let lines = out;
+  if (compact) {
+    const header = lines.find((l) => l.trim().startsWith("#"));
+    const kept: string[] = [];
+    let blank = false;
+    for (const l of lines) {
+      const tr = l.trim();
+      if (tr.startsWith("#")) continue;
+      if (tr === "") {
+        blank = true;
+        continue;
+      }
+      if (blank && kept.length > 0) kept.push("");
+      blank = false;
+      kept.push(l.replace(/\s+$/, ""));
+    }
+    lines = header ? [header.trim(), "", ...kept] : kept;
+  }
+  const text = `${lines.join("\n").replace(/\n+$/, "")}\n`;
+  const count = text.split("\n").length;
+  if (count > 10000) warnings.push(`Filter has ${count} lines; very large filters may be rejected by pathofexile.com.`);
+  if (/^\s*CustomAlertSound\s/m.test(text)) {
+    warnings.push("Filter still contains non-optional CustomAlertSound lines (GeForce NOW cannot load custom sounds).");
+  }
+  return { filterText: text, rewrites, warnings };
+}
+
+export function buildGfnInfo(
+  sanitized: GfnSanitizeResult,
+  deprecatedCount: number,
+): GfnInfo {
+  const warnings = [...sanitized.warnings];
+  if (deprecatedCount > 0) warnings.push(`${deprecatedCount} deprecated BaseType(s) remain.`);
+  const ready = !/^\s*CustomAlertSound\s/m.test(sanitized.filterText) && deprecatedCount === 0;
+  return {
+    ready,
+    uploadUrl: GFN_UPLOAD_URL,
+    instructions: GFN_INSTRUCTIONS,
+    soundRewrites: sanitized.rewrites,
+    warnings,
+  };
+}
 export interface GenerateLootFilterResult {
   filterText: string;
   stats: GenerateLootFilterStats;
   auditResult: AuditLootFilterResult;
   warnings: string[];
+  gfn?: GfnInfo;
 }
 
 export interface BuildPriorityBase {
@@ -1354,7 +1470,12 @@ export function generateLootFilter(
     `# =============================================================================`,
   ].join("\n");
 
-  const filterText = `${header}\n\n${blocks.join("\n\n")}\n`;
+  let filterText = `${header}\n\n${blocks.join("\n\n")}\n`;
+  let gfnSanitized: GfnSanitizeResult | undefined;
+  if (opts.gfnSafe || opts.compact) {
+    gfnSanitized = sanitizeFilterForGfn(filterText, { soundMode: opts.gfnSoundMode, compact: opts.compact });
+    filterText = gfnSanitized.filterText;
+  }
   const lines = filterText.split("\n").length;
   const auditResult = auditLootFilter({
     filter_text: filterText,
@@ -1391,5 +1512,8 @@ export function generateLootFilter(
     },
     auditResult,
     warnings,
+    ...(opts.gfnSafe && gfnSanitized
+      ? { gfn: buildGfnInfo(gfnSanitized, auditResult.deprecated_basetypes.length) }
+      : {}),
   };
 }

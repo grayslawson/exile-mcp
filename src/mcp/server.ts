@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { runCraftCoach } from "../crafting/coach.js";
 import { adviseMidCraft } from "../crafting/midcraft.js";
 import { guardMidCraft, guardPlan, runCraftValidate } from "../crafting/guard.js";
 import { computeCraftPlan } from "../crafting/mdp.js";
@@ -130,6 +131,7 @@ import {
 import {
   buildModuleDescribePayload,
   buildModuleListPayload,
+  buildModuleSearchPayload,
   getExposedToolsForProfile,
   resolveMcpProfile,
   type McpProfile,
@@ -370,6 +372,22 @@ export const EXILE_MCP_TOOLS = [
         divine_in_exalted: { type: "number", description: "Ex per div conversion rate when buy_div is provided (default 200)" },
         ssf: { type: "boolean", description: "When true, restricts advice to Solo Self-Found friendly steps without trade buy-vs-craft comparisons" },
         prices: { type: "object", description: "Optional currency, omen, bone, essence, and catalyst price overrides in ex" },
+      },
+      required: ["item_text", "targets"],
+    },
+  },
+  {
+    name: "poe2_craft_coach",
+    description:
+      "Call this first for end-to-end validated mid-craft coaching on a pasted Ctrl+C item. Parses the tooltip, resolves the mod pool, picks the next step, compares Greater vs Perfect Exalted Orb odds (with hit-chance ranges), and runs every recommended step through the rules engine: blocked steps are never recommended and are listed separately with reasons. Read-only offline; community-estimated mod weights; prices in ex (optional div via ex_per_div). Reminder: Sinistral = prefix, Dextral = suffix. Prefer poe2_craft_next for raw advice, or poe2_craft_validate to test a fixed step sequence.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: {
+      type: "object",
+      properties: {
+        item_text: { type: "string", description: "Raw in-game Ctrl+C or Ctrl+Alt+C item tooltip text (or local file path)" },
+        targets: { type: "array", items: { type: "string" }, description: "Target mod phrases desired on the item" },
+        prices: { type: "object", description: "Optional currency, omen, and essence price overrides in ex" },
+        ex_per_div: { type: "number", description: "Optional ex per div rate to also show costs in div" },
       },
       required: ["item_text", "targets"],
     },
@@ -1938,6 +1956,9 @@ export const EXILE_MCP_TOOLS = [
         show_exceptional: { type: "boolean", description: "Highlight Exceptional 3+ socket or >20% quality bases (default: true)" },
         min_waystone_tier: { type: "integer", description: "Minimum Waystone tier to display (defaults by strictness)" },
         include_inflation_guard: { type: "boolean", description: "Guard valuable 1.0.0c bases, Sanguar forgemarks, and Omens from hiding (default: true)" },
+        gfn_safe: { type: "boolean", description: "Make output safe for GeForce NOW / pathofexile.com online sync (rewrites CustomAlertSound and returns upload instructions)" },
+        compact: { type: "boolean", description: "Strip full-line comments and collapse blank lines for compact online filter pasting" },
+        gfn_sound_mode: { type: "string", enum: ["optional", "builtin"], description: "When gfn_safe=true, convert CustomAlertSound to CustomAlertSoundOptional ('optional') or built-in PlayAlertSound ('builtin')" },
       },
     },
   },
@@ -1963,6 +1984,9 @@ export const EXILE_MCP_TOOLS = [
         heal_deprecated: { type: "boolean", description: "Rename 1.0.0c renamed BaseTypes and strip removed BaseTypes / PoE1 traps (default: true)" },
         inject_build_bases: { type: "boolean", description: "Inject a Show block for the PoB build's equipped bases (default: true when build is provided)" },
         extra_hide_below_ex: { type: "number", description: "Optional ex threshold below which low-value clutter bases are hidden when live prices are provided" },
+        gfn_safe: { type: "boolean", description: "Make output safe for GeForce NOW / pathofexile.com online sync (forces heal_deprecated, rewrites CustomAlertSound, returns upload instructions)" },
+        compact: { type: "boolean", description: "Strip full-line comments and collapse blank lines for compact online filter pasting" },
+        gfn_sound_mode: { type: "string", enum: ["optional", "builtin"], description: "When gfn_safe=true, convert CustomAlertSound to CustomAlertSoundOptional ('optional') or built-in PlayAlertSound ('builtin')" },
       },
       required: ["filter_text"],
     },
@@ -2831,6 +2855,23 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                     prices: args.prices && typeof args.prices === "object" ? (args.prices as Record<string, number>) : undefined,
                   }),
                 ),
+                patch,
+              ),
+            };
+          }
+          case "poe2_craft_coach": {
+            const itemText = resolveTextOrFileInput(String(args.item_text ?? ""));
+            const targets = Array.isArray(args.targets) ? args.targets.map(String) : [String(args.targets ?? "")];
+            return {
+              jsonrpc: "2.0",
+              id,
+              result: textResult(
+                runCraftCoach({
+                  itemText,
+                  targets,
+                  prices: args.prices && typeof args.prices === "object" ? (args.prices as Record<string, number>) : undefined,
+                  exPerDiv: typeof args.ex_per_div === "number" ? args.ex_per_div : undefined,
+                }),
                 patch,
               ),
             };
@@ -3848,6 +3889,14 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               minWaystoneTier: typeof args.min_waystone_tier === "number" ? args.min_waystone_tier : undefined,
               includeInflationGuard:
                 typeof args.include_inflation_guard === "boolean" ? args.include_inflation_guard : undefined,
+              gfnSafe: typeof args.gfn_safe === "boolean" ? args.gfn_safe : undefined,
+              compact: typeof args.compact === "boolean" ? args.compact : undefined,
+              gfnSoundMode:
+                args.gfn_sound_mode === "builtin"
+                  ? "builtin"
+                  : args.gfn_sound_mode === "optional"
+                    ? "optional"
+                    : undefined,
             });
             return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
           }
@@ -3870,6 +3919,14 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               injectBuildBases: typeof args.inject_build_bases === "boolean" ? args.inject_build_bases : undefined,
               extraHideBelowEx:
                 typeof args.extra_hide_below_ex === "number" ? args.extra_hide_below_ex : undefined,
+              gfnSafe: typeof args.gfn_safe === "boolean" ? args.gfn_safe : undefined,
+              compact: typeof args.compact === "boolean" ? args.compact : undefined,
+              gfnSoundMode:
+                args.gfn_sound_mode === "builtin"
+                  ? "builtin"
+                  : args.gfn_sound_mode === "optional"
+                    ? "optional"
+                    : undefined,
             });
             return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
           }
@@ -3880,6 +3937,14 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 jsonrpc: "2.0",
                 id,
                 result: textResult(buildModuleListPayload(EXILE_MCP_TOOLS, profile, args.module), patch),
+              };
+            }
+            if (action === "search") {
+              const limit = typeof args.limit === "number" ? args.limit : undefined;
+              return {
+                jsonrpc: "2.0",
+                id,
+                result: textResult(buildModuleSearchPayload(EXILE_MCP_TOOLS, String(args.query ?? ""), limit), patch),
               };
             }
             if (action === "describe") {
@@ -3922,7 +3987,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               }
               return { jsonrpc: "2.0", id, result: dispatched.result };
             }
-            throw new Error(`Unknown action "${action}". Use "list", "describe", or "call".`);
+            throw new Error(`Unknown action "${action}". Use "list", "search", "describe", or "call".`);
           }
           default:
             return { jsonrpc: "2.0", id, error: { code: -32601, message: `Unknown tool: ${name}` } };
