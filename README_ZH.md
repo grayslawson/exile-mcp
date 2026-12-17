@@ -94,13 +94,13 @@ npm run build && npm run build:mcpb
 基准测试（7 个真实 PoE 2 `1.0.0c` 问题，同模型、同存档、开箱即用）：
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/bench-accuracy.svg" alt="准确率：exile-mcp 98.6%" width="100%" />
+  <img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/bench-accuracy.svg" alt="准确率：exile-mcp 100.0%（72/72）" width="100%" />
 </p>
 <p align="center">
   <img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/bench-efficiency.svg" alt="总耗时与工具调用次数" width="100%" />
 </p>
 
-说明：采用我们自己的 72 分自动评分标准（DeepSeek V4.1 Flash 1214 via pi 1.10.0），所有服务器均未启用可选的 PoB2 LuaJIT 引导。详见 [BENCHMARKS.md](./BENCHMARKS.md)。
+说明：采用我们自己的 72 分自动评分标准（DeepSeek V4.1 Flash 1214 via pi 1.10.0），所有服务器均未启用可选的 PoB2 LuaJIT 引导。`exile-mcp` 得分 `72/72`（100.0%），工具调用 `53` 次（第 1 名），总耗时 `181.0s`；`ad93144` 提速来自 `poe2_module` 的 `batch` 并行执行、内联参数提示、多类别 `poe2_prices_live` 以及 5 分钟内存 `poe2scout` 缓存。总耗时包含 `profit-craft`（`66.8s`）和 `market`（`30.0s`），Tool B 因缺少实时价格工具而放弃了这两题。详见 [BENCHMARKS.md](./BENCHMARKS.md)。
 
 ## 常用 CLI 命令速查
 

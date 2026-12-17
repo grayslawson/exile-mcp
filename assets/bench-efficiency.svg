@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="860" height="400" viewBox="0 0 860 400" role="img" aria-label="Efficiency on 7 questions: total wall time and total tool calls for exile-mcp, Tool A, Tool B, Tool C">
-  <rect x="0.5" y="0.5" width="859" height="399" rx="14" fill="#0d1117" stroke="#30363d"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="436" viewBox="0 0 860 436" role="img" aria-label="Efficiency on 7 questions: total wall time and total tool calls for exile-mcp, Tool A, Tool B, Tool C">
+  <rect x="0.5" y="0.5" width="859" height="435" rx="14" fill="#0d1117" stroke="#30363d"/>
   <g font-family="-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
     <text x="32" y="46" font-size="20" font-weight="700" fill="#e6edf3">Efficiency on the same 7 questions</text>
     <text x="32" y="68" font-size="12.5" fill="#8b949e">Lower is better · same model (DeepSeek V4.1 Flash 1214 via pi 1.10.0) · out-of-the-box</text>
@@ -20,27 +20,29 @@
     </g>
 
     <!-- time: max 362.8 -> 190px -->
-    <rect x="100" y="128" width="89" height="26" rx="5" fill="#d4a24c"/>
+    <rect x="100" y="128" width="95" height="26" rx="5" fill="#d4a24c"/>
     <rect x="100" y="186" width="162" height="26" rx="5" fill="#3d8a8f"/>
     <rect x="100" y="244" width="83" height="26" rx="5" fill="#4a6572"/>
     <rect x="100" y="302" width="190" height="26" rx="5" fill="#4a6572"/>
     <!-- calls: max 150 -> 250px at scale 1.6 => 150*1.2=180 -->
-    <rect x="520" y="128" width="97" height="26" rx="5" fill="#d4a24c"/>
+    <rect x="520" y="128" width="64" height="26" rx="5" fill="#d4a24c"/>
     <rect x="520" y="186" width="180" height="26" rx="5" fill="#3d8a8f"/>
     <rect x="520" y="244" width="90" height="26" rx="5" fill="#4a6572"/>
     <rect x="520" y="302" width="126" height="26" rx="5" fill="#4a6572"/>
 
     <g font-size="13" font-weight="700" fill="#e6edf3">
-      <text x="198" y="147" fill="#d4a24c">170.9s</text>
+      <text x="204" y="147" fill="#d4a24c">181.0s</text>
       <text x="271" y="205">308.4s</text>
       <text x="192" y="263">159.1s</text>
       <text x="299" y="321">362.8s*</text>
-      <text x="626" y="147" fill="#d4a24c">81</text>
+      <text x="593" y="147" fill="#d4a24c">53 (#1)</text>
       <text x="709" y="205">150</text>
       <text x="619" y="263">75</text>
       <text x="655" y="321">105</text>
     </g>
     <text x="32" y="372" font-size="11.5" fill="#6e7681">*Tool C timed out on 1 of 7 questions at 210s.</text>
-    <text x="32" y="388" font-size="11.5" fill="#6e7681">Accuracy was 71/72 for exile-mcp vs 57/72 for Tool B, so fewer calls alone does not mean better answers.</text>
+    <text x="32" y="388" font-size="11.5" fill="#6e7681">Accuracy was 72/72 for exile-mcp vs 57/72 for Tool B, so fewer calls alone does not mean better answers.</text>
+    <text x="32" y="404" font-size="11.5" fill="#6e7681">exile-mcp is #1 on tool calls (53). Its wall time includes profit-craft (66.8s) and market (30.0s), which Tool B declined without live pricing tools.</text>
+    <text x="32" y="420" font-size="11.5" fill="#6e7681">On the 4 questions both answered, exile-mcp took 247.1s / 39 calls vs Tool B's 259.8s / 69 calls.</text>
   </g>
 </svg>

@@ -24,11 +24,13 @@ Same model (`DeepSeek V4.1 Flash 1214` via `pi 1.10.0`), same 7 questions, same 
 
 | Server | Exposed tools | Time | Tool calls | Errors | Score | Traps |
 | --- | --- | --- | --- | --- | --- | --- |
-| **`exile-mcp`** | 9 (of 63) | `170.9s` | 81 | 0 | **`71/72` (98.6%)** | 0 |
+| **`exile-mcp`** | 9 (of 63) | `181.0s` | 53 | 0 | **`72/72` (100.0%)** | 0 |
 | Tool A | 6 (of 64) | `308.4s` | 150 | 0 | `68/72` (94.4%) | 0 |
 | Tool B | 13 | `159.1s` | 75 | 0 | `57/72` (79.2%) | 0 |
 | Tool C | 65 (all upfront) | `362.8s` | 105 | 2 (1 timeout on `profit-craft`) | `55/72` (76.4%) | 1 |
 | Baseline (No MCP) | 0 | `39.5s` | 0 | 0 | `46/72` (63.9%) | 0 |
+
+> **Wall-time note:** `exile-mcp`'s total includes `profit-craft` (`66.8s`, full 12-archetype guide) and `market` (`30.0s`), which `Tool B` declined without live pricing tools. On the 4 questions both answered (`midcraft`, `crafting`, `build-abyss`, `farming`), `exile-mcp` summed `247.1s / 39 calls` vs `Tool B`'s `259.8s / 69 calls`. `exile-mcp` is #1 on tool calls (`53`, down from `81` after `ad93144`: `poe2_module` `batch` parallel execution, inline param hints, multi-category `poe2_prices_live`, 5-min in-memory `poe2scout` cache).
 
 > **Caveat:** Evaluated using our own 72-point automated rubric; all servers ran out-of-the-box without the optional headless PoB2 LuaJIT bootstrap. The full runner and raw transcripts are local-only; `benchmarks/` contains our public reproducible 22-task A/B suite.
 

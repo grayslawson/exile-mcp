@@ -71,13 +71,13 @@ General LLMs hallucinate Path of Exile 1 mechanics (Alteration spam, Orb of Scou
 ### Benchmarks (7 real-world PoE 2 `1.0.0c` questions, same model, same fixture)
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/bench-accuracy.svg" alt="Accuracy: exile-mcp 98.6% vs Tool A 94.4%, Tool B 79.2%, Tool C 76.4%, Baseline 63.9%" width="100%" />
+  <img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/bench-accuracy.svg" alt="Accuracy: exile-mcp 100.0% (72/72) vs Tool A 94.4%, Tool B 79.2%, Tool C 76.4%, Baseline 63.9%" width="100%" />
 </p>
 <p align="center">
   <img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/bench-efficiency.svg" alt="Total wall time and tool calls for exile-mcp, Tool A, Tool B, Tool C" width="100%" />
 </p>
 
-Scored with our own 72-point automated rubric (DeepSeek V4.1 Flash 1214 via pi 1.10.0); all servers ran out-of-the-box without the optional headless PoB2 LuaJIT bootstrap. Details and caveats in [BENCHMARKS.md](./BENCHMARKS.md).
+Scored with our own 72-point automated rubric (DeepSeek V4.1 Flash 1214 via pi 1.10.0); all servers ran out-of-the-box without the optional headless PoB2 LuaJIT bootstrap. `exile-mcp` scored `72/72` (100.0%) with `53` tool calls (#1) in `181.0s` total; the `ad93144` speedup comes from `poe2_module` `batch` parallel execution, inline param hints, multi-category `poe2_prices_live`, and a 5-min in-memory `poe2scout` cache. Wall time includes `profit-craft` (`66.8s`) and `market` (`30.0s`), which Tool B declined without live pricing tools. Details and caveats in [BENCHMARKS.md](./BENCHMARKS.md).
 
 ---
 
