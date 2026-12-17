@@ -265,7 +265,7 @@ jobs:
         run: node scripts/sync-version.mjs --set "${{ needs.verify.outputs.version }}"
 
       - name: Install cosign
-        uses: sigstore/cosign-installer@v4
+        uses: sigstore/cosign-installer@v4.1.4
 
       - name: Download & verify mcp-publisher
         run: |
