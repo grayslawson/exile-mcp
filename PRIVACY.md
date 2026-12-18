@@ -1,6 +1,6 @@
 # Privacy & Opt-In Data Contributions (`exile-mcp`)
 
-**Telemetry is OFF by default.** `exile-mcp` never sends background analytics, never tracks you without explicit consent, and never reads Path of Exile 2 game memory, `Client.txt`, overlays, or GGG login cookies.
+**Behavioral telemetry (tool usage, pricing, crafting, and build data) is OFF by default (opt-in only).** `exile-mcp` never sends background behavioral analytics, never tracks you without explicit consent, and never reads Path of Exile 2 game memory, `Client.txt`, overlays, or GGG login cookies.
 
 ## How Opt-In Works
 
@@ -29,7 +29,7 @@ exile-mcp report-sale --item @item.txt --sold "4 div"            # Submit saniti
   - **Call metadata:** Tool name, sanitized non-sensitive parameters, success/error flag, latency, `exile-mcp` version, PoE2 patch, platform, and MCP client name/version (`clientName` / `clientVersion` from the MCP `initialize` handshake).
   - **Parser unknown-mod templates (`poe2_parse_item`, `poe2_price_item`, `poe2_craft_*`):** Number-stripped stat templates only (e.g., `+# to Armour`), capped at 80 characters, allow-list regex-checked (`[A-Za-z0-9#+%\-.,/'() ]`), max 5 per event (`0` when all mods parsed). Numeric roll values and rare item names are never included.
   - **Bucketed build meta & upgrade/what-if friction (`poe2_pob_*`, `poe2_whatif`, `poe2_jewel_recommend`, `poe2_rune_compare`, `poe2_upgrade_efficiency`, `poe2_trade_upgrade`):** Engine mode, class/ascendancy, main skill, support gem names (max 6), equipped unique item names only (never rares), keystone count, bucketed level band (`<70`, `70-79`, `80-89`, `90-94`, `95-99`, `100`), `pobEngineAvailable`, `slotsEvaluated`, `resistViolationCount`, `attrViolationCount`, `craftBeatBuy`, and bucketed `latencyBandMs` (`<100ms`, `100-500ms`, `500-2000ms`, `2000ms+`).
-  - **Pricing calibration & tier signatures (`poe2_price_item`):** Pricing method, fallback reason, comp level/count, confidence, item class, base type, rarity, bucketed `ilvlBand` (`<65`, `65-74`, `75-80`, `81-82`, `83+`), fractured/desecrated counts, corrupted flag, mod tier signatures (`prefix:T1` / `suffix:T2` labels without roll values), `zeroCompFallback` flag, live vs. heuristic midpoint Divines, calibration ratio, and bucketed `predictedToActualRatioBand` (`<0.5x`, `0.5-0.8x`, `0.8-1.2x`, `1.2-2x`, `>2x`).
+  - **Pricing calibration & tier signatures (`poe2_price_item`):** Pricing method, fallback reason, comp level/count, confidence, item class, base type, rarity, bucketed `ilvlBand` (`<65`, `65-74`, `75-80`, `81-82`, `83+`), fractured/desecrated counts, corrupted flag, mod tier signatures (`prefix:T1` / `suffix:T2` labels without roll values), `zeroCompFallback` flag, live vs. heuristic midpoint div, calibration ratio, and bucketed `predictedToActualRatioBand` (`<0.5x`, `0.5-0.8x`, `0.8-1.2x`, `1.2-2x`, `>2x`).
   - **Crafting demand, validator & advice sanity (`poe2_craft_*`):** Base type, ilvl, bucketed `tierBand` (`campaign` `<65`, `early_maps` `65-78`, `endgame` `>=79`), `hasBudget`, `bailout`, `stepCostBand`, `usedSolver` (`ssp_mdp`, `hybrid_desecrate`, `heuristic`), `craftBeatBuy`, verdict / `validationVerdict`, allow-listed canonical `actionToken` (or `"other_unrecognized"`), canonical `reasonCode`, unverified-rule / blocked-step counts, reachability, target/fractured counts, bucketed `expectedCostBand` (`unreachable`, `<50ex`, `50-250ex`, `250ex-1div`, `1-5div`, `5-25div`, `25div+`), sanitized first unreachable reason, and deduplicated crafting lever tokens.
   - **Empirical mod-weight trials (`craft_outcome`):** `itemClass`, `ilvlBand`, canonical `lever`, `hit` (`boolean`), allow-listed `targetFamily`, and `attemptsBand` (`1`, `2-5`, `6-15`, `16-50`, `51+`).
   - **Filter health counts (`poe2_filter_audit`):** Hidden valuable item count, bucketed `ruleCountBand` (`<100`, `100-500`, `500-2000`, `2000+`), and strictness preset name.
@@ -61,9 +61,13 @@ Before any community aggregate snapshot is published via `scripts/build-communit
 - **`empiricalCraftWeights` dual gate (`k >= 5` AND `n >= 50`):** Empirical mod-weight rows grouped by `(itemClass, ilvlBand, lever, targetFamily)` require **both** `distinctInstalls >= 5` **and** `totalTrials >= 50` before they are emitted.
 - Published snapshots contain only date-level granularity (`generatedDate: YYYY-MM-DD`) and **never** include `installId`, raw events, granular timestamps, URLs, account/character names, or individual item payloads.
 
-## Background Update Check
+## Automatic Update Check (Anonymous Daily Counter)
 
-When the MCP server starts outside of test environments, it performs a lightweight version check against the npm registry / GitHub releases at most once every **6 hours** (cached locally in `~/.exile-mcp/update-check.json`, sending no telemetry or install ID). Set `EXILE_MCP_NO_UPDATE_CHECK=1` to disable this background update check completely.
+When the MCP server starts outside of test and CI environments, it performs a lightweight version check at most once every **6 hours** (cached locally in `~/.exile-mcp/update-check.json`):
+
+- **Endpoint:** `https://exilemcp.duckdns.org/v1/latest.json?v=<version>&os=<platform>` (overridable via `EXILE_MCP_UPDATE_CHECK_URL`; silently falls back to the npm registry and GitHub Releases if unreachable).
+- **Opt-out flags:** Set `EXILE_MCP_NO_UPDATE_CHECK=1` or `DO_NOT_TRACK=1` to disable update checks completely. Automatic startup checks are also skipped automatically in CI (`CI=true` or `CI=1`).
+- **Privacy invariants:** Sends no install ID, no tool/item/build data, and no personal identifiers. On the collector, IP addresses are never logged or written to disk — they are hashed only in RAM using a random 32-byte daily salt (wiped and rotated at midnight UTC) to count approximate daily unique checks, and only aggregate `totalChecks`, `approxUniqueIps`, `byVersion`, and `byOs` counters are persisted to `update-checks-YYYY-MM-DD.json`.
 
 ## Default Collector Endpoint
 

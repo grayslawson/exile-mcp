@@ -1503,4 +1503,215 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
       await new Promise<void>((resolve) => srvOn.close(() => resolve()));
     }
   });
+
+  it("createUpdateCheckTracker counts approx unique IPs with daily RAM-only salt, rotates at UTC midnight, caps memory, and persists zero PII", async () => {
+    const dataDir = mkTmp("exile-uc-tracker-");
+    const mod = (await import("../../deploy/telemetry/ingest-server.mjs")) as {
+      UPDATE_CHECKS_FILE_RE: RegExp;
+      createUpdateCheckTracker: (opts: {
+        dataDir: string;
+        maxUnique?: number;
+        nowFn?: () => number;
+        flushDelayMs?: number;
+      }) => {
+        record: (input: { ip?: string; version?: string | null; os?: string | null }) => {
+          date: string;
+          totalChecks: number;
+          approxUniqueIps: number;
+          byVersion: Record<string, number>;
+          byOs: Record<string, number>;
+          updatedAt: string;
+        };
+        flush: () => unknown;
+        getToday: () => {
+          date: string;
+          totalChecks: number;
+          approxUniqueIps: number;
+          byVersion: Record<string, number>;
+          byOs: Record<string, number>;
+          updatedAt: string;
+        };
+        close: () => void;
+      };
+    };
+
+    expect(mod.UPDATE_CHECKS_FILE_RE.test("update-checks-2026-12-17.json")).toBe(true);
+    expect(mod.UPDATE_CHECKS_FILE_RE.test("events-2026-12-17.jsonl")).toBe(false);
+
+    let nowMs = Date.parse("2026-12-17T23:59:00.000Z");
+    const tracker = mod.createUpdateCheckTracker({
+      dataDir,
+      maxUnique: 2,
+      nowFn: () => nowMs,
+      flushDelayMs: 10_000,
+    });
+
+    // Repeat same IP 3x -> 1 approxUniqueIp, invalid version/os sanitized
+    tracker.record({ ip: "198.51.100.10", version: "0.2.0-alpha.3", os: "win32" });
+    tracker.record({ ip: "198.51.100.10", version: "0.2.0-alpha.3", os: "win32" });
+    tracker.record({ ip: "198.51.100.10", version: "0.2.0-alpha.3", os: "win32" });
+    tracker.record({ ip: "198.51.100.11", version: "../bad-ver", os: "freebsd" });
+    // 3rd distinct IP hits maxUnique = 2 cap -> totalChecks increments, approxUniqueIps stays 2
+    const snapDay1 = tracker.record({ ip: "198.51.100.12", version: "0.2.0", os: "linux" });
+
+    expect(snapDay1.date).toBe("2026-12-17");
+    expect(snapDay1.totalChecks).toBe(5);
+    expect(snapDay1.approxUniqueIps).toBe(2);
+    expect(snapDay1.byVersion).toEqual({ "0.2.0-alpha.3": 1, unknown: 1 });
+    expect(snapDay1.byOs).toEqual({ win32: 1, other: 1 });
+
+    // Advance past UTC midnight -> auto-flushes day 1 and rotates salt/counters for day 2
+    nowMs = Date.parse("2026-12-18T00:01:00.000Z");
+    const snapDay2 = tracker.record({ ip: "198.51.100.10", version: "0.2.0-alpha.4", os: "darwin" });
+    expect(snapDay2.date).toBe("2026-12-18");
+    expect(snapDay2.totalChecks).toBe(1);
+    expect(snapDay2.approxUniqueIps).toBe(1);
+    expect(snapDay2.byVersion).toEqual({ "0.2.0-alpha.4": 1 });
+    expect(snapDay2.byOs).toEqual({ darwin: 1 });
+    tracker.close();
+
+    // Verify persisted JSON contains ONLY expected aggregate keys and zero IP/hash strings
+    const day1Raw = fs.readFileSync(path.join(dataDir, "update-checks-2026-12-17.json"), "utf8");
+    expect(day1Raw).not.toContain("198.51.100");
+    expect(day1Raw).not.toMatch(/[a-f0-9]{64}/i);
+    const day1Json = JSON.parse(day1Raw) as Record<string, unknown>;
+    expect(Object.keys(day1Json).sort()).toEqual([
+      "approxUniqueIps",
+      "byOs",
+      "byVersion",
+      "date",
+      "totalChecks",
+      "updatedAt",
+    ]);
+
+    // Mid-day restart preserves priorUnique lower bound without double-counting
+    const restarted = mod.createUpdateCheckTracker({ dataDir, maxUnique: 100, nowFn: () => nowMs, flushDelayMs: 0 });
+    const afterRestart1 = restarted.record({ ip: "198.51.100.10", version: "0.2.0-alpha.4", os: "darwin" });
+    expect(afterRestart1.totalChecks).toBe(2);
+    expect(afterRestart1.approxUniqueIps).toBe(1);
+    const afterRestart2 = restarted.record({ ip: "198.51.100.99", version: "0.2.0-alpha.4", os: "linux" });
+    expect(afterRestart2.totalChecks).toBe(3);
+    expect(afterRestart2.approxUniqueIps).toBe(2);
+    restarted.close();
+
+    // Cap distinct version keys at 50, overflowing 51st into "other"
+    const verDir = mkTmp("exile-uc-vercap-");
+    const verTracker = mod.createUpdateCheckTracker({ dataDir: verDir, maxUnique: 200, nowFn: () => nowMs, flushDelayMs: 0 });
+    for (let i = 0; i < 55; i++) {
+      verTracker.record({ ip: `203.0.113.${i + 1}`, version: `0.1.${i}`, os: "linux" });
+    }
+    const verSnap = verTracker.getToday();
+    expect(Object.keys(verSnap.byVersion)).toHaveLength(51); // 50 versions + "other"
+    expect(verSnap.byVersion.other).toBe(5);
+    verTracker.close();
+  });
+
+  it("GET /v1/latest.json caches npm, serves stale on transient failure, returns 503 when uncached, and skips HEAD/?nocount=1", async () => {
+    const dataDir = mkTmp("exile-latest-ep-");
+    const mod = (await import("../../deploy/telemetry/ingest-server.mjs")) as {
+      createTelemetryIngestServer: (opts: {
+        dataDir: string;
+        trustProxy?: boolean;
+        fetchImpl?: typeof fetch;
+        npmLatestUrl?: string;
+        latestCacheMs?: number;
+        nowFn?: () => number;
+        updateCheckFlushDelayMs?: number;
+      }) => import("node:http").Server;
+    };
+
+    // A. Uncached + upstream fails -> 503
+    const failSrv = mod.createTelemetryIngestServer({
+      dataDir: mkTmp("exile-latest-fail-"),
+      fetchImpl: (async () => new Response("down", { status: 502 })) as unknown as typeof fetch,
+      latestCacheMs: 60_000,
+    });
+    await new Promise<void>((resolve) => failSrv.listen(0, "127.0.0.1", resolve));
+    const failPort = (failSrv.address() as AddressInfo).port;
+    try {
+      const res503 = await fetch(`http://127.0.0.1:${failPort}/v1/latest.json`);
+      expect(res503.status).toBe(503);
+      expect(await res503.json()).toEqual({ error: "Upstream registry unavailable" });
+    } finally {
+      await new Promise<void>((resolve) => failSrv.close(() => resolve()));
+    }
+
+    // B. Caching, stale fallback, HEAD and ?nocount=1 skipping, GET counting + flush on close
+    let nowMs = Date.parse("2026-12-17T12:00:00.000Z");
+    let upstreamMode: "ok" | "fail" = "ok";
+    let fetchCalls = 0;
+    const mockFetch = (async () => {
+      fetchCalls++;
+      if (upstreamMode === "fail") {
+        return new Response("upstream error", { status: 503 });
+      }
+      return new Response(JSON.stringify({ name: "exile-mcp", version: "0.2.0-alpha.4" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as unknown as typeof fetch;
+
+    const srv = mod.createTelemetryIngestServer({
+      dataDir,
+      trustProxy: true,
+      fetchImpl: mockFetch,
+      latestCacheMs: 1_000,
+      nowFn: () => nowMs,
+      updateCheckFlushDelayMs: 60_000,
+    });
+    await new Promise<void>((resolve) => srv.listen(0, "127.0.0.1", resolve));
+    const port = (srv.address() as AddressInfo).port;
+    const base = `http://127.0.0.1:${port}`;
+
+    try {
+      // HEAD does not count and returns 200
+      const headRes = await fetch(`${base}/v1/latest.json`, { method: "HEAD" });
+      expect(headRes.status).toBe(200);
+      expect(fetchCalls).toBe(0);
+
+      // GET counts and warms cache
+      const r1 = await fetch(`${base}/v1/latest.json?v=0.2.0-alpha.3&os=win32`, {
+        headers: { "x-forwarded-for": "198.51.100.1", "user-agent": "SecretAgent/9.9" },
+      });
+      expect(r1.status).toBe(200);
+      expect(r1.headers.get("cache-control")).toBe("public, max-age=300");
+      expect(await r1.json()).toMatchObject({ name: "exile-mcp", version: "0.2.0-alpha.4", source: "npm" });
+      expect(fetchCalls).toBe(1);
+
+      // Second GET within TTL uses cache + ?nocount=1 skips counting
+      const r2 = await fetch(`${base}/v1/latest.json?nocount=1&v=0.2.0-alpha.3&os=linux`, {
+        headers: { "x-forwarded-for": "198.51.100.2" },
+      });
+      expect(r2.status).toBe(200);
+      expect(fetchCalls).toBe(1);
+
+      // Expire cache and make upstream fail -> serves stale cached payload
+      nowMs += 5_000;
+      upstreamMode = "fail";
+      const r3 = await fetch(`${base}/v1/latest.json?v=0.2.0-alpha.3&os=linux`, {
+        headers: { "x-forwarded-for": "198.51.100.3" },
+      });
+      expect(r3.status).toBe(200);
+      expect(await r3.json()).toMatchObject({ name: "exile-mcp", version: "0.2.0-alpha.4", source: "npm" });
+      expect(fetchCalls).toBe(2);
+    } finally {
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
+    }
+
+    const ucFile = path.join(dataDir, "update-checks-2026-12-17.json");
+    expect(fs.existsSync(ucFile)).toBe(true);
+    const raw = fs.readFileSync(ucFile, "utf8");
+    expect(raw).not.toContain("198.51.100");
+    expect(raw).not.toContain("SecretAgent");
+    const persisted = JSON.parse(raw) as {
+      totalChecks: number;
+      approxUniqueIps: number;
+      byVersion: Record<string, number>;
+      byOs: Record<string, number>;
+    };
+    expect(persisted.totalChecks).toBe(2); // r1 and r3 counted; HEAD and ?nocount=1 skipped
+    expect(persisted.approxUniqueIps).toBe(2);
+    expect(persisted.byVersion).toEqual({ "0.2.0-alpha.3": 2 });
+    expect(persisted.byOs).toEqual({ win32: 1, linux: 1 });
+  });
 });

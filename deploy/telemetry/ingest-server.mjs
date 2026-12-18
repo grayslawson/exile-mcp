@@ -8,8 +8,10 @@
  * - Applies an in-memory per-IP token bucket for abuse protection, then IMMEDIATELY discards
  *   the IP address — no IP addresses, User-Agents, or HTTP headers are ever written to disk.
  * - Appends validated records to daily-rotated JSONL files: events-YYYY-MM-DD.jsonl
+ * - Counts anonymous daily update checks in RAM with a daily random 32-byte salt (wiped at
+ *   UTC midnight) and persists only aggregate counters to update-checks-YYYY-MM-DD.json.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -17,6 +19,11 @@ import { fileURLToPath } from "node:url";
 
 export const MAX_BODY_BYTES = 16 * 1024;
 export const ALLOWED_KINDS = new Set(["tool_outcome", "sale_report", "craft_outcome", "user_feedback"]);
+export const UPDATE_CHECKS_FILE_RE = /^update-checks-\d{4}-\d{2}-\d{2}\.json$/;
+
+const VERSION_RE = /^\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?$/;
+const ALLOWED_OS = new Set(["win32", "darwin", "linux"]);
+const MAX_VERSION_KEYS = 50;
 
 const UUID_LIKE_RE = /^[a-f0-9-]{8,64}$/i;
 const FORBIDDEN_KEY_RE =
@@ -207,11 +214,217 @@ function readBoundedBody(req, maxBytes) {
   });
 }
 
+function sanitizeUpdateVersion(raw) {
+  if (typeof raw !== "string") return "unknown";
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.length > 40) return "unknown";
+  return VERSION_RE.test(trimmed) ? trimmed : "unknown";
+}
+
+function sanitizeUpdateOs(raw) {
+  if (typeof raw !== "string") return "other";
+  const trimmed = raw.trim().toLowerCase();
+  return ALLOWED_OS.has(trimmed) ? trimmed : "other";
+}
+
+function getClientIp(req, trustProxy) {
+  const forwarded = trustProxy && typeof req.headers["x-forwarded-for"] === "string"
+    ? req.headers["x-forwarded-for"].split(",")[0].trim()
+    : "";
+  return forwarded || req.socket.remoteAddress || "unknown";
+}
+
+/**
+ * Privacy-preserving in-memory daily update-check counter.
+ * Holds a 32-byte random salt strictly in RAM (rotated & wiped at UTC midnight)
+ * and persists only aggregate counters to `update-checks-YYYY-MM-DD.json`.
+ */
+export function createUpdateCheckTracker({
+  dataDir,
+  maxUnique = 200_000,
+  nowFn = () => Date.now(),
+  flushDelayMs = 30_000,
+} = {}) {
+  const resolvedDir = dataDir || path.resolve("./telemetry-data");
+  const uniqueCap = Number.isFinite(Number(maxUnique)) && Number(maxUnique) >= 0 ? Math.floor(Number(maxUnique)) : 200_000;
+  const delayMs = Number.isFinite(Number(flushDelayMs)) && Number(flushDelayMs) >= 0 ? Number(flushDelayMs) : 30_000;
+
+  let activeDate = null;
+  let salt = randomBytes(32);
+  const seen = new Set();
+  let totalChecks = 0;
+  let priorUnique = 0;
+  let approxUniqueIps = 0;
+  let byVersion = {};
+  let byOs = {};
+  let lastUpdatedAt = null;
+  let dirty = false;
+  let flushTimer = null;
+  let closed = false;
+
+  const getDayStr = () => new Date(nowFn()).toISOString().slice(0, 10);
+
+  function addCount(map, key, delta) {
+    map[key] = (map[key] || 0) + delta;
+  }
+
+  function loadExistingDay(dateStr) {
+    const filePath = path.join(resolvedDir, `update-checks-${dateStr}.json`);
+    if (!fs.existsSync(filePath)) return;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
+      const t = Number(parsed.totalChecks);
+      const u = Number(parsed.approxUniqueIps);
+      if (Number.isFinite(t) && t >= 0) totalChecks = Math.floor(t);
+      if (Number.isFinite(u) && u >= 0) {
+        priorUnique = Math.floor(u);
+        approxUniqueIps = priorUnique;
+      }
+      if (parsed.byVersion && typeof parsed.byVersion === "object" && !Array.isArray(parsed.byVersion)) {
+        for (const [rawVer, rawCount] of Object.entries(parsed.byVersion)) {
+          const count = Number(rawCount);
+          if (!Number.isFinite(count) || count <= 0) continue;
+          const cleanVer = rawVer === "unknown" ? "unknown" : (rawVer === "other" ? "other" : sanitizeUpdateVersion(rawVer));
+          const bucket = (Object.prototype.hasOwnProperty.call(byVersion, cleanVer) || Object.keys(byVersion).length < MAX_VERSION_KEYS)
+            ? cleanVer
+            : "other";
+          addCount(byVersion, bucket, Math.floor(count));
+        }
+      }
+      if (parsed.byOs && typeof parsed.byOs === "object" && !Array.isArray(parsed.byOs)) {
+        for (const [rawOs, rawCount] of Object.entries(parsed.byOs)) {
+          const count = Number(rawCount);
+          if (!Number.isFinite(count) || count <= 0) continue;
+          const cleanOs = sanitizeUpdateOs(rawOs);
+          addCount(byOs, cleanOs, Math.floor(count));
+        }
+      }
+      if (typeof parsed.updatedAt === "string" && parsed.updatedAt) {
+        lastUpdatedAt = parsed.updatedAt;
+      }
+    } catch {
+      // Ignore corrupt aggregate file
+    }
+  }
+
+  function snapshot() {
+    return {
+      date: activeDate || getDayStr(),
+      totalChecks,
+      approxUniqueIps,
+      byVersion: { ...byVersion },
+      byOs: { ...byOs },
+      updatedAt: lastUpdatedAt || new Date(nowFn()).toISOString(),
+    };
+  }
+
+  function flush() {
+    if (flushTimer) {
+      clearTimeout(flushTimer);
+      flushTimer = null;
+    }
+    if (!activeDate || !dirty) return snapshot();
+    const payload = {
+      date: activeDate,
+      totalChecks,
+      approxUniqueIps,
+      byVersion: { ...byVersion },
+      byOs: { ...byOs },
+      updatedAt: lastUpdatedAt || new Date(nowFn()).toISOString(),
+    };
+    fs.mkdirSync(resolvedDir, { recursive: true });
+    const target = path.join(resolvedDir, `update-checks-${activeDate}.json`);
+    const tmp = `${target}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+    fs.writeFileSync(tmp, `${JSON.stringify(payload, null, 2)}\n`, { encoding: "utf8", mode: 0o640 });
+    fs.renameSync(tmp, target);
+    dirty = false;
+    return payload;
+  }
+
+  function ensureCurrentDay() {
+    const currentDay = getDayStr();
+    if (activeDate === currentDay) return;
+    if (activeDate !== null && dirty) {
+      flush();
+    }
+    if (flushTimer) {
+      clearTimeout(flushTimer);
+      flushTimer = null;
+    }
+    seen.clear();
+    salt.fill(0);
+    salt = randomBytes(32);
+    totalChecks = 0;
+    priorUnique = 0;
+    approxUniqueIps = 0;
+    byVersion = {};
+    byOs = {};
+    lastUpdatedAt = null;
+    dirty = false;
+    activeDate = currentDay;
+    loadExistingDay(currentDay);
+  }
+
+  // Initialize active UTC day and reload existing daily aggregates on startup
+  ensureCurrentDay();
+
+  function record({ ip, version, os } = {}) {
+    if (closed) return snapshot();
+    ensureCurrentDay();
+    const cleanVer = sanitizeUpdateVersion(version);
+    const cleanOs = sanitizeUpdateOs(os);
+    totalChecks += 1;
+
+    const ipInput = typeof ip === "string" && ip.length > 0 ? ip : "unknown";
+    const hash = createHash("sha256").update(salt).update(":").update(ipInput).digest("hex");
+    if (!seen.has(hash) && seen.size < uniqueCap) {
+      seen.add(hash);
+      // Conservative lower bound across mid-day restarts so restarting does not double-count IPs.
+      approxUniqueIps = Math.max(priorUnique, seen.size);
+      const verBucket = (Object.prototype.hasOwnProperty.call(byVersion, cleanVer) || Object.keys(byVersion).length < MAX_VERSION_KEYS)
+        ? cleanVer
+        : "other";
+      addCount(byVersion, verBucket, 1);
+      addCount(byOs, cleanOs, 1);
+    }
+
+    lastUpdatedAt = new Date(nowFn()).toISOString();
+    dirty = true;
+    if (delayMs === 0) {
+      flush();
+    } else if (!flushTimer) {
+      flushTimer = setTimeout(() => {
+        flushTimer = null;
+        flush();
+      }, delayMs);
+      flushTimer.unref?.();
+    }
+    return snapshot();
+  }
+
+  function getToday() {
+    ensureCurrentDay();
+    return snapshot();
+  }
+
+  function close() {
+    closed = true;
+    flush();
+    seen.clear();
+    salt.fill(0);
+  }
+
+  return { record, flush, getToday, close };
+}
+
 export function createTelemetryIngestServer(opts = {}) {
   const dataDir = opts.dataDir || process.env.EXILE_MCP_TELEMETRY_DIR || path.resolve("./telemetry-data");
   const maxPerMinute = Number(opts.maxPerMinute ?? process.env.EXILE_MCP_TELEMETRY_RPM ?? 60);
+  const effectiveRpm = Number.isFinite(maxPerMinute) && maxPerMinute > 0 ? maxPerMinute : 60;
   const trustProxy = Boolean(opts.trustProxy ?? process.env.EXILE_MCP_TRUST_PROXY === "1");
-  const allowIp = createRateLimiter(Number.isFinite(maxPerMinute) && maxPerMinute > 0 ? maxPerMinute : 60, 60_000);
+  const allowIp = createRateLimiter(effectiveRpm, 60_000);
+  const allowLatestIp = createRateLimiter(Math.max(120, effectiveRpm * 2), 60_000);
   const maxFeedbackPerHour = Number(opts.maxFeedbackPerHour ?? process.env.EXILE_MCP_GH_MAX_PER_HOUR ?? 5);
   const allowFeedbackIssue = createRateLimiter(
     Number.isFinite(maxFeedbackPerHour) && maxFeedbackPerHour > 0 ? maxFeedbackPerHour : 5,
@@ -219,17 +432,77 @@ export function createTelemetryIngestServer(opts = {}) {
   );
   const ghRepo = (typeof opts.ghRepo === "string" ? opts.ghRepo : process.env.EXILE_MCP_GH_REPO || "grayslawson/exile-mcp").trim();
   const fetchImpl = opts.fetchImpl ?? globalThis.fetch;
+  const npmLatestUrl = (typeof opts.npmLatestUrl === "string" && opts.npmLatestUrl.trim())
+    || process.env.EXILE_MCP_NPM_LATEST_URL
+    || "https://registry.npmjs.org/exile-mcp/latest";
+  const rawLatestCacheMs = opts.latestCacheMs ?? Number(process.env.EXILE_MCP_LATEST_CACHE_MS || "900000");
+  const latestCacheMs = Number.isFinite(rawLatestCacheMs) && rawLatestCacheMs >= 0 ? rawLatestCacheMs : 900_000;
+  const nowFn = typeof opts.nowFn === "function" ? opts.nowFn : () => Date.now();
 
   fs.mkdirSync(dataDir, { recursive: true });
 
+  const updateCheckTracker = opts.updateCheckTracker || createUpdateCheckTracker({
+    dataDir,
+    maxUnique: opts.maxUpdateCheckUnique ?? 200_000,
+    nowFn,
+    flushDelayMs: opts.updateCheckFlushDelayMs ?? 30_000,
+  });
+
+  let latestCache = null;
+  let inFlightLatest = null;
+
+  async function getLatestVersionPayload() {
+    const now = nowFn();
+    if (latestCache && latestCacheMs > 0 && (now - latestCache.fetchedAtMs) < latestCacheMs) {
+      return latestCache.data;
+    }
+    if (inFlightLatest) {
+      return await inFlightLatest;
+    }
+    inFlightLatest = (async () => {
+      try {
+        if (typeof fetchImpl !== "function") {
+          return latestCache ? latestCache.data : null;
+        }
+        const res = await fetchImpl(npmLatestUrl, {
+          headers: { accept: "application/json", "user-agent": "exile-mcp-telemetry" },
+          signal: AbortSignal.timeout(5_000),
+        });
+        if (!res || !res.ok) {
+          return latestCache ? latestCache.data : null;
+        }
+        const body = await res.json();
+        const ver = typeof body?.version === "string" ? body.version.trim().replace(/^v/i, "") : "";
+        if (!ver) {
+          return latestCache ? latestCache.data : null;
+        }
+        const checkedAt = new Date(nowFn()).toISOString();
+        const data = {
+          name: "exile-mcp",
+          version: ver,
+          checkedAt,
+          source: "npm",
+        };
+        latestCache = { data, fetchedAtMs: nowFn() };
+        return data;
+      } catch {
+        return latestCache ? latestCache.data : null;
+      } finally {
+        inFlightLatest = null;
+      }
+    })();
+    return await inFlightLatest;
+  }
+
   const server = http.createServer(async (req, res) => {
     try {
-      let pathname = "/";
+      let url;
       try {
-        pathname = new URL(req.url || "/", "http://127.0.0.1").pathname;
+        url = new URL(req.url || "/", "http://127.0.0.1");
       } catch {
         return sendJson(res, 400, { ok: false, error: "Malformed URL" });
       }
+      const pathname = url.pathname;
 
       if (req.method === "GET" && pathname === "/health") {
         return sendJson(res, 200, {
@@ -239,11 +512,47 @@ export function createTelemetryIngestServer(opts = {}) {
         });
       }
 
+      if (pathname === "/v1/latest.json" && (req.method === "GET" || req.method === "HEAD")) {
+        if (req.method === "HEAD") {
+          res.writeHead(200, {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "public, max-age=300",
+          });
+          res.end();
+          return;
+        }
+
+        const clientIp = getClientIp(req, trustProxy);
+        if (!allowLatestIp(clientIp)) {
+          return sendJson(res, 429, { ok: false, error: "Rate limit exceeded" });
+        }
+
+        const latestPayload = await getLatestVersionPayload();
+        if (!latestPayload) {
+          return sendJson(res, 503, { error: "Upstream registry unavailable" });
+        }
+
+        const noCount = url.searchParams.get("nocount") === "1" || url.searchParams.get("nocount") === "true";
+        if (!noCount) {
+          updateCheckTracker.record({
+            ip: clientIp,
+            version: url.searchParams.get("v"),
+            os: url.searchParams.get("os"),
+          });
+        }
+
+        const body = JSON.stringify(latestPayload);
+        res.writeHead(200, {
+          "content-type": "application/json; charset=utf-8",
+          "content-length": Buffer.byteLength(body),
+          "cache-control": "public, max-age=300",
+        });
+        res.end(body);
+        return;
+      }
+
       if (req.method === "POST" && pathname === "/v1/events") {
-        const forwarded = trustProxy && typeof req.headers["x-forwarded-for"] === "string"
-          ? req.headers["x-forwarded-for"].split(",")[0].trim()
-          : "";
-        const rateKey = forwarded || req.socket.remoteAddress || "unknown";
+        const rateKey = getClientIp(req, trustProxy);
         if (!allowIp(rateKey)) {
           return sendJson(res, 429, { ok: false, error: "Rate limit exceeded" });
         }
@@ -296,6 +605,10 @@ export function createTelemetryIngestServer(opts = {}) {
     }
   });
 
+  server.on("close", () => {
+    updateCheckTracker.close();
+  });
+
   server.requestTimeout = 10_000;
   server.headersTimeout = 5_000;
   return server;
@@ -306,6 +619,11 @@ if (isMain) {
   const host = process.env.EXILE_MCP_TELEMETRY_HOST || "127.0.0.1";
   const port = Number(process.env.EXILE_MCP_TELEMETRY_PORT || "8095");
   const server = createTelemetryIngestServer();
+  const shutdown = () => {
+    server.close(() => process.exit(0));
+  };
+  process.once("SIGTERM", shutdown);
+  process.once("SIGINT", shutdown);
   server.listen(port, host, () => {
     console.log(`[exile-mcp-telemetry] listening on http://${host}:${port} (IPs discarded in memory)`);
   });

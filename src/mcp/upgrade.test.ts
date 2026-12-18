@@ -3,11 +3,12 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildUpdateAvailableNotice,
   checkForUpdate,
   compareSemver,
+  DEFAULT_UPDATE_CHECK_URL,
   detectInstallMethod,
   EXILE_MCP_REPO,
   formatUpdateStderrBanner,
@@ -21,6 +22,9 @@ import {
 const tempDirs: string[] = [];
 
 afterEach(() => {
+  delete process.env.DO_NOT_TRACK;
+  delete process.env.EXILE_MCP_NO_UPDATE_CHECK;
+  delete process.env.EXILE_MCP_UPDATE_CHECK_URL;
   while (tempDirs.length) {
     rmSync(tempDirs.pop()!, { recursive: true, force: true });
   }
@@ -218,5 +222,112 @@ describe("exile-mcp upgrade & hot data updates", () => {
     expect(upToDate?.updateAvailable).toBe(false);
     expect(buildUpdateAvailableNotice(upToDate!)).toBeNull();
     expect(formatUpdateStderrBanner(upToDate!)).toBeNull();
+  });
+
+  it("queries updateCheckUrl with ?v=...&os=... first, falls back to npm on 503, and respects opt-out/CI flags", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "exile-mcp-uc-url-"));
+    tempDirs.push(dir);
+    const cacheFile = join(dir, "update-check.json");
+
+    // 1. Queries updateCheckUrl with v & os, no installId
+    const seenRequests: Array<{ url: string; ua: string | null }> = [];
+    const okFetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      seenRequests.push({ url: String(url), ua: headers.get("user-agent") });
+      return new Response(JSON.stringify({ name: "exile-mcp", version: "0.3.0", source: "npm" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+
+    expect(DEFAULT_UPDATE_CHECK_URL).toBe("https://exilemcp.duckdns.org/v1/latest.json");
+    const res1 = await checkForUpdate({
+      currentVersion: "0.2.0-alpha.3",
+      fetchImpl: okFetch as unknown as typeof fetch,
+      cacheFile,
+      bypassCache: true,
+    });
+    expect(res1.latestVersion).toBe("0.3.0");
+    expect(res1.updateAvailable).toBe(true);
+    expect(res1.source).toBe("npm");
+    expect(seenRequests).toHaveLength(1);
+    expect(seenRequests[0]!.url).toBe(
+      `${DEFAULT_UPDATE_CHECK_URL}?v=0.2.0-alpha.3&os=${encodeURIComponent(process.platform)}`,
+    );
+    expect(seenRequests[0]!.url).not.toContain("installId");
+    expect(seenRequests[0]!.ua).toBe("exile-mcp/0.2.0-alpha.3");
+
+    // 2. Falls back to npmUrl when updateCheckUrl returns 503
+    const fallbackCalls: string[] = [];
+    const fallbackFetch = vi.fn(async (url: string | URL | Request) => {
+      const s = String(url);
+      fallbackCalls.push(s);
+      if (s.includes("/v1/latest.json")) {
+        return new Response(JSON.stringify({ error: "Upstream registry unavailable" }), { status: 503 });
+      }
+      return new Response(JSON.stringify({ version: "0.3.1" }), { status: 200 });
+    });
+
+    const res2 = await checkForUpdate({
+      currentVersion: "0.2.0-alpha.3",
+      updateCheckUrl: "https://collector.example.com/v1/latest.json",
+      npmUrl: "https://npm.example.com/exile-mcp/latest",
+      fetchImpl: fallbackFetch as unknown as typeof fetch,
+      cacheFile,
+      bypassCache: true,
+    });
+    expect(res2.latestVersion).toBe("0.3.1");
+    expect(res2.source).toBe("npm");
+    expect(fallbackCalls[0]).toContain("https://collector.example.com/v1/latest.json?v=0.2.0-alpha.3");
+    expect(fallbackCalls[1]).toBe("https://npm.example.com/exile-mcp/latest");
+
+    // 3. Respects DO_NOT_TRACK=1 and EXILE_MCP_NO_UPDATE_CHECK=1 (zero network calls)
+    const neverFetch = vi.fn();
+    process.env.DO_NOT_TRACK = "1";
+    const dntRes = await checkForUpdate({
+      currentVersion: "0.2.0-alpha.3",
+      fetchImpl: neverFetch as unknown as typeof fetch,
+      cacheFile,
+    });
+    expect(dntRes.source).toBe("disabled");
+    expect(readCachedUpdateCheck({ currentVersion: "0.2.0-alpha.3", cacheFile })).toBeNull();
+    delete process.env.DO_NOT_TRACK;
+
+    process.env.EXILE_MCP_NO_UPDATE_CHECK = "1";
+    const noCheckRes = await checkForUpdate({
+      currentVersion: "0.2.0-alpha.3",
+      fetchImpl: neverFetch as unknown as typeof fetch,
+      cacheFile,
+    });
+    expect(noCheckRes.source).toBe("disabled");
+    expect(readCachedUpdateCheck({ currentVersion: "0.2.0-alpha.3", cacheFile })).toBeNull();
+    delete process.env.EXILE_MCP_NO_UPDATE_CHECK;
+
+    // 4. Respects CI=true for automatic checks while allowing explicit checks
+    const prevCi = process.env.CI;
+    try {
+      process.env.CI = "true";
+      const autoCiRes = await checkForUpdate({
+        currentVersion: "0.2.0-alpha.3",
+        fetchImpl: neverFetch as unknown as typeof fetch,
+        cacheFile,
+        automatic: true,
+      });
+      expect(autoCiRes.source).toBe("disabled");
+      expect(autoCiRes.note).toContain("CI");
+      expect(readCachedUpdateCheck({ currentVersion: "0.2.0-alpha.3", cacheFile, automatic: true })).toBeNull();
+      expect(neverFetch).not.toHaveBeenCalled();
+
+      const explicitRes = await checkForUpdate({
+        currentVersion: "0.2.0-alpha.3",
+        fetchImpl: okFetch as unknown as typeof fetch,
+        cacheFile,
+        bypassCache: true,
+      });
+      expect(explicitRes.latestVersion).toBe("0.3.0");
+    } finally {
+      if (prevCi === undefined) delete process.env.CI;
+      else process.env.CI = prevCi;
+    }
   });
 });

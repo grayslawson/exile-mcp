@@ -537,6 +537,131 @@ function sendJson(res, statusCode, body) {
 const DEFAULT_TRAFFIC_USER_AGENT = "exile-mcp-telemetry-dashboard";
 const DEFAULT_TRAFFIC_CACHE_MS = 10 * 60 * 1000;
 const TRAFFIC_FETCH_TIMEOUT_MS = 8_000;
+const UPDATE_CHECKS_FILE_RE = /^update-checks-(\d{4}-\d{2}-\d{2})\.json$/;
+
+function normalizeCountMap(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw)) {
+    if (!k || k === "__proto__" || k === "constructor" || k === "prototype") continue;
+    const n = Number(v);
+    if (Number.isFinite(n) && n > 0) {
+      out[String(k)] = Math.floor(n);
+    }
+  }
+  return out;
+}
+
+function mergeCountMaps(maps) {
+  const out = {};
+  for (const m of maps) {
+    if (!m || typeof m !== "object") continue;
+    for (const [k, v] of Object.entries(m)) {
+      if (!k || k === "__proto__" || k === "constructor" || k === "prototype") continue;
+      const n = Number(v);
+      if (Number.isFinite(n) && n > 0) {
+        out[k] = (out[k] || 0) + Math.floor(n);
+      }
+    }
+  }
+  return out;
+}
+
+function normalizeUpdateCheckRecord(parsed, fallbackDate = null) {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const dateStr = typeof parsed.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(parsed.date)
+    ? parsed.date
+    : (fallbackDate && /^\d{4}-\d{2}-\d{2}$/.test(fallbackDate) ? fallbackDate : null);
+  if (!dateStr) return null;
+  const totalChecks = Number(parsed.totalChecks);
+  const approxUniqueIps = Number(parsed.approxUniqueIps);
+  return {
+    date: dateStr,
+    totalChecks: Number.isFinite(totalChecks) && totalChecks >= 0 ? Math.floor(totalChecks) : 0,
+    approxUniqueIps: Number.isFinite(approxUniqueIps) && approxUniqueIps >= 0 ? Math.floor(approxUniqueIps) : 0,
+    byVersion: normalizeCountMap(parsed.byVersion),
+    byOs: normalizeCountMap(parsed.byOs),
+    updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : null,
+  };
+}
+
+/**
+ * Reads aggregate daily update-check files (`update-checks-YYYY-MM-DD.json`) from a local directory.
+ * Read-only: ignores missing directories and malformed JSON gracefully.
+ */
+export function readUpdateChecksDir(localDir) {
+  if (!localDir || typeof localDir !== "string" || !fs.existsSync(localDir)) {
+    return [];
+  }
+  let entries;
+  try {
+    entries = fs.readdirSync(localDir);
+  } catch {
+    return [];
+  }
+  const files = entries
+    .map((name) => {
+      const m = UPDATE_CHECKS_FILE_RE.exec(name);
+      return m ? { name, date: m[1] } : null;
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  const out = [];
+  for (const f of files) {
+    try {
+      const raw = fs.readFileSync(path.join(localDir, f.name), "utf8");
+      const parsed = JSON.parse(raw);
+      const rec = normalizeUpdateCheckRecord(parsed, f.date);
+      if (rec) out.push(rec);
+    } catch {
+      // Ignore corrupt/partial JSON files
+    }
+  }
+  return out;
+}
+
+export function summarizeUpdateChecks(days, nowMs = Date.now()) {
+  const sorted = (Array.isArray(days) ? days : [])
+    .map((d) => normalizeUpdateCheckRecord(d))
+    .filter(Boolean)
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  const recent30 = sorted.slice(-30);
+  const todayStr = new Date(nowMs).toISOString().slice(0, 10);
+  const today = recent30.find((d) => d.date === todayStr) || null;
+  const cutoff7dStr = new Date(nowMs - 6 * 86_400_000).toISOString().slice(0, 10);
+  const last7Days = sorted.filter((d) => d.date >= cutoff7dStr && d.date <= todayStr);
+  const daysWithData = last7Days.length;
+  const totalChecks7d = last7Days.reduce((s, d) => s + d.totalChecks, 0);
+  const peakApproxUnique = last7Days.reduce((m, d) => Math.max(m, d.approxUniqueIps), 0);
+  const avgApproxUnique = daysWithData > 0
+    ? Math.round((last7Days.reduce((s, d) => s + d.approxUniqueIps, 0) / daysWithData) * 10) / 10
+    : 0;
+
+  const latestDay = today || recent30[recent30.length - 1] || null;
+  const byVersion = latestDay ? { ...latestDay.byVersion } : {};
+  const byOs = latestDay ? { ...latestDay.byOs } : {};
+  const byVersion7d = mergeCountMaps(last7Days.map((d) => d.byVersion));
+  const byOs7d = mergeCountMaps(last7Days.map((d) => d.byOs));
+
+  return {
+    available: recent30.length > 0,
+    latestDate: latestDay?.date || null,
+    today,
+    last7d: {
+      totalChecks: totalChecks7d,
+      avgApproxUnique,
+      peakApproxUnique,
+      daysWithData,
+    },
+    days: recent30,
+    byVersion,
+    byOs,
+    byVersion7d,
+    byOs7d,
+  };
+}
 
 function decodeXmlEntities(str) {
   return String(str || "")
@@ -626,6 +751,7 @@ export function estimateHumanUsage({
   installs = [],
   nowMs = Date.now(),
   githubUniqueViews14d = null,
+  updateChecks = null,
 } = {}) {
   const releasesByDay = new Map();
   const adjacentDays = new Set();
@@ -710,15 +836,23 @@ export function estimateHumanUsage({
     if (ms >= cutoff24h) observedOptIn24h++;
   }
 
-  const low = observedOptInInstalls;
+  const updateCheckDauToday = updateChecks?.today ? updateChecks.today.approxUniqueIps : null;
+  const updateCheckDauPeak7d = updateChecks?.last7d?.daysWithData > 0 ? updateChecks.last7d.peakApproxUnique : null;
+  const dauFloor = typeof updateCheckDauPeak7d === "number" && Number.isFinite(updateCheckDauPeak7d) ? updateCheckDauPeak7d : 0;
+
+  const low = Math.max(observedOptInInstalls, dauFloor);
   const optInUpper = observedOptInInstalls * 20; // assumes 5% lower bound for opt-in telemetry rate
   const quietBaselineUpper = Math.round(quietDayMedian * 3);
   const hasViews = typeof githubUniqueViews14d === "number" && Number.isFinite(githubUniqueViews14d) && githubUniqueViews14d > 0;
   const viewsUpper = hasViews ? Math.round(githubUniqueViews14d * 0.35) : 0;
   const high = Math.max(low, optInUpper, quietBaselineUpper, viewsUpper);
 
+  const floorExplain = dauFloor > observedOptInInstalls
+    ? `Observed floor (${low}) takes max(opt-in installs [${observedOptInInstalls}], 7d peak update-check DAU [${dauFloor}]).`
+    : `Observed floor (${low}) equals unique opted-in telemetry installs (respecting self-exclusion)${dauFloor > 0 ? `, corroborated by 7d peak update-check DAU (${dauFloor})` : ""}.`;
+
   const methodology = [
-    `Observed floor (${low}) equals unique opted-in telemetry installs (respecting self-exclusion).`,
+    floorExplain,
     `Upper range (${high}) takes max(observed * 20 [assuming 5-20% opt-in rate], quietDayMedian * 3 [${quietBaselineUpper}]${hasViews ? `, 35% of 14d GitHub unique views [${viewsUpper}]` : ""}).`,
     `Bot-adjusted 30d npm (${botAdjusted30d} vs ${raw30d} raw) clamps daily downloads to 1.5x quiet-day median (${quietDayMedian}/day across non-release, non-adjacent, non-zero days).`,
   ].join(" ");
@@ -732,6 +866,8 @@ export function estimateHumanUsage({
     observedOptInInstalls,
     observedOptIn7d,
     observedOptIn24h,
+    updateCheckDauToday,
+    updateCheckDauPeak7d,
     estimatedTotalRange: { low, high },
     methodology,
   };
@@ -750,6 +886,8 @@ export function buildTrafficSnapshot({
   glama = null,
   githubTraffic = null,
   telemetrySnapshot = null,
+  updateChecks = null,
+  updateCheckDays = null,
   sources = {},
   meta = {},
   nowMs = Date.now(),
@@ -777,6 +915,9 @@ export function buildTrafficSnapshot({
   const githubUniqueViews14d = githubTraffic?.configured && githubTraffic?.views
     ? Number(githubTraffic.views.uniques)
     : null;
+  const ucSummary = updateChecks && typeof updateChecks.available === "boolean"
+    ? updateChecks
+    : summarizeUpdateChecks(updateCheckDays || [], nowMs);
 
   const usage = estimateHumanUsage({
     npmDaily: npm?.daily || [],
@@ -784,6 +925,7 @@ export function buildTrafficSnapshot({
     installs,
     nowMs,
     githubUniqueViews14d: Number.isFinite(githubUniqueViews14d) ? githubUniqueViews14d : null,
+    updateChecks: ucSummary,
   });
 
   const normalizedTraffic = githubTraffic && githubTraffic.configured
@@ -871,6 +1013,8 @@ export function buildTrafficSnapshot({
       observedOptInInstalls: usage.observedOptInInstalls,
       observedOptIn7d: usage.observedOptIn7d,
       observedOptIn24h: usage.observedOptIn24h,
+      updateCheckDauToday: usage.updateCheckDauToday,
+      updateCheckDauPeak7d: usage.updateCheckDauPeak7d,
       estimatedTotalRange: usage.estimatedTotalRange,
       quietDayMedian: usage.quietDayMedian,
       botAdjusted30d: usage.botAdjusted30d,
@@ -878,6 +1022,7 @@ export function buildTrafficSnapshot({
       releaseDaySpikes30d: usage.releaseDaySpikes30d,
       methodology: usage.methodology,
     },
+    updateChecks: ucSummary,
   };
 }
 
@@ -908,6 +1053,7 @@ export function createTelemetryDashboardServer(opts = {}) {
 
   const eventMap = new Map();
   const sseClients = new Set();
+  let remoteUpdateCheckDays = [];
   let trafficCache = null;
   let inFlightTraffic = null;
 
@@ -1010,13 +1156,14 @@ export function createTelemetryDashboardServer(opts = {}) {
         return { added, total: eventMap.size };
       }
 
-      // Remote SSH sync (single fast round-trip: metadata header + JSONL contents)
+      // Remote SSH sync (single fast round-trip: metadata header + JSONL contents + update-checks)
       const remoteCmd = [
         `SVC=$(systemctl is-active exile-mcp-telemetry 2>/dev/null || echo unknown)`,
         `FILES=$(ls -1 ${remoteDir}/events-*.jsonl 2>/dev/null | wc -l)`,
         `BYTES=$(stat -c %s ${remoteDir}/events-*.jsonl 2>/dev/null | awk '{s+=$1} END {print s+0}')`,
         `echo "__META__|$SVC|$FILES|$BYTES"`,
         `cat ${remoteDir}/events-*.jsonl 2>/dev/null || true`,
+        `for f in ${remoteDir}/update-checks-*.json; do [ -f "$f" ] && echo "__UC__|$f" && cat "$f"; done 2>/dev/null || true`,
       ].join("; ");
 
       const raw = await runCommandCapture("ssh", [
@@ -1028,7 +1175,28 @@ export function createTelemetryDashboardServer(opts = {}) {
 
       const firstNl = raw.indexOf("\n");
       const metaLine = firstNl >= 0 ? raw.slice(0, firstNl).trim() : raw.trim();
-      const body = firstNl >= 0 ? raw.slice(firstNl + 1) : "";
+      const bodyAll = firstNl >= 0 ? raw.slice(firstNl + 1) : "";
+      const ucMarkerIdx = bodyAll.indexOf("\n__UC__|");
+      const startUcIdx = ucMarkerIdx >= 0 ? ucMarkerIdx + 1 : (bodyAll.startsWith("__UC__|") ? 0 : -1);
+      const body = startUcIdx >= 0 ? bodyAll.slice(0, startUcIdx) : bodyAll;
+      const ucSection = startUcIdx >= 0 ? bodyAll.slice(startUcIdx) : "";
+
+      if (ucSection) {
+        const parsedUc = [];
+        for (const block of ucSection.split(/^__UC__\|[^\n]*\n/m)) {
+          const trimmed = block.trim();
+          if (!trimmed) continue;
+          try {
+            const rec = normalizeUpdateCheckRecord(JSON.parse(trimmed));
+            if (rec) parsedUc.push(rec);
+          } catch {
+            // Ignore malformed update-checks file
+          }
+        }
+        remoteUpdateCheckDays = parsedUc;
+      } else {
+        remoteUpdateCheckDays = [];
+      }
 
       if (metaLine.startsWith("__META__|")) {
         const [, svc, fCount, bytes] = metaLine.split("|");
@@ -1375,6 +1543,8 @@ export function createTelemetryDashboardServer(opts = {}) {
       isExcludedEvent,
       nowMs,
     });
+    const updateCheckDays = localDir ? readUpdateChecksDir(localDir) : remoteUpdateCheckDays;
+    const updateChecks = summarizeUpdateChecks(updateCheckDays, nowMs);
     const cacheAgeSec = Math.max(0, Math.floor((nowMs - cache.fetchedAtMs) / 1000));
     return buildTrafficSnapshot({
       npmPackage,
@@ -1386,6 +1556,7 @@ export function createTelemetryDashboardServer(opts = {}) {
       glama: cache.glama,
       githubTraffic: cache.githubTraffic,
       telemetrySnapshot,
+      updateChecks,
       sources: cache.sources,
       meta: {
         cached: fromCache,
