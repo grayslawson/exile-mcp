@@ -1,4 +1,5 @@
 import type { AffixSide, CraftPrices, MidCraftResult, ModPoolSpec, ModTierSpec } from "../types.js";
+import { ALLOY_CATALOG_1_0, findAlloyByName, type AlloySpec } from "../data/alloys-1.0.js";
 import {
   BLOODFORGED_KNOWN_MODS,
   BLOODFORGED_POOL_NOTE,
@@ -28,12 +29,169 @@ import {
   UNKNOWN_CATALYST_PRICE_EX,
   mergeCraftPrices,
 } from "./ssp.js";
+import { normalizeTargetQuery, stripTierQualifier } from "./targetMatch.js";
 
 const MIDCRAFT_PROVENANCE = "exile-mcp mid-craft advisor (community-estimate mod weights)";
 const CAMEL_CHAR_RE = /_([a-z])/g;
 const CAT_MAP_NORM_RE = /[^a-z0-9]+/g;
 const SUFFIX_CAP_RE = /^\s*([+-]\d+)\s+Suffix\s+Modifiers?\s+allowed/i;
 const PREFIX_CAP_RE = /^\s*([+-]\d+)\s+Prefix\s+Modifiers?\s+allowed/i;
+const JEWEL_BASE_RE = /^(?:time-lost\s+)?(?:sapphire|emerald|ruby|diamond)$/i;
+const MARTIAL_WEAPON_CLASS_RE =
+  /\b(?:bows?|crossbows?|quarterstaves|quarterstaff|spears?|one hand swords?|two hand swords?|one hand axes?|two hand axes?|one hand maces?|two hand maces?|daggers?|claws?|flails?|talismans?|traps?|trarthan\s+cannons?)\b/i;
+
+const CELESTIAL_ALLOY_TIER: ModTierSpec = {
+  id: "alloy:celestial-alloy",
+  group: "alloy:celestial-alloy",
+  name: "Celestial Alloy",
+  text: "(5-8)% increased Critical Hit Chance (Martial Weapons)",
+  side: "suffix",
+  ilvl: 1,
+  weight: 1,
+  tier: 1,
+  ranges: [{ text: "#% increased Critical Hit Chance", min: 5, max: 8 }],
+};
+
+const TRANSCENDENT_ALLOY_TIER: ModTierSpec = {
+  id: "alloy:transcendent-alloy",
+  group: "alloy:transcendent-alloy",
+  name: "Transcendent Alloy",
+  text: "(39-47)% increased Cast Speed / Gain (11-16)% of Elemental Damage as Extra Cold Damage",
+  side: "suffix",
+  ilvl: 1,
+  weight: 1,
+  tier: 1,
+  ranges: [
+    { text: "#% increased Cast Speed", min: 39, max: 47 },
+    { text: "Gain #% of Elemental Damage as Extra Cold Damage", min: 11, max: 16 },
+  ],
+};
+
+interface AbyssalLichOmenSpec {
+  lord: "ulaman" | "amanamu" | "kurgal";
+  lordName: string;
+  omenName: string;
+  lordRe: RegExp;
+  priceKeys: readonly string[];
+  defaultCost: number;
+}
+
+const ABYSSAL_LICH_OMENS: readonly AbyssalLichOmenSpec[] = [
+  {
+    lord: "ulaman",
+    lordName: "Ulaman",
+    omenName: "Omen of the Sovereign",
+    lordRe: /ulaman/i,
+    priceKeys: ["sovereignOmenEx", "omenOfTheSovereignEx", "omen_of_the_sovereign", "sovereignEx"],
+    defaultCost: 25,
+  },
+  {
+    lord: "amanamu",
+    lordName: "Amanamu",
+    omenName: "Omen of the Liege",
+    lordRe: /amanamu/i,
+    priceKeys: ["liegeOmenEx", "omenOfTheLiegeEx", "omen_of_the_liege", "liegeEx"],
+    defaultCost: 25,
+  },
+  {
+    lord: "kurgal",
+    lordName: "Kurgal",
+    omenName: "Omen of the Blackblooded",
+    lordRe: /kurgal/i,
+    priceKeys: ["blackbloodedOmenEx", "omenOfTheBlackbloodedEx", "omen_of_the_blackblooded", "blackbloodedEx"],
+    defaultCost: 25,
+  },
+];
+
+interface MatchedAlloyCandidate {
+  alloy: AlloySpec;
+  target: string;
+  side: AffixSide | "both";
+  modText: string;
+  provisional: boolean;
+}
+
+function isJewelItemClass(itemClass?: string | null, baseType?: string | null): boolean {
+  const cls = (itemClass ?? "").trim();
+  const base = (baseType ?? "").trim();
+  return /\bjewels?\b/i.test(cls) || /\bjewel\b/i.test(base) || JEWEL_BASE_RE.test(cls) || JEWEL_BASE_RE.test(base);
+}
+
+/**
+ * Matches all 13 Verisium Remnant Alloys from `ALLOY_CATALOG_1_0` against missing targets for the item's class.
+ */
+function matchAlloysForTargets(
+  itemClass: string,
+  baseType: string,
+  targets: readonly string[],
+): MatchedAlloyCandidate[] {
+  if (isJewelItemClass(itemClass, baseType) || targets.length === 0) return [];
+  const canonical = normalizeEssenceItemClass(itemClass);
+  const isCasterStaff = canonical === "Staves";
+  const isMartial = MARTIAL_WEAPON_CLASS_RE.test(itemClass);
+  const hasCastSpeedTarget = targets.some((t) => /\bcast\s+speed\b/i.test(t));
+  const hasExtraColdTarget = targets.some((t) => /\bextra\s+cold\b|\bas\s+extra\s+cold\b/i.test(t));
+
+  const out: MatchedAlloyCandidate[] = [];
+  const seenIds = new Set<string>();
+
+  for (const alloy of ALLOY_CATALOG_1_0) {
+    let matchedTarget: string | null = null;
+    for (const t of targets) {
+      if (findAlloyByName(t)?.id === alloy.id) {
+        matchedTarget = t;
+        break;
+      }
+      if (alloy.id === "transcendent-alloy" && isCasterStaff && hasCastSpeedTarget && hasExtraColdTarget) {
+        const q = t.trim();
+        if (
+          matchesTargetMod(TRANSCENDENT_ALLOY_TIER, q) ||
+          /\bcast\s+speed\b|\bextra\s+cold\b/i.test(q)
+        ) {
+          matchedTarget = t;
+          break;
+        }
+      }
+      if (alloy.id === "celestial-alloy" && isMartial && !/critical.*damage|damage\s*bonus|spell/i.test(t)) {
+        if (matchesTargetMod(CELESTIAL_ALLOY_TIER, t)) {
+          matchedTarget = t;
+          break;
+        }
+      }
+    }
+    if (!matchedTarget || seenIds.has(alloy.id)) continue;
+    seenIds.add(alloy.id);
+
+    const side: AffixSide | "both" =
+      alloy.verifiedSide ?? (alloy.id === "celestial-alloy" && isMartial ? "suffix" : "both");
+    const modText =
+      alloy.verifiedModText ??
+      (alloy.id === "swift-alloy"
+        ? "provisional 1.0.0 Verisium Remnant Alloy mod (does not grant Flask Charges/sec on Belts)"
+        : "provisional 1.0.0 Verisium Remnant Alloy crafted modifier");
+    out.push({
+      alloy,
+      target: matchedTarget,
+      side,
+      modText,
+      provisional: alloy.provisional,
+    });
+  }
+  return out;
+}
+
+function resolveAlloyPriceEx(
+  alloy: AlloySpec,
+  rawPrices: unknown,
+  pricesUsed: unknown,
+  prices: unknown,
+  fallbackAlloyEx: number,
+): number {
+  const snake = alloy.slug.replace(/-/g, "_");
+  const camel = alloy.slug.replace(/-([a-z])/g, (_, ch: string) => ch.toUpperCase());
+  const keys = [`${camel}Ex`, snake, `${alloy.id.replace(/-/g, "")}Ex`, "alloyEx", "alloy"];
+  return resolveOptionalPrice(rawPrices, pricesUsed, prices, keys, fallbackAlloyEx);
+}
 
 interface AbyssalBoneSpec {
   kind: "collarbone" | "rib" | "jawbone";
@@ -348,6 +506,8 @@ interface ScoredAlternative {
   risk: string;
   slotSide?: AffixSide | "both";
   brickProb?: number;
+  targetLabel?: string;
+  recommendedText?: string;
 }
 
 /**
@@ -768,7 +928,211 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     }
   }
 
+  // Collapse hybrid multi-line mods sharing one groupId into single affix slots for slot-level counts.
+  interface SlotAffix {
+    side: AffixSide;
+    isFractured: boolean;
+    isDesecrated: boolean;
+    isKeeper: boolean;
+    isChase: boolean;
+  }
+  const slotMap = new Map<string, SlotAffix>();
+  analyzed.forEach((a, idx) => {
+    const key = a.groupId != null ? `g:${a.groupId}` : `i:${idx}`;
+    const prev = slotMap.get(key);
+    if (prev) {
+      prev.isFractured = prev.isFractured || a.isFractured;
+      prev.isDesecrated = prev.isDesecrated || a.isDesecrated;
+      prev.isKeeper = prev.isKeeper || a.isKeeper;
+      prev.isChase = prev.isChase || Boolean(a.isChase);
+    } else {
+      slotMap.set(key, {
+        side: a.side,
+        isFractured: a.isFractured,
+        isDesecrated: a.isDesecrated,
+        isKeeper: a.isKeeper,
+        isChase: Boolean(a.isChase),
+      });
+    }
+  });
+  const uniqueSlots = [...slotMap.values()];
+
+  const totalKeepers = uniqueSlots.filter((a) => a.isKeeper).length;
+  const chaseKeeperCount = uniqueSlots.filter((a) => (a.isKeeper && (a.isFractured || a.isChase)) || a.isChase).length;
+  const commonKeeperCount = Math.max(0, totalKeepers - chaseKeeperCount);
+  const hasValuableKeepers = totalKeepers >= 1 || chaseKeeperCount >= 1 || item.fractured;
+  const junkDesecrated = analyzed.filter((a) => a.isDesecrated && !a.isKeeper);
+  const nonFracturedP = uniqueSlots.filter((a) => a.side === "prefix" && !a.isFractured);
+  const nonFracturedS = uniqueSlots.filter((a) => a.side === "suffix" && !a.isFractured);
+  const junkP = nonFracturedP.filter((a) => !a.isKeeper);
+  const junkS = nonFracturedS.filter((a) => !a.isKeeper);
+  const removableTotal = nonFracturedP.length + nonFracturedS.length;
+
+  const whittleRecoveryCost = prices.whittlingEx + prices.greaterChaosEx;
+  const sideAnnulAvgCost = (prices.sinistralAnnulEx + prices.dextralAnnulEx) / 2 + prices.annulEx;
+  const baseRecoveryCost = Math.max(whittleRecoveryCost * 1.07, sideAnnulAvgCost);
+  const baseRestartEx = Math.max(2, prices.baseEx + prices.alchemyEx);
+
+  // Estimate rarity-based replacement cost for endgame chase/T1 affixes (e.g. 35% MS = ~0.88% on i82 boots != 64 ex!)
+  let chaseReplacementEx = 0;
+  if (item.ilvl >= 65 && chaseKeeperCount >= 1) {
+    const baseTiers = input.pool.tiers.filter((t) => t.ilvl <= item.ilvl && (t.weight ?? 0) > 1 && t.influence !== "Desecrated");
+    const totalPWeight = baseTiers.filter((t) => t.side === "prefix").reduce((s, t) => s + (t.weight ?? 0), 0);
+    const totalSWeight = baseTiers.filter((t) => t.side === "suffix").reduce((s, t) => s + (t.weight ?? 0), 0);
+    let combinedRollProb = 1;
+    const seenGroupsForChase = new Set<string>();
+    for (const a of analyzed) {
+      if (!a.isChase && !a.isFractured) continue;
+      const gKey = a.tier?.group ?? a.line;
+      if (seenGroupsForChase.has(gKey)) continue;
+      seenGroupsForChase.add(gKey);
+      const w = a.tier?.weight ?? 0;
+      const sideTotal = a.side === "prefix" ? totalPWeight : a.side === "suffix" ? totalSWeight : totalPWeight + totalSWeight;
+      if (w > 0 && sideTotal > 0) {
+        const p = Math.min(0.5, Math.max(0.002, w / sideTotal));
+        combinedRollProb *= p;
+      } else {
+        combinedRollProb *= 0.05;
+      }
+    }
+    const rawEst = baseRestartEx / Math.max(0.005, combinedRollProb);
+    // Conservative internal self-roll heuristic for ranking only (never quote as live Trade2 market value)
+    const capCeiling = !hasExplicitBaseEx || chaseKeeperCount >= 2 ? 2_500 : 1_200;
+    chaseReplacementEx = Math.min(capCeiling, Math.round(rawEst));
+  }
+
+  let effectiveRestartCap: number;
+  if (item.fractured) {
+    effectiveRestartCap = Infinity;
+  } else if (item.ilvl < 65) {
+    effectiveRestartCap = baseRestartEx + totalKeepers * Math.max(2, baseRestartEx * 1.25);
+  } else if (prices.baseEx <= 25) {
+    if (totalKeepers === 0 && chaseKeeperCount === 0) {
+      effectiveRestartCap = baseRestartEx;
+    } else if (totalKeepers === 1 && chaseKeeperCount === 0) {
+      effectiveRestartCap = baseRestartEx * 2.5;
+    } else {
+      const chaseUnit =
+        !hasExplicitBaseEx && item.ilvl >= 75
+          ? Math.max(250, baseRestartEx * 10)
+          : Math.max(40, baseRestartEx * 3);
+      const commonUnit = Math.max(4, baseRestartEx * 0.8);
+      const heuristicCap = baseRestartEx + commonKeeperCount * commonUnit + chaseKeeperCount * chaseUnit;
+      effectiveRestartCap =
+        !hasExplicitBaseEx && chaseKeeperCount >= 1
+          ? Math.max(heuristicCap, chaseReplacementEx)
+          : hasExplicitBaseEx && chaseKeeperCount >= 2
+            ? Math.max(heuristicCap, Math.min(chaseReplacementEx, baseRecoveryCost * 1.5))
+            : heuristicCap;
+    }
+  } else {
+    const chaseUnit = Math.max(250, baseRestartEx * 5);
+    const commonUnit = Math.max(15, baseRestartEx * 1.2);
+    effectiveRestartCap = Math.max(baseRestartEx + commonKeeperCount * commonUnit + chaseKeeperCount * chaseUnit, chaseReplacementEx);
+  }
+
+  const lockCostEx = resolveOptionalPrice(
+    input.prices,
+    pricesUsed,
+    prices,
+    ["hinekoraLockEx", "hinekorasLockEx", "lockEx", "hinekora_lock", "hinekoras_lock", "lock"],
+    2000,
+  );
+  const finiteRestartCap = Number.isFinite(effectiveRestartCap) ? effectiveRestartCap : 0;
+  const estimatedItemValueEx = Math.max(
+    hasExplicitBaseEx ? prices.baseEx : 0,
+    input.buy_exalted ?? 0,
+    chaseReplacementEx,
+    finiteRestartCap,
+  );
+
   if (missing_targets.length === 0) {
+    const finisherAlternatives: Array<{ action: string; hit_prob: number; cost_exalted: number; risk: string }> = [];
+    const divineEx = resolveOptionalPrice(input.prices, pricesUsed, prices, ["divineEx", "divineOrbEx", "divine"], 250);
+    let recommendedDivine: { action: string; hit_prob: number; risk: string } | null = null;
+
+    if (item.rarity === "rare") {
+      // 1. Divine Orb numeric-roll tuning when a target specifies a minimum numeric roll above the item's current roll
+      for (const target of input.targets) {
+        const { rest } = stripTierQualifier(target);
+        const norm = normalizeTargetQuery(rest);
+        if (norm.minNumericValue == null || norm.isSkillLevel) continue;
+        const matchedAffix = findBestAffixForTarget(analyzed, target);
+        if (!matchedAffix?.tier?.ranges?.length) continue;
+        const currentRoll = extractAffixNumericScore(matchedAffix);
+        if (currentRoll >= norm.minNumericValue) continue;
+        const matchingRange = matchedAffix.tier.ranges.find(
+          (r) => r.min != null && r.max != null && r.max >= norm.minNumericValue! && r.max > r.min,
+        );
+        if (!matchingRange || matchingRange.min == null || matchingRange.max == null) continue;
+        const minRoll = matchingRange.min;
+        const maxRoll = matchingRange.max;
+        const span = maxRoll - minRoll + 1;
+        const hitCount = Math.max(1, maxRoll - Math.ceil(norm.minNumericValue) + 1);
+        const pDivine = Math.min(1, Math.max(0.01, hitCount / span));
+        const divAlt = {
+          action: `Divine Orb (reroll "${matchedAffix.line}" toward ${norm.minNumericValue}+ within [${minRoll}-${maxRoll}])`,
+          hit_prob: Math.round(pDivine * 10000) / 10000,
+          cost_exalted: divineEx,
+          risk: "Low (rerolls numeric values within existing modifier tiers; toggle off any Omen of Sanctification before Divining)",
+        };
+        finisherAlternatives.push(divAlt);
+        if (!recommendedDivine || divAlt.hit_prob > recommendedDivine.hit_prob) {
+          recommendedDivine = divAlt;
+        }
+      }
+
+      // 2. Hinekora's Lock foresight before an expensive Vaal / Sanctify finisher
+      if (estimatedItemValueEx > lockCostEx) {
+        strategic_notes.push(
+          `Hinekora's Lock Foresight: Estimated item value (~${Math.round(estimatedItemValueEx)} ex) exceeds Hinekora's Lock cost (~${Math.round(lockCostEx)} ex) — apply Hinekora's Lock to preview your Vaal Orb or Omen of Sanctification outcome before committing.`,
+        );
+        finisherAlternatives.push({
+          action: "Hinekora's Lock (preview next Vaal Orb / Omen of Sanctification outcome without modifying item)",
+          hit_prob: 1,
+          cost_exalted: lockCostEx,
+          risk: "Zero (deterministic foresight preview; apply a cheap quality/socket/orb step to reset foresight on a bad preview)",
+        });
+      }
+
+      // 3. Omen of Sanctification + Divine Orb finisher
+      const sanctificationEx = resolveOptionalPrice(
+        input.prices,
+        pricesUsed,
+        prices,
+        ["sanctificationEx", "omenOfSanctificationEx", "omen_of_sanctification", "sanctification"],
+        200,
+      );
+      finisherAlternatives.push({
+        action: "Omen of Sanctification + Divine Orb (endgame Sanctify finisher — scales modifier values)",
+        hit_prob: 0.5,
+        cost_exalted: Math.round((sanctificationEx + divineEx) * 100) / 100,
+        risk: "High-Irreversible (permanently sets Sanctified/Corrupted state; finish Quality, Sockets, and Divining BEFORE Sanctifying — cannot modify afterward)",
+      });
+
+      // 4. Vaal Orb / Omen of Corruption finishers
+      const vaalEx = resolveOptionalPrice(input.prices, pricesUsed, prices, ["vaalEx", "vaalOrbEx", "vaal"], 2);
+      const corruptionOmenEx = resolveOptionalPrice(
+        input.prices,
+        pricesUsed,
+        prices,
+        ["corruptionOmenEx", "omenOfCorruptionEx", "omen_of_corruption", "corruptionEx"],
+        15,
+      );
+      finisherAlternatives.push({
+        action: "Vaal Orb (endgame Corruption finisher — chance for Corruption implicit or extra socket)",
+        hit_prob: 0.25,
+        cost_exalted: vaalEx,
+        risk: "High-Irreversible (permanently sets Corrupted state; can reroll/brick modifiers — cannot modify Quality, Sockets, or mods afterward)",
+      });
+      finisherAlternatives.push({
+        action: "Omen of Corruption + Vaal Orb (endgame Corruption finisher — guarantees an active Corruption change)",
+        hit_prob: 0.33,
+        cost_exalted: Math.round((vaalEx + corruptionOmenEx) * 100) / 100,
+        risk: "High-Irreversible (removes no-change outcome and permanently sets Corrupted state; can reroll/brick modifiers — cannot modify afterward)",
+      });
+    }
+
     return {
       item,
       open_prefixes,
@@ -777,16 +1141,19 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       rare_open_suffixes: rareOpenS,
       matched_targets,
       missing_targets,
-      recommended_action:
-        "All target mods hit! Stop crafting, finish Quality (20% standard, 40% Breach Ring, up to 50% hard cap with Essence of the Breach) & socket optimal Runes/Soul Cores.",
-      collateral_risk: "None",
-      next_step_hit_prob: 1,
-      expected_remaining_exalted: 0,
+      recommended_action: recommendedDivine
+        ? `${recommendedDivine.action} (${(recommendedDivine.hit_prob * 100).toFixed(2)}% hit chance).`
+        : "All target mods hit! Stop crafting, finish Quality (20% standard, 40% Breach Ring, up to 50% hard cap with Essence of the Breach) & socket optimal Runes/Soul Cores.",
+      collateral_risk: recommendedDivine ? recommendedDivine.risk : "None",
+      next_step_hit_prob: recommendedDivine ? recommendedDivine.hit_prob : 1,
+      expected_remaining_exalted: recommendedDivine
+        ? Math.round((divineEx / recommendedDivine.hit_prob) * 10) / 10
+        : 0,
       bailout_exalted: input.ssf ? null : (input.buy_exalted ?? null),
       whittling_target,
       classified_mods,
       strategic_notes,
-      alternatives: [],
+      alternatives: finisherAlternatives,
       provenance: MIDCRAFT_PROVENANCE,
     };
   }
@@ -826,35 +1193,6 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       provenance: MIDCRAFT_PROVENANCE,
     };
   }
-
-  // Collapse hybrid multi-line mods sharing one groupId into single affix slots for slot-level counts.
-  interface SlotAffix {
-    side: AffixSide;
-    isFractured: boolean;
-    isDesecrated: boolean;
-    isKeeper: boolean;
-    isChase: boolean;
-  }
-  const slotMap = new Map<string, SlotAffix>();
-  analyzed.forEach((a, idx) => {
-    const key = a.groupId != null ? `g:${a.groupId}` : `i:${idx}`;
-    const prev = slotMap.get(key);
-    if (prev) {
-      prev.isFractured = prev.isFractured || a.isFractured;
-      prev.isDesecrated = prev.isDesecrated || a.isDesecrated;
-      prev.isKeeper = prev.isKeeper || a.isKeeper;
-      prev.isChase = prev.isChase || Boolean(a.isChase);
-    } else {
-      slotMap.set(key, {
-        side: a.side,
-        isFractured: a.isFractured,
-        isDesecrated: a.isDesecrated,
-        isKeeper: a.isKeeper,
-        isChase: Boolean(a.isChase),
-      });
-    }
-  });
-  const uniqueSlots = [...slotMap.values()];
 
   // Check whether any missing target is blocked by a mutually exclusive mod family already kept on the item (#94)
   const exclusiveBlockedTargets: Array<{ target: string; family: string; existingLine: string }> = [];
@@ -993,13 +1331,22 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
   const nextTargetMatchingTiers = input.pool.tiers.filter((t) => matchesTargetMod(t, nextTarget));
   const isJewelry = /ring|amulet|belt/i.test(input.pool.itemClass);
 
-  // Flux resistance-swap tip when item has an unwanted Elemental Resistance and a missing target wants a different resistance
-  const FLUX_BY_RES_ELEMENT: Record<"fire" | "cold" | "lightning" | "chaos", { flux: string; label: string }> = {
-    fire: { flux: "Blazing Flux", label: "Fire" },
-    cold: { flux: "Chilling Flux", label: "Cold" },
-    lightning: { flux: "Crackling Flux", label: "Lightning" },
-    chaos: { flux: "Void Flux", label: "Chaos" },
+  // Flux resistance-swap tip & candidate when item has an unwanted Elemental Resistance and a missing target wants a different swappable resistance
+  const FLUX_BY_RES_ELEMENT: Record<
+    "fire" | "cold" | "lightning" | "chaos",
+    { flux: string; label: string; priceKeys: readonly string[]; defaultCost: number }
+  > = {
+    fire: { flux: "Blazing Flux", label: "Fire", priceKeys: ["blazingFluxEx", "blazing_flux", "fluxEx", "flux"], defaultCost: 12 },
+    cold: { flux: "Chilling Flux", label: "Cold", priceKeys: ["chillingFluxEx", "chilling_flux", "fluxEx", "flux"], defaultCost: 12 },
+    lightning: {
+      flux: "Crackling Flux",
+      label: "Lightning",
+      priceKeys: ["cracklingFluxEx", "crackling_flux", "fluxEx", "flux"],
+      defaultCost: 12,
+    },
+    chaos: { flux: "Void Flux", label: "Chaos", priceKeys: ["voidFluxEx", "void_flux", "fluxEx", "flux"], defaultCost: 25 },
   };
+  let fluxSwapCandidate: ScoredAlternative | null = null;
   const unwantedEleRes = analyzed.find(
     (a) => !a.isKeeper && !a.isFractured && /\bto\s+(fire|cold|lightning)(?:\s+and\s+chaos)?\s+resistances?\b/i.test(a.line),
   );
@@ -1007,95 +1354,55 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     const haveMatch = unwantedEleRes.line.match(/\bto\s+(fire|cold|lightning)(?:\s+and\s+chaos)?\s+resistances?\b/i);
     const haveElem = haveMatch?.[1]?.toLowerCase() as "fire" | "cold" | "lightning" | undefined;
     let wantedElem: "fire" | "cold" | "lightning" | "chaos" | null = null;
+    let wantedTargetStr: string | null = null;
     for (const mt of missing_targets) {
       if (/all\s+elemental\s+res/i.test(mt)) continue;
       if (/\bfire\s+res(?:istance)?\b/i.test(mt)) wantedElem = "fire";
       else if (/\bcold\s+res(?:istance)?\b/i.test(mt)) wantedElem = "cold";
       else if (/\blightning\s+res(?:istance)?\b/i.test(mt)) wantedElem = "lightning";
       else if (/\bchaos\s+res(?:istance)?\b/i.test(mt)) wantedElem = "chaos";
-      if (wantedElem && wantedElem !== haveElem) break;
+      if (wantedElem && wantedElem !== haveElem) {
+        wantedTargetStr = mt;
+        break;
+      }
       wantedElem = null;
     }
-    if (haveElem && wantedElem && wantedElem !== haveElem) {
+    if (haveElem && wantedElem && wantedTargetStr && wantedElem !== haveElem) {
       const targetSpec = FLUX_BY_RES_ELEMENT[wantedElem];
       strategic_notes.push(
         `Flux Resistance Swap: Item has unwanted "${unwantedEleRes.line}"; use ${targetSpec.flux} (Blazing/Chilling/Crackling/Void Flux) to cheaply swap it to ${targetSpec.label} Resistance (preserves hybrid Chaos portion on Desecrated mods).`,
       );
-    }
-  }
-
-  const totalKeepers = uniqueSlots.filter((a) => a.isKeeper).length;
-  const chaseKeeperCount = uniqueSlots.filter((a) => (a.isKeeper && (a.isFractured || a.isChase)) || a.isChase).length;
-  const commonKeeperCount = Math.max(0, totalKeepers - chaseKeeperCount);
-  const hasValuableKeepers = totalKeepers >= 1 || chaseKeeperCount >= 1 || item.fractured;
-  const junkDesecrated = analyzed.filter((a) => a.isDesecrated && !a.isKeeper);
-  const nonFracturedP = uniqueSlots.filter((a) => a.side === "prefix" && !a.isFractured);
-  const nonFracturedS = uniqueSlots.filter((a) => a.side === "suffix" && !a.isFractured);
-  const junkP = nonFracturedP.filter((a) => !a.isKeeper);
-  const junkS = nonFracturedS.filter((a) => !a.isKeeper);
-  const removableTotal = nonFracturedP.length + nonFracturedS.length;
-
-  const whittleRecoveryCost = prices.whittlingEx + prices.greaterChaosEx;
-  const sideAnnulAvgCost = (prices.sinistralAnnulEx + prices.dextralAnnulEx) / 2 + prices.annulEx;
-  const baseRecoveryCost = Math.max(whittleRecoveryCost * 1.07, sideAnnulAvgCost);
-  const baseRestartEx = Math.max(2, prices.baseEx + prices.alchemyEx);
-
-  // Estimate rarity-based replacement cost for endgame chase/T1 affixes (e.g. 35% MS = ~0.88% on i82 boots != 64 ex!)
-  let chaseReplacementEx = 0;
-  if (item.ilvl >= 65 && chaseKeeperCount >= 1) {
-    const baseTiers = input.pool.tiers.filter((t) => t.ilvl <= item.ilvl && (t.weight ?? 0) > 1 && t.influence !== "Desecrated");
-    const totalPWeight = baseTiers.filter((t) => t.side === "prefix").reduce((s, t) => s + (t.weight ?? 0), 0);
-    const totalSWeight = baseTiers.filter((t) => t.side === "suffix").reduce((s, t) => s + (t.weight ?? 0), 0);
-    let combinedRollProb = 1;
-    const seenGroupsForChase = new Set<string>();
-    for (const a of analyzed) {
-      if (!a.isChase && !a.isFractured) continue;
-      const gKey = a.tier?.group ?? a.line;
-      if (seenGroupsForChase.has(gKey)) continue;
-      seenGroupsForChase.add(gKey);
-      const w = a.tier?.weight ?? 0;
-      const sideTotal = a.side === "prefix" ? totalPWeight : a.side === "suffix" ? totalSWeight : totalPWeight + totalSWeight;
-      if (w > 0 && sideTotal > 0) {
-        const p = Math.min(0.5, Math.max(0.002, w / sideTotal));
-        combinedRollProb *= p;
-      } else {
-        combinedRollProb *= 0.05;
+      const alreadyHasWantedRes = analyzed.some((a) =>
+        new RegExp(`\\bto\\s+${wantedElem}(?:\\s+and\\s+(?:fire|cold|lightning|chaos))?\\s+resistances?\\b`, "i").test(
+          a.line,
+        ),
+      );
+      const { maxTier: wantedMaxTier } = stripTierQualifier(wantedTargetStr);
+      const tierMatchesWanted =
+        wantedMaxTier == null || !unwantedEleRes.tier || unwantedEleRes.tier.tier <= wantedMaxTier;
+      if ((item.rarity === "magic" || item.rarity === "rare") && !alreadyHasWantedRes && tierMatchesWanted) {
+        const fluxCostEx = resolveOptionalPrice(
+          input.prices,
+          pricesUsed,
+          prices,
+          targetSpec.priceKeys,
+          targetSpec.defaultCost,
+        );
+        fluxSwapCandidate = {
+          action: `${targetSpec.flux} (swap "${unwantedEleRes.line}" to ${targetSpec.label} Resistance)`,
+          hit_prob: 1,
+          cost_exalted: fluxCostEx,
+          risk: "Zero (swaps unwanted resistance to target element while preserving tier and any hybrid Chaos portion, without duplicating existing modifier types)",
+          targetLabel: wantedTargetStr,
+        };
       }
     }
-    const rawEst = baseRestartEx / Math.max(0.005, combinedRollProb);
-    // Conservative internal self-roll heuristic for ranking only (never quote as live Trade2 market value)
-    const capCeiling = !hasExplicitBaseEx || chaseKeeperCount >= 2 ? 2_500 : 1_200;
-    chaseReplacementEx = Math.min(capCeiling, Math.round(rawEst));
   }
 
-  let effectiveRestartCap: number;
-  if (item.fractured) {
-    effectiveRestartCap = Infinity;
-  } else if (item.ilvl < 65) {
-    effectiveRestartCap = baseRestartEx + totalKeepers * Math.max(2, baseRestartEx * 1.25);
-  } else if (prices.baseEx <= 25) {
-    if (totalKeepers === 0 && chaseKeeperCount === 0) {
-      effectiveRestartCap = baseRestartEx;
-    } else if (totalKeepers === 1 && chaseKeeperCount === 0) {
-      effectiveRestartCap = baseRestartEx * 2.5;
-    } else {
-      const chaseUnit =
-        !hasExplicitBaseEx && item.ilvl >= 75
-          ? Math.max(250, baseRestartEx * 10)
-          : Math.max(40, baseRestartEx * 3);
-      const commonUnit = Math.max(4, baseRestartEx * 0.8);
-      const heuristicCap = baseRestartEx + commonKeeperCount * commonUnit + chaseKeeperCount * chaseUnit;
-      effectiveRestartCap =
-        !hasExplicitBaseEx && chaseKeeperCount >= 1
-          ? Math.max(heuristicCap, chaseReplacementEx)
-          : hasExplicitBaseEx && chaseKeeperCount >= 2
-            ? Math.max(heuristicCap, Math.min(chaseReplacementEx, baseRecoveryCost * 1.5))
-            : heuristicCap;
-    }
-  } else {
-    const chaseUnit = Math.max(250, baseRestartEx * 5);
-    const commonUnit = Math.max(15, baseRestartEx * 1.2);
-    effectiveRestartCap = Math.max(baseRestartEx + commonKeeperCount * commonUnit + chaseKeeperCount * chaseUnit, chaseReplacementEx);
+  if (item.rarity === "rare" && estimatedItemValueEx > lockCostEx) {
+    strategic_notes.push(
+      `Hinekora's Lock Foresight: Estimated item value (~${Math.round(estimatedItemValueEx)} ex) exceeds Hinekora's Lock cost (~${Math.round(lockCostEx)} ex) — apply Hinekora's Lock to preview the outcome of an expensive slam, Fracturing Orb, or Orb of Annulment before committing.`,
+    );
   }
 
   const rawSlotPenaltyEx =
@@ -1133,29 +1440,36 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     }
   }
 
-  const isCasterStaff =
-    /\bstaves?\b|\bstaff\b/i.test(itemClassForEssence) && !/quarterstaff|quarterstaves/i.test(itemClassForEssence);
-  const missingCastSpeed = missing_targets.some((t) => /\bcast\s+speed\b/i.test(t));
-  const missingExtraCold = missing_targets.some((t) => /\bextra\s+cold\b|\bas\s+extra\s+cold\b/i.test(t));
-  if (item.rarity === "rare" && isCasterStaff && missingCastSpeed && missingExtraCold) {
+  const matchedAlloys =
+    item.rarity === "rare" ? matchAlloysForTargets(itemClassForEssence, item.baseType, missing_targets) : [];
+  for (const ma of matchedAlloys) {
+    const sideDesc = ma.side === "both" ? "1 mod" : `${ma.side}`;
     if (!canAddCraftedMod) {
       strategic_notes.push(
         hasAstridCreativity
-          ? `Transcendent Alloy Blocked (${usedCrafted}/2 crafted mods): Transcendent Alloy grants Caster Staff suffix "(39-47)% increased Cast Speed / Gain (11-16)% of Elemental Damage as Extra Cold Damage", but 2 crafted modifiers already exist even with Astrid's Creativity (Socket-bound).`
-          : `Transcendent Alloy Tip: Transcendent Alloy grants Caster Staff suffix "(39-47)% increased Cast Speed / Gain (11-16)% of Elemental Damage as Extra Cold Damage" (rare_replace, supports Omen of Dextral Crystallisation), but 1 crafted modifier already exists — socket Astrid's Creativity (Socket-bound, Limited to: 1, raises cap to 2) first${item.sockets > 0 ? "" : " (requires an open Rune Socket)"}.`,
+          ? `${ma.alloy.name} Blocked (${usedCrafted}/2 crafted mods): ${ma.alloy.name} grants "${ma.modText}", but 2 crafted modifiers already exist even with Astrid's Creativity (Socket-bound).`
+          : `${ma.alloy.name} Tip: ${ma.alloy.name} grants ${sideDesc} "${ma.modText}" (rare_replace, supports Omen of Sinistral/Dextral Crystallisation), but 1 crafted modifier already exists — socket Astrid's Creativity (Socket-bound, Limited to: 1, raises cap to 2) first${item.sockets > 0 ? "" : " (requires an open Rune Socket)"}.`,
       );
     } else {
       strategic_notes.push(
-        `Transcendent Alloy Tip: On a Rare Caster Staff, Transcendent Alloy (rare_replace, crafted modifier) guarantees suffix "(39-47)% increased Cast Speed / Gain (11-16)% of Elemental Damage as Extra Cold Damage" — pair with Omen of Dextral Crystallisation to protect prefixes (uses 1 crafted modifier slot${usedCrafted > 0 && hasAstridCreativity ? `; Astrid's Creativity active at ${usedCrafted}/2` : ""}).`,
+        `${ma.alloy.name} Tip: On a Rare ${normalizeEssenceItemClass(itemClassForEssence) || itemClassForEssence}, ${ma.alloy.name} (rare_replace, crafted modifier${ma.provisional ? ", provisional 1.0.0 outcome" : ""}) grants ${sideDesc} "${ma.modText}" — supports Omen of Sinistral/Dextral Crystallisation (uses 1 crafted modifier slot${usedCrafted > 0 && hasAstridCreativity ? `; Astrid's Creativity active at ${usedCrafted}/2` : ""}).`,
       );
     }
   }
 
-  // Unfractured rare with 1-2 keepers & <= 3 non-desecrated mods: state the PoE2 1.0.0 Fracturing Orb rule
-  const fracturableModCount = uniqueSlots.filter((a) => !a.isDesecrated && !a.isFractured).length;
+  // Unfractured rare with keepers: state the PoE2 1.0.0 Fracturing Orb rule (<= 3) or active Fracturing Orb candidate (>= 4)
+  const fracturableSlots = uniqueSlots.filter((a) => !a.isDesecrated && !a.isFractured);
+  const fracturableModCount = fracturableSlots.length;
+  const nonDesecratedKeepers = fracturableSlots.filter((a) => a.isKeeper).length;
   if (item.rarity === "rare" && !item.fractured && totalKeepers >= 1 && fracturableModCount <= 3) {
     strategic_notes.push(
       "Fracture Lock Rule (PoE2 1.0.0): Fracturing Orbs now require at least 4 fracturable (non-Desecrated) modifiers — Desecrated mods (revealed or unrevealed) cannot be fractured and do NOT count toward the 4-mod minimum, so the pre-1.0 1-in-3 unrevealed-Desecrate trick no longer works (expect 1-in-4 / 25% at 4 fracturable mods).",
+    );
+  }
+  if (item.rarity === "rare" && !item.fractured && nonDesecratedKeepers >= 1 && fracturableModCount >= 4) {
+    const fracProb = nonDesecratedKeepers / fracturableModCount;
+    strategic_notes.push(
+      `Fracturing Orb Option: Item has ${fracturableModCount} fracturable (non-Desecrated) modifiers (${nonDesecratedKeepers} keeper) — Fracturing Orb locks 1 random non-Desecrated modifier permanently (${nonDesecratedKeepers}-in-${fracturableModCount} / ${Math.round(fracProb * 100)}% keeper lock) and cannot be undone on miss.`,
     );
   }
   if (item.rarity === "rare" && !item.fractured && item.desecrated.length > 0) {
@@ -1200,22 +1514,31 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
   const ultraTightCampaignBudget =
     !item.fractured && prices.baseEx <= 2 && budgetLimit !== null && budgetLimit <= 5;
   const alternatives: ScoredAlternative[] = [];
+  if (fluxSwapCandidate) {
+    alternatives.push(fluxSwapCandidate);
+  }
   const isDesecrateOnlyTarget =
     item.rarity === "rare" &&
     nextTargetMatchingTiers.length > 0 &&
     nextTargetMatchingTiers.every((t) => t.influence === "Desecrated");
   const openSlotTotal = open_prefixes + open_suffixes;
   const earlyDesecrateBurn = item.rarity === "rare" && openSlotTotal >= 3 && !isDesecrateOnlyTarget;
+  const nonDesecratedJunkCountForScore = fracturableModCount - nonDesecratedKeepers;
   const effectiveScore = (a: ScoredAlternative): number => {
     if (a.hit_prob <= 0) return -1;
     // Omen of Light cleanup on junk desecrated mod is a 100% deterministic setup move
     if (a.action.startsWith("Omen of Light")) return 10;
+    // Protective Fracturing Orb setup move does not directly roll missing targets; keep it ranked below active target moves
+    if (a.action.startsWith("Fracturing Orb")) {
+      return 1e-9 * (a.hit_prob / Math.max(1, a.cost_exalted));
+    }
     if (ultraTightCampaignBudget) {
       const evCost = Math.max(0.1, a.cost_exalted + (a.brickProb ?? 0) * brickPenaltyEx);
       return a.hit_prob / evCost;
     }
     const isDesecrate = a.action.startsWith("Desecrate");
     const isPlainChaos = /^(?:(?:Greater|Perfect)\s+)?Chaos Orb\b/.test(a.action);
+    const isGreaterExalt = a.action.startsWith("Omen of Greater Exaltation");
     // Using the single Desecrated slot early (3+ open slots) burns the 5th/6th-mod finisher unless cleared with Omen of Light.
     const cappedLightBurn = Math.min(omenOfLightEx * 0.25, effectiveRestartCap * 1.5);
     const missPenalty = isPlainChaos
@@ -1224,13 +1547,37 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         ? earlyDesecrateBurn
           ? Math.max(slotPenaltyEx * 1.8, cappedLightBurn)
           : slotPenaltyEx * 0.85
-        : slotPenaltyEx;
+        : isGreaterExalt
+          ? slotPenaltyEx * (openSlotTotal === 2 && missing_targets.length >= 2 ? 1.4 : 1.15)
+          : slotPenaltyEx;
     const brickCost = (a.brickProb ?? 0) * brickPenaltyEx;
     const effectiveCost = Math.max(1, a.cost_exalted + (1 - a.hit_prob) * missPenalty + brickCost);
     return a.hit_prob / effectiveCost;
   };
 
   if (item.rarity === "normal") {
+    const transmuteEx = resolveOptionalPrice(
+      input.prices,
+      pricesUsed,
+      prices,
+      ["transmuteEx", "transmute", "transmutationEx", "transmutation"],
+      0.2,
+    );
+    const greaterTransmuteEx = resolveOptionalPrice(
+      input.prices,
+      pricesUsed,
+      prices,
+      ["greaterTransmuteEx", "greater_transmute", "transmute_greater", "greaterTransmutationEx"],
+      1.5,
+    );
+    const perfectTransmuteEx = resolveOptionalPrice(
+      input.prices,
+      pricesUsed,
+      prices,
+      ["perfectTransmuteEx", "perfect_transmute", "transmute_perfect", "perfectTransmutationEx"],
+      6,
+    );
+
     const transmute = computeCraftOdds({
       pool: input.pool,
       ilvl: item.ilvl,
@@ -1245,9 +1592,49 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     alternatives.push({
       action: "Orb of Transmutation (upgrade Normal to Magic)",
       hit_prob: transmute.hitProbability,
-      cost_exalted: 0.2,
+      cost_exalted: transmuteEx,
       risk: "Zero (fresh normal base)",
     });
+
+    const greaterTransmute = computeCraftOdds({
+      pool: input.pool,
+      ilvl: item.ilvl,
+      target: nextTarget,
+      lever: "transmute_greater",
+      existingGroups,
+      existingFamilies,
+      openPrefixes: 1,
+      openSuffixes: 1,
+      skipWarnings: true,
+    });
+    if (greaterTransmute.hitProbability > transmute.hitProbability) {
+      alternatives.push({
+        action: "Greater Orb of Transmutation (upgrade Normal to Magic, lvl >= 44)",
+        hit_prob: greaterTransmute.hitProbability,
+        cost_exalted: greaterTransmuteEx,
+        risk: "Zero (fresh normal base; enforces minimum mod level 44)",
+      });
+    }
+
+    const perfectTransmute = computeCraftOdds({
+      pool: input.pool,
+      ilvl: item.ilvl,
+      target: nextTarget,
+      lever: "transmute_perfect",
+      existingGroups,
+      existingFamilies,
+      openPrefixes: 1,
+      openSuffixes: 1,
+      skipWarnings: true,
+    });
+    if (perfectTransmute.hitProbability > Math.max(transmute.hitProbability, greaterTransmute.hitProbability)) {
+      alternatives.push({
+        action: "Perfect Orb of Transmutation (upgrade Normal to Magic, lvl >= 70)",
+        hit_prob: perfectTransmute.hitProbability,
+        cost_exalted: perfectTransmuteEx,
+        risk: "Zero (fresh normal base; enforces minimum mod level 70)",
+      });
+    }
 
     const alchSingle = computeCraftOdds({
       pool: input.pool,
@@ -1311,6 +1698,28 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     }
   } else if (item.rarity === "magic") {
     if (open_prefixes > 0 || open_suffixes > 0) {
+      const augmentEx = resolveOptionalPrice(
+        input.prices,
+        pricesUsed,
+        prices,
+        ["augmentEx", "augment", "augmentationEx", "augmentation"],
+        0.5,
+      );
+      const greaterAugmentEx = resolveOptionalPrice(
+        input.prices,
+        pricesUsed,
+        prices,
+        ["greaterAugmentEx", "greater_augment", "augment_greater", "greaterAugmentationEx"],
+        2,
+      );
+      const perfectAugmentEx = resolveOptionalPrice(
+        input.prices,
+        pricesUsed,
+        prices,
+        ["perfectAugmentEx", "perfect_augment", "augment_perfect", "perfectAugmentationEx"],
+        8,
+      );
+
       const aug = computeCraftOdds({
         pool: input.pool,
         ilvl: item.ilvl,
@@ -1325,9 +1734,49 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       alternatives.push({
         action: "Orb of Augmentation (fill open Magic slot)",
         hit_prob: aug.hitProbability,
-        cost_exalted: 0.5,
+        cost_exalted: augmentEx,
         risk: "Low (preserves existing Magic mod)",
       });
+
+      const greaterAug = computeCraftOdds({
+        pool: input.pool,
+        ilvl: item.ilvl,
+        target: nextTarget,
+        lever: "augment_greater",
+        existingGroups,
+        existingFamilies,
+        openPrefixes: open_prefixes,
+        openSuffixes: open_suffixes,
+        skipWarnings: true,
+      });
+      if (greaterAug.hitProbability > aug.hitProbability) {
+        alternatives.push({
+          action: "Greater Orb of Augmentation (fill open Magic slot, lvl >= 44)",
+          hit_prob: greaterAug.hitProbability,
+          cost_exalted: greaterAugmentEx,
+          risk: "Low (cuts low-tier mod dilution with min mod level 44, preserves existing Magic mod)",
+        });
+      }
+
+      const perfectAug = computeCraftOdds({
+        pool: input.pool,
+        ilvl: item.ilvl,
+        target: nextTarget,
+        lever: "augment_perfect",
+        existingGroups,
+        existingFamilies,
+        openPrefixes: open_prefixes,
+        openSuffixes: open_suffixes,
+        skipWarnings: true,
+      });
+      if (perfectAug.hitProbability > Math.max(aug.hitProbability, greaterAug.hitProbability)) {
+        alternatives.push({
+          action: "Perfect Orb of Augmentation (fill open Magic slot, lvl >= 70)",
+          hit_prob: perfectAug.hitProbability,
+          cost_exalted: perfectAugmentEx,
+          risk: "Low (highest tier-floor protection with min mod level 70, preserves existing Magic mod)",
+        });
+      }
     }
 
     const regalEx = resolveOptionalPrice(input.prices, pricesUsed, prices, ["regalEx", "regal"], 1.02);
@@ -1569,6 +2018,62 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           risk: "Low (highest tier-floor protection for precious open slot, preserves existing mods)",
           slotSide: open_prefixes > 0 && open_suffixes > 0 ? "both" : open_prefixes > 0 ? "prefix" : "suffix",
         });
+      }
+
+      // Omen of Greater Exaltation (double-slam) when Rare has >= 2 open affix slots
+      if (open_prefixes + open_suffixes >= 2 && !isDesecrateOnlyTarget) {
+        const greaterExaltVariants: Array<{
+          lever: "exalt" | "exalt_greater" | "exalt_perfect";
+          label: string;
+          orbCost: number;
+          singleProb: number;
+          risk: string;
+        }> = [
+          {
+            lever: "exalt",
+            label: "Omen of Greater Exaltation + Exalted Orb",
+            orbCost: prices.exaltEx,
+            singleProb: plain.hitProbability,
+            risk: "Medium (fills 2 open slots in one click; preserves existing mods)",
+          },
+          {
+            lever: "exalt_greater",
+            label: "Omen of Greater Exaltation + Greater Exalted Orb (lvl >= 35)",
+            orbCost: prices.greaterExaltEx,
+            singleProb: greater.hitProbability,
+            risk: "Low-Medium (fills 2 open slots with lvl >= 35 floor at one orb cost; preserves existing mods)",
+          },
+          {
+            lever: "exalt_perfect",
+            label: "Omen of Greater Exaltation + Perfect Exalted Orb (lvl >= 50)",
+            orbCost: prices.perfectExaltEx,
+            singleProb: perfect.hitProbability,
+            risk: "Low-Medium (fills 2 open slots with lvl >= 50 floor at one orb cost; preserves existing mods)",
+          },
+        ];
+        for (const variant of greaterExaltVariants) {
+          const doubleOdds = computeCraftOdds({
+            pool: input.pool,
+            ilvl: item.ilvl,
+            target: nextTarget,
+            lever: variant.lever,
+            omen: "greater_exaltation",
+            existingGroups,
+            existingFamilies,
+            openPrefixes: open_prefixes,
+            openSuffixes: open_suffixes,
+            skipWarnings: true,
+          });
+          if (doubleOdds.hitProbability > variant.singleProb) {
+            alternatives.push({
+              action: variant.label,
+              hit_prob: doubleOdds.hitProbability,
+              cost_exalted: Math.round((prices.greaterExaltOmenEx + variant.orbCost) * 100) / 100,
+              risk: variant.risk,
+              slotSide: open_prefixes > 0 && open_suffixes > 0 ? "both" : open_prefixes > 0 ? "prefix" : "suffix",
+            });
+          }
+        }
       }
 
       let sinPlainProb = 0;
@@ -2063,10 +2568,80 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
             });
           }
 
-          if (des.desecratedWeightsEstimated) {
-            strategic_notes.push(
-              "Estimated Desecrated Odds: Bundled PoE2 1.0.0 data carries placeholder w=1 weights for Desecrated-only modifiers, so Desecrate odds are estimated uniformly across eligible Desecrated-only modifiers on that side (3 Well of Souls unveil choices without replacement).",
-            );
+          const pushLichDesecrateOmens = (
+            sideOmen: "sinistral_necromancy" | "dextral_necromancy" | null,
+            sideCost: number,
+            sideLabel: string,
+            sideSlot: AffixSide | "both",
+            baselineProb: number,
+            openP: number,
+            openS: number,
+          ) => {
+            if (boneSpec.kind !== "jawbone" && boneSpec.kind !== "collarbone") return false;
+            let emittedAny = false;
+            for (const lichSpec of ABYSSAL_LICH_OMENS) {
+              const lichTiers = input.pool.tiers.filter(
+                (t) => t.influence === "Desecrated" && lichSpec.lordRe.test(`${t.id} ${t.name}`),
+              );
+              const matchedLich = lichTiers.filter((t) => matchesTargetMod(t, nextTarget));
+              if (matchedLich.length === 0) continue;
+              const lichPoolTiers =
+                sideOmen === null && matchedLich.every((t) => t.weight <= 1)
+                  ? lichTiers.filter((t) => matchedLich.some((m) => m.side === t.side))
+                  : lichTiers;
+              const lichPool: ModPoolSpec = { ...input.pool, tiers: lichPoolTiers };
+              const lichOdds = computeCraftOdds({
+                pool: lichPool,
+                ilvl: item.ilvl,
+                target: nextTarget,
+                lever: "desecrate",
+                ...(sideOmen ? { omen: sideOmen } : {}),
+                existingGroups,
+                existingFamilies,
+                openPrefixes: openP,
+                openSuffixes: openS,
+                skipWarnings: true,
+              });
+              if (lichOdds.hitProbability > baselineProb && lichOdds.hitProbability > 0) {
+                const lichCost = resolveOptionalPrice(
+                  input.prices,
+                  pricesUsed,
+                  prices,
+                  lichSpec.priceKeys,
+                  lichSpec.defaultCost,
+                );
+                alternatives.push({
+                  action: `Desecrate (${lichSpec.omenName} + ${sideLabel}${boneSpec.preservedName} + Well of Souls reveal; guarantees ${lichSpec.lordName} mod)`,
+                  hit_prob: lichOdds.hitProbability,
+                  cost_exalted: Math.round((preservedBoneEx + lichCost + sideCost) * 100) / 100,
+                  risk: `${desRiskNote(true)} — Weapon/Jewellery only; guarantees ${lichSpec.lordName} Desecrated sub-pool`,
+                  slotSide: sideSlot,
+                });
+                emittedAny = true;
+              }
+            }
+            return emittedAny;
+          };
+
+          const sawLichEstimated =
+            pushLichDesecrateOmens(
+              bestSideOmen,
+              bestSideCost,
+              bestSideLabel,
+              bestSideSlot,
+              bestPreservedOdds.hitProbability,
+              open_prefixes,
+              open_suffixes,
+            ) ||
+            (bestSideOmen !== null &&
+              pushLichDesecrateOmens(null, 0, "", desSlotSide, des.hitProbability, open_prefixes, open_suffixes));
+
+          if (des.desecratedWeightsEstimated || sawLichEstimated) {
+            if (!strategic_notes.some((n) => n.startsWith("Estimated Desecrated Odds:"))) {
+              strategic_notes.push(
+                "Estimated Desecrated Odds: Bundled PoE2 1.0.0 data carries placeholder w=1 weights for Desecrated-only modifiers, so Desecrate odds are estimated uniformly across eligible Desecrated-only modifiers on that side (3 Well of Souls unveil choices without replacement).",
+              );
+            }
           }
         }
       }
@@ -2254,7 +2829,79 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           }
         }
 
-        if (sawEstimatedDesecrate) {
+        if (boneSpec.kind === "jawbone" || boneSpec.kind === "collarbone") {
+          for (const lichSpec of ABYSSAL_LICH_OMENS) {
+            const lichTiers = input.pool.tiers.filter(
+              (t) => t.influence === "Desecrated" && lichSpec.lordRe.test(`${t.id} ${t.name}`),
+            );
+            const matchedLich = lichTiers.filter((t) => matchesTargetMod(t, nextTarget));
+            if (matchedLich.length === 0) continue;
+            const lichPoolTiers =
+              matchedLich.every((t) => t.weight <= 1)
+                ? lichTiers.filter((t) => matchedLich.some((m) => m.side === t.side))
+                : lichTiers;
+            const lichPool: ModPoolSpec = { ...input.pool, tiers: lichPoolTiers };
+            const lichCost = resolveOptionalPrice(
+              input.prices,
+              pricesUsed,
+              prices,
+              lichSpec.priceKeys,
+              lichSpec.defaultCost,
+            );
+            const preferSideOmen: "sinistral_necromancy" | "dextral_necromancy" | null =
+              nonFracturedP.length > 0 && junkP.length > 0 && targetHasPrefix && !targetHasSuffix
+                ? "sinistral_necromancy"
+                : nonFracturedS.length > 0 && junkS.length > 0 && targetHasSuffix && !targetHasPrefix
+                  ? "dextral_necromancy"
+                  : null;
+            const sideSafeRate =
+              preferSideOmen === "sinistral_necromancy"
+                ? junkP.length / nonFracturedP.length
+                : preferSideOmen === "dextral_necromancy"
+                  ? junkS.length / nonFracturedS.length
+                  : randomSafeRate;
+            if (sideSafeRate <= 0) continue;
+            const lichSaveOdds = computeCraftOdds({
+              pool: lichPool,
+              ilvl: item.ilvl,
+              target: nextTarget,
+              lever: "desecrate",
+              ...(preferSideOmen ? { omen: preferSideOmen } : {}),
+              existingGroups,
+              existingFamilies,
+              openPrefixes: preferSideOmen === "dextral_necromancy" ? 0 : nonFracturedP.length > 0 ? 1 : 0,
+              openSuffixes: preferSideOmen === "sinistral_necromancy" ? 0 : nonFracturedS.length > 0 ? 1 : 0,
+              skipWarnings: true,
+            });
+            if (lichSaveOdds.hitProbability > 0) {
+              sawEstimatedDesecrate = true;
+              const sideCostEx =
+                preferSideOmen === "sinistral_necromancy"
+                  ? sinistralNecromancyEx
+                  : preferSideOmen === "dextral_necromancy"
+                    ? dextralNecromancyEx
+                    : 0;
+              const sideLabel =
+                preferSideOmen === "sinistral_necromancy"
+                  ? "Omen of Sinistral Necromancy + "
+                  : preferSideOmen === "dextral_necromancy"
+                    ? "Omen of Dextral Necromancy + "
+                    : "";
+              alternatives.push({
+                action: `Desecrate (${lichSpec.omenName} + ${sideLabel}${boneSpec.preservedName} + Well of Souls reveal; guarantees ${lichSpec.lordName} mod)`,
+                hit_prob: lichSaveOdds.hitProbability * sideSafeRate,
+                cost_exalted: Math.round((preservedBoneEx + lichCost + sideCostEx) * 100) / 100,
+                brickProb: 1 - sideSafeRate,
+                risk:
+                  sideSafeRate >= 1
+                    ? `Zero collateral risk (Weapon/Jewellery only; guarantees ${lichSpec.lordName} Desecrated sub-pool; Desecrated weights are estimated)`
+                    : `Medium (${Math.round((1 - sideSafeRate) * 100)}% risk of replacing a keeper mod; guarantees ${lichSpec.lordName} Desecrated sub-pool; Desecrated weights are estimated)`,
+              });
+            }
+          }
+        }
+
+        if (sawEstimatedDesecrate && !strategic_notes.some((n) => n.startsWith("Estimated Desecrated Odds:"))) {
           strategic_notes.push(
             "Estimated Desecrated Odds: Bundled PoE2 1.0.0 data carries placeholder w=1 weights for Desecrated-only modifiers, so Desecrate odds are estimated uniformly across eligible Desecrated-only modifiers on that side (3 Well of Souls unveil choices without replacement).",
           );
@@ -2445,6 +3092,83 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       }
     }
 
+    // Omen of Putrefaction (full/bricked unwanted Rare -> replaces all existing modifiers with 6 unrevealed Desecrated modifiers & Corrupts)
+    if (!item.fractured && totalKeepers === 0 && (uniqueSlots.length >= 5 || (open_prefixes === 0 && open_suffixes === 0))) {
+      const boneSpec = resolveAbyssalBoneSpec(itemClassForEssence);
+      const preservedBoneEx =
+        readOptionalPrice(input.prices, boneSpec.preservedKeys) ??
+        readOptionalPrice(pricesUsed, boneSpec.preservedKeys) ??
+        readOptionalPrice(prices, boneSpec.preservedKeys) ??
+        readOptionalPrice(input.prices, ["preservedBoneEx", "preserved_bone", "desecrateEx", "desecrate"]) ??
+        readOptionalPrice(pricesUsed, ["preservedBoneEx", "preserved_bone", "desecrateEx", "desecrate"]) ??
+        boneSpec.preservedDefault;
+      const putrefactionEx = resolveOptionalPrice(
+        input.prices,
+        pricesUsed,
+        prices,
+        ["putrefactionEx", "omenOfPutrefactionEx", "omen_of_putrefaction", "putrefaction"],
+        250,
+      );
+      const putreDes = computeCraftOdds({
+        pool: input.pool,
+        ilvl: item.ilvl,
+        target: nextTarget,
+        lever: "desecrate",
+        existingGroups: [],
+        existingFamilies: [],
+        openPrefixes: maxP,
+        openSuffixes: maxS,
+        skipWarnings: true,
+      });
+      const isWeaponOrBelt =
+        (boneSpec.kind === "jawbone" && !/quiver/i.test(itemClassForEssence)) || /\bbelts?\b/i.test(itemClassForEssence);
+      strategic_notes.push(
+        `Omen of Putrefaction Option: Pair Omen of Putrefaction + ${boneSpec.preservedName} to replace all existing modifiers with 6 unrevealed Desecrated modifiers (18 reveal choices at the Well of Souls) and Corrupt the item. CRITICAL: Add Quality and Sockets BEFORE applying Omen of Putrefaction.${isWeaponOrBelt ? " Note: Best on Boots, Rings, Body Armours, Gloves, and Quivers (generally avoid on Weapons or Belts)." : ""}`,
+      );
+      if (putreDes.hitProbability > 0) {
+        const desHasPrefix = putreDes.matchedTiers.some((t) => t.side === "prefix");
+        const desHasSuffix = putreDes.matchedTiers.some((t) => t.side === "suffix");
+        const slotCount =
+          desHasPrefix && !desHasSuffix ? maxP : desHasSuffix && !desHasPrefix ? maxS : maxP + maxS;
+        const putreHitProb = Math.min(1, 1 - Math.pow(1 - putreDes.hitProbability, Math.max(1, slotCount)));
+        alternatives.push({
+          action: `Desecrate (Omen of Putrefaction + ${boneSpec.preservedName}; replaces all mods with 6 unrevealed Desecrated mods & Corrupts)`,
+          hit_prob: putreHitProb,
+          cost_exalted: Math.round((putrefactionEx + preservedBoneEx) * 100) / 100,
+          risk: `High-Irreversible (CRITICAL: add Quality & Sockets BEFORE using Omen of Putrefaction — replaces all modifiers and Corrupts the item; Desecrated weights are community estimates${isWeaponOrBelt ? "; avoid on Weapons/Belts" : ""})`,
+        });
+        if (!strategic_notes.some((n) => n.startsWith("Estimated Desecrated Odds:"))) {
+          strategic_notes.push(
+            "Estimated Desecrated Odds: Bundled PoE2 1.0.0 data carries placeholder w=1 weights for Desecrated-only modifiers, so Desecrate odds are estimated uniformly across eligible Desecrated-only modifiers on that side (3 Well of Souls unveil choices without replacement).",
+          );
+        }
+      }
+    }
+
+    // Active Fracturing Orb candidate: unfractured Rare with >= 1 non-Desecrated keeper and >= 4 fracturable (non-Desecrated) mods
+    if (!item.fractured && nonDesecratedKeepers >= 1 && fracturableModCount >= 4) {
+      const fracturingOrbEx = resolveOptionalPrice(
+        input.prices,
+        pricesUsed,
+        prices,
+        ["fracturingOrbEx", "fracturing_orb", "fracturingEx", "fractureEx", "fracture"],
+        300,
+      );
+      const fracProb = nonDesecratedKeepers / fracturableModCount;
+      const missPct = Math.round((1 - fracProb) * 100);
+      alternatives.push({
+        action: `Fracturing Orb (locks 1 random non-Desecrated mod: ${nonDesecratedKeepers}-in-${fracturableModCount} / ${Math.round(fracProb * 100)}% keeper lock)`,
+        hit_prob: fracProb,
+        cost_exalted: fracturingOrbEx,
+        brickProb: 1 - fracProb,
+        risk:
+          missPct > 0
+            ? `High-Irreversible (locks 1 random non-Desecrated modifier permanently — ${missPct}% chance to lock a non-keeper mod and cannot be undone on miss)`
+            : "Irreversible (permanently locks 1 of your kept non-Desecrated modifiers; cannot apply another Fracturing Orb afterward)",
+        recommendedText: `Fracturing Orb (locks 1 random non-Desecrated mod: ${nonDesecratedKeepers}-in-${fracturableModCount} / ${Math.round(fracProb * 100)}% keeper lock) before rolling "${nextTarget}".`,
+      });
+    }
+
     // Verified Rare-replace (Perfect / Corrupted) Essences + Crystallisation Omens
     const essRareMatch = findMatchingEssences({
       itemClass: itemClassForEssence,
@@ -2540,79 +3264,92 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       }
     }
 
-    // Verified Transcendent Alloy candidate on Rare Caster Staves targeting Cast Speed + Extra Cold
-    if (
-      isCasterStaff &&
-      missingCastSpeed &&
-      missingExtraCold &&
-      canAddCraftedMod &&
-      removableTotal > 0 &&
-      /\bcast\s+speed\b|\bextra\s+cold\b/i.test(nextTarget) &&
-      (open_suffixes > 0 || nonFracturedS.length > 0)
-    ) {
-      const alloyEx = resolveOptionalPrice(
-        input.prices,
-        pricesUsed,
-        prices,
-        ["transcendentAlloyEx", "transcendent_alloy", "alloyEx"],
-        prices.perfectEssenceEx,
-      );
+    // All 13 Verisium Remnant Alloys from ALLOY_CATALOG_1_0 (rare_replace, crafted mod, supports Crystallisation)
+    for (const alloyMatch of matchedAlloys) {
+      if (!canAddCraftedMod || removableTotal <= 0) break;
+      const { alloy, side: alloySide, modText, target: alloyTarget, provisional } = alloyMatch;
+      if (alloySide === "prefix" && open_prefixes === 0 && nonFracturedP.length === 0) continue;
+      if (alloySide === "suffix" && open_suffixes === 0 && nonFracturedS.length === 0) continue;
+
+      const alloyEx = resolveAlloyPriceEx(alloy, input.prices, pricesUsed, prices, prices.alloyEx);
+      const provTag = provisional ? "; provisional 1.0.0 item-class outcome" : "";
       const fullBothSides = open_prefixes === 0 && open_suffixes === 0;
-      const unomenedCanRun = open_suffixes > 0 || nonFracturedP.length === 0 || (fullBothSides && nonFracturedS.length > 0);
+      const unomenedCanRun =
+        alloySide === "both" ||
+        (alloySide === "prefix" && (open_prefixes > 0 || nonFracturedS.length === 0 || (fullBothSides && nonFracturedP.length > 0))) ||
+        (alloySide === "suffix" && (open_suffixes > 0 || nonFracturedP.length === 0 || (fullBothSides && nonFracturedS.length > 0)));
+
       if (unomenedCanRun) {
         let safeRate = (junkP.length + junkS.length) / removableTotal;
         let removedLabel = "1 random mod";
         let riskText =
           safeRate >= 1
-            ? "Zero collateral risk (all removable mods are non-keepers; uses 1 crafted modifier slot)"
-            : `${Math.round((1 - safeRate) * 100)}% risk of removing a keeper mod (uses 1 crafted modifier slot)`;
-        if (fullBothSides && nonFracturedS.length > 0) {
+            ? `Zero collateral risk (all removable mods are non-keepers; uses 1 crafted modifier slot${provTag})`
+            : `${Math.round((1 - safeRate) * 100)}% risk of removing a keeper mod (uses 1 crafted modifier slot${provTag})`;
+        if (fullBothSides && alloySide === "prefix" && nonFracturedP.length > 0) {
+          safeRate = junkP.length / nonFracturedP.length;
+          removedLabel = "1 prefix";
+          riskText =
+            safeRate >= 1
+              ? `Zero collateral risk (full 6-mod item forces prefix-only removal — 0% collateral risk to suffixes & fractured mods; uses 1 crafted modifier slot${provTag})`
+              : `${Math.round((1 - safeRate) * 100)}% risk to keeper prefix (full 6-mod item forces prefix-only removal — 0% collateral risk to suffixes; uses 1 crafted modifier slot${provTag})`;
+        } else if (fullBothSides && alloySide === "suffix" && nonFracturedS.length > 0) {
           safeRate = junkS.length / nonFracturedS.length;
           removedLabel = "1 suffix";
           riskText =
             safeRate >= 1
-              ? "Zero collateral risk (full 6-mod item forces suffix-only removal — 0% collateral risk to prefixes & fractured mods; uses 1 crafted modifier slot)"
-              : `${Math.round((1 - safeRate) * 100)}% risk to keeper suffix (full 6-mod item forces suffix-only removal — 0% collateral risk to prefixes; uses 1 crafted modifier slot)`;
+              ? `Zero collateral risk (full 6-mod item forces suffix-only removal — 0% collateral risk to prefixes & fractured mods; uses 1 crafted modifier slot${provTag})`
+              : `${Math.round((1 - safeRate) * 100)}% risk to keeper suffix (full 6-mod item forces suffix-only removal — 0% collateral risk to prefixes; uses 1 crafted modifier slot${provTag})`;
         }
         if (safeRate > 0 || !fullBothSides) {
+          const actionText = `${alloy.name} (removes ${removedLabel}, guarantees "${modText}")`;
+          const isNamedTarget = Boolean(findAlloyByName(alloyTarget));
           alternatives.push({
-            action: `Transcendent Alloy (removes ${removedLabel}, guarantees "39-47% increased Cast Speed / Gain 11-16% of Elemental Damage as Extra Cold Damage")`,
+            action: actionText,
             hit_prob: safeRate,
             cost_exalted: alloyEx,
             brickProb: 1 - safeRate,
             risk: riskText,
+            targetLabel: alloyTarget,
+            ...(isNamedTarget ? { recommendedText: `${actionText} (${(safeRate * 100).toFixed(2)}% hit chance).` } : {}),
           });
         }
       }
-      if (nonFracturedS.length > 0) {
+      if (nonFracturedS.length > 0 && (alloySide !== "prefix" || open_prefixes > 0)) {
         const dexSafeRate = junkS.length / nonFracturedS.length;
         if (dexSafeRate > 0) {
+          const actionText = `Omen of Dextral Crystallisation + ${alloy.name} (removes suffix only, guarantees "${modText}")`;
+          const isNamedTarget = Boolean(findAlloyByName(alloyTarget));
           alternatives.push({
-            action:
-              'Omen of Dextral Crystallisation + Transcendent Alloy (removes suffix only, guarantees "39-47% increased Cast Speed / Gain 11-16% of Elemental Damage as Extra Cold Damage")',
+            action: actionText,
             hit_prob: dexSafeRate,
             cost_exalted: alloyEx + prices.dextralCrystallisationEx,
             brickProb: 1 - dexSafeRate,
             risk:
               dexSafeRate >= 1
-                ? "Zero collateral risk (removes junk suffix, protects all prefixes & fractured mods; uses 1 crafted modifier slot)"
-                : `${Math.round((1 - dexSafeRate) * 100)}% risk to keeper suffix (protects prefixes & fractured mods; uses 1 crafted modifier slot)`,
+                ? `Zero collateral risk (removes junk suffix, protects all prefixes & fractured mods; uses 1 crafted modifier slot${provTag})`
+                : `${Math.round((1 - dexSafeRate) * 100)}% risk to keeper suffix (protects prefixes & fractured mods; uses 1 crafted modifier slot${provTag})`,
+            targetLabel: alloyTarget,
+            ...(isNamedTarget ? { recommendedText: `${actionText} (${(dexSafeRate * 100).toFixed(2)}% hit chance).` } : {}),
           });
         }
       }
-      if (nonFracturedP.length > 0 && open_suffixes > 0) {
+      if (nonFracturedP.length > 0 && (alloySide !== "suffix" || open_suffixes > 0)) {
         const sinSafeRate = junkP.length / nonFracturedP.length;
         if (sinSafeRate > 0) {
+          const actionText = `Omen of Sinistral Crystallisation + ${alloy.name} (removes prefix only, guarantees "${modText}")`;
+          const isNamedTarget = Boolean(findAlloyByName(alloyTarget));
           alternatives.push({
-            action:
-              'Omen of Sinistral Crystallisation + Transcendent Alloy (removes prefix only, guarantees "39-47% increased Cast Speed / Gain 11-16% of Elemental Damage as Extra Cold Damage")',
+            action: actionText,
             hit_prob: sinSafeRate,
             cost_exalted: alloyEx + prices.sinistralCrystallisationEx,
             brickProb: 1 - sinSafeRate,
             risk:
               sinSafeRate >= 1
-                ? "Zero collateral risk (removes junk prefix, protects all suffixes & fractured mods; uses 1 crafted modifier slot)"
-                : `${Math.round((1 - sinSafeRate) * 100)}% risk to keeper prefix (protects suffixes & fractured mods; uses 1 crafted modifier slot)`,
+                ? `Zero collateral risk (removes junk prefix, protects all suffixes & fractured mods; uses 1 crafted modifier slot${provTag})`
+                : `${Math.round((1 - sinSafeRate) * 100)}% risk to keeper prefix (protects suffixes & fractured mods; uses 1 crafted modifier slot${provTag})`,
+            targetLabel: alloyTarget,
+            ...(isNamedTarget ? { recommendedText: `${actionText} (${(sinSafeRate * 100).toFixed(2)}% hit chance).` } : {}),
           });
         }
       }
@@ -2666,7 +3403,10 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
             : open_prefixes + open_suffixes;
       sideLabel = alt.slotSide === "prefix" ? "prefix" : alt.slotSide === "suffix" ? "suffix" : "affix";
       if (windowSlots > 0) {
-        const qWindow = Math.pow(1 - alt.hit_prob, windowSlots);
+        const tryCount = alt.action.startsWith("Omen of Greater Exaltation")
+          ? Math.max(1, Math.floor(windowSlots / 2))
+          : windowSlots;
+        const qWindow = Math.pow(1 - alt.hit_prob, tryCount);
         pWindow = 1 - qWindow;
         const cleanWindowEv = (alt.cost_exalted * pWindow) / alt.hit_prob;
         const rawPostWindowEv = (qWindow * (alt.cost_exalted + recoveryPerTry)) / alt.hit_prob;
@@ -2764,7 +3504,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         ? `BAIL OUT: no legal hit > 0% step fits within max_budget (${budgetLimit} ex). Sell current item as near-miss or raise budget.`
         : `BAIL OUT: expected remaining spend (${expectedRemaining} ex) exceeds bailout (${bailout} ex). Sell current item as near-miss.`
       : best.hit_prob > 0
-        ? `${best.action} for "${nextTarget}" (${(best.hit_prob * 100).toFixed(2)}% hit chance).`
+        ? best.recommendedText ?? `${best.action} for "${best.targetLabel ?? nextTarget}" (${(best.hit_prob * 100).toFixed(2)}% hit chance).`
         : nextTargetMatchingTiers.length === 0
           ? `${best.action} — "${nextTarget}" cannot roll on this base (0 matching tiers in mod pool).`
           : `${best.action} — "${nextTarget}" cannot roll with current open/locked slots (0.00% hit chance).`,

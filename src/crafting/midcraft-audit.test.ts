@@ -683,9 +683,14 @@ Adds 13 to 313 Lightning Damage
       ],
       buy_exalted: 3000,
     });
-    const talDes = talismanAdvice.alternatives.find((a) => /^Desecrate/i.test(a.action));
+    const talDes = talismanAdvice.alternatives.find(
+      (a) => a.action === "Desecrate (Preserved Jawbone + Well of Souls reveal)",
+    );
     expect(talDes).toBeDefined();
     expect(talDes!.hit_prob).toBeCloseTo(1 / 3, 4);
+    const talBlackblooded = talismanAdvice.alternatives.find((a) => /Omen of the Blackblooded/i.test(a.action));
+    expect(talBlackblooded).toBeDefined();
+    expect(talBlackblooded!.hit_prob).toBeGreaterThan(talDes!.hit_prob);
     expect(talismanAdvice.expected_remaining_exalted).toBeLessThan(2500);
     expect(talismanAdvice.recommended_action).not.toMatch(/BAIL OUT/i);
   });
