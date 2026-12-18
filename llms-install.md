@@ -4,12 +4,13 @@ This guide gives AI coding agents (Cline, Claude Code, Cursor, Roo Code, Windsur
 
 - **Repository:** https://github.com/grayslawson/exile-mcp
 - **Website:** https://grayslawson.github.io/exile-mcp/
+- **Glama MCP Listing:** https://glama.ai/mcp/servers/grayslawson/exile-mcp (Rated **A**)
 - **Official MCP Registry:** `io.github.grayslawson/exile-mcp`
 - **npm package:** `exile-mcp` (runnable directly via `npx -y exile-mcp@latest`)
-- **Version:** `0.2.0-alpha.1`
+- **Version:** `0.2.0-alpha.2`
 - **License:** MIT
 - **Runtime:** Node.js `>=24` (Node 26 Active LTS recommended), **0 runtime npm dependencies**
-- **MCP Surface:** 54 tools, 12 resources, 6 prompts (`MCP 2026-07-28`, stdio + Streamable HTTP + OpenAPI 3.1.0 REST)
+- **MCP Surface:** 63 MCP tools (9 core + `poe2_module` progressive disclosure; pass `--profile=full` for all 63 upfront), 12 resources (7 data + 5 MCP App UI cards), 6 prompts (`MCP 2026-07-28`, stdio + Streamable HTTP + OpenAPI 3.1.0 REST)
 - **GGG ToS Safety:** 100% read-only & offline math. Never reads game memory, injects overlays, or automates inputs.
 
 ---
@@ -103,6 +104,10 @@ npx -y exile-mcp@latest init --all             # Configure all workspace clients
 }
 ```
 
+### Tool Surface Profiles (`core` Default vs `--profile=full`)
+
+By default (`--profile=core`), `exile-mcp` exposes **9 core tools** (`exile-mcp_status`, `poe2_search_knowledge`, `poe2_craft_next`, `poe2_craft_plan`, `poe2_craft_coach`, `poe2_pob_audit`, `poe2_price_item`, `poe2_trade_search`, and `poe2_module`) so clients do not load all 63 schemas upfront. Use `poe2_module` (`action: "list" | "search" | "describe" | "call" | "batch"`) to discover and run all 63 tools across the 8 modules (`knowledge`, `crafting`, `pob`, `trade`, `economy`, `filter`, `meta`, `memory`), or pass `--profile=full` (or `EXILE_MCP_PROFILE=full`) to expose all 63 tools directly.
+
 ### Streamable HTTP + OpenAPI 3.1.0 REST Mode
 
 For remote or containerized deployments (`/mcp`, `/openapi.json`, `/health`, `/api/tools/:name`):
@@ -127,6 +132,7 @@ None of these are required to start or use `exile-mcp`:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
+| `EXILE_MCP_PROFILE` | `core` | MCP tool profile: `core` (9 tools + `poe2_module` progressive disclosure) or `full` (all 63 tools upfront) |
 | `EXILE_MCP_POB_SRC` | Auto-detected | Path to a local `PathOfBuilding-PoE2` install/checkout for headless LuaJIT simulations |
 | `LUAJIT` | `luajit` on `PATH` | Path to the `luajit` binary for headless PoB2 calculations |
 | `POB_ENGINE_URL` | _(unset)_ | Optional HTTP PoB2 engine endpoint (`POST /op`) instead of local LuaJIT |
@@ -152,15 +158,15 @@ npx -y exile-mcp@latest eval
 Verify stdio MCP handshake directly (expects JSON-RPC `initialize` response listing capabilities):
 
 ```bash
-echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"verify","version":"1.0.0"}}}' | npx -y exile-mcp@latest
+echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2026-07-28","capabilities":{},"clientInfo":{"name":"verify","version":"1.0.0"}}}' | npx -y exile-mcp@latest
 ```
 
 ---
 
 ## 6. Post-Install Guidance for Agents
 
-When answering Path of Exile 2 (1.0) questions with `exile-mcp`:
-1. Call `exile-mcp_status` or `poe2_memory` (`action: "get"`) to check active league/patch/PoB2 availability and player preferences.
-2. Validate crafting sequences with `poe2_craft_plan`, `poe2_craft_next`, and `poe2_craft_validate` before suggesting steps.
-3. Never mix PoE 1 mechanics (Orb of Alteration, Orb of Scouring, Crafting Bench, 75% block cap) into PoE 2 1.0 answers.
+When answering Path of Exile 2 (`1.0.0c`) questions with `exile-mcp`:
+1. Call `exile-mcp_status` or `poe2_module` (`action: "call", tool: "poe2_memory", args: { action: "get" }`) to check active league/patch/PoB2 availability and player preferences.
+2. Validate crafting sequences with `poe2_craft_coach`, `poe2_craft_plan`, `poe2_craft_next`, and `poe2_craft_validate` (via `poe2_module` in `core` profile) before suggesting steps.
+3. Never mix PoE 1 mechanics (Orb of Alteration, Orb of Scouring, Crafting Bench, 75% block cap) into PoE 2 `1.0.0c` answers.
 4. Use [`docs/MCP-CLIENTS.md`](docs/MCP-CLIENTS.md) for full 18-client, Docker, Nix, and Kubernetes/Helm deployment details.

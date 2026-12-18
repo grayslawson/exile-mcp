@@ -256,6 +256,27 @@
       background: currentColor;
     }
 
+    .glama-badge-link {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 6px;
+      border-radius: 999px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      transition: border-color 0.15s ease;
+    }
+
+    .glama-badge-link:hover {
+      border-color: var(--border-gold);
+      text-decoration: none;
+    }
+
+    .glama-badge-link img {
+      display: block;
+      height: 20px;
+      width: 110px;
+    }
+
     .hero h1 {
       margin: 0 0 18px;
       font-size: clamp(2.1rem, 4.1vw, 3.25rem);
@@ -976,6 +997,9 @@
             <span class="badge badge-gold"><span class="badge-dot" aria-hidden="true"></span>PoE 2 1.0.0c Conquerors of Wraeclast</span>
             <span class="badge badge-ice">63 MCP Tools &middot; 12 Resources</span>
             <span class="badge">v0.2.0-alpha.2 &middot; MCP 2026-07-28 &middot; MIT</span>
+            <a class="glama-badge-link" href="https://glama.ai/mcp/servers/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer" aria-label="ExileMCP rated A on Glama MCP directory">
+              <img src="https://glama.ai/mcp/servers/grayslawson/exile-mcp/badges/score.svg" alt="ExileMCP Glama MCP Server Score (Rated A)" width="110" height="20" />
+            </a>
           </div>
           <h1>The Zero-Hallucination <span class="accent-gold">PoE 2 Copilot</span></h1>
           <p class="hero-sub">
@@ -1274,6 +1298,7 @@
       </div>
       <div class="footer-links">
         <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">Repository</a>
+        <a href="https://glama.ai/mcp/servers/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">Glama (Rated A)</a>
         <a href="https://registry.modelcontextprotocol.io/?q=io.github.grayslawson%2Fexile-mcp" target="_blank" rel="noopener noreferrer">MCP Registry</a>
         <a href="https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md" target="_blank" rel="noopener noreferrer">Benchmarks</a>
         <a href="https://github.com/grayslawson/exile-mcp/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">Privacy</a>

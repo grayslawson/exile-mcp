@@ -5,9 +5,10 @@
 <p align="center">
   <a href="./README.md"><img src="https://img.shields.io/badge/Docs-English%20README-1d4ed8?style=flat-square" alt="English README" /></a>
   <a href="https://github.com/grayslawson/exile-mcp/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-d4a24c?style=flat-square" alt="MIT License" /></a>
+  <a href="https://glama.ai/mcp/servers/grayslawson/exile-mcp"><img src="https://glama.ai/mcp/servers/grayslawson/exile-mcp/badges/score.svg" alt="ExileMCP Glama MCP Server Score (Rated A)" height="20" /></a>
+  <img src="https://img.shields.io/badge/PoE2-1.0.0c%20Conquerors-b45309?style=flat-square" alt="PoE2 1.0.0c" />
   <img src="https://img.shields.io/badge/Node-%3E%3D24%20(LTS%2026)-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node >=24 (LTS 26)" />
   <img src="https://img.shields.io/badge/Dependencies-0%20runtime-22d3ee?style=flat-square" alt="Zero Dependencies" />
-  <img src="https://img.shields.io/badge/PoE2-1.0.0c%20Conquerors-b45309?style=flat-square" alt="PoE2 1.0.0c" />
   <img src="https://img.shields.io/badge/MCP-63%20Tools%20%C2%B7%2012%20Resources%20%C2%B7%206%20Prompts-6366f1?style=flat-square" alt="MCP 63 Tools 12 Resources 6 Prompts" />
   <img src="https://img.shields.io/badge/TypeScript-7.0%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 7.0 Strict" />
 </p>
@@ -76,7 +77,7 @@ npm run build && npm run build:mcpb
 
 | 模式 | 启动方式 | 暴露工具数 | 说明 |
 | --- | --- | --- | --- |
-| **`core`（默认）** | `exile-mcp` 或 `exile-mcp mcp` | **8 个核心工具** | 包含 `exile-mcp_status`、`poe2_search_knowledge`、`poe2_craft_next`、`poe2_craft_plan`、`poe2_pob_audit`、`poe2_price_item`、`poe2_trade_search`，以及 **`poe2_module` 动态调度器** |
+| **`core`（默认）** | `exile-mcp` 或 `exile-mcp mcp` | **9 个核心工具** | 包含 `exile-mcp_status`、`poe2_search_knowledge`、`poe2_craft_next`、`poe2_craft_plan`、`poe2_craft_coach`、`poe2_pob_audit`、`poe2_price_item`、`poe2_trade_search`，以及 **`poe2_module` 动态调度器** |
 | **`full`（完整）** | `exile-mcp --profile=full` 或 `exile-mcp mcp --profile=full` | **全部 63 个工具** | 直接展开全量 63 个 MCP 工具、12 个资源与 6 个引导提示词 |
 
 在默认的 `core` 模式下，AI 可以通过 **`poe2_module`** 按 8 大模块（`knowledge`、`crafting`、`pob`、`trade`、`economy`、`filter`、`meta`、`memory`）按需列出并调用剩余工具，兼顾低 token 消耗与完整能力。
