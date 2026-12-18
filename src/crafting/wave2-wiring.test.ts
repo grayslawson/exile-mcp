@@ -554,10 +554,10 @@ describe("Wave 2 SSP MDP & Planner Wiring (PoE 2 1.0)", () => {
     expect(withSanguar.openingComparison?.recommendedTransmute).toBe("Orb of Transmutation");
   });
 
-  it("6. Wires 2-3 target Recombinator comparison, 6-target ssp_mdp solver + budget guard, endgame finishers, and removed-omen / Glama A / glossary guards", () => {
+  it("6. Wires 2-3 target plans without disabled Recombinator, 6-target ssp_mdp solver + budget guard, endgame finishers, and removed-omen / Glama A / glossary guards", () => {
     const ringPool = resolveBundledModPool("Rings")!;
 
-    // 2-target plan surfaces Recombinator comparison & alternative + complete finisher summaries
+    // 2-target plan surfaces complete finisher summaries and never surfaces disabled Recombinator alternatives
     const plan2 = computeCraftPlan({
       pool: ringPool,
       ilvl: 82,
@@ -570,8 +570,8 @@ describe("Wave 2 SSP MDP & Planner Wiring (PoE 2 1.0)", () => {
         chanceUniqueConfig: { uniqueName: "Astramentis", hitProb: 0.005, uniqueMarketEx: 5000 },
       },
     });
-    expect(plan2.alternatives?.some((a) => a.label === "recombinator")).toBe(true);
-    expect(plan2.recombinator_comparison?.valid).toBe(true);
+    expect(plan2.alternatives?.some((a) => (a.label as string) === "recombinator")).toBe(false);
+    expect((plan2 as unknown as Record<string, unknown>).recombinator_comparison).toBeUndefined();
     expect(plan2.finisher_summary).toBeDefined();
     expect(plan2.finisher_summary?.divine?.singleRollProb).toBeCloseTo(5 / 20, 6);
     expect(plan2.finisher_summary?.hinekora_lock).toBeDefined();
@@ -606,8 +606,8 @@ describe("Wave 2 SSP MDP & Planner Wiring (PoE 2 1.0)", () => {
     expect(guarded6.validation.blocked).toBe(0);
     assertPlanGlossaryClean(plan6);
 
-    // Verify no removed PoE 2 1.0 omens leak into any generated steps/notes
-    const removedOmenRe = /\b(?:Omen of Coronation|Sinistral Alchemy|Dextral Alchemy|Greater Annulment|Homogenising|Omen of Chaotic)\b/i;
+    // Verify no removed PoE 2 1.0 omens or disabled Recombinator leak into any generated steps/notes
+    const removedOmenRe = /\b(?:Omen of Coronation|Sinistral Alchemy|Dextral Alchemy|Greater Annulment|Homogenising|Omen of Chaotic|Omen of Recombination|Expedition Recombinator)\b/i;
     for (const text of collectAllStrings([plan2, plan6])) {
       expect(text).not.toMatch(removedOmenRe);
     }

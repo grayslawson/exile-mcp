@@ -77,7 +77,7 @@ export interface CraftStep {
   target?: string;
   /** Optional hit probability from a planner step; <= 0 flags an unreachable step. */
   hit_prob?: number;
-  /** Additional donor item(s) for multi-item benches (1 extra for Recombinator, 2 extra for 3-to-1). */
+  /** Additional donor item(s) for multi-item benches (2 extra for 3-to-1 Reforging Bench). */
   donorItems?: Array<Partial<CraftItemState>>;
 }
 
@@ -137,7 +137,6 @@ export const DEFAULT_CRAFTING_RULES: readonly CraftingRule[] = [
   rule("orb.flux", ["orb:flux"], ["magic", "rare"], "Fluxes (Blazing/Chilling/Crackling/Void/Perfect Flux) transform a non-fractured modifier into the target element/tier without duplicating existing modifier types."),
   rule("orb.lock", ["orb:lock"], ["normal", "magic", "rare"], "Hinekora's Lock previews the outcome of the next currency applied to the item without modifying it."),
   rule("omen.sanctification", ["omen:sanctification"], ["normal", "magic", "rare", "unique"], "Omen of Sanctification (with Divine Orb) irreversibly Sanctifies/Corrupts the item while scaling modifier values (0.8x-1.2x); no further modification is possible afterward."),
-  rule("bench.recombinator", ["bench:recombinator"], ["magic", "rare"], "Expedition Recombinator combines 2 compatible non-corrupted Magic/Rare donor items (both destroyed on failure; 50/50 base selection if different bases). Omen of Recombination makes the attempt Lucky."),
   rule("bench.reforge_3_to_1", ["bench:reforge_3_to_1"], ["normal", "magic", "rare", "unique"], "3-to-1 Reforging Bench (Forgemaster's Bench) consumes 3 non-corrupted items of the same base type and rarity to produce 1 un-crafted item at the minimum ilvl of the 3."),
   rule("desecrate.base", ["desecrate"], ["rare"], "Desecrating (Preserved/Ancient Bone + Well of Souls) adds an unrevealed Desecrated modifier to an open affix slot on a Rare item (or replaces 1 random modifier on a full 6-mod Rare)."),
   rule("desecrate.ancient", ["desecrate:ancient"], ["rare"], "Ancient Bone Desecration only rolls modifiers of level 40+.", { minModLevel: 40 }),
@@ -267,7 +266,7 @@ const OMEN_APPLIES: Record<OmenKind, string[]> = {
   sanctification: ["orb:divine", "omen:sanctification"],
   corruption: ["orb:vaal"],
   chance: ["orb:chance"],
-  recombination: ["bench:recombinator"],
+  recombination: [],
   blessed: ["orb:divine"],
   homogenising: [],
   homogenising_regal: [],
@@ -759,7 +758,7 @@ export function actionKeys(step: CraftStep): {
   if (/\b(?:3[-\s]*to[-\s]*1(?:\s+reforging)?(?:\s+bench)?|forgemaster'?s?\s+bench)\b/i.test(base)) {
     return { keys: ["bench:reforge_3_to_1"] };
   }
-  if (/\b(?:expedition\s+)?recombinat(?:or|ion|e)\b/i.test(base)) {
+  if (/\b(?:expedition\s+)?recombin(?:ator|ation|ate|e|ing)\b/i.test(base)) {
     return { keys: ["bench:recombinator"] };
   }
 
@@ -855,9 +854,6 @@ export function actionKeys(step: CraftStep): {
   }
   if (extractedOmens.some((o) => o?.kind === "chance")) {
     return { keys: ["orb:chance"] };
-  }
-  if (extractedOmens.some((o) => o?.kind === "recombination")) {
-    return { keys: ["bench:recombinator"] };
   }
   if (extractedOmens.some((o) => o?.kind === "blessed")) {
     return { keys: ["orb:divine"] };
@@ -984,23 +980,53 @@ export function validateCraftStep(
   const next: CraftItemState = { ...resolvedItem, mods: resolvedItem.mods.map((m) => ({ ...m })) };
 
   const removedOmens = omens.filter(
-    (o): o is Omen => Boolean(o && (o.kind === "homogenising" || o.kind === "homogenising_regal" || o.kind === "removed_legacy" || o.kind === "chaotic_removed")),
+    (o): o is Omen =>
+      Boolean(
+        o &&
+          (o.kind === "homogenising" ||
+            o.kind === "homogenising_regal" ||
+            o.kind === "removed_legacy" ||
+            o.kind === "chaotic_removed" ||
+            o.kind === "recombination"),
+      ),
   );
-  if (removedOmens.length > 0) {
+  const hasRemovedRecombinator = keys.includes("bench:recombinator");
+  if (removedOmens.length > 0 || hasRemovedRecombinator) {
+    if (hasRemovedRecombinator) {
+      out.rules_applied.push({
+        id: "bench.removed_recombinator",
+        effect:
+          "Expedition Recombinator was disabled in PoE 2 0.5.0 (replaced with /reclaimexpeditioninventories) and is not available in PoE 2 1.0.0.",
+        verified: true,
+        source: "exile-mcp built-in (PoE2 1.0.0 mechanics notes)",
+      });
+      block(
+        "Expedition Recombinator was disabled and Omen of Recombination was removed in PoE 2 0.5.0; neither is available in PoE 2 1.0.0.",
+      );
+    }
     for (const ro of removedOmens) {
-      const ruleId =
-        ro.kind === "chaotic_removed"
+      const isRecomb = ro.kind === "recombination";
+      const ruleId = isRecomb
+        ? "omen.removed_recombination"
+        : ro.kind === "chaotic_removed"
           ? "omen.removed_ritual"
           : ro.kind === "removed_legacy"
             ? "omen.removed_omen"
             : "omen.removed_homogenising";
+      const effect = isRecomb
+        ? `${ro.name} was removed in PoE 2 0.5.0 (alongside disabling the Expedition Recombinator) and is not available in PoE 2 1.0.0.`
+        : `${ro.name} was removed / is no longer obtainable in PoE 2 1.0.0.`;
       out.rules_applied.push({
         id: ruleId,
-        effect: `${ro.name} was removed / is no longer obtainable in PoE 2 1.0.0.`,
+        effect,
         verified: true,
         source: "exile-mcp built-in (PoE2 1.0.0 mechanics notes)",
       });
-      block(`${ro.name} was removed / is no longer obtainable in PoE 2 1.0.0 and cannot be used.`);
+      block(
+        isRecomb
+          ? `${ro.name} was removed in PoE 2 0.5.0 (alongside disabling the Expedition Recombinator) and cannot be used in PoE 2 1.0.0.`
+          : `${ro.name} was removed / is no longer obtainable in PoE 2 1.0.0 and cannot be used.`,
+      );
     }
     return { result: out, next: item };
   }
@@ -1486,68 +1512,6 @@ export function validateCraftStep(
     } else {
       next.sockets = curSockets + 1;
       out.deterministic = true;
-    }
-  } else if (k === "bench:recombinator") {
-    const hasRecombOmen = omens.some((x) => x?.kind === "recombination");
-    const resolveDonorClass = (d: Partial<CraftItemState>): string => {
-      const raw = d.itemClass?.trim() || (d.baseType?.trim() ? resolveBundledModPool(d.baseType)?.itemClass ?? "" : "");
-      return raw ? normalizeEssenceItemClass(raw) || raw : "";
-    };
-    const normalizeDonor = (d: Partial<CraftItemState>): CraftItemState => ({
-      itemClass: d.itemClass ?? resolvedItem.itemClass,
-      baseType: d.baseType,
-      ilvl: d.ilvl ?? resolvedItem.ilvl,
-      rarity: d.rarity ?? resolvedItem.rarity,
-      mods: d.mods ?? [],
-      corrupted: d.corrupted,
-      sanctified: d.sanctified,
-      mirrored: d.mirrored,
-    });
-    if (step.donorItems !== undefined) {
-      if (step.donorItems.length !== 1 && step.donorItems.length !== 2) {
-        block(`Expedition Recombinator requires 2 compatible non-corrupted donor items (received ${step.donorItems.length === 0 ? 1 : 1 + step.donorItems.length}).`);
-      } else {
-        const donors = step.donorItems.length === 1 ? [resolvedItem, normalizeDonor(step.donorItems[0]!)] : step.donorItems.map(normalizeDonor);
-        const [d1, d2] = [donors[0]!, donors[1]!];
-        if (d1.corrupted || d1.sanctified || d1.mirrored || d2.corrupted || d2.sanctified || d2.mirrored) {
-          block("Expedition Recombinator requires 2 non-corrupted, non-mirrored donor items.");
-        } else {
-          const r1 = String(d1.rarity).toLowerCase();
-          const r2 = String(d2.rarity).toLowerCase();
-          if ((r1 !== "magic" && r1 !== "rare") || (r2 !== "magic" && r2 !== "rare")) {
-            block("Expedition Recombinator requires Magic or Rare donor items (cannot recombine Normal or Unique items).");
-          } else {
-            const c1 = resolveDonorClass(d1);
-            const c2 = resolveDonorClass(d2);
-            if (c1 && c2 && c1.toLowerCase() !== c2.toLowerCase()) {
-              block(`Expedition Recombinator requires 2 compatible donor items of the same item class (${c1} vs ${c2}).`);
-            } else if (d1.baseType && d2.baseType && d1.baseType.trim().toLowerCase() !== d2.baseType.trim().toLowerCase()) {
-              warn(
-                `Different donor bases (${d1.baseType} vs ${d2.baseType}): Expedition Recombinator has a 50/50 chance to select either base.`,
-                "info",
-              );
-            }
-          }
-        }
-        if (!isBlocked() && (d1.rarity === "rare" || d2.rarity === "rare")) {
-          next.rarity = "rare";
-        }
-      }
-    } else {
-      warn(
-        "Expedition Recombinator requires 2 compatible non-corrupted donor items (pass step.donorItems to validate the second donor); 50/50 base selection applies if bases differ.",
-        "info",
-      );
-    }
-    if (!isBlocked()) {
-      out.deterministic = false;
-      next.uncertain = true;
-      warn(
-        hasRecombOmen
-          ? "Both donor items are destroyed on Recombinator failure; Omen of Recombination makes the attempt Lucky."
-          : "Both donor items are destroyed on Recombinator failure.",
-        "high",
-      );
     }
   } else if (k === "bench:reforge_3_to_1") {
     const normalizeBenchItem = (d: Partial<CraftItemState>): CraftItemState => ({

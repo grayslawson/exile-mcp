@@ -767,6 +767,8 @@ Adds 2 to 55 Lightning Damage
         "Omen of Chaotic Quantity",
         "Omen of Chaotic Monsters",
         "Omen of Chaotic Effectiveness",
+        "Omen of Recombination",
+        "Expedition Recombinator",
       ];
       for (const action of removed) {
         const start = /Coronation/.test(action)
@@ -776,7 +778,7 @@ Adds 2 to 55 Lightning Damage
             : rareStaff();
         const res = validateCraftStep(start, { action });
         expect(res.result.status, action).toBe("blocked");
-        expect(res.result.reasons.join(" "), action).toMatch(/removed|no longer obtainable/i);
+        expect(res.result.reasons.join(" "), action).toMatch(/removed|disabled|no longer obtainable/i);
       }
     });
 

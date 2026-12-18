@@ -54,6 +54,7 @@ export const POE2_MECHANICS_1_0: readonly MechanicEntry[] = [
     rules: [
       "Tier 1 (T1) is ALWAYS the highest/best mod tier in PoE2 (inverted from early EA).",
       "Removed PoE1 crafting levers that DO NOT EXIST in PoE2: Orb of Scouring, Orb of Alteration, Crafting Bench (metacrafts like Prefixes Cannot Be Changed), Fossils/Resonators, Harvest Reforge, Veiled Orbs.",
+      "Removed PoE2 Early Access crafting mechanics (NOT in 1.0.0): Expedition Recombinator (disabled in 0.5.0; /reclaimexpeditioninventories recovers old items), Omen of Recombination (removed in 0.5.0), Homogenising Exaltation/Coronation, Sinistral/Dextral Coronation, Sinistral/Dextral Alchemy, Omen of Greater Annulment, and unobtainable Chaotic Ritual Omens.",
       "Greater Transmutation/Augmentation enforce min mod level 44; Perfect Transmutation/Augmentation enforce min mod level 70.",
       "Greater Regal/Chaos/Exalted Orbs enforce min mod level 35; Perfect Regal/Chaos/Exalted Orbs enforce min mod level 50.",
       "Fracturing Orb requires a Rare item with at least 4 explicit modifiers (cannot fracture a 3-mod rare or magic item).",
@@ -61,6 +62,7 @@ export const POE2_MECHANICS_1_0: readonly MechanicEntry[] = [
     ],
     poe1Traps: [
       "NEVER recommend Orb of Scouring, Alteration spam, Crafting Bench, 'Prefixes Cannot Be Changed', or Fossils.",
+      "NEVER recommend Expedition Recombinator or Omen of Recombination (disabled/removed in PoE2 0.5.0; neither exists in PoE2 1.0.0).",
       "NEVER say T1 is the worst tier.",
     ],
     keywords: ["scouring", "alteration", "crafting bench", "t1", "tier", "greater", "perfect", "exalted", "chaos", "fracturing", "metacrafts", "fossils", "essence", "harvest", "reforge", "harvest reforge", "veiled", "veiled orb", "veiled orbs"],
@@ -203,20 +205,21 @@ export const POE2_MECHANICS_1_0: readonly MechanicEntry[] = [
   },
   {
     id: "sanctification-recombinator-exceptional-bases",
-    topic: "Sanctification, Recombinators & Exceptional Bases",
+    topic: "Sanctification, Exceptional Bases & Removed Recombinators",
     category: "crafting",
     patch: "1.0.0",
-    summary: "Recombinators combine isolated high-tier mods across two bases to bootstrap endgame crafts. Exceptional bases (extra sockets or >20% quality) should be prepared BEFORE committing expensive Omens. Sanctification is an irreversible endgame finisher — always disable the Sanctification omen before Divining!",
+    summary: "Exceptional bases (extra sockets or >20% quality) should be prepared BEFORE committing expensive Omens. Sanctification is an irreversible endgame finisher — always disable the Sanctification omen before Divining! Note: Expedition Recombinator was disabled and Omen of Recombination was removed in PoE 2 0.5.0 (neither exists in PoE 2 1.0.0).",
     rules: [
-      "Recombinators fuse two bases of the same class to combine isolated target mods (e.g., T1 % Phys + T1 Flat Phys) before locking with a Fracturing Orb.",
+      "REMOVED in PoE 2 0.5.0: Expedition Recombinator was disabled and Omen of Recombination was removed in 0.5.0 (GGG added /reclaimexpeditioninventories to recover stored items); neither is available in PoE 2 1.0.0.",
       "Exceptional bases (2-socket gloves/boots/helms or >20% quality) must be chosen and Quality/Socketed BEFORE spending expensive Omens (Whittling, Light, Perfect Exalted Orbs).",
       "Sanctification is an irreversible final gamble that locks the item (like Corruption) while scaling modifier values — toggle off any Sanctification omen before applying a Divine Orb so you do not accidentally blind-sanctify the item.",
     ],
     poe1Traps: [
+      "Do NOT recommend Expedition Recombinator or Omen of Recombination (disabled/removed in PoE 2 0.5.0; not available in PoE 2 1.0.0).",
       "Do NOT spend mirror-tier Omens on a non-exceptional base when a 2-socket or over-quality base is needed.",
       "Do NOT forget to disable active Omens in inventory before applying a Divine Orb.",
     ],
-    keywords: ["sanctification", "sanctified", "recombinator", "recombine", "exceptional", "overquality", "2 socket", "divine orb", "lock"],
+    keywords: ["sanctification", "sanctified", "recombinator", "recombine", "omen of recombination", "removed", "exceptional", "overquality", "2 socket", "divine orb", "lock"],
   },
   {
     id: "putrefaction-and-ilvl-breakpoints",
