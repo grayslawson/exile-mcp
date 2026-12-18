@@ -526,6 +526,19 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
       calibrationRatio: 3,
     });
 
+    const subCentSummary = extractTelemetryOutcome("poe2_price_item", {
+      pricingMethod: "live_comps",
+      confidence: "high",
+      estimatedMinDiv: 0.002,
+      estimatedMaxDiv: 0.004,
+      item: { itemClass: "Belts", rarity: "unique", baseType: "Linen Belt", ilvl: 69 },
+      comps: { usedLevel: 0, count: 10 },
+      heuristicEstimate: { minDiv: 0.01, maxDiv: 0.01 },
+    });
+    expect(subCentSummary.liveMidDiv).toBe(0.003);
+    expect(subCentSummary.heuristicMidDiv).toBe(0.01);
+    expect(subCentSummary.calibrationRatio).toBe(0.3);
+
     const captured: string[] = [];
     const mockFetch = vi.fn(async (_url: string, init?: RequestInit) => {
       captured.push(String(init?.body ?? ""));

@@ -964,4 +964,40 @@ describe("clean crafting-base valuation (Pandemonium Bane regression)", () => {
     const h = pricePoe2Item({ item_text: CORRUPTED_MERCILESS_BOW });
     expect(assessCleanCraftingBase(h.item, h.modBreakdown).isCleanCraftingBase).toBe(false);
   });
+
+  it("preserves non-zero sub-cent divine estimates on cheap 1-exalt unique comps instead of rounding to 0", async () => {
+    const cheapUnique = `Item Class: Belts
+Rarity: Unique
+Midnight Braid
+Linen Belt
+--------
+Item Level: 69
+--------
++42 to maximum Mana
++12% to all Elemental Resistances`;
+    const bodies: any[] = [];
+    const fetchImpl = makeExchangeAndSearchFetch(bodies, () => ({
+      total: 8,
+      listings: [
+        { amount: 1, currency: "exalted" },
+        { amount: 1, currency: "exalted" },
+        { amount: 1, currency: "exalted" },
+        { amount: 1, currency: "exalted" },
+        { amount: 2, currency: "exalted" },
+        { amount: 2, currency: "exalted" },
+      ],
+    }));
+
+    const out = await priceItemWithComps({
+      item_text: cheapUnique,
+      liveComps: true,
+      chaos_per_divine: 100,
+      divine_in_exalted: 400,
+      trade: trade(fetchImpl),
+    });
+    expect(out.pricingMethod).toBe("live_comps");
+    expect(out.estimatedMinDiv).toBeGreaterThan(0);
+    expect(out.estimatedMaxDiv).toBeGreaterThan(0);
+    expect(out.recommendedStartPrice).not.toContain("~0 div");
+  });
 });

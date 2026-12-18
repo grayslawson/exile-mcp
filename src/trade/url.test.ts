@@ -732,4 +732,29 @@ describe("pricing 1.0.0 rules, synergy buckets, and legacy warnings", () => {
       "enchant.stat_2954116742|2511",
     );
   });
+
+  it("resolves wand/jewel explicit stat filters observed as unresolved in telemetry", () => {
+    const cases: Array<[string, string]> = [
+      ["#% increased Flammability Magnitude", "explicit.stat_2968503605"],
+      ["#% increased Charm Effect Duration", "explicit.stat_1389754388"],
+      ["#% increased amount of Life Leeched", "explicit.stat_2112395885"],
+      ["#% increased Mana Recovery from Flasks", "explicit.stat_2222186378"],
+      ["Triggered Spells deal #% increased Spell Damage", "explicit.stat_3067892458"],
+      ["Herald Skills deal #% increased Damage", "explicit.stat_21071013"],
+    ];
+
+    for (const [text, expectedId] of cases) {
+      const resolved = resolveTrade2StatId(text);
+      expect(resolved?.id, `expected ${text} to resolve to ${expectedId}`).toBe(expectedId);
+    }
+
+    const built = buildTrade2SearchUrl({
+      base_type: "Emerald",
+      stats: [
+        { text: "#% increased Charm Effect Duration", min: 10 },
+        { text: "Herald Skills deal #% increased Damage", min: 12 },
+      ],
+    });
+    expect(built.unresolved_stats ?? []).toEqual([]);
+  });
 });

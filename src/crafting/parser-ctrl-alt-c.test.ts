@@ -203,4 +203,32 @@ Adds 12 to 20 Fire Damage (augmented)
     expect(advice.open_prefixes).toBe(2);
     expect(advice.open_suffixes).toBe(2);
   });
+
+  it("consumes non-equipment Rarity lines (Currency/Gem) without leaking them into item.name or defaulting to rare", () => {
+    const omenRaw = `Item Class: Omen
+Rarity: Currency
+Omen of Gambling
+--------
+Stack Size: 1/10
+--------
+While this item is active in your inventory your next
+Gamble purchase will have a 50% chance of costing no Gold
+and not consuming this Omen`;
+
+    const parsed = parsePoe2Item(omenRaw);
+    expect(parsed.itemClass).toBe("Omen");
+    expect(parsed.rarity).toBe("normal");
+    expect(parsed.name).toBe("Omen of Gambling");
+    expect(parsed.baseType).toBe("Omen of Gambling");
+
+    const gemRaw = `Item Class: Skill Gems
+Rarity: Gem
+Spark
+--------
+Level: 20`;
+    const parsedGem = parsePoe2Item(gemRaw);
+    expect(parsedGem.rarity).toBe("normal");
+    expect(parsedGem.name).toBe("Spark");
+    expect(parsedGem.baseType).toBe("Spark");
+  });
 });

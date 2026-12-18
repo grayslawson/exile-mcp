@@ -860,7 +860,11 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
 
   const sum = summarizeCompPrices(best.chaos);
   const toEx = (c: number) => Math.round(c / conv.chaosPerExalted);
-  const toDiv = (c: number) => Math.round((c / conv.chaosPerDivine) * 100) / 100;
+  const toDiv = (c: number) => {
+    const raw = c / conv.chaosPerDivine;
+    if (raw > 0 && raw < 0.05) return Math.round(raw * 10000) / 10000;
+    return Math.round(raw * 100) / 100;
+  };
   const listCurrency: CompPriceResult["recommendedListCurrency"] = sum.median >= conv.chaosPerDivine ? "divine" : "chaos";
   const confidence: CompPriceResult["confidence"] =
     best.level === 0 && sum.kept >= 8 ? "high" : sum.kept >= minComps ? "medium" : "low";
