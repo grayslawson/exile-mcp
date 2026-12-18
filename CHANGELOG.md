@@ -3,6 +3,13 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.2.0-alpha.7](https://github.com/grayslawson/exile-mcp/compare/v0.2.0-alpha.6...v0.2.0-alpha.7) (2026-12-18)
+
+
+### Features
+
+* **trade:** add first-class Waystone map_filters, modifier count, and hazard/tablet aliases to Trade2 URL generator ([49bcd8e](https://github.com/grayslawson/exile-mcp/commit/49bcd8e4c5394a9961e7232ce4e2108ff7bbf8d2))
+
 ## [0.2.0-alpha.6](https://github.com/grayslawson/exile-mcp/compare/v0.2.0-alpha.5...v0.2.0-alpha.6) (2026-12-18)
 
 
