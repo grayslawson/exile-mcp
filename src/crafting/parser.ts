@@ -201,8 +201,12 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
     for (const line of header) {
       const cls = line.match(/^Item Class:\s*(.+)$/i);
       if (cls) { itemClass = cls[1]!.trim(); continue; }
-      const rar = line.match(/^Rarity:\s*(Normal|Magic|Rare|Unique)/i);
-      if (rar) { rarity = rar[1]!.toLowerCase() as ItemRarity; continue; }
+      const rar = line.match(/^Rarity:\s*(.+)$/i);
+      if (rar) {
+        const val = rar[1]!.trim().toLowerCase();
+        rarity = val === "normal" || val === "magic" || val === "rare" || val === "unique" ? val : "normal";
+        continue;
+      }
       rest.push(line);
     }
     if (rest.length >= 2 && (rarity === "rare" || rarity === "unique")) {
@@ -239,8 +243,13 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
 
       const cls = line.match(/^Item Class:\s*(.+)$/i);
       if (cls) { itemClass = cls[1]!.trim(); resetPending(); continue; }
-      const rar = line.match(/^Rarity:\s*(Normal|Magic|Rare|Unique)/i);
-      if (rar) { rarity = rar[1]!.toLowerCase() as ItemRarity; resetPending(); continue; }
+      const rar = line.match(/^Rarity:\s*(.+)$/i);
+      if (rar) {
+        const val = rar[1]!.trim().toLowerCase();
+        rarity = val === "normal" || val === "magic" || val === "rare" || val === "unique" ? val : "normal";
+        resetPending();
+        continue;
+      }
 
       const isStatus = /^(?:Corrupted|Twice Corrupted|Sanctified|Mirrored|Split|Fractured(?:\s+Item)?|Synthesised\s+Item|Unidentified)$/i.test(line);
       const isBraceMod = /^\{[^}]+\}/.test(line);
