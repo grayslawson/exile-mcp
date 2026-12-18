@@ -1,9 +1,13 @@
 # ExileMCP Real-World Benchmarks & Proofs
 
+<p>
+  <a href="https://glama.ai/mcp/servers/grayslawson/exile-mcp"><img src="https://glama.ai/mcp/servers/grayslawson/exile-mcp/badges/score.svg" alt="ExileMCP Glama MCP Server Score (Rated A)" height="20" /></a>
+</p>
+
 Every claim in `exile-mcp` is backed by **reproducible, offline-verifiable commands** you can run in under 3 seconds with zero API keys and zero external dependencies.
 
 ```bash
-npx -y exile-mcp@latest doctor          # Verifies Node >=24 (LTS 26), 104 bundled mod pools, 63 tools, 8 resources, 6 prompts
+npx -y exile-mcp@latest doctor          # Verifies Node >=24 (LTS 26), 105 bundled mod pools, 63 tools, 12 resources, 6 prompts
 npx -y exile-mcp@latest eval            # Runs all 33 deterministic & real-world PoE2 1.0 conformance checks
 npx -y exile-mcp@latest eval --pricing  # Runs the 16-item empirical PoE2 1.0 pricing calibration backtest
 npm test                                # Runs the full unit, SSP, calibration, MCP 2026-07-28, and Reddit regression suite

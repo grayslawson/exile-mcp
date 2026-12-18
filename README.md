@@ -4,13 +4,13 @@
 
 <p align="center">
   <a href="https://github.com/grayslawson/exile-mcp/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-d4a24c?style=flat-square" alt="MIT License" /></a>
+  <a href="https://glama.ai/mcp/servers/grayslawson/exile-mcp"><img src="https://glama.ai/mcp/servers/grayslawson/exile-mcp/badges/score.svg" alt="ExileMCP Glama MCP Server Score (Rated A)" height="20" /></a>
+  <img src="https://img.shields.io/badge/PoE2-1.0.0c%20Conquerors-b45309?style=flat-square" alt="PoE2 1.0.0c" />
   <img src="https://img.shields.io/badge/Node-%3E%3D24%20(LTS%2026)-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node >=24 (LTS 26)" />
   <img src="https://img.shields.io/badge/Dependencies-0%20runtime-22d3ee?style=flat-square" alt="Zero Dependencies" />
-  <img src="https://img.shields.io/badge/PoE2-1.0.0c%20Conquerors-b45309?style=flat-square" alt="PoE2 1.0.0c" />
   <img src="https://img.shields.io/badge/MCP-63%20Tools%20%C2%B7%2012%20Resources%20%C2%B7%206%20Prompts-6366f1?style=flat-square" alt="MCP 63 Tools 12 Resources 6 Prompts" />
   <a href="https://registry.modelcontextprotocol.io/?q=io.github.grayslawson%2Fexile-mcp"><img src="https://img.shields.io/badge/MCP%20Registry-io.github.grayslawson%2Fexile--mcp-0ea5e9?style=flat-square" alt="Official MCP Registry io.github.grayslawson/exile-mcp" /></a>
   <a href="https://grayslawson.github.io/exile-mcp/"><img src="https://img.shields.io/badge/Website-grayslawson.github.io%2Fexile--mcp-d4a24c?style=flat-square" alt="ExileMCP Website" /></a>
-  <a href="https://glama.ai/mcp/servers/@grayslawson/exile-mcp"><img src="https://glama.ai/mcp/servers/grayslawson/exile-mcp/badges/score.svg" alt="ExileMCP Glama MCP Server Score" height="20" /></a>
   <img src="https://img.shields.io/badge/TypeScript-7.0%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 7.0 Strict" />
   <a href="https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md"><img src="https://img.shields.io/badge/Verified-132%20Scenarios%20%C2%B7%2033%2F33%20Eval%20%C2%B7%206%2F6%20Oracle-16a34a?style=flat-square" alt="132 Scenarios 33/33 Eval 6/6 Oracle" /></a>
   <a href="https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md"><img src="https://img.shields.io/badge/Pricing%20Backtest-100%25%20Overlap%20%C2%B7%200.98%20Spearman-d97706?style=flat-square" alt="Pricing Backtest 100% Overlap 0.98 Spearman" /></a>
@@ -29,7 +29,7 @@
 It gives any AI agent, IDE, bot, or developer exact `4t ssp_mdp + 5th-mod Desecrate` crafting plans, mid-craft `Ctrl+C` guidance, auto-derived PoB2 stat weights (`poe2_pob_weights`), feasibility-first **Buy vs. Craft vs. Finish-Current** upgrade roadmaps, 12 verified `1.0.0c` profit-craft archetypes (`poe2_profit_craft`), `1.0.0c` loot filter BaseType guards, 0-false-positive regex compilation, and rate-limit-safe Trade2 comp pricing.
 Connect over stdio MCP (`npx -y exile-mcp@latest`), hardened Streamable HTTP + OpenAPI 3.1.0 REST, OpenAI/Anthropic function adapters, Claude/Hermes/OpenClaw/Grokbot/T3 Code plugins, Docker, Nix, Helm, or the shell CLI.
 
-> **Try or inspect online:** View all **63 tools**, quality/security score, and test interactively via the [Glama MCP Server listing](https://glama.ai/mcp/servers/@grayslawson/exile-mcp), the [Official MCP Registry (`io.github.grayslawson/exile-mcp`)](https://registry.modelcontextprotocol.io/?q=io.github.grayslawson%2Fexile-mcp), and [MCP Inspector](https://glama.ai/mcp/inspector).
+> **Try or inspect online:** View all **63 tools**, quality/security score (**Glama A**), and test interactively via the [Glama MCP Server listing](https://glama.ai/mcp/servers/grayslawson/exile-mcp), the [Official MCP Registry (`io.github.grayslawson/exile-mcp`)](https://registry.modelcontextprotocol.io/?q=io.github.grayslawson%2Fexile-mcp), and [MCP Inspector](https://glama.ai/mcp/inspector).
 
 ```mermaid
 flowchart LR
@@ -443,7 +443,7 @@ Build inputs accepted by PoB2 tools (and `poe2_meta_snapshot` via `code_or_xml`)
 
 ## 63-Tool Matrix
 
-**Category breakdown (63 tools; the default `core` profile exposes 9 plus the `poe2_module` dispatcher):** System & Memory (2) · Crafting (7) · PoB2 (14) · Regex & Filter (2) · Trade2 (8) · Economy (8) · Live & Builds (8) · Knowledge (2) · Glossary & QA (3).
+**Category breakdown (63 tools; the default `core` profile exposes 9 tools including the `poe2_module` progressive disclosure dispatcher):** System & Memory (2) · Crafting (8) · PoB2 (17) · Regex & Filter (4) · Trade2 (10) · Economy (8) · Live & Builds (9) · Knowledge (2) · Glossary & QA (3).
 
 | Domain | Tool | Purpose |
 | --- | --- | --- |
@@ -454,6 +454,7 @@ Build inputs accepted by PoB2 tools (and `poe2_meta_snapshot` via `code_or_xml`)
 | **Crafting** | `poe2_craft_sweetspot` | Sweep item levels `1..84` to locate peak hit rate before pool dilution |
 | **Crafting** | `poe2_craft_plan` | `4t ssp_mdp + 5th-mod Desecrate` Bellman SSP MDP + Monte Carlo quantiles (`p10/p50/p80/p95`), `alternatives[]` (`optimal`/`budget`/`deterministic`), real Catalyst quality drain, Well of Souls / Omen of Abyssal Echoes & Light, Sinistral/Dextral Annulment vs Erasure, multi-Forgemark + Bloodvial Reforge, `Transcendent Alloy`, bailout, buy-vs-craft |
 | **Crafting** | `poe2_craft_next` | Mid-craft `Ctrl+C` advisor: open affix slots, safe omen/exalt/Well of Souls/forgemark/6-mod Desecrate save moves, `Whittling` keeper-`ilvl` risk, `Runeforged` Verisium Anvil & `Astrid's Creativity` warnings, sunk-cost bailout |
+| **Crafting** | `poe2_craft_coach` | End-to-end validated mid-craft `Ctrl+C` coach: compares Greater vs Perfect Exalted Orb odds (with hit-chance ranges) and runs every recommended step through the rules engine |
 | **Crafting** | `poe2_craft_validate` | Pre-flight rules validator for a craft sequence on a pasted item: item-level caps, rarity, open slots, omen side, keeper-removal risk; blocked steps cite the exact rule; `valid` / `invalid` / `unverified-rules-used` verdict. `poe2_craft_plan` and `poe2_craft_next` run every step through it |
 | **Crafting** | `poe2_bulk_craft` | White-base (`rarity: "normal"`) batch Essence & miss-resale EV planner |
 | **PoB2** | `poe2_pob_audit` | Wired `auditPobBuildWithEngine` Pinnacle Boss dewatering audit, campaign checklist, config warnings, and top bottlenecks |
@@ -470,8 +471,13 @@ Build inputs accepted by PoB2 tools (and `poe2_meta_snapshot` via `code_or_xml`)
 | **PoB2** | `poe2_pob_roadmap` | Multi-slot joint gear/rune/`Flux`/passive optimizer across 4 budget tiers (`0.5` to `50+ div`) with goal presets (`balanced`, `bossing`, `mapping`, `mf_rarity`) and real Craft/Finish candidates |
 | **PoB2** | `poe2_upgrade_efficiency` | Multi-slot `% DPS/EHP per div` simulator with **Buy vs. Craft vs. Finish-Current** (`p50`/`p80` variance), feasibility-first ranking, `Flux` pairing, and goal presets |
 | **PoB2** | `poe2_jewel_recommend` | Audit equipped jewels (1.0 removals, dead Life on CI, low ilvl, Limited-to-1) and recommend & PoB2-simulate unique/rare 1.0 jewels with budget filtering and Trade2 URLs |
+| **PoB2** | `poe2_pob_patch_impact` | Scan a PoB2 build's gems, supports, runes, uniques, ascendancy, and keystones against PoE2 `1.0.0`/`1.0.0c` patch changes and mechanics rules |
+| **PoB2** | `poe2_map_clear` | Simulate PoE2 1.0 Waystone clear safety, white/magic/rare/boss TTK, revive count, and lethal map-mod flags against a PoB2 build |
+| **PoB2** | `poe2_explain_calc` | Explain how a core PoB2 stat (`dps`, `life`, `ehp`, resists, `spirit`, etc.) is composed from exported PoB stats plus gear, rune, jewel, and quest contributions |
 | **Regex & Filter** | `poe2_regex` | Exact `poe2.re`-compatible Waystone/Vendor/Tablet/Relic/Stash regex (`"!..."` negation, `build_preset`, 0 FP, `<=50`/`<=250` chars) |
 | **Regex & Filter** | `poe2_filter_audit` | Audit a PoE2 `1.0.0c` `.filter` file or text — catches mid-league renamed/removed `BaseType`s (`Crimson Copper/Leather/Silver` → `Sanguar Resin/Thread/Oil`, removed `Homogenising` Omens) before PoE 2 fails to parse, guards valuables/build bases, and emits a ready-to-paste patch |
+| **Regex & Filter** | `poe2_filter_generate` | Generate a clean-room PoE2 `1.0.0c` `.filter` file with configurable strictness, visual theme, PoB2 equipped base highlighting, Exceptional rules, Waystone floor, and GFN-safe option |
+| **Regex & Filter** | `poe2_filter_restyle` | Heal and restyle an existing `.filter` file: renames/strips `1.0.0c` deprecated BaseTypes, applies palette themes, injects PoB2 priority bases, and supports GFN-safe sound mode |
 | **Trade2** | `poe2_trade_url` | Deterministic official Trade2 search URL (zero API rate-limit cost) |
 | **Trade2** | `poe2_trade_search` | Rate-limit-safe live PoE2 Trade2 search (`X-Rate-Limit-*` pacing, 10-item fetch batching, 10m per-ID / 5m search disk cache, cross-process lock) with sorting, `direct_url`, `clean_q20_dps` & socket parsing |
 | **Trade2** | `poe2_trade_bases` | Crafting base finder (white/normal default, sweetspot ilvl, Exceptional sockets/quality, fractured mods) |
@@ -480,6 +486,8 @@ Build inputs accepted by PoB2 tools (and `poe2_meta_snapshot` via `code_or_xml`)
 | **Trade2** | `poe2_trade_upgrade` | PoB2-aware slot upgrade search with Subterfuge Mask / CI / Kalandra's Touch detection |
 | **Trade2** | `poe2_trade_upgrade_search` | Constraint-aware upgrade finder: min resists / attributes / spirit / charm slots / rarity / move speed / Str-requirement guard, passive-tree notable context (`character.notables`), DPS simulation, post-swap verification, direct one-item Trade2 links |
 | **Trade2** | `poe2_trade_exchange` | Deterministic Currency Exchange bulk trade URL for `want`/`have` pairs |
+| **Trade2** | `poe2_trade_joint_cart` | Beam-search multi-slot upgrade combinations within a total div budget, enforcing joint elemental resist caps, attribute requirements, Spirit constraints, and safe equip order |
+| **Trade2** | `poe2_trade_semi_finished` | Compare finished Trade2 listings against semi-finished craft bases by ranking total expected cost (`listing price + finish EV`) via the crafting rules engine |
 | **Economy** | `poe2_price_item` | Live-comp pricer for Uniques, Weapons (pDPS/eDPS), Defence/Spirit/Charm gear & Jewels: progressive Trade2 comp search with dilution guard, outlier-stripped quartiles, live Currency Exchange conversion; falls back to heuristic (`heuristic_fallback`, low confidence) only when comps are insufficient |
 | **Economy** | `poe2_price_batch` | Bulk price-check a dump tab or list of up to 25 `Ctrl+C` items in one rate-limit-aware pass with shared Currency Exchange rates, 429-safe heuristic fallback, and multi-div gem highlights |
 | **Economy** | `poe2_profit_craft` | `1.0.0c` profit-craft scanner across 12 verified meta archetypes using `computeCraftPlan`, live `poe2scout` prices, tiered partial-hit resale, `p50`/`p90` bankroll needed, and honest `break_even_resale_div` without fabricating profit |
@@ -490,6 +498,7 @@ Build inputs accepted by PoB2 tools (and `poe2_meta_snapshot` via `code_or_xml`)
 | **Economy** | `poe2_farming_strategy` | Atlas 1.0 farming strategy ranker by league stage and budget |
 | **Live & Builds** | `poe2_meta_live` | Live `poe.ninja` PoE2 meta, ascendancy/skill/level filtering & top builds (with 1.0 fallback) |
 | **Live & Builds** | `poe2_meta_snapshot` | Local cached `poe.ninja` peer/ladder snapshots (`save` / `get` / `compare` / `list` / `ingest` / `peers`) with slot consensus, TTL freshness, and direct `code_or_xml` peer comparison |
+| **Live & Builds** | `poe2_ninja_builds` | Query the local indexed `poe.ninja` build SQLite database by league, ascendancy, main skill, uniques, DPS/EHP floors, and ranking preset (`dps`, `tanky`, `fast`, `sleeper`) |
 | **Live & Builds** | `poe2_prices_live` | Live public `poe2scout` PoE2 currency and item prices |
 | **Live & Builds** | `poe2_creator_pulse` | Live YouTube RSS velocity & bait/nerf scan across curated PoE2 1.0 creators |
 | **Live & Builds** | `poe2_build_guides` | Indexed & live creator build guide matcher with stage filtering |
