@@ -200,6 +200,7 @@ type OmenKind =
   | "light"
   | "abyssal_echoes"
   | "necromancy"
+  | "lich_desecrate"
   | "putrefaction"
   | "sanctification"
   | "corruption"
@@ -246,6 +247,7 @@ function classifyOmen(name: string): Omen | null {
   if (/light/.test(n)) return { name, kind: "light" };
   if (/abyssal\s+echo/.test(n)) return { name, kind: "abyssal_echoes" };
   if (/necromancy/.test(n)) return { name, side, kind: "necromancy" };
+  if (/\b(?:sovereign|liege|blackblooded)\b/.test(n)) return { name, kind: "lich_desecrate" };
   return null;
 }
 
@@ -260,6 +262,7 @@ const OMEN_APPLIES: Record<OmenKind, string[]> = {
   light: ["orb:annul"],
   abyssal_echoes: ["desecrate"],
   necromancy: ["desecrate"],
+  lich_desecrate: ["desecrate"],
   putrefaction: ["desecrate"],
   sanctification: ["orb:divine", "omen:sanctification"],
   corruption: ["orb:vaal"],
@@ -1708,6 +1711,16 @@ export function validateCraftStep(
       block("Item already has a Desecrated modifier; remove it with Omen of Light + Orb of Annulment first.");
     } else {
       const nec = omens.find((x) => x?.kind === "necromancy");
+      const lich = omens.find((x) => x?.kind === "lich_desecrate");
+      if (
+        lich &&
+        canon &&
+        /\b(?:helmets?|body\s*armours?|gloves?|boots?|shields?|tower\s*shields?|crest\s*shields?|targes?|bucklers?|foci|focus)\b/i.test(
+          canon,
+        )
+      ) {
+        block(`${lich.name} only applies to Weapons and Jewellery (cannot be used on Armour ${canon}).`);
+      }
       const c = caps(resolvedItem);
       const slotCount = uniqueSlotMods(resolvedItem.mods).length;
       const isFullRare =

@@ -444,8 +444,9 @@ describe("craft plan (ssp.ts / mdp.ts) omen utilization, Essences & realistic Po
       pool: bowPool,
       ilvl: 82,
       targets: ["T1 % phys", "T1 flat phys", "T1 attack speed"],
-      // Explicit prices where Perfect Exalt / Whittling + Perfect Chaos dominate over Greater Exalt / Erasure
-      // Explicit legacy prices where Sinistral Exaltation + Perfect Exalt & Whittling + Perfect Chaos dominate
+      // Explicit legacy prices where Sinistral/Dextral Exaltation + Perfect Exalt & Whittling + Perfect Chaos dominate (isolating from 1.0 Fracturing Orb & 3-to-1)
+      includeFracturingOrb: false,
+      restart3To1: { enabled: false },
       prices: { greaterExaltEx: 20, perfectExaltEx: 85, chaosEx: 8, greaterChaosEx: 18, perfectChaosEx: 65, whittlingEx: 150, annulEx: 35, sinistralAnnulEx: 95, dextralAnnulEx: 95, sinistralExaltEx: 20, dextralExaltEx: 20, greaterExaltationEx: 999, sinistralErasureEx: 9999, dextralErasureEx: 9999 },
     })!;
     expect(bowSsp.mechanicsUsed).toContain("sinistral_exaltation");
@@ -463,7 +464,7 @@ describe("craft plan (ssp.ts / mdp.ts) omen utilization, Essences & realistic Po
     expect(junkPrefixState.action).toMatch(/Omen of Whittling \+ (?:Perfect|Greater) Chaos Orb/i);
 
     const ringPool = resolveBundledModPool("Rings")!;
-    const sixTargetHeuristic = computeCraftPlan({
+    const sixTargetSsp = computeCraftPlan({
       pool: ringPool,
       ilvl: 82,
       targets: [
@@ -478,13 +479,34 @@ describe("craft plan (ssp.ts / mdp.ts) omen utilization, Essences & realistic Po
       sims: 200,
       seed: 7,
     });
-    expect(sixTargetHeuristic.reachable).toBe(true);
-    expect(sixTargetHeuristic.solver).toBe("heuristic");
+    expect(sixTargetSsp.reachable).toBe(true);
+    expect(sixTargetSsp.solver).toBe("ssp_mdp");
     expect(
-      sixTargetHeuristic.mechanics_used?.some(
-        (m) => m === "essence_greater" || m === "catalysing_exaltation" || m === "dextral_exaltation" || m === "sinistral_exaltation",
+      sixTargetSsp.mechanics_used?.some(
+        (m) => m === "essence_greater" || m === "catalysing_exaltation" || m === "dextral_exaltation" || m === "sinistral_exaltation" || m === "exalt",
       ),
     ).toBe(true);
+
+    // >6 targets (with Serle's Triumph raising suffix cap to 4 -> 7 mods) falls back cleanly to heuristic
+    const sevenTargetHeuristic = computeCraftPlan({
+      pool: ringPool,
+      ilvl: 82,
+      serleTriumph: true,
+      targets: [
+        "T1 maximum Life",
+        "T1 maximum Mana",
+        "T1 Evasion Rating",
+        "T1 Fire Resistance",
+        "T1 Cold Resistance",
+        "T1 Lightning Resistance",
+        "T1 Chaos Resistance",
+      ],
+      includeEssences: true,
+      sims: 200,
+      seed: 7,
+    });
+    expect(sevenTargetHeuristic.reachable).toBe(true);
+    expect(sevenTargetHeuristic.solver).toBe("heuristic");
 
     // 4 suffixes on a 3-suffix ring must be flagged unreachable (slot overflow)
     const fourSuffixRing = computeCraftPlan({

@@ -184,9 +184,14 @@ Quality: +20%
       let hm = 0;
       let jp = 0;
       let js = 0;
+      let ue: 0 | 1 | 2 = 0;
+      let rf: 0 | 1 = 0;
+      let hd: 0 | 1 = 0;
+      let fl: 0 | 1 = 0;
+      let bhw: 0 | 1 = 0;
       let cost = sspCheck.restartCostEx;
       while (hm !== sspCheck.goalMask) {
-        const entry = sspCheck.policy[sspStateKey(hm, jp, js)]!;
+        const entry = sspCheck.policy[sspStateKey(hm, jp, js, ue, rf, hd, fl, bhw)]!;
         cost += entry.costEx;
         const u = nextRand();
         let acc = 0;
@@ -201,6 +206,11 @@ Quality: +20%
         hm = tr.hitMask;
         jp = tr.junkP;
         js = tr.junkS;
+        ue = tr.usedEssence ?? 0;
+        rf = tr.reforged ?? 0;
+        hd = tr.hasDesecrated ?? 0;
+        fl = tr.fracturedLocked ?? 0;
+        bhw = tr.blockedHighWeight ?? 0;
       }
       simTotal += cost;
     }

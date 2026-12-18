@@ -7,8 +7,25 @@ import {
   findMatchingBloodvials,
   findMatchingForgemarks,
   matchBloodforgedKnownMod,
+  type ForgemarkSpec,
 } from "../data/conquerors-1.0.js";
 import { findMatchingEssences, normalizeEssenceItemClass, type MatchedEssenceResult } from "../data/essences-1.0.js";
+import {
+  evaluateAlloysForTarget,
+  getAlloyPriceEx,
+  matchAlloysForTarget,
+  matchBestAlloyForTarget,
+  type AlloyMatchDetail,
+  type AlloyPriceInput,
+} from "./alloys.js";
+import {
+  detectHybridChaosResistance,
+  detectResistanceElement,
+  expandFluxSwappableMatches,
+  getFluxForTargetElement,
+  getFluxSwapCostEx,
+  type FluxPriceInput,
+} from "./flux.js";
 import {
   CATALYST_QUALITY_MULTIPLIER_PER_PCT,
   CATALYST_SPECS,
@@ -21,6 +38,11 @@ import {
   type CatalystSpec,
 } from "./odds.js";
 import { matchModLineToTier } from "./parser.js";
+import {
+  describeRestart3To1Recovery,
+  effectiveBailoutCostEx,
+  type Restart3To1Options,
+} from "./recovery.js";
 import { matchesTargetMod, normalizeTargetQuery, stripTierQualifier } from "./targetMatch.js";
 
 export type { CraftPrices, ForgemarkConfig };
@@ -28,6 +50,9 @@ export type { CraftPrices, ForgemarkConfig };
 export interface CraftPricesWithExtras extends CraftPrices {
   catalystPrices?: Record<string, number>;
   essencePrices?: Record<string, number>;
+  fluxPrices?: Record<string, number>;
+  alloyPrices?: Record<string, number>;
+  [key: string]: unknown;
 }
 
 /**
@@ -109,8 +134,35 @@ export interface ExtendedCraftPrices extends Required<CraftPrices> {
   ancientCollarboneEx: number;
   ancientRibEx: number;
   ancientJawboneEx: number;
+  transmuteEx: number;
+  greaterTransmuteEx: number;
+  perfectTransmuteEx: number;
+  augmentEx: number;
+  greaterAugmentEx: number;
+  perfectAugmentEx: number;
+  regalEx: number;
+  greaterRegalEx: number;
+  perfectRegalEx: number;
+  fractureOrbEx: number;
+  upgradingForgemarkEx: number;
+  sovereignOmenEx: number;
+  liegeOmenEx: number;
+  blackbloodedOmenEx: number;
+  putrefactionEx: number;
+  divineEx: number;
+  hinekoraLockEx: number;
+  vaalEx: number;
+  corruptionOmenEx: number;
+  sanctificationEx: number;
+  artificerOrbEx: number;
+  chanceOrbEx: number;
+  omenOfChanceEx: number;
+  recombinatorArtifactEx: number;
+  omenOfRecombinationEx: number;
   catalystPrices?: Record<string, number>;
   essencePrices?: Record<string, number>;
+  fluxPrices?: Record<string, number>;
+  alloyPrices?: Record<string, number>;
 }
 
 /** Price keys that remain provisional placeholders lacking live 1.0.0c market telemetry. */
@@ -172,14 +224,39 @@ const EXTRA_DEFAULT_CRAFT_PRICES = {
   ancientCollarboneEx: 359.61,
   ancientRibEx: 327.49,
   ancientJawboneEx: 864.11,
+  transmuteEx: 0.2,
+  greaterTransmuteEx: 1.5,
+  perfectTransmuteEx: 6,
+  augmentEx: 0.2,
+  greaterAugmentEx: 1.5,
+  perfectAugmentEx: 6,
+  regalEx: 0.5,
+  greaterRegalEx: 3,
+  perfectRegalEx: 15,
+  fractureOrbEx: 300,
+  upgradingForgemarkEx: 45,
+  sovereignOmenEx: 25,
+  liegeOmenEx: 25,
+  blackbloodedOmenEx: 25,
+  putrefactionEx: 250,
+  divineEx: 250,
+  hinekoraLockEx: 2000,
+  vaalEx: 2,
+  corruptionOmenEx: 15,
+  sanctificationEx: 200,
+  artificerOrbEx: 1,
+  chanceOrbEx: 1,
+  omenOfChanceEx: 5,
+  recombinatorArtifactEx: 2,
+  omenOfRecombinationEx: 10,
 };
 
-export const DEFAULT_EXTENDED_CRAFT_PRICES: Omit<ExtendedCraftPrices, "catalystPrices" | "essencePrices"> = {
+export const DEFAULT_EXTENDED_CRAFT_PRICES: Omit<ExtendedCraftPrices, "catalystPrices" | "essencePrices" | "fluxPrices" | "alloyPrices"> = {
   ...DEFAULT_CRAFT_PRICES,
   ...EXTRA_DEFAULT_CRAFT_PRICES,
 };
 
-type NumericCraftPriceKey = Exclude<keyof ExtendedCraftPrices, "catalystPrices" | "essencePrices">;
+type NumericCraftPriceKey = Exclude<keyof ExtendedCraftPrices, "catalystPrices" | "essencePrices" | "fluxPrices" | "alloyPrices">;
 
 const PRICE_ALIASES: Record<string, NumericCraftPriceKey> = {
   base: "baseEx",
@@ -287,6 +364,102 @@ const PRICE_ALIASES: Record<string, NumericCraftPriceKey> = {
   bloodvial: "bloodvialEx",
   bloodvial_imprint: "bloodvialEx",
   bloodvialEx: "bloodvialEx",
+  transmute: "transmuteEx",
+  transmutation: "transmuteEx",
+  transmuteEx: "transmuteEx",
+  greater_transmute: "greaterTransmuteEx",
+  transmute_greater: "greaterTransmuteEx",
+  greaterTransmuteEx: "greaterTransmuteEx",
+  greaterTransmutationEx: "greaterTransmuteEx",
+  perfect_transmute: "perfectTransmuteEx",
+  transmute_perfect: "perfectTransmuteEx",
+  perfectTransmuteEx: "perfectTransmuteEx",
+  perfectTransmutationEx: "perfectTransmuteEx",
+  augment: "augmentEx",
+  augmentation: "augmentEx",
+  augmentEx: "augmentEx",
+  greater_augment: "greaterAugmentEx",
+  augment_greater: "greaterAugmentEx",
+  greaterAugmentEx: "greaterAugmentEx",
+  greaterAugmentationEx: "greaterAugmentEx",
+  perfect_augment: "perfectAugmentEx",
+  augment_perfect: "perfectAugmentEx",
+  perfectAugmentEx: "perfectAugmentEx",
+  perfectAugmentationEx: "perfectAugmentEx",
+  regal: "regalEx",
+  regalEx: "regalEx",
+  greater_regal: "greaterRegalEx",
+  regal_greater: "greaterRegalEx",
+  greaterRegalEx: "greaterRegalEx",
+  perfect_regal: "perfectRegalEx",
+  regal_perfect: "perfectRegalEx",
+  perfectRegalEx: "perfectRegalEx",
+  fracture: "fractureOrbEx",
+  fracture_orb: "fractureOrbEx",
+  fracturing_orb: "fractureOrbEx",
+  fractureEx: "fractureOrbEx",
+  fracturingEx: "fractureOrbEx",
+  fracturingOrbEx: "fractureOrbEx",
+  fractureOrbEx: "fractureOrbEx",
+  upgrading_forgemark: "upgradingForgemarkEx",
+  sanguar_resin: "upgradingForgemarkEx",
+  sanguar_thread: "upgradingForgemarkEx",
+  sanguar_oil: "upgradingForgemarkEx",
+  upgradingForgemarkEx: "upgradingForgemarkEx",
+  sovereign_omen: "sovereignOmenEx",
+  omen_of_the_sovereign: "sovereignOmenEx",
+  sovereignEx: "sovereignOmenEx",
+  omenOfTheSovereignEx: "sovereignOmenEx",
+  sovereignOmenEx: "sovereignOmenEx",
+  liege_omen: "liegeOmenEx",
+  omen_of_the_liege: "liegeOmenEx",
+  liegeEx: "liegeOmenEx",
+  omenOfTheLiegeEx: "liegeOmenEx",
+  liegeOmenEx: "liegeOmenEx",
+  blackblooded_omen: "blackbloodedOmenEx",
+  omen_of_the_blackblooded: "blackbloodedOmenEx",
+  blackbloodedEx: "blackbloodedOmenEx",
+  omenOfTheBlackbloodedEx: "blackbloodedOmenEx",
+  blackbloodedOmenEx: "blackbloodedOmenEx",
+  putrefaction: "putrefactionEx",
+  omen_of_putrefaction: "putrefactionEx",
+  omenOfPutrefactionEx: "putrefactionEx",
+  putrefactionEx: "putrefactionEx",
+  divine: "divineEx",
+  divineOrbEx: "divineEx",
+  divineEx: "divineEx",
+  lock: "hinekoraLockEx",
+  lockEx: "hinekoraLockEx",
+  hinekora_lock: "hinekoraLockEx",
+  hinekoras_lock: "hinekoraLockEx",
+  hinekorasLockEx: "hinekoraLockEx",
+  hinekoraLockEx: "hinekoraLockEx",
+  vaal: "vaalEx",
+  vaalOrbEx: "vaalEx",
+  vaalEx: "vaalEx",
+  corruption_omen: "corruptionOmenEx",
+  omen_of_corruption: "corruptionOmenEx",
+  omenOfCorruptionEx: "corruptionOmenEx",
+  corruptionEx: "corruptionOmenEx",
+  corruptionOmenEx: "corruptionOmenEx",
+  sanctification: "sanctificationEx",
+  omen_of_sanctification: "sanctificationEx",
+  omenOfSanctificationEx: "sanctificationEx",
+  sanctificationEx: "sanctificationEx",
+  artificer: "artificerOrbEx",
+  artificer_orb: "artificerOrbEx",
+  artificerOrbEx: "artificerOrbEx",
+  chance: "chanceOrbEx",
+  chance_orb: "chanceOrbEx",
+  orb_of_chance: "chanceOrbEx",
+  chanceOrbEx: "chanceOrbEx",
+  omen_of_chance: "omenOfChanceEx",
+  omenOfChanceEx: "omenOfChanceEx",
+  recombinator_artifact: "recombinatorArtifactEx",
+  artifactCostEx: "recombinatorArtifactEx",
+  recombinatorArtifactEx: "recombinatorArtifactEx",
+  omen_of_recombination: "omenOfRecombinationEx",
+  omenOfRecombinationEx: "omenOfRecombinationEx",
 };
 
 export function getBoneFamily(itemClass: string): "collarbone" | "rib" | "jawbone" {
@@ -407,6 +580,12 @@ export function mergeCraftPrices(
       pricesUsed[key] = val;
     }
   }
+  if (rawAny.fluxPrices && typeof rawAny.fluxPrices === "object") {
+    resolved.fluxPrices = { ...(rawAny.fluxPrices as Record<string, number>) };
+  }
+  if (rawAny.alloyPrices && typeof rawAny.alloyPrices === "object") {
+    resolved.alloyPrices = { ...(rawAny.alloyPrices as Record<string, number>) };
+  }
   resolved.catalystPrices = catalystPrices;
   resolved.essencePrices = essencePrices;
   return { resolved, pricesUsed, catalystPrices, essencePrices };
@@ -438,6 +617,18 @@ export interface SspSolveOptions {
   catalystPrices?: Record<string, number>;
   /** Optional per-essence unit prices overriding generic Greater/Perfect Essence defaults. */
   essencePrices?: Record<string, number>;
+  /** Optional partial-hit / off-meta resale value in ex (defaults to 0). */
+  partialHitResaleEx?: number;
+  /** Optional 3-to-1 Reforging Bench recovery settings (defaults to enabled on non-fractured starts). */
+  restart3To1?: Restart3To1Options;
+  /** Enable Flux sibling resistance swaps (default true). */
+  includeFlux?: boolean;
+  /** Allow Void Flux elemental -> Chaos swaps (default false). */
+  includeVoidFlux?: boolean;
+  /** Enable active Fracturing Orb transitions at >= 4 non-Desecrated mods (default true). */
+  includeFracturingOrb?: boolean;
+  /** Enable first-class Desecrate + Omen of Light loops in SSP MDP (default true). */
+  includeDesecrate?: boolean;
 }
 
 export interface FracturedModResolution {
@@ -713,44 +904,14 @@ export function resolveCatalystQualityForPlan(input: {
   return 20;
 }
 
-const TRANSCENDENT_ALLOY_SPEC: AlloySpec | null =
-  ALLOY_CATALOG_1_0.find((a) => a.id === "transcendent-alloy") ?? null;
-
-const TRANSCENDENT_ALLOY_TIER: ModTierSpec = {
-  id: "alloy:transcendent-alloy",
-  group: "alloy:transcendent-alloy",
-  name: "Transcendent Alloy",
-  text: "(39-47)% increased Cast Speed / Gain (11-16)% of Elemental Damage as Extra Cold Damage",
-  side: "suffix",
-  ilvl: 1,
-  weight: 1,
-  tier: 1,
-  ranges: [
-    { text: "#% increased Cast Speed", min: 39, max: 47 },
-    { text: "Gain #% of Elemental Damage as Extra Cold Damage", min: 11, max: 16 },
-  ],
-};
-
 /**
  * Matches `Transcendent Alloy` on Caster Staves (`Staves`) when a target asks for
  * Cast Speed, Elemental Damage as Extra Cold Damage, or the combined mod string.
  * Excludes plain Desecrated Prefix `"Gain #% of Damage as Extra Cold Damage"`.
  */
 export function matchTranscendentAlloyForTarget(itemClass: string, target: string): AlloySpec | null {
-  if (!TRANSCENDENT_ALLOY_SPEC) return null;
-  if (normalizeEssenceItemClass(itemClass) !== "Staves") return null;
-  const q = target.trim();
-  if (!q) return null;
-  if (/extra\s+cold/i.test(q) && !/elemental/i.test(q) && !/cast\s*speed/i.test(q)) {
-    return null;
-  }
-  if (
-    matchesTargetMod(TRANSCENDENT_ALLOY_TIER, q) ||
-    (/cast\s*speed/i.test(q) && /extra\s*cold/i.test(q))
-  ) {
-    return TRANSCENDENT_ALLOY_SPEC;
-  }
-  return null;
+  const matched = matchAlloysForTarget(itemClass, target).find((a) => a.id === "transcendent-alloy");
+  return matched ?? null;
 }
 
 export type SspActionId =
@@ -771,8 +932,19 @@ export type SspActionId =
   | "essence_greater"
   | "essence_perfect"
   | "transcendent_alloy"
+  | "alloy_rare_replace"
   | "forgemark_reforge"
   | "bloodvial_reforge"
+  | "sanguar_upgrade"
+  | "fracture_orb"
+  | "desecrate"
+  | "desecrate_lich"
+  | "desecrate_putrefaction"
+  | "omen_of_light_annul"
+  | "transmute_greater"
+  | "transmute_perfect"
+  | "augment_greater"
+  | "augment_perfect"
   | "restart";
 
 export interface SspState {
@@ -781,6 +953,9 @@ export interface SspState {
   junkS: number;
   usedEssence?: 0 | 1 | 2;
   reforged?: 0 | 1;
+  hasDesecrated?: 0 | 1;
+  fracturedLocked?: 0 | 1;
+  blockedHighWeight?: 0 | 1;
 }
 
 export interface SspTransition {
@@ -789,6 +964,9 @@ export interface SspTransition {
   junkS: number;
   usedEssence?: 0 | 1 | 2;
   reforged?: 0 | 1;
+  hasDesecrated?: 0 | 1;
+  fracturedLocked?: 0 | 1;
+  blockedHighWeight?: 0 | 1;
   exclusivePool?: "bloodforged";
   prob: number;
 }
@@ -822,11 +1000,35 @@ export interface SspPrincipalStep {
   onHitState: SspState;
   onMissState: SspState | null;
   onMissAction: string;
+  notesHint?: string;
 }
 
 export interface SspPolicyByIdxEntry {
   costEx: number;
   transitions: Array<{ toIdx: number; prob: number }>;
+}
+
+export interface SspOpeningComparison {
+  alchemyEvEx: number;
+  magicToRareEvEx: number;
+  bestOpening: "alchemy" | "normal_magic_rare";
+  savingsEx: number;
+  recommendedTransmute: string;
+  recommendedAugment: string | null;
+  recommendedRegal: string;
+  transmuteHitProb: number;
+  augmentHitProb: number | null;
+  mechanicsUsed: string[];
+  summary: string;
+}
+
+export interface SspRestartRecoverySummary {
+  threeToOneEnabled: boolean;
+  effectiveRestartBaseEx: number;
+  rawRestartBaseEx: number;
+  partialHitResaleEx: number;
+  netRestartCostEx: number;
+  note: string;
 }
 
 export interface SspMdpResult {
@@ -854,6 +1056,9 @@ export interface SspMdpResult {
   mechanicsUsed: string[];
   provisionalNotes: string[];
   prematureLockWarning?: string;
+  openingComparison?: SspOpeningComparison;
+  restartRecovery?: SspRestartRecoverySummary;
+  budgetGuardHit?: boolean;
 }
 
 export function sspStateKey(
@@ -862,17 +1067,28 @@ export function sspStateKey(
   junkS: number,
   usedEssence?: 0 | 1 | 2,
   reforged?: 0 | 1,
+  hasDesecrated?: 0 | 1,
+  fracturedLocked?: 0 | 1,
+  blockedHighWeight?: 0 | 1,
 ): string {
   const base = `${hitMask}:${junkP}:${junkS}`;
   const essTag = usedEssence && usedEssence > 0 ? (usedEssence === 1 ? ":ess" : `:ess${usedEssence}`) : "";
   const refTag = reforged === 1 ? ":ref" : "";
-  return `${base}${essTag}${refTag}`;
+  const desTag = hasDesecrated === 1 ? ":des" : "";
+  const fracTag = fracturedLocked === 1 ? ":frac" : "";
+  const bhwTag = blockedHighWeight === 1 ? ":bhw" : "";
+  return `${base}${essTag}${refTag}${desTag}${fracTag}${bhwTag}`;
 }
 
 interface DrawOutcome {
   /** Index of target bit hit, or -1 for junk prefix, or -2 for junk suffix. */
   kind: number;
   prob: number;
+  extraCostEx?: number;
+  hitTopJunkP?: boolean;
+  hitTopJunkS?: boolean;
+  usedFlux?: boolean;
+  usedSanguar?: boolean;
 }
 
 interface ActionSpec {
@@ -881,6 +1097,8 @@ interface ActionSpec {
   costEx: number;
   hitProb: number;
   exclusivePool?: "bloodforged";
+  extraMechanics?: string[];
+  notesHint?: string;
   transitions: Array<{
     toIdx: number;
     hitMask: number;
@@ -888,6 +1106,9 @@ interface ActionSpec {
     junkS: number;
     usedEssence?: 0 | 1 | 2;
     reforged?: 0 | 1;
+    hasDesecrated?: 0 | 1;
+    fracturedLocked?: 0 | 1;
+    blockedHighWeight?: 0 | 1;
     exclusivePool?: "bloodforged";
     prob: number;
   }>;
@@ -941,7 +1162,14 @@ export function solveCraftSspMdp(
   }
 
   const n = activeTargets.length;
-  if (n < 1 || n > 4) return null;
+  if (n < 1 || n > 6) return null;
+
+  const solveStartMs = Date.now();
+  const CORE_STATE_CAP = 900;
+  const EXTRA_DIM_STATE_CAP = n <= 3 ? 1000 : 500;
+  const SOLVE_TIME_BUDGET_MS = 1500;
+  let budgetGuardHit = false;
+  const isOverTimeBudget = () => Date.now() - solveStartMs > SOLVE_TIME_BUDGET_MS;
 
   const origToActiveIdx = new Map<number, number>();
   activeOrigIndices.forEach((origIdx, activeIdx) => origToActiveIdx.set(origIdx, activeIdx));
@@ -954,8 +1182,37 @@ export function solveCraftSspMdp(
   const resS = Math.max(0, Math.floor(input.reserveOpenSuffixes ?? 0));
   const isFracturedStart = fracP + fracS > 0;
   const restartCostEx = isFracturedStart ? prices.baseEx : prices.baseEx + prices.alchemyEx;
+  const threeToOneOpts: Restart3To1Options | undefined =
+    input.restart3To1 ?? (isFracturedStart ? { enabled: false } : { enabled: true });
+  const restart3To1Summary = describeRestart3To1Recovery(prices.baseEx, threeToOneOpts);
+  const baseWith3To1RestartEx = isFracturedStart
+    ? restart3To1Summary.effectiveBaseCostEx
+    : restart3To1Summary.effectiveBaseCostEx + prices.alchemyEx;
+  const partialHitResaleEx = Math.max(0, Number.isFinite(input.partialHitResaleEx) ? input.partialHitResaleEx! : 0);
+  const netRestartCostEx = effectiveBailoutCostEx(baseWith3To1RestartEx, partialHitResaleEx);
+  const restartRecovery: SspRestartRecoverySummary = {
+    threeToOneEnabled: restart3To1Summary.enabled,
+    effectiveRestartBaseEx: restart3To1Summary.effectiveBaseCostEx,
+    rawRestartBaseEx: prices.baseEx,
+    partialHitResaleEx,
+    netRestartCostEx,
+    note:
+      partialHitResaleEx > 0
+        ? `${restart3To1Summary.note} Bailout partial-hit resale: -${partialHitResaleEx.toFixed(2)} ex (net restart cost ${netRestartCostEx.toFixed(2)} ex).`
+        : restart3To1Summary.note,
+  };
+
   const tolerance = input.tolerance ?? 1e-3;
   const maxIterations = input.maxIterations ?? 200;
+  const alloyPriceInput: AlloyPriceInput = {
+    ...(input.prices && typeof input.prices === "object" ? input.prices : {}),
+    alloyEx: prices.alloyEx,
+    ...(prices.alloyPrices ? { alloyPrices: prices.alloyPrices } : {}),
+  };
+  const fluxPriceInput: FluxPriceInput = {
+    ...(input.prices && typeof input.prices === "object" ? input.prices : {}),
+    ...(prices.fluxPrices ? { fluxPrices: prices.fluxPrices } : {}),
+  };
 
   const essenceAllowedIndices = new Set<number>();
   const alloyAllowedIndices = new Set<number>();
@@ -998,7 +1255,13 @@ export function solveCraftSspMdp(
         if (essCheck.exactMatches.length > 0) {
           essenceAllowedIndices.add(k);
           includeEssences = true;
-        } else if (matchTranscendentAlloyForTarget(input.pool.itemClass, activeTargets[k]!)) {
+        } else if (
+          evaluateAlloysForTarget(input.pool.itemClass, activeTargets[k]!, {
+            astridCreativity: input.astridCreativityEnabled,
+            maxCraftedMods,
+            prices: alloyPriceInput,
+          }).length > 0
+        ) {
           alloyAllowedIndices.add(k);
           includeEssences = true;
         }
@@ -1010,7 +1273,7 @@ export function solveCraftSspMdp(
   const magicEssenceHitProb: number[] = new Array(n).fill(1);
   const rareEssenceByTarget: Array<MatchedEssenceResult | null> = new Array(n).fill(null);
   const rareEssenceHitProb: number[] = new Array(n).fill(1);
-  const rareAlloyByTarget: Array<AlloySpec | null> = new Array(n).fill(null);
+  const rareAlloyByTarget: Array<AlloyMatchDetail | null> = new Array(n).fill(null);
   const essenceEligible = new Set<number>();
   const alloyEligible = new Set<number>();
   if (includeEssences && (essenceAllowedIndices.size > 0 || alloyAllowedIndices.size > 0)) {
@@ -1050,9 +1313,13 @@ export function solveCraftSspMdp(
         }
       }
       if (alloyAllowedIndices.has(k)) {
-        const alloyChoice = matchTranscendentAlloyForTarget(input.pool.itemClass, targetStr);
-        if (alloyChoice) {
-          rareAlloyByTarget[k] = alloyChoice;
+        const alloyMatches = evaluateAlloysForTarget(input.pool.itemClass, targetStr, {
+          astridCreativity: input.astridCreativityEnabled,
+          maxCraftedMods,
+          prices: alloyPriceInput,
+        });
+        if (alloyMatches.length > 0) {
+          rareAlloyByTarget[k] = alloyMatches[0]!;
           alloyEligible.add(k);
         }
       }
@@ -1060,6 +1327,7 @@ export function solveCraftSspMdp(
   }
 
   const includeForgemarks = input.includeForgemarks === true || input.forgemarkConfig?.enabled === true;
+  const allowSanguarUpgrading = input.includeForgemarks !== false && input.ilvl <= 35;
   const rawPreserveProb = input.forgemarkConfig?.preserveLockedProb ?? 1.0;
   const preserveLockedProb = Math.max(0, Math.min(1, Number.isFinite(rawPreserveProb) ? rawPreserveProb : 1.0));
   const minTargetsBeforeLock = Math.max(1, Math.floor(input.forgemarkConfig?.minTargetsBeforeLock ?? 2));
@@ -1067,15 +1335,25 @@ export function solveCraftSspMdp(
     ? findMatchingForgemarks(input.pool.itemClass, input.ilvl).filter((fm) => fm.reforgesRare && fm.fracturesReplacedMods)
     : [];
   const chosenForgemark = matchingForgemarks[0] ?? null;
+  const sanguarForgemark: ForgemarkSpec | null = allowSanguarUpgrading
+    ? findMatchingForgemarks(input.pool.itemClass, input.ilvl).find((fm) => fm.tier === "upgrading") ?? null
+    : null;
   const matchingBloodvials =
     includeForgemarks && input.ilvl >= 65 ? findMatchingBloodvials(input.pool.itemClass, input.ilvl) : [];
   const chosenBloodvial = matchingBloodvials[0] ?? null;
+
+  const includeDesecrate = input.includeDesecrate !== false;
+  const includeFlux = input.includeFlux !== false;
+  const includeVoidFlux = input.includeVoidFlux === true;
+  const includeFracturingOrb = input.includeFracturingOrb !== false;
 
   // Resolve each target to a distinct mod group and side, and record matched tier IDs for O(1) pool indexing.
   const targetGroups: string[] = [];
   const targetExclusiveFamilies: Array<string | null> = [];
   const targetSides: AffixSide[] = [];
   const matchedTierIdsByTarget: Array<Set<string>> = [];
+  const desecratedMatchedTierIdsByTarget: Array<Set<string>> = [];
+  const isDesecratedOnlyTarget: boolean[] = new Array(n).fill(false);
   const usedGroups = new Set<string>(fracInfo.blockedGroups.map((g) => g.toLowerCase()));
   const usedFamilies = new Set<string>(fracInfo.blockedFamilies.map((f) => f.toLowerCase()));
 
@@ -1090,6 +1368,20 @@ export function solveCraftSspMdp(
       openSuffixes: maxS,
       skipWarnings: true,
     });
+    const desProbe = includeDesecrate
+      ? computeCraftOdds({
+          pool: input.pool,
+          ilvl: input.ilvl,
+          target: activeTargets[k]!,
+          lever: "preserved_bone",
+          existingGroups: fracInfo.blockedGroups,
+          openPrefixes: maxP,
+          openSuffixes: maxS,
+          skipWarnings: true,
+        })
+      : null;
+    const desMatchedIds = new Set(desProbe && desProbe.hitProbability > 0 ? desProbe.matchedTiers.map((t) => t.id) : []);
+
     if (res.hitProbability > 0 && res.matchedTiers.length > 0) {
       const chosenTier = res.matchedTiers.find((t) => {
         if (usedGroups.has(t.group.toLowerCase())) return false;
@@ -1106,6 +1398,27 @@ export function solveCraftSspMdp(
       targetExclusiveFamilies.push(exclFam);
       targetSides.push(chosenTier.side);
       matchedTierIdsByTarget.push(new Set(res.matchedTiers.map((t) => t.id)));
+
+      // Guard explicit-tier Base queries (e.g. "T1 attack speed") against matching unrelated single-tier Desecrated mods (which carry tier: 1 by convention).
+      const { maxTier: reqMaxTier } = stripTierQualifier(activeTargets[k]!);
+      const filteredDesIds = new Set<string>();
+      for (const dtId of desMatchedIds) {
+        const fullDes = input.pool.tiers.find((pt) => pt.id === dtId);
+        if (!fullDes || fullDes.influence !== "Desecrated") continue;
+        if (reqMaxTier != null && fullDes.group.toLowerCase() !== chosenTier.group.toLowerCase()) continue;
+        filteredDesIds.add(dtId);
+      }
+      desecratedMatchedTierIdsByTarget.push(filteredDesIds);
+    } else if (desProbe && desProbe.hitProbability > 0 && desProbe.matchedTiers.length > 0) {
+      const chosenDesTier = desProbe.matchedTiers.find((t) => !usedGroups.has(t.group.toLowerCase()));
+      if (!chosenDesTier) return null;
+      usedGroups.add(chosenDesTier.group.toLowerCase());
+      targetGroups.push(chosenDesTier.group);
+      targetExclusiveFamilies.push(null);
+      targetSides.push(chosenDesTier.side);
+      matchedTierIdsByTarget.push(new Set());
+      desecratedMatchedTierIdsByTarget.push(desMatchedIds);
+      isDesecratedOnlyTarget[k] = true;
     } else {
       const essFallback = magicEssenceByTarget[k] ?? rareEssenceByTarget[k];
       const alloyFallback = rareAlloyByTarget[k];
@@ -1117,14 +1430,18 @@ export function solveCraftSspMdp(
         targetExclusiveFamilies.push(null);
         targetSides.push(essFallback.rule.side === "both" ? "prefix" : essFallback.rule.side);
         matchedTierIdsByTarget.push(new Set());
+        desecratedMatchedTierIdsByTarget.push(desMatchedIds);
       } else if (alloyFallback) {
-        const alloyGroup = `alloy:${alloyFallback.id}`;
+        const alloyGroup = `alloy:${alloyFallback.alloy.id}`;
         if (usedGroups.has(alloyGroup)) return null;
         usedGroups.add(alloyGroup);
         targetGroups.push(alloyGroup);
         targetExclusiveFamilies.push(null);
-        targetSides.push(alloyFallback.verifiedSide ?? "suffix");
+        const resolvedAlloySide: AffixSide =
+          alloyFallback.side === "unknown" ? (alloyFallback.alloy.verifiedSide ?? "suffix") : alloyFallback.side;
+        targetSides.push(resolvedAlloySide);
         matchedTierIdsByTarget.push(new Set());
+        desecratedMatchedTierIdsByTarget.push(desMatchedIds);
       } else if (includeForgemarks && chosenBloodvial && input.ilvl >= 65) {
         const bvRes = computeCraftOdds({
           pool: input.pool,
@@ -1146,6 +1463,7 @@ export function solveCraftSspMdp(
           targetExclusiveFamilies.push(null);
           targetSides.push(bvTier.side);
           matchedTierIdsByTarget.push(new Set(bvRes.matchedTiers.map((t) => t.id)));
+          desecratedMatchedTierIdsByTarget.push(desMatchedIds);
         } else {
           const matchedBf = matchBloodforgedKnownMod(activeTargets[k]!);
           if (!matchedBf) return null;
@@ -1156,6 +1474,7 @@ export function solveCraftSspMdp(
           targetExclusiveFamilies.push(null);
           targetSides.push("suffix");
           matchedTierIdsByTarget.push(new Set());
+          desecratedMatchedTierIdsByTarget.push(desMatchedIds);
         }
       } else {
         return null;
@@ -1172,19 +1491,138 @@ export function solveCraftSspMdp(
   const isCraftedOnlyTarget = activeTargets.map(
     (_, k) =>
       matchedTierIdsByTarget[k]!.size === 0 &&
+      desecratedMatchedTierIdsByTarget[k]!.size === 0 &&
       (magicEssenceByTarget[k] != null || rareEssenceByTarget[k] != null || rareAlloyByTarget[k] != null),
   );
   const craftedEligible = new Set<number>([...essenceEligible, ...alloyEligible]);
+
+  // Precompute Flux swappable sibling resistance matches per target (`flux.ts`).
+  const existingFracLines = fracInfo.resolved.map((f) => f.line);
+  const fluxSwapInfoByTargetAndTier = Array.from(
+    { length: n },
+    () => new Map<string, { costEx: number; provisional: boolean; fluxName: string; isHybridChaos: boolean }>(),
+  );
+  if (includeFlux) {
+    for (let k = 0; k < n; k++) {
+      if (isCraftedOnlyTarget[k]) continue;
+      const targetStr = activeTargets[k]!;
+      const targetHybrid = detectHybridChaosResistance(targetStr);
+      const targetElem = detectResistanceElement(targetStr);
+      if (targetHybrid) {
+        const targetElemForHybrid = targetHybrid.elemental;
+        const existingElems = new Set<string>();
+        for (const line of existingFracLines) {
+          const lh = detectHybridChaosResistance(line);
+          if (lh) {
+            existingElems.add(lh.elemental);
+            existingElems.add("chaos");
+          } else {
+            const le = detectResistanceElement(line);
+            if (le) existingElems.add(le);
+          }
+        }
+        const otherTargetElems = new Set<string>();
+        for (let j = 0; j < n; j++) {
+          if (j === k) continue;
+          const oh = detectHybridChaosResistance(activeTargets[j]!);
+          if (oh) otherTargetElems.add(oh.elemental);
+          else {
+            const oe = detectResistanceElement(activeTargets[j]!);
+            if (oe) otherTargetElems.add(oe);
+          }
+        }
+        if (!existingElems.has(targetElemForHybrid)) {
+          const targetFlux = getFluxForTargetElement(targetElemForHybrid);
+          const siblingProbeElem = targetElemForHybrid === "fire" ? "cold" : "fire";
+          const swapCost = getFluxSwapCostEx(siblingProbeElem, targetElemForHybrid, fluxPriceInput);
+          for (const tier of input.pool.tiers) {
+            if (tier.influence !== "Desecrated" || tier.ilvl > input.ilvl || tier.weight <= 0) continue;
+            if (usedGroups.has(tier.group.toLowerCase())) continue;
+            if (tier.families?.some((f) => usedFamilies.has(f.toLowerCase()))) continue;
+            if (desecratedMatchedTierIdsByTarget[k]!.has(tier.id)) continue;
+            const tierHybrid = detectHybridChaosResistance(tier.text);
+            if (!tierHybrid || tierHybrid.elemental === targetElemForHybrid) continue;
+            if (existingElems.has(tierHybrid.elemental) || otherTargetElems.has(tierHybrid.elemental)) continue;
+            fluxSwapInfoByTargetAndTier[k]!.set(tier.id, {
+              costEx: swapCost,
+              provisional: targetFlux.id === "void-flux" || targetFlux.id === "perfect-flux",
+              fluxName: targetFlux.name,
+              isHybridChaos: true,
+            });
+          }
+        }
+        continue;
+      }
+      if (!targetElem) continue;
+      const fluxRes = expandFluxSwappableMatches(input.pool, targetStr, {
+        includeVoidFlux,
+        otherTargets: activeTargets.filter((_, j) => j !== k),
+        existingMods: existingFracLines,
+        prices: fluxPriceInput,
+        tierFilter: (t) =>
+          (!t.influence || t.influence === "Base" || t.influence === "Desecrated") &&
+          t.ilvl <= input.ilvl &&
+          t.weight > 0,
+      });
+      for (const sw of fluxRes.swappableMatches) {
+        for (const tier of sw.tiers) {
+          if (usedGroups.has(tier.group.toLowerCase())) continue;
+          if (tier.families?.some((f) => usedFamilies.has(f.toLowerCase()))) continue;
+          if (matchedTierIdsByTarget[k]!.has(tier.id) || desecratedMatchedTierIdsByTarget[k]!.has(tier.id)) continue;
+          const tierHybrid = detectHybridChaosResistance(tier.text);
+          // Non-hybrid elemental targets must not cannibalize hybrid Chaos Desecrated mods.
+          if (tierHybrid) continue;
+          if (!fluxSwapInfoByTargetAndTier[k]!.has(tier.id)) {
+            fluxSwapInfoByTargetAndTier[k]!.set(tier.id, {
+              costEx: sw.swapCostEx,
+              provisional: sw.provisional,
+              fluxName: sw.flux.name,
+              isHybridChaos: false,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  // Precompute Sanguar Upgrading Forgemark +1 tier candidates for <= ilvl 35 crafts.
+  const sanguarTierIdsByTarget: Array<Set<string>> = Array.from({ length: n }, () => new Set<string>());
+  if (sanguarForgemark && input.ilvl <= 35) {
+    for (let k = 0; k < n; k++) {
+      if (matchedTierIdsByTarget[k]!.size === 0) continue;
+      let targetMaxTierNum = 0;
+      const matchedGroups = new Set<string>();
+      for (const t of input.pool.tiers) {
+        if (matchedTierIdsByTarget[k]!.has(t.id)) {
+          matchedGroups.add(t.group.toLowerCase());
+          if (t.tier > targetMaxTierNum) targetMaxTierNum = t.tier;
+        }
+      }
+      if (targetMaxTierNum <= 0) continue;
+      const upgradeSourceTier = targetMaxTierNum + 1;
+      for (const t of input.pool.tiers) {
+        if (
+          (!t.influence || t.influence === "Base") &&
+          t.ilvl <= input.ilvl &&
+          t.weight > 0 &&
+          t.side === targetSides[k] &&
+          matchedGroups.has(t.group.toLowerCase()) &&
+          t.tier === upgradeSourceTier &&
+          !matchedTierIdsByTarget[k]!.has(t.id)
+        ) {
+          sanguarTierIdsByTarget[k]!.add(t.id);
+        }
+      }
+    }
+  }
+  const hasAnySanguarCandidate = sanguarForgemark != null && sanguarTierIdsByTarget.some((s) => s.size > 0);
+  const enableReforgeStateBase = includeForgemarks || hasAnySanguarCandidate;
 
   const isTerminalGoal = (hm: number, jp: number, js: number): boolean => {
     if (hm !== goalMask) return false;
     if (resP === 0 && resS === 0) return true;
     return availP - totalTargetP - jp >= resP && availS - totalTargetS - js >= resS;
   };
-
-  // Enumerate all valid non-terminal states within remaining open slots (availP, availS).
-  const states: SspState[] = [];
-  const stateIndex = new Map<string, number>();
 
   const hitCountsForMask = (mask: number): { hitP: number; hitS: number } => {
     let hitP = 0;
@@ -1197,38 +1635,6 @@ export function solveCraftSspMdp(
     }
     return { hitP, hitS };
   };
-
-  const maxEnumHitMask = resP > 0 || resS > 0 ? goalMask : goalMask - 1;
-  for (let hitMask = 0; hitMask <= maxEnumHitMask; hitMask++) {
-    const { hitP, hitS } = hitCountsForMask(hitMask);
-    if (hitP > availP || hitS > availS) continue;
-    for (let junkP = 0; junkP <= availP - hitP; junkP++) {
-      for (let junkS = 0; junkS <= availS - hitS; junkS++) {
-        if (isTerminalGoal(hitMask, junkP, junkS)) continue;
-        const isEmptyState = hitMask === 0 && junkP === 0 && junkS === 0;
-        const maxEss = hasAnyEssence && !isEmptyState ? maxCraftedMods : 0;
-        const maxRef = includeForgemarks && !isEmptyState ? 1 : 0;
-        for (let ue = 0; ue <= maxEss; ue++) {
-          for (let rf = 0; rf <= maxRef; rf++) {
-            const usedEss = ue as 0 | 1 | 2;
-            const reforged = rf as 0 | 1;
-            const idx = states.length;
-            states.push({
-              hitMask,
-              junkP,
-              junkS,
-              ...(usedEss > 0 ? { usedEssence: usedEss } : {}),
-              ...(reforged === 1 ? { reforged: 1 } : {}),
-            });
-            stateIndex.set(sspStateKey(hitMask, junkP, junkS, usedEss, reforged), idx);
-          }
-        }
-      }
-    }
-  }
-
-  const M = states.length;
-  if (M === 0) return null;
 
   // Precompute best PoE2 Breach Catalyst per target on jewelry (only when mod pool tiers carry tags)
   const isJewelry = /ring|amulet|belt/i.test(input.pool.itemClass);
@@ -1307,23 +1713,51 @@ export function solveCraftSspMdp(
   const fracturedBlockedSet = new Set(fracInfo.blockedGroups.map((g) => g.toLowerCase()));
   const fracturedBlockedFamilies = new Set(fracInfo.blockedFamilies.map((f) => f.toLowerCase()));
 
+  type LichKey = "ulaman" | "amanamu" | "kurgal";
+  const resolveLichTag = (t: ModTierSpec): LichKey | undefined => {
+    const rawLich = (t as ModTierSpec & { lich?: string }).lich?.toLowerCase();
+    if (rawLich === "ulaman" || rawLich === "amanamu" || rawLich === "kurgal") return rawLich;
+    const combined = `${t.id} ${t.group} ${t.name}`.toLowerCase();
+    if (/\bulaman\b/.test(combined)) return "ulaman";
+    if (/\bamanamu\b/.test(combined)) return "amanamu";
+    if (/\bkurgal\b/.test(combined)) return "kurgal";
+    return undefined;
+  };
+
+  interface FluxTierTargetEntry {
+    targetIdx: number;
+    costEx: number;
+    provisional: boolean;
+    fluxName: string;
+  }
+
   interface IndexedTier {
     side: 0 | 1; // 0 = prefix, 1 = suffix
     ilvl: number;
     weight: number;
+    groupKey: string;
     groupMask: number;
     hitMask: number;
     catMask: number;
-    influenceKind: 0 | 1; // 0 = Base, 1 = Bloodforged
+    influenceKind: 0 | 1 | 2; // 0 = Base, 1 = Bloodforged, 2 = Desecrated
+    lich?: LichKey;
+    fluxTargets?: FluxTierTargetEntry[];
+    sanguarTargets?: number[];
   }
   const indexedTiers: IndexedTier[] = [];
   let hasBloodforgedPoolTiers = false;
+  let hasDesecratedPoolTiers = false;
+  const baseSideGroupWeights: [Map<string, number>, Map<string, number>] = [new Map(), new Map()];
+  const baseSideTotalWeights: [number, number] = [0, 0];
+
   for (const t of input.pool.tiers) {
     if (t.weight <= 0 || t.ilvl > input.ilvl) continue;
     const infLc = t.influence?.toLowerCase() ?? "";
     const isBloodforgedTier = infLc === "bloodforged";
-    if (infLc && infLc !== "base" && !isBloodforgedTier) continue;
+    const isDesecratedTier = infLc === "desecrated";
+    if (infLc && infLc !== "base" && !isBloodforgedTier && !isDesecratedTier) continue;
     if (isBloodforgedTier) hasBloodforgedPoolTiers = true;
+    if (isDesecratedTier) hasDesecratedPoolTiers = true;
     if (fracturedBlockedSet.has(t.group.toLowerCase())) continue;
     if (fracturedBlockedFamilies.size > 0 && t.families?.some((f) => fracturedBlockedFamilies.has(f.toLowerCase()))) continue;
     let groupMask = targetGroupToBit.get(t.group.toLowerCase()) ?? 0;
@@ -1334,9 +1768,19 @@ export function solveCraftSspMdp(
       }
     }
     let tierHitMask = 0;
+    const tierFluxTargets: FluxTierTargetEntry[] = [];
+    const tierSanguarTargets: number[] = [];
     for (let k = 0; k < n; k++) {
-      if (matchedTierIdsByTarget[k]!.has(t.id)) {
+      if (isDesecratedTier ? desecratedMatchedTierIdsByTarget[k]!.has(t.id) : matchedTierIdsByTarget[k]!.has(t.id)) {
         tierHitMask |= 1 << k;
+      } else {
+        const fl = fluxSwapInfoByTargetAndTier[k]!.get(t.id);
+        if (fl) {
+          tierFluxTargets.push({ targetIdx: k, costEx: fl.costEx, provisional: fl.provisional, fluxName: fl.fluxName });
+        }
+        if (!isDesecratedTier && sanguarTierIdsByTarget[k]!.has(t.id)) {
+          tierSanguarTargets.push(k);
+        }
       }
     }
     let catMask = 0;
@@ -1351,16 +1795,182 @@ export function solveCraftSspMdp(
         }
       }
     }
+    const sideNum: 0 | 1 = t.side === "prefix" ? 0 : 1;
+    const groupKey = t.group.toLowerCase();
+    if (!isBloodforgedTier && !isDesecratedTier) {
+      baseSideTotalWeights[sideNum] += t.weight;
+      if (groupMask === 0 && tierFluxTargets.length === 0 && tierSanguarTargets.length === 0) {
+        baseSideGroupWeights[sideNum]!.set(groupKey, (baseSideGroupWeights[sideNum]!.get(groupKey) ?? 0) + t.weight);
+      }
+    }
     indexedTiers.push({
-      side: t.side === "prefix" ? 0 : 1,
+      side: sideNum,
       ilvl: t.ilvl,
       weight: t.weight,
+      groupKey,
       groupMask,
       hitMask: tierHitMask,
       catMask,
-      influenceKind: isBloodforgedTier ? 1 : 0,
+      influenceKind: isBloodforgedTier ? 1 : isDesecratedTier ? 2 : 0,
+      ...(isDesecratedTier ? { lich: resolveLichTag(t) } : {}),
+      ...(tierFluxTargets.length > 0 ? { fluxTargets: tierFluxTargets } : {}),
+      ...(tierSanguarTargets.length > 0 ? { sanguarTargets: tierSanguarTargets } : {}),
     });
   }
+
+  // Identify the single highest-weight non-target mod group for lightweight `blockedHighWeight` tracking.
+  let topJunkGroup: { groupKey: string; side: 0 | 1; weight: number; share: number } | null = null;
+  for (const sideIdx of [0, 1] as const) {
+    const tot = baseSideTotalWeights[sideIdx];
+    if (tot <= 0) continue;
+    for (const [gk, w] of baseSideGroupWeights[sideIdx]!.entries()) {
+      const share = w / tot;
+      if (share >= 0.05 && (!topJunkGroup || share > topJunkGroup.share)) {
+        topJunkGroup = { groupKey: gk, side: sideIdx, weight: w, share };
+      }
+    }
+  }
+  const canUseDesecrate = includeDesecrate && hasDesecratedPoolTiers;
+  const canUseFracture = includeFracturingOrb && !isFracturedStart && !budgetOnly && maxP + maxS >= 4;
+  const canUseBhw = topJunkGroup != null && (topJunkGroup.side === 0 ? availP - resP >= 1 : availS - resS >= 1);
+
+  // Determine exact enabled state dimensions within CORE_STATE_CAP / EXTRA_DIM_STATE_CAP.
+  const maxEnumHitMask = resP > 0 || resS > 0 ? goalMask : goalMask - 1;
+  const countStatesForConfig = (
+    useEss: boolean,
+    useRef: boolean,
+    useDes: boolean,
+    useFrac: boolean,
+    useBhw: boolean,
+    limit: number,
+  ): number => {
+    let count = 0;
+    for (let hitMask = 0; hitMask <= maxEnumHitMask; hitMask++) {
+      const { hitP, hitS } = hitCountsForMask(hitMask);
+      if (hitP > availP || hitS > availS) continue;
+      for (let junkP = 0; junkP <= availP - hitP; junkP++) {
+        for (let junkS = 0; junkS <= availS - hitS; junkS++) {
+          if (isTerminalGoal(hitMask, junkP, junkS)) continue;
+          const isEmptyState = hitMask === 0 && junkP === 0 && junkS === 0;
+          const maxEss = useEss && !isEmptyState ? maxCraftedMods : 0;
+          const maxRef = useRef && !isEmptyState ? 1 : 0;
+          const totalModsHere = hitP + hitS + junkP + junkS;
+          const maxDes = useDes && !isEmptyState && totalModsHere >= 1 ? 1 : 0;
+          const maxFrac = useFrac && !isEmptyState && hitP + hitS >= 1 ? 1 : 0;
+          const sideJunkCount = topJunkGroup ? (topJunkGroup.side === 0 ? junkP : junkS) : 0;
+          const maxBhw = useBhw && !isEmptyState && sideJunkCount >= 1 ? 1 : 0;
+          count += (maxEss + 1) * (maxRef + 1) * (maxDes + 1) * (maxFrac + 1) * (maxBhw + 1);
+          if (count > limit) return count;
+        }
+      }
+    }
+    return count;
+  };
+
+  let enableEssDim = hasAnyEssence;
+  let enableRefDim = enableReforgeStateBase;
+  if (countStatesForConfig(enableEssDim, enableRefDim, false, false, false, CORE_STATE_CAP) > CORE_STATE_CAP) {
+    budgetGuardHit = true;
+    enableRefDim = false;
+  }
+  if (countStatesForConfig(enableEssDim, enableRefDim, false, false, false, CORE_STATE_CAP) > CORE_STATE_CAP) {
+    budgetGuardHit = true;
+    enableEssDim = false;
+  }
+  const coreCount = countStatesForConfig(enableEssDim, enableRefDim, false, false, false, CORE_STATE_CAP);
+  if (coreCount === 0 || coreCount > CORE_STATE_CAP) return null;
+
+  let enableDesDim = false;
+  let enableFracDim = false;
+  let enableBhwDim = false;
+  if (canUseDesecrate && countStatesForConfig(enableEssDim, enableRefDim, true, false, false, CORE_STATE_CAP) <= CORE_STATE_CAP) {
+    enableDesDim = true;
+  }
+  if (canUseBhw && countStatesForConfig(enableEssDim, enableRefDim, enableDesDim, false, true, EXTRA_DIM_STATE_CAP) <= EXTRA_DIM_STATE_CAP) {
+    enableBhwDim = true;
+  }
+  if (canUseFracture && countStatesForConfig(enableEssDim, enableRefDim, enableDesDim, true, enableBhwDim, EXTRA_DIM_STATE_CAP) <= EXTRA_DIM_STATE_CAP) {
+    enableFracDim = true;
+  }
+
+  const normalizeStateDims = (
+    hitMask: number,
+    junkP: number,
+    junkS: number,
+    ue: 0 | 1 | 2,
+    rf: 0 | 1,
+    hd: 0 | 1,
+    fl: 0 | 1,
+    bhw: 0 | 1,
+  ): { ue: 0 | 1 | 2; rf: 0 | 1; hd: 0 | 1; fl: 0 | 1; bhw: 0 | 1 } => {
+    const isEmpty = hitMask === 0 && junkP === 0 && junkS === 0;
+    const isGoal = isTerminalGoal(hitMask, junkP, junkS);
+    if (isEmpty || isGoal) {
+      return { ue: 0, rf: 0, hd: 0, fl: 0, bhw: 0 };
+    }
+    const { hitP, hitS } = hitCountsForMask(hitMask);
+    const totalModsHere = hitP + hitS + junkP + junkS;
+    const sideJunk = topJunkGroup ? (topJunkGroup.side === 0 ? junkP : junkS) : 0;
+    return {
+      ue: enableEssDim ? (Math.min(maxCraftedMods, ue) as 0 | 1 | 2) : 0,
+      rf: enableRefDim && rf === 1 ? 1 : 0,
+      hd: enableDesDim && hd === 1 && totalModsHere >= 1 ? 1 : 0,
+      fl: enableFracDim && fl === 1 && hitP + hitS >= 1 ? 1 : 0,
+      bhw: enableBhwDim && bhw === 1 && sideJunk >= 1 ? 1 : 0,
+    };
+  };
+
+  // Enumerate all valid non-terminal states within remaining open slots (availP, availS).
+  const states: SspState[] = [];
+  const stateIndex = new Map<string, number>();
+  for (let hitMask = 0; hitMask <= maxEnumHitMask; hitMask++) {
+    const { hitP, hitS } = hitCountsForMask(hitMask);
+    if (hitP > availP || hitS > availS) continue;
+    for (let junkP = 0; junkP <= availP - hitP; junkP++) {
+      for (let junkS = 0; junkS <= availS - hitS; junkS++) {
+        if (isTerminalGoal(hitMask, junkP, junkS)) continue;
+        const isEmptyState = hitMask === 0 && junkP === 0 && junkS === 0;
+        const totalModsHere = hitP + hitS + junkP + junkS;
+        const sideJunkCount = topJunkGroup ? (topJunkGroup.side === 0 ? junkP : junkS) : 0;
+        const maxEss = enableEssDim && !isEmptyState ? maxCraftedMods : 0;
+        const maxRef = enableRefDim && !isEmptyState ? 1 : 0;
+        const maxDes = enableDesDim && !isEmptyState && totalModsHere >= 1 ? 1 : 0;
+        const maxFrac = enableFracDim && !isEmptyState && hitP + hitS >= 1 ? 1 : 0;
+        const maxBhw = enableBhwDim && !isEmptyState && sideJunkCount >= 1 ? 1 : 0;
+
+        for (let ue = 0; ue <= maxEss; ue++) {
+          for (let rf = 0; rf <= maxRef; rf++) {
+            for (let hd = 0; hd <= maxDes; hd++) {
+              for (let fl = 0; fl <= maxFrac; fl++) {
+                for (let bhw = 0; bhw <= maxBhw; bhw++) {
+                  const usedEss = ue as 0 | 1 | 2;
+                  const reforged = rf as 0 | 1;
+                  const hasDes = hd as 0 | 1;
+                  const fracLocked = fl as 0 | 1;
+                  const bhwFlag = bhw as 0 | 1;
+                  const idx = states.length;
+                  states.push({
+                    hitMask,
+                    junkP,
+                    junkS,
+                    ...(usedEss > 0 ? { usedEssence: usedEss } : {}),
+                    ...(reforged === 1 ? { reforged: 1 } : {}),
+                    ...(hasDes === 1 ? { hasDesecrated: 1 } : {}),
+                    ...(fracLocked === 1 ? { fracturedLocked: 1 } : {}),
+                    ...(bhwFlag === 1 ? { blockedHighWeight: 1 } : {}),
+                  });
+                  stateIndex.set(sspStateKey(hitMask, junkP, junkS, usedEss, reforged, hasDes, fracLocked, bhwFlag), idx);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  const M = states.length;
+  if (M === 0) return null;
 
   // Precompute Whittling mod-ilvl order statistics over Base tiers so Whittling accurately
   // models the probability that a kept target has the lowest ilvl on the item instead of junk.
@@ -1526,8 +2136,8 @@ export function solveCraftSspMdp(
   };
   const catMult = 1 + CATALYST_QUALITY_MULTIPLIER_PER_PCT * catalystQuality;
 
-  // Cache single-draw distributions by (hitMask, openP, openS, lever, omen, catalyst).
-  const drawCache = new Map<string, DrawOutcome[]>();
+  // Cache single-draw distributions by (hitMask, openP, openS, lever, omen, catalyst, bhw, allowSanguar).
+  const drawCache = new Map<string, { outcomes: DrawOutcome[]; extraCostEx: number; usedFlux: boolean; provisionalFlux: boolean; usedSanguar: boolean; fluxNames: string[] }>();
 
   const getSingleDraw = (
     hitMask: number,
@@ -1536,33 +2146,36 @@ export function solveCraftSspMdp(
     lever: string,
     omen: string | null,
     catalyst: string | null = null,
-  ): DrawOutcome[] => {
-    const cacheKey = `${hitMask}:${openP}:${openS}:${lever}:${omen ?? "none"}:${catalyst ?? "none"}`;
+    bhwBlocked = false,
+    allowSanguar = false,
+  ) => {
+    const cacheKey = `${hitMask}:${openP}:${openS}:${lever}:${omen ?? "none"}:${catalyst ?? "none"}:${bhwBlocked ? 1 : 0}:${allowSanguar ? 1 : 0}`;
     const cached = drawCache.get(cacheKey);
     if (cached) return cached;
 
+    const emptyRes = { outcomes: [] as DrawOutcome[], extraCostEx: 0, usedFlux: false, provisionalFlux: false, usedSanguar: false, fluxNames: [] as string[] };
     const hasSinistral = Boolean(omen?.includes("sinistral"));
     const hasDextral = Boolean(omen?.includes("dextral"));
 
     if (openP + openS <= 0) {
-      drawCache.set(cacheKey, []);
-      return [];
+      drawCache.set(cacheKey, emptyRes);
+      return emptyRes;
     }
     if (hasSinistral && !hasDextral && openP <= 0) {
-      drawCache.set(cacheKey, []);
-      return [];
+      drawCache.set(cacheKey, emptyRes);
+      return emptyRes;
     }
     if (hasDextral && !hasSinistral && openS <= 0) {
-      drawCache.set(cacheKey, []);
-      return [];
+      drawCache.set(cacheKey, emptyRes);
+      return emptyRes;
     }
 
     const { minModLevel, isBloodvial } = getLeverMeta(lever);
     const allowPrefix = !isBloodvial && openP > 0 && !hasDextral;
     const allowSuffix = openS > 0 && !hasSinistral;
     if (!allowPrefix && !allowSuffix) {
-      drawCache.set(cacheKey, []);
-      return [];
+      drawCache.set(cacheKey, emptyRes);
+      return emptyRes;
     }
 
     // Bloodvials draw exclusively from the Bloodforged suffix pool, never the standard base suffix pool.
@@ -1596,8 +2209,9 @@ export function solveCraftSspMdp(
       if (sumP < 1 - 1e-12) {
         bfOutcomes.push({ kind: -2, prob: Math.max(0, 1 - sumP) });
       }
-      drawCache.set(cacheKey, bfOutcomes);
-      return bfOutcomes;
+      const bfRes = { outcomes: bfOutcomes, extraCostEx: 0, usedFlux: false, provisionalFlux: false, usedSanguar: false, fluxNames: [] as string[] };
+      drawCache.set(cacheKey, bfRes);
+      return bfRes;
     }
 
     let catBit = 0;
@@ -1612,9 +2226,17 @@ export function solveCraftSspMdp(
 
     let prefixPoolW = 0;
     let suffixPoolW = 0;
+    let topJunkWeightP = 0;
+    let topJunkWeightS = 0;
     const targetW = new Float64Array(n);
+    const targetFluxCostW = new Float64Array(n);
+    const targetFluxHitW = new Float64Array(n);
+    const targetSanguarHitW = new Float64Array(n);
+    let hasProvFlux = false;
+    const fluxNamesSet = new Set<string>();
     const invHitMask = ~hitMask;
     const wantInfluenceKind: 0 | 1 = isBloodvial ? 1 : 0;
+    const activeTopJunkKey = enableBhwDim && !bhwBlocked && wantInfluenceKind === 0 && topJunkGroup ? topJunkGroup.groupKey : null;
 
     for (let idx = 0; idx < indexedTiers.length; idx++) {
       const t = indexedTiers[idx]!;
@@ -1622,16 +2244,21 @@ export function solveCraftSspMdp(
       if (t.ilvl < minModLevel) continue;
       if (t.side === 0 ? !allowPrefix : !allowSuffix) continue;
       if ((t.groupMask & hitMask) !== 0) continue;
+      if (bhwBlocked && wantInfluenceKind === 0 && topJunkGroup && t.side === topJunkGroup.side && t.groupKey === topJunkGroup.groupKey) {
+        continue;
+      }
 
       const w = catBit !== 0 && (t.catMask & catBit) !== 0 ? Math.round(t.weight * catMult * 100) / 100 : t.weight;
       if (t.side === 0) prefixPoolW += w;
       else suffixPoolW += w;
 
+      let chosenBit = -1;
+      let chosenExtraKind: "direct" | "flux" | "sanguar" = "direct";
+      let chosenFluxEntry: FluxTierTargetEntry | null = null;
+
       const unhit = t.hitMask & invHitMask;
       if (unhit !== 0) {
-        // Assign overlapping tiers (e.g. hybrid %Phys + Accuracy) to a single eligible unhit target
-        // so union hit probabilities and targetW sums never double-count the same mod weight.
-        let chosenBit = -1;
+        // Assign overlapping tiers to a single eligible unhit target so hit probabilities never double-count.
         for (let k = 0; k < n; k++) {
           if ((unhit & (1 << k)) === 0) continue;
           const kAllowed = targetSides[k] === "prefix" ? allowPrefix : allowSuffix;
@@ -1646,22 +2273,60 @@ export function solveCraftSspMdp(
             chosenBit = k;
           }
         }
-        if (chosenBit !== -1) {
-          targetW[chosenBit] = targetW[chosenBit]! + w;
+      }
+
+      if (chosenBit === -1 && !isBloodvial && t.fluxTargets) {
+        for (const ft of t.fluxTargets) {
+          const k = ft.targetIdx;
+          if ((hitMask & (1 << k)) !== 0) continue;
+          if (targetSides[k] === "prefix" ? !allowPrefix : !allowSuffix) continue;
+          if (!chosenFluxEntry || ft.costEx < chosenFluxEntry.costEx) {
+            chosenBit = k;
+            chosenExtraKind = "flux";
+            chosenFluxEntry = ft;
+          }
         }
+      }
+
+      if (chosenBit === -1 && allowSanguar && !isBloodvial && t.sanguarTargets) {
+        for (const k of t.sanguarTargets) {
+          if ((hitMask & (1 << k)) !== 0) continue;
+          if (targetSides[k] === "prefix" ? !allowPrefix : !allowSuffix) continue;
+          chosenBit = k;
+          chosenExtraKind = "sanguar";
+          break;
+        }
+      }
+
+      if (chosenBit !== -1) {
+        targetW[chosenBit] = targetW[chosenBit]! + w;
+        if (chosenExtraKind === "flux" && chosenFluxEntry) {
+          targetFluxHitW[chosenBit] = targetFluxHitW[chosenBit]! + w;
+          targetFluxCostW[chosenBit] = targetFluxCostW[chosenBit]! + w * chosenFluxEntry.costEx;
+          if (chosenFluxEntry.provisional) hasProvFlux = true;
+          fluxNamesSet.add(chosenFluxEntry.fluxName);
+        } else if (chosenExtraKind === "sanguar") {
+          targetSanguarHitW[chosenBit] = targetSanguarHitW[chosenBit]! + w;
+        }
+      } else if (activeTopJunkKey && topJunkGroup && t.side === topJunkGroup.side && t.groupKey === activeTopJunkKey) {
+        if (t.side === 0) topJunkWeightP += w;
+        else topJunkWeightS += w;
       }
     }
 
     const totalPoolW = prefixPoolW + suffixPoolW;
     if (totalPoolW <= 0) {
-      drawCache.set(cacheKey, []);
-      return [];
+      drawCache.set(cacheKey, emptyRes);
+      return emptyRes;
     }
 
     const outcomes: DrawOutcome[] = [];
     let hitPrefixW = 0;
     let hitSuffixW = 0;
     let sumHitProb = 0;
+    let totalExtraCostEx = 0;
+    let anyFluxUsed = false;
+    let anySanguarUsed = false;
 
     for (let k = 0; k < n; k++) {
       if ((hitMask & (1 << k)) !== 0) continue;
@@ -1670,7 +2335,28 @@ export function solveCraftSspMdp(
       const tw = targetW[k]!;
       if (tw <= 0) continue;
       const p = tw / totalPoolW;
-      outcomes.push({ kind: k, prob: p });
+      const fluxW = targetFluxHitW[k]!;
+      const sanguarW = targetSanguarHitW[k]!;
+      const directW = Math.max(0, tw - fluxW - sanguarW);
+
+      const emitOutcome = (subP: number, extraCost: number, usedFluxFlag: boolean, usedSanguarFlag: boolean) => {
+        if (subP <= 1e-15) return;
+        outcomes.push({
+          kind: k,
+          prob: subP,
+          ...(extraCost > 0 ? { extraCostEx: extraCost } : {}),
+          ...(usedFluxFlag ? { usedFlux: true } : {}),
+          ...(usedSanguarFlag ? { usedSanguar: true } : {}),
+        });
+        totalExtraCostEx += subP * extraCost;
+        if (usedFluxFlag) anyFluxUsed = true;
+        if (usedSanguarFlag) anySanguarUsed = true;
+      };
+
+      if (directW > 0) emitOutcome(p * (directW / tw), 0, false, false);
+      if (fluxW > 0) emitOutcome(p * (fluxW / tw), targetFluxCostW[k]! / fluxW, true, false);
+      if (sanguarW > 0) emitOutcome(p * (sanguarW / tw), prices.upgradingForgemarkEx, false, true);
+
       sumHitProb += p;
       if (targetSides[k] === "prefix") hitPrefixW += tw;
       else hitSuffixW += tw;
@@ -1678,8 +2364,16 @@ export function solveCraftSspMdp(
 
     if (sumHitProb > 1) {
       for (const o of outcomes) o.prob /= sumHitProb;
-      drawCache.set(cacheKey, outcomes);
-      return outcomes;
+      const normRes = {
+        outcomes,
+        extraCostEx: totalExtraCostEx / sumHitProb,
+        usedFlux: anyFluxUsed,
+        provisionalFlux: hasProvFlux,
+        usedSanguar: anySanguarUsed,
+        fluxNames: [...fluxNamesSet],
+      };
+      drawCache.set(cacheKey, normRes);
+      return normRes;
     }
 
     const junkPrefixW = allowPrefix ? Math.max(0, prefixPoolW - hitPrefixW) : 0;
@@ -1687,27 +2381,264 @@ export function solveCraftSspMdp(
     const junkTotalW = junkPrefixW + junkSuffixW;
     const remainingProb = Math.max(0, 1 - sumHitProb);
 
+    const pushJunkOutcomes = (kind: -1 | -2, prob: number, sideJunkW: number, topJunkW: number) => {
+      if (prob <= 1e-12) return;
+      if (enableBhwDim && !bhwBlocked && topJunkW > 0 && sideJunkW > 0) {
+        const pTop = Math.min(1, topJunkW / sideJunkW);
+        outcomes.push({
+          kind,
+          prob: prob * pTop,
+          ...(kind === -1 ? { hitTopJunkP: true } : { hitTopJunkS: true }),
+        });
+        if (pTop < 1 - 1e-12) {
+          outcomes.push({ kind, prob: prob * (1 - pTop) });
+        }
+      } else {
+        outcomes.push({ kind, prob });
+      }
+    };
+
     if (remainingProb > 1e-12 && junkTotalW > 0) {
-      if (junkPrefixW > 0) outcomes.push({ kind: -1, prob: remainingProb * (junkPrefixW / junkTotalW) });
-      if (junkSuffixW > 0) outcomes.push({ kind: -2, prob: remainingProb * (junkSuffixW / junkTotalW) });
+      if (junkPrefixW > 0) pushJunkOutcomes(-1, remainingProb * (junkPrefixW / junkTotalW), junkPrefixW, topJunkWeightP);
+      if (junkSuffixW > 0) pushJunkOutcomes(-2, remainingProb * (junkSuffixW / junkTotalW), junkSuffixW, topJunkWeightS);
     } else if (remainingProb > 1e-12) {
-      if (allowPrefix) outcomes.push({ kind: -1, prob: remainingProb });
-      else if (allowSuffix) outcomes.push({ kind: -2, prob: remainingProb });
+      if (allowPrefix) pushJunkOutcomes(-1, remainingProb, junkPrefixW, topJunkWeightP);
+      else if (allowSuffix) pushJunkOutcomes(-2, remainingProb, junkSuffixW, topJunkWeightS);
     }
 
-    drawCache.set(cacheKey, outcomes);
-    return outcomes;
+    const finalRes = {
+      outcomes,
+      extraCostEx: totalExtraCostEx,
+      usedFlux: anyFluxUsed,
+      provisionalFlux: hasProvFlux,
+      usedSanguar: anySanguarUsed,
+      fluxNames: [...fluxNamesSet],
+    };
+    drawCache.set(cacheKey, finalRes);
+    return finalRes;
+  };
+
+  // Precompute cached Desecrate 3-choice Well of Souls draws (base, Necromancy omens, Abyssal Echoes, and Abyssal Lich omens).
+  const desecrateCache = new Map<
+    string,
+    {
+      outcomes: Array<{ kind: number; prob: number; extraCostEx?: number; usedFlux?: boolean }>;
+      hitProb: number;
+      extraCostEx: number;
+      usedFlux: boolean;
+      provisionalFlux: boolean;
+      isUniformEstimate: boolean;
+    }
+  >();
+
+  const getDesecrateDraw = (
+    hitMask: number,
+    openP: number,
+    openS: number,
+    minModLevel: number,
+    sideOmen: "sinistral_necromancy" | "dextral_necromancy" | null,
+    lichFilter: LichKey | null,
+    withAbyssalEchoes: boolean,
+  ) => {
+    const cKey = `${hitMask}:${openP}:${openS}:${minModLevel}:${sideOmen ?? "none"}:${lichFilter ?? "none"}:${withAbyssalEchoes ? 1 : 0}`;
+    const cached = desecrateCache.get(cKey);
+    if (cached) return cached;
+
+    const emptyDes = {
+      outcomes: [] as Array<{ kind: number; prob: number; extraCostEx?: number; usedFlux?: boolean }>,
+      hitProb: 0,
+      extraCostEx: 0,
+      usedFlux: false,
+      provisionalFlux: false,
+      isUniformEstimate: false,
+    };
+
+    const allowPrefix = openP > 0 && sideOmen !== "dextral_necromancy";
+    const allowSuffix = openS > 0 && sideOmen !== "sinistral_necromancy";
+    if (!allowPrefix && !allowSuffix) {
+      desecrateCache.set(cKey, emptyDes);
+      return emptyDes;
+    }
+
+    const eligibleTiers: IndexedTier[] = [];
+    for (let idx = 0; idx < indexedTiers.length; idx++) {
+      const t = indexedTiers[idx]!;
+      if (t.influenceKind !== 2) continue;
+      if (t.ilvl < minModLevel) continue;
+      if (t.side === 0 ? !allowPrefix : !allowSuffix) continue;
+      if ((t.groupMask & hitMask) !== 0) continue;
+      if (lichFilter && t.lich !== lichFilter) continue;
+      eligibleTiers.push(t);
+    }
+    if (eligibleTiers.length === 0) {
+      desecrateCache.set(cKey, emptyDes);
+      return emptyDes;
+    }
+
+    const invHitMask = ~hitMask;
+    const isUniformEstimate = eligibleTiers.every((t) => t.weight <= 1);
+    interface DesGroupStat {
+      total: number;
+      nonTarget: number;
+      nonTargetP: number;
+      nonTargetS: number;
+    }
+    const groups: DesGroupStat[] = [];
+    const groupMap = new Map<string, DesGroupStat>();
+    const targetHitW = new Float64Array(n);
+    const targetFluxCostW = new Float64Array(n);
+    const targetFluxW = new Float64Array(n);
+    let totalPoolW = 0;
+    let totalTargetW = 0;
+    let nonTargetP = 0;
+    let nonTargetS = 0;
+    let provFlux = false;
+
+    for (const t of eligibleTiers) {
+      const w = isUniformEstimate ? 1 : t.weight;
+      let g = groupMap.get(t.groupKey);
+      if (!g) {
+        g = { total: 0, nonTarget: 0, nonTargetP: 0, nonTargetS: 0 };
+        groupMap.set(t.groupKey, g);
+        groups.push(g);
+      }
+      g.total += w;
+      totalPoolW += w;
+
+      let hitBit = -1;
+      let fluxEntry: FluxTierTargetEntry | null = null;
+      const unhit = t.hitMask & invHitMask;
+      if (unhit !== 0) {
+        for (let k = 0; k < n; k++) {
+          if ((unhit & (1 << k)) === 0) continue;
+          if (targetSides[k] === "prefix" ? allowPrefix : allowSuffix) {
+            hitBit = k;
+            break;
+          }
+        }
+      }
+      if (hitBit === -1 && t.fluxTargets) {
+        for (const ft of t.fluxTargets) {
+          const k = ft.targetIdx;
+          if ((hitMask & (1 << k)) !== 0) continue;
+          if (targetSides[k] === "prefix" ? allowPrefix : allowSuffix) {
+            hitBit = k;
+            fluxEntry = ft;
+            break;
+          }
+        }
+      }
+
+      if (hitBit !== -1) {
+        targetHitW[hitBit] = targetHitW[hitBit]! + w;
+        totalTargetW += w;
+        if (fluxEntry) {
+          targetFluxW[hitBit] = targetFluxW[hitBit]! + w;
+          targetFluxCostW[hitBit] = targetFluxCostW[hitBit]! + w * fluxEntry.costEx;
+          if (fluxEntry.provisional) provFlux = true;
+        }
+      } else {
+        g.nonTarget += w;
+        if (t.side === 0) {
+          g.nonTargetP += w;
+          nonTargetP += w;
+        } else {
+          g.nonTargetS += w;
+          nonTargetS += w;
+        }
+      }
+    }
+
+    if (totalPoolW <= 0 || totalTargetW <= 0) {
+      desecrateCache.set(cKey, emptyDes);
+      return emptyDes;
+    }
+
+    const totalNonTarget = totalPoolW - totalTargetW;
+    let pMiss3 = 0;
+    if (totalNonTarget > 0) {
+      for (let i = 0; i < groups.length; i++) {
+        const g1 = groups[i]!;
+        if (g1.nonTarget <= 0) continue;
+        const p1 = g1.nonTarget / totalPoolW;
+        const w1 = totalPoolW - g1.total;
+        const n1 = totalNonTarget - g1.nonTarget;
+        if (w1 <= 0) {
+          pMiss3 += p1;
+          continue;
+        }
+        if (n1 <= 0) continue;
+        for (let j = 0; j < groups.length; j++) {
+          if (j === i) continue;
+          const g2 = groups[j]!;
+          if (g2.nonTarget <= 0) continue;
+          const p2 = g2.nonTarget / w1;
+          const w2 = w1 - g2.total;
+          const n2 = n1 - g2.nonTarget;
+          if (w2 <= 0) {
+            pMiss3 += p1 * p2;
+            continue;
+          }
+          if (n2 <= 0) continue;
+          pMiss3 += p1 * p2 * Math.min(1, n2 / w2);
+        }
+      }
+      pMiss3 = Math.max(0, Math.min(1, pMiss3));
+    }
+
+    const pMissFinal = withAbyssalEchoes ? pMiss3 * pMiss3 : pMiss3;
+    const hitProb = Math.max(0, Math.min(1, 1 - pMissFinal));
+    const outcomes: Array<{ kind: number; prob: number; extraCostEx?: number; usedFlux?: boolean }> = [];
+    let extraCostEx = 0;
+    let anyFlux = false;
+
+    for (let k = 0; k < n; k++) {
+      const w = targetHitW[k]!;
+      if (w <= 0) continue;
+      const pK = hitProb * (w / totalTargetW);
+      const fluxW = targetFluxW[k]!;
+      const directW = Math.max(0, w - fluxW);
+      if (directW > 0) {
+        outcomes.push({ kind: k, prob: pK * (directW / w) });
+      }
+      if (fluxW > 0) {
+        const avgSwap = targetFluxCostW[k]! / fluxW;
+        const pFlux = pK * (fluxW / w);
+        outcomes.push({ kind: k, prob: pFlux, extraCostEx: avgSwap, usedFlux: true });
+        extraCostEx += pFlux * avgSwap;
+        anyFlux = true;
+      }
+    }
+
+    const missProb = Math.max(0, 1 - hitProb);
+    if (missProb > 1e-12) {
+      const nonTargetSum = nonTargetP + nonTargetS;
+      if (nonTargetSum > 0) {
+        if (nonTargetP > 0) outcomes.push({ kind: -1, prob: missProb * (nonTargetP / nonTargetSum) });
+        if (nonTargetS > 0) outcomes.push({ kind: -2, prob: missProb * (nonTargetS / nonTargetSum) });
+      } else {
+        if (allowPrefix) outcomes.push({ kind: -1, prob: missProb });
+        else if (allowSuffix) outcomes.push({ kind: -2, prob: missProb });
+      }
+    }
+
+    const desRes = { outcomes, hitProb, extraCostEx, usedFlux: anyFlux, provisionalFlux: provFlux, isUniformEstimate };
+    desecrateCache.set(cKey, desRes);
+    return desRes;
   };
 
   const applyOutcome = (
     hitMask: number,
     junkP: number,
     junkS: number,
-    kind: number,
-  ): { hitMask: number; junkP: number; junkS: number } => {
-    if (kind >= 0) return { hitMask: hitMask | (1 << kind), junkP, junkS };
-    if (kind === -1) return { hitMask, junkP: junkP + 1, junkS };
-    return { hitMask, junkP, junkS: junkS + 1 };
+    o: DrawOutcome,
+    bhw: 0 | 1,
+    reforged: 0 | 1,
+  ): { hitMask: number; junkP: number; junkS: number; bhw: 0 | 1; reforged: 0 | 1 } => {
+    const nextRef: 0 | 1 = reforged === 1 || o.usedSanguar ? 1 : 0;
+    if (o.kind >= 0) return { hitMask: hitMask | (1 << o.kind), junkP, junkS, bhw, reforged: nextRef };
+    if (o.kind === -1) return { hitMask, junkP: junkP + 1, junkS, bhw: bhw === 1 || o.hitTopJunkP ? 1 : 0, reforged: nextRef };
+    return { hitMask, junkP, junkS: junkS + 1, bhw: bhw === 1 || o.hitTopJunkS ? 1 : 0, reforged: nextRef };
   };
 
   type TransitionAcc = {
@@ -1716,6 +2647,9 @@ export function solveCraftSspMdp(
     junkS: number;
     usedEssence?: 0 | 1 | 2;
     reforged?: 0 | 1;
+    hasDesecrated?: 0 | 1;
+    fracturedLocked?: 0 | 1;
+    blockedHighWeight?: 0 | 1;
     exclusivePool?: "bloodforged";
     prob: number;
   };
@@ -1724,21 +2658,35 @@ export function solveCraftSspMdp(
     const out: ActionSpec["transitions"] = [];
     for (const v of map.values()) {
       if (v.prob <= 1e-15) continue;
-      const isEmpty = v.hitMask === 0 && v.junkP === 0 && v.junkS === 0;
+      const dims = normalizeStateDims(
+        v.hitMask,
+        v.junkP,
+        v.junkS,
+        v.usedEssence ?? 0,
+        v.reforged ?? 0,
+        v.hasDesecrated ?? 0,
+        v.fracturedLocked ?? 0,
+        v.blockedHighWeight ?? 0,
+      );
       const isGoal = isTerminalGoal(v.hitMask, v.junkP, v.junkS);
-      const ue: 0 | 1 | 2 = isGoal || isEmpty ? 0 : (v.usedEssence ?? 0);
-      const rf: 0 | 1 = isGoal || isEmpty ? 0 : (v.reforged ?? 0);
-      const toIdx = isGoal ? -1 : stateIndex.get(sspStateKey(v.hitMask, v.junkP, v.junkS, ue, rf));
+      const toIdx = isGoal
+        ? -1
+        : stateIndex.get(sspStateKey(v.hitMask, v.junkP, v.junkS, dims.ue, dims.rf, dims.hd, dims.fl, dims.bhw));
       if (!isGoal && toIdx == null) {
-        throw new Error(`Missing SSP state ${sspStateKey(v.hitMask, v.junkP, v.junkS, ue, rf)}`);
+        throw new Error(
+          `Missing SSP state ${sspStateKey(v.hitMask, v.junkP, v.junkS, dims.ue, dims.rf, dims.hd, dims.fl, dims.bhw)}`,
+        );
       }
       out.push({
         toIdx: toIdx ?? -1,
         hitMask: v.hitMask,
         junkP: v.junkP,
         junkS: v.junkS,
-        ...(ue > 0 ? { usedEssence: ue } : {}),
-        ...(rf === 1 ? { reforged: 1 } : {}),
+        ...(dims.ue > 0 ? { usedEssence: dims.ue } : {}),
+        ...(dims.rf === 1 ? { reforged: 1 } : {}),
+        ...(dims.hd === 1 ? { hasDesecrated: 1 } : {}),
+        ...(dims.fl === 1 ? { fracturedLocked: 1 } : {}),
+        ...(dims.bhw === 1 ? { blockedHighWeight: 1 } : {}),
         ...(v.exclusivePool ? { exclusivePool: v.exclusivePool } : {}),
         prob: v.prob,
       });
@@ -1754,13 +2702,24 @@ export function solveCraftSspMdp(
     prob: number,
     usedEssence: 0 | 1 | 2 = 0,
     reforged: 0 | 1 = 0,
+    hasDesecrated: 0 | 1 = 0,
+    fracturedLocked: 0 | 1 = 0,
+    blockedHighWeight: 0 | 1 = 0,
     exclusivePool?: "bloodforged",
   ) => {
-    const isEmpty = hitMask === 0 && junkP === 0 && junkS === 0;
-    const isGoal = isTerminalGoal(hitMask, junkP, junkS);
-    const ue: 0 | 1 | 2 = isGoal || isEmpty ? 0 : usedEssence;
-    const rf: 0 | 1 = isGoal || isEmpty ? 0 : reforged;
-    const k = sspStateKey(hitMask, junkP, junkS, ue, rf) + (exclusivePool ? `:${exclusivePool}` : "");
+    const dims = normalizeStateDims(
+      hitMask,
+      junkP,
+      junkS,
+      usedEssence,
+      reforged,
+      hasDesecrated,
+      fracturedLocked,
+      blockedHighWeight,
+    );
+    const k =
+      sspStateKey(hitMask, junkP, junkS, dims.ue, dims.rf, dims.hd, dims.fl, dims.bhw) +
+      (exclusivePool ? `:${exclusivePool}` : "");
     const prev = map.get(k);
     if (prev) prev.prob += prob;
     else {
@@ -1768,8 +2727,11 @@ export function solveCraftSspMdp(
         hitMask,
         junkP,
         junkS,
-        ...(ue > 0 ? { usedEssence: ue } : {}),
-        ...(rf === 1 ? { reforged: 1 } : {}),
+        ...(dims.ue > 0 ? { usedEssence: dims.ue } : {}),
+        ...(dims.rf === 1 ? { reforged: 1 } : {}),
+        ...(dims.hd === 1 ? { hasDesecrated: 1 } : {}),
+        ...(dims.fl === 1 ? { fracturedLocked: 1 } : {}),
+        ...(dims.bhw === 1 ? { blockedHighWeight: 1 } : {}),
         ...(exclusivePool ? { exclusivePool } : {}),
         prob,
       });
@@ -1800,6 +2762,21 @@ export function solveCraftSspMdp(
   const bvLever = chosenBloodvial?.name ?? "bloodvial";
   const bvLabel = chosenBloodvial?.name ?? "Bloodvial";
 
+  const isArmourForLich =
+    /\b(?:helmets?|body\s*armours?|gloves?|boots?|shields?|tower\s*shields?|crest\s*shields?|targes?|bucklers?|foci|focus)\b/i.test(
+      input.pool.itemClass,
+    );
+  const isWeaponOrJewelleryForLich =
+    !isArmourForLich &&
+    /\b(?:rings?|amulets?|belts?|jewel(?:ry|lery)|quivers?|bows?|crossbows?|wands?|staves?|staff|sceptres?|daggers?|claws?|spears?|swords?|axes?|maces?|quarterstaves?|quarterstaff|flails?|talismans?)\b/i.test(
+      input.pool.itemClass,
+    );
+  const preservedBoneName = getBoneName(input.pool.itemClass, "preserved");
+  const preservedBoneCost = getBonePriceEx(input.pool.itemClass, "preserved", prices);
+  const ancientBoneName = getBoneName(input.pool.itemClass, "ancient");
+  const ancientBoneCost = getBonePriceEx(input.pool.itemClass, "ancient", prices);
+  const allowSanguarDraw = hasAnySanguarCandidate;
+
   // Precompute candidate actions for every non-terminal state.
   const actionsByState: ActionSpec[][] = new Array(M);
   for (let i = 0; i < M; i++) {
@@ -1807,6 +2784,11 @@ export function solveCraftSspMdp(
     const { hitMask, junkP, junkS } = st;
     const curUsedEss: 0 | 1 | 2 = st.usedEssence === 2 ? 2 : st.usedEssence === 1 ? 1 : 0;
     const curReforged: 0 | 1 = st.reforged === 1 ? 1 : 0;
+    const curHasDes: 0 | 1 = st.hasDesecrated === 1 ? 1 : 0;
+    const curFracLocked: 0 | 1 = st.fracturedLocked === 1 ? 1 : 0;
+    const curBhw: 0 | 1 = st.blockedHighWeight === 1 ? 1 : 0;
+    const bhwBlockedNow = curBhw === 1;
+    const canSanguarNow = allowSanguarDraw && curReforged === 0;
     const { hitP, hitS } = hitCountsForMask(hitMask);
     const openP = availP - hitP - junkP;
     const openS = availS - hitS - junkS;
@@ -1840,6 +2822,7 @@ export function solveCraftSspMdp(
       chosenBloodvial != null &&
       (hasBloodforgedPoolTiers || hasUnmetBloodforgedTarget) &&
       hasUnmetSuffix;
+
     const tryAddSingleExalt = (
       actionId: SspActionId,
       action: string,
@@ -1848,9 +2831,9 @@ export function solveCraftSspMdp(
       omen: string | null,
       catalyst: string | null = null,
     ) => {
-      const outcomes = getSingleDraw(hitMask, openP, openS, lever, omen, catalyst);
-      if (outcomes.length === 0) return;
-      const hitProb = outcomes.filter((o) => o.kind >= 0).reduce((s, o) => s + o.prob, 0);
+      const draw = getSingleDraw(hitMask, openP, openS, lever, omen, catalyst, bhwBlockedNow, canSanguarNow);
+      if (draw.outcomes.length === 0) return;
+      const hitProb = draw.outcomes.filter((o) => o.kind >= 0).reduce((s, o) => s + o.prob, 0);
       const needPrefixPad = hasUnmetPrefixRareEssence && junkP === 0 && (!omen || omen === "sinistral_exaltation");
       const needSuffixPad = hasUnmetSuffixRareEssence && junkS === 0 && (!omen || omen === "dextral_exaltation");
       const allowJunkPad =
@@ -1861,13 +2844,33 @@ export function solveCraftSspMdp(
           (needPrefixPad || needSuffixPad)) ||
         (allowBloodforgedPad && lever === "exalt" && !catalyst && (!omen || omen === "dextral_exaltation"));
       if (hitProb <= 0 && !allowJunkPad) return;
+
       const map = new Map<string, TransitionAcc>();
-      for (const o of outcomes) {
-        const next = applyOutcome(hitMask, junkP, junkS, o.kind);
-        addTransition(map, next.hitMask, next.junkP, next.junkS, o.prob, curUsedEss, curReforged);
+      for (const o of draw.outcomes) {
+        const next = applyOutcome(hitMask, junkP, junkS, o, curBhw, curReforged);
+        addTransition(map, next.hitMask, next.junkP, next.junkS, o.prob, curUsedEss, next.reforged, curHasDes, curFracLocked, next.bhw);
       }
       if (map.size === 0) return;
-      actions.push({ actionId, action, costEx, hitProb, transitions: toTransitionArray(map) });
+      const extraMechanics: string[] = [];
+      if (draw.usedFlux) extraMechanics.push("flux_swap");
+      if (draw.provisionalFlux) extraMechanics.push("flux_provisional");
+      if (draw.usedSanguar) extraMechanics.push("sanguar_upgrade");
+      const hints: string[] = [];
+      if (draw.usedFlux && draw.fluxNames.length > 0) {
+        hints.push(`Includes sibling resistance swap via ${draw.fluxNames.join(" / ")} (respecting PoE 2 1.0 no-duplicate rules).`);
+      }
+      if (draw.usedSanguar && sanguarForgemark) {
+        hints.push(`Includes ${sanguarForgemark.name} (+1 tier upgrade at Varric's Reforging Bench on <= ilvl 35 base).`);
+      }
+      actions.push({
+        actionId,
+        action,
+        costEx: costEx + draw.extraCostEx,
+        hitProb,
+        ...(extraMechanics.length > 0 ? { extraMechanics } : {}),
+        ...(hints.length > 0 ? { notesHint: hints.join(" ") } : {}),
+        transitions: toTransitionArray(map),
+      });
     };
 
     const allowBudgetGreaterExalt = !budgetOnly || prices.greaterExaltEx <= 25;
@@ -2000,47 +3003,68 @@ export function solveCraftSspMdp(
         { lever: "exalt_perfect", label: "Omen of Greater Exaltation + Perfect Exalted Orb (lvl >= 50)", orbCost: prices.perfectExaltEx },
       ];
       for (const variant of greaterExaltVariants) {
-        const firstOutcomes = getSingleDraw(hitMask, openP, openS, variant.lever, null);
-        if (firstOutcomes.length === 0) continue;
+        const firstDraw = getSingleDraw(hitMask, openP, openS, variant.lever, null, null, bhwBlockedNow, canSanguarNow);
+        if (firstDraw.outcomes.length === 0) continue;
         const map = new Map<string, TransitionAcc>();
         let hitProb = 0;
-        for (const o1 of firstOutcomes) {
-          const s1 = applyOutcome(hitMask, junkP, junkS, o1.kind);
+        let expectedExtra = firstDraw.extraCostEx;
+        let anyFlux = firstDraw.usedFlux;
+        let anyProvFlux = firstDraw.provisionalFlux;
+        let anySanguar = firstDraw.usedSanguar;
+        for (const o1 of firstDraw.outcomes) {
+          const s1 = applyOutcome(hitMask, junkP, junkS, o1, curBhw, curReforged);
           if (isTerminalGoal(s1.hitMask, s1.junkP, s1.junkS) || s1.hitMask === goalMask) {
-            addTransition(map, s1.hitMask, s1.junkP, s1.junkS, o1.prob, curUsedEss, curReforged);
+            addTransition(map, s1.hitMask, s1.junkP, s1.junkS, o1.prob, curUsedEss, s1.reforged, curHasDes, curFracLocked, s1.bhw);
             if (s1.hitMask !== hitMask) hitProb += o1.prob;
             continue;
           }
           const c1 = hitCountsForMask(s1.hitMask);
           const op1 = availP - c1.hitP - s1.junkP;
           const os1 = availS - c1.hitS - s1.junkS;
-          const secondOutcomes = getSingleDraw(s1.hitMask, op1, os1, variant.lever, null);
-          if (secondOutcomes.length === 0) {
-            addTransition(map, s1.hitMask, s1.junkP, s1.junkS, o1.prob, curUsedEss, curReforged);
+          const secondDraw = getSingleDraw(
+            s1.hitMask,
+            op1,
+            os1,
+            variant.lever,
+            null,
+            null,
+            s1.bhw === 1,
+            allowSanguarDraw && s1.reforged === 0,
+          );
+          if (secondDraw.outcomes.length === 0) {
+            addTransition(map, s1.hitMask, s1.junkP, s1.junkS, o1.prob, curUsedEss, s1.reforged, curHasDes, curFracLocked, s1.bhw);
             if (s1.hitMask !== hitMask) hitProb += o1.prob;
             continue;
           }
-          for (const o2 of secondOutcomes) {
-            const s2 = applyOutcome(s1.hitMask, s1.junkP, s1.junkS, o2.kind);
+          expectedExtra += o1.prob * secondDraw.extraCostEx;
+          if (secondDraw.usedFlux) anyFlux = true;
+          if (secondDraw.provisionalFlux) anyProvFlux = true;
+          if (secondDraw.usedSanguar) anySanguar = true;
+          for (const o2 of secondDraw.outcomes) {
+            const s2 = applyOutcome(s1.hitMask, s1.junkP, s1.junkS, o2, s1.bhw, s1.reforged);
             const p = o1.prob * o2.prob;
-            addTransition(map, s2.hitMask, s2.junkP, s2.junkS, p, curUsedEss, curReforged);
+            addTransition(map, s2.hitMask, s2.junkP, s2.junkS, p, curUsedEss, s2.reforged, curHasDes, curFracLocked, s2.bhw);
             if (s2.hitMask !== hitMask) hitProb += p;
           }
         }
         if (hitProb > 0) {
+          const extraMechanics: string[] = [];
+          if (anyFlux) extraMechanics.push("flux_swap");
+          if (anyProvFlux) extraMechanics.push("flux_provisional");
+          if (anySanguar) extraMechanics.push("sanguar_upgrade");
           actions.push({
             actionId: "greater_exaltation",
             action: variant.label,
-            costEx: prices.greaterExaltOmenEx + variant.orbCost,
+            costEx: prices.greaterExaltOmenEx + variant.orbCost + expectedExtra,
             hitProb: Math.min(1, hitProb),
+            ...(extraMechanics.length > 0 ? { extraMechanics } : {}),
             transitions: toTransitionArray(map),
           });
         }
       }
     }
 
-    // Omen of Whittling + Chaos / Greater Chaos / Perfect Chaos (models exact ilvl keeper collision risk!)
-    // + Omen of Sinistral/Dextral Erasure + Chaos / Greater Chaos / Perfect Chaos
+    // Active Fracturing Orb (`fracture_orb`): >= 4 non-Desecrated modifiers required; Desecrated mods do NOT count and cannot be fractured.
     const totalJunk = junkP + junkS;
     const hitBits: number[] = [];
     for (let k = 0; k < n; k++) {
@@ -2048,6 +3072,74 @@ export function solveCraftSspMdp(
     }
     const totalMods = hitBits.length + totalJunk;
 
+    const lockedKeeperBit =
+      curFracLocked === 1 && hitBits.length > 0
+        ? (hitBits.find((b) => !(curHasDes === 1 && isDesecratedOnlyTarget[b])) ?? hitBits[0]!)
+        : -1;
+    const removableHitBits = lockedKeeperBit !== -1 ? hitBits.filter((b) => b !== lockedKeeperBit) : hitBits;
+    const lockedPrefixCount = lockedKeeperBit !== -1 && targetSides[lockedKeeperBit] === "prefix" ? 1 : 0;
+    const lockedSuffixCount = lockedKeeperBit !== -1 && targetSides[lockedKeeperBit] === "suffix" ? 1 : 0;
+    const removableTotalMods = Math.max(0, totalMods - (lockedKeeperBit !== -1 ? 1 : 0));
+
+    if (enableFracDim && curFracLocked === 0 && !budgetOnly) {
+      const nonDesKeeperBits = hitBits.filter((b) => !(curHasDes === 1 && isDesecratedOnlyTarget[b]));
+      const desSlotCount = curHasDes === 1 ? 1 : 0;
+      const nonDesTotalMods = totalMods - desSlotCount;
+      if (nonDesTotalMods >= 4 && nonDesKeeperBits.length >= 1) {
+        const pLock = nonDesKeeperBits.length / nonDesTotalMods;
+        const pMiss = 1 - pLock;
+        const fracMap = new Map<string, TransitionAcc>();
+        addTransition(fracMap, hitMask, junkP, junkS, pLock, curUsedEss, curReforged, curHasDes, 1, curBhw);
+        if (pMiss > 1e-12) {
+          addTransition(fracMap, 0, 0, 0, pMiss, 0, 0, 0, 0, 0);
+        }
+        actions.push({
+          actionId: "fracture_orb",
+          action: "Fracturing Orb",
+          costEx: prices.fractureOrbEx + pMiss * netRestartCostEx,
+          hitProb: pLock,
+          notesHint: `${(pLock * 100).toFixed(1)}% chance (${nonDesKeeperBits.length}/${nonDesTotalMods} non-Desecrated modifiers) to fracture a target modifier; restarts base on miss.`,
+          transitions: toTransitionArray(fracMap),
+        });
+      }
+    }
+
+    // Helper: probability split for `blockedHighWeight` and `hasDesecrated` when removing a junk modifier on `side`.
+    const getJunkRemovalBranches = (
+      side: 0 | 1,
+      sideJunkCount: number,
+    ): Array<{ bhw: 0 | 1; hd: 0 | 1; prob: number }> => {
+      const bhwSplits: Array<{ bhw: 0 | 1; prob: number }> =
+        enableBhwDim && curBhw === 1 && topJunkGroup && topJunkGroup.side === side
+          ? sideJunkCount <= 1
+            ? [{ bhw: 0, prob: 1 }]
+            : [
+                { bhw: 0, prob: 1 / sideJunkCount },
+                { bhw: 1, prob: (sideJunkCount - 1) / sideJunkCount },
+              ]
+          : [{ bhw: curBhw, prob: 1 }];
+
+      const desInHit = curHasDes === 1 && hitBits.some((b) => isDesecratedOnlyTarget[b]);
+      const desClearProb = curHasDes === 1 && !desInHit && totalJunk > 0 ? 1 / totalJunk : 0;
+      const hdSplits: Array<{ hd: 0 | 1; prob: number }> =
+        desClearProb > 0
+          ? [
+              ...(desClearProb > 1e-12 ? [{ hd: 0 as const, prob: desClearProb }] : []),
+              ...(1 - desClearProb > 1e-12 ? [{ hd: 1 as const, prob: 1 - desClearProb }] : []),
+            ]
+          : [{ hd: curHasDes, prob: 1 }];
+
+      const out: Array<{ bhw: 0 | 1; hd: 0 | 1; prob: number }> = [];
+      for (const bs of bhwSplits) {
+        for (const hs of hdSplits) {
+          out.push({ bhw: bs.bhw, hd: hs.hd, prob: bs.prob * hs.prob });
+        }
+      }
+      return out;
+    };
+
+    // Omen of Whittling + Chaos / Greater Chaos / Perfect Chaos (models exact ilvl keeper collision risk!)
+    // + Plain Chaos + Omen of Sinistral/Dextral Erasure + Annul / Side Annul (respects Fractured keeper lock).
     if (totalJunk > 0) {
       const chaosVariants: Array<{ actionId: SspActionId; lever: string; suffix: string; orbCost: number }> = [
         { actionId: "chaos", lever: "chaos", suffix: "Chaos Orb", orbCost: prices.chaosEx },
@@ -2057,69 +3149,94 @@ export function solveCraftSspMdp(
           : []),
       ];
 
-      // Plain (no-omen) Chaos Orb / Greater Chaos Orb / Perfect Chaos Orb:
-      // removes 1 random non-fractured modifier uniformly across totalMods and draws 1 new modifier.
-      // On a 1-mod Rare (hitBits.length === 0 && totalJunk === 1) or any 0-keeper Rare, this deterministically
-      // replaces a junk mod with 0% keeper risk (the standard PoE2 endgame opener on expensive/Exceptional bases).
-      if (totalMods > 0) {
+      // Plain (no-omen) Chaos Orb / Greater Chaos Orb / Perfect Chaos Orb
+      if (removableTotalMods > 0) {
         for (const cv of chaosVariants) {
           const map = new Map<string, TransitionAcc>();
           let hitProb = 0;
+          let extraChaosCost = 0;
+          let chaosUsedFlux = false;
+          let chaosProvFlux = false;
+          let chaosUsedSanguar = false;
           let valid = true;
 
           if (junkP > 0) {
-            const w = junkP / totalMods;
-            const outcomes = getSingleDraw(hitMask, openP + 1, openS, cv.lever, null);
-            if (outcomes.length === 0) {
-              valid = false;
-            } else {
-              for (const o of outcomes) {
-                const next = applyOutcome(hitMask, junkP - 1, junkS, o.kind);
-                const p = w * o.prob;
-                addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss, curReforged);
+            const w = junkP / removableTotalMods;
+            for (const branch of getJunkRemovalBranches(0, junkP)) {
+              const draw = getSingleDraw(hitMask, openP + 1, openS, cv.lever, null, null, branch.bhw === 1, canSanguarNow);
+              if (draw.outcomes.length === 0) {
+                valid = false;
+                break;
+              }
+              const branchW = w * branch.prob;
+              extraChaosCost += branchW * draw.extraCostEx;
+              if (draw.usedFlux) chaosUsedFlux = true;
+              if (draw.provisionalFlux) chaosProvFlux = true;
+              if (draw.usedSanguar) chaosUsedSanguar = true;
+              for (const o of draw.outcomes) {
+                const next = applyOutcome(hitMask, junkP - 1, junkS, o, branch.bhw, curReforged);
+                const p = branchW * o.prob;
+                addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss, next.reforged, branch.hd, curFracLocked, next.bhw);
                 if (o.kind >= 0 || (hitMask === goalMask && resP > 0 && o.kind === -2)) hitProb += p;
               }
             }
           }
           if (valid && junkS > 0) {
-            const w = junkS / totalMods;
-            const outcomes = getSingleDraw(hitMask, openP, openS + 1, cv.lever, null);
-            if (outcomes.length === 0) {
-              valid = false;
-            } else {
-              for (const o of outcomes) {
-                const next = applyOutcome(hitMask, junkP, junkS - 1, o.kind);
-                const p = w * o.prob;
-                addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss, curReforged);
+            const w = junkS / removableTotalMods;
+            for (const branch of getJunkRemovalBranches(1, junkS)) {
+              const draw = getSingleDraw(hitMask, openP, openS + 1, cv.lever, null, null, branch.bhw === 1, canSanguarNow);
+              if (draw.outcomes.length === 0) {
+                valid = false;
+                break;
+              }
+              const branchW = w * branch.prob;
+              extraChaosCost += branchW * draw.extraCostEx;
+              if (draw.usedFlux) chaosUsedFlux = true;
+              if (draw.provisionalFlux) chaosProvFlux = true;
+              if (draw.usedSanguar) chaosUsedSanguar = true;
+              for (const o of draw.outcomes) {
+                const next = applyOutcome(hitMask, junkP, junkS - 1, o, branch.bhw, curReforged);
+                const p = branchW * o.prob;
+                addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss, next.reforged, branch.hd, curFracLocked, next.bhw);
                 if (o.kind >= 0 || (hitMask === goalMask && resS > 0 && o.kind === -1)) hitProb += p;
               }
             }
           }
           if (valid) {
-            for (const b of hitBits) {
+            for (const b of removableHitBits) {
               const remMask = hitMask & ~(1 << b);
               const kOpenP = targetSides[b] === "prefix" ? openP + 1 : openP;
               const kOpenS = targetSides[b] === "suffix" ? openS + 1 : openS;
-              const outcomes = getSingleDraw(remMask, kOpenP, kOpenS, cv.lever, null);
-              if (outcomes.length === 0) {
+              const draw = getSingleDraw(remMask, kOpenP, kOpenS, cv.lever, null, null, bhwBlockedNow, canSanguarNow);
+              if (draw.outcomes.length === 0) {
                 valid = false;
                 break;
               }
-              const w = 1 / totalMods;
-              for (const o of outcomes) {
-                const next = applyOutcome(remMask, junkP, junkS, o.kind);
+              const w = 1 / removableTotalMods;
+              const nextDesOnKeeper: 0 | 1 = curHasDes === 1 && isDesecratedOnlyTarget[b] ? 0 : curHasDes;
+              extraChaosCost += w * draw.extraCostEx;
+              if (draw.usedFlux) chaosUsedFlux = true;
+              if (draw.provisionalFlux) chaosProvFlux = true;
+              if (draw.usedSanguar) chaosUsedSanguar = true;
+              for (const o of draw.outcomes) {
+                const next = applyOutcome(remMask, junkP, junkS, o, curBhw, curReforged);
                 const p = w * o.prob;
-                addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss, curReforged);
+                addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss, next.reforged, nextDesOnKeeper, curFracLocked, next.bhw);
               }
             }
           }
 
           if (valid && hitProb > 0) {
+            const extraMechanics: string[] = [];
+            if (chaosUsedFlux) extraMechanics.push("flux_swap");
+            if (chaosProvFlux) extraMechanics.push("flux_provisional");
+            if (chaosUsedSanguar) extraMechanics.push("sanguar_upgrade");
             actions.push({
               actionId: cv.actionId,
               action: cv.suffix,
-              costEx: cv.orbCost,
+              costEx: cv.orbCost + extraChaosCost,
               hitProb,
+              ...(extraMechanics.length > 0 ? { extraMechanics } : {}),
               transitions: toTransitionArray(map),
             });
           }
@@ -2127,124 +3244,193 @@ export function solveCraftSspMdp(
       }
 
       if (!budgetOnly) {
-        const whittleDist = getWhittleHitDistribution(hitBits, totalJunk);
+        const whittleDist = getWhittleHitDistribution(removableHitBits, totalJunk);
         for (const cv of chaosVariants) {
           const map = new Map<string, TransitionAcc>();
           let hitProb = 0;
+          let extraWCost = 0;
+          let wFlux = false;
+          let wProvFlux = false;
+          let wSanguar = false;
 
           if (whittleDist.pHitJunk > 1e-12) {
             if (junkP > 0) {
               const w = whittleDist.pHitJunk * (junkP / totalJunk);
-              const outcomes = getSingleDraw(hitMask, openP + 1, openS, cv.lever, null);
-              for (const o of outcomes) {
-                const next = applyOutcome(hitMask, junkP - 1, junkS, o.kind);
-                const p = w * o.prob;
-                addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss, curReforged);
-                if (o.kind >= 0 || (hitMask === goalMask && resP > 0 && o.kind === -2)) hitProb += p;
+              for (const branch of getJunkRemovalBranches(0, junkP)) {
+                const draw = getSingleDraw(hitMask, openP + 1, openS, cv.lever, null, null, branch.bhw === 1, canSanguarNow);
+                const bw = w * branch.prob;
+                extraWCost += bw * draw.extraCostEx;
+                if (draw.usedFlux) wFlux = true;
+                if (draw.provisionalFlux) wProvFlux = true;
+                if (draw.usedSanguar) wSanguar = true;
+                for (const o of draw.outcomes) {
+                  const next = applyOutcome(hitMask, junkP - 1, junkS, o, branch.bhw, curReforged);
+                  const p = bw * o.prob;
+                  addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss, next.reforged, branch.hd, curFracLocked, next.bhw);
+                  if (o.kind >= 0 || (hitMask === goalMask && resP > 0 && o.kind === -2)) hitProb += p;
+                }
               }
             }
             if (junkS > 0) {
               const w = whittleDist.pHitJunk * (junkS / totalJunk);
-              const outcomes = getSingleDraw(hitMask, openP, openS + 1, cv.lever, null);
-              for (const o of outcomes) {
-                const next = applyOutcome(hitMask, junkP, junkS - 1, o.kind);
-                const p = w * o.prob;
-                addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss, curReforged);
-                if (o.kind >= 0 || (hitMask === goalMask && resS > 0 && o.kind === -1)) hitProb += p;
+              for (const branch of getJunkRemovalBranches(1, junkS)) {
+                const draw = getSingleDraw(hitMask, openP, openS + 1, cv.lever, null, null, branch.bhw === 1, canSanguarNow);
+                const bw = w * branch.prob;
+                extraWCost += bw * draw.extraCostEx;
+                if (draw.usedFlux) wFlux = true;
+                if (draw.provisionalFlux) wProvFlux = true;
+                if (draw.usedSanguar) wSanguar = true;
+                for (const o of draw.outcomes) {
+                  const next = applyOutcome(hitMask, junkP, junkS - 1, o, branch.bhw, curReforged);
+                  const p = bw * o.prob;
+                  addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss, next.reforged, branch.hd, curFracLocked, next.bhw);
+                  if (o.kind >= 0 || (hitMask === goalMask && resS > 0 && o.kind === -1)) hitProb += p;
+                }
               }
             }
           }
 
-          // When a kept target has the lowest mod ilvl, Whittling removes that keeper and redraws into its freed slot.
           for (const kp of whittleDist.keeperProbs) {
             const remMask = hitMask & ~(1 << kp.bit);
             const kOpenP = targetSides[kp.bit] === "prefix" ? openP + 1 : openP;
             const kOpenS = targetSides[kp.bit] === "suffix" ? openS + 1 : openS;
-            const outcomes = getSingleDraw(remMask, kOpenP, kOpenS, cv.lever, null);
-            for (const o of outcomes) {
-              const next = applyOutcome(remMask, junkP, junkS, o.kind);
+            const draw = getSingleDraw(remMask, kOpenP, kOpenS, cv.lever, null, null, bhwBlockedNow, canSanguarNow);
+            const nextDesOnKeeper: 0 | 1 = curHasDes === 1 && isDesecratedOnlyTarget[kp.bit] ? 0 : curHasDes;
+            extraWCost += kp.prob * draw.extraCostEx;
+            if (draw.usedFlux) wFlux = true;
+            if (draw.provisionalFlux) wProvFlux = true;
+            if (draw.usedSanguar) wSanguar = true;
+            for (const o of draw.outcomes) {
+              const next = applyOutcome(remMask, junkP, junkS, o, curBhw, curReforged);
               const p = kp.prob * o.prob;
-              addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss, curReforged);
+              addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss, next.reforged, nextDesOnKeeper, curFracLocked, next.bhw);
             }
           }
 
           if (hitProb > 0) {
+            const extraMechanics: string[] = [];
+            if (wFlux) extraMechanics.push("flux_swap");
+            if (wProvFlux) extraMechanics.push("flux_provisional");
+            if (wSanguar) extraMechanics.push("sanguar_upgrade");
             actions.push({
               actionId: "whittling_chaos",
               action: `Omen of Whittling + ${cv.suffix} (requires junk mod to have strictly lowest mod ilvl)`,
-              costEx: prices.whittlingEx + cv.orbCost,
+              costEx: prices.whittlingEx + cv.orbCost + extraWCost,
               hitProb,
+              ...(extraMechanics.length > 0 ? { extraMechanics } : {}),
               transitions: toTransitionArray(map),
             });
           }
         }
 
-        // Omen of Sinistral Erasure + Chaos (removes a random prefix and adds a new mod into open slots)
-        const prefixModsErasure = hitP + junkP;
-        if (junkP > 0 && prefixModsErasure > 0) {
+        // Omen of Sinistral Erasure + Chaos
+        const remPrefixModsErasure = Math.max(0, hitP - lockedPrefixCount) + junkP;
+        if (junkP > 0 && remPrefixModsErasure > 0) {
           for (const cv of chaosVariants) {
             const map = new Map<string, TransitionAcc>();
             let hitProb = 0;
-            const pSafe = junkP / prefixModsErasure;
-            const safeOutcomes = getSingleDraw(hitMask, openP + 1, openS, cv.lever, null);
-            for (const o of safeOutcomes) {
-              const next = applyOutcome(hitMask, junkP - 1, junkS, o.kind);
-              const p = pSafe * o.prob;
-              addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss, curReforged);
-              if (o.kind >= 0 || (hitMask === goalMask && resP > 0 && o.kind === -2)) hitProb += p;
+            let extraSinCost = 0;
+            let sFlux = false;
+            let sProvFlux = false;
+            let sSanguar = false;
+            const pSafe = junkP / remPrefixModsErasure;
+            for (const branch of getJunkRemovalBranches(0, junkP)) {
+              const draw = getSingleDraw(hitMask, openP + 1, openS, cv.lever, null, null, branch.bhw === 1, canSanguarNow);
+              const bw = pSafe * branch.prob;
+              extraSinCost += bw * draw.extraCostEx;
+              if (draw.usedFlux) sFlux = true;
+              if (draw.provisionalFlux) sProvFlux = true;
+              if (draw.usedSanguar) sSanguar = true;
+              for (const o of draw.outcomes) {
+                const next = applyOutcome(hitMask, junkP - 1, junkS, o, branch.bhw, curReforged);
+                const p = bw * o.prob;
+                addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss, next.reforged, branch.hd, curFracLocked, next.bhw);
+                if (o.kind >= 0 || (hitMask === goalMask && resP > 0 && o.kind === -2)) hitProb += p;
+              }
             }
-            for (const b of hitBits) {
+            for (const b of removableHitBits) {
               if (targetSides[b] !== "prefix") continue;
               const remMask = hitMask & ~(1 << b);
-              const failOutcomes = getSingleDraw(remMask, openP + 1, openS, cv.lever, null);
-              const pFail = 1 / prefixModsErasure;
-              for (const o of failOutcomes) {
-                const next = applyOutcome(remMask, junkP, junkS, o.kind);
-                addTransition(map, next.hitMask, next.junkP, next.junkS, pFail * o.prob, curUsedEss, curReforged);
+              const draw = getSingleDraw(remMask, openP + 1, openS, cv.lever, null, null, bhwBlockedNow, canSanguarNow);
+              const pFail = 1 / remPrefixModsErasure;
+              const nextDesOnKeeper: 0 | 1 = curHasDes === 1 && isDesecratedOnlyTarget[b] ? 0 : curHasDes;
+              extraSinCost += pFail * draw.extraCostEx;
+              if (draw.usedFlux) sFlux = true;
+              if (draw.provisionalFlux) sProvFlux = true;
+              if (draw.usedSanguar) sSanguar = true;
+              for (const o of draw.outcomes) {
+                const next = applyOutcome(remMask, junkP, junkS, o, curBhw, curReforged);
+                addTransition(map, next.hitMask, next.junkP, next.junkS, pFail * o.prob, curUsedEss, next.reforged, nextDesOnKeeper, curFracLocked, next.bhw);
               }
             }
             if (hitProb > 0) {
+              const extraMechanics: string[] = [];
+              if (sFlux) extraMechanics.push("flux_swap");
+              if (sProvFlux) extraMechanics.push("flux_provisional");
+              if (sSanguar) extraMechanics.push("sanguar_upgrade");
               actions.push({
                 actionId: "sinistral_erasure",
                 action: `Omen of Sinistral Erasure + ${cv.suffix}`,
-                costEx: prices.sinistralErasureEx + cv.orbCost,
+                costEx: prices.sinistralErasureEx + cv.orbCost + extraSinCost,
                 hitProb,
+                ...(extraMechanics.length > 0 ? { extraMechanics } : {}),
                 transitions: toTransitionArray(map),
               });
             }
           }
         }
 
-        // Omen of Dextral Erasure + Chaos (removes a random suffix and adds a new mod into open slots)
-        const suffixModsErasure = hitS + junkS;
-        if (junkS > 0 && suffixModsErasure > 0) {
+        // Omen of Dextral Erasure + Chaos
+        const remSuffixModsErasure = Math.max(0, hitS - lockedSuffixCount) + junkS;
+        if (junkS > 0 && remSuffixModsErasure > 0) {
           for (const cv of chaosVariants) {
             const map = new Map<string, TransitionAcc>();
             let hitProb = 0;
-            const pSafe = junkS / suffixModsErasure;
-            const safeOutcomes = getSingleDraw(hitMask, openP, openS + 1, cv.lever, null);
-            for (const o of safeOutcomes) {
-              const next = applyOutcome(hitMask, junkP, junkS - 1, o.kind);
-              const p = pSafe * o.prob;
-              addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss, curReforged);
-              if (o.kind >= 0 || (hitMask === goalMask && resS > 0 && o.kind === -1)) hitProb += p;
+            let extraDexCost = 0;
+            let dFlux = false;
+            let dProvFlux = false;
+            let dSanguar = false;
+            const pSafe = junkS / remSuffixModsErasure;
+            for (const branch of getJunkRemovalBranches(1, junkS)) {
+              const draw = getSingleDraw(hitMask, openP, openS + 1, cv.lever, null, null, branch.bhw === 1, canSanguarNow);
+              const bw = pSafe * branch.prob;
+              extraDexCost += bw * draw.extraCostEx;
+              if (draw.usedFlux) dFlux = true;
+              if (draw.provisionalFlux) dProvFlux = true;
+              if (draw.usedSanguar) dSanguar = true;
+              for (const o of draw.outcomes) {
+                const next = applyOutcome(hitMask, junkP, junkS - 1, o, branch.bhw, curReforged);
+                const p = bw * o.prob;
+                addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss, next.reforged, branch.hd, curFracLocked, next.bhw);
+                if (o.kind >= 0 || (hitMask === goalMask && resS > 0 && o.kind === -1)) hitProb += p;
+              }
             }
-            for (const b of hitBits) {
+            for (const b of removableHitBits) {
               if (targetSides[b] !== "suffix") continue;
               const remMask = hitMask & ~(1 << b);
-              const failOutcomes = getSingleDraw(remMask, openP, openS + 1, cv.lever, null);
-              const pFail = 1 / suffixModsErasure;
-              for (const o of failOutcomes) {
-                const next = applyOutcome(remMask, junkP, junkS, o.kind);
-                addTransition(map, next.hitMask, next.junkP, next.junkS, pFail * o.prob, curUsedEss, curReforged);
+              const draw = getSingleDraw(remMask, openP, openS + 1, cv.lever, null, null, bhwBlockedNow, canSanguarNow);
+              const pFail = 1 / remSuffixModsErasure;
+              const nextDesOnKeeper: 0 | 1 = curHasDes === 1 && isDesecratedOnlyTarget[b] ? 0 : curHasDes;
+              extraDexCost += pFail * draw.extraCostEx;
+              if (draw.usedFlux) dFlux = true;
+              if (draw.provisionalFlux) dProvFlux = true;
+              if (draw.usedSanguar) dSanguar = true;
+              for (const o of draw.outcomes) {
+                const next = applyOutcome(remMask, junkP, junkS, o, curBhw, curReforged);
+                addTransition(map, next.hitMask, next.junkP, next.junkS, pFail * o.prob, curUsedEss, next.reforged, nextDesOnKeeper, curFracLocked, next.bhw);
               }
             }
             if (hitProb > 0) {
+              const extraMechanics: string[] = [];
+              if (dFlux) extraMechanics.push("flux_swap");
+              if (dProvFlux) extraMechanics.push("flux_provisional");
+              if (dSanguar) extraMechanics.push("sanguar_upgrade");
               actions.push({
                 actionId: "dextral_erasure",
                 action: `Omen of Dextral Erasure + ${cv.suffix}`,
-                costEx: prices.dextralErasureEx + cv.orbCost,
+                costEx: prices.dextralErasureEx + cv.orbCost + extraDexCost,
                 hitProb,
+                ...(extraMechanics.length > 0 ? { extraMechanics } : {}),
                 transitions: toTransitionArray(map),
               });
             }
@@ -2252,63 +3438,226 @@ export function solveCraftSspMdp(
         }
       }
 
-      // Orb of Annulment (removes random mod) + Sinistral/Dextral Annulment (side-targeted!)
-      if (totalMods > 0) {
+      // Orb of Annulment (removes random non-fractured mod) + Sinistral/Dextral Annulment
+      if (removableTotalMods > 0) {
         const annulMap = new Map<string, TransitionAcc>();
-        if (junkP > 0) addTransition(annulMap, hitMask, junkP - 1, junkS, junkP / totalMods, curUsedEss, curReforged);
-        if (junkS > 0) addTransition(annulMap, hitMask, junkP, junkS - 1, junkS / totalMods, curUsedEss, curReforged);
-        for (const k of hitBits) {
-          addTransition(annulMap, hitMask & ~(1 << k), junkP, junkS, 1 / totalMods, curUsedEss, curReforged);
+        if (junkP > 0) {
+          for (const br of getJunkRemovalBranches(0, junkP)) {
+            addTransition(annulMap, hitMask, junkP - 1, junkS, (junkP / removableTotalMods) * br.prob, curUsedEss, curReforged, br.hd, curFracLocked, br.bhw);
+          }
+        }
+        if (junkS > 0) {
+          for (const br of getJunkRemovalBranches(1, junkS)) {
+            addTransition(annulMap, hitMask, junkP, junkS - 1, (junkS / removableTotalMods) * br.prob, curUsedEss, curReforged, br.hd, curFracLocked, br.bhw);
+          }
+        }
+        for (const k of removableHitBits) {
+          const nextDesOnKeeper: 0 | 1 = curHasDes === 1 && isDesecratedOnlyTarget[k] ? 0 : curHasDes;
+          addTransition(annulMap, hitMask & ~(1 << k), junkP, junkS, 1 / removableTotalMods, curUsedEss, curReforged, nextDesOnKeeper, curFracLocked, curBhw);
         }
         actions.push({
           actionId: "annul",
           action: "Orb of Annulment",
           costEx: prices.annulEx,
-          hitProb: totalJunk / totalMods,
+          hitProb: totalJunk / removableTotalMods,
           transitions: toTransitionArray(annulMap),
         });
 
-        // Omen of Sinistral Annulment (removes a prefix only — zero risk to suffix hits!)
-        const prefixMods = hitP + junkP;
-        if (!budgetOnly && junkP > 0 && prefixMods > 0 && (hitS > 0 || (hitMask === goalMask && resP > 0))) {
+        // Omen of Sinistral Annulment (removes a non-fractured prefix only)
+        const remPrefixMods = Math.max(0, hitP - lockedPrefixCount) + junkP;
+        if (!budgetOnly && junkP > 0 && remPrefixMods > 0 && (hitS > 0 || (hitMask === goalMask && resP > 0) || lockedPrefixCount > 0)) {
           const sinAnnulMap = new Map<string, TransitionAcc>();
-          addTransition(sinAnnulMap, hitMask, junkP - 1, junkS, junkP / prefixMods, curUsedEss, curReforged);
-          for (const k of hitBits) {
+          for (const br of getJunkRemovalBranches(0, junkP)) {
+            addTransition(sinAnnulMap, hitMask, junkP - 1, junkS, (junkP / remPrefixMods) * br.prob, curUsedEss, curReforged, br.hd, curFracLocked, br.bhw);
+          }
+          for (const k of removableHitBits) {
             if (targetSides[k] === "prefix") {
-              addTransition(sinAnnulMap, hitMask & ~(1 << k), junkP, junkS, 1 / prefixMods, curUsedEss, curReforged);
+              const nextDesOnKeeper: 0 | 1 = curHasDes === 1 && isDesecratedOnlyTarget[k] ? 0 : curHasDes;
+              addTransition(sinAnnulMap, hitMask & ~(1 << k), junkP, junkS, 1 / remPrefixMods, curUsedEss, curReforged, nextDesOnKeeper, curFracLocked, curBhw);
             }
           }
           actions.push({
             actionId: "annul",
             action: "Omen of Sinistral Annulment + Orb of Annulment",
             costEx: prices.sinistralAnnulEx + prices.annulEx,
-            hitProb: junkP / prefixMods,
+            hitProb: junkP / remPrefixMods,
             transitions: toTransitionArray(sinAnnulMap),
           });
         }
 
-        // Omen of Dextral Annulment (removes a suffix only — zero risk to prefix hits!)
-        const suffixMods = hitS + junkS;
-        if (!budgetOnly && junkS > 0 && suffixMods > 0 && (hitP > 0 || (hitMask === goalMask && resS > 0))) {
+        // Omen of Dextral Annulment (removes a non-fractured suffix only)
+        const remSuffixMods = Math.max(0, hitS - lockedSuffixCount) + junkS;
+        if (!budgetOnly && junkS > 0 && remSuffixMods > 0 && (hitP > 0 || (hitMask === goalMask && resS > 0) || lockedSuffixCount > 0)) {
           const dexAnnulMap = new Map<string, TransitionAcc>();
-          addTransition(dexAnnulMap, hitMask, junkP, junkS - 1, junkS / suffixMods, curUsedEss, curReforged);
-          for (const k of hitBits) {
+          for (const br of getJunkRemovalBranches(1, junkS)) {
+            addTransition(dexAnnulMap, hitMask, junkP, junkS - 1, (junkS / remSuffixMods) * br.prob, curUsedEss, curReforged, br.hd, curFracLocked, br.bhw);
+          }
+          for (const k of removableHitBits) {
             if (targetSides[k] === "suffix") {
-              addTransition(dexAnnulMap, hitMask & ~(1 << k), junkP, junkS, 1 / suffixMods, curUsedEss, curReforged);
+              const nextDesOnKeeper: 0 | 1 = curHasDes === 1 && isDesecratedOnlyTarget[k] ? 0 : curHasDes;
+              addTransition(dexAnnulMap, hitMask & ~(1 << k), junkP, junkS, 1 / remSuffixMods, curUsedEss, curReforged, nextDesOnKeeper, curFracLocked, curBhw);
             }
           }
           actions.push({
             actionId: "annul",
             action: "Omen of Dextral Annulment + Orb of Annulment",
             costEx: prices.dextralAnnulEx + prices.annulEx,
-            hitProb: junkS / suffixMods,
+            hitProb: junkS / remSuffixMods,
             transitions: toTransitionArray(dexAnnulMap),
           });
         }
       }
+
+      // Omen of Light + Orb of Annulment (`omen_of_light_annul`): guarantees removing the unwanted Desecrated modifier safely (`hasDesecrated: 1 -> 0`)
+      if (enableDesDim && curHasDes === 1 && !budgetOnly) {
+        const lightMap = new Map<string, TransitionAcc>();
+        const wP = junkP / totalJunk;
+        const wS = junkS / totalJunk;
+        if (wP > 0) {
+          const bhwAfterP: 0 | 1 = junkP <= 1 && topJunkGroup?.side === 0 ? 0 : curBhw;
+          addTransition(lightMap, hitMask, junkP - 1, junkS, wP, curUsedEss, curReforged, 0, curFracLocked, bhwAfterP);
+        }
+        if (wS > 0) {
+          const bhwAfterS: 0 | 1 = junkS <= 1 && topJunkGroup?.side === 1 ? 0 : curBhw;
+          addTransition(lightMap, hitMask, junkP, junkS - 1, wS, curUsedEss, curReforged, 0, curFracLocked, bhwAfterS);
+        }
+        actions.push({
+          actionId: "omen_of_light_annul",
+          action: "Omen of Light + Orb of Annulment",
+          costEx: prices.omenOfLightEx + prices.annulEx,
+          hitProb: 1,
+          transitions: toTransitionArray(lightMap),
+        });
+      }
     }
 
-    // Verified PoE2 1.0.0 Magic-to-Rare Essence (from fresh non-fractured base) and Rare-replace Essence / Alloy (+ Crystallisation Omens)
+    // Desecrate + Necromancy Omens + Abyssal Echoes + Abyssal Lich Omens (`desecrate`, `desecrate_lich`, `desecrate_putrefaction`)
+    if (enableDesDim && curHasDes === 0 && hitMask !== goalMask && openP + openS > 0) {
+      const boneConfigs: Array<{ tier: "preserved" | "ancient"; name: string; cost: number; minLvl: number }> = [
+        { tier: "preserved", name: preservedBoneName, cost: preservedBoneCost, minLvl: 0 },
+        ...(input.ilvl >= 40 && !budgetOnly
+          ? [{ tier: "ancient" as const, name: ancientBoneName, cost: ancientBoneCost, minLvl: 40 }]
+          : []),
+      ];
+      const sideCombos: Array<{ omen: "sinistral_necromancy" | "dextral_necromancy" | null; label: string; cost: number }> = [
+        { omen: null, label: "", cost: 0 },
+        ...(openP > 0 && openS > 0 && hasUnmetPrefix && !budgetOnly
+          ? [{ omen: "sinistral_necromancy" as const, label: "Omen of Sinistral Necromancy + ", cost: prices.sinistralNecromancyEx }]
+          : []),
+        ...(openP > 0 && openS > 0 && hasUnmetSuffix && !budgetOnly
+          ? [{ omen: "dextral_necromancy" as const, label: "Omen of Dextral Necromancy + ", cost: prices.dextralNecromancyEx }]
+          : []),
+      ];
+      const lichCombos: Array<{ lich: LichKey | null; label: string; cost: number }> = [
+        { lich: null, label: "", cost: 0 },
+        ...(isWeaponOrJewelleryForLich && !budgetOnly
+          ? [
+              { lich: "ulaman" as const, label: "Omen of the Sovereign + ", cost: prices.sovereignOmenEx },
+              { lich: "amanamu" as const, label: "Omen of the Liege + ", cost: prices.liegeOmenEx },
+              { lich: "kurgal" as const, label: "Omen of the Blackblooded + ", cost: prices.blackbloodedOmenEx },
+            ]
+          : []),
+      ];
+      const echoCombos: Array<{ echo: boolean; label: string; cost: number }> = [
+        { echo: false, label: "", cost: 0 },
+        ...(!budgetOnly ? [{ echo: true, label: "Omen of Abyssal Echoes + ", cost: prices.abyssalEchoesEx }] : []),
+      ];
+
+      for (const bone of boneConfigs) {
+        for (const sc of sideCombos) {
+          for (const lc of lichCombos) {
+            for (const ec of echoCombos) {
+              const desDraw = getDesecrateDraw(hitMask, openP, openS, bone.minLvl, sc.omen, lc.lich, ec.echo);
+              if (desDraw.hitProb <= 0 || desDraw.outcomes.length === 0) continue;
+              const desMap = new Map<string, TransitionAcc>();
+              for (const o of desDraw.outcomes) {
+                const next = applyOutcome(hitMask, junkP, junkS, o, curBhw, curReforged);
+                addTransition(desMap, next.hitMask, next.junkP, next.junkS, o.prob, curUsedEss, next.reforged, 1, curFracLocked, next.bhw);
+              }
+              const extraMechanics: string[] = [];
+              if (desDraw.usedFlux) extraMechanics.push("flux_swap");
+              if (desDraw.provisionalFlux) extraMechanics.push("flux_provisional");
+              if (desDraw.isUniformEstimate) extraMechanics.push("desecrated_uniform_estimate");
+              if (ec.echo) extraMechanics.push("abyssal_echoes");
+              actions.push({
+                actionId: lc.lich ? "desecrate_lich" : "desecrate",
+                action: `${lc.label}${sc.label}${ec.label}${bone.name}`,
+                costEx: bone.cost + sc.cost + lc.cost + ec.cost + desDraw.extraCostEx,
+                hitProb: desDraw.hitProb,
+                ...(extraMechanics.length > 0 ? { extraMechanics } : {}),
+                transitions: toTransitionArray(desMap),
+              });
+            }
+          }
+        }
+      }
+    }
+
+    // Omen of Putrefaction (`desecrate_putrefaction`): full unwanted Rare (0 keepers, 0 open slots, non-fractured) -> replaces all mods with 6 unrevealed Desecrated mods & Corrupts.
+    if (
+      enableDesDim &&
+      !isFracturedStart &&
+      curFracLocked === 0 &&
+      curHasDes === 0 &&
+      !budgetOnly &&
+      hitBits.length === 0 &&
+      openP === 0 &&
+      openS === 0
+    ) {
+      let pAllTargets = 1;
+      let anyEstimated = false;
+      let anyFluxPutre = false;
+      let anyProvFluxPutre = false;
+      let extraFluxPutre = 0;
+      let allDesecrateReachable = true;
+      let remDesP = maxP;
+      let remDesS = maxS;
+      for (let k = 0; k < n; k++) {
+        const sOmen = targetSides[k] === "prefix" ? ("sinistral_necromancy" as const) : ("dextral_necromancy" as const);
+        const targetDraw = getDesecrateDraw(goalMask & ~(1 << k), 1, 1, 0, sOmen, null, false);
+        const pSingle = targetDraw.outcomes.filter((o) => o.kind === k).reduce((s, o) => s + o.prob, 0);
+        if (pSingle <= 0) {
+          allDesecrateReachable = false;
+          break;
+        }
+        const sideAvail = targetSides[k] === "prefix" ? remDesP : remDesS;
+        if (sideAvail <= 0) {
+          allDesecrateReachable = false;
+          break;
+        }
+        const pSideHit = 1 - Math.pow(Math.max(0, 1 - pSingle), sideAvail);
+        pAllTargets *= pSideHit;
+        if (targetSides[k] === "prefix") remDesP--;
+        else remDesS--;
+        if (targetDraw.isUniformEstimate) anyEstimated = true;
+        if (targetDraw.usedFlux) anyFluxPutre = true;
+        if (targetDraw.provisionalFlux) anyProvFluxPutre = true;
+        extraFluxPutre += targetDraw.extraCostEx;
+      }
+      if (allDesecrateReachable && pAllTargets > 1e-6) {
+        const pMiss = Math.max(0, 1 - pAllTargets);
+        const putreMap = new Map<string, TransitionAcc>();
+        addTransition(putreMap, goalMask, 0, 0, pAllTargets, 0, 0, 0, 0, 0);
+        if (pMiss > 1e-12) {
+          addTransition(putreMap, 0, 0, 0, pMiss, 0, 0, 0, 0, 0);
+        }
+        const extraMechanics: string[] = [];
+        if (anyEstimated) extraMechanics.push("desecrated_uniform_estimate");
+        if (anyFluxPutre) extraMechanics.push("flux_swap");
+        if (anyProvFluxPutre) extraMechanics.push("flux_provisional");
+        actions.push({
+          actionId: "desecrate_putrefaction",
+          action: `Omen of Putrefaction + ${preservedBoneName}`,
+          costEx: prices.putrefactionEx + preservedBoneCost + extraFluxPutre + pMiss * netRestartCostEx,
+          hitProb: Math.min(1, pAllTargets),
+          ...(extraMechanics.length > 0 ? { extraMechanics } : {}),
+          notesHint: "CRITICAL: Add Quality and Sockets BEFORE Omen of Putrefaction — replaces all modifiers with 6 unrevealed Desecrated mods and Corrupts.",
+          transitions: toTransitionArray(putreMap),
+        });
+      }
+    }
+
+    // Verified PoE2 1.0.0 Magic-to-Rare Essence (from fresh non-fractured base) and Rare-replace Essence / All 13 Alloys (+ Crystallisation Omens)
     // Enforces crafted-modifier capacity (1 default, 2 with Astrid's Creativity).
     if (hitMask !== goalMask && includeEssences && craftedEligible.size > 0 && curUsedEss < maxCraftedMods) {
       if (curUsedEss === 0 && !isFracturedStart && hitMask === 0 && junkP === 0 && junkS === 0) {
@@ -2327,10 +3676,10 @@ export function solveCraftSspMdp(
           const essMap = new Map<string, TransitionAcc>();
           if (pEssHit > 0) {
             if (remTotal <= 0) {
-              addTransition(essMap, nextMask, 0, 0, pEssHit, 1, curReforged);
+              addTransition(essMap, nextMask, 0, 0, pEssHit, 1, curReforged, curHasDes, curFracLocked, curBhw);
             } else {
-              if (remOpenP > 0) addTransition(essMap, nextMask, 1, 0, pEssHit * (remOpenP / remTotal), 1, curReforged);
-              if (remOpenS > 0) addTransition(essMap, nextMask, 0, 1, pEssHit * (remOpenS / remTotal), 1, curReforged);
+              if (remOpenP > 0) addTransition(essMap, nextMask, 1, 0, pEssHit * (remOpenP / remTotal), 1, curReforged, curHasDes, curFracLocked, curBhw);
+              if (remOpenS > 0) addTransition(essMap, nextMask, 0, 1, pEssHit * (remOpenS / remTotal), 1, curReforged, curHasDes, curFracLocked, curBhw);
             }
           }
           if (pEssHit < 1) {
@@ -2338,10 +3687,10 @@ export function solveCraftSspMdp(
             const missJunkP = sideK === "prefix" ? 1 : 0;
             const missJunkS = sideK === "suffix" ? 1 : 0;
             if (remTotal <= 0) {
-              addTransition(essMap, 0, missJunkP, missJunkS, pMiss, 1, curReforged);
+              addTransition(essMap, 0, missJunkP, missJunkS, pMiss, 1, curReforged, curHasDes, curFracLocked, curBhw);
             } else {
-              if (remOpenP > 0) addTransition(essMap, 0, missJunkP + 1, missJunkS, pMiss * (remOpenP / remTotal), 1, curReforged);
-              if (remOpenS > 0) addTransition(essMap, 0, missJunkP, missJunkS + 1, pMiss * (remOpenS / remTotal), 1, curReforged);
+              if (remOpenP > 0) addTransition(essMap, 0, missJunkP + 1, missJunkS, pMiss * (remOpenP / remTotal), 1, curReforged, curHasDes, curFracLocked, curBhw);
+              if (remOpenS > 0) addTransition(essMap, 0, missJunkP, missJunkS + 1, pMiss * (remOpenS / remTotal), 1, curReforged, curHasDes, curFracLocked, curBhw);
             }
           }
           const magicEssCost = magicEssCostByTarget[k]!;
@@ -2353,7 +3702,7 @@ export function solveCraftSspMdp(
             transitions: toTransitionArray(essMap),
           });
         }
-      } else if (totalMods > 0) {
+      } else if (totalMods > 0 && removableTotalMods > 0) {
         const nextUsedEssOnJunk = Math.min(maxCraftedMods, curUsedEss + 1) as 0 | 1 | 2;
         const nextUsedEssOnKeeper = (b: number): 0 | 1 | 2 =>
           (isCraftedOnlyTarget[b] && curUsedEss > 0 ? curUsedEss : nextUsedEssOnJunk) as 0 | 1 | 2;
@@ -2364,16 +3713,18 @@ export function solveCraftSspMdp(
           label: string,
           baseCost: number,
           rawSide: AffixSide | "both",
+          extraMechanics?: string[],
+          notesHint?: string,
         ) => {
           const sideK = targetSides[k]!;
           const effSide = rawSide === "both" ? "both" : sideK;
           const isFullBothSides = openP === 0 && openS === 0;
-          const prefixModsCountUnomened = hitP + junkP;
-          const suffixModsCountUnomened = hitS + junkS;
+          const remPrefixModsUnomened = Math.max(0, hitP - lockedPrefixCount) + junkP;
+          const remSuffixModsUnomened = Math.max(0, hitS - lockedSuffixCount) + junkS;
           const canPlaceFullSideDeterministic =
             isFullBothSides &&
             effSide !== "both" &&
-            (effSide === "prefix" ? prefixModsCountUnomened > 0 : suffixModsCountUnomened > 0);
+            (effSide === "prefix" ? remPrefixModsUnomened > 0 : remSuffixModsUnomened > 0);
           const canPlaceUnomened =
             canPlaceFullSideDeterministic ||
             effSide === "both" ||
@@ -2385,83 +3736,103 @@ export function solveCraftSspMdp(
             const perfMap = new Map<string, TransitionAcc>();
             let perfHitProb: number;
             if (canPlaceFullSideDeterministic) {
-              // Full item (0P/0S open): un-omened rare_replace deterministically removes from target side only (0% opposite-side collateral).
               if (effSide === "prefix") {
                 if (junkP > 0) {
-                  addTransition(perfMap, hitMask | (1 << k), junkP - 1, junkS, junkP / prefixModsCountUnomened, nextUsedEssOnJunk, curReforged);
-                }
-                for (const b of hitBits) {
-                  if (targetSides[b] === "prefix") {
-                    addTransition(perfMap, (hitMask & ~(1 << b)) | (1 << k), junkP, junkS, 1 / prefixModsCountUnomened, nextUsedEssOnKeeper(b), curReforged);
+                  for (const br of getJunkRemovalBranches(0, junkP)) {
+                    addTransition(perfMap, hitMask | (1 << k), junkP - 1, junkS, (junkP / remPrefixModsUnomened) * br.prob, nextUsedEssOnJunk, curReforged, br.hd, curFracLocked, br.bhw);
                   }
                 }
-                perfHitProb = junkP / prefixModsCountUnomened;
+                for (const b of removableHitBits) {
+                  if (targetSides[b] === "prefix") {
+                    const nd: 0 | 1 = curHasDes === 1 && isDesecratedOnlyTarget[b] ? 0 : curHasDes;
+                    addTransition(perfMap, (hitMask & ~(1 << b)) | (1 << k), junkP, junkS, 1 / remPrefixModsUnomened, nextUsedEssOnKeeper(b), curReforged, nd, curFracLocked, curBhw);
+                  }
+                }
+                perfHitProb = junkP / remPrefixModsUnomened;
               } else {
                 if (junkS > 0) {
-                  addTransition(perfMap, hitMask | (1 << k), junkP, junkS - 1, junkS / suffixModsCountUnomened, nextUsedEssOnJunk, curReforged);
-                }
-                for (const b of hitBits) {
-                  if (targetSides[b] === "suffix") {
-                    addTransition(perfMap, (hitMask & ~(1 << b)) | (1 << k), junkP, junkS, 1 / suffixModsCountUnomened, nextUsedEssOnKeeper(b), curReforged);
+                  for (const br of getJunkRemovalBranches(1, junkS)) {
+                    addTransition(perfMap, hitMask | (1 << k), junkP, junkS - 1, (junkS / remSuffixModsUnomened) * br.prob, nextUsedEssOnJunk, curReforged, br.hd, curFracLocked, br.bhw);
                   }
                 }
-                perfHitProb = junkS / suffixModsCountUnomened;
+                for (const b of removableHitBits) {
+                  if (targetSides[b] === "suffix") {
+                    const nd: 0 | 1 = curHasDes === 1 && isDesecratedOnlyTarget[b] ? 0 : curHasDes;
+                    addTransition(perfMap, (hitMask & ~(1 << b)) | (1 << k), junkP, junkS, 1 / remSuffixModsUnomened, nextUsedEssOnKeeper(b), curReforged, nd, curFracLocked, curBhw);
+                  }
+                }
+                perfHitProb = junkS / remSuffixModsUnomened;
               }
             } else {
               if (junkP > 0) {
-                addTransition(perfMap, hitMask | (1 << k), junkP - 1, junkS, junkP / totalMods, nextUsedEssOnJunk, curReforged);
+                for (const br of getJunkRemovalBranches(0, junkP)) {
+                  addTransition(perfMap, hitMask | (1 << k), junkP - 1, junkS, (junkP / removableTotalMods) * br.prob, nextUsedEssOnJunk, curReforged, br.hd, curFracLocked, br.bhw);
+                }
               }
               if (junkS > 0) {
-                addTransition(perfMap, hitMask | (1 << k), junkP, junkS - 1, junkS / totalMods, nextUsedEssOnJunk, curReforged);
+                for (const br of getJunkRemovalBranches(1, junkS)) {
+                  addTransition(perfMap, hitMask | (1 << k), junkP, junkS - 1, (junkS / removableTotalMods) * br.prob, nextUsedEssOnJunk, curReforged, br.hd, curFracLocked, br.bhw);
+                }
               }
-              for (const b of hitBits) {
-                addTransition(perfMap, (hitMask & ~(1 << b)) | (1 << k), junkP, junkS, 1 / totalMods, nextUsedEssOnKeeper(b), curReforged);
+              for (const b of removableHitBits) {
+                const nd: 0 | 1 = curHasDes === 1 && isDesecratedOnlyTarget[b] ? 0 : curHasDes;
+                addTransition(perfMap, (hitMask & ~(1 << b)) | (1 << k), junkP, junkS, 1 / removableTotalMods, nextUsedEssOnKeeper(b), curReforged, nd, curFracLocked, curBhw);
               }
-              perfHitProb = totalJunk / totalMods;
+              perfHitProb = totalJunk / removableTotalMods;
             }
             actions.push({
               actionId,
               action: label,
               costEx: baseCost,
               hitProb: perfHitProb,
+              ...(extraMechanics?.length ? { extraMechanics } : {}),
+              ...(notesHint ? { notesHint } : {}),
               transitions: toTransitionArray(perfMap),
             });
           }
 
-          // Omen of Sinistral Crystallisation (removes a prefix only)
-          const prefixModsCount = hitP + junkP;
-          if (junkP > 0 && prefixModsCount > 0 && (rawSide !== "suffix" || openS > 0)) {
+          // Omen of Sinistral Crystallisation (removes a non-fractured prefix only)
+          if (junkP > 0 && remPrefixModsUnomened > 0 && (rawSide !== "suffix" || openS > 0)) {
             const sinMap = new Map<string, TransitionAcc>();
-            addTransition(sinMap, hitMask | (1 << k), junkP - 1, junkS, junkP / prefixModsCount, nextUsedEssOnJunk, curReforged);
-            for (const b of hitBits) {
+            for (const br of getJunkRemovalBranches(0, junkP)) {
+              addTransition(sinMap, hitMask | (1 << k), junkP - 1, junkS, (junkP / remPrefixModsUnomened) * br.prob, nextUsedEssOnJunk, curReforged, br.hd, curFracLocked, br.bhw);
+            }
+            for (const b of removableHitBits) {
               if (targetSides[b] === "prefix") {
-                addTransition(sinMap, (hitMask & ~(1 << b)) | (1 << k), junkP, junkS, 1 / prefixModsCount, nextUsedEssOnKeeper(b), curReforged);
+                const nd: 0 | 1 = curHasDes === 1 && isDesecratedOnlyTarget[b] ? 0 : curHasDes;
+                addTransition(sinMap, (hitMask & ~(1 << b)) | (1 << k), junkP, junkS, 1 / remPrefixModsUnomened, nextUsedEssOnKeeper(b), curReforged, nd, curFracLocked, curBhw);
               }
             }
             actions.push({
               actionId,
               action: `Omen of Sinistral Crystallisation + ${label}`,
               costEx: baseCost + prices.sinistralCrystallisationEx,
-              hitProb: junkP / prefixModsCount,
+              hitProb: junkP / remPrefixModsUnomened,
+              ...(extraMechanics?.length ? { extraMechanics } : {}),
+              ...(notesHint ? { notesHint } : {}),
               transitions: toTransitionArray(sinMap),
             });
           }
 
-          // Omen of Dextral Crystallisation (removes a suffix only)
-          const suffixModsCount = hitS + junkS;
-          if (junkS > 0 && suffixModsCount > 0 && (rawSide !== "prefix" || openP > 0)) {
+          // Omen of Dextral Crystallisation (removes a non-fractured suffix only)
+          if (junkS > 0 && remSuffixModsUnomened > 0 && (rawSide !== "prefix" || openP > 0)) {
             const dexMap = new Map<string, TransitionAcc>();
-            addTransition(dexMap, hitMask | (1 << k), junkP, junkS - 1, junkS / suffixModsCount, nextUsedEssOnJunk, curReforged);
-            for (const b of hitBits) {
+            for (const br of getJunkRemovalBranches(1, junkS)) {
+              addTransition(dexMap, hitMask | (1 << k), junkP, junkS - 1, (junkS / remSuffixModsUnomened) * br.prob, nextUsedEssOnJunk, curReforged, br.hd, curFracLocked, br.bhw);
+            }
+            for (const b of removableHitBits) {
               if (targetSides[b] === "suffix") {
-                addTransition(dexMap, (hitMask & ~(1 << b)) | (1 << k), junkP, junkS, 1 / suffixModsCount, nextUsedEssOnKeeper(b), curReforged);
+                const nd: 0 | 1 = curHasDes === 1 && isDesecratedOnlyTarget[b] ? 0 : curHasDes;
+                addTransition(dexMap, (hitMask & ~(1 << b)) | (1 << k), junkP, junkS, 1 / remSuffixModsUnomened, nextUsedEssOnKeeper(b), curReforged, nd, curFracLocked, curBhw);
               }
             }
             actions.push({
               actionId,
               action: `Omen of Dextral Crystallisation + ${label}`,
               costEx: baseCost + prices.dextralCrystallisationEx,
-              hitProb: junkS / suffixModsCount,
+              hitProb: junkS / remSuffixModsUnomened,
+              ...(extraMechanics?.length ? { extraMechanics } : {}),
+              ...(notesHint ? { notesHint } : {}),
               transitions: toTransitionArray(dexMap),
             });
           }
@@ -2482,12 +3853,17 @@ export function solveCraftSspMdp(
           }
           const alloyMatch = rareAlloyByTarget[k];
           if (alloyMatch) {
+            const isTranscendent = alloyMatch.alloy.id === "transcendent-alloy";
+            const alloySide: AffixSide | "both" =
+              alloyMatch.side === "unknown" ? targetSides[k]! : alloyMatch.side;
             addRareReplaceActions(
               k,
-              "transcendent_alloy",
-              `${alloyMatch.name} ("${alloyMatch.verifiedModText ?? "39-47% increased Cast Speed / Gain 11-16% of Elemental Damage as Extra Cold Damage"}")`,
-              prices.alloyEx,
-              alloyMatch.verifiedSide ?? "suffix",
+              isTranscendent ? "transcendent_alloy" : "alloy_rare_replace",
+              `${alloyMatch.alloy.name} ("${alloyMatch.modText ?? alloyMatch.alloy.note}")`,
+              alloyMatch.priceEx,
+              alloySide,
+              isTranscendent ? undefined : [`alloy:${alloyMatch.alloy.id}`],
+              alloyMatch.note,
             );
           }
         }
@@ -2495,8 +3871,6 @@ export function solveCraftSspMdp(
     }
 
     // Conquerors 1.0 Varric's Reforging Bench: 1-time Reforge (reforged: 0 -> 1)
-    // Allows marking 1..totalJunk junk mods (kP prefixes + kS suffixes) at N * forgemarkEx,
-    // optionally combined with 1 Bloodvial on a remaining junk suffix (exclusive bloodforged suffix pool).
     if (hitMask !== goalMask && includeForgemarks && curReforged === 0 && totalJunk > 0) {
       const canBloodvial = input.ilvl >= 65 && junkS > 0 && Boolean(chosenBloodvial || input.ilvl >= 65);
 
@@ -2523,21 +3897,21 @@ export function solveCraftSspMdp(
           const bvMax = canBloodvial && junkS - kS > 0 ? 1 : 0;
           for (let kBv = 0; kBv <= bvMax; kBv++) {
             if (fmCount + kBv === 0) continue;
-            // Standalone Bloodvial (0 Forgemarks + 1 Bloodvial) requires an unmet suffix target
             if (fmCount === 0 && !hasUnmetSuffix) continue;
 
             const remJunkP = junkP - kP;
             const remJunkS = junkS - kS - kBv;
 
             let dist = new Map<string, { hitMask: number; junkP: number; junkS: number; prob: number }>();
-            if (fmCount === 0 || preserveLockedProb > 1e-12) {
-              pushDist(dist, hitMask, remJunkP, remJunkS, fmCount === 0 ? 1 : preserveLockedProb);
+            const effPreserveProb = removableHitBits.length === 0 ? 1 : preserveLockedProb;
+            if (fmCount === 0 || effPreserveProb > 1e-12) {
+              pushDist(dist, hitMask, remJunkP, remJunkS, fmCount === 0 ? 1 : effPreserveProb);
             }
             if (fmCount > 0) {
-              const failProb = 1 - preserveLockedProb;
-              if (failProb > 1e-12 && hitBits.length > 0) {
-                const perHitFail = failProb / hitBits.length;
-                for (const b of hitBits) {
+              const failProb = 1 - effPreserveProb;
+              if (failProb > 1e-12 && removableHitBits.length > 0) {
+                const perHitFail = failProb / removableHitBits.length;
+                for (const b of removableHitBits) {
                   pushDist(dist, hitMask & ~(1 << b), remJunkP, remJunkS, perHitFail);
                 }
               }
@@ -2550,13 +3924,13 @@ export function solveCraftSspMdp(
                   pushDist(nextDist, curSt.hitMask, curSt.junkP, curSt.junkS, curSt.prob);
                   continue;
                 }
-                const outcomes = getSingleDraw(curSt.hitMask, 1, 0, fmLever, null);
-                if (outcomes.length === 0) {
+                const draw = getSingleDraw(curSt.hitMask, 1, 0, fmLever, null, null, false, false);
+                if (draw.outcomes.length === 0) {
                   pushDist(nextDist, curSt.hitMask, curSt.junkP + 1, curSt.junkS, curSt.prob);
                   continue;
                 }
-                for (const o of outcomes) {
-                  const step = applyOutcome(curSt.hitMask, curSt.junkP, curSt.junkS, o.kind);
+                for (const o of draw.outcomes) {
+                  const step = applyOutcome(curSt.hitMask, curSt.junkP, curSt.junkS, o, curBhw, 1);
                   pushDist(nextDist, step.hitMask, step.junkP, step.junkS, curSt.prob * o.prob);
                 }
               }
@@ -2570,13 +3944,13 @@ export function solveCraftSspMdp(
                   pushDist(nextDist, curSt.hitMask, curSt.junkP, curSt.junkS, curSt.prob);
                   continue;
                 }
-                const outcomes = getSingleDraw(curSt.hitMask, 0, 1, fmLever, null);
-                if (outcomes.length === 0) {
+                const draw = getSingleDraw(curSt.hitMask, 0, 1, fmLever, null, null, false, false);
+                if (draw.outcomes.length === 0) {
                   pushDist(nextDist, curSt.hitMask, curSt.junkP, curSt.junkS + 1, curSt.prob);
                   continue;
                 }
-                for (const o of outcomes) {
-                  const step = applyOutcome(curSt.hitMask, curSt.junkP, curSt.junkS, o.kind);
+                for (const o of draw.outcomes) {
+                  const step = applyOutcome(curSt.hitMask, curSt.junkP, curSt.junkS, o, curBhw, 1);
                   pushDist(nextDist, step.hitMask, step.junkP, step.junkS, curSt.prob * o.prob);
                 }
               }
@@ -2590,13 +3964,13 @@ export function solveCraftSspMdp(
                   pushDist(nextDist, curSt.hitMask, curSt.junkP, curSt.junkS, curSt.prob);
                   continue;
                 }
-                const outcomes = getSingleDraw(curSt.hitMask, 0, 1, bvLever, null);
-                if (outcomes.length === 0) {
+                const draw = getSingleDraw(curSt.hitMask, 0, 1, bvLever, null, null, false, false);
+                if (draw.outcomes.length === 0) {
                   pushDist(nextDist, curSt.hitMask, curSt.junkP, curSt.junkS + 1, curSt.prob);
                   continue;
                 }
-                for (const o of outcomes) {
-                  const step = applyOutcome(curSt.hitMask, curSt.junkP, curSt.junkS, o.kind);
+                for (const o of draw.outcomes) {
+                  const step = applyOutcome(curSt.hitMask, curSt.junkP, curSt.junkS, o, curBhw, 1);
                   pushDist(nextDist, step.hitMask, step.junkP, step.junkS, curSt.prob * o.prob);
                 }
               }
@@ -2615,6 +3989,9 @@ export function solveCraftSspMdp(
                 finalSt.prob,
                 curUsedEss,
                 1,
+                curHasDes,
+                curFracLocked,
+                curBhw,
                 exclusivePool,
               );
               if ((finalSt.hitMask & ~hitMask) !== 0) {
@@ -2646,12 +4023,12 @@ export function solveCraftSspMdp(
       }
     }
 
-    // Restart on fresh base (available for every state != (0, 0, 0))
+    // Restart on fresh base (available for every state != (0, 0, 0); incorporates 3-to-1 + optional partial-hit resale)
     if (i !== 0) {
       actions.push({
         actionId: "restart",
         action: "Restart on fresh base",
-        costEx: restartCostEx,
+        costEx: netRestartCostEx,
         hitProb: 0,
         transitions: [{ toIdx: 0, hitMask: 0, junkP: 0, junkS: 0, prob: 1 }],
       });
@@ -2695,8 +4072,12 @@ export function solveCraftSspMdp(
         act.actionId === "dextral_erasure" ||
         act.actionId === "essence_perfect" ||
         act.actionId === "transcendent_alloy" ||
+        act.actionId === "alloy_rare_replace" ||
         act.actionId === "forgemark_reforge" ||
-        act.actionId === "bloodvial_reforge"
+        act.actionId === "bloodvial_reforge" ||
+        act.actionId === "fracture_orb" ||
+        act.actionId === "omen_of_light_annul" ||
+        act.actionId === "desecrate_putrefaction"
       ) {
         continue;
       }
@@ -2714,12 +4095,16 @@ export function solveCraftSspMdp(
         if (
           (act.actionId === "essence_perfect" ||
             act.actionId === "transcendent_alloy" ||
+            act.actionId === "alloy_rare_replace" ||
             act.actionId === "chaos" ||
             act.actionId === "chaos_greater" ||
             act.actionId === "chaos_perfect" ||
             act.actionId === "whittling_chaos" ||
             act.actionId === "bloodvial_reforge" ||
             act.actionId === "forgemark_reforge" ||
+            act.actionId === "desecrate" ||
+            act.actionId === "desecrate_lich" ||
+            act.actionId === "desecrate_putrefaction" ||
             (states[i]!.hitMask === goalMask && act.actionId === "annul")) &&
           act.hitProb > 0
         ) {
@@ -2767,8 +4152,6 @@ export function solveCraftSspMdp(
   });
 
   // Upper-triangular elimination ordering: states 1..M-1 sorted by depth ascending, state 0 last.
-  // Exalt, Essence, Forgemark, AND Restart transitions all map to higher column indices (strictly upper-triangular),
-  // leaving almost zero sub-diagonal entries so sparse-skipping Gaussian elimination runs in <1ms with exact precision.
   const elimOrder = new Int32Array(M);
   const nonZeroStates = Array.from({ length: M - 1 }, (_, k) => k + 1).sort((a, b) => {
     const sa = states[a]!;
@@ -2867,12 +4250,14 @@ export function solveCraftSspMdp(
   let piConverged = false;
   let piIterations = 0;
   if (!V) {
-    // Fallback upper-bound initialization if initial policy matrix was singular
     const upperBound = Math.max(100, restartCostEx * 20);
     V = new Float64Array(M).fill(restartCostEx + upperBound);
   } else {
-    // Howard Policy Iteration (converges to exact V* in ~3-6 steps even for tiny hit probabilities)
     for (let piIter = 0; piIter < 30; piIter++) {
+      if (isOverTimeBudget()) {
+        budgetGuardHit = true;
+        break;
+      }
       piIterations = piIter + 1;
       let changed = false;
       for (let i = 0; i < M; i++) {
@@ -2903,11 +4288,14 @@ export function solveCraftSspMdp(
     }
   }
 
-  // Skip redundant Value Iteration when Howard PI exited with !changed (V is already exact V*).
   let iterations = piIterations;
   let maxDelta = piConverged ? 0 : Infinity;
   if (!piConverged) {
     for (let iter = 1; iter <= maxIterations; iter++) {
+      if (isOverTimeBudget()) {
+        budgetGuardHit = true;
+        break;
+      }
       iterations = iter;
       maxDelta = 0;
       for (const i of sweepOrder) {
@@ -2933,10 +4321,197 @@ export function solveCraftSspMdp(
   const initialRemainingEx = V[0]!;
   const optimalEvEx = initialRemainingEx + restartCostEx;
 
+  // Evaluate Normal -> Transmute* (+ optional Augment*) -> Regal* opening vs Alchemy -> Rare MDP
+  let openingComparison: SspOpeningComparison | undefined;
+  if (!isFracturedStart && !isTerminalGoal(0, 0, 0) && availP >= 1 && availS >= 1 && n <= 6) {
+    const transmuteVariants: Array<{ id: "transmute" | "transmute_greater" | "transmute_perfect"; lever: string; name: string; cost: number; minLvl: number }> = [
+      { id: "transmute", lever: "transmute", name: "Orb of Transmutation", cost: prices.transmuteEx, minLvl: 0 },
+      ...(input.ilvl >= 44 && (!budgetOnly || prices.greaterTransmuteEx <= 25)
+        ? [{ id: "transmute_greater" as const, lever: "transmute_greater", name: "Greater Orb of Transmutation (lvl >= 44)", cost: prices.greaterTransmuteEx, minLvl: 44 }]
+        : []),
+      ...(input.ilvl >= 70 && !budgetOnly
+        ? [{ id: "transmute_perfect" as const, lever: "transmute_perfect", name: "Perfect Orb of Transmutation (lvl >= 70)", cost: prices.perfectTransmuteEx, minLvl: 70 }]
+        : []),
+    ];
+    const augmentVariants: Array<{ id: "augment" | "augment_greater" | "augment_perfect"; lever: string; name: string; cost: number; minLvl: number }> = [
+      { id: "augment", lever: "augment", name: "Orb of Augmentation", cost: prices.augmentEx, minLvl: 0 },
+      ...(input.ilvl >= 44 && (!budgetOnly || prices.greaterAugmentEx <= 25)
+        ? [{ id: "augment_greater" as const, lever: "augment_greater", name: "Greater Orb of Augmentation (lvl >= 44)", cost: prices.greaterAugmentEx, minLvl: 44 }]
+        : []),
+      ...(input.ilvl >= 70 && !budgetOnly
+        ? [{ id: "augment_perfect" as const, lever: "augment_perfect", name: "Perfect Orb of Augmentation (lvl >= 70)", cost: prices.perfectAugmentEx, minLvl: 70 }]
+        : []),
+    ];
+    const regalVariants: Array<{ id: string; lever: string; name: string; cost: number }> = [
+      { id: "regal", lever: "regal", name: "Regal Orb", cost: prices.regalEx },
+      ...(!budgetOnly || prices.greaterRegalEx <= 25
+        ? [{ id: "regal_greater", lever: "regal_greater", name: "Greater Regal Orb (lvl >= 35)", cost: prices.greaterRegalEx }]
+        : []),
+      ...(!budgetOnly
+        ? [{ id: "regal_perfect", lever: "regal_perfect", name: "Perfect Regal Orb (lvl >= 50)", cost: prices.perfectRegalEx }]
+        : []),
+    ];
+
+    const lookupRareV = (hm: number, jp: number, js: number, bhw: 0 | 1): number => {
+      if (isTerminalGoal(hm, jp, js)) return 0;
+      const dims = normalizeStateDims(hm, jp, js, 0, 0, 0, 0, bhw);
+      const rIdx = stateIndex.get(sspStateKey(hm, jp, js, dims.ue, dims.rf, dims.hd, dims.fl, dims.bhw));
+      return rIdx != null ? V![rIdx]! : Infinity;
+    };
+
+    const bestRegalEV = (hm: number, jp: number, js: number, bhw: 0 | 1): { ev: number; regalName: string } => {
+      if (isTerminalGoal(hm, jp, js)) return { ev: 0, regalName: "Regal Orb" };
+      const { hitP, hitS } = hitCountsForMask(hm);
+      const op = availP - hitP - jp;
+      const os = availS - hitS - js;
+      if (op + os <= 0) return { ev: Infinity, regalName: "Regal Orb" };
+      let bestEv = Infinity;
+      let bestName = "Regal Orb";
+      for (const rv of regalVariants) {
+        const draw = getSingleDraw(hm, op, os, rv.lever, null, null, bhw === 1, false);
+        if (draw.outcomes.length === 0) continue;
+        let q = rv.cost + draw.extraCostEx;
+        for (const o of draw.outcomes) {
+          const nxt = applyOutcome(hm, jp, js, o, bhw, 0);
+          const fut = lookupRareV(nxt.hitMask, nxt.junkP, nxt.junkS, nxt.bhw);
+          if (!Number.isFinite(fut)) {
+            q = Infinity;
+            break;
+          }
+          q += o.prob * fut;
+        }
+        if (q < bestEv) {
+          bestEv = q;
+          bestName = rv.name;
+        }
+      }
+      return { ev: bestEv, regalName: bestName };
+    };
+
+    const alchemyBaselineEvEx = restart3To1Summary.effectiveBaseCostEx + prices.alchemyEx + initialRemainingEx;
+    let bestMagicEv = Infinity;
+    let bestTm = transmuteVariants[0]!;
+    let bestAug: (typeof augmentVariants)[number] | null = null;
+    let bestRegalName = "Regal Orb";
+    let bestTmHitProb = 0;
+    let bestAugHitProb: number | null = null;
+
+    for (const tm of transmuteVariants) {
+      if (input.ilvl < tm.minLvl) continue;
+      const tmDraw = getSingleDraw(0, Math.min(1, availP), Math.min(1, availS), tm.lever, null, null, false, false);
+      const hitOuts = tmDraw.outcomes.filter((o) => o.kind >= 0);
+      const pTmHit = hitOuts.reduce((s, o) => s + o.prob, 0);
+      if (pTmHit <= 1e-12) continue;
+
+      let directContEv = 0;
+      let regalChoiceAfterDirect = "Regal Orb";
+      let augContEv = 0;
+      let chosenAugForTm: (typeof augmentVariants)[number] | null = null;
+      let bestAugHitP = 0;
+      let regalChoiceAfterAug = "Regal Orb";
+
+      for (const ho of hitOuts) {
+        const nextHm = 1 << ho.kind;
+        const share = ho.prob / pTmHit;
+        const directR = bestRegalEV(nextHm, 0, 0, 0);
+        const totalDirectStep = directR.ev + (ho.extraCostEx ?? 0);
+        directContEv += share * totalDirectStep;
+        regalChoiceAfterDirect = directR.regalName;
+
+        if (isTerminalGoal(nextHm, 0, 0)) {
+          augContEv += share * (ho.extraCostEx ?? 0);
+          continue;
+        }
+
+        const sideP = targetSides[ho.kind] === "prefix" ? 1 : 0;
+        const openMagicP = Math.max(0, 1 - sideP);
+        const openMagicS = Math.max(0, 1 - (1 - sideP));
+        if (openMagicP + openMagicS > 0 && (openMagicP > 0 ? availP - sideP >= 1 : availS - (1 - sideP) >= 1)) {
+          let bestKAugEv = totalDirectStep;
+          for (const aug of augmentVariants) {
+            if (input.ilvl < aug.minLvl) continue;
+            const augDraw = getSingleDraw(nextHm, openMagicP, openMagicS, aug.lever, null, null, false, false);
+            if (augDraw.outcomes.length === 0) continue;
+            const pAugHitK = augDraw.outcomes.filter((ao) => ao.kind >= 0).reduce((s, ao) => s + ao.prob, 0);
+            let qAug = aug.cost + augDraw.extraCostEx;
+            let augRegalName = directR.regalName;
+            for (const ao of augDraw.outcomes) {
+              const nxt = applyOutcome(nextHm, 0, 0, ao, 0, 0);
+              const rr = bestRegalEV(nxt.hitMask, nxt.junkP, nxt.junkS, nxt.bhw);
+              qAug += ao.prob * rr.ev;
+              if (ao.kind >= 0) augRegalName = rr.regalName;
+            }
+            if (qAug + (ho.extraCostEx ?? 0) < bestKAugEv) {
+              bestKAugEv = qAug + (ho.extraCostEx ?? 0);
+              chosenAugForTm = aug;
+              bestAugHitP = pAugHitK;
+              regalChoiceAfterAug = augRegalName;
+            }
+          }
+          augContEv += share * bestKAugEv;
+        } else {
+          augContEv += share * totalDirectStep;
+        }
+      }
+
+      const useAug = chosenAugForTm != null && augContEv < directContEv - 1e-6;
+      const chosenCont = useAug ? augContEv : directContEv;
+      const candEv = (restart3To1Summary.effectiveBaseCostEx + tm.cost) / pTmHit + chosenCont;
+      if (candEv < bestMagicEv) {
+        bestMagicEv = candEv;
+        bestTm = tm;
+        bestAug = useAug ? chosenAugForTm : null;
+        bestRegalName = useAug ? regalChoiceAfterAug : regalChoiceAfterDirect;
+        bestTmHitProb = pTmHit;
+        bestAugHitProb = useAug ? bestAugHitP : null;
+      }
+    }
+
+    if (Number.isFinite(bestMagicEv)) {
+      const bestOpening: "alchemy" | "normal_magic_rare" =
+        bestMagicEv < alchemyBaselineEvEx - 1e-6 ? "normal_magic_rare" : "alchemy";
+      const savingsEx = Math.max(0, alchemyBaselineEvEx - bestMagicEv);
+      const openMechs: string[] = [];
+      if (bestOpening === "normal_magic_rare") {
+        if (bestTm.id !== "transmute") openMechs.push(bestTm.id);
+        if (bestAug && bestAug.id !== "augment") openMechs.push(bestAug.id);
+      }
+      openingComparison = {
+        alchemyEvEx: Math.round(alchemyBaselineEvEx * 100) / 100,
+        magicToRareEvEx: Math.round(bestMagicEv * 100) / 100,
+        bestOpening,
+        savingsEx: Math.round(savingsEx * 100) / 100,
+        recommendedTransmute: bestTm.name,
+        recommendedAugment: bestAug?.name ?? null,
+        recommendedRegal: bestRegalName,
+        transmuteHitProb: Math.round(bestTmHitProb * 1_000_000) / 1_000_000,
+        augmentHitProb: bestAugHitProb != null ? Math.round(bestAugHitProb * 1_000_000) / 1_000_000 : null,
+        mechanicsUsed: openMechs,
+        summary:
+          bestOpening === "normal_magic_rare"
+            ? `Normal -> Magic -> Rare opening wins (${Math.round(bestMagicEv)} ex vs ${Math.round(alchemyBaselineEvEx)} ex Alchemy baseline, saves ${Math.round(savingsEx)} ex): ${bestTm.name}${bestAug ? ` -> ${bestAug.name}` : ""} -> ${bestRegalName}.`
+            : `Orb of Alchemy opening wins (${Math.round(alchemyBaselineEvEx)} ex vs ${Math.round(bestMagicEv)} ex ${bestTm.name}${bestAug ? ` -> ${bestAug.name}` : ""} -> ${bestRegalName}).`,
+      };
+    }
+  }
+
   // Build final policy map + flat numeric policyByIdx for zero-allocation Monte Carlo
   const policy: Record<string, SspPolicyEntry> = {};
   const policyByIdx: SspPolicyByIdxEntry[] = new Array(M);
+  const chosenActionByStateKey = new Map<string, ActionSpec>();
   let restartStatesCount = 0;
+
+  const stateKeyOf = (st: Pick<SspState, "hitMask" | "junkP" | "junkS" | "usedEssence" | "reforged" | "hasDesecrated" | "fracturedLocked" | "blockedHighWeight">) =>
+    sspStateKey(
+      st.hitMask,
+      st.junkP,
+      st.junkS,
+      st.usedEssence,
+      st.reforged,
+      st.hasDesecrated,
+      st.fracturedLocked,
+      st.blockedHighWeight,
+    );
 
   for (let i = 0; i < M; i++) {
     const st = states[i]!;
@@ -2989,7 +4564,9 @@ export function solveCraftSspMdp(
       transitions: chosen.transitions.map((t) => ({ toIdx: t.toIdx, prob: t.prob })),
     };
 
-    policy[sspStateKey(st.hitMask, st.junkP, st.junkS, st.usedEssence, st.reforged)] = {
+    const stKey = stateKeyOf(st);
+    chosenActionByStateKey.set(stKey, chosen);
+    policy[stKey] = {
       state: st,
       actionId: chosen.actionId,
       action: chosen.action,
@@ -3004,6 +4581,9 @@ export function solveCraftSspMdp(
         junkS: t.junkS,
         ...(t.usedEssence && t.usedEssence > 0 ? { usedEssence: t.usedEssence } : {}),
         ...(t.reforged === 1 ? { reforged: 1 } : {}),
+        ...(t.hasDesecrated === 1 ? { hasDesecrated: 1 } : {}),
+        ...(t.fracturedLocked === 1 ? { fracturedLocked: 1 } : {}),
+        ...(t.blockedHighWeight === 1 ? { blockedHighWeight: 1 } : {}),
         ...(t.exclusivePool ? { exclusivePool: t.exclusivePool } : {}),
         prob: t.prob,
       })),
@@ -3016,19 +4596,20 @@ export function solveCraftSspMdp(
   const principalPath: SspPrincipalStep[] = [];
   let cur: SspState = { hitMask: 0, junkP: 0, junkS: 0 };
   const visitedPrincipal = new Set<string>();
-  const maxPrincipalSteps = n + 6;
+  const maxPrincipalSteps = n + 8;
   for (let stepNum = 1; stepNum <= maxPrincipalSteps && !isTerminalGoal(cur.hitMask, cur.junkP, cur.junkS); stepNum++) {
-    const curKey = sspStateKey(cur.hitMask, cur.junkP, cur.junkS, cur.usedEssence, cur.reforged);
+    const curKey = stateKeyOf(cur);
     if (visitedPrincipal.has(curKey)) break;
     visitedPrincipal.add(curKey);
 
     const entry = policy[curKey];
     if (!entry) break;
+    const rawChosen = chosenActionByStateKey.get(curKey);
 
     const destRemainingEv = (tr: SspTransition): number =>
       isTerminalGoal(tr.hitMask, tr.junkP, tr.junkS)
         ? 0
-        : (policy[sspStateKey(tr.hitMask, tr.junkP, tr.junkS, tr.usedEssence, tr.reforged)]?.expectedRemainingEx ?? Infinity);
+        : (policy[stateKeyOf(tr)]?.expectedRemainingEx ?? Infinity);
 
     let hitTransitions = entry.transitions
       .filter((tr) => (tr.hitMask & cur.hitMask) === cur.hitMask && (tr.hitMask & ~cur.hitMask) !== 0)
@@ -3045,7 +4626,7 @@ export function solveCraftSspMdp(
     if (!bestHit) {
       const curJunk = cur.junkP + cur.junkS;
       const cleanupTransitions = entry.transitions
-        .filter((tr) => tr.hitMask === cur.hitMask && tr.junkP + tr.junkS < curJunk)
+        .filter((tr) => tr.hitMask === cur.hitMask && (tr.junkP + tr.junkS < curJunk || (cur.hasDesecrated === 1 && tr.hasDesecrated !== 1)))
         .sort((a, b) => b.prob - a.prob);
       bestHit = cleanupTransitions[0];
       if (bestHit) {
@@ -3066,7 +4647,6 @@ export function solveCraftSspMdp(
       if ((gainedMask & (1 << k)) !== 0) targetLabels.push(activeTargets[k]!);
     }
 
-    // Compute per-target hit probabilities for this step so union steps are never mislabeled with single-target odds.
     const perTargetHitProbs: Record<string, number> = {};
     let hitCapableTargets = 0;
     for (let k = 0; k < n; k++) {
@@ -3101,7 +4681,7 @@ export function solveCraftSspMdp(
     const bestMiss = missTransitions[0] ?? null;
 
     let onMissAction = isCleanupStep
-      ? "Guaranteed lock preservation — all junk stripped"
+      ? "Guaranteed cleanup — unwanted mod stripped"
       : "Guaranteed hit — no miss branch";
     let onMissState: SspState | null = null;
     if (bestMiss) {
@@ -3111,10 +4691,11 @@ export function solveCraftSspMdp(
         junkS: bestMiss.junkS,
         ...(bestMiss.usedEssence && bestMiss.usedEssence > 0 ? { usedEssence: bestMiss.usedEssence } : {}),
         ...(bestMiss.reforged === 1 ? { reforged: 1 } : {}),
+        ...(bestMiss.hasDesecrated === 1 ? { hasDesecrated: 1 } : {}),
+        ...(bestMiss.fracturedLocked === 1 ? { fracturedLocked: 1 } : {}),
+        ...(bestMiss.blockedHighWeight === 1 ? { blockedHighWeight: 1 } : {}),
       };
-      const missPolicy = policy[
-        sspStateKey(bestMiss.hitMask, bestMiss.junkP, bestMiss.junkS, bestMiss.usedEssence, bestMiss.reforged)
-      ];
+      const missPolicy = policy[stateKeyOf(bestMiss)];
       if (missPolicy) {
         if (missPolicy.shouldRestart) {
           onMissAction = Number.isFinite(missPolicy.bestContinueEx)
@@ -3132,19 +4713,25 @@ export function solveCraftSspMdp(
       junkS: bestHit.junkS,
       ...(bestHit.usedEssence && bestHit.usedEssence > 0 ? { usedEssence: bestHit.usedEssence } : {}),
       ...(bestHit.reforged === 1 ? { reforged: 1 } : {}),
+      ...(bestHit.hasDesecrated === 1 ? { hasDesecrated: 1 } : {}),
+      ...(bestHit.fracturedLocked === 1 ? { fracturedLocked: 1 } : {}),
+      ...(bestHit.blockedHighWeight === 1 ? { blockedHighWeight: 1 } : {}),
     };
     const isDeterministicAction =
       isCleanupStep ||
       isSetupStep ||
       ((entry.actionId === "essence_greater" ||
         entry.actionId === "essence_perfect" ||
-        entry.actionId === "transcendent_alloy") &&
+        entry.actionId === "transcendent_alloy" ||
+        entry.actionId === "alloy_rare_replace") &&
         entry.hitProb >= 1) ||
       entry.actionId === "forgemark_reforge" ||
       entry.actionId === "bloodvial_reforge";
     const isUnionStep = !isDeterministicAction && hitCapableTargets > 1;
     const stepAction = isSetupStep
-      ? `${entry.action} (pad mod for Crystallisation)`
+      ? entry.actionId === "fracture_orb"
+        ? `${entry.action} (lock 1 of >= 4 non-Desecrated modifiers)`
+        : `${entry.action} (pad mod for Crystallisation)`
       : isDeterministicAction
         ? entry.action
         : isUnionStep
@@ -3167,6 +4754,7 @@ export function solveCraftSspMdp(
       onHitState,
       onMissState,
       onMissAction,
+      ...(rawChosen?.notesHint ? { notesHint: rawChosen.notesHint } : {}),
     });
 
     cur = onHitState;
@@ -3176,14 +4764,38 @@ export function solveCraftSspMdp(
 
   // Collect reachable optimal-policy mechanics (principal path first, then BFS over reachable states)
   const mechanicsSet = new Set<string>();
+  const usedAlloyIds = new Set<string>();
+  let usedDesecratedEstimate = false;
+  let usedProvisionalFlux = false;
+
+  const collectExtraMechs = (stKey: string) => {
+    const rawAct = chosenActionByStateKey.get(stKey);
+    if (!rawAct?.extraMechanics) return;
+    for (const em of rawAct.extraMechanics) {
+      if (em.startsWith("alloy:")) {
+        usedAlloyIds.add(em.slice(6));
+      } else if (em === "desecrated_uniform_estimate") {
+        usedDesecratedEstimate = true;
+      } else if (em === "flux_provisional") {
+        usedProvisionalFlux = true;
+      } else {
+        mechanicsSet.add(em);
+      }
+    }
+  };
+
   for (const step of principalPath) {
-    if (step.actionId !== "restart") mechanicsSet.add(step.actionId);
+    if (step.actionId !== "restart") {
+      mechanicsSet.add(step.actionId);
+      collectExtraMechs(stateKeyOf(step.state));
+    }
   }
 
   let prematureLockWarning: string | undefined;
   const bfsVisited = new Set<string>();
-  const bfsQueue: string[] = [sspStateKey(0, 0, 0)];
-  bfsVisited.add(sspStateKey(0, 0, 0));
+  const startKey = sspStateKey(0, 0, 0);
+  const bfsQueue: string[] = [startKey];
+  bfsVisited.add(startKey);
 
   while (bfsQueue.length > 0) {
     const key = bfsQueue.shift()!;
@@ -3191,17 +4803,24 @@ export function solveCraftSspMdp(
     if (!entry) continue;
     if (entry.actionId !== "restart") {
       mechanicsSet.add(entry.actionId);
+      collectExtraMechs(key);
     }
     if (entry.prematureLockWarning && !prematureLockWarning) {
       prematureLockWarning = entry.prematureLockWarning;
     }
     for (const tr of entry.transitions) {
       if (isTerminalGoal(tr.hitMask, tr.junkP, tr.junkS) || tr.prob <= 1e-12) continue;
-      const nextKey = sspStateKey(tr.hitMask, tr.junkP, tr.junkS, tr.usedEssence, tr.reforged);
+      const nextKey = stateKeyOf(tr);
       if (!bfsVisited.has(nextKey)) {
         bfsVisited.add(nextKey);
         bfsQueue.push(nextKey);
       }
+    }
+  }
+
+  if (openingComparison?.bestOpening === "normal_magic_rare") {
+    for (const om of openingComparison.mechanicsUsed) {
+      mechanicsSet.add(om);
     }
   }
 
@@ -3242,8 +4861,36 @@ export function solveCraftSspMdp(
     );
   }
   if (mechanicsSet.has("transcendent_alloy")) {
+    const tDetail = [...rareAlloyByTarget].find((a) => a?.alloy.id === "transcendent-alloy");
     provisionalNotes.push(
-      `Transcendent Alloy (provisional price ${prices.alloyEx} ex): Verisium Remnant Alloy (rare_replace, crafted modifier, supports Omen of Dextral Crystallisation) — guarantees Suffix 39–47% increased Cast Speed / Gain 11–16% of Elemental Damage as Extra Cold Damage on Staves.`,
+      `Transcendent Alloy (provisional price ${tDetail?.priceEx ?? prices.alloyEx} ex): Verisium Remnant Alloy (rare_replace, crafted modifier, supports Omen of Dextral Crystallisation) — guarantees Suffix 39–47% increased Cast Speed / Gain 11–16% of Elemental Damage as Extra Cold Damage on Staves.`,
+    );
+  }
+  if (mechanicsSet.has("alloy_rare_replace")) {
+    for (const alloyId of usedAlloyIds) {
+      const spec = ALLOY_CATALOG_1_0.find((a) => a.id === alloyId);
+      const detail = rareAlloyByTarget.find((d) => d?.alloy.id === alloyId);
+      if (spec) {
+        provisionalNotes.push(
+          detail?.note ??
+            `${spec.name} (provisional price ${getAlloyPriceEx(spec, alloyPriceInput)} ex): Verisium Remnant Alloy (rare_replace, crafted modifier cap ${maxCraftedMods}).`,
+        );
+      }
+    }
+  }
+  if (usedDesecratedEstimate) {
+    provisionalNotes.push(
+      "Estimated Desecrated Odds: Bundled PoE2 1.0 data uses placeholder w=1 weights for Desecrated modifiers, so Desecrate unveil probabilities are community estimates uniformly weighted across eligible Desecrated modifiers per side (3 Well of Souls choices without replacement).",
+    );
+  }
+  if (usedProvisionalFlux) {
+    provisionalNotes.push(
+      "Void Flux resistance swaps toward Chaos Resistance carry provisional PoE 2 1.0 telemetry status and follow non-duplicate rules.",
+    );
+  }
+  if (mechanicsSet.has("sanguar_upgrade") && sanguarForgemark) {
+    provisionalNotes.push(
+      `Upgrading Forgemark (${sanguarForgemark.name}, <= ilvl 35): upgrades an eligible rolled tier by +1 tier at Varric's Reforging Bench (${prices.upgradingForgemarkEx} ex) without randomizing, fracturing, or changing rarity.`,
     );
   }
   if (prematureLockWarning) {
@@ -3275,5 +4922,8 @@ export function solveCraftSspMdp(
     mechanicsUsed,
     provisionalNotes,
     ...(prematureLockWarning ? { prematureLockWarning } : {}),
+    ...(openingComparison ? { openingComparison } : {}),
+    restartRecovery,
+    ...(budgetGuardHit ? { budgetGuardHit: true } : {}),
   };
 }

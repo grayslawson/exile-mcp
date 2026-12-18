@@ -350,6 +350,10 @@ export const EXILE_MCP_TOOLS = [
           type: "number",
           description: "Optional jewelry catalyst quality (0–50; defaults to 50 for Breach Ring with Catalysing Exaltation, or 20 otherwise)",
         },
+        partial_hit_resale_ex: {
+          type: "number",
+          description: "Optional expected partial-hit resale value in ex credited against sunk-cost restart expenses (defaults to 0)",
+        },
         prices: { type: "object", description: "Optional currency, omen, bone, essence, and catalyst price overrides in ex" },
       },
       required: ["base", "ilvl", "targets"],
@@ -2788,6 +2792,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               astridCreativityEnabled,
               fracturedMods,
               quality: typeof args.quality === "number" ? args.quality : undefined,
+              partialHitResaleEx: typeof args.partial_hit_resale_ex === "number" ? args.partial_hit_resale_ex : undefined,
               baseName,
               prices: args.prices && typeof args.prices === "object" ? (args.prices as Record<string, number>) : undefined,
             });

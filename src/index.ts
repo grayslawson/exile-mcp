@@ -174,7 +174,12 @@ export {
   type ComputeOddsInput,
 } from "./crafting/odds.js";
 export { computeIlvlSweetspot } from "./crafting/sweetspot.js";
-export { computeCraftPlan, type CraftPrices } from "./crafting/mdp.js";
+export {
+  computeCraftPlan,
+  type CraftPrices,
+  type CraftPlanFinisherConfig,
+  type CraftPlanFinisherSummary,
+} from "./crafting/mdp.js";
 export {
   solveCraftSspMdp,
   sspStateKey,
@@ -184,6 +189,8 @@ export {
   type SspSolveOptions,
   type SspActionId,
   type SspMdpResult,
+  type SspOpeningComparison,
+  type SspRestartRecoverySummary,
   type SspPolicyEntry,
   type SspPrincipalStep,
   type SspState,
