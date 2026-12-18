@@ -3,6 +3,18 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.2.0-alpha.6](https://github.com/grayslawson/exile-mcp/compare/v0.2.0-alpha.5...v0.2.0-alpha.6) (2026-12-18)
+
+
+### Features
+
+* **crafting:** enforce strict live-catalog allowlist and block Omen of Corruption ([#37](https://github.com/grayslawson/exile-mcp/issues/37)) ([9a4dca7](https://github.com/grayslawson/exile-mcp/commit/9a4dca70d9b63033826fdea00b43a7d84d859d30))
+
+
+### Bug Fixes
+
+* **crafting:** remove Expedition Recombinator and block in PoE 2 1.0 validator ([#36](https://github.com/grayslawson/exile-mcp/issues/36)) ([fc8afba](https://github.com/grayslawson/exile-mcp/commit/fc8afbaaa77a49440d223a6dc4ca2a94f3c74c0d))
+
 ## [0.2.0-alpha.3](https://github.com/grayslawson/exile-mcp/compare/v0.2.0-alpha.2...v0.2.0-alpha.3) (2026-12-17)
 
 ### Bug Fixes
