@@ -477,7 +477,7 @@ Item Level: 82`);
     expect(validateCraftStep({ ...magicOneMod, ilvl: 65 }, { action: "Perfect Orb of Augmentation" }).result.status).toBe("blocked");
   });
 
-  it("validates Expedition Recombinator / Omen of Recombination and 3-to-1 Reforging Bench", () => {
+  it("blocks disabled Expedition Recombinator & removed Omen of Recombination (0.5.0) and validates 3-to-1 Reforging Bench", () => {
     const bowA: CraftItemState = {
       itemClass: "Bows",
       baseType: "Warmonger Bow",
@@ -492,28 +492,32 @@ Item Level: 82`);
       rarity: "rare",
       mods: [{ text: "25% increased Attack Speed", side: "suffix" }],
     };
-    const recomb = validateCraftStep(bowA, {
-      action: "Expedition Recombinator + Omen of Recombination",
-      donorItems: [bowB],
-    });
-    expect(recomb.result.status).toBe("ok");
-    expect(recomb.result.risks.some((r) => /50\/50/i.test(r.text))).toBe(true);
-    expect(recomb.result.risks.some((r) => /destroyed on Recombinator failure/i.test(r.text))).toBe(true);
-    expect(recomb.result.risks.some((r) => /Lucky/i.test(r.text))).toBe(true);
+    for (const step of [
+      { action: "Expedition Recombinator + Omen of Recombination", donorItems: [bowB] },
+      { action: "Expedition Recombinator", donorItems: [bowB] },
+      { action: "Recombinator" },
+      { action: "Recombine" },
+      { action: "Omen of Recombination" },
+      { action: "Omen of Recombination + Exalted Orb" },
+    ]) {
+      const res = validateCraftStep(bowA, step);
+      expect(res.result.status, step.action).toBe("blocked");
+      expect(res.result.reasons.join(" "), step.action).toMatch(/0\.5\.0/);
+      expect(res.result.reasons.join(" "), step.action).toMatch(/1\.0\.0/);
+      expect(res.next).toBe(bowA);
+    }
 
-    // Mismatched item class or corrupted donor blocked
-    expect(
-      validateCraftStep(bowA, {
-        action: "Expedition Recombinator",
-        donorItems: [{ itemClass: "Gloves", rarity: "rare", ilvl: 82, mods: [] }],
-      }).result.status,
-    ).toBe("blocked");
-    expect(
-      validateCraftStep(bowA, {
-        action: "Expedition Recombinator",
-        donorItems: [{ ...bowB, corrupted: true }],
-      }).result.status,
-    ).toBe("blocked");
+    // Regression: computeCraftPlan never surfaces a "recombinator" alternative
+    const ringPool = resolveBundledModPool("Rings")!;
+    const plan = computeCraftPlan({
+      pool: ringPool,
+      ilvl: 82,
+      targets: ["T1 maximum Life", "T1 Fire Resistance"],
+      sims: 200,
+      seed: 12,
+    });
+    expect(plan.alternatives?.some((a) => (a.label as string) === "recombinator")).toBe(false);
+    expect((plan as unknown as Record<string, unknown>).recombinator_comparison).toBeUndefined();
 
     // 3-to-1 Reforging Bench / Forgemaster's Bench
     const bench3 = validateCraftStep(bowA, {

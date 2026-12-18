@@ -203,9 +203,11 @@ Item Level: 82
     expect(life.matchedTiers[0]!.side).toBe("prefix");
   });
 
-  it("knowledge base covers endgame Reddit crafting topics (Fracture+Desecrate, Omen of Light, Crystallisation, Sanctification, Recombinator)", () => {
+  it("knowledge base covers endgame Reddit crafting topics (Fracture+Desecrate, Omen of Light, Crystallisation, Sanctification, removed Recombinator note)", () => {
     expect(searchKnowledge("sanctification").results.length).toBeGreaterThan(0);
-    expect(searchKnowledge("recombinator").results.length).toBeGreaterThan(0);
+    const recomb = searchKnowledge("recombinator");
+    expect(recomb.results.length).toBeGreaterThan(0);
+    expect(recomb.results[0]!.summary).toMatch(/removed|disabled/i);
     expect(searchKnowledge("omen of light").results[0]!.id).toBe("desecrate-fracture-omen-of-light");
     expect(searchKnowledge("crystallisation").results[0]!.id).toBe("whittling-crystallisation-catalysing-omens");
     expect(searchKnowledge("putrefaction").results[0]!.id).toBe("putrefaction-and-ilvl-breakpoints");

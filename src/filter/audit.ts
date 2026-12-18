@@ -205,6 +205,7 @@ export const REMOVED_BASETYPES_1_0: readonly string[] = [
   "Omen of Sinistral Alchemy",
   "Omen of Dextral Alchemy",
   "Omen of Greater Annulment",
+  "Omen of Recombination", // Removed in PoE 2 0.5.0 alongside Expedition Recombinator
 ];
 
 const RENAMED_BASETYPE_LOOKUP = new Map<string, { from: string; to: string }>(

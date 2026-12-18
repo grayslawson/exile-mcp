@@ -172,8 +172,6 @@ export interface ExtendedCraftPrices extends Required<CraftPrices> {
   artificerOrbEx: number;
   chanceOrbEx: number;
   omenOfChanceEx: number;
-  recombinatorArtifactEx: number;
-  omenOfRecombinationEx: number;
   catalystPrices?: Record<string, number>;
   essencePrices?: Record<string, number>;
   fluxPrices?: Record<string, number>;
@@ -271,8 +269,6 @@ const EXTRA_DEFAULT_CRAFT_PRICES = {
   artificerOrbEx: 1,
   chanceOrbEx: 1,
   omenOfChanceEx: 5,
-  recombinatorArtifactEx: 2,
-  omenOfRecombinationEx: 10,
 };
 
 export const DEFAULT_EXTENDED_CRAFT_PRICES: Omit<ExtendedCraftPrices, "catalystPrices" | "essencePrices" | "fluxPrices" | "alloyPrices"> = {
@@ -482,11 +478,6 @@ const PRICE_ALIASES: Record<string, NumericCraftPriceKey> = {
   chanceOrbEx: "chanceOrbEx",
   omen_of_chance: "omenOfChanceEx",
   omenOfChanceEx: "omenOfChanceEx",
-  recombinator_artifact: "recombinatorArtifactEx",
-  artifactCostEx: "recombinatorArtifactEx",
-  recombinatorArtifactEx: "recombinatorArtifactEx",
-  omen_of_recombination: "omenOfRecombinationEx",
-  omenOfRecombinationEx: "omenOfRecombinationEx",
 };
 
 export function getBoneFamily(itemClass: string): "collarbone" | "rib" | "jawbone" {

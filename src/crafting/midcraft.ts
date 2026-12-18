@@ -1474,7 +1474,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
   let addedSpecificCatalystTip = false;
   if (input.ssf) {
     strategic_notes.push(
-      "SSF Mode: Trade-league buyout bailouts disabled. Prioritize farmable Greater/Perfect orbs, Essences, Expedition Recombinator, and Desecration over rare Ritual Omens.",
+      "SSF Mode: Trade-league buyout bailouts disabled. Prioritize farmable Greater/Perfect orbs, Essences, and Desecration over rare Ritual Omens.",
     );
   }
 

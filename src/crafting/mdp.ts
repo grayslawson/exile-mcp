@@ -30,7 +30,6 @@ import {
   resolveTierAbyssalLineage,
   type AbyssalLineageOmenSpec,
 } from "./odds.js";
-import { suggestDonorSplit, type RecombinatorTargetMod, type SuggestDonorSplitResult } from "./recombinator.js";
 import { describeRestart3To1Recovery, effectiveBailoutCostEx } from "./recovery.js";
 import {
   getBoneName,
@@ -104,16 +103,6 @@ export interface CraftPlanExtendedInput extends CraftPlanInput {
   quality?: number;
   /** Optional base item name (e.g. "Breach Ring") used for base-specific caps such as 50% quality. */
   baseName?: string;
-  /** Optional two-donor Expedition Recombinator comparison config (for 2..3 target crafts). */
-  recombinatorConfig?: {
-    twoModDonorCostsEx?: Record<string, number>;
-    singleModDonorCostEx?: Record<string, number>;
-    donorACostEx?: number;
-    donorBCostEx?: number;
-    artifactCostEx?: number;
-    omenOfRecombinationEx?: number;
-    useOmenOfRecombination?: boolean;
-  };
   /** Optional endgame finisher configuration (`Divine Orb`, `Hinekora's Lock`, `Vaal Orb`, `Omen of Sanctification`, `Artificer's Orb`, `Liquid Emotions`). */
   finisherConfig?: CraftPlanFinisherConfig;
 }
@@ -125,7 +114,7 @@ export interface CraftPlanStepExtended extends CraftPlanStep {
 }
 
 export interface CraftPlanAlternative {
-  label: "optimal" | "budget" | "deterministic" | "recombinator";
+  label: "optimal" | "budget" | "deterministic";
   summary: string;
   expected_cost_exalted: number | null;
   max_step_cost_ex?: number;
@@ -156,7 +145,6 @@ export interface CraftPlanResultExtended extends CraftPlanResult {
   opening_comparison?: SspOpeningComparison;
   fracturing_comparison?: SspFracturingComparison;
   restart_recovery?: SspRestartRecoverySummary;
-  recombinator_comparison?: SuggestDonorSplitResult;
   finisher_summary?: CraftPlanFinisherSummary;
   validation?: { verdict: string; blocked: number; unrecognized: number; reasons?: string[] };
 }
@@ -1613,70 +1601,6 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
       });
     }
 
-    // Two-donor Expedition Recombinator comparison for 2..3 target crafts (`recombinator.ts`).
-    let recombinatorComparison: SuggestDonorSplitResult | undefined;
-    if (activeTargets.length === 2 || activeTargets.length === 3) {
-      const recTargets: RecombinatorTargetMod[] = activeTargets.map((tLabel) => {
-        const probe = computeCraftOdds({
-          pool: input.pool,
-          ilvl: input.ilvl,
-          target: tLabel,
-          lever: "exalt",
-          existingGroups: fracInfo.blockedGroups,
-          openPrefixes: availP,
-          openSuffixes: availS,
-          skipWarnings: true,
-        });
-        const topTier = probe.matchedTiers[0];
-        return {
-          label: tLabel,
-          side: topTier?.side ?? "prefix",
-          group: topTier?.group,
-          tier: topTier?.tier,
-          ...(probe.targetWeight > 0 ? { weight: probe.targetWeight } : {}),
-          ...(probe.totalPoolWeight > 0 ? { totalPoolWeight: probe.totalPoolWeight } : {}),
-          ...(input.recombinatorConfig?.singleModDonorCostEx?.[tLabel] != null
-            ? { singleModDonorCostEx: input.recombinatorConfig.singleModDonorCostEx[tLabel] }
-            : {}),
-        };
-      });
-      const recResult = suggestDonorSplit(recTargets, {
-        artifactCostEx: input.recombinatorConfig?.artifactCostEx ?? prices.recombinatorArtifactEx,
-        omenOfRecombinationEx: input.recombinatorConfig?.omenOfRecombinationEx ?? prices.omenOfRecombinationEx,
-        singleBaseEvEx: optEv,
-        donorACostEx: input.recombinatorConfig?.donorACostEx,
-        donorBCostEx: input.recombinatorConfig?.donorBCostEx,
-        modDonorCostsEx: input.recombinatorConfig?.singleModDonorCostEx,
-        twoModDonorCostsEx: input.recombinatorConfig?.twoModDonorCostsEx,
-        useOmenOfRecombination: input.recombinatorConfig?.useOmenOfRecombination,
-      });
-      if (recResult.valid && recResult.recommendedSplit && recResult.recommendedSplit.ev.totalEvEx != null) {
-        recombinatorComparison = recResult;
-        const bestSplit = recResult.recommendedSplit;
-        const totalEvEx = bestSplit.ev.totalEvEx!;
-        const recEv = Math.round(totalEvEx * 10) / 10;
-        const donorStepCost = Math.round((bestSplit.donorACostEx + bestSplit.donorBCostEx) * 10) / 10;
-        const recHitProb = Math.round(bestSplit.effectiveProbAfterBaseSelection * 10000) / 10000;
-        const useOmenRec = bestSplit.ev.recommendedMode === "omen";
-        alts.push({
-          label: "recombinator",
-          summary: `${bestSplit.scoreNote} (${recEv} ex EV at ${(recHitProb * 100).toFixed(1)}% success; ${useOmenRec ? "use Omen of Recombination" : "skip Omen of Recombination"})`,
-          expected_cost_exalted: recEv,
-          max_step_cost_ex: donorStepCost,
-          note: recResult.costEstimateNote,
-          steps: [
-            {
-              step: 1,
-              action: `Prepare Donor A (${bestSplit.donorAMods.map((m) => m.label).join(" + ")}) + Donor B (${bestSplit.donorBMods.map((m) => m.label).join(" + ")}) -> Expedition Recombinator${useOmenRec ? " + Omen of Recombination" : ""}`,
-              cost_exalted: Math.round(bestSplit.ev.costPerAttemptEx * 10) / 10,
-              hit_prob: recHitProb,
-              notes: bestSplit.scoreNote,
-            },
-          ],
-        });
-      }
-    }
-
     // Endgame finisher summary (`finishers.ts` & `chance.ts`): Artificer's Orb, Quality, Liquid Emotion, Divine Orb, Hinekora's Lock, Vaal Orb, Omen of Sanctification, Orb of Chance.
     const fc = input.finisherConfig;
     const itemValEx = Math.max(0, fc?.itemValueEx ?? (primary.expected_cost_exalted || prices.baseEx));
@@ -1772,7 +1696,6 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
     return {
       ...primary,
       alternatives: alts,
-      ...(recombinatorComparison ? { recombinator_comparison: recombinatorComparison } : {}),
       finisher_summary: finisherSummary,
     };
   };
