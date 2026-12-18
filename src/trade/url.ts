@@ -1789,6 +1789,36 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
     text: "Allies in your Presence have #% increased Cast Speed",
     aliases: ["allies in your presence have increased cast speed"],
   },
+  {
+    id: "explicit.stat_2968503605",
+    text: "#% increased Flammability Magnitude",
+    aliases: ["flammability magnitude", "increased flammability magnitude"],
+  },
+  {
+    id: "explicit.stat_1389754388",
+    text: "#% increased Charm Effect Duration",
+    aliases: ["charm effect duration", "increased charm effect duration"],
+  },
+  {
+    id: "explicit.stat_2112395885",
+    text: "#% increased amount of Life Leeched",
+    aliases: ["increased amount of life leeched", "life leeched amount"],
+  },
+  {
+    id: "explicit.stat_2222186378",
+    text: "#% increased Mana Recovery from Flasks",
+    aliases: ["mana recovery from flasks", "increased mana recovery from flasks"],
+  },
+  {
+    id: "explicit.stat_3067892458",
+    text: "Triggered Spells deal #% increased Spell Damage",
+    aliases: ["triggered spell damage", "triggered spells deal increased spell damage"],
+  },
+  {
+    id: "explicit.stat_21071013",
+    text: "Herald Skills deal #% increased Damage",
+    aliases: ["herald damage", "herald skills deal increased damage"],
+  },
 ];
 
 const TRADE2_STAT_ID_RE =
