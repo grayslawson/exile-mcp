@@ -1,0 +1,82 @@
+{
+  "$schema": "https://raw.githubusercontent.com/anthropics/mcpb/main/schemas/mcpb-manifest-v0.3.schema.json",
+  "manifest_version": "0.3",
+  "name": "exile-mcp",
+  "display_name": "Exile MCP — PoE 2",
+  "version": "0.2.0-alpha.2",
+  "description": "Standalone, MIT-licensed Path of Exile 2 (1.0) Genius kit: crafting MDP solver, ilvl sweetspot analyzer, mid-craft Ctrl+C advisor, PoB2 build auditor & upgrade roadmap, verified regex compiler, Trade2 URL builder, and live meta/price MCP server + CLI.",
+  "author": {
+    "name": "Grayswandir",
+    "url": "https://github.com/grayslawson/exile-mcp#readme"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/grayslawson/exile-mcp"
+  },
+  "homepage": "https://github.com/grayslawson/exile-mcp#readme",
+  "documentation": "https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md",
+  "support": "https://github.com/grayslawson/exile-mcp/issues",
+  "icon": "assets/logo-400.png",
+  "privacy_policies": [
+    "https://github.com/grayslawson/exile-mcp/blob/main/PRIVACY.md"
+  ],
+  "license": "MIT",
+  "keywords": [
+    "path-of-exile-2",
+    "poe2",
+    "mcp",
+    "model-context-protocol",
+    "pob2",
+    "crafting",
+    "regex",
+    "trade2",
+    "ai-agent",
+    "claude-code",
+    "openclaw",
+    "hermes"
+  ],
+  "tools_generated": true,
+  "prompts_generated": true,
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ],
+    "runtimes": {
+      "node": ">=24.0.0"
+    }
+  },
+  "user_config": {
+    "poe2_league": {
+      "type": "string",
+      "title": "PoE 2 League",
+      "description": "Optional Path of Exile 2 league override for Trade2, poe2scout, and poe.ninja lookups.",
+      "required": false,
+      "default": "Conquerors of Wraeclast"
+    },
+    "poesessid": {
+      "type": "string",
+      "title": "Trade2 POESESSID Cookie",
+      "description": "Optional pathofexile.com session cookie for signed-in Trade2 weighted searches. Sent only to pathofexile.com; never logged or included in telemetry.",
+      "required": false,
+      "sensitive": true,
+      "default": ""
+    }
+  },
+  "server": {
+    "type": "node",
+    "entry_point": "dist/mcp/cli.js",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/dist/mcp/cli.js"
+      ],
+      "env": {
+        "EXILE_MCP_PROFILE": "core",
+        "POE2_LEAGUE": "${user_config.poe2_league}",
+        "EXILE_MCP_POESESSID": "${user_config.poesessid}"
+      }
+    }
+  }
+}

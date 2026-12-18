@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-mcpb/
+*.mcpb
 data/gamedata.sqlite
 data/gamedata.sqlite-*
 package-lock.json
