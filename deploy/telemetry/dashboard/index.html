@@ -236,6 +236,12 @@
       gap: 14px;
       margin-bottom: 20px;
     }
+    .traffic-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
     .kpi-card {
       background: var(--bg-panel);
       border: 1px solid var(--border);
@@ -750,11 +756,96 @@
 
     @media (max-width: 1120px) {
       .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .traffic-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .grid-2, .grid-equal { grid-template-columns: 1fr; }
     }
     @media (max-width: 680px) {
-      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .kpi-grid, .traffic-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .topbar-inner, .wrap { padding-left: 14px; padding-right: 14px; }
+    }
+    .traffic-callout {
+      background: linear-gradient(180deg, rgba(212, 164, 89, 0.08), rgba(18, 22, 30, 0.96));
+      border: 1px solid rgba(212, 164, 89, 0.45);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .traffic-callout.error {
+      background: linear-gradient(180deg, rgba(224, 90, 90, 0.08), rgba(18, 22, 30, 0.96));
+      border-color: rgba(224, 90, 90, 0.45);
+    }
+    .traffic-links-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .ext-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border-strong);
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      text-decoration: none;
+      transition: border-color 140ms, color 140ms, background 140ms;
+    }
+    .ext-chip:hover {
+      border-color: var(--brass);
+      color: var(--brass);
+      background: var(--bg-panel-hover);
+    }
+    .source-dots {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .source-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-secondary);
+    }
+    .source-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--ink-muted);
+    }
+    .source-pill.st-ok .source-dot { background: var(--verdigris); }
+    .source-pill.st-stale .source-dot { background: var(--amber); }
+    .source-pill.st-unconfigured .source-dot { background: var(--ink-muted); }
+    .source-pill.st-error .source-dot { background: var(--crimson); }
+    .legend-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+      flex-wrap: wrap;
+    }
+    .legend-swatch {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      margin-right: 4px;
+      vertical-align: -1px;
     }
     @media (prefers-reduced-motion: reduce) {
       .live-dot, .flash-new, .toast { animation: none !important; }
@@ -840,6 +931,7 @@
         <button class="tab-btn" role="tab" data-tab="feedback">Feedback <span class="badge-count brass" id="tab-badge-feedback">0</span></button>
         <button class="tab-btn" role="tab" data-tab="pricing">Pricing &amp; Drift <span class="badge-count" id="tab-badge-pricing">0</span></button>
         <button class="tab-btn" role="tab" data-tab="errors">Errors &amp; Slow <span class="badge-count hot" id="tab-badge-errors">0</span></button>
+        <button class="tab-btn" role="tab" data-tab="traffic">Traffic &amp; Usage <span class="badge-count brass" id="tab-badge-traffic">—</span></button>
       </nav>
       <div class="sync-meta" id="sync-meta">Syncing…</div>
     </div>
@@ -1045,6 +1137,118 @@
         </div>
       </div>
     </section>
+
+    <!-- VIEW 6: TRAFFIC & USAGE -->
+    <section class="view-section" id="view-traffic">
+      <div class="panel" style="margin-bottom: 16px;">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">Public Traffic, Distribution &amp; Human Usage</h2>
+            <span class="panel-sub" id="traffic-header-sub">Loading public metrics (npm, GitHub, Glama) + opt-in telemetry…</span>
+          </div>
+          <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+            <span class="panel-sub" id="traffic-cache-pill"></span>
+            <button class="btn btn-brass" id="traffic-refresh-btn" type="button">Refresh traffic</button>
+          </div>
+        </div>
+      </div>
+
+      <section class="traffic-kpi-grid" aria-label="Traffic and usage metrics" id="traffic-kpi-grid">
+        <div class="kpi-card accent-brass">
+          <div class="kpi-label">Est. Human Users</div>
+          <div class="kpi-value" id="tkpi-est" style="font-size: 20px;">—</div>
+          <div class="kpi-meta" id="tkpi-est-sub">Opt-in floor + 5–20% range</div>
+        </div>
+        <div class="kpi-card accent-verdigris">
+          <div class="kpi-label">Opt-In Installs</div>
+          <div class="kpi-value" id="tkpi-optin">—</div>
+          <div class="kpi-meta" id="tkpi-optin-sub">Total / 7d / 24h</div>
+        </div>
+        <div class="kpi-card accent-cobalt">
+          <div class="kpi-label">GitHub Reach</div>
+          <div class="kpi-value" id="tkpi-gh">—</div>
+          <div class="kpi-meta" id="tkpi-gh-sub">Stars, forks &amp; watchers</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">npm Downloads</div>
+          <div class="kpi-value" id="tkpi-npm">—</div>
+          <div class="kpi-meta" id="tkpi-npm-sub">24h / 7d / 30d + bot-adj</div>
+        </div>
+        <div class="kpi-card accent-verdigris">
+          <div class="kpi-label">Glama Rating</div>
+          <div class="kpi-value" id="tkpi-glama">—</div>
+          <div class="kpi-meta" id="tkpi-glama-sub">Quality &amp; maintenance</div>
+        </div>
+        <div class="kpi-card accent-brass">
+          <div class="kpi-label">Release Assets</div>
+          <div class="kpi-value" id="tkpi-assets">—</div>
+          <div class="kpi-meta" id="tkpi-assets-sub">GitHub Release downloads</div>
+        </div>
+      </section>
+
+      <div class="panel" style="margin-bottom: 16px;">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">Daily npm Downloads (30 Days)</h2>
+            <span class="panel-sub" id="npm-chart-sub">Raw downloads vs release-day mirror/bot spikes</span>
+          </div>
+          <div class="legend-row">
+            <span><span class="legend-swatch" style="background: #68A0E8;"></span>Normal day</span>
+            <span><span class="legend-swatch" style="background: #D4A459;"></span>Release day</span>
+            <span><span class="legend-swatch" style="background: rgba(229, 160, 75, 0.5);"></span>+1d spillover</span>
+            <span><span class="legend-swatch" style="background: #4CC3A1; height: 2px; vertical-align: middle;"></span>Quiet median</span>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="chart-wrap" id="npm-chart-wrap" style="height: 240px;">
+            <svg class="chart-svg" id="npm-chart" aria-label="Daily npm downloads chart"></svg>
+            <div class="chart-tooltip" id="npm-chart-tooltip"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="github-traffic-section" style="margin-bottom: 16px;"></div>
+
+      <div class="grid-equal">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Release Asset Breakdown</h2>
+            <span class="panel-sub" id="release-assets-sub">GitHub Releases (.mcpb, archives)</span>
+          </div>
+          <div class="panel-body flush table-wrap" id="release-assets-wrap"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">External Analytics &amp; Directories</h2>
+            <span class="panel-sub">Public listings &amp; traffic sources</span>
+          </div>
+          <div class="panel-body">
+            <div class="traffic-links-row" id="traffic-ext-links">
+              <a class="ext-chip" href="https://github.com/grayslawson/exile-mcp/graphs/traffic" target="_blank" rel="noopener noreferrer">GitHub Traffic &rarr;</a>
+              <a class="ext-chip" href="https://www.npmjs.com/package/exile-mcp" target="_blank" rel="noopener noreferrer">npm Package &rarr;</a>
+              <a class="ext-chip" href="https://glama.ai/mcp/servers/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">Glama Listing &rarr;</a>
+              <a class="ext-chip" href="https://registry.modelcontextprotocol.io/?q=io.github.grayslawson%2Fexile-mcp" target="_blank" rel="noopener noreferrer">Official MCP Registry &rarr;</a>
+              <a class="ext-chip" href="https://grok.com/build" target="_blank" rel="noopener noreferrer">Grok Build Directory &rarr;</a>
+              <a class="ext-chip" href="https://mcpservers.org/servers/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">mcpservers.org &rarr;</a>
+              <a class="ext-chip" href="https://clawhub.ai/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">ClawHub &rarr;</a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">Methodology &amp; Source Freshness</h2>
+          <div class="source-dots" id="traffic-source-dots"></div>
+        </div>
+        <div class="panel-body">
+          <p class="mono text-muted" id="traffic-methodology" style="margin: 0; font-size: 12px; line-height: 1.6;">
+            Waiting for traffic snapshot…
+          </p>
+        </div>
+      </div>
+    </section>
   </main>
 
   <!-- Slide-over Event Inspector Drawer -->
@@ -1076,12 +1280,16 @@
         feedbackKind: "all",
         paused: false,
         snapshot: null,
+        traffic: null,
+        trafficLoading: false,
+        trafficIncludeSelf: null,
         feedEvents: [],
         newKeys: new Set(),
         inspected: null,
         sse: null,
         refreshDebounce: null,
       };
+      const VALID_TABS = new Set(["overview", "live", "feedback", "pricing", "errors", "traffic"]);
 
       const $ = (id) => document.getElementById(id);
 
@@ -1560,6 +1768,436 @@
           : `<div class="empty-state"><h3>No slow calls (&ge;500ms)</h3><p>Every recorded tool completed under 500ms in this window.</p></div>`;
       }
 
+      function fmtNum(val) {
+        return typeof val === "number" && Number.isFinite(val) ? val.toLocaleString() : "—";
+      }
+
+      function renderNpmChart(data) {
+        const svg = $("npm-chart");
+        const tooltip = $("npm-chart-tooltip");
+        const wrap = $("npm-chart-wrap");
+        const npm = data?.npm || {};
+        const series = npm.daily || [];
+        const median = Number(npm.quietDayMedian) || 0;
+
+        $("npm-chart-sub").textContent = series.length
+          ? `${series.length} days · raw ${fmtNum(npm.raw30d)} · bot-adjusted ${fmtNum(npm.botAdjusted30d)} · spikes ${fmtNum(npm.releaseDaySpikes30d)}`
+          : "No daily npm download data available";
+
+        if (!series.length) {
+          svg.innerHTML = `<text x="50%" y="50%" text-anchor="middle" fill="#7C8496" font-family="JetBrains Mono" font-size="12">No npm download history available</text>`;
+          return;
+        }
+
+        const W = 960;
+        const H = 240;
+        const pad = { top: 22, right: 20, bottom: 32, left: 48 };
+        const innerW = W - pad.left - pad.right;
+        const innerH = H - pad.top - pad.bottom;
+        const maxVal = Math.max(1, median, ...series.map((d) => Number(d.downloads) || 0));
+        const stepX = innerW / series.length;
+        const barW = Math.min(24, Math.max(6, stepX * 0.62));
+
+        const gridLines = [0, 0.25, 0.5, 0.75, 1].map((frac) => {
+          const y = pad.top + innerH - frac * innerH;
+          const val = Math.round(maxVal * frac);
+          return `
+            <line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="#232A37" stroke-dasharray="3 4" />
+            <text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" fill="#7C8496" font-family="JetBrains Mono" font-size="10">${val}</text>
+          `;
+        }).join("");
+
+        const medianY = median > 0 ? (pad.top + innerH - (median / maxVal) * innerH) : null;
+        const medianLine = medianY !== null
+          ? `
+            <line x1="${pad.left}" y1="${medianY}" x2="${W - pad.right}" y2="${medianY}" stroke="#4CC3A1" stroke-width="1.5" stroke-dasharray="5 4" />
+            <rect x="${W - pad.right - 144}" y="${Math.max(4, medianY - 17)}" width="142" height="16" rx="4" fill="#0D1016" stroke="rgba(76, 195, 161, 0.45)" />
+            <text x="${W - pad.right - 73}" y="${Math.max(15, medianY - 5)}" text-anchor="middle" fill="#4CC3A1" font-family="JetBrains Mono" font-size="10">quiet median: ${esc(median)}/d</text>
+          `
+          : "";
+
+        const bars = series.map((d, idx) => {
+          const dl = Math.max(0, Number(d.downloads) || 0);
+          const cx = pad.left + idx * stepX + stepX / 2;
+          const x = cx - barW / 2;
+          const h = dl > 0 ? Math.max(2, (dl / maxVal) * innerH) : 1;
+          const y = pad.top + innerH - h;
+          let fill = "url(#npmNormalGrad)";
+          if (d.isReleaseDay) fill = "url(#npmReleaseGrad)";
+          else if (d.isAdjacentReleaseDay) fill = "rgba(229, 160, 75, 0.55)";
+          const showLabel = series.length <= 14 || idx % Math.ceil(series.length / 10) === 0 || idx === series.length - 1;
+          return `
+            <g class="npm-bar-g" data-idx="${idx}" style="cursor:pointer;">
+              <rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="3" fill="${fill}" opacity="0.94" />
+              ${d.isReleaseDay ? `<circle cx="${cx}" cy="${Math.max(8, y - 6)}" r="3" fill="#D4A459" />` : ""}
+              ${showLabel ? `<text x="${cx}" y="${H - 10}" text-anchor="middle" fill="#8E95A4" font-family="JetBrains Mono" font-size="10">${esc(String(d.day || "").slice(5))}</text>` : ""}
+              <rect x="${pad.left + idx * stepX}" y="${pad.top}" width="${stepX}" height="${innerH}" fill="transparent" />
+            </g>
+          `;
+        }).join("");
+
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        svg.innerHTML = `
+          <defs>
+            <linearGradient id="npmNormalGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#7AB0F2" />
+              <stop offset="100%" stop-color="#3C6AA6" />
+            </linearGradient>
+            <linearGradient id="npmReleaseGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#F0C87E" />
+              <stop offset="100%" stop-color="#B07E30" />
+            </linearGradient>
+          </defs>
+          ${gridLines}
+          ${bars}
+          ${medianLine}
+        `;
+
+        svg.querySelectorAll(".npm-bar-g").forEach((g) => {
+          g.addEventListener("mousemove", (ev) => {
+            const idx = Number(g.getAttribute("data-idx"));
+            const d = series[idx];
+            if (!d) return;
+            const rect = wrap.getBoundingClientRect();
+            const tagsHtml = Array.isArray(d.releaseTags) && d.releaseTags.length
+              ? `<div style="color:var(--brass); margin-top:2px;">Releases: ${d.releaseTags.map((t) => esc(t)).join(", ")}</div>`
+              : (d.isAdjacentReleaseDay ? `<div style="color:var(--amber); margin-top:2px;">+1d release mirror spillover</div>` : "");
+            tooltip.innerHTML = `
+              <div style="color:var(--ink); font-weight:600;">${esc(d.day)}</div>
+              <div>${fmtNum(d.downloads)} raw · ${fmtNum(d.botAdjustedDownloads)} bot-adj</div>
+              ${tagsHtml}
+            `;
+            tooltip.style.opacity = "1";
+            tooltip.style.left = `${Math.min(rect.width - 210, Math.max(8, ev.clientX - rect.left + 12))}px`;
+            tooltip.style.top = `${Math.max(8, ev.clientY - rect.top - 58)}px`;
+          });
+          g.addEventListener("mouseleave", () => {
+            tooltip.style.opacity = "0";
+          });
+        });
+      }
+
+      function renderGithubViewsChart(daily) {
+        const svg = $("gh-views-chart");
+        const tooltip = $("gh-views-tooltip");
+        const wrap = $("gh-views-wrap");
+        if (!svg || !wrap) return;
+
+        if (!Array.isArray(daily) || !daily.length) {
+          svg.innerHTML = `<text x="50%" y="50%" text-anchor="middle" fill="#7C8496" font-family="JetBrains Mono" font-size="12">No 14-day GitHub view data</text>`;
+          return;
+        }
+
+        const W = 760;
+        const H = 210;
+        const pad = { top: 18, right: 16, bottom: 30, left: 42 };
+        const innerW = W - pad.left - pad.right;
+        const innerH = H - pad.top - pad.bottom;
+        const maxVal = Math.max(1, ...daily.map((d) => Number(d.count) || 0));
+        const stepX = innerW / daily.length;
+        const barW = Math.min(26, Math.max(8, stepX * 0.56));
+
+        const gridLines = [0, 0.25, 0.5, 0.75, 1].map((frac) => {
+          const y = pad.top + innerH - frac * innerH;
+          const val = Math.round(maxVal * frac);
+          return `
+            <line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="#232A37" stroke-dasharray="3 4" />
+            <text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" fill="#7C8496" font-family="JetBrains Mono" font-size="10">${val}</text>
+          `;
+        }).join("");
+
+        const bars = daily.map((d, idx) => {
+          const total = Math.max(0, Number(d.count) || 0);
+          const uniq = Math.max(0, Number(d.uniques) || 0);
+          const cx = pad.left + idx * stepX + stepX / 2;
+          const x = cx - barW / 2;
+          const h = total > 0 ? Math.max(2, (total / maxVal) * innerH) : 1;
+          const y = pad.top + innerH - h;
+          const uH = uniq > 0 ? Math.max(2, (uniq / maxVal) * innerH) : 0;
+          const uY = pad.top + innerH - uH;
+          const label = String(d.timestamp || "").slice(5, 10);
+          const showLabel = daily.length <= 10 || idx % Math.ceil(daily.length / 7) === 0 || idx === daily.length - 1;
+          return `
+            <g class="gh-bar-g" data-idx="${idx}" style="cursor:pointer;">
+              <rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="3" fill="rgba(104, 160, 232, 0.45)" />
+              ${uH > 0 ? `<rect x="${x + 2}" y="${uY}" width="${Math.max(4, barW - 4)}" height="${uH}" rx="2" fill="#4CC3A1" />` : ""}
+              ${showLabel ? `<text x="${cx}" y="${H - 10}" text-anchor="middle" fill="#8E95A4" font-family="JetBrains Mono" font-size="10">${esc(label)}</text>` : ""}
+              <rect x="${pad.left + idx * stepX}" y="${pad.top}" width="${stepX}" height="${innerH}" fill="transparent" />
+            </g>
+          `;
+        }).join("");
+
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        svg.innerHTML = `${gridLines}${bars}`;
+
+        svg.querySelectorAll(".gh-bar-g").forEach((g) => {
+          g.addEventListener("mousemove", (ev) => {
+            const idx = Number(g.getAttribute("data-idx"));
+            const d = daily[idx];
+            if (!d) return;
+            const rect = wrap.getBoundingClientRect();
+            tooltip.innerHTML = `
+              <div style="color:var(--verdigris); font-weight:600;">${esc(String(d.timestamp || "").slice(0, 10))}</div>
+              <div>${fmtNum(d.count)} views · ${fmtNum(d.uniques)} unique visitors</div>
+            `;
+            tooltip.style.opacity = "1";
+            tooltip.style.left = `${Math.min(rect.width - 190, Math.max(8, ev.clientX - rect.left + 12))}px`;
+            tooltip.style.top = `${Math.max(8, ev.clientY - rect.top - 48)}px`;
+          });
+          g.addEventListener("mouseleave", () => {
+            tooltip.style.opacity = "0";
+          });
+        });
+      }
+
+      function renderGithubTraffic(data) {
+        const container = $("github-traffic-section");
+        const gt = data?.githubTraffic || { configured: false };
+        const repoSlug = data?.github?.repo || "grayslawson/exile-mcp";
+        const ghTrafficUrl = `https://github.com/${encodeURI(repoSlug)}/graphs/traffic`;
+
+        if (!gt.configured) {
+          container.innerHTML = `
+            <div class="traffic-callout">
+              <div>
+                <div class="panel-title" style="color: var(--brass); margin-bottom: 4px;">Optional 14-Day GitHub Traffic Not Configured</div>
+                <p class="mono text-muted" style="margin: 0; font-size: 12px; line-height: 1.55;">
+                  Set <span class="text-ink">EXILE_MCP_GITHUB_TOKEN</span> (fine-grained PAT with <strong class="text-ink">Administration: Read</strong> and <strong class="text-ink">Contents: Read</strong> on <span class="text-ink">${esc(repoSlug)}</span>) to unlock 14-day unique visitors, clones, top referrers, and popular paths.
+                </p>
+              </div>
+              <a class="btn btn-brass" href="${esc(ghTrafficUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration: none;">Open GitHub Traffic &rarr;</a>
+            </div>
+          `;
+          return;
+        }
+
+        if (gt.error) {
+          container.innerHTML = `
+            <div class="traffic-callout error">
+              <div>
+                <div class="panel-title" style="color: var(--crimson); margin-bottom: 4px;">GitHub Traffic API Notice</div>
+                <p class="mono text-muted" style="margin: 0; font-size: 12px;">${esc(gt.error)}</p>
+              </div>
+              <a class="btn" href="${esc(ghTrafficUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration: none;">Open GitHub Traffic &rarr;</a>
+            </div>
+          `;
+          return;
+        }
+
+        const views = gt.views || { count: 0, uniques: 0, daily: [] };
+        const clones = gt.clones || { count: 0, uniques: 0, daily: [] };
+        const refs = gt.referrers || [];
+        const paths = gt.paths || [];
+        const maxRefViews = Math.max(1, ...refs.map((r) => Number(r.count) || 0));
+
+        container.innerHTML = `
+          <div class="panel" style="margin-bottom: 16px;">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">GitHub Views &amp; Unique Visitors (14 Days)</h2>
+                <span class="panel-sub">${fmtNum(views.count)} views (${fmtNum(views.uniques)} unique) · ${fmtNum(clones.count)} clones (${fmtNum(clones.uniques)} unique)</span>
+              </div>
+              <div class="legend-row">
+                <span><span class="legend-swatch" style="background: rgba(104, 160, 232, 0.5);"></span>Total views</span>
+                <span><span class="legend-swatch" style="background: #4CC3A1;"></span>Unique visitors</span>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div class="chart-wrap" id="gh-views-wrap" style="height: 210px;">
+                <svg class="chart-svg" id="gh-views-chart" aria-label="GitHub 14-day views chart"></svg>
+                <div class="chart-tooltip" id="gh-views-tooltip"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-equal">
+            <div class="panel">
+              <div class="panel-head">
+                <h2 class="panel-title">Top Referrers (14d)</h2>
+                <span class="panel-sub">${refs.length} source${refs.length === 1 ? "" : "s"}</span>
+              </div>
+              <div class="panel-body flush table-wrap">
+                ${refs.length
+                  ? `<table>
+                      <thead><tr><th>Referrer</th><th class="num">Uniques</th><th class="num">Views</th><th style="width:110px;">Share</th></tr></thead>
+                      <tbody>
+                        ${refs.map((r) => `
+                          <tr>
+                            <td class="mono text-ink">${esc(r.referrer)}</td>
+                            <td class="num text-ok">${fmtNum(r.uniques)}</td>
+                            <td class="num">${fmtNum(r.count)}</td>
+                            <td><div class="bar-track"><div class="bar-fill verdigris" style="width:${Math.max(5, Math.round(((Number(r.count) || 0) / maxRefViews) * 100))}%"></div></div></td>
+                          </tr>
+                        `).join("")}
+                      </tbody>
+                    </table>`
+                  : `<div class="empty-state"><h3>No referrer data yet</h3><p>GitHub reports top referring domains over the trailing 14-day window.</p></div>`
+                }
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <h2 class="panel-title">Top Paths (14d)</h2>
+                <span class="panel-sub">${paths.length} path${paths.length === 1 ? "" : "s"}</span>
+              </div>
+              <div class="panel-body flush table-wrap">
+                ${paths.length
+                  ? `<table>
+                      <thead><tr><th>Path</th><th>Title</th><th class="num">Uniques</th><th class="num">Views</th></tr></thead>
+                      <tbody>
+                        ${paths.map((p) => `
+                          <tr>
+                            <td class="mono text-ink">${esc(p.path)}</td>
+                            <td class="text-muted">${esc(p.title || "—")}</td>
+                            <td class="num text-ok">${fmtNum(p.uniques)}</td>
+                            <td class="num">${fmtNum(p.count)}</td>
+                          </tr>
+                        `).join("")}
+                      </tbody>
+                    </table>`
+                  : `<div class="empty-state"><h3>No popular paths recorded yet</h3><p>Repository page views appear here when traffic is available.</p></div>`
+                }
+              </div>
+            </div>
+          </div>
+        `;
+        renderGithubViewsChart(views.daily || []);
+      }
+
+      function renderTraffic(data) {
+        if (!data) return;
+        const u = data.usage || {};
+        const npm = data.npm || {};
+        const gh = data.github || {};
+        const gt = data.githubTraffic || {};
+        const gl = data.glama || {};
+        const range = u.estimatedTotalRange || { low: 0, high: 0 };
+
+        $("tab-badge-traffic").textContent = range.low > 0 || range.high > 0
+          ? `${range.low}–${range.high}`
+          : String(u.observedOptInInstalls ?? 0);
+
+        $("traffic-header-sub").textContent = `${npm.packageName || "exile-mcp"} · ${gh.repo || "grayslawson/exile-mcp"} · ${data.includeSelf ? "including own traffic" : "excluding own traffic"}`;
+        $("traffic-cache-pill").textContent = data.stale
+          ? `STALE CACHE (${data.cacheAgeSec ?? 0}s old)`
+          : (data.cached ? `Cached (${data.cacheAgeSec ?? 0}s ago)` : "Fresh upstream fetch");
+
+        // Top KPI cards
+        $("tkpi-est").textContent = range.high > range.low
+          ? `${fmtNum(u.observedOptInInstalls)} obs · est. ${fmtNum(range.low)}–${fmtNum(range.high)}`
+          : `${fmtNum(u.observedOptInInstalls)} observed`;
+        $("tkpi-est-sub").textContent = `Assumes 5–20% opt-in telemetry + ${fmtNum(u.quietDayMedian)}/d quiet baseline`;
+
+        $("tkpi-optin").textContent = fmtNum(u.observedOptInInstalls);
+        $("tkpi-optin-sub").textContent = `${fmtNum(u.observedOptIn7d)} 7d · ${fmtNum(u.observedOptIn24h)} 24h${data.excludedEvents ? ` (${data.excludedEvents} mine hidden)` : ""}`;
+
+        $("tkpi-gh").textContent = gh.stars !== null && gh.stars !== undefined ? `★ ${fmtNum(gh.stars)}` : "—";
+        $("tkpi-gh-sub").textContent = gt.configured && gt.views
+          ? `${fmtNum(gh.forks)} forks · ${fmtNum(gt.views.uniques)} 14d uniq · ${fmtNum(gt.clones?.uniques)} clones`
+          : `${fmtNum(gh.forks)} forks · ${fmtNum(gh.watchers)} watchers`;
+
+        $("tkpi-npm").textContent = fmtNum(npm.lastMonth ?? npm.raw30d);
+        $("tkpi-npm-sub").textContent = `${fmtNum(npm.lastDay)} 24h · ${fmtNum(npm.lastWeek)} 7d · ${fmtNum(npm.botAdjusted30d)} bot-adj`;
+
+        const glamaGrade = gl.overallGrade || "—";
+        $("tkpi-glama").innerHTML = gl.url
+          ? `<a href="${esc(gl.url)}" target="_blank" rel="noopener noreferrer" style="color:inherit; text-decoration:none; border-bottom:1px dashed var(--brass);">${esc(glamaGrade)}</a>`
+          : esc(glamaGrade);
+        $("tkpi-glama-sub").textContent = gl.toolDefinitionsGrade || gl.maintenanceGrade
+          ? `Tools ${gl.toolDefinitionsGrade || "?"} · Maint ${gl.maintenanceGrade || "?"}${gl.claimed ? " · Claimed" : ""}`
+          : "Glama directory rating";
+
+        $("tkpi-assets").textContent = fmtNum(gh.totalReleaseAssetDownloads);
+        const topAsset = (gh.topAssets || [])[0];
+        $("tkpi-assets-sub").textContent = topAsset
+          ? `Top: ${topAsset.name} (${fmtNum(topAsset.downloadCount)})`
+          : `${fmtNum(gh.releaseCount)} releases`;
+
+        // Charts & GitHub traffic
+        renderNpmChart(data);
+        renderGithubTraffic(data);
+
+        // Release assets table
+        const assets = gh.topAssets || [];
+        $("release-assets-sub").textContent = `${fmtNum(gh.releaseCount)} releases · ${fmtNum(gh.totalReleaseAssetDownloads)} total asset downloads`;
+        $("release-assets-wrap").innerHTML = assets.length
+          ? `<table>
+              <thead><tr><th>Asset</th><th>Tag</th><th class="num">Downloads</th></tr></thead>
+              <tbody>
+                ${assets.map((a) => `
+                  <tr>
+                    <td class="mono text-ink">${esc(a.name)}</td>
+                    <td class="mono text-brass">${esc(a.tag)}</td>
+                    <td class="num text-ok">${fmtNum(a.downloadCount)}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>`
+          : `<div class="empty-state"><h3>No release assets found</h3><p>Release asset downloads (e.g., .mcpb bundles) will appear once published.</p></div>`;
+
+        // External links synced to configured repo/package/slug
+        const repoPath = encodeURI(gh.repo || "grayslawson/exile-mcp");
+        const pkgName = encodeURIComponent(npm.packageName || "exile-mcp");
+        const glamaSlug = encodeURI(gl.slug || "grayslawson/exile-mcp");
+        $("traffic-ext-links").innerHTML = [
+          { label: "GitHub Traffic", url: `https://github.com/${repoPath}/graphs/traffic` },
+          { label: "npm Package", url: `https://www.npmjs.com/package/${pkgName}` },
+          { label: "Glama Listing", url: `https://glama.ai/mcp/servers/${glamaSlug}` },
+          { label: "Official MCP Registry", url: "https://registry.modelcontextprotocol.io/?q=io.github.grayslawson%2Fexile-mcp" },
+          { label: "Grok Build Directory", url: "https://grok.com/build" },
+          { label: "mcpservers.org", url: `https://mcpservers.org/servers/${glamaSlug}` },
+          { label: "ClawHub", url: `https://clawhub.ai/${repoPath}` },
+        ].map((item) => `<a class="ext-chip" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.label)} &rarr;</a>`).join("");
+
+        // Source freshness + methodology
+        const sources = data.sources || {};
+        const sourceLabels = [
+          ["npm", "npm"],
+          ["githubRepo", "GitHub Repo"],
+          ["githubReleases", "Releases"],
+          ["glama", "Glama"],
+          ["githubTraffic", "GH Traffic"],
+        ];
+        $("traffic-source-dots").innerHTML = sourceLabels.map(([key, label]) => {
+          const info = sources[key] || { status: "unconfigured", error: null };
+          const st = info.status || "unconfigured";
+          const title = info.error ? `${label}: ${info.error}` : `${label}: ${st}${info.fetchedAt ? ` (${fmtRelTime(info.fetchedAt)})` : ""}`;
+          return `<span class="source-pill st-${esc(st)}" title="${esc(title)}"><span class="source-dot"></span>${esc(label)}: ${esc(st)}</span>`;
+        }).join("");
+
+        $("traffic-methodology").textContent = `${u.methodology || ""} Snapshot generated ${fmtTimeShort(data.generatedAt)}.`;
+      }
+
+      async function fetchTraffic(forceRefresh = false) {
+        if (state.trafficLoading && !forceRefresh) return;
+        const btn = $("traffic-refresh-btn");
+        state.trafficLoading = true;
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = forceRefresh ? "Refreshing…" : "Loading…";
+        }
+        try {
+          const qs = [];
+          if (state.includeSelf) qs.push("includeMine=1");
+          const basePath = forceRefresh ? "/api/traffic/refresh" : "/api/traffic";
+          const url = `${basePath}${qs.length ? `?${qs.join("&")}` : ""}`;
+          const res = await fetch(url, { method: forceRefresh ? "POST" : "GET" });
+          const data = await res.json();
+          state.traffic = data;
+          state.trafficIncludeSelf = state.includeSelf;
+          renderTraffic(data);
+        } catch (err) {
+          $("traffic-header-sub").textContent = `Could not load traffic metrics: ${err.message || err}`;
+        } finally {
+          state.trafficLoading = false;
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = "Refresh traffic";
+          }
+        }
+      }
+
       function renderSelfToggle(snap) {
         const btn = $("self-toggle");
         const hidden = snap.excludedEvents || 0;
@@ -1710,22 +2348,52 @@
         });
       });
 
-      function switchTab(tab) {
-        state.tab = tab;
-        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-tab") === tab));
-        document.querySelectorAll(".view-section").forEach((s) => s.classList.toggle("active", s.id === `view-${tab}`));
+      function switchTab(tab, { updateUrl = true } = {}) {
+        const nextTab = VALID_TABS.has(tab) ? tab : "overview";
+        state.tab = nextTab;
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-tab") === nextTab));
+        document.querySelectorAll(".view-section").forEach((s) => s.classList.toggle("active", s.id === `view-${nextTab}`));
+        if (updateUrl) {
+          const targetHash = `#${nextTab}`;
+          if (window.location.hash !== targetHash) {
+            try {
+              history.replaceState(null, "", targetHash);
+            } catch {
+              window.location.hash = targetHash;
+            }
+          }
+        }
+        if (nextTab === "traffic" && (!state.traffic || state.trafficIncludeSelf !== state.includeSelf)) {
+          void fetchTraffic(false);
+        }
       }
 
       document.querySelectorAll(".tab-btn").forEach((btn) => {
         btn.addEventListener("click", () => switchTab(btn.getAttribute("data-tab")));
       });
 
+      window.addEventListener("hashchange", () => {
+        const h = window.location.hash.replace(/^#/, "").trim().toLowerCase();
+        if (VALID_TABS.has(h) && h !== state.tab) {
+          switchTab(h, { updateUrl: false });
+        }
+      });
+
       $("jump-live-btn").addEventListener("click", () => switchTab("live"));
       $("self-toggle").addEventListener("click", () => {
         state.includeSelf = !state.includeSelf;
         fetchSnapshot(false);
+        if (state.tab === "traffic" || state.traffic) {
+          void fetchTraffic(false);
+        }
       });
-      $("refresh-btn").addEventListener("click", () => fetchSnapshot(true));
+      $("refresh-btn").addEventListener("click", () => {
+        fetchSnapshot(true);
+        if (state.tab === "traffic") {
+          void fetchTraffic(true);
+        }
+      });
+      $("traffic-refresh-btn").addEventListener("click", () => void fetchTraffic(true));
       $("retry-btn").addEventListener("click", () => fetchSnapshot(true));
 
       document.querySelectorAll("#feed-kind-filter button").forEach((btn) => {
@@ -1796,7 +2464,15 @@
         if (e.key === "Escape") closeInspector();
       });
 
-      // Boot
+      // Boot (support ?tab=traffic and #traffic deep links)
+      const initQueryTab = new URLSearchParams(window.location.search).get("tab")?.trim().toLowerCase() || "";
+      const initHashTab = window.location.hash.replace(/^#/, "").trim().toLowerCase();
+      const initialTab = VALID_TABS.has(initQueryTab)
+        ? initQueryTab
+        : (VALID_TABS.has(initHashTab) ? initHashTab : "overview");
+      if (initialTab !== "overview") {
+        switchTab(initialTab, { updateUrl: false });
+      }
       fetchSnapshot(false);
       connectSse();
       // Keep relative timestamps fresh
