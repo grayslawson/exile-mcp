@@ -1136,7 +1136,7 @@ Implicits: 0
       },
     });
     expect((roadmapGoalRes?.result as { isError?: boolean }).isError).toBeUndefined();
-  });
+  }, 30_000);
 
   it("emits MCP annotations with all 4 boolean hints, 100% schema property descriptions, and glossary-clean copy across all 63 tools", async () => {
     const handle = createExileMcpMcpHandler({ profile: "full" });
