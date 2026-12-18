@@ -156,7 +156,7 @@ describe("endgame finishers EV and summary models", () => {
   });
 
   describe("computeVaalCorruptionSummary", () => {
-    it("models 4 Vaal Orb buckets with isCommunityEstimate: true and removes no-change under Omen of Corruption", () => {
+    it("models 4 Vaal Orb buckets with isCommunityEstimate: true and ignores deprecated Omen of Corruption with a removal warning", () => {
       const plain = computeVaalCorruptionSummary({
         itemValueEx: 500,
         vaalEx: 2,
@@ -165,41 +165,38 @@ describe("endgame finishers EV and summary models", () => {
       expect(plain.corrupted).toBe(true);
       expect(plain.irreversible).toBe(true);
       expect(plain.isCommunityEstimate).toBe(true);
+      expect(plain.useOmenOfCorruption).toBe(false);
       expect(plain.noChangeEliminated).toBe(false);
       expect(plain.outcomes).toHaveLength(4);
       expect(plain.outcomes.every((o) => o.isCommunityEstimate)).toBe(true);
       expect(plain.outcomes.reduce((s, o) => s + o.probability, 0)).toBeCloseTo(1, 10);
       expect(plain.outcomes.find((o) => o.id === "no_change")?.probability).toBeCloseTo(0.25, 10);
 
-      const withOmen = computeVaalCorruptionSummary({
+      const withDeprecatedOmen = computeVaalCorruptionSummary({
         itemValueEx: 500,
         vaalEx: 2,
         omenOfCorruptionEx: 40,
         useOmen: true,
         itemClass: "Body Armours",
       });
-      expect(withOmen.actionCostEx).toBe(42);
-      expect(withOmen.noChangeEliminated).toBe(true);
-      expect(withOmen.outcomes).toHaveLength(3);
-      expect(withOmen.outcomes.some((o) => o.id === "no_change")).toBe(false);
-      for (const o of withOmen.outcomes) {
-        expect(o.probability).toBeCloseTo(1 / 3, 10);
-      }
-      expect(checkPoe2Copy(withOmen.warnings.join(" "))).toEqual({ ok: true, issues: [] });
+      expect(withDeprecatedOmen.actionCostEx).toBe(2);
+      expect(withDeprecatedOmen.useOmenOfCorruption).toBe(false);
+      expect(withDeprecatedOmen.noChangeEliminated).toBe(false);
+      expect(withDeprecatedOmen.outcomes).toHaveLength(4);
+      expect(withDeprecatedOmen.warnings.some((w) => /Omen of Corruption was removed/i.test(w))).toBe(true);
+      expect(checkPoe2Copy(withDeprecatedOmen.warnings.join(" "))).toEqual({ ok: true, issues: [] });
     });
 
     it("excludes extra_socket on non-socketable Rings/Amulets and handles Vaal Cultivation Orb", () => {
       const ring = computeVaalCorruptionSummary({
         itemValueEx: 300,
         vaalEx: 2,
-        useOmen: true,
-        omenOfCorruptionEx: 40,
         itemClass: "Rings",
       });
       expect(ring.socketable).toBe(false);
       expect(ring.outcomes.some((o) => o.id === "extra_socket")).toBe(false);
-      expect(ring.outcomes).toHaveLength(2);
-      expect(ring.outcomes[0]!.probability).toBeCloseTo(0.5, 10);
+      expect(ring.outcomes).toHaveLength(3);
+      expect(ring.outcomes[0]!.probability).toBeCloseTo(1 / 3, 10);
 
       const cultivation = computeVaalCorruptionSummary({
         itemValueEx: 400,

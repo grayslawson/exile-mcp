@@ -376,17 +376,20 @@ describe("Wave 1C PoE 2 1.0 validation rules", () => {
     ...over,
   });
 
-  it("validates Vaal Orb, Omen of Corruption, and Vaal Cultivation Orb with irreversible warnings", () => {
+  it("validates Vaal Orb and Vaal Cultivation Orb with irreversible warnings, and blocks removed Omen of Corruption", () => {
     const vaal = validateCraftStep(rareBody(), { action: "Vaal Orb" });
     expect(vaal.result.status).toBe("ok");
     expect(vaal.next.corrupted).toBe(true);
     expect(vaal.result.risks.some((r) => /irreversible/i.test(r.text))).toBe(true);
 
+    // Omen of Corruption was removed from active drop pools & Currency Exchange (legacy Standard-only)
     const omenVaal = validateCraftStep(rareBody(), { action: "Omen of Corruption + Vaal Orb" });
-    expect(omenVaal.result.status).toBe("ok");
-    expect(omenVaal.next.corrupted).toBe(true);
-    expect(omenVaal.result.risks.some((r) => /removes the no-change outcome/i.test(r.text))).toBe(true);
+    expect(omenVaal.result.status).toBe("blocked");
+    expect(omenVaal.result.rules_applied.some((r) => r.id === "omen.removed_corruption")).toBe(true);
+    expect(omenVaal.result.reasons.join(" ")).toMatch(/removed.*Currency Exchange|legacy Standard-only/i);
+    expect(omenVaal.next.corrupted).not.toBe(true);
 
+    expect(validateCraftStep(rareBody(), { action: "Omen of Corruption" }).result.status).toBe("blocked");
     expect(validateCraftStep(rareBody({ corrupted: true }), { action: "Vaal Orb" }).result.status).toBe("blocked");
     expect(validateCraftStep(rareBody({ mirrored: true }), { action: "Vaal Orb" }).result.status).toBe("blocked");
     expect(validateCraftStep(rareBody(), { action: "Omen of Corruption + Exalted Orb" }).result.status).toBe("blocked");
@@ -403,6 +406,29 @@ describe("Wave 1C PoE 2 1.0 validation rules", () => {
     expect(cultOk.next.corrupted).toBe(true);
     expect(cultOk.result.risks.some((r) => /irreversible/i.test(r.text))).toBe(true);
     expect(cultOk.result.risks.some((r) => /Lightning Resistance/i.test(r.text))).toBe(true);
+  });
+
+  it("blocks unlisted Omens against data/live-catalog-1.0.json while passing all live crafting omens", () => {
+    const unlistedSolo = validateCraftStep(rareBody(), { action: "Omen of Nonexistent" });
+    expect(unlistedSolo.result.status).toBe("blocked");
+    expect(unlistedSolo.result.rules_applied.some((r) => r.id === "omen.unlisted_or_removed")).toBe(true);
+    expect(unlistedSolo.result.reasons.join(" ")).toMatch(/Conquerors of Wraeclast/i);
+
+    const unlistedWithOrb = validateCraftStep(rareBody(), { action: "Omen of Nonexistent + Exalted Orb" });
+    expect(unlistedWithOrb.result.status).toBe("blocked");
+    expect(unlistedWithOrb.result.rules_applied.some((r) => r.id === "omen.unlisted_or_removed")).toBe(true);
+
+    expect(validateCraftStep(rareBody(), { action: "Omen of Whittling + Chaos Orb" }).result.status).toBe("ok");
+    expect(validateCraftStep(rareBody(), { action: "Omen of Sanctification + Divine Orb" }).result.status).toBe("ok");
+    expect(validateCraftStep(rareBody(), { action: "Omen of the Blessed + Divine Orb" }).result.status).toBe("ok");
+    expect(validateCraftStep(rareBody(), { action: "Omen of Greater Exaltation + Exalted Orb" }).result.status).toBe("ok");
+    const withDes = rareBody({
+      mods: [
+        { text: "+100 to maximum Life", side: "prefix" },
+        { text: "+35% to Fire Resistance", side: "suffix", desecrated: true },
+      ],
+    });
+    expect(validateCraftStep(withDes, { action: "Omen of Light + Orb of Annulment" }).result.status).toBe("ok");
   });
 
   it("validates Orb of Chance / Omen of Chance (Normal only, non-corrupted, destruction risk)", () => {

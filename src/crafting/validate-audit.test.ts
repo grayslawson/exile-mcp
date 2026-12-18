@@ -767,6 +767,8 @@ Adds 2 to 55 Lightning Damage
         "Omen of Chaotic Quantity",
         "Omen of Chaotic Monsters",
         "Omen of Chaotic Effectiveness",
+        "Omen of Corruption + Vaal Orb",
+        "Omen of Corruption",
         "Omen of Recombination",
         "Expedition Recombinator",
       ];

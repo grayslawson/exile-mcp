@@ -1,0 +1,122 @@
+name: Sync Live PoE2 Catalog
+
+on:
+  schedule:
+    # Weekly on Mondays at 15:00 UTC
+    - cron: "0 15 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  sync-live-catalog:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Cache npm downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-node24-${{ hashFiles('package.json') }}
+          restore-keys: |
+            npm-${{ runner.os }}-node24-
+
+      - name: Install dependencies and build
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run build
+
+      - name: Refresh live catalog snapshot from poe2scout
+        id: sync
+        continue-on-error: true
+        run: node scripts/audit-live-catalog.mjs --live --write
+
+      - name: Check meaningful changes in data/live-catalog-1.0.json
+        id: diff
+        run: |
+          node - <<'EOF'
+          import { execSync } from "node:child_process";
+          import { appendFileSync, readFileSync } from "node:fs";
+
+          const path = "data/live-catalog-1.0.json";
+          const rawDiff = execSync(`git diff -- ${path}`, { encoding: "utf8" }).trim();
+          let meaningful = false;
+          if (rawDiff) {
+            try {
+              const head = JSON.parse(execSync(`git show HEAD:${path}`, { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 }));
+              const work = JSON.parse(readFileSync(path, "utf8"));
+              delete head.fetchedAt;
+              delete work.fetchedAt;
+              meaningful = JSON.stringify(head) !== JSON.stringify(work);
+            } catch {
+              meaningful = true;
+            }
+          }
+
+          if (!meaningful) {
+            console.log("No meaningful changes to data/live-catalog-1.0.json (only fetchedAt or identical catalog). Reverting.");
+            execSync(`git checkout -- ${path}`, { stdio: "inherit" });
+          }
+          if (process.env.GITHUB_OUTPUT) {
+            appendFileSync(process.env.GITHUB_OUTPUT, `changed=${meaningful}\n`);
+          }
+          EOF
+
+      - name: Run typecheck and catalog tests
+        if: steps.diff.outputs.changed == 'true'
+        id: verify
+        continue-on-error: true
+        run: |
+          npm run typecheck
+          npx vitest run src/data/live-catalog.test.ts src/crafting/validate.test.ts src/crafting/live-output-guard.test.ts --maxWorkers=2
+
+      - name: Open or update catalog sync PR
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SYNC_OUTCOME: ${{ steps.sync.outcome }}
+          VERIFY_OUTCOME: ${{ steps.verify.outcome }}
+        run: |
+          set -euo pipefail
+          BRANCH="chore/sync-live-catalog"
+          TODAY=$(date -u +%Y-%m-%d)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "$BRANCH"
+          git add data/live-catalog-1.0.json
+          git commit -m "chore(data): sync live PoE 2 1.0 catalog from poe2scout (${TODAY})"
+          git push --force origin "$BRANCH"
+
+          TITLE="chore(data): sync live PoE 2 1.0 catalog (${TODAY})"
+          BODY=$(cat <<EOF
+          Automated weekly PoE 2 1.0 live-catalog refresh via \`node scripts/audit-live-catalog.mjs --live --write\`.
+
+          - **Updated**: \`data/live-catalog-1.0.json\`
+          - **Audit status**: \`${SYNC_OUTCOME}\`
+          - **Verification (\`typecheck\` + catalog/validator/output-guard tests)**: \`${VERIFY_OUTCOME}\`
+
+          If the audit flagged a newly removed/unlisted item, remove or block it in \`src/crafting/\` before merging.
+          EOF
+          )
+
+          EXISTING_PR=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // ""')
+          if [ -n "$EXISTING_PR" ]; then
+            gh pr edit "$EXISTING_PR" --title "$TITLE" --body "$BODY"
+            echo "Updated existing PR #${EXISTING_PR}"
+          else
+            gh pr create --draft --base main --head "$BRANCH" --title "$TITLE" --body "$BODY"
+          fi

@@ -1,3 +1,6 @@
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { ALLOY_CATALOG_1_0 } from "../data/alloys-1.0.js";
 import {
   BLOODFORGED_KNOWN_MODS,
@@ -122,7 +125,7 @@ export const DEFAULT_CRAFTING_RULES: readonly CraftingRule[] = [
   rule("orb.chaos", ["orb:chaos"], ["rare"], "Chaos Orb removes a random non-fractured modifier and adds a new one on a Rare item."),
   rule("orb.annul", ["orb:annul"], ["magic", "rare"], "Orb of Annulment removes a random non-fractured modifier."),
   rule("orb.divine", ["orb:divine"], ["normal", "magic", "rare", "unique"], "Divine Orb rerolls explicit and implicit modifier values on a non-corrupted item (Omen of the Blessed restricts it to implicits only)."),
-  rule("orb.vaal", ["orb:vaal"], ["normal", "magic", "rare", "unique"], "Vaal Orb irreversibly Corrupts a non-corrupted item (no change, corruption enchantment, extra socket, or modified modifiers; Omen of Corruption removes no-change)."),
+  rule("orb.vaal", ["orb:vaal"], ["normal", "magic", "rare", "unique"], "Vaal Orb irreversibly Corrupts a non-corrupted item (no change, corruption enchantment, extra socket, or modified modifiers)."),
   rule("orb.vaal_cultivation", ["orb:vaal_cultivation"], ["unique"], "Vaal Cultivation Orb irreversibly Corrupts a Unique item (transforms non-Vaal Uniques into a Corrupted Unique of the same class, or replaces up to 2 mods on Corrupted Vaal Uniques)."),
   rule("orb.chance", ["orb:chance"], ["normal"], "Orb of Chance attempts to upgrade a Normal item into a Unique of the same base type (destroys the item on failure unless Omen of Chance is active)."),
   rule("orb.artificer", ["orb:artificer"], ["normal", "magic", "rare", "unique"], "Artificer's Orb adds 1 Rune/Soul Core socket up to the item class cap (2 on Body Armours and Two-Handed Weapons; 1 on One-Handed Weapons, Helmets, Gloves, Boots, Shields, and Foci; 0 on Jewellery, Quivers, and Jewels)."),
@@ -250,6 +253,56 @@ function classifyOmen(name: string): Omen | null {
   return null;
 }
 
+interface LiveCatalogOmens {
+  league: string;
+  names: ReadonlySet<string>;
+}
+
+let cachedLiveOmens: LiveCatalogOmens | null = null;
+
+function resolveLiveCatalogPath(): string {
+  const candidates = [
+    fileURLToPath(new URL("../../data/live-catalog-1.0.json", import.meta.url)),
+    resolve(process.cwd(), "data", "live-catalog-1.0.json"),
+    resolve(process.cwd(), "packages/exile-mcp/data", "live-catalog-1.0.json"),
+  ];
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) return candidate;
+  }
+  throw new Error(`Bundled PoE2 live catalog "live-catalog-1.0.json" not found. Checked: ${candidates.join(", ")}.`);
+}
+
+/** Loads active PoE 2 1.0 Omens from `data/live-catalog-1.0.json` (`categories.ritual`). */
+export function getLiveCatalogOmens(): LiveCatalogOmens {
+  if (cachedLiveOmens) return cachedLiveOmens;
+  const raw = JSON.parse(readFileSync(resolveLiveCatalogPath(), "utf8")) as {
+    league?: string;
+    categories?: { ritual?: unknown };
+  };
+  const ritual = Array.isArray(raw.categories?.ritual) ? raw.categories.ritual : [];
+  const names = new Set<string>();
+  for (const entry of ritual) {
+    if (typeof entry === "string" && /^Omen of /i.test(entry)) {
+      names.add(entry.trim().toLowerCase());
+    }
+  }
+  cachedLiveOmens = {
+    league: typeof raw.league === "string" && raw.league.trim() ? raw.league.trim() : "Conquerors of Wraeclast",
+    names,
+  };
+  return cachedLiveOmens;
+}
+
+function isLiveCatalogOmen(rawName: string, classified: Omen | null, liveNames: ReadonlySet<string>): boolean {
+  const norm = rawName.trim().replace(/_/g, " ").replace(/\s+/g, " ").toLowerCase();
+  if (!norm) return false;
+  if (liveNames.has(norm)) return true;
+  if (!/^omen of /i.test(norm) && classified) {
+    return liveNames.has(`omen of ${norm}`);
+  }
+  return false;
+}
+
 const OMEN_APPLIES: Record<OmenKind, string[]> = {
   exalt: ["orb:exalt"],
   catalysing_exaltation: ["orb:exalt"],
@@ -264,7 +317,7 @@ const OMEN_APPLIES: Record<OmenKind, string[]> = {
   lich_desecrate: ["desecrate"],
   putrefaction: ["desecrate"],
   sanctification: ["orb:divine", "omen:sanctification"],
-  corruption: ["orb:vaal"],
+  corruption: [], // legacy-guard: removed from active drop pools & Currency Exchange
   chance: ["orb:chance"],
   recombination: [],
   blessed: ["orb:divine"],
@@ -987,11 +1040,18 @@ export function validateCraftStep(
             o.kind === "homogenising_regal" ||
             o.kind === "removed_legacy" ||
             o.kind === "chaotic_removed" ||
-            o.kind === "recombination"),
+            o.kind === "recombination" ||
+            o.kind === "corruption"),
       ),
   );
+  const liveOmens = getLiveCatalogOmens();
+  const unlistedOmenNames = omenNames.filter((rawName, idx) => {
+    const classified = omens[idx] ?? null;
+    if (classified && removedOmens.includes(classified)) return false;
+    return !isLiveCatalogOmen(rawName, classified, liveOmens.names);
+  });
   const hasRemovedRecombinator = keys.includes("bench:recombinator");
-  if (removedOmens.length > 0 || hasRemovedRecombinator) {
+  if (removedOmens.length > 0 || unlistedOmenNames.length > 0 || hasRemovedRecombinator) {
     if (hasRemovedRecombinator) {
       out.rules_applied.push({
         id: "bench.removed_recombinator",
@@ -1006,16 +1066,21 @@ export function validateCraftStep(
     }
     for (const ro of removedOmens) {
       const isRecomb = ro.kind === "recombination";
+      const isCorruption = ro.kind === "corruption";
       const ruleId = isRecomb
         ? "omen.removed_recombination"
-        : ro.kind === "chaotic_removed"
-          ? "omen.removed_ritual"
-          : ro.kind === "removed_legacy"
-            ? "omen.removed_omen"
-            : "omen.removed_homogenising";
+        : isCorruption
+          ? "omen.removed_corruption"
+          : ro.kind === "chaotic_removed"
+            ? "omen.removed_ritual"
+            : ro.kind === "removed_legacy"
+              ? "omen.removed_omen"
+              : "omen.removed_homogenising";
       const effect = isRecomb
         ? `${ro.name} was removed in PoE 2 0.5.0 (alongside disabling the Expedition Recombinator) and is not available in PoE 2 1.0.0.`
-        : `${ro.name} was removed / is no longer obtainable in PoE 2 1.0.0.`;
+        : isCorruption
+          ? `${ro.name} was removed from active drop pools and the Currency Exchange in PoE 2 (legacy Standard-only) and is unavailable in active 1.0 league crafting.`
+          : `${ro.name} was removed / is no longer obtainable in PoE 2 1.0.0.`;
       out.rules_applied.push({
         id: ruleId,
         effect,
@@ -1025,8 +1090,20 @@ export function validateCraftStep(
       block(
         isRecomb
           ? `${ro.name} was removed in PoE 2 0.5.0 (alongside disabling the Expedition Recombinator) and cannot be used in PoE 2 1.0.0.`
-          : `${ro.name} was removed / is no longer obtainable in PoE 2 1.0.0 and cannot be used.`,
+          : isCorruption
+            ? `${ro.name} was removed from active drop pools and the Currency Exchange in PoE 2 (legacy Standard-only) and is unavailable in active 1.0 league crafting.`
+            : `${ro.name} was removed / is no longer obtainable in PoE 2 1.0.0 and cannot be used.`,
       );
+    }
+    for (const unlistedName of unlistedOmenNames) {
+      const effect = `${unlistedName} is not in the live PoE 2 1.0 league catalog (${liveOmens.league}) and cannot be validated for active crafting.`;
+      out.rules_applied.push({
+        id: "omen.unlisted_or_removed",
+        effect,
+        verified: true,
+        source: "data/live-catalog-1.0.json",
+      });
+      block(effect);
     }
     return { result: out, next: item };
   }
@@ -1469,14 +1546,11 @@ export function validateCraftStep(
       );
     }
   } else if (k === "orb:vaal") {
-    const hasOmenOfCorruption = omens.some((x) => x?.kind === "corruption");
     out.deterministic = false;
     next.corrupted = true;
     next.uncertain = true;
     warn(
-      hasOmenOfCorruption
-        ? "Irreversible: Vaal Orb + Omen of Corruption permanently Corrupts the item and removes the no-change outcome — finish all Quality, Rune Sockets, Catalysts, and crafting beforehand."
-        : "Irreversible: Vaal Orb permanently Corrupts the item (no change, corruption enchantment, extra socket, or modified mods) — finish all Quality, Rune Sockets, Catalysts, and crafting beforehand.",
+      "Irreversible: Vaal Orb permanently Corrupts the item (no change, corruption enchantment, extra socket, or modified mods) — finish all Quality, Rune Sockets, Catalysts, and crafting beforehand.",
       "warn",
     );
   } else if (k === "orb:vaal_cultivation") {

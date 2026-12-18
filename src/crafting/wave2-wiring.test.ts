@@ -576,7 +576,7 @@ describe("Wave 2 SSP MDP & Planner Wiring (PoE 2 1.0)", () => {
     expect(plan2.finisher_summary?.divine?.singleRollProb).toBeCloseTo(5 / 20, 6);
     expect(plan2.finisher_summary?.hinekora_lock).toBeDefined();
     expect(plan2.finisher_summary?.vaal.currency).toBe("Vaal Orb");
-    expect(plan2.finisher_summary?.vaal_omen.useOmenOfCorruption).toBe(true);
+    expect((plan2.finisher_summary as unknown as Record<string, unknown>).vaal_omen).toBeUndefined();
     expect(plan2.finisher_summary?.sanctification.sanctified).toBe(true);
     expect(plan2.finisher_summary?.auxiliary.quality.currencyName).toBeTruthy();
     expect(plan2.finisher_summary?.chance_orb?.uniqueName).toBe("Astramentis");
@@ -607,7 +607,7 @@ describe("Wave 2 SSP MDP & Planner Wiring (PoE 2 1.0)", () => {
     assertPlanGlossaryClean(plan6);
 
     // Verify no removed PoE 2 1.0 omens or disabled Recombinator leak into any generated steps/notes
-    const removedOmenRe = /\b(?:Omen of Coronation|Sinistral Alchemy|Dextral Alchemy|Greater Annulment|Homogenising|Omen of Chaotic|Omen of Recombination|Expedition Recombinator)\b/i;
+    const removedOmenRe = /\b(?:Omen of Coronation|Omen of Corruption|Sinistral Alchemy|Dextral Alchemy|Greater Annulment|Homogenising|Omen of Chaotic|Omen of Recombination|Expedition Recombinator)\b/i;
     for (const text of collectAllStrings([plan2, plan6])) {
       expect(text).not.toMatch(removedOmenRe);
     }

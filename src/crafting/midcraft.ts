@@ -1079,26 +1079,13 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         risk: "High-Irreversible (permanently sets Sanctified/Corrupted state; finish Quality, Sockets, and Divining BEFORE Sanctifying — cannot modify afterward)",
       });
 
-      // 4. Vaal Orb / Omen of Corruption finishers
+      // 4. Vaal Orb finisher
       const vaalEx = resolveOptionalPrice(input.prices, pricesUsed, prices, ["vaalEx", "vaalOrbEx", "vaal"], 2);
-      const corruptionOmenEx = resolveOptionalPrice(
-        input.prices,
-        pricesUsed,
-        prices,
-        ["corruptionOmenEx", "omenOfCorruptionEx", "omen_of_corruption", "corruptionEx"],
-        15,
-      );
       finisherAlternatives.push({
         action: "Vaal Orb (endgame Corruption finisher — chance for Corruption implicit or extra socket)",
         hit_prob: 0.25,
         cost_exalted: vaalEx,
         risk: "High-Irreversible (permanently sets Corrupted state; can reroll/brick modifiers — cannot modify Quality, Sockets, or mods afterward)",
-      });
-      finisherAlternatives.push({
-        action: "Omen of Corruption + Vaal Orb (endgame Corruption finisher — guarantees an active Corruption change)",
-        hit_prob: 0.33,
-        cost_exalted: Math.round((vaalEx + corruptionOmenEx) * 100) / 100,
-        risk: "High-Irreversible (removes no-change outcome and permanently sets Corrupted state; can reroll/brick modifiers — cannot modify afterward)",
       });
     }
 
@@ -1918,7 +1905,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         );
       } else {
         strategic_notes.push(
-          `Slot Lock: 0 open ${fullSide} slots (${usedFullCount} used) and all ${maxP}P/${maxS}S slots are full — "${nextTarget}" is a ${fullSide}-only mod. Replace a ${fullSide} directly (un-omened or ${fullSide === "suffix" ? "Omen of Dextral Crystallisation" : "Omen of Sinistral Crystallisation"} Essence/Alloy, ${fullSide === "suffix" ? "Omen of Dextral Annulment" : "Omen of Sinistral Annulment"}, or ${fullSide === "suffix" ? "Omen of Dextral Necromancy" : "Omen of Sinistral Necromancy"}) or restart on a fresh base.`,
+          `Slot Lock: 0 open ${fullSide} slots (${usedFullCount} used) and all ${maxP}P/${maxS}S slots are full — "${nextTarget}" is a ${fullSide}-only mod. Replace a ${fullSide} directly (un-omened or ${fullSide === "suffix" ? "Omen of Dextral Crystallisation" : "Omen of Sinistral Crystallisation"} + Essence/Alloy, ${fullSide === "suffix" ? "Omen of Dextral Annulment" : "Omen of Sinistral Annulment"}, or ${fullSide === "suffix" ? "Omen of Dextral Necromancy" : "Omen of Sinistral Necromancy"}) or restart on a fresh base.`,
         );
       }
     }
@@ -3106,7 +3093,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       const isWeaponOrBelt =
         (boneSpec.kind === "jawbone" && !/quiver/i.test(itemClassForEssence)) || /\bbelts?\b/i.test(itemClassForEssence);
       strategic_notes.push(
-        `Omen of Putrefaction Option: Pair Omen of Putrefaction + ${boneSpec.preservedName} to replace all existing modifiers with 6 unrevealed Desecrated modifiers (18 reveal choices at the Well of Souls) and Corrupt the item. CRITICAL: Add Quality and Sockets BEFORE applying Omen of Putrefaction.${isWeaponOrBelt ? " Note: Best on Boots, Rings, Body Armours, Gloves, and Quivers (generally avoid on Weapons or Belts)." : ""}`,
+        `Omen of Putrefaction option: Pair Omen of Putrefaction + ${boneSpec.preservedName} to replace all existing modifiers with 6 unrevealed Desecrated modifiers (18 reveal choices at the Well of Souls) and Corrupt the item. CRITICAL: Add Quality and Sockets BEFORE applying Omen of Putrefaction.${isWeaponOrBelt ? " Note: Best on Boots, Rings, Body Armours, Gloves, and Quivers (generally avoid on Weapons or Belts)." : ""}`,
       );
       if (putreDes.hitProbability > 0) {
         const desHasPrefix = putreDes.matchedTiers.some((t) => t.side === "prefix");
