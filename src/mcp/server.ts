@@ -138,7 +138,7 @@ import {
   type McpProfile,
 } from "./profile.js";
 
-export const EXILE_MCP_VERSION = "0.2.0-alpha.6"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.2.0-alpha.7"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
