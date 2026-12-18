@@ -136,7 +136,7 @@ Quality: +20%
     expect(fullJunkPolicy.shouldRestart).toBe(true);
     expect(fullJunkPolicy.actionId).toBe("restart");
 
-    // Expensive base flips full-slot policy from restart to Annul / Whittling repair
+    // Expensive base flips full-slot policy from restart to Annul / Whittling / Chaos repair
     const expensiveBaseSsp = solveCraftSspMdp({
       pool: RING_POOL,
       ilvl: 82,
@@ -145,7 +145,7 @@ Quality: +20%
     })!;
     const partialHitFull = expensiveBaseSsp.policy[sspStateKey(1, 2, 3)]!;
     expect(partialHitFull.shouldRestart).toBe(false);
-    expect(["whittling_chaos", "annul"]).toContain(partialHitFull.actionId);
+    expect(["whittling_chaos", "annul", "chaos", "chaos_greater", "chaos_perfect"]).toContain(partialHitFull.actionId);
 
     // Finished-item Monte Carlo quantiles satisfy monotonicity and mean closely tracks Bellman EV
     const plan = computeCraftPlan({

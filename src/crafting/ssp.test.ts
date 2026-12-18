@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { resolveBundledModPool } from "../data/pools.js";
 import type { ModPoolSpec } from "../types.js";
 import { computeCraftPlan } from "./mdp.js";
+import { adviseMidCraft } from "./midcraft.js";
 import { DEFAULT_CRAFT_PRICES, mergeCraftPrices, solveCraftSspMdp, sspStateKey } from "./ssp.js";
+import { validateCraftStep } from "./validate.js";
 
 const RARE_TARGET_RING_POOL: ModPoolSpec = {
   itemClass: "Rings",
@@ -519,5 +522,177 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
     }
     const simMean = simTotal / simCount;
     expect(Math.abs(simMean - ssp.optimalEvEx) / ssp.optimalEvEx).toBeLessThan(0.05);
+  });
+});
+
+describe("Plain Chaos Orb / Greater Chaos Orb / Perfect Chaos Orb (no-omen)", () => {
+  it("selects plain Chaos / Greater Chaos spam on an expensive ilvl 82 Warmonger Bow (baseEx: 1500) instead of restarting or paying 700+ ex for Whittling", () => {
+    const bowPool = resolveBundledModPool("Warmonger Bow")!;
+    const ssp = solveCraftSspMdp({
+      pool: bowPool,
+      ilvl: 82,
+      targets: ["T1 increased Physical Damage"],
+      prices: { baseEx: 1500 },
+    })!;
+
+    expect(ssp.converged).toBe(true);
+    expect(ssp.restartStatesCount).toBe(0);
+    expect(ssp.mechanicsUsed.some((m) => m === "chaos" || m === "chaos_greater" || m === "chaos_perfect")).toBe(true);
+    expect(ssp.mechanicsUsed).not.toContain("whittling_chaos");
+    expect(ssp.mechanicsUsed).not.toContain("sinistral_erasure");
+
+    // Once prefixes are filled with junk (0:3:0), plain Chaos / Greater Chaos dominates over Annul (53 ex), Whittling (708 ex), and Restart (1501 ex)
+    const fullJunkP = ssp.policy[sspStateKey(0, 3, 0)]!;
+    expect(["chaos", "chaos_greater", "chaos_perfect"]).toContain(fullJunkP.actionId);
+    expect(fullJunkP.costEx).toBeLessThan(100);
+    expect(fullJunkP.shouldRestart).toBe(false);
+
+    // When Exalt is expensive or on a 1-mod Rare (0:1:0) with cheap Chaos, 1-mod Rare deterministically Chaos-spams
+    const chaosSpamSsp = solveCraftSspMdp({
+      pool: bowPool,
+      ilvl: 82,
+      targets: ["T1 increased Physical Damage"],
+      prices: { baseEx: 1500, exaltEx: 15, greaterExaltEx: 40, chaosEx: 10, greaterChaosEx: 25 },
+    })!;
+    expect(chaosSpamSsp.converged).toBe(true);
+    const oneModRare = chaosSpamSsp.policy[sspStateKey(0, 1, 0)]!;
+    expect(["chaos", "chaos_greater", "chaos_perfect"]).toContain(oneModRare.actionId);
+    expect(oneModRare.shouldRestart).toBe(false);
+
+    // computeCraftPlan stays valid under validateCraftPlan and uses plain Chaos mechanics
+    const plan = computeCraftPlan({
+      pool: bowPool,
+      ilvl: 82,
+      targets: ["T1 increased Physical Damage"],
+      prices: { baseEx: 1500 },
+      sims: 300,
+      seed: 19,
+    });
+    expect(plan.reachable).toBe(true);
+    expect(plan.validation?.blocked ?? 0).toBe(0);
+    expect(plan.validation?.unrecognized ?? 0).toBe(0);
+    expect(plan.mechanics_used.some((m) => m === "chaos" || m === "chaos_greater" || m === "chaos_perfect")).toBe(true);
+    expect(plan.mechanics_used).not.toContain("whittling_chaos");
+  });
+
+  it("ensures plain Chaos transition probabilities sum to 1.0 across both 0-keeper and 1-keeper states", () => {
+    const ssp = solveCraftSspMdp({
+      pool: RARE_TARGET_RING_POOL,
+      ilvl: 82,
+      targets: ["T1 maximum Life", "T1 Fire Resistance"],
+      prices: {
+        baseEx: 5000,
+        exaltEx: 50,
+        greaterExaltEx: 100,
+        perfectExaltEx: 500,
+        sinistralExaltEx: 200,
+        dextralExaltEx: 200,
+        chaosEx: 5,
+        greaterChaosEx: 15,
+        perfectChaosEx: 50,
+        whittlingEx: 9999,
+        sinistralErasureEx: 9999,
+        dextralErasureEx: 9999,
+        annulEx: 9999,
+        sinistralAnnulEx: 9999,
+        dextralAnnulEx: 9999,
+      },
+    })!;
+    expect(ssp.converged).toBe(true);
+
+    // 0-keeper 1-mod Rare state (0, 1, 0)
+    const zeroKeeperOneMod = ssp.policy[sspStateKey(0, 1, 0)]!;
+    expect(["chaos", "chaos_greater", "chaos_perfect"]).toContain(zeroKeeperOneMod.actionId);
+    const sum0 = zeroKeeperOneMod.transitions.reduce((acc, tr) => acc + tr.prob, 0);
+    expect(sum0).toBeCloseTo(1.0, 9);
+
+    // 1-keeper state with junk (1, 2, 3) — slots full, must use plain Chaos (only cheap removal)
+    const oneKeeperFull = ssp.policy[sspStateKey(1, 2, 3)]!;
+    expect(["chaos", "chaos_greater", "chaos_perfect"]).toContain(oneKeeperFull.actionId);
+    const sum1 = oneKeeperFull.transitions.reduce((acc, tr) => acc + tr.prob, 0);
+    expect(sum1).toBeCloseTo(1.0, 9);
+    // Removing 1 of 6 mods uniformly gives a 1/6 chance to drop keeper bit 0 (unless immediately re-rolled)
+    const droppedKeeperProb = oneKeeperFull.transitions
+      .filter((tr) => (tr.hitMask & 1) === 0)
+      .reduce((acc, tr) => acc + tr.prob, 0);
+    expect(droppedKeeperProb).toBeGreaterThan(0.1);
+    expect(droppedKeeperProb).toBeLessThan(1 / 6 + 1e-6);
+
+    // Validate plain Chaos / Greater Chaos / Perfect Chaos steps directly in validateCraftStep
+    const oneModRareItem = {
+      itemClass: "Bows",
+      baseType: "Warmonger Bow",
+      ilvl: 82,
+      rarity: "rare" as const,
+      mods: [{ text: "+15 to Accuracy Rating", side: "suffix" as const }],
+    };
+    for (const action of ["Chaos Orb", "Greater Chaos Orb (lvl >= 35)", "Perfect Chaos Orb (lvl >= 50)"]) {
+      const { result } = validateCraftStep(oneModRareItem, { action, target: "T1 increased Physical Damage" });
+      expect(result.status).toBe("ok");
+    }
+  });
+
+  it("recommends plain Chaos / Greater Chaos in midcraft.ts on a 1-mod junk Rare and a 0-keeper bricked Rare", () => {
+    const bowPool = resolveBundledModPool("Warmonger Bow")!;
+
+    // Case 1: 1-mod Rare with a conflicting low-tier junk flat Physical Damage mod (blocks Exalt, Chaos deterministically replaces it)
+    const oneModConflictingPaste = `Item Class: Bows
+Rarity: Rare
+Bramble Horn
+Warmonger Bow
+--------
+Item Level: 82
+--------
+Adds 2 to 5 Physical Damage
+`;
+    const advOneMod = adviseMidCraft({
+      item_text: oneModConflictingPaste,
+      pool: bowPool,
+      targets: ["T1 flat phys"],
+      prices: { baseEx: 1500 },
+    });
+    expect(advOneMod.recommended_action).toMatch(/^(?:Greater |Perfect )?Chaos Orb/i);
+    expect(advOneMod.recommended_action).not.toMatch(/Whittling|Annulment/i);
+
+    // Case 2: Fractured Rare with 1 non-fractured junk mod (0 non-fractured keepers)
+    const fracturedOneJunkPaste = `Item Class: Bows
+Rarity: Rare
+Gale String
+Warmonger Bow
+--------
+Item Level: 82
+--------
+25% increased Attack Speed (fractured)
++15 to Accuracy Rating
+`;
+    const advFrac = adviseMidCraft({
+      item_text: fracturedOneJunkPaste,
+      pool: bowPool,
+      targets: ["T1 increased Physical Damage"],
+    });
+    expect(advFrac.recommended_action).toMatch(/^(?:Greater |Perfect )?Chaos Orb/i);
+    expect(advFrac.alternatives.some((a) => /^Chaos Orb$/.test(a.action))).toBe(true);
+    expect(advFrac.alternatives.some((a) => /^Greater Chaos Orb/.test(a.action))).toBe(true);
+
+    // Case 3: 0-keeper Rare with 3 junk prefixes (prefix-full) on an expensive base
+    const prefixFullJunkPaste = `Item Class: Bows
+Rarity: Rare
+Viper Mark
+Warmonger Bow
+--------
+Item Level: 82
+--------
+Adds 2 to 5 Fire Damage
+Adds 2 to 6 Cold Damage
+Adds 1 to 10 Lightning Damage
+`;
+    const advPrefixFull = adviseMidCraft({
+      item_text: prefixFullJunkPaste,
+      pool: bowPool,
+      targets: ["T1 increased Physical Damage"],
+      prices: { baseEx: 1500 },
+    });
+    expect(advPrefixFull.recommended_action).toMatch(/^(?:Greater |Perfect )?Chaos Orb/i);
+    expect(advPrefixFull.recommended_action).not.toMatch(/Whittling|Annulment/i);
   });
 });

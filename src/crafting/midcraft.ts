@@ -1215,13 +1215,16 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       return a.hit_prob / evCost;
     }
     const isDesecrate = a.action.startsWith("Desecrate");
+    const isPlainChaos = /^(?:(?:Greater|Perfect)\s+)?Chaos Orb\b/.test(a.action);
     // Using the single Desecrated slot early (3+ open slots) burns the 5th/6th-mod finisher unless cleared with Omen of Light.
     const cappedLightBurn = Math.min(omenOfLightEx * 0.25, effectiveRestartCap * 1.5);
-    const missPenalty = isDesecrate
-      ? earlyDesecrateBurn
-        ? Math.max(slotPenaltyEx * 1.8, cappedLightBurn)
-        : slotPenaltyEx * 0.85
-      : slotPenaltyEx;
+    const missPenalty = isPlainChaos
+      ? 0
+      : isDesecrate
+        ? earlyDesecrateBurn
+          ? Math.max(slotPenaltyEx * 1.8, cappedLightBurn)
+          : slotPenaltyEx * 0.85
+        : slotPenaltyEx;
     const brickCost = (a.brickProb ?? 0) * brickPenaltyEx;
     const effectiveCost = Math.max(1, a.cost_exalted + (1 - a.hit_prob) * missPenalty + brickCost);
     return a.hit_prob / effectiveCost;
@@ -2264,6 +2267,96 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           hit_prob: 0,
           cost_exalted: 0,
           risk: "Zero collateral risk",
+        });
+      }
+    }
+
+    // Plain (no-omen) Chaos Orb / Greater Chaos Orb / Perfect Chaos Orb when all removable mods are junk (0 non-fractured keepers)
+    const nonFracturedKeepers = removableTotal - (junkP.length + junkS.length);
+    if (removableTotal > 0 && nonFracturedKeepers === 0) {
+      const removableSlotEntries: Array<{ slotKey: string; side: AffixSide }> = [];
+      const seenRemSlotKeys = new Set<string>();
+      analyzed.forEach((a, idx) => {
+        if (a.isFractured) return;
+        const slotKey = a.groupId != null ? `g:${a.groupId}` : `i:${idx}`;
+        if (seenRemSlotKeys.has(slotKey)) return;
+        seenRemSlotKeys.add(slotKey);
+        removableSlotEntries.push({ slotKey, side: a.side });
+      });
+      const computePlainChaosHitProb = (lever: "chaos" | "chaos_greater" | "chaos_perfect"): number => {
+        if (removableSlotEntries.length === 0) return 0;
+        let totalProb = 0;
+        for (const rem of removableSlotEntries) {
+          const remOpenP = rem.side === "prefix" ? open_prefixes + 1 : open_prefixes;
+          const remOpenS = rem.side === "suffix" ? open_suffixes + 1 : open_suffixes;
+          const remExistingGroups: string[] = [];
+          const remExistingFams = new Set<string>();
+          analyzed.forEach((a, idx) => {
+            const slotKey = a.groupId != null ? `g:${a.groupId}` : `i:${idx}`;
+            if (slotKey === rem.slotKey) return;
+            if (a.tier) {
+              remExistingGroups.push(a.tier.group);
+              for (const fam of a.tier.families ?? []) {
+                if (EXCLUSIVE_MOD_FAMILIES.has(fam.toLowerCase())) {
+                  remExistingFams.add(fam.toLowerCase());
+                }
+              }
+            } else if (/level of all .*spell skills/i.test(a.line)) {
+              remExistingFams.add("increasesocketedgemlevel");
+            }
+          });
+          const draw = computeCraftOdds({
+            pool: input.pool,
+            ilvl: item.ilvl,
+            target: nextTarget,
+            lever,
+            existingGroups: remExistingGroups,
+            existingFamilies: [...remExistingFams],
+            openPrefixes: remOpenP,
+            openSuffixes: remOpenS,
+            skipWarnings: true,
+          });
+          totalProb += draw.hitProbability / removableSlotEntries.length;
+        }
+        return totalProb;
+      };
+
+      const isSingleModJunk = removableTotal === 1;
+      const chaosRisk = item.fractured
+        ? isSingleModJunk
+          ? "Zero collateral risk (1 non-fractured junk mod — deterministically rerolls junk while protecting fractured mod(s))"
+          : "Zero collateral risk (all non-fractured mods are junk — protects fractured mod(s))"
+        : isSingleModJunk
+          ? "Zero collateral risk (1-mod Rare junk — deterministically replaces the 1 junk mod each click without filling slots)"
+          : "Zero collateral risk (0 keepers — replaces 1 random junk mod each click)";
+
+      const plainChaosProb = computePlainChaosHitProb("chaos");
+      if (plainChaosProb > 0) {
+        alternatives.push({
+          action: "Chaos Orb",
+          hit_prob: plainChaosProb,
+          cost_exalted: prices.chaosEx,
+          risk: chaosRisk,
+        });
+      }
+
+      const greaterChaosProb = computePlainChaosHitProb("chaos_greater");
+      if (greaterChaosProb > plainChaosProb) {
+        alternatives.push({
+          action: "Greater Chaos Orb (lvl >= 35)",
+          hit_prob: greaterChaosProb,
+          cost_exalted: prices.greaterChaosEx,
+          risk: chaosRisk,
+        });
+      }
+
+      const perfectChaosProb = computePlainChaosHitProb("chaos_perfect");
+      if (perfectChaosProb > greaterChaosProb) {
+        alternatives.push({
+          action: "Perfect Chaos Orb (lvl >= 50)",
+          hit_prob: perfectChaosProb,
+          cost_exalted: prices.perfectChaosEx,
+          risk: chaosRisk,
         });
       }
     }

@@ -761,6 +761,9 @@ export type SspActionId =
   | "dextral_exaltation"
   | "catalysing_exaltation"
   | "greater_exaltation"
+  | "chaos"
+  | "chaos_greater"
+  | "chaos_perfect"
   | "whittling_chaos"
   | "sinistral_erasure"
   | "dextral_erasure"
@@ -2046,13 +2049,82 @@ export function solveCraftSspMdp(
     const totalMods = hitBits.length + totalJunk;
 
     if (totalJunk > 0) {
-      const chaosVariants: Array<{ lever: string; suffix: string; orbCost: number }> = [
-        { lever: "chaos", suffix: "Chaos Orb", orbCost: prices.chaosEx },
-        { lever: "chaos_greater", suffix: "Greater Chaos Orb (lvl >= 35)", orbCost: prices.greaterChaosEx },
+      const chaosVariants: Array<{ actionId: SspActionId; lever: string; suffix: string; orbCost: number }> = [
+        { actionId: "chaos", lever: "chaos", suffix: "Chaos Orb", orbCost: prices.chaosEx },
+        { actionId: "chaos_greater", lever: "chaos_greater", suffix: "Greater Chaos Orb (lvl >= 35)", orbCost: prices.greaterChaosEx },
         ...(!budgetOnly
-          ? [{ lever: "chaos_perfect", suffix: "Perfect Chaos Orb (lvl >= 50)", orbCost: prices.perfectChaosEx }]
+          ? [{ actionId: "chaos_perfect" as const, lever: "chaos_perfect", suffix: "Perfect Chaos Orb (lvl >= 50)", orbCost: prices.perfectChaosEx }]
           : []),
       ];
+
+      // Plain (no-omen) Chaos Orb / Greater Chaos Orb / Perfect Chaos Orb:
+      // removes 1 random non-fractured modifier uniformly across totalMods and draws 1 new modifier.
+      // On a 1-mod Rare (hitBits.length === 0 && totalJunk === 1) or any 0-keeper Rare, this deterministically
+      // replaces a junk mod with 0% keeper risk (the standard PoE2 endgame opener on expensive/Exceptional bases).
+      if (totalMods > 0) {
+        for (const cv of chaosVariants) {
+          const map = new Map<string, TransitionAcc>();
+          let hitProb = 0;
+          let valid = true;
+
+          if (junkP > 0) {
+            const w = junkP / totalMods;
+            const outcomes = getSingleDraw(hitMask, openP + 1, openS, cv.lever, null);
+            if (outcomes.length === 0) {
+              valid = false;
+            } else {
+              for (const o of outcomes) {
+                const next = applyOutcome(hitMask, junkP - 1, junkS, o.kind);
+                const p = w * o.prob;
+                addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss, curReforged);
+                if (o.kind >= 0 || (hitMask === goalMask && resP > 0 && o.kind === -2)) hitProb += p;
+              }
+            }
+          }
+          if (valid && junkS > 0) {
+            const w = junkS / totalMods;
+            const outcomes = getSingleDraw(hitMask, openP, openS + 1, cv.lever, null);
+            if (outcomes.length === 0) {
+              valid = false;
+            } else {
+              for (const o of outcomes) {
+                const next = applyOutcome(hitMask, junkP, junkS - 1, o.kind);
+                const p = w * o.prob;
+                addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss, curReforged);
+                if (o.kind >= 0 || (hitMask === goalMask && resS > 0 && o.kind === -1)) hitProb += p;
+              }
+            }
+          }
+          if (valid) {
+            for (const b of hitBits) {
+              const remMask = hitMask & ~(1 << b);
+              const kOpenP = targetSides[b] === "prefix" ? openP + 1 : openP;
+              const kOpenS = targetSides[b] === "suffix" ? openS + 1 : openS;
+              const outcomes = getSingleDraw(remMask, kOpenP, kOpenS, cv.lever, null);
+              if (outcomes.length === 0) {
+                valid = false;
+                break;
+              }
+              const w = 1 / totalMods;
+              for (const o of outcomes) {
+                const next = applyOutcome(remMask, junkP, junkS, o.kind);
+                const p = w * o.prob;
+                addTransition(map, next.hitMask, next.junkP, next.junkS, p, curUsedEss, curReforged);
+              }
+            }
+          }
+
+          if (valid && hitProb > 0) {
+            actions.push({
+              actionId: cv.actionId,
+              action: cv.suffix,
+              costEx: cv.orbCost,
+              hitProb,
+              transitions: toTransitionArray(map),
+            });
+          }
+        }
+      }
 
       if (!budgetOnly) {
         const whittleDist = getWhittleHitDistribution(hitBits, totalJunk);
@@ -2615,6 +2687,9 @@ export function solveCraftSspMdp(
       if (
         act.actionId === "restart" ||
         act.actionId === "annul" ||
+        act.actionId === "chaos" ||
+        act.actionId === "chaos_greater" ||
+        act.actionId === "chaos_perfect" ||
         act.actionId === "whittling_chaos" ||
         act.actionId === "sinistral_erasure" ||
         act.actionId === "dextral_erasure" ||
@@ -2639,6 +2714,9 @@ export function solveCraftSspMdp(
         if (
           (act.actionId === "essence_perfect" ||
             act.actionId === "transcendent_alloy" ||
+            act.actionId === "chaos" ||
+            act.actionId === "chaos_greater" ||
+            act.actionId === "chaos_perfect" ||
             act.actionId === "whittling_chaos" ||
             act.actionId === "bloodvial_reforge" ||
             act.actionId === "forgemark_reforge" ||

@@ -352,7 +352,7 @@ Item Level: 82
     const ssp = solveCraftSspMdp({
       pool,
       ilvl: 82,
-      targets: ["increased Physical Damage", "increased Attack Speed"],
+      targets: ["T1 increased Physical Damage", "T1 increased Attack Speed"],
       prices: { whittlingEx: 5, chaosEx: 1, greaterChaosEx: 2, perfectChaosEx: 3, baseEx: 500 },
     })!;
     const whittleEntry = Object.values(ssp.policy).find((e) => e.actionId === "whittling_chaos");

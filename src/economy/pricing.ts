@@ -34,6 +34,59 @@ export interface PricedModAssessment {
   desecrated: boolean;
 }
 
+export interface CleanCraftingBaseAssessment {
+  isCleanCraftingBase: boolean;
+  totalExplicitMods: number;
+  openAffixes: number;
+  hasT1: boolean;
+  hasT2: boolean;
+  hasFracturedHighTier: boolean;
+  highIlvl: boolean;
+  minCompIlvl?: number;
+}
+
+export function assessCleanCraftingBase(
+  item: Pick<ParsedPoe2Item, "itemClass" | "baseType" | "rarity" | "ilvl" | "corrupted" | "mirrored" | "sanctified" | "fractured">,
+  modBreakdown: readonly PricedModAssessment[],
+): CleanCraftingBaseAssessment {
+  const totalExplicitMods = modBreakdown.length;
+  const openAffixes = Math.max(0, 6 - totalExplicitMods);
+  const clsLower = (item.itemClass ?? "").toLowerCase();
+  const baseLower = (item.baseType ?? "").toLowerCase();
+  const isJewel =
+    !/\b(?:ring|rings|amulet|amulets|belt|belts)\b/.test(`${clsLower} ${baseLower}`) &&
+    (/\bjewel(?:s)?\b/.test(clsLower) || /\b(?:jewel|emerald|sapphire|ruby|diamond)\b/.test(baseLower));
+
+  const hasT1 = modBreakdown.some((m) => (m.tier === 1 || m.weightScore >= 2.4) && m.synergyBucket !== "utility");
+  const hasT2 = modBreakdown.some((m) => m.tier === 2 && m.synergyBucket !== "utility");
+  const hasFracturedHighTier = modBreakdown.some(
+    (m) => m.fractured && ((m.tier != null && m.tier <= 2) || m.weightScore >= 2.4) && m.synergyBucket !== "utility",
+  );
+  const highIlvl = item.ilvl >= 81;
+  const minCompIlvl = item.ilvl >= 82 ? 82 : item.ilvl === 81 ? 81 : undefined;
+
+  const isCleanCraftingBase =
+    !isJewel &&
+    (item.rarity === "magic" || item.rarity === "rare") &&
+    !item.corrupted &&
+    !item.mirrored &&
+    !item.sanctified &&
+    totalExplicitMods >= 1 &&
+    totalExplicitMods <= 2 &&
+    (hasT1 || hasT2 || hasFracturedHighTier);
+
+  return {
+    isCleanCraftingBase,
+    totalExplicitMods,
+    openAffixes,
+    hasT1,
+    hasT2,
+    hasFracturedHighTier,
+    highIlvl,
+    minCompIlvl,
+  };
+}
+
 export interface ZeroCompPriceEstimate {
   item: ParsedPoe2Item;
   league: string;
@@ -787,7 +840,7 @@ export function pricePoe2Item(input: {
 
   const fracturedSet = new Set((item.fracturedMods ?? []).map((m) => m.toLowerCase()));
   const desecratedSet = new Set(item.desecrated.map((m) => m.toLowerCase()));
-  const allLines = [...item.explicits, ...item.desecrated];
+  const allLines = [...new Set([...item.explicits, ...item.desecrated, ...(item.fracturedMods ?? [])])];
 
   const modBreakdown: PricedModAssessment[] = [];
   const bucketCounts = new Map<string, number>();
@@ -881,6 +934,7 @@ export function pricePoe2Item(input: {
   }
 
   // Exceptional base & crafting state bonuses
+  const cleanCraftingBase = assessCleanCraftingBase(item, modBreakdown);
   const isExceptionalSockets = isExceptionalSocketsForClass(resolvedClass, item.sockets);
   const isOverQuality = item.quality > 20;
   if (isExceptionalSockets) score += 16;
@@ -889,6 +943,17 @@ export function pricePoe2Item(input: {
   if (t1Count >= 6) score += 12;
   if (item.ilvl >= 82 && strongModCount >= 2) score += 4;
   if (item.corrupted && strongModCount < 4) score *= 0.75; // Corrupted mid-tier items cannot be finished
+  if (cleanCraftingBase.isCleanCraftingBase) {
+    if (cleanCraftingBase.hasT1 && cleanCraftingBase.highIlvl) {
+      score += item.ilvl >= 82 ? 58 : 46;
+    } else if (cleanCraftingBase.hasT1) {
+      score += 22;
+    } else if (cleanCraftingBase.hasT2 && cleanCraftingBase.highIlvl) {
+      score += 26;
+    } else {
+      score += 12;
+    }
+  }
 
   const synergyScore = Math.round(score * 10) / 10;
 
@@ -999,7 +1064,11 @@ export function pricePoe2Item(input: {
         : "Mid-tier gear depreciates daily: list aggressively to convert into liquid currency rather than letting it rot in stash.",
     );
   }
-  if (!item.corrupted && allLines.length <= 4 && strongModCount >= 2) {
+  if (cleanCraftingBase.isCleanCraftingBase) {
+    sellingTips.push(
+      `Clean ${cleanCraftingBase.totalExplicitMods}-mod crafting base (${cleanCraftingBase.openAffixes} open affixes${cleanCraftingBase.highIlvl ? `, ilvl ${item.ilvl}` : ""}): crafters pay a major premium for clean T1/T2 bases — compare against clean Magic or open-affix Rare crafting bases, not 6-mod bricked Rares.`,
+    );
+  } else if (!item.corrupted && allLines.length <= 4 && strongModCount >= 2) {
     sellingTips.push(
       `Open affix slots (${6 - allLines.length} open): crafters pay extra for clean finishable bases; check poe2_craft_next before selling raw.`,
     );
@@ -1023,6 +1092,11 @@ export function pricePoe2Item(input: {
     base_type: item.rarity === "unique" ? undefined : item.baseType || undefined,
     unique_name: item.rarity === "unique" ? item.name || undefined : undefined,
     category: !item.baseType && item.itemClass ? item.itemClass : undefined,
+    rarity: cleanCraftingBase.isCleanCraftingBase && item.rarity === "magic" ? "magic" : undefined,
+    open_affixes:
+      cleanCraftingBase.isCleanCraftingBase && item.rarity === "rare"
+        ? Math.min(4, cleanCraftingBase.openAffixes)
+        : undefined,
     min_ilvl: item.ilvl >= 75 ? Math.min(82, item.ilvl) : undefined,
     min_quality: item.quality > 20 ? item.quality : undefined,
     min_sockets: item.sockets >= 2 ? item.sockets : undefined,
@@ -1030,8 +1104,8 @@ export function pricePoe2Item(input: {
     min_evasion: item.defences?.evasion ? Math.floor(item.defences.evasion * 0.85) : undefined,
     min_armour: item.defences?.armour ? Math.floor(item.defences.armour * 0.85) : undefined,
     ...(enchantStats.length > 0 ? { stats: enchantStats } : {}),
-    corrupted: item.corrupted ? true : undefined,
-    fractured: item.fractured ? true : undefined,
+    corrupted: item.corrupted ? true : cleanCraftingBase.isCleanCraftingBase ? false : undefined,
+    fractured: item.fractured ? true : cleanCraftingBase.isCleanCraftingBase ? false : undefined,
   });
 
   const baseCaveat =

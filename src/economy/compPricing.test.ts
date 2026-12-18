@@ -6,6 +6,7 @@ import { clearExchangeRateCache } from "../trade/exchange.js";
 import { clearTrade2SearchCache, resetTrade2RateLimitState } from "../trade/search.js";
 import { priceItemWithComps, summarizeCompPrices } from "./compPricing.js";
 import {
+  assessCleanCraftingBase,
   extractItemHeaderMetrics,
   isExceptionalSocketsForClass,
   pricePoe2Item,
@@ -710,5 +711,257 @@ describe("live-item comp pricing regressions", () => {
     expect(isExceptionalSocketsForClass("Boots", 2)).toBe(true);
     expect(isExceptionalSocketsForClass("One Hand Swords", 2)).toBe(true);
     expect(isExceptionalSocketsForClass("Foci", 2)).toBe(false);
+  });
+});
+
+describe("clean crafting-base valuation (Pandemonium Bane regression)", () => {
+  const PANDEMONIUM_BANE = [
+    "Item Class: Bows",
+    "Rarity: Rare",
+    "Pandemonium Bane",
+    "Warmonger Bow",
+    "--------",
+    "Item Level: 82",
+    "--------",
+    '{ Prefix Modifier "Merciless" (Tier: 1) — Damage, Physical, Attack }',
+    "177(170-179)% increased Physical Damage",
+  ].join("\n");
+
+  const MAGIC_MERCILESS_BOW = [
+    "Item Class: Bows",
+    "Rarity: Magic",
+    "Merciless Warmonger Bow",
+    "--------",
+    "Item Level: 82",
+    "--------",
+    '{ Prefix Modifier "Merciless" (Tier: 1) — Damage, Physical, Attack }',
+    "177(170-179)% increased Physical Damage",
+  ].join("\n");
+
+  const FRACTURED_MERCILESS_BOW = [
+    "Item Class: Bows",
+    "Rarity: Rare",
+    "Pandemonium Bane",
+    "Warmonger Bow",
+    "--------",
+    "Item Level: 82",
+    "--------",
+    "177(170-179)% increased Physical Damage (fractured)",
+    "--------",
+    "Fractured Item",
+  ].join("\n");
+
+  const CORRUPTED_MERCILESS_BOW = [
+    "Item Class: Bows",
+    "Rarity: Rare",
+    "Pandemonium Bane",
+    "Warmonger Bow",
+    "--------",
+    "Item Level: 82",
+    "--------",
+    "177(170-179)% increased Physical Damage",
+    "--------",
+    "Corrupted",
+  ].join("\n");
+
+  const makeExchangeAndSearchFetch = (
+    searchBodies: any[],
+    onSearch: (body: any, callIndex: number) => { total: number; listings: Array<{ amount: number; currency: string }> },
+  ): typeof fetch => {
+    const listingsByQuery = new Map<string, Array<{ amount: number; currency: string }>>();
+    return (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/trade2/exchange/")) {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        const have = body?.query?.have?.[0];
+        const want = body?.query?.want?.[0];
+        if (have === "chaos" && want === "divine") {
+          return new Response(
+            JSON.stringify({ result: { o1: { listing: { offers: [{ exchange: { currency: "chaos", amount: 30 }, item: { currency: "divine", amount: 1 } }] } } } }),
+            { status: 200 },
+          );
+        }
+        if (have === "chaos" && want === "exalted") {
+          return new Response(
+            JSON.stringify({ result: { o1: { listing: { offers: [{ exchange: { currency: "chaos", amount: 0.12 }, item: { currency: "exalted", amount: 1 } }] } } } }),
+            { status: 200 },
+          );
+        }
+        if (have === "exalted" && want === "divine") {
+          return new Response(
+            JSON.stringify({ result: { o1: { listing: { offers: [{ exchange: { currency: "exalted", amount: 250 }, item: { currency: "divine", amount: 1 } }] } } } }),
+            { status: 200 },
+          );
+        }
+      }
+      if (url.includes("/api/trade2/search/")) {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        const idx = searchBodies.length;
+        searchBodies.push(body);
+        const res = onSearch(body, idx);
+        const qid = `QCLEAN_${idx}`;
+        listingsByQuery.set(qid, res.listings);
+        const ids = res.listings.map((_, k) => `${qid}_item_${k}`);
+        return new Response(JSON.stringify({ id: qid, total: res.total, result: ids }), { status: 200 });
+      }
+      if (url.includes("/api/trade2/fetch/")) {
+        const rawIds = url.split("/fetch/")[1]!.split("?")[0]!.split(",");
+        const qid = rawIds[0]!.split("_item_")[0]!;
+        const listings = listingsByQuery.get(qid) ?? [];
+        const result = rawIds.map((id) => {
+          const k = Number(id.split("_item_")[1]);
+          const price = listings[k]!;
+          return {
+            id,
+            listing: { price: { amount: price.amount, currency: price.currency, type: "~price" }, indexed: "2026-01-01T00:00:00Z", account: { name: `acc_${k}` } },
+            item: { name: "Warmonger Bow", typeLine: "Warmonger Bow", ilvl: 82, properties: [], explicitMods: ["177% increased Physical Damage"] },
+          };
+        });
+        return new Response(JSON.stringify({ result }), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+  };
+
+  it("recognizes 1-mod ilvl 82 Merciless Rare Warmonger Bow as a clean crafting base in heuristic pricing (never vendor)", () => {
+    const h = pricePoe2Item({ item_text: PANDEMONIUM_BANE, divine_in_exalted: 250, chaos_per_divine: 30 });
+    const assessment = assessCleanCraftingBase(h.item, h.modBreakdown);
+    expect(assessment.isCleanCraftingBase).toBe(true);
+    expect(assessment.totalExplicitMods).toBe(1);
+    expect(assessment.openAffixes).toBe(5);
+    expect(assessment.hasT1).toBe(true);
+    expect(assessment.minCompIlvl).toBe(82);
+
+    expect(h.tierBand).not.toBe("vendor");
+    expect(h.tierBand).not.toBe("below_average");
+    expect(h.estimatedMinDiv).toBeGreaterThanOrEqual(1);
+    expect(h.sellingTips.some((t) => /clean 1-mod crafting base/i.test(t))).toBe(true);
+  });
+
+  it("cross-references clean Magic crafting-base comps (27-40 div) when 1-mod Rare open_affixes comps are 0", async () => {
+    const bodies: any[] = [];
+    const fetchImpl = makeExchangeAndSearchFetch(bodies, (body) => {
+      const rarity = body?.query?.filters?.type_filters?.filters?.rarity?.option;
+      if (rarity === "rare") {
+        return { total: 0, listings: [] };
+      }
+      if (rarity === "magic") {
+        return {
+          total: 21,
+          listings: [
+            { amount: 27, currency: "divine" },
+            { amount: 29, currency: "divine" },
+            { amount: 30, currency: "divine" },
+            { amount: 35, currency: "divine" },
+            { amount: 40, currency: "divine" },
+            { amount: 40, currency: "divine" },
+          ],
+        };
+      }
+      // If an unfiltered nonunique query were ever sent, it would return 1,059 bricked 4c rares!
+      return {
+        total: 1059,
+        listings: Array.from({ length: 10 }, () => ({ amount: 4, currency: "chaos" })),
+      };
+    });
+
+    const out = await priceItemWithComps({ item_text: PANDEMONIUM_BANE, liveComps: true, trade: trade(fetchImpl) });
+    expect(out.pricingMethod).toBe("live_comps");
+    expect(out.tierBand).not.toBe("vendor");
+    expect(out.recommendedListCurrency).toBe("divine");
+    expect(out.estimatedMinDiv).toBeGreaterThanOrEqual(27);
+    expect(out.estimatedMaxDiv).toBeLessThanOrEqual(45);
+
+    // Level 0: clean Rare with open_affixes: 4, ilvl 82+, uncorrupted, unfractured, tight T1 roll
+    expect(bodies[0].query.type).toBe("Warmonger Bow");
+    expect(bodies[0].query.filters.type_filters.filters.rarity.option).toBe("rare");
+    expect(bodies[0].query.filters.type_filters.filters.ilvl.min).toBe(82);
+    expect(bodies[0].query.filters.misc_filters.filters.corrupted.option).toBe("false");
+    expect(bodies[0].query.filters.misc_filters.filters.fractured_item.option).toBe("false");
+    const rareFilters0: Array<{ id: string; value?: { min?: number } }> = bodies[0].query.stats[0].filters;
+    expect(rareFilters0.some((f) => f.id === "pseudo.pseudo_number_of_empty_affix_mods" && f.value?.min === 4)).toBe(true);
+    expect(rareFilters0.some((f) => f.value?.min === Math.floor(177 * 0.97))).toBe(true);
+
+    // Level 1: clean Magic proxy with ilvl 82+, uncorrupted, unfractured
+    expect(bodies[1].query.type).toBe("Warmonger Bow");
+    expect(bodies[1].query.filters.type_filters.filters.rarity.option).toBe("magic");
+    expect(bodies[1].query.filters.type_filters.filters.ilvl.min).toBe(82);
+    expect(bodies[1].query.filters.misc_filters.filters.corrupted.option).toBe("false");
+    expect(bodies[1].query.filters.misc_filters.filters.fractured_item.option).toBe("false");
+    expect(out.caveat).toMatch(/clean Magic crafting-base comps/i);
+    expect(out.caveat).toMatch(/Magic-to-Rare Essences/i);
+    expect(out.sellingTips.some((t) => /Magic-to-Rare Essences/i.test(t))).toBe(true);
+  });
+
+  it("NEVER falls back to unfiltered bricked 6-mod Rares when all clean crafting-base comps are empty", async () => {
+    const bodies: any[] = [];
+    const fetchImpl = makeExchangeAndSearchFetch(bodies, () => ({ total: 0, listings: [] }));
+
+    const out = await priceItemWithComps({ item_text: PANDEMONIUM_BANE, liveComps: true, trade: trade(fetchImpl) });
+    expect(out.pricingMethod).toBe("heuristic_fallback");
+    expect(out.tierBand).not.toBe("vendor");
+    expect(out.estimatedMinDiv).toBeGreaterThanOrEqual(1);
+    expect(bodies.length).toBeGreaterThanOrEqual(2);
+
+    // Every single query attempted must be guarded (either rarity: "magic" OR rarity: "rare" with open_affixes >= 3)
+    for (const b of bodies) {
+      const rarity = b?.query?.filters?.type_filters?.filters?.rarity?.option;
+      expect(rarity).not.toBe("nonunique");
+      expect(b?.query?.filters?.misc_filters?.filters?.corrupted?.option).toBe("false");
+      expect(b?.query?.filters?.misc_filters?.filters?.fractured_item?.option).toBe("false");
+      expect(b?.query?.filters?.type_filters?.filters?.ilvl?.min).toBe(82);
+      if (rarity === "rare") {
+        const filters: Array<{ id: string; value?: { min?: number } }> = b.query.stats[0].filters;
+        const openAffixFilter = filters.find((f) => f.id === "pseudo.pseudo_number_of_empty_affix_mods");
+        expect(openAffixFilter?.value?.min).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it("prices clean Magic Merciless Warmonger Bow directly against Magic comps", async () => {
+    const bodies: any[] = [];
+    const fetchImpl = makeExchangeAndSearchFetch(bodies, () => ({
+      total: 15,
+      listings: [
+        { amount: 30, currency: "divine" },
+        { amount: 35, currency: "divine" },
+        { amount: 38, currency: "divine" },
+        { amount: 40, currency: "divine" },
+        { amount: 42, currency: "divine" },
+      ],
+    }));
+
+    const out = await priceItemWithComps({ item_text: MAGIC_MERCILESS_BOW, liveComps: true, trade: trade(fetchImpl) });
+    expect(out.pricingMethod).toBe("live_comps");
+    expect(bodies[0].query.filters.type_filters.filters.rarity.option).toBe("magic");
+    expect(bodies[0].query.filters.misc_filters.filters.corrupted.option).toBe("false");
+    expect(bodies[0].query.filters.misc_filters.filters.fractured_item.option).toBe("false");
+    expect(out.estimatedMinDiv).toBeGreaterThanOrEqual(30);
+  });
+
+  it("keeps fractured clean crafting bases isolated to fractured:true comps (never mixing with unfractured or Magic)", async () => {
+    const bodies: any[] = [];
+    const fetchImpl = makeExchangeAndSearchFetch(bodies, () => ({
+      total: 6,
+      listings: [
+        { amount: 165, currency: "divine" },
+        { amount: 175, currency: "divine" },
+        { amount: 180, currency: "divine" },
+        { amount: 185, currency: "divine" },
+        { amount: 195, currency: "divine" },
+      ],
+    }));
+
+    const out = await priceItemWithComps({ item_text: FRACTURED_MERCILESS_BOW, liveComps: true, trade: trade(fetchImpl) });
+    expect(out.pricingMethod).toBe("live_comps");
+    expect(bodies[0].query.filters.misc_filters.filters.fractured_item.option).toBe("true");
+    expect(bodies[0].query.filters.misc_filters.filters.corrupted.option).toBe("false");
+    expect(bodies[0].query.filters.type_filters.filters.rarity.option).toBe("rare");
+    expect(out.estimatedMinDiv).toBeGreaterThanOrEqual(165);
+  });
+
+  it("does NOT classify a corrupted 1-mod item as a clean crafting base", () => {
+    const h = pricePoe2Item({ item_text: CORRUPTED_MERCILESS_BOW });
+    expect(assessCleanCraftingBase(h.item, h.modBreakdown).isCleanCraftingBase).toBe(false);
   });
 });

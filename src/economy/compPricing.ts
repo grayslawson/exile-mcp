@@ -5,10 +5,12 @@ import type { Trade2LiveSearchParams } from "../trade/search.js";
 import { resolveTrade2StatId } from "../trade/url.js";
 import { fetchPoe2ScoutPrices } from "../meta/fetchers.js";
 import {
+  assessCleanCraftingBase,
   extractItemHeaderMetrics,
   isExceptionalSocketsForClass,
   pricePoe2Item,
   summarizeResistances,
+  type CleanCraftingBaseAssessment,
   type ParsedItemHeaderMetrics,
   type ZeroCompPriceEstimate,
 } from "./pricing.js";
@@ -64,6 +66,20 @@ interface CompStat {
   /** True for two-value damage range mods ("Adds A to B ..."), which use rangeFactor on (A + B) / 2. */
   isRange?: boolean;
   label: string;
+}
+
+type CompCandidateTag =
+  | "standard"
+  | "unique"
+  | "clean_rare_base"
+  | "clean_magic_base"
+  | "clean_magic_base_proxy"
+  | "clean_fractured_base";
+
+interface CompLevelCandidate {
+  params: Trade2LiveSearchParams;
+  labels: string[];
+  tag?: CompCandidateTag;
 }
 
 const LEVELS = [
@@ -170,6 +186,7 @@ function levelParams(
     baseType: string;
     ilvl?: number;
     corrupted?: boolean;
+    fractured?: boolean;
     sockets?: number;
     quality?: number;
     defences?: { armour?: number; evasion?: number; energyShield?: number };
@@ -177,7 +194,7 @@ function levelParams(
   headerMetrics: ParsedItemHeaderMetrics,
   league?: string,
   levelIndex = 0,
-): { params: Trade2LiveSearchParams; labels: string[] } {
+): CompLevelCandidate {
   const minCharmSlots = headerMetrics.charmSlots != null && headerMetrics.charmSlots >= 2 ? headerMetrics.charmSlots : undefined;
   const filteredMods =
     minCharmSlots != null
@@ -217,9 +234,19 @@ function levelParams(
       ? Math.floor(headerMetrics.spirit * lvl.defFactor)
       : undefined;
 
-  const minIlvl = levelIndex >= 1 && item.ilvl && item.ilvl > 3 ? Math.max(1, item.ilvl - 3) : undefined;
+  const minIlvl =
+    levelIndex === 0
+      ? item.ilvl && item.ilvl >= 81
+        ? item.ilvl >= 82
+          ? 82
+          : 81
+        : undefined
+      : item.ilvl && item.ilvl > 3
+        ? Math.max(1, item.ilvl - 3)
+        : undefined;
 
   return {
+    tag: "standard",
     labels: chosen.map((c) => c.label),
     params: {
       league,
@@ -238,6 +265,7 @@ function levelParams(
       ...(minSpirit != null ? { min_spirit: minSpirit } : {}),
       ...(minCharmSlots != null ? { min_charm_slots: minCharmSlots } : {}),
       corrupted: Boolean(item.corrupted),
+      ...(levelIndex === 0 ? { fractured: Boolean(item.fractured) } : {}),
       stats: chosen.map((c) => ({
         ...(c.id ? { id: c.id } : { text: c.text }),
         ...(c.base ? { min: Math.floor(c.base * (c.isRange ? lvl.rangeFactor : lvl.factor)) } : {}),
@@ -247,6 +275,218 @@ function levelParams(
       ...(levelIndex >= 1 ? { spread_sample: true } : {}),
     },
   };
+}
+
+function buildCleanCraftingBaseCandidates(
+  stats: { pseudo: CompStat[]; mods: CompStat[] },
+  item: {
+    rarity: "normal" | "magic" | "rare" | "unique";
+    itemClass: string | null;
+    baseType: string;
+    ilvl?: number;
+    corrupted?: boolean;
+    fractured?: boolean;
+    sockets?: number;
+    quality?: number;
+    defences?: { armour?: number; evasion?: number; energyShield?: number };
+  },
+  headerMetrics: ParsedItemHeaderMetrics,
+  cleanBase: CleanCraftingBaseAssessment,
+  league?: string,
+): CompLevelCandidate[] {
+  const minCharmSlots = headerMetrics.charmSlots != null && headerMetrics.charmSlots >= 2 ? headerMetrics.charmSlots : undefined;
+  const filteredMods =
+    minCharmSlots != null ? stats.mods.filter((m) => !/\bCharm\s+Slots?\b/i.test(m.label)) : stats.mods;
+  const allChosen = [...stats.pseudo.slice(0, 2), ...filteredMods.slice(0, 2)].slice(0, 2);
+  const topOne = allChosen.slice(0, 1);
+
+  const defenceGear = isDefenceGearClass(item.itemClass);
+  const def = item.defences;
+  const minEs = defenceGear && def?.energyShield ? Math.floor(def.energyShield * 0.9) : undefined;
+  const minEv = defenceGear && def?.evasion ? Math.floor(def.evasion * 0.9) : undefined;
+  const minAr = defenceGear && def?.armour ? Math.floor(def.armour * 0.9) : undefined;
+  const minDps = headerMetrics.dps != null && headerMetrics.dps >= 40 ? Math.floor(headerMetrics.dps * 0.9) : undefined;
+  const minPdps =
+    headerMetrics.pdps != null &&
+    headerMetrics.pdps >= 40 &&
+    headerMetrics.pdps >= (headerMetrics.dps ?? 0) * 0.35
+      ? Math.floor(headerMetrics.pdps * 0.9)
+      : undefined;
+  const minEdps =
+    headerMetrics.edps != null &&
+    headerMetrics.edps >= 40 &&
+    headerMetrics.edps >= (headerMetrics.dps ?? 0) * 0.35
+      ? Math.floor(headerMetrics.edps * 0.9)
+      : undefined;
+  const sockets = item.sockets ?? 0;
+  const exceptionalSockets = isExceptionalSocketsForClass(item.itemClass ?? "", sockets);
+  const minSocketsStrict = sockets > 0 && (exceptionalSockets || sockets >= 2) ? sockets : undefined;
+  const minSocketsExceptional = exceptionalSockets ? sockets : undefined;
+  const minQuality = (item.quality ?? 0) > 20 ? item.quality : undefined;
+  const minSpirit = headerMetrics.spirit != null && headerMetrics.spirit > 0 ? Math.floor(headerMetrics.spirit * 0.9) : undefined;
+
+  const makeStats = (slice: CompStat[], factor: number, rangeFactor: number) =>
+    slice.map((c) => ({
+      ...(c.id ? { id: c.id } : { text: c.text }),
+      ...(c.base ? { min: Math.floor(c.base * (c.isRange ? rangeFactor : factor)) } : {}),
+    }));
+
+  const commonBase = {
+    league,
+    ...(item.baseType ? { base_type: item.baseType } : {}),
+    ...(item.itemClass ? { category: item.itemClass } : {}),
+    ...(cleanBase.minCompIlvl != null ? { min_ilvl: cleanBase.minCompIlvl } : {}),
+    ...(minQuality != null ? { min_quality: minQuality } : {}),
+    ...(minCharmSlots != null ? { min_charm_slots: minCharmSlots } : {}),
+    corrupted: false,
+    fractured: Boolean(item.fractured),
+    sort: "price_asc" as const,
+    limit: CHEAPEST_N,
+  };
+
+  const rareEquipFilters = {
+    ...(minEs != null ? { min_es: minEs } : {}),
+    ...(minEv != null ? { min_evasion: minEv } : {}),
+    ...(minAr != null ? { min_armour: minAr } : {}),
+    ...(minDps != null ? { min_dps: minDps } : {}),
+    ...(minPdps != null ? { min_pdps: minPdps } : {}),
+    ...(minEdps != null ? { min_edps: minEdps } : {}),
+    ...(minSocketsStrict != null ? { min_sockets: minSocketsStrict } : {}),
+    ...(minSpirit != null ? { min_spirit: minSpirit } : {}),
+  };
+
+  const magicEquipFilters = {
+    ...(minSocketsExceptional != null ? { min_sockets: minSocketsExceptional } : {}),
+  };
+
+  const candidates: CompLevelCandidate[] = [];
+
+  if (item.fractured) {
+    // Fractured 1-2 mod crafting base: never mix with unfractured bricked Rares.
+    candidates.push({
+      tag: "clean_fractured_base",
+      labels: allChosen.map((c) => c.label),
+      params: {
+        ...commonBase,
+        ...rareEquipFilters,
+        rarity: "rare",
+        open_affixes: Math.min(4, cleanBase.openAffixes),
+        stats: makeStats(allChosen, 0.97, 0.92),
+      },
+    });
+    candidates.push({
+      tag: "clean_fractured_base",
+      labels: allChosen.map((c) => c.label),
+      params: {
+        ...commonBase,
+        ...magicEquipFilters,
+        rarity: "rare",
+        open_affixes: 2,
+        stats: makeStats(allChosen, 0.95, 0.88),
+      },
+    });
+    candidates.push({
+      tag: "clean_fractured_base",
+      labels: topOne.map((c) => c.label),
+      params: {
+        ...commonBase,
+        ...magicEquipFilters,
+        rarity: "rare",
+        stats: makeStats(topOne, 0.94, 0.86),
+        spread_sample: true,
+      },
+    });
+    return candidates;
+  }
+
+  if (item.rarity === "magic") {
+    candidates.push({
+      tag: "clean_magic_base",
+      labels: allChosen.map((c) => c.label),
+      params: {
+        ...commonBase,
+        ...magicEquipFilters,
+        rarity: "magic",
+        stats: makeStats(allChosen, 0.97, 0.92),
+      },
+    });
+    candidates.push({
+      tag: "clean_magic_base",
+      labels: topOne.map((c) => c.label),
+      params: {
+        ...commonBase,
+        ...magicEquipFilters,
+        rarity: "magic",
+        stats: makeStats(topOne, 0.92, 0.85),
+        spread_sample: true,
+      },
+    });
+    candidates.push({
+      tag: "clean_rare_base",
+      labels: allChosen.map((c) => c.label),
+      params: {
+        ...commonBase,
+        ...magicEquipFilters,
+        rarity: "rare",
+        open_affixes: 4,
+        stats: makeStats(allChosen, 0.95, 0.88),
+      },
+    });
+    return candidates;
+  }
+
+  // Clean 1-2 mod unfractured Rare crafting base (4-5 open affixes):
+  // 1) Try clean open-affix Rare comps first.
+  // 2) Cross-reference clean Magic crafting-base comps on the same base + ilvl (Trade2 often has 0 1-mod Rares and 20+ Magic bases).
+  // 3) Relax Magic roll slightly / top mod.
+  // 4) Try 3+ open-affix clean Rare comps.
+  // NEVER fall back to unfiltered 6-mod bricked Rares.
+  candidates.push({
+    tag: "clean_rare_base",
+    labels: allChosen.map((c) => c.label),
+    params: {
+      ...commonBase,
+      ...rareEquipFilters,
+      rarity: "rare",
+      open_affixes: Math.min(4, cleanBase.openAffixes),
+      stats: makeStats(allChosen, 0.97, 0.92),
+    },
+  });
+  candidates.push({
+    tag: "clean_magic_base_proxy",
+    labels: allChosen.map((c) => c.label),
+    params: {
+      ...commonBase,
+      ...magicEquipFilters,
+      rarity: "magic",
+      stats: makeStats(allChosen, 0.97, 0.92),
+    },
+  });
+  candidates.push({
+    tag: "clean_magic_base_proxy",
+    labels: topOne.map((c) => c.label),
+    params: {
+      ...commonBase,
+      ...magicEquipFilters,
+      rarity: "magic",
+      stats: makeStats(topOne, 0.92, 0.85),
+      spread_sample: true,
+    },
+  });
+  candidates.push({
+    tag: "clean_rare_base",
+    labels: allChosen.map((c) => c.label),
+    params: {
+      ...commonBase,
+      ...magicEquipFilters,
+      rarity: "rare",
+      open_affixes: 3,
+      stats: makeStats(allChosen, 0.92, 0.85),
+      spread_sample: true,
+    },
+  });
+
+  return candidates;
 }
 
 function buildUniqueLevelCandidates(
@@ -539,7 +779,8 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     }
   }
 
-  const levelCandidates: Array<{ params: Trade2LiveSearchParams; labels: string[] }> = isUnique
+  const cleanBase = assessCleanCraftingBase(item, heuristic.modBreakdown);
+  const levelCandidates: CompLevelCandidate[] = isUnique
     ? buildUniqueLevelCandidates(
         stats,
         {
@@ -552,18 +793,20 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
         },
         headerMetrics,
         league,
-      )
-    : LEVELS.map((lvl, idx) => ({ lvl, idx }))
-        .filter(({ lvl }) => !isJewel || lvl.mods >= 2)
-        .map(({ lvl, idx }) => levelParams(stats, lvl, item, headerMetrics, league, idx))
-        .filter(({ labels }) => !isJewel || labels.length >= 2);
+      ).map((c) => ({ ...c, tag: "unique" as const }))
+    : cleanBase.isCleanCraftingBase
+      ? buildCleanCraftingBaseCandidates(stats, item, headerMetrics, cleanBase, league)
+      : LEVELS.map((lvl, idx) => ({ lvl, idx }))
+          .filter(({ lvl }) => !isJewel || lvl.mods >= 2)
+          .map(({ lvl, idx }) => levelParams(stats, lvl, item, headerMetrics, league, idx))
+          .filter(({ labels }) => !isJewel || labels.length >= 2);
 
   const minComps = input.minComps ?? 5;
-  let best: { level: number; chaos: number[]; median: number; url: string; report: CompLevelReport } | null = null;
+  let best: { level: number; chaos: number[]; median: number; url: string; report: CompLevelReport; tag?: CompCandidateTag } | null = null;
   let dilutedFallbackRejected = false;
   const seen = new Set<string>();
   for (const [i, candidate] of levelCandidates.entries()) {
-    const { params, labels } = candidate;
+    const { params, labels, tag } = candidate;
     const key = JSON.stringify(params);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -590,7 +833,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
         break;
       }
       if (!best || report.usable > best.report.usable) {
-        best = { level: i, chaos, median: summary?.median ?? 0, url: res.trade_url, report };
+        best = { level: i, chaos, median: summary?.median ?? 0, url: res.trade_url, report, tag };
       }
       if (report.usable >= minComps) break;
     } catch (err) {
@@ -616,8 +859,28 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
       ? `${toDiv(sum.median)} div (~${Math.round(sum.median)} chaos, ~${toEx(sum.median)} ex at ${rate})`
       : `~${Math.max(1, Math.round(sum.median))} chaos (~${toEx(sum.median)} ex, ~${toDiv(sum.median)} div at ${rate})`;
 
+  const baseLabel = item.baseType || item.itemClass || "base";
+  const ilvlNote = cleanBase.minCompIlvl ? `ilvl ${cleanBase.minCompIlvl}+, ` : "";
+  let caveat = `Priced from ${sum.kept} live Trade2 comps (${best.level >= 1 ? `spread-sampled ${CHEAPEST_N}, ilvl/class guarded` : `cheapest ${CHEAPEST_N}`}, outliers removed${sum.removed ? `: ${sum.removed}` : ""}; relaxation level ${best.level}). Quartiles of asking prices, not sale prices. The zero-comp heuristic estimate is in heuristicEstimate.`;
+  const sellingTips = [...heuristic.sellingTips];
+  if (best.tag === "clean_magic_base_proxy") {
+    caveat = `Clean crafting base (${cleanBase.totalExplicitMods}-mod Rare, ${cleanBase.openAffixes} open affixes): priced from ${sum.kept} clean Magic crafting-base comps on ${baseLabel} (${ilvlNote}uncorrupted, unfractured; outliers removed${sum.removed ? `: ${sum.removed}` : ""}) because too few clean open-affix Rare comps were listed. Magic bases can command a slight premium over a 1–2 mod Rare when Magic-to-Rare Essences apply; do not price against bricked 6-mod Rares. Quartiles of asking prices, not sale prices.`;
+    sellingTips.unshift(
+      `Clean ${cleanBase.totalExplicitMods}-mod Rare crafting base priced against clean Magic crafting-base comps on ${baseLabel}: Magic bases can command a slight premium when Magic-to-Rare Essences apply, so consider listing slightly below Magic floor or walking down from comp median.`,
+    );
+  } else if (best.tag === "clean_rare_base" || best.tag === "clean_magic_base" || best.tag === "clean_fractured_base") {
+    const kind =
+      best.tag === "clean_fractured_base"
+        ? "fractured crafting-base"
+        : best.tag === "clean_magic_base"
+          ? "Magic crafting-base"
+          : "clean open-affix Rare crafting-base";
+    caveat = `Clean crafting base (${cleanBase.totalExplicitMods}-mod ${item.rarity}, ${cleanBase.openAffixes} open affixes): priced from ${sum.kept} live ${kind} comps on ${baseLabel} (${ilvlNote}uncorrupted, ${item.fractured ? "fractured" : "unfractured"}; outliers removed${sum.removed ? `: ${sum.removed}` : ""}; relaxation level ${best.level}). Quartiles of asking prices, not sale prices.`;
+  }
+
   return {
     ...heuristic,
+    sellingTips,
     pricingMethod: "live_comps",
     confidence,
     estimatedMinEx: toEx(sum.q1),
@@ -633,7 +896,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     recommendedStartPrice: `${start}; comp range ${sum.q1}-${sum.q3} chaos`,
     tradeSearchUrl: best.url,
     compSearchUrl: best.url,
-    caveat: `Priced from ${sum.kept} live Trade2 comps (${best.level >= 1 ? `spread-sampled ${CHEAPEST_N}, ilvl/class guarded` : `cheapest ${CHEAPEST_N}`}, outliers removed${sum.removed ? `: ${sum.removed}` : ""}; relaxation level ${best.level}). Quartiles of asking prices, not sale prices. The zero-comp heuristic estimate is in heuristicEstimate.`,
+    caveat,
     comps: { levels, usedLevel: best.level, count: sum.kept, outliersRemoved: sum.removed, chaos: { q1: sum.q1, median: sum.median, q3: sum.q3, min: sum.min, max: sum.max }, rates: ratesView(rates) },
     heuristicEstimate: { minEx: heuristic.estimatedMinEx, maxEx: heuristic.estimatedMaxEx, minDiv: heuristic.estimatedMinDiv, maxDiv: heuristic.estimatedMaxDiv, tierBand: heuristic.tierBand },
   };
