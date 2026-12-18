@@ -888,7 +888,7 @@ export function collectPoe2100CraftWarnings(input: Poe2100WarningInput): string[
 
   if (omens.some((o) => /chaotic[_\s]+(?:rarity|quantity|monsters|effectiveness)/i.test(o))) {
     add(
-      "PoE2 1.0.0 Removed Ritual Omen: Omen of Chaotic Rarity, Omen of Chaotic Quantity, Omen of Chaotic Monsters, and Omen of Chaotic Effectiveness are no longer obtainable in PoE2 1.0.0.",
+      "PoE2 1.0.0 Removed Ritual Omen: Omen of Chaotic Rarity, Omen of Chaotic Quantity, Omen of Chaotic Monsters, and Omen of Chaotic Effectiveness are no longer obtainable in PoE2 1.0.0.", // legacy-guard
     );
   }
 

@@ -54,7 +54,7 @@ export const POE2_MECHANICS_1_0: readonly MechanicEntry[] = [
     rules: [
       "Tier 1 (T1) is ALWAYS the highest/best mod tier in PoE2 (inverted from early EA).",
       "Removed PoE1 crafting levers that DO NOT EXIST in PoE2: Orb of Scouring, Orb of Alteration, Crafting Bench (metacrafts like Prefixes Cannot Be Changed), Fossils/Resonators, Harvest Reforge, Veiled Orbs.",
-      "Removed PoE2 Early Access crafting mechanics (NOT in 1.0.0): Expedition Recombinator (disabled in 0.5.0; /reclaimexpeditioninventories recovers old items), Omen of Recombination (removed in 0.5.0), Homogenising Exaltation/Coronation, Sinistral/Dextral Coronation, Sinistral/Dextral Alchemy, Omen of Greater Annulment, and unobtainable Chaotic Ritual Omens.",
+      "Removed PoE2 Early Access crafting mechanics (NOT in 1.0.0): Expedition Recombinator (disabled in 0.5.0; /reclaimexpeditioninventories recovers old items), Omen of Recombination (removed in 0.5.0), Omen of Corruption (removed from active drop pools and the Currency Exchange; legacy Standard-only), Homogenising Exaltation/Coronation, Sinistral/Dextral Coronation, Sinistral/Dextral Alchemy, Omen of Greater Annulment, and unobtainable Chaotic Ritual Omens.",
       "Greater Transmutation/Augmentation enforce min mod level 44; Perfect Transmutation/Augmentation enforce min mod level 70.",
       "Greater Regal/Chaos/Exalted Orbs enforce min mod level 35; Perfect Regal/Chaos/Exalted Orbs enforce min mod level 50.",
       "Fracturing Orb requires a Rare item with at least 4 explicit modifiers (cannot fracture a 3-mod rare or magic item).",
@@ -62,7 +62,7 @@ export const POE2_MECHANICS_1_0: readonly MechanicEntry[] = [
     ],
     poe1Traps: [
       "NEVER recommend Orb of Scouring, Alteration spam, Crafting Bench, 'Prefixes Cannot Be Changed', or Fossils.",
-      "NEVER recommend Expedition Recombinator or Omen of Recombination (disabled/removed in PoE2 0.5.0; neither exists in PoE2 1.0.0).",
+      "NEVER recommend Expedition Recombinator, Omen of Recombination (disabled/removed in PoE2 0.5.0), or Omen of Corruption (removed from active drop pools and the Currency Exchange; legacy Standard-only — unavailable in active PoE2 1.0.0 league crafting).",
       "NEVER say T1 is the worst tier.",
     ],
     keywords: ["scouring", "alteration", "crafting bench", "t1", "tier", "greater", "perfect", "exalted", "chaos", "fracturing", "metacrafts", "fossils", "essence", "harvest", "reforge", "harvest reforge", "veiled", "veiled orb", "veiled orbs"],

@@ -471,7 +471,7 @@ Item Level: 82
       item_text: finishedRingNeedsDivine,
       pool: ringPool,
       targets: ["+115 to maximum Life", "+#% to Fire Resistance", "+#% to Cold Resistance", "+#% to Lightning Resistance"],
-      prices: { baseEx: 4000, lockEx: 2000, divineEx: 250, sanctificationEx: 200, vaalEx: 2, corruptionOmenEx: 15 },
+      prices: { baseEx: 4000, lockEx: 2000, divineEx: 250, sanctificationEx: 200, vaalEx: 2 },
     });
 
     expect(finisherAdv.missing_targets).toEqual([]);
@@ -479,7 +479,7 @@ Item Level: 82
     expect(finisherAdv.alternatives.some((a) => /^Divine Orb/i.test(a.action))).toBe(true);
     expect(finisherAdv.alternatives.some((a) => /^Omen of Sanctification \+ Divine Orb/i.test(a.action) && /Irreversible/i.test(a.risk))).toBe(true);
     expect(finisherAdv.alternatives.some((a) => /^Vaal Orb\b/i.test(a.action) && /Irreversible/i.test(a.risk))).toBe(true);
-    expect(finisherAdv.alternatives.some((a) => /^Omen of Corruption \+ Vaal Orb/i.test(a.action))).toBe(true);
+    expect(finisherAdv.alternatives.some((a) => /Omen of Corruption/i.test(a.action))).toBe(false);
     expect(finisherAdv.alternatives.some((a) => /^Hinekora's Lock\b/i.test(a.action))).toBe(true);
     expect(finisherAdv.strategic_notes?.some((n) => /Hinekora's Lock Foresight/i.test(n))).toBe(true);
     assertCleanCopyAndGuard(finishedRingNeedsDivine, ringPool, finisherAdv);

@@ -167,7 +167,6 @@ export interface ExtendedCraftPrices extends Required<CraftPrices> {
   divineEx: number;
   hinekoraLockEx: number;
   vaalEx: number;
-  corruptionOmenEx: number;
   sanctificationEx: number;
   artificerOrbEx: number;
   chanceOrbEx: number;
@@ -264,7 +263,6 @@ const EXTRA_DEFAULT_CRAFT_PRICES = {
   divineEx: 250,
   hinekoraLockEx: 2000,
   vaalEx: 2,
-  corruptionOmenEx: 15,
   sanctificationEx: 200,
   artificerOrbEx: 1,
   chanceOrbEx: 1,
@@ -460,11 +458,6 @@ const PRICE_ALIASES: Record<string, NumericCraftPriceKey> = {
   vaal: "vaalEx",
   vaalOrbEx: "vaalEx",
   vaalEx: "vaalEx",
-  corruption_omen: "corruptionOmenEx",
-  omen_of_corruption: "corruptionOmenEx",
-  omenOfCorruptionEx: "corruptionOmenEx",
-  corruptionEx: "corruptionOmenEx",
-  corruptionOmenEx: "corruptionOmenEx",
   sanctification: "sanctificationEx",
   omen_of_sanctification: "sanctificationEx",
   omenOfSanctificationEx: "sanctificationEx",

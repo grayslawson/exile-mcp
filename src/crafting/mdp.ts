@@ -66,8 +66,6 @@ export interface CraftPlanFinisherConfig {
     actionCostEx?: number;
     resetCostEx?: number;
   };
-  /** Optional Omen of Corruption toggle on Vaal Orb evaluation. */
-  useOmenOfCorruption?: boolean;
   /** Optional socket/quality/Liquid Emotion auxiliary finisher settings. */
   currentSockets?: number;
   maxSockets?: number;
@@ -88,7 +86,6 @@ export interface CraftPlanFinisherSummary {
   divine?: DivineRollEvResult;
   hinekora_lock?: HinekoraLockEvResult;
   vaal: VaalCorruptionSummary;
-  vaal_omen: VaalCorruptionSummary;
   sanctification: SanctificationSummary;
   chance_orb?: ChanceOrbEvResult;
   notes: string[];
@@ -1635,14 +1632,6 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
       itemClass: input.pool.itemClass,
       itemValueEx: itemValEx,
       vaalEx: prices.vaalEx,
-      useOmen: false,
-    });
-    const vaalOmen = computeVaalCorruptionSummary({
-      itemClass: input.pool.itemClass,
-      itemValueEx: itemValEx,
-      vaalEx: prices.vaalEx,
-      omenOfCorruptionEx: prices.corruptionOmenEx,
-      useOmen: true,
     });
     const sanctification = computeSanctificationSummary({
       itemValueEx: itemValEx,
@@ -1687,7 +1676,6 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
       ...(divineSummary ? { divine: divineSummary } : {}),
       ...(lockSummary ? { hinekora_lock: lockSummary } : {}),
       vaal: vaalPlain,
-      vaal_omen: vaalOmen,
       sanctification,
       ...(chanceOrbSummary ? { chance_orb: chanceOrbSummary } : {}),
       notes: finisherNotes,

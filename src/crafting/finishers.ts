@@ -320,7 +320,9 @@ export function computeHinekoraLockEv(input: HinekoraLockEvInput): HinekoraLockE
 export interface VaalCorruptionInput {
   itemValueEx: number;
   vaalEx: number;
+  /** @deprecated Removed from active PoE 2 1.0 drop pools & Currency Exchange (legacy Standard-only); ignored. */
   omenOfCorruptionEx?: number;
+  /** @deprecated Removed from active PoE 2 1.0 drop pools & Currency Exchange (legacy Standard-only); ignored. */
   useOmen?: boolean;
   isUnique?: boolean;
   isCultivation?: boolean;
@@ -374,7 +376,7 @@ function isClassSocketable(itemClass?: string): boolean {
 }
 
 /**
- * Summarizes PoE 2 Vaal Orb (optionally with Omen of Corruption) or Vaal Cultivation Orb
+ * Summarizes PoE 2 Vaal Orb or Vaal Cultivation Orb
  * outcomes, irreversible corruption state, and community-estimated outcome weights.
  */
 export function computeVaalCorruptionSummary(input: VaalCorruptionInput): VaalCorruptionSummary {
@@ -387,7 +389,8 @@ export function computeVaalCorruptionSummary(input: VaalCorruptionInput): VaalCo
 
   if (isCultivation) {
     if (useOmenRequested) {
-      warnings.push("Omen of Corruption applies to Vaal Orb only, not Vaal Cultivation Orb; ignoring Omen of Corruption.");
+      // legacy-guard: explicit removal disclaimer for deprecated caller flag
+      warnings.push("Omen of Corruption was removed from active drop pools and the Currency Exchange in PoE 2 (legacy Standard-only) and never applied to Vaal Cultivation Orb; ignoring.");
     }
     if (input.isUnique === false) {
       warnings.push("Vaal Cultivation Orb requires a Unique item (cannot be used on Normal, Magic, or Rare items).");
@@ -429,20 +432,18 @@ export function computeVaalCorruptionSummary(input: VaalCorruptionInput): VaalCo
     };
   }
 
-  const omenCostEx = useOmenRequested ? Math.max(0, input.omenOfCorruptionEx ?? 0) : 0;
-  const actionCostEx = vaalEx + omenCostEx;
+  const actionCostEx = vaalEx;
   const modifyLabel = input.isUnique
     ? "Modifies/rerolls unique modifier roll values (can roll above or below normal bounds)"
     : "Randomly rerolls/replaces 1 to 3 explicit modifiers (can brick key affixes)";
 
-  const rawOutcomes: Array<{ id: VaalCorruptionOutcome["id"]; label: string; weight: number }> = [];
-  if (!useOmenRequested) {
-    rawOutcomes.push({
+  const rawOutcomes: Array<{ id: VaalCorruptionOutcome["id"]; label: string; weight: number }> = [
+    {
       id: "no_change",
       label: "No change (item becomes Corrupted only)",
       weight: 1,
-    });
-  }
+    },
+  ];
   rawOutcomes.push({
     id: "corruption_enchant",
     label: "Adds a Vaal Corruption enchantment/implicit above the modifier line",
@@ -474,7 +475,8 @@ export function computeVaalCorruptionSummary(input: VaalCorruptionInput): VaalCo
     "Irreversible (corrupted: true): Vaal Orb permanently Corrupts the item; finish all crafting, Quality, Rune Sockets, and Catalysts beforehand.",
   );
   if (useOmenRequested) {
-    warnings.push("Omen of Corruption removes the no-change outcome, forcing an alteration on the Vaal Orb.");
+    // legacy-guard: explicit removal disclaimer when deprecated useOmen flag is passed
+    warnings.push("Omen of Corruption was removed from active drop pools and the Currency Exchange in PoE 2 (legacy Standard-only); modeling plain Vaal Orb outcomes instead.");
   }
   warnings.push("Outcome weights are community estimates (isCommunityEstimate: true) assuming uniform buckets.");
 
@@ -482,12 +484,12 @@ export function computeVaalCorruptionSummary(input: VaalCorruptionInput): VaalCo
     currency: "Vaal Orb",
     corrupted: true,
     irreversible: true,
-    useOmenOfCorruption: useOmenRequested,
+    useOmenOfCorruption: false,
     actionCostEx,
     itemValueEx,
     socketable,
     outcomes,
-    noChangeEliminated: useOmenRequested,
+    noChangeEliminated: false,
     warnings,
     isCommunityEstimate: true,
   };

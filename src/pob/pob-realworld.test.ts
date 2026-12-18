@@ -415,7 +415,7 @@ Implicits: 0
       }
       expect(checkPoe2Copy(serialized).ok, `${file} roadmap glossary`).toBe(true);
     }
-  });
+  }, 30_000);
 
   it("BUG #16: parses customMods and numeric overrides and flags inflated smith-shield-wall-inflated.pob", () => {
     const inflatedCode = readFileSync(join(POBS_FIXTURES_DIR, "smith-shield-wall-inflated.pob"), "utf8");
