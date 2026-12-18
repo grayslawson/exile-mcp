@@ -126,6 +126,13 @@ checkOrWrite("flake.nix", (src) =>
   src.replace(/^(\s*version\s*=\s*)"[^"]+"/m, `$1"${targetVersion}"`),
 );
 
+// 11. manifest.json
+checkOrWrite("manifest.json", (src) => {
+  const doc = JSON.parse(src);
+  doc.version = targetVersion;
+  return `${JSON.stringify(doc, null, 2)}\n`;
+});
+
 if (checkOnly) {
   if (drifted.length > 0) {
     console.error(`Version drift detected (expected ${targetVersion}):`);
@@ -133,11 +140,11 @@ if (checkOnly) {
     console.error(`Run "npm run version:sync" to synchronize all files.`);
     process.exit(1);
   }
-  console.log(`Version sync OK: all 10 manifests match v${targetVersion}`);
+  console.log(`Version sync OK: all 11 manifests match v${targetVersion}`);
 } else {
   console.log(
     updated.length > 0
       ? `Synced version v${targetVersion} across ${updated.length} file(s): ${updated.join(", ")}`
-      : `All 10 manifests already at v${targetVersion}`,
+      : `All 11 manifests already at v${targetVersion}`,
   );
 }

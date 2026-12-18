@@ -32,6 +32,7 @@
         { "type": "json", "path": "server.json", "jsonpath": "$.packages[0].version" },
         { "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" },
         { "type": "json", "path": "openclaw.plugin.json", "jsonpath": "$.version" },
+        { "type": "json", "path": "manifest.json", "jsonpath": "$.version" },
         { "type": "generic", "path": "charts/exile-mcp/Chart.yaml" },
         { "type": "generic", "path": "deploy/flux/helmrelease.yaml" },
         { "type": "generic", "path": "flake.nix" }

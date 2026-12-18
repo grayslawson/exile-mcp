@@ -137,6 +137,9 @@ function shouldExcludeFile(relPosixPath, sizeBytes, isDataDir) {
   const base = relPosixPath.slice(relPosixPath.lastIndexOf("/") + 1);
   if (EXCLUDED_BASENAMES.has(base)) return true;
   if (/\.tmp(?:\.|$)/i.test(base)) return true;
+  if (!isDataDir && (base.endsWith(".d.ts") || base.endsWith(".map") || base.endsWith(".tsbuildinfo"))) {
+    return true;
+  }
   if (isDataDir) {
     const lower = base.toLowerCase();
     if (EXCLUDED_DATA_EXTS.some((ext) => lower.endsWith(ext))) return true;
@@ -181,6 +184,7 @@ export function buildMcpbManifest(pkg) {
   const repoUrl = repoRaw.replace(/^git\+/, "").replace(/\.git$/, "");
 
   return {
+    $schema: "https://raw.githubusercontent.com/anthropics/mcpb/main/schemas/mcpb-manifest-v0.3.schema.json",
     manifest_version: "0.3",
     name: pkg.name ?? "exile-mcp",
     display_name: "Exile MCP — PoE 2",
@@ -195,9 +199,38 @@ export function buildMcpbManifest(pkg) {
       url: repoUrl,
     },
     ...(typeof pkg.homepage === "string" && pkg.homepage.trim() ? { homepage: pkg.homepage.trim() } : {}),
+    documentation: `${repoUrl}/blob/main/docs/MCP-CLIENTS.md`,
+    support: `${repoUrl}/issues`,
+    icon: "assets/logo-400.png",
+    privacy_policies: [`${repoUrl}/blob/main/PRIVACY.md`],
     license: pkg.license ?? "MIT",
     keywords: Array.isArray(pkg.keywords) ? pkg.keywords : ["path-of-exile-2", "poe2", "mcp", "pob2"],
     tools_generated: true,
+    prompts_generated: true,
+    compatibility: {
+      platforms: ["darwin", "win32", "linux"],
+      runtimes: {
+        node: ">=24.0.0",
+      },
+    },
+    user_config: {
+      poe2_league: {
+        type: "string",
+        title: "PoE 2 League",
+        description: "Optional Path of Exile 2 league override for Trade2, poe2scout, and poe.ninja lookups.",
+        required: false,
+        default: "Conquerors of Wraeclast",
+      },
+      poesessid: {
+        type: "string",
+        title: "Trade2 POESESSID Cookie",
+        description:
+          "Optional pathofexile.com session cookie for signed-in Trade2 weighted searches. Sent only to pathofexile.com; never logged or included in telemetry.",
+        required: false,
+        sensitive: true,
+        default: "",
+      },
+    },
     server: {
       type: "node",
       entry_point: "dist/mcp/cli.js",
@@ -206,6 +239,8 @@ export function buildMcpbManifest(pkg) {
         args: ["${__dirname}/dist/mcp/cli.js"],
         env: {
           EXILE_MCP_PROFILE: "core",
+          POE2_LEAGUE: "${user_config.poe2_league}",
+          EXILE_MCP_POESESSID: "${user_config.poesessid}",
         },
       },
     },
@@ -251,13 +286,40 @@ function main() {
   }
 
   const outPath = parseOutArg(process.argv.slice(2)) ?? resolve(ROOT, "dist-mcpb", `${pkg.name}-${pkg.version}.mcpb`);
-  const manifest = buildMcpbManifest(pkg);
-  const manifestBuf = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+  const manifestPath = resolve(ROOT, "manifest.json");
+  let manifest;
+  let manifestBuf;
+  let manifestMtime = new Date();
+  if (existsSync(manifestPath)) {
+    const rawManifest = readFileSync(manifestPath, "utf8");
+    manifest = JSON.parse(rawManifest);
+    if (manifest.version !== pkg.version) {
+      console.error(
+        `manifest.json version (${manifest.version}) does not match package.json (${pkg.version}). Run "npm run version:sync".`,
+      );
+      process.exit(1);
+    }
+    manifestBuf = Buffer.from(rawManifest, "utf8");
+    manifestMtime = statSync(manifestPath).mtime;
+  } else {
+    manifest = buildMcpbManifest(pkg);
+    manifestBuf = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+  }
 
   const entries = [
-    { name: "manifest.json", data: manifestBuf, mtime: new Date() },
+    { name: "manifest.json", data: manifestBuf, mtime: manifestMtime },
     { name: "package.json", data: readFileSync(pkgPath), mtime: statSync(pkgPath).mtime },
   ];
+
+  if (typeof manifest.icon === "string" && manifest.icon && !/^https?:\/\//i.test(manifest.icon)) {
+    const iconRel = manifest.icon.replace(/\\/g, "/").replace(/^\.\//, "");
+    const iconPath = resolve(ROOT, iconRel);
+    if (!existsSync(iconPath)) {
+      console.error(`Manifest icon not found at ${iconPath}`);
+      process.exit(1);
+    }
+    entries.push({ name: iconRel, data: readFileSync(iconPath), mtime: statSync(iconPath).mtime });
+  }
 
   const licensePath = resolve(ROOT, "LICENSE");
   if (existsSync(licensePath)) {

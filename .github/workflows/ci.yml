@@ -55,6 +55,7 @@ jobs:
       - run: npm run audit:catalog
       - run: npm run i18n:check
       - run: npm run build
+      - run: npm run build:mcpb
       - run: npm run typecheck
       - run: npm test
       - run: node dist/mcp/cli.js eval
