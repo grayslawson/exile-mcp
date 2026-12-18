@@ -307,6 +307,58 @@ jobs:
           ./mcp-publisher login github-oidc
           ./mcp-publisher publish server.json
 
+  publish-clawhub:
+    name: Publish to OpenClaw ClawHub
+    needs: [verify, publish-npm]
+    if: ${{ github.event_name == 'push' || inputs.publish_npm }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      CLAWHUB_VERSION: "0.28.0"
+      CLAWHUB_TOKEN: ${{ secrets.CLAWHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Sync manifest versions
+        run: node scripts/sync-version.mjs --set "${{ needs.verify.outputs.version }}"
+
+      - name: Stage slim ClawHub bundle (< 4 MB upload limit)
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/clawhub-stage
+          mkdir -p /tmp/clawhub-stage
+          cp openclaw.plugin.json .mcp.json package.json README.md LICENSE /tmp/clawhub-stage/
+          for dir in .claude-plugin skills commands agents; do
+            if [ -d "$dir" ]; then cp -R "$dir" "/tmp/clawhub-stage/$dir"; fi
+          done
+          du -sh /tmp/clawhub-stage
+
+      - name: Publish bundle-plugin to ClawHub
+        run: |
+          set -euo pipefail
+          VER="${{ needs.verify.outputs.version }}"
+          TAG="v${VER}"
+          if [ -n "${CLAWHUB_TOKEN:-}" ]; then
+            npx --yes "clawhub@${CLAWHUB_VERSION}" login --token "${CLAWHUB_TOKEN}" --no-browser
+          fi
+          npx --yes "clawhub@${CLAWHUB_VERSION}" package publish /tmp/clawhub-stage \
+            --family bundle-plugin \
+            --bundle-format claude \
+            --owner grayslawson \
+            --name exile-mcp \
+            --version "${VER}" \
+            --source-repo grayslawson/exile-mcp \
+            --source-commit "${GITHUB_SHA}" \
+            --source-ref "${TAG}" \
+            --changelog "Automated release ${TAG} of ExileMCP." \
+            --json
+
   publish-docker:
     name: Publish Docker Image (GHCR)
     needs: [verify]
