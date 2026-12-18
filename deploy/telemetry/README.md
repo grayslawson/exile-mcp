@@ -51,3 +51,14 @@ exile-mcp telemetry enable --endpoint https://your-collector.example/v1/events
 # or per-command:
 EXILE_MCP_TELEMETRY_URL=https://your-collector.example/v1/events exile-mcp report-sale ...
 ```
+
+## Observatory Dashboard (`dashboard/server.mjs`)
+
+Run the zero-dependency live dashboard:
+
+```bash
+node deploy/telemetry/dashboard/server.mjs
+```
+
+- `GET /api/traffic` (and `POST /api/traffic/refresh` or `?refresh=1`): aggregates in-memory cached public metrics (npm daily/point downloads with release-day bot/mirror spike clamping, GitHub repository stats & release asset downloads, Glama score badge, and opt-in telemetry install counts; default 10m TTL via `EXILE_MCP_TRAFFIC_CACHE_MS`). Deep-link directly via `#traffic` or `?tab=traffic`.
+- `EXILE_MCP_GITHUB_TOKEN` (optional fine-grained PAT with **Administration: Read** and **Contents: Read**): unlocks 14-day GitHub Traffic views, unique visitors, clones, top referrers, and popular paths, and raises GitHub API rate limits.

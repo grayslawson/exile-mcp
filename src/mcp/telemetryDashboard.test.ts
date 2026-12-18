@@ -105,6 +105,9 @@ describe("exile-mcp local telemetry & feedback dashboard", () => {
       const html = await htmlRes.text();
       expect(html).toContain("EXILE-MCP OBSERVATORY");
       expect(html).toContain("/api/stream");
+      expect(html).toContain('data-tab="traffic"');
+      expect(html).toContain("Traffic &amp; Usage");
+      expect(html).toContain("/api/traffic");
 
       // 2. Snapshot aggregation
       const snapRes = await fetch(`${base}/api/snapshot?window=30d`);
@@ -193,5 +196,359 @@ describe("exile-mcp local telemetry & feedback dashboard", () => {
     expect(shown.excludedEvents).toBe(0);
     expect(shown.includeSelf).toBe(true);
     expect(mod.parseIdList(" A, b  c ")).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("telemetry dashboard Traffic & Usage helpers and /api/traffic", () => {
+  const sampleGlamaSvg = `<svg xmlns="http://www.w3.org/2000/svg"><title>ExileMCP – MCP server rated A on Glama</title><desc>Glama score badge for grayslawson/exile-mcp: claimed by its maintainer, tool definitions rated A, 5,494 weekly npm downloads, 9 tools, maintenance rated B.</desc></svg>`;
+
+  it("parseGlamaBadge parses valid SVG metadata and handles malformed input gracefully", async () => {
+    // @ts-expect-error plain ESM without types
+    const mod = await import("../../deploy/telemetry/dashboard/server.mjs");
+
+    const parsed = mod.parseGlamaBadge(sampleGlamaSvg);
+    expect(parsed.ok).toBe(true);
+    expect(parsed.overallGrade).toBe("A");
+    expect(parsed.toolDefinitionsGrade).toBe("A");
+    expect(parsed.maintenanceGrade).toBe("B");
+    expect(parsed.claimed).toBe(true);
+    expect(parsed.weeklyDownloads).toBe(5494);
+    expect(parsed.toolCount).toBe(9);
+
+    const bad = mod.parseGlamaBadge("<svg><rect width='10' height='10'/></svg>");
+    expect(bad.ok).toBe(false);
+    expect(bad.overallGrade).toBeNull();
+    expect(bad.weeklyDownloads).toBeNull();
+
+    const empty = mod.parseGlamaBadge(null);
+    expect(empty.ok).toBe(false);
+    expect(empty.title).toBeNull();
+  });
+
+  it("estimateHumanUsage clamps release-day spikes, respects observed floor, and handles empty/zero days", async () => {
+    // @ts-expect-error plain ESM without types
+    const mod = await import("../../deploy/telemetry/dashboard/server.mjs");
+    const nowMs = Date.parse("2026-12-17T12:00:00Z");
+
+    const est = mod.estimateHumanUsage({
+      npmDaily: [
+        { day: "2026-12-10", downloads: 20 },
+        { day: "2026-12-11", downloads: 0 },
+        { day: "2026-12-12", downloads: 800 }, // release day spike
+        { day: "2026-12-13", downloads: 250 }, // +1d mirror spillover
+        { day: "2026-12-14", downloads: 30 },
+        { day: "2026-12-15", downloads: 24 },
+        { day: "2026-12-16", downloads: 26 },
+      ],
+      releases: [{ tag_name: "v0.2.0-alpha.1", published_at: "2026-12-12T18:00:00Z" }],
+      installs: [
+        { shortId: "111111", latestMs: nowMs - 2 * 3600_000 }, // 24h + 7d
+        { shortId: "222222", latestMs: nowMs - 3 * 86400_000 }, // 7d
+        { shortId: "333333", latestMs: nowMs - 14 * 86400_000 }, // older than 7d
+      ],
+      nowMs,
+      githubUniqueViews14d: 300,
+    });
+
+    // Quiet non-zero non-release/non-adjacent days: [20, 24, 26, 30] -> median = 25
+    expect(est.quietDayMedian).toBe(25);
+    expect(est.raw30d).toBe(20 + 0 + 800 + 250 + 30 + 24 + 26);
+    // Clamped cap = 25 * 1.5 = 37.5 -> Dec 12 & Dec 13 each clamped to 37.5
+    expect(est.botAdjusted30d).toBe(Math.round(20 + 0 + 37.5 + 37.5 + 30 + 24 + 26));
+    expect(est.releaseDaySpikes30d).toBe(est.raw30d - est.botAdjusted30d);
+    expect(est.observedOptInInstalls).toBe(3);
+    expect(est.observedOptIn7d).toBe(2);
+    expect(est.observedOptIn24h).toBe(1);
+    expect(est.estimatedTotalRange.low).toBe(3);
+    expect(est.estimatedTotalRange.high).toBe(105); // max(3*20=60, 25*3=75, 300*0.35=105)
+    expect(est.daily.find((d: { day: string }) => d.day === "2026-12-12")?.isReleaseDay).toBe(true);
+    expect(est.daily.find((d: { day: string }) => d.day === "2026-12-13")?.isAdjacentReleaseDay).toBe(true);
+
+    // Observed floor is never exceeded downward even when npm/views are 0
+    const floorCase = mod.estimateHumanUsage({
+      npmDaily: [{ day: "2026-12-16", downloads: 0 }],
+      releases: [],
+      installs: [
+        { shortId: "a", latestMs: nowMs },
+        { shortId: "b", latestMs: nowMs },
+      ],
+      nowMs,
+    });
+    expect(floorCase.quietDayMedian).toBe(0);
+    expect(floorCase.estimatedTotalRange.low).toBe(2);
+    expect(floorCase.estimatedTotalRange.high).toBe(40);
+
+    // Empty edge case
+    const emptyCase = mod.estimateHumanUsage();
+    expect(emptyCase.quietDayMedian).toBe(0);
+    expect(emptyCase.raw30d).toBe(0);
+    expect(emptyCase.botAdjusted30d).toBe(0);
+    expect(emptyCase.estimatedTotalRange).toEqual({ low: 0, high: 0 });
+  });
+
+  function makeMockFetch(opts: {
+    trafficMode?: "ok" | "forbidden" | "fail_all";
+    failAll?: boolean;
+    npmDownloadsDay?: number;
+  } = {}) {
+    const calls: string[] = [];
+    const fetchImpl = async (url: string) => {
+      calls.push(url);
+      if (opts.failAll) {
+        return { ok: false, status: 503, json: async () => ({}), text: async () => "" };
+      }
+      if (url.includes("api.npmjs.org/downloads/point/last-day")) {
+        return { ok: true, status: 200, json: async () => ({ downloads: opts.npmDownloadsDay ?? 42 }) };
+      }
+      if (url.includes("api.npmjs.org/downloads/point/last-week")) {
+        return { ok: true, status: 200, json: async () => ({ downloads: 420 }) };
+      }
+      if (url.includes("api.npmjs.org/downloads/point/last-month")) {
+        return { ok: true, status: 200, json: async () => ({ downloads: 1500 }) };
+      }
+      if (url.includes("api.npmjs.org/downloads/range/last-month")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            downloads: [
+              { day: "2026-12-14", downloads: 20 },
+              { day: "2026-12-15", downloads: 500 },
+              { day: "2026-12-16", downloads: 22 },
+            ],
+          }),
+        };
+      }
+      if (url.endsWith("/repos/grayslawson/exile-mcp")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            stargazers_count: 88,
+            forks_count: 9,
+            subscribers_count: 14,
+            open_issues_count: 2,
+            pushed_at: "2026-12-17T00:00:00Z",
+          }),
+        };
+      }
+      if (url.includes("/releases")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => [
+            {
+              tag_name: "v0.2.0-alpha.2",
+              published_at: "2026-12-15T10:00:00Z",
+              assets: [{ name: "exile-mcp-0.2.0-alpha.2.mcpb", download_count: 37 }],
+            },
+          ],
+        };
+      }
+      if (url.includes("glama.ai/mcp/servers/")) {
+        return { ok: true, status: 200, text: async () => sampleGlamaSvg };
+      }
+      if (url.includes("/traffic/")) {
+        if (opts.trafficMode === "forbidden") {
+          return { ok: false, status: 403, json: async () => ({ message: "Must have push access" }) };
+        }
+        if (url.endsWith("/traffic/views")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              count: 640,
+              uniques: 210,
+              views: [{ timestamp: "2026-12-16T00:00:00Z", count: 90, uniques: 35 }],
+            }),
+          };
+        }
+        if (url.endsWith("/traffic/clones")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              count: 48,
+              uniques: 19,
+              clones: [{ timestamp: "2026-12-16T00:00:00Z", count: 6, uniques: 4 }],
+            }),
+          };
+        }
+        if (url.endsWith("/traffic/popular/referrers")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => [{ referrer: "github.com", count: 120, uniques: 50 }],
+          };
+        }
+        if (url.endsWith("/traffic/popular/paths")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => [{ path: "/grayslawson/exile-mcp", title: "ExileMCP", count: 310, uniques: 140 }],
+          };
+        }
+      }
+      return { ok: false, status: 404, json: async () => ({}), text: async () => "" };
+    };
+    return { fetchImpl, calls };
+  }
+
+  it("GET /api/traffic handles no-token mode, caching, ?refresh=1 bypass, stale fallback, and includeMine toggle", async () => {
+    const dir = mkTmp("exile-traffic-notok-");
+    const nowIso = new Date().toISOString();
+    fs.writeFileSync(
+      path.join(dir, "events-2026-12-17.jsonl"),
+      [
+        JSON.stringify({
+          schemaVersion: 1,
+          kind: "tool_outcome",
+          receivedAt: nowIso,
+          installId: "11111111-1111-4111-8111-111111111111",
+          exileMcpVersion: "0.2.0-alpha.2",
+          payload: { tool: "poe2_price_item", ok: true, latencyMs: 50 },
+        }),
+        JSON.stringify({
+          schemaVersion: 1,
+          kind: "tool_outcome",
+          receivedAt: nowIso,
+          installId: "owner-install-id",
+          internal: true,
+          exileMcpVersion: "0.2.0-alpha.2",
+          payload: { tool: "poe2_price_item", ok: true, latencyMs: 40 },
+        }),
+      ].join("\n") + "\n",
+      "utf8",
+    );
+
+    let failMode = false;
+    let dayDownloads = 42;
+    const mock = makeMockFetch();
+    const dynamicFetch = async (url: string) => {
+      if (failMode) {
+        return { ok: false, status: 503, json: async () => ({}), text: async () => "" };
+      }
+      if (url.includes("api.npmjs.org/downloads/point/last-day")) {
+        mock.calls.push(url);
+        return { ok: true, status: 200, json: async () => ({ downloads: dayDownloads }) };
+      }
+      return await mock.fetchImpl(url);
+    };
+
+    // @ts-expect-error plain ESM without types
+    const mod = await import("../../deploy/telemetry/dashboard/server.mjs");
+    const { server, syncAll } = mod.createTelemetryDashboardServer({
+      localDir: dir,
+      disableAutoStart: true,
+      fetchImpl: dynamicFetch,
+      trafficConfig: { githubToken: "", cacheTtlMs: 600_000 },
+    });
+    await syncAll();
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as AddressInfo).port;
+    const base = `http://127.0.0.1:${port}`;
+
+    try {
+      // 1. No GitHub token -> configured: false, npm/GitHub/Glama populated
+      const r1 = await fetch(`${base}/api/traffic`);
+      expect(r1.status).toBe(200);
+      const j1 = (await r1.json()) as any;
+      expect(j1.cached).toBe(false);
+      expect(j1.stale).toBe(false);
+      expect(j1.githubTraffic.configured).toBe(false);
+      expect(j1.sources.githubTraffic.status).toBe("unconfigured");
+      expect(j1.npm.lastDay).toBe(42);
+      expect(j1.github.stars).toBe(88);
+      expect(j1.github.totalReleaseAssetDownloads).toBe(37);
+      expect(j1.glama.overallGrade).toBe("A");
+      expect(j1.usage.observedOptInInstalls).toBe(1);
+      expect(j1.excludedEvents).toBe(1);
+      expect(mock.calls.some((u) => u.includes("/traffic/"))).toBe(false);
+
+      // 2. Cache hit + includeMine=1 reflects owner install immediately without re-fetching
+      const callCountAfterFirst = mock.calls.length;
+      const r2 = await fetch(`${base}/api/traffic?includeMine=1`);
+      const j2 = (await r2.json()) as any;
+      expect(j2.cached).toBe(true);
+      expect(j2.includeSelf).toBe(true);
+      expect(j2.usage.observedOptInInstalls).toBe(2);
+      expect(j2.excludedEvents).toBe(0);
+      expect(mock.calls.length).toBe(callCountAfterFirst);
+
+      // 3. ?refresh=1 bypasses cache
+      dayDownloads = 99;
+      const r3 = await fetch(`${base}/api/traffic?refresh=1`);
+      const j3 = (await r3.json()) as any;
+      expect(j3.cached).toBe(false);
+      expect(j3.npm.lastDay).toBe(99);
+      expect(mock.calls.length).toBeGreaterThan(callCountAfterFirst);
+
+      // 4. Stale cache fallback when upstream fails during forced refresh
+      failMode = true;
+      const r4 = await fetch(`${base}/api/traffic/refresh`, { method: "POST" });
+      expect(r4.status).toBe(200);
+      const j4 = (await r4.json()) as any;
+      expect(j4.stale).toBe(true);
+      expect(j4.npm.lastDay).toBe(99);
+      expect(j4.sources.npm.status).toBe("stale");
+      expect(j4.sources.githubRepo.status).toBe("stale");
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it("GET /api/traffic populates GitHub Traffic when token is set and handles 403 cleanly", async () => {
+    const dir = mkTmp("exile-traffic-tok-");
+    // @ts-expect-error plain ESM without types
+    const mod = await import("../../deploy/telemetry/dashboard/server.mjs");
+
+    // A. Valid token
+    const okMock = makeMockFetch({ trafficMode: "ok" });
+    const s1 = mod.createTelemetryDashboardServer({
+      localDir: dir,
+      disableAutoStart: true,
+      fetchImpl: okMock.fetchImpl,
+      trafficConfig: { githubToken: "ghp_test_token", cacheTtlMs: 600_000 },
+    });
+    await new Promise<void>((resolve) => s1.server.listen(0, "127.0.0.1", resolve));
+    const p1 = (s1.server.address() as AddressInfo).port;
+    try {
+      const res = await fetch(`http://127.0.0.1:${p1}/api/traffic`);
+      expect(res.status).toBe(200);
+      const j = (await res.json()) as any;
+      expect(j.githubTraffic.configured).toBe(true);
+      expect(j.githubTraffic.error).toBeNull();
+      expect(j.githubTraffic.views.uniques).toBe(210);
+      expect(j.githubTraffic.clones.uniques).toBe(19);
+      expect(j.githubTraffic.referrers[0].referrer).toBe("github.com");
+      expect(j.githubTraffic.paths[0].path).toBe("/grayslawson/exile-mcp");
+      expect(j.sources.githubTraffic.status).toBe("ok");
+    } finally {
+      await new Promise<void>((resolve) => s1.server.close(() => resolve()));
+    }
+
+    // B. 403 token permission error does not break npm / GitHub repo / Glama
+    const forbidMock = makeMockFetch({ trafficMode: "forbidden" });
+    const s2 = mod.createTelemetryDashboardServer({
+      localDir: dir,
+      disableAutoStart: true,
+      fetchImpl: forbidMock.fetchImpl,
+      trafficConfig: { githubToken: "ghp_limited_token", cacheTtlMs: 600_000 },
+    });
+    await new Promise<void>((resolve) => s2.server.listen(0, "127.0.0.1", resolve));
+    const p2 = (s2.server.address() as AddressInfo).port;
+    try {
+      const res = await fetch(`http://127.0.0.1:${p2}/api/traffic`);
+      expect(res.status).toBe(200);
+      const j = (await res.json()) as any;
+      expect(j.githubTraffic.configured).toBe(true);
+      expect(j.githubTraffic.error).toBe("Token lacks Administration: Read permission for GitHub traffic");
+      expect(j.sources.githubTraffic.status).toBe("error");
+      expect(j.npm.lastDay).toBe(42);
+      expect(j.github.stars).toBe(88);
+      expect(j.glama.overallGrade).toBe("A");
+    } finally {
+      await new Promise<void>((resolve) => s2.server.close(() => resolve()));
+    }
   });
 });

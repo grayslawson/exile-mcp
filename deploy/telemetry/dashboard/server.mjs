@@ -534,6 +534,353 @@ function sendJson(res, statusCode, body) {
   res.end(payload);
 }
 
+const DEFAULT_TRAFFIC_USER_AGENT = "exile-mcp-telemetry-dashboard";
+const DEFAULT_TRAFFIC_CACHE_MS = 10 * 60 * 1000;
+const TRAFFIC_FETCH_TIMEOUT_MS = 8_000;
+
+function decodeXmlEntities(str) {
+  return String(str || "")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'");
+}
+
+/**
+ * Parses Glama score badge SVG `<title>` and `<desc>` metadata without external XML parsers.
+ */
+export function parseGlamaBadge(svgText) {
+  const empty = {
+    ok: false,
+    title: null,
+    desc: null,
+    overallGrade: null,
+    toolDefinitionsGrade: null,
+    maintenanceGrade: null,
+    claimed: null,
+    weeklyDownloads: null,
+    toolCount: null,
+  };
+  if (typeof svgText !== "string" || !svgText.trim()) return empty;
+
+  const titleMatch = svgText.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
+  const descMatch = svgText.match(/<desc\b[^>]*>([\s\S]*?)<\/desc>/i);
+  const title = titleMatch ? decodeXmlEntities(titleMatch[1]).replace(/\s+/g, " ").trim() : null;
+  const desc = descMatch ? decodeXmlEntities(descMatch[1]).replace(/\s+/g, " ").trim() : null;
+  if (!title && !desc) return empty;
+
+  const combined = `${title || ""} ${desc || ""}`.trim();
+  const overallMatch =
+    (title && title.match(/\brated\s+([A-F][+-]?)\b/i)) ||
+    combined.match(/\bserver\s+rated\s+([A-F][+-]?)\b/i);
+  const toolDefMatch = combined.match(/\btool\s+definitions\s+rated\s+([A-F][+-]?)\b/i);
+  const maintMatch = combined.match(/\bmaintenance\s+rated\s+([A-F][+-]?)\b/i);
+  const weeklyMatch = combined.match(/([\d,]+)\s+weekly\s+npm\s+downloads\b/i);
+  const toolCountMatch = combined.match(/\b(\d+)\s+tools?\b/i);
+
+  let claimed = null;
+  if (/\bunclaimed\b/i.test(combined)) claimed = false;
+  else if (/\bclaimed\b/i.test(combined)) claimed = true;
+
+  const overallGrade = overallMatch ? overallMatch[1].toUpperCase() : null;
+  const toolDefinitionsGrade = toolDefMatch ? toolDefMatch[1].toUpperCase() : null;
+  const maintenanceGrade = maintMatch ? maintMatch[1].toUpperCase() : null;
+  const weeklyDownloads = weeklyMatch ? Number.parseInt(weeklyMatch[1].replace(/,/g, ""), 10) : null;
+  const toolCount = toolCountMatch ? Number.parseInt(toolCountMatch[1], 10) : null;
+
+  return {
+    ok: Boolean(overallGrade || toolDefinitionsGrade || maintenanceGrade || claimed !== null),
+    title,
+    desc,
+    overallGrade,
+    toolDefinitionsGrade,
+    maintenanceGrade,
+    claimed,
+    weeklyDownloads: Number.isFinite(weeklyDownloads) ? weeklyDownloads : null,
+    toolCount: Number.isFinite(toolCount) ? toolCount : null,
+  };
+}
+
+function nextUtcDay(dayStr) {
+  const ms = Date.parse(`${dayStr}T00:00:00Z`);
+  if (!Number.isFinite(ms)) return null;
+  return new Date(ms + 86_400_000).toISOString().slice(0, 10);
+}
+
+function computeMedian(nums) {
+  if (!nums.length) return 0;
+  const sorted = [...nums].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const raw = sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  return Math.round(raw * 10) / 10;
+}
+
+/**
+ * Computes transparent human-usage estimates by separating release-day mirror/bot spikes
+ * from quiet-day npm baselines and combining with observed opt-in telemetry installs.
+ */
+export function estimateHumanUsage({
+  npmDaily = [],
+  releases = [],
+  installs = [],
+  nowMs = Date.now(),
+  githubUniqueViews14d = null,
+} = {}) {
+  const releasesByDay = new Map();
+  const adjacentDays = new Set();
+
+  for (const rel of Array.isArray(releases) ? releases : []) {
+    const publishedAt = typeof rel?.published_at === "string" ? rel.published_at : (typeof rel?.publishedAt === "string" ? rel.publishedAt : null);
+    if (!publishedAt || publishedAt.length < 10) continue;
+    const day = publishedAt.slice(0, 10);
+    const tag = rel?.tag_name || rel?.tag || rel?.name || "release";
+    const list = releasesByDay.get(day) || [];
+    list.push(String(tag));
+    releasesByDay.set(day, list);
+    const nextDay = nextUtcDay(day);
+    if (nextDay) adjacentDays.add(nextDay);
+  }
+
+  const normalizedDays = (Array.isArray(npmDaily) ? npmDaily : [])
+    .filter((d) => d && typeof d.day === "string")
+    .map((d) => {
+      const day = d.day.slice(0, 10);
+      const downloads = Math.max(0, Number(d.downloads) || 0);
+      const releaseTags = releasesByDay.get(day) || [];
+      const releaseCount = releaseTags.length;
+      const isReleaseDay = releaseCount > 0;
+      const isAdjacentReleaseDay = !isReleaseDay && adjacentDays.has(day);
+      return {
+        day,
+        downloads,
+        releaseCount,
+        releaseTags,
+        isReleaseDay,
+        isAdjacentReleaseDay,
+      };
+    })
+    .sort((a, b) => a.day.localeCompare(b.day));
+
+  const strictQuiet = normalizedDays
+    .filter((d) => !d.isReleaseDay && !d.isAdjacentReleaseDay && d.downloads > 0)
+    .map((d) => d.downloads);
+  const nonReleasePositive = normalizedDays
+    .filter((d) => !d.isReleaseDay && d.downloads > 0)
+    .map((d) => d.downloads);
+  const anyPositive = normalizedDays
+    .filter((d) => d.downloads > 0)
+    .map((d) => d.downloads);
+
+  const quietSample = strictQuiet.length > 0 ? strictQuiet : (nonReleasePositive.length > 0 ? nonReleasePositive : anyPositive);
+  const quietDayMedian = computeMedian(quietSample);
+  const clampCap = quietDayMedian > 0 ? quietDayMedian * 1.5 : null;
+
+  let raw30d = 0;
+  let botAdjustedSum = 0;
+  const daily = normalizedDays.map((d) => {
+    const botAdjustedDownloads = d.downloads > 0 && clampCap !== null
+      ? Math.round(Math.min(d.downloads, clampCap) * 10) / 10
+      : d.downloads;
+    raw30d += d.downloads;
+    botAdjustedSum += botAdjustedDownloads;
+    return {
+      ...d,
+      botAdjustedDownloads,
+    };
+  });
+
+  raw30d = Math.round(raw30d);
+  const botAdjusted30d = Math.round(botAdjustedSum);
+  const releaseDaySpikes30d = Math.max(0, raw30d - botAdjusted30d);
+
+  const installList = Array.isArray(installs) ? installs : [];
+  const observedOptInInstalls = installList.length;
+  const cutoff7d = nowMs - 7 * 24 * 60 * 60 * 1000;
+  const cutoff24h = nowMs - 24 * 60 * 60 * 1000;
+  let observedOptIn7d = 0;
+  let observedOptIn24h = 0;
+
+  for (const inst of installList) {
+    const ms = typeof inst?.latestMs === "number"
+      ? inst.latestMs
+      : (typeof inst?.latestAt === "string" ? Date.parse(inst.latestAt) : NaN);
+    if (!Number.isFinite(ms)) continue;
+    if (ms >= cutoff7d) observedOptIn7d++;
+    if (ms >= cutoff24h) observedOptIn24h++;
+  }
+
+  const low = observedOptInInstalls;
+  const optInUpper = observedOptInInstalls * 20; // assumes 5% lower bound for opt-in telemetry rate
+  const quietBaselineUpper = Math.round(quietDayMedian * 3);
+  const hasViews = typeof githubUniqueViews14d === "number" && Number.isFinite(githubUniqueViews14d) && githubUniqueViews14d > 0;
+  const viewsUpper = hasViews ? Math.round(githubUniqueViews14d * 0.35) : 0;
+  const high = Math.max(low, optInUpper, quietBaselineUpper, viewsUpper);
+
+  const methodology = [
+    `Observed floor (${low}) equals unique opted-in telemetry installs (respecting self-exclusion).`,
+    `Upper range (${high}) takes max(observed * 20 [assuming 5-20% opt-in rate], quietDayMedian * 3 [${quietBaselineUpper}]${hasViews ? `, 35% of 14d GitHub unique views [${viewsUpper}]` : ""}).`,
+    `Bot-adjusted 30d npm (${botAdjusted30d} vs ${raw30d} raw) clamps daily downloads to 1.5x quiet-day median (${quietDayMedian}/day across non-release, non-adjacent, non-zero days).`,
+  ].join(" ");
+
+  return {
+    daily,
+    quietDayMedian,
+    raw30d,
+    botAdjusted30d,
+    releaseDaySpikes30d,
+    observedOptInInstalls,
+    observedOptIn7d,
+    observedOptIn24h,
+    estimatedTotalRange: { low, high },
+    methodology,
+  };
+}
+
+/**
+ * Pure builder combining upstream npm, GitHub, Glama, and local opt-in telemetry into the `/api/traffic` response.
+ */
+export function buildTrafficSnapshot({
+  npmPackage = "exile-mcp",
+  githubRepo = "grayslawson/exile-mcp",
+  glamaSlug = "grayslawson/exile-mcp",
+  npm = {},
+  githubRepoData = null,
+  releases = [],
+  glama = null,
+  githubTraffic = null,
+  telemetrySnapshot = null,
+  sources = {},
+  meta = {},
+  nowMs = Date.now(),
+} = {}) {
+  const releaseList = Array.isArray(releases) ? releases : [];
+  let totalReleaseAssetDownloads = 0;
+  const assets = [];
+  for (const rel of releaseList) {
+    const tag = rel?.tag_name || rel?.name || "unknown";
+    const publishedAt = rel?.published_at || null;
+    for (const asset of Array.isArray(rel?.assets) ? rel.assets : []) {
+      const downloadCount = Math.max(0, Number(asset?.download_count) || 0);
+      totalReleaseAssetDownloads += downloadCount;
+      assets.push({
+        name: String(asset?.name || "asset"),
+        tag: String(tag),
+        downloadCount,
+        publishedAt,
+      });
+    }
+  }
+  assets.sort((a, b) => b.downloadCount - a.downloadCount);
+
+  const installs = telemetrySnapshot?.installs || [];
+  const githubUniqueViews14d = githubTraffic?.configured && githubTraffic?.views
+    ? Number(githubTraffic.views.uniques)
+    : null;
+
+  const usage = estimateHumanUsage({
+    npmDaily: npm?.daily || [],
+    releases: releaseList,
+    installs,
+    nowMs,
+    githubUniqueViews14d: Number.isFinite(githubUniqueViews14d) ? githubUniqueViews14d : null,
+  });
+
+  const normalizedTraffic = githubTraffic && githubTraffic.configured
+    ? {
+        configured: true,
+        error: githubTraffic.error || null,
+        views: githubTraffic.views || null,
+        clones: githubTraffic.clones || null,
+        referrers: Array.isArray(githubTraffic.referrers) ? githubTraffic.referrers : [],
+        paths: Array.isArray(githubTraffic.paths) ? githubTraffic.paths : [],
+      }
+    : {
+        configured: false,
+        error: null,
+        views: null,
+        clones: null,
+        referrers: [],
+        paths: [],
+      };
+
+  const parsedGlama = glama && typeof glama === "object"
+    ? glama
+    : parseGlamaBadge("");
+
+  const sourceMap = {
+    npm: sources.npm || { status: "ok", error: null, fetchedAt: null },
+    githubRepo: sources.githubRepo || { status: "ok", error: null, fetchedAt: null },
+    githubReleases: sources.githubReleases || { status: "ok", error: null, fetchedAt: null },
+    glama: sources.glama || { status: "ok", error: null, fetchedAt: null },
+    githubTraffic: sources.githubTraffic || {
+      status: normalizedTraffic.configured ? (normalizedTraffic.error ? "error" : "ok") : "unconfigured",
+      error: normalizedTraffic.error,
+      fetchedAt: null,
+    },
+  };
+
+  const anyStale = Object.values(sourceMap).some((s) => s?.status === "stale");
+
+  return {
+    generatedAt: new Date(nowMs).toISOString(),
+    cached: Boolean(meta.cached),
+    stale: Boolean(meta.stale || anyStale),
+    cacheAgeSec: Number.isFinite(meta.cacheAgeSec) ? meta.cacheAgeSec : 0,
+    cacheTtlMs: Number.isFinite(meta.cacheTtlMs) ? meta.cacheTtlMs : DEFAULT_TRAFFIC_CACHE_MS,
+    includeSelf: Boolean(telemetrySnapshot?.includeSelf),
+    excludedEvents: Number(telemetrySnapshot?.excludedEvents || 0),
+    sources: sourceMap,
+    npm: {
+      packageName: npmPackage,
+      lastDay: npm?.lastDay ?? null,
+      lastWeek: npm?.lastWeek ?? null,
+      lastMonth: npm?.lastMonth ?? null,
+      daily: usage.daily,
+      quietDayMedian: usage.quietDayMedian,
+      raw30d: usage.raw30d,
+      botAdjusted30d: usage.botAdjusted30d,
+      releaseDaySpikes30d: usage.releaseDaySpikes30d,
+    },
+    github: {
+      repo: githubRepo,
+      stars: githubRepoData?.stargazers_count ?? null,
+      forks: githubRepoData?.forks_count ?? null,
+      watchers: githubRepoData?.subscribers_count ?? null,
+      openIssues: githubRepoData?.open_issues_count ?? null,
+      pushedAt: githubRepoData?.pushed_at ?? null,
+      releaseCount: releaseList.length,
+      totalReleaseAssetDownloads,
+      topAssets: assets.slice(0, 12),
+    },
+    githubTraffic: normalizedTraffic,
+    glama: {
+      slug: glamaSlug,
+      url: `https://glama.ai/mcp/servers/${glamaSlug}`,
+      badgeUrl: `https://glama.ai/mcp/servers/${glamaSlug}/badges/score.svg`,
+      overallGrade: parsedGlama.overallGrade ?? null,
+      toolDefinitionsGrade: parsedGlama.toolDefinitionsGrade ?? null,
+      maintenanceGrade: parsedGlama.maintenanceGrade ?? null,
+      claimed: parsedGlama.claimed ?? null,
+      weeklyDownloads: parsedGlama.weeklyDownloads ?? null,
+      toolCount: parsedGlama.toolCount ?? null,
+      title: parsedGlama.title ?? null,
+      desc: parsedGlama.desc ?? null,
+    },
+    usage: {
+      observedOptInInstalls: usage.observedOptInInstalls,
+      observedOptIn7d: usage.observedOptIn7d,
+      observedOptIn24h: usage.observedOptIn24h,
+      estimatedTotalRange: usage.estimatedTotalRange,
+      quietDayMedian: usage.quietDayMedian,
+      botAdjusted30d: usage.botAdjusted30d,
+      raw30d: usage.raw30d,
+      releaseDaySpikes30d: usage.releaseDaySpikes30d,
+      methodology: usage.methodology,
+    },
+  };
+}
+
 /**
  * Creates the local real-time telemetry dashboard HTTP + SSE server.
  */
@@ -543,14 +890,26 @@ export function createTelemetryDashboardServer(opts = {}) {
   const localDir = opts.localDir ?? null;
   const syncIntervalSec = opts.syncIntervalSec ?? 45;
   const disableAutoStart = Boolean(opts.disableAutoStart);
+  const fetchImpl = typeof opts.fetchImpl === "function" ? opts.fetchImpl : globalThis.fetch;
+
+  const tc = opts.trafficConfig || {};
+  const npmPackage = String(tc.npmPackage ?? process.env.EXILE_MCP_TRAFFIC_NPM_PACKAGE ?? "exile-mcp").trim() || "exile-mcp";
+  const githubRepo = String(tc.githubRepo ?? process.env.EXILE_MCP_TRAFFIC_GITHUB_REPO ?? "grayslawson/exile-mcp").trim() || "grayslawson/exile-mcp";
+  const githubToken = String(tc.githubToken ?? process.env.EXILE_MCP_GITHUB_TOKEN ?? process.env.GITHUB_TOKEN ?? "").trim();
+  const glamaSlug = String(tc.glamaSlug ?? process.env.EXILE_MCP_TRAFFIC_GLAMA_SLUG ?? "grayslawson/exile-mcp").trim() || "grayslawson/exile-mcp";
+  const rawCacheTtl = tc.cacheTtlMs !== undefined ? Number(tc.cacheTtlMs) : Number(process.env.EXILE_MCP_TRAFFIC_CACHE_MS || String(DEFAULT_TRAFFIC_CACHE_MS));
+  const cacheTtlMs = Number.isFinite(rawCacheTtl) && rawCacheTtl >= 0 ? rawCacheTtl : DEFAULT_TRAFFIC_CACHE_MS;
+
   const isExcludedEvent = makeExcludeMatcher({
     excludeInstallIds: opts.excludeInstallIds ?? [],
     excludeRawIds: opts.excludeRawIds ?? [],
   });
-  const wantsSelf = (u) => /^(1|true|yes)$/i.test(u.searchParams.get("includeSelf") || "");
+  const wantsSelf = (u) => /^(1|true|yes)$/i.test(u.searchParams.get("includeSelf") || u.searchParams.get("includeMine") || "");
 
   const eventMap = new Map();
   const sseClients = new Set();
+  let trafficCache = null;
+  let inFlightTraffic = null;
 
   const status = {
     sourceMode: localDir ? "local-dir" : "ssh-vps",
@@ -764,6 +1123,279 @@ export function createTelemetryDashboardServer(opts = {}) {
     });
   }
 
+  async function fetchUpstream(url, { headers = {}, asText = false } = {}) {
+    if (typeof fetchImpl !== "function") {
+      throw new Error("Fetch API is unavailable");
+    }
+    const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+      ? AbortSignal.timeout(TRAFFIC_FETCH_TIMEOUT_MS)
+      : undefined;
+    const res = await fetchImpl(url, {
+      method: "GET",
+      headers: {
+        "User-Agent": DEFAULT_TRAFFIC_USER_AGENT,
+        ...headers,
+      },
+      signal,
+    });
+    if (!res || !res.ok) {
+      const code = res?.status ?? 0;
+      const err = new Error(`HTTP ${code} from ${url}`);
+      err.status = code;
+      throw err;
+    }
+    return asText ? await res.text() : await res.json();
+  }
+
+  function githubHeaders() {
+    const h = {
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+    };
+    if (githubToken) h.Authorization = `Bearer ${githubToken}`;
+    return h;
+  }
+
+  async function refreshTrafficCache(forceRefresh = false) {
+    const nowMs = Date.now();
+    if (!forceRefresh && trafficCache && cacheTtlMs > 0 && (nowMs - trafficCache.fetchedAtMs) < cacheTtlMs) {
+      return { cache: trafficCache, fromCache: true };
+    }
+    if (inFlightTraffic) {
+      return await inFlightTraffic;
+    }
+
+    inFlightTraffic = (async () => {
+      const prev = trafficCache;
+      const fetchedAtIso = new Date().toISOString();
+      const pkgEncoded = encodeURIComponent(npmPackage);
+      const npmUrls = [
+        `https://api.npmjs.org/downloads/point/last-day/${pkgEncoded}`,
+        `https://api.npmjs.org/downloads/point/last-week/${pkgEncoded}`,
+        `https://api.npmjs.org/downloads/point/last-month/${pkgEncoded}`,
+        `https://api.npmjs.org/downloads/range/last-month/${pkgEncoded}`,
+      ];
+      const ghHeaders = githubHeaders();
+      const ghRepoUrl = `https://api.github.com/repos/${githubRepo}`;
+      const ghReleasesUrl = `https://api.github.com/repos/${githubRepo}/releases?per_page=30`;
+      const glamaUrl = `https://glama.ai/mcp/servers/${glamaSlug}/badges/score.svg`;
+
+      const trafficUrls = githubToken
+        ? [
+            `https://api.github.com/repos/${githubRepo}/traffic/views`,
+            `https://api.github.com/repos/${githubRepo}/traffic/clones`,
+            `https://api.github.com/repos/${githubRepo}/traffic/popular/referrers`,
+            `https://api.github.com/repos/${githubRepo}/traffic/popular/paths`,
+          ]
+        : [];
+
+      const [
+        npmDayRes,
+        npmWeekRes,
+        npmMonthRes,
+        npmRangeRes,
+        ghRepoRes,
+        ghReleasesRes,
+        glamaRes,
+        ...trafficRes
+      ] = await Promise.allSettled([
+        ...npmUrls.map((u) => fetchUpstream(u, { headers: { Accept: "application/json" } })),
+        fetchUpstream(ghRepoUrl, { headers: ghHeaders }),
+        fetchUpstream(ghReleasesUrl, { headers: ghHeaders }),
+        fetchUpstream(glamaUrl, { headers: { Accept: "image/svg+xml, text/plain, */*" }, asText: true }),
+        ...trafficUrls.map((u) => fetchUpstream(u, { headers: ghHeaders })),
+      ]);
+
+      // 1. npm
+      const npmErrors = [npmDayRes, npmWeekRes, npmMonthRes, npmRangeRes]
+        .filter((r) => r.status === "rejected")
+        .map((r) => (r.reason instanceof Error ? r.reason.message : String(r.reason)));
+      let npmData;
+      let npmSource;
+      if (npmErrors.length < 4) {
+        npmData = {
+          lastDay: npmDayRes.status === "fulfilled" ? Number(npmDayRes.value?.downloads) : (prev?.npm?.lastDay ?? null),
+          lastWeek: npmWeekRes.status === "fulfilled" ? Number(npmWeekRes.value?.downloads) : (prev?.npm?.lastWeek ?? null),
+          lastMonth: npmMonthRes.status === "fulfilled" ? Number(npmMonthRes.value?.downloads) : (prev?.npm?.lastMonth ?? null),
+          daily: npmRangeRes.status === "fulfilled" && Array.isArray(npmRangeRes.value?.downloads)
+            ? npmRangeRes.value.downloads
+            : (prev?.npm?.daily || []),
+        };
+        npmSource = {
+          status: npmErrors.length > 0 && prev?.npm ? "stale" : "ok",
+          error: npmErrors.length > 0 ? npmErrors[0] : null,
+          fetchedAt: fetchedAtIso,
+        };
+      } else if (prev?.npm) {
+        npmData = prev.npm;
+        npmSource = { status: "stale", error: npmErrors[0] || "npm fetch failed", fetchedAt: prev.sources?.npm?.fetchedAt || null };
+      } else {
+        npmData = { lastDay: null, lastWeek: null, lastMonth: null, daily: [] };
+        npmSource = { status: "error", error: npmErrors[0] || "npm fetch failed", fetchedAt: null };
+      }
+
+      // 2. GitHub Repo
+      let githubRepoData;
+      let ghRepoSource;
+      if (ghRepoRes.status === "fulfilled") {
+        githubRepoData = ghRepoRes.value;
+        ghRepoSource = { status: "ok", error: null, fetchedAt: fetchedAtIso };
+      } else {
+        const msg = ghRepoRes.reason instanceof Error ? ghRepoRes.reason.message : String(ghRepoRes.reason);
+        if (prev?.githubRepoData) {
+          githubRepoData = prev.githubRepoData;
+          ghRepoSource = { status: "stale", error: msg, fetchedAt: prev.sources?.githubRepo?.fetchedAt || null };
+        } else {
+          githubRepoData = null;
+          ghRepoSource = { status: "error", error: msg, fetchedAt: null };
+        }
+      }
+
+      // 3. GitHub Releases
+      let releasesData;
+      let ghReleasesSource;
+      if (ghReleasesRes.status === "fulfilled" && Array.isArray(ghReleasesRes.value)) {
+        releasesData = ghReleasesRes.value;
+        ghReleasesSource = { status: "ok", error: null, fetchedAt: fetchedAtIso };
+      } else {
+        const msg = ghReleasesRes.status === "rejected"
+          ? (ghReleasesRes.reason instanceof Error ? ghReleasesRes.reason.message : String(ghReleasesRes.reason))
+          : "Invalid GitHub releases payload";
+        if (prev?.releases) {
+          releasesData = prev.releases;
+          ghReleasesSource = { status: "stale", error: msg, fetchedAt: prev.sources?.githubReleases?.fetchedAt || null };
+        } else {
+          releasesData = [];
+          ghReleasesSource = { status: "error", error: msg, fetchedAt: null };
+        }
+      }
+
+      // 4. Glama badge
+      let glamaData;
+      let glamaSource;
+      if (glamaRes.status === "fulfilled") {
+        glamaData = parseGlamaBadge(glamaRes.value);
+        glamaSource = glamaData.ok
+          ? { status: "ok", error: null, fetchedAt: fetchedAtIso }
+          : { status: "error", error: "Could not parse Glama badge SVG", fetchedAt: fetchedAtIso };
+      } else {
+        const msg = glamaRes.reason instanceof Error ? glamaRes.reason.message : String(glamaRes.reason);
+        if (prev?.glama) {
+          glamaData = prev.glama;
+          glamaSource = { status: "stale", error: msg, fetchedAt: prev.sources?.glama?.fetchedAt || null };
+        } else {
+          glamaData = parseGlamaBadge("");
+          glamaSource = { status: "error", error: msg, fetchedAt: null };
+        }
+      }
+
+      // 5. GitHub Traffic (only when token is configured)
+      let githubTrafficData;
+      let ghTrafficSource;
+      if (!githubToken) {
+        githubTrafficData = { configured: false, error: null, views: null, clones: null, referrers: [], paths: [] };
+        ghTrafficSource = { status: "unconfigured", error: null, fetchedAt: null };
+      } else {
+        const [viewsRes, clonesRes, refRes, pathsRes] = trafficRes;
+        const rejected = [viewsRes, clonesRes, refRes, pathsRes].filter((r) => r?.status === "rejected");
+        const authErr = rejected.find((r) => r.reason?.status === 401 || r.reason?.status === 403);
+        if (authErr) {
+          const msg = "Token lacks Administration: Read permission for GitHub traffic";
+          githubTrafficData = { configured: true, error: msg, views: null, clones: null, referrers: [], paths: [] };
+          ghTrafficSource = { status: "error", error: msg, fetchedAt: fetchedAtIso };
+        } else if (rejected.length === 4) {
+          const msg = rejected[0]?.reason instanceof Error ? rejected[0].reason.message : "GitHub traffic fetch failed";
+          if (prev?.githubTraffic?.configured && !prev.githubTraffic.error) {
+            githubTrafficData = prev.githubTraffic;
+            ghTrafficSource = { status: "stale", error: msg, fetchedAt: prev.sources?.githubTraffic?.fetchedAt || null };
+          } else {
+            githubTrafficData = { configured: true, error: msg, views: null, clones: null, referrers: [], paths: [] };
+            ghTrafficSource = { status: "error", error: msg, fetchedAt: null };
+          }
+        } else {
+          const views = viewsRes?.status === "fulfilled"
+            ? {
+                count: Number(viewsRes.value?.count) || 0,
+                uniques: Number(viewsRes.value?.uniques) || 0,
+                daily: Array.isArray(viewsRes.value?.views) ? viewsRes.value.views : [],
+              }
+            : (prev?.githubTraffic?.views ?? null);
+          const clones = clonesRes?.status === "fulfilled"
+            ? {
+                count: Number(clonesRes.value?.count) || 0,
+                uniques: Number(clonesRes.value?.uniques) || 0,
+                daily: Array.isArray(clonesRes.value?.clones) ? clonesRes.value.clones : [],
+              }
+            : (prev?.githubTraffic?.clones ?? null);
+          const referrers = refRes?.status === "fulfilled" && Array.isArray(refRes.value)
+            ? refRes.value
+            : (prev?.githubTraffic?.referrers || []);
+          const paths = pathsRes?.status === "fulfilled" && Array.isArray(pathsRes.value)
+            ? pathsRes.value
+            : (prev?.githubTraffic?.paths || []);
+          githubTrafficData = { configured: true, error: null, views, clones, referrers, paths };
+          ghTrafficSource = {
+            status: rejected.length > 0 && prev?.githubTraffic ? "stale" : "ok",
+            error: rejected.length > 0 ? (rejected[0].reason?.message || "Partial GitHub traffic failure") : null,
+            fetchedAt: fetchedAtIso,
+          };
+        }
+      }
+
+      const nextCache = {
+        fetchedAtMs: Date.now(),
+        npm: npmData,
+        githubRepoData,
+        releases: releasesData,
+        glama: glamaData,
+        githubTraffic: githubTrafficData,
+        sources: {
+          npm: npmSource,
+          githubRepo: ghRepoSource,
+          githubReleases: ghReleasesSource,
+          glama: glamaSource,
+          githubTraffic: ghTrafficSource,
+        },
+      };
+      trafficCache = nextCache;
+      return { cache: nextCache, fromCache: false };
+    })().finally(() => {
+      inFlightTraffic = null;
+    });
+
+    return await inFlightTraffic;
+  }
+
+  async function getTrafficPayload({ forceRefresh = false, includeSelf = false } = {}) {
+    const { cache, fromCache } = await refreshTrafficCache(forceRefresh);
+    const nowMs = Date.now();
+    const telemetrySnapshot = buildDashboardSnapshot([...eventMap.values()], {
+      window: "all",
+      includeSelf,
+      isExcludedEvent,
+      nowMs,
+    });
+    const cacheAgeSec = Math.max(0, Math.floor((nowMs - cache.fetchedAtMs) / 1000));
+    return buildTrafficSnapshot({
+      npmPackage,
+      githubRepo,
+      glamaSlug,
+      npm: cache.npm,
+      githubRepoData: cache.githubRepoData,
+      releases: cache.releases,
+      glama: cache.glama,
+      githubTraffic: cache.githubTraffic,
+      telemetrySnapshot,
+      sources: cache.sources,
+      meta: {
+        cached: fromCache,
+        cacheAgeSec,
+        cacheTtlMs,
+      },
+      nowMs,
+    });
+  }
+
   const heartbeatTimer = setInterval(() => {
     broadcastSse("heartbeat", { ts: new Date().toISOString(), total: eventMap.size });
   }, 20_000);
@@ -834,6 +1466,17 @@ export function createTelemetryDashboardServer(opts = {}) {
         return sendJson(res, 200, { totalMatched, items });
       }
 
+      if (req.method === "GET" && pathname === "/api/traffic") {
+        const forceRefresh = /^(1|true|yes)$/i.test(url.searchParams.get("refresh") || "");
+        const payload = await getTrafficPayload({ forceRefresh, includeSelf: wantsSelf(url) });
+        return sendJson(res, 200, payload);
+      }
+
+      if (req.method === "POST" && pathname === "/api/traffic/refresh") {
+        const payload = await getTrafficPayload({ forceRefresh: true, includeSelf: wantsSelf(url) });
+        return sendJson(res, 200, payload);
+      }
+
       if (req.method === "POST" && pathname === "/api/refresh") {
         const prevFiles = status.fileCount;
         const result = await syncAll();
@@ -842,7 +1485,13 @@ export function createTelemetryDashboardServer(opts = {}) {
           startLiveTail();
         }
         const win = url.searchParams.get("window") || "30d";
-        const snap = buildDashboardSnapshot([...eventMap.values()], { window: win, includeSelf: wantsSelf(url), isExcludedEvent });
+        const includeSelf = wantsSelf(url);
+        const snap = buildDashboardSnapshot([...eventMap.values()], { window: win, includeSelf, isExcludedEvent });
+        const includeTraffic = /^(1|true|yes)$/i.test(url.searchParams.get("traffic") || url.searchParams.get("includeTraffic") || "");
+        if (includeTraffic) {
+          const traffic = await getTrafficPayload({ forceRefresh: true, includeSelf });
+          return sendJson(res, 200, { ...snap, status, syncResult: result, traffic });
+        }
         return sendJson(res, 200, { ...snap, status, syncResult: result });
       }
 
