@@ -319,16 +319,32 @@ jobs:
       CLAWHUB_VERSION: "0.28.0"
       CLAWHUB_TOKEN: ${{ secrets.CLAWHUB_TOKEN }}
     steps:
+      - name: Check ClawHub publish eligibility
+        id: gate
+        env:
+          CLAWHUB_TOKEN: ${{ secrets.CLAWHUB_TOKEN }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ -n "${CLAWHUB_TOKEN:-}" ]; then
+            echo "should_publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipping ClawHub publish on '${{ github.event_name }}' event: ClawHub OIDC rejects tag-push claims. Set CLAWHUB_TOKEN or trigger via workflow_dispatch to publish."
+            echo "should_publish=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/checkout@v7
+        if: steps.gate.outputs.should_publish == 'true'
 
       - uses: actions/setup-node@v7
+        if: steps.gate.outputs.should_publish == 'true'
         with:
           node-version: 26
 
       - name: Sync manifest versions
+        if: steps.gate.outputs.should_publish == 'true'
         run: node scripts/sync-version.mjs --set "${{ needs.verify.outputs.version }}"
 
       - name: Stage slim ClawHub bundle (< 4 MB upload limit)
+        if: steps.gate.outputs.should_publish == 'true'
         run: |
           set -euo pipefail
           rm -rf /tmp/clawhub-stage
@@ -340,6 +356,7 @@ jobs:
           du -sh /tmp/clawhub-stage
 
       - name: Publish bundle-plugin to ClawHub
+        if: steps.gate.outputs.should_publish == 'true'
         run: |
           set -euo pipefail
           VER="${{ needs.verify.outputs.version }}"
