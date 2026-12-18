@@ -982,18 +982,21 @@ export function extractTelemetryOutcome(
 
     // Passive live-vs-heuristic pricing calibration signal (zero PII)
     if (sc.pricingMethod === "live_comps") {
+      const roundDiv = (v: number): number =>
+        v > 0 && v < 0.05 ? Math.round(v * 10000) / 10000 : Math.round(v * 100) / 100;
       const liveMinDiv = typeof sc.estimatedMinDiv === "number" ? sc.estimatedMinDiv : null;
       const liveMaxDiv = typeof sc.estimatedMaxDiv === "number" ? sc.estimatedMaxDiv : null;
-      const liveMidDiv =
-        liveMinDiv !== null && liveMaxDiv !== null ? Math.round(((liveMinDiv + liveMaxDiv) / 2) * 100) / 100 : null;
+      const rawLiveMidDiv = liveMinDiv !== null && liveMaxDiv !== null ? (liveMinDiv + liveMaxDiv) / 2 : null;
+      const liveMidDiv = rawLiveMidDiv !== null ? roundDiv(rawLiveMidDiv) : null;
       const heur = asPlainObj(sc.heuristicEstimate);
       const hMin = typeof heur?.minDiv === "number" ? heur.minDiv : null;
       const hMax = typeof heur?.maxDiv === "number" ? heur.maxDiv : null;
-      const heurMidDiv = hMin !== null && hMax !== null ? Math.round(((hMin + hMax) / 2) * 100) / 100 : null;
+      const rawHeurMidDiv = hMin !== null && hMax !== null ? (hMin + hMax) / 2 : null;
+      const heurMidDiv = rawHeurMidDiv !== null ? roundDiv(rawHeurMidDiv) : null;
       if (liveMidDiv !== null) summary.liveMidDiv = liveMidDiv;
       if (heurMidDiv !== null) summary.heuristicMidDiv = heurMidDiv;
-      if (liveMidDiv !== null && heurMidDiv !== null && heurMidDiv > 0) {
-        summary.calibrationRatio = Math.round((liveMidDiv / heurMidDiv) * 100) / 100;
+      if (rawLiveMidDiv !== null && rawHeurMidDiv !== null && rawHeurMidDiv > 0) {
+        summary.calibrationRatio = Math.round((rawLiveMidDiv / rawHeurMidDiv) * 100) / 100;
       }
     }
   } else if (tool.startsWith("poe2_trade_")) {
