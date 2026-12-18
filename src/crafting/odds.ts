@@ -316,37 +316,55 @@ export const CATALYST_SPECS: readonly CatalystSpec[] = [
   },
 ];
 
+const QUOTE_STRIP_RE = /['’`]/g;
+const NON_ALNUM_US_RE = /[^a-z0-9]+/g;
+const TRIM_US_RE = /^_+|_+$/g;
+const QUALITY_WRAP_RE = /^Quality\s*\(([^)]+)\)/i;
+const LEVER_PERFECT_RE = /(?:^|_)perfect(?:$|_)/;
+const LEVER_GREATER_RE = /(?:^|_)greater(?:$|_)/;
+
 function normalizeToken(raw: string): string {
   return raw
     .trim()
     .toLowerCase()
-    .replace(/['’`]/g, "")
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
+    .replace(QUOTE_STRIP_RE, "")
+    .replace(NON_ALNUM_US_RE, "_")
+    .replace(TRIM_US_RE, "");
 }
+
+const CATALYST_LOOKUP = CATALYST_SPECS.map((spec) => ({
+  spec,
+  normName: normalizeToken(spec.name),
+  normModLabel: normalizeToken(spec.modifierLabel),
+  aliasSet: new Set(spec.aliases),
+  aliasRegexes: spec.aliases
+    .filter((alias) => alias.length >= 3)
+    .map((alias) => new RegExp(`(?:^|_)${escapeRe(alias)}(?:$|_)`)),
+}));
 
 export function resolveCatalystSpec(raw?: string | null): CatalystSpec | null {
   if (!raw || !raw.trim()) return null;
   let cleaned = raw.trim();
   // Support tooltip labels like "Quality (Fire Modifiers)" -> "Fire Modifiers"
-  const qWrap = cleaned.match(/^Quality\s*\(([^)]+)\)/i);
+  const qWrap = cleaned.match(QUALITY_WRAP_RE);
   if (qWrap) cleaned = qWrap[1]!.trim();
 
   const norm = normalizeToken(cleaned);
   if (!norm) return null;
 
-  for (const spec of CATALYST_SPECS) {
-    if (spec.id === norm || normalizeToken(spec.name) === norm || normalizeToken(spec.modifierLabel) === norm) {
+  for (const entry of CATALYST_LOOKUP) {
+    const { spec } = entry;
+    if (spec.id === norm || entry.normName === norm || entry.normModLabel === norm) {
       return spec;
     }
-    if (spec.aliases.includes(norm)) return spec;
+    if (entry.aliasSet.has(norm)) return spec;
   }
 
   // Substring token fallback for phrases like "xophs fire catalyst"
-  for (const spec of CATALYST_SPECS) {
-    for (const alias of spec.aliases) {
-      if (alias.length >= 3 && new RegExp(`(?:^|_)${escapeRe(alias)}(?:$|_)`).test(norm)) {
-        return spec;
+  for (const entry of CATALYST_LOOKUP) {
+    for (const re of entry.aliasRegexes) {
+      if (re.test(norm)) {
+        return entry.spec;
       }
     }
   }
@@ -370,8 +388,8 @@ export function resolveLeverMinLevel(rawLever?: string): { lever: string; minMod
     return { lever, minModLevel: bv.minModLevel, isDesecrate: false };
   }
 
-  const isPerfect = /(?:^|_)perfect(?:$|_)/.test(lever);
-  const isGreater = /(?:^|_)greater(?:$|_)/.test(lever);
+  const isPerfect = LEVER_PERFECT_RE.test(lever);
+  const isGreater = LEVER_GREATER_RE.test(lever);
 
   if (lever.includes("forgemark")) {
     return { lever, minModLevel: isPerfect ? 50 : isGreater ? 35 : 0, isDesecrate: false };
@@ -406,6 +424,8 @@ export interface ComputeOddsInput {
   openSuffixes?: number;
   minTier?: number; // e.g. 1 means T1 only; 2 means T1 or T2
   provenance?: string;
+  /** Internal solver optimization: skip constructing PoE2 1.0 warning strings when caller ignores `.warnings`. */
+  skipWarnings?: boolean;
 }
 
 export interface CraftOddsResultWithDetails extends CraftOddsResult {
@@ -440,6 +460,36 @@ function attachOddsRange(
 export const EXCLUSIVE_MOD_FAMILIES = new Set<string>(["increasesocketedgemlevel"]);
 
 const BASE_ATTRIBUTES = ["Strength", "Dexterity", "Intelligence"] as const;
+const BASE_ATTRIBUTE_PATTERNS = [
+  {
+    attr: "Strength",
+    rangeRe: /^\+#\s+to\s+Strength$/i,
+    textRe: /(?:^|\s)\+#\s+to\s+Strength$/i,
+    queryRe: /\bstrength\b|\bstr\b/i,
+  },
+  {
+    attr: "Dexterity",
+    rangeRe: /^\+#\s+to\s+Dexterity$/i,
+    textRe: /(?:^|\s)\+#\s+to\s+Dexterity$/i,
+    queryRe: /\bdexterity\b|\bdex\b/i,
+  },
+  {
+    attr: "Intelligence",
+    rangeRe: /^\+#\s+to\s+Intelligence$/i,
+    textRe: /(?:^|\s)\+#\s+to\s+Intelligence$/i,
+    queryRe: /\bintelligence\b|\bint\b/i,
+  },
+] as const;
+
+const INFINITE_ESSENCE_RE = /\bInfinite\b/i;
+const ALL_ATTRIBUTES_RE = /\ball\s+attributes\b/i;
+const STR_WORD_RE = /\bstrength\b/i;
+const DEX_WORD_RE = /\bdexterity\b/i;
+const INT_WORD_RE = /\bintelligence\b/i;
+const OMEN_SPLIT_RE = /\s*(?:\+|,|&|;|\band\b)\s*/i;
+const PAREN_EXTRACT_RE = /\(([^)]+)\)/;
+const PAREN_STRIP_RE = /\s*\([^)]+\)/g;
+const CATALYS_HINT_RE = /catalys|catalyz/i;
 
 /**
  * Resolves hit probability for Essence of the Infinite ("Strength, Dexterity or Intelligence"),
@@ -450,38 +500,42 @@ export function resolveInfiniteEssenceHitProb(
   target: string,
   essenceName: string,
 ): { hitProb: number; spawnableAttrs: string[]; requestedAttrs: string[]; note?: string } {
-  if (!/\bInfinite\b/i.test(essenceName)) {
+  if (!INFINITE_ESSENCE_RE.test(essenceName)) {
     return { hitProb: 1, spawnableAttrs: [], requestedAttrs: [] };
   }
-  const spawnableAttrs = BASE_ATTRIBUTES.filter((attr) =>
-    pool.tiers.some(
-      (t) =>
-        (!t.influence || t.influence === "Base") &&
-        t.weight > 0 &&
-        (t.ranges?.some((r) => new RegExp(`^\\+#\\s+to\\s+${attr}$`, "i").test((r.text ?? "").trim())) ||
-          new RegExp(`(?:^|\\s)\\+#\\s+to\\s+${attr}$`, "i").test(t.text.trim())),
-    ),
-  );
+  const spawnableAttrs: string[] = [];
+  for (const spec of BASE_ATTRIBUTE_PATTERNS) {
+    if (
+      pool.tiers.some(
+        (t) =>
+          (!t.influence || t.influence === "Base") &&
+          t.weight > 0 &&
+          (t.ranges?.some((r) => spec.rangeRe.test((r.text ?? "").trim())) || spec.textRe.test(t.text.trim())),
+      )
+    ) {
+      spawnableAttrs.push(spec.attr);
+    }
+  }
   const tl = target.toLowerCase();
   if (
-    /\ball\s+attributes\b/i.test(tl) ||
-    (/\bstrength\b/i.test(tl) && /\bdexterity\b/i.test(tl) && /\bintelligence\b/i.test(tl))
+    ALL_ATTRIBUTES_RE.test(tl) ||
+    (STR_WORD_RE.test(tl) && DEX_WORD_RE.test(tl) && INT_WORD_RE.test(tl))
   ) {
-    return { hitProb: 1, spawnableAttrs: [...spawnableAttrs], requestedAttrs: [...BASE_ATTRIBUTES] };
+    return { hitProb: 1, spawnableAttrs, requestedAttrs: [...BASE_ATTRIBUTES] };
   }
-  const requestedAttrs = BASE_ATTRIBUTES.filter((attr) => {
-    const abbr = attr === "Strength" ? "str" : attr === "Dexterity" ? "dex" : "int";
-    return new RegExp(`\\b${attr.toLowerCase()}\\b|\\b${abbr}\\b`, "i").test(tl);
-  });
+  const requestedAttrs: string[] = [];
+  for (const spec of BASE_ATTRIBUTE_PATTERNS) {
+    if (spec.queryRe.test(tl)) requestedAttrs.push(spec.attr);
+  }
   if (requestedAttrs.length === 0 || spawnableAttrs.length === 0) {
-    return { hitProb: 1, spawnableAttrs: [...spawnableAttrs], requestedAttrs: [...requestedAttrs] };
+    return { hitProb: 1, spawnableAttrs, requestedAttrs };
   }
   const matching = requestedAttrs.filter((a) => spawnableAttrs.includes(a));
   if (matching.length === 0) {
     return {
       hitProb: 0,
-      spawnableAttrs: [...spawnableAttrs],
-      requestedAttrs: [...requestedAttrs],
+      spawnableAttrs,
+      requestedAttrs,
       note: `${essenceName} can only roll ${spawnableAttrs.join(" / ")} on ${pool.itemClass} (${requestedAttrs.join(", ")} cannot spawn in this pool).`,
     };
   }
@@ -490,7 +544,7 @@ export function resolveInfiniteEssenceHitProb(
     spawnableAttrs.length === 1
       ? `${essenceName} rolls ${spawnableAttrs[0]} (100% — only ${spawnableAttrs[0]} spawns in ${pool.itemClass}).`
       : `${essenceName} chooses uniformly among ${spawnableAttrs.join(" / ")} on ${pool.itemClass} (${(hitProb * 100).toFixed(1)}% / ${matching.length}-in-${spawnableAttrs.length} for ${matching.join(", ")}).`;
-  return { hitProb, spawnableAttrs: [...spawnableAttrs], requestedAttrs: [...requestedAttrs], note };
+  return { hitProb, spawnableAttrs, requestedAttrs, note };
 }
 
 // Target matching helpers imported from ./targetMatch.ts
@@ -501,12 +555,12 @@ function parseOmensInput(
 ): { normalized: string[]; display: string | null; embeddedCatalystHint: string | null } {
   const rawParts: string[] = [];
   if (omen && omen.trim()) {
-    rawParts.push(...omen.split(/\s*(?:\+|,|&|;|\band\b)\s*/i));
+    rawParts.push(...omen.split(OMEN_SPLIT_RE));
   }
   if (omens && omens.length > 0) {
     for (const item of omens) {
       if (item && item.trim()) {
-        rawParts.push(...item.split(/\s*(?:\+|,|&|;|\band\b)\s*/i));
+        rawParts.push(...item.split(OMEN_SPLIT_RE));
       }
     }
   }
@@ -519,10 +573,10 @@ function parseOmensInput(
     let trimmed = part.trim();
     if (!trimmed) continue;
     // Extract optional embedded catalyst hint e.g. "Omen of Catalysing Exaltation (Xoph)"
-    const paren = trimmed.match(/\(([^)]+)\)/);
-    if (paren && /catalys|catalyz/i.test(trimmed)) {
+    const paren = trimmed.match(PAREN_EXTRACT_RE);
+    if (paren && CATALYS_HINT_RE.test(trimmed)) {
       if (!embeddedCatalystHint) embeddedCatalystHint = paren[1]!.trim();
-      trimmed = trimmed.replace(/\s*\([^)]+\)/g, "").trim();
+      trimmed = trimmed.replace(PAREN_STRIP_RE, "").trim();
     }
     const norm = normalizeToken(trimmed);
     if (norm && !seen.has(norm)) {
@@ -814,13 +868,15 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
   if (essence) {
     const canonicalClass = normalizeEssenceItemClass(input.pool.itemClass);
     const classRule = essence.rules.find((r) => r.allowedClasses.includes(canonicalClass));
-    const warnings = collectPoe2100CraftWarnings({
-      itemClass: input.pool.itemClass,
-      lever,
-      targets: [input.target],
-      omens,
-      quality: input.quality,
-    });
+    const warnings = input.skipWarnings
+      ? []
+      : collectPoe2100CraftWarnings({
+          itemClass: input.pool.itemClass,
+          lever,
+          targets: [input.target],
+          omens,
+          quality: input.quality,
+        });
 
     if (!classRule) {
       warnings.push(
@@ -1004,18 +1060,20 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
   }
 
   if (isUpgradingForgemark) {
-    for (const w of collectPoe2100CraftWarnings({
-      itemClass: input.pool.itemClass,
-      lever,
-      targets: [input.target],
-      omens,
-      quality: input.quality,
-    })) {
-      if (!warnings.includes(w)) warnings.push(w);
+    if (!input.skipWarnings) {
+      for (const w of collectPoe2100CraftWarnings({
+        itemClass: input.pool.itemClass,
+        lever,
+        targets: [input.target],
+        omens,
+        quality: input.quality,
+      })) {
+        if (!warnings.includes(w)) warnings.push(w);
+      }
+      warnings.push(
+        `${fmSpec?.name ?? "Sanguar Resin / Thread / Oil"} upgrades an existing modifier's tier by +1 at Varric's Reforging Bench (up to ilvl 35); it does NOT replace modifiers from the random mod pool or fracture modifiers.`,
+      );
     }
-    warnings.push(
-      `${fmSpec?.name ?? "Sanguar Resin / Thread / Oil"} upgrades an existing modifier's tier by +1 at Varric's Reforging Bench (up to ilvl 35); it does NOT replace modifiers from the random mod pool or fracture modifiers.`,
-    );
     return attachOddsRange({
       base: input.pool.itemClass,
       ilvl: input.ilvl,
@@ -1038,18 +1096,20 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
 
   const hasBloodforgedTiers = input.pool.tiers.some((t) => t.influence?.toLowerCase() === "bloodforged");
   if (isBloodvialLever && !hasBloodforgedTiers) {
-    for (const w of collectPoe2100CraftWarnings({
-      itemClass: input.pool.itemClass,
-      lever,
-      targets: [input.target],
-      omens,
-      quality: input.quality,
-    })) {
-      if (!warnings.includes(w)) warnings.push(w);
+    if (!input.skipWarnings) {
+      for (const w of collectPoe2100CraftWarnings({
+        itemClass: input.pool.itemClass,
+        lever,
+        targets: [input.target],
+        omens,
+        quality: input.quality,
+      })) {
+        if (!warnings.includes(w)) warnings.push(w);
+      }
+      warnings.push(
+        `${BLOODFORGED_POOL_NOTE} Bundled mod pools do not contain exclusive bloodforged suffix weights, so standard base suffix odds are not returned.`,
+      );
     }
-    warnings.push(
-      `${BLOODFORGED_POOL_NOTE} Bundled mod pools do not contain exclusive bloodforged suffix weights, so standard base suffix odds are not returned.`,
-    );
     return attachOddsRange({
       base: input.pool.itemClass,
       ilvl: input.ilvl,
@@ -1290,15 +1350,17 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
         ? `exile-mcp exact mod-pool odds (community-estimate weights & ${catalystMultiplier.toFixed(1)}x Catalysing Exaltation multiplier at ${catalystQuality}% ${catalystSpec.name} quality)`
         : "exile-mcp exact mod-pool odds (community-estimate weights)";
 
-  for (const w of collectPoe2100CraftWarnings({
-    itemClass: input.pool.itemClass,
-    lever,
-    targets: [input.target],
-    omens,
-    quality: input.quality,
-    matchedTiers: matched,
-  })) {
-    warnings.push(w);
+  if (!input.skipWarnings) {
+    for (const w of collectPoe2100CraftWarnings({
+      itemClass: input.pool.itemClass,
+      lever,
+      targets: [input.target],
+      omens,
+      quality: input.quality,
+      matchedTiers: matched,
+    })) {
+      warnings.push(w);
+    }
   }
 
   return attachOddsRange(
@@ -1349,6 +1411,7 @@ export function findBestCatalystForTarget(input: {
   openPrefixes?: number;
   openSuffixes?: number;
   minTier?: number;
+  skipWarnings?: boolean;
 }): {
   catalyst: CatalystSpec;
   quality: number;
@@ -1371,6 +1434,7 @@ export function findBestCatalystForTarget(input: {
     openPrefixes: input.openPrefixes,
     openSuffixes: input.openSuffixes,
     minTier: input.minTier,
+    skipWarnings: input.skipWarnings,
   });
   if (base.hitProbability <= 0 || base.matchedTiers.length === 0) return null;
 
@@ -1410,6 +1474,7 @@ export function findBestCatalystForTarget(input: {
       openPrefixes: input.openPrefixes,
       openSuffixes: input.openSuffixes,
       minTier: input.minTier,
+      skipWarnings: input.skipWarnings,
     });
     if (res.hitProbability > base.hitProbability * 1.02 && (!best || res.hitProbability > best.boostedProb)) {
       best = {

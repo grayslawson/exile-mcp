@@ -609,11 +609,8 @@ function explainResistance(
   const uncapped = totalRaw !== undefined && Number.isFinite(totalRaw) ? Math.round(totalRaw) : capped + overcap;
   const maxHit = Math.round(pickStat(stats, elemMap.maxHit));
 
-  const specificGear = sumGearRegex(
-    build,
-    new RegExp(`\\+(\\d+)%\\s+to\\s+${elemMap.label}\\s+Resistance`, "i"),
-    true,
-  );
+  const specificResistRe = new RegExp(`\\+(\\d+)%\\s+to\\s+${elemMap.label}\\s+Resistance`, "i");
+  const specificGear = sumGearRegex(build, specificResistRe, true);
   const allEleGear =
     statKey !== "chaos_res"
       ? sumGearRegex(build, /\+(\d+)%\s+to\s+all\s+Elemental\s+Resistances/i, true)
@@ -625,7 +622,7 @@ function explainResistance(
     const questsPack = loadQuestsPack10();
     for (const q of questsPack.quests) {
       if (!q.configKey || !q.stat) continue;
-      const m = q.stat.match(new RegExp(`\\+(\\d+)%\\s+to\\s+${elemMap.label}\\s+Resistance`, "i"));
+      const m = q.stat.match(specificResistRe);
       if (m) {
         const val = Number(m[1]);
         const cfgVal = build.questConfig?.[q.configKey];

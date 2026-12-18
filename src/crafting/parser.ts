@@ -75,6 +75,67 @@ export interface ParsedPoe2ItemWithCatalyst extends ParsedPoe2Item {
   catalystType?: string;
 }
 
+type CtrlAltSection = "explicit" | "implicit" | "enchant" | "rune" | "desecrated";
+
+const BRACE_PREFIX_SUFFIX_RE = /^\{\s*(?:[^{}]*\b)?(Prefix|Suffix)\s+Modifier\b/i;
+const BRACE_TIER_RE = /\(Tier:\s*(\d+)\)/i;
+const BRACE_DESECRATED_WORD_RE = /\bdesecrated\b/i;
+const BRACE_FRACTURED_WORD_RE = /\bfractured\b/i;
+const BRACE_CRAFTED_WORD_RE = /\bcrafted\b/i;
+const BRACE_IMPLICIT_RE = /^\{\s*(?:(?:Corruption|Vaal|Sanctified)\s+)?Implicit(?:\s+Modifier)?\b/i;
+const BRACE_ENCHANT_RE = /^\{\s*(?:Enhancement|Enchant(?:ment)?(?:\s+Modifier)?)\b/i;
+const BRACE_RUNE_RE = /^\{\s*(?:Rune\s+Modifier|Soul\s+Core\s+Modifier|Augmentation(?:\s+Modifier)?|Socketed(?:\s+Modifier)?|Bonded(?:\s+(?:Rune|Modifier))?)\b/i;
+const BRACE_DESECRATED_RE = /^\{\s*Desecrated\s+Modifier\b/i;
+const BRACE_CRAFTED_RE = /^\{\s*Crafted\s+Modifier\b/i;
+
+const META_LINE_RE =
+  /^(?:Item Class:|Rarity:|Quality(?:\s*\([^)]+\))?:|Catalyst:|CatalystQuality:|Physical Damage:|Physical Dmg:|Elemental Damage:|Elemental Dmg:|Fire Damage:|Cold Damage:|Lightning Damage:|Chaos Damage:|Chaos Dmg:|Critical Hit Chance:|Crit Chance:|Base Critical Hit Chance:|Critical Strike Chance:|Attacks per Second:|Weapon Range:|Reload Time:|Trap Throwing Time:|Trap Cooldown:|Trap Trigger Radius:|Mine Throwing Time:|Armour:|Evasion(?:\s+Rating)?:|Energy Shield:|Ward:|Block [Cc]hance:|Spirit:|Charm Slots:|Charges:|Duration:|Lasts\b|Consumes\b|Currently has\b|Requires(?:\s*:|\s+Level\b)|Requirements:|Level:|LevelReq:|Str:|Dex:|Int:|Strength:|Dexterity:|Intelligence:|Unique ID:|Sockets:|Rune:|Implicits:|Item Level:|Area Level:|Waystone Tier:|Monster Level:|Note:|Unidentified$|Place into\b|Right click\b|Shift click\b|Stack Size:|Radius:|Limited to:|Variant:|Selected Variant:|League:|Crafted:|Prefix:|Suffix:|ArmourBasePercentile:|EvasionBasePercentile:|EnergyShieldBasePercentile:|Memory Strands:|-{3,}$)/i;
+
+const POB_DETECT_RE = /^(?:Implicits:\s*\d+|Item Level:|Quality:|Sockets:|LevelReq:|Unique ID:|Rune:)/i;
+const CLEAN_ROLL_RANGE_RE = /(?<=\d)\([+-]?\d+(?:\.\d+)?(?:-[+-]?\d+(?:\.\d+)?)?\)/g;
+const CLEAN_BRACE_TAG_RE = /\{[^}]+\}/g;
+const CLEAN_PAREN_TAG_RE = /\s*\((?:fractured|desecrated|implicit|crafted|enchant|rune|unscalable|augmented|local)\)/gi;
+const MULTI_WS_RE = /\s+/g;
+
+function parseBraceHeaderLine(line: string): {
+  section: CtrlAltSection | null;
+  hint: { side: AffixSide; tier?: number } | null;
+  needsGroupId: boolean;
+  fractured: boolean;
+  crafted: boolean;
+} {
+  const advM = line.match(BRACE_PREFIX_SUFFIX_RE);
+  if (advM) {
+    const tierM = line.match(BRACE_TIER_RE);
+    return {
+      section: BRACE_DESECRATED_WORD_RE.test(line) ? "desecrated" : "explicit",
+      hint: {
+        side: advM[1]!.toLowerCase() as AffixSide,
+        tier: tierM ? Number(tierM[1]) : undefined,
+      },
+      needsGroupId: true,
+      fractured: BRACE_FRACTURED_WORD_RE.test(line),
+      crafted: BRACE_CRAFTED_WORD_RE.test(line),
+    };
+  }
+  if (BRACE_IMPLICIT_RE.test(line)) {
+    return { section: "implicit", hint: null, needsGroupId: false, fractured: false, crafted: false };
+  }
+  if (BRACE_ENCHANT_RE.test(line)) {
+    return { section: "enchant", hint: null, needsGroupId: false, fractured: false, crafted: false };
+  }
+  if (BRACE_RUNE_RE.test(line)) {
+    return { section: "rune", hint: null, needsGroupId: false, fractured: false, crafted: false };
+  }
+  if (BRACE_DESECRATED_RE.test(line)) {
+    return { section: "desecrated", hint: null, needsGroupId: true, fractured: false, crafted: false };
+  }
+  if (BRACE_CRAFTED_RE.test(line)) {
+    return { section: "explicit", hint: null, needsGroupId: true, fractured: false, crafted: true };
+  }
+  return { section: null, hint: null, needsGroupId: false, fractured: false, crafted: false };
+}
+
 /**
  * Parses a raw Path of Exile 2 `Ctrl+C` or `Ctrl+Alt+C` item tooltip into structured fields.
  * Tracks per-mod `(fractured)`, `(desecrated)`, unrevealed Desecrated slots, `Sanctified` / `Twice Corrupted`,
@@ -119,59 +180,20 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
   const affixGroupIds: Record<string, number> = {};
   let nextGroupId = 1;
 
-  type CtrlAltSection = "explicit" | "implicit" | "enchant" | "rune" | "desecrated";
-  const parseBraceHeader = (
-    line: string,
-  ): {
-    section: CtrlAltSection | null;
-    hint: { side: AffixSide; tier?: number } | null;
-    groupId: number | null;
-    fractured: boolean;
-    crafted: boolean;
-  } => {
-    if (/^\{\s*(?:[^{}]*\b)?(Prefix|Suffix)\s+Modifier\b/i.test(line)) {
-      const advM = line.match(/^\{\s*(?:[^{}]*\b)?(Prefix|Suffix)\s+Modifier\b/i)!;
-      const tierM = line.match(/\(Tier:\s*(\d+)\)/i);
-      const isDesecratedHeader = /\bdesecrated\b/i.test(line);
-      const isFracturedHeader = /\bfractured\b/i.test(line);
-      const isCraftedHeader = /\bcrafted\b/i.test(line);
-      return {
-        section: isDesecratedHeader ? "desecrated" : "explicit",
-        hint: {
-          side: advM[1]!.toLowerCase() as AffixSide,
-          tier: tierM ? Number(tierM[1]) : undefined,
-        },
-        groupId: nextGroupId++,
-        fractured: isFracturedHeader,
-        crafted: isCraftedHeader,
-      };
-    }
-    if (/^\{\s*(?:(?:Corruption|Vaal|Sanctified)\s+)?Implicit(?:\s+Modifier)?\b/i.test(line)) {
-      return { section: "implicit", hint: null, groupId: null, fractured: false, crafted: false };
-    }
-    if (/^\{\s*(?:Enhancement|Enchant(?:ment)?(?:\s+Modifier)?)\b/i.test(line)) {
-      return { section: "enchant", hint: null, groupId: null, fractured: false, crafted: false };
-    }
-    if (/^\{\s*(?:Rune\s+Modifier|Soul\s+Core\s+Modifier|Augmentation(?:\s+Modifier)?|Socketed(?:\s+Modifier)?|Bonded(?:\s+(?:Rune|Modifier))?)\b/i.test(line)) {
-      return { section: "rune", hint: null, groupId: null, fractured: false, crafted: false };
-    }
-    if (/^\{\s*Desecrated\s+Modifier\b/i.test(line)) {
-      return { section: "desecrated", hint: null, groupId: nextGroupId++, fractured: false, crafted: false };
-    }
-    if (/^\{\s*Crafted\s+Modifier\b/i.test(line)) {
-      return { section: "explicit", hint: null, groupId: nextGroupId++, fractured: false, crafted: true };
-    }
-    return { section: null, hint: null, groupId: null, fractured: false, crafted: false };
+  const parseBraceHeader = (line: string) => {
+    const hdr = parseBraceHeaderLine(line);
+    return {
+      section: hdr.section,
+      hint: hdr.hint,
+      groupId: hdr.needsGroupId ? nextGroupId++ : null,
+      fractured: hdr.fractured,
+      crafted: hdr.crafted,
+    };
   };
-
-  const META_LINE =
-    /^(?:Item Class:|Rarity:|Quality(?:\s*\([^)]+\))?:|Catalyst:|CatalystQuality:|Physical Damage:|Physical Dmg:|Elemental Damage:|Elemental Dmg:|Fire Damage:|Cold Damage:|Lightning Damage:|Chaos Damage:|Chaos Dmg:|Critical Hit Chance:|Crit Chance:|Base Critical Hit Chance:|Critical Strike Chance:|Attacks per Second:|Weapon Range:|Reload Time:|Trap Throwing Time:|Trap Cooldown:|Trap Trigger Radius:|Mine Throwing Time:|Armour:|Evasion(?:\s+Rating)?:|Energy Shield:|Ward:|Block [Cc]hance:|Spirit:|Charm Slots:|Charges:|Duration:|Lasts\b|Consumes\b|Currently has\b|Requires(?:\s*:|\s+Level\b)|Requirements:|Level:|LevelReq:|Str:|Dex:|Int:|Strength:|Dexterity:|Intelligence:|Unique ID:|Sockets:|Rune:|Implicits:|Item Level:|Area Level:|Waystone Tier:|Monster Level:|Note:|Unidentified$|Place into\b|Right click\b|Shift click\b|Stack Size:|Radius:|Limited to:|Variant:|Selected Variant:|League:|Crafted:|Prefix:|Suffix:|ArmourBasePercentile:|EvasionBasePercentile:|EnergyShieldBasePercentile:|Memory Strands:|-{3,}$)/i;
 
   const isPobBlock =
     sections.length === 1 &&
-    sections[0]!.some((line) =>
-      /^(?:Implicits:\s*\d+|Item Level:|Quality:|Sockets:|LevelReq:|Unique ID:|Rune:)/i.test(line),
-    );
+    sections[0]!.some((line) => POB_DETECT_RE.test(line));
 
   if (!isPobBlock && sections[0]) {
     const header = sections[0];
@@ -223,7 +245,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
       const isStatus = /^(?:Corrupted|Twice Corrupted|Sanctified|Mirrored|Split|Fractured(?:\s+Item)?|Synthesised\s+Item|Unidentified)$/i.test(line);
       const isBraceMod = /^\{[^}]+\}/.test(line);
       const isSocketedLine = /^Socketed:/i.test(line);
-      if (inHeader && !META_LINE.test(line) && !isStatus && !isBraceMod && !isSocketedLine && headerTitleLines.length < 2) {
+      if (inHeader && !META_LINE_RE.test(line) && !isStatus && !isBraceMod && !isSocketedLine && headerTitleLines.length < 2) {
         headerTitleLines.push(line);
         continue;
       }
@@ -282,7 +304,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
         continue;
       }
 
-      if (META_LINE.test(line)) { resetPending(); continue; }
+      if (META_LINE_RE.test(line)) { resetPending(); continue; }
       if (/^\{.*\}$/.test(line)) {
         const hdr = parseBraceHeader(line);
         pendingSection = hdr.section;
@@ -406,7 +428,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
         if (/^Fractured(?:\s+Item)?$/i.test(line)) { fractured = true; resetPending(); continue; }
         if (/^(?:Split|Synthesised\s+Item|Shaper\s+Item|Elder\s+Item|Unidentified)$/i.test(line)) { resetPending(); continue; }
 
-        if (META_LINE.test(line)) {
+        if (META_LINE_RE.test(line)) {
           resetPending();
           continue;
         }
@@ -494,20 +516,21 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
 
 function cleanModLine(line: string): string {
   return line
-    .replace(/(?<=\d)\([+-]?\d+(?:\.\d+)?(?:-[+-]?\d+(?:\.\d+)?)?\)/g, "")
-    .replace(/\{[^}]+\}/g, "")
-    .replace(/\s*\((?:fractured|desecrated|implicit|crafted|enchant|rune|unscalable|augmented|local)\)/gi, "")
-    .replace(/\s+/g, " ")
+    .replace(CLEAN_ROLL_RANGE_RE, "")
+    .replace(CLEAN_BRACE_TAG_RE, "")
+    .replace(CLEAN_PAREN_TAG_RE, "")
+    .replace(MULTI_WS_RE, " ")
     .trim();
 }
 
 const templateRegexCache = new Map<string, RegExp | null>();
 const MAX_TEMPLATE_REGEX_CACHE = 4096;
+const REGEXP_ESCAPE_RE = /[.*+?^${}()|[\]\\]/g;
 
 function buildTemplateRegex(template: string): RegExp | null {
   const cached = lruGet(templateRegexCache, template);
   if (cached !== undefined) return cached;
-  const clean = template.replace(/\s+/g, " ").trim();
+  const clean = template.replace(MULTI_WS_RE, " ").trim();
   if (!clean) {
     lruSet(templateRegexCache, template, null, MAX_TEMPLATE_REGEX_CACHE);
     return null;
@@ -515,14 +538,21 @@ function buildTemplateRegex(template: string): RegExp | null {
   const NUM_MARK = "\u0000NUM\u0000";
   const PLUS_NUM_MARK = "\u0000PNUM\u0000";
   const marked = clean.replace(/\+#/g, PLUS_NUM_MARK).replace(/#/g, NUM_MARK);
-  const escaped = marked.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const escaped = marked.replace(REGEXP_ESCAPE_RE, "\\$&");
   const pattern = escaped
     .replaceAll(PLUS_NUM_MARK, "([+-]?\\d+(?:\\.\\d+)?)")
     .replaceAll(NUM_MARK, "([+-]?\\d+(?:\\.\\d+)?)")
-    .replace(/\s+/g, "\\s+");
+    .replace(MULTI_WS_RE, "\\s+");
   const re = new RegExp(`^${pattern}$`, "i");
   lruSet(templateRegexCache, template, re, MAX_TEMPLATE_REGEX_CACHE);
   return re;
+}
+
+function matchCleanedToRegexNumbers(clean: string, re: RegExp): number[] | null {
+  const m = clean.match(re);
+  if (!m) return null;
+  const nums = m.slice(1).map(Number);
+  return nums.every(Number.isFinite) ? nums : null;
 }
 
 function matchLineToTemplateNumbers(line: string, template: string): number[] | null {
@@ -530,10 +560,7 @@ function matchLineToTemplateNumbers(line: string, template: string): number[] | 
   if (!clean) return null;
   const re = buildTemplateRegex(template);
   if (!re) return null;
-  const m = clean.match(re);
-  if (!m) return null;
-  const nums = m.slice(1).map(Number);
-  return nums.every(Number.isFinite) ? nums : null;
+  return matchCleanedToRegexNumbers(clean, re);
 }
 
 /** Returns true if `line` structurally matches the `#`-placeholder template (ignoring range bounds). */
@@ -558,18 +585,44 @@ function checkRangeList(
   return checked > 0 || true;
 }
 
-function checkRangeValues(tier: ModTierSpec, values: number[], matchedTemplate?: string): boolean {
-  if (!tier.ranges?.length || !values.length) return true;
-  if (matchedTemplate) {
-    const normTmpl = matchedTemplate.replace(/\s+/g, " ").trim().toLowerCase();
-    const matchingRanges = tier.ranges.filter(
-      (r) => typeof r.text === "string" && r.text.replace(/\s+/g, " ").trim().toLowerCase() === normTmpl,
-    );
-    if (matchingRanges.length > 0) {
-      return checkRangeList(matchingRanges, values);
+interface CompiledTierTemplate {
+  re: RegExp;
+  ranges: ReadonlyArray<{ min?: number | null; max?: number | null }>;
+}
+
+const tierTemplatesCache = new WeakMap<ModTierSpec, readonly CompiledTierTemplate[]>();
+
+function getCompiledTierTemplates(tier: ModTierSpec): readonly CompiledTierTemplate[] {
+  const cached = tierTemplatesCache.get(tier);
+  if (cached) return cached;
+
+  const templates = new Set<string>();
+  if (tier.ranges?.length) {
+    for (const r of tier.ranges) {
+      if (typeof r.text === "string" && r.text.trim()) templates.add(r.text);
     }
   }
-  return checkRangeList(tier.ranges, values);
+  if (tier.text?.trim()) templates.add(tier.text);
+
+  const compiled: CompiledTierTemplate[] = [];
+  for (const tmpl of templates) {
+    const re = buildTemplateRegex(tmpl);
+    if (!re) continue;
+    let ranges: ReadonlyArray<{ min?: number | null; max?: number | null }> = tier.ranges ?? [];
+    if (tier.ranges?.length) {
+      const normTmpl = tmpl.replace(MULTI_WS_RE, " ").trim().toLowerCase();
+      const matchingRanges = tier.ranges.filter(
+        (r) => typeof r.text === "string" && r.text.replace(MULTI_WS_RE, " ").trim().toLowerCase() === normTmpl,
+      );
+      if (matchingRanges.length > 0) {
+        ranges = matchingRanges;
+      }
+    }
+    compiled.push({ re, ranges });
+  }
+
+  tierTemplatesCache.set(tier, compiled);
+  return compiled;
 }
 
 /**
@@ -583,18 +636,11 @@ export function matchModLineToTier(line: string, tiers: readonly ModTierSpec[]):
   let templateFallback: ModTierSpec | undefined;
 
   for (const tier of tiers) {
-    const templates = new Set<string>();
-    if (tier.ranges?.length) {
-      for (const r of tier.ranges) {
-        if (typeof r.text === "string" && r.text.trim()) templates.add(r.text);
-      }
-    }
-    if (tier.text?.trim()) templates.add(tier.text);
-
-    for (const tmpl of templates) {
-      const nums = matchLineToTemplateNumbers(clean, tmpl);
+    const compiled = getCompiledTierTemplates(tier);
+    for (const entry of compiled) {
+      const nums = matchCleanedToRegexNumbers(clean, entry.re);
       if (!nums) continue;
-      if (checkRangeValues(tier, nums, tmpl)) return tier;
+      if (checkRangeList(entry.ranges, nums)) return tier;
       if (!templateFallback) templateFallback = tier;
     }
   }
@@ -607,12 +653,19 @@ interface HybridTemplateGroup {
   ranges: Array<{ min?: number | null; max?: number | null }>;
 }
 
-function getHybridTemplateGroups(tier: ModTierSpec): HybridTemplateGroup[] | null {
-  if (!tier.ranges || tier.ranges.length < 2) return null;
+const hybridGroupsCache = new WeakMap<ModTierSpec, readonly HybridTemplateGroup[] | null>();
+
+function getHybridTemplateGroups(tier: ModTierSpec): readonly HybridTemplateGroup[] | null {
+  const cached = hybridGroupsCache.get(tier);
+  if (cached !== undefined) return cached;
+  if (!tier.ranges || tier.ranges.length < 2) {
+    hybridGroupsCache.set(tier, null);
+    return null;
+  }
   const groups = new Map<string, HybridTemplateGroup>();
   for (const r of tier.ranges) {
     if (typeof r.text !== "string") continue;
-    const norm = r.text.replace(/\s+/g, " ").trim();
+    const norm = r.text.replace(MULTI_WS_RE, " ").trim();
     if (!norm) continue;
     const key = norm.toLowerCase();
     const existing = groups.get(key);
@@ -622,14 +675,15 @@ function getHybridTemplateGroups(tier: ModTierSpec): HybridTemplateGroup[] | nul
       groups.set(key, { text: norm, ranges: [{ min: r.min, max: r.max }] });
     }
   }
-  if (groups.size < 2) return null;
-  return [...groups.values()];
+  const res = groups.size < 2 ? null : [...groups.values()];
+  hybridGroupsCache.set(tier, res);
+  return res;
 }
 
 function matchEntriesToHybridTier(
   entries: ReadonlyArray<{ line: string; sideHint?: AffixSide; tierHint?: number }>,
   tier: ModTierSpec,
-  groups: HybridTemplateGroup[],
+  groups: readonly HybridTemplateGroup[],
   usedIndices: ReadonlySet<number>,
   ignoreRanges: boolean,
 ): number[] | null {
@@ -666,7 +720,7 @@ export function matchHybridModLinesToTier(
 ): ModTierSpec | undefined {
   if (lines.length < 2) return undefined;
   const entries = lines.map((line) => ({ line }));
-  const candidates: Array<{ tier: ModTierSpec; groups: HybridTemplateGroup[] }> = [];
+  const candidates: Array<{ tier: ModTierSpec; groups: readonly HybridTemplateGroup[] }> = [];
   for (const tier of tiers) {
     if (options?.side && tier.side !== options.side) continue;
     const groups = getHybridTemplateGroups(tier);
@@ -698,7 +752,7 @@ export function findHybridModMatches(
   tiers: readonly ModTierSpec[],
 ): Array<{ tier: ModTierSpec; indices: number[] }> {
   if (entries.length < 2) return [];
-  const candidates: Array<{ tier: ModTierSpec; groups: HybridTemplateGroup[] }> = [];
+  const candidates: Array<{ tier: ModTierSpec; groups: readonly HybridTemplateGroup[] }> = [];
   for (const tier of tiers) {
     const groups = getHybridTemplateGroups(tier);
     if (!groups || groups.length > entries.length) continue;

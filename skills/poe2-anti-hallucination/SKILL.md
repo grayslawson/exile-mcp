@@ -46,7 +46,7 @@ Before stating any PoE2 mechanic, crafting rule, or glossary term from memory, v
 
 ## Removed 1.0.0 Support Gems & PoB2 `Data/Gems.lua` Rule
 
-- **Removed 1.0.0 Support Gems**: Never recommend removed or replaced supports from earlier patches — `Cold Penetration`, `Fire Penetration`, and `Lightning Penetration` were unified into **`Elemental Penetration`**; **`Glaciation`** was replaced by **`Freeze`**; **`Volatility`**, `Catharsis`, `Armour Break I–III`, `Bleed I–IV`, `Poison I–III`, `Pinpoint Critical`, `Inexorable Critical I–II`, `Alignment I–III`, `Admixture`, `Brutus' Brain`, `Catha's Brilliance`, `Syzygy`, `Blindside`, `Branching Fissures`, `Incision`, and `Rapid Attacks III` are removed.
+- **Removed 1.0.0 Support Gems**: Never recommend removed or replaced supports from earlier patches — `Cold Penetration`, `Fire Penetration`, and `Lightning Penetration` were unified into **`Elemental Penetration`**; **`Glaciation`** was replaced by **`Freeze`**; **`Volatility`**, **`Ballistics`** (`ProjectileAccelerationSupportThree`), `Catharsis`, `Armour Break I–III`, `Bleed I–IV`, `Poison I–III`, `Pinpoint Critical`, `Inexorable Critical I–II`, `Alignment I–III`, `Admixture`, `Brutus' Brain`, `Catha's Brilliance`, `Syzygy`, `Blindside`, `Branching Fissures`, `Incision`, and `Rapid Attacks III` are removed.
 - **NEVER trust PoB2's local `Data/Gems.lua` to verify whether a gem exists in-game**: PoB2 retains removed/legacy gems in `Data/Gems.lua` for backwards compatibility with older build imports. **ALWAYS** verify support gems against `exile-mcp`'s `poe2_pob_supports` / `POE2_REMOVED_SUPPORTS_1_0` / `POE2_SUPPORT_CATALOG` before recommending any support gem.
 
 ## Player-Natural Glossary Rules

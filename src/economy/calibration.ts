@@ -193,17 +193,23 @@ function resolveFixturesFile(dataPath?: string): string {
   );
 }
 
+const FIXTURE_CACHE = new Map<string, readonly PricingFixture[]>();
+
 /**
  * Loads the bundled PoE2 1.0 empirical pricing fixture pack (or a custom JSON fixture file).
  */
 export function loadPricingFixtures(dataPath?: string): PricingFixture[] {
   const filePath = resolveFixturesFile(dataPath);
+  const cached = FIXTURE_CACHE.get(filePath);
+  if (cached) return [...cached];
+
   const raw = JSON.parse(readFileSync(filePath, "utf8")) as PricingFixturePack | PricingFixture[];
   const fixtures = Array.isArray(raw) ? raw : raw.fixtures;
   if (!Array.isArray(fixtures) || fixtures.length === 0) {
     throw new Error(`Pricing fixture file ${filePath} did not contain a non-empty fixtures array.`);
   }
-  return fixtures;
+  FIXTURE_CACHE.set(filePath, fixtures);
+  return [...fixtures];
 }
 
 function summarizeCategory(

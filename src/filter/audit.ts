@@ -204,10 +204,6 @@ export const REMOVED_BASETYPES_1_0: readonly string[] = [
   "Omen of Sinistral Alchemy",
   "Omen of Dextral Alchemy",
   "Omen of Greater Annulment",
-  "Omen of Chaotic Rarity",
-  "Omen of Chaotic Quantity",
-  "Omen of Chaotic Monsters",
-  "Omen of Chaotic Effectiveness",
 ];
 
 const RENAMED_BASETYPE_LOOKUP = new Map<string, { from: string; to: string }>(

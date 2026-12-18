@@ -81,7 +81,11 @@ function escapeRegExpLiteral(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function expandModLines(mod: WaystoneMod): string[] {
+const expandedModLinesCache = new WeakMap<WaystoneMod, readonly string[]>();
+
+function expandModLines(mod: WaystoneMod): readonly string[] {
+  const cached = expandedModLinesCache.get(mod);
+  if (cached) return cached;
   const rawLines = mod.rawText
     ? mod.rawText
         .replace(/\(\d+-\d+\)/g, "25")
@@ -93,7 +97,43 @@ function expandModLines(mod: WaystoneMod): string[] {
     .split(/\r?\n/)
     .map((s) => s.trim())
     .filter(Boolean);
-  return [...new Set([...textLines, ...rawLines])];
+  const res = [...new Set([...textLines, ...rawLines])];
+  expandedModLinesCache.set(mod, res);
+  return res;
+}
+
+const EDGE_WS_OR_META_RE = /^\s|\s$|[\\^$*+?.()|[\]{}"!]/;
+const DIGIT_RE = /\d/;
+const NON_ALPHA_SPACE_RE = /[^a-z\s]/g;
+const MULTI_SPACE_RE = /\s+/g;
+
+/**
+ * Lowercased helper for `findMinimalUniqueToken`: finds the shortest substring (length >= 3)
+ * inside `targetLower` that NEVER matches any string in `forbiddenLower`.
+ */
+export function findMinimalUniqueTokenLower(
+  targetLower: string,
+  forbiddenLower: readonly string[],
+  forbiddenBlob?: string,
+): string {
+  const maxLen = Math.min(24, targetLower.length);
+
+  for (let len = 3; len <= maxLen; len++) {
+    for (let i = 0; i <= targetLower.length - len; i++) {
+      const sub = targetLower.slice(i, i + len);
+      // Avoid leading/trailing whitespace or regex metacharacters
+      if (EDGE_WS_OR_META_RE.test(sub)) continue;
+      // Avoid digits (rolls vary!)
+      if (DIGIT_RE.test(sub)) continue;
+      if (forbiddenBlob !== undefined && !sub.includes("\u0000")) {
+        if (!forbiddenBlob.includes(sub)) return sub;
+      } else if (forbiddenLower.every((bad) => !bad.includes(sub))) {
+        return sub;
+      }
+    }
+  }
+  // Fallback: sanitized alpha phrase
+  return targetLower.replace(NON_ALPHA_SPACE_RE, "").replace(MULTI_SPACE_RE, " ").trim().slice(0, 24);
 }
 
 /**
@@ -101,51 +141,56 @@ function expandModLines(mod: WaystoneMod): string[] {
  * `target` and NEVER matches any string in `forbidden` (0 false positives).
  */
 export function findMinimalUniqueToken(target: string, forbidden: readonly string[]): string {
-  const t = target.toLowerCase();
-  const f = forbidden.map((x) => x.toLowerCase());
-  const maxLen = Math.min(24, t.length);
-
-  for (let len = 3; len <= maxLen; len++) {
-    for (let i = 0; i <= t.length - len; i++) {
-      const sub = t.slice(i, i + len);
-      // Avoid leading/trailing whitespace or regex metacharacters
-      if (/^\s|\s$/.test(sub) || /[\\^$*+?.()|[\]{}"!]/.test(sub)) continue;
-      // Avoid pure digits (rolls vary!)
-      if (/^\d+%?$/.test(sub) || /\d/.test(sub)) continue;
-      if (f.every((bad) => !bad.includes(sub))) {
-        return sub;
-      }
-    }
-  }
-  // Fallback: sanitized alpha phrase
-  return t.replace(/[^a-z\s]/g, "").replace(/\s+/g, " ").trim().slice(0, 24);
+  const fLower = forbidden.map((x) => x.toLowerCase());
+  return findMinimalUniqueTokenLower(target.toLowerCase(), fLower, fLower.join("\u0000"));
 }
 
 /** Greedy set cover: picks minimal tokens covering all `targets` with 0 matches in `forbidden`. */
 function minimalExcludeTokens(targets: readonly string[], forbidden: readonly string[]): string[] {
   if (!targets.length) return [];
-  const uncovered = new Set(targets);
+  const forbiddenLower = forbidden.map((x) => x.toLowerCase());
+  const forbiddenBlob = forbiddenLower.join("\u0000");
+
+  // Precompute lowercased targets and minimal unique tokens once per unique target
+  // to avoid O(T^2 * L^2 * F) recomputation across greedy set-cover iterations.
+  const uniqueTargets = [...new Set(targets)];
+  let remaining = uniqueTargets.map((target) => {
+    const lower = target.toLowerCase();
+    return {
+      lower,
+      token: findMinimalUniqueTokenLower(lower, forbiddenLower, forbiddenBlob),
+    };
+  });
   const chosen: string[] = [];
 
-  while (uncovered.size > 0) {
+  while (remaining.length > 0) {
     let bestToken = "";
-    let bestCovered: string[] = [];
+    let bestCoveredCount = 0;
     let bestScore = -1;
+    const testedTokens = new Set<string>();
 
-    for (const target of uncovered) {
-      const token = findMinimalUniqueToken(target, forbidden);
-      const covered = [...uncovered].filter((u) => u.toLowerCase().includes(token));
-      const score = covered.length / Math.max(1, token.length);
+    for (let i = 0; i < remaining.length; i++) {
+      const token = remaining[i]!.token;
+      if (testedTokens.has(token)) continue;
+      testedTokens.add(token);
+
+      let coveredCount = 0;
+      for (let j = 0; j < remaining.length; j++) {
+        if (remaining[j]!.lower.includes(token)) {
+          coveredCount++;
+        }
+      }
+      const score = coveredCount / Math.max(1, token.length);
       if (score > bestScore) {
         bestScore = score;
         bestToken = token;
-        bestCovered = covered;
+        bestCoveredCount = coveredCount;
       }
     }
 
-    if (!bestToken || !bestCovered.length) break;
+    if (!bestToken || bestCoveredCount === 0) break;
     chosen.push(bestToken);
-    for (const c of bestCovered) uncovered.delete(c);
+    remaining = remaining.filter((entry) => !entry.lower.includes(bestToken));
   }
   return chosen;
 }
@@ -452,6 +497,20 @@ function resolveWaystoneTermToMods(term: string, pool: readonly WaystoneMod[]): 
   );
 }
 
+const OPTIMIZATION_CANDIDATES = [...WAYSTONE_OPTIMIZATION_TABLE]
+  .sort((a, b) => {
+    const gainA = a.count * 3 - a.regex.length;
+    const gainB = b.count * 3 - b.regex.length;
+    return gainB - gainA || a.regex.length - b.regex.length;
+  })
+  .flatMap((entry) => {
+    try {
+      return [{ entry, re: new RegExp(entry.regex, "i") }];
+    } catch {
+      return [];
+    }
+  });
+
 /**
  * Applies `poe2.re`'s `optimizationTable` entries safely: only merges subsets of excluded
  * mods when the merged token produces 0 false positives against `forbiddenLines`.
@@ -470,28 +529,14 @@ function compressWaystoneTokens(
     }
   }
 
-  let remainingIds = [...idToMod.keys()];
+  let remainingIds = new Set(idToMod.keys());
   const chosen: string[] = [];
 
-  // Prefer higher-count, shorter-regex safe entries first
-  const candidates = [...WAYSTONE_OPTIMIZATION_TABLE].sort((a, b) => {
-    const gainA = a.count * 3 - a.regex.length;
-    const gainB = b.count * 3 - b.regex.length;
-    return gainB - gainA || a.regex.length - b.regex.length;
-  });
-
-  for (const entry of candidates) {
-    if (!entry.ids.every((id) => remainingIds.includes(id))) continue;
-    let re: RegExp;
-    try {
-      re = new RegExp(entry.regex, "i");
-    } catch {
-      continue;
-    }
+  for (const { entry, re } of OPTIMIZATION_CANDIDATES) {
+    if (!entry.ids.every((id) => remainingIds.has(id))) continue;
     if (forbiddenLines.some((line) => re.test(line))) continue;
     chosen.push(entry.regex);
-    const removeSet = new Set(entry.ids);
-    remainingIds = remainingIds.filter((id) => !removeSet.has(id));
+    for (const id of entry.ids) remainingIds.delete(id);
   }
 
   for (const id of remainingIds) {
