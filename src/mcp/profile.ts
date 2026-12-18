@@ -34,6 +34,7 @@ export const CORE_TOOL_NAMES = [
   "poe2_pob_audit",
   "poe2_price_item",
   "poe2_trade_search",
+  "poe2_memory",
   "poe2_module",
   "poe2_craft_coach",
 ] as const;

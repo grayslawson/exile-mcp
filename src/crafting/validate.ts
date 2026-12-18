@@ -160,7 +160,7 @@ export const DEFAULT_CRAFTING_RULES: readonly CraftingRule[] = [
 ];
 
 const ORB_PATTERNS: Array<[RegExp, string]> = [
-  [/fractur(?:ing|e)\s+orb/i, "fracture"],
+  [/fractur(?:ing|e)\s+orb|\bfracture_orb\b|^fracture$/i, "fracture"],
   [/vaal\s+cultivation\s+orb/i, "vaal_cultivation"],
   [/\bvaal\s+orb\b|\bvaal\s+(?:it|slam|corrupt\w*)\b|^vaal$/i, "vaal"],
   [/\borb\s+of\s+chance\b|\bchance\s+orb\b/i, "chance"],

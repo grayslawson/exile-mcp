@@ -1034,6 +1034,7 @@ Implicits: 0
       },
     });
     expect((init?.result as { instructions?: string }).instructions).toContain("update_available");
+    expect((init?.result as { instructions?: string }).instructions).toContain("poe2_memory({ action: 'get' })");
 
     // Let microtask resolve the injected updateCheck
     await new Promise((r) => setTimeout(r, 10));

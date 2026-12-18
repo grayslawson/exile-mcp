@@ -17,7 +17,10 @@ import { buildDirectItemTradeUrl } from "./itemUrl.js";
 import { loadPoesessid } from "./keyring.js";
 import {
   buildTrade2SearchUrl,
+  clearTrade2AllocateStatsRegistry,
+  clearTrade2DynamicStatsRegistry,
   registerTrade2AllocateStats,
+  registerTrade2DynamicStats,
   resolveTrade2Sort,
   resolveTrade2StatId,
   type ResolvedTrade2Stat,
@@ -30,7 +33,14 @@ export const TRADE2_API_BASE = "https://www.pathofexile.com/api/trade2";
 const TRADE2_WEB_BASE = "https://www.pathofexile.com/trade2/search/poe2";
 const FETCH_TIMEOUT_MS = 15_000;
 const DEFAULT_CACHE_TTL_MS = 60_000;
-const TRADE2_STATS_TTL_MS = 24 * 60 * 60 * 1000;
+export const TRADE2_STATS_TTL_MS = 24 * 60 * 60 * 1000;
+const TRADE2_STATS_DISK_NAMESPACE = "data-stats";
+const TRADE2_STATS_DISK_KEY = "trade2-stats-v1";
+
+interface CachedTrade2StatsPayload {
+  allocates: Array<{ notable: string; hash: string }>;
+  dynamicStats: Array<{ id: string; text: string }>;
+}
 const MAX_CACHE_ENTRIES = 100;
 const MAX_FETCH_ITEM_CACHE_ENTRIES = 500;
 const MAX_FETCH_BATCH_SIZE = 10;
@@ -485,6 +495,8 @@ export function clearTrade2SearchCache(): void {
 
 export function clearTrade2StatsCache(): void {
   trade2StatsCacheExpiresAt = 0;
+  clearTrade2DynamicStatsRegistry();
+  clearTrade2AllocateStatsRegistry();
 }
 
 export function resetTrade2RateLimitState(): void {
@@ -1681,9 +1693,35 @@ async function fetchAndCacheTrade2Allocates(opts: {
   cacheDir?: string;
   rateLimitStateFile?: string;
   jitterMs?: number;
+  noCache?: boolean;
 }): Promise<void> {
   const now = opts.nowImpl();
-  if (trade2StatsCacheExpiresAt > now) return;
+  if (!opts.noCache && trade2StatsCacheExpiresAt > now) return;
+
+  const diskCached = readTrade2DiskCache<CachedTrade2StatsPayload>(
+    TRADE2_STATS_DISK_NAMESPACE,
+    TRADE2_STATS_DISK_KEY,
+    {
+      cacheDir: opts.cacheDir,
+      nowImpl: opts.nowImpl,
+      noCache: opts.noCache,
+    },
+  );
+  if (
+    diskCached &&
+    Array.isArray(diskCached.allocates) &&
+    Array.isArray(diskCached.dynamicStats) &&
+    (diskCached.allocates.length > 0 || diskCached.dynamicStats.length > 0)
+  ) {
+    if (diskCached.allocates.length > 0) {
+      registerTrade2AllocateStats(diskCached.allocates);
+    }
+    if (diskCached.dynamicStats.length > 0) {
+      registerTrade2DynamicStats(diskCached.dynamicStats);
+    }
+    trade2StatsCacheExpiresAt = now + TRADE2_STATS_TTL_MS;
+    return;
+  }
 
   const res = await fetchTrade2WithRateLimit(
     `${TRADE2_API_BASE}/data/stats`,
@@ -1720,9 +1758,11 @@ async function fetchAndCacheTrade2Allocates(opts: {
   };
 
   const parsed: Array<{ notable: string; hash: string }> = [];
+  const dynamicStats: Array<{ id: string; text: string }> = [];
   for (const group of json.result ?? []) {
     for (const entry of group.entries ?? []) {
       const id = typeof entry.id === "string" ? entry.id : "";
+      if (!id) continue;
       if (
         (id === "enchant.stat_2954116742" || id === "explicit.stat_2954116742") &&
         Array.isArray(entry.option?.options)
@@ -1741,14 +1781,58 @@ async function fetchAndCacheTrade2Allocates(opts: {
           notable: (textMatch?.[1] ?? entry.text).trim(),
           hash: directMatch[1]!,
         });
+        continue;
+      }
+      if (typeof entry.text === "string" && entry.text.trim()) {
+        dynamicStats.push({ id, text: entry.text });
       }
     }
   }
 
   if (parsed.length > 0) {
     registerTrade2AllocateStats(parsed);
-    trade2StatsCacheExpiresAt = opts.nowImpl() + TRADE2_STATS_TTL_MS;
   }
+  if (dynamicStats.length > 0) {
+    registerTrade2DynamicStats(dynamicStats);
+  }
+  if (parsed.length > 0 || dynamicStats.length > 0) {
+    const expiresAtNow = opts.nowImpl();
+    if (!opts.noCache) {
+      trade2StatsCacheExpiresAt = expiresAtNow + TRADE2_STATS_TTL_MS;
+    }
+    writeTrade2DiskCache<CachedTrade2StatsPayload>(
+      TRADE2_STATS_DISK_NAMESPACE,
+      TRADE2_STATS_DISK_KEY,
+      { allocates: parsed, dynamicStats },
+      TRADE2_STATS_TTL_MS,
+      {
+        cacheDir: opts.cacheDir,
+        nowImpl: opts.nowImpl,
+        noCache: opts.noCache,
+      },
+    );
+  }
+}
+
+/**
+ * Ensures the live Trade2 `/data/stats` catalog is loaded and registered into `url.ts` (cached 24h in memory and on disk).
+ */
+export async function ensureTrade2StatsLoaded(options?: Trade2SearchOptions): Promise<void> {
+  const fetchImpl = options?.fetchImpl ?? globalThis.fetch;
+  if (typeof fetchImpl !== "function") return;
+  await fetchAndCacheTrade2Allocates({
+    fetchImpl,
+    sleepImpl: options?.sleepImpl ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
+    nowImpl: options?.nowImpl ?? Date.now,
+    maxRetries: options?.maxRetries ?? DEFAULT_MAX_RETRIES,
+    maxWaitMs: options?.maxWaitMs ?? MAX_RATE_LIMIT_WAIT_MS,
+    userAgent: options?.userAgent ?? DEFAULT_TRADE2_USER_AGENT,
+    fallbackUrl: `${TRADE2_API_BASE}/data/stats`,
+    cacheDir: options?.cacheDir,
+    rateLimitStateFile: options?.rateLimitStateFile,
+    jitterMs: options?.jitterMs,
+    noCache: options?.noCache,
+  });
 }
 
 async function readTrade2ErrorMessage(res: Response): Promise<string> {
@@ -1996,7 +2080,7 @@ export async function searchTrade2(
   }
 
   let built = buildTrade2SearchUrl(params, opts.defaultLeague);
-  if ((built.unresolved_stats ?? []).some((s) => /^allocates\s+/i.test(s))) {
+  if ((built.unresolved_stats ?? []).length > 0) {
     try {
       await fetchAndCacheTrade2Allocates({
         fetchImpl,
@@ -2009,6 +2093,7 @@ export async function searchTrade2(
         cacheDir: opts.cacheDir,
         rateLimitStateFile: opts.rateLimitStateFile,
         jitterMs: opts.jitterMs,
+        noCache: opts.noCache,
       });
       built = buildTrade2SearchUrl(params, opts.defaultLeague);
     } catch {

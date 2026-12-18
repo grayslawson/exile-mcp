@@ -554,7 +554,7 @@ function printHelp(): void {
   process.stdout.write(`exile-mcp v${EXILE_MCP_VERSION} — Path of Exile 2 (1.0) Genius MCP Server & CLI
 
 Usage:
-  exile-mcp                                  Start MCP stdio server (default core profile: 8 tools)
+  exile-mcp                                  Start MCP stdio server (default core profile: 10 tools)
   exile-mcp mcp [--profile=core|full] [--http] [--port=8091] [--token=...]
   exile-mcp --profile=core|full [--http] [--port=8091] [--token=...]
 

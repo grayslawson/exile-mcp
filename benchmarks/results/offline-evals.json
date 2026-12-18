@@ -1,0 +1,787 @@
+{
+  "generatedAt": "2026-12-18T14:18:12.253Z",
+  "version": "0.2.0-alpha.4",
+  "patch": "1.0.0c",
+  "eval": {
+    "passed": 33,
+    "failed": 0,
+    "total": 33,
+    "results": [
+      {
+        "id": "pool-breach-ring",
+        "name": "Bundled Mod Pool: Breach Ring",
+        "pass": true,
+        "detail": "class=Rings, tiers=225, lifeOdds=4.95%"
+      },
+      {
+        "id": "pool-siphoning-wand",
+        "name": "Bundled Mod Pool: Siphoning Wand",
+        "pass": true,
+        "detail": "class=Wands, tiers=167, castSpeedOdds=5.34%"
+      },
+      {
+        "id": "pool-warmonger-bow",
+        "name": "Bundled Mod Pool: Warmonger Bow",
+        "pass": true,
+        "detail": "class=Bows, tiers=161, atkSpeedOdds=3.86%"
+      },
+      {
+        "id": "ssp-bellman-optimality",
+        "name": "SSP MDP Bellman Optimality",
+        "pass": true,
+        "detail": "optimalEvEx=56.32 < naiveEv=3459.50, restartStates=20"
+      },
+      {
+        "id": "midcraft-numeric-match",
+        "name": "Mid-Craft Numeric Range Matching",
+        "pass": true,
+        "detail": "open=2P/3S, matched=maximum Life"
+      },
+      {
+        "id": "knowledge-boss-entity-link",
+        "name": "Knowledge: 'Origin Cradle boss' resolves to the Arbiter of Divinity",
+        "pass": true,
+        "detail": "top=arbiter-of-divinity-origin-tower, typo=arbiter-of-divinity-origin-tower"
+      },
+      {
+        "id": "boss-readiness-calibration",
+        "name": "Calibration: killed-in-5s Arbiter build is never 'not_ready'",
+        "pass": true,
+        "detail": "verdict=borderline"
+      },
+      {
+        "id": "mechanics-no-alterations",
+        "name": "Anti-Hallucination: No Alterations/Scouring/Bench",
+        "pass": true,
+        "detail": "matched=crafting-removed-levers-tiers"
+      },
+      {
+        "id": "mechanics-essence-magic",
+        "name": "Anti-Hallucination: Essence on Magic -> Rare",
+        "pass": true,
+        "detail": "hasEssenceMagicToRare=true, hasAlteration=false"
+      },
+      {
+        "id": "mechanics-multiplicative-quality",
+        "name": "Anti-Hallucination: Multiplicative Quality",
+        "pass": true,
+        "detail": "matched=damage-conversion-quality-lineage"
+      },
+      {
+        "id": "mechanics-homogenising-removed",
+        "name": "Anti-Hallucination: Homogenising Omens Disabled",
+        "pass": true,
+        "detail": "plainOdds=0.08108, homoIgnored=true"
+      },
+      {
+        "id": "regex-zero-fp",
+        "name": "Regex Compiler: <=50-char Zero-FP Waystone Filter",
+        "pass": true,
+        "detail": "len=33/50, fp=0, regex=\"!f l|tes|kn|% ma|a ch|bui|nu|gn\""
+      },
+      {
+        "id": "spirit-knapsack",
+        "name": "PoB Spirit 0/1 Knapsack Solver",
+        "pass": true,
+        "detail": "used=120/120, selected=4, next=Herald of Thunder"
+      },
+      {
+        "id": "rune-gap-solver",
+        "name": "PoB Rune & Soul Core Gap Solver",
+        "pass": true,
+        "detail": "socketsUsed=7/8, remEle=0/0/0"
+      },
+      {
+        "id": "arbitrage-gold-fee",
+        "name": "Sell-Side Gold Fee Arbitrage",
+        "pass": true,
+        "detail": "goldRoundtrip=35700, exPer10kGold=4.2"
+      },
+      {
+        "id": "trade2-url-builder",
+        "name": "Trade2 Search & Exchange URL Builder",
+        "pass": true,
+        "detail": "league=Conquerors of Wraeclast, filters=5"
+      },
+      {
+        "id": "roadmap-and-glossary",
+        "name": "Multi-Slot Joint Resist Pairing & Glossary Guard",
+        "pass": true,
+        "detail": "capsFixed=true, badIssues=3, goodOk=true"
+      },
+      {
+        "id": "reddit-solar-amulet-fractured",
+        "name": "Real Reddit Craft: Fractured +50 Spirit +3 Spell Solar Amulet",
+        "pass": true,
+        "detail": "action=Desecrate (Omen of Dextral Necromancy + Ancient , whittleKeeperWarn=true"
+      },
+      {
+        "id": "reddit-warmonger-bow-fracture",
+        "name": "Real Reddit Craft: T1 % Phys Bow + PoE2 1.0.0 Fracture Rule",
+        "pass": true,
+        "detail": "open=2P/1S, has10FractureRule=true"
+      },
+      {
+        "id": "reddit-roaring-staff-omen-light",
+        "name": "Real Reddit Craft: Omen of Light Cleanup on Junk Desecrated Staff",
+        "pass": true,
+        "detail": "action=Omen of Light + Orb of Annulment (100% safely removes junk Des"
+      },
+      {
+        "id": "zero-comp-meta-pricing",
+        "name": "Zero-Comp Meta-Aware Pricing: Vendor vs Day-1 Chaos vs GG Exceptional Boots",
+        "pass": true,
+        "detail": "junk=vendor, gg=gg_premium (101.75-307 div, metaMult=1.47x)"
+      },
+      {
+        "id": "shorthand-bases-and-targets",
+        "name": "Player Shorthand Base & Target Resolution (Zero Substring Collisions)",
+        "pass": true,
+        "detail": "dual=Bows, esHelm=Helmets (INT), focus=Foci, T1_MS=prefix"
+      },
+      {
+        "id": "ssp-essence-crystallisation",
+        "name": "SSP MDP: Greater/Perfect Essence Crystallisation Beats Exalt-Only EV",
+        "pass": true,
+        "detail": "exaltOnly=56.3 ex vs essence=22.5 ex (used=essence_greater,exalt,flux_swap)"
+      },
+      {
+        "id": "conquerors-forgemark-bloodvial",
+        "name": "Conquerors 1.0 Treasury Crafting: Forgemark Provisional Provenance & Guard",
+        "pass": true,
+        "detail": "ev=56.3 ex, provisionalNotes=1, mechanics=exalt,flux_swap,exalt_greater,augment_greater"
+      },
+      {
+        "id": "pricing-calibration-backtest",
+        "name": "Empirical Pricing Backtest (16 PoE2 1.0 Fixtures: Overlap, Spearman & MdAPE)",
+        "pass": true,
+        "detail": "n=16, overlap=100%, spearman=0.979, mdape=14.6%"
+      },
+      {
+        "id": "mcp-2026-ui-cards-elicitation",
+        "name": "MCP 2026-07-28 Apps UI Card & Form-Mode Elicitation Schema",
+        "pass": true,
+        "detail": "cardStats=4, htmlLen=18041, elicitation=form"
+      },
+      {
+        "id": "creator-feed-parser-and-freshness",
+        "name": "Live Creator Feeds: >=50 Verified Channels, pobb.in Extraction & 1.0 Freshness Gate",
+        "pass": true,
+        "detail": "feedReady=52/72, parsedCurrent=1, pob=https://pobb.in/Test1234"
+      },
+      {
+        "id": "conformance-1-0-fracture-4-mod",
+        "name": "PoE2 1.0.0: 4-Fracturable-Mod Rule (No 1-in-3 Desecrate Trick)",
+        "pass": true,
+        "detail": "hasMidcraftNote=true, matched=desecrate-fracture-omen-of-light"
+      },
+      {
+        "id": "conformance-1-0-quality-cap-50",
+        "name": "PoE2 1.0.0: 50% Hard Quality Cap & Essence of the Breach",
+        "pass": true,
+        "detail": "clampedQuality=50, warnings=1, matched=alloys-fluxes-quality-breach-1-0"
+      },
+      {
+        "id": "conformance-1-0-spell-gem-prefix-flip",
+        "name": "PoE2 1.0.0: Spell Gem Prefix Flip (Wand +3/+4, Staff +4/+5, Focus +1, Sinistral)",
+        "pass": true,
+        "detail": "warnings=1, matched=spell-gem-levels-prefix-flip-1-0"
+      },
+      {
+        "id": "conformance-1-0-bleed-exposure-withered",
+        "name": "PoE2 1.0.0: Bleed 30%/8s, Exposure -30% & Withered DoT",
+        "pass": true,
+        "detail": "bleed=bleed-ailment-scaling, exp=ailments-exposure-atlas-1-0, with=ailments-exposure-atlas-1-0"
+      },
+      {
+        "id": "conformance-1-0-jewel-crit-removal",
+        "name": "PoE2 1.0.0: Jewel Critical Hit Chance Removal Warning",
+        "pass": true,
+        "detail": "warnings=1"
+      },
+      {
+        "id": "conformance-1-0-shield-3way-split",
+        "name": "PoE2 1.0.0: Shield 3-Way Split (Tower Shields, Crest Shields, Targes)",
+        "pass": true,
+        "detail": "tower=Tower Shields, crest=Crest Shields, targe=Targes"
+      }
+    ]
+  },
+  "pricing": {
+    "report": {
+      "fixtureCount": 16,
+      "rangeHitRate": 1,
+      "strictOverlapRate": 1,
+      "medianAbsPctError": 0.1464,
+      "meanAbsPctError": 0.2208,
+      "logRatioRmsError": 0.1157,
+      "tierOrderSpearman": 0.9791,
+      "byCategory": {
+        "vendor": {
+          "category": "vendor",
+          "count": 4,
+          "strictOverlapRate": 1,
+          "rangeHitRate": 1,
+          "medianAbsPctError": 0,
+          "meanAbsPctError": 0,
+          "logRatioRmsError": 0,
+          "medianPredToObsRatio": 1
+        },
+        "early_map": {
+          "category": "early_map",
+          "count": 4,
+          "strictOverlapRate": 1,
+          "rangeHitRate": 1,
+          "medianAbsPctError": 0.1799,
+          "meanAbsPctError": 0.1888,
+          "logRatioRmsError": 0.0919,
+          "medianPredToObsRatio": 0.9102
+        },
+        "endgame_meta": {
+          "category": "endgame_meta",
+          "count": 6,
+          "strictOverlapRate": 1,
+          "rangeHitRate": 1,
+          "medianAbsPctError": 0.2364,
+          "meanAbsPctError": 0.3858,
+          "logRatioRmsError": 0.1633,
+          "medianPredToObsRatio": 1.0459
+        },
+        "gg_zero_comp": {
+          "category": "gg_zero_comp",
+          "count": 2,
+          "strictOverlapRate": 1,
+          "rangeHitRate": 1,
+          "medianAbsPctError": 0.2312,
+          "meanAbsPctError": 0.2312,
+          "logRatioRmsError": 0.1011,
+          "medianPredToObsRatio": 1.1388
+        }
+      },
+      "rows": [
+        {
+          "id": "vendor-boots-no-ms",
+          "label": "Leveling Boots without Movement Speed",
+          "category": "vendor",
+          "leagueStage": "day1_3",
+          "divineInExalted": 45,
+          "resolvedPool": "Boots (INT)",
+          "tierBand": "vendor",
+          "synergyScore": 0.6,
+          "metaDemandMultiplier": 1,
+          "defenseCeilingRatio": 0.079,
+          "estimatedMinEx": 0,
+          "estimatedMaxEx": 2,
+          "predictedMidEx": 1,
+          "observedMinEx": 0,
+          "observedMaxEx": 2,
+          "observedMidEx": 1,
+          "strictOverlap": true,
+          "rangeHit": true,
+          "absPctError": 0,
+          "log10RatioError": 0,
+          "signedRatio": 1
+        },
+        {
+          "id": "vendor-wand-brick",
+          "label": "Low-Tier Leveling Wand Brick",
+          "category": "vendor",
+          "leagueStage": "week1_2",
+          "divineInExalted": 120,
+          "resolvedPool": "Wands",
+          "tierBand": "vendor",
+          "synergyScore": 3,
+          "metaDemandMultiplier": 1,
+          "defenseCeilingRatio": null,
+          "estimatedMinEx": 0,
+          "estimatedMaxEx": 2,
+          "predictedMidEx": 1,
+          "observedMinEx": 0,
+          "observedMaxEx": 2,
+          "observedMidEx": 1,
+          "strictOverlap": true,
+          "rangeHit": true,
+          "absPctError": 0,
+          "log10RatioError": 0,
+          "signedRatio": 1
+        },
+        {
+          "id": "vendor-ring-junk",
+          "label": "Bricked Low-Roll Gold Ring",
+          "category": "vendor",
+          "leagueStage": "week1_2",
+          "divineInExalted": 120,
+          "resolvedPool": "Rings",
+          "tierBand": "vendor",
+          "synergyScore": 3.9,
+          "metaDemandMultiplier": 1,
+          "defenseCeilingRatio": null,
+          "estimatedMinEx": 0,
+          "estimatedMaxEx": 2,
+          "predictedMidEx": 1,
+          "observedMinEx": 0,
+          "observedMaxEx": 3,
+          "observedMidEx": 1,
+          "strictOverlap": true,
+          "rangeHit": true,
+          "absPctError": 0,
+          "log10RatioError": 0,
+          "signedRatio": 1
+        },
+        {
+          "id": "vendor-body-low-es",
+          "label": "Low-ES Leveling Body Armour Brick",
+          "category": "vendor",
+          "leagueStage": "day1_3",
+          "divineInExalted": 45,
+          "resolvedPool": "Body Armours (INT)",
+          "tierBand": "vendor",
+          "synergyScore": 3.1,
+          "metaDemandMultiplier": 1,
+          "defenseCeilingRatio": 0.102,
+          "estimatedMinEx": 0,
+          "estimatedMaxEx": 2,
+          "predictedMidEx": 1,
+          "observedMinEx": 0,
+          "observedMaxEx": 2,
+          "observedMidEx": 1,
+          "strictOverlap": true,
+          "rangeHit": true,
+          "absPctError": 0,
+          "log10RatioError": 0,
+          "signedRatio": 1
+        },
+        {
+          "id": "early-boots-30ms-life-res",
+          "label": "Early-Map 30% MS Life + Dual-Res Boots",
+          "category": "early_map",
+          "leagueStage": "day1_3",
+          "divineInExalted": 45,
+          "resolvedPool": "Boots (DEX/INT)",
+          "tierBand": "above_average",
+          "synergyScore": 44.5,
+          "metaDemandMultiplier": 1.12,
+          "defenseCeilingRatio": 0.113,
+          "estimatedMinEx": 29,
+          "estimatedMaxEx": 89,
+          "predictedMidEx": 50.8,
+          "observedMinEx": 20,
+          "observedMaxEx": 60,
+          "observedMidEx": 38,
+          "strictOverlap": true,
+          "rangeHit": true,
+          "absPctError": 0.3369,
+          "log10RatioError": 0.1261,
+          "signedRatio": 1.3369
+        },
+        {
+          "id": "early-wand-plus3-spell",
+          "label": "Early-Map +3 Spell Skills Caster Wand",
+          "category": "early_map",
+          "leagueStage": "day1_3",
+          "divineInExalted": 45,
+          "resolvedPool": "Wands",
+          "tierBand": "average",
+          "synergyScore": 33.5,
+          "metaDemandMultiplier": 1,
+          "defenseCeilingRatio": null,
+          "estimatedMinEx": 23,
+          "estimatedMaxEx": 68,
+          "predictedMidEx": 39.55,
+          "observedMinEx": 25,
+          "observedMaxEx": 75,
+          "observedMidEx": 45,
+          "strictOverlap": true,
+          "rangeHit": true,
+          "absPctError": 0.1212,
+          "log10RatioError": -0.0561,
+          "signedRatio": 0.8788
+        },
+        {
+          "id": "early-chest-eves-res",
+          "label": "Early-Map EV/ES Body Armour with Life and Dual Res",
+          "category": "early_map",
+          "leagueStage": "week1_2",
+          "divineInExalted": 120,
+          "resolvedPool": "Body Armours (DEX/INT)",
+          "tierBand": "above_average",
+          "synergyScore": 39,
+          "metaDemandMultiplier": 1.12,
+          "defenseCeilingRatio": 0.415,
+          "estimatedMinEx": 35,
+          "estimatedMaxEx": 107,
+          "predictedMidEx": 61.2,
+          "observedMinEx": 35,
+          "observedMaxEx": 110,
+          "observedMidEx": 65,
+          "strictOverlap": true,
+          "rangeHit": true,
+          "absPctError": 0.0585,
+          "log10RatioError": -0.0262,
+          "signedRatio": 0.9415
+        },
+        {
+          "id": "early-ring-tri-res-life",
+          "label": "Early-Map Tri-Res + Life Ring",
+          "category": "early_map",
+          "leagueStage": "week1_2",
+          "divineInExalted": 120,
+          "resolvedPool": "Rings",
+          "tierBand": "above_average",
+          "synergyScore": 38.7,
+          "metaDemandMultiplier": 1.12,
+          "defenseCeilingRatio": null,
+          "estimatedMinEx": 35,
+          "estimatedMaxEx": 106,
+          "predictedMidEx": 60.91,
+          "observedMinEx": 45,
+          "observedMaxEx": 140,
+          "observedMidEx": 80,
+          "strictOverlap": true,
+          "rangeHit": true,
+          "absPctError": 0.2386,
+          "log10RatioError": -0.1184,
+          "signedRatio": 0.7614
+        },
+        {
+          "id": "meta-wand-plus5-cold-caster",
+          "label": "Meta-Hot +5 Cold Spell Siphoning Wand",
+          "category": "endgame_meta",
+          "leagueStage": "week1_2",
+          "divineInExalted": 120,
+          "resolvedPool": "Wands",
+          "tierBand": "great",
+          "synergyScore": 89.4,
+          "metaDemandMultiplier": 1.5,
+          "defenseCeilingRatio": null,
+          "estimatedMinEx": 653,
+          "estimatedMaxEx": 1969,
+          "predictedMidEx": 1133.91,
+          "observedMinEx": 900,
+          "observedMaxEx": 2600,
+          "observedMidEx": 1550,
+          "strictOverlap": true,
+          "rangeHit": true,
+          "absPctError": 0.2684,
+          "log10RatioError": -0.1358,
+          "signedRatio": 0.7316
+        },
+        {
+          "id": "meta-bow-high-phys-dps",
+          "label": "High Physical DPS Warmonger Bow",
+          "category": "endgame_meta",
+          "leagueStage": "week1_2",
+          "divineInExalted": 120,
+          "resolvedPool": "Bows",
+          "tierBand": "great",
+          "synergyScore": 100.3,
+          "metaDemandMultiplier": 1.5,
+          "defenseCeilingRatio": null,
+          "estimatedMinEx": 1145,
+          "estimatedMaxEx": 3452,
+          "predictedMidEx": 1988.1,
+          "observedMinEx": 1400,
+          "observedMaxEx": 4200,
+          "observedMidEx": 2400,
+          "strictOverlap": true,
+          "rangeHit": true,
+          "absPctError": 0.1716,
+          "log10RatioError": -0.0818,
+          "signedRatio": 0.8284
+        },
+        {
+          "id": "meta-focus-high-es-spell",
+          "label": "High-ES +2 Spell Skills Endgame Focus",
+          "category": "endgame_meta",
+          "leagueStage": "week1_2",
+          "divineInExalted": 120,
+          "resolvedPool": "Foci",
+          "tierBand": "great",
+          "synergyScore": 98.8,
+          "metaDemandMultiplier": 1.35,
+          "defenseCeilingRatio": 0.896,
+          "estimatedMinEx": 971,
+          "estimatedMaxEx": 2928,
+          "predictedMidEx": 1686.15,
+          "observedMinEx": 800,
+          "observedMaxEx": 2400,
+          "observedMidEx": 1400,
+          "strictOverlap": true,
+          "rangeHit": true,
+          "absPctError": 0.2044,
+          "log10RatioError": 0.0808,
+          "signedRatio": 1.2044
+        },
+        {
+          "id": "meta-helmet-high-es-res",
+          "label": "High-ES Dual-Res Caster Helmet",
+          "category": "endgame_meta",
+          "leagueStage": "week1_2",
+          "divineInExalted": 120,
+          "resolvedPool": "Helmets (INT)",
+          "tierBand": "great",
+          "synergyScore": 89.9,
+          "metaDemandMultiplier": 1.35,
+          "defenseCeilingRatio": 0.868,
+          "estimatedMinEx": 604,
+          "estimatedMaxEx": 1820,
+          "predictedMidEx": 1048.47,
+          "observedMinEx": 350,
+          "observedMaxEx": 1100,
+          "observedMidEx": 620,
+          "strictOverlap": true,
+          "rangeHit": true,
+          "absPctError": 0.6911,
+          "log10RatioError": 0.2282,
+          "signedRatio": 1.6911
+        },
+        {
+          "id": "meta-sceptre-minion-spirit",
+          "label": "+4 Minion Skills + T1 Spirit Rattling Sceptre",
+          "category": "endgame_meta",
+          "leagueStage": "week1_2",
+          "divineInExalted": 120,
+          "resolvedPool": "Sceptres",
+          "tierBand": "great",
+          "synergyScore": 102.6,
+          "metaDemandMultiplier": 1.18,
+          "defenseCeilingRatio": null,
+          "estimatedMinEx": 989,
+          "estimatedMaxEx": 2982,
+          "predictedMidEx": 1717.32,
+          "observedMinEx": 500,
+          "observedMaxEx": 1600,
+          "observedMidEx": 920,
+          "strictOverlap": true,
+          "rangeHit": true,
+          "absPctError": 0.8667,
+          "log10RatioError": 0.2711,
+          "signedRatio": 1.8667
+        },
+        {
+          "id": "meta-boots-fractured-t1-ms",
+          "label": "Fractured T1 35% MS High-ES Boots with Open Suffixes",
+          "category": "endgame_meta",
+          "leagueStage": "mid_late",
+          "divineInExalted": 250,
+          "resolvedPool": "Boots (INT)",
+          "tierBand": "great",
+          "synergyScore": 94.4,
+          "metaDemandMultiplier": 1.47,
+          "defenseCeilingRatio": 0.775,
+          "estimatedMinEx": 1788,
+          "estimatedMaxEx": 5395,
+          "predictedMidEx": 3105.84,
+          "observedMinEx": 2000,
+          "observedMaxEx": 6000,
+          "observedMidEx": 3500,
+          "strictOverlap": true,
+          "rangeHit": true,
+          "absPctError": 0.1126,
+          "log10RatioError": -0.0519,
+          "signedRatio": 0.8874
+        },
+        {
+          "id": "gg-body-double-socket-es",
+          "label": "Zero-Comp Double-Socket Triple-T1 ES Body Armour",
+          "category": "gg_zero_comp",
+          "leagueStage": "mid_late",
+          "divineInExalted": 250,
+          "resolvedPool": "Body Armours (INT)",
+          "tierBand": "gg_premium",
+          "synergyScore": 158.2,
+          "metaDemandMultiplier": 1.35,
+          "defenseCeilingRatio": 0.985,
+          "estimatedMinEx": 15188,
+          "estimatedMaxEx": 42525,
+          "predictedMidEx": 25413.97,
+          "observedMinEx": 16000,
+          "observedMaxEx": 50000,
+          "observedMidEx": 28000,
+          "strictOverlap": true,
+          "rangeHit": true,
+          "absPctError": 0.0924,
+          "log10RatioError": -0.0421,
+          "signedRatio": 0.9076
+        },
+        {
+          "id": "gg-wand-plus5-t1-cast-t1-spell",
+          "label": "Zero-Comp +5 Lightning Spell + Full T1 Siphoning Wand",
+          "category": "gg_zero_comp",
+          "leagueStage": "mid_late",
+          "divineInExalted": 250,
+          "resolvedPool": "Wands",
+          "tierBand": "gg_premium",
+          "synergyScore": 171.2,
+          "metaDemandMultiplier": 1.5,
+          "defenseCeilingRatio": null,
+          "estimatedMinEx": 17745,
+          "estimatedMaxEx": 53540,
+          "predictedMidEx": 30823.16,
+          "observedMinEx": 12000,
+          "observedMaxEx": 42000,
+          "observedMidEx": 22500,
+          "strictOverlap": true,
+          "rangeHit": true,
+          "absPctError": 0.3699,
+          "log10RatioError": 0.1367,
+          "signedRatio": 1.3699
+        }
+      ]
+    },
+    "recommendation": {
+      "overallMultiplier": 1,
+      "byStage": {
+        "day1_3": {
+          "key": "day1_3",
+          "sampleCount": 4,
+          "medianPredToObsRatio": 1,
+          "medianBiasPct": 0,
+          "recommendedMultiplier": 1,
+          "needsAdjustment": false,
+          "reason": "Within +-15% target band (pred/obs=1.00x across n=4); no adjustment needed."
+        },
+        "week1_2": {
+          "key": "week1_2",
+          "sampleCount": 9,
+          "medianPredToObsRatio": 1,
+          "medianBiasPct": 0,
+          "recommendedMultiplier": 1,
+          "needsAdjustment": false,
+          "reason": "Within +-15% target band (pred/obs=1.00x across n=9); no adjustment needed."
+        },
+        "mid_late": {
+          "key": "mid_late",
+          "sampleCount": 3,
+          "medianPredToObsRatio": 0.908,
+          "medianBiasPct": -9.2,
+          "recommendedMultiplier": 1,
+          "needsAdjustment": false,
+          "reason": "Within +-15% target band (pred/obs=0.91x across n=3); no adjustment needed."
+        }
+      },
+      "byCategory": {
+        "vendor": {
+          "key": "vendor",
+          "sampleCount": 4,
+          "medianPredToObsRatio": 1,
+          "medianBiasPct": 0,
+          "recommendedMultiplier": 1,
+          "needsAdjustment": false,
+          "reason": "Within +-15% target band (pred/obs=1.00x across n=4); no adjustment needed."
+        },
+        "early_map": {
+          "key": "early_map",
+          "sampleCount": 4,
+          "medianPredToObsRatio": 0.91,
+          "medianBiasPct": -9,
+          "recommendedMultiplier": 1,
+          "needsAdjustment": false,
+          "reason": "Within +-15% target band (pred/obs=0.91x across n=4); no adjustment needed."
+        },
+        "endgame_meta": {
+          "key": "endgame_meta",
+          "sampleCount": 6,
+          "medianPredToObsRatio": 1.046,
+          "medianBiasPct": 4.6,
+          "recommendedMultiplier": 1,
+          "needsAdjustment": false,
+          "reason": "Within +-15% target band (pred/obs=1.05x across n=6); no adjustment needed."
+        },
+        "gg_zero_comp": {
+          "key": "gg_zero_comp",
+          "sampleCount": 2,
+          "medianPredToObsRatio": 1.139,
+          "medianBiasPct": 13.9,
+          "recommendedMultiplier": 1,
+          "needsAdjustment": false,
+          "reason": "Within +-15% target band (pred/obs=1.14x across n=2); no adjustment needed."
+        }
+      },
+      "calibrationProfile": {
+        "globalMultiplier": 1
+      },
+      "summary": "All stages and categories are within +-15% median bias (overall multiplier 1.000x)."
+    }
+  },
+  "real": {
+    "passed": 12,
+    "failed": 0,
+    "pending": 0,
+    "total": 12,
+    "results": [
+      {
+        "id": "price-gold-ring",
+        "question": "What is this rare Gold Ring worth? (+36% fire, +13% all ele, +18% chaos res)",
+        "status": "pass",
+        "detail": "live_comps/high, totalRes=93, ~13 chaos (~65 ex, ~0.65 div at 1 div = 20 chaos = 100 ex); comp range 11-15 chaos"
+      },
+      {
+        "id": "origin-cradle-boss",
+        "question": "Origin Cradle boss",
+        "status": "pass",
+        "detail": "top=arbiter-of-divinity-origin-tower,matriarch-patriarch-halls-phya-phyx,arbiter-of-ash-burning-monolith"
+      },
+      {
+        "id": "arbiter-readiness-recorded",
+        "question": "Am I ready for Arbiter of Divinity? 148k sheet DPS, 1,521 life, 1,075 ES, killed it in 5 s",
+        "status": "pass",
+        "detail": "verdict=borderline, ehp=7848531"
+      },
+      {
+        "id": "helmet-subterfuge-mask",
+        "question": "Helmet upgrade for a character with the Subterfuge Mask notable (+1 Evasion per 1 helmet item ES), current helmet 448 ES",
+        "status": "pass",
+        "detail": "profile=es, rejectsEvasion=true, acceptsES=true, from=notable"
+      },
+      {
+        "id": "jewel-ice-shot-deadeye",
+        "question": "Which jewel should an Ice Shot Deadeye use?",
+        "status": "pass",
+        "detail": "top=Prism of Belief (~2.5d), Heart of the Well (~3.5d), Against the Darkness (~12d); focus=cold,attack"
+      },
+      {
+        "id": "jewel-ice-shot-deadeye-budget",
+        "question": "Best cold-damage jewel for my Ice Shot Deadeye under 5 divines?",
+        "status": "pass",
+        "detail": "top=Prism of Belief (~2.5d), Heart of the Well (~3.5d), Against the Darkness (~4d); focus=cold,attack"
+      },
+      {
+        "id": "craft-crimson-copper-ilvl82",
+        "question": "Can I use a Crimson Copper Forgemark on my ilvl 82 bow?",
+        "status": "pass",
+        "detail": "verdict=invalid, blocked=1"
+      },
+      {
+        "id": "craft-weapon-essence-on-ring",
+        "question": "Can I apply Perfect Essence of Battle (weapon-only) to a rare Ring?",
+        "status": "pass",
+        "detail": "verdict=invalid, blocked=1"
+      },
+      {
+        "id": "craft-plan-no-impossible-annul",
+        "question": "Plan a 4-mod bow craft with essences without emitting impossible annulment steps (hit_prob: 0 or ~1000000000 attempts).",
+        "status": "pass",
+        "detail": "steps=4, p50=682.2"
+      },
+      {
+        "id": "mechanics-quiver-flat-ele",
+        "question": "Can quivers still roll flat elemental damage to attacks in PoE2 1.0?",
+        "status": "pass",
+        "detail": "matches=1, tiers=8, p=0.0582"
+      },
+      {
+        "id": "boss-readiness-xesht",
+        "question": "Am I ready for Xesht, We That Are One on an endgame capped build?",
+        "status": "pass",
+        "detail": "verdict=ready, ehp=10378201"
+      },
+      {
+        "id": "meta-snapshot-auto-peers",
+        "question": "Save a Deadeye Ice Shot meta snapshot with peers omitted and fetch_live: false.",
+        "status": "pass",
+        "detail": "peers=2, auto_populated=true"
+      }
+    ]
+  }
+}

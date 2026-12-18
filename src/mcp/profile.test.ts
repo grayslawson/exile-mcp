@@ -22,14 +22,16 @@ afterEach(() => {
 });
 
 describe("MCP profile (core vs full) & poe2_module dispatcher", () => {
-  it("defaults to core profile exposing only the 9 core tools", async () => {
+  it("defaults to core profile exposing only the 10 core tools (including poe2_memory)", async () => {
     delete process.env.EXILE_MCP_PROFILE;
     const handle = createExileMcpMcpHandler();
     const listRes = await handle({ jsonrpc: "2.0", id: 1, method: "tools/list" });
     const tools = (listRes?.result as { tools: Array<{ name: string }> }).tools;
 
-    expect(tools).toHaveLength(9);
+    // 9 domain core tools + poe2_memory promoted to core for session-start recall
+    expect(tools).toHaveLength(10);
     expect(tools.map((t) => t.name)).toEqual([...CORE_TOOL_NAMES]);
+    expect(tools.map((t) => t.name)).toContain("poe2_memory");
   });
 
   it("exposes all 63 tools when profile is 'full' or EXILE_MCP_PROFILE=full", async () => {
@@ -47,7 +49,7 @@ describe("MCP profile (core vs full) & poe2_module dispatcher", () => {
     // Explicit profile option overrides EXILE_MCP_PROFILE
     const explicitCore = createExileMcpMcpHandler({ profile: "core" });
     const coreList = await explicitCore({ jsonrpc: "2.0", id: 3, method: "tools/list" });
-    expect((coreList?.result as { tools: Array<{ name: string }> }).tools).toHaveLength(9);
+    expect((coreList?.result as { tools: Array<{ name: string }> }).tools).toHaveLength(10);
   });
 
   it("resolves profile precedence: explicit option -> --profile CLI arg -> EXILE_MCP_PROFILE -> core", () => {
@@ -155,6 +157,8 @@ describe("MCP profile (core vs full) & poe2_module dispatcher", () => {
     const summedTools = listSc.modules.reduce((acc, m) => acc + m.tool_count, 0);
     expect(summedTools).toBe(EXILE_MCP_TOOLS.length);
     expect(listSc.modules[0]?.tools[0]?.summary.length).toBeGreaterThan(10);
+    const memoryMod = listSc.modules.find((m) => m.module === "memory");
+    expect(memoryMod?.tools.find((t) => t.name === "poe2_memory")?.core).toBe(true);
 
     // 2. describe a module
     const descModRes = await handle({
@@ -273,7 +277,7 @@ describe("MCP profile (core vs full) & poe2_module dispatcher", () => {
       }
     ).structuredContent;
     expect(statusSc.mcp_profile).toBe("core");
-    expect(statusSc.exposed_tool_count).toBe(9);
+    expect(statusSc.exposed_tool_count).toBe(10);
     expect(statusSc.total_tool_count).toBe(EXILE_MCP_TOOLS.length);
     expect(statusSc.tools).toEqual([...CORE_TOOL_NAMES]);
   });
@@ -291,8 +295,9 @@ describe("MCP profile (core vs full) & poe2_module dispatcher", () => {
       });
       expect(res.status).toBe(200);
       const body = (await res.json()) as { result: { tools: Array<{ name: string }> } };
-      expect(body.result.tools).toHaveLength(9);
+      expect(body.result.tools).toHaveLength(10);
       expect(body.result.tools.map((t) => t.name)).toContain("poe2_module");
+      expect(body.result.tools.map((t) => t.name)).toContain("poe2_memory");
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }

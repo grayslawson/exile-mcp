@@ -169,7 +169,7 @@ export interface ExileMcpServerOptions {
   liveComps?: boolean;
   /** Optional update check override for MCP session startup (default: enabled outside VITEST). */
   updateCheck?: boolean | (() => Promise<UpdateCheckResult | null>);
-  /** MCP tool surface profile: "core" (8 tools + poe2_module dispatcher) or "full" (all tools). */
+  /** MCP tool surface profile: "core" (10 core tools including poe2_module dispatcher) or "full" (all tools). */
   profile?: McpProfile;
 }
 

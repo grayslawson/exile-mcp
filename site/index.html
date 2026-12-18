@@ -11,13 +11,13 @@
   <meta property="og:url" content="https://grayslawson.github.io/exile-mcp/" />
   <meta property="og:site_name" content="exile-mcp" />
   <meta property="og:title" content="exile-mcp — The Zero-Hallucination Path of Exile 2 (1.0) MCP Server" />
-  <meta property="og:description" content="63 MCP tools for Path of Exile 2 (1.0.0c): live Trade2 comp pricing, 4t+Desecrate crafting solver, auto-derived PoB2 stat weights, 12 profit-craft archetypes, loot filter guard &amp; 0-FP regex." />
+  <meta property="og:description" content="63 MCP tools across 8 modules for Path of Exile 2 (1.0.0c): plain Chaos/Annul + 4t+Desecrate crafting solver, clean crafting-base Trade2 pricing (~6,000+ live stats), PoB2 stat weights, Conquerors 1.0 rules, local poe2_memory &amp; 0-FP regex." />
   <meta property="og:image" content="https://grayslawson.github.io/exile-mcp/og-card.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="exile-mcp — Zero-Hallucination Path of Exile 2 (1.0.0c) MCP Server" />
-  <meta name="twitter:description" content="Drop-in MIT MCP server for PoE 2 (1.0.0c): 63 tools, live Trade2 comps, 4t+Desecrate crafting math, PoB2 weights &amp; Buy vs. Craft, profit crafts &amp; loot filter checks." />
+  <meta name="twitter:description" content="Drop-in MIT MCP server for PoE 2 (1.0.0c): 63 tools across 8 modules, plain Chaos/Annul + 4t+Desecrate crafting, clean-base Trade2 pricing (~6,000+ live stats), PoB2 weights &amp; local poe2_memory." />
   <meta name="twitter:image" content="https://grayslawson.github.io/exile-mcp/og-card.png" />
   <script type="application/ld+json">
     {
@@ -26,11 +26,11 @@
       "name": "exile-mcp",
       "applicationCategory": "DeveloperApplication",
       "operatingSystem": "Windows, macOS, Linux",
-      "softwareVersion": "0.2.0-alpha.2",
+      "softwareVersion": "0.2.0-alpha.4",
       "license": "https://opensource.org/licenses/MIT",
       "url": "https://grayslawson.github.io/exile-mcp/",
       "codeRepository": "https://github.com/grayslawson/exile-mcp",
-      "description": "Zero-hallucination Path of Exile 2 (1.0.0c) Model Context Protocol (MCP) server and CLI with 63 tools: rate-limit-safe Trade2 comp pricing, 4t+Desecrate crafting MDP solver, headless Path of Building 2 weights & Buy vs. Craft roadmaps, 12 profit-craft archetypes, 1.0.0c loot filter auditing, and 0-false-positive regex.",
+      "description": "Zero-hallucination Path of Exile 2 (1.0.0c) Model Context Protocol (MCP) server and CLI with 63 tools across 8 modules: rate-limit-safe Trade2 comp pricing with clean 1-2 mod crafting-base valuation and ~6,000+ live Trade2 stats, plain Chaos/Annul and 4t+Desecrate crafting MDP solver, 1.0 Conquerors rules, headless PoB2 weights and Buy vs. Craft roadmaps, local zero-cloud poe2_memory, and 0-false-positive regex.",
       "offers": {
         "@type": "Offer",
         "price": "0",
@@ -819,6 +819,70 @@
       color: var(--text-main);
     }
 
+    /* 1.0.0c Highlights & 8 Modules */
+    .highlights-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .highlight-card {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 20px 22px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
+      transition: border-color 0.18s ease, transform 0.18s ease;
+    }
+
+    .highlight-card:hover {
+      border-color: var(--border-ice);
+      transform: translateY(-2px);
+    }
+
+    .highlight-card h3 {
+      margin: 0;
+      font-size: 1.04rem;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+
+    .highlight-card p {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+    }
+
+    .highlight-card code {
+      font-family: var(--font-mono);
+      font-size: 0.79rem;
+      color: var(--ice-bright);
+      background: rgba(96, 165, 250, 0.08);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    .module-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: auto;
+      padding-top: 6px;
+    }
+
+    .module-pill {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-inset);
+      color: var(--text-secondary);
+    }
+
     /* Privacy & Footer */
     .privacy-grid {
       display: grid;
@@ -926,6 +990,9 @@
       .proof-grid {
         grid-template-columns: 1fr;
       }
+      .highlights-grid {
+        grid-template-columns: 1fr;
+      }
       .privacy-grid {
         grid-template-columns: 1fr;
       }
@@ -953,10 +1020,10 @@
       html {
         scroll-behavior: auto;
       }
-      .btn, .proof-card, .tab-btn, .copy-btn {
+      .btn, .proof-card, .highlight-card, .tab-btn, .copy-btn {
         transition: none;
       }
-      .btn-primary:hover, .proof-card:hover {
+      .btn-primary:hover, .proof-card:hover, .highlight-card:hover {
         transform: none;
       }
     }
@@ -977,6 +1044,7 @@
       <nav class="nav-links" aria-label="Primary navigation">
         <a href="#install">Install</a>
         <a href="#proofs">Proofs</a>
+        <a href="#highlights">1.0.0c</a>
         <a href="#privacy">Privacy</a>
         <a class="nav-cta" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -995,15 +1063,15 @@
         <div>
           <div class="badge-row">
             <span class="badge badge-gold"><span class="badge-dot" aria-hidden="true"></span>PoE 2 1.0.0c Conquerors of Wraeclast</span>
-            <span class="badge badge-ice">63 MCP Tools &middot; 12 Resources</span>
-            <span class="badge">v0.2.0-alpha.2 &middot; MCP 2026-07-28 &middot; MIT</span>
+            <span class="badge badge-ice">63 MCP Tools &middot; 8 Modules &middot; 12 Resources</span>
+            <span class="badge">v0.2.0-alpha.4 &middot; MCP 2026-07-28 &middot; MIT</span>
             <a class="glama-badge-link" href="https://glama.ai/mcp/servers/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer" aria-label="ExileMCP rated A on Glama MCP directory">
               <img src="https://glama.ai/mcp/servers/grayslawson/exile-mcp/badges/score.svg" alt="ExileMCP Glama MCP Server Score (Rated A)" width="110" height="20" />
             </a>
           </div>
           <h1>The Zero-Hallucination <span class="accent-gold">PoE 2 Copilot</span></h1>
           <p class="hero-sub">
-            Rate-Limit-Safe Trade2 Comps, 4t+Desecrate 1.0.0c Crafting, Auto-Derived PoB2 Weights &amp; Buy-vs-Craft Upgrades, 12 Profit-Craft Archetypes, and 1.0.0c Loot Filter Guards — wired into Claude Code, Cursor, T3 Code, Claude Desktop, Hermes, OpenClaw, Grokbot &amp; Codex.
+            63 tools across 8 modules (9 core + <code style="font-family: var(--font-mono); color: var(--ice-bright);">poe2_module</code>) for PoE 2 1.0.0c: plain Chaos/Annul &amp; 4t+Desecrate crafting, clean-base Trade2 comps (~6,000+ live stats), auto-derived PoB2 weights &amp; Buy-vs-Craft upgrades, 1.0 Conquerors rules, and local <code style="font-family: var(--font-mono); color: var(--gold-bright);">poe2_memory</code> — wired into Claude Code, Cursor, T3 Code, Claude Desktop, Hermes, OpenClaw, Grokbot &amp; Codex.
           </p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="#install">
@@ -1016,6 +1084,7 @@
           </div>
           <div class="trust-strip">
             <span class="trust-item"><strong>0</strong> runtime npm deps</span>
+            <span class="trust-item"><strong>91</strong> test files (1,036+ tests)</span>
             <span class="trust-item"><strong>132</strong> scenarios (0 FAIL)</span>
             <span class="trust-item"><strong>6/6</strong> clean-room oracle</span>
             <span class="trust-item"><strong>Node &ge;24</strong> stdio &amp; REST</span>
@@ -1119,15 +1188,15 @@
         </div>
 
         <div class="proof-grid">
-          <!-- Proof 1: Rate-Limit-Safe Trade2 Comps & Profit Crafting -->
+          <!-- Proof 1: Rate-Limit-Safe Trade2 Comps, Clean Bases & Live Stats -->
           <article class="proof-card">
             <div class="proof-head">
               <div class="proof-tag-row">
                 <span class="tool-chip tool-chip-gold">poe2_price_item &middot; profit_craft</span>
                 <span class="mini-pill mini-pill-green">live_comps</span>
               </div>
-              <h3>Trade2 Comps &amp; Profit Crafts</h3>
-              <p>Header-aware <code style="font-family: var(--font-mono);">X-Rate-Limit-*</code> pacing, 10m per-ID cache, and 12 <code style="font-family: var(--font-mono);">1.0.0c</code> profit-craft archetypes.</p>
+              <h3>Trade2 Comps, Clean Bases &amp; Live Stats</h3>
+              <p>Clean 1&ndash;2 mod crafting-base valuation, full <code style="font-family: var(--font-mono);">~6,000+</code> live <code style="font-family: var(--font-mono);">/api/trade2/data/stats</code> resolution, and 12 profit crafts.</p>
             </div>
             <div class="proof-output">
               <div class="kv-list">
@@ -1140,16 +1209,16 @@
                   <span class="kv-v gold">5.5 div (IQR 5.0&ndash;7.75 div)</span>
                 </div>
                 <div class="kv-row">
+                  <span class="kv-k">clean_base_comps</span>
+                  <span class="kv-v green">1&ndash;2 mod Magic/Rare + fractured isolation</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-k">dynamic_stats</span>
+                  <span class="kv-v ice">~6,000+ live (Heart of the Well, Desecrated)</span>
+                </div>
+                <div class="kv-row">
                   <span class="kv-k">trade2_engine</span>
-                  <span class="kv-v green">Ip+Account buckets &middot; 10m/5m cache</span>
-                </div>
-                <div class="kv-row">
-                  <span class="kv-k">profit_craft</span>
-                  <span class="kv-v ice">12 archetypes &middot; live poe2scout</span>
-                </div>
-                <div class="kv-row">
-                  <span class="kv-k">bankroll_guard</span>
-                  <span class="kv-v">p50 / p90 + honest break_even_div</span>
+                  <span class="kv-v">Ip+Account buckets &middot; 10m/5m cache</span>
                 </div>
                 <div class="kv-row">
                   <span class="kv-k">pricing_eval</span>
@@ -1157,20 +1226,20 @@
                 </div>
               </div>
               <div class="proof-note">
-                <strong>No fabricated profit:</strong> Without live Trade2 comps, <code style="font-family: var(--font-mono);">poe2_profit_craft</code> returns exact <code style="font-family: var(--font-mono);">break_even_resale_div</code> &amp; tiered partial-hit resale.
+                <strong>No mispriced clean bases:</strong> <code style="font-family: var(--font-mono);">poe2_price_item</code> cross-references clean Magic/Rare bases &amp; isolates fractured bases from 6-mod bricks, while <code style="font-family: var(--font-mono);">poe2_profit_craft</code> reports honest <code style="font-family: var(--font-mono);">break_even_resale_div</code>.
               </div>
             </div>
           </article>
 
-          <!-- Proof 2: 4t+Desecrate 1.0.0c Crafting & Clean-Room Oracle -->
+          <!-- Proof 2: Plain Chaos/Annul, 4t+Desecrate & Conquerors 1.0.0c -->
           <article class="proof-card">
             <div class="proof-head">
               <div class="proof-tag-row">
-                <span class="tool-chip">poe2_craft_plan</span>
+                <span class="tool-chip">poe2_craft_plan &middot; craft_next</span>
                 <span class="mini-pill mini-pill-green">6/6 Oracle PASS</span>
               </div>
-              <h3>376&times; Cheaper 1.0.0c Crafting</h3>
-              <p><code style="font-family: var(--font-mono);">4t ssp_mdp + 5th-mod Desecrate</code>, 13 Alloys, 13 Forgemarks, 5 Fluxes &amp; honest Catalyst quality costs.</p>
+              <h3>Plain Chaos/Annul &amp; 1.0.0c Crafting</h3>
+              <p>No-omen Chaos / Greater / Perfect Chaos + Annul-to-1-mod Rare solver, <code style="font-family: var(--font-mono);">4t+Desecrate</code>, 13 Alloys, Forgemarks &amp; Bloodvials.</p>
             </div>
             <div class="proof-output">
               <div class="kv-list">
@@ -1183,16 +1252,16 @@
                   <span class="kv-v gold">6,195 ex (vs 359k ex &middot; 58&times;)</span>
                 </div>
                 <div class="kv-row">
-                  <span class="kv-k">breach_ring_q</span>
-                  <span class="kv-v ice">1,972 ex honest (Catalyst drain)</span>
+                  <span class="kv-k">chaos_annul_loop</span>
+                  <span class="kv-v ice">Plain / Greater / Perfect Chaos + Annul-to-1</span>
                 </div>
                 <div class="kv-row">
                   <span class="kv-k">conquerors_1.0c</span>
-                  <span class="kv-v green">13 Alloys &middot; 13 Forgemarks &middot; 5 Flux</span>
+                  <span class="kv-v green">Forgemarks &middot; Bloodvials &middot; Transcendent Alloy</span>
                 </div>
                 <div class="kv-row">
-                  <span class="kv-k">alternatives[]</span>
-                  <span class="kv-v">optimal / budget / deterministic</span>
+                  <span class="kv-k">mod_cap_rules</span>
+                  <span class="kv-v">Astrid's Creativity &middot; Serle's Triumph &middot; 4-mod Fracture</span>
                 </div>
                 <div class="kv-row">
                   <span class="kv-k">clean_room_oracle</span>
@@ -1200,20 +1269,20 @@
                 </div>
               </div>
               <div class="proof-note">
-                <strong>1.0.0c rules:</strong> <code style="font-family: var(--font-mono);">Sinistral/Dextral Erasure</code>, Whittling keeper-<code style="font-family: var(--font-mono);">ilvl</code> guard, batch Forgemark+Bloodvial Reforge, 6-mod Desecrate save &amp; <code style="font-family: var(--font-mono);">Astrid's Creativity</code>.
+                <strong>1.0.0c rules:</strong> Enforces the 4-mod Fracturing Orb rule (Desecrated excluded), <code style="font-family: var(--font-mono);">Astrid's Creativity</code> (1&rarr;2 crafted cap), <code style="font-family: var(--font-mono);">Serle's Triumph</code> (+1 suffix), Whittling guard &amp; Catalyst drain.
               </div>
             </div>
           </article>
 
-          <!-- Proof 3: Auto-Derived PoB2 Weights, Buy vs. Craft & 1.0.0c Filter Guard -->
+          <!-- Proof 3: Auto-Derived PoB2 Weights, Buy vs. Craft & Local Memory -->
           <article class="proof-card">
             <div class="proof-head">
               <div class="proof-tag-row">
-                <span class="tool-chip">poe2_pob_weights</span>
+                <span class="tool-chip">poe2_pob_weights &middot; poe2_memory</span>
                 <span class="mini-pill mini-pill-ice">~478ms LuaJIT</span>
               </div>
-              <h3>PoB2 Weights, Buy vs. Craft &amp; Filters</h3>
-              <p>Single-call LuaJIT stat weights, feasibility-first Buy vs. Craft vs. Finish-Current, and <code style="font-family: var(--font-mono);">1.0.0c</code> filter guards.</p>
+              <h3>PoB2 Weights, Filters &amp; Local Memory</h3>
+              <p>Single-call LuaJIT stat weights, feasibility-first Buy vs. Craft, <code style="font-family: var(--font-mono);">1.0.0c</code> filter guards &amp; zero-cloud memory.</p>
             </div>
             <div class="proof-output">
               <div class="kv-list">
@@ -1226,25 +1295,116 @@
                   <span class="kv-v gold">p50/p80 variance &middot; Flux pairing</span>
                 </div>
                 <div class="kv-row">
-                  <span class="kv-k">goal_presets</span>
-                  <span class="kv-v ice">balanced / bossing / mapping / mf</span>
+                  <span class="kv-k">tool_surface</span>
+                  <span class="kv-v ice">63 tools &middot; 8 modules (9 core + poe2_module)</span>
                 </div>
                 <div class="kv-row">
                   <span class="kv-k">feasibility_rank</span>
                   <span class="kv-v green">Never ranks res/attr breaks #1</span>
                 </div>
                 <div class="kv-row">
-                  <span class="kv-k">engine_wired</span>
-                  <span class="kv-v">poe2_pob_audit &amp; boss_readiness</span>
-                </div>
-                <div class="kv-row">
                   <span class="kv-k">poe2_filter_audit</span>
                   <span class="kv-v rose">Catches Sanguar &amp; Homogenising</span>
                 </div>
+                <div class="kv-row">
+                  <span class="kv-k">poe2_memory</span>
+                  <span class="kv-v green">100% local (~/.exile-mcp/memory.json)</span>
+                </div>
               </div>
               <div class="proof-note">
-                <strong>No engine, no guess:</strong> <code style="font-family: var(--font-mono);">poe2_pob_weights</code> refuses cleanly if no PoB2 engine is configured; verified across <strong>132 scenarios</strong> (0 FAIL, 884+ tests).
+                <strong>No engine, no guess:</strong> <code style="font-family: var(--font-mono);">poe2_pob_weights</code> refuses cleanly if no PoB2 engine is configured; verified across <strong>91 test files (1,036+ tests)</strong> &amp; <strong>132 scenarios</strong> (0 FAIL).
               </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- PoE 2 1.0.0c & v0.2.0-alpha.4 Highlights -->
+    <section id="highlights" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow">PoE 2 1.0.0c &middot; v0.2.0-alpha.4</div>
+          <h2>Built for Conquerors of Wraeclast</h2>
+          <p class="section-desc">
+            Every solver, pricer, and validator tracks live <code style="font-family: var(--font-mono); color: var(--gold-bright);">1.0.0c</code> mechanics &mdash; from plain Chaos/Annul crafting loops and clean crafting-base comps to full Trade2 stat resolution and zero-cloud local player memory.
+          </p>
+        </div>
+
+        <div class="highlights-grid">
+          <article class="highlight-card">
+            <div class="proof-tag-row">
+              <span class="tool-chip tool-chip-gold">crafting</span>
+              <span class="mini-pill mini-pill-green">SSP MDP + Mid-Craft</span>
+            </div>
+            <h3>Plain Chaos / Greater / Perfect + Annul Loop</h3>
+            <p>
+              Models no-omen <code>Chaos Orb</code>, <code>Greater Chaos Orb</code>, and <code>Perfect Chaos Orb</code> cycles paired with <code>Orb of Annulment</code> back to a clean 1-mod Rare inside the Bellman MDP and mid-craft advisor, alongside <code>4t+Desecrate</code> and <code>alternatives[]</code>.
+            </p>
+          </article>
+
+          <article class="highlight-card">
+            <div class="proof-tag-row">
+              <span class="tool-chip tool-chip-gold">economy</span>
+              <span class="mini-pill mini-pill-green">poe2_price_item</span>
+            </div>
+            <h3>Clean 1&ndash;2 Mod Crafting-Base Valuation</h3>
+            <p>
+              Stops mispricing high-tier 1&ndash;2 mod crafting bases as vendor against bricked 6-mod rares: <code>poe2_price_item</code> cross-references clean Magic and open-affix Rare bases and isolates fractured bases from unfractured listings.
+            </p>
+          </article>
+
+          <article class="highlight-card">
+            <div class="proof-tag-row">
+              <span class="tool-chip">trade</span>
+              <span class="mini-pill mini-pill-ice">~6,000+ Stats</span>
+            </div>
+            <h3>Dynamic <code>/api/trade2/data/stats</code> Resolution</h3>
+            <p>
+              Loads and caches GGG&rsquo;s full live Trade2 stat catalog (~6,000+ stats, 24h TTL) so new and complex mods &mdash; including <code>Heart of the Well</code>, Desecrated affixes, and <code>Allocates</code> notables &mdash; resolve without dropped filters.
+            </p>
+          </article>
+
+          <article class="highlight-card">
+            <div class="proof-tag-row">
+              <span class="tool-chip">conquerors 1.0</span>
+              <span class="mini-pill mini-pill-gold">Rules-Validated</span>
+            </div>
+            <h3>Full 1.0 Conquerors Crafting Rules</h3>
+            <p>
+              Models 13 <code>Forgemarks</code> (incl. <code>Sanguar Resin/Thread/Oil</code> &amp; <code>Raw Bloodstone</code>), <code>Bloodvials</code>, 13 Verisium Alloys (<code>Transcendent Alloy</code> + <code>Crystallisation</code>), <code>Astrid's Creativity</code> (1&rarr;2 crafted cap), <code>Serle's Triumph</code> (+1 suffix), and the 4-mod <code>Fracturing Orb</code> rule.
+            </p>
+          </article>
+
+          <article class="highlight-card">
+            <div class="proof-tag-row">
+              <span class="tool-chip">memory</span>
+              <span class="mini-pill mini-pill-green">Zero Cloud</span>
+            </div>
+            <h3>Local Player Memory (<code>poe2_memory</code>)</h3>
+            <p>
+              Remembers your league, PoB2 XML path, loot filter path, budget, and active crafting goals strictly on disk in <code>~/.exile-mcp/memory.json</code>. Zero cloud sync, never sent to telemetry, and automatically scrubs tokens &amp; cookies.
+            </p>
+          </article>
+
+          <article class="highlight-card">
+            <div class="proof-tag-row">
+              <span class="tool-chip">poe2_module</span>
+              <span class="mini-pill mini-pill-ice">63 Tools &middot; 8 Modules</span>
+            </div>
+            <h3>Lean Core + Progressive Disclosure</h3>
+            <p>
+              Starts with 9 core tools by default so agent context stays fast, while <code>poe2_module</code> dispatches (or batches) all 63 tools across 8 modules &mdash; or pass <code>--profile=full</code> to expose every tool upfront.
+            </p>
+            <div class="module-pills" aria-label="8 exile-mcp modules">
+              <span class="module-pill">knowledge</span>
+              <span class="module-pill">crafting</span>
+              <span class="module-pill">pob</span>
+              <span class="module-pill">trade</span>
+              <span class="module-pill">economy</span>
+              <span class="module-pill">filter</span>
+              <span class="module-pill">meta</span>
+              <span class="module-pill">memory</span>
             </div>
           </article>
         </div>
@@ -1268,6 +1428,7 @@
             <p>Built for players who care about account safety and zero-bloat local tooling.</p>
             <ul class="check-list">
               <li>Never reads game memory, injects overlays, or automates inputs</li>
+              <li>100% local player memory (<code>poe2_memory</code>) in <code>~/.exile-mcp/memory.json</code> &mdash; zero cloud sync</li>
               <li>Never logs or transmits <code>EXILE_MCP_POESESSID</code>, PoB codes, or account names</li>
               <li>Monthly rotating anonymous salt; empirical weights gated on <code>k &gt;= 5</code> &amp; <code>n &gt;= 50</code></li>
               <li>MIT-licensed TypeScript with zero runtime npm dependencies (see <code>PRIVACY.md</code>)</li>

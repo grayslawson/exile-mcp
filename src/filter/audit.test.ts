@@ -467,4 +467,124 @@ ${CLEAN_JUICED_FILTER}
     expect(fixedRes.verdict).toBe("safe");
     expect(fixedRes.deprecated_basetypes).toHaveLength(0);
   });
+
+  it("matches NeverSink-style Show rules with Mirrored False, Corrupted False, Rarity <= Rare, and Rarity Normal Magic", () => {
+    for (const entry of VALUABLE_ITEMS_CHECKLIST) {
+      expect(entry.item.corrupted).toBe(false);
+      expect(entry.item.mirrored).toBe(false);
+    }
+
+    const mirroredFilter = parseLootFilter(`
+Show
+    Mirrored False
+    Corrupted False
+    Rarity <= Rare
+    BaseType == "Twilight Tiara"
+
+Hide
+`);
+    expect(
+      evaluateItemAgainstFilter(mirroredFilter, {
+        name: "Twilight Tiara",
+        itemClass: "Helmets",
+        baseType: "Twilight Tiara",
+        rarity: "Normal",
+        itemLevel: 82,
+        areaLevel: 82,
+        corrupted: false,
+        mirrored: false,
+      }).action,
+    ).toBe("Show");
+    expect(
+      evaluateItemAgainstFilter(mirroredFilter, {
+        name: "Mirrored Twilight Tiara",
+        itemClass: "Helmets",
+        baseType: "Twilight Tiara",
+        rarity: "Rare",
+        itemLevel: 82,
+        areaLevel: 82,
+        corrupted: false,
+        mirrored: true,
+      }).action,
+    ).toBe("Hide");
+
+    const neversinkStyleFilter = `
+Show # High-value currency & splinters
+    Class == "Stackable Currency"
+    BaseType == "Divine Orb" "Mirror of Kalandra" "Perfect Jeweller's Orb" "Greater Jeweller's Orb" "Fracturing Orb" "Simulacrum Splinter" "Breach Splinter"
+    SetFontSize 45
+
+Show # All Omens
+    Class == "Omen"
+    SetFontSize 42
+
+Show # Chase Socketables
+    Class == "Socketable"
+    BaseType == "Countess Seske's Rune of Archery" "Farrul's Rune of the Chase" "Idol of Sirrius"
+    SetFontSize 45
+
+Show # Unique Jewels
+    Class == "Jewels"
+    Rarity == Unique
+    SetFontSize 42
+
+Show # Endgame Crafting Bases (NeverSink style with Mirrored False + Corrupted False + Rarity <= Rare)
+    Mirrored False
+    Corrupted False
+    Rarity <= Rare
+    ItemLevel >= 82
+    BaseType == "Twilight Tiara" "Ancestral Tiara" "Warmonger Bow" "Slipstrike Vest" "Vile Robe"
+    SetFontSize 40
+
+Show # Endgame Jewellery Crafting Bases (Rarity Normal Magic + Mirrored False + Corrupted False)
+    Mirrored False
+    Corrupted False
+    Rarity Normal Magic
+    ItemLevel >= 82
+    BaseType == "Amethyst Ring" "Breach Ring" "Heavy Belt" "Gemini Bow"
+    SetFontSize 40
+
+Show # High-level Uncut Gems (19-20)
+    Class "Uncut"
+    GemLevel >= 19
+    SetFontSize 42
+
+Show # High-tier Waystones (T14+)
+    Class == "Waystones"
+    WaystoneTier >= 14
+    SetFontSize 40
+
+Show # Pinnacle Keys
+    Class == "Pinnacle Keys"
+    SetFontSize 45
+
+Hide # Catch-all hide
+    AreaLevel >= 65
+`;
+
+    const minimalPobXml = `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build level="94" className="Ranger" ascendClassName="Deadeye" mainSocketGroup="1" />
+  <Items activeItemSet="1">
+    <Item id="1">
+Rarity: RARE
+Storm Wing
+Gemini Bow
+Item Level: 82
+    </Item>
+    <ItemSet id="1">
+      <Slot name="Weapon 1" itemId="1"/>
+    </ItemSet>
+  </Items>
+</PathOfBuilding2>`;
+
+    const result = auditLootFilter({
+      filter_text: neversinkStyleFilter,
+      strictness: "juiced",
+      code_or_xml: minimalPobXml,
+    });
+    expect(result.verdict).toBe("safe");
+    expect(result.hidden_valuables).toHaveLength(0);
+    expect(result.clutter_warnings).toHaveLength(0);
+  });
 });

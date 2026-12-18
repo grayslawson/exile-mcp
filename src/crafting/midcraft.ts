@@ -8,13 +8,16 @@ import {
 } from "../data/conquerors-1.0.js";
 import { ESSENCE_CATALOG_1_0, findMatchingEssences, normalizeEssenceItemClass } from "../data/essences-1.0.js";
 import {
+  ABYSSAL_LINEAGE_OMEN_SPECS,
   EXCLUSIVE_MOD_FAMILIES,
   collectPoe2100CraftWarnings,
   computeCraftOdds,
   findBestCatalystForTarget,
+  isAbyssalLineageOmenEligibleClass,
   matchesTargetMod,
   resolveCatalystSpec,
   resolveInfiniteEssenceHitProb,
+  resolveTierAbyssalLineage,
 } from "./odds.js";
 import {
   findHybridModMatches,
@@ -67,41 +70,7 @@ const TRANSCENDENT_ALLOY_TIER: ModTierSpec = {
   ],
 };
 
-interface AbyssalLichOmenSpec {
-  lord: "ulaman" | "amanamu" | "kurgal";
-  lordName: string;
-  omenName: string;
-  lordRe: RegExp;
-  priceKeys: readonly string[];
-  defaultCost: number;
-}
-
-const ABYSSAL_LICH_OMENS: readonly AbyssalLichOmenSpec[] = [
-  {
-    lord: "ulaman",
-    lordName: "Ulaman",
-    omenName: "Omen of the Sovereign",
-    lordRe: /ulaman/i,
-    priceKeys: ["sovereignOmenEx", "omenOfTheSovereignEx", "omen_of_the_sovereign", "sovereignEx"],
-    defaultCost: 25,
-  },
-  {
-    lord: "amanamu",
-    lordName: "Amanamu",
-    omenName: "Omen of the Liege",
-    lordRe: /amanamu/i,
-    priceKeys: ["liegeOmenEx", "omenOfTheLiegeEx", "omen_of_the_liege", "liegeEx"],
-    defaultCost: 25,
-  },
-  {
-    lord: "kurgal",
-    lordName: "Kurgal",
-    omenName: "Omen of the Blackblooded",
-    lordRe: /kurgal/i,
-    priceKeys: ["blackbloodedOmenEx", "omenOfTheBlackbloodedEx", "omen_of_the_blackblooded", "blackbloodedEx"],
-    defaultCost: 25,
-  },
-];
+const ABYSSAL_LICH_OMENS = ABYSSAL_LINEAGE_OMEN_SPECS;
 
 interface MatchedAlloyCandidate {
   alloy: AlloySpec;
@@ -2577,25 +2546,23 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
             openP: number,
             openS: number,
           ) => {
-            if (boneSpec.kind !== "jawbone" && boneSpec.kind !== "collarbone") return false;
+            if (!isAbyssalLineageOmenEligibleClass(itemClassForEssence) || (boneSpec.kind !== "jawbone" && boneSpec.kind !== "collarbone")) {
+              return false;
+            }
             let emittedAny = false;
             for (const lichSpec of ABYSSAL_LICH_OMENS) {
               const lichTiers = input.pool.tiers.filter(
-                (t) => t.influence === "Desecrated" && lichSpec.lordRe.test(`${t.id} ${t.name}`),
+                (t) => t.influence === "Desecrated" && resolveTierAbyssalLineage(t) === lichSpec.lineage,
               );
               const matchedLich = lichTiers.filter((t) => matchesTargetMod(t, nextTarget));
               if (matchedLich.length === 0) continue;
-              const lichPoolTiers =
-                sideOmen === null && matchedLich.every((t) => t.weight <= 1)
-                  ? lichTiers.filter((t) => matchedLich.some((m) => m.side === t.side))
-                  : lichTiers;
-              const lichPool: ModPoolSpec = { ...input.pool, tiers: lichPoolTiers };
+              const lichOmens = sideOmen ? [sideOmen, lichSpec.omenKey] : [lichSpec.omenKey];
               const lichOdds = computeCraftOdds({
-                pool: lichPool,
+                pool: input.pool,
                 ilvl: item.ilvl,
                 target: nextTarget,
                 lever: "desecrate",
-                ...(sideOmen ? { omen: sideOmen } : {}),
+                omens: lichOmens,
                 existingGroups,
                 existingFamilies,
                 openPrefixes: openP,
@@ -2623,18 +2590,39 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
             return emittedAny;
           };
 
-          const sawLichEstimated =
-            pushLichDesecrateOmens(
-              bestSideOmen,
-              bestSideCost,
-              bestSideLabel,
-              bestSideSlot,
-              bestPreservedOdds.hitProbability,
-              open_prefixes,
-              open_suffixes,
-            ) ||
-            (bestSideOmen !== null &&
-              pushLichDesecrateOmens(null, 0, "", desSlotSide, des.hitProbability, open_prefixes, open_suffixes));
+          const emittedBestSideLich = pushLichDesecrateOmens(
+            bestSideOmen,
+            bestSideCost,
+            bestSideLabel,
+            bestSideSlot,
+            bestPreservedOdds.hitProbability,
+            open_prefixes,
+            open_suffixes,
+          );
+          const emittedUnsidedLich =
+            bestSideOmen !== null
+              ? pushLichDesecrateOmens(null, 0, "", desSlotSide, des.hitProbability, open_prefixes, open_suffixes)
+              : false;
+          const fallbackSideOmen =
+            bestSideOmen === null && open_prefixes > 0 && open_suffixes > 0 && (desSlotSide === "prefix" || desSlotSide === "suffix")
+              ? desSlotSide === "prefix"
+                ? ("sinistral_necromancy" as const)
+                : ("dextral_necromancy" as const)
+              : null;
+          const emittedExplicitSideLich = fallbackSideOmen
+            ? pushLichDesecrateOmens(
+                fallbackSideOmen,
+                fallbackSideOmen === "sinistral_necromancy" ? sinistralNecromancyEx : dextralNecromancyEx,
+                fallbackSideOmen === "sinistral_necromancy"
+                  ? "Omen of Sinistral Necromancy + "
+                  : "Omen of Dextral Necromancy + ",
+                desSlotSide,
+                des.hitProbability,
+                open_prefixes,
+                open_suffixes,
+              )
+            : false;
+          const sawLichEstimated = emittedBestSideLich || emittedUnsidedLich || emittedExplicitSideLich;
 
           if (des.desecratedWeightsEstimated || sawLichEstimated) {
             if (!strategic_notes.some((n) => n.startsWith("Estimated Desecrated Odds:"))) {
@@ -2829,18 +2817,13 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           }
         }
 
-        if (boneSpec.kind === "jawbone" || boneSpec.kind === "collarbone") {
+        if (isAbyssalLineageOmenEligibleClass(itemClassForEssence) && (boneSpec.kind === "jawbone" || boneSpec.kind === "collarbone")) {
           for (const lichSpec of ABYSSAL_LICH_OMENS) {
             const lichTiers = input.pool.tiers.filter(
-              (t) => t.influence === "Desecrated" && lichSpec.lordRe.test(`${t.id} ${t.name}`),
+              (t) => t.influence === "Desecrated" && resolveTierAbyssalLineage(t) === lichSpec.lineage,
             );
             const matchedLich = lichTiers.filter((t) => matchesTargetMod(t, nextTarget));
             if (matchedLich.length === 0) continue;
-            const lichPoolTiers =
-              matchedLich.every((t) => t.weight <= 1)
-                ? lichTiers.filter((t) => matchedLich.some((m) => m.side === t.side))
-                : lichTiers;
-            const lichPool: ModPoolSpec = { ...input.pool, tiers: lichPoolTiers };
             const lichCost = resolveOptionalPrice(
               input.prices,
               pricesUsed,
@@ -2862,11 +2845,11 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
                   : randomSafeRate;
             if (sideSafeRate <= 0) continue;
             const lichSaveOdds = computeCraftOdds({
-              pool: lichPool,
+              pool: input.pool,
               ilvl: item.ilvl,
               target: nextTarget,
               lever: "desecrate",
-              ...(preferSideOmen ? { omen: preferSideOmen } : {}),
+              omens: preferSideOmen ? [preferSideOmen, lichSpec.omenKey] : [lichSpec.omenKey],
               existingGroups,
               existingFamilies,
               openPrefixes: preferSideOmen === "dextral_necromancy" ? 0 : nonFracturedP.length > 0 ? 1 : 0,
@@ -3151,8 +3134,8 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         input.prices,
         pricesUsed,
         prices,
-        ["fracturingOrbEx", "fracturing_orb", "fracturingEx", "fractureEx", "fracture"],
-        300,
+        ["fracturingOrbEx", "fractureOrbEx", "fracturing_orb", "fracture_orb", "fracturingEx", "fractureEx", "fracture"],
+        DEFAULT_EXTENDED_CRAFT_PRICES.fractureOrbEx,
       );
       const fracProb = nonDesecratedKeepers / fracturableModCount;
       const missPct = Math.round((1 - fracProb) * 100);

@@ -371,6 +371,87 @@ export function resolveCatalystSpec(raw?: string | null): CatalystSpec | null {
   return null;
 }
 
+export type AbyssalLineage = "kurgal" | "amanamu" | "ulaman";
+
+export interface AbyssalLineageOmenSpec {
+  lineage: AbyssalLineage;
+  lordName: "Kurgal" | "Amanamu" | "Ulaman";
+  omenKey: "omen_of_the_blackblooded" | "omen_of_the_liege" | "omen_of_the_sovereign";
+  omenName: "Omen of the Blackblooded" | "Omen of the Liege" | "Omen of the Sovereign";
+  priceKeys: readonly string[];
+  defaultCost: number;
+}
+
+export const ABYSSAL_LINEAGE_OMEN_SPECS: readonly AbyssalLineageOmenSpec[] = [
+  {
+    lineage: "ulaman",
+    lordName: "Ulaman",
+    omenKey: "omen_of_the_sovereign",
+    omenName: "Omen of the Sovereign",
+    priceKeys: ["sovereignOmenEx", "sovereignEx", "omenOfTheSovereignEx", "omen_of_the_sovereign", "sovereign_omen"],
+    defaultCost: 1.7,
+  },
+  {
+    lineage: "amanamu",
+    lordName: "Amanamu",
+    omenKey: "omen_of_the_liege",
+    omenName: "Omen of the Liege",
+    priceKeys: ["liegeOmenEx", "liegeEx", "omenOfTheLiegeEx", "omen_of_the_liege", "liege_omen"],
+    defaultCost: 2.9,
+  },
+  {
+    lineage: "kurgal",
+    lordName: "Kurgal",
+    omenKey: "omen_of_the_blackblooded",
+    omenName: "Omen of the Blackblooded",
+    priceKeys: [
+      "blackbloodedOmenEx",
+      "blackbloodedEx",
+      "omenOfTheBlackbloodedEx",
+      "omen_of_the_blackblooded",
+      "blackblooded_omen",
+    ],
+    defaultCost: 15.4,
+  },
+];
+
+const ARMOUR_EXCLUDED_LICH_RE =
+  /\b(?:helmets?|body\s*armours?|gloves?|boots?|shields?|tower\s*shields?|crest\s*shields?|targes?|bucklers?|foci|focus|jewels?|emerald|sapphire|ruby|diamond)\b/i;
+const WEAPON_OR_JEWELLERY_LICH_RE =
+  /\b(?:rings?|amulets?|belts?|jewel(?:ry|lery)|quivers?|bows?|crossbows?|wands?|staves?|staff|sceptres?|daggers?|claws?|spears?|swords?|axes?|maces?|quarterstaves?|quarterstaff|flails?|talismans?|weapons?)\b/i;
+
+export function isAbyssalLineageOmenEligibleClass(itemClass: string): boolean {
+  return !ARMOUR_EXCLUDED_LICH_RE.test(itemClass) && WEAPON_OR_JEWELLERY_LICH_RE.test(itemClass);
+}
+
+export function resolveTierAbyssalLineage(
+  t: Pick<ModTierSpec, "id" | "group" | "text"> & { name?: string; lich?: string },
+): AbyssalLineage | undefined {
+  const rawLich = t.lich?.toLowerCase();
+  if (rawLich === "ulaman" || rawLich === "amanamu" || rawLich === "kurgal") return rawLich;
+  const combined = `${t.id} ${t.group} ${t.name ?? ""} ${t.text}`.toLowerCase();
+  if (combined.includes("ulaman")) return "ulaman";
+  if (combined.includes("amanamu")) return "amanamu";
+  if (combined.includes("kurgal")) return "kurgal";
+  return undefined;
+}
+
+export function parseAbyssalLineageOmen(omens: readonly string[]): AbyssalLineageOmenSpec | null {
+  for (const raw of omens) {
+    const o = raw.toLowerCase();
+    if (o.includes("blackblooded") || o.includes("kurgal")) {
+      return ABYSSAL_LINEAGE_OMEN_SPECS.find((s) => s.lineage === "kurgal")!;
+    }
+    if (o.includes("liege") || o.includes("amanamu")) {
+      return ABYSSAL_LINEAGE_OMEN_SPECS.find((s) => s.lineage === "amanamu")!;
+    }
+    if ((o.includes("sovereign") && !o.includes("sovereign_iron")) || o.includes("ulaman")) {
+      return ABYSSAL_LINEAGE_OMEN_SPECS.find((s) => s.lineage === "ulaman")!;
+    }
+  }
+  return null;
+}
+
 export function resolveLeverMinLevel(rawLever?: string): { lever: string; minModLevel: number; isDesecrate: boolean } {
   const lever = normalizeToken(rawLever || "exalt") || "exalt";
   const isDesecrate = lever.includes("desecrat") || lever.includes("bone");
@@ -853,6 +934,7 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
   const hasGreaterExaltation = omens.some((o) => /(?:^|_)greater_exalt(?:ation)?(?:$|_)/.test(o));
   const hasCatalysing = omens.some((o) => o.includes("catalys") || o.includes("catalyz"));
   const hasAbyssalEchoes = omens.some((o) => o.includes("abyssal_echo"));
+  const lineageOmen = isDesecrate ? parseAbyssalLineageOmen(omens) : null;
 
   const allowedSides = new Set<AffixSide>();
   if (hasSinistral && !hasDextral) {
@@ -1132,11 +1214,48 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
   }
 
   const wantInfluence = isBloodvialLever ? "Bloodforged" : isDesecrate ? "Desecrated" : "Base";
+  if (lineageOmen && !isAbyssalLineageOmenEligibleClass(input.pool.itemClass)) {
+    const warnings = input.skipWarnings
+      ? []
+      : [
+          ...collectPoe2100CraftWarnings({
+            itemClass: input.pool.itemClass,
+            lever,
+            targets: [input.target],
+            omens,
+            quality: input.quality,
+          }),
+          `${lineageOmen.omenName} only applies to Weapons, Quivers, and Jewellery (cannot be used on ${input.pool.itemClass}).`,
+        ];
+    return attachOddsRange(
+      {
+        base: input.pool.itemClass,
+        ilvl: input.ilvl,
+        lever,
+        minModLevel,
+        omen,
+        ...(omens.length > 0 ? { omens } : {}),
+        ...(warnings.length > 0 ? { warnings } : {}),
+        hitProbability: 0,
+        expectedAttempts: null,
+        targetWeight: 0,
+        totalPoolWeight: 0,
+        eligibleTierCount: 0,
+        matchedTiers: [],
+        provenance:
+          input.provenance ??
+          `exile-mcp ${lineageOmen.omenName} (${lineageOmen.lordName} sub-pool; ineligible item class ${input.pool.itemClass})`,
+      },
+      "deterministic",
+    );
+  }
   let eligible = input.pool.tiers.filter((t) =>
     allowedSides.has(t.side) &&
     (isBloodvialLever
       ? t.influence?.toLowerCase() === "bloodforged"
-      : !t.influence || t.influence === wantInfluence) &&
+      : lineageOmen
+        ? t.influence === "Desecrated" && resolveTierAbyssalLineage(t) === lineageOmen.lineage
+        : !t.influence || t.influence === wantInfluence) &&
     t.weight > 0 &&
     t.ilvl <= input.ilvl &&
     t.ilvl >= minModLevel &&
@@ -1214,11 +1333,16 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
     const basePoolWeight = eligible
       .filter((t) => !t.influence || t.influence === "Base")
       .reduce((s, t) => s + effectiveWeight(t), 0);
-    if (basePoolWeight > 1000) {
+    if (basePoolWeight > 1000 || lineageOmen != null) {
       desecratedWeightsEstimated = true;
       const matchedSides = new Set(matched.map((t) => t.side));
       const matchedIdSet = new Set(matched.map((t) => t.id));
-      eligible = eligible.filter((t) => t.influence === "Desecrated" && matchedSides.has(t.side));
+      eligible = eligible.filter(
+        (t) =>
+          t.influence === "Desecrated" &&
+          matchedSides.has(t.side) &&
+          (!lineageOmen || resolveTierAbyssalLineage(t) === lineageOmen.lineage),
+      );
       matched = eligible.filter((t) => matchedIdSet.has(t.id));
       warnings.push(
         "Desecrated mod weights are estimated uniformly across eligible Desecrated-only modifiers on that side (bundled dataset uses placeholder w=1 weights for Desecrated modifiers).",
@@ -1336,16 +1460,17 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
     hitProb = Math.min(1, hitProb + pMiss1Hit2);
   }
 
+  const lineageSuffix = lineageOmen ? ` + ${lineageOmen.omenName} (${lineageOmen.lordName} sub-pool)` : "";
   const defaultProvenance = isBloodvialLever
     ? "exile-mcp PoE2 1.0.0c Bloodvial exclusive bloodforged suffix pool (community-estimate weights)"
     : isDesecrate
       ? desecratedWeightsEstimated
         ? hasAbyssalEchoes
-          ? "exile-mcp Well of Souls 3-choice unveil without replacement + Omen of Abyssal Echoes reroll (estimated uniform Desecrated-only weights)"
-          : "exile-mcp Well of Souls 3-choice unveil without replacement (estimated uniform Desecrated-only weights)"
+          ? `exile-mcp Well of Souls 3-choice unveil without replacement${lineageSuffix} + Omen of Abyssal Echoes reroll (estimated uniform Desecrated-only weights)`
+          : `exile-mcp Well of Souls 3-choice unveil without replacement${lineageSuffix} (estimated uniform Desecrated-only weights)`
         : hasAbyssalEchoes
-          ? "exile-mcp Well of Souls 3-choice unveil without replacement + Omen of Abyssal Echoes reroll (community-estimate weights)"
-          : "exile-mcp Well of Souls 3-choice unveil without replacement (community-estimate weights)"
+          ? `exile-mcp Well of Souls 3-choice unveil without replacement${lineageSuffix} + Omen of Abyssal Echoes reroll (community-estimate weights)`
+          : `exile-mcp Well of Souls 3-choice unveil without replacement${lineageSuffix} (community-estimate weights)`
       : hasCatalysing && catalystSpec?.isRealCatalyst && catalystMultiplier > 1
         ? `exile-mcp exact mod-pool odds (community-estimate weights & ${catalystMultiplier.toFixed(1)}x Catalysing Exaltation multiplier at ${catalystQuality}% ${catalystSpec.name} quality)`
         : "exile-mcp exact mod-pool odds (community-estimate weights)";

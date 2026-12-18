@@ -1927,6 +1927,80 @@ const DYNAMIC_ALLOCATES_MAP = new Map<string, { notableName: string; hash: strin
   ["subterfuge mask", { notableName: "Subterfuge Mask", hash: "55193" }],
 ]);
 
+interface DynamicTrade2StatEntry {
+  id: string;
+  text: string;
+  domain: string;
+}
+
+const DYNAMIC_STATS_MAP = new Map<string, DynamicTrade2StatEntry[]>();
+const DYNAMIC_STATS_BY_ID = new Map<string, DynamicTrade2StatEntry>();
+
+const DYNAMIC_DOMAIN_PRIORITY: readonly string[] = [
+  "explicit",
+  "desecrated",
+  "implicit",
+  "enchant",
+  "pseudo",
+  "fractured",
+  "sanctum",
+  "rune",
+  "skill",
+];
+
+/**
+ * Registers dynamic Trade2 stat entries (populated from live `/api/trade2/data/stats` or tests).
+ */
+export function registerTrade2DynamicStats(entries: Array<{ id: string; text: string }>): void {
+  for (const e of entries) {
+    const id = typeof e.id === "string" ? e.id.trim() : "";
+    const text = typeof e.text === "string" ? e.text.trim() : "";
+    if (!id || !text) continue;
+    const dotIdx = id.indexOf(".");
+    const domain = dotIdx > 0 ? id.slice(0, dotIdx).toLowerCase() : "explicit";
+    const entry: DynamicTrade2StatEntry = { id, text, domain };
+    DYNAMIC_STATS_BY_ID.set(id, entry);
+    const folded = foldStatText(text);
+    if (!folded) continue;
+    const bucket = DYNAMIC_STATS_MAP.get(folded);
+    if (bucket) {
+      if (!bucket.some((x) => x.id === id)) bucket.push(entry);
+    } else {
+      DYNAMIC_STATS_MAP.set(folded, [entry]);
+    }
+  }
+}
+
+/**
+ * Returns true if dynamic `/api/trade2/data/stats` entries have been registered.
+ */
+export function hasTrade2DynamicStats(): boolean {
+  return DYNAMIC_STATS_MAP.size > 0;
+}
+
+/**
+ * Clears the dynamic `/api/trade2/data/stats` registry.
+ */
+export function clearTrade2DynamicStatsRegistry(): void {
+  DYNAMIC_STATS_MAP.clear();
+  DYNAMIC_STATS_BY_ID.clear();
+}
+
+function pickDynamicStatEntry(
+  candidates: readonly DynamicTrade2StatEntry[],
+  domain?: Trade2StatDomainOverride,
+): DynamicTrade2StatEntry {
+  if (domain) {
+    const exactDomain = candidates.find((c) => c.domain === domain);
+    if (exactDomain) return exactDomain;
+  }
+  for (const pref of DYNAMIC_DOMAIN_PRIORITY) {
+    const hit = candidates.find((c) => c.domain === pref);
+    if (hit) return hit;
+  }
+  return candidates[0]!;
+}
+
 /**
  * Registers `Allocates <Notable>` hash mappings (populated from `/api/trade2/data/stats` or tests).
  */
@@ -2078,7 +2152,8 @@ export function resolveTrade2StatId(raw: string, ctx?: StatResolveContext): Stat
   if (TRADE2_STAT_ID_RE.test(trimmed)) {
     const rewrittenId = applyStatDomainOverride(trimmed, domain);
     const known = POE2_TRADE2_STAT_ENTRIES.find((e) => e.id === rewrittenId || e.localId === rewrittenId || e.id === trimmed || e.localId === trimmed);
-    return { id: rewrittenId, text: known?.text ?? trimmed, matchType: "id" };
+    const dynKnown = known ? undefined : (DYNAMIC_STATS_BY_ID.get(rewrittenId) ?? DYNAMIC_STATS_BY_ID.get(trimmed));
+    return { id: rewrittenId, text: known?.text ?? dynKnown?.text ?? trimmed, matchType: "id" };
   }
 
   const allocatesMatch = trimmed.match(/^allocates\s+(.+)$/i);
@@ -2114,6 +2189,13 @@ export function resolveTrade2StatId(raw: string, ctx?: StatResolveContext): Stat
     const id = applyStatDomainOverride(baseId, domain);
     const scope = resolveCritScope(alias, baseId, trimmed, ctx);
     return { id, text: alias.text, matchType: "alias", ...(scope ? { scope } : {}) };
+  }
+
+  const dynamicHits = DYNAMIC_STATS_MAP.get(folded);
+  if (dynamicHits && dynamicHits.length > 0) {
+    const picked = pickDynamicStatEntry(dynamicHits, domain);
+    const id = domain && picked.domain !== domain ? applyStatDomainOverride(picked.id, domain) : picked.id;
+    return { id, text: picked.text, matchType: "exact" };
   }
 
   // Controlled high-precision token similarity fallback (never guesses across unrelated mods)

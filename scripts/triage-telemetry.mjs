@@ -26,9 +26,11 @@ function parseArgs(argv) {
     } else if (a.startsWith("--dir=")) {
       dir = a.slice("--dir=".length);
     } else if (a === "--days" && argv[i + 1]) {
-      days = Math.max(0, Number(argv[++i]) || 1);
+      const n = Number(argv[++i]);
+      days = Number.isFinite(n) ? Math.max(0, n) : 1;
     } else if (a.startsWith("--days=")) {
-      days = Math.max(0, Number(a.slice("--days=".length)) || 1);
+      const n = Number(a.slice("--days=".length));
+      days = Number.isFinite(n) ? Math.max(0, n) : 1;
     }
   }
   return { dir, days, asJson, fixtureStub };

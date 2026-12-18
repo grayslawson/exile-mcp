@@ -7,6 +7,7 @@ import { checkPoe2Copy } from "../knowledge/glossary.js";
 import {
   clearTrade2SearchCache,
   clearTrade2StatsCache,
+  ensureTrade2StatsLoaded,
   fetchTrade2Items,
   fetchTrade2WithRateLimit,
   getTradeRateLimitStats,
@@ -16,6 +17,7 @@ import {
   resetTrade2RateLimitState,
   resetTradeRateLimitState,
   searchTrade2,
+  TRADE2_STATS_TTL_MS,
 } from "./search.js";
 import { buildTrade2SearchUrl, clearTrade2AllocateStatsRegistry, resolveTrade2Sort } from "./url.js";
 
@@ -788,6 +790,199 @@ describe("trade/search live Trade2 search execution", () => {
     expect(first.resolved_stats[0]?.id).toBe("enchant.stat_2954116742|2511");
     expect(sentQueries[0]!.query.stats[0]!.filters[0]!.id).toBe("enchant.stat_2954116742|2511");
     expect(second.resolved_stats[0]?.id).toBe("enchant.stat_2954116742|2511");
+  });
+
+  it("dynamically registers all non-Allocates stats from /api/trade2/data/stats (e.g. Heart of the Well Desecrated mods)", async () => {
+    clearTrade2StatsCache();
+    let statsFetches = 0;
+    const sentQueries: Array<{ query: { stats: Array<{ filters: Array<{ id: string; value?: { min?: number } }> }> } }> = [];
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/data/stats")) {
+        statsFetches++;
+        return new Response(
+          JSON.stringify({
+            result: [
+              {
+                id: "desecrated",
+                label: "Desecrated",
+                entries: [
+                  {
+                    id: "desecrated.stat_999000111",
+                    text: "#% chance for Lightning Damage with Hits to be Lucky",
+                  },
+                  {
+                    id: "desecrated.stat_999000222",
+                    text: "Gain # Rage when Hit by an Enemy",
+                  },
+                ],
+              },
+              {
+                id: "explicit",
+                label: "Explicit",
+                entries: [
+                  {
+                    id: "explicit.stat_999000222",
+                    text: "Gain # Rage when Hit by an Enemy",
+                  },
+                ],
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/trade2/search/")) {
+        sentQueries.push(JSON.parse(String(init?.body)));
+        return new Response(JSON.stringify({ id: "HOTW1", total: 0, result: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ result: [] }), { status: 200 });
+    };
+
+    const res = await searchTrade2(
+      {
+        unique_name: "Heart of the Well",
+        stats: [
+          { text: "#% chance for Lightning Damage with Hits to be Lucky", min: 15, desecrated: true },
+          { text: "Gain # Rage when Hit by an Enemy", min: 2, desecrated: true },
+        ],
+      },
+      { fetchImpl: mockFetch, bypassCache: true },
+    );
+
+    expect(statsFetches).toBe(1);
+    expect(res.unresolved_stats).toEqual([]);
+    expect(res.resolved_stats.map((s) => s.id)).toEqual([
+      "desecrated.stat_999000111",
+      "desecrated.stat_999000222",
+    ]);
+    expect(sentQueries[0]!.query.stats[0]!.filters).toEqual([
+      { id: "desecrated.stat_999000111", value: { min: 15 } },
+      { id: "desecrated.stat_999000222", value: { min: 2 } },
+    ]);
+
+    // Second search reuses the cached dynamic stats without refetching /data/stats
+    const res2 = await searchTrade2(
+      {
+        unique_name: "Heart of the Well",
+        stats: [{ text: "Gain # Rage when Hit by an Enemy", min: 1 }],
+      },
+      { fetchImpl: mockFetch, bypassCache: true },
+    );
+    expect(statsFetches).toBe(1);
+    expect(res2.resolved_stats[0]?.id).toBe("explicit.stat_999000222");
+    clearTrade2StatsCache();
+  });
+
+  it("caches /api/trade2/data/stats on disk for 24h across clearTrade2StatsCache() restarts and skips HTTP fetch on hit", async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "exile-mcp-data-stats-"));
+    try {
+      let now = 1_700_000_000_000;
+      let statsFetches = 0;
+
+      const mockFetch: typeof fetch = async (input) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        if (url.includes("/api/trade2/data/stats")) {
+          statsFetches++;
+          return new Response(
+            JSON.stringify({
+              result: [
+                {
+                  id: "enchant",
+                  entries: [
+                    {
+                      id: "enchant.stat_2954116742",
+                      text: "Allocates #",
+                      option: { options: [{ id: 4242, text: "Disk Cached Notable" }] },
+                    },
+                  ],
+                },
+                {
+                  id: "explicit",
+                  entries: [
+                    {
+                      id: "explicit.stat_888111222",
+                      text: "+# to Disk Cached Stat",
+                    },
+                  ],
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ id: "DISK1", total: 0, result: [] }), { status: 200 });
+      };
+
+      await ensureTrade2StatsLoaded({
+        cacheDir: tempDir,
+        fetchImpl: mockFetch,
+        nowImpl: () => now,
+      });
+      expect(statsFetches).toBe(1);
+
+      const beforeClear = buildTrade2SearchUrl({
+        stats: ["Allocates Disk Cached Notable", "+10 to Disk Cached Stat"],
+      });
+      expect(beforeClear.unresolved_stats ?? []).toEqual([]);
+      expect(beforeClear.resolved_stats?.map((s) => s.id)).toEqual([
+        "enchant.stat_2954116742|4242",
+        "explicit.stat_888111222",
+      ]);
+
+      // Simulate cold MCP restart: clear in-memory stats cache and registries
+      clearTrade2StatsCache();
+      const cleared = buildTrade2SearchUrl({
+        stats: ["Allocates Disk Cached Notable", "+10 to Disk Cached Stat"],
+      });
+      expect(cleared.unresolved_stats).toEqual([
+        "Allocates Disk Cached Notable",
+        "+10 to Disk Cached Stat",
+      ]);
+
+      // Within 24h TTL, reloading with cacheDir hits disk cache and skips HTTP fetch
+      now += 60 * 60 * 1000;
+      const resAfterRestart = await searchTrade2(
+        {
+          base_type: "Distorted Amulet",
+          stats: ["Allocates Disk Cached Notable", "+10 to Disk Cached Stat"],
+        },
+        {
+          cacheDir: tempDir,
+          fetchImpl: mockFetch,
+          nowImpl: () => now,
+          bypassCache: true,
+        },
+      );
+      expect(statsFetches).toBe(1);
+      expect(resAfterRestart.unresolved_stats).toEqual([]);
+      expect(resAfterRestart.resolved_stats.map((s) => s.id)).toEqual([
+        "enchant.stat_2954116742|4242",
+        "explicit.stat_888111222",
+      ]);
+
+      // noCache: true ignores the disk cache and forces an HTTP fetch
+      await ensureTrade2StatsLoaded({
+        cacheDir: tempDir,
+        fetchImpl: mockFetch,
+        nowImpl: () => now,
+        noCache: true,
+      });
+      expect(statsFetches).toBe(2);
+
+      // Advancing past 24h TTL + cold restart expires the disk entry and refetches
+      clearTrade2StatsCache();
+      now += TRADE2_STATS_TTL_MS + 1;
+      await ensureTrade2StatsLoaded({
+        cacheDir: tempDir,
+        fetchImpl: mockFetch,
+        nowImpl: () => now,
+      });
+      expect(statsFetches).toBe(3);
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 
   it("samples near max_price ceiling (price:desc + stratified 10-ID fetch) for unauth weighted_stats + max_price", async () => {

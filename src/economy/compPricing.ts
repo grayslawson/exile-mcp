@@ -1,8 +1,8 @@
 import { MAX_ITEM_TEXT_BYTES } from "../crafting/parser.js";
-import { fetchTrade2WithRateLimit, searchTrade2, TRADE2_API_BASE, type Trade2ItemPrice, type Trade2SearchOptions } from "../trade/search.js";
+import { ensureTrade2StatsLoaded, fetchTrade2WithRateLimit, searchTrade2, TRADE2_API_BASE, type Trade2ItemPrice, type Trade2SearchOptions } from "../trade/search.js";
 import { exchangeRateFromResponse, fetchExchangeRates, type ExchangeRates } from "../trade/exchange.js";
 import type { Trade2LiveSearchParams } from "../trade/search.js";
-import { resolveTrade2StatId } from "../trade/url.js";
+import { hasTrade2DynamicStats, resolveTrade2StatId } from "../trade/url.js";
 import { fetchPoe2ScoutPrices } from "../meta/fetchers.js";
 import {
   assessCleanCraftingBase,
@@ -765,10 +765,21 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
   const conv = { chaosPerDivine: rates.chaosPerDivine, chaosPerExalted: rates.chaosPerExalted };
 
   const weights = new Map(heuristic.modBreakdown.map((m) => [m.line, m.weightScore]));
-  const stats = buildCompStats(lines, weights, {
+  const statResolveCtx = {
     category: item.itemClass ?? undefined,
     base_type: item.baseType || undefined,
-  });
+  };
+  if (
+    !hasTrade2DynamicStats() &&
+    lines.some((l) => !FLUFF_MOD_RE.test(l) && resolveTrade2StatId(l, statResolveCtx) === null)
+  ) {
+    try {
+      await ensureTrade2StatsLoaded({ ...input.trade, defaultLeague: league });
+    } catch {
+      // Non-fatal: proceed with curated stat dictionary if /data/stats is unreachable
+    }
+  }
+  const stats = buildCompStats(lines, weights, statResolveCtx);
 
   if (!isUnique) {
     if (isJewel && stats.pseudo.length + stats.mods.length < 2) {

@@ -52,7 +52,8 @@ describe("searchTrade2 never runs without an unresolved stat filter", () => {
     await expect(
       searchTrade2({ category: "jewel", stats: ["+# to Level of all Fake Cosmic Skills"] }, { fetchImpl }),
     ).rejects.toThrow(/could not resolve stat filter\(s\) "\+# to Level of all Fake Cosmic Skills"/);
-    expect(calls).toEqual([]);
+    // May attempt a single /data/stats catalog lookup, but must NEVER run a /search/ or /fetch/ request.
+    expect(calls.filter((u) => !u.includes("/api/trade2/data/stats"))).toEqual([]);
   });
 
   it("sends the resolved option id with its min roll to Trade2", async () => {

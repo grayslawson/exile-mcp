@@ -32,9 +32,12 @@ import {
   computeCraftOdds,
   EXCLUSIVE_MOD_FAMILIES,
   findBestCatalystForTarget,
+  isAbyssalLineageOmenEligibleClass,
   resolveCatalystSpec,
   resolveInfiniteEssenceHitProb,
   resolveLeverMinLevel,
+  resolveTierAbyssalLineage,
+  type AbyssalLineage,
   type CatalystSpec,
 } from "./odds.js";
 import { matchModLineToTier } from "./parser.js";
@@ -48,6 +51,14 @@ import { matchesTargetMod, normalizeTargetQuery, stripTierQualifier } from "./ta
 export type { CraftPrices, ForgemarkConfig };
 
 export interface CraftPricesWithExtras extends CraftPrices {
+  fracturingOrbEx?: number;
+  fractureOrbEx?: number;
+  sovereignEx?: number;
+  liegeEx?: number;
+  blackbloodedEx?: number;
+  sovereignOmenEx?: number;
+  liegeOmenEx?: number;
+  blackbloodedOmenEx?: number;
   catalystPrices?: Record<string, number>;
   essencePrices?: Record<string, number>;
   fluxPrices?: Record<string, number>;
@@ -144,10 +155,14 @@ export interface ExtendedCraftPrices extends Required<CraftPrices> {
   greaterRegalEx: number;
   perfectRegalEx: number;
   fractureOrbEx: number;
+  fracturingOrbEx: number;
   upgradingForgemarkEx: number;
   sovereignOmenEx: number;
   liegeOmenEx: number;
   blackbloodedOmenEx: number;
+  sovereignEx: number;
+  liegeEx: number;
+  blackbloodedEx: number;
   putrefactionEx: number;
   divineEx: number;
   hinekoraLockEx: number;
@@ -183,7 +198,12 @@ export const CRAFT_PRICE_METADATA: Record<string, { status: "live_1_0_0c" | "pro
   },
 };
 
-export const DEFAULT_CRAFT_PRICES: Required<CraftPrices> = {
+export const DEFAULT_CRAFT_PRICES: Required<CraftPrices> & {
+  fracturingOrbEx: number;
+  sovereignEx: number;
+  liegeEx: number;
+  blackbloodedEx: number;
+} = {
   baseEx: 15,
   alchemyEx: 1.42,
   exaltEx: 1,
@@ -206,6 +226,10 @@ export const DEFAULT_CRAFT_PRICES: Required<CraftPrices> = {
   dextralCrystallisationEx: 76.57,
   forgemarkEx: 260, // provisional placeholder (no live 1.0.0c poe2scout/poecp telemetry)
   bloodvialEx: 110, // provisional placeholder (no live 1.0.0c poe2scout/poecp telemetry)
+  fracturingOrbEx: 506,
+  sovereignEx: 1.7,
+  liegeEx: 2.9,
+  blackbloodedEx: 15.4,
 };
 
 const EXTRA_DEFAULT_CRAFT_PRICES = {
@@ -233,11 +257,11 @@ const EXTRA_DEFAULT_CRAFT_PRICES = {
   regalEx: 0.5,
   greaterRegalEx: 3,
   perfectRegalEx: 15,
-  fractureOrbEx: 300,
+  fractureOrbEx: 506,
   upgradingForgemarkEx: 45,
-  sovereignOmenEx: 25,
-  liegeOmenEx: 25,
-  blackbloodedOmenEx: 25,
+  sovereignOmenEx: 1.7,
+  liegeOmenEx: 2.9,
+  blackbloodedOmenEx: 15.4,
   putrefactionEx: 250,
   divineEx: 250,
   hinekoraLockEx: 2000,
@@ -406,16 +430,19 @@ const PRICE_ALIASES: Record<string, NumericCraftPriceKey> = {
   sanguar_thread: "upgradingForgemarkEx",
   sanguar_oil: "upgradingForgemarkEx",
   upgradingForgemarkEx: "upgradingForgemarkEx",
+  sovereign: "sovereignOmenEx",
   sovereign_omen: "sovereignOmenEx",
   omen_of_the_sovereign: "sovereignOmenEx",
   sovereignEx: "sovereignOmenEx",
   omenOfTheSovereignEx: "sovereignOmenEx",
   sovereignOmenEx: "sovereignOmenEx",
+  liege: "liegeOmenEx",
   liege_omen: "liegeOmenEx",
   omen_of_the_liege: "liegeOmenEx",
   liegeEx: "liegeOmenEx",
   omenOfTheLiegeEx: "liegeOmenEx",
   liegeOmenEx: "liegeOmenEx",
+  blackblooded: "blackbloodedOmenEx",
   blackblooded_omen: "blackbloodedOmenEx",
   omen_of_the_blackblooded: "blackbloodedOmenEx",
   blackbloodedEx: "blackbloodedOmenEx",
@@ -586,6 +613,14 @@ export function mergeCraftPrices(
   if (rawAny.alloyPrices && typeof rawAny.alloyPrices === "object") {
     resolved.alloyPrices = { ...(rawAny.alloyPrices as Record<string, number>) };
   }
+  resolved.fracturingOrbEx = resolved.fractureOrbEx;
+  resolved.sovereignEx = resolved.sovereignOmenEx;
+  resolved.liegeEx = resolved.liegeOmenEx;
+  resolved.blackbloodedEx = resolved.blackbloodedOmenEx;
+  pricesUsed.fracturingOrbEx = resolved.fractureOrbEx;
+  pricesUsed.sovereignEx = resolved.sovereignOmenEx;
+  pricesUsed.liegeEx = resolved.liegeOmenEx;
+  pricesUsed.blackbloodedEx = resolved.blackbloodedOmenEx;
   resolved.catalystPrices = catalystPrices;
   resolved.essencePrices = essencePrices;
   return { resolved, pricesUsed, catalystPrices, essencePrices };
@@ -627,6 +662,8 @@ export interface SspSolveOptions {
   includeVoidFlux?: boolean;
   /** Enable active Fracturing Orb transitions at >= 4 non-Desecrated mods (default true). */
   includeFracturingOrb?: boolean;
+  /** Skip recursive EV comparison with vs without Fracturing Orb (internal solver guard). */
+  skipFracturingComparison?: boolean;
   /** Enable first-class Desecrate + Omen of Light loops in SSP MDP (default true). */
   includeDesecrate?: boolean;
 }
@@ -936,6 +973,7 @@ export type SspActionId =
   | "forgemark_reforge"
   | "bloodvial_reforge"
   | "sanguar_upgrade"
+  | "fracture"
   | "fracture_orb"
   | "desecrate"
   | "desecrate_lich"
@@ -1031,6 +1069,22 @@ export interface SspRestartRecoverySummary {
   note: string;
 }
 
+export interface SspFracturingComparison {
+  withFracturingEvEx: number;
+  withoutFracturingEvEx: number;
+  savingsEx: number;
+  recommended: boolean;
+  fractureCostEx: number;
+  bestFractureState?: {
+    stateKey: string;
+    nonDesecratedMods: number;
+    keeperCount: number;
+    lockProb: number;
+    expectedRemainingEx: number;
+  };
+  summary: string;
+}
+
 export interface SspMdpResult {
   targets: string[];
   targetGroups: string[];
@@ -1057,6 +1111,7 @@ export interface SspMdpResult {
   provisionalNotes: string[];
   prematureLockWarning?: string;
   openingComparison?: SspOpeningComparison;
+  fracturingComparison?: SspFracturingComparison;
   restartRecovery?: SspRestartRecoverySummary;
   budgetGuardHit?: boolean;
 }
@@ -1166,7 +1221,7 @@ export function solveCraftSspMdp(
 
   const solveStartMs = Date.now();
   const CORE_STATE_CAP = 900;
-  const EXTRA_DIM_STATE_CAP = n <= 3 ? 1000 : 500;
+  const EXTRA_DIM_STATE_CAP = n <= 4 ? 1000 : 500;
   const SOLVE_TIME_BUDGET_MS = 1500;
   let budgetGuardHit = false;
   const isOverTimeBudget = () => Date.now() - solveStartMs > SOLVE_TIME_BUDGET_MS;
@@ -1713,16 +1768,8 @@ export function solveCraftSspMdp(
   const fracturedBlockedSet = new Set(fracInfo.blockedGroups.map((g) => g.toLowerCase()));
   const fracturedBlockedFamilies = new Set(fracInfo.blockedFamilies.map((f) => f.toLowerCase()));
 
-  type LichKey = "ulaman" | "amanamu" | "kurgal";
-  const resolveLichTag = (t: ModTierSpec): LichKey | undefined => {
-    const rawLich = (t as ModTierSpec & { lich?: string }).lich?.toLowerCase();
-    if (rawLich === "ulaman" || rawLich === "amanamu" || rawLich === "kurgal") return rawLich;
-    const combined = `${t.id} ${t.group} ${t.name}`.toLowerCase();
-    if (/\bulaman\b/.test(combined)) return "ulaman";
-    if (/\bamanamu\b/.test(combined)) return "amanamu";
-    if (/\bkurgal\b/.test(combined)) return "kurgal";
-    return undefined;
-  };
+  type LichKey = AbyssalLineage;
+  const resolveLichTag = resolveTierAbyssalLineage;
 
   interface FluxTierTargetEntry {
     targetIdx: number;
@@ -1886,11 +1933,11 @@ export function solveCraftSspMdp(
   if (canUseDesecrate && countStatesForConfig(enableEssDim, enableRefDim, true, false, false, CORE_STATE_CAP) <= CORE_STATE_CAP) {
     enableDesDim = true;
   }
-  if (canUseBhw && countStatesForConfig(enableEssDim, enableRefDim, enableDesDim, false, true, EXTRA_DIM_STATE_CAP) <= EXTRA_DIM_STATE_CAP) {
-    enableBhwDim = true;
-  }
-  if (canUseFracture && countStatesForConfig(enableEssDim, enableRefDim, enableDesDim, true, enableBhwDim, EXTRA_DIM_STATE_CAP) <= EXTRA_DIM_STATE_CAP) {
+  if (canUseFracture && countStatesForConfig(enableEssDim, enableRefDim, enableDesDim, true, false, EXTRA_DIM_STATE_CAP) <= EXTRA_DIM_STATE_CAP) {
     enableFracDim = true;
+  }
+  if (canUseBhw && countStatesForConfig(enableEssDim, enableRefDim, enableDesDim, enableFracDim, true, EXTRA_DIM_STATE_CAP) <= EXTRA_DIM_STATE_CAP) {
+    enableBhwDim = true;
   }
 
   const normalizeStateDims = (
@@ -2762,15 +2809,7 @@ export function solveCraftSspMdp(
   const bvLever = chosenBloodvial?.name ?? "bloodvial";
   const bvLabel = chosenBloodvial?.name ?? "Bloodvial";
 
-  const isArmourForLich =
-    /\b(?:helmets?|body\s*armours?|gloves?|boots?|shields?|tower\s*shields?|crest\s*shields?|targes?|bucklers?|foci|focus)\b/i.test(
-      input.pool.itemClass,
-    );
-  const isWeaponOrJewelleryForLich =
-    !isArmourForLich &&
-    /\b(?:rings?|amulets?|belts?|jewel(?:ry|lery)|quivers?|bows?|crossbows?|wands?|staves?|staff|sceptres?|daggers?|claws?|spears?|swords?|axes?|maces?|quarterstaves?|quarterstaff|flails?|talismans?)\b/i.test(
-      input.pool.itemClass,
-    );
+  const isWeaponOrJewelleryForLich = isAbyssalLineageOmenEligibleClass(input.pool.itemClass);
   const preservedBoneName = getBoneName(input.pool.itemClass, "preserved");
   const preservedBoneCost = getBonePriceEx(input.pool.itemClass, "preserved", prices);
   const ancientBoneName = getBoneName(input.pool.itemClass, "ancient");
@@ -4075,6 +4114,7 @@ export function solveCraftSspMdp(
         act.actionId === "alloy_rare_replace" ||
         act.actionId === "forgemark_reforge" ||
         act.actionId === "bloodvial_reforge" ||
+        act.actionId === "fracture" ||
         act.actionId === "fracture_orb" ||
         act.actionId === "omen_of_light_annul" ||
         act.actionId === "desecrate_putrefaction"
@@ -4247,6 +4287,63 @@ export function solveCraftSspMdp(
   };
 
   let V = evaluatePolicyExact(policyIdx);
+  if (!V) {
+    // Build a strictly acyclic-forward + restart proper policy so I - P is well-conditioned for exact PI.
+    const safePolicyIdx = new Int32Array(M);
+    for (let i = 0; i < M; i++) {
+      const st = states[i]!;
+      const curDepth = popcount(st.hitMask) + st.junkP + st.junkS;
+      const actions = actionsByState[i]!;
+      let chosen = -1;
+      let bestScore = Infinity;
+      for (let a = 0; a < actions.length; a++) {
+        const act = actions[a]!;
+        if (
+          act.actionId === "restart" ||
+          act.actionId === "annul" ||
+          act.actionId === "chaos" ||
+          act.actionId === "chaos_greater" ||
+          act.actionId === "chaos_perfect" ||
+          act.actionId === "whittling_chaos" ||
+          act.actionId === "sinistral_erasure" ||
+          act.actionId === "dextral_erasure" ||
+          act.actionId === "essence_perfect" ||
+          act.actionId === "transcendent_alloy" ||
+          act.actionId === "alloy_rare_replace" ||
+          act.actionId === "forgemark_reforge" ||
+          act.actionId === "bloodvial_reforge" ||
+          act.actionId === "fracture" ||
+          act.actionId === "fracture_orb" ||
+          act.actionId === "omen_of_light_annul" ||
+          act.actionId === "desecrate_putrefaction" ||
+          act.hitProb <= 0
+        ) {
+          continue;
+        }
+        const strictlyForward = act.transitions.every((tr) => {
+          if (tr.toIdx < 0) return true;
+          const nxt = states[tr.toIdx]!;
+          return popcount(nxt.hitMask) + nxt.junkP + nxt.junkS > curDepth;
+        });
+        if (!strictlyForward) continue;
+        const score = act.costEx / act.hitProb;
+        if (score < bestScore) {
+          bestScore = score;
+          chosen = a;
+        }
+      }
+      if (chosen === -1 && i !== 0) {
+        chosen = actions.findIndex((a) => a.actionId === "restart");
+      }
+      if (chosen === -1) chosen = policyIdx[i]!;
+      safePolicyIdx[i] = chosen;
+    }
+    const safeV = evaluatePolicyExact(safePolicyIdx);
+    if (safeV) {
+      policyIdx.set(safePolicyIdx);
+      V = safeV;
+    }
+  }
   let piConverged = false;
   let piIterations = 0;
   if (!V) {
@@ -4729,7 +4826,7 @@ export function solveCraftSspMdp(
       entry.actionId === "bloodvial_reforge";
     const isUnionStep = !isDeterministicAction && hitCapableTargets > 1;
     const stepAction = isSetupStep
-      ? entry.actionId === "fracture_orb"
+      ? entry.actionId === "fracture_orb" || entry.actionId === "fracture"
         ? `${entry.action} (lock 1 of >= 4 non-Desecrated modifiers)`
         : `${entry.action} (pad mod for Crystallisation)`
       : isDeterministicAction
@@ -4832,7 +4929,72 @@ export function solveCraftSspMdp(
   }
 
   const mechanicsUsed = [...mechanicsSet];
+  let fracturingComparison: SspFracturingComparison | undefined;
+  const usedFractureOrb = mechanicsSet.has("fracture_orb") || mechanicsSet.has("fracture");
+  if (
+    !isFracturedStart &&
+    includeFracturingOrb &&
+    !budgetOnly &&
+    maxP + maxS >= 4 &&
+    !input.skipFracturingComparison &&
+    (usedFractureOrb || prices.baseEx >= 50 || optimalEvEx >= prices.fractureOrbEx)
+  ) {
+    let bestFractureState: SspFracturingComparison["bestFractureState"];
+    if (usedFractureOrb) {
+      for (const key of bfsVisited) {
+        const entry = policy[key];
+        if (!entry || (entry.actionId !== "fracture_orb" && entry.actionId !== "fracture")) continue;
+        const keeperCount = popcount(entry.state.hitMask);
+        const nonDesecratedMods = keeperCount + entry.state.junkP + entry.state.junkS - (entry.state.hasDesecrated === 1 ? 1 : 0);
+        if (
+          !bestFractureState ||
+          entry.expectedRemainingEx < bestFractureState.expectedRemainingEx ||
+          (entry.expectedRemainingEx === bestFractureState.expectedRemainingEx && entry.hitProb > bestFractureState.lockProb)
+        ) {
+          bestFractureState = {
+            stateKey: key,
+            nonDesecratedMods,
+            keeperCount,
+            lockProb: Math.round(entry.hitProb * 1_000_000) / 1_000_000,
+            expectedRemainingEx: Math.round(entry.expectedRemainingEx * 10) / 10,
+          };
+        }
+      }
+    }
+
+    const withoutFrac = usedFractureOrb
+      ? solveCraftSspMdp({
+          ...input,
+          includeFracturingOrb: false,
+          skipFracturingComparison: true,
+        })
+      : null;
+    const withEv = Math.round(optimalEvEx * 10) / 10;
+    const withoutEv = withoutFrac ? Math.round(withoutFrac.optimalEvEx * 10) / 10 : withEv;
+    const savingsEx = Math.max(0, Math.round((withoutEv - withEv) * 10) / 10);
+    const recommended = usedFractureOrb && savingsEx > 0.01;
+    const lockPct = bestFractureState ? (bestFractureState.lockProb * 100).toFixed(1) : "25.0";
+    const modCount = bestFractureState?.nonDesecratedMods ?? 4;
+    const fracCost = Math.round(prices.fractureOrbEx * 10) / 10;
+    const summary = recommended
+      ? `Mid-craft Fracturing Orb at ${modCount} non-Desecrated modifiers (${lockPct}% lock chance) cuts EV from ${withoutEv} ex to ${withEv} ex (saves ${savingsEx} ex; ${fracCost} ex per orb).`
+      : `Continuing without Fracturing Orb (${withEv} ex EV) beats Fracturing at ${fracCost} ex per orb.`;
+
+    fracturingComparison = {
+      withFracturingEvEx: withEv,
+      withoutFracturingEvEx: withoutEv,
+      savingsEx,
+      recommended,
+      fractureCostEx: fracCost,
+      ...(bestFractureState ? { bestFractureState } : {}),
+      summary,
+    };
+  }
+
   const provisionalNotes: string[] = [];
+  if (fracturingComparison?.recommended) {
+    provisionalNotes.push(`Mid-craft Fracturing Orb: ${fracturingComparison.summary}`);
+  }
   if (includeForgemarks) {
     provisionalNotes.push(
       `Conquerors 1.0 Varric's Reforging Bench: 1-time Reforge per item using N Forgemarks (N * forgemarkEx for N marked mods; replacement mods become Fractured; Desecrated mods cannot be fractured) optionally combined with 1 suffix-only Bloodvial (minModLevel 65, max 1 per item; draws from exclusive bloodforged suffix pool; provisional uniform estimate (~70 Bloodforged suffixes across 4 Bloodvials; ~15–20 per vial)); market currency prices remain provisional (preserveLockedProb=${preserveLockedProb.toFixed(2)}). ${BLOODFORGED_POOL_NOTE}`,
@@ -4923,6 +5085,7 @@ export function solveCraftSspMdp(
     provisionalNotes,
     ...(prematureLockWarning ? { prematureLockWarning } : {}),
     ...(openingComparison ? { openingComparison } : {}),
+    ...(fracturingComparison ? { fracturingComparison } : {}),
     restartRecovery,
     ...(budgetGuardHit ? { budgetGuardHit: true } : {}),
   };

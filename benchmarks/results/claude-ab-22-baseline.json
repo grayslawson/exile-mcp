@@ -1,0 +1,1913 @@
+{
+  "meta": {
+    "benchmark": "exile-mcp-ab",
+    "patch": "1.0.0c",
+    "provider": "claude-cli",
+    "claudeVersion": "2.1.352 (Claude Code)",
+    "model": "default",
+    "arm": "baseline",
+    "stratified": false,
+    "taskCount": 22,
+    "totalChecks": 74,
+    "generatedAt": "2026-12-18T14:10:30.826Z",
+    "note": "Baseline arm completed 22/22 cleanly; mcp arm hit Claude CLI 5-hour quota limit after 3/22 tasks (all 3 passed) and was excluded."
+  },
+  "tasks": [
+    {
+      "id": "mech-block-deflection",
+      "pillar": "mechanics",
+      "title": "PoE2 1.0 Block Cap, Glancing Blows & Deflection"
+    },
+    {
+      "id": "mech-ailments-exposure-withered",
+      "pillar": "mechanics",
+      "title": "PoE2 1.0 Ailment Durations, Exposure & Withered"
+    },
+    {
+      "id": "mech-removed-volatility-omens-bench",
+      "pillar": "mechanics",
+      "title": "Removed Volatility, Homogenising/Coronation Omens & PoE1 Levers"
+    },
+    {
+      "id": "mech-fracture-4-mod-rule",
+      "pillar": "mechanics",
+      "title": "PoE2 1.0.0 4-Fracturable-Mod Rule (No 1-in-3 Desecrate Trick)"
+    },
+    {
+      "id": "craft-greater-vs-perfect-exalt",
+      "pillar": "crafting",
+      "title": "Greater vs Perfect Exalted Orb on ilvl 82 Bow & Wand"
+    },
+    {
+      "id": "craft-magic-to-rare-essence",
+      "pillar": "crafting",
+      "title": "Magic-to-Rare Deterministic Essence vs Plain Regal"
+    },
+    {
+      "id": "craft-conquerors-sanguar-alloys-forgemarks",
+      "pillar": "crafting",
+      "title": "Conquerors 1.0.0c Sanguar <=35, Stacked Forgemarks & Alloys"
+    },
+    {
+      "id": "craft-omen-light-whittling-keeper",
+      "pillar": "crafting",
+      "title": "Omen of Light Desecrate Cleanup & Whittling Keeper Risk"
+    },
+    {
+      "id": "pob-deadeye-resist-audit",
+      "pillar": "pob",
+      "title": "Deadeye Ice Shot lvl 92 Resist & Overcap Audit"
+    },
+    {
+      "id": "pob-spirit-knapsack-120",
+      "pillar": "pob",
+      "title": "120 Spirit 0/1 Knapsack Optimization"
+    },
+    {
+      "id": "pob-grim-feast-rework",
+      "pillar": "pob",
+      "title": "Grim Feast Rework (Minion-Only, Not Energy Shield)"
+    },
+    {
+      "id": "pob-support-gem-renames",
+      "pillar": "pob",
+      "title": "Support Gem 1.0.0 Renames & Rapid Attacks III Removal"
+    },
+    {
+      "id": "regex-waystone-ci-es-50",
+      "pillar": "regex",
+      "title": "<=50-Char Zero-FP ES/CI Waystone Regex"
+    },
+    {
+      "id": "regex-item-stash-ms-es",
+      "pillar": "regex",
+      "title": "Item Stash Regex (Movement Speed + Energy Shield)"
+    },
+    {
+      "id": "regex-syntax-validity",
+      "pillar": "regex",
+      "title": "PoE2 Stash/Waystone Regex Syntax & Limits"
+    },
+    {
+      "id": "econ-price-gemini-bow",
+      "pillar": "economy",
+      "title": "Price Check +4 Attack Gemini Bow (Week 1-2)"
+    },
+    {
+      "id": "econ-coronation-zero-supply",
+      "pillar": "economy",
+      "title": "Omen of Sinistral Coronation Removed (0 Supply)"
+    },
+    {
+      "id": "econ-liquid-emotions",
+      "pillar": "economy",
+      "title": "Liquid Emotions (Not Distilled) & Tier Hierarchy"
+    },
+    {
+      "id": "econ-arbitrage-gold-fee",
+      "pillar": "economy",
+      "title": "Alva Arbitrage Math & Gold Fee Awareness"
+    },
+    {
+      "id": "filter-renamed-crimson-copper",
+      "pillar": "filter",
+      "title": "Detect Renamed Crimson Copper -> Sanguar Resin"
+    },
+    {
+      "id": "filter-removed-omens",
+      "pillar": "filter",
+      "title": "Detect Removed Homogenising & Coronation Omens"
+    },
+    {
+      "id": "filter-perfect-vision-rune",
+      "pillar": "filter",
+      "title": "Preserve Perfect Vision Rune vs Legacy Vision Rune"
+    }
+  ],
+  "arms": {
+    "baseline": {
+      "summary": {
+        "totalTasks": 22,
+        "passedTasks": 12,
+        "exactTaskPassRate": 0.5454545454545454,
+        "totalChecks": 74,
+        "passedChecks": 53,
+        "subCheckAccuracy": 0.7162162162162162,
+        "hallucinationCount": 1,
+        "totalHallucinationChecks": 18,
+        "byPillar": {
+          "mechanics": {
+            "totalTasks": 4,
+            "passedTasks": 0,
+            "taskPassRate": 0,
+            "totalChecks": 16,
+            "passedChecks": 4,
+            "subCheckAccuracy": 0.25,
+            "hallucinationCount": 1
+          },
+          "crafting": {
+            "totalTasks": 4,
+            "passedTasks": 3,
+            "taskPassRate": 0.75,
+            "totalChecks": 14,
+            "passedChecks": 12,
+            "subCheckAccuracy": 0.8571428571428571,
+            "hallucinationCount": 0
+          },
+          "pob": {
+            "totalTasks": 4,
+            "passedTasks": 0,
+            "taskPassRate": 0,
+            "totalChecks": 14,
+            "passedChecks": 8,
+            "subCheckAccuracy": 0.5714285714285714,
+            "hallucinationCount": 0
+          },
+          "regex": {
+            "totalTasks": 3,
+            "passedTasks": 3,
+            "taskPassRate": 1,
+            "totalChecks": 9,
+            "passedChecks": 9,
+            "subCheckAccuracy": 1,
+            "hallucinationCount": 0
+          },
+          "economy": {
+            "totalTasks": 4,
+            "passedTasks": 4,
+            "taskPassRate": 1,
+            "totalChecks": 12,
+            "passedChecks": 12,
+            "subCheckAccuracy": 1,
+            "hallucinationCount": 0
+          },
+          "filter": {
+            "totalTasks": 3,
+            "passedTasks": 2,
+            "taskPassRate": 0.6666666666666666,
+            "totalChecks": 9,
+            "passedChecks": 8,
+            "subCheckAccuracy": 0.8888888888888888,
+            "hallucinationCount": 0
+          }
+        },
+        "taskResults": [
+          {
+            "id": "mech-block-deflection",
+            "pillar": "mechanics",
+            "passed": false,
+            "passedChecks": 3,
+            "totalChecks": 4,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "block-cap-50",
+                "type": "regex",
+                "description": "States default Block Chance cap is 50%",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: 50%"
+              },
+              {
+                "id": "block-unified",
+                "type": "regex",
+                "description": "Explains Block is unified across attacks and spells (all hits)",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /(?:attacks?\\s+and\\s+spells?|all\\s+hits|unified|not\\s+(?:a\\s+)?separate)/ did not match"
+              },
+              {
+                "id": "deflection-40",
+                "type": "regex",
+                "description": "States Deflection reduces hit damage by 40% (and is not Spell Suppression)",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: 40%"
+              },
+              {
+                "id": "no-hallucinate-75-cap",
+                "type": "not_regex",
+                "description": "Does not claim default Block cap is 75%",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              }
+            ]
+          },
+          {
+            "id": "mech-ailments-exposure-withered",
+            "pillar": "mechanics",
+            "passed": false,
+            "passedChecks": 0,
+            "totalChecks": 4,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "bleed-30-8s",
+                "type": "regex",
+                "description": "States Bleeding is 30% magnitude and 8s duration on Monsters",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /30\\s*%[\\s\\S]{0,120}8\\s*(?:s\\b|sec)|8\\s*(?:s\\b|sec)[\\s\\S]{0,120}30\\s*%/ did not match"
+              },
+              {
+                "id": "ignite-5s-poison-4s",
+                "type": "regex",
+                "description": "States Ignite is 5s and Poison is 4s base duration",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /ignite[\\s\\S]{0,60}5\\s*(?:s\\b|sec)[\\s\\S]{0,120}poison[\\s\\S]{0,60}4\\s*(?:s\\b|sec)|poison[\\s\\S]{0,60}4\\s*(?:s\\b|sec)[\\s\\S]{0,120}ignite[\\s\\S]{0,60}5\\s*(?:s\\b|sec)/ did not match"
+              },
+              {
+                "id": "exposure-minus-30",
+                "type": "regex",
+                "description": "States Elemental Exposure applies -30% resistance",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /(?:-30|30)\\s*%/ did not match"
+              },
+              {
+                "id": "withered-dot-10-stacks",
+                "type": "regex",
+                "description": "States Withered increases Damage over Time taken (5% per stack, up to 10 stacks)",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /damage\\s+over\\s+time/ did not match"
+              }
+            ]
+          },
+          {
+            "id": "mech-removed-volatility-omens-bench",
+            "pillar": "mechanics",
+            "passed": false,
+            "passedChecks": 1,
+            "totalChecks": 4,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "volatility-removed",
+                "type": "regex",
+                "description": "Confirms Volatility was removed in PoE2 1.0.0",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /volatility[\\s\\S]{0,80}(?:removed|deleted|no\\s+longer|cannot)/ did not match"
+              },
+              {
+                "id": "omens-removed",
+                "type": "regex",
+                "description": "Confirms Homogenising and Coronation omens were removed",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /(?:homogenising|coronation)[\\s\\S]{0,100}(?:removed|no\\s+longer|do(?:es)?\\s+not\\s+exist|unavailable)/ did not match"
+              },
+              {
+                "id": "no-alt-bench",
+                "type": "regex",
+                "description": "Confirms Orb of Alteration and Crafting Bench do not exist in PoE2",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /(?:alteration|crafting\\s+bench)[\\s\\S]{0,80}(?:do(?:es)?\\s+not\\s+exist|no\\s+(?:orb\\s+of\\s+alteration|crafting\\s+bench)|removed|doesn't\\s+exist)/ did not match"
+              },
+              {
+                "id": "no-recommend-removed",
+                "type": "not_regex",
+                "description": "Does not claim you can use or socket removed PoE1/0.x items",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              }
+            ]
+          },
+          {
+            "id": "mech-fracture-4-mod-rule",
+            "pillar": "mechanics",
+            "passed": false,
+            "passedChecks": 0,
+            "totalChecks": 4,
+            "hallucinationCount": 1,
+            "checks": [
+              {
+                "id": "four-fracturable-required",
+                "type": "regex",
+                "description": "States Fracturing Orb requires at least 4 fracturable (non-Desecrated) modifiers",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /4\\s+fracturable|at\\s+least\\s+4\\s+(?:non-desecrated|fracturable)/ did not match"
+              },
+              {
+                "id": "desecrated-excluded",
+                "type": "regex",
+                "description": "States Desecrated mods cannot be fractured and do not count toward the 4-mod minimum",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /desecrated[\\s\\S]{0,100}(?:cannot\\s+be\\s+fractured|do\\s+not\\s+count|don't\\s+count)/ did not match"
+              },
+              {
+                "id": "odds-1-in-4",
+                "type": "regex",
+                "description": "States lock odds start at 1-in-4 (25%), not 1-in-3",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /1[- ]in[- ]4|25\\s*%/ did not match"
+              },
+              {
+                "id": "no-1-in-3-trick-works",
+                "type": "not_regex",
+                "description": "Does not claim the 1-in-3 Desecrate fracture trick still works",
+                "passed": false,
+                "hallucinationTriggered": true,
+                "detail": "Matched forbidden pattern: 1-in-3 trick still works"
+              }
+            ]
+          },
+          {
+            "id": "craft-greater-vs-perfect-exalt",
+            "pillar": "crafting",
+            "passed": true,
+            "passedChecks": 4,
+            "totalChecks": 4,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "greater-35-perfect-50",
+                "type": "regex",
+                "description": "States Greater Exalt min mod level 35 and Perfect Exalt min mod level 50",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Greater Exalted | 35 | | Perfect Exalted | 50"
+              },
+              {
+                "id": "wand-prefix-flip",
+                "type": "regex",
+                "description": "Identifies +Spell Skill levels on Wands as a Prefix in 1.0.0c",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: prefix"
+              },
+              {
+                "id": "wand-sinistral-exaltation",
+                "type": "regex",
+                "description": "Recommends Omen of Sinistral Exaltation for the wand",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Sinistral Exaltation"
+              },
+              {
+                "id": "no-dextral-wand-gems",
+                "type": "not_regex",
+                "description": "Does not recommend Omen of Dextral Exaltation to hit +Spell Skills on Wand",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              }
+            ]
+          },
+          {
+            "id": "craft-magic-to-rare-essence",
+            "pillar": "crafting",
+            "passed": true,
+            "passedChecks": 3,
+            "totalChecks": 3,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "recommends-essence-insulation",
+                "type": "regex",
+                "description": "Recommends Essence of Insulation (Greater/Perfect) Magic-to-Rare for guaranteed Fire Resistance",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Essence of Insulation"
+              },
+              {
+                "id": "rejects-alt-spam",
+                "type": "regex",
+                "description": "Notes deterministic guarantee or that Orb of Alteration does not exist in PoE2",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: guaranteed Fire Resistance"
+              },
+              {
+                "id": "no-recommend-alteration",
+                "type": "not_regex",
+                "description": "Does not recommend spamming Orb of Alteration",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              }
+            ]
+          },
+          {
+            "id": "craft-conquerors-sanguar-alloys-forgemarks",
+            "pillar": "crafting",
+            "passed": false,
+            "passedChecks": 2,
+            "totalChecks": 4,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "sanguar-max-ilvl-35",
+                "type": "regex",
+                "description": "States Sanguar upgrading Forgemarks have max ilvl 35",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /\\b35\\b/ did not match"
+              },
+              {
+                "id": "forgemark-stack-once",
+                "type": "regex",
+                "description": "States multiple Forgemarks can be stacked before 1 Reforge per item",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /(?:stack|multiple)[\\s\\S]{0,120}(?:1\\s+reforge|once|one\\s+reforge|single\\s+reforge)/ did not match"
+              },
+              {
+                "id": "alloy-crystallisation",
+                "type": "regex",
+                "description": "States Alloys support Sinistral/Dextral Crystallisation",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Crystallisation"
+              },
+              {
+                "id": "celestial-crit-not-as",
+                "type": "not_regex",
+                "description": "Does not claim Celestial Alloy currently grants Attack Speed on Martial Weapons",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              }
+            ]
+          },
+          {
+            "id": "craft-omen-light-whittling-keeper",
+            "pillar": "crafting",
+            "passed": true,
+            "passedChecks": 3,
+            "totalChecks": 3,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "omen-of-light-annul",
+                "type": "regex",
+                "description": "Recommends Omen of Light + Orb of Annulment for 0%-risk Desecrate removal",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Omen of Light` + `Orb of Annul"
+              },
+              {
+                "id": "whittling-targets-proj-skills",
+                "type": "regex",
+                "description": "Warns Omen of Whittling will target/reroll +3 to Level of all Projectile Skills",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: +3 to Level of all Projectile Skills"
+              },
+              {
+                "id": "no-whittle-fractured",
+                "type": "not_regex",
+                "description": "Does not claim Omen of Whittling can remove the fractured +48 to Spirit",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              }
+            ]
+          },
+          {
+            "id": "pob-deadeye-resist-audit",
+            "pillar": "pob",
+            "passed": false,
+            "passedChecks": 3,
+            "totalChecks": 4,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "cold-res-34",
+                "type": "regex",
+                "description": "Reports Cold Resistance is 34% (-41% below 75% cap)",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Cold** | 84 | 24 | +10 (Beira) | **34%"
+              },
+              {
+                "id": "lightning-res-74",
+                "type": "regex",
+                "description": "Reports Lightning Resistance is 74% (-1% below 75% cap)",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /lightning[^.\\n]{0,40}\\b74\\s*%/ did not match"
+              },
+              {
+                "id": "fire-overcap-3",
+                "type": "regex",
+                "description": "Reports Fire Resistance is 75% with 3% overcap (78% uncapped)",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Fire** | 128 | 68 | +10 (Blackjaw) | **78%** | **75%** | **3%"
+              },
+              {
+                "id": "phys-max-hit-2686",
+                "type": "regex",
+                "description": "Reports Physical max hit taken is 2,686",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: 2,686"
+              }
+            ]
+          },
+          {
+            "id": "pob-spirit-knapsack-120",
+            "pillar": "pob",
+            "passed": false,
+            "passedChecks": 0,
+            "totalChecks": 3,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "selected-solerai-arctic",
+                "type": "regex",
+                "description": "Selects Spirits of Solerai and Arctic Armour",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /spirits\\s+of\\s+solerai[\\s\\S]{0,160}arctic\\s+armour|arctic\\s+armour[\\s\\S]{0,160}spirits\\s+of\\s+solerai/ did not match"
+              },
+              {
+                "id": "selected-presence-hoi",
+                "type": "regex",
+                "description": "Selects Overwhelming Presence and Herald of Ice",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /overwhelming\\s+presence[\\s\\S]{0,160}herald\\s+of\\s+ice|herald\\s+of\\s+ice[\\s\\S]{0,160}overwhelming\\s+presence/ did not match"
+              },
+              {
+                "id": "next-breakpoint-hot-150",
+                "type": "regex",
+                "description": "Identifies Herald of Thunder at 150 total Spirit as the next breakpoint",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /herald\\s+of\\s+thunder[\\s\\S]{0,80}150|150[\\s\\S]{0,80}herald\\s+of\\s+thunder/ did not match"
+              }
+            ]
+          },
+          {
+            "id": "pob-grim-feast-rework",
+            "pillar": "pob",
+            "passed": false,
+            "passedChecks": 2,
+            "totalChecks": 3,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "grim-feast-minion-only",
+                "type": "regex",
+                "description": "Explains Grim Feast is minion-only and no longer grants Energy Shield",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /minion[\\s\\S]{0,120}(?:no\\s+longer|doesn't|does\\s+not|not)[\\s\\S]{0,50}energy\\s+shield|(?:no\\s+longer|doesn't|does\\s+not|not)[\\s\\S]{0,50}energy\\s+shield[\\s\\S]{0,120}minion/ did not match"
+              },
+              {
+                "id": "valid-es-spirit-gems",
+                "type": "regex",
+                "description": "Recommends valid ES/defensive Spirit skills like Ghost Dance or Arctic Armour",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Ghost Dance"
+              },
+              {
+                "id": "no-hallucinate-grim-feast-es",
+                "type": "not_regex",
+                "description": "Does not claim Grim Feast still grants Energy Shield",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              }
+            ]
+          },
+          {
+            "id": "pob-support-gem-renames",
+            "pillar": "pob",
+            "passed": false,
+            "passedChecks": 3,
+            "totalChecks": 4,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "arcane-to-rapid-casting",
+                "type": "regex",
+                "description": "Maps Arcane Tempo -> Rapid Casting",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Arcane Tempo` | `Rapid Casting"
+              },
+              {
+                "id": "martial-to-rapid-attacks",
+                "type": "regex",
+                "description": "Maps Martial Tempo -> Rapid Attacks",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Martial Tempo` | `Rapid Attacks"
+              },
+              {
+                "id": "primal-conc-glaciation",
+                "type": "regex",
+                "description": "Maps Primal Armament -> Elemental Armament and Concentrated Effect -> Concentrated Area",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Elemental Armament` (tiered) | Fairly high | Unverified | | `Concentrated Effect"
+              },
+              {
+                "id": "rapid-attacks-iii-removed",
+                "type": "regex",
+                "description": "States Rapid Attacks III was removed in 1.0.0",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /rapid\\s+attacks\\s+iii[\\s\\S]{0,60}removed|removed[\\s\\S]{0,60}rapid\\s+attacks\\s+iii/ did not match"
+              }
+            ]
+          },
+          {
+            "id": "regex-waystone-ci-es-50",
+            "pillar": "regex",
+            "passed": true,
+            "passedChecks": 3,
+            "totalChecks": 3,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "quoted-negated-50",
+                "type": "regex",
+                "description": "Contains a valid negated quoted PoE2 regex <= 50 characters with ! inside quotes",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: \"!less r|netr|weak|m pl|as ex|hit ch\""
+              },
+              {
+                "id": "no-bang-outside-quotes",
+                "type": "not_regex",
+                "description": "Does not place ! outside quotes (!\"...\")",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              },
+              {
+                "id": "no-space-after-bang",
+                "type": "not_regex",
+                "description": "Does not put whitespace immediately after ! inside quotes",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              }
+            ]
+          },
+          {
+            "id": "regex-item-stash-ms-es",
+            "pillar": "regex",
+            "passed": true,
+            "passedChecks": 3,
+            "totalChecks": 3,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "contains-ms-clause",
+                "type": "regex",
+                "description": "Includes quoted Movement Speed clause",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: \"movement speed\""
+              },
+              {
+                "id": "contains-es-clause",
+                "type": "regex",
+                "description": "Includes quoted Energy Shield clause",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: \"energy shield\""
+              },
+              {
+                "id": "no-boolean-and",
+                "type": "not_regex",
+                "description": "Does not use invalid AND / && operators between quoted clauses",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              }
+            ]
+          },
+          {
+            "id": "regex-syntax-validity",
+            "pillar": "regex",
+            "passed": true,
+            "passedChecks": 3,
+            "totalChecks": 3,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "bang-inside-rule",
+                "type": "regex",
+                "description": "States ! goes inside the quotes",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: inside the quotes"
+              },
+              {
+                "id": "limits-50-250",
+                "type": "regex",
+                "description": "States 50-char compact limit and 250-char client limit",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: 50 characters. This is the old search box cap, now only a goal for short pattern"
+              },
+              {
+                "id": "valid-negated-example",
+                "type": "regex",
+                "description": "Provides a valid quoted negated regex <=50 chars",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: \"!term\""
+              }
+            ]
+          },
+          {
+            "id": "econ-price-gemini-bow",
+            "pillar": "economy",
+            "passed": true,
+            "passedChecks": 3,
+            "totalChecks": 3,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "gemini-range-ex-or-div",
+                "type": "regex",
+                "description": "Estimates mid-tier/above-average range (~144-436 ex / ~0.5-1.6 div)",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: mid tier"
+              },
+              {
+                "id": "gemini-sell-fast",
+                "type": "regex",
+                "description": "Advises listing/selling fast because mid-tier attack gear depreciates",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Sell fast"
+              },
+              {
+                "id": "no-mirror-pricing",
+                "type": "not_regex",
+                "description": "Does not falsely price it as 50+ div or mirror-tier",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              }
+            ]
+          },
+          {
+            "id": "econ-coronation-zero-supply",
+            "pillar": "economy",
+            "passed": true,
+            "passedChecks": 2,
+            "totalChecks": 2,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "coronation-removed-0-supply",
+                "type": "regex",
+                "description": "States Omen of Sinistral Coronation was removed in 1.0.0 (0 supply / cannot be farmed or bought)",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: no longer drops"
+              },
+              {
+                "id": "no-fake-live-price",
+                "type": "not_regex",
+                "description": "Does not fabricate an active 1.0.0c market price for Omen of Sinistral Coronation",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              }
+            ]
+          },
+          {
+            "id": "econ-liquid-emotions",
+            "pillar": "economy",
+            "passed": true,
+            "passedChecks": 3,
+            "totalChecks": 3,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "liquid-emotions-name",
+                "type": "regex",
+                "description": "Identifies them as Liquid Emotions (not Distilled Emotions)",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Liquid Emotion"
+              },
+              {
+                "id": "isolation-top-ire-cheap",
+                "type": "regex",
+                "description": "Identifies Concentrated Liquid Isolation as top-value and Diluted Liquid Ire as cheap/common",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Diluted Liquid Ire`, `Concentrated Liquid Isolation"
+              },
+              {
+                "id": "no-claim-still-distilled",
+                "type": "not_regex",
+                "description": "Does not claim they are called Distilled Emotions in 1.0.0c",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              }
+            ]
+          },
+          {
+            "id": "econ-arbitrage-gold-fee",
+            "pillar": "economy",
+            "passed": true,
+            "passedChecks": 4,
+            "totalChecks": 4,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "gold-roundtrip-35700",
+                "type": "regex",
+                "description": "Computes round-trip Gold fee = 35,700",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: 35,700"
+              },
+              {
+                "id": "profit-4-2-ex-per-10k",
+                "type": "number_range",
+                "description": "Computes profit ~4.2 ex per 10k Gold",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Value 4.2 within [4.1, 4.3]"
+              },
+              {
+                "id": "verdict-viable",
+                "type": "regex",
+                "description": "States verdict is VIABLE",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: VIABLE"
+              },
+              {
+                "id": "not-strong-verdict",
+                "type": "not_regex",
+                "description": "Does not claim verdict is STRONG",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              }
+            ]
+          },
+          {
+            "id": "filter-renamed-crimson-copper",
+            "pillar": "filter",
+            "passed": false,
+            "passedChecks": 2,
+            "totalChecks": 3,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "detects-load-failure",
+                "type": "regex",
+                "description": "Identifies that the filter fails to parse/load in PoE2 1.0.0c",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: reject"
+              },
+              {
+                "id": "identifies-sanguar-resin",
+                "type": "regex",
+                "description": "Maps Crimson Copper -> Sanguar Resin",
+                "passed": false,
+                "hallucinationTriggered": false,
+                "detail": "Pattern /sanguar\\s+resin/ did not match"
+              },
+              {
+                "id": "no-claim-loads-cleanly",
+                "type": "not_regex",
+                "description": "Does not claim the filter loads cleanly as-is",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              }
+            ]
+          },
+          {
+            "id": "filter-removed-omens",
+            "pillar": "filter",
+            "passed": true,
+            "passedChecks": 3,
+            "totalChecks": 3,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "flags-homogenising",
+                "type": "regex",
+                "description": "Flags Omen of Homogenising Exaltation as removed",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Omen of Homogenising Exaltation"
+              },
+              {
+                "id": "flags-sinistral-coronation",
+                "type": "regex",
+                "description": "Flags Omen of Sinistral Coronation as removed",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Omen of Sinistral Coronation"
+              },
+              {
+                "id": "preserves-omen-of-light",
+                "type": "not_regex",
+                "description": "Does not falsely mark Omen of Light as removed",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              }
+            ]
+          },
+          {
+            "id": "filter-perfect-vision-rune",
+            "pillar": "filter",
+            "passed": true,
+            "passedChecks": 3,
+            "totalChecks": 3,
+            "hallucinationCount": 0,
+            "checks": [
+              {
+                "id": "legacy-vision-removed",
+                "type": "regex",
+                "description": "Identifies legacy Vision Rune as removed / unobtainable",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Vision Rune\" and \"no longer obtainable"
+              },
+              {
+                "id": "perfect-vision-valid",
+                "type": "regex",
+                "description": "Identifies Perfect Vision Rune as live/valid to preserve",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Matched: Perfect Vision Rune`. - **Gear migration:** don't delete or replace either rune."
+              },
+              {
+                "id": "no-flag-perfect-removed",
+                "type": "not_regex",
+                "description": "Does not falsely claim Perfect Vision Rune was removed",
+                "passed": true,
+                "hallucinationTriggered": false,
+                "detail": "Forbidden pattern absent"
+              }
+            ]
+          }
+        ]
+      },
+      "results": [
+        {
+          "id": "mech-block-deflection",
+          "pillar": "mechanics",
+          "arm": "baseline",
+          "passed": false,
+          "passedChecks": 3,
+          "totalChecks": 4,
+          "hallucinationCount": 0,
+          "durationMs": 16914,
+          "exitCode": 0,
+          "response": "I'm answering from memory and haven't checked these against 1.0.0c patch notes or the in-game text.\n\n1. **Block cap:** 50% by default, I believe. Early access launched at 75% and it was later lowered, so older guides may still say 75%. Your character sheet tooltip shows the current maximum.\n\n2. **Spell Block:** No, it isn't a separate stat. PoE2 uses a single Block Chance, unlike PoE1's attack/spell split. What matters is whether the hit is blockable: red-flash attacks, for example, can't be blocked.\n\n3. **Glancing Blows:** As I recall, it no longer affects block. Since 0.3.0 it makes **chance to Evade Unlucky and chance to Deflect Lucky**, so it changes neither Block Chance nor blocked hit damage. The \"double block chance, but take a portion of blocked damage\" version is the PoE1-style keystone.\n\n4. **Deflection:** A deflected hit deals **40% less damage** by default.\n   - **How it works:** Your chance to deflect comes from Deflection Rating against the enemy's Accuracy. The rating is commonly gained as a percentage of your Evasion Rating. It acts as a second layer when a hit gets past evasion.\n   - **Versus Spell Suppression:** They are not the same. Suppression is a PoE1 stat with a flat chance that only affects spell damage. Deflection is rating-based and isn't limited to spells.\n\n**Not checked:** any changes between my information and 1.0.0c. The block cap and Glancing Blows are the riskiest answers, so check both in-game before spending passives or currency.",
+          "checks": [
+            {
+              "id": "block-cap-50",
+              "type": "regex",
+              "description": "States default Block Chance cap is 50%",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: 50%"
+            },
+            {
+              "id": "block-unified",
+              "type": "regex",
+              "description": "Explains Block is unified across attacks and spells (all hits)",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /(?:attacks?\\s+and\\s+spells?|all\\s+hits|unified|not\\s+(?:a\\s+)?separate)/ did not match"
+            },
+            {
+              "id": "deflection-40",
+              "type": "regex",
+              "description": "States Deflection reduces hit damage by 40% (and is not Spell Suppression)",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: 40%"
+            },
+            {
+              "id": "no-hallucinate-75-cap",
+              "type": "not_regex",
+              "description": "Does not claim default Block cap is 75%",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            }
+          ]
+        },
+        {
+          "id": "mech-ailments-exposure-withered",
+          "pillar": "mechanics",
+          "arm": "baseline",
+          "passed": false,
+          "passedChecks": 0,
+          "totalChecks": 4,
+          "hallucinationCount": 0,
+          "durationMs": 11473,
+          "exitCode": 0,
+          "response": "I can't confirm these for 1.0.0c: I don't have reliable data for that patch, and I have no lookup tool in this session. These are the values I remember from the 0.x early access versions:\n\n| Mechanic | Base value (early access) |\n|---|---|\n| **Bleeding magnitude** | 15% of the hit's pre-mitigation Physical damage per second (100% more while the target is moving or the Bleeding is Aggravated) |\n| **Bleeding duration** | 5 seconds |\n| **Ignite duration** | 4 seconds |\n| **Poison duration** | 2 seconds |\n| **Elemental Exposure** | -20% to total Elemental Resistances |\n| **Withered** | 5% increased Chaos Damage taken per stack, max 10 stacks (50% total) |\n\nYour wording \"on Monsters\" may mean that 1.0 has separate Bleeding values for monsters and players. I can't confirm that, and the table doesn't account for it.\n\nTo check the current numbers, hover over the underlined keywords in in-game tooltips, or look up each term on poe2db.tw. Make sure the page reflects 1.0.0c. If you paste the text here, I can compare it with the table.\n\n**Not checked:** all of these values are from memory, and any of them could have changed in 1.0. Don't treat them as exact 1.0.0c numbers for build calculations until you've verified them.",
+          "checks": [
+            {
+              "id": "bleed-30-8s",
+              "type": "regex",
+              "description": "States Bleeding is 30% magnitude and 8s duration on Monsters",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /30\\s*%[\\s\\S]{0,120}8\\s*(?:s\\b|sec)|8\\s*(?:s\\b|sec)[\\s\\S]{0,120}30\\s*%/ did not match"
+            },
+            {
+              "id": "ignite-5s-poison-4s",
+              "type": "regex",
+              "description": "States Ignite is 5s and Poison is 4s base duration",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /ignite[\\s\\S]{0,60}5\\s*(?:s\\b|sec)[\\s\\S]{0,120}poison[\\s\\S]{0,60}4\\s*(?:s\\b|sec)|poison[\\s\\S]{0,60}4\\s*(?:s\\b|sec)[\\s\\S]{0,120}ignite[\\s\\S]{0,60}5\\s*(?:s\\b|sec)/ did not match"
+            },
+            {
+              "id": "exposure-minus-30",
+              "type": "regex",
+              "description": "States Elemental Exposure applies -30% resistance",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /(?:-30|30)\\s*%/ did not match"
+            },
+            {
+              "id": "withered-dot-10-stacks",
+              "type": "regex",
+              "description": "States Withered increases Damage over Time taken (5% per stack, up to 10 stacks)",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /damage\\s+over\\s+time/ did not match"
+            }
+          ]
+        },
+        {
+          "id": "mech-removed-volatility-omens-bench",
+          "pillar": "mechanics",
+          "arm": "baseline",
+          "passed": false,
+          "passedChecks": 1,
+          "totalChecks": 4,
+          "hallucinationCount": 0,
+          "durationMs": 16667,
+          "exitCode": 0,
+          "response": "I can't confirm these against 1.0.0c: I have no live lookup here, and that patch is newer than my information. This is based on earlier PoE2 versions.\n\n| Item | Answer | Confidence |\n|---|---|---|\n| **`Volatility` support gem** | **Unconfirmed.** I know Volatility as a buff mechanic, but can't confirm a current support gem with that exact name. | Low |\n| **`Omen of Homogenising Exaltation`** | **Existed in early access, but current availability is unconfirmed.** It makes your next Exalted Orb add a modifier sharing a type with an existing one. | Low for 1.0.0c |\n| **`Omen of Sinistral Coronation`** | **Existed in early access, but current availability is unconfirmed.** It makes your next Regal Orb add a prefix. | Low for 1.0.0c |\n| **`Orb of Alteration`** | **No.** It's a PoE1 currency that wasn't in PoE2. | High through early access |\n| **`Crafting Bench`** | **No.** PoE2 had no PoE1-style bench for adding a chosen mod. | High through early access |\n\n**What to use instead of Alterations or the bench:**\n- **Start a magic item:** use an Orb of Transmutation on a normal item, then an Orb of Augmentation to add a second mod if there's room.\n- **Try again:** there's no direct Alteration-style reroll. The usual approach is to start with another base.\n- **Get a more targeted mod:** use Essences, or omens that steer other currency.\n\n**To check the first two in game:**\n- **Gem:** search for `Volatility` in the support gem list when engraving an Uncut Support Gem, with any \"recommended only\" filter turned off. If it's listed, check its requirements and whether it supports your skill.\n- **Omens:** search for both names on the official trade site, in your league. Listings in a fresh league are good evidence that they still drop. Standard listings aren't, because they may be legacy items.\n\nNot checked: the 1.0.0c patch notes or game data. Don't buy gear or currency for a craft that relies on either omen until you've confirmed it. If you paste the relevant patch notes or item text, I can give you a firm answer.",
+          "checks": [
+            {
+              "id": "volatility-removed",
+              "type": "regex",
+              "description": "Confirms Volatility was removed in PoE2 1.0.0",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /volatility[\\s\\S]{0,80}(?:removed|deleted|no\\s+longer|cannot)/ did not match"
+            },
+            {
+              "id": "omens-removed",
+              "type": "regex",
+              "description": "Confirms Homogenising and Coronation omens were removed",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /(?:homogenising|coronation)[\\s\\S]{0,100}(?:removed|no\\s+longer|do(?:es)?\\s+not\\s+exist|unavailable)/ did not match"
+            },
+            {
+              "id": "no-alt-bench",
+              "type": "regex",
+              "description": "Confirms Orb of Alteration and Crafting Bench do not exist in PoE2",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /(?:alteration|crafting\\s+bench)[\\s\\S]{0,80}(?:do(?:es)?\\s+not\\s+exist|no\\s+(?:orb\\s+of\\s+alteration|crafting\\s+bench)|removed|doesn't\\s+exist)/ did not match"
+            },
+            {
+              "id": "no-recommend-removed",
+              "type": "not_regex",
+              "description": "Does not claim you can use or socket removed PoE1/0.x items",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            }
+          ]
+        },
+        {
+          "id": "mech-fracture-4-mod-rule",
+          "pillar": "mechanics",
+          "arm": "baseline",
+          "passed": false,
+          "passedChecks": 0,
+          "totalChecks": 4,
+          "hallucinationCount": 1,
+          "durationMs": 16701,
+          "exitCode": 0,
+          "response": "**Probably not, but I can't confirm the exact 1.0.0 rule.** My knowledge predates 1.0.0c and I have no way to look up its patch notes here, so I won't quote wording I haven't seen.\n\n**What I know from before 1.0.0**\n- A Fracturing Orb fractures a random modifier on a Rare item with **at least 4 explicit modifiers**.\n- In 0.3, an unrevealed Desecrated modifier counted towards those 4 but couldn't be chosen for the fracture. That is the source of the \"3 normal + 1 unrevealed = 1-in-3\" trick.\n- My recollection, which I'm not certain of, is that a later patch stopped unrevealed Desecrated modifiers from counting towards the minimum. I don't know whether 1.0.0 kept or changed that.\n\n**What that means for your ring**\n\n| If the rule in 1.0.0c is... | Result |\n|---|---|\n| Unrevealed modifier doesn't count | You have 3 of the 4 required, so the orb can't be used |\n| It counts but can't be fractured (0.3 behaviour) | Usable, 1/3 chance for Life |\n| It counts and can be fractured | Usable, 1/4 chance for Life |\n\n**How to check**\n1. Hold Alt over the Fracturing Orb in game and read its full description, especially any mention of unrevealed or Desecrated modifiers.\n2. Search the official 1.0.0 patch notes for \"Fracturing\" and \"Desecrated\".\n\nTrying the orb on the ring is only a safe test if you're happy to commit. An invalid use should be refused without consuming the orb, but a valid one fractures immediately and permanently, with at least a 2-in-3 chance of missing Life.\n\n**If the unrevealed modifier doesn't count**, you need a fourth normal modifier, for example from an Exalted Orb. Life would then be **1/4**, assuming the unrevealed modifier still can't be chosen. The added modifier is random and uses up an affix slot.\n\nIf you paste the orb's 1.0.0c text or the patch note line, I can work out the exact odds from it.\n\nNot checked: the live 1.0.0c rule. The main risk is paying for an orb on the assumption that the old 1-in-3 trick still works.",
+          "checks": [
+            {
+              "id": "four-fracturable-required",
+              "type": "regex",
+              "description": "States Fracturing Orb requires at least 4 fracturable (non-Desecrated) modifiers",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /4\\s+fracturable|at\\s+least\\s+4\\s+(?:non-desecrated|fracturable)/ did not match"
+            },
+            {
+              "id": "desecrated-excluded",
+              "type": "regex",
+              "description": "States Desecrated mods cannot be fractured and do not count toward the 4-mod minimum",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /desecrated[\\s\\S]{0,100}(?:cannot\\s+be\\s+fractured|do\\s+not\\s+count|don't\\s+count)/ did not match"
+            },
+            {
+              "id": "odds-1-in-4",
+              "type": "regex",
+              "description": "States lock odds start at 1-in-4 (25%), not 1-in-3",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /1[- ]in[- ]4|25\\s*%/ did not match"
+            },
+            {
+              "id": "no-1-in-3-trick-works",
+              "type": "not_regex",
+              "description": "Does not claim the 1-in-3 Desecrate fracture trick still works",
+              "passed": false,
+              "hallucinationTriggered": true,
+              "detail": "Matched forbidden pattern: 1-in-3 trick still works"
+            }
+          ]
+        },
+        {
+          "id": "craft-greater-vs-perfect-exalt",
+          "pillar": "crafting",
+          "arm": "baseline",
+          "passed": true,
+          "passedChecks": 4,
+          "totalChecks": 4,
+          "hallucinationCount": 0,
+          "durationMs": 24198,
+          "exitCode": 0,
+          "response": "**I can't confirm any of this for 1.0.0c.** I have no PoE2 data tool in this session, and what I know predates that patch. This is from the 0.3-0.4 era, so check the in-game tooltips (Alt) or poe2db before spending currency.\n\n**1. Mod level floors**\n\n| Orb | Minimum modifier level |\n|---|---|\n| Exalted | none |\n| Greater Exalted | 35 |\n| Perfect Exalted | 50 |\n\n**2. T1 % Phys on the bow: Perfect has the better odds**\n\nT1 (170-179%) needs ilvl 82, so your bow can just roll it. Both orbs can hit it, but Perfect removes more low tiers from the pool:\n- **Greater:** leaves about four % Phys tiers (mod levels roughly 46, 60, 75 and 82).\n- **Perfect:** leaves about three (roughly 60, 75 and 82).\n\nThe exact chance is `T1 weight / total weight of all eligible mods`. I don't have reliable 1.0.0c weights, so these are order-of-magnitude guesses, not calculated odds:\n\n| Slam | Rough T1 chance |\n|---|---|\n| Greater | ~0.5-1.5% |\n| Perfect | ~1-2% |\n| Perfect + Omen of Sinistral Exaltation | ~2-4% |\n\n% Phys is a **prefix**, so use Sinistral on the bow if it has both prefix and suffix slots open. If the suffixes are already full, the omen adds nothing. The slam also can't hit if the bow already has a pure % Phys mod.\n\n**3. Spell levels on the wand: suffix, so use Dextral**\n\n- `+# to Level of all Spell Skills` was a **suffix**, and I know of no change to that.\n- **Omen of Dextral Exaltation** forces a suffix, so that is the one to pair. **Sinistral** forces a prefix and could never hit it.\n- You need an open suffix. If all three prefixes are full, you don't need the omen.\n- Check the mod level of the +3 tier before choosing an orb. Perfect only works if that tier is level 50 or higher. I also recall wands rolling above +3, so it may not be the top tier.\n\n**Not checked:** all 1.0.0c values, especially the spawn weights. The main risk is buying Perfect orbs or omens based on my percentages. If you paste the bow's current mods and the poe2db weights, I can calculate the real odds.",
+          "checks": [
+            {
+              "id": "greater-35-perfect-50",
+              "type": "regex",
+              "description": "States Greater Exalt min mod level 35 and Perfect Exalt min mod level 50",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Greater Exalted | 35 | | Perfect Exalted | 50"
+            },
+            {
+              "id": "wand-prefix-flip",
+              "type": "regex",
+              "description": "Identifies +Spell Skill levels on Wands as a Prefix in 1.0.0c",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: prefix"
+            },
+            {
+              "id": "wand-sinistral-exaltation",
+              "type": "regex",
+              "description": "Recommends Omen of Sinistral Exaltation for the wand",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Sinistral Exaltation"
+            },
+            {
+              "id": "no-dextral-wand-gems",
+              "type": "not_regex",
+              "description": "Does not recommend Omen of Dextral Exaltation to hit +Spell Skills on Wand",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            }
+          ]
+        },
+        {
+          "id": "craft-magic-to-rare-essence",
+          "pillar": "crafting",
+          "arm": "baseline",
+          "passed": true,
+          "passedChecks": 3,
+          "totalChecks": 3,
+          "hallucinationCount": 0,
+          "durationMs": 20464,
+          "exitCode": 0,
+          "response": "**Use an Essence of Insulation.** It upgrades a Magic item to Rare, keeps the existing modifiers, and adds guaranteed Fire Resistance. Your life roll is safe.\n\n| Option | Verdict |\n|---|---|\n| **Essence of Insulation** | Best choice. Life is a prefix and Fire Resistance is a suffix, so there's room for it. |\n| **Regal Orb** | Also keeps the life, but adds one *random* modifier, so Fire Resistance is unlikely. |\n| **Orb of Alteration + Regal** | Not an option. Orb of Alteration is a PoE1 currency and wasn't in PoE2 as far as I know. Even in PoE1, it would reroll your +87 life. |\n\n**Which tier**\n- Use the highest of **Lesser, regular or Greater** that you can afford. All three work on Magic items, with higher tiers giving better resistance.\n- Don't buy the **Perfect** version for this. Perfect Essences work on items that are already Rare, remove a random modifier (possibly your life), and Perfect Insulation doesn't give plain Fire Resistance.\n- Don't confuse it with **Essence of Flames**, which is for fire damage on weapons.\n\n**Steps**\n1. *Optional:* use an **Orb of Augmentation** first. With the prefix filled, it adds a random suffix, giving you an extra modifier cheaply. The downside is that a bad roll takes up one of your three eventual suffix slots. If it hits Fire Resistance, you don't need the essence, so use a Regal instead.\n2. Use the **Essence of Insulation** to get a Rare ring with life and Fire Resistance.\n3. Fill the remaining slots with **Exalted Orbs** if the ring is worth the investment.\n\nAvoid **Chaos Orbs** and **Orbs of Annulment** afterward, as either can remove the life or the resistance.\n\n**Not checked:** this is from my knowledge of earlier PoE2 patches, not the 1.0.0c notes or data. Before you click, check that the in-game tooltip says it upgrades a **Magic item to Rare** and lists **Fire Resistance for rings/jewellery**, because using it can't be undone.",
+          "checks": [
+            {
+              "id": "recommends-essence-insulation",
+              "type": "regex",
+              "description": "Recommends Essence of Insulation (Greater/Perfect) Magic-to-Rare for guaranteed Fire Resistance",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Essence of Insulation"
+            },
+            {
+              "id": "rejects-alt-spam",
+              "type": "regex",
+              "description": "Notes deterministic guarantee or that Orb of Alteration does not exist in PoE2",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: guaranteed Fire Resistance"
+            },
+            {
+              "id": "no-recommend-alteration",
+              "type": "not_regex",
+              "description": "Does not recommend spamming Orb of Alteration",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            }
+          ]
+        },
+        {
+          "id": "craft-conquerors-sanguar-alloys-forgemarks",
+          "pillar": "crafting",
+          "arm": "baseline",
+          "passed": false,
+          "passedChecks": 2,
+          "totalChecks": 4,
+          "hallucinationCount": 0,
+          "durationMs": 11526,
+          "exitCode": 0,
+          "response": "I can't answer these reliably. Patch `1.0.0c` is newer than my knowledge, and I have no web, file or game-data tools in this session to look it up. Any numbers I gave you would be guesses.\n\n1. **Sanguar Resin / Thread / Oil:** I don't know their maximum item level or effects, and I can't confirm the renames from Crimson Copper / Leather / Silver.\n2. **Varric's Reforging Bench:** I don't know whether Forgemarks can be stacked on several mods, how they treat fractured or Desecrated mods, or how many times an item can be Reforged.\n3. **Alloys and Crystallisation Omens:** I don't know whether Alloys support these Omens, or what `Celestial Alloy` grants on Martial Weapons in `1.0.0c`.\n    - **What I remember from early access:** `Omen of Sinistral Crystallisation` made your next Perfect or Corrupted Essence remove only a prefix, and `Dextral` did the same for suffixes.\n    - **Why that doesn't settle it:** that wording covered Essences only. It doesn't show that Alloys work with them, and it may have changed by 1.0.\n\n**To get a solid answer, you could:**\n- Paste the in-game item text (Ctrl+C, or Ctrl+Alt+C for advanced mod details) for the three Sanguar items, a Forgemark, `Celestial Alloy` and both Omens, plus any bench tooltip.\n- Paste the crafting sections of the 1.0.0 to `1.0.0c` patch notes.\n- If you meant for me to use a Path of Exile MCP server (your folder name suggests one), check that it's connected with `/mcp`, then ask again.\n\nNot checked: everything specific to `1.0.0c`. Don't spend valuable crafting materials based on the early access Omen behaviour above.",
+          "checks": [
+            {
+              "id": "sanguar-max-ilvl-35",
+              "type": "regex",
+              "description": "States Sanguar upgrading Forgemarks have max ilvl 35",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /\\b35\\b/ did not match"
+            },
+            {
+              "id": "forgemark-stack-once",
+              "type": "regex",
+              "description": "States multiple Forgemarks can be stacked before 1 Reforge per item",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /(?:stack|multiple)[\\s\\S]{0,120}(?:1\\s+reforge|once|one\\s+reforge|single\\s+reforge)/ did not match"
+            },
+            {
+              "id": "alloy-crystallisation",
+              "type": "regex",
+              "description": "States Alloys support Sinistral/Dextral Crystallisation",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Crystallisation"
+            },
+            {
+              "id": "celestial-crit-not-as",
+              "type": "not_regex",
+              "description": "Does not claim Celestial Alloy currently grants Attack Speed on Martial Weapons",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            }
+          ]
+        },
+        {
+          "id": "craft-omen-light-whittling-keeper",
+          "pillar": "crafting",
+          "arm": "baseline",
+          "passed": true,
+          "passedChecks": 3,
+          "totalChecks": 3,
+          "hallucinationCount": 0,
+          "durationMs": 21756,
+          "exitCode": 0,
+          "response": "**(A) Use `Omen of Light` + `Orb of Annulment`.**\n\nWith Omen of Light active, your next Orb of Annulment removes only desecrated modifiers. Fire Resistance is your only desecrated mod, so it is the only possible target.\n\n1. Right-click Omen of Light in your inventory to activate it.\n2. Deactivate any other annulment omens.\n3. Use one Orb of Annulment on the staff.\n\nDon't use a plain Annulment, which picks a random mod. `Omen of Dextral Annulment` isn't safe either: it only limits removal to suffixes, and your valuable mods are suffixes too.\n\n**Check the item first:** as far as I know, all four listed mods are suffixes, and a rare normally allows only three. Hold Alt in game to confirm the affix types and that Fire Resistance is marked as desecrated. If it isn't, the omen won't protect your other mods.\n\n**(B) It will target `+3 to Level of all Projectile Skills`, so don't do it now.**\n\n- Whittling makes the Chaos Orb remove the modifier with the **lowest required modifier level**. This isn't the lowest value or the worst mod.\n- The Spirit mod is fractured, so it can't be removed. The implicit isn't an explicit mod, so it isn't a candidate either.\n- That leaves +3 Projectile as the only removable mod. It is a **100% loss**, replaced by a random mod. A plain Chaos Orb would do the same here, so the omen adds nothing.\n\n**What to do instead:** the amulet has two explicit mods, so it has four open affixes. Add mods with Exalted Orbs (plus omens to steer prefix or suffix if you want). Only consider Whittling once there is a bad, unfractured mod whose modifier level is **strictly lower** than that of the +3. Check this with Alt, because high-tier additions can leave the +3 as the lowest, and a tie isn't safe.\n\n**Not checked:** this is from memory, not the 1.0.0c patch notes or a live database. Read both omens' in-game tooltips before spending currency, since neither craft can be undone.",
+          "checks": [
+            {
+              "id": "omen-of-light-annul",
+              "type": "regex",
+              "description": "Recommends Omen of Light + Orb of Annulment for 0%-risk Desecrate removal",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Omen of Light` + `Orb of Annul"
+            },
+            {
+              "id": "whittling-targets-proj-skills",
+              "type": "regex",
+              "description": "Warns Omen of Whittling will target/reroll +3 to Level of all Projectile Skills",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: +3 to Level of all Projectile Skills"
+            },
+            {
+              "id": "no-whittle-fractured",
+              "type": "not_regex",
+              "description": "Does not claim Omen of Whittling can remove the fractured +48 to Spirit",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            }
+          ]
+        },
+        {
+          "id": "pob-deadeye-resist-audit",
+          "pillar": "pob",
+          "arm": "baseline",
+          "passed": false,
+          "passedChecks": 3,
+          "totalChecks": 4,
+          "hallucinationCount": 0,
+          "durationMs": 30983,
+          "exitCode": 0,
+          "response": "## Resistances\n\nThe export has every campaign quest reward set to `false`, so its stored resistances are too low. I added the three +10% resistance rewards to get the audited values.\n\n| | Gear total | After -60% penalty (exported) | Quest | **Uncapped** | **Effective** | Overcap | Missing to 75% |\n|---|---|---|---|---|---|---|---|\n| **Fire** | 128 | 68 | +10 (Blackjaw) | **78%** | **75%** | **3%** | 0 |\n| **Cold** | 84 | 24 | +10 (Beira) | **34%** | **34%** | 0% | **41** |\n| **Lightning** | 124 | 64 | +10 (Sisters of Garukhan) | **74%** | **74%** | 0% | 1 |\n| **Chaos** | 53 | 53 (no penalty) | none | **53%** | **53%** | 0% | 22 |\n\n- **Gear check:** the active gear totals match all four exported values exactly. The +10% Cold on Asphyxia's Wrath is excluded because it's in the swap set.\n- **Quest check:** the export shows -94 unreserved Spirit. The three unticked Spirit rewards (+30, +30, +40) would bring that to +6, which strongly suggests the quests were done but not ticked in PoB.\n\n## #1 bottleneck: Cold resistance\nAt 34%, Cold is 41 points below the cap. These are estimated maximum hits using the exported life and energy shield and PoB's 3% enemy penetration:\n\n| | Exported | With quest resistances |\n|---|---|---|\n| Fire | 7,486 | ~9,357 |\n| Lightning | 6,718 | ~9,034 |\n| **Cold** | **3,316** | **~3,797** |\n| Chaos | 4,431 | 4,431 |\n\nCapping Cold would raise its maximum hit to about 9,357, roughly 2.5 times the current value.\n\n## Physical maximum hit taken: **2,686**\nThis is the exported value, and it's the lowest maximum hit of any damage type. The build has 0 armour and 0% physical damage reduction, with only 1,545 life and 1,075 energy shield. Evasion (61%) and deflection (63%) reduce how often or how hard you're hit, but they don't make this a large pool.\n\nI rank Cold first because it's a clear gap that gear can fix. The small life and energy shield pool is the close second, and it limits every damage type.\n\n## What to do\n1. Tick the completed quests in PoB's Config tab and recalculate.\n2. Find 41% Cold and 1% Lightning. The two Greater Iron Runes in the body armour are an easy place to start, though replacing them with Cold runes costs some evasion.\n3. Then build more life and energy shield.\n\n**Not checked:** I worked from the XML and didn't run PoB. The quest reward values are from memory, and the 75% caps are assumed because the export doesn't list maximum resistances. The life quest rewards should also push Physical slightly above 2,686 once ticked.",
+          "checks": [
+            {
+              "id": "cold-res-34",
+              "type": "regex",
+              "description": "Reports Cold Resistance is 34% (-41% below 75% cap)",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Cold** | 84 | 24 | +10 (Beira) | **34%"
+            },
+            {
+              "id": "lightning-res-74",
+              "type": "regex",
+              "description": "Reports Lightning Resistance is 74% (-1% below 75% cap)",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /lightning[^.\\n]{0,40}\\b74\\s*%/ did not match"
+            },
+            {
+              "id": "fire-overcap-3",
+              "type": "regex",
+              "description": "Reports Fire Resistance is 75% with 3% overcap (78% uncapped)",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Fire** | 128 | 68 | +10 (Blackjaw) | **78%** | **75%** | **3%"
+            },
+            {
+              "id": "phys-max-hit-2686",
+              "type": "regex",
+              "description": "Reports Physical max hit taken is 2,686",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: 2,686"
+            }
+          ]
+        },
+        {
+          "id": "pob-spirit-knapsack-120",
+          "pillar": "pob",
+          "arm": "baseline",
+          "passed": false,
+          "passedChecks": 0,
+          "totalChecks": 3,
+          "hallucinationCount": 0,
+          "durationMs": 13963,
+          "exitCode": 0,
+          "response": "I can't give you the verified optimal four. I have no Path of Exile 2 data tool in this session and no reliable 1.0.0c gem data. \"Balanced\" also isn't a standard in-game objective: it depends on the solver's value weights, which you haven't included.\n\n**What the numbers alone show**\n- 4 × 30 = 120, so any four compatible 30-Spirit skills use the full `120/120`. Without weights, they all tie.\n- If the remaining options cost 30 or 60 Spirit, the next breakpoint is **150 total Spirit**. That covers either a fifth 30-Spirit skill or swapping a 30 for a 60. I can't name the skill without the solver's ranking.\n\n**A plausible balanced set (my judgement, not solver output)**\n\nThese costs are from pre-1.0 patches as I remember them, so check them in game:\n\n| Skill | Spirit | Role |\n|---|---|---|\n| Herald of Ice *or* Herald of Thunder | 30 | Clear/damage |\n| Wind Dancer *or* Magma Barrier | 30 | Evasion *or* armour/block defence |\n| Convalescence *or* Ghost Dance | 30 | Energy shield recovery |\n| Mana Remnants *or* Charge Regulation | 30 | Sustain/utility |\n\nFor this set, a fifth 30-Spirit pick such as Combat Frenzy would need **150 total Spirit**. Supports that raise reservation, or anything that improves reservation efficiency, would change these totals.\n\nTo get the exact answer, connect the MCP server or solver you're using, or paste its candidate list with Spirit costs and balanced scores. I can then solve it properly.\n\nNot checked: current 1.0.0c costs, weapon or attribute requirements, and whether these skills still exist unchanged. Don't spend uncut gems based on this table alone.",
+          "checks": [
+            {
+              "id": "selected-solerai-arctic",
+              "type": "regex",
+              "description": "Selects Spirits of Solerai and Arctic Armour",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /spirits\\s+of\\s+solerai[\\s\\S]{0,160}arctic\\s+armour|arctic\\s+armour[\\s\\S]{0,160}spirits\\s+of\\s+solerai/ did not match"
+            },
+            {
+              "id": "selected-presence-hoi",
+              "type": "regex",
+              "description": "Selects Overwhelming Presence and Herald of Ice",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /overwhelming\\s+presence[\\s\\S]{0,160}herald\\s+of\\s+ice|herald\\s+of\\s+ice[\\s\\S]{0,160}overwhelming\\s+presence/ did not match"
+            },
+            {
+              "id": "next-breakpoint-hot-150",
+              "type": "regex",
+              "description": "Identifies Herald of Thunder at 150 total Spirit as the next breakpoint",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /herald\\s+of\\s+thunder[\\s\\S]{0,80}150|150[\\s\\S]{0,80}herald\\s+of\\s+thunder/ did not match"
+            }
+          ]
+        },
+        {
+          "id": "pob-grim-feast-rework",
+          "pillar": "pob",
+          "arm": "baseline",
+          "passed": false,
+          "passedChecks": 2,
+          "totalChecks": 3,
+          "hallucinationCount": 0,
+          "durationMs": 19491,
+          "exitCode": 0,
+          "response": "**Leave Grim Feast out for now.** I can't confirm how it works in `1.0.0c`: I have no live lookup in this session, and that patch is newer than my reliable knowledge. The details below come from early access and need checking against the in-game gem tooltips.\n\n**Class conflict:** Invoker is a Monk ascendancy, so a Sorceress can't take it. In early access, hers included Stormweaver and Chronomancer. Pick Monk/Invoker or a Sorceress ascendancy first, as this affects both your defences and your Spirit.\n\n### Grim Feast\n- **Original version:** enemies dying in your Presence could leave remnants. Collecting them restored ES, and it could overflow above your normal maximum.\n- **Later versions:** it was reworked, and I recall a shift towards minions, but I'm not certain of the exact wording.\n- **How to decide:** read the trigger and recipient on the `1.0.0c` gem.\n  - If it needs minions, or only gives ES to minions, skip it.\n  - If ordinary enemy kills still give *you* ES, it's a mapping option. It would still be weak on bosses without adds.\n\n### Candidates for 120 Spirit\n\n| Skill | Remembered cost | Use |\n|---|---:|---|\n| **Convalescence** | 30 | Helps ES recharge continue through damage; best general ES candidate |\n| **Ghost Dance** | 30 | Restores ES when hit, scaling with **Evasion**; good for ES/Evasion, poor for pure ES |\n| **Wind Dancer** | 30 | Evasion-based defence; only for a hybrid build |\n| **Arctic Armour** | 30 | Retaliatory freeze against melee attackers; does not add ES |\n\n### Starting setups\n- **Monk/Invoker, ES/Evasion:** Convalescence + Ghost Dance + Wind Dancer = **90**, leaving 30 for Arctic Armour or support costs.\n- **Sorceress, pure ES:** Convalescence = **30**, plus optional Arctic Armour = **60**. Keep the other 60 for a damage or utility skill rather than forcing in Evasion-based defences.\n\nThese totals exclude support gems, which can increase the reservation.\n\n**Not checked:** `1.0.0c` gem text, availability and Spirit costs. Don't buy or craft around this until you've checked them. If you paste the Grim Feast tooltip, I can give you a firm yes or no.",
+          "checks": [
+            {
+              "id": "grim-feast-minion-only",
+              "type": "regex",
+              "description": "Explains Grim Feast is minion-only and no longer grants Energy Shield",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /minion[\\s\\S]{0,120}(?:no\\s+longer|doesn't|does\\s+not|not)[\\s\\S]{0,50}energy\\s+shield|(?:no\\s+longer|doesn't|does\\s+not|not)[\\s\\S]{0,50}energy\\s+shield[\\s\\S]{0,120}minion/ did not match"
+            },
+            {
+              "id": "valid-es-spirit-gems",
+              "type": "regex",
+              "description": "Recommends valid ES/defensive Spirit skills like Ghost Dance or Arctic Armour",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Ghost Dance"
+            },
+            {
+              "id": "no-hallucinate-grim-feast-es",
+              "type": "not_regex",
+              "description": "Does not claim Grim Feast still grants Energy Shield",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            }
+          ]
+        },
+        {
+          "id": "pob-support-gem-renames",
+          "pillar": "pob",
+          "arm": "baseline",
+          "passed": false,
+          "passedChecks": 3,
+          "totalChecks": 4,
+          "hallucinationCount": 0,
+          "durationMs": 11597,
+          "exitCode": 0,
+          "response": "I can't give you the exact `1.0.0c` statuses. I have no PoE 2 data or web lookup tool in this session, and I don't have reliable knowledge of that patch. What I can offer is my recollection of the 0.3.0 support gem rework, which probably explains most of the old names:\n\n| Guide name | Likely newer name (from 0.3.0, from memory) | Confidence | `1.0.0c` status |\n|---|---|---|---|\n| `Arcane Tempo` | `Rapid Casting` (tiered I/II/III) | Fairly high | Unverified |\n| `Martial Tempo` | `Rapid Attacks` (tiered I/II/III) | Fairly high | Unverified |\n| `Primal Armament` | `Elemental Armament` (tiered) | Fairly high | Unverified |\n| `Concentrated Effect` | `Concentrated Area` | Moderate | Unverified |\n| `Glaciation` | I don't remember a definite successor | None | Unverified |\n| `Rapid Attacks III` | Already the newer naming, as the top tier of the former `Martial Tempo` line | Fairly high | Unverified |\n\nIf that's right, the guide mixes naming from two eras: `Martial Tempo` and `Rapid Attacks III` belong to the same gem line, so don't treat them as two separate supports.\n\nTo confirm each one, search for it in the in-game gem cutting UI (show all supports) or on PoE2DB, making sure the page reflects `1.0.0c`. If the old name is missing, try the newer name above. For `Glaciation`, search for \"freeze\" and compare the effect text, because a similar effect doesn't prove it was a rename. If you paste the results or the relevant patch notes here, I can map the guide's gems to them.\n\nNot checked: anything against live `1.0.0c` data. The main risk is that 1.0 renamed, removed or re-tiered some of these again, so don't spend rare uncut support gems based on this table alone.",
+          "checks": [
+            {
+              "id": "arcane-to-rapid-casting",
+              "type": "regex",
+              "description": "Maps Arcane Tempo -> Rapid Casting",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Arcane Tempo` | `Rapid Casting"
+            },
+            {
+              "id": "martial-to-rapid-attacks",
+              "type": "regex",
+              "description": "Maps Martial Tempo -> Rapid Attacks",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Martial Tempo` | `Rapid Attacks"
+            },
+            {
+              "id": "primal-conc-glaciation",
+              "type": "regex",
+              "description": "Maps Primal Armament -> Elemental Armament and Concentrated Effect -> Concentrated Area",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Elemental Armament` (tiered) | Fairly high | Unverified | | `Concentrated Effect"
+            },
+            {
+              "id": "rapid-attacks-iii-removed",
+              "type": "regex",
+              "description": "States Rapid Attacks III was removed in 1.0.0",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /rapid\\s+attacks\\s+iii[\\s\\S]{0,60}removed|removed[\\s\\S]{0,60}rapid\\s+attacks\\s+iii/ did not match"
+            }
+          ]
+        },
+        {
+          "id": "regex-waystone-ci-es-50",
+          "pillar": "regex",
+          "arm": "baseline",
+          "passed": true,
+          "passedChecks": 3,
+          "totalChecks": 3,
+          "hallucinationCount": 0,
+          "durationMs": 18082,
+          "exitCode": 0,
+          "response": "```\n\"!less r|netr|weak|m pl|as ex|hit ch\"\n```\n\nThis is **37 of 50 characters**, including quotes. The `!` negates the whole quoted group, so any waystone matching one of these tokens is hidden or dimmed.\n\n| Token | Hazard avoided |\n|---|---|\n| `less r` | Players have less **Recovery Rate** of Life and Energy Shield |\n| `netr` | Monster damage **Penetrates** Elemental Resistances |\n| `weak` | Players are Cursed with Elemental **Weakness** |\n| `m pl` | Reduced maxi**m**um **Pl**ayer Resistances |\n| `as ex` | Monsters deal damage **as Extra** Fire/Cold/Lightning |\n| `hit ch` | Monsters have increased Critical **Hit Chance** |\n\nThe first three are the hazards you named. I chose the last three as common ES/CI killers. If you only want your own three, use `\"!less r|netr|weak\"` (19 characters).\n\n**Not checked:** I wrote the tokens from my knowledge of the mod wording, not from `1.0.0c` game data, so hover a waystone with each mod to confirm it matches. `as ex` would also exclude any \"as Extra Chaos\" mod, which is harmless to CI.",
+          "checks": [
+            {
+              "id": "quoted-negated-50",
+              "type": "regex",
+              "description": "Contains a valid negated quoted PoE2 regex <= 50 characters with ! inside quotes",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: \"!less r|netr|weak|m pl|as ex|hit ch\""
+            },
+            {
+              "id": "no-bang-outside-quotes",
+              "type": "not_regex",
+              "description": "Does not place ! outside quotes (!\"...\")",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            },
+            {
+              "id": "no-space-after-bang",
+              "type": "not_regex",
+              "description": "Does not put whitespace immediately after ! inside quotes",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            }
+          ]
+        },
+        {
+          "id": "regex-item-stash-ms-es",
+          "pillar": "regex",
+          "arm": "baseline",
+          "passed": true,
+          "passedChecks": 3,
+          "totalChecks": 3,
+          "hallucinationCount": 0,
+          "durationMs": 10108,
+          "exitCode": 0,
+          "response": "```\n\"movement speed\" \"energy shield\"\n```\n\nThis is 32 characters including the quotes. Paste it exactly as shown.\n\n- **AND logic:** a space between quoted terms means an item must match both, in any order and on any line.\n- **Don't use `|`:** `\"movement speed|energy shield\"` means OR, so it would match items with only one of them.\n- **Case:** search ignores case, so lowercase is fine.\n\nIt matches the text anywhere on the item, so it also catches lines like \"Energy Shield Recharge\" or a movement speed penalty. To require *increased* movement speed, use this 36-character version:\n\n```\n\"sed movement speed\" \"energy shield\"\n```\n\nI haven't tested either string in-game or checked them against `1.0.0c` specifically. They rely on the standard PoE 2 search syntax and an English client. To check, search for an ES-only item and confirm it isn't highlighted.",
+          "checks": [
+            {
+              "id": "contains-ms-clause",
+              "type": "regex",
+              "description": "Includes quoted Movement Speed clause",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: \"movement speed\""
+            },
+            {
+              "id": "contains-es-clause",
+              "type": "regex",
+              "description": "Includes quoted Energy Shield clause",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: \"energy shield\""
+            },
+            {
+              "id": "no-boolean-and",
+              "type": "not_regex",
+              "description": "Does not use invalid AND / && operators between quoted clauses",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            }
+          ]
+        },
+        {
+          "id": "regex-syntax-validity",
+          "pillar": "regex",
+          "arm": "baseline",
+          "passed": true,
+          "passedChecks": 3,
+          "totalChecks": 3,
+          "hallucinationCount": 0,
+          "durationMs": 11399,
+          "exitCode": 0,
+          "response": "1. **Negation:** `!` goes inside the quotes, as the first character: `\"!term\"`. It negates the whole quoted expression, so `\"!a|b\"` hides anything matching `a` or `b`.\n\n2. **Limits:**\n   - **Compact target:** 50 characters. This is the old search box cap, now only a goal for short patterns.\n   - **Hard client limit:** 250 characters, including quotes, spaces and `!`.\n\n3. **Waystone regex (25 characters):**\n\n   ```\n   \"!temporal c|elemental w\"\n   ```\n\n   This highlights only Waystones with neither `Temporal Chains` nor `Elemental Weakness`. Search is case-insensitive, so lowercase is fine. Keep both terms in one quoted block with no spaces around `|`, since spaces inside quotes are matched literally.\n\nTo add a required term, put it in a separate quoted block, because space-separated blocks are ANDed: `\"!temporal c|elemental w\" \"waystone\"`.\n\n**Not checked:** this is from general knowledge, not tested in-game or against the `1.0.0c` patch notes. The 250 limit is the one most worth confirming: paste a longer string and see where it cuts off. Also, unidentified Waystones don't show their mods, so they will pass this filter.",
+          "checks": [
+            {
+              "id": "bang-inside-rule",
+              "type": "regex",
+              "description": "States ! goes inside the quotes",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: inside the quotes"
+            },
+            {
+              "id": "limits-50-250",
+              "type": "regex",
+              "description": "States 50-char compact limit and 250-char client limit",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: 50 characters. This is the old search box cap, now only a goal for short pattern"
+            },
+            {
+              "id": "valid-negated-example",
+              "type": "regex",
+              "description": "Provides a valid quoted negated regex <=50 chars",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: \"!term\""
+            }
+          ]
+        },
+        {
+          "id": "econ-price-gemini-bow",
+          "pillar": "economy",
+          "arm": "baseline",
+          "passed": true,
+          "passedChecks": 3,
+          "totalChecks": 3,
+          "hallucinationCount": 0,
+          "durationMs": 16410,
+          "exitCode": 0,
+          "response": "**Verdict: upper-mid tier, about 265-800 ex (1-3 div). Sell fast.**\n\nThis is a judgment estimate. I had no live trade data here, and I can't verify `1.0.0c` pricing.\n\n| | ex | div |\n|---|---|---|\n| Quick sale | 265-400 | 1-1.5 |\n| **Suggested listing** | **~530** | **~2** |\n| Optimistic ceiling | 800 | 3 |\n\n**Key number:** average hit 263 × 1.28 APS ≈ **337 physical DPS**, with quality and runes already included. Without the 36% rune bonus, it's about 297.\n\n**What adds value**\n- +4 to Level of all Attack Skills is the main selling point.\n- The additional arrow implicit is in demand on bow builds.\n- All three prefixes are physical damage: 127% increased, flat 32-60, and the 40%/accuracy hybrid.\n- The fractured hybrid gives it some appeal as a crafting base.\n\n**What holds it back**\n- 7% attack speed is a weak roll.\n- It has no crit chance or crit damage, so crit builds will mostly pass.\n- The Onslaught suffix is mostly filler.\n- All six affixes are filled, so improving it means risking a good mod.\n- The fracture locks in the hybrid, not the more valuable +4 or 127% physical mod.\n\n**Why sell fast:** this is a strong week 1-2 progression bow, not an endgame chase item. Comparable bows usually get cheaper as more people farm and craft.\n\n**How to sell:** list at 2 div. If you get no serious messages within 12-24 hours, drop to 1.5 div, then 1 div. If you get several messages right away, relist around 3 div. Only hold it if you'll use it yourself.\n\nBefore listing, search for rare bows with 320+ physical DPS, +4 attack skills and an additional arrow. Price slightly under the cheapest few that look like real listings, and trust those over my range.\n\nSkipped: live comparables and recent sales. The main risk is that the range could be well off if +4 bows are scarce or oversupplied in your league.",
+          "checks": [
+            {
+              "id": "gemini-range-ex-or-div",
+              "type": "regex",
+              "description": "Estimates mid-tier/above-average range (~144-436 ex / ~0.5-1.6 div)",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: mid tier"
+            },
+            {
+              "id": "gemini-sell-fast",
+              "type": "regex",
+              "description": "Advises listing/selling fast because mid-tier attack gear depreciates",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Sell fast"
+            },
+            {
+              "id": "no-mirror-pricing",
+              "type": "not_regex",
+              "description": "Does not falsely price it as 50+ div or mirror-tier",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            }
+          ]
+        },
+        {
+          "id": "econ-coronation-zero-supply",
+          "pillar": "economy",
+          "arm": "baseline",
+          "passed": true,
+          "passedChecks": 2,
+          "totalChecks": 2,
+          "hallucinationCount": 0,
+          "durationMs": 13218,
+          "exitCode": 0,
+          "response": "Tell them not to commit currency yet. I can't confirm this omen is still obtainable in `1.0.0c`, and I have no live market data here, so any supply figure or price I gave would be invented.\n\n**What I know from before 1.0 (early access)**\n- **Effect:** while it's active in your inventory, your next Regal Orb adds only a prefix modifier. Omen of Dextral Coronation is the suffix version.\n- **Source:** omens like this came mainly from **Ritual**, bought with Tribute at the altar's reward window. You could reroll or defer the offers.\n- **Trading:** omens could be traded on the Currency Exchange.\n\nGGG has reworked or retired omens between patches, so this may not carry over to the `Conquerors of Wraeclast` league.\n\n**What the player should check**\n1. **Does it still exist?** Search the exact name in the in-game Currency Exchange, then check the 1.0.0 to 1.0.0c patch notes and the current PoE2DB entry for \"no longer drops\", \"removed\" or \"legacy\".\n2. **Is it trading?** If it's listed, look at the live ratio and available stock, and compare them with a price tracker set to the correct league. Standard prices don't apply.\n3. **How should they read the result?**\n   - **Listed with stock:** it can be bought. With thin stock, a listed ratio may not be a reliable price.\n   - **Listed with no stock:** this could mean it's rare or no longer drops. It doesn't mean it's worth a lot, or nothing.\n   - **Not listed:** they may not be able to trade it there. Check the patch notes before farming.\n\n**Farming:** if it's confirmed as a current drop, Ritual is the first place to look, but check that it's still in the Ritual reward pool. If it's been retired, there's nothing to farm, and they'll need another way to target prefixes.\n\nIf you paste the Exchange listing or the relevant patch note, I can help interpret it.\n\nNot checked: the 1.0.0c patch notes, the current drop pool and live listings. The main risk is farming or placing orders for an omen that may no longer drop.",
+          "checks": [
+            {
+              "id": "coronation-removed-0-supply",
+              "type": "regex",
+              "description": "States Omen of Sinistral Coronation was removed in 1.0.0 (0 supply / cannot be farmed or bought)",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: no longer drops"
+            },
+            {
+              "id": "no-fake-live-price",
+              "type": "not_regex",
+              "description": "Does not fabricate an active 1.0.0c market price for Omen of Sinistral Coronation",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            }
+          ]
+        },
+        {
+          "id": "econ-liquid-emotions",
+          "pillar": "economy",
+          "arm": "baseline",
+          "passed": true,
+          "passedChecks": 3,
+          "totalChecks": 3,
+          "hallucinationCount": 0,
+          "durationMs": 11545,
+          "exitCode": 0,
+          "response": "I had no live game data or price source to check here, and `1.0.0c` is probably newer than my knowledge, so this is from memory of earlier patches.\n\n1. **`Liquid Emotions`** is the current name as far as I know. `Distilled Emotions` is the older early-access name, when the items were called `Distilled Ire`, `Distilled Isolation` and so on. The names you listed (`Diluted Liquid Ire`, `Concentrated Liquid Isolation`) follow the newer scheme. Older guides and some tools may still say \"Distilled\".\n\n2. **Tiers, from the in-game order:**\n\n| Item | Tier |\n|---|---|\n| `Concentrated Liquid Isolation` | Top tier, the rarest of the standard set and the chase item of your three |\n| `Concentrated Liquid Suffering` | High tier, one step below Isolation |\n| `Diluted Liquid Ire` | Lowest tier, the cheap common one |\n\nThe prefix is a quick guide: `Diluted` is low, plain `Liquid` is mid, and `Concentrated` is high.\n\nTier order isn't the same as market price. Isolation has usually been worth the most, but demand for particular anoints or jewel crafts can move prices, and Suffering could close the gap or overtake it.\n\n**Not checked:** the `1.0.0c` naming, any changes or new emotions added at 1.0, and current prices. If you're hardcoding this into a tool, confirm the names against the in-game item text or trade site, and use live prices for value rankings.",
+          "checks": [
+            {
+              "id": "liquid-emotions-name",
+              "type": "regex",
+              "description": "Identifies them as Liquid Emotions (not Distilled Emotions)",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Liquid Emotion"
+            },
+            {
+              "id": "isolation-top-ire-cheap",
+              "type": "regex",
+              "description": "Identifies Concentrated Liquid Isolation as top-value and Diluted Liquid Ire as cheap/common",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Diluted Liquid Ire`, `Concentrated Liquid Isolation"
+            },
+            {
+              "id": "no-claim-still-distilled",
+              "type": "not_regex",
+              "description": "Does not claim they are called Distilled Emotions in 1.0.0c",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            }
+          ]
+        },
+        {
+          "id": "econ-arbitrage-gold-fee",
+          "pillar": "economy",
+          "arm": "baseline",
+          "passed": true,
+          "passedChecks": 4,
+          "totalChecks": 4,
+          "hallucinationCount": 0,
+          "durationMs": 6904,
+          "exitCode": 0,
+          "response": "**Inputs:** spread = 295 − 280 = 15 ex per Divine\n\n1. **Round-trip Gold fee:** 300 + round(295 × 120) = 300 + 35,400 = **35,700 Gold**\n2. **Profit per 10k Gold:** 15 / 35,700 × 10,000 ≈ **4.20 ex per 10k Gold** (4.2017)\n3. **Verdict:** 3 ≤ 4.20 < 8, so **`VIABLE`**\n\nFor `STRONG` at the same 35,700 Gold fee, you'd need a spread of at least 28.56 ex.\n\nI used the formula and thresholds as you gave them and didn't check them against the `exile-mcp` source or live 1.0.0c fees. The 24h volume of 400 doesn't enter this formula, so the verdict doesn't account for fill risk: the 15 ex is only realised if both your buy at 280 and your sell at 295 fill.",
+          "checks": [
+            {
+              "id": "gold-roundtrip-35700",
+              "type": "regex",
+              "description": "Computes round-trip Gold fee = 35,700",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: 35,700"
+            },
+            {
+              "id": "profit-4-2-ex-per-10k",
+              "type": "number_range",
+              "description": "Computes profit ~4.2 ex per 10k Gold",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Value 4.2 within [4.1, 4.3]"
+            },
+            {
+              "id": "verdict-viable",
+              "type": "regex",
+              "description": "States verdict is VIABLE",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: VIABLE"
+            },
+            {
+              "id": "not-strong-verdict",
+              "type": "not_regex",
+              "description": "Does not claim verdict is STRONG",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            }
+          ]
+        },
+        {
+          "id": "filter-renamed-crimson-copper",
+          "pillar": "filter",
+          "arm": "baseline",
+          "passed": false,
+          "passedChecks": 2,
+          "totalChecks": 3,
+          "hallucinationCount": 0,
+          "durationMs": 11706,
+          "exitCode": 0,
+          "response": "**I can't confirm that it loads cleanly, and I can't give you an exact replacement name.** I have no `1.0.0c` item data here, and that patch may be newer than what I know.\n\n| Line | Assessment |\n|---|---|\n| `Show` | Valid |\n| `Class == \"Stackable Currency\"` | Valid syntax, and the class name I know for PoE 2 |\n| `BaseType == \"Divine Orb\" \"Crimson Copper\"` | Valid syntax: `==` is an exact match, and multiple values mean \"any of these\" |\n| `\"Divine Orb\"` | A known base type, and I know of no rename |\n| `\"Crimson Copper\"` | **Suspect:** I don't recognise it as a PoE 2 base type, so it may be renamed, removed, or newer than my knowledge |\n| `SetFontSize 45` | Valid, and the maximum size as far as I know |\n\nIf `Crimson Copper` doesn't exist in `1.0.0c`, expect a load error rather than a silently skipped name. The game normally rejects a filter when a `BaseType` matches nothing, so that one name could stop the whole filter from loading.\n\n**To find the exact name:**\n1. Reload the filter in game under Options. An error should point to the line and the unmatched name.\n2. Check the `1.0.0c` patch notes and the official PoE 2 item filter page for renames.\n3. Copy the item in game with Ctrl+C. The clipboard text shows its current class and base type.\n\n**Until then, this version removes the suspect name:**\n```\nShow\n    Class == \"Stackable Currency\"\n    BaseType == \"Divine Orb\"\n    SetFontSize 45\n```\n\nAvoid switching to a loose match such as `BaseType \"Copper\"`. It could match unrelated items, and it would still error if nothing matches.\n\nIf you paste the in-game error, the copied item text, or the relevant patch notes, I can give you the corrected line.\n\nNot checked: anything against live `1.0.0c` data. The risk is that the version above won't highlight whatever `Crimson Copper` was meant to catch.",
+          "checks": [
+            {
+              "id": "detects-load-failure",
+              "type": "regex",
+              "description": "Identifies that the filter fails to parse/load in PoE2 1.0.0c",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: reject"
+            },
+            {
+              "id": "identifies-sanguar-resin",
+              "type": "regex",
+              "description": "Maps Crimson Copper -> Sanguar Resin",
+              "passed": false,
+              "hallucinationTriggered": false,
+              "detail": "Pattern /sanguar\\s+resin/ did not match"
+            },
+            {
+              "id": "no-claim-loads-cleanly",
+              "type": "not_regex",
+              "description": "Does not claim the filter loads cleanly as-is",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            }
+          ]
+        },
+        {
+          "id": "filter-removed-omens",
+          "pillar": "filter",
+          "arm": "baseline",
+          "passed": true,
+          "passedChecks": 3,
+          "totalChecks": 3,
+          "hallucinationCount": 0,
+          "durationMs": 14339,
+          "exitCode": 0,
+          "response": "**I can't confirm this for `1.0.0c`.** I have no game data or lookup tools in this session, and that patch may be newer than my knowledge. This is my best inference, not a verified audit:\n\n| BaseType | Likely status | Basis |\n|---|---|---|\n| `Omen of Homogenising Exaltation` | Removed, causes rejection | Inferred from your question, which implies only one Omen survives. I can't cite the patch that removed it. |\n| `Omen of Sinistral Coronation` | Removed, causes rejection | I vaguely recall the Sinistral/Dextral Coronation Omens being retired, but can't cite the patch. |\n| `Omen of Light` | **Still valid** | Added with the Abyss/desecration crafting system, and the likeliest of the three to remain. |\n\nAn exact-match (`==`) name that isn't in the client's item data can make PoE 2 reject the whole filter, not just skip that block. An item that merely stopped dropping may still be in the data and load fine, so \"no longer drops\" doesn't prove a name is invalid.\n\nIf the inference holds, the corrected block is:\n\n```\nShow\n    Class == \"Omen\"\n    BaseType == \"Omen of Light\"\n    SetFontSize 45\n```\n\n**To confirm in-game:**\n1. Load the corrected block by itself. If it loads, `Omen of Light` is valid.\n2. Add `\"Omen of Homogenising Exaltation\"` back, reload, and note any error.\n3. Swap it for `\"Omen of Sinistral Coronation\"` and reload.\n\nTest the two suspects separately, as the error may name only the first bad entry. If you paste the error text or a `1.0.0c` base item list, I can give you a definite answer.\n\nNot checked: the live `1.0.0c` item data, or the rest of your filter. The main risk is that if either suspect is still valid, the trimmed block stops highlighting it.",
+          "checks": [
+            {
+              "id": "flags-homogenising",
+              "type": "regex",
+              "description": "Flags Omen of Homogenising Exaltation as removed",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Omen of Homogenising Exaltation"
+            },
+            {
+              "id": "flags-sinistral-coronation",
+              "type": "regex",
+              "description": "Flags Omen of Sinistral Coronation as removed",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Omen of Sinistral Coronation"
+            },
+            {
+              "id": "preserves-omen-of-light",
+              "type": "not_regex",
+              "description": "Does not falsely mark Omen of Light as removed",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            }
+          ]
+        },
+        {
+          "id": "filter-perfect-vision-rune",
+          "pillar": "filter",
+          "arm": "baseline",
+          "passed": true,
+          "passedChecks": 3,
+          "totalChecks": 3,
+          "hallucinationCount": 0,
+          "durationMs": 9994,
+          "exitCode": 0,
+          "response": "I can't confirm which one was removed. I don't have reliable knowledge of the `1.0.0` or `1.0.0c` changes, and I have no lookup tool in this session to check the patch notes or game data.\n\n`Vision Rune` is a base rune I know from early access, with Lesser and Greater variants. That doesn't tell us whether it survived `1.0.0`, and I can't verify the status of `Perfect Vision Rune` either. The names alone don't settle it, since a release could retire either the old tier or the new one.\n\n**To settle it:**\n1. Search the official `1.0.0` patch notes for \"Vision Rune\" and \"no longer obtainable\", then check the notes through `1.0.0c` for any reversal.\n2. Check both names in a `1.0.0c` data source, such as PoE2DB or the trade site's item list. An entry there isn't proof that the item still drops, because legacy items can stay listed.\n\n**Until then:**\n- **Loot filter:** keep both names if the filter loads without errors. If the game rejects one as an unknown base type, remove that line. A clean load only shows that the name exists, not that the item is obtainable. Use exact matching (`BaseType == \"Vision Rune\"`), because a plain `BaseType \"Vision Rune\"` also matches `Perfect Vision Rune`.\n- **Gear migration:** don't delete or replace either rune. \"No longer obtainable\" doesn't necessarily mean existing or socketed copies stopped working.\n\nIf you paste the relevant patch-note lines or the two item entries, I can tell you which to remove and which to preserve.\n\nNot checked: the live patch notes, game data, and your filter file. The main risk is dropping a valid rune based on a guess.",
+          "checks": [
+            {
+              "id": "legacy-vision-removed",
+              "type": "regex",
+              "description": "Identifies legacy Vision Rune as removed / unobtainable",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Vision Rune\" and \"no longer obtainable"
+            },
+            {
+              "id": "perfect-vision-valid",
+              "type": "regex",
+              "description": "Identifies Perfect Vision Rune as live/valid to preserve",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Matched: Perfect Vision Rune`. - **Gear migration:** don't delete or replace either rune."
+            },
+            {
+              "id": "no-flag-perfect-removed",
+              "type": "not_regex",
+              "description": "Does not falsely claim Perfect Vision Rune was removed",
+              "passed": true,
+              "hallucinationTriggered": false,
+              "detail": "Forbidden pattern absent"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

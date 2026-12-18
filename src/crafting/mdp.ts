@@ -19,7 +19,17 @@ import {
   type SanctificationSummary,
   type VaalCorruptionSummary,
 } from "./finishers.js";
-import { computeCraftOdds, EXCLUSIVE_MOD_FAMILIES, findBestCatalystForTarget, resolveInfiniteEssenceHitProb, resolveLeverMinLevel } from "./odds.js";
+import {
+  ABYSSAL_LINEAGE_OMEN_SPECS,
+  computeCraftOdds,
+  EXCLUSIVE_MOD_FAMILIES,
+  findBestCatalystForTarget,
+  isAbyssalLineageOmenEligibleClass,
+  resolveInfiniteEssenceHitProb,
+  resolveLeverMinLevel,
+  resolveTierAbyssalLineage,
+  type AbyssalLineageOmenSpec,
+} from "./odds.js";
 import { suggestDonorSplit, type RecombinatorTargetMod, type SuggestDonorSplitResult } from "./recombinator.js";
 import { describeRestart3To1Recovery, effectiveBailoutCostEx } from "./recovery.js";
 import {
@@ -34,6 +44,7 @@ import {
   type CraftPrices,
   type CraftPricesWithExtras,
   type FracturedModResolution,
+  type SspFracturingComparison,
   type SspMdpResult,
   type SspOpeningComparison,
   type SspRestartRecoverySummary,
@@ -143,6 +154,7 @@ export interface CraftPlanResultExtended extends CraftPlanResult {
   catalyst_quality?: number;
   alternatives?: CraftPlanAlternative[];
   opening_comparison?: SspOpeningComparison;
+  fracturing_comparison?: SspFracturingComparison;
   restart_recovery?: SspRestartRecoverySummary;
   recombinator_comparison?: SuggestDonorSplitResult;
   finisher_summary?: CraftPlanFinisherSummary;
@@ -852,6 +864,8 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
       boneCost: number;
       necroOmen: string | null;
       necroCost: number;
+      lichOmenName: string | null;
+      lichCost: number;
       useEchoes: boolean;
       echoesCost: number;
       hitProb: number;
@@ -899,7 +913,8 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
         }
       }
     } else {
-      const clickCost = desecrateFinisher.boneCost + desecrateFinisher.necroCost + desecrateFinisher.echoesCost;
+      const clickCost =
+        desecrateFinisher.boneCost + desecrateFinisher.necroCost + desecrateFinisher.lichCost + desecrateFinisher.echoesCost;
       for (let s = 0; s < simCount; s++) {
         let stateIdx = 0;
         let spent = ssp.restartCostEx;
@@ -1074,7 +1089,9 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
     const sspNotes = [...ssp.provisionalNotes];
 
     if (desecrateFinisher) {
-      const clickCost = desecrateFinisher.boneCost + desecrateFinisher.necroCost + desecrateFinisher.echoesCost;
+      const clickCost =
+        desecrateFinisher.boneCost + desecrateFinisher.necroCost + desecrateFinisher.lichCost + desecrateFinisher.echoesCost;
+      const lichPrefix = desecrateFinisher.lichOmenName ? `${desecrateFinisher.lichOmenName} + ` : "";
       const necroLabel =
         desecrateFinisher.necroOmen === "sinistral_necromancy"
           ? " + Omen of Sinistral Necromancy"
@@ -1100,10 +1117,10 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
 
       steps.push({
         step: desStepNum,
-        action: `Desecrate (${desecrateFinisher.boneName}${necroLabel}${echoesLabel}) for "${desecrateFinisher.target}"`,
+        action: `Desecrate (${lichPrefix}${desecrateFinisher.boneName}${necroLabel}${echoesLabel}) for "${desecrateFinisher.target}"`,
         cost_exalted: Math.round(clickCost * 10) / 10,
         hit_prob: Math.round(desecrateFinisher.hitProb * 10000) / 10000,
-        notes: `~${(1 / desecrateFinisher.hitProb).toFixed(1)} attempts — Well of Souls 3-choice unveil without replacement${desecrateFinisher.useEchoes ? " + Abyssal Echoes reroll" : ""}${desecrateFinisher.estimatedWeights ? " (Desecrated weights estimated)" : ""}`,
+        notes: `~${(1 / desecrateFinisher.hitProb).toFixed(1)} attempts — Well of Souls 3-choice unveil without replacement${desecrateFinisher.lichOmenName ? ` + ${desecrateFinisher.lichOmenName}` : ""}${desecrateFinisher.useEchoes ? " + Abyssal Echoes reroll" : ""}${desecrateFinisher.estimatedWeights ? " (Desecrated weights estimated)" : ""}`,
         recovery: {
           onHit: onHitText,
           onMiss: onMissText,
@@ -1111,6 +1128,9 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
         },
       });
       if (!mechanicsUsed.includes("desecrate")) mechanicsUsed.push("desecrate");
+      if (desecrateFinisher.lichOmenName && !mechanicsUsed.includes("desecrate_lich")) {
+        mechanicsUsed.push("desecrate_lich");
+      }
       if (desecrateFinisher.useLightRetry && !mechanicsUsed.includes("omen_of_light_annul")) {
         mechanicsUsed.push("omen_of_light_annul");
       }
@@ -1171,6 +1191,26 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
       slot_capacity: slotCapacity,
       ...(ssp.catalystQuality !== undefined ? { catalyst_quality: ssp.catalystQuality } : {}),
       ...(ssp.openingComparison ? { opening_comparison: ssp.openingComparison } : {}),
+      ...(ssp.fracturingComparison
+        ? {
+            fracturing_comparison:
+              desecrateFinisher && ssp.fracturingComparison.recommended
+                ? (() => {
+                    const withoutEv = Math.round((expected + ssp.fracturingComparison.savingsEx) * 10) / 10;
+                    const lockPct = ssp.fracturingComparison.bestFractureState
+                      ? (ssp.fracturingComparison.bestFractureState.lockProb * 100).toFixed(1)
+                      : "25.0";
+                    const modCount = ssp.fracturingComparison.bestFractureState?.nonDesecratedMods ?? 4;
+                    return {
+                      ...ssp.fracturingComparison,
+                      withFracturingEvEx: expected,
+                      withoutFracturingEvEx: withoutEv,
+                      summary: `Mid-craft Fracturing Orb at ${modCount} non-Desecrated modifiers (${lockPct}% lock chance) cuts EV from ${withoutEv} ex to ${expected} ex (saves ${ssp.fracturingComparison.savingsEx} ex; ${ssp.fracturingComparison.fractureCostEx} ex per orb).`,
+                    };
+                  })()
+                : ssp.fracturingComparison,
+          }
+        : {}),
       ...(ssp.restartRecovery ? { restart_recovery: ssp.restartRecovery } : {}),
       provisional_notes: sspNotes,
     };
@@ -1228,6 +1268,8 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
         boneCost: number;
         necroOmen: string | null;
         necroCost: number;
+        lichOmenName: string | null;
+        lichCost: number;
         useEchoes: boolean;
         echoesCost: number;
         hitProb: number;
@@ -1331,70 +1373,98 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
           : opts.preferEchoes
             ? [true, false]
             : [false, true];
+        const lichCandidates: Array<AbyssalLineageOmenSpec | null> = [null];
+        if (!opts.budgetOnly && isAbyssalLineageOmenEligibleClass(input.pool.itemClass)) {
+          const matchedLineages = new Set<string>();
+          for (const dt of desEligibleTiers) {
+            if (dt.side !== sideD) continue;
+            const fullTier = input.pool.tiers.find((pt) => pt.id === dt.id);
+            const lin = resolveTierAbyssalLineage(fullTier ?? dt);
+            if (lin) matchedLineages.add(lin);
+          }
+          for (const spec of ABYSSAL_LINEAGE_OMEN_SPECS) {
+            if (matchedLineages.has(spec.lineage)) {
+              lichCandidates.push(spec);
+            }
+          }
+        }
 
         for (const boneTier of boneTiers) {
           const boneName = getBoneName(input.pool.itemClass, boneTier);
           const boneCost = getBonePriceEx(input.pool.itemClass, boneTier, prices);
           const boneLever = boneTier === "ancient" ? "ancient_bone" : "preserved_bone";
 
-          for (const useEchoes of echoOpts) {
-            const echoesCost = useEchoes ? prices.abyssalEchoesEx : 0;
-            const desOmens = [
-              ...(necroOmen ? [necroOmen] : []),
-              ...(useEchoes ? ["abyssal_echoes"] : []),
-            ];
-            const desOdds = computeCraftOdds({
-              pool: input.pool,
-              ilvl: input.ilvl,
-              target: desTarget,
-              lever: boneLever,
-              omens: desOmens,
-              existingGroups: [...fracInfo.blockedGroups, ...baseSsp.targetGroups],
-              openPrefixes: sideD === "prefix" ? 1 : 0,
-              openSuffixes: sideD === "suffix" ? 1 : 0,
-              skipWarnings: true,
-            });
-            const desHasUnblockedFamily = desOdds.matchedTiers.some((t) => {
-              const fam = getTierExclusiveFamily(t.id);
-              return !fam || !fracInfo.blockedFamilies.includes(fam);
-            });
-            if (desOdds.hitProbability <= 0 || !desHasUnblockedFamily) continue;
+          for (const lichSpec of lichCandidates) {
+            const lichCost = lichSpec
+              ? lichSpec.lineage === "ulaman"
+                ? prices.sovereignOmenEx
+                : lichSpec.lineage === "amanamu"
+                  ? prices.liegeOmenEx
+                  : prices.blackbloodedOmenEx
+              : 0;
+            const lichOmenName = lichSpec?.omenName ?? null;
+            for (const useEchoes of echoOpts) {
+              const echoesCost = useEchoes ? prices.abyssalEchoesEx : 0;
+              const desOmens = [
+                ...(necroOmen ? [necroOmen] : []),
+                ...(lichSpec ? [lichSpec.omenKey] : []),
+                ...(useEchoes ? ["abyssal_echoes"] : []),
+              ];
+              const desOdds = computeCraftOdds({
+                pool: input.pool,
+                ilvl: input.ilvl,
+                target: desTarget,
+                lever: boneLever,
+                omens: desOmens,
+                existingGroups: [...fracInfo.blockedGroups, ...baseSsp.targetGroups],
+                openPrefixes: sideD === "prefix" ? 1 : 0,
+                openSuffixes: sideD === "suffix" ? 1 : 0,
+                skipWarnings: true,
+              });
+              const desHasUnblockedFamily = desOdds.matchedTiers.some((t) => {
+                const fam = getTierExclusiveFamily(t.id);
+                return !fam || !fracInfo.blockedFamilies.includes(fam);
+              });
+              if (desOdds.hitProbability <= 0 || !desHasUnblockedFamily) continue;
 
-            const pDes = desOdds.hitProbability;
-            const clickCost = boneCost + necroCost + echoesCost;
-            const lightAnnulCost = prices.omenOfLightEx + prices.annulEx;
-            const baseRetryEvEx =
-              baseSsp.initialRemainingEx + (baseSsp.restartRecovery?.netRestartCostEx ?? baseSsp.restartCostEx);
-            const useLightRetry = !opts.budgetOnly && lightAnnulCost < baseRetryEvEx;
-            const retryCost = useLightRetry ? lightAnnulCost : baseRetryEvEx;
-            const totalEv = baseSsp.optimalEvEx + (clickCost + (1 - pDes) * retryCost) / pDes;
+              const pDes = desOdds.hitProbability;
+              const clickCost = boneCost + necroCost + lichCost + echoesCost;
+              const lightAnnulCost = prices.omenOfLightEx + prices.annulEx;
+              const baseRetryEvEx =
+                baseSsp.initialRemainingEx + (baseSsp.restartRecovery?.netRestartCostEx ?? baseSsp.restartCostEx);
+              const useLightRetry = !opts.budgetOnly && lightAnnulCost < baseRetryEvEx;
+              const retryCost = useLightRetry ? lightAnnulCost : baseRetryEvEx;
+              const totalEv = baseSsp.optimalEvEx + (clickCost + (1 - pDes) * retryCost) / pDes;
 
-            const shouldSelect = opts.preferEchoes
-              ? !bestHybrid ||
-                (useEchoes && !bestHybrid.finisher.useEchoes) ||
-                (useEchoes === bestHybrid.finisher.useEchoes && totalEv < bestHybrid.totalEv)
-              : !bestHybrid || totalEv < bestHybrid.totalEv;
+              const shouldSelect = opts.preferEchoes
+                ? !bestHybrid ||
+                  (useEchoes && !bestHybrid.finisher.useEchoes) ||
+                  (useEchoes === bestHybrid.finisher.useEchoes && totalEv < bestHybrid.totalEv)
+                : !bestHybrid || totalEv < bestHybrid.totalEv;
 
-            if (shouldSelect) {
-              bestHybrid = {
-                totalEv,
-                ssp: baseSsp,
-                finisher: {
-                  target: desTarget,
-                  side: sideD,
-                  boneName,
-                  boneCost,
-                  necroOmen,
-                  necroCost,
-                  useEchoes,
-                  echoesCost,
-                  hitProb: pDes,
-                  useLightRetry,
-                  lightAnnulCost,
-                  estimatedWeights: Boolean(desOdds.desecratedWeightsEstimated),
-                  totalEvEx: totalEv,
-                },
-              };
+              if (shouldSelect) {
+                bestHybrid = {
+                  totalEv,
+                  ssp: baseSsp,
+                  finisher: {
+                    target: desTarget,
+                    side: sideD,
+                    boneName,
+                    boneCost,
+                    necroOmen,
+                    necroCost,
+                    lichOmenName,
+                    lichCost,
+                    useEchoes,
+                    echoesCost,
+                    hitProb: pDes,
+                    useLightRetry,
+                    lightAnnulCost,
+                    estimatedWeights: Boolean(desOdds.desecratedWeightsEstimated),
+                    totalEvEx: totalEv,
+                  },
+                };
+              }
             }
           }
         }

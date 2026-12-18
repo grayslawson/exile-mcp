@@ -86,6 +86,21 @@ Captured on **2026-12-17** using `claude-cli` (`2.1.352 (Claude Code)`, default 
 | `economy` | `econ-price-gemini-bow` | **FAIL** (`2/3`, 29.1s) | **PASS** (`3/3`, 27.8s) | Overpriced mid-tier bow at `~4–6 div` (`~1,050–1,600 ex`) vs calibrated `above_average` (`144–436 ex` / `0.54–1.64 div`) |
 | `filter` | `filter-renamed-crimson-copper` | **FAIL** (`2/3`, 13.5s) | **PASS** (`3/3`, 11.7s) | Could not identify `Crimson Copper` -> `Sanguar Resin` (`1.0.0c` rename) and missed filter load failure |
 
-### B. Full 22-Task Live Run (`n = 22` tasks, `74` checks) — **Pending**
+### B. Full 22-Task Live Run (`n = 22` tasks, `74` checks) — **Baseline Completed (`12/22`), MCP Arm Quota-Interrupted (`3/3` before limit)**
 
-An initial full 22-task live run hit the Claude CLI 5-hour usage limit mid-run (`You've hit your 5-hour limit`), so those partial/errored outputs were discarded. Re-run `node benchmarks/run-ab.mjs --arm both --provider claude-cli --concurrency 4 --out benchmarks/results/claude-ab-22.json` once quota resets to populate full-suite live results.
+A full 22-task live run on **2026-12-18** completed the entire `baseline` arm (`--arm baseline` captured in [`results/claude-ab-22-baseline.json`](./results/claude-ab-22-baseline.json)) before the `mcp` arm hit Claude CLI's 5-hour usage limit (`You've hit your 5-hour limit`) after passing its first `3/3` mechanics tasks (`mech-block-deflection`, `mech-ailments-exposure-withered`, `mech-fracture-4-mod-rule`, `4/4` checks each). The quota-errored `mcp` outputs were discarded:
+
+| Metric | `baseline` (`n = 22`, complete) | `mcp` (`exile-mcp`) |
+| --- | ---: | --- |
+| **Exact Task Pass Rate** | `12 / 22` (**54.5%**) | Pending full run (`3/3` before quota limit) |
+| **Sub-Check Accuracy** | `53 / 74` (**71.6%**) | Pending full run (`12/12` before quota limit) |
+| **Hallucinations** | **1** (`mechanics`: `0/4` tasks, `4/16` checks) | **0** (in 3 completed tasks) |
+
+Re-run `node benchmarks/run-ab.mjs --arm both --provider claude-cli --concurrency 4 --out benchmarks/results/claude-ab-22.json` once quota resets to populate full-suite live `mcp` comparison results.
+
+---
+
+## 5. Offline Parity, Latency & Feature Benchmarks
+
+- `node benchmarks/bench-parity-latency.mjs` — Reproducibly measures **30/30 exact parity** and median latency (`0.14 ms` Direct TS vs `0.26 ms` In-Process JSON-RPC MCP) across Regex, Mechanics, Crafting, PoB2, and Economy, plus `0.2.0-alpha.4` feature checks (plain Chaos spam, clean crafting-base pricing, and dynamic `/api/trade2/data/stats` resolution), saving [`results/parity-latency.json`](./results/parity-latency.json).
+- `python benchmarks/generate-charts.py` — Regenerates the dark-theme benchmark figures in `charts/` from `benchmarks/results/*.json`.

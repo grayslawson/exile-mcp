@@ -69,6 +69,7 @@ export const POE2_RULES_MD = `# Path of Exile 2 (1.0) Rules — exile-mcp
 Use \`exile-mcp\` MCP tools or CLI commands as the single source of truth for PoE2 1.0 crafting math, waystone regexes, PoB2 audits, and mechanics.
 
 ## Tool-or-Refuse + Provenance Protocol (Non-Negotiable)
+- **Session Memory**: Call \`poe2_memory({ action: 'get' })\` at session start to recall the player's league, PoB path, filter path, and preferences.
 - **Crafting**: NEVER recommend a crafting step without \`poe2_craft_validate\` passing (or \`poe2_craft_plan\` / \`poe2_craft_next\` guarded output).
 - **Build, Tree, Gear & Jewel Upgrades**: NEVER give a DPS, EHP, passive tree, gear, or jewel upgrade recommendation without running \`poe2_whatif\`, \`poe2_pob_tree_next\`, \`poe2_trade_upgrade\`, or \`poe2_jewel_recommend\` on the actual character.
 - **Pricing**: NEVER estimate an item price without \`poe2_price_item\` / \`poe2_price_batch\` (live comps) or \`poe2_prices_live\`.
