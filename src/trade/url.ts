@@ -72,6 +72,22 @@ export interface Trade2SearchParams {
   open_prefixes?: number;
   open_suffixes?: number;
   open_affixes?: number;
+  min_modifiers?: number;
+  max_modifiers?: number;
+  min_waystone_tier?: number;
+  max_waystone_tier?: number;
+  min_monster_rarity?: number;
+  max_monster_rarity?: number;
+  min_monster_effectiveness?: number;
+  max_monster_effectiveness?: number;
+  min_pack_size?: number;
+  max_pack_size?: number;
+  min_waystone_iir?: number;
+  max_waystone_iir?: number;
+  min_revives?: number;
+  max_revives?: number;
+  min_waystone_drop?: number;
+  max_waystone_drop?: number;
   stats?: Array<Trade2StatFilterInput | string | unknown> | Record<string, unknown> | string;
   any_stats?: Array<Trade2StatFilterInput | string | unknown> | string;
   min_any_match?: number;
@@ -1819,6 +1835,28 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
     text: "Herald Skills deal #% increased Damage",
     aliases: ["herald damage", "herald skills deal increased damage"],
   },
+
+  // --- Waystone Hazards & Endgame Tablets (PoE2 1.0) ---
+  {
+    id: "explicit.stat_1629357380",
+    text: "Players are periodically Cursed with Temporal Chains",
+    aliases: ["temporal chains", "temp chains"],
+  },
+  {
+    id: "explicit.stat_2029171424",
+    text: "Players are periodically Cursed with Enfeeble",
+    aliases: ["enfeeble"],
+  },
+  {
+    id: "explicit.stat_1994551050",
+    text: "Monsters have #% increased Ailment Threshold",
+    aliases: ["monster ailment threshold", "ailment threshold"],
+  },
+  {
+    id: "explicit.stat_2722831300",
+    text: "Abysses in Map have #% increased chance to lead to an Abyssal Depths",
+    aliases: ["abyssal depths", "increased abyssal depths"],
+  },
 ];
 
 const TRADE2_STAT_ID_RE =
@@ -2642,6 +2680,24 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     });
     summary.push(`${params.open_affixes}+ open affix`);
   }
+  const hasMinModifiers = params.min_modifiers != null && Number.isFinite(params.min_modifiers);
+  const hasMaxModifiers = params.max_modifiers != null && Number.isFinite(params.max_modifiers);
+  if (hasMinModifiers || hasMaxModifiers) {
+    extraAndFilters.push({
+      id: "pseudo.pseudo_number_of_affix_mods",
+      value: {
+        ...(hasMinModifiers ? { min: params.min_modifiers } : {}),
+        ...(hasMaxModifiers ? { max: params.max_modifiers } : {}),
+      },
+    });
+    summary.push(
+      hasMinModifiers && hasMaxModifiers
+        ? `${params.min_modifiers}-${params.max_modifiers} mods`
+        : hasMinModifiers
+          ? `${params.min_modifiers}+ mods`
+          : `<= ${params.max_modifiers} mods`,
+    );
+  }
   if (params.min_charm_slots != null && Number.isFinite(params.min_charm_slots)) {
     if (isBeltScope(statCtx)) {
       extraAndFilters.push({
@@ -2876,6 +2932,36 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     summary.push(`req str <= ${params.max_req_str}`);
   }
   if (Object.keys(reqFilters).length) filters.req_filters = { filters: reqFilters };
+
+  const mapFilters: Record<string, unknown> = {};
+  const mapFilterSpecs = [
+    { minKey: "min_waystone_tier", maxKey: "max_waystone_tier", field: "map_tier", label: "Waystone Tier", suffix: "" },
+    { minKey: "min_monster_rarity", maxKey: "max_monster_rarity", field: "map_rare_monsters", label: "Monster Rarity", suffix: "%" },
+    { minKey: "min_monster_effectiveness", maxKey: "max_monster_effectiveness", field: "map_magic_monsters", label: "Monster Effectiveness", suffix: "%" },
+    { minKey: "min_pack_size", maxKey: "max_pack_size", field: "map_packsize", label: "Waystone Packsize", suffix: "%" },
+    { minKey: "min_waystone_iir", maxKey: "max_waystone_iir", field: "map_iir", label: "Waystone IIR", suffix: "%" },
+    { minKey: "min_revives", maxKey: "max_revives", field: "map_revives", label: "Waystone Revives", suffix: "" },
+    { minKey: "min_waystone_drop", maxKey: "max_waystone_drop", field: "map_bonus", label: "Waystone Drop", suffix: "%" },
+  ] as const;
+  for (const { minKey, maxKey, field, label, suffix } of mapFilterSpecs) {
+    const rawMin = params[minKey];
+    const rawMax = params[maxKey];
+    const hasMin = rawMin != null && Number.isFinite(rawMin);
+    const hasMax = rawMax != null && Number.isFinite(rawMax);
+    if (!hasMin && !hasMax) continue;
+    mapFilters[field] = {
+      ...(hasMin ? { min: rawMin } : {}),
+      ...(hasMax ? { max: rawMax } : {}),
+    };
+    summary.push(
+      hasMin && hasMax
+        ? `${label} ${rawMin}-${rawMax}${suffix}`
+        : hasMin
+          ? `${label} ${rawMin}${suffix}+`
+          : `${label} <= ${rawMax}${suffix}`,
+    );
+  }
+  if (Object.keys(mapFilters).length) filters.map_filters = { filters: mapFilters };
 
   const tradeFilters: Record<string, unknown> = {};
   if (params.indexed === "any") {

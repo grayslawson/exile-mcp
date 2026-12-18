@@ -191,6 +191,31 @@ export interface McpToolDefinition {
   };
 }
 
+const TRADE2_MAP_AND_MOD_SCHEMA_PROPERTIES = {
+  min_modifiers: { type: "integer", description: "Minimum total affix modifiers (pseudo.pseudo_number_of_affix_mods)" },
+  max_modifiers: { type: "integer", description: "Maximum total affix modifiers (pseudo.pseudo_number_of_affix_mods)" },
+  min_waystone_tier: { type: "integer", description: "Minimum Waystone Tier (map_filters.map_tier)" },
+  max_waystone_tier: { type: "integer", description: "Maximum Waystone Tier (map_filters.map_tier)" },
+  min_monster_rarity: { type: "number", description: "Minimum Monster Rarity percentage on Waystones (map_filters.map_rare_monsters)" },
+  max_monster_rarity: { type: "number", description: "Maximum Monster Rarity percentage on Waystones (map_filters.map_rare_monsters)" },
+  min_monster_effectiveness: {
+    type: "number",
+    description: "Minimum Monster Effectiveness percentage on Waystones (map_filters.map_magic_monsters)",
+  },
+  max_monster_effectiveness: {
+    type: "number",
+    description: "Maximum Monster Effectiveness percentage on Waystones (map_filters.map_magic_monsters)",
+  },
+  min_pack_size: { type: "number", description: "Minimum Waystone Packsize percentage (map_filters.map_packsize)" },
+  max_pack_size: { type: "number", description: "Maximum Waystone Packsize percentage (map_filters.map_packsize)" },
+  min_waystone_iir: { type: "number", description: "Minimum Waystone IIR percentage (map_filters.map_iir)" },
+  max_waystone_iir: { type: "number", description: "Maximum Waystone IIR percentage (map_filters.map_iir)" },
+  min_revives: { type: "integer", description: "Minimum Waystone Revives remaining (map_filters.map_revives)" },
+  max_revives: { type: "integer", description: "Maximum Waystone Revives remaining (map_filters.map_revives)" },
+  min_waystone_drop: { type: "number", description: "Minimum Waystone Drop Chance percentage (map_filters.map_bonus)" },
+  max_waystone_drop: { type: "number", description: "Maximum Waystone Drop Chance percentage (map_filters.map_bonus)" },
+} as const;
+
 export const EXILE_MCP_TOOLS = [
   {
     name: "exile-mcp_status",
@@ -777,6 +802,7 @@ export const EXILE_MCP_TOOLS = [
         open_prefixes: { type: "integer", description: "Minimum empty Prefix slots (pseudo.pseudo_number_of_empty_prefix_mods)" },
         open_suffixes: { type: "integer", description: "Minimum empty Suffix slots (pseudo.pseudo_number_of_empty_suffix_mods)" },
         open_affixes: { type: "integer", description: "Minimum empty total Affix slots (pseudo.pseudo_number_of_empty_affix_mods)" },
+        ...TRADE2_MAP_AND_MOD_SCHEMA_PROPERTIES,
         stats: {
           type: "array",
           description: "AND stat filters; each entry accepts { text, min?, max?, fractured?, desecrated?, implicit? } or { id, min?, max? }.",
@@ -894,6 +920,7 @@ export const EXILE_MCP_TOOLS = [
         open_prefixes: { type: "integer", description: "Minimum empty Prefix slots" },
         open_suffixes: { type: "integer", description: "Minimum empty Suffix slots" },
         open_affixes: { type: "integer", description: "Minimum empty total Affix slots" },
+        ...TRADE2_MAP_AND_MOD_SCHEMA_PROPERTIES,
         stats: {
           type: "array",
           description: "AND stat filters; each entry accepts { text, min?, max?, fractured?, desecrated?, implicit? } or { id, min?, max? }.",

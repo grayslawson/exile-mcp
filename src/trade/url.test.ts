@@ -757,4 +757,119 @@ describe("pricing 1.0.0 rules, synergy buckets, and legacy warnings", () => {
     });
     expect(built.unresolved_stats ?? []).toEqual([]);
   });
+
+  it("builds PoE2 1.0 Waystone map_filters, modifier counts, and excludes hazard stats with zero unresolved stats", () => {
+    const res = buildTrade2SearchUrl({
+      category: "map.waystone",
+      min_waystone_tier: 16,
+      min_monster_rarity: 30,
+      min_modifiers: 6,
+      corrupted: true,
+      exclude_stats: ["temp chains", "enfeeble", "monster ailment threshold"],
+    });
+
+    expect(res.unresolved_stats).toBeUndefined();
+    expect(res.warnings).toBeUndefined();
+
+    const payload = res.query as {
+      query: {
+        stats: Array<{ type: string; filters: Array<{ id: string; value?: Record<string, unknown> }> }>;
+        filters: Record<string, { filters: Record<string, unknown> }>;
+      };
+    };
+
+    expect(payload.query.filters.type_filters?.filters).toMatchObject({
+      category: { option: "map.waystone" },
+    });
+    expect(payload.query.filters.map_filters?.filters).toEqual({
+      map_tier: { min: 16 },
+      map_rare_monsters: { min: 30 },
+    });
+    expect(payload.query.filters.misc_filters?.filters).toEqual({
+      corrupted: { option: "true" },
+    });
+    expect(payload.query.stats).toEqual([
+      {
+        type: "and",
+        filters: [{ id: "pseudo.pseudo_number_of_affix_mods", value: { min: 6 } }],
+      },
+      {
+        type: "not",
+        filters: [
+          { id: "explicit.stat_1629357380" },
+          { id: "explicit.stat_2029171424" },
+          { id: "explicit.stat_1994551050" },
+        ],
+      },
+    ]);
+
+    const fullMapRes = buildTrade2SearchUrl({
+      category: "map.waystone",
+      min_waystone_tier: 15,
+      max_waystone_tier: 16,
+      min_monster_rarity: 25,
+      min_monster_effectiveness: 20,
+      min_pack_size: 15,
+      min_waystone_iir: 40,
+      min_revives: 1,
+      max_revives: 3,
+      min_waystone_drop: 80,
+      min_modifiers: 4,
+      max_modifiers: 6,
+    });
+    const fullPayload = fullMapRes.query as {
+      query: {
+        stats: Array<{ type: string; filters: Array<{ id: string; value?: Record<string, unknown> }> }>;
+        filters: Record<string, { filters: Record<string, unknown> }>;
+      };
+    };
+    expect(fullPayload.query.filters.map_filters?.filters).toEqual({
+      map_tier: { min: 15, max: 16 },
+      map_rare_monsters: { min: 25 },
+      map_magic_monsters: { min: 20 },
+      map_packsize: { min: 15 },
+      map_iir: { min: 40 },
+      map_revives: { min: 1, max: 3 },
+      map_bonus: { min: 80 },
+    });
+    expect(fullPayload.query.stats).toEqual([
+      {
+        type: "and",
+        filters: [{ id: "pseudo.pseudo_number_of_affix_mods", value: { min: 4, max: 6 } }],
+      },
+    ]);
+  });
+
+  it("builds Abyss Tablet URLs and resolves abyssal depths stat offline with zero unresolved stats", () => {
+    const res = buildTrade2SearchUrl({
+      base_type: "Abyss Tablet",
+      stats: [{ text: "abyssal depths", min: 18 }],
+    });
+
+    expect(res.unresolved_stats).toBeUndefined();
+    expect(res.warnings).toBeUndefined();
+    expect(res.resolved_stats).toEqual([
+      {
+        input: "abyssal depths",
+        id: "explicit.stat_2722831300",
+        text: "Abysses in Map have #% increased chance to lead to an Abyssal Depths",
+        matchType: "alias",
+        min: 18,
+      },
+    ]);
+
+    const payload = res.query as {
+      query: {
+        type?: string;
+        stats: Array<{ type: string; filters: Array<{ id: string; value?: Record<string, unknown> }> }>;
+      };
+    };
+    expect(payload.query.type).toBe("Abyss Tablet");
+    expect(payload.query.stats).toEqual([
+      {
+        type: "and",
+        filters: [{ id: "explicit.stat_2722831300", value: { min: 18 } }],
+      },
+    ]);
+  });
 });
