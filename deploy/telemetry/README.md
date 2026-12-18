@@ -8,6 +8,7 @@
 - Rejects payloads over **16 KiB** (`413`) and malformed schemas (`400`).
 - Uses an in-memory per-IP rate limiter (`60 req/min` default) and **immediately discards the IP** — no IP addresses, `User-Agent`, or HTTP headers are ever logged or written to disk.
 - Appends validated JSON objects to daily-rotated files: `/var/lib/exile-mcp-telemetry/events-YYYY-MM-DD.jsonl`.
+- Serves `GET /v1/latest.json` (and `HEAD /v1/latest.json` / `?nocount=1` without counting) with an in-memory cached response from npm (`EXILE_MCP_NPM_LATEST_URL`, default `https://registry.npmjs.org/exile-mcp/latest`; `EXILE_MCP_LATEST_CACHE_MS`, default `900000` = 15 minutes). Daily update-check counts are deduplicated in RAM with a random 32-byte daily salt (wiped at UTC midnight) and written strictly as aggregate counters (`totalChecks`, `approxUniqueIps`, `byVersion`, `byOs`) to `/var/lib/exile-mcp-telemetry/update-checks-YYYY-MM-DD.json`.
 
 ## Quick Start (NixOS + Traefik)
 

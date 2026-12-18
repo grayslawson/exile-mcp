@@ -238,7 +238,7 @@
     }
     .traffic-kpi-grid {
       display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
       gap: 14px;
       margin-bottom: 16px;
     }
@@ -1160,6 +1160,11 @@
           <div class="kpi-meta" id="tkpi-est-sub">Opt-in floor + 5–20% range</div>
         </div>
         <div class="kpi-card accent-verdigris">
+          <div class="kpi-label">Update-Check DAU</div>
+          <div class="kpi-value" id="tkpi-dau">—</div>
+          <div class="kpi-meta" id="tkpi-dau-sub">Awaiting first check</div>
+        </div>
+        <div class="kpi-card accent-verdigris">
           <div class="kpi-label">Opt-In Installs</div>
           <div class="kpi-value" id="tkpi-optin">—</div>
           <div class="kpi-meta" id="tkpi-optin-sub">Total / 7d / 24h</div>
@@ -1203,6 +1208,34 @@
           <div class="chart-wrap" id="npm-chart-wrap" style="height: 240px;">
             <svg class="chart-svg" id="npm-chart" aria-label="Daily npm downloads chart"></svg>
             <div class="chart-tooltip" id="npm-chart-tooltip"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-bottom: 16px;">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">Active Users &amp; Version Adoption (Update Checks)</h2>
+            <span class="panel-sub" id="dau-chart-sub">Anonymous daily update-check DAU (RAM-only daily salt, no IPs persisted)</span>
+          </div>
+          <div class="legend-row">
+            <span><span class="legend-swatch" style="background: #4CC3A1;"></span>Approx. unique DAU</span>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="chart-wrap" id="dau-chart-wrap" style="height: 210px; margin-bottom: 16px;">
+            <svg class="chart-svg" id="dau-chart" aria-label="Daily update-check DAU chart"></svg>
+            <div class="chart-tooltip" id="dau-chart-tooltip"></div>
+          </div>
+          <div class="grid-equal" style="margin-bottom: 0;">
+            <div>
+              <div class="panel-sub" id="uc-version-sub" style="margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.05em;">Version Adoption</div>
+              <div class="bar-list" id="uc-version-bars"></div>
+            </div>
+            <div>
+              <div class="panel-sub" id="uc-os-sub" style="margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.05em;">Platform Split</div>
+              <div class="bar-list" id="uc-os-bars"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -2065,6 +2098,125 @@
         renderGithubViewsChart(views.daily || []);
       }
 
+      function renderUpdateChecksSection(data) {
+        const uc = data?.updateChecks || { available: false, days: [], byVersion: {}, byOs: {}, byVersion7d: {}, byOs7d: {}, last7d: {} };
+        const svg = $("dau-chart");
+        const tooltip = $("dau-chart-tooltip");
+        const wrap = $("dau-chart-wrap");
+        const days = Array.isArray(uc.days) ? uc.days : [];
+        const l7 = uc.last7d || {};
+
+        if (!uc.available || !days.length) {
+          $("dau-chart-sub").textContent = "Awaiting first update check from v0.2.0-alpha.4+ clients";
+          svg.innerHTML = `<text x="50%" y="50%" text-anchor="middle" fill="#7C8496" font-family="JetBrains Mono" font-size="12">Awaiting first check — no update-checks-YYYY-MM-DD.json files yet</text>`;
+          $("uc-version-sub").textContent = "Version Adoption";
+          $("uc-os-sub").textContent = "Platform Split";
+          $("uc-version-bars").innerHTML = `<div class="text-muted mono">Awaiting first check.</div>`;
+          $("uc-os-bars").innerHTML = `<div class="text-muted mono">Awaiting first check.</div>`;
+          return;
+        }
+
+        $("dau-chart-sub").textContent = `${days.length}d · 7d peak ${fmtNum(l7.peakApproxUnique)} DAU · 7d avg ${fmtNum(l7.avgApproxUnique)} · ${fmtNum(l7.totalChecks)} total checks (7d)`;
+
+        const W = 960;
+        const H = 210;
+        const pad = { top: 18, right: 18, bottom: 30, left: 44 };
+        const innerW = W - pad.left - pad.right;
+        const innerH = H - pad.top - pad.bottom;
+        const maxVal = Math.max(1, ...days.map((d) => Number(d.approxUniqueIps) || 0));
+        const stepX = innerW / days.length;
+        const barW = Math.min(28, Math.max(8, stepX * 0.58));
+
+        const gridLines = [0, 0.25, 0.5, 0.75, 1].map((frac) => {
+          const y = pad.top + innerH - frac * innerH;
+          const val = Math.round(maxVal * frac);
+          return `
+            <line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="#232A37" stroke-dasharray="3 4" />
+            <text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" fill="#7C8496" font-family="JetBrains Mono" font-size="10">${val}</text>
+          `;
+        }).join("");
+
+        const bars = days.map((d, idx) => {
+          const uniq = Math.max(0, Number(d.approxUniqueIps) || 0);
+          const cx = pad.left + idx * stepX + stepX / 2;
+          const x = cx - barW / 2;
+          const h = uniq > 0 ? Math.max(2, (uniq / maxVal) * innerH) : 1;
+          const y = pad.top + innerH - h;
+          const showLabel = days.length <= 14 || idx % Math.ceil(days.length / 10) === 0 || idx === days.length - 1;
+          return `
+            <g class="dau-bar-g" data-idx="${idx}" style="cursor:pointer;">
+              <rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="3" fill="url(#dauGrad)" opacity="0.94" />
+              ${showLabel ? `<text x="${cx}" y="${H - 10}" text-anchor="middle" fill="#8E95A4" font-family="JetBrains Mono" font-size="10">${esc(String(d.date || "").slice(5))}</text>` : ""}
+              <rect x="${pad.left + idx * stepX}" y="${pad.top}" width="${stepX}" height="${innerH}" fill="transparent" />
+            </g>
+          `;
+        }).join("");
+
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        svg.innerHTML = `
+          <defs>
+            <linearGradient id="dauGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#60DFB9" />
+              <stop offset="100%" stop-color="#2D8C71" />
+            </linearGradient>
+          </defs>
+          ${gridLines}
+          ${bars}
+        `;
+
+        svg.querySelectorAll(".dau-bar-g").forEach((g) => {
+          g.addEventListener("mousemove", (ev) => {
+            const idx = Number(g.getAttribute("data-idx"));
+            const d = days[idx];
+            if (!d) return;
+            const rect = wrap.getBoundingClientRect();
+            tooltip.innerHTML = `
+              <div style="color:var(--verdigris); font-weight:600;">${esc(d.date)}</div>
+              <div>${fmtNum(d.approxUniqueIps)} approx. unique · ${fmtNum(d.totalChecks)} total checks</div>
+            `;
+            tooltip.style.opacity = "1";
+            tooltip.style.left = `${Math.min(rect.width - 210, Math.max(8, ev.clientX - rect.left + 12))}px`;
+            tooltip.style.top = `${Math.max(8, ev.clientY - rect.top - 52)}px`;
+          });
+          g.addEventListener("mouseleave", () => {
+            tooltip.style.opacity = "0";
+          });
+        });
+
+        const renderCountBars = (elId, latestMap, sum7dMap, barClass, prefix) => {
+          const latestEntries = Object.entries(latestMap || {}).sort((a, b) => b[1] - a[1]);
+          const sumEntries = Object.entries(sum7dMap || {}).sort((a, b) => b[1] - a[1]);
+          const primary = latestEntries.length ? latestEntries : sumEntries;
+          if (!primary.length) {
+            $(elId).innerHTML = `<div class="text-muted mono">No breakdown recorded yet.</div>`;
+            return;
+          }
+          const maxC = Math.max(1, ...primary.map(([, c]) => Number(c) || 0));
+          $(elId).innerHTML = primary.slice(0, 8).map(([key, count]) => {
+            const c = Number(count) || 0;
+            const c7d = Number((sum7dMap || {})[key]) || 0;
+            const metaText = c7d > 0 && latestEntries.length
+              ? `${fmtNum(c)} today/latest · ${fmtNum(c7d)} (7d)`
+              : `${fmtNum(c)}`;
+            return `
+              <div class="bar-item">
+                <div class="bar-row">
+                  <span class="text-ink">${esc(prefix ? `${prefix}${key}` : key)}</span>
+                  <span class="text-muted">${esc(metaText)}</span>
+                </div>
+                <div class="bar-track"><div class="bar-fill ${esc(barClass)}" style="width:${Math.max(4, Math.round((c / maxC) * 100))}%"></div></div>
+              </div>
+            `;
+          }).join("");
+        };
+
+        const dateTag = uc.latestDate ? ` (${uc.latestDate} vs 7d)` : "";
+        $("uc-version-sub").textContent = `Version Adoption${dateTag}`;
+        $("uc-os-sub").textContent = `Platform Split${dateTag}`;
+        renderCountBars("uc-version-bars", uc.byVersion, uc.byVersion7d, "verdigris", "v");
+        renderCountBars("uc-os-bars", uc.byOs, uc.byOs7d, "cobalt", "");
+      }
+
       function renderTraffic(data) {
         if (!data) return;
         const u = data.usage || {};
@@ -2072,6 +2224,7 @@
         const gh = data.github || {};
         const gt = data.githubTraffic || {};
         const gl = data.glama || {};
+        const uc = data.updateChecks || { available: false, today: null, last7d: {} };
         const range = u.estimatedTotalRange || { low: 0, high: 0 };
 
         $("tab-badge-traffic").textContent = range.low > 0 || range.high > 0
@@ -2088,6 +2241,17 @@
           ? `${fmtNum(u.observedOptInInstalls)} obs · est. ${fmtNum(range.low)}–${fmtNum(range.high)}`
           : `${fmtNum(u.observedOptInInstalls)} observed`;
         $("tkpi-est-sub").textContent = `Assumes 5–20% opt-in telemetry + ${fmtNum(u.quietDayMedian)}/d quiet baseline`;
+
+        if (uc.available) {
+          const dauToday = uc.today ? uc.today.approxUniqueIps : 0;
+          const peak7d = uc.last7d?.peakApproxUnique ?? 0;
+          const checksToday = uc.today ? uc.today.totalChecks : 0;
+          $("tkpi-dau").textContent = fmtNum(dauToday);
+          $("tkpi-dau-sub").textContent = `${fmtNum(peak7d)} 7d peak · ${fmtNum(checksToday)} checks today`;
+        } else {
+          $("tkpi-dau").textContent = "—";
+          $("tkpi-dau-sub").textContent = "Awaiting first check";
+        }
 
         $("tkpi-optin").textContent = fmtNum(u.observedOptInInstalls);
         $("tkpi-optin-sub").textContent = `${fmtNum(u.observedOptIn7d)} 7d · ${fmtNum(u.observedOptIn24h)} 24h${data.excludedEvents ? ` (${data.excludedEvents} mine hidden)` : ""}`;
@@ -2116,6 +2280,7 @@
 
         // Charts & GitHub traffic
         renderNpmChart(data);
+        renderUpdateChecksSection(data);
         renderGithubTraffic(data);
 
         // Release assets table

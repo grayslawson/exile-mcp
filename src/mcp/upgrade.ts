@@ -8,6 +8,7 @@ import { diffModPoolPacks, validateModPoolPack, type ModPoolDiffSummary, type Mo
 import { clearModPoolCache, getUserDataDir, type BundledModPoolPack } from "../data/pools.js";
 
 export const EXILE_MCP_REPO = "grayslawson/exile-mcp";
+export const DEFAULT_UPDATE_CHECK_URL = "https://exilemcp.duckdns.org/v1/latest.json";
 const DEFAULT_NPM_REGISTRY_URL = "https://registry.npmjs.org/exile-mcp/latest";
 const DEFAULT_NPM_PACKAGE_URL = "https://registry.npmjs.org/exile-mcp";
 const DEFAULT_GITHUB_RELEASE_API = `https://api.github.com/repos/${EXILE_MCP_REPO}/releases/latest`;
@@ -176,12 +177,26 @@ export function formatUpdateStderrBanner(res: UpdateCheckResult | null | undefin
  * Synchronous 0ms read of the local update-check cache file.
  * Returns null if update checks are disabled, missing, corrupt, or expired.
  */
+export function isUpdateCheckDisabled(opts: { automatic?: boolean } = {}): string | null {
+  if (process.env.EXILE_MCP_NO_UPDATE_CHECK === "1") {
+    return "Update checks disabled via EXILE_MCP_NO_UPDATE_CHECK=1.";
+  }
+  if (process.env.DO_NOT_TRACK === "1") {
+    return "Update checks disabled via DO_NOT_TRACK=1.";
+  }
+  if (opts.automatic && (process.env.CI === "true" || process.env.CI === "1")) {
+    return "Automatic update checks skipped in CI.";
+  }
+  return null;
+}
+
 export function readCachedUpdateCheck(opts: {
   currentVersion: string;
   cacheFile?: string;
   cacheTtlMs?: number;
+  automatic?: boolean;
 }): UpdateCheckResult | null {
-  if (process.env.EXILE_MCP_NO_UPDATE_CHECK === "1") return null;
+  if (isUpdateCheckDisabled({ automatic: opts.automatic })) return null;
   const cacheFile = opts.cacheFile ?? defaultCacheFile();
   const ttlMs = opts.cacheTtlMs ?? DEFAULT_UPDATE_CHECK_TTL_MS;
   if (!existsSync(cacheFile)) return null;
@@ -221,14 +236,17 @@ export async function checkForUpdate(opts: {
   cacheFile?: string;
   cacheTtlMs?: number;
   bypassCache?: boolean;
+  updateCheckUrl?: string;
   npmUrl?: string;
   githubUrl?: string;
   timeoutMs?: number;
+  automatic?: boolean;
 }): Promise<UpdateCheckResult> {
   const method = detectInstallMethod();
   const checkedAt = new Date().toISOString();
 
-  if (process.env.EXILE_MCP_NO_UPDATE_CHECK === "1") {
+  const disabledReason = isUpdateCheckDisabled({ automatic: opts.automatic });
+  if (disabledReason) {
     return {
       currentVersion: opts.currentVersion,
       latestVersion: null,
@@ -237,7 +255,7 @@ export async function checkForUpdate(opts: {
       installMethod: method,
       upgradeCommand: formatUpgradeInstructions(method, null),
       checkedAt,
-      note: "Update checks disabled via EXILE_MCP_NO_UPDATE_CHECK=1.",
+      note: disabledReason,
     };
   }
 
@@ -274,34 +292,61 @@ export async function checkForUpdate(opts: {
   let latestVersion: string | null = null;
   let source: UpdateCheckResult["source"] = "unavailable";
 
-  // 1. Try npm registry (supports both stable `latest` and `alpha` dist-tags)
-  try {
-    const npmEndpoint = opts.npmUrl ?? (opts.currentVersion.includes("-") ? DEFAULT_NPM_PACKAGE_URL : DEFAULT_NPM_REGISTRY_URL);
-    const res = await fetchFn(npmEndpoint, {
-      headers: { accept: "application/json", "user-agent": `exile-mcp/${opts.currentVersion}` },
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (res.ok) {
-      const body = (await res.json()) as { version?: string; "dist-tags"?: Record<string, string> };
-      if (body["dist-tags"]) {
-        const candidates = [body["dist-tags"].latest, body["dist-tags"].alpha].filter((v): v is string => Boolean(v));
-        for (const c of candidates) {
-          const clean = c.trim().replace(/^v/i, "");
-          if (!latestVersion || compareSemver(latestVersion, clean) < 0) {
-            latestVersion = clean;
+  // 1. Try privacy-preserving update-check endpoint first (unless caller pinned opts.npmUrl directly)
+  const shouldTryUpdateCheckEndpoint = opts.updateCheckUrl !== undefined || !opts.npmUrl;
+  if (shouldTryUpdateCheckEndpoint) {
+    const rawCheckBase = (opts.updateCheckUrl ?? process.env.EXILE_MCP_UPDATE_CHECK_URL ?? DEFAULT_UPDATE_CHECK_URL).trim();
+    if (rawCheckBase) {
+      try {
+        const sep = rawCheckBase.includes("?") ? "&" : "?";
+        const checkEndpoint = `${rawCheckBase}${sep}v=${encodeURIComponent(opts.currentVersion)}&os=${encodeURIComponent(process.platform)}`;
+        const res = await fetchFn(checkEndpoint, {
+          headers: { accept: "application/json", "user-agent": `exile-mcp/${opts.currentVersion}` },
+          signal: AbortSignal.timeout(Math.min(timeoutMs, 3_000)),
+        });
+        if (res.ok) {
+          const body = (await res.json()) as { version?: string };
+          if (typeof body?.version === "string" && body.version.trim()) {
+            latestVersion = body.version.trim().replace(/^v/i, "");
+            source = "npm";
           }
         }
-        if (latestVersion) source = "npm";
-      } else if (typeof body.version === "string" && body.version.trim()) {
-        latestVersion = body.version.trim().replace(/^v/i, "");
-        source = "npm";
+      } catch {
+        // Silently fall back to npm registry and GitHub Releases
       }
     }
-  } catch {
-    // Fallback to GitHub Releases
   }
 
-  // 2. Fallback to GitHub Releases API (tries /releases/latest, then /releases?per_page=5 to include prereleases)
+  // 2. Try npm registry (supports both stable `latest` and `alpha` dist-tags)
+  if (!latestVersion) {
+    try {
+      const npmEndpoint = opts.npmUrl ?? (opts.currentVersion.includes("-") ? DEFAULT_NPM_PACKAGE_URL : DEFAULT_NPM_REGISTRY_URL);
+      const res = await fetchFn(npmEndpoint, {
+        headers: { accept: "application/json", "user-agent": `exile-mcp/${opts.currentVersion}` },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (res.ok) {
+        const body = (await res.json()) as { version?: string; "dist-tags"?: Record<string, string> };
+        if (body["dist-tags"]) {
+          const candidates = [body["dist-tags"].latest, body["dist-tags"].alpha].filter((v): v is string => Boolean(v));
+          for (const c of candidates) {
+            const clean = c.trim().replace(/^v/i, "");
+            if (!latestVersion || compareSemver(latestVersion, clean) < 0) {
+              latestVersion = clean;
+            }
+          }
+          if (latestVersion) source = "npm";
+        } else if (typeof body.version === "string" && body.version.trim()) {
+          latestVersion = body.version.trim().replace(/^v/i, "");
+          source = "npm";
+        }
+      }
+    } catch {
+      // Fallback to GitHub Releases
+    }
+  }
+
+  // 3. Fallback to GitHub Releases API (tries /releases/latest, then /releases?per_page=5 to include prereleases)
   if (!latestVersion) {
     const ghEndpoints = opts.githubUrl
       ? [opts.githubUrl]

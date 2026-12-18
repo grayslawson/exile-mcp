@@ -551,4 +551,110 @@ describe("telemetry dashboard Traffic & Usage helpers and /api/traffic", () => {
       await new Promise<void>((resolve) => s2.server.close(() => resolve()));
     }
   });
+
+  it("readUpdateChecksDir and GET /api/traffic aggregate daily update-check DAU and raise low estimate floor", async () => {
+    const dir = mkTmp("exile-traffic-dau-");
+    // @ts-expect-error plain ESM without types
+    const mod = await import("../../deploy/telemetry/dashboard/server.mjs");
+
+    // Empty dir -> empty array & available: false
+    expect(mod.readUpdateChecksDir(dir)).toEqual([]);
+    expect(mod.readUpdateChecksDir(path.join(dir, "missing"))).toEqual([]);
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const yesterdayStr = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+
+    fs.writeFileSync(
+      path.join(dir, `update-checks-${yesterdayStr}.json`),
+      JSON.stringify({
+        date: yesterdayStr,
+        totalChecks: 30,
+        approxUniqueIps: 14,
+        byVersion: { "0.2.0-alpha.3": 10, "0.2.0-alpha.2": 4 },
+        byOs: { win32: 9, linux: 5 },
+        updatedAt: `${yesterdayStr}T23:55:00.000Z`,
+      }),
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(dir, `update-checks-${todayStr}.json`),
+      JSON.stringify({
+        date: todayStr,
+        totalChecks: 18,
+        approxUniqueIps: 9,
+        byVersion: { "0.2.0-alpha.4": 6, "0.2.0-alpha.3": 3 },
+        byOs: { win32: 6, darwin: 2, linux: 1 },
+        updatedAt: `${todayStr}T12:00:00.000Z`,
+      }),
+      "utf8",
+    );
+    // Corrupt file should be ignored gracefully
+    fs.writeFileSync(path.join(dir, "update-checks-2026-01-01.json"), "{corrupt json", "utf8");
+
+    const parsedDays = mod.readUpdateChecksDir(dir);
+    expect(parsedDays).toHaveLength(2);
+    expect(parsedDays[0].date).toBe(yesterdayStr);
+    expect(parsedDays[1].date).toBe(todayStr);
+
+    const okMock = makeMockFetch();
+    const { server } = mod.createTelemetryDashboardServer({
+      localDir: dir,
+      disableAutoStart: true,
+      fetchImpl: okMock.fetchImpl,
+      trafficConfig: { githubToken: "", cacheTtlMs: 600_000 },
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as AddressInfo).port;
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/api/traffic`);
+      expect(res.status).toBe(200);
+      const j = (await res.json()) as any;
+      expect(j.updateChecks.available).toBe(true);
+      expect(j.updateChecks.today.approxUniqueIps).toBe(9);
+      expect(j.updateChecks.today.totalChecks).toBe(18);
+      expect(j.updateChecks.last7d).toEqual({
+        totalChecks: 48,
+        avgApproxUnique: 11.5,
+        peakApproxUnique: 14,
+        daysWithData: 2,
+      });
+      expect(j.updateChecks.days).toHaveLength(2);
+      expect(j.updateChecks.byVersion).toEqual({ "0.2.0-alpha.4": 6, "0.2.0-alpha.3": 3 });
+      expect(j.updateChecks.byVersion7d).toEqual({
+        "0.2.0-alpha.3": 13,
+        "0.2.0-alpha.2": 4,
+        "0.2.0-alpha.4": 6,
+      });
+      expect(j.updateChecks.byOs).toEqual({ win32: 6, darwin: 2, linux: 1 });
+      // Low floor raised from 0 opt-in installs to 7d peak update-check DAU (14)
+      expect(j.usage.updateCheckDauToday).toBe(9);
+      expect(j.usage.updateCheckDauPeak7d).toBe(14);
+      expect(j.usage.estimatedTotalRange.low).toBe(14);
+      expect(j.usage.methodology).toContain("7d peak update-check DAU");
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+
+    // Empty dir traffic response -> updateChecks.available: false
+    const emptyDir = mkTmp("exile-traffic-empty-dau-");
+    const sEmpty = mod.createTelemetryDashboardServer({
+      localDir: emptyDir,
+      disableAutoStart: true,
+      fetchImpl: okMock.fetchImpl,
+      trafficConfig: { githubToken: "", cacheTtlMs: 600_000 },
+    });
+    await new Promise<void>((resolve) => sEmpty.server.listen(0, "127.0.0.1", resolve));
+    const emptyPort = (sEmpty.server.address() as AddressInfo).port;
+    try {
+      const res = await fetch(`http://127.0.0.1:${emptyPort}/api/traffic`);
+      expect(res.status).toBe(200);
+      const j = (await res.json()) as any;
+      expect(j.updateChecks.available).toBe(false);
+      expect(j.updateChecks.today).toBeNull();
+      expect(j.updateChecks.days).toEqual([]);
+      expect(j.usage.estimatedTotalRange.low).toBe(0);
+    } finally {
+      await new Promise<void>((resolve) => sEmpty.server.close(() => resolve()));
+    }
+  });
 });
