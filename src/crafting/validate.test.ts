@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { ALLOY_CATALOG_1_0 } from "../data/alloys-1.0.js";
+import { checkPoe2Copy } from "../knowledge/glossary.js";
 import { createExileMcpMcpHandler } from "../mcp/server.js";
 import { guardMidCraft, guardPlan, runCraftValidate } from "./guard.js";
 import { DEFAULT_CRAFTING_RULES, itemStateFromText, validateCraftSequence, validateCraftStep, type CraftItemState, type CraftingRule } from "./validate.js";
@@ -358,5 +360,226 @@ Item Level: 82
     const whittleEntry = Object.values(ssp.policy).find((e) => e.actionId === "whittling_chaos");
     expect(whittleEntry?.action).toMatch(/lowest mod ilvl/i);
     expect(ssp.policy[sspStateKey(0, 0, 0)]).toBeDefined();
+  });
+});
+
+describe("Wave 1C PoE 2 1.0 validation rules", () => {
+  const rareBody = (over: Partial<CraftItemState> = {}): CraftItemState => ({
+    itemClass: "Body Armours",
+    baseType: "Feathered Raiment",
+    ilvl: 82,
+    rarity: "rare",
+    mods: [
+      { text: "+100 to maximum Life", side: "prefix" },
+      { text: "+35% to Fire Resistance", side: "suffix" },
+    ],
+    ...over,
+  });
+
+  it("validates Vaal Orb, Omen of Corruption, and Vaal Cultivation Orb with irreversible warnings", () => {
+    const vaal = validateCraftStep(rareBody(), { action: "Vaal Orb" });
+    expect(vaal.result.status).toBe("ok");
+    expect(vaal.next.corrupted).toBe(true);
+    expect(vaal.result.risks.some((r) => /irreversible/i.test(r.text))).toBe(true);
+
+    const omenVaal = validateCraftStep(rareBody(), { action: "Omen of Corruption + Vaal Orb" });
+    expect(omenVaal.result.status).toBe("ok");
+    expect(omenVaal.next.corrupted).toBe(true);
+    expect(omenVaal.result.risks.some((r) => /removes the no-change outcome/i.test(r.text))).toBe(true);
+
+    expect(validateCraftStep(rareBody({ corrupted: true }), { action: "Vaal Orb" }).result.status).toBe("blocked");
+    expect(validateCraftStep(rareBody({ mirrored: true }), { action: "Vaal Orb" }).result.status).toBe("blocked");
+    expect(validateCraftStep(rareBody(), { action: "Omen of Corruption + Exalted Orb" }).result.status).toBe("blocked");
+
+    // Vaal Cultivation Orb requires Unique, non-corrupted/non-mirrored, and rejects Omen of Corruption
+    expect(validateCraftStep(rareBody(), { action: "Vaal Cultivation Orb" }).result.status).toBe("blocked");
+    const uniqueArmor = rareBody({ rarity: "unique", baseType: "Doryani's Prototype" });
+    expect(validateCraftStep({ ...uniqueArmor, corrupted: true }, { action: "Vaal Cultivation Orb" }).result.status).toBe("blocked");
+    expect(validateCraftStep({ ...uniqueArmor, mirrored: true }, { action: "Vaal Cultivation Orb" }).result.status).toBe("blocked");
+    expect(validateCraftStep(uniqueArmor, { action: "Omen of Corruption + Vaal Cultivation Orb" }).result.status).toBe("blocked");
+
+    const cultOk = validateCraftStep(uniqueArmor, { action: "Vaal Cultivation Orb" });
+    expect(cultOk.result.status).toBe("ok");
+    expect(cultOk.next.corrupted).toBe(true);
+    expect(cultOk.result.risks.some((r) => /irreversible/i.test(r.text))).toBe(true);
+    expect(cultOk.result.risks.some((r) => /Lightning Resistance/i.test(r.text))).toBe(true);
+  });
+
+  it("validates Orb of Chance / Omen of Chance (Normal only, non-corrupted, destruction risk)", () => {
+    const normalBelt: CraftItemState = { itemClass: "Belts", baseType: "Heavy Belt", ilvl: 82, rarity: "normal", mods: [] };
+    const blindChance = validateCraftStep(normalBelt, { action: "Orb of Chance" });
+    expect(blindChance.result.status).toBe("ok");
+    expect(blindChance.result.risks.some((r) => r.severity === "high" && /destroys/i.test(r.text))).toBe(true);
+
+    const safeChance = validateCraftStep(normalBelt, { action: "Omen of Chance + Orb of Chance" });
+    expect(safeChance.result.status).toBe("ok");
+    expect(safeChance.result.risks.some((r) => /prevents.*destroyed/i.test(r.text))).toBe(true);
+
+    expect(validateCraftStep({ ...normalBelt, rarity: "magic" }, { action: "Orb of Chance" }).result.status).toBe("blocked");
+    expect(validateCraftStep({ ...normalBelt, rarity: "rare" }, { action: "Orb of Chance" }).result.status).toBe("blocked");
+    expect(validateCraftStep({ ...normalBelt, corrupted: true }, { action: "Orb of Chance" }).result.status).toBe("blocked");
+    expect(validateCraftStep(rareBody(), { action: "Omen of Chance + Exalted Orb" }).result.status).toBe("blocked");
+  });
+
+  it("validates Artificer's Orb socket caps by item class and rejects corrupted/mirrored/non-socketable items", () => {
+    const body0 = rareBody({ sockets: 0 });
+    const body1 = validateCraftStep(body0, { action: "Artificer's Orb" });
+    expect(body1.result.status).toBe("ok");
+    expect(body1.next.sockets).toBe(1);
+    const body2 = validateCraftStep(body1.next, { action: "Artificer's Orb" });
+    expect(body2.result.status).toBe("ok");
+    expect(body2.next.sockets).toBe(2);
+    const body3 = validateCraftStep(body2.next, { action: "Artificer's Orb" });
+    expect(body3.result.status).toBe("blocked");
+    expect(body3.result.reasons.join(" ")).toMatch(/2\/2 socket/i);
+
+    const gloves1: CraftItemState = { itemClass: "Gloves", ilvl: 82, rarity: "rare", sockets: 1, mods: [] };
+    expect(validateCraftStep(gloves1, { action: "Artificer's Orb" }).result.status).toBe("blocked");
+
+    const ring: CraftItemState = { itemClass: "Rings", ilvl: 82, rarity: "rare", mods: [] };
+    expect(validateCraftStep(ring, { action: "Artificer's Orb" }).result.status).toBe("blocked");
+    expect(validateCraftStep(rareBody({ corrupted: true }), { action: "Artificer's Orb" }).result.status).toBe("blocked");
+    expect(validateCraftStep(rareBody({ mirrored: true }), { action: "Artificer's Orb" }).result.status).toBe("blocked");
+
+    // Reads Sockets: S S from pasted text
+    const pastedBody = itemStateFromText(`Item Class: Body Armours
+Rarity: Rare
+Test Vest
+Feathered Raiment
+--------
+Sockets: S S
+--------
+Item Level: 82`);
+    expect(pastedBody.sockets).toBe(2);
+    expect(validateCraftStep(pastedBody, { action: "Artificer's Orb" }).result.status).toBe("blocked");
+  });
+
+  it("validates Greater/Perfect Orb of Augmentation (Magic with 1 open affix slot and ilvl floor)", () => {
+    const magicOneMod: CraftItemState = {
+      itemClass: "Bows",
+      ilvl: 82,
+      rarity: "magic",
+      mods: [{ text: "+150% increased Physical Damage", side: "prefix" }],
+    };
+    const greaterOk = validateCraftStep(magicOneMod, { action: "Greater Orb of Augmentation" });
+    expect(greaterOk.result.status).toBe("ok");
+    expect(greaterOk.next.mods).toHaveLength(2);
+
+    const perfectOk = validateCraftStep(magicOneMod, { action: "Perfect Orb of Augmentation" });
+    expect(perfectOk.result.status).toBe("ok");
+    expect(perfectOk.next.mods).toHaveLength(2);
+
+    // Rejects Normal, Rare, full 2-mod Magic, and below ilvl floor (44 / 70)
+    expect(validateCraftStep({ ...magicOneMod, rarity: "normal", mods: [] }, { action: "Greater Orb of Augmentation" }).result.status).toBe("blocked");
+    expect(validateCraftStep({ ...magicOneMod, rarity: "rare" }, { action: "Perfect Orb of Augmentation" }).result.status).toBe("blocked");
+    expect(validateCraftStep(greaterOk.next, { action: "Greater Orb of Augmentation" }).result.status).toBe("blocked");
+    expect(validateCraftStep({ ...magicOneMod, ilvl: 40 }, { action: "Greater Orb of Augmentation" }).result.status).toBe("blocked");
+    expect(validateCraftStep({ ...magicOneMod, ilvl: 65 }, { action: "Perfect Orb of Augmentation" }).result.status).toBe("blocked");
+  });
+
+  it("validates Expedition Recombinator / Omen of Recombination and 3-to-1 Reforging Bench", () => {
+    const bowA: CraftItemState = {
+      itemClass: "Bows",
+      baseType: "Warmonger Bow",
+      ilvl: 82,
+      rarity: "rare",
+      mods: [{ text: "+150% increased Physical Damage", side: "prefix" }],
+    };
+    const bowB: CraftItemState = {
+      itemClass: "Bows",
+      baseType: "Gemini Bow",
+      ilvl: 80,
+      rarity: "rare",
+      mods: [{ text: "25% increased Attack Speed", side: "suffix" }],
+    };
+    const recomb = validateCraftStep(bowA, {
+      action: "Expedition Recombinator + Omen of Recombination",
+      donorItems: [bowB],
+    });
+    expect(recomb.result.status).toBe("ok");
+    expect(recomb.result.risks.some((r) => /50\/50/i.test(r.text))).toBe(true);
+    expect(recomb.result.risks.some((r) => /destroyed on Recombinator failure/i.test(r.text))).toBe(true);
+    expect(recomb.result.risks.some((r) => /Lucky/i.test(r.text))).toBe(true);
+
+    // Mismatched item class or corrupted donor blocked
+    expect(
+      validateCraftStep(bowA, {
+        action: "Expedition Recombinator",
+        donorItems: [{ itemClass: "Gloves", rarity: "rare", ilvl: 82, mods: [] }],
+      }).result.status,
+    ).toBe("blocked");
+    expect(
+      validateCraftStep(bowA, {
+        action: "Expedition Recombinator",
+        donorItems: [{ ...bowB, corrupted: true }],
+      }).result.status,
+    ).toBe("blocked");
+
+    // 3-to-1 Reforging Bench / Forgemaster's Bench
+    const bench3 = validateCraftStep(bowA, {
+      action: "3-to-1 Reforging Bench",
+      donorItems: [
+        { ...bowA, ilvl: 78 },
+        { ...bowA, ilvl: 84 },
+      ],
+    });
+    expect(bench3.result.status).toBe("ok");
+    expect(bench3.next.ilvl).toBe(78);
+    expect(bench3.next.mods).toEqual([]);
+
+    expect(validateCraftStep(bowA, { action: "Forgemaster's Bench" }).result.status).toBe("ok");
+    expect(
+      validateCraftStep(bowA, {
+        action: "3-to-1 Reforging Bench",
+        donorItems: [
+          { ...bowA, baseType: "Gemini Bow" },
+          { ...bowA },
+        ],
+      }).result.status,
+    ).toBe("blocked");
+    expect(
+      validateCraftStep(bowA, {
+        action: "3-to-1 Reforging Bench",
+        donorItems: [
+          { ...bowA, rarity: "magic" },
+          { ...bowA },
+        ],
+      }).result.status,
+    ).toBe("blocked");
+    expect(
+      validateCraftStep(bowA, {
+        action: "3-to-1 Reforging Bench",
+        donorItems: [{ ...bowA }],
+      }).result.status,
+    ).toBe("blocked");
+  });
+
+  it("recognizes all 13 Verisium Remnant Alloys from alloys-1.0.ts and enforces 1/2 crafted-mod cap", () => {
+    expect(ALLOY_CATALOG_1_0).toHaveLength(13);
+    for (const alloy of ALLOY_CATALOG_1_0) {
+      const res = validateCraftStep(rareBody(), { action: alloy.name });
+      expect(res.result.status, alloy.name).toBe("ok");
+      expect(res.next.mods.some((m) => m.crafted), alloy.name).toBe(true);
+
+      // 2nd alloy without Astrid's Creativity is blocked; with Astrid's Creativity succeeds; 3rd is blocked
+      const secondBlocked = validateCraftStep(res.next, { action: alloy.name });
+      expect(secondBlocked.result.status, `${alloy.name} cap 1`).toBe("blocked");
+
+      const withAstrid = validateCraftStep(res.next, { action: "Socket Astrid's Creativity" });
+      expect(withAstrid.result.status).toBe("ok");
+      const secondOk = validateCraftStep(withAstrid.next, { action: alloy.name });
+      expect(secondOk.result.status, `${alloy.name} cap 2`).toBe("ok");
+      expect(validateCraftStep(secondOk.next, { action: alloy.name }).result.status).toBe("blocked");
+    }
+  });
+
+  it("validates Omen of the Blessed with Divine Orb and keeps all new rules/warnings glossary-clean", () => {
+    const blessed = validateCraftStep(rareBody(), { action: "Omen of the Blessed + Divine Orb" });
+    expect(blessed.result.status).toBe("ok");
+    expect(blessed.result.risks.some((r) => /implicit/i.test(r.text))).toBe(true);
+    expect(validateCraftStep(rareBody(), { action: "Omen of the Blessed + Exalted Orb" }).result.status).toBe("blocked");
+
+    const allRuleText = DEFAULT_CRAFTING_RULES.map((r) => r.effect).join("\n");
+    expect(checkPoe2Copy(allRuleText)).toEqual({ ok: true, issues: [] });
   });
 });

@@ -1,3 +1,4 @@
+import { ALLOY_CATALOG_1_0 } from "../data/alloys-1.0.js";
 import {
   BLOODFORGED_KNOWN_MODS,
   BLOODVIAL_CATALOG_1_0,
@@ -47,7 +48,9 @@ export interface CraftItemState {
   ilvl: number;
   rarity: ItemRarity;
   mods: ItemMod[];
+  sockets?: number;
   corrupted?: boolean;
+  sanctified?: boolean;
   mirrored?: boolean;
   maxPrefixes?: number;
   maxSuffixes?: number;
@@ -74,6 +77,8 @@ export interface CraftStep {
   target?: string;
   /** Optional hit probability from a planner step; <= 0 flags an unreachable step. */
   hit_prob?: number;
+  /** Additional donor item(s) for multi-item benches (1 extra for Recombinator, 2 extra for 3-to-1). */
+  donorItems?: Array<Partial<CraftItemState>>;
 }
 
 export interface StepRisk {
@@ -99,12 +104,12 @@ const rule = (
   extra: Partial<CraftingRule> = {},
 ): CraftingRule => ({ id, appliesTo, rarity, effect, source: "exile-mcp built-in (PoE2 1.0.0 mechanics notes)", verified: true, ...extra });
 
-const FLOORS: Array<[string, number, number]> = [
-  ["transmute", 44, 70],
-  ["augment", 44, 70],
-  ["regal", 35, 50],
-  ["chaos", 35, 50],
-  ["exalt", 35, 50],
+const FLOORS: Array<[string, number, number, ItemRarity[]]> = [
+  ["transmute", 44, 70, ["normal"]],
+  ["augment", 44, 70, ["magic"]],
+  ["regal", 35, 50, ["magic"]],
+  ["chaos", 35, 50, ["rare"]],
+  ["exalt", 35, 50, ["rare"]],
 ];
 
 /** Minimal built-in rule set; the integrator can pass the generated game-data rules instead. */
@@ -116,7 +121,11 @@ export const DEFAULT_CRAFTING_RULES: readonly CraftingRule[] = [
   rule("orb.exalt", ["orb:exalt"], ["rare"], "Exalted Orb adds a random modifier to a Rare item with an open affix slot."),
   rule("orb.chaos", ["orb:chaos"], ["rare"], "Chaos Orb removes a random non-fractured modifier and adds a new one on a Rare item."),
   rule("orb.annul", ["orb:annul"], ["magic", "rare"], "Orb of Annulment removes a random non-fractured modifier."),
-  rule("orb.divine", ["orb:divine"], ["magic", "rare"], "Divine Orb rerolls modifier values on a non-corrupted item."),
+  rule("orb.divine", ["orb:divine"], ["normal", "magic", "rare", "unique"], "Divine Orb rerolls explicit and implicit modifier values on a non-corrupted item (Omen of the Blessed restricts it to implicits only)."),
+  rule("orb.vaal", ["orb:vaal"], ["normal", "magic", "rare", "unique"], "Vaal Orb irreversibly Corrupts a non-corrupted item (no change, corruption enchantment, extra socket, or modified modifiers; Omen of Corruption removes no-change)."),
+  rule("orb.vaal_cultivation", ["orb:vaal_cultivation"], ["unique"], "Vaal Cultivation Orb irreversibly Corrupts a Unique item (transforms non-Vaal Uniques into a Corrupted Unique of the same class, or replaces up to 2 mods on Corrupted Vaal Uniques)."),
+  rule("orb.chance", ["orb:chance"], ["normal"], "Orb of Chance attempts to upgrade a Normal item into a Unique of the same base type (destroys the item on failure unless Omen of Chance is active)."),
+  rule("orb.artificer", ["orb:artificer"], ["normal", "magic", "rare", "unique"], "Artificer's Orb adds 1 Rune/Soul Core socket up to the item class cap (2 on Body Armours and Two-Handed Weapons; 1 on One-Handed Weapons, Helmets, Gloves, Boots, Shields, and Foci; 0 on Jewellery, Quivers, and Jewels)."),
   rule("orb.fracture", ["orb:fracture"], ["rare"], "Fracturing Orb locks 1 random non-Desecrated modifier on a Rare item with at least 4 fracturable modifiers (Desecrated mods cannot be fractured)."),
   rule("essence.magic_to_rare", ["essence:magic_to_rare"], ["magic"], "Lesser/Normal/Greater Essences upgrade a Magic item to Rare with a guaranteed crafted modifier (Magic only; 1 crafted modifier cap unless Astrid's Creativity is socketed)."),
   rule("essence.rare_replace", ["essence:rare_replace"], ["rare"], "Perfect/Corrupted Essences remove a random non-fractured modifier from a Rare item and add a guaranteed crafted modifier (Rare only; 1 crafted modifier cap unless Astrid's Creativity is socketed)."),
@@ -127,7 +136,9 @@ export const DEFAULT_CRAFTING_RULES: readonly CraftingRule[] = [
   rule("rune.astrid_overwrite", ["rune:astrid_overwrite"], ["normal", "magic", "rare"], "Astrid's Creativity is Socket-bound and cannot be overwritten while 2 crafted modifiers exist on the item."),
   rule("orb.flux", ["orb:flux"], ["magic", "rare"], "Fluxes (Blazing/Chilling/Crackling/Void/Perfect Flux) transform a non-fractured modifier into the target element/tier without duplicating existing modifier types."),
   rule("orb.lock", ["orb:lock"], ["normal", "magic", "rare"], "Hinekora's Lock previews the outcome of the next currency applied to the item without modifying it."),
-  rule("omen.sanctification", ["omen:sanctification"], ["normal", "magic", "rare"], "Omen of Sanctification (with Divine Orb) irreversibly Sanctifies/Corrupts the item while scaling modifier values; no further modification is possible afterward."),
+  rule("omen.sanctification", ["omen:sanctification"], ["normal", "magic", "rare", "unique"], "Omen of Sanctification (with Divine Orb) irreversibly Sanctifies/Corrupts the item while scaling modifier values (0.8x-1.2x); no further modification is possible afterward."),
+  rule("bench.recombinator", ["bench:recombinator"], ["magic", "rare"], "Expedition Recombinator combines 2 compatible non-corrupted Magic/Rare donor items (both destroyed on failure; 50/50 base selection if different bases). Omen of Recombination makes the attempt Lucky."),
+  rule("bench.reforge_3_to_1", ["bench:reforge_3_to_1"], ["normal", "magic", "rare", "unique"], "3-to-1 Reforging Bench (Forgemaster's Bench) consumes 3 non-corrupted items of the same base type and rarity to produce 1 un-crafted item at the minimum ilvl of the 3."),
   rule("desecrate.base", ["desecrate"], ["rare"], "Desecrating (Preserved/Ancient Bone + Well of Souls) adds an unrevealed Desecrated modifier to an open affix slot on a Rare item (or replaces 1 random modifier on a full 6-mod Rare)."),
   rule("desecrate.ancient", ["desecrate:ancient"], ["rare"], "Ancient Bone Desecration only rolls modifiers of level 40+.", { minModLevel: 40 }),
   rule("bloodvial.suffix", ["bloodvial"], ["rare"], "Bloodvials mark a non-fractured, non-Desecrated suffix on a Rare item (ilvl 65+, max 1 per item) to reforge into an exclusive Bloodforged suffix (minModLevel 65) at Varric's Reforging Bench.", {
@@ -142,14 +153,18 @@ export const DEFAULT_CRAFTING_RULES: readonly CraftingRule[] = [
   rule("forgemark.reforge", ["forgemark:standard", "forgemark:greater", "forgemark:perfect"], ["rare"], "Forgemarks mark non-fractured, non-Desecrated modifiers on an unfractured Rare item to reforge into Fractured modifiers at Varric's Reforging Bench (N Forgemarks + up to 1 Bloodvial may be stacked onto distinct mods before the single Reforge)."),
   rule("conquerors.reforge", ["conquerors:reforge"], ["rare"], "Varric's Reforging Bench executes all staged Forgemarks and Bloodvial marks in a single Reforge (max 1 Reforge per item)."),
   rule("omen.whittling", ["omen:whittling"], ["rare"], "Omen of Whittling makes Chaos Orb remove the lowest-level non-fractured modifier.", { verified: false }),
-  ...FLOORS.flatMap(([orb, g, p]) => [
-    rule(`orb.${orb}.greater`, [`orb:${orb}:greater`], ["normal", "magic", "rare"], `Greater ${orb} only rolls modifiers of level ${g}+.`, { minModLevel: g }),
-    rule(`orb.${orb}.perfect`, [`orb:${orb}:perfect`], ["normal", "magic", "rare"], `Perfect ${orb} only rolls modifiers of level ${p}+.`, { minModLevel: p }),
+  ...FLOORS.flatMap(([orb, g, p, rarities]) => [
+    rule(`orb.${orb}.greater`, [`orb:${orb}:greater`], rarities, `Greater ${orb} only rolls modifiers of level ${g}+.`, { minModLevel: g }),
+    rule(`orb.${orb}.perfect`, [`orb:${orb}:perfect`], rarities, `Perfect ${orb} only rolls modifiers of level ${p}+.`, { minModLevel: p }),
   ]),
 ];
 
 const ORB_PATTERNS: Array<[RegExp, string]> = [
   [/fractur(?:ing|e)\s+orb/i, "fracture"],
+  [/vaal\s+cultivation\s+orb/i, "vaal_cultivation"],
+  [/\bvaal\s+orb\b|\bvaal\s+(?:it|slam|corrupt\w*)\b|^vaal$/i, "vaal"],
+  [/\borb\s+of\s+chance\b|\bchance\s+orb\b/i, "chance"],
+  [/\bartificer'?s?\s+orb\b/i, "artificer"],
   [/transmut/i, "transmute"],
   [/augment/i, "augment"],
   [/regal/i, "regal"],
@@ -187,6 +202,10 @@ type OmenKind =
   | "necromancy"
   | "putrefaction"
   | "sanctification"
+  | "corruption"
+  | "chance"
+  | "recombination"
+  | "blessed"
   | "homogenising"
   | "homogenising_regal"
   | "removed_legacy"
@@ -212,6 +231,10 @@ function classifyOmen(name: string): Omen | null {
   }
   if (/putrefaction/.test(n)) return { name, side, kind: "putrefaction" };
   if (/sanctification/.test(n)) return { name, side, kind: "sanctification" };
+  if (/corruption/.test(n)) return { name, side, kind: "corruption" };
+  if (/chance/.test(n)) return { name, side, kind: "chance" };
+  if (/recombination/.test(n)) return { name, side, kind: "recombination" };
+  if (/blessed/.test(n)) return { name, side, kind: "blessed" };
   if (/exaltation/.test(n)) return { name, side, kind: "exalt" };
   if (/coronation|(?:sinistral|dextral)\s+alchemy|greater\s+annulment/.test(n)) {
     return { name, side, kind: "removed_legacy" };
@@ -239,6 +262,10 @@ const OMEN_APPLIES: Record<OmenKind, string[]> = {
   necromancy: ["desecrate"],
   putrefaction: ["desecrate"],
   sanctification: ["orb:divine", "omen:sanctification"],
+  corruption: ["orb:vaal"],
+  chance: ["orb:chance"],
+  recombination: ["bench:recombinator"],
+  blessed: ["orb:divine"],
   homogenising: [],
   homogenising_regal: [],
   removed_legacy: [],
@@ -255,31 +282,38 @@ interface AlloySpec {
   ranges?: Array<{ text: string; min: number; max: number }>;
 }
 
-const ALLOY_CATALOG_LOCAL: readonly AlloySpec[] = [
-  { name: "Adaptive Alloy", aliases: ["adaptive alloy"], side: "unknown" },
-  { name: "Celestial Alloy", aliases: ["celestial alloy"], side: "unknown" },
-  { name: "Cyclonic Alloy", aliases: ["cyclonic alloy"], side: "unknown" },
-  { name: "Expansive Alloy", aliases: ["expansive alloy"], side: "unknown" },
-  { name: "Mystic Alloy", aliases: ["mystic alloy"], side: "unknown" },
-  { name: "Prismatic Alloy", aliases: ["prismatic alloy"], side: "unknown" },
-  { name: "Protective Alloy", aliases: ["protective alloy"], side: "unknown" },
-  { name: "Runic Alloy", aliases: ["runic alloy"], side: "unknown" },
-  { name: "Sovereign Alloy", aliases: ["sovereign alloy"], side: "unknown" },
-  { name: "Swift Alloy", aliases: ["swift alloy"], side: "unknown" },
-  { name: "The Runebinder's Alloy", aliases: ["the runebinder's alloy", "runebinder's alloy", "the runebinders alloy", "runebinders alloy"], side: "unknown" },
-  { name: "The Runefather's Alloy", aliases: ["the runefather's alloy", "runefather's alloy", "the runefathers alloy", "runefathers alloy"], side: "unknown" },
-  {
-    name: "Transcendent Alloy",
-    aliases: ["transcendent alloy"],
-    side: "suffix",
-    modText: "39-47% increased Cast Speed / Gain 11-16% of Elemental Damage as Extra Cold Damage",
-    templateText: "#% increased Cast Speed / Gain #% of Elemental Damage as Extra Cold Damage",
-    ranges: [
-      { text: "#% increased Cast Speed", min: 39, max: 47 },
-      { text: "Gain #% of Elemental Damage as Extra Cold Damage", min: 11, max: 16 },
-    ],
-  },
-];
+const ALLOY_CATALOG_LOCAL: readonly AlloySpec[] = ALLOY_CATALOG_1_0.map((entry) => {
+  const safeAliases = new Set<string>([
+    entry.name.toLowerCase(),
+    entry.slug.toLowerCase(),
+    ...entry.aliases.filter((a) => /\balloy\b/i.test(a)).map((a) => a.toLowerCase()),
+  ]);
+  if (entry.slug === "the-runebinders-alloy") {
+    safeAliases.add("the runebinders alloy");
+    safeAliases.add("runebinder's alloy");
+    safeAliases.add("runebinders alloy");
+  } else if (entry.slug === "the-runefathers-alloy") {
+    safeAliases.add("the runefathers alloy");
+    safeAliases.add("runefather's alloy");
+    safeAliases.add("runefathers alloy");
+  }
+  const isTranscendent = entry.slug === "transcendent-alloy";
+  return {
+    name: entry.name,
+    aliases: [...safeAliases],
+    side: entry.verifiedSide ?? "unknown",
+    ...(isTranscendent
+      ? {
+          modText: "39-47% increased Cast Speed / Gain 11-16% of Elemental Damage as Extra Cold Damage",
+          templateText: "#% increased Cast Speed / Gain #% of Elemental Damage as Extra Cold Damage",
+          ranges: [
+            { text: "#% increased Cast Speed", min: 39, max: 47 },
+            { text: "Gain #% of Elemental Damage as Extra Cold Damage", min: 11, max: 16 },
+          ],
+        }
+      : {}),
+  };
+});
 
 interface LiquidEmotionSpec {
   name: string;
@@ -622,12 +656,76 @@ export function itemStateFromText(text: string, opts: { pool?: ModPoolSpec | nul
     ilvl: p.ilvl,
     rarity: p.rarity,
     mods,
+    ...(p.sockets ? { sockets: p.sockets } : {}),
     corrupted: p.corrupted || p.sanctified || undefined,
+    ...(p.sanctified ? { sanctified: true } : {}),
     mirrored: p.mirrored || undefined,
     ...(astridCreativity ? { astridCreativity: true, maxCraftedMods: 1 + extraCraftedMods } : {}),
     maxPrefixes: Math.max(0, (pool?.maxPrefixes ?? defaultAffixCap) + prefixCapDelta),
     maxSuffixes: Math.max(0, (pool?.maxSuffixes ?? defaultAffixCap) + suffixCapDelta),
   };
+}
+
+const TWO_SOCKET_CLASSES = new Set([
+  "Body Armours",
+  "Two Hand Swords",
+  "Two Hand Axes",
+  "Two Hand Maces",
+  "Bows",
+  "Crossbows",
+  "Quarterstaves",
+  "Staves",
+  "Traps",
+  "Talismans",
+]);
+
+const ONE_SOCKET_CLASSES = new Set([
+  "Helmets",
+  "Gloves",
+  "Boots",
+  "Shields",
+  "Tower Shields",
+  "Crest Shields",
+  "Targes",
+  "Bucklers",
+  "Foci",
+  "One Hand Swords",
+  "One Hand Axes",
+  "One Hand Maces",
+  "Spears",
+  "Daggers",
+  "Claws",
+  "Flails",
+  "Wands",
+  "Sceptres",
+]);
+
+const ZERO_SOCKET_CLASSES = new Set([
+  "Rings",
+  "Amulets",
+  "Belts",
+  "Quivers",
+  "Jewels",
+  "Ruby",
+  "Emerald",
+  "Sapphire",
+  "Diamond",
+  "Time-Lost Ruby",
+  "Time-Lost Emerald",
+  "Time-Lost Sapphire",
+  "Time-Lost Diamond",
+]);
+
+/** Returns standard Artificer's Orb max Rune/Soul Core sockets for the class (null if unknown). */
+function maxArtificerSocketsForClass(itemClass?: string, baseType?: string): number | null {
+  if (isJewelItem(itemClass, baseType)) return 0;
+  const rawClass = itemClass?.trim() || (baseType?.trim() ? resolveBundledModPool(baseType)?.itemClass ?? "" : "");
+  if (!rawClass) return null;
+  const canon = normalizeEssenceItemClass(rawClass);
+  if (ZERO_SOCKET_CLASSES.has(canon) || ZERO_SOCKET_CLASSES.has(rawClass)) return 0;
+  if (TWO_SOCKET_CLASSES.has(canon) || TWO_SOCKET_CLASSES.has(rawClass)) return 2;
+  if (ONE_SOCKET_CLASSES.has(canon) || ONE_SOCKET_CLASSES.has(rawClass)) return 1;
+  return null;
 }
 
 /** Parses a free-text action ("Perfect Essence of Haste + Omen of Dextral Crystallisation") into a step with its action key. */
@@ -654,6 +752,14 @@ export function actionKeys(step: CraftStep): {
   if (liquidEmotion) return { keys: ["liquid:rare_replace"], liquidEmotion };
 
   const base = text.replace(OMEN_RE, "");
+
+  if (/\b(?:3[-\s]*to[-\s]*1(?:\s+reforging)?(?:\s+bench)?|forgemaster'?s?\s+bench)\b/i.test(base)) {
+    return { keys: ["bench:reforge_3_to_1"] };
+  }
+  if (/\b(?:expedition\s+)?recombinat(?:or|ion|e)\b/i.test(base)) {
+    return { keys: ["bench:recombinator"] };
+  }
+
   const segments = base
     .split(/\s*(?:\+|,|;|&|\band\b)\s*/i)
     .map((s) => s.trim())
@@ -741,6 +847,18 @@ export function actionKeys(step: CraftStep): {
   if (extractedOmens.some((o) => o?.kind === "sanctification") || /\bsanctif(?:ication|y)\b/i.test(base)) {
     return { keys: ["omen:sanctification"] };
   }
+  if (extractedOmens.some((o) => o?.kind === "corruption")) {
+    return { keys: ["orb:vaal"] };
+  }
+  if (extractedOmens.some((o) => o?.kind === "chance")) {
+    return { keys: ["orb:chance"] };
+  }
+  if (extractedOmens.some((o) => o?.kind === "recombination")) {
+    return { keys: ["bench:recombinator"] };
+  }
+  if (extractedOmens.some((o) => o?.kind === "blessed")) {
+    return { keys: ["orb:divine"] };
+  }
   return { keys: [] };
 }
 
@@ -806,6 +924,7 @@ export function validateCraftStep(
         {
           action: compoundParts[idx]!,
           ...(idx === 0 && step.omens ? { omens: step.omens } : {}),
+          ...(idx === 0 && step.donorItems ? { donorItems: step.donorItems } : {}),
           target: step.target,
           ...(idx === compoundParts.length - 1 && step.hit_prob !== undefined ? { hit_prob: step.hit_prob } : {}),
         },
@@ -914,7 +1033,7 @@ export function validateCraftStep(
     if (r.minModLevel != null && item.ilvl < r.minModLevel) block(`${tag} Item level ${item.ilvl} is below the minimum mod level ${r.minModLevel}.`);
   }
 
-  if (item.corrupted) block("Item is Corrupted/Sanctified; no further modification is possible.");
+  if (item.corrupted || item.sanctified) block("Item is Corrupted/Sanctified; no further modification is possible.");
   if (item.mirrored) block("Item is Mirrored; it cannot be modified.");
 
   const canon = normalizeEssenceItemClass(item.itemClass);
@@ -1305,12 +1424,190 @@ export function validateCraftStep(
     }
   } else if (k === "orb:divine" || k === "omen:sanctification") {
     const hasSanctification = k === "omen:sanctification" || omens.some((x) => x?.kind === "sanctification");
+    const hasBlessed = omens.some((x) => x?.kind === "blessed");
     out.deterministic = false;
     if (hasSanctification) {
       next.corrupted = true;
+      next.sanctified = true;
       warn(
-        "Omen of Sanctification irreversibly Sanctifies/Corrupts the item while scaling modifier values — finish all crafting, quality, and sockets first, and disable any Sanctification omen before normal Divining.",
+        "Omen of Sanctification irreversibly Sanctifies/Corrupts the item while scaling modifier values (0.8x-1.2x) — finish all crafting, quality, and sockets first, and disable any Sanctification omen before normal Divining.",
         "warn",
+      );
+    } else if (hasBlessed) {
+      warn(
+        "Omen of the Blessed restricts this Divine Orb to rerolling implicit modifier values only (explicit modifiers remain untouched).",
+        "info",
+      );
+    }
+  } else if (k === "orb:vaal") {
+    const hasOmenOfCorruption = omens.some((x) => x?.kind === "corruption");
+    out.deterministic = false;
+    next.corrupted = true;
+    next.uncertain = true;
+    warn(
+      hasOmenOfCorruption
+        ? "Irreversible: Vaal Orb + Omen of Corruption permanently Corrupts the item and removes the no-change outcome — finish all Quality, Rune Sockets, Catalysts, and crafting beforehand."
+        : "Irreversible: Vaal Orb permanently Corrupts the item (no change, corruption enchantment, extra socket, or modified mods) — finish all Quality, Rune Sockets, Catalysts, and crafting beforehand.",
+      "warn",
+    );
+  } else if (k === "orb:vaal_cultivation") {
+    out.deterministic = false;
+    next.corrupted = true;
+    next.uncertain = true;
+    if (resolvedItem.baseType && /doryani'?s\s+prototype/i.test(resolvedItem.baseType)) {
+      warn("Doryani's Prototype cannot gain cultivated Lightning Resistance in PoE 2 1.0.0.", "info");
+    }
+    warn(
+      "Irreversible: Vaal Cultivation Orb permanently Corrupts the Unique item (transforms non-Vaal Uniques into a Corrupted Unique of the same item class, or replaces up to 2 mods on Corrupted Vaal Uniques with Cultivated mods).",
+      "warn",
+    );
+  } else if (k === "orb:chance") {
+    const hasOmenOfChance = omens.some((x) => x?.kind === "chance");
+    out.deterministic = false;
+    next.uncertain = true;
+    next.rarity = "unique";
+    if (hasOmenOfChance) {
+      warn("Omen of Chance prevents the Normal item from being destroyed if Orb of Chance fails to upgrade to a Unique.", "info");
+    } else {
+      warn("Orb of Chance destroys the Normal item on failure (high risk); activate Omen of Chance to prevent destruction.", "high");
+    }
+  } else if (k === "orb:artificer") {
+    const maxSockets = maxArtificerSocketsForClass(resolvedItem.itemClass, resolvedItem.baseType);
+    const curSockets = resolvedItem.sockets ?? 0;
+    if (maxSockets === 0) {
+      block(`${resolvedItem.itemClass || resolvedItem.baseType || "This item"} cannot have Rune/Soul Core sockets added by Artificer's Orb.`);
+    } else if (maxSockets != null && curSockets >= maxSockets) {
+      block(
+        `Item already has ${curSockets}/${maxSockets} socket(s), which is the maximum Artificer's Orb socket cap for ${resolvedItem.itemClass || resolvedItem.baseType}.`,
+      );
+    } else {
+      next.sockets = curSockets + 1;
+      out.deterministic = true;
+    }
+  } else if (k === "bench:recombinator") {
+    const hasRecombOmen = omens.some((x) => x?.kind === "recombination");
+    const resolveDonorClass = (d: Partial<CraftItemState>): string => {
+      const raw = d.itemClass?.trim() || (d.baseType?.trim() ? resolveBundledModPool(d.baseType)?.itemClass ?? "" : "");
+      return raw ? normalizeEssenceItemClass(raw) || raw : "";
+    };
+    const normalizeDonor = (d: Partial<CraftItemState>): CraftItemState => ({
+      itemClass: d.itemClass ?? resolvedItem.itemClass,
+      baseType: d.baseType,
+      ilvl: d.ilvl ?? resolvedItem.ilvl,
+      rarity: d.rarity ?? resolvedItem.rarity,
+      mods: d.mods ?? [],
+      corrupted: d.corrupted,
+      sanctified: d.sanctified,
+      mirrored: d.mirrored,
+    });
+    if (step.donorItems !== undefined) {
+      if (step.donorItems.length !== 1 && step.donorItems.length !== 2) {
+        block(`Expedition Recombinator requires 2 compatible non-corrupted donor items (received ${step.donorItems.length === 0 ? 1 : 1 + step.donorItems.length}).`);
+      } else {
+        const donors = step.donorItems.length === 1 ? [resolvedItem, normalizeDonor(step.donorItems[0]!)] : step.donorItems.map(normalizeDonor);
+        const [d1, d2] = [donors[0]!, donors[1]!];
+        if (d1.corrupted || d1.sanctified || d1.mirrored || d2.corrupted || d2.sanctified || d2.mirrored) {
+          block("Expedition Recombinator requires 2 non-corrupted, non-mirrored donor items.");
+        } else {
+          const r1 = String(d1.rarity).toLowerCase();
+          const r2 = String(d2.rarity).toLowerCase();
+          if ((r1 !== "magic" && r1 !== "rare") || (r2 !== "magic" && r2 !== "rare")) {
+            block("Expedition Recombinator requires Magic or Rare donor items (cannot recombine Normal or Unique items).");
+          } else {
+            const c1 = resolveDonorClass(d1);
+            const c2 = resolveDonorClass(d2);
+            if (c1 && c2 && c1.toLowerCase() !== c2.toLowerCase()) {
+              block(`Expedition Recombinator requires 2 compatible donor items of the same item class (${c1} vs ${c2}).`);
+            } else if (d1.baseType && d2.baseType && d1.baseType.trim().toLowerCase() !== d2.baseType.trim().toLowerCase()) {
+              warn(
+                `Different donor bases (${d1.baseType} vs ${d2.baseType}): Expedition Recombinator has a 50/50 chance to select either base.`,
+                "info",
+              );
+            }
+          }
+        }
+        if (!isBlocked() && (d1.rarity === "rare" || d2.rarity === "rare")) {
+          next.rarity = "rare";
+        }
+      }
+    } else {
+      warn(
+        "Expedition Recombinator requires 2 compatible non-corrupted donor items (pass step.donorItems to validate the second donor); 50/50 base selection applies if bases differ.",
+        "info",
+      );
+    }
+    if (!isBlocked()) {
+      out.deterministic = false;
+      next.uncertain = true;
+      warn(
+        hasRecombOmen
+          ? "Both donor items are destroyed on Recombinator failure; Omen of Recombination makes the attempt Lucky."
+          : "Both donor items are destroyed on Recombinator failure.",
+        "high",
+      );
+    }
+  } else if (k === "bench:reforge_3_to_1") {
+    const normalizeBenchItem = (d: Partial<CraftItemState>): CraftItemState => ({
+      itemClass: d.itemClass ?? resolvedItem.itemClass,
+      baseType: d.baseType,
+      ilvl: d.ilvl ?? resolvedItem.ilvl,
+      rarity: d.rarity ?? resolvedItem.rarity,
+      mods: d.mods ?? [],
+      corrupted: d.corrupted,
+      sanctified: d.sanctified,
+      mirrored: d.mirrored,
+    });
+    if (step.donorItems !== undefined) {
+      if (step.donorItems.length !== 2 && step.donorItems.length !== 3) {
+        block(`3-to-1 Reforging Bench requires 3 items of the same base type and rarity (received ${1 + step.donorItems.length}).`);
+      } else {
+        const items3 =
+          step.donorItems.length === 2
+            ? [resolvedItem, normalizeBenchItem(step.donorItems[0]!), normalizeBenchItem(step.donorItems[1]!)]
+            : step.donorItems.map(normalizeBenchItem);
+        if (items3.some((x) => x.corrupted || x.sanctified || x.mirrored)) {
+          block("3-to-1 Reforging Bench requires 3 non-corrupted, non-mirrored items.");
+        } else {
+          const rarities = new Set(items3.map((x) => String(x.rarity).toLowerCase()));
+          if (rarities.size > 1) {
+            block(`3-to-1 Reforging Bench requires all 3 items to share the same rarity (${[...rarities].join(", ")}).`);
+          } else {
+            const baseNames = items3.map((x) => x.baseType?.trim().toLowerCase() ?? "");
+            const anyBase = baseNames.some(Boolean);
+            if (anyBase && (baseNames.some((b) => !b) || new Set(baseNames).size > 1)) {
+              block("3-to-1 Reforging Bench requires all 3 items to share the exact same base type.");
+            } else if (!anyBase) {
+              const classes = new Set(items3.map((x) => x.itemClass.trim().toLowerCase()));
+              if (classes.size > 1) {
+                block("3-to-1 Reforging Bench requires all 3 items to share the same base type.");
+              }
+            }
+          }
+        }
+        if (!isBlocked()) {
+          next.ilvl = Math.min(...items3.map((x) => x.ilvl));
+        }
+      }
+    } else {
+      warn(
+        "3-to-1 Reforging Bench (Forgemaster's Bench) requires 3 non-corrupted items of the same base type and rarity (pass 2 items in step.donorItems to validate all 3).",
+        "info",
+      );
+    }
+    if (!isBlocked()) {
+      out.deterministic = false;
+      next.uncertain = true;
+      next.mods = [];
+      next.reforgedOnce = undefined;
+      next.forgemarksApplied = 0;
+      next.bloodvialsApplied = 0;
+      next.astridCreativity = undefined;
+      next.astrid_creativity = undefined;
+      next.maxCraftedMods = 1;
+      next.max_crafted_mods = 1;
+      warn(
+        `3-to-1 Reforging Bench consumes all 3 items and produces 1 un-crafted item at minimum ilvl ${next.ilvl}.`,
+        "info",
       );
     }
   } else if (k === "orb:lock") {
