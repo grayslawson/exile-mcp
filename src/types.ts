@@ -152,6 +152,18 @@ export interface CraftPlanInput {
   serleTriumph?: boolean;
   astridCreativityEnabled?: boolean;
   essenceTargetIndices?: number[];
+  /** Optional partial-hit / off-meta resale value in ex (defaults to 0). */
+  partialHitResaleEx?: number;
+  /** Optional 3-to-1 Reforging Bench recovery settings (defaults to enabled on non-fractured starts). */
+  restart3To1?: { enabled?: boolean; recycleRate?: number; vendorFeeEx?: number };
+  /** Enable Flux sibling resistance swaps (default true). */
+  includeFlux?: boolean;
+  /** Allow Void Flux elemental -> Chaos swaps (default false). */
+  includeVoidFlux?: boolean;
+  /** Enable active Fracturing Orb transitions at >= 4 non-Desecrated mods (default true). */
+  includeFracturingOrb?: boolean;
+  /** Enable Desecrate + Omen of Light loops in SSP MDP (default true). */
+  includeDesecrate?: boolean;
 }
 
 export interface CraftPlanResult {

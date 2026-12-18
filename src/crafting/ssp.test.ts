@@ -319,6 +319,7 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
       pool: RARE_TARGET_RING_POOL,
       ilvl: 82,
       targets: ["T1 maximum Life", "T1 Fire Resistance", "T1 flat phys"],
+      includeFlux: false,
       prices: { baseEx: 500, alchemyEx: 1, forgemarkEx: 40, bloodvialEx: 30, whittlingEx: 400 },
     })!;
 
@@ -327,6 +328,7 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
       ilvl: 82,
       targets: ["T1 maximum Life", "T1 Fire Resistance", "T1 flat phys"],
       includeForgemarks: true,
+      includeFlux: false,
       prices: { baseEx: 500, alchemyEx: 1, forgemarkEx: 40, bloodvialEx: 30, whittlingEx: 400 },
     })!;
 
@@ -356,6 +358,7 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
       pool: RARE_TARGET_RING_POOL,
       ilvl: 82,
       targets: ["T1 maximum Life", "T1 Fire Resistance", "T1 flat phys"],
+      includeFlux: false,
       forgemarkConfig: { enabled: true, preserveLockedProb: 0.8 },
       prices: { baseEx: 500, alchemyEx: 1, forgemarkEx: 40, bloodvialEx: 30, whittlingEx: 400 },
     })!;
@@ -363,6 +366,7 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
       pool: RARE_TARGET_RING_POOL,
       ilvl: 82,
       targets: ["T1 maximum Life", "T1 Fire Resistance", "T1 flat phys"],
+      includeFlux: false,
       forgemarkConfig: { enabled: true, preserveLockedProb: 0.5 },
       prices: { baseEx: 500, alchemyEx: 1, forgemarkEx: 40, bloodvialEx: 30, whittlingEx: 400 },
     })!;
@@ -496,11 +500,14 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
       let hm = 0;
       let jp = 0;
       let js = 0;
-      let ue: 0 | 1 = 0;
+      let ue: 0 | 1 | 2 = 0;
       let rf: 0 | 1 = 0;
+      let hd: 0 | 1 = 0;
+      let fl: 0 | 1 = 0;
+      let bhw: 0 | 1 = 0;
       let cost = ssp.restartCostEx;
       while (hm !== ssp.goalMask) {
-        const entry = ssp.policy[sspStateKey(hm, jp, js, ue, rf)]!;
+        const entry = ssp.policy[sspStateKey(hm, jp, js, ue, rf, hd, fl, bhw)]!;
         cost += entry.costEx;
         const u = nextRand();
         let acc = 0;
@@ -517,6 +524,9 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
         js = tr.junkS;
         ue = tr.usedEssence ?? 0;
         rf = tr.reforged ?? 0;
+        hd = tr.hasDesecrated ?? 0;
+        fl = tr.fracturedLocked ?? 0;
+        bhw = tr.blockedHighWeight ?? 0;
       }
       simTotal += cost;
     }

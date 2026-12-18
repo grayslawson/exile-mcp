@@ -1,13 +1,32 @@
 import type { AffixSide, CraftPlanInput, CraftPlanResult, CraftPlanStep, ForgemarkConfig, ModPoolSpec } from "../types.js";
 import { findMatchingBloodvials, matchBloodforgedKnownMod } from "../data/conquerors-1.0.js";
 import { findMatchingEssences, type MatchedEssenceResult } from "../data/essences-1.0.js";
+import { evaluateAlloysForTarget, type AlloyPriceInput } from "./alloys.js";
+import {
+  computeAuxiliaryFinisherSteps,
+  computeChanceOrbEv,
+  type AuxiliaryFinisherResult,
+  type ChanceOrbEvResult,
+} from "./chance.js";
+import {
+  computeDivineRollEv,
+  computeHinekoraLockEv,
+  computeSanctificationSummary,
+  computeVaalCorruptionSummary,
+  type DivineModTarget,
+  type DivineRollEvResult,
+  type HinekoraLockEvResult,
+  type SanctificationSummary,
+  type VaalCorruptionSummary,
+} from "./finishers.js";
 import { computeCraftOdds, EXCLUSIVE_MOD_FAMILIES, findBestCatalystForTarget, resolveInfiniteEssenceHitProb, resolveLeverMinLevel } from "./odds.js";
+import { suggestDonorSplit, type RecombinatorTargetMod, type SuggestDonorSplitResult } from "./recombinator.js";
+import { describeRestart3To1Recovery, effectiveBailoutCostEx } from "./recovery.js";
 import {
   getBoneName,
   getBonePriceEx,
   getCatalystUnitPriceEx,
   getEssencePriceEx,
-  matchTranscendentAlloyForTarget,
   mergeCraftPrices,
   resolveCatalystQualityForPlan,
   resolveFracturedMods,
@@ -16,9 +35,54 @@ import {
   type CraftPricesWithExtras,
   type FracturedModResolution,
   type SspMdpResult,
+  type SspOpeningComparison,
+  type SspRestartRecoverySummary,
 } from "./ssp.js";
 
 export type { CraftPlanInput, CraftPrices, CraftPricesWithExtras, ForgemarkConfig };
+
+export interface CraftPlanFinisherConfig {
+  /** Optional Divine Orb roll targets (`min`, `max`, `targetMin`) for post-craft roll EV. */
+  divineTargets?: DivineModTarget[];
+  /** Use Omen of the Blessed + Divine Orb (implicits only). */
+  useOmenOfTheBlessed?: boolean;
+  /** Optional item value override in ex for finisher analysis (defaults to optimal craft EV). */
+  itemValueEx?: number;
+  /** Optional Hinekora's Lock peek analysis config. */
+  lockConfig?: {
+    successProb: number;
+    hitValueEx: number;
+    failLossEx: number;
+    actionCostEx?: number;
+    resetCostEx?: number;
+  };
+  /** Optional Omen of Corruption toggle on Vaal Orb evaluation. */
+  useOmenOfCorruption?: boolean;
+  /** Optional socket/quality/Liquid Emotion auxiliary finisher settings. */
+  currentSockets?: number;
+  maxSockets?: number;
+  currentQuality?: number;
+  targetQuality?: number;
+  liquidEmotionName?: string;
+  liquidEmotionEx?: number;
+  /** Optional Orb of Chance unique evaluation parameters. */
+  chanceUniqueConfig?: {
+    uniqueName: string;
+    hitProb: number;
+    uniqueMarketEx?: number;
+  };
+}
+
+export interface CraftPlanFinisherSummary {
+  auxiliary: AuxiliaryFinisherResult;
+  divine?: DivineRollEvResult;
+  hinekora_lock?: HinekoraLockEvResult;
+  vaal: VaalCorruptionSummary;
+  vaal_omen: VaalCorruptionSummary;
+  sanctification: SanctificationSummary;
+  chance_orb?: ChanceOrbEvResult;
+  notes: string[];
+}
 
 export interface CraftPlanExtendedInput extends CraftPlanInput {
   /** Optional 1..4 pre-existing fractured modifier lines on the starting base. */
@@ -29,6 +93,18 @@ export interface CraftPlanExtendedInput extends CraftPlanInput {
   quality?: number;
   /** Optional base item name (e.g. "Breach Ring") used for base-specific caps such as 50% quality. */
   baseName?: string;
+  /** Optional two-donor Expedition Recombinator comparison config (for 2..3 target crafts). */
+  recombinatorConfig?: {
+    twoModDonorCostsEx?: Record<string, number>;
+    singleModDonorCostEx?: Record<string, number>;
+    donorACostEx?: number;
+    donorBCostEx?: number;
+    artifactCostEx?: number;
+    omenOfRecombinationEx?: number;
+    useOmenOfRecombination?: boolean;
+  };
+  /** Optional endgame finisher configuration (`Divine Orb`, `Hinekora's Lock`, `Vaal Orb`, `Omen of Sanctification`, `Artificer's Orb`, `Liquid Emotions`). */
+  finisherConfig?: CraftPlanFinisherConfig;
 }
 
 export interface CraftPlanStepExtended extends CraftPlanStep {
@@ -38,7 +114,7 @@ export interface CraftPlanStepExtended extends CraftPlanStep {
 }
 
 export interface CraftPlanAlternative {
-  label: "optimal" | "budget" | "deterministic";
+  label: "optimal" | "budget" | "deterministic" | "recombinator";
   summary: string;
   expected_cost_exalted: number | null;
   max_step_cost_ex?: number;
@@ -66,6 +142,10 @@ export interface CraftPlanResultExtended extends CraftPlanResult {
   slot_capacity?: CraftPlanSlotCapacity;
   catalyst_quality?: number;
   alternatives?: CraftPlanAlternative[];
+  opening_comparison?: SspOpeningComparison;
+  restart_recovery?: SspRestartRecoverySummary;
+  recombinator_comparison?: SuggestDonorSplitResult;
+  finisher_summary?: CraftPlanFinisherSummary;
   validation?: { verdict: string; blocked: number; unrecognized: number; reasons?: string[] };
 }
 
@@ -523,13 +603,24 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
       continue;
     }
 
-    // Check Transcendent Alloy on Staves when target isn't in base pool (e.g. direct Alloy Extra Cold / combined query)
-    const chosenAlloy = canTryEssence ? matchTranscendentAlloyForTarget(input.pool.itemClass, target) : null;
-    if (chosenAlloy && !usedGroupsCheck.has(`alloy:${chosenAlloy.id}`)) {
-      if (availS <= 0) {
+    // Check all 13 Verisium Remnant Alloys when target isn't in base pool (e.g. Alloy-exclusive mod or direct alloy query)
+    const alloyMatches = canTryEssence
+      ? evaluateAlloysForTarget(input.pool.itemClass, target, {
+          astridCreativity: input.astridCreativityEnabled,
+          maxCraftedMods,
+          prices: input.prices as AlloyPriceInput | undefined,
+        })
+      : [];
+    const chosenAlloyDetail = alloyMatches[0] ?? null;
+    if (chosenAlloyDetail && !usedGroupsCheck.has(`alloy:${chosenAlloyDetail.alloy.id}`)) {
+      const alloySide: AffixSide =
+        chosenAlloyDetail.side === "unknown"
+          ? (chosenAlloyDetail.alloy.verifiedSide ?? "suffix")
+          : chosenAlloyDetail.side;
+      if ((alloySide === "prefix" && availP <= 0) || (alloySide === "suffix" && availS <= 0)) {
         unreachableTargets.push({
           target,
-          reason: `No open suffix slot available for ${chosenAlloy.name} (${availP}P/${availS}S open).`,
+          reason: `No open ${alloySide} slot available for ${chosenAlloyDetail.alloy.name} (${availP}P/${availS}S open).`,
         });
         continue;
       }
@@ -544,13 +635,23 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
         continue;
       }
       craftedOnlyCount++;
-      usedGroupsCheck.add(`alloy:${chosenAlloy.id}`);
-      countActiveS++;
-      if (countActiveS > availS) {
-        slotOverflowTargets.push({
-          target,
-          reason: `Exceeds open suffix slots (${availS}S open after ${fracS} fractured suffix(es)).`,
-        });
+      usedGroupsCheck.add(`alloy:${chosenAlloyDetail.alloy.id}`);
+      if (alloySide === "prefix") {
+        countActiveP++;
+        if (countActiveP > availP) {
+          slotOverflowTargets.push({
+            target,
+            reason: `Exceeds open prefix slots (${availP}P open after ${fracP} fractured prefix(es)).`,
+          });
+        }
+      } else {
+        countActiveS++;
+        if (countActiveS > availS) {
+          slotOverflowTargets.push({
+            target,
+            reason: `Exceeds open suffix slots (${availS}S open after ${fracS} fractured suffix(es)).`,
+          });
+        }
       }
       essenceAllowedByActiveIdx.set(k, true);
       continue;
@@ -589,7 +690,7 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
       });
       continue;
     }
-    if (chosenDesTier && activeTargets.length <= 5) {
+    if (chosenDesTier && activeTargets.length <= 6) {
       if (desecrateOnlyIndices.length >= 1) {
         unreachableTargets.push({
           target,
@@ -839,9 +940,9 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
             if (desecrateFinisher.useLightRetry) {
               spent += desecrateFinisher.lightAnnulCost;
             } else {
-              // Cheaper to restart the 4-target base craft than pay Omen of Light
+              // Cheaper to restart the base craft (incorporating 3-to-1 + resale) than pay Omen of Light
               stateIdx = 0;
-              spent += ssp.restartCostEx;
+              spent += ssp.restartRecovery?.netRestartCostEx ?? ssp.restartCostEx;
               break;
             }
           }
@@ -947,6 +1048,9 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
       }
       if (normalSetupNote) {
         stepNotes = `${normalSetupNote}; ${stepNotes}`;
+      }
+      if (pStep.notesHint) {
+        stepNotes = `${stepNotes} ${pStep.notesHint}`;
       }
 
       return {
@@ -1066,6 +1170,8 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
         : {}),
       slot_capacity: slotCapacity,
       ...(ssp.catalystQuality !== undefined ? { catalyst_quality: ssp.catalystQuality } : {}),
+      ...(ssp.openingComparison ? { opening_comparison: ssp.openingComparison } : {}),
+      ...(ssp.restartRecovery ? { restart_recovery: ssp.restartRecovery } : {}),
       provisional_notes: sspNotes,
     };
   };
@@ -1076,11 +1182,31 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
     simCount?: number;
     seedOffset?: number;
   }): CraftPlanResultExtended | null => {
-    if (activeTargets.length < 2 || activeTargets.length > 5) return null;
-    const candidateIndices =
+    if (activeTargets.length < 2 || activeTargets.length > 6) return null;
+    let candidateIndices =
       desecrateOnlyIndices.length === 1
         ? [desecrateOnlyIndices[0]!]
         : activeTargets.map((_, idx) => idx);
+    // Keep 4..6-target Desecrate hybrid sweep fast by picking the 2 rarest targets as Desecrate finisher candidates.
+    if (activeTargets.length >= 4 && candidateIndices.length > 2) {
+      candidateIndices = candidateIndices
+        .map((idx) => {
+          const o = computeCraftOdds({
+            pool: input.pool,
+            ilvl: input.ilvl,
+            target: activeTargets[idx]!,
+            lever: "exalt",
+            existingGroups: fracInfo.blockedGroups,
+            openPrefixes: availP,
+            openSuffixes: availS,
+            skipWarnings: true,
+          });
+          return { idx, p: o.hitProbability };
+        })
+        .sort((a, b) => a.p - b.p)
+        .slice(0, 2)
+        .map((x) => x.idx);
+    }
 
     const satisfiedOrigTargets = input.targets.filter((_, idx) => fracInfo.satisfiedTargetIndices.has(idx));
     const essOrigSet = new Set(
@@ -1177,6 +1303,12 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
           budgetOnly: opts.budgetOnly,
           catalystPrices,
           essencePrices,
+          partialHitResaleEx: input.partialHitResaleEx,
+          restart3To1: input.restart3To1,
+          includeFlux: input.includeFlux,
+          includeVoidFlux: input.includeVoidFlux,
+          includeFracturingOrb: input.includeFracturingOrb,
+          includeDesecrate: input.includeDesecrate,
         });
         if (!baseSsp) continue;
 
@@ -1231,8 +1363,10 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
             const pDes = desOdds.hitProbability;
             const clickCost = boneCost + necroCost + echoesCost;
             const lightAnnulCost = prices.omenOfLightEx + prices.annulEx;
-            const useLightRetry = !opts.budgetOnly && lightAnnulCost < baseSsp.optimalEvEx;
-            const retryCost = useLightRetry ? lightAnnulCost : baseSsp.optimalEvEx;
+            const baseRetryEvEx =
+              baseSsp.initialRemainingEx + (baseSsp.restartRecovery?.netRestartCostEx ?? baseSsp.restartCostEx);
+            const useLightRetry = !opts.budgetOnly && lightAnnulCost < baseRetryEvEx;
+            const retryCost = useLightRetry ? lightAnnulCost : baseRetryEvEx;
             const totalEv = baseSsp.optimalEvEx + (clickCost + (1 - pDes) * retryCost) / pDes;
 
             const shouldSelect = opts.preferEchoes
@@ -1287,7 +1421,7 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
 
     // Budget alternative: avoid Perfect Exalt/Chaos, Greater Exaltation, Sinistral/Dextral Exaltation, Whittling, Erasure, side-targeted Annul, Abyssal Echoes, Omen of Light, and costly catalysts (>50 ex per slam)
     let budgetCandidate: CraftPlanResultExtended | null = null;
-    if (activeTargets.length <= 4 && desecrateOnlyIndices.length === 0) {
+    if (activeTargets.length <= 6 && desecrateOnlyIndices.length === 0) {
       const budgetSsp = solveCraftSspMdp({
         pool: input.pool,
         ilvl: input.ilvl,
@@ -1308,11 +1442,17 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
         budgetOnly: true,
         catalystPrices,
         essencePrices,
+        partialHitResaleEx: input.partialHitResaleEx,
+        restart3To1: input.restart3To1,
+        includeFlux: input.includeFlux,
+        includeVoidFlux: input.includeVoidFlux,
+        includeFracturingOrb: input.includeFracturingOrb,
+        includeDesecrate: input.includeDesecrate,
       });
       if (budgetSsp) {
         budgetCandidate = buildSspPlanParts(budgetSsp, altSims, 101, undefined, true);
       }
-    } else if (activeTargets.length === 5 || desecrateOnlyIndices.length === 1) {
+    } else if (activeTargets.length >= 2 && activeTargets.length <= 6 && desecrateOnlyIndices.length === 1) {
       budgetCandidate = solveHybridBasePlusDesecrate({ budgetOnly: true, simCount: altSims, seedOffset: 101 });
     }
 
@@ -1376,7 +1516,7 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
 
     // Deterministic / low-variance alternative: Essences + Abyssal Echoes Desecrate finisher
     let detAdded = false;
-    if (activeTargets.length >= 2 && activeTargets.length <= 5) {
+    if (activeTargets.length >= 2 && activeTargets.length <= 6) {
       const detHybrid = solveHybridBasePlusDesecrate({
         preferEchoes: true,
         simCount: altSims,
@@ -1403,14 +1543,172 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
       });
     }
 
+    // Two-donor Expedition Recombinator comparison for 2..3 target crafts (`recombinator.ts`).
+    let recombinatorComparison: SuggestDonorSplitResult | undefined;
+    if (activeTargets.length === 2 || activeTargets.length === 3) {
+      const recTargets: RecombinatorTargetMod[] = activeTargets.map((tLabel) => {
+        const probe = computeCraftOdds({
+          pool: input.pool,
+          ilvl: input.ilvl,
+          target: tLabel,
+          lever: "exalt",
+          existingGroups: fracInfo.blockedGroups,
+          openPrefixes: availP,
+          openSuffixes: availS,
+          skipWarnings: true,
+        });
+        const topTier = probe.matchedTiers[0];
+        return {
+          label: tLabel,
+          side: topTier?.side ?? "prefix",
+          group: topTier?.group,
+          tier: topTier?.tier,
+          ...(probe.targetWeight > 0 ? { weight: probe.targetWeight } : {}),
+          ...(probe.totalPoolWeight > 0 ? { totalPoolWeight: probe.totalPoolWeight } : {}),
+          ...(input.recombinatorConfig?.singleModDonorCostEx?.[tLabel] != null
+            ? { singleModDonorCostEx: input.recombinatorConfig.singleModDonorCostEx[tLabel] }
+            : {}),
+        };
+      });
+      const recResult = suggestDonorSplit(recTargets, {
+        artifactCostEx: input.recombinatorConfig?.artifactCostEx ?? prices.recombinatorArtifactEx,
+        omenOfRecombinationEx: input.recombinatorConfig?.omenOfRecombinationEx ?? prices.omenOfRecombinationEx,
+        singleBaseEvEx: optEv,
+        donorACostEx: input.recombinatorConfig?.donorACostEx,
+        donorBCostEx: input.recombinatorConfig?.donorBCostEx,
+        modDonorCostsEx: input.recombinatorConfig?.singleModDonorCostEx,
+        twoModDonorCostsEx: input.recombinatorConfig?.twoModDonorCostsEx,
+        useOmenOfRecombination: input.recombinatorConfig?.useOmenOfRecombination,
+      });
+      if (recResult.valid && recResult.recommendedSplit && recResult.recommendedSplit.ev.totalEvEx != null) {
+        recombinatorComparison = recResult;
+        const bestSplit = recResult.recommendedSplit;
+        const totalEvEx = bestSplit.ev.totalEvEx!;
+        const recEv = Math.round(totalEvEx * 10) / 10;
+        const donorStepCost = Math.round((bestSplit.donorACostEx + bestSplit.donorBCostEx) * 10) / 10;
+        const recHitProb = Math.round(bestSplit.effectiveProbAfterBaseSelection * 10000) / 10000;
+        const useOmenRec = bestSplit.ev.recommendedMode === "omen";
+        alts.push({
+          label: "recombinator",
+          summary: `${bestSplit.scoreNote} (${recEv} ex EV at ${(recHitProb * 100).toFixed(1)}% success; ${useOmenRec ? "use Omen of Recombination" : "skip Omen of Recombination"})`,
+          expected_cost_exalted: recEv,
+          max_step_cost_ex: donorStepCost,
+          note: recResult.costEstimateNote,
+          steps: [
+            {
+              step: 1,
+              action: `Prepare Donor A (${bestSplit.donorAMods.map((m) => m.label).join(" + ")}) + Donor B (${bestSplit.donorBMods.map((m) => m.label).join(" + ")}) -> Expedition Recombinator${useOmenRec ? " + Omen of Recombination" : ""}`,
+              cost_exalted: Math.round(bestSplit.ev.costPerAttemptEx * 10) / 10,
+              hit_prob: recHitProb,
+              notes: bestSplit.scoreNote,
+            },
+          ],
+        });
+      }
+    }
+
+    // Endgame finisher summary (`finishers.ts` & `chance.ts`): Artificer's Orb, Quality, Liquid Emotion, Divine Orb, Hinekora's Lock, Vaal Orb, Omen of Sanctification, Orb of Chance.
+    const fc = input.finisherConfig;
+    const itemValEx = Math.max(0, fc?.itemValueEx ?? (primary.expected_cost_exalted || prices.baseEx));
+    const auxiliary = computeAuxiliaryFinisherSteps({
+      itemClass: input.pool.itemClass,
+      currentSockets: fc?.currentSockets,
+      maxSockets: fc?.maxSockets,
+      currentQuality: fc?.currentQuality,
+      targetQuality: fc?.targetQuality ?? catalystQuality,
+      artificerOrbEx: prices.artificerOrbEx,
+      liquidEmotionName: fc?.liquidEmotionName,
+      liquidEmotionEx: fc?.liquidEmotionEx,
+    });
+    const divineSummary =
+      fc?.divineTargets && fc.divineTargets.length > 0
+        ? computeDivineRollEv(fc.divineTargets, prices.divineEx, {
+            useOmenOfTheBlessed: fc.useOmenOfTheBlessed,
+          })
+        : undefined;
+    const lockSummary = fc?.lockConfig
+      ? computeHinekoraLockEv({
+          itemValueEx: itemValEx,
+          lockCostEx: prices.hinekoraLockEx,
+          actionCostEx: fc.lockConfig.actionCostEx ?? prices.vaalEx,
+          resetCostEx: fc.lockConfig.resetCostEx ?? prices.divineEx,
+          failLossEx: fc.lockConfig.failLossEx,
+          hitValueEx: fc.lockConfig.hitValueEx,
+          successProb: fc.lockConfig.successProb,
+        })
+      : undefined;
+    const vaalPlain = computeVaalCorruptionSummary({
+      itemClass: input.pool.itemClass,
+      itemValueEx: itemValEx,
+      vaalEx: prices.vaalEx,
+      useOmen: false,
+    });
+    const vaalOmen = computeVaalCorruptionSummary({
+      itemClass: input.pool.itemClass,
+      itemValueEx: itemValEx,
+      vaalEx: prices.vaalEx,
+      omenOfCorruptionEx: prices.corruptionOmenEx,
+      useOmen: true,
+    });
+    const sanctification = computeSanctificationSummary({
+      itemValueEx: itemValEx,
+      omenEx: prices.sanctificationEx,
+      divineEx: prices.divineEx,
+    });
+    const wantsChance =
+      Boolean(fc?.chanceUniqueConfig) ||
+      input.targets.some((t) => /\bchance\s+orb\b|\borb\s+of\s+chance\b|\bchance\s+to\s+unique\b/i.test(t));
+    const chanceOrbSummary = wantsChance
+      ? computeChanceOrbEv({
+          baseCostEx: prices.baseEx,
+          chanceOrbEx: prices.chanceOrbEx,
+          omenOfChanceEx: prices.omenOfChanceEx,
+          hitProb: fc?.chanceUniqueConfig?.hitProb ?? 0.01,
+          uniqueName: fc?.chanceUniqueConfig?.uniqueName,
+          uniqueMarketEx: fc?.chanceUniqueConfig?.uniqueMarketEx,
+        })
+      : undefined;
+
+    const finisherNotes: string[] = [
+      "Complete Artificer's Orb sockets, Quality, and any Divine Orb roll optimization before Vaal Orb corruption or Omen of Sanctification.",
+    ];
+    if (divineSummary?.expectedCostEx != null) {
+      finisherNotes.push(
+        `Divine Orb target roll probability ${(divineSummary.singleRollProb * 100).toFixed(2)}% (~${divineSummary.expectedDivines?.toFixed(1) ?? "?"} attempts, ~${Math.round(divineSummary.expectedCostEx)} ex).`,
+      );
+    }
+    if (lockSummary) {
+      finisherNotes.push(
+        lockSummary.shouldUseLock
+          ? `Hinekora's Lock beats blind slamming (saves ${Math.round(lockSummary.evAdvantageEx ?? 0)} ex).`
+          : "Blind slam beats Hinekora's Lock at the supplied item value.",
+      );
+    }
+    if (chanceOrbSummary) {
+      finisherNotes.push(chanceOrbSummary.mechanicsNote);
+    }
+
+    const finisherSummary: CraftPlanFinisherSummary = {
+      auxiliary,
+      ...(divineSummary ? { divine: divineSummary } : {}),
+      ...(lockSummary ? { hinekora_lock: lockSummary } : {}),
+      vaal: vaalPlain,
+      vaal_omen: vaalOmen,
+      sanctification,
+      ...(chanceOrbSummary ? { chance_orb: chanceOrbSummary } : {}),
+      notes: finisherNotes,
+    };
+
     return {
       ...primary,
       alternatives: alts,
+      ...(recombinatorComparison ? { recombinator_comparison: recombinatorComparison } : {}),
+      finisher_summary: finisherSummary,
     };
   };
 
   const ssp =
-    desecrateOnlyIndices.length === 0
+    desecrateOnlyIndices.length <= 1 && activeTargets.length <= 6
       ? solveCraftSspMdp({
           pool: input.pool,
           ilvl: input.ilvl,
@@ -1430,19 +1728,37 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
           baseName: input.baseName,
           catalystPrices,
           essencePrices,
+          partialHitResaleEx: input.partialHitResaleEx,
+          restart3To1: input.restart3To1,
+          includeFlux: input.includeFlux,
+          includeVoidFlux: input.includeVoidFlux,
+          includeFracturingOrb: input.includeFracturingOrb,
+          includeDesecrate: input.includeDesecrate,
         })
+      : null;
+
+  // Evaluate 4..5-target ssp_mdp + Desecrate finisher hybrid when Desecrated-only target or as fallback
+  const hybridDesecratePlan =
+    desecrateOnlyIndices.length === 1 || (!ssp && activeTargets.length >= 2 && activeTargets.length <= 6)
+      ? solveHybridBasePlusDesecrate({ simCount: sims, seedOffset: 0 })
       : null;
 
   if (ssp) {
     const built = buildSspPlanParts(ssp, sims, 0);
-    return built.reachable === false ? built : attachAlternatives(built);
+    if (built.reachable !== false) {
+      if (
+        desecrateOnlyIndices.length === 1 &&
+        hybridDesecratePlan &&
+        hybridDesecratePlan.reachable !== false &&
+        hybridDesecratePlan.expected_cost_exalted < built.expected_cost_exalted
+      ) {
+        return attachAlternatives(hybridDesecratePlan);
+      }
+      return attachAlternatives(built);
+    }
+    return built;
   }
 
-  // Evaluate 4-target ssp_mdp + 5th-mod Desecrate hybrid for 5-target crafts (and Desecrated-only targets <= 5)
-  const hybridDesecratePlan =
-    activeTargets.length === 5 || desecrateOnlyIndices.length === 1
-      ? solveHybridBasePlusDesecrate({ simCount: sims, seedOffset: 0 })
-      : null;
   if (desecrateOnlyIndices.length === 1) {
     if (hybridDesecratePlan && hybridDesecratePlan.reachable !== false) return attachAlternatives(hybridDesecratePlan);
     return makeUnreachable([
