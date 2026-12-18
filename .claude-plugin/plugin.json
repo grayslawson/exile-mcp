@@ -17,5 +17,7 @@
   "mcpServers": "./.mcp.json",
   "skills": "./skills/",
   "commands": "./commands/",
-  "agents": ["./agents/poe2-genius.md"]
+  "agents": [
+    "./agents/poe2-genius.md"
+  ]
 }
