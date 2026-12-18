@@ -3,6 +3,21 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.2.0-alpha.3](https://github.com/grayslawson/exile-mcp/compare/v0.2.0-alpha.2...v0.2.0-alpha.3) (2026-12-17)
+
+### Bug Fixes
+
+* **pob:** add retired 1.0 support `"Ballistics"` (`ProjectileAccelerationSupportThree`) to `POE2_REMOVED_SUPPORTS_1_0` and exclude removed supports in both `rankSupportGems` and `rankSupportGemsWithEngine` without blocking legal lower tiers (e.g., `Rapid Attacks II`)
+* **filter:** stop flagging live-parsed Chaotic Ritual Omens (`Omen of Chaotic Rarity/Quantity/Monsters/Effectiveness`) as critical `parse_error` in `poe2_filter_audit`
+* **skills/docs:** fix `Astrid's Creativity` (`isSocketBound: true`), add `"Ballistics"` to removed 1.0 support guardrails, replace stale pre-launch phrasing with live-1.0 language, and trim duplicated boilerplate across `skills/*/SKILL.md`
+
+### Performance & Math
+
+* **regex:** precompute minimal unique tokens and hoist regexes in `src/regex/compiler.ts` to eliminate `O(T²·L²·F)` set-cover recomputation
+* **knowledge:** memoize stemming, pre-index category buckets and padded keyword phrases, and cache prepared clauses in `src/knowledge/search.ts`
+* **crafting & economy:** consolidate duplicate currency price maps across `ssp.ts` / `midcraft.ts`, hoist hot-loop regexes, cache `ModTierSpec` templates and pricing fixtures, and skip redundant warning generation in internal solver loops
+* **pob:** hoist hot-loop `RegExp` matchers in `src/pob/mapClear.ts` and `src/pob/explainCalc.ts`
+
 ## [0.2.0-alpha.2](https://github.com/grayslawson/exile-mcp/compare/v0.2.0-alpha.1...v0.2.0-alpha.2) (2026-12-17)
 
 

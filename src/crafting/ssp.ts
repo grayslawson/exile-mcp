@@ -49,35 +49,37 @@ export const DEFAULT_CATALYST_PRICES_EX: Record<string, number> = {
 
 export const UNKNOWN_CATALYST_PRICE_EX = 15;
 
+const CATALYST_QUOTE_RE = /['’`]/g;
+const CATALYST_PREFIX_RE = /^catalyst_/i;
+const CATALYST_SUFFIX_RE = /_?catalyst$/i;
+const NON_ALNUM_US_RE = /[^a-z0-9]+/g;
+const TRIM_US_RE = /^_+|_+$/g;
+const ESSENCE_KEY_RE = /essence/i;
+const OF_WORD_RE = /\bof\b/i;
+
+function normalizeCatalystKey(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(CATALYST_QUOTE_RE, "")
+    .replace(CATALYST_SUFFIX_RE, "")
+    .replace(NON_ALNUM_US_RE, "_")
+    .replace(TRIM_US_RE, "");
+}
+
 export function getCatalystUnitPriceEx(
   catalystIdOrName: string,
   overrides?: Record<string, number>,
 ): number {
   const spec = resolveCatalystSpec(catalystIdOrName);
-  const normId =
-    spec?.id ??
-    catalystIdOrName
-      .trim()
-      .toLowerCase()
-      .replace(/['’`]/g, "")
-      .replace(/_?catalyst$/i, "")
-      .replace(/[^a-z0-9]+/g, "_")
-      .replace(/^_+|_+$/g, "");
+  const normId = spec?.id ?? normalizeCatalystKey(catalystIdOrName);
 
   if (overrides) {
     for (const [k, v] of Object.entries(overrides)) {
       if (typeof v !== "number" || !Number.isFinite(v) || v < 0) continue;
-      const kSpec = resolveCatalystSpec(k.replace(/^catalyst_/i, ""));
-      const kNorm =
-        kSpec?.id ??
-        k
-          .trim()
-          .toLowerCase()
-          .replace(/^catalyst_/i, "")
-          .replace(/['’`]/g, "")
-          .replace(/_?catalyst$/i, "")
-          .replace(/[^a-z0-9]+/g, "_")
-          .replace(/^_+|_+$/g, "");
+      const stripped = k.replace(CATALYST_PREFIX_RE, "");
+      const kSpec = resolveCatalystSpec(stripped);
+      const kNorm = kSpec?.id ?? normalizeCatalystKey(stripped);
       if (kNorm === normId) return v;
     }
   }
@@ -155,12 +157,6 @@ export const DEFAULT_CRAFT_PRICES: Required<CraftPrices> = {
 };
 
 const EXTRA_DEFAULT_CRAFT_PRICES = {
-  perfectChaosEx: 401.59,
-  catalysingEx: 24.57,
-  sinistralAnnulEx: 738.23,
-  dextralAnnulEx: 887.71,
-  sinistralCrystallisationEx: 44.07,
-  dextralCrystallisationEx: 76.57,
   alloyEx: 150, // provisional placeholder (no live 1.0.0c poe2scout/poecp Alloy telemetry)
   lesserEssenceEx: 1,
   normalEssenceEx: 2,
@@ -176,6 +172,11 @@ const EXTRA_DEFAULT_CRAFT_PRICES = {
   ancientCollarboneEx: 359.61,
   ancientRibEx: 327.49,
   ancientJawboneEx: 864.11,
+};
+
+export const DEFAULT_EXTENDED_CRAFT_PRICES: Omit<ExtendedCraftPrices, "catalystPrices" | "essencePrices"> = {
+  ...DEFAULT_CRAFT_PRICES,
+  ...EXTRA_DEFAULT_CRAFT_PRICES,
 };
 
 type NumericCraftPriceKey = Exclude<keyof ExtendedCraftPrices, "catalystPrices" | "essencePrices">;
@@ -321,7 +322,7 @@ export function getBonePriceEx(
   prices?: Partial<ExtendedCraftPrices> | Record<string, number>,
 ): number {
   const fam = getBoneFamily(itemClass);
-  const merged = prices ? mergeCraftPrices(prices as CraftPrices | Record<string, number>).resolved : { ...DEFAULT_CRAFT_PRICES, ...EXTRA_DEFAULT_CRAFT_PRICES };
+  const merged = prices ? mergeCraftPrices(prices as CraftPrices | Record<string, number>).resolved : DEFAULT_EXTENDED_CRAFT_PRICES;
   if (tier === "ancient") {
     return fam === "collarbone"
       ? merged.ancientCollarboneEx
@@ -364,8 +365,8 @@ export function mergeCraftPrices(
   catalystPrices: Record<string, number>;
   essencePrices: Record<string, number>;
 } {
-  const resolved: ExtendedCraftPrices = { ...DEFAULT_CRAFT_PRICES, ...EXTRA_DEFAULT_CRAFT_PRICES };
-  const pricesUsed: Record<string, number> = { ...DEFAULT_CRAFT_PRICES, ...EXTRA_DEFAULT_CRAFT_PRICES };
+  const resolved: ExtendedCraftPrices = { ...DEFAULT_EXTENDED_CRAFT_PRICES };
+  const pricesUsed: Record<string, number> = { ...DEFAULT_EXTENDED_CRAFT_PRICES };
   const catalystPrices: Record<string, number> = { ...DEFAULT_CATALYST_PRICES_EX };
   const essencePrices: Record<string, number> = {};
   if (!raw) return { resolved, pricesUsed, catalystPrices, essencePrices };
@@ -375,14 +376,7 @@ export function mergeCraftPrices(
     for (const [ck, cv] of Object.entries(rawAny.catalystPrices as Record<string, unknown>)) {
       if (typeof cv !== "number" || !Number.isFinite(cv) || cv < 0) continue;
       const spec = resolveCatalystSpec(ck);
-      const id =
-        spec?.id ??
-        ck
-          .trim()
-          .toLowerCase()
-          .replace(/_?catalyst$/i, "")
-          .replace(/[^a-z0-9]+/g, "_")
-          .replace(/^_+|_+$/g, "");
+      const id = spec?.id ?? normalizeCatalystKey(ck);
       catalystPrices[id] = cv;
     }
   }
@@ -400,13 +394,13 @@ export function mergeCraftPrices(
     if (mapped) {
       resolved[mapped] = val;
       pricesUsed[mapped] = val;
-    } else if (/^catalyst_/i.test(key)) {
-      const ck = key.replace(/^catalyst_/i, "");
+    } else if (CATALYST_PREFIX_RE.test(key)) {
+      const ck = key.replace(CATALYST_PREFIX_RE, "");
       const spec = resolveCatalystSpec(ck);
       const id = spec?.id ?? ck.toLowerCase();
       catalystPrices[id] = val;
       pricesUsed[key] = val;
-    } else if (/essence/i.test(key) && /\bof\b/i.test(key)) {
+    } else if (ESSENCE_KEY_RE.test(key) && OF_WORD_RE.test(key)) {
       essencePrices[key] = val;
       pricesUsed[key] = val;
     } else {
@@ -561,6 +555,10 @@ function doesFracturedLineSatisfyTarget(
   return true;
 }
 
+const FRAC_BRACE_TAG_RE = /\{[^}]+\}/g;
+const FRAC_PAREN_TAG_RE = /\s*\((?:fractured|desecrated|crafted|implicit|enchant|rune|unscalable|augmented|local)\)/gi;
+const FRAC_MULTI_WS_RE = /\s+/g;
+
 export function resolveFracturedMods(
   pool: ModPoolSpec,
   ilvl: number,
@@ -593,9 +591,9 @@ export function resolveFracturedMods(
 
   for (const rawLine of fracturedMods) {
     const cleaned = rawLine
-      .replace(/\{[^}]+\}/g, "")
-      .replace(/\s*\((?:fractured|desecrated|crafted|implicit|enchant|rune|unscalable|augmented|local)\)/gi, "")
-      .replace(/\s+/g, " ")
+      .replace(FRAC_BRACE_TAG_RE, "")
+      .replace(FRAC_PAREN_TAG_RE, "")
+      .replace(FRAC_MULTI_WS_RE, " ")
       .trim();
     if (!cleaned) continue;
 
@@ -606,6 +604,7 @@ export function resolveFracturedMods(
         ilvl: Math.max(ilvl, 82),
         target: cleaned,
         lever: "exalt",
+        skipWarnings: true,
       });
       if (oddsProbe.matchedTiers.length > 0) {
         const mt = oddsProbe.matchedTiers[0]!;
@@ -628,7 +627,7 @@ export function resolveFracturedMods(
       ? fTier.group
       : fEss
         ? `essence:${fEss.essence.family.toLowerCase()}`
-        : `fractured:${cleaned.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "")}`;
+        : `fractured:${cleaned.toLowerCase().replace(NON_ALNUM_US_RE, "_").replace(TRIM_US_RE, "")}`;
 
     if (knownSide === "prefix") fracP++;
     else if (knownSide === "suffix") fracS++;
@@ -665,7 +664,7 @@ export function resolveFracturedMods(
   if (pending.some((p) => p.knownSide === null)) {
     for (let k = 0; k < targets.length; k++) {
       if (satisfiedTargetIndices.has(k)) continue;
-      const tOdds = computeCraftOdds({ pool, ilvl: Math.max(ilvl, 82), target: targets[k]!, lever: "exalt" });
+      const tOdds = computeCraftOdds({ pool, ilvl: Math.max(ilvl, 82), target: targets[k]!, lever: "exalt", skipWarnings: true });
       const tSide = tOdds.matchedTiers[0]?.side ?? inferFracturedSideFallback(targets[k]!, pool.itemClass);
       if (tSide === "prefix") needTargetP++;
       else if (tSide === "suffix") needTargetS++;
@@ -984,6 +983,7 @@ export function solveCraftSspMdp(
         existingGroups: fracInfo.blockedGroups,
         openPrefixes: availP,
         openSuffixes: availS,
+        skipWarnings: true,
       });
       if (probe.hitProbability <= 0) {
         const essCheck = findMatchingEssences({
@@ -1085,6 +1085,7 @@ export function solveCraftSspMdp(
       existingGroups: fracInfo.blockedGroups,
       openPrefixes: maxP,
       openSuffixes: maxS,
+      skipWarnings: true,
     });
     if (res.hitProbability > 0 && res.matchedTiers.length > 0) {
       const chosenTier = res.matchedTiers.find((t) => {
@@ -1130,6 +1131,7 @@ export function solveCraftSspMdp(
           existingGroups: fracInfo.blockedGroups,
           openPrefixes: 0,
           openSuffixes: maxS,
+          skipWarnings: true,
         });
         const bvTier =
           bvRes.hitProbability > 0
@@ -1249,6 +1251,7 @@ export function solveCraftSspMdp(
         existingGroups: fracInfo.blockedGroups,
         openPrefixes: availP,
         openSuffixes: availS,
+        skipWarnings: true,
       });
       if (bestCat) {
         targetCatalysts[k]!.push(bestCat.catalyst);
@@ -1770,6 +1773,30 @@ export function solveCraftSspMdp(
     }
   };
 
+  const catUnitPriceById = new Map<string, number>();
+  for (const specs of targetCatalysts) {
+    for (const spec of specs) {
+      if (!catUnitPriceById.has(spec.id)) {
+        catUnitPriceById.set(spec.id, getCatalystUnitPriceEx(spec.id, catalystPrices));
+      }
+    }
+  }
+  const rareEssCostByTarget = rareEssenceByTarget.map((rareMatch) =>
+    rareMatch ? getEssencePriceEx(rareMatch.essence.name, rareMatch.essence.tier, prices, essencePrices) : 0,
+  );
+  const magicEssCostByTarget = magicEssenceByTarget.map((magicMatch) =>
+    magicMatch ? getEssencePriceEx(magicMatch.essence.name, magicMatch.essence.tier, prices, essencePrices) : 0,
+  );
+  const isBloodforgedTarget = targetGroups.map((g) => Boolean(g?.startsWith("bloodforged:")));
+  const fmLever =
+    chosenForgemark?.name ??
+    (input.ilvl >= 50 ? "forgemark_perfect" : input.ilvl >= 35 ? "forgemark_greater" : "forgemark_standard");
+  const fmLabel =
+    chosenForgemark?.name ??
+    (input.ilvl >= 50 ? "Perfect Forgemark" : input.ilvl >= 35 ? "Greater Forgemark" : "Standard Forgemark");
+  const bvLever = chosenBloodvial?.name ?? "bloodvial";
+  const bvLabel = chosenBloodvial?.name ?? "Bloodvial";
+
   // Precompute candidate actions for every non-terminal state.
   const actionsByState: ActionSpec[][] = new Array(M);
   for (let i = 0; i < M; i++) {
@@ -1796,7 +1823,7 @@ export function solveCraftSspMdp(
           if (targetSides[k] === "prefix") hasUnmetPrefixRareEssence = true;
           else hasUnmetSuffixRareEssence = true;
         }
-        if (targetGroups[k]?.startsWith("bloodforged:")) {
+        if (isBloodforgedTarget[k]) {
           hasUnmetBloodforgedTarget = true;
         }
       }
@@ -1920,7 +1947,7 @@ export function solveCraftSspMdp(
                 : "";
 
           for (const catSpec of catSpecs) {
-            const catUnitCost = getCatalystUnitPriceEx(catSpec.id, catalystPrices);
+            const catUnitCost = catUnitPriceById.get(catSpec.id) ?? getCatalystUnitPriceEx(catSpec.id, catalystPrices);
             const catConsumeCost = catalystQuality * catUnitCost;
             if (budgetOnly && catConsumeCost > 50) continue;
             const comboKey = `${catSpec.id}:${sideOmen ?? "direct"}`;
@@ -2245,7 +2272,7 @@ export function solveCraftSspMdp(
               if (remOpenS > 0) addTransition(essMap, 0, missJunkP, missJunkS + 1, pMiss * (remOpenS / remTotal), 1, curReforged);
             }
           }
-          const magicEssCost = getEssencePriceEx(magicMatch.essence.name, magicMatch.essence.tier, prices, essencePrices);
+          const magicEssCost = magicEssCostByTarget[k]!;
           actions.push({
             actionId: "essence_greater",
             action: `${magicMatch.essence.name} ("${magicMatch.rule.modText}")`,
@@ -2372,7 +2399,7 @@ export function solveCraftSspMdp(
           if ((hitMask & (1 << k)) !== 0) continue;
           const rareMatch = rareEssenceByTarget[k];
           if (rareMatch) {
-            const rareEssCost = getEssencePriceEx(rareMatch.essence.name, rareMatch.essence.tier, prices, essencePrices);
+            const rareEssCost = rareEssCostByTarget[k]!;
             addRareReplaceActions(
               k,
               "essence_perfect",
@@ -2399,14 +2426,6 @@ export function solveCraftSspMdp(
     // Allows marking 1..totalJunk junk mods (kP prefixes + kS suffixes) at N * forgemarkEx,
     // optionally combined with 1 Bloodvial on a remaining junk suffix (exclusive bloodforged suffix pool).
     if (hitMask !== goalMask && includeForgemarks && curReforged === 0 && totalJunk > 0) {
-      const fmLever =
-        chosenForgemark?.name ??
-        (input.ilvl >= 50 ? "forgemark_perfect" : input.ilvl >= 35 ? "forgemark_greater" : "forgemark_standard");
-      const fmLabel =
-        chosenForgemark?.name ??
-        (input.ilvl >= 50 ? "Perfect Forgemark" : input.ilvl >= 35 ? "Greater Forgemark" : "Standard Forgemark");
-      const bvLever = chosenBloodvial?.name ?? "bloodvial";
-      const bvLabel = chosenBloodvial?.name ?? "Bloodvial";
       const canBloodvial = input.ilvl >= 65 && junkS > 0 && Boolean(chosenBloodvial || input.ilvl >= 65);
 
       const pushDist = (

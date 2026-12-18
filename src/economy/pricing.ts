@@ -105,9 +105,11 @@ export interface ParsedItemHeaderMetrics {
   chaosAvg: number;
 }
 
+const DAMAGE_RANGE_RE = /(\d+(?:\.\d+)?)\s*[-–]\s*(\d+(?:\.\d+)?)/g;
+
 function sumDamageRanges(text: string): number {
   let total = 0;
-  for (const m of text.matchAll(/(\d+(?:\.\d+)?)\s*[-–]\s*(\d+(?:\.\d+)?)/g)) {
+  for (const m of text.matchAll(DAMAGE_RANGE_RE)) {
     const lo = Number(m[1]);
     const hi = Number(m[2]);
     if (Number.isFinite(lo) && Number.isFinite(hi)) {
@@ -512,25 +514,34 @@ export interface ResistanceSummary {
   total: number;
 }
 
+const RES_RANGE_STRIP_RE = /\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)/g;
+const RES_LINE_RE = /([+-]?\d+(?:\.\d+)?)%\s+to\s+(.+?)\s+Resistances?\b/i;
+const ALL_ELE_RES_RE = /\ball elemental\b/;
+const FIRE_RES_RE = /\bfire\b/;
+const COLD_RES_RE = /\bcold\b/;
+const LIGHTNING_RES_RE = /\blightning\b/;
+const CHAOS_RES_RE = /\bchaos\b/;
+const MOVEMENT_SPEED_RE = /(\d+)%\s+increased\s+Movement\s+Speed/i;
+
 /** Sums resistances from mod lines; tolerates `+36(36-40)%` roll ranges and "Fire and Cold" dual mods. */
 export function summarizeResistances(lines: readonly string[]): ResistanceSummary {
   const r = { fire: 0, cold: 0, lightning: 0, chaos: 0 };
   for (const raw of lines) {
-    const line = raw.replace(/\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)/g, "");
-    const m = line.match(/([+-]?\d+(?:\.\d+)?)%\s+to\s+(.+?)\s+Resistances?\b/i);
+    const line = raw.replace(RES_RANGE_STRIP_RE, "");
+    const m = line.match(RES_LINE_RE);
     if (!m) continue;
     const val = Number(m[1]);
     const what = m[2]!.toLowerCase();
-    if (/\ball elemental\b/.test(what)) {
+    if (ALL_ELE_RES_RE.test(what)) {
       r.fire += val;
       r.cold += val;
       r.lightning += val;
       continue;
     }
-    if (/\bfire\b/.test(what)) r.fire += val;
-    if (/\bcold\b/.test(what)) r.cold += val;
-    if (/\blightning\b/.test(what)) r.lightning += val;
-    if (/\bchaos\b/.test(what)) r.chaos += val;
+    if (FIRE_RES_RE.test(what)) r.fire += val;
+    if (COLD_RES_RE.test(what)) r.cold += val;
+    if (LIGHTNING_RES_RE.test(what)) r.lightning += val;
+    if (CHAOS_RES_RE.test(what)) r.chaos += val;
   }
   const elemental = r.fire + r.cold + r.lightning;
   return { ...r, elemental, total: elemental + r.chaos };
@@ -542,7 +553,7 @@ function sumResistance(lines: string[]): number {
 
 function extractMovementSpeed(lines: string[]): number {
   for (const line of lines) {
-    const m = line.match(/(\d+)%\s+increased\s+Movement\s+Speed/i);
+    const m = line.match(MOVEMENT_SPEED_RE);
     if (m) return Number(m[1]);
   }
   return 0;

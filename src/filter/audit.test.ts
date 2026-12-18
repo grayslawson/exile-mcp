@@ -403,7 +403,7 @@ Item Level: 82
     expect(hideAll.hidden_valuables.map((h) => h.item)).not.toContain("Omen of Homogenising Exaltation");
   });
 
-  it("flags 1.0.0c renamed BaseTypes (Crimson Copper/Leather/Silver -> Sanguar Resin/Thread/Oil) and removed Omens as critical parse errors", () => {
+  it("flags 1.0.0c renamed BaseTypes (Crimson Copper/Leather/Silver -> Sanguar Resin/Thread/Oil) and removed Omens as critical parse errors, while allowing valid Chaotic Omens", () => {
     expect(RENAMED_BASETYPES_1_0["Crimson Copper"]).toBe("Sanguar Resin");
     expect(RENAMED_BASETYPES_1_0["Crimson Leather"]).toBe("Sanguar Thread");
     expect(RENAMED_BASETYPES_1_0["Crimson Silver"]).toBe("Sanguar Oil");
@@ -412,7 +412,7 @@ Item Level: 82
 Show # Legacy 1.0.0 Forgemarks (broken in 1.0.0c!)
     BaseType == "Crimson Copper" "Crimson Leather" "Crimson Silver"
 
-Show # Removed 1.0.0 Omens
+Show # Removed 1.0.0 Omens mixed with valid PoE2 1.0.0c Chaotic Omens
     Class == "Omen"
     BaseType == "Omen of Homogenising Exaltation" "Omen of Homogenising Coronation" "Omen of Chaotic Rarity" "Omen of Chaotic Quantity" "Omen of Chaotic Monsters" "Omen of Chaotic Effectiveness"
 
@@ -425,10 +425,11 @@ ${CLEAN_JUICED_FILTER}
     });
 
     expect(res.verdict).toBe("parse_error");
-    expect(res.deprecated_basetypes).toHaveLength(9);
+    expect(res.deprecated_basetypes).toHaveLength(5);
     for (const finding of res.deprecated_basetypes) {
       expect(finding.severity).toBe("critical");
     }
+    expect(res.deprecated_basetypes.some((f) => f.baseType.startsWith("Omen of Chaotic"))).toBe(false);
 
     const copper = res.deprecated_basetypes.find((f) => f.baseType === "Crimson Copper");
     expect(copper).toMatchObject({
@@ -451,10 +452,14 @@ ${CLEAN_JUICED_FILTER}
     expect(res.suggested_patch).toContain('Replace "Crimson Copper" -> "Sanguar Resin"');
     expect(res.suggested_patch).toContain('Remove "Omen of Homogenising Exaltation"');
 
-    // Updating the filter to 1.0.0c Sanguar names and dropping removed Omens clears all parse errors
+    // Updating the filter to 1.0.0c Sanguar names and keeping only valid Chaotic Omens clears all parse errors
     const fixedFilter = `
 Show # Updated 1.0.0c Forgemarks
     BaseType == "Sanguar Resin" "Sanguar Thread" "Sanguar Oil"
+
+Show # Valid 1.0.0c Chaotic Omens (e.g. NeverSink)
+    Class == "Omen"
+    BaseType == "Omen of Chaotic Rarity" "Omen of Chaotic Quantity" "Omen of Chaotic Monsters" "Omen of Chaotic Effectiveness"
 
 ${CLEAN_JUICED_FILTER}
 `;

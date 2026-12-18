@@ -69,6 +69,7 @@ export const POE2_REMOVED_SUPPORTS_1_0: readonly string[] = [
   "Pin III",
   "Practical Magic II",
   "Projectile Acceleration III",
+  "Ballistics",
   "Reinforced Totems I",
   "Reinforced Totems II",
   "Remnant Potency III",
@@ -440,6 +441,9 @@ export function rankSupportGems(
   };
   const filtered = POE2_SUPPORT_CATALOG.map((cand) => {
     const lc = cand.name.toLowerCase();
+    if (REMOVED_SUPPORT_SET_1_0.has(lc)) {
+      return { ...cand, legal: false, blocked_reason: "Removed from PoE2 1.0" };
+    }
     const norm = normalizeSupportName(cand.name);
     const inTarget = usedInTarget.has(lc) || usedInTarget.has(norm);
     const isLineage = cand.tier === "Lineage";
@@ -561,15 +565,15 @@ export async function rankSupportGemsWithEngine(
     if (c.dps_delta_pct <= 0) break;
     const family = c.name.replace(/ (?:I|II|III|IV|V)$/, "");
     if (families.has(family)) continue;
-    families.add(family);
     const gemTags = (c.tags ?? "").split(",").map((t) => t.trim()).filter(Boolean);
-    const reason = REMOVED_SUPPORT_SET_1_0.has(c.name.toLowerCase())
+    const reason = REMOVED_SUPPORT_SET_1_0.has(stripSupportSuffix(c.name))
       ? "Removed from PoE2 1.0"
       : supportMisfit(c.description ?? "", gemTags, profile);
     if (reason) {
       excluded.push({ name: c.name, dps_delta_pct: c.dps_delta_pct, reason });
       continue;
     }
+    families.add(family);
     recommendations.push({
       name: c.name,
       ...(tierOf(c.name, c.lineage) !== undefined ? { tier: tierOf(c.name, c.lineage) } : {}),

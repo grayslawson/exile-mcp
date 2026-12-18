@@ -22,35 +22,18 @@ import {
   matchModLineToTier,
   parsePoe2Item,
 } from "./parser.js";
-import { mergeCraftPrices } from "./ssp.js";
+import {
+  DEFAULT_CATALYST_PRICES_EX,
+  DEFAULT_EXTENDED_CRAFT_PRICES,
+  UNKNOWN_CATALYST_PRICE_EX,
+  mergeCraftPrices,
+} from "./ssp.js";
 
-const LIVE_1_0_0C_DESECRATE_PRICES = {
-  preservedCollarboneEx: 75.57,
-  preservedRibEx: 12.32,
-  preservedJawboneEx: 4.5,
-  ancientCollarboneEx: 359.61,
-  ancientRibEx: 327.49,
-  ancientJawboneEx: 864.11,
-  sinistralNecromancyEx: 88.84,
-  dextralNecromancyEx: 26.11,
-  abyssalEchoesEx: 746.85,
-  omenOfLightEx: 2560.47,
-} as const;
-
-const LIVE_1_0_0C_CATALYST_PRICES: Record<string, number> = {
-  sibilant: 168.65,
-  skittering: 121.67,
-  reaver: 75.81,
-  neural: 12.69,
-  xoph: 7.98,
-  tul: 7.77,
-  esh: 7.46,
-  carapace: 5.22,
-  flesh: 3.78,
-  adaptive: 4.56,
-};
-
-const DEFAULT_CATALYST_FALLBACK_EX = 15;
+const MIDCRAFT_PROVENANCE = "exile-mcp mid-craft advisor (community-estimate mod weights)";
+const CAMEL_CHAR_RE = /_([a-z])/g;
+const CAT_MAP_NORM_RE = /[^a-z0-9]+/g;
+const SUFFIX_CAP_RE = /^\s*([+-]\d+)\s+Suffix\s+Modifiers?\s+allowed/i;
+const PREFIX_CAP_RE = /^\s*([+-]\d+)\s+Prefix\s+Modifiers?\s+allowed/i;
 
 interface AbyssalBoneSpec {
   kind: "collarbone" | "rib" | "jawbone";
@@ -68,8 +51,8 @@ function resolveAbyssalBoneSpec(itemClass: string): AbyssalBoneSpec {
       kind: "collarbone",
       preservedName: "Preserved Collarbone",
       ancientName: "Ancient Collarbone",
-      preservedDefault: LIVE_1_0_0C_DESECRATE_PRICES.preservedCollarboneEx,
-      ancientDefault: LIVE_1_0_0C_DESECRATE_PRICES.ancientCollarboneEx,
+      preservedDefault: DEFAULT_EXTENDED_CRAFT_PRICES.preservedCollarboneEx,
+      ancientDefault: DEFAULT_EXTENDED_CRAFT_PRICES.ancientCollarboneEx,
       preservedKeys: ["preservedCollarboneEx", "preserved_collarbone", "collarboneEx", "collarbone"],
       ancientKeys: ["ancientCollarboneEx", "ancient_collarbone"],
     };
@@ -79,8 +62,8 @@ function resolveAbyssalBoneSpec(itemClass: string): AbyssalBoneSpec {
       kind: "rib",
       preservedName: "Preserved Rib",
       ancientName: "Ancient Rib",
-      preservedDefault: LIVE_1_0_0C_DESECRATE_PRICES.preservedRibEx,
-      ancientDefault: LIVE_1_0_0C_DESECRATE_PRICES.ancientRibEx,
+      preservedDefault: DEFAULT_EXTENDED_CRAFT_PRICES.preservedRibEx,
+      ancientDefault: DEFAULT_EXTENDED_CRAFT_PRICES.ancientRibEx,
       preservedKeys: ["preservedRibEx", "preserved_rib", "ribEx", "rib"],
       ancientKeys: ["ancientRibEx", "ancient_rib"],
     };
@@ -89,8 +72,8 @@ function resolveAbyssalBoneSpec(itemClass: string): AbyssalBoneSpec {
     kind: "jawbone",
     preservedName: "Preserved Jawbone",
     ancientName: "Ancient Jawbone",
-    preservedDefault: LIVE_1_0_0C_DESECRATE_PRICES.preservedJawboneEx,
-    ancientDefault: LIVE_1_0_0C_DESECRATE_PRICES.ancientJawboneEx,
+    preservedDefault: DEFAULT_EXTENDED_CRAFT_PRICES.preservedJawboneEx,
+    ancientDefault: DEFAULT_EXTENDED_CRAFT_PRICES.ancientJawboneEx,
     preservedKeys: ["preservedJawboneEx", "preserved_jawbone", "jawboneEx", "jawbone"],
     ancientKeys: ["ancientJawboneEx", "ancient_jawbone"],
   };
@@ -128,7 +111,7 @@ function resolveCatalystUnitPriceEx(
   prices: unknown,
 ): number {
   const normId = catalystId.toLowerCase();
-  const camelId = normId.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase());
+  const camelId = normId.replace(CAMEL_CHAR_RE, (_, ch: string) => ch.toUpperCase());
   const keys = [`${camelId}CatalystEx`, `${normId}_catalyst`, `${camelId}Ex`, normId];
 
   for (const src of [rawPrices, pricesUsed, prices]) {
@@ -137,7 +120,7 @@ function resolveCatalystUnitPriceEx(
     const catMap = rec.catalystPrices;
     if (catMap && typeof catMap === "object") {
       for (const [k, v] of Object.entries(catMap as Record<string, unknown>)) {
-        if (k.toLowerCase().replace(/[^a-z0-9]+/g, "_") === normId && typeof v === "number" && Number.isFinite(v) && v >= 0) {
+        if (k.toLowerCase().replace(CAT_MAP_NORM_RE, "_") === normId && typeof v === "number" && Number.isFinite(v) && v >= 0) {
           return v;
         }
       }
@@ -145,7 +128,7 @@ function resolveCatalystUnitPriceEx(
     const direct = readOptionalPrice(rec, keys);
     if (direct !== undefined) return direct;
   }
-  return LIVE_1_0_0C_CATALYST_PRICES[normId] ?? DEFAULT_CATALYST_FALLBACK_EX;
+  return DEFAULT_CATALYST_PRICES_EX[normId] ?? UNKNOWN_CATALYST_PRICE_EX;
 }
 
 function inferSideHeuristic(line: string, itemClass?: string): AffixSide | null {
@@ -375,7 +358,6 @@ interface ScoredAlternative {
  * and computes honest finite-slot EV & sunk-cost bailout.
  */
 export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithClassifiedMods {
-  const MIDCRAFT_PROVENANCE = "exile-mcp mid-craft advisor (community-estimate mod weights)";
   const { resolved: prices, pricesUsed } = mergeCraftPrices(input.prices);
   const hasPriceOverride = Boolean(input.prices && Object.keys(input.prices).length > 0);
   const hasExplicitBaseEx = readOptionalPrice(input.prices, ["baseEx"]) !== undefined;
@@ -388,28 +370,28 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     pricesUsed,
     prices,
     ["sinistralNecromancyEx", "sinistral_necromancy", "omen_sinistral_necromancy"],
-    LIVE_1_0_0C_DESECRATE_PRICES.sinistralNecromancyEx,
+    DEFAULT_EXTENDED_CRAFT_PRICES.sinistralNecromancyEx,
   );
   const dextralNecromancyEx = resolveOptionalPrice(
     input.prices,
     pricesUsed,
     prices,
     ["dextralNecromancyEx", "dextral_necromancy", "omen_dextral_necromancy"],
-    LIVE_1_0_0C_DESECRATE_PRICES.dextralNecromancyEx,
+    DEFAULT_EXTENDED_CRAFT_PRICES.dextralNecromancyEx,
   );
   const abyssalEchoesEx = resolveOptionalPrice(
     input.prices,
     pricesUsed,
     prices,
     ["abyssalEchoesEx", "abyssal_echoes", "omen_abyssal_echoes"],
-    LIVE_1_0_0C_DESECRATE_PRICES.abyssalEchoesEx,
+    DEFAULT_EXTENDED_CRAFT_PRICES.abyssalEchoesEx,
   );
   const omenOfLightEx = resolveOptionalPrice(
     input.prices,
     pricesUsed,
     prices,
     ["omenOfLightEx", "omen_of_light", "omen_light"],
-    LIVE_1_0_0C_DESECRATE_PRICES.omenOfLightEx,
+    DEFAULT_EXTENDED_CRAFT_PRICES.omenOfLightEx,
   );
   const item = parsePoe2Item(input.item_text);
   let maxP = input.pool.maxPrefixes ?? 3;
@@ -424,14 +406,14 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     ...item.desecrated,
   ];
   for (const line of capModifierLines) {
-    const sufM = line.match(/^\s*([+-]\d+)\s+Suffix\s+Modifiers?\s+allowed/i);
+    const sufM = line.match(SUFFIX_CAP_RE);
     if (sufM) {
       const delta = Number(sufM[1]);
       suffixCapDelta += delta;
       maxS = Math.max(0, maxS + delta);
       sawSuffixCapMod = true;
     }
-    const preM = line.match(/^\s*([+-]\d+)\s+Prefix\s+Modifiers?\s+allowed/i);
+    const preM = line.match(PREFIX_CAP_RE);
     if (preM) {
       const delta = Number(preM[1]);
       prefixCapDelta += delta;
@@ -1255,6 +1237,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       existingFamilies,
       openPrefixes: 1,
       openSuffixes: 1,
+      skipWarnings: true,
     });
     alternatives.push({
       action: "Orb of Transmutation (upgrade Normal to Magic)",
@@ -1272,6 +1255,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       existingFamilies,
       openPrefixes: maxP,
       openSuffixes: maxS,
+      skipWarnings: true,
     });
     const alch4Prob = 1 - Math.pow(1 - alchSingle.hitProbability, 4);
     alternatives.push({
@@ -1333,6 +1317,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         existingFamilies,
         openPrefixes: open_prefixes,
         openSuffixes: open_suffixes,
+        skipWarnings: true,
       });
       alternatives.push({
         action: "Orb of Augmentation (fill open Magic slot)",
@@ -1371,6 +1356,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         existingFamilies,
         openPrefixes: rareOpenP,
         openSuffixes: rareOpenS,
+        skipWarnings: true,
       });
       if (rl.lever === "regal" || rOdds.hitProbability > prevUnomenedProb) {
         alternatives.push({
@@ -1526,6 +1512,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         existingFamilies,
         openPrefixes: open_prefixes,
         openSuffixes: open_suffixes,
+        skipWarnings: true,
       });
       if (plain.hitProbability > 0) {
         alternatives.push({
@@ -1548,6 +1535,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         existingFamilies,
         openPrefixes: open_prefixes,
         openSuffixes: open_suffixes,
+        skipWarnings: true,
       });
       if (greater.hitProbability > plain.hitProbability) {
         alternatives.push({
@@ -1568,6 +1556,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         existingFamilies,
         openPrefixes: open_prefixes,
         openSuffixes: open_suffixes,
+        skipWarnings: true,
       });
       if (perfect.hitProbability > greater.hitProbability) {
         alternatives.push({
@@ -1593,6 +1582,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           existingFamilies,
           openPrefixes: open_prefixes,
           openSuffixes: open_suffixes,
+          skipWarnings: true,
         });
         sinPlainProb = sinPlain.hitProbability;
         if (sinPlain.hitProbability > plain.hitProbability) {
@@ -1615,6 +1605,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           existingFamilies,
           openPrefixes: open_prefixes,
           openSuffixes: open_suffixes,
+          skipWarnings: true,
         });
         sinGreaterProb = sinGreater.hitProbability;
         if (sinGreater.hitProbability > Math.max(greater.hitProbability, sinPlain.hitProbability)) {
@@ -1637,6 +1628,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           existingFamilies,
           openPrefixes: open_prefixes,
           openSuffixes: open_suffixes,
+          skipWarnings: true,
         });
         sinPerfectProb = sinPerfect.hitProbability;
         if (sinPerfect.hitProbability > Math.max(perfect.hitProbability, sinGreater.hitProbability, sinPlain.hitProbability)) {
@@ -1664,6 +1656,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           existingFamilies,
           openPrefixes: open_prefixes,
           openSuffixes: open_suffixes,
+          skipWarnings: true,
         });
         dexPlainProb = dexPlain.hitProbability;
         if (dexPlain.hitProbability > plain.hitProbability) {
@@ -1686,6 +1679,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           existingFamilies,
           openPrefixes: open_prefixes,
           openSuffixes: open_suffixes,
+          skipWarnings: true,
         });
         dexGreaterProb = dexGreater.hitProbability;
         if (dexGreater.hitProbability > Math.max(greater.hitProbability, dexPlain.hitProbability)) {
@@ -1708,6 +1702,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           existingFamilies,
           openPrefixes: open_prefixes,
           openSuffixes: open_suffixes,
+          skipWarnings: true,
         });
         dexPerfectProb = dexPerfect.hitProbability;
         if (dexPerfect.hitProbability > Math.max(perfect.hitProbability, dexGreater.hitProbability, dexPlain.hitProbability)) {
@@ -1851,6 +1846,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
               existingFamilies,
               openPrefixes: open_prefixes,
               openSuffixes: open_suffixes,
+              skipWarnings: true,
             });
             if (bestCat && bestCat.boostedProb > bestAutoProb + 1e-6) {
               bestAutoProb = bestCat.boostedProb;
@@ -1917,6 +1913,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           existingFamilies,
           openPrefixes: open_prefixes,
           openSuffixes: open_suffixes,
+          skipWarnings: true,
         });
         if (des.hitProbability > 0) {
           const desHasPrefix = des.matchedTiers.some((t) => t.side === "prefix");
@@ -1968,6 +1965,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
               existingFamilies,
               openPrefixes: open_prefixes,
               openSuffixes: open_suffixes,
+              skipWarnings: true,
             });
             const dexDes = computeCraftOdds({
               pool: input.pool,
@@ -1979,6 +1977,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
               existingFamilies,
               openPrefixes: open_prefixes,
               openSuffixes: open_suffixes,
+              skipWarnings: true,
             });
 
             if (sinDes.hitProbability > des.hitProbability) {
@@ -2026,6 +2025,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
               existingFamilies,
               openPrefixes: open_prefixes,
               openSuffixes: open_suffixes,
+              skipWarnings: true,
             });
             if (echoDes.hitProbability > bestPreservedOdds.hitProbability) {
               alternatives.push({
@@ -2048,6 +2048,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
             existingFamilies,
             openPrefixes: open_prefixes,
             openSuffixes: open_suffixes,
+            skipWarnings: true,
           });
           if (ancDes.hitProbability > bestPreservedOdds.hitProbability) {
             alternatives.push({
@@ -2084,6 +2085,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         existingGroups,
         existingFamilies,
         ...(requiredSide ? { openPrefixes: requiredSide === "prefix" ? 1 : 0, openSuffixes: requiredSide === "suffix" ? 1 : 0 } : {}),
+        skipWarnings: true,
       });
 
       const whittleHitsRequiredSide =
@@ -2174,6 +2176,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           existingFamilies,
           openPrefixes: nonFracturedP.length > 0 ? 1 : 0,
           openSuffixes: nonFracturedS.length > 0 ? 1 : 0,
+          skipWarnings: true,
         });
         if (saveDes.desecratedWeightsEstimated) sawEstimatedDesecrate = true;
         const randomSafeRate = (junkP.length + junkS.length) / removableTotal;
@@ -2202,6 +2205,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
             existingFamilies,
             openPrefixes: 1,
             openSuffixes: 0,
+            skipWarnings: true,
           });
           if (sinSaveDes.desecratedWeightsEstimated) sawEstimatedDesecrate = true;
           if (sinSaveDes.hitProbability > 0) {
@@ -2230,6 +2234,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
             existingFamilies,
             openPrefixes: 0,
             openSuffixes: 1,
+            skipWarnings: true,
           });
           if (dexSaveDes.desecratedWeightsEstimated) sawEstimatedDesecrate = true;
           if (dexSaveDes.hitProbability > 0) {
@@ -2282,6 +2287,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           existingFamilies,
           openPrefixes: nonDesJunkP > 0 ? nonDesJunkP : 0,
           openSuffixes: nonDesJunkS > 0 ? nonDesJunkS : 0,
+          skipWarnings: true,
         });
         const fmMultiProb = 1 - Math.pow(1 - fmOdds.hitProbability, nonDesecratedJunkCount);
         const fmUnitCost = hasForgemarkPriceOverride
@@ -2321,6 +2327,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
             existingFamilies,
             openPrefixes: 0,
             openSuffixes: Math.max(1, junkS.length),
+            skipWarnings: true,
           });
           const bvPriceNote = hasBloodvialPriceOverride
             ? ""

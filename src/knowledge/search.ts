@@ -136,39 +136,47 @@ function normalizePhrase(raw: string): string {
     .trim();
 }
 
+const TOKENIZE_SPLIT_HYPHENS_RE = /[a-z0-9]+(?:[.%+][a-z0-9]+)*|[+-]\d+%?|\d+%/g;
+const TOKENIZE_KEEP_HYPHENS_RE = /[a-z0-9]+(?:[.%+-][a-z0-9]+)*|[+-]\d+%?|\d+%/g;
+const STEM_ES_RE = /(?:ss|sh|ch|x)es$/;
+const STEM_S_RE = /(?:ss|us|is|os|as)$/;
+const STEM_CACHE = new Map<string, string>();
+const MAX_STEM_CACHE = 16384;
+
 function tokenize(raw: string, opts: { splitHyphens?: boolean } = {}): string[] {
   const norm = normalizeRaw(raw);
-  const pattern = opts.splitHyphens
-    ? /[a-z0-9]+(?:[.%+][a-z0-9]+)*|[+-]\d+%?|\d+%/g
-    : /[a-z0-9]+(?:[.%+-][a-z0-9]+)*|[+-]\d+%?|\d+%/g;
+  const pattern = opts.splitHyphens ? TOKENIZE_SPLIT_HYPHENS_RE : TOKENIZE_KEEP_HYPHENS_RE;
   const matches = norm.match(pattern) ?? [];
   return matches.filter((t) => t.length >= 2);
 }
 
 function stemToken(token: string): string {
-  const aliased = TOKEN_ALIASES[token];
-  if (aliased) return aliased;
-  if (token.length <= 3) return token;
-  if (token.endsWith("ies") && token.length >= 5) {
-    return `${token.slice(0, -3)}y`;
+  const cached = STEM_CACHE.get(token);
+  if (cached !== undefined) return cached;
+
+  let res = TOKEN_ALIASES[token];
+  if (!res) {
+    if (token.length <= 3) {
+      res = token;
+    } else if (token.endsWith("ies") && token.length >= 5) {
+      res = `${token.slice(0, -3)}y`;
+    } else if (token.endsWith("ing") && token.length >= 6) {
+      res = token.slice(0, -3);
+    } else if (token.endsWith("ed") && token.length >= 5) {
+      res = token.slice(0, -2);
+    } else if (STEM_ES_RE.test(token) && token.length >= 5) {
+      res = token.slice(0, -2);
+    } else if (token.endsWith("s") && token.length >= 4 && !STEM_S_RE.test(token)) {
+      res = token.slice(0, -1);
+    } else {
+      res = token;
+    }
   }
-  if (token.endsWith("ing") && token.length >= 6) {
-    return token.slice(0, -3);
+
+  if (STEM_CACHE.size < MAX_STEM_CACHE) {
+    STEM_CACHE.set(token, res);
   }
-  if (token.endsWith("ed") && token.length >= 5) {
-    return token.slice(0, -2);
-  }
-  if (/(?:ss|sh|ch|x)es$/.test(token) && token.length >= 5) {
-    return token.slice(0, -2);
-  }
-  if (
-    token.endsWith("s") &&
-    token.length >= 4 &&
-    !/(?:ss|us|is|os|as)$/.test(token)
-  ) {
-    return token.slice(0, -1);
-  }
-  return token;
+  return res;
 }
 
 function toTokenAndStemSets(tokens: string[]): { exact: Set<string>; stems: Set<string> } {
@@ -181,8 +189,17 @@ function toTokenAndStemSets(tokens: string[]): { exact: Set<string>; stems: Set<
   return { exact, stems };
 }
 
+interface MultiWordKeywordIndex {
+  phrase: string;
+  paddedPhrase: string;
+  contentStems: string[];
+  phraseBonus: number;
+}
+
 interface IndexedEntry {
   entry: MechanicEntry;
+  paddedId: string;
+  paddedSpacedId: string;
   idExact: Set<string>;
   idStems: Set<string>;
   topicExact: Set<string>;
@@ -191,7 +208,7 @@ interface IndexedEntry {
   keywordSingleStems: Set<string>;
   keywordPartExact: Set<string>;
   keywordPartStems: Set<string>;
-  multiWordKeywords: Array<{ phrase: string; contentStems: string[] }>;
+  multiWordKeywords: MultiWordKeywordIndex[];
   categoryExact: Set<string>;
   categoryStems: Set<string>;
   summaryExact: Set<string>;
@@ -216,7 +233,7 @@ function indexEntry(entry: MechanicEntry): IndexedEntry {
   const keywordSingleStems = new Set<string>();
   const keywordPartExact = new Set<string>();
   const keywordPartStems = new Set<string>();
-  const multiWordKeywords: Array<{ phrase: string; contentStems: string[] }> = [];
+  const multiWordKeywords: MultiWordKeywordIndex[] = [];
 
   for (const kw of [...entry.keywords, ...(entry.aliases ?? [])]) {
     const kwTokens = tokenize(kw);
@@ -230,7 +247,12 @@ function indexEntry(entry: MechanicEntry): IndexedEntry {
         .filter((t) => !STOPWORDS.has(t))
         .map((t) => stemToken(t));
       if (phrase) {
-        multiWordKeywords.push({ phrase, contentStems });
+        multiWordKeywords.push({
+          phrase,
+          paddedPhrase: ` ${phrase} `,
+          contentStems,
+          phraseBonus: 0,
+        });
       }
       for (const part of kwTokens) {
         if (STOPWORDS.has(part)) continue;
@@ -252,6 +274,8 @@ function indexEntry(entry: MechanicEntry): IndexedEntry {
 
   return {
     entry,
+    paddedId: ` ${entry.id} `,
+    paddedSpacedId: ` ${entry.id.replace(/-/g, " ")} `,
     idExact: idSets.exact,
     idStems: idSets.stems,
     topicExact: topicSets.exact,
@@ -271,7 +295,28 @@ function indexEntry(entry: MechanicEntry): IndexedEntry {
   };
 }
 
+interface CategoryPoolBucket {
+  pool: IndexedEntry[];
+  ids: Set<string>;
+}
+
+function buildCategoryBuckets(entries: readonly IndexedEntry[]): Map<string, CategoryPoolBucket> {
+  const buckets = new Map<string, CategoryPoolBucket>();
+  for (const idx of entries) {
+    const cat = idx.entry.category.toLowerCase();
+    let bucket = buckets.get(cat);
+    if (!bucket) {
+      bucket = { pool: [], ids: new Set<string>() };
+      buckets.set(cat, bucket);
+    }
+    bucket.pool.push(idx);
+    bucket.ids.add(idx.entry.id);
+  }
+  return buckets;
+}
+
 const INDEXED_ENTRIES: IndexedEntry[] = POE2_MECHANICS_1_0.map(indexEntry);
+const HAND_ENTRIES_BY_CATEGORY = buildCategoryBuckets(INDEXED_ENTRIES);
 
 // Entities generated from the bundled data pack (uniques, bases, gems, key items, boss areas, monsters).
 // Built lazily on the first search; hand-written entries always rank first and generated entries only
@@ -279,41 +324,68 @@ const INDEXED_ENTRIES: IndexedEntry[] = POE2_MECHANICS_1_0.map(indexEntry);
 interface GeneratedIndex {
   /** Full scoring index; built on first use because it is the expensive part. */
   readonly pool: IndexedEntry[];
+  readonly poolByCategory: Map<string, CategoryPoolBucket>;
   byId: Map<string, MechanicEntry>;
   stems: Set<string>;
   /** Normalised topic phrases for exact-name hits, longest first. */
-  names: Array<{ phrase: string; entry: MechanicEntry }>;
+  names: Array<{ phrase: string; paddedPhrase: string; entry: MechanicEntry }>;
 }
 let GENERATED: GeneratedIndex | undefined;
+
+function populateMultiWordBonuses(entries: readonly IndexedEntry[]): void {
+  for (const idx of entries) {
+    for (const kw of idx.multiWordKeywords) {
+      let sum = 0;
+      for (const s of kw.contentStems) sum += stemIdf(s);
+      kw.phraseBonus = 4.5 * Math.max(1, sum);
+    }
+  }
+}
 
 function generated(): GeneratedIndex {
   if (GENERATED) return GENERATED;
   const entries = getGeneratedEntries();
   let pool: IndexedEntry[] | undefined;
+  let poolByCategory: Map<string, CategoryPoolBucket> | undefined;
   const stems = new Set<string>();
   for (const e of entries) for (const t of tokenize(e.topic)) stems.add(stemToken(t));
   const names = entries
-    .map((entry) => ({ phrase: normalizePhrase(entry.topic.split(":")[0]!), entry }))
+    .map((entry) => {
+      const phrase = normalizePhrase(entry.topic.split(":")[0]!);
+      return { phrase, paddedPhrase: ` ${phrase} `, entry };
+    })
     .filter((n) => n.phrase.length >= 5 && n.entry.category !== "boss-area")
     .sort((a, b) => b.phrase.length - a.phrase.length || a.entry.id.localeCompare(b.entry.id));
+  const ensurePool = () => {
+    if (!pool) {
+      pool = entries.map(indexEntry);
+      populateMultiWordBonuses(pool);
+      poolByCategory = buildCategoryBuckets(pool);
+    }
+    return pool;
+  };
   GENERATED = {
     get pool() {
-      return (pool ??= entries.map(indexEntry));
+      return ensurePool();
+    },
+    get poolByCategory() {
+      ensurePool();
+      return poolByCategory!;
     },
     byId: new Map(entries.map((e) => [e.id, e])),
     stems,
     names,
   };
+  CLAUSE_CACHE.clear();
   return GENERATED;
 }
 
 /** Generated entities whose exact name appears in the query (deduplicated, longest names first). */
-function nameHits(clause: string): MechanicEntry[] {
-  const padded = ` ${normalizePhrase(clause)} `;
+function nameHits(paddedQueryPhrase: string): MechanicEntry[] {
   const hits: MechanicEntry[] = [];
   const seen = new Set<string>();
   for (const n of generated().names) {
-    if (padded.includes(` ${n.phrase} `) && !seen.has(n.entry.topic)) {
+    if (paddedQueryPhrase.includes(n.paddedPhrase) && !seen.has(n.entry.topic)) {
       seen.add(n.entry.topic);
       hits.push(n.entry);
       if (hits.length >= 3) break;
@@ -322,8 +394,10 @@ function nameHits(clause: string): MechanicEntry[] {
   return hits;
 }
 
+const GENERATED_CATEGORY_SET = new Set((GENERATED_CATEGORIES as readonly string[]).map((c) => c.toLowerCase()));
+
 function isGeneratedCategory(category?: string): boolean {
-  return Boolean(category) && (GENERATED_CATEGORIES as readonly string[]).includes(category!.toLowerCase());
+  return Boolean(category) && GENERATED_CATEGORY_SET.has(category!.toLowerCase());
 }
 
 const DOC_COUNT = INDEXED_ENTRIES.length;
@@ -341,6 +415,8 @@ function stemIdf(stem: string): number {
   if (!df) return OOV_IDF;
   return Math.max(0.25, Math.log((DOC_COUNT + 1) / (df + 0.5)));
 }
+
+populateMultiWordBonuses(INDEXED_ENTRIES);
 
 interface ScoredMatch {
   entry: MechanicEntry;
@@ -403,6 +479,22 @@ function correctTypo(token: string): string {
   return best;
 }
 
+interface PreparedQueryToken {
+  token: string;
+  stem: string;
+  idf: number;
+}
+
+interface PreparedClause {
+  clause: string;
+  paddedQueryPhrase: string;
+  tokens: PreparedQueryToken[];
+  totalQueryIdf: number;
+}
+
+const CLAUSE_CACHE = new Map<string, PreparedClause>();
+const MAX_CLAUSE_CACHE = 512;
+
 function extractQueryTokens(clause: string): string[] {
   const raw = tokenize(clause)
     .filter((t) => !STOPWORDS.has(t))
@@ -418,26 +510,41 @@ function extractQueryTokens(clause: string): string[] {
   return out;
 }
 
-function scoreIndexedEntry(idx: IndexedEntry, clause: string, queryTokens: string[]): ScoredMatch {
-  if (queryTokens.length === 0) {
-    return {
-      entry: idx.entry,
-      rawScore: 0,
-      finalScore: 0,
-      idfCoverage: 0,
-      strongMatchedQueryIdf: 0,
-      matchedTokenCount: 0,
-      queryTokenCount: 0,
-      hasStrongMatch: false,
-      hasPhraseMatch: false,
-    };
+function prepareClause(clause: string): PreparedClause {
+  const cached = CLAUSE_CACHE.get(clause);
+  if (cached) return cached;
+
+  const queryTokens = extractQueryTokens(clause);
+  const paddedQueryPhrase = ` ${normalizePhrase(clause)} `;
+  const tokens: PreparedQueryToken[] = [];
+  let totalQueryIdf = 0;
+
+  for (const token of queryTokens) {
+    const stem = stemToken(token);
+    const idf = stemIdf(stem);
+    totalQueryIdf += idf;
+    tokens.push({ token, stem, idf });
   }
 
-  const queryPhrase = normalizePhrase(clause);
-  const paddedQueryPhrase = ` ${queryPhrase} `;
+  const prepared: PreparedClause = {
+    clause,
+    paddedQueryPhrase,
+    tokens,
+    totalQueryIdf,
+  };
+  if (CLAUSE_CACHE.size >= MAX_CLAUSE_CACHE) {
+    const oldest = CLAUSE_CACHE.keys().next().value;
+    if (oldest !== undefined) CLAUSE_CACHE.delete(oldest);
+  }
+  CLAUSE_CACHE.set(clause, prepared);
+  return prepared;
+}
+
+function scoreIndexedEntry(idx: IndexedEntry, prepared: PreparedClause): ScoredMatch | null {
+  const { paddedQueryPhrase, tokens, totalQueryIdf } = prepared;
+  if (tokens.length === 0) return null;
 
   let rawScore = 0;
-  let totalQueryIdf = 0;
   let matchedQueryIdf = 0;
   let strongMatchedQueryIdf = 0;
   let matchedTokenCount = 0;
@@ -445,10 +552,9 @@ function scoreIndexedEntry(idx: IndexedEntry, clause: string, queryTokens: strin
   let hasPhraseMatch = false;
 
   // Direct entry id match
-  const spacedId = idx.entry.id.replace(/-/g, " ");
   if (
-    paddedQueryPhrase.includes(` ${idx.entry.id} `) ||
-    paddedQueryPhrase.includes(` ${spacedId} `)
+    paddedQueryPhrase.includes(idx.paddedId) ||
+    paddedQueryPhrase.includes(idx.paddedSpacedId)
   ) {
     rawScore += 15;
     hasStrongMatch = true;
@@ -457,20 +563,15 @@ function scoreIndexedEntry(idx: IndexedEntry, clause: string, queryTokens: strin
 
   // Exact multi-word keyword phrase matches (e.g. "omen of whittling", "kalandra touch", "block cap")
   for (const kw of idx.multiWordKeywords) {
-    if (paddedQueryPhrase.includes(` ${kw.phrase} `)) {
-      const phraseIdfSum = kw.contentStems.reduce((acc, s) => acc + stemIdf(s), 0);
-      rawScore += 4.5 * Math.max(1, phraseIdfSum);
+    if (paddedQueryPhrase.includes(kw.paddedPhrase)) {
+      rawScore += kw.phraseBonus;
       hasStrongMatch = true;
       hasPhraseMatch = true;
     }
   }
 
   // Per-token field-weighted + IDF scoring
-  for (const t of queryTokens) {
-    const s = stemToken(t);
-    const w = stemIdf(s);
-    totalQueryIdf += w;
-
+  for (const { token: t, stem: s, idf: w } of tokens) {
     let tokenScore = 0;
     let tokenStrong = false;
 
@@ -528,8 +629,11 @@ function scoreIndexedEntry(idx: IndexedEntry, clause: string, queryTokens: strin
     }
   }
 
+  if (rawScore === 0) return null;
+
   const idfCoverage = totalQueryIdf > 0 ? matchedQueryIdf / totalQueryIdf : 0;
   const finalScore = Number((rawScore * (0.4 + 0.6 * idfCoverage)).toFixed(2));
+  if (finalScore <= 0) return null;
 
   return {
     entry: idx.entry,
@@ -538,7 +642,7 @@ function scoreIndexedEntry(idx: IndexedEntry, clause: string, queryTokens: strin
     idfCoverage,
     strongMatchedQueryIdf,
     matchedTokenCount,
-    queryTokenCount: queryTokens.length,
+    queryTokenCount: tokens.length,
     hasStrongMatch,
     hasPhraseMatch,
   };
@@ -571,23 +675,24 @@ function isConfidentSearchMatch(m: ScoredMatch): boolean {
   return true;
 }
 
-function rankPoolForClause(pool: IndexedEntry[], clause: string): ScoredMatch[] {
-  const queryTokens = extractQueryTokens(clause);
-  if (queryTokens.length === 0) return [];
-  return pool
-    .map((idx) => scoreIndexedEntry(idx, clause, queryTokens))
-    .filter((m) => m.finalScore > 0)
-    .sort(compareScoredMatches);
+function rankPoolForClause(pool: IndexedEntry[], prepared: PreparedClause): ScoredMatch[] {
+  if (prepared.tokens.length === 0) return [];
+  const results: ScoredMatch[] = [];
+  for (const idx of pool) {
+    const m = scoreIndexedEntry(idx, prepared);
+    if (m) results.push(m);
+  }
+  return results.sort(compareScoredMatches);
 }
 
 // Hand-written entries first; generated entities answer when no hand entry is confident or the query names one exactly.
-function rankClause(clause: string, confident: (m: ScoredMatch) => boolean): ScoredMatch[] {
-  const hand = rankPoolForClause(INDEXED_ENTRIES, clause);
+function rankClause(prepared: PreparedClause, confident: (m: ScoredMatch) => boolean): ScoredMatch[] {
+  const hand = rankPoolForClause(INDEXED_ENTRIES, prepared);
   const handOk = hand[0] !== undefined && confident(hand[0]);
   if (handOk && hand[0]!.hasPhraseMatch) return hand;
-  const hits = nameHits(clause);
+  const hits = nameHits(prepared.paddedQueryPhrase);
   if (hits.length > 0) {
-    const tokens = extractQueryTokens(clause).length;
+    const tokens = prepared.tokens.length;
     const synthetic = hits.map((entry, i): ScoredMatch => ({
       entry,
       rawScore: 100 - i,
@@ -602,18 +707,25 @@ function rankClause(clause: string, confident: (m: ScoredMatch) => boolean): Sco
     return [...synthetic, ...hand];
   }
   if (handOk) return hand;
-  const gen = rankPoolForClause(generated().pool, clause);
+  const gen = rankPoolForClause(generated().pool, prepared);
   // Generated entities are many and short-named, so a lone shared word must not count as a confident match.
   const g = gen[0];
   return g !== undefined && confident(g) && (g.hasPhraseMatch || g.idfCoverage >= 0.6) ? gen : hand;
 }
 
-function splitCompoundClauses(query: string): string[] {
-  const parts = query
-    .split(/[;\n]+|\s+\|\s+/)
-    .map((p) => p.trim())
-    .filter((p) => extractQueryTokens(p).length > 0);
-  return parts;
+const CLAUSE_SPLIT_RE = /[;\n]+|\s+\|\s+/;
+
+function splitCompoundClauses(query: string): PreparedClause[] {
+  const out: PreparedClause[] = [];
+  for (const rawPart of query.split(CLAUSE_SPLIT_RE)) {
+    const trimmed = rawPart.trim();
+    if (!trimmed) continue;
+    const prepared = prepareClause(trimmed);
+    if (prepared.tokens.length > 0) {
+      out.push(prepared);
+    }
+  }
+  return out;
 }
 
 export interface SubqueryMatchSummary {
@@ -659,12 +771,12 @@ export function explainMechanic(topic: string): ExplainMechanicResult {
     const secondaryPool = new Map<string, ScoredMatch>();
     const unmatchedClauses: string[] = [];
 
-    for (const clause of clauses) {
-      const ranked = rankClause(clause, isConfidentExplainMatch);
+    for (const preparedClause of clauses) {
+      const ranked = rankClause(preparedClause, isConfidentExplainMatch);
       const top = ranked[0];
       if (top && isConfidentExplainMatch(top)) {
         subqueries.push({
-          query: clause,
+          query: preparedClause.clause,
           matched_id: top.entry.id,
           topic: top.entry.topic,
           score: top.finalScore,
@@ -682,12 +794,12 @@ export function explainMechanic(topic: string): ExplainMechanicResult {
         }
       } else {
         subqueries.push({
-          query: clause,
+          query: preparedClause.clause,
           matched_id: null,
           topic: null,
           score: top?.finalScore ?? 0,
         });
-        unmatchedClauses.push(clause);
+        unmatchedClauses.push(preparedClause.clause);
       }
     }
 
@@ -836,16 +948,18 @@ export function searchKnowledge(
   coverage_gap?: string;
 } {
   const limit = opts.limit ?? 5;
+  const catLower = opts.category?.toLowerCase();
   const isGenCat = isGeneratedCategory(opts.category);
-  const pool = opts.category
-    ? (isGenCat ? generated().pool : INDEXED_ENTRIES).filter(
-        (idx) => idx.entry.category.toLowerCase() === opts.category!.toLowerCase(),
-      )
-    : INDEXED_ENTRIES;
-  const poolIds = new Set(pool.map((p) => p.entry.id));
-  const allowed = (id: string): boolean => poolIds.has(id) || (!opts.category && generated().byId.has(id));
-  const rank = (clause: string, confident: (m: ScoredMatch) => boolean): ScoredMatch[] =>
-    opts.category ? rankPoolForClause(pool, clause) : rankClause(clause, confident);
+  const bucket = catLower
+    ? (isGenCat ? generated().poolByCategory : HAND_ENTRIES_BY_CATEGORY).get(catLower)
+    : undefined;
+  const pool = catLower ? (bucket?.pool ?? []) : INDEXED_ENTRIES;
+  const allowed = (id: string): boolean =>
+    catLower
+      ? Boolean(bucket?.ids.has(id))
+      : ENTRY_BY_ID.has(id) || generated().byId.has(id);
+  const rank = (prepared: PreparedClause, confident: (m: ScoredMatch) => boolean): ScoredMatch[] =>
+    catLower ? rankPoolForClause(pool, prepared) : rankClause(prepared, confident);
 
   if (!query.trim()) {
     return {

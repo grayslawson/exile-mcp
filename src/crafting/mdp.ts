@@ -158,6 +158,7 @@ function diagnoseUnreachableTarget(input: {
       ilvl,
       target,
       lever: "exalt",
+      skipWarnings: true,
     });
     if (unrestricted.hitProbability > 0) {
       const hasOpenSide = unrestricted.matchedTiers.some(
@@ -173,14 +174,14 @@ function diagnoseUnreachableTarget(input: {
   const baseOdds = computeCraftOdds({ pool, ilvl, target, lever: "exalt" });
 
   // Check if a higher ilvl unlocks the target
-  const highIlvlOdds = computeCraftOdds({ pool, ilvl: 100, target, lever: "exalt" });
+  const highIlvlOdds = computeCraftOdds({ pool, ilvl: 100, target, lever: "exalt", skipWarnings: true });
   if (highIlvlOdds.hitProbability > 0 && highIlvlOdds.matchedTiers.length > 0) {
     const minReqIlvl = Math.min(...highIlvlOdds.matchedTiers.map((t) => t.ilvl));
     return `Requires ilvl ${minReqIlvl}+ (item is ilvl ${ilvl}).`;
   }
 
   // Check Desecrated-only pool
-  const desecrateOdds = computeCraftOdds({ pool, ilvl, target, lever: "desecrate" });
+  const desecrateOdds = computeCraftOdds({ pool, ilvl, target, lever: "desecrate", skipWarnings: true });
   if (desecrateOdds.hitProbability > 0) {
     return "Desecrated-only modifier (requires Well of Souls / Preserved or Ancient Bone; cannot roll with standard Exalted/Chaos orbs).";
   }
@@ -410,6 +411,7 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
       existingGroups: fracInfo.blockedGroups,
       openPrefixes: availP,
       openSuffixes: availS,
+      skipWarnings: true,
     });
 
     const chosenPoolTier =
@@ -563,6 +565,7 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
       existingGroups: fracInfo.blockedGroups,
       openPrefixes: availP,
       openSuffixes: availS,
+      skipWarnings: true,
     });
     const chosenDesTier =
       desOdds.hitProbability > 0
@@ -1014,12 +1017,14 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
       }
     }
 
-    for (let k = 0; k < ssp.targets.length; k++) {
-      const targetStr = ssp.targets[k]!;
-      const infStep = steps.find((s) => /Essence of the Infinite/i.test(s.action));
-      if (infStep && /\b(?:strength|dexterity|intelligence|str|dex|int)\b/i.test(targetStr)) {
-        const inf = resolveInfiniteEssenceHitProb(input.pool, targetStr, "Greater Essence of the Infinite");
-        if (inf.note && !sspNotes.includes(inf.note)) sspNotes.push(inf.note);
+    const hasInfiniteStep = steps.some((s) => /Essence of the Infinite/i.test(s.action));
+    if (hasInfiniteStep) {
+      for (let k = 0; k < ssp.targets.length; k++) {
+        const targetStr = ssp.targets[k]!;
+        if (/\b(?:strength|dexterity|intelligence|str|dex|int)\b/i.test(targetStr)) {
+          const inf = resolveInfiniteEssenceHitProb(input.pool, targetStr, "Greater Essence of the Infinite");
+          if (inf.note && !sspNotes.includes(inf.note)) sspNotes.push(inf.note);
+        }
       }
     }
 
@@ -1120,6 +1125,7 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
         existingGroups: fracInfo.blockedGroups,
         openPrefixes: availP,
         openSuffixes: availS,
+        skipWarnings: true,
       });
       const desAncientProbe =
         desProbe.hitProbability > 0
@@ -1132,6 +1138,7 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
               existingGroups: fracInfo.blockedGroups,
               openPrefixes: availP,
               openSuffixes: availS,
+              skipWarnings: true,
             });
       const desEligibleTiers = desAncientProbe.matchedTiers.filter((t) => {
         const fam = getTierExclusiveFamily(t.id);
@@ -1213,6 +1220,7 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
               existingGroups: [...fracInfo.blockedGroups, ...baseSsp.targetGroups],
               openPrefixes: sideD === "prefix" ? 1 : 0,
               openSuffixes: sideD === "suffix" ? 1 : 0,
+              skipWarnings: true,
             });
             const desHasUnblockedFamily = desOdds.matchedTiers.some((t) => {
               const fam = getTierExclusiveFamily(t.id);
@@ -1477,6 +1485,7 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
       existingGroups: fracInfo.blockedGroups,
       openPrefixes: availP,
       openSuffixes: availS,
+      skipWarnings: true,
     });
     const bestGreater = computeCraftOdds({
       pool: input.pool,
@@ -1486,6 +1495,7 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
       existingGroups: fracInfo.blockedGroups,
       openPrefixes: availP,
       openSuffixes: availS,
+      skipWarnings: true,
     });
     const bestPerf = computeCraftOdds({
       pool: input.pool,
@@ -1495,6 +1505,7 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
       existingGroups: fracInfo.blockedGroups,
       openPrefixes: availP,
       openSuffixes: availS,
+      skipWarnings: true,
     });
 
     let magicEss =
@@ -1859,6 +1870,7 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
         existingGroups: usedGroups,
         openPrefixes: openP,
         openSuffixes: openS,
+        skipWarnings: true,
       });
       const targetSide = probe.matchedTiers[0]?.side;
       const sideOmen =
@@ -1877,6 +1889,7 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
         existingGroups: usedGroups,
         openPrefixes: openP,
         openSuffixes: openS,
+        skipWarnings: true,
       });
       if (bestCat) {
         const sideLabel =
@@ -1958,6 +1971,7 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
         existingGroups: usedGroups,
         openPrefixes: openP,
         openSuffixes: openS,
+        skipWarnings: true,
       });
       if (r.hitProbability <= 0) continue;
       const usedSin = Boolean(c.omens?.includes("sinistral_exaltation"));

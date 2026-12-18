@@ -60,25 +60,35 @@ function extractFirstNumber(text: string): number | undefined {
   return Number.isFinite(n) ? Math.abs(n) : undefined;
 }
 
+const WAYSTONE_MOD_MATCHERS = WAYSTONE_MODS.map((mod) => ({
+  mod,
+  idLower: mod.id.toLowerCase(),
+  defaultValue: extractFirstNumber(mod.text),
+  rawTextRe: mod.rawText ? rawTextToRegex(mod.rawText) : null,
+  aliasesLower: mod.aliases?.map((a) => a.toLowerCase()) ?? [],
+  affixRe: mod.affixName
+    ? new RegExp(`\\b${mod.affixName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i")
+    : null,
+}));
+
 function matchWaystoneMod(line: string): MatchedWaystoneMod {
   const lower = line.trim().toLowerCase();
-  for (const mod of WAYSTONE_MODS) {
-    if (mod.id.toLowerCase() === lower) {
-      return { raw: line, known: mod, numericValue: extractFirstNumber(mod.text) };
+  for (const entry of WAYSTONE_MOD_MATCHERS) {
+    if (entry.idLower === lower) {
+      return { raw: line, known: entry.mod, numericValue: entry.defaultValue };
     }
-    if (mod.rawText) {
-      const re = rawTextToRegex(mod.rawText);
-      const m = line.match(re);
+    if (entry.rawTextRe) {
+      const m = line.match(entry.rawTextRe);
       if (m) {
         const val = m[1] ? Number(m[1]) : extractFirstNumber(line);
-        return { raw: line, known: mod, numericValue: Number.isFinite(val) ? val : undefined };
+        return { raw: line, known: entry.mod, numericValue: Number.isFinite(val) ? val : undefined };
       }
     }
-    if (mod.aliases?.some((a) => lower.includes(a.toLowerCase()))) {
-      return { raw: line, known: mod, numericValue: extractFirstNumber(line) };
+    if (entry.aliasesLower.some((a) => lower.includes(a))) {
+      return { raw: line, known: entry.mod, numericValue: extractFirstNumber(line) };
     }
-    if (mod.affixName && new RegExp(`\\b${mod.affixName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(line)) {
-      return { raw: line, known: mod, numericValue: extractFirstNumber(line) };
+    if (entry.affixRe?.test(line)) {
+      return { raw: line, known: entry.mod, numericValue: extractFirstNumber(line) };
     }
   }
   return { raw: line, numericValue: extractFirstNumber(line) };
