@@ -2374,11 +2374,11 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
     updateCheckStarted = true;
     const isTestEnv = Boolean(process.env.VITEST || process.env.NODE_ENV === "test");
     if (opts.updateCheck === false || (opts.updateCheck === undefined && isTestEnv)) return;
+    const isCiEnv = process.env.CI === "true" || process.env.CI === "1";
     if (
       process.env.EXILE_MCP_NO_UPDATE_CHECK === "1" ||
       process.env.DO_NOT_TRACK === "1" ||
-      process.env.CI === "true" ||
-      process.env.CI === "1"
+      (opts.updateCheck === undefined && isCiEnv)
     ) {
       return;
     }
