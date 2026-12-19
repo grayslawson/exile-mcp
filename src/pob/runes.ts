@@ -47,7 +47,19 @@ export const POE2_REMOVED_RUNES: readonly string[] = [
   "Vision Rune",
   "Legacy of Kingsguard Rune",
   "Rune of the Ancients",
+  // Removed from the live 1.0 item pool (absent from data/live-catalog-1.0.json);
+  // stale PoB2 ModRunes.lua data still lists them, so block them explicitly.
+  "Lesser Tempered Rune",
+  "Tempered Rune",
+  "Greater Tempered Rune",
 ];
+
+const POE2_REMOVED_RUNE_NAMES_LOWER = new Set(POE2_REMOVED_RUNES.map((name) => name.toLowerCase()));
+
+/** True when a rune is a removed/legacy name that must never be recommended or treated as socketable. */
+export function isRemovedRune(name: string): boolean {
+  return POE2_REMOVED_RUNE_NAMES_LOWER.has(name.trim().toLowerCase());
+}
 
 export const POE2_SOCKETABLE_LIMITS: Readonly<Record<string, number>> = {
   "Soul Core of Quipolatl": 1,
@@ -639,6 +651,7 @@ export async function compareRunes(
   // Collect all runes matching the requested slot first so we can batch-simulate them in PoB if available.
   const matchedRunes: Array<{ runeName: string; slotMatched: string; entry: RuneSlotEntry10 }> = [];
   for (const [runeName, slotMap] of Object.entries(pack.runes)) {
+    if (isRemovedRune(runeName)) continue;
     const picked = pickBestRuneSlotEntry(slotMap, slotKeys);
     if (!picked) continue;
     matchedRunes.push({ runeName, slotMatched: picked.slotMatched, entry: picked.entry });

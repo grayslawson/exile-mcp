@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { resolveEngine } from "./engine.js";
-import { compareRunes } from "./runes.js";
+import { compareRunes, isRemovedRune, POE2_REMOVED_RUNES } from "./runes.js";
+import { loadRunesPack10 } from "../data/gamedata.js";
 
 describe("poe2_rune_compare 1.0 Runes & Soul Cores comparator", () => {
   it("compares Saqawal's vs Seske's vs Greater/Perfect Iron Rune using local Phys%, Extra-Ele DR, and limit:1 enforcement", async () => {
@@ -41,6 +42,23 @@ describe("poe2_rune_compare 1.0 Runes & Soul Cores comparator", () => {
     expect(saqawal!.blocked_by_limit).toBe(true);
     expect(seske!.limit).toBe(1);
     expect(seske!.blocked_by_limit).toBe(false);
+  });
+
+  it("never suggests or loads removed Tempered Runes (not in the live 1.0 item pool)", async () => {
+    const removed = ["Lesser Tempered Rune", "Tempered Rune", "Greater Tempered Rune"];
+    const pack = loadRunesPack10();
+    for (const name of removed) {
+      expect(pack.runes[name]).toBeUndefined();
+      expect(POE2_REMOVED_RUNES).toContain(name);
+      expect(isRemovedRune(name)).toBe(true);
+    }
+    expect(pack.runes["Iron Rune"]).toBeDefined();
+
+    for (const slot of ["weapon", "helmet"] as const) {
+      const res = await compareRunes({ slot, execute: false, limit: 500 });
+      expect(res.candidates.some((c) => /tempered/i.test(c.name))).toBe(false);
+      expect(res.candidates.some((c) => c.name === "Iron Rune" || c.name === "Perfect Iron Rune")).toBe(true);
+    }
   });
 
   it("retains utility/zero-score runes and does not score non-matching Totem/Warcry/Curse/Mark +level cores as universal DPS", async () => {

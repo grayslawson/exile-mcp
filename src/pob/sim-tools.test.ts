@@ -128,6 +128,28 @@ describe("analyzeBuildPatchImpact", () => {
     expect(perfectRes.findings.some((f) => /vision rune/i.test(f.subject))).toBe(false);
   });
 
+  it("flags Tempered Runes as removed from the game", () => {
+    const build = makeSyntheticBuild({
+      items: [
+        {
+          slot: "Weapon 1",
+          name: "Old Sword",
+          base: "Longsword",
+          rarity: "rare",
+          raw: "",
+          runes: ["Lesser Tempered Rune", "Tempered Rune", "Greater Tempered Rune"],
+        },
+      ],
+    });
+    const res = analyzeBuildPatchImpact(build);
+    for (const rune of ["Lesser Tempered Rune", "Tempered Rune", "Greater Tempered Rune"]) {
+      const finding = res.findings.find((f) => f.subject === rune);
+      expect(finding?.severity).toBe("breaking");
+      expect(finding?.detail).toMatch(/not in Path of Exile 2 1\.0/i);
+      expect(finding?.action).toMatch(/Iron Rune/);
+    }
+  });
+
   it("distinguishes Grim Feast on non-minion ES builds vs minion builds", () => {
     const esBuild = makeSyntheticBuild({
       stats: { Life: 1, EnergyShield: 6500, CombinedDPS: 150_000 },

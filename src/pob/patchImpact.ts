@@ -407,6 +407,15 @@ function scanRunesAndCores(
           action: `Replace legacy Vision Rune in ${item.slot} with a valid 1.0.0 Rune or Soul Core.`,
           source: "PoE2 1.0.0 Socketables (removed-ritual-omens-abyss-1-0)",
         });
+      } else if (/^(?:lesser\s+|greater\s+)?tempered\s+rune$/i.test(rune)) {
+        addUniqueFinding(findings, seenKeys, {
+          severity: "breaking",
+          category: "rune",
+          subject: rune,
+          detail: `${rune} in ${item.slot} (${item.name}) is not in Path of Exile 2 1.0 and is no longer obtainable.`,
+          action: `Remove ${rune} from ${item.slot} and replace it with a valid 1.0 rune (for physical weapons: Lesser Iron Rune / Iron Rune / Greater Iron Rune / Perfect Iron Rune).`,
+          source: "PoE2 1.0.0 Socketables (POE2_REMOVED_RUNES)",
+        });
       } else if (/^legacy\s+of\s+kingsguard(?:\s+rune)?$/i.test(rune)) {
         addUniqueFinding(findings, seenKeys, {
           severity: "breaking",

@@ -377,8 +377,12 @@ function extractRunes(pobDir) {
   const path = join(pobDir, "Data", "ModRunes.lua");
   const raw = parseLuaReturn(readFileSync(path, "utf8"));
   const runes = {};
+  // Rune names absent from the live 1.0 item pool even though PoB2's ModRunes.lua
+  // still contains them. Keep in sync with POE2_REMOVED_RUNES in src/pob/runes.ts.
+  const removedRuneNames = new Set(["lesser tempered rune", "tempered rune", "greater tempered rune"]);
 
   for (const [name, slotMap] of Object.entries(raw || {})) {
+    if (removedRuneNames.has(name.trim().toLowerCase())) continue;
     if (!slotMap || typeof slotMap !== "object") continue;
     const slots = {};
     for (const [slotName, entry] of Object.entries(slotMap)) {
