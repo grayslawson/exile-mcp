@@ -26,7 +26,7 @@ Show # All Omens
     PlayEffect Purple
 
 Show # Chase Socketables
-    Class == "Socketable"
+    Class == "Augment"
     BaseType == "Countess Seske's Rune of Archery" "Farrul's Rune of the Chase" "Idol of Sirrius"
     SetFontSize 45
     PlayAlertSound 6 300
@@ -519,7 +519,7 @@ Show # All Omens
     SetFontSize 42
 
 Show # Chase Socketables
-    Class == "Socketable"
+    Class == "Augment"
     BaseType == "Countess Seske's Rune of Archery" "Farrul's Rune of the Chase" "Idol of Sirrius"
     SetFontSize 45
 

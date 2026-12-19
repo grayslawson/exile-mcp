@@ -796,7 +796,13 @@ const LIVE_RITUAL_OMEN_BASES = [
   "Omen of Sinistral Necromancy",
   "Omen of Dextral Necromancy",
   "Omen of Greater Exaltation",
-  "Omen of Sovereignty",
+  "Omen of the Sovereign",
+  "Omen of the Ancients",
+  "Omen of the Blackblooded",
+  "Omen of the Blessed",
+  "Omen of the Liege",
+  "Omen of Gambling",
+  "Omen of Sanctification",
   "Omen of Bartering",
   "Omen of Refreshment",
   "Omen of Resurgence",
@@ -1108,7 +1114,7 @@ export function generateLootFilter(
     formatBlock(
       "Show",
       "Chase Runes & Idols",
-      [`Class == "Socketable"`, `BaseType == ${quoteList(CHASE_SOCKETABLE_BASES)}`],
+      [`Class == "Augment"`, `BaseType == ${quoteList(CHASE_SOCKETABLE_BASES)}`],
       palette.chase,
     ),
   );
@@ -1117,7 +1123,7 @@ export function generateLootFilter(
       formatBlock(
         "Show",
         "All Socketables & Runes",
-        [`Class == "Socketable"`],
+        [`Class == "Augment"`],
         palette.mid,
       ),
     );

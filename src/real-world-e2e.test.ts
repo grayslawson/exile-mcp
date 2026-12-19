@@ -733,7 +733,7 @@ Show # PoE2 1.0.0c Sanguar Forgemarks
     SetFontSize 42
 
 Show # Chase Socketables
-    Class == "Socketable"
+    Class == "Augment"
     BaseType == "Countess Seske's Rune of Archery" "Farrul's Rune of the Chase" "Idol of Sirrius"
     SetFontSize 45
     PlayAlertSound 6 300

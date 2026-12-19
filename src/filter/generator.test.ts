@@ -76,6 +76,12 @@ describe("generateLootFilter", () => {
         expect(res.filterText).toContain("Omen of Whittling");
         expect(res.filterText).toContain("Omen of Sinistral Annulment");
         expect(res.filterText).toContain("Omen of Abyssal Echoes");
+    // In-game filter parser requires the real item class "Augment" for runes/soul cores,
+    // and the live 1.0 omen is "Omen of the Sovereign" (not "Omen of Sovereignty").
+    expect(res.filterText).not.toContain('Class == "Socketable"');
+    expect(res.filterText).toContain('Class == "Augment"');
+    expect(res.filterText).not.toContain("Omen of Sovereignty");
+    expect(res.filterText).toContain("Omen of the Sovereign");
         expect(res.filterText).toContain("Quality >= 21");
         expect(res.filterText).toContain("Sockets >= 3");
         expect(res.filterText).toContain("GemLevel >= 20");

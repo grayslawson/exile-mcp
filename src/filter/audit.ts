@@ -380,7 +380,7 @@ export const VALUABLE_ITEMS_CHECKLIST: ValuableChecklistEntry[] = [
   {
     item: {
       name: "Countess Seske's Rune of Archery",
-      itemClass: "Socketable",
+      itemClass: "Augment",
       baseType: "Countess Seske's Rune of Archery",
       rarity: "Normal",
       itemLevel: 82,
@@ -395,7 +395,7 @@ export const VALUABLE_ITEMS_CHECKLIST: ValuableChecklistEntry[] = [
   {
     item: {
       name: "Farrul's Rune of the Chase",
-      itemClass: "Socketable",
+      itemClass: "Augment",
       baseType: "Farrul's Rune of the Chase",
       rarity: "Normal",
       itemLevel: 82,
@@ -410,7 +410,7 @@ export const VALUABLE_ITEMS_CHECKLIST: ValuableChecklistEntry[] = [
   {
     item: {
       name: "Idol of Sirrius",
-      itemClass: "Socketable",
+      itemClass: "Augment",
       baseType: "Idol of Sirrius",
       rarity: "Normal",
       itemLevel: 82,
