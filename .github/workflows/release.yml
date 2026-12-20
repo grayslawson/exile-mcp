@@ -324,10 +324,10 @@ jobs:
         env:
           CLAWHUB_TOKEN: ${{ secrets.CLAWHUB_TOKEN }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ -n "${CLAWHUB_TOKEN:-}" ]; then
+          if [ -n "${CLAWHUB_TOKEN:-}" ]; then
             echo "should_publish=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::Skipping ClawHub publish on '${{ github.event_name }}' event: ClawHub OIDC rejects tag-push claims. Set CLAWHUB_TOKEN or trigger via workflow_dispatch to publish."
+            echo "::notice::Skipping ClawHub publish: CLAWHUB_TOKEN is not configured (OIDC trusted publishing rejects the --owner override). Set CLAWHUB_TOKEN to enable this job."
             echo "should_publish=false" >> "$GITHUB_OUTPUT"
           fi
 

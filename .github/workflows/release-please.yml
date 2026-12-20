@@ -12,6 +12,7 @@ concurrency:
 permissions:
   contents: write
   pull-requests: write
+  actions: write
   packages: write
   id-token: write
 
@@ -29,12 +30,16 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-  publish:
-    name: Build, Verify & Publish Release Artifacts
-    needs: [release-please]
-    if: ${{ needs.release-please.outputs.release_created == 'true' }}
-    uses: ./.github/workflows/release.yml
-    with:
-      version: ${{ needs.release-please.outputs.version }}
-      publish_npm: true
-    secrets: inherit
+      # Dispatch the release workflow directly instead of calling it as a reusable workflow:
+      # npm Trusted Publishing (OIDC) is registered to release.yml, and a reusable-workflow
+      # call carries the caller workflow's identity, which npm rejects with ENEEDAUTH.
+      - name: Trigger release workflow for the new tag
+        if: ${{ steps.release.outputs.release_created == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          gh workflow run release.yml \
+            --ref "v${RELEASE_VERSION}" \
+            -f version="${RELEASE_VERSION}" \
+            -f publish_npm=true

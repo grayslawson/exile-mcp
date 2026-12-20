@@ -2,5 +2,19 @@
   "$schema": "https://glama.ai/mcp/schemas/server.json",
   "maintainers": [
     "grayslawson"
-  ]
+  ],
+  "baseImage": "debian:trixie-slim",
+  "nodeVersion": "26",
+  "buildSteps": [
+    "npm install --ignore-scripts --no-audit --no-fund",
+    "npm run build"
+  ],
+  "cmdArguments": [
+    "mcp-proxy",
+    "--",
+    "node",
+    "/app/dist/mcp/cli.js"
+  ],
+  "placeholderArguments": {},
+  "pinnedCommit": null
 }
