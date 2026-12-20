@@ -934,6 +934,13 @@ export async function fetchTrade2WithRateLimit(
       canonicalPolicy === "default" && headerPolicy ? canonicalizePolicyKey(canonicalPolicy, headerPolicy) : canonicalPolicy;
     const blockedUntil = updateRateState(effectivePolicy, res.headers, afterNow, opts.maxWaitMs, res.status, statePath);
 
+    // Retry transient upstream gateway errors (502/504) with the same bounded exponential backoff.
+    if ((res.status === 502 || res.status === 504) && attempt < opts.maxRetries) {
+      const waitMs = Math.max(100, BASE_BACKOFF_MS * Math.pow(2, attempt));
+      await opts.sleepImpl(waitMs);
+      continue;
+    }
+
     if (res.status !== 429) {
       return res;
     }

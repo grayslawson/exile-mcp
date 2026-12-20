@@ -357,6 +357,64 @@ describe("trade/search live Trade2 search execution", () => {
     expect(hugeSlept).toEqual([]);
   });
 
+  it("retries transient HTTP 502/504 gateway failures and still surfaces a persistent 502", async () => {
+    const slept: number[] = [];
+    let attempts = 0;
+    const transientFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      attempts++;
+      if (attempts === 1) {
+        return new Response("Bad Gateway", { status: 502 });
+      }
+      if (url.includes("/api/trade2/search/")) {
+        return new Response(JSON.stringify({ id: "OK502", total: 1, result: ["i502"] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          result: [
+            {
+              id: "i502",
+              listing: { price: { amount: 5, currency: "exalted" } },
+              item: { baseType: "Gold Ring" },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    };
+
+    const res = await searchTrade2(
+      { base_type: "Gold Ring" },
+      {
+        fetchImpl: transientFetch,
+        sleepImpl: async (ms) => {
+          slept.push(ms);
+        },
+      },
+    );
+    expect(attempts).toBe(3); // 502 + search + fetch
+    expect(slept).toEqual([2000]);
+    expect(res.items).toHaveLength(1);
+
+    clearTrade2SearchCache();
+    resetTrade2RateLimitState();
+    const persistentSlept: number[] = [];
+    const persistentFetch: typeof fetch = async () => new Response("Bad Gateway", { status: 502 });
+    await expect(
+      searchTrade2(
+        { base_type: "Gold Ring" },
+        {
+          fetchImpl: persistentFetch,
+          maxRetries: 1,
+          sleepImpl: async (ms) => {
+            persistentSlept.push(ms);
+          },
+        },
+      ),
+    ).rejects.toThrow(/PoE2 Trade2 search failed \(HTTP 502\)/);
+    expect(persistentSlept).toEqual([2000]);
+  });
+
   it("paces politely when X-Rate-Limit-Ip-State reaches bucket ceiling and uses 60s TTL cache", async () => {
     let fetchCount = 0;
     let fakeNow = 1_700_000_000_000;
