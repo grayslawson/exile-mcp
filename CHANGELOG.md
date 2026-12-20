@@ -3,6 +3,23 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.2.0-alpha.7](https://github.com/grayslawson/exile-mcp/compare/v0.2.0-alpha.6...v0.2.0-alpha.7) (2026-12-20)
+
+
+### Features
+
+* **knowledge:** add Conquerors progression, Supplies priority and Waystone-tier caveat ([8f3b476](https://github.com/grayslawson/exile-mcp/commit/8f3b476637a0d4fb94e954671615bb8555fbbe44)), closes [#39](https://github.com/grayslawson/exile-mcp/issues/39)
+* **trade:** add first-class Waystone map_filters, modifier count, and hazard/tablet aliases to Trade2 URL generator ([49bcd8e](https://github.com/grayslawson/exile-mcp/commit/49bcd8e4c5394a9961e7232ce4e2108ff7bbf8d2))
+
+
+### Bug Fixes
+
+* **filter:** use Augment class and valid 1.0 omen names in generated filters ([6728e12](https://github.com/grayslawson/exile-mcp/commit/6728e12a9b4e435f21aa914d1ed78b41fb9b729a))
+* **release,glama:** repair auto-release pipeline and add Glama build spec ([c272bcc](https://github.com/grayslawson/exile-mcp/commit/c272bcc1160b3d04bb4ee7d9ce56898eaf2d49ef)), closes [#42](https://github.com/grayslawson/exile-mcp/issues/42)
+* **runes:** stop suggesting removed Tempered Runes ([5fae6f2](https://github.com/grayslawson/exile-mcp/commit/5fae6f2c3454f7c39f92b90814be5ef52da6dd91))
+* **trade:** resolve Movement Speed Penalty and item-text stat variants ([7a06d9f](https://github.com/grayslawson/exile-mcp/commit/7a06d9f0fa9e20437348b081a2f552d819b8a512)), closes [#40](https://github.com/grayslawson/exile-mcp/issues/40)
+* **trade:** retry transient Trade2 HTTP 502/504 gateway errors ([2578393](https://github.com/grayslawson/exile-mcp/commit/257839360a75a5ccf74ce5dc1154c56b29d932a5)), closes [#41](https://github.com/grayslawson/exile-mcp/issues/41)
+
 ## [0.2.0-alpha.6](https://github.com/grayslawson/exile-mcp/compare/v0.2.0-alpha.5...v0.2.0-alpha.6) (2026-12-18)
 
 
