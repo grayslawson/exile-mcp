@@ -758,6 +758,36 @@ describe("pricing 1.0.0 rules, synergy buckets, and legacy warnings", () => {
     expect(built.unresolved_stats ?? []).toEqual([]);
   });
 
+  it("resolves Movement Speed Penalty, bolt/grenade, flat stun, armour-apply, and temporary-minion item-text variants", () => {
+    const cases: Array<[string, string]> = [
+      ["#% reduced Movement Speed Penalty from using Skills while moving", "explicit.stat_2590797182"],
+      ["#% increased Movement Speed Penalty from using Skills while moving", "explicit.stat_2590797182"],
+      ["Movement Speed Penalty from using Skills while moving", "explicit.stat_2590797182"],
+      ["Loads an additional bolt", "explicit.stat_1967051901"],
+      ["Loads # additional Bolts", "explicit.stat_1967051901"],
+      ["Grenade Skills have +# Cooldown Use", "explicit.stat_2250681686"],
+      ["Grenade Skills have +# Cooldown Uses", "explicit.stat_2250681686"],
+      ["+# to Stun Threshold", "explicit.stat_915769802"],
+      ["+#% of Armour also applies to Elemental Damage", "explicit.stat_3362812763"],
+      ["Temporary Minion Skills have +# to Limit of Minions summoned", "explicit.stat_1058934731"],
+    ];
+
+    for (const [text, expectedId] of cases) {
+      const resolved = resolveTrade2StatId(text);
+      expect(resolved?.id, `expected ${text} to resolve to ${expectedId}`).toBe(expectedId);
+    }
+
+    const built = buildTrade2SearchUrl({
+      base_type: "Engraved Crossbow",
+      stats: [
+        { text: "#% reduced Movement Speed Penalty from using Skills while moving", min: 10 },
+        { text: "Grenade Skills have +# Cooldown Uses", min: 2 },
+        { text: "Loads an additional bolt" },
+      ],
+    });
+    expect(built.unresolved_stats ?? []).toEqual([]);
+  });
+
   it("builds PoE2 1.0 Waystone map_filters, modifier counts, and excludes hazard stats with zero unresolved stats", () => {
     const res = buildTrade2SearchUrl({
       category: "map.waystone",

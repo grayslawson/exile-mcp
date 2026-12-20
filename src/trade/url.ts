@@ -1835,6 +1835,41 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
     text: "Herald Skills deal #% increased Damage",
     aliases: ["herald damage", "herald skills deal increased damage"],
   },
+  {
+    id: "explicit.stat_2590797182",
+    text: "#% increased Movement Speed Penalty from using Skills while moving",
+    aliases: [
+      "reduced movement speed penalty from using skills while moving",
+      "movement speed penalty from using skills while moving",
+      "increased movement speed penalty",
+      "reduced movement speed penalty",
+    ],
+  },
+  {
+    id: "explicit.stat_1967051901",
+    text: "Loads an additional bolt",
+    aliases: ["loads # additional bolts", "loads additional bolt", "loads additional bolts"],
+  },
+  {
+    id: "explicit.stat_2250681686",
+    text: "Grenade Skills have +# Cooldown Use",
+    aliases: ["grenade skills have +# cooldown uses", "grenade skills have cooldown use"],
+  },
+  {
+    id: "explicit.stat_915769802",
+    text: "# to Stun Threshold",
+    aliases: ["+# to Stun Threshold", "flat stun threshold"],
+  },
+  {
+    id: "explicit.stat_3362812763",
+    text: "#% of Armour also applies to Elemental Damage",
+    aliases: ["+#% of Armour also applies to Elemental Damage", "armour applies to elemental damage"],
+  },
+  {
+    id: "explicit.stat_1058934731",
+    text: "Temporary Minion Skills have # to Limit of Minions summoned",
+    aliases: ["Temporary Minion Skills have +# to Limit of Minions summoned", "temporary minion limit"],
+  },
 
   // --- Waystone Hazards & Endgame Tablets (PoE2 1.0) ---
   {
