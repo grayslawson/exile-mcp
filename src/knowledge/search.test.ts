@@ -238,6 +238,28 @@ describe("knowledge search & explainMechanic", () => {
       expect(text).toMatch(/Max Charm Slots raised to 6/i);
     });
 
+    it("answers Conquerors progression, Stronghold Supplies priority, and caveats Castle Waystone-tier scaling", () => {
+      const res = explainMechanic("conquerors supplies; conquerors progression; castle warlords; commanders unlock");
+      expect(res.matched?.id).toBe("conquerors-1-0-factions-commanders-treasury");
+      expect(res.coverage_gap).toBeUndefined();
+      expect(res.subqueries?.every((s) => s.matched_id !== null)).toBe(true);
+
+      const text = joinedText(res);
+      expect(text).toMatch(/Last Bastion/);
+      expect(text).toMatch(/Besieged Village/);
+      expect(text).toMatch(/Laukoto.*Morukoa/);
+      expect(text).toMatch(/Rithva.*Lazarin/);
+      expect(text).toMatch(/Eldra.*Rathmire/);
+      expect(text).toMatch(/building costs Supplies/i);
+      expect(text).toMatch(/troops costs Gold/i);
+      expect(text).toMatch(/unconfirmed/i);
+      expect(text).toMatch(/Waystone tier/i);
+
+      const search = searchKnowledge("castle siege waystone tier");
+      expect(search.results[0]?.id).toBe("conquerors-1-0-factions-commanders-treasury");
+      expect(search.coverage_gap).toBeUndefined();
+    });
+
     it("marks pre-launch Conquerors Forgemark/Bloodvial names as provisional alongside official Reforging", () => {
       const res = explainMechanic("conquerors reforging treasury forgemark bloodvial");
       expect(res.matched?.id).toBe("conquerors-1-0-factions-commanders-treasury");
