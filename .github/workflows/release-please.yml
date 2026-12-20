@@ -40,6 +40,7 @@ jobs:
           RELEASE_VERSION: ${{ steps.release.outputs.version }}
         run: |
           gh workflow run release.yml \
+            -R "${{ github.repository }}" \
             --ref "v${RELEASE_VERSION}" \
             -f version="${RELEASE_VERSION}" \
             -f publish_npm=true
