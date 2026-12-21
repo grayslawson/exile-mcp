@@ -3,6 +3,19 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.2.0-alpha.8](https://github.com/grayslawson/exile-mcp/compare/v0.2.0-alpha.7...v0.2.0-alpha.8) (2026-12-21)
+
+
+### Features
+
+* **pob:** choose the main skill and PoB config for poe2_pob_tree_next ranking ([1c52a09](https://github.com/grayslawson/exile-mcp/commit/1c52a0941635fe5467b1fd282b25e32c46a2b732))
+
+
+### Bug Fixes
+
+* **pob:** trust an explicit LUAJIT path and explain probe failures ([397f70f](https://github.com/grayslawson/exile-mcp/commit/397f70f41b35cc05665b9f534829368ae7d01257))
+* **trade:** reject raw stat IDs missing from the live Trade2 stats list ([3a427f8](https://github.com/grayslawson/exile-mcp/commit/3a427f84ace9edc161383ec54aa03179b97ce426))
+
 ## [0.2.0-alpha.7](https://github.com/grayslawson/exile-mcp/compare/v0.2.0-alpha.6...v0.2.0-alpha.7) (2026-12-20)
 
 
