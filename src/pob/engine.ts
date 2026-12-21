@@ -312,11 +312,11 @@ function startLocal(cfg: Extract<EngineConfig, { mode: "local" }>): Local {
 /** Stops the LuaJIT process (tests, shutdown). */
 export function shutdownEngine(): void { if (local) stopLocal(local, "shutdown"); }
 
-async function httpOp<T>(url: string, op: string, xml: string, args: object, fetchImpl: typeof fetch): Promise<T> {
+async function httpOp<T>(url: string, op: string, xml: string, args: object, fetchImpl: typeof fetch, campaignQuests: boolean): Promise<T> {
   const res = await fetchImpl(`${url}/op`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ op, xml, args }),
+    body: JSON.stringify({ op, xml, args, campaignQuests }),
     signal: AbortSignal.timeout(OP_TIMEOUT_MS),
   });
   const text = await readResponseTextWithCap(res, MAX_HTTP_ENGINE_RESPONSE_BYTES, "pob-engine");
@@ -414,20 +414,23 @@ export async function runOp<T>(
   args: object = {},
   opts: { env?: Env; assumeQuestRewards?: boolean; fetchImpl?: typeof fetch } = {},
 ): Promise<T> {
-  if (opts.assumeQuestRewards !== false) xml = withCampaignQuestRewards(xml);
+  const campaignQuests = opts.assumeQuestRewards !== false;
+  if (campaignQuests) xml = withCampaignQuestRewards(xml);
+  const o = { ...opts, campaignQuests };
   try {
-    return await runOnce<T>(op, xml, args, opts);
+    return await runOnce<T>(op, xml, args, o);
   } catch (e) {
     // shortcut: if LuaJIT still dies inside PoB, one fresh process gets past a one-off crash.
     if (!(e instanceof Error && e.message.startsWith("PoB engine exited"))) throw e;
-    return runOnce<T>(op, xml, args, opts);
+    return runOnce<T>(op, xml, args, o);
   }
 }
 
-async function runOnce<T>(op: string, xml: string, args: object, opts: { env?: Env; fetchImpl?: typeof fetch }): Promise<T> {
+async function runOnce<T>(op: string, xml: string, args: object, opts: { env?: Env; fetchImpl?: typeof fetch; campaignQuests: boolean }): Promise<T> {
   const cfg = resolveEngine(opts.env);
   if (cfg.mode === "none") throw new NoEngineError(cfg.reason);
-  if (cfg.mode === "http") return httpOp<T>(cfg.url, op, xml, args, opts.fetchImpl ?? fetch);
+  const { campaignQuests } = opts;
+  if (cfg.mode === "http") return httpOp<T>(cfg.url, op, xml, args, opts.fetchImpl ?? fetch, campaignQuests);
   if (!local || local.cfg.src !== cfg.src || local.cfg.luajit !== cfg.luajit) {
     if (local) stopLocal(local, "engine reconfigured");
     local = startLocal(cfg);
@@ -442,8 +445,9 @@ async function runOnce<T>(op: string, xml: string, args: object, opts: { env?: E
       await l.ready;
       if (local !== l) throw new Error("PoB engine exited before this request");
       const id = String(++l.seq);
-      const key = createHash("sha1").update(xml).digest("hex"); // the engine reloads only when this changes
-      const payload = Buffer.from(JSON.stringify({ op, key, xml, args })).toString("base64");
+      // the engine reloads only when this changes; quest-node allocation happens at load, so it is part of the key
+      const key = createHash("sha1").update(xml).update(campaignQuests ? "\0q" : "").digest("hex");
+      const payload = Buffer.from(JSON.stringify({ op, key, xml, args, campaignQuests })).toString("base64");
       const msg = await new Promise<Record<string, unknown>>((res, reject) => {
         l.pending.set(id, { resolve: res, reject });
         l.proc.stdin.write(`${id}\t${payload}\n`);

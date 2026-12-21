@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { clearTrade2SearchCache, resetTrade2RateLimitState, searchTrade2, type Trade2SearchItem } from "../trade/search.js";
-import { resolveEngine, shutdownEngine } from "./engine.js";
+import { resolveEngine, runWhatIf, shutdownEngine } from "./engine.js";
 import { parsePobBuild } from "./parser.js";
 import { withCampaignQuestRewards } from "./quests.js";
 import { pobItemText, simulateUpgradeEfficiency } from "./simulator.js";
@@ -26,6 +26,13 @@ describe("campaign quest rewards", () => {
     expect(parsePobBuild(XML, { assumeQuestRewards: false }).stats).toMatchObject({ Spirit: 51, ColdResist: 24 });
     expect(parsePobBuild(XML.replace('level="92"', 'level="30"')).stats.Spirit).toBe(51);
     expect(withCampaignQuestRewards(XML)).not.toMatch(/name="quest/);
+  });
+
+  // PoB 0.27+ moved these rewards onto the tree; older PoB reads the Config ticks. Either way an endgame build gets them.
+  it.skipIf(!HAS_ENGINE)("gives the engine the campaign Spirit rewards", { timeout: 120_000 }, async () => {
+    const on = (await runWhatIf(XML, [])).before.stats;
+    const off = (await runWhatIf(XML, [], { assumeQuestRewards: false })).before.stats;
+    expect(on.Spirit).toBeGreaterThanOrEqual((off.Spirit ?? 0) + 100);
   });
 
   it("reports the real Spirit total and lets the caller override it", () => {
