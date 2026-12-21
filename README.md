@@ -432,7 +432,7 @@ const plan = computeCraftPlan({
 | Variable | Value |
 | --- | --- |
 | `EXILE_MCP_POB_SRC` | Path to a [PathOfBuilding-PoE2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) checkout or installed PoB2 folder (nothing is written to it). Auto-detected on Windows/macOS/Linux when installed in standard locations. |
-| `LUAJIT` | Path to a `luajit` executable (default: `luajit` on `PATH`, or auto-detected Scoop/Winget/Chocolatey installs on Windows). |
+| `LUAJIT` | Path to a `luajit` executable (default: `luajit` on `PATH`, or auto-detected Scoop/Winget/Chocolatey installs on Windows). An explicit file path is used as-is with no `-v` probe, so a host/wrapper around PoB's own Lua runtime works too (if stock LuaJIT cannot parse a newer PoB2 release's sources). |
 | `POB_ENGINE_URL` | Optional. An Orbweaver-style `services/pob-engine` HTTP service (`POST /op`). Alternative to the local LuaJIT engine. |
 | `EXILE_MCP_POESESSID` | Optional. Your `pathofexile.com` session cookie for **signed-in Trade2** weighted searches. Sent **only** to the official Trade2 API; never logged, stored in telemetry, or returned in tool output. |
 | `EXILE_MCP_LIVE_COMPS` | Optional. Set `0` to make `poe2_price_item` skip live Trade2 comps and use the zero-comp heuristic only (default on). |

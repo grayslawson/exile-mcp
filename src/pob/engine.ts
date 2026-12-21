@@ -8,7 +8,7 @@
  */
 import { createHash } from "node:crypto";
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,7 +46,7 @@ function resolveIdleTimeoutMs(env: Env = process.env): number {
 
 export class NoEngineError extends Error {
   constructor(detail: string) {
-    super(`no calc engine configured (${detail}). Set EXILE_MCP_POB_SRC (PathOfBuilding-PoE2 v0.25.0 checkout or install) and LUAJIT, or POB_ENGINE_URL for an HTTP engine; see "Calculation engine" in the README.`);
+    super(`no calc engine configured (${detail}). Set EXILE_MCP_POB_SRC (PathOfBuilding-PoE2 v0.25.0+ checkout or install) and LUAJIT, or POB_ENGINE_URL for an HTTP engine; see "Calculation engine" in the README.`);
     this.name = "NoEngineError";
   }
 }
@@ -95,7 +95,10 @@ export function findPobSrc(env: Env = process.env): string | null {
 
 /** LUAJIT env, then luajit on PATH, then the usual Windows installs (scoop, winget, Program Files, chocolatey). */
 export function findLuajit(env: Env = process.env): string | null {
-  const raw: Array<string | undefined> = [env.LUAJIT?.trim(), "luajit"];
+  // An explicit path is trusted: PoB 0.26+ needs wrapper hosts around its own lua51.dll that often lack `-v`.
+  const explicit = env.LUAJIT?.trim();
+  if (explicit && statSync(explicit, { throwIfNoEntry: false })?.isFile()) return explicit;
+  const raw: Array<string | undefined> = [explicit, "luajit"];
   if (process.platform === "win32") {
     const { home, localAppData, programFiles, choco } = winPaths(env);
     if (home) {
@@ -129,6 +132,14 @@ export function findLuajit(env: Env = process.env): string | null {
   return null;
 }
 
+/** Why an explicit LUAJIT that is not a file path failed the `-v` probe, for the status reason. */
+function probeFailure(c: string, env: Env): string {
+  const r = spawnSync(c, ["-v"], { encoding: "utf8", timeout: 10_000, shell: false, windowsHide: true, env: buildSafeEngineEnv(env) });
+  if (r.error) return `could not be run (${r.error.message})`;
+  const out = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim().slice(0, 200);
+  return `\`-v\` exited ${r.status} without reporting LuaJIT${out ? `: ${out}` : ""}`;
+}
+
 export function resolveEngine(env: Env = process.env): EngineConfig {
   if (env.POB_ENGINE_URL?.trim()) return { mode: "http", url: env.POB_ENGINE_URL.trim().replace(/\/+$/, "") };
   const explicitSrc = env.EXILE_MCP_POB_SRC?.trim();
@@ -142,7 +153,11 @@ export function resolveEngine(env: Env = process.env): EngineConfig {
     };
   }
   const luajit = findLuajit(env);
-  if (!luajit) return { mode: "none", reason: "LuaJIT not found: set LUAJIT to a luajit executable (Windows: scoop install luajit)" };
+  if (!luajit) {
+    const explicit = env.LUAJIT?.trim();
+    const why = explicit ? `LUAJIT=${explicit} ${probeFailure(explicit, env)}` : "set LUAJIT to a luajit executable (Windows: scoop install luajit)";
+    return { mode: "none", reason: `LuaJIT not found: ${why}` };
+  }
   return { mode: "local", luajit, src };
 }
 

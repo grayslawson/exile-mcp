@@ -285,6 +285,18 @@ describe("engine auto-detection", () => {
     }
   });
 
+  it("trusts an explicit LUAJIT file without probing it, and explains a failed explicit probe", () => {
+    const dir = mkdtempSync(join(tmpdir(), "luajit-wrapper-"));
+    const wrapper = join(dir, "pob-lua-host.exe");
+    writeFileSync(wrapper, "");
+    expect(findLuajit({ LUAJIT: wrapper })).toBe(wrapper);
+
+    const fakePob = mkdtempSync(join(tmpdir(), "pob-src-"));
+    makeFakePob(fakePob);
+    const cfg = resolveEngine({ EXILE_MCP_POB_SRC: fakePob, LUAJIT: "definitely-not-a-luajit-binary-xyz", PATH: "" });
+    if (cfg.mode === "none") expect(cfg.reason).toMatch(/LUAJIT=definitely-not-a-luajit-binary-xyz (could not be run|`-v` exited)/);
+  });
+
   it("finds luajit on this machine when available and respects explicit LUAJIT", () => {
     const found = findLuajit({});
     if (found) {
