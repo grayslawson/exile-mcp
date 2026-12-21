@@ -21,7 +21,7 @@ describe("pob/tree PoE2 1.0 passive tree decoder", () => {
     const rangerTree = analyzePobTree(parsePobBuild(baseXml("Ranger", "Deadeye", "42781,30695,55193")));
     expect(rangerTree.notables.map((n) => n.name)).toEqual(["Clean Shot", "Vile Wounds", "Subterfuge Mask"]);
     expect(rangerTree.notables[0]!.stats).toEqual([
-      "15% chance to Pierce an Enemy",
+      "+15% Surpassing chance to Pierce a target",
       "15% increased Projectile Damage",
     ]);
     expect(rangerTree.notables[0]!.switched_for).toBeUndefined();
