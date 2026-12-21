@@ -3,6 +3,13 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.2.0-alpha.9](https://github.com/grayslawson/exile-mcp/compare/v0.2.0-alpha.8...v0.2.0-alpha.9) (2026-12-21)
+
+
+### Bug Fixes
+
+* **pob:** allocate campaign quest-reward tree nodes on PoB 0.27+ ([#46](https://github.com/grayslawson/exile-mcp/issues/46)) ([7cbfd46](https://github.com/grayslawson/exile-mcp/commit/7cbfd46cb1e3a0d8a4484a4ab9ab8ae36ac63da6))
+
 ## [0.2.0-alpha.8](https://github.com/grayslawson/exile-mcp/compare/v0.2.0-alpha.7...v0.2.0-alpha.8) (2026-12-21)
 
 
