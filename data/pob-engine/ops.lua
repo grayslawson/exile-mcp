@@ -42,8 +42,19 @@ local function ensure(req)
 	loadedKey = req.key
 end
 
+local mutate -- defined below; passives uses it for main-skill and config changes
+
 -- PoB's power report for nearby Notables, Keystones and jewel sockets: what each one, with its shortest path, adds.
+-- args.changes (mainSkill / config) are applied first; the build is then left changed, so the next request reloads it.
 function M.passives(args)
+	if args.changes and #args.changes > 0 then
+		loadedKey = nil
+		for _, ch in ipairs(args.changes) do
+			local err = mutate(ch)
+			if err then error(err, 0) end
+		end
+		runCallback("OnFrame")
+	end
 	local maxDist = args.maxDistance or 6
 	local spec = build.spec
 	local calc, baseOut = build.calcsTab:GetMiscCalculator()
@@ -89,7 +100,7 @@ function M.passives(args)
 	end
 	local group = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
 	return { base = numbers(baseOut), nodes = found, main_skill = group and group.activeEffect.grantedEffect.name or nil,
-		active_weapon_set = activeSet, inactive_only = inactiveOnly }
+		main_socket_group = build.mainSocketGroup, active_weapon_set = activeSet, inactive_only = inactiveOnly }
 end
 
 -- What each named Notable adds as the amulet's anoint. It replaces the current anoint, the way PoB's Anoint tooltip
@@ -466,11 +477,14 @@ local function findGroup(ref)
 		if (g.displayLabel or g.label or ""):lower():find(lower, 1, true) then return g end
 		for _, gem in ipairs(g.gemList or {}) do if (gem.nameSpec or ""):lower() == lower then return g end end
 	end
+	for _, g in ipairs(list) do -- then a gem name substring
+		for _, gem in ipairs(g.gemList or {}) do if (gem.nameSpec or ""):lower():find(lower, 1, true) then return g end end
+	end
 	return nil
 end
 
 -- Changes the live build for one change. Returns nil or an error.
-local function mutate(ch)
+mutate = function(ch)
 	if ch.kind == "gem" then
 		local g = findGroup(ch.group)
 		if not g then return "no skill group matches " .. tostring(ch.group) end
