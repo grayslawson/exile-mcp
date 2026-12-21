@@ -37,7 +37,7 @@ jobs:
         if: steps.check-secret.outputs.has_url == 'true'
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
 
       - name: Download digest and run triage-telemetry.mjs
         if: steps.check-secret.outputs.has_url == 'true'

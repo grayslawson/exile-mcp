@@ -642,7 +642,11 @@ function extractEmotions(pobDir) {
 }
 
 function extractQuests(pobDir) {
-  const rawList = parseLuaReturn(readFileSync(join(pobDir, "Data", "QuestRewards.lua"), "utf8"));
+  const file = join(pobDir, "Data", "QuestRewards.lua");
+  // PoB 0.27 moved quest rewards onto the passive tree and deleted this file; keep the existing pack, which
+  // still describes the Config ticks in builds saved by older PoB (the engine allocates the tree nodes itself).
+  if (!existsSync(file)) return null;
+  const rawList = parseLuaReturn(readFileSync(file, "utf8"));
   const quests = [];
   let spiritTotal = 0;
   let weaponSetPointsTotal = 0;
@@ -730,6 +734,10 @@ function main() {
 
   for (const [filename, data] of outputs) {
     const outPath = join(outDir, filename);
+    if (!data) {
+      console.log(`Skipped ${outPath}: its PoB source file is gone in ${sourceVersion}; keeping the existing pack.`);
+      continue;
+    }
     const json = JSON.stringify({ sourceVersion, fetchedAt, ...data });
     writeFileSync(outPath, json, "utf8");
     console.log(`Wrote ${outPath} (${(json.length / 1024).toFixed(1)} KB)`);

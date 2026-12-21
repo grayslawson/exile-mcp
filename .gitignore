@@ -4,6 +4,5 @@ dist-mcpb/
 *.mcpb
 data/gamedata.sqlite
 data/gamedata.sqlite-*
-package-lock.json
 *.tgz
 .DS_Store
