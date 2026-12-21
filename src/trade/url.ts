@@ -1723,6 +1723,26 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
     aliases: ["flask charges gained", "increased flask charges gained"],
   },
   {
+    id: "explicit.stat_2653955271",
+    text: "Damage Penetrates #% Fire Resistance",
+    aliases: ["fire resistance penetration", "fire penetration", "penetrates fire resistance"],
+  },
+  {
+    id: "explicit.stat_3417711605",
+    text: "Damage Penetrates #% Cold Resistance",
+    aliases: ["cold resistance penetration", "cold penetration", "penetrates cold resistance"],
+  },
+  {
+    id: "explicit.stat_818778753",
+    text: "Damage Penetrates #% Lightning Resistance",
+    aliases: ["lightning resistance penetration", "lightning penetration", "penetrates lightning resistance"],
+  },
+  {
+    id: "explicit.stat_2101383955",
+    text: "Damage Penetrates #% Elemental Resistances",
+    aliases: ["elemental resistance penetration", "elemental penetration", "penetrates elemental resistances"],
+  },
+  {
     id: "explicit.stat_644456512",
     text: "#% reduced Flask Charges used",
     aliases: ["reduced flask charges used", "flask charges used"],
@@ -2255,7 +2275,15 @@ export function resolveTrade2StatId(raw: string, ctx?: StatResolveContext): Stat
   if (TRADE2_STAT_ID_RE.test(trimmed)) {
     const rewrittenId = applyStatDomainOverride(trimmed, domain);
     const known = POE2_TRADE2_STAT_ENTRIES.find((e) => e.id === rewrittenId || e.localId === rewrittenId || e.id === trimmed || e.localId === trimmed);
-    const dynKnown = known ? undefined : (DYNAMIC_STATS_BY_ID.get(rewrittenId) ?? DYNAMIC_STATS_BY_ID.get(trimmed));
+    const baseOf = (id: string) => id.split("|")[0]!;
+    const dynKnown = known
+      ? undefined
+      : (DYNAMIC_STATS_BY_ID.get(rewrittenId) ??
+        DYNAMIC_STATS_BY_ID.get(trimmed) ??
+        DYNAMIC_STATS_BY_ID.get(baseOf(rewrittenId)) ??
+        DYNAMIC_STATS_BY_ID.get(baseOf(trimmed)));
+    // Once the live stats list is loaded, an ID absent from it would silently drop out of GGG's query and loosen the search.
+    if (!known && !dynKnown && hasTrade2DynamicStats() && !/\.stat_2954116742(?:\||$)/i.test(trimmed)) return null;
     return { id: rewrittenId, text: known?.text ?? dynKnown?.text ?? trimmed, matchType: "id" };
   }
 

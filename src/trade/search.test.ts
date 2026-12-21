@@ -933,6 +933,39 @@ describe("trade/search live Trade2 search execution", () => {
     clearTrade2StatsCache();
   });
 
+  it("rejects raw stat IDs missing from the live /data/stats list instead of silently loosening the search", async () => {
+    clearTrade2StatsCache();
+    let searches = 0;
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/data/stats")) {
+        return new Response(
+          JSON.stringify({
+            result: [{ id: "explicit", entries: [{ id: "explicit.stat_681332047", text: "#% increased Attack Speed" }] }],
+          }),
+          { status: 200 },
+        );
+      }
+      searches++;
+      return new Response(JSON.stringify({ id: "X", total: 0, result: [] }), { status: 200 });
+    };
+    await expect(
+      searchTrade2(
+        { base_type: "Ruby", stats: ["explicit.stat_3293699237", "explicit.stat_681332047"] },
+        { fetchImpl: mockFetch, bypassCache: true, noCache: true },
+      ),
+    ).rejects.toThrow(/"explicit\.stat_3293699237".*not in the live Trade2 stats list/);
+    expect(searches).toBe(0);
+
+    // Known raw IDs still resolve, with their real text.
+    const ok = await searchTrade2(
+      { base_type: "Ruby", stats: ["explicit.stat_681332047"] },
+      { fetchImpl: mockFetch, bypassCache: true, noCache: true },
+    );
+    expect(ok.resolved_stats[0]).toMatchObject({ id: "explicit.stat_681332047", text: "#% increased Attack Speed" });
+    clearTrade2StatsCache();
+  });
+
   it("caches /api/trade2/data/stats on disk for 24h across clearTrade2StatsCache() restarts and skips HTTP fetch on hit", async () => {
     const tempDir = mkdtempSync(join(tmpdir(), "exile-mcp-data-stats-"));
     try {
