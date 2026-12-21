@@ -50,9 +50,11 @@ jobs:
 
       - name: Resolve release tag, prerelease flag, and dist-tag
         id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          if [ -n "${{ inputs.version }}" ]; then
-            VERSION="${{ inputs.version }}"
+          if [ -n "${INPUT_VERSION}" ]; then
+            VERSION="${INPUT_VERSION}"
             VERSION="${VERSION#v}"
             TAG="v${VERSION}"
           else
@@ -71,23 +73,18 @@ jobs:
             DIST_TAG="${PRE_ID:-next}"
           fi
           MINOR_TAG=$(echo "${VERSION}" | sed -E 's/^([0-9]+\.[0-9]+).*/\1/')
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "is_prerelease=${IS_PRE}" >> "$GITHUB_OUTPUT"
-          echo "npm_dist_tag=${DIST_TAG}" >> "$GITHUB_OUTPUT"
-          echo "minor_tag=${MINOR_TAG}" >> "$GITHUB_OUTPUT"
+          {
+            echo "tag=${TAG}"
+            echo "version=${VERSION}"
+            echo "is_prerelease=${IS_PRE}"
+            echo "npm_dist_tag=${DIST_TAG}"
+            echo "minor_tag=${MINOR_TAG}"
+          } >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-
-      - name: Cache npm downloads
-        uses: actions/cache@v6
-        with:
-          path: ~/.npm
-          key: npm-${{ runner.os }}-node26-${{ hashFiles('package.json') }}
-          restore-keys: |
-            npm-${{ runner.os }}-node26-
+          cache: npm
 
       - name: Verify or synchronize manifest versions
         run: |
@@ -99,7 +96,7 @@ jobs:
           fi
 
       - name: Install dependencies (cached)
-        run: npm install --ignore-scripts --prefer-offline --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Build, typecheck, and test
         run: npm run build && npm run typecheck && npm test
@@ -142,6 +139,7 @@ jobs:
         env:
           RELEASE_VERSION: ${{ needs.verify.outputs.version }}
         run: |
+          # shellcheck disable=SC2016 # single quotes keep the JS template literals away from the shell
           node -e '
             const fs = require("node:fs");
             const ver = (process.env.RELEASE_VERSION || "").replace(/^v/i, "").trim();
@@ -276,7 +274,7 @@ jobs:
       contents: read
       id-token: write
     env:
-      MCP_PUBLISHER_VERSION: v1.8.34
+      MCP_PUBLISHER_VERSION: v1.8.41
     steps:
       - uses: actions/checkout@v7
 
@@ -409,10 +407,10 @@ jobs:
           OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           echo "image=ghcr.io/${OWNER}/exile-mcp" >> "$GITHUB_OUTPUT"
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -442,7 +440,7 @@ jobs:
         run: node scripts/sync-version.mjs --set "${{ needs.verify.outputs.version }}"
 
       - name: Build and push multi-arch Docker image (zero-QEMU cross-stage + max GHA cache)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -455,6 +453,8 @@ jobs:
             org.opencontainers.image.licenses=MIT
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          provenance: mode=max
+          sbom: true
 
   publish-helm:
     name: Publish Helm Chart (GHCR OCI)
@@ -466,7 +466,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
 
       - name: Lint, package with tag version, and push Helm OCI chart
         env:

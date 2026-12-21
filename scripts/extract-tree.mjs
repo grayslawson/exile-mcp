@@ -322,6 +322,8 @@ async function main() {
       smallNodeIds.push(id);
       const smallStats = toStringArray(node.stats);
       nodes[String(id)] = { n: String(node.name || ""), k: "small", ...(smallStats ? { s: smallStats } : {}) };
+      // PoB 0.27+ ships the quest-reward passives itself; mark them like the RePoE-merged ones below.
+      if (node.isQuestReward) Object.assign(nodes[String(id)], { fa: 1, q: 1 });
       continue;
     }
 
@@ -446,7 +448,7 @@ async function main() {
   writeFileSync(out, gz);
 
   console.log(
-    `Extracted ${Object.keys(nodes).length} nodes (${smallNodeIds.length} small, ${questCount} quest-reward) (${nodeEntries.length} total).`,
+    `Extracted ${Object.keys(nodes).length} nodes (${smallNodeIds.length} small, ${Object.values(nodes).filter((n) => n.q).length} quest-reward, ${questCount} from RePoE) (${nodeEntries.length} total).`,
   );
   console.log(`Wrote ${out} (${json.length} B raw / ${gz.byteLength} B gzipped)`);
 }
