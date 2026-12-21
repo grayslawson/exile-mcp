@@ -411,6 +411,10 @@ export interface PlanNextTreeNodesInput {
   focus?: "balanced" | "dps" | "ehp" | "jewel";
   limit?: number;
   weapon_set?: 0 | 1 | 2;
+  /** Skill group to rank DPS against: 1-based socket group index, or a group label / gem name substring. Default: the build's main group. */
+  main_skill?: string | number;
+  /** Path of Building Configuration-tab overrides (e.g. { enemyIsBoss: "Pinnacle", usePowerCharges: true }). */
+  config?: Record<string, string | number | boolean>;
   dataPath?: string;
 }
 
@@ -447,6 +451,10 @@ export interface PlanNextTreeNodesResult {
   /** "pob": DPS/EHP come from Path of Building. "pathing_only": no engine ran, so there are no DPS/EHP numbers. */
   calculation: "pob" | "pathing_only";
   main_skill?: string;
+  /** 1-based socket group Path of Building ranked DPS against. */
+  main_socket_group?: number;
+  /** Configuration overrides applied for the ranking, echoed back. */
+  config?: Record<string, string | number | boolean>;
   base_dps?: number;
   base_ehp?: number;
   candidates: NextTreeNodeCandidate[];
@@ -743,6 +751,7 @@ export function planNextTreeNodes(params: PlanNextTreeNodesInput): PlanNextTreeN
 interface EnginePassives {
   base: { dps: number; ehp: number };
   main_skill?: string;
+  main_socket_group?: number;
   active_weapon_set: number;
   inactive_only: number;
   nodes: Array<{
@@ -774,7 +783,12 @@ export async function rankNextTreeNodes(
   try {
     if (!params.code_or_xml) throw new Error("no build XML to calculate");
     const xml = decodePobCodeToXml(params.code_or_xml);
-    const args = { maxDistance: cfg.maxDistance, weaponSet: cfg.ws };
+    const config = Object.entries(params.config ?? {});
+    const changes = [
+      ...(params.main_skill !== undefined && params.main_skill !== "" ? [{ kind: "mainSkill", group: params.main_skill }] : []),
+      ...config.map(([key, value]) => ({ kind: "config", key, value })),
+    ];
+    const args = { maxDistance: cfg.maxDistance, weaponSet: cfg.ws, ...(changes.length ? { changes } : {}) };
     const key = `${JSON.stringify(args)}\n${xml}`;
     raw = engineCache.get(key) ?? (await runOp<EnginePassives>("passives", xml, args, opts));
     engineCache.set(key, raw);
@@ -816,5 +830,12 @@ export async function rankNextTreeNodes(
     );
   }
   const plan = finishPlan(cfg, all, "pob", warnings);
-  return { ...plan, ...(raw.main_skill ? { main_skill: raw.main_skill } : {}), base_dps: Math.round(raw.base.dps), base_ehp: Math.round(raw.base.ehp) };
+  return {
+    ...plan,
+    ...(raw.main_skill ? { main_skill: raw.main_skill } : {}),
+    ...(typeof raw.main_socket_group === "number" ? { main_socket_group: raw.main_socket_group } : {}),
+    ...(params.config && Object.keys(params.config).length ? { config: params.config } : {}),
+    base_dps: Math.round(raw.base.dps),
+    base_ehp: Math.round(raw.base.ehp),
+  };
 }

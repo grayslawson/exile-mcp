@@ -579,7 +579,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_pob_tree_next",
     description:
-      "Next passives for a PoB2 1.0 build: nearby Notables, Keystones and Jewel Sockets, each allocated with its shortest path in headless Path of Building and ranked by calculated DPS (main skill) / Total EHP change per point, with exact path points and names. Enforces the Weapon Set rule (Jewel Sockets & Keystones need global points). Read-only (fetches share URLs if passed; without EXILE_MCP_POB_SRC + LUAJIT returns paths only with no DPS/EHP numbers). Returns { candidates, calculation, warnings }. Use for passive pathing; prefer poe2_pob_tree to inspect allocated nodes or poe2_anoint_plan for Amulet anoints.",
+      "Next passives for a PoB2 1.0 build: nearby Notables, Keystones and Jewel Sockets, each allocated with its shortest path in headless Path of Building and ranked by calculated DPS (main skill, or main_skill; optional PoB config overrides) / Total EHP change per point, with exact path points and names. Enforces the Weapon Set rule (Jewel Sockets & Keystones need global points). Read-only (fetches share URLs if passed; without EXILE_MCP_POB_SRC + LUAJIT returns paths only with no DPS/EHP numbers). Returns { candidates, calculation, main_skill, main_socket_group, config, warnings }. Use for passive pathing; prefer poe2_pob_tree to inspect allocated nodes or poe2_anoint_plan for Amulet anoints.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -590,6 +590,15 @@ export const EXILE_MCP_TOOLS = [
         focus: { type: "string", enum: ["balanced", "dps", "ehp", "jewel"], description: "Ranking objective: balanced (default), dps, ehp, or jewel" },
         weapon_set: { type: "integer", enum: [0, 1, 2], description: "Specify 1 or 2 if planning Weapon Set points (follows that set's passives, flags Keystones/Jewel Sockets blocked)" },
         limit: { type: "integer", minimum: 1, maximum: 40, description: "Maximum candidate passive nodes to return (1-40)" },
+        main_skill: {
+          type: ["string", "integer"],
+          description: "Skill to rank DPS against: 1-based socket group index, or a skill group label / gem name substring (default: the build's mainSocketGroup)",
+        },
+        config: {
+          type: "object",
+          additionalProperties: { type: ["string", "number", "boolean"] },
+          description: "Path of Building Configuration-tab overrides used for the ranking, keyed by PoB config var (e.g. { \"enemyIsBoss\": \"Pinnacle\", \"usePowerCharges\": true })",
+        },
       },
     },
   },
@@ -3061,6 +3070,13 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                   focus: typeof args.focus === "string" ? (args.focus as "balanced" | "dps" | "ehp" | "jewel") : undefined,
                   weapon_set: wsRaw === 0 || wsRaw === 1 || wsRaw === 2 ? wsRaw : undefined,
                   limit: typeof args.limit === "number" ? args.limit : undefined,
+                  main_skill: typeof args.main_skill === "string" || typeof args.main_skill === "number" ? args.main_skill : undefined,
+                  config:
+                    args.config && typeof args.config === "object" && !Array.isArray(args.config)
+                      ? (Object.fromEntries(
+                          Object.entries(args.config as Record<string, unknown>).filter(([, v]) => ["string", "number", "boolean"].includes(typeof v)),
+                        ) as Record<string, string | number | boolean>)
+                      : undefined,
                   dataPath: opts.dataPath,
                 }),
                 patch,

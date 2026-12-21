@@ -130,6 +130,21 @@ describe.runIf(resolveEngine().mode === "local")("passive ranking with Path of B
     expect(top.path_node_ids.filter((id) => allocated.has(id))).toEqual([]);
   });
 
+  it("ranks against the caller's main_skill and config and echoes what it used", { timeout: 180_000 }, async () => {
+    const byIndex = await rankNextTreeNodes({ code_or_xml: ICE_SHOT, max_distance: 3, main_skill: 4 });
+    expect([byIndex.calculation, byIndex.main_skill, byIndex.main_socket_group]).toEqual(["pob", "Ice Shot", 4]);
+
+    const byName = await rankNextTreeNodes({ code_or_xml: ICE_SHOT, max_distance: 3, main_skill: "freezing mark", config: { usePowerCharges: true } });
+    expect(byName.calculation).toBe("pob");
+    expect(byName.main_skill).toBe("Freezing Mark");
+    expect(byName.main_socket_group).not.toBe(4);
+    expect(byName.config).toEqual({ usePowerCharges: true });
+
+    // The changed build is not reused: a plain request afterwards is back on the XML's main group.
+    const plain = await rankNextTreeNodes({ code_or_xml: ICE_SHOT, max_distance: 2 });
+    expect([plain.main_skill, plain.main_socket_group]).toEqual(["Ice Shot", 4]);
+  });
+
   it("shows Kite Runner adding DPS and counts weapon-set passives as allocated", { timeout: 180_000 }, async () => {
     const plan = await rankNextTreeNodes({ code_or_xml: ICE_SHOT, max_distance: 6, focus: "dps", limit: 40 });
     expect(plan.candidates.find((c) => c.name === "Kite Runner")!.estimated_dps_pct).toBeGreaterThan(5);
