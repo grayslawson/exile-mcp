@@ -19,6 +19,7 @@ import {
   buildTrade2SearchUrl,
   clearTrade2AllocateStatsRegistry,
   clearTrade2DynamicStatsRegistry,
+  hasTrade2DynamicStats,
   registerTrade2AllocateStats,
   registerTrade2DynamicStats,
   resolveTrade2Sort,
@@ -2087,7 +2088,9 @@ export async function searchTrade2(
   }
 
   let built = buildTrade2SearchUrl(params, opts.defaultLeague);
-  if ((built.unresolved_stats ?? []).length > 0) {
+  // Raw IDs are only verifiable against the live stats list, so load it for those too.
+  const hasUnverifiedRawId = (built.resolved_stats ?? []).some((r) => r.matchType === "id" && r.text === r.input);
+  if ((built.unresolved_stats ?? []).length > 0 || (hasUnverifiedRawId && !hasTrade2DynamicStats())) {
     try {
       await fetchAndCacheTrade2Allocates({
         fetchImpl,
@@ -2112,6 +2115,9 @@ export async function searchTrade2(
   if (unresolvedBeforeSearch.length > 0) {
     throw new Error(
       `Trade2 search not run: could not resolve stat filter(s) ${unresolvedBeforeSearch.map((s) => `"${s}"`).join(", ")}. ` +
+        (unresolvedBeforeSearch.some((s) => /^[a-z]+\.(?:stat|pseudo)_/i.test(s))
+          ? "Raw stat IDs listed here are not in the live Trade2 stats list. "
+          : "") +
         "Searching without them would return unrelated listings. Reword each stat to its Trade2 text " +
         '(e.g. "+# to Level of all Ice Shot Skills") or pass its raw Trade2 stat ID (e.g. "explicit.stat_448592698|61"). ' +
         "poe2_trade_url builds the query without searching.",
@@ -2253,7 +2259,10 @@ export async function searchTrade2(
       if (searchRes.ok) warnings.push("Simplified fallback query further (top 3 weighted stats) to fit unauthenticated API complexity cap.");
     }
     if (!searchRes.ok) {
-      throw new Error(`PoE2 Trade2 search failed (${detail}). Open search directly in browser: ${fallbackUrl}`);
+      const hint = /unknown item base type/i.test(detail)
+        ? ` base_type "${params.base_type}" is not an exact item base: pass a unique's name as unique_name, and drop magic/rare affixes (e.g. "Ultimate Life Flask", not "Seething Ultimate Life Flask").`
+        : "";
+      throw new Error(`PoE2 Trade2 search failed (${detail}).${hint} Open search directly in browser: ${fallbackUrl}`);
     }
   }
   // Assigned inside useFallback, which TypeScript cannot follow.
