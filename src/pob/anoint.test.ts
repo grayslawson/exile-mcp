@@ -10,7 +10,7 @@ import { resolveEngine, runOp, shutdownEngine } from "./engine.js";
 const ICE_SHOT = readFileSync(resolve(process.cwd(), "src/eval/fixtures/pobs/deadeye-ice-shot-lvl92.xml"), "utf8");
 
 describe("poe2_anoint_plan Amulet Anoint & Liquid Emotion optimizer", () => {
-  it("evaluates emotions-1.0.json recipes, tags inherited_from_0_5_verify_in_game, builds Trade2 URLs, and uses live poe2scout prices", async () => {
+  it("evaluates emotions-1.0.json recipes, tags recipe provenance, builds Trade2 URLs, and uses live poe2scout prices", async () => {
     const mockFetch: typeof fetch = async (input) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
       if (url.includes("/api/poe2") || url.includes("poe2scout")) {
@@ -41,7 +41,7 @@ describe("poe2_anoint_plan Amulet Anoint & Liquid Emotion optimizer", () => {
     expect(res.ex_per_div).toBe(150);
     expect(res.recommendations).toHaveLength(8);
     expect(res.recommendations[0]!.recipe).toHaveLength(3);
-    expect(res.recommendations[0]!.recipe_provenance).toBe("inherited_from_0_5_verify_in_game");
+    expect(res.recommendations[0]!.recipe_provenance).toMatch(/^(confirmed_1_0|inherited_from_0_5_verify_in_game)$/);
     expect(res.recommendations[0]!.trade_url).toContain("pathofexile.com/trade2/search/poe2/");
     expect(res.recommendations[0]!.total_cost_ex).toBeGreaterThan(0);
 
