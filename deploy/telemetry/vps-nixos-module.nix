@@ -58,6 +58,19 @@ in
       description = "Traefik HTTPS entrypoint name configured on your VPS.";
     };
 
+    githubTokenFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.path;
+      default = null;
+      example = lib.literalExpression "config.sops.secrets.EXILE_MCP_GH_TOKEN.path";
+      description = "File holding a fine-grained GitHub token (Issues: read & write on the repo). When set, each user_feedback event opens a PII-scrubbed GitHub issue. Loaded as a systemd credential, never written to the Nix store.";
+    };
+
+    githubRepo = lib.mkOption {
+      type = lib.types.str;
+      default = "grayslawson/exile-mcp";
+      description = "owner/repo that user_feedback issues are opened in.";
+    };
+
     nodePackage = lib.mkOption {
       type = lib.types.package;
       default = pkgs.nodejs_24;
@@ -77,6 +90,7 @@ in
         EXILE_MCP_TELEMETRY_DIR = "/var/lib/exile-mcp-telemetry";
         EXILE_MCP_TELEMETRY_RPM = toString cfg.maxRequestsPerMinute;
         EXILE_MCP_TRUST_PROXY = "1";
+        EXILE_MCP_GH_REPO = cfg.githubRepo;
       };
 
       serviceConfig = {
@@ -96,6 +110,7 @@ in
         RestrictAddressFamilies = [ "AF_INET" "AF_INET6" ];
         LockPersonality = true;
         MemoryMax = "128M";
+        LoadCredential = lib.optional (cfg.githubTokenFile != null) "gh-token:${toString cfg.githubTokenFile}";
       };
     };
 
