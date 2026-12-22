@@ -256,11 +256,12 @@ describe("poe2_whatif compare", () => {
     await new Promise<void>((r) => server!.listen(0, r));
     const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     const item = (name: string) => ({ slot: "Weapon 2", item_text: `Rarity: RARE\n${name}\nGreatsword` });
-    const out = await runWhatIf(pobCode, [], { env: { POB_ENGINE_URL: url }, compare: [item("A"), item("B"), item("C")] });
+    const out = await runWhatIf(pobCode, [{ type: "config", key: "useFrenzyCharges", value: true }], { env: { POB_ENGINE_URL: url }, compare: [item("A"), item("B"), item("C")] });
     expect(seen.args?.skipSkillDps).toBe(true);
     expect(seen.args?.compare).toHaveLength(3);
     expect(out.compare?.map((c) => c.item)).toEqual(["C", "A", "B"]);
     expect(out.dps.per_skill).toEqual([]);
+    expect(out.warnings.join(" ")).toContain("Frenzy charges");
   });
 });
 

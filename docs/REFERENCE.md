@@ -9,7 +9,7 @@
 `exile-mcp` runs real headless **Path of Building (PoE2)** calculations via a long-lived LuaJIT process (or optional HTTP `services/pob-engine`). Batched simulations power:
 
 - **`poe2_pob_weights`**: Single-call batched perturbation pass (~`478ms` warm) deriving exact `dDPS%`/`dEHP%` per unit + Trade2 weighted stat filter entries (refuses cleanly with `unavailable` if no engine is configured).
-- **`poe2_whatif`**: Equip items, allocate/unallocate passives, add/remove/swap supports, socket jewels, or toggle config flags and read back exact before/after/delta DPS (every skill), life, ES, evasion, resists, attribute requirements, and max hits.
+- **`poe2_whatif`**: Equip items, allocate/unallocate passives, add/remove/swap supports, socket jewels, or toggle config flags and read back exact before/after/delta DPS (every skill), life, ES, evasion, resists, attribute requirements, and max hits. Pass `compare` (up to 100 candidate items, ranked in one engine call) to sift trade results; `skill_dps: true` adds the slower per-skill pass to a comparison. Warns when charges are assumed up.
 - **`poe2_jewel_recommend`**: Audits socketed jewels (flagging 1.0-removed mods, dead Life on CI, low ilvl, Limited-to-1 conflicts) and simulates unique & rare PoE2 1.0 jewel candidates in your target jewel socket.
 - **`poe2_rune_compare`**: Compares 1.0 Runes, Soul Cores, Idols, `Flux` swaps, and socket-bound Augments with exact local-mod & Extra-Ele math and optional PoB2 simulation.
 - **`poe2_pob_audit`**, **`poe2_boss_readiness`**, **`poe2_pob_tree_next`**, **`poe2_anoint_plan`**, **`poe2_pob_supports`**, **`poe2_upgrade_efficiency`**, **`poe2_pob_roadmap`**: Wired `auditPobBuildWithEngine` & `assessBossReadinessWithPob`, passive paths, amulet anoints, support swaps, and feasibility-first **Buy vs. Craft vs. Finish-Current** (`p50`/`p80` variance, goal presets `balanced`/`bossing`/`mapping`/`mf_rarity`, `Flux` pairing).
@@ -51,7 +51,7 @@ Build inputs accepted by PoB2 tools (and `poe2_meta_snapshot` via `code_or_xml`)
 | **Crafting** | `poe2_bulk_craft` | White-base (`rarity: "normal"`) batch Essence & miss-resale EV planner |
 | **PoB2** | `poe2_pob_audit` | Wired `auditPobBuildWithEngine` Pinnacle Boss dewatering audit, campaign checklist, config warnings, and top bottlenecks |
 | **PoB2** | `poe2_pob_weights` | Batched single-call headless LuaJIT perturbation pass (~`478ms` warm) deriving exact `dDPS%`/`dEHP%` per unit + Trade2 weighted stat filter entries (refuses cleanly if no engine is configured) |
-| **PoB2** | `poe2_whatif` | Real Path of Building calc for batched what-if changes (equip item, allocate nodes, swap supports, socket jewel, config): before/after/delta DPS, defences, attributes vs requirements, max hits |
+| **PoB2** | `poe2_whatif` | Real Path of Building calc for batched what-if changes (equip item, allocate nodes, swap supports, socket jewel, config): before/after/delta DPS, defences, attributes vs requirements, max hits; `compare` ranks up to 100 candidate items in one call |
 | **PoB2** | `poe2_pob_tree` | Decode allocated PoE2 1.0 passive tree (Keystones, class-switchable Notables, Jewel Sockets) |
 | **PoB2** | `poe2_pob_tree_next` | Next Notables/Keystones/Jewel Sockets ranked by Path of Building's calculated DPS/EHP per point, enforcing Weapon Set rules |
 | **PoB2** | `poe2_pob_spirit` | Exact 0/1 knapsack Spirit reservation solver and next Spirit breakpoint |

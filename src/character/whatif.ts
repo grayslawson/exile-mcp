@@ -129,6 +129,12 @@ export async function runWhatIf(input: string, changes: WhatIfChange[], opts: Im
   if (skipSkillDps) raw.before.skills = raw.after.skills = [];
   const report: ReturnType<typeof buildWhatIfReport> & { compare?: ReturnType<typeof compareReport> } = buildWhatIfReport(raw, character, changes);
   if (compare && raw.compared) report.compare = compareReport(raw.after.stats, compare.map((c) => ({ slot: c.slot, name: c.text.split("\n")[1] ?? "" })), raw.compared);
+  const charges = (["Power", "Frenzy", "Endurance"] as const).filter((c) => {
+    const key = `use${c}Charges`;
+    const override = engineChanges.find((e) => e.kind === "config" && e.key === key);
+    return override ? "value" in override && override.value === true : new RegExp(`name="${key}" boolean="true"`).test(build.xml);
+  });
+  if (charges.length) report.warnings.push(`DPS assumes ${charges.join("/")} charges are always up. Skills that consume charges can show several times their sustained DPS; rerun with a config change use${charges[0]}Charges=false to see the floor.`);
   if (build.generated) {
     report.warnings.push("Built from poe.ninja character JSON (synthesized PoB XML without PoB config or gem variant IDs); treat absolute numbers as approximate.");
   }
