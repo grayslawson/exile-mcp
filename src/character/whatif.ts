@@ -1,20 +1,20 @@
 /** "What if" on a character: apply changes in Path of Building's own calculator and report before/after/delta. */
 import { runOp, engineStatus, NoEngineError } from "../pob/engine.js";
-import { tradeItemText, type TradeItem } from "../pob/tradeItem.js";
+import { tradeItemText, type SearchListingItem, type TradeItem } from "../pob/tradeItem.js";
 import type { Character, CharacterStats, SkillDps } from "./model.js";
 import { characterFromXml } from "./model.js";
 import { importBuild, type ImportOptions } from "./import.js";
 
 export type WhatIfChange =
-  | { type: "equip_item"; slot: string; item_text?: string; trade_item?: TradeItem }
+  | { type: "equip_item"; slot: string; item_text?: string; trade_item?: TradeItem | SearchListingItem }
   | { type: "allocate" | "unallocate"; nodes: Array<string | number> }
   | { type: "gem"; action: "add" | "remove" | "swap" | "set"; group?: string | number; gem?: string; with?: string; level?: number; quality?: number; enabled?: boolean }
-  | { type: "socket_jewel"; node_id: number; item_text?: string; trade_item?: TradeItem }
+  | { type: "socket_jewel"; node_id: number; item_text?: string; trade_item?: TradeItem | SearchListingItem }
   | { type: "config"; key: string; value: string | number | boolean };
 
 type EngineChange = Record<string, unknown>;
 
-function itemText(c: { item_text?: string; trade_item?: TradeItem }, what: string): string {
+function itemText(c: { item_text?: string; trade_item?: TradeItem | SearchListingItem }, what: string): string {
   const t = c.item_text?.trim() || (c.trade_item ? tradeItemText(c.trade_item) : "");
   if (!t) throw new Error(`${what}: give item_text (pasted Ctrl+C / PoB item text) or trade_item (a Trade2 item object)`);
   return t;
