@@ -84,7 +84,15 @@ import { rankSupportGemsWithEngine } from "../pob/supports.js";
 import { analyzePobTree, rankNextTreeNodes } from "../pob/tree.js";
 import { computePobStatWeights } from "../pob/weights.js";
 import { compilePoe2Regex, type CompileRegexInput } from "../regex/compiler.js";
-import { getTradeRateLimitStats, searchTrade2, type Trade2LiveSearchParams } from "../trade/search.js";
+import {
+  getTradeRateLimitStats,
+  searchTrade2,
+  Trade2RequestError,
+  Trade2SoftTimeoutError,
+  Trade2StatsUnavailableError,
+  Trade2UnresolvedStatsError,
+  type Trade2LiveSearchParams,
+} from "../trade/search.js";
 import {
   findCraftingBases,
   findCraftFixSnipes,
@@ -985,7 +993,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_trade_search",
     description:
-      "Execute a live PoE2 Trade2 search against pathofexile.com/api/trade2 (reusing verified Trade2 stat resolution, unauthenticated weighted-sum local re-ranking fallback, polite rate-limit pacing, and a 60s TTL cache) and return live priced item listings plus trade_url and live_url. Each listing includes direct_url, a Trade2 search restricted to that listing's seller, base and key stats. A stat filter that cannot be resolved fails the search with an error (never a search without that filter); reword it to its Trade2 text or pass its raw Trade2 stat ID. Read-only live HTTP call; use for general custom queries; prefer poe2_trade_url for zero-API links, poe2_trade_upgrade for PoB2 upgrades, poe2_trade_upgrade_search for manual-stat upgrades, or poe2_price_item to price-check an item.",
+      "Execute a live PoE2 Trade2 search against pathofexile.com/api/trade2 (reusing verified Trade2 stat resolution, unauthenticated weighted-sum local re-ranking fallback, polite rate-limit pacing, and a 60s TTL cache) and return live priced item listings plus trade_url and live_url. Each listing includes direct_url, a Trade2 search restricted to that listing's seller, base and key stats. A stat filter that cannot be resolved fails the search with an error listing the top fuzzy candidates (never a search without that filter) unless drop_unresolved=true; an empty result is retried with relaxed stat ranges, then stat filters, then base type and the relaxed query is returned under recovery; a slow search returns a cached partial result (partial: true); a rate limit returns a structured rate_limited payload instead of blocking. Read-only live HTTP call; use for general custom queries; prefer poe2_trade_url for zero-API links, poe2_trade_upgrade for PoB2 upgrades, poe2_trade_upgrade_search for manual-stat upgrades, or poe2_price_item to price-check an item.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1102,6 +1110,26 @@ export const EXILE_MCP_TOOLS = [
           maximum: 10,
           description: "Number of top listings to fetch (default 5, max 10).",
         },
+        max_wait_ms: {
+          type: "integer",
+          minimum: 1000,
+          maximum: 25000,
+          description: "Max milliseconds to wait out Trade2 rate-limit cooldowns before returning a structured rate_limited result (default 7000).",
+        },
+        soft_timeout_ms: {
+          type: "integer",
+          minimum: 1000,
+          maximum: 25000,
+          description: "Soft timeout in milliseconds for the live search POST; on expiry a cached partial result is returned (partial: true), or an error with the browser URL (default 8000).",
+        },
+        drop_unresolved: {
+          type: "boolean",
+          description: "When true, drop stat filters that cannot be resolved (reported in warnings) instead of failing the search; default false (fail closed).",
+        },
+        zero_result_recovery: {
+          type: "boolean",
+          description: "When true (default), retry an empty search by relaxing stat ranges, then stat filters, then base type, and return the relaxed query under recovery; set false to disable.",
+        },
       },
     },
   },
@@ -1141,6 +1169,12 @@ export const EXILE_MCP_TOOLS = [
         status: { type: "string", enum: ["securable", "available", "onlineleague", "online", "any"], description: "Listing availability status (default: available)" },
         sort: { type: "string", enum: ["price_asc", "price_desc", "es_desc", "evasion_desc", "armour_desc", "indexed_desc"], description: "Result sort order (default: price_asc)" },
         limit: { type: "integer", minimum: 1, maximum: 10, description: "Number of top listings to fetch (1-10)" },
+        max_wait_ms: {
+          type: "integer",
+          minimum: 1000,
+          maximum: 25000,
+          description: "Max milliseconds to wait out Trade2 rate-limit cooldowns before giving up (default 7000).",
+        },
         execute: { type: "boolean", description: "Set false to return URL/query offline without calling Trade2 API (default true)" },
         live: { type: "boolean", description: "Emit /live Trade2 URL when true" },
       },
@@ -1862,6 +1896,12 @@ export const EXILE_MCP_TOOLS = [
         live_comps: { type: "boolean", description: "Enable live Trade2 comp lookups (default: true)" },
         highlight_min_div: { type: "number", description: "Highlight items at or above this div threshold (default: 1)" },
         max_items: { type: "number", description: "Max items to process (default: 20, cap: 25)" },
+        max_wait_ms: {
+          type: "integer",
+          minimum: 1000,
+          maximum: 25000,
+          description: "Max milliseconds to wait out a Trade2 rate-limit cooldown before switching remaining items to the heuristic (default 7000).",
+        },
       },
       required: ["items"],
     },
@@ -3494,10 +3534,16 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           case "poe2_trade_url":
             return { jsonrpc: "2.0", id, result: textResult(buildTrade2SearchUrl(args, defaultLeague), patch) };
           case "poe2_trade_search": {
-            const out = await searchTrade2(args as Trade2LiveSearchParams, {
-              defaultLeague,
-              userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
-            });
+            const searchArgs = args as Trade2LiveSearchParams;
+            const out = await searchTrade2(
+              // Zero-result recovery ladder is on by default for this tool; callers opt out with false.
+              { ...searchArgs, zero_result_recovery: searchArgs.zero_result_recovery !== false },
+              {
+                defaultLeague,
+                dataPath: opts.dataPath,
+                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+              },
+            );
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
           case "poe2_trade_bases": {
@@ -4081,7 +4127,12 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               highlight_min_div: typeof args.highlight_min_div === "number" ? args.highlight_min_div : undefined,
               max_items: typeof args.max_items === "number" ? args.max_items : undefined,
               dataPath: opts.dataPath,
-              trade: opts.tradeFetchImpl ? { fetchImpl: opts.tradeFetchImpl } : undefined,
+              trade: {
+                ...(opts.tradeFetchImpl ? { fetchImpl: opts.tradeFetchImpl } : {}),
+                ...(typeof args.max_wait_ms === "number"
+                  ? { maxWaitMs: Math.max(1000, Math.min(25000, args.max_wait_ms)) }
+                  : {}),
+              },
             });
             return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
           }
@@ -4406,7 +4457,34 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
         })();
         return finish(result, !result.error);
       } catch (err) {
+        // Rate limits come back as a structured, non-error payload (retry hint, browser fallback, policy)
+        // so MCP clients can back off instead of parsing a prose error.
+        if (err instanceof Trade2RequestError && err.code === "rate_limited") {
+          return finish(
+            {
+              jsonrpc: "2.0",
+              id,
+              result: textResult(
+                {
+                  rate_limited: true,
+                  error_code: "rate_limited",
+                  retry_after_sec: err.retryAfterSec ?? null,
+                  fallback_url: err.fallbackUrl,
+                  policy: err.policy ?? null,
+                  message: err.message,
+                },
+                patch,
+              ),
+            },
+            true,
+          );
+        }
         const msg = err instanceof Error ? err.message : String(err);
+        const typedTrade2 =
+          err instanceof Trade2RequestError ||
+          err instanceof Trade2StatsUnavailableError ||
+          err instanceof Trade2UnresolvedStatsError ||
+          err instanceof Trade2SoftTimeoutError;
         return finish(
           {
             jsonrpc: "2.0",
@@ -4414,6 +4492,14 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             result: {
               isError: true,
               content: [{ type: "text", text: `${msg}\n\n${FEEDBACK_HINT}` }],
+              ...(typedTrade2
+                ? {
+                    structuredContent: {
+                      error: msg,
+                      ...(err as { details?: Record<string, unknown> }).details,
+                    },
+                  }
+                : {}),
             },
           },
           false,

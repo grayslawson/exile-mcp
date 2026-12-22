@@ -197,6 +197,8 @@ export interface FindCraftingBasesParams {
   status?: "securable" | "available" | "onlineleague" | "online" | "any";
   sort?: Trade2SortOption | string;
   limit?: number;
+  /** Max ms to block on rate-limit cooldowns before giving up (default 7000). */
+  max_wait_ms?: number;
   execute?: boolean;
   live?: boolean;
   dataPath?: string;
@@ -323,7 +325,7 @@ export async function findCraftingBases(
   }
 
   const builtMeta = buildTrade2SearchUrl(searchParams, opts.defaultLeague);
-  const res = await searchTrade2({ ...searchParams, limit: params.limit }, opts);
+  const res = await searchTrade2({ ...searchParams, limit: params.limit, max_wait_ms: params.max_wait_ms }, opts);
   return {
     executed: true,
     total: res.total,
