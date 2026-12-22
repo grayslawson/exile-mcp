@@ -225,7 +225,9 @@ export async function priceItemBatch(input: BatchPriceInput): Promise<BatchPrice
   }
 
   const nowImpl = input.trade?.nowImpl ?? Date.now;
-  const maxWaitMs = input.trade?.maxWaitMs ?? 10_000;
+  // Cap blocking on rate-limit cooldowns at 7 s (same as headless tools): past that, fall back to heuristic
+  // immediately instead of stalling the batch.
+  const maxWaitMs = input.trade?.maxWaitMs ?? 7_000;
   let rateLimitTriggered = false;
   const pricedItems: BatchPricedItem[] = [];
 

@@ -1330,9 +1330,35 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
     aliases: ["chaos resistance", "chaos res"],
   },
   {
+    id: "explicit.stat_1471804875",
+    text: "#% more Spell Damage while wielding a Melee Weapon",
+    aliases: ["more spell damage while wielding a melee weapon", "spell damage while wielding a melee weapon (more)"],
+  },
+  {
+    id: "explicit.stat_3191479793",
+    text: "Offering Skills have #% increased Buff effect",
+    aliases: [
+      "Offering Skills have #% increased Buff Effect",
+      "offering skills have increased buff effect",
+      "offering buff effect",
+    ],
+  },
+  {
+    id: "explicit.stat_4097212302",
+    text: "# to maximum number of Elemental Infusions",
+    aliases: ["+# to maximum number of Elemental Infusions", "maximum number of elemental infusions"],
+  },
+  {
     id: "explicit.stat_2901986750",
     text: "#% to all Elemental Resistances",
-    aliases: ["all elemental resistances", "all elemental resistance", "all res", "all ele res"],
+    aliases: [
+      "+#% to all Elemental Resistances",
+      "+# to all Elemental Resistances",
+      "all elemental resistances",
+      "all elemental resistance",
+      "all res",
+      "all ele res",
+    ],
   },
   {
     id: "explicit.stat_4095671657",
@@ -1992,6 +2018,17 @@ for (const [id, text] of POE2_TRADE2_OPTION_STATS) {
   const folded = foldStatText(text);
   if (!EXACT_STAT_MAP.has(folded)) EXACT_STAT_MAP.set(folded, { id, text });
 }
+// Verified option-style ids (`explicit.stat_448592698|61`) come straight from Trade2's own stats dump;
+// remember the exact pairs (and their base ids) so raw option IDs resolve without a live stats fetch.
+const OPTION_STAT_TEXT_BY_ID = new Map<string, string>();
+const OPTION_STAT_TEXT_BY_BASE = new Map<string, string>();
+const OPTION_STAT_BASE_IDS = new Set<string>();
+for (const [id, text] of POE2_TRADE2_OPTION_STATS) {
+  if (!OPTION_STAT_TEXT_BY_ID.has(id)) OPTION_STAT_TEXT_BY_ID.set(id, text);
+  const base = id.split("|")[0]!;
+  OPTION_STAT_BASE_IDS.add(base);
+  if (!OPTION_STAT_TEXT_BY_BASE.has(base)) OPTION_STAT_TEXT_BY_BASE.set(base, text);
+}
 
 export type Trade2StatDomainOverride = "fractured" | "desecrated" | "implicit" | "enchant";
 
@@ -2296,17 +2333,43 @@ export function resolveTrade2StatId(raw: string, ctx?: StatResolveContext): Stat
 
   if (TRADE2_STAT_ID_RE.test(trimmed)) {
     const rewrittenId = applyStatDomainOverride(trimmed, domain);
-    const known = POE2_TRADE2_STAT_ENTRIES.find((e) => e.id === rewrittenId || e.localId === rewrittenId || e.id === trimmed || e.localId === trimmed);
+    // A domain override (`fractured.`, `desecrated.`, ...) rewrites the prefix of a known explicit stat;
+    // look that canonical explicit form up too so known stats keep working under any domain tag.
+    const domainCanonical = (id: string) =>
+      id.replace(/^(?:implicit|fractured|desecrated|crafted|rune|enchant)\./i, "explicit.");
+    const known = POE2_TRADE2_STAT_ENTRIES.find(
+      (e) =>
+        e.id === rewrittenId ||
+        e.localId === rewrittenId ||
+        e.id === trimmed ||
+        e.localId === trimmed ||
+        e.id === domainCanonical(rewrittenId) ||
+        e.localId === domainCanonical(rewrittenId) ||
+        e.id === domainCanonical(trimmed) ||
+        e.localId === domainCanonical(trimmed),
+    );
     const baseOf = (id: string) => id.split("|")[0]!;
-    const dynKnown = known
+    // Generated option-style stats (`<domain>.stat_<base>|<option>`) from Trade2's own stats dump count
+    // as verified: exact option pairs and their base ids.
+    const optionText =
+      OPTION_STAT_TEXT_BY_ID.get(trimmed) ??
+      OPTION_STAT_TEXT_BY_ID.get(rewrittenId) ??
+      (OPTION_STAT_BASE_IDS.has(baseOf(trimmed)) ? OPTION_STAT_TEXT_BY_BASE.get(baseOf(trimmed)) : undefined) ??
+      (OPTION_STAT_BASE_IDS.has(baseOf(rewrittenId)) ? OPTION_STAT_TEXT_BY_BASE.get(baseOf(rewrittenId)) : undefined);
+    const dynKnown = known || optionText !== undefined
       ? undefined
       : (DYNAMIC_STATS_BY_ID.get(rewrittenId) ??
         DYNAMIC_STATS_BY_ID.get(trimmed) ??
         DYNAMIC_STATS_BY_ID.get(baseOf(rewrittenId)) ??
-        DYNAMIC_STATS_BY_ID.get(baseOf(trimmed)));
-    // Once the live stats list is loaded, an ID absent from it would silently drop out of GGG's query and loosen the search.
-    if (!known && !dynKnown && hasTrade2DynamicStats() && !/\.stat_2954116742(?:\||$)/i.test(trimmed)) return null;
-    return { id: rewrittenId, text: known?.text ?? dynKnown?.text ?? trimmed, matchType: "id" };
+        DYNAMIC_STATS_BY_ID.get(baseOf(trimmed)) ??
+        DYNAMIC_STATS_BY_ID.get(domainCanonical(rewrittenId)) ??
+        DYNAMIC_STATS_BY_ID.get(domainCanonical(trimmed)));
+    // Fail closed: an unknown raw ID must be present in the live `/data/stats` registry (or the static
+    // verified dictionary above) before it is used in a query. Otherwise GGG silently ignores the
+    // unknown ID and the search is loosened. The one documented exception is the Allocates notable
+    // stat hash (`stat_2954116742`), which carries an option hash instead of appearing as a plain stat.
+    if (!known && !dynKnown && optionText === undefined && !/\.stat_2954116742(?:\||$)/i.test(trimmed)) return null;
+    return { id: rewrittenId, text: known?.text ?? dynKnown?.text ?? optionText ?? trimmed, matchType: "id" };
   }
 
   const allocatesMatch = trimmed.match(/^allocates\s+(.+)$/i);
@@ -2393,6 +2456,58 @@ export function resolveTrade2StatId(raw: string, ctx?: StatResolveContext): Stat
   }
 
   return null;
+}
+
+export interface Trade2StatCandidate {
+  text: string;
+  id: string;
+  score: number;
+}
+
+/**
+ * Top fuzzy candidates for an unresolved stat filter query: text, Trade2 stat ID and a similarity
+ * score (0-1). Used in unresolved-filter errors so callers can see the closest verified wordings.
+ * Raw stat IDs never produce candidates (they are matched by ID, not wording).
+ */
+export function getTrade2StatCandidates(raw: string, limit = 3): Trade2StatCandidate[] {
+  const trimmed = raw.trim();
+  const { cleaned } = stripStatDomainTag(trimmed);
+  if (!cleaned || TRADE2_STAT_ID_RE.test(cleaned)) return [];
+  const folded = foldStatText(cleaned);
+  const qTokens = tokenizeStat(folded);
+  if (qTokens.length === 0) return [];
+  const qSet = new Set(qTokens);
+  const seen = new Set<string>();
+  const scored: Trade2StatCandidate[] = [];
+
+  const consider = (id: string, text: string, tokens: Set<string>) => {
+    if (!id || !text || tokens.size === 0 || seen.has(id)) return;
+    let inter = 0;
+    for (const t of qSet) {
+      if (tokens.has(t)) inter++;
+    }
+    if (inter === 0) return;
+    let penalty = 0;
+    if (tokens.has("spell") !== qSet.has("spell")) penalty += 0.12;
+    if (tokens.has("more") !== qSet.has("more")) penalty += 0.12;
+    const recall = inter / qSet.size;
+    const precision = inter / tokens.size;
+    const jaccard = inter / (qSet.size + tokens.size - inter);
+    const score = Math.max(0, 0.55 * jaccard + 0.3 * recall + 0.15 * precision - penalty);
+    if (score <= 0) return;
+    seen.add(id);
+    scored.push({ text, id, score: Math.round(score * 100) / 100 });
+  };
+
+  for (const cand of STAT_TOKENS) {
+    consider(cand.entry.id, cand.entry.text, cand.tokens);
+  }
+  for (const [id, entry] of DYNAMIC_STATS_BY_ID) {
+    consider(id, entry.text, new Set(tokenizeStat(foldStatText(entry.text))));
+  }
+
+  scored.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+  return scored.slice(0, Math.max(0, limit));
 }
 
 /** A number typed into an option stat's `#` slot ("+2 to Level of all Ice Shot Skills") is its min roll. Raw IDs never carry one. */
@@ -2738,7 +2853,7 @@ function getCanonicalBaseLowerMap(): Map<string, string> {
   return map;
 }
 
-function canonicalizeTrade2BaseType(raw?: string): { baseType?: string; warning?: string } {
+export function canonicalizeTrade2BaseType(raw?: string): { baseType?: string; warning?: string } {
   const trimmed = raw?.trim();
   if (!trimmed) return {};
   const { bases } = loadBasesPack10();

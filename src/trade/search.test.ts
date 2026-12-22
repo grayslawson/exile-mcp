@@ -7,9 +7,11 @@ import { checkPoe2Copy } from "../knowledge/glossary.js";
 import {
   clearTrade2SearchCache,
   clearTrade2StatsCache,
+  DEFAULT_TOOL_MAX_WAIT_MS,
   ensureTrade2StatsLoaded,
   fetchTrade2Items,
   fetchTrade2WithRateLimit,
+  getTrade2GatewayCircuitUntilMs,
   getTradeRateLimitStats,
   isTrade2ComplexityError,
   normalizeTrade2Item,
@@ -17,9 +19,14 @@ import {
   resetTrade2RateLimitState,
   resetTradeRateLimitState,
   searchTrade2,
+  TRADE2_STATS_NEGATIVE_TTL_MS,
   TRADE2_STATS_TTL_MS,
+  Trade2RequestError,
+  Trade2StatsUnavailableError,
+  Trade2UnresolvedStatsError,
+  clampTrade2MaxWaitMs,
 } from "./search.js";
-import { buildTrade2SearchUrl, clearTrade2AllocateStatsRegistry, resolveTrade2Sort } from "./url.js";
+import { buildTrade2SearchUrl, clearTrade2AllocateStatsRegistry, resolveTrade2Sort, resolveTrade2StatId } from "./url.js";
 
 afterEach(() => {
   clearTrade2SearchCache();
@@ -283,7 +290,7 @@ describe("trade/search live Trade2 search execution", () => {
       return new Response(JSON.stringify({ id: "EMPTY99", total: 0, result: [] }), { status: 200 });
     };
 
-    const res = await searchTrade2({ base_type: "Mirror Ring" }, { fetchImpl: mockFetch });
+    const res = await searchTrade2({ base_type: "Gold Ring" }, { fetchImpl: mockFetch });
     expect(urls).toHaveLength(1);
     expect(res.total).toBe(0);
     expect(res.items).toEqual([]);
@@ -393,7 +400,9 @@ describe("trade/search live Trade2 search execution", () => {
       },
     );
     expect(attempts).toBe(3); // 502 + search + fetch
-    expect(slept).toEqual([2000]);
+    expect(slept).toHaveLength(1);
+    expect(slept[0]!).toBeGreaterThanOrEqual(1000);
+    expect(slept[0]!).toBeLessThanOrEqual(2000);
     expect(res.items).toHaveLength(1);
 
     clearTrade2SearchCache();
@@ -411,8 +420,10 @@ describe("trade/search live Trade2 search execution", () => {
           },
         },
       ),
-    ).rejects.toThrow(/PoE2 Trade2 search failed \(HTTP 502\)/);
-    expect(persistentSlept).toEqual([2000]);
+    ).rejects.toThrow(/upstream gateway error \(HTTP 502 after 2 attempts/);
+    expect(persistentSlept).toHaveLength(1);
+    expect(persistentSlept[0]!).toBeGreaterThanOrEqual(1000);
+    expect(persistentSlept[0]!).toBeLessThanOrEqual(2000);
   });
 
   it("paces politely when X-Rate-Limit-Ip-State reaches bucket ceiling and uses 60s TTL cache", async () => {
@@ -906,7 +917,7 @@ describe("trade/search live Trade2 search execution", () => {
           { text: "Gain # Rage when Hit by an Enemy", min: 2, desecrated: true },
         ],
       },
-      { fetchImpl: mockFetch, bypassCache: true },
+      { fetchImpl: mockFetch, bypassCache: true, zeroResultRecovery: false },
     );
 
     expect(statsFetches).toBe(1);
@@ -926,7 +937,7 @@ describe("trade/search live Trade2 search execution", () => {
         unique_name: "Heart of the Well",
         stats: [{ text: "Gain # Rage when Hit by an Enemy", min: 1 }],
       },
-      { fetchImpl: mockFetch, bypassCache: true },
+      { fetchImpl: mockFetch, bypassCache: true, zeroResultRecovery: false },
     );
     expect(statsFetches).toBe(1);
     expect(res2.resolved_stats[0]?.id).toBe("explicit.stat_999000222");
@@ -1807,5 +1818,421 @@ describe("normalizeTrade2Item duplicate mod lines", () => {
     })!;
     expect(item.explicitMods.filter((m) => m === "Legacy of Silver")).toHaveLength(2);
     expect(item.fracturedMods).toEqual(["+5 to Strength"]);
+  });
+});
+
+describe("trade2 search resilience: stats failure, raw IDs, candidates, wait cap, zero-result ladder", () => {
+  const urlOf = (input: RequestInfo | URL): string =>
+    typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+
+  const statsResponse = (entries: Array<{ id: string; text: string }>): Response =>
+    new Response(JSON.stringify({ result: [{ id: "explicit", entries }] }), { status: 200 });
+
+  it("fails closed with a typed stats_unavailable error and a ~60s negative cache when /data/stats fails", async () => {
+    clearTrade2StatsCache();
+    let statsFetches = 0;
+    let searchPosts = 0;
+    let now = 1_800_000_000_000;
+    const mockFetch: typeof fetch = async (input) => {
+      const url = urlOf(input);
+      if (url.includes("/api/trade2/data/stats")) {
+        statsFetches++;
+        return new Response(JSON.stringify({ error: { message: "upstream down" } }), { status: 500 });
+      }
+      searchPosts++;
+      return new Response(JSON.stringify({ id: "NEVER", total: 0, result: [] }), { status: 200 });
+    };
+    const params = { base_type: "Gold Ring", stats: [{ text: "Grants the completely novel modifier #%" }] };
+
+    const first = await searchTrade2(params, {
+      fetchImpl: mockFetch,
+      bypassCache: true,
+      nowImpl: () => now,
+      sleepImpl: async () => {},
+    }).catch((e: unknown) => e);
+    expect(first).toBeInstanceOf(Trade2StatsUnavailableError);
+    const err = first as Trade2StatsUnavailableError;
+    expect(err.code).toBe("stats_unavailable");
+    expect(err.statsFailure).toMatch(/upstream failed \(HTTP 500: upstream down\)/);
+    expect(err.message).toContain("Grants the completely novel modifier #%");
+    expect(err.message).toMatch(/\/api\/trade2\/data\/stats could not be loaded/);
+    expect(err.details).toMatchObject({
+      error_code: "stats_unavailable",
+      unresolved_stats: ["Grants the completely novel modifier #%"],
+    });
+    expect(err.fallbackUrl).toContain("pathofexile.com/trade2/search");
+    expect(searchPosts).toBe(0);
+    expect(statsFetches).toBe(1);
+
+    // Within the negative-cache window the failed stats fetch is not retried.
+    now += 30_000;
+    const second = await searchTrade2(params, {
+      fetchImpl: mockFetch,
+      bypassCache: true,
+      nowImpl: () => now,
+      sleepImpl: async () => {},
+    }).catch((e: unknown) => e);
+    expect(second).toBeInstanceOf(Trade2StatsUnavailableError);
+    expect((second as Trade2StatsUnavailableError).statsFailure).toMatch(/negative-cached/);
+    expect(statsFetches).toBe(1);
+    expect(searchPosts).toBe(0);
+
+    // After the negative TTL expires the loader tries again.
+    clearTrade2SearchCache();
+    now += TRADE2_STATS_NEGATIVE_TTL_MS + 1;
+    await searchTrade2(params, {
+      fetchImpl: mockFetch,
+      bypassCache: true,
+      nowImpl: () => now,
+      sleepImpl: async () => {},
+    }).catch(() => {});
+    expect(statsFetches).toBe(2);
+  });
+
+  it("reports top-3 fuzzy candidates on unresolved stat text and never POSTs the loosened query", async () => {
+    clearTrade2StatsCache();
+    let statsFetches = 0;
+    let searchPosts = 0;
+    const mockFetch: typeof fetch = async (input) => {
+      const url = urlOf(input);
+      if (url.includes("/api/trade2/data/stats")) {
+        statsFetches++;
+        return statsResponse([{ id: "explicit.stat_681332047", text: "#% increased Attack Speed" }]);
+      }
+      searchPosts++;
+      return new Response(JSON.stringify({ id: "X", total: 0, result: [] }), { status: 200 });
+    };
+    const raw = "increased attack spee d while waffling on tuesdays";
+    const err = (await searchTrade2(
+      { base_type: "Ruby", stats: [{ text: raw, min: 10 }] },
+      { fetchImpl: mockFetch, bypassCache: true, noCache: true, sleepImpl: async () => {} },
+    ).catch((e: unknown) => e)) as Trade2UnresolvedStatsError;
+
+    expect(err).toBeInstanceOf(Trade2UnresolvedStatsError);
+    expect(err.code).toBe("unresolved_stats");
+    expect(statsFetches).toBe(1);
+    expect(searchPosts).toBe(0);
+    expect(err.unresolvedStats).toEqual([raw]);
+    const candidates = err.candidates[raw] ?? [];
+    expect(candidates.length).toBeGreaterThan(0);
+    expect(candidates.length).toBeLessThanOrEqual(3);
+    for (const c of candidates) {
+      expect(typeof c.text).toBe("string");
+      expect(c.id).toMatch(/^[a-z]+\.stat_\d+/);
+      expect(c.score).toBeGreaterThan(0);
+      expect(c.score).toBeLessThanOrEqual(1);
+    }
+    expect(err.message).toContain("Closest Trade2 stats:");
+    expect(err.details.candidates).toEqual(err.candidates);
+    expect(err.details.error_code).toBe("unresolved_stats");
+  });
+
+  it("notes that raw stat IDs are missing from the live list, and drops them only with drop_unresolved=true", async () => {
+    clearTrade2StatsCache();
+    const sentQueries: Array<{ query: { stats: Array<{ filters: Array<{ id: string }> }> } }> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = urlOf(input);
+      if (url.includes("/api/trade2/data/stats")) {
+        return statsResponse([{ id: "explicit.stat_681332047", text: "#% increased Attack Speed" }]);
+      }
+      if (url.includes("/api/trade2/search/")) {
+        sentQueries.push(JSON.parse(String(init?.body)));
+        return new Response(JSON.stringify({ id: "D1", total: 0, result: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ result: [] }), { status: 200 });
+    };
+
+    // Default is fail-closed.
+    const fail = await searchTrade2(
+      { base_type: "Ruby", stats: ["explicit.stat_1111111111", { text: "#% increased Attack Speed", min: 5 }] },
+      { fetchImpl: mockFetch, bypassCache: true, noCache: true, sleepImpl: async () => {} },
+    ).catch((e: unknown) => e);
+    expect(fail).toBeInstanceOf(Trade2UnresolvedStatsError);
+    expect((fail as Trade2UnresolvedStatsError).message).toContain("not in the live Trade2 stats list");
+    expect((fail as Trade2UnresolvedStatsError).candidates).toEqual({});
+    expect(sentQueries).toHaveLength(0);
+
+    // Explicit opt-in drops the unresolved id and reports it in warnings.
+    const ok = await searchTrade2(
+      {
+        base_type: "Ruby",
+        drop_unresolved: true,
+        stats: ["explicit.stat_1111111111", { text: "#% increased Attack Speed", min: 5 }],
+      },
+      { fetchImpl: mockFetch, bypassCache: true, noCache: true, sleepImpl: async () => {} },
+    );
+    expect(ok.unresolved_stats).toEqual([]);
+    expect(ok.resolved_stats.map((s) => s.id)).toEqual(["explicit.stat_681332047"]);
+    expect(ok.warnings.some((w) => /Dropped unresolved stat filter\(s\) because drop_unresolved=true.*explicit\.stat_1111111111/.test(w))).toBe(true);
+    expect(sentQueries).toHaveLength(1);
+    expect(sentQueries[0]!.query.stats.flatMap((g) => g.filters.map((f) => f.id))).toEqual(["explicit.stat_681332047"]);
+  });
+
+  it("resolves the telemetry-failing 1.0 stat wordings (regression fixtures)", () => {
+    const cases: Array<[string, string]> = [
+      ["+# to Stun Threshold", "explicit.stat_915769802"],
+      ["+#% of Armour also applies to Elemental Damage", "explicit.stat_3362812763"],
+      ["#% more Spell Damage while wielding a Melee Weapon", "explicit.stat_1471804875"],
+      ["Offering Skills have #% increased Buff Effect", "explicit.stat_3191479793"],
+      ["+# to maximum number of Elemental Infusions", "explicit.stat_4097212302"],
+      ["Triggered Spells deal #% increased Spell Damage", "explicit.stat_3067892458"],
+      ["+# to all Elemental Resistances", "explicit.stat_2901986750"],
+    ];
+    for (const [wording, expectedId] of cases) {
+      const r = resolveTrade2StatId(wording);
+      expect(r, wording).not.toBeNull();
+      expect(r!.id, wording).toBe(expectedId);
+      expect(r!.matchType).not.toBe("id");
+      expect(resolveTrade2StatId(expectedId)?.id).toBe(expectedId);
+    }
+  });
+
+  it("caps blocking rate-limit waits at max_wait_ms (default 7000) and returns a structured rate_limited result", async () => {
+    expect(DEFAULT_TOOL_MAX_WAIT_MS).toBe(7_000);
+    expect(clampTrade2MaxWaitMs(undefined)).toBeUndefined();
+    expect(clampTrade2MaxWaitMs("bogus")).toBeUndefined();
+    expect(clampTrade2MaxWaitMs(1500)).toBe(1500);
+    expect(clampTrade2MaxWaitMs(99_999)).toBe(25_000);
+    expect(clampTrade2MaxWaitMs(-5)).toBe(0);
+
+    const slept: number[] = [];
+    const huge429Fetch: typeof fetch = async (input) => {
+      if (urlOf(input).includes("/api/trade2/data/stats")) return statsResponse([]);
+      return new Response(JSON.stringify({ error: { message: "Rate limit exceeded" } }), {
+        status: 429,
+        headers: { "retry-after": "30", "x-rate-limit-policy": "trade-search-request-limit" },
+      });
+    };
+    const err = (await searchTrade2(
+      { base_type: "Gold Ring", max_wait_ms: 5_000 },
+      { fetchImpl: huge429Fetch, sleepImpl: async (ms) => { slept.push(ms); }, bypassCache: true, noCache: true },
+    ).catch((e: unknown) => e)) as Trade2RequestError;
+    expect(err).toBeInstanceOf(Trade2RequestError);
+    expect(err.code).toBe("rate_limited");
+    expect(err.retryAfterSec).toBe(30);
+    expect(err.policy).toBe("trade-search-request-limit");
+    expect(err.details).toMatchObject({
+      error_code: "rate_limited",
+      status: 429,
+      retry_after_sec: 30,
+      policy: "trade-search-request-limit",
+    });
+    expect(err.details.fallback_url).toContain("pathofexile.com/trade2/search");
+    expect(slept).toEqual([]);
+
+    // Through the MCP handler it becomes a structured, non-error payload.
+    vi.stubGlobal("fetch", huge429Fetch as typeof fetch);
+    const handle = createExileMcpMcpHandler();
+    const res = await handle({
+      jsonrpc: "2.0",
+      id: 901,
+      method: "tools/call",
+      params: { name: "poe2_trade_search", arguments: { base_type: "Breach Ring", max_wait_ms: 5000 } },
+    });
+    expect(res?.error).toBeUndefined();
+    const payload = res!.result as { isError?: boolean; structuredContent: Record<string, unknown> };
+    expect(payload.isError).toBeUndefined();
+    expect(payload.structuredContent).toMatchObject({
+      rate_limited: true,
+      error_code: "rate_limited",
+      retry_after_sec: 30,
+      policy: "trade-search-request-limit",
+    });
+    expect(String(payload.structuredContent.fallback_url)).toContain("pathofexile.com/trade2/search");
+  });
+
+  it("breaks the gateway circuit per policy after two jittered 502 retries so later calls fail fast", async () => {
+    resetTrade2RateLimitState();
+    let attempts = 0;
+    const slept: number[] = [];
+    const now = 1_800_000_000_000;
+    const gatewayFetch: typeof fetch = async (input) => {
+      if (urlOf(input).includes("/api/trade2/data/stats")) return statsResponse([]);
+      attempts++;
+      return new Response("Bad Gateway", { status: 502 });
+    };
+    const first = (await searchTrade2(
+      { base_type: "Gold Ring" },
+      {
+        fetchImpl: gatewayFetch,
+        sleepImpl: async (ms) => { slept.push(ms); },
+        nowImpl: () => now,
+        bypassCache: true,
+        noCache: true,
+      },
+    ).catch((e: unknown) => e)) as Trade2RequestError;
+    expect(first).toBeInstanceOf(Trade2RequestError);
+    expect(first.status).toBe(502);
+    expect(first.retryAfterSec).toBe(60);
+    expect(attempts).toBe(3); // 1 try + 2 jittered retries
+    expect(slept).toHaveLength(2);
+    expect(slept[0]).toBeGreaterThanOrEqual(1000);
+    expect(slept[0]).toBeLessThanOrEqual(2000);
+    expect(slept[1]).toBeGreaterThanOrEqual(2000);
+    expect(slept[1]).toBeLessThanOrEqual(4000);
+    expect(getTrade2GatewayCircuitUntilMs("trade-search-request-limit", now)).toBe(now + 60_000);
+
+    // Second search within the cooldown fails fast without touching the network.
+    await expect(
+      searchTrade2(
+        { base_type: "Gold Ring", sort: "es_desc" },
+        { fetchImpl: gatewayFetch, sleepImpl: async () => {}, nowImpl: () => now, bypassCache: true, noCache: true },
+      ),
+    ).rejects.toThrow(/gateway circuit open/i);
+    expect(attempts).toBe(3);
+  });
+
+  it("retries an empty search through the relaxation ladder and returns the relaxed query", async () => {
+    clearTrade2StatsCache();
+    const sent: Array<{ query: { filters: { type_filters?: Record<string, unknown> }; stats?: Array<{ filters: Array<{ id: string; value?: { min?: number } }> }> } }> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = urlOf(input);
+      if (url.includes("/api/trade2/data/stats")) {
+        return statsResponse([{ id: "explicit.stat_681332047", text: "#% increased Attack Speed" }]);
+      }
+      if (url.includes("/api/trade2/search/")) {
+        const body = JSON.parse(String(init?.body));
+        sent.push(body);
+        const hasMin = JSON.stringify(body).includes("\"min\"");
+        if (sent.length === 1) {
+          return new Response(JSON.stringify({ id: "EMPTY1", total: 0, result: [] }), { status: 200 });
+        }
+        // Step 1 (stat_ranges) returns listings.
+        expect(hasMin).toBe(false);
+        return new Response(JSON.stringify({ id: "RLX1", total: 2, result: ["r1", "r2"] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          result: [
+            { id: "r1", listing: { price: { amount: 1, currency: "exalted" } }, item: { baseType: "Ruby", explicitMods: ["+5 to Strength"] } },
+            { id: "r2", listing: { price: { amount: 2, currency: "exalted" } }, item: { baseType: "Ruby", explicitMods: ["+6 to Strength"] } },
+          ],
+        }),
+        { status: 200 },
+      );
+    };
+
+    const res = await searchTrade2(
+      { base_type: "Ruby", stats: [{ text: "#% increased Attack Speed", min: 10 }] },
+      { fetchImpl: mockFetch, bypassCache: true, noCache: true, zeroResultRecovery: true, sleepImpl: async () => {} },
+    );
+    expect(sent).toHaveLength(2);
+    expect(res.total).toBe(2);
+    expect(res.items).toHaveLength(2);
+    expect(res.recovery?.applied).toBe("stat_ranges");
+    expect(res.recovery?.attempts).toEqual([{ step: "stat_ranges", total: 2 }]);
+    expect(res.recovery?.relaxed_total).toBe(2);
+    expect(res.recovery?.relaxed_query).toBeDefined();
+    expect(JSON.stringify(res.recovery?.relaxed_query)).not.toContain("\"min\"");
+    expect(res.recovery?.relaxed_trade_url).toContain("pathofexile.com/trade2/search/poe2/");
+    expect(res.relaxed_query).toEqual(res.recovery?.relaxed_query);
+    expect(res.relaxed_total).toBe(2);
+    expect(res.warnings.some((w) => /relaxed it at step "stat_ranges"/i.test(w))).toBe(true);
+
+    // zero_result_recovery: false skips the ladder entirely.
+    clearTrade2SearchCache();
+    sent.length = 0;
+    const offFetch: typeof fetch = async (input, init) => {
+      const url = urlOf(input);
+      if (url.includes("/api/trade2/data/stats")) {
+        return statsResponse([{ id: "explicit.stat_681332047", text: "#% increased Attack Speed" }]);
+      }
+      if (url.includes("/api/trade2/search/")) {
+        sent.push(JSON.parse(String(init?.body)));
+        return new Response(JSON.stringify({ id: "EMPTY2", total: 0, result: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ result: [] }), { status: 200 });
+    };
+    const off = await searchTrade2(
+      { base_type: "Ruby", stats: [{ text: "#% increased Attack Speed", min: 10 }] },
+      { fetchImpl: offFetch, bypassCache: true, noCache: true, sleepImpl: async () => {} },
+    );
+    expect(sent).toHaveLength(1);
+    expect(off.total).toBe(0);
+    expect(off.recovery).toBeUndefined();
+  });
+
+  it("returns closest base types and the browser URL when every relaxation step is empty", async () => {
+    clearTrade2StatsCache();
+    let posts = 0;
+    const mockFetch: typeof fetch = async (input) => {
+      const url = urlOf(input);
+      if (url.includes("/api/trade2/data/stats")) {
+        return statsResponse([{ id: "explicit.stat_681332047", text: "#% increased Attack Speed" }]);
+      }
+      if (url.includes("/api/trade2/search/")) {
+        posts++;
+        return new Response(JSON.stringify({ id: `E${posts}`, total: 0, result: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ result: [] }), { status: 200 });
+    };
+    const res = await searchTrade2(
+      { base_type: "Breach Ring", stats: [{ text: "#% increased Attack Speed", min: 10 }] },
+      { fetchImpl: mockFetch, bypassCache: true, noCache: true, zeroResultRecovery: true, sleepImpl: async () => {} },
+    );
+    expect(posts).toBe(4); // original + stat_ranges + stat_set + base_type
+    expect(res.total).toBe(0);
+    expect(res.recovery?.applied).toBeUndefined();
+    expect(res.recovery?.attempts.map((a) => a.step)).toEqual(["stat_ranges", "stat_set", "base_type"]);
+    expect(res.recovery?.attempts.every((a) => a.total === 0)).toBe(true);
+    expect(res.recovery?.closest_base_types?.length).toBeGreaterThan(0);
+    expect(res.recovery?.closest_base_types).not.toContain("Breach Ring");
+    expect(res.recovery?.browser_url).toContain("pathofexile.com/trade2/search/poe2/");
+    expect(res.recovery?.note).toMatch(/No listings after every relaxation step/);
+    expect(res.warnings.some((w) => /closest_base_types/.test(w))).toBe(true);
+  });
+
+  it("returns a cached partial result when the live search exceeds soft_timeout_ms", async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "exile-mcp-soft-timeout-"));
+    try {
+      clearTrade2StatsCache();
+      let now = 1_800_000_000_000;
+      const okFetch: typeof fetch = async (input) => {
+        const url = urlOf(input);
+        if (url.includes("/api/trade2/data/stats")) return statsResponse([]);
+        if (url.includes("/api/trade2/search/")) {
+          return new Response(JSON.stringify({ id: "ST1", total: 1, result: ["s1"] }), { status: 200 });
+        }
+        return new Response(
+          JSON.stringify({
+            result: [{ id: "s1", listing: { price: { amount: 3, currency: "exalted" } }, item: { baseType: "Gold Ring" } }],
+          }),
+          { status: 200 },
+        );
+      };
+      const first = await searchTrade2(
+        { base_type: "Gold Ring" },
+        { fetchImpl: okFetch, cacheDir: tempDir, nowImpl: () => now, sleepImpl: async () => {} },
+      );
+      expect(first.partial).toBeUndefined();
+      expect(first.items).toHaveLength(1);
+
+      // Past the 60s search-cache TTL but inside the 30min stale disk TTL, a hanging live POST yields partial data.
+      now += 5 * 60_000;
+      const hangFetch: typeof fetch = () => new Promise<Response>(() => {});
+      const partial = await searchTrade2(
+        { base_type: "Gold Ring" },
+        { fetchImpl: hangFetch, cacheDir: tempDir, nowImpl: () => now, softTimeoutMs: 40, sleepImpl: async () => {} },
+      );
+      expect(partial.partial).toBe(true);
+      expect(partial.provenance.cached).toBe(true);
+      expect(partial.items).toHaveLength(1);
+      expect(partial.items[0]?.id).toBe("s1");
+      expect(partial.warnings.some((w) => /timed out after 40ms; returned cached results \(partial/.test(w))).toBe(true);
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects an unknown base_type with did-you-mean suggestions before any POST", async () => {
+    let fetches = 0;
+    const mockFetch: typeof fetch = async () => {
+      fetches++;
+      return new Response(JSON.stringify({ result: [] }), { status: 200 });
+    };
+    await expect(
+      searchTrade2({ base_type: "Breach Rng" }, { fetchImpl: mockFetch, bypassCache: true, noCache: true }),
+    ).rejects.toThrow(/Unknown PoE2 item base type "Breach Rng".*Did you mean .*"Breach Ring"/);
+    expect(fetches).toBe(0);
   });
 });
