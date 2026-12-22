@@ -11,10 +11,19 @@ import type { AscendancyRow } from "./analytics.js";
 import {
   createNinjaClient,
   defaultNinjaClient,
+  parseRetryAfterMs,
   type BuildIndexStateLeague,
   type NinjaClient,
+  type NinjaResponseMeta,
 } from "./ninjaClient.js";
 import { queryCachedPeers, topBuildToPeer, upsertCachedPeers } from "./peerCache.js";
+import {
+  formatDataAge,
+  LastGoodStore,
+  makeSourceStamp,
+  parseFetchedAtMs,
+  type SourceStamp,
+} from "./sourcing.js";
 import {
   DEFAULT_MAX_JSON_RESPONSE_BYTES,
   DEFAULT_MAX_TEXT_RESPONSE_BYTES,
@@ -42,7 +51,13 @@ export interface MetaTopBuildEntry {
   pobUrl?: string;
 }
 
-export interface PoeNinjaMetaResult {
+export type PoeNinjaBuildsSource =
+  | "poe.ninja"
+  | "poe.ninja_last_good_cache"
+  | "cached_peers_fallback"
+  | "bundled_builds_1_0_fallback";
+
+export interface PoeNinjaMetaResult extends SourceStamp {
   league: string;
   requestedLeague?: string;
   resolvedLeague?: string | null;
@@ -56,7 +71,13 @@ export interface PoeNinjaMetaResult {
   totalCharacters: number;
   ascendancies: AscendancyRow[];
   topBuilds?: MetaTopBuildEntry[];
-  buildsSource?: "poe.ninja" | "cached_peers_fallback" | "bundled_builds_1_0_fallback";
+  buildsSource?: PoeNinjaBuildsSource;
+  /** ISO timestamp of the poe.ninja character overview payload behind `topBuilds` (live or last-good). */
+  top_builds_fetched_at?: string;
+  /** Human-readable age of the top-builds payload. */
+  top_builds_age?: string;
+  /** Age of the top-builds payload in seconds. */
+  top_builds_age_seconds?: number;
   allLeagues: Array<{
     league: string;
     mode: "sc" | "hc" | "ssf" | "hcssf";
@@ -64,6 +85,26 @@ export interface PoeNinjaMetaResult {
     version?: string;
     snapshotName?: string;
   }>;
+}
+
+/**
+ * Builds a plain-language note for a poe.ninja endpoint that failed its refresh and
+ * fell back to the last-good cache, including the upstream fetch time and age.
+ */
+function describeNinjaLastGood(
+  endpointLabel: string,
+  dataKind: string,
+  meta: NinjaResponseMeta,
+  nowMs: number,
+): string {
+  const fetchedIso = new Date(meta.fetchedAt).toISOString();
+  const age = formatDataAge(Math.max(0, nowMs - meta.fetchedAt));
+  const reason = meta.degradedReason ?? "refresh failed";
+  const hint =
+    dataKind === "ladder statistics"
+      ? "Ladder shares may be out of date."
+      : "Top builds may be out of date.";
+  return `${endpointLabel} refresh failed (${reason}); serving last-good cached ${dataKind} fetched ${fetchedIso} (age ${age}). ${hint}`;
 }
 
 function detectMode(leagueName: string): "sc" | "hc" | "ssf" | "hcssf" {
@@ -131,7 +172,9 @@ export async function fetchPoeNinjaMeta(
         })
       : defaultNinjaClient);
 
-  const payload = await client.fetchBuildIndexState({ userAgent: opts.userAgent });
+  const indexResult = await client.fetchBuildIndexStateWithMeta({ userAgent: opts.userAgent });
+  const payload = indexResult.data;
+  const indexMeta = indexResult.meta;
   const allBuilds = (payload.leagueBuilds ?? []).filter((lb) => lb.leagueName?.trim());
   const leagues = allBuilds.filter((lb) => lb.statistics?.length);
 
@@ -222,16 +265,29 @@ export async function fetchPoeNinjaMeta(
 
   if (!selected) {
     const fallbackName = requestedLeague || DEFAULT_POE2_LEAGUE;
+    const nowMs = Date.now();
+    const staleNote = indexMeta.stale
+      ? describeNinjaLastGood("poe.ninja build-index-state", "ladder statistics", indexMeta, nowMs)
+      : undefined;
+    const emptyWarning = `No live ladder statistics currently available on poe.ninja for "${fallbackName}".`;
     return {
       league: fallbackName,
       ...(requestedLeague ? { requestedLeague } : {}),
       resolvedLeague: null,
       fallbackUsed: false,
-      warning: `No live ladder statistics currently available on poe.ninja for "${fallbackName}".`,
+      warning: staleNote ? `${emptyWarning} ${staleNote}` : emptyWarning,
       mode: wantMode,
       totalCharacters: 0,
       ascendancies: [],
       allLeagues,
+      ...makeSourceStamp({
+        source: indexMeta.source,
+        fetchedAt: indexMeta.fetchedAt,
+        nowMs,
+        stale: indexMeta.stale,
+        degraded: indexMeta.degraded,
+        degradedNote: staleNote,
+      }),
     };
   }
 
@@ -300,7 +356,8 @@ export async function fetchPoeNinjaMeta(
   }
 
   let topBuilds: MetaTopBuildEntry[] | undefined;
-  let buildsSource: PoeNinjaMetaResult["buildsSource"];
+  let buildsSource: PoeNinjaBuildsSource | undefined;
+  let charMeta: NinjaResponseMeta | undefined;
   const wantTopBuilds =
     opts.include_top_builds === true ||
     Boolean(opts.skill?.trim()) ||
@@ -311,7 +368,9 @@ export async function fetchPoeNinjaMeta(
     const leagueSlug = selected.leagueUrl?.trim() || normalizeLeagueKey(league);
     let liveBuilds: MetaTopBuildEntry[] = [];
     try {
-      const rawChars = await client.fetchCharacterOverview(leagueSlug, { userAgent: opts.userAgent });
+      const charResult = await client.fetchCharacterOverviewWithMeta(leagueSlug, { userAgent: opts.userAgent });
+      charMeta = charResult.meta;
+      const rawChars = charResult.data;
       const chars = Array.isArray(rawChars.characters) ? rawChars.characters : [];
       liveBuilds = chars
         .filter((ch) => {
@@ -344,8 +403,10 @@ export async function fetchPoeNinjaMeta(
 
     if (liveBuilds.length > 0) {
       topBuilds = liveBuilds;
-      buildsSource = "poe.ninja";
-      if (opts.cachePeers !== false) {
+      const charStale = charMeta?.source === "poe.ninja_last_good_cache";
+      buildsSource = charStale ? "poe.ninja_last_good_cache" : "poe.ninja";
+      // Only refresh the peer cache from live rows; stale last-good rows must not reset its age.
+      if (!charStale && opts.cachePeers !== false) {
         try {
           upsertCachedPeers(
             liveBuilds.map((b) => topBuildToPeer(b, { league, buildsSource: "poe.ninja" })),
@@ -407,7 +468,48 @@ export async function fetchPoeNinjaMeta(
     }
   }
 
+  const nowMs = Date.now();
+  const staleNotes: string[] = [];
+  if (indexMeta.stale) {
+    staleNotes.push(describeNinjaLastGood("poe.ninja build-index-state", "ladder statistics", indexMeta, nowMs));
+  }
+  if (charMeta?.stale) {
+    staleNotes.push(describeNinjaLastGood("poe.ninja getcharacteroverview", "top builds", charMeta, nowMs));
+  }
+  if (staleNotes.length > 0) {
+    const joined = staleNotes.join(" ");
+    warning = warning ? `${warning} ${joined}` : joined;
+  }
+  const topBuildsLive = buildsSource === "poe.ninja" || buildsSource === "poe.ninja_last_good_cache";
+  const topBuildsStamp =
+    charMeta && topBuildsLive
+      ? (() => {
+          const s = makeSourceStamp({
+            source: charMeta.source,
+            fetchedAt: charMeta.fetchedAt,
+            nowMs,
+            stale: charMeta.stale,
+            degraded: charMeta.degraded,
+            degradedNote: charMeta.degradedReason,
+          });
+          return {
+            top_builds_fetched_at: s.fetched_at ?? undefined,
+            top_builds_age: s.age ?? undefined,
+            top_builds_age_seconds: s.age_seconds ?? undefined,
+          };
+        })()
+      : {};
+  const stamp = makeSourceStamp({
+    source: indexMeta.source,
+    fetchedAt: indexMeta.fetchedAt,
+    nowMs,
+    stale: indexMeta.stale || Boolean(charMeta?.stale),
+    degraded: indexMeta.degraded || Boolean(charMeta?.degraded),
+    degradedNote: staleNotes.join(" ") || undefined,
+  });
+
   return {
+    ...stamp,
     league,
     ...(requestedLeague ? { requestedLeague } : {}),
     resolvedLeague: league,
@@ -421,6 +523,7 @@ export async function fetchPoeNinjaMeta(
     totalCharacters: total,
     ascendancies: filteredAscendancies,
     ...(topBuilds !== undefined ? { topBuilds, buildsSource } : {}),
+    ...(topBuildsLive ? topBuildsStamp : {}),
     allLeagues,
   };
 }
@@ -433,7 +536,7 @@ export interface Poe2ScoutPriceItem {
   quantity: number | null;
 }
 
-export interface Poe2ScoutPricesResult {
+export interface Poe2ScoutPricesResult extends SourceStamp {
   league: string | null;
   requestedLeague?: string;
   resolvedLeague?: string | null;
@@ -575,18 +678,95 @@ const POE2SCOUT_CATEGORY_ALIASES: Readonly<Record<string, string>> = {
 };
 
 const POE2SCOUT_CACHE_TTL_MS = 5 * 60_000;
+const POE2SCOUT_LAST_GOOD_TTL_MS = 24 * 3_600_000;
+/**
+ * Conservative default spacing between api.poe2scout.com requests (2 req/s).
+ * poe2scout's published terms/rate limits are unverified, so keep this gentle;
+ * override with EXILE_MCP_POE2SCOUT_MIN_INTERVAL_MS if needed.
+ */
+export const POE2SCOUT_DEFAULT_MIN_INTERVAL_MS = 500;
+const POE2SCOUT_MAX_RETRY_AFTER_MS = 15_000;
+const POE2SCOUT_DEFAULT_RETRY_AFTER_MS = 1_000;
+
+/** Effective minimum spacing between api.poe2scout.com requests in ms. */
+export function getPoe2ScoutMinIntervalMs(): number {
+  const raw = process.env.EXILE_MCP_POE2SCOUT_MIN_INTERVAL_MS?.trim();
+  if (raw) {
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= 0) return Math.trunc(n);
+  }
+  return POE2SCOUT_DEFAULT_MIN_INTERVAL_MS;
+}
+
+let poe2ScoutNextAllowedAt = 0;
+let poe2ScoutQueue: Promise<void> = Promise.resolve();
+
+async function acquirePoe2ScoutSlot(minIntervalMs: number): Promise<void> {
+  if (minIntervalMs <= 0) return;
+  const prev = poe2ScoutQueue;
+  let release!: () => void;
+  poe2ScoutQueue = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await prev;
+  try {
+    const waitMs = poe2ScoutNextAllowedAt - Date.now();
+    if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+    poe2ScoutNextAllowedAt = Date.now() + minIntervalMs;
+  } finally {
+    release();
+  }
+}
+
 const poe2ScoutCache = new Map<string, { at: number; value: Poe2ScoutPricesResult }>();
 const poe2ScoutInflight = new Map<string, Promise<Poe2ScoutPricesResult>>();
+const poe2ScoutLastGood = new LastGoodStore({
+  namespace: "poe2scout",
+  ttlMs: POE2SCOUT_LAST_GOOD_TTL_MS,
+});
 
-/** Clears the in-memory poe2scout price cache and in-flight dedup map. */
+/** Clears the in-memory poe2scout price cache, in-flight dedup map and last-good memory. */
 export function clearPoe2ScoutCache(): void {
   poe2ScoutCache.clear();
   poe2ScoutInflight.clear();
+  poe2ScoutLastGood.clearMemory();
+}
+
+/** Recomputes the age stamp on a cached poe2scout result without refetching. */
+function restampScoutResult(value: Poe2ScoutPricesResult): Poe2ScoutPricesResult {
+  if (value.source === "poe2scout_last_good_cache") return value;
+  const fetchedMs = parseFetchedAtMs(value.fetched_at);
+  if (fetchedMs === null) return value;
+  return { ...value, ...makeSourceStamp({ source: value.source, fetchedAt: fetchedMs }) };
+}
+
+/** Serves the last-good poe2scout payload when a refresh fails. */
+function degradeScoutToLastGood(
+  err: unknown,
+  lastGood: { value: Poe2ScoutPricesResult; fetchedAt: number },
+): Poe2ScoutPricesResult {
+  const nowMs = Date.now();
+  const reason = err instanceof Error ? err.message : String(err);
+  const stamp = makeSourceStamp({
+    source: "poe2scout_last_good_cache",
+    fetchedAt: lastGood.fetchedAt,
+    nowMs,
+    stale: true,
+    degraded: true,
+    degradedNote: `poe2scout refresh failed (${reason}); serving last-good cached prices fetched ${new Date(lastGood.fetchedAt).toISOString()} (age ${formatDataAge(Math.max(0, nowMs - lastGood.fetchedAt))}). Prices may be out of date.`,
+  });
+  const note = stamp.degraded_note ?? "Serving last-good cached poe2scout prices.";
+  return {
+    ...lastGood.value,
+    ...stamp,
+    warning: lastGood.value.warning ? `${lastGood.value.warning} ${note}` : note,
+  };
 }
 
 /**
- * Cached poe2scout price fetch (5-minute TTL + in-flight dedup). Bypassed when a custom
- * `fetchImpl` is supplied unless `useCache === true`, so mocked tests stay deterministic.
+ * Cached poe2scout price fetch (5-minute TTL + in-flight dedup + 24h last-good fallback).
+ * Bypassed when a custom `fetchImpl` is supplied unless `useCache === true`, so mocked
+ * tests stay deterministic.
  */
 export async function fetchPoe2ScoutPrices(
   opts: FetcherOptions & { league?: string; category?: string; kind?: string; useCache?: boolean } = {},
@@ -597,17 +777,24 @@ export async function fetchPoe2ScoutPrices(
   const cat = (opts.category?.trim() || opts.kind?.trim() || "currency").toLowerCase();
   const key = `${league}|${cat}`;
   const hit = poe2ScoutCache.get(key);
-  if (hit && Date.now() - hit.at < POE2SCOUT_CACHE_TTL_MS) return hit.value;
+  if (hit && Date.now() - hit.at < POE2SCOUT_CACHE_TTL_MS) return restampScoutResult(hit.value);
   const pending = poe2ScoutInflight.get(key);
   if (pending) return pending;
-  const p = fetchPoe2ScoutPricesUncached(opts)
-    .then((value) => {
-      poe2ScoutCache.set(key, { at: Date.now(), value });
+  const p = (async (): Promise<Poe2ScoutPricesResult> => {
+    try {
+      const value = await fetchPoe2ScoutPricesUncached(opts);
+      const at = Date.now();
+      poe2ScoutCache.set(key, { at, value });
+      if (value.items.length > 0) poe2ScoutLastGood.set(key, value, at);
       return value;
-    })
-    .finally(() => {
-      poe2ScoutInflight.delete(key);
-    });
+    } catch (err) {
+      const lastGood = poe2ScoutLastGood.get<Poe2ScoutPricesResult>(key);
+      if (!lastGood) throw err;
+      return degradeScoutToLastGood(err, lastGood);
+    }
+  })().finally(() => {
+    poe2ScoutInflight.delete(key);
+  });
   poe2ScoutInflight.set(key, p);
   return p;
 }
@@ -618,6 +805,27 @@ async function fetchPoe2ScoutPricesUncached(
   const rawCategory = (opts.category?.trim() || opts.kind?.trim() || "currency").toLowerCase();
   const category = POE2SCOUT_CATEGORY_ALIASES[rawCategory] ?? rawCategory;
   const doFetch = opts.fetchImpl ?? fetch;
+  // Pace real network calls only; mocked fetchImpl tests stay instant and deterministic.
+  const pacingMs = opts.fetchImpl ? 0 : getPoe2ScoutMinIntervalMs();
+  const scoutFetch = async (url: string): Promise<Response> => {
+    const headers = buildHeaders(opts.userAgent);
+    for (let attempt = 0; attempt <= 1; attempt++) {
+      await acquirePoe2ScoutSlot(pacingMs);
+      const res = await doFetch(url, { headers, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+      if (res.status === 429 && attempt === 0) {
+        const waitMs = parseRetryAfterMs(
+          res.headers.get("retry-after"),
+          Date.now(),
+          POE2SCOUT_DEFAULT_RETRY_AFTER_MS,
+          POE2SCOUT_MAX_RETRY_AFTER_MS,
+        );
+        if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+        continue;
+      }
+      return res;
+    }
+    throw new Error("poe2scout HTTP 429 (retry limit reached)");
+  };
 
   const isUniqueCategory = /^(?:unique|armour|weapon|accessory|flask|jewel|sanctum|relic)/i.test(category);
   const endpoint = isUniqueCategory ? "Uniques" : "Currencies";
@@ -630,18 +838,12 @@ async function fetchPoe2ScoutPricesUncached(
     url.searchParams.set("page", "1");
     url.searchParams.set("perPage", "250");
     url.searchParams.set("referenceCurrency", "exalted");
-    return doFetch(url.toString(), {
-      headers: buildHeaders(opts.userAgent),
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
+    return scoutFetch(url.toString());
   };
 
   const fetchAvailableLeagues = async (): Promise<ScoutLeagueEntry[]> => {
     try {
-      const lRes = await doFetch("https://api.poe2scout.com/poe2/Leagues", {
-        headers: buildHeaders(opts.userAgent),
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      });
+      const lRes = await scoutFetch("https://api.poe2scout.com/poe2/Leagues");
       if (!lRes.ok) return [];
       const rawLeagues = await readResponseJsonWithCap<Array<{ Value?: string; ShortName?: string; IsCurrent?: boolean }>>(
         lRes,
@@ -731,6 +933,7 @@ async function fetchPoe2ScoutPricesUncached(
   const items = parseScoutPriceItems(raw, category);
 
   return {
+    ...makeSourceStamp({ source: "poe2scout", fetchedAt: Date.now() }),
     league: resolvedLeague,
     requestedLeague,
     resolvedLeague,

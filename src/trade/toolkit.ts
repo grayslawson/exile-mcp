@@ -197,6 +197,8 @@ export interface FindCraftingBasesParams {
   status?: "securable" | "available" | "onlineleague" | "online" | "any";
   sort?: Trade2SortOption | string;
   limit?: number;
+  /** Max ms to block on rate-limit cooldowns before giving up (default 7000). */
+  max_wait_ms?: number;
   execute?: boolean;
   live?: boolean;
   dataPath?: string;
@@ -323,7 +325,7 @@ export async function findCraftingBases(
   }
 
   const builtMeta = buildTrade2SearchUrl(searchParams, opts.defaultLeague);
-  const res = await searchTrade2({ ...searchParams, limit: params.limit }, opts);
+  const res = await searchTrade2({ ...searchParams, limit: params.limit, max_wait_ms: params.max_wait_ms }, opts);
   return {
     executed: true,
     total: res.total,
@@ -1520,14 +1522,14 @@ export async function findPobUpgrades(
         addWeight("explicit.stat_3035140377", 35); // +Attack Skills
       }
       addWeight("explicit.stat_210067635", 4.0); // local Attack Speed
-      addWeight("explicit.stat_587431675", 1.2); // local Crit Chance
+      addWeight("explicit.stat_2375316951", 1.2); // local Crit Chance
       addWeight("explicit.stat_3556824919", 2.0); // Crit Damage Bonus
       addWeight("explicit.stat_387439868", 0.7); // WED
     } else if (category === "weapon.trap") {
       addWeight("explicit.stat_239953100", 40);
       addWeight("explicit.stat_2941585404", 1.5);
       addWeight("explicit.stat_4001105802", 25);
-      addWeight("explicit.stat_587431675", 1.2);
+      addWeight("explicit.stat_2375316951", 1.2);
     } else {
       // Wand / Staff / Sceptre
       addWeight(archetype === "minion" ? "explicit.stat_2162097452" : "explicit.stat_124131830", 45);

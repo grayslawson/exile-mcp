@@ -83,7 +83,7 @@
     </g>
     <g class="line l2">
       <rect x="26" y="88" width="828" height="30" rx="6" fill="#3fb950" fill-opacity="0.08" stroke="#3fb950" stroke-opacity="0.22" stroke-width="1"/>
-      <text x="38" y="108" class="mono"><tspan fill="#3fb950" font-weight="700">✓</tspan><tspan fill="#f5eee0"> Installed </tspan><tspan fill="#e3bd80" font-weight="700">63 MCP tools</tspan><tspan fill="#b9c5db">, </tspan><tspan fill="#e3bd80" font-weight="700">12 resources</tspan><tspan fill="#b9c5db">, </tspan><tspan fill="#e3bd80" font-weight="700">6 prompts</tspan><tspan fill="#b9c5db">, </tspan><tspan fill="#e3bd80" font-weight="700">5 skills</tspan></text>
+      <text x="38" y="108" class="mono"><tspan fill="#3fb950" font-weight="700">✓</tspan><tspan fill="#f5eee0"> Installed </tspan><tspan fill="#e3bd80" font-weight="700">66 MCP tools</tspan><tspan fill="#b9c5db">, </tspan><tspan fill="#e3bd80" font-weight="700">12 resources</tspan><tspan fill="#b9c5db">, </tspan><tspan fill="#e3bd80" font-weight="700">6 prompts</tspan><tspan fill="#b9c5db">, </tspan><tspan fill="#e3bd80" font-weight="700">5 skills</tspan></text>
     </g>
 
     <!-- Command 2 -->

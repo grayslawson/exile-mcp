@@ -15,7 +15,9 @@ const DEFAULT_GITHUB_RELEASE_API = `https://api.github.com/repos/${EXILE_MCP_REP
 const DEFAULT_GITHUB_RELEASES_LIST_API = `https://api.github.com/repos/${EXILE_MCP_REPO}/releases?per_page=5`;
 const DEFAULT_MOD_POOL_ASSET_URL = `https://github.com/${EXILE_MCP_REPO}/releases/latest/download/mod-pools-1.0.json.gz`;
 export const DEFAULT_CHECKSUMS_ASSET_URL = `https://github.com/${EXILE_MCP_REPO}/releases/latest/download/SHA256SUMS.txt`;
-const EXILE_MCP_UPDATER_UA = "exile-mcp-updater/0.2.0-alpha.10"; // x-release-please-version
+/** Out-of-band "latest known version" (e.g. injected by a wrapper/packager) for offline upgrade prompts. */
+export const EXILE_MCP_LATEST_ENV = "EXILE_MCP_LATEST";
+const EXILE_MCP_UPDATER_UA = "exile-mcp-updater/0.2.0-alpha.11"; // x-release-please-version
 
 export type InstallMethod =
   | "npx"
@@ -150,7 +152,25 @@ export interface UpdateAvailableNotice {
   install_method: InstallMethod;
   upgrade_command: string;
   release_url: string;
+  /** One-line prompt: `update available: <current> → <latest>`. */
+  summary: string;
   message: string;
+}
+
+/** Normalizes a version tag (`v0.2.0-alpha.12` → `0.2.0-alpha.12`); returns null if it is not semver-shaped. */
+export function normalizeVersionTag(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const clean = raw.trim().replace(/^v/i, "");
+  if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z][0-9A-Za-z.-]*)?$/.test(clean)) return null;
+  return clean;
+}
+
+/**
+ * Reads an out-of-band latest release version from `EXILE_MCP_LATEST` so stale
+ * installs can surface an upgrade prompt with zero network access.
+ */
+export function readKnownLatestVersion(env: NodeJS.ProcessEnv = process.env): string | null {
+  return normalizeVersionTag(env[EXILE_MCP_LATEST_ENV]);
 }
 
 export function buildUpdateAvailableNotice(res: UpdateCheckResult | null | undefined): UpdateAvailableNotice | null {
@@ -163,7 +183,31 @@ export function buildUpdateAvailableNotice(res: UpdateCheckResult | null | undef
     install_method: res.installMethod,
     upgrade_command: res.upgradeCommand,
     release_url: `https://github.com/${EXILE_MCP_REPO}/releases/tag/v${latest}`,
+    summary: `update available: ${current} → ${latest}`,
     message: `A newer version of exile-mcp (v${latest}) is available (currently v${current}). Upgrade: ${res.upgradeCommand}`,
+  };
+}
+
+/** Builds an upgrade notice purely from a known latest version (no cache/network), honoring opt-out env vars. */
+export function buildKnownLatestUpdateNotice(
+  currentVersion: string,
+  latestVersion: string | null | undefined,
+): UpdateAvailableNotice | null {
+  if (isUpdateCheckDisabled()) return null;
+  const latest = normalizeVersionTag(latestVersion);
+  const current = normalizeVersionTag(currentVersion);
+  if (!latest || !current) return null;
+  if (compareSemver(current, latest) >= 0) return null;
+  const installMethod = detectInstallMethod();
+  const upgradeCommand = formatUpgradeInstructions(installMethod, latest);
+  return {
+    current,
+    latest,
+    install_method: installMethod,
+    upgrade_command: upgradeCommand,
+    release_url: `https://github.com/${EXILE_MCP_REPO}/releases/tag/v${latest}`,
+    summary: `update available: ${current} → ${latest}`,
+    message: `A newer version of exile-mcp (v${latest}) is available (currently v${current}). Upgrade: ${upgradeCommand}`,
   };
 }
 

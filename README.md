@@ -21,7 +21,7 @@ npx -y exile-mcp@latest doctor
 
 Restart your MCP client or open a fresh agent session after installation. To configure one client, use an option such as `init --claude` or follow the [client-specific instructions](docs/MCP-CLIENTS.md). For a manual stdio connection, use `npx` as the executable and `["-y", "exile-mcp@latest"]` as the arguments.
 
-The default `core` profile loads ten tools, including `poe2_module` for discovering the rest. Use `--profile full` to advertise all 63 tools at startup.
+The default `core` profile loads ten tools, including `poe2_module` for discovering the rest. Use `--profile full` to advertise all 66 tools at startup.
 
 ## What to try
 
@@ -31,7 +31,18 @@ The default `core` profile loads ten tools, including `poe2_module` for discover
 | Crafting | “Read this copied item and compare finishing it against buying an equivalent item.” | `poe2_craft_coach`, `poe2_craft_validate` |
 | Trade | “Find live Trade2 comparables and show me how the estimate was derived.” | `poe2_price_item`, `poe2_trade_search` |
 | Maps and filters | “Compile a waystone regex for this build and audit my loot filter.” | `poe2_regex`, `poe2_filter_audit` |
+| Filter cleanup | “Restyle my `.filter` for 1.0 and patch the hidden valuables back in.” | `poe2_filter_restyle`, `poe2_filter_patch` |
 | League research | “Check current currency prices and recent creator farming guides.” | `poe2_prices_live`, `poe2_creator_pulse` |
+
+Filters and regex are offline tools (no API key, no rate limit) in the `filter` module. In the default `core` profile, ask `poe2_module({ action: "describe", module: "filter" })` for ready-to-run examples, or from the terminal:
+
+```sh
+npx -y exile-mcp@latest regex compile --domain waystone --preset es_ci
+npx -y exile-mcp@latest filter generate --strictness strict --theme obsidian_gold
+npx -y exile-mcp@latest filter restyle --filter @filter.filter --heal-deprecated
+```
+
+Signed-in Trade2 is optional: `npx -y exile-mcp@latest auth login` stores a `POESESSID` session cookie in your OS keyring. It does not raise GGG's rate limits — it moves trade-search accounting from your IP to your account (same limits) and enables weighted searches. When a newer release is known, `exile-mcp_status` and the first tool result show a one-line update prompt; set `EXILE_MCP_LATEST` for offline installs or `EXILE_MCP_NO_UPDATE_CHECK=1` to disable it.
 
 <details>
 <summary>See example outputs</summary>

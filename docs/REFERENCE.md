@@ -26,22 +26,25 @@
 | `EXILE_MCP_POB_SRC` | Path to a [PathOfBuilding-PoE2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) checkout or installed PoB2 folder (nothing is written to it). Auto-detected on Windows/macOS/Linux when installed in standard locations. |
 | `LUAJIT` | Path to a `luajit` executable (default: `luajit` on `PATH`, or auto-detected Scoop/Winget/Chocolatey installs on Windows). An explicit file path is used as-is with no `-v` probe, so a host/wrapper around PoB's own Lua runtime works too (if stock LuaJIT cannot parse a newer PoB2 release's sources). |
 | `POB_ENGINE_URL` | Optional. An Orbweaver-style `services/pob-engine` HTTP service (`POST /op`). Alternative to the local LuaJIT engine. |
-| `EXILE_MCP_POESESSID` | Optional. Your `pathofexile.com` session cookie for **signed-in Trade2** weighted searches. Sent **only** to the official Trade2 API; never logged, stored in telemetry, or returned in tool output. |
+| `EXILE_MCP_POESESSID` | Optional. Your `pathofexile.com` session cookie for **signed-in Trade2** weighted searches. It does **not** raise limits: GGG tracks the trade-search bucket against your account instead of your IP, with the same limits, so it mainly helps shared IPs and unlocks weighted queries the anonymous complexity cap rejects. Prefer `exile-mcp auth login` (OS keyring, hidden prompt); sent **only** to the official Trade2 API; never logged, stored in telemetry, or returned in tool output. |
+| `EXILE_MCP_LATEST` | Optional. Known-latest version (e.g. `0.2.0-alpha.12`) for the offline upgrade prompt; no network call or cache read. |
+| `EXILE_MCP_NO_UPDATE_CHECK` | Optional. Set `1` to disable update checks and the `update_available` notice. |
 | `EXILE_MCP_LIVE_COMPS` | Optional. Set `0` to make `poe2_price_item` skip live Trade2 comps and use the zero-comp heuristic only (default on). |
 
 Build inputs accepted by PoB2 tools (and `poe2_meta_snapshot` via `code_or_xml`): PoB export code, PoB XML, `pobb.in` / `pob.codes` / `poe.ninja` `/pob/` / Maxroll links, local `.pob`/`.xml` file paths, and raw `poe.ninja` character JSON (read/audit only — lacks PoB class IDs for LuaJIT calc). `poe.ninja` character *page* URLs sit behind a Cloudflare-protected endpoint that `exile-mcp` never calls; use the "Export to PoB" code instead. Link imports are cached for 6h under `$EXILE_MCP_CACHE_DIR/characters`.
 
 ---
 
-## 63-Tool Matrix
+## 66-Tool Matrix
 
-**Category breakdown (63 tools; the default `core` profile exposes 10 tools including the `poe2_module` progressive disclosure dispatcher):** System & Memory (2) · Crafting (8) · PoB2 (17) · Regex & Filter (4) · Trade2 (10) · Economy (8) · Live & Builds (9) · Knowledge (2) · Glossary & QA (3).
+**Category breakdown (66 tools; the default `core` profile exposes 10 tools including the `poe2_module` progressive disclosure dispatcher):** System (1) · Memory (1) · Crafting (9) · PoB2 (17) · Regex & Filter (5) · Trade2 (10) · Economy (9) · Live & Builds (9) · Knowledge (2) · Glossary & QA (3).
 
 | Domain | Tool | Purpose |
 | --- | --- | --- |
-| **System** | `exile-mcp_status` | Version, MIT license, patch coverage, bundled mod pools, live `trade_rate_limit` stats, and capabilities |
+| **System** | `exile-mcp_status` | Version, MIT license, patch coverage, bundled mod pools, live `trade_rate_limit` stats, `update_available`/`update_notice` when a newer release is known, and capabilities |
 | **Memory** | `poe2_memory` | 100% local PoE2 player memory (`~/.exile-mcp/memory.json`, zero cloud): recalls & saves your league, PoB/filter paths, budget, active goals, and preferences across chats |
 | **Crafting** | `poe2_parse_item` | Parse raw `Ctrl+C` / `Ctrl+Alt+C` PoE2 item tooltip into rarity, item level, affixes, craftedMods, and tags |
+| **Crafting** | `poe2_mod_pool` | Inspect the rollable mods for a base type by affix side, item level, and Abyssal influence |
 | **Crafting** | `poe2_craft_odds` | Exact conditional mod-pool hit odds for orbs, tiered currency, Essences, 13 Forgemarks (incl. `Sanguar Resin/Thread/Oil` & `Raw Bloodstone`), 13 Alloys, Bloodvials, and omens |
 | **Crafting** | `poe2_craft_sweetspot` | Sweep item levels `1..84` to locate peak hit rate before pool dilution |
 | **Crafting** | `poe2_craft_plan` | `4t ssp_mdp + 5th-mod Desecrate` Bellman SSP MDP + Monte Carlo quantiles (`p10/p50/p80/p95`), `alternatives[]` (`optimal`/`budget`/`deterministic`), real Catalyst quality drain, Well of Souls / Omen of Abyssal Echoes & Light, Sinistral/Dextral Annulment vs Erasure, multi-Forgemark + Bloodvial Reforge, `Transcendent Alloy`, bailout, buy-vs-craft |
@@ -68,6 +71,7 @@ Build inputs accepted by PoB2 tools (and `poe2_meta_snapshot` via `code_or_xml`)
 | **PoB2** | `poe2_explain_calc` | Explain how a core PoB2 stat (`dps`, `life`, `ehp`, resists, `spirit`, etc.) is composed from exported PoB stats plus gear, rune, jewel, and quest contributions |
 | **Regex & Filter** | `poe2_regex` | Exact `poe2.re`-compatible Waystone/Vendor/Tablet/Relic/Stash regex (`"!..."` negation, `build_preset`, 0 FP, `<=50`/`<=250` chars) |
 | **Regex & Filter** | `poe2_filter_audit` | Audit a PoE2 `1.0.0c` `.filter` file or text — catches mid-league renamed/removed `BaseType`s (`Crimson Copper/Leather/Silver` → `Sanguar Resin/Thread/Oil`, removed `Homogenising` Omens) before PoE 2 fails to parse, guards valuables/build bases, and emits a ready-to-paste patch |
+| **Regex & Filter** | `poe2_filter_patch` | Patch an existing `.filter` with targeted unidentified-tier and value rules, then re-audit it |
 | **Regex & Filter** | `poe2_filter_generate` | Generate a clean-room PoE2 `1.0.0c` `.filter` file with configurable strictness, visual theme, PoB2 equipped base highlighting, Exceptional rules, Waystone floor, and GFN-safe option |
 | **Regex & Filter** | `poe2_filter_restyle` | Heal and restyle an existing `.filter` file: renames/strips `1.0.0c` deprecated BaseTypes, applies palette themes, injects PoB2 priority bases, and supports GFN-safe sound mode |
 | **Trade2** | `poe2_trade_url` | Deterministic official Trade2 search URL (zero API rate-limit cost) |
@@ -88,6 +92,7 @@ Build inputs accepted by PoB2 tools (and `poe2_meta_snapshot` via `code_or_xml`)
 | **Economy** | `poe2_boss_ev` | Pinnacle boss entry cost vs chase drop EV and ROI |
 | **Economy** | `poe2_boss_readiness` | Wired `assessBossReadinessWithPob` boss readiness: sourced-HP time to kill, defence checks, `ready`/`borderline`/`not_ready`/`unknown` verdict (missing data is never `not_ready`), local kill-outcome evidence |
 | **Economy** | `poe2_farming_strategy` | Atlas 1.0 farming strategy ranker by league stage and budget |
+| **Economy** | `poe2_farming_kit` | One-call farming preset: waystone regex, tablet guidance, and Trade2 URLs |
 | **Live & Builds** | `poe2_meta_live` | Live `poe.ninja` PoE2 meta, ascendancy/skill/level filtering & top builds (with 1.0 fallback) |
 | **Live & Builds** | `poe2_meta_snapshot` | Local cached `poe.ninja` peer/ladder snapshots (`save` / `get` / `compare` / `list` / `ingest` / `peers`) with slot consensus, TTL freshness, and direct `code_or_xml` peer comparison |
 | **Live & Builds** | `poe2_ninja_builds` | Query the local indexed `poe.ninja` build SQLite database by league, ascendancy, main skill, uniques, DPS/EHP floors, and ranking preset (`dps`, `tanky`, `fast`, `sleeper`) |
@@ -102,6 +107,29 @@ Build inputs accepted by PoB2 tools (and `poe2_meta_snapshot` via `code_or_xml`)
 | **Glossary & QA** | `poe2_check_copy` | Validate PoE2 guides, alerts, and chat copy against player-natural glossary rules |
 | **Glossary & QA** | `poe2_report_outcome` | Opt-in sanitized sale reporting (`dry_run` preview supported) |
 | **Glossary & QA** | `poe2_submit_feedback` | Zero-friction bug, wrong-data, or feature report sent directly to maintainers (no GitHub login, auto-strips PII/PoB codes/cookies/paths) |
+
+---
+
+## Regex & Filter quick start
+
+The five **Regex & Filter** tools are offline (no API key, no rate limit) and live in the `filter` module, so the default `core` profile reaches them through `poe2_module`:
+
+```json
+{ "tool": "poe2_module", "arguments": { "action": "describe", "module": "filter" } }
+{ "tool": "poe2_regex", "arguments": { "domain": "waystone", "build_preset": "es_ci" } }
+{ "tool": "poe2_filter_audit", "arguments": { "filter_text": "@C:\\Path\\Of\\Exile 2\\filter.filter" } }
+{ "tool": "poe2_filter_patch", "arguments": { "filter_text": "@filter.filter" } }
+{ "tool": "poe2_filter_restyle", "arguments": { "filter_text": "@filter.filter", "theme": "clean_minimal" } }
+{ "tool": "poe2_filter_generate", "arguments": { "strictness": "strict", "theme": "obsidian_gold" } }
+```
+
+`poe2_module({ action: "list" })` and `action: "describe"` return `examples` for the `filter` module, and `action: "search"` with words like `filter`, `regex`, or `waystone` finds the tools by keyword. From the terminal:
+
+```sh
+exile-mcp regex compile --domain waystone --preset es_ci --max-chars 50
+exile-mcp filter generate --strictness strict --theme obsidian_gold
+exile-mcp filter restyle --filter @filter.filter --theme clean_minimal --heal-deprecated
+```
 
 ---
 
@@ -147,7 +175,7 @@ exile-mcp                                  # Start MCP stdio server (default)
 exile-mcp --http --port=8091               # Localhost (127.0.0.1) HTTP MCP + OpenAPI 3.1 server
 exile-mcp --http --host=0.0.0.0 --port=8091 --token=...  # Network-exposed HTTP server (token required)
 exile-mcp init --all [--dir <path>]        # Install configs & skills for all supported agents
-exile-mcp doctor                           # Verify Node >=24 (LTS 26), mod pools, 63 tools, 12 resources, 6 prompts
+exile-mcp doctor                           # Verify Node >=24 (LTS 26), mod pools, 66 tools, 12 resources, 6 prompts
 exile-mcp watch [--league ...] [--offline] # In-game Ctrl+C clipboard watcher for instant live Trade2 comp pricing
 exile-mcp eval [--pricing|--real]          # 33-check offline conformance, pricing backtest, or real-question evals (fixtured network)
 npm run eval:oracle                        # Independent clean-room Monte Carlo crafting oracle (6/6, zero src/crafting imports)
@@ -170,8 +198,12 @@ exile-mcp pob runes --fire 58 --cold 75 --lightning 64 --chaos 10 --sockets 8
 exile-mcp pob compare <codeA> <codeB>
 exile-mcp pob roadmap --code <code|xml|pobb.in|@file>
 
-# Regex, Trade2, Economy, Meta & Knowledge
+# Regex, Filters, Trade2, Economy, Meta & Knowledge
 exile-mcp regex compile --domain waystone --avoid-hazards --archetypes es_ci --max-chars 50
+exile-mcp filter generate --strictness strict --theme obsidian_gold
+exile-mcp filter restyle --filter @filter.filter --theme clean_minimal --heal-deprecated
+exile-mcp auth login                       # hidden stdin prompt, stores POESESSID in OS keyring
+exile-mcp auth status                      # configured? env or keyring
 exile-mcp trade url --base "Breach Ring" --min-ilvl 82 --max-price "2 div"
 exile-mcp trade search --base "Breach Ring" --min-ilvl 82 --sort price_asc --limit 5
 exile-mcp trade exchange --want div --have ex

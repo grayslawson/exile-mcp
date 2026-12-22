@@ -2,7 +2,7 @@
 
 [Overview](README.md) · [Client setup](docs/MCP-CLIENTS.md) · [Tool reference](docs/REFERENCE.md)
 
-Use this guide to install `exile-mcp` and verify the MCP connection. The package requires Node.js 24 or later. The default core profile exposes ten tools, including `poe2_module`. Use `--profile=full` to advertise all 63 tools.
+Use this guide to install `exile-mcp` and verify the MCP connection. The package requires Node.js 24 or later. The default core profile exposes ten tools, including `poe2_module`. Use `--profile=full` to advertise all 66 tools.
 
 ## 1. Prerequisites Check
 
@@ -95,7 +95,7 @@ npx -y exile-mcp@latest init --all             # Configure all workspace clients
 
 ### Tool Surface Profiles (`core` Default vs `--profile=full`)
 
-By default (`--profile=core`), `exile-mcp` exposes **10 core tools** (`exile-mcp_status`, `poe2_search_knowledge`, `poe2_craft_next`, `poe2_craft_plan`, `poe2_craft_coach`, `poe2_pob_audit`, `poe2_price_item`, `poe2_trade_search`, `poe2_memory`, and `poe2_module`) so clients do not load all 63 schemas upfront. Use `poe2_module` (`action: "list" | "search" | "describe" | "call" | "batch"`) to discover and run all 63 tools across the 8 modules (`knowledge`, `crafting`, `pob`, `trade`, `economy`, `filter`, `meta`, `memory`), or pass `--profile=full` (or `EXILE_MCP_PROFILE=full`) to expose all 63 tools directly.
+By default (`--profile=core`), `exile-mcp` exposes **10 core tools** (`exile-mcp_status`, `poe2_search_knowledge`, `poe2_craft_next`, `poe2_craft_plan`, `poe2_craft_coach`, `poe2_pob_audit`, `poe2_price_item`, `poe2_trade_search`, `poe2_memory`, and `poe2_module`) so clients do not load all 66 schemas upfront. Use `poe2_module` (`action: "list" | "search" | "describe" | "call" | "batch"`) to discover and run all 66 tools across the 8 modules (`knowledge`, `crafting`, `pob`, `trade`, `economy`, `filter`, `meta`, `memory`), or pass `--profile=full` (or `EXILE_MCP_PROFILE=full`) to expose all 66 tools directly.
 
 ### Streamable HTTP + OpenAPI 3.1.0 REST Mode
 
@@ -121,11 +121,13 @@ None of these are required to start or use `exile-mcp`:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `EXILE_MCP_PROFILE` | `core` | MCP tool profile: `core` (9 tools + `poe2_module` progressive disclosure) or `full` (all 63 tools upfront) |
+| `EXILE_MCP_PROFILE` | `core` | MCP tool profile: `core` (9 tools + `poe2_module` progressive disclosure) or `full` (all 66 tools upfront) |
 | `EXILE_MCP_POB_SRC` | Auto-detected | Path to a local `PathOfBuilding-PoE2` install/checkout for headless LuaJIT simulations |
 | `LUAJIT` | `luajit` on `PATH` | Path to the `luajit` binary for headless PoB2 calculations |
 | `POB_ENGINE_URL` | _(unset)_ | Optional HTTP PoB2 engine endpoint (`POST /op`) instead of local LuaJIT |
-| `EXILE_MCP_POESESSID` | _(unset)_ | Optional `pathofexile.com` session cookie for signed-in Trade2 weighted searches (sent only to `pathofexile.com`, never logged) |
+| `EXILE_MCP_POESESSID` | _(unset)_ | Optional `pathofexile.com` session cookie for signed-in Trade2 weighted searches. Same rate limits, tracked per account instead of per IP (`exile-mcp auth login` stores it in the OS keyring; sent only to `pathofexile.com`, never logged) |
+| `EXILE_MCP_LATEST` | _(unset)_ | Known-latest version for the offline `update_available` prompt (no network call) |
+| `EXILE_MCP_NO_UPDATE_CHECK` | _(unset)_ | Set `1` to disable update checks and the upgrade prompt |
 | `EXILE_MCP_DEFAULT_LEAGUE` | `Conquerors of Wraeclast` | Default PoE2 league for live `poe.ninja`, `poe2scout`, and Trade2 queries |
 | `EXILE_MCP_LIVE_COMPS` | `1` | Set `0` to skip live Trade2 comp lookups in `poe2_price_item` and use offline heuristic fallback |
 | `EXILE_MCP_DATA_PATH` | Bundled `data/mod-pools-1.0.json.gz` | Override path to custom PoE2 mod-pool pack |
