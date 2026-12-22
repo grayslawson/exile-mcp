@@ -1,4 +1,5 @@
 import type { CraftPrices, ModPoolSpec } from "../types.js";
+import { DEFAULT_EX_PER_DIV, resolveExPerDiv, type ExPerDivSource } from "../economy/divineRate.js";
 import {
   computeCraftOdds,
   resolveCatalystSpec,
@@ -24,7 +25,8 @@ export const DEFAULT_COMPARE_LEVERS: readonly string[] = [
   "exalt_perfect",
 ];
 
-export const DEFAULT_EX_PER_DIV = 280;
+/** Shared Exalted-per-Divine fallback (see src/economy/divineRate.ts); re-exported for API compatibility. */
+export { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 
 export type LeverFamily =
   | "chaos"
@@ -45,6 +47,8 @@ export interface CompareCraftLeversInput {
   omens?: string[];
   prices?: Partial<ExtendedCraftPrices> | CraftPrices | CraftPricesWithExtras | Record<string, number>;
   exPerDiv?: number;
+  /** Source label for exPerDiv; defaults to "fallback" (shared 266) when exPerDiv is omitted. */
+  exPerDivSource?: ExPerDivSource;
   catalyst?: string | null;
   quality?: number;
   existingGroups?: string[];
@@ -81,6 +85,8 @@ export interface CompareCraftLeversResult {
   ilvl: number;
   target: string;
   ex_per_div: number;
+  /** Where ex_per_div came from: caller, live exchange, live scout, or shared 266 fallback. */
+  ex_per_div_source: ExPerDivSource;
   best_lever: string | null;
   best_ev_ex: number | null;
   best_ev_div: number | null;
@@ -307,7 +313,9 @@ function resolvePrices(
  */
 export function compareCraftLevers(input: CompareCraftLeversInput): CompareCraftLeversResult {
   const levers = input.levers && input.levers.length > 0 ? input.levers : [...DEFAULT_COMPARE_LEVERS];
-  const exPerDiv = resolveEffectiveExPerDiv(input.exPerDiv);
+  const rate = resolveExPerDiv(input.exPerDiv, input.exPerDivSource ?? "fallback");
+  const exPerDiv = rate.exPerDiv;
+  const exPerDivSource = rate.exPerDivSource;
   const { resolved: prices, catalystPrices } = resolvePrices(input.prices);
   const omenRules = parseOmenRules(input.omens, prices, catalystPrices, input.catalyst, input.quality);
 
@@ -401,6 +409,7 @@ export function compareCraftLevers(input: CompareCraftLeversInput): CompareCraft
     ilvl: input.ilvl,
     target: input.target,
     ex_per_div: exPerDiv,
+    ex_per_div_source: exPerDivSource,
     best_lever: best?.lever ?? null,
     best_ev_ex: best?.ev_ex ?? null,
     best_ev_div: best?.ev_div ?? null,

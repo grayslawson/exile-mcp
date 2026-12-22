@@ -1,4 +1,5 @@
 import { loadEmotionsPack10, type NotableRecipeEntry10 } from "../data/gamedata.js";
+import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { fetchPoe2ScoutPrices, type FetcherOptions } from "../meta/fetchers.js";
 import { buildTrade2SearchUrl, registerTrade2AllocateStats } from "../trade/url.js";
 import { list, pctChange, runOp } from "./engine.js";
@@ -116,7 +117,7 @@ export async function planAmuletAnoint(
   }
 
   let priceSource: AnointPlanResult["price_source"] = "offline_tier_fallback";
-  let exPerDiv = Math.max(1, params.ex_per_div ?? 266);
+  let exPerDiv = Math.max(1, params.ex_per_div ?? DEFAULT_EX_PER_DIV);
 
   if (params.emotion_prices_override) {
     priceSource = "override";

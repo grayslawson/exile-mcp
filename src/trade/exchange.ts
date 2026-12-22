@@ -1,4 +1,5 @@
 import { lruGet, lruSet } from "../net/httpLimits.js";
+import { DEFAULT_EX_PER_DIV, type ResolvedExPerDiv } from "../economy/divineRate.js";
 import { readTrade2DiskCache, TRADE2_EXCHANGE_DISK_TTL_MS, writeTrade2DiskCache } from "./diskCache.js";
 import { fetchTrade2WithRateLimit, TRADE2_API_BASE, type Trade2SearchOptions } from "./search.js";
 
@@ -119,3 +120,28 @@ export async function fetchExchangeRates(league: string, opts: Trade2SearchOptio
 }
 
 export const fetchTrade2ExchangeRates = fetchExchangeRates;
+
+export interface LiveExPerDivResolution extends ResolvedExPerDiv {
+  rates: ExchangeRates | null;
+}
+
+/**
+ * Prefer the live Trade2 Currency Exchange Ex:Div rate; fall back to the shared
+ * 266 constant when the exchange is unreachable or returns no usable rate.
+ */
+export async function resolveLiveExPerDiv(
+  league: string,
+  opts: Trade2SearchOptions = {},
+): Promise<LiveExPerDivResolution> {
+  let rates: ExchangeRates | null = null;
+  try {
+    rates = await fetchExchangeRates(league, opts);
+  } catch {
+    rates = null;
+  }
+  const live = rates?.exaltedPerDivine;
+  if (typeof live === "number" && Number.isFinite(live) && live > 0) {
+    return { exPerDiv: Math.round(live * 100) / 100, exPerDivSource: "live_exchange", rates };
+  }
+  return { exPerDiv: DEFAULT_EX_PER_DIV, exPerDivSource: "fallback", rates };
+}

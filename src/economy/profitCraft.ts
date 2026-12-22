@@ -1,4 +1,5 @@
 import { computeCraftPlan, type CraftPlanExtendedInput, type CraftPlanResultExtended, type CraftPlanStepExtended } from "../crafting/mdp.js";
+import { DEFAULT_EX_PER_DIV } from "./divineRate.js";
 import { DEFAULT_CRAFT_PRICES, type CraftPricesWithExtras, type ExtendedCraftPrices } from "../crafting/ssp.js";
 import { matchesTargetMod } from "../crafting/targetMatch.js";
 import { resolveBundledModPool } from "../data/pools.js";
@@ -440,7 +441,7 @@ async function fetchLiveScoutCraftPrices(
   const warnings: string[] = [];
   const prices: Partial<ExtendedCraftPrices> & CraftPricesWithExtras = {};
   const essencePrices: Record<string, number> = {};
-  let exPerDiv = Math.max(1, explicitExPerDiv ?? 266);
+  let exPerDiv = Math.max(1, explicitExPerDiv ?? DEFAULT_EX_PER_DIV);
   let sawLive = false;
 
   const categories = ["currency", "essences", "ritual", "abyss"] as const;
@@ -584,7 +585,7 @@ export async function scanProfitCrafts(
       : undefined;
 
   const warnings: string[] = [];
-  let exPerDiv = Math.max(1, params.ex_per_div ?? 266);
+  let exPerDiv = Math.max(1, params.ex_per_div ?? DEFAULT_EX_PER_DIV);
   let baseCraftPrices: Partial<ExtendedCraftPrices> & CraftPricesWithExtras = {};
   let priceSource: ScanProfitCraftsResult["price_source"] =
     params.currency_prices_override && Object.keys(params.currency_prices_override).length > 0

@@ -1,4 +1,5 @@
 import { matchModLineToTier, parsePoe2Item } from "../crafting/parser.js";
+import { DEFAULT_EX_PER_DIV } from "./divineRate.js";
 import { findBuildsWantingItem } from "../data/builds.js";
 import { resolveBundledModPool } from "../data/pools.js";
 import { buildTrade2SearchUrl, resolveTrade2StatId } from "../trade/url.js";
@@ -892,7 +893,7 @@ export function pricePoe2Item(input: {
       : stage === "day1_3"
         ? 45
         : stage === "week1_2"
-          ? 266
+          ? DEFAULT_EX_PER_DIV
           : 320;
 
   const pool = input.pool ?? resolvePricingModPool(item, input.dataPath);

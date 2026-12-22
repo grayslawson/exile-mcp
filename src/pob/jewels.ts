@@ -1,4 +1,5 @@
 import { loadSkillScalingPack10, type SkillScalingEntry10 } from "../data/gamedata.js";
+import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { fetchPoe2ScoutPrices, type FetcherOptions } from "../meta/fetchers.js";
 import { buildTrade2SearchUrl, DEFAULT_POE2_LEAGUE } from "../trade/url.js";
 import { list, pctChange, resolveEngine, runOp } from "./engine.js";
@@ -639,7 +640,7 @@ export async function recommendJewels(
   opts: FetcherOptions = {},
 ): Promise<JewelRecommendResult> {
   const league = params.league?.trim() || DEFAULT_POE2_LEAGUE;
-  let exPerDiv = Math.max(1, params.ex_per_div ?? 266);
+  let exPerDiv = Math.max(1, params.ex_per_div ?? DEFAULT_EX_PER_DIV);
   const budgetDiv = typeof params.budget_div === "number" && params.budget_div > 0 ? params.budget_div : null;
   const limit = Math.max(1, Math.min(15, params.limit ?? 6));
   const focus = params.focus ?? "balanced";

@@ -1,4 +1,5 @@
 import { loadRunesPack10, type RuneSlotEntry10 } from "../data/gamedata.js";
+import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { fetchPoe2ScoutPrices, type FetcherOptions } from "../meta/fetchers.js";
 import { list, pctChange, resolveEngine, runOp } from "./engine.js";
 import { decodePobCodeToXml, parsePobBuild, type ParsedPobBuild } from "./parser.js";
@@ -601,7 +602,7 @@ export async function compareRunes(
   const warnings: string[] = [];
   const priceMap = new Map<string, number>();
   let priceSource: CompareRunesResult["price_source"] = "none";
-  let exPerDiv = Math.max(1, params.ex_per_div ?? 266);
+  let exPerDiv = Math.max(1, params.ex_per_div ?? DEFAULT_EX_PER_DIV);
 
   if (params.prices_override) {
     priceSource = "override";
