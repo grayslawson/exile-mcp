@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
+import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parsePoe2Item } from "../crafting/parser.js";
 import { resolveBundledModPool } from "../data/pools.js";
-import { pricePoe2Item, type LeaguePricingStage } from "../economy/pricing.js";
+import { normalizePriceSource, normalizePricingMethod, priceSourceForMethod, pricePoe2Item, type LeaguePricingStage } from "../economy/pricing.js";
 import { assertSafePublicUrl } from "../meta/creators.js";
 import { lruGet, lruSet } from "../net/httpLimits.js";
 import { EXILE_MCP_TOOLS, EXILE_MCP_VERSION } from "./server.js";
@@ -236,7 +237,7 @@ export function sanitizeTelemetryValue(value: unknown, depth = 0): unknown {
 }
 
 /** Parses human sale strings like "4 div", "180 ex", "60 chaos" into ex equivalents. */
-export function parseSoldPriceToEx(rawPrice: string, divineInExalted = 266): number | null {
+export function parseSoldPriceToEx(rawPrice: string, divineInExalted = DEFAULT_EX_PER_DIV): number | null {
   const m = rawPrice.trim().toLowerCase().match(/^(\d+(?:\.\d+)?)\s*(div|divine|divines|ex|exalt|exalted|exalts|c|chaos)?$/);
   if (!m) return null;
   const amount = Number(m[1]);
@@ -895,7 +896,9 @@ export function extractTelemetryOutcome(
     }
   } else if (tool === "poe2_price_item") {
     const compsObj = asPlainObj(sc.comps);
-    if (typeof sc.pricingMethod === "string") summary.pricingMethod = sc.pricingMethod;
+    // Normalize pricingMethod to the canonical enum (legacy `zero_comp_fundamental_heuristic` -> `heuristic_fallback`).
+    const normalizedMethod = normalizePricingMethod(sc.pricingMethod);
+    if (normalizedMethod) summary.pricingMethod = normalizedMethod;
     const fallbackReason =
       typeof sc.fallbackReason === "string"
         ? sc.fallbackReason
@@ -942,12 +945,16 @@ export function extractTelemetryOutcome(
     const unknownMods = extractUnknownModTemplates(sc, tool);
     if (unknownMods !== undefined) summary.unknownModTemplates = unknownMods;
 
+    const explicitPriceSource = normalizePriceSource(sc.priceSource);
+    const priceSource =
+      explicitPriceSource ??
+      priceSourceForMethod(normalizedMethod) ??
+      (typeof sc.estimatedMinChaos === "number" || typeof sc.estimatedMinEx === "number" ? undefined : "none");
+    if (priceSource) summary.priceSource = priceSource;
+
     if (typeof sc.zeroCompFallback === "boolean") {
       summary.zeroCompFallback = sc.zeroCompFallback;
-    } else if (
-      sc.pricingMethod === "zero_comp_fundamental_heuristic" ||
-      (sc.pricingMethod === "heuristic_fallback" && compCount === 0)
-    ) {
+    } else if (normalizedMethod === "heuristic_fallback" && (compCount === 0 || priceSource === "heuristic")) {
       summary.zeroCompFallback = true;
     }
 
@@ -981,7 +988,7 @@ export function extractTelemetryOutcome(
     }
 
     // Passive live-vs-heuristic pricing calibration signal (zero PII)
-    if (sc.pricingMethod === "live_comps") {
+    if (normalizedMethod === "live_comps" || explicitPriceSource === "live_comps") {
       const roundDiv = (v: number): number =>
         v > 0 && v < 0.05 ? Math.round(v * 10000) / 10000 : Math.round(v * 100) / 100;
       const liveMinDiv = typeof sc.estimatedMinDiv === "number" ? sc.estimatedMinDiv : null;

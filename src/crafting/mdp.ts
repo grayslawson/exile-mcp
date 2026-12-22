@@ -31,7 +31,9 @@ import {
   type AbyssalLineageOmenSpec,
 } from "./odds.js";
 import { describeRestart3To1Recovery, effectiveBailoutCostEx } from "./recovery.js";
+import { DEFAULT_FLUX_PRICES_EX } from "./flux.js";
 import {
+  CRAFT_PRICE_METADATA,
   getBoneName,
   getBonePriceEx,
   getCatalystUnitPriceEx,
@@ -144,6 +146,10 @@ export interface CraftPlanResultExtended extends CraftPlanResult {
   restart_recovery?: SspRestartRecoverySummary;
   finisher_summary?: CraftPlanFinisherSummary;
   validation?: { verdict: string; blocked: number; unrecognized: number; reasons?: string[] };
+  /** Provisional placeholder price inputs still at default values because the caller did not override them. */
+  prices_unverified?: Array<{ key: string; value_ex: number; note: string }>;
+  /** Machine-readable flags for assumptions that are not verified live data (provisional prices, unconfirmed Forgemark lock odds). */
+  unverified?: string[];
 }
 
 function maxStepCostEx(steps: readonly CraftPlanStepExtended[]): number {
@@ -359,7 +365,7 @@ function formatFracturedApplied(
  */
 export const MAX_CRAFT_PLAN_SIMS = 10_000;
 
-export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResultExtended {
+function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExtended {
   const { resolved: prices, pricesUsed, catalystPrices, essencePrices } = mergeCraftPrices(input.prices);
   const rawSims = typeof input.sims === "number" && Number.isFinite(input.sims) ? Math.trunc(input.sims) : 2000;
   const sims = Math.max(200, Math.min(MAX_CRAFT_PLAN_SIMS, rawSims));
@@ -2754,4 +2760,52 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
     return attachAlternatives(hybridDesecratePlan);
   }
   return attachAlternatives(heuristicResult);
+}
+
+/**
+ * Public craft planner entry point. Wraps the solver and attaches explicit
+ * provisional/unverified pricing flags so callers can see when placeholder prices
+ * (Forgemark 260 / Bloodvial 110 / Alloy 150 ex, Void/Perfect Flux) were used instead
+ * of caller-supplied or live values.
+ */
+export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResultExtended {
+  const result = computeCraftPlanCore(input);
+  const { provisionalPriceKeys } = mergeCraftPrices(input.prices);
+  const rawPrices = (input.prices ?? {}) as Record<string, unknown>;
+  const fluxPrices = (rawPrices.fluxPrices ?? {}) as Record<string, unknown>;
+
+  const pricesUnverified: Array<{ key: string; value_ex: number; note: string }> = [];
+  const unverified: string[] = [];
+
+  for (const key of provisionalPriceKeys) {
+    const value = result.prices_used?.[key] ?? Number.NaN;
+    pricesUnverified.push({
+      key,
+      value_ex: value,
+      note: `${CRAFT_PRICE_METADATA[key]?.source ?? "provisional placeholder"} — pass prices.${key} to override`,
+    });
+    unverified.push(`price:${key}`);
+  }
+  for (const fluxKey of ["void-flux", "perfect-flux"] as const) {
+    if (typeof fluxPrices[fluxKey] === "number") continue;
+    const value = (result.prices_used?.[fluxKey] as number | undefined) ?? DEFAULT_FLUX_PRICES_EX[fluxKey] ?? Number.NaN;
+    pricesUnverified.push({
+      key: `flux:${fluxKey}`,
+      value_ex: value,
+      note: `provisional flux placeholder (${fluxKey}) — pass prices.fluxPrices["${fluxKey}"] to override`,
+    });
+    unverified.push(`price:${fluxKey}`);
+  }
+  if (input.includeForgemarks) {
+    unverified.push("forgemark_lock_odds_unconfirmed");
+  }
+
+  const out: CraftPlanResultExtended = { ...result, prices_unverified: pricesUnverified, unverified };
+  if (pricesUnverified.length > 0) {
+    out.provisional_notes = [
+      ...(result.provisional_notes ?? []),
+      `Unverified prices used: ${pricesUnverified.map((p) => `${p.key}=${p.value_ex} ex`).join(", ")}. Override via the prices argument for real market figures.`,
+    ];
+  }
+  return out;
 }

@@ -244,6 +244,42 @@ describe("telemetry problem signals and auto-triage filer", () => {
     expect(snap.autoTriage.available).toBe(false);
   });
 
+  it("buckets price items by normalized pricingMethod and priceSource incl. legacy and unknown", async () => {
+    // @ts-expect-error plain ESM without types
+    const mod = await import("../../deploy/telemetry/dashboard/server.mjs");
+    const nowMs = Date.parse("2026-12-22T12:00:00.000Z");
+    const ts = new Date(nowMs - 60_000).toISOString();
+    const mk = (i: number, summary: Record<string, unknown>) => ({
+      schemaVersion: 1,
+      kind: "tool_outcome",
+      receivedAt: ts,
+      installId: `2222222${i}-1111-4111-8111-111111111111`,
+      exileMcpVersion: "0.2.0-alpha.11",
+      patch: "1.0.0c",
+      payload: { tool: "poe2_price_item", ok: true, latencyMs: 40, summary },
+    });
+    const events = [
+      mk(1, { pricingMethod: "live_comps", priceSource: "live_comps", compCount: 6 }),
+      mk(2, { pricingMethod: "heuristic_fallback", priceSource: "heuristic", zeroCompFallback: true, compCount: 0 }),
+      mk(3, { pricingMethod: "zero_comp_fundamental_heuristic", compCount: 0 }),
+      mk(4, { pricingMethod: "mystery_method", priceSource: "none" }),
+      mk(5, { pricingMethod: "mystery_method" }),
+    ];
+    const snap = mod.buildDashboardSnapshot(events, { window: "24h", nowMs });
+    const ph = snap.pricingHealth;
+    expect(ph.totalPriceChecks).toBe(5);
+    expect(ph.pricingBuckets).toMatchObject({
+      liveComps: 1,
+      heuristicFallback: 2,
+      zeroCompFallback: 2,
+      unknownMethod: 2,
+      legacyZeroCompMethod: 1,
+    });
+    expect(ph.priceSourceCounts).toEqual({ live_comps: 1, heuristic: 2, none: 1, unknown: 1 });
+    expect(snap.kpis.pricingBuckets).toEqual(ph.pricingBuckets);
+    expect(ph.unknownPricingMethodCount).toBe(2);
+  });
+
   it("files a deduplicated GitHub issue with a scrubbed public body and updates it on later runs", async () => {
     // @ts-expect-error plain ESM without types
     const ing = await import("../../deploy/telemetry/ingest-server.mjs");

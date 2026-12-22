@@ -1,4 +1,5 @@
 import { computeCraftPlan } from "../crafting/mdp.js";
+import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { adviseMidCraft } from "../crafting/midcraft.js";
 import { parsePoe2Item } from "../crafting/parser.js";
 import {
@@ -119,7 +120,7 @@ function resolvePoolForItem(
 export function compareSemiFinishedVsFinished(
   input: CompareSemiFinishedInput,
 ): CompareSemiFinishedResult {
-  const exPerDiv = Math.max(1, Number.isFinite(input.exPerDiv) ? (input.exPerDiv ?? 266) : 266);
+  const exPerDiv = Math.max(1, Number.isFinite(input.exPerDiv) ? (input.exPerDiv ?? DEFAULT_EX_PER_DIV) : DEFAULT_EX_PER_DIV);
   const maxResults = Math.max(1, Math.min(100, Math.floor(input.maxResults ?? 20)));
   const targets = (input.targets ?? []).map((t) => t.trim()).filter(Boolean);
 
