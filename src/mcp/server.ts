@@ -664,7 +664,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_pob_tree_next",
     description:
-      "Rank next passive nodes for a PoB2 1.0 build (Notables, Keystones, Jewel Sockets) by calculated DPS and EHP gain per point. Includes exact shortest paths; read-only; enforces Weapon Set points; without EXILE_MCP_POB_SRC + LUAJIT returns paths only; returns { candidates, calculation, main_skill, main_socket_group, config, warnings }.",
+      "Rank next passive nodes for a PoB2 1.0 build (Notables, Keystones, Jewel Sockets) by PoB DPS and EHP gain per point. Exact shortest paths; read-only; enforces Weapon Set points; main_skill/config override main skill; no engine falls back to pathing_only; returns { candidates, calculation, main_skill, main_socket_group, config, warnings }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -690,7 +690,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_anoint_plan",
     description:
-      "Optimize Amulet Anoint Notables and Liquid Emotion costs: swaps each unallocated Notable as the anoint in headless PoB. Ranks by net DPS/EHP change; read-only; PoB2 1.0 recipes (some tagged inherited_from_0_5_verify_in_game), live poe2scout prices when execute=true; returns { build, price_source, calculation, recommendations, warnings }.",
+      "Optimize Amulet Anoint Notables and Liquid Emotion costs: swaps each unallocated Notable as the anoint in headless PoB. Ranks by DPS/EHP change; read-only; PoB2 1.0 recipes; live poe2scout prices when execute=true; no engine gives candidates_only (costs only, no DPS); returns { build, price_source, calculation, recommendations, warnings }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",

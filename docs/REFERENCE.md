@@ -6,7 +6,7 @@
 
 ### Headless PoB2 LuaJIT Simulation (Batched)
 
-`exile-mcp` runs real headless **Path of Building (PoE2)** calculations via a long-lived LuaJIT process (or optional HTTP `services/pob-engine`). Batched simulations power:
+`exile-mcp` runs real headless **Path of Building (PoE2)** calculations via a long-lived LuaJIT process (or optional HTTP `services/pob-engine`). Use **PathOfBuilding-PoE2 v0.27.0 or newer** (the current 1.0 tree and headless wrapper semantics); older checkouts fail with a 1_0 passive-tree hint. Batched simulations power:
 
 - **`poe2_pob_weights`**: Single-call batched perturbation pass (~`478ms` warm) deriving exact `dDPS%`/`dEHP%` per unit + Trade2 weighted stat filter entries (refuses cleanly with `unavailable` if no engine is configured).
 - **`poe2_whatif`**: Equip items, allocate/unallocate passives, add/remove/swap supports, socket jewels, or toggle config flags and read back exact before/after/delta DPS (every skill), life, ES, evasion, resists, attribute requirements, and max hits. Pass `compare` (up to 100 candidate items, ranked in one engine call) to sift trade results; `skill_dps: true` adds the slower per-skill pass to a comparison. Warns when charges are assumed up.
@@ -17,7 +17,8 @@
 **Zero-hallucination rule:** Without a configured calc engine, tools never invent DPS or EHP numbers — `poe2_pob_weights` returns `unavailable`, `poe2_whatif` returns `no calc engine configured`, `poe2_pob_tree_next` returns paths only (`pathing_only`), and `poe2_anoint_plan` lists Emotion costs only (`candidates_only`).
 
 **Auto-detection & Setup (Windows / macOS / Linux):**
-- **Windows:** Installed PoB2 (`%APPDATA%\Path of Building Community (PoE2)`, `%LOCALAPPDATA%\Programs\...`, `Program Files`) and `luajit` (`PATH`, Scoop, Winget, Chocolatey) are auto-detected. Since the Windows PoB2 installer does not bundle `luajit.exe`, install it once with `scoop install luajit` or `winget install DEVCOM.LuaJIT`.
+- **One-command setup (Linux, PoB2 v0.27.0+):** `git clone --depth 1 https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2 ~/PathOfBuilding-PoE2 && { command -v luajit >/dev/null || sudo apt-get install -y luajit; } && export EXILE_MCP_POB_SRC=~/PathOfBuilding-PoE2`. `exile-mcp doctor` prints the matching command for Windows/macOS/Linux and `NoEngineError` names the candidates it tried.
+- **Windows:** Installed PoB2 (`%APPDATA%\Path of Building Community (PoE2)`, `%LOCALAPPDATA%\Programs\...`, `Program Files`) and `luajit` (`PATH`, Scoop, Winget, Chocolatey) are auto-detected. Since the Windows PoB2 installer does not bundle `luajit.exe`, install it once with `scoop install luajit` or `winget install DEVCOM.LuaJIT`; wrapper hosts around PoB's own `lua51.dll` that do not answer `-v` must be set as an explicit `LUAJIT` path.
 - **macOS / Linux:** Install `luajit` + the `luautf8` rock (`brew install luajit luarocks && luarocks install luautf8` or your distro's packages), and point `EXILE_MCP_POB_SRC` at a [PathOfBuilding-PoE2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) checkout or install folder (auto-detected if present in standard paths; nothing is ever written to it).
 - A first cold calculation on a build takes ~10 seconds; subsequent batched ops reuse the warm LuaJIT worker.
 
@@ -56,11 +57,11 @@ Build inputs accepted by PoB2 tools (and `poe2_meta_snapshot` via `code_or_xml`)
 | **PoB2** | `poe2_pob_weights` | Batched single-call headless LuaJIT perturbation pass (~`478ms` warm) deriving exact `dDPS%`/`dEHP%` per unit + Trade2 weighted stat filter entries (refuses cleanly if no engine is configured) |
 | **PoB2** | `poe2_whatif` | Real Path of Building calc for batched what-if changes (equip item, allocate nodes, swap supports, socket jewel, config): before/after/delta DPS, defences, attributes vs requirements, max hits; `compare` ranks up to 100 candidate items in one call |
 | **PoB2** | `poe2_pob_tree` | Decode allocated PoE2 1.0 passive tree (Keystones, class-switchable Notables, Jewel Sockets) |
-| **PoB2** | `poe2_pob_tree_next` | Next Notables/Keystones/Jewel Sockets ranked by Path of Building's calculated DPS/EHP per point, enforcing Weapon Set rules |
+| **PoB2** | `poe2_pob_tree_next` | Next Notables/Keystones/Jewel Sockets ranked by Path of Building's calculated DPS/EHP per point, enforcing Weapon Set rules; `main_skill`/`config` pick the skill and Config-tab overrides (`pathing_only` without an engine) |
 | **PoB2** | `poe2_pob_spirit` | Exact 0/1 knapsack Spirit reservation solver and next Spirit breakpoint |
 | **PoB2** | `poe2_pob_fix_gaps` | Minimal Rune, Soul Core, and 5 `Flux` swap socket plan for elemental/chaos res and attributes |
 | **PoB2** | `poe2_rune_compare` | Compare 1.0 Runes, Soul Cores, Idols, `Flux` swaps & socket-bound Augments with local-mod & Extra-Ele math and batched PoB2 simulation |
-| **PoB2** | `poe2_anoint_plan` | Amulet Anoint & Liquid Emotion (incl. Jewel `Liquid Emotions`) optimizer: DPS/EHP changes calculated by Path of Building, live `poe2scout` prices and Trade2 URLs |
+| **PoB2** | `poe2_anoint_plan` | Amulet Anoint & Liquid Emotion (incl. Jewel `Liquid Emotions`) optimizer: DPS/EHP changes calculated by Path of Building, live `poe2scout` prices and Trade2 URLs; returns `candidates_only` (Emotion costs, no DPS ranking) without an engine |
 | **PoB2** | `poe2_pob_supports` | Legal PoE2 support gem ranker (Tiers 1–5 + Lineage) enforcing per-skill uniqueness & 1-copy Lineage cap |
 | **PoB2** | `poe2_pob_compare` | Side-by-side PoB2 comparison across DPS, EHP, gear slots, and Gold respec cost |
 | **PoB2** | `poe2_pob_roadmap` | Multi-slot joint gear/rune/`Flux`/passive optimizer across 4 budget tiers (`0.5` to `50+ div`) with goal presets (`balanced`, `bossing`, `mapping`, `mf_rarity`) and real Craft/Finish candidates |

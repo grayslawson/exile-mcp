@@ -326,6 +326,43 @@ function asPlainObj(v: unknown): Record<string, unknown> | null {
   return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 }
 
+const POB_ENGINE_MODES = new Set(["http", "local", "none"]);
+const POB_ESTIMATION_METHODS = new Set(["none", "heuristic_estimate", "pob_engine"]);
+const POB_FAILURE_STAGES = new Set(["config", "spawn", "startup", "timeout", "protocol", "http", "engine", "input", "unknown"]);
+
+function isNinjaCharacterUrlRefusal(error: unknown, message: string | null): boolean {
+  if (asPlainObj(error)?.name === "NinjaCharacterUrlError") return true;
+  return Boolean(
+    message &&
+      /poe\.ninja character\/profile pages/i.test(message) &&
+      /does not call or bypass/i.test(message),
+  );
+}
+
+function pobFailureStageFrom(sc: Record<string, unknown> | null | undefined, error: unknown): string | undefined {
+  const stats = asPlainObj(sc?.stats);
+  const provenance = asPlainObj(sc?.provenance);
+  const candidates = [
+    asPlainObj(error)?.failureStage,
+    sc?.failure_stage,
+    sc?.engine_failure_stage,
+    sc?.engineFailureStage,
+    stats?.engine_failure_stage,
+    provenance?.failure_stage,
+  ];
+  for (const c of candidates) {
+    if (typeof c === "string" && POB_FAILURE_STAGES.has(c)) return c;
+  }
+  return undefined;
+}
+
+function firstAllowedString(values: unknown[], allowed: Set<string> | null): string | undefined {
+  for (const v of values) {
+    if (typeof v === "string" && v.trim() && (allowed === null || allowed.has(v))) return v;
+  }
+  return undefined;
+}
+
 const POB_FINGERPRINT_TOOLS = new Set([
   "poe2_pob_audit",
   "poe2_whatif",
@@ -831,6 +868,12 @@ export function extractTelemetryOutcome(
   if (errMsg) {
     summary.error = sanitizeTelemetryString(errMsg, 200);
   }
+  // Expected refusals (e.g. poe.ninja share pages we deliberately do not fetch) are informative, not tool errors.
+  if (isNinjaCharacterUrlRefusal(error, errMsg) || isNinjaCharacterUrlRefusal(rpcError, errMsg)) {
+    summary.expected_refusal = true;
+  }
+  const earlyFailureStage = pobFailureStageFrom(sc, error);
+  if (earlyFailureStage) summary.failure_stage = earlyFailureStage;
 
   if (!sc) return summary;
 
@@ -1296,6 +1339,8 @@ export function extractTelemetryOutcome(
     tool === "poe2_rune_compare" ||
     tool === "poe2_upgrade_efficiency"
   ) {
+    const provenance = asPlainObj(sc.provenance);
+    const stats = asPlainObj(sc.stats);
     const rawMethod =
       typeof sc.engineMode === "string"
         ? sc.engineMode
@@ -1305,10 +1350,33 @@ export function extractTelemetryOutcome(
             ? sc.method
             : typeof sc.calculation === "string"
               ? sc.calculation
-              : undefined;
+              : typeof stats?.estimation_method === "string"
+                ? stats.estimation_method
+                : typeof provenance?.pob_engine_mode === "string"
+                  ? provenance.pob_engine_mode
+                  : undefined;
     if (rawMethod) {
-      summary.engineMode = /pob|engine/i.test(rawMethod) ? "pob_engine" : "heuristic";
+      summary.engineMode = /pob|engine|local|http/i.test(rawMethod) ? "pob_engine" : "heuristic";
     }
+    const pobEngineMode = firstAllowedString(
+      [provenance?.pob_engine_mode, sc.pob_engine_mode, sc.pobEngineMode, sc.engineMode],
+      POB_ENGINE_MODES,
+    );
+    if (pobEngineMode) summary.pob_engine_mode = pobEngineMode;
+    const estimationMethod = firstAllowedString(
+      [stats?.estimation_method, sc.estimation_method, sc.estimationMethod],
+      POB_ESTIMATION_METHODS,
+    );
+    if (estimationMethod) summary.estimation_method = estimationMethod;
+    const dpsAdjustmentMethod = firstAllowedString(
+      [stats?.dps_adjustment_method, sc.dps_adjustment_method, sc.dpsAdjustmentMethod],
+      null,
+    );
+    if (dpsAdjustmentMethod) {
+      summary.dps_adjustment_method = sanitizeTelemetryString(dpsAdjustmentMethod, 80);
+    }
+    const failureStage = earlyFailureStage ?? pobFailureStageFrom(sc, error);
+    if (failureStage) summary.failure_stage = failureStage;
     const build = asPlainObj(sc.build) ?? asPlainObj(sc.character);
     const ascendancy =
       typeof build?.ascendancy === "string"

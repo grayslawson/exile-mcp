@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { engineStatus } from "../pob/engine.js";
+import { engineStatus, pobSetupCommand } from "../pob/engine.js";
 import { formatUserAgent } from "../net/userAgent.js";
 import { getDefaultPobBuildsDirs, listLocalPobBuilds } from "../pob/localDiscovery.js";
 
@@ -185,6 +185,7 @@ async function checkPobEngine(
   dataDir: string,
   env: NodeJS.ProcessEnv,
   fetchImpl: typeof fetch,
+  platform: NodeJS.Platform,
 ): Promise<DoctorCheck> {
   const hasBundledScripts = existsSync(join(dataDir, "pob-engine", "engine.lua"));
   const status = await engineStatus(env, fetchImpl);
@@ -202,7 +203,7 @@ async function checkPobEngine(
     label: "PoB2 LuaJIT",
     status: "warn",
     detail: `Heuristic-only (${status.detail}; bundled scripts: ${hasBundledScripts ? "yes" : "no"})`,
-    ...(status.hint ? { fix: status.hint } : {}),
+    fix: `${status.hint ? `${status.hint}. ` : ""}One-command setup (PoB2 v0.27.0+): ${pobSetupCommand(platform)}`,
   };
 }
 
@@ -312,7 +313,7 @@ export async function runDoctor(opts: RunDoctorOptions = {}): Promise<DoctorRepo
     checkEntitiesPack(dataDir, env),
     checkLiveCatalog(dataDir, nowMs),
     checkGamedataSqlite(dataDir),
-    await checkPobEngine(dataDir, env, fetchImpl),
+    await checkPobEngine(dataDir, env, fetchImpl, platform),
     checkLocalPobBuilds(opts, env),
     checkTrade2Auth(env),
   ];

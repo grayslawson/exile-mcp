@@ -262,8 +262,9 @@ export function planTriageIssues(events, nowMs, opts = {}) {
     const version = typeof ev.exileMcpVersion === "string" ? ev.exileMcpVersion : "";
     const installId = typeof ev.installId === "string" ? ev.installId : "";
     const ok = payload.ok !== false;
+    const expectedRefusal = summary.expected_refusal === true;
 
-    if (!ok || typeof summary.error === "string") {
+    if ((!ok || typeof summary.error === "string") && !expectedRefusal) {
       const rawErr = typeof summary.error === "string" && summary.error.trim() ? summary.error : "tool_error";
       const normalized = normalizeErrorKey(scrubTriagePublicText(rawErr, 300)) || "tool_error";
       const key = `error::${tool}::${normalized}`;

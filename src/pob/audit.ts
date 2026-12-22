@@ -1,5 +1,5 @@
 import { loadQuestsPack10 } from "../data/gamedata.js";
-import { resolveEngine, runOp } from "./engine.js";
+import { EngineError, NoEngineError, resolveEngine, runOp } from "./engine.js";
 import {
   decodePobCodeToXml,
   extractBuildDps,
@@ -73,6 +73,8 @@ export interface PobAuditResult {
       | "heuristic_config_discount (not simulated against boss stats)"
       | "none";
     estimation_method?: "pob_engine" | "heuristic_estimate" | "none";
+    /** Set when a PoB engine call failed and the audit fell back to the heuristic estimate. */
+    engine_failure_stage?: "config" | "spawn" | "startup" | "timeout" | "protocol" | "http" | "engine" | "unknown";
     pinnacle_boss_dps?: number;
     dps_adjustment_note: string;
     damage_breakdown: PobDamageBreakdown;
@@ -1723,7 +1725,8 @@ export async function auditPobBuildWithEngine(
         : {}),
       verdict: `Found ${base.bottlenecks.length} priority bottleneck(s) and ${flags.length} config flag(s). Raw PoB DPS is ${base.stats.raw_pob_dps.toLocaleString()}; PoB-simulated Pinnacle Boss DPS is ${pinnacleDps.toLocaleString()}${otherFlags.length ? `, sustainable ~${adjustedDps.toLocaleString()}` : ""}.`,
     };
-  } catch {
-    return base;
+  } catch (e) {
+    const stage = e instanceof EngineError || e instanceof NoEngineError ? e.failureStage : "unknown";
+    return { ...base, stats: { ...base.stats, engine_failure_stage: stage } };
   }
 }

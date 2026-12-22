@@ -44,9 +44,39 @@ function resolveIdleTimeoutMs(env: Env = process.env): number {
   return DEFAULT_IDLE_TIMEOUT_MS;
 }
 
+export type EngineFailureStage = "config" | "spawn" | "startup" | "timeout" | "protocol" | "http" | "engine";
+
+/** Error raised by the PoB engine layer; carries the bring-up/runtime stage that failed (used by telemetry). */
+export class EngineError extends Error {
+  readonly failureStage: EngineFailureStage;
+  constructor(stage: EngineFailureStage, message: string) {
+    super(message);
+    this.name = "EngineError";
+    this.failureStage = stage;
+  }
+}
+
+/** Minimum Path of Building (PoE2) release with the current 1_0 tree and headless wrapper semantics. */
+export const POB2_MIN_VERSION = "0.27.0";
+export const POB2_REPO_URL = "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2";
+
+/** One copy-paste setup command for a working PoB2 headless engine (checkout + LuaJIT + env vars). */
+export function pobSetupCommand(platform: NodeJS.Platform = process.platform): string {
+  if (platform === "win32") {
+    return `git clone --depth 1 ${POB2_REPO_URL} "$env:USERPROFILE\\PathOfBuilding-PoE2"; scoop install luajit; $env:EXILE_MCP_POB_SRC = "$env:USERPROFILE\\PathOfBuilding-PoE2"`;
+  }
+  if (platform === "darwin") {
+    return `git clone --depth 1 ${POB2_REPO_URL} ~/PathOfBuilding-PoE2 && brew install luajit luarocks && luarocks install luautf8 && export EXILE_MCP_POB_SRC=~/PathOfBuilding-PoE2`;
+  }
+  return `git clone --depth 1 ${POB2_REPO_URL} ~/PathOfBuilding-PoE2 && { command -v luajit >/dev/null || sudo apt-get install -y luajit; } && export EXILE_MCP_POB_SRC=~/PathOfBuilding-PoE2`;
+}
+
 export class NoEngineError extends Error {
+  readonly failureStage = "config" as const;
   constructor(detail: string) {
-    super(`no calc engine configured (${detail}). Set EXILE_MCP_POB_SRC (PathOfBuilding-PoE2 v0.25.0+ checkout or install) and LUAJIT, or POB_ENGINE_URL for an HTTP engine; see "Calculation engine" in the README.`);
+    super(
+      `no calc engine configured (${detail}). Set EXILE_MCP_POB_SRC (PathOfBuilding-PoE2 v${POB2_MIN_VERSION}+ checkout or install) and LUAJIT, or POB_ENGINE_URL for an HTTP engine; see "Calculation engine" in docs/REFERENCE.md. One-command setup: ${pobSetupCommand()}`,
+    );
     this.name = "NoEngineError";
   }
 }
@@ -93,12 +123,91 @@ export function findPobSrc(env: Env = process.env): string | null {
   return null;
 }
 
-/** LUAJIT env, then luajit on PATH, then the usual Windows installs (scoop, winget, Program Files, chocolatey). */
-export function findLuajit(env: Env = process.env): string | null {
-  // An explicit path is trusted: PoB 0.26+ needs wrapper hosts around its own lua51.dll that often lack `-v`.
-  const explicit = env.LUAJIT?.trim();
-  if (explicit && statSync(explicit, { throwIfNoEntry: false })?.isFile()) return explicit;
-  const raw: Array<string | undefined> = [explicit, "luajit"];
+function fileExists(p: string): boolean {
+  try {
+    return statSync(p, { throwIfNoEntry: false })?.isFile() === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Resolves a file path or a bare command name to an absolute file path. PATH lookup uses the supplied
+ * env (PATH/Path and PATHEXT on Windows) so probes behave the same as the spawn environment.
+ */
+export function resolveCommand(cmd: string, env: Env = process.env): string | null {
+  const raw = cmd.trim();
+  if (!raw) return null;
+  if (/[\\/]/.test(raw) || /^[A-Za-z]:/.test(raw)) {
+    const abs = resolve(raw);
+    return fileExists(abs) ? abs : null;
+  }
+  const pathVar = env.PATH ?? env.Path ?? "";
+  const exts =
+    process.platform === "win32" ? ["", ...(env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean)] : [""];
+  for (const dir of pathVar.split(process.platform === "win32" ? ";" : ":")) {
+    if (!dir) continue;
+    for (const ext of exts) {
+      const name = ext && !/\.[A-Za-z0-9]+$/.test(raw) ? `${raw}${ext}` : raw;
+      const cand = resolve(dir, name);
+      if (fileExists(cand)) return cand;
+    }
+  }
+  return null;
+}
+
+interface LuajitProbe {
+  ok: boolean;
+  found: boolean;
+  reason: string;
+}
+
+function probeLuajit(candidate: string, env: Env): LuajitProbe {
+  const r = spawnSync(candidate, ["-v"], {
+    encoding: "utf8",
+    timeout: 10_000,
+    shell: false,
+    windowsHide: true,
+    env: buildSafeEngineEnv(env),
+  });
+  if (r.error) {
+    const code = (r.error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") return { ok: false, found: false, reason: "not found" };
+    return { ok: false, found: true, reason: `could not be run (${r.error.message})` };
+  }
+  const out = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
+  if (r.status === 0 && /luajit/i.test(out)) return { ok: true, found: true, reason: "" };
+  if (r.status === 0 && !out) {
+    return {
+      ok: false,
+      found: true,
+      reason:
+        "`-v` printed nothing (a wrapper host around LuaJIT/PoB's lua51.dll often has no -v; set LUAJIT to its full path, which is trusted without the probe)",
+    };
+  }
+  const snippet = out.slice(0, 200);
+  return {
+    ok: false,
+    found: true,
+    reason: `\`-v\` exited ${r.status} without reporting LuaJIT${snippet ? `: ${snippet}` : ""}`,
+  };
+}
+
+export interface LuajitProbeFailure {
+  candidate: string;
+  reason: string;
+}
+
+export interface LuajitSearch {
+  luajit: string | null;
+  /** Set when LUAJIT was given but resolved neither to a file nor to a command on PATH. */
+  explicitMissing?: string;
+  /** Auto-detected candidates (luajit on PATH, Windows installs) that exist but failed the `-v` probe. */
+  probeFailures: LuajitProbeFailure[];
+}
+
+function luajitCandidates(env: Env): string[] {
+  const raw: string[] = ["luajit"];
   if (process.platform === "win32") {
     const { home, localAppData, programFiles, choco } = winPaths(env);
     if (home) {
@@ -116,28 +225,39 @@ export function findLuajit(env: Env = process.env): string | null {
     if (programFiles) raw.push(join(programFiles, "luajit", "luajit.exe"));
     if (choco) raw.push(join(choco, "bin", "luajit.exe"));
   }
-  const seen = new Set<string>();
-  for (const c of raw) {
-    if (!c || seen.has(c)) continue;
-    seen.add(c);
-    const r = spawnSync(c, ["-v"], {
-      encoding: "utf8",
-      timeout: 10_000,
-      shell: false,
-      windowsHide: true,
-      env: buildSafeEngineEnv(env),
-    });
-    if (r.status === 0 && /luajit/i.test(`${r.stdout ?? ""}${r.stderr ?? ""}`)) return c;
-  }
-  return null;
+  return raw;
 }
 
-/** Why an explicit LUAJIT that is not a file path failed the `-v` probe, for the status reason. */
-function probeFailure(c: string, env: Env): string {
-  const r = spawnSync(c, ["-v"], { encoding: "utf8", timeout: 10_000, shell: false, windowsHide: true, env: buildSafeEngineEnv(env) });
-  if (r.error) return `could not be run (${r.error.message})`;
-  const out = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim().slice(0, 200);
-  return `\`-v\` exited ${r.status} without reporting LuaJIT${out ? `: ${out}` : ""}`;
+function candidateLabel(target: string, resolved: string): string {
+  return target === "luajit" ? `luajit (${resolved})` : resolved;
+}
+
+/**
+ * Finds a LuaJIT command. An explicit `LUAJIT` is trusted as-is (file path or PATH command) with no
+ * `-v` probe, because PoB2 0.27 wrapper hosts around PoB's own lua51.dll often lack `-v`. Auto-detected
+ * candidates (luajit on PATH, Windows installs) must answer `-v`; existing ones that fail are reported
+ * with their probe reason instead of being skipped silently.
+ */
+export function searchLuajit(env: Env = process.env): LuajitSearch {
+  const probeFailures: LuajitProbeFailure[] = [];
+  const explicit = env.LUAJIT?.trim();
+  if (explicit) {
+    const resolved = resolveCommand(explicit, env);
+    if (resolved) return { luajit: resolved, probeFailures };
+  }
+  for (const target of luajitCandidates(env)) {
+    const resolved = resolveCommand(target, env);
+    if (!resolved) continue;
+    const probe = probeLuajit(resolved, env);
+    if (probe.ok) return { luajit: resolved, probeFailures };
+    if (probe.found) probeFailures.push({ candidate: candidateLabel(target, resolved), reason: probe.reason });
+  }
+  return { luajit: null, ...(explicit ? { explicitMissing: explicit } : {}), probeFailures };
+}
+
+/** LUAJIT env (trusted), then luajit on PATH, then the usual Windows installs (scoop, winget, Program Files, chocolatey). */
+export function findLuajit(env: Env = process.env): string | null {
+  return searchLuajit(env).luajit;
 }
 
 export function resolveEngine(env: Env = process.env): EngineConfig {
@@ -152,13 +272,18 @@ export function resolveEngine(env: Env = process.env): EngineConfig {
         : "EXILE_MCP_POB_SRC is not set and no PoB install was found",
     };
   }
-  const luajit = findLuajit(env);
-  if (!luajit) {
-    const explicit = env.LUAJIT?.trim();
-    const why = explicit ? `LUAJIT=${explicit} ${probeFailure(explicit, env)}` : "set LUAJIT to a luajit executable (Windows: scoop install luajit)";
-    return { mode: "none", reason: `LuaJIT not found: ${why}` };
+  const search = searchLuajit(env);
+  if (!search.luajit) {
+    const parts: string[] = [];
+    if (search.explicitMissing) parts.push(`LUAJIT=${search.explicitMissing} could not be run: not an existing file or a command on PATH`);
+    for (const f of search.probeFailures) parts.push(`${f.candidate}: ${f.reason}`);
+    if (parts.length === 0) parts.push("`luajit` was not found on PATH and no Windows LuaJIT install was found");
+    const wrapperNote = search.probeFailures.some((f) => /-v/.test(f.reason))
+      ? "; a wrapper host that does not answer -v can still be used by setting LUAJIT to its full path"
+      : "";
+    return { mode: "none", reason: `LuaJIT not found: ${parts.join("; ")}${wrapperNote}` };
   }
-  return { mode: "local", luajit, src };
+  return { mode: "local", luajit: search.luajit, src };
 }
 
 export interface EngineStatus {
@@ -188,7 +313,7 @@ export async function engineStatus(env: Env = process.env, fetchImpl: typeof fet
     mode: "local",
     detail: `${cfg.luajit} + ${cfg.src}`,
     pob: { trees, ref: null },
-    ...(trees.includes("1_0") ? {} : { hint: "this PoB checkout has no 1_0 passive tree; use v0.25.0 or newer" }),
+    ...(trees.includes("1_0") ? {} : { hint: `this PoB checkout has no 1_0 passive tree; use PathOfBuilding-PoE2 v${POB2_MIN_VERSION} or newer` }),
   };
 }
 
@@ -203,6 +328,7 @@ interface Local {
   proc: ChildProcessWithoutNullStreams;
   ready: Promise<void>;
   pending: Map<string, { resolve: (m: Record<string, unknown>) => void; reject: (e: Error) => void }>;
+  rejectReady: (e: Error) => void;
   seq: number;
   queue: Promise<unknown>;
   idleTimer: ReturnType<typeof setTimeout> | null;
@@ -237,10 +363,12 @@ function armIdleTimer(l: Local, idleMs: number): void {
   l.idleTimer = t;
 }
 
-function stopLocal(l: Local, why: string): void {
+function stopLocal(l: Local, why: string, stage: EngineFailureStage = "engine"): void {
   clearIdleTimer(l);
   if (local === l) local = null;
-  for (const p of l.pending.values()) p.reject(new Error(why));
+  const err = new EngineError(stage, why);
+  l.rejectReady(err);
+  for (const p of l.pending.values()) p.reject(err);
   l.pending.clear();
   try {
     l.proc.kill();
@@ -264,26 +392,37 @@ function startLocal(cfg: Extract<EngineConfig, { mode: "local" }>): Local {
     LUA_PATH: [join(runtime, "lua", "?.lua"), join(runtime, "lua", "?", "init.lua"), "./?.lua"].join(";"),
     LUA_CPATH: [join(runtime, "?.dll"), join(runtime, "?.so"), ""].join(";"),
   };
-  const proc = spawn(cfg.luajit, [join(ENGINE_DIR, "engine.lua")], {
-    cwd: cfg.src,
-    env,
-    stdio: ["pipe", "pipe", "pipe"],
-    shell: false,
-    windowsHide: true,
-  });
+  const engineLua = join(ENGINE_DIR, "engine.lua");
+  const stdio: ["pipe", "pipe", "pipe"] = ["pipe", "pipe", "pipe"];
+  // Windows wrapper hosts (.cmd/.bat) cannot be spawned directly; run them through cmd.exe.
+  const isWinScript = process.platform === "win32" && /\.(?:cmd|bat)$/i.test(cfg.luajit);
+  const spawnOpts = { cwd: cfg.src, env, stdio, shell: false, windowsHide: true };
+  const proc = isWinScript
+    ? spawn(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `""${cfg.luajit}" "${engineLua}""`], spawnOpts)
+    : spawn(cfg.luajit, [engineLua], spawnOpts);
   let onReady!: () => void;
   let onDead!: (e: Error) => void;
-  const ready = new Promise<void>((res, rej) => { onReady = res; onDead = rej; });
+  let becameReady = false;
+  const ready = new Promise<void>((res, rej) => {
+    onReady = () => {
+      becameReady = true;
+      res();
+    };
+    onDead = rej;
+  });
   ready.catch(() => undefined);
-  const l: Local = { cfg, proc, pending: new Map(), seq: 0, queue: Promise.resolve(), ready, idleTimer: null };
-  const die = (why: string) => { onDead(new Error(why)); stopLocal(l, why); };
+  const l: Local = { cfg, proc, pending: new Map(), rejectReady: onDead, seq: 0, queue: Promise.resolve(), ready, idleTimer: null };
+  const die = (why: string, stage: EngineFailureStage) => {
+    onDead(new EngineError(stage, why));
+    stopLocal(l, why, stage);
+  };
   let buf = "";
   let tail = "";
   proc.stdout.setEncoding("utf8");
   proc.stdout.on("data", (chunk: string) => {
     buf += chunk;
     if (buf.length > MAX_STDOUT_BUFFER_BYTES) {
-      die(`PoB engine stdout exceeded ${MAX_STDOUT_BUFFER_BYTES} byte safety limit`);
+      die(`PoB engine stdout exceeded ${MAX_STDOUT_BUFFER_BYTES} byte safety limit`, "protocol");
       return;
     }
     let nl: number;
@@ -303,8 +442,8 @@ function startLocal(cfg: Extract<EngineConfig, { mode: "local" }>): Local {
   proc.stderr.setEncoding("utf8");
   proc.stderr.on("data", (c: string) => { tail = (tail + c).slice(-600); });
   proc.stdin.on("error", () => undefined); // the exit handler reports it
-  proc.on("error", (e) => die(`could not start LuaJIT (${cfg.luajit}): ${e.message}`));
-  proc.on("exit", (code) => die(`PoB engine exited (code ${code})${tail ? `: ${tail.trim()}` : ""}`));
+  proc.on("error", (e) => die(`could not start LuaJIT (${cfg.luajit}): ${e.message}`, "spawn"));
+  proc.on("exit", (code) => die(`PoB engine exited (code ${code})${tail ? `: ${tail.trim()}` : ""}`, becameReady ? "engine" : "startup"));
   setRef(l, false);
   return l;
 }
@@ -313,20 +452,30 @@ function startLocal(cfg: Extract<EngineConfig, { mode: "local" }>): Local {
 export function shutdownEngine(): void { if (local) stopLocal(local, "shutdown"); }
 
 async function httpOp<T>(url: string, op: string, xml: string, args: object, fetchImpl: typeof fetch, campaignQuests: boolean): Promise<T> {
-  const res = await fetchImpl(`${url}/op`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ op, xml, args, campaignQuests }),
-    signal: AbortSignal.timeout(OP_TIMEOUT_MS),
-  });
-  const text = await readResponseTextWithCap(res, MAX_HTTP_ENGINE_RESPONSE_BYTES, "pob-engine");
+  let res: Response;
+  try {
+    res = await fetchImpl(`${url}/op`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ op, xml, args, campaignQuests }),
+      signal: AbortSignal.timeout(OP_TIMEOUT_MS),
+    });
+  } catch (e) {
+    throw new EngineError("http", `pob-engine request failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  let text: string;
+  try {
+    text = await readResponseTextWithCap(res, MAX_HTTP_ENGINE_RESPONSE_BYTES, "pob-engine");
+  } catch (e) {
+    throw new EngineError("http", `pob-engine response failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
   let body: { ok?: boolean; result?: T; error?: string };
   try {
     body = JSON.parse(text);
   } catch {
-    throw new Error(`pob-engine ${res.status}: ${text.slice(0, 200)}`);
+    throw new EngineError("http", `pob-engine ${res.status}: ${text.slice(0, 200)}`);
   }
-  if (!body.ok || body.result === undefined) throw new Error(`PoB engine: ${body.error ?? `HTTP ${res.status}`}`);
+  if (!body.ok || body.result === undefined) throw new EngineError("engine", `PoB engine: ${body.error ?? `HTTP ${res.status}`}`);
   return body.result;
 }
 
@@ -440,10 +589,10 @@ async function runOnce<T>(op: string, xml: string, args: object, opts: { env?: E
   const run = async (): Promise<T> => {
     clearIdleTimer(l);
     setRef(l, true);
-    const timer = setTimeout(() => stopLocal(l, `PoB engine timed out after ${OP_TIMEOUT_MS}ms`), OP_TIMEOUT_MS);
+    const timer = setTimeout(() => stopLocal(l, `PoB engine timed out after ${OP_TIMEOUT_MS}ms`, "timeout"), OP_TIMEOUT_MS);
     try {
       await l.ready;
-      if (local !== l) throw new Error("PoB engine exited before this request");
+      if (local !== l) throw new EngineError("engine", "PoB engine exited before this request");
       const id = String(++l.seq);
       // the engine reloads only when this changes; quest-node allocation happens at load, so it is part of the key
       const key = createHash("sha1").update(xml).update(campaignQuests ? "\0q" : "").digest("hex");
@@ -452,7 +601,7 @@ async function runOnce<T>(op: string, xml: string, args: object, opts: { env?: E
         l.pending.set(id, { resolve: res, reject });
         l.proc.stdin.write(`${id}\t${payload}\n`);
       });
-      if (!msg.ok) throw new Error(`PoB engine: ${String(msg.error ?? "failed")}`);
+      if (!msg.ok) throw new EngineError("engine", `PoB engine: ${String(msg.error ?? "failed")}`);
       return msg.result as T;
     } finally {
       clearTimeout(timer);

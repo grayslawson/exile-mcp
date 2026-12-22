@@ -61,6 +61,6 @@ Signed-in Trade2 is optional: `npx -y exile-mcp@latest auth login` stores a `POE
 - [Benchmarks](BENCHMARKS.md) records dated fixture results, commands and limitations.
 - [Privacy](PRIVACY.md), [security](SECURITY.md), and [contributing](CONTRIBUTING.md) cover data handling and development.
 
-`exile-mcp` targets Path of Exile 2 1.0 (Conquerors of Wraeclast) and has zero runtime npm dependencies. It uses copied item text, bundled game data and read-only lookups. Live price results depend on availability, and exact PoB2 comparisons require the optional calculation engine. Player memory is local and telemetry is opt-in.
+`exile-mcp` targets Path of Exile 2 1.0 (Conquerors of Wraeclast) and has zero runtime npm dependencies. It uses copied item text, bundled game data and read-only lookups. Live price results depend on availability, and exact PoB2 comparisons require the optional calculation engine: **PathOfBuilding-PoE2 v0.27.0+** plus LuaJIT (`exile-mcp doctor` prints a one-command setup). Without it, tools fall back to `pathing_only` / `candidates_only` or heuristic estimates and say so. Player memory is local and telemetry is opt-in.
 
 MIT licensed. Independent of Grinding Gear Games. Published in the [MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.grayslawson%2Fexile-mcp).
