@@ -1190,7 +1190,7 @@ export function createTelemetryReadServer(opts = {}) {
         return sendJson(res, 200, { ok: true, files });
       }
 
-      const match = pathname.match(/^\/v1\/files\/((?:events-\d{4}-\d{2}-\d{2}\.jsonl|update-checks-\d{4}-\d{2}-\d{2}\.json))$/);
+      const match = pathname.match(/^\/v1\/files\/((?:events-\d{4}-\d{2}-\d{2}\.jsonl|update-checks-\d{4}-\d{2}-\d{2}\.json|triage-state\.json))$/);
       if (match) {
         const name = match[1];
         const filePath = path.join(dataDir, name);

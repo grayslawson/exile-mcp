@@ -301,6 +301,30 @@ describe("telemetry problem signals and auto-triage filer", () => {
     expect(second.updated).toBe(1);
     expect(calls.some((c) => c.method === "PATCH" && c.url.endsWith("/issues/7"))).toBe(true);
   });
+
+  it("serves triage-state.json over the read-only file endpoint", async () => {
+    // @ts-expect-error plain ESM without types
+    const ing = await import("../../deploy/telemetry/ingest-server.mjs");
+    const dir = mkTmp("exile-read-");
+    const state = { schemaVersion: 1, updatedAt: "2026-12-22T12:00:00.000Z", openIssues: [], lastRun: null };
+    fs.writeFileSync(path.join(dir, "triage-state.json"), JSON.stringify(state), "utf8");
+    const readServer = ing.createTelemetryReadServer({ dataDir: dir });
+    await new Promise<void>((resolve) => readServer.listen(0, "127.0.0.1", resolve));
+    const port = (readServer.address() as AddressInfo).port;
+    try {
+      const listRes = await fetch(`http://127.0.0.1:${port}/v1/files`);
+      expect(listRes.status).toBe(200);
+      const list = await listRes.json();
+      expect(list.files.some((f: { name: string }) => f.name === "triage-state.json")).toBe(true);
+      const stateRes = await fetch(`http://127.0.0.1:${port}/v1/files/triage-state.json`);
+      expect(stateRes.status).toBe(200);
+      expect(await stateRes.json()).toEqual(state);
+      const missingRes = await fetch(`http://127.0.0.1:${port}/v1/files/.triage-state.json.tmp`);
+      expect(missingRes.status).toBe(404);
+    } finally {
+      await new Promise<void>((resolve) => readServer.close(() => resolve()));
+    }
+  });
 });
 
 describe("telemetry dashboard Traffic & Usage helpers and /api/traffic", () => {
