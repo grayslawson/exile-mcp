@@ -139,7 +139,7 @@ describe("resolveEngine", () => {
     const missing = join(root, "bin", "luajit.exe");
     const cfg = resolveEngine({ EXILE_MCP_POB_SRC: pob, LUAJIT: missing, PATH: "" });
     expect(cfg.mode).toBe("none");
-    if (cfg.mode === "none") expect(cfg.reason).toContain(`LUAJIT=${missing} is not an existing file or a command on PATH`);
+    if (cfg.mode === "none") expect(cfg.reason).toContain(`LUAJIT=${missing} could not be run: not an existing file or a command on PATH`);
   });
 });
 

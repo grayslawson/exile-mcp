@@ -275,7 +275,7 @@ export function resolveEngine(env: Env = process.env): EngineConfig {
   const search = searchLuajit(env);
   if (!search.luajit) {
     const parts: string[] = [];
-    if (search.explicitMissing) parts.push(`LUAJIT=${search.explicitMissing} is not an existing file or a command on PATH`);
+    if (search.explicitMissing) parts.push(`LUAJIT=${search.explicitMissing} could not be run: not an existing file or a command on PATH`);
     for (const f of search.probeFailures) parts.push(`${f.candidate}: ${f.reason}`);
     if (parts.length === 0) parts.push("`luajit` was not found on PATH and no Windows LuaJIT install was found");
     const wrapperNote = search.probeFailures.some((f) => /-v/.test(f.reason))
