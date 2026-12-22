@@ -40,6 +40,7 @@ import {
   scanTranscriptDir,
 } from "../meta/fetchers.js";
 import {
+  describeNinjaBuildsSource,
   NinjaBuildStore,
   syncNinjaBuildsFromRelease,
   type NinjaSearchPreset,
@@ -1904,11 +1905,13 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         preset,
         limit: numFlag(flags, "limit") ?? 25,
       });
+      const stamp = describeNinjaBuildsSource(stats, syncResult);
       printOutput(
-        { count: builds.length, builds, stats, ...(syncResult ? { sync: syncResult } : {}) },
+        { count: builds.length, builds, stats, ...(syncResult ? { sync: syncResult } : {}), ...stamp },
         asJson,
         [
-          `Indexed poe.ninja Builds (${builds.length} shown / ${stats.count} total in ${stats.dbPath})${syncResult ? ` [sync=${syncResult.status}]` : ""}:`,
+          `Indexed poe.ninja Builds (${builds.length} shown / ${stats.count} total in ${stats.dbPath})${syncResult ? ` [sync=${syncResult.status}]` : ""} — source ${stamp.source}, age ${stamp.age ?? "unknown"}${stamp.stale ? " (stale)" : ""}:`,
+          ...(stamp.degraded_note ? [`  ! ${stamp.degraded_note}`] : []),
           ...builds.map(
             (b) =>
               `  - [${b.ascendancy || b.className} Lv${b.level}] ${b.character} — ${b.mainSkill} | DPS ${Math.round(b.dps).toLocaleString()} | EHP ${Math.round(b.ehp).toLocaleString()}`,

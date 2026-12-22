@@ -5,6 +5,9 @@
  * - HTTP 429 Retry-After backoff (numeric seconds or HTTP-date).
  * - In-flight request coalescing for identical URLs.
  * - In-memory TTL response cache (15m for index/overview, 24h for character snapshots).
+ * - Long-TTL last-good cache (7 days, memory + disk) so a failed refresh (403 Cloudflare
+ *   block, 5xx, timeout) can serve the last good internal-API payload with source/age metadata
+ *   instead of failing the tool call.
  */
 
 import {
@@ -13,6 +16,7 @@ import {
   lruSet,
   readResponseJsonWithCap,
 } from "../net/httpLimits.js";
+import { LastGoodStore } from "./sourcing.js";
 
 export const DEFAULT_NINJA_USER_AGENT = "exile-mcp/0.1.0-alpha.28 (+https://github.com/grayslawson/exile-mcp)";
 export const NINJA_INDEX_TTL_MS = 15 * 60_000;
@@ -20,6 +24,9 @@ export const NINJA_CHARACTER_TTL_MS = 24 * 3_600_000;
 export const DEFAULT_NINJA_TIMEOUT_MS = 15_000;
 export const DEFAULT_NINJA_RATE_LIMIT_PER_SEC = 2;
 export const MAX_NINJA_CACHE_ENTRIES = 200;
+export const NINJA_LAST_GOOD_NAMESPACE = "poe-ninja";
+/** Long-TTL for last-good internal poe.ninja payloads (7 days). */
+export const NINJA_LAST_GOOD_TTL_MS = 7 * 24 * 3_600_000;
 const MAX_NINJA_HOST_ENTRIES = 32;
 const ALLOWED_NINJA_HOSTS = new Set(["poe.ninja", "www.poe.ninja"]);
 
@@ -34,6 +41,17 @@ export interface BuildIndexStateLeague {
 
 export interface BuildIndexStatePayload {
   leagueBuilds?: BuildIndexStateLeague[];
+}
+
+export interface CharacterOverviewPayload {
+  characters?: Array<{
+    name?: string;
+    class?: string;
+    ascendancy?: string;
+    level?: number;
+    mainSkill?: string;
+    skills?: string[];
+  }>;
 }
 
 export class NinjaHttpError extends Error {
@@ -72,6 +90,14 @@ export interface NinjaClientOptions {
   now?: () => number;
   /** Injectable sleep for tests. */
   sleep?: (ms: number) => Promise<void>;
+  /** Long-TTL last-good cache lifetime in ms (default 7 days; 0 disables last-good degradation). */
+  lastGoodTtlMs?: number;
+  /**
+   * Directory for persisted last-good payloads. `null` = memory only; omit to use
+   * `EXILE_MCP_META_CACHE_DIR` or `~/.cache/exile-mcp/poe-ninja-last-good`
+   * (disabled under VITEST unless an explicit directory is supplied).
+   */
+  lastGoodDir?: string | null;
 }
 
 export interface NinjaRequestOptions {
@@ -85,11 +111,37 @@ export interface NinjaRequestOptions {
   label?: string;
   /** Override User-Agent header. */
   userAgent?: string;
+  /** Predicate deciding whether a fresh payload may overwrite the last-good copy (default: non-null). */
+  isUsable?: (data: unknown) => boolean;
+}
+
+/** Provenance metadata for a poe.ninja response (live or last-good cache). */
+export interface NinjaResponseMeta {
+  endpoint: string;
+  /** "poe.ninja" when fetched live (or from the fresh TTL cache), "poe.ninja_last_good_cache" when degraded. */
+  source: "poe.ninja" | "poe.ninja_last_good_cache";
+  /** Epoch ms when the upstream payload was actually fetched. */
+  fetchedAt: number;
+  /** Age of the payload in ms at response time. */
+  ageMs: number;
+  /** True when the payload was served from the last-good cache after a failed refresh. */
+  stale: boolean;
+  degraded: boolean;
+  /** Why the refresh failed (message of the underlying error) when degraded. */
+  degradedReason?: string;
+  cloudflareBlocked?: boolean;
+  timeout?: boolean;
+}
+
+export interface NinjaMetaResult<T> {
+  data: T;
+  meta: NinjaResponseMeta;
 }
 
 interface CacheEntry {
   value: unknown;
   expiresAt: number;
+  storedAt: number;
 }
 
 const PROTECTED_PATH_RE = /\/api\/protected\/characters\b/i;
@@ -115,6 +167,16 @@ function defaultTtlForUrl(url: string): number {
   return NINJA_INDEX_TTL_MS;
 }
 
+function isUsableBuildIndexState(data: unknown): boolean {
+  const lb = (data as BuildIndexStatePayload | null | undefined)?.leagueBuilds;
+  return Array.isArray(lb) && lb.length > 0;
+}
+
+function isUsableCharacterOverview(data: unknown): boolean {
+  const chars = (data as CharacterOverviewPayload | null | undefined)?.characters;
+  return Array.isArray(chars) && chars.length > 0;
+}
+
 export class NinjaClient {
   private readonly fetchImpl: typeof fetch;
   private readonly userAgent: string;
@@ -125,9 +187,10 @@ export class NinjaClient {
   private readonly timeoutMs: number;
   private readonly now: () => number;
   private readonly sleep: (ms: number) => Promise<void>;
+  private readonly lastGood: LastGoodStore;
 
   private readonly cache = new Map<string, CacheEntry>();
-  private readonly inFlight = new Map<string, Promise<unknown>>();
+  private readonly inFlight = new Map<string, Promise<NinjaMetaResult<unknown>>>();
   private readonly hostNextAllowedAt = new Map<string, number>();
   private readonly hostQueue = new Map<string, Promise<void>>();
 
@@ -142,10 +205,22 @@ export class NinjaClient {
     this.timeoutMs = opts.timeoutMs ?? DEFAULT_NINJA_TIMEOUT_MS;
     this.now = opts.now ?? (() => Date.now());
     this.sleep = opts.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+    this.lastGood = new LastGoodStore({
+      namespace: NINJA_LAST_GOOD_NAMESPACE,
+      dir: opts.lastGoodDir,
+      ttlMs: opts.lastGoodTtlMs ?? NINJA_LAST_GOOD_TTL_MS,
+      maxEntries: MAX_NINJA_CACHE_ENTRIES,
+      now: this.now,
+    });
   }
 
   clearCache(): void {
     this.cache.clear();
+  }
+
+  /** Clears the in-memory last-good cache (persisted disk payloads are untouched). */
+  clearLastGood(): void {
+    this.lastGood.clearMemory();
   }
 
   private async acquireHostSlot(url: string): Promise<void> {
@@ -178,7 +253,47 @@ export class NinjaClient {
     }
   }
 
-  async getJson<T>(url: string, opts: NinjaRequestOptions = {}): Promise<T> {
+  private liveMeta(url: string, fetchedAt: number): NinjaResponseMeta {
+    return {
+      endpoint: url,
+      source: "poe.ninja",
+      fetchedAt,
+      ageMs: Math.max(0, this.now() - fetchedAt),
+      stale: false,
+      degraded: false,
+    };
+  }
+
+  /**
+   * Like `getJson` but returns provenance metadata and, when a refresh fails and a
+   * last-good copy is still within TTL, serves that copy flagged stale/degraded.
+   */
+  private async getJsonWithMeta<T>(url: string, opts: NinjaRequestOptions = {}): Promise<NinjaMetaResult<T>> {
+    try {
+      return await this.getJsonDetailed<T>(url, opts);
+    } catch (err) {
+      const lastGood = this.lastGood.get<T>(url);
+      if (!lastGood) throw err;
+      const ageMs = Math.max(0, this.now() - lastGood.fetchedAt);
+      const reason = err instanceof Error ? err.message : String(err);
+      return {
+        data: lastGood.value,
+        meta: {
+          endpoint: url,
+          source: "poe.ninja_last_good_cache",
+          fetchedAt: lastGood.fetchedAt,
+          ageMs,
+          stale: true,
+          degraded: true,
+          degradedReason: reason,
+          cloudflareBlocked: err instanceof NinjaHttpError ? err.isCloudflareBlocked : false,
+          timeout: err instanceof NinjaHttpError ? err.isTimeout : false,
+        },
+      };
+    }
+  }
+
+  private async getJsonDetailed<T>(url: string, opts: NinjaRequestOptions = {}): Promise<NinjaMetaResult<T>> {
     let parsedUrl: URL;
     try {
       parsedUrl = new URL(url);
@@ -204,7 +319,7 @@ export class NinjaClient {
     if (!opts.bypassCache && ttlMs > 0) {
       const cached = lruGet(this.cache, url);
       if (cached && cached.expiresAt > nowMs) {
-        return cached.value as T;
+        return { data: cached.value as T, meta: this.liveMeta(url, cached.storedAt) };
       }
       if (cached) this.cache.delete(url);
     }
@@ -212,16 +327,27 @@ export class NinjaClient {
     // Coalesce concurrent in-flight requests to the same URL
     const existing = this.inFlight.get(url);
     if (existing) {
-      return (await existing) as T;
+      return (await existing) as NinjaMetaResult<T>;
     }
 
-    const run = this.executeWithRetry<T>(url, opts, ttlMs);
+    const run = (async (): Promise<NinjaMetaResult<unknown>> => {
+      const data = await this.executeWithRetry<T>(url, opts, ttlMs);
+      const fetchedAt = this.now();
+      const usable = opts.isUsable ? opts.isUsable(data) : data !== null && data !== undefined;
+      if (usable) this.lastGood.set(url, data, fetchedAt);
+      return { data, meta: this.liveMeta(url, fetchedAt) };
+    })();
     this.inFlight.set(url, run);
     try {
-      return await run;
+      return (await run) as NinjaMetaResult<T>;
     } finally {
       this.inFlight.delete(url);
     }
+  }
+
+  async getJson<T>(url: string, opts: NinjaRequestOptions = {}): Promise<T> {
+    const res = await this.getJsonDetailed<T>(url, opts);
+    return res.data;
   }
 
   private async executeWithRetry<T>(url: string, opts: NinjaRequestOptions, ttlMs: number): Promise<T> {
@@ -281,7 +407,8 @@ export class NinjaClient {
 
       const data = await readResponseJsonWithCap<T>(res, DEFAULT_MAX_JSON_RESPONSE_BYTES, label);
       if (ttlMs > 0) {
-        lruSet(this.cache, url, { value: data, expiresAt: this.now() + ttlMs }, MAX_NINJA_CACHE_ENTRIES);
+        const storedAt = this.now();
+        lruSet(this.cache, url, { value: data, expiresAt: storedAt + ttlMs, storedAt }, MAX_NINJA_CACHE_ENTRIES);
       }
       return data;
     }
@@ -289,10 +416,36 @@ export class NinjaClient {
     throw new NinjaHttpError(`${label} HTTP 429`, { status: 429, url });
   }
 
+  async fetchBuildIndexStateWithMeta(
+    opts: NinjaRequestOptions = {},
+  ): Promise<NinjaMetaResult<BuildIndexStatePayload>> {
+    return this.getJsonWithMeta<BuildIndexStatePayload>("https://poe.ninja/poe2/api/data/build-index-state", {
+      ttlMs: NINJA_INDEX_TTL_MS,
+      label: "poe.ninja build-index-state",
+      isUsable: isUsableBuildIndexState,
+      ...opts,
+    });
+  }
+
   async fetchBuildIndexState(opts: NinjaRequestOptions = {}): Promise<BuildIndexStatePayload> {
     return this.getJson<BuildIndexStatePayload>("https://poe.ninja/poe2/api/data/build-index-state", {
       ttlMs: NINJA_INDEX_TTL_MS,
       label: "poe.ninja build-index-state",
+      isUsable: isUsableBuildIndexState,
+      ...opts,
+    });
+  }
+
+  async fetchCharacterOverviewWithMeta(
+    leagueSlug: string,
+    opts: NinjaRequestOptions = {},
+  ): Promise<NinjaMetaResult<CharacterOverviewPayload>> {
+    const url = `https://poe.ninja/poe2/api/data/getcharacteroverview?league=${encodeURIComponent(leagueSlug)}`;
+    return this.getJsonWithMeta<CharacterOverviewPayload>(url, {
+      ttlMs: NINJA_INDEX_TTL_MS,
+      timeoutMs: 8_000,
+      label: "poe.ninja getcharacteroverview",
+      isUsable: isUsableCharacterOverview,
       ...opts,
     });
   }
@@ -300,21 +453,13 @@ export class NinjaClient {
   async fetchCharacterOverview(
     leagueSlug: string,
     opts: NinjaRequestOptions = {},
-  ): Promise<{
-    characters?: Array<{
-      name?: string;
-      class?: string;
-      ascendancy?: string;
-      level?: number;
-      mainSkill?: string;
-      skills?: string[];
-    }>;
-  }> {
+  ): Promise<CharacterOverviewPayload> {
     const url = `https://poe.ninja/poe2/api/data/getcharacteroverview?league=${encodeURIComponent(leagueSlug)}`;
-    return this.getJson(url, {
+    return this.getJson<CharacterOverviewPayload>(url, {
       ttlMs: NINJA_INDEX_TTL_MS,
-      timeoutMs: opts.timeoutMs ?? 8_000,
+      timeoutMs: 8_000,
       label: "poe.ninja getcharacteroverview",
+      isUsable: isUsableCharacterOverview,
       ...opts,
     });
   }
