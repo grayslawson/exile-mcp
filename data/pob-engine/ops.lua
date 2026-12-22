@@ -593,7 +593,17 @@ function M.whatif(args)
 	end
 	runCallback("OnFrame")
 	local after = snap()
-	return { before = before, after = after, warnings = buildWarnings() }
+	-- args.compare: each item alone on the changed build, via PoB's compare calculator (tens of ms each, main skill only).
+	local compared
+	if args.compare then
+		local calc = build.calcsTab:GetMiscCalculator()
+		compared = {}
+		for i, c in ipairs(args.compare) do
+			local item, err = newItem(c.text)
+			compared[i] = item and { stats = M.readStats(calc({ repSlotName = c.slot, repItem = item })) } or { error = err }
+		end
+	end
+	return { before = before, after = after, compared = compared, warnings = buildWarnings() }
 end
 
 function M.character()

@@ -107,7 +107,7 @@ export interface PobAuditResult {
     };
   };
   config_summary: {
-    enemy_is_boss: string | null;
+    enemy_is_boss: string;
     enemy_level: number | null;
     enemy_resistances: {
       fire: number | null;
@@ -464,6 +464,12 @@ function resolveResistanceStat(
   return { capped, overcap: 0, uncapped: capped };
 }
 
+const CHARGE_CONFIG_KEYS = ["usePowerCharges", "useFrenzyCharges", "useEnduranceCharges"] as const;
+
+function chargeNames(keys: readonly string[]): string {
+  return keys.map((k) => k.replace(/^use|Charges$/g, "")).join("/");
+}
+
 /**
  * Pinnacle Boss Dewatering & Telemetry Audit:
  * - Extracts full DPS breakdown (hit vs Bleed/Ignite/Poison DoT) and max-hit defensive profile
@@ -508,7 +514,8 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
   };
 
   // Config visibility
-  const enemyIsBoss = typeof c.enemyIsBoss === "string" && c.enemyIsBoss.trim() ? c.enemyIsBoss.trim() : null;
+  // PoB omits inputs left at their default, and the default for enemyIsBoss is "Pinnacle".
+  const enemyIsBoss = typeof c.enemyIsBoss === "string" && c.enemyIsBoss.trim() ? c.enemyIsBoss.trim() : "Pinnacle";
   const activeConditions = Object.entries(c)
     .filter(([k, v]) => v === true && /^(?:condition|use|config|enemy)/i.test(k))
     .map(([k]) => k)
@@ -549,7 +556,7 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
   let mult = 1;
   let bossAwareHeuristic = false;
 
-  if (!enemyIsBoss || enemyIsBoss === "None") {
+  if (enemyIsBoss === "None") {
     bossAwareHeuristic = true;
     if (damage_breakdown.dominant_profile === "bleed_dot") {
       const disc = 15;
@@ -591,14 +598,17 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
     mult *= 0.88;
   }
 
-  if (c.usePowerCharges === true && c.useFrenzyCharges === true && c.useEnduranceCharges === true) {
+  const chargeKeys = CHARGE_CONFIG_KEYS.filter((k) => c[k] === true);
+  if (chargeKeys.length > 0) {
+    // Without the engine only the all-three case is discounted; the engine variant measures the real delta.
+    const disc = chargeKeys.length === CHARGE_CONFIG_KEYS.length ? 10 : 0;
     inflation_flags.push({
-      flag: "all_charges_up",
+      flag: "charges_assumed",
       severity: "medium",
-      reason: "All 3 charge types enabled simultaneously — verify single-target boss generation.",
-      dps_discount_pct: 10,
+      reason: `PoB assumes ${chargeNames(chargeKeys)} charges are always up (${chargeKeys.join(", ")}). Skills that consume charges (e.g. Eviscerate) can report several times their sustained DPS this way — untick in PoB Config to see the floor.`,
+      dps_discount_pct: disc,
     });
-    mult *= 0.9;
+    mult *= 1 - disc / 100;
   }
 
   if (c.conditionFullLife === true && c.conditionLowLife === true) {
@@ -1426,9 +1436,9 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
   };
 
   const config_warnings: string[] = build.questRewardNote ? [build.questRewardNote] : [];
-  if (!enemyIsBoss || enemyIsBoss === "None") {
+  if (enemyIsBoss === "None") {
     config_warnings.push(
-      "Uncalibrated boss config: `enemyIsBoss` is unset or \"None\" — DPS is inflated against Pinnacle Bosses (set `enemyIsBoss` to \"Pinnacle\" in PoB Config).",
+      "Uncalibrated boss config: `enemyIsBoss` is \"None\" — DPS is inflated against Pinnacle Bosses (set `enemyIsBoss` to \"Pinnacle\" in PoB Config).",
     );
   } else if (enemyIsBoss === "Boss") {
     config_warnings.push(
@@ -1608,6 +1618,7 @@ interface EngineBossWhatIf {
  * Engine-backed audit: when a PoB2 calculation engine is available and `enemyIsBoss` is not already
  * set to `"Pinnacle"`, runs a real `whatif` with `enemyIsBoss = "Pinnacle"` (`skipSkillDps: true`)
  * to replace the flat 15-25% heuristic boss discount with PoB's actual Pinnacle Boss DPS.
+ * When charges are ticked in PoB Config, also simulates with them off to measure how much they inflate DPS.
  * Falls back cleanly to the clearly-labeled heuristic audit when no engine is configured.
  */
 export async function auditPobBuildWithEngine(
@@ -1618,44 +1629,75 @@ export async function auditPobBuildWithEngine(
   const build = parsePobBuild(xml, { assumeQuestRewards: opts.assumeQuestRewards !== false });
   const base = auditPobBuild(build);
   const enemyIsBoss = base.config_summary.enemy_is_boss;
-  if (enemyIsBoss === "Pinnacle" || resolveEngine(opts.env).mode === "none") {
+  const chargeKeys = CHARGE_CONFIG_KEYS.filter((k) => build.config[k] === true);
+  const needsBoss = enemyIsBoss !== "Pinnacle";
+  if ((!needsBoss && chargeKeys.length === 0) || resolveEngine(opts.env).mode === "none") {
     return base;
   }
 
-  try {
-    const res = await runOp<EngineBossWhatIf>(
+  const pinnacle = { kind: "config", key: "enemyIsBoss", value: "Pinnacle" };
+  const simulate = (changes: object[]) =>
+    runOp<EngineBossWhatIf>(
       "whatif",
       xml,
-      {
-        changes: [{ kind: "config", key: "enemyIsBoss", value: "Pinnacle" }],
-        skipSkillDps: true,
-      },
+      { changes, skipSkillDps: true },
       { env: opts.env, assumeQuestRewards: opts.assumeQuestRewards },
     );
-    const beforeDps = res.before?.stats?.FullDPS ?? res.before?.stats?.CombinedDPS ?? res.before?.stats?.TotalDPS ?? 0;
-    const afterDps = res.after?.stats?.FullDPS ?? res.after?.stats?.CombinedDPS ?? res.after?.stats?.TotalDPS ?? 0;
-    if (!(afterDps > 0)) return base;
+  const dpsOf = (side: EngineBossWhatIf["before"]) =>
+    side?.stats?.FullDPS ?? side?.stats?.CombinedDPS ?? side?.stats?.TotalDPS ?? 0;
+  const pctDrop = (from: number, to: number) =>
+    from > 0 ? Math.max(0, Math.round(((from - to) / from) * 1000) / 10) : 0;
+  const fmt = (n: number) => Math.round(n).toLocaleString();
 
-    const realBossDiscPct =
-      beforeDps > 0 ? Math.max(0, Math.round(((beforeDps - afterDps) / beforeDps) * 1000) / 10) : 0;
+  try {
+    let flags = base.inflation_flags;
+    let pinnacleDps = 0;
+    let bossNote = "";
 
-    // Recompute non-boss heuristic multiplier (if any other inflation flags exist) on top of real Pinnacle Boss DPS.
-    let otherMult = 1;
-    const updatedFlags = base.inflation_flags.map((f) => {
-      if (f.flag === "boss_not_set") {
-        return {
-          ...f,
-          dps_discount_pct: realBossDiscPct,
-          reason: `Target enemy was not set to Pinnacle Boss. Simulated in PoB with enemyIsBoss="Pinnacle": ${Math.round(beforeDps).toLocaleString()} -> ${Math.round(afterDps).toLocaleString()} DPS (-${realBossDiscPct}%).`,
-        };
+    if (needsBoss) {
+      const res = await simulate([pinnacle]);
+      const beforeDps = dpsOf(res.before);
+      const afterDps = dpsOf(res.after);
+      if (!(afterDps > 0)) return base;
+      const disc = pctDrop(beforeDps, afterDps);
+      pinnacleDps = Math.round(afterDps);
+      bossNote = `-${disc}% vs uncalibrated config`;
+      flags = flags.map((f) =>
+        f.flag === "boss_not_set"
+          ? {
+              ...f,
+              dps_discount_pct: disc,
+              reason: `Target enemy was not set to Pinnacle Boss. Simulated in PoB with enemyIsBoss="Pinnacle": ${fmt(beforeDps)} -> ${fmt(afterDps)} DPS (-${disc}%).`,
+            }
+          : f,
+      );
+    }
+
+    if (chargeKeys.length > 0) {
+      const res = await simulate([pinnacle, ...chargeKeys.map((key) => ({ kind: "config", key, value: false }))]);
+      const charged = pinnacleDps || Math.round(dpsOf(res.before));
+      const floor = Math.round(dpsOf(res.after));
+      pinnacleDps = charged;
+      if (charged > 0 && floor > 0) {
+        const disc = pctDrop(charged, floor);
+        flags = flags.filter((f) => f.flag !== "charges_assumed");
+        // A small delta is not inflation worth flagging.
+        if (disc >= 5) {
+          flags = [
+            ...flags,
+            {
+              flag: "charges_assumed",
+              severity: disc >= 25 ? "high" : "medium",
+              reason: `PoB assumes ${chargeNames(chargeKeys)} charges are always up. Simulated without them: ${fmt(charged)} -> ${fmt(floor)} DPS (-${disc}%). Unless you regenerate charges as fast as your skills consume them, expect sustained DPS near the lower figure.`,
+              dps_discount_pct: disc,
+            },
+          ];
+        }
       }
-      otherMult *= 1 - f.dps_discount_pct / 100;
-      return f;
-    });
+    }
 
-    const pinnacleDps = Math.round(afterDps);
-    const adjustedDps = Math.round(pinnacleDps * otherMult);
-    const hasOtherFlags = updatedFlags.some((f) => f.flag !== "boss_not_set");
+    const otherFlags = flags.filter((f) => f.flag !== "boss_not_set");
+    const adjustedDps = Math.round(otherFlags.reduce((d, f) => d * (1 - f.dps_discount_pct / 100), pinnacleDps));
     return {
       ...base,
       stats: {
@@ -1664,12 +1706,22 @@ export async function auditPobBuildWithEngine(
         pinnacle_boss_dps: pinnacleDps,
         dps_adjustment_method: "pob_engine_pinnacle_boss",
         estimation_method: "pob_engine",
-        dps_adjustment_note: hasOtherFlags
-          ? `Simulated in PoB with enemyIsBoss="Pinnacle" (${pinnacleDps.toLocaleString()} DPS, -${realBossDiscPct}% vs uncalibrated config), plus heuristic discount for additional config flags.`
-          : `Simulated in PoB with enemyIsBoss="Pinnacle": ${pinnacleDps.toLocaleString()} Pinnacle Boss DPS (-${realBossDiscPct}% vs uncalibrated config).`,
+        dps_adjustment_note: `Simulated in PoB with enemyIsBoss="Pinnacle": ${pinnacleDps.toLocaleString()} DPS${bossNote ? ` (${bossNote})` : ""}.${otherFlags.length ? " Sustainable figure also discounts the other config flags." : ""}`,
       },
-      inflation_flags: updatedFlags,
-      verdict: `Found ${base.bottlenecks.length} priority bottleneck(s) and ${updatedFlags.length} config flag(s). Raw PoB DPS is ${base.stats.raw_pob_dps.toLocaleString()}; PoB-simulated Pinnacle Boss DPS is ${pinnacleDps.toLocaleString()} (-${realBossDiscPct}%).`,
+      inflation_flags: flags,
+      ...(base.summary_table
+        ? {
+            summary_table: {
+              ...base.summary_table,
+              sustainable: {
+                ...base.summary_table.sustainable,
+                dps: adjustedDps,
+                inflation_discount_pct: pctDrop(base.summary_table.raw.dps, adjustedDps),
+              },
+            },
+          }
+        : {}),
+      verdict: `Found ${base.bottlenecks.length} priority bottleneck(s) and ${flags.length} config flag(s). Raw PoB DPS is ${base.stats.raw_pob_dps.toLocaleString()}; PoB-simulated Pinnacle Boss DPS is ${pinnacleDps.toLocaleString()}${otherFlags.length ? `, sustainable ~${adjustedDps.toLocaleString()}` : ""}.`,
     };
   } catch {
     return base;
