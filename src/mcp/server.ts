@@ -1584,7 +1584,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_price_item",
     description:
-      "Price a PoE2 item: runs a live Trade2 comp search from its meaningful mods and returns cheapest-comp quartiles (outliers removed). Also returns the comp search link and Currency Exchange rates (live_comps), or a labelled zero-comp heuristic_fallback (low confidence); use poe2_price_batch for whole tabs.",
+      "Price a PoE2 item: live Trade2 comp quartiles or a labelled zero-comp heuristic. pricingMethod/priceSource flag the fallback (low confidence). poe2_price_batch for tabs, poe2_prices_live for raw rates.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",

@@ -1,7 +1,10 @@
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  pricingCalibrationBucketKey,
+  pricingIlvlBand,
   pricePoe2Item,
   type LeaguePricingStage,
   type MetaPricingContext,
@@ -423,4 +426,178 @@ export function suggestCalibrationMultipliers(report: PricingBacktestReport): Ca
     calibrationProfile,
     summary,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Live-vs-heuristic calibration feedback loop
+// ---------------------------------------------------------------------------
+
+export const LIVE_CALIBRATION_MAX_OBSERVATIONS = 500;
+/** Fewest live observations in a bucket before its feedback multiplier is applied. */
+export const MIN_LIVE_CALIBRATION_SAMPLES = 3;
+/** Minimum |ln(multiplier)| for a bucket multiplier to be worth applying (~8%). */
+export const LIVE_CALIBRATION_MIN_ABS_LOG = 0.08;
+
+export interface LiveCalibrationObservation {
+  bucketKey: string;
+  baseType: string;
+  itemClass: string;
+  ilvl: number | null;
+  ilvlBand: string;
+  /** live comp mid-divine / heuristic mid-divine for the same item. */
+  calibrationRatio: number;
+  observedAt: string;
+}
+
+export interface LiveCalibrationBucket {
+  key: string;
+  sampleCount: number;
+  medianRatio: number;
+  /** Shrunk, clamped multiplier applied to heuristic estimates for this bucket (1 when not applied). */
+  multiplier: number;
+  applied: boolean;
+}
+
+export interface LiveCalibrationProfileReport {
+  observationCount: number;
+  bucketCount: number;
+  appliedBucketCount: number;
+  profile: PricingCalibrationProfile;
+  buckets: LiveCalibrationBucket[];
+}
+
+export interface RecordLiveCalibrationInput {
+  itemClass?: string | null;
+  baseType?: string | null;
+  ilvl?: number | null;
+  calibrationRatio: number;
+}
+
+export function resolveLiveCalibrationFilePath(explicitPath?: string): string | null {
+  const raw = explicitPath?.trim() || process.env.EXILE_MCP_CALIBRATION_FILE?.trim();
+  if (raw) return resolve(raw);
+  if (process.env.VITEST) return null;
+  return resolve(homedir(), ".exile-mcp", "calibration-observations.json");
+}
+
+function isValidLiveObservation(v: unknown): v is LiveCalibrationObservation {
+  const o = v as Partial<LiveCalibrationObservation> | null;
+  return (
+    !!o &&
+    typeof o === "object" &&
+    typeof o.bucketKey === "string" &&
+    typeof o.calibrationRatio === "number" &&
+    Number.isFinite(o.calibrationRatio) &&
+    o.calibrationRatio > 0
+  );
+}
+
+function normalizeLiveObservation(input: RecordLiveCalibrationInput, observedAt: string): LiveCalibrationObservation | null {
+  const ratio = input.calibrationRatio;
+  if (typeof ratio !== "number" || !Number.isFinite(ratio) || ratio <= 0) return null;
+  const baseType = (input.baseType ?? "").trim();
+  const itemClass = (input.itemClass ?? "").trim();
+  if (!baseType && !itemClass) return null;
+  const ilvl = typeof input.ilvl === "number" && Number.isFinite(input.ilvl) ? input.ilvl : null;
+  return {
+    bucketKey: pricingCalibrationBucketKey({ itemClass, baseType, ilvl }),
+    baseType,
+    itemClass,
+    ilvl,
+    ilvlBand: pricingIlvlBand(ilvl),
+    calibrationRatio: Math.round(ratio * 1000) / 1000,
+    observedAt,
+  };
+}
+
+export function loadLiveCalibrationObservations(filePath?: string): LiveCalibrationObservation[] {
+  const p = resolveLiveCalibrationFilePath(filePath);
+  if (!p || !existsSync(p)) return [];
+  try {
+    const raw = readFileSync(p, "utf8");
+    if (raw.length > 2_000_000) return [];
+    const parsed = JSON.parse(raw) as { observations?: unknown } | null;
+    if (!parsed || !Array.isArray(parsed.observations)) return [];
+    return parsed.observations.filter(isValidLiveObservation);
+  } catch {
+    return [];
+  }
+}
+
+/** Appends one live-vs-heuristic observation to the bounded calibration store (best-effort, never throws). */
+export function recordLiveCalibrationObservation(
+  input: RecordLiveCalibrationInput,
+  opts: { filePath?: string; nowMs?: number } = {},
+): boolean {
+  const nowMs = opts.nowMs ?? Date.now();
+  const obs = normalizeLiveObservation(input, new Date(nowMs).toISOString());
+  if (!obs) return false;
+  const p = resolveLiveCalibrationFilePath(opts.filePath);
+  if (!p) return false;
+  try {
+    const next = [...loadLiveCalibrationObservations(p), obs].slice(-LIVE_CALIBRATION_MAX_OBSERVATIONS);
+    mkdirSync(dirname(p), { recursive: true });
+    const tmp = `${p}.tmp.${process.pid}.${nowMs}`;
+    writeFileSync(tmp, JSON.stringify({ version: 1, observations: next }));
+    renameSync(tmp, p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Turns live comps / heuristic ratios into a per-(base-type, ilvl-band) calibration profile.
+ * Ratios are live/heuristic (observed/predicted), shrunk in log space by n/(n+2) and clamped to [0.25, 4].
+ */
+export function buildLiveCalibrationProfile(
+  observations: readonly LiveCalibrationObservation[],
+): LiveCalibrationProfileReport {
+  const grouped = new Map<string, number[]>();
+  let usable = 0;
+  for (const obs of observations) {
+    if (!obs || typeof obs.calibrationRatio !== "number" || !Number.isFinite(obs.calibrationRatio) || obs.calibrationRatio <= 0) {
+      continue;
+    }
+    const key =
+      typeof obs.bucketKey === "string" && obs.bucketKey
+        ? obs.bucketKey
+        : pricingCalibrationBucketKey({ itemClass: obs.itemClass, baseType: obs.baseType, ilvl: obs.ilvl });
+    const list = grouped.get(key);
+    if (list) list.push(obs.calibrationRatio);
+    else grouped.set(key, [obs.calibrationRatio]);
+    usable++;
+  }
+
+  const buckets: LiveCalibrationBucket[] = [];
+  const bucketMultipliers: Record<string, number> = {};
+  for (const [key, ratios] of [...grouped.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const sampleCount = ratios.length;
+    const medianRatio = median(ratios);
+    const clamped = Math.max(0.25, Math.min(4, medianRatio));
+    const weight = sampleCount / (sampleCount + 2);
+    const shrunk = Math.exp(Math.log(clamped) * weight);
+    const multiplier = roundTo(shrunk, 3);
+    const applied = sampleCount >= MIN_LIVE_CALIBRATION_SAMPLES && Math.abs(Math.log(multiplier)) >= LIVE_CALIBRATION_MIN_ABS_LOG;
+    buckets.push({ key, sampleCount, medianRatio: roundTo(medianRatio, 3), multiplier: applied ? multiplier : 1, applied });
+    if (applied) bucketMultipliers[key] = multiplier;
+  }
+
+  const profile: PricingCalibrationProfile = {
+    globalMultiplier: 1,
+    ...(Object.keys(bucketMultipliers).length > 0 ? { bucketMultipliers } : {}),
+  };
+  return {
+    observationCount: usable,
+    bucketCount: buckets.length,
+    appliedBucketCount: Object.keys(bucketMultipliers).length,
+    profile,
+    buckets,
+  };
+}
+
+/** Loads persisted live observations and returns the feedback profile, or undefined when no bucket qualifies. */
+export function loadLiveCalibrationProfile(filePath?: string): PricingCalibrationProfile | undefined {
+  const report = buildLiveCalibrationProfile(loadLiveCalibrationObservations(filePath));
+  return report.appliedBucketCount > 0 ? report.profile : undefined;
 }

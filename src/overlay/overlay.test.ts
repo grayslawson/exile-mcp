@@ -97,7 +97,9 @@ describe("overlay companion server", () => {
     expect(inspectJson.slots.openSuffixes).toBe(0);
     expect(inspectJson.slots.rareOpenPrefixes).toBe(2);
     expect(inspectJson.slots.rareOpenSuffixes).toBe(2);
-    expect(inspectJson.price.pricingMethod).toBe("zero_comp_fundamental_heuristic");
+    expect(inspectJson.price.pricingMethod).toBe("heuristic_fallback");
+    expect(inspectJson.price.priceSource).toBe("heuristic");
+    expect(inspectJson.price.zeroCompFallback).toBe(true);
     expect(inspectJson.price.estimatedMaxEx).toBeGreaterThanOrEqual(inspectJson.price.estimatedMinEx);
     expect(inspectJson.midcraft).not.toBeNull();
     expect(inspectJson.midcraft?.recommended_action.length).toBeGreaterThan(0);
