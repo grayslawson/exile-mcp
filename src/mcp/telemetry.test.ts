@@ -326,6 +326,8 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
       }),
     ).toEqual({
       pricingMethod: "heuristic_fallback",
+      priceSource: "heuristic",
+      zeroCompFallback: true,
       fallbackReason: "zero comps",
       usedLevel: 2,
       compCount: 2,
@@ -333,6 +335,24 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
       itemClass: "Rings",
       rarity: "Rare",
     });
+
+    // Legacy clients emitting `zero_comp_fundamental_heuristic` normalize to the canonical enum.
+    expect(
+      extractTelemetryOutcome("poe2_price_item", {
+        pricingMethod: "zero_comp_fundamental_heuristic",
+        item: { itemClass: "Rings", rarity: "Rare" },
+      }),
+    ).toMatchObject({
+      pricingMethod: "heuristic_fallback",
+      priceSource: "heuristic",
+      zeroCompFallback: true,
+    });
+
+    // Unknown methods are dropped rather than echoed verbatim (dashboard counts them as unknown bucket).
+    expect(
+      extractTelemetryOutcome("poe2_price_item", { pricingMethod: "mystery_method", priceSource: "none" }),
+    ).toMatchObject({ priceSource: "none" });
+    expect(extractTelemetryOutcome("poe2_price_item", { pricingMethod: "mystery_method" })).not.toHaveProperty("pricingMethod");
 
     expect(
       extractTelemetryOutcome("poe2_trade_search", {
@@ -719,6 +739,7 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
     });
     expect(priced).toEqual({
       pricingMethod: "live_comps",
+      priceSource: "live_comps",
       usedLevel: 1,
       compCount: 6,
       confidence: "high",
