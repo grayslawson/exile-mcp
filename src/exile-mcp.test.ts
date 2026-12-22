@@ -299,7 +299,7 @@ Quality: +20%
         <PlayerStat stat="LightningResist" value="68"/>
         <PlayerStat stat="ChaosResist" value="15"/>
       </Build>
-      <Config><Input name="conditionEnemyShocked" boolean="true"/><Input name="conditionShockEffect" number="50"/></Config>
+      <Config><Input name="enemyIsBoss" string="None"/><Input name="conditionEnemyShocked" boolean="true"/><Input name="conditionShockEffect" number="50"/></Config>
       <Skills>
         <Skill enabled="true" label="Lightning Arrow">
           <Gem nameSpec="Lightning Arrow" level="20" enabled="true"/>

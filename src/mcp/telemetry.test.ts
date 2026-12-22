@@ -1432,6 +1432,20 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
     expect(JSON.stringify(out)).not.toContain("inst-c-");
   });
 
+  it("reads the GitHub token from env, then EXILE_MCP_GH_TOKEN_FILE, then the systemd gh-token credential", async () => {
+    const { readGhToken } = (await import("../../deploy/telemetry/ingest-server.mjs")) as {
+      readGhToken: (env: Record<string, string | undefined>) => string;
+    };
+    const dir = mkTmp("exile-ingest-cred-");
+    fs.writeFileSync(path.join(dir, "gh-token"), "ghp_from_credential\n");
+    fs.writeFileSync(path.join(dir, "tok"), " ghp_from_file \n");
+    expect(readGhToken({ EXILE_MCP_GH_TOKEN: "ghp_env", CREDENTIALS_DIRECTORY: dir })).toBe("ghp_env");
+    expect(readGhToken({ EXILE_MCP_GH_TOKEN_FILE: path.join(dir, "tok"), CREDENTIALS_DIRECTORY: dir })).toBe("ghp_from_file");
+    expect(readGhToken({ CREDENTIALS_DIRECTORY: dir })).toBe("ghp_from_credential");
+    expect(readGhToken({ EXILE_MCP_GH_TOKEN_FILE: path.join(dir, "missing") })).toBe("");
+    expect(readGhToken({})).toBe("");
+  });
+
   it("handles optional PII-scrubbed user_feedback -> GitHub Issue forwarding (default off, rate-limited, fail-open)", async () => {
     const dataDir = mkTmp("exile-ingest-gh-");
     const mod = (await import("../../deploy/telemetry/ingest-server.mjs")) as {

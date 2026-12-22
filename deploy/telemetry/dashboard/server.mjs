@@ -118,6 +118,81 @@ function eventKey(ev) {
   return `${ts}|${id}|${kind}|${tool}|${lat}`;
 }
 
+/**
+ * Normalize an error string into a stable grouping key: strip URLs, collapse
+ * UUIDs and numbers, and cap length. Must stay identical to
+ * scripts/triage-telemetry.mjs and deploy/telemetry/ingest-server.mjs.
+ */
+export function normalizeErrorKey(err) {
+  return String(err || "")
+    .replace(/https?:\/\/[^\s"'`<>]+/gi, "[url]")
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "<n>")
+    .replace(/\b\d+(?:\.\d+)?\b/g, "<n>")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 160);
+}
+
+/** Scrubbed, human-readable error sample safe to place in the dashboard DOM. */
+export function sanitizeErrorSample(err, maxLen = 300) {
+  return String(err || "")
+    .replace(/https?:\/\/[^\s"'`<>]+/gi, "[url]")
+    .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[redacted-email]")
+    .replace(/\b(?:gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{16,})\b/g, "[redacted-token]")
+    .replace(/\b[a-f0-9]{32,}\b/gi, "[redacted-hex-token]")
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLen);
+}
+
+export function normalizeTriageState(raw) {
+  const base = { available: false, updatedAt: null, openIssues: [], lastRun: null };
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return base;
+  const issues = Array.isArray(raw.openIssues)
+    ? raw.openIssues
+        .filter((it) => it && typeof it === "object")
+        .map((it) => ({
+          number: Number.isFinite(it.number) ? it.number : null,
+          url: typeof it.url === "string" && it.url.startsWith("https://github.com/") ? it.url : null,
+          title: typeof it.title === "string" ? it.title.slice(0, 200) : "",
+          fingerprint: typeof it.fingerprint === "string" ? it.fingerprint.slice(0, 80) : null,
+          count: Number.isFinite(it.count) ? it.count : 0,
+          lastSeenAt: typeof it.lastSeenAt === "string" ? it.lastSeenAt : null,
+          firstSeenAt: typeof it.firstSeenAt === "string" ? it.firstSeenAt : null,
+        }))
+        .slice(0, 100)
+    : [];
+  const lr = raw.lastRun && typeof raw.lastRun === "object" && !Array.isArray(raw.lastRun) ? raw.lastRun : null;
+  return {
+    available: true,
+    updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : null,
+    openIssues: issues,
+    lastRun: lr
+      ? {
+          at: typeof lr.at === "string" ? lr.at : null,
+          windowHours: Number.isFinite(lr.windowHours) ? lr.windowHours : null,
+          candidates: Number.isFinite(lr.candidates) ? lr.candidates : null,
+          created: Number.isFinite(lr.created) ? lr.created : 0,
+          updated: Number.isFinite(lr.updated) ? lr.updated : 0,
+          unchanged: Number.isFinite(lr.unchanged) ? lr.unchanged : 0,
+          capped: Number.isFinite(lr.capped) ? lr.capped : 0,
+          error: typeof lr.error === "string" ? lr.error.slice(0, 200) : null,
+        }
+      : null,
+  };
+}
+
+export function readTriageState(dir) {
+  if (!dir) return normalizeTriageState(null);
+  try {
+    const raw = fs.readFileSync(path.join(dir, "triage-state.json"), "utf8");
+    return normalizeTriageState(JSON.parse(raw));
+  } catch {
+    return normalizeTriageState(null);
+  }
+}
+
 export function parseJsonlChunk(text) {
   const out = [];
   for (const raw of String(text || "").split(/\r?\n/)) {
@@ -179,6 +254,14 @@ export function buildDashboardSnapshot(events, opts = {}) {
   const excludedEvents = includeSelf ? 0 : sortedEvery.filter((e) => inWindow(e) && isExcludedEvent(e)).length;
   const sortedAll = includeSelf ? sortedEvery : sortedEvery.filter((e) => !isExcludedEvent(e));
   const filtered = cutoffMs > 0 ? sortedAll.filter(inWindow) : sortedAll;
+  const activeCutoffMs = nowMs - 7 * 24 * 60 * 60 * 1000;
+  const activeInstallIds = new Set();
+  for (const ev of sortedAll) {
+    const ms = eventTimeMs(ev);
+    if (ms > 0 && ms >= activeCutoffMs && typeof ev.installId === "string" && ev.installId) {
+      activeInstallIds.add(ev.installId);
+    }
+  }
 
   const byDay = new Map();
   const byHour = new Map();
@@ -187,6 +270,11 @@ export function buildDashboardSnapshot(events, opts = {}) {
   const byClient = new Map();
   const byInstall = new Map();
   const errorsMap = new Map();
+  const unknownModsMap = new Map();
+  const craftActionsMap = new Map();
+  const unmatchedMechanicsMap = new Map();
+  const zeroResultByTool = new Map();
+  const rateLimitByTool = new Map();
 
   const feedback = [];
   const saleReports = [];
@@ -202,6 +290,13 @@ export function buildDashboardSnapshot(events, opts = {}) {
   let rateLimitCount = 0;
   let unverifiedRulesCount = 0;
   let unmatchedMechanicsCount = 0;
+  let zeroCompFallbackCount = 0;
+  let totalCraftChecks = 0;
+  let recommendationReplacedCount = 0;
+  let invalidStepsRemovedCount = 0;
+  let unrecognizedTokensCount = 0;
+  let unknownModCount = 0;
+  let zeroResultSearchCount = 0;
   const fallbackReasons = new Map();
 
   for (const ev of filtered) {
@@ -234,7 +329,14 @@ export function buildDashboardSnapshot(events, opts = {}) {
     }
 
     // Version adoption
-    const vRec = byVersion.get(version) || { version, events: 0, installs: new Set(), lastSeen: ts };
+    const vRec = byVersion.get(version) || {
+      version,
+      events: 0,
+      toolOutcomes: 0,
+      errors: 0,
+      installs: new Set(),
+      lastSeen: ts,
+    };
     vRec.events++;
     if (installId !== "unknown") vRec.installs.add(installId);
     if (ts && (!vRec.lastSeen || ts > vRec.lastSeen)) vRec.lastSeen = ts;
@@ -274,6 +376,7 @@ export function buildDashboardSnapshot(events, opts = {}) {
 
     if (kind === "tool_outcome") {
       toolOutcomes++;
+      vRec.toolOutcomes++;
       const tool = typeof payload.tool === "string" ? payload.tool : "unknown";
       const ok = payload.ok !== false;
       const latencyMs = typeof payload.latencyMs === "number" && Number.isFinite(payload.latencyMs) ? payload.latencyMs : null;
@@ -309,15 +412,107 @@ export function buildDashboardSnapshot(events, opts = {}) {
 
       if (!ok || typeof summary.error === "string") {
         errorCount++;
+        vRec.errors++;
         const errMsg = typeof summary.error === "string" && summary.error ? summary.error : "tool_error";
-        const sig = `${tool}::${errMsg}`;
-        const prev = errorsMap.get(sig) || { tool, error: errMsg, count: 0, latestAt: ts, version };
+        const normalized = normalizeErrorKey(errMsg) || "tool_error";
+        const sig = `${tool}::${normalized}`;
+        const prev = errorsMap.get(sig) || {
+          tool,
+          error: normalized,
+          sample: sanitizeErrorSample(errMsg),
+          count: 0,
+          latestAt: ts,
+          firstAt: ts,
+          version,
+          versions: new Set(),
+          installs: new Set(),
+        };
         prev.count++;
+        if (typeof version === "string") prev.versions.add(version);
+        if (installId !== "unknown") prev.installs.add(installId);
         if (ts && (!prev.latestAt || ts > prev.latestAt)) {
           prev.latestAt = ts;
           prev.version = version;
         }
+        if (ts && (!prev.firstAt || ts < prev.firstAt)) prev.firstAt = ts;
         errorsMap.set(sig, prev);
+      }
+
+      if (Array.isArray(summary.unknownModTemplates)) {
+        for (const tmpl of summary.unknownModTemplates) {
+          if (typeof tmpl !== "string" || !tmpl.trim()) continue;
+          const cleanTmpl = tmpl.trim();
+          unknownModCount++;
+          const prev = unknownModsMap.get(cleanTmpl) || { template: cleanTmpl, count: 0, tools: new Set(), latestAt: ts };
+          prev.count++;
+          prev.tools.add(tool);
+          if (ts && (!prev.latestAt || ts > prev.latestAt)) prev.latestAt = ts;
+          unknownModsMap.set(cleanTmpl, prev);
+        }
+      }
+
+      const isZeroCompFallback =
+        summary.zeroCompFallback === true ||
+        summary.pricingMethod === "zero_comp_fundamental_heuristic" ||
+        (summary.pricingMethod === "heuristic_fallback" && summary.compCount === 0);
+      if (tool === "poe2_price_item" && isZeroCompFallback) zeroCompFallbackCount++;
+
+      if (tool.startsWith("poe2_trade_") && summary.total === 0) {
+        zeroResultSearchCount++;
+        const prev = zeroResultByTool.get(tool) || { tool, count: 0, latestAt: ts };
+        prev.count++;
+        if (ts && (!prev.latestAt || ts > prev.latestAt)) prev.latestAt = ts;
+        zeroResultByTool.set(tool, prev);
+      }
+
+      if (tool.startsWith("poe2_craft_")) {
+        totalCraftChecks++;
+        const verdict =
+          typeof summary.validationVerdict === "string"
+            ? summary.validationVerdict
+            : typeof summary.verdict === "string"
+              ? summary.verdict
+              : null;
+        if (verdict === "recommendation-replaced") recommendationReplacedCount++;
+        if (verdict === "invalid-steps-removed") invalidStepsRemovedCount++;
+        if (summary.actionToken === "other_unrecognized") {
+          unrecognizedTokensCount++;
+        } else if (
+          typeof summary.actionToken === "string" &&
+          summary.actionToken &&
+          (verdict === "unverified-rules-used" ||
+            verdict === "invalid-steps-removed" ||
+            verdict === "recommendation-replaced" ||
+            verdict === "invalid")
+        ) {
+          if (summary.reasonCode === "unrecognized_action") unrecognizedTokensCount++;
+        }
+        if (typeof summary.actionToken === "string" && summary.actionToken) {
+          const reasonCode = typeof summary.reasonCode === "string" ? summary.reasonCode : "unknown";
+          const status =
+            verdict === "recommendation-replaced"
+              ? "recommendation-replaced"
+              : summary.actionToken === "other_unrecognized" || reasonCode === "unrecognized_action"
+                ? "unrecognized"
+                : "blocked";
+          const key = `${tool}::${status}::${summary.actionToken}::${reasonCode}`;
+          const prev = craftActionsMap.get(key) || {
+            tool,
+            status,
+            actionToken: summary.actionToken,
+            reasonCode,
+            validationVerdict: verdict,
+            count: 0,
+            latestAt: ts,
+          };
+          prev.count++;
+          if (ts && (!prev.latestAt || ts > prev.latestAt)) prev.latestAt = ts;
+          craftActionsMap.set(key, prev);
+        }
+      }
+
+      if (summary.rateLimited === true || (typeof summary.error === "string" && /\b429\b|rate[- ]?limit/i.test(summary.error))) {
+        rateLimitByTool.set(tool, (rateLimitByTool.get(tool) || 0) + 1);
       }
 
       if (tool === "poe2_price_item") {
@@ -349,6 +544,14 @@ export function buildDashboardSnapshot(events, opts = {}) {
       if (summary.unverifiedRulesUsed === true) unverifiedRulesCount++;
       if ((tool === "poe2_explain_mechanic" || tool === "poe2_search_knowledge") && summary.matched === false) {
         unmatchedMechanicsCount++;
+        const args = payload.args && typeof payload.args === "object" ? payload.args : {};
+        const rawQuery = args.topic ?? args.query ?? "";
+        const query = typeof rawQuery === "string" ? sanitizeErrorSample(rawQuery, 120) : "";
+        const key = `${tool}::${query}`;
+        const prev = unmatchedMechanicsMap.get(key) || { tool, query, count: 0, latestAt: ts };
+        prev.count++;
+        if (ts && (!prev.latestAt || ts > prev.latestAt)) prev.latestAt = ts;
+        unmatchedMechanicsMap.set(key, prev);
       }
     } else if (kind === "sale_report") {
       const soldEx = typeof payload.soldPriceEx === "number" ? payload.soldPriceEx : null;
@@ -411,6 +614,10 @@ export function buildDashboardSnapshot(events, opts = {}) {
       version: v.version,
       events: v.events,
       installs: v.installs.size,
+      toolOutcomes: v.toolOutcomes,
+      errors: v.errors,
+      errorRatePct: v.toolOutcomes > 0 ? Math.round((v.errors / v.toolOutcomes) * 1000) / 10 : 0,
+      activeInstalls7d: [...v.installs].filter((id) => activeInstallIds.has(id)).length,
       lastSeen: v.lastSeen,
     }))
     .sort((a, b) => b.events - a.events);
@@ -433,7 +640,77 @@ export function buildDashboardSnapshot(events, opts = {}) {
     .map(([name, count]) => ({ name, count }))
     .sort((a, b) => b.count - a.count);
 
-  const errors = [...errorsMap.values()].sort((a, b) => b.count - a.count || (b.latestAt || "").localeCompare(a.latestAt || ""));
+  const errors = [...errorsMap.values()]
+    .map((e) => {
+      const toolCount = byTool.get(e.tool)?.count || 0;
+      return {
+        tool: e.tool,
+        error: e.error,
+        sample: e.sample,
+        count: e.count,
+        shareOfToolPct: toolCount > 0 ? Math.round((e.count / toolCount) * 1000) / 10 : 0,
+        versions: [...e.versions].sort(),
+        installs: e.installs.size,
+        firstAt: e.firstAt,
+        latestAt: e.latestAt,
+        version: e.version,
+      };
+    })
+    .sort((a, b) => b.count - a.count || (b.latestAt || "").localeCompare(a.latestAt || ""));
+
+  const unknownModTemplates = [...unknownModsMap.values()]
+    .map((m) => ({ template: m.template, count: m.count, tools: [...m.tools].sort(), latestAt: m.latestAt }))
+    .sort((a, b) => b.count - a.count || a.template.localeCompare(b.template))
+    .slice(0, 50);
+
+  const craftActions = [...craftActionsMap.values()]
+    .map((a) => ({
+      tool: a.tool,
+      status: a.status,
+      actionToken: a.actionToken,
+      reasonCode: a.reasonCode,
+      validationVerdict: a.validationVerdict,
+      count: a.count,
+      latestAt: a.latestAt,
+    }))
+    .sort((a, b) => b.count - a.count || a.actionToken.localeCompare(b.actionToken))
+    .slice(0, 50);
+
+  const blockedOrUnrecognizedCraftCount = craftActions.filter((a) => a.status !== "recommendation-replaced").reduce((n, a) => n + a.count, 0);
+
+  const craftValidation = {
+    totalCraftChecks,
+    recommendationReplacedCount,
+    recommendationReplacedPct: totalCraftChecks > 0 ? Math.round((recommendationReplacedCount / totalCraftChecks) * 1000) / 10 : 0,
+    invalidStepsRemovedCount,
+    unrecognizedTokensCount,
+    blockedOrUnrecognizedCount: blockedOrUnrecognizedCraftCount,
+  };
+
+  const rateLimitByToolSorted = [...rateLimitByTool.entries()]
+    .map(([tool, count]) => ({ tool, count }))
+    .sort((a, b) => b.count - a.count || a.tool.localeCompare(b.tool));
+
+  const pricingHealth = {
+    totalPriceChecks: priceCheckCount,
+    liveCompsCount,
+    heuristicFallbackCount,
+    heuristicFallbackPct: priceCheckCount > 0 ? Math.round((heuristicFallbackCount / priceCheckCount) * 1000) / 10 : 0,
+    zeroCompFallbackCount,
+    zeroCompFallbackPct: priceCheckCount > 0 ? Math.round((zeroCompFallbackCount / priceCheckCount) * 1000) / 10 : 0,
+    rateLimitCount,
+    rateLimitByTool: rateLimitByToolSorted,
+  };
+
+  const unmatchedMechanics = [...unmatchedMechanicsMap.values()]
+    .sort((a, b) => b.count - a.count || (b.latestAt || "").localeCompare(a.latestAt || ""))
+    .slice(0, 50);
+
+  const zeroResultSearchesByTool = [...zeroResultByTool.values()]
+    .sort((a, b) => b.count - a.count || a.tool.localeCompare(b.tool))
+    .slice(0, 50);
+
+  const autoTriage = normalizeTriageState(opts.autoTriage);
   const timelineDaily = [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date));
   const timelineHourly = [...byHour.values()].sort((a, b) => a.hour.localeCompare(b.hour)).slice(-24);
 
@@ -447,31 +724,79 @@ export function buildDashboardSnapshot(events, opts = {}) {
     payload: ev.payload || {},
   }));
 
+  const kpis = {
+    totalEvents: filtered.length,
+    allTimeEvents: sortedAll.length,
+    toolOutcomes,
+    uniqueInstalls: installs.length,
+    activeInstalls7d: activeInstallIds.size,
+    feedbackCount: feedback.length,
+    saleReportCount: saleReports.length,
+    errorCount,
+    errorRatePct: toolOutcomes > 0 ? Math.round((errorCount / toolOutcomes) * 1000) / 10 : 0,
+    p50LatencyMs: percentile(allLatencies, 50),
+    p95LatencyMs: percentile(allLatencies, 95),
+    priceCheckCount,
+    liveCompsCount,
+    heuristicFallbackCount,
+    heuristicFallbackPct: priceCheckCount > 0 ? Math.round((heuristicFallbackCount / priceCheckCount) * 1000) / 10 : 0,
+    zeroCompFallbackCount,
+    zeroCompFallbackPct: priceCheckCount > 0 ? Math.round((zeroCompFallbackCount / priceCheckCount) * 1000) / 10 : 0,
+    rateLimitCount,
+    unverifiedRulesCount,
+    unmatchedMechanicsCount,
+    unknownModCount,
+    zeroResultSearchCount,
+    totalCraftChecks,
+    blockedOrUnrecognizedCraftCount,
+    calibrationDriftCount: calibrationDrift.length,
+  };
+
+  let kpiDeltas = null;
+  if (!opts.__skipDelta && windowMs > 0) {
+    const prevEnd = cutoffMs;
+    const prevStart = cutoffMs - windowMs;
+    const prevEvents = sortedEvery.filter((e) => {
+      if (!includeSelf && isExcludedEvent(e)) return false;
+      const ms = eventTimeMs(e);
+      return ms > 0 && ms >= prevStart && ms < prevEnd;
+    });
+    const prev = buildDashboardSnapshot(prevEvents, {
+      window: "all",
+      nowMs: prevEnd,
+      includeSelf: true,
+      isExcludedEvent: () => false,
+      __skipDelta: true,
+    });
+    const round1 = (n) => Math.round(n * 10) / 10;
+    kpiDeltas = {
+      windowMs,
+      previousFrom: new Date(prevStart).toISOString(),
+      previousTo: new Date(prevEnd).toISOString(),
+      totalEvents: kpis.totalEvents - prev.kpis.totalEvents,
+      uniqueInstalls: kpis.uniqueInstalls - prev.kpis.uniqueInstalls,
+      activeInstalls7d: kpis.activeInstalls7d - prev.kpis.activeInstalls7d,
+      feedbackCount: kpis.feedbackCount - prev.kpis.feedbackCount,
+      saleReportCount: kpis.saleReportCount - prev.kpis.saleReportCount,
+      errorCount: kpis.errorCount - prev.kpis.errorCount,
+      errorRatePct: round1(kpis.errorRatePct - prev.kpis.errorRatePct),
+      p95LatencyMs: round1(kpis.p95LatencyMs - prev.kpis.p95LatencyMs),
+      heuristicFallbackPct: round1(kpis.heuristicFallbackPct - prev.kpis.heuristicFallbackPct),
+      zeroCompFallbackPct: round1(kpis.zeroCompFallbackPct - prev.kpis.zeroCompFallbackPct),
+      rateLimitCount: kpis.rateLimitCount - prev.kpis.rateLimitCount,
+      unknownModCount: kpis.unknownModCount - prev.kpis.unknownModCount,
+      zeroResultSearchCount: kpis.zeroResultSearchCount - prev.kpis.zeroResultSearchCount,
+      unmatchedMechanicsCount: kpis.unmatchedMechanicsCount - prev.kpis.unmatchedMechanicsCount,
+    };
+  }
+
   return {
     generatedAt: new Date(nowMs).toISOString(),
     window: windowLabel,
     includeSelf,
     excludedEvents,
-    kpis: {
-      totalEvents: filtered.length,
-      allTimeEvents: sortedAll.length,
-      toolOutcomes,
-      uniqueInstalls: installs.length,
-      feedbackCount: feedback.length,
-      saleReportCount: saleReports.length,
-      errorCount,
-      errorRatePct: toolOutcomes > 0 ? Math.round((errorCount / toolOutcomes) * 1000) / 10 : 0,
-      p50LatencyMs: percentile(allLatencies, 50),
-      p95LatencyMs: percentile(allLatencies, 95),
-      priceCheckCount,
-      liveCompsCount,
-      heuristicFallbackCount,
-      heuristicFallbackPct: priceCheckCount > 0 ? Math.round((heuristicFallbackCount / priceCheckCount) * 1000) / 10 : 0,
-      rateLimitCount,
-      unverifiedRulesCount,
-      unmatchedMechanicsCount,
-      calibrationDriftCount: calibrationDrift.length,
-    },
+    kpis,
+    kpiDeltas,
     timelineDaily,
     timelineHourly,
     tools,
@@ -483,6 +808,15 @@ export function buildDashboardSnapshot(events, opts = {}) {
     calibrationDrift: calibrationDrift.slice(0, 50),
     fallbackReasons: [...fallbackReasons.entries()].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count),
     errors,
+    unknownModTemplates,
+    craftActions,
+    craftValidation,
+    pricingHealth,
+    unmatchedMechanics,
+    zeroResultSearchCount,
+    zeroResultSearchesByTool,
+    rateLimitByTool: rateLimitByToolSorted,
+    autoTriage,
     slowCalls: slowCalls.sort((a, b) => b.latencyMs - a.latencyMs).slice(0, 40),
     recentEvents,
   };
@@ -1542,6 +1876,7 @@ export function createTelemetryDashboardServer(opts = {}) {
       includeSelf,
       isExcludedEvent,
       nowMs,
+      autoTriage: localDir ? readTriageState(localDir) : opts.autoTriage,
     });
     const updateCheckDays = localDir ? readUpdateChecksDir(localDir) : remoteUpdateCheckDays;
     const updateChecks = summarizeUpdateChecks(updateCheckDays, nowMs);
@@ -1594,7 +1929,12 @@ export function createTelemetryDashboardServer(opts = {}) {
 
       if (req.method === "GET" && pathname === "/api/snapshot") {
         const win = url.searchParams.get("window") || "30d";
-        const snap = buildDashboardSnapshot([...eventMap.values()], { window: win, includeSelf: wantsSelf(url), isExcludedEvent });
+        const snap = buildDashboardSnapshot([...eventMap.values()], {
+          window: win,
+          includeSelf: wantsSelf(url),
+          isExcludedEvent,
+          autoTriage: localDir ? readTriageState(localDir) : opts.autoTriage,
+        });
         return sendJson(res, 200, { ...snap, status });
       }
 
@@ -1657,7 +1997,12 @@ export function createTelemetryDashboardServer(opts = {}) {
         }
         const win = url.searchParams.get("window") || "30d";
         const includeSelf = wantsSelf(url);
-        const snap = buildDashboardSnapshot([...eventMap.values()], { window: win, includeSelf, isExcludedEvent });
+        const snap = buildDashboardSnapshot([...eventMap.values()], {
+          window: win,
+          includeSelf,
+          isExcludedEvent,
+          autoTriage: localDir ? readTriageState(localDir) : opts.autoTriage,
+        });
         const includeTraffic = /^(1|true|yes)$/i.test(url.searchParams.get("traffic") || url.searchParams.get("includeTraffic") || "");
         if (includeTraffic) {
           const traffic = await getTrafficPayload({ forceRefresh: true, includeSelf });

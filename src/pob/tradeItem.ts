@@ -29,7 +29,53 @@ const lineText = (m: ModLine, tag = "") => {
   return tag + flags + escapeGGG(m.description ?? "");
 };
 
-export function tradeItemText(item: TradeItem): string {
+/** A flattened `poe2_trade_search` listing: numeric quality/sockets and `implicits`, with no GGG `properties`. */
+export interface SearchListingItem {
+  name?: string; baseType: string; rarity?: string; frameType?: number; ilvl?: number | null; levelReq?: number | null;
+  quality?: number | null; sockets?: number | null; spirit?: number | null; armour?: number | null; evasion?: number | null; es?: number | null;
+  socketedRunes?: string[]; lockedRuneNames?: string[]; enchantMods?: string[]; runeMods?: string[]; implicits?: string[];
+  fracturedMods?: string[]; explicitMods?: string[]; craftedMods?: string[]; desecratedMods?: string[];
+  corrupted?: boolean; mirrored?: boolean; sanctified?: boolean;
+}
+
+// Only the flattened shape has these types; without the conversion its quality, sockets and implicits are silently lost.
+const isSearchListing = (item: TradeItem | SearchListingItem): item is SearchListingItem =>
+  typeof item.sockets === "number" || "quality" in item || "implicits" in item || "levelReq" in item;
+
+function fromSearchListing(item: SearchListingItem): TradeItem {
+  const properties: Property[] = [];
+  const prop = (name: string, value: number | null | undefined) => { if (value != null) properties.push({ name, values: [[String(value), 0]] }); };
+  prop("Spirit", item.spirit);
+  prop("Armour", item.armour);
+  prop("Evasion Rating", item.evasion);
+  prop("Energy Shield", item.es);
+  if (item.quality != null) properties.push({ name: "Quality", values: [[`+${item.quality}%`, 1]] });
+  const socketedRunes = item.socketedRunes?.length ? item.socketedRunes : item.lockedRuneNames;
+  const socketCount = Math.max(item.sockets ?? 0, socketedRunes?.length ?? 0);
+  return {
+    rarity: item.rarity ?? (item.frameType === 3 ? "Unique" : item.frameType === 1 ? "Magic" : item.frameType === 0 ? "Normal" : "Rare"),
+    name: item.name || undefined,
+    typeLine: item.baseType,
+    ilvl: item.ilvl ?? undefined,
+    properties,
+    requirements: item.levelReq != null ? [{ name: "Level", values: [[String(item.levelReq), 0]] }] : undefined,
+    sockets: Array.from({ length: socketCount }, () => ({})),
+    socketedRunes,
+    enchantMods: item.enchantMods,
+    runeMods: item.runeMods,
+    implicitMods: item.implicits,
+    fracturedMods: item.fracturedMods,
+    explicitMods: item.explicitMods,
+    craftedMods: item.craftedMods,
+    desecratedMods: item.desecratedMods,
+    corrupted: item.corrupted,
+    mirrored: item.mirrored,
+    sanctified: item.sanctified,
+  };
+}
+
+export function tradeItemText(input: TradeItem | SearchListingItem): string {
+  const item = isSearchListing(input) ? fromSearchListing(input) : input;
   const prop = (name: string) => item.properties?.find((p) => p.name && escapeGGG(p.name) === name)?.values?.[0]?.[0];
   const lines: string[] = [`Rarity: ${item.rarity ?? "Rare"}`];
   // A magic item's whole name is in typeLine and its name is empty; a rare's typeLine is its base.

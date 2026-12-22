@@ -20,7 +20,7 @@ import {
   type UpgradeGoalPreset,
   type UpgradeObjectiveWeights,
 } from "./roadmap.js";
-import { tradeItemText, type TradeItem } from "./tradeItem.js";
+import { tradeItemText } from "./tradeItem.js";
 
 export {
   buildCraftAndFinishCandidates,
@@ -333,46 +333,9 @@ const SLOT_NAMES = ["Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "
 const ELEMENTS = ["fire", "cold", "lightning"] as const;
 type Resists = Record<(typeof ELEMENTS)[number], number>;
 
-/** A Trade2 listing as PoB item text, so the engine can equip it (delegating to tradeItemText to preserve rarity, sockets, runes, Spirit, defences, and tags). */
+/** A Trade2 listing as PoB item text, so the engine can equip it. */
 export function pobItemText(item: Trade2SearchItem): string {
-  const extra = item as Trade2SearchItem & { rarity?: string; frameType?: number };
-  const rarity =
-    extra.rarity ??
-    (extra.frameType === 3 ? "Unique" : extra.frameType === 1 ? "Magic" : extra.frameType === 0 ? "Normal" : "Rare");
-  const properties: NonNullable<TradeItem["properties"]> = [];
-  if (item.spirit != null) properties.push({ name: "Spirit", values: [[String(item.spirit), 0]] });
-  if (item.armour != null) properties.push({ name: "Armour", values: [[String(item.armour), 0]] });
-  if (item.evasion != null) properties.push({ name: "Evasion Rating", values: [[String(item.evasion), 0]] });
-  if (item.es != null) properties.push({ name: "Energy Shield", values: [[String(item.es), 0]] });
-  if (item.quality != null) properties.push({ name: "Quality", values: [[`+${item.quality}%`, 1]] });
-
-  const requirements: NonNullable<TradeItem["requirements"]> = [];
-  if (item.levelReq != null) requirements.push({ name: "Level", values: [[String(item.levelReq), 0]] });
-
-  const socketedRunes = item.socketedRunes?.length ? item.socketedRunes : item.lockedRuneNames;
-  const socketCount = Math.max(item.sockets ?? 0, socketedRunes?.length ?? 0);
-
-  return tradeItemText({
-    rarity,
-    name: item.name || undefined,
-    typeLine: item.baseType,
-    baseType: item.baseType,
-    ilvl: item.ilvl ?? undefined,
-    properties: properties.length ? properties : undefined,
-    requirements: requirements.length ? requirements : undefined,
-    sockets: socketCount > 0 ? Array.from({ length: socketCount }, () => ({})) : undefined,
-    socketedRunes: socketedRunes?.length ? socketedRunes : undefined,
-    enchantMods: item.enchantMods,
-    runeMods: item.runeMods,
-    implicitMods: item.implicits,
-    fracturedMods: item.fracturedMods,
-    explicitMods: item.explicitMods,
-    craftedMods: item.craftedMods,
-    desecratedMods: item.desecratedMods,
-    corrupted: item.corrupted,
-    mirrored: item.mirrored,
-    sanctified: item.sanctified,
-  });
+  return tradeItemText(item);
 }
 
 function resistViolations(before: Resists, after: Resists): string[] {

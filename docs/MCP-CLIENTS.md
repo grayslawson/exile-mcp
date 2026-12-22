@@ -1,18 +1,15 @@
-# ExileMCP MCP Client & Deployment Setup Guide
+# Client setup and deployment
 
-Connect **`exile-mcp`** (Path of Exile 2 `1.0.0c` *Conquerors of Wraeclast* intelligence engine — **63 MCP tools**, 12 resources, 6 prompts, 0 runtime npm dependencies, MCP `2026-07-28` Async Tasks & Form/URL Elicitation, Official MCP Registry `io.github.grayslawson/exile-mcp`) to any AI coding agent, desktop client, LLM SDK, container, or Kubernetes cluster.
+[Overview](../README.md) · [Tool reference](REFERENCE.md) · [Troubleshooting](#15-troubleshooting--environment-variables)
 
-- **Runtime requirement:** Node.js `>=24` (**Node 26 Active LTS** recommended).
-- **Protocol:** MCP `2026-07-28` (`structuredContent` + stateless Streamable HTTP headers) and OpenAPI `3.1.0` REST.
-- **Quick verify after any setup:**
+Use **Node.js 24 or later** for local installs. Find your client below and run its setup from the workspace where you want the integration. Restart the host or open a new session, then verify the installation.
 
-```bash
-npx -y exile-mcp doctor && npx -y exile-mcp eval
+```sh
+npx -y exile-mcp@latest doctor
+npx -y exile-mcp@latest eval
 ```
 
----
-
-## Table of Contents
+## Clients and deployment
 
 1. [Claude Code](#1-claude-code)
 2. [Claude Desktop](#2-claude-desktop)
@@ -474,6 +471,10 @@ npx -y exile-mcp report-sale --item @item.txt --sold "4 div" --dry-run
 
 ---
 
+## Updating an installation
+
+The installer uses `npx -y exile-mcp@latest` by default. Restart the MCP host to pick up a new release, or use `init --pin` when the workspace needs a fixed version. Run `exile-mcp upgrade --check` to check for package updates or `exile-mcp upgrade --refresh-skills` to refresh installed skills. Use `exile-mcp update-data` to validate and install updated game data into the local data directory.
+
 ## 15. Troubleshooting & Environment Variables
 
 ### Diagnostics
@@ -486,7 +487,7 @@ npx -y exile-mcp eval
 ```
 
 `exile-mcp doctor` verifies:
-- Node.js runtime (`>=24`, **Node 26 Active LTS** recommended)
+- Node.js runtime (`>=24`)
 - Bundled offline mod-pool pack (`data/mod-pools-1.0.json.gz`, 104+ item classes)
 - Full MCP surface (63 tools, 12 resources, 6 prompts, `io.modelcontextprotocol/tasks`, Form & URL Elicitation)
 - Local PoB2 LuaJIT engine auto-detection status (when installed)
@@ -508,7 +509,7 @@ npx -y exile-mcp eval
 
 ### Common Issues
 
-- **`REQUIRE >=24` in `exile-mcp doctor`:** Upgrade to **Node 26 Active LTS** (e.g., `nvm install 26 && nvm use 26` or `fnm use 26`).
+- **`REQUIRE >=24` in `exile-mcp doctor`:** Install **Node.js 24 or later**. For example, run `nvm install 24 && nvm use 24`.
 - **`Bundled PoE2 mod-pool pack not found`:** Set `EXILE_MCP_DATA_PATH=/abs/path/to/mod-pools-1.0.json.gz` if running from a stripped bundle or read-only container mount.
 - **`401 Unauthorized` on `/mcp` or `/api/tools/:name`:** Ensure the client sends `Authorization: Bearer <EXILE_MCP_TOKEN>` (note `/health` and `/openapi.json` remain unauthenticated for probes and schema discovery).
 - **Client does not pick up new MCP tools after upgrade:** Clear the `npx` cache or pin `npx -y exile-mcp@latest`, then restart your IDE/desktop client.

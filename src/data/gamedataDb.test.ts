@@ -39,6 +39,12 @@ afterAll(() => {
   }
 });
 
+const LIVE_COUNT = new Set(
+  Object.values(
+    (JSON.parse(readFileSync(new URL("../../data/live-catalog-1.0.json", import.meta.url), "utf8")) as { categories: Record<string, string[]> }).categories,
+  ).flat(),
+).size;
+
 describe("gamedata SQLite + FTS5 database", () => {
   it("builds via build-gamedata-db.mjs, reads meta, runs FTS5 search, and looks up live items", () => {
     const dir = makeTempDir("exile-mcp-db-");
@@ -59,7 +65,7 @@ describe("gamedata SQLite + FTS5 database", () => {
     expect(meta?.catalog_fetched_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(meta?.built_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(Number(meta?.count_entities)).toBeGreaterThan(15_000);
-    expect(Number(meta?.count_live_items)).toBe(1095);
+    expect(Number(meta?.count_live_items)).toBe(LIVE_COUNT);
 
     const uniqueHits = searchGamedata("Atziri's Splendour", { kind: "unique", limit: 5 });
     expect(uniqueHits.length).toBeGreaterThan(0);
@@ -128,7 +134,7 @@ describe("gamedata SQLite + FTS5 database", () => {
     expect(summary.updated).toBe(true);
     expect(summary.offline).toBe(true);
     expect(summary.league).toBe("Conquerors of Wraeclast");
-    expect(summary.liveItemCount).toBe(1095);
+    expect(summary.liveItemCount).toBe(LIVE_COUNT);
     expect(summary.dbPath).toBe(outPath);
     expect(summary.dbSizeBytes).toBeGreaterThan(100_000);
     expect(summary.warnings).toEqual([]);
