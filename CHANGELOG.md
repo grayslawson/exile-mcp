@@ -3,6 +3,19 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.2.0-alpha.11](https://github.com/grayslawson/exile-mcp/compare/v0.2.0-alpha.10...v0.2.0-alpha.11) (2026-12-22)
+
+
+### Features
+
+* mod pool inspector, farming kit, filter patcher and craft lever comparison ([#67](https://github.com/grayslawson/exile-mcp/issues/67)) ([7efd770](https://github.com/grayslawson/exile-mcp/commit/7efd770885f1fe02a7f4854b083f5b7f0fb24444))
+
+
+### Bug Fixes
+
+* **pricing:** price desecrated uniques and fractured bases from matching ([7efd770](https://github.com/grayslawson/exile-mcp/commit/7efd770885f1fe02a7f4854b083f5b7f0fb24444))
+* **trade:** canonicalize item base names in Trade2 searches ([7efd770](https://github.com/grayslawson/exile-mcp/commit/7efd770885f1fe02a7f4854b083f5b7f0fb24444))
+
 ## [0.2.0-alpha.10](https://github.com/grayslawson/exile-mcp/compare/v0.2.0-alpha.9...v0.2.0-alpha.10) (2026-12-22)
 
 
