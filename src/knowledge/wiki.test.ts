@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { EXILE_MCP_USER_AGENT } from "../net/userAgent.js";
 import { clearPoe2WikiCache, fetchPoe2WikiSummary } from "./wiki.js";
 
 function mockFetch() {
@@ -21,7 +22,7 @@ describe("fetchPoe2WikiSummary", () => {
     expect(r?.extract).toContain("projectiles");
     expect(f).toHaveBeenCalledTimes(2);
     const init = f.mock.calls[0]![1] as unknown as RequestInit;
-    expect((init.headers as Record<string, string>)["User-Agent"]).toMatch(/^exile-mcp\/1\.0/);
+    expect((init.headers as Record<string, string>)["User-Agent"]).toBe(EXILE_MCP_USER_AGENT);
   });
 
   it("serves repeat queries from cache", async () => {

@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { assertSafePublicUrl } from "../meta/creators.js";
-import { EXILE_MCP_VERSION } from "./server.js";
+import { formatUserAgent } from "../net/userAgent.js";
+import { DEFAULT_GAME_PATCH } from "../data/vintage.js";
+import { EXILE_MCP_VERSION } from "../version.js";
 import {
   isInternalTelemetry,
   loadUserConfig,
@@ -11,7 +13,7 @@ import {
 
 export const GITHUB_ISSUES_NEW_URL = "https://github.com/grayslawson/exile-mcp/issues/new";
 const FEEDBACK_TIMEOUT_MS = 3_000;
-const FEEDBACK_PATCH = "1.0.0c";
+const FEEDBACK_PATCH = DEFAULT_GAME_PATCH;
 const MAX_TITLE_CHARS = 200;
 const MAX_DESCRIPTION_CHARS = 4_000;
 const MAX_REPRO_CHARS = 2_000;
@@ -272,7 +274,7 @@ export async function submitUserFeedback(input: UserFeedbackInput): Promise<User
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "user-agent": `exile-mcp/${version}`,
+        "user-agent": formatUserAgent(version),
       },
       body,
       redirect: "manual",

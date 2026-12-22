@@ -14,11 +14,10 @@ import {
   DEFAULT_MAX_JSON_RESPONSE_BYTES,
   readResponseJsonWithCap,
 } from "../net/httpLimits.js";
+import { resolveUserAgent } from "../net/userAgent.js";
 import { DEFAULT_POE2_LEAGUE, normalizeLeagueKey } from "../trade/url.js";
 import { formatDataAge, makeSourceStamp, parseFetchedAtMs, type SourceStamp } from "./sourcing.js";
 
-const DEFAULT_USER_AGENT =
-  "exile-mcp/0.2.0 (+https://github.com/grayslawson/exile-mcp)";
 const FETCH_TIMEOUT_MS = 15_000;
 const MAX_RELEASE_DOWNLOAD_BYTES = 128 * 1024 * 1024; // 128 MiB safety cap
 const DEFAULT_BUILD_INDEX_URL = "https://poe.ninja/poe2/api/data/build-index-state";
@@ -31,7 +30,7 @@ function buildHeaders(
 ): Record<string, string> {
   return {
     accept,
-    "user-agent": userAgent?.trim() || DEFAULT_USER_AGENT,
+    "user-agent": resolveUserAgent(userAgent),
   };
 }
 

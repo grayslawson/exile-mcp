@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { engineStatus, pobSetupCommand } from "../pob/engine.js";
+import { formatUserAgent } from "../net/userAgent.js";
 import { getDefaultPobBuildsDirs, listLocalPobBuilds } from "../pob/localDiscovery.js";
 
 const STALE_CATALOG_DAYS = 14;
@@ -260,7 +261,7 @@ async function checkPoe2Scout(version: string, fetchImpl: typeof fetch): Promise
     const res = await fetchImpl(POE2SCOUT_HEALTH_URL, {
       headers: {
         accept: "application/json",
-        "user-agent": `exile-mcp/${version} (+https://github.com/grayslawson/exile-mcp)`,
+        "user-agent": formatUserAgent(version),
       },
       signal: AbortSignal.timeout(NETWORK_TIMEOUT_MS),
     });

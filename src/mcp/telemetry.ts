@@ -9,6 +9,7 @@ import { resolveBundledModPool } from "../data/pools.js";
 import { normalizePriceSource, normalizePricingMethod, priceSourceForMethod, pricePoe2Item, type LeaguePricingStage } from "../economy/pricing.js";
 import { assertSafePublicUrl } from "../meta/creators.js";
 import { lruGet, lruSet } from "../net/httpLimits.js";
+import { formatUserAgent } from "../net/userAgent.js";
 import { EXILE_MCP_TOOLS, EXILE_MCP_VERSION } from "./server.js";
 
 /**
@@ -297,7 +298,7 @@ export async function postTelemetryEnvelope(
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "user-agent": `exile-mcp/${envelope.exileMcpVersion}`,
+        "user-agent": formatUserAgent(envelope.exileMcpVersion),
       },
       body,
       redirect: "manual",
