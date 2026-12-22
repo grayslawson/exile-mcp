@@ -9,7 +9,6 @@ Releases are automated via [Release Please](https://github.com/googleapis/releas
 ### Features
 
 * **pob:** batch item comparison, assumed-charge detection, trade-item and audit accuracy fixes ([#63](https://github.com/grayslawson/exile-mcp/issues/63)) ([499ad42](https://github.com/grayslawson/exile-mcp/commit/499ad420b667bcbef79ed8c491ec05f7eeaece78))
-* **telemetry:** actionable problem signals + auto-open deduped GitHub issues ([86c1a3a](https://github.com/grayslawson/exile-mcp/commit/86c1a3abb1af8731b0b1c694bdaf9fea905bf6b1))
 * **telemetry:** surface actionable problem signals and file deduped issues ([8d07600](https://github.com/grayslawson/exile-mcp/commit/8d07600c3ebaa19a4a5ba3181873b85dc668d553))
 
 
@@ -17,9 +16,8 @@ Releases are automated via [Release Please](https://github.com/googleapis/releas
 
 * **data:** sync PoE2 game data from PoB2 0.27.0 ([#50](https://github.com/grayslawson/exile-mcp/issues/50)) ([da5e073](https://github.com/grayslawson/exile-mcp/commit/da5e073bb80a80e093291eafae93d0fbe81b700d))
 * **http:** deliver 413 instead of resetting oversized uploads ([499ad42](https://github.com/grayslawson/exile-mcp/commit/499ad420b667bcbef79ed8c491ec05f7eeaece78))
-* **pob:** keep quality, sockets and implicits when equipping ([499ad42](https://github.com/grayslawson/exile-mcp/commit/499ad420b667bcbef79ed8c491ec05f7eeaece78))
-* **pob:** measure assumed-charge DPS inflation and treat unset ([499ad42](https://github.com/grayslawson/exile-mcp/commit/499ad420b667bcbef79ed8c491ec05f7eeaece78))
-* **telemetry:** serve triage-state.json from the read-only file endpoint ([b985944](https://github.com/grayslawson/exile-mcp/commit/b985944e0e41f30bf92ba4357d4da738f8ffcbe2))
+* **pob:** keep quality, sockets and implicits when equipping trade-search listings ([499ad42](https://github.com/grayslawson/exile-mcp/commit/499ad420b667bcbef79ed8c491ec05f7eeaece78))
+* **pob:** measure assumed-charge DPS inflation and treat unset enemyIsBoss as Pinnacle ([499ad42](https://github.com/grayslawson/exile-mcp/commit/499ad420b667bcbef79ed8c491ec05f7eeaece78))
 * **telemetry:** serve triage-state.json from the read-only file endpoint ([295aacb](https://github.com/grayslawson/exile-mcp/commit/295aacb5c518294e95b5cf01b6c8069d330cb7ed))
 * **trade:** keep repeated mod lines on listings ([499ad42](https://github.com/grayslawson/exile-mcp/commit/499ad420b667bcbef79ed8c491ec05f7eeaece78))
 
