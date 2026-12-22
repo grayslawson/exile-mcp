@@ -22,6 +22,7 @@ import { priceItemWithComps } from "../economy/compPricing.js";
 import { type LeaguePricingStage } from "../economy/pricing.js";
 import { scanProfitCrafts, type ProfitCraftResaleOverride } from "../economy/profitCraft.js";
 import { loadRealQuestionPack, runRealQuestionEval } from "../eval/real.js";
+import { scoutTablet } from "../economy/tablets.js";
 import { computeBossEv, rankFarmingStrategies } from "../economy/strategies.js";
 import { runExileMcpEval } from "../eval/bench.js";
 import { explainMechanic, searchKnowledge } from "../knowledge/search.js";
@@ -594,6 +595,7 @@ Shell CLI Subcommands (add --json for machine-readable output):
 
   exile-mcp econ arbitrage [--quotes <json|@file>] [--min-spread 1.5]
   exile-mcp econ commander --tier <1..16> [--mods <n>] [--cost <ex>] [--tablets <n>] [--hazards]
+  exile-mcp econ tablet (--base <type> | --item <text|@file>) [--live] [--sale-ex <n>] [--craft-cost-ex <n>] [--json]
   exile-mcp econ price --item <text|@file> [--stage day1_3|week1_2|mid_late] [--div-rate <ex>]
   exile-mcp econ boss-ev
   exile-mcp econ farm [--stage league_start|mid|endgame] [--budget low|mid|high]
@@ -1840,6 +1842,40 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         `Recommendation: ${out.recommendation} (${Math.round(out.estimatedSuccessRate * 100)}% success, risk=${out.riskTier})`,
         `Expected return: ${out.expectedReturnExPerMap} ex/map | Net: ${out.expectedNetProfitExPerMap} ex/map | Offline total (${out.totalMapsQueued} maps): ${out.expectedOfflineProfitEx} ex`,
         ...out.rationale,
+      ]);
+      return 0;
+    }
+    if (sub === "tablet") {
+      const item = strFlag(flags, "item");
+      const saleEx = numFlag(flags, "sale-ex");
+      const craftCostEx = numFlag(flags, "craft-cost-ex");
+      if ((flags.has("sale-ex") && saleEx === undefined) || (flags.has("craft-cost-ex") && craftCostEx === undefined)) {
+        throw new Error("--sale-ex and --craft-cost-ex expect amounts in exalted orbs.");
+      }
+      const out = await scoutTablet({
+        base: strFlag(flags, "base"),
+        item: item ? resolveTextOrFileInput(item) : undefined,
+        league: defaultLeague,
+        live: boolFlag(flags, "live"),
+        saleEx,
+        craftCostEx,
+      });
+      printOutput(out, asJson, [
+        `${out.base} | ${out.league} | ${out.uses} uses | ${out.triage}`,
+        ...out.signals.map((mod) => `  Keep an eye on ${mod.label}: ${mod.minimum}+`),
+        ...out.matches.map((mod) => `  Found ${mod.label}: ${mod.roll}`),
+        ...out.rows.flatMap((row) => [
+          `${row.label}: ${row.asks.map((ask) => `${ask.price} (${ask.uses ?? "?"} uses)`).join(", ") || "no sampled asks"}`,
+          ...(row.representativeAskEx === null ? [] : [`  Second-lowest same-use ask: ${row.representativeAskEx.toFixed(2)} ex (${row.comparableSellers} sellers)`]),
+          ...(row.premiumOverBaseEx === null ? [] : [`  Difference from unrolled ask: ${row.premiumOverBaseEx.toFixed(2)} ex`]),
+          ...(row.premiumOverBestSingleEx === null ? [] : [`  Difference from best single-mod ask: ${row.premiumOverBestSingleEx.toFixed(2)} ex`]),
+          ...(row.error ? [`  ${row.error}`] : []),
+          `  ${row.url}`,
+        ]),
+        ...(out.exchangeWarning ? [out.exchangeWarning] : []),
+        ...(out.breakEven.craftFinishedValueEx === null ? [] : [`Craft break-even finished value: ${out.breakEven.craftFinishedValueEx.toFixed(2)} ex`]),
+        ...(out.breakEven.reforgeOutputValueEx === null ? [] : [`3-to-1 break-even with three equally priced eligible inputs: ${out.breakEven.reforgeOutputValueEx.toFixed(2)} ex`]),
+        ...out.guidance,
       ]);
       return 0;
     }

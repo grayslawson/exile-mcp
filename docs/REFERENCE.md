@@ -227,3 +227,18 @@ exile-mcp report-sale --item @item.txt --sold "4 div"              # Submit actu
 - **Non-Affiliation**: `exile-mcp` is an independent open-source project and is **not** affiliated with, endorsed by, or sponsored by Grinding Gear Games (GGG). Path of Exile 2 is a trademark of Grinding Gear Games.
 - **Game Data Separation**: Mod weights and item pool tables bundled in `data/mod-pools-1.0.json.gz` are community-curated empirical estimates for PoE2 1.0 and are clearly separated from the MIT-licensed solver, parser, and MCP server code. Live endpoints optionally query public `poe.ninja`, `poe2scout`, `pobb.in`, and Reddit JSON feeds only when invoked.
 - **Privacy & Opt-In Telemetry**: Anonymous usage telemetry is **strictly OFF by default** (`DO_NOT_TRACK=1` honored). See [**`PRIVACY.md`**](https://github.com/grayslawson/exile-mcp/blob/main/PRIVACY.md) for the exact payload schema, `exile-mcp telemetry preview`, and how `exile-mcp report-sale` / `poe2_report_outcome` helps calibrate PoE2 1.0 rare pricing.
+
+## Tablet scouting
+
+Run without `--live` for a keep list and Trade2 searches without making market calls. Use `--live` to sample current asks. Prices are quoted asks and the reported same-use reference requires at least three distinct sellers with convertible prices. Every query filters the exact number of uses remaining.
+
+```sh
+exile-mcp econ tablet --base abyss
+exile-mcp econ tablet --base irradiated --live
+exile-mcp econ tablet --item @tablet.txt --live --json
+exile-mcp econ tablet --item @tablet.txt --sale-ex 4 --craft-cost-ex 2
+```
+
+Save a copied in-game tooltip as `tablet.txt` for item mode. The command shows recognized rolls and prices the strongest detected shortlist as singles and combinations. It stops live requests on Trade2 errors and leaves search links for the rest. The curated shortlist is a market starting point. It does not estimate crafting hit probabilities or treat listing prices as sale records.
+
+Use `--sale-ex` for your expected sale value per tablet and `--craft-cost-ex` for the planned spend, both in exalted orbs. At 4 ex per tablet and 2 ex in materials, crafting needs an average finished value above 6 ex to beat selling. Three equally priced eligible tablets need an average reforge output above 12 ex. Value mixed-price inputs by adding their individual sale values. The live market comparison shows how far sampled combinations ask above the base and the best sampled single-mod query.

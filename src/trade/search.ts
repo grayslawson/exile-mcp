@@ -147,6 +147,7 @@ export interface Trade2SearchItem {
   rarity?: "normal" | "magic" | "rare" | "unique";
   ilvl: number | null;
   levelReq: number | null;
+  usesRemaining?: number;
   dps: number | null;
   pdps: number | null;
   edps: number | null;
@@ -1287,6 +1288,9 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
     readPropNumber(item.properties, { type: 6, namePattern: /\bquality\b/i }) ??
     finiteOrNull(extended.quality) ??
     0;
+  const useText = [...implicits, ...enchantMods].find((line) => /\b\d+ uses? remaining\b/i.test(line));
+  const usesRemaining = readPropNumber(item.properties, { namePattern: /uses? remaining/i }) ??
+    (useText ? Number(useText.match(/\d+/)?.[0]) : null);
   const levelReq = readPropNumber(item.requirements, { type: 62, namePattern: /^level$/i });
   const aps =
     finiteOrNull(extended.aps) ??
@@ -1391,6 +1395,7 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
     ...(rarity ? { rarity } : {}),
     ilvl: finiteOrNull(item.ilvl),
     levelReq,
+    ...(usesRemaining !== null && Number.isFinite(usesRemaining) ? { usesRemaining } : {}),
     dps,
     pdps,
     edps,
