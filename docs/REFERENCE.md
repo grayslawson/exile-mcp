@@ -33,15 +33,16 @@ Build inputs accepted by PoB2 tools (and `poe2_meta_snapshot` via `code_or_xml`)
 
 ---
 
-## 63-Tool Matrix
+## 66-Tool Matrix
 
-**Category breakdown (63 tools; the default `core` profile exposes 10 tools including the `poe2_module` progressive disclosure dispatcher):** System & Memory (2) · Crafting (8) · PoB2 (17) · Regex & Filter (4) · Trade2 (10) · Economy (8) · Live & Builds (9) · Knowledge (2) · Glossary & QA (3).
+**Category breakdown (66 tools; the default `core` profile exposes 10 tools including the `poe2_module` progressive disclosure dispatcher):** System (1) · Memory (1) · Crafting (9) · PoB2 (17) · Regex & Filter (5) · Trade2 (10) · Economy (9) · Live & Builds (9) · Knowledge (2) · Glossary & QA (3).
 
 | Domain | Tool | Purpose |
 | --- | --- | --- |
 | **System** | `exile-mcp_status` | Version, MIT license, patch coverage, bundled mod pools, live `trade_rate_limit` stats, and capabilities |
 | **Memory** | `poe2_memory` | 100% local PoE2 player memory (`~/.exile-mcp/memory.json`, zero cloud): recalls & saves your league, PoB/filter paths, budget, active goals, and preferences across chats |
 | **Crafting** | `poe2_parse_item` | Parse raw `Ctrl+C` / `Ctrl+Alt+C` PoE2 item tooltip into rarity, item level, affixes, craftedMods, and tags |
+| **Crafting** | `poe2_mod_pool` | Inspect the rollable mods for a base type by affix side, item level, and Abyssal influence |
 | **Crafting** | `poe2_craft_odds` | Exact conditional mod-pool hit odds for orbs, tiered currency, Essences, 13 Forgemarks (incl. `Sanguar Resin/Thread/Oil` & `Raw Bloodstone`), 13 Alloys, Bloodvials, and omens |
 | **Crafting** | `poe2_craft_sweetspot` | Sweep item levels `1..84` to locate peak hit rate before pool dilution |
 | **Crafting** | `poe2_craft_plan` | `4t ssp_mdp + 5th-mod Desecrate` Bellman SSP MDP + Monte Carlo quantiles (`p10/p50/p80/p95`), `alternatives[]` (`optimal`/`budget`/`deterministic`), real Catalyst quality drain, Well of Souls / Omen of Abyssal Echoes & Light, Sinistral/Dextral Annulment vs Erasure, multi-Forgemark + Bloodvial Reforge, `Transcendent Alloy`, bailout, buy-vs-craft |
@@ -68,6 +69,7 @@ Build inputs accepted by PoB2 tools (and `poe2_meta_snapshot` via `code_or_xml`)
 | **PoB2** | `poe2_explain_calc` | Explain how a core PoB2 stat (`dps`, `life`, `ehp`, resists, `spirit`, etc.) is composed from exported PoB stats plus gear, rune, jewel, and quest contributions |
 | **Regex & Filter** | `poe2_regex` | Exact `poe2.re`-compatible Waystone/Vendor/Tablet/Relic/Stash regex (`"!..."` negation, `build_preset`, 0 FP, `<=50`/`<=250` chars) |
 | **Regex & Filter** | `poe2_filter_audit` | Audit a PoE2 `1.0.0c` `.filter` file or text — catches mid-league renamed/removed `BaseType`s (`Crimson Copper/Leather/Silver` → `Sanguar Resin/Thread/Oil`, removed `Homogenising` Omens) before PoE 2 fails to parse, guards valuables/build bases, and emits a ready-to-paste patch |
+| **Regex & Filter** | `poe2_filter_patch` | Patch an existing `.filter` with targeted unidentified-tier and value rules, then re-audit it |
 | **Regex & Filter** | `poe2_filter_generate` | Generate a clean-room PoE2 `1.0.0c` `.filter` file with configurable strictness, visual theme, PoB2 equipped base highlighting, Exceptional rules, Waystone floor, and GFN-safe option |
 | **Regex & Filter** | `poe2_filter_restyle` | Heal and restyle an existing `.filter` file: renames/strips `1.0.0c` deprecated BaseTypes, applies palette themes, injects PoB2 priority bases, and supports GFN-safe sound mode |
 | **Trade2** | `poe2_trade_url` | Deterministic official Trade2 search URL (zero API rate-limit cost) |
@@ -88,6 +90,7 @@ Build inputs accepted by PoB2 tools (and `poe2_meta_snapshot` via `code_or_xml`)
 | **Economy** | `poe2_boss_ev` | Pinnacle boss entry cost vs chase drop EV and ROI |
 | **Economy** | `poe2_boss_readiness` | Wired `assessBossReadinessWithPob` boss readiness: sourced-HP time to kill, defence checks, `ready`/`borderline`/`not_ready`/`unknown` verdict (missing data is never `not_ready`), local kill-outcome evidence |
 | **Economy** | `poe2_farming_strategy` | Atlas 1.0 farming strategy ranker by league stage and budget |
+| **Economy** | `poe2_farming_kit` | One-call farming preset: waystone regex, tablet guidance, and Trade2 URLs |
 | **Live & Builds** | `poe2_meta_live` | Live `poe.ninja` PoE2 meta, ascendancy/skill/level filtering & top builds (with 1.0 fallback) |
 | **Live & Builds** | `poe2_meta_snapshot` | Local cached `poe.ninja` peer/ladder snapshots (`save` / `get` / `compare` / `list` / `ingest` / `peers`) with slot consensus, TTL freshness, and direct `code_or_xml` peer comparison |
 | **Live & Builds** | `poe2_ninja_builds` | Query the local indexed `poe.ninja` build SQLite database by league, ascendancy, main skill, uniques, DPS/EHP floors, and ranking preset (`dps`, `tanky`, `fast`, `sleeper`) |
@@ -147,7 +150,7 @@ exile-mcp                                  # Start MCP stdio server (default)
 exile-mcp --http --port=8091               # Localhost (127.0.0.1) HTTP MCP + OpenAPI 3.1 server
 exile-mcp --http --host=0.0.0.0 --port=8091 --token=...  # Network-exposed HTTP server (token required)
 exile-mcp init --all [--dir <path>]        # Install configs & skills for all supported agents
-exile-mcp doctor                           # Verify Node >=24 (LTS 26), mod pools, 63 tools, 12 resources, 6 prompts
+exile-mcp doctor                           # Verify Node >=24 (LTS 26), mod pools, 66 tools, 12 resources, 6 prompts
 exile-mcp watch [--league ...] [--offline] # In-game Ctrl+C clipboard watcher for instant live Trade2 comp pricing
 exile-mcp eval [--pricing|--real]          # 33-check offline conformance, pricing backtest, or real-question evals (fixtured network)
 npm run eval:oracle                        # Independent clean-room Monte Carlo crafting oracle (6/6, zero src/crafting imports)
