@@ -326,7 +326,7 @@ async function readBodyWithLimit(req: http.IncomingMessage, res: http.ServerResp
   const declaredLen = Number(req.headers["content-length"] ?? 0);
   if (Number.isFinite(declaredLen) && declaredLen > MAX_HTTP_BODY_BYTES) {
     if (!res.headersSent && !res.writableEnded) {
-      res.writeHead(413, { "content-type": "application/json", connection: "close" });
+      res.writeHead(413, { "content-type": "application/json" });
       res.end(JSON.stringify({ error: "Payload Too Large (max 2 MiB)" }));
     }
     req.resume();

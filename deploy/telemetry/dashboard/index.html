@@ -930,7 +930,7 @@
         <button class="tab-btn" role="tab" data-tab="live">Live Feed <span class="badge-count" id="tab-badge-live">0</span></button>
         <button class="tab-btn" role="tab" data-tab="feedback">Feedback <span class="badge-count brass" id="tab-badge-feedback">0</span></button>
         <button class="tab-btn" role="tab" data-tab="pricing">Pricing &amp; Drift <span class="badge-count" id="tab-badge-pricing">0</span></button>
-        <button class="tab-btn" role="tab" data-tab="errors">Errors &amp; Slow <span class="badge-count hot" id="tab-badge-errors">0</span></button>
+        <button class="tab-btn" role="tab" data-tab="errors">Problems <span class="badge-count hot" id="tab-badge-errors">0</span></button>
         <button class="tab-btn" role="tab" data-tab="traffic">Traffic &amp; Usage <span class="badge-count brass" id="tab-badge-traffic">—</span></button>
       </nav>
       <div class="sync-meta" id="sync-meta">Syncing…</div>
@@ -1119,6 +1119,16 @@
 
     <!-- VIEW 5: ERRORS & SLOW CALLS -->
     <section class="view-section" id="view-errors">
+      <div class="panel" style="margin-bottom: 16px;">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">Auto-Triage GitHub Issues</h2>
+            <span class="panel-sub" id="triage-sub">Deduplicated issues opened automatically by telemetry triage</span>
+          </div>
+        </div>
+        <div class="panel-body flush table-wrap" id="triage-issues-wrap"></div>
+      </div>
+
       <div class="grid-equal">
         <div class="panel">
           <div class="panel-head">
@@ -1134,6 +1144,57 @@
             <span class="panel-sub" id="slow-sub">Worst latency first</span>
           </div>
           <div class="panel-body flush table-wrap" id="slow-table-wrap"></div>
+        </div>
+      </div>
+
+      <div class="grid-equal" style="margin-top: 16px;">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Unknown Mod Templates</h2>
+            <span class="panel-sub" id="unknown-mods-sub">Mods the parser did not recognize</span>
+          </div>
+          <div class="panel-body flush table-wrap" id="unknown-mods-wrap"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Unrecognized &amp; Blocked Craft Actions</h2>
+            <span class="panel-sub" id="craft-actions-sub">Craft checks with non-clean verdicts</span>
+          </div>
+          <div class="panel-body flush table-wrap" id="craft-actions-wrap"></div>
+        </div>
+      </div>
+
+      <div class="grid-equal" style="margin-top: 16px;">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Craft Validation Quality</h2>
+            <span class="panel-sub" id="craft-validation-sub">Verdicts across craft checks</span>
+          </div>
+          <div class="panel-body" id="craft-validation-wrap"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Pricing Fallback &amp; Rate Limits</h2>
+            <span class="panel-sub" id="pricing-health-sub">Heuristic fallback, zero-comp and 429s</span>
+          </div>
+          <div class="panel-body flush table-wrap" id="pricing-health-wrap"></div>
+        </div>
+      </div>
+
+      <div class="grid-equal" style="margin-top: 16px;">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Unmatched Mechanics &amp; Knowledge Queries</h2>
+            <span class="panel-sub" id="unmatched-sub">Questions the knowledge base did not match</span>
+          </div>
+          <div class="panel-body flush table-wrap" id="unmatched-wrap"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Zero-Result Trade Searches</h2>
+            <span class="panel-sub" id="zero-results-sub">Searches that returned no listings</span>
+          </div>
+          <div class="panel-body flush table-wrap" id="zero-results-wrap"></div>
         </div>
       </div>
     </section>
@@ -1334,6 +1395,25 @@
           .replace(/"/g, "&quot;");
       }
 
+      function scrubErrText(str, maxLen = 160) {
+        const s = String(str ?? "")
+          .replace(/https?:\/\/[^\s"'`<>]+/gi, "[url]")
+          .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[redacted]")
+          .replace(/\b(?:gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{16,})\b/g, "[redacted]")
+          .replace(/\s+/g, " ")
+          .trim();
+        return s.length > maxLen ? `${s.slice(0, maxLen - 1)}…` : s;
+      }
+
+      function fmtDelta(n, unit = "") {
+        const d = Number(n);
+        if (!Number.isFinite(d)) return "";
+        if (d === 0) return `· ↔ 0${unit} vs prev`;
+        const arrow = d > 0 ? "▲" : "▼";
+        const sign = d > 0 ? "+" : "−";
+        return `· ${arrow} ${sign}${Math.abs(d).toLocaleString()}${unit} vs prev`;
+      }
+
       function fmtBytes(bytes) {
         if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
         if (bytes < 1024) return `${bytes} B`;
@@ -1394,7 +1474,7 @@
           return `est ${p.estimatedMinEx ?? "?"}-${p.estimatedMaxEx ?? "?"} ex · ilvl ${p.ilvl ?? "?"}`;
         }
         if (p.ok === false) {
-          return `<span class="chip chip-err">${esc(p.summary?.error || "error")}</span>`;
+          return `<span class="chip chip-err">${esc(scrubErrText(p.summary?.error || "error"))}</span>`;
         }
         const sum = p.summary || {};
         if (sum.pricingMethod) {
@@ -1759,26 +1839,139 @@
           : `<div class="mono text-muted">Zero heuristic fallback reasons logged in this window (${k.priceCheckCount} total price checks, ${k.rateLimitCount} rate limits).</div>`;
       }
 
+      function emptyState(title, msg) {
+        return `<div class="empty-state"><h3>${esc(title)}</h3><p>${esc(msg)}</p></div>`;
+      }
+
       function renderErrors(snap) {
         const errs = snap.errors || [];
+        const at = snap.autoTriage || { available: false, openIssues: [] };
+        const issues = at.openIssues || [];
+        let triageSub = at.available
+          ? `State updated ${at.updatedAt ? fmtRelTime(at.updatedAt) : "recently"}`
+          : "triage-state.json not synced yet";
+        if (at.lastRun) {
+          const lr = at.lastRun;
+          triageSub += ` · last run ${lr.at ? fmtRelTime(lr.at) : "?"}: ${lr.created || 0} created, ${lr.updated || 0} updated${lr.failed ? `, ${lr.failed} failed` : ""}${lr.error ? ` · ${scrubErrText(lr.error, 80)}` : ""}`;
+        }
+        $("triage-sub").textContent = triageSub;
+        $("triage-issues-wrap").innerHTML = !at.available
+          ? emptyState("No auto-triage state yet", "The VPS ingest server writes triage-state.json and the telemetry sync copies it here.")
+          : issues.length
+            ? `<table>
+                <thead><tr><th>Issue</th><th class="num">Occurrences</th><th>Last Seen</th></tr></thead>
+                <tbody>
+                  ${issues.map((it) => {
+                    const label = `#${it.number ?? "?"} ${it.title || ""}`;
+                    const link = it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>` : esc(label);
+                    return `<tr>
+                      <td class="mono text-ink">${link}</td>
+                      <td class="num text-ink">${fmtNum(it.count)}</td>
+                      <td class="mono text-muted">${it.lastSeenAt ? fmtRelTime(it.lastSeenAt) : "—"}</td>
+                    </tr>`;
+                  }).join("")}
+                </tbody>
+              </table>`
+            : emptyState("No open auto-triage issues", "No telemetry signal has crossed the filing threshold yet.");
+
         $("errors-table-wrap").innerHTML = errs.length
           ? `<table>
               <thead>
-                <tr><th>Tool</th><th>Error Signature</th><th class="num">Count</th><th>Version</th><th>Last Seen</th></tr>
+                <tr><th>Tool</th><th>Normalized Error Signature</th><th class="num">Count</th><th class="num">Share</th><th>Versions / Installs</th><th>Last Seen</th></tr>
               </thead>
               <tbody>
-                ${errs.map((e) => `
-                  <tr>
+                ${errs.map((e) => {
+                  const versions = Array.isArray(e.versions) ? e.versions : (e.version ? [e.version] : []);
+                  const sample = e.sample
+                    ? `<details style="margin-top:4px;"><summary class="mono text-muted" style="cursor:pointer;font-size:11px;">sample</summary><pre style="white-space:pre-wrap;word-break:break-word;margin:4px 0 0;font-size:11px;">${esc(e.sample)}</pre></details>`
+                    : "";
+                  return `<tr>
                     <td class="mono text-ink">${esc(e.tool)}</td>
-                    <td class="mono text-err">${esc(e.error)}</td>
-                    <td class="num text-ink">${e.count}</td>
-                    <td class="mono text-muted">v${esc(e.version || "?")}</td>
+                    <td class="mono text-err">${esc(e.error)}${sample}</td>
+                    <td class="num text-ink">${fmtNum(e.count)}</td>
+                    <td class="num text-muted">${Number.isFinite(e.shareOfToolPct) ? `${e.shareOfToolPct}%` : "—"}</td>
+                    <td class="mono text-muted">${versions.length ? versions.map((v) => `v${esc(v)}`).join(", ") : "—"}${Number.isFinite(e.installs) ? ` · ${e.installs} install${e.installs === 1 ? "" : "s"}` : ""}</td>
                     <td class="mono text-muted">${fmtRelTime(e.latestAt)}</td>
-                  </tr>
-                `).join("")}
+                  </tr>`;
+                }).join("")}
               </tbody>
             </table>`
-          : `<div class="empty-state"><h3>Zero tool errors</h3><p>All recorded tool calls in this window succeeded cleanly.</p></div>`;
+          : emptyState("Zero tool errors", "All recorded tool calls in this window succeeded cleanly.");
+
+        const unknownMods = snap.unknownModTemplates || [];
+        const k = snap.kpis || {};
+        $("unknown-mods-sub").textContent = `${fmtNum(k.unknownModCount || 0)} unrecognized mod mentions · ${unknownMods.length} template${unknownMods.length === 1 ? "" : "s"}`;
+        $("unknown-mods-wrap").innerHTML = unknownMods.length
+          ? `<table><thead><tr><th>Template</th><th class="num">Count</th><th>Tools</th><th>Last Seen</th></tr></thead><tbody>
+              ${unknownMods.map((m) => `<tr>
+                <td class="mono text-ink">${esc(m.template)}</td>
+                <td class="num text-ink">${fmtNum(m.count)}</td>
+                <td class="mono text-muted">${(m.tools || []).map((t) => esc(t)).join(", ")}</td>
+                <td class="mono text-muted">${fmtRelTime(m.latestAt)}</td>
+              </tr>`).join("")}
+            </tbody></table>`
+          : emptyState("No unknown mod templates", "Every parsed mod template matched the knowledge base in this window.");
+
+        const crafts = snap.craftActions || [];
+        $("craft-actions-sub").textContent = `${fmtNum(k.blockedOrUnrecognizedCraftCount || 0)} blocked / unrecognized craft checks`;
+        $("craft-actions-wrap").innerHTML = crafts.length
+          ? `<table><thead><tr><th>Tool</th><th>Action Token</th><th>Status / Reason</th><th class="num">Count</th><th>Last Seen</th></tr></thead><tbody>
+              ${crafts.map((a) => `<tr>
+                <td class="mono text-ink">${esc(a.tool)}</td>
+                <td class="mono text-err">${esc(a.actionToken)}</td>
+                <td class="mono text-muted">${esc(a.status)}${a.reasonCode ? ` · ${esc(a.reasonCode)}` : ""}</td>
+                <td class="num text-ink">${fmtNum(a.count)}</td>
+                <td class="mono text-muted">${fmtRelTime(a.latestAt)}</td>
+              </tr>`).join("")}
+            </tbody></table>`
+          : emptyState("No blocked or unrecognized craft actions", "Craft checks stayed clean in this window.");
+
+        const cv = snap.craftValidation || {};
+        $("craft-validation-sub").textContent = `${fmtNum(cv.totalCraftChecks || 0)} craft checks`;
+        $("craft-validation-wrap").innerHTML = `<table><tbody>
+            <tr><td class="mono text-muted">Total craft checks</td><td class="num mono text-ink">${fmtNum(cv.totalCraftChecks || 0)}</td></tr>
+            <tr><td class="mono text-muted">Recommendation replaced by validator</td><td class="num mono text-ink">${fmtNum(cv.recommendationReplacedCount || 0)} (${cv.recommendationReplacedPct ?? 0}%)</td></tr>
+            <tr><td class="mono text-muted">Invalid steps removed</td><td class="num mono text-ink">${fmtNum(cv.invalidStepsRemovedCount || 0)}</td></tr>
+            <tr><td class="mono text-muted">Unrecognized tokens</td><td class="num mono text-ink">${fmtNum(cv.unrecognizedTokensCount || 0)}</td></tr>
+            <tr><td class="mono text-muted">Blocked / unrecognized actions</td><td class="num mono text-ink">${fmtNum(cv.blockedOrUnrecognizedCount || 0)}</td></tr>
+          </tbody></table>`;
+
+        const ph = snap.pricingHealth || {};
+        $("pricing-health-sub").textContent = `${fmtNum(ph.totalPriceChecks || 0)} price checks · ${ph.zeroCompFallbackPct ?? 0}% zero-comp fallback`;
+        const rateRows = (ph.rateLimitByTool || []).map((r) => `<tr><td class="mono text-muted">429 · ${esc(r.tool)}</td><td class="num mono text-ink">${fmtNum(r.count)}</td></tr>`).join("");
+        $("pricing-health-wrap").innerHTML = `<table><tbody>
+            <tr><td class="mono text-muted">Price checks</td><td class="num mono text-ink">${fmtNum(ph.totalPriceChecks || 0)}</td></tr>
+            <tr><td class="mono text-muted">Live comps</td><td class="num mono text-ink">${fmtNum(ph.liveCompsCount || 0)}</td></tr>
+            <tr><td class="mono text-muted">Heuristic fallback</td><td class="num mono text-ink">${fmtNum(ph.heuristicFallbackCount || 0)} (${ph.heuristicFallbackPct ?? 0}%)</td></tr>
+            <tr><td class="mono text-muted">Zero-comp fallback</td><td class="num mono text-ink">${fmtNum(ph.zeroCompFallbackCount || 0)} (${ph.zeroCompFallbackPct ?? 0}%)</td></tr>
+            <tr><td class="mono text-muted">Rate limits (429)</td><td class="num mono text-ink">${fmtNum(ph.rateLimitCount || 0)}</td></tr>
+            ${rateRows}
+          </tbody></table>`;
+
+        const unmatched = snap.unmatchedMechanics || [];
+        $("unmatched-sub").textContent = `${fmtNum(k.unmatchedMechanicsCount || 0)} unmatched queries · ${unmatched.length} unique`;
+        $("unmatched-wrap").innerHTML = unmatched.length
+          ? `<table><thead><tr><th>Tool</th><th>Query</th><th class="num">Count</th><th>Last Seen</th></tr></thead><tbody>
+              ${unmatched.map((u) => `<tr>
+                <td class="mono text-ink">${esc(u.tool)}</td>
+                <td class="mono text-err">${esc(u.query || "(empty)")}</td>
+                <td class="num text-ink">${fmtNum(u.count)}</td>
+                <td class="mono text-muted">${fmtRelTime(u.latestAt)}</td>
+              </tr>`).join("")}
+            </tbody></table>`
+          : emptyState("No unmatched mechanic queries", "Every mechanic/knowledge query matched in this window.");
+
+        const zeroTools = snap.zeroResultSearchesByTool || [];
+        $("zero-results-sub").textContent = `${fmtNum(snap.zeroResultSearchCount ?? k.zeroResultSearchCount ?? 0)} zero-result searches`;
+        $("zero-results-wrap").innerHTML = zeroTools.length
+          ? `<table><thead><tr><th>Tool</th><th class="num">Zero-Result Searches</th><th>Last Seen</th></tr></thead><tbody>
+              ${zeroTools.map((z) => `<tr>
+                <td class="mono text-ink">${esc(z.tool)}</td>
+                <td class="num text-ink">${fmtNum(z.count)}</td>
+                <td class="mono text-muted">${fmtRelTime(z.latestAt)}</td>
+              </tr>`).join("")}
+            </tbody></table>`
+          : emptyState("No zero-result trade searches", "All trade searches returned at least one listing in this window.");
 
         const slow = snap.slowCalls || [];
         $("slow-table-wrap").innerHTML = slow.length
@@ -2378,22 +2571,23 @@
         if (!snap) return;
         const k = snap.kpis;
 
+        const d = snap.kpiDeltas || {};
         $("kpi-window-tag").textContent = snap.window;
         $("kpi-events").textContent = k.totalEvents.toLocaleString();
-        $("kpi-events-sub").textContent = `${k.allTimeEvents.toLocaleString()} all-time · ${k.toolOutcomes} tools · ${k.saleReportCount} sales`;
+        $("kpi-events-sub").textContent = `${k.allTimeEvents.toLocaleString()} all-time · ${k.toolOutcomes} tools · ${k.saleReportCount} sales ${fmtDelta(d.totalEvents)}`.trim();
         $("kpi-installs").textContent = k.uniqueInstalls.toLocaleString();
-        $("kpi-installs-sub").textContent = `${(snap.versions || []).length} version${(snap.versions || []).length === 1 ? "" : "s"} observed`;
+        $("kpi-installs-sub").textContent = `${k.activeInstalls7d ?? 0} active 7d · ${(snap.versions || []).length} version${(snap.versions || []).length === 1 ? "" : "s"} ${fmtDelta(d.uniqueInstalls)}`.trim();
         $("kpi-feedback").textContent = k.feedbackCount.toLocaleString();
-        $("kpi-feedback-sub").textContent = k.feedbackCount > 0 ? "Needs review in Inbox" : "Zero open reports";
+        $("kpi-feedback-sub").textContent = `${k.feedbackCount > 0 ? "Needs review in Inbox" : "Zero open reports"} ${fmtDelta(d.feedbackCount)}`.trim();
         $("kpi-errors").textContent = `${k.errorRatePct}%`;
-        $("kpi-errors-sub").textContent = `${k.errorCount} error${k.errorCount === 1 ? "" : "s"} · ${k.rateLimitCount} 429s`;
+        $("kpi-errors-sub").textContent = `${k.errorCount} error${k.errorCount === 1 ? "" : "s"} · ${k.rateLimitCount} 429s ${fmtDelta(d.errorCount)}`.trim();
         $("kpi-latency").textContent = `${fmtMs(k.p50LatencyMs)} / ${fmtMs(k.p95LatencyMs)}`;
-        $("kpi-latency-sub").textContent = `${(snap.slowCalls || []).length} calls >= 500ms`;
+        $("kpi-latency-sub").textContent = `${(snap.slowCalls || []).length} calls >= 500ms ${fmtDelta(d.p95LatencyMs, "ms")}`.trim();
 
         $("tab-badge-live").textContent = k.totalEvents;
         $("tab-badge-feedback").textContent = k.feedbackCount;
         $("tab-badge-pricing").textContent = k.saleReportCount + k.calibrationDriftCount;
-        $("tab-badge-errors").textContent = k.errorCount;
+        $("tab-badge-errors").textContent = (k.errorCount || 0) + (k.unknownModCount || 0) + (k.blockedOrUnrecognizedCraftCount || 0);
 
         renderStatus(snap.status);
         renderSelfToggle(snap);
@@ -2486,7 +2680,7 @@
             if (item.kind === "user_feedback") {
               showToast(`New Feedback (${item.payload?.feedbackKind || "report"})`, item.payload?.title || "Open Feedback tab to review");
             } else if (item.payload?.ok === false) {
-              showToast(`Tool Error: ${item.payload?.tool || "unknown"}`, item.payload?.summary?.error || "Check Errors tab");
+              showToast(`Tool Error: ${item.payload?.tool || "unknown"}`, scrubErrText(item.payload?.summary?.error || "Check Problems tab", 200));
             } else {
               showToast(`Live Event: ${eventHeadline(item)}`, `v${item.version} · ${item.installShort}`);
             }

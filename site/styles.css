@@ -1,0 +1,88 @@
+:root {
+  color-scheme: dark;
+  --ink: #10182a;
+  --panel: #172238;
+  --line: #39465f;
+  --paper: #f5eee0;
+  --muted: #b9c5db;
+  --brass: #e3bd80;
+  --blue: #a9c4ff;
+  --display: Marcellus, Georgia, serif;
+  --body: Chivo, system-ui, sans-serif;
+  --mono: ui-monospace, Consolas, monospace;
+}
+*, *::before, *::after { box-sizing: border-box }
+html { scroll-behavior: smooth; scroll-padding-top: 5rem }
+body { margin: 0; background: var(--ink); color: var(--paper); font: 1rem/1.6 var(--body) }
+a { color: var(--blue); text-underline-offset: .22em }
+a:hover { color: var(--paper) }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 4px }
+button, input { font: inherit }
+button { cursor: pointer }
+.wrap { width: min(100% - 3rem, 72rem); margin-inline: auto }
+.skip-link { position: fixed; top: .5rem; left: .5rem; background: var(--ink); z-index: 3; padding: .6rem 1rem; clip-path: inset(50%) }
+.skip-link:focus { clip-path: none }
+.site-header { border-bottom: 1px solid var(--line) }
+.header-inner, .site-footer { display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; flex-wrap: wrap }
+.header-inner { min-height: 4.5rem }
+.brand { display: inline-flex; gap: .65rem; align-items: center; color: var(--paper); font: 1.38rem var(--display); text-decoration: none }
+nav { display: flex; flex-wrap: wrap; gap: .7rem 1.5rem; font-size: .88rem }
+nav a { color: var(--muted); text-decoration: none }
+nav a:hover { text-decoration: underline }
+.hero { display: grid; align-items: center; grid-template-columns: 1fr 1fr; min-height: 33rem; position: relative; isolation: isolate }
+.hero-copy { z-index: 1; padding-block: clamp(2.5rem, 7vw, 6rem) }
+.eyebrow, .tool { font: 600 .75rem/1.5 var(--mono); color: var(--brass); letter-spacing: .045em; overflow-wrap: anywhere }
+h1, h2, h3 { font-family: var(--display); font-weight: 400; line-height: 1.08; margin: 0 }
+h1 { font-size: clamp(3.35rem, 5.7vw, 5.15rem); letter-spacing: -.055em }
+h2 { font-size: clamp(2.2rem, 4vw, 3.4rem); letter-spacing: -.04em }
+h3 { font-size: clamp(1.45rem, 2.7vw, 2rem); letter-spacing: -.02em }
+.lead { color: var(--muted); font-size: clamp(1rem, 2vw, 1.25rem); max-width: 33rem; margin-block: 1.5rem }
+.hero-art { position: absolute; z-index: -1; inset: 0 0 0 39%; overflow: hidden; background: var(--ink) }
+.hero-art img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: 68% center }
+.hero-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--ink), transparent 28%), linear-gradient(0deg, var(--ink), transparent 24%, transparent 88%, var(--ink)) }
+.actions { display: flex; flex-wrap: wrap; gap: .7rem }
+.button { display: inline-flex; gap: .8rem; align-items: center; padding: .65rem 1rem; border: 1px solid var(--line); border-radius: .35rem; text-decoration: none; color: var(--paper); font-weight: 600 }
+.primary { background: var(--brass); color: var(--ink); border-color: var(--brass) }
+.primary:hover { color: var(--ink); background: var(--paper) }
+.secondary { background: var(--ink) }
+.metadata { display: flex; flex-wrap: wrap; padding: 0; gap: .5rem 1.2rem; list-style: none; color: var(--muted); font: .78rem/1.4 var(--mono); margin-block: 1.5rem 0 }
+.section { border-top: 1px solid var(--line); padding-block: clamp(2.5rem, 5vw, 4rem) }
+.section-heading { margin-bottom: 1.45rem }
+.section-heading p, article p:not(.tool), .privacy p { color: var(--muted); max-width: 63ch }
+.install-shell { border: 1px solid var(--line); border-radius: .45rem; overflow: hidden; background: var(--panel) }
+.install-bar, .install-meta, .install-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.2rem; justify-content: space-between; padding: .9rem 1.15rem }
+.install-bar, .install-foot { border-block: 1px solid var(--line) }
+.install-bar { border-top: 0 }
+.install-foot { border-bottom: 0; font-size: .84rem }
+.tab-list { display: flex; flex-wrap: wrap; gap: .4rem }
+.tab-btn, .copy-btn { border: 1px solid transparent; color: var(--muted); background: transparent; padding: .42rem .62rem; border-radius: .25rem; font-size: .85rem }
+.tab-btn:hover, .copy-btn:hover { color: var(--paper); border-color: var(--line) }
+.tab-btn[aria-selected="true"] { background: var(--ink); border-color: var(--brass); color: var(--brass) }
+.toggle-wrap, .copy-btn { display: inline-flex; align-items: center; gap: .42rem; overflow-wrap: anywhere }
+.toggle-wrap { color: var(--muted); font-size: .8rem }
+.toggle-wrap input { accent-color: var(--brass) }
+.install-hint { color: var(--muted); font-size: .9rem }
+.install-panel { background: #0d1424 }
+code, pre { font-family: var(--mono) }
+.code-block { overflow-x: auto; margin: 0; padding: 0 1.15rem 1.2rem; color: var(--blue); font-size: .85rem; line-height: 1.7; tab-size: 2 }
+.install-foot code { overflow-wrap: anywhere }
+.workflow-grid, .docs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; border: 1px solid var(--line); background: var(--line) }
+.workflow-grid article, .docs-grid a { padding: clamp(1rem, 3vw, 1.8rem); background: var(--panel) }
+.workflow-grid p:last-child { margin-bottom: 0 }
+.tool { margin: 0 0 .55rem }
+.docs-grid a { display: grid; gap: .2rem; text-decoration: none }
+.docs-grid a:hover { background: #202e49 }
+.docs-grid span { color: var(--muted); font-size: .91rem }
+.privacy a { font-weight: 600 }
+.site-footer { border-top: 1px solid var(--line); color: var(--muted); font-size: .86rem; padding-block: 1.2rem 1.8rem }
+.site-footer p { margin: 0 }
+@media (max-width: 760px) {
+  .wrap { width: calc(100% - 2rem) }
+  .header-inner { padding-block: .8rem }
+  .hero { display: flex; flex-direction: column-reverse; align-items: stretch }
+  .hero-art { position: relative; inset: auto; min-height: 0; aspect-ratio: 2 / 1 }
+  .hero-art::after { background: linear-gradient(0deg, var(--ink), transparent 35%) }
+  .hero-copy { padding-block: .3rem 2.3rem }
+  .workflow-grid, .docs-grid { grid-template-columns: 1fr }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } }

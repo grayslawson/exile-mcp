@@ -1,23 +1,12 @@
-<p align="center">
-  <img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/banner.svg" alt="ExileMCP — Drop-In Path of Exile 2 1.0 Intelligence for Any AI Agent" width="100%" />
-</p>
+# exile-mcp
 
-<p align="center">
-  <a href="./README.md"><img src="https://img.shields.io/badge/Docs-English%20README-1d4ed8?style=flat-square" alt="English README" /></a>
-  <a href="https://github.com/grayslawson/exile-mcp/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-d4a24c?style=flat-square" alt="MIT License" /></a>
-  <a href="https://glama.ai/mcp/servers/grayslawson/exile-mcp"><img src="https://glama.ai/mcp/servers/grayslawson/exile-mcp/badges/score.svg" alt="ExileMCP Glama MCP Server Score (Rated A)" height="20" /></a>
-  <img src="https://img.shields.io/badge/PoE2-1.0.0c%20Conquerors-b45309?style=flat-square" alt="PoE2 1.0.0c" />
-  <img src="https://img.shields.io/badge/Node-%3E%3D24%20(LTS%2026)-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node >=24 (LTS 26)" />
-  <img src="https://img.shields.io/badge/Dependencies-0%20runtime-22d3ee?style=flat-square" alt="Zero Dependencies" />
-  <img src="https://img.shields.io/badge/MCP-63%20Tools%20%C2%B7%2012%20Resources%20%C2%B7%206%20Prompts-6366f1?style=flat-square" alt="MCP 63 Tools 12 Resources 6 Prompts" />
-  <img src="https://img.shields.io/badge/TypeScript-7.0%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 7.0 Strict" />
-</p>
+![exile-mcp 项目横幅](assets/banner.svg)
 
-> 🌐 **语言 / Language:** 简体中文 | [**English README (`README.md`)**](./README.md)
+[English](README.md) · [客户端安装](docs/MCP-CLIENTS.md) · [工具参考](docs/REFERENCE.md) · [基准测试](BENCHMARKS.md)
 
-**`exile-mcp`** 是一个独立开源（**MIT 协议**）的 **《流放之路 2》（Path of Exile 2 `1.0.0c` — *Conquerors of Wraeclast / 瓦尔克拉斯征服者*）** AI 智能引擎，基于 **TypeScript + Node.js >=24（LTS 26）** 构建，**0 运行时 npm 依赖**，原生支持 MCP `2026-07-28`（`structuredContent`、无状态 Streamable HTTP、交互式 MCP Apps HTML 卡片与表单引导）。
+**`exile-mcp`** 是一个独立开源（**MIT 协议**）的 **《流放之路 2》（Path of Exile 2 `1.0.0c` — *Conquerors of Wraeclast / 瓦尔克拉斯征服者*）** AI 智能引擎，基于 **TypeScript + Node.js >=24** 构建，**0 运行时 npm 依赖**，原生支持 MCP `2026-07-28`（`structuredContent`、无状态 Streamable HTTP、交互式 MCP Apps HTML 卡片与表单引导）。
 
-> **100% 符合 GGG 服务条款（ToS-Safe）：** `exile-mcp` **绝不**读取游戏内存、**绝不**注入游戏覆盖层，也**绝不**自动化任何按键或鼠标操作。所有能力均严格基于离线数学求解、你手动 `Ctrl+C` 复制粘贴的装备文本、本地无头 PoB2 计算，以及只读的公开接口（Trade2 / `poe.ninja` / `poe2scout` / YouTube RSS / Reddit）。
+> **运行方式：** `exile-mcp` **绝不**读取游戏内存、**绝不**注入游戏覆盖层，也**绝不**自动化任何按键或鼠标操作。所有能力均严格基于离线数学求解、你手动 `Ctrl+C` 复制粘贴的装备文本、本地无头 PoB2 计算，以及只读的公开接口（Trade2 / `poe.ninja` / `poe2scout` / YouTube RSS / Reddit）。
 >
 > **零门槛开箱即用，无需 `POESESSID`：** 绝大部分功能完全不需要登录态凭证。仅当你希望使用登录态 Trade2 加权检索时，才可选择配置 `EXILE_MCP_POESESSID` 环境变量，或通过系统原生密钥环（Windows DPAPI / macOS Keychain / Linux `secret-tool`）安全保存；该凭证**仅**发送至官方 Trade2 API，绝不写入日志、遥测或工具返回结果。
 
@@ -77,16 +66,16 @@ npm run build && npm run build:mcpb
 
 | 模式 | 启动方式 | 暴露工具数 | 说明 |
 | --- | --- | --- | --- |
-| **`core`（默认）** | `exile-mcp` 或 `exile-mcp mcp` | **9 个核心工具** | 包含 `exile-mcp_status`、`poe2_search_knowledge`、`poe2_craft_next`、`poe2_craft_plan`、`poe2_craft_coach`、`poe2_pob_audit`、`poe2_price_item`、`poe2_trade_search`，以及 **`poe2_module` 动态调度器** |
+| **`core`（默认）** | `exile-mcp` 或 `exile-mcp mcp` | **10 个核心工具** | 包含 `exile-mcp_status`、`poe2_search_knowledge`、`poe2_craft_next`、`poe2_craft_plan`、`poe2_craft_coach`、`poe2_pob_audit`、`poe2_price_item`、`poe2_trade_search`、`poe2_memory`，以及 **`poe2_module` 动态调度器** |
 | **`full`（完整）** | `exile-mcp --profile=full` 或 `exile-mcp mcp --profile=full` | **全部 63 个工具** | 直接展开全量 63 个 MCP 工具、12 个资源与 6 个引导提示词 |
 
 在默认的 `core` 模式下，AI 可以通过 **`poe2_module`** 按 8 大模块（`knowledge`、`crafting`、`pob`、`trade`、`economy`、`filter`、`meta`、`memory`）按需列出并调用剩余工具，兼顾低 token 消耗与完整能力。
 
 ---
 
-## v0.2.0-alpha.2 新特性与基准测试
+## 功能概览与历史基准测试
 
-- **`core` 9 工具精简模式** + `poe2_module` 调度器（`list`/`search`/`describe`/`call`）；`--profile full` 展开全部 63 个工具。
+- **`core` 10 工具精简模式** + `poe2_module` 调度器（`list`/`search`/`describe`/`call`）；`--profile full` 展开全部 63 个工具。
 - `poe2_craft_coach`、联合购物车 + 半成品交易、概率置信区间；SQLite+FTS5 `gamedata.sqlite` + `exile-mcp update-data`；`include_wiki`。
 - PoB2：`pob import-local`、`patch-impact` / `map-clear` / `explain-calc`、Raw vs. Sustainable 审计摘要 + Deflect %。
 - `poe.ninja` protobuf 索引、系统钥匙串登录（`auth login`）、GFN 安全掩码过滤器生成/修复（`--gfn`）、GFN Steam 覆盖层模式（`--mode gfn`）。
@@ -95,10 +84,10 @@ npm run build && npm run build:mcpb
 基准测试（7 个真实 PoE 2 `1.0.0c` 问题，同模型、同存档、开箱即用）：
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/bench-accuracy.svg" alt="准确率：exile-mcp 100.0%（72/72）" width="100%" />
+  <img src="assets/bench-accuracy.svg" alt="准确率：exile-mcp 100.0%（72/72）" width="100%" />
 </p>
 <p align="center">
-  <img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/bench-efficiency.svg" alt="总耗时与工具调用次数" width="100%" />
+  <img src="assets/bench-efficiency.svg" alt="总耗时与工具调用次数" width="100%" />
 </p>
 
 说明：采用我们自己的 72 分自动评分标准（DeepSeek V4.1 Flash 1214 via pi 1.10.0），所有服务器均未启用可选的 PoB2 LuaJIT 引导。`exile-mcp` 得分 `72/72`（100.0%），工具调用 `53` 次（第 1 名），总耗时 `181.0s`；`ad93144` 提速来自 `poe2_module` 的 `batch` 并行执行、内联参数提示、多类别 `poe2_prices_live` 以及 5 分钟内存 `poe2scout` 缓存。总耗时包含 `profit-craft`（`66.8s`）和 `market`（`30.0s`），Tool B 因缺少实时价格工具而放弃了这两题。详见 [BENCHMARKS.md](./BENCHMARKS.md)。

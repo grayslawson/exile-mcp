@@ -1,20 +1,22 @@
 /** "What if" on a character: apply changes in Path of Building's own calculator and report before/after/delta. */
 import { runOp, engineStatus, NoEngineError } from "../pob/engine.js";
-import { tradeItemText, type TradeItem } from "../pob/tradeItem.js";
+import { tradeItemText, type SearchListingItem, type TradeItem } from "../pob/tradeItem.js";
 import type { Character, CharacterStats, SkillDps } from "./model.js";
 import { characterFromXml } from "./model.js";
 import { importBuild, type ImportOptions } from "./import.js";
 
 export type WhatIfChange =
-  | { type: "equip_item"; slot: string; item_text?: string; trade_item?: TradeItem }
+  | { type: "equip_item"; slot: string; item_text?: string; trade_item?: TradeItem | SearchListingItem }
   | { type: "allocate" | "unallocate"; nodes: Array<string | number> }
   | { type: "gem"; action: "add" | "remove" | "swap" | "set"; group?: string | number; gem?: string; with?: string; level?: number; quality?: number; enabled?: boolean }
-  | { type: "socket_jewel"; node_id: number; item_text?: string; trade_item?: TradeItem }
+  | { type: "socket_jewel"; node_id: number; item_text?: string; trade_item?: TradeItem | SearchListingItem }
   | { type: "config"; key: string; value: string | number | boolean };
 
 type EngineChange = Record<string, unknown>;
 
-function itemText(c: { item_text?: string; trade_item?: TradeItem }, what: string): string {
+export interface WhatIfCandidate { slot: string; item_text?: string; trade_item?: TradeItem | SearchListingItem }
+
+function itemText(c: { item_text?: string; trade_item?: TradeItem | SearchListingItem }, what: string): string {
   const t = c.item_text?.trim() || (c.trade_item ? tradeItemText(c.trade_item) : "");
   if (!t) throw new Error(`${what}: give item_text (pasted Ctrl+C / PoB item text) or trade_item (a Trade2 item object)`);
   return t;
@@ -44,7 +46,20 @@ export function toEngineChanges(changes: WhatIfChange[]): EngineChange[] {
 }
 
 interface Snap { stats: CharacterStats; skills: SkillDps[] }
-interface RawWhatIf { before: Snap; after: Snap; warnings?: string[] }
+interface RawWhatIf { before: Snap; after: Snap; compared?: Array<{ stats?: CharacterStats; error?: string }>; warnings?: string[] }
+
+const MAX_COMPARE = 100;
+
+/** Each candidate against the changed build, best DPS first; `index` is its position in the request. */
+function compareReport(after: CharacterStats, names: Array<{ slot: string; name: string }>, compared: NonNullable<RawWhatIf["compared"]>) {
+  return compared
+    .map(({ stats, error }, index) => {
+      const head = { index, slot: names[index]!.slot, item: names[index]!.name };
+      if (!stats) return { ...head, error };
+      return { ...head, dps: diff(after.CombinedDPS, stats.CombinedDPS), ehp: diff(after.TotalEHP, stats.TotalEHP), phys_max_hit: diff(after.PhysicalMaximumHitTaken, stats.PhysicalMaximumHitTaken), warnings: whatIfWarnings(after, stats) };
+    })
+    .sort((x, y) => ("dps" in y ? (y.dps.after ?? 0) : -1) - ("dps" in x ? (x.dps.after ?? 0) : -1));
+}
 
 const diff = (a?: number, b?: number) => (typeof a === "number" && typeof b === "number" ? { before: a, after: b, delta: round(b - a), pct: a !== 0 ? round(((b - a) / Math.abs(a)) * 100) : null } : { before: a ?? null, after: b ?? null, delta: null, pct: null });
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -94,16 +109,32 @@ export function buildWhatIfReport(raw: RawWhatIf, character: Character, changes:
 }
 
 /** Full what-if: import any build input, run the changes in PoB, and shape the report. Throws NoEngineError with no engine. */
-export async function runWhatIf(input: string, changes: WhatIfChange[], opts: ImportOptions & { env?: Record<string, string | undefined> } = {}) {
+export async function runWhatIf(input: string, changes: WhatIfChange[], opts: ImportOptions & { env?: Record<string, string | undefined>; compare?: WhatIfCandidate[]; skillDps?: boolean } = {}) {
   const engineChanges = toEngineChanges(changes);
+  if ((opts.compare?.length ?? 0) > MAX_COMPARE) throw new Error(`compare: at most ${MAX_COMPARE} items per call`);
+  const compare = opts.compare?.map((c, i) => {
+    if (!c.slot) throw new Error(`compare ${i + 1}: slot required (e.g. "Weapon 1", "Ring 1")`);
+    return { slot: c.slot, text: itemText(c, `compare ${i + 1}`) };
+  });
+  // The per-skill pass recalculates every skill twice (about 10x slower), so a bulk comparison skips it unless asked.
+  const skipSkillDps = !(opts.skillDps ?? !compare);
   const build = await importBuild(input, opts);
   const hasClassIds = !build.generated || /<Spec\b[^>]*\bclassId="\d+"/i.test(build.xml);
   if (!hasClassIds) {
     throw new Error("This build came from poe.ninja character JSON, which has no PoB class ids, so Path of Building cannot calculate it. Use the poe.ninja \"Export to PoB\" code (or any PoB code/pobb.in link) for what-if calculations.");
   }
   const character = characterFromXml(build.xml, build.source);
-  const raw = await runOp<RawWhatIf>("whatif", build.xml, { changes: engineChanges }, { env: opts.env, fetchImpl: opts.fetchImpl });
-  const report = buildWhatIfReport(raw, character, changes);
+  const raw = await runOp<RawWhatIf>("whatif", build.xml, { changes: engineChanges, compare, skipSkillDps }, { env: opts.env, fetchImpl: opts.fetchImpl });
+  // Lua encodes an empty skill list as {}.
+  if (skipSkillDps) raw.before.skills = raw.after.skills = [];
+  const report: ReturnType<typeof buildWhatIfReport> & { compare?: ReturnType<typeof compareReport> } = buildWhatIfReport(raw, character, changes);
+  if (compare && raw.compared) report.compare = compareReport(raw.after.stats, compare.map((c) => ({ slot: c.slot, name: c.text.split("\n")[1] ?? "" })), raw.compared);
+  const charges = (["Power", "Frenzy", "Endurance"] as const).filter((c) => {
+    const key = `use${c}Charges`;
+    const override = engineChanges.find((e) => e.kind === "config" && e.key === key);
+    return override ? "value" in override && override.value === true : new RegExp(`name="${key}" boolean="true"`).test(build.xml);
+  });
+  if (charges.length) report.warnings.push(`DPS assumes ${charges.join("/")} charges are always up. Skills that consume charges can show several times their sustained DPS; rerun with a config change use${charges[0]}Charges=false to see the floor.`);
   if (build.generated) {
     report.warnings.push("Built from poe.ninja character JSON (synthesized PoB XML without PoB config or gem variant IDs); treat absolute numbers as approximate.");
   }

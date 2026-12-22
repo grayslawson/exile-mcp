@@ -46,7 +46,7 @@ jobs:
       npm_dist_tag: ${{ steps.meta.outputs.npm_dist_tag }}
       minor_tag: ${{ steps.meta.outputs.minor_tag }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Resolve release tag, prerelease flag, and dist-tag
         id: meta
@@ -81,7 +81,7 @@ jobs:
             echo "minor_tag=${MINOR_TAG}"
           } >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
@@ -108,7 +108,7 @@ jobs:
           node dist/mcp/cli.js eval --pricing
 
       - name: Upload compiled dist artifact for downstream release jobs
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: exile-mcp-dist
           path: dist/
@@ -121,16 +121,16 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
 
       - name: Download prebuilt dist/ (zero rebuild)
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: exile-mcp-dist
           path: dist/
@@ -220,6 +220,31 @@ jobs:
               "${assets[@]}"
           fi
 
+      # Mirrors npm's dist-tag rule in publish-npm: until a stable vX.Y.Z exists, the newest alpha owns "Latest".
+      # GitHub never shows a pre-release as Latest, so the alpha is published as a full release instead.
+      - name: Promote to Latest while no stable release exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          IS_PRERELEASE: ${{ needs.verify.outputs.is_prerelease }}
+        run: |
+          set -euo pipefail
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            stable=$(gh release list --limit 200 --json tagName,isPrerelease,isDraft \
+              --jq '[.[] | select((.isPrerelease or .isDraft) | not) | select(.tagName | test("^v[0-9]+[.][0-9]+[.][0-9]+$"))] | length')
+            if [ "$stable" != "0" ]; then
+              echo "A stable release exists; ${TAG} stays a pre-release."
+              exit 0
+            fi
+          fi
+          current=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
+          if [ -n "$current" ] && [ "$current" != "$TAG" ] && [ "$(printf '%s\n%s\n' "$current" "$TAG" | sort -V | tail -n1)" != "$TAG" ]; then
+            echo "Latest is ${current}, newer than ${TAG}; leaving it."
+            exit 0
+          fi
+          # Sends only prerelease/make_latest (no target_commitish), so this PATCH is accepted with GITHUB_TOKEN.
+          gh release edit "$TAG" --prerelease=false --latest
+
   publish-npm:
     name: Publish to npm
     needs: [verify]
@@ -229,14 +254,14 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
 
       - name: Download prebuilt dist/ (zero rebuild)
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: exile-mcp-dist
           path: dist/
@@ -276,9 +301,9 @@ jobs:
     env:
       MCP_PUBLISHER_VERSION: v1.8.41
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
 
@@ -286,7 +311,7 @@ jobs:
         run: node scripts/sync-version.mjs --set "${{ needs.verify.outputs.version }}"
 
       - name: Install cosign
-        uses: sigstore/cosign-installer@v4.1.4
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Download & verify mcp-publisher
         run: |
@@ -346,10 +371,10 @@ jobs:
             echo "should_publish=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.gate.outputs.should_publish == 'true'
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.gate.outputs.should_publish == 'true'
         with:
           node-version: 26
@@ -399,7 +424,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set lowercase image repository
         id: repo
@@ -407,10 +432,10 @@ jobs:
           OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           echo "image=ghcr.io/${OWNER}/exile-mcp" >> "$GITHUB_OUTPUT"
 
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -440,7 +465,7 @@ jobs:
         run: node scripts/sync-version.mjs --set "${{ needs.verify.outputs.version }}"
 
       - name: Build and push multi-arch Docker image (zero-QEMU cross-stage + max GHA cache)
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -464,9 +489,9 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: azure/setup-helm@v5
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
 
       - name: Lint, package with tag version, and push Helm OCI chart
         env:

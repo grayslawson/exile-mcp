@@ -1,19 +1,8 @@
-# ExileMCP (`exile-mcp`) — LLM & Agent Installation Guide
+# Agent installation guide
 
-This guide gives AI coding agents (Cline, Claude Code, Cursor, Roo Code, Windsurf, VS Code Copilot, Codex CLI, Antigravity, Gemini CLI, Zed, OpenCode, Hermes, OpenClaw, T3 Code) exact, zero-guesswork instructions to install, configure, and verify **`exile-mcp`**.
+[Overview](README.md) · [Client setup](docs/MCP-CLIENTS.md) · [Tool reference](docs/REFERENCE.md)
 
-- **Repository:** https://github.com/grayslawson/exile-mcp
-- **Website:** https://grayslawson.github.io/exile-mcp/
-- **Glama MCP Listing:** https://glama.ai/mcp/servers/grayslawson/exile-mcp (Rated **A**)
-- **Official MCP Registry:** `io.github.grayslawson/exile-mcp`
-- **npm package:** `exile-mcp` (runnable directly via `npx -y exile-mcp@latest`)
-- **Version:** `0.2.0-alpha.2`
-- **License:** MIT
-- **Runtime:** Node.js `>=24` (Node 26 Active LTS recommended), **0 runtime npm dependencies**
-- **MCP Surface:** 63 MCP tools (9 core + `poe2_module` progressive disclosure; pass `--profile=full` for all 63 upfront), 12 resources (7 data + 5 MCP App UI cards), 6 prompts (`MCP 2026-07-28`, stdio + Streamable HTTP + OpenAPI 3.1.0 REST)
-- **GGG ToS Safety:** 100% read-only & offline math. Never reads game memory, injects overlays, or automates inputs.
-
----
+Use this guide to install `exile-mcp` and verify the MCP connection. The package requires Node.js 24 or later. The default core profile exposes ten tools, including `poe2_module`. Use `--profile=full` to advertise all 63 tools.
 
 ## 1. Prerequisites Check
 
@@ -23,7 +12,7 @@ Before editing any MCP config, verify Node.js `>=24` is available:
 node -v
 ```
 
-If Node.js is older than v24, install or switch to Node 26 LTS (`nvm install 26 && nvm use 26` or `fnm use 26`), or use the multi-stage Docker image (`ghcr.io/grayslawson/exile-mcp:alpha`).
+If Node.js is older than v24, install or switch to Node 24 or later (for example, `nvm install 24 && nvm use 24`), or use the multi-stage Docker image (`ghcr.io/grayslawson/exile-mcp:alpha`).
 
 No API keys, build steps, or external services are required for core operation.
 
@@ -106,7 +95,7 @@ npx -y exile-mcp@latest init --all             # Configure all workspace clients
 
 ### Tool Surface Profiles (`core` Default vs `--profile=full`)
 
-By default (`--profile=core`), `exile-mcp` exposes **9 core tools** (`exile-mcp_status`, `poe2_search_knowledge`, `poe2_craft_next`, `poe2_craft_plan`, `poe2_craft_coach`, `poe2_pob_audit`, `poe2_price_item`, `poe2_trade_search`, and `poe2_module`) so clients do not load all 63 schemas upfront. Use `poe2_module` (`action: "list" | "search" | "describe" | "call" | "batch"`) to discover and run all 63 tools across the 8 modules (`knowledge`, `crafting`, `pob`, `trade`, `economy`, `filter`, `meta`, `memory`), or pass `--profile=full` (or `EXILE_MCP_PROFILE=full`) to expose all 63 tools directly.
+By default (`--profile=core`), `exile-mcp` exposes **10 core tools** (`exile-mcp_status`, `poe2_search_knowledge`, `poe2_craft_next`, `poe2_craft_plan`, `poe2_craft_coach`, `poe2_pob_audit`, `poe2_price_item`, `poe2_trade_search`, `poe2_memory`, and `poe2_module`) so clients do not load all 63 schemas upfront. Use `poe2_module` (`action: "list" | "search" | "describe" | "call" | "batch"`) to discover and run all 63 tools across the 8 modules (`knowledge`, `crafting`, `pob`, `trade`, `economy`, `filter`, `meta`, `memory`), or pass `--profile=full` (or `EXILE_MCP_PROFILE=full`) to expose all 63 tools directly.
 
 ### Streamable HTTP + OpenAPI 3.1.0 REST Mode
 

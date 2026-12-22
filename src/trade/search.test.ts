@@ -1795,3 +1795,17 @@ describe("trade/search live Trade2 search execution", () => {
     expect(getTradeRateLimitStats().cloudflareBlocks).toBe(1);
   });
 });
+
+describe("normalizeTrade2Item duplicate mod lines", () => {
+  it("keeps repeated lines and does not double-count a fractured line listed twice", () => {
+    const item = normalizeTrade2Item({
+      item: {
+        name: "Mageblood", baseType: "Utility Belt",
+        fracturedMods: ["+5 to Strength"],
+        explicitMods: ["Legacy of Silver", "Legacy of Silver", { description: "+5 to Strength", flags: { fractured: true } }],
+      },
+    })!;
+    expect(item.explicitMods.filter((m) => m === "Legacy of Silver")).toHaveLength(2);
+    expect(item.fracturedMods).toEqual(["+5 to Strength"]);
+  });
+});
