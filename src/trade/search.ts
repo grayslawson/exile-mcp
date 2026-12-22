@@ -1214,20 +1214,15 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
   const runeMods: string[] = [];
   const socketedRunes: string[] = [];
 
-  for (const m of extractModArray(item.enchantMods)) {
-    pushUnique(enchantMods, m.text);
-  }
-  for (const m of extractModArray(item.implicitMods)) {
-    pushUnique(implicits, m.text);
-  }
-  for (const m of extractModArray(item.fracturedMods)) {
-    pushUnique(fracturedMods, m.text);
-  }
-  for (const m of extractModArray(item.desecratedMods)) {
-    pushUnique(desecratedMods, m.text);
-  }
-  for (const m of extractModArray(item.craftedMods)) {
-    pushUnique(craftedMods, m.text);
+  // An item can carry the same line twice (Mageblood's duplicate legacies), so keep every occurrence.
+  for (const [target, raw] of [
+    [enchantMods, item.enchantMods],
+    [implicits, item.implicitMods],
+    [fracturedMods, item.fracturedMods],
+    [desecratedMods, item.desecratedMods],
+    [craftedMods, item.craftedMods],
+  ] as const) {
+    for (const m of extractModArray(raw)) target.push(m.text);
   }
   for (const m of extractModArray(item.runeMods)) {
     pushUnique(runeMods, m.text);
@@ -1248,15 +1243,16 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
       }
     }
   }
-  for (const m of extractModArray(item.explicitMods)) {
-    if (m.bucket === "fractured") {
-      pushUnique(fracturedMods, m.text);
-    } else if (m.bucket === "desecrated") {
-      pushUnique(desecratedMods, m.text);
-    } else if (m.bucket === "enchant") {
-      pushUnique(enchantMods, m.text);
-    } else {
-      pushUnique(explicitMods, m.text);
+  // explicitMods can repeat a line already in the fractured/desecrated/enchant arrays: take the larger count, not the sum.
+  const explicit = extractModArray(item.explicitMods);
+  for (const m of explicit) {
+    if (m.bucket !== "fractured" && m.bucket !== "desecrated" && m.bucket !== "enchant") explicitMods.push(m.text);
+  }
+  for (const [bucket, target] of [["fractured", fracturedMods], ["desecrated", desecratedMods], ["enchant", enchantMods]] as const) {
+    const inBucket = explicit.filter((m) => m.bucket === bucket).map((m) => m.text);
+    for (const text of new Set(inBucket)) {
+      const missing = inBucket.filter((t) => t === text).length - target.filter((t) => t === text).length;
+      for (let k = 0; k < missing; k++) target.push(text);
     }
   }
 
