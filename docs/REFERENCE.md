@@ -133,7 +133,9 @@ exile-mcp filter restyle --filter @filter.filter --theme clean_minimal --heal-de
 
 ---
 
-## 12 MCP Resources & 6 MCP Prompts
+## 13 MCP Resources & 6 MCP Prompts
+
+`tools/list` descriptions stay under 350 characters (lead sentence <= 140); long-form tool notes and routing guidance live in `exile-mcp://tools/guide`. Tool errors and empty results add `next_tools` hints pointing at the next concrete call.
 
 ### Resources
 
@@ -146,6 +148,7 @@ exile-mcp filter restyle --filter @filter.filter --theme clean_minimal --heal-de
 | `exile-mcp://mod-pools` | `application/json` | Item classes and base types bundled in offline mod-pool storage |
 | `exile-mcp://builds/1.0` | `application/json` | Bundled PoE2 1.0 build index (ascendancy, main skill, key bases, desired mods, creator links) |
 | `exile-mcp://memory/profile` | `application/json` | 100% local player profile and saved notes (`~/.exile-mcp/memory.json`) for league, PoB/filter paths, budget, and goals |
+| `exile-mcp://tools/guide` | `application/json` | Long-form tool notes, removed description prose, and routing guidance moved out of `tools/list` |
 | `exile-mcp://ui/craft-card` | `text/html;profile=mcp-app` | Interactive MCP Apps HTML card for Bellman SSP crafting plans |
 | `exile-mcp://ui/price-card` | `text/html;profile=mcp-app` | Interactive MCP Apps HTML card for live-comp & zero-comp rare appraisals |
 | `exile-mcp://ui/batch-price-card` | `text/html;profile=mcp-app` | Interactive MCP Apps HTML card for sortable dump-tab batch price checks |
@@ -175,7 +178,7 @@ exile-mcp                                  # Start MCP stdio server (default)
 exile-mcp --http --port=8091               # Localhost (127.0.0.1) HTTP MCP + OpenAPI 3.1 server
 exile-mcp --http --host=0.0.0.0 --port=8091 --token=...  # Network-exposed HTTP server (token required)
 exile-mcp init --all [--dir <path>]        # Install configs & skills for all supported agents
-exile-mcp doctor                           # Verify Node >=24 (LTS 26), mod pools, 66 tools, 12 resources, 6 prompts
+exile-mcp doctor                           # Verify Node >=24 (LTS 26), mod pools, 66 tools, 13 resources, 6 prompts
 exile-mcp watch [--league ...] [--offline] # In-game Ctrl+C clipboard watcher for instant live Trade2 comp pricing
 exile-mcp eval [--pricing|--real]          # 33-check offline conformance, pricing backtest, or real-question evals (fixtured network)
 npm run eval:oracle                        # Independent clean-room Monte Carlo crafting oracle (6/6, zero src/crafting imports)

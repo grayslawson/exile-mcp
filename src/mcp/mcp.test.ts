@@ -14,6 +14,7 @@ import { createExileMcpHttpServer, verifyBearerToken } from "./cli.js";
 import { POE2_RULES_MD, runInit } from "./init.js";
 import { checkPoe2Copy } from "../knowledge/glossary.js";
 import {
+  attachNextToolHints,
   attachUpdateAvailableNotice,
   createExileMcpMcpHandler,
   EXILE_MCP_PROMPTS,
@@ -21,6 +22,8 @@ import {
   EXILE_MCP_TOOLS,
   EXILE_MCP_VERSION,
 } from "./server.js";
+import { NEXT_TOOL_HINT_RULES, computeNextToolHints } from "./nextToolHints.js";
+import { EXILE_MCP_TOOL_LONG_DESCRIPTIONS, TOOL_GUIDE_RESOURCE_URI } from "./toolNotes.js";
 import { assertSafePublicUrl, resolveYoutubeChannel } from "../meta/creators.js";
 import { fetchPoeNinjaMeta } from "../meta/fetchers.js";
 import { auditPobBuild } from "../pob/audit.js";
@@ -124,12 +127,12 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     );
   });
 
-  it("lists and reads all 12 authoritative MCP resources (7 data + 5 MCP App UI cards)", async () => {
+  it("lists and reads all 13 authoritative MCP resources (8 data + 5 MCP App UI cards)", async () => {
     const handle = createExileMcpMcpHandler();
     const listRes = await handle({ jsonrpc: "2.0", id: 3, method: "resources/list" });
     const resources = (listRes?.result as { resources: Array<{ uri: string }> }).resources;
-    expect(resources).toHaveLength(12);
-    expect(EXILE_MCP_RESOURCES).toHaveLength(12);
+    expect(resources).toHaveLength(13);
+    expect(EXILE_MCP_RESOURCES).toHaveLength(13);
 
     const expectedUris = [
       "exile-mcp://mechanics/1.0",
@@ -139,6 +142,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
       "exile-mcp://mod-pools",
       "exile-mcp://builds/1.0",
       "exile-mcp://memory/profile",
+      TOOL_GUIDE_RESOURCE_URI,
       "exile-mcp://ui/craft-card",
       "exile-mcp://ui/price-card",
       "exile-mcp://ui/batch-price-card",
@@ -1380,5 +1384,152 @@ Implicits: 0
       idempotentHint: true,
       openWorldHint: false,
     });
+  });
+});
+
+describe("tool description budget and guide resource (P-6)", () => {
+  it("keeps every tools/list description within 350 chars and the lead sentence within 140", () => {
+    let total = 0;
+    for (const tool of EXILE_MCP_TOOLS) {
+      expect(tool.description.length, `${tool.name} description length`).toBeGreaterThan(40);
+      expect(tool.description.length, `${tool.name} description length`).toBeLessThanOrEqual(350);
+      const lead = tool.description.split(". ")[0] ?? tool.description;
+      expect(lead.length, `${tool.name} lead sentence`).toBeLessThanOrEqual(140);
+      total += tool.description.length;
+    }
+    expect(total).toBeLessThanOrEqual(EXILE_MCP_TOOLS.length * 320);
+  });
+
+  it("moves long notes into exile-mcp://tools/guide without losing per-tool guidance", async () => {
+    const longKeyCount = Object.keys(EXILE_MCP_TOOL_LONG_DESCRIPTIONS).length;
+    expect(longKeyCount).toBeGreaterThanOrEqual(60);
+    for (const tool of EXILE_MCP_TOOLS) {
+      const long = EXILE_MCP_TOOL_LONG_DESCRIPTIONS[tool.name] ?? tool.description;
+      expect(long.length, `${tool.name} long note`).toBeGreaterThanOrEqual(tool.description.length);
+    }
+    expect(EXILE_MCP_TOOL_LONG_DESCRIPTIONS.poe2_trade_search?.length ?? 0).toBeGreaterThan(
+      (EXILE_MCP_TOOLS.find((t) => t.name === "poe2_trade_search")?.description.length ?? 0) + 200,
+    );
+    const handle = createExileMcpMcpHandler();
+    const readRes = await handle({
+      jsonrpc: "2.0",
+      id: "guide",
+      method: "resources/read",
+      params: { uri: TOOL_GUIDE_RESOURCE_URI },
+    });
+    const contents = (readRes?.result as { contents: Array<{ uri: string; mimeType: string; text: string }> })
+      .contents;
+    expect(contents[0]?.uri).toBe(TOOL_GUIDE_RESOURCE_URI);
+    expect(contents[0]?.mimeType).toBe("application/json");
+    const parsed = JSON.parse(contents[0]?.text ?? "{}") as {
+      tool_count: number;
+      how_to_use: unknown;
+      long_descriptions: Record<string, string>;
+    };
+    expect(parsed.tool_count).toBe(EXILE_MCP_TOOLS.length);
+    expect(Object.keys(parsed.long_descriptions)).toHaveLength(EXILE_MCP_TOOLS.length);
+    expect(parsed.how_to_use).toBeTruthy();
+    expect(parsed.long_descriptions.poe2_trade_search).toContain("live_url");
+
+    const listRes = await handle({
+      jsonrpc: "2.0",
+      id: "modlist",
+      method: "tools/call",
+      params: { name: "poe2_module", arguments: { action: "list" } },
+    });
+    const listPayload = (listRes?.result as { structuredContent?: { guide_resource?: string } })?.structuredContent;
+    expect(listPayload?.guide_resource).toBe(TOOL_GUIDE_RESOURCE_URI);
+
+    const describeRes = await handle({
+      jsonrpc: "2.0",
+      id: "moddesc",
+      method: "tools/call",
+      params: { name: "poe2_module", arguments: { action: "describe", tool: "poe2_trade_search" } },
+    });
+    const describePayload = (describeRes?.result as { structuredContent?: { long_description?: string } })
+      ?.structuredContent;
+    expect(describePayload?.long_description).toContain("live_url");
+  });
+});
+
+describe("next-tool hints in errors and empty results (H5)", () => {
+  it("only routes hints to tools that exist plus poe2_module", () => {
+    const known = new Set([...EXILE_MCP_TOOLS.map((t) => t.name), "poe2_module"]);
+    for (const [tool, rule] of Object.entries(NEXT_TOOL_HINT_RULES)) {
+      expect(known.has(tool), `rule key ${tool}`).toBe(true);
+      for (const hint of [...(rule.emptyHints ?? []), ...(rule.errorHints ?? [])]) {
+        expect(known.has(hint.tool), `${tool} -> ${hint.tool}`).toBe(true);
+        expect(hint.hint.length).toBeGreaterThan(3);
+      }
+    }
+  });
+
+  it("computes empty-result, fallback and error hints without overriding existing next_tools", () => {
+    expect(computeNextToolHints("poe2_search_knowledge", { results: [] }).map((h) => h.tool)).toEqual([
+      "poe2_explain_mechanic",
+      "poe2_module",
+    ]);
+    expect(computeNextToolHints("poe2_search_knowledge", { results: [{ title: "x" }] })).toEqual([]);
+    expect(computeNextToolHints("poe2_price_item", { pricingMethod: "heuristic_fallback" }).map((h) => h.tool)).toContain(
+      "poe2_trade_search",
+    );
+    expect(computeNextToolHints("poe2_price_item", { pricingMethod: "live_comps" })).toEqual([]);
+    expect(
+      computeNextToolHints("poe2_pob_audit", {}, { isError: true, errorText: "bad build code" }).map((h) => h.tool),
+    ).toContain("poe2_import_build_file");
+    expect(computeNextToolHints("poe2_whatif", {}, { isError: true, errorText: "invalid argument" })).toEqual([]);
+    expect(
+      computeNextToolHints("poe2_whatif", {}, { isError: true, errorText: "no calc engine configured" }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      computeNextToolHints("poe2_search_knowledge", { results: [], next_tools: [{ tool: "x", hint: "y" }] }),
+    ).toEqual([]);
+  });
+
+  it("attaches next_tools with byte-identical structured content and is idempotent", () => {
+    const res = {
+      structuredContent: { results: [] as unknown[] },
+      content: [{ type: "text", text: JSON.stringify({ results: [] }) }],
+    };
+    expect(attachNextToolHints(res, [{ tool: "poe2_explain_mechanic", hint: "exact" }])).toBe(true);
+    expect(res.content[0]?.text).toBe(JSON.stringify(res.structuredContent));
+    expect(attachNextToolHints(res, [{ tool: "poe2_explain_mechanic", hint: "exact" }])).toBe(false);
+  });
+
+  it("surfaces hints through the MCP handler for empty results and errors", async () => {
+    const handle = createExileMcpMcpHandler();
+    const emptyRes = await handle({
+      jsonrpc: "2.0",
+      id: "empty",
+      method: "tools/call",
+      params: { name: "poe2_search_knowledge", arguments: { query: "zzqxjv nonsuch mechanix zzqxjv" } },
+    });
+    const emptyResult = emptyRes?.result as {
+      structuredContent?: Record<string, unknown>;
+      content?: Array<{ text: string }>;
+    };
+    const hintTools = ((emptyResult.structuredContent?.next_tools ?? []) as Array<{ tool: string }>).map(
+      (h) => h.tool,
+    );
+    expect(hintTools).toContain("poe2_explain_mechanic");
+    expect(emptyResult.content?.[0]?.text).toBe(JSON.stringify(emptyResult.structuredContent));
+
+    const errorRes = await handle({
+      jsonrpc: "2.0",
+      id: "err",
+      method: "tools/call",
+      params: { name: "poe2_memory", arguments: { action: "set_profile", profile: {} } },
+    });
+    const errorResult = errorRes?.result as { isError?: boolean; content?: Array<{ text: string }> };
+    expect(errorResult.isError).toBe(true);
+    expect(errorResult.content?.[0]?.text).toContain("Next: poe2_module");
+
+    const unknownRes = await handle({
+      jsonrpc: "2.0",
+      id: "unknown",
+      method: "tools/call",
+      params: { name: "poe2_not_a_tool", arguments: {} },
+    });
+    expect(unknownRes?.error?.message).toContain("poe2_module");
   });
 });
