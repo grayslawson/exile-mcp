@@ -13,7 +13,7 @@ Releases are automated via [Release Please](https://github.com/googleapis/releas
 
 ### Bug Fixes
 
-* **pricing:** price desecrated uniques and fractured bases from matching ([7efd770](https://github.com/grayslawson/exile-mcp/commit/7efd770885f1fe02a7f4854b083f5b7f0fb24444))
+* **pricing:** price desecrated uniques and fractured bases from matching comps ([7efd770](https://github.com/grayslawson/exile-mcp/commit/7efd770885f1fe02a7f4854b083f5b7f0fb24444))
 * **trade:** canonicalize item base names in Trade2 searches ([7efd770](https://github.com/grayslawson/exile-mcp/commit/7efd770885f1fe02a7f4854b083f5b7f0fb24444))
 
 ## [0.2.0-alpha.10](https://github.com/grayslawson/exile-mcp/compare/v0.2.0-alpha.9...v0.2.0-alpha.10) (2026-12-22)
