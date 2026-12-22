@@ -721,6 +721,10 @@ const ALLOWED_ILVL_BANDS = new Set(["<65", "65-74", "75-80", "81-82", "83+"]);
 const ALLOWED_ATTEMPTS_BANDS = new Set(["1", "2-5", "6-15", "16-50", "51+"]);
 const ALLOWED_RATIO_BANDS = new Set(["<0.5x", "0.5-0.8x", "0.8-1.2x", "1.2-2x", ">2x"]);
 const ALLOWED_LATENCY_BANDS = new Set(["<100ms", "100-500ms", "500-2000ms", "2000ms+"]);
+/** Phase-timed tools whose `debug.phase_ms` buckets are copied into the telemetry summary (ms, capped). */
+const PHASE_TIMING_TOOLS = new Set(["poe2_bulk_craft", "poe2_profit_craft", "poe2_build_guides"]);
+const PHASE_MS_KEYS = ["search_ms", "price_fetch_ms", "solver_ms", "comps_ms", "index_ms", "feeds_ms"] as const;
+const PHASE_MS_CAP = 3_600_000;
 
 const ALLOWED_TARGET_FAMILIES = new Set([
   "life",
@@ -1457,6 +1461,25 @@ export function extractTelemetryOutcome(
           ? sc.peers.length
           : undefined;
     if (peerCount !== undefined) summary.peerCount = peerCount;
+  } else if (PHASE_TIMING_TOOLS.has(tool)) {
+    const debug = asPlainObj(sc.debug);
+    const phaseMs = asPlainObj(debug?.phase_ms);
+    const phases: Record<string, number> = {};
+    if (phaseMs) {
+      for (const key of PHASE_MS_KEYS) {
+        const v = phaseMs[key];
+        if (typeof v === "number" && Number.isFinite(v) && v >= 0) {
+          phases[key] = Math.min(PHASE_MS_CAP, Math.round(v));
+        }
+      }
+    }
+    const total = debug?.total_ms;
+    if (typeof total === "number" && Number.isFinite(total) && total >= 0) {
+      phases.total_ms = Math.min(PHASE_MS_CAP, Math.round(total));
+    }
+    if (Object.keys(phases).length > 0) {
+      summary.phase_ms = phases;
+    }
   } else if (tool === "poe2_explain_mechanic") {
     summary.matched = Boolean(sc.matched);
   } else if (tool === "poe2_search_knowledge") {

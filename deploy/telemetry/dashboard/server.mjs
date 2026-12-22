@@ -581,12 +581,14 @@ export function buildDashboardSnapshot(events, opts = {}) {
         unmatchedMechanicsCount++;
         const args = payload.args && typeof payload.args === "object" ? payload.args : {};
         const rawQuery = args.topic ?? args.query ?? "";
-        const query = typeof rawQuery === "string" ? sanitizeErrorSample(rawQuery, 120) : "";
-        const key = `${tool}::${query}`;
-        const prev = unmatchedMechanicsMap.get(key) || { tool, query, count: 0, latestAt: ts };
-        prev.count++;
-        if (ts && (!prev.latestAt || ts > prev.latestAt)) prev.latestAt = ts;
-        unmatchedMechanicsMap.set(key, prev);
+        const query = typeof rawQuery === "string" ? sanitizeErrorSample(rawQuery, 120).trim() : "";
+        if (query.length > 0) {
+          const key = `${tool}::${query}`;
+          const prev = unmatchedMechanicsMap.get(key) || { tool, query, count: 0, latestAt: ts };
+          prev.count++;
+          if (ts && (!prev.latestAt || ts > prev.latestAt)) prev.latestAt = ts;
+          unmatchedMechanicsMap.set(key, prev);
+        }
       }
     } else if (kind === "sale_report") {
       const soldEx = typeof payload.soldPriceEx === "number" ? payload.soldPriceEx : null;
@@ -753,10 +755,10 @@ export function buildDashboardSnapshot(events, opts = {}) {
     pricingBuckets,
     priceSourceCounts,
     rateLimitCount,
-    rateLimitByTool: rateLimitByToolSorted,
   };
 
   const unmatchedMechanics = [...unmatchedMechanicsMap.values()]
+    .filter((u) => typeof u.query === "string" && u.query.trim().length > 0)
     .sort((a, b) => b.count - a.count || (b.latestAt || "").localeCompare(a.latestAt || ""))
     .slice(0, 50);
 

@@ -244,6 +244,54 @@ describe("telemetry problem signals and auto-triage filer", () => {
     expect(snap.autoTriage.available).toBe(false);
   });
 
+  it("kpiDeltas is current minus previous window, rateLimitByTool lives top-level only, empty unmatched query rows dropped", async () => {
+    // @ts-expect-error plain ESM without types
+    const mod = await import("../../deploy/telemetry/dashboard/server.mjs");
+    const nowMs = Date.parse("2026-12-22T12:00:00.000Z");
+    const hour = 3_600_000;
+    const mk = (
+      i: number,
+      atMs: number,
+      tool: string,
+      summary: Record<string, unknown> = {},
+      args?: Record<string, unknown>,
+    ) => ({
+      schemaVersion: 1,
+      kind: "tool_outcome",
+      receivedAt: new Date(atMs).toISOString(),
+      installId: `3333333${i}-1111-4111-8111-111111111111`,
+      exileMcpVersion: "0.2.0",
+      patch: "1.0.0c",
+      payload: { tool, ok: true, latencyMs: 60, summary, ...(args ? { args } : {}) },
+    });
+    const events = [
+      // previous 1h window (10:00-11:00): 4 outcomes, 2 rate-limited
+      mk(1, nowMs - 2 * hour, "poe2_trade_search", { rateLimited: true }),
+      mk(2, nowMs - 2 * hour, "poe2_trade_search", { rateLimited: true }),
+      mk(3, nowMs - 2 * hour, "poe2_price_item"),
+      mk(4, nowMs - 110 * 60_000, "poe2_parse_item"),
+      // current 1h window: 3 outcomes; one rate-limited, one unmatched with no query (noise row)
+      mk(5, nowMs - 120_000, "poe2_trade_search", { rateLimited: true }),
+      mk(6, nowMs - 60_000, "poe2_explain_mechanic", { matched: false }, {}),
+      mk(7, nowMs - 30_000, "poe2_explain_mechanic", { matched: false }, { topic: "what is stun" }),
+    ];
+    const snap = mod.buildDashboardSnapshot(events, { window: "1h", nowMs });
+    expect(snap.kpis.totalEvents).toBe(3);
+    expect(snap.kpiDeltas.previousFrom).toBe(new Date(nowMs - 2 * hour).toISOString());
+    expect(snap.kpiDeltas.previousTo).toBe(new Date(nowMs - hour).toISOString());
+    // Real delta (3 current - 4 previous), not the current KPI repeated.
+    expect(snap.kpiDeltas.totalEvents).toBe(-1);
+    expect(snap.kpiDeltas.rateLimitCount).toBe(1 - 2);
+    expect(snap.kpiDeltas.totalEvents).not.toBe(snap.kpis.totalEvents);
+    // rateLimitByTool is emitted once, top-level; pricingHealth no longer duplicates it.
+    expect(snap.rateLimitByTool).toEqual([{ tool: "poe2_trade_search", count: 1 }]);
+    expect(snap.pricingHealth).not.toHaveProperty("rateLimitByTool");
+    // Empty-query unmatched rows are dropped; real queries stay.
+    expect(snap.unmatchedMechanics).toHaveLength(1);
+    expect(snap.unmatchedMechanics[0]).toMatchObject({ tool: "poe2_explain_mechanic", query: "what is stun", count: 1 });
+    expect(snap.unmatchedMechanics.some((u: { query: string }) => u.query.trim() === "")).toBe(false);
+  });
+
   it("buckets price items by normalized pricingMethod and priceSource incl. legacy and unknown", async () => {
     // @ts-expect-error plain ESM without types
     const mod = await import("../../deploy/telemetry/dashboard/server.mjs");
