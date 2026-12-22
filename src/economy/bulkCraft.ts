@@ -1,4 +1,6 @@
 import { computeCraftPlan } from "../crafting/mdp.js";
+import { DEFAULT_EX_PER_DIV, type ExPerDivSource } from "../economy/divineRate.js";
+import { resolveLiveExPerDiv } from "../trade/exchange.js";
 import { computeCraftOdds } from "../crafting/odds.js";
 import { DEFAULT_CRAFT_PRICES } from "../crafting/ssp.js";
 import { findEssenceByName, findMatchingEssences, type EssenceSpec } from "../data/essences-1.0.js";
@@ -6,6 +8,7 @@ import { resolveBundledModPool } from "../data/pools.js";
 import { fetchPoe2ScoutPrices, type FetcherOptions } from "../meta/fetchers.js";
 import type { Trade2SearchOptions } from "../trade/search.js";
 import { findCraftingBases } from "../trade/toolkit.js";
+import { createPhaseTimer, type PhaseTimingDebug } from "../util/phaseTiming.js";
 
 export interface BulkCraftParams {
   base_type: string;
@@ -58,6 +61,12 @@ export interface BulkCraftPlanResult {
   white_base_trade_url: string;
   target_mods: string[];
   price_source: "live" | "override" | "offline_fallback";
+  /** Where ex_per_div came from: caller override, live Currency Exchange, live poe2scout Divine Orb, or the shared 266 fallback. */
+  ex_per_div_source: ExPerDivSource;
+  /** Machine-readable flags for unverified assumptions (placeholder prices, hit_resale_div). */
+  unverified: string[];
+  /** Provisional price values used without caller overrides. */
+  prices_unverified: Array<{ key: string; value_ex: number; note: string }>;
   assumptions: {
     batch_size: number;
     ex_per_div: number;
@@ -73,6 +82,8 @@ export interface BulkCraftPlanResult {
   best_strategy: BulkCraftStrategyEvaluation | null;
   strategies: BulkCraftStrategyEvaluation[];
   warnings: string[];
+  /** Per-phase timings (search_ms / price_fetch_ms / solver_ms) and total_ms. */
+  debug: PhaseTimingDebug;
 }
 
 function defaultCurrencyPrices(): Record<string, number> {
@@ -144,13 +155,16 @@ export async function planBulkCraft(
     throw new Error(`Could not resolve PoE2 mod pool for base "${params.base_type}".`);
   }
 
+  const timer = createPhaseTimer();
+
   const ilvl = params.ilvl ?? 82;
   const batchSize = Math.max(1, Math.min(500, params.batch_size ?? 20));
   const league = params.league?.trim() || "Conquerors of Wraeclast";
   const warnings: string[] = [];
 
   const currPrices = { ...defaultCurrencyPrices(), ...(params.currency_prices_override ?? {}) };
-  let exPerDiv = Math.max(1, params.ex_per_div ?? 266);
+  let exPerDiv = Math.max(1, params.ex_per_div ?? DEFAULT_EX_PER_DIV);
+  let exPerDivSource: ExPerDivSource = params.ex_per_div !== undefined ? "caller" : "fallback";
   let basePriceEx = params.base_price_ex ?? 8;
   let essencePriceEx = params.essence_price_ex ?? DEFAULT_CRAFT_PRICES.greaterEssenceEx;
   let priceSource: BulkCraftPlanResult["price_source"] =
@@ -172,6 +186,7 @@ export async function planBulkCraft(
     },
     opts,
   );
+  timer.lap("search_ms");
 
   if (whiteBaseQuery.executed && whiteBaseQuery.items.length > 0 && params.base_price_ex === undefined) {
     const pricesEx: number[] = [];
@@ -236,6 +251,7 @@ export async function planBulkCraft(
         const lower = r.name.toLowerCase();
         if (lower === "divine orb" && !params.ex_per_div) {
           exPerDiv = Math.max(1, r.priceEx);
+          exPerDivSource = "live_scout";
           sawLiveScoutPrice = true;
         }
         if (/^greater essence of /i.test(lower)) {
@@ -276,6 +292,16 @@ export async function planBulkCraft(
       }
     }
   }
+
+  // Prefer the live Trade2 Currency Exchange when poe2scout gave no usable Divine Orb rate.
+  if (exPerDivSource === "fallback" && params.execute !== false) {
+    const liveRate = await resolveLiveExPerDiv(league, opts);
+    if (liveRate.exPerDivSource === "live_exchange") {
+      exPerDiv = Math.max(1, liveRate.exPerDiv);
+      exPerDivSource = "live_exchange";
+    }
+  }
+  timer.lap("price_fetch_ms");
 
   const hitResaleIsPlaceholder = params.hit_resale_div === undefined;
   const hitResaleDiv = params.hit_resale_div ?? 4;
@@ -515,6 +541,7 @@ export async function planBulkCraft(
   }
 
   strategies.sort((a, b) => b.batch_net_profit_ex - a.batch_net_profit_ex);
+  timer.lap("solver_ms");
 
   return {
     base_type: params.base_type,
@@ -524,6 +551,21 @@ export async function planBulkCraft(
     white_base_trade_url: whiteBaseQuery.trade_url,
     target_mods: params.target_mods,
     price_source: priceSource,
+    ex_per_div_source: exPerDivSource,
+    unverified: [
+      ...(hitResaleIsPlaceholder ? ["hit_resale_div_placeholder"] : []),
+      ...(exPerDivSource === "fallback" ? ["ex_per_div_fallback_266"] : []),
+      ...(params.base_price_ex === undefined && priceSource === "offline_fallback" ? ["base_price_offline_fallback"] : []),
+      ...((params.currency_prices_override?.greater_essence === undefined && priceSource === "offline_fallback") ? ["greater_essence_offline_fallback"] : []),
+    ],
+    prices_unverified: [
+      ...(hitResaleIsPlaceholder
+        ? [{ key: "hit_resale_div", value_ex: hitResaleDiv, note: "UNVERIFIED PLACEHOLDER — supply hit_resale_div from live comps" }]
+        : []),
+      ...(exPerDivSource === "fallback"
+        ? [{ key: "ex_per_div", value_ex: exPerDiv, note: "shared fallback 266 ex/div (live exchange/scout unavailable)" }]
+        : []),
+    ],
     assumptions: {
       batch_size: batchSize,
       ex_per_div: exPerDiv,
@@ -539,5 +581,6 @@ export async function planBulkCraft(
     best_strategy: strategies[0] ?? null,
     strategies,
     warnings,
+    debug: timer.finish(),
   };
 }

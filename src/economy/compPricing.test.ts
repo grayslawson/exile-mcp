@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parsePoe2Item } from "../crafting/parser.js";
 import { createExileMcpMcpHandler } from "../mcp/server.js";
@@ -1375,5 +1378,83 @@ describe("desecrated unique pricing (Heart of the Well Diamond Jewel)", () => {
     expect(out.pricingMethod).toBe("heuristic_fallback");
     expect(out.sellingTips.some((t) => /Well of Souls/i.test(t) && /unveil/i.test(t))).toBe(true);
     expect(out.caveat).toMatch(/Well of Souls/i);
+  });
+});
+
+describe("comp search performance and pricing provenance", () => {
+  it("reports priceSource and zeroCompFallback honestly for live and fallback paths", async () => {
+    const base = recordedTrade2Fetch(pack);
+    const live = await priceItemWithComps({ item_text: RING, liveComps: true, trade: trade(base) });
+    expect(live).toMatchObject({ pricingMethod: "live_comps", priceSource: "live_comps", zeroCompFallback: false });
+    const fallback = await priceItemWithComps({ item_text: RING, liveComps: false });
+    expect(fallback).toMatchObject({ pricingMethod: "heuristic_fallback", priceSource: "heuristic", zeroCompFallback: true });
+  });
+
+  it("runs relaxation levels after a level-0 miss concurrently instead of serially", async () => {
+    const base = recordedTrade2Fetch(pack);
+    let searches = 0;
+    let active = 0;
+    let maxActive = 0;
+    const f = (async (input: string | URL | Request, init?: RequestInit) => {
+      if (String(input).includes("/search/")) {
+        searches++;
+        active++;
+        maxActive = Math.max(maxActive, active);
+        await new Promise((r) => setTimeout(r, 25));
+        active--;
+        return new Response(JSON.stringify({ id: "Q0", total: 0, result: [] }), { status: 200 });
+      }
+      return base(input, init);
+    }) as typeof fetch;
+    const prev = process.env.EXILE_MCP_COMP_LEVEL_CONCURRENCY;
+    process.env.EXILE_MCP_COMP_LEVEL_CONCURRENCY = "2";
+    try {
+      const out = await priceItemWithComps({ item_text: RING, liveComps: true, trade: trade(f) });
+      expect(out.pricingMethod).toBe("heuristic_fallback");
+      expect(out.priceSource).toBe("heuristic");
+      // 4 unique levels: level 0 alone, then at most 2 at a time.
+      expect(searches).toBe(4);
+      expect(maxActive).toBeGreaterThanOrEqual(2);
+    } finally {
+      if (prev === undefined) delete process.env.EXILE_MCP_COMP_LEVEL_CONCURRENCY;
+      else process.env.EXILE_MCP_COMP_LEVEL_CONCURRENCY = prev;
+    }
+  });
+
+  it("serves repeated price checks from the per-level disk cache without network calls", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "exile-comp-cache-"));
+    const base = recordedTrade2Fetch(pack);
+    let calls = 0;
+    const counted = (async (input: string | URL | Request, init?: RequestInit) => {
+      calls++;
+      return base(input, init);
+    }) as typeof fetch;
+    const cachedTrade = { fetchImpl: counted, cacheDir: dir, nowImpl: () => 1_700_000_000_000, sleepImpl: async () => {} };
+    try {
+      const first = await priceItemWithComps({
+        item_text: RING,
+        liveComps: true,
+        divine_in_exalted: 250,
+        chaos_per_divine: 20,
+        trade: cachedTrade,
+      });
+      expect(first.pricingMethod).toBe("live_comps");
+      const firstCalls = calls;
+      expect(firstCalls).toBeGreaterThan(0);
+      // Reset the in-memory /search cache: the comp-level disk cache must still absorb the repeat.
+      clearTrade2SearchCache();
+      resetTrade2RateLimitState();
+      const second = await priceItemWithComps({
+        item_text: RING,
+        liveComps: true,
+        divine_in_exalted: 250,
+        chaos_per_divine: 20,
+        trade: cachedTrade,
+      });
+      expect(second.pricingMethod).toBe("live_comps");
+      expect(calls).toBe(firstCalls);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

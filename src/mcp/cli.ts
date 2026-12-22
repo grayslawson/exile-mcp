@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { importBuild } from "../character/import.js";
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -1019,7 +1020,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       return await runProfitCraftCli();
     }
     const parseBuyFlagEx = (): number | null => {
-      const divRate = numFlag(flags, "div-rate", "divine-in-exalted") ?? 266;
+      const divRate = numFlag(flags, "div-rate", "divine-in-exalted") ?? DEFAULT_EX_PER_DIV;
       const buyDiv = numFlag(flags, "buy-div");
       if (buyDiv !== undefined) return Math.round(buyDiv * divRate);
       const rawBuy = strFlag(flags, "buy", "buy-exalted");

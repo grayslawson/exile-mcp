@@ -1937,13 +1937,19 @@
           </tbody></table>`;
 
         const ph = snap.pricingHealth || {};
-        $("pricing-health-sub").textContent = `${fmtNum(ph.totalPriceChecks || 0)} price checks · ${ph.zeroCompFallbackPct ?? 0}% zero-comp fallback`;
-        const rateRows = (ph.rateLimitByTool || []).map((r) => `<tr><td class="mono text-muted">429 · ${esc(r.tool)}</td><td class="num mono text-ink">${fmtNum(r.count)}</td></tr>`).join("");
+        const pb = ph.pricingBuckets || {};
+        const ps = ph.priceSourceCounts || {};
+        $("pricing-health-sub").textContent = `${fmtNum(ph.totalPriceChecks || 0)} price checks · ${fmtNum(pb.liveComps || 0)} live / ${fmtNum(pb.heuristicFallback || 0)} heuristic / ${fmtNum(pb.zeroCompFallback || 0)} zero-comp / ${fmtNum(pb.unknownMethod || 0)} unknown`;
+        const rateRows = (snap.rateLimitByTool || []).map((r) => `<tr><td class="mono text-muted">429 · ${esc(r.tool)}</td><td class="num mono text-ink">${fmtNum(r.count)}</td></tr>`).join("");
         $("pricing-health-wrap").innerHTML = `<table><tbody>
             <tr><td class="mono text-muted">Price checks</td><td class="num mono text-ink">${fmtNum(ph.totalPriceChecks || 0)}</td></tr>
             <tr><td class="mono text-muted">Live comps</td><td class="num mono text-ink">${fmtNum(ph.liveCompsCount || 0)}</td></tr>
             <tr><td class="mono text-muted">Heuristic fallback</td><td class="num mono text-ink">${fmtNum(ph.heuristicFallbackCount || 0)} (${ph.heuristicFallbackPct ?? 0}%)</td></tr>
             <tr><td class="mono text-muted">Zero-comp fallback</td><td class="num mono text-ink">${fmtNum(ph.zeroCompFallbackCount || 0)} (${ph.zeroCompFallbackPct ?? 0}%)</td></tr>
+            <tr><td class="mono text-muted">KPI buckets · live / heuristic / zero-comp / unknown</td><td class="num mono text-ink">${fmtNum(pb.liveComps || 0)} / ${fmtNum(pb.heuristicFallback || 0)} / ${fmtNum(pb.zeroCompFallback || 0)} / ${fmtNum(pb.unknownMethod || 0)}</td></tr>
+            <tr><td class="mono text-muted">Price source · live / heuristic / none / unknown</td><td class="num mono text-ink">${fmtNum(ps.live_comps || 0)} / ${fmtNum(ps.heuristic || 0)} / ${fmtNum(ps.none || 0)} / ${fmtNum(ps.unknown || 0)}</td></tr>
+            <tr><td class="mono text-muted">Legacy zero_comp method reports (normalized)</td><td class="num mono text-ink">${fmtNum(ph.legacyZeroCompMethodCount || 0)}</td></tr>
+            <tr><td class="mono text-muted">Unknown pricing methods</td><td class="num mono text-ink">${fmtNum(ph.unknownPricingMethodCount || 0)}</td></tr>
             <tr><td class="mono text-muted">Rate limits (429)</td><td class="num mono text-ink">${fmtNum(ph.rateLimitCount || 0)}</td></tr>
             ${rateRows}
           </tbody></table>`;

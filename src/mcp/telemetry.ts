@@ -1,10 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
+import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parsePoe2Item } from "../crafting/parser.js";
+import { isFlavourProseLine, isKnownModWording } from "../crafting/mod-wordings.js";
 import { resolveBundledModPool } from "../data/pools.js";
-import { pricePoe2Item, type LeaguePricingStage } from "../economy/pricing.js";
+import { normalizePriceSource, normalizePricingMethod, priceSourceForMethod, pricePoe2Item, type LeaguePricingStage } from "../economy/pricing.js";
 import { assertSafePublicUrl } from "../meta/creators.js";
 import { lruGet, lruSet } from "../net/httpLimits.js";
 import { formatUserAgent } from "../net/userAgent.js";
@@ -237,7 +239,7 @@ export function sanitizeTelemetryValue(value: unknown, depth = 0): unknown {
 }
 
 /** Parses human sale strings like "4 div", "180 ex", "60 chaos" into ex equivalents. */
-export function parseSoldPriceToEx(rawPrice: string, divineInExalted = 266): number | null {
+export function parseSoldPriceToEx(rawPrice: string, divineInExalted = DEFAULT_EX_PER_DIV): number | null {
   const m = rawPrice.trim().toLowerCase().match(/^(\d+(?:\.\d+)?)\s*(div|divine|divines|ex|exalt|exalted|exalts|c|chaos)?$/);
   if (!m) return null;
   const amount = Number(m[1]);
@@ -552,7 +554,7 @@ function normalizeUnknownModTemplate(raw: string): string | null {
   return templated;
 }
 
-function extractUnknownModTemplates(sc: Record<string, unknown>, tool: string): string[] | 0 | undefined {
+export function extractUnknownModTemplates(sc: Record<string, unknown>, tool: string): string[] | 0 | undefined {
   const candidates: string[] = [];
   for (const arrKey of ["unknownModTemplates", "unknownMods", "unrecognizedMods"] as const) {
     const arr = sc[arrKey];
@@ -585,6 +587,8 @@ function extractUnknownModTemplates(sc: Record<string, unknown>, tool: string): 
   for (const raw of candidates) {
     const tmpl = normalizeUnknownModTemplate(raw);
     if (!tmpl || seen.has(tmpl)) continue;
+    // Flavour/lore lines and known real 1.0 wordings are not unknown mod templates.
+    if (isKnownModWording(tmpl) || isFlavourProseLine(tmpl)) continue;
     seen.add(tmpl);
     unique.push(tmpl);
     if (unique.length >= 5) break;
@@ -718,6 +722,10 @@ const ALLOWED_ILVL_BANDS = new Set(["<65", "65-74", "75-80", "81-82", "83+"]);
 const ALLOWED_ATTEMPTS_BANDS = new Set(["1", "2-5", "6-15", "16-50", "51+"]);
 const ALLOWED_RATIO_BANDS = new Set(["<0.5x", "0.5-0.8x", "0.8-1.2x", "1.2-2x", ">2x"]);
 const ALLOWED_LATENCY_BANDS = new Set(["<100ms", "100-500ms", "500-2000ms", "2000ms+"]);
+/** Phase-timed tools whose `debug.phase_ms` buckets are copied into the telemetry summary (ms, capped). */
+const PHASE_TIMING_TOOLS = new Set(["poe2_bulk_craft", "poe2_profit_craft", "poe2_build_guides"]);
+const PHASE_MS_KEYS = ["search_ms", "price_fetch_ms", "solver_ms", "comps_ms", "index_ms", "feeds_ms"] as const;
+const PHASE_MS_CAP = 3_600_000;
 
 const ALLOWED_TARGET_FAMILIES = new Set([
   "life",
@@ -896,7 +904,9 @@ export function extractTelemetryOutcome(
     }
   } else if (tool === "poe2_price_item") {
     const compsObj = asPlainObj(sc.comps);
-    if (typeof sc.pricingMethod === "string") summary.pricingMethod = sc.pricingMethod;
+    // Normalize pricingMethod to the canonical enum (legacy `zero_comp_fundamental_heuristic` -> `heuristic_fallback`).
+    const normalizedMethod = normalizePricingMethod(sc.pricingMethod);
+    if (normalizedMethod) summary.pricingMethod = normalizedMethod;
     const fallbackReason =
       typeof sc.fallbackReason === "string"
         ? sc.fallbackReason
@@ -943,12 +953,16 @@ export function extractTelemetryOutcome(
     const unknownMods = extractUnknownModTemplates(sc, tool);
     if (unknownMods !== undefined) summary.unknownModTemplates = unknownMods;
 
+    const explicitPriceSource = normalizePriceSource(sc.priceSource);
+    const priceSource =
+      explicitPriceSource ??
+      priceSourceForMethod(normalizedMethod) ??
+      (typeof sc.estimatedMinChaos === "number" || typeof sc.estimatedMinEx === "number" ? undefined : "none");
+    if (priceSource) summary.priceSource = priceSource;
+
     if (typeof sc.zeroCompFallback === "boolean") {
       summary.zeroCompFallback = sc.zeroCompFallback;
-    } else if (
-      sc.pricingMethod === "zero_comp_fundamental_heuristic" ||
-      (sc.pricingMethod === "heuristic_fallback" && compCount === 0)
-    ) {
+    } else if (normalizedMethod === "heuristic_fallback" && (compCount === 0 || priceSource === "heuristic")) {
       summary.zeroCompFallback = true;
     }
 
@@ -982,7 +996,7 @@ export function extractTelemetryOutcome(
     }
 
     // Passive live-vs-heuristic pricing calibration signal (zero PII)
-    if (sc.pricingMethod === "live_comps") {
+    if (normalizedMethod === "live_comps" || explicitPriceSource === "live_comps") {
       const roundDiv = (v: number): number =>
         v > 0 && v < 0.05 ? Math.round(v * 10000) / 10000 : Math.round(v * 100) / 100;
       const liveMinDiv = typeof sc.estimatedMinDiv === "number" ? sc.estimatedMinDiv : null;
@@ -1448,6 +1462,25 @@ export function extractTelemetryOutcome(
           ? sc.peers.length
           : undefined;
     if (peerCount !== undefined) summary.peerCount = peerCount;
+  } else if (PHASE_TIMING_TOOLS.has(tool)) {
+    const debug = asPlainObj(sc.debug);
+    const phaseMs = asPlainObj(debug?.phase_ms);
+    const phases: Record<string, number> = {};
+    if (phaseMs) {
+      for (const key of PHASE_MS_KEYS) {
+        const v = phaseMs[key];
+        if (typeof v === "number" && Number.isFinite(v) && v >= 0) {
+          phases[key] = Math.min(PHASE_MS_CAP, Math.round(v));
+        }
+      }
+    }
+    const total = debug?.total_ms;
+    if (typeof total === "number" && Number.isFinite(total) && total >= 0) {
+      phases.total_ms = Math.min(PHASE_MS_CAP, Math.round(total));
+    }
+    if (Object.keys(phases).length > 0) {
+      summary.phase_ms = phases;
+    }
   } else if (tool === "poe2_explain_mechanic") {
     summary.matched = Boolean(sc.matched);
   } else if (tool === "poe2_search_knowledge") {

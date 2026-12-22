@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { lruGet, lruSet } from "../net/httpLimits.js";
 import { resolveUserAgent } from "../net/userAgent.js";
 import { POE2_RUNES_AND_CORES } from "../pob/runes.js";
@@ -64,7 +65,7 @@ const TRADE2_SEARCH_STALE_DISK_NAMESPACE = "search-stale";
 /** Default soft timeout (ms) for the live search POST before falling back to a cached partial result. */
 export const DEFAULT_SOFT_TIMEOUT_MS = 8_000;
 const BASE_BACKOFF_MS = 2_000;
-const DEFAULT_DIVINE_IN_EX = 200;
+const DEFAULT_DIVINE_IN_EX = DEFAULT_EX_PER_DIV;
 const MAX_HIT_HISTORY_RETAIN_MS = 60 * 60 * 1000;
 const ORIGINAL_DATE_NOW = Date.now;
 

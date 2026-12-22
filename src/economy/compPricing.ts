@@ -5,6 +5,8 @@ import { exchangeRateFromResponse, fetchExchangeRates, type ExchangeRates } from
 import type { Trade2LiveSearchParams } from "../trade/search.js";
 import { hasTrade2DynamicStats, resolveTrade2StatId } from "../trade/url.js";
 import { fetchPoe2ScoutPrices } from "../meta/fetchers.js";
+import { readTrade2DiskCache, writeTrade2DiskCache } from "../trade/diskCache.js";
+import { loadLiveCalibrationProfile, recordLiveCalibrationObservation } from "./calibration.js";
 import {
   assessCleanCraftingBase,
   extractItemHeaderMetrics,
@@ -13,6 +15,7 @@ import {
   summarizeResistances,
   type CleanCraftingBaseAssessment,
   type ParsedItemHeaderMetrics,
+  type PricingCalibrationProfile,
   type ZeroCompPriceEstimate,
 } from "./pricing.js";
 
@@ -66,6 +69,8 @@ export interface CompPriceInput {
   trade?: Trade2SearchOptions;
   /** Fewest usable comps for a confident answer (default 5); below `minComps` but >= 3 is labelled low confidence. */
   minComps?: number;
+  /** Optional calibration profile forwarded to the embedded heuristic (defaults to persisted live feedback buckets). */
+  calibration?: PricingCalibrationProfile;
 }
 
 interface CompStat {
@@ -103,6 +108,62 @@ const LEVELS = [
 ] as const;
 const MIN_USABLE = 3;
 const CHEAPEST_N = 10;
+/** Disk cache namespace and TTL for a single relaxation level's comp search (latest-hit wins over the 5 min search cache). */
+const COMP_LEVEL_CACHE_NAMESPACE = "comp-level-cache";
+const COMP_LEVEL_CACHE_VERSION = 1;
+const DEFAULT_COMP_LEVEL_CACHE_TTL_MS = 45 * 60 * 1000;
+
+interface CompLevelCacheEntry {
+  total: number;
+  tradeUrl: string;
+  prices: Array<Trade2ItemPrice | null>;
+}
+
+function getCompLevelCacheTtlMs(): number {
+  const raw = process.env.EXILE_MCP_COMP_LEVEL_CACHE_TTL_MS?.trim();
+  if (raw) {
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= 0) return Math.trunc(n);
+  }
+  return DEFAULT_COMP_LEVEL_CACHE_TTL_MS;
+}
+
+/** Relaxation levels searched concurrently after level 0 misses (default 2; capped at 3; env-overridable, 1 = serial). */
+function getCompLevelConcurrency(): number {
+  const raw = process.env.EXILE_MCP_COMP_LEVEL_CONCURRENCY?.trim();
+  const n = raw ? Number(raw) : 2;
+  if (!Number.isFinite(n) || n < 1) return 1;
+  return Math.min(3, Math.floor(n));
+}
+
+/**
+ * Runs one relaxation level's Trade2 search with a per-(league, params) disk cache.
+ * The disk cache is what keeps repeated price checks on the same item cheap beyond the 5 min /search TTL.
+ */
+async function searchCompLevel(
+  params: Trade2LiveSearchParams,
+  league: string,
+  trade: Trade2SearchOptions | undefined,
+): Promise<CompLevelCacheEntry> {
+  const cacheTtl = getCompLevelCacheTtlMs();
+  const noCache = trade?.noCache === true || trade?.bypassCache === true;
+  const cacheOpts = { cacheDir: trade?.cacheDir, noCache, nowImpl: trade?.nowImpl };
+  const cacheKey = JSON.stringify({ v: COMP_LEVEL_CACHE_VERSION, league, params });
+  if (!noCache && cacheTtl > 0) {
+    const cached = readTrade2DiskCache<CompLevelCacheEntry>(COMP_LEVEL_CACHE_NAMESPACE, cacheKey, cacheOpts);
+    if (cached && typeof cached.total === "number" && Array.isArray(cached.prices)) return cached;
+  }
+  const res = await searchTrade2(params, { ...trade, defaultLeague: league });
+  const entry: CompLevelCacheEntry = {
+    total: res.total,
+    tradeUrl: res.trade_url,
+    prices: res.items.map((it) => it.price ?? null),
+  };
+  if (!noCache && cacheTtl > 0) {
+    writeTrade2DiskCache(COMP_LEVEL_CACHE_NAMESPACE, cacheKey, entry, cacheTtl, cacheOpts);
+  }
+  return entry;
+}
 
 const FLUFF_MOD_RE =
   /reduced Attribute Requirements|Light Radius|Regenerate \d+(?:\.\d+)? Life per second|Life Regeneration|Thorns damage|Reflects \d+ Physical Damage|Stun Threshold|Stun Recovery|Flask Charges|Flask Life Recovery|Flask Mana Recovery|^(?:Unrevealed\s+)?Desecrated\s+(?:Prefix|Suffix|Modifier)\b/i;
@@ -849,8 +910,9 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
   const suppliedRates =
     input.divine_in_exalted && input.chaos_per_divine && input.divine_in_exalted > 0 && input.chaos_per_divine > 0;
 
-  const base = (): ReturnType<typeof pricePoe2Item> =>
-    pricePoe2Item({
+  const base = (): ReturnType<typeof pricePoe2Item> => {
+    const calibration = input.calibration ?? loadLiveCalibrationProfile();
+    return pricePoe2Item({
       item_text: input.item_text,
       league: input.league,
       league_stage: input.league_stage,
@@ -858,7 +920,9 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
       chaos_per_divine: input.chaos_per_divine ?? rates?.chaosPerDivine ?? undefined,
       meta_context: input.meta_context,
       dataPath: input.dataPath,
+      ...(calibration ? { calibration } : {}),
     });
+  };
 
   const fallback = (reason: string): CompPriceResult => {
     const h = base();
@@ -873,6 +937,8 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
       sellingTips,
       ...(rates?.source === "trade2_exchange" && !suppliedRates ? { rateSource: "live_exchange" as const } : {}),
       pricingMethod: "heuristic_fallback",
+      priceSource: "heuristic",
+      zeroCompFallback: true,
       confidence: "low",
       compSearchUrl: null,
       caveat,
@@ -1005,45 +1071,103 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
           .filter(({ labels }) => !isJewel || labels.length >= 2);
 
   const minComps = input.minComps ?? 5;
-  let best: { level: number; chaos: number[]; median: number; url: string; report: CompLevelReport; tag?: CompCandidateTag } | null = null;
+  type BestComp = { level: number; chaos: number[]; median: number; url: string; report: CompLevelReport; tag?: CompCandidateTag };
+  let best: BestComp | null = null;
+  const currentBest = (): BestComp | null => best;
   let dilutedFallbackRejected = false;
+
+  // Dedupe identical level queries (e.g. unique/crafting-base ladders can repeat params).
+  // Reports are recorded in candidate order so `levels` stays deterministic under parallel waves.
+  const queue: Array<{ i: number; candidate: CompLevelCandidate; report: CompLevelReport }> = [];
   const seen = new Set<string>();
   for (const [i, candidate] of levelCandidates.entries()) {
-    const { params, labels, tag } = candidate;
-    const key = JSON.stringify(params);
+    const key = JSON.stringify(candidate.params);
     if (seen.has(key)) continue;
     seen.add(key);
-    const report: CompLevelReport = { level: i, stats: labels, total: 0, priced: 0, usable: 0 };
+    const report: CompLevelReport = { level: i, stats: candidate.labels, total: 0, priced: 0, usable: 0 };
+    queue.push({ i, candidate, report });
+  }
+
+  const hydrateReport = (report: CompLevelReport, entry: CompLevelCacheEntry): { chaos: number[]; summary: ReturnType<typeof summarizeCompPrices> | null } => {
+    report.total = entry.total;
+    const priced = entry.prices.filter((p): p is Trade2ItemPrice => Boolean(p));
+    report.priced = priced.length;
+    const chaos = priced.map((p) => toChaos(p, conv)).filter((c): c is number => c !== null);
+    const summary = chaos.length ? summarizeCompPrices(chaos) : null;
+    report.usable = summary?.kept ?? 0;
+    return { chaos, summary };
+  };
+
+  const runLevel = async (
+    i: number,
+    candidate: CompLevelCandidate,
+    report: CompLevelReport,
+  ): Promise<{ i: number; candidate: CompLevelCandidate; report: CompLevelReport; entry?: CompLevelCacheEntry }> => {
+    // Pushed synchronously before the first await, so wave entries land in candidate order.
     levels.push(report);
     try {
-      const res = await searchTrade2(params, { ...input.trade, defaultLeague: league });
-      report.total = res.total;
-      const priced = res.items.filter((it) => it.price);
-      report.priced = priced.length;
-      const chaos = priced.map((it) => toChaos(it.price, conv)).filter((c): c is number => c !== null);
-      const summary = chaos.length ? summarizeCompPrices(chaos) : null;
-      report.usable = summary?.kept ?? 0;
-      const isDilutedFallback =
-        best !== null &&
-        best.level <= 1 &&
-        best.report.usable >= 2 &&
-        i > best.level &&
-        report.total > (best.level === 0 && i === 1 ? 25 : 50) &&
-        summary !== null &&
-        summary.median < best.median * 0.4;
-      if (isDilutedFallback) {
-        dilutedFallbackRejected = true;
-        break;
-      }
-      if (!best || report.usable > best.report.usable) {
-        best = { level: i, chaos, median: summary?.median ?? 0, url: res.trade_url, report, tag };
-      }
-      if (report.usable >= minComps) break;
+      const entry = await searchCompLevel(candidate.params, league, input.trade);
+      return { i, candidate, report, entry };
     } catch (err) {
       report.error = err instanceof Error ? err.message.split(". Open search")[0]! : "search failed";
-      if (/rate limit/i.test(report.error)) break;
+      return { i, candidate, report };
+    }
+  };
+
+  const applyResult = (
+    res: { i: number; candidate: CompLevelCandidate; report: CompLevelReport; entry?: CompLevelCacheEntry },
+    recordOnly = false,
+  ): { stop: boolean } => {
+    const { i, candidate, report, entry } = res;
+    if (!entry) {
+      if (!recordOnly && report.error && /rate limit/i.test(report.error)) return { stop: true };
+      return { stop: false };
+    }
+    const { chaos, summary } = hydrateReport(report, entry);
+    if (recordOnly) return { stop: false };
+    const cur = currentBest();
+    const isDilutedFallback =
+      cur !== null &&
+      cur.level <= 1 &&
+      cur.report.usable >= 2 &&
+      i > cur.level &&
+      report.total > (cur.level === 0 && i === 1 ? 25 : 50) &&
+      summary !== null &&
+      summary.median < cur.median * 0.4;
+    if (isDilutedFallback) {
+      dilutedFallbackRejected = true;
+      return { stop: true };
+    }
+    if (!cur || report.usable > cur.report.usable) {
+      best = { level: i, chaos, median: summary?.median ?? 0, url: entry.tradeUrl, report, tag: candidate.tag };
+    }
+    return { stop: report.usable >= minComps };
+  };
+
+  // Level 0 runs alone (highest hit probability), then remaining levels run in small
+  // parallel waves so one slow /search no longer sits serially in front of the next.
+  let stopped = false;
+  let pointer = 0;
+  while (pointer < queue.length && !stopped) {
+    if (pointer === 0) {
+      const first = queue[0]!;
+      stopped = applyResult(await runLevel(first.i, first.candidate, first.report)).stop;
+      pointer = 1;
+      continue;
+    }
+    const wave = queue.slice(pointer, pointer + getCompLevelConcurrency());
+    pointer += wave.length;
+    const results = await Promise.all(wave.map((w) => runLevel(w.i, w.candidate, w.report)));
+    for (const r of results) {
+      if (stopped) {
+        applyResult(r, true);
+        continue;
+      }
+      stopped = applyResult(r).stop;
     }
   }
+  // Re-widen `best` after the closure assignments above (TypeScript flow analysis does not track them).
+  best = currentBest();
 
   const toEx = (c: number) => Math.round(c / conv.chaosPerExalted);
   const toDiv = (c: number) => {
@@ -1072,13 +1196,8 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     const report: CompLevelReport = { level: fcLevel, stats: fc.labels, total: 0, priced: 0, usable: 0 };
     levels.push(report);
     try {
-      const res = await searchTrade2(fc.params, { ...input.trade, defaultLeague: league });
-      report.total = res.total;
-      const priced = res.items.filter((it) => it.price);
-      report.priced = priced.length;
-      const chaos = priced.map((it) => toChaos(it.price, conv)).filter((c): c is number => c !== null);
-      const summary = chaos.length ? summarizeCompPrices(chaos) : null;
-      report.usable = summary?.kept ?? 0;
+      const entry = await searchCompLevel(fc.params, league, input.trade);
+      const { chaos, summary } = hydrateReport(report, entry);
       if (summary && summary.kept >= 1) {
         fracturedFloorChaos = chaos;
         fracturedFloorLevel = fcLevel;
@@ -1088,7 +1207,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
           chaos: { q1: summary.q1, median: summary.median, q3: summary.q3, min: summary.min, max: summary.max },
           count: summary.kept,
           mod: fc.labels[0] ?? fracturedModLines[0] ?? "fractured mod",
-          url: res.trade_url,
+          url: entry.tradeUrl,
         };
       }
     } catch (err) {
@@ -1212,11 +1331,27 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
 
   const tierBand = fracturedFloor ? safeTierBandForFloor(heuristic.tierBand, fracturedFloor.div) : heuristic.tierBand;
 
+  // Calibration feedback: persist live-vs-heuristic ratio per (base-type, ilvl band) bucket.
+  const liveQ1Div = toDiv(sum.q1);
+  const liveQ3Div = toDiv(sum.q3);
+  const liveMidDiv = (liveQ1Div + liveQ3Div) / 2;
+  const heuristicMidDiv = (heuristic.estimatedMinDiv + heuristic.estimatedMaxDiv) / 2;
+  if (liveMidDiv > 0 && heuristicMidDiv > 0) {
+    recordLiveCalibrationObservation({
+      itemClass: item.itemClass,
+      baseType: item.baseType,
+      ilvl: item.ilvl,
+      calibrationRatio: liveMidDiv / heuristicMidDiv,
+    });
+  }
+
   return {
     ...heuristic,
     tierBand,
     sellingTips,
     pricingMethod: "live_comps",
+    priceSource: "live_comps",
+    zeroCompFallback: false,
     confidence,
     estimatedMinEx: toEx(sum.q1),
     estimatedMaxEx: toEx(sum.q3),

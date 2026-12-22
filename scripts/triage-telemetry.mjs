@@ -150,6 +150,8 @@ export function triageTelemetryEvents(events, opts = {}) {
   let hasBudgetCount = 0;
   const solverCounts = new Map();
   let zeroCompFallbackCount = 0;
+  let unknownPricingMethodCount = 0;
+  const priceSourceCounts = new Map();
   const ratioBandCounts = new Map();
   let craftBeatBuyEvaluatedCount = 0;
   let craftBeatBuyCount = 0;
@@ -237,15 +239,34 @@ export function triageTelemetryEvents(events, opts = {}) {
 
       if (tool === "poe2_price_item") {
         heuristicFallbacks.totalPriceChecks++;
-        if (summary.pricingMethod === "heuristic_fallback") {
+        const rawMethod = typeof summary.pricingMethod === "string" ? summary.pricingMethod.trim().toLowerCase() : "";
+        const pricingMethod =
+          rawMethod === "live_comps"
+            ? "live_comps"
+            : rawMethod === "heuristic_fallback" || rawMethod === "zero_comp_fundamental_heuristic"
+              ? "heuristic_fallback"
+              : null;
+        const rawPriceSource = typeof summary.priceSource === "string" ? summary.priceSource.trim().toLowerCase() : "";
+        const priceSource =
+          rawPriceSource === "live_comps" || rawPriceSource === "heuristic" || rawPriceSource === "none"
+            ? rawPriceSource
+            : pricingMethod === "live_comps"
+              ? "live_comps"
+              : pricingMethod === "heuristic_fallback"
+                ? "heuristic"
+                : "unknown";
+        priceSourceCounts.set(priceSource, (priceSourceCounts.get(priceSource) ?? 0) + 1);
+        if (pricingMethod === "heuristic_fallback") {
           heuristicFallbacks.count++;
           const reason = typeof summary.fallbackReason === "string" ? summary.fallbackReason : "unspecified";
           heuristicFallbacks.reasons.set(reason, (heuristicFallbacks.reasons.get(reason) ?? 0) + 1);
+        } else if (pricingMethod === null) {
+          unknownPricingMethodCount++;
         }
         if (
           summary.zeroCompFallback === true ||
-          summary.pricingMethod === "zero_comp_fundamental_heuristic" ||
-          (summary.pricingMethod === "heuristic_fallback" && summary.compCount === 0)
+          rawMethod === "zero_comp_fundamental_heuristic" ||
+          (pricingMethod === "heuristic_fallback" && summary.compCount === 0)
         ) {
           zeroCompFallbackCount++;
         }
@@ -449,6 +470,14 @@ export function triageTelemetryEvents(events, opts = {}) {
       totalPriceChecks: heuristicFallbacks.totalPriceChecks,
       zeroCompFallbackCount,
       zeroCompFallbackPct: pct(zeroCompFallbackCount, heuristicFallbacks.totalPriceChecks),
+      unknownPricingMethodCount,
+      unknownPricingMethodPct: pct(unknownPricingMethodCount, heuristicFallbacks.totalPriceChecks),
+      priceSourceCounts: {
+        live_comps: priceSourceCounts.get("live_comps") ?? 0,
+        heuristic: priceSourceCounts.get("heuristic") ?? 0,
+        none: priceSourceCounts.get("none") ?? 0,
+        unknown: priceSourceCounts.get("unknown") ?? 0,
+      },
       ratioBands: Object.fromEntries([...ratioBandCounts.entries()].sort((a, b) => a[0].localeCompare(b[0]))),
     },
     unknownModCount,

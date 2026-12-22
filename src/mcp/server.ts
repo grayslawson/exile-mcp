@@ -1,4 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
+import { resolveLiveExPerDiv } from "../trade/exchange.js";
 import { runCraftCoach } from "../crafting/coach.js";
 import { adviseMidCraft } from "../crafting/midcraft.js";
 import { guardMidCraft, guardPlan, runCraftValidate } from "../crafting/guard.js";
@@ -153,6 +155,8 @@ import {
   resolveMcpProfile,
   type McpProfile,
 } from "./profile.js";
+import { computeNextToolHints, formatNextToolHints, type NextToolHint } from "./nextToolHints.js";
+import { TOOL_GUIDE_RESOURCE_URI, buildToolGuideResource } from "./toolNotes.js";
 
 import { formatDataVintage, getDataVintage } from "../data/vintage.js";
 import { EXILE_MCP_USER_AGENT } from "../net/userAgent.js";
@@ -254,14 +258,14 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "exile-mcp_status",
     description:
-      "Report exile-mcp version, MIT license, patch coverage, dataset vintage (live catalog, PoB2 data revision, NeverSink reference filter, processing date), bundled mod pools, registered tools/resources/prompts, local memory summary, and Trade2 rate-limit stats. Read-only offline call; returns { name, version, license, patch, data_vintage, bundledPoolClasses, tools, resources, prompts, memory, trade_rate_limit, update_available?, update_notice?, telemetry_tip? }.",
+      "Report exile-mcp version, license, patch coverage, registered tools/resources/prompts, memory summary, and Trade2 rate-limit stats. Read-only offline; returns name, version, license, patch, bundledPoolClasses, tools, resources, prompts, memory, trade_rate_limit, plus update_notice when an offline upgrade is available.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "poe2_regex",
     description:
-      "Compile a verified PoE2 stash, vendor, waystone, tablet, or relic search regex using exact poe2.re syntax (\"!term1|term2\" negation inside quotes, 0 false positives, default <=50c universal limit up to <=250c client max). Read-only offline compiler; returns { regex, char_count, within_client_limit, false_positives, excluded_mods, matched_mods, warnings }. Use when building in-game search strings; prefer poe2_filter_audit for .filter files.",
+      "Compile a verified PoE2 stash, vendor, waystone, tablet, or relic search regex (poe2.re syntax, 0 false positives). Read-only offline compiler; returns { regex, char_count, within_client_limit, false_positives, excluded_mods, matched_mods, warnings }. Default <=50 chars, client cap 250; for .filter files use poe2_filter_audit.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -306,7 +310,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_explain_mechanic",
     description:
-      "Look up authoritative PoE2 1.0 mechanics and anti-hallucination rules. Read-only offline lookup; supports semicolon-separated compound topics and returns { matched, results, coverage_gap } (reporting coverage_gap and matched: null when no confident match exists). Use when verifying specific named mechanics; prefer poe2_search_knowledge for broad keyword searches.",
+      "Look up authoritative PoE2 1.0 mechanics and anti-hallucination rules for specific named topics. Read-only offline; supports semicolon-separated compound topics; returns { matched, results, coverage_gap } with matched: null and coverage_gap when nothing matches. Broad keyword search: poe2_search_knowledge.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -319,7 +323,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_search_knowledge",
     description:
-      "Search PoE2 1.0 mechanics, crafting rules, and class/ascendancy facts by keyword or category. Read-only offline search; returns { query, count, results }. Use when exploring open-ended topics; prefer poe2_explain_mechanic for authoritative single or compound topic lookup with coverage_gap reporting. Setting include_wiki: true also fetches exact live gem/skill scaling text from poe2wiki.net (read-only HTTP GET, cached 12h, null on failure).",
+      "Search PoE2 1.0 mechanics, crafting rules, and class/ascendancy facts by keyword or category. Read-only offline search (include_wiki: true adds live poe2wiki.net text, cached 12h); returns { query, count, results }. For exact named topics prefer poe2_explain_mechanic.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -335,7 +339,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_parse_item",
     description:
-      "Parse a raw Path of Exile 2 Ctrl+C or Ctrl+Alt+C item tooltip (or local file path up to 5 MiB) into structured JSON. Read-only offline parser; returns { itemClass, baseType, rarity, ilvl, quality, sockets, corrupted, mirrored, fracturedMods, desecratedMods, mods, openPrefixes, openSuffixes }. Use before mid-craft analysis or pricing; prefer poe2_craft_next to get next-step crafting advice.",
+      "Parse a raw Ctrl+C or Ctrl+Alt+C item tooltip (or local file path up to 5 MiB) into structured JSON. Read-only offline; returns { itemClass, baseType, rarity, ilvl, quality, sockets, corrupted, mirrored, fracturedMods, desecratedMods, mods, openPrefixes, openSuffixes }. Next: poe2_craft_next, poe2_price_item.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -348,7 +352,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_mod_pool",
     description:
-      "Inspect the bundled PoE2 1.0 mod-pool pack for any item base or class, returning exact mod IDs, groups, sides, tiers, required item levels, community-estimate weights, and Abyssal Desecration lineages (Kurgal, Amanamu, Ulaman). Read-only offline lookup; use to verify whether a mod or tier is rollable at an ilvl or min_mod_level (35/50/70) before crafting.",
+      "Inspect the bundled PoE2 1.0 mod pool for any base or item class: mod IDs, groups, sides, tiers, required ilvls, and weights. Also covers Abyssal lineages; read-only offline; verify a mod or tier is rollable at an ilvl or min_mod_level (35/50/70) before spending currency.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -371,7 +375,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_craft_odds",
     description:
-      "Compute exact conditional mod-pool hit odds for a PoE2 crafting orb, single/combined omens (e.g. Omen of Dextral Exaltation + Omen of Catalysing Exaltation), and jewelry catalyst quality; or set compare_levers=true to compare Regular/Greater/Perfect Chaos and Exalt levers side-by-side by expected ex and div cost per hit (optionally with live_prices=true). Read-only math using bundled mod pools and community-estimate weights; use for single-step orb/omen odds or orb-tier EV comparison.",
+      "Compute exact conditional mod-pool hit odds for a PoE2 orb, single or combined omens, and jewelry catalyst quality. compare_levers=true compares Regular/Greater/Perfect Chaos and Exalt levers by expected ex/div per hit (optional live_prices=true); read-only offline math on bundled community-estimate weights.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -388,7 +392,7 @@ export const EXILE_MCP_TOOLS = [
         levers: { type: "array", items: { type: "string" }, description: "Optional list of levers to compare when compare_levers=true" },
         live_prices: { type: "boolean", description: "When true with compare_levers=true, fetches live currency and omen prices from poe2scout (falls back to defaults on error)" },
         prices: { type: "object", description: "Optional currency and omen price overrides in ex (e.g. { chaos: 1.5, chaosGreater: 22, chaosPerfect: 420 })" },
-        ex_per_div: { type: "number", description: "Optional ex per div conversion rate when compare_levers=true (default: 280 or live rate)" },
+        ex_per_div: { type: "number", description: "Optional ex per div conversion rate when compare_levers=true (default: live Currency Exchange rate when live_prices=true and reachable, else shared fallback 266)" },
         existing_groups: { type: "array", items: { type: "string" }, description: "Optional mod groups already present on the item (excluded from eligible pool)" },
         open_prefixes: { type: "integer", description: "Optional count of open prefix slots on the item" },
         open_suffixes: { type: "integer", description: "Optional count of open suffix slots on the item" },
@@ -401,7 +405,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_craft_sweetspot",
     description:
-      "Sweep item levels 1..84 to find the peak hit-rate ilvl before mod-pool dilution. Read-only offline math using community-estimate mod weights; returns { base, targets, lever, bestIlvl, bestHitProbability, ilvl82HitProbability, dilutionRatio, curve } (bestIlvl is null if no tiers match). Use before buying a crafting base; prefer poe2_craft_odds for fixed-ilvl math, poe2_craft_plan for multi-step MDP costs, or poe2_trade_bases to find live bases at that ilvl.",
+      "Sweep item levels 1..84 to find the peak hit-rate ilvl before mod-pool dilution. Read-only offline math on community-estimate weights; returns { base, targets, lever, bestIlvl, bestHitProbability, ilvl82HitProbability, dilutionRatio, curve } (bestIlvl null if no tiers match). Next: poe2_craft_odds.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -417,7 +421,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_craft_plan",
     description:
-      "Compute a state-conditional MDP & Monte Carlo crafting plan using PoE2 1.0.0 omens, Greater/Perfect orbs, optional Essences, and optional provisional Forgemarks (pre-launch placeholders for Conquerors 1.0 Castle Treasury Reforging, which replaces unwanted modifiers with locked random fractured modifiers). Read-only offline solver (community-estimate mod weights); outputs { solver, reachable, expected_cost_exalted, p10, p50, p80, p95, bailout, verdict, steps, alternatives, validation }. Use for from-scratch planning; prefer poe2_craft_next for mid-craft items, poe2_craft_validate to check custom steps, poe2_craft_sweetspot for ilvl selection, poe2_bulk_craft for batch normal-base EV, or poe2_profit_craft for meta profit scans.",
+      "Compute a state-conditional MDP and Monte Carlo crafting plan over omens, Greater/Perfect orbs, Essences, and provisional Forgemarks. Forgemarks are pre-launch placeholders for Castle Treasury Reforging; offline; returns { solver, reachable, expected_cost_exalted, p10, p50, p80, p95, bailout, verdict, steps, alternatives, validation }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -426,8 +430,8 @@ export const EXILE_MCP_TOOLS = [
         ilvl: { type: "integer", description: "Item level (1-100) of the starting base" },
         targets: { type: "array", items: { type: "string" }, description: "Desired target mod phrases (e.g. ['T1 maximum Life', 'T1 Fire Resistance'])" },
         buy_exalted: { type: "number", description: "Market buy price in ex" },
-        buy_div: { type: "number", description: "Market buy price in div (converted via divine_in_exalted, default 200 ex/div)" },
-        divine_in_exalted: { type: "number", description: "Ex per div conversion rate when buy_div is given (default 200)" },
+        buy_div: { type: "number", description: "Market buy price in div (converted via divine_in_exalted; omitted rate uses the shared 266 ex/div fallback, so pass the live Currency Exchange rate for accuracy)" },
+        divine_in_exalted: { type: "number", description: "Ex per div conversion rate when buy_div is given (omitted: shared 266 ex/div fallback; pass the live Currency Exchange rate or the rate returned by poe2_craft_odds/exchange tools)" },
         sims: { type: "integer", description: "Monte Carlo simulation count for cost quantiles (default 1000)" },
         include_essences: { type: "boolean", description: "Include Greater/Perfect Essences in the SSP solver (default true; pass false to disable)" },
         include_forgemarks: { type: "boolean", description: "Include provisional pre-launch Forgemark placeholders for Conquerors 1.0 Castle Treasury Reforging (which replaces unwanted modifiers with locked random fractured modifiers; lock odds are unconfirmed pre-launch estimates)" },
@@ -454,7 +458,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_craft_next",
     description:
-      "Mid-craft Ctrl+C item advisor: open affix slots, keeper protection (Whittling safety), catalyst/omen evaluation, finite-slot EV notes, and sunk-cost bailout. Read-only offline solver validated by the crafting guard; returns { item, openPrefixes, openSuffixes, recommendedAction, alternatives, bailout, warnings }. Use when holding an existing item; prefer poe2_craft_plan for from-scratch crafting, poe2_craft_validate to test a fixed step sequence, or poe2_craft_odds for single-orb math.",
+      "Mid-craft Ctrl+C item advisor: open affix slots, keeper safety, catalyst/omen evaluation, finite-slot EV, and bailout. Read-only offline solver validated by the crafting guard; returns { item, openPrefixes, openSuffixes, recommendedAction, alternatives, bailout, warnings }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -466,8 +470,8 @@ export const EXILE_MCP_TOOLS = [
         catalyst: { type: "string", description: "Optional jewelry catalyst type/name (e.g. 'xoph', 'fire', 'carapace') if not shown in Ctrl+C text" },
         quality: { type: "number", description: "Optional jewelry catalyst quality override (0-50 hard cap in 1.0.0)" },
         buy_exalted: { type: "number", description: "Comparable finished item buy price in ex for bailout calculation" },
-        buy_div: { type: "number", description: "Market buy price in div (converted via divine_in_exalted, default 200 ex/div)" },
-        divine_in_exalted: { type: "number", description: "Ex per div conversion rate when buy_div is provided (default 200)" },
+        buy_div: { type: "number", description: "Market buy price in div (converted via divine_in_exalted; omitted rate uses the shared 266 ex/div fallback, so pass the live Currency Exchange rate for accuracy)" },
+        divine_in_exalted: { type: "number", description: "Ex per div conversion rate when buy_div is provided (omitted: shared 266 ex/div fallback; pass the live Currency Exchange rate or the rate returned by poe2_craft_odds/exchange tools)" },
         ssf: { type: "boolean", description: "When true, restricts advice to Solo Self-Found friendly steps without trade buy-vs-craft comparisons" },
         prices: { type: "object", description: "Optional currency, omen, bone, essence, and catalyst price overrides in ex" },
       },
@@ -477,7 +481,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_craft_coach",
     description:
-      "Call this first for end-to-end validated mid-craft coaching on a pasted Ctrl+C item. Parses the tooltip, resolves the mod pool, picks the next step, compares Greater vs Perfect Exalted Orb odds (with hit-chance ranges), and runs every recommended step through the rules engine: blocked steps are never recommended and are listed separately with reasons. Read-only offline; community-estimated mod weights; prices in ex (optional div via ex_per_div). Reminder: Sinistral = prefix, Dextral = suffix. Prefer poe2_craft_next for raw advice, or poe2_craft_validate to test a fixed step sequence.",
+      "Validated mid-craft coaching for a pasted Ctrl+C item: parses it, picks the next step, and compares Greater vs Perfect Exalted Orb odds. Read-only offline; every step runs through the rules engine so blocked steps are listed with reasons; Sinistral = prefix, Dextral = suffix.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -493,7 +497,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_craft_validate",
     description:
-      "Validate an ordered crafting sequence against the item's state before recommending it: item-level caps, rarity, slot class, open prefix/suffix slots, omen side, and removal risk to keeper mods. Read-only offline rules-engine check; returns a simulated item per step, blocked steps with exact rule text, per-step risks, and a valid / invalid / unverified-rules-used verdict. Never suggest a step this tool blocks. Use to verify custom step sequences; prefer poe2_craft_plan to generate a plan or poe2_craft_next for mid-craft advice.",
+      "Validate an ordered crafting sequence against an item's state: ilvl caps, rarity, open prefix/suffix slots, and keeper risk. Covers omen side; read-only offline rules-engine check; returns the simulated item per step, blocked steps with exact rule text, and a valid/invalid/unverified verdict.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -536,7 +540,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_pob_audit",
     description:
-      "Audit a PoB2 code, XML, pobb.in/pob.codes/poe.ninja-pob link, local .pob/.xml file path, or poe.ninja character JSON (poe.ninja character page URLs are Cloudflare-protected: pass the Export-to-PoB code or JSON instead): surfaces damage breakdown (hit vs bleed/DoT), max hits, active gear & empty slots, socketed jewels, passive tree summary, config inflation flags, and prioritized bottlenecks. Read-only (fetches share URLs if passed; uses headless PoB2 engine with enemyIsBoss='Pinnacle' when configured, falling back to transparent heuristic estimates otherwise). Returns { stats, bottlenecks, gear, tree, configFlags, provenance }. Use first for build diagnostics; prefer poe2_pob_roadmap for multi-budget upgrade bundles, poe2_pob_fix_gaps for quick rune fixes, poe2_upgrade_efficiency for live Trade2 candidate simulation, poe2_whatif for specific edits, or poe2_pob_weights for stat weights.",
+      "Audit a PoB2 code/XML/share link, local file, or poe.ninja character JSON: damage breakdown, max hits, gear, jewels, tree, and bottlenecks. Read-only; headless PoB2 engine when configured, else labelled heuristics. Returns { stats, bottlenecks, gear, tree, configFlags, provenance }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -550,7 +554,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_whatif",
     description:
-      "Real Path of Building calculation for 'what if' changes (equip_item, allocate/unallocate passives, gem add/remove/swap/set, socket_jewel, config), so numbers are never guessed. Read-only (fetches share URLs if passed; needs POB_ENGINE_URL or EXILE_MCP_POB_SRC + LUAJIT, returning 'no calc engine configured' with no numbers when absent). Returns before/after/delta for DPS (main skill and every other skill), life, ES, evasion, resists, attributes vs requirements, and max hits, with warnings. To rank many items pass compare (up to 100, each tried alone after changes; far faster than one call per item). Use for testing specific build changes; prefer poe2_pob_audit for full build diagnostics, poe2_upgrade_efficiency to rank live Trade2 upgrades, or poe2_pob_weights for marginal stat weights.",
+      "Real Path of Building calculation for what-if edits: equip_item, passives, gem add/remove/swap/set, socket_jewel, config. Read-only; needs EXILE_MCP_POB_SRC + LUAJIT else 'no calc engine configured'. Returns before/after/delta DPS, life, ES, evasion, resists, attributes, max hits; compare (up to 100) ranks many items at once.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -593,7 +597,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_pob_tree",
     description:
-      "Decode a PoB2 build's allocated PoE2 1.0 passive tree nodes, Keystones, class/ascendancy-switchable Notables, Ascendancy points & nodes, and Jewel Sockets linked to their socketed Jewel items. Read-only (fetches share URLs if passed; offline decoding otherwise); returns { className, ascendancy, allocatedCount, keystones, notables, ascendancyNodes, jewelSockets }. Use to inspect the current tree; prefer poe2_pob_tree_next to rank next unallocated nodes by DPS/EHP per point.",
+      "Decode a PoB2 build's allocated PoE2 1.0 passive tree: Keystones, class/ascendancy Notables, Ascendancy points and nodes, and Jewel Sockets. Read-only; returns { className, ascendancy, allocatedCount, keystones, notables, ascendancyNodes, jewelSockets }. Rank next nodes: poe2_pob_tree_next.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -607,7 +611,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_pob_spirit",
     description:
-      "Solve exact 0/1 knapsack PoE2 Spirit reservation and next Spirit breakpoint (build-aware when code_or_xml/code_or_url is provided). Read-only (fetches share URLs if passed; offline math otherwise); returns { build_aware, max_spirit, used_spirit, free_spirit, selected, next_breakpoint }. Use for Spirit reservation optimization; prefer poe2_pob_audit for full build diagnostics.",
+      "Solve exact 0/1 knapsack PoE2 Spirit reservation and the next Spirit breakpoint (build-aware when code_or_xml or code_or_url is given). Read-only; returns { build_aware, max_spirit, used_spirit, free_spirit, selected, next_breakpoint }. For full diagnostics use poe2_pob_audit.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -625,7 +629,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_pob_fix_gaps",
     description:
-      "Solve elemental/chaos resistance and attribute (Str/Dex/Int) gaps using minimal PoE2 Runes & Soul Cores. Read-only offline solver; returns { socketPlan, socketsUsed, remainingDeficits, warnings }. Use when fixing resist or attribute deficits via armour sockets; prefer poe2_rune_compare to compare weapon/armour socketables with live prices, or poe2_pob_audit to extract deficits from a PoB2 build first.",
+      "Solve elemental/chaos resistance and attribute (Str/Dex/Int) gaps using minimal PoE2 Runes and Soul Cores. Read-only offline solver; returns { socketPlan, socketsUsed, remainingDeficits, warnings }. Compare socketables with poe2_rune_compare or extract deficits with poe2_pob_audit.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -644,7 +648,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_pob_supports",
     description:
-      "Rank legal PoE2 support gems (Tiers 1-5 + Lineage) from a PoB2 code, XML, pobb.in URL, or local .pob/.xml file path, for mainSkill or any specified skill_name (main socket group, else most supported). Read-only (fetches share URLs if passed; swaps each support in the headless PoB calc engine when configured, or falls back to a labelled catalog estimate). Enforces same-family uniqueness and the 1-copy Lineage cap, excluding supports that require Combo, add Fire to a non-fire skill, or stop Freeze; returns { skill, currentSupports, recommendations, calculationMethod }. Use for gem-link upgrades; prefer poe2_whatif to test arbitrary gem swaps or skill changes.",
+      "Rank legal PoE2 support gems (Tiers 1-5 + Lineage) for the main skill or skill_name from a PoB2 code, XML, share link, or local file. Read-only; swaps each support in headless PoB when configured, else a labelled catalog estimate; honors family and Lineage caps; returns { skill, currentSupports, recommendations, calculationMethod }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -660,7 +664,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_pob_tree_next",
     description:
-      "Next passives for a PoB2 1.0 build: nearby Notables, Keystones and Jewel Sockets, each allocated with its shortest path in headless Path of Building and ranked by calculated DPS (main skill, or main_skill; optional PoB config overrides) / Total EHP change per point, with exact path points and names. Enforces the Weapon Set rule (Jewel Sockets & Keystones need global points). Read-only (fetches share URLs if passed; without EXILE_MCP_POB_SRC + LUAJIT returns paths only with no DPS/EHP numbers). Returns { candidates, calculation, main_skill, main_socket_group, config, warnings }. Use for passive pathing; prefer poe2_pob_tree to inspect allocated nodes or poe2_anoint_plan for Amulet anoints.",
+      "Rank next passive nodes for a PoB2 1.0 build (Notables, Keystones, Jewel Sockets) by calculated DPS and EHP gain per point. Includes exact shortest paths; read-only; enforces Weapon Set points; without EXILE_MCP_POB_SRC + LUAJIT returns paths only; returns { candidates, calculation, main_skill, main_socket_group, config, warnings }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -686,7 +690,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_anoint_plan",
     description:
-      "Optimize Amulet Anoint Notables and Liquid Emotion costs: swaps unallocated Notables as the amulet's anoint in headless Path of Building and ranks by net DPS / Total EHP change (without a calc engine or build, lists candidates by cost with no numbers). Uses PoB2 1.0 LiquidEmotions + notable recipes (tagged inherited_from_0_5_verify_in_game where 1.0 tree data omits recipes), live poe2scout Emotion prices (offline fallback when execute=false), and Allocates <Notable> Trade2 URLs. Read-only; returns { build, price_source, calculation, recommendations, warnings }. Use for Amulet anoints; prefer poe2_pob_tree_next for tree pathing.",
+      "Optimize Amulet Anoint Notables and Liquid Emotion costs: swaps each unallocated Notable as the anoint in headless PoB. Ranks by net DPS/EHP change; read-only; PoB2 1.0 recipes (some tagged inherited_from_0_5_verify_in_game), live poe2scout prices when execute=true; returns { build, price_source, calculation, recommendations, warnings }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -696,7 +700,7 @@ export const EXILE_MCP_TOOLS = [
         league: { type: "string", description: "PoE2 league name for live poe2scout Emotion prices" },
         focus: { type: "string", enum: ["balanced", "dps", "ehp"], description: "Ranking focus: balanced (default), dps, or ehp" },
         budget_ex: { type: "number", description: "Max Liquid Emotion total cost in ex" },
-        ex_per_div: { type: "number", description: "Ex per div conversion rate (defaults to live poe2scout rate or 263)" },
+        ex_per_div: { type: "number", description: "Ex per div conversion rate (defaults to live poe2scout rate or shared fallback 266)" },
         execute: { type: "boolean", description: "Set false to skip live poe2scout fetch and use offline Emotion fallback prices" },
         limit: { type: "integer", minimum: 1, maximum: 25, description: "Maximum anoint recommendations to return (1-25)" },
       },
@@ -705,7 +709,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_rune_compare",
     description:
-      "Compare PoE2 1.0 Runes, Soul Cores, Idols, and Talisman/Bound Augments for weapon or armour sockets using local-mod math (e.g. Saqawal's vs Seske's vs Greater/Perfect Iron Rune), Extra-Ele diminishing returns, limit:1/isSocketBound guards, and live poe2scout prices (offline fallback when execute=false). Read-only; returns { slot, price_source, comparisons, warnings }. Use to optimize weapon/armour socketables; prefer poe2_pob_fix_gaps for solving resist/attribute caps alone.",
+      "Compare PoE2 1.0 Runes, Soul Cores, Idols, and Talisman Augments for weapon or armour sockets using local-mod math. Covers diminishing returns, limit:1/isSocketBound guards, and live poe2scout prices; read-only; returns { slot, price_source, comparisons, warnings }; for resist caps alone use poe2_pob_fix_gaps.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -718,7 +722,7 @@ export const EXILE_MCP_TOOLS = [
         existing_local_phys_pct: { type: "number", description: "Existing local % increased Physical Damage on the weapon (e.g. 140)" },
         existing_extra_ele_pct: { type: "number", description: "Existing Extra Elemental Damage percentage on the character/weapon" },
         already_socketed_runes: { type: "array", items: { type: "string" }, description: "Rune or Soul Core names already socketed (enforces limit:1 socket rules)" },
-        ex_per_div: { type: "number", description: "Ex per div conversion rate (defaults to live poe2scout rate or 263)" },
+        ex_per_div: { type: "number", description: "Ex per div conversion rate (defaults to live poe2scout rate or shared fallback 266)" },
         execute: { type: "boolean", description: "Set false to skip live poe2scout fetch and use offline fallback prices" },
         limit: { type: "integer", minimum: 1, maximum: 40, description: "Maximum socketable options to return (1-40)" },
       },
@@ -727,7 +731,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_upgrade_efficiency",
     description:
-      "Multi-slot upgrade finder ranked by % DPS and % EHP per div. Trade2 (or caller-fetched) candidates are sampled across the price range and equipped in the headless Path of Building engine (method: pob_engine; a scaling estimate labelled heuristic_estimate without it). Flags elemental resists dropped below cap and never swaps a unique quiver unless slots names Weapon 2. Read-only (live Trade2 queries unless execute=false; signed-in weighted searches need EXILE_MCP_POESESSID). Returns per-slot { candidates, trade_url, craft_comparison?, resistWarnings }. Use for multi-slot PoB simulation; prefer poe2_trade_upgrade for a fast single-slot search, poe2_pob_roadmap for Pareto budget bundles, poe2_whatif to test one known item, or poe2_pob_audit for diagnostics.",
+      "Multi-slot upgrade finder ranked by % DPS and % EHP per div: samples Trade2 candidates across the price range. Equips them in headless PoB (pob_engine, else labelled heuristic_estimate); read-only; live Trade2 unless execute=false; signed-in weighted search needs EXILE_MCP_POESESSID; returns per-slot { candidates, trade_url, resistWarnings }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -776,7 +780,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_pob_weights",
     description:
-      "Compute exact build-specific stat weights via a single batched headless PoB2 perturbation pass: returns { method, dDpsPctPerUnit, dEhpPctPerUnit, normalizedWeights, topDpsVectors, topEhpVectors, trade2WeightedStats }. Read-only (fetches share URLs if passed; returns method: 'unavailable' cleanly if no PoB2 calc engine is configured). Use for Trade2 weighted filter generation; prefer poe2_pob_audit for build diagnostics or poe2_whatif to test concrete changes.",
+      "Compute build-specific stat weights in one batched headless PoB2 perturbation pass. Read-only; returns { method, dDpsPctPerUnit, dEhpPctPerUnit, normalizedWeights, topDpsVectors, topEhpVectors, trade2WeightedStats }; method 'unavailable' when no calc engine is configured. Use for Trade2 weighted filters.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -791,7 +795,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_pob_compare",
     description:
-      "Compare two PoB2 builds (code, XML, pobb.in/pob.codes URL, or local .pob/.xml file path) across DPS, EHP, Life/ES, gear slots, passives, and Gold respec cost. Read-only (fetches share URLs if passed); returns { buildA, buildB, deltas, respecNodes, goldRespecEstimate }. Use for side-by-side build diffs; prefer poe2_whatif to compare one build before and after edits.",
+      "Compare two PoB2 builds (code, XML, share link, or local .pob/.xml file) across DPS, EHP, Life/ES, gear slots, and passives. Also reports Gold respec cost and respecNodes; read-only; returns { buildA, buildB, deltas, respecNodes, goldRespecEstimate }. For before/after edits on one build use poe2_whatif.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -805,14 +809,14 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_boss_ev",
     description:
-      "Compute PoE2 Pinnacle boss entry cost vs chase drop EV and ROI using static baseline estimates (not live telemetry; verify live fragment and chase drop prices via poe2_prices_live). Read-only offline table; returns { bosses, assumptions, provenance }.",
+      "Compute PoE2 Pinnacle boss entry cost vs chase drop EV and ROI using static baseline estimates. Not live telemetry; verify live fragment and chase drop prices via poe2_prices_live. Read-only offline table; returns { bosses, assumptions, provenance }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "poe2_boss_readiness",
     description:
-      "Estimate whether a character is ready for a PoE2 1.0 pinnacle or hall boss: time to kill from sourced boss HP, defence checks against its known damage types, and a ready / borderline / not_ready / unknown verdict (missing boss data yields 'unknown', never 'not_ready'). Pass code_or_xml (or pob_code / build_file) to simulate real enemyIsBoss='Pinnacle' DPS in Path of Building when configured (falling back cleanly to heuristic estimates when absent or engine unavailable; fetches share URLs if passed). Pass record_outcome to log a kill or death locally to ~/.exile-mcp/cache/boss-outcomes.json as evidence for later calls; returns { boss, verdict, confidence, effective_hp, ttk, defenceChecks, recorded?, provenance }.",
+      "Estimate PoE2 1.0 pinnacle or hall boss readiness: kill time, defence checks vs its damage types, and a verdict. Verdict is ready/borderline/not_ready/unknown (missing boss data stays unknown); pass code_or_xml or build_file for real PoB Pinnacle DPS when configured; record_outcome logs kills/deaths locally.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -849,7 +853,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_farming_strategy",
     description:
-      "Rank PoE2 1.0 Atlas farming strategies by league stage (league_start/day1_3, mid/week1_2, endgame/mid_late) and budget (low, mid/medium, high) using static baseline estimates (not live economy telemetry). Read-only offline ranking; returns { stage, budget, strategies, provenance }. Use for Atlas strategy selection; prefer poe2_farming_kit for a complete ready-to-run kit with Trade2 links and Waystone regex, or poe2_prices_live for live prices.",
+      "Rank PoE2 1.0 Atlas farming strategies by league stage (league_start/day1_3, mid/week1_2, endgame/mid_late) and budget (low, mid, high). Read-only offline; uses static baseline estimates, not live telemetry; returns { stage, budget, strategies, provenance }. Full kit: poe2_farming_kit.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -862,7 +866,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_farming_kit",
     description:
-      "Generate a complete, ready-to-run PoE2 1.0 Atlas farming kit in one call (Master, biomes, Atlas notes, Tablet notes, verified Trade2 Tablet search URL, verified Trade2 Waystone search URL, <=50-char zero-false-positive Waystone rolling regex, and checklist). Supports abyss_low, abyss_mid, abyss_high, breach, ritual, delirium, and freeform aliases. Read-only offline generator.",
+      "Build a ready-to-run PoE2 Atlas farming kit: Master, biomes, Atlas/Tablet notes, Trade2 Waystone and Tablet URLs, and checklist. Includes a zero-false-positive Waystone regex; read-only offline; supports abyss_low/mid/high, breach, ritual, delirium, and freeform aliases.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -881,7 +885,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_trade_url",
     description:
-      "Build a deterministic official PoE2 Trade2 search URL (zero API rate-limit cost) from item, defence, DPS, price, and stat filters. Read-only offline URL builder; returns { url, live_url?, league, title, filters, query, resolved_stats? }. Use when you only need a Trade2 link; prefer poe2_trade_search to execute a live query for priced listings, poe2_trade_bases for crafting bases, or poe2_trade_upgrade for PoB2-aware upgrades.",
+      "Build a deterministic official PoE2 Trade2 search URL (zero API cost) from item, defence, DPS, price, and stat filters. Read-only offline; returns { url, live_url?, league, title, filters, query, resolved_stats? }. Execute live with poe2_trade_search; base searches via poe2_trade_bases.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -999,7 +1003,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_trade_search",
     description:
-      "Execute a live PoE2 Trade2 search against pathofexile.com/api/trade2 (reusing verified Trade2 stat resolution, unauthenticated weighted-sum local re-ranking fallback, polite rate-limit pacing, and a 60s TTL cache) and return live priced item listings plus trade_url and live_url. Each listing includes direct_url, a Trade2 search restricted to that listing's seller, base and key stats. A stat filter that cannot be resolved fails the search with an error listing the top fuzzy candidates (never a search without that filter) unless drop_unresolved=true; an empty result is retried with relaxed stat ranges, then stat filters, then base type and the relaxed query is returned under recovery; a slow search returns a cached partial result (partial: true); a rate limit returns a structured rate_limited payload instead of blocking. Read-only live HTTP call; use for general custom queries; prefer poe2_trade_url for zero-API links, poe2_trade_upgrade for PoB2 upgrades, poe2_trade_upgrade_search for manual-stat upgrades, or poe2_price_item to price-check an item.",
+      "Execute a live PoE2 Trade2 search and return priced listings with trade_url, live_url, direct_url, seller, base, and key stats. Unresolved stats fail with fuzzy candidates; empty results retry relaxed under recovery; slow searches return cached partials; rate limits return a structured rate_limited payload. Zero-API link: poe2_trade_url.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1142,7 +1146,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_trade_bases",
     description:
-      "Find PoE2 crafting bases with mod-pool T1/sweetspot ilvl derivation, Exceptional extra rune socket or >20% quality filters, fractured-mod base matching, and uncorrupted/non-mirrored/non-sanctified guards (defaults plain base searches to white/normal rarity). Read-only live Trade2 query (set execute=false for zero-API URL mode); returns { ilvl, ilvl_rationale, listings, trade_url, live_url?, warnings }. Use when buying crafting bases; prefer poe2_craft_sweetspot to sweep ilvl offline first or poe2_trade_craft_snipe for rare finish-me items.",
+      "Find PoE2 crafting bases with T1/sweetspot ilvl derivation, Exceptional extra rune socket or >20% quality, and fractured mods. Guards uncorrupted/non-mirrored/non-sanctified items; read-only live Trade2 (execute=false for zero-API URL mode); returns { ilvl, ilvl_rationale, listings, trade_url, live_url?, warnings }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1189,7 +1193,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_trade_craft_snipe",
     description:
-      "Find 'finish-me' rare craft snipes with keeper mods, guaranteed open prefix/suffix/affix slots, optional fractured/desecrated filters, and rules-engine-validated mid-craft finish hints. Read-only live Trade2 query (set execute=false for zero-API URL mode); returns { listings, finishHints, trade_url, live_url?, warnings }. Use for partially finished rares; prefer poe2_trade_bases for white/fractured bases or poe2_trade_craft_fix_snipe for rares with removable junk mods.",
+      "Find finish-me rare craft snipes with keeper mods, guaranteed open affix slots, and optional fractured/desecrated filters. Rules-validated finish hints; read-only live Trade2 (execute=false for zero-API URL mode); returns { listings, finishHints, trade_url, live_url?, warnings }. Bases: poe2_trade_bases.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1269,7 +1273,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_trade_craft_fix_snipe",
     description:
-      "Snipe unfractured, uncorrupted, non-mirrored, non-sanctified Rare items carrying keeper mods plus 1-2 fixable junk mods, and validate Conquerors 1.0 Forgemark / Bloodvial (Varric's Reforging Bench) and mid-craft repair plans via the rules engine. Read-only live Trade2 query (set execute=false for zero-API URL mode); returns { listings, repairPlans, trade_url, live_url?, warnings }. Use for fixable rares; prefer poe2_trade_craft_snipe when requiring clean open affix slots instead.",
+      "Snipe unfractured, uncorrupted, non-mirrored rares with keeper mods plus 1-2 fixable junk mods. Rules-validated repair plans cover Conquerors 1.0 Forgemark and Bloodvial benches; read-only live Trade2 (execute=false for URL mode); returns { listings, repairPlans, trade_url, live_url?, warnings }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1343,7 +1347,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_bulk_craft",
     description:
-      "White-base (rarity: normal) bulk crafting & miss-resale EV planner using ESSENCE_CATALOG_1_0, live poe2scout/Trade2 pricing (offline fallback when execute=false), PoE2 no-Scouring base consumption math, and break-even resale calculations. Read-only; returns { best_strategy, strategies, white_base_trade_url, price_source, assumptions, warnings }. Use for batch white-base EV; prefer poe2_craft_plan for a single item's full MDP path or poe2_profit_craft to scan curated meta archetypes.",
+      "White-base (rarity: normal) bulk crafting and miss-resale EV planner using ESSENCE_CATALOG_1_0. Uses live poe2scout/Trade2 prices (offline fallback when execute=false), PoE2 no-Scouring base math, and break-even resale; read-only; returns { best_strategy, strategies, white_base_trade_url, price_source, assumptions, warnings }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1367,7 +1371,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_profit_craft",
     description:
-      "PoE 2 1.0.0c profit-craft scanner across 12 verified meta archetypes using computeCraftPlan (ssp_mdp / 4t + Desecrate / Essence / Transcendent Alloy), live poe2scout currency prices (in ex / div), and tiered partial-hit resale (returns exact break_even_resale_div without fabricating profit when execute is false and no resale_overrides are supplied). Read-only; returns { executed, opportunities, warnings }. Use to discover profitable meta crafts; prefer poe2_bulk_craft for custom white-base batch math or poe2_craft_plan for a single custom target set.",
+      "PoE 2 1.0.0c profit-craft scanner across 12 verified meta archetypes using computeCraftPlan. Uses live poe2scout currency prices (ex/div) and tiered partial-hit resale; read-only; returns { executed, opportunities, warnings } with exact break_even_resale_div (no fabricated profit when execute=false and no overrides).",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1393,7 +1397,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_trade_upgrade_search",
     description:
-      "Constraint-aware gear upgrade finder: from character resists, attributes, spirit, level and current item, computes the minimum resists/attributes/spirit a replacement must carry, builds the exact Trade2 query (req level, Strength requirement, charm slots, excluded flat elements, budget), simulates Ice Shot style DPS change, keeps candidates on the same defence type as the current item (Armour, Evasion, Energy Shield or a mix), drops bases whose attribute requirements the character cannot meet, respects passive-tree context passed in character.notables (e.g. Subterfuge Mask forces Energy Shield helmets), rejects any listing that breaks a hard constraint, and returns the top results with direct one-item Trade2 links. Set preferences.dry_run for the query and constraints only. Read-only live Trade2 call; prefer poe2_trade_upgrade when you have a PoB2 build, poe2_upgrade_efficiency for multi-slot PoB simulation, or poe2_trade_search for unguided queries.",
+      "Constraint-aware gear upgrade finder from character resists, attributes, spirit, level, and current item. Computes minimums, builds the exact Trade2 query, keeps same-defence bases, rejects listings breaking hard constraints, and returns top matches with direct links. Read-only live Trade2; preferences.dry_run returns query/constraints only.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1436,7 +1440,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_meta_snapshot",
     description:
-      "Local cached peer and ladder snapshots (~/.exile-mcp/cache): save a set of peer builds (auto-populates from local peer cache + live poe2_meta_live + bundled builds-1.0.json when peers is omitted), ingest raw poe.ninja character JSON into the persistent peer cache, query cached peers, get slot consensus and freshness (TTL), compare your own gear/stats or PoB build against peers with percentile lines, or list saved snapshots. Mutates local snapshot/peer cache files on save/ingest and may fetch live poe.ninja data on save; prefer poe2_meta_live for quick read-only ladder share lookups or poe2_build_guides for creator guides.",
+      "Manage local peer/ladder snapshots (~/.exile-mcp/cache): save peers, ingest poe.ninja JSON, query peers, or list. Also slot consensus and build compare; mutates the local cache; the read-only alternative is poe2_meta_live.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1476,7 +1480,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_jewel_recommend",
     description:
-      "Evaluate equipped jewels (flagging 1.0-removed mods, dead Life on CI, low ilvl, Limited-to-1 conflicts) and recommend unique & rare PoE2 1.0 jewels (Prism of Belief, Heart of the Well, Pale Sovereign's Demand, Against the Darkness, Controlled Metamorphosis, Rare Emerald/Sapphire/Ruby) with budget filtering, Trade2 search URLs, optional live poe2scout prices (live_prices=true), and optional PoB calculation (execute=true when engine is configured). Read-only; returns { equipped, recommendations, warnings }. Use for jewel upgrades; prefer poe2_whatif to test an arbitrary jewel tooltip in a socket.",
+      "Evaluate equipped jewels (removed mods, dead Life on CI, low ilvl, Limited-to-1 conflicts). Recommends unique and rare PoE2 1.0 jewels with budget filters, Trade2 URLs, optional live prices, and PoB calculation; read-only; returns { equipped_jewels, recommendations, warnings }. Test one jewel: poe2_whatif.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1498,7 +1502,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_trade_upgrade",
     description:
-      "PoB2-aware slot upgrade finder: detects Subterfuge Mask (node 55193), CI, and Kalandra's Touch, computes post-removal resist/attribute/spirit deficits and slot baseline floors, builds a T1-normalized weighted Trade2 search, and returns scored listings + trade_url + full_weighted_trade_url + live_url (set execute=false for zero-API URL mode). Read-only; prefer poe2_upgrade_efficiency for multi-slot PoB simulation ranking, poe2_trade_upgrade_search when you lack a PoB build, or poe2_trade_search for raw custom queries.",
+      "PoB2-aware slot upgrade finder: detects Subterfuge Mask (node 55193), CI, and Kalandra's Touch. Computes post-removal resist/attribute/spirit deficits and builds a T1-normalized weighted Trade2 search returning scored listings with trade_url, full_weighted_trade_url, and live_url; execute=false for a zero-API URL.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1586,7 +1590,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_price_item",
     description:
-      "PoE2 item pricer. First runs a live Trade2 comp search from the item's meaningful mods (pseudo resist/attribute totals, relaxed progressively) and returns quartiles of the cheapest comps (outliers removed) with the comp search link, converted with live Currency Exchange rates (pricingMethod \"live_comps\"). Falls back to the meta-aware zero-comp heuristic (tiers, synergy, defence ceilings, resist totals, meta demand) only when comps are insufficient or live_comps=false (pricingMethod \"heuristic_fallback\", low confidence). Read-only; use for single-item valuation; prefer poe2_price_batch for dump tabs up to 25 items or poe2_prices_live for raw currency/unique rates.",
+      "Price a PoE2 item: live Trade2 comp quartiles or a labelled zero-comp heuristic. pricingMethod/priceSource flag the fallback (low confidence). poe2_price_batch for tabs, poe2_prices_live for raw rates.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1608,7 +1612,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_commander_plan",
     description:
-      "Conquerors of Wraeclast 1.0 Offline NPC Commander Waystone & Tablet ROI planner (uses a provisional pre-launch heuristic ROI model until live 1.0 Commander telemetry arrives): decides whether to dispatch offline, pilot manually, or sell based on tier, hazards, Commander readiness, and offline hours. Read-only offline math; returns { decision, expectedRoiEx, survivalChance, warnings, provenance }. Use for Commander dispatch decisions; prefer poe2_farming_strategy for active Atlas farming rankings.",
+      "Plan Conquerors of Wraeclast 1.0 Commander Waystones and Tablets via a provisional pre-launch heuristic ROI model (no live telemetry yet). Decides dispatch, manual pilot, or sell from tier, hazards, readiness, and offline hours; returns { decision, expectedRoiEx, survivalChance, warnings, provenance }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -1634,7 +1638,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_pob_roadmap",
     description:
-      "Solve multi-slot joint gear/rune/jewel upgrades across 4 budget tiers (0.5 div, 2 div, 10 div, 50+ div) or a custom budget_div with Pareto frontiers from a PoB2 build or explicit baseline (errors cleanly if both code_or_xml and baseline are omitted rather than inventing stats). Read-only (fetches share URLs if passed); returns { baseline, tiers }. Use for multi-budget Pareto bundles; prefer poe2_upgrade_efficiency to fetch and simulate live Trade2 listings or poe2_pob_audit to diagnose bottlenecks first.",
+      "Solve multi-slot joint gear/rune/jewel upgrades across 4 budget tiers (0.5, 2, 10, 50+ div) or a custom budget_div with Pareto frontiers. Read-only; takes a PoB2 build or explicit baseline (errors cleanly if both omitted); returns { baseline, tiers }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1669,7 +1673,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_meta_live",
     description:
-      "Fetch live public poe.ninja PoE2 build meta & ascendancy shares, with optional ascendancy/skill/level filtering and top builds. The undocumented build-index-state/getcharacteroverview endpoints degrade gracefully: on HTTP 403/timeout/5xx a long-TTL last-good cached copy is served with explicit source, fetched_at, age, age_seconds, stale and degraded_note fields instead of failing; if no last-good copy exists it falls back to local cached peers / bundled builds-1.0.json. Read-only live HTTP GET; returns { source, fetched_at, age, age_seconds, stale, degraded, degraded_note?, league, totalCharacters, ascendancies, topBuilds?, buildsSource?, warning? }. Use for ladder share stats; prefer poe2_meta_snapshot to save/compare peer snapshots, poe2_build_guides for creator guides/PoBs, or poe2_hype_scan for Reddit/YouTube chatter.",
+      "Fetch live public poe.ninja PoE2 build meta and ascendancy shares with optional ascendancy, skill, and level filters and top builds. Undocumented endpoints degrade to a long-TTL last-good cache (source, fetched_at, age, stale, degraded_note) or local peers and bundled builds; read-only live HTTP GET.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1687,7 +1691,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_prices_live",
     description:
-      "Fetch live public poe2scout PoE2 currency, omen, fragment, and unique item prices. Read-only live HTTP GET, conservatively paced (about 2 requests/sec) and honoring HTTP 429 Retry-After; on failure a 24h last-good cached copy is returned with source/age/stale/degraded_note instead of erroring. Returns { source, fetched_at, age, age_seconds, stale, degraded, degraded_note?, league, resolvedLeague, exPerDiv?, items, warning? }. Use for live market rates; prefer poe2_price_item or poe2_price_batch to appraise rare items via Trade2 comps.",
+      "Fetch live public poe2scout PoE2 currency, omen, fragment, and unique prices. Read-only live HTTP GET, paced ~2 req/s and honoring 429 Retry-After; failures serve a 24h last-good cache with source and age. Returns { source, fetched_at, age, age_seconds, stale, degraded, degraded_note?, league, resolvedLeague, exPerDiv?, items, warning? }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1702,7 +1706,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_hype_scan",
     description:
-      "Scan community breakout signals from Reddit PoE2 posts, live YouTube creator feeds, and/or local creator transcript directories (degrades gracefully with warnings if a remote source fails). Read-only; returns { query, reddit, creatorPulse, transcripts, warnings? }. Use to triangulate Reddit + creator + transcript hype; prefer poe2_creator_pulse for creator video velocity only, poe2_meta_live for ladder shares, or poe2_build_guides for searchable PoB/guide links.",
+      "Scan breakout signals from Reddit PoE2 posts, YouTube creator feeds, and local transcript directories (remote failures degrade to warnings). Read-only; returns { query, reddit, creatorPulse, transcripts, warnings? }. Creator velocity only: poe2_creator_pulse.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1720,7 +1724,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_creator_pulse",
     description:
-      "Live-scan YouTube Atom RSS feeds (and custom user RSS sources) across curated + user-added PoE2 1.0 creators for breakout builds, views/hr velocity, bait/nerf warnings, and guide links (zero API keys required). Read-only live HTTP GET; returns { creatorsScanned, creatorsSucceeded, creatorsFailed, videoCount, breakoutBuilds, videos, warnings }. Use for recent creator upload velocity; prefer poe2_hype_scan to include Reddit/transcripts, poe2_build_guides for indexed guides, or poe2_creators_manage to edit tracked creators.",
+      "Scan YouTube Atom RSS feeds across curated and user-added PoE2 1.0 creators for breakout builds and views/hr velocity. Flags bait/nerf warnings and guide links; no API keys; read-only HTTP GET; returns { creatorsScanned, creatorsSucceeded, creatorsFailed, videoCount, breakoutBuilds, videos, warnings }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1737,7 +1741,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_build_guides",
     description:
-      "Search bundled PoE2 1.0 indexed builds (instant offline metadata, key bases, desired mods, and creator links) plus live pobb.in / Mobalytics / Maxroll links extracted from top creators' latest uploads (set offline=true for instant zero-network results). Read-only; returns { source, indexedBuildCount, indexedBuilds, guideCount, guides }. Use for playable builds and PoB links; prefer poe2_creator_pulse for views/hr velocity and bait warnings, poe2_meta_live for ladder share stats, or poe2_import_build_file to import local .build/.zip bundles.",
+      "Search bundled PoE2 1.0 indexed builds (metadata, key bases, desired mods, links) plus live creator guide links. Live links come from pobb.in/Mobalytics/Maxroll top creators' latest uploads; offline=true skips network; read-only; returns { source, indexedBuildCount, indexedBuilds, guideCount, guides }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1755,7 +1759,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_creators_manage",
     description:
-      "List tracked PoE2 creators/sources, add a new YouTube creator (@handle, URL, or UC... ID) or custom RSS feed URL to ~/.exile-mcp/creators-custom.json, remove a custom source (destructive), or discover untracked creators from Reddit chatter. Mutates local custom creators file on add/remove and performs HTTPS resolution/SSRF checks on add/discover; prefer poe2_creator_pulse or poe2_build_guides to read feeds from already-tracked creators.",
+      "List tracked PoE2 creators/sources, add a YouTube creator (@handle, URL, or UC... ID) or custom RSS feed to ~/.exile-mcp/creators-custom.json, remove a custom source (destructive), or discover untracked creators from Reddit chatter. Mutates the local file on add/remove; performs SSRF checks.",
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1777,7 +1781,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_check_copy",
     description:
-      "Check PoE2 guide, alert, or chat copy against player-natural PoE2 glossary rules (flagging awkward currency phrasings, mis-capitalised units, and deprecated orb names). Read-only offline linter; returns { ok, issues }.",
+      "Check PoE2 guide, alert, or chat copy against player-natural glossary rules. Flags awkward currency phrasings, mis-capitalised units, and deprecated orb names. Read-only offline linter; returns { ok, issues }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -1790,7 +1794,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_report_outcome",
     description:
-      "Explicitly report an actual PoE2 rare sale (Ctrl+C item text + sold price) via HTTPS POST to calibrate exile-mcp's pricing model and open PoE2 fine-tuning datasets (set dry_run=true to preview the sanitized payload without transmitting). Returns { sent, dryRun, endpoint, parsedSoldEx, estimatedMinEx, estimatedMaxEx, envelope }. Use only for confirmed item sales; prefer poe2_submit_feedback for bugs or wrong data.",
+      "Report an actual PoE2 rare sale (Ctrl+C item text + sold price) via HTTPS POST to calibrate exile-mcp pricing and open datasets. dry_run=true previews the sanitized payload; returns { sent, dryRun, endpoint, parsedSoldEx, estimatedMinEx, estimatedMaxEx, envelope }. Only for confirmed sales; bugs: poe2_submit_feedback.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1803,7 +1807,7 @@ export const EXILE_MCP_TOOLS = [
           enum: ["day1_3", "week1_2", "mid_late"],
           description: "League economy stage when the item sold",
         },
-        divine_in_exalted: { type: "number", description: "Optional current ex per div exchange rate (e.g. 200)" },
+        divine_in_exalted: { type: "number", description: "Optional current ex per div exchange rate (e.g. 266)" },
         notes: { type: "string", description: "Optional short non-PII note (e.g. 'sold in 10 mins')" },
         dry_run: { type: "boolean", description: "If true, returns the sanitized payload without transmitting" },
       },
@@ -1813,7 +1817,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_import_build_file",
     description:
-      "Parse and optionally save an official PoE2 1.0 `.build` JSON file, folder of `.build` files, or `.zip` bundle (e.g. Mobalytics multi-stage build downloads). Extracts ascendancy, stage-by-stage leveling/endgame skill & support links, gear bases, and passive tree themes. Offline local tool; when save=true, upserts the build into ~/.exile-mcp/builds-custom.json so poe2_build_guides & poe2_price_item use it automatically. Returns { bundle, indexed, saved? }.",
+      "Parse a PoE2 1.0 .build JSON file, .build folder, or .zip bundle (e.g. Mobalytics) into ascendancy, skill links, gear bases, and tree themes. Offline local tool; save=true upserts into ~/.exile-mcp/builds-custom.json for poe2_build_guides and poe2_price_item.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -1829,7 +1833,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_filter_audit",
     description:
-      "Audit a PoE2 loot filter (.filter text or file path) against a curated PoE2 1.0 valuables checklist (currency, Omens, chase Runes/Idols, Unique Diamonds, ilvl 82+ bases, Lv20 uncut gems, pinnacle keys) and juiced-map clutter rules. Optionally pass a PoB build (code_or_xml; fetches share URL only if a URL is passed) to protect equipped crafting bases. Read-only; returns hidden valuables, clutter warnings, and a ready-to-paste override patch. Use for .filter files; prefer poe2_filter_patch to deterministically edit a .filter file or poe2_regex for in-game search strings.",
+      "Audit a PoE2 loot filter (.filter text or path) against a curated 1.0 valuables checklist and clutter rules. Checklist covers currency, Omens, chase Runes/Idols, ilvl 82+ bases, and pinnacle keys; optional PoB build protects equipped crafting bases. Read-only; returns hidden valuables, clutter warnings, and an override patch.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1849,7 +1853,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_filter_patch",
     description:
-      "Deterministically patch a PoE2 loot filter (.filter text or file path) without mangling NeverSink structure or comments. Supports unhiding specific BaseTypes, unhiding UnidentifiedItemTier Magic/Rare blocks, inserting top-of-filter crafting base rescue blocks, unhiding splinters, and optionally running poe2_filter_audit on the patched result. Read-only (returns patched_text in memory without writing to disk).",
+      "Deterministically patch a PoE2 loot filter (.filter text or path) without mangling NeverSink structure or comments. Can unhide BaseTypes or UnidentifiedItemTier Magic/Rare blocks, insert crafting-base rescue blocks, unhide splinters, and optionally audit the result. Read-only; returns patched_text in memory.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -1888,7 +1892,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_price_batch",
     description:
-      "Bulk price-check a dump tab or list of up to 25 PoE2 items in one rate-limit-aware pass. Shares Currency Exchange rates across the batch, gracefully switches remaining items to heuristic if Trade2 triggers a 429 cooldown, sorts highest-value items first, and highlights multi-div gems. Read-only live Trade2/Currency Exchange call (offline heuristic when live_comps=false); returns { results, highlights, warnings }. Use for dump tabs; prefer poe2_price_item for a single item.",
+      "Bulk price-check up to 25 PoE2 items in one rate-limit-aware pass. Shares Currency Exchange rates, switches remaining items to heuristic on a Trade2 429, sorts highest value first, and highlights multi-div gems. Read-only live (offline when live_comps=false); returns { results, highlights, warnings }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1915,7 +1919,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_submit_feedback",
     description:
-      "Zero-friction bug report, wrong-data report, or feature request sent via HTTPS POST directly to exile-mcp maintainers (no GitHub login required; automatically strips PoB codes, cookies, emails, and file paths; set dry_run=true to preview the sanitized payload and GitHub issue URL without transmitting). Returns { sent, dryRun, endpoint, github_issue_url, envelope }. Offer whenever a user hits a bug, wrong price/mechanic, or asks for unsupported PoE2 functionality (submit only with user confirmation); prefer poe2_report_outcome for confirmed item sale prices.",
+      "Send a bug report, wrong-data report, or feature request via HTTPS POST to exile-mcp maintainers. No GitHub login; strips PoB codes, cookies, emails, and file paths; dry_run=true previews the sanitized payload and GitHub issue URL. Returns { sent, dryRun, endpoint, github_issue_url, envelope }.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1937,7 +1941,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_memory",
     description:
-      "Lightweight 100% local PoE2 player memory (~/.exile-mcp/memory.json, zero cloud, never sent to telemetry). Call with action='get' at session start to recall league, local PoB XML path, loot filter path, currency budget, active goals, and preferences; call 'set_profile' or 'remember' to save updates, or 'forget'/'clear' (destructive; clear requires confirm=true) to delete entries. Automatically scrubs auth tokens and POESESSID.",
+      "Lightweight 100% local PoE2 player memory (~/.exile-mcp/memory.json, never sent to telemetry). Actions: get recalls league, PoB XML path, loot filter path, currency budget, goals, and preferences; set_profile/remember save updates; forget/clear delete (clear needs confirm=true). Scrubs auth tokens and POESESSID.",
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -1970,7 +1974,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_ninja_builds",
     description:
-      "Query the local indexed poe.ninja build SQLite database (~/.cache/exile-mcp/builds.sqlite) by league, ascendancy, main skill, required uniques, excluded terms, DPS/EHP/level floors, and ranking preset (dps, tanky, fast, sleeper). Optionally set sync=true to fetch the latest rolling build-index release before querying; a failed sync still serves the local snapshot with degraded_note. Read-only query against local SQLite (or GitHub Release fetch when sync=true); returns { count, builds, stats, sync?, source, fetched_at, age, age_seconds, stale, degraded, degraded_note? } where source is the local build-index snapshot and age/stale flag snapshots older than 24h.",
+      "Query the local poe.ninja build SQLite database (~/.cache/exile-mcp/builds.sqlite). Filters: league, ascendancy, main skill, uniques, excluded terms, DPS/EHP floors, and ranking preset (dps, tanky, fast, sleeper); sync=true fetches the latest build-index release first; returns { count, builds, stats, source, age, stale }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -2005,7 +2009,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_pob_patch_impact",
     description:
-      "Scan a PoB2 build's gems, supports, runes, uniques, ascendancy, and keystones against PoE2 1.0.0 / 1.0.0c patch changes and mechanics rules. Flags removed or renamed supports (e.g. Volatility, Catharsis, Arcane/Martial Tempo), legacy runes, and reworked interactions with exact replacement actions. Read-only; returns { patch, summary, breaking_count, warning_count, findings }.",
+      "Scan a PoB2 build's gems, supports, runes, uniques, ascendancy, and keystones against PoE2 1.0.0/1.0.0c patch changes and mechanics rules. Flags removed or renamed supports, legacy runes, and reworked interactions with exact replacement actions. Read-only; returns { patch, summary, breaking_count, warning_count, findings }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -2022,7 +2026,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_map_clear",
     description:
-      "Simulate PoE2 1.0 Waystone clear safety, estimated white/magic/rare/boss TTK, revive count, and lethal map-mod flags against a PoB2 build's actual DPS and defensive layers. Accepts a pasted Ctrl+C Waystone tooltip or explicit tier/mods/tablets and optional Hardcore mode. Read-only; returns { tier, monster_level, verdict, estimated_ttk_sec, dangers, revives_available, assumptions, recommendations }.",
+      "Simulate PoE2 1.0 Waystone clear safety, estimated white/magic/rare/boss TTK, revives, and lethal map-mod flags. Takes a PoB2 build or pasted Waystone tooltip (optional Hardcore mode); read-only; returns { tier, monster_level, verdict, estimated_ttk_sec, dangers, revives_available, assumptions, recommendations }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -2047,7 +2051,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_explain_calc",
     description:
-      "Explain how a core PoB2 stat (dps, life, energy_shield, evasion, armour, ehp, fire_res, cold_res, lightning_res, chaos_res, spirit, crit_chance, move_speed, or any raw PlayerStat key) is composed from exported PoB stats plus parsed gear, rune, jewel, and quest contributions. Read-only; returns { stat, resolved_value, unit, source, breakdown, formula_summary, warnings }.",
+      "Explain how a PoB2 stat (dps, life, energy_shield, evasion, armour, ehp, resists, spirit, crit, move_speed, or raw PlayerStat) is composed. Combines exported PoB stats with gear, rune, jewel, and quest contributions; read-only; returns { stat, resolved_value, unit, source, breakdown, formula_summary, warnings }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -2065,7 +2069,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_trade_joint_cart",
     description:
-      "Evaluate multi-slot upgrade combinations across candidate listings within a total div budget using beam search, enforcing joint elemental resist caps, attribute requirements, and Spirit constraints. Computes safe topological equip order and flags temporary attribute bridges. Read-only; returns { carts, warnings }.",
+      "Evaluate multi-slot upgrade combinations across candidate listings within a total div budget using beam search. Enforces joint elemental resist caps, attribute requirements, and Spirit constraints; computes safe topological equip order and flags temporary attribute bridges. Read-only; returns { carts, warnings }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -2095,7 +2099,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_trade_semi_finished",
     description:
-      "Compare finished Trade2 listings side-by-side against semi-finished craft bases by estimating expected finishing cost in ex and div via the crafting rules engine, ranking both by total expected cost (listing price + finish EV). Always discloses community-estimated mod weight caveats. Read-only offline calculation; returns { ranked, verdict, savingsEx, savingsPct, bestFinished, bestSemiFinished, skipped, caveats, exPerDiv }.",
+      "Compare finished Trade2 listings against semi-finished craft bases by estimating finishing cost in ex and div. Ranks both by total expected cost (price + finish EV) via the crafting rules engine; read-only offline with community-estimate caveats; returns { ranked, verdict, savingsEx, savingsPct, bestFinished, bestSemiFinished, caveats, exPerDiv }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -2142,7 +2146,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_filter_generate",
     description:
-      "Generate a clean-room PoE2 1.0.0c .filter file from scratch with configurable strictness, visual theme, optional PoB2 equipped base highlighting, Exceptional base rules, Waystone tier floor, and 1.0.0c inflation guards (zero PoE1 socket traps or removed BaseTypes, verified via auditLootFilter). Read-only; returns { filterText, stats, auditResult, warnings }.",
+      "Generate a clean-room PoE2 1.0.0c .filter from scratch with configurable strictness and visual theme. Optional PoB2 equipped-base highlighting, Exceptional base rules, Waystone tier floor, and inflation guards; read-only; returns { filterText, stats, auditResult, warnings }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -2179,7 +2183,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_filter_restyle",
     description:
-      "Heal and restyle an existing PoE2 .filter file or text: renames 1.0.0c renamed BaseTypes, strips removed BaseTypes and PoE1 socket traps, optionally restyles Show blocks to a chosen theme, and optionally injects equipped PoB2 priority bases. Read-only; returns { filterText, changes, auditBefore, auditAfter }.",
+      "Heal and restyle an existing PoE2 .filter file or text: rename 1.0.0c BaseTypes and strip removed BaseTypes. Strips PoE1 socket traps, optionally restyles Show blocks to a theme, and injects equipped PoB2 priority bases; read-only; returns { filterText, changes, auditBefore, auditAfter }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -2248,6 +2252,12 @@ export const EXILE_MCP_RESOURCES = [
     uri: "exile-mcp://memory/profile",
     name: "Local PoE2 Player Memory Profile",
     description: "100% local player profile and saved notes (~/.exile-mcp/memory.json) for league, PoB path, filter path, budget, goals, and preferences.",
+    mimeType: "application/json",
+  },
+  {
+    uri: TOOL_GUIDE_RESOURCE_URI,
+    name: "Exile MCP Tool Guide",
+    description: "Long-form tool notes and routing guidance moved out of tools/list so every tool description stays under 350 characters.",
     mimeType: "application/json",
   },
   ...MCP_UI_RESOURCES,
@@ -2458,6 +2468,50 @@ export function attachUpdateAvailableNotice(resObj: ToolResultLike, notice: Upda
   return true;
 }
 
+/**
+ * Attaches `next_tools` to a tool result while keeping `content[0].text` and
+ * `structuredContent` byte-identical (compact JSON). Plain-text error payloads
+ * get one trailing `Next: ...` line. Returns true only when hints were added.
+ */
+export function attachNextToolHints(resObj: ToolResultLike, hints: readonly NextToolHint[]): boolean {
+  if (hints.length === 0) return false;
+  const structured =
+    resObj.structuredContent &&
+    typeof resObj.structuredContent === "object" &&
+    !Array.isArray(resObj.structuredContent)
+      ? resObj.structuredContent
+      : null;
+  if (structured) {
+    if ("next_tools" in structured) return false;
+    const enriched = { ...structured, next_tools: hints };
+    resObj.structuredContent = enriched;
+    const first = resObj.content?.[0];
+    if (first && typeof first.text === "string" && first.text.startsWith("{")) {
+      first.text = JSON.stringify(enriched);
+    }
+    return true;
+  }
+  const first = resObj.content?.[0];
+  if (!first || typeof first.text !== "string") return false;
+  if (first.text.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(first.text) as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const record = parsed as Record<string, unknown>;
+        if ("next_tools" in record) return false;
+        first.text = JSON.stringify({ ...record, next_tools: hints });
+        return true;
+      }
+    } catch {
+      // Not JSON: append a plain-text line below
+    }
+  }
+  const line = formatNextToolHints(hints);
+  if (first.text.includes("\nNext: ")) return false;
+  first.text = `${first.text}${first.text.endsWith("\n") ? "" : "\n"}${line}`;
+  return true;
+}
+
 export const MAX_TEXT_FILE_BYTES = 5 * 1024 * 1024; // 5 MiB cap for local text file reads
 
 export function resolveTextOrFileInput(raw: string): string {
@@ -2538,7 +2592,7 @@ function resolveBuyExaltedArg(args: Record<string, unknown>): number | null {
     const rate =
       typeof args.divine_in_exalted === "number" && args.divine_in_exalted > 0
         ? args.divine_in_exalted
-        : 200;
+        : DEFAULT_EX_PER_DIV;
     return Math.round(args.buy_div * rate);
   }
   return null;
@@ -2776,6 +2830,9 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
         case "exile-mcp://memory/profile":
           text = JSON.stringify(loadPlayerMemory(), null, 2);
           break;
+        case TOOL_GUIDE_RESOURCE_URI:
+          text = JSON.stringify(buildToolGuideResource(EXILE_MCP_TOOLS), null, 2);
+          break;
         case "exile-mcp://ui/craft-card":
           mimeType = MCP_APP_MIME_TYPE;
           text = renderCraftCardAppHtml();
@@ -2898,6 +2955,30 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             }
           | undefined;
         const effectiveOk = ok && !response.error && resObj?.isError !== true;
+
+        // Next-tool hints (H5): attach concrete follow-ups to errors and empty results.
+        if (resObj) {
+          const errorText =
+            err instanceof Error
+              ? err.message
+              : typeof err === "string"
+                ? err
+                : resObj.isError
+                  ? resObj.content?.[0]?.text
+                  : undefined;
+          const structured =
+            resObj.structuredContent &&
+            typeof resObj.structuredContent === "object" &&
+            !Array.isArray(resObj.structuredContent)
+              ? resObj.structuredContent
+              : undefined;
+          const hints = computeNextToolHints(
+            name,
+            structured,
+            effectiveOk ? {} : { isError: true, errorText },
+          );
+          if (hints.length > 0) attachNextToolHints(resObj, hints);
+        }
 
         // Attach once-per-session update_available notice (non-spammy) when a newer release exists
         if (
@@ -3026,12 +3107,15 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               }
               const mergedPrices: Record<string, number> = {};
               let exPerDiv = typeof args.ex_per_div === "number" ? args.ex_per_div : undefined;
+              let exPerDivSource: import("../economy/divineRate.js").ExPerDivSource =
+                exPerDiv !== undefined ? "caller" : "fallback";
               if (Boolean(args.live_prices)) {
                 try {
                   const leagueArg = typeof args.league === "string" ? args.league : defaultLeague;
-                  const [currRes, omenRes] = await Promise.all([
+                  const [currRes, omenRes, liveRate] = await Promise.all([
                     fetchPoe2ScoutPrices({ league: leagueArg, category: "currency" }),
                     fetchPoe2ScoutPrices({ league: leagueArg, category: "ritual" }).catch(() => null),
+                    exPerDiv === undefined && leagueArg ? resolveLiveExPerDiv(leagueArg) : Promise.resolve(null),
                   ]);
                   const byName = new Map<string, number>();
                   for (const it of [...currRes.items, ...(omenRes?.items ?? [])]) {
@@ -3043,8 +3127,13 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                     const p = byName.get(itemName.toLowerCase());
                     if (p !== undefined) mergedPrices[key] = p;
                   };
+                  if (exPerDiv === undefined && liveRate && liveRate.exPerDivSource === "live_exchange") {
+                    exPerDiv = liveRate.exPerDiv;
+                    exPerDivSource = "live_exchange";
+                  }
                   if (exPerDiv === undefined && byName.has("divine orb")) {
                     exPerDiv = byName.get("divine orb");
+                    exPerDivSource = "live_scout";
                   }
                   mapLive("Chaos Orb", "chaos");
                   mapLive("Greater Chaos Orb", "chaosGreater");
@@ -3073,6 +3162,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 omens: omensList.length > 0 ? omensList : undefined,
                 prices: Object.keys(mergedPrices).length > 0 ? mergedPrices : undefined,
                 exPerDiv,
+                exPerDivSource,
                 catalyst: typeof args.catalyst === "string" ? args.catalyst : undefined,
                 quality: typeof args.quality === "number" ? args.quality : undefined,
                 existingGroups: Array.isArray(args.existing_groups) ? args.existing_groups.map(String) : undefined,
@@ -4506,7 +4596,14 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             throw new Error(`Unknown action "${action}". Use "list", "search", "describe", "call", or "batch".`);
           }
           default:
-            return { jsonrpc: "2.0", id, error: { code: -32601, message: `Unknown tool: ${name}` } };
+            return {
+              jsonrpc: "2.0",
+              id,
+              error: {
+                code: -32601,
+                message: `Unknown tool: ${name}. Call poe2_module({ action: "list" }) to discover tools, or read ${TOOL_GUIDE_RESOURCE_URI} for long-form notes.`,
+              },
+            };
         }
         })();
         return finish(result, !result.error);

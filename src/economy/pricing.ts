@@ -1,4 +1,5 @@
 import { matchModLineToTier, parsePoe2Item } from "../crafting/parser.js";
+import { DEFAULT_EX_PER_DIV } from "./divineRate.js";
 import { findBuildsWantingItem } from "../data/builds.js";
 import { resolveBundledModPool } from "../data/pools.js";
 import { buildTrade2SearchUrl, resolveTrade2StatId } from "../trade/url.js";
@@ -22,6 +23,61 @@ export interface PricingCalibrationProfile {
   stageMultipliers?: Partial<Record<LeaguePricingStage, number>>;
   /** Optional per-tier-band multiplier overrides. */
   tierBandMultipliers?: Partial<Record<ZeroCompPriceEstimate["tierBand"], number>>;
+  /**
+   * Optional per-(base-type/ilvl-band) multiplier overrides learned from live-vs-heuristic
+   * calibration observations (keys from `pricingCalibrationBucketKey`).
+   */
+  bucketMultipliers?: Record<string, number>;
+}
+
+/** Canonical pricing method enum emitted by every pricer. */
+export type PricingMethod = "live_comps" | "heuristic_fallback";
+/** Explicit provenance of the returned numbers: live trade comps, the zero-comp model, or nothing usable. */
+export type PriceSource = "live_comps" | "heuristic" | "none";
+/** Historical string older clients/telemetry emitted for the zero-comp heuristic; still parsed, never emitted. */
+export const LEGACY_ZERO_COMP_PRICING_METHOD = "zero_comp_fundamental_heuristic";
+export const PRICING_METHODS: readonly PricingMethod[] = ["live_comps", "heuristic_fallback"];
+export const PRICE_SOURCES: readonly PriceSource[] = ["live_comps", "heuristic", "none"];
+export const PRICING_ILVL_BANDS = ["<65", "65-74", "75-80", "81-82", "83+"] as const;
+
+export function pricingIlvlBand(ilvl: number | null | undefined): string {
+  if (typeof ilvl !== "number" || !Number.isFinite(ilvl)) return "unknown";
+  if (ilvl < 65) return "<65";
+  if (ilvl < 75) return "65-74";
+  if (ilvl < 81) return "75-80";
+  if (ilvl < 83) return "81-82";
+  return "83+";
+}
+
+/** Stable feedback key for a base-type/ilvl bucket (used by calibration observations and profile multipliers). */
+export function pricingCalibrationBucketKey(input: {
+  itemClass?: string | null;
+  baseType?: string | null;
+  ilvl?: number | null;
+}): string {
+  const base = (input.baseType || input.itemClass || "unknown").trim().toLowerCase();
+  return `${base}::${pricingIlvlBand(input.ilvl)}`;
+}
+
+/** Normalizes any historical or current pricingMethod value into the canonical enum (null when unrecognized). */
+export function normalizePricingMethod(raw: unknown): PricingMethod | null {
+  if (typeof raw !== "string") return null;
+  const v = raw.trim().toLowerCase();
+  if (v === "live_comps") return "live_comps";
+  if (v === "heuristic_fallback" || v === LEGACY_ZERO_COMP_PRICING_METHOD) return "heuristic_fallback";
+  return null;
+}
+
+export function normalizePriceSource(raw: unknown): PriceSource | null {
+  if (typeof raw !== "string") return null;
+  const v = raw.trim().toLowerCase();
+  return v === "live_comps" || v === "heuristic" || v === "none" ? v : null;
+}
+
+export function priceSourceForMethod(method: PricingMethod | null): PriceSource | null {
+  if (method === "live_comps") return "live_comps";
+  if (method === "heuristic_fallback") return "heuristic";
+  return null;
 }
 
 export interface PricedModAssessment {
@@ -92,7 +148,11 @@ export interface ZeroCompPriceEstimate {
   league: string;
   resolvedPool: string | null;
   leagueStage: LeaguePricingStage;
-  pricingMethod: "zero_comp_fundamental_heuristic";
+  pricingMethod: PricingMethod;
+  /** Explicit source for the numbers in this estimate. */
+  priceSource: PriceSource;
+  /** True when zero usable live comps backed the estimate (heuristic fallback). */
+  zeroCompFallback: boolean;
   confidence: "low" | "medium";
   tierBand: "vendor" | "below_average" | "average" | "above_average" | "good" | "great" | "gg_premium";
   estimatedMinEx: number;
@@ -833,7 +893,7 @@ export function pricePoe2Item(input: {
       : stage === "day1_3"
         ? 45
         : stage === "week1_2"
-          ? 266
+          ? DEFAULT_EX_PER_DIV
           : 320;
 
   const pool = input.pool ?? resolvePricingModPool(item, input.dataPath);
@@ -1019,7 +1079,10 @@ export function pricePoe2Item(input: {
       const g = typeof cal.globalMultiplier === "number" && cal.globalMultiplier > 0 ? cal.globalMultiplier : 1;
       const s = cal.stageMultipliers?.[stage];
       const b = cal.tierBandMultipliers?.[tierBand];
-      const calMult = g * (typeof s === "number" && s > 0 ? s : 1) * (typeof b === "number" && b > 0 ? b : 1);
+      const bucketKey = pricingCalibrationBucketKey({ itemClass: resolvedClass, baseType: item.baseType, ilvl: item.ilvl });
+      const k = cal.bucketMultipliers?.[bucketKey];
+      const calMult =
+        g * (typeof s === "number" && s > 0 ? s : 1) * (typeof b === "number" && b > 0 ? b : 1) * (typeof k === "number" && k > 0 ? k : 1);
       minDiv *= calMult;
       maxDiv *= calMult;
     }
@@ -1116,7 +1179,9 @@ export function pricePoe2Item(input: {
     league: tradeLink.league,
     resolvedPool: pool?.itemClass ?? null,
     leagueStage: stage,
-    pricingMethod: "zero_comp_fundamental_heuristic",
+    pricingMethod: "heuristic_fallback",
+    priceSource: "heuristic",
+    zeroCompFallback: true,
     confidence: pool && modBreakdown.some((m) => m.tier != null) ? "medium" : "low",
     tierBand,
     estimatedMinEx,

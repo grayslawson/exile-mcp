@@ -1,3 +1,5 @@
+import { DEFAULT_EX_PER_DIV } from "./divineRate.js";
+
 export interface BossDropSpec {
   item: string;
   dropRate: number; // 0..1
@@ -65,7 +67,7 @@ export const POE2_PINNACLE_BOSSES: readonly BossSpec[] = [
       { item: "Ancient Jawbone", dropRate: 0.36, defaultPriceEx: 192 },
       { item: "Ancient Rib", dropRate: 0.35, defaultPriceEx: 0 },
       { item: "Ancient Collarbone", dropRate: 0.29, defaultPriceEx: 168 },
-      { item: "Divine Orb", dropRate: 0.16, defaultPriceEx: 266 },
+      { item: "Divine Orb", dropRate: 0.16, defaultPriceEx: DEFAULT_EX_PER_DIV },
       { item: "Darkness Enthroned", dropRate: 0.59, defaultPriceEx: 0 },
       { item: "The Unborn Lich", dropRate: 0.38, defaultPriceEx: 0 },
       { item: "Undying Hate", dropRate: 0.03, defaultPriceEx: 336 },

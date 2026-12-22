@@ -720,15 +720,19 @@ async function acquirePoe2ScoutSlot(minIntervalMs: number): Promise<void> {
 
 const poe2ScoutCache = new Map<string, { at: number; value: Poe2ScoutPricesResult }>();
 const poe2ScoutInflight = new Map<string, Promise<Poe2ScoutPricesResult>>();
+/** Shared poe2scout league-index cache (30 min) so every category fetch stops re-hitting /poe2/Leagues. */
+const POE2SCOUT_LEAGUES_CACHE_TTL_MS = 30 * 60_000;
+let poe2ScoutLeaguesCache: { at: number; value: ScoutLeagueEntry[] } | null = null;
 const poe2ScoutLastGood = new LastGoodStore({
   namespace: "poe2scout",
   ttlMs: POE2SCOUT_LAST_GOOD_TTL_MS,
 });
 
-/** Clears the in-memory poe2scout price cache, in-flight dedup map and last-good memory. */
+/** Clears the in-memory poe2scout price cache, league index cache, in-flight dedup map and last-good memory. */
 export function clearPoe2ScoutCache(): void {
   poe2ScoutCache.clear();
   poe2ScoutInflight.clear();
+  poe2ScoutLeaguesCache = null;
   poe2ScoutLastGood.clearMemory();
 }
 
@@ -842,6 +846,10 @@ async function fetchPoe2ScoutPricesUncached(
   };
 
   const fetchAvailableLeagues = async (): Promise<ScoutLeagueEntry[]> => {
+    const cacheable = !opts.fetchImpl;
+    if (cacheable && poe2ScoutLeaguesCache && Date.now() - poe2ScoutLeaguesCache.at < POE2SCOUT_LEAGUES_CACHE_TTL_MS) {
+      return poe2ScoutLeaguesCache.value;
+    }
     try {
       const lRes = await scoutFetch("https://api.poe2scout.com/poe2/Leagues");
       if (!lRes.ok) return [];
@@ -850,9 +858,13 @@ async function fetchPoe2ScoutPricesUncached(
         DEFAULT_MAX_JSON_RESPONSE_BYTES,
         "poe2scout leagues",
       );
-      return (Array.isArray(rawLeagues) ? rawLeagues : [])
+      const leagues = (Array.isArray(rawLeagues) ? rawLeagues : [])
         .filter((l): l is ScoutLeagueEntry => typeof l?.Value === "string" && l.Value.trim().length > 0)
         .map((l) => ({ Value: l.Value.trim(), ShortName: l.ShortName?.trim(), IsCurrent: Boolean(l.IsCurrent) }));
+      if (cacheable && leagues.length > 0) {
+        poe2ScoutLeaguesCache = { at: Date.now(), value: leagues };
+      }
+      return leagues;
     } catch {
       return [];
     }

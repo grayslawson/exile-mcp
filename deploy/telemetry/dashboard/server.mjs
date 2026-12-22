@@ -237,6 +237,24 @@ function shortInstallId(id) {
 /**
  * Pure aggregation over parsed telemetry events for the dashboard snapshot API.
  */
+export const PRICING_METHODS = ["live_comps", "heuristic_fallback"];
+export const PRICE_SOURCES = ["live_comps", "heuristic", "none"];
+
+/** Mirrors normalizePricingMethod in src/economy/pricing.ts (dashboard is standalone zero-dep JS). */
+export function normalizeDashboardPricingMethod(raw) {
+  if (typeof raw !== "string") return null;
+  const v = raw.trim().toLowerCase();
+  if (v === "live_comps") return "live_comps";
+  if (v === "heuristic_fallback" || v === "zero_comp_fundamental_heuristic") return "heuristic_fallback";
+  return null;
+}
+
+export function normalizeDashboardPriceSource(raw) {
+  if (typeof raw !== "string") return null;
+  const v = raw.trim().toLowerCase();
+  return PRICE_SOURCES.includes(v) ? v : null;
+}
+
 export function buildDashboardSnapshot(events, opts = {}) {
   const nowMs = opts.nowMs ?? Date.now();
   const windowLabel = opts.window || "30d";
@@ -291,6 +309,12 @@ export function buildDashboardSnapshot(events, opts = {}) {
   let unverifiedRulesCount = 0;
   let unmatchedMechanicsCount = 0;
   let zeroCompFallbackCount = 0;
+  let priceSourceLiveCount = 0;
+  let priceSourceHeuristicCount = 0;
+  let priceSourceNoneCount = 0;
+  let priceSourceUnknownCount = 0;
+  let unknownPricingMethodCount = 0;
+  let legacyZeroCompMethodCount = 0;
   let totalCraftChecks = 0;
   let recommendationReplacedCount = 0;
   let invalidStepsRemovedCount = 0;
@@ -451,10 +475,12 @@ export function buildDashboardSnapshot(events, opts = {}) {
         }
       }
 
+      const eventPricingMethod = normalizeDashboardPricingMethod(summary.pricingMethod);
       const isZeroCompFallback =
         summary.zeroCompFallback === true ||
-        summary.pricingMethod === "zero_comp_fundamental_heuristic" ||
-        (summary.pricingMethod === "heuristic_fallback" && summary.compCount === 0);
+        (typeof summary.pricingMethod === "string" ? summary.pricingMethod.trim().toLowerCase() : "") ===
+          "zero_comp_fundamental_heuristic" ||
+        (eventPricingMethod === "heuristic_fallback" && summary.compCount === 0);
       if (tool === "poe2_price_item" && isZeroCompFallback) zeroCompFallbackCount++;
 
       if (tool.startsWith("poe2_trade_") && summary.total === 0) {
@@ -517,11 +543,13 @@ export function buildDashboardSnapshot(events, opts = {}) {
 
       if (tool === "poe2_price_item") {
         priceCheckCount++;
-        if (summary.pricingMethod === "heuristic_fallback") {
+        const rawMethod = typeof summary.pricingMethod === "string" ? summary.pricingMethod.toLowerCase() : "";
+        if (rawMethod === "zero_comp_fundamental_heuristic") legacyZeroCompMethodCount++;
+        if (eventPricingMethod === "heuristic_fallback") {
           heuristicFallbackCount++;
           const reason = typeof summary.fallbackReason === "string" && summary.fallbackReason ? summary.fallbackReason : "unspecified";
           fallbackReasons.set(reason, (fallbackReasons.get(reason) || 0) + 1);
-        } else if (summary.pricingMethod === "live_comps") {
+        } else if (eventPricingMethod === "live_comps") {
           liveCompsCount++;
           const ratio = typeof summary.calibrationRatio === "number" ? summary.calibrationRatio : null;
           if (ratio !== null && (ratio >= 1.5 || ratio <= 0.67)) {
@@ -537,7 +565,14 @@ export function buildDashboardSnapshot(events, opts = {}) {
               receivedAt: ts,
             });
           }
+        } else {
+          unknownPricingMethodCount++;
         }
+        const eventPriceSource = normalizeDashboardPriceSource(summary.priceSource) ?? (eventPricingMethod === "live_comps" ? "live_comps" : eventPricingMethod === "heuristic_fallback" ? "heuristic" : null);
+        if (eventPriceSource === "live_comps") priceSourceLiveCount++;
+        else if (eventPriceSource === "heuristic") priceSourceHeuristicCount++;
+        else if (eventPriceSource === "none") priceSourceNoneCount++;
+        else priceSourceUnknownCount++;
       }
 
       if (summary.rateLimited === true) rateLimitCount++;
@@ -546,12 +581,14 @@ export function buildDashboardSnapshot(events, opts = {}) {
         unmatchedMechanicsCount++;
         const args = payload.args && typeof payload.args === "object" ? payload.args : {};
         const rawQuery = args.topic ?? args.query ?? "";
-        const query = typeof rawQuery === "string" ? sanitizeErrorSample(rawQuery, 120) : "";
-        const key = `${tool}::${query}`;
-        const prev = unmatchedMechanicsMap.get(key) || { tool, query, count: 0, latestAt: ts };
-        prev.count++;
-        if (ts && (!prev.latestAt || ts > prev.latestAt)) prev.latestAt = ts;
-        unmatchedMechanicsMap.set(key, prev);
+        const query = typeof rawQuery === "string" ? sanitizeErrorSample(rawQuery, 120).trim() : "";
+        if (query.length > 0) {
+          const key = `${tool}::${query}`;
+          const prev = unmatchedMechanicsMap.get(key) || { tool, query, count: 0, latestAt: ts };
+          prev.count++;
+          if (ts && (!prev.latestAt || ts > prev.latestAt)) prev.latestAt = ts;
+          unmatchedMechanicsMap.set(key, prev);
+        }
       }
     } else if (kind === "sale_report") {
       const soldEx = typeof payload.soldPriceEx === "number" ? payload.soldPriceEx : null;
@@ -691,18 +728,37 @@ export function buildDashboardSnapshot(events, opts = {}) {
     .map(([tool, count]) => ({ tool, count }))
     .sort((a, b) => b.count - a.count || a.tool.localeCompare(b.tool));
 
+  const pctOfPriceChecks = (n) => (priceCheckCount > 0 ? Math.round((n / priceCheckCount) * 1000) / 10 : 0);
+  const pricingBuckets = {
+    liveComps: liveCompsCount,
+    heuristicFallback: heuristicFallbackCount,
+    zeroCompFallback: zeroCompFallbackCount,
+    unknownMethod: unknownPricingMethodCount,
+    legacyZeroCompMethod: legacyZeroCompMethodCount,
+  };
+  const priceSourceCounts = {
+    live_comps: priceSourceLiveCount,
+    heuristic: priceSourceHeuristicCount,
+    none: priceSourceNoneCount,
+    unknown: priceSourceUnknownCount,
+  };
   const pricingHealth = {
     totalPriceChecks: priceCheckCount,
     liveCompsCount,
     heuristicFallbackCount,
-    heuristicFallbackPct: priceCheckCount > 0 ? Math.round((heuristicFallbackCount / priceCheckCount) * 1000) / 10 : 0,
+    heuristicFallbackPct: pctOfPriceChecks(heuristicFallbackCount),
     zeroCompFallbackCount,
-    zeroCompFallbackPct: priceCheckCount > 0 ? Math.round((zeroCompFallbackCount / priceCheckCount) * 1000) / 10 : 0,
+    zeroCompFallbackPct: pctOfPriceChecks(zeroCompFallbackCount),
+    unknownPricingMethodCount,
+    unknownPricingMethodPct: pctOfPriceChecks(unknownPricingMethodCount),
+    legacyZeroCompMethodCount,
+    pricingBuckets,
+    priceSourceCounts,
     rateLimitCount,
-    rateLimitByTool: rateLimitByToolSorted,
   };
 
   const unmatchedMechanics = [...unmatchedMechanicsMap.values()]
+    .filter((u) => typeof u.query === "string" && u.query.trim().length > 0)
     .sort((a, b) => b.count - a.count || (b.latestAt || "").localeCompare(a.latestAt || ""))
     .slice(0, 50);
 
@@ -739,9 +795,12 @@ export function buildDashboardSnapshot(events, opts = {}) {
     priceCheckCount,
     liveCompsCount,
     heuristicFallbackCount,
-    heuristicFallbackPct: priceCheckCount > 0 ? Math.round((heuristicFallbackCount / priceCheckCount) * 1000) / 10 : 0,
+    heuristicFallbackPct: pctOfPriceChecks(heuristicFallbackCount),
     zeroCompFallbackCount,
-    zeroCompFallbackPct: priceCheckCount > 0 ? Math.round((zeroCompFallbackCount / priceCheckCount) * 1000) / 10 : 0,
+    zeroCompFallbackPct: pctOfPriceChecks(zeroCompFallbackCount),
+    unknownPricingMethodCount,
+    pricingBuckets,
+    priceSourceCounts,
     rateLimitCount,
     unverifiedRulesCount,
     unmatchedMechanicsCount,

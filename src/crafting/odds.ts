@@ -1326,26 +1326,28 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
   }
 
   // Do not dilute placeholder w=1 Desecrated-only tiers into the full 100,000+ Base mod pool.
-  // When all matched Desecrated tiers carry placeholder weight <= 1 and basePoolWeight > 1000,
-  // compute uniform odds strictly over the Desecrated-only tier pool on the matched side(s).
+  // Key the estimate off weightKnown===false (not weight <= 1): whenever the eligible
+  // Desecrated pool contains any placeholder-weight tier, compute uniform odds strictly over
+  // the Desecrated-only tier pool on the matched side(s) and flag mixed known/unknown pools.
   let desecratedWeightsEstimated = false;
-  if (isDesecrate && matched.length > 0 && matched.every((t) => t.influence === "Desecrated" && t.weight <= 1)) {
-    const basePoolWeight = eligible
-      .filter((t) => !t.influence || t.influence === "Base")
-      .reduce((s, t) => s + effectiveWeight(t), 0);
-    if (basePoolWeight > 1000 || lineageOmen != null) {
+  if (isDesecrate && matched.length > 0) {
+    const matchedDesecrated = matched.filter((t) => t.influence === "Desecrated");
+    const desecratedEligible = eligible.filter((t) => t.influence === "Desecrated");
+    if (matchedDesecrated.length > 0 && desecratedEligible.some((t) => t.weightKnown === false)) {
       desecratedWeightsEstimated = true;
-      const matchedSides = new Set(matched.map((t) => t.side));
-      const matchedIdSet = new Set(matched.map((t) => t.id));
-      eligible = eligible.filter(
-        (t) =>
-          t.influence === "Desecrated" &&
-          matchedSides.has(t.side) &&
-          (!lineageOmen || resolveTierAbyssalLineage(t) === lineageOmen.lineage),
+      const matchedSides = new Set(matchedDesecrated.map((t) => t.side));
+      const matchedIdSet = new Set(matchedDesecrated.map((t) => t.id));
+      eligible = desecratedEligible.filter(
+        (t) => matchedSides.has(t.side) && (!lineageOmen || resolveTierAbyssalLineage(t) === lineageOmen.lineage),
       );
       matched = eligible.filter((t) => matchedIdSet.has(t.id));
+      const mixedPool =
+        eligible.some((t) => t.weightKnown === false) &&
+        eligible.some((t) => t.weightKnown !== false);
       warnings.push(
-        "Desecrated mod weights are estimated uniformly across eligible Desecrated-only modifiers on that side (bundled dataset uses placeholder w=1 weights for Desecrated modifiers).",
+        mixedPool
+          ? "Desecrated mod weights are estimated uniformly across eligible Desecrated-only modifiers on that side (mixed pool: verified and placeholder weightKnown=false tiers coexist, so all are treated uniformly)."
+          : "Desecrated mod weights are estimated uniformly across eligible Desecrated-only modifiers on that side (bundled dataset uses placeholder w=1 weights for Desecrated modifiers).",
       );
     }
   }

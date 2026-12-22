@@ -326,6 +326,8 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
       }),
     ).toEqual({
       pricingMethod: "heuristic_fallback",
+      priceSource: "heuristic",
+      zeroCompFallback: true,
       fallbackReason: "zero comps",
       usedLevel: 2,
       compCount: 2,
@@ -333,6 +335,24 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
       itemClass: "Rings",
       rarity: "Rare",
     });
+
+    // Legacy clients emitting `zero_comp_fundamental_heuristic` normalize to the canonical enum.
+    expect(
+      extractTelemetryOutcome("poe2_price_item", {
+        pricingMethod: "zero_comp_fundamental_heuristic",
+        item: { itemClass: "Rings", rarity: "Rare" },
+      }),
+    ).toMatchObject({
+      pricingMethod: "heuristic_fallback",
+      priceSource: "heuristic",
+      zeroCompFallback: true,
+    });
+
+    // Unknown methods are dropped rather than echoed verbatim (dashboard counts them as unknown bucket).
+    expect(
+      extractTelemetryOutcome("poe2_price_item", { pricingMethod: "mystery_method", priceSource: "none" }),
+    ).toMatchObject({ priceSource: "none" });
+    expect(extractTelemetryOutcome("poe2_price_item", { pricingMethod: "mystery_method" })).not.toHaveProperty("pricingMethod");
 
     expect(
       extractTelemetryOutcome("poe2_trade_search", {
@@ -380,6 +400,28 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
     });
 
     expect(extractTelemetryOutcome("poe2_explain_mechanic", { matched: null })).toEqual({ matched: false });
+
+    // Phase timings (debug.phase_ms + total_ms) are copied for the slow multi-phase tools only.
+    expect(
+      extractTelemetryOutcome("poe2_bulk_craft", {
+        strategies: [],
+        debug: {
+          phase_ms: { search_ms: 120, price_fetch_ms: 340, solver_ms: 99.6, bogus_ms: 5 },
+          total_ms: 560,
+        },
+      }),
+    ).toEqual({ phase_ms: { search_ms: 120, price_fetch_ms: 340, solver_ms: 100, total_ms: 560 } });
+    expect(
+      extractTelemetryOutcome("poe2_build_guides", {
+        debug: { phase_ms: { index_ms: -5, feeds_ms: 9_999_999, search_ms: "nope" } },
+      }),
+    ).toEqual({ phase_ms: { feeds_ms: 3_600_000 } });
+    expect(
+      extractTelemetryOutcome("poe2_profit_craft", { debug: { phase_ms: { solver_ms: Number.NaN, comps_ms: 42 } } }),
+    ).toEqual({ phase_ms: { comps_ms: 42 } });
+    expect(extractTelemetryOutcome("poe2_explain_mechanic", { matched: true, debug: { phase_ms: { search_ms: 10 } } })).toEqual({
+      matched: true,
+    });
 
     const errSummary = extractTelemetryOutcome(
       "poe2_pob_audit",
@@ -719,6 +761,7 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
     });
     expect(priced).toEqual({
       pricingMethod: "live_comps",
+      priceSource: "live_comps",
       usedLevel: 1,
       compCount: 6,
       confidence: "high",
@@ -1144,6 +1187,29 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
       "+#% to Lightning Resistance",
     ]);
     expect((parsedUnknown.unknownModTemplates as string[]).length).toBe(5);
+
+    // 1b. Flavour prose and known 1.0 wordings are excluded from unknownModTemplates; real unknown mods remain.
+    const parsedFlavourAndKnown = extractTelemetryOutcome("poe2_parse_item", {
+      itemClass: "Body Armours",
+      ilvl: 80,
+      unknownMods: [
+        "The dead remember every blow.",
+        "12% increased Pin Buildup",
+        "Deal no Elemental Damage",
+        "+18% to Fire Resistance",
+        "Adds 12 to 24 Fire Damage to Attacks",
+      ],
+    });
+    expect(parsedFlavourAndKnown.unknownModTemplates).toEqual([
+      "+#% to Fire Resistance",
+      "Adds # to # Fire Damage to Attacks",
+    ]);
+    const parsedOnlyFlavour = extractTelemetryOutcome("poe2_parse_item", {
+      itemClass: "Body Armours",
+      ilvl: 80,
+      unknownMods: ["The dead remember every blow.", "Enemies Pinned by you are Pacified"],
+    });
+    expect(parsedOnlyFlavour.unknownModTemplates).toBe(0);
 
     // 2. Validator self-block / unrecognized tokens + sanitizeTelemetryValue preserving actionToken while stripping secrets
     const replaced = extractTelemetryOutcome("poe2_craft_next", {

@@ -1,4 +1,5 @@
 import type { AffixSide, CraftPrices, MidCraftResult, ModPoolSpec, ModTierSpec } from "../types.js";
+import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { ALLOY_CATALOG_1_0, findAlloyByName, type AlloySpec } from "../data/alloys-1.0.js";
 import {
   BLOODFORGED_KNOWN_MODS,
@@ -1017,7 +1018,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
 
   if (missing_targets.length === 0) {
     const finisherAlternatives: Array<{ action: string; hit_prob: number; cost_exalted: number; risk: string }> = [];
-    const divineEx = resolveOptionalPrice(input.prices, pricesUsed, prices, ["divineEx", "divineOrbEx", "divine"], 250);
+    const divineEx = resolveOptionalPrice(input.prices, pricesUsed, prices, ["divineEx", "divineOrbEx", "divine"], DEFAULT_EX_PER_DIV);
     let recommendedDivine: { action: string; hit_prob: number; risk: string } | null = null;
 
     if (item.rarity === "rare") {

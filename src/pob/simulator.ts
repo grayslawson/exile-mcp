@@ -4,6 +4,7 @@ import {
   type BaseItemEntry10,
   type SkillScalingEntry10,
 } from "../data/gamedata.js";
+import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { getTrade2SessionCookie, type Trade2SearchItem, type Trade2SearchOptions } from "../trade/search.js";
 import { baseDefenceProfile, type DefenceOverride } from "../trade/defence.js";
 import { findPobUpgrades } from "../trade/toolkit.js";
@@ -742,7 +743,7 @@ export async function simulateUpgradeEfficiency(
   const basesPack = loadBasesPack10(params.dataPath);
 
   const { entry: skillEntry, gemLevel } = resolveMainSkillScaling(build, skillPack.skills);
-  const exPerDiv = Math.max(1, params.ex_per_div ?? 266);
+  const exPerDiv = Math.max(1, params.ex_per_div ?? DEFAULT_EX_PER_DIV);
 
   // Estimate existing Extra Ele & Attack/Cast Speed pools from equipped gear
   const allEquippedMods = build.items

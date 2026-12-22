@@ -496,7 +496,7 @@ npx -y exile-mcp eval
 `exile-mcp doctor` verifies:
 - Node.js runtime (`>=24`)
 - Bundled offline mod-pool pack (`data/mod-pools-1.0.json.gz`, 104+ item classes)
-- Full MCP surface (66 tools, 12 resources, 6 prompts, `io.modelcontextprotocol/tasks`, Form & URL Elicitation)
+- Full MCP surface (66 tools, 13 resources, 6 prompts, `io.modelcontextprotocol/tasks`, Form & URL Elicitation)
 - Local PoB2 LuaJIT engine auto-detection status (when installed)
 
 ### Environment Variables
