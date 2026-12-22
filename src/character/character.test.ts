@@ -237,6 +237,34 @@ describe("HTTP engine mode (mocked service)", () => {
   });
 });
 
+describe("poe2_whatif compare", () => {
+  let server: ReturnType<typeof createServer> | undefined;
+  afterEach(() => server?.close());
+
+  it("skips the per-skill pass and ranks candidates by DPS", async () => {
+    let seen: { args?: { skipSkillDps?: boolean; compare?: unknown[] } } = {};
+    server = createServer((req, res) => {
+      let b = "";
+      req.on("data", (c) => (b += c));
+      req.on("end", () => {
+        if (req.url === "/version") return res.end(JSON.stringify({ ref: "abc", trees: ["1_0"] }));
+        seen = JSON.parse(b);
+        const snap = { stats: { CombinedDPS: 100 }, skills: {} };
+        res.end(JSON.stringify({ ok: true, result: { before: snap, after: snap, compared: [{ stats: { CombinedDPS: 90 } }, { error: "bad base" }, { stats: { CombinedDPS: 150 } }] } }));
+      });
+    });
+    await new Promise<void>((r) => server!.listen(0, r));
+    const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    const item = (name: string) => ({ slot: "Weapon 2", item_text: `Rarity: RARE\n${name}\nGreatsword` });
+    const out = await runWhatIf(pobCode, [{ type: "config", key: "useFrenzyCharges", value: true }], { env: { POB_ENGINE_URL: url }, compare: [item("A"), item("B"), item("C")] });
+    expect(seen.args?.skipSkillDps).toBe(true);
+    expect(seen.args?.compare).toHaveLength(3);
+    expect(out.compare?.map((c) => c.item)).toEqual(["C", "A", "B"]);
+    expect(out.dps.per_skill).toEqual([]);
+    expect(out.warnings.join(" ")).toContain("Frenzy charges");
+  });
+});
+
 describe("engine auto-detection", () => {
   const makeFakePob = (dir: string) => {
     mkdirSync(join(dir, "Modules"), { recursive: true });

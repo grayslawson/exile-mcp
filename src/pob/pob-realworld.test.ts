@@ -226,13 +226,11 @@ function assertEndgameBleedBuildBehavior(codeOrXml: string, expectFullRakurimosa
   expect(audit.stats.block_chance).toBe(0);
 
   const flagNames = audit.inflation_flags.map((f) => f.flag);
-  expect(flagNames).toContain("boss_not_set");
+  // enemyIsBoss is omitted here, which in PoB means the "Pinnacle" default
+  expect(flagNames).not.toContain("boss_not_set");
   expect(flagNames).toContain("assumed_crit_recently");
   expect(flagNames).toContain("assumed_conditional_ailments");
   expect(flagNames).toContain("assumed_been_hit_recently");
-  // Bleed-aware boss discount is 15%, not a blind 25% cut
-  const bossFlag = audit.inflation_flags.find((f) => f.flag === "boss_not_set");
-  expect(bossFlag?.dps_discount_pct).toBe(15);
   const ailmentsFlag = audit.inflation_flags.find((f) => f.flag === "assumed_conditional_ailments");
   expect(ailmentsFlag?.reason).toContain("conditionEnemyChilled");
   expect(ailmentsFlag?.reason).toContain("conditionEnemyDazed");
@@ -321,6 +319,12 @@ function assertEndgameBleedBuildBehavior(codeOrXml: string, expectFullRakurimosa
 describe("PoB real-world audit, parser, and roadmap fixes", () => {
   it("handles synthetic endgame Blood Mage bleed build with FullDPS=0, empty Weapon 2, Kalandra's Touch, and ilvl 53 jewel", () => {
     assertEndgameBleedBuildBehavior(SYNTHETIC_BLEED_ENDGAME_XML, false);
+  });
+
+  it("applies the 15% bleed-aware boss discount only when enemyIsBoss is None", () => {
+    const xml = SYNTHETIC_BLEED_ENDGAME_XML.replace('<ConfigSet id="1">', '<ConfigSet id="1"><Input name="enemyIsBoss" string="None"/>');
+    const flag = auditPobBuild(parsePobBuild(xml)).inflation_flags.find((f) => f.flag === "boss_not_set");
+    expect(flag?.dps_discount_pct).toBe(15);
   });
 
   it.runIf(existsSync(RAKURIMOSA_POB_PATH))(

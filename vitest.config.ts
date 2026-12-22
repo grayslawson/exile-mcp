@@ -6,6 +6,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     testTimeout: 15_000,
+    // The crafting solver has a wall-clock budget; one worker per core starves it and flakes tests.
+    maxWorkers: "50%",
     env: {
       EXILE_MCP_LIVE_COMPS: "0",
       EXILE_MCP_POB_SRC: "__disabled__",
