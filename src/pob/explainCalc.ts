@@ -264,9 +264,9 @@ function explainDps(
     });
   }
 
-  const enemyIsBoss = typeof build.config.enemyIsBoss === "string" ? build.config.enemyIsBoss : "None";
+  const enemyIsBoss = typeof build.config.enemyIsBoss === "string" ? build.config.enemyIsBoss : "Pinnacle"; // PoB's default; omitted from XML
   if (enemyIsBoss === "None" || !enemyIsBoss) {
-    warnings.push("PoB Config enemyIsBoss is unset/None; DPS is calculated against standard trash/non-Pinnacle defences.");
+    warnings.push("PoB Config enemyIsBoss is None; DPS is calculated against standard trash/non-Pinnacle defences.");
   }
   if (dpsInfo.primary_dps <= 0) {
     warnings.push("No positive DPS stat was found in PoB <PlayerStat> exports.");

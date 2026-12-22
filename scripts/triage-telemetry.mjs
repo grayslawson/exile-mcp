@@ -72,12 +72,31 @@ function readEventsFromDir(dir, cutoffMs) {
   return events;
 }
 
-function normalizeErrorKey(err) {
-  return String(err)
+/**
+ * Normalize an error string into a stable grouping key: strip URLs, collapse
+ * UUIDs and numbers, and cap length. Keep identical to
+ * deploy/telemetry/dashboard/server.mjs and deploy/telemetry/ingest-server.mjs.
+ */
+export function normalizeErrorKey(err) {
+  return String(err || "")
+    .replace(/https?:\/\/[^\s"'`<>]+/gi, "[url]")
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "<n>")
     .replace(/\b\d+(?:\.\d+)?\b/g, "<n>")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 160);
+}
+
+export function sanitizeErrorSample(err, maxLen = 300) {
+  return String(err || "")
+    .replace(/https?:\/\/[^\s"'`<>]+/gi, "[url]")
+    .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[redacted-email]")
+    .replace(/\b(?:gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{16,})\b/g, "[redacted-token]")
+    .replace(/\b[a-f0-9]{32,}\b/gi, "[redacted-hex-token]")
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLen);
 }
 
 function getEventTimestamp(ev) {
