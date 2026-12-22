@@ -1,0 +1,24 @@
+version: 2
+updates:
+  # Keeps every `uses:` on the current major (the runtime moves, e.g. node20 -> node24) in one weekly PR.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+
+  # Dev tooling only: the package ships with zero new runtime deps unless explicitly approved.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: build
+    open-pull-requests-limit: 5

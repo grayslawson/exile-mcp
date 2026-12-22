@@ -138,7 +138,7 @@ import {
   type McpProfile,
 } from "./profile.js";
 
-export const EXILE_MCP_VERSION = "0.2.0-alpha.8"; // x-release-please-version
+export const EXILE_MCP_VERSION = "0.2.0-alpha.9"; // x-release-please-version
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -483,7 +483,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_whatif",
     description:
-      "Real Path of Building calculation for 'what if' changes (equip_item, allocate/unallocate passives, gem add/remove/swap/set, socket_jewel, config), so numbers are never guessed. Read-only (fetches share URLs if passed; needs POB_ENGINE_URL or EXILE_MCP_POB_SRC + LUAJIT, returning 'no calc engine configured' with no numbers when absent). Returns before/after/delta for DPS (main skill and every other skill), life, ES, evasion, resists, attributes vs requirements, and max hits, with warnings. Use for testing specific build changes; prefer poe2_pob_audit for full build diagnostics, poe2_upgrade_efficiency to rank live Trade2 upgrades, or poe2_pob_weights for marginal stat weights.",
+      "Real Path of Building calculation for 'what if' changes (equip_item, allocate/unallocate passives, gem add/remove/swap/set, socket_jewel, config), so numbers are never guessed. Read-only (fetches share URLs if passed; needs POB_ENGINE_URL or EXILE_MCP_POB_SRC + LUAJIT, returning 'no calc engine configured' with no numbers when absent). Returns before/after/delta for DPS (main skill and every other skill), life, ES, evasion, resists, attributes vs requirements, and max hits, with warnings. To rank many items pass compare (up to 100, each tried alone after changes; far faster than one call per item). Use for testing specific build changes; prefer poe2_pob_audit for full build diagnostics, poe2_upgrade_efficiency to rank live Trade2 upgrades, or poe2_pob_weights for marginal stat weights.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -505,6 +505,20 @@ export const EXILE_MCP_TOOLS = [
             required: ["type"],
           },
         },
+        compare: {
+          type: "array",
+          description: "Candidate items ({slot, item_text|trade_item}), each tried on its own after `changes`; returned ranked by main-skill DPS with EHP, physical max hit and warnings. To compare weapon pairs, put one weapon in `changes` and the other slot's candidates here.",
+          items: {
+            type: "object",
+            properties: {
+              slot: { type: "string", description: "Equipment slot name, e.g. 'Weapon 2' or 'Ring 1'" },
+              item_text: { type: "string", description: "Pasted Ctrl+C / PoB item text" },
+              trade_item: { type: "object", description: "A listing object from poe2_trade_search or Trade2" },
+            },
+            required: ["slot"],
+          },
+        },
+        skill_dps: { type: "boolean", description: "Include DPS for every skill, not just the main one. Default true, or false when compare is given; false is about 8x faster." },
       },
       required: ["code_or_xml"],
     },
@@ -2979,7 +2993,9 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           case "poe2_whatif": {
             const input = String(args.code_or_xml ?? args.code_or_url ?? "");
             const changes = Array.isArray(args.changes) ? (args.changes as Parameters<typeof runWhatIf>[1]) : [];
-            const out = changes.length ? await runWhatIf(input, changes) : await computeCharacter(input);
+            const compare = Array.isArray(args.compare) ? (args.compare as NonNullable<Parameters<typeof runWhatIf>[2]>["compare"]) : undefined;
+            const skillDps = typeof args.skill_dps === "boolean" ? args.skill_dps : undefined;
+            const out = changes.length || compare?.length ? await runWhatIf(input, changes, { compare, skillDps }) : await computeCharacter(input);
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
           case "poe2_pob_tree": {

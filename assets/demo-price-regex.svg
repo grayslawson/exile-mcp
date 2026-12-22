@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 440" width="880" height="440" role="img" aria-label="ExileMCP Live Trade2 Comp Pricing, 0-FP Waystone Regex, and Loot Filter Audit Demo">
+  <title>Trade and filter examples</title>
   <defs>
     <linearGradient id="bg2" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#0b0e14"/>
@@ -8,7 +9,7 @@
     <linearGradient id="goldBorder2" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#c9a255" stop-opacity="0.75"/>
       <stop offset="50%" stop-color="#f0d38a" stop-opacity="0.9"/>
-      <stop offset="100%" stop-color="#58a6ff" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#a9c4ff" stop-opacity="0.75"/>
     </linearGradient>
     <clipPath id="clip2">
       <rect x="0" y="0" width="880" height="440" rx="14"/>
@@ -26,7 +27,7 @@
     <circle cx="24" cy="21" r="5.5" fill="#ff5f56"/>
     <circle cx="44" cy="21" r="5.5" fill="#ffbd2e"/>
     <circle cx="64" cy="21" r="5.5" fill="#27c93f"/>
-    <text x="90" y="26" fill="#e6edf3" font-size="13" font-weight="600" class="sans">ExileMCP MCP Apps — Live Trade2 Comps · 0-FP Regex · Loot Filter Audit</text>
+    <text x="90" y="26" fill="#f5eee0" font-size="13" font-weight="600" class="sans">ExileMCP MCP Apps — Live Trade2 Comps · 0-FP Regex · Loot Filter Audit</text>
     <rect x="694" y="10" width="168" height="22" rx="11" fill="#c9a255" fill-opacity="0.16" stroke="#c9a255" stroke-opacity="0.5" stroke-width="1"/>
     <text x="778" y="25" text-anchor="middle" fill="#f0d38a" font-size="11" font-weight="700" class="mono">v0.2.0 · 1.0.0c</text>
 
@@ -34,7 +35,7 @@
     <rect x="20" y="58" width="414" height="362" rx="12" fill="#131926" stroke="#c9a255" stroke-opacity="0.4" stroke-width="1.2"/>
     <text x="38" y="82" fill="#f0d38a" font-size="12.5" font-weight="700" class="sans">LIVE TRADE2 COMP PRICING (poe2_price_item)</text>
 
-    <rect x="36" y="94" width="382" height="86" rx="8" fill="#0d1117" stroke="#30363d" stroke-width="1"/>
+    <rect x="36" y="94" width="382" height="86" rx="8" fill="#10182a" stroke="#39465f" stroke-width="1"/>
     <text x="48" y="114" fill="#f0d38a" font-size="12" font-weight="700" class="mono">Tempest Veil · Twilight Tiara · Corrupted</text>
     <text x="48" y="133" fill="#93c5fd" font-size="11" class="mono">Energy Shield: 448 (+20% Q) · 1 Socket</text>
     <text x="48" y="150" fill="#cbd5e1" font-size="11" class="mono">+33% Cold Res · +40 Life · 18% inc Defences</text>
@@ -55,11 +56,11 @@
     <rect x="38" y="294" width="346" height="10" rx="5" fill="#4ade80"/>
 
     <!-- Sub pills -->
-    <rect x="36" y="318" width="184" height="44" rx="8" fill="#0d1117" stroke="#30363d" stroke-width="1"/>
+    <rect x="36" y="318" width="184" height="44" rx="8" fill="#10182a" stroke="#39465f" stroke-width="1"/>
     <text x="48" y="336" fill="#94a3b8" font-size="10.5" class="sans">Dump-Tab Batching</text>
     <text x="48" y="354" fill="#7ee787" font-size="11.5" font-weight="700" class="mono">poe2_price_batch (25)</text>
 
-    <rect x="232" y="318" width="186" height="44" rx="8" fill="#0d1117" stroke="#30363d" stroke-width="1"/>
+    <rect x="232" y="318" width="186" height="44" rx="8" fill="#10182a" stroke="#39465f" stroke-width="1"/>
     <text x="244" y="336" fill="#94a3b8" font-size="10.5" class="sans">In-Game Clipboard</text>
     <text x="244" y="354" fill="#f0d38a" font-size="11.5" font-weight="700" class="mono">exile-mcp watch</text>
 
@@ -67,15 +68,15 @@
     <text x="227" y="394" text-anchor="middle" fill="#93c5fd" font-size="11.5" font-weight="700" class="mono">Direct Trade2 Comp Link · Persistent Disk Cache</text>
 
     <!-- RIGHT TOP PANEL: 0-FP Waystone Regex -->
-    <rect x="448" y="58" width="412" height="176" rx="12" fill="#131926" stroke="#58a6ff" stroke-opacity="0.4" stroke-width="1.2"/>
+    <rect x="448" y="58" width="412" height="176" rx="12" fill="#131926" stroke="#a9c4ff" stroke-opacity="0.4" stroke-width="1.2"/>
     <text x="466" y="82" fill="#93c5fd" font-size="12.5" font-weight="700" class="sans">0-FALSE-POSITIVE WAYSTONE REGEX (poe2_regex)</text>
 
     <text x="466" y="104" fill="#94a3b8" font-size="11.5" class="sans">CI / Energy Shield · Avoid lethal hazards · Strict &lt;=50-char cap</text>
-    <rect x="466" y="116" width="376" height="44" rx="8" fill="#0d1117" stroke="#3fb950" stroke-opacity="0.6" stroke-width="1.2"/>
+    <rect x="466" y="116" width="376" height="44" rx="8" fill="#10182a" stroke="#3fb950" stroke-opacity="0.6" stroke-width="1.2"/>
     <text x="480" y="143" fill="#7ee787" font-size="14" font-weight="700" class="mono">!"s r|r d|l w|m p|hao|d s|t c|f b"</text>
 
     <rect x="466" y="174" width="114" height="28" rx="6" fill="#1f2937"/>
-    <text x="523" y="192" text-anchor="middle" fill="#e6edf3" font-size="11" font-weight="700" class="mono">34 / 50 chars</text>
+    <text x="523" y="192" text-anchor="middle" fill="#f5eee0" font-size="11" font-weight="700" class="mono">34 / 50 chars</text>
 
     <rect x="590" y="174" width="126" height="28" rx="6" fill="#3fb950" fill-opacity="0.14"/>
     <text x="653" y="192" text-anchor="middle" fill="#86efac" font-size="11" font-weight="700" class="mono">0 False Positives</text>

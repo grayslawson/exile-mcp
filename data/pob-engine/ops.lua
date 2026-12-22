@@ -28,6 +28,29 @@ local function checkIdentity(xml)
 	end
 end
 
+-- PoB 0.27+ keeps campaign quest rewards as passive-tree nodes, so a build saved without them (older PoB) loses their
+-- Spirit, life and resists. For an endgame character, allocate the fixed-reward ones unless the build already has any.
+-- Choose-one rewards stay unassumed (PoB would otherwise apply their first option). Older PoB has no such nodes, so this does nothing there.
+local ENDGAME_LEVEL = 65
+local function allocCampaignQuestNodes()
+	if (build.characterLevel or 0) < ENDGAME_LEVEL then return end
+	local spec, todo = build.spec, {}
+	for _, node in pairs(spec.nodes) do
+		if node.isQuestReward then
+			if node.alloc then return end
+			-- shortcut: Logbook boons are not in PoB's campaign quest list, so they are treated as optional; revisit if that changes.
+			if not node.isMultipleChoiceVariant and not node.options and node.sd and #node.sd > 0 and not tostring(node.iname or node.stringId or ""):find("Logbook", 1, true) then
+				todo[#todo + 1] = node
+			end
+		end
+	end
+	if #todo == 0 then return end
+	for _, n in ipairs(todo) do spec:AllocNode(n) end
+	spec:BuildAllDependsAndPaths()
+	build.buildFlag = true
+	runCallback("OnFrame")
+end
+
 -- Loads the build unless this process already holds it.
 local function ensure(req)
 	if loadedKey and loadedKey == req.key then return end
@@ -39,6 +62,7 @@ local function ensure(req)
 	runCallback("OnFrame")
 	if not build or build.buildName ~= name then error("Path of Building could not load this build") end
 	checkIdentity(req.xml)
+	if req.campaignQuests then allocCampaignQuestNodes() end
 	loadedKey = req.key
 end
 
@@ -569,7 +593,17 @@ function M.whatif(args)
 	end
 	runCallback("OnFrame")
 	local after = snap()
-	return { before = before, after = after, warnings = buildWarnings() }
+	-- args.compare: each item alone on the changed build, via PoB's compare calculator (tens of ms each, main skill only).
+	local compared
+	if args.compare then
+		local calc = build.calcsTab:GetMiscCalculator()
+		compared = {}
+		for i, c in ipairs(args.compare) do
+			local item, err = newItem(c.text)
+			compared[i] = item and { stats = M.readStats(calc({ repSlotName = c.slot, repItem = item })) } or { error = err }
+		end
+	end
+	return { before = before, after = after, compared = compared, warnings = buildWarnings() }
 end
 
 function M.character()
