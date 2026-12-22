@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { loadBundledBuildsPack, searchIndexedBuilds, type IndexedBuildEntry } from "../data/builds.js";
 import { lruGet, lruSet, readResponseJsonWithCap, readResponseTextWithCap } from "../net/httpLimits.js";
 import type { FetcherOptions } from "./fetchers.js";
+import { createPhaseTimer, type PhaseTimingDebug } from "../util/phaseTiming.js";
 
 export interface CreatorFetcherOptions extends FetcherOptions {
   timeoutMs?: number;
@@ -107,6 +108,8 @@ export interface BuildGuidesResult {
   indexedBuilds: IndexedBuildEntry[];
   guideCount: number;
   guides: BuildGuideMatch[];
+  /** Per-phase timings (index_ms / feeds_ms) and total_ms. */
+  debug: PhaseTimingDebug;
 }
 
 export interface DiscoveredCreatorCandidate {
@@ -1003,6 +1006,7 @@ export async function fetchBuildGuides(
     customPath?: string;
   } = {},
 ): Promise<BuildGuidesResult> {
+  const timer = createPhaseTimer();
   const limit = Math.max(1, Math.min(40, opts.limit ?? 15));
   const indexed = searchIndexedBuilds({
     query: opts.query,
@@ -1011,6 +1015,7 @@ export async function fetchBuildGuides(
     limit,
     dataPath: opts.dataPath,
   });
+  timer.lap("index_ms");
 
   if (opts.offline) {
     return {
@@ -1022,6 +1027,7 @@ export async function fetchBuildGuides(
       indexedBuilds: indexed.builds,
       guideCount: 0,
       guides: [],
+      debug: timer.finish(),
     };
   }
 
@@ -1031,6 +1037,7 @@ export async function fetchBuildGuides(
     maxCreators: opts.maxCreators ?? 24,
     limit: 80,
   });
+  timer.lap("feeds_ms");
 
   const ascLower = (opts.ascendancy?.trim().toLowerCase() ?? "").replace(/[-\s]+/g, " ");
   let guides = pulse.videos.filter((v) => {
@@ -1079,6 +1086,7 @@ export async function fetchBuildGuides(
       warnings: v.warnings,
       patchVerified: true,
     })),
+    debug: timer.finish(),
   };
 }
 

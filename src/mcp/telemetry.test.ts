@@ -401,6 +401,28 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
 
     expect(extractTelemetryOutcome("poe2_explain_mechanic", { matched: null })).toEqual({ matched: false });
 
+    // Phase timings (debug.phase_ms + total_ms) are copied for the slow multi-phase tools only.
+    expect(
+      extractTelemetryOutcome("poe2_bulk_craft", {
+        strategies: [],
+        debug: {
+          phase_ms: { search_ms: 120, price_fetch_ms: 340, solver_ms: 99.6, bogus_ms: 5 },
+          total_ms: 560,
+        },
+      }),
+    ).toEqual({ phase_ms: { search_ms: 120, price_fetch_ms: 340, solver_ms: 100, total_ms: 560 } });
+    expect(
+      extractTelemetryOutcome("poe2_build_guides", {
+        debug: { phase_ms: { index_ms: -5, feeds_ms: 9_999_999, search_ms: "nope" } },
+      }),
+    ).toEqual({ phase_ms: { feeds_ms: 3_600_000 } });
+    expect(
+      extractTelemetryOutcome("poe2_profit_craft", { debug: { phase_ms: { solver_ms: Number.NaN, comps_ms: 42 } } }),
+    ).toEqual({ phase_ms: { comps_ms: 42 } });
+    expect(extractTelemetryOutcome("poe2_explain_mechanic", { matched: true, debug: { phase_ms: { search_ms: 10 } } })).toEqual({
+      matched: true,
+    });
+
     const errSummary = extractTelemetryOutcome(
       "poe2_pob_audit",
       null,
