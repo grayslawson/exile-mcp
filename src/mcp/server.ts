@@ -34,11 +34,13 @@ import { explainMechanic, searchKnowledge } from "../knowledge/search.js";
 import { fetchPoe2WikiSummary } from "../knowledge/wiki.js";
 import { assessBossReadiness, assessBossReadinessWithPob, type BossCharacter, type BossReadinessInput } from "../boss/readiness.js";
 import {
+  describeNinjaBuildsSource,
   NinjaBuildStore,
   syncNinjaBuildsFromRelease,
   type NinjaSearchPreset,
 } from "../meta/ninjaIndex.js";
 import { metaSnapshotAsync, type MetaSnapshotParams } from "../meta/snapshot.js";
+import { formatDataAge } from "../meta/sourcing.js";
 import { recommendJewels, type JewelRecommendParams } from "../pob/jewels.js";
 import {
   addCustomCreator,
@@ -1661,7 +1663,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_meta_live",
     description:
-      "Fetch live public poe.ninja PoE2 build meta & ascendancy shares, with optional ascendancy/skill/level filtering and top builds (falls back gracefully to bundled builds-1.0.json on HTTP 403/404). Read-only live HTTP GET; returns { source, league, totalBuilds, ascendancies, topBuilds?, warnings }. Use for ladder share stats; prefer poe2_meta_snapshot to save/compare peer snapshots, poe2_build_guides for creator guides/PoBs, or poe2_hype_scan for Reddit/YouTube chatter.",
+      "Fetch live public poe.ninja PoE2 build meta & ascendancy shares, with optional ascendancy/skill/level filtering and top builds. The undocumented build-index-state/getcharacteroverview endpoints degrade gracefully: on HTTP 403/timeout/5xx a long-TTL last-good cached copy is served with explicit source, fetched_at, age, age_seconds, stale and degraded_note fields instead of failing; if no last-good copy exists it falls back to local cached peers / bundled builds-1.0.json. Read-only live HTTP GET; returns { source, fetched_at, age, age_seconds, stale, degraded, degraded_note?, league, totalCharacters, ascendancies, topBuilds?, buildsSource?, warning? }. Use for ladder share stats; prefer poe2_meta_snapshot to save/compare peer snapshots, poe2_build_guides for creator guides/PoBs, or poe2_hype_scan for Reddit/YouTube chatter.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1679,7 +1681,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_prices_live",
     description:
-      "Fetch live public poe2scout PoE2 currency, omen, fragment, and unique item prices. Read-only live HTTP GET; returns { source, league, exPerDiv, items, fetchedAt } (errors cleanly on network/API failure). Use for live market rates; prefer poe2_price_item or poe2_price_batch to appraise rare items via Trade2 comps.",
+      "Fetch live public poe2scout PoE2 currency, omen, fragment, and unique item prices. Read-only live HTTP GET, conservatively paced (about 2 requests/sec) and honoring HTTP 429 Retry-After; on failure a 24h last-good cached copy is returned with source/age/stale/degraded_note instead of erroring. Returns { source, fetched_at, age, age_seconds, stale, degraded, degraded_note?, league, resolvedLeague, exPerDiv?, items, warning? }. Use for live market rates; prefer poe2_price_item or poe2_price_batch to appraise rare items via Trade2 comps.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1962,7 +1964,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_ninja_builds",
     description:
-      "Query the local indexed poe.ninja build SQLite database (~/.cache/exile-mcp/builds.sqlite) by league, ascendancy, main skill, required uniques, excluded terms, DPS/EHP/level floors, and ranking preset (dps, tanky, fast, sleeper). Optionally set sync=true to fetch the latest rolling build-index release before querying. Read-only query against local SQLite (or GitHub Release fetch when sync=true); returns { count, builds, stats, sync? }.",
+      "Query the local indexed poe.ninja build SQLite database (~/.cache/exile-mcp/builds.sqlite) by league, ascendancy, main skill, required uniques, excluded terms, DPS/EHP/level floors, and ranking preset (dps, tanky, fast, sleeper). Optionally set sync=true to fetch the latest rolling build-index release before querying; a failed sync still serves the local snapshot with degraded_note. Read-only query against local SQLite (or GitHub Release fetch when sync=true); returns { count, builds, stats, sync?, source, fetched_at, age, age_seconds, stale, degraded, degraded_note? } where source is the local build-index snapshot and age/stale flag snapshots older than 24h.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -3875,17 +3877,29 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               const divItem = results
                 .flatMap((r) => r.items)
                 .find((it) => /^divine orb$/i.test(it.name) && typeof it.priceEx === "number");
+              const degraded = results.some((r) => r.degraded);
+              const stale = results.some((r) => r.stale);
+              const anyLastGood = results.some((r) => r.source === "poe2scout_last_good_cache");
+              const maxAgeSeconds = Math.max(0, ...results.map((r) => r.age_seconds ?? 0));
+              const notes = [...new Set(results.map((r) => r.degraded_note).filter((n): n is string => Boolean(n)))];
+              const warnings = [...new Set(results.map((r) => r.warning).filter((n): n is string => Boolean(n)))];
               return {
                 jsonrpc: "2.0",
                 id,
                 result: textResult(
                   {
-                    source: "poe2scout",
+                    source: anyLastGood ? "poe2scout_last_good_cache" : "poe2scout",
                     league: results[0]!.league,
                     categories: cats,
                     by_category,
                     exPerDiv: divItem?.priceEx ?? null,
                     fetchedAt: new Date().toISOString(),
+                    age: maxAgeSeconds > 0 ? formatDataAge(maxAgeSeconds * 1000) : "just now",
+                    age_seconds: maxAgeSeconds,
+                    stale,
+                    degraded,
+                    ...(notes.length ? { degraded_note: notes.join(" ") } : {}),
+                    ...(warnings.length ? { warning: warnings.join(" ") } : {}),
                   },
                   patch,
                 ),
@@ -4174,6 +4188,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                     builds,
                     stats,
                     ...(syncResult ? { sync: syncResult } : {}),
+                    ...describeNinjaBuildsSource(stats, syncResult),
                   },
                   patch,
                   { toolName: name },
