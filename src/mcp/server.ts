@@ -144,7 +144,11 @@ import {
   type McpProfile,
 } from "./profile.js";
 
-export const EXILE_MCP_VERSION = "0.2.0-alpha.11"; // x-release-please-version
+import { formatDataVintage, getDataVintage } from "../data/vintage.js";
+import { EXILE_MCP_USER_AGENT } from "../net/userAgent.js";
+import { EXILE_MCP_VERSION } from "../version.js";
+
+export { EXILE_MCP_VERSION };
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -240,7 +244,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "exile-mcp_status",
     description:
-      "Report exile-mcp version, MIT license, patch coverage, bundled mod pools, registered tools/resources/prompts, local memory summary, and Trade2 rate-limit stats. Read-only offline call; returns { name, version, license, patch, bundledPoolClasses, tools, resources, prompts, memory, trade_rate_limit, update_available?, telemetry_tip? }.",
+      "Report exile-mcp version, MIT license, patch coverage, dataset vintage (live catalog, PoB2 data revision, NeverSink reference filter, processing date), bundled mod pools, registered tools/resources/prompts, local memory summary, and Trade2 rate-limit stats. Read-only offline call; returns { name, version, license, patch, data_vintage, bundledPoolClasses, tools, resources, prompts, memory, trade_rate_limit, update_available?, telemetry_tip? }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: { type: "object", properties: {} },
   },
@@ -2318,6 +2322,7 @@ function stampProvenance(data: unknown, patch: string, toolName?: string): Recor
     version: EXILE_MCP_VERSION,
     patch,
     verifiedByRulesEngine: isRulesEngineVerified(data, toolName),
+    data_vintage: formatDataVintage(),
   };
   const hint = shouldAttachFeedbackHint(data, toolName) ? { feedback_hint: FEEDBACK_HINT } : {};
   if (data && typeof data === "object" && !Array.isArray(data)) {
@@ -2850,6 +2855,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                   version: EXILE_MCP_VERSION,
                   license: "MIT",
                   patch,
+                  data_vintage: getDataVintage(opts.dataPath),
                   mcp_profile: profile,
                   exposed_tool_count: exposedTools.length,
                   total_tool_count: EXILE_MCP_TOOLS.length,
@@ -3348,7 +3354,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               },
               {
                 defaultLeague,
-                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+                userAgent: EXILE_MCP_USER_AGENT,
               },
             );
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
@@ -3496,7 +3502,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           case "poe2_trade_search": {
             const out = await searchTrade2(args as Trade2LiveSearchParams, {
               defaultLeague,
-              userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+              userAgent: EXILE_MCP_USER_AGENT,
             });
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
@@ -3505,7 +3511,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               { ...(args as FindCraftingBasesParams), dataPath: opts.dataPath },
               {
                 defaultLeague,
-                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+                userAgent: EXILE_MCP_USER_AGENT,
               },
             );
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
@@ -3515,7 +3521,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               { ...(args as FindCraftSnipesParams), dataPath: opts.dataPath },
               {
                 defaultLeague,
-                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+                userAgent: EXILE_MCP_USER_AGENT,
               },
             );
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
@@ -3525,7 +3531,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               { ...(args as FindCraftFixSnipesParams), dataPath: opts.dataPath },
               {
                 defaultLeague,
-                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+                userAgent: EXILE_MCP_USER_AGENT,
               },
             );
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
@@ -3539,7 +3545,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               },
               {
                 defaultLeague,
-                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+                userAgent: EXILE_MCP_USER_AGENT,
               },
             );
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
@@ -3553,11 +3559,11 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               },
               {
                 fetchImpl: opts.tradeFetchImpl,
-                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+                userAgent: EXILE_MCP_USER_AGENT,
                 trade: {
                   defaultLeague,
                   fetchImpl: opts.tradeFetchImpl,
-                  userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+                  userAgent: EXILE_MCP_USER_AGENT,
                 },
               },
             );
@@ -3566,7 +3572,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           case "poe2_trade_upgrade_search": {
             const out = await searchUpgrades(args as unknown as UpgradeSearchParams, {
               defaultLeague,
-              userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+              userAgent: EXILE_MCP_USER_AGENT,
             });
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
@@ -3615,7 +3621,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               },
               {
                 defaultLeague,
-                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+                userAgent: EXILE_MCP_USER_AGENT,
               },
             );
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
@@ -3746,7 +3752,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               liveComps: typeof args.live_comps === "boolean" ? args.live_comps : opts.liveComps,
               trade: {
                 fetchImpl: opts.tradeFetchImpl,
-                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+                userAgent: EXILE_MCP_USER_AGENT,
               },
               meta_context:
                 args.meta_context && typeof args.meta_context === "object"

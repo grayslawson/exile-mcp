@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { lruGet, lruSet } from "../net/httpLimits.js";
+import { resolveUserAgent } from "../net/userAgent.js";
 import { POE2_RUNES_AND_CORES } from "../pob/runes.js";
 import {
   clearTrade2RateLimitStateFile,
@@ -29,7 +30,6 @@ import {
   type Trade2SortOption,
 } from "./url.js";
 
-const DEFAULT_TRADE2_USER_AGENT = "exile-mcp/0.1.0-alpha.16 (+https://github.com/grayslawson/exile-mcp)";
 export const TRADE2_API_BASE = "https://www.pathofexile.com/api/trade2";
 const TRADE2_WEB_BASE = "https://www.pathofexile.com/trade2/search/poe2";
 const FETCH_TIMEOUT_MS = 15_000;
@@ -1830,7 +1830,7 @@ export async function ensureTrade2StatsLoaded(options?: Trade2SearchOptions): Pr
     nowImpl: options?.nowImpl ?? Date.now,
     maxRetries: options?.maxRetries ?? DEFAULT_MAX_RETRIES,
     maxWaitMs: options?.maxWaitMs ?? MAX_RATE_LIMIT_WAIT_MS,
-    userAgent: options?.userAgent ?? DEFAULT_TRADE2_USER_AGENT,
+    userAgent: resolveUserAgent(options?.userAgent),
     fallbackUrl: `${TRADE2_API_BASE}/data/stats`,
     cacheDir: options?.cacheDir,
     rateLimitStateFile: options?.rateLimitStateFile,
@@ -1883,7 +1883,7 @@ export async function fetchTrade2Items(
   const fetchImpl = opts.fetchImpl ?? fetch;
   const sleepImpl = opts.sleepImpl ?? defaultSleep;
   const nowImpl = opts.nowImpl ?? Date.now;
-  const userAgent = opts.userAgent?.trim() || DEFAULT_TRADE2_USER_AGENT;
+  const userAgent = resolveUserAgent(opts.userAgent);
   const maxRetries = opts.maxRetries ?? DEFAULT_MAX_RETRIES;
   const maxWaitMs = opts.maxWaitMs ?? MAX_RATE_LIMIT_WAIT_MS;
   const skipCacheRead = Boolean(opts.bypassCache || opts.noCache);
@@ -2060,7 +2060,7 @@ export async function searchTrade2(
   const fetchImpl = opts.fetchImpl ?? fetch;
   const sleepImpl = opts.sleepImpl ?? defaultSleep;
   const nowImpl = opts.nowImpl ?? Date.now;
-  const userAgent = opts.userAgent?.trim() || DEFAULT_TRADE2_USER_AGENT;
+  const userAgent = resolveUserAgent(opts.userAgent);
   const cacheTtlMs = opts.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS;
   const maxRetries = opts.maxRetries ?? DEFAULT_MAX_RETRIES;
   const maxWaitMs = opts.maxWaitMs ?? MAX_RATE_LIMIT_WAIT_MS;

@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { searchIndexedBuilds } from "../data/builds.js";
+import { resolveUserAgent } from "../net/userAgent.js";
 import {
   DEFAULT_POE2_LEAGUE,
   POE2_LEAGUE_CHRONOLOGY,
@@ -31,7 +32,6 @@ import {
   readResponseTextWithCap,
 } from "../net/httpLimits.js";
 
-const DEFAULT_USER_AGENT = "exile-mcp/0.1.0-alpha.16 (+https://github.com/grayslawson/exile-mcp)";
 const FETCH_TIMEOUT_MS = 15_000;
 
 export interface FetcherOptions {
@@ -137,7 +137,7 @@ function chronologyRank(leagueName: string): number {
 function buildHeaders(userAgent?: string, accept = "application/json"): Record<string, string> {
   return {
     accept,
-    "user-agent": userAgent?.trim() || DEFAULT_USER_AGENT,
+    "user-agent": resolveUserAgent(userAgent),
   };
 }
 

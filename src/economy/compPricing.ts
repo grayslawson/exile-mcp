@@ -1,4 +1,5 @@
 import { MAX_ITEM_TEXT_BYTES } from "../crafting/parser.js";
+import { resolveUserAgent } from "../net/userAgent.js";
 import { ensureTrade2StatsLoaded, fetchTrade2WithRateLimit, searchTrade2, TRADE2_API_BASE, type Trade2ItemPrice, type Trade2SearchOptions } from "../trade/search.js";
 import { exchangeRateFromResponse, fetchExchangeRates, type ExchangeRates } from "../trade/exchange.js";
 import type { Trade2LiveSearchParams } from "../trade/search.js";
@@ -768,7 +769,7 @@ async function fetchDirectExPerDivine(league: string, opts: Trade2SearchOptions 
         headers: {
           "content-type": "application/json",
           accept: "application/json",
-          "user-agent": opts.userAgent?.trim() || "exile-mcp",
+          "user-agent": resolveUserAgent(opts.userAgent),
         },
         body: JSON.stringify({ query: { status: { option: "online" }, have: ["exalted"], want: ["divine"] }, sort: { have: "asc" }, engine: "new" }),
       },

@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadBundledBuildsPack, searchIndexedBuilds, type IndexedBuildEntry } from "../data/builds.js";
 import { lruGet, lruSet, readResponseJsonWithCap, readResponseTextWithCap } from "../net/httpLimits.js";
+import { EXILE_MCP_BROWSER_USER_AGENT, resolveUserAgent } from "../net/userAgent.js";
 import type { FetcherOptions } from "./fetchers.js";
 
 export interface CreatorFetcherOptions extends FetcherOptions {
@@ -381,7 +382,7 @@ export async function resolveYoutubeChannel(
 
   const res = await fetchFn(pageUrl, {
     headers: {
-      "user-agent": "Mozilla/5.0 (compatible; exile-mcp/0.1.0-alpha.7; +https://github.com/grayslawson/exile-mcp)",
+      "user-agent": EXILE_MCP_BROWSER_USER_AGENT,
       "accept-language": "en-US,en;q=0.9",
     },
     redirect: "manual",
@@ -858,7 +859,7 @@ export async function fetchCreatorPulse(
           const res = await fetchFn(feedUrl, {
             headers: {
               accept: "application/atom+xml, application/rss+xml, application/xml, text/xml",
-              "user-agent": "exile-mcp/0.1.0-alpha.7 (+https://github.com/grayslawson/exile-mcp)",
+              "user-agent": resolveUserAgent(),
             },
             redirect: "manual",
             signal: AbortSignal.timeout(timeoutMs),
@@ -1115,7 +1116,7 @@ export async function discoverNewCreators(
       const arcticUrl = `https://arctic-shift.photon-reddit.com/api/posts/search?${params.toString()}`;
       try {
         const res = await fetchFn(arcticUrl, {
-          headers: { accept: "application/json", "user-agent": "exile-mcp/0.1.0-alpha.7 (+https://github.com/grayslawson/exile-mcp)" },
+          headers: { accept: "application/json", "user-agent": resolveUserAgent() },
           signal: AbortSignal.timeout(timeoutMs),
         });
         if (!res.ok) return [];
@@ -1168,7 +1169,7 @@ export async function discoverNewCreators(
         try {
           const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(videoUrl)}&format=json`;
           const r = await fetchFn(oembedUrl, {
-            headers: { accept: "application/json", "user-agent": "exile-mcp/0.1.0-alpha.7" },
+            headers: { accept: "application/json", "user-agent": resolveUserAgent() },
             signal: AbortSignal.timeout(Math.min(timeoutMs, 6_000)),
           });
           if (!r.ok) return null;

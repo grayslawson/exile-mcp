@@ -10,6 +10,7 @@
  *   instead of failing the tool call.
  */
 
+import { resolveUserAgent } from "../net/userAgent.js";
 import {
   DEFAULT_MAX_JSON_RESPONSE_BYTES,
   lruGet,
@@ -18,7 +19,6 @@ import {
 } from "../net/httpLimits.js";
 import { LastGoodStore } from "./sourcing.js";
 
-export const DEFAULT_NINJA_USER_AGENT = "exile-mcp/0.1.0-alpha.28 (+https://github.com/grayslawson/exile-mcp)";
 export const NINJA_INDEX_TTL_MS = 15 * 60_000;
 export const NINJA_CHARACTER_TTL_MS = 24 * 3_600_000;
 export const DEFAULT_NINJA_TIMEOUT_MS = 15_000;
@@ -196,7 +196,7 @@ export class NinjaClient {
 
   constructor(opts: NinjaClientOptions = {}) {
     this.fetchImpl = opts.fetchImpl ?? fetch;
-    this.userAgent = opts.userAgent?.trim() || DEFAULT_NINJA_USER_AGENT;
+    this.userAgent = resolveUserAgent(opts.userAgent);
     const rps = opts.rateLimitPerSec ?? DEFAULT_NINJA_RATE_LIMIT_PER_SEC;
     this.minIntervalMs = rps > 0 ? Math.ceil(1000 / rps) : 0;
     this.maxRetries = Math.max(0, opts.maxRetries ?? 2);

@@ -82,7 +82,7 @@ describe("poe2_submit_feedback (src/mcp/feedback.ts)", () => {
     expect(res.envelope.schemaVersion).toBe(1);
     expect(res.envelope.kind).toBe("user_feedback");
     expect(res.envelope.exileMcpVersion).toBe(EXILE_MCP_VERSION);
-    expect(res.envelope.patch).toBe("1.0.0c");
+    expect(res.envelope.patch).toBe("1.0.0C");
     expect(res.envelope.payload.feedbackKind).toBe("bug");
     expect(res.envelope.payload.toolName).toBe("poe2_pob_audit");
     expect(res.envelope.payload.platform).toBe(process.platform);
@@ -142,7 +142,7 @@ describe("poe2_submit_feedback (src/mcp/feedback.ts)", () => {
     };
     expect(posted.schemaVersion).toBe(1);
     expect(posted.kind).toBe("user_feedback");
-    expect(posted.patch).toBe("1.0.0c");
+    expect(posted.patch).toBe("1.0.0C");
     expect(posted.payload.feedbackKind).toBe("feature");
     expect(posted.payload.title).toBe("Add Delirium anoint cost breakdown");
     expect(posted.payload.toolName).toBe("poe2_anoint_plan");
