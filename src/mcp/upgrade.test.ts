@@ -5,16 +5,20 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  buildKnownLatestUpdateNotice,
   buildUpdateAvailableNotice,
   checkForUpdate,
   compareSemver,
   DEFAULT_UPDATE_CHECK_URL,
   detectInstallMethod,
+  EXILE_MCP_LATEST_ENV,
   EXILE_MCP_REPO,
   formatUpdateStderrBanner,
   formatUpgradeInstructions,
+  normalizeVersionTag,
   parseSha256Sums,
   readCachedUpdateCheck,
+  readKnownLatestVersion,
   resolveLatestReleaseAssetUrls,
   updateModPoolData,
 } from "./upgrade.js";
@@ -24,6 +28,7 @@ const tempDirs: string[] = [];
 afterEach(() => {
   delete process.env.DO_NOT_TRACK;
   delete process.env.EXILE_MCP_NO_UPDATE_CHECK;
+  delete process.env.EXILE_MCP_LATEST;
   delete process.env.EXILE_MCP_UPDATE_CHECK_URL;
   while (tempDirs.length) {
     rmSync(tempDirs.pop()!, { recursive: true, force: true });
@@ -38,6 +43,54 @@ describe("exile-mcp upgrade & hot data updates", () => {
     expect(compareSemver("0.2.0", "1.0.0-rc.1")).toBe(-1);
     expect(compareSemver("0.4.0-alpha.1", "0.4.0-alpha.2")).toBe(-1);
     expect(compareSemver("0.4.0-alpha.2", "0.4.0")).toBe(-1);
+  });
+
+  it("reads EXILE_MCP_LATEST offline and builds a one-line upgrade notice without any network call", () => {
+    expect(EXILE_MCP_LATEST_ENV).toBe("EXILE_MCP_LATEST");
+    expect(normalizeVersionTag("v0.2.0-alpha.12")).toBe("0.2.0-alpha.12");
+    expect(normalizeVersionTag(" 1.0.0 ")).toBe("1.0.0");
+    expect(normalizeVersionTag("../../etc/passwd")).toBeNull();
+    expect(normalizeVersionTag("latest")).toBeNull();
+    expect(normalizeVersionTag(undefined)).toBeNull();
+
+    expect(readKnownLatestVersion({})).toBeNull();
+    expect(readKnownLatestVersion({ EXILE_MCP_LATEST: "v0.2.0-alpha.12" })).toBe("0.2.0-alpha.12");
+    expect(readKnownLatestVersion({ EXILE_MCP_LATEST: "not-a-version" })).toBeNull();
+
+    delete process.env.EXILE_MCP_NO_UPDATE_CHECK;
+    delete process.env.DO_NOT_TRACK;
+    const notice = buildKnownLatestUpdateNotice("0.2.0-alpha.11", "v0.2.0-alpha.12");
+    expect(notice).not.toBeNull();
+    expect(notice?.current).toBe("0.2.0-alpha.11");
+    expect(notice?.latest).toBe("0.2.0-alpha.12");
+    expect(notice?.summary).toBe("update available: 0.2.0-alpha.11 → 0.2.0-alpha.12");
+    expect(notice?.release_url).toBe("https://github.com/grayslawson/exile-mcp/releases/tag/v0.2.0-alpha.12");
+    expect(notice?.upgrade_command.length).toBeGreaterThan(0);
+
+    // Equal or older "latest" never prompts.
+    expect(buildKnownLatestUpdateNotice("0.2.0-alpha.12", "0.2.0-alpha.12")).toBeNull();
+    expect(buildKnownLatestUpdateNotice("0.3.0", "0.2.0-alpha.12")).toBeNull();
+    expect(buildKnownLatestUpdateNotice("0.2.0-alpha.11", "garbage")).toBeNull();
+
+    // Opt-outs win over EXILE_MCP_LATEST.
+    process.env.EXILE_MCP_NO_UPDATE_CHECK = "1";
+    expect(buildKnownLatestUpdateNotice("0.2.0-alpha.11", "9.9.9")).toBeNull();
+    delete process.env.EXILE_MCP_NO_UPDATE_CHECK;
+    process.env.DO_NOT_TRACK = "1";
+    expect(buildKnownLatestUpdateNotice("0.2.0-alpha.11", "9.9.9")).toBeNull();
+  });
+
+  it("includes the one-line summary on notices built from checkForUpdate results", () => {
+    const notice = buildUpdateAvailableNotice({
+      currentVersion: "0.2.0-alpha.11",
+      latestVersion: "0.2.0-alpha.12",
+      updateAvailable: true,
+      installMethod: "npx",
+      upgradeCommand: "npx -y exile-mcp@latest",
+      source: "npm",
+      checkedAt: new Date().toISOString(),
+    });
+    expect(notice?.summary).toBe("update available: 0.2.0-alpha.11 → 0.2.0-alpha.12");
   });
 
   it("checks npm/GitHub for updates and caches result", async () => {

@@ -439,7 +439,11 @@ Batched PoB2 simulations (`poe2_whatif`, `poe2_pob_weights`, `poe2_pob_audit`, `
 
 ### Rate-Limit-Safe Trade2 & Signed-In Searches (`EXILE_MCP_POESESSID`)
 
-`exile-mcp` uses header-aware `X-Rate-Limit-*` proactive pacing (separate `search` / `fetch` / `exchange` buckets for `Ip` + `Account`), in-flight deduplication, 10-item fetch batching with a 10m per-ID disk cache (5m search cache), and atomic cross-process rate-limit state sharing. Set `EXILE_MCP_POESESSID` in your MCP server `env` block to run weighted Trade2 searches signed in. It is sent **only** to the official `pathofexile.com` Trade2 API and is never logged, returned, or included in telemetry.
+`exile-mcp` uses header-aware `X-Rate-Limit-*` proactive pacing (separate `search` / `fetch` / `exchange` buckets for `Ip` + `Account`), in-flight deduplication, 10-item fetch batching with a 10m per-ID disk cache (5m search cache), and atomic cross-process rate-limit state sharing.
+
+**Does a POESESSID raise Trade2 limits or prevent 429s?** No. Per GGG, signing in changes how Trade2 attributes your requests — the trade search policy is tracked against your **account instead of your shared IP, with the same limits**. So a session cookie does not grant extra requests and does not guarantee you will avoid `429`s; it helps when several people share one IP (CGNAT, household, VPN exit) and it unlocks weighted searches, which the anonymous query-complexity cap rejects. Rate-limit pacing and backoff still apply either way.
+
+To use a signed-in session, run `exile-mcp auth login` in your own terminal — it prompts on hidden stdin and stores the cookie in the OS keyring (`secret-tool` on Linux, DPAPI on Windows). `exile-mcp auth status` shows whether one is configured (`env` or `keyring`) and `exile-mcp auth logout` removes it. `EXILE_MCP_POESESSID` still works as an env fallback. Never paste a session cookie into chat, a commit, or a shared config file; it is sent **only** to the official `pathofexile.com` Trade2 API and is never logged, returned, or included in telemetry.
 
 Example `.mcp.json` / `.cursor/mcp.json` with optional `env` overrides:
 
@@ -450,7 +454,6 @@ Example `.mcp.json` / `.cursor/mcp.json` with optional `env` overrides:
       "command": "npx",
       "args": ["-y", "exile-mcp@latest"],
       "env": {
-        "EXILE_MCP_POESESSID": "your-optional-poesessid",
         "EXILE_MCP_POB_SRC": "/optional/path/to/PathOfBuilding-PoE2",
         "LUAJIT": "luajit"
       }
@@ -474,6 +477,10 @@ npx -y exile-mcp report-sale --item @item.txt --sold "4 div" --dry-run
 ## Updating an installation
 
 The installer uses `npx -y exile-mcp@latest` by default. Restart the MCP host to pick up a new release, or use `init --pin` when the workspace needs a fixed version. Run `exile-mcp upgrade --check` to check for package updates or `exile-mcp upgrade --refresh-skills` to refresh installed skills. Use `exile-mcp update-data` to validate and install updated game data into the local data directory.
+
+When a newer release is known, `exile-mcp_status` carries `update_available` (full notice, including `upgrade_command` and a one-line `summary`: `update available: <current> → <latest>`) plus `update_notice` (the one-line summary string), and the first successful tool result of a session carries the same `update_available` notice once. The notice is attached compactly: `content[0].text` and `structuredContent` stay identical JSON. Set `EXILE_MCP_NO_UPDATE_CHECK=1` (or `DO_NOT_TRACK=1`) to disable it entirely.
+
+For air-gapped or wrapper-managed installs, `EXILE_MCP_LATEST=0.2.0-alpha.12` (a semver string, `v` prefix optional) supplies the latest version out of band: the same `update_available` prompt and status line appear with **zero network calls** and no cache file read.
 
 ## 15. Troubleshooting & Environment Variables
 
@@ -499,7 +506,9 @@ npx -y exile-mcp eval
 | `EXILE_MCP_POB_SRC` | Auto-detected (Windows/macOS/Linux) | Path to a `PathOfBuilding-PoE2` checkout or install folder for headless LuaJIT simulations |
 | `LUAJIT` | `luajit` on `PATH` (or Scoop/Winget/Choco) | Path to the `luajit` executable used by the headless PoB2 engine |
 | `POB_ENGINE_URL` | _(unset)_ | Optional HTTP `services/pob-engine` URL (`POST /op`) instead of local LuaJIT |
-| `EXILE_MCP_POESESSID` | _(unset)_ | Optional `pathofexile.com` session cookie for signed-in Trade2 weighted searches (never logged or sent to telemetry) |
+| `EXILE_MCP_POESESSID` | _(unset)_ | Optional `pathofexile.com` session cookie for signed-in Trade2 weighted searches (moves trade-search rate-limit accounting from IP to account; same limits. Prefer `exile-mcp auth login`; never logged or sent to telemetry) |
+| `EXILE_MCP_LATEST` | _(unset)_ | Optional known-latest version (e.g. `0.2.0-alpha.12`) for the offline upgrade prompt; no network or cache read |
+| `EXILE_MCP_NO_UPDATE_CHECK` | _(unset)_ | Set `1` to disable update checks and the `update_available` notice |
 | `EXILE_MCP_LIVE_COMPS` | `1` (on) | Set `0` to skip live Trade2 comp pricing in `poe2_price_item` and use the zero-comp heuristic only |
 | `EXILE_MCP_DATA_PATH` | Bundled `data/mod-pools-1.0.json.gz` | Override path to a custom or patch-day PoE2 mod-pool `.json` / `.json.gz` pack |
 | `EXILE_MCP_TOKEN` | _(unset — open localhost)_ | Bearer token required on `/mcp` and `/api/tools/:name` in `--http` mode (verified with timing-safe SHA-256 comparison) |
