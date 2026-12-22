@@ -62,12 +62,12 @@ npm run build && npm run build:mcpb
 
 ## MCP 工具精简模式（`core` vs `--profile full`）
 
-为避免 63 个工具一次性撑爆 AI 上下文窗口，`exile-mcp` 默认以 **`core` 精简模式** 启动：
+为避免 66 个工具一次性撑爆 AI 上下文窗口，`exile-mcp` 默认以 **`core` 精简模式** 启动：
 
 | 模式 | 启动方式 | 暴露工具数 | 说明 |
 | --- | --- | --- | --- |
 | **`core`（默认）** | `exile-mcp` 或 `exile-mcp mcp` | **10 个核心工具** | 包含 `exile-mcp_status`、`poe2_search_knowledge`、`poe2_craft_next`、`poe2_craft_plan`、`poe2_craft_coach`、`poe2_pob_audit`、`poe2_price_item`、`poe2_trade_search`、`poe2_memory`，以及 **`poe2_module` 动态调度器** |
-| **`full`（完整）** | `exile-mcp --profile=full` 或 `exile-mcp mcp --profile=full` | **全部 63 个工具** | 直接展开全量 63 个 MCP 工具、12 个资源与 6 个引导提示词 |
+| **`full`（完整）** | `exile-mcp --profile=full` 或 `exile-mcp mcp --profile=full` | **全部 66 个工具** | 直接展开全量 66 个 MCP 工具、12 个资源与 6 个引导提示词 |
 
 在默认的 `core` 模式下，AI 可以通过 **`poe2_module`** 按 8 大模块（`knowledge`、`crafting`、`pob`、`trade`、`economy`、`filter`、`meta`、`memory`）按需列出并调用剩余工具，兼顾低 token 消耗与完整能力。
 
@@ -75,7 +75,7 @@ npm run build && npm run build:mcpb
 
 ## 功能概览与历史基准测试
 
-- **`core` 10 工具精简模式** + `poe2_module` 调度器（`list`/`search`/`describe`/`call`）；`--profile full` 展开全部 63 个工具。
+- **`core` 10 工具精简模式** + `poe2_module` 调度器（`list`/`search`/`describe`/`call`）；`--profile full` 展开全部 66 个工具。
 - `poe2_craft_coach`、联合购物车 + 半成品交易、概率置信区间；SQLite+FTS5 `gamedata.sqlite` + `exile-mcp update-data`；`include_wiki`。
 - PoB2：`pob import-local`、`patch-impact` / `map-clear` / `explain-calc`、Raw vs. Sustainable 审计摘要 + Deflect %。
 - `poe.ninja` protobuf 索引、系统钥匙串登录（`auth login`）、GFN 安全掩码过滤器生成/修复（`--gfn`）、GFN Steam 覆盖层模式（`--mode gfn`）。
@@ -98,7 +98,7 @@ npm run build && npm run build:mcpb
 
 ```bash
 # 环境诊断、热更新与本地 PoB2 导入
-exile-mcp doctor                              # 检查 Node >=24、词缀池、63 工具、12 资源、6 提示词与 PoB2 引擎
+exile-mcp doctor                              # 检查 Node >=24、词缀池、66 工具、12 资源、6 提示词与 PoB2 引擎
 exile-mcp update-data                         # 1 秒在线热更新 mod-pools-1.0.json.gz 至 ~/.exile-mcp/data/（无需重装包）
 exile-mcp pob import-local --list             # 列出本地 Path of Building (PoE2) 存档目录中的角色配装
 exile-mcp pob import-local <名称或路径>       # 直接导入本地 PoB2 XML 配装并解析

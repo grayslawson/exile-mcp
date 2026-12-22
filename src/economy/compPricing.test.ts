@@ -1001,3 +1001,379 @@ Item Level: 69
     expect(out.recommendedStartPrice).not.toContain("~0 div");
   });
 });
+
+describe("clean 2-mod fractured crafting-base multi-anchor pricing", () => {
+  const FRACTURED_MERCILESS_PLUS_CRIT_BOW = [
+    "Item Class: Bows",
+    "Rarity: Rare",
+    "Storm Bite",
+    "Warmonger Bow",
+    "--------",
+    "Item Level: 82",
+    "--------",
+    "177(170-179)% increased Physical Damage (fractured)",
+    "60(55-60)% increased Critical Hit Chance",
+    "--------",
+    "Fractured Item",
+  ].join("\n");
+
+  const FRACTURED_MERCILESS_PLUS_OF_MANY_BOW = [
+    "Item Class: Bows",
+    "Rarity: Rare",
+    "Gale Horn",
+    "Warmonger Bow",
+    "--------",
+    "Item Level: 82",
+    "--------",
+    "177(170-179)% increased Physical Damage (fractured)",
+    "Bow Attacks fire 2 additional Arrows",
+    "--------",
+    "Fractured Item",
+  ].join("\n");
+
+  const makeMultiAnchorFetch = (
+    searchBodies: any[],
+    onSearch: (body: any, callIndex: number) => { total: number; listings: Array<{ amount: number; currency: string }> },
+  ): typeof fetch => {
+    const listingsByQuery = new Map<string, Array<{ amount: number; currency: string }>>();
+    return (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/trade2/exchange/")) {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        const have = body?.query?.have?.[0];
+        const want = body?.query?.want?.[0];
+        if (have === "chaos" && want === "divine") {
+          return new Response(
+            JSON.stringify({ result: { o1: { listing: { offers: [{ exchange: { currency: "chaos", amount: 30 }, item: { currency: "divine", amount: 1 } }] } } } }),
+            { status: 200 },
+          );
+        }
+        if (have === "chaos" && want === "exalted") {
+          return new Response(
+            JSON.stringify({ result: { o1: { listing: { offers: [{ exchange: { currency: "chaos", amount: 0.12 }, item: { currency: "exalted", amount: 1 } }] } } } }),
+            { status: 200 },
+          );
+        }
+        if (have === "exalted" && want === "divine") {
+          return new Response(
+            JSON.stringify({ result: { o1: { listing: { offers: [{ exchange: { currency: "exalted", amount: 250 }, item: { currency: "divine", amount: 1 } }] } } } }),
+            { status: 200 },
+          );
+        }
+      }
+      if (url.includes("/api/trade2/search/")) {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        const idx = searchBodies.length;
+        searchBodies.push(body);
+        const res = onSearch(body, idx);
+        const qid = `QMULTI_${idx}`;
+        listingsByQuery.set(qid, res.listings);
+        const ids = res.listings.map((_, k) => `${qid}_item_${k}`);
+        return new Response(JSON.stringify({ id: qid, total: res.total, result: ids }), { status: 200 });
+      }
+      if (url.includes("/api/trade2/fetch/")) {
+        const rawIds = url.split("/fetch/")[1]!.split("?")[0]!.split(",");
+        const qid = rawIds[0]!.split("_item_")[0]!;
+        const listings = listingsByQuery.get(qid) ?? [];
+        const result = rawIds.map((id) => {
+          const k = Number(id.split("_item_")[1]);
+          const price = listings[k]!;
+          return {
+            id,
+            listing: { price: { amount: price.amount, currency: price.currency, type: "~price" }, indexed: "2026-01-01T00:00:00Z", account: { name: `acc_${k}` } },
+            item: { name: "Warmonger Bow", typeLine: "Warmonger Bow", ilvl: 82, properties: [], explicitMods: [] },
+          };
+        });
+        return new Response(JSON.stringify({ result }), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+  };
+
+  it("anchors fractured Merciless + T1 60% Local Crit bow to bare single-fractured base floor when 2-mod combos return 0", async () => {
+    const bodies: any[] = [];
+    const fetchImpl = makeMultiAnchorFetch(bodies, (body) => {
+      const filters: Array<{ id: string }> = body?.query?.stats?.[0]?.filters ?? [];
+      const nonPseudo = filters.filter((f) => !f.id.startsWith("pseudo."));
+      if (nonPseudo.length >= 2) {
+        return { total: 0, listings: [] };
+      }
+      // Bare single-fractured Merciless Warmonger Bow floor query
+      return {
+        total: 6,
+        listings: [
+          { amount: 160, currency: "divine" },
+          { amount: 170, currency: "divine" },
+          { amount: 175, currency: "divine" },
+          { amount: 185, currency: "divine" },
+          { amount: 190, currency: "divine" },
+        ],
+      };
+    });
+
+    const out = await priceItemWithComps({
+      item_text: FRACTURED_MERCILESS_PLUS_CRIT_BOW,
+      liveComps: true,
+      trade: trade(fetchImpl),
+    });
+
+    expect(out.pricingMethod).toBe("live_comps");
+    expect(out.tierBand).not.toBe("vendor");
+    expect(out.fractured_floor_div).toBe(170);
+    expect(out.estimatedMinDiv).toBeGreaterThanOrEqual(out.fractured_floor_div!);
+    expect(out.comps.fracturedFloor?.div).toBe(170);
+    expect(out.caveat).toMatch(/bare single-fractured Warmonger Bow floor/i);
+    expect(out.caveat).toMatch(/170 div/i);
+    expect(out.sellingTips.some((t) => /bare single-fractured Warmonger Bow floor/i.test(t))).toBe(true);
+    expect(conversionConsistent(out.recommendedStartPrice)).toBe(true);
+
+    // Final query must be the bare single-fractured base floor (NOT the Crit mod!)
+    const floorBody = bodies[bodies.length - 1];
+    expect(floorBody.query.type).toBe("Warmonger Bow");
+    expect(floorBody.query.filters.type_filters.filters.ilvl.min).toBe(82);
+    expect(floorBody.query.filters.misc_filters.filters.fractured_item.option).toBe("true");
+    expect(floorBody.query.filters.misc_filters.filters.corrupted.option).toBe("false");
+    const floorFilters: Array<{ id: string; value?: { min?: number } }> = floorBody.query.stats[0].filters;
+    expect(floorFilters).toHaveLength(1);
+    expect(floorFilters[0]!.id).toMatch(/^fractured\./);
+    expect(floorFilters[0]!.id).toContain("stat_1509134228");
+  });
+
+  it("queries bare fractured floor on thin (< minComps) fractured Merciless + of Many combo comps and clamps floor up", async () => {
+    const bodies: any[] = [];
+    const fetchImpl = makeMultiAnchorFetch(bodies, (body) => {
+      const filters: Array<{ id: string }> = body?.query?.stats?.[0]?.filters ?? [];
+      const nonPseudo = filters.filter((f) => !f.id.startsWith("pseudo."));
+      if (nonPseudo.length >= 2) {
+        // Only 3 thin combo comps (< minComps 5) with suspiciously low bait prices below bare base
+        return {
+          total: 3,
+          listings: [
+            { amount: 110, currency: "divine" },
+            { amount: 120, currency: "divine" },
+            { amount: 130, currency: "divine" },
+          ],
+        };
+      }
+      // Bare single-fractured floor is 175 div q1
+      return {
+        total: 5,
+        listings: [
+          { amount: 170, currency: "divine" },
+          { amount: 175, currency: "divine" },
+          { amount: 180, currency: "divine" },
+          { amount: 185, currency: "divine" },
+          { amount: 195, currency: "divine" },
+        ],
+      };
+    });
+
+    const out = await priceItemWithComps({
+      item_text: FRACTURED_MERCILESS_PLUS_OF_MANY_BOW,
+      liveComps: true,
+      trade: trade(fetchImpl),
+    });
+
+    expect(out.pricingMethod).toBe("live_comps");
+    expect(out.tierBand).not.toBe("vendor");
+    expect(out.fractured_floor_div).toBe(175);
+    expect(out.estimatedMinDiv).toBeGreaterThanOrEqual(175);
+    expect(out.caveat).toMatch(/clamped up to the bare single-fractured base floor/i);
+    expect(out.sellingTips.some((t) => /175 div/i.test(t) && /bare single-fractured/i.test(t))).toBe(true);
+    expect(conversionConsistent(out.recommendedStartPrice)).toBe(true);
+  });
+
+  it("skips the extra bare fractured floor query when exact 2-mod combo comps already meet minComps", async () => {
+    const bodies: any[] = [];
+    const fetchImpl = makeMultiAnchorFetch(bodies, () => ({
+      total: 6,
+      listings: [
+        { amount: 240, currency: "divine" },
+        { amount: 250, currency: "divine" },
+        { amount: 260, currency: "divine" },
+        { amount: 270, currency: "divine" },
+        { amount: 280, currency: "divine" },
+      ],
+    }));
+
+    const out = await priceItemWithComps({
+      item_text: FRACTURED_MERCILESS_PLUS_CRIT_BOW,
+      liveComps: true,
+      trade: trade(fetchImpl),
+    });
+
+    expect(out.pricingMethod).toBe("live_comps");
+    expect(bodies).toHaveLength(1);
+    expect(out.fractured_floor_div).toBeUndefined();
+    expect(out.estimatedMinDiv).toBeGreaterThanOrEqual(240);
+  });
+
+  it("never falls back to vendor or below bare fractured base when floor query itself returns only 1 comp", async () => {
+    const bodies: any[] = [];
+    const fetchImpl = makeMultiAnchorFetch(bodies, (body) => {
+      const filters: Array<{ id: string }> = body?.query?.stats?.[0]?.filters ?? [];
+      const nonPseudo = filters.filter((f) => !f.id.startsWith("pseudo."));
+      if (nonPseudo.length >= 2) {
+        return { total: 0, listings: [] };
+      }
+      return { total: 1, listings: [{ amount: 180, currency: "divine" }] };
+    });
+
+    const out = await priceItemWithComps({
+      item_text: FRACTURED_MERCILESS_PLUS_CRIT_BOW,
+      liveComps: true,
+      trade: trade(fetchImpl),
+    });
+
+    expect(out.tierBand).not.toBe("vendor");
+    expect(out.fractured_floor_div).toBe(180);
+    expect(out.estimatedMinDiv).toBeGreaterThanOrEqual(180);
+    expect(out.caveat).toMatch(/180 div/i);
+    expect(out.sellingTips.some((t) => /180 div/i.test(t))).toBe(true);
+    expect(conversionConsistent(out.recommendedStartPrice)).toBe(true);
+  });
+});
+
+describe("desecrated unique pricing (Heart of the Well Diamond Jewel)", () => {
+  const HEART_OF_THE_WELL_CTRL_ALT_C = [
+    "Item Class: Jewels",
+    "Rarity: Unique",
+    "Heart of the Well",
+    "Diamond",
+    "--------",
+    "Limited to: 1",
+    "--------",
+    "Item Level: 82",
+    "--------",
+    "{ Desecrated Unique Modifier — Critical }",
+    "18(15-25)% increased Critical Hit Chance",
+    "{ Desecrated Unique Modifier — Damage, Elemental }",
+    "Gain 12(10-15)% of Damage as Extra Cold Damage",
+    "{ Unique Modifier }",
+    "10% increased Attack Speed",
+    "{ Unique Modifier }",
+    "Desecrated Prefix",
+  ].join("\n");
+
+  const HEART_OF_THE_WELL_PLAIN = [
+    "Item Class: Jewels",
+    "Rarity: Unique",
+    "Heart of the Well",
+    "Diamond",
+    "--------",
+    "Limited to: 1",
+    "--------",
+    "Item Level: 82",
+    "--------",
+    "18% increased Critical Hit Chance (desecrated)",
+    "Desecrated Suffix",
+  ].join("\n");
+
+  const makeUniqueFetch = (searchBodies: any[]): typeof fetch => {
+    const listings = [
+      { amount: 8, currency: "divine" },
+      { amount: 9, currency: "divine" },
+      { amount: 10, currency: "divine" },
+      { amount: 11, currency: "divine" },
+      { amount: 12, currency: "divine" },
+    ];
+    return (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/trade2/exchange/")) {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        const have = body?.query?.have?.[0];
+        const want = body?.query?.want?.[0];
+        if (have === "chaos" && want === "divine") {
+          return new Response(
+            JSON.stringify({ result: { o1: { listing: { offers: [{ exchange: { currency: "chaos", amount: 30 }, item: { currency: "divine", amount: 1 } }] } } } }),
+            { status: 200 },
+          );
+        }
+        if (have === "chaos" && want === "exalted") {
+          return new Response(
+            JSON.stringify({ result: { o1: { listing: { offers: [{ exchange: { currency: "chaos", amount: 0.12 }, item: { currency: "exalted", amount: 1 } }] } } } }),
+            { status: 200 },
+          );
+        }
+        if (have === "exalted" && want === "divine") {
+          return new Response(
+            JSON.stringify({ result: { o1: { listing: { offers: [{ exchange: { currency: "exalted", amount: 250 }, item: { currency: "divine", amount: 1 } }] } } } }),
+            { status: 200 },
+          );
+        }
+      }
+      if (url.includes("/api/trade2/search/")) {
+        searchBodies.push(JSON.parse(String(init?.body ?? "{}")));
+        return new Response(
+          JSON.stringify({ id: "QDESEC", total: listings.length, result: listings.map((_, i) => `d_${i}`) }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/trade2/fetch/")) {
+        return new Response(
+          JSON.stringify({
+            result: listings.map((price, i) => ({
+              id: `d_${i}`,
+              listing: { price: { amount: price.amount, currency: price.currency, type: "~price" }, indexed: "2026-01-01T00:00:00Z", account: { name: `acc_${i}` } },
+              item: { name: "Heart of the Well", typeLine: "Diamond", ilvl: 82, properties: [], explicitMods: [] },
+            })),
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+  };
+
+  it("sets desecrated:true (desecrated.* stat IDs) for { Desecrated Unique Modifier } lines and advises unveiling at Well of Souls", async () => {
+    const bodies: any[] = [];
+    const out = await priceItemWithComps({
+      item_text: HEART_OF_THE_WELL_CTRL_ALT_C,
+      liveComps: true,
+      trade: trade(makeUniqueFetch(bodies)),
+    });
+
+    expect(out.pricingMethod).toBe("live_comps");
+    expect(bodies[0].query.name).toBe("Heart of the Well");
+    const filters0: Array<{ id: string; value?: { min?: number } }> = bodies[0].query.stats[0].filters;
+    const ids = filters0.map((f) => f.id);
+    // Both Desecrated Unique Modifier lines must use the `desecrated.` domain
+    expect(ids).toContain("desecrated.stat_587431675");
+    expect(ids).toContain("desecrated.stat_2505884597");
+    expect(ids).not.toContain("explicit.stat_587431675");
+    expect(ids).not.toContain("explicit.stat_2505884597");
+    // Regular non-desecrated Unique Modifier stays in explicit.
+    expect(ids).toContain("explicit.stat_681332047");
+    // Unrevealed Desecrated Prefix line must trigger Well of Souls guidance in sellingTips + caveat
+    expect(out.sellingTips.some((t) => /Well of Souls/i.test(t) && /unveil/i.test(t) && /floor/i.test(t))).toBe(true);
+    expect(out.caveat).toMatch(/Well of Souls/i);
+    expect(out.caveat).toMatch(/Desecrated Prefix/i);
+    expect(conversionConsistent(out.recommendedStartPrice)).toBe(true);
+  });
+
+  it("sets desecrated.* stat IDs for plain (desecrated) mods on Uniques and detects unrevealed Desecrated Suffix", async () => {
+    const bodies: any[] = [];
+    const out = await priceItemWithComps({
+      item_text: HEART_OF_THE_WELL_PLAIN,
+      liveComps: true,
+      trade: trade(makeUniqueFetch(bodies)),
+    });
+
+    expect(out.pricingMethod).toBe("live_comps");
+    const filters0: Array<{ id: string }> = bodies[0].query.stats[0].filters;
+    expect(filters0.map((f) => f.id)).toContain("desecrated.stat_587431675");
+    expect(out.sellingTips.some((t) => /Well of Souls/i.test(t))).toBe(true);
+    expect(out.caveat).toMatch(/Desecrated Suffix/i);
+  });
+
+  it("emits Well of Souls unveil guidance even on heuristic fallback", async () => {
+    const out = await priceItemWithComps({
+      item_text: HEART_OF_THE_WELL_CTRL_ALT_C,
+      liveComps: false,
+    });
+
+    expect(out.pricingMethod).toBe("heuristic_fallback");
+    expect(out.sellingTips.some((t) => /Well of Souls/i.test(t) && /unveil/i.test(t))).toBe(true);
+    expect(out.caveat).toMatch(/Well of Souls/i);
+  });
+});

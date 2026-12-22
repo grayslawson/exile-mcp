@@ -307,7 +307,7 @@ describe("Real-World General Advice, Live Meta, Economy, Boss EV & Commander Dis
         expect(res.query.query.filters?.type_filters?.filters?.category?.option).toBe(tc.expectedCategory);
         expect(res.unresolved_stats ?? []).toEqual([]);
         if (tc.withWeaponCrit) {
-          expect(res.query.query.stats?.[0]?.filters).toEqual([{ id: "explicit.stat_587431675", value: { min: 57 } }]);
+          expect(res.query.query.stats?.[0]?.filters).toEqual([{ id: "explicit.stat_2375316951", value: { min: 57 } }]);
           expect(res.resolved_stats?.[0]?.scope).toBe("local");
         }
         assertGlossaryClean(res, `poe2_trade_url:1.0:${tc.category}`, new Set(["url", "query"]));

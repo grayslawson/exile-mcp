@@ -204,7 +204,7 @@ describe("trade/url stat resolution & league handling", () => {
       category: "weapon.bow",
       stats: [{ text: "+#% to Critical Hit Chance", min: 4.5 }],
     });
-    expect(withLowMin.warnings?.some((w) => /57-66% at T1/i.test(w) && /explicit\.stat_587431675/.test(w))).toBe(true);
+    expect(withLowMin.warnings?.some((w) => /57-66% at T1/i.test(w) && /explicit\.stat_2375316951/.test(w))).toBe(true);
     for (const w of withLowMin.warnings ?? []) {
       expect(checkPoe2Copy(w).ok).toBe(true);
     }
@@ -213,7 +213,7 @@ describe("trade/url stat resolution & league handling", () => {
       base_type: "Warmonger Bow",
       stats: ["+#% to Critical Hit Chance"],
     });
-    expect(withNoMin.warnings?.some((w) => /57-66% at T1/i.test(w) && /explicit\.stat_587431675/.test(w))).toBe(true);
+    expect(withNoMin.warnings?.some((w) => /57-66% at T1/i.test(w) && /explicit\.stat_2375316951/.test(w))).toBe(true);
     for (const w of withNoMin.warnings ?? []) {
       expect(checkPoe2Copy(w).ok).toBe(true);
     }
@@ -221,7 +221,7 @@ describe("trade/url stat resolution & league handling", () => {
 
   it("resolves Trarthan Cannon as a weapon scope in Trade2 URLs and item pricing", () => {
     const crit = resolveTrade2StatId("#% increased Critical Hit Chance", { base_type: "Trarthan Cannon" });
-    expect(crit?.id).toBe("explicit.stat_587431675");
+    expect(crit?.id).toBe("explicit.stat_2375316951");
     expect(crit?.scope).toBe("local");
 
     const aspd = resolveTrade2StatId("#% increased Attack Speed", { base_type: "Trarthan Cannon" });
@@ -901,5 +901,135 @@ describe("pricing 1.0.0 rules, synergy buckets, and legacy warnings", () => {
         filters: [{ id: "explicit.stat_2722831300", value: { min: 18 } }],
       },
     ]);
+  });
+
+  it("distinguishes weapon-local Critical Hit Chance (explicit.stat_2375316951) from global (explicit.stat_587431675)", () => {
+    const cases: Array<[string, string, "local" | "global", { category?: string; base_type?: string; local?: boolean }?]> = [
+      ["#% increased Critical Hit Chance (local)", "explicit.stat_2375316951", "local"],
+      ["local crit chance", "explicit.stat_2375316951", "local"],
+      ["weapon critical hit chance", "explicit.stat_2375316951", "local"],
+      ["#% increased Critical Hit Chance", "explicit.stat_2375316951", "local", { base_type: "Warmonger Bow" }],
+      ["#% increased Critical Hit Chance", "explicit.stat_2375316951", "local", { category: "weapon.bow" }],
+      ["#% increased Critical Hit Chance", "explicit.stat_587431675", "global", { category: "accessory.ring" }],
+      ["#% increased Critical Hit Chance", "explicit.stat_587431675", "global", { category: "armour.gloves" }],
+      ["#% increased Critical Hit Chance (global)", "explicit.stat_587431675", "global", { base_type: "Warmonger Bow" }],
+      ["global crit chance", "explicit.stat_587431675", "global", { category: "weapon.bow" }],
+      ["#% increased Critical Hit Chance", "explicit.stat_587431675", "global", { category: "weapon.bow", local: false }],
+    ];
+
+    for (const [text, expectedId, expectedScope, ctx] of cases) {
+      const resolved = resolveTrade2StatId(text, ctx);
+      expect(resolved, `Expected "${text}" to resolve`).not.toBeNull();
+      expect(resolved?.id, `Stat "${text}" mismatch`).toBe(expectedId);
+      expect(resolved?.scope, `Scope "${text}" mismatch`).toBe(expectedScope);
+    }
+
+    const rawLocal = resolveTrade2StatId("explicit.stat_2375316951");
+    expect(rawLocal).toEqual({
+      id: "explicit.stat_2375316951",
+      text: "#% increased Critical Hit Chance",
+      matchType: "id",
+    });
+
+    const bowUrl = buildTrade2SearchUrl({
+      base_type: "Warmonger Bow",
+      stats: [{ text: "#% increased Critical Hit Chance", min: 57 }],
+    });
+    const bowPayload = bowUrl.query as {
+      query: { stats: Array<{ filters: Array<{ id: string; value?: { min?: number } }> }> };
+    };
+    expect(bowPayload.query.stats[0]?.filters).toEqual([{ id: "explicit.stat_2375316951", value: { min: 57 } }]);
+    expect(bowUrl.resolved_stats?.[0]?.scope).toBe("local");
+  });
+
+  it("canonicalizes renamed PoE2 1.0.0 base types (tablets & equipment) and emits glossary-clean warnings", () => {
+    const tabletRenames: Array<[string, string]> = [
+      ["Abyss Precursor Tablet", "Abyss Tablet"],
+      ["Breach Precursor Tablet", "Breach Tablet"],
+      ["Delirium Precursor Tablet", "Delirium Tablet"],
+      ["Expedition Precursor Tablet", "Expedition Tablet"],
+      ["Ritual Precursor Tablet", "Ritual Tablet"],
+      ["Overseer Precursor Tablet", "Overseer Tablet"],
+      ["Irradiated Precursor Tablet", "Irradiated Tablet"],
+    ];
+
+    for (const [oldName, canonicalName] of tabletRenames) {
+      const res = buildTrade2SearchUrl({ base_type: oldName });
+      const payload = res.query as { query: { type?: string } };
+      expect(payload.query.type).toBe(canonicalName);
+      expect(res.title).toBe(canonicalName);
+      expect(res.filters).toContain(canonicalName);
+      expect(res.warnings?.some((w) => w.includes(oldName) && w.includes(canonicalName))).toBe(true);
+      for (const w of res.warnings ?? []) {
+        expect(checkPoe2Copy(w).ok).toBe(true);
+      }
+    }
+
+    const spear = buildTrade2SearchUrl({
+      base_type: "Sword Spear",
+      stats: [{ text: "#% increased Critical Hit Chance", min: 50 }],
+    });
+    const spearPayload = spear.query as {
+      query: { type?: string; stats: Array<{ filters: Array<{ id: string; value?: { min?: number } }> }> };
+    };
+    expect(spearPayload.query.type).toBe("Bladed Spear");
+    expect(spearPayload.query.stats[0]?.filters).toEqual([{ id: "explicit.stat_2375316951", value: { min: 50 } }]);
+    expect(spear.warnings?.some((w) => w.includes("Sword Spear") && w.includes("Bladed Spear"))).toBe(true);
+
+    const casing = buildTrade2SearchUrl({ base_type: "warmonger bow" });
+    expect((casing.query as { query: { type?: string } }).query.type).toBe("Warmonger Bow");
+    expect(casing.warnings).toBeUndefined();
+  });
+
+  it("emits all PoE2 1.0.0 misc_filters accurately", () => {
+    const res = buildTrade2SearchUrl({
+      min_unidentified_tier: 3,
+      max_unidentified_tier: 5,
+      min_gem_level: 19,
+      max_gem_level: 21,
+      min_gem_sockets: 4,
+      max_gem_sockets: 5,
+      min_area_level: 78,
+      max_area_level: 82,
+      min_stack_size: 10,
+      max_stack_size: 40,
+      identified: false,
+      crafted: true,
+      mutated: true,
+      min_sanctum_gold: 250,
+    });
+    const payload = res.query as {
+      query: { filters: { misc_filters?: { filters: Record<string, unknown> } } };
+    };
+    expect(payload.query.filters.misc_filters?.filters).toEqual({
+      unidentified_tier: { min: 3, max: 5 },
+      gem_level: { min: 19, max: 21 },
+      gem_sockets: { min: 4, max: 5 },
+      area_level: { min: 78, max: 82 },
+      stack_size: { min: 10, max: 40 },
+      identified: { option: "false" },
+      crafted: { option: "true" },
+      mutated: { option: "true" },
+      sanctum_gold: { min: 250 },
+    });
+
+    const legacySocketsMerged = buildTrade2SearchUrl({
+      min_sockets: 3,
+      max_gem_sockets: 5,
+      identified: true,
+      crafted: false,
+      mutated: false,
+    });
+    const mergedFilters = (
+      legacySocketsMerged.query as {
+        query: { filters: { misc_filters?: { filters: Record<string, unknown> } } };
+      }
+    ).query.filters.misc_filters?.filters;
+    expect(mergedFilters).toEqual({
+      gem_sockets: { min: 3, max: 5 },
+      identified: { option: "true" },
+      crafted: { option: "false" },
+      mutated: { option: "false" },
+    });
   });
 });

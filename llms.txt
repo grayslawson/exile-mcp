@@ -1,20 +1,20 @@
 # exile-mcp
 
-> Standalone, MIT-licensed Path of Exile 2 (1.0.0c — Conquerors of Wraeclast) MCP server (`v0.2.0-alpha.2`), CLI, and SDK adapter kit with 63 MCP tools (9 core + `poe2_module` progressive disclosure), 12 resources (7 data + 5 MCP App UI cards), 6 prompts, and zero runtime npm dependencies (`Node >=24`).
+> Standalone, MIT-licensed Path of Exile 2 (1.0.0c — Conquerors of Wraeclast) MCP server (`v0.2.0-alpha.2`), CLI, and SDK adapter kit with 66 MCP tools (9 core + `poe2_module` progressive disclosure), 12 resources (7 data + 5 MCP App UI cards), 6 prompts, and zero runtime npm dependencies (`Node >=24`).
 
 `exile-mcp` provides deterministic PoE2 `1.0.0c` Bellman SSP MDP crafting plans (`4t ssp_mdp + 5th-mod Desecrate`), `Ctrl+C` mid-craft coaching (`poe2_craft_coach` / `poe2_craft_next`), headless Path of Building 2 audits, stat weights, and Buy-vs-Craft upgrade roadmaps, 0-false-positive `poe2.re` regex compilation, `1.0.0c` / GFN-safe loot filter generation and auditing, zero-rate-limit Trade2 URLs, rate-limit-safe Trade2 comp pricing, live `poe.ninja` / `poe2scout` meta and currency prices, and 52+ YouTube creator RSS feeds.
 
 ## Quickstart
 
 - Stdio MCP server (default `core` profile — 9 tools including `poe2_module`): `npx -y exile-mcp@latest`
-- Expose all 63 tools directly without progressive disclosure: `npx -y exile-mcp@latest --profile=full`
+- Expose all 66 tools directly without progressive disclosure: `npx -y exile-mcp@latest --profile=full`
 - One-command client setup (Cline, Claude Code, Cursor, VS Code, Windsurf, Codex, Roo Code, Antigravity, T3 Code, etc.): `npx -y exile-mcp@latest init --cline` (or `--all`)
 - Streamable HTTP + OpenAPI 3.1.0 REST: `npx -y exile-mcp@latest --http --port=8091 --token=<secret>`
 - Diagnostics, offline eval & pricing backtest: `npx -y exile-mcp@latest doctor && npx -y exile-mcp@latest eval && npx -y exile-mcp@latest eval --pricing`
 
 ## Documentation & Metadata
 
-- [README](https://github.com/grayslawson/exile-mcp/blob/main/README.md): Overview, verified proofs, 63-tool matrix, and quickstart.
+- [README](https://github.com/grayslawson/exile-mcp/blob/main/README.md): Overview, verified proofs, 66-tool matrix, and quickstart.
 - [LLM & Agent Installation Guide](https://github.com/grayslawson/exile-mcp/blob/main/llms-install.md): Zero-guesswork MCP setup for Cline and 15+ AI clients.
 - [MCP Client & Deployment Guide](https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md): Detailed config for 18 clients, Docker, Nix, and Kubernetes/Helm.
 - [Benchmarks & Verification](https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md): `72/72` (100%) head-to-head benchmark, 132 scenarios (0 FAIL), `33/33` offline evals, `6/6` clean-room Monte Carlo oracle, and pricing backtest.
@@ -23,9 +23,9 @@
 - [Server Manifest](https://github.com/grayslawson/exile-mcp/blob/main/server.json): Official MCP Registry metadata (`io.github.grayslawson/exile-mcp`).
 - [Website](https://grayslawson.github.io/exile-mcp/): Project site and interactive install configurator.
 
-## 63 MCP Tools (9 Core + `poe2_module` Progressive Disclosure)
+## 66 MCP Tools (9 Core + `poe2_module` Progressive Disclosure)
 
-By default (`--profile=core` / `EXILE_MCP_PROFILE=core`), `exile-mcp` exposes **9 core tools** to keep agent context lean, with `poe2_module` providing `list`, `search`, `describe`, `call`, and `batch` (up to 8 parallel calls) across all 63 tools. Pass `--profile=full` (or `EXILE_MCP_PROFILE=full`) to expose all 63 tools upfront.
+By default (`--profile=core` / `EXILE_MCP_PROFILE=core`), `exile-mcp` exposes **9 core tools** to keep agent context lean, with `poe2_module` providing `list`, `search`, `describe`, `call`, and `batch` (up to 8 parallel calls) across all 66 tools. Pass `--profile=full` (or `EXILE_MCP_PROFILE=full`) to expose all 66 tools upfront.
 
 ### 9 Core Tools (Exposed in Default `core` Profile)
 
@@ -37,16 +37,16 @@ By default (`--profile=core` / `EXILE_MCP_PROFILE=core`), `exile-mcp` exposes **
 - `poe2_pob_audit` — PoB2 dewatering audit (supports PoB code/XML, `pobb.in`/`pob.codes`/`poe.ninja-pob`/Maxroll URLs, local files), bottlenecks, and config flags
 - `poe2_price_item` — Live Trade2 comp pricer with dilution guard, outlier-stripped quartiles, live Currency Exchange conversion, and heuristic fallback
 - `poe2_trade_search` — Rate-limit-safe live PoE2 Trade2 search (`X-Rate-Limit-*` pacing, 10-item fetch batching, disk cache) with `clean_q20_dps` and `direct_url`
-- `poe2_module` — Progressive disclosure dispatcher (`action`: `list` | `search` | `describe` | `call` | `batch`) for discovering and invoking any of the 63 tools across 8 modules
+- `poe2_module` — Progressive disclosure dispatcher (`action`: `list` | `search` | `describe` | `call` | `batch`) for discovering and invoking any of the 66 tools across 8 modules
 
-### All 63 Tools under `poe2_module` by Module
+### All 66 Tools under `poe2_module` by Module
 
 - **`knowledge` (3):** `poe2_explain_mechanic`, `poe2_search_knowledge` (core), `poe2_check_copy`
-- **`crafting` (7):** `poe2_parse_item`, `poe2_craft_odds`, `poe2_craft_sweetspot`, `poe2_craft_plan` (core), `poe2_craft_next` (core), `poe2_craft_coach` (core), `poe2_craft_validate`
+- **`crafting` (8):** `poe2_parse_item`, `poe2_mod_pool`, `poe2_craft_odds`, `poe2_craft_sweetspot`, `poe2_craft_plan` (core), `poe2_craft_next` (core), `poe2_craft_coach` (core), `poe2_craft_validate`
 - **`pob` (19):** `poe2_pob_audit` (core), `poe2_whatif`, `poe2_pob_tree`, `poe2_pob_spirit`, `poe2_pob_fix_gaps`, `poe2_pob_supports`, `poe2_pob_tree_next`, `poe2_anoint_plan`, `poe2_rune_compare`, `poe2_upgrade_efficiency`, `poe2_pob_weights`, `poe2_pob_compare`, `poe2_boss_readiness`, `poe2_jewel_recommend`, `poe2_pob_roadmap`, `poe2_import_build_file`, `poe2_pob_patch_impact`, `poe2_map_clear`, `poe2_explain_calc`
 - **`trade` (10):** `poe2_trade_url`, `poe2_trade_search` (core), `poe2_trade_bases`, `poe2_trade_craft_snipe`, `poe2_trade_craft_fix_snipe`, `poe2_trade_upgrade_search`, `poe2_trade_upgrade`, `poe2_trade_exchange`, `poe2_trade_joint_cart`, `poe2_trade_semi_finished`
-- **`economy` (10):** `poe2_boss_ev`, `poe2_farming_strategy`, `poe2_bulk_craft`, `poe2_profit_craft`, `poe2_econ_arbitrage`, `poe2_price_item` (core), `poe2_commander_plan`, `poe2_prices_live`, `poe2_report_outcome`, `poe2_price_batch`
-- **`filter` (4):** `poe2_regex`, `poe2_filter_audit`, `poe2_filter_generate`, `poe2_filter_restyle`
+- **`economy` (11):** `poe2_boss_ev`, `poe2_farming_strategy`, `poe2_farming_kit`, `poe2_bulk_craft`, `poe2_profit_craft`, `poe2_econ_arbitrage`, `poe2_price_item` (core), `poe2_commander_plan`, `poe2_prices_live`, `poe2_report_outcome`, `poe2_price_batch`
+- **`filter` (5):** `poe2_regex`, `poe2_filter_audit`, `poe2_filter_patch`, `poe2_filter_generate`, `poe2_filter_restyle`
 - **`meta` (9 + `poe2_module`):** `exile-mcp_status` (core), `poe2_meta_snapshot`, `poe2_meta_live`, `poe2_ninja_builds`, `poe2_hype_scan`, `poe2_creator_pulse`, `poe2_build_guides`, `poe2_creators_manage`, `poe2_submit_feedback`
 - **`memory` (1):** `poe2_memory`
 
