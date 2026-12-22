@@ -51,7 +51,7 @@ describe("PoE2 1.0.0c EV & Route Optimization (ssp.ts / mdp.ts / server.ts)", ()
       targets: ["+# to maximum Mana", "#% increased Cast Speed", "+#% to all Elemental Resistances"],
       restart3To1: { enabled: false },
     })!;
-    expect(sspNo31.optimalEvEx).toBeGreaterThan(1400);
+    expect(sspNo31.optimalEvEx).toBeGreaterThan(1300);
     expect(ssp.mechanicsUsed).not.toContain("sibilant");
     // Must not spam Sibilant at 50% quality for fake ~24.57 + exalt cost
     for (const entry of Object.values(ssp.policy)) {
@@ -78,18 +78,18 @@ describe("PoE2 1.0.0c EV & Route Optimization (ssp.ts / mdp.ts / server.ts)", ()
       sims: 400,
       seed: 42,
     });
-    expect(planNo31.expected_cost_exalted).toBeGreaterThan(1400);
+    expect(planNo31.expected_cost_exalted).toBeGreaterThan(1300);
     expect(plan.steps.some((s) => /Sibilant/i.test(s.action))).toBe(false);
   });
 
   it("2. Syncs DEFAULT_CRAFT_PRICES, bone helpers, essencePrices, and server.ts include_essences/prices forwarding", async () => {
     expect(DEFAULT_CRAFT_PRICES.greaterEssenceEx).toBe(3.16);
     expect(DEFAULT_CRAFT_PRICES.perfectEssenceEx).toBe(4.29);
-    expect(DEFAULT_CRAFT_PRICES.perfectExaltEx).toBe(416.63);
-    expect(DEFAULT_CRAFT_PRICES.whittlingEx).toBe(696.69);
-    expect(DEFAULT_CRAFT_PRICES.sinistralAnnulEx).toBe(738.23);
-    expect(DEFAULT_CRAFT_PRICES.dextralAnnulEx).toBe(887.71);
-    expect(DEFAULT_CRAFT_PRICES.greaterExaltOmenEx).toBe(8.3);
+    expect(DEFAULT_CRAFT_PRICES.perfectExaltEx).toBe(667.03);
+    expect(DEFAULT_CRAFT_PRICES.whittlingEx).toBe(1163.06);
+    expect(DEFAULT_CRAFT_PRICES.sinistralAnnulEx).toBe(1408.6);
+    expect(DEFAULT_CRAFT_PRICES.dextralAnnulEx).toBe(1370.09);
+    expect(DEFAULT_CRAFT_PRICES.greaterExaltOmenEx).toBe(6.03);
     expect(DEFAULT_CRAFT_PRICES.catalysingEx).toBe(24.57);
 
     const merged = mergeCraftPrices({
@@ -210,7 +210,7 @@ Item Level: 82
       includeFlux: false,
     })!;
     expect(broadRobeNoFlux.converged).toBe(true);
-    expect(broadRobeNoFlux.optimalEvEx).toBeGreaterThan(1800);
+    expect(broadRobeNoFlux.optimalEvEx).toBeGreaterThan(1750);
     expect(broadRobe.optimalEvEx).toBeLessThan(broadRobeNoFlux.optimalEvEx);
   });
 

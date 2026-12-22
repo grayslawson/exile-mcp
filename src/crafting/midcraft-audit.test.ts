@@ -1088,12 +1088,12 @@ Item Level: 77
     });
     expect(ringAdvice.recommended_action).not.toMatch(/Perfect Exalted Orb/i);
     expect(ringAdvice.recommended_action).not.toMatch(/BAIL OUT/i);
-    // Cheap 17.78 ex Dextral Exaltation + Exalt must NOT be suppressed by Perfect Exalt
+    // Cheap 14.34 ex Dextral Exaltation + Exalt must NOT be suppressed by Perfect Exalt
     const dexPlain = ringAdvice.alternatives.find((a) => a.action === "Omen of Dextral Exaltation + Exalt");
     expect(dexPlain).toBeDefined();
-    expect(dexPlain!.cost_exalted).toBeCloseTo(17.78, 2);
+    expect(dexPlain!.cost_exalted).toBeCloseTo(14.34, 2);
 
-    // Also verify Sinistral Exaltation + Exalt (10.44 ex) is restored on #56 Gutspike Buckler
+    // Also verify Sinistral Exaltation + Exalt (13.32 ex) is restored on #56 Gutspike Buckler
     const bucklerPool = resolveBundledModPool("Gutspike Buckler")!;
     const buckler = `Item Class: Bucklers
 Rarity: Rare
@@ -1111,7 +1111,7 @@ Item Level: 74
     });
     const sinPlain = bucklerAdvice.alternatives.find((a) => a.action === "Omen of Sinistral Exaltation + Exalt");
     expect(sinPlain).toBeDefined();
-    expect(sinPlain!.cost_exalted).toBeCloseTo(10.44, 2);
+    expect(sinPlain!.cost_exalted).toBeCloseTo(13.32, 2);
   });
 
   it("reports ilvl-unreachable diagnostics clearly on #39 Studded Boots (ilvl 28 < 82) and #60 Lunar Amulet (ilvl 70 < 75)", () => {

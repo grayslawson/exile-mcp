@@ -1,7 +1,7 @@
 {
   "version": "1.0",
   "league": "Conquerors of Wraeclast",
-  "fetchedAt": "2026-12-17T19:35:22.804Z",
+  "fetchedAt": "2026-12-21T22:18:10.832Z",
   "categories": {
     "currency": [
       "Arcanist's Etcher",
@@ -379,8 +379,10 @@
       "Omen of Light",
       "Omen of Putrefaction",
       "Omen of Refreshment",
+      "Omen of Reinforcements",
       "Omen of Resurgence",
       "Omen of Sanctification",
+      "Omen of Secret Compartments",
       "Omen of Sinistral Annulment",
       "Omen of Sinistral Crystallisation",
       "Omen of Sinistral Erasure",
@@ -389,6 +391,7 @@
       "Omen of the Ancients",
       "Omen of the Blackblooded",
       "Omen of the Blessed",
+      "Omen of the Hunt",
       "Omen of the Liege",
       "Omen of the Sovereign",
       "Omen of Whittling",
@@ -854,6 +857,7 @@
       "Threaded Light Woven Focus",
       "Thrillsteel Spired Greathelm",
       "Thunderfist Utility Wraps",
+      "Thunderstep Steeltoe Boots",
       "Titanrot Cataphract Maraketh Cuirass",
       "Torchoak Step Reefsteel Greaves",
       "Trampletoe Trimmed Greaves",
@@ -1079,6 +1083,7 @@
       "The Anvil Bloodstone Amulet",
       "The Burrower Topaz Ring",
       "The Everlasting Gaze Azure Amulet",
+      "The Gnashing Sash Wide Belt",
       "The Pandemonius Lapis Amulet",
       "The Taming Prismatic Ring",
       "Thief's Torment Emerald Ring",

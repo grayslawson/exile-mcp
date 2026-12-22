@@ -25,3 +25,9 @@ Before opening a pull request:
 - Add unit tests for new crafting levers, PoB2 parsers, regex edge cases, or adapters.
 - Run `exile-mcp eval` and investigate failures.
 - Run `exile-mcp doctor` to confirm 63 tools, 12 resources, and 6 prompts remain healthy.
+
+## Merging and releases
+
+- PRs are squash-merged; the PR title (a Conventional Commit) becomes the changelog entry. For extra entries, end the PR body with more `fix: ...` / `feat: ...` paragraphs.
+- [release-please](https://github.com/googleapis/release-please) keeps a release PR open. Merging it tags `vX.Y.Z` and runs `release.yml` (npm via Trusted Publishing, GitHub Release, MCP registry, GHCR image and Helm chart). Never hand-edit versions or push tags; `v*` tags cannot be moved or deleted.
+- Checks don't start on the release PR by themselves: update its branch (or close and reopen it) to run them.
