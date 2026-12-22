@@ -143,6 +143,504 @@ async function forwardFeedbackToGitHub(record, { ghToken, ghRepo, fetchImpl }) {
   });
 }
 
+export const TRIAGE_ISSUE_LABEL = "telemetry-auto";
+export const TRIAGE_DEFAULT_WINDOW_HOURS = 168;
+export const TRIAGE_DEFAULT_ERROR_MIN = 3;
+export const TRIAGE_DEFAULT_UNKNOWN_MOD_MIN = 2;
+export const TRIAGE_DEFAULT_CRAFT_MIN = 2;
+export const TRIAGE_DEFAULT_MAX_NEW_PER_RUN = 5;
+export const TRIAGE_DASHBOARD_URL = "https://exile-telemetry.possumden.net/";
+
+/**
+ * Normalize an error string into a stable grouping key: strip URLs, collapse
+ * UUIDs and numbers, and cap length. Keep identical to
+ * scripts/triage-telemetry.mjs and deploy/telemetry/dashboard/server.mjs.
+ */
+export function normalizeErrorKey(err) {
+  return String(err || "")
+    .replace(/https?:\/\/[^\s"'`<>]+/gi, "[url]")
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "<n>")
+    .replace(/\b\d+(?:\.\d+)?\b/g, "<n>")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 160);
+}
+
+/** Scrub text that will appear in a public GitHub issue (URLs, emails, tokens, paths). */
+export function scrubTriagePublicText(raw, maxLen = 160) {
+  const noUrls = String(raw || "")
+    .replace(/https?:\/\/[^\s"'`<>]+/gi, "[url]")
+    .replace(/\s+/g, " ")
+    .trim();
+  return scrubFeedbackText(noUrls, maxLen).replace(/\[url\](\s*\[url\])+/g, "[url]");
+}
+
+function triageTimestampMs(ev) {
+  const raw = ev && (ev.receivedAt || ev.timestamp);
+  if (typeof raw !== "string" || !raw) return 0;
+  const ms = Date.parse(raw);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+function fingerprintFor(key) {
+  return createHash("sha256").update(key).digest("hex");
+}
+
+function makeTriageCandidate(rec, extra) {
+  const fp = fingerprintFor(rec.key);
+  const marker = `<!-- telemetry-fp: ${fp} -->`;
+  return {
+    key: rec.key,
+    fingerprint: fp,
+    marker,
+    kind: rec.kind,
+    title: rec.title,
+    count: rec.count,
+    tool: rec.tool || null,
+    signature: rec.signature || null,
+    template: rec.template || null,
+    actionToken: rec.actionToken || null,
+    reasonCode: rec.reasonCode || null,
+    status: rec.status || null,
+    versions: [...rec.versions].sort(),
+    installCount: rec.installs.size,
+    firstSeenAt: rec.firstSeenAt,
+    lastSeenAt: rec.lastSeenAt,
+    ...extra,
+  };
+}
+
+/**
+ * Pure planner: inspect recent telemetry events and return signals that cross
+ * the configured thresholds. Never returns installId values or raw URLs.
+ */
+export function planTriageIssues(events, nowMs, opts = {}) {
+  const windowHours = Number.isFinite(Number(opts.windowHours)) ? Math.max(1, Number(opts.windowHours)) : TRIAGE_DEFAULT_WINDOW_HOURS;
+  const errorMin = Number.isFinite(Number(opts.errorMinCount)) ? Math.max(1, Number(opts.errorMinCount)) : TRIAGE_DEFAULT_ERROR_MIN;
+  const unknownMin = Number.isFinite(Number(opts.unknownModMinCount)) ? Math.max(1, Number(opts.unknownModMinCount)) : TRIAGE_DEFAULT_UNKNOWN_MOD_MIN;
+  const craftMin = Number.isFinite(Number(opts.craftActionMinCount)) ? Math.max(1, Number(opts.craftActionMinCount)) : TRIAGE_DEFAULT_CRAFT_MIN;
+  const windowMs = windowHours * 3_600_000;
+  const cutoff = nowMs - windowMs;
+  const nowIso = new Date(nowMs).toISOString();
+
+  const errorsMap = new Map();
+  const unknownModsMap = new Map();
+  const craftMap = new Map();
+
+  const touch = (rec, ev, ts, version, installId) => {
+    rec.count++;
+    if (ts) {
+      const iso = new Date(ts).toISOString();
+      if (!rec.firstSeenAt || iso < rec.firstSeenAt) rec.firstSeenAt = iso;
+      if (!rec.lastSeenAt || iso > rec.lastSeenAt) rec.lastSeenAt = iso;
+    }
+    if (version) rec.versions.add(version);
+    if (installId) rec.installs.add(installId);
+  };
+
+  for (const ev of Array.isArray(events) ? events : []) {
+    if (!ev || typeof ev !== "object" || ev.internal === true) continue;
+    if (ev.kind !== "tool_outcome") continue;
+    const ts = triageTimestampMs(ev);
+    if (ts && (ts < cutoff || ts > nowMs + 5 * 60_000)) continue;
+    const payload = ev.payload && typeof ev.payload === "object" ? ev.payload : {};
+    const summary = payload.summary && typeof payload.summary === "object" ? payload.summary : {};
+    const tool = typeof payload.tool === "string" && payload.tool ? payload.tool : "unknown";
+    const version = typeof ev.exileMcpVersion === "string" ? ev.exileMcpVersion : "";
+    const installId = typeof ev.installId === "string" ? ev.installId : "";
+    const ok = payload.ok !== false;
+
+    if (!ok || typeof summary.error === "string") {
+      const rawErr = typeof summary.error === "string" && summary.error.trim() ? summary.error : "tool_error";
+      const normalized = normalizeErrorKey(scrubTriagePublicText(rawErr, 300)) || "tool_error";
+      const key = `error::${tool}::${normalized}`;
+      const prev = errorsMap.get(key) || {
+        key,
+        kind: "error",
+        tool,
+        signature: normalized,
+        title: `[telemetry] ${scrubTriagePublicText(tool, 60)}: ${scrubTriagePublicText(normalized, 160)}`,
+        count: 0,
+        versions: new Set(),
+        installs: new Set(),
+        firstSeenAt: null,
+        lastSeenAt: null,
+      };
+      touch(prev, ev, ts, version, installId);
+      errorsMap.set(key, prev);
+    }
+
+    if (Array.isArray(summary.unknownModTemplates)) {
+      for (const tmpl of summary.unknownModTemplates) {
+        if (typeof tmpl !== "string" || !tmpl.trim()) continue;
+        const clean = scrubTriagePublicText(tmpl.trim(), 120);
+        if (!clean) continue;
+        const key = `unknown_mod::${clean}`;
+        const prev = unknownModsMap.get(key) || {
+          key,
+          kind: "unknown_mod",
+          template: clean,
+          title: `[telemetry] Unknown mod template: ${clean}`,
+          count: 0,
+          versions: new Set(),
+          installs: new Set(),
+          firstSeenAt: null,
+          lastSeenAt: null,
+        };
+        touch(prev, ev, ts, version, installId);
+        unknownModsMap.set(key, prev);
+      }
+    }
+
+    if (tool.startsWith("poe2_craft_") && typeof summary.actionToken === "string" && summary.actionToken) {
+      const verdict =
+        typeof summary.validationVerdict === "string"
+          ? summary.validationVerdict
+          : typeof summary.verdict === "string"
+            ? summary.verdict
+            : null;
+      const reasonCode = typeof summary.reasonCode === "string" ? summary.reasonCode : "unknown";
+      const status =
+        verdict === "recommendation-replaced"
+          ? "recommendation-replaced"
+          : summary.actionToken === "other_unrecognized" || reasonCode === "unrecognized_action"
+            ? "unrecognized"
+            : "blocked";
+      if (status === "unrecognized" || status === "blocked") {
+        const token = scrubTriagePublicText(summary.actionToken, 80) || "other";
+        const reason = scrubTriagePublicText(reasonCode, 80) || "unknown";
+        const key = `craft::${tool}::${status}::${token}::${reason}`;
+        const label = status === "unrecognized" ? "Unrecognized craft action" : "Blocked craft action";
+        const prev = craftMap.get(key) || {
+          key,
+          kind: status === "unrecognized" ? "unrecognized_craft" : "blocked_craft",
+          tool,
+          actionToken: token,
+          reasonCode: reason,
+          status,
+          title: `[telemetry] ${label}: ${scrubTriagePublicText(token, 80)}`,
+          count: 0,
+          versions: new Set(),
+          installs: new Set(),
+          firstSeenAt: null,
+          lastSeenAt: null,
+        };
+        touch(prev, ev, ts, version, installId);
+        craftMap.set(key, prev);
+      }
+    }
+  }
+
+  const candidates = [];
+  for (const rec of errorsMap.values()) {
+    if (rec.count >= errorMin) candidates.push(makeTriageCandidate(rec));
+  }
+  for (const rec of unknownModsMap.values()) {
+    if (rec.count >= unknownMin) candidates.push(makeTriageCandidate(rec));
+  }
+  for (const rec of craftMap.values()) {
+    if (rec.count >= craftMin) candidates.push(makeTriageCandidate(rec));
+  }
+  candidates.sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
+  return candidates;
+}
+
+export function renderTriageIssueBody(candidate, { windowHours = TRIAGE_DEFAULT_WINDOW_HOURS, nowMs = Date.now(), dashboardUrl = TRIAGE_DASHBOARD_URL } = {}) {
+  const lines = [
+    `Automatically opened by \`exile-mcp\` telemetry triage. Counts are refreshed in place while this signal keeps recurring; no install IDs, IPs, or raw query URLs are included.`,
+    ``,
+    `- **Signal:** ${scrubTriagePublicText(candidate.kind, 40)}`,
+  ];
+  if (candidate.tool) lines.push(`- **Tool:** \`${scrubTriagePublicText(candidate.tool, 80)}\``);
+  if (candidate.signature) lines.push(`- **Normalized error:** \`${scrubTriagePublicText(candidate.signature, 200)}\``);
+  if (candidate.template) lines.push(`- **Template:** \`${scrubTriagePublicText(candidate.template, 120)}\``);
+  if (candidate.actionToken) lines.push(`- **Action token:** \`${scrubTriagePublicText(candidate.actionToken, 80)}\``);
+  if (candidate.reasonCode) lines.push(`- **Reason code:** \`${scrubTriagePublicText(candidate.reasonCode, 80)}\``);
+  lines.push(
+    `- **Occurrences (last ${windowHours}h):** ${candidate.count}`,
+    `- **First seen:** ${candidate.firstSeenAt || "unknown"}`,
+    `- **Last seen:** ${candidate.lastSeenAt || "unknown"}`,
+    `- **Affected versions:** ${candidate.versions.length ? candidate.versions.map((v) => `\`${scrubTriagePublicText(v, 40)}\``).join(", ") : "unknown"}`,
+    `- **Affected installs:** ${candidate.installCount}`,
+    ``,
+    `Dashboard: ${dashboardUrl}`,
+    ``,
+    candidate.marker,
+  );
+  return lines.join("\n");
+}
+
+function githubHeaders(ghToken, withContentType = false) {
+  return {
+    accept: "application/vnd.github+json",
+    authorization: `Bearer ${ghToken}`,
+    "user-agent": "exile-mcp-telemetry-ingest",
+    ...(withContentType ? { "content-type": "application/json" } : {}),
+  };
+}
+
+function atomicWriteJson(filePath, value) {
+  const tmp = `${filePath}.tmp-${process.pid}`;
+  fs.writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`, { encoding: "utf8", mode: 0o640 });
+  fs.renameSync(tmp, filePath);
+}
+
+function readJsonSafe(filePath) {
+  try {
+    return JSON.parse(fs.readFileSync(filePath, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function listRecentEventsForTriage(dataDir, nowMs, windowHours) {
+  const events = [];
+  const cutoffDay = new Date(nowMs - windowHours * 3_600_000).toISOString().slice(0, 10);
+  let names = [];
+  try {
+    names = fs.readdirSync(dataDir);
+  } catch {
+    return events;
+  }
+  for (const name of names) {
+    if (!/^events-\d{4}-\d{2}-\d{2}\.jsonl$/.test(name)) continue;
+    const day = name.slice(7, 17);
+    if (day < cutoffDay) continue;
+    try {
+      const text = fs.readFileSync(path.join(dataDir, name), "utf8");
+      for (const line of text.split("\n")) {
+        if (!line.trim()) continue;
+        try {
+          events.push(JSON.parse(line));
+        } catch {
+          // Ignore malformed line
+        }
+      }
+    } catch {
+      // Ignore unreadable file
+    }
+  }
+  return events;
+}
+
+/**
+ * File/update deduplicated GitHub issues for telemetry problems. Failures are
+ * swallowed and recorded in triage-state.json so ingest never breaks.
+ */
+export async function syncTriageIssues({
+  dataDir,
+  ghToken,
+  ghRepo,
+  fetchImpl,
+  nowFn = () => Date.now(),
+  windowHours = Number.isFinite(Number(process.env.EXILE_MCP_TRIAGE_WINDOW_HOURS)) ? Number(process.env.EXILE_MCP_TRIAGE_WINDOW_HOURS) : TRIAGE_DEFAULT_WINDOW_HOURS,
+  errorMinCount = Number.isFinite(Number(process.env.EXILE_MCP_TRIAGE_ERROR_MIN)) ? Number(process.env.EXILE_MCP_TRIAGE_ERROR_MIN) : TRIAGE_DEFAULT_ERROR_MIN,
+  unknownModMinCount = Number.isFinite(Number(process.env.EXILE_MCP_TRIAGE_UNKNOWN_MOD_MIN)) ? Number(process.env.EXILE_MCP_TRIAGE_UNKNOWN_MOD_MIN) : TRIAGE_DEFAULT_UNKNOWN_MOD_MIN,
+  craftActionMinCount = Number.isFinite(Number(process.env.EXILE_MCP_TRIAGE_CRAFT_MIN)) ? Number(process.env.EXILE_MCP_TRIAGE_CRAFT_MIN) : TRIAGE_DEFAULT_CRAFT_MIN,
+  maxNewPerRun = Number.isFinite(Number(process.env.EXILE_MCP_TRIAGE_MAX_NEW_PER_RUN)) ? Number(process.env.EXILE_MCP_TRIAGE_MAX_NEW_PER_RUN) : TRIAGE_DEFAULT_MAX_NEW_PER_RUN,
+  dashboardUrl = TRIAGE_DASHBOARD_URL,
+  logger = console,
+} = {}) {
+  const nowMs = Number(nowFn());
+  const statePath = dataDir ? path.join(dataDir, "triage-state.json") : null;
+  const previousState = statePath ? readJsonSafe(statePath) : null;
+  const lastRun = {
+    at: new Date(nowMs).toISOString(),
+    windowHours,
+    candidates: 0,
+    created: 0,
+    updated: 0,
+    capped: 0,
+    failed: 0,
+    error: null,
+  };
+  const writeState = (openIssues) => {
+    if (!statePath) return;
+    try {
+      fs.mkdirSync(dataDir, { recursive: true });
+      atomicWriteJson(statePath, {
+        schemaVersion: 1,
+        updatedAt: new Date(nowMs).toISOString(),
+        ghRepo: ghRepo || null,
+        windowHours,
+        openIssues,
+        lastRun,
+      });
+    } catch (err) {
+      logger?.warn?.(`[exile-mcp-telemetry] triage state write failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const prevIssues = Array.isArray(previousState?.openIssues) ? previousState.openIssues : [];
+  if (!dataDir || !ghToken || !ghRepo || typeof fetchImpl !== "function") {
+    lastRun.error = "triage disabled or missing credentials";
+    writeState(prevIssues);
+    return { ok: false, skipped: true, reason: lastRun.error, ...lastRun, openIssues: prevIssues };
+  }
+
+  let candidates = [];
+  try {
+    const events = listRecentEventsForTriage(dataDir, nowMs, windowHours);
+    candidates = planTriageIssues(events, nowMs, { windowHours, errorMinCount, unknownModMinCount, craftActionMinCount });
+    lastRun.candidates = candidates.length;
+  } catch (err) {
+    lastRun.error = `event scan failed: ${err instanceof Error ? err.message : String(err)}`;
+    lastRun.failed++;
+    writeState(prevIssues);
+    return { ok: false, ...lastRun, openIssues: prevIssues };
+  }
+
+  const openIssues = [];
+  try {
+    const existingByFingerprint = new Map();
+    const allExisting = [];
+    for (let page = 1; page <= 10; page++) {
+      const res = await fetchImpl(
+        `https://api.github.com/repos/${ghRepo}/issues?state=open&labels=${encodeURIComponent(TRIAGE_ISSUE_LABEL)}&per_page=100&page=${page}`,
+        { headers: githubHeaders(ghToken), signal: AbortSignal.timeout(8_000) },
+      );
+      if (!res || !res.ok) throw new Error(`list issues failed (HTTP ${res?.status ?? "unknown"})`);
+      const list = await res.json();
+      if (!Array.isArray(list) || list.length === 0) break;
+      for (const issue of list) {
+        if (!issue || typeof issue !== "object" || issue.pull_request) continue;
+        const body = typeof issue.body === "string" ? issue.body : "";
+        const match = body.match(/<!--\s*telemetry-fp:\s*([a-f0-9]{64})\s*-->/);
+        if (!match) continue;
+        const item = {
+          number: Number(issue.number) || null,
+          url: typeof issue.html_url === "string" ? issue.html_url : null,
+          title: typeof issue.title === "string" ? issue.title : "",
+          fingerprint: match[1],
+        };
+        allExisting.push(item);
+        if (item.number) existingByFingerprint.set(match[1], item);
+      }
+      if (list.length < 100) break;
+    }
+
+    let labelReady = false;
+    const ensureLabel = async () => {
+      if (labelReady) return;
+      const getRes = await fetchImpl(`https://api.github.com/repos/${ghRepo}/labels/${TRIAGE_ISSUE_LABEL}`, {
+        headers: githubHeaders(ghToken),
+        signal: AbortSignal.timeout(5_000),
+      });
+      if (getRes && getRes.status === 404) {
+        await fetchImpl(`https://api.github.com/repos/${ghRepo}/labels`, {
+          method: "POST",
+          headers: githubHeaders(ghToken, true),
+          body: JSON.stringify({
+            name: TRIAGE_ISSUE_LABEL,
+            color: "d93f0b",
+            description: "Opened automatically by exile-mcp telemetry",
+          }),
+          signal: AbortSignal.timeout(5_000),
+        });
+      }
+      labelReady = true;
+    };
+
+    let created = 0;
+    const seenFingerprints = new Set();
+    for (const candidate of candidates) {
+      seenFingerprints.add(candidate.fingerprint);
+      const body = renderTriageIssueBody(candidate, { windowHours, nowMs, dashboardUrl });
+      const existing = existingByFingerprint.get(candidate.fingerprint);
+      if (existing && existing.number) {
+        try {
+          const res = await fetchImpl(`https://api.github.com/repos/${ghRepo}/issues/${existing.number}`, {
+            method: "PATCH",
+            headers: githubHeaders(ghToken, true),
+            body: JSON.stringify({ body }),
+            signal: AbortSignal.timeout(8_000),
+          });
+          if (!res || !res.ok) throw new Error(`HTTP ${res?.status ?? "unknown"}`);
+          lastRun.updated++;
+          openIssues.push({
+            number: existing.number,
+            url: existing.url,
+            title: existing.title || candidate.title,
+            fingerprint: candidate.fingerprint,
+            count: candidate.count,
+            lastSeenAt: candidate.lastSeenAt,
+          });
+        } catch (err) {
+          lastRun.failed++;
+          logger?.warn?.(`[exile-mcp-telemetry] triage update #${existing.number} failed: ${err instanceof Error ? err.message : String(err)}`);
+          openIssues.push({
+            number: existing.number,
+            url: existing.url,
+            title: existing.title || candidate.title,
+            fingerprint: candidate.fingerprint,
+            count: candidate.count,
+            lastSeenAt: candidate.lastSeenAt,
+          });
+        }
+        continue;
+      }
+
+      if (created >= maxNewPerRun) {
+        lastRun.capped++;
+        continue;
+      }
+      try {
+        await ensureLabel();
+        const res = await fetchImpl(`https://api.github.com/repos/${ghRepo}/issues`, {
+          method: "POST",
+          headers: githubHeaders(ghToken, true),
+          body: JSON.stringify({
+            title: candidate.title.slice(0, 200),
+            body,
+            labels: [TRIAGE_ISSUE_LABEL],
+          }),
+          signal: AbortSignal.timeout(8_000),
+        });
+        if (!res || !res.ok) throw new Error(`HTTP ${res?.status ?? "unknown"}`);
+        const createdIssue = await res.json();
+        created++;
+        lastRun.created++;
+        openIssues.push({
+          number: Number(createdIssue?.number) || null,
+          url: typeof createdIssue?.html_url === "string" ? createdIssue.html_url : null,
+          title: typeof createdIssue?.title === "string" ? createdIssue.title : candidate.title,
+          fingerprint: candidate.fingerprint,
+          count: candidate.count,
+          lastSeenAt: candidate.lastSeenAt,
+        });
+      } catch (err) {
+        lastRun.failed++;
+        logger?.warn?.(`[exile-mcp-telemetry] triage create failed: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+
+    // Preserve still-open auto issues whose signals did not cross threshold this run.
+    const prevByFp = new Map(prevIssues.filter((it) => it && typeof it.fingerprint === "string").map((it) => [it.fingerprint, it]));
+    for (const item of allExisting) {
+      if (seenFingerprints.has(item.fingerprint)) continue;
+      const prev = prevByFp.get(item.fingerprint);
+      openIssues.push({
+        number: item.number,
+        url: item.url,
+        title: item.title,
+        fingerprint: item.fingerprint,
+        count: Number.isFinite(prev?.count) ? prev.count : 0,
+        lastSeenAt: typeof prev?.lastSeenAt === "string" ? prev.lastSeenAt : null,
+      });
+    }
+  } catch (err) {
+    lastRun.error = err instanceof Error ? err.message : String(err);
+    lastRun.failed++;
+  }
+
+  const finalIssues = openIssues.length ? openIssues : prevIssues;
+  writeState(finalIssues);
+  const line = `[exile-mcp-telemetry] triage: candidates=${lastRun.candidates} created=${lastRun.created} updated=${lastRun.updated} capped=${lastRun.capped} failed=${lastRun.failed}${lastRun.error ? ` error=${lastRun.error}` : ""}`;
+  if (lastRun.error) logger?.warn?.(line);
+  else logger?.log?.(line);
+  return { ok: !lastRun.error, ...lastRun, openIssues: finalIssues };
+}
+
 function createRateLimiter(maxPerWindow, windowMs = 60_000) {
   const buckets = new Map();
 
@@ -438,8 +936,37 @@ export function createTelemetryIngestServer(opts = {}) {
   const rawLatestCacheMs = opts.latestCacheMs ?? Number(process.env.EXILE_MCP_LATEST_CACHE_MS || "900000");
   const latestCacheMs = Number.isFinite(rawLatestCacheMs) && rawLatestCacheMs >= 0 ? rawLatestCacheMs : 900_000;
   const nowFn = typeof opts.nowFn === "function" ? opts.nowFn : () => Date.now();
+  const rawTriageInterval = opts.triageIntervalMs ?? Number(process.env.EXILE_MCP_TRIAGE_INTERVAL_MS ?? 30 * 60 * 1000);
+  const triageIntervalMs = Number.isFinite(rawTriageInterval) && rawTriageInterval >= 0 ? rawTriageInterval : 30 * 60 * 1000;
+  const rawTriageDelay = opts.triageStartupDelayMs ?? Number(process.env.EXILE_MCP_TRIAGE_START_DELAY_MS ?? 10_000);
+  const triageStartupDelayMs = Number.isFinite(rawTriageDelay) && rawTriageDelay >= 0 ? rawTriageDelay : 10_000;
 
   fs.mkdirSync(dataDir, { recursive: true });
+
+  let triageStartupTimer = null;
+  let triageIntervalTimer = null;
+  let triageInFlight = false;
+  const runTriage = () => {
+    if (triageInFlight) return;
+    const resolvedGhToken = (typeof opts.ghToken === "string" ? opts.ghToken : process.env.EXILE_MCP_GH_TOKEN || "").trim();
+    if (!resolvedGhToken) return;
+    triageInFlight = true;
+    void syncTriageIssues({ dataDir, ghToken: resolvedGhToken, ghRepo, fetchImpl, nowFn })
+      .catch((err) => {
+        console.warn(`[exile-mcp-telemetry] triage run failed: ${err instanceof Error ? err.message : String(err)}`);
+      })
+      .finally(() => {
+        triageInFlight = false;
+      });
+  };
+  if (triageIntervalMs > 0) {
+    triageStartupTimer = setTimeout(() => {
+      runTriage();
+      triageIntervalTimer = setInterval(runTriage, triageIntervalMs);
+      triageIntervalTimer.unref?.();
+    }, triageStartupDelayMs);
+    triageStartupTimer.unref?.();
+  }
 
   const updateCheckTracker = opts.updateCheckTracker || createUpdateCheckTracker({
     dataDir,
@@ -607,9 +1134,122 @@ export function createTelemetryIngestServer(opts = {}) {
 
   server.on("close", () => {
     updateCheckTracker.close();
+    if (triageStartupTimer) clearTimeout(triageStartupTimer);
+    if (triageIntervalTimer) clearInterval(triageIntervalTimer);
   });
 
   server.requestTimeout = 10_000;
+  server.headersTimeout = 5_000;
+  return server;
+}
+
+/**
+ * Read-only file server for the homelab dashboard (exile-telemetry), bound strictly
+ * to the wg-home WireGuard site link port (8096, never exposed publicly).
+ * Serves both append-only events-YYYY-MM-DD.jsonl and aggregate update-checks-YYYY-MM-DD.json.
+ */
+export function createTelemetryReadServer(opts = {}) {
+  const dataDir = opts.dataDir || process.env.EXILE_MCP_TELEMETRY_DIR || path.resolve("./telemetry-data");
+  const FILE_RE = /^(?:events-\d{4}-\d{2}-\d{2}\.jsonl|update-checks-\d{4}-\d{2}-\d{2}\.json|triage-state\.json)$/;
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        return sendJson(res, 405, { ok: false, error: "Method not allowed" });
+      }
+      let url;
+      try {
+        url = new URL(req.url || "/", "http://127.0.0.1");
+      } catch {
+        return sendJson(res, 400, { ok: false, error: "Invalid URL" });
+      }
+      const pathname = url.pathname;
+
+      if (pathname === "/health") {
+        return sendJson(res, 200, { ok: true, service: "exile-mcp-telemetry-read", schemaVersion: 1 });
+      }
+
+      if (pathname === "/v1/files") {
+        let names = [];
+        try {
+          names = (await fs.promises.readdir(dataDir)).filter((n) => FILE_RE.test(n)).sort();
+        } catch (err) {
+          if (err && err.code !== "ENOENT") throw err;
+        }
+        const files = [];
+        for (const name of names) {
+          try {
+            const st = await fs.promises.stat(path.join(dataDir, name));
+            if (st.isFile()) {
+              files.push({ name, size: st.size, mtimeMs: Math.trunc(st.mtimeMs) });
+            }
+          } catch {
+            // Skip files rotated/removed mid-scan
+          }
+        }
+        return sendJson(res, 200, { ok: true, files });
+      }
+
+      const match = pathname.match(/^\/v1\/files\/((?:events-\d{4}-\d{2}-\d{2}\.jsonl|update-checks-\d{4}-\d{2}-\d{2}\.json|triage-state\.json))$/);
+      if (match) {
+        const name = match[1];
+        const filePath = path.join(dataDir, name);
+        let st;
+        try {
+          st = await fs.promises.stat(filePath);
+          if (!st.isFile()) return sendJson(res, 404, { ok: false, error: "Not found" });
+        } catch {
+          return sendJson(res, 404, { ok: false, error: "Not found" });
+        }
+
+        const isJson = name.endsWith(".json");
+        const rawOffset = url.searchParams.get("offset");
+        let start = 0;
+        if (!isJson && rawOffset !== null && /^\d+$/.test(rawOffset)) {
+          const parsedOffset = Number(rawOffset);
+          if (Number.isSafeInteger(parsedOffset) && parsedOffset >= 0 && parsedOffset <= st.size) {
+            start = parsedOffset;
+          }
+        }
+
+        if (!isJson && start === st.size) {
+          res.writeHead(204, {
+            "x-file-size": String(st.size),
+            "x-file-offset": String(start),
+            "cache-control": "no-store",
+          });
+          res.end();
+          return;
+        }
+
+        const length = st.size - start;
+        res.writeHead(200, {
+          "content-type": isJson ? "application/json; charset=utf-8" : "application/x-ndjson; charset=utf-8",
+          "content-length": String(length),
+          "x-file-size": String(st.size),
+          "x-file-offset": String(start),
+          "cache-control": "no-store",
+        });
+        if (req.method === "HEAD") {
+          res.end();
+          return;
+        }
+        const stream = fs.createReadStream(filePath, { start, end: st.size - 1 });
+        stream.on("error", () => {
+          if (!res.headersSent) sendJson(res, 500, { ok: false, error: "Failed to read telemetry file" });
+          else res.destroy();
+        });
+        stream.pipe(res);
+        return;
+      }
+
+      return sendJson(res, 404, { ok: false, error: "Not found" });
+    } catch {
+      return sendJson(res, 500, { ok: false, error: "Internal server error" });
+    }
+  });
+
+  server.requestTimeout = 15_000;
   server.headersTimeout = 5_000;
   return server;
 }
@@ -619,12 +1259,27 @@ if (isMain) {
   const host = process.env.EXILE_MCP_TELEMETRY_HOST || "127.0.0.1";
   const port = Number(process.env.EXILE_MCP_TELEMETRY_PORT || "8095");
   const server = createTelemetryIngestServer();
+  let readServer = null;
   const shutdown = () => {
-    server.close(() => process.exit(0));
+    const finish = () => process.exit(0);
+    server.close(() => {
+      if (readServer) readServer.close(finish);
+      else finish();
+    });
   };
   process.once("SIGTERM", shutdown);
   process.once("SIGINT", shutdown);
   server.listen(port, host, () => {
     console.log(`[exile-mcp-telemetry] listening on http://${host}:${port} (IPs discarded in memory)`);
   });
+
+  const readPortRaw = process.env.EXILE_MCP_TELEMETRY_READ_PORT;
+  if (readPortRaw) {
+    const readHost = process.env.EXILE_MCP_TELEMETRY_READ_HOST || "0.0.0.0";
+    const readPort = Number(readPortRaw);
+    readServer = createTelemetryReadServer();
+    readServer.listen(readPort, readHost, () => {
+      console.log(`[exile-mcp-telemetry] read endpoint listening on http://${readHost}:${readPort}`);
+    });
+  }
 }
