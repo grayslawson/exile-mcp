@@ -20,6 +20,7 @@ import type {
 export type PeerSource =
   | "poe.ninja-json"
   | "poe.ninja-live"
+  | "poe.ninja-last-good"
   | "pob"
   | "bundled_builds_1_0_fallback"
   | "manual";
@@ -998,11 +999,17 @@ export function characterToPeer(
 
 export function topBuildToPeer(
   b: MetaTopBuildEntry,
-  opts: { league?: string; buildsSource?: "poe.ninja" | "cached_peers_fallback" | "bundled_builds_1_0_fallback"; now?: Date } = {},
+  opts: {
+    league?: string;
+    buildsSource?: "poe.ninja" | "poe.ninja_last_good_cache" | "cached_peers_fallback" | "bundled_builds_1_0_fallback";
+    now?: Date;
+  } = {},
 ): CachedPeer {
   const now = opts.now ?? new Date();
   const source: PeerSource =
-    opts.buildsSource === "poe.ninja" || b.source === "poe.ninja"
+    opts.buildsSource === "poe.ninja_last_good_cache"
+      ? "poe.ninja-last-good"
+      : opts.buildsSource === "poe.ninja" || b.source === "poe.ninja"
       ? "poe.ninja-live"
       : b.source === "poe.ninja-json"
         ? "poe.ninja-json"

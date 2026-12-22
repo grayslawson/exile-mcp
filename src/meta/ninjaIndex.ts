@@ -15,6 +15,7 @@ import {
   readResponseJsonWithCap,
 } from "../net/httpLimits.js";
 import { DEFAULT_POE2_LEAGUE, normalizeLeagueKey } from "../trade/url.js";
+import { formatDataAge, makeSourceStamp, parseFetchedAtMs, type SourceStamp } from "./sourcing.js";
 
 const DEFAULT_USER_AGENT =
   "exile-mcp/0.2.0 (+https://github.com/grayslawson/exile-mcp)";
@@ -1310,6 +1311,54 @@ export interface SyncNinjaBuildsResult {
   sourceUrl?: string;
   bytes?: number;
   error?: string;
+}
+
+/** Source label reported for the local build-index SQLite snapshot. */
+export const NINJA_BUILDS_SOURCE = "local_build_index";
+/** Age after which the local build-index snapshot is flagged stale. */
+export const NINJA_BUILDS_STALE_AFTER_HOURS = 24;
+
+/**
+ * Provenance stamp for `poe2_ninja_builds`: the local SQLite snapshot is built from
+ * poe.ninja's undocumented build-index-state via the rolling GitHub release, so report
+ * its source, age and staleness (plus any failed sync attempt) instead of implying live data.
+ */
+export function describeNinjaBuildsSource(
+  stats: Pick<NinjaBuildStoreStats, "count" | "updatedAt">,
+  syncResult?: Pick<SyncNinjaBuildsResult, "status" | "error">,
+  nowMs = Date.now(),
+): SourceStamp {
+  const fetchedMs = parseFetchedAtMs(stats.updatedAt);
+  const ageMs = fetchedMs === null ? null : Math.max(0, nowMs - fetchedMs);
+  const staleByAge = ageMs === null || ageMs > NINJA_BUILDS_STALE_AFTER_HOURS * 3_600_000;
+  const noRows = stats.count <= 0;
+  const syncFailed = syncResult?.status === "unavailable";
+  const stale = staleByAge || noRows;
+  const notes: string[] = [];
+  if (syncFailed) {
+    notes.push(
+      `build-index release sync failed (${syncResult?.error ?? "unavailable"}); serving the local builds.sqlite snapshot.`,
+    );
+  }
+  if (noRows) {
+    notes.push(
+      "Local builds.sqlite has no indexed builds yet; run poe2_ninja_builds with sync=true to download the build-index release.",
+    );
+  } else if (staleByAge) {
+    notes.push(
+      fetchedMs === null
+        ? "Local builds.sqlite has no recorded sync time; build rows may be out of date."
+        : `Local builds.sqlite snapshot is ${formatDataAge(ageMs ?? 0)} old (threshold ${NINJA_BUILDS_STALE_AFTER_HOURS}h); run sync=true to refresh from the build-index release.`,
+    );
+  }
+  return makeSourceStamp({
+    source: NINJA_BUILDS_SOURCE,
+    fetchedAt: fetchedMs,
+    nowMs,
+    stale,
+    degraded: stale || syncFailed,
+    degradedNote: notes.join(" ") || undefined,
+  });
 }
 
 function readCachedEtag(etagPath: string): string | undefined {
