@@ -15,6 +15,7 @@ import { POE2_RULES_MD, runInit } from "./init.js";
 import { checkPoe2Copy } from "../knowledge/glossary.js";
 import { formatDataVintage, getDataVintage } from "../data/vintage.js";
 import {
+  attachUpdateAvailableNotice,
   createExileMcpMcpHandler,
   EXILE_MCP_PROMPTS,
   EXILE_MCP_RESOURCES,
@@ -29,6 +30,9 @@ import { parsePobBuild } from "../pob/parser.js";
 const tempDirs: string[] = [];
 
 afterEach(() => {
+  delete process.env.EXILE_MCP_LATEST;
+  delete process.env.EXILE_MCP_NO_UPDATE_CHECK;
+  delete process.env.DO_NOT_TRACK;
   while (tempDirs.length) {
     const dir = tempDirs.pop()!;
     rmSync(dir, { recursive: true, force: true });
@@ -1093,6 +1097,120 @@ Implicits: 0
     expect(statusSc.update_available?.latest).toBe("9.9.9");
     expect(typeof statusSc.memory?.hasProfile).toBe("boolean");
     expect(typeof statusSc.memory?.noteCount).toBe("number");
+  });
+
+  it("prompts offline from EXILE_MCP_LATEST with compact mirrored JSON and honors EXILE_MCP_NO_UPDATE_CHECK", async () => {
+    process.env.EXILE_MCP_LATEST = "v99.0.0";
+    delete process.env.EXILE_MCP_NO_UPDATE_CHECK;
+    delete process.env.DO_NOT_TRACK;
+    const expectedSummary = `update available: ${EXILE_MCP_VERSION} → 99.0.0`;
+
+    const handle = createExileMcpMcpHandler();
+    await handle({
+      jsonrpc: "2.0",
+      id: "offline-init",
+      method: "initialize",
+      params: { protocolVersion: "2026-07-28", clientInfo: { name: "test-client", version: "1.2.3" } },
+    });
+
+    // No injected updateCheck, no network: EXILE_MCP_LATEST alone drives the notice.
+    const status = await handle({
+      jsonrpc: "2.0",
+      id: "offline-status",
+      method: "tools/call",
+      params: { name: "exile-mcp_status", arguments: {} },
+    });
+    const statusRes = status?.result as {
+      content: Array<{ text: string }>;
+      structuredContent: {
+        update_available?: { latest: string; summary: string; upgrade_command: string };
+        update_notice?: string;
+      };
+    };
+    expect(statusRes.structuredContent.update_notice).toBe(expectedSummary);
+    expect(statusRes.structuredContent.update_available?.latest).toBe("99.0.0");
+    expect(statusRes.structuredContent.update_available?.summary).toBe(expectedSummary);
+    expect(statusRes.content[0]?.text).toBe(JSON.stringify(statusRes.structuredContent));
+
+    // First regular tool result gets the once-per-session poke, mirrored verbatim and compact.
+    const first = await handle({
+      jsonrpc: "2.0",
+      id: "offline-1",
+      method: "tools/call",
+      params: { name: "poe2_check_copy", arguments: { text: "12 div" } },
+    });
+    const firstRes = first?.result as {
+      content: Array<{ text: string }>;
+      structuredContent: { update_available?: { latest: string; summary: string } };
+    };
+    expect(firstRes.structuredContent.update_available?.latest).toBe("99.0.0");
+    expect(firstRes.structuredContent.update_available?.summary).toBe(expectedSummary);
+    expect(firstRes.content[0]?.text).toBe(JSON.stringify(firstRes.structuredContent));
+    expect(firstRes.content[0]?.text).not.toContain('\n  "');
+
+    // Second call does not repeat the notice.
+    const second = await handle({
+      jsonrpc: "2.0",
+      id: "offline-2",
+      method: "tools/call",
+      params: { name: "poe2_check_copy", arguments: { text: "12 div" } },
+    });
+    expect((second?.result as { structuredContent: { update_available?: unknown } }).structuredContent.update_available).toBeUndefined();
+
+    // Opt-out disables the EXILE_MCP_LATEST prompt entirely.
+    process.env.EXILE_MCP_NO_UPDATE_CHECK = "1";
+    const quiet = createExileMcpMcpHandler();
+    await quiet({
+      jsonrpc: "2.0",
+      id: "quiet-init",
+      method: "initialize",
+      params: { protocolVersion: "2026-07-28", clientInfo: { name: "test-client", version: "1.2.3" } },
+    });
+    const quietStatus = await quiet({
+      jsonrpc: "2.0",
+      id: "quiet-status",
+      method: "tools/call",
+      params: { name: "exile-mcp_status", arguments: {} },
+    });
+    const quietSc = (quietStatus?.result as {
+      structuredContent: { update_available?: unknown; update_notice?: unknown };
+    }).structuredContent;
+    expect(quietSc.update_available).toBeUndefined();
+    expect(quietSc.update_notice).toBeUndefined();
+  });
+
+  it("attachUpdateAvailableNotice mirrors structured content exactly and falls back to a one-line plain-text prompt", () => {
+    const notice = {
+      current: "0.2.0-alpha.11",
+      latest: "0.2.0-alpha.12",
+      install_method: "npx" as const,
+      upgrade_command: "npx -y exile-mcp@latest",
+      release_url: "https://github.com/grayslawson/exile-mcp/releases/tag/v0.2.0-alpha.12",
+      summary: "update available: 0.2.0-alpha.11 → 0.2.0-alpha.12",
+      message: "A newer version of exile-mcp (v0.2.0-alpha.12) is available.",
+    };
+
+    const structured = { items: [1, 2], ok: true };
+    const result = {
+      content: [{ type: "text", text: JSON.stringify(structured) }],
+      structuredContent: { ...structured },
+    };
+    expect(attachUpdateAvailableNotice(result, notice)).toBe(true);
+    expect(result.content[0]?.text).toBe(JSON.stringify(result.structuredContent));
+    expect(result.content[0]?.text).not.toContain("\n  ");
+    expect(JSON.parse(result.content[0]!.text).update_available.summary).toBe(notice.summary);
+    // Idempotent: a second attach is a no-op.
+    const snapshot = JSON.stringify(result);
+    expect(attachUpdateAvailableNotice(result, notice)).toBe(false);
+    expect(JSON.stringify(result)).toBe(snapshot);
+
+    const plain = { content: [{ type: "text", text: "All good." }] };
+    expect(attachUpdateAvailableNotice(plain, notice)).toBe(true);
+    expect(plain.content[0]?.text).toBe(`All good.\n${notice.summary}`);
+
+    const messageOnly = { content: [{ type: "text", text: "Oops" }], isError: true };
+    expect(attachUpdateAvailableNotice(messageOnly, notice)).toBe(true);
+    expect(messageOnly.content[0]?.text).toContain(notice.summary);
   });
 
   it("wires poe2_pob_weights, poe2_profit_craft, goal/objective_weights options, and trade_rate_limit cleanly", async () => {

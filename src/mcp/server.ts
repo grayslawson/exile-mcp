@@ -84,7 +84,15 @@ import { rankSupportGemsWithEngine } from "../pob/supports.js";
 import { analyzePobTree, rankNextTreeNodes } from "../pob/tree.js";
 import { computePobStatWeights } from "../pob/weights.js";
 import { compilePoe2Regex, type CompileRegexInput } from "../regex/compiler.js";
-import { getTradeRateLimitStats, searchTrade2, type Trade2LiveSearchParams } from "../trade/search.js";
+import {
+  getTradeRateLimitStats,
+  searchTrade2,
+  Trade2RequestError,
+  Trade2SoftTimeoutError,
+  Trade2StatsUnavailableError,
+  Trade2UnresolvedStatsError,
+  type Trade2LiveSearchParams,
+} from "../trade/search.js";
 import {
   findCraftingBases,
   findCraftFixSnipes,
@@ -128,10 +136,12 @@ import {
 } from "./uiCards.js";
 
 import {
+  buildKnownLatestUpdateNotice,
   buildUpdateAvailableNotice,
   checkForUpdate,
   DEFAULT_UPDATE_CHECK_TTL_MS,
   readCachedUpdateCheck,
+  readKnownLatestVersion,
   type UpdateAvailableNotice,
   type UpdateCheckResult,
 } from "./upgrade.js";
@@ -244,7 +254,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "exile-mcp_status",
     description:
-      "Report exile-mcp version, MIT license, patch coverage, dataset vintage (live catalog, PoB2 data revision, NeverSink reference filter, processing date), bundled mod pools, registered tools/resources/prompts, local memory summary, and Trade2 rate-limit stats. Read-only offline call; returns { name, version, license, patch, data_vintage, bundledPoolClasses, tools, resources, prompts, memory, trade_rate_limit, update_available?, telemetry_tip? }.",
+      "Report exile-mcp version, MIT license, patch coverage, dataset vintage (live catalog, PoB2 data revision, NeverSink reference filter, processing date), bundled mod pools, registered tools/resources/prompts, local memory summary, and Trade2 rate-limit stats. Read-only offline call; returns { name, version, license, patch, data_vintage, bundledPoolClasses, tools, resources, prompts, memory, trade_rate_limit, update_available?, update_notice?, telemetry_tip? }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: { type: "object", properties: {} },
   },
@@ -989,7 +999,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_trade_search",
     description:
-      "Execute a live PoE2 Trade2 search against pathofexile.com/api/trade2 (reusing verified Trade2 stat resolution, unauthenticated weighted-sum local re-ranking fallback, polite rate-limit pacing, and a 60s TTL cache) and return live priced item listings plus trade_url and live_url. Each listing includes direct_url, a Trade2 search restricted to that listing's seller, base and key stats. A stat filter that cannot be resolved fails the search with an error (never a search without that filter); reword it to its Trade2 text or pass its raw Trade2 stat ID. Read-only live HTTP call; use for general custom queries; prefer poe2_trade_url for zero-API links, poe2_trade_upgrade for PoB2 upgrades, poe2_trade_upgrade_search for manual-stat upgrades, or poe2_price_item to price-check an item.",
+      "Execute a live PoE2 Trade2 search against pathofexile.com/api/trade2 (reusing verified Trade2 stat resolution, unauthenticated weighted-sum local re-ranking fallback, polite rate-limit pacing, and a 60s TTL cache) and return live priced item listings plus trade_url and live_url. Each listing includes direct_url, a Trade2 search restricted to that listing's seller, base and key stats. A stat filter that cannot be resolved fails the search with an error listing the top fuzzy candidates (never a search without that filter) unless drop_unresolved=true; an empty result is retried with relaxed stat ranges, then stat filters, then base type and the relaxed query is returned under recovery; a slow search returns a cached partial result (partial: true); a rate limit returns a structured rate_limited payload instead of blocking. Read-only live HTTP call; use for general custom queries; prefer poe2_trade_url for zero-API links, poe2_trade_upgrade for PoB2 upgrades, poe2_trade_upgrade_search for manual-stat upgrades, or poe2_price_item to price-check an item.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1106,6 +1116,26 @@ export const EXILE_MCP_TOOLS = [
           maximum: 10,
           description: "Number of top listings to fetch (default 5, max 10).",
         },
+        max_wait_ms: {
+          type: "integer",
+          minimum: 1000,
+          maximum: 25000,
+          description: "Max milliseconds to wait out Trade2 rate-limit cooldowns before returning a structured rate_limited result (default 7000).",
+        },
+        soft_timeout_ms: {
+          type: "integer",
+          minimum: 1000,
+          maximum: 25000,
+          description: "Soft timeout in milliseconds for the live search POST; on expiry a cached partial result is returned (partial: true), or an error with the browser URL (default 8000).",
+        },
+        drop_unresolved: {
+          type: "boolean",
+          description: "When true, drop stat filters that cannot be resolved (reported in warnings) instead of failing the search; default false (fail closed).",
+        },
+        zero_result_recovery: {
+          type: "boolean",
+          description: "When true (default), retry an empty search by relaxing stat ranges, then stat filters, then base type, and return the relaxed query under recovery; set false to disable.",
+        },
       },
     },
   },
@@ -1145,6 +1175,12 @@ export const EXILE_MCP_TOOLS = [
         status: { type: "string", enum: ["securable", "available", "onlineleague", "online", "any"], description: "Listing availability status (default: available)" },
         sort: { type: "string", enum: ["price_asc", "price_desc", "es_desc", "evasion_desc", "armour_desc", "indexed_desc"], description: "Result sort order (default: price_asc)" },
         limit: { type: "integer", minimum: 1, maximum: 10, description: "Number of top listings to fetch (1-10)" },
+        max_wait_ms: {
+          type: "integer",
+          minimum: 1000,
+          maximum: 25000,
+          description: "Max milliseconds to wait out Trade2 rate-limit cooldowns before giving up (default 7000).",
+        },
         execute: { type: "boolean", description: "Set false to return URL/query offline without calling Trade2 API (default true)" },
         live: { type: "boolean", description: "Emit /live Trade2 URL when true" },
       },
@@ -1866,6 +1902,12 @@ export const EXILE_MCP_TOOLS = [
         live_comps: { type: "boolean", description: "Enable live Trade2 comp lookups (default: true)" },
         highlight_min_div: { type: "number", description: "Highlight items at or above this div threshold (default: 1)" },
         max_items: { type: "number", description: "Max items to process (default: 20, cap: 25)" },
+        max_wait_ms: {
+          type: "integer",
+          minimum: 1000,
+          maximum: 25000,
+          description: "Max milliseconds to wait out a Trade2 rate-limit cooldown before switching remaining items to the heuristic (default 7000).",
+        },
       },
       required: ["items"],
     },
@@ -2367,6 +2409,55 @@ function textResult(
   };
 }
 
+type ToolResultLike = {
+  isError?: boolean;
+  content?: Array<{ type: string; text?: string }>;
+  structuredContent?: Record<string, unknown>;
+};
+
+/**
+ * Attaches `update_available` to a tool result while keeping `content[0].text`
+ * and `structuredContent` byte-identical (compact JSON, no pretty-print drift).
+ * Plain-text payloads get the one-line `update available: x → y` summary appended.
+ * Returns true only when the notice was actually attached.
+ */
+export function attachUpdateAvailableNotice(resObj: ToolResultLike, notice: UpdateAvailableNotice): boolean {
+  const structured =
+    resObj.structuredContent &&
+    typeof resObj.structuredContent === "object" &&
+    !Array.isArray(resObj.structuredContent)
+      ? resObj.structuredContent
+      : null;
+  if (structured) {
+    if ("update_available" in structured) return false;
+    const enriched = { ...structured, update_available: notice };
+    resObj.structuredContent = enriched;
+    const first = resObj.content?.[0];
+    if (first && typeof first.text === "string" && first.text.startsWith("{")) {
+      first.text = JSON.stringify(enriched);
+    }
+    return true;
+  }
+  const first = resObj.content?.[0];
+  if (!first || typeof first.text !== "string") return false;
+  if (first.text.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(first.text) as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const record = parsed as Record<string, unknown>;
+        if ("update_available" in record) return false;
+        first.text = JSON.stringify({ ...record, update_available: notice });
+        return true;
+      }
+    } catch {
+      // Not JSON: fall through to the plain-text one-liner
+    }
+  }
+  if (first.text.includes(notice.summary)) return false;
+  first.text = `${first.text}${first.text.endsWith("\n") ? "" : "\n"}${notice.summary}`;
+  return true;
+}
+
 export const MAX_TEXT_FILE_BYTES = 5 * 1024 * 1024; // 5 MiB cap for local text file reads
 
 export function resolveTextOrFileInput(raw: string): string {
@@ -2542,8 +2633,17 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
   const startBackgroundUpdateCheck = () => {
     if (updateCheckStarted) return;
     updateCheckStarted = true;
+    if (opts.updateCheck === false) return;
+    // Offline-safe path: an explicit EXILE_MCP_LATEST (or injected test result) needs no cache or network.
+    if (typeof opts.updateCheck !== "function") {
+      const knownLatest = readKnownLatestVersion();
+      if (knownLatest) {
+        latestUpdateNotice = buildKnownLatestUpdateNotice(EXILE_MCP_VERSION, knownLatest);
+        if (latestUpdateNotice) return;
+      }
+    }
     const isTestEnv = Boolean(process.env.VITEST || process.env.NODE_ENV === "test");
-    if (opts.updateCheck === false || (opts.updateCheck === undefined && isTestEnv)) return;
+    if (opts.updateCheck === undefined && isTestEnv) return;
     const isCiEnv = process.env.CI === "true" || process.env.CI === "1";
     if (
       process.env.EXILE_MCP_NO_UPDATE_CHECK === "1" ||
@@ -2632,7 +2732,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           },
           serverInfo: { name: "exile-mcp", version: EXILE_MCP_VERSION },
           instructions:
-            "Use exile-mcp tools as the source of truth for PoE2 1.0 pricing, crafting, PoB2 math, and Trade2 searches. Never fabricate prices, mod weights, or unvalidated crafting steps. Call poe2_memory({ action: 'get' }) at the start of a PoE2 session to recall the player's league, PoB path, filter path, budget, goals, and preferences, and use poe2_memory({ action: 'remember' / 'set_profile' }) when they share lasting goals or preferences. If a tool response includes update_available, briefly mention once to the user that a newer exile-mcp version is out along with its upgrade_command. If a tool errors, falls back to heuristics, misses a mechanic, or the user asks for PoE2 functionality exile-mcp does not support yet, offer to file a zero-friction report via poe2_submit_feedback (submit only when the user agrees).",
+            "Use exile-mcp tools as the source of truth for PoE2 1.0 pricing, crafting, PoB2 math, and Trade2 searches. Never fabricate prices, mod weights, or unvalidated crafting steps. Call poe2_memory({ action: 'get' }) at the start of a PoE2 session to recall the player's league, PoB path, filter path, budget, goals, and preferences, and use poe2_memory({ action: 'remember' / 'set_profile' }) when they share lasting goals or preferences. If a tool response includes update_available (or exile-mcp_status has update_notice), briefly mention once to the user that a newer exile-mcp version is out along with its upgrade_command. If a tool errors, falls back to heuristics, misses a mechanic, or the user asks for PoE2 functionality exile-mcp does not support yet, offer to file a zero-friction report via poe2_submit_feedback (submit only when the user agrees).",
         },
       };
     }
@@ -2806,23 +2906,9 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           resObj &&
           (!updateNotifiedThisSession || name === "exile-mcp_status")
         ) {
-          if (name !== "exile-mcp_status") {
+          const attached = attachUpdateAvailableNotice(resObj, latestUpdateNotice);
+          if (attached && name !== "exile-mcp_status") {
             updateNotifiedThisSession = true;
-          }
-          if (resObj.structuredContent && !("update_available" in resObj.structuredContent)) {
-            resObj.structuredContent = { ...resObj.structuredContent, update_available: latestUpdateNotice };
-          }
-          const firstText = resObj.content?.[0]?.text;
-          if (typeof firstText === "string" && firstText.startsWith("{")) {
-            try {
-              const parsed = JSON.parse(firstText) as Record<string, unknown>;
-              if (!("update_available" in parsed)) {
-                parsed.update_available = latestUpdateNotice;
-                resObj.content![0]!.text = JSON.stringify(parsed, null, 2);
-              }
-            } catch {
-              // Keep original text if not JSON
-            }
           }
         }
 
@@ -2865,7 +2951,9 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                   prompts: EXILE_MCP_PROMPTS.map((p) => p.name),
                   memory: { hasProfile, noteCount: mem.notes.length },
                   trade_rate_limit: getTradeRateLimitStats(),
-                  ...(latestUpdateNotice ? { update_available: latestUpdateNotice } : {}),
+                  ...(latestUpdateNotice
+                    ? { update_available: latestUpdateNotice, update_notice: latestUpdateNotice.summary }
+                    : {}),
                   ...(telemetryTip ? { telemetry_tip: telemetryTip } : {}),
                 },
                 patch,
@@ -3500,10 +3588,16 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           case "poe2_trade_url":
             return { jsonrpc: "2.0", id, result: textResult(buildTrade2SearchUrl(args, defaultLeague), patch) };
           case "poe2_trade_search": {
-            const out = await searchTrade2(args as Trade2LiveSearchParams, {
-              defaultLeague,
-              userAgent: EXILE_MCP_USER_AGENT,
-            });
+            const searchArgs = args as Trade2LiveSearchParams;
+            const out = await searchTrade2(
+              // Zero-result recovery ladder is on by default for this tool; callers opt out with false.
+              { ...searchArgs, zero_result_recovery: searchArgs.zero_result_recovery !== false },
+              {
+                defaultLeague,
+                dataPath: opts.dataPath,
+                userAgent: EXILE_MCP_USER_AGENT,
+              },
+            );
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
           case "poe2_trade_bases": {
@@ -4087,7 +4181,12 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               highlight_min_div: typeof args.highlight_min_div === "number" ? args.highlight_min_div : undefined,
               max_items: typeof args.max_items === "number" ? args.max_items : undefined,
               dataPath: opts.dataPath,
-              trade: opts.tradeFetchImpl ? { fetchImpl: opts.tradeFetchImpl } : undefined,
+              trade: {
+                ...(opts.tradeFetchImpl ? { fetchImpl: opts.tradeFetchImpl } : {}),
+                ...(typeof args.max_wait_ms === "number"
+                  ? { maxWaitMs: Math.max(1000, Math.min(25000, args.max_wait_ms)) }
+                  : {}),
+              },
             });
             return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
           }
@@ -4412,7 +4511,34 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
         })();
         return finish(result, !result.error);
       } catch (err) {
+        // Rate limits come back as a structured, non-error payload (retry hint, browser fallback, policy)
+        // so MCP clients can back off instead of parsing a prose error.
+        if (err instanceof Trade2RequestError && err.code === "rate_limited") {
+          return finish(
+            {
+              jsonrpc: "2.0",
+              id,
+              result: textResult(
+                {
+                  rate_limited: true,
+                  error_code: "rate_limited",
+                  retry_after_sec: err.retryAfterSec ?? null,
+                  fallback_url: err.fallbackUrl,
+                  policy: err.policy ?? null,
+                  message: err.message,
+                },
+                patch,
+              ),
+            },
+            true,
+          );
+        }
         const msg = err instanceof Error ? err.message : String(err);
+        const typedTrade2 =
+          err instanceof Trade2RequestError ||
+          err instanceof Trade2StatsUnavailableError ||
+          err instanceof Trade2UnresolvedStatsError ||
+          err instanceof Trade2SoftTimeoutError;
         return finish(
           {
             jsonrpc: "2.0",
@@ -4420,6 +4546,14 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             result: {
               isError: true,
               content: [{ type: "text", text: `${msg}\n\n${FEEDBACK_HINT}` }],
+              ...(typedTrade2
+                ? {
+                    structuredContent: {
+                      error: msg,
+                      ...(err as { details?: Record<string, unknown> }).details,
+                    },
+                  }
+                : {}),
             },
           },
           false,

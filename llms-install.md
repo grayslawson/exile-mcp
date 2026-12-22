@@ -125,7 +125,9 @@ None of these are required to start or use `exile-mcp`:
 | `EXILE_MCP_POB_SRC` | Auto-detected | Path to a local `PathOfBuilding-PoE2` install/checkout for headless LuaJIT simulations |
 | `LUAJIT` | `luajit` on `PATH` | Path to the `luajit` binary for headless PoB2 calculations |
 | `POB_ENGINE_URL` | _(unset)_ | Optional HTTP PoB2 engine endpoint (`POST /op`) instead of local LuaJIT |
-| `EXILE_MCP_POESESSID` | _(unset)_ | Optional `pathofexile.com` session cookie for signed-in Trade2 weighted searches (sent only to `pathofexile.com`, never logged) |
+| `EXILE_MCP_POESESSID` | _(unset)_ | Optional `pathofexile.com` session cookie for signed-in Trade2 weighted searches. Same rate limits, tracked per account instead of per IP (`exile-mcp auth login` stores it in the OS keyring; sent only to `pathofexile.com`, never logged) |
+| `EXILE_MCP_LATEST` | _(unset)_ | Known-latest version for the offline `update_available` prompt (no network call) |
+| `EXILE_MCP_NO_UPDATE_CHECK` | _(unset)_ | Set `1` to disable update checks and the upgrade prompt |
 | `EXILE_MCP_DEFAULT_LEAGUE` | `Conquerors of Wraeclast` | Default PoE2 league for live `poe.ninja`, `poe2scout`, and Trade2 queries |
 | `EXILE_MCP_LIVE_COMPS` | `1` | Set `0` to skip live Trade2 comp lookups in `poe2_price_item` and use offline heuristic fallback |
 | `EXILE_MCP_DATA_PATH` | Bundled `data/mod-pools-1.0.json.gz` | Override path to custom PoE2 mod-pool pack |

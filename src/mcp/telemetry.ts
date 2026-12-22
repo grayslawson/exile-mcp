@@ -1012,6 +1012,39 @@ export function extractTelemetryOutcome(
     if (rateLimited) summary.rateLimited = true;
     else if (typeof sc.rateLimited === "boolean") summary.rateLimited = sc.rateLimited;
     if (typeof sc.slot === "string") summary.slot = sc.slot;
+    if (tool === "poe2_trade_search") {
+      // Stat resolution match-type counts only (never raw filter texts: zero PII).
+      const resolved = Array.isArray(sc.resolved_stats) ? sc.resolved_stats : [];
+      const matchTypes: Record<string, number> = {};
+      for (const entry of resolved) {
+        const mt = asPlainObj(entry)?.matchType;
+        if (mt === "id" || mt === "exact" || mt === "alias" || mt === "fuzzy") {
+          matchTypes[mt] = (matchTypes[mt] ?? 0) + 1;
+        }
+      }
+      if (Object.keys(matchTypes).length > 0) summary.statMatchTypes = matchTypes;
+      if (Array.isArray(sc.unresolved_stats)) summary.unresolvedStatCount = sc.unresolved_stats.length;
+      if (sc.partial === true) summary.partial = true;
+      const rec = asPlainObj(sc.recovery);
+      if (rec) {
+        summary.recoveryStep = typeof rec.applied === "string" ? rec.applied : "none";
+        if (Array.isArray(rec.attempts)) summary.recoveryAttempts = rec.attempts.length;
+      }
+      if (sc.rate_limited === true) {
+        summary.rateLimited = true;
+        if (typeof sc.retry_after_sec === "number" && Number.isFinite(sc.retry_after_sec)) {
+          summary.retryAfterSec = Math.max(0, Math.round(sc.retry_after_sec));
+        }
+      }
+      if (typeof sc.error_code === "string" && sc.error_code.trim()) {
+        summary.errorKind = sanitizeTelemetryString(sc.error_code.trim(), 40);
+      } else if (typeof summary.error === "string") {
+        if (/stats unavailable|Trade2 stats/i.test(summary.error)) summary.errorKind = "stats_unavailable";
+        else if (/could not resolve stat/i.test(summary.error)) summary.errorKind = "unresolved_stats";
+        else if (/timed out/i.test(summary.error)) summary.errorKind = "soft_timeout";
+        else if (/too complex|rejected.*session/i.test(summary.error)) summary.errorKind = "query_rejected";
+      }
+    }
     if (tool === "poe2_trade_upgrade") {
       if (typeof sc.pobEngineAvailable === "boolean") summary.pobEngineAvailable = sc.pobEngineAvailable;
       else if (typeof sc.calculation === "string" || typeof sc.executed === "boolean") {
