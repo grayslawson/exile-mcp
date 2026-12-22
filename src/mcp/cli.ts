@@ -108,6 +108,7 @@ import {
   resolveTextOrFileInput,
   type JsonRpcRequest,
 } from "./server.js";
+import { EXILE_MCP_USER_AGENT } from "../net/userAgent.js";
 import { POE2_MODULE_TOOL_DEF, resolveMcpProfile, type McpProfile } from "./profile.js";
 
 const MAX_HTTP_BODY_BYTES = 2 * 1024 * 1024; // 2 MiB
@@ -1646,7 +1647,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         },
         {
           defaultLeague,
-          userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+          userAgent: EXILE_MCP_USER_AGENT,
         },
       );
       printOutput(out, asJson, [
@@ -1683,7 +1684,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         },
         {
           defaultLeague,
-          userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+          userAgent: EXILE_MCP_USER_AGENT,
         },
       );
       printOutput(out, asJson, [
@@ -1718,7 +1719,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         },
         {
           defaultLeague,
-          userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+          userAgent: EXILE_MCP_USER_AGENT,
         },
       );
       printOutput(out, asJson, [
@@ -1748,7 +1749,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         },
         {
           defaultLeague,
-          userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+          userAgent: EXILE_MCP_USER_AGENT,
         },
       );
       printOutput(out, asJson, [

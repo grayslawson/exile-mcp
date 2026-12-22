@@ -1,4 +1,5 @@
 import { lruGet, lruSet } from "../net/httpLimits.js";
+import { resolveUserAgent } from "../net/userAgent.js";
 import { DEFAULT_EX_PER_DIV, type ResolvedExPerDiv } from "../economy/divineRate.js";
 import { readTrade2DiskCache, TRADE2_EXCHANGE_DISK_TTL_MS, writeTrade2DiskCache } from "./diskCache.js";
 import { fetchTrade2WithRateLimit, TRADE2_API_BASE, type Trade2SearchOptions } from "./search.js";
@@ -53,7 +54,7 @@ async function fetchPair(league: string, have: string, want: string, opts: Trade
       headers: {
         "content-type": "application/json",
         accept: "application/json",
-        "user-agent": opts.userAgent?.trim() || "exile-mcp",
+        "user-agent": resolveUserAgent(opts.userAgent),
       },
       body: JSON.stringify({ query: { status: { option: "online" }, have: [have], want: [want] }, sort: { have: "asc" }, engine: "new" }),
     },

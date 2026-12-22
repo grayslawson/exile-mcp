@@ -3,6 +3,8 @@
  * returns null on any network, timeout, HTTP, or parse failure.
  */
 
+import { resolveUserAgent } from "../net/userAgent.js";
+
 export interface Poe2WikiSummary {
   title: string;
   extract: string;
@@ -15,7 +17,7 @@ export interface FetchWikiOpts {
 }
 
 const WIKI_API = "https://www.poe2wiki.net/w/api.php";
-const USER_AGENT = "exile-mcp/1.0 (https://github.com/grayslawson/exile-mcp)";
+const USER_AGENT = resolveUserAgent();
 const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 const cache = new Map<string, { at: number; value: Poe2WikiSummary | null }>();
 

@@ -26,8 +26,7 @@
       "package-name": "exile-mcp",
       "changelog-path": "CHANGELOG.md",
       "extra-files": [
-        { "type": "generic", "path": "src/mcp/server.ts" },
-        { "type": "generic", "path": "src/mcp/upgrade.ts" },
+        { "type": "generic", "path": "src/version.ts" },
         { "type": "json", "path": "server.json", "jsonpath": "$.version" },
         { "type": "json", "path": "server.json", "jsonpath": "$.packages[0].version" },
         { "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" },

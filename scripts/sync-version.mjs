@@ -65,21 +65,21 @@ checkOrWrite(".release-please-manifest.json", (src) => {
   return `${JSON.stringify(doc, null, 2)}\n`;
 });
 
-// 3. src/mcp/server.ts
-checkOrWrite("src/mcp/server.ts", (src) =>
+// 3. src/version.ts
+checkOrWrite("src/version.ts", (src) =>
   src.replace(
     /export const EXILE_MCP_VERSION = "[^"]+";/,
     `export const EXILE_MCP_VERSION = "${targetVersion}";`,
   ),
 );
 
-// 4. src/mcp/upgrade.ts
-checkOrWrite("src/mcp/upgrade.ts", (src) =>
-  src.replace(
-    /exile-mcp-updater\/[^"]+/g,
-    `exile-mcp-updater/${targetVersion}`,
-  ),
-);
+// 4. src/mcp/upgrade.ts — the updater UA template is derived from EXILE_MCP_VERSION; guard the link
+checkOrWrite("src/mcp/upgrade.ts", (src) => {
+  if (!src.includes("`exile-mcp-updater/${EXILE_MCP_VERSION}`")) {
+    throw new Error("src/mcp/upgrade.ts must derive EXILE_MCP_UPDATER_UA from EXILE_MCP_VERSION");
+  }
+  return src;
+});
 
 // 5. server.json
 checkOrWrite("server.json", (src) => {
