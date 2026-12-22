@@ -57,6 +57,7 @@ const DESECRATED_TEST_RING_POOL: ModPoolSpec = {
       weight: 1,
       tier: 1,
       influence: "Desecrated",
+      weightKnown: false,
     },
     {
       id: "des_ulaman_mana",
@@ -68,6 +69,7 @@ const DESECRATED_TEST_RING_POOL: ModPoolSpec = {
       weight: 1,
       tier: 1,
       influence: "Desecrated",
+      weightKnown: false,
     },
     {
       id: "des_ulaman_junk2",
@@ -79,6 +81,7 @@ const DESECRATED_TEST_RING_POOL: ModPoolSpec = {
       weight: 1,
       tier: 1,
       influence: "Desecrated",
+      weightKnown: false,
     },
     {
       id: "des_ulaman_junk3",
@@ -90,6 +93,7 @@ const DESECRATED_TEST_RING_POOL: ModPoolSpec = {
       weight: 1,
       tier: 1,
       influence: "Desecrated",
+      weightKnown: false,
     },
     {
       id: "des_ulaman_junk4",
@@ -101,6 +105,7 @@ const DESECRATED_TEST_RING_POOL: ModPoolSpec = {
       weight: 1,
       tier: 1,
       influence: "Desecrated",
+      weightKnown: false,
     },
     {
       id: "des_amanamu_fire_chaos",
@@ -112,6 +117,7 @@ const DESECRATED_TEST_RING_POOL: ModPoolSpec = {
       weight: 1,
       tier: 1,
       influence: "Desecrated",
+      weightKnown: false,
     },
     {
       id: "des_amanamu_cold_chaos",
@@ -123,6 +129,7 @@ const DESECRATED_TEST_RING_POOL: ModPoolSpec = {
       weight: 1,
       tier: 1,
       influence: "Desecrated",
+      weightKnown: false,
     },
     {
       id: "des_kurgal_junk",
@@ -134,6 +141,7 @@ const DESECRATED_TEST_RING_POOL: ModPoolSpec = {
       weight: 1,
       tier: 1,
       influence: "Desecrated",
+      weightKnown: false,
     },
     {
       id: "des_kurgal_junk2",
@@ -145,6 +153,7 @@ const DESECRATED_TEST_RING_POOL: ModPoolSpec = {
       weight: 1,
       tier: 1,
       influence: "Desecrated",
+      weightKnown: false,
     },
     {
       id: "des_amanamu_junk3",
@@ -156,6 +165,7 @@ const DESECRATED_TEST_RING_POOL: ModPoolSpec = {
       weight: 1,
       tier: 1,
       influence: "Desecrated",
+      weightKnown: false,
     },
     {
       id: "des_amanamu_junk4",
@@ -167,6 +177,7 @@ const DESECRATED_TEST_RING_POOL: ModPoolSpec = {
       weight: 1,
       tier: 1,
       influence: "Desecrated",
+      weightKnown: false,
     },
   ],
 };
