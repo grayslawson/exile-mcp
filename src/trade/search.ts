@@ -13,6 +13,7 @@ import {
   writeTrade2DiskCache,
   writeTrade2RateLimitStateFile,
 } from "./diskCache.js";
+import { loadBasesPack10 } from "../data/gamedata.js";
 import { buildDirectItemTradeUrl } from "./itemUrl.js";
 import { loadPoesessid } from "./keyring.js";
 import {
@@ -22,11 +23,14 @@ import {
   hasTrade2DynamicStats,
   registerTrade2AllocateStats,
   registerTrade2DynamicStats,
+  getTrade2StatCandidates,
+  canonicalizeTrade2BaseType,
   resolveTrade2Sort,
   resolveTrade2StatId,
   type ResolvedTrade2Stat,
   type Trade2SearchParams,
   type Trade2SortOption,
+  type Trade2StatCandidate,
 } from "./url.js";
 
 const DEFAULT_TRADE2_USER_AGENT = "exile-mcp/0.1.0-alpha.16 (+https://github.com/grayslawson/exile-mcp)";
@@ -48,6 +52,17 @@ const MAX_FETCH_BATCH_SIZE = 10;
 const MAX_RATE_POLICY_ENTRIES = 64;
 const DEFAULT_MAX_RETRIES = 2;
 const MAX_RATE_LIMIT_WAIT_MS = 25_000;
+/** Default per-tool cap (ms) on blocking rate-limit sleeps; beyond this callers get a structured `rate_limited` error instead. */
+export const DEFAULT_TOOL_MAX_WAIT_MS = 7_000;
+/** After a `/data/stats` load failure, fail fast for this long instead of re-hitting the upstream on every search. */
+export const TRADE2_STATS_NEGATIVE_TTL_MS = 60_000;
+/** How long a per-policy 502/503 gateway circuit stays open before retrying upstream. */
+const GATEWAY_CIRCUIT_COOLDOWN_MS = 60_000;
+/** Longer disk TTL for the last successful result of an identical query, used as a stale fallback (`partial: true`). */
+export const TRADE2_SEARCH_STALE_DISK_TTL_MS = 30 * 60_000;
+const TRADE2_SEARCH_STALE_DISK_NAMESPACE = "search-stale";
+/** Default soft timeout (ms) for the live search POST before falling back to a cached partial result. */
+export const DEFAULT_SOFT_TIMEOUT_MS = 8_000;
 const BASE_BACKOFF_MS = 2_000;
 const DEFAULT_DIVINE_IN_EX = 200;
 const MAX_HIT_HISTORY_RETAIN_MS = 60 * 60 * 1000;
@@ -102,11 +117,138 @@ export class Trade2RequestError extends Error {
   }
 }
 
+export class Trade2StatsUnavailableError extends Error {
+  readonly code = "stats_unavailable" as const;
+  readonly unresolvedStats: string[];
+  readonly statsFailure: string;
+  readonly status?: number;
+  readonly retryAfterSec?: number;
+  readonly policy?: string;
+  readonly fallbackUrl: string;
+  readonly details: {
+    error_code: "stats_unavailable";
+    unresolved_stats: string[];
+    stats_failure: string;
+    status?: number;
+    retry_after_sec?: number;
+    policy?: string;
+    fallback_url: string;
+  };
+
+  constructor(
+    message: string,
+    info: {
+      unresolvedStats: string[];
+      statsFailure: string;
+      status?: number;
+      retryAfterSec?: number;
+      policy?: string;
+      fallbackUrl: string;
+    },
+  ) {
+    super(message);
+    this.name = "Trade2StatsUnavailableError";
+    this.unresolvedStats = [...info.unresolvedStats];
+    this.statsFailure = info.statsFailure;
+    this.status = info.status;
+    this.retryAfterSec = info.retryAfterSec;
+    this.policy = info.policy;
+    this.fallbackUrl = info.fallbackUrl;
+    this.details = {
+      error_code: "stats_unavailable",
+      unresolved_stats: [...info.unresolvedStats],
+      stats_failure: info.statsFailure,
+      ...(info.status !== undefined ? { status: info.status } : {}),
+      ...(info.retryAfterSec !== undefined ? { retry_after_sec: info.retryAfterSec } : {}),
+      ...(info.policy ? { policy: info.policy } : {}),
+      fallback_url: info.fallbackUrl,
+    };
+  }
+}
+
+export class Trade2UnresolvedStatsError extends Error {
+  readonly code = "unresolved_stats" as const;
+  readonly unresolvedStats: string[];
+  readonly candidates: Record<string, Trade2StatCandidate[]>;
+  readonly fallbackUrl: string;
+  readonly details: {
+    error_code: "unresolved_stats";
+    unresolved_stats: string[];
+    candidates: Record<string, Trade2StatCandidate[]>;
+    fallback_url: string;
+  };
+
+  constructor(
+    message: string,
+    info: {
+      unresolvedStats: string[];
+      candidates: Record<string, Trade2StatCandidate[]>;
+      fallbackUrl: string;
+    },
+  ) {
+    super(message);
+    this.name = "Trade2UnresolvedStatsError";
+    this.unresolvedStats = [...info.unresolvedStats];
+    this.candidates = info.candidates;
+    this.fallbackUrl = info.fallbackUrl;
+    this.details = {
+      error_code: "unresolved_stats",
+      unresolved_stats: [...info.unresolvedStats],
+      candidates: info.candidates,
+      fallback_url: info.fallbackUrl,
+    };
+  }
+}
+
+export class Trade2SoftTimeoutError extends Error {
+  readonly code = "soft_timeout" as const;
+  readonly softTimeoutMs: number;
+  readonly fallbackUrl: string;
+  readonly details: {
+    error_code: "soft_timeout";
+    soft_timeout_ms: number;
+    fallback_url: string;
+  };
+
+  constructor(message: string, info: { softTimeoutMs: number; fallbackUrl: string }) {
+    super(message);
+    this.name = "Trade2SoftTimeoutError";
+    this.softTimeoutMs = info.softTimeoutMs;
+    this.fallbackUrl = info.fallbackUrl;
+    this.details = {
+      error_code: "soft_timeout",
+      soft_timeout_ms: info.softTimeoutMs,
+      fallback_url: info.fallbackUrl,
+    };
+  }
+}
+
+export type Trade2ZeroResultStep = "stat_ranges" | "stat_set" | "base_type";
+
+export interface Trade2ZeroResultRecovery {
+  applied?: Trade2ZeroResultStep;
+  attempts: Array<{ step: Trade2ZeroResultStep; total: number }>;
+  relaxed_total?: number;
+  relaxed_query?: Record<string, unknown>;
+  relaxed_trade_url?: string;
+  closest_base_types?: string[];
+  browser_url: string;
+  note: string;
+}
+
 export interface Trade2LiveSearchParams extends Trade2SearchParams {
   sort?: Trade2SortOption | string;
   limit?: number;
   /** Fetch listings spread evenly across the result list (whole price range under price sorts). */
   spread_sample?: boolean;
+  /** Max ms to block on rate-limit cooldowns before returning a structured rate_limited error (default 7000, cap 25000). */
+  max_wait_ms?: number;
+  /** Drop stat filters that cannot be resolved instead of failing the search (default false). */
+  drop_unresolved?: boolean;
+  /** Soft timeout (ms) for the live search POST before falling back to a cached partial result. */
+  soft_timeout_ms?: number;
+  /** Set false to disable the zero-result relaxation ladder (default on). */
+  zero_result_recovery?: boolean;
 }
 
 export interface Trade2SearchOptions {
@@ -127,9 +269,15 @@ export interface Trade2SearchOptions {
   jitterMs?: number;
   maxRetries?: number;
   maxWaitMs?: number;
+  /** Soft timeout (ms) for the live search POST; on timeout a stale cached result is returned with `partial: true` when available. */
+  softTimeoutMs?: number;
+  /** Zero-result recovery ladder toggle (default true). */
+  zeroResultRecovery?: boolean;
   sleepImpl?: (ms: number) => Promise<void>;
   nowImpl?: () => number;
   divineInExalted?: number;
+  /** Override bundled `data/` directory (tests). */
+  dataPath?: string;
 }
 
 export interface Trade2ItemPrice {
@@ -209,6 +357,13 @@ export interface Trade2SearchResult {
   unresolved_stats: string[];
   warnings: string[];
   provenance: Trade2SearchProvenance;
+  /** True when the live refresh failed or timed out and a stale cached result was returned. */
+  partial?: boolean;
+  /** Zero-result recovery ladder outcome (relaxed query / count, or closest bases + browser URL). */
+  recovery?: Trade2ZeroResultRecovery;
+  /** Convenience copies of the winning relaxed query and result count. */
+  relaxed_query?: Record<string, unknown>;
+  relaxed_total?: number;
 }
 
 export type RateLimitRuleKind = "Ip" | "Account";
@@ -308,6 +463,36 @@ const inFlightSearches = new Map<string, Promise<Trade2SearchResult>>();
 const fetchItemCache = new Map<string, { expiresAt: number; item: Trade2SearchItem }>();
 const inFlightFetchItems = new Map<string, Promise<Trade2SearchItem | null>>();
 let trade2StatsCacheExpiresAt = 0;
+let trade2StatsNegativeUntilMs = 0;
+let trade2StatsNegativeReason = "";
+/** Per-policy circuit breaker opened after repeated 502/503 gateway failures. */
+const gatewayCircuitByPolicy = new Map<string, { openUntilMs: number; status: number }>();
+
+/** Returns the epoch-ms until which a policy's gateway circuit is open (0 when closed). */
+export function getTrade2GatewayCircuitUntilMs(policyKey: string, nowMs = Date.now()): number {
+  const key = canonicalizePolicyKey(policyKey);
+  const circuit = gatewayCircuitByPolicy.get(key);
+  if (!circuit) return 0;
+  if (circuit.openUntilMs <= nowMs) {
+    gatewayCircuitByPolicy.delete(key);
+    return 0;
+  }
+  return circuit.openUntilMs;
+}
+
+/** Clamp a caller-supplied `max_wait_ms` to [0, 25000]; returns undefined for invalid input. */
+export function clampTrade2MaxWaitMs(value: unknown): number | undefined {
+  const n = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
+  if (!Number.isFinite(n)) return undefined;
+  return Math.min(MAX_RATE_LIMIT_WAIT_MS, Math.max(0, Math.trunc(n)));
+}
+
+/** Clamp a caller-supplied `soft_timeout_ms` to [250, 60000]; returns undefined for invalid input. */
+export function clampTrade2SoftTimeoutMs(value: unknown): number | undefined {
+  const n = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
+  if (!Number.isFinite(n)) return undefined;
+  return Math.min(60_000, Math.max(250, Math.trunc(n)));
+}
 
 let statsRequestsSent = 0;
 let statsCacheHits = 0;
@@ -496,6 +681,8 @@ export function clearTrade2SearchCache(): void {
 
 export function clearTrade2StatsCache(): void {
   trade2StatsCacheExpiresAt = 0;
+  trade2StatsNegativeUntilMs = 0;
+  trade2StatsNegativeReason = "";
   clearTrade2DynamicStatsRegistry();
   clearTrade2AllocateStatsRegistry();
 }
@@ -504,6 +691,7 @@ export function resetTrade2RateLimitState(): void {
   rateStateByPolicy.clear();
   policyScheduleChains.clear();
   policyCounters.clear();
+  gatewayCircuitByPolicy.clear();
   statsRequestsSent = 0;
   statsCacheHits = 0;
   statsCacheMisses = 0;
@@ -885,6 +1073,18 @@ export async function fetchTrade2WithRateLimit(
   const counter = getOrCreatePolicyCounter(canonicalPolicy);
 
   for (let attempt = 0; attempt <= opts.maxRetries; attempt++) {
+    const circuit = gatewayCircuitByPolicy.get(canonicalPolicy);
+    if (circuit) {
+      const circuitNow = opts.nowImpl();
+      if (circuit.openUntilMs > circuitNow) {
+        const retryAfterSec = Math.max(1, Math.ceil((circuit.openUntilMs - circuitNow) / 1000));
+        throw new Trade2RequestError(
+          `PoE2 Trade2 gateway circuit open after repeated HTTP ${circuit.status} upstream errors (retry after ~${retryAfterSec}s). Open search directly in browser: ${fallbackUrl}`,
+          { code: "http_error", status: circuit.status, retryAfterSec, policy: canonicalPolicy, fallbackUrl },
+        );
+      }
+      gatewayCircuitByPolicy.delete(canonicalPolicy);
+    }
     if (attempt === 0) {
       await acquireRateLimitSlot(canonicalPolicy, fallbackUrl, {
         sleepImpl: opts.sleepImpl,
@@ -935,14 +1135,28 @@ export async function fetchTrade2WithRateLimit(
       canonicalPolicy === "default" && headerPolicy ? canonicalizePolicyKey(canonicalPolicy, headerPolicy) : canonicalPolicy;
     const blockedUntil = updateRateState(effectivePolicy, res.headers, afterNow, opts.maxWaitMs, res.status, statePath);
 
-    // Retry transient upstream gateway errors (502/504) with the same bounded exponential backoff.
-    if ((res.status === 502 || res.status === 504) && attempt < opts.maxRetries) {
-      const waitMs = Math.max(100, BASE_BACKOFF_MS * Math.pow(2, attempt));
-      await opts.sleepImpl(waitMs);
-      continue;
+    // Retry transient upstream gateway errors (502/503/504) with jittered exponential backoff;
+    // after the retry budget is spent, break the circuit for this policy so later calls fail fast.
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+      if (attempt < opts.maxRetries) {
+        const jitterFactor = opts.jitterMs !== undefined ? 1 : 0.5 + Math.random() * 0.5;
+        const waitMs = Math.max(100, Math.round(BASE_BACKOFF_MS * Math.pow(2, attempt) * jitterFactor));
+        await opts.sleepImpl(waitMs);
+        continue;
+      }
+      gatewayCircuitByPolicy.set(canonicalPolicy, {
+        openUntilMs: afterNow + GATEWAY_CIRCUIT_COOLDOWN_MS,
+        status: res.status,
+      });
+      const retryAfterSec = Math.ceil(GATEWAY_CIRCUIT_COOLDOWN_MS / 1000);
+      throw new Trade2RequestError(
+        `PoE2 Trade2 upstream gateway error (HTTP ${res.status} after ${attempt + 1} attempts; retry after ~${retryAfterSec}s). Open search directly in browser: ${fallbackUrl}`,
+        { code: "http_error", status: res.status, retryAfterSec, policy: canonicalPolicy, fallbackUrl },
+      );
     }
 
     if (res.status !== 429) {
+      gatewayCircuitByPolicy.delete(canonicalPolicy);
       return res;
     }
 
@@ -1701,6 +1915,11 @@ async function fetchAndCacheTrade2Allocates(opts: {
 }): Promise<void> {
   const now = opts.nowImpl();
   if (!opts.noCache && trade2StatsCacheExpiresAt > now) return;
+  if (!opts.noCache && trade2StatsNegativeUntilMs > now) {
+    throw new Error(
+      `${trade2StatsNegativeReason || "/api/trade2/data/stats failed"}; negative-cached for ${Math.ceil((trade2StatsNegativeUntilMs - now) / 1000)}s more`,
+    );
+  }
 
   const diskCached = readTrade2DiskCache<CachedTrade2StatsPayload>(
     TRADE2_STATS_DISK_NAMESPACE,
@@ -1727,31 +1946,49 @@ async function fetchAndCacheTrade2Allocates(opts: {
     return;
   }
 
-  const res = await fetchTrade2WithRateLimit(
-    `${TRADE2_API_BASE}/data/stats`,
-    {
-      method: "GET",
-      headers: {
-        accept: "application/json",
-        "user-agent": opts.userAgent,
+  const statsUrl = `${TRADE2_API_BASE}/data/stats`;
+  const recordStatsFailure = (reason: string): void => {
+    if (opts.noCache) return;
+    trade2StatsNegativeUntilMs = opts.nowImpl() + TRADE2_STATS_NEGATIVE_TTL_MS;
+    trade2StatsNegativeReason = reason;
+  };
+  let res: Response;
+  try {
+    res = await fetchTrade2WithRateLimit(
+      statsUrl,
+      {
+        method: "GET",
+        headers: {
+          accept: "application/json",
+          "user-agent": opts.userAgent,
+        },
       },
-    },
-    "trade-data-stats",
-    opts.fallbackUrl,
-    {
-      fetchImpl: opts.fetchImpl,
-      sleepImpl: opts.sleepImpl,
-      nowImpl: opts.nowImpl,
-      maxRetries: opts.maxRetries,
-      maxWaitMs: opts.maxWaitMs,
-      cacheDir: opts.cacheDir,
-      rateLimitStateFile: opts.rateLimitStateFile,
-      jitterMs: opts.jitterMs,
-    },
-  );
-  if (!res.ok) return;
+      "trade-data-stats",
+      opts.fallbackUrl,
+      {
+        fetchImpl: opts.fetchImpl,
+        sleepImpl: opts.sleepImpl,
+        nowImpl: opts.nowImpl,
+        maxRetries: opts.maxRetries,
+        maxWaitMs: opts.maxWaitMs,
+        cacheDir: opts.cacheDir,
+        rateLimitStateFile: opts.rateLimitStateFile,
+        jitterMs: opts.jitterMs,
+      },
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    recordStatsFailure(`/api/trade2/data/stats fetch failed (${msg})`);
+    throw err;
+  }
+  if (!res.ok) {
+    const detail = await readTrade2ErrorMessage(res);
+    const msg = `/api/trade2/data/stats upstream failed (${detail})`;
+    recordStatsFailure(msg);
+    throw new Error(msg);
+  }
 
-  const json = (await res.json()) as {
+  let json: {
     result?: Array<{
       entries?: Array<{
         id?: string;
@@ -1760,6 +1997,13 @@ async function fetchAndCacheTrade2Allocates(opts: {
       }>;
     }>;
   };
+  try {
+    json = (await res.json()) as typeof json;
+  } catch (err) {
+    const msg = `/api/trade2/data/stats returned invalid JSON (${err instanceof Error ? err.message : String(err)})`;
+    recordStatsFailure(msg);
+    throw new Error(msg);
+  }
 
   const parsed: Array<{ notable: string; hash: string }> = [];
   const dynamicStats: Array<{ id: string; text: string }> = [];
@@ -1829,7 +2073,7 @@ export async function ensureTrade2StatsLoaded(options?: Trade2SearchOptions): Pr
     sleepImpl: options?.sleepImpl ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
     nowImpl: options?.nowImpl ?? Date.now,
     maxRetries: options?.maxRetries ?? DEFAULT_MAX_RETRIES,
-    maxWaitMs: options?.maxWaitMs ?? MAX_RATE_LIMIT_WAIT_MS,
+    maxWaitMs: options?.maxWaitMs ?? DEFAULT_TOOL_MAX_WAIT_MS,
     userAgent: options?.userAgent ?? DEFAULT_TRADE2_USER_AGENT,
     fallbackUrl: `${TRADE2_API_BASE}/data/stats`,
     cacheDir: options?.cacheDir,
@@ -2048,6 +2292,199 @@ export async function fetchTrade2Items(
   return ordered;
 }
 
+function normalizeNameForSuggest(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function bigramsOf(s: string): Map<string, number> {
+  const out = new Map<string, number>();
+  for (let i = 0; i < s.length - 1; i++) {
+    const bg = s.slice(i, i + 2);
+    out.set(bg, (out.get(bg) ?? 0) + 1);
+  }
+  return out;
+}
+
+/** Top fuzzy matches for a mistyped base/item name (token Jaccard + character bigram Dice). */
+export function suggestTrade2Names(raw: string, pool: Iterable<string>, limit = 3): string[] {
+  const q = normalizeNameForSuggest(raw);
+  if (!q) return [];
+  const qTokens = new Set(q.split(" ").filter(Boolean));
+  const qBg = bigramsOf(q.replace(/ /g, ""));
+  const scored: Array<{ name: string; score: number }> = [];
+  for (const name of pool) {
+    const norm = normalizeNameForSuggest(name);
+    if (!norm) continue;
+    const nTokens = norm.split(" ").filter(Boolean);
+    const set = new Set(nTokens);
+    let inter = 0;
+    for (const t of qTokens) if (set.has(t)) inter++;
+    const union = new Set([...qTokens, ...set]).size || 1;
+    const tj = inter / union;
+    const nBg = bigramsOf(norm.replace(/ /g, ""));
+    let bgCommon = 0;
+    for (const [bg, count] of qBg) bgCommon += Math.min(count, nBg.get(bg) ?? 0);
+    const dice = (2 * bgCommon) / ((q.replace(/ /g, "").length - 1 || 1) + (norm.replace(/ /g, "").length - 1 || 1));
+    const score = 0.45 * tj + 0.55 * dice;
+    if (score > 0.15) scored.push({ name, score });
+  }
+  scored.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  return scored.slice(0, Math.max(0, limit)).map((s) => s.name);
+}
+
+function validateTrade2BaseType(baseType: string, dataPath?: string): string | null {
+  const trimmed = baseType.trim();
+  if (!trimmed) return null;
+  const { bases } = loadBasesPack10(dataPath);
+  if (Object.prototype.hasOwnProperty.call(bases, trimmed)) return null;
+  const canonical = canonicalizeTrade2BaseType(trimmed);
+  const effective = canonical.baseType ?? trimmed;
+  if (!canonical.warning && Object.prototype.hasOwnProperty.call(bases, effective)) return null;
+  if (canonical.warning && Object.prototype.hasOwnProperty.call(bases, effective)) return null;
+  const suggestions = suggestTrade2Names(trimmed, Object.keys(bases), 3);
+  const suggestionText = suggestions.length
+    ? ` Did you mean ${suggestions.map((s) => `"${s}"`).join(", ")}?`
+    : "";
+  return (
+    `Unknown PoE2 item base type "${trimmed}": refusing to POST a search that GGG would reject.${suggestionText} ` +
+    `Pass an exact base name (no affixes), or pass a unique's name as unique_name. ` +
+    `poe2_trade_url can still build the query without searching.`
+  );
+}
+
+function dropUnresolvedStatFilters(params: Trade2LiveSearchParams, unresolved: Set<string>): Trade2LiveSearchParams {
+  const strip = (list: unknown): unknown => {
+    if (!Array.isArray(list)) return list;
+    const kept = list.filter((entry: unknown) => {
+      if (typeof entry === "string") {
+        const trimmed = entry.trim();
+        return !unresolved.has(trimmed) && !unresolved.has(entry);
+      }
+      if (entry && typeof entry === "object") {
+        const obj = entry as Record<string, unknown>;
+        for (const key of ["text", "id", "stat", "query"]) {
+          const v = obj[key];
+          if (typeof v === "string" && (unresolved.has(v) || unresolved.has(v.trim()))) return false;
+        }
+        const id = obj.id;
+        if (typeof id === "string") {
+          for (const u of unresolved) {
+            if (u === id || u.startsWith(`${id}|`) || u.startsWith(`${id} `)) return false;
+          }
+        }
+      }
+      return true;
+    });
+    return kept.length === list.length ? list : kept;
+  };
+  const next: Trade2LiveSearchParams = { ...params };
+  if (params.stats !== undefined) next.stats = strip(params.stats) as Trade2LiveSearchParams["stats"];
+  if (params.any_stats !== undefined) next.any_stats = strip(params.any_stats) as Trade2LiveSearchParams["any_stats"];
+  if (params.weighted_stats !== undefined) next.weighted_stats = strip(params.weighted_stats) as Trade2LiveSearchParams["weighted_stats"];
+  if (params.exclude_stats !== undefined) next.exclude_stats = strip(params.exclude_stats) as Trade2LiveSearchParams["exclude_stats"];
+  return next;
+}
+
+/** Deep-clone a Trade2 search payload (plain JSON) for the zero-result relaxation ladder. */
+function cloneTrade2Payload(payload: Record<string, unknown>): Record<string, unknown> {
+  return JSON.parse(JSON.stringify(payload)) as Record<string, unknown>;
+}
+
+function trade2PayloadQuery(payload: Record<string, unknown>): Record<string, unknown> | null {
+  const q = payload.query;
+  return q && typeof q === "object" && !Array.isArray(q) ? (q as Record<string, unknown>) : null;
+}
+
+const RELAXABLE_FILTER_BUCKETS = ["type_filters", "equipment_filters"] as const;
+
+/**
+ * Zero-result ladder step 1 (`stat_ranges`): strip numeric min/max bounds from every stat filter value
+ * (weights kept so weighted groups stay weighted) and from type/equipment numeric filters (ilvl, quality,
+ * dps, armour, ...). Price/trade filters are never relaxed: a budget cap is the user's, not a mistake.
+ * Returns a new payload; unchanged when there is no range to relax.
+ */
+export function relaxTrade2QueryStatRanges(payload: Record<string, unknown>): Record<string, unknown> {
+  const next = cloneTrade2Payload(payload);
+  const q = trade2PayloadQuery(next);
+  if (!q) return next;
+  if (Array.isArray(q.stats)) {
+    for (const group of q.stats) {
+      if (!group || typeof group !== "object") continue;
+      const filters = (group as Record<string, unknown>).filters;
+      if (!Array.isArray(filters)) continue;
+      for (const f of filters) {
+        if (!f || typeof f !== "object") continue;
+        const obj = f as Record<string, unknown>;
+        const value = obj.value;
+        if (value && typeof value === "object" && !Array.isArray(value)) {
+          const v = { ...(value as Record<string, unknown>) };
+          delete v.min;
+          delete v.max;
+          if (Object.keys(v).length > 0) obj.value = v;
+          else delete obj.value;
+        }
+      }
+    }
+  }
+  const filters = q.filters;
+  if (filters && typeof filters === "object" && !Array.isArray(filters)) {
+    for (const bucket of RELAXABLE_FILTER_BUCKETS) {
+      const b = (filters as Record<string, unknown>)[bucket];
+      const inner = b && typeof b === "object" ? (b as Record<string, unknown>).filters : undefined;
+      if (!inner || typeof inner !== "object" || Array.isArray(inner)) continue;
+      for (const v of Object.values(inner as Record<string, unknown>)) {
+        if (!v || typeof v !== "object" || Array.isArray(v)) continue;
+        const obj = v as Record<string, unknown>;
+        delete obj.min;
+        delete obj.max;
+      }
+    }
+  }
+  return next;
+}
+
+/** Zero-result ladder step 2 (`stat_set`): drop every stat group (AND/COUNT/NOT/weight), keeping base/type/trade filters. */
+export function relaxTrade2QueryStatSet(payload: Record<string, unknown>): Record<string, unknown> {
+  const next = cloneTrade2Payload(payload);
+  const q = trade2PayloadQuery(next);
+  if (!q || !Array.isArray(q.stats)) return next;
+  q.stats = [{ type: "and", filters: [] }];
+  return next;
+}
+
+/** True when the payload constrains stats or stat ranges (used to decide if relaxing the base type is meaningful). */
+function payloadHasStatOrRangeConstraint(payload: Record<string, unknown>): boolean {
+  const q = trade2PayloadQuery(payload);
+  if (!q) return false;
+  for (const group of Array.isArray(q.stats) ? q.stats : []) {
+    const filters = group && typeof group === "object" ? (group as Record<string, unknown>).filters : undefined;
+    if (Array.isArray(filters) && filters.length > 0) return true;
+  }
+  const filters = q.filters;
+  if (filters && typeof filters === "object" && !Array.isArray(filters)) {
+    for (const bucket of RELAXABLE_FILTER_BUCKETS) {
+      const b = (filters as Record<string, unknown>)[bucket];
+      const inner = b && typeof b === "object" ? (b as Record<string, unknown>).filters : undefined;
+      if (inner && typeof inner === "object" && !Array.isArray(inner) && Object.keys(inner).length > 0) return true;
+    }
+  }
+  return false;
+}
+
+/** Zero-result ladder step 3 (`base_type`): drop the base type / unique name constraint (query.type, query.name). */
+export function relaxTrade2QueryBaseType(payload: Record<string, unknown>): Record<string, unknown> {
+  const next = cloneTrade2Payload(payload);
+  const q = trade2PayloadQuery(next);
+  if (!q) return next;
+  delete q.type;
+  delete q.name;
+  return next;
+}
+
 /**
  * Executes a live PoE2 Trade2 search (`POST /api/trade2/search/poe2/:league`)
  * and fetches the top `limit` (1-10) item listings (`GET /api/trade2/fetch/:ids?query=:id`),
@@ -2063,7 +2500,11 @@ export async function searchTrade2(
   const userAgent = opts.userAgent?.trim() || DEFAULT_TRADE2_USER_AGENT;
   const cacheTtlMs = opts.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS;
   const maxRetries = opts.maxRetries ?? DEFAULT_MAX_RETRIES;
-  const maxWaitMs = opts.maxWaitMs ?? MAX_RATE_LIMIT_WAIT_MS;
+  const maxWaitMs = opts.maxWaitMs ?? clampTrade2MaxWaitMs(params.max_wait_ms) ?? DEFAULT_TOOL_MAX_WAIT_MS;
+  const softTimeoutMs = opts.softTimeoutMs ?? clampTrade2SoftTimeoutMs(params.soft_timeout_ms);
+  // The relaxation ladder is opt-in at the core-search level (the MCP tool turns it on by default):
+  // callers like comp pricing already run their own progressive relaxation and count POSTs.
+  const recoverZeroResults = opts.zeroResultRecovery ?? params.zero_result_recovery ?? false;
   const skipCacheRead = Boolean(opts.bypassCache || opts.noCache);
   const skipCacheWrite = Boolean(opts.noCache);
 
@@ -2083,9 +2524,16 @@ export async function searchTrade2(
     }
   }
 
+  if (params.base_type && params.base_type.trim()) {
+    const baseTypeError = validateTrade2BaseType(params.base_type, opts.dataPath);
+    if (baseTypeError) throw new Error(baseTypeError);
+  }
+
   let built = buildTrade2SearchUrl(params, opts.defaultLeague);
   // Raw IDs are only verifiable against the live stats list, so load it for those too.
   const hasUnverifiedRawId = (built.resolved_stats ?? []).some((r) => r.matchType === "id" && r.text === r.input);
+  let statsFailure: string | null = null;
+  let statsError: unknown = null;
   if ((built.unresolved_stats ?? []).length > 0 || (hasUnverifiedRawId && !hasTrade2DynamicStats())) {
     try {
       await fetchAndCacheTrade2Allocates({
@@ -2102,22 +2550,68 @@ export async function searchTrade2(
         noCache: opts.noCache,
       });
       built = buildTrade2SearchUrl(params, opts.defaultLeague);
-    } catch {
-      // Non-fatal: retain initial unresolved_stats if /data/stats cannot be reached
+    } catch (err) {
+      statsError = err;
+      statsFailure = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  let unresolvedBeforeSearch = built.unresolved_stats ?? [];
+  if (unresolvedBeforeSearch.length > 0 && params.drop_unresolved === true) {
+    const dropped = [...unresolvedBeforeSearch];
+    built = buildTrade2SearchUrl(dropUnresolvedStatFilters(params, new Set(dropped)), opts.defaultLeague);
+    unresolvedBeforeSearch = built.unresolved_stats ?? [];
+    if (unresolvedBeforeSearch.length === 0) {
+      extraWarnings.push(
+        `Dropped unresolved stat filter(s) because drop_unresolved=true: ${dropped.map((s) => `"${s}"`).join(", ")}. The search is loosened without them.`,
+      );
     }
   }
   // Running without an unresolved filter returns unrelated listings, so fail before any network call.
-  const unresolvedBeforeSearch = built.unresolved_stats ?? [];
   if (unresolvedBeforeSearch.length > 0) {
-    throw new Error(
+    const candidates: Record<string, Trade2StatCandidate[]> = {};
+    for (const unresolved of unresolvedBeforeSearch) {
+      const list = getTrade2StatCandidates(unresolved, 3);
+      if (list.length > 0) candidates[unresolved] = list;
+    }
+    const candidateText = Object.entries(candidates)
+      .map(
+        ([rawStat, list]) =>
+          `"${rawStat}" → ${list.map((c) => `"${c.text}" (${c.id}, score ${c.score.toFixed(2)})`).join("; ")}`,
+      )
+      .join(" | ");
+    const hasRawIds = unresolvedBeforeSearch.some((s) => /^[a-z]+\.(?:stat|pseudo)_/i.test(s));
+    const rawIdNote = hasRawIds
+      ? statsFailure
+        ? `Raw stat IDs could not be verified because /api/trade2/data/stats failed to load (${statsFailure}). `
+        : "Raw stat IDs listed here are not in the live Trade2 stats list. "
+      : "";
+    const statsFailureNote = statsFailure
+      ? `/api/trade2/data/stats could not be loaded (${statsFailure}), so stat filters could not be resolved against live data. `
+      : "";
+    const candidatesNote = candidateText ? `Closest Trade2 stats: ${candidateText}. ` : "";
+    const baseMessage =
       `Trade2 search not run: could not resolve stat filter(s) ${unresolvedBeforeSearch.map((s) => `"${s}"`).join(", ")}. ` +
-        (unresolvedBeforeSearch.some((s) => /^[a-z]+\.(?:stat|pseudo)_/i.test(s))
-          ? "Raw stat IDs listed here are not in the live Trade2 stats list. "
-          : "") +
-        "Searching without them would return unrelated listings. Reword each stat to its Trade2 text " +
-        '(e.g. "+# to Level of all Ice Shot Skills") or pass its raw Trade2 stat ID (e.g. "explicit.stat_448592698|61"). ' +
-        "poe2_trade_url builds the query without searching.",
-    );
+      `${statsFailureNote}${rawIdNote}${candidatesNote}` +
+      "Searching without them would return unrelated listings. Reword each stat to its Trade2 text " +
+      '(e.g. "+# to Level of all Ice Shot Skills") or pass its raw Trade2 stat ID (e.g. "explicit.stat_448592698|61"). ' +
+      "poe2_trade_url builds the query without searching.";
+    if (statsFailure) {
+      const reqErr = statsError instanceof Trade2RequestError ? statsError : null;
+      throw new Trade2StatsUnavailableError(baseMessage, {
+        unresolvedStats: unresolvedBeforeSearch,
+        statsFailure,
+        ...(reqErr?.status !== undefined ? { status: reqErr.status } : {}),
+        ...(reqErr?.retryAfterSec !== undefined ? { retryAfterSec: reqErr.retryAfterSec } : {}),
+        ...(reqErr?.policy ? { policy: reqErr.policy } : {}),
+        fallbackUrl: built.url,
+      });
+    }
+    throw new Trade2UnresolvedStatsError(baseMessage, {
+      unresolvedStats: unresolvedBeforeSearch,
+      candidates,
+      fallbackUrl: built.url,
+    });
   }
   const league = built.league;
   const fullPayload = built.query;
@@ -2191,7 +2685,7 @@ export async function searchTrade2(
   const executeSearch = async (): Promise<Trade2SearchResult> => {
   statsCacheMisses++;
   const searchUrl = `${TRADE2_API_BASE}/search/poe2/${encodeURIComponent(league)}`;
-  const postSearch = (payload: Record<string, unknown>) =>
+  const postSearchRaw = (payload: Record<string, unknown>) =>
     fetchTrade2WithRateLimit(
       searchUrl,
       {
@@ -2217,6 +2711,37 @@ export async function searchTrade2(
         jitterMs: opts.jitterMs,
       },
     );
+  const effectiveSoftTimeoutMs = softTimeoutMs ?? DEFAULT_SOFT_TIMEOUT_MS;
+  const postSearch = (payload: Record<string, unknown>) => {
+    const request = postSearchRaw(payload);
+    if (!(effectiveSoftTimeoutMs > 0)) return request;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    return Promise.race([
+      request,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(
+              new Trade2SoftTimeoutError(`soft timeout after ${effectiveSoftTimeoutMs}ms`, {
+                softTimeoutMs: effectiveSoftTimeoutMs,
+                fallbackUrl,
+              }),
+            ),
+          effectiveSoftTimeoutMs,
+        );
+      }),
+    ]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
+  };
+  const readStaleDiskResult = (): Trade2SearchResult | null => {
+    if (opts.noCache) return null;
+    return readTrade2DiskCache<Trade2SearchResult>(TRADE2_SEARCH_STALE_DISK_NAMESPACE, cacheKey, {
+      cacheDir: opts.cacheDir,
+      nowImpl,
+      noCache: false,
+    });
+  };
   const useFallback = (reason: string): Record<string, unknown> => {
     weightedExtract = buildUnauthWeightedFallbackPayload(fullPayload, 6);
     if (!weightedExtract) return fullPayload;
@@ -2228,13 +2753,34 @@ export async function searchTrade2(
     return weightedExtract.fallbackPayload;
   };
 
-  let searchRes = await postSearch(
-    anonymous && hasWeightGroup
-      ? useFallback(
-          'Unauthenticated PoE2 Trade2 API rejects type:"weight" queries ("Query is too complex"; set EXILE_MCP_POESESSID to run them signed in)',
-        )
-      : fullPayload,
-  );
+  let searchRes: Response;
+  try {
+    searchRes = await postSearch(
+      anonymous && hasWeightGroup
+        ? useFallback(
+            'Unauthenticated PoE2 Trade2 API rejects type:"weight" queries ("Query is too complex"; set EXILE_MCP_POESESSID to run them signed in)',
+          )
+        : fullPayload,
+    );
+  } catch (err) {
+    if (err instanceof Trade2SoftTimeoutError) {
+      const stale = readStaleDiskResult();
+      if (stale) {
+        const partial = cloneResult(stale, true);
+        partial.partial = true;
+        partial.warnings = [
+          `Live search timed out after ${err.softTimeoutMs}ms; returned cached results (partial, fetched ${stale.provenance?.fetchedAt ?? "earlier"}).`,
+          ...(partial.warnings ?? []),
+        ];
+        return partial;
+      }
+      throw new Trade2SoftTimeoutError(
+        `PoE2 Trade2 search timed out after ${err.softTimeoutMs}ms and no cached result was available. Try again or open search directly in browser: ${fallbackUrl}`,
+        { softTimeoutMs: err.softTimeoutMs, fallbackUrl },
+      );
+    }
+    throw err;
+  }
 
   if (!anonymous && (searchRes.status === 401 || searchRes.status === 403)) {
     anonymous = true;
@@ -2274,11 +2820,86 @@ export async function searchTrade2(
     throw new Error(`PoE2 Trade2 search error (${searchJson.error.message}). Open search directly in browser: ${fallbackUrl}`);
   }
 
-  const queryId = typeof searchJson.id === "string" ? searchJson.id : "";
-  const total = typeof searchJson.total === "number" && Number.isFinite(searchJson.total) ? searchJson.total : 0;
-  const allIds = Array.isArray(searchJson.result)
+  let queryId = typeof searchJson.id === "string" ? searchJson.id : "";
+  let total = typeof searchJson.total === "number" && Number.isFinite(searchJson.total) ? searchJson.total : 0;
+  let allIds = Array.isArray(searchJson.result)
     ? searchJson.result.filter((id): id is string => typeof id === "string" && id.trim().length > 0)
     : [];
+
+  // Zero-result recovery ladder (opt out with zero_result_recovery: false). Each step is a separate follow-up
+  // search and never rewrites the caller's query silently: relax stat ranges -> drop the stat set -> drop the
+  // base type; the first step with listings wins and the relaxed payload is returned under `recovery`.
+  const recoveryAttempts: Array<{ step: Trade2ZeroResultStep; total: number }> = [];
+  let recoveryApplied: Trade2ZeroResultStep | null = null;
+  let recoveryPayload: Record<string, unknown> | null = null;
+  let recoveryNote: string | null = null;
+  if (recoverZeroResults && (total === 0 || allIds.length === 0)) {
+    const sentPayload = (usedFallback?.fallbackPayload ?? fullPayload) as Record<string, unknown>;
+    const ladder: Array<{ step: Trade2ZeroResultStep; payload: Record<string, unknown> }> = [];
+    const rangesPayload = relaxTrade2QueryStatRanges(sentPayload);
+    if (JSON.stringify(rangesPayload) !== JSON.stringify(sentPayload)) {
+      ladder.push({ step: "stat_ranges", payload: rangesPayload });
+    }
+    const statSetPayload = relaxTrade2QueryStatSet(rangesPayload);
+    if (JSON.stringify(statSetPayload) !== JSON.stringify(rangesPayload)) {
+      ladder.push({ step: "stat_set", payload: statSetPayload });
+    }
+    const baseTypePayload = relaxTrade2QueryBaseType(statSetPayload);
+    // Dropping the base type only tells you something when stat/range filters remain; a base-only query
+    // relaxed to "any item" is noise (and burns a request against the Trade2 bucket).
+    if (
+      payloadHasStatOrRangeConstraint(sentPayload) &&
+      JSON.stringify(baseTypePayload) !== JSON.stringify(statSetPayload)
+    ) {
+      ladder.push({ step: "base_type", payload: baseTypePayload });
+    }
+    for (const attempt of ladder) {
+      let attemptRes: Response;
+      try {
+        attemptRes = await postSearch(attempt.payload);
+      } catch (err) {
+        recoveryNote =
+          err instanceof Trade2SoftTimeoutError
+            ? `zero-result recovery step "${attempt.step}" timed out after ${err.softTimeoutMs}ms`
+            : `zero-result recovery step "${attempt.step}" failed (${err instanceof Error ? err.message : String(err)})`;
+        break;
+      }
+      if (!attemptRes.ok) {
+        const detail = await readTrade2ErrorMessage(attemptRes);
+        recoveryAttempts.push({ step: attempt.step, total: 0 });
+        recoveryNote = `zero-result recovery step "${attempt.step}" was rejected (${detail})`;
+        continue;
+      }
+      let attemptJson: { id?: string; total?: number; result?: unknown };
+      try {
+        attemptJson = (await attemptRes.json()) as { id?: string; total?: number; result?: unknown };
+      } catch {
+        recoveryAttempts.push({ step: attempt.step, total: 0 });
+        recoveryNote = `zero-result recovery step "${attempt.step}" returned invalid JSON`;
+        continue;
+      }
+      const attemptTotal =
+        typeof attemptJson.total === "number" && Number.isFinite(attemptJson.total) ? attemptJson.total : 0;
+      const attemptIds = Array.isArray(attemptJson.result)
+        ? attemptJson.result.filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+        : [];
+      recoveryAttempts.push({ step: attempt.step, total: attemptTotal });
+      if (attemptTotal > 0 && attemptIds.length > 0) {
+        recoveryApplied = attempt.step;
+        recoveryPayload = attempt.payload;
+        queryId = typeof attemptJson.id === "string" && attemptJson.id.trim() ? attemptJson.id : queryId;
+        total = attemptTotal;
+        allIds = attemptIds;
+        break;
+      }
+    }
+    if (recoveryNote) warnings.push(`Zero-result recovery: ${recoveryNote}.`);
+    if (recoveryApplied) {
+      warnings.push(
+        `Original query returned 0 listings; relaxed it at step "${recoveryApplied}" and got ${total} listings — see recovery.relaxed_query and recovery.relaxed_trade_url.`,
+      );
+    }
+  }
 
   const apiTradeUrl = queryId
     ? `${TRADE2_WEB_BASE}/${encodeURIComponent(league)}/${encodeURIComponent(queryId)}`
@@ -2379,6 +3000,41 @@ export async function searchTrade2(
     ),
   }));
 
+  // Zero-result recovery metadata: the winning relaxed query, or (all-empty) closest base types + browser URL.
+  let recovery: Trade2ZeroResultRecovery | undefined;
+  if (recoverZeroResults && recoveryApplied && recoveryPayload) {
+    recovery = {
+      applied: recoveryApplied,
+      attempts: recoveryAttempts,
+      relaxed_total: total,
+      relaxed_query: recoveryPayload,
+      relaxed_trade_url: `${TRADE2_WEB_BASE}/${encodeURIComponent(league)}?q=${encodeURIComponent(JSON.stringify(recoveryPayload))}`,
+      browser_url: qTradeUrl,
+      note: `Original query returned 0 listings; the "${recoveryApplied}" relaxation returned ${total} listings.`,
+    };
+  } else if (recoverZeroResults && total === 0 && allIds.length === 0) {
+    let closest: string[] = [];
+    if (params.base_type && params.base_type.trim()) {
+      try {
+        const wanted = params.base_type.trim().toLowerCase();
+        const { bases } = loadBasesPack10(opts.dataPath);
+        const pool = Object.keys(bases).filter((name) => name.trim().toLowerCase() !== wanted);
+        closest = suggestTrade2Names(params.base_type, pool, 5);
+      } catch {
+        closest = [];
+      }
+    }
+    recovery = {
+      attempts: recoveryAttempts,
+      ...(closest.length > 0 ? { closest_base_types: closest } : {}),
+      browser_url: qTradeUrl,
+      note: `No listings after every relaxation step (${recoveryAttempts.map((a) => `${a.step}=0`).join(", ") || "no relaxable filters"}). Try a nearby base type or open the original query in a browser.`,
+    };
+    warnings.push(
+      "Search returned 0 listings and every relaxation step was empty; see recovery.closest_base_types and recovery.browser_url.",
+    );
+  }
+
   const result: Trade2SearchResult = {
     total,
     trade_url: tradeUrl,
@@ -2390,6 +3046,9 @@ export async function searchTrade2(
     resolved_stats: resolvedStats,
     unresolved_stats: unresolvedStats,
     warnings,
+    ...(recovery ? { recovery } : {}),
+    ...(recovery?.relaxed_query ? { relaxed_query: recovery.relaxed_query } : {}),
+    ...(recovery?.relaxed_total !== undefined ? { relaxed_total: recovery.relaxed_total } : {}),
     provenance: {
       engine: "exile-mcp",
       source: "pathofexile.com/api/trade2",
@@ -2399,7 +3058,9 @@ export async function searchTrade2(
     },
   };
 
-  if (!skipCacheWrite && cacheTtlMs > 0) {
+  // A relaxed result is an approximation of the requested query; keep it out of the exact-query caches and
+  // out of the stale fallback so a later identical query is re-checked against GGG instead of replaying it.
+  if (!skipCacheWrite && cacheTtlMs > 0 && !recoveryApplied) {
     lruSet(searchCache, cacheKey, { expiresAt: nowImpl() + cacheTtlMs, result }, MAX_CACHE_ENTRIES);
     if (diskCacheTtlMs > 0) {
       writeTrade2DiskCache("search", cacheKey, result, diskCacheTtlMs, {
@@ -2408,6 +3069,12 @@ export async function searchTrade2(
         noCache: opts.noCache,
       });
     }
+    // Keep a longer-lived copy for soft-timeout fallbacks (partial results); it is only read when live fails.
+    writeTrade2DiskCache(TRADE2_SEARCH_STALE_DISK_NAMESPACE, cacheKey, result, TRADE2_SEARCH_STALE_DISK_TTL_MS, {
+      cacheDir: opts.cacheDir,
+      nowImpl,
+      noCache: opts.noCache,
+    });
   }
 
   return result;
