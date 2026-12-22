@@ -412,9 +412,10 @@ export function buildDashboardSnapshot(events, opts = {}) {
         byClient.set(cKey, (byClient.get(cKey) || 0) + 1);
       }
 
+      const expectedRefusal = summary.expected_refusal === true;
       const tRec = byTool.get(tool) || { tool, count: 0, errors: 0, latencies: [], slowCount: 0, lastAt: ts };
       tRec.count++;
-      if (!ok) tRec.errors++;
+      if (!ok && !expectedRefusal) tRec.errors++;
       if (latencyMs !== null) {
         tRec.latencies.push(latencyMs);
         allLatencies.push(latencyMs);
@@ -434,7 +435,7 @@ export function buildDashboardSnapshot(events, opts = {}) {
       if (ts && (!tRec.lastAt || ts > tRec.lastAt)) tRec.lastAt = ts;
       byTool.set(tool, tRec);
 
-      if (!ok || typeof summary.error === "string") {
+      if ((!ok || typeof summary.error === "string") && !expectedRefusal) {
         errorCount++;
         vRec.errors++;
         const errMsg = typeof summary.error === "string" && summary.error ? summary.error : "tool_error";
