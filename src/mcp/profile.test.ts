@@ -145,6 +145,7 @@ describe("MCP profile (core vs full) & poe2_module dispatcher", () => {
           modules: Array<{
             module: string;
             tool_count: number;
+            examples?: string[];
             tools: Array<{ name: string; summary: string; core: boolean }>;
           }>;
         };
@@ -159,6 +160,12 @@ describe("MCP profile (core vs full) & poe2_module dispatcher", () => {
     expect(listSc.modules[0]?.tools[0]?.summary.length).toBeGreaterThan(10);
     const memoryMod = listSc.modules.find((m) => m.module === "memory");
     expect(memoryMod?.tools.find((t) => t.name === "poe2_memory")?.core).toBe(true);
+    const filterMod = listSc.modules.find((m) => m.module === "filter");
+    expect(filterMod?.examples?.length).toBeGreaterThanOrEqual(3);
+    expect(filterMod?.examples?.join("\n")).toContain("poe2_filter_audit");
+    for (const example of filterMod?.examples ?? []) {
+      expect(checkPoe2Copy(example)).toEqual({ ok: true, issues: [] });
+    }
 
     // 2. describe a module
     const descModRes = await handle({
@@ -169,11 +176,12 @@ describe("MCP profile (core vs full) & poe2_module dispatcher", () => {
     });
     const descModSc = (
       descModRes?.result as {
-        structuredContent: { module: string; tool_count: number; tools: Array<{ name: string; inputSchema: object }> };
+        structuredContent: { module: string; tool_count: number; examples?: string[]; tools: Array<{ name: string; inputSchema: object }> };
       }
     ).structuredContent;
     expect(descModSc.module).toBe("filter");
     expect(descModSc.tool_count).toBe(5);
+    expect(descModSc.examples?.join("\n")).toContain("poe2_regex");
     expect(descModSc.tools.map((t) => t.name)).toEqual([
       "poe2_regex",
       "poe2_filter_audit",

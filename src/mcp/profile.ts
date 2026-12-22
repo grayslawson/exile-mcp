@@ -26,6 +26,17 @@ const MODULE_DESCRIPTIONS: Record<ExileMcpModule, string> = {
   memory: "Local player profile and session notes stored in ~/.exile-mcp/memory.json",
 };
 
+/** Ready-to-copy invocations surfaced in poe2_module list/describe so low-traffic tools stay discoverable. */
+const MODULE_EXAMPLES: Partial<Record<ExileMcpModule, string[]>> = {
+  filter: [
+    'poe2_regex({ domain: "waystone", build_preset: "es_ci" }) — zero-false-positive in-game stash/waystone regex',
+    'poe2_filter_audit({ filter_text: "@filter.filter" }) — hidden valuables + patch plan',
+    'poe2_filter_restyle({ filter_text: "@filter.filter", theme: "clean_minimal" }) — heal 1.0 removed bases, restyle',
+    'poe2_filter_patch({ filter_text: "@filter.filter", unhide_basetypes: ["Armourer\'s Scrap"] }) — targeted unhide patch',
+    'poe2_filter_generate({ strictness: "strict", theme: "obsidian_gold" }) — generate a clean-room 1.0 filter',
+  ],
+};
+
 export const CORE_TOOL_NAMES = [
   "exile-mcp_status",
   "poe2_search_knowledge",
@@ -174,7 +185,7 @@ export function classifyToolModule(toolName: string): ExileMcpModule {
 export const POE2_MODULE_TOOL_DEF: McpToolDefinition = {
   name: "poe2_module",
   description:
-    "Discover and invoke any exile-mcp PoE2 tool on demand without loading all 66 schemas upfront. Use action='list' for compact module summaries, action='search' with a query to find tools by keyword, action='describe' for full parameter schemas of a module or tool, action='call' to forward args to any tool by name, and action='batch' to run up to 8 independent tool calls in parallel. list/search include compact params so describe is rarely needed.",
+    "Discover and invoke any exile-mcp PoE2 tool on demand without loading all 66 schemas upfront. Use action='list' for compact module summaries, action='search' with a query to find tools by keyword, action='describe' for full parameter schemas of a module or tool, action='call' to forward args to any tool by name, and action='batch' to run up to 8 independent tool calls in parallel. list/search include compact params so describe is rarely needed. The 'filter' module holds poe2_regex plus poe2_filter_audit/patch/generate/restyle for .filter files.",
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   inputSchema: {
     type: "object",
@@ -329,9 +340,11 @@ export function buildModuleListPayload(allTools: readonly McpToolDefinition[], p
   const targetModules = filterModule ? [filterModule] : EXILE_MCP_MODULES;
   const modules = targetModules.map((mod) => {
     const tools = grouped.get(mod)!;
+    const examples = MODULE_EXAMPLES[mod];
     return {
       module: mod,
       description: MODULE_DESCRIPTIONS[mod],
+      ...(examples ? { examples } : {}),
       tool_count: tools.length,
       tools: tools.map((t) => ({
         name: t.name,
@@ -375,10 +388,12 @@ export function buildModuleDescribePayload(
   if (params.module !== undefined && params.module !== "") {
     const mod = parseModuleName(params.module);
     const moduleTools = allTools.filter((t) => classifyToolModule(t.name) === mod);
+    const examples = MODULE_EXAMPLES[mod];
     return {
       action: "describe",
       module: mod,
       description: MODULE_DESCRIPTIONS[mod],
+      ...(examples ? { examples } : {}),
       tool_count: moduleTools.length,
       tools: moduleTools,
     };

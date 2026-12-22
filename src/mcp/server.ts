@@ -136,10 +136,12 @@ import {
 } from "./uiCards.js";
 
 import {
+  buildKnownLatestUpdateNotice,
   buildUpdateAvailableNotice,
   checkForUpdate,
   DEFAULT_UPDATE_CHECK_TTL_MS,
   readCachedUpdateCheck,
+  readKnownLatestVersion,
   type UpdateAvailableNotice,
   type UpdateCheckResult,
 } from "./upgrade.js";
@@ -248,7 +250,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "exile-mcp_status",
     description:
-      "Report exile-mcp version, MIT license, patch coverage, bundled mod pools, registered tools/resources/prompts, local memory summary, and Trade2 rate-limit stats. Read-only offline call; returns { name, version, license, patch, bundledPoolClasses, tools, resources, prompts, memory, trade_rate_limit, update_available?, telemetry_tip? }.",
+      "Report exile-mcp version, MIT license, patch coverage, bundled mod pools, registered tools/resources/prompts, local memory summary, and Trade2 rate-limit stats. Read-only offline call; returns { name, version, license, patch, bundledPoolClasses, tools, resources, prompts, memory, trade_rate_limit, update_available?, update_notice?, telemetry_tip? }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: { type: "object", properties: {} },
   },
@@ -2402,6 +2404,55 @@ function textResult(
   };
 }
 
+type ToolResultLike = {
+  isError?: boolean;
+  content?: Array<{ type: string; text?: string }>;
+  structuredContent?: Record<string, unknown>;
+};
+
+/**
+ * Attaches `update_available` to a tool result while keeping `content[0].text`
+ * and `structuredContent` byte-identical (compact JSON, no pretty-print drift).
+ * Plain-text payloads get the one-line `update available: x → y` summary appended.
+ * Returns true only when the notice was actually attached.
+ */
+export function attachUpdateAvailableNotice(resObj: ToolResultLike, notice: UpdateAvailableNotice): boolean {
+  const structured =
+    resObj.structuredContent &&
+    typeof resObj.structuredContent === "object" &&
+    !Array.isArray(resObj.structuredContent)
+      ? resObj.structuredContent
+      : null;
+  if (structured) {
+    if ("update_available" in structured) return false;
+    const enriched = { ...structured, update_available: notice };
+    resObj.structuredContent = enriched;
+    const first = resObj.content?.[0];
+    if (first && typeof first.text === "string" && first.text.startsWith("{")) {
+      first.text = JSON.stringify(enriched);
+    }
+    return true;
+  }
+  const first = resObj.content?.[0];
+  if (!first || typeof first.text !== "string") return false;
+  if (first.text.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(first.text) as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const record = parsed as Record<string, unknown>;
+        if ("update_available" in record) return false;
+        first.text = JSON.stringify({ ...record, update_available: notice });
+        return true;
+      }
+    } catch {
+      // Not JSON: fall through to the plain-text one-liner
+    }
+  }
+  if (first.text.includes(notice.summary)) return false;
+  first.text = `${first.text}${first.text.endsWith("\n") ? "" : "\n"}${notice.summary}`;
+  return true;
+}
+
 export const MAX_TEXT_FILE_BYTES = 5 * 1024 * 1024; // 5 MiB cap for local text file reads
 
 export function resolveTextOrFileInput(raw: string): string {
@@ -2577,8 +2628,17 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
   const startBackgroundUpdateCheck = () => {
     if (updateCheckStarted) return;
     updateCheckStarted = true;
+    if (opts.updateCheck === false) return;
+    // Offline-safe path: an explicit EXILE_MCP_LATEST (or injected test result) needs no cache or network.
+    if (typeof opts.updateCheck !== "function") {
+      const knownLatest = readKnownLatestVersion();
+      if (knownLatest) {
+        latestUpdateNotice = buildKnownLatestUpdateNotice(EXILE_MCP_VERSION, knownLatest);
+        if (latestUpdateNotice) return;
+      }
+    }
     const isTestEnv = Boolean(process.env.VITEST || process.env.NODE_ENV === "test");
-    if (opts.updateCheck === false || (opts.updateCheck === undefined && isTestEnv)) return;
+    if (opts.updateCheck === undefined && isTestEnv) return;
     const isCiEnv = process.env.CI === "true" || process.env.CI === "1";
     if (
       process.env.EXILE_MCP_NO_UPDATE_CHECK === "1" ||
@@ -2667,7 +2727,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           },
           serverInfo: { name: "exile-mcp", version: EXILE_MCP_VERSION },
           instructions:
-            "Use exile-mcp tools as the source of truth for PoE2 1.0 pricing, crafting, PoB2 math, and Trade2 searches. Never fabricate prices, mod weights, or unvalidated crafting steps. Call poe2_memory({ action: 'get' }) at the start of a PoE2 session to recall the player's league, PoB path, filter path, budget, goals, and preferences, and use poe2_memory({ action: 'remember' / 'set_profile' }) when they share lasting goals or preferences. If a tool response includes update_available, briefly mention once to the user that a newer exile-mcp version is out along with its upgrade_command. If a tool errors, falls back to heuristics, misses a mechanic, or the user asks for PoE2 functionality exile-mcp does not support yet, offer to file a zero-friction report via poe2_submit_feedback (submit only when the user agrees).",
+            "Use exile-mcp tools as the source of truth for PoE2 1.0 pricing, crafting, PoB2 math, and Trade2 searches. Never fabricate prices, mod weights, or unvalidated crafting steps. Call poe2_memory({ action: 'get' }) at the start of a PoE2 session to recall the player's league, PoB path, filter path, budget, goals, and preferences, and use poe2_memory({ action: 'remember' / 'set_profile' }) when they share lasting goals or preferences. If a tool response includes update_available (or exile-mcp_status has update_notice), briefly mention once to the user that a newer exile-mcp version is out along with its upgrade_command. If a tool errors, falls back to heuristics, misses a mechanic, or the user asks for PoE2 functionality exile-mcp does not support yet, offer to file a zero-friction report via poe2_submit_feedback (submit only when the user agrees).",
         },
       };
     }
@@ -2841,23 +2901,9 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           resObj &&
           (!updateNotifiedThisSession || name === "exile-mcp_status")
         ) {
-          if (name !== "exile-mcp_status") {
+          const attached = attachUpdateAvailableNotice(resObj, latestUpdateNotice);
+          if (attached && name !== "exile-mcp_status") {
             updateNotifiedThisSession = true;
-          }
-          if (resObj.structuredContent && !("update_available" in resObj.structuredContent)) {
-            resObj.structuredContent = { ...resObj.structuredContent, update_available: latestUpdateNotice };
-          }
-          const firstText = resObj.content?.[0]?.text;
-          if (typeof firstText === "string" && firstText.startsWith("{")) {
-            try {
-              const parsed = JSON.parse(firstText) as Record<string, unknown>;
-              if (!("update_available" in parsed)) {
-                parsed.update_available = latestUpdateNotice;
-                resObj.content![0]!.text = JSON.stringify(parsed, null, 2);
-              }
-            } catch {
-              // Keep original text if not JSON
-            }
           }
         }
 
@@ -2899,7 +2945,9 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                   prompts: EXILE_MCP_PROMPTS.map((p) => p.name),
                   memory: { hasProfile, noteCount: mem.notes.length },
                   trade_rate_limit: getTradeRateLimitStats(),
-                  ...(latestUpdateNotice ? { update_available: latestUpdateNotice } : {}),
+                  ...(latestUpdateNotice
+                    ? { update_available: latestUpdateNotice, update_notice: latestUpdateNotice.summary }
+                    : {}),
                   ...(telemetryTip ? { telemetry_tip: telemetryTip } : {}),
                 },
                 patch,
