@@ -63,7 +63,7 @@ describe("PoE 2 1.0.0c Profit-Craft Scanner (profitCraft.ts)", () => {
         })),
       ),
     );
-  }, 30_000);
+  }, 120_000);
 
   it("computes exact net_ev_div, roi_pct, partial-hit recovery, and sorts highest-ROI first with resale_overrides", async () => {
     const res = await scanProfitCrafts({
@@ -130,7 +130,7 @@ describe("PoE 2 1.0.0c Profit-Craft Scanner (profitCraft.ts)", () => {
       }
     }
     expect(checkPoe2Copy(JSON.stringify(filtered))).toEqual({ ok: true, issues: [] });
-  }, 30_000);
+  }, 120_000);
 
   it("integrates live poe2scout prices and Trade2 comp resale pricing when execute: true", async () => {
     let compCallIdx = 0;

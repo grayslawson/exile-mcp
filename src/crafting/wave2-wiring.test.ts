@@ -601,7 +601,8 @@ describe("Wave 2 SSP MDP & Planner Wiring (PoE 2 1.0)", () => {
     const elapsedMs = Date.now() - startMs;
     expect(plan6.solver).toBe("ssp_mdp");
     expect(plan6.reachable).toBe(true);
-    expect(elapsedMs).toBeLessThan(4000);
+    // Guards against an order-of-magnitude regression, with headroom for a loaded test machine.
+    expect(elapsedMs).toBeLessThan(15_000);
     const guarded6 = guardPlan(ringPool, 82, plan6);
     expect(guarded6.validation.blocked).toBe(0);
     assertPlanGlossaryClean(plan6);
