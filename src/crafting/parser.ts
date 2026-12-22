@@ -4,12 +4,58 @@ import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { lruGet, lruSet } from "../net/httpLimits.js";
 import type { AffixSide, ItemRarity, ModTierSpec, ParsedPoe2Item } from "../types.js";
+import { isFlavourProseLine, isKnownModWording, normalizeModWording } from "./mod-wordings.js";
+
+const LOCALIZED_RARITY_LABELS = new Set(["rarity", "稀有度", "レアリティ", "희귀도", "редкость", "ความหายาก", "raridade", "seltenheit", "rareté", "rareza", "rzadkość"]);
+const LOCALIZED_ITEM_CLASS_LABELS = new Set(["item class", "物品类别", "物品種類", "アイテムクラス", "아이템 종류", "класс предмета", "ประเภทไอเทม", "ประเภทไอเท็ม", "คลาสไอเทม", "classe do item", "gegenstandsklasse", "classe d'objet", "clase de objeto"]);
+const LOCALIZED_RARITY_VALUES: Record<string, ItemRarity> = {
+  // zh-CN / zh-TW
+  "普通": "normal", "魔法": "magic", "稀有": "rare", "传奇": "unique", "傳奇": "unique",
+  // ja
+  "ノーマル": "normal", "マジック": "magic", "レア": "rare", "ユニーク": "unique",
+  // ko
+  "일반": "normal", "마법": "magic", "희귀": "rare", "고유": "unique",
+  // ru
+  "обычный": "normal", "магический": "magic", "редкий": "rare", "уникальный": "unique",
+  // th (observed in telemetry)
+  "เมจิก": "magic",
+};
+
+function parseLocalizedHeaderLine(line: string): { rarity?: ItemRarity; itemClass?: string } | null {
+  const m = line.match(/^\s*([^:：]{1,48}?)\s*[:：]\s*(.+?)\s*$/);
+  if (!m) return null;
+  const label = m[1]!.replace(/\s+/g, " ").toLowerCase();
+  const value = m[2]!.trim();
+  if (LOCALIZED_RARITY_LABELS.has(label)) {
+    const rarity = LOCALIZED_RARITY_VALUES[value.toLowerCase()];
+    if (rarity) return { rarity };
+  }
+  if (LOCALIZED_ITEM_CLASS_LABELS.has(label)) return { itemClass: value };
+  return null;
+}
+
+let cachedKnownDigitlessModTexts: Set<string> | null = null;
+
+function getKnownDigitlessModTexts(): Set<string> {
+  getKnownBaseNames();
+  return cachedKnownDigitlessModTexts ?? new Set<string>();
+}
+
+function isFlavourTextLine(line: string): boolean {
+  const trimmed = line.trim();
+  if (/^(?:Flavour Text|Flavor Text)\b/i.test(trimmed)) return true;
+  if (isKnownModWording(trimmed)) return false;
+  const norm = normalizeModWording(trimmed);
+  if (getKnownDigitlessModTexts().has(norm)) return false;
+  return isFlavourProseLine(trimmed);
+}
 
 let cachedKnownBaseNames: Map<string, string> | null = null;
 
 function getKnownBaseNames(): Map<string, string> {
   if (cachedKnownBaseNames) return cachedKnownBaseNames;
   const map = new Map<string, string>();
+  const digitless = new Set<string>();
   const envPath = process.env.EXILE_MCP_DATA_PATH?.trim();
   const bundledPath = fileURLToPath(new URL("../../data/mod-pools-1.0.json.gz", import.meta.url));
   const candidates = [
@@ -23,9 +69,20 @@ function getKnownBaseNames(): Map<string, string> {
     try {
       const buf = readFileSync(/*turbopackIgnore: true*/ p);
       const jsonStr = p.endsWith(".gz") ? gunzipSync(buf).toString("utf8") : buf.toString("utf8");
-      const raw = JSON.parse(jsonStr) as { baseClassByName?: Record<string, string> };
+      const raw = JSON.parse(jsonStr) as {
+        baseClassByName?: Record<string, string>;
+        classes?: Record<string, { tiers?: Array<{ ranges?: Array<{ text?: string }> }> }>;
+      };
       for (const baseName of Object.keys(raw.baseClassByName ?? {})) {
         map.set(baseName.toLowerCase(), baseName);
+      }
+      for (const pool of Object.values(raw.classes ?? {})) {
+        for (const tier of pool.tiers ?? []) {
+          for (const range of tier.ranges ?? []) {
+            const text = range.text?.trim();
+            if (text && !/\d|#/.test(text)) digitless.add(normalizeModWording(text));
+          }
+        }
       }
       break;
     } catch {
@@ -33,6 +90,7 @@ function getKnownBaseNames(): Map<string, string> {
     }
   }
   cachedKnownBaseNames = map;
+  cachedKnownDigitlessModTexts = digitless;
   return map;
 }
 
@@ -207,6 +265,12 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
         rarity = val === "normal" || val === "magic" || val === "rare" || val === "unique" ? val : "normal";
         continue;
       }
+      const locHeader = parseLocalizedHeaderLine(line);
+      if (locHeader) {
+        if (locHeader.itemClass) itemClass = locHeader.itemClass;
+        if (locHeader.rarity) rarity = locHeader.rarity;
+        continue;
+      }
       rest.push(line);
     }
     if (rest.length >= 2 && (rarity === "rare" || rarity === "unique")) {
@@ -250,11 +314,19 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
         resetPending();
         continue;
       }
+      const locHeader = parseLocalizedHeaderLine(line);
+      if (locHeader) {
+        if (locHeader.itemClass) itemClass = locHeader.itemClass;
+        if (locHeader.rarity) rarity = locHeader.rarity;
+        resetPending();
+        continue;
+      }
 
       const isStatus = /^(?:Corrupted|Twice Corrupted|Sanctified|Mirrored|Split|Fractured(?:\s+Item)?|Synthesised\s+Item|Unidentified)$/i.test(line);
       const isBraceMod = /^\{[^}]+\}/.test(line);
       const isSocketedLine = /^Socketed:/i.test(line);
-      if (inHeader && !META_LINE_RE.test(line) && !isStatus && !isBraceMod && !isSocketedLine && headerTitleLines.length < 2) {
+      const isLocalizedMeta = /^[^\x00-\x7F][^:：]{0,48}[:：]/.test(line);
+      if (inHeader && !META_LINE_RE.test(line) && !isLocalizedMeta && !isStatus && !isBraceMod && !isSocketedLine && headerTitleLines.length < 2) {
         headerTitleLines.push(line);
         continue;
       }
@@ -471,6 +543,10 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
         const isRuneLine = /\{rune\}|\(rune\)/i.test(line);
 
         if (/^"/.test(line)) continue;
+        if (isFlavourTextLine(line)) {
+          resetPending();
+          continue;
+        }
         const cleaned = cleanModLine(line);
         if (!cleaned) continue;
 
