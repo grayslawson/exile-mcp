@@ -3,6 +3,29 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.2.0-alpha.10](https://github.com/grayslawson/exile-mcp/compare/v0.2.0-alpha.9...v0.2.0-alpha.10) (2026-12-22)
+
+
+### Features
+
+* **pob:** batch item comparison, assumed-charge detection, trade-item and audit accuracy fixes ([#63](https://github.com/grayslawson/exile-mcp/issues/63)) ([499ad42](https://github.com/grayslawson/exile-mcp/commit/499ad420b667bcbef79ed8c491ec05f7eeaece78))
+* **telemetry:** surface actionable problem signals and file deduped issues ([8d07600](https://github.com/grayslawson/exile-mcp/commit/8d07600c3ebaa19a4a5ba3181873b85dc668d553))
+
+
+### Bug Fixes
+
+* **data:** sync PoE2 game data from PoB2 0.27.0 ([#50](https://github.com/grayslawson/exile-mcp/issues/50)) ([da5e073](https://github.com/grayslawson/exile-mcp/commit/da5e073bb80a80e093291eafae93d0fbe81b700d))
+* **http:** deliver 413 instead of resetting oversized uploads ([499ad42](https://github.com/grayslawson/exile-mcp/commit/499ad420b667bcbef79ed8c491ec05f7eeaece78))
+* **pob:** keep quality, sockets and implicits when equipping trade-search listings ([499ad42](https://github.com/grayslawson/exile-mcp/commit/499ad420b667bcbef79ed8c491ec05f7eeaece78))
+* **pob:** measure assumed-charge DPS inflation and treat unset enemyIsBoss as Pinnacle ([499ad42](https://github.com/grayslawson/exile-mcp/commit/499ad420b667bcbef79ed8c491ec05f7eeaece78))
+* **telemetry:** serve triage-state.json from the read-only file endpoint ([295aacb](https://github.com/grayslawson/exile-mcp/commit/295aacb5c518294e95b5cf01b6c8069d330cb7ed))
+* **trade:** keep repeated mod lines on listings ([499ad42](https://github.com/grayslawson/exile-mcp/commit/499ad420b667bcbef79ed8c491ec05f7eeaece78))
+
+
+### Documentation
+
+* refresh project guides and GitHub Pages ([#55](https://github.com/grayslawson/exile-mcp/issues/55)) ([a078168](https://github.com/grayslawson/exile-mcp/commit/a078168a915f62806de2bea93314fda4c2a16b01))
+
 ## [0.2.0-alpha.9](https://github.com/grayslawson/exile-mcp/compare/v0.2.0-alpha.8...v0.2.0-alpha.9) (2026-12-21)
 
 
