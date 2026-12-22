@@ -1,4 +1,5 @@
 import type { McpToolDefinition } from "./server.js";
+import { EXILE_MCP_TOOL_LONG_DESCRIPTIONS, TOOL_GUIDE_RESOURCE_URI } from "./toolNotes.js";
 
 export type McpProfile = "core" | "full";
 
@@ -185,7 +186,7 @@ export function classifyToolModule(toolName: string): ExileMcpModule {
 export const POE2_MODULE_TOOL_DEF: McpToolDefinition = {
   name: "poe2_module",
   description:
-    "Discover and invoke any exile-mcp PoE2 tool on demand without loading all 66 schemas upfront. Use action='list' for compact module summaries, action='search' with a query to find tools by keyword, action='describe' for full parameter schemas of a module or tool, action='call' to forward args to any tool by name, and action='batch' to run up to 8 independent tool calls in parallel. list/search include compact params so describe is rarely needed. The 'filter' module holds poe2_regex plus poe2_filter_audit/patch/generate/restyle for .filter files.",
+    "List, search, describe, or call exile-mcp tools without loading every schema upfront. Actions: list (compact summaries grouped by module), search (keyword), describe (full schema and long notes for a tool or module), call (run a tool by name), batch (up to 8 calls). Read exile-mcp://tools/guide for full tool notes and routing.",
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   inputSchema: {
     type: "object",
@@ -359,6 +360,7 @@ export function buildModuleListPayload(allTools: readonly McpToolDefinition[], p
     action: "list",
     profile,
     total_tools: allTools.length,
+    guide_resource: TOOL_GUIDE_RESOURCE_URI,
     modules,
   };
 }
@@ -376,11 +378,13 @@ export function buildModuleDescribePayload(
     if (!found) {
       throw new Error(`Unknown tool "${toolName}". Call poe2_module({ action: "list" }) to see available tools.`);
     }
+    const longDescription = EXILE_MCP_TOOL_LONG_DESCRIPTIONS[found.name];
     return {
       action: "describe",
       module: classifyToolModule(found.name),
       tool: found.name,
       definition: found,
+      ...(longDescription ? { long_description: longDescription } : {}),
       tools: [found],
     };
   }

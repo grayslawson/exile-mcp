@@ -1,6 +1,6 @@
 # exile-mcp
 
-> Standalone, MIT-licensed Path of Exile 2 (1.0.0c — Conquerors of Wraeclast) MCP server (`v0.2.0-alpha.2`), CLI, and SDK adapter kit with 66 MCP tools (9 core + `poe2_module` progressive disclosure), 12 resources (7 data + 5 MCP App UI cards), 6 prompts, and zero runtime npm dependencies (`Node >=24`).
+> Standalone, MIT-licensed Path of Exile 2 (1.0.0c — Conquerors of Wraeclast) MCP server (`v0.2.0-alpha.2`), CLI, and SDK adapter kit with 66 MCP tools (9 core + `poe2_module` progressive disclosure), 13 resources (8 data + 5 MCP App UI cards), 6 prompts, and zero runtime npm dependencies (`Node >=24`).
 
 `exile-mcp` provides deterministic PoE2 `1.0.0c` Bellman SSP MDP crafting plans (`4t ssp_mdp + 5th-mod Desecrate`), `Ctrl+C` mid-craft coaching (`poe2_craft_coach` / `poe2_craft_next`), headless Path of Building 2 audits, stat weights, and Buy-vs-Craft upgrade roadmaps, 0-false-positive `poe2.re` regex compilation, `1.0.0c` / GFN-safe loot filter generation and auditing, zero-rate-limit Trade2 URLs, rate-limit-safe Trade2 comp pricing, live `poe.ninja` / `poe2scout` meta and currency prices, and 52+ YouTube creator RSS feeds.
 
@@ -50,9 +50,9 @@ By default (`--profile=core` / `EXILE_MCP_PROFILE=core`), `exile-mcp` exposes **
 - **`meta` (9 + `poe2_module`):** `exile-mcp_status` (core), `poe2_meta_snapshot`, `poe2_meta_live`, `poe2_ninja_builds`, `poe2_hype_scan`, `poe2_creator_pulse`, `poe2_build_guides`, `poe2_creators_manage`, `poe2_submit_feedback`
 - **`memory` (1):** `poe2_memory`
 
-## 12 MCP Resources & 6 Prompts
+## 13 MCP Resources & 6 Prompts
 
-- **7 Data Resources:** `exile-mcp://mechanics/1.0`, `exile-mcp://rules/anti-hallucination`, `exile-mcp://glossary`, `exile-mcp://waystone-hazards`, `exile-mcp://mod-pools`, `exile-mcp://builds/1.0`, `exile-mcp://memory/profile`
+- **8 Data Resources:** `exile-mcp://mechanics/1.0`, `exile-mcp://rules/anti-hallucination`, `exile-mcp://glossary`, `exile-mcp://waystone-hazards`, `exile-mcp://mod-pools`, `exile-mcp://builds/1.0`, `exile-mcp://memory/profile`, `exile-mcp://tools/guide` (long-form tool notes moved out of `tools/list`)
 - **5 MCP App UI Cards (`text/html;profile=mcp-app`):** `exile-mcp://ui/craft-card`, `exile-mcp://ui/price-card`, `exile-mcp://ui/batch-price-card`, `exile-mcp://ui/peer-diff-card`, `exile-mcp://ui/filter-diff-card`
 - **6 Guided Prompts:** `plan-craft`, `mid-craft-coach`, `audit-build`, `waystone-regex`, `league-start-plan`, `hype-breakout-scan`
 
