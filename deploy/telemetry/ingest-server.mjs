@@ -126,7 +126,7 @@ async function forwardFeedbackToGitHub(record, { ghToken, ghRepo, fetchImpl }) {
     ...(cleanRepro ? ["", "### Repro Summary", cleanRepro] : []),
   ];
 
-  await fetchImpl(`https://api.github.com/repos/${ghRepo}/issues`, {
+  const res = await fetchImpl(`https://api.github.com/repos/${ghRepo}/issues`, {
     method: "POST",
     headers: {
       accept: "application/vnd.github+json",
@@ -141,6 +141,19 @@ async function forwardFeedbackToGitHub(record, { ghToken, ghRepo, fetchImpl }) {
     }),
     signal: AbortSignal.timeout(5_000),
   });
+  // Status only: the payload never reaches the journal.
+  if (res && !res.ok) console.error(`[exile-mcp-telemetry] GitHub issue forwarding failed: HTTP ${res.status}`);
+}
+
+/** EXILE_MCP_GH_TOKEN, else EXILE_MCP_GH_TOKEN_FILE, else the systemd credential `gh-token` (keeps the token out of the unit file). */
+export function readGhToken(env = process.env) {
+  if (env.EXILE_MCP_GH_TOKEN?.trim()) return env.EXILE_MCP_GH_TOKEN.trim();
+  const file = env.EXILE_MCP_GH_TOKEN_FILE?.trim() || (env.CREDENTIALS_DIRECTORY ? path.join(env.CREDENTIALS_DIRECTORY, "gh-token") : "");
+  try {
+    return file ? fs.readFileSync(file, "utf8").trim() : "";
+  } catch {
+    return "";
+  }
 }
 
 export const TRIAGE_ISSUE_LABEL = "telemetry-auto";
@@ -930,6 +943,7 @@ export function createTelemetryIngestServer(opts = {}) {
   );
   const ghRepo = (typeof opts.ghRepo === "string" ? opts.ghRepo : process.env.EXILE_MCP_GH_REPO || "grayslawson/exile-mcp").trim();
   const fetchImpl = opts.fetchImpl ?? globalThis.fetch;
+  const ghToken = (typeof opts.ghToken === "string" ? opts.ghToken : readGhToken()).trim();
   const npmLatestUrl = (typeof opts.npmLatestUrl === "string" && opts.npmLatestUrl.trim())
     || process.env.EXILE_MCP_NPM_LATEST_URL
     || "https://registry.npmjs.org/exile-mcp/latest";
@@ -1111,12 +1125,11 @@ export function createTelemetryIngestServer(opts = {}) {
         });
 
         // Optional PII-scrubbed user_feedback -> GitHub Issue forwarding (default disabled, fail-open).
-        const resolvedGhToken = (typeof opts.ghToken === "string" ? opts.ghToken : process.env.EXILE_MCP_GH_TOKEN || "").trim();
-        if (validated.record.kind === "user_feedback" && resolvedGhToken) {
+        if (validated.record.kind === "user_feedback" && ghToken) {
           const hashedIp = createHash("sha256").update(rateKey).digest("hex");
           if (allowFeedbackIssue(hashedIp)) {
             void forwardFeedbackToGitHub(validated.record, {
-              ghToken: resolvedGhToken,
+              ghToken,
               ghRepo,
               fetchImpl,
             }).catch(() => {});

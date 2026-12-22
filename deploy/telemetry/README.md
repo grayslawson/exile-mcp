@@ -10,6 +10,15 @@
 - Appends validated JSON objects to daily-rotated files: `/var/lib/exile-mcp-telemetry/events-YYYY-MM-DD.jsonl`.
 - Serves `GET /v1/latest.json` (and `HEAD /v1/latest.json` / `?nocount=1` without counting) with an in-memory cached response from npm (`EXILE_MCP_NPM_LATEST_URL`, default `https://registry.npmjs.org/exile-mcp/latest`; `EXILE_MCP_LATEST_CACHE_MS`, default `900000` = 15 minutes). Daily update-check counts are deduplicated in RAM with a random 32-byte daily salt (wiped at UTC midnight) and written strictly as aggregate counters (`totalChecks`, `approxUniqueIps`, `byVersion`, `byOs`) to `/var/lib/exile-mcp-telemetry/update-checks-YYYY-MM-DD.json`.
 
+## User Feedback → GitHub Issues
+
+Each `user_feedback` event (from `poe2_submit_feedback`) can open a PII-scrubbed GitHub issue labelled `user-feedback` (no installId or IP; at most `EXILE_MCP_GH_MAX_PER_HOUR`, default 5, per client per hour). It is off until a token is provided:
+
+1. Create a fine-grained GitHub token limited to the repo with **Issues: Read and write**.
+2. Provide it as `EXILE_MCP_GH_TOKEN`, a file path in `EXILE_MCP_GH_TOKEN_FILE`, or (NixOS) `services.exileMcpTelemetry.githubTokenFile = config.sops.secrets.EXILE_MCP_GH_TOKEN.path;`, which loads it as a systemd credential so it never lands in the Nix store. `EXILE_MCP_GH_REPO` / `githubRepo` picks the repo (default `grayslawson/exile-mcp`).
+
+A rejected request logs only `GitHub issue forwarding failed: HTTP <status>` to the journal.
+
 ## Quick Start (NixOS + Traefik)
 
 1. Point a dedicated public hostname (e.g. `exilemcp.duckdns.org` on DuckDNS or a custom domain) at your VPS public IPv4 address.
