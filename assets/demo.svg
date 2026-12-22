@@ -1,17 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 420" width="880" height="420" role="img" aria-label="ExileMCP v0.2.0 terminal demo showing Claude Code setup, 4t+Desecrate Ornate Greaves craft plan, 6/6 clean-room oracle, and 33/33 PoE2 1.0.0c eval">
+  <title>CLI walkthrough</title>
   <defs>
     <linearGradient id="termBg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0d1117"/>
+      <stop offset="0%" stop-color="#10182a"/>
       <stop offset="65%" stop-color="#0f141c"/>
       <stop offset="100%" stop-color="#0b0e14"/>
     </linearGradient>
     <linearGradient id="goldBorder" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#e5c172" stop-opacity="0.7"/>
+      <stop offset="0%" stop-color="#e3bd80" stop-opacity="0.7"/>
       <stop offset="50%" stop-color="#c9a255" stop-opacity="0.45"/>
-      <stop offset="100%" stop-color="#58a6ff" stop-opacity="0.4"/>
+      <stop offset="100%" stop-color="#a9c4ff" stop-opacity="0.4"/>
     </linearGradient>
     <linearGradient id="headerBg" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#161b22"/>
+      <stop offset="0%" stop-color="#172238"/>
       <stop offset="100%" stop-color="#131922"/>
     </linearGradient>
     <clipPath id="windowClip">
@@ -63,43 +64,43 @@
     <circle cx="64" cy="20" r="6" fill="#27c93f"/>
 
     <!-- Window title -->
-    <text x="440" y="24" text-anchor="middle" fill="#c9d1d9" class="title">exile-mcp v0.2.0 — PoE2 1.0.0c Intelligence CLI &amp; MCP</text>
+    <text x="440" y="24" text-anchor="middle" fill="#f5eee0" class="title">exile-mcp · CLI walkthrough</text>
 
     <!-- Right status pill -->
     <rect x="752" y="10" width="110" height="20" rx="10" fill="#c9a255" fill-opacity="0.14" stroke="#c9a255" stroke-opacity="0.45" stroke-width="1"/>
-    <text x="807" y="24" text-anchor="middle" fill="#e5c172" class="badge">NODE 26 · 0 DEPS</text>
+    <text x="807" y="24" text-anchor="middle" fill="#e3bd80" class="badge">NODE 24+</text>
 
     <!-- Subtle corner accents matching banner.svg -->
     <path d="M 14 390 L 14 406 L 30 406" fill="none" stroke="#c9a255" stroke-opacity="0.45" stroke-width="1.5"/>
-    <path d="M 850 406 L 866 406 L 866 390" fill="none" stroke="#58a6ff" stroke-opacity="0.4" stroke-width="1.5"/>
+    <path d="M 850 406 L 866 406 L 866 390" fill="none" stroke="#a9c4ff" stroke-opacity="0.4" stroke-width="1.5"/>
 
     <!-- Command 1 -->
     <g class="line l1">
       <text x="26" y="76" class="mono">
         <tspan fill="#c9a255" font-weight="700">$</tspan>
-        <tspan fill="#58a6ff"> npx -y exile-mcp@latest init --claude</tspan>
+        <tspan fill="#a9c4ff"> npx -y exile-mcp@latest init --claude</tspan>
       </text>
     </g>
     <g class="line l2">
       <rect x="26" y="88" width="828" height="30" rx="6" fill="#3fb950" fill-opacity="0.08" stroke="#3fb950" stroke-opacity="0.22" stroke-width="1"/>
-      <text x="38" y="108" class="mono"><tspan fill="#3fb950" font-weight="700">✓</tspan><tspan fill="#e6edf3"> Installed </tspan><tspan fill="#d29922" font-weight="700">63 MCP tools</tspan><tspan fill="#8b949e">, </tspan><tspan fill="#d29922" font-weight="700">12 resources</tspan><tspan fill="#8b949e">, </tspan><tspan fill="#d29922" font-weight="700">6 prompts</tspan><tspan fill="#8b949e">, </tspan><tspan fill="#d29922" font-weight="700">5 skills</tspan></text>
+      <text x="38" y="108" class="mono"><tspan fill="#3fb950" font-weight="700">✓</tspan><tspan fill="#f5eee0"> Installed </tspan><tspan fill="#e3bd80" font-weight="700">63 MCP tools</tspan><tspan fill="#b9c5db">, </tspan><tspan fill="#e3bd80" font-weight="700">12 resources</tspan><tspan fill="#b9c5db">, </tspan><tspan fill="#e3bd80" font-weight="700">6 prompts</tspan><tspan fill="#b9c5db">, </tspan><tspan fill="#e3bd80" font-weight="700">5 skills</tspan></text>
     </g>
 
     <!-- Command 2 -->
     <g class="line l3">
       <text x="26" y="152" class="mono">
         <tspan fill="#c9a255" font-weight="700">$</tspan>
-        <tspan fill="#58a6ff"> exile-mcp craft plan --base "Ornate Greaves" --ilvl 83 --targets "35% MS,Life,Armour,Cold Res,Chaos Res"</tspan>
+        <tspan fill="#a9c4ff"> exile-mcp craft plan --base "Ornate Greaves" --ilvl 83 --targets "35% MS,Life,Armour,Cold Res,Chaos Res"</tspan>
       </text>
     </g>
     <g class="line l4">
-      <rect x="26" y="164" width="828" height="30" rx="6" fill="#d29922" fill-opacity="0.08" stroke="#c9a255" stroke-opacity="0.26" stroke-width="1"/>
+      <rect x="26" y="164" width="828" height="30" rx="6" fill="#e3bd80" fill-opacity="0.08" stroke="#c9a255" stroke-opacity="0.26" stroke-width="1"/>
       <text x="38" y="184" class="mono">
         <tspan fill="#c9a255" font-weight="700">4t SSP + Desecrate:</tspan>
         <tspan fill="#3fb950" font-weight="700"> 7,933 ex EV</tspan>
-        <tspan fill="#e6edf3"> (</tspan>
-        <tspan fill="#d29922" font-weight="700">376× cheaper</tspan>
-        <tspan fill="#8b949e"> than 2.99M ex naive slam)</tspan>
+        <tspan fill="#f5eee0"> (</tspan>
+        <tspan fill="#e3bd80" font-weight="700">376× cheaper</tspan>
+        <tspan fill="#b9c5db"> than 2.99M ex naive slam)</tspan>
       </text>
     </g>
 
@@ -107,18 +108,18 @@
     <g class="line l5">
       <text x="26" y="228" class="mono">
         <tspan fill="#c9a255" font-weight="700">$</tspan>
-        <tspan fill="#58a6ff"> exile-mcp eval --pricing</tspan>
+        <tspan fill="#a9c4ff"> exile-mcp eval --pricing</tspan>
       </text>
     </g>
     <g class="line l6">
-      <rect x="26" y="240" width="828" height="30" rx="6" fill="#58a6ff" fill-opacity="0.07" stroke="#58a6ff" stroke-opacity="0.22" stroke-width="1"/>
+      <rect x="26" y="240" width="828" height="30" rx="6" fill="#a9c4ff" fill-opacity="0.07" stroke="#a9c4ff" stroke-opacity="0.22" stroke-width="1"/>
       <text x="38" y="260" class="mono">
         <tspan fill="#c9a255" font-weight="700">Pricing Backtest (16 PoE2 1.0 items):</tspan>
         <tspan fill="#3fb950" font-weight="700"> 100% overlap</tspan>
-        <tspan fill="#8b949e"> · </tspan>
-        <tspan fill="#d29922" font-weight="700">0.982 Spearman</tspan>
-        <tspan fill="#8b949e"> · </tspan>
-        <tspan fill="#e6edf3">14.6% MdAPE</tspan>
+        <tspan fill="#b9c5db"> · </tspan>
+        <tspan fill="#e3bd80" font-weight="700">0.982 Spearman</tspan>
+        <tspan fill="#b9c5db"> · </tspan>
+        <tspan fill="#f5eee0">14.6% MdAPE</tspan>
       </text>
     </g>
 
@@ -126,17 +127,17 @@
     <g class="line l7">
       <text x="26" y="304" class="mono">
         <tspan fill="#c9a255" font-weight="700">$</tspan>
-        <tspan fill="#58a6ff"> exile-mcp eval &amp;&amp; npm run eval:oracle</tspan>
+        <tspan fill="#a9c4ff"> exile-mcp eval &amp;&amp; npm run eval:oracle</tspan>
       </text>
     </g>
     <g class="line l8">
       <rect x="26" y="316" width="828" height="32" rx="6" fill="#3fb950" fill-opacity="0.11" stroke="#3fb950" stroke-opacity="0.35" stroke-width="1"/>
       <text x="38" y="337" class="mono">
         <tspan fill="#3fb950" font-weight="700">33/33 evals + 6/6 oracle PASSED</tspan>
-        <tspan fill="#8b949e"> · </tspan>
-        <tspan fill="#e6edf3">132 scenarios (0 FAIL)</tspan>
-        <tspan fill="#8b949e"> · </tspan>
-        <tspan fill="#d29922" font-weight="700">1.0.0c</tspan>
+        <tspan fill="#b9c5db"> · </tspan>
+        <tspan fill="#f5eee0">132 scenarios (0 FAIL)</tspan>
+        <tspan fill="#b9c5db"> · </tspan>
+        <tspan fill="#e3bd80" font-weight="700">1.0.0c</tspan>
       </text>
     </g>
 
@@ -144,7 +145,7 @@
     <g class="line l9">
       <text x="26" y="384" class="mono">
         <tspan fill="#c9a255" font-weight="700">$</tspan>
-        <tspan fill="#8b949e"> ready · MIT licensed · offline mod pools loaded</tspan>
+        <tspan fill="#b9c5db"> ready · MIT licensed · offline mod pools loaded</tspan>
       </text>
       <rect x="434" y="371" width="8" height="16" rx="1.5" fill="#c9a255" class="cursor"/>
     </g>

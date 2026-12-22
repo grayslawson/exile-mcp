@@ -1,6 +1,8 @@
-# Privacy & Opt-In Data Contributions (`exile-mcp`)
+# Privacy and data contributions
 
-**Behavioral telemetry (tool usage, pricing, crafting, and build data) is OFF by default (opt-in only).** `exile-mcp` never sends background behavioral analytics, never tracks you without explicit consent, and never reads Path of Exile 2 game memory, `Client.txt`, overlays, or GGG login cookies.
+[Overview](README.md) · [Client setup](docs/MCP-CLIENTS.md) · [Security](SECURITY.md)
+
+**Behavioral telemetry is off by default.** Local player memory stays on your device. The base MCP server does not read game memory, browser cookies, or game logs. Optional signed-in Trade2 requests use only the credential you configure. The separate [overlay](apps/overlay/README.md) can read the local `Client.txt` log when configured.
 
 ## How Opt-In Works
 

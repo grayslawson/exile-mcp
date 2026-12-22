@@ -1,10 +1,8 @@
-# ExileMCP Real-World Benchmarks & Proofs
+# ExileMCP benchmarks
 
-<p>
-  <a href="https://glama.ai/mcp/servers/grayslawson/exile-mcp"><img src="https://glama.ai/mcp/servers/grayslawson/exile-mcp/badges/score.svg" alt="ExileMCP Glama MCP Server Score (Rated A)" height="20" /></a>
-</p>
+[Overview](README.md) · [Benchmark fixtures](benchmarks/README.md) · [Tool reference](docs/REFERENCE.md)
 
-Every claim in `exile-mcp` (`v0.2.0-alpha.4` / PoE 2 `1.0.0c`) is backed by **reproducible, offline-verifiable commands** you can run in seconds with zero API keys and zero external dependencies.
+These are recorded fixture results. Each section identifies the tested release and its limitations. Run the commands below to measure the version you have installed.
 
 ```bash
 npx -y exile-mcp@latest doctor          # Verifies Node >=24, 105 bundled mod pools, 63 tools, 12 resources, 6 prompts
@@ -26,10 +24,10 @@ npm test                                # Runs the 99-file Vitest unit, SSP, cal
 Same model (`DeepSeek V4.1 Flash 1214` via `pi 1.10.0`), same 7 questions, same `deadeye-ice-shot-lvl92.xml` fixture, all servers out-of-the-box.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/bench-accuracy.svg" alt="Accuracy on 7 real-world PoE 2 questions" width="100%" />
+  <img src="assets/bench-accuracy.svg" alt="Accuracy on 7 real-world PoE 2 questions" width="100%" />
 </p>
 <p align="center">
-  <img src="https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/bench-efficiency.svg" alt="Total wall time and tool calls" width="100%" />
+  <img src="assets/bench-efficiency.svg" alt="Total wall time and tool calls" width="100%" />
 </p>
 
 | Server | Exposed tools | Time | Tool calls | Errors | Score | Traps |
