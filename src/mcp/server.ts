@@ -1,4 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
+import { resolveLiveExPerDiv } from "../trade/exchange.js";
 import { runCraftCoach } from "../crafting/coach.js";
 import { adviseMidCraft } from "../crafting/midcraft.js";
 import { guardMidCraft, guardPlan, runCraftValidate } from "../crafting/guard.js";
@@ -386,7 +388,7 @@ export const EXILE_MCP_TOOLS = [
         levers: { type: "array", items: { type: "string" }, description: "Optional list of levers to compare when compare_levers=true" },
         live_prices: { type: "boolean", description: "When true with compare_levers=true, fetches live currency and omen prices from poe2scout (falls back to defaults on error)" },
         prices: { type: "object", description: "Optional currency and omen price overrides in ex (e.g. { chaos: 1.5, chaosGreater: 22, chaosPerfect: 420 })" },
-        ex_per_div: { type: "number", description: "Optional ex per div conversion rate when compare_levers=true (default: 280 or live rate)" },
+        ex_per_div: { type: "number", description: "Optional ex per div conversion rate when compare_levers=true (default: live Currency Exchange rate when live_prices=true and reachable, else shared fallback 266)" },
         existing_groups: { type: "array", items: { type: "string" }, description: "Optional mod groups already present on the item (excluded from eligible pool)" },
         open_prefixes: { type: "integer", description: "Optional count of open prefix slots on the item" },
         open_suffixes: { type: "integer", description: "Optional count of open suffix slots on the item" },
@@ -424,8 +426,8 @@ export const EXILE_MCP_TOOLS = [
         ilvl: { type: "integer", description: "Item level (1-100) of the starting base" },
         targets: { type: "array", items: { type: "string" }, description: "Desired target mod phrases (e.g. ['T1 maximum Life', 'T1 Fire Resistance'])" },
         buy_exalted: { type: "number", description: "Market buy price in ex" },
-        buy_div: { type: "number", description: "Market buy price in div (converted via divine_in_exalted, default 200 ex/div)" },
-        divine_in_exalted: { type: "number", description: "Ex per div conversion rate when buy_div is given (default 200)" },
+        buy_div: { type: "number", description: "Market buy price in div (converted via divine_in_exalted; omitted rate uses the shared 266 ex/div fallback, so pass the live Currency Exchange rate for accuracy)" },
+        divine_in_exalted: { type: "number", description: "Ex per div conversion rate when buy_div is given (omitted: shared 266 ex/div fallback; pass the live Currency Exchange rate or the rate returned by poe2_craft_odds/exchange tools)" },
         sims: { type: "integer", description: "Monte Carlo simulation count for cost quantiles (default 1000)" },
         include_essences: { type: "boolean", description: "Include Greater/Perfect Essences in the SSP solver (default true; pass false to disable)" },
         include_forgemarks: { type: "boolean", description: "Include provisional pre-launch Forgemark placeholders for Conquerors 1.0 Castle Treasury Reforging (which replaces unwanted modifiers with locked random fractured modifiers; lock odds are unconfirmed pre-launch estimates)" },
@@ -464,8 +466,8 @@ export const EXILE_MCP_TOOLS = [
         catalyst: { type: "string", description: "Optional jewelry catalyst type/name (e.g. 'xoph', 'fire', 'carapace') if not shown in Ctrl+C text" },
         quality: { type: "number", description: "Optional jewelry catalyst quality override (0-50 hard cap in 1.0.0)" },
         buy_exalted: { type: "number", description: "Comparable finished item buy price in ex for bailout calculation" },
-        buy_div: { type: "number", description: "Market buy price in div (converted via divine_in_exalted, default 200 ex/div)" },
-        divine_in_exalted: { type: "number", description: "Ex per div conversion rate when buy_div is provided (default 200)" },
+        buy_div: { type: "number", description: "Market buy price in div (converted via divine_in_exalted; omitted rate uses the shared 266 ex/div fallback, so pass the live Currency Exchange rate for accuracy)" },
+        divine_in_exalted: { type: "number", description: "Ex per div conversion rate when buy_div is provided (omitted: shared 266 ex/div fallback; pass the live Currency Exchange rate or the rate returned by poe2_craft_odds/exchange tools)" },
         ssf: { type: "boolean", description: "When true, restricts advice to Solo Self-Found friendly steps without trade buy-vs-craft comparisons" },
         prices: { type: "object", description: "Optional currency, omen, bone, essence, and catalyst price overrides in ex" },
       },
@@ -694,7 +696,7 @@ export const EXILE_MCP_TOOLS = [
         league: { type: "string", description: "PoE2 league name for live poe2scout Emotion prices" },
         focus: { type: "string", enum: ["balanced", "dps", "ehp"], description: "Ranking focus: balanced (default), dps, or ehp" },
         budget_ex: { type: "number", description: "Max Liquid Emotion total cost in ex" },
-        ex_per_div: { type: "number", description: "Ex per div conversion rate (defaults to live poe2scout rate or 263)" },
+        ex_per_div: { type: "number", description: "Ex per div conversion rate (defaults to live poe2scout rate or shared fallback 266)" },
         execute: { type: "boolean", description: "Set false to skip live poe2scout fetch and use offline Emotion fallback prices" },
         limit: { type: "integer", minimum: 1, maximum: 25, description: "Maximum anoint recommendations to return (1-25)" },
       },
@@ -716,7 +718,7 @@ export const EXILE_MCP_TOOLS = [
         existing_local_phys_pct: { type: "number", description: "Existing local % increased Physical Damage on the weapon (e.g. 140)" },
         existing_extra_ele_pct: { type: "number", description: "Existing Extra Elemental Damage percentage on the character/weapon" },
         already_socketed_runes: { type: "array", items: { type: "string" }, description: "Rune or Soul Core names already socketed (enforces limit:1 socket rules)" },
-        ex_per_div: { type: "number", description: "Ex per div conversion rate (defaults to live poe2scout rate or 263)" },
+        ex_per_div: { type: "number", description: "Ex per div conversion rate (defaults to live poe2scout rate or shared fallback 266)" },
         execute: { type: "boolean", description: "Set false to skip live poe2scout fetch and use offline fallback prices" },
         limit: { type: "integer", minimum: 1, maximum: 40, description: "Maximum socketable options to return (1-40)" },
       },
@@ -1801,7 +1803,7 @@ export const EXILE_MCP_TOOLS = [
           enum: ["day1_3", "week1_2", "mid_late"],
           description: "League economy stage when the item sold",
         },
-        divine_in_exalted: { type: "number", description: "Optional current ex per div exchange rate (e.g. 200)" },
+        divine_in_exalted: { type: "number", description: "Optional current ex per div exchange rate (e.g. 266)" },
         notes: { type: "string", description: "Optional short non-PII note (e.g. 'sold in 10 mins')" },
         dry_run: { type: "boolean", description: "If true, returns the sanitized payload without transmitting" },
       },
@@ -2585,7 +2587,7 @@ function resolveBuyExaltedArg(args: Record<string, unknown>): number | null {
     const rate =
       typeof args.divine_in_exalted === "number" && args.divine_in_exalted > 0
         ? args.divine_in_exalted
-        : 200;
+        : DEFAULT_EX_PER_DIV;
     return Math.round(args.buy_div * rate);
   }
   return null;
@@ -3099,12 +3101,15 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               }
               const mergedPrices: Record<string, number> = {};
               let exPerDiv = typeof args.ex_per_div === "number" ? args.ex_per_div : undefined;
+              let exPerDivSource: import("../economy/divineRate.js").ExPerDivSource =
+                exPerDiv !== undefined ? "caller" : "fallback";
               if (Boolean(args.live_prices)) {
                 try {
                   const leagueArg = typeof args.league === "string" ? args.league : defaultLeague;
-                  const [currRes, omenRes] = await Promise.all([
+                  const [currRes, omenRes, liveRate] = await Promise.all([
                     fetchPoe2ScoutPrices({ league: leagueArg, category: "currency" }),
                     fetchPoe2ScoutPrices({ league: leagueArg, category: "ritual" }).catch(() => null),
+                    exPerDiv === undefined && leagueArg ? resolveLiveExPerDiv(leagueArg) : Promise.resolve(null),
                   ]);
                   const byName = new Map<string, number>();
                   for (const it of [...currRes.items, ...(omenRes?.items ?? [])]) {
@@ -3116,8 +3121,13 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                     const p = byName.get(itemName.toLowerCase());
                     if (p !== undefined) mergedPrices[key] = p;
                   };
+                  if (exPerDiv === undefined && liveRate && liveRate.exPerDivSource === "live_exchange") {
+                    exPerDiv = liveRate.exPerDiv;
+                    exPerDivSource = "live_exchange";
+                  }
                   if (exPerDiv === undefined && byName.has("divine orb")) {
                     exPerDiv = byName.get("divine orb");
+                    exPerDivSource = "live_scout";
                   }
                   mapLive("Chaos Orb", "chaos");
                   mapLive("Greater Chaos Orb", "chaosGreater");
@@ -3146,6 +3156,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 omens: omensList.length > 0 ? omensList : undefined,
                 prices: Object.keys(mergedPrices).length > 0 ? mergedPrices : undefined,
                 exPerDiv,
+                exPerDivSource,
                 catalyst: typeof args.catalyst === "string" ? args.catalyst : undefined,
                 quality: typeof args.quality === "number" ? args.quality : undefined,
                 existingGroups: Array.isArray(args.existing_groups) ? args.existing_groups.map(String) : undefined,

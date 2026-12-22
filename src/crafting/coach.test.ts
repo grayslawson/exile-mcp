@@ -34,9 +34,18 @@ describe("runCraftCoach", () => {
     expect(r.caveats.join(" ")).toContain("Divine Orbs only reroll numeric values WITHIN");
   });
 
-  it("defaults ex/div to 263 when exPerDiv is omitted", () => {
+  it("defaults ex/div to the shared 266 fallback and labels the source", () => {
     const r = runCraftCoach({ itemText: SANDALS, targets: ["% increased Energy Shield", "Fire Resistance"] });
+    expect(r.ex_per_div).toBe(266);
+    expect(r.ex_per_div_source).toBe("fallback");
     const c = r.recommended!;
-    if (c.cost_ex !== null) expect(c.cost_div).toBeCloseTo(c.cost_ex / 263, 2);
+    if (c.cost_ex !== null) expect(c.cost_div).toBeCloseTo(c.cost_ex / 266, 2);
+    const explicit = runCraftCoach({
+      itemText: SANDALS,
+      targets: ["% increased Energy Shield", "Fire Resistance"],
+      exPerDiv: 300,
+    });
+    expect(explicit.ex_per_div).toBe(300);
+    expect(explicit.ex_per_div_source).toBe("caller");
   });
 });

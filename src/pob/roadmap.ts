@@ -1,4 +1,5 @@
 import { computeCraftPlan } from "../crafting/mdp.js";
+import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { adviseMidCraft } from "../crafting/midcraft.js";
 import { computeCraftOdds } from "../crafting/odds.js";
 import { resolveBundledModPool } from "../data/pools.js";
@@ -580,7 +581,7 @@ export function buildCraftAndFinishCandidates(
   targets: readonly string[] = [],
   opts: BuildCraftCandidatesOptions = {},
 ): CraftAndFinishResult {
-  const exPerDiv = Math.max(1, opts.exPerDiv ?? 266);
+  const exPerDiv = Math.max(1, opts.exPerDiv ?? DEFAULT_EX_PER_DIV);
   const ilvl = opts.ilvl ?? (currentItem?.ilvl && currentItem.ilvl >= 70 ? currentItem.ilvl : 82);
   const baseName = opts.baseName ?? (currentItem?.base || slotPoolFallback(slot, currentItem, opts));
   const pool =
@@ -733,7 +734,7 @@ export function synthesizeBaselineCandidates(
   baseline: BuildBaseline,
   opts: { exPerDiv?: number; craftPrices?: CraftPrices | Record<string, number> } = {},
 ): SlotCandidate[] {
-  const exPerDiv = Math.max(1, opts.exPerDiv ?? 266);
+  const exPerDiv = Math.max(1, opts.exPerDiv ?? DEFAULT_EX_PER_DIV);
   const out: SlotCandidate[] = [];
   const est = "heuristic_estimate" as const;
 
@@ -955,7 +956,7 @@ export function synthesizeBuildUpgradeCandidates(
   opts: { exPerDiv?: number; craftPrices?: CraftPrices | Record<string, number> } = {},
 ): SlotCandidate[] {
   const baseline = baselineInput ?? extractRoadmapBaseline(build);
-  const exPerDiv = Math.max(1, opts.exPerDiv ?? 266);
+  const exPerDiv = Math.max(1, opts.exPerDiv ?? DEFAULT_EX_PER_DIV);
   const audit = auditPobBuild(build);
   const out: SlotCandidate[] = [];
   const est = "heuristic_estimate" as const;
