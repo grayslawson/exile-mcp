@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -236,7 +237,7 @@ export function sanitizeTelemetryValue(value: unknown, depth = 0): unknown {
 }
 
 /** Parses human sale strings like "4 div", "180 ex", "60 chaos" into ex equivalents. */
-export function parseSoldPriceToEx(rawPrice: string, divineInExalted = 266): number | null {
+export function parseSoldPriceToEx(rawPrice: string, divineInExalted = DEFAULT_EX_PER_DIV): number | null {
   const m = rawPrice.trim().toLowerCase().match(/^(\d+(?:\.\d+)?)\s*(div|divine|divines|ex|exalt|exalted|exalts|c|chaos)?$/);
   if (!m) return null;
   const amount = Number(m[1]);

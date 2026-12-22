@@ -1,4 +1,5 @@
 import type { AffixSide, CraftPrices, ForgemarkConfig, ModPoolSpec, ModTierSpec } from "../types.js";
+import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { ALLOY_CATALOG_1_0, type AlloySpec } from "../data/alloys-1.0.js";
 import {
   BLOODFORGED_KNOWN_MODS,
@@ -260,7 +261,7 @@ const EXTRA_DEFAULT_CRAFT_PRICES = {
   liegeOmenEx: 2.9,
   blackbloodedOmenEx: 15.4,
   putrefactionEx: 250,
-  divineEx: 250,
+  divineEx: DEFAULT_EX_PER_DIV,
   hinekoraLockEx: 2000,
   vaalEx: 2,
   sanctificationEx: 200,
@@ -548,12 +549,23 @@ export function mergeCraftPrices(
   pricesUsed: Record<string, number>;
   catalystPrices: Record<string, number>;
   essencePrices: Record<string, number>;
+  /** Provisional placeholder keys (PROVISIONAL_CRAFT_PRICE_KEYS) the caller did NOT override; still at default placeholder values. */
+  provisionalPriceKeys: string[];
 } {
   const resolved: ExtendedCraftPrices = { ...DEFAULT_EXTENDED_CRAFT_PRICES };
   const pricesUsed: Record<string, number> = { ...DEFAULT_EXTENDED_CRAFT_PRICES };
   const catalystPrices: Record<string, number> = { ...DEFAULT_CATALYST_PRICES_EX };
   const essencePrices: Record<string, number> = {};
-  if (!raw) return { resolved, pricesUsed, catalystPrices, essencePrices };
+  const supplied = new Set<string>();
+  if (!raw) {
+    return {
+      resolved,
+      pricesUsed,
+      catalystPrices,
+      essencePrices,
+      provisionalPriceKeys: [...PROVISIONAL_CRAFT_PRICE_KEYS],
+    };
+  }
 
   const rawAny = raw as Record<string, unknown>;
   if (rawAny.catalystPrices && typeof rawAny.catalystPrices === "object") {
@@ -578,6 +590,7 @@ export function mergeCraftPrices(
     if (mapped) {
       resolved[mapped] = val;
       pricesUsed[mapped] = val;
+      supplied.add(mapped);
     } else if (CATALYST_PREFIX_RE.test(key)) {
       const ck = key.replace(CATALYST_PREFIX_RE, "");
       const spec = resolveCatalystSpec(ck);
@@ -607,7 +620,8 @@ export function mergeCraftPrices(
   pricesUsed.blackbloodedEx = resolved.blackbloodedOmenEx;
   resolved.catalystPrices = catalystPrices;
   resolved.essencePrices = essencePrices;
-  return { resolved, pricesUsed, catalystPrices, essencePrices };
+  const provisionalPriceKeys = PROVISIONAL_CRAFT_PRICE_KEYS.filter((k) => !supplied.has(k));
+  return { resolved, pricesUsed, catalystPrices, essencePrices, provisionalPriceKeys };
 }
 
 export interface SspSolveOptions {

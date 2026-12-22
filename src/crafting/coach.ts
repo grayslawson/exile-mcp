@@ -1,4 +1,5 @@
 import { resolveBundledModPool, refineBasePoolForTargets } from "../data/pools.js";
+import { resolveExPerDiv } from "../economy/divineRate.js";
 import { adviseMidCraft } from "./midcraft.js";
 import { computeCraftOdds, type CraftOddsResultWithDetails } from "./odds.js";
 import { parsePoe2Item } from "./parser.js";
@@ -45,6 +46,8 @@ export interface CraftCoachResult {
     perfect_error?: string;
   } | null;
   notes: string[];
+  ex_per_div: number;
+  ex_per_div_source: "caller" | "live_exchange" | "live_scout" | "stage_default" | "fallback";
   caveats: string[];
   self_contained: true;
 }
@@ -65,7 +68,9 @@ export function runCraftCoach(input: CraftCoachInput): CraftCoachResult {
   }
 
   const advice = adviseMidCraft({ item_text: input.itemText, pool, targets, prices: input.prices });
-  const exPerDiv = input.exPerDiv && input.exPerDiv > 0 ? input.exPerDiv : 263;
+  const resolvedRate = resolveExPerDiv(input.exPerDiv);
+  const exPerDiv = resolvedRate.exPerDiv;
+  const exPerDivSource = resolvedRate.exPerDivSource;
   const toDiv = (ex: number | null) => (ex !== null && exPerDiv ? Math.round((ex / exPerDiv) * 1000) / 1000 : null);
 
   const state = itemStateFromText(input.itemText, { pool });
@@ -157,11 +162,13 @@ export function runCraftCoach(input: CraftCoachInput): CraftCoachResult {
     blocked_alternatives: blocked,
     odds,
     notes: advice.strategic_notes ?? [],
+    ex_per_div: exPerDiv,
+    ex_per_div_source: exPerDivSource,
     self_contained: true,
     caveats: [
       "Complete validated result — includes next step, odds range, and validation; do NOT re-call poe2_craft_next or poe2_craft_validate for the same item/targets.",
       "Community-estimated mod weights: odds are ranges, not guarantees.",
-      "Prices are in ex (default 1.0.0c rate ~263 ex/div when exPerDiv is omitted). All returned steps are already validated via poe2_craft_validate — avoid redundant poe2_craft_next/poe2_craft_validate calls for the same step unless changing targets or checking live Trade2 comps.",
+      "Prices are in ex (default 266 ex/div, the shared fallback when exPerDiv is omitted and no live rate is supplied). All returned steps are already validated via poe2_craft_validate — avoid redundant poe2_craft_next/poe2_craft_validate calls for the same step unless changing targets or checking live Trade2 comps.",
       "Divine Orbs only reroll numeric values WITHIN an existing mod's rolled tier — they never upgrade tiers (e.g. cannot turn T7 into T1).",
     ],
   };
