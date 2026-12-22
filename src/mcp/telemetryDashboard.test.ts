@@ -199,6 +199,110 @@ describe("exile-mcp local telemetry & feedback dashboard", () => {
   });
 });
 
+describe("telemetry problem signals and auto-triage filer", () => {
+  it("normalizes error groups, aggregates new problem signals, and falls back cleanly without triage-state.json", async () => {
+    // @ts-expect-error plain ESM without types
+    const mod = await import("../../deploy/telemetry/dashboard/server.mjs");
+    const nowMs = Date.parse("2026-12-22T12:00:00.000Z");
+    const ts = new Date(nowMs - 60_000).toISOString();
+    const mk = (i: number, tool: string, payload: Record<string, unknown>) => ({
+      schemaVersion: 1,
+      kind: "tool_outcome",
+      receivedAt: ts,
+      installId: `1111111${i}-1111-4111-8111-111111111111`,
+      exileMcpVersion: i === 1 ? "0.2.0" : "0.2.1",
+      patch: "1.0.0c",
+      payload: { tool, ok: true, latencyMs: 50, summary: {}, ...payload },
+    });
+    const events = [
+      mk(1, "poe2_trade_search", { ok: false, summary: { error: "PoE2 Trade2 search failed (HTTP 502). Open https://www.pathofexile.com/trade2/search/poe2/Standard/AAA?q=%7B%22x%22%3A1%7D" } }),
+      mk(2, "poe2_trade_search", { ok: false, summary: { error: "PoE2 Trade2 search failed (HTTP 504). Open https://www.pathofexile.com/trade2/search/poe2/Standard/BBB?q=%7B%22y%22%3A2%7D" } }),
+      mk(3, "poe2_parse_item", { summary: { unknownModTemplates: ["+12% to Fire Resistance", "Unknown Cooldown Mod"] } }),
+      mk(4, "poe2_parse_item", { summary: { unknownModTemplates: ["Unknown Cooldown Mod"] } }),
+      mk(5, "poe2_craft_check", { summary: { actionToken: "other_unrecognized", reasonCode: "unrecognized_action", validationVerdict: "invalid" } }),
+      mk(6, "poe2_price_item", { summary: { pricingMethod: "heuristic_fallback", compCount: 0 } }),
+      mk(7, "poe2_trade_search", { summary: { total: 0 } }),
+      mk(8, "poe2_explain_mechanic", { summary: { matched: false }, args: { topic: "what is stun" } }),
+    ];
+    const snap = mod.buildDashboardSnapshot(events, { window: "24h", nowMs });
+    expect(snap.errors).toHaveLength(1);
+    expect(snap.errors[0].count).toBe(2);
+    expect(snap.errors[0].error).toContain("[url]");
+    expect(snap.errors[0].error).not.toContain("pathofexile");
+    expect(snap.errors[0].sample).not.toContain("pathofexile");
+    expect(snap.errors[0].versions).toEqual(["0.2.0", "0.2.1"]);
+    expect(snap.errors[0].installs).toBe(2);
+    expect(snap.unknownModTemplates[0]).toMatchObject({ template: "Unknown Cooldown Mod", count: 2 });
+    expect(snap.craftActions).toHaveLength(1);
+    expect(snap.craftActions[0]).toMatchObject({ actionToken: "other_unrecognized", status: "unrecognized", count: 1 });
+    expect(snap.craftValidation.totalCraftChecks).toBe(1);
+    expect(snap.pricingHealth.zeroCompFallbackCount).toBe(1);
+    expect(snap.unmatchedMechanics[0]).toMatchObject({ tool: "poe2_explain_mechanic", query: "what is stun", count: 1 });
+    expect(snap.zeroResultSearchCount).toBe(1);
+    expect(snap.zeroResultSearchesByTool[0]).toMatchObject({ tool: "poe2_trade_search", count: 1 });
+    expect(snap.kpis.activeInstalls7d).toBe(8);
+    expect(snap.autoTriage.available).toBe(false);
+  });
+
+  it("files a deduplicated GitHub issue with a scrubbed public body and updates it on later runs", async () => {
+    // @ts-expect-error plain ESM without types
+    const ing = await import("../../deploy/telemetry/ingest-server.mjs");
+    const dir = mkTmp("exile-triage-");
+    const nowMs = Date.parse("2026-12-22T12:00:00.000Z");
+    const ts = new Date(nowMs - 60_000).toISOString();
+    const events = [1, 2, 3].map((i) => ({
+      schemaVersion: 1,
+      kind: "tool_outcome",
+      receivedAt: ts,
+      installId: `secret-install-${i}`,
+      exileMcpVersion: "0.2.1",
+      patch: "1.0.0c",
+      payload: {
+        tool: "poe2_trade_search",
+        ok: false,
+        summary: { error: `PoE2 Trade2 search failed (HTTP 502). Open https://www.pathofexile.com/trade2/search/poe2/Standard/X${i}?q=%7B%22secret%22%3A${i}%7D user${i}@example.com` },
+      },
+    }));
+    fs.writeFileSync(path.join(dir, "events-2026-12-22.jsonl"), `${events.map((e) => JSON.stringify(e)).join("\n")}\n`, "utf8");
+    const calls: Array<{ url: string; method: string; body?: string }> = [];
+    let existingList: unknown[] = [];
+    const fetchImpl = async (url: string, init: RequestInit = {}) => {
+      const method = (init.method || "GET").toUpperCase();
+      const body = typeof init.body === "string" ? init.body : undefined;
+      calls.push({ url, method, body });
+      if (url.includes("/labels/telemetry-auto")) return { ok: false, status: 404, json: async () => ({}) };
+      if (url.includes("/labels") && method === "POST") return { ok: true, status: 201, json: async () => ({}) };
+      if (url.includes("/issues?") && method === "GET") return { ok: true, status: 200, json: async () => existingList };
+      if (url.includes("/issues") && method === "POST") return { ok: true, status: 201, json: async () => ({ number: 7, html_url: "https://github.com/grayslawson/exile-mcp/issues/7", title: "[telemetry] poe2_trade_search: PoE2 Trade2 search failed (HTTP <n>)" }) };
+      if (url.includes("/issues/7") && method === "PATCH") return { ok: true, status: 200, json: async () => ({}) };
+      throw new Error(`unexpected ${method} ${url}`);
+    };
+    const first = await ing.syncTriageIssues({ dataDir: dir, ghToken: "test-token", ghRepo: "grayslawson/exile-mcp", fetchImpl, nowFn: () => nowMs, logger: { log() {}, warn() {} } });
+    expect(first.created).toBe(1);
+    expect(first.updated).toBe(0);
+    const post = calls.find((c) => c.method === "POST" && c.url.endsWith("/issues"));
+    expect(post).toBeTruthy();
+    expect(post!.body).not.toContain("pathofexile");
+    expect(post!.body).not.toContain("secret-install");
+    expect(post!.body).not.toContain("@example.com");
+    expect(post!.body).not.toContain("q=%7B");
+    expect(post!.body).toContain("<!-- telemetry-fp:");
+    expect(post!.body).not.toContain("example.com");
+    expect(post!.body).toContain("[redacted-email]");
+    const state = JSON.parse(fs.readFileSync(path.join(dir, "triage-state.json"), "utf8"));
+    expect(state.openIssues).toHaveLength(1);
+    expect(state.openIssues[0].number).toBe(7);
+    expect(state.lastRun.created).toBe(1);
+    const marker = post!.body!.match(/<!--\s*telemetry-fp:\s*([a-f0-9]{64})\s*-->/)?.[0] || "";
+    existingList = [{ number: 7, html_url: "https://github.com/grayslawson/exile-mcp/issues/7", title: state.openIssues[0].title, body: `prior body\n${marker}` }];
+    calls.length = 0;
+    const second = await ing.syncTriageIssues({ dataDir: dir, ghToken: "test-token", ghRepo: "grayslawson/exile-mcp", fetchImpl, nowFn: () => nowMs, logger: { log() {}, warn() {} } });
+    expect(second.created).toBe(0);
+    expect(second.updated).toBe(1);
+    expect(calls.some((c) => c.method === "PATCH" && c.url.endsWith("/issues/7"))).toBe(true);
+  });
+});
+
 describe("telemetry dashboard Traffic & Usage helpers and /api/traffic", () => {
   const sampleGlamaSvg = `<svg xmlns="http://www.w3.org/2000/svg"><title>ExileMCP – MCP server rated A on Glama</title><desc>Glama score badge for grayslawson/exile-mcp: claimed by its maintainer, tool definitions rated A, 5,494 weekly npm downloads, 9 tools, maintenance rated B.</desc></svg>`;
 
