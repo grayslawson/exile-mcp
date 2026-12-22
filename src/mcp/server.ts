@@ -4,10 +4,12 @@ import { adviseMidCraft } from "../crafting/midcraft.js";
 import { guardMidCraft, guardPlan, runCraftValidate } from "../crafting/guard.js";
 import { computeCraftPlan } from "../crafting/mdp.js";
 import { computeCraftOdds } from "../crafting/odds.js";
+import { compareCraftLevers } from "../crafting/oddsCompare.js";
 import { parsePoe2Item } from "../crafting/parser.js";
 import { computeIlvlSweetspot } from "../crafting/sweetspot.js";
 import { loadBundledBuildsPack, saveCustomIndexedBuild } from "../data/builds.js";
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
+import { inspectModPool, type ModPoolInfluenceFilter } from "../data/modPoolInspector.js";
 import { formatMissingModPoolError, listBundledModPoolClasses, refineBasePoolForTargets, resolveBundledModPool } from "../data/pools.js";
 import { WAYSTONE_BUILD_PRESETS, WAYSTONE_MODS } from "../data/waystone-mods.js";
 import { scanCurrencyArbitrage, type CurrencyPairQuote } from "../economy/arbitrage.js";
@@ -17,6 +19,7 @@ import { PROFIT_CRAFT_ARCHETYPES_1_0, scanProfitCrafts, type ScanProfitCraftsPar
 import { planCommanderDispatch } from "../economy/commanders.js";
 import { priceItemWithComps } from "../economy/compPricing.js";
 import { type LeaguePricingStage } from "../economy/pricing.js";
+import { generateFarmingKit } from "../economy/farmingKit.js";
 import { computeBossEv, rankFarmingStrategies } from "../economy/strategies.js";
 import { auditLootFilter } from "../filter/audit.js";
 import {
@@ -24,6 +27,7 @@ import {
   type FilterStrictness,
   type FilterTheme,
 } from "../filter/generator.js";
+import { patchLootFilter, type PatchLootFilterInput } from "../filter/patcher.js";
 import { healAndRestyleFilter } from "../filter/restyler.js";
 import { checkPoe2Copy, POE2_GLOSSARY_RULES } from "../knowledge/glossary.js";
 import { explainMechanic, searchKnowledge } from "../knowledge/search.js";
@@ -214,6 +218,20 @@ const TRADE2_MAP_AND_MOD_SCHEMA_PROPERTIES = {
   max_revives: { type: "integer", description: "Maximum Waystone Revives remaining (map_filters.map_revives)" },
   min_waystone_drop: { type: "number", description: "Minimum Waystone Drop Chance percentage (map_filters.map_bonus)" },
   max_waystone_drop: { type: "number", description: "Maximum Waystone Drop Chance percentage (map_filters.map_bonus)" },
+  min_unidentified_tier: { type: "integer", description: "Minimum Unidentified Tier (misc_filters.unidentified_tier)" },
+  max_unidentified_tier: { type: "integer", description: "Maximum Unidentified Tier (misc_filters.unidentified_tier)" },
+  min_gem_level: { type: "integer", description: "Minimum Gem Level (misc_filters.gem_level)" },
+  max_gem_level: { type: "integer", description: "Maximum Gem Level (misc_filters.gem_level)" },
+  min_gem_sockets: { type: "integer", description: "Minimum Gem Sockets (misc_filters.gem_sockets)" },
+  max_gem_sockets: { type: "integer", description: "Maximum Gem Sockets (misc_filters.gem_sockets)" },
+  min_area_level: { type: "integer", description: "Minimum Area Level on invitations or keys (misc_filters.area_level)" },
+  max_area_level: { type: "integer", description: "Maximum Area Level on invitations or keys (misc_filters.area_level)" },
+  min_stack_size: { type: "integer", description: "Minimum Stack Size (misc_filters.stack_size)" },
+  max_stack_size: { type: "integer", description: "Maximum Stack Size (misc_filters.stack_size)" },
+  identified: { type: "boolean", description: "True to require identified items; false to require unidentified items (misc_filters.identified)" },
+  crafted: { type: "boolean", description: "True to require crafted items; false to exclude crafted items (misc_filters.crafted)" },
+  mutated: { type: "boolean", description: "True to require mutated items; false to exclude mutated items (misc_filters.mutated)" },
+  min_sanctum_gold: { type: "integer", description: "Minimum Sanctum Gold / Sacred Water (misc_filters.sanctum_gold)" },
 } as const;
 
 export const EXILE_MCP_TOOLS = [
@@ -312,10 +330,33 @@ export const EXILE_MCP_TOOLS = [
     },
   },
   {
+    name: "poe2_mod_pool",
+    description:
+      "Inspect the bundled PoE2 1.0 mod-pool pack for any item base or class, returning exact mod IDs, groups, sides, tiers, required item levels, community-estimate weights, and Abyssal Desecration lineages (Kurgal, Amanamu, Ulaman). Read-only offline lookup; use to verify whether a mod or tier is rollable at an ilvl or min_mod_level (35/50/70) before crafting.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: {
+      type: "object",
+      properties: {
+        base_type: { type: "string", description: "Item base type or class name (e.g. 'Warmonger Bow', 'Breach Ring', 'Bows')" },
+        side: { type: "string", enum: ["prefix", "suffix", "all"], description: "Filter by affix side: prefix, suffix, or all (default: all)" },
+        ilvl: { type: "integer", description: "Maximum item level (default: 100)" },
+        min_mod_level: { type: "integer", description: "Minimum mod ilvl floor (e.g. 35, 50, or 70 for Greater/Perfect orbs; default: 0)" },
+        influence: {
+          type: "string",
+          enum: ["all", "base", "desecrated", "kurgal", "amanamu", "ulaman"],
+          description: "Filter by mod influence or Abyssal lineage (default: all)",
+        },
+        query: { type: "string", description: "Optional substring or token filter matched against mod text, id, and group" },
+        limit: { type: "integer", description: "Maximum number of matching mod tiers to return (default: 50, max: 200)" },
+      },
+      required: ["base_type"],
+    },
+  },
+  {
     name: "poe2_craft_odds",
     description:
-      "Compute exact conditional mod-pool hit odds for a PoE2 crafting orb, single/combined omens (e.g. Omen of Dextral Exaltation + Omen of Catalysing Exaltation), and jewelry catalyst quality. Read-only offline math using bundled mod pools and community-estimate weights; returns { hitProbability, expectedAttempts, targetWeight, totalPoolWeight, matchedTiers, warnings } (errors if base pool is unknown). Use for single-step orb/omen odds; prefer poe2_craft_sweetspot to sweep ilvl 1..84, poe2_craft_plan for full MDP plans, or poe2_craft_next for mid-craft tooltips.",
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      "Compute exact conditional mod-pool hit odds for a PoE2 crafting orb, single/combined omens (e.g. Omen of Dextral Exaltation + Omen of Catalysing Exaltation), and jewelry catalyst quality; or set compare_levers=true to compare Regular/Greater/Perfect Chaos and Exalt levers side-by-side by expected ex and div cost per hit (optionally with live_prices=true). Read-only math using bundled mod pools and community-estimate weights; use for single-step orb/omen odds or orb-tier EV comparison.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
@@ -327,6 +368,16 @@ export const EXILE_MCP_TOOLS = [
         omens: { type: "array", items: { type: "string" }, description: "Optional array of omens to combine" },
         catalyst: { type: "string", description: "Optional jewelry catalyst type/name (e.g. 'xoph', 'fire', 'carapace', 'flesh', 'adaptive') for Omen of Catalysing Exaltation" },
         quality: { type: "number", description: "Jewelry catalyst quality percentage (0-50 hard cap in 1.0.0, defaults to 20 when Catalysing Exaltation + catalyst are specified)" },
+        compare_levers: { type: "boolean", description: "When true, compares Regular/Greater/Perfect Chaos and Exalt levers side-by-side sorted by expected cost per hit" },
+        levers: { type: "array", items: { type: "string" }, description: "Optional list of levers to compare when compare_levers=true" },
+        live_prices: { type: "boolean", description: "When true with compare_levers=true, fetches live currency and omen prices from poe2scout (falls back to defaults on error)" },
+        prices: { type: "object", description: "Optional currency and omen price overrides in ex (e.g. { chaos: 1.5, chaosGreater: 22, chaosPerfect: 420 })" },
+        ex_per_div: { type: "number", description: "Optional ex per div conversion rate when compare_levers=true (default: 280 or live rate)" },
+        existing_groups: { type: "array", items: { type: "string" }, description: "Optional mod groups already present on the item (excluded from eligible pool)" },
+        open_prefixes: { type: "integer", description: "Optional count of open prefix slots on the item" },
+        open_suffixes: { type: "integer", description: "Optional count of open suffix slots on the item" },
+        min_tier: { type: "integer", description: "Optional maximum tier number to accept (e.g. 1 for T1 only, 2 for T1-T2)" },
+        league: { type: "string", description: "Optional PoE2 league name when live_prices=true" },
       },
       required: ["base", "ilvl", "target"],
     },
@@ -782,7 +833,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_farming_strategy",
     description:
-      "Rank PoE2 1.0 Atlas farming strategies by league stage (league_start/day1_3, mid/week1_2, endgame/mid_late) and budget (low, mid/medium, high) using static baseline estimates (not live economy telemetry). Read-only offline ranking; returns { stage, budget, strategies, provenance }. Use for Atlas strategy selection; prefer poe2_commander_plan for offline NPC Commander ROI or poe2_prices_live for live prices.",
+      "Rank PoE2 1.0 Atlas farming strategies by league stage (league_start/day1_3, mid/week1_2, endgame/mid_late) and budget (low, mid/medium, high) using static baseline estimates (not live economy telemetry). Read-only offline ranking; returns { stage, budget, strategies, provenance }. Use for Atlas strategy selection; prefer poe2_farming_kit for a complete ready-to-run kit with Trade2 links and Waystone regex, or poe2_prices_live for live prices.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -790,6 +841,25 @@ export const EXILE_MCP_TOOLS = [
         stage: { type: "string", description: "League stage: league_start (or day1_3), mid (or week1_2), endgame (or mid_late)" },
         budget: { type: "string", description: "Budget tier: low, mid (or medium), high" },
       },
+    },
+  },
+  {
+    name: "poe2_farming_kit",
+    description:
+      "Generate a complete, ready-to-run PoE2 1.0 Atlas farming kit in one call (Master, biomes, Atlas notes, Tablet notes, verified Trade2 Tablet search URL, verified Trade2 Waystone search URL, <=50-char zero-false-positive Waystone rolling regex, and checklist). Supports abyss_low, abyss_mid, abyss_high, breach, ritual, delirium, and freeform aliases. Read-only offline generator.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: {
+      type: "object",
+      properties: {
+        strategy: { type: "string", description: "Preset id (abyss_low, abyss_mid, abyss_high, breach, ritual, delirium) or freeform alias (e.g. 'ulaman', 'cleansed', 'hilda')" },
+        league: { type: "string", description: "Optional PoE2 league name (defaults to Conquerors of Wraeclast)" },
+        avoid_hazards: { type: "array", items: { type: "string" }, description: "Waystone hazards to exclude from both the Trade2 URL and rolling regex (default: temp chains, enfeeble, monster ailment threshold)" },
+        min_waystone_tier: { type: "integer", description: "Minimum Waystone Tier (default: 16)" },
+        min_monster_rarity: { type: "number", description: "Minimum Monster Rarity % on Waystones (default: 30; pass 0 to omit)" },
+        min_modifiers: { type: "integer", description: "Minimum explicit modifier count on Waystones (default: 6)" },
+        corrupted_waystones: { type: "boolean", description: "Require corrupted Waystones when true, uncorrupted when false (default: true)" },
+      },
+      required: ["strategy"],
     },
   },
   {
@@ -1717,7 +1787,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_filter_audit",
     description:
-      "Audit a PoE2 loot filter (.filter text or file path) against a curated PoE2 1.0 valuables checklist (currency, Omens, chase Runes/Idols, Unique Diamonds, ilvl 82+ bases, Lv20 uncut gems, pinnacle keys) and juiced-map clutter rules. Optionally pass a PoB build (code_or_xml; fetches share URL only if a URL is passed) to protect equipped crafting bases. Read-only; returns hidden valuables, clutter warnings, and a ready-to-paste override patch. Use for .filter files; prefer poe2_regex for in-game stash/vendor/waystone search strings.",
+      "Audit a PoE2 loot filter (.filter text or file path) against a curated PoE2 1.0 valuables checklist (currency, Omens, chase Runes/Idols, Unique Diamonds, ilvl 82+ bases, Lv20 uncut gems, pinnacle keys) and juiced-map clutter rules. Optionally pass a PoB build (code_or_xml; fetches share URL only if a URL is passed) to protect equipped crafting bases. Read-only; returns hidden valuables, clutter warnings, and a ready-to-paste override patch. Use for .filter files; prefer poe2_filter_patch to deterministically edit a .filter file or poe2_regex for in-game search strings.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1730,6 +1800,45 @@ export const EXILE_MCP_TOOLS = [
         },
         code_or_xml: { type: "string", description: "Optional PoB2 build code, XML, or local .xml path to protect build-specific crafting bases" },
         league: { type: "string", description: "Optional league name" },
+      },
+      required: ["filter_text"],
+    },
+  },
+  {
+    name: "poe2_filter_patch",
+    description:
+      "Deterministically patch a PoE2 loot filter (.filter text or file path) without mangling NeverSink structure or comments. Supports unhiding specific BaseTypes, unhiding UnidentifiedItemTier Magic/Rare blocks, inserting top-of-filter crafting base rescue blocks, unhiding splinters, and optionally running poe2_filter_audit on the patched result. Read-only (returns patched_text in memory without writing to disk).",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: {
+      type: "object",
+      properties: {
+        filter_text: { type: "string", description: "Raw .filter file text or local path to a .filter file" },
+        unhide_basetypes: { type: "array", items: { type: "string" }, description: "BaseType names to unhide from Hide blocks (e.g. ['Armourer\\'s Scrap', 'Blacksmith\\'s Whetstone'])" },
+        unhide_unidentified_tiers: {
+          type: "array",
+          description: "UnidentifiedItemTier rules to flip from Hide to Show",
+          items: {
+            type: "object",
+            properties: {
+              rarity: { type: "string", enum: ["Magic", "Rare"], description: "Target item rarity: Magic or Rare" },
+              min_tier: { type: "integer", description: "Minimum UnidentifiedItemTier to unhide (e.g. 4 or 5)" },
+              base_tier: { type: "string", enum: ["a", "b", "j", "all"], description: "Optional NeverSink base-tier marker filter: a, b, j, or all" },
+            },
+            required: ["rarity", "min_tier"],
+          },
+        },
+        rescue_crafting_bases: {
+          type: "object",
+          description: "Optional crafting base rescue rule inserted above the first Show/Hide block",
+          properties: {
+            min_ilvl: { type: "integer", description: "Minimum ItemLevel for rescued crafting bases (default: 82)" },
+            max_rarity: { type: "string", enum: ["Normal", "Magic", "Rare"], description: "Maximum Rarity for rescued crafting bases (default: Magic)" },
+            base_types: { type: "array", items: { type: "string" }, description: "BaseType names to rescue (e.g. ['Warmonger Bow', 'Gemini Bow'])" },
+          },
+          required: ["base_types"],
+        },
+        show_splinters: { type: "array", items: { type: "string" }, description: "Splinter BaseTypes to flip from Hide to Show (e.g. ['Breach Splinter', 'Simulacrum Splinter'])" },
+        run_audit: { type: "boolean", description: "When true, runs poe2_filter_audit on the patched filter text and includes the audit report" },
       },
       required: ["filter_text"],
     },
@@ -2784,9 +2893,99 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           }
           case "poe2_parse_item":
             return { jsonrpc: "2.0", id, result: textResult(parsePoe2Item(resolveTextOrFileInput(String(args.text ?? ""))), patch) };
+          case "poe2_mod_pool": {
+            const sideRaw = typeof args.side === "string" ? args.side : undefined;
+            const side = sideRaw === "prefix" || sideRaw === "suffix" || sideRaw === "all" ? sideRaw : undefined;
+            const inflRaw = typeof args.influence === "string" ? args.influence : undefined;
+            const influence: ModPoolInfluenceFilter | undefined =
+              inflRaw === "all" ||
+              inflRaw === "base" ||
+              inflRaw === "desecrated" ||
+              inflRaw === "kurgal" ||
+              inflRaw === "amanamu" ||
+              inflRaw === "ulaman"
+                ? inflRaw
+                : undefined;
+            const out = inspectModPool({
+              base_type: String(args.base_type ?? ""),
+              side,
+              ilvl: typeof args.ilvl === "number" ? args.ilvl : undefined,
+              min_mod_level: typeof args.min_mod_level === "number" ? args.min_mod_level : undefined,
+              influence,
+              query: typeof args.query === "string" ? args.query : undefined,
+              limit: typeof args.limit === "number" ? args.limit : undefined,
+            });
+            return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
+          }
           case "poe2_craft_odds": {
             const target = String(args.target ?? "");
             const pool = refineBasePoolForTargets(needPool(String(args.base ?? "")), [target], opts.dataPath)!;
+            if (Boolean(args.compare_levers)) {
+              const omensList: string[] = [];
+              if (typeof args.omen === "string" && args.omen.trim()) omensList.push(args.omen.trim());
+              if (Array.isArray(args.omens)) {
+                for (const o of args.omens) {
+                  if (typeof o === "string" && o.trim()) omensList.push(o.trim());
+                }
+              }
+              const mergedPrices: Record<string, number> = {};
+              let exPerDiv = typeof args.ex_per_div === "number" ? args.ex_per_div : undefined;
+              if (Boolean(args.live_prices)) {
+                try {
+                  const leagueArg = typeof args.league === "string" ? args.league : defaultLeague;
+                  const [currRes, omenRes] = await Promise.all([
+                    fetchPoe2ScoutPrices({ league: leagueArg, category: "currency" }),
+                    fetchPoe2ScoutPrices({ league: leagueArg, category: "ritual" }).catch(() => null),
+                  ]);
+                  const byName = new Map<string, number>();
+                  for (const it of [...currRes.items, ...(omenRes?.items ?? [])]) {
+                    if (typeof it.priceEx === "number" && Number.isFinite(it.priceEx) && it.priceEx > 0) {
+                      byName.set(it.name.toLowerCase(), it.priceEx);
+                    }
+                  }
+                  const mapLive = (itemName: string, key: string) => {
+                    const p = byName.get(itemName.toLowerCase());
+                    if (p !== undefined) mergedPrices[key] = p;
+                  };
+                  if (exPerDiv === undefined && byName.has("divine orb")) {
+                    exPerDiv = byName.get("divine orb");
+                  }
+                  mapLive("Chaos Orb", "chaos");
+                  mapLive("Greater Chaos Orb", "chaosGreater");
+                  mapLive("Perfect Chaos Orb", "chaosPerfect");
+                  mapLive("Exalted Orb", "exalt");
+                  mapLive("Greater Exalted Orb", "exaltGreater");
+                  mapLive("Perfect Exalted Orb", "exaltPerfect");
+                  mapLive("Omen of Sinistral Exaltation", "omenSinistralExalt");
+                  mapLive("Omen of Dextral Exaltation", "omenDextralExalt");
+                  mapLive("Omen of Greater Exaltation", "omenGreaterExalt");
+                  mapLive("Omen of Whittling", "omenWhittling");
+                } catch {
+                  // Fall back to default/supplied prices if live fetch fails
+                }
+              }
+              if (args.prices && typeof args.prices === "object") {
+                for (const [k, v] of Object.entries(args.prices as Record<string, unknown>)) {
+                  if (typeof v === "number" && Number.isFinite(v)) mergedPrices[k] = v;
+                }
+              }
+              const comparison = compareCraftLevers({
+                pool,
+                ilvl: Number(args.ilvl ?? 82),
+                target,
+                levers: Array.isArray(args.levers) ? args.levers.map(String) : undefined,
+                omens: omensList.length > 0 ? omensList : undefined,
+                prices: Object.keys(mergedPrices).length > 0 ? mergedPrices : undefined,
+                exPerDiv,
+                catalyst: typeof args.catalyst === "string" ? args.catalyst : undefined,
+                quality: typeof args.quality === "number" ? args.quality : undefined,
+                existingGroups: Array.isArray(args.existing_groups) ? args.existing_groups.map(String) : undefined,
+                openPrefixes: typeof args.open_prefixes === "number" ? args.open_prefixes : undefined,
+                openSuffixes: typeof args.open_suffixes === "number" ? args.open_suffixes : undefined,
+                minTier: typeof args.min_tier === "number" ? args.min_tier : undefined,
+              });
+              return { jsonrpc: "2.0", id, result: textResult(comparison, patch, { toolName: name }) };
+            }
             return {
               jsonrpc: "2.0",
               id,
@@ -3278,6 +3477,18 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 { toolName: name },
               ),
             };
+          case "poe2_farming_kit": {
+            const out = generateFarmingKit({
+              strategy: String(args.strategy ?? ""),
+              league: typeof args.league === "string" ? args.league : defaultLeague,
+              avoid_hazards: Array.isArray(args.avoid_hazards) ? args.avoid_hazards.map(String) : undefined,
+              min_waystone_tier: typeof args.min_waystone_tier === "number" ? args.min_waystone_tier : undefined,
+              min_monster_rarity: typeof args.min_monster_rarity === "number" ? args.min_monster_rarity : undefined,
+              min_modifiers: typeof args.min_modifiers === "number" ? args.min_modifiers : undefined,
+              corrupted_waystones: typeof args.corrupted_waystones === "boolean" ? args.corrupted_waystones : undefined,
+            });
+            return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
+          }
           case "poe2_trade_url":
             return { jsonrpc: "2.0", id, result: textResult(buildTrade2SearchUrl(args, defaultLeague), patch) };
           case "poe2_trade_search": {
@@ -3827,6 +4038,24 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               code_or_xml: rawCode,
               league: typeof args.league === "string" ? args.league : defaultLeague,
             });
+            return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
+          }
+          case "poe2_filter_patch": {
+            const filterText = resolveTextOrFileInput(String(args.filter_text ?? ""));
+            const patchInput: PatchLootFilterInput = {
+              filter_text: filterText,
+              unhide_basetypes: Array.isArray(args.unhide_basetypes) ? args.unhide_basetypes.map(String) : undefined,
+              unhide_unidentified_tiers: Array.isArray(args.unhide_unidentified_tiers)
+                ? (args.unhide_unidentified_tiers as PatchLootFilterInput["unhide_unidentified_tiers"])
+                : undefined,
+              rescue_crafting_bases:
+                args.rescue_crafting_bases && typeof args.rescue_crafting_bases === "object"
+                  ? (args.rescue_crafting_bases as PatchLootFilterInput["rescue_crafting_bases"])
+                  : undefined,
+              show_splinters: Array.isArray(args.show_splinters) ? args.show_splinters.map(String) : undefined,
+              run_audit: Boolean(args.run_audit),
+            };
+            const out = patchLootFilter(patchInput);
             return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
           }
           case "poe2_price_batch": {

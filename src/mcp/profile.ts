@@ -50,6 +50,7 @@ const TOOL_MODULE_MAP: Readonly<Record<string, ExileMcpModule>> = {
 
   // crafting
   poe2_parse_item: "crafting",
+  poe2_mod_pool: "crafting",
   poe2_craft_odds: "crafting",
   poe2_craft_sweetspot: "crafting",
   poe2_craft_plan: "crafting",
@@ -93,6 +94,7 @@ const TOOL_MODULE_MAP: Readonly<Record<string, ExileMcpModule>> = {
   // economy
   poe2_boss_ev: "economy",
   poe2_farming_strategy: "economy",
+  poe2_farming_kit: "economy",
   poe2_bulk_craft: "economy",
   poe2_profit_craft: "economy",
   poe2_econ_arbitrage: "economy",
@@ -105,6 +107,7 @@ const TOOL_MODULE_MAP: Readonly<Record<string, ExileMcpModule>> = {
   // filter
   poe2_regex: "filter",
   poe2_filter_audit: "filter",
+  poe2_filter_patch: "filter",
   poe2_filter_generate: "filter",
   poe2_filter_restyle: "filter",
 
@@ -171,7 +174,7 @@ export function classifyToolModule(toolName: string): ExileMcpModule {
 export const POE2_MODULE_TOOL_DEF: McpToolDefinition = {
   name: "poe2_module",
   description:
-    "Discover and invoke any exile-mcp PoE2 tool on demand without loading all 63 schemas upfront. Use action='list' for compact module summaries, action='search' with a query to find tools by keyword, action='describe' for full parameter schemas of a module or tool, action='call' to forward args to any tool by name, and action='batch' to run up to 8 independent tool calls in parallel. list/search include compact params so describe is rarely needed.",
+    "Discover and invoke any exile-mcp PoE2 tool on demand without loading all 66 schemas upfront. Use action='list' for compact module summaries, action='search' with a query to find tools by keyword, action='describe' for full parameter schemas of a module or tool, action='call' to forward args to any tool by name, and action='batch' to run up to 8 independent tool calls in parallel. list/search include compact params so describe is rarely needed.",
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   inputSchema: {
     type: "object",

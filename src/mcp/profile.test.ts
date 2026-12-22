@@ -34,7 +34,7 @@ describe("MCP profile (core vs full) & poe2_module dispatcher", () => {
     expect(tools.map((t) => t.name)).toContain("poe2_memory");
   });
 
-  it("exposes all 63 tools when profile is 'full' or EXILE_MCP_PROFILE=full", async () => {
+  it("exposes all 66 tools when profile is 'full' or EXILE_MCP_PROFILE=full", async () => {
     const fullHandle = createExileMcpMcpHandler({ profile: "full" });
     const fullList = await fullHandle({ jsonrpc: "2.0", id: 1, method: "tools/list" });
     const fullTools = (fullList?.result as { tools: Array<{ name: string }> }).tools;
@@ -173,10 +173,11 @@ describe("MCP profile (core vs full) & poe2_module dispatcher", () => {
       }
     ).structuredContent;
     expect(descModSc.module).toBe("filter");
-    expect(descModSc.tool_count).toBe(4);
+    expect(descModSc.tool_count).toBe(5);
     expect(descModSc.tools.map((t) => t.name)).toEqual([
       "poe2_regex",
       "poe2_filter_audit",
+      "poe2_filter_patch",
       "poe2_filter_generate",
       "poe2_filter_restyle",
     ]);

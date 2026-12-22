@@ -991,6 +991,24 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
             theme: "arcane_violet",
           },
         },
+        {
+          label: "mod_pool",
+          tool: "poe2_mod_pool",
+          args: { base_type: "Warmonger Bow", side: "suffix", ilvl: 82, limit: 25 },
+        },
+        {
+          label: "filter_patch",
+          tool: "poe2_filter_patch",
+          args: {
+            filter_text: "Hide\n\tBaseType == \"Armourer's Scrap\" \"Scroll of Wisdom\"",
+            unhide_basetypes: ["Armourer's Scrap"],
+          },
+        },
+        {
+          label: "farming_kit",
+          tool: "poe2_farming_kit",
+          args: { strategy: "abyss_low" },
+        },
       ];
 
       for (const pob of pobInputs) {

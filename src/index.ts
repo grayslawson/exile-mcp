@@ -114,6 +114,35 @@ export {
   type BundledModPoolPack,
 } from "./data/pools.js";
 export {
+  inspectModPool,
+  type ModPoolInfluenceFilter,
+  type InspectModPoolInput,
+  type InspectedModTier,
+  type InspectModPoolResult,
+} from "./data/modPoolInspector.js";
+export {
+  compareCraftLevers,
+  DEFAULT_COMPARE_LEVERS,
+  DEFAULT_EX_PER_DIV,
+  type LeverFamily,
+  type CompareCraftLeversInput,
+  type CraftLeverComparisonRow,
+  type CompareCraftLeversResult,
+} from "./crafting/oddsCompare.js";
+export {
+  patchLootFilter,
+  type UnidentifiedTierRule,
+  type RescueCraftingBasesInput,
+  type PatchLootFilterInput,
+  type PatchLootFilterResult,
+} from "./filter/patcher.js";
+export {
+  generateFarmingKit,
+  type FarmingKitPresetId,
+  type GenerateFarmingKitInput,
+  type FarmingKitResult,
+} from "./economy/farmingKit.js";
+export {
   CORE_POE2_CLASSES,
   CORE_BENCHMARK_BASES,
   diffModPoolPacks,

@@ -1,4 +1,5 @@
 import { gzipSync } from "node:zlib";
+import { loadBasesPack10 } from "../data/gamedata.js";
 import { lookupBase } from "./defence.js";
 import { POE2_TRADE2_OPTION_STATS } from "./trade2-stat-options.js";
 
@@ -53,6 +54,17 @@ export interface Trade2SearchParams {
   seller_account?: string;
   min_quality?: number;
   min_sockets?: number;
+  min_gem_sockets?: number;
+  max_gem_sockets?: number;
+  min_gem_level?: number;
+  max_gem_level?: number;
+  min_unidentified_tier?: number;
+  max_unidentified_tier?: number;
+  min_area_level?: number;
+  max_area_level?: number;
+  min_stack_size?: number;
+  max_stack_size?: number;
+  min_sanctum_gold?: number;
   min_rune_sockets?: number;
   min_total_augment_sockets?: number;
   min_dps?: number;
@@ -106,6 +118,10 @@ export interface Trade2SearchParams {
   desecrated?: boolean;
   sanctified?: boolean;
   unrevealed?: boolean;
+  identified?: boolean;
+  crafted?: boolean;
+  /** Cultivated Vaal Unique (`misc_filters.filters.mutated`). */
+  mutated?: boolean;
   indexed?: string;
   collapse?: boolean;
   sale_type?: "any" | "priced_with_info" | "unpriced" | null;
@@ -1063,6 +1079,8 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
   },
   {
     id: "explicit.stat_587431675",
+    localId: "explicit.stat_2375316951",
+    localScope: "weapon",
     text: "#% increased Critical Hit Chance",
     aliases: [
       "increased critical hit chance",
@@ -2248,6 +2266,10 @@ function pickEntryId(entry: Trade2StatDictionaryEntry, rawText: string, ctx?: St
   if (!entry.localId) return entry.id;
   if (ctx?.local === true || /\(local\)/i.test(rawText)) return entry.localId;
   if (ctx?.local === false || /\(global\)/i.test(rawText)) return entry.id;
+  if (entry.id === "explicit.stat_587431675") {
+    if (/\blocal\b|\bweapon\b/i.test(rawText)) return entry.localId;
+    if (/\bglobal\b/i.test(rawText)) return entry.id;
+  }
   if (entry.localScope) {
     const scopes = inferLocalScope(ctx);
     if (scopes.has(entry.localScope)) return entry.localId;
@@ -2656,6 +2678,88 @@ export function resolveTrade2Sort(
   };
 }
 
+/**
+ * PoE2 1.0.0 base type renames / aliases for Trade2 `query.type` canonicalization.
+ * Equipment renames match `data/bases-1.0.json`; tablet renames cover the 1.0 Precursor Tablet drops.
+ */
+const TRADE2_BASE_TYPE_ALIASES: Readonly<Record<string, string>> = {
+  // PoE2 1.0.0 Tablet renames ("* Precursor Tablet" -> "* Tablet")
+  "abyss precursor tablet": "Abyss Tablet",
+  "breach precursor tablet": "Breach Tablet",
+  "delirium precursor tablet": "Delirium Tablet",
+  "expedition precursor tablet": "Expedition Tablet",
+  "ritual precursor tablet": "Ritual Tablet",
+  "overseer precursor tablet": "Overseer Tablet",
+  "irradiated precursor tablet": "Irradiated Tablet",
+  // PoE2 1.0.0 equipment base renames (canonical names verified in data/bases-1.0.json)
+  "armoured vest": "Adorned Coat",
+  "devout garb": "Umbral Garb",
+  "mail coat": "Belted Coat",
+  "plated raiment": "Scholar's Raiment",
+  "slayer armour": "Overclad Armour",
+  "torment jacket": "Reckoner Jacket",
+  "steeltoe boots": "Studded Boots",
+  "elegant focus": "Attuned Focus",
+  "magus focus": "Oracular Focus",
+  "grand mitts": "Destroyer Mitts",
+  "armoured cap": "Plumed Cap",
+  "pious sceptre": "Chronal Sceptre",
+  "sword spear": "Bladed Spear",
+  "spriggan staff": "Druidic Staff",
+  "wyrm quarterstaff": "Aeonic Quarterstaff",
+  "runeforged armoured vest": "Runeforged Adorned Coat",
+  "runeforged devout garb": "Runeforged Umbral Garb",
+  "runeforged mail coat": "Runeforged Belted Coat",
+  "runeforged plated raiment": "Runeforged Scholar's Raiment",
+  "runeforged slayer armour": "Runeforged Overclad Armour",
+  "runeforged torment jacket": "Runeforged Reckoner Jacket",
+  "runemastered armoured vest": "Runemastered Adorned Coat",
+  "runemastered enlightened robe": "Runemastered Arcane Raiment",
+  "runemastered plated raiment": "Runemastered Scholar's Raiment",
+  "runeforged steeltoe boots": "Runeforged Studded Boots",
+  "runemastered steeltoe boots": "Runemastered Studded Boots",
+  "runeforged grand mitts": "Runeforged Destroyer Mitts",
+  "runeforged armoured cap": "Runeforged Plumed Cap",
+  "runemastered armoured cap": "Runemastered Plumed Cap",
+};
+
+const BASES_LOWER_CACHE = new WeakMap<object, Map<string, string>>();
+
+function getCanonicalBaseLowerMap(): Map<string, string> {
+  const { bases } = loadBasesPack10();
+  let map = BASES_LOWER_CACHE.get(bases);
+  if (!map) {
+    map = new Map<string, string>();
+    for (const key of Object.keys(bases)) {
+      map.set(key.toLowerCase(), key);
+    }
+    BASES_LOWER_CACHE.set(bases, map);
+  }
+  return map;
+}
+
+function canonicalizeTrade2BaseType(raw?: string): { baseType?: string; warning?: string } {
+  const trimmed = raw?.trim();
+  if (!trimmed) return {};
+  const { bases } = loadBasesPack10();
+  if (Object.prototype.hasOwnProperty.call(bases, trimmed)) {
+    return { baseType: trimmed };
+  }
+  const lowerKey = trimmed.toLowerCase().replace(/\s+/g, " ");
+  const canonicalFromData = getCanonicalBaseLowerMap().get(lowerKey);
+  if (canonicalFromData) {
+    return { baseType: canonicalFromData };
+  }
+  const aliasTarget = TRADE2_BASE_TYPE_ALIASES[lowerKey];
+  if (aliasTarget) {
+    return {
+      baseType: aliasTarget,
+      warning: `Base type "${trimmed}" was renamed to "${aliasTarget}" in PoE2 1.0.0; normalized query.type to "${aliasTarget}".`,
+    };
+  }
+  return { baseType: trimmed };
+}
+
 export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?: string): Trade2LinkResult {
   const league = resolveTradeLeague(params.league, defaultLeague);
   const statGroups: Array<Record<string, unknown>> = [];
@@ -2664,15 +2768,18 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
   const allUnresolved: string[] = [];
   const warnings: string[] = [];
 
+  const canonicalBase = canonicalizeTrade2BaseType(params.base_type);
+  const effectiveBaseType = canonicalBase.baseType;
+  if (canonicalBase.warning) {
+    warnings.push(canonicalBase.warning);
+  }
+
   const resolvedCategory = resolveTrade2Category(params.category);
   const statCtx: StatResolveContext = {
     category: resolvedCategory ?? params.category,
-    base_type: params.base_type,
+    base_type: effectiveBaseType,
   };
 
-  if (params.base_type && /^sword\s+spear$/i.test(params.base_type.trim())) {
-    warnings.push("Sword Spear was renamed to Bladed Spear in PoE2 1.0.0.");
-  }
   for (const field of [params.base_type, params.unique_name]) {
     if (!field) continue;
     const removedOmen = findRemovedRitualOmen(field);
@@ -2841,7 +2948,7 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
   for (const r of allResolved) {
     if (r.id === "explicit.stat_518292764" && inferLocalScope(statCtx).has("weapon")) {
       warnings.push(
-        `PoE2 1.0.0 Martial Weapons roll local #% increased Critical Hit Chance (57-66% at T1, explicit.stat_587431675) instead of legacy +#% to Critical Hit Chance (+4.41-5% at T1, explicit.stat_518292764).`,
+        `PoE2 1.0.0 Martial Weapons roll local #% increased Critical Hit Chance (57-66% at T1, explicit.stat_2375316951) instead of legacy +#% to Critical Hit Chance (+4.41-5% at T1, explicit.stat_518292764).`,
       );
     }
   }
@@ -2856,9 +2963,9 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     query.name = params.unique_name;
     summary.push(params.unique_name);
   }
-  if (params.base_type) {
-    query.type = params.base_type;
-    summary.push(params.base_type);
+  if (effectiveBaseType) {
+    query.type = effectiveBaseType;
+    summary.push(effectiveBaseType);
   }
 
   const typeFilters: Record<string, unknown> = {};
@@ -2947,9 +3054,68 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
   if (Object.keys(equipmentFilters).length) filters.equipment_filters = { filters: equipmentFilters };
 
   const miscFilters: Record<string, unknown> = {};
-  if (params.min_sockets != null) {
-    miscFilters.gem_sockets = { min: params.min_sockets };
-    summary.push(`${params.min_sockets}+ sockets`);
+  const minGemSockets =
+    params.min_gem_sockets != null && Number.isFinite(params.min_gem_sockets)
+      ? params.min_gem_sockets
+      : params.min_sockets != null && Number.isFinite(params.min_sockets)
+        ? params.min_sockets
+        : undefined;
+  const maxGemSockets =
+    params.max_gem_sockets != null && Number.isFinite(params.max_gem_sockets)
+      ? params.max_gem_sockets
+      : undefined;
+  if (minGemSockets !== undefined || maxGemSockets !== undefined) {
+    miscFilters.gem_sockets = {
+      ...(minGemSockets !== undefined ? { min: minGemSockets } : {}),
+      ...(maxGemSockets !== undefined ? { max: maxGemSockets } : {}),
+    };
+    summary.push(
+      minGemSockets !== undefined && maxGemSockets !== undefined
+        ? `${minGemSockets}-${maxGemSockets} gem sockets`
+        : minGemSockets !== undefined
+          ? `${minGemSockets}+ sockets`
+          : `<= ${maxGemSockets} gem sockets`,
+    );
+  }
+  const miscRangeSpecs = [
+    { minKey: "min_unidentified_tier", maxKey: "max_unidentified_tier", field: "unidentified_tier", label: "Unidentified Tier" },
+    { minKey: "min_gem_level", maxKey: "max_gem_level", field: "gem_level", label: "Gem Level" },
+    { minKey: "min_area_level", maxKey: "max_area_level", field: "area_level", label: "Area Level" },
+    { minKey: "min_stack_size", maxKey: "max_stack_size", field: "stack_size", label: "Stack Size" },
+  ] as const;
+  for (const { minKey, maxKey, field, label } of miscRangeSpecs) {
+    const rawMin = params[minKey];
+    const rawMax = params[maxKey];
+    const hasMin = rawMin != null && Number.isFinite(rawMin);
+    const hasMax = rawMax != null && Number.isFinite(rawMax);
+    if (!hasMin && !hasMax) continue;
+    miscFilters[field] = {
+      ...(hasMin ? { min: rawMin } : {}),
+      ...(hasMax ? { max: rawMax } : {}),
+    };
+    summary.push(
+      hasMin && hasMax
+        ? `${label} ${rawMin}-${rawMax}`
+        : hasMin
+          ? `${label} ${rawMin}+`
+          : `${label} <= ${rawMax}`,
+    );
+  }
+  if (params.min_sanctum_gold != null && Number.isFinite(params.min_sanctum_gold)) {
+    miscFilters.sanctum_gold = { min: params.min_sanctum_gold };
+    summary.push(`Sanctum Gold ${params.min_sanctum_gold}+`);
+  }
+  if (params.identified !== undefined) {
+    miscFilters.identified = { option: params.identified ? "true" : "false" };
+    summary.push(params.identified ? "Identified" : "Unidentified");
+  }
+  if (params.crafted !== undefined) {
+    miscFilters.crafted = { option: params.crafted ? "true" : "false" };
+    summary.push(params.crafted ? "Crafted" : "Uncrafted");
+  }
+  if (params.mutated !== undefined) {
+    miscFilters.mutated = { option: params.mutated ? "true" : "false" };
+    summary.push(params.mutated ? "Mutated" : "Non-mutated");
   }
   const corruptedOpt =
     params.corrupted !== undefined ? params.corrupted : params.uncorrupted !== undefined ? !params.uncorrupted : undefined;
@@ -3091,7 +3257,7 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     }
   }
 
-  const title = params.unique_name || params.base_type || params.category || "PoE2 Trade Search";
+  const title = params.unique_name || effectiveBaseType || params.category || "PoE2 Trade Search";
   const uniqueWarnings = [...new Set(warnings)];
   return {
     url,
