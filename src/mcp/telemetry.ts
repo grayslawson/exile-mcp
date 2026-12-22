@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parsePoe2Item } from "../crafting/parser.js";
+import { isFlavourProseLine, isKnownModWording } from "../crafting/mod-wordings.js";
 import { resolveBundledModPool } from "../data/pools.js";
 import { normalizePriceSource, normalizePricingMethod, priceSourceForMethod, pricePoe2Item, type LeaguePricingStage } from "../economy/pricing.js";
 import { assertSafePublicUrl } from "../meta/creators.js";
@@ -552,7 +553,7 @@ function normalizeUnknownModTemplate(raw: string): string | null {
   return templated;
 }
 
-function extractUnknownModTemplates(sc: Record<string, unknown>, tool: string): string[] | 0 | undefined {
+export function extractUnknownModTemplates(sc: Record<string, unknown>, tool: string): string[] | 0 | undefined {
   const candidates: string[] = [];
   for (const arrKey of ["unknownModTemplates", "unknownMods", "unrecognizedMods"] as const) {
     const arr = sc[arrKey];
@@ -585,6 +586,8 @@ function extractUnknownModTemplates(sc: Record<string, unknown>, tool: string): 
   for (const raw of candidates) {
     const tmpl = normalizeUnknownModTemplate(raw);
     if (!tmpl || seen.has(tmpl)) continue;
+    // Flavour/lore lines and known real 1.0 wordings are not unknown mod templates.
+    if (isKnownModWording(tmpl) || isFlavourProseLine(tmpl)) continue;
     seen.add(tmpl);
     unique.push(tmpl);
     if (unique.length >= 5) break;

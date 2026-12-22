@@ -1188,6 +1188,29 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
     ]);
     expect((parsedUnknown.unknownModTemplates as string[]).length).toBe(5);
 
+    // 1b. Flavour prose and known 1.0 wordings are excluded from unknownModTemplates; real unknown mods remain.
+    const parsedFlavourAndKnown = extractTelemetryOutcome("poe2_parse_item", {
+      itemClass: "Body Armours",
+      ilvl: 80,
+      unknownMods: [
+        "The dead remember every blow.",
+        "12% increased Pin Buildup",
+        "Deal no Elemental Damage",
+        "+18% to Fire Resistance",
+        "Adds 12 to 24 Fire Damage to Attacks",
+      ],
+    });
+    expect(parsedFlavourAndKnown.unknownModTemplates).toEqual([
+      "+#% to Fire Resistance",
+      "Adds # to # Fire Damage to Attacks",
+    ]);
+    const parsedOnlyFlavour = extractTelemetryOutcome("poe2_parse_item", {
+      itemClass: "Body Armours",
+      ilvl: 80,
+      unknownMods: ["The dead remember every blow.", "Enemies Pinned by you are Pacified"],
+    });
+    expect(parsedOnlyFlavour.unknownModTemplates).toBe(0);
+
     // 2. Validator self-block / unrecognized tokens + sanitizeTelemetryValue preserving actionToken while stripping secrets
     const replaced = extractTelemetryOutcome("poe2_craft_next", {
       base: "Breach Ring",
