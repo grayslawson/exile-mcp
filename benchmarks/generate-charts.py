@@ -46,6 +46,14 @@ parity = json.loads((RESULTS_DIR / "parity-latency.json").read_text(encoding="ut
 ab_sample = json.loads((RESULTS_DIR / "claude-ab-sample.json").read_text(encoding="utf-8"))
 ab_22_base = json.loads((RESULTS_DIR / "claude-ab-22-baseline.json").read_text(encoding="utf-8"))
 
+# Recorded from `npx vitest run --maxWorkers=2` on the merged tree (2026-12-22, Node v26.15.1):
+# 119 files passed, 1,276 passed, 17 skipped by design (1,293 total).
+VITEST_FILES = 119
+VITEST_PASSED = 1276
+VITEST_SKIPPED = 17
+VITEST_TOTAL = 1293
+MOD_POOLS = 105
+
 
 def style_ax(ax):
     ax.spines["top"].set_visible(False)
@@ -64,12 +72,12 @@ def make_offline_evals_chart():
     fig.subplots_adjust(left=0.15, right=0.97, top=0.78, bottom=0.16, wspace=0.48)
 
     fig.suptitle(
-        "ExileMCP v0.2.0-alpha.4 (PoE 2 1.0.0c) — Reproducible Offline Benchmarks",
+        f"ExileMCP v{offline['version']} (PoE 2 {offline['patch']}) — Reproducible Offline Benchmarks",
         fontsize=15, fontweight="bold", x=0.03, ha="left", y=0.955, color=TEXT,
     )
     fig.text(
         0.03, 0.892,
-        "Zero-API-key deterministic verification against built dist/ (63 tools, 105 mod pools, 1,117 Vitest cases)",
+        f"Zero-API-key deterministic verification against built dist/ ({parity['toolCount']} tools, {MOD_POOLS} mod pools, {VITEST_TOTAL:,} Vitest tests)",
         fontsize=10, color=MUTED, ha="left",
     )
 
@@ -79,11 +87,11 @@ def make_offline_evals_chart():
     rl = offline["real"]
     pl = parity["parityLatency"]
     suites = [
-        ("Vitest Suite (active)", 1103, 1104, "1,103/1,104"),
+        ("Vitest Suite (active)", VITEST_PASSED, VITEST_PASSED, f"{VITEST_PASSED:,}/{VITEST_PASSED:,} active, {VITEST_SKIPPED} skipped"),
         ("TS vs MCP Parity", pl["passedCases"], pl["totalCases"], f"{pl['passedCases']}/{pl['totalCases']} exact"),
         ("Real-Question Eval", rl["passed"], rl["total"], f"{rl['passed']}/{rl['total']}"),
         ("Pricing Backtest", int(round(pr["strictOverlapRate"] * pr["fixtureCount"])), pr["fixtureCount"], "16/16 overlap"),
-        ("Clean-Room MC Oracle", 6, 6, "6/6 (3\u03c3)"),
+        ("Clean-Room MC Oracle", 6, 6, "6/6, 3\u03c3"),
         ("Conformance Eval", ev["passed"], ev["total"], f"{ev['passed']}/{ev['total']}"),
     ]
     labels = [s[0] for s in suites]
@@ -118,7 +126,7 @@ def make_offline_evals_chart():
     h = 0.34
 
     b1 = ax2.barh(ym + h / 2, base_vals, height=h, color=SLATE, label="Uncalibrated Baseline")
-    b2 = ax2.barh(ym - h / 2, cal_vals, height=h, color=GOLD, label="Calibrated v0.2.0-alpha.4")
+    b2 = ax2.barh(ym - h / 2, cal_vals, height=h, color=GOLD, label=f"Calibrated v{offline['version']}")
     ax2.set_yticks(ym)
     ax2.set_yticklabels(m_labels, fontsize=9.5, color=TEXT)
     ax2.set_xlim(0, 172)
@@ -136,7 +144,7 @@ def make_offline_evals_chart():
 
     fig.text(
         0.03, 0.03,
-        "Sources: benchmarks/results/offline-evals.json, benchmarks/results/parity-latency.json, vitest --maxWorkers=2 (13 skipped by design; 1 tz-sensitive failure in telemetry.test.ts).",
+        f"Sources: benchmarks/results/offline-evals.json ({offline['generatedAt'][:10]} UTC), benchmarks/results/parity-latency.json ({parity['generatedAt'][:10]} UTC), vitest run --maxWorkers=2 on 2026-12-22 ({VITEST_FILES} files: {VITEST_PASSED:,} passed, {VITEST_SKIPPED} skipped by design).",
         fontsize=8, color=MUTED,
     )
     out = CHARTS_DIR / "bench-offline-evals.png"
@@ -159,17 +167,15 @@ def make_parity_latency_chart():
     )
     fig.text(
         0.03, 0.892,
-        f"3 warmup + {pl['measuredIterations']} measured iterations per case on Node v24.19.0 · Overall median: {pl['overallDirectMedianMs']:.2f} ms Direct TS vs {pl['overallMcpMedianMs']:.2f} ms MCP",
+        f"{pl['warmupIterations']} warmup + {pl['measuredIterations']} measured iterations per case on Node {parity.get('nodeVersion', 'unknown')} · Overall median: {pl['overallDirectMedianMs']:.2f} ms Direct TS vs {pl['overallMcpMedianMs']:.2f} ms MCP",
         fontsize=10, color=MUTED, ha="left",
     )
 
     pillar_order = ["economy", "regex", "mechanics", "crafting", "pob"]
+    pillar_display = {"pob": "PoB2"}
     pillar_names = {
-        "economy": "Economy (4/4)",
-        "regex": "Regex (10/10)",
-        "mechanics": "Mechanics (6/6)",
-        "crafting": "Crafting (4/4)",
-        "pob": "PoB2 (6/6)",
+        p: f"{pillar_display.get(p, p.capitalize())} ({pl['byPillar'][p]['passed']}/{pl['byPillar'][p]['cases']})"
+        for p in pillar_order
     }
     labels = [pillar_names[p] for p in pillar_order]
     d_meds = [pl["byPillar"][p]["directMedianMs"] for p in pillar_order]
@@ -224,9 +230,16 @@ def make_parity_latency_chart():
         arrowprops=dict(arrowstyle="->", color=MUTED, lw=0.9),
     )
 
+    under4 = sum(1 for c in pl["cases"] if c["mcpMedianMs"] < 4)
+    lj = pl.get("luajitCheck")
+    lj_note = (
+        f"optional local PoB2 LuaJIT support sweep (poe2_pob_supports) also exact parity ({lj['directMs']/1000:.1f}s direct / {lj['mcpMs']/1000:.1f}s MCP)."
+        if isinstance(lj, dict)
+        else "optional local PoB2 LuaJIT support sweep not run (no local PoB2 engine installed)."
+    )
     fig.text(
         0.03, 0.03,
-        "27/30 cases execute in < 4 ms; optional local PoB2 LuaJIT support sweep (poe2_pob_supports) also achieved exact parity (14.6s direct / 10.4s MCP).",
+        f"{under4}/{pl['totalCases']} cases execute in < 4 ms; {lj_note}",
         fontsize=8, color=MUTED,
     )
     out = CHARTS_DIR / "bench-parity-latency.png"
@@ -248,7 +261,7 @@ def make_ab_and_crafting_chart():
     )
     fig.text(
         0.03, 0.892,
-        "Left: Claude CLI A/B accuracy (n=6 stratified complete + n=22 baseline) · Right: Exact Bellman SSP MDP vs Naive Restart",
+        f"Left: Claude CLI A/B accuracy (n=6 stratified complete + n=22 baseline, recorded 2026-12-17/18) · Right: Bellman SSP MDP v{offline['version']} vs Naive Restart",
         fontsize=10, color=MUTED, ha="left",
     )
 
@@ -311,7 +324,9 @@ def make_ab_and_crafting_chart():
         "Boots Chaos Res\nExalt-Only EV",
         "Boots Chaos Res\nEssence EV",
     ]
-    evs = [3459.50, 56.32, 22.50, 817.02, 3.16]
+    # From the 2026-12-22 offline-evals run (ssp-bellman-optimality / ssp-essence-crystallisation)
+    # and the clean-room oracle self-check (Essence vs Exalt A/B boots comparison).
+    evs = [3459.50, 45.93, 22.50, 817.02, 3.16]
     colors = [SLATE, TEAL, GOLD, SLATE, GREEN]
     yc = np.arange(len(craft_labels))[::-1]
 
@@ -326,10 +341,10 @@ def make_ab_and_crafting_chart():
 
     annots = [
         "3,459.50 ex",
-        "56.32 ex  (61.4x vs naive)",
+        "45.93 ex  (75.3x vs naive)",
         "22.50 ex  (153.8x vs naive)",
         "817.02 ex",
-        "3.16 ex  (259.3x vs exalt)",
+        "3.16 ex  (259x vs exalt)",
     ]
     for rect, val, ann in zip(bars, evs, annots):
         ax2.text(val * 1.18, rect.get_y() + rect.get_height() / 2, ann,
@@ -338,7 +353,7 @@ def make_ab_and_crafting_chart():
 
     fig.text(
         0.03, 0.03,
-        "*Full n=22 MCP arm passed 3/3 mechanics tasks before hitting Claude CLI's 5-hour quota limit; n=6 sample completed 6/6 (100%, 0 hallucinations) vs 1/6 baseline.",
+        "*Left recorded 2026-12-17/18; not re-run 2026-12-22 (no Claude CLI). n=22 MCP arm stopped at 3/22 on quota (3/3 passed); n=6 sample 6/6 vs 1/6 baseline.",
         fontsize=8, color=MUTED,
     )
     out = CHARTS_DIR / "bench-ab-and-crafting.png"
