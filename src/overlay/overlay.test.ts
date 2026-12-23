@@ -1,8 +1,10 @@
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { AiAdvisor } from "./aiAdvisor.js";
 import { createOverlayServer, startOverlayServer, type RunningOverlayServer } from "./server.js";
+import { StashWatcher } from "./stashWatcher.js";
 
 const MAGIC_SEKHEMA_SANDALS = `Item Class: Boots
 Rarity: Magic
@@ -14,6 +16,26 @@ Item Level: 82
 --------
 35% increased Movement Speed
 +42% to Cold Resistance`;
+
+const PRECURSOR_TABLET = `Item Class: Tablet
+Rarity: Magic
+Ritual Precursor Tablet
+--------
+Uses Remaining: 10
+--------
+Item Level: 80
+--------
+Ritual Favours in Map have 50% increased chance to be Omens`;
+
+const WAYSTONE_T15 = `Item Class: Waystones
+Rarity: Rare
+Grim Path
+Waystone (Tier 15)
+--------
+Item Level: 81
+--------
+Monsters deal 100% of Physical Damage as Extra Chaos
+Players have -12% to all Maximum Resistances`;
 
 const activeServers: RunningOverlayServer[] = [];
 const tempDirs: string[] = [];
@@ -42,14 +64,13 @@ describe("overlay companion server", () => {
     expect(srv.host).toBe("127.0.0.1");
     expect(srv.port).toBeGreaterThan(0);
 
-    // 1. GET /
     const htmlRes = await fetch(`${srv.url}/`);
     expect(htmlRes.status).toBe(200);
     expect(htmlRes.headers.get("content-type")).toMatch(/text\/html/i);
     const html = await htmlRes.text();
     expect(html).toContain("exile-mcp Overlay");
+    expect(html).toContain("OCR — press Ctrl+C to confirm");
 
-    // 2. GET /api/status
     const statusRes = await fetch(`${srv.url}/api/status`);
     expect(statusRes.status).toBe(200);
     const statusJson = (await statusRes.json()) as {
@@ -65,7 +86,6 @@ describe("overlay companion server", () => {
     expect(statusJson.clientLog.watching).toBe(false);
     expect(statusJson.clientLog.candidates.length).toBeGreaterThan(0);
 
-    // 3. POST /api/inspect on Magic ilvl 82 Sekhema Sandals with targets
     const inspectRes = await fetch(`${srv.url}/api/inspect`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -84,7 +104,7 @@ describe("overlay companion server", () => {
       item: { rarity: string; baseType: string; ilvl: number };
       resolvedPool: string | null;
       slots: { openPrefixes: number; openSuffixes: number; rareOpenPrefixes: number; rareOpenSuffixes: number };
-      price: { pricingMethod: string; estimatedMinEx: number; estimatedMaxEx: number; tierBand: string };
+      price: { pricingMethod: string; priceSource: string; zeroCompFallback: boolean; estimatedMinEx: number; estimatedMaxEx: number; tierBand: string };
       midcraft: { recommended_action: string; missing_targets: string[] } | null;
     };
 
@@ -104,7 +124,6 @@ describe("overlay companion server", () => {
     expect(inspectJson.midcraft).not.toBeNull();
     expect(inspectJson.midcraft?.recommended_action.length).toBeGreaterThan(0);
 
-    // 4. POST /api/compare alias works cleanly without targets too
     const compareRes = await fetch(`${srv.url}/api/compare`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -115,7 +134,6 @@ describe("overlay companion server", () => {
     expect(compareJson.ok).toBe(true);
     expect(compareJson.midcraft).toBeNull();
 
-    // 5. Invalid JSON -> 400
     const badJsonRes = await fetch(`${srv.url}/api/inspect`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -126,7 +144,6 @@ describe("overlay companion server", () => {
     expect(badJson.ok).toBe(false);
     expect(badJson.error).toMatch(/json/i);
 
-    // 6. Missing rawText -> 400
     const emptyFieldRes = await fetch(`${srv.url}/api/inspect`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -134,7 +151,6 @@ describe("overlay companion server", () => {
     });
     expect(emptyFieldRes.status).toBe(400);
 
-    // 7. >64 KB payload -> 413
     const oversizedPayload = JSON.stringify({ rawText: "A".repeat(65 * 1024) });
     const tooLargeRes = await fetch(`${srv.url}/api/inspect`, {
       method: "POST",
@@ -147,7 +163,121 @@ describe("overlay companion server", () => {
     expect(tooLargeJson.error).toMatch(/64 KB|limit/i);
   });
 
-  it("streams Client.txt updates over SSE /events and closes cleanly", async () => {
+  it("handles Precursor Tablet 2P/2S cap, Waystone flag, OCR source, live chaos rates, AI routes, stash routes, and session reports", async () => {
+    const samplingBridge = vi.fn(async () =>
+      JSON.stringify({
+        action: "SELL",
+        confidence: "high",
+        headline: "List tablet now",
+        reasoning: "High omen chance roll.",
+      }),
+    );
+    const aiAdvisor = new AiAdvisor({ samplingBridge, config: { enabled: true } });
+    const stashWatcher = new StashWatcher({
+      league: "Standard",
+      tabId: "t1",
+      accessToken: "secret-oauth",
+      minPollGapMs: 0,
+      fetchImpl: (async () =>
+        new Response(JSON.stringify({ items: [{ id: "d1", typeLine: "Divine Orb", frameType: 5, stackSize: 3 }] }), {
+          status: 200,
+        })) as typeof fetch,
+    });
+
+    const srv = await startOverlayServer({
+      port: 0,
+      clientLogPath: null,
+      aiAdvisor,
+      stashWatcher,
+      fetchExchangeRatesFn: async () => ({
+        chaosPerDivine: 60,
+        chaosPerExalted: 0.333,
+        exaltedPerDivine: 180,
+        source: "trade2_exchange",
+        fetchedAt: new Date().toISOString(),
+      }),
+    });
+    activeServers.push(srv);
+
+    // 1. Precursor Tablet uses 2P/2S slots and chaos pricing from exchange rates
+    const tabRes = await fetch(`${srv.url}/api/inspect`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rawText: PRECURSOR_TABLET, source: "ocr" }),
+    });
+    expect(tabRes.status).toBe(200);
+    const tabJson = (await tabRes.json()) as {
+      isTablet: boolean;
+      source: string;
+      slots: { maxPrefixes: number; maxSuffixes: number };
+      price: { chaosPerDivine: number | null };
+    };
+    expect(tabJson.isTablet).toBe(true);
+    expect(tabJson.source).toBe("ocr");
+    expect(tabJson.slots.maxPrefixes).toBe(2);
+    expect(tabJson.slots.maxSuffixes).toBe(2);
+    expect(tabJson.price.chaosPerDivine).toBe(60);
+
+    // 2. Waystone detection
+    const wsRes = await fetch(`${srv.url}/api/inspect`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rawText: WAYSTONE_T15 }),
+    });
+    expect(wsRes.status).toBe(200);
+    expect(((await wsRes.json()) as { isWaystone: boolean }).isWaystone).toBe(true);
+
+    // 3. AI config + advise routes
+    const aiCfgRes = await fetch(`${srv.url}/api/ai/config`);
+    expect(aiCfgRes.status).toBe(200);
+    const aiPostCfg = await fetch(`${srv.url}/api/ai/config`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ triggerPolicy: "manual" }),
+    });
+    expect(aiPostCfg.status).toBe(200);
+    expect(((await aiPostCfg.json()) as { config: { triggerPolicy: string } }).config.triggerPolicy).toBe("manual");
+
+    const aiAdviseRes = await fetch(`${srv.url}/api/ai/advise`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(aiAdviseRes.status).toBe(200);
+    const aiJson = (await aiAdviseRes.json()) as { verdict: { action: string; provider: string } };
+    expect(aiJson.verdict.action).toBe("SELL");
+    expect(aiJson.verdict.provider).toBe("sampling");
+
+    // 4. Stash status & sync routes (never exposing secret token)
+    const stashSyncRes = await fetch(`${srv.url}/api/stash/sync`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(stashSyncRes.status).toBe(200);
+    const stashBody = await stashSyncRes.text();
+    expect(stashBody).not.toContain("secret-oauth");
+    expect(JSON.parse(stashBody).stash.liquidWealth.divine).toBe(3);
+
+    // 5. Session report quick-log
+    const repRes = await fetch(`${srv.url}/api/session/report`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "sale", soldForText: "2 div", soldDiv: 2 }),
+    });
+    expect(repRes.status).toBe(200);
+    expect(((await repRes.json()) as { ok: boolean; totalReports: number }).totalReports).toBe(1);
+
+    const craftRepRes = await fetch(`${srv.url}/api/session/report`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "craft", outcome: "hit" }),
+    });
+    expect(craftRepRes.status).toBe(200);
+    expect(((await craftRepRes.json()) as { totalReports: number }).totalReports).toBe(2);
+  });
+
+  it("streams Client.txt updates and trade_queue over SSE /events and closes cleanly", async () => {
     const dir = mkdtempSync(join(tmpdir(), "exile-mcp-overlay-sse-"));
     tempDirs.push(dir);
     const logPath = join(dir, "Client.txt");
@@ -173,13 +303,15 @@ describe("overlay companion server", () => {
 
     appendFileSync(
       logPath,
-      "2026/04/10 19:00:00 1 a [INFO Client 1] : You have entered Clearfell.\n",
+      "2026/04/10 19:00:00 1 a [INFO Client 1] : You have entered Clearfell.\n" +
+        "2026/04/10 19:00:05 2 a [INFO Client 1] @From Buyer: Hi, I would like to buy your Gold Ring listed for 2 divine in Standard\n",
       "utf8",
     );
 
     let sawLogEvent = false;
-    const deadline = Date.now() + 2000;
-    while (Date.now() < deadline) {
+    let sawTradeQueueEvent = false;
+    const deadline = Date.now() + 2500;
+    while (Date.now() < deadline && !(sawLogEvent && sawTradeQueueEvent)) {
       const next = await Promise.race([
         reader.read(),
         new Promise<{ done: true; value: undefined }>((resolve) =>
@@ -188,16 +320,15 @@ describe("overlay companion server", () => {
       ]);
       if (next.value) {
         const chunk = decoder.decode(next.value);
-        if (chunk.includes("event: log") && chunk.includes("Clearfell")) {
-          sawLogEvent = true;
-          break;
-        }
+        if (chunk.includes("event: log") && chunk.includes("Clearfell")) sawLogEvent = true;
+        if (chunk.includes("event: trade_queue") && chunk.includes("Gold Ring")) sawTradeQueueEvent = true;
       }
       if (next.done) break;
     }
 
     await reader.cancel();
     expect(sawLogEvent).toBe(true);
+    expect(sawTradeQueueEvent).toBe(true);
   });
 
   it("gfn mode auto-generates a token and enforces it on every route", async () => {
@@ -209,7 +340,7 @@ describe("overlay companion server", () => {
     expect(srv.accessUrl).toBe(`${srv.url}/?token=${srv.authToken}`);
     const token = srv.authToken!;
 
-    for (const path of ["/", "/api/status", "/events"]) {
+    for (const path of ["/", "/api/status", "/events", "/api/ai/config", "/api/stash/status"]) {
       const res = await fetch(`${srv.url}${path}`);
       expect(res.status).toBe(401);
       expect(await res.json()).toEqual({ error: "unauthorized" });
@@ -256,5 +387,50 @@ describe("overlay companion server", () => {
     expect(srv.authToken).toBe("my-test-token");
     const res = await fetch(`http://127.0.0.1:${srv.port}/api/status?token=my-test-token`);
     expect(res.status).toBe(200);
+  });
+
+  it("rejects cross-origin POSTs, non-JSON Content-Type CSRF, non-.xml /api/build, and hides htmlPath on 404", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "exile-mcp-overlay-sec-"));
+    tempDirs.push(dir);
+    const missingHtml = join(dir, "does-not-exist-secret.html");
+
+    const srv = await startOverlayServer({
+      port: 0,
+      clientLogPath: null,
+      htmlPath: missingHtml,
+    });
+    activeServers.push(srv);
+
+    for (const route of ["/api/inspect", "/api/ai/advise", "/api/ai/config", "/api/stash/sync", "/api/session/report"]) {
+      const crossOriginRes = await fetch(`${srv.url}${route}`, {
+        method: "POST",
+        headers: {
+          Origin: "https://evil.example",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ rawText: MAGIC_SEKHEMA_SANDALS }),
+      });
+      expect(crossOriginRes.status).toBe(403);
+
+      const plainRes = await fetch(`${srv.url}${route}`, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify({ rawText: MAGIC_SEKHEMA_SANDALS }),
+      });
+      expect(plainRes.status).toBe(415);
+    }
+
+    const badBuildRes = await fetch(`${srv.url}/api/build`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ buildPath: join(dir, "secret.txt") }),
+    });
+    expect(badBuildRes.status).toBe(400);
+
+    const notFoundHtmlRes = await fetch(`${srv.url}/`);
+    expect(notFoundHtmlRes.status).toBe(404);
+    const notFoundBody = await notFoundHtmlRes.text();
+    expect(notFoundBody).not.toContain(missingHtml);
+    expect(notFoundBody).not.toContain("does-not-exist-secret.html");
   });
 });

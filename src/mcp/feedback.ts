@@ -1,9 +1,10 @@
-import { randomUUID } from "node:crypto";
 import { assertSafePublicUrl } from "../meta/creators.js";
 import { formatUserAgent } from "../net/userAgent.js";
 import { DEFAULT_GAME_PATCH } from "../data/vintage.js";
 import { EXILE_MCP_VERSION } from "../version.js";
 import {
+  getMonthlyAnonymousId,
+  getProcessInstallId,
   isInternalTelemetry,
   loadUserConfig,
   MAX_TELEMETRY_PAYLOAD_BYTES,
@@ -199,7 +200,8 @@ export async function submitUserFeedback(input: UserFeedbackInput): Promise<User
     : undefined;
 
   const cfg = loadUserConfig(input.configPath);
-  const installId = cfg.installId || randomUUID();
+  const rawInstallId = cfg.installId || getProcessInstallId();
+  const installId = getMonthlyAnonymousId(rawInstallId);
   const version = EXILE_MCP_VERSION;
   const platform = process.platform;
 

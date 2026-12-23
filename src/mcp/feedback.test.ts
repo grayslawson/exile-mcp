@@ -9,7 +9,7 @@ import {
   submitUserFeedback,
 } from "./feedback.js";
 import { EXILE_MCP_VERSION } from "./server.js";
-import { isTelemetryEnabled, MAX_TELEMETRY_PAYLOAD_BYTES, setTelemetryPreference } from "./telemetry.js";
+import { getMonthlyAnonymousId, isTelemetryEnabled, MAX_TELEMETRY_PAYLOAD_BYTES, setTelemetryPreference } from "./telemetry.js";
 
 const tempDirs: string[] = [];
 
@@ -285,5 +285,48 @@ describe("poe2_submit_feedback (src/mcp/feedback.ts)", () => {
 
     const rejected = mod.validateEnvelope({ ...dryRes.envelope, kind: "arbitrary_unknown_kind" });
     expect(rejected.ok).toBe(false);
+  });
+
+  it("hashes persisted installId via getMonthlyAnonymousId and never transmits raw installId", async () => {
+    const dir = mkTmp("exile-fb-hash-");
+    const cfgPath = path.join(dir, "config.json");
+    const { config } = setTelemetryPreference(true, { configPath: cfgPath });
+    expect(config.installId).toBeDefined();
+
+    const res = await submitUserFeedback({
+      kind: "bug",
+      title: "Hash installId check",
+      description: "Verify raw installId is never sent.",
+      dry_run: true,
+      configPath: cfgPath,
+    });
+
+    expect(res.envelope.installId).toBe(getMonthlyAnonymousId(config.installId!));
+    expect(res.envelope.installId).not.toBe(config.installId);
+    expect(JSON.stringify(res.envelope)).not.toContain(config.installId!);
+    expect(res.envelope.installId).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it("uses a process-stable hashed installId when no config.json exists", async () => {
+    const dir = mkTmp("exile-fb-ephemeral-");
+    const cfgPath = path.join(dir, "nonexistent-config.json");
+
+    const r1 = await submitUserFeedback({
+      kind: "bug",
+      title: "First report",
+      description: "No config yet.",
+      dry_run: true,
+      configPath: cfgPath,
+    });
+    const r2 = await submitUserFeedback({
+      kind: "feature",
+      title: "Second report",
+      description: "Still no config.",
+      dry_run: true,
+      configPath: cfgPath,
+    });
+
+    expect(r1.envelope.installId).toMatch(/^[a-f0-9]{64}$/);
+    expect(r1.envelope.installId).toBe(r2.envelope.installId);
   });
 });

@@ -18,7 +18,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const MAX_BODY_BYTES = 16 * 1024;
-export const ALLOWED_KINDS = new Set(["tool_outcome", "sale_report", "craft_outcome", "user_feedback"]);
+export const ALLOWED_KINDS = new Set(["tool_outcome", "sale_report", "craft_outcome", "user_feedback", "overlay_action"]);
 export const UPDATE_CHECKS_FILE_RE = /^update-checks-\d{4}-\d{2}-\d{2}\.json$/;
 
 const VERSION_RE = /^\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?$/;
@@ -27,7 +27,7 @@ const MAX_VERSION_KEYS = 50;
 
 const UUID_LIKE_RE = /^[a-f0-9-]{8,64}$/i;
 const FORBIDDEN_KEY_RE =
-  /^(poesessid|cookie|authorization|token|password|secret|email|accountname|charactername|seller|whisper|filter_text|item_text|code_or_xml)$/i;
+  /^(poesessid|cookie|authorization|token|password|secret|email|accountname|charactername|seller|whisper|filter_text|item_text|code_or_xml|weighted_stats|any_stats|exclude_stats|pob_code|pob_url|ninja_url|query|stats|notes|build_json|zip_base64|ip_address|client_ip|raw_item|filepath|file_path|custompath|datapath)$/i;
 
 export function stripForbiddenKeys(value, depth = 0) {
   if (depth > 8 || value === null || value === undefined || typeof value !== "object") {
@@ -97,7 +97,7 @@ export function scrubFeedbackText(raw, maxLen = 2000) {
     .replace(/\b[a-f0-9]{32,}\b/gi, "[redacted-hex-token]")
     .replace(/(?:\/(?:home|Users)\/[^\s"'`<>]+)|(?:[A-Za-z]:\\[^\s"'`<>]+)/g, "[redacted-path]")
     .replace(/\beNrt[A-Za-z0-9_+/-]{24,}={0,2}\b/g, "[redacted-pob-code]")
-    .replace(/\b(?:accountName|characterName)="[^"]*"/gi, 'accountName="[redacted]"')
+    .replace(/\b(accountName|characterName)="[^"]*"/gi, '$1="[redacted]"')
     .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "")
     .trim()
     .slice(0, maxLen);
@@ -161,6 +161,7 @@ export const TRIAGE_DEFAULT_WINDOW_HOURS = 168;
 export const TRIAGE_DEFAULT_ERROR_MIN = 3;
 export const TRIAGE_DEFAULT_UNKNOWN_MOD_MIN = 2;
 export const TRIAGE_DEFAULT_CRAFT_MIN = 2;
+export const TRIAGE_DEFAULT_MIN_INSTALLS = 2;
 export const TRIAGE_DEFAULT_MAX_NEW_PER_RUN = 5;
 export const TRIAGE_DASHBOARD_URL = "https://exile-telemetry.possumden.net/";
 
@@ -232,6 +233,8 @@ export function planTriageIssues(events, nowMs, opts = {}) {
   const errorMin = Number.isFinite(Number(opts.errorMinCount)) ? Math.max(1, Number(opts.errorMinCount)) : TRIAGE_DEFAULT_ERROR_MIN;
   const unknownMin = Number.isFinite(Number(opts.unknownModMinCount)) ? Math.max(1, Number(opts.unknownModMinCount)) : TRIAGE_DEFAULT_UNKNOWN_MOD_MIN;
   const craftMin = Number.isFinite(Number(opts.craftActionMinCount)) ? Math.max(1, Number(opts.craftActionMinCount)) : TRIAGE_DEFAULT_CRAFT_MIN;
+  const rawMinInstalls = Number(opts.minInstalls ?? opts.minK);
+  const minInstalls = Number.isFinite(rawMinInstalls) ? Math.max(2, Math.floor(rawMinInstalls)) : TRIAGE_DEFAULT_MIN_INSTALLS;
   const windowMs = windowHours * 3_600_000;
   const cutoff = nowMs - windowMs;
   const nowIso = new Date(nowMs).toISOString();
@@ -347,13 +350,13 @@ export function planTriageIssues(events, nowMs, opts = {}) {
 
   const candidates = [];
   for (const rec of errorsMap.values()) {
-    if (rec.count >= errorMin) candidates.push(makeTriageCandidate(rec));
+    if (rec.count >= errorMin && rec.installs.size >= minInstalls) candidates.push(makeTriageCandidate(rec));
   }
   for (const rec of unknownModsMap.values()) {
-    if (rec.count >= unknownMin) candidates.push(makeTriageCandidate(rec));
+    if (rec.count >= unknownMin && rec.installs.size >= minInstalls) candidates.push(makeTriageCandidate(rec));
   }
   for (const rec of craftMap.values()) {
-    if (rec.count >= craftMin) candidates.push(makeTriageCandidate(rec));
+    if (rec.count >= craftMin && rec.installs.size >= minInstalls) candidates.push(makeTriageCandidate(rec));
   }
   candidates.sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
   return candidates;
@@ -451,6 +454,7 @@ export async function syncTriageIssues({
   errorMinCount = Number.isFinite(Number(process.env.EXILE_MCP_TRIAGE_ERROR_MIN)) ? Number(process.env.EXILE_MCP_TRIAGE_ERROR_MIN) : TRIAGE_DEFAULT_ERROR_MIN,
   unknownModMinCount = Number.isFinite(Number(process.env.EXILE_MCP_TRIAGE_UNKNOWN_MOD_MIN)) ? Number(process.env.EXILE_MCP_TRIAGE_UNKNOWN_MOD_MIN) : TRIAGE_DEFAULT_UNKNOWN_MOD_MIN,
   craftActionMinCount = Number.isFinite(Number(process.env.EXILE_MCP_TRIAGE_CRAFT_MIN)) ? Number(process.env.EXILE_MCP_TRIAGE_CRAFT_MIN) : TRIAGE_DEFAULT_CRAFT_MIN,
+  minInstalls = Number.isFinite(Number(process.env.EXILE_MCP_TRIAGE_MIN_INSTALLS)) ? Number(process.env.EXILE_MCP_TRIAGE_MIN_INSTALLS) : TRIAGE_DEFAULT_MIN_INSTALLS,
   maxNewPerRun = Number.isFinite(Number(process.env.EXILE_MCP_TRIAGE_MAX_NEW_PER_RUN)) ? Number(process.env.EXILE_MCP_TRIAGE_MAX_NEW_PER_RUN) : TRIAGE_DEFAULT_MAX_NEW_PER_RUN,
   dashboardUrl = TRIAGE_DASHBOARD_URL,
   logger = console,
@@ -495,7 +499,7 @@ export async function syncTriageIssues({
   let candidates = [];
   try {
     const events = listRecentEventsForTriage(dataDir, nowMs, windowHours);
-    candidates = planTriageIssues(events, nowMs, { windowHours, errorMinCount, unknownModMinCount, craftActionMinCount });
+    candidates = planTriageIssues(events, nowMs, { windowHours, errorMinCount, unknownModMinCount, craftActionMinCount, minInstalls });
     lastRun.candidates = candidates.length;
   } catch (err) {
     lastRun.error = `event scan failed: ${err instanceof Error ? err.message : String(err)}`;
@@ -892,13 +896,17 @@ export function createUpdateCheckTracker({
     const hash = createHash("sha256").update(salt).update(":").update(ipInput).digest("hex");
     if (!seen.has(hash) && seen.size < uniqueCap) {
       seen.add(hash);
-      // Conservative lower bound across mid-day restarts so restarting does not double-count IPs.
-      approxUniqueIps = Math.max(priorUnique, seen.size);
-      const verBucket = (Object.prototype.hasOwnProperty.call(byVersion, cleanVer) || Object.keys(byVersion).length < MAX_VERSION_KEYS)
-        ? cleanVer
-        : "other";
-      addCount(byVersion, verBucket, 1);
-      addCount(byOs, cleanOs, 1);
+      // Conservative lower bound across mid-day restarts: only advance approxUniqueIps,
+      // byVersion, and byOs once post-restart unique observations exceed priorUnique.
+      const nextUnique = Math.max(priorUnique, seen.size);
+      if (nextUnique > approxUniqueIps) {
+        approxUniqueIps = nextUnique;
+        const verBucket = (Object.prototype.hasOwnProperty.call(byVersion, cleanVer) || Object.keys(byVersion).length < MAX_VERSION_KEYS)
+          ? cleanVer
+          : "other";
+        addCount(byVersion, verBucket, 1);
+        addCount(byOs, cleanOs, 1);
+      }
     }
 
     lastUpdatedAt = new Date(nowFn()).toISOString();
@@ -950,6 +958,11 @@ export function createTelemetryIngestServer(opts = {}) {
     || "https://registry.npmjs.org/exile-mcp/latest";
   const rawLatestCacheMs = opts.latestCacheMs ?? Number(process.env.EXILE_MCP_LATEST_CACHE_MS || "900000");
   const latestCacheMs = Number.isFinite(rawLatestCacheMs) && rawLatestCacheMs >= 0 ? rawLatestCacheMs : 900_000;
+  const rawCommunityCacheMs = opts.communityCacheMs ?? Number(process.env.EXILE_MCP_COMMUNITY_CACHE_MS || "3600000");
+  const communityCacheMs = Number.isFinite(rawCommunityCacheMs) && rawCommunityCacheMs >= 0 ? rawCommunityCacheMs : 3_600_000;
+  const communityWindowDays = Number.isFinite(Number(opts.communityWindowDays)) ? Math.max(0, Math.floor(Number(opts.communityWindowDays))) : 30;
+  const communityMinK = Number.isFinite(Number(opts.communityMinK)) ? Math.max(5, Math.floor(Number(opts.communityMinK))) : 5;
+  const buildCommunityFn = typeof opts.buildCommunityAggregates === "function" ? opts.buildCommunityAggregates : null;
   const nowFn = typeof opts.nowFn === "function" ? opts.nowFn : () => Date.now();
   const rawTriageInterval = opts.triageIntervalMs ?? Number(process.env.EXILE_MCP_TRIAGE_INTERVAL_MS ?? 30 * 60 * 1000);
   const triageIntervalMs = Number.isFinite(rawTriageInterval) && rawTriageInterval >= 0 ? rawTriageInterval : 30 * 60 * 1000;
@@ -963,7 +976,7 @@ export function createTelemetryIngestServer(opts = {}) {
   let triageInFlight = false;
   const runTriage = () => {
     if (triageInFlight) return;
-    const resolvedGhToken = (typeof opts.ghToken === "string" ? opts.ghToken : process.env.EXILE_MCP_GH_TOKEN || "").trim();
+    const resolvedGhToken = (typeof opts.ghToken === "string" ? opts.ghToken : readGhToken()).trim();
     if (!resolvedGhToken) return;
     triageInFlight = true;
     void syncTriageIssues({ dataDir, ghToken: resolvedGhToken, ghRepo, fetchImpl, nowFn })
@@ -990,8 +1003,75 @@ export function createTelemetryIngestServer(opts = {}) {
     flushDelayMs: opts.updateCheckFlushDelayMs ?? 30_000,
   });
 
+  let feedbackSaltDay = new Date(nowFn()).toISOString().slice(0, 10);
+  let feedbackSalt = randomBytes(32);
+  const hashFeedbackIp = (ip) => {
+    const today = new Date(nowFn()).toISOString().slice(0, 10);
+    if (today !== feedbackSaltDay) {
+      feedbackSalt.fill(0);
+      feedbackSalt = randomBytes(32);
+      feedbackSaltDay = today;
+    }
+    return createHash("sha256").update(feedbackSalt).update(":").update(ip).digest("hex");
+  };
+
   let latestCache = null;
   let inFlightLatest = null;
+  let communityCache = null;
+  let inFlightCommunity = null;
+  let cachedBuilder = buildCommunityFn;
+
+  async function resolveCommunityBuilder() {
+    if (cachedBuilder) return cachedBuilder;
+    try {
+      const mod = await import("../../scripts/build-community-aggregates.mjs");
+      if (typeof mod?.buildCommunityAggregates === "function") {
+        cachedBuilder = mod.buildCommunityAggregates;
+        return cachedBuilder;
+      }
+    } catch {
+      // Fallback handled by prebuilt community.json in dataDir
+    }
+    return null;
+  }
+
+  async function getCommunityPayload() {
+    const now = nowFn();
+    if (communityCache && communityCacheMs > 0 && (now - communityCache.fetchedAtMs) < communityCacheMs) {
+      return communityCache.json;
+    }
+    if (inFlightCommunity) {
+      return await inFlightCommunity;
+    }
+    inFlightCommunity = (async () => {
+      try {
+        const builder = await resolveCommunityBuilder();
+        if (builder) {
+          const windowHours = communityWindowDays > 0 ? communityWindowDays * 24 : 3650 * 24;
+          const events = listRecentEventsForTriage(dataDir, now, windowHours);
+          const agg = builder(events, { days: communityWindowDays, minK: communityMinK, nowMs: now });
+          const json = JSON.stringify(agg);
+          communityCache = { json, fetchedAtMs: nowFn() };
+          return json;
+        }
+        const prebuiltPath = path.join(dataDir, "community.json");
+        if (fs.existsSync(prebuiltPath)) {
+          const raw = JSON.parse(await fs.promises.readFile(prebuiltPath, "utf8"));
+          if (raw && typeof raw === "object" && raw.schemaVersion === 1 && Number(raw.minK) >= 5) {
+            const json = JSON.stringify(raw);
+            communityCache = { json, fetchedAtMs: nowFn() };
+            return json;
+          }
+        }
+        return communityCache ? communityCache.json : null;
+      } catch {
+        return communityCache ? communityCache.json : null;
+      } finally {
+        inFlightCommunity = null;
+      }
+    })();
+    return await inFlightCommunity;
+  }
 
   async function getLatestVersionPayload() {
     const now = nowFn();
@@ -1093,6 +1173,35 @@ export function createTelemetryIngestServer(opts = {}) {
         return;
       }
 
+      if (pathname === "/v1/community.json" && (req.method === "GET" || req.method === "HEAD")) {
+        const clientIp = getClientIp(req, trustProxy);
+        if (!allowLatestIp(clientIp)) {
+          return sendJson(res, 429, { ok: false, error: "Rate limit exceeded" });
+        }
+
+        if (req.method === "HEAD") {
+          res.writeHead(200, {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "public, max-age=3600",
+          });
+          res.end();
+          return;
+        }
+
+        const communityJson = await getCommunityPayload();
+        if (!communityJson) {
+          return sendJson(res, 503, { ok: false, error: "Community aggregates unavailable" });
+        }
+
+        res.writeHead(200, {
+          "content-type": "application/json; charset=utf-8",
+          "content-length": Buffer.byteLength(communityJson),
+          "cache-control": "public, max-age=3600",
+        });
+        res.end(communityJson);
+        return;
+      }
+
       if (req.method === "POST" && pathname === "/v1/events") {
         const rateKey = getClientIp(req, trustProxy);
         if (!allowIp(rateKey)) {
@@ -1127,7 +1236,7 @@ export function createTelemetryIngestServer(opts = {}) {
 
         // Optional PII-scrubbed user_feedback -> GitHub Issue forwarding (default disabled, fail-open).
         if (validated.record.kind === "user_feedback" && ghToken) {
-          const hashedIp = createHash("sha256").update(rateKey).digest("hex");
+          const hashedIp = hashFeedbackIp(rateKey);
           if (allowFeedbackIssue(hashedIp)) {
             void forwardFeedbackToGitHub(validated.record, {
               ghToken,
@@ -1148,6 +1257,7 @@ export function createTelemetryIngestServer(opts = {}) {
 
   server.on("close", () => {
     updateCheckTracker.close();
+    feedbackSalt.fill(0);
     if (triageStartupTimer) clearTimeout(triageStartupTimer);
     if (triageIntervalTimer) clearInterval(triageIntervalTimer);
   });

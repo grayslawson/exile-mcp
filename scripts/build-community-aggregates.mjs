@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const FORBIDDEN_LABEL_RE = /(?:https?:\/\/|poe\.ninja|mobalytics\.gg|poesessid|accountname=|charactername=|\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b)/i;
+const FORBIDDEN_LABEL_RE = /(?:https?:\/\/|poe\.ninja|mobalytics\.gg|poesessid|accountname=|charactername=|\bbearer\s+|token=|api[_-]?key|\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b)/i;
 
 export function parseArgs(argv) {
   let dir = null;
@@ -173,6 +173,41 @@ function emitCountList(map, fieldName, minK) {
   return out;
 }
 
+const CLIENT_NAME_ALIASES = new Map([
+  ["claude code", "claude-code"],
+  ["claude_code", "claude-code"],
+  ["claudecode", "claude-code"],
+  ["claude desktop", "claude-desktop"],
+  ["claude_desktop", "claude-desktop"],
+  ["claudedesktop", "claude-desktop"],
+  ["vs code", "vscode"],
+  ["vs-code", "vscode"],
+  ["visual studio code", "vscode"],
+  ["gemini", "gemini-cli"],
+  ["gemini_cli", "gemini-cli"],
+  ["overlay", "exile-mcp-overlay"],
+]);
+
+function normalizeClientName(raw) {
+  const cleaned = cleanLabel(raw, 48);
+  if (!cleaned) return null;
+  const base = cleaned.split("/")[0].trim().toLowerCase();
+  if (!base) return null;
+  return CLIENT_NAME_ALIASES.get(base) || base;
+}
+
+const HIT_PROB_BAND_MIDPOINT = {
+  "<5%": 0.025,
+  "5-20%": 0.125,
+  "20-50%": 0.35,
+  "50-80%": 0.65,
+  ">80%": 0.9,
+};
+
+function round4(n) {
+  return Math.round(n * 10000) / 10000;
+}
+
 function emptyAggregates(generatedDate, windowDays, minK) {
   return {
     schemaVersion: 1,
@@ -189,6 +224,10 @@ function emptyAggregates(generatedDate, windowDays, minK) {
     },
     pricing: {
       benchmarks: [],
+      saleCalibration: {
+        overall: null,
+        buckets: [],
+      },
     },
     crafting: {
       topBases: [],
@@ -239,6 +278,8 @@ export function buildCommunityAggregates(events, opts = {}) {
   const levelBandInstalls = new Set();
 
   const pricingGroups = new Map();
+  const saleCalGroups = new Map();
+  const saleCalOverall = { installs: new Set(), ratios: [], within20: 0 };
 
   const craftBasesMap = new Map();
   const craftUnreachableMap = new Map();
@@ -266,16 +307,70 @@ export function buildCommunityAggregates(events, opts = {}) {
         installs: new Set(),
         totalTrials: 0,
         hits: 0,
+        predictedProbSum: 0,
+        predictedProbCount: 0,
       };
       empiricalCraftMap.set(key, group);
     }
     group.installs.add(installId);
     group.totalTrials += 1;
     if (hit) group.hits += 1;
+    const rawPredProb =
+      typeof src.predictedHitProb === "number" && Number.isFinite(src.predictedHitProb) && src.predictedHitProb >= 0 && src.predictedHitProb <= 1
+        ? src.predictedHitProb
+        : typeof src.predictedHitProbBand === "string" && Object.prototype.hasOwnProperty.call(HIT_PROB_BAND_MIDPOINT, src.predictedHitProbBand)
+          ? HIT_PROB_BAND_MIDPOINT[src.predictedHitProbBand]
+          : null;
+    if (rawPredProb !== null) {
+      group.predictedProbSum += rawPredProb;
+      group.predictedProbCount += 1;
+    }
+  };
+
+  const recordSaleCalibration = (src, installId) => {
+    const soldEx =
+      typeof src.soldPriceEx === "number" && Number.isFinite(src.soldPriceEx) && src.soldPriceEx > 0
+        ? src.soldPriceEx
+        : null;
+    if (soldEx === null) return;
+    const estMin = typeof src.estimatedMinEx === "number" && Number.isFinite(src.estimatedMinEx) ? src.estimatedMinEx : null;
+    const estMax = typeof src.estimatedMaxEx === "number" && Number.isFinite(src.estimatedMaxEx) ? src.estimatedMaxEx : null;
+    const estMid =
+      typeof src.estimatedMidEx === "number" && Number.isFinite(src.estimatedMidEx) && src.estimatedMidEx > 0
+        ? src.estimatedMidEx
+        : estMin !== null && estMax !== null && (estMin + estMax) / 2 > 0
+          ? (estMin + estMax) / 2
+          : null;
+    if (estMid === null) return;
+    const ratio = estMid / soldEx;
+    if (!Number.isFinite(ratio) || ratio <= 0) return;
+
+    const within20 = ratio >= 0.8 && ratio <= 1.2;
+    saleCalOverall.installs.add(installId);
+    saleCalOverall.ratios.push(ratio);
+    if (within20) saleCalOverall.within20 += 1;
+
+    const itemClass = cleanLabel(src.itemClass, 40) || "other";
+    const ilvlBand = cleanLabel(src.ilvlBand ?? toIlvlBand(src.ilvl), 24) || "unknown";
+    const key = `${itemClass}|${ilvlBand}`;
+    let group = saleCalGroups.get(key);
+    if (!group) {
+      group = {
+        itemClass,
+        ilvlBand,
+        installs: new Set(),
+        ratios: [],
+        within20: 0,
+      };
+      saleCalGroups.set(key, group);
+    }
+    group.installs.add(installId);
+    group.ratios.push(ratio);
+    if (within20) group.within20 += 1;
   };
 
   for (const ev of events) {
-    if (!ev || typeof ev !== "object" || Array.isArray(ev)) continue;
+    if (!ev || typeof ev !== "object" || Array.isArray(ev) || ev.internal === true) continue;
     const installId = typeof ev.installId === "string" ? ev.installId.trim() : "";
     if (!installId) continue;
 
@@ -299,7 +394,8 @@ export function buildCommunityAggregates(events, opts = {}) {
         payload.env && typeof payload.env === "object" && !Array.isArray(payload.env) ? payload.env : {};
 
       if (typeof envObj.clientName === "string") {
-        addInstallBucket(clientMap, clientInstalls, envObj.clientName, installId);
+        const normalizedClient = normalizeClientName(envObj.clientName);
+        if (normalizedClient) addInstallBucket(clientMap, clientInstalls, normalizedClient, installId);
       }
 
       // Meta signals (from PoB / build tools)
@@ -389,6 +485,12 @@ export function buildCommunityAggregates(events, opts = {}) {
           ? payload.summary
           : {};
       recordEmpiricalCraftOutcome({ ...payload, ...summary }, installId);
+    } else if (ev.kind === "sale_report") {
+      const summary =
+        payload.summary && typeof payload.summary === "object" && !Array.isArray(payload.summary)
+          ? payload.summary
+          : {};
+      recordSaleCalibration({ ...payload, ...summary }, installId);
     }
   }
 
@@ -424,7 +526,8 @@ export function buildCommunityAggregates(events, opts = {}) {
   const empiricalCraftWeights = [];
   for (const group of empiricalCraftMap.values()) {
     if (group.installs.size < minEmpiricalK || group.totalTrials < 50) continue;
-    empiricalCraftWeights.push({
+    const hitRate = round4(group.hits / group.totalTrials);
+    const entry = {
       itemClass: group.itemClass,
       ilvlBand: group.ilvlBand,
       lever: group.lever,
@@ -432,8 +535,14 @@ export function buildCommunityAggregates(events, opts = {}) {
       distinctInstalls: group.installs.size,
       totalTrials: group.totalTrials,
       hits: group.hits,
-      hitRate: Math.round((group.hits / group.totalTrials) * 10000) / 10000,
-    });
+      hitRate,
+    };
+    if (group.predictedProbCount > 0) {
+      const avgPredictedHitRate = round4(group.predictedProbSum / group.predictedProbCount);
+      entry.avgPredictedHitRate = avgPredictedHitRate;
+      entry.hitRateDelta = round4(hitRate - avgPredictedHitRate);
+    }
+    empiricalCraftWeights.push(entry);
   }
   empiricalCraftWeights.sort(
     (a, b) =>
@@ -442,6 +551,40 @@ export function buildCommunityAggregates(events, opts = {}) {
       a.itemClass.localeCompare(b.itemClass) ||
       a.lever.localeCompare(b.lever),
   );
+
+  const saleBuckets = [];
+  for (const group of saleCalGroups.values()) {
+    if (group.installs.size < minK) continue;
+    const sortedRatios = [...group.ratios].sort((a, b) => a - b);
+    saleBuckets.push({
+      itemClass: group.itemClass,
+      ilvlBand: group.ilvlBand,
+      sampleCount: sortedRatios.length,
+      uniqueInstalls: group.installs.size,
+      within_20pct_rate: round4(group.within20 / sortedRatios.length),
+      predictedToActualRatio: round2(quantile(sortedRatios, 0.5)),
+    });
+  }
+  saleBuckets.sort(
+    (a, b) =>
+      b.uniqueInstalls - a.uniqueInstalls ||
+      b.sampleCount - a.sampleCount ||
+      a.itemClass.localeCompare(b.itemClass) ||
+      a.ilvlBand.localeCompare(b.ilvlBand),
+  );
+
+  const saleOverall =
+    saleCalOverall.installs.size >= minK && saleCalOverall.ratios.length > 0
+      ? (() => {
+          const sorted = [...saleCalOverall.ratios].sort((a, b) => a - b);
+          return {
+            sampleCount: sorted.length,
+            uniqueInstalls: saleCalOverall.installs.size,
+            within_20pct_rate: round4(saleCalOverall.within20 / sorted.length),
+            predictedToActualRatio: round2(quantile(sorted, 0.5)),
+          };
+        })()
+      : null;
 
   return {
     schemaVersion: 1,
@@ -458,6 +601,10 @@ export function buildCommunityAggregates(events, opts = {}) {
     },
     pricing: {
       benchmarks,
+      saleCalibration: {
+        overall: saleOverall,
+        buckets: saleBuckets,
+      },
     },
     crafting: {
       topBases: emitCountList(craftBasesMap, "base", minK),
