@@ -5,6 +5,7 @@ import { computeCraftOdds } from "../crafting/odds.js";
 import { resolveBundledModPool } from "../data/pools.js";
 import type { CraftPrices, ModPoolSpec } from "../types.js";
 import { auditPobBuild, isOneHandedWeaponBase, isValidOffHandBase } from "./audit.js";
+import { pobSetupCommand } from "./engine.js";
 import { extractBuildDps, pickPositiveStat, pickStat, type ParsedPobBuild, type PobItemSlot } from "./parser.js";
 import { isAutoScaledGrantedSkill } from "./supports.js";
 
@@ -48,9 +49,9 @@ export interface SlotCandidate {
   slot: string;
   label: string;
   source: "trade" | "craft" | "rune" | "passive";
-  costDiv: number;
-  deltaDpsPct: number;
-  deltaEhpPct: number;
+  costDiv: number | null;
+  deltaDpsPct: number | null;
+  deltaEhpPct: number | null;
   deltaFireRes?: number;
   deltaColdRes?: number;
   deltaLightningRes?: number;
@@ -64,15 +65,15 @@ export interface SlotCandidate {
   notes?: string;
   tradeUrl?: string;
   craftHref?: string;
-  estimationMethod?: "heuristic_estimate" | "pob_simulated" | "user_supplied";
+  estimationMethod?: "pob_engine_required" | "pob_simulated" | "user_supplied" | "heuristic_estimate";
 }
 
 export interface JointUpgradeBundle {
   candidates: SlotCandidate[];
   totalCostDiv: number;
-  totalDpsGainPct: number;
-  totalEhpGainPct: number;
-  gainPerDiv: number;
+  totalDpsGainPct: number | null;
+  totalEhpGainPct: number | null;
+  gainPerDiv: number | null;
   resultingRes: {
     fire: number;
     cold: number;
@@ -244,6 +245,7 @@ export interface BuildRoadmapResult {
     paretoFrontier: JointUpgradeBundle[];
   } | null;
   estimationSummary: string;
+  setup_hint?: string;
   notes: string[];
 }
 
@@ -266,6 +268,7 @@ interface BeamState {
   totalCostDiv: number;
   totalDpsGainPct: number;
   totalEhpGainPct: number;
+  hasUnverifiedDelta: boolean;
   fire: number;
   cold: number;
   lightning: number;
@@ -601,7 +604,10 @@ export function buildCraftAndFinishCandidates(
   }
 
   const buyEx = opts.buyDiv !== undefined && opts.buyDiv !== null ? opts.buyDiv * exPerDiv : null;
-  const est = "heuristic_estimate" as const;
+  const est: SlotCandidate["estimationMethod"] =
+    opts.estimatedDpsDeltaPct !== undefined || opts.estimatedEhpDeltaPct !== undefined
+      ? "user_supplied"
+      : "pob_engine_required";
   const candidates: SlotCandidate[] = [];
   let craftFromScratch: CraftFromScratchEstimate | null = null;
   let finishCurrent: FinishCurrentEstimate | null = null;
@@ -632,12 +638,12 @@ export function buildCraftAndFinishCandidates(
         label,
         source: "craft",
         costDiv: expectedDiv,
-        deltaDpsPct: opts.estimatedDpsDeltaPct ?? 12,
-        deltaEhpPct: opts.estimatedEhpDeltaPct ?? 8,
+        deltaDpsPct: opts.estimatedDpsDeltaPct ?? null,
+        deltaEhpPct: opts.estimatedEhpDeltaPct ?? null,
         ...(opts.deltaChaosRes ? { deltaChaosRes: opts.deltaChaosRes } : {}),
         ...(opts.deltaSpirit ? { deltaSpirit: opts.deltaSpirit } : {}),
         estimationMethod: est,
-        notes: `Craft EV ${expectedDiv} div (p50 ${p50Div} div, p80 ${p80Div} div, ${varianceBadge} variance).`,
+        notes: `Craft EV ${expectedDiv} div (p50 ${p50Div} div, p80 ${p80Div} div, ${varianceBadge} variance).${est === "pob_engine_required" ? " PoB2 engine required for DPS/EHP deltas." : ""}`,
       };
       craftFromScratch = {
         slot,
@@ -691,8 +697,8 @@ export function buildCraftAndFinishCandidates(
             label,
             source: "craft",
             costDiv: expectedDiv,
-            deltaDpsPct: Math.max(3, Math.round((opts.estimatedDpsDeltaPct ?? 10) * 0.65)),
-            deltaEhpPct: Math.max(2, Math.round((opts.estimatedEhpDeltaPct ?? 6) * 0.65)),
+            deltaDpsPct: opts.estimatedDpsDeltaPct !== undefined ? Math.max(3, Math.round(opts.estimatedDpsDeltaPct * 0.65)) : null,
+            deltaEhpPct: opts.estimatedEhpDeltaPct !== undefined ? Math.max(2, Math.round(opts.estimatedEhpDeltaPct * 0.65)) : null,
             ...(opts.deltaChaosRes ? { deltaChaosRes: Math.round(opts.deltaChaosRes * 0.65) } : {}),
             estimationMethod: est,
             notes: `Mid-craft finish EV ${expectedDiv} div (${Math.round(mid.expected_remaining_exalted)} ex): ${truncateLabelAtWord(stepSummary, 64)}`,
@@ -732,11 +738,11 @@ export function buildCraftAndFinishCandidates(
  */
 export function synthesizeBaselineCandidates(
   baseline: BuildBaseline,
-  opts: { exPerDiv?: number; craftPrices?: CraftPrices | Record<string, number> } = {},
+  _opts: { exPerDiv?: number; craftPrices?: CraftPrices | Record<string, number> } = {},
 ): SlotCandidate[] {
-  const exPerDiv = Math.max(1, opts.exPerDiv ?? DEFAULT_EX_PER_DIV);
   const out: SlotCandidate[] = [];
-  const est = "heuristic_estimate" as const;
+  const est = "pob_engine_required" as const;
+  const setupNote = "PoB2 engine required for simulated DPS/EHP deltas and live pricing for div cost.";
 
   if (baseline.fireRes < 75) {
     out.push({
@@ -744,12 +750,12 @@ export function synthesizeBaselineCandidates(
       slot: "Socket: Fire",
       label: "Desert Rune (+14% Fire Res)",
       source: "rune",
-      costDiv: 0.05,
-      deltaDpsPct: 0,
-      deltaEhpPct: 6,
+      costDiv: null,
+      deltaDpsPct: null,
+      deltaEhpPct: null,
       deltaFireRes: 14,
       estimationMethod: est,
-      notes: "Heuristic estimate (not PoB-simulated): caps Fire Resistance cheaply.",
+      notes: `Closes Fire Resistance gap (${Math.round(baseline.fireRes)}% -> ${Math.min(75, Math.round(baseline.fireRes) + 14)}%). ${setupNote}`,
     });
   }
   if (baseline.coldRes < 75) {
@@ -758,12 +764,12 @@ export function synthesizeBaselineCandidates(
       slot: "Socket: Cold",
       label: "Glacial Rune (+14% Cold Res)",
       source: "rune",
-      costDiv: 0.05,
-      deltaDpsPct: 0,
-      deltaEhpPct: 6,
+      costDiv: null,
+      deltaDpsPct: null,
+      deltaEhpPct: null,
       deltaColdRes: 14,
       estimationMethod: est,
-      notes: "Heuristic estimate (not PoB-simulated): caps Cold Resistance cheaply.",
+      notes: `Closes Cold Resistance gap (${Math.round(baseline.coldRes)}% -> ${Math.min(75, Math.round(baseline.coldRes) + 14)}%). ${setupNote}`,
     });
   }
   if (baseline.lightningRes < 75) {
@@ -772,12 +778,12 @@ export function synthesizeBaselineCandidates(
       slot: "Socket: Lightning",
       label: "Storm Rune (+14% Lightning Res)",
       source: "rune",
-      costDiv: 0.05,
-      deltaDpsPct: 0,
-      deltaEhpPct: 6,
+      costDiv: null,
+      deltaDpsPct: null,
+      deltaEhpPct: null,
       deltaLightningRes: 14,
       estimationMethod: est,
-      notes: "Heuristic estimate (not PoB-simulated): caps Lightning Resistance cheaply.",
+      notes: `Closes Lightning Resistance gap (${Math.round(baseline.lightningRes)}% -> ${Math.min(75, Math.round(baseline.lightningRes) + 14)}%). ${setupNote}`,
     });
   }
 
@@ -790,25 +796,25 @@ export function synthesizeBaselineCandidates(
       slot: "Socket: Chaos",
       label: `Soul Core of Tacati (+13% Chaos Res, closes ${Math.min(13, gap)}% of ${gap}% gap)`,
       source: "rune",
-      costDiv: 0.15,
-      deltaDpsPct: 0,
-      deltaEhpPct: gap <= 10 ? 5 : 8,
+      costDiv: null,
+      deltaDpsPct: null,
+      deltaEhpPct: null,
       deltaChaosRes: 13,
       estimationMethod: est,
-      notes: "Heuristic estimate (not PoB-simulated): reduces incoming Chaos damage via armour socket.",
+      notes: `Reduces incoming Chaos damage via armour socket. ${setupNote}`,
     });
     if (gap > 7) {
       out.push({
         id: "ring-chaos-early",
         slot: "Ring 2",
-        label: "Chaos-Res + Life/Damage Rare Ring (+25% Chaos Res)",
+        label: "Chaos-Res + Defence/Damage Rare Ring",
         source: "trade",
-        costDiv: 1.5,
-        deltaDpsPct: 5,
-        deltaEhpPct: 12,
-        deltaChaosRes: 25,
+        costDiv: null,
+        deltaDpsPct: null,
+        deltaEhpPct: null,
+        deltaChaosRes: Math.min(gap, 25),
         estimationMethod: est,
-        notes: "Heuristic estimate (not PoB-simulated): closes remaining Chaos Resistance deficit on suffixes.",
+        notes: `Closes remaining Chaos Resistance deficit on suffixes. ${setupNote}`,
       });
     }
   }
@@ -824,22 +830,22 @@ export function synthesizeBaselineCandidates(
         slot: "Defence Mitigation",
         label: "Physical Mitigation Tuning (Armour/Block passives or Iron/Body Runes)",
         source: "passive",
-        costDiv: 0.35,
-        deltaDpsPct: 0,
-        deltaEhpPct: 10,
+        costDiv: null,
+        deltaDpsPct: null,
+        deltaEhpPct: null,
         estimationMethod: est,
-        notes: `Heuristic estimate (not PoB-simulated): addresses ${baseline.physMaxHit} Phys max hit vs ${baseline.eleMaxHit} Ele max hit.`,
+        notes: `Addresses ${baseline.physMaxHit} Phys max hit vs ${baseline.eleMaxHit} Ele max hit. ${setupNote}`,
       },
       {
         id: "phys-mit-pinnacle",
         slot: "Defence Mitigation",
-        label: "High-Armour / Phys-taken-as-Elemental Endgame Base Upgrade",
+        label: "High-Armour / Phys-taken-as-Elemental Base Upgrade",
         source: "trade",
-        costDiv: 8.5,
-        deltaDpsPct: 0,
-        deltaEhpPct: 24,
+        costDiv: null,
+        deltaDpsPct: null,
+        deltaEhpPct: null,
         estimationMethod: est,
-        notes: "Heuristic estimate (not PoB-simulated): raises Physical one-shot threshold for Pinnacle boss slams.",
+        notes: `Raises Physical one-shot threshold for Pinnacle boss slams. ${setupNote}`,
       },
     );
   }
@@ -850,95 +856,63 @@ export function synthesizeBaselineCandidates(
       slot: "Amulet",
       label: "+40–50 Spirit Amulet Upgrade (hits next reservation breakpoint)",
       source: "trade",
-      costDiv: 1.6,
-      deltaDpsPct: 10,
-      deltaEhpPct: 6,
+      costDiv: null,
+      deltaDpsPct: null,
+      deltaEhpPct: null,
       deltaSpirit: 45,
       estimationMethod: est,
-      notes: "Heuristic estimate (not PoB-simulated): unlocks an extra 30-Spirit aura or Herald.",
+      notes: `Unlocks an extra 30-Spirit aura or Herald. ${setupNote}`,
     });
   }
 
-  // Always include realistic budget-spanning slot upgrades across 0.5 / 2 / 10 / 50+ div tiers
   out.push(
     {
       id: "gem-qual-quick",
       slot: "Skill Gems",
       label: "20% Gem Quality & Optimal Support/Anoint Tune-up",
       source: "trade",
-      costDiv: 0.4,
-      deltaDpsPct: 5,
-      deltaEhpPct: 2,
+      costDiv: null,
+      deltaDpsPct: null,
+      deltaEhpPct: null,
       estimationMethod: est,
-      notes: "Heuristic estimate (not PoB-simulated): low-cost 0.5 div efficiency upgrade; in 1.0.0 the Hooded One can reshape Skill and Support Gems into uncut gems of matching type and level for Gold.",
+      notes: `In 1.0.0 the Hooded One can reshape Skill and Support Gems into uncut gems of matching type and level for Gold. ${setupNote}`,
     },
     {
       id: "jewel-early",
       slot: "Jewel Slot",
       label: isCI
-        ? "4-Mod ilvl 80+ Rare Jewel (Crit Damage Bonus + Increased Damage + Attack/Cast Speed + Max ES)"
-        : "4-Mod ilvl 80+ Rare Jewel (Crit Damage Bonus + Increased Damage + Attack/Cast Speed + Res)",
+        ? "4-Mod ilvl 80+ Rare Jewel (build-matched scaling + Max ES)"
+        : "4-Mod ilvl 80+ Rare Jewel (build-matched scaling + Res)",
       source: "trade",
-      costDiv: 1.8,
-      deltaDpsPct: 8,
-      deltaEhpPct: 4,
+      costDiv: null,
+      deltaDpsPct: null,
+      deltaEhpPct: null,
       estimationMethod: est,
-      notes: "Heuristic estimate (not PoB-simulated): 2 div tier 1.0.0 jewel scaling (Critical Damage Bonus, Increased Damage, Attack/Cast Speed, Ailment Magnitude, Maximum Energy Shield, or Resistances).",
+      notes: `Verify exact jewel value against your passive tree. ${setupNote}`,
     },
     {
       id: "weapon-pinnacle",
       slot: "Weapon 1",
-      label: "High-Tier Endgame Weapon Upgrade (10 div tier)",
+      label: "Higher-Tier Endgame Weapon Upgrade (matched to build weapon class)",
       source: "trade",
-      costDiv: 9,
-      deltaDpsPct: 18,
-      deltaEhpPct: 0,
+      costDiv: null,
+      deltaDpsPct: null,
+      deltaEhpPct: null,
       estimationMethod: est,
-      notes: "Heuristic estimate (not PoB-simulated): 10 div tier primary offensive upgrade.",
+      notes: `Provide a full PoB2 build to derive the exact weapon base and mod targets. ${setupNote}`,
     },
-    (() => {
-      const weaponCraft = buildCraftAndFinishCandidates(
-        "Weapon 1",
-        null,
-        ["T1 % phys", "T1 flat phys", "T1 Attack Speed"],
-        {
-          baseName: "Warmonger Bow",
-          ilvl: 82,
-          exPerDiv,
-          prices: opts.craftPrices,
-          estimatedDpsDeltaPct: 32,
-          estimatedEhpDeltaPct: 4,
-          craftCandidateId: "weapon-endgame",
-          craftLabel: "Craft Endgame Weapon (T1 % Phys + Flat Phys + Attack Speed)",
-        },
-      );
-      return (
-        weaponCraft.craft_from_scratch?.candidate ?? {
-          id: "weapon-endgame",
-          slot: "Weapon 1",
-          label: "Chase Corrupted / Crafted Endgame Weapon (50+ div tier)",
-          source: "craft" as const,
-          costDiv: 55,
-          deltaDpsPct: 32,
-          deltaEhpPct: 4,
-          estimationMethod: est,
-          notes: "Heuristic estimate (not PoB-simulated): 50+ div endgame ceiling upgrade; verify exact gain in PoB.",
-        }
-      );
-    })(),
     {
       id: "jewelry-endgame",
       slot: "Amulet / Ring",
       label: isCI
-        ? "Chase Endgame Jewelry Upgrade (T1 Damage + Energy Shield + Res)"
-        : "Chase Endgame Jewelry Upgrade (T1 Damage + Life + Res)",
+        ? "Endgame Jewelry Upgrade (T1 Damage + Energy Shield + Res)"
+        : "Endgame Jewelry Upgrade (T1 Damage + Life + Res)",
       source: "trade",
-      costDiv: 40,
-      deltaDpsPct: 16,
-      deltaEhpPct: 12,
-      deltaChaosRes: !isCI && baseline.chaosRes < 75 ? 15 : 0,
+      costDiv: null,
+      deltaDpsPct: null,
+      deltaEhpPct: null,
       estimationMethod: est,
-      notes: "Heuristic estimate (not PoB-simulated): 50+ div multi-slot endgame push; verify in PoB.",
+      notes: `Check live Trade2 pricing for your league. ${setupNote}`,
     },
   );
 
@@ -959,7 +933,7 @@ export function synthesizeBuildUpgradeCandidates(
   const exPerDiv = Math.max(1, opts.exPerDiv ?? DEFAULT_EX_PER_DIV);
   const audit = auditPobBuild(build);
   const out: SlotCandidate[] = [];
-  const est = "heuristic_estimate" as const;
+  const est = "pob_engine_required" as const;
 
   const isBleed = audit.stats.damage_breakdown.dominant_profile === "bleed_dot";
   const isDotProfile =
@@ -1242,8 +1216,6 @@ export function synthesizeBuildUpgradeCandidates(
       isCi: isCI,
       isDot: isDotProfile,
       baseline,
-      estimatedDpsDeltaPct: 12,
-      estimatedEhpDeltaPct: 12,
       deltaChaosRes: isCI ? 0 : chaosNeedPerRing > 0 ? Math.max(12, chaosNeedPerRing * 2 + 4) : 10,
       craftCandidateId: "kalandra-ring-pinnacle",
       craftLabel: `Craft Pinnacle ${rSlot} (2x via Kalandra's Touch): ${pinnacleCraftTargets.join(" + ")}`,
@@ -1256,8 +1228,6 @@ export function synthesizeBuildUpgradeCandidates(
       isCi: isCI,
       isDot: isDotProfile,
       baseline,
-      estimatedDpsDeltaPct: 24,
-      estimatedEhpDeltaPct: 18,
       deltaChaosRes: isCI ? 0 : 16,
       craftCandidateId: "kalandra-ring-endgame",
       craftLabel: `Craft Endgame ${rSlot} (2x via Kalandra's Touch): ${endgameCraftTargets.join(" + ")}`,
@@ -1647,7 +1617,7 @@ export function synthesizeBuildUpgradeCandidates(
   }
 
   // Fallback for minimal XML builds (no items/jewels/gaps detected)
-  if (out.length === 0 || !out.some((c) => c.costDiv <= 0.5) || !out.some((c) => c.costDiv >= 10)) {
+  if (out.length === 0) {
     const existingIds = new Set(out.map((c) => c.id));
     const existingSlots = new Set(out.map((c) => c.slot));
     for (const fb of synthesizeBaselineCandidates(baseline, { exPerDiv, craftPrices: opts.craftPrices })) {
@@ -1659,7 +1629,22 @@ export function synthesizeBuildUpgradeCandidates(
     }
   }
 
-  return out;
+  // Strict no-bluff normalization: synthesized build candidates carry null DPS/EHP deltas
+  // until simulated in PoB2, and non-craft/non-flux slots carry null costDiv until priced via Trade2.
+  return out.map((c) => {
+    const isCraftEv = c.source === "craft" && /^craft-|^finish-|^kalandra-ring-(pinnacle|endgame)$|^weapon1-endgame$/.test(c.id);
+    const isFluxSwap = c.id.startsWith("flux-");
+    const keepCost = isCraftEv || isFluxSwap;
+    const rawNote = (c.notes ?? "").replace(/^Heuristic estimate \(not PoB-simulated\):\s*/i, "").trim();
+    return {
+      ...c,
+      costDiv: keepCost ? c.costDiv : null,
+      deltaDpsPct: null,
+      deltaEhpPct: null,
+      estimationMethod: est,
+      ...(rawNote ? { notes: rawNote } : {}),
+    };
+  });
 }
 
 function eleDeficit(res: { fire: number; cold: number; lightning: number }, eleCap: number): number {
@@ -1755,7 +1740,7 @@ function buildFluxSwapCandidates(
         ...(source === "fire" ? { deltaFireRes: -swap } : {}),
         ...(source === "cold" ? { deltaColdRes: -swap } : {}),
         ...(source === "lightning" ? { deltaLightningRes: -swap } : {}),
-        estimationMethod: "heuristic_estimate",
+        estimationMethod: "pob_engine_required",
         notes: `Cheap ~2-5 ex ${flux} swap on Boots/Gloves/Ring using ${Math.round(overcap[source])}% ${srcLabel} overcap (preserves hybrid Chaos Res if present).`,
       });
     }
@@ -1801,8 +1786,10 @@ function bundleObjectiveScore(
   ehpWeight: number,
   objectiveWeights?: Required<UpgradeObjectiveWeights>,
 ): number {
+  const dps = bundle.totalDpsGainPct ?? 0;
+  const ehp = bundle.totalEhpGainPct ?? 0;
   if (!objectiveWeights) {
-    return combinedScore(bundle.totalDpsGainPct, bundle.totalEhpGainPct, ehpWeight);
+    return combinedScore(dps, ehp, ehpWeight);
   }
   const rarityPct = bundle.candidates.reduce((acc, c) => acc + (c.deltaRarity ?? 0), 0);
   const moveSpeedPct = bundle.candidates.reduce((acc, c) => acc + (c.deltaMoveSpeed ?? 0), 0);
@@ -1813,8 +1800,8 @@ function bundleObjectiveScore(
     : Math.min(75, bundle.resultingRes.chaos) - Math.min(75, baseline.chaosRes);
   return computeObjectiveScore(
     {
-      dpsPct: bundle.totalDpsGainPct,
-      ehpPct: bundle.totalEhpGainPct,
+      dpsPct: dps,
+      ehpPct: ehp,
       rarityPct,
       moveSpeedPct,
       chaosResPct,
@@ -1825,8 +1812,8 @@ function bundleObjectiveScore(
 
 function isWorthConsidering(c: SlotCandidate): boolean {
   return (
-    c.deltaDpsPct > 0 ||
-    c.deltaEhpPct > 0 ||
+    (c.deltaDpsPct ?? 0) > 0 ||
+    (c.deltaEhpPct ?? 0) > 0 ||
     (c.deltaFireRes ?? 0) > 0 ||
     (c.deltaColdRes ?? 0) > 0 ||
     (c.deltaLightningRes ?? 0) > 0 ||
@@ -1850,8 +1837,8 @@ function toBundle(
   objectiveWeights?: Required<UpgradeObjectiveWeights>,
 ): JointUpgradeBundle {
   const totalCostDiv = round(state.totalCostDiv, 3);
-  const totalDpsGainPct = round(state.totalDpsGainPct, 2);
-  const totalEhpGainPct = round(state.totalEhpGainPct, 2);
+  const totalDpsGainPct = state.hasUnverifiedDelta ? null : round(state.totalDpsGainPct, 2);
+  const totalEhpGainPct = state.hasUnverifiedDelta ? null : round(state.totalEhpGainPct, 2);
   const resultingRes = {
     fire: round(state.fire, 1),
     cold: round(state.cold, 1),
@@ -1865,7 +1852,7 @@ function toBundle(
     resultingRes.lightning >= eleCap &&
     extraDef === 0;
   const score = stateObjectiveScore(state, baseline, ehpWeight, objectiveWeights);
-  const gainPerDiv = round(score / Math.max(totalCostDiv, PRICE_FLOOR_DIV), 2);
+  const gainPerDiv = state.hasUnverifiedDelta ? null : round(score / Math.max(totalCostDiv, PRICE_FLOOR_DIV), 2);
   const hasExtended =
     includeExtendedStats ||
     Boolean(objectiveWeights) ||
@@ -1975,6 +1962,9 @@ function bundleKey(b: JointUpgradeBundle): string {
 function dominates(b: JointUpgradeBundle, a: JointUpgradeBundle): boolean {
   if (!b.capsFixed && a.capsFixed) return false;
   const betterCap = b.capsFixed && !a.capsFixed;
+  if (b.totalDpsGainPct === null || a.totalDpsGainPct === null || b.totalEhpGainPct === null || a.totalEhpGainPct === null) {
+    return false;
+  }
   const geDps = b.totalDpsGainPct >= a.totalDpsGainPct;
   const geEhp = b.totalEhpGainPct >= a.totalEhpGainPct;
   const leCost = b.totalCostDiv <= a.totalCostDiv;
@@ -2022,7 +2012,7 @@ export function computeParetoFrontier(
 
   return frontier.sort((a, b) => {
     if (a.capsFixed !== b.capsFixed) return a.capsFixed ? -1 : 1;
-    return b.gainPerDiv - a.gainPerDiv || b.totalDpsGainPct - a.totalDpsGainPct || a.totalCostDiv - b.totalCostDiv;
+    return (b.gainPerDiv ?? -Infinity) - (a.gainPerDiv ?? -Infinity) || (b.totalDpsGainPct ?? -Infinity) - (a.totalDpsGainPct ?? -Infinity) || a.totalCostDiv - b.totalCostDiv;
   });
 }
 
@@ -2044,7 +2034,9 @@ function compareBundles(
   const scoreB = bundleObjectiveScore(b, baseline, ehpWeight, objectiveWeights);
   if (Math.abs(scoreB - scoreA) > 0.05) return scoreB - scoreA;
 
-  if (b.gainPerDiv !== a.gainPerDiv) return b.gainPerDiv - a.gainPerDiv;
+  const gB = b.gainPerDiv ?? -Infinity;
+  const gA = a.gainPerDiv ?? -Infinity;
+  if (gB !== gA) return gB - gA;
   return a.totalCostDiv - b.totalCostDiv;
 }
 
@@ -2088,7 +2080,7 @@ export function solveJointUpgrades(
 
   const bySlot = new Map<string, SlotCandidate[]>();
   for (const c of augmentedCandidates) {
-    if (!Number.isFinite(c.costDiv) || c.costDiv < 0 || c.costDiv > maxBudgetDiv + COST_EPS) continue;
+    if (c.costDiv === null || !Number.isFinite(c.costDiv) || c.costDiv < 0 || c.costDiv > maxBudgetDiv + COST_EPS) continue;
     if (!isWorthConsidering(c)) continue;
     const list = bySlot.get(c.slot) ?? [];
     list.push(c);
@@ -2125,6 +2117,7 @@ export function solveJointUpgrades(
       totalCostDiv: 0,
       totalDpsGainPct: 0,
       totalEhpGainPct: 0,
+      hasUnverifiedDelta: false,
       fire: baseline.fireRes + Math.max(0, baseline.fireResOvercap ?? 0),
       cold: baseline.coldRes + Math.max(0, baseline.coldResOvercap ?? 0),
       lightning: baseline.lightningRes + Math.max(0, baseline.lightningResOvercap ?? 0),
@@ -2143,13 +2136,14 @@ export function solveJointUpgrades(
     for (const state of beam) {
       nextBeam.push(state);
       for (const c of options) {
-        const nextCost = state.totalCostDiv + c.costDiv;
+        const nextCost = state.totalCostDiv + (c.costDiv ?? 0);
         if (nextCost > maxBudgetDiv + COST_EPS) continue;
         nextBeam.push({
           chosen: [...state.chosen, c],
           totalCostDiv: nextCost,
-          totalDpsGainPct: state.totalDpsGainPct + c.deltaDpsPct,
-          totalEhpGainPct: state.totalEhpGainPct + c.deltaEhpPct,
+          totalDpsGainPct: state.totalDpsGainPct + (c.deltaDpsPct ?? 0),
+          totalEhpGainPct: state.totalEhpGainPct + (c.deltaEhpPct ?? 0),
+          hasUnverifiedDelta: state.hasUnverifiedDelta || c.deltaDpsPct === null || c.deltaEhpPct === null,
           fire: state.fire + (c.deltaFireRes ?? 0),
           cold: state.cold + (c.deltaColdRes ?? 0),
           lightning: state.lightning + (c.deltaLightningRes ?? 0),
@@ -2216,6 +2210,10 @@ function compactCandidate(c: SlotCandidate, conciseLabel = false): SlotCandidate
     ...(c.deltaInt !== undefined ? { deltaInt: c.deltaInt } : {}),
     ...(c.deltaRarity !== undefined ? { deltaRarity: c.deltaRarity } : {}),
     ...(c.deltaMoveSpeed !== undefined ? { deltaMoveSpeed: c.deltaMoveSpeed } : {}),
+    ...(c.notes !== undefined ? { notes: conciseLabel ? truncateLabelAtWord(c.notes, 100) : c.notes } : {}),
+    ...(c.tradeUrl !== undefined ? { tradeUrl: c.tradeUrl } : {}),
+    ...(c.craftHref !== undefined ? { craftHref: c.craftHref } : {}),
+    ...(c.estimationMethod !== undefined ? { estimationMethod: c.estimationMethod } : {}),
   };
 }
 
@@ -2246,10 +2244,10 @@ function selectRepresentativeFrontier(
     add(bestMatch ?? bestBundle);
   }
 
-  const byCostAsc = [...frontier].sort((a, b) => a.totalCostDiv - b.totalCostDiv || b.gainPerDiv - a.gainPerDiv);
-  const byDpsDesc = [...frontier].sort((a, b) => b.totalDpsGainPct - a.totalDpsGainPct || a.totalCostDiv - b.totalCostDiv);
-  const byEhpDesc = [...frontier].sort((a, b) => b.totalEhpGainPct - a.totalEhpGainPct || a.totalCostDiv - b.totalCostDiv);
-  const byGainPerDivDesc = [...frontier].sort((a, b) => b.gainPerDiv - a.gainPerDiv || a.totalCostDiv - b.totalCostDiv);
+  const byCostAsc = [...frontier].sort((a, b) => a.totalCostDiv - b.totalCostDiv || (b.gainPerDiv ?? -Infinity) - (a.gainPerDiv ?? -Infinity));
+  const byDpsDesc = [...frontier].sort((a, b) => (b.totalDpsGainPct ?? -Infinity) - (a.totalDpsGainPct ?? -Infinity) || a.totalCostDiv - b.totalCostDiv);
+  const byEhpDesc = [...frontier].sort((a, b) => (b.totalEhpGainPct ?? -Infinity) - (a.totalEhpGainPct ?? -Infinity) || a.totalCostDiv - b.totalCostDiv);
+  const byGainPerDivDesc = [...frontier].sort((a, b) => (b.gainPerDiv ?? -Infinity) - (a.gainPerDiv ?? -Infinity) || a.totalCostDiv - b.totalCostDiv);
 
   add(byCostAsc[0]);
   add(byDpsDesc[0]);
@@ -2271,7 +2269,7 @@ function selectRepresentativeFrontier(
   return [...picked.values()]
     .sort((a, b) => {
       if (a.capsFixed !== b.capsFixed) return a.capsFixed ? -1 : 1;
-      return a.totalCostDiv - b.totalCostDiv || b.gainPerDiv - a.gainPerDiv;
+      return a.totalCostDiv - b.totalCostDiv || (b.gainPerDiv ?? -Infinity) - (a.gainPerDiv ?? -Infinity);
     })
     .map((b) => compactBundle(b, true));
 }
@@ -2409,10 +2407,11 @@ export function planBuildRoadmap(
     };
   }
 
+  const setupHint = pobSetupCommand();
   const notes: string[] = build.questRewardNote ? [build.questRewardNote] : [];
   if (!userSupplied) {
     notes.push(
-      "Upgrade candidates and DPS/EHP deltas are heuristic estimates synthesized from your PoB gear, jewels, resistances, and max hits (not PoB-simulated). Import candidate items into PoB2 to confirm exact numbers.",
+      `PoB2 engine required for simulated DPS/EHP deltas — synthesized candidates mark DPS/EHP deltas null and unpriced non-craft slots costDiv: null instead of guessed numbers. Setup: ${setupHint}`,
     );
   } else {
     notes.push(
@@ -2440,7 +2439,8 @@ export function planBuildRoadmap(
     candidates,
     tiers,
     customBudgetPlan,
-    estimationSummary: userSupplied ? "user_supplied_candidates" : "heuristic_slot_estimates (not PoB-simulated)",
+    estimationSummary: userSupplied ? "user_supplied_candidates" : "pob_engine_required",
+    ...(!userSupplied ? { setup_hint: setupHint } : {}),
     notes,
   };
 }

@@ -1,8 +1,19 @@
 # Agent installation guide
 
-[Overview](README.md) · [Client setup](docs/MCP-CLIENTS.md) · [Tool reference](docs/REFERENCE.md)
+[Overview](README.md) · [Players](docs/PLAYERS.md) · [Overlay & GFN](docs/OVERLAY-AND-GFN.md) · [Client setup](docs/MCP-CLIENTS.md) · [Tool reference](docs/REFERENCE.md)
 
-Use this guide to install `exile-mcp` and verify the MCP connection. The package requires Node.js 24 or later. The default core profile exposes ten tools, including `poe2_module`. Use `--profile=full` to advertise all 68 tools.
+Use this guide to install `exile-mcp` and verify the MCP connection. The package requires Node.js 24 or later. The default `core` profile exposes **10 core tools** (9 direct + `poe2_module`), with **68 tools** and **13 resources** available total. Use `--profile=full` to advertise all 68 tools upfront.
+
+## 0. Autonomous Agent Quick-Run Checklist
+
+If a user pasted this URL and asked you to install `exile-mcp` for them, execute these 4 steps in order:
+
+1. **Check Node.js 24+:** Run `node -v`. If missing or `< v24`, tell the user the exact one-line install command for their OS (`winget install OpenJS.NodeJS.LTS` on Windows, `brew install node@24` on macOS, or `nvm install 24 && nvm use 24`) and stop until Node 24+ is available.
+2. **Configure their client:** Detect which AI client you are running in (Claude Code, Claude Desktop, Cursor, Codex, T3 Code, Cline, Roo Code, Windsurf, Gemini CLI, Zed, OpenCode, Antigravity, OpenClaw) and run the matching `npx -y exile-mcp@latest init --<client>` command below (or `npx -y exile-mcp@latest init --all` if unsure, or edit the client's MCP JSON config directly).
+3. **Verify the server:** Run `npx -y exile-mcp@latest doctor` and confirm it exits cleanly with zero fatal errors.
+4. **Hand off to the player:** Tell the user if they need to restart their app or open a fresh chat to pick up the new MCP tools, then invite them to paste any PoE 2 item (`Ctrl+C`) or `pobb.in` link to test it.
+
+---
 
 ## 1. Prerequisites Check
 
@@ -121,7 +132,7 @@ None of these are required to start or use `exile-mcp`:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `EXILE_MCP_PROFILE` | `core` | MCP tool profile: `core` (9 tools + `poe2_module` progressive disclosure) or `full` (all 68 tools upfront) |
+| `EXILE_MCP_PROFILE` | `core` | MCP tool profile: `core` (10 core tools: 9 direct + `poe2_module` progressive disclosure) or `full` (all 68 tools upfront) |
 | `EXILE_MCP_POB_SRC` | Auto-detected | Path to a local `PathOfBuilding-PoE2` install/checkout for headless LuaJIT simulations |
 | `LUAJIT` | `luajit` on `PATH` | Path to the `luajit` binary for headless PoB2 calculations |
 | `POB_ENGINE_URL` | _(unset)_ | Optional HTTP PoB2 engine endpoint (`POST /op`) instead of local LuaJIT |

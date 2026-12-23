@@ -335,6 +335,35 @@ describe("jointCart (evaluateJointCart)", () => {
     expect(perfRes.carts[0]!.feasible).toBe(true);
     expect(elapsedMs).toBeLessThan(50);
   });
+
+  it("warns on low Chaos Res (<50%) for endgame non-CI ES builds (ES > 500)", () => {
+    const esBuild = makeMockBuild({
+      FireResist: 75,
+      ColdResist: 75,
+      LightningResist: 75,
+      ChaosResist: 20,
+      Life: 1800,
+      EnergyShield: 2200,
+      Str: 100,
+      Dex: 100,
+      Int: 180,
+      Spirit: 100,
+      SpiritUnreserved: 20,
+    });
+
+    const res = evaluateJointCart({
+      build: esBuild,
+      budgetDiv: 5,
+      candidatesBySlot: {
+        "Ring 1": [
+          { id: "r1", label: "ES Ring", slot: "Ring 1", priceDiv: 2, deltaDpsPct: 5, deltaEhpPct: 10 },
+        ],
+      },
+    });
+    expect(res.carts[0]!.feasible).toBe(true);
+    expect(res.carts[0]!.warnings?.some((w) => /Low Chaos Resistance.*20%.*2200 ES/i.test(w))).toBe(true);
+    expect(res.warnings.some((w) => /Low Chaos Resistance/i.test(w))).toBe(true);
+  });
 });
 
 describe("semiFinished (compareSemiFinishedVsFinished)", () => {

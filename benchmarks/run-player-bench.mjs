@@ -512,7 +512,9 @@ function runWorkerJob(job, timeoutMs) {
       env: {
         ...process.env,
         HOME: tmp,
+        USERPROFILE: tmp,
         EXILE_MCP_CACHE_DIR: tmp,
+        EXILE_MCP_TRADE_NO_DISK_CACHE: "1",
         EXILE_MCP_NO_UPDATE_CHECK: "1",
         DO_NOT_TRACK: "1",
       },

@@ -1,12 +1,24 @@
+import { createHash } from "node:crypto";
 import { MAX_ITEM_TEXT_BYTES } from "../crafting/parser.js";
+import { lruGet, lruSet, readResponseJsonWithCap } from "../net/httpLimits.js";
 import { resolveUserAgent } from "../net/userAgent.js";
-import { ensureTrade2StatsLoaded, fetchTrade2WithRateLimit, searchTrade2, TRADE2_API_BASE, type Trade2ItemPrice, type Trade2SearchOptions } from "../trade/search.js";
+import {
+  ensureTrade2StatsLoaded,
+  fetchTrade2WithRateLimit,
+  searchTrade2,
+  TRADE2_API_BASE,
+  Trade2RequestError,
+  type Trade2ItemPrice,
+  type Trade2SearchOptions,
+} from "../trade/search.js";
 import { exchangeRateFromResponse, fetchExchangeRates, type ExchangeRates } from "../trade/exchange.js";
 import type { Trade2LiveSearchParams } from "../trade/search.js";
 import { hasTrade2DynamicStats, resolveTrade2StatId } from "../trade/url.js";
 import { fetchPoe2ScoutPrices } from "../meta/fetchers.js";
 import { readTrade2DiskCache, writeTrade2DiskCache } from "../trade/diskCache.js";
 import { loadLiveCalibrationProfile, recordLiveCalibrationObservation } from "./calibration.js";
+import { inferTabletType, isTabletItem, isWaystoneItem, scoreTabletMod } from "./endgamePricing.js";
+import type { ParsedPoe2Item, TabletType } from "../types.js";
 import {
   assessCleanCraftingBase,
   extractItemHeaderMetrics,
@@ -21,6 +33,44 @@ import {
 
 export type CompPricingMethod = "live_comps" | "heuristic_fallback";
 
+export type PriceStatus = "live_verified" | "thin_market" | "no_live_comps";
+
+export type CompEmptyReason =
+  | "zero_listings"
+  | "thin_comps"
+  | "rate_limited"
+  | "timeout"
+  | "cloudflare_blocked"
+  | "exchange_unavailable"
+  | "live_disabled"
+  | "no_searchable_mods";
+
+export interface CompListingEvidence {
+  price: Trade2ItemPrice;
+  chaosEquivalent: number;
+  divEquivalent: number;
+  exEquivalent: number;
+  name: string;
+  baseType: string;
+  ilvl: number | null;
+  quality: number;
+  sockets: number;
+  corrupted: boolean;
+  fractured: boolean;
+  keyRolls: string[];
+  indexed: string | null;
+  ageLabel: string | null;
+  directUrl: string | null;
+}
+
+export interface CompKeyMod {
+  label: string;
+  included: boolean;
+  omittedReason?: "unresolved_stat_id" | "covered_by_pseudo" | "fluff_mod" | "level_limit";
+  fractured?: boolean;
+  desecrated?: boolean;
+}
+
 export interface CompLevelReport {
   level: number;
   stats: string[];
@@ -28,15 +78,52 @@ export interface CompLevelReport {
   priced: number;
   usable: number;
   error?: string;
+  errorCode?: Trade2RequestError["code"] | "soft_timeout" | "stats_unavailable" | "unresolved_stats";
+  retryAfterSec?: number;
+  policy?: string;
 }
 
-export type CompPriceResult = Omit<ZeroCompPriceEstimate, "pricingMethod" | "confidence"> & {
+function recordCompLevelError(report: CompLevelReport, err: unknown): void {
+  report.error = err instanceof Error ? err.message.split(". Open search")[0]! : "search failed";
+  if (err instanceof Trade2RequestError || (err instanceof Error && "code" in err && typeof (err as { code?: unknown }).code === "string")) {
+    report.errorCode = (err as { code: CompLevelReport["errorCode"] }).code;
+  }
+  if (err instanceof Trade2RequestError) {
+    if (err.retryAfterSec !== undefined) report.retryAfterSec = err.retryAfterSec;
+    if (err.policy) report.policy = err.policy;
+  }
+}
+
+export type CompPriceResult = Omit<
+  ZeroCompPriceEstimate,
+  | "pricingMethod"
+  | "confidence"
+  | "tierBand"
+  | "estimatedMinEx"
+  | "estimatedMaxEx"
+  | "estimatedMinDiv"
+  | "estimatedMaxDiv"
+  | "estimatedMinChaos"
+  | "estimatedMaxChaos"
+  | "recommendedStartPrice"
+> & {
   pricingMethod: CompPricingMethod;
+  priceStatus: PriceStatus;
   confidence: "low" | "medium" | "high";
+  tierBand: ZeroCompPriceEstimate["tierBand"] | null;
+  estimatedMinEx: number | null;
+  estimatedMaxEx: number | null;
+  estimatedMinDiv: number | null;
+  estimatedMaxDiv: number | null;
+  estimatedMinChaos: number | null;
+  estimatedMaxChaos: number | null;
+  recommendedStartPrice: string | null;
   compSearchUrl: string | null;
+  keyMods: CompKeyMod[];
+  emptyReason?: CompEmptyReason;
   /** Bare single-fractured base floor anchor in Divine Orbs (for clean 2-mod fractured bases when combo comps are thin). */
   fractured_floor_div?: number;
-  /** Zero-comp heuristic numbers, kept for reference when comps were used. */
+  /** Zero-comp heuristic numbers, kept for reference when comps were used or allowHeuristicGuess is true. */
   heuristicEstimate?: { minEx: number; maxEx: number; minDiv: number; maxDiv: number; tierBand: ZeroCompPriceEstimate["tierBand"] };
   comps: {
     levels: CompLevelReport[];
@@ -45,6 +132,7 @@ export type CompPriceResult = Omit<ZeroCompPriceEstimate, "pricingMethod" | "con
     outliersRemoved: number;
     chaos: { q1: number; median: number; q3: number; min: number; max: number } | null;
     rates: Pick<ExchangeRates, "chaosPerDivine" | "chaosPerExalted" | "exaltedPerDivine" | "source"> | null;
+    listings: CompListingEvidence[];
     fallbackReason?: string;
     fracturedFloor?: {
       div: number;
@@ -66,6 +154,8 @@ export interface CompPriceInput {
   dataPath?: string;
   /** Default: on unless EXILE_MCP_LIVE_COMPS=0. */
   liveComps?: boolean;
+  /** Default false: return null ranges instead of invented heuristic numbers when live comps are missing or thin. */
+  allowHeuristicGuess?: boolean;
   trade?: Trade2SearchOptions;
   /** Fewest usable comps for a confident answer (default 5); below `minComps` but >= 3 is labelled low confidence. */
   minComps?: number;
@@ -88,6 +178,8 @@ interface CompStat {
 type CompCandidateTag =
   | "standard"
   | "unique"
+  | "tablet"
+  | "waystone"
   | "clean_rare_base"
   | "clean_magic_base"
   | "clean_magic_base_proxy"
@@ -110,13 +202,52 @@ const MIN_USABLE = 3;
 const CHEAPEST_N = 10;
 /** Disk cache namespace and TTL for a single relaxation level's comp search (latest-hit wins over the 5 min search cache). */
 const COMP_LEVEL_CACHE_NAMESPACE = "comp-level-cache";
-const COMP_LEVEL_CACHE_VERSION = 1;
+const COMP_LEVEL_CACHE_VERSION = 2;
 const DEFAULT_COMP_LEVEL_CACHE_TTL_MS = 45 * 60 * 1000;
+const COMP_RESULT_LRU_TTL_MS = 60 * 1000;
+const COMP_RESULT_LRU_MAX_ENTRIES = 128;
+
+const compResultLru = new Map<string, { expiresAt: number; result: CompPriceResult }>();
+
+/** Clears the short in-memory `priceItemWithComps` result LRU cache. */
+export function clearCompPriceCache(): void {
+  compResultLru.clear();
+}
+
+interface CompLevelCacheItem {
+  price: Trade2ItemPrice | null;
+  name: string;
+  baseType: string;
+  ilvl: number | null;
+  quality: number;
+  sockets: number;
+  corrupted: boolean;
+  fractured: boolean;
+  keyRolls: string[];
+  indexed: string | null;
+  account: string | null;
+  directUrl: string | null;
+}
 
 interface CompLevelCacheEntry {
   total: number;
   tradeUrl: string;
   prices: Array<Trade2ItemPrice | null>;
+  items: CompLevelCacheItem[];
+}
+
+function formatAgeLabel(indexed: string | null, nowMs: number): string | null {
+  if (!indexed) return null;
+  const ts = Date.parse(indexed);
+  if (!Number.isFinite(ts)) return null;
+  const diffSec = Math.max(0, Math.floor((nowMs - ts) / 1000));
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 48) return `${diffHr}h ago`;
+  const diffDays = Math.floor(diffHr / 24);
+  return `${diffDays}d ago`;
 }
 
 function getCompLevelCacheTtlMs(): number {
@@ -138,7 +269,7 @@ function getCompLevelConcurrency(): number {
 
 /**
  * Runs one relaxation level's Trade2 search with a per-(league, params) disk cache.
- * The disk cache is what keeps repeated price checks on the same item cheap beyond the 5 min /search TTL.
+ * Preserves full listing evidence (price, base, ilvl, quality, sockets, rolls, indexed, direct_url, account).
  */
 async function searchCompLevel(
   params: Trade2LiveSearchParams,
@@ -151,13 +282,40 @@ async function searchCompLevel(
   const cacheKey = JSON.stringify({ v: COMP_LEVEL_CACHE_VERSION, league, params });
   if (!noCache && cacheTtl > 0) {
     const cached = readTrade2DiskCache<CompLevelCacheEntry>(COMP_LEVEL_CACHE_NAMESPACE, cacheKey, cacheOpts);
-    if (cached && typeof cached.total === "number" && Array.isArray(cached.prices)) return cached;
+    if (cached && typeof cached.total === "number" && Array.isArray(cached.prices) && Array.isArray(cached.items)) {
+      return cached;
+    }
   }
   const res = await searchTrade2(params, { ...trade, defaultLeague: league });
+  const items: CompLevelCacheItem[] = res.items.map((it) => {
+    const keyRolls = [
+      ...new Set([
+        ...(it.fracturedMods ?? []),
+        ...(it.desecratedMods ?? []),
+        ...(it.explicitMods ?? []),
+        ...(it.implicits ?? []),
+      ]),
+    ].slice(0, 6);
+    return {
+      price: it.price ?? null,
+      name: it.name || "",
+      baseType: it.baseType || "",
+      ilvl: it.ilvl ?? null,
+      quality: it.quality ?? 0,
+      sockets: it.sockets ?? 0,
+      corrupted: Boolean(it.corrupted),
+      fractured: Boolean((it.fracturedMods?.length ?? 0) > 0),
+      keyRolls,
+      indexed: it.indexed ?? null,
+      account: it.account ?? null,
+      directUrl: it.direct_url ?? null,
+    };
+  });
   const entry: CompLevelCacheEntry = {
     total: res.total,
     tradeUrl: res.trade_url,
-    prices: res.items.map((it) => it.price ?? null),
+    prices: items.map((it) => it.price),
+    items,
   };
   if (!noCache && cacheTtl > 0) {
     writeTrade2DiskCache(COMP_LEVEL_CACHE_NAMESPACE, cacheKey, entry, cacheTtl, cacheOpts);
@@ -266,6 +424,11 @@ function highValueModBoost(line: string): number {
   if (/^Allocates\s+/i.test(line)) return 9;
   if (/\+\d+\s+to Level of\b/i.test(line)) return 10;
   if (/\bSpirit\b/i.test(line)) return 9;
+  // Tablet chase-mod boosts
+  if (/chance to be Omens|four additional Abysses|Duplicate Runic Monsters|additional Crystal from Vaal Beacons/i.test(line)) return 10;
+  if (/allow rerolling Favours|cost no Tribute|Abyssal Depths|additional Abyss\b|Desecrated Currency|additional Verisium Remnant|Mirror Shards|Quantity of Items dropped by Map Bosses/i.test(line)) return 9;
+  if (/twice as likely to have Rewards|Breaches in Map have \d+% increased Pack Size|contain Vruun|Fracturing Mirrors|pauses the Delirium Mirror Timer|Rarity of Items dropped by Map Bosses|Vaal Beacon Unique Monster|Pack Size for Monsters around Vaal Beacons/i.test(line)) return 8;
+  if (/additional random Modifier|additional Rogue Exile|additional Azmeri Spirit|Rarity of Items found in Map|Pack Size in Map|increased Monster Rarity|number of Rare Monsters|Monsters have \d+% increased Effectiveness|Simulacrum Splinters|Quantity of Expedition Logbooks/i.test(line)) return 7;
   if (/\bAdds\s+\d+(?:\.\d+)?\s+to\s+\d+(?:\.\d+)?\s+(?:Physical|Cold|Lightning|Fire|Chaos)\s+Damage\b/i.test(line)) return 8;
   if (/\bincreased (?:Attack Speed|Cast Speed|Movement Speed)\b/i.test(line)) return 7;
   if (/\bCritical\b/i.test(line)) return 6;
@@ -273,6 +436,155 @@ function highValueModBoost(line: string): number {
   if (/\bincreased Rarity of Items found\b/i.test(line)) return 4;
   if (/\bincreased (?:Physical|Elemental|Spell) Damage\b|\bincreased (?:Energy Shield|Evasion|Armour)\b/i.test(line)) return 3;
   return 0;
+}
+
+const CANONICAL_TABLET_TYPE_NAMES: Record<Exclude<TabletType, "unique">, string> = {
+  abyss: "Abyss Tablet",
+  breach: "Breach Tablet",
+  delirium: "Delirium Tablet",
+  expedition: "Expedition Tablet",
+  irradiated: "Irradiated Tablet",
+  overseer: "Overseer Tablet",
+  ritual: "Ritual Tablet",
+  temple: "Temple Tablet",
+};
+
+function buildWaystoneLevelCandidates(item: ParsedPoe2Item, league?: string): CompLevelCandidate[] {
+  const m = item.waystoneMeta ?? {};
+  const tier = m.tier;
+  const baseCommon: Trade2LiveSearchParams = {
+    league,
+    category: "Waystones",
+    ...(tier != null ? { min_waystone_tier: tier, max_waystone_tier: tier } : {}),
+    corrupted: Boolean(item.corrupted || tier === 16),
+    sort: "price_asc",
+    limit: CHEAPEST_N,
+  };
+
+  const scale = (v: number | undefined, f: number) =>
+    v != null && v > 0 ? Math.max(1, Math.floor(v * f)) : undefined;
+
+  const l0StatsLabels: string[] = [];
+  if (tier != null) l0StatsLabels.push(`Waystone Tier ${tier}`);
+  if (m.monsterRarityPct) l0StatsLabels.push(`Monster Rarity ${scale(m.monsterRarityPct, 0.9)}%+`);
+  if (m.monsterEffectivenessPct) l0StatsLabels.push(`Monster Effectiveness ${scale(m.monsterEffectivenessPct, 0.9)}%+`);
+  if (m.packSizePct) l0StatsLabels.push(`Pack Size ${scale(m.packSizePct, 0.9)}%+`);
+  if (m.itemRarityPct) l0StatsLabels.push(`Item Rarity ${scale(m.itemRarityPct, 0.9)}%+`);
+  if (m.revivesAvailable != null) l0StatsLabels.push(`Revives ${m.revivesAvailable}+`);
+  if (m.waystoneDropPct) l0StatsLabels.push(`Waystone Drop ${scale(m.waystoneDropPct, 0.85)}%+`);
+
+  const l1StatsLabels: string[] = [];
+  if (tier != null) l1StatsLabels.push(`Waystone Tier ${tier}`);
+  if (m.monsterRarityPct) l1StatsLabels.push(`Monster Rarity ${scale(m.monsterRarityPct, 0.75)}%+`);
+  if (m.monsterEffectivenessPct) l1StatsLabels.push(`Monster Effectiveness ${scale(m.monsterEffectivenessPct, 0.75)}%+`);
+  if (m.packSizePct) l1StatsLabels.push(`Pack Size ${scale(m.packSizePct, 0.75)}%+`);
+  if (m.itemRarityPct) l1StatsLabels.push(`Item Rarity ${scale(m.itemRarityPct, 0.75)}%+`);
+  if (m.waystoneDropPct) l1StatsLabels.push(`Waystone Drop ${scale(m.waystoneDropPct, 0.7)}%+`);
+
+  return [
+    // L0: exact tier + all 7 map_filters
+    {
+      tag: "waystone",
+      labels: l0StatsLabels,
+      params: {
+        ...baseCommon,
+        ...(scale(m.monsterRarityPct, 0.9) != null ? { min_monster_rarity: scale(m.monsterRarityPct, 0.9) } : {}),
+        ...(scale(m.monsterEffectivenessPct, 0.9) != null ? { min_monster_effectiveness: scale(m.monsterEffectivenessPct, 0.9) } : {}),
+        ...(scale(m.packSizePct, 0.9) != null ? { min_pack_size: scale(m.packSizePct, 0.9) } : {}),
+        ...(scale(m.itemRarityPct, 0.9) != null ? { min_waystone_iir: scale(m.itemRarityPct, 0.9) } : {}),
+        ...(m.revivesAvailable != null ? { min_revives: m.revivesAvailable } : {}),
+        ...(scale(m.waystoneDropPct, 0.85) != null ? { min_waystone_drop: scale(m.waystoneDropPct, 0.85) } : {}),
+      },
+    },
+    // L1: exact tier + relaxed juice filters (drop revives)
+    {
+      tag: "waystone",
+      labels: l1StatsLabels,
+      params: {
+        ...baseCommon,
+        ...(scale(m.monsterRarityPct, 0.75) != null ? { min_monster_rarity: scale(m.monsterRarityPct, 0.75) } : {}),
+        ...(scale(m.monsterEffectivenessPct, 0.75) != null ? { min_monster_effectiveness: scale(m.monsterEffectivenessPct, 0.75) } : {}),
+        ...(scale(m.packSizePct, 0.75) != null ? { min_pack_size: scale(m.packSizePct, 0.75) } : {}),
+        ...(scale(m.itemRarityPct, 0.75) != null ? { min_waystone_iir: scale(m.itemRarityPct, 0.75) } : {}),
+        ...(scale(m.waystoneDropPct, 0.7) != null ? { min_waystone_drop: scale(m.waystoneDropPct, 0.7) } : {}),
+      },
+    },
+    // L2: bare tier floor
+    {
+      tag: "waystone",
+      labels: tier != null ? [`Waystone Tier ${tier}`] : ["Waystones"],
+      params: {
+        ...baseCommon,
+      },
+    },
+  ];
+}
+
+function buildTabletLevelCandidates(
+  stats: { pseudo: CompStat[]; mods: CompStat[] },
+  item: ParsedPoe2Item,
+  league?: string,
+): CompLevelCandidate[] {
+  const tabletType = inferTabletType(item);
+  const canonicalBase =
+    tabletType && tabletType !== "unique"
+      ? CANONICAL_TABLET_TYPE_NAMES[tabletType]
+      : item.baseType || undefined;
+
+  const rankedMods = [...stats.mods].sort(
+    (a, b) => scoreTabletMod(b.label, tabletType).score - scoreTabletMod(a.label, tabletType).score,
+  );
+  const baseCommon: Trade2LiveSearchParams = {
+    league,
+    ...(canonicalBase ? { base_type: canonicalBase } : {}),
+    corrupted: Boolean(item.corrupted),
+    sort: "price_asc",
+    limit: CHEAPEST_N,
+  };
+  const makeStats = (slice: CompStat[], factor: number) =>
+    slice.map((c) => ({
+      ...(c.id ? { id: c.id } : { text: c.text }),
+      ...(c.base ? { min: Math.max(1, Math.floor(c.base * factor)) } : {}),
+    }));
+
+  const candidates: CompLevelCandidate[] = [];
+  if (rankedMods.length >= 4) {
+    const top4 = rankedMods.slice(0, 4);
+    candidates.push({
+      tag: "tablet",
+      labels: [canonicalBase ?? "Tablet", ...top4.map((c) => c.label)],
+      params: { ...baseCommon, stats: makeStats(top4, 0.9) },
+    });
+  }
+  if (rankedMods.length >= 2) {
+    const top3 = rankedMods.slice(0, 3);
+    candidates.push({
+      tag: "tablet",
+      labels: [canonicalBase ?? "Tablet", ...top3.map((c) => c.label)],
+      params: { ...baseCommon, stats: makeStats(top3, 0.9) },
+    });
+    const top2 = rankedMods.slice(0, 2);
+    candidates.push({
+      tag: "tablet",
+      labels: [canonicalBase ?? "Tablet", ...top2.map((c) => c.label)],
+      params: { ...baseCommon, stats: makeStats(top2, 0.75) },
+    });
+  }
+  if (rankedMods.length >= 1) {
+    const top1 = rankedMods.slice(0, 1);
+    candidates.push({
+      tag: "tablet",
+      labels: [canonicalBase ?? "Tablet", top1[0]!.label],
+      params: { ...baseCommon, stats: makeStats(top1, 0.7) },
+    });
+  }
+  // Bare tablet floor
+  candidates.push({
+    tag: "tablet",
+    labels: [canonicalBase ?? "Tablet"],
+    params: { ...baseCommon },
+  });
+  return candidates;
 }
 
 function isDefenceGearClass(itemClass: string | null): boolean {
@@ -310,9 +622,10 @@ export function buildCompStats(
   weights: Map<string, number>,
   resolveCtx?: { category?: string; base_type?: string },
   domainHints?: { fracturedKeys?: ReadonlySet<string>; desecratedKeys?: ReadonlySet<string> },
-): { pseudo: CompStat[]; mods: CompStat[] } {
+): { pseudo: CompStat[]; mods: CompStat[]; omitted: CompKeyMod[] } {
   const uniqueLines = [...new Set(lines)];
   const pseudo: CompStat[] = [];
+  const omitted: CompKeyMod[] = [];
   const res = summarizeResistances(uniqueLines);
   if (res.elemental >= 20) pseudo.push({ id: "pseudo.pseudo_total_elemental_resistance", base: res.elemental, label: `${res.elemental}% total elemental resistance` });
   if (res.chaos >= 10) pseudo.push({ id: "pseudo.pseudo_total_chaos_resistance", base: res.chaos, label: `${res.chaos}% chaos resistance` });
@@ -334,10 +647,24 @@ export function buildCompStats(
   };
   const mods = uniqueLines
     .filter((l) => {
-      if (covered.test(l) || FLUFF_MOD_RE.test(l)) return false;
-      const isDesecrated = Boolean(domainHints?.desecratedKeys?.has(normalizeModKey(l)));
+      const key = normalizeModKey(l);
+      const isFractured = Boolean(domainHints?.fracturedKeys?.has(key));
+      const isDesecrated = Boolean(domainHints?.desecratedKeys?.has(key));
+      if (covered.test(l)) {
+        omitted.push({ label: l, included: false, omittedReason: "covered_by_pseudo", ...(isFractured ? { fractured: true } : {}), ...(isDesecrated ? { desecrated: true } : {}) });
+        return false;
+      }
+      if (FLUFF_MOD_RE.test(l)) {
+        omitted.push({ label: l, included: false, omittedReason: "fluff_mod", ...(isFractured ? { fractured: true } : {}), ...(isDesecrated ? { desecrated: true } : {}) });
+        return false;
+      }
       const effectiveCtx = isDesecrated ? { ...resolveCtx, domain: "desecrated" as const } : resolveCtx;
-      return resolveTrade2StatId(l, effectiveCtx) !== null;
+      const resolved = resolveTrade2StatId(l, effectiveCtx);
+      if (resolved === null) {
+        omitted.push({ label: l, included: false, omittedReason: "unresolved_stat_id", ...(isFractured ? { fractured: true } : {}), ...(isDesecrated ? { desecrated: true } : {}) });
+        return false;
+      }
+      return true;
     })
     .sort((a, b) => modScore(b) - modScore(a))
     .map((l): CompStat => {
@@ -365,7 +692,38 @@ export function buildCompStats(
         ...(isDesecrated ? { desecrated: true } : {}),
       };
     });
-  return { pseudo, mods };
+  return { pseudo, mods, omitted };
+}
+
+function stripLocalModNoise(line: string): string {
+  return line
+    .replace(/\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)/g, "")
+    .replace(/\s*\((?:local|fractured|desecrated|implicit|crafted|enchant|rune|unscalable|augmented)\)/gi, "")
+    .trim();
+}
+
+/**
+ * When Trade2 `equipment_filters.{pdps,edps,dps}.min` is already active from the weapon's
+ * header damage & APS, also filtering by raw local phys/ele/AS explicit mods double-constrains
+ * the search and eliminates valid equivalent-DPS comps. Preserve fractured rolls as base anchors.
+ */
+function isWeaponModCoveredByDpsFilter(
+  mod: CompStat,
+  filters: { minDps?: number; minPdps?: number; minEdps?: number },
+): boolean {
+  if (mod.fractured) return false;
+  const clean = stripLocalModNoise(mod.label);
+  if (filters.minPdps != null) {
+    if (/^\d+(?:\.\d+)?%\s+increased\s+Physical\s+Damage(?:\s*,\s*\+\d+\s+to\s+Accuracy\s+Rating)?$/i.test(clean)) return true;
+    if (/^Adds\s+\d+(?:\.\d+)?\s+to\s+\d+(?:\.\d+)?\s+Physical\s+Damage$/i.test(clean)) return true;
+  }
+  if (filters.minEdps != null) {
+    if (/^Adds\s+\d+(?:\.\d+)?\s+to\s+\d+(?:\.\d+)?\s+(?:Fire|Cold|Lightning)\s+Damage$/i.test(clean)) return true;
+  }
+  if (filters.minDps != null || filters.minPdps != null || filters.minEdps != null) {
+    if (/^\d+(?:\.\d+)?%\s+increased\s+Attack\s+Speed$/i.test(clean)) return true;
+  }
+  return false;
 }
 
 function levelParams(
@@ -386,11 +744,6 @@ function levelParams(
   levelIndex = 0,
 ): CompLevelCandidate {
   const minCharmSlots = headerMetrics.charmSlots != null && headerMetrics.charmSlots >= 2 ? headerMetrics.charmSlots : undefined;
-  const filteredMods =
-    minCharmSlots != null
-      ? stats.mods.filter((m) => !/\bCharm\s+Slots?\b/i.test(m.label))
-      : stats.mods;
-  const chosen = [...stats.pseudo.slice(0, 4), ...filteredMods.slice(0, lvl.mods)];
   const defenceGear = isDefenceGearClass(item.itemClass);
   const def = item.defences;
   const minEs = defenceGear && def?.energyShield ? Math.floor(def.energyShield * lvl.defFactor) : undefined;
@@ -414,10 +767,18 @@ function levelParams(
       ? Math.floor(headerMetrics.edps * lvl.defFactor)
       : undefined;
 
+  const filteredMods = stats.mods.filter((m) => {
+    if (minCharmSlots != null && /\bCharm\s+Slots?\b/i.test(m.label)) return false;
+    if (isWeaponModCoveredByDpsFilter(m, { minDps, minPdps, minEdps })) return false;
+    return true;
+  });
+  const chosen = [...stats.pseudo.slice(0, 4), ...filteredMods.slice(0, lvl.mods)];
+
   const sockets = item.sockets ?? 0;
   const exceptionalSockets = isExceptionalSocketsForClass(item.itemClass ?? "", sockets);
   const minSockets =
     sockets > 0 && (exceptionalSockets || (sockets >= 2 && levelIndex <= 1)) ? sockets : undefined;
+  const isSkillGem = Boolean(item.itemClass && /\bgems?\b/i.test(item.itemClass));
   const minQuality = (item.quality ?? 0) > 20 ? (lvl.base ? item.quality : 21) : undefined;
   const minSpirit =
     headerMetrics.spirit != null && headerMetrics.spirit > 0
@@ -426,11 +787,13 @@ function levelParams(
 
   const minIlvl =
     levelIndex === 0
-      ? item.ilvl && item.ilvl >= 81
-        ? item.ilvl >= 82
-          ? 82
-          : 81
-        : undefined
+      ? item.ilvl && item.ilvl >= 82
+        ? 82
+        : item.ilvl && item.ilvl >= 81
+          ? 81
+          : item.ilvl && item.ilvl > 3
+            ? Math.max(1, item.ilvl - 3)
+            : undefined
       : item.ilvl && item.ilvl > 3
         ? Math.max(1, item.ilvl - 3)
         : undefined;
@@ -450,19 +813,20 @@ function levelParams(
       ...(minDps != null ? { min_dps: minDps } : {}),
       ...(minPdps != null ? { min_pdps: minPdps } : {}),
       ...(minEdps != null ? { min_edps: minEdps } : {}),
-      ...(minSockets != null ? { min_sockets: minSockets } : {}),
+      ...(minSockets != null ? (isSkillGem ? { min_sockets: minSockets } : { min_rune_sockets: minSockets }) : {}),
       ...(minQuality != null ? { min_quality: minQuality } : {}),
       ...(minSpirit != null ? { min_spirit: minSpirit } : {}),
       ...(minCharmSlots != null ? { min_charm_slots: minCharmSlots } : {}),
       corrupted: Boolean(item.corrupted),
-      ...(levelIndex === 0 ? { fractured: Boolean(item.fractured) } : {}),
+      fractured: Boolean(item.fractured),
       stats: chosen.map((c) => ({
         ...(c.id ? { id: c.id } : { text: c.text }),
         ...(c.base ? { min: Math.floor(c.base * (c.isRange ? lvl.rangeFactor : lvl.factor)) } : {}),
+        ...(c.fractured && !c.id ? { fractured: true } : {}),
+        ...(c.desecrated && !c.id ? { desecrated: true } : {}),
       })),
       sort: "price_asc",
       limit: CHEAPEST_N,
-      ...(levelIndex >= 1 ? { spread_sample: true } : {}),
     },
   };
 }
@@ -536,6 +900,7 @@ function buildCleanCraftingBaseCandidates(
     limit: CHEAPEST_N,
   };
 
+  const isSkillGem = Boolean(item.itemClass && /\bgems?\b/i.test(item.itemClass));
   const rareEquipFilters = {
     ...(minEs != null ? { min_es: minEs } : {}),
     ...(minEv != null ? { min_evasion: minEv } : {}),
@@ -543,12 +908,12 @@ function buildCleanCraftingBaseCandidates(
     ...(minDps != null ? { min_dps: minDps } : {}),
     ...(minPdps != null ? { min_pdps: minPdps } : {}),
     ...(minEdps != null ? { min_edps: minEdps } : {}),
-    ...(minSocketsStrict != null ? { min_sockets: minSocketsStrict } : {}),
+    ...(minSocketsStrict != null ? (isSkillGem ? { min_sockets: minSocketsStrict } : { min_rune_sockets: minSocketsStrict }) : {}),
     ...(minSpirit != null ? { min_spirit: minSpirit } : {}),
   };
 
   const magicEquipFilters = {
-    ...(minSocketsExceptional != null ? { min_sockets: minSocketsExceptional } : {}),
+    ...(minSocketsExceptional != null ? (isSkillGem ? { min_sockets: minSocketsExceptional } : { min_rune_sockets: minSocketsExceptional }) : {}),
   };
 
   const candidates: CompLevelCandidate[] = [];
@@ -601,7 +966,6 @@ function buildCleanCraftingBaseCandidates(
           ...magicEquipFilters,
           rarity: "rare",
           stats: makeStats([fracturedStat], 0.94, 0.86),
-          spread_sample: true,
         },
       });
     }
@@ -627,7 +991,6 @@ function buildCleanCraftingBaseCandidates(
         ...magicEquipFilters,
         rarity: "magic",
         stats: makeStats(topOne, 0.92, 0.85),
-        spread_sample: true,
       },
     });
     candidates.push({
@@ -679,7 +1042,6 @@ function buildCleanCraftingBaseCandidates(
       ...magicEquipFilters,
       rarity: "magic",
       stats: makeStats(topOne, 0.92, 0.85),
-      spread_sample: true,
     },
   });
   candidates.push({
@@ -691,7 +1053,6 @@ function buildCleanCraftingBaseCandidates(
       rarity: "rare",
       open_affixes: 3,
       stats: makeStats(allChosen, 0.92, 0.85),
-      spread_sample: true,
     },
   });
 
@@ -744,7 +1105,7 @@ function buildUniqueLevelCandidates(
       labels: [item.name, ...s0.labels],
       params: {
         ...baseCommon,
-        ...(minSockets != null ? { min_sockets: minSockets } : {}),
+        ...(minSockets != null ? { min_rune_sockets: minSockets } : {}),
         ...(minQuality != null ? { min_quality: minQuality } : {}),
         ...(minSpirit != null ? { min_spirit: minSpirit } : {}),
         ...(minCharmSlots != null ? { min_charm_slots: minCharmSlots } : {}),
@@ -757,7 +1118,7 @@ function buildUniqueLevelCandidates(
       labels: [item.name, ...s1.labels],
       params: {
         ...baseCommon,
-        ...(minSockets != null ? { min_sockets: minSockets } : {}),
+        ...(minSockets != null ? { min_rune_sockets: minSockets } : {}),
         stats: s1.stats,
       },
     });
@@ -767,7 +1128,7 @@ function buildUniqueLevelCandidates(
     labels: [item.name, ...(minSockets != null ? [`${minSockets}+ sockets`] : [])],
     params: {
       ...baseCommon,
-      ...(minSockets != null ? { min_sockets: minSockets } : {}),
+      ...(minSockets != null ? { min_rune_sockets: minSockets } : {}),
       ...(minQuality != null ? { min_quality: minQuality } : {}),
       ...(minCharmSlots != null ? { min_charm_slots: minCharmSlots } : {}),
     },
@@ -844,7 +1205,9 @@ async function fetchDirectExPerDivine(league: string, opts: Trade2SearchOptions 
         maxWaitMs: opts.maxWaitMs ?? 10_000,
       },
     );
-    return res.ok ? exchangeRateFromResponse(await res.json(), "exalted", "divine") : null;
+    return res.ok
+      ? exchangeRateFromResponse(await readResponseJsonWithCap(res, undefined, "Trade2 direct exchange"), "exalted", "divine")
+      : null;
   } catch {
     return null;
   }
@@ -905,8 +1268,33 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     throw new Error(`Item text exceeds ${MAX_ITEM_TEXT_BYTES} byte safety limit`);
   }
   const live = input.liveComps ?? process.env.EXILE_MCP_LIVE_COMPS !== "0";
+  const allowHeuristicGuess = input.allowHeuristicGuess === true;
+  const nowImpl = input.trade?.nowImpl ?? Date.now;
+  const bypassResultCache = !live || input.trade?.bypassCache === true || input.trade?.noCache === true;
+  const itemTextHash = createHash("sha256").update(input.item_text, "utf8").digest("hex");
+  const cacheLeagueKey = (input.league ?? input.trade?.defaultLeague ?? "Standard").trim().toLowerCase();
+  const resultCacheKey = [
+    itemTextHash,
+    cacheLeagueKey,
+    allowHeuristicGuess ? "guess" : "strict",
+    input.league_stage ?? "",
+    input.divine_in_exalted ?? "",
+    input.chaos_per_divine ?? "",
+    input.minComps ?? 5,
+  ].join("|");
+
+  if (!bypassResultCache) {
+    const cached = lruGet(compResultLru, resultCacheKey);
+    if (cached && cached.expiresAt > nowImpl()) {
+      return { ...cached.result, comps: { ...cached.result.comps } };
+    }
+    if (cached) compResultLru.delete(resultCacheKey);
+  }
+
   const levels: CompLevelReport[] = [];
   let rates: ExchangeRates | null = null;
+  let lastAttemptedUrl: string | null = null;
+  let keyMods: CompKeyMod[] = [];
   const suppliedRates =
     input.divine_in_exalted && input.chaos_per_divine && input.divine_in_exalted > 0 && input.chaos_per_divine > 0;
 
@@ -924,27 +1312,6 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     });
   };
 
-  const fallback = (reason: string): CompPriceResult => {
-    const h = base();
-    const unrevealed =
-      h.item.rarity === "unique" ? extractDesecratedUniqueInfo(h.item) : null;
-    const unrevealedNote =
-      unrevealed?.hasUnrevealedDesecrated ? formatUnrevealedDesecratedNote(unrevealed.unrevealedLines) : null;
-    const sellingTips = unrevealedNote ? [unrevealedNote.tip, ...h.sellingTips] : h.sellingTips;
-    const caveat = `Heuristic fallback (${reason}). ${h.caveat}${unrevealedNote ? ` ${unrevealedNote.caveat}` : ""}`;
-    return {
-      ...h,
-      sellingTips,
-      ...(rates?.source === "trade2_exchange" && !suppliedRates ? { rateSource: "live_exchange" as const } : {}),
-      pricingMethod: "heuristic_fallback",
-      priceSource: "heuristic",
-      zeroCompFallback: true,
-      confidence: "low",
-      compSearchUrl: null,
-      caveat,
-      comps: { levels, usedLevel: null, count: 0, outliersRemoved: 0, chaos: null, rates: rates && ratesView(rates), fallbackReason: reason },
-    };
-  };
   const ratesView = (r: ExchangeRates) => ({
     chaosPerDivine: r.chaosPerDivine,
     chaosPerExalted: r.chaosPerExalted,
@@ -952,12 +1319,168 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     source: r.source,
   });
 
-  if (!live) return fallback("live comps disabled");
+  const deriveEmptyReason = (explicit?: CompEmptyReason): CompEmptyReason => {
+    if (explicit) return explicit;
+    for (const lvl of levels) {
+      if (lvl.errorCode === "rate_limited" || (lvl.error && /rate[_ ]limit|\b429\b/i.test(lvl.error))) {
+        return "rate_limited";
+      }
+      if (lvl.errorCode === "cloudflare_blocked" || (lvl.error && /cloudflare/i.test(lvl.error))) {
+        return "cloudflare_blocked";
+      }
+      if (lvl.errorCode === "soft_timeout" || (lvl.error && /timeout|timed out|abort/i.test(lvl.error))) {
+        return "timeout";
+      }
+    }
+    return "zero_listings";
+  };
+
+  const buildNoCompsResult = (opts: {
+    status: "no_live_comps" | "thin_market";
+    reason: string;
+    emptyReason: CompEmptyReason;
+    listings?: CompListingEvidence[];
+    usedLevel?: number | null;
+    compCount?: number;
+    outliersRemoved?: number;
+    chaos?: CompPriceResult["comps"]["chaos"];
+    fracturedFloor?: CompPriceResult["comps"]["fracturedFloor"];
+    fracturedFloorDiv?: number;
+    searchUrl?: string | null;
+    extraTips?: string[];
+    extraCaveat?: string;
+    overrideTierBand?: ZeroCompPriceEstimate["tierBand"];
+    overrideMinChaos?: number;
+    overrideMaxChaos?: number;
+    overrideMinEx?: number;
+    overrideMaxEx?: number;
+    overrideMinDiv?: number;
+    overrideMaxDiv?: number;
+    overrideListCurrency?: CompPriceResult["recommendedListCurrency"];
+    overrideStartPrice?: string;
+  }): CompPriceResult => {
+    const h = base();
+    const unrevealed = h.item.rarity === "unique" ? extractDesecratedUniqueInfo(h.item) : null;
+    const unrevealedNote = unrevealed?.hasUnrevealedDesecrated ? formatUnrevealedDesecratedNote(unrevealed.unrevealedLines) : null;
+    const resolvedUrl = opts.searchUrl ?? lastAttemptedUrl ?? h.tradeSearchUrl;
+    const listings = opts.listings ?? [];
+    const sellingTips = [
+      ...(opts.extraTips ?? []),
+      ...(unrevealedNote ? [unrevealedNote.tip] : []),
+      ...h.sellingTips,
+    ];
+    const baseLabelNote =
+      opts.status === "thin_market"
+        ? `Thin market (${reasonShort(opts.reason)}).`
+        : `No live comps (${opts.reason}).`;
+
+    if (allowHeuristicGuess) {
+      const caveat = `${baseLabelNote} Showing low-confidence heuristic estimate because allowHeuristicGuess=true.${opts.extraCaveat ? ` ${opts.extraCaveat}` : ""} ${h.caveat}${unrevealedNote ? ` ${unrevealedNote.caveat}` : ""}`;
+      return {
+        ...h,
+        sellingTips,
+        ...(rates?.source === "trade2_exchange" && !suppliedRates ? { rateSource: "live_exchange" as const } : {}),
+        pricingMethod: "heuristic_fallback",
+        priceStatus: opts.status,
+        priceSource: "heuristic",
+        zeroCompFallback: true,
+        confidence: "low",
+        emptyReason: opts.emptyReason,
+        keyMods,
+        tierBand: opts.overrideTierBand ?? h.tierBand,
+        estimatedMinEx: opts.overrideMinEx ?? h.estimatedMinEx,
+        estimatedMaxEx: opts.overrideMaxEx ?? h.estimatedMaxEx,
+        estimatedMinDiv: opts.overrideMinDiv ?? h.estimatedMinDiv,
+        estimatedMaxDiv: opts.overrideMaxDiv ?? h.estimatedMaxDiv,
+        estimatedMinChaos: opts.overrideMinChaos ?? h.estimatedMinChaos,
+        estimatedMaxChaos: opts.overrideMaxChaos ?? h.estimatedMaxChaos,
+        recommendedListCurrency: opts.overrideListCurrency ?? h.recommendedListCurrency,
+        recommendedStartPrice: opts.overrideStartPrice ?? h.recommendedStartPrice,
+        ...(opts.fracturedFloorDiv != null ? { fractured_floor_div: opts.fracturedFloorDiv } : {}),
+        compSearchUrl: resolvedUrl,
+        tradeSearchUrl: resolvedUrl,
+        caveat,
+        heuristicEstimate: {
+          minEx: h.estimatedMinEx,
+          maxEx: h.estimatedMaxEx,
+          minDiv: h.estimatedMinDiv,
+          maxDiv: h.estimatedMaxDiv,
+          tierBand: h.tierBand,
+        },
+        comps: {
+          levels,
+          usedLevel: opts.usedLevel ?? null,
+          count: opts.compCount ?? listings.length,
+          outliersRemoved: opts.outliersRemoved ?? 0,
+          chaos: opts.chaos ?? null,
+          rates: rates && ratesView(rates),
+          listings,
+          fallbackReason: opts.reason,
+          ...(opts.fracturedFloor ? { fracturedFloor: opts.fracturedFloor } : {}),
+        },
+      };
+    }
+
+    const strictCaveat =
+      opts.status === "thin_market"
+        ? `Thin market (${opts.reason}). Returning ${listings.length} live listing(s) without inventing a numeric price range. Open compSearchUrl to verify listings directly.${opts.extraCaveat ? ` ${opts.extraCaveat}` : ""}${unrevealedNote ? ` ${unrevealedNote.caveat}` : ""}`
+        : `No live comps (${opts.reason}). Numeric estimate withheld rather than guessing — open compSearchUrl to check Trade2 manually.${opts.extraCaveat ? ` ${opts.extraCaveat}` : ""}${unrevealedNote ? ` ${unrevealedNote.caveat}` : ""}`;
+
+    return {
+      ...h,
+      sellingTips,
+      ...(rates?.source === "trade2_exchange" && !suppliedRates ? { rateSource: "live_exchange" as const } : {}),
+      pricingMethod: "heuristic_fallback",
+      priceStatus: opts.status,
+      priceSource: opts.status === "thin_market" ? "live_comps" : "none",
+      zeroCompFallback: true,
+      confidence: "low",
+      emptyReason: opts.emptyReason,
+      keyMods,
+      tierBand: null,
+      estimatedMinEx: null,
+      estimatedMaxEx: null,
+      estimatedMinDiv: null,
+      estimatedMaxDiv: null,
+      estimatedMinChaos: null,
+      estimatedMaxChaos: null,
+      recommendedStartPrice: null,
+      ...(opts.fracturedFloorDiv != null ? { fractured_floor_div: opts.fracturedFloorDiv } : {}),
+      compSearchUrl: resolvedUrl,
+      tradeSearchUrl: resolvedUrl,
+      caveat: strictCaveat,
+      comps: {
+        levels,
+        usedLevel: opts.usedLevel ?? null,
+        count: opts.compCount ?? listings.length,
+        outliersRemoved: opts.outliersRemoved ?? 0,
+        chaos: opts.chaos ?? null,
+        rates: rates && ratesView(rates),
+        listings,
+        fallbackReason: opts.reason,
+        ...(opts.fracturedFloor ? { fracturedFloor: opts.fracturedFloor } : {}),
+      },
+    };
+  };
+
+  function reasonShort(r: string): string {
+    return r.length > 140 ? `${r.slice(0, 137)}...` : r;
+  }
+
+  if (!live) {
+    return buildNoCompsResult({
+      status: "no_live_comps",
+      reason: "live comps disabled",
+      emptyReason: "live_disabled",
+    });
+  }
 
   const heuristic = base();
   const item = heuristic.item;
   const isUnique = item.rarity === "unique";
-  const isJewel = isJewelItem(item.itemClass, item.baseType);
+  const isTablet = !isUnique && isTabletItem(item);
+  const isWaystone = !isUnique && isWaystoneItem(item);
+  const isJewel = !isTablet && !isWaystone && isJewelItem(item.itemClass, item.baseType);
   const headerMetrics = extractItemHeaderMetrics(input.item_text);
   const desecratedInfo = isUnique ? extractDesecratedUniqueInfo(item) : null;
   const fracturedModKeys = new Set((item.fracturedMods ?? []).map(normalizeModKey).filter(Boolean));
@@ -971,29 +1494,35 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
       ...tagDomainLines(item.enchants, "enchant"),
     ]),
   ];
-  if (!isUnique && lines.length === 0 && headerMetrics.dps == null && headerMetrics.spirit == null) {
-    return fallback("item has no explicit mods to search");
+  if (!isUnique && !isTablet && !isWaystone && lines.length === 0 && headerMetrics.dps == null && headerMetrics.spirit == null) {
+    return buildNoCompsResult({
+      status: "no_live_comps",
+      reason: "item has no explicit mods to search",
+      emptyReason: "no_searchable_mods",
+    });
+  }
+  if (isWaystone && item.waystoneMeta?.tier == null && lines.length === 0) {
+    return buildNoCompsResult({
+      status: "no_live_comps",
+      reason: "waystone has no tier or explicit mods to search",
+      emptyReason: "no_searchable_mods",
+    });
   }
   if (isUnique && !item.name?.trim()) {
-    return fallback("unique item has no name to search");
+    return buildNoCompsResult({
+      status: "no_live_comps",
+      reason: "unique item has no name to search",
+      emptyReason: "no_searchable_mods",
+    });
   }
 
   const league = heuristic.league;
-  if (suppliedRates) {
-    const cpd = input.chaos_per_divine!;
-    rates = { chaosPerDivine: cpd, chaosPerExalted: cpd / input.divine_in_exalted!, exaltedPerDivine: input.divine_in_exalted!, source: "trade2_exchange", fetchedAt: new Date().toISOString() };
-  } else {
-    rates = await resolveCompExchangeRates(league, input.trade);
-  }
-  if (!rates.chaosPerDivine || !rates.chaosPerExalted) return fallback("live Currency Exchange rates unavailable");
-  const conv = { chaosPerDivine: rates.chaosPerDivine, chaosPerExalted: rates.chaosPerExalted };
-
   const weights = new Map(heuristic.modBreakdown.map((m) => [m.line, m.weightScore]));
   const statResolveCtx = {
     category: item.itemClass ?? undefined,
     base_type: item.baseType || undefined,
   };
-  if (
+  const needDynamicStats =
     !hasTrade2DynamicStats() &&
     lines.some((l) => {
       if (FLUFF_MOD_RE.test(l)) return false;
@@ -1002,36 +1531,78 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
           ? { ...statResolveCtx, domain: "desecrated" as const }
           : statResolveCtx;
       return resolveTrade2StatId(l, effectiveCtx) === null;
-    })
-  ) {
-    try {
-      await ensureTrade2StatsLoaded({ ...input.trade, defaultLeague: league });
-    } catch {
-      // Non-fatal: proceed with curated stat dictionary if /data/stats is unreachable
-    }
+    });
+
+  // Fetch Currency Exchange rates and dynamic Trade2 stats dictionary in parallel.
+  const ratesPromise: Promise<ExchangeRates> = suppliedRates
+    ? Promise.resolve({
+        chaosPerDivine: input.chaos_per_divine!,
+        chaosPerExalted: input.chaos_per_divine! / input.divine_in_exalted!,
+        exaltedPerDivine: input.divine_in_exalted!,
+        source: "trade2_exchange",
+        fetchedAt: new Date(nowImpl()).toISOString(),
+      })
+    : resolveCompExchangeRates(league, input.trade);
+
+  const statsPromise: Promise<void> = needDynamicStats
+    ? ensureTrade2StatsLoaded({ ...input.trade, defaultLeague: league }).then(
+        () => undefined,
+        () => undefined,
+      )
+    : Promise.resolve();
+
+  const [resolvedRates] = await Promise.all([ratesPromise, statsPromise]);
+  rates = resolvedRates;
+
+  if (!rates.chaosPerDivine || !rates.chaosPerExalted) {
+    return buildNoCompsResult({
+      status: "no_live_comps",
+      reason: "live Currency Exchange rates unavailable",
+      emptyReason: "exchange_unavailable",
+    });
   }
+  const conv = { chaosPerDivine: rates.chaosPerDivine, chaosPerExalted: rates.chaosPerExalted };
+
   const stats = buildCompStats(lines, weights, statResolveCtx, {
     fracturedKeys: fracturedModKeys,
     ...(desecratedInfo ? { desecratedKeys: desecratedInfo.desecratedKeys } : {}),
   });
+  keyMods = [
+    ...stats.pseudo.map((p): CompKeyMod => ({ label: p.label, included: true })),
+    ...stats.mods.map((m): CompKeyMod => ({
+      label: m.label,
+      included: true,
+      ...(m.fractured ? { fractured: true } : {}),
+      ...(m.desecrated ? { desecrated: true } : {}),
+    })),
+    ...stats.omitted,
+  ];
 
-  if (!isUnique) {
+  if (!isUnique && !isTablet && !isWaystone) {
     if (isJewel && stats.pseudo.length + stats.mods.length < 2) {
-      return fallback("jewel has fewer than 2 searchable mods; refusing 1-mod floor");
+      return buildNoCompsResult({
+        status: "no_live_comps",
+        reason: "jewel has fewer than 2 searchable mods; refusing 1-mod floor",
+        emptyReason: "no_searchable_mods",
+      });
     }
     if (stats.pseudo.length + stats.mods.length === 0 && headerMetrics.dps == null && headerMetrics.spirit == null) {
-      return fallback("no searchable mods");
+      return buildNoCompsResult({
+        status: "no_live_comps",
+        reason: "no searchable mods",
+        emptyReason: "no_searchable_mods",
+      });
     }
   }
 
-  const cleanBase = assessCleanCraftingBase(item, heuristic.modBreakdown);
+  const cleanBase = assessCleanCraftingBase(item, heuristic.modBreakdown, input.dataPath);
   const fracturedModLines = item.fracturedMods ?? [];
   const nonFracturedBreakdown = heuristic.modBreakdown.filter(
     (m) => !m.fractured && !fracturedModKeys.has(normalizeModKey(m.line)),
   );
   const hasNonFracturedHighTier = nonFracturedBreakdown.some(
     (m) =>
-      ((m.tier != null && m.tier <= 2) || m.weightScore >= 2.4) &&
+      ((m.tier != null && m.tier <= 2) || (m.tier == null && m.weightScore >= 2.4)) &&
       m.synergyBucket !== "utility",
   );
   const hasKnownChaseSuffix = nonFracturedBreakdown.some((m) => /additional Arrows?\b/i.test(m.line));
@@ -1063,15 +1634,38 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
         headerMetrics,
         league,
       ).map((c) => ({ ...c, tag: "unique" as const }))
-    : cleanBasePlan
-      ? cleanBasePlan.candidates
-      : LEVELS.map((lvl, idx) => ({ lvl, idx }))
-          .filter(({ lvl }) => !isJewel || lvl.mods >= 2)
-          .map(({ lvl, idx }) => levelParams(stats, lvl, item, headerMetrics, league, idx))
-          .filter(({ labels }) => !isJewel || labels.length >= 2);
+    : isWaystone
+      ? buildWaystoneLevelCandidates(item, league)
+      : isTablet
+        ? buildTabletLevelCandidates(stats, item, league)
+        : cleanBasePlan
+          ? cleanBasePlan.candidates
+          : LEVELS.map((lvl, idx) => ({ lvl, idx }))
+              .filter(({ lvl }) => !isJewel || lvl.mods >= 2)
+              .map(({ lvl, idx }) => levelParams(stats, lvl, item, headerMetrics, league, idx))
+              .filter(({ labels }) => !isJewel || labels.length >= 2);
+
+  const toEx = (c: number) => Math.round(c / conv.chaosPerExalted);
+  const toDiv = (c: number) => {
+    const raw = c / conv.chaosPerDivine;
+    if (raw > 0 && raw < 0.05) return Math.round(raw * 10000) / 10000;
+    return Math.round(raw * 100) / 100;
+  };
 
   const minComps = input.minComps ?? 5;
-  type BestComp = { level: number; chaos: number[]; median: number; url: string; report: CompLevelReport; tag?: CompCandidateTag };
+  type PricedEntry = { item: CompLevelCacheItem; chaos: number };
+  type BestComp = {
+    level: number;
+    chaos: number[];
+    keptEntries: PricedEntry[];
+    outliersRemoved: number;
+    median: number;
+    url: string;
+    report: CompLevelReport;
+    tag?: CompCandidateTag;
+    labels: string[];
+    params: Trade2LiveSearchParams;
+  };
   let best: BestComp | null = null;
   const currentBest = (): BestComp | null => best;
   let dilutedFallbackRejected = false;
@@ -1088,14 +1682,108 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     queue.push({ i, candidate, report });
   }
 
-  const hydrateReport = (report: CompLevelReport, entry: CompLevelCacheEntry): { chaos: number[]; summary: ReturnType<typeof summarizeCompPrices> | null } => {
+  const dedupeAndSummarize = (
+    entry: CompLevelCacheEntry,
+  ): {
+    pricedCount: number;
+    chaos: number[];
+    keptEntries: PricedEntry[];
+    summary: ReturnType<typeof summarizeCompPrices> | null;
+  } => {
+    const sourceItems: CompLevelCacheItem[] =
+      Array.isArray(entry.items) && entry.items.length > 0
+        ? entry.items
+        : entry.prices.map((p) => ({
+            price: p,
+            name: "",
+            baseType: "",
+            ilvl: null,
+            quality: 0,
+            sockets: 0,
+            corrupted: false,
+            fractured: false,
+            keyRolls: [],
+            indexed: null,
+            account: null,
+            directUrl: null,
+          }));
+
+    const pricedEntries: PricedEntry[] = [];
+    for (const it of sourceItems) {
+      if (!it.price) continue;
+      const c = toChaos(it.price, conv);
+      if (c === null) continue;
+      pricedEntries.push({ item: it, chaos: c });
+    }
+
+    // Seller account deduplication: keep the cheapest listing per non-empty account name
+    // so a single seller posting multiple bait listings cannot skew quartiles.
+    const cheapestByAccount = new Map<string, PricedEntry>();
+    const unattributed: PricedEntry[] = [];
+    for (const pe of pricedEntries) {
+      const acct = pe.item.account?.trim().toLowerCase();
+      if (!acct) {
+        unattributed.push(pe);
+        continue;
+      }
+      const prev = cheapestByAccount.get(acct);
+      if (!prev || pe.chaos < prev.chaos) {
+        cheapestByAccount.set(acct, pe);
+      }
+    }
+    const deduped = [...cheapestByAccount.values(), ...unattributed].sort((a, b) => a.chaos - b.chaos);
+    if (deduped.length === 0) {
+      return { pricedCount: pricedEntries.length, chaos: [], keptEntries: [], summary: null };
+    }
+
+    const chaosAll = deduped.map((d) => d.chaos);
+    const summary = summarizeCompPrices(chaosAll);
+    let keptEntries = deduped;
+    if (deduped.length >= 4) {
+      const sorted = [...chaosAll].sort((a, b) => a - b);
+      const q1 = quantile(sorted, 0.25);
+      const q3 = quantile(sorted, 0.75);
+      const iqr = q3 - q1;
+      const lo = q1 - 1.5 * iqr;
+      const hi = q3 + 1.5 * iqr;
+      keptEntries = deduped.filter((d) => d.chaos >= lo && d.chaos <= hi);
+    }
+
+    return {
+      pricedCount: pricedEntries.length,
+      chaos: chaosAll,
+      keptEntries,
+      summary,
+    };
+  };
+
+  const toEvidenceList = (entries: PricedEntry[]): CompListingEvidence[] => {
+    const nowMs = nowImpl();
+    return entries.slice(0, CHEAPEST_N).map((pe) => ({
+      price: pe.item.price!,
+      chaosEquivalent: Math.round(pe.chaos * 100) / 100,
+      divEquivalent: toDiv(pe.chaos),
+      exEquivalent: toEx(pe.chaos),
+      name: pe.item.name,
+      baseType: pe.item.baseType,
+      ilvl: pe.item.ilvl,
+      quality: pe.item.quality,
+      sockets: pe.item.sockets,
+      corrupted: pe.item.corrupted,
+      fractured: pe.item.fractured,
+      keyRolls: pe.item.keyRolls,
+      indexed: pe.item.indexed,
+      ageLabel: formatAgeLabel(pe.item.indexed, nowMs),
+      directUrl: pe.item.directUrl,
+    }));
+  };
+
+  const hydrateReport = (report: CompLevelReport, entry: CompLevelCacheEntry) => {
     report.total = entry.total;
-    const priced = entry.prices.filter((p): p is Trade2ItemPrice => Boolean(p));
-    report.priced = priced.length;
-    const chaos = priced.map((p) => toChaos(p, conv)).filter((c): c is number => c !== null);
-    const summary = chaos.length ? summarizeCompPrices(chaos) : null;
+    const { pricedCount, chaos, keptEntries, summary } = dedupeAndSummarize(entry);
+    report.priced = pricedCount;
     report.usable = summary?.kept ?? 0;
-    return { chaos, summary };
+    return { chaos, keptEntries, summary };
   };
 
   const runLevel = async (
@@ -1109,7 +1797,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
       const entry = await searchCompLevel(candidate.params, league, input.trade);
       return { i, candidate, report, entry };
     } catch (err) {
-      report.error = err instanceof Error ? err.message.split(". Open search")[0]! : "search failed";
+      recordCompLevelError(report, err);
       return { i, candidate, report };
     }
   };
@@ -1120,12 +1808,19 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
   ): { stop: boolean } => {
     const { i, candidate, report, entry } = res;
     if (!entry) {
-      if (!recordOnly && report.error && /rate limit/i.test(report.error)) return { stop: true };
+      if (!recordOnly && (report.errorCode === "rate_limited" || (report.error && /rate limit/i.test(report.error)))) {
+        return { stop: true };
+      }
       return { stop: false };
     }
-    const { chaos, summary } = hydrateReport(report, entry);
+    if (entry.tradeUrl && !lastAttemptedUrl) lastAttemptedUrl = entry.tradeUrl;
+    const { chaos, keptEntries, summary } = hydrateReport(report, entry);
     if (recordOnly) return { stop: false };
     const cur = currentBest();
+    // Never let looser levels overwrite a tighter level that already meets MIN_USABLE.
+    if (cur !== null && cur.report.usable >= MIN_USABLE && i > cur.level) {
+      return { stop: true };
+    }
     const isDilutedFallback =
       cur !== null &&
       cur.level <= 1 &&
@@ -1139,8 +1834,21 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
       return { stop: true };
     }
     if (!cur || report.usable > cur.report.usable) {
-      best = { level: i, chaos, median: summary?.median ?? 0, url: entry.tradeUrl, report, tag: candidate.tag };
+      best = {
+        level: i,
+        chaos,
+        keptEntries,
+        outliersRemoved: summary?.removed ?? 0,
+        median: summary?.median ?? 0,
+        url: entry.tradeUrl,
+        report,
+        tag: candidate.tag,
+        labels: candidate.labels,
+        params: candidate.params,
+      };
     }
+    // Stop as soon as level 0 meets MIN_USABLE (preserving tighter level-0 comps), or when >= minComps.
+    if (i === 0 && report.usable >= MIN_USABLE) return { stop: true };
     return { stop: report.usable >= minComps };
   };
 
@@ -1169,12 +1877,35 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
   // Re-widen `best` after the closure assignments above (TypeScript flow analysis does not track them).
   best = currentBest();
 
-  const toEx = (c: number) => Math.round(c / conv.chaosPerExalted);
-  const toDiv = (c: number) => {
-    const raw = c / conv.chaosPerDivine;
-    if (raw > 0 && raw < 0.05) return Math.round(raw * 10000) / 10000;
-    return Math.round(raw * 100) / 100;
+  const updateKeyModsForLevel = (chosenLabels: readonly string[], dpsFilters?: { minDps?: number; minPdps?: number; minEdps?: number }) => {
+    const chosenSet = new Set(chosenLabels.map((l) => l.toLowerCase()));
+    const hasDpsFilter = dpsFilters != null && (dpsFilters.minDps != null || dpsFilters.minPdps != null || dpsFilters.minEdps != null);
+    keyMods = keyMods.map((km) => {
+      if (km.omittedReason && km.omittedReason !== "level_limit") return km;
+      if (chosenSet.has(km.label.toLowerCase())) {
+        return { label: km.label, included: true, ...(km.fractured ? { fractured: true } : {}), ...(km.desecrated ? { desecrated: true } : {}) };
+      }
+      const coveredByDps =
+        hasDpsFilter &&
+        isWeaponModCoveredByDpsFilter({ label: km.label, fractured: km.fractured }, dpsFilters!);
+      return {
+        label: km.label,
+        included: false,
+        omittedReason: coveredByDps ? "covered_by_pseudo" : "level_limit",
+        ...(km.fractured ? { fractured: true } : {}),
+        ...(km.desecrated ? { desecrated: true } : {}),
+      };
+    });
   };
+
+  if (best) {
+    updateKeyModsForLevel(best.labels, {
+      minDps: best.params.min_dps,
+      minPdps: best.params.min_pdps,
+      minEdps: best.params.min_edps,
+    });
+  }
+
   const rate = `1 div = ${Math.round(conv.chaosPerDivine * 10) / 10} chaos = ${Math.round(conv.chaosPerDivine / conv.chaosPerExalted)} ex`;
   const formatStartPrice = (c: number, currency: CompPriceResult["recommendedListCurrency"]) =>
     currency === "divine"
@@ -1188,6 +1919,8 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
   // also query the bare single-fractured base floor so we establish a concrete `fractured_floor_div` anchor.
   let fracturedFloor: NonNullable<CompPriceResult["comps"]["fracturedFloor"]> | null = null;
   let fracturedFloorChaos: number[] | null = null;
+  let fracturedFloorEntries: PricedEntry[] = [];
+  let fracturedFloorOutliers = 0;
   let fracturedFloorLevel: number | null = null;
   let fracturedFloorReport: CompLevelReport | null = null;
   if (cleanBasePlan?.fracturedFloorCandidate && (!best || best.report.usable < minComps)) {
@@ -1197,9 +1930,12 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     levels.push(report);
     try {
       const entry = await searchCompLevel(fc.params, league, input.trade);
-      const { chaos, summary } = hydrateReport(report, entry);
+      if (entry.tradeUrl && !lastAttemptedUrl) lastAttemptedUrl = entry.tradeUrl;
+      const { chaos, keptEntries, summary } = hydrateReport(report, entry);
       if (summary && summary.kept >= 1) {
         fracturedFloorChaos = chaos;
+        fracturedFloorEntries = keptEntries;
+        fracturedFloorOutliers = summary.removed;
         fracturedFloorLevel = fcLevel;
         fracturedFloorReport = report;
         fracturedFloor = {
@@ -1211,60 +1947,125 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
         };
       }
     } catch (err) {
-      report.error = err instanceof Error ? err.message.split(". Open search")[0]! : "search failed";
+      recordCompLevelError(report, err);
     }
   }
 
   const minRequired = best && best.level <= 1 && dilutedFallbackRejected ? 2 : MIN_USABLE;
   const hasComboComps = Boolean(best && best.report.usable >= minRequired);
   const sparseComboCount = !hasComboComps && best ? best.report.usable : 0;
-  const sparseComboSummary =
-    sparseComboCount > 0 && best ? summarizeCompPrices(best.chaos) : null;
+  const sparseComboSummary = sparseComboCount > 0 && best ? summarizeCompPrices(best.chaos) : null;
 
   if (!hasComboComps && fracturedFloor && fracturedFloorChaos && fracturedFloorLevel != null && fracturedFloorReport) {
     if (fracturedFloor.count >= MIN_USABLE) {
       best = {
         level: fracturedFloorLevel,
         chaos: fracturedFloorChaos,
+        keptEntries: fracturedFloorEntries,
+        outliersRemoved: fracturedFloorOutliers,
         median: fracturedFloor.chaos.median,
         url: fracturedFloor.url,
         report: fracturedFloorReport,
         tag: "clean_fractured_floor",
+        labels: fracturedFloorReport.stats,
+        params: cleanBasePlan!.fracturedFloorCandidate!.params,
       };
     } else {
-      const fb = fallback(`only ${sparseComboCount} exact 2-mod combo comps (bare fractured base floor anchored at ${fracturedFloor.div} div from ${fracturedFloor.count} comp(s))`);
+      const floorNote = `Bare single-fractured ${baseLabel} floor (${fracturedFloor.mod}, ${ilvlNote}fractured: true): ${fracturedFloor.div} div from ${fracturedFloor.count} comp(s). Never vendor or list below the bare fractured base.`;
       const floorQ1 = fracturedFloor.chaos.q1;
       const floorQ3 = fracturedFloor.chaos.q3;
-      const minChaos = Math.max(fb.estimatedMinChaos ?? 0, floorQ1);
-      const maxChaos = Math.max(fb.estimatedMaxChaos ?? 0, floorQ3, minChaos);
+      const minChaos = Math.max(heuristic.estimatedMinChaos ?? 0, floorQ1);
+      const maxChaos = Math.max(heuristic.estimatedMaxChaos ?? 0, floorQ3, minChaos);
       const listCurrency: CompPriceResult["recommendedListCurrency"] = minChaos >= conv.chaosPerDivine ? "divine" : "chaos";
-      const floorNote = `Bare single-fractured ${baseLabel} floor (${fracturedFloor.mod}, ${ilvlNote}fractured: true): ${fracturedFloor.div} div from ${fracturedFloor.count} comp(s). Never vendor or list below the bare fractured base.`;
-      return {
-        ...fb,
-        tierBand: safeTierBandForFloor(fb.tierBand, fracturedFloor.div),
-        estimatedMinChaos: minChaos,
-        estimatedMaxChaos: maxChaos,
-        estimatedMinEx: toEx(minChaos),
-        estimatedMaxEx: toEx(maxChaos),
-        estimatedMinDiv: Math.max(fb.estimatedMinDiv, toDiv(minChaos)),
-        estimatedMaxDiv: Math.max(fb.estimatedMaxDiv, toDiv(maxChaos)),
-        recommendedListCurrency: listCurrency,
-        recommendedStartPrice: `${formatStartPrice(minChaos, listCurrency)}; bare fractured base floor ${fracturedFloor.div} div`,
-        fractured_floor_div: fracturedFloor.div,
-        compSearchUrl: fracturedFloor.url,
-        tradeSearchUrl: fracturedFloor.url,
-        caveat: `${floorNote} ${fb.caveat}`,
-        sellingTips: [floorNote, ...fb.sellingTips],
-        comps: { ...fb.comps, fracturedFloor },
-      };
+      const out = buildNoCompsResult({
+        status: "thin_market",
+        reason: `only ${sparseComboCount} exact 2-mod combo comps (bare fractured base floor anchored at ${fracturedFloor.div} div from ${fracturedFloor.count} comp(s))`,
+        emptyReason: "thin_comps",
+        listings: toEvidenceList(fracturedFloorEntries),
+        usedLevel: fracturedFloorLevel,
+        compCount: fracturedFloor.count,
+        outliersRemoved: fracturedFloorOutliers,
+        chaos: fracturedFloor.chaos,
+        fracturedFloor,
+        fracturedFloorDiv: fracturedFloor.div,
+        searchUrl: fracturedFloor.url,
+        extraTips: [floorNote],
+        extraCaveat: floorNote,
+        ...(allowHeuristicGuess
+          ? {
+              overrideTierBand: safeTierBandForFloor(heuristic.tierBand, fracturedFloor.div),
+              overrideMinChaos: minChaos,
+              overrideMaxChaos: maxChaos,
+              overrideMinEx: toEx(minChaos),
+              overrideMaxEx: toEx(maxChaos),
+              overrideMinDiv: Math.max(heuristic.estimatedMinDiv, toDiv(minChaos)),
+              overrideMaxDiv: Math.max(heuristic.estimatedMaxDiv, toDiv(maxChaos)),
+              overrideListCurrency: listCurrency,
+              overrideStartPrice: `${formatStartPrice(minChaos, listCurrency)}; bare fractured base floor ${fracturedFloor.div} div`,
+            }
+          : {}),
+      });
+      return out;
     }
   }
 
   if (!best || (!hasComboComps && best.tag !== "clean_fractured_floor")) {
-    return fallback(`only ${best?.report.usable ?? 0} usable comps (need ${minRequired}+)`);
+    const usable = best?.report.usable ?? 0;
+    if (usable >= 1 && best) {
+      const thinSum = summarizeCompPrices(best.chaos);
+      return buildNoCompsResult({
+        status: "thin_market",
+        reason: `only ${usable} usable comp(s) (need ${minRequired}+)`,
+        emptyReason: "thin_comps",
+        listings: toEvidenceList(best.keptEntries),
+        usedLevel: best.level,
+        compCount: usable,
+        outliersRemoved: thinSum.removed,
+        chaos: { q1: thinSum.q1, median: thinSum.median, q3: thinSum.q3, min: thinSum.min, max: thinSum.max },
+        searchUrl: best.url,
+      });
+    }
+    return buildNoCompsResult({
+      status: "no_live_comps",
+      reason: `only 0 usable comps (need ${minRequired}+)`,
+      emptyReason: deriveEmptyReason(),
+      listings: [],
+      searchUrl: best?.url ?? lastAttemptedUrl ?? heuristic.tradeSearchUrl,
+    });
   }
 
+  const itemSockets = item.sockets ?? 0;
+  const isSkillGemItem = Boolean(item.itemClass && /\bgems?\b/i.test(item.itemClass));
+  const socketFilterDroppedNote = (target: BestComp): { tip: string; caveat: string } | null => {
+    if (isSkillGemItem || isTablet || isWaystone || !(itemSockets > 0)) return null;
+    const matters = isUnique || itemSockets >= 2 || isExceptionalSocketsForClass(item.itemClass ?? "", itemSockets);
+    if (!matters || target.params.min_rune_sockets != null) return null;
+    return {
+      tip: `Socket filter dropped (${itemSockets} rune socket(s) not matched at relaxation level ${target.level}): verify ${itemSockets}-socket listings manually before pricing.`,
+      caveat: `Note: ${itemSockets}-socket rune filter was dropped at relaxation level ${target.level} due to sparse listings — prices may reflect lower-socket copies.`,
+    };
+  };
+
+  // Never mark < MIN_USABLE (1-2 comps) or level-3 (1-mod 55% standard fallback) as live_verified.
+  const isLooseOneModFallback = best.tag === "standard" && best.level >= 3;
   const rawSum = summarizeCompPrices(best.chaos);
+  if (rawSum.kept < MIN_USABLE || isLooseOneModFallback) {
+    const droppedSockets = socketFilterDroppedNote(best);
+    return buildNoCompsResult({
+      status: "thin_market",
+      reason: isLooseOneModFallback
+        ? `only loose 1-mod fallback level ${best.level} matched (${rawSum.kept} listings)`
+        : `only ${rawSum.kept} usable comp(s) (need ${MIN_USABLE}+)`,
+      emptyReason: "thin_comps",
+      listings: toEvidenceList(best.keptEntries),
+      usedLevel: best.level,
+      compCount: rawSum.kept,
+      outliersRemoved: rawSum.removed,
+      chaos: { q1: rawSum.q1, median: rawSum.median, q3: rawSum.q3, min: rawSum.min, max: rawSum.max },
+      searchUrl: best.url,
+      ...(droppedSockets ? { extraTips: [droppedSockets.tip], extraCaveat: droppedSockets.caveat } : {}),
+    });
+  }
   const floorChaosMin = fracturedFloor?.chaos.q1 ?? null;
   const clampedMinChaos = floorChaosMin != null ? Math.max(rawSum.q1, floorChaosMin) : rawSum.q1;
   const clampedMedianChaos = floorChaosMin != null ? Math.max(rawSum.median, floorChaosMin) : rawSum.median;
@@ -1289,7 +2090,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
           : "low";
   const start = formatStartPrice(sum.median, listCurrency);
 
-  let caveat = `Priced from ${sum.kept} live Trade2 comps (${best.level >= 1 ? `spread-sampled ${CHEAPEST_N}, ilvl/class guarded` : `cheapest ${CHEAPEST_N}`}, outliers removed${sum.removed ? `: ${sum.removed}` : ""}; relaxation level ${best.level}). Quartiles of asking prices, not sale prices. The zero-comp heuristic estimate is in heuristicEstimate.`;
+  let caveat = `Priced from ${sum.kept} live Trade2 comps (cheapest cluster up to ${CHEAPEST_N}, seller-deduplicated, outliers removed${sum.removed ? `: ${sum.removed}` : ""}; relaxation level ${best.level}). Quartiles of asking prices, not sale prices. The zero-comp heuristic estimate is in heuristicEstimate.`;
   const sellingTips = [...heuristic.sellingTips];
   if (best.tag === "clean_magic_base_proxy") {
     caveat = `Clean crafting base (${cleanBase.totalExplicitMods}-mod Rare, ${cleanBase.openAffixes} open affixes): priced from ${sum.kept} clean Magic crafting-base comps on ${baseLabel} (${ilvlNote}uncorrupted, unfractured; outliers removed${sum.removed ? `: ${sum.removed}` : ""}) because too few clean open-affix Rare comps were listed. Magic bases can command a slight premium over a 1–2 mod Rare when Magic-to-Rare Essences apply; do not price against bricked 6-mod Rares. Quartiles of asking prices, not sale prices.`;
@@ -1323,6 +2124,12 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     }
   }
 
+  const droppedSockets = socketFilterDroppedNote(best);
+  if (droppedSockets) {
+    sellingTips.unshift(droppedSockets.tip);
+    caveat += ` ${droppedSockets.caveat}`;
+  }
+
   if (desecratedInfo?.hasUnrevealedDesecrated) {
     const unrevealedNote = formatUnrevealedDesecratedNote(desecratedInfo.unrevealedLines);
     sellingTips.unshift(unrevealedNote.tip);
@@ -1331,12 +2138,17 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
 
   const tierBand = fracturedFloor ? safeTierBandForFloor(heuristic.tierBand, fracturedFloor.div) : heuristic.tierBand;
 
-  // Calibration feedback: persist live-vs-heuristic ratio per (base-type, ilvl band) bucket.
+  // Calibration feedback: ONLY record for live_verified level 0-1 comps with >= 5 unique sellers.
+  const uniqueSellers = new Set(
+    best.keptEntries
+      .map((pe) => pe.item.account?.trim().toLowerCase())
+      .filter((a): a is string => Boolean(a)),
+  );
   const liveQ1Div = toDiv(sum.q1);
   const liveQ3Div = toDiv(sum.q3);
   const liveMidDiv = (liveQ1Div + liveQ3Div) / 2;
   const heuristicMidDiv = (heuristic.estimatedMinDiv + heuristic.estimatedMaxDiv) / 2;
-  if (liveMidDiv > 0 && heuristicMidDiv > 0) {
+  if (best.level <= 1 && uniqueSellers.size >= 5 && liveMidDiv > 0 && heuristicMidDiv > 0) {
     recordLiveCalibrationObservation({
       itemClass: item.itemClass,
       baseType: item.baseType,
@@ -1345,14 +2157,16 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     });
   }
 
-  return {
+  const finalResult: CompPriceResult = {
     ...heuristic,
     tierBand,
     sellingTips,
     pricingMethod: "live_comps",
+    priceStatus: "live_verified",
     priceSource: "live_comps",
     zeroCompFallback: false,
     confidence,
+    keyMods,
     estimatedMinEx: toEx(sum.q1),
     estimatedMaxEx: toEx(sum.q3),
     estimatedMinDiv: toDiv(sum.q1),
@@ -1375,8 +2189,15 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
       outliersRemoved: sum.removed,
       chaos: { q1: sum.q1, median: sum.median, q3: sum.q3, min: sum.min, max: sum.max },
       rates: ratesView(rates),
+      listings: toEvidenceList(best.keptEntries),
       ...(fracturedFloor ? { fracturedFloor } : {}),
     },
     heuristicEstimate: { minEx: heuristic.estimatedMinEx, maxEx: heuristic.estimatedMaxEx, minDiv: heuristic.estimatedMinDiv, maxDiv: heuristic.estimatedMaxDiv, tierBand: heuristic.tierBand },
   };
+
+  if (!bypassResultCache) {
+    lruSet(compResultLru, resultCacheKey, { expiresAt: nowImpl() + COMP_RESULT_LRU_TTL_MS, result: finalResult }, COMP_RESULT_LRU_MAX_ENTRIES);
+  }
+
+  return finalResult;
 }

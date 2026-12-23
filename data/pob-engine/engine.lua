@@ -3,7 +3,7 @@
 -- One JSON reply per line on stdout, prefixed "@@". Loads PoB's data once (about 3 s), then each build is fast.
 -- PoB files start with a "#@" marker line; newer LuaJIT builds (Windows, scoop) only skip "#!" lines, so strip it ourselves.
 -- LuaJIT's compiler now and then crashes (access violation) on PoB under Windows; interpreted is about as fast here.
-if jit then jit.off() end
+if jit and package.config:sub(1, 1) == "\\" then jit.off() end
 local realIoStderr = io.stderr
 local rawLoadfile = loadfile
 local function loadfileStripped(name, ...)

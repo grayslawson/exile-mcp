@@ -59,7 +59,8 @@ describe("support ranking", () => {
     const r = rankSupportGems(parsePobBuild(XML), { skill_name: "Ice Shot" });
     assertFits(r);
     expect(r.skill_group_choice).toContain("main socket group");
-    expect(r.calculation).toBe("heuristic_estimate");
+    expect(r.calculation).toBe("pob_engine_required");
+    expect(r.setup_hint).toBeTruthy();
   });
 
   it.skipIf(!HAS_ENGINE)("ranks by PoB DPS", { timeout: 120_000 }, async () => {
@@ -107,10 +108,12 @@ describe("upgrade efficiency", () => {
     expect((await run({ slots: ["Weapon 2"] })).slot_reports[0]!.slot).toBe("Weapon 2");
   });
 
-  it("flags lost resists and labels the estimate without an engine", async () => {
+  it("flags lost resists and labels pob_engine_required without an engine", async () => {
     const res = await run({ slots: ["Helmet"], candidate_items_override: { Helmet: [helmet] } });
-    expect(res.calculation).toBe("heuristic_estimate");
-    expect(res.ranked_upgrades[0]!.method).toBe("heuristic_estimate");
+    expect(res.calculation).toBe("pob_engine_required");
+    expect(res.ranked_upgrades[0]!.method).toBe("pob_engine_required");
+    expect(res.ranked_upgrades[0]!.estimated_dps_delta_pct).toBeNull();
+    expect(res.ranked_upgrades[0]!.estimated_ehp_delta_pct).toBeNull();
     expect(res.ranked_upgrades[0]!.resist_violations).toEqual(["cold resist drops below cap: 34% -> 1%"]);
   });
 

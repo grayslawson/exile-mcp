@@ -114,7 +114,7 @@ export function triageTelemetryEvents(events, opts = {}) {
   const cutoffMs = days > 0 ? nowMs - days * 24 * 60 * 60 * 1000 : 0;
 
   const filtered = events.filter((ev) => {
-    if (!ev || typeof ev !== "object") return false;
+    if (!ev || typeof ev !== "object" || ev.internal === true) return false;
     if (cutoffMs <= 0) return true;
     const rawTs = getEventTimestamp(ev);
     const ts = rawTs ? Date.parse(rawTs) : NaN;
@@ -371,10 +371,9 @@ export function triageTelemetryEvents(events, opts = {}) {
       }
 
       if ((tool === "poe2_explain_mechanic" || tool === "poe2_search_knowledge") && summary.matched === false) {
-        const args = payload.args && typeof payload.args === "object" ? payload.args : {};
         unmatchedMechanics.push({
           tool,
-          query: args.topic ?? args.query ?? null,
+          query: typeof summary.topic === "string" && summary.topic.trim() ? summary.topic.trim() : null,
           timestamp: eventTs,
         });
       }

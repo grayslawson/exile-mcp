@@ -1,0 +1,390 @@
+import { createHash } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, unlinkSync } from "node:fs";
+import { createConnection, createServer, type Server, type Socket } from "node:net";
+import { homedir, userInfo } from "node:os";
+import { dirname, join } from "node:path";
+import {
+  canonicalizePolicyKey,
+  estimateWaitMs,
+  getAllTrackedPolicies,
+  getOrCreatePolicyState,
+  recordPolicyHit,
+  type RateLimitTierState,
+  type Trade2CircuitKind,
+} from "./rateLimiter.js";
+
+/** Maximum JSON line size accepted over the Trade2 IPC broker socket/pipe (64 KiB). */
+const MAX_IPC_LINE_BYTES = 64 * 1024;
+const DEFAULT_IPC_CONNECT_TIMEOUT_MS = 250;
+const DEFAULT_IPC_REQUEST_TIMEOUT_MS = 1_500;
+
+interface IpcAcquireMessage {
+  op: "acquire";
+  id: number;
+  policy: string;
+  lane?: string;
+  maxWaitMs: number;
+}
+
+interface IpcReportMessage {
+  op: "report";
+  id: number;
+  policy: string;
+  status: number;
+  blockedUntilMs: number;
+  tiers?: RateLimitTierState[];
+  hasObservedHeaders?: boolean;
+  updatedAtMs: number;
+}
+
+interface IpcStatusMessage {
+  op: "status";
+  id: number;
+  policy?: string;
+}
+
+type IpcRequestMessage = IpcAcquireMessage | IpcReportMessage | IpcStatusMessage;
+
+export interface IpcAcquireReply {
+  id: number;
+  ok: boolean;
+  waitMs: number;
+  circuit: Trade2CircuitKind;
+  blockedUntilMs: number;
+}
+
+export interface IpcStatusReply {
+  id: number;
+  ok: boolean;
+  policies: Record<string, { blockedUntilMs: number; waitMs: number; circuit: Trade2CircuitKind }>;
+}
+
+interface IpcBrokerHandle {
+  server: Server;
+  socketPath: string;
+  close(): Promise<void>;
+}
+
+let activeBroker: IpcBrokerHandle | null = null;
+
+function isVitestEnv(): boolean {
+  const v = process.env.VITEST;
+  return Boolean(v && v !== "0" && v !== "false");
+}
+
+function isIpcDisabledByEnv(): boolean {
+  const noIpc = process.env.EXILE_MCP_TRADE_NO_IPC?.trim().toLowerCase();
+  if (noIpc === "1" || noIpc === "true" || noIpc === "yes") return true;
+  const noDisk = process.env.EXILE_MCP_TRADE_NO_DISK_CACHE?.trim().toLowerCase();
+  return noDisk === "1" || noDisk === "true" || noDisk === "yes";
+}
+
+function getUidHash(): string {
+  let idStr = "default";
+  try {
+    const info = userInfo();
+    idStr = `${info.uid}:${info.username}`;
+  } catch {
+    idStr = process.env.USERNAME || process.env.USER || "default";
+  }
+  return createHash("sha256").update(idStr).digest("hex").slice(0, 12);
+}
+
+/**
+ * Resolves the Trade2 cross-process IPC socket/pipe path, or returns `null` when IPC is disabled.
+ * Automatically disabled under `VITEST` unless an explicit `socketPath` is provided.
+ *
+ * Security: NEVER sends `POESESSID`, cookies, URLs, or queries over IPC — only policy names,
+ * slot timestamps, lane tags, and numeric rate-limit state.
+ */
+export function resolveTrade2IpcSocketPath(explicitSocketPath?: string): string | null {
+  if (isIpcDisabledByEnv()) return null;
+  const explicit = explicitSocketPath?.trim();
+  if (explicit) return explicit;
+  if (isVitestEnv()) return null;
+  const envPath = process.env.EXILE_MCP_TRADE_IPC_PATH?.trim();
+  if (envPath) return envPath;
+  if (process.platform === "win32") {
+    return `\\\\.\\pipe\\exile-mcp-trade2-${getUidHash()}`;
+  }
+  return join(homedir(), ".exile-mcp", "run", "trade2-queue.sock");
+}
+
+function isUnixSocketPath(socketPath: string): boolean {
+  return !socketPath.startsWith("\\\\.\\pipe\\");
+}
+
+function safeUnlinkSocket(socketPath: string): void {
+  if (!isUnixSocketPath(socketPath)) return;
+  try {
+    if (existsSync(socketPath)) unlinkSync(socketPath);
+  } catch {
+    // ignore cleanup error
+  }
+}
+
+function handleBrokerMessage(raw: IpcRequestMessage, nowImpl: () => number): Record<string, unknown> {
+  const nowMs = nowImpl();
+  if (raw.op === "acquire") {
+    const policy = canonicalizePolicyKey(String(raw.policy || "default"));
+    const est = estimateWaitMs(policy, nowMs);
+    if (est.waitMs === 0) {
+      // Reserve slot atomically inside the broker process
+      recordPolicyHit(policy, nowMs, null);
+    }
+    const state = getOrCreatePolicyState(policy);
+    return {
+      id: raw.id,
+      ok: true,
+      waitMs: est.waitMs,
+      circuit: est.circuit,
+      blockedUntilMs: state.blockedUntilMs,
+    };
+  }
+
+  if (raw.op === "report") {
+    const policy = canonicalizePolicyKey(String(raw.policy || "default"));
+    const state = getOrCreatePolicyState(policy);
+    const activeExisting = state.blockedUntilMs > nowMs ? state.blockedUntilMs : 0;
+    const incomingBlocked = Number(raw.blockedUntilMs) || 0;
+    state.blockedUntilMs = Math.max(activeExisting, incomingBlocked > nowMs ? incomingBlocked : 0);
+    if (Array.isArray(raw.tiers) && raw.tiers.length > 0 && (raw.updatedAtMs ?? 0) >= state.updatedAtMs) {
+      state.tiers = raw.tiers.map((t) => ({ ...t }));
+      state.hasObservedHeaders = Boolean(raw.hasObservedHeaders);
+      state.updatedAtMs = Math.max(state.updatedAtMs, raw.updatedAtMs);
+    }
+    return { id: raw.id, ok: true };
+  }
+
+  if (raw.op === "status") {
+    const policy = raw.policy ? canonicalizePolicyKey(String(raw.policy)) : undefined;
+    const keys = policy ? [policy] : getAllTrackedPolicies();
+    const policies: Record<string, { blockedUntilMs: number; waitMs: number; circuit: Trade2CircuitKind }> = {};
+    for (const key of keys) {
+      const est = estimateWaitMs(key, nowMs);
+      const st = getOrCreatePolicyState(key);
+      policies[key] = {
+        blockedUntilMs: st.blockedUntilMs,
+        waitMs: est.waitMs,
+        circuit: est.circuit,
+      };
+    }
+    return { id: raw.id, ok: true, policies };
+  }
+
+  return { id: (raw as { id?: number }).id ?? 0, ok: false };
+}
+
+/**
+ * Starts the local Trade2 Brokered-Slot IPC server on a Windows named pipe or Unix socket (mode `0600`).
+ * Never throws on `EADDRINUSE` (returns `null` so the caller operates as an IPC client).
+ */
+export async function startTrade2IpcBroker(opts: {
+  socketPath?: string;
+  nowImpl?: () => number;
+} = {}): Promise<IpcBrokerHandle | null> {
+  const socketPath = resolveTrade2IpcSocketPath(opts.socketPath);
+  if (!socketPath) return null;
+  if (activeBroker && activeBroker.socketPath === socketPath) return activeBroker;
+
+  const nowImpl = opts.nowImpl ?? Date.now;
+  if (isUnixSocketPath(socketPath)) {
+    try {
+      const dir = dirname(socketPath);
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      try {
+        chmodSync(dir, 0o700);
+      } catch {
+        // ignore chmod failures on non-POSIX filesystems
+      }
+      safeUnlinkSocket(socketPath);
+    } catch {
+      return null;
+    }
+  }
+
+  const server = createServer((socket: Socket) => {
+    let buffer = "";
+    socket.on("data", (chunk: Buffer) => {
+      buffer += chunk.toString("utf8");
+      if (Buffer.byteLength(buffer, "utf8") > MAX_IPC_LINE_BYTES) {
+        socket.destroy();
+        return;
+      }
+      let nlIdx = buffer.indexOf("\n");
+      while (nlIdx >= 0) {
+        const line = buffer.slice(0, nlIdx).trim();
+        buffer = buffer.slice(nlIdx + 1);
+        if (line) {
+          try {
+            const parsed = JSON.parse(line) as IpcRequestMessage;
+            const reply = handleBrokerMessage(parsed, nowImpl);
+            socket.write(`${JSON.stringify(reply)}\n`);
+          } catch {
+            socket.write(`${JSON.stringify({ id: 0, ok: false })}\n`);
+          }
+        }
+        nlIdx = buffer.indexOf("\n");
+      }
+    });
+    socket.on("error", () => {
+      // Ignore client disconnects
+    });
+  });
+
+  const started = await new Promise<boolean>((resolve) => {
+    const onError = () => {
+      server.removeListener("listening", onListening);
+      resolve(false);
+    };
+    const onListening = () => {
+      server.removeListener("error", onError);
+      if (isUnixSocketPath(socketPath)) {
+        try {
+          chmodSync(socketPath, 0o600);
+        } catch {
+          // ignore
+        }
+      }
+      resolve(true);
+    };
+    server.once("error", onError);
+    server.once("listening", onListening);
+    server.listen(socketPath);
+  });
+
+  if (!started) {
+    return null;
+  }
+
+  const handle: IpcBrokerHandle = {
+    server,
+    socketPath,
+    async close() {
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve());
+      });
+      safeUnlinkSocket(socketPath);
+      if (activeBroker === handle) activeBroker = null;
+    },
+  };
+  activeBroker = handle;
+  return handle;
+}
+
+export async function stopTrade2IpcBroker(): Promise<void> {
+  if (activeBroker) {
+    await activeBroker.close();
+  }
+}
+
+async function sendIpcRequest<T>(
+  socketPath: string,
+  payload: Omit<IpcAcquireMessage, "id"> | Omit<IpcReportMessage, "id"> | Omit<IpcStatusMessage, "id">,
+  timeoutMs = DEFAULT_IPC_REQUEST_TIMEOUT_MS,
+): Promise<T | null> {
+  return new Promise<T | null>((resolve) => {
+    let done = false;
+    const finish = (value: T | null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      try {
+        socket.destroy();
+      } catch {
+        // ignore
+      }
+      resolve(value);
+    };
+
+    const socket = createConnection(socketPath);
+    const timer = setTimeout(() => finish(null), Math.max(DEFAULT_IPC_CONNECT_TIMEOUT_MS, timeoutMs));
+    let buffer = "";
+
+    socket.once("connect", () => {
+      try {
+        // Never include POESESSID or cookies in IPC payload
+        socket.write(`${JSON.stringify({ ...payload, id: 1 })}\n`);
+      } catch {
+        finish(null);
+      }
+    });
+
+    socket.on("data", (chunk: Buffer) => {
+      buffer += chunk.toString("utf8");
+      if (Buffer.byteLength(buffer, "utf8") > MAX_IPC_LINE_BYTES) {
+        finish(null);
+        return;
+      }
+      const nlIdx = buffer.indexOf("\n");
+      if (nlIdx >= 0) {
+        const line = buffer.slice(0, nlIdx).trim();
+        try {
+          finish(JSON.parse(line) as T);
+        } catch {
+          finish(null);
+        }
+      }
+    });
+
+    socket.once("error", () => finish(null));
+    socket.once("end", () => finish(null));
+  });
+}
+
+/** Requests a coordinated slot check/reservation from the local IPC broker (returns `null` if unavailable). */
+export async function requestIpcSlot(opts: {
+  policy: string;
+  lane?: string;
+  maxWaitMs: number;
+  socketPath?: string;
+}): Promise<IpcAcquireReply | null> {
+  const socketPath = resolveTrade2IpcSocketPath(opts.socketPath);
+  if (!socketPath) return null;
+  // Don't loop back into ourselves if this process hosts the broker — caller already holds local state.
+  if (activeBroker && activeBroker.socketPath === socketPath) return null;
+  return sendIpcRequest<IpcAcquireReply>(socketPath, {
+    op: "acquire",
+    policy: canonicalizePolicyKey(opts.policy),
+    lane: opts.lane,
+    maxWaitMs: opts.maxWaitMs,
+  });
+}
+
+/** Reports observed rate-limit cooldown/tiers (NO cookies or secrets) to the local IPC broker. */
+export async function reportIpcHeaders(opts: {
+  policy: string;
+  status: number;
+  blockedUntilMs: number;
+  tiers?: RateLimitTierState[];
+  hasObservedHeaders?: boolean;
+  updatedAtMs: number;
+  socketPath?: string;
+}): Promise<boolean> {
+  const socketPath = resolveTrade2IpcSocketPath(opts.socketPath);
+  if (!socketPath) return false;
+  if (activeBroker && activeBroker.socketPath === socketPath) return false;
+  const reply = await sendIpcRequest<{ ok?: boolean }>(socketPath, {
+    op: "report",
+    policy: canonicalizePolicyKey(opts.policy),
+    status: opts.status,
+    blockedUntilMs: opts.blockedUntilMs,
+    tiers: opts.tiers,
+    hasObservedHeaders: opts.hasObservedHeaders,
+    updatedAtMs: opts.updatedAtMs,
+  });
+  return Boolean(reply?.ok);
+}
+
+/** Queries status from the local IPC broker (returns `null` if unavailable). */
+export async function queryIpcStatus(opts: {
+  policy?: string;
+  socketPath?: string;
+} = {}): Promise<IpcStatusReply | null> {
+  const socketPath = resolveTrade2IpcSocketPath(opts.socketPath);
+  if (!socketPath) return null;
+  return sendIpcRequest<IpcStatusReply>(socketPath, {
+    op: "status",
+    ...(opts.policy ? { policy: canonicalizePolicyKey(opts.policy) } : {}),
+  });
+}

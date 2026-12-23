@@ -5,7 +5,7 @@ import { matchesTargetMod } from "../crafting/targetMatch.js";
 import { resolveBundledModPool } from "../data/pools.js";
 import { fetchPoe2ScoutPrices, type FetcherOptions, type Poe2ScoutPriceItem } from "../meta/fetchers.js";
 import type { ModPoolSpec, ModTierSpec } from "../types.js";
-import type { Trade2SearchOptions } from "../trade/search.js";
+import { getTrade2RateLimitCooldownMs, Trade2RequestError, type Trade2SearchOptions } from "../trade/search.js";
 import { buildTrade2SearchUrl, DEFAULT_POE2_LEAGUE } from "../trade/url.js";
 import { priceItemWithComps } from "./compPricing.js";
 import { createPhaseTimer, type PhaseTimingDebug } from "../util/phaseTiming.js";
@@ -543,14 +543,26 @@ async function queryLiveCompDiv(
   opts: ScanProfitCraftsOptions,
 ): Promise<{ div: number | null; url: string | null; rateLimited: boolean; reason?: string }> {
   const itemText = buildSampleItemText(archetype, pool, targets);
-  const res = await priceItemWithComps({
-    item_text: itemText,
-    league,
-    divine_in_exalted: exPerDiv,
-    chaos_per_divine: opts.chaos_per_divine,
-    liveComps: true,
-    trade: opts.trade,
-  });
+  const tradeOpts: Trade2SearchOptions = {
+    ...opts.trade,
+    priority: opts.trade?.priority ?? "P3",
+  };
+  let res: Awaited<ReturnType<typeof priceItemWithComps>>;
+  try {
+    res = await priceItemWithComps({
+      item_text: itemText,
+      league,
+      divine_in_exalted: exPerDiv,
+      chaos_per_divine: opts.chaos_per_divine,
+      liveComps: true,
+      trade: tradeOpts,
+    });
+  } catch (err) {
+    if (err instanceof Trade2RequestError && err.code === "rate_limited") {
+      return { div: null, url: null, rateLimited: true, reason: err.message };
+    }
+    throw err;
+  }
 
   if (res.pricingMethod === "live_comps" && res.comps.chaos && res.comps.rates?.chaosPerDivine) {
     const medDiv = round2(res.comps.chaos.median / res.comps.rates.chaosPerDivine);
@@ -561,7 +573,13 @@ async function queryLiveCompDiv(
     };
   }
 
-  const rateLimited = res.comps.levels.some((l) => Boolean(l.error && /rate limit/i.test(l.error)));
+  const maxWaitMs = tradeOpts.maxWaitMs ?? 7_000;
+  const now = (tradeOpts.nowImpl ?? Date.now)();
+  const cooldownActive =
+    getTrade2RateLimitCooldownMs("trade-search", now) > maxWaitMs ||
+    getTrade2RateLimitCooldownMs("trade-fetch", now) > maxWaitMs;
+  const rateLimited =
+    cooldownActive || res.comps.levels.some((l) => Boolean(l.error && /rate_limited|rate limit|\b429\b/i.test(l.error)));
   return {
     div: null,
     url: null,

@@ -14,6 +14,7 @@ import { createExileMcpHttpServer, verifyBearerToken } from "./cli.js";
 import { POE2_RULES_MD, runInit } from "./init.js";
 import { checkPoe2Copy } from "../knowledge/glossary.js";
 import { formatDataVintage, getDataVintage } from "../data/vintage.js";
+import { LastGoodStore } from "../meta/sourcing.js";
 import {
   attachNextToolHints,
   attachUpdateAvailableNotice,
@@ -242,12 +243,16 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(String(sc.strategic_flow)).toContain("fracture key prefix/suffix (4+ fracturable mods");
     expect(sc.ui_card).toMatchObject({ kind: "craft_plan", resourceUri: "exile-mcp://ui/craft-card" });
     expect(meta?.ui).toEqual({ resourceUri: "exile-mcp://ui/craft-card", cardKind: "craft_plan" });
+    const textBody = JSON.parse((res?.result as { content: Array<{ text: string }> }).content[0]!.text) as Record<string, unknown>;
+    expect(textBody.ui_card).toBeUndefined();
     expect(sc.provenance).toEqual({
       engine: "exile-mcp",
       version: EXILE_MCP_VERSION,
       patch: "1.0.0c",
       verifiedByRulesEngine: true,
+      confidence: "community_estimate",
       data_vintage: formatDataVintage(),
+      price_source: "bundled_defaults",
     });
   });
 
@@ -397,6 +402,10 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
       "windsurf",
       "codex",
       "antigravity",
+      "gemini",
+      "cline",
+      "roo",
+      "zed",
       "opencode",
       "t3",
     ]);
@@ -574,7 +583,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(verifyBearerToken("Bearer wrong", "secret-123")).toBe(false);
     expect(verifyBearerToken(undefined, "secret-123")).toBe(false);
 
-    const server = createExileMcpHttpServer({ token: "secret-123" });
+    const server = createExileMcpHttpServer({ token: "secret-123", profile: "full" });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const addr = server.address() as AddressInfo;
     const base = `http://127.0.0.1:${addr.port}`;
@@ -632,6 +641,27 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
       const regexJson = (await okRest.json()) as { false_positives: number; within_client_limit: boolean };
       expect(regexJson.false_positives).toBe(0);
       expect(regexJson.within_client_limit).toBe(true);
+
+      // Verify core profile blocks non-core tools over REST /api/tools/:name
+      const coreServer = createExileMcpHttpServer({ token: "secret-123", profile: "core" });
+      await new Promise<void>((resolve) => coreServer.listen(0, "127.0.0.1", resolve));
+      const coreBase = `http://127.0.0.1:${(coreServer.address() as AddressInfo).port}`;
+      try {
+        const coreStatus = await fetch(`${coreBase}/api/tools/exile-mcp_status`, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: "Bearer secret-123" },
+          body: "{}",
+        });
+        expect(coreStatus.status).toBe(200);
+        const coreBlocked = await fetch(`${coreBase}/api/tools/poe2_regex`, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: "Bearer secret-123" },
+          body: JSON.stringify({ domain: "waystone" }),
+        });
+        expect(coreBlocked.status).toBe(404);
+      } finally {
+        await new Promise<void>((resolve) => coreServer.close(() => resolve()));
+      }
 
       const unauth = await fetch(`${base}/mcp`, {
         method: "POST",
@@ -769,7 +799,9 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     const parsed = parsePobBuild(realPobXml);
     const audited = auditPobBuild(parsed);
     expect(audited.stats.dps).toBe(1845201);
-    expect(audited.stats.dewatered_dps).toBeGreaterThan(1_000_000);
+    expect(audited.stats.dps_adjustment_method).toBe("pob_engine_required");
+    expect(audited.stats.dewatered_dps).toBeNull();
+    expect(audited.stats.pinnacle_boss_dps).toBeNull();
     expect(audited.stats.life).toBe(3200);
 
     // H3: poe.ninja meta defaults to public challenge league instead of private league (PL...)
@@ -979,6 +1011,111 @@ Implicits: 0
     const mechSc = (mechRes?.result as { structuredContent: { matched: unknown; provenance: Record<string, unknown> } }).structuredContent;
     expect(mechSc.matched).toBeNull();
     expect(mechSc.provenance.verifiedByRulesEngine).toBe(false);
+    expect(mechSc.provenance.confidence).toBe("unverified");
+
+    // 5. Allowlist-by-default: unknown tools & nested validation/batch checks
+    const { isRulesEngineVerified, computeProvenanceConfidence } = await import("./server.js");
+    expect(isRulesEngineVerified({}, "poe2_some_unlisted_tool")).toBe(false);
+    expect(isRulesEngineVerified({}, undefined)).toBe(false);
+    expect(
+      isRulesEngineVerified({ validation: { verdict: "invalid" } }, "poe2_craft_plan"),
+    ).toBe(false);
+    expect(
+      isRulesEngineVerified({ provenance: { calculation_method: "heuristic_fallback" } }, "poe2_pob_audit"),
+    ).toBe(false);
+    expect(
+      isRulesEngineVerified({ results: [{ title: "x" }] }, "poe2_search_knowledge", { includeWiki: true }),
+    ).toBe(false);
+    expect(
+      isRulesEngineVerified(
+        {
+          results: [
+            { ok: true, result: { provenance: { verifiedByRulesEngine: true } } },
+            { ok: true, result: { provenance: { verifiedByRulesEngine: false } } },
+          ],
+        },
+        "poe2_module",
+      ),
+    ).toBe(false);
+    expect(
+      isRulesEngineVerified(
+        {
+          results: [
+            { ok: true, result: { provenance: { verifiedByRulesEngine: true } } },
+          ],
+        },
+        "poe2_module",
+      ),
+    ).toBe(true);
+    expect(computeProvenanceConfidence({}, "poe2_prices_live", false)).toBe("live_market");
+    expect(computeProvenanceConfidence({}, "poe2_commander_plan", false)).toBe("heuristic");
+    expect(computeProvenanceConfidence({}, "poe2_boss_ev", false)).toBe("community_estimate");
+    expect(computeProvenanceConfidence({}, "poe2_regex", true)).toBe("authoritative");
+    expect(computeProvenanceConfidence({}, "poe2_unknown", false)).toBe("unverified");
+  });
+
+  it("nests map_filters in Trade2 schemas while preserving legacy flat arguments, gates ui_card in text, and supports adapter profiles + compact batch", async () => {
+    const tradeUrlTool = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_trade_url")!;
+    const tradeSearchTool = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_trade_search")!;
+    expect(tradeUrlTool.inputSchema.properties).toHaveProperty("map_filters");
+    expect(tradeSearchTool.inputSchema.properties).toHaveProperty("map_filters");
+    expect(tradeUrlTool.inputSchema.properties).not.toHaveProperty("min_waystone_tier");
+    expect(tradeSearchTool.inputSchema.properties).not.toHaveProperty("min_waystone_tier");
+
+    const handle = createExileMcpMcpHandler({ profile: "core" });
+    const nestedUrlRes = await handle({
+      jsonrpc: "2.0",
+      id: "trade-nested",
+      method: "tools/call",
+      params: { name: "poe2_trade_url", arguments: { category: "map.waystone", map_filters: { min_waystone_tier: 15, min_revives: 3 } } },
+    });
+    const flatUrlRes = await handle({
+      jsonrpc: "2.0",
+      id: "trade-flat",
+      method: "tools/call",
+      params: { name: "poe2_trade_url", arguments: { category: "map.waystone", min_waystone_tier: 15, min_revives: 3 } },
+    });
+    expect(
+      (nestedUrlRes?.result as { structuredContent: { filters: unknown } }).structuredContent.filters,
+    ).toEqual(
+      (flatUrlRes?.result as { structuredContent: { filters: unknown } }).structuredContent.filters,
+    );
+
+    // Compact batch strips inner redundant ui_card / next_tools / elicitation_hint
+    const batchRes = await handle({
+      jsonrpc: "2.0",
+      id: "batch-compact",
+      method: "tools/call",
+      params: {
+        name: "poe2_module",
+        arguments: {
+          action: "batch",
+          compact: true,
+          calls: [{ tool: "poe2_regex", args: { domain: "waystone", avoid_hazards: true, archetypes: ["es_ci"], max_chars: 50 } }],
+        },
+      },
+    });
+    const batchSc = (batchRes?.result as { structuredContent: { results: Array<{ ok: boolean; result: Record<string, unknown> }> } }).structuredContent;
+    expect(batchSc.results[0]?.ok).toBe(true);
+    expect(batchSc.results[0]?.result.ui_card).toBeUndefined();
+    expect(batchSc.results[0]?.result.next_tools).toBeUndefined();
+    expect(batchSc.results[0]?.result.elicitation_hint).toBeUndefined();
+
+    // Adapters support { profile: "core" | "full" } and deduplicated OpenAPI summaries (<= 80 chars)
+    expect(getOpenAiTools({ profile: "core" })).toHaveLength(10);
+    expect(getAnthropicTools({ profile: "core" })).toHaveLength(10);
+    const coreSpec = getOpenApiSpec("http://localhost:8091", { profile: "core" }) as { paths: Record<string, { post?: { summary?: string } }> };
+    expect(Object.keys(coreSpec.paths)).toHaveLength(11);
+    for (const pathObj of Object.values(coreSpec.paths)) {
+      if (pathObj.post?.summary) {
+        expect(pathObj.post.summary.length).toBeLessThanOrEqual(80);
+      }
+    }
+
+    // Minified resources/read JSON (no pretty-print indentation)
+    const mechResource = await handle({ jsonrpc: "2.0", id: "min-res", method: "resources/read", params: { uri: "exile-mcp://mechanics/1.0" } });
+    const mechText = (mechResource?.result as { contents: Array<{ text: string }> }).contents[0]!.text;
+    expect(mechText).not.toContain('\n  "');
   });
 
   it("enforces schema fixes, anti-hallucination roadmap error, and static estimate disclosures", async () => {
@@ -1152,6 +1289,7 @@ Implicits: 0
     };
     expect(firstRes.structuredContent.update_available?.latest).toBe("99.0.0");
     expect(firstRes.structuredContent.update_available?.summary).toBe(expectedSummary);
+    expect(checkPoe2Copy(firstRes.content[0]?.text ?? "")).toBeDefined();
     expect(firstRes.content[0]?.text).toBe(JSON.stringify(firstRes.structuredContent));
     expect(firstRes.content[0]?.text).not.toContain('\n  "');
 
@@ -1559,6 +1697,124 @@ describe("next-tool hints in errors and empty results (H5)", () => {
       const result = res?.result as { isError?: boolean; content?: Array<{ text: string }> };
       expect(result.isError).toBe(true);
       expect(result.content?.[0]?.text).toContain("non-empty query");
+    }
+  });
+});
+
+describe("Trust-4 wiring: allow_heuristic_guess & live craft price provenance", () => {
+  it("exposes allow_heuristic_guess on poe2_price_item and poe2_price_batch schemas", () => {
+    const priceItem = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_price_item");
+    const priceBatch = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_price_batch");
+    const pProp = (priceItem?.inputSchema.properties as Record<string, { type?: string; description?: string }>)
+      .allow_heuristic_guess;
+    const bProp = (priceBatch?.inputSchema.properties as Record<string, { type?: string; description?: string }>)
+      .allow_heuristic_guess;
+    expect(pProp?.type).toBe("boolean");
+    expect(pProp?.description).toMatch(/default false/i);
+    expect(bProp?.type).toBe("boolean");
+    expect(bProp?.description).toMatch(/default false/i);
+  });
+
+  it("stamps provenance.price_source as bundled_defaults when cache is cold and live_cached when warm on disk", async () => {
+    const prevMetaDir = process.env.EXILE_MCP_META_CACHE_DIR;
+    const tempDir = mkdtempSync(join(tmpdir(), "exile-mcp-craft-price-cache-"));
+    try {
+      process.env.EXILE_MCP_META_CACHE_DIR = tempDir;
+      const handle = createExileMcpMcpHandler({ defaultLeague: "Conquerors" });
+
+      const coldPlan = await handle({
+        jsonrpc: "2.0",
+        id: "cold-plan",
+        method: "tools/call",
+        params: {
+          name: "poe2_craft_plan",
+          arguments: { base: "Rings", ilvl: 82, targets: ["maximum Life"] },
+        },
+      });
+      const coldPlanData = (coldPlan?.result as { structuredContent?: { provenance?: { price_source?: string } } })
+        .structuredContent;
+      expect(coldPlanData?.provenance?.price_source).toBe("bundled_defaults");
+
+      const sampleItem = [
+        "Rarity: Rare",
+        "Test Band",
+        "Ruby Ring",
+        "--------",
+        "Item Level: 82",
+        "--------",
+        "+25% to Fire Resistance (implicit)",
+        "--------",
+        "+50 to maximum Life",
+      ].join("\n");
+      const coldNext = await handle({
+        jsonrpc: "2.0",
+        id: "cold-next",
+        method: "tools/call",
+        params: {
+          name: "poe2_craft_next",
+          arguments: { item_text: sampleItem, targets: ["Cold Resistance"] },
+        },
+      });
+      const coldNextData = (coldNext?.result as { structuredContent?: { provenance?: { price_source?: string } } })
+        .structuredContent;
+      expect(coldNextData?.provenance?.price_source).toBe("bundled_defaults");
+
+      // Warm the poe2scout last-good disk cache in tempDir
+      const store = new LastGoodStore({
+        namespace: "poe2scout",
+        dir: join(tempDir, "poe2scout"),
+        ttlMs: 24 * 3_600_000,
+      });
+      store.set("conquerors|currency", {
+        items: [
+          { name: "Divine Orb", priceEx: 310 },
+          { name: "Exalted Orb", priceEx: 1 },
+          { name: "Chaos Orb", priceEx: 4 },
+        ],
+      });
+
+      const warmPlan = await handle({
+        jsonrpc: "2.0",
+        id: "warm-plan",
+        method: "tools/call",
+        params: {
+          name: "poe2_craft_plan",
+          arguments: { base: "Rings", ilvl: 82, targets: ["maximum Life"] },
+        },
+      });
+      const warmPlanData = (warmPlan?.result as { structuredContent?: { provenance?: { price_source?: string } } })
+        .structuredContent;
+      expect(warmPlanData?.provenance?.price_source).toBe("live_cached");
+
+      const warmNext = await handle({
+        jsonrpc: "2.0",
+        id: "warm-next",
+        method: "tools/call",
+        params: {
+          name: "poe2_craft_next",
+          arguments: { item_text: sampleItem, targets: ["Cold Resistance"] },
+        },
+      });
+      const warmNextData = (warmNext?.result as { structuredContent?: { provenance?: { price_source?: string } } })
+        .structuredContent;
+      expect(warmNextData?.provenance?.price_source).toBe("live_cached");
+
+      const callerPlan = await handle({
+        jsonrpc: "2.0",
+        id: "caller-plan",
+        method: "tools/call",
+        params: {
+          name: "poe2_craft_plan",
+          arguments: { base: "Rings", ilvl: 82, targets: ["maximum Life"], prices: { exaltEx: 1 } },
+        },
+      });
+      const callerPlanData = (callerPlan?.result as { structuredContent?: { provenance?: { price_source?: string } } })
+        .structuredContent;
+      expect(callerPlanData?.provenance?.price_source).toBe("caller_override");
+    } finally {
+      if (prevMetaDir === undefined) delete process.env.EXILE_MCP_META_CACHE_DIR;
+      else process.env.EXILE_MCP_META_CACHE_DIR = prevMetaDir;
+      rmSync(tempDir, { recursive: true, force: true });
     }
   });
 });

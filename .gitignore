@@ -1,6 +1,8 @@
 node_modules/
 dist/
 dist-mcpb/
+dist-desktop/
+apps/desktop/src-tauri/target/
 *.mcpb
 data/gamedata.sqlite
 data/gamedata.sqlite-*

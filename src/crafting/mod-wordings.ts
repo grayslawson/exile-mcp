@@ -16,40 +16,47 @@ export const KNOWN_MOD_WORDINGS = [
   "Enemies Pinned by you are Pacified",
   "Trigger Eternal Screams when you Pin a target",
   "#% increased maximum Mana",
-  // Base attribute/defence mods and values rendered with roll ranges in
-  // parentheses by advanced item text (e.g. "+(10-15) to Strength").
+  // Base attribute/defence/resistance/rarity mods rendered with bare or
+  // rolled parenthesized ranges in advanced item text (e.g. "+(10-15) to Strength",
+  // "+(#-#)% to Lightning Resistance").
   "#% increased Energy Shield",
-  "+(##)% increased Energy Shield",
-  "(##)% increased Energy Shield",
-  "+(#-#)% increased Energy Shield",
-  "(#-#)% increased Energy Shield",
+  "#% increased Rarity of Items found",
   "# to Strength",
-  "+(##) to Strength",
-  "(##) to Strength",
-  "+(#-#) to Strength",
-  "(#-#) to Strength",
   "# to Dexterity",
-  "#(##) to Dexterity",
-  "+(##) to Dexterity",
-  "(##) to Dexterity",
-  "+(#-#) to Dexterity",
-  "(#-#) to Dexterity",
+  "# to Intelligence",
+  "# to all Attributes",
+  "# to maximum Life",
   "# to maximum Energy Shield",
-  "+(##) to maximum Energy Shield",
-  "(##) to maximum Energy Shield",
-  "+(#-#) to maximum Energy Shield",
-  "(#-#) to maximum Energy Shield",
+  "+#% to Lightning Resistance",
+  "+#% to Fire Resistance",
+  "+#% to Cold Resistance",
+  "+#% to Chaos Resistance",
+  "+#% to all Elemental Resistances",
   "When you kill a Rare monster, you gain its Modifiers for # seconds",
 ] as const;
 
 const NUMBER_RE = /[+-]?\d+(?:\.\d+)?/g;
 const EDGE_QUOTES_RE = /^[\s"'“”‘’]+|[\s"'“”‘’]+$/g;
+const PAREN_RANGE_INNER = "[+-]?(?:\\d+(?:\\.\\d+)?|#)";
+// Collapses advanced tooltip roll+range (e.g. `40(36-40)` -> `40`, `15(10-20)` -> `15`).
+const VALUE_WITH_PAREN_RANGE_RE = new RegExp(
+  `(${PAREN_RANGE_INNER})\\(\\s*${PAREN_RANGE_INNER}(?:\\s*-\\s*${PAREN_RANGE_INNER})?\\s*\\)`,
+  "g",
+);
+// Collapses bare parenthesized roll ranges (e.g. `(10-15)`, `(#-#)`, `(##)` -> `#`).
+const BARE_PAREN_RANGE_RE = new RegExp(
+  `\\(\\s*(?:${PAREN_RANGE_INNER}(?:\\s*-\\s*${PAREN_RANGE_INNER})?|##)\\s*\\)`,
+  "g",
+);
 
-/** Normalize a item-text line or template to a comparable lowercase wording. */
+/** Normalize an item-text line or template to a comparable lowercase wording. */
 export function normalizeModWording(text: string): string {
   return text
     .replace(EDGE_QUOTES_RE, "")
+    .replace(VALUE_WITH_PAREN_RANGE_RE, "$1")
+    .replace(BARE_PAREN_RANGE_RE, "#")
     .replace(NUMBER_RE, "#")
+    .replace(/\+(?=#)/g, "")
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();

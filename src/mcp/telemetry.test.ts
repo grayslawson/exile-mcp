@@ -4,16 +4,23 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_GAME_PATCH } from "../data/vintage.js";
 import { createExileMcpMcpHandler, EXILE_MCP_VERSION } from "./server.js";
 import {
   buildSampleTelemetryPreview,
+  compareSessionToCommunity,
   extractTelemetryOutcome,
+  fetchCommunityCalibration,
+  getLocalSessionStats,
   getMonthlyAnonymousId,
   getOptInTelemetryTip,
   isInternalTelemetry,
   isTelemetryEnabled,
   loadUserConfig,
   parseSoldPriceToEx,
+  readCachedCommunityCalibration,
+  recordLocalSessionEvent,
+  recordOptInOverlayAction,
   recordOptInToolOutcome,
   sanitizeTelemetryString,
   sanitizeTelemetryValue,
@@ -1287,27 +1294,27 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
       itemClass: "Body Armours",
       ilvl: 80,
       unknownMods: [
-        "+142 to Armour",
-        "Adds 12 to 24 Fire Damage to Attacks",
+        "+142 to Mythic Ward",
+        "Adds 12 to 24 Astral Damage to Attacks",
         "https://evil.example/leak?x=1",
         "email@example.com",
-        "+18% to Fire Resistance",
-        "+25% to Cold Resistance",
-        "+30% to Lightning Resistance",
-        "+40% to Chaos Resistance",
+        "+18% to Mythic Resistance",
+        "+(20-25)% to Astral Resistance",
+        "+(#-#)% to Cosmic Resistance",
+        "+40% to Void Resistance",
         "Extra very long mod description exceeding eighty characters should be truncated cleanly at eighty chars",
       ],
     });
     expect(parsedUnknown.unknownModTemplates).toEqual([
-      "+# to Armour",
-      "Adds # to # Fire Damage to Attacks",
-      "+#% to Fire Resistance",
-      "+#% to Cold Resistance",
-      "+#% to Lightning Resistance",
+      "+# to Mythic Ward",
+      "Adds # to # Astral Damage to Attacks",
+      "+#% to Mythic Resistance",
+      "+#% to Astral Resistance",
+      "+#% to Cosmic Resistance",
     ]);
     expect((parsedUnknown.unknownModTemplates as string[]).length).toBe(5);
 
-    // 1b. Flavour prose and known 1.0 wordings are excluded from unknownModTemplates; real unknown mods remain.
+    // 1b. Flavour prose, known 1.0 wordings, and bundled pool mods (including bare range forms) are excluded; real unknown mods remain.
     const parsedFlavourAndKnown = extractTelemetryOutcome("poe2_parse_item", {
       itemClass: "Body Armours",
       ilvl: 80,
@@ -1317,12 +1324,26 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
         "18% increased maximum Mana",
         "Deal no Elemental Damage",
         "+18% to Fire Resistance",
-        "Adds 12 to 24 Fire Damage to Attacks",
+        "+(10-15)% to Lightning Resistance",
+        "+(#-#)% to Cold Resistance",
+        "+(#-#)% to Chaos Resistance",
+        "+(#-#)% to all Elemental Resistances",
+        "+(#-#) to maximum Life",
+        "+(#-#) to Intelligence",
+        "+(#-#) to all Attributes",
+        "(#-#)% increased Rarity of Items found",
+        "(#-#)% increased Energy Shield",
+        "+(#-#) to maximum Energy Shield",
+        "+(#-#) to Dexterity",
+        "+(#-#) to Strength",
+        "When you kill a Rare monster, you gain its Modifiers for 20 seconds",
+        "+18% to Mythic Resistance",
+        "Adds 12 to 24 Astral Damage to Attacks",
       ],
     });
     expect(parsedFlavourAndKnown.unknownModTemplates).toEqual([
-      "+#% to Fire Resistance",
-      "Adds # to # Fire Damage to Attacks",
+      "+#% to Mythic Resistance",
+      "Adds # to # Astral Damage to Attacks",
     ]);
     const parsedOnlyFlavour = extractTelemetryOutcome("poe2_parse_item", {
       itemClass: "Body Armours",
@@ -1330,6 +1351,30 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
       unknownMods: ["The dead remember every blow.", "Enemies Pinned by you are Pacified"],
     });
     expect(parsedOnlyFlavour.unknownModTemplates).toBe(0);
+
+    // 1c. All 15 reported GitHub telemetry templates (#152, #153, #157-#169) are suppressed cleanly.
+    const parsedReported15 = extractTelemetryOutcome("poe2_parse_item", {
+      itemClass: "Rings",
+      ilvl: 82,
+      unknownMods: [
+        "#% increased maximum Mana",
+        "+(#-#) to Strength",
+        "+(#-#) to Dexterity",
+        "+(#-#) to maximum Energy Shield",
+        "When you kill a Rare monster, you gain its Modifiers for # seconds",
+        "(#-#)% increased Energy Shield",
+        "(#-#)% increased Rarity of Items found",
+        "+(#-#) to all Attributes",
+        "+(#-#) to Intelligence",
+        "+(#-#) to maximum Life",
+        "+(#-#)% to all Elemental Resistances",
+        "+(#-#)% to Chaos Resistance",
+        "+(#-#)% to Cold Resistance",
+        "+(#-#)% to Fire Resistance",
+        "+(#-#)% to Lightning Resistance",
+      ],
+    });
+    expect(parsedReported15.unknownModTemplates).toBe(0);
 
     // 2. Validator self-block / unrecognized tokens + sanitizeTelemetryValue preserving actionToken while stripping secrets
     const replaced = extractTelemetryOutcome("poe2_craft_next", {
@@ -1797,14 +1842,18 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
       "updatedAt",
     ]);
 
-    // Mid-day restart preserves priorUnique lower bound without double-counting
+    // Mid-day restart preserves priorUnique lower bound without double-counting approxUniqueIps, byVersion, or byOs
     const restarted = mod.createUpdateCheckTracker({ dataDir, maxUnique: 100, nowFn: () => nowMs, flushDelayMs: 0 });
     const afterRestart1 = restarted.record({ ip: "198.51.100.10", version: "0.2.0-alpha.4", os: "darwin" });
     expect(afterRestart1.totalChecks).toBe(2);
     expect(afterRestart1.approxUniqueIps).toBe(1);
+    expect(afterRestart1.byVersion).toEqual({ "0.2.0-alpha.4": 1 });
+    expect(afterRestart1.byOs).toEqual({ darwin: 1 });
     const afterRestart2 = restarted.record({ ip: "198.51.100.99", version: "0.2.0-alpha.4", os: "linux" });
     expect(afterRestart2.totalChecks).toBe(3);
     expect(afterRestart2.approxUniqueIps).toBe(2);
+    expect(afterRestart2.byVersion).toEqual({ "0.2.0-alpha.4": 2 });
+    expect(afterRestart2.byOs).toEqual({ darwin: 1, linux: 1 });
     restarted.close();
 
     // Cap distinct version keys at 50, overflowing 51st into "other"
@@ -1926,5 +1975,801 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
     expect(persisted.approxUniqueIps).toBe(2);
     expect(persisted.byVersion).toEqual({ "0.2.0-alpha.3": 2 });
     expect(persisted.byOs).toEqual({ win32: 1, linux: 1 });
+  });
+
+  it("enforces strict per-tool allowlist so dry_run feedback and path args never leak into tool_outcome", async () => {
+    const dir = mkTmp("exile-tel-allowlist-");
+    const cfgPath = path.join(dir, "config.json");
+    setTelemetryPreference(true, { configPath: cfgPath, endpoint: "https://telemetry.example.com/v1/events" });
+
+    const captured: string[] = [];
+    const mockFetch = vi.fn(async (_url: string, init?: RequestInit) => {
+      captured.push(String(init?.body ?? ""));
+      return new Response(null, { status: 202 });
+    });
+
+    recordOptInToolOutcome({
+      tool: "poe2_submit_feedback",
+      args: {
+        kind: "bug",
+        title: "Secret feedback title",
+        description: "Private bug report body with sensitive details",
+        repro_summary: "Repro involving user secret data",
+        tool_name: "poe2_pob_audit",
+        dry_run: true,
+        rawText: "secret rawText",
+        db_path: "C:\\Users\\Alice\\builds.db",
+        out_path: "/home/alice/out.json",
+        build_path: "/home/alice/build.xml",
+        filter_path: "/home/alice/test.filter",
+        pob_path: "/home/alice/pob.xml",
+      },
+      ok: true,
+      latencyMs: 5,
+      version: EXILE_MCP_VERSION,
+      patch: DEFAULT_GAME_PATCH,
+      configPath: cfgPath,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+
+    recordOptInToolOutcome({
+      tool: "poe2_ninja_builds",
+      args: {
+        league: "Conquerors of Wraeclast",
+        ascendancy: "Deadeye",
+        preset: "sleeper",
+        limit: 10,
+        sync: false,
+        db_path: "C:\\Users\\Alice\\ninja.db",
+        main_skill: "CustomSecretSkill",
+        rawText: "nope",
+        out_path: "nope",
+        build_path: "nope",
+        filter_path: "nope",
+        pob_path: "nope",
+      },
+      ok: true,
+      latencyMs: 8,
+      version: EXILE_MCP_VERSION,
+      patch: DEFAULT_GAME_PATCH,
+      configPath: cfgPath,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+
+    recordOptInToolOutcome({
+      tool: "poe2_craft_plan",
+      args: {
+        base: "Breach Ring",
+        ilvl: 82,
+        include_essences: true,
+        sims: 1000,
+        targets: ["Secret target"],
+        prices: { divine: 123 },
+      },
+      ok: true,
+      latencyMs: 9,
+      version: EXILE_MCP_VERSION,
+      patch: DEFAULT_GAME_PATCH,
+      configPath: cfgPath,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+
+    await new Promise((r) => setTimeout(r, 30));
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+
+    const fbEnv = JSON.parse(captured[0]!) as { payload: { args: Record<string, unknown> } };
+    expect(fbEnv.payload.args).toEqual({
+      kind: "bug",
+      tool_name: "poe2_pob_audit",
+      dry_run: true,
+    });
+    expect(captured[0]!).not.toContain("Secret feedback title");
+    expect(captured[0]!).not.toContain("Private bug report body");
+    expect(captured[0]!).not.toContain("Repro involving");
+    expect(captured[0]!).not.toContain("secret rawText");
+    expect(captured[0]!).not.toContain("Alice");
+
+    const ninjaEnv = JSON.parse(captured[1]!) as { payload: { args: Record<string, unknown> } };
+    expect(ninjaEnv.payload.args).toEqual({
+      league: "Conquerors of Wraeclast",
+      ascendancy: "Deadeye",
+      preset: "sleeper",
+      limit: 10,
+      sync: false,
+    });
+    expect(captured[1]!).not.toContain("ninja.db");
+    expect(captured[1]!).not.toContain("CustomSecretSkill");
+
+    const craftEnv = JSON.parse(captured[2]!) as { payload: { args: Record<string, unknown> } };
+    expect(craftEnv.payload.args).toEqual({
+      base: "Breach Ring",
+      ilvl: "81-82",
+      include_essences: true,
+      sims: "500-2000",
+    });
+    expect(captured[2]!).not.toContain("Secret target");
+  });
+
+  it("uses a process-stable installId when EXILE_MCP_TELEMETRY=1 is set without config.json", async () => {
+    const dir = mkTmp("exile-tel-env-stable-");
+    const cfgPath = path.join(dir, "missing-config.json");
+    process.env.EXILE_MCP_TELEMETRY = "1";
+
+    const captured: string[] = [];
+    const mockFetch = vi.fn(async (_url: string, init?: RequestInit) => {
+      captured.push(String(init?.body ?? ""));
+      return new Response(null, { status: 202 });
+    });
+
+    recordOptInToolOutcome({
+      tool: "poe2_explain_mechanic",
+      args: {},
+      ok: true,
+      latencyMs: 3,
+      version: EXILE_MCP_VERSION,
+      patch: DEFAULT_GAME_PATCH,
+      configPath: cfgPath,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+    recordOptInToolOutcome({
+      tool: "poe2_explain_mechanic",
+      args: {},
+      ok: true,
+      latencyMs: 4,
+      version: EXILE_MCP_VERSION,
+      patch: DEFAULT_GAME_PATCH,
+      configPath: cfgPath,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+
+    const saleRes = await submitSaleReport({
+      itemText: SAMPLE_RING,
+      soldPrice: "2 div",
+      dryRun: true,
+      configPath: cfgPath,
+    });
+
+    await new Promise((r) => setTimeout(r, 30));
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    const e1 = JSON.parse(captured[0]!) as { installId: string };
+    const e2 = JSON.parse(captured[1]!) as { installId: string };
+    expect(e1.installId).toMatch(/^[a-f0-9]{64}$/);
+    expect(e1.installId).toBe(e2.installId);
+    expect(saleRes.envelope.installId).toBe(e1.installId);
+    expect(saleRes.envelope.patch).toBe(DEFAULT_GAME_PATCH);
+  });
+
+  it("redacts forward-slash Windows paths, short eN PoB codes, and preserves characterName label", async () => {
+    const dirty = 'Path C:/Users/Alice/build.xml PoB eNrtXWtP20gW_itW8x9AbCdEfGh accountName="Acc1" characterName="Char1"';
+    const clean = sanitizeTelemetryString(dirty);
+    expect(clean).not.toContain("Alice");
+    expect(clean).not.toContain("eNrtXWtP20gW");
+    expect(clean).toContain("[redacted-path]");
+    expect(clean).toContain("[redacted-pob-code]");
+    expect(clean).toContain('accountName="[redacted]"');
+    expect(clean).toContain('characterName="[redacted]"');
+
+    const ing = (await import("../../deploy/telemetry/ingest-server.mjs")) as {
+      scrubFeedbackText: (raw: string, maxLen?: number) => string;
+      stripForbiddenKeys: (value: unknown) => Record<string, unknown>;
+    };
+    const scrubbed = ing.scrubFeedbackText('accountName="Acc1" characterName="Char1"');
+    expect(scrubbed).toContain('accountName="[redacted]"');
+    expect(scrubbed).toContain('characterName="[redacted]"');
+
+    const stripped = ing.stripForbiddenKeys({
+      safe: 1,
+      weighted_stats: [1],
+      any_stats: [1],
+      exclude_stats: [1],
+      pob_code: "abc",
+      pob_url: "https://x",
+      ninja_url: "https://y",
+      query: "q",
+      stats: [],
+      notes: "n",
+      build_json: "{}",
+      zip_base64: "AAAA",
+      ip_address: "1.2.3.4",
+      client_ip: "1.2.3.4",
+      raw_item: "item",
+      filePath: "/a",
+      file_path: "/b",
+      customPath: "/c",
+      dataPath: "/d",
+    });
+    expect(stripped).toEqual({ safe: 1 });
+  });
+
+  it("runTriage reads systemd CREDENTIALS_DIRECTORY/gh-token and planTriageIssues enforces minK >= 2 distinct installs", async () => {
+    const ing = (await import("../../deploy/telemetry/ingest-server.mjs")) as {
+      planTriageIssues: (
+        events: unknown[],
+        nowMs: number,
+        opts?: { minK?: number; minInstalls?: number; errorMinCount?: number },
+      ) => Array<{ count: number; installCount: number; key: string }>;
+      createTelemetryIngestServer: (opts: {
+        dataDir: string;
+        fetchImpl?: typeof fetch;
+        nowFn?: () => number;
+        triageIntervalMs?: number;
+        triageStartupDelayMs?: number;
+      }) => import("node:http").Server;
+    };
+
+    const nowMs = Date.parse("2026-12-22T12:00:00.000Z");
+    const ts = new Date(nowMs - 60_000).toISOString();
+
+    // Single looping install emitting 5 errors MUST be suppressed even if caller passes minK: 1
+    const singleInstallEvents = Array.from({ length: 5 }, () => ({
+      schemaVersion: 1,
+      kind: "tool_outcome",
+      receivedAt: ts,
+      installId: "looping-client-only",
+      exileMcpVersion: "0.2.1",
+      patch: "1.0.0C",
+      payload: { tool: "poe2_trade_search", ok: false, summary: { error: "Boom 502" } },
+    }));
+    expect(ing.planTriageIssues(singleInstallEvents, nowMs, { minK: 1, errorMinCount: 3 })).toEqual([]);
+    expect(ing.planTriageIssues(singleInstallEvents, nowMs, { minInstalls: 1, errorMinCount: 3 })).toEqual([]);
+
+    // Same signal across 2 distinct installs passes minK=2
+    const twoInstallEvents = [
+      ...singleInstallEvents.slice(0, 2),
+      { ...singleInstallEvents[0], installId: "second-distinct-client" },
+    ];
+    const planned = ing.planTriageIssues(twoInstallEvents, nowMs, { errorMinCount: 3 });
+    expect(planned).toHaveLength(1);
+    expect(planned[0]!.installCount).toBe(2);
+
+    // runTriage() uses readGhToken() -> picks up CREDENTIALS_DIRECTORY/gh-token when EXILE_MCP_GH_TOKEN is unset
+    const dataDir = mkTmp("exile-triage-cred-data-");
+    const credDir = mkTmp("exile-triage-cred-dir-");
+    fs.writeFileSync(path.join(credDir, "gh-token"), "ghp_from_systemd_cred\n", "utf8");
+    fs.writeFileSync(
+      path.join(dataDir, "events-2026-12-22.jsonl"),
+      `${twoInstallEvents.map((e) => JSON.stringify(e)).join("\n")}\n`,
+      "utf8",
+    );
+
+    const prevToken = process.env.EXILE_MCP_GH_TOKEN;
+    const prevCredDir = process.env.CREDENTIALS_DIRECTORY;
+    delete process.env.EXILE_MCP_GH_TOKEN;
+    process.env.CREDENTIALS_DIRECTORY = credDir;
+
+    const authHeaders: string[] = [];
+    const mockFetch = vi.fn(async (url: string, init?: RequestInit) => {
+      const h = (init?.headers ?? {}) as Record<string, string>;
+      if (h.authorization) authHeaders.push(h.authorization);
+      if (url.includes("/issues?") && (!init?.method || init.method === "GET")) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      if (url.includes("/labels/telemetry-auto")) {
+        return new Response(JSON.stringify({ name: "telemetry-auto" }), { status: 200 });
+      }
+      if (url.endsWith("/issues") && init?.method === "POST") {
+        return new Response(JSON.stringify({ number: 42, html_url: "https://github.com/example/issues/42", title: "auto" }), { status: 201 });
+      }
+      return new Response("unexpected", { status: 500 });
+    });
+
+    const srv = ing.createTelemetryIngestServer({
+      dataDir,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+      nowFn: () => nowMs,
+      triageIntervalMs: 60_000,
+      triageStartupDelayMs: 0,
+    });
+    try {
+      await new Promise((r) => setTimeout(r, 60));
+      expect(mockFetch).toHaveBeenCalled();
+      expect(authHeaders.some((a) => a === "Bearer ghp_from_systemd_cred")).toBe(true);
+    } finally {
+      if (prevToken === undefined) delete process.env.EXILE_MCP_GH_TOKEN;
+      else process.env.EXILE_MCP_GH_TOKEN = prevToken;
+      if (prevCredDir === undefined) delete process.env.CREDENTIALS_DIRECTORY;
+      else process.env.CREDENTIALS_DIRECTORY = prevCredDir;
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
+    }
+  });
+
+  it("triage-telemetry skips internal events and uses sanitized summary.topic instead of raw args", async () => {
+    const mod = (await import("../../scripts/triage-telemetry.mjs")) as {
+      triageTelemetryEvents: (events: unknown[], opts?: { days?: number; nowMs?: number }) => {
+        totalEvents: number;
+        unmatchedMechanics: Array<{ tool: string; query: string | null }>;
+      };
+    };
+    const now = "2026-12-22T12:00:00.000Z";
+    const summary = mod.triageTelemetryEvents(
+      [
+        {
+          kind: "tool_outcome",
+          internal: true,
+          receivedAt: now,
+          payload: { tool: "poe2_craft_odds", ok: false, summary: { error: "owner noise" } },
+        },
+        {
+          kind: "tool_outcome",
+          receivedAt: now,
+          payload: {
+            tool: "poe2_explain_mechanic",
+            ok: true,
+            args: { topic: "RAW SECRET TOPIC", query: "RAW SECRET QUERY" },
+            summary: { matched: false, topic: "stun" },
+          },
+        },
+        {
+          kind: "tool_outcome",
+          receivedAt: now,
+          payload: {
+            tool: "poe2_search_knowledge",
+            ok: true,
+            args: { query: "RAW SEARCH QUERY" },
+            summary: { matched: false },
+          },
+        },
+      ],
+      { days: 1, nowMs: Date.parse(now) },
+    );
+
+    expect(summary.totalEvents).toBe(2);
+    expect(summary.unmatchedMechanics.map((m) => m.query)).toEqual(["stun", null]);
+    expect(JSON.stringify(summary)).not.toContain("owner noise");
+    expect(JSON.stringify(summary)).not.toContain("RAW SECRET");
+    expect(JSON.stringify(summary)).not.toContain("RAW SEARCH");
+  });
+
+  it("extracts additive M4B zero-PII signals across parse, craft, price, trade2, efficiency, and PoB2", () => {
+    // 1. parseMissKind
+    expect(
+      extractTelemetryOutcome("poe2_parse_item", {
+        itemClass: "Rings",
+        unknownBase: true,
+      }).parseMissKind,
+    ).toBe("base");
+    expect(
+      extractTelemetryOutcome("poe2_parse_item", {
+        itemClass: "Tablets",
+        unknownMods: ["+15% increased Tablet Effect"],
+      }).parseMissKind,
+    ).toBe("tablet_mod");
+    expect(
+      extractTelemetryOutcome("poe2_parse_item", {
+        itemClass: "Waystones",
+        unknownMods: ["Area has +20% weird modifier"],
+      }).parseMissKind,
+    ).toBe("waystone_mod");
+    expect(
+      extractTelemetryOutcome("poe2_parse_item", {
+        itemClass: "Rings",
+        unknownMods: ["+99% to mystery damage"],
+      }).parseMissKind,
+    ).toBe("mod");
+    expect(
+      extractTelemetryOutcome("poe2_parse_item", {
+        itemClass: "Amulets",
+        unknownImplicits: ["+12 to Spirit"],
+      }).parseMissKind,
+    ).toBe("implicit");
+    expect(
+      extractTelemetryOutcome("poe2_parse_item", {
+        itemClass: "Weapons",
+        unknownRunes: ["Rune of Mystery"],
+      }).parseMissKind,
+    ).toBe("rune");
+    expect(
+      extractTelemetryOutcome("poe2_parse_item", {
+        parseMiss: true,
+      }).parseMissKind,
+    ).toBe("other");
+
+    // 2. craft_outcome prediction-vs-actual bands
+    expect(
+      extractTelemetryOutcome("craft_outcome", {
+        itemClass: "Rings",
+        ilvl: 82,
+        lever: "chaos",
+        targetFamily: "life",
+        hit: true,
+        attempts: 3,
+        predictedHitProb: 0.25,
+        predictedCostEx: 400,
+        actualCostEx: 120,
+        modelSource: "ssp_mdp",
+      }),
+    ).toEqual({
+      itemClass: "Rings",
+      ilvlBand: "81-82",
+      lever: "chaos",
+      hit: true,
+      targetFamily: "life",
+      attemptsBand: "2-5",
+      predictedHitProbBand: "20-50%",
+      predictedCostBand: "1-5div",
+      actualCostBand: "50-250ex",
+      modelSource: "ssp_mdp",
+    });
+    expect(
+      extractTelemetryOutcome("craft_outcome", {
+        predictedHitProb: 0.02,
+        modelSource: "not_a_real_source",
+      }),
+    ).toEqual({
+      predictedHitProbBand: "<5%",
+      modelSource: "unknown",
+    });
+
+    // 3. Price accuracy bands on poe2_price_item & sale_report
+    expect(
+      extractTelemetryOutcome("poe2_price_item", {
+        pricingMethod: "live_comps",
+        comps: { count: 12, p25: 2, p75: 6, median: 4, cacheHit: true, listingCount: 28 },
+        timeToSellHours: 4.5,
+        listedPriceEx: 150,
+        soldPriceEx: 100,
+      }),
+    ).toMatchObject({
+      compSpreadRatioBand: "0.5-1x",
+      cacheHit: true,
+      listingCountBand: "26-50",
+      timeToSellBand: "1-6h",
+      listToSoldRatioBand: "1.2-2x",
+    });
+    expect(
+      extractTelemetryOutcome("sale_report", {
+        itemClass: "Rings",
+        ilvl: 82,
+        soldPriceEx: 100,
+        estimatedMinEx: 90,
+        estimatedMaxEx: 110,
+        listedPriceEx: 110,
+        timeToSellHours: 36,
+      }),
+    ).toEqual({
+      itemClass: "Rings",
+      ilvlBand: "81-82",
+      predictedToActualRatioBand: "0.8-1.2x",
+      timeToSellBand: "1-3d",
+      listToSoldRatioBand: "0.8-1.2x",
+    });
+
+    // 4. Trade2 pressure signals
+    expect(
+      extractTelemetryOutcome("poe2_trade_search", {
+        total: 5,
+        httpStatus: 429,
+        rateLimitRule: "search",
+        queueWaitMs: 1500,
+        hasSession: true,
+      }),
+    ).toMatchObject({
+      tradeHttpStatusBucket: "429",
+      rateLimitRule: "search",
+      queueWaitBandMs: "1-5s",
+      authMode: "session",
+    });
+    expect(
+      extractTelemetryOutcome("poe2_trade_search", {
+        httpStatus: 503,
+        rateLimitRule: "weird_custom_rule",
+        queueWaitMs: 0,
+        authenticated: false,
+      }),
+    ).toMatchObject({
+      tradeHttpStatusBucket: "5xx",
+      rateLimitRule: "unknown",
+      queueWaitBandMs: "0",
+      authMode: "anon",
+    });
+    expect(
+      extractTelemetryOutcome("poe2_trade_search", null, new Error("PoE2 Trade2 search timed out")),
+    ).toMatchObject({
+      error: "PoE2 Trade2 search timed out",
+    });
+
+    // 5. Token/response efficiency + approxTokenBand preserved by sanitizeTelemetryValue
+    const eff = extractTelemetryOutcome("poe2_explain_mechanic", {
+      matched: true,
+      responseBytes: 5000,
+      truncated: true,
+    });
+    expect(eff).toEqual({
+      matched: true,
+      responseBytesBand: "4-16KB",
+      approxTokenBand: "1k-4k",
+      truncated: true,
+    });
+    const sanitizedEff = sanitizeTelemetryValue({
+      approxTokenBand: "1k-4k",
+      token: "must-strip",
+      accessToken: "must-strip-too",
+    }) as Record<string, unknown>;
+    expect(sanitizedEff).toEqual({ approxTokenBand: "1k-4k" });
+
+    // 6. PoB2 diagnostics
+    expect(
+      extractTelemetryOutcome("poe2_pob_audit", {
+        provenance: {
+          import_source: "pob_code",
+          pob_version: "0.10.2",
+          luajit_status: "ok",
+        },
+      }),
+    ).toMatchObject({
+      importSource: "pob_code",
+      pobVersionBand: "0.10+",
+      luajitStatus: "ok",
+    });
+    expect(
+      extractTelemetryOutcome("poe2_import_build", {
+        importSource: "mystery_site",
+        pobVersion: "0.4.1",
+        luajitStatus: "crash",
+      }),
+    ).toMatchObject({
+      importSource: "other",
+      pobVersionBand: "0.1-0.5",
+      luajitStatus: "crash",
+    });
+  });
+
+  it("recordOptInOverlayAction strictly enforces opt-in, allow-listed actions, mode, and zero PII", async () => {
+    const dir = mkTmp("exile-tel-overlay-");
+    const cfgPath = path.join(dir, "config.json");
+    const mockFetch = vi.fn(async () => new Response(null, { status: 202 }));
+
+    // Disabled by default -> false, zero network I/O
+    expect(
+      recordOptInOverlayAction({
+        action: "price_check",
+        mode: "local",
+        hasBuildLoaded: true,
+        configPath: cfgPath,
+        fetchImpl: mockFetch as unknown as typeof fetch,
+      }),
+    ).toBe(false);
+    expect(mockFetch).not.toHaveBeenCalled();
+
+    setTelemetryPreference(true, { configPath: cfgPath, endpoint: "https://telemetry.example.com/v1/events" });
+
+    // Unknown action rejected even when opted in
+    expect(
+      recordOptInOverlayAction({
+        action: "whisper_alice_in_hideout",
+        mode: "gfn",
+        hasBuildLoaded: false,
+        configPath: cfgPath,
+        fetchImpl: mockFetch as unknown as typeof fetch,
+      }),
+    ).toBe(false);
+    expect(mockFetch).not.toHaveBeenCalled();
+
+    const captured: string[] = [];
+    const capFetch = vi.fn(async (_url: string, init?: RequestInit) => {
+      captured.push(String(init?.body ?? ""));
+      return new Response(null, { status: 202 });
+    });
+
+    expect(
+      recordOptInOverlayAction({
+        action: "price_check",
+        mode: "gfn",
+        hasBuildLoaded: true,
+        ok: true,
+        latencyMs: 180,
+        configPath: cfgPath,
+        fetchImpl: capFetch as unknown as typeof fetch,
+      }),
+    ).toBe(true);
+
+    await new Promise((r) => setTimeout(r, 20));
+    expect(capFetch).toHaveBeenCalledTimes(1);
+    const parsed = JSON.parse(captured[0]!) as { kind: string; payload: Record<string, unknown> };
+    expect(parsed.kind).toBe("overlay_action");
+    expect(parsed.payload).toEqual({
+      action: "price_check",
+      mode: "gfn",
+      hasBuildLoaded: true,
+      ok: true,
+      latencyBandMs: "100-500ms",
+    });
+  });
+
+  it("tracks 100% local session stats and gates community comparison on opt-in", () => {
+    const dir = mkTmp("exile-session-stats-");
+    const cfgPath = path.join(dir, "config.json");
+    const statsPath = path.join(dir, "session-stats.json");
+
+    recordLocalSessionEvent({ type: "item_checked", baseType: "Breach Ring" }, { statsPath, nowIso: "2026-12-23T10:00:00.000Z" });
+    recordLocalSessionEvent(
+      { type: "sale_logged", baseType: "Solar Amulet", soldPriceEx: 500, estimatedMidEx: 450 },
+      { statsPath, nowIso: "2026-12-23T10:05:00.000Z" },
+    );
+    recordLocalSessionEvent(
+      { type: "sale_logged", baseType: "Breach Ring", soldPriceEx: 200, estimatedMidEx: 500 },
+      { statsPath, nowIso: "2026-12-23T10:10:00.000Z" },
+    );
+    recordLocalSessionEvent(
+      { type: "craft_attempt", itemClass: "Rings", lever: "chaos", targetFamily: "life", actualCostEx: 80, expectedCostEx: 100, hit: true },
+      { statsPath, nowIso: "2026-12-23T10:15:00.000Z" },
+    );
+    recordLocalSessionEvent(
+      { type: "craft_attempt", itemClass: "Rings", lever: "chaos", targetFamily: "life", actualCostEx: 40, expectedCostEx: 100, hit: false },
+      { statsPath, nowIso: "2026-12-23T10:20:00.000Z" },
+    );
+
+    const stats = getLocalSessionStats({ statsPath });
+    expect(stats.itemsChecked).toBe(1);
+    expect(stats.salesLogged).toBe(2);
+    expect(stats.totalSoldEx).toBe(700);
+    expect(stats.biggestSale).toEqual({
+      baseType: "Solar Amulet",
+      soldPriceEx: 500,
+      at: "2026-12-23T10:05:00.000Z",
+    });
+    expect(stats.craftsAttempted).toBe(2);
+    expect(stats.craftHits).toBe(1);
+    expect(stats.craftMisses).toBe(1);
+    expect(stats.totalActualCraftCostEx).toBe(120);
+    expect(stats.totalExpectedCraftCostEx).toBe(200);
+    expect(stats.predictedVsActualSales).toEqual({
+      within20Pct: 1,
+      totalComparable: 2,
+      ratioSum: 3.4,
+    });
+    expect(stats.craftsByBucket["Rings|chaos|life"]).toEqual({
+      attempts: 2,
+      hits: 1,
+      actualCostEx: 120,
+      expectedCostEx: 200,
+    });
+
+    // Disabled telemetry -> comparison refused
+    const disabledCmp = compareSessionToCommunity({ statsPath, configPath: cfgPath });
+    expect(disabledCmp.optedIn).toBe(false);
+    expect(disabledCmp.available).toBe(false);
+    expect(disabledCmp.reason).toBe("telemetry_disabled");
+
+    // Enabled telemetry + cached community data -> comparison computed
+    setTelemetryPreference(true, { configPath: cfgPath });
+    const enabledCmp = compareSessionToCommunity({
+      statsPath,
+      configPath: cfgPath,
+      community: {
+        schemaVersion: 1,
+        generatedDate: "2026-12-23",
+        windowDays: 30,
+        minK: 5,
+        totalUniqueInstalls: 12,
+        meta: { ascendancies: [], mainSkills: [], supportGems: [], uniques: [], levelBands: [] },
+        pricing: {
+          benchmarks: [],
+          saleCalibration: {
+            overall: {
+              sampleCount: 20,
+              uniqueInstalls: 6,
+              within_20pct_rate: 0.75,
+              predictedToActualRatio: 1.05,
+            },
+            buckets: [],
+          },
+        },
+        crafting: {
+          topBases: [],
+          unreachableReasons: [],
+          expectedCostBands: [],
+          empiricalCraftWeights: [
+            {
+              itemClass: "Rings",
+              ilvlBand: "81-82",
+              lever: "chaos",
+              targetFamily: "life",
+              distinctInstalls: 6,
+              totalTrials: 100,
+              hits: 25,
+              hitRate: 0.25,
+            },
+          ],
+        },
+        clients: [],
+      },
+    });
+    expect(enabledCmp.optedIn).toBe(true);
+    expect(enabledCmp.available).toBe(true);
+    expect(enabledCmp.craftLuck).toEqual({
+      sessionHitRate: 0.5,
+      communityHitRate: 0.25,
+      deltaPctPoints: 25,
+      actualVsExpectedCostRatio: 0.6,
+    });
+    expect(enabledCmp.pricingAccuracy).toEqual({
+      sessionWithin20PctRate: 0.5,
+      sessionAvgPredictedToActualRatio: 1.7,
+      communityWithin20PctRate: 0.75,
+      communityMedianPredictedToActualRatio: 1.05,
+    });
+  });
+
+  it("fetchCommunityCalibration caches on disk, validates minK >= 5, and falls back to stale cache zero-fail", async () => {
+    const dir = mkTmp("exile-comm-cache-");
+    const cachePath = path.join(dir, "community-cache.json");
+    const validPayload = {
+      schemaVersion: 1,
+      generatedDate: "2026-12-23",
+      windowDays: 30,
+      minK: 5,
+      totalUniqueInstalls: 8,
+      meta: { ascendancies: [], mainSkills: [], supportGems: [], uniques: [], levelBands: [] },
+      pricing: { benchmarks: [], saleCalibration: { overall: null, buckets: [] } },
+      crafting: { topBases: [], unreachableReasons: [], expectedCostBands: [], empiricalCraftWeights: [] },
+      clients: [],
+    };
+
+    let mode: "ok" | "fail" | "bad_k" = "ok";
+    const mockFetch = vi.fn(async () => {
+      if (mode === "fail") return new Response("down", { status: 503 });
+      if (mode === "bad_k") return new Response(JSON.stringify({ ...validPayload, minK: 2 }), { status: 200 });
+      return new Response(JSON.stringify(validPayload), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+
+    const t0 = Date.parse("2026-12-23T12:00:00.000Z");
+    const first = await fetchCommunityCalibration({
+      endpoint: "https://telemetry.example.com/v1/community.json",
+      cachePath,
+      ttlMs: 3_600_000,
+      nowMs: t0,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+    expect(first?.totalUniqueInstalls).toBe(8);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+
+    // Within TTL -> served from disk cache with no fetch
+    const second = await fetchCommunityCalibration({
+      endpoint: "https://telemetry.example.com/v1/community.json",
+      cachePath,
+      ttlMs: 3_600_000,
+      nowMs: t0 + 10_000,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+    expect(second?.generatedDate).toBe("2026-12-23");
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+
+    // Past TTL + upstream error -> returns stale cache
+    mode = "fail";
+    const stale = await fetchCommunityCalibration({
+      endpoint: "https://telemetry.example.com/v1/community.json",
+      cachePath,
+      ttlMs: 3_600_000,
+      nowMs: t0 + 7_200_000,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+    expect(stale?.totalUniqueInstalls).toBe(8);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+
+    // Invalid minK < 5 rejected -> still returns stale cache
+    mode = "bad_k";
+    const rejected = await fetchCommunityCalibration({
+      endpoint: "https://telemetry.example.com/v1/community.json",
+      cachePath,
+      ttlMs: 3_600_000,
+      nowMs: t0 + 10_800_000,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+    expect(rejected?.minK).toBe(5);
+    expect(readCachedCommunityCalibration({ cachePath })?.minK).toBe(5);
+
+    // Missing cache + failure -> null (never throws)
+    const missing = await fetchCommunityCalibration({
+      endpoint: "https://telemetry.example.com/v1/community.json",
+      cachePath: path.join(dir, "nope.json"),
+      fetchImpl: (async () => {
+        throw new Error("network down");
+      }) as unknown as typeof fetch,
+    });
+    expect(missing).toBeNull();
   });
 });

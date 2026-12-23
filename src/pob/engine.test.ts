@@ -23,7 +23,13 @@ import {
 
 let root = "";
 
-function makeExecutable(dir: string, name: string, body: string): string {
+function makeExecutable(dir: string, name: string, body: string, winBody?: string): string {
+  if (process.platform === "win32") {
+    const fileName = /\.[A-Za-z0-9]+$/.test(name) ? name : `${name}.CMD`;
+    const file = join(dir, fileName);
+    writeFileSync(file, `@echo off\r\n${winBody ?? body}\r\n`);
+    return file;
+  }
   const file = join(dir, name);
   writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
   return file;
@@ -91,7 +97,7 @@ describe("resolveEngine", () => {
     const bin = join(root, "bin");
     mkdirSync(bin, { recursive: true });
     // A wrapper host around PoB's own lua51.dll often has no -v flag at all.
-    const wrapper = makeExecutable(bin, "luajit-wrapper", "exit 9");
+    const wrapper = makeExecutable(bin, "luajit-wrapper", "exit 9", "exit /b 9");
     const cfg = resolveEngine({ EXILE_MCP_POB_SRC: pob, LUAJIT: wrapper, PATH: "" });
     expect(cfg.mode).toBe("local");
     if (cfg.mode === "local") {
@@ -104,27 +110,27 @@ describe("resolveEngine", () => {
     const pob = makePobCheckout(join(root, "pob"));
     const bin = join(root, "bin");
     mkdirSync(bin, { recursive: true });
-    makeExecutable(bin, "my-luajit", "exit 9");
+    const exe = makeExecutable(bin, "my-luajit", "exit 9", "exit /b 9");
     const cfg = resolveEngine({ EXILE_MCP_POB_SRC: pob, LUAJIT: "my-luajit", PATH: bin });
     expect(cfg.mode).toBe("local");
-    if (cfg.mode === "local") expect(cfg.luajit).toBe(join(bin, "my-luajit"));
+    if (cfg.mode === "local") expect(cfg.luajit).toBe(exe);
   });
 
   it("auto-detects a luajit on PATH that answers -v", () => {
     const pob = makePobCheckout(join(root, "pob"));
     const bin = join(root, "bin");
     mkdirSync(bin, { recursive: true });
-    makeExecutable(bin, "luajit", 'echo "LuaJIT 2.1.0-beta3"');
+    const exe = makeExecutable(bin, "luajit", 'echo "LuaJIT 2.1.0-beta3"', "echo LuaJIT 2.1.0-beta3");
     const cfg = resolveEngine({ EXILE_MCP_POB_SRC: pob, PATH: bin });
     expect(cfg.mode).toBe("local");
-    if (cfg.mode === "local") expect(cfg.luajit).toBe(join(bin, "luajit"));
+    if (cfg.mode === "local") expect(cfg.luajit).toBe(exe);
   });
 
   it("reports a wrapper host that prints nothing for -v instead of silently skipping it", () => {
     const pob = makePobCheckout(join(root, "pob"));
     const bin = join(root, "bin");
     mkdirSync(bin, { recursive: true });
-    makeExecutable(bin, "luajit", "true");
+    makeExecutable(bin, "luajit", "true", "exit /b 0");
     const cfg = resolveEngine({ EXILE_MCP_POB_SRC: pob, PATH: bin });
     expect(cfg.mode).toBe("none");
     if (cfg.mode === "none") {
@@ -138,14 +144,37 @@ describe("resolveEngine", () => {
     const pob = makePobCheckout(join(root, "pob"));
     const bin = join(root, "bin");
     mkdirSync(bin, { recursive: true });
-    makeExecutable(bin, "luajit", 'echo "not luajit" >&2; exit 2');
+    const exe = makeExecutable(bin, "luajit", 'echo "not luajit" >&2; exit 2', "echo not luajit 1>&2\r\nexit /b 2");
     const search = searchLuajit({ PATH: bin });
     expect(search.luajit).toBeNull();
     expect(search.probeFailures[0]?.reason).toContain("exited 2 without reporting LuaJIT");
     expect(search.probeFailures[0]?.reason).toContain("not luajit");
     const cfg = resolveEngine({ EXILE_MCP_POB_SRC: pob, PATH: bin });
     expect(cfg.mode).toBe("none");
-    if (cfg.mode === "none") expect(cfg.reason).toContain(join(bin, "luajit"));
+    if (cfg.mode === "none") expect(cfg.reason).toContain(exe);
+  });
+
+  it("ignores host Windows fallback paths when env overrides PATH without USERPROFILE/LOCALAPPDATA", () => {
+    const bin = join(root, "bin");
+    mkdirSync(bin, { recursive: true });
+    const search = searchLuajit({ PATH: bin });
+    expect(search.luajit).toBeNull();
+    expect(search.probeFailures).toEqual([]);
+  });
+
+  it("respects EXILE_MCP_NO_SYSTEM_PROBE=1 even when USERPROFILE is set", () => {
+    const bin = join(root, "bin");
+    const fakeHome = join(root, "home");
+    const scoopShims = join(fakeHome, "scoop", "shims");
+    mkdirSync(bin, { recursive: true });
+    mkdirSync(scoopShims, { recursive: true });
+    makeExecutable(scoopShims, "luajit.exe", 'echo "LuaJIT 2.1.0-beta3"', "echo LuaJIT 2.1.0-beta3");
+    const search = searchLuajit({
+      PATH: bin,
+      USERPROFILE: fakeHome,
+      EXILE_MCP_NO_SYSTEM_PROBE: "1",
+    });
+    expect(search.luajit).toBeNull();
   });
 
   it("names a missing explicit LUAJIT when no candidate exists", () => {

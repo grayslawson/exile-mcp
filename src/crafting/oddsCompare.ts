@@ -76,7 +76,7 @@ export interface CraftLeverComparisonRow {
   target_weight: number;
   total_pool_weight: number;
   eligible_tier_count: number;
-  weight_source: WeightSource;
+  weight_source: WeightSource | "incomplete_base_pool";
   odds: CraftOddsResultWithDetails;
 }
 

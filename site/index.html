@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>exile-mcp — Path of Exile 2 tools for your MCP client</title>
-  <meta name="description" content="Audit PoB2 builds, plan crafts, check Trade2 prices and compile filters with exile-mcp.">
-  <meta name="theme-color" content="#10182a">
+  <title>exile-mcp — Stop Bricking 20 Div Crafts in PoE 2</title>
+  <meta name="description" content="MIT open-source, GGG ToS-safe Path of Exile 2 (Conquerors of Wraeclast 1.0.0c) crafting safety net, live Trade2 comp receipts, Precursor Tablet &amp; Waystone regex tools, PoB2 upgrades, and passive overlay for Desktop &amp; GeForce NOW.">
+  <meta name="theme-color" content="#07070b">
   <link rel="canonical" href="https://grayslawson.github.io/exile-mcp/">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://grayslawson.github.io/exile-mcp/">
-  <meta property="og:title" content="exile-mcp — Path of Exile 2 tools for your MCP client">
-  <meta property="og:description" content="Build audits, crafting plans, Trade2 pricing and filters for PoE 2.">
+  <meta property="og:title" content="exile-mcp — Stop Bricking 20 Div Crafts in PoE 2">
+  <meta property="og:description" content="Mid-craft keeper protection, zero-fake-prices Trade2 comp receipts, 0-FP Waystone regexes, PoB2 upgrades, and the passive overlay built for GeForce NOW.">
   <meta property="og:image" content="https://grayslawson.github.io/exile-mcp/og-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -20,136 +20,914 @@
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Chivo:wght@400;500;600;700&amp;family=Marcellus&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <a class="skip-link" href="#top">Skip to content</a>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="#top"><img src="mark.svg" width="32" height="32" alt="">exile-mcp</a>
-      <nav aria-label="Primary navigation">
-        <a href="#install">Install</a>
-        <a href="#proofs">Workflows</a>
-        <a href="#highlights">Docs</a>
-        <a href="https://github.com/grayslawson/exile-mcp">GitHub <span aria-hidden="true">↗</span></a>
+
+  <!-- Floating Fluid-Island Navbar -->
+  <header class="nav-dock">
+    <div class="nav-island">
+      <a class="brand" href="#top">
+        <img src="mark.svg" width="28" height="28" alt="">
+        <span>exile-mcp</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#showcase">Live Examples</a>
+        <a href="#compare">Why Not Tabs?</a>
+        <a href="#features">Features</a>
+        <a href="#proof">Proof</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
+      <a class="nav-cta" href="#install">
+        <span>Get Started</span>
+        <span class="cta-circle" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
+        </span>
+      </a>
+      <button class="nav-toggle" type="button" id="nav-toggle" aria-expanded="false" aria-controls="mobile-menu" aria-label="Toggle navigation menu">
+        <span class="nav-toggle-line" aria-hidden="true"></span>
+        <span class="nav-toggle-line" aria-hidden="true"></span>
+      </button>
     </div>
   </header>
+
+  <nav class="mobile-menu" id="mobile-menu" aria-label="Mobile navigation" aria-hidden="true">
+    <a href="#showcase">Live Examples</a>
+    <a href="#compare">Why Not Tabs?</a>
+    <a href="#install">Install &amp; Setup</a>
+    <a href="#features">Features</a>
+    <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+  </nav>
+
   <main id="top" tabindex="-1">
-    <section class="hero wrap" aria-labelledby="hero-title">
-      <div class="hero-copy">
-        <p class="eyebrow">Path of Exile 2 · Conquerors of Wraeclast</p>
-        <h1 id="hero-title">Plan your next<br>PoE 2 upgrade.</h1>
-        <p class="lead">Bring build audits, crafting plans, and live Trade2 searches into your AI client.</p>
-        <div class="actions">
-          <a class="button primary" href="#install">Install exile-mcp <span aria-hidden="true">↓</span></a>
-          <a class="button secondary" href="https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md">Setup guide <span aria-hidden="true">↗</span></a>
-        </div>
-        <ul class="metadata" aria-label="Project details"><li>66 MCP tools</li><li>Node.js 24+</li><li>MIT licensed</li></ul>
+    <!-- =====================================================
+         HERO — 2-Column Editorial Split
+         ===================================================== -->
+    <section class="hero-wrap" aria-labelledby="hero-title">
+      <div class="hero-backdrop" aria-hidden="true">
+        <img src="atlas.webp" alt="" width="1024" height="768" fetchpriority="high">
       </div>
-      <div class="hero-art" aria-hidden="true"><img src="atlas.webp" alt="" width="1024" height="768" fetchpriority="high"></div>
-    </section>
 
-    <section id="install" class="section wrap" aria-labelledby="install-title">
-      <div class="section-heading">
-        <h2 id="install-title">Connect your client</h2>
-        <p>Pick your MCP client, copy its setup, then restart the host or open a new session.</p>
-      </div>
-      <div class="install-shell">
-          <div class="install-bar">
-            <div class="tab-list" role="tablist" aria-label="MCP client install snippets">
-              <button class="tab-btn" type="button" role="tab" id="tab-claude-code" aria-selected="true" aria-controls="install-panel" data-client="claude-code">Claude Code</button>
-              <button class="tab-btn" type="button" role="tab" id="tab-cursor" aria-selected="false" aria-controls="install-panel" data-client="cursor">Cursor</button>
-              <button class="tab-btn" type="button" role="tab" id="tab-t3-code" aria-selected="false" aria-controls="install-panel" data-client="t3-code">T3 Code</button>
-              <button class="tab-btn" type="button" role="tab" id="tab-claude-desktop" aria-selected="false" aria-controls="install-panel" data-client="claude-desktop">Claude Desktop</button>
-              <button class="tab-btn" type="button" role="tab" id="tab-codex-cli" aria-selected="false" aria-controls="install-panel" data-client="codex-cli">Codex CLI</button>
-            </div>
-
-            <label class="toggle-wrap">
-              <input type="checkbox" id="toggle-poesessid" />
-              <span>Include <code>EXILE_MCP_POESESSID</code></span>
-            </label>
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow">
+            <span class="eyebrow-dot" aria-hidden="true"></span>
+            Path of Exile 2 · Conquerors of Wraeclast 1.0.0c · MIT Free
+          </p>
+          <h1 id="hero-title">Stop Bricking <span class="accent-gold">20 Div</span> Crafts.</h1>
+          <p class="hero-sub">
+            Mid-craft keeper protection, <strong>live Trade2 comp receipts with zero fake prices</strong>, Precursor Tablet &amp; Waystone pricing, exact PoB2 upgrades, and 0-FP stash regexes — right inside <strong>Claude, Cursor, Codex, or your terminal</strong>.
+          </p>
+          <div class="btn-row">
+            <a class="btn-pill btn-primary" href="#install">
+              <span>Get Started Free</span>
+              <span class="btn-icon" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
+              </span>
+            </a>
+            <a class="btn-pill btn-secondary" href="#showcase">
+              <span>See Live Examples</span>
+              <span class="btn-icon" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
+              </span>
+            </a>
           </div>
 
-          <div class="install-panel" id="install-panel" role="tabpanel" aria-labelledby="tab-claude-code" tabindex="0">
-            <div class="install-meta">
-              <div class="install-hint" id="install-hint">
-                Project configuration and skills via <code>.mcp.json</code>
+          <div class="trust-bar" aria-label="Safety and licensing guarantees">
+            <span class="trust-item">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+              GGG ToS-Safe
+            </span>
+            <span class="trust-item">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path d="m3 3 18 18"/></svg>
+              Zero Memory Reads
+            </span>
+            <span class="trust-item">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+              30/30 Player-Bench Verified
+            </span>
+            <span class="trust-item">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+              100% Free &amp; Open Source
+            </span>
+          </div>
+        </div>
+
+        <!-- Hero Signature Visual: Authentic PoE 2 In-Game Overlay Card -->
+        <div class="overlay-mock" aria-label="Example ExileMCP in-game overlay inspection card">
+          <div class="bezel bezel-featured">
+            <div class="bezel-core overlay-window">
+              <div class="overlay-chrome">
+                <span class="chrome-left">
+                  <span class="live-pulse" aria-hidden="true"></span>
+                  <span>exile-mcp overlay · 1.0.0c</span>
+                </span>
+                <span class="hotkey-pill">Ctrl+C</span>
               </div>
-              <button class="copy-btn" type="button" id="copy-snippet-btn" aria-live="polite">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                </svg>
-                <span class="copy-label">Copy</span>
-              </button>
-            </div>
-            <pre class="code-block"><code id="install-code">npx -y exile-mcp@latest init --claude</code></pre>
-          </div>
 
-          <div class="install-foot">
-            <span>Verify offline math &amp; tool wiring: <code>npx -y exile-mcp@latest doctor &amp;&amp; npx -y exile-mcp@latest eval</code></span>
-            <a href="https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md" target="_blank" rel="noopener noreferrer">All client setup guides &rarr;</a>
+              <div class="overlay-body">
+                <div class="poe-tooltip">
+                  <div class="poe-tip-header">
+                    <span class="poe-tip-name">Vortex Charm</span>
+                    <span class="poe-tip-base">Solar Amulet</span>
+                  </div>
+                  <div class="poe-tip-body">
+                    <span class="poe-meta">Rare · Item Level: 82 · 3P / 3S (0 open)</span>
+                    <span class="poe-mod-implicit">+15 to Spirit</span>
+                    <span class="poe-mod-fractured">+50 to Spirit <span class="tag tag-fractured">Fractured</span></span>
+                    <span class="poe-mod-keeper">+87 to maximum Energy Shield (T1 · lvl 80) <span class="tag tag-keeper">Keeper</span></span>
+                    <span>+185 to maximum Mana (T1 · lvl 82 · remove for % ES)</span>
+                    <span class="poe-mod-keeper">+3 to Level of all Spell Skills (T1 · lvl 75) <span class="tag tag-keeper">Keeper</span></span>
+                    <span class="poe-mod-keeper">24% increased Cast Speed (T1 · lvl 66) <span class="tag tag-keeper">Keeper</span></span>
+                    <span class="poe-mod-keeper">+27% to Chaos Resistance (T1 · lvl 81) <span class="tag tag-keeper">Keeper</span></span>
+                  </div>
+                </div>
+
+                <div class="alert-box alert-danger" role="alert">
+                  <strong>STOP — Omen of Whittling will DELETE 24% Cast Speed</strong>
+                  <span><code>24% Cast Speed</code> (mod lvl 66) is lower than your T1 <code>+185 Mana</code> (mod lvl 82) — Whittling will brick your Suffixes.</span>
+                </div>
+
+                <div class="alert-box alert-safe">
+                  <strong>Omen of Sinistral Annulment + Orb of Annulment</strong>
+                  <span>Restricts removal to Prefixes only — protects all 3 T1 Suffixes (<code>+3 Spell Skills</code>, <code>24% Cast Speed</code>, <code>+27% Chaos Res</code>) 100%.</span>
+                </div>
+
+                <div class="hud-footer-strip">
+                  <span class="comp-pill">85 div · 4 verified Trade2 comps</span>
+                  <span class="verdict-pill"><span class="verdict-label">AI</span> CRAFT</span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
-    </section>
-
-    <section id="proofs" class="section wrap" aria-labelledby="workflows-title">
-      <div class="section-heading">
-        <h2 id="workflows-title">What you can do</h2>
-        <p>Start with a PoB2 export, copied item text, or a question about the league.</p>
-      </div>
-      <div class="workflow-grid">
-        <article>
-          <p class="tool">poe2_pob_audit</p>
-          <h3>Find the weak link in a build</h3>
-          <p>Review resistance gaps, maximum hits, and inflated DPS assumptions. Use the optional headless PoB2 engine to simulate changes.</p>
-        </article>
-        <article>
-          <p class="tool">poe2_craft_coach</p>
-          <h3>Decide how to finish a craft</h3>
-          <p>Paste the current item to see legal next steps and compare expected cost with buying an equivalent item.</p>
-        </article>
-        <article>
-          <p class="tool">poe2_price_item</p>
-          <h3>Price an item with comparables</h3>
-          <p>Review Trade2 listings, price ranges, and the method behind an estimate before listing or buying.</p>
-        </article>
-        <article>
-          <p class="tool">poe2_regex · poe2_filter_audit</p>
-          <h3>Sort maps and check your filter</h3>
-          <p>Compile a waystone search for your build and catch outdated or hidden base types in a loot filter.</p>
-        </article>
       </div>
     </section>
 
-    <section id="highlights" class="section wrap" aria-labelledby="docs-title">
-      <div class="section-heading"><h2 id="docs-title">Documentation</h2></div>
-      <div class="docs-grid">
-        <a href="https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md"><strong>Client setup</strong><span>Desktop, editors, containers and remote deployments</span></a>
-        <a href="https://github.com/grayslawson/exile-mcp/blob/main/docs/REFERENCE.md"><strong>Tool reference</strong><span>MCP tools, resources, prompts and CLI commands</span></a>
-        <a href="https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md"><strong>Benchmarks</strong><span>Fixture results, methods and reproduction steps</span></a>
-        <a href="https://github.com/grayslawson/exile-mcp/blob/main/README_ZH.md" lang="zh-Hans"><strong>简体中文</strong><span>安装与使用指南</span></a>
+    <!-- =====================================================
+         WATCH IT IN ACTION — 3 Native Looping MP4 Demos
+         ===================================================== -->
+    <section id="demos" class="section section-divider" aria-labelledby="demos-title">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="eyebrow">Watch It In Action</p>
+          <h2 id="demos-title">Real player questions. Real 1.0.0c receipts.</h2>
+          <p>Ask in normal slang. Get instant keeper-deletion alerts, seller-deduped Trade2 comps, 0-FP Waystone regexes, and Precursor Tablet synergy math — zero fake prices.</p>
+        </div>
+
+        <div class="demos-grid reveal">
+          <article class="bezel bezel-featured demo-card">
+            <div class="bezel-core demo-core">
+              <div class="demo-video-wrap">
+                <video autoplay loop muted playsinline preload="metadata" width="1280" height="720" aria-label="Breach Ring Trade2 price check and Void Flux 50/50 brick warning demo">
+                  <source src="media/demo-breach-ring-flux.mp4" type="video/mp4">
+                </video>
+              </div>
+              <div class="demo-meta">
+                <div class="demo-meta-top">
+                  <h3>Breach Ring + Void Flux Risk</h3>
+                  <span class="tag tag-warn">50/50 Alert</span>
+                </div>
+                <p>Seller-deduped Trade2 receipt (21.5 div) plus random ele-res overwrite warning protecting T1 +45% Fire Res.</p>
+              </div>
+            </div>
+          </article>
+
+          <article class="bezel demo-card">
+            <div class="bezel-core demo-core">
+              <div class="demo-video-wrap">
+                <video autoplay loop muted playsinline preload="metadata" width="1280" height="720" aria-label="PoB2 upgrade roadmap under 100 div with resist and Spirit checks">
+                  <source src="media/demo-upgrade-under-100div.mp4" type="video/mp4">
+                </video>
+              </div>
+              <div class="demo-meta">
+                <div class="demo-meta-top">
+                  <h3>Best Upgrades Under 100 div</h3>
+                  <span class="tag tag-blue">PoB2 + Trade2</span>
+                </div>
+                <p>&ldquo;What&rsquo;s my next big upgrade for damage under 100 div?&rdquo; — ranked DPS/EHP gains with resist &amp; Spirit safety checks.</p>
+              </div>
+            </div>
+          </article>
+
+          <article class="bezel demo-card">
+            <div class="bezel-core demo-core">
+              <div class="demo-video-wrap">
+                <video autoplay loop muted playsinline preload="metadata" width="1280" height="720" aria-label="Live Trade2 seller-deduped price check receipt demo">
+                  <source src="media/demo-price-this-item.mp4" type="video/mp4">
+                </video>
+              </div>
+              <div class="demo-meta">
+                <div class="demo-meta-top">
+                  <h3>&ldquo;Price This Item For Me&rdquo;</h3>
+                  <span class="tag tag-gold">Zero Fake Prices</span>
+                </div>
+                <p>Seller-deduped IQR range (5.0–7.75 div), live comp rows with listing ages, and direct Trade2 links when markets are thin.</p>
+              </div>
+            </div>
+          </article>
+
+          <article class="bezel demo-card">
+            <div class="bezel-core demo-core">
+              <div class="demo-video-wrap">
+                <video autoplay loop muted playsinline preload="metadata" width="1280" height="720" aria-label="Most lucrative Conquerors of Wraeclast 1.0.0c farming strategies demo">
+                  <source src="media/demo-lucrative-farming.mp4" type="video/mp4">
+                </video>
+              </div>
+              <div class="demo-meta">
+                <div class="demo-meta-top">
+                  <h3>Most Lucrative Farming Strats</h3>
+                  <span class="tag tag-desecrated">1.0.0c Meta</span>
+                </div>
+                <p>&ldquo;What&rsquo;s the most lucrative farming strats out right now?&rdquo; — Fortress Siege, Ritual Omen, Breach+Delirium + Commander ROI.</p>
+              </div>
+            </div>
+          </article>
+
+          <article class="bezel demo-card">
+            <div class="bezel-core demo-core">
+              <div class="demo-video-wrap">
+                <video autoplay loop muted playsinline preload="metadata" width="1280" height="720" aria-label="Mid-craft save demo stopping Omen of Whittling from deleting 24% Cast Speed on an 85 div Solar Amulet">
+                  <source src="media/demo-midcraft-save.mp4" type="video/mp4">
+                </video>
+              </div>
+              <div class="demo-meta">
+                <div class="demo-meta-top">
+                  <h3>85 div Solar Amulet Save</h3>
+                  <span class="tag tag-warn">Keeper Block</span>
+                </div>
+                <p>&ldquo;can i whittle T1 mana off or am i gonna brick it?&rdquo; — catches lvl 66 Cast Speed and routes to Sinistral Annulment.</p>
+              </div>
+            </div>
+          </article>
+
+          <article class="bezel demo-card">
+            <div class="bezel-core demo-core">
+              <div class="demo-video-wrap">
+                <video autoplay loop muted playsinline preload="metadata" width="1280" height="720" aria-label="0-FP CI Waystone regex and 4-mod Ritual Tablet synergy pricing demo">
+                  <source src="media/demo-waystone-regex.mp4" type="video/mp4">
+                </video>
+              </div>
+              <div class="demo-meta">
+                <div class="demo-meta-top">
+                  <h3>0-FP Regex + Ritual Tablet</h3>
+                  <span class="tag tag-desecrated">33/50 Chars</span>
+                </div>
+                <p>1-click copyable CI Waystone regex blocking 8 hazards plus real <code>priceTablet()</code> jackpot synergy scoring (71.8 · 2.2&times;).</p>
+              </div>
+            </div>
+          </article>
+        </div>
       </div>
     </section>
 
-    <section id="privacy" class="section wrap privacy" aria-labelledby="privacy-title">
-      <h2 id="privacy-title">Local by default</h2>
-      <p>Player memory stays on your device. Trade2 and other live tools make read-only requests. Telemetry is opt-in and optional signed-in Trade2 searches use your session credential only with the official Trade2 API.</p>
-      <a href="https://github.com/grayslawson/exile-mcp/blob/main/PRIVACY.md">Read the privacy policy <span aria-hidden="true">↗</span></a>
+    <!-- =====================================================
+         INTERACTIVE 4-TAB SHOWCASE ("See It In Action")
+         ===================================================== -->
+    <section id="showcase" class="section section-divider" aria-labelledby="showcase-title">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="eyebrow">See It In Action</p>
+          <h2 id="showcase-title">Real receipts before you spend a single orb.</h2>
+          <p>Every warning, price range, and regex is computed against bundled PoE 2 1.0.0c data — no made-up numbers, no removed PoE 1 recipes.</p>
+        </div>
+
+        <div class="reveal">
+          <div class="tab-strip" role="tablist" aria-label="Interactive ExileMCP examples">
+            <button class="tab-pill showcase-tab" type="button" role="tab" id="tab-craft" aria-selected="true" aria-controls="panel-craft">Mid-Craft Safety Net</button>
+            <button class="tab-pill showcase-tab" type="button" role="tab" id="tab-price" aria-selected="false" aria-controls="panel-price" tabindex="-1">No-Fake-Prices Comp Check</button>
+            <button class="tab-pill showcase-tab" type="button" role="tab" id="tab-tablets" aria-selected="false" aria-controls="panel-tablets" tabindex="-1">Tablets, Waystones &amp; Regex</button>
+            <button class="tab-pill showcase-tab" type="button" role="tab" id="tab-overlay" aria-selected="false" aria-controls="panel-overlay" tabindex="-1">Live Overlay &amp; GeForce NOW</button>
+          </div>
+
+          <div class="bezel">
+            <div class="bezel-core showcase-core">
+              <!-- Tab 1: Mid-Craft Safety Net -->
+              <div class="showcase-panel" id="panel-craft" role="tabpanel" aria-labelledby="tab-craft" tabindex="0">
+                <div class="showcase-grid">
+                  <div class="panel-stack">
+                    <div class="poe-tooltip poe-tooltip-left">
+                      <div class="poe-tip-header">
+                        <span class="poe-tip-name">Tempest Coil</span>
+                        <span class="poe-tip-base">Breach Ring · ilvl 82 · +50% Attack Quality</span>
+                      </div>
+                      <div class="poe-tip-body">
+                        <span class="poe-meta">Rare · 3 Prefixes / 3 Suffixes · Triple-T1 Flat Attack</span>
+                        <span class="poe-mod-fractured">Adds 18 to 31 Physical Damage to Attacks <span class="tag tag-fractured">Fractured</span></span>
+                        <span class="poe-mod-keeper">Adds 4 to 70 Lightning Damage to Attacks <span class="tag tag-keeper">T1</span></span>
+                        <span class="poe-mod-keeper">Adds 24 to 36 Cold Damage to Attacks <span class="tag tag-keeper">T1</span></span>
+                        <span class="poe-mod-keeper">+45% to Fire Resistance (T1 · Suffix) <span class="tag tag-keeper">Keeper</span></span>
+                        <span>+42% to Cold Resistance (T1 · Suffix · want Chaos Res)</span>
+                        <span class="poe-mod-keeper">+16% to all Elemental Resistances (T1 · Suffix) <span class="tag tag-keeper">Keeper</span></span>
+                      </div>
+                    </div>
+
+                    <div class="alert-box alert-warn">
+                      <strong>Void Flux 50/50 brick warning</strong>
+                      <span><code>Void Flux</code> converts one <em>random</em> non-fractured single Elemental Resistance to Chaos Resistance — <strong>50% chance to convert your T1 +45% Fire Resistance</strong> instead of Cold Resistance.</span>
+                    </div>
+
+                    <div class="alert-box alert-safe">
+                      <strong>Dextral Erasure / Bailout Check</strong>
+                      <span>Protects all 3 T1 Flat Attack Prefixes 100% and compares exact Suffix EV vs buying a finished Breach Ring.</span>
+                    </div>
+                  </div>
+
+                  <div class="sub-card">
+                    <div class="sub-card-head">
+                      <span class="sub-card-title">Exact Breach Ring Suffix Weights (ilvl 82)</span>
+                      <span class="tag tag-blue">Perfect Exalted Orb (lvl ≥ 50)</span>
+                    </div>
+                    <table class="math-table">
+                      <thead>
+                        <tr>
+                          <th>Target Mod Group</th>
+                          <th class="num">Weight</th>
+                          <th class="num">Hit %</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td>Elemental Resistances (Fire / Cold / Light)</td>
+                          <td class="num">10,000</td>
+                          <td class="num"><span class="bar-track"><span class="bar-fill" style="width:74%"></span></span>37.2%</td>
+                        </tr>
+                        <tr>
+                          <td>Cast Speed</td>
+                          <td class="num">2,000</td>
+                          <td class="num"><span class="bar-track"><span class="bar-fill bar-fill-safe" style="width:20%"></span></span>7.4%</td>
+                        </tr>
+                        <tr>
+                          <td>All Elemental Resistances</td>
+                          <td class="num">1,600</td>
+                          <td class="num"><span class="bar-track"><span class="bar-fill" style="width:16%"></span></span>6.0%</td>
+                        </tr>
+                        <tr>
+                          <td>Chaos Resistance</td>
+                          <td class="num">753</td>
+                          <td class="num"><span class="bar-track"><span class="bar-fill bar-fill-teal" style="width:8%"></span></span>2.8%</td>
+                        </tr>
+                        <tr>
+                          <td>All Other Suffixes (Total pool: 26,865)</td>
+                          <td class="num">12,512</td>
+                          <td class="num"><span class="bar-track"><span class="bar-fill" style="width:86%"></span></span>46.6%</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                    <div class="sub-card-head" style="padding-top:0.45rem; border-top:1px solid var(--hairline);">
+                      <span style="font-size:0.78rem; color:var(--stone);">Source: bundled PoE 2 1.0.0c mod-pools</span>
+                      <span style="font-family:var(--font-mono); font-size:0.78rem; color:var(--gold-bright); font-weight:700;">Total Suffix Weight: 26,865</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="panel-foot">
+                  <span>Validated via <code>poe2_craft_validate</code> — removed PoE 1 orbs (<code>Orb of Alteration</code>, <code>Orb of Scouring</code>, <code>Crafting Bench</code>, <code>Omen of Corruption</code>) are blocked automatically.</span>
+                  <span class="tag tag-keeper">1.0.0c Rules Verified</span>
+                </div>
+              </div>
+
+              <!-- Tab 2: No-Fake-Prices Comp Check & Dump Tab -->
+              <div class="showcase-panel" id="panel-price" role="tabpanel" aria-labelledby="tab-price" tabindex="0" hidden>
+                <div class="showcase-grid">
+                  <div class="panel-stack">
+                    <div class="price-hero">
+                      <div>
+                        <span class="price-hero-label">Tempest Veil · Twilight Tiara · Corrupted</span>
+                        <div class="price-hero-value">5.5 div</div>
+                        <span class="price-hero-sub">IQR 5.0–7.75 div · 10 seller-deduped comps (37 scanned)</span>
+                      </div>
+                      <span class="tag tag-keeper">Dilution Guard Passed</span>
+                    </div>
+
+                    <div class="sub-card">
+                      <div class="sub-card-head">
+                        <span class="sub-card-title">Live Trade2 Comp Receipts</span>
+                        <span style="font-family:var(--font-mono); font-size:0.68rem; color:var(--stone);">1 listing per seller</span>
+                      </div>
+                      <table class="math-table">
+                        <thead>
+                          <tr>
+                            <th>Seller / Roll Match</th>
+                            <th class="num">Age</th>
+                            <th class="num">Price</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr>
+                            <td>418 ES · +38% Fire · +34% Cold</td>
+                            <td class="num">18m</td>
+                            <td class="num" style="color:var(--gold-bright);">5.0 div</td>
+                          </tr>
+                          <tr>
+                            <td>432 ES · +41% Light · +29% Chaos</td>
+                            <td class="num">2h</td>
+                            <td class="num" style="color:var(--gold-bright);">5.5 div</td>
+                          </tr>
+                          <tr>
+                            <td>445 ES · +44% Fire · +37% Cold</td>
+                            <td class="num">5h</td>
+                            <td class="num" style="color:var(--gold-bright);">7.2 div</td>
+                          </tr>
+                          <tr>
+                            <td>410 ES · +36% Cold (duplicate seller skipped)</td>
+                            <td class="num">6h</td>
+                            <td class="num" style="color:var(--stone-dim); text-decoration:line-through;">4.8 div</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <div class="panel-stack">
+                    <div class="sub-card">
+                      <div class="sub-card-head">
+                        <span class="sub-card-title">When Trade2 Comps Are Empty</span>
+                        <span class="tag tag-gold">Zero Fake Prices</span>
+                      </div>
+                      <div class="alert-box alert-warn">
+                        <strong>No live comps — click Trade2 link to verify</strong>
+                        <span>Instead of inventing a made-up div price, ExileMCP refuses to fabricate a live quote and returns a pre-filled Trade2 search link plus explicit <code>heuristic_fallback</code> labeling.</span>
+                      </div>
+                    </div>
+
+                    <div class="sub-card">
+                      <div class="sub-card-head">
+                        <span class="sub-card-title">Dump-Tab Batching</span>
+                        <span class="tag tag-blue">Up to 25 items</span>
+                      </div>
+                      <p style="margin:0; font-size:0.86rem; color:var(--stone);">
+                        Copy a full dump tab and run <code>poe2_price_batch</code>. Requests flow through the built-in Trade2 rate-limit queue with 5m search / 10m item disk caching — zero spam, zero surprise <code>429</code> bans.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <div class="panel-foot">
+                  <span>All prices convert via live Currency Exchange rates and respect GGG <code>X-Rate-Limit-*</code> headers.</span>
+                  <span class="tag tag-gold">Seller Deduplication On</span>
+                </div>
+              </div>
+
+              <!-- Tab 3: Tablets, Waystones & 0-FP Regex -->
+              <div class="showcase-panel" id="panel-tablets" role="tabpanel" aria-labelledby="tab-tablets" tabindex="0" hidden>
+                <div class="showcase-grid">
+                  <div class="panel-stack">
+                    <div class="poe-tooltip poe-tooltip-left">
+                      <div class="poe-tip-header">
+                        <span class="poe-tip-name">Abyssal Precursor Tablet</span>
+                        <span class="poe-tip-base">4-Mod Synergy · Ritual + Abyss</span>
+                      </div>
+                      <div class="poe-tip-body">
+                        <span class="poe-meta">Rare Tablet · 10 Maps in Range</span>
+                        <span class="poe-mod-desecrated">+24% increased Monster Pack Size</span>
+                        <span class="poe-mod-implicit">Ritual Altars in Range contain an extra Tribute roll</span>
+                        <span class="poe-mod-implicit">+18% increased Quantity of Items found</span>
+                        <span class="poe-mod-implicit">Abyssal Troves have +15% chance for rare rewards</span>
+                      </div>
+                    </div>
+
+                    <div class="alert-box alert-teal">
+                      <strong>Synergy price alert: +4.2 div above single-mod listings</strong>
+                      <span>ExileMCP groups 4-mod Ritual/Abyss synergy combos separately so you never dump a juice tablet in a 10 ex tab.</span>
+                    </div>
+                  </div>
+
+                  <div class="panel-stack">
+                    <div class="alert-box alert-danger">
+                      <strong>CI / Energy Shield Waystone brick alert</strong>
+                      <span><code>Monsters deal % extra Chaos</code> &amp; <code>Less Recovery Rate of Energy Shield</code> flagged immediately before you enter the portal.</span>
+                    </div>
+
+                    <div class="regex-card">
+                      <div class="regex-top">
+                        <span class="sub-card-title" style="color:var(--poe-safe);">0-FP Waystone Regex (poe2.re style)</span>
+                        <button class="copy-btn" type="button" data-copy-target="waystone-regex">
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                          <span class="copy-label">Copy Regex</span>
+                        </button>
+                      </div>
+                      <code class="regex-string" id="waystone-regex">!"s r|r d|l w|m p|hao|d s|t c|f b"</code>
+                      <div class="regex-meta">
+                        <span><strong>34 / 50</strong> chars</span>
+                        <span><strong>0</strong> false positives</span>
+                        <span><strong>Offline</strong> · instant</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="panel-foot">
+                  <span>Generate custom presets anytime: <code>npx -y exile-mcp@latest regex compile --domain waystone --preset es_ci --max-chars 50</code></span>
+                  <span class="tag tag-keeper">0 False Positives</span>
+                </div>
+              </div>
+
+              <!-- Tab 4: AI-Powered Live Overlay & GeForce NOW -->
+              <div class="showcase-panel" id="panel-overlay" role="tabpanel" aria-labelledby="tab-overlay" tabindex="0" hidden>
+                <div class="hud-preview-grid">
+                  <div class="mini-hud-mock">
+                    <div class="mini-hud-bar">
+                      <span style="display:inline-flex; align-items:center; gap:0.45rem;">
+                        <span class="live-pulse" aria-hidden="true"></span>
+                        <strong>Mini-HUD · Click-Through</strong>
+                      </span>
+                      <span class="tag tag-blue">WS_EX_TRANSPARENT</span>
+                    </div>
+                    <div class="hud-footer-strip" style="padding-top:0.55rem;">
+                      <span style="font-family:var(--font-mono); font-size:0.75rem; color:var(--parchment);">
+                        T15 Canyon · <span style="color:var(--gold-bright);">03:42</span> · +11.4% DPS (PoB2)
+                      </span>
+                      <span class="verdict-pill"><span class="verdict-label">AI</span> CRAFT</span>
+                    </div>
+                    <p style="margin:0; font-size:0.8rem; color:var(--stone);">
+                      Cursor-anchored frameless window powered by Win32 <code>WM_CLIPBOARDUPDATE</code>. Zero clicks stolen from combat.
+                    </p>
+                  </div>
+
+                  <div class="mini-hud-mock" style="border-color:var(--poe-desecrated-line);">
+                    <div class="mini-hud-bar">
+                      <strong style="color:var(--poe-desecrated);">GeForce NOW · Steam Overlay</strong>
+                      <span class="tag tag-desecrated">Shift+Tab</span>
+                    </div>
+                    <div class="hud-footer-strip" style="padding-top:0.55rem;">
+                      <span style="font-family:var(--font-mono); font-size:0.74rem; color:var(--parchment-dim);">
+                        https://hud.example/?token=•••
+                      </span>
+                      <span class="tag tag-keeper">Token Auth</span>
+                    </div>
+                    <p style="margin:0; font-size:0.8rem; color:var(--stone);">
+                      Run <code>exile-mcp overlay --mode gfn</code> behind an HTTPS tunnel, pin inside Steam Overlay, and press <code>Ctrl+V</code> to inspect items in cloud gaming.
+                    </p>
+                  </div>
+                </div>
+
+                <ul class="hotkey-list">
+                  <li>
+                    <span>Hands-free inspection via Win32 <code>WM_CLIPBOARDUPDATE</code></span>
+                    <span class="kbd">Ctrl+C</span>
+                  </li>
+                  <li>
+                    <span>Request AI verdict pill (Ollama / Claude / OpenAI / MCP)</span>
+                    <span class="kbd">Ctrl+Shift+A</span>
+                  </li>
+                  <li>
+                    <span>Show / hide passive overlay window in Windowed Fullscreen</span>
+                    <span class="kbd">Ctrl+Shift+O</span>
+                  </li>
+                  <li>
+                    <span>Read-only <code>Client.txt</code> map timer &amp; automatic PoB2 build match</span>
+                    <span class="kbd">Passive</span>
+                  </li>
+                </ul>
+
+                <div class="panel-foot">
+                  <span>Supports local Ollama, Claude, OpenAI, or any MCP client — never reads PoE 2 memory or injects DLLs.</span>
+                  <span class="tag tag-desecrated">GeForce NOW Exclusive</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================
+         3-COLUMN COMPARISON: Why Not 6 Tabs or ChatGPT?
+         ===================================================== -->
+    <section id="compare" class="section section-divider" aria-labelledby="compare-title">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="eyebrow">Why Not Just Use 6 Tabs or ChatGPT?</p>
+          <h2 id="compare-title">Stop guessing between stale wikis and confident hallucinations.</h2>
+          <p>Most players bounce between trade sites, regex tools, spreadsheets, and AI chats that still think PoE 2 has Crafting Benches.</p>
+        </div>
+
+        <div class="compare-grid reveal">
+          <div class="bezel compare-card">
+            <div class="bezel-core compare-inner">
+              <div class="compare-head">
+                <span class="compare-kicker">The Usual Alt-Tab Mess</span>
+                <h3>6+ Browser Tabs</h3>
+              </div>
+              <ul class="compare-list">
+                <li><span class="mark-bad">×</span><span>Alt-tabbing mid-craft between Trade2, mod-weight databases, PoB2, and regex builders.</span></li>
+                <li><span class="mark-bad">×</span><span>No automatic keeper-deletion guard before you accidentally slam <code>Omen of Whittling</code>.</span></li>
+                <li><span class="mark-bad">×</span><span>Manual seller deduplication and no instant dump-tab pricing pass.</span></li>
+                <li><span class="mark-bad">×</span><span>Local desktop overlays break completely on <strong>GeForce NOW</strong>.</span></li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="bezel compare-card">
+            <div class="bezel-core compare-inner">
+              <div class="compare-head">
+                <span class="compare-kicker">Unchecked LLMs</span>
+                <h3>Generic AI Chat</h3>
+              </div>
+              <ul class="compare-list">
+                <li><span class="mark-bad">×</span><span>Hallucinates removed PoE 1 / EA items (<code>Orb of Alteration</code>, <code>Orb of Scouring</code>, <code>Crafting Bench</code>, <code>Omen of Corruption</code>).</span></li>
+                <li><span class="mark-bad">×</span><span>Invents fake prices and fake DPS gains with zero Trade2 or PoB2 receipts.</span></li>
+                <li><span class="mark-warn">!</span><span>Confuses PoE 1 tier numbering (T1 is <strong>best</strong> in PoE 2).</span></li>
+                <li><span class="mark-bad">×</span><span>Zero awareness of your live <code>Client.txt</code> map, clipboard, or stash items.</span></li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="bezel bezel-featured compare-card">
+            <div class="bezel-core compare-inner">
+              <div class="compare-head">
+                <span class="compare-kicker">Built For PoE 2 1.0.0c</span>
+                <h3>ExileMCP</h3>
+              </div>
+              <ul class="compare-list">
+                <li><span class="mark-good">✓</span><span><strong>Verified 1.0.0c rules engine</strong> blocks removed items and keeper-deletion traps automatically.</span></li>
+                <li><span class="mark-good">✓</span><span><strong>Built-in Trade2 rate-limit queue</strong> with seller-deduped comp receipts — empty comps show a Trade2 link, never a fake price.</span></li>
+                <li><span class="mark-good">✓</span><span><strong>PoB2-engine-required</strong> discipline for exact before/after DPS and EHP deltas.</span></li>
+                <li><span class="mark-good">✓</span><span><strong>Passive overlay + GeForce NOW</strong> mode (<code>Shift+Tab</code> Steam Overlay) — zero memory reads, 100% free &amp; MIT.</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================
+         3-CHOICE SIMPLE INSTALL HUB
+         ===================================================== -->
+    <section id="install" class="section section-divider" aria-labelledby="install-title">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="eyebrow">Quick Start</p>
+          <h2 id="install-title">Up and running in 1 paste.</h2>
+          <p>Paste a setup prompt into your <strong>AI assistant</strong>, run 1 command, or use the offline <strong>Terminal CLI</strong>. You only need one.</p>
+        </div>
+
+        <div class="reveal">
+          <div class="tab-strip" role="tablist" aria-label="Install mode">
+            <button class="tab-pill mode-tab" type="button" role="tab" id="mode-prompt" aria-selected="true" aria-controls="install-panel" data-mode="prompt">1. Ask Your AI (Easiest)</button>
+            <button class="tab-pill mode-tab" type="button" role="tab" id="mode-mcp" aria-selected="false" aria-controls="install-panel" data-mode="mcp" tabindex="-1">2. 1-Command Setup</button>
+            <button class="tab-pill mode-tab" type="button" role="tab" id="mode-cli" aria-selected="false" aria-controls="install-panel" data-mode="cli" tabindex="-1">3. Terminal CLI (No AI)</button>
+            <button class="tab-pill mode-tab" type="button" role="tab" id="mode-overlay" aria-selected="false" aria-controls="install-panel" data-mode="overlay" tabindex="-1">4. Overlay (Experimental)</button>
+          </div>
+
+          <div class="bezel">
+            <div class="bezel-core install-core" id="install-panel" role="tabpanel" aria-labelledby="mode-prompt">
+              <div class="install-body">
+                <div class="install-meta">
+                  <div class="install-hint" id="install-hint">
+                    Copy this 1-line prompt and paste it into Claude Code, Cursor, Codex, T3 Code, Cline, Roo Code, Gemini CLI, or Windsurf — your AI reads our always-current <code>llms-install.md</code> and sets everything up for you.
+                  </div>
+                  <button class="copy-btn" type="button" id="copy-install-btn" aria-live="polite">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                    <span class="copy-label">Copy</span>
+                  </button>
+                </div>
+                <pre class="install-code-wrap" style="white-space:pre-wrap;"><code id="install-code">Follow the instructions in https://raw.githubusercontent.com/grayslawson/exile-mcp/main/llms-install.md to install, configure, and verify exile-mcp for Path of Exile 2 on my machine.</code></pre>
+
+                <details id="mcp-advanced" hidden style="margin-top:0.85rem; border-top:1px solid var(--hairline); padding-top:0.75rem;">
+                  <summary style="cursor:pointer; font-size:0.82rem; color:var(--stone-strong); font-weight:600;">Need manual JSON config for a specific client or Trade2 POESESSID?</summary>
+                  <div class="install-subbar" id="mcp-client-bar" style="margin-top:0.75rem; padding:0.75rem 0 0; border-top:1px solid var(--hairline); background:transparent;">
+                    <div class="client-tabs" role="tablist" aria-label="Manual MCP client config">
+                      <button class="client-tab" type="button" role="tab" id="client-claude-code" aria-selected="true" aria-controls="manual-client-code" data-client="claude-code">Claude Code</button>
+                      <button class="client-tab" type="button" role="tab" id="client-cursor" aria-selected="false" aria-controls="manual-client-code" data-client="cursor" tabindex="-1">Cursor</button>
+                      <button class="client-tab" type="button" role="tab" id="client-t3-code" aria-selected="false" aria-controls="manual-client-code" data-client="t3-code" tabindex="-1">T3 Code</button>
+                      <button class="client-tab" type="button" role="tab" id="client-claude-desktop" aria-selected="false" aria-controls="manual-client-code" data-client="claude-desktop" tabindex="-1">Claude Desktop</button>
+                      <button class="client-tab" type="button" role="tab" id="client-codex-cli" aria-selected="false" aria-controls="manual-client-code" data-client="codex-cli" tabindex="-1">Codex</button>
+                      <button class="client-tab" type="button" role="tab" id="client-multi" aria-selected="false" aria-controls="manual-client-code" data-client="cline-roo-gemini-zed" tabindex="-1">Cline / Roo / Gemini / Zed</button>
+                      <button class="client-tab" type="button" role="tab" id="client-openclaw" aria-selected="false" aria-controls="manual-client-code" data-client="openclaw" tabindex="-1">OpenClaw</button>
+                    </div>
+
+                    <label class="session-toggle">
+                      <input type="checkbox" id="toggle-poesessid">
+                      <span>Include <code>EXILE_MCP_POESESSID</code></span>
+                    </label>
+                  </div>
+                  <div style="margin-top:0.65rem;">
+                    <div class="install-meta">
+                      <div class="install-hint" id="manual-client-hint"></div>
+                      <button class="copy-btn" type="button" id="copy-manual-btn" aria-live="polite">
+                        <span class="copy-label">Copy</span>
+                      </button>
+                    </div>
+                    <pre class="install-code-wrap"><code id="manual-client-code"></code></pre>
+                  </div>
+                </details>
+              </div>
+
+              <div class="install-foot">
+                <span id="install-foot-note">Playing on GeForce NOW? Add <code>--mode gfn</code> and open it in Steam Overlay (<code>Shift+Tab</code>).</span>
+                <a id="install-foot-link" href="https://github.com/grayslawson/exile-mcp/releases" target="_blank" rel="noopener noreferrer">Download 1-Click Desktop App →</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================
+         6 OUTCOME-FIRST FEATURE CARDS
+         ===================================================== -->
+    <section id="features" class="section section-divider" aria-labelledby="features-title">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="eyebrow">Outcome-First Toolkit</p>
+          <h2 id="features-title">Six ways it saves currency every league.</h2>
+          <p>Built around the decisions real PoE 2 players actually make between maps, crafts, and trade whispers.</p>
+        </div>
+
+        <div class="features-grid reveal">
+          <article class="bezel feat-card feat-span-7">
+            <div class="bezel-core feat-core">
+              <div class="feat-top">
+                <div class="feat-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+                </div>
+                <span class="tag tag-keeper">Offline · 1.0.0c</span>
+              </div>
+              <h3>Never brick a keeper craft again</h3>
+              <p>Paste any <code>Ctrl+C</code> item to inspect open Prefixes/Suffixes, keeper-deletion warnings, Greater vs Perfect Exalted odds, Desecrate paths, Void Flux risk, and buy-vs-finish EV bailouts — with removed PoE 1 orbs blocked automatically.</p>
+            </div>
+          </article>
+
+          <article class="bezel feat-card feat-span-5">
+            <div class="bezel-core feat-core">
+              <div class="feat-top">
+                <div class="feat-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M14.8 9A2 2 0 0 0 13 8h-2a2 2 0 0 0 0 4h2a2 2 0 0 1 0 4h-2a2 2 0 0 1-1.8-1"/><path d="M12 6v2m0 8v2"/></svg>
+                </div>
+                <span class="tag tag-gold">Live Trade2</span>
+              </div>
+              <h3>Price drops with honest receipts</h3>
+              <p>Seller-deduped comps, dilution guards, outlier-stripped IQR quartiles, and batch dump-tab pricing up to 25 items. Empty comps link straight to Trade2 instead of fabricating a price.</p>
+            </div>
+          </article>
+
+          <article class="bezel feat-card feat-span-5">
+            <div class="bezel-core feat-core">
+              <div class="feat-top">
+                <div class="feat-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-9 4 18 3-9h4"/></svg>
+                </div>
+                <span class="tag tag-blue">Optional LuaJIT</span>
+              </div>
+              <h3>Exact PoB2 upgrade &amp; config audits</h3>
+              <p>Catch resist gaps, Spirit deficits, Rune/Flux mistakes, and inflated config toggles. Add optional PathOfBuilding-PoE2 + LuaJIT for real before/after DPS and EHP deltas.</p>
+            </div>
+          </article>
+
+          <article class="bezel feat-card feat-span-7">
+            <div class="bezel-core feat-core">
+              <div class="feat-top">
+                <div class="feat-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+                </div>
+                <span class="tag tag-desecrated">Tablets &amp; Regex</span>
+              </div>
+              <h3>Spot high-synergy Tablets &amp; roll 0-FP maps</h3>
+              <p>Price 4-mod Ritual/Abyss Precursor Tablets accurately, flag CI/ES Waystone bricks, and compile copyable <code>poe2.re</code>-style Waystone regex strings under 50 characters with zero false positives.</p>
+            </div>
+          </article>
+
+          <article class="bezel feat-card feat-span-6">
+            <div class="bezel-core feat-core">
+              <div class="feat-top">
+                <div class="feat-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 2 2 4-4"/></svg>
+                </div>
+                <span class="tag tag-keeper">GFN-Safe Filter</span>
+              </div>
+              <h3>Heal broken 1.0.0c loot filters</h3>
+              <p>Auto-repair renamed BaseTypes and strip removed Omens before PoE 2 rejects your file. Export compact filters with built-in sounds ready for GGG cloud sync on GeForce NOW.</p>
+            </div>
+          </article>
+
+          <article class="bezel feat-card feat-span-6">
+            <div class="bezel-core feat-core">
+              <div class="feat-top">
+                <div class="feat-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
+                </div>
+                <span class="tag tag-desecrated">Desktop &amp; Cloud</span>
+              </div>
+              <h3>Passive overlay + GeForce NOW Steam mode</h3>
+              <p>Click-through cursor Mini-HUD with <code>WM_CLIPBOARDUPDATE</code>, read-only <code>Client.txt</code> timer, and <code>Ctrl+Shift+A</code> AI verdicts — plus tokenized <code>Shift+Tab</code> browser mode for cloud players.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================
+         TRANSPARENT PROOF & HONESTY SECTION
+         ===================================================== -->
+    <section id="proof" class="section section-divider" aria-labelledby="proof-title">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="eyebrow">Transparent Engineering Receipts</p>
+          <h2 id="proof-title">Built to show its work — and admit what it cannot know.</h2>
+          <p>No vague marketing promises. Every surface, benchmark scope, and privacy boundary is documented right in the repository.</p>
+        </div>
+
+        <div class="receipts-grid reveal">
+          <div class="bezel">
+            <div class="bezel-core receipt-core">
+              <span class="receipt-value">68</span>
+              <span class="receipt-label">Verified MCP tools (10 core profile · 13 resources)</span>
+            </div>
+          </div>
+          <div class="bezel">
+            <div class="bezel-core receipt-core">
+              <span class="receipt-value">100%</span>
+              <span class="receipt-label">Glama A JSON Schema property description coverage</span>
+            </div>
+          </div>
+          <div class="bezel">
+            <div class="bezel-core receipt-core">
+              <span class="receipt-value">0</span>
+              <span class="receipt-label">Runtime npm deps in portable desktop bundle &amp; zero telemetry by default</span>
+            </div>
+          </div>
+          <div class="bezel">
+            <div class="bezel-core receipt-core">
+              <span class="receipt-value">ToS-Safe</span>
+              <span class="receipt-label">Zero memory reads, DLL hooks, or automated game inputs</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="honesty-grid reveal">
+          <div class="bezel">
+            <div class="bezel-core honesty-core">
+              <h3 style="font-size:1.35rem;">Strict Honesty Guardrails</h3>
+              <ul class="honesty-list">
+                <li>
+                  <span class="honesty-dot" aria-hidden="true"></span>
+                  <span><strong>Built-in Trade2 rate-limit queue:</strong> Honors GGG <code>X-Rate-Limit-*</code> headers with 5m search / 10m item caching to avoid <code>429</code> throttling.</span>
+                </li>
+                <li>
+                  <span class="honesty-dot" aria-hidden="true"></span>
+                  <span><strong>Strict no-fake-prices policy:</strong> When live comps are missing or unreachable, ExileMCP surfaces a Trade2 link and labels offline estimates <code>heuristic_fallback</code>.</span>
+                </li>
+                <li>
+                  <span class="honesty-dot" aria-hidden="true"></span>
+                  <span><strong>PoB2-engine-required DPS claims:</strong> Never fabricates exact DPS or EHP numbers without a real LuaJIT / PathOfBuilding-PoE2 calculation.</span>
+                </li>
+                <li>
+                  <span class="honesty-dot" aria-hidden="true"></span>
+                  <span><strong>Zero telemetry by default:</strong> Local player memory stays on your machine; <code>DO_NOT_TRACK=1</code> is strictly honored.</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="bezel">
+            <div class="bezel-core honesty-core">
+              <h3 style="font-size:1.35rem;">Guides &amp; Receipts</h3>
+              <div class="docs-links-list">
+                <a class="doc-row" href="https://github.com/grayslawson/exile-mcp/blob/main/docs/PLAYERS.md" target="_blank" rel="noopener noreferrer">
+                  Player Guide <span>docs/PLAYERS.md →</span>
+                </a>
+                <a class="doc-row" href="https://github.com/grayslawson/exile-mcp/blob/main/docs/OVERLAY-AND-GFN.md" target="_blank" rel="noopener noreferrer">
+                  Overlay &amp; GeForce NOW <span>docs/OVERLAY-AND-GFN.md →</span>
+                </a>
+                <a class="doc-row" href="https://github.com/grayslawson/exile-mcp/blob/main/docs/DESKTOP-INSTALLER.md" target="_blank" rel="noopener noreferrer">
+                  1-Click Desktop Installer <span>docs/DESKTOP-INSTALLER.md →</span>
+                </a>
+                <a class="doc-row" href="https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md" target="_blank" rel="noopener noreferrer">
+                  Benchmarks &amp; Scopes <span>BENCHMARKS.md →</span>
+                </a>
+                <a class="doc-row" href="https://github.com/grayslawson/exile-mcp/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">
+                  Privacy Policy <span>PRIVACY.md →</span>
+                </a>
+                <a class="doc-row" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
+                  Source Repository <span>GitHub →</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
   </main>
 
-  <footer class="wrap site-footer">
-    <p><strong>exile-mcp</strong> · An independent project under the MIT license.</p>
-    <nav aria-label="Project links">
-      <a href="https://github.com/grayslawson/exile-mcp">GitHub</a>
-      <a href="https://www.npmjs.com/package/exile-mcp">npm</a>
-      <a href="https://glama.ai/mcp/servers/grayslawson/exile-mcp">Glama</a>
-      <a href="https://registry.modelcontextprotocol.io/?q=io.github.grayslawson%2Fexile-mcp">MCP Registry</a>
-    </nav>
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>Independent MIT open-source project. Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <nav class="footer-links" aria-label="Footer links">
+        <a href="https://github.com/grayslawson/exile-mcp/blob/main/docs/PLAYERS.md" target="_blank" rel="noopener noreferrer">Players</a>
+        <a href="https://github.com/grayslawson/exile-mcp/blob/main/docs/OVERLAY-AND-GFN.md" target="_blank" rel="noopener noreferrer">Overlay &amp; GFN</a>
+        <a href="https://github.com/grayslawson/exile-mcp/blob/main/docs/DESKTOP-INSTALLER.md" target="_blank" rel="noopener noreferrer">Desktop</a>
+        <a href="https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md" target="_blank" rel="noopener noreferrer">Benchmarks</a>
+        <a href="https://github.com/grayslawson/exile-mcp/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">Privacy</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://www.npmjs.com/package/exile-mcp" target="_blank" rel="noopener noreferrer">npm</a>
+      </nav>
+    </div>
   </footer>
+
   <script src="install.js" defer></script>
 </body>
 </html>

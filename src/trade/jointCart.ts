@@ -54,6 +54,7 @@ export interface EvaluatedJointCart {
   totalDiv: number;
   feasible: boolean;
   violations: string[];
+  warnings?: string[];
   score: number;
   netDeltas: JointCartNetDeltas;
   equipOrder: JointCartEquipStep[];
@@ -87,6 +88,8 @@ const ELE_CAP = 75;
 const COST_EPS = 1e-9;
 
 interface BuildBaselineCaps {
+  level: number;
+  es: number;
   fireRes: number;
   coldRes: number;
   lightningRes: number;
@@ -165,6 +168,8 @@ function extractBuildBaselineCaps(build: ParsedPobBuild): BuildBaselineCaps {
     typeof s.SpiritUnreserved === "number" && Number.isFinite(s.SpiritUnreserved) ? s.SpiritUnreserved : null;
 
   return {
+    level: build.level ?? 1,
+    es,
     fireRes,
     coldRes,
     lightningRes,
@@ -533,6 +538,12 @@ function finalizeCart(
   if (!base.isCi && postChaos < 0) {
     violations.push(`Chaos Resistance negative: ${postChaos}% < 0%`);
   }
+  const cartWarnings: string[] = [];
+  if (!base.isCi && base.level >= 80 && base.es > 500 && postChaos < 50) {
+    cartWarnings.push(
+      `Low Chaos Resistance (${postChaos}% < 50%) on endgame non-CI Energy Shield build (${Math.round(base.es)} ES — Chaos deals 2x damage to ES in PoE2).`,
+    );
+  }
 
   const postStr = base.str + d.str;
   const postDex = base.dex + d.dex;
@@ -579,6 +590,7 @@ function finalizeCart(
     totalDiv: round(state.totalDiv, 3),
     feasible: violations.length === 0,
     violations,
+    ...(cartWarnings.length > 0 ? { warnings: cartWarnings } : {}),
     score: scoreDeltas(d, base, weights),
     netDeltas: {
       dpsPct: round(d.dpsPct, 2),
@@ -778,5 +790,9 @@ export function evaluateJointCart(input: EvaluateJointCartInput): EvaluateJointC
   }
 
   const carts: EvaluatedJointCart[] = evaluated.slice(0, maxCarts).map(({ deficit: _deficit, ...cart }) => cart);
+  const lowChaosEsWarning = carts.flatMap((c) => c.warnings ?? []).find((w) => /Low Chaos Resistance/i.test(w));
+  if (lowChaosEsWarning) {
+    warnings.push(lowChaosEsWarning);
+  }
   return { carts, warnings };
 }

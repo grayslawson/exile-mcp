@@ -20,10 +20,11 @@ describe("poe2_rune_compare 1.0 Runes & Soul Cores comparator", () => {
         "Saqawal's Rune of the Sky": 180,
       },
       ex_per_div: 120,
-      limit: 60,
+      limit: 200,
     });
 
-    expect(res.estimationMethod).toBe("heuristic");
+    expect(res.estimationMethod).toBe("pob_engine_required");
+    expect(res.setup_hint).toBeTruthy();
     expect(res.price_source).toBe("override");
     const perfIron = res.candidates.find((c) => c.name === "Perfect Iron Rune");
     const greaterIron = res.candidates.find((c) => c.name === "Greater Iron Rune");
@@ -35,13 +36,17 @@ describe("poe2_rune_compare 1.0 Runes & Soul Cores comparator", () => {
     expect(seske).toBeDefined();
     expect(saqawal).toBeDefined();
 
-    // Perfect Iron adds 20 / 260 * 0.8 = 6.2% DPS > Greater Iron (5.5%)
-    expect(perfIron!.estimated_dps_delta_pct).toBeGreaterThan(greaterIron!.estimated_dps_delta_pct);
+    // Strict no-bluff: DPS/EHP deltas and combined score are null without PoB2 engine
+    expect(perfIron!.estimated_dps_delta_pct).toBeNull();
+    expect(perfIron!.estimated_ehp_delta_pct).toBeNull();
+    expect(perfIron!.combined_score).toBeNull();
+    expect(perfIron!.dps_pct_per_div).toBeNull();
     // Saqawal's is already socketed with limit:1 -> flagged blocked_by_limit and sorted below unblocked options
     expect(saqawal!.limit).toBe(1);
     expect(saqawal!.blocked_by_limit).toBe(true);
     expect(seske!.limit).toBe(1);
     expect(seske!.blocked_by_limit).toBe(false);
+    expect(res.candidates.indexOf(seske!)).toBeLessThan(res.candidates.indexOf(saqawal!));
   });
 
   it("never suggests or loads removed Tempered Runes (not in the live 1.0 item pool)", async () => {
@@ -68,13 +73,13 @@ describe("poe2_rune_compare 1.0 Runes & Soul Cores comparator", () => {
       limit: 80,
     });
 
-    // Utility/zero-score runes must not be dropped
-    expect(res.candidates.some((c) => c.combined_score === 0)).toBe(true);
-    // Any Totem/Warcry/Curse/Mark +level rune must not score as universal DPS for a bow build
+    // Utility/zero-delta runes must not be dropped; without engine all scores are null
+    expect(res.candidates.length).toBeGreaterThan(20);
+    expect(res.estimationMethod).toBe("pob_engine_required");
     for (const c of res.candidates) {
-      if (c.stats.some((s) => /^\+\d+ to Level of.*\b(Totem|Warcry|Curse|Mark)\b/i.test(s))) {
-        expect(c.estimated_dps_delta_pct).toBe(0);
-      }
+      expect(c.estimated_dps_delta_pct).toBeNull();
+      expect(c.estimated_ehp_delta_pct).toBeNull();
+      expect(c.combined_score).toBeNull();
     }
   });
 

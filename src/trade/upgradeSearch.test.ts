@@ -38,9 +38,10 @@ describe("computeSlotConstraints", () => {
     const n = computeSlotConstraints({ ...character, poe_ninja_source: true }, current, "ring");
     expect(n.min_res).toEqual({ fire: 35, cold: 0, lightning: 15, chaos: 0 });
   });
-  it("guards Strength requirement, level and 2-charm belts", () => {
-    expect(c.str_req_max).toBe(0);
-    expect(computeSlotConstraints({ ...character, defence_profile: "armour" }, current, "belt").str_req_max).toBeNull();
+  it("guards Strength requirement only when character has no Str, plus level and 2-charm belts", () => {
+    expect(c.str_req_max).toBeNull(); // character has str: 50
+    expect(computeSlotConstraints({ ...character, attributes: { str: 0, dex: 200, int: 100 } }, current, "belt").str_req_max).toBe(0);
+    expect(computeSlotConstraints({ ...character, defence_profile: "armour", attributes: { str: 0 } }, current, "belt").str_req_max).toBeNull();
     expect(c.max_req_level).toBe(85);
     expect(c.min_charm_slots).toBe(2);
     expect(computeSlotConstraints(character, current, "ring").min_charm_slots).toBeNull();
@@ -100,7 +101,7 @@ describe("simulateDps", () => {
       {
         slot: "boots",
         budget_div: 5,
-        character: { ...character, damage_profile: profile },
+        character: { ...character, skill: "Ice Shot", damage_profile: profile },
         current_item: current,
         preferences: { dry_run: true, min_rarity: 25, min_move_speed: 30 },
       },
@@ -108,6 +109,18 @@ describe("simulateDps", () => {
     );
     expect(res.dps_calculation).toBe("heuristic_cold_attack_estimate");
     expect(res.warnings.some((w) => /heuristic_cold_attack_estimate/i.test(w))).toBe(true);
+    const nonIceShot = await searchUpgrades(
+      {
+        slot: "boots",
+        budget_div: 5,
+        character: { ...character, skill: "Spark", damage_profile: profile },
+        current_item: current,
+        preferences: { dry_run: true },
+      },
+      {},
+    );
+    expect(nonIceShot.dps_calculation).toBeUndefined();
+    expect(nonIceShot.warnings.some((w) => /Skipped Ice Shot/i.test(w))).toBe(true);
     const q = res.query as { query: { stats: Array<{ filters: Array<{ id: string; value?: { min?: number } }> }> } };
     const filters = q.query.stats[0]!.filters;
     expect(filters.find((f) => f.id === "explicit.stat_3917489142")?.value?.min).toBe(25);
@@ -180,7 +193,7 @@ describe("direct URL and dry_run query", () => {
     );
     expect(res.executed).toBe(false);
     const q = res.query as { query: Record<string, any> };
-    expect(q.query.filters.req_filters.filters).toEqual({ lvl: { max: 85 }, str: { max: 0 } });
+    expect(q.query.filters.req_filters.filters).toEqual({ lvl: { max: 85 } });
     expect(q.query.filters.trade_filters.filters.price).toEqual({ max: 5, option: "divine" });
     expect(q.query.filters.type_filters.filters.category).toEqual({ option: "accessory.belt" });
     const groups = q.query.stats as Array<{ type: string; filters: Array<{ id: string }> }>;
@@ -286,6 +299,25 @@ describe("direct URL and dry_run query", () => {
       account: null,
     });
     expect(ring.es).toBe(45);
+
+    const richStats = sumModLines([
+      "+120 to Armour",
+      "+8% to Block Chance",
+      "24% increased Critical Hit Chance",
+      "+30% to Critical Damage Bonus",
+      "18% increased Cast Speed",
+      "45% increased Spell Damage",
+      "+2 to Level of all Spell Skills",
+      "22% increased Magnitude of Damaging Ailments",
+    ]);
+    expect(richStats.armour).toBe(120);
+    expect(richStats.block).toBe(8);
+    expect(richStats.crit_chance_pct).toBe(24);
+    expect(richStats.crit_bonus_pct).toBe(30);
+    expect(richStats.cast_speed_pct).toBe(18);
+    expect(richStats.spell_dmg_pct).toBe(45);
+    expect(richStats.plus_skill_levels).toBe(2);
+    expect(richStats.ailment_magnitude_pct).toBe(22);
   });
 
   it("supports expanded slots and sorts ascending with max_price so cheap upgrades are not hidden on multi-divine budgets", async () => {

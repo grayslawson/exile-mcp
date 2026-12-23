@@ -1,8 +1,9 @@
 name: Release Please
 
 on:
-  push:
-    branches: [main]
+  schedule:
+    # Weekly Tuesday release train (16:00 UTC)
+    - cron: "0 16 * * 2"
   workflow_dispatch:
 
 concurrency:
@@ -13,8 +14,6 @@ permissions:
   contents: write
   pull-requests: write
   actions: write
-  packages: write
-  id-token: write
 
 jobs:
   release-please:
@@ -24,9 +23,30 @@ jobs:
       release_created: ${{ steps.release.outputs.release_created }}
       version: ${{ steps.release.outputs.version }}
     steps:
+      - name: Check optional GitHub App credentials
+        id: app-check
+        env:
+          GH_APP_ID: ${{ secrets.GH_APP_ID }}
+          GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
+        run: |
+          if [ -n "${GH_APP_ID}" ] && [ -n "${GH_APP_PRIVATE_KEY}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Mint GitHub App token (optional)
+        id: app-token
+        if: steps.app-check.outputs.enabled == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.GH_APP_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         id: release
         with:
+          token: ${{ steps.app-token.outputs.token || github.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
@@ -36,7 +56,7 @@ jobs:
       - name: Trigger release workflow for the new tag
         if: ${{ steps.release.outputs.release_created == 'true' }}
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
           RELEASE_VERSION: ${{ steps.release.outputs.version }}
         run: |
           gh workflow run release.yml \

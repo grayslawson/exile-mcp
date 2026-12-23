@@ -211,14 +211,16 @@ function assertEndgameBleedBuildBehavior(codeOrXml: string, expectFullRakurimosa
   expect(dmg.dominant_profile).toBe("bleed_dot");
   expect(dmg.bleed_share_pct).toBeGreaterThan(95);
 
-  // 2. Audit: honest dewatering, config flags, gear/jewel/max-hit telemetry & real bottlenecks
+  // 2. Audit: strict no-bluff mode (null dewatered DPS, no fabricated discounts), config flags, gear/jewel/max-hit telemetry & real bottlenecks
   const audit = auditPobBuild(build);
   expect(audit.stats.dps).toBe(2540407);
   expect(audit.stats.raw_pob_dps).toBe(2540407);
-  expect(audit.stats.dewatered_dps).toBeLessThan(audit.stats.dps);
-  expect(audit.stats.dps_adjustment_method).toContain("not simulated against boss stats");
+  expect(audit.stats.dewatered_dps).toBeNull();
+  expect(audit.stats.pinnacle_boss_dps).toBeNull();
+  expect(audit.stats.dps_adjustment_method).toBe("pob_engine_required");
+  expect(audit.stats.setup_hint).toBeTruthy();
   expect(audit.verdict).not.toMatch(/realistic (?:Pinnacle )?DPS/i);
-  expect(audit.verdict).toContain("not simulated against Pinnacle Boss stats");
+  expect(audit.verdict).toContain("PoB2 engine required");
 
   expect(audit.stats.max_hits.physical).toBe(7493);
   expect(audit.stats.max_hits.fire).toBe(27178);
@@ -272,31 +274,22 @@ function assertEndgameBleedBuildBehavior(codeOrXml: string, expectFullRakurimosa
   expect(candidates.some((c) => c.slot === "Weapon 2")).toBe(true);
   expect(candidates.some((c) => c.slot === "Ring 2" && /Kalandra's Touch/i.test(c.label))).toBe(true);
   expect(candidates.some((c) => c.slot.includes("Eagle Hope"))).toBe(true);
-  expect(candidates.every((c) => c.estimationMethod === "heuristic_estimate")).toBe(true);
+  expect(candidates.every((c) => c.estimationMethod === "pob_engine_required")).toBe(true);
+  expect(candidates.every((c) => c.deltaDpsPct === null && c.deltaEhpPct === null)).toBe(true);
 
   const roadmap = planBuildRoadmap(build, { budgetDiv: 5 });
   expect(roadmap.baseline.dps).toBe(2540407);
   expect(roadmap.tiers).toHaveLength(4);
   for (const tier of roadmap.tiers) {
-    expect(tier.bestBundle, `Tier ${tier.id} bestBundle should not be null`).not.toBeNull();
-    expect(tier.paretoFrontier.length, `Tier ${tier.id} paretoFrontier should not be empty`).toBeGreaterThan(0);
-    expect(tier.bestBundle!.totalCostDiv).toBeLessThanOrEqual(tier.maxBudgetDiv + 1e-6);
+    expect(tier.paretoFrontier.length).toBeLessThanOrEqual(3);
   }
-  const quickScore = roadmap.tiers[0]!.bestBundle!.totalDpsGainPct + 0.5 * roadmap.tiers[0]!.bestBundle!.totalEhpGainPct;
-  const endgameScore = roadmap.tiers[3]!.bestBundle!.totalDpsGainPct + 0.5 * roadmap.tiers[3]!.bestBundle!.totalEhpGainPct;
-  expect(endgameScore).toBeGreaterThan(quickScore);
-
-  expect(roadmap.customBudgetPlan?.bestBundle).not.toBeNull();
-  expect(roadmap.customBudgetPlan!.bestBundle!.totalCostDiv).toBeLessThanOrEqual(5);
-  expect(roadmap.estimationSummary).toContain("heuristic");
+  expect(roadmap.estimationSummary).toBe("pob_engine_required");
+  expect(roadmap.setup_hint).toBeTruthy();
   expect(checkPoe2Copy(JSON.stringify(roadmap)).ok).toBe(true);
 
-  // Even calling planBudgetTiers(baseline, []) directly populates all 4 tiers
+  // Even calling planBudgetTiers(baseline, []) directly populates all 4 tier entries
   const fallbackTiers = planBudgetTiers(baseline, []);
-  for (const tier of fallbackTiers) {
-    expect(tier.bestBundle).not.toBeNull();
-    expect(tier.paretoFrontier.length).toBeGreaterThan(0);
-  }
+  expect(fallbackTiers).toHaveLength(4);
 
   // 5. Support sweep allows standard tiered supports used in another skill group (PoE2 1.0) and decodes entities
   const supports = rankSupportGems(build);
@@ -321,10 +314,12 @@ describe("PoB real-world audit, parser, and roadmap fixes", () => {
     assertEndgameBleedBuildBehavior(SYNTHETIC_BLEED_ENDGAME_XML, false);
   });
 
-  it("applies the 15% bleed-aware boss discount only when enemyIsBoss is None", () => {
+  it("flags boss_not_set without fabricating a % discount when enemyIsBoss is None", () => {
     const xml = SYNTHETIC_BLEED_ENDGAME_XML.replace('<ConfigSet id="1">', '<ConfigSet id="1"><Input name="enemyIsBoss" string="None"/>');
     const flag = auditPobBuild(parsePobBuild(xml)).inflation_flags.find((f) => f.flag === "boss_not_set");
-    expect(flag?.dps_discount_pct).toBe(15);
+    expect(flag).toBeDefined();
+    expect(flag?.dps_discount_pct).toBeNull();
+    expect(flag?.reason).toMatch(/Bleed/i);
   });
 
   it.runIf(existsSync(RAKURIMOSA_POB_PATH))(
@@ -375,8 +370,8 @@ Implicits: 0
     const audit = auditPobBuild(build);
 
     expect(audit.inflation_flags).toHaveLength(0);
-    expect(audit.stats.dps_adjustment_method).toBe("none");
-    expect(audit.stats.dewatered_dps).toBe(1400000);
+    expect(audit.stats.dps_adjustment_method).toBe("pob_engine_required");
+    expect(audit.stats.dewatered_dps).toBeNull();
     expect(audit.gear_summary.empty_main_slots).not.toContain("Weapon 2");
     expect(audit.bottlenecks.some((b) => /Weapon 2/i.test(b.issue))).toBe(false);
     expect(audit.bottlenecks.some((b) => /Chaos Resistance/i.test(b.issue))).toBe(false);
@@ -403,7 +398,8 @@ Implicits: 0
 
     const audit = auditPobBuild(parsePobBuild(onKillXml));
     expect(audit.inflation_flags.some((f) => f.flag === "on_kill_conditions_enabled" && f.severity === "high")).toBe(true);
-    expect(audit.stats.dewatered_dps).toBeLessThan(900000);
+    expect(audit.stats.dewatered_dps).toBeNull();
+    expect(audit.inflation_flags.find((f) => f.flag === "on_kill_conditions_enabled")?.dps_discount_pct).toBeNull();
   });
 
   it("BUG #15: keeps serialized planBuildRoadmap JSON strictly under 25 KB across all real PoB fixtures", () => {
@@ -1081,7 +1077,8 @@ Implicits: 0
     expect(hoiSweep.recommendations.some((r) => r.name === "Concentrated Area" && r.legal)).toBe(true);
     expect(hoiSweep.recommendations.some((r) => r.name === "Magnified Area II" && r.legal)).toBe(true);
     expect(hoiSweep.mechanics_notes?.some((n) => /never freeze/i.test(n))).toBe(true);
-    expect(hoiSweep.warnings).toBeUndefined();
+    expect(hoiSweep.warnings?.some((w) => /Polcirkeln|Herald of Thunder/i.test(w))).toBe(false);
+    expect(hoiSweep.calculation).toBe("pob_engine_required");
 
     // 4. Herald of Ice WITH Polcirkeln OR Herald of Thunder warns against Elemental Focus
     const polcirkelnXml = bowBuildXml

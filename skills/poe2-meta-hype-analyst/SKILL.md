@@ -25,6 +25,6 @@ Follow `poe2-anti-hallucination` for the full 1.0 mechanics table and copy rules
 
 3. **Audit Shared PoB2s & Flag Stale Pre-1.0 Bait**:
    - Call `poe2_pob_audit` on shared `pobb.in` / PoB2 codes to strip inflated config flags and report `dewatered_dps` as a **heuristic config-discounted boss DPS estimate** (not a full PoB boss simulation), alongside EHP and resistance gaps.
-   - Cross-check guides against `poe2-anti-hallucination` for 1.0.0 freshness: **10 classes / 27 ascendancies** (Duelist: `Knight`, `Master at Arms`; Shadow: `Assassin`, `Infiltrator`), Acolyte `Herald of the Dreamer` (removed: `Inner Turmoil`, Blood Mage `Gore Spike`, Infernalist `Bringer of Flame`/`Grinning Immolation`/`Seething Body`), `Sorcery Ward` 5,000 cap, removed `Volatility`/`Ballistics`/`Rapid Attacks III`, **Quivers cap at `+1` to Level of all Projectile Skills**, Spell Gem Prefix Flip, and 50% quality / 6 Charm caps.
+   - Cross-check guides against `poe2-anti-hallucination` for the canonical 1.0 trap table (10 classes / 27 ascendancies, removed notables/supports, slot skill caps, Spell Gem Prefix Flip, and quality/charm caps). Use `poe2_entity` to verify claimed bases/uniques/gems and `poe2_module` to invoke non-core tools in core mode.
    - Note that `poe2_commander_plan` uses a **heuristic Commander ROI model** rather than live drop telemetry (tag as `[Community estimate]`), and check live Trade2 comps where available for Forgemark/Bloodvial pricing.
    - Run `poe2_check_copy` before publishing any meta report or alert.

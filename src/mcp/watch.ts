@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import crypto from "node:crypto";
 import { MAX_ITEM_TEXT_BYTES, parsePoe2Item } from "../crafting/parser.js";
 import { priceItemWithComps, type CompPriceInput, type CompPriceResult } from "../economy/compPricing.js";
+import { Trade2RequestError } from "../trade/search.js";
 
 export const DEFAULT_WATCH_INTERVAL_MS = 800;
 export const MIN_WATCH_INTERVAL_MS = 300;
@@ -39,6 +40,34 @@ export interface ClipboardWatchSummary {
   errorCount: number;
 }
 
+function normalizeClipboardText(text: string): string {
+  return text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim();
+}
+
+function hashClipboardText(text: string): string {
+  return crypto.createHash("sha256").update(text, "utf8").digest("hex");
+}
+
+function pluralize(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+function capitalize(s: string): string {
+  return s.length > 0 ? `${s[0]!.toUpperCase()}${s.slice(1)}` : s;
+}
+
+function computeRateLimitBackoffMs(
+  intervalMs: number,
+  consecutiveRateLimits: number,
+  retryAfterMs?: number,
+): number {
+  const exponential = Math.max(
+    intervalMs * 4,
+    BASE_RATE_LIMIT_BACKOFF_MS * Math.pow(2, consecutiveRateLimits - 1),
+  );
+  return Math.min(MAX_RATE_LIMIT_BACKOFF_MS, retryAfterMs ?? exponential);
+}
+
 /**
  * Fast, strict detector for in-game Path of Exile 2 `Ctrl+C` / `Ctrl+Alt+C` item tooltips.
  * Requires `Item Class:` as the first non-empty line, a valid `Rarity:` header line,
@@ -48,35 +77,18 @@ export function isPoe2ItemClipboardText(text: string): boolean {
   if (typeof text !== "string" || text.length === 0) return false;
   if (Buffer.byteLength(text, "utf8") > MAX_ITEM_TEXT_BYTES) return false;
 
-  const normalized = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
-  const lines = normalized.split("\n");
-
-  let firstNonEmptyIndex = -1;
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i]!.trim().length > 0) {
-      firstNonEmptyIndex = i;
-      break;
-    }
-  }
-  if (firstNonEmptyIndex === -1) return false;
-
-  if (!ITEM_CLASS_RE.test(lines[firstNonEmptyIndex]!.trim())) return false;
+  const lines = normalizeClipboardText(text).split("\n");
+  if (lines.length === 0 || !ITEM_CLASS_RE.test(lines[0]!.trim())) return false;
 
   let hasRarity = false;
-  let hasSeparator = false;
-  for (let i = firstNonEmptyIndex + 1; i < lines.length; i++) {
+  for (let i = 1; i < lines.length; i++) {
     const line = lines[i]!.trim();
     if (!line) continue;
-    if (SEPARATOR_RE.test(line)) {
-      hasSeparator = true;
-      break;
-    }
-    if (RARITY_RE.test(line)) {
-      hasRarity = true;
-    }
+    if (SEPARATOR_RE.test(line)) return hasRarity;
+    if (RARITY_RE.test(line)) hasRarity = true;
   }
 
-  return hasRarity && hasSeparator;
+  return false;
 }
 
 function execClipboardCommand(
@@ -97,11 +109,7 @@ function execClipboardCommand(
           shell: false,
         },
         (err, stdout) => {
-          if (err || typeof stdout !== "string") {
-            resolve(null);
-            return;
-          }
-          resolve(stdout.length > 0 ? stdout : null);
+          resolve(!err && typeof stdout === "string" && stdout.length > 0 ? stdout : null);
         },
       );
     } catch {
@@ -109,6 +117,15 @@ function execClipboardCommand(
     }
   });
 }
+
+const PLATFORM_CLIPBOARD_COMMANDS: Record<string, ReadonlyArray<readonly [string, readonly string[]]>> = {
+  win32: [["powershell", ["-NoProfile", "-Command", "Get-Clipboard"]]],
+  darwin: [["pbpaste", []]],
+};
+const LINUX_CLIPBOARD_COMMANDS: ReadonlyArray<readonly [string, readonly string[]]> = [
+  ["wl-paste", []],
+  ["xclip", ["-o", "-selection", "clipboard"]],
+];
 
 /**
  * Zero-dependency cross-platform system clipboard reader.
@@ -124,29 +141,13 @@ export async function readSystemClipboard(
   const timeoutMs = Number.isFinite(opts.timeoutMs)
     ? Math.max(100, Math.floor(opts.timeoutMs!))
     : CLIPBOARD_READ_TIMEOUT_MS;
-  const platform = opts.platform ?? process.platform;
+  const commands = PLATFORM_CLIPBOARD_COMMANDS[opts.platform ?? process.platform] ?? LINUX_CLIPBOARD_COMMANDS;
 
-  try {
-    if (platform === "win32") {
-      return await execClipboardCommand(
-        "powershell",
-        ["-NoProfile", "-Command", "Get-Clipboard"],
-        timeoutMs,
-      );
-    }
-    if (platform === "darwin") {
-      return await execClipboardCommand("pbpaste", [], timeoutMs);
-    }
-    const wayland = await execClipboardCommand("wl-paste", [], timeoutMs);
-    if (wayland !== null) return wayland;
-    return await execClipboardCommand("xclip", ["-o", "-selection", "clipboard"], timeoutMs);
-  } catch {
-    return null;
+  for (const [cmd, args] of commands) {
+    const out = await execClipboardCommand(cmd, args, timeoutMs);
+    if (out !== null) return out;
   }
-}
-
-function capitalize(s: string): string {
-  return s.length > 0 ? `${s[0]!.toUpperCase()}${s.slice(1)}` : s;
+  return null;
 }
 
 /**
@@ -155,8 +156,8 @@ function capitalize(s: string): string {
 export function formatWatchPriceSummary(itemText: string, priceResult: CompPriceResult): string {
   let name = priceResult.item?.name?.trim() ?? "";
   let baseType = priceResult.item?.baseType?.trim() ?? "";
-  let rarity: string | undefined = priceResult.item?.rarity;
-  let ilvl: number | undefined = priceResult.item?.ilvl;
+  let rarity = priceResult.item?.rarity;
+  let ilvl = priceResult.item?.ilvl;
   let corrupted = Boolean(priceResult.item?.corrupted);
 
   if (!name && !baseType && itemText) {
@@ -177,68 +178,79 @@ export function formatWatchPriceSummary(itemText: string, priceResult: CompPrice
       ? `${name} — ${baseType}`
       : name || baseType || "Unknown Item";
 
-  const metaParts: string[] = [];
-  if (rarity) metaParts.push(capitalize(rarity));
-  if (typeof ilvl === "number" && Number.isFinite(ilvl)) metaParts.push(`ilvl ${ilvl}`);
-  if (corrupted) metaParts.push("Corrupted");
+  const metaParts = [
+    rarity ? capitalize(rarity) : "",
+    typeof ilvl === "number" && Number.isFinite(ilvl) ? `ilvl ${ilvl}` : "",
+    corrupted ? "Corrupted" : "",
+  ].filter(Boolean);
   const metaSuffix = metaParts.length > 0 ? ` (${metaParts.join(" · ")})` : "";
 
   const isLive = priceResult.pricingMethod === "live_comps";
+  const hasNumericRange =
+    priceResult.estimatedMinEx !== null &&
+    priceResult.estimatedMaxEx !== null &&
+    priceResult.estimatedMinDiv !== null &&
+    priceResult.estimatedMaxDiv !== null;
   const methodLabel = isLive
     ? `Live Comps · ${priceResult.confidence}`
-    : `Heuristic Fallback · ${priceResult.confidence}`;
+    : priceResult.priceStatus === "thin_market"
+      ? `Thin Market (${pluralize(priceResult.comps.count, "comp")})`
+      : hasNumericRange
+        ? `Heuristic Fallback · ${priceResult.confidence}`
+        : "No Live Comps";
 
-  const exRange = `${priceResult.estimatedMinEx}-${priceResult.estimatedMaxEx} ex`;
-  const divRange = `${priceResult.estimatedMinDiv}-${priceResult.estimatedMaxDiv} div`;
-
-  const lines: string[] = [`┌─ ${title}${metaSuffix}`];
+  const exRange = hasNumericRange ? `${priceResult.estimatedMinEx}-${priceResult.estimatedMaxEx} ex` : "No live comps";
+  const divRange = hasNumericRange ? `${priceResult.estimatedMinDiv}-${priceResult.estimatedMaxDiv} div` : "check Trade2 link";
+  const lines = [`┌─ ${title}${metaSuffix}`];
 
   if (isLive) {
     const startSummary = priceResult.recommendedStartPrice?.trim() || `${exRange} (${divRange})`;
-    lines.push(`│  Price : ${startSummary} [${methodLabel}]`);
     const chaosPart = priceResult.comps.chaos
       ? ` · ${priceResult.comps.chaos.q1}-${priceResult.comps.chaos.q3} chaos (med ${priceResult.comps.chaos.median})`
       : "";
-    lines.push(`│  Range : ${exRange} (${divRange})${chaosPart}`);
-    const compExtras: string[] = [];
-    if (priceResult.comps.outliersRemoved > 0) {
-      compExtras.push(`${priceResult.comps.outliersRemoved} outlier${priceResult.comps.outliersRemoved === 1 ? "" : "s"} removed`);
-    }
-    if (priceResult.comps.usedLevel !== null && priceResult.comps.usedLevel !== undefined) {
-      compExtras.push(`L${priceResult.comps.usedLevel}`);
-    }
+    const compExtras = [
+      priceResult.comps.outliersRemoved > 0
+        ? `${pluralize(priceResult.comps.outliersRemoved, "outlier")} removed`
+        : "",
+      priceResult.comps.usedLevel !== null && priceResult.comps.usedLevel !== undefined
+        ? `L${priceResult.comps.usedLevel}`
+        : "",
+    ].filter(Boolean);
     const extraSuffix = compExtras.length > 0 ? ` (${compExtras.join(", ")})` : "";
-    lines.push(`│  Comps : ${priceResult.comps.count} comps${extraSuffix}`);
+    lines.push(
+      `│  Price : ${startSummary} [${methodLabel}]`,
+      `│  Range : ${exRange} (${divRange})${chaosPart}`,
+      `│  Comps : ${priceResult.comps.count} comps${extraSuffix}`,
+    );
   } else {
-    lines.push(`│  Price : ${exRange} (${divRange}) [${methodLabel}]`);
     const reason = priceResult.comps.fallbackReason?.trim();
-    const compsLabel = reason ? `${priceResult.comps.count} comps (${reason})` : `${priceResult.comps.count} comps`;
-    lines.push(`│  Comps : ${compsLabel}`);
+    lines.push(
+      `│  Price : ${exRange} (${divRange}) [${methodLabel}]`,
+      `│  Comps : ${priceResult.comps.count} comps${reason ? ` (${reason})` : ""}`,
+    );
   }
 
   const tradeUrl = priceResult.compSearchUrl || priceResult.tradeSearchUrl;
-  if (tradeUrl) {
-    lines.push(`│  Trade : ${tradeUrl}`);
-  }
+  if (tradeUrl) lines.push(`│  Trade : ${tradeUrl}`);
   lines.push("└─");
 
   return lines.join("\n");
 }
 
-function normalizeClipboardText(text: string): string {
-  return text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim();
-}
-
-function hashClipboardText(text: string): string {
-  return crypto.createHash("sha256").update(text, "utf8").digest("hex");
-}
-
 function detectRateLimitError(err: unknown): { isRateLimit: boolean; retryAfterMs?: number } {
   if (!err) return { isRateLimit: false };
+  if (err instanceof Trade2RequestError) {
+    return err.code === "rate_limited"
+      ? {
+          isRateLimit: true,
+          retryAfterMs: err.retryAfterSec !== undefined && err.retryAfterSec > 0 ? err.retryAfterSec * 1000 : undefined,
+        }
+      : { isRateLimit: false };
+  }
   const obj = typeof err === "object" ? (err as Record<string, unknown>) : null;
-  const status = obj?.status ?? obj?.statusCode;
   const message = err instanceof Error ? err.message : typeof err === "string" ? err : String(err);
-  const isRateLimit = status === 429 || RATE_LIMIT_RE.test(message);
+  const isRateLimit =
+    obj?.status === 429 || obj?.statusCode === 429 || obj?.code === "rate_limited" || RATE_LIMIT_RE.test(message);
   if (!isRateLimit) return { isRateLimit: false };
 
   let retryAfterMs: number | undefined;
@@ -246,12 +258,9 @@ function detectRateLimitError(err: unknown): { isRateLimit: boolean; retryAfterM
     retryAfterMs = obj.retryAfterMs;
   } else {
     const match = message.match(/(?:retry[- ]after|wait)\s*(\d+(?:\.\d+)?)\s*(ms|s|sec|seconds?)?/i);
-    if (match) {
-      const val = Number(match[1]);
-      const unit = (match[2] ?? "s").toLowerCase();
-      if (Number.isFinite(val) && val > 0) {
-        retryAfterMs = unit === "ms" ? val : val * 1000;
-      }
+    const val = match ? Number(match[1]) : NaN;
+    if (Number.isFinite(val) && val > 0) {
+      retryAfterMs = (match![2] ?? "s").toLowerCase() === "ms" ? val : val * 1000;
     }
   }
 
@@ -284,9 +293,8 @@ function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
  * - Gracefully handles Trade2 429 rate limits with exponential backoff.
  */
 export async function runClipboardWatch(opts: ClipboardWatchOptions = {}): Promise<ClipboardWatchSummary> {
-  const rawInterval = opts.intervalMs ?? DEFAULT_WATCH_INTERVAL_MS;
-  const intervalMs = Number.isFinite(rawInterval)
-    ? Math.max(MIN_WATCH_INTERVAL_MS, Math.floor(rawInterval))
+  const intervalMs = Number.isFinite(opts.intervalMs)
+    ? Math.max(MIN_WATCH_INTERVAL_MS, Math.floor(opts.intervalMs!))
     : DEFAULT_WATCH_INTERVAL_MS;
 
   const readClipboard = opts.readClipboard ?? (() => readSystemClipboard());
@@ -298,7 +306,17 @@ export async function runClipboardWatch(opts: ClipboardWatchOptions = {}): Promi
 
   let lastClipboardHash: string | null = null;
   let lastPricedItemHash: string | null = null;
+  let activeItemController: AbortController | null = null;
   let consecutiveRateLimits = 0;
+
+  const abortActiveItem = (): void => {
+    if (activeItemController && !activeItemController.signal.aborted) {
+      activeItemController.abort();
+    }
+    activeItemController = null;
+  };
+  const onParentAbort = () => abortActiveItem();
+  opts.signal?.addEventListener("abort", onParentAbort, { once: true });
 
   const summary: ClipboardWatchSummary = {
     polls: 0,
@@ -308,98 +326,101 @@ export async function runClipboardWatch(opts: ClipboardWatchOptions = {}): Promi
     errorCount: 0,
   };
 
-  while (!opts.signal?.aborted) {
-    summary.polls++;
-    let nextDelayMs = intervalMs;
+  try {
+    while (!opts.signal?.aborted) {
+      summary.polls++;
+      let nextDelayMs = intervalMs;
 
-    let raw: string | null = null;
-    try {
-      raw = await readClipboard();
-    } catch (err) {
-      summary.errorCount++;
-      opts.onError?.(err);
-      raw = null;
-    }
+      let raw: string | null = null;
+      try {
+        raw = await readClipboard();
+      } catch (err) {
+        summary.errorCount++;
+        opts.onError?.(err);
+      }
 
-    if (opts.signal?.aborted) break;
+      if (opts.signal?.aborted) break;
 
-    if (raw && raw.trim().length > 0) {
-      const normalized = normalizeClipboardText(raw);
-      const hash = hashClipboardText(normalized);
+      const normalized = raw ? normalizeClipboardText(raw) : "";
+      if (normalized.length > 0) {
+        const hash = hashClipboardText(normalized);
 
-      if (hash === lastClipboardHash || hash === lastPricedItemHash) {
-        summary.skippedCount++;
-      } else {
-        lastClipboardHash = hash;
-        if (!isPoe2ItemClipboardText(normalized)) {
+        if (hash === lastClipboardHash || hash === lastPricedItemHash) {
           summary.skippedCount++;
         } else {
-          try {
-            const result = await priceItem({
-              item_text: normalized,
-              league: opts.league,
-              liveComps: opts.liveComps,
-              dataPath: opts.dataPath,
-            });
+          lastClipboardHash = hash;
+          if (!isPoe2ItemClipboardText(normalized)) {
+            summary.skippedCount++;
+          } else {
+            // Cancel any in-flight request for a superseded clipboard item before starting the new one.
+            abortActiveItem();
+            const itemController = new AbortController();
+            activeItemController = itemController;
+            try {
+              const result = await priceItem({
+                item_text: normalized,
+                league: opts.league,
+                liveComps: opts.liveComps,
+                dataPath: opts.dataPath,
+                trade: { priority: "P1", signal: itemController.signal },
+              });
 
-            if (opts.signal?.aborted) break;
+              if (opts.signal?.aborted || itemController.signal.aborted) break;
 
-            const levelRateLimited = Boolean(
-              result.comps?.levels?.some(
-                (l) => typeof l.error === "string" && RATE_LIMIT_RE.test(l.error),
-              ),
-            );
-
-            if (levelRateLimited) {
-              summary.rateLimitedCount++;
-              consecutiveRateLimits++;
-              const backoffMs = Math.min(
-                MAX_RATE_LIMIT_BACKOFF_MS,
-                Math.max(intervalMs * 4, BASE_RATE_LIMIT_BACKOFF_MS * Math.pow(2, consecutiveRateLimits - 1)),
+              const levelRateLimited = Boolean(
+                result.comps?.levels?.some((l) => typeof l.error === "string" && RATE_LIMIT_RE.test(l.error)),
               );
-              nextDelayMs = backoffMs;
-              onOutput(
-                `${formatWatchPriceSummary(normalized, result)}\n[watch] Trade2 rate limit (429) hit — backing off ${Math.round(backoffMs / 1000)}s before next lookup.`,
-              );
-            } else {
-              consecutiveRateLimits = 0;
-              onOutput(formatWatchPriceSummary(normalized, result));
-            }
+              const cardText = formatWatchPriceSummary(normalized, result);
 
-            lastPricedItemHash = hash;
-            summary.pricedCount++;
-          } catch (err) {
-            if (opts.signal?.aborted) break;
+              if (levelRateLimited) {
+                summary.rateLimitedCount++;
+                consecutiveRateLimits++;
+                nextDelayMs = computeRateLimitBackoffMs(intervalMs, consecutiveRateLimits);
+                onOutput(
+                  `${cardText}\n[watch] Trade2 rate limit (429) hit — backing off ${Math.round(nextDelayMs / 1000)}s before next lookup.`,
+                );
+              } else {
+                consecutiveRateLimits = 0;
+                onOutput(cardText);
+              }
 
-            const rl = detectRateLimitError(err);
-            if (rl.isRateLimit) {
-              summary.rateLimitedCount++;
-              consecutiveRateLimits++;
-              const backoffMs = Math.min(
-                MAX_RATE_LIMIT_BACKOFF_MS,
-                rl.retryAfterMs ??
-                  Math.max(intervalMs * 4, BASE_RATE_LIMIT_BACKOFF_MS * Math.pow(2, consecutiveRateLimits - 1)),
-              );
-              nextDelayMs = backoffMs;
-              // Allow retry after cooldown if the item is still on the clipboard.
-              lastClipboardHash = null;
-              onOutput(
-                `[watch] Trade2 rate limit (429) hit — backing off ${Math.round(backoffMs / 1000)}s before retrying.`,
-              );
-            } else {
-              summary.errorCount++;
               lastPricedItemHash = hash;
-              const msg = err instanceof Error ? err.message : String(err);
-              onOutput(`[watch] Failed to price item: ${msg}`);
-              opts.onError?.(err);
+              summary.pricedCount++;
+            } catch (err) {
+              if (opts.signal?.aborted || itemController.signal.aborted) break;
+
+              const rl = detectRateLimitError(err);
+              if (rl.isRateLimit) {
+                summary.rateLimitedCount++;
+                consecutiveRateLimits++;
+                nextDelayMs = computeRateLimitBackoffMs(intervalMs, consecutiveRateLimits, rl.retryAfterMs);
+                // Allow retry after cooldown if the item is still on the clipboard.
+                lastClipboardHash = null;
+                onOutput(
+                  `[watch] Trade2 rate limit (429) hit — backing off ${Math.round(nextDelayMs / 1000)}s before retrying.`,
+                );
+              } else {
+                summary.errorCount++;
+                lastPricedItemHash = hash;
+                const msg = err instanceof Error ? err.message : String(err);
+                onOutput(`[watch] Failed to price item: ${msg}`);
+                opts.onError?.(err);
+              }
+            } finally {
+              if (activeItemController === itemController) {
+                activeItemController = null;
+              }
             }
           }
         }
       }
-    }
 
-    if (opts.once || opts.signal?.aborted) break;
-    await sleep(nextDelayMs, opts.signal);
+      if (opts.once || opts.signal?.aborted) break;
+      await sleep(nextDelayMs, opts.signal);
+    }
+  } finally {
+    abortActiveItem();
+    opts.signal?.removeEventListener("abort", onParentAbort);
   }
 
   return summary;

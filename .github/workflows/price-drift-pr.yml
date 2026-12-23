@@ -138,32 +138,28 @@ jobs:
       - name: Verify typecheck and ssp tests on drifted defaults
         if: steps.check.outputs.has_drift == 'true'
         id: verify
-        continue-on-error: true
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm run typecheck
           npx vitest run src/crafting/ssp.test.ts
 
-      - name: Open draft PR (or fallback report issue) for >20% currency drift
+      - name: Open or update rolling draft PR for >20% currency drift
         if: steps.check.outputs.has_drift == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           DRIFT_COUNT: ${{ steps.check.outputs.drift_count }}
-          VERIFY_OUTCOME: ${{ steps.verify.outcome }}
         run: |
-          set -e
+          set -euo pipefail
           TODAY=$(date -u +%Y-%m-%d)
-          BRANCH="chore/price-drift-${TODAY}"
+          BRANCH="chore/price-drift"
 
-          if [ "$VERIFY_OUTCOME" = "success" ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git checkout -b "$BRANCH"
-            git add src/crafting/ssp.ts
-            git commit -m "chore(pricing): refresh DEFAULT_CRAFT_PRICES from poe2scout (${TODAY})"
-            git push origin "$BRANCH" --force
-          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add src/crafting/ssp.ts
+          git commit -m "chore(pricing): refresh DEFAULT_CRAFT_PRICES from poe2scout (${TODAY})"
+          git push origin "$BRANCH" --force
 
           node - <<'EOF'
           import { readFileSync } from "node:fs";
@@ -171,9 +167,8 @@ jobs:
           const repo = process.env.GITHUB_REPOSITORY;
           const token = process.env.GH_TOKEN;
           const driftCount = process.env.DRIFT_COUNT || "0";
-          const verifyOk = process.env.VERIFY_OUTCOME === "success";
           const today = new Date().toISOString().slice(0, 10);
-          const branch = `chore/price-drift-${today}`;
+          const branch = "chore/price-drift";
           const tableMd = readFileSync("price-drift-report.md", "utf8");
 
           const headers = {
@@ -183,26 +178,42 @@ jobs:
             "user-agent": "exile-mcp-price-drift-ci",
           };
 
+          const title = `chore(pricing): update DEFAULT_CRAFT_PRICES (>20% poe2scout drift, ${today})`;
           const body = [
             `Detected **${driftCount}** key crafting currencies in **Conquerors of Wraeclast** drifting by **>20%** vs \`DEFAULT_CRAFT_PRICES\` in \`src/crafting/ssp.ts\`.`,
             ``,
             tableMd,
-            verifyOk
-              ? `Typecheck and \`src/crafting/ssp.test.ts\` passed on the updated defaults.`
-              : `Verification failed or could not open draft PR automatically; please review manually.`,
+            `Typecheck and \`src/crafting/ssp.test.ts\` passed on the updated defaults.`,
           ].join("\n");
 
-          let prOpened = false;
-          if (verifyOk) {
-            const repoRes = await fetch(`https://api.github.com/repos/${repo}`, { headers });
-            const repoMeta = repoRes.ok ? await repoRes.json() : {};
-            const base = repoMeta.default_branch || "main";
+          const repoRes = await fetch(`https://api.github.com/repos/${repo}`, { headers });
+          const repoMeta = repoRes.ok ? await repoRes.json() : {};
+          const base = repoMeta.default_branch || "main";
+          const owner = repo.split("/")[0];
 
+          const existingPrRes = await fetch(
+            `https://api.github.com/repos/${repo}/pulls?state=open&head=${encodeURIComponent(`${owner}:${branch}`)}`,
+            { headers },
+          );
+          const existingPrs = existingPrRes.ok ? await existingPrRes.json() : [];
+
+          if (Array.isArray(existingPrs) && existingPrs.length > 0) {
+            const prNumber = existingPrs[0].number;
+            const updateRes = await fetch(`https://api.github.com/repos/${repo}/pulls/${prNumber}`, {
+              method: "PATCH",
+              headers,
+              body: JSON.stringify({ title, body }),
+            });
+            if (!updateRes.ok) {
+              throw new Error(`Failed to update draft PR #${prNumber}: HTTP ${updateRes.status}`);
+            }
+            console.log(`Updated rolling draft PR #${prNumber}`);
+          } else {
             const prRes = await fetch(`https://api.github.com/repos/${repo}/pulls`, {
               method: "POST",
               headers,
               body: JSON.stringify({
-                title: `chore(pricing): update DEFAULT_CRAFT_PRICES (>20% poe2scout drift, ${today})`,
+                title,
                 head: branch,
                 base,
                 body,
@@ -211,25 +222,41 @@ jobs:
             });
             if (prRes.ok) {
               const pr = await prRes.json();
-              console.log(`Opened draft PR #${pr.number}`);
-              prOpened = true;
+              console.log(`Opened rolling draft PR #${pr.number}`);
+            } else {
+              const existingIssuesRes = await fetch(
+                `https://api.github.com/repos/${repo}/issues?state=open&labels=price-drift`,
+                { headers },
+              );
+              const existingIssues = existingIssuesRes.ok ? await existingIssuesRes.json() : [];
+              const issueTitle = `[price-drift] Conquerors of Wraeclast DEFAULT_CRAFT_PRICES drifted >20% (${today})`;
+              if (Array.isArray(existingIssues) && existingIssues.length > 0) {
+                const issueNumber = existingIssues[0].number;
+                const patchRes = await fetch(`https://api.github.com/repos/${repo}/issues/${issueNumber}`, {
+                  method: "PATCH",
+                  headers,
+                  body: JSON.stringify({ title: issueTitle, body }),
+                });
+                if (!patchRes.ok) {
+                  throw new Error(`Failed to update price-drift issue #${issueNumber}: HTTP ${patchRes.status}`);
+                }
+                console.log(`Updated existing price-drift report issue #${issueNumber}`);
+              } else {
+                const issueRes = await fetch(`https://api.github.com/repos/${repo}/issues`, {
+                  method: "POST",
+                  headers,
+                  body: JSON.stringify({
+                    title: issueTitle,
+                    body,
+                    labels: ["price-drift"],
+                  }),
+                });
+                if (!issueRes.ok) {
+                  throw new Error(`Failed to open price-drift report issue: HTTP ${issueRes.status}`);
+                }
+                const issue = await issueRes.json();
+                console.log(`Opened price-drift report issue #${issue.number}`);
+              }
             }
-          }
-
-          if (!prOpened) {
-            const issueRes = await fetch(`https://api.github.com/repos/${repo}/issues`, {
-              method: "POST",
-              headers,
-              body: JSON.stringify({
-                title: `[price-drift] Conquerors of Wraeclast DEFAULT_CRAFT_PRICES drifted >20% (${today})`,
-                body,
-                labels: ["price-drift"],
-              }),
-            });
-            if (!issueRes.ok) {
-              throw new Error(`Failed to open price-drift report issue: HTTP ${issueRes.status}`);
-            }
-            const issue = await issueRes.json();
-            console.log(`Opened price-drift report issue #${issue.number}`);
           }
           EOF

@@ -132,6 +132,7 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
       pool: RARE_TARGET_RING_POOL,
       ilvl: 82,
       targets: ["maximum Life", "Fire Resistance"],
+      includeEssences: false,
     })!;
     const withEssence = solveCraftSspMdp({
       pool: RARE_TARGET_RING_POOL,

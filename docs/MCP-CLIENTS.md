@@ -1,6 +1,6 @@
 # Client setup and deployment
 
-[Overview](../README.md) · [Tool reference](REFERENCE.md) · [Troubleshooting](#15-troubleshooting--environment-variables)
+[Overview](../README.md) · [Players](PLAYERS.md) · [Overlay & GFN](OVERLAY-AND-GFN.md) · [Tool reference](REFERENCE.md) · [Troubleshooting](#15-troubleshooting--environment-variables)
 
 Use **Node.js 24 or later** for local installs. Find your client below and run its setup from the workspace where you want the integration. Restart the host or open a new session, then verify the installation.
 
@@ -72,7 +72,7 @@ Add `exile-mcp` to your `claude_desktop_config.json` (`~/Library/Application Sup
 }
 ```
 
-**MCP Apps Cards & Structured Output:** Every tool response emits MCP `2026-07-28` `structuredContent` alongside human-readable Markdown, enabling rich crafting plan tables, PoB2 dewatering breakdowns, and 1-click Trade2 comp links directly inside Claude Desktop cards.
+**MCP Apps Cards & Structured Output:** Every tool response emits MCP `2026-07-28` `structuredContent` alongside human-readable Markdown, enabling rich crafting plan tables, PoB2 config-inflation audit breakdowns, and 1-click Trade2 comp links directly inside Claude Desktop cards.
 
 ---
 

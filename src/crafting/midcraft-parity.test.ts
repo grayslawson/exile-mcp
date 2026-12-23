@@ -319,10 +319,9 @@ Item Level: 82
 
     const fluxAlt = adv.alternatives.find((a) => /^Crackling Flux\b/i.test(a.action));
     expect(fluxAlt).toBeDefined();
-    expect(fluxAlt!.hit_prob).toBe(1);
+    expect(fluxAlt!.hit_prob).toBeCloseTo(0.5, 4);
     expect(fluxAlt!.cost_exalted).toBe(9);
-    expect(adv.recommended_action).toMatch(/^Crackling Flux\b/i);
-    expect(adv.next_step_hit_prob).toBe(1);
+    expect(fluxAlt!.risk).toMatch(/high/i);
     assertCleanCopyAndGuard(sixModBoots, bootsPool, adv);
   });
 

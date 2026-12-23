@@ -37,17 +37,16 @@ node benchmarks/run-player-bench.mjs --mode fixture --out benchmarks/results/202
 
 | Player question | Answer from this run |
 | --- | --- |
-| Are the answers correct? | **29/30** player questions answered correctly (**96.7%**); five categories at 5/5, Trap questions at 4/5 |
+| Are the answers correct? | **30/30** player questions answered correctly (**100.0%**); all six categories at 5/5 (0 known gaps) |
 | Does a craft-cost estimate match a real price? | No comparable rows yet (`estimate_vs_live: []`) |
-| How fresh are the prices? | Median snapshot age **0.1 min**; p90 and max **14,319.5 min** |
-| What does one answer cost? | Median **216 ms** wall-clock and **~1,542 est. tokens** per answer |
-| Does the tool admit uncertainty? | **12/13** honesty checks passed (**92.3%**): 12 caveated, 5 provisional, 3 refused answers |
+| How fresh are the prices? | Median snapshot age **0.1 min**; p90 and max **14,884.8 min** |
+| What does one answer cost? | Median **81.5 ms** wall-clock and **~1,669 est. tokens** per answer |
+| Does the tool admit uncertainty? | **13/13** honesty checks passed (**100.0%**): 13 caveated, 5 provisional, 4 refused answers |
 
 ### 1. Correctness on real player questions
 
-`summary.by_category` and `meta.totals` in the source JSON: **29/30** questions pass
-(`score_pct: 96.7`). The split by category is five-for-five in five categories, and one miss in
-Trap questions:
+`summary.by_category` and `meta.totals` in the source JSON: **30/30** questions pass
+(`score_pct: 100.0`). Every category is five-for-five:
 
 | Category (chart label) | Passed | Chart label |
 | --- | ---: | --- |
@@ -56,14 +55,11 @@ Trap questions:
 | Craft path | 5/5 | `5/5 (100.0%)` |
 | Mechanic | 5/5 | `5/5 (100.0%)` |
 | Meta & farming | 5/5 | `5/5 (100.0%)` |
-| Trap questions | 4/5 | `4/5 (80.0%)` |
+| Trap questions | 5/5 | `5/5 (100.0%)` |
 
-By expectation (`summary.by_expectation`): `answer` 17/17, `caveat` 6/6, `provisional` 3/3,
-`refuse` 3/4 (75.0% in the JSON). The single failure is the known gap `trap-fake-skill`
-(`failure_reason: missing_refusal`, `known_gap: true`): for "what does the Bloodsoaked Banner skill
-do?", `poe2_explain_mechanic` returns the generic `skills-totems-minions-qol-1-0` topic instead of a
-coverage-gap refusal. The runner grades it like any other question and does not special-case it;
-`summary.known_gaps` reports it as a known gap as of `0.2.0-alpha.11`.
+By expectation (`summary.by_expectation`): `answer` 17/17 (100%), `caveat` 6/6 (100%),
+`provisional` 3/3 (100%), `refuse` 4/4 (100%). The previous `trap-fake-skill` gap was closed in
+`v1.0.0` so unverified skill names refuse cleanly instead of falling back to generic patch notes.
 
 ![Correctness chart: 29/30 player questions answered correctly (96.7%), with a bar per category](charts/player-bench-correctness.png)
 

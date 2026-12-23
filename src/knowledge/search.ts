@@ -366,12 +366,36 @@ interface GeneratedIndex {
   /** Full scoring index; built on first use because it is the expensive part. */
   readonly pool: IndexedEntry[];
   readonly poolByCategory: Map<string, CategoryPoolBucket>;
+  /** Inverted stemmed-token -> generated entries index so misses skip full-pool scans. */
+  readonly stemToEntries: Map<string, IndexedEntry[]>;
   byId: Map<string, MechanicEntry>;
   stems: Set<string>;
   /** Normalised topic phrases for exact-name hits, longest first. */
   names: Array<{ phrase: string; paddedPhrase: string; entry: MechanicEntry }>;
 }
 let GENERATED: GeneratedIndex | undefined;
+
+const MAX_RESULT_CACHE = 512;
+const EXPLAIN_CACHE = new Map<string, ExplainMechanicResult>();
+const SEARCH_CACHE = new Map<string, SearchKnowledgeResult>();
+
+function lruGet<T>(cache: Map<string, T>, key: string): T | undefined {
+  const hit = cache.get(key);
+  if (hit === undefined) return undefined;
+  cache.delete(key);
+  cache.set(key, hit);
+  return hit;
+}
+
+function lruSet<T>(cache: Map<string, T>, key: string, value: T, max = MAX_RESULT_CACHE): void {
+  if (cache.has(key)) {
+    cache.delete(key);
+  } else if (cache.size >= max) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(key, value);
+}
 
 /** Input validation failure for knowledge queries (empty/whitespace query, etc.). */
 export class KnowledgeQueryError extends Error {
@@ -391,6 +415,7 @@ function generated(): GeneratedIndex {
   const entries = getGeneratedEntries();
   let pool: IndexedEntry[] | undefined;
   let poolByCategory: Map<string, CategoryPoolBucket> | undefined;
+  let stemToEntries: Map<string, IndexedEntry[]> | undefined;
   const stems = new Set<string>();
   for (const e of entries) for (const t of tokenize(e.topic)) stems.add(stemToken(t));
   const names = entries
@@ -405,6 +430,17 @@ function generated(): GeneratedIndex {
       pool = entries.map(indexEntry);
       populateMultiWordBonuses(pool);
       poolByCategory = buildCategoryBuckets(pool);
+      stemToEntries = new Map<string, IndexedEntry[]>();
+      for (const idx of pool) {
+        for (const stem of idx.allStems) {
+          let list = stemToEntries.get(stem);
+          if (!list) {
+            list = [];
+            stemToEntries.set(stem, list);
+          }
+          list.push(idx);
+        }
+      }
     }
     return pool;
   };
@@ -416,11 +452,17 @@ function generated(): GeneratedIndex {
       ensurePool();
       return poolByCategory!;
     },
+    get stemToEntries() {
+      ensurePool();
+      return stemToEntries!;
+    },
     byId: new Map(entries.map((e) => [e.id, e])),
     stems,
     names,
   };
   CLAUSE_CACHE.clear();
+  EXPLAIN_CACHE.clear();
+  SEARCH_CACHE.clear();
   return GENERATED;
 }
 
@@ -461,6 +503,7 @@ interface ScoredMatch {
   queryTokenCount: number;
   hasStrongMatch: boolean;
   hasPhraseMatch: boolean;
+  hasUnmatchedOovEntity: boolean;
 }
 
 const MIN_EXPLAIN_SCORE = 5.0;
@@ -588,6 +631,8 @@ function scoreIndexedEntry(idx: IndexedEntry, prepared: PreparedClause): ScoredM
   let matchedTokenCount = 0;
   let hasStrongMatch = false;
   let hasPhraseMatch = false;
+  let hasUnmatchedOovEntity = false;
+  const knownStems = hand().stemDf;
 
   // Direct entry id match
   if (
@@ -664,6 +709,8 @@ function scoreIndexedEntry(idx: IndexedEntry, prepared: PreparedClause): ScoredM
         hasStrongMatch = true;
         strongMatchedQueryIdf += w;
       }
+    } else if (t.length >= 4 && /^[a-z]+$/.test(t) && !knownStems.has(s)) {
+      hasUnmatchedOovEntity = true;
     }
   }
 
@@ -683,6 +730,7 @@ function scoreIndexedEntry(idx: IndexedEntry, prepared: PreparedClause): ScoredM
     queryTokenCount: tokens.length,
     hasStrongMatch,
     hasPhraseMatch,
+    hasUnmatchedOovEntity,
   };
 }
 
@@ -698,6 +746,11 @@ function compareScoredMatches(a: ScoredMatch, b: ScoredMatch): number {
 function isConfidentExplainMatch(m: ScoredMatch): boolean {
   if (m.finalScore < MIN_EXPLAIN_SCORE) return false;
   if (!m.hasPhraseMatch && m.idfCoverage < MIN_EXPLAIN_COVERAGE) return false;
+  // One incidental generic token must not answer a multi-token query for an unknown named entity.
+  if (!m.hasPhraseMatch && m.matchedTokenCount < 2 && m.queryTokenCount >= 3) return false;
+  // An unmatched out-of-vocabulary entity word (absent from both corpus and entry) with no phrase
+  // match and under half the query IDF covered means we are guessing off generic/partial overlap.
+  if (!m.hasPhraseMatch && m.hasUnmatchedOovEntity && m.idfCoverage < 0.5) return false;
   if (!m.hasStrongMatch && (m.matchedTokenCount < 2 || m.finalScore < MIN_EXPLAIN_BODY_ONLY_SCORE)) {
     return false;
   }
@@ -711,6 +764,7 @@ function isConfidentSearchMatch(m: ScoredMatch): boolean {
   // shared keyword (e.g. "harvest" in "harvest horticrafting seed enchantment") can clear the
   // bar purely because adding unrelated corpus entries shifts IDF coverage.
   if (!m.hasPhraseMatch && m.matchedTokenCount < 2 && m.queryTokenCount >= 3) return false;
+  if (!m.hasPhraseMatch && m.hasUnmatchedOovEntity && m.idfCoverage < 0.5) return false;
   if (!m.hasStrongMatch && (m.matchedTokenCount < 2 || m.finalScore < MIN_SEARCH_BODY_ONLY_SCORE)) {
     return false;
   }
@@ -725,6 +779,32 @@ function rankPoolForClause(pool: IndexedEntry[], prepared: PreparedClause): Scor
     if (m) results.push(m);
   }
   return results.sort(compareScoredMatches);
+}
+
+function collectGeneratedCandidates(
+  gen: GeneratedIndex,
+  prepared: PreparedClause,
+  allowedIds?: Set<string>,
+): IndexedEntry[] {
+  const { tokens } = prepared;
+  if (tokens.length === 0) return [];
+  const byStem = gen.stemToEntries;
+  if (tokens.length === 1) {
+    const list = byStem.get(tokens[0]!.stem);
+    if (!list) return [];
+    return allowedIds ? list.filter((idx) => allowedIds.has(idx.entry.id)) : list;
+  }
+  const seen = new Set<IndexedEntry>();
+  for (const { stem } of tokens) {
+    const list = byStem.get(stem);
+    if (!list) continue;
+    for (const idx of list) {
+      if (!allowedIds || allowedIds.has(idx.entry.id)) {
+        seen.add(idx);
+      }
+    }
+  }
+  return [...seen];
 }
 
 // Hand-written entries first; generated entities answer when no hand entry is confident or the query names one exactly.
@@ -745,11 +825,13 @@ function rankClause(prepared: PreparedClause, confident: (m: ScoredMatch) => boo
       queryTokenCount: tokens,
       hasStrongMatch: true,
       hasPhraseMatch: true,
+      hasUnmatchedOovEntity: false,
     }));
     return [...synthetic, ...handMatches];
   }
   if (handOk) return handMatches;
-  const gen = rankPoolForClause(generated().pool, prepared);
+  const candidates = collectGeneratedCandidates(generated(), prepared);
+  const gen = candidates.length > 0 ? rankPoolForClause(candidates, prepared) : [];
   // Generated entities are many and short-named, so a lone shared word must not count as a confident match.
   const g = gen[0];
   return g !== undefined && confident(g) && (g.hasPhraseMatch || g.idfCoverage >= 0.6) ? gen : handMatches;
@@ -791,6 +873,15 @@ export interface ExplainMechanicResult {
 }
 
 export function explainMechanic(topic: string): ExplainMechanicResult {
+  const cached = lruGet(EXPLAIN_CACHE, topic);
+  if (cached) return cached;
+
+  const result = computeExplainMechanic(topic);
+  lruSet(EXPLAIN_CACHE, topic, result);
+  return result;
+}
+
+function computeExplainMechanic(topic: string): ExplainMechanicResult {
   const clauses = splitCompoundClauses(topic);
 
   if (clauses.length === 0) {
@@ -976,10 +1067,7 @@ function lowConfidenceCandidates(ranked: ScoredMatch[]): ScoredMatch[] {
   return ranked.filter((m) => m.matchedTokenCount * 2 >= m.queryTokenCount && (m.hasPhraseMatch || (m.hasStrongMatch && m.idfCoverage >= 0.15)));
 }
 
-export function searchKnowledge(
-  query: string,
-  opts: { category?: string; limit?: number } = {},
-): {
+export interface SearchKnowledgeResult {
   patch: string;
   query: string;
   results: MechanicEntry[];
@@ -987,7 +1075,12 @@ export function searchKnowledge(
   confidence?: "high" | "low";
   note?: string;
   coverage_gap?: string;
-} {
+}
+
+export function searchKnowledge(
+  query: string,
+  opts: { category?: string; limit?: number } = {},
+): SearchKnowledgeResult {
   const limit = opts.limit ?? 5;
   if (!query.trim()) {
     throw new KnowledgeQueryError(
@@ -995,7 +1088,22 @@ export function searchKnowledge(
     );
   }
   const catLower = opts.category?.toLowerCase();
-  const isGenCat = isGeneratedCategory(opts.category);
+  const cacheKey = `${catLower ?? ""}\0${limit}\0${query}`;
+  const cached = lruGet(SEARCH_CACHE, cacheKey);
+  if (cached) return cached;
+
+  const result = computeSearchKnowledge(query, limit, opts.category, catLower);
+  lruSet(SEARCH_CACHE, cacheKey, result);
+  return result;
+}
+
+function computeSearchKnowledge(
+  query: string,
+  limit: number,
+  category?: string,
+  catLower?: string,
+): SearchKnowledgeResult {
+  const isGenCat = isGeneratedCategory(category);
   const bucket = catLower
     ? (isGenCat ? generated().poolByCategory : hand().byCategory).get(catLower)
     : undefined;
@@ -1004,8 +1112,14 @@ export function searchKnowledge(
     catLower
       ? Boolean(bucket?.ids.has(id))
       : hand().byId.has(id) || generated().byId.has(id);
-  const rank = (prepared: PreparedClause, confident: (m: ScoredMatch) => boolean): ScoredMatch[] =>
-    catLower ? rankPoolForClause(pool, prepared) : rankClause(prepared, confident);
+  const rank = (prepared: PreparedClause, confident: (m: ScoredMatch) => boolean): ScoredMatch[] => {
+    if (!catLower) return rankClause(prepared, confident);
+    if (isGenCat && bucket) {
+      const candidates = collectGeneratedCandidates(generated(), prepared, bucket.ids);
+      return candidates.length > 0 ? rankPoolForClause(candidates, prepared) : [];
+    }
+    return rankPoolForClause(pool, prepared);
+  };
 
   const clauses = splitCompoundClauses(query);
   if (clauses.length === 0) {

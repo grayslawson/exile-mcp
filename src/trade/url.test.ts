@@ -11,6 +11,7 @@ import {
   DEFAULT_POE2_LEAGUE,
   getTrade2SkillLevelCap,
   registerTrade2AllocateStats,
+  resolveTrade2Category,
   resolveTrade2Sort,
   resolveTrade2StatId,
   resolveTradeLeague,
@@ -1030,6 +1031,95 @@ describe("pricing 1.0.0 rules, synergy buckets, and legacy warnings", () => {
       identified: { option: "true" },
       crafted: { option: "false" },
       mutated: { option: "false" },
+    });
+  });
+
+  it("resolves issue #150/#151/#155/#156/#171 stat strings, Tablet Gold, and Splash Damage", () => {
+    const cases: Array<[string, string]> = [
+      // #171
+      ["+# to maximum number of Elemental Infusions", "explicit.stat_4097212302"],
+      ["# to maximum number of Elemental Infusions", "explicit.stat_4097212302"],
+      ["+2 to maximum number of Elemental Infusions", "explicit.stat_4097212302"],
+      // #156
+      ["Triggered Spells deal #% increased Spell Damage", "explicit.stat_3067892458"],
+      // #155 & #151 (including leading '+' normalization variants)
+      ["#% of Armour also applies to Elemental Damage", "explicit.stat_3362812763"],
+      ["+#% of Armour also applies to Elemental Damage", "explicit.stat_3362812763"],
+      ["+ #% of Armour also applies to Elemental Damage", "explicit.stat_3362812763"],
+      ["+25% of Armour also applies to Elemental Damage", "explicit.stat_3362812763"],
+      // #150
+      ["+# to Stun Threshold", "explicit.stat_915769802"],
+      ["+45 to Stun Threshold", "explicit.stat_915769802"],
+      // Real-item Tablet mod (verified against live Trade2 map.tablet listings)
+      ["32% increased Gold found in Map", "explicit.stat_1276056105"],
+      ["#% increased Gold found in Map", "explicit.stat_1276056105"],
+      ["#% increased Gold found in Map (Gold Piles)", "explicit.stat_1276056105"],
+      // Real-item Greatsword mod
+      ["Strikes deal Splash Damage", "explicit.stat_3675300253"],
+    ];
+
+    for (const [text, expectedId] of cases) {
+      const resolved = resolveTrade2StatId(text);
+      expect(resolved?.id, `expected "${text}" to resolve to ${expectedId}`).toBe(expectedId);
+    }
+
+    const tabletRes = buildTrade2SearchUrl({
+      category: "tablets",
+      base_type: "Temple Tablet",
+      stats: [{ text: "32% increased Gold found in Map", min: 32 }],
+    });
+    expect(tabletRes.unresolved_stats ?? []).toEqual([]);
+    const tabletPayload = tabletRes.query as {
+      query: {
+        type?: string;
+        stats: Array<{ type: string; filters: Array<{ id: string; value?: Record<string, unknown> }> }>;
+        filters: Record<string, { filters: Record<string, unknown> }>;
+      };
+    };
+    expect(tabletPayload.query.type).toBe("Temple Tablet");
+    expect(tabletPayload.query.filters.type_filters?.filters).toMatchObject({
+      category: { option: "map.tablet" },
+    });
+    expect(tabletPayload.query.stats).toEqual([
+      {
+        type: "and",
+        filters: [{ id: "explicit.stat_1276056105", value: { min: 32 } }],
+      },
+    ]);
+  });
+
+  it("resolves Waystone and Tablet category aliases to official Trade2 category options", () => {
+    const categoryCases: Array<[string, string]> = [
+      ["waystone", "map.waystone"],
+      ["waystones", "map.waystone"],
+      ["Waystones", "map.waystone"],
+      ["tablet", "map.tablet"],
+      ["tablets", "map.tablet"],
+      ["Tablets", "map.tablet"],
+      ["precursor tablet", "map.tablet"],
+      ["Precursor Tablet", "map.tablet"],
+      ["precursor tablets", "map.tablet"],
+    ];
+
+    for (const [input, expected] of categoryCases) {
+      expect(resolveTrade2Category(input), `expected "${input}" to resolve to "${expected}"`).toBe(expected);
+    }
+
+    const waystoneRes = buildTrade2SearchUrl({
+      category: "Waystones",
+      min_waystone_tier: 16,
+      min_monster_effectiveness: 10,
+    });
+    expect(waystoneRes.unresolved_stats ?? []).toEqual([]);
+    const waystonePayload = waystoneRes.query as {
+      query: { filters: Record<string, { filters: Record<string, unknown> }> };
+    };
+    expect(waystonePayload.query.filters.type_filters?.filters).toMatchObject({
+      category: { option: "map.waystone" },
+    });
+    expect(waystonePayload.query.filters.map_filters?.filters).toEqual({
+      map_tier: { min: 16 },
+      map_magic_monsters: { min: 10 },
     });
   });
 });

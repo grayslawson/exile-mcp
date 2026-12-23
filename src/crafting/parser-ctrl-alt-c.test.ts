@@ -231,4 +231,87 @@ Level: 20`;
     expect(parsedGem.name).toBe("Spark");
     expect(parsedGem.baseType).toBe("Spark");
   });
+
+  it("strips trailing Unscalable Value and preserves fractured mods under Ctrl+Alt+C brace headers (1.0.0c)", () => {
+    const raw = `Item Class: One Hand Maces
+Rarity: Rare
+Pain Crusher
+Warmace
+--------
+Item Level: 82
+--------
+{ Fractured Suffix Modifier "of Blood" (Tier: 1) — Attack }
+Strikes deal Splash Damage — Unscalable Value
+{ Prefix Modifier "Heavy" (Tier: 2) — Damage, Physical }
+120(110-134)% increased Physical Damage`;
+
+    const parsed = parsePoe2Item(raw);
+    expect(parsed.fractured).toBe(true);
+    expect(parsed.explicits).toEqual([
+      "Strikes deal Splash Damage",
+      "120% increased Physical Damage",
+    ]);
+    expect(parsed.fracturedMods).toEqual(["Strikes deal Splash Damage"]);
+    expect(parsed.affixHints?.["Strikes deal Splash Damage"]).toEqual({ side: "suffix", tier: 1 });
+  });
+
+  it("recognizes { Unique Modifier } headers and preserves multi-line prose mods with Unscalable Value (1.0.0c)", () => {
+    const raw = `Item Class: Helmets
+Rarity: Unique
+Blind Faith
+Felt Cap
+--------
+Item Level: 80
+--------
+{ Unique Modifier }
+You are Blind — Unscalable Value
+The Effect of Blind on you is reversed — Unscalable Value
+--------
+The blind see what others cannot.`;
+
+    const parsed = parsePoe2Item(raw);
+    expect(parsed.rarity).toBe("unique");
+    expect(parsed.explicits).toEqual([
+      "You are Blind",
+      "The Effect of Blind on you is reversed",
+    ]);
+    expect(parsed.explicits.join("\n")).not.toMatch(/Unscalable Value|others cannot/i);
+  });
+
+  it("preserves { Implicit Modifier } lines that read like prose under a brace header (1.0.0c)", () => {
+    const raw = `Item Class: Tablet
+Rarity: Magic
+Breach Precursor Tablet
+--------
+Item Level: 82
+--------
+{ Implicit Modifier }
+10 uses remaining
+Adds an Otherworldy Breach to a Map`;
+
+    const parsed = parsePoe2Item(raw);
+    expect(parsed.tabletMeta?.usesRemaining).toBe(10);
+    expect(parsed.implicits).toEqual(["Adds an Otherworldy Breach to a Map"]);
+    expect(parsed.explicits).toEqual([]);
+  });
+
+  it("also handles Unscalable Value with ASCII hyphen/en-dash and standalone lowercase uses remaining", () => {
+    const raw = `Item Class: Tablet
+Rarity: Unique
+Test Tablet
+--------
+Item Level: 82
+--------
+{ Implicit Modifier }
+1 use remaining
+--------
+{ Unique Modifier }
+First line - Unscalable Value
+Second line – Unscalable Value`;
+
+    const parsed = parsePoe2Item(raw);
+    expect(parsed.tabletMeta?.usesRemaining).toBe(1);
+    expect(parsed.explicits).toEqual(["First line", "Second line"]);
+    expect(parsed.implicits).toEqual([]);
+  });
 });

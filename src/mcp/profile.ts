@@ -221,9 +221,23 @@ export const POE2_MODULE_TOOL_DEF: McpToolDefinition = {
         description: "For action='batch': up to 8 independent tool calls run in parallel; returns { results: [{ tool, ok, result?, error? }] }.",
         items: {
           type: "object",
-          properties: { tool: { type: "string" }, args: { type: "object" } },
+          description: "A single tool invocation inside a batch request.",
+          properties: {
+            tool: {
+              type: "string",
+              description: "Target tool name to invoke inside the batch (cannot be poe2_module).",
+            },
+            args: {
+              type: "object",
+              description: "Optional JSON object of input arguments forwarded to the target tool.",
+            },
+          },
           required: ["tool"],
         },
+      },
+      compact: {
+        type: "boolean",
+        description: "For action='batch': when true, strips redundant ui_card, next_tools, and elicitation_hint fields from inner results.",
       },
     },
     required: ["action"],

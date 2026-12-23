@@ -1,0 +1,32 @@
+[package]
+name = "exile-mcp-desktop"
+version = "0.2.0-alpha.12"
+description = "Native Tauri v2 desktop overlay companion for exile-mcp (Path of Exile 2)"
+authors = ["Grayswandir"]
+license = "MIT"
+repository = "https://github.com/grayslawson/exile-mcp"
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "exile_mcp_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-global-shortcut = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+arboard = "3"
+ureq = { version = "2", features = ["json"] }
+sha2 = "0.10"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

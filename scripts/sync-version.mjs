@@ -133,6 +133,11 @@ checkOrWrite("manifest.json", (src) => {
   return `${JSON.stringify(doc, null, 2)}\n`;
 });
 
+// 12. llms.txt
+checkOrWrite("llms.txt", (src) =>
+  src.replace(/(MCP server \(`v)[^`]+(`\))/, `$1${targetVersion}$2`),
+);
+
 if (checkOnly) {
   if (drifted.length > 0) {
     console.error(`Version drift detected (expected ${targetVersion}):`);
@@ -140,11 +145,11 @@ if (checkOnly) {
     console.error(`Run "npm run version:sync" to synchronize all files.`);
     process.exit(1);
   }
-  console.log(`Version sync OK: all 11 manifests match v${targetVersion}`);
+  console.log(`Version sync OK: all 12 manifests match v${targetVersion}`);
 } else {
   console.log(
     updated.length > 0
       ? `Synced version v${targetVersion} across ${updated.length} file(s): ${updated.join(", ")}`
-      : `All 11 manifests already at v${targetVersion}`,
+      : `All 12 manifests already at v${targetVersion}`,
   );
 }

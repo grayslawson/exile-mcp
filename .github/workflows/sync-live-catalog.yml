@@ -34,7 +34,6 @@ jobs:
 
       - name: Refresh live catalog snapshot from poe2scout
         id: sync
-        continue-on-error: true
         run: node scripts/audit-live-catalog.mjs --live --write
 
       - name: Check meaningful changes in data/live-catalog-1.0.json
@@ -71,7 +70,6 @@ jobs:
       - name: Run typecheck and catalog tests
         if: steps.diff.outputs.changed == 'true'
         id: verify
-        continue-on-error: true
         run: |
           npm run typecheck
           npx vitest run src/data/live-catalog.test.ts src/crafting/validate.test.ts src/crafting/live-output-guard.test.ts --maxWorkers=2
@@ -80,8 +78,6 @@ jobs:
         if: steps.diff.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          SYNC_OUTCOME: ${{ steps.sync.outcome }}
-          VERIFY_OUTCOME: ${{ steps.verify.outcome }}
         run: |
           set -euo pipefail
           BRANCH="chore/sync-live-catalog"
@@ -99,8 +95,8 @@ jobs:
           Automated weekly PoE 2 1.0 live-catalog refresh via \`node scripts/audit-live-catalog.mjs --live --write\`.
 
           - **Updated**: \`data/live-catalog-1.0.json\`
-          - **Audit status**: \`${SYNC_OUTCOME}\`
-          - **Verification (\`typecheck\` + catalog/validator/output-guard tests)**: \`${VERIFY_OUTCOME}\`
+          - **Audit status**: \`passed\`
+          - **Verification (\`typecheck\` + catalog/validator/output-guard tests)**: \`passed\`
 
           If the audit flagged a newly removed/unlisted item, remove or block it in \`src/crafting/\` before merging.
           EOF

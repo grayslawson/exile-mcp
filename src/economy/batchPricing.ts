@@ -1,6 +1,6 @@
 import { fetchPoe2ScoutPrices } from "../meta/fetchers.js";
 import { fetchExchangeRates, type ExchangeRates } from "../trade/exchange.js";
-import { getTrade2RateLimitCooldownMs, type Trade2SearchOptions } from "../trade/search.js";
+import { getTrade2RateLimitCooldownMs, Trade2RequestError, type Trade2SearchOptions } from "../trade/search.js";
 import { resolveTradeLeague } from "../trade/url.js";
 import { priceItemWithComps, type CompPriceInput, type CompPriceResult } from "./compPricing.js";
 
@@ -19,6 +19,8 @@ export interface BatchPriceInput {
   dataPath?: string;
   /** Whether to query live Trade2 comps (default true unless EXILE_MCP_LIVE_COMPS=0). */
   live_comps?: boolean;
+  /** Default false: return null ranges instead of heuristic guesses when live comps are missing or thin. */
+  allow_heuristic_guess?: boolean;
   /** Minimum `estimatedMaxDiv` threshold for `highlights` (default 1). */
   highlight_min_div?: number;
   /** Maximum number of items to price (default 20, hard-capped at 25). */
@@ -37,16 +39,18 @@ export interface BatchPricedItem {
   itemClass: string | null;
   rarity: CompPriceResult["item"]["rarity"];
   pricingMethod: CompPriceResult["pricingMethod"];
+  priceStatus: CompPriceResult["priceStatus"];
+  emptyReason?: CompPriceResult["emptyReason"];
   confidence: CompPriceResult["confidence"];
   tierBand: CompPriceResult["tierBand"];
-  estimatedMinEx: number;
-  estimatedMaxEx: number;
-  estimatedMinDiv: number;
-  estimatedMaxDiv: number;
+  estimatedMinEx: number | null;
+  estimatedMaxEx: number | null;
+  estimatedMinDiv: number | null;
+  estimatedMaxDiv: number | null;
   estimatedMinChaos: number | null;
   estimatedMaxChaos: number | null;
   recommendedListCurrency: CompPriceResult["recommendedListCurrency"];
-  recommendedStartPrice: string;
+  recommendedStartPrice: string | null;
   tradeSearchUrl: string;
   compSearchUrl: string | null;
   /** True when live Trade2 comps were skipped or aborted due to a 429 rate-limit cooldown. */
@@ -85,7 +89,7 @@ function normalizeHighlightMinDiv(raw?: number): number {
 }
 
 function isRateLimitErrorMessage(msg: string | undefined): boolean {
-  return typeof msg === "string" && /rate limit|429/i.test(msg);
+  return typeof msg === "string" && /rate_limited|rate limit|\b429\b/i.test(msg);
 }
 
 async function resolveBatchExchangeRatesOnce(
@@ -141,6 +145,8 @@ function toBatchPricedItem(
     itemClass: finalResult.item.itemClass,
     rarity: finalResult.item.rarity,
     pricingMethod: finalResult.pricingMethod,
+    priceStatus: finalResult.priceStatus,
+    ...(finalResult.emptyReason ? { emptyReason: finalResult.emptyReason } : {}),
     confidence: finalResult.confidence,
     tierBand: finalResult.tierBand,
     estimatedMinEx: finalResult.estimatedMinEx,
@@ -211,7 +217,10 @@ export async function priceItemBatch(input: BatchPriceInput): Promise<BatchPrice
         fetchedAt: new Date((input.trade?.nowImpl ?? Date.now)()).toISOString(),
       };
     } else {
-      resolvedRates = await resolveBatchExchangeRatesOnce(league, input.trade);
+      resolvedRates = await resolveBatchExchangeRatesOnce(league, {
+        ...input.trade,
+        priority: input.trade?.priority ?? "P3",
+      });
       if (resolvedRates.chaosPerDivine && resolvedRates.exaltedPerDivine) {
         chaosPerDivine = resolvedRates.chaosPerDivine;
         divineInExalted = resolvedRates.exaltedPerDivine;
@@ -226,8 +235,12 @@ export async function priceItemBatch(input: BatchPriceInput): Promise<BatchPrice
 
   const nowImpl = input.trade?.nowImpl ?? Date.now;
   // Cap blocking on rate-limit cooldowns at 7 s (same as headless tools): past that, fall back to heuristic
-  // immediately instead of stalling the batch.
+  // immediately instead of stalling the batch. Tag batch traffic as P3 background priority.
   const maxWaitMs = input.trade?.maxWaitMs ?? 7_000;
+  const batchTradeOpts: Trade2SearchOptions = {
+    ...input.trade,
+    priority: input.trade?.priority ?? "P3",
+  };
   let rateLimitTriggered = false;
   const pricedItems: BatchPricedItem[] = [];
 
@@ -242,6 +255,7 @@ export async function priceItemBatch(input: BatchPriceInput): Promise<BatchPrice
         meta_context: input.meta_context,
         dataPath: input.dataPath,
         liveComps: false,
+        allowHeuristicGuess: input.allow_heuristic_guess,
         minComps: input.minComps,
       });
       pricedItems.push(
@@ -255,20 +269,44 @@ export async function priceItemBatch(input: BatchPriceInput): Promise<BatchPrice
       continue;
     }
 
-    const res = await priceItemWithComps({
-      item_text: entry.text,
-      league,
-      league_stage: input.league_stage,
-      divine_in_exalted: divineInExalted,
-      chaos_per_divine: chaosPerDivine,
-      meta_context: input.meta_context,
-      dataPath: input.dataPath,
-      liveComps: effectiveLiveComps,
-      trade: input.trade,
-      minComps: input.minComps,
-    });
+    let res: CompPriceResult;
+    let caughtRateLimitError = false;
+    try {
+      res = await priceItemWithComps({
+        item_text: entry.text,
+        league,
+        league_stage: input.league_stage,
+        divine_in_exalted: divineInExalted,
+        chaos_per_divine: chaosPerDivine,
+        meta_context: input.meta_context,
+        dataPath: input.dataPath,
+        liveComps: effectiveLiveComps,
+        allowHeuristicGuess: input.allow_heuristic_guess,
+        trade: batchTradeOpts,
+        minComps: input.minComps,
+      });
+    } catch (err) {
+      if (err instanceof Trade2RequestError && err.code === "rate_limited") {
+        caughtRateLimitError = true;
+        res = await priceItemWithComps({
+          item_text: entry.text,
+          league,
+          league_stage: input.league_stage,
+          divine_in_exalted: divineInExalted,
+          chaos_per_divine: chaosPerDivine,
+          meta_context: input.meta_context,
+          dataPath: input.dataPath,
+          liveComps: false,
+          allowHeuristicGuess: input.allow_heuristic_guess,
+          minComps: input.minComps,
+        });
+      } else {
+        throw err;
+      }
+    }
 
-    const hitRateLimitInLevels = res.comps.levels.some((l) => isRateLimitErrorMessage(l.error));
+    const hitRateLimitInLevels =
+      caughtRateLimitError || res.comps.levels.some((l) => isRateLimitErrorMessage(l.error));
     const now = nowImpl();
     const cooldownActive =
       effectiveLiveComps &&
@@ -279,14 +317,16 @@ export async function priceItemBatch(input: BatchPriceInput): Promise<BatchPrice
       rateLimitTriggered = true;
     }
 
-    const abortedByRateLimit = hitRateLimitInLevels && res.pricingMethod === "heuristic_fallback";
+    const abortedByRateLimit = hitRateLimitInLevels && res.priceStatus !== "live_verified";
     pricedItems.push(
       toBatchPricedItem(
         entry.index,
         res,
         abortedByRateLimit,
         abortedByRateLimit
-          ? "Trade2 429 rate-limit cooldown triggered during live comp lookup; fell back to heuristic estimate and skipped live comps for remaining items."
+          ? input.allow_heuristic_guess
+            ? "Trade2 429 rate-limit cooldown triggered during live comp lookup; fell back to heuristic estimate and skipped live comps for remaining items."
+            : "Trade2 429 rate-limit cooldown triggered during live comp lookup; no live comps returned and skipped live comps for remaining items."
           : undefined,
       ),
     );
@@ -294,21 +334,36 @@ export async function priceItemBatch(input: BatchPriceInput): Promise<BatchPrice
 
   if (rateLimitTriggered) {
     warnings.push(
-      "Trade2 429 rate-limit cooldown triggered mid-batch; remaining items were priced with heuristic fallback (rate_limited_skipped: true).",
+      input.allow_heuristic_guess
+        ? "Trade2 429 rate-limit cooldown triggered mid-batch; remaining items were priced with heuristic fallback (rate_limited_skipped: true)."
+        : "Trade2 429 rate-limit cooldown triggered mid-batch; remaining items returned no live comps (rate_limited_skipped: true).",
     );
   }
 
+  // Sort verified live items first, then thin market, then unpriced/no_live_comps, then rate-limited skipped.
+  const statusRank = (item: BatchPricedItem): number => {
+    if (item.rate_limited_skipped) return 3;
+    if (item.priceStatus === "live_verified") return 0;
+    if (item.priceStatus === "thin_market") return 1;
+    return 2;
+  };
   pricedItems.sort(
     (a, b) =>
-      b.estimatedMaxDiv - a.estimatedMaxDiv ||
-      b.estimatedMinDiv - a.estimatedMinDiv ||
-      b.estimatedMaxEx - a.estimatedMaxEx ||
+      statusRank(a) - statusRank(b) ||
+      (b.estimatedMaxDiv ?? -1) - (a.estimatedMaxDiv ?? -1) ||
+      (b.estimatedMinDiv ?? -1) - (a.estimatedMinDiv ?? -1) ||
+      (b.estimatedMaxEx ?? -1) - (a.estimatedMaxEx ?? -1) ||
       a.index - b.index,
   );
 
-  const pricedLive = pricedItems.filter((item) => item.pricingMethod === "live_comps").length;
+  const pricedLive = pricedItems.filter((item) => item.priceStatus === "live_verified").length;
   const rateLimitedCount = pricedItems.filter((item) => item.rate_limited_skipped).length;
-  const highlights = pricedItems.filter((item) => item.estimatedMaxDiv >= highlightMinDiv);
+  const highlights = pricedItems.filter(
+    (item) =>
+      item.priceStatus === "live_verified" &&
+      item.estimatedMaxDiv !== null &&
+      item.estimatedMaxDiv >= highlightMinDiv,
+  );
 
   return {
     league,

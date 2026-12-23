@@ -1,12 +1,17 @@
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   clearTrade2DiskCache,
+  closeTrade2DiskCache,
   hashTrade2CacheKey,
+  pruneTrade2DiskCache,
   readTrade2DiskCache,
   resolveTrade2CacheDir,
+  resolveTrade2NamespaceDir,
+  TRADE2_CACHE_DB_FILENAME,
   TRADE2_EXCHANGE_DISK_TTL_MS,
   TRADE2_SEARCH_DISK_TTL_MS,
   writeTrade2DiskCache,
@@ -27,6 +32,7 @@ afterEach(() => {
   clearTrade2SearchCache();
   clearExchangeRateCache();
   resetTrade2RateLimitState();
+  closeTrade2DiskCache(tempDir);
   rmSync(tempDir, { recursive: true, force: true });
 });
 
@@ -53,30 +59,57 @@ describe("trade/diskCache", () => {
     }
   });
 
-  it("performs atomic writes, enforces TTL expiry on read, and cleans up expired files", () => {
+  it("writes to trade2-cache.sqlite in WAL mode, enforces TTL expiry on read, and deletes expired rows", () => {
     let now = 1_700_000_000_000;
     const opts = { cacheDir: tempDir, nowImpl: () => now };
 
     expect(writeTrade2DiskCache("search", "query-a", { total: 42 }, TRADE2_SEARCH_DISK_TTL_MS, opts)).toBe(true);
 
-    // No lingering .tmp files
-    const files = readdirSync(tempDir);
-    expect(files.length).toBe(1);
-    expect(files[0]).toMatch(/^search-[0-9a-f]{64}\.json$/);
-    expect(files.some((f) => f.includes(".tmp."))).toBe(false);
+    const dbPath = join(tempDir, TRADE2_CACHE_DB_FILENAME);
+    expect(existsSync(dbPath)).toBe(true);
+
+    // Verify WAL mode and schema index directly
+    const db = new DatabaseSync(dbPath, { readOnly: true });
+    try {
+      const modeRow = db.prepare("PRAGMA journal_mode").get() as { journal_mode: string };
+      expect(modeRow.journal_mode.toLowerCase()).toBe("wal");
+
+      const indexes = db.prepare("PRAGMA index_list('trade_cache')").all() as Array<{ name: string }>;
+      expect(indexes.some((idx) => idx.name === "idx_trade_cache_ns_saved")).toBe(true);
+
+      const countRow = db.prepare("SELECT COUNT(*) AS cnt FROM trade_cache").get() as { cnt: number };
+      expect(countRow.cnt).toBe(1);
+    } finally {
+      db.close();
+    }
 
     // Hit before TTL
     now += TRADE2_SEARCH_DISK_TTL_MS - 1_000;
     expect(readTrade2DiskCache<{ total: number }>("search", "query-a", opts)).toEqual({ total: 42 });
 
-    // Miss at/after TTL and expired file removed
+    // Miss at/after TTL and expired row evicted
     now += 1_000;
     expect(readTrade2DiskCache<{ total: number }>("search", "query-a", opts)).toBeNull();
-    expect(readdirSync(tempDir).length).toBe(0);
+
+    const dbAfter = new DatabaseSync(dbPath, { readOnly: true });
+    try {
+      const countRow = dbAfter.prepare("SELECT COUNT(*) AS cnt FROM trade_cache").get() as { cnt: number };
+      expect(countRow.cnt).toBe(0);
+    } finally {
+      dbAfter.close();
+    }
   });
 
-  it("prunes oldest entries when exceeding maxEntries", () => {
+  it("prunes oldest entries when exceeding maxEntries and isolates caps per namespace", () => {
     let now = 1_700_000_000_000;
+    writeTrade2DiskCache("data-stats", "stats-v1", { ok: true }, 600_000, {
+      cacheDir: tempDir,
+      nowImpl: () => now,
+    });
+    writeTrade2DiskCache("exchange", "league-a", { chaosPerDivine: 25 }, 600_000, {
+      cacheDir: tempDir,
+      nowImpl: () => now,
+    });
     for (let i = 1; i <= 5; i++) {
       now += 1_000;
       writeTrade2DiskCache("search", `k${i}`, { i }, 600_000, {
@@ -86,24 +119,96 @@ describe("trade/diskCache", () => {
       });
     }
 
-    const files = readdirSync(tempDir).filter((f) => f.endsWith(".json"));
-    expect(files.length).toBe(3);
+    const dbPath = join(tempDir, TRADE2_CACHE_DB_FILENAME);
+    const db = new DatabaseSync(dbPath, { readOnly: true });
+    try {
+      const searchCount = db
+        .prepare("SELECT COUNT(*) AS cnt FROM trade_cache WHERE namespace = 'search'")
+        .get() as { cnt: number };
+      expect(searchCount.cnt).toBe(3);
+      const otherCount = db
+        .prepare("SELECT COUNT(*) AS cnt FROM trade_cache WHERE namespace IN ('data-stats', 'exchange')")
+        .get() as { cnt: number };
+      expect(otherCount.cnt).toBe(2);
+    } finally {
+      db.close();
+    }
 
-    // Oldest 2 (k1, k2) pruned; newest 3 (k3, k4, k5) kept
+    // Oldest 2 (k1, k2) pruned; newest 3 (k3, k4, k5) kept; other namespaces untouched
     expect(readTrade2DiskCache("search", "k1", { cacheDir: tempDir, nowImpl: () => now })).toBeNull();
     expect(readTrade2DiskCache("search", "k2", { cacheDir: tempDir, nowImpl: () => now })).toBeNull();
     expect(readTrade2DiskCache("search", "k3", { cacheDir: tempDir, nowImpl: () => now })).toEqual({ i: 3 });
     expect(readTrade2DiskCache("search", "k4", { cacheDir: tempDir, nowImpl: () => now })).toEqual({ i: 4 });
     expect(readTrade2DiskCache("search", "k5", { cacheDir: tempDir, nowImpl: () => now })).toEqual({ i: 5 });
+    expect(readTrade2DiskCache("data-stats", "stats-v1", { cacheDir: tempDir, nowImpl: () => now })).toEqual({ ok: true });
+    expect(readTrade2DiskCache("exchange", "league-a", { cacheDir: tempDir, nowImpl: () => now })).toEqual({
+      chaosPerDivine: 25,
+    });
 
     clearTrade2DiskCache({ cacheDir: tempDir });
-    expect(readdirSync(tempDir).length).toBe(0);
+    const dbAfter = new DatabaseSync(dbPath, { readOnly: true });
+    try {
+      const total = dbAfter.prepare("SELECT COUNT(*) AS cnt FROM trade_cache").get() as { cnt: number };
+      expect(total.cnt).toBe(0);
+    } finally {
+      dbAfter.close();
+    }
+  });
+
+  it("evicts expired entries on pruneTrade2DiskCache before active entries and honors maxAgeMs override", () => {
+    let now = 1_700_000_000_000;
+    const opts = { cacheDir: tempDir, nowImpl: () => now };
+
+    writeTrade2DiskCache("search", "expires-soon", { id: 1 }, 5_000, opts);
+    now += 1_000;
+    writeTrade2DiskCache("search", "stays-alive", { id: 2 }, 60_000, opts);
+
+    // maxAgeMs rejects an entry younger than its TTL without deleting it
+    now += 2_000;
+    expect(readTrade2DiskCache("search", "stays-alive", { ...opts, maxAgeMs: 1_000 })).toBeNull();
+    expect(readTrade2DiskCache("search", "stays-alive", opts)).toEqual({ id: 2 });
+
+    // Advance past expires-soon TTL; pruneTrade2DiskCache removes only the expired row
+    now += 5_000;
+    const removed = pruneTrade2DiskCache(tempDir, 500, now);
+    expect(removed).toBe(1);
+    expect(readTrade2DiskCache("search", "expires-soon", opts)).toBeNull();
+    expect(readTrade2DiskCache("search", "stays-alive", opts)).toEqual({ id: 2 });
+  });
+
+  it("falls back to reading legacy JSON cache files when no SQLite row exists", () => {
+    const now = 1_700_000_000_000;
+    const searchDir = resolveTrade2NamespaceDir(tempDir, "search");
+    const legacyFile = join(tempDir, hashTrade2CacheKey("search", "legacy-key"));
+    writeFileSync(
+      legacyFile,
+      JSON.stringify({ v: 1, namespace: "search", createdAt: now, expiresAt: now + 60_000, value: { legacy: true } }),
+      "utf8",
+    );
+    expect(searchDir).toContain("search");
+    expect(readTrade2DiskCache("search", "legacy-key", { cacheDir: tempDir, nowImpl: () => now })).toEqual({
+      legacy: true,
+    });
+    expect(readTrade2DiskCache("search", "legacy-key", { cacheDir: tempDir, nowImpl: () => now + 30_000, maxAgeMs: 10_000 })).toBeNull();
+  });
+
+  it("recovers cleanly when closeTrade2DiskCache is called or the cache dir is deleted", () => {
+    const now = 1_700_000_000_000;
+    const opts = { cacheDir: tempDir, nowImpl: () => now };
+    expect(writeTrade2DiskCache("search", "k1", { v: 1 }, 60_000, opts)).toBe(true);
+    closeTrade2DiskCache(tempDir);
+    rmSync(tempDir, { recursive: true, force: true });
+    expect(readTrade2DiskCache("search", "k1", opts)).toBeNull();
+    expect(writeTrade2DiskCache("search", "k2", { v: 2 }, 60_000, opts)).toBe(true);
+    expect(readTrade2DiskCache("search", "k2", opts)).toEqual({ v: 2 });
   });
 
   it("degrades silently without throwing on corrupt JSON or unwritable cache path", () => {
+    const searchDir = resolveTrade2NamespaceDir(tempDir, "search");
     const corruptFile = join(tempDir, hashTrade2CacheKey("search", "bad"));
     writeFileSync(corruptFile, "{not valid json", "utf8");
     expect(readTrade2DiskCache("search", "bad", { cacheDir: tempDir })).toBeNull();
+    expect(searchDir).toContain("search");
 
     // Pointing cacheDir at a regular file forces mkdirSync/writeFileSync to fail
     const blockingFile = join(tempDir, "not-a-dir");

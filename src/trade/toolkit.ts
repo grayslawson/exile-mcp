@@ -88,6 +88,11 @@ const SLOT_TO_CATEGORY: Record<string, string> = {
   "weapon 2": "",
 };
 
+function unresolvedStatsWarning(unresolved: readonly string[]): string[] {
+  if (!unresolved.length) return [];
+  return [`Unresolved trade stat filter(s) were omitted from the query: ${unresolved.join(", ")}.`];
+}
+
 function resolveSlotOrCategory(slot?: string, category?: string): string | undefined {
   if (category?.trim()) return resolveTrade2Category(category);
   if (!slot?.trim()) return undefined;
@@ -315,7 +320,7 @@ export async function findCraftingBases(
       items: [],
       resolved_stats: built.resolved_stats ?? [],
       unresolved_stats: built.unresolved_stats ?? [],
-      warnings: [...new Set([...warnings, ...(built.warnings ?? [])])],
+      warnings: [...new Set([...warnings, ...(built.warnings ?? []), ...unresolvedStatsWarning(built.unresolved_stats ?? [])])],
       provenance: {
         engine: "exile-mcp",
         source: "offline-url-builder",
@@ -339,7 +344,7 @@ export async function findCraftingBases(
     items: res.items,
     resolved_stats: res.resolved_stats,
     unresolved_stats: res.unresolved_stats,
-    warnings: [...new Set([...warnings, ...res.warnings])],
+    warnings: [...new Set([...warnings, ...res.warnings, ...unresolvedStatsWarning(res.unresolved_stats)])],
     provenance: res.provenance,
   };
 }
@@ -527,7 +532,7 @@ export async function findCraftSnipes(
       rules_engine_guidance: rulesGuidance,
       resolved_stats: built.resolved_stats ?? [],
       unresolved_stats: built.unresolved_stats ?? [],
-      warnings: built.warnings ?? [],
+      warnings: [...new Set([...(built.warnings ?? []), ...unresolvedStatsWarning(built.unresolved_stats ?? [])])],
       provenance: {
         engine: "exile-mcp",
         source: "offline-url-builder",
@@ -585,7 +590,7 @@ export async function findCraftSnipes(
     rules_engine_guidance: rulesGuidance,
     resolved_stats: res.resolved_stats,
     unresolved_stats: res.unresolved_stats,
-    warnings: res.warnings,
+    warnings: [...new Set([...res.warnings, ...unresolvedStatsWarning(res.unresolved_stats)])],
     provenance: res.provenance,
   };
 }
@@ -810,7 +815,7 @@ export async function findCraftFixSnipes(
       rules_engine_guidance: rulesGuidance,
       resolved_stats: built.resolved_stats ?? [],
       unresolved_stats: built.unresolved_stats ?? [],
-      warnings: built.warnings ?? [],
+      warnings: [...new Set([...(built.warnings ?? []), ...unresolvedStatsWarning(built.unresolved_stats ?? [])])],
       provenance: {
         engine: "exile-mcp",
         source: "offline-url-builder",
@@ -989,7 +994,7 @@ export async function findCraftFixSnipes(
     rules_engine_guidance: rulesGuidance,
     resolved_stats: res.resolved_stats,
     unresolved_stats: res.unresolved_stats,
-    warnings: res.warnings,
+    warnings: [...new Set([...res.warnings, ...unresolvedStatsWarning(res.unresolved_stats)])],
     provenance: res.provenance,
   };
 }
@@ -1070,7 +1075,7 @@ export interface TradeUpgradeResult {
     subterfuge_mask: boolean;
     kalandra_touch_mirrored: boolean;
     dominant_profile: string;
-    archetype: "attack" | "caster" | "minion" | "trap";
+    archetype: "attack" | "caster" | "minion" | "trap" | "bleed" | "ignite" | "poison" | "dot" | "chaos";
   };
   current_slot_metrics: SlotItemMetrics | null;
   post_removal_deficits: PobUpgradeDeficits;
@@ -1189,7 +1194,18 @@ export function extractSlotItemMetrics(item: PobItemSlot | undefined): SlotItemM
     if (blkM) metrics.block = Number(blkM[1]);
   }
 
-  const allMods = [...(item.implicits ?? []), ...(item.explicits ?? [])];
+  const BARE_RUNE_STATS: Readonly<Record<string, string>> = {
+    "desert rune": "+14% to Fire Resistance",
+    "glacial rune": "+14% to Cold Resistance",
+    "storm rune": "+14% to Lightning Resistance",
+    "soul core of tacati": "+13% to Chaos Resistance",
+    "soul core of citaqualotl": "+10% to all Elemental Resistances",
+    "robust rune": "+15 to Strength",
+    "adept rune": "+15 to Dexterity",
+    "resolve rune": "+15 to Intelligence",
+  };
+  const runeLines = (item.runes ?? []).map((r) => BARE_RUNE_STATS[r.trim().toLowerCase()] ?? r);
+  const allMods = [...(item.implicits ?? []), ...(item.explicits ?? []), ...runeLines];
   let modSpirit = 0;
   for (const mod of allMods) {
     const numM = mod.match(/-?\d+(?:\.\d+)?/);
@@ -1231,7 +1247,7 @@ export function extractSlotItemMetrics(item: PobItemSlot | undefined): SlotItemM
   return metrics;
 }
 
-function inferWeaponCategory(baseName: string | undefined, mainSkill: string | null): string {
+function inferWeaponCategory(baseName: string | undefined, mainSkill: string | null): string | null {
   const b = (baseName ?? "").toLowerCase();
   if (/quiver/i.test(b)) return "armour.quiver";
   if (/crossbow|cannon/i.test(b)) return "weapon.crossbow";
@@ -1254,15 +1270,33 @@ function inferWeaponCategory(baseName: string | undefined, mainSkill: string | n
   if (mainSkill && /arrow|shot|rain|salvo|barrage/i.test(mainSkill)) return "weapon.bow";
   if (mainSkill && /trap/i.test(mainSkill)) return "weapon.trap";
   if (mainSkill && /spark|orb|arc|fireball|comet|frost|ess|hex|curse|minion|skeleton/i.test(mainSkill)) return "weapon.wand";
-  return "weapon.bow";
+  return null;
 }
 
-function inferBuildArchetype(build: ParsedPobBuild, weapon1?: PobItemSlot): "attack" | "caster" | "minion" | "trap" {
+type BuildArchetype = "attack" | "caster" | "minion" | "trap" | "bleed" | "ignite" | "poison" | "dot" | "chaos";
+
+function isDotArchetype(archetype: BuildArchetype): boolean {
+  return archetype === "bleed" || archetype === "ignite" || archetype === "poison" || archetype === "dot" || archetype === "chaos";
+}
+
+function inferBuildArchetype(
+  build: ParsedPobBuild,
+  weapon1?: PobItemSlot,
+  dominantProfile?: string,
+): BuildArchetype {
   const skill = (build.mainSkill ?? "").toLowerCase();
   const base = (weapon1?.base ?? "").toLowerCase();
+  if (dominantProfile === "bleed_dot") return "bleed";
+  if (dominantProfile === "ignite_dot") return "ignite";
+  if (dominantProfile === "poison_dot") return "poison";
+  if (dominantProfile === "dot") return "dot";
   if (/trap/i.test(skill) || /trap/i.test(base)) return "trap";
   if (/minion|skeleton|raging spirit|zombie|spectre|arsonist/i.test(skill) || /sceptre/i.test(base)) return "minion";
-  if (/wand|staff|focus/i.test(base) || /spark|orb|arc|comet|fireball|frostbolt|ice nova|essence drain|contagion/i.test(skill)) {
+  if (/essence drain|contagion|soulrend|blight|dark effigy|despair|decay/i.test(skill)) return "chaos";
+  if (/bleed|haemorrhage|eviscerate|blood hunt/i.test(skill)) return "bleed";
+  if (/ignite|incinerate|flame wall/i.test(skill)) return "ignite";
+  if (/poison|plague|viper|gas arrow|toxic/i.test(skill)) return "poison";
+  if (/wand|staff|focus/i.test(base) || /spark|orb|arc|comet|fireball|frostbolt|ice nova/i.test(skill)) {
     return "caster";
   }
   return "attack";
@@ -1316,8 +1350,9 @@ export async function findPobUpgrades(
 
   const isCI = audit.stats.is_ci;
   const subterfugeMask = detectSubterfugeMask(build);
-  const archetype = inferBuildArchetype(build, weapon1);
   const dominantProfile = audit.stats.damage_breakdown.dominant_profile;
+  const archetype = inferBuildArchetype(build, weapon1, dominantProfile);
+  const dotBuild = isDotArchetype(archetype);
 
   const ring1 = activeItems.find((i) => i.slot === "Ring 1");
   const ring2 = activeItems.find((i) => i.slot === "Ring 2");
@@ -1339,6 +1374,11 @@ export async function findPobUpgrades(
   const uncappedLightRes = audit.stats.lightning_res_uncapped ?? audit.stats.lightning_res;
   const uncappedChaosRes = audit.stats.chaos_res_uncapped ?? audit.stats.chaos_res;
 
+  const unreservedSpirit =
+    typeof build.stats.SpiritUnreserved === "number" && Number.isFinite(build.stats.SpiritUnreserved)
+      ? build.stats.SpiritUnreserved
+      : spirit.currently_free_spirit;
+
   const deficits: PobUpgradeDeficits = {
     fireRes: Math.max(0, 75 - (uncappedFireRes - (cur?.fireRes ?? 0))),
     coldRes: Math.max(0, 75 - (uncappedColdRes - (cur?.coldRes ?? 0))),
@@ -1347,7 +1387,7 @@ export async function findPobUpgrades(
     str: Math.max(0, reqStr - (str - (cur?.str ?? 0))),
     dex: Math.max(0, reqDex - (dex - (cur?.dex ?? 0))),
     int: Math.max(0, reqInt - (intStat - (cur?.int ?? 0))),
-    spirit: Math.max(0, (cur?.spirit ?? 0) - spirit.currently_free_spirit),
+    spirit: Math.max(0, (cur?.spirit ?? 0) - unreservedSpirit),
   };
 
   let category = resolveSlotOrCategory(slot) ?? "armour.helmet";
@@ -1359,8 +1399,18 @@ export async function findPobUpgrades(
   else if (params.preset === "amulet") category = "accessory.amulet";
   else if (params.preset === "charm_belt") category = "accessory.belt";
   else if (params.preset === "jewel") category = "jewel";
-  else if (slot === "Weapon 1") category = inferWeaponCategory(curItem?.base ?? weapon1?.base, build.mainSkill);
-  else if (slot === "Weapon 2") category = inferWeaponCategory(curItem?.base, build.mainSkill);
+  else if (slot === "Weapon 1" || slot === "Weapon 2") {
+    const inferred = inferWeaponCategory(
+      slot === "Weapon 1" ? (curItem?.base ?? weapon1?.base) : curItem?.base,
+      build.mainSkill,
+    );
+    if (!inferred) {
+      throw new Error(
+        `Cannot infer Trade2 weapon category for ${slot} (equipped base: "${curItem?.base ?? "none"}", main skill: "${build.mainSkill ?? "none"}"). Specify a concrete slot/preset such as "Bow", "Wand", "Staff", "Crossbow", "Spear", "Sceptre", "Focus", "Shield", or "Quiver".`,
+      );
+    }
+    category = inferred;
+  }
 
   const preserveBaseline = params.preserve_baseline !== false;
   const includeResists = params.include_resists !== false;
@@ -1440,7 +1490,14 @@ export async function findPobUpgrades(
     if (!isCI) addWeight("explicit.stat_3299347043", 0.6);
     if (isCI || (cur && cur.es >= 100)) addWeight("explicit.stat_4052037485", 1.2);
   } else if (category === "armour.gloves") {
-    if (archetype === "attack") {
+    if (archetype === "bleed") {
+      addWeight("explicit.stat_681332047", 3.5);
+      addWeight("explicit.stat_3032590688", 2.0);
+    } else if (dotBuild) {
+      if (isCI) addWeight("explicit.stat_4052037485", 1.5);
+      else addWeight("explicit.stat_3299347043", 0.7);
+      if (archetype === "poison") addWeight("explicit.stat_681332047", 2.5);
+    } else if (archetype === "attack") {
       addWeight("explicit.stat_681332047", 3.5);
       addWeight("explicit.stat_3032590688", 1.5);
       addWeight("explicit.stat_1754445556", 1.2);
@@ -1454,7 +1511,7 @@ export async function findPobUpgrades(
     const skillStatId =
       archetype === "minion"
         ? "explicit.stat_2162097452"
-        : archetype === "caster"
+        : archetype === "caster" || archetype === "chaos" || archetype === "dot" || archetype === "ignite"
           ? "explicit.stat_124131830"
           : archetype === "trap"
             ? "explicit.stat_239953100"
@@ -1462,14 +1519,25 @@ export async function findPobUpgrades(
               ? "explicit.stat_1202301673"
               : "explicit.stat_9187492";
     addWeight(skillStatId, 50);
-    if (deficits.spirit > 0 || (cur && cur.spirit > 0) || archetype === "minion" || archetype === "caster") {
+    if (deficits.spirit > 0 || (cur && cur.spirit > 0) || archetype === "minion" || archetype === "caster" || archetype === "chaos") {
       addWeight("explicit.stat_3981240776", 2.0);
     }
-    addWeight("explicit.stat_3556824919", 1.5);
+    if (!dotBuild) {
+      addWeight("explicit.stat_3556824919", 1.5);
+    }
     addWeight("explicit.stat_2482852589", isCI ? 1.5 : 0.8);
     if (!isCI) addWeight("explicit.stat_3299347043", 0.7);
   } else if (category === "accessory.ring") {
-    if (archetype === "attack" || params.preset === "attack_ring") {
+    if (archetype === "bleed") {
+      addWeight("explicit.stat_3032590688", 2.5); // Flat Phys for bleed base hit
+      addWeight("explicit.stat_681332047", 2.5);
+    } else if (dotBuild) {
+      addWeight("explicit.stat_2891184298", 2.5); // Cast Speed (DoT spell uptime)
+      addWeight("explicit.stat_1050105434", 0.4);
+      if (archetype === "chaos" || archetype === "poison") {
+        addWeight("explicit.stat_2231156303", 1.2);
+      }
+    } else if (archetype === "attack" || params.preset === "attack_ring") {
       addWeight("explicit.stat_3032590688", 1.5);
       addWeight("explicit.stat_1754445556", 1.2);
       addWeight("explicit.stat_1573130764", 1.0);
@@ -1492,8 +1560,10 @@ export async function findPobUpgrades(
     addWeight("explicit.stat_681332047", 4.0); // Attack Speed
     addWeight("explicit.stat_3032590688", 2.0); // Flat Phys to Attacks
     addWeight("explicit.stat_1241625305", 1.2); // Bow Skill Damage
-    addWeight("explicit.stat_2194114101", 1.5); // Attack Crit Chance
-    addWeight("explicit.stat_3714003708", 1.5); // Attack Crit Multi
+    if (!dotBuild) {
+      addWeight("explicit.stat_2194114101", 1.5); // Attack Crit Chance
+      addWeight("explicit.stat_3714003708", 1.5); // Attack Crit Multi
+    }
     addWeight("explicit.stat_3759663284", 1.0); // Proj Speed
   } else if (category.startsWith("weapon.")) {
     if (category === "weapon.bow" || category === "weapon.crossbow" || category === "weapon.spear" || category === "weapon.warstaff" || category === "weapon.onemace" || category === "weapon.twomace" || category === "weapon.onesword" || category === "weapon.twosword") {
@@ -1522,20 +1592,22 @@ export async function findPobUpgrades(
         addWeight("explicit.stat_3035140377", 35); // +Attack Skills
       }
       addWeight("explicit.stat_210067635", 4.0); // local Attack Speed
-      addWeight("explicit.stat_2375316951", 1.2); // local Crit Chance
-      addWeight("explicit.stat_3556824919", 2.0); // Crit Damage Bonus
-      addWeight("explicit.stat_387439868", 0.7); // WED
+      if (!dotBuild) {
+        addWeight("explicit.stat_2375316951", 1.2); // local Crit Chance
+        addWeight("explicit.stat_3556824919", 2.0); // Crit Damage Bonus
+        addWeight("explicit.stat_387439868", 0.7); // WED
+      }
     } else if (category === "weapon.trap") {
       addWeight("explicit.stat_239953100", 40);
       addWeight("explicit.stat_2941585404", 1.5);
       addWeight("explicit.stat_4001105802", 25);
-      addWeight("explicit.stat_2375316951", 1.2);
+      if (!dotBuild) addWeight("explicit.stat_2375316951", 1.2);
     } else {
       // Wand / Staff / Sceptre
       addWeight(archetype === "minion" ? "explicit.stat_2162097452" : "explicit.stat_124131830", 45);
       addWeight("explicit.stat_2886964002", 1.8); // #% more Spell Damage
       addWeight("explicit.stat_2891184298", 3.0);
-      addWeight("explicit.stat_737908626", 1.2);
+      if (!dotBuild) addWeight("explicit.stat_737908626", 1.2);
       if (category === "weapon.sceptre") {
         addWeight("explicit.stat_3984865854", 1.5);
         if (deficits.spirit > 0) {
@@ -1558,8 +1630,8 @@ export async function findPobUpgrades(
     if (!isCI) addWeight("explicit.stat_3299347043", 0.7);
     addWeight("explicit.stat_2481353198", 2.5);
   } else if (category === "jewel") {
-    if (dominantProfile === "bleed_dot") {
-      addWeight("explicit.stat_3166958180", 2.5);
+    if (dotBuild) {
+      addWeight("explicit.stat_3166958180", 2.5); // Ailment / DoT scaling
       addWeight("explicit.stat_1002362373", 2.0);
       addWeight("explicit.stat_538241406", 5.0);
     } else if (archetype === "caster" || isCI) {
@@ -1714,7 +1786,7 @@ export async function findPobUpgrades(
       items: [],
       resolved_stats: fullBuilt.resolved_stats ?? [],
       unresolved_stats: fullBuilt.unresolved_stats ?? [],
-      warnings: [...new Set([...warnings, ...(fullBuilt.warnings ?? [])])],
+      warnings: [...new Set([...warnings, ...(fullBuilt.warnings ?? []), ...unresolvedStatsWarning(fullBuilt.unresolved_stats ?? [])])],
       provenance: {
         engine: "exile-mcp",
         source: "offline-url-builder",
@@ -1788,6 +1860,7 @@ export async function findPobUpgrades(
       ...new Set([
         ...warnings,
         ...res.warnings,
+        ...unresolvedStatsWarning(res.unresolved_stats),
         ...(dropped.length ? [`Dropped ${dropped.length} listing(s) that fail the defence/attribute check: ${dropped.join(" | ")}`] : []),
       ]),
     ],

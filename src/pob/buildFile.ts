@@ -270,10 +270,6 @@ export function extractZipEntries(buf: Buffer): Array<{ filename: string; conten
     if (uncompressedSize > MAX_ZIP_ENTRY_BYTES) {
       throw new Error(`ZIP entry "${safeName}" exceeds 2 MiB limit`);
     }
-    totalUncompressed += uncompressedSize;
-    if (totalUncompressed > MAX_ZIP_TOTAL_BYTES) {
-      throw new Error("ZIP archive uncompressed size exceeds 16 MiB safety cap");
-    }
 
     if (localHeaderOffset + 30 > buf.length || buf.readUInt32LE(localHeaderOffset) !== 0x04034b50) {
       throw new Error(`Invalid ZIP local file header for "${safeName}"`);
@@ -289,11 +285,23 @@ export function extractZipEntries(buf: Buffer): Array<{ filename: string; conten
     const compressedSlice = buf.subarray(dataStart, dataEnd);
     let content: Buffer;
     if (compressionMethod === 0) {
+      if (compressedSlice.length > MAX_ZIP_ENTRY_BYTES) {
+        throw new Error(`ZIP entry "${safeName}" exceeds 2 MiB limit`);
+      }
       content = Buffer.from(compressedSlice);
     } else if (compressionMethod === 8) {
       content = inflateRawSync(compressedSlice, { maxOutputLength: MAX_ZIP_ENTRY_BYTES });
     } else {
       throw new Error(`Unsupported ZIP compression method ${compressionMethod} for "${safeName}"`);
+    }
+
+    // Enforce total uncompressed cap against actual inflated byte length (headers can lie).
+    if (content.length > MAX_ZIP_ENTRY_BYTES) {
+      throw new Error(`ZIP entry "${safeName}" exceeds 2 MiB limit`);
+    }
+    totalUncompressed += content.length;
+    if (totalUncompressed > MAX_ZIP_TOTAL_BYTES) {
+      throw new Error("ZIP archive uncompressed size exceeds 16 MiB safety cap");
     }
 
     entries.push({ filename: safeName, content });

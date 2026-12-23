@@ -21,13 +21,12 @@
       --green: #4fd18b;
       --red: #f16c6c;
       --cyan: #59c8e8;
+      --amber: #f5b942;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
       --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
     }
 
-    * {
-      box-sizing: border-box;
-    }
+    * { box-sizing: border-box; }
 
     html, body {
       margin: 0;
@@ -69,29 +68,10 @@
       -webkit-app-region: no-drag;
     }
 
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      min-width: 0;
-    }
-
-    .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 999px;
-      background: var(--muted);
-      flex-shrink: 0;
-    }
-
-    .dot.live {
-      background: var(--green);
-      box-shadow: 0 0 8px rgba(79, 209, 139, 0.65);
-    }
-
-    .dot.err {
-      background: var(--red);
-    }
+    .brand { display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .dot { width: 8px; height: 8px; border-radius: 999px; background: var(--muted); flex-shrink: 0; }
+    .dot.live { background: var(--green); box-shadow: 0 0 8px rgba(79, 209, 139, 0.65); }
+    .dot.err { background: var(--red); }
 
     .zone-pill {
       font-weight: 600;
@@ -99,7 +79,7 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      max-width: 195px;
+      max-width: 180px;
     }
 
     .sub-pill {
@@ -113,12 +93,7 @@
       white-space: nowrap;
     }
 
-    .top-actions {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      flex-shrink: 0;
-    }
+    .top-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 
     .icon-btn {
       appearance: none;
@@ -127,14 +102,12 @@
       border: 1px solid var(--border-soft);
       border-radius: 5px;
       padding: 2px 7px;
-      font-size: 11.5px;
+      font-size: 11px;
       cursor: pointer;
     }
 
-    .icon-btn:hover {
-      background: rgba(217, 164, 65, 0.18);
-      border-color: var(--border);
-    }
+    .icon-btn:hover { background: rgba(217, 164, 65, 0.18); border-color: var(--border); }
+    .icon-btn.ai-btn { color: var(--cyan); border-color: rgba(89, 200, 232, 0.35); }
 
     .charbar {
       display: flex;
@@ -149,27 +122,12 @@
       border-bottom: 1px solid var(--border-soft);
     }
 
-    .charbar strong {
-      color: var(--text);
-      font-weight: 600;
-    }
+    .charbar strong { color: var(--text); font-weight: 600; }
+    .death-badge { color: var(--red); font-family: var(--mono); }
+    .session-metrics { display: flex; gap: 8px; align-items: center; font-family: var(--mono); font-size: 10.5px; }
 
-    .death-badge {
-      color: var(--red);
-      font-family: var(--mono);
-    }
-
-    .body {
-      padding: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 9px;
-    }
-
-    .hud.collapsed .body,
-    .hud.collapsed .charbar {
-      display: none;
-    }
+    .body { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .hud.collapsed .body, .hud.collapsed .charbar { display: none; }
 
     .card {
       background: var(--panel);
@@ -178,12 +136,27 @@
       padding: 9px 10px;
     }
 
-    .empty-state {
-      text-align: center;
-      padding: 16px 10px;
+    .telemetry-banner {
+      background: rgba(89, 200, 232, 0.08);
+      border: 1px solid rgba(89, 200, 232, 0.28);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 11px;
+      color: var(--text);
+    }
+    .telemetry-preview {
+      margin-top: 6px;
+      padding: 6px 8px;
+      border-radius: 5px;
+      background: rgba(0, 0, 0, 0.35);
+      font-family: var(--mono);
+      font-size: 10px;
       color: var(--muted);
+      white-space: pre-wrap;
+      overflow-x: auto;
     }
 
+    .empty-state { text-align: center; padding: 14px 10px; color: var(--muted); }
     .empty-state kbd {
       display: inline-block;
       padding: 1px 5px;
@@ -195,37 +168,15 @@
       border-radius: 4px;
     }
 
-    .item-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 8px;
-    }
-
-    .item-title {
-      font-weight: 700;
-      font-size: 13.5px;
-      line-height: 1.25;
-    }
-
+    .item-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .item-title { font-weight: 700; font-size: 13.5px; line-height: 1.25; }
     .rarity-normal { color: var(--normal); }
     .rarity-magic { color: var(--magic); }
     .rarity-rare { color: var(--rare); }
     .rarity-unique { color: var(--unique); }
+    .item-base { color: var(--muted); font-size: 11.5px; margin-top: 1px; }
 
-    .item-base {
-      color: var(--muted);
-      font-size: 11.5px;
-      margin-top: 1px;
-    }
-
-    .badges {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 4px;
-      justify-content: flex-end;
-    }
-
+    .badges { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
     .badge {
       font-family: var(--mono);
       font-size: 10.5px;
@@ -236,24 +187,11 @@
       color: var(--text);
       white-space: nowrap;
     }
-
-    .badge.warn {
-      color: var(--red);
-      border-color: rgba(241, 108, 108, 0.35);
-      background: rgba(241, 108, 108, 0.1);
-    }
-
-    .badge.good {
-      color: var(--green);
-      border-color: rgba(79, 209, 139, 0.35);
-      background: rgba(79, 209, 139, 0.1);
-    }
-
-    .badge.gold {
-      color: var(--gold);
-      border-color: rgba(217, 164, 65, 0.35);
-      background: rgba(217, 164, 65, 0.12);
-    }
+    .badge.warn { color: var(--red); border-color: rgba(241, 108, 108, 0.35); background: rgba(241, 108, 108, 0.1); }
+    .badge.good { color: var(--green); border-color: rgba(79, 209, 139, 0.35); background: rgba(79, 209, 139, 0.1); }
+    .badge.gold { color: var(--gold); border-color: rgba(217, 164, 65, 0.35); background: rgba(217, 164, 65, 0.12); }
+    .badge.ocr { color: var(--amber); border-color: rgba(245, 185, 66, 0.45); background: rgba(245, 185, 66, 0.14); }
+    .badge.cyan { color: var(--cyan); border-color: rgba(89, 200, 232, 0.35); background: rgba(89, 200, 232, 0.12); }
 
     .verdict-row {
       display: grid;
@@ -265,34 +203,13 @@
       border-top: 1px solid var(--border-soft);
     }
 
-    .price-main {
-      font-family: var(--mono);
-      font-weight: 700;
-      font-size: 13px;
-      color: var(--gold);
-    }
+    .price-main { font-family: var(--mono); font-weight: 700; font-size: 13px; color: var(--gold); }
+    .price-chaos { font-family: var(--mono); font-size: 11px; color: var(--cyan); }
+    .price-sub { font-size: 11px; color: var(--muted); }
 
-    .price-sub {
-      font-size: 11px;
-      color: var(--muted);
-    }
+    .slot-pills { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 7px; }
 
-    .slot-pills {
-      display: flex;
-      gap: 5px;
-      flex-wrap: wrap;
-      margin-top: 7px;
-    }
-
-    .mod-list {
-      list-style: none;
-      margin: 7px 0 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-    }
-
+    .mod-list { list-style: none; margin: 7px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
     .mod-list li {
       display: flex;
       justify-content: space-between;
@@ -303,17 +220,8 @@
       border-radius: 4px;
       background: rgba(255, 255, 255, 0.025);
     }
-
-    .mod-tag {
-      font-family: var(--mono);
-      font-size: 10.5px;
-      color: var(--cyan);
-      flex-shrink: 0;
-    }
-
-    .mod-tag.keeper {
-      color: var(--green);
-    }
+    .mod-tag { font-family: var(--mono); font-size: 10.5px; color: var(--cyan); flex-shrink: 0; }
+    .mod-tag.keeper { color: var(--green); }
 
     .section-label {
       font-size: 10.5px;
@@ -326,24 +234,39 @@
       align-items: center;
     }
 
-    .craft-action {
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--green);
-    }
-
-    .craft-meta {
-      margin-top: 4px;
+    .ai-pill {
+      font-family: var(--mono);
+      font-weight: 700;
       font-size: 11px;
-      color: var(--muted);
+      padding: 2px 8px;
+      border-radius: 999px;
+      display: inline-block;
     }
+    .ai-KEEP, .ai-RUN { color: var(--green); background: rgba(79, 209, 139, 0.14); border: 1px solid rgba(79, 209, 139, 0.4); }
+    .ai-SELL { color: var(--gold); background: rgba(217, 164, 65, 0.14); border: 1px solid rgba(217, 164, 65, 0.4); }
+    .ai-CRAFT { color: var(--cyan); background: rgba(89, 200, 232, 0.14); border: 1px solid rgba(89, 200, 232, 0.4); }
+    .ai-REROLL, .ai-VAAL { color: var(--amber); background: rgba(245, 185, 66, 0.14); border: 1px solid rgba(245, 185, 66, 0.4); }
+    .ai-VENDOR { color: var(--red); background: rgba(241, 108, 108, 0.14); border: 1px solid rgba(241, 108, 108, 0.4); }
 
-    .controls {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
+    .craft-action { font-size: 12px; font-weight: 600; color: var(--green); }
+    .craft-meta { margin-top: 4px; font-size: 11px; color: var(--muted); }
+
+    .micro-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; align-items: center; }
+    .micro-btn {
+      appearance: none;
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      border: 1px solid var(--border-soft);
+      border-radius: 5px;
+      padding: 2px 7px;
+      font-size: 10.5px;
+      cursor: pointer;
     }
+    .micro-btn:hover { border-color: var(--border); background: rgba(217, 164, 65, 0.14); }
+    .micro-btn.hit { color: var(--green); border-color: rgba(79, 209, 139, 0.35); }
+    .micro-btn.miss { color: var(--red); border-color: rgba(241, 108, 108, 0.35); }
 
+    .controls { display: flex; flex-direction: column; gap: 6px; }
     input[type="text"], textarea, select {
       width: 100%;
       background: rgba(10, 12, 18, 0.9);
@@ -355,25 +278,10 @@
       font-size: 11.5px;
       outline: none;
     }
+    input[type="text"]:focus, textarea:focus, select:focus { border-color: var(--border); }
+    textarea { font-family: var(--mono); font-size: 11px; min-height: 76px; resize: vertical; }
 
-    input[type="text"]:focus, textarea:focus, select:focus {
-      border-color: var(--border);
-    }
-
-    textarea {
-      font-family: var(--mono);
-      font-size: 11px;
-      min-height: 76px;
-      resize: vertical;
-    }
-
-    .row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .btn-primary {
       appearance: none;
       background: linear-gradient(180deg, #d9a441, #b38025);
@@ -385,31 +293,11 @@
       font-size: 11.5px;
       cursor: pointer;
     }
+    .btn-primary:hover { filter: brightness(1.08); }
 
-    .btn-primary:hover {
-      filter: brightness(1.08);
-    }
-
-    .checkbox-label {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      font-size: 11px;
-      color: var(--muted);
-      cursor: pointer;
-      user-select: none;
-    }
-
-    a.trade-link {
-      color: var(--cyan);
-      text-decoration: none;
-      font-size: 11px;
-      font-weight: 600;
-    }
-
-    a.trade-link:hover {
-      text-decoration: underline;
-    }
+    .checkbox-label { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); cursor: pointer; user-select: none; }
+    a.trade-link { color: var(--cyan); text-decoration: none; font-size: 11px; font-weight: 600; }
+    a.trade-link:hover { text-decoration: underline; }
 
     .error-banner {
       color: var(--red);
@@ -431,20 +319,9 @@
       padding: 1px 8px;
       white-space: nowrap;
     }
+    .gfn-hint { font-size: 10.5px; color: var(--muted); text-align: center; }
 
-    .gfn-hint {
-      font-size: 10.5px;
-      color: var(--muted);
-      text-align: center;
-    }
-
-    .footer-hint {
-      font-size: 10.5px;
-      color: var(--muted);
-      display: flex;
-      justify-content: space-between;
-      gap: 8px;
-    }
+    .footer-hint { font-size: 10.5px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
   </style>
 </head>
 <body>
@@ -457,6 +334,7 @@
         <span id="gfnBadge" class="gfn-pill" style="display:none;">GFN · Steam Overlay</span>
       </div>
       <div class="top-actions">
+        <button id="askAiBtn" class="icon-btn ai-btn" type="button" title="Ask AI sidecar (Ctrl+Shift+A)">AI</button>
         <button id="togglePasteBtn" class="icon-btn" type="button" title="Toggle manual paste &amp; settings">Paste</button>
         <button id="collapseBtn" class="icon-btn" type="button" title="Collapse / Expand (`)">—</button>
       </div>
@@ -464,12 +342,27 @@
 
     <div class="charbar">
       <span id="charInfo">exile-mcp HUD · <strong>ToS-safe</strong></span>
-      <span id="deathInfo" class="death-badge" style="display:none;">Deaths: 0</span>
+      <span class="session-metrics">
+        <span id="mapTimerBadge" style="display:none;"></span>
+        <span id="wealthBadge" style="display:none;"></span>
+        <span id="deathInfo" class="death-badge" style="display:none;">Deaths: 0</span>
+      </span>
     </div>
 
     <div class="body">
-      <div id="errorBox" class="error-banner" style="display:none;"></div>
+      <div id="telemetryBanner" class="telemetry-banner" style="display:none;">
+        <div class="row">
+          <span><strong>Optional anonymous calibration</strong> (OFF by default)</span>
+          <div style="display:flex;gap:4px;">
+            <button id="telemetryPreviewBtn" class="micro-btn" type="button">Preview JSON</button>
+            <button id="telemetryDismissBtn" class="micro-btn" type="button">Dismiss</button>
+          </div>
+        </div>
+        <div class="craft-meta">Never sends names, PoB XML, tokens, or chat logs. Only item class/base band &amp; price ratios if you opt in.</div>
+        <pre id="telemetryPreview" class="telemetry-preview" style="display:none;"></pre>
+      </div>
 
+      <div id="errorBox" class="error-banner" style="display:none;"></div>
       <div id="gfnHint" class="gfn-hint" style="display:none;">Copy / Paste: Ctrl+C in game -&gt; Shift+Tab -&gt; Ctrl+V here</div>
 
       <div id="verdictCard" class="card">
@@ -478,8 +371,13 @@
         </div>
       </div>
 
+      <div id="aiCard" class="card" style="display:none;"></div>
+      <div id="tabletCard" class="card" style="display:none;"></div>
+      <div id="waystoneCard" class="card" style="display:none;"></div>
       <div id="craftCard" class="card" style="display:none;"></div>
       <div id="pobCard" class="card" style="display:none;"></div>
+      <div id="tradeCard" class="card" style="display:none;"></div>
+      <div id="stashCard" class="card" style="display:none;"></div>
 
       <div id="controlsCard" class="card controls" style="display:none;">
         <div class="section-label">
@@ -489,7 +387,7 @@
         <input id="targetsInput" type="text" placeholder="e.g. 35% increased Movement Speed, +# to maximum Energy Shield" />
 
         <div class="section-label" style="margin-top:4px;">
-          <span>PoB2 Build (optional swap verdict)</span>
+          <span>PoB2 Build (optional swap &amp; map verdict)</span>
         </div>
         <select id="buildSelect">
           <option value="">None (price &amp; craft only)</option>
@@ -510,7 +408,7 @@
       </div>
 
       <div class="footer-hint">
-        <span><kbd style="font-family:var(--mono)">Ctrl+C</kbd> in-game · <kbd style="font-family:var(--mono)">Ctrl+Shift+O</kbd> show/hide</span>
+        <span><kbd style="font-family:var(--mono)">Ctrl+C</kbd> inspect · <kbd style="font-family:var(--mono)">Ctrl+Shift+A</kbd> AI · <kbd style="font-family:var(--mono)">Ctrl+Shift+O</kbd> toggle</span>
         <span>127.0.0.1 local-only</span>
       </div>
     </div>
@@ -523,13 +421,21 @@
       const zoneLabel = document.getElementById("zoneLabel");
       const areaLevelBadge = document.getElementById("areaLevelBadge");
       const charInfo = document.getElementById("charInfo");
+      const mapTimerBadge = document.getElementById("mapTimerBadge");
+      const wealthBadge = document.getElementById("wealthBadge");
       const deathInfo = document.getElementById("deathInfo");
       const errorBox = document.getElementById("errorBox");
       const verdictCard = document.getElementById("verdictCard");
+      const aiCard = document.getElementById("aiCard");
+      const tabletCard = document.getElementById("tabletCard");
+      const waystoneCard = document.getElementById("waystoneCard");
       const craftCard = document.getElementById("craftCard");
       const pobCard = document.getElementById("pobCard");
+      const tradeCard = document.getElementById("tradeCard");
+      const stashCard = document.getElementById("stashCard");
       const controlsCard = document.getElementById("controlsCard");
       const togglePasteBtn = document.getElementById("togglePasteBtn");
+      const askAiBtn = document.getElementById("askAiBtn");
       const collapseBtn = document.getElementById("collapseBtn");
       const targetsInput = document.getElementById("targetsInput");
       const buildSelect = document.getElementById("buildSelect");
@@ -539,9 +445,14 @@
       const logStatusText = document.getElementById("logStatusText");
       const gfnBadge = document.getElementById("gfnBadge");
       const gfnHint = document.getElementById("gfnHint");
+      const telemetryBanner = document.getElementById("telemetryBanner");
+      const telemetryPreviewBtn = document.getElementById("telemetryPreviewBtn");
+      const telemetryDismissBtn = document.getElementById("telemetryDismissBtn");
+      const telemetryPreview = document.getElementById("telemetryPreview");
 
       const authToken = new URLSearchParams(location.search).get("token");
       let gfnMode = false;
+      let lastInspectedData = null;
 
       function apiFetch(url, init) {
         const opts = { ...(init || {}) };
@@ -550,34 +461,6 @@
         }
         return fetch(url, opts);
       }
-
-      function applyGfnMode() {
-        if (gfnMode) return;
-        gfnMode = true;
-        gfnBadge.style.display = "inline-block";
-        gfnHint.style.display = "block";
-        controlsCard.style.display = "flex";
-        zoneLabel.textContent = "GeForce NOW";
-        rawInput.focus();
-      }
-
-      let pasteTimer = null;
-      function scheduleAutoInspect(text) {
-        if (pasteTimer) clearTimeout(pasteTimer);
-        pasteTimer = setTimeout(() => {
-          pasteTimer = null;
-          inspectRawText(text);
-        }, 50);
-      }
-
-      try {
-        const savedTargets = localStorage.getItem("exileMcpOverlayTargets");
-        if (savedTargets) targetsInput.value = savedTargets;
-      } catch {}
-
-      targetsInput.addEventListener("change", () => {
-        try { localStorage.setItem("exileMcpOverlayTargets", targetsInput.value); } catch {}
-      });
 
       function escapeHtml(str) {
         return String(str ?? "")
@@ -597,6 +480,64 @@
         errorBox.style.display = "block";
       }
 
+      function applyGfnMode() {
+        if (gfnMode) return;
+        gfnMode = true;
+        gfnBadge.style.display = "inline-block";
+        gfnHint.style.display = "block";
+        controlsCard.style.display = "flex";
+        zoneLabel.textContent = "GeForce NOW";
+        rawInput.focus();
+      }
+
+      // First-run dismissible opt-in telemetry banner
+      try {
+        if (localStorage.getItem("exileMcpTelemetryDismissed") !== "1") {
+          telemetryBanner.style.display = "block";
+        }
+        const savedTargets = localStorage.getItem("exileMcpOverlayTargets");
+        if (savedTargets) targetsInput.value = savedTargets;
+        const savedLive = localStorage.getItem("exileMcpOverlayLiveComps");
+        if (savedLive === "1") liveCompsCheck.checked = true;
+      } catch {}
+
+      targetsInput.addEventListener("change", () => {
+        try { localStorage.setItem("exileMcpOverlayTargets", targetsInput.value); } catch {}
+      });
+      liveCompsCheck.addEventListener("change", () => {
+        try { localStorage.setItem("exileMcpOverlayLiveComps", liveCompsCheck.checked ? "1" : "0"); } catch {}
+      });
+
+      telemetryDismissBtn.addEventListener("click", () => {
+        telemetryBanner.style.display = "none";
+        try { localStorage.setItem("exileMcpTelemetryDismissed", "1"); } catch {}
+      });
+      telemetryPreviewBtn.addEventListener("click", () => {
+        const open = telemetryPreview.style.display !== "none";
+        if (open) {
+          telemetryPreview.style.display = "none";
+          return;
+        }
+        const sample = {
+          bucketKey: lastInspectedData?.item?.baseType
+            ? `${lastInspectedData.item.baseType.toLowerCase()}::ilvl80_plus`
+            : "sekhema sandals::ilvl80_plus",
+          itemClass: lastInspectedData?.item?.itemClass || "Boots",
+          ilvlBand: "ilvl80_plus",
+          calibrationRatio: 1.0,
+          personalDataIncluded: false,
+        };
+        telemetryPreview.textContent = JSON.stringify(sample, null, 2);
+        telemetryPreview.style.display = "block";
+      });
+
+      function formatDuration(sec) {
+        if (typeof sec !== "number" || !Number.isFinite(sec)) return "";
+        const m = Math.floor(sec / 60);
+        const s = Math.floor(sec % 60);
+        return `${m}:${String(s).padStart(2, "0")}`;
+      }
+
       function renderTracker(tracker, clientLogPath) {
         if (!tracker) return;
         zoneLabel.textContent = tracker.currentZone || (clientLogPath ? "In PoE 2 (awaiting zone)" : (gfnMode ? "GeForce NOW" : "Client.txt not found"));
@@ -613,6 +554,14 @@
           charInfo.innerHTML = `<strong>${escapeHtml(tracker.character)}</strong>${asc}${lvl}`;
         }
 
+        if (typeof tracker.mapTimerSec === "number") {
+          const dpm = typeof tracker.deathsPerMap === "number" ? ` · ${tracker.deathsPerMap}/map` : "";
+          mapTimerBadge.textContent = `⏱ ${formatDuration(tracker.mapTimerSec)}${dpm}`;
+          mapTimerBadge.style.display = "inline";
+        } else {
+          mapTimerBadge.style.display = "none";
+        }
+
         if (tracker.deaths > 0) {
           deathInfo.textContent = `Deaths: ${tracker.deaths}`;
           deathInfo.style.display = "inline";
@@ -623,11 +572,99 @@
         if (logStatusText) {
           logStatusText.textContent = clientLogPath ? "Client.txt active" : (gfnMode ? "" : "No Client.txt");
         }
+
+        renderTradeQueue(tracker.tradeQueue || [], tracker.tradesCompleted || 0);
+      }
+
+      function renderTradeQueue(queue, completed) {
+        const open = (queue || []).filter((q) => q.status === "open").slice(0, 3);
+        if (!open.length) {
+          tradeCard.style.display = "none";
+          return;
+        }
+        const rows = open.map((q) => `
+          <li>
+            <span><strong>${escapeHtml(q.direction === "in" ? "←" : "→")} ${escapeHtml(q.player)}</strong>: ${escapeHtml(q.itemName || q.message)}</span>
+            <span class="mod-tag">${escapeHtml(q.priceNote || "trade")}</span>
+          </li>
+        `).join("");
+        tradeCard.innerHTML = `
+          <div class="section-label"><span>Trade Queue (${open.length} open)</span><span>${completed} done</span></div>
+          <ul class="mod-list">${rows}</ul>
+        `;
+        tradeCard.style.display = "block";
+      }
+
+      function renderStash(stash) {
+        if (!stash) return;
+        const lw = stash.liquidWealth || {};
+        if (stash.configured || lw.totalLiquidDiv > 0 || stash.divPerHour != null) {
+          const dph = stash.divPerHour != null ? ` · ${stash.divPerHour} div/hr` : "";
+          wealthBadge.textContent = `${lw.totalLiquidDiv ?? 0} div${dph}`;
+          wealthBadge.style.display = "inline";
+        } else {
+          wealthBadge.style.display = "none";
+        }
+
+        if (!stash.configured && !(stash.dumpHighlights || []).length) {
+          stashCard.style.display = "none";
+          return;
+        }
+        const hl = (stash.dumpHighlights || []).slice(0, 3).map((h) => `
+          <li>
+            <span>${escapeHtml(h.name || h.baseType)}</span>
+            <span class="mod-tag">${escapeHtml(h.estimatedMinDiv)}–${escapeHtml(h.estimatedMaxDiv)} div</span>
+          </li>
+        `).join("");
+        stashCard.innerHTML = `
+          <div class="section-label">
+            <span>Stash Snapshot (${escapeHtml(stash.addedCount ?? 0)} new)</span>
+            <span>${escapeHtml(lw.divine ?? 0)}d · ${escapeHtml(lw.chaos ?? 0)}c · ${escapeHtml(lw.exalted ?? 0)}ex</span>
+          </div>
+          ${hl ? `<ul class="mod-list">${hl}</ul>` : `<div class="craft-meta">${stash.lastError ? escapeHtml(stash.lastError) : "No new dump-tab highlights yet."}</div>`}
+        `;
+        stashCard.style.display = "block";
+      }
+
+      function renderAiVerdict(verdict) {
+        if (!verdict) {
+          aiCard.style.display = "none";
+          return;
+        }
+        const action = String(verdict.action || "KEEP").toUpperCase();
+        aiCard.innerHTML = `
+          <div class="section-label">
+            <span>AI Sidecar (${escapeHtml(verdict.provider)}${verdict.cached ? " · cached" : ""})</span>
+            <span>${escapeHtml(verdict.confidence || "medium")}</span>
+          </div>
+          <div class="row" style="align-items:flex-start;">
+            <span class="ai-pill ai-${escapeHtml(action)}">${escapeHtml(action)}</span>
+            <span style="flex:1;font-weight:600;font-size:12px;">${escapeHtml(verdict.headline || "")}</span>
+          </div>
+          <div class="craft-meta">${escapeHtml(verdict.reasoning || "")}</div>
+          ${verdict.nextStep ? `<div class="craft-meta" style="color:var(--cyan);">Next: ${escapeHtml(verdict.nextStep)}</div>` : ""}
+        `;
+        aiCard.style.display = "block";
+      }
+
+      async function reportOutcome(payload) {
+        try {
+          const res = await apiFetch("/api/session/report", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          if (!res.ok) return false;
+          return true;
+        } catch {
+          return false;
+        }
       }
 
       function renderInspection(data) {
         showError("");
         if (!data || !data.item) return;
+        lastInspectedData = data;
 
         const item = data.item;
         const price = data.price || {};
@@ -641,6 +678,9 @@
           : (item.itemClass || "");
 
         const badges = [];
+        if (data.source === "ocr") {
+          badges.push(`<span class="badge ocr">OCR — press Ctrl+C to confirm</span>`);
+        }
         badges.push(`<span class="badge">ilvl ${escapeHtml(item.ilvl)}</span>`);
         if (item.quality > 0) badges.push(`<span class="badge">+${escapeHtml(item.quality)}% Q</span>`);
         if (item.fractured) badges.push(`<span class="badge gold">Fractured</span>`);
@@ -650,6 +690,9 @@
         const currencyStr = activePrice.estimatedMinDiv >= 1
           ? `${activePrice.estimatedMinDiv}–${activePrice.estimatedMaxDiv} div`
           : `${activePrice.estimatedMinEx ?? "?"}–${activePrice.estimatedMaxEx ?? "?"} ex`;
+        const chaosStr = activePrice.estimatedMinChaos != null && activePrice.estimatedMaxChaos != null
+          ? `${activePrice.estimatedMinChaos}–${activePrice.estimatedMaxChaos} chaos`
+          : "";
         const methodTag = data.liveComps && data.liveComps.pricingMethod === "live_comps"
           ? `Live comps (${data.liveComps.comps?.count ?? 0})`
           : "Offline estimate";
@@ -673,20 +716,95 @@
             <div class="badges">${badges.join("")}</div>
           </div>
           <div class="slot-pills">
-            <span class="badge ${slots.openPrefixes > 0 ? "good" : ""}">Open P: ${slots.openPrefixes ?? 0}/${slots.maxPrefixes ?? 3}</span>
-            <span class="badge ${slots.openSuffixes > 0 ? "good" : ""}">Open S: ${slots.openSuffixes ?? 0}/${slots.maxSuffixes ?? 3}</span>
-            ${rarity === "magic" ? `<span class="badge">Rare cap: ${slots.rareOpenPrefixes ?? 0}P / ${slots.rareOpenSuffixes ?? 0}S</span>` : ""}
+            <span class="badge ${slots.openPrefixes > 0 ? "good" : ""}">Open P: ${slots.openPrefixes ?? 0}/${slots.maxPrefixes ?? (data.isTablet ? 2 : 3)}</span>
+            <span class="badge ${slots.openSuffixes > 0 ? "good" : ""}">Open S: ${slots.openSuffixes ?? 0}/${slots.maxSuffixes ?? (data.isTablet ? 2 : 3)}</span>
+            ${rarity === "magic" && !data.isTablet ? `<span class="badge">Rare cap: ${slots.rareOpenPrefixes ?? 0}P / ${slots.rareOpenSuffixes ?? 0}S</span>` : ""}
             ${price.tierBand ? `<span class="badge gold">${escapeHtml(String(price.tierBand).replace(/_/g, " "))}</span>` : ""}
           </div>
           <div class="verdict-row">
             <div>
               <div class="price-main">${escapeHtml(currencyStr)}</div>
+              ${chaosStr ? `<div class="price-chaos">${escapeHtml(chaosStr)}</div>` : ""}
               <div class="price-sub">${escapeHtml(methodTag)} · ${escapeHtml(activePrice.recommendedStartPrice || "")}</div>
             </div>
             ${activePrice.tradeSearchUrl ? `<a class="trade-link" href="${escapeHtml(activePrice.tradeSearchUrl)}" target="_blank" rel="noopener noreferrer">Trade2 ↗</a>` : ""}
           </div>
           ${modRows ? `<ul class="mod-list">${modRows}</ul>` : ""}
+          <div class="micro-actions">
+            <button id="soldQuickBtn" class="micro-btn" type="button">Sold for…</button>
+            <button id="craftHitBtn" class="micro-btn hit" type="button">Hit</button>
+            <button id="craftMissBtn" class="micro-btn miss" type="button">Missed</button>
+            <span id="reportAck" class="craft-meta" style="margin:0;"></span>
+          </div>
         `;
+
+        const reportAck = document.getElementById("reportAck");
+        document.getElementById("soldQuickBtn")?.addEventListener("click", async () => {
+          const val = window.prompt("Sold for (e.g. 2 div, 45 chaos, 120 ex):");
+          if (!val || !val.trim()) return;
+          const m = val.trim().match(/^(\d+(?:\.\d+)?)\s*(div|divine|ex|exalted|c|chaos)?$/i);
+          const num = m ? Number(m[1]) : null;
+          const unit = (m?.[2] || "ex").toLowerCase();
+          const ok = await reportOutcome({
+            type: "sale",
+            soldForText: val.trim(),
+            soldDiv: unit.startsWith("div") ? num : null,
+            soldEx: unit.startsWith("ex") ? num : null,
+            soldChaos: unit.startsWith("c") ? num : null,
+          });
+          if (reportAck) reportAck.textContent = ok ? "Logged sale" : "Failed";
+        });
+        document.getElementById("craftHitBtn")?.addEventListener("click", async () => {
+          const ok = await reportOutcome({ type: "craft", outcome: "hit" });
+          if (reportAck) reportAck.textContent = ok ? "Logged hit" : "Failed";
+        });
+        document.getElementById("craftMissBtn")?.addEventListener("click", async () => {
+          const ok = await reportOutcome({ type: "craft", outcome: "missed" });
+          if (reportAck) reportAck.textContent = ok ? "Logged miss" : "Failed";
+        });
+
+        // Dedicated Precursor Tablet card
+        if (data.isTablet) {
+          const tm = item.tabletMeta || {};
+          tabletCard.innerHTML = `
+            <div class="section-label"><span>Precursor Tablet</span><span>2P / 2S cap</span></div>
+            <div class="slot-pills">
+              ${tm.tabletType ? `<span class="badge gold">${escapeHtml(tm.tabletType)}</span>` : ""}
+              ${tm.usesRemaining != null ? `<span class="badge cyan">Uses: ${escapeHtml(tm.usesRemaining)}</span>` : ""}
+              <span class="badge">${slots.openPrefixes ?? 0}P / ${slots.openSuffixes ?? 0}S open</span>
+            </div>
+          `;
+          tabletCard.style.display = "block";
+        } else {
+          tabletCard.style.display = "none";
+        }
+
+        // Dedicated Waystone card
+        if (data.isWaystone) {
+          const wm = item.waystoneMeta || {};
+          const mc = data.mapClear;
+          const verdictCls = mc?.verdict === "brick" ? "warn" : mc?.verdict === "dangerous" ? "ocr" : "good";
+          const dangersHtml = (mc?.dangers || []).slice(0, 3).map((d) =>
+            `<li><span>${escapeHtml(d.mod)}</span><span class="mod-tag">${escapeHtml(d.severity)}</span></li>`
+          ).join("");
+          waystoneCard.innerHTML = `
+            <div class="section-label">
+              <span>Waystone${wm.tier ? ` T${escapeHtml(wm.tier)}` : ""}</span>
+              <span>${mc ? `Revives: ${escapeHtml(mc.revives_available)}` : (wm.revives != null ? `Revives: ${escapeHtml(wm.revives)}` : "")}</span>
+            </div>
+            ${mc ? `
+              <div class="slot-pills">
+                <span class="badge ${verdictCls}">Clear: ${escapeHtml(mc.verdict)}</span>
+                ${mc.estimated_ttk_sec?.rare != null ? `<span class="badge">Rare TTK: ${escapeHtml(mc.estimated_ttk_sec.rare)}s</span>` : ""}
+                ${mc.estimated_ttk_sec?.unique_boss != null ? `<span class="badge">Boss TTK: ${escapeHtml(mc.estimated_ttk_sec.unique_boss)}s</span>` : ""}
+              </div>
+              ${dangersHtml ? `<ul class="mod-list">${dangersHtml}</ul>` : ""}
+            ` : `<div class="craft-meta">Load a PoB2 build to run map-clear danger checks.</div>`}
+          `;
+          waystoneCard.style.display = "block";
+        } else {
+          waystoneCard.style.display = "none";
+        }
 
         if (data.midcraft) {
           const mc = data.midcraft;
@@ -704,6 +822,8 @@
 
         if (data.pobCompare) {
           const pc = data.pobCompare;
+          const rc = pc.ringComparison;
+          const ringHtml = rc ? `<div class="craft-meta">Ring 1: ${escapeHtml(rc.ring1.dpsPct ?? "n/a")}% · Ring 2: ${escapeHtml(rc.ring2.dpsPct ?? "n/a")}% · Best: ${escapeHtml(rc.recommendedSlot)}</div>` : "";
           if (pc.available && pc.dps) {
             const dpsPct = pc.dps.pct != null ? `${pc.dps.pct >= 0 ? "+" : ""}${pc.dps.pct}%` : "n/a";
             const ehpPct = pc.ehp?.pct != null ? `${pc.ehp.pct >= 0 ? "+" : ""}${pc.ehp.pct}%` : "n/a";
@@ -713,12 +833,14 @@
                 <span class="badge ${pc.dps.pct >= 0 ? "good" : "warn"}">DPS: ${escapeHtml(dpsPct)}</span>
                 <span class="badge ${pc.ehp?.pct >= 0 ? "good" : "warn"}">EHP: ${escapeHtml(ehpPct)}</span>
               </div>
+              ${ringHtml}
               ${pc.warnings?.length ? `<div class="craft-meta">${escapeHtml(pc.warnings.join(" | "))}</div>` : ""}
             `;
           } else {
             pobCard.innerHTML = `
               <div class="section-label"><span>PoB2 Swap (${escapeHtml(pc.slot || "unknown")})</span><span>${escapeHtml(pc.buildName)}</span></div>
               <div class="craft-meta">${escapeHtml(pc.equippedItem ? `Equipped: ${pc.equippedItem.name || pc.equippedItem.base}. ` : "")}${escapeHtml(pc.note || "")}</div>
+              ${ringHtml}
             `;
           }
           pobCard.style.display = "block";
@@ -743,6 +865,7 @@
               targets,
               liveComps: Boolean(liveCompsCheck.checked),
               broadcast: false,
+              source: "manual",
             }),
           });
           const data = await res.json();
@@ -756,6 +879,39 @@
         }
       }
 
+      async function askAiAdvice() {
+        showError("");
+        askAiBtn.textContent = "…";
+        try {
+          const res = await apiFetch("/api/ai/advise", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({}),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            showError(data.error || `AI unavailable (HTTP ${res.status})`);
+            return;
+          }
+          renderAiVerdict(data.verdict);
+        } catch (err) {
+          showError(err instanceof Error ? err.message : String(err));
+        } finally {
+          askAiBtn.textContent = "AI";
+        }
+      }
+
+      function populateBuildSelect(builds, currentPath) {
+        buildSelect.innerHTML = '<option value="">None (price &amp; craft only)</option>';
+        for (const b of builds || []) {
+          const opt = document.createElement("option");
+          opt.value = b.path;
+          opt.textContent = b.name;
+          if (b.path === currentPath) opt.selected = true;
+          buildSelect.appendChild(opt);
+        }
+      }
+
       async function refreshStatus() {
         try {
           const res = await apiFetch("/api/status");
@@ -766,19 +922,10 @@
           }
           if (st.mode === "gfn") applyGfnMode();
           renderTracker(st.tracker, st.clientLog?.path);
-          const builds = st.build?.availableLocalBuilds || [];
-          const currentPath = st.build?.path || "";
-          buildSelect.innerHTML = '<option value="">None (price &amp; craft only)</option>';
-          for (const b of builds) {
-            const opt = document.createElement("option");
-            opt.value = b.path;
-            opt.textContent = b.name;
-            if (b.path === currentPath) opt.selected = true;
-            buildSelect.appendChild(opt);
-          }
-          if (st.lastInspection) {
-            renderInspection(st.lastInspection);
-          }
+          renderStash(st.stash);
+          if (st.lastAiAdvice) renderAiVerdict(st.lastAiAdvice);
+          populateBuildSelect(st.build?.availableLocalBuilds || [], st.build?.path || "");
+          if (st.lastInspection) renderInspection(st.lastInspection);
         } catch {}
       }
 
@@ -789,14 +936,13 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ buildPath: buildSelect.value }),
           });
-          if (rawInput.value.trim()) {
-            await inspectRawText(rawInput.value);
-          }
+          if (rawInput.value.trim()) await inspectRawText(rawInput.value);
         } catch (err) {
           showError(err instanceof Error ? err.message : String(err));
         }
       });
 
+      askAiBtn.addEventListener("click", askAiAdvice);
       togglePasteBtn.addEventListener("click", () => {
         const open = controlsCard.style.display !== "none";
         controlsCard.style.display = open ? "none" : "flex";
@@ -807,12 +953,20 @@
         collapseBtn.textContent = hud.classList.contains("collapsed") ? "+" : "—";
       };
       collapseBtn.addEventListener("click", toggleCollapse);
-
       inspectBtn.addEventListener("click", () => inspectRawText(rawInput.value));
+
+      let pasteTimer = null;
+      function scheduleAutoInspect(text) {
+        if (pasteTimer) clearTimeout(pasteTimer);
+        pasteTimer = setTimeout(() => {
+          pasteTimer = null;
+          inspectRawText(text);
+        }, 50);
+      }
 
       document.addEventListener("paste", (ev) => {
         const text = ev.clipboardData?.getData("text/plain");
-        if (!text || !(/^\s*Item Class:/i.test(text) || /Rarity:/i.test(text))) return;
+        if (!text || !(/^\s*[^:：]{1,48}[:：]/i.test(text) && /[-]{5,}/i.test(text))) return;
         if (document.activeElement !== targetsInput) {
           ev.preventDefault();
           rawInput.value = text;
@@ -831,9 +985,6 @@
       });
       document.addEventListener("keydown", (ev) => {
         if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "v") focusRawInGfn();
-      });
-
-      document.addEventListener("keydown", (ev) => {
         if (ev.key === "`" && document.activeElement?.tagName !== "INPUT" && document.activeElement?.tagName !== "TEXTAREA") {
           ev.preventDefault();
           toggleCollapse();
@@ -842,13 +993,13 @@
 
       function connectSse() {
         const es = new EventSource(authToken ? `/events?token=${encodeURIComponent(authToken)}` : "/events");
-        es.addEventListener("open", () => {
-          connDot.className = "dot live";
-        });
+        es.addEventListener("open", () => { connDot.className = "dot live"; });
         es.addEventListener("state", (ev) => {
           connDot.className = "dot live";
           const payload = JSON.parse(ev.data);
           renderTracker(payload.tracker, payload.clientLogPath);
+          renderStash(payload.stash);
+          if (payload.lastAiAdvice) renderAiVerdict(payload.lastAiAdvice);
           if (payload.lastInspection) renderInspection(payload.lastInspection);
         });
         es.addEventListener("log", (ev) => {
@@ -860,9 +1011,25 @@
           if (payload?.item?.raw) rawInput.value = payload.item.raw;
           renderInspection(payload);
         });
-        es.addEventListener("error", () => {
-          connDot.className = "dot err";
+        es.addEventListener("build", (ev) => {
+          const payload = JSON.parse(ev.data);
+          if (payload?.path) {
+            for (const opt of buildSelect.options) {
+              opt.selected = opt.value === payload.path;
+            }
+          }
         });
+        es.addEventListener("ai_advice", (ev) => {
+          renderAiVerdict(JSON.parse(ev.data));
+        });
+        es.addEventListener("trade_queue", (ev) => {
+          const payload = JSON.parse(ev.data);
+          renderTradeQueue(payload.tradeQueue || [], payload.tradesCompleted || 0);
+        });
+        es.addEventListener("stash", (ev) => {
+          renderStash(JSON.parse(ev.data));
+        });
+        es.addEventListener("error", () => { connDot.className = "dot err"; });
       }
 
       refreshStatus();

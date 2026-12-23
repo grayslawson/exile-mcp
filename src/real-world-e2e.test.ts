@@ -291,8 +291,26 @@ describe("PoE 2 1.0.0c (Conquerors of Wraeclast) real-world player-session E2E r
     expect(searchBodies[1]?.query?.filters?.misc_filters?.filters?.corrupted?.option).toBe("false");
     expect(searchBodies[1]?.query?.filters?.misc_filters?.filters?.fractured_item?.option).toBe("false");
 
-    // Also verify end-to-end through poe2_price_item MCP tool with heuristic fallback when live_comps is off
+    // Also verify end-to-end through poe2_price_item MCP tool: strict honesty by default (no invented ranges),
+    // and heuristic fallback when allow_heuristic_guess: true is explicitly requested.
     const handle = createExileMcpMcpHandler();
+    const mcpStrict = await callMcpTool<{
+      priceStatus: string;
+      pricingMethod: string;
+      tierBand: string | null;
+      estimatedMinDiv: number | null;
+      estimatedMaxDiv: number | null;
+    }>(handle, "poe2_price_item", {
+      item_text: PANDEMONIUM_BANE_1_MOD,
+      live_comps: false,
+      divine_in_exalted: 250,
+      chaos_per_divine: 30,
+    });
+    expect(mcpStrict.priceStatus).toBe("no_live_comps");
+    expect(mcpStrict.tierBand).toBeNull();
+    expect(mcpStrict.estimatedMinDiv).toBeNull();
+    expect(mcpStrict.estimatedMaxDiv).toBeNull();
+
     const mcpHeuristic = await callMcpTool<{
       pricingMethod: string;
       tierBand: string;
@@ -300,6 +318,7 @@ describe("PoE 2 1.0.0c (Conquerors of Wraeclast) real-world player-session E2E r
     }>(handle, "poe2_price_item", {
       item_text: PANDEMONIUM_BANE_1_MOD,
       live_comps: false,
+      allow_heuristic_guess: true,
       divine_in_exalted: 250,
       chaos_per_divine: 30,
     });

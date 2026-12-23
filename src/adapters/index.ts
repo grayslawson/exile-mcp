@@ -6,6 +6,12 @@ import {
   type JsonRpcRequest,
   type JsonRpcResponse,
 } from "../mcp/server.js";
+import { getExposedToolsForProfile, type McpProfile } from "../mcp/profile.js";
+
+export interface AdapterProfileOptions {
+  /** Tool profile to expose: "core" (10 tools including poe2_module) or "full" (all 68 tools). Defaults to "full". */
+  profile?: McpProfile;
+}
 
 export interface OpenAiToolDefinition {
   type: "function";
@@ -51,12 +57,21 @@ function normalizeSchema(schema: Record<string, unknown>): Record<string, unknow
   return copy;
 }
 
+function summarizeOperationDescription(description: string, maxLen = 80): string {
+  const normalized = description.replace(/\s+/g, " ").trim();
+  const sentenceEnd = normalized.search(/\.\s/);
+  const first = sentenceEnd !== -1 ? normalized.slice(0, sentenceEnd + 1) : normalized;
+  if (first.length <= maxLen) return first;
+  return `${first.slice(0, maxLen - 3).trimEnd()}...`;
+}
+
 /**
  * Returns OpenAI / xAI (Grokbot) / OpenRouter / LiteLLM / LangChain / CrewAI
- * compatible function-calling tool definitions for all registered `exile-mcp` tools.
+ * compatible function-calling tool definitions for `exile-mcp` tools.
  */
-export function getOpenAiTools(): OpenAiToolDefinition[] {
-  return EXILE_MCP_TOOLS.map((tool) => ({
+export function getOpenAiTools(opts: AdapterProfileOptions = {}): OpenAiToolDefinition[] {
+  const tools = getExposedToolsForProfile(EXILE_MCP_TOOLS, opts.profile ?? "full");
+  return tools.map((tool) => ({
     type: "function",
     function: {
       name: tool.name,
@@ -68,10 +83,11 @@ export function getOpenAiTools(): OpenAiToolDefinition[] {
 
 /**
  * Returns Anthropic SDK / Claude Messages API compatible tool definitions
- * (`{ name, description, input_schema }`) for all registered `exile-mcp` tools.
+ * (`{ name, description, input_schema }`) for `exile-mcp` tools.
  */
-export function getAnthropicTools(): AnthropicToolDefinition[] {
-  return EXILE_MCP_TOOLS.map((tool) => ({
+export function getAnthropicTools(opts: AdapterProfileOptions = {}): AnthropicToolDefinition[] {
+  const tools = getExposedToolsForProfile(EXILE_MCP_TOOLS, opts.profile ?? "full");
+  return tools.map((tool) => ({
     name: tool.name,
     description: tool.description,
     input_schema: normalizeSchema(tool.inputSchema as unknown as Record<string, unknown>),
@@ -80,10 +96,14 @@ export function getAnthropicTools(): AnthropicToolDefinition[] {
 
 /**
  * Builds an OpenAPI 3.1.0 specification exposing `GET /health` and
- * `POST /api/tools/{name}` for all registered `exile-mcp` tools.
+ * `POST /api/tools/{name}` for `exile-mcp` tools.
  * Compatible with Grokbot HTTP tools, Custom GPTs, OpenWebUI, and n8n.
  */
-export function getOpenApiSpec(baseUrl = "http://localhost:8091"): Record<string, unknown> {
+export function getOpenApiSpec(
+  baseUrl = "http://localhost:8091",
+  opts: AdapterProfileOptions = {},
+): Record<string, unknown> {
+  const tools = getExposedToolsForProfile(EXILE_MCP_TOOLS, opts.profile ?? "full");
   const normalizedBaseUrl = baseUrl.trim().replace(/\/+$/, "") || "http://localhost:8091";
   const paths: Record<string, unknown> = {
     "/health": {
@@ -113,13 +133,13 @@ export function getOpenApiSpec(baseUrl = "http://localhost:8091"): Record<string
     },
   };
 
-  for (const tool of EXILE_MCP_TOOLS) {
+  for (const tool of tools) {
     const schema = normalizeSchema(tool.inputSchema as unknown as Record<string, unknown>);
     const requiredFields = Array.isArray(schema.required) ? (schema.required as string[]) : [];
     paths[`/api/tools/${tool.name}`] = {
       post: {
         operationId: tool.name,
-        summary: tool.description,
+        summary: summarizeOperationDescription(tool.description, 80),
         description: tool.description,
         security: [{ bearerAuth: [] }, {}],
         requestBody: {

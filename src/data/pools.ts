@@ -105,6 +105,11 @@ function loadPack(dataPath?: string): IndexedPack {
   return indexed;
 }
 
+/** Returns the cached bundled PoE2 1.0 mod-pool pack, avoiding duplicate gunzip/JSON parses across callers. */
+export function loadBundledModPools(dataPath?: string): BundledModPoolPack {
+  return loadPack(dataPath).raw;
+}
+
 const IRREGULAR_SINGULAR: Record<string, string> = {
   foci: "focus",
   staves: "staff",
@@ -184,6 +189,15 @@ const RENAMED_BASE_ALIASES: Record<string, string> = {
   "sword spear": "bladed spear",
   "spriggan staff": "druidic staff",
   "wyrm quarterstaff": "aeonic quarterstaff",
+  // PoE2 1.0.0 Precursor Tablet renames
+  "abyss precursor tablet": "abyss tablet",
+  "breach precursor tablet": "breach tablet",
+  "delirium precursor tablet": "delirium tablet",
+  "expedition precursor tablet": "expedition tablet",
+  "irradiated precursor tablet": "irradiated tablet",
+  "overseer precursor tablet": "overseer tablet",
+  "ritual precursor tablet": "ritual tablet",
+  "temple precursor tablet": "temple tablet",
 };
 
 /**
@@ -244,6 +258,14 @@ const PLAYER_CLASS_ALIASES: Array<[RegExp, string]> = [
   [/\bclaw(?:s)?\b/i, "claws"],
   [/\bflail(?:s)?\b/i, "flails"],
   [/\btrap(?:s)?\b/i, "traps"],
+  [/\babyss(?:\s+precursor)?\s+tablet(?:s)?\b/i, "abyss tablet"],
+  [/\bbreach(?:\s+precursor)?\s+tablet(?:s)?\b/i, "breach tablet"],
+  [/\bdelirium(?:\s+precursor)?\s+tablet(?:s)?\b/i, "delirium tablet"],
+  [/\bexpedition(?:\s+precursor)?\s+tablet(?:s)?\b/i, "expedition tablet"],
+  [/\birradiated(?:\s+precursor)?\s+tablet(?:s)?\b/i, "irradiated tablet"],
+  [/\boverseer(?:\s+precursor)?\s+tablet(?:s)?\b/i, "overseer tablet"],
+  [/\britual(?:\s+precursor)?\s+tablet(?:s)?\b/i, "ritual tablet"],
+  [/\btemple(?:\s+precursor)?\s+tablet(?:s)?\b/i, "temple tablet"],
   [/\bwaystone(?:s)?\b/i, "waystones (high)"],
 ];
 

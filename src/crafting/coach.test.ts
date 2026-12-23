@@ -18,7 +18,7 @@ describe("runCraftCoach", () => {
       exPerDiv: 200,
     });
     expect(r.recommended).not.toBeNull();
-    expect(r.recommended!.action).toContain("Greater Essence of Insulation");
+    expect(r.recommended!.action).toMatch(/Blazing Flux|Greater Essence of Insulation/i);
     expect(r.recommended!.validation.status).toBe("ok");
     expect(r.odds).not.toBeNull();
     const o = r.odds!.greater ?? r.odds!.perfect;

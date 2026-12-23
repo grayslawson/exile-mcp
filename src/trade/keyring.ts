@@ -105,6 +105,17 @@ function redactSecret(text: string, secret?: string): string {
   return out;
 }
 
+function buildWinPowerShellEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  // Windows PowerShell 5.1 (powershell.exe) fails to autoload Microsoft.PowerShell.Security
+  // when launched from PowerShell 7 (pwsh.exe) with pwsh's inherited PSModulePath.
+  const clean: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(env)) {
+    if (/^psmodulepath$/i.test(k)) continue;
+    clean[k] = v;
+  }
+  return clean;
+}
+
 function defaultExec(req: KeyringExecInput): KeyringExecResult {
   const res = spawnSync(req.command, req.args, {
     input: req.input,
@@ -196,7 +207,11 @@ export function storePoesessid(value: string, opts?: KeyringOptions): StorePoese
     throw new Error("Refusing to write to host OS keyring during Vitest without mocked exec or explicit dpapiPath.");
   }
 
-  const execEnv = opts?.exec ? env : { ...process.env, ...env };
+  const execEnv = opts?.exec
+    ? env
+    : platform === "win32"
+      ? buildWinPowerShellEnv({ ...process.env, ...env })
+      : { ...process.env, ...env };
 
   if (platform === "win32") {
     const dpapiPath = resolveDpapiPath(env, opts?.dpapiPath);
@@ -258,7 +273,11 @@ function loadFromOsKeyring(opts?: KeyringOptions): string | null {
     return null;
   }
 
-  const execEnv = opts?.exec ? env : { ...process.env, ...env };
+  const execEnv = opts?.exec
+    ? env
+    : platform === "win32"
+      ? buildWinPowerShellEnv({ ...process.env, ...env })
+      : { ...process.env, ...env };
 
   if (platform === "win32") {
     const dpapiPath = resolveDpapiPath(env, opts?.dpapiPath);

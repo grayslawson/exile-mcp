@@ -15,16 +15,65 @@ const REAL_MODS = [
 ];
 
 const TELEMETRY_MODS = [
+  // #152
+  "#% increased maximum Mana",
   "27% increased maximum Mana",
+  // #153
+  "+(#-#) to Strength",
   "+(10-15) to Strength",
-  "15(10-20) to Dexterity",
-  "+(20-30) to maximum Energy Shield",
-  "(8-12)% increased Energy Shield",
-  "When you kill a Rare monster, you gain its Modifiers for 20 seconds",
   "+31 to Strength",
+  // #157
+  "+(#-#) to Dexterity",
+  "15(10-20) to Dexterity",
   "+31 to Dexterity",
+  // #158
+  "+(#-#) to maximum Energy Shield",
+  "+(20-30) to maximum Energy Shield",
   "+80 to maximum Energy Shield",
+  // #159
+  "When you kill a Rare monster, you gain its Modifiers for # seconds",
+  "When you kill a Rare monster, you gain its Modifiers for 20 seconds",
+  // #160
+  "(#-#)% increased Energy Shield",
+  "(8-12)% increased Energy Shield",
   "35% increased Energy Shield",
+  // #161
+  "(#-#)% increased Rarity of Items found",
+  "(10-15)% increased Rarity of Items found",
+  "24% increased Rarity of Items found",
+  // #162
+  "+(#-#) to all Attributes",
+  "+(10-15) to all Attributes",
+  "+18 to all Attributes",
+  // #163
+  "+(#-#) to Intelligence",
+  "+(20-30) to Intelligence",
+  "+45 to Intelligence",
+  // #164
+  "+(#-#) to maximum Life",
+  "+(70-84) to maximum Life",
+  "+92 to maximum Life",
+  // #165
+  "+(#-#)% to all Elemental Resistances",
+  "+(10-15)% to all Elemental Resistances",
+  "+14% to all Elemental Resistances",
+  // #166
+  "+(#-#)% to Chaos Resistance",
+  "+(16-19)% to Chaos Resistance",
+  "+23% to Chaos Resistance",
+  // #167
+  "+(#-#)% to Cold Resistance",
+  "+(36-40)% to Cold Resistance",
+  "+40(36-40)% to Cold Resistance",
+  "+42% to Cold Resistance",
+  // #168
+  "+(#-#)% to Fire Resistance",
+  "+(21-25)% to Fire Resistance",
+  "+35% to Fire Resistance",
+  // #169
+  "+(#-#)% to Lightning Resistance",
+  "+(10-15)% to Lightning Resistance",
+  "+39% to Lightning Resistance",
 ];
 
 describe("real 1.0 mod wordings and flavour prose", () => {

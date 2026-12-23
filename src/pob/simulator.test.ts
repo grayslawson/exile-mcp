@@ -94,12 +94,18 @@ describe("poe2_upgrade_efficiency multi-slot % DPS/EHP per div simulator", () =>
     });
 
     expect(res.executed).toBe(true);
+    expect(res.calculation).toBe("pob_engine_required");
+    expect(res.setup_hint).toBeTruthy();
     expect(res.skill_scaling_model.skill_name).toBe("Lightning Arrow");
     expect(res.skill_scaling_model.phys_conversion.lightning).toBe(80);
     expect(res.skill_scaling_model.existing_extra_ele_pct).toBe(20);
     expect(res.slot_reports).toHaveLength(2);
     expect(res.ranked_upgrades.length).toBe(2);
-    expect(res.ranked_upgrades[0]!.dps_pct_per_div).toBeGreaterThan(0);
+    // Strict no-bluff: DPS/EHP deltas and efficiency ratios are null without PoB2 engine
+    expect(res.ranked_upgrades[0]!.estimated_dps_delta_pct).toBeNull();
+    expect(res.ranked_upgrades[0]!.estimated_ehp_delta_pct).toBeNull();
+    expect(res.ranked_upgrades[0]!.dps_pct_per_div).toBeNull();
+    expect(res.ranked_upgrades[0]!.method).toBe("pob_engine_required");
     // Clean Q20 DPS normalization note should be present on Weapon 1
     const wpnCand = res.ranked_upgrades.find((u) => u.slot === "Weapon 1");
     expect(wpnCand?.clean_q20_dps).toBe(610);
@@ -502,8 +508,10 @@ Implicits: 0
       candidate_items_override: overrides,
     });
     const mfRing = mf.slot_reports.find((r) => r.slot === "Ring 1")!;
-    expect(mfRing.best_candidate?.item_id).toBe("ring_mf");
-    expect(mfRing.best_candidate?.objective_score).toBeGreaterThan(0);
+    expect(mf.calculation).toBe("pob_engine_required");
+    expect(mfRing.best_candidate?.estimated_dps_delta_pct).toBeNull();
+    expect(mfRing.best_candidate?.estimated_ehp_delta_pct).toBeNull();
+    expect(mfRing.best_candidate?.objective_score).toBeUndefined();
 
     // Craft EV for 2-mod ring (Life + Fire Res) is far below 15 div Trade2 buy price -> craft_beats_buy: true
     expect(mfRing.craft_comparison).toBeDefined();
@@ -522,7 +530,8 @@ Implicits: 0
       goal: "mapping",
       candidate_items_override: { Boots: overrides.Boots },
     });
-    expect(mapping.slot_reports[0]?.best_candidate?.item_id).toBe("boots_speed");
+    expect(mapping.calculation).toBe("pob_engine_required");
+    expect(mapping.slot_reports[0]?.best_candidate?.estimated_dps_delta_pct).toBeNull();
     expect(checkPoe2Copy(JSON.stringify(mf)).ok).toBe(true);
   });
 });

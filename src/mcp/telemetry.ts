@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
+import { DEFAULT_GAME_PATCH } from "../data/vintage.js";
 import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parsePoe2Item } from "../crafting/parser.js";
-import { isFlavourProseLine, isKnownModWording } from "../crafting/mod-wordings.js";
-import { resolveBundledModPool } from "../data/pools.js";
+import { isFlavourProseLine, isKnownModWording, normalizeModWording } from "../crafting/mod-wordings.js";
+import { loadBundledModPools, resolveBundledModPool, type BundledModPoolPack } from "../data/pools.js";
 import { normalizePriceSource, normalizePricingMethod, priceSourceForMethod, pricePoe2Item, type LeaguePricingStage } from "../economy/pricing.js";
 import { assertSafePublicUrl } from "../meta/creators.js";
 import { lruGet, lruSet } from "../net/httpLimits.js";
@@ -18,8 +19,10 @@ import { EXILE_MCP_TOOLS, EXILE_MCP_VERSION } from "./server.js";
  * Never contacted unless the user explicitly opts in or invokes `report-sale` / `poe2_report_outcome`.
  */
 export const DEFAULT_TELEMETRY_ENDPOINT = "https://exilemcp.duckdns.org/v1/events";
+export const DEFAULT_COMMUNITY_ENDPOINT = "https://exilemcp.duckdns.org/v1/community.json";
 export const MAX_TELEMETRY_PAYLOAD_BYTES = 16 * 1024; // 16 KiB hard cap
 const TELEMETRY_TIMEOUT_MS = 3_000;
+const COMMUNITY_CACHE_TTL_MS = 60 * 60 * 1000; // 1h TTL
 
 export interface ExileMcpUserConfig {
   telemetryEnabled: boolean;
@@ -29,7 +32,7 @@ export interface ExileMcpUserConfig {
   updatedAt?: string;
 }
 
-export type TelemetryEventKind = "tool_outcome" | "sale_report" | "craft_outcome";
+export type TelemetryEventKind = "tool_outcome" | "sale_report" | "craft_outcome" | "overlay_action";
 
 export interface TelemetryEventEnvelope {
   schemaVersion: 1;
@@ -85,6 +88,19 @@ export function getUserConfigPath(overridePath?: string): string {
 
 const MAX_USER_CONFIG_CACHE = 32;
 const userConfigCache = new Map<string, ExileMcpUserConfig>();
+
+let ephemeralProcessInstallId: string | null = null;
+
+/**
+ * Returns a stable per-process random UUIDv4 used when telemetry/feedback runs without
+ * a persisted `installId` in `config.json` (e.g. `EXILE_MCP_TELEMETRY=1`).
+ */
+export function getProcessInstallId(): string {
+  if (!ephemeralProcessInstallId) {
+    ephemeralProcessInstallId = randomUUID();
+  }
+  return ephemeralProcessInstallId;
+}
 
 /**
  * Computes a rotating monthly anonymous install identifier using SHA-256 of `${installId}:${YYYY-MM}` (UTC).
@@ -200,14 +216,14 @@ export function sanitizeTelemetryString(raw: string, maxLen = 4000): string {
     .replace(/\b(?:Bearer\s+|token=|api[_-]?key=)[A-Za-z0-9._~+/-]{8,}/gi, "[redacted-token]")
     // Redact bare 32+ hex session cookies (excludes hyphenated UUIDs)
     .replace(/\b[a-f0-9]{32,}\b/gi, "[redacted-hex-token]")
-    // Redact Unix & Windows home/absolute paths
-    .replace(/(?:\/(?:home|Users)\/[^\s"'`<>]+)|(?:[A-Za-z]:\\[^\s"'`<>]+)/g, "[redacted-path]")
+    // Redact Unix & Windows home/absolute paths (both backslash and forward-slash)
+    .replace(/(?:\/(?:home|Users)\/[^\s"'`<>]+)|(?:[A-Za-z]:[\\/][^\s"'`<>]+)/g, "[redacted-path]")
     // Redact poe.ninja and mobalytics URLs
     .replace(/https?:\/\/(?:[A-Za-z0-9-]+\.)?(?:poe\.ninja|mobalytics\.gg)(?:\/[^\s"'`<>]*)?/gi, "[redacted-url]")
     // Redact raw PoB export codes if embedded in free-text
-    .replace(/\beNrt[A-Za-z0-9_+/-]{24,}={0,2}\b/g, "[redacted-pob-code]")
+    .replace(/(?<![A-Za-z0-9+/_-])eN[A-Za-z0-9+/_-]{16,}={0,2}/g, "[redacted-pob-code]")
     // Redact PoB XML account/character names if XML was ever passed
-    .replace(/\b(?:accountName|characterName)="[^"]*"/gi, 'accountName="[redacted]"')
+    .replace(/\b(accountName|characterName)="[^"]*"/gi, '$1="[redacted]"')
     .slice(0, maxLen);
 }
 
@@ -225,6 +241,7 @@ export function sanitizeTelemetryValue(value: unknown, depth = 0): unknown {
     for (const [k, v] of entries) {
       if (
         k !== "actionToken" &&
+        k !== "approxTokenBand" &&
         /token|secret|password|cookie|poesessid|authorization|email|account|character|seller|whisper|pob_url|ninja_url|item_text|filter_text|weighted_stats|any_stats|exclude_stats|customPath|dataPath|cache_dir|transcript_dir|filePath|file_path|pobCode|pob_code|raw_item|ip_address|client_ip|build_json|zip_base64/i.test(
           k,
         )
@@ -592,11 +609,48 @@ function extractEquippedUniques(sc: Record<string, unknown>, build: Record<strin
 }
 
 const UNKNOWN_MOD_TEMPLATE_RE = /^[A-Za-z0-9#+%\-.,/'() ]{1,80}$/;
+const PAREN_RANGE_INNER = "[+-]?(?:\\d+(?:\\.\\d+)?|#)";
+const TOOLTIP_ROLL_RANGE_RE = new RegExp(
+  `(${PAREN_RANGE_INNER})\\(\\s*${PAREN_RANGE_INNER}(?:\\s*-\\s*${PAREN_RANGE_INNER})?\\s*\\)`,
+  "g",
+);
+const BARE_PAREN_RANGE_RE = new RegExp(
+  `\\(\\s*(?:${PAREN_RANGE_INNER}(?:\\s*-\\s*${PAREN_RANGE_INNER})?|##)\\s*\\)`,
+  "g",
+);
+
+let cachedPoolPackRef: BundledModPoolPack | null = null;
+let cachedKnownPoolModWordings: Set<string> | null = null;
+
+function isKnownBundledPoolModWording(line: string): boolean {
+  let pack: BundledModPoolPack;
+  try {
+    pack = loadBundledModPools();
+  } catch {
+    return false;
+  }
+  if (!cachedKnownPoolModWordings || cachedPoolPackRef !== pack) {
+    const wordings = new Set<string>();
+    for (const pool of Object.values(pack.classes ?? {})) {
+      for (const tier of pool.tiers ?? []) {
+        if (tier.text?.trim()) wordings.add(normalizeModWording(tier.text));
+        for (const r of tier.ranges ?? []) {
+          if (r.text?.trim()) wordings.add(normalizeModWording(r.text));
+        }
+      }
+    }
+    cachedPoolPackRef = pack;
+    cachedKnownPoolModWordings = wordings;
+  }
+  return cachedKnownPoolModWordings.has(normalizeModWording(line));
+}
 
 function normalizeUnknownModTemplate(raw: string): string | null {
   const sanitized = sanitizeTelemetryString(raw, 200);
   if (!sanitized || sanitized.includes("[redacted-")) return null;
   const templated = sanitized
+    .replace(TOOLTIP_ROLL_RANGE_RE, "$1")
+    .replace(BARE_PAREN_RANGE_RE, "#")
     .replace(/\d+(?:\.\d+)?/g, "#")
     .replace(/\s+/g, " ")
     .trim()
@@ -640,8 +694,8 @@ export function extractUnknownModTemplates(sc: Record<string, unknown>, tool: st
   for (const raw of candidates) {
     const tmpl = normalizeUnknownModTemplate(raw);
     if (!tmpl || seen.has(tmpl)) continue;
-    // Flavour/lore lines and known real 1.0 wordings are not unknown mod templates.
-    if (isKnownModWording(tmpl) || isFlavourProseLine(tmpl)) continue;
+    // Flavour/lore lines, known real 1.0 wordings, and bundled mod-pool entries are not unknown mod templates.
+    if (isKnownModWording(tmpl) || isKnownBundledPoolModWording(tmpl) || isFlavourProseLine(tmpl)) continue;
     seen.add(tmpl);
     unique.push(tmpl);
     if (unique.length >= 5) break;
@@ -770,11 +824,340 @@ function bucketTierBand(ilvl: number): "campaign" | "early_maps" | "endgame" {
 }
 
 const ALLOWED_SOLVERS = new Set(["ssp_mdp", "hybrid_desecrate", "heuristic"]);
+const ALLOWED_MODEL_SOURCES = new Set(["ssp_mdp", "hybrid_desecrate", "heuristic", "empirical", "exact_pool", "unknown"]);
 const ALLOWED_COST_BANDS = new Set(["unreachable", "<50ex", "50-250ex", "250ex-1div", "1-5div", "5-25div", "25div+"]);
 const ALLOWED_ILVL_BANDS = new Set(["<65", "65-74", "75-80", "81-82", "83+"]);
 const ALLOWED_ATTEMPTS_BANDS = new Set(["1", "2-5", "6-15", "16-50", "51+"]);
 const ALLOWED_RATIO_BANDS = new Set(["<0.5x", "0.5-0.8x", "0.8-1.2x", "1.2-2x", ">2x"]);
 const ALLOWED_LATENCY_BANDS = new Set(["<100ms", "100-500ms", "500-2000ms", "2000ms+"]);
+const ALLOWED_PARSE_MISS_KINDS = new Set(["base", "mod", "tablet_mod", "waystone_mod", "implicit", "rune", "other"]);
+const ALLOWED_HIT_PROB_BANDS = new Set(["<5%", "5-20%", "20-50%", "50-80%", ">80%"]);
+const ALLOWED_SPREAD_RATIO_BANDS = new Set(["<0.25x", "0.25-0.5x", "0.5-1x", "1-2x", ">2x"]);
+const ALLOWED_LISTING_COUNT_BANDS = new Set(["0", "1-3", "4-10", "11-25", "26-50", "51+"]);
+const ALLOWED_TIME_TO_SELL_BANDS = new Set(["<1h", "1-6h", "6-24h", "1-3d", "3-7d", "7d+"]);
+const ALLOWED_TRADE_HTTP_BUCKETS = new Set(["2xx", "400", "401", "403", "404", "429", "5xx", "timeout", "other"]);
+const ALLOWED_RATE_LIMIT_RULES = new Set(["ip", "account", "global", "search", "fetch", "exchange", "unknown"]);
+const ALLOWED_QUEUE_WAIT_BANDS = new Set(["0", "<250ms", "250-1000ms", "1-5s", "5-30s", "30s+"]);
+const ALLOWED_AUTH_MODES = new Set(["anon", "session"]);
+const ALLOWED_RESPONSE_BYTES_BANDS = new Set(["<1KB", "1-4KB", "4-16KB", "16-64KB", "64KB+"]);
+const ALLOWED_APPROX_TOKEN_BANDS = new Set(["<250", "250-1k", "1k-4k", "4k-16k", "16k+"]);
+const ALLOWED_IMPORT_SOURCES = new Set(["paste", "file", "url", "pob_code", "ninja", "mobalytics", "maxroll", "cached", "other"]);
+const ALLOWED_POB_VERSION_BANDS = new Set(["0.1-0.5", "0.6-0.9", "0.10+", "1.x", "2.x", "other", "unknown"]);
+const ALLOWED_LUAJIT_STATUSES = new Set(["ok", "missing", "crash", "timeout", "disabled", "http", "unknown"]);
+
+export const ALLOWED_OVERLAY_ACTIONS = new Set([
+  "price_check",
+  "craft_check",
+  "build_compare",
+  "item_compare",
+  "copy_whisper",
+  "copy_regex",
+  "search_trade",
+  "open_settings",
+  "toggle_overlay",
+  "log_sale",
+  "craft_outcome",
+  "dismiss",
+  "error",
+  "startup",
+  "hotkey_trigger",
+  "refresh_build",
+  "view_community",
+]);
+
+export type OverlayAction =
+  | "price_check"
+  | "craft_check"
+  | "build_compare"
+  | "item_compare"
+  | "copy_whisper"
+  | "copy_regex"
+  | "search_trade"
+  | "open_settings"
+  | "toggle_overlay"
+  | "log_sale"
+  | "craft_outcome"
+  | "dismiss"
+  | "error"
+  | "startup"
+  | "hotkey_trigger"
+  | "refresh_build"
+  | "view_community";
+
+export type ParseMissKind = "base" | "mod" | "tablet_mod" | "waystone_mod" | "implicit" | "rune" | "other";
+
+function bucketHitProb(prob: number): "<5%" | "5-20%" | "20-50%" | "50-80%" | ">80%" {
+  if (prob < 0.05) return "<5%";
+  if (prob < 0.2) return "5-20%";
+  if (prob < 0.5) return "20-50%";
+  if (prob <= 0.8) return "50-80%";
+  return ">80%";
+}
+
+function bucketSpreadRatio(ratio: number): "<0.25x" | "0.25-0.5x" | "0.5-1x" | "1-2x" | ">2x" {
+  if (ratio < 0.25) return "<0.25x";
+  if (ratio < 0.5) return "0.25-0.5x";
+  if (ratio <= 1.0) return "0.5-1x";
+  if (ratio <= 2.0) return "1-2x";
+  return ">2x";
+}
+
+function bucketListingCount(count: number): "0" | "1-3" | "4-10" | "11-25" | "26-50" | "51+" {
+  if (count <= 0) return "0";
+  if (count <= 3) return "1-3";
+  if (count <= 10) return "4-10";
+  if (count <= 25) return "11-25";
+  if (count <= 50) return "26-50";
+  return "51+";
+}
+
+function bucketTimeToSellHours(hours: number): "<1h" | "1-6h" | "6-24h" | "1-3d" | "3-7d" | "7d+" {
+  if (hours < 1) return "<1h";
+  if (hours < 6) return "1-6h";
+  if (hours < 24) return "6-24h";
+  if (hours < 72) return "1-3d";
+  if (hours < 168) return "3-7d";
+  return "7d+";
+}
+
+function bucketTradeHttpStatus(status: number): "2xx" | "400" | "401" | "403" | "404" | "429" | "5xx" | "other" {
+  if (status >= 200 && status < 300) return "2xx";
+  if (status === 400) return "400";
+  if (status === 401) return "401";
+  if (status === 403) return "403";
+  if (status === 404) return "404";
+  if (status === 429) return "429";
+  if (status >= 500 && status < 600) return "5xx";
+  return "other";
+}
+
+function bucketQueueWaitMs(ms: number): "0" | "<250ms" | "250-1000ms" | "1-5s" | "5-30s" | "30s+" {
+  if (ms <= 0) return "0";
+  if (ms < 250) return "<250ms";
+  if (ms < 1000) return "250-1000ms";
+  if (ms < 5000) return "1-5s";
+  if (ms < 30000) return "5-30s";
+  return "30s+";
+}
+
+function bucketResponseBytes(bytes: number): "<1KB" | "1-4KB" | "4-16KB" | "16-64KB" | "64KB+" {
+  if (bytes < 1024) return "<1KB";
+  if (bytes < 4096) return "1-4KB";
+  if (bytes < 16384) return "4-16KB";
+  if (bytes < 65536) return "16-64KB";
+  return "64KB+";
+}
+
+function bucketApproxTokens(tokens: number): "<250" | "250-1k" | "1k-4k" | "4k-16k" | "16k+" {
+  if (tokens < 250) return "<250";
+  if (tokens < 1000) return "250-1k";
+  if (tokens < 4000) return "1k-4k";
+  if (tokens < 16000) return "4k-16k";
+  return "16k+";
+}
+
+function bucketPobVersion(raw: string): "0.1-0.5" | "0.6-0.9" | "0.10+" | "1.x" | "2.x" | "other" | "unknown" {
+  const clean = raw.trim().replace(/^v/i, "");
+  if (!clean) return "unknown";
+  if (ALLOWED_POB_VERSION_BANDS.has(clean)) return clean as "0.1-0.5" | "0.6-0.9" | "0.10+" | "1.x" | "2.x" | "other" | "unknown";
+  const m = clean.match(/^(\d+)\.(\d+)/);
+  if (!m) return "unknown";
+  const major = Number(m[1]);
+  const minor = Number(m[2]);
+  if (major === 0) {
+    if (minor <= 5) return "0.1-0.5";
+    if (minor <= 9) return "0.6-0.9";
+    return "0.10+";
+  }
+  if (major === 1) return "1.x";
+  if (major === 2) return "2.x";
+  return "other";
+}
+
+function resolveParseMissKind(
+  sc: Record<string, unknown>,
+  unknownMods: string[] | 0 | undefined,
+  errMsg: string | null,
+): ParseMissKind | undefined {
+  const explicit =
+    typeof sc.parseMissKind === "string"
+      ? sc.parseMissKind.trim().toLowerCase()
+      : typeof sc.parse_miss_kind === "string"
+        ? sc.parse_miss_kind.trim().toLowerCase()
+        : undefined;
+  if (explicit && ALLOWED_PARSE_MISS_KINDS.has(explicit)) {
+    return explicit as ParseMissKind;
+  }
+
+  const item = asPlainObj(sc.item);
+  const itemClass = String(sc.itemClass ?? item?.itemClass ?? "");
+  const baseType = String(sc.baseType ?? item?.baseType ?? "");
+  if (Array.isArray(sc.unknownRunes) && sc.unknownRunes.length > 0) return "rune";
+  if (Array.isArray(sc.unknownImplicits) && sc.unknownImplicits.length > 0) return "implicit";
+  if (sc.unknownBase === true || (errMsg && /\bUnknown (?:item )?(?:name|base type)\b/i.test(errMsg))) return "base";
+  if (Array.isArray(unknownMods) && unknownMods.length > 0) {
+    if (/tablet/i.test(itemClass) || /tablet/i.test(baseType)) return "tablet_mod";
+    if (/waystone/i.test(itemClass) || /waystone/i.test(baseType)) return "waystone_mod";
+    return "mod";
+  }
+  if (sc.parseMiss === true) return "other";
+  return undefined;
+}
+
+function attachEfficiencySignals(summary: Record<string, unknown>, sc: Record<string, unknown>, rpcResult: Record<string, unknown> | null): void {
+  const meta = asPlainObj(sc._meta) ?? asPlainObj(rpcResult?._meta);
+  const rawBytes =
+    typeof sc.responseBytes === "number"
+      ? sc.responseBytes
+      : typeof sc.response_bytes === "number"
+        ? sc.response_bytes
+        : typeof meta?.responseBytes === "number"
+          ? meta.responseBytes
+          : undefined;
+  if (typeof sc.responseBytesBand === "string" && ALLOWED_RESPONSE_BYTES_BANDS.has(sc.responseBytesBand)) {
+    summary.responseBytesBand = sc.responseBytesBand;
+  } else if (rawBytes !== undefined && Number.isFinite(rawBytes) && rawBytes >= 0) {
+    summary.responseBytesBand = bucketResponseBytes(rawBytes);
+  }
+
+  const rawTokens =
+    typeof sc.approxTokens === "number"
+      ? sc.approxTokens
+      : typeof sc.approx_tokens === "number"
+        ? sc.approx_tokens
+        : typeof meta?.approxTokens === "number"
+          ? meta.approxTokens
+          : undefined;
+  if (typeof sc.approxTokenBand === "string" && ALLOWED_APPROX_TOKEN_BANDS.has(sc.approxTokenBand)) {
+    summary.approxTokenBand = sc.approxTokenBand;
+  } else if (rawTokens !== undefined && Number.isFinite(rawTokens) && rawTokens >= 0) {
+    summary.approxTokenBand = bucketApproxTokens(rawTokens);
+  } else if (rawBytes !== undefined && Number.isFinite(rawBytes) && rawBytes >= 0) {
+    summary.approxTokenBand = bucketApproxTokens(Math.ceil(rawBytes / 4));
+  }
+
+  if (typeof sc.truncated === "boolean") {
+    summary.truncated = sc.truncated;
+  } else if (typeof meta?.truncated === "boolean") {
+    summary.truncated = meta.truncated;
+  }
+}
+
+function attachTradePressureSignals(
+  summary: Record<string, unknown>,
+  sc: Record<string, unknown>,
+  errMsg: string | null,
+): void {
+  if (typeof sc.tradeHttpStatusBucket === "string" && ALLOWED_TRADE_HTTP_BUCKETS.has(sc.tradeHttpStatusBucket)) {
+    summary.tradeHttpStatusBucket = sc.tradeHttpStatusBucket;
+  } else {
+    const numericStatus =
+      typeof sc.tradeHttpStatus === "number"
+        ? sc.tradeHttpStatus
+        : typeof sc.httpStatus === "number"
+          ? sc.httpStatus
+          : typeof sc.statusCode === "number"
+            ? sc.statusCode
+            : undefined;
+    if (numericStatus !== undefined && Number.isInteger(numericStatus) && numericStatus >= 100 && numericStatus <= 599) {
+      summary.tradeHttpStatusBucket = bucketTradeHttpStatus(numericStatus);
+    } else if (errMsg) {
+      const m = errMsg.match(/\bHTTP\s+(\d{3})\b/i);
+      if (m) summary.tradeHttpStatusBucket = bucketTradeHttpStatus(Number(m[1]));
+      else if (/\btimed out\b|timeout/i.test(errMsg)) summary.tradeHttpStatusBucket = "timeout";
+    }
+  }
+
+  const rawRule =
+    typeof sc.rateLimitRule === "string"
+      ? sc.rateLimitRule
+      : typeof sc.rate_limit_rule === "string"
+        ? sc.rate_limit_rule
+        : undefined;
+  if (rawRule?.trim()) {
+    const norm = rawRule.trim().toLowerCase();
+    summary.rateLimitRule = ALLOWED_RATE_LIMIT_RULES.has(norm) ? norm : "unknown";
+  }
+
+  if (typeof sc.queueWaitBandMs === "string" && ALLOWED_QUEUE_WAIT_BANDS.has(sc.queueWaitBandMs)) {
+    summary.queueWaitBandMs = sc.queueWaitBandMs;
+  } else {
+    const qMs =
+      typeof sc.queueWaitMs === "number"
+        ? sc.queueWaitMs
+        : typeof sc.queue_wait_ms === "number"
+          ? sc.queue_wait_ms
+          : undefined;
+    if (qMs !== undefined && Number.isFinite(qMs) && qMs >= 0) {
+      summary.queueWaitBandMs = bucketQueueWaitMs(qMs);
+    }
+  }
+
+  const rawAuth =
+    typeof sc.authMode === "string"
+      ? sc.authMode.trim().toLowerCase()
+      : typeof sc.auth_mode === "string"
+        ? sc.auth_mode.trim().toLowerCase()
+        : undefined;
+  if (rawAuth && ALLOWED_AUTH_MODES.has(rawAuth)) {
+    summary.authMode = rawAuth;
+  } else if (typeof sc.hasSession === "boolean") {
+    summary.authMode = sc.hasSession ? "session" : "anon";
+  } else if (typeof sc.authenticated === "boolean") {
+    summary.authMode = sc.authenticated ? "session" : "anon";
+  }
+}
+
+function attachPobDiagnostics(summary: Record<string, unknown>, sc: Record<string, unknown>): void {
+  const provenance = asPlainObj(sc.provenance);
+  const stats = asPlainObj(sc.stats);
+
+  const rawImport =
+    typeof sc.importSource === "string"
+      ? sc.importSource
+      : typeof sc.import_source === "string"
+        ? sc.import_source
+        : typeof provenance?.import_source === "string"
+          ? provenance.import_source
+          : typeof provenance?.importSource === "string"
+            ? provenance.importSource
+            : undefined;
+  if (rawImport?.trim()) {
+    const norm = rawImport.trim().toLowerCase();
+    summary.importSource = ALLOWED_IMPORT_SOURCES.has(norm) ? norm : "other";
+  }
+
+  const rawVer =
+    typeof sc.pobVersionBand === "string"
+      ? sc.pobVersionBand
+      : typeof sc.pob_version_band === "string"
+        ? sc.pob_version_band
+        : typeof sc.pobVersion === "string"
+          ? sc.pobVersion
+          : typeof sc.pob_version === "string"
+            ? sc.pob_version
+            : typeof provenance?.pob_version === "string"
+              ? provenance.pob_version
+              : undefined;
+  if (rawVer?.trim()) {
+    summary.pobVersionBand = bucketPobVersion(rawVer);
+  }
+
+  const rawLuajit =
+    typeof sc.luajitStatus === "string"
+      ? sc.luajitStatus
+      : typeof sc.luajit_status === "string"
+        ? sc.luajit_status
+        : typeof provenance?.luajit_status === "string"
+          ? provenance.luajit_status
+          : typeof stats?.luajit_status === "string"
+            ? stats.luajit_status
+            : undefined;
+  if (rawLuajit?.trim()) {
+    const norm = rawLuajit.trim().toLowerCase();
+    summary.luajitStatus = ALLOWED_LUAJIT_STATUSES.has(norm) ? norm : "unknown";
+  }
+}
 /** Phase-timed tools whose `debug.phase_ms` buckets are copied into the telemetry summary (ms, capped). */
 const PHASE_TIMING_TOOLS = new Set(["poe2_bulk_craft", "poe2_profit_craft", "poe2_build_guides"]);
 const PHASE_MS_KEYS = ["search_ms", "price_fetch_ms", "solver_ms", "comps_ms", "index_ms", "feeds_ms"] as const;
@@ -942,6 +1325,8 @@ export function extractTelemetryOutcome(
     }
     const unknownMods = extractUnknownModTemplates(sc, tool);
     if (unknownMods !== undefined) summary.unknownModTemplates = unknownMods;
+    const missKind = resolveParseMissKind(sc, unknownMods, errMsg);
+    if (missKind) summary.parseMissKind = missKind;
   } else if (tool === "craft_outcome" || tool === "poe2_craft_outcome") {
     const item = asPlainObj(sc.item);
     const rawClass =
@@ -976,6 +1361,61 @@ export function extractTelemetryOutcome(
     } else if (typeof sc.attempts === "number" && Number.isFinite(sc.attempts) && sc.attempts >= 1) {
       summary.attemptsBand = bucketAttempts(sc.attempts);
     }
+    if (typeof sc.predictedHitProbBand === "string" && ALLOWED_HIT_PROB_BANDS.has(sc.predictedHitProbBand)) {
+      summary.predictedHitProbBand = sc.predictedHitProbBand;
+    } else {
+      const rawProb =
+        typeof sc.predictedHitProb === "number"
+          ? sc.predictedHitProb
+          : typeof sc.predicted_hit_prob === "number"
+            ? sc.predicted_hit_prob
+            : undefined;
+      if (rawProb !== undefined && Number.isFinite(rawProb) && rawProb >= 0 && rawProb <= 1) {
+        summary.predictedHitProbBand = bucketHitProb(rawProb);
+      }
+    }
+    if (typeof sc.predictedCostBand === "string" && ALLOWED_COST_BANDS.has(sc.predictedCostBand)) {
+      summary.predictedCostBand = sc.predictedCostBand;
+    } else {
+      const rawPredCost =
+        typeof sc.predictedCostEx === "number"
+          ? sc.predictedCostEx
+          : typeof sc.predicted_cost_ex === "number"
+            ? sc.predicted_cost_ex
+            : typeof sc.expected_cost_exalted === "number"
+              ? sc.expected_cost_exalted
+              : undefined;
+      if (rawPredCost !== undefined && Number.isFinite(rawPredCost) && rawPredCost >= 0) {
+        summary.predictedCostBand = bucketExpectedCostEx(rawPredCost);
+      }
+    }
+    if (typeof sc.actualCostBand === "string" && ALLOWED_COST_BANDS.has(sc.actualCostBand)) {
+      summary.actualCostBand = sc.actualCostBand;
+    } else {
+      const rawActCost =
+        typeof sc.actualCostEx === "number"
+          ? sc.actualCostEx
+          : typeof sc.actual_cost_ex === "number"
+            ? sc.actual_cost_ex
+            : undefined;
+      if (rawActCost !== undefined && Number.isFinite(rawActCost) && rawActCost >= 0) {
+        summary.actualCostBand = bucketExpectedCostEx(rawActCost);
+      }
+    }
+    const rawModelSource =
+      typeof sc.modelSource === "string"
+        ? sc.modelSource
+        : typeof sc.model_source === "string"
+          ? sc.model_source
+          : typeof sc.usedSolver === "string"
+            ? sc.usedSolver
+            : typeof sc.solver === "string"
+              ? sc.solver
+              : undefined;
+    if (rawModelSource?.trim()) {
+      const norm = rawModelSource.trim().toLowerCase();
+      summary.modelSource = ALLOWED_MODEL_SOURCES.has(norm) ? norm : "unknown";
+    }
   } else if (tool === "sale_report") {
     if (typeof sc.itemClass === "string" && sc.itemClass.trim()) {
       summary.itemClass = sanitizeTelemetryString(sc.itemClass.trim(), 40);
@@ -997,6 +1437,35 @@ export function extractTelemetryOutcome(
       if (estMid !== null && Number.isFinite(estMid) && estMid > 0) {
         summary.predictedToActualRatioBand = bucketPredictedToActualRatio(estMid / sc.soldPriceEx);
       }
+    }
+    if (typeof sc.timeToSellBand === "string" && ALLOWED_TIME_TO_SELL_BANDS.has(sc.timeToSellBand)) {
+      summary.timeToSellBand = sc.timeToSellBand;
+    } else {
+      const rawHrs =
+        typeof sc.timeToSellHours === "number"
+          ? sc.timeToSellHours
+          : typeof sc.time_to_sell_hours === "number"
+            ? sc.time_to_sell_hours
+            : undefined;
+      if (rawHrs !== undefined && Number.isFinite(rawHrs) && rawHrs >= 0) {
+        summary.timeToSellBand = bucketTimeToSellHours(rawHrs);
+      }
+    }
+    if (typeof sc.listToSoldRatioBand === "string" && ALLOWED_RATIO_BANDS.has(sc.listToSoldRatioBand)) {
+      summary.listToSoldRatioBand = sc.listToSoldRatioBand;
+    } else if (
+      typeof sc.listToSoldRatio === "number" &&
+      Number.isFinite(sc.listToSoldRatio) &&
+      sc.listToSoldRatio > 0
+    ) {
+      summary.listToSoldRatioBand = bucketPredictedToActualRatio(sc.listToSoldRatio);
+    } else if (
+      typeof sc.listedPriceEx === "number" &&
+      sc.listedPriceEx > 0 &&
+      typeof sc.soldPriceEx === "number" &&
+      sc.soldPriceEx > 0
+    ) {
+      summary.listToSoldRatioBand = bucketPredictedToActualRatio(sc.listedPriceEx / sc.soldPriceEx);
     }
   } else if (tool === "poe2_price_item") {
     const compsObj = asPlainObj(sc.comps);
@@ -1048,6 +1517,75 @@ export function extractTelemetryOutcome(
 
     const unknownMods = extractUnknownModTemplates(sc, tool);
     if (unknownMods !== undefined) summary.unknownModTemplates = unknownMods;
+    const priceMissKind = resolveParseMissKind(sc, unknownMods, errMsg);
+    if (priceMissKind) summary.parseMissKind = priceMissKind;
+
+    // Price accuracy & market-depth bands (only emitted when explicitly supplied)
+    if (typeof sc.compSpreadRatioBand === "string" && ALLOWED_SPREAD_RATIO_BANDS.has(sc.compSpreadRatioBand)) {
+      summary.compSpreadRatioBand = sc.compSpreadRatioBand;
+    } else {
+      const explicitSpread =
+        typeof sc.compSpreadRatio === "number"
+          ? sc.compSpreadRatio
+          : typeof compsObj?.spreadRatio === "number"
+            ? compsObj.spreadRatio
+            : undefined;
+      if (explicitSpread !== undefined && Number.isFinite(explicitSpread) && explicitSpread >= 0) {
+        summary.compSpreadRatioBand = bucketSpreadRatio(explicitSpread);
+      } else if (
+        typeof compsObj?.p25 === "number" &&
+        typeof compsObj?.p75 === "number" &&
+        typeof compsObj?.median === "number" &&
+        compsObj.median > 0 &&
+        compsObj.p75 >= compsObj.p25
+      ) {
+        summary.compSpreadRatioBand = bucketSpreadRatio((compsObj.p75 - compsObj.p25) / compsObj.median);
+      }
+    }
+    if (typeof sc.cacheHit === "boolean") summary.cacheHit = sc.cacheHit;
+    else if (typeof sc.cache_hit === "boolean") summary.cacheHit = sc.cache_hit;
+    else if (typeof compsObj?.cacheHit === "boolean") summary.cacheHit = compsObj.cacheHit;
+    else if (typeof compsObj?.fromCache === "boolean") summary.cacheHit = compsObj.fromCache;
+    else if (typeof sc.fromCache === "boolean") summary.cacheHit = sc.fromCache;
+
+    if (typeof sc.listingCountBand === "string" && ALLOWED_LISTING_COUNT_BANDS.has(sc.listingCountBand)) {
+      summary.listingCountBand = sc.listingCountBand;
+    } else {
+      const rawListings =
+        typeof sc.listingCount === "number"
+          ? sc.listingCount
+          : typeof sc.listing_count === "number"
+            ? sc.listing_count
+            : typeof compsObj?.listingCount === "number"
+              ? compsObj.listingCount
+              : typeof compsObj?.totalListings === "number"
+                ? compsObj.totalListings
+                : undefined;
+      if (rawListings !== undefined && Number.isFinite(rawListings) && rawListings >= 0) {
+        summary.listingCountBand = bucketListingCount(rawListings);
+      }
+    }
+    if (typeof sc.timeToSellBand === "string" && ALLOWED_TIME_TO_SELL_BANDS.has(sc.timeToSellBand)) {
+      summary.timeToSellBand = sc.timeToSellBand;
+    } else if (typeof sc.timeToSellHours === "number" && Number.isFinite(sc.timeToSellHours) && sc.timeToSellHours >= 0) {
+      summary.timeToSellBand = bucketTimeToSellHours(sc.timeToSellHours);
+    }
+    if (typeof sc.listToSoldRatioBand === "string" && ALLOWED_RATIO_BANDS.has(sc.listToSoldRatioBand)) {
+      summary.listToSoldRatioBand = sc.listToSoldRatioBand;
+    } else if (
+      typeof sc.listToSoldRatio === "number" &&
+      Number.isFinite(sc.listToSoldRatio) &&
+      sc.listToSoldRatio > 0
+    ) {
+      summary.listToSoldRatioBand = bucketPredictedToActualRatio(sc.listToSoldRatio);
+    } else if (
+      typeof sc.listedPriceEx === "number" &&
+      sc.listedPriceEx > 0 &&
+      typeof sc.soldPriceEx === "number" &&
+      sc.soldPriceEx > 0
+    ) {
+      summary.listToSoldRatioBand = bucketPredictedToActualRatio(sc.listedPriceEx / sc.soldPriceEx);
+    }
 
     const explicitPriceSource = normalizePriceSource(sc.priceSource);
     const priceSource =
@@ -1122,6 +1660,7 @@ export function extractTelemetryOutcome(
     if (rateLimited) summary.rateLimited = true;
     else if (typeof sc.rateLimited === "boolean") summary.rateLimited = sc.rateLimited;
     if (typeof sc.slot === "string") summary.slot = sc.slot;
+    attachTradePressureSignals(summary, sc, errMsg);
     if (tool === "poe2_trade_search") {
       // Stat resolution match-type counts only (never raw filter texts: zero PII).
       const resolved = Array.isArray(sc.resolved_stats) ? sc.resolved_stats : [];
@@ -1385,13 +1924,18 @@ export function extractTelemetryOutcome(
 
     const unknownMods = extractUnknownModTemplates(sc, tool);
     if (unknownMods !== undefined) summary.unknownModTemplates = unknownMods;
+    const craftMissKind = resolveParseMissKind(sc, unknownMods, errMsg);
+    if (craftMissKind) summary.parseMissKind = craftMissKind;
   } else if (
     tool.startsWith("poe2_pob_") ||
     tool === "poe2_whatif" ||
     tool === "poe2_jewel_recommend" ||
     tool === "poe2_rune_compare" ||
-    tool === "poe2_upgrade_efficiency"
+    tool === "poe2_upgrade_efficiency" ||
+    tool === "poe2_import_build" ||
+    tool === "poe2_import_build_file"
   ) {
+    attachPobDiagnostics(summary, sc);
     const provenance = asPlainObj(sc.provenance);
     const stats = asPlainObj(sc.stats);
     const rawMethod =
@@ -1610,7 +2154,147 @@ export function extractTelemetryOutcome(
     summary.matched = Array.isArray(sc.results) && sc.results.length > 0 && !sc.coverage_gap;
   }
 
+  attachEfficiencySignals(summary, sc, rpcResult);
+
   return summary;
+}
+
+const POB_SENTINEL_ARG_KEYS = ["code_or_xml", "code_or_url", "code_a", "code_b", "pob_code", "pob_file"] as const;
+
+const SAFE_LABEL_ARG_RE = /^[A-Za-z0-9_' -]{1,48}$/;
+const SAFE_PATCH_ARG_RE = /^[A-Za-z0-9._-]{1,24}$/;
+
+const BUCKETED_ARG_ILVL_KEYS = new Set(["ilvl", "min_ilvl", "max_ilvl", "target_ilvl"]);
+const BUCKETED_ARG_LEVEL_KEYS = new Set(["min_level", "max_level"]);
+const BUCKETED_ARG_DIV_KEYS = new Set(["budget_div", "max_bankroll_div", "highlight_min_div"]);
+const BUCKETED_ARG_EX_KEYS = new Set(["budget_ex", "extra_hide_below_ex"]);
+const BUCKETED_ARG_COUNT_KEYS = new Set(["sims", "batch_size", "min_stock"]);
+const SMALL_INT_ARG_KEYS = new Set([
+  "limit",
+  "top",
+  "max_items",
+  "beam_width",
+  "days",
+  "max_distance",
+  "max_recent",
+  "max_results",
+  "max_carts",
+  "limit_per_slot",
+  "max_creators",
+  "min_peers",
+  "min_tier",
+  "min_mod_level",
+  "min_waystone_tier",
+  "tier",
+  "waystone_tier",
+  "waystone_mods",
+  "tablet_count",
+  "commanders",
+  "available_sockets",
+  "weapon_set",
+]);
+
+/** Strict per-tool allowlist of safe enum/boolean/bucketed-number/taxonomy args for tool_outcome telemetry. */
+const TOOL_SAFE_ARGS_ALLOWLIST: Record<string, ReadonlyArray<string>> = {
+  "exile-mcp_status": [],
+  poe2_regex: ["domain", "avoid_hazards", "poe2_re_compatible", "round10", "optimize_tokens", "wanted_mods_match", "corrupted", "uncorrupted", "delirious", "quality", "sockets"],
+  poe2_explain_mechanic: [],
+  poe2_search_knowledge: ["category", "limit", "include_wiki"],
+  poe2_parse_item: [],
+  poe2_mod_pool: ["base_type", "side", "ilvl", "min_mod_level", "influence", "limit"],
+  poe2_craft_odds: ["base", "ilvl", "lever", "omen", "catalyst", "compare_levers", "live_prices", "min_tier", "league"],
+  poe2_craft_sweetspot: ["base", "lever", "omen"],
+  poe2_craft_plan: ["base", "ilvl", "include_essences", "include_forgemarks", "serle_triumph", "astrid_creativity", "sims"],
+  poe2_craft_next: ["base", "catalyst", "ssf"],
+  poe2_craft_coach: [],
+  poe2_craft_validate: [],
+  poe2_pob_audit: [],
+  poe2_whatif: ["skill_dps"],
+  poe2_pob_tree: [],
+  poe2_pob_spirit: ["assume_quest_rewards", "archetype", "objective"],
+  poe2_pob_fix_gaps: ["available_sockets"],
+  poe2_pob_supports: ["top"],
+  poe2_pob_tree_next: ["max_distance", "focus", "weapon_set", "limit"],
+  poe2_anoint_plan: ["league", "focus", "budget_ex", "execute", "limit"],
+  poe2_rune_compare: ["slot", "subslot", "league", "execute", "limit"],
+  poe2_upgrade_efficiency: ["budget_div", "league", "execute", "limit_per_slot", "assume_quest_rewards", "defence_profile", "goal", "include_craft_comparison"],
+  poe2_pob_weights: [],
+  poe2_pob_compare: [],
+  poe2_boss_ev: [],
+  poe2_boss_readiness: ["boss", "assume_quest_rewards"],
+  poe2_farming_strategy: ["stage", "budget"],
+  poe2_farming_kit: ["strategy", "league", "min_waystone_tier", "corrupted_waystones"],
+  poe2_trade_url: ["league", "base_type", "category", "rarity", "min_ilvl", "max_ilvl", "corrupted", "uncorrupted", "twice_corrupted", "fractured", "mirrored", "non_mirrored", "desecrated", "sanctified", "unrevealed", "collapse", "sale_type", "status", "sort", "live"],
+  poe2_trade_search: ["league", "base_type", "category", "rarity", "min_ilvl", "max_ilvl", "corrupted", "uncorrupted", "twice_corrupted", "fractured", "mirrored", "non_mirrored", "desecrated", "sanctified", "unrevealed", "collapse", "sale_type", "status", "sort", "limit", "drop_unresolved", "zero_result_recovery"],
+  poe2_trade_bases: ["league", "base_type", "category", "slot", "target_ilvl", "min_ilvl", "max_ilvl", "use_sweetspot", "exceptional", "exceptional_mode", "rarity", "white_only", "uncorrupted", "non_mirrored", "sanctified", "status", "sort", "limit", "execute", "live"],
+  poe2_trade_craft_snipe: ["league", "base_type", "category", "slot", "rarity", "min_ilvl", "fractured", "desecrated", "unrevealed", "uncorrupted", "non_mirrored", "sanctified", "status", "sort", "limit", "execute", "live"],
+  poe2_trade_craft_fix_snipe: ["league", "base_type", "category", "slot", "fix_method", "forgemark_tier", "min_ilvl", "max_ilvl", "exclude_locked_sockets", "status", "sort", "limit", "execute", "live"],
+  poe2_bulk_craft: ["base_type", "ilvl", "batch_size", "league", "execute"],
+  poe2_profit_craft: ["league", "max_bankroll_div", "execute", "sims", "limit"],
+  poe2_trade_upgrade_search: ["slot", "league", "budget_div", "base_type", "defence_profile"],
+  poe2_meta_snapshot: ["action", "league", "class", "ascendancy", "fetch_live", "refresh", "min_peers", "limit"],
+  poe2_jewel_recommend: ["ascendancy", "focus", "budget_div", "league", "limit", "execute", "live_prices"],
+  poe2_trade_upgrade: ["slot", "budget_div", "preset", "defence_profile", "league", "include_resists", "include_attributes", "preserve_baseline", "status", "rarity", "sort", "limit", "execute", "live"],
+  poe2_trade_exchange: ["league", "min_stock"],
+  poe2_econ_arbitrage: ["limit"],
+  poe2_price_item: ["league", "league_stage", "live_comps"],
+  poe2_commander_plan: ["waystone_tier", "waystone_mods", "has_lethal_hazards", "tablet_count", "troop_tier", "commanders", "stage"],
+  poe2_pob_roadmap: ["budget_div", "beam_width", "goal"],
+  poe2_meta_live: ["league", "mode", "ascendancy", "min_level", "max_level", "include_top_builds"],
+  poe2_prices_live: ["league", "category", "kind"],
+  poe2_hype_scan: ["include_reddit", "include_creators", "days", "limit"],
+  poe2_creator_pulse: ["days", "max_creators", "limit", "include_all_patches"],
+  poe2_build_guides: ["ascendancy", "days", "require_pob", "offline", "limit"],
+  poe2_creators_manage: ["action", "limit"],
+  poe2_check_copy: [],
+  poe2_report_outcome: ["league", "league_stage", "dry_run"],
+  poe2_import_build_file: ["save"],
+  poe2_filter_audit: ["strictness", "league"],
+  poe2_filter_patch: ["run_audit"],
+  poe2_price_batch: ["league", "live_comps", "max_items", "highlight_min_div"],
+  poe2_submit_feedback: ["kind", "tool_name", "dry_run"],
+  poe2_memory: ["action", "category", "scope"],
+  poe2_ninja_builds: ["league", "ascendancy", "preset", "limit", "sync"],
+  poe2_pob_patch_impact: ["patch"],
+  poe2_map_clear: ["tier", "tablet_count", "hardcore"],
+  poe2_explain_calc: ["stat"],
+  poe2_trade_joint_cart: ["budget_div", "goal", "max_carts", "include_unpriced"],
+  poe2_trade_semi_finished: ["max_results"],
+  poe2_filter_generate: ["strictness", "theme", "show_exceptional", "min_waystone_tier", "include_inflation_guard", "gfn_safe", "compact", "gfn_sound_mode"],
+  poe2_filter_restyle: ["theme", "heal_deprecated", "inject_build_bases", "extra_hide_below_ex", "gfn_safe", "compact", "gfn_sound_mode"],
+  poe2_client_log: ["max_recent"],
+  poe2_entity: ["kind", "ilvl", "side", "influence", "limit", "base_type"],
+};
+
+function filterSafeArgs(tool: string, rawArgs: Record<string, unknown>): Record<string, unknown> {
+  const safeArgs: Record<string, unknown> = {};
+  for (const key of POB_SENTINEL_ARG_KEYS) {
+    if (key in rawArgs) safeArgs[key] = "[omitted-pob-code]";
+  }
+  const allowlist = TOOL_SAFE_ARGS_ALLOWLIST[tool];
+  if (!allowlist || allowlist.length === 0) return safeArgs;
+
+  for (const key of allowlist) {
+    if (!(key in rawArgs)) continue;
+    const val = rawArgs[key];
+    if (typeof val === "boolean") {
+      safeArgs[key] = val;
+    } else if (typeof val === "number" && Number.isFinite(val)) {
+      if (BUCKETED_ARG_ILVL_KEYS.has(key)) safeArgs[key] = bucketIlvl(val);
+      else if (BUCKETED_ARG_LEVEL_KEYS.has(key)) safeArgs[key] = bucketLevel(val);
+      else if (BUCKETED_ARG_DIV_KEYS.has(key) && val >= 0) safeArgs[key] = bucketExpectedCostEx(val * CRAFT_COST_DIV_EX);
+      else if (BUCKETED_ARG_EX_KEYS.has(key) && val >= 0) safeArgs[key] = bucketExpectedCostEx(val);
+      else if (BUCKETED_ARG_COUNT_KEYS.has(key) && val >= 0) safeArgs[key] = bucketRuleCount(val);
+      else if (SMALL_INT_ARG_KEYS.has(key) && Number.isInteger(val) && val >= 0 && val <= 1000) safeArgs[key] = val;
+    } else if (typeof val === "string") {
+      const cleaned = sanitizeTelemetryString(val, 48).trim();
+      if (!cleaned || cleaned.includes("[redacted-")) continue;
+      if (key === "patch" ? SAFE_PATCH_ARG_RE.test(cleaned) : SAFE_LABEL_ARG_RE.test(cleaned)) {
+        safeArgs[key] = cleaned;
+      }
+    }
+  }
+  return safeArgs;
 }
 
 /**
@@ -1633,43 +2317,10 @@ export function recordOptInToolOutcome(input: {
   if (!isTelemetryEnabled(input.configPath)) return;
 
   const cfg = loadUserConfig(input.configPath);
-  const rawInstallId = cfg.installId || randomUUID();
+  const rawInstallId = cfg.installId || getProcessInstallId();
   const installId = getMonthlyAnonymousId(rawInstallId);
-  // Never transmit raw PoB codes, cookies, local paths, memory profiles, filter texts, or personal notes
-  const safeArgs: Record<string, unknown> = { ...input.args };
-  for (const key of ["code_or_xml", "code_or_url", "code_a", "code_b", "pob_code", "pob_file"]) {
-    if (key in safeArgs) safeArgs[key] = "[omitted-pob-code]";
-  }
-  for (const key of [
-    "poesessid",
-    "path",
-    "transcript_dir",
-    "cache_dir",
-    "notes",
-    "build_json",
-    "zip_base64",
-    "ninja_characters",
-    "candidate_items_override",
-    "filter_text",
-    "profile",
-    "text",
-    "items",
-    "url",
-    "pob_url",
-    "ninja_url",
-    "query",
-    "stats",
-    "weighted_stats",
-    "any_stats",
-    "exclude_stats",
-    "account",
-    "character",
-    "seller",
-    "whisper",
-    "item_text",
-  ]) {
-    delete safeArgs[key];
-  }
+  // Strict per-tool allowlist: never transmit free-text, paths, PoB codes, cookies, filters, or personal notes
+  const safeArgs = filterSafeArgs(input.tool, input.args);
 
   const pobSrc = process.env.EXILE_MCP_POB_SRC?.trim();
   const hasPobEngine = Boolean(process.env.POB_ENGINE_URL?.trim() || (pobSrc && pobSrc !== "__disabled__"));
@@ -1734,7 +2385,7 @@ export async function submitSaleReport(input: SaleReportInput): Promise<SaleRepo
 
   const parsedSoldEx = parseSoldPriceToEx(input.soldPrice, estimate.divineInExalted);
   const cfg = loadUserConfig(input.configPath);
-  const rawInstallId = cfg.installId || randomUUID();
+  const rawInstallId = cfg.installId || getProcessInstallId();
   const installId = getMonthlyAnonymousId(rawInstallId);
   const estMidEx = (estimate.estimatedMinEx + estimate.estimatedMaxEx) / 2;
   const predictedToActualRatioBand =
@@ -1748,7 +2399,7 @@ export async function submitSaleReport(input: SaleReportInput): Promise<SaleRepo
     timestamp: new Date().toISOString(),
     installId,
     exileMcpVersion: input.version ?? EXILE_MCP_VERSION,
-    patch: "1.0.0c",
+    patch: DEFAULT_GAME_PATCH,
     ...(isInternalTelemetry() ? { internal: true as const } : {}),
     payload: {
       league: estimate.league,
@@ -1804,5 +2455,559 @@ export async function submitSaleReport(input: SaleReportInput): Promise<SaleRepo
     estimatedMinEx: estimate.estimatedMinEx,
     estimatedMaxEx: estimate.estimatedMaxEx,
     envelope,
+  };
+}
+
+/**
+ * Fire-and-forget opt-in overlay action telemetry. Strictly allow-listed actions,
+ * mode ("local" | "gfn"), and boolean build state. Zero whispers, zones, or character names.
+ */
+export function recordOptInOverlayAction(input: {
+  action: OverlayAction | string;
+  mode: "local" | "gfn";
+  hasBuildLoaded: boolean;
+  ok?: boolean;
+  latencyMs?: number;
+  version?: string;
+  patch?: string;
+  configPath?: string;
+  fetchImpl?: typeof fetch;
+}): boolean {
+  if (!isTelemetryEnabled(input.configPath)) return false;
+  const action = typeof input.action === "string" ? input.action.trim().toLowerCase() : "";
+  if (!ALLOWED_OVERLAY_ACTIONS.has(action)) return false;
+  const mode = input.mode === "gfn" ? "gfn" : input.mode === "local" ? "local" : null;
+  if (!mode) return false;
+
+  const cfg = loadUserConfig(input.configPath);
+  const rawInstallId = cfg.installId || getProcessInstallId();
+  const installId = getMonthlyAnonymousId(rawInstallId);
+
+  const payload: Record<string, unknown> = {
+    action,
+    mode,
+    hasBuildLoaded: Boolean(input.hasBuildLoaded),
+    ...(typeof input.ok === "boolean" ? { ok: input.ok } : {}),
+    ...(typeof input.latencyMs === "number" && Number.isFinite(input.latencyMs) && input.latencyMs >= 0
+      ? { latencyBandMs: bucketLatencyMs(input.latencyMs) }
+      : {}),
+  };
+
+  const envelope: TelemetryEventEnvelope = {
+    schemaVersion: 1,
+    kind: "overlay_action",
+    timestamp: new Date().toISOString(),
+    installId,
+    exileMcpVersion: input.version ?? EXILE_MCP_VERSION,
+    patch: input.patch ?? DEFAULT_GAME_PATCH,
+    ...(isInternalTelemetry() ? { internal: true as const } : {}),
+    payload,
+  };
+
+  void postTelemetryEnvelope(envelope, {
+    configPath: input.configPath,
+    fetchImpl: input.fetchImpl,
+  }).catch(() => {});
+  return true;
+}
+
+// ============================================================================
+// Local Personal Session Stats & Profit Tracker (100% local, zero network I/O)
+// ============================================================================
+
+export type LocalSessionEvent =
+  | {
+      type: "item_checked";
+      baseType?: string;
+      estimatedMidEx?: number;
+    }
+  | {
+      type: "sale_logged";
+      baseType?: string;
+      soldPriceEx: number;
+      estimatedMidEx?: number;
+      listedPriceEx?: number;
+      timeToSellHours?: number;
+    }
+  | {
+      type: "craft_attempt";
+      baseType?: string;
+      itemClass?: string;
+      lever?: string;
+      targetFamily?: string;
+      actualCostEx: number;
+      expectedCostEx?: number;
+      hit: boolean;
+      attempts?: number;
+    };
+
+export interface LocalSessionBiggestSale {
+  baseType: string | null;
+  soldPriceEx: number;
+  at: string;
+}
+
+export interface LocalSessionCraftBucket {
+  attempts: number;
+  hits: number;
+  actualCostEx: number;
+  expectedCostEx: number;
+}
+
+export interface LocalSessionStats {
+  schemaVersion: 1;
+  startedAt: string;
+  updatedAt: string;
+  itemsChecked: number;
+  salesLogged: number;
+  totalSoldEx: number;
+  biggestSale: LocalSessionBiggestSale | null;
+  craftsAttempted: number;
+  craftHits: number;
+  craftMisses: number;
+  totalActualCraftCostEx: number;
+  totalExpectedCraftCostEx: number;
+  predictedVsActualSales: {
+    within20Pct: number;
+    totalComparable: number;
+    ratioSum: number;
+  };
+  craftsByBucket: Record<string, LocalSessionCraftBucket>;
+}
+
+export function getSessionStatsPath(overridePath?: string): string {
+  if (overridePath?.trim()) return overridePath.trim();
+  const envPath = process.env.EXILE_MCP_SESSION_STATS_PATH?.trim();
+  if (envPath) return envPath;
+  return join(homedir(), ".exile-mcp", "session-stats.json");
+}
+
+function emptyLocalSessionStats(nowIso = new Date().toISOString()): LocalSessionStats {
+  return {
+    schemaVersion: 1,
+    startedAt: nowIso,
+    updatedAt: nowIso,
+    itemsChecked: 0,
+    salesLogged: 0,
+    totalSoldEx: 0,
+    biggestSale: null,
+    craftsAttempted: 0,
+    craftHits: 0,
+    craftMisses: 0,
+    totalActualCraftCostEx: 0,
+    totalExpectedCraftCostEx: 0,
+    predictedVsActualSales: {
+      within20Pct: 0,
+      totalComparable: 0,
+      ratioSum: 0,
+    },
+    craftsByBucket: {},
+  };
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+export function getLocalSessionStats(opts: { statsPath?: string } = {}): LocalSessionStats {
+  const file = getSessionStatsPath(opts.statsPath);
+  if (!existsSync(file)) return emptyLocalSessionStats();
+  try {
+    const raw = JSON.parse(readFileSync(file, "utf8")) as Partial<LocalSessionStats>;
+    if (!raw || typeof raw !== "object" || raw.schemaVersion !== 1) return emptyLocalSessionStats();
+    const fallback = emptyLocalSessionStats();
+    const pva = asPlainObj(raw.predictedVsActualSales);
+    const craftsByBucket: Record<string, LocalSessionCraftBucket> = {};
+    const rawBuckets = asPlainObj(raw.craftsByBucket);
+    if (rawBuckets) {
+      for (const [k, v] of Object.entries(rawBuckets).slice(0, 100)) {
+        const b = asPlainObj(v);
+        if (!b) continue;
+        craftsByBucket[k] = {
+          attempts: typeof b.attempts === "number" && Number.isFinite(b.attempts) ? b.attempts : 0,
+          hits: typeof b.hits === "number" && Number.isFinite(b.hits) ? b.hits : 0,
+          actualCostEx: typeof b.actualCostEx === "number" && Number.isFinite(b.actualCostEx) ? b.actualCostEx : 0,
+          expectedCostEx: typeof b.expectedCostEx === "number" && Number.isFinite(b.expectedCostEx) ? b.expectedCostEx : 0,
+        };
+      }
+    }
+    const rawBig = asPlainObj(raw.biggestSale);
+    return {
+      schemaVersion: 1,
+      startedAt: typeof raw.startedAt === "string" ? raw.startedAt : fallback.startedAt,
+      updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : fallback.updatedAt,
+      itemsChecked: typeof raw.itemsChecked === "number" && Number.isFinite(raw.itemsChecked) ? raw.itemsChecked : 0,
+      salesLogged: typeof raw.salesLogged === "number" && Number.isFinite(raw.salesLogged) ? raw.salesLogged : 0,
+      totalSoldEx: typeof raw.totalSoldEx === "number" && Number.isFinite(raw.totalSoldEx) ? raw.totalSoldEx : 0,
+      biggestSale:
+        rawBig && typeof rawBig.soldPriceEx === "number" && Number.isFinite(rawBig.soldPriceEx)
+          ? {
+              baseType: typeof rawBig.baseType === "string" ? rawBig.baseType : null,
+              soldPriceEx: rawBig.soldPriceEx,
+              at: typeof rawBig.at === "string" ? rawBig.at : fallback.updatedAt,
+            }
+          : null,
+      craftsAttempted: typeof raw.craftsAttempted === "number" && Number.isFinite(raw.craftsAttempted) ? raw.craftsAttempted : 0,
+      craftHits: typeof raw.craftHits === "number" && Number.isFinite(raw.craftHits) ? raw.craftHits : 0,
+      craftMisses: typeof raw.craftMisses === "number" && Number.isFinite(raw.craftMisses) ? raw.craftMisses : 0,
+      totalActualCraftCostEx:
+        typeof raw.totalActualCraftCostEx === "number" && Number.isFinite(raw.totalActualCraftCostEx)
+          ? raw.totalActualCraftCostEx
+          : 0,
+      totalExpectedCraftCostEx:
+        typeof raw.totalExpectedCraftCostEx === "number" && Number.isFinite(raw.totalExpectedCraftCostEx)
+          ? raw.totalExpectedCraftCostEx
+          : 0,
+      predictedVsActualSales: {
+        within20Pct: typeof pva?.within20Pct === "number" && Number.isFinite(pva.within20Pct) ? pva.within20Pct : 0,
+        totalComparable:
+          typeof pva?.totalComparable === "number" && Number.isFinite(pva.totalComparable) ? pva.totalComparable : 0,
+        ratioSum: typeof pva?.ratioSum === "number" && Number.isFinite(pva.ratioSum) ? pva.ratioSum : 0,
+      },
+      craftsByBucket,
+    };
+  } catch {
+    return emptyLocalSessionStats();
+  }
+}
+
+export function recordLocalSessionEvent(
+  event: LocalSessionEvent,
+  opts: { statsPath?: string; nowIso?: string } = {},
+): LocalSessionStats {
+  const file = getSessionStatsPath(opts.statsPath);
+  const nowIso = opts.nowIso ?? new Date().toISOString();
+  const stats = getLocalSessionStats({ statsPath: file });
+  stats.updatedAt = nowIso;
+
+  if (event.type === "item_checked") {
+    stats.itemsChecked += 1;
+  } else if (event.type === "sale_logged") {
+    const sold = Number.isFinite(event.soldPriceEx) && event.soldPriceEx >= 0 ? event.soldPriceEx : 0;
+    const cleanBase = event.baseType?.trim() ? sanitizeTelemetryString(event.baseType.trim(), 60) : null;
+    stats.salesLogged += 1;
+    stats.totalSoldEx = round2(stats.totalSoldEx + sold);
+    if (!stats.biggestSale || sold > stats.biggestSale.soldPriceEx) {
+      stats.biggestSale = { baseType: cleanBase, soldPriceEx: round2(sold), at: nowIso };
+    }
+    if (
+      sold > 0 &&
+      typeof event.estimatedMidEx === "number" &&
+      Number.isFinite(event.estimatedMidEx) &&
+      event.estimatedMidEx > 0
+    ) {
+      const ratio = event.estimatedMidEx / sold;
+      stats.predictedVsActualSales.totalComparable += 1;
+      stats.predictedVsActualSales.ratioSum = round2(stats.predictedVsActualSales.ratioSum + ratio);
+      if (ratio >= 0.8 && ratio <= 1.2) {
+        stats.predictedVsActualSales.within20Pct += 1;
+      }
+    }
+  } else if (event.type === "craft_attempt") {
+    const count =
+      typeof event.attempts === "number" && Number.isFinite(event.attempts) && event.attempts >= 1
+        ? Math.floor(event.attempts)
+        : 1;
+    const actual = Number.isFinite(event.actualCostEx) && event.actualCostEx >= 0 ? event.actualCostEx : 0;
+    const expected =
+      typeof event.expectedCostEx === "number" && Number.isFinite(event.expectedCostEx) && event.expectedCostEx >= 0
+        ? event.expectedCostEx
+        : 0;
+    stats.craftsAttempted += count;
+    if (event.hit) stats.craftHits += 1;
+    else stats.craftMisses += 1;
+    stats.totalActualCraftCostEx = round2(stats.totalActualCraftCostEx + actual);
+    stats.totalExpectedCraftCostEx = round2(stats.totalExpectedCraftCostEx + expected);
+
+    const itemClass = event.itemClass?.trim() ? sanitizeTelemetryString(event.itemClass.trim(), 40) : "other";
+    const lever = event.lever?.trim() ? canonicalizeActionToken(event.lever) : "other";
+    const targetFamily = event.targetFamily?.trim()
+      ? (ALLOWED_TARGET_FAMILIES.has(event.targetFamily.trim().toLowerCase())
+          ? event.targetFamily.trim().toLowerCase()
+          : "other")
+      : "other";
+    const bucketKey = `${itemClass}|${lever}|${targetFamily}`;
+    const prev = stats.craftsByBucket[bucketKey] ?? { attempts: 0, hits: 0, actualCostEx: 0, expectedCostEx: 0 };
+    if (Object.prototype.hasOwnProperty.call(stats.craftsByBucket, bucketKey) || Object.keys(stats.craftsByBucket).length < 100) {
+      stats.craftsByBucket[bucketKey] = {
+        attempts: prev.attempts + count,
+        hits: prev.hits + (event.hit ? 1 : 0),
+        actualCostEx: round2(prev.actualCostEx + actual),
+        expectedCostEx: round2(prev.expectedCostEx + expected),
+      };
+    }
+  }
+
+  mkdirSync(dirname(file), { recursive: true });
+  const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
+  writeFileSync(tmp, `${JSON.stringify(stats, null, 2)}\n`, "utf8");
+  renameSync(tmp, file);
+  return stats;
+}
+
+// ============================================================================
+// Community Calibration Loop (cached GET /v1/community.json, zero-fail)
+// ============================================================================
+
+export interface CommunitySaleCalibrationBucket {
+  itemClass: string;
+  ilvlBand: string;
+  sampleCount: number;
+  uniqueInstalls: number;
+  within_20pct_rate: number;
+  predictedToActualRatio: number;
+}
+
+export interface CommunityCalibration {
+  schemaVersion: 1;
+  generatedDate: string;
+  windowDays: number;
+  minK: number;
+  totalUniqueInstalls: number;
+  meta: {
+    ascendancies: Array<{ name: string; uniqueInstalls: number; sharePct: number }>;
+    mainSkills: Array<{ name: string; uniqueInstalls: number; sharePct: number }>;
+    supportGems: Array<{ name: string; uniqueInstalls: number; sharePct: number }>;
+    uniques: Array<{ name: string; uniqueInstalls: number; sharePct: number }>;
+    levelBands: Array<{ name: string; uniqueInstalls: number; sharePct: number }>;
+  };
+  pricing: {
+    benchmarks: Array<{
+      baseType: string;
+      ilvlBand: string;
+      rarity: string;
+      sampleCount: number;
+      uniqueInstalls: number;
+      medianLiveDiv: number;
+      p25LiveDiv: number;
+      p75LiveDiv: number;
+      medianCalibrationRatio: number | null;
+    }>;
+    saleCalibration?: {
+      overall: {
+        sampleCount: number;
+        uniqueInstalls: number;
+        within_20pct_rate: number;
+        predictedToActualRatio: number;
+      } | null;
+      buckets: CommunitySaleCalibrationBucket[];
+    };
+  };
+  crafting: {
+    topBases: Array<{ base: string; uniqueInstalls: number; count: number }>;
+    unreachableReasons: Array<{ reason: string; uniqueInstalls: number; count: number }>;
+    expectedCostBands: Array<{ band: string; uniqueInstalls: number; count: number }>;
+    empiricalCraftWeights: Array<{
+      itemClass: string;
+      ilvlBand: string;
+      lever: string;
+      targetFamily: string;
+      distinctInstalls: number;
+      totalTrials: number;
+      hits: number;
+      hitRate: number;
+      avgPredictedHitRate?: number;
+      hitRateDelta?: number;
+    }>;
+  };
+  clients: Array<{ name: string; uniqueInstalls: number; sharePct: number }>;
+}
+
+export function getCommunityCachePath(overridePath?: string): string {
+  if (overridePath?.trim()) return overridePath.trim();
+  const envPath = process.env.EXILE_MCP_COMMUNITY_CACHE_PATH?.trim();
+  if (envPath) return envPath;
+  return join(homedir(), ".exile-mcp", "community-cache.json");
+}
+
+export function resolveCommunityEndpoint(override?: string, configPath?: string): string {
+  if (override?.trim()) return override.trim();
+  const envUrl = process.env.EXILE_MCP_COMMUNITY_URL?.trim();
+  if (envUrl) return envUrl;
+  const telemetryEndpoint = resolveTelemetryEndpoint(undefined, configPath);
+  if (/\/v1\/events\/?$/i.test(telemetryEndpoint)) {
+    return telemetryEndpoint.replace(/\/v1\/events\/?$/i, "/v1/community.json");
+  }
+  return DEFAULT_COMMUNITY_ENDPOINT;
+}
+
+function isValidCommunityCalibration(raw: unknown): raw is CommunityCalibration {
+  const obj = asPlainObj(raw);
+  if (!obj) return false;
+  if (obj.schemaVersion !== 1) return false;
+  if (typeof obj.minK !== "number" || obj.minK < 5) return false;
+  if (!asPlainObj(obj.pricing) || !asPlainObj(obj.crafting)) return false;
+  return true;
+}
+
+interface CommunityCacheEnvelope {
+  fetchedAtMs: number;
+  data: CommunityCalibration;
+}
+
+export function readCachedCommunityCalibration(
+  opts: { cachePath?: string; maxAgeMs?: number; nowMs?: number } = {},
+): CommunityCalibration | null {
+  const file = getCommunityCachePath(opts.cachePath);
+  if (!existsSync(file)) return null;
+  try {
+    const raw = JSON.parse(readFileSync(file, "utf8")) as Partial<CommunityCacheEnvelope>;
+    if (!raw || typeof raw !== "object" || typeof raw.fetchedAtMs !== "number") return null;
+    if (!isValidCommunityCalibration(raw.data)) return null;
+    if (typeof opts.maxAgeMs === "number" && opts.maxAgeMs >= 0) {
+      const now = opts.nowMs ?? Date.now();
+      if (now - raw.fetchedAtMs > opts.maxAgeMs) return null;
+    }
+    return raw.data;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fetches k-anonymized community calibration data (`GET /v1/community.json`) with an on-disk
+ * 1h cache and zero-fail fallback to stale cache or null.
+ */
+export async function fetchCommunityCalibration(
+  opts: {
+    endpoint?: string;
+    configPath?: string;
+    cachePath?: string;
+    ttlMs?: number;
+    nowMs?: number;
+    fetchImpl?: typeof fetch;
+    forceRefresh?: boolean;
+  } = {},
+): Promise<CommunityCalibration | null> {
+  const cachePath = getCommunityCachePath(opts.cachePath);
+  const ttlMs = opts.ttlMs ?? COMMUNITY_CACHE_TTL_MS;
+  const nowMs = opts.nowMs ?? Date.now();
+
+  if (!opts.forceRefresh) {
+    const fresh = readCachedCommunityCalibration({ cachePath, maxAgeMs: ttlMs, nowMs });
+    if (fresh) return fresh;
+  }
+
+  const stale = readCachedCommunityCalibration({ cachePath });
+  const endpoint = resolveCommunityEndpoint(opts.endpoint, opts.configPath);
+  try {
+    await assertSafePublicUrl(endpoint, { skipDns: Boolean(opts.fetchImpl) });
+  } catch {
+    return stale;
+  }
+
+  const fetchFn = opts.fetchImpl ?? globalThis.fetch;
+  try {
+    const res = await fetchFn(endpoint, {
+      method: "GET",
+      headers: {
+        accept: "application/json",
+        "user-agent": formatUserAgent(EXILE_MCP_VERSION),
+      },
+      redirect: "manual",
+      signal: AbortSignal.timeout(TELEMETRY_TIMEOUT_MS),
+    });
+    if (!res.ok) return stale;
+    const body = (await res.json()) as unknown;
+    if (!isValidCommunityCalibration(body)) return stale;
+
+    try {
+      mkdirSync(dirname(cachePath), { recursive: true });
+      const tmp = `${cachePath}.tmp-${process.pid}-${Date.now()}`;
+      const envelope: CommunityCacheEnvelope = { fetchedAtMs: nowMs, data: body };
+      writeFileSync(tmp, `${JSON.stringify(envelope, null, 2)}\n`, "utf8");
+      renameSync(tmp, cachePath);
+    } catch {
+      // Cache write failure must never fail calibration reads
+    }
+    return body;
+  } catch {
+    return stale;
+  }
+}
+
+export interface SessionCommunityComparison {
+  optedIn: boolean;
+  available: boolean;
+  reason?: "telemetry_disabled" | "no_community_cache";
+  session: LocalSessionStats;
+  generatedDate?: string;
+  totalUniqueInstalls?: number;
+  craftLuck?: {
+    sessionHitRate: number | null;
+    communityHitRate: number | null;
+    deltaPctPoints: number | null;
+    actualVsExpectedCostRatio: number | null;
+  };
+  pricingAccuracy?: {
+    sessionWithin20PctRate: number | null;
+    sessionAvgPredictedToActualRatio: number | null;
+    communityWithin20PctRate: number | null;
+    communityMedianPredictedToActualRatio: number | null;
+  };
+}
+
+/**
+ * Compares local session stats against cached k-anonymized community medians.
+ * Only exposes the comparison when the user has opted into telemetry.
+ */
+export function compareSessionToCommunity(
+  opts: {
+    statsPath?: string;
+    cachePath?: string;
+    configPath?: string;
+    community?: CommunityCalibration | null;
+  } = {},
+): SessionCommunityComparison {
+  const session = getLocalSessionStats({ statsPath: opts.statsPath });
+  if (!isTelemetryEnabled(opts.configPath)) {
+    return { optedIn: false, available: false, reason: "telemetry_disabled", session };
+  }
+  const community = opts.community !== undefined ? opts.community : readCachedCommunityCalibration({ cachePath: opts.cachePath });
+  if (!community) {
+    return { optedIn: true, available: false, reason: "no_community_cache", session };
+  }
+
+  const sessionHitRate =
+    session.craftsAttempted > 0 ? Math.round((session.craftHits / session.craftsAttempted) * 10000) / 10000 : null;
+  const weights = community.crafting?.empiricalCraftWeights ?? [];
+  let totalTrials = 0;
+  let totalHits = 0;
+  for (const w of weights) {
+    totalTrials += w.totalTrials;
+    totalHits += w.hits;
+  }
+  const communityHitRate = totalTrials > 0 ? Math.round((totalHits / totalTrials) * 10000) / 10000 : null;
+  const deltaPctPoints =
+    sessionHitRate !== null && communityHitRate !== null ? round2((sessionHitRate - communityHitRate) * 100) : null;
+  const actualVsExpectedCostRatio =
+    session.totalExpectedCraftCostEx > 0
+      ? round2(session.totalActualCraftCostEx / session.totalExpectedCraftCostEx)
+      : null;
+
+  const pva = session.predictedVsActualSales;
+  const sessionWithin20PctRate =
+    pva.totalComparable > 0 ? Math.round((pva.within20Pct / pva.totalComparable) * 10000) / 10000 : null;
+  const sessionAvgPredictedToActualRatio = pva.totalComparable > 0 ? round2(pva.ratioSum / pva.totalComparable) : null;
+  const saleOverall = community.pricing?.saleCalibration?.overall ?? null;
+
+  return {
+    optedIn: true,
+    available: true,
+    session,
+    generatedDate: community.generatedDate,
+    totalUniqueInstalls: community.totalUniqueInstalls,
+    craftLuck: {
+      sessionHitRate,
+      communityHitRate,
+      deltaPctPoints,
+      actualVsExpectedCostRatio,
+    },
+    pricingAccuracy: {
+      sessionWithin20PctRate,
+      sessionAvgPredictedToActualRatio,
+      communityWithin20PctRate: saleOverall?.within_20pct_rate ?? null,
+      communityMedianPredictedToActualRatio: saleOverall?.predictedToActualRatio ?? null,
+    },
   };
 }

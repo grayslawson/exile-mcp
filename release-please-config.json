@@ -5,18 +5,18 @@
   "include-v-in-tag": true,
   "draft": false,
   "pull-request-title-pattern": "chore(release): release v${version}",
-  "versioning": "prerelease",
-  "prerelease": true,
-  "prerelease-type": "alpha",
+  "versioning": "default",
+  "prerelease": false,
   "bump-minor-pre-major": true,
   "bump-patch-for-minor-pre-major": false,
+  "exclude-paths": ["docs", "site", "benchmarks", "charts", ".github"],
   "changelog-sections": [
     { "type": "feat", "section": "Features" },
     { "type": "fix", "section": "Bug Fixes" },
     { "type": "perf", "section": "Performance & Math" },
-    { "type": "docs", "section": "Documentation" },
-    { "type": "refactor", "section": "Code Refactoring", "hidden": false },
-    { "type": "test", "section": "Tests & Benchmarks", "hidden": false },
+    { "type": "docs", "section": "Documentation", "hidden": true },
+    { "type": "refactor", "section": "Code Refactoring", "hidden": true },
+    { "type": "test", "section": "Tests & Benchmarks", "hidden": true },
     { "type": "build", "section": "Build & Packaging", "hidden": true },
     { "type": "ci", "section": "CI / CD", "hidden": true },
     { "type": "chore", "section": "Miscellaneous", "hidden": true }
@@ -24,6 +24,7 @@
   "packages": {
     ".": {
       "package-name": "exile-mcp",
+      "release-as": "1.0.0",
       "changelog-path": "CHANGELOG.md",
       "extra-files": [
         { "type": "generic", "path": "src/version.ts" },

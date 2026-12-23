@@ -585,7 +585,8 @@ describe("trade/search live Trade2 search execution", () => {
       engine: "exile-mcp",
       version: EXILE_MCP_VERSION,
       patch: "1.0.0c",
-      verifiedByRulesEngine: true,
+      verifiedByRulesEngine: false,
+      confidence: "live_market",
     });
 
     // Ensure tool description passes player-natural glossary check
@@ -2235,5 +2236,326 @@ describe("trade2 search resilience: stats failure, raw IDs, candidates, wait cap
       searchTrade2({ base_type: "Breach Rng" }, { fetchImpl: mockFetch, bypassCache: true, noCache: true }),
     ).rejects.toThrow(/Unknown PoE2 item base type "Breach Rng".*Did you mean .*"Breach Ring"/);
     expect(fetches).toBe(0);
+  });
+});
+
+describe("trade2 search error hardening (#146, #147, #148, #149, #154)", () => {
+  const urlOf = (input: RequestInfo | URL): string =>
+    typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+
+  it("#149: gives actionable hints for magic/affixed base_type, unique passed as base_type, and canonicalizes spacing/casing", async () => {
+    let fetches = 0;
+    const sentBodies: Array<{ query: { type?: string } }> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      fetches++;
+      const url = urlOf(input);
+      if (url.includes("/api/trade2/search/")) {
+        sentBodies.push(JSON.parse(String(init?.body)));
+        return new Response(JSON.stringify({ id: "CANON1", total: 0, result: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ result: [] }), { status: 200 });
+    };
+
+    // Magic flask name passed as base_type -> suggests exact base + category
+    await expect(
+      searchTrade2({ base_type: "Seething Ultimate Life Flask" }, { fetchImpl: mockFetch, bypassCache: true, noCache: true }),
+    ).rejects.toThrow(/Drop magic\/rare affixes.*Ultimate Life Flask.*category/i);
+    expect(fetches).toBe(0);
+
+    // Prefix + suffix around known weapon base
+    await expect(
+      searchTrade2({ base_type: "Brutal Warmonger Bow of the Fox" }, { fetchImpl: mockFetch, bypassCache: true, noCache: true }),
+    ).rejects.toThrow(/Drop magic\/rare affixes.*Warmonger Bow/i);
+    expect(fetches).toBe(0);
+
+    // Unique name passed as base_type -> suggests unique_name + base_type
+    await expect(
+      searchTrade2({ base_type: "Headhunter" }, { fetchImpl: mockFetch, bypassCache: true, noCache: true }),
+    ).rejects.toThrow(/unique item name.*unique_name: "Headhunter".*base_type: "Heavy Belt"/i);
+    expect(fetches).toBe(0);
+
+    // Whitespace / casing mismatch canonicalizes cleanly and POSTs canonical base type
+    await searchTrade2({ base_type: "  breach   ring  " }, { fetchImpl: mockFetch, bypassCache: true, noCache: true });
+    expect(fetches).toBe(1);
+    expect(sentBodies[0]!.query.type).toBe("Breach Ring");
+  });
+
+  it("#149: attaches closest base types and category hint when upstream returns HTTP 400 Unknown item base type", async () => {
+    const errFetch: typeof fetch = async () =>
+      new Response(JSON.stringify({ error: { code: 2, message: "Unknown item base type" } }), {
+        status: 400,
+        headers: { "content-type": "application/json" },
+      });
+
+    const err = (await searchTrade2(
+      { base_type: "Golden Obi" },
+      { fetchImpl: errFetch, bypassCache: true, noCache: true },
+    ).catch((e: unknown) => e)) as Trade2RequestError;
+
+    expect(err).toBeInstanceOf(Trade2RequestError);
+    expect(err.code).toBe("http_error");
+    expect(err.status).toBe(400);
+    expect(err.message).toContain("HTTP 400: Unknown item base type");
+    expect(err.message).toMatch(/Did you mean /);
+    expect(err.message).not.toMatch(/Did you mean [^?]*\bGolden Obi\b/);
+    expect(err.message).toMatch(/category/i);
+  });
+
+  it("#148: canonicalizes unique_name, rejects base_type passed as unique_name, and hints on HTTP 400 Unknown item name", async () => {
+    const sentBodies: Array<{ query: { name?: string } }> = [];
+    const okFetch: typeof fetch = async (input, init) => {
+      const url = urlOf(input);
+      if (url.includes("/api/trade2/search/")) {
+        sentBodies.push(JSON.parse(String(init?.body)));
+        return new Response(JSON.stringify({ id: "UNIQ1", total: 0, result: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ result: [] }), { status: 200 });
+    };
+
+    // Case + curly apostrophe + extra spaces canonicalization
+    await searchTrade2({ unique_name: "  adonia\u2019s   ego  " }, { fetchImpl: okFetch, bypassCache: true, noCache: true });
+    expect(sentBodies[0]!.query.name).toBe("Adonia's Ego");
+
+    // Diacritic folding canonicalization
+    await searchTrade2({ unique_name: "mjolner" }, { fetchImpl: okFetch, bypassCache: true, noCache: true });
+    expect(sentBodies[1]!.query.name).toBe("Mj\u00f6lner");
+
+    // Base type passed as unique_name fails before POST with actionable hint
+    let baseCalls = 0;
+    await expect(
+      searchTrade2(
+        { unique_name: "Breach Ring" },
+        {
+          fetchImpl: async () => {
+            baseCalls++;
+            return new Response("{}", { status: 200 });
+          },
+          bypassCache: true,
+          noCache: true,
+        },
+      ),
+    ).rejects.toThrow(/item base type, not a unique name.*base_type: "Breach Ring"/i);
+    expect(baseCalls).toBe(0);
+
+    // Unknown unique name (not in bundled pack) proceeds to upstream; HTTP 400 Unknown item name gets fuzzy hints
+    const unknownNameFetch: typeof fetch = async () =>
+      new Response(JSON.stringify({ error: { code: 2, message: "Unknown item name" } }), {
+        status: 400,
+        headers: { "content-type": "application/json" },
+      });
+
+    const err = (await searchTrade2(
+      { unique_name: "Headhuntr" },
+      { fetchImpl: unknownNameFetch, bypassCache: true, noCache: true },
+    ).catch((e: unknown) => e)) as Trade2RequestError;
+
+    expect(err).toBeInstanceOf(Trade2RequestError);
+    expect(err.code).toBe("http_error");
+    expect(err.status).toBe(400);
+    expect(err.message).toContain("HTTP 400: Unknown item name");
+    expect(err.message).toMatch(/Did you mean .*"Headhunter"/);
+    expect(err.message).toMatch(/Verify the exact PoE2 unique name/i);
+
+    // Through MCP handler, surfaces structuredContent cleanly without leaking raw unhinted errors
+    vi.stubGlobal("fetch", unknownNameFetch as typeof fetch);
+    const handle = createExileMcpMcpHandler();
+    const res = await handle({
+      jsonrpc: "2.0",
+      id: 148,
+      method: "tools/call",
+      params: { name: "poe2_trade_search", arguments: { unique_name: "Headhuntr" } },
+    });
+    const payload = res!.result as { isError?: boolean; structuredContent: Record<string, unknown> };
+    expect(payload.isError).toBe(true);
+    expect(payload.structuredContent).toMatchObject({
+      error_code: "http_error",
+      status: 400,
+    });
+    expect(String(payload.structuredContent.error)).toMatch(/Did you mean .*"Headhunter"/);
+  });
+
+  it("#147 & #154: falls back to stale cache (partial: true) on 600s 429 and active ~502s cooldowns, and throws actionable error when uncached", async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "exile-mcp-rl-stale-"));
+    try {
+      let now = 1_850_000_000_000;
+      const seedFetch: typeof fetch = async (input) => {
+        if (urlOf(input).includes("/api/trade2/search/")) {
+          return new Response(JSON.stringify({ id: "SEED1", total: 1, result: ["rl1"] }), { status: 200 });
+        }
+        return new Response(
+          JSON.stringify({
+            result: [{ id: "rl1", listing: { price: { amount: 2, currency: "divine" } }, item: { baseType: "Gold Ring" } }],
+          }),
+          { status: 200 },
+        );
+      };
+
+      const seeded = await searchTrade2(
+        { base_type: "Gold Ring" },
+        { fetchImpl: seedFetch, cacheDir: tempDir, nowImpl: () => now, sleepImpl: async () => {} },
+      );
+      expect(seeded.items).toHaveLength(1);
+
+      // Advance past normal 5min disk search-cache TTL, inside 30min stale TTL
+      now += 6 * 60_000;
+      let calls = 0;
+      const rateLimited600Fetch: typeof fetch = async () => {
+        calls++;
+        return new Response(JSON.stringify({ error: { message: "Rate limit exceeded" } }), {
+          status: 429,
+          headers: {
+            "retry-after": "600",
+            "x-rate-limit-policy": "trade-search-request-limit",
+            "x-rate-limit-rules": "Ip",
+            "x-rate-limit-ip": "5:10:600",
+            "x-rate-limit-ip-state": "5:10:600",
+          },
+        });
+      };
+
+      // #147: HTTP 429 with Retry-After 600 returns stale cached result (partial: true)
+      const partial429 = await searchTrade2(
+        { base_type: "Gold Ring" },
+        { fetchImpl: rateLimited600Fetch, cacheDir: tempDir, nowImpl: () => now, sleepImpl: async () => {} },
+      );
+      expect(calls).toBe(1);
+      expect(partial429.partial).toBe(true);
+      expect(partial429.provenance.cached).toBe(true);
+      expect(partial429.items[0]?.id).toBe("rl1");
+      expect(partial429.warnings.some((w) => /rate limited.*600s/i.test(w))).toBe(true);
+
+      // #154: Active cooldown ~502s later returns stale cached result WITHOUT touching the network
+      now += 98_000;
+      const partialCooldown = await searchTrade2(
+        { base_type: "Gold Ring" },
+        { fetchImpl: rateLimited600Fetch, cacheDir: tempDir, nowImpl: () => now, sleepImpl: async () => {} },
+      );
+      expect(calls).toBe(1);
+      expect(partialCooldown.partial).toBe(true);
+      expect(partialCooldown.warnings.some((w) => /rate limited.*502s/i.test(w))).toBe(true);
+
+      // Uncached query during active ~502s cooldown throws clean, actionable rate_limited error
+      const uncachedErr = (await searchTrade2(
+        { base_type: "Sapphire Ring" },
+        { fetchImpl: rateLimited600Fetch, cacheDir: tempDir, nowImpl: () => now, sleepImpl: async () => {} },
+      ).catch((e: unknown) => e)) as Trade2RequestError;
+      expect(calls).toBe(1);
+      expect(uncachedErr).toBeInstanceOf(Trade2RequestError);
+      expect(uncachedErr.code).toBe("rate_limited");
+      expect(uncachedErr.retryAfterSec).toBe(502);
+      expect(uncachedErr.message).toMatch(/rate limit cooldown active; retry after ~502s/i);
+      expect(uncachedErr.message).toMatch(/reduce concurrent searches|wait for the cooldown/i);
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("#146: retries transient HTTP 522, extracts HTML/plain/JSON error details, and falls back to stale cache", async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "exile-mcp-522-"));
+    try {
+      let now = 1_860_000_000_000;
+      let attempts = 0;
+      const slept: number[] = [];
+
+      // Transient 522 retries and succeeds cleanly
+      const transient522Fetch: typeof fetch = async (input) => {
+        attempts++;
+        if (attempts === 1) {
+          return new Response("<html><head><title>522: Connection timed out</title></head></html>", {
+            status: 522,
+            headers: { "content-type": "text/html" },
+          });
+        }
+        if (urlOf(input).includes("/api/trade2/search/")) {
+          return new Response(JSON.stringify({ id: "OK522", total: 1, result: ["f522"] }), { status: 200 });
+        }
+        return new Response(
+          JSON.stringify({
+            result: [{ id: "f522", listing: { price: { amount: 4, currency: "exalted" } }, item: { baseType: "Ruby Ring" } }],
+          }),
+          { status: 200 },
+        );
+      };
+
+      const recovered = await searchTrade2(
+        { base_type: "Ruby Ring" },
+        {
+          fetchImpl: transient522Fetch,
+          cacheDir: tempDir,
+          nowImpl: () => now,
+          sleepImpl: async (ms) => {
+            slept.push(ms);
+          },
+        },
+      );
+      expect(attempts).toBe(3); // 522 + search + fetch
+      expect(slept).toHaveLength(1);
+      expect(recovered.items[0]?.id).toBe("f522");
+
+      // Persistent 522 with stale cache (past 5min disk search-cache TTL) -> returns partial cached result
+      now += 6 * 60_000;
+      const persistent522Fetch: typeof fetch = async () =>
+        new Response("<html><head><title>522: Connection timed out</title></head></html>", {
+          status: 522,
+          headers: { "content-type": "text/html" },
+        });
+      const partial522 = await searchTrade2(
+        { base_type: "Ruby Ring" },
+        {
+          fetchImpl: persistent522Fetch,
+          cacheDir: tempDir,
+          nowImpl: () => now,
+          maxRetries: 1,
+          sleepImpl: async () => {},
+        },
+      );
+      expect(partial522.partial).toBe(true);
+      expect(partial522.items[0]?.id).toBe("f522");
+      expect(partial522.warnings.some((w) => /HTTP 522/.test(w))).toBe(true);
+
+      // Persistent 522 with NO cache extracts HTML <title> detail instead of bare HTTP 522
+      resetTrade2RateLimitState();
+      const err522 = (await searchTrade2(
+        { base_type: "Gold Ring" },
+        {
+          fetchImpl: persistent522Fetch,
+          cacheDir: tempDir,
+          nowImpl: () => now,
+          maxRetries: 1,
+          sleepImpl: async () => {},
+        },
+      ).catch((e: unknown) => e)) as Trade2RequestError;
+      expect(err522).toBeInstanceOf(Trade2RequestError);
+      expect(err522.status).toBe(522);
+      expect(err522.message).toContain("522: Connection timed out");
+
+      // Non-JSON plain text, JSON string error, and empty body + statusText all surface detail
+      resetTrade2RateLimitState();
+      const cases: Array<{ res: () => Response; expected: RegExp }> = [
+        { res: () => new Response("Upstream exploded", { status: 500 }), expected: /HTTP 500: Upstream exploded/ },
+        {
+          res: () => new Response(JSON.stringify({ error: "Invalid filter combo" }), { status: 400 }),
+          expected: /HTTP 400: Invalid filter combo/,
+        },
+        {
+          res: () => new Response(JSON.stringify({ errors: [{ message: "Bad field A" }, { message: "Bad field B" }] }), { status: 400 }),
+          expected: /HTTP 400: Bad field A; Bad field B/,
+        },
+        {
+          res: () => new Response("", { status: 418, statusText: "I'm a teapot" }),
+          expected: /HTTP 418: I'm a teapot/,
+        },
+      ];
+      for (const c of cases) {
+        const e = (await searchTrade2(
+          { base_type: "Sapphire Ring" },
+          { fetchImpl: async () => c.res(), bypassCache: true, noCache: true, maxRetries: 0, sleepImpl: async () => {} },
+        ).catch((err: unknown) => err)) as Trade2RequestError;
+        expect(e).toBeInstanceOf(Trade2RequestError);
+        expect(e.message).toMatch(c.expected);
+      }
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 });

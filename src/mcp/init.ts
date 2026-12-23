@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -135,7 +135,20 @@ function writeIdempotent(filePath: string, content: string, written: string[], u
       return;
     }
   }
-  writeFileSync(filePath, content, "utf8");
+  const tmpPath = `${filePath}.tmp-${process.pid}-${Date.now()}`;
+  try {
+    writeFileSync(tmpPath, content, "utf8");
+    renameSync(tmpPath, filePath);
+  } catch (err) {
+    if (existsSync(tmpPath)) {
+      try {
+        rmSync(tmpPath, { force: true });
+      } catch {
+        // ignore cleanup error
+      }
+    }
+    throw err;
+  }
   written.push(filePath);
 }
 
@@ -390,7 +403,7 @@ export function resolveClientConfigPath(target: InitTarget, opts: ResolveClientP
     case "codex":
       return join(isGlobal ? home : dir, ".codex", "config.toml");
     case "antigravity":
-      return isGlobal ? join(home, ".gemini", "settings.json") : join(dir, ".mcp.json");
+      return isGlobal ? join(home, ".gemini", "antigravity", "mcp_config.json") : join(dir, ".mcp.json");
     case "gemini":
       return join(isGlobal ? home : dir, ".gemini", "settings.json");
     case "cline":
@@ -512,10 +525,10 @@ export function runInit(opts: InitOptions = {}): InitResult {
   if (useAll || opts.windsurf) targets.push("windsurf");
   if (useAll || opts.codex) targets.push("codex");
   if (useAll || opts.antigravity) targets.push("antigravity");
-  if (opts.gemini) targets.push("gemini");
-  if (opts.cline) targets.push("cline");
-  if (opts.roo) targets.push("roo");
-  if (opts.zed) targets.push("zed");
+  if (useAll || opts.gemini) targets.push("gemini");
+  if (useAll || opts.cline) targets.push("cline");
+  if (useAll || opts.roo) targets.push("roo");
+  if (useAll || opts.zed) targets.push("zed");
   if (useAll || opts.opencode) targets.push("opencode");
   if (useAll || opts.t3) targets.push("t3");
 
@@ -575,7 +588,9 @@ export function runInit(opts: InitOptions = {}): InitResult {
     const openclawPluginDir = join(opts.global ? homedir() : targetDir, ".openclaw", "plugins", "exile-mcp");
     const openclawManifest = join(pkgRoot, "openclaw.plugin.json");
     if (existsSync(openclawManifest)) {
-      trackWrite(join(openclawPluginDir, "openclaw.plugin.json"), readFileSync(openclawManifest, "utf8"));
+      const rawManifest = readFileSync(openclawManifest, "utf8");
+      const renderedManifest = rawManifest.replaceAll("exile-mcp@latest", spec);
+      trackWrite(join(openclawPluginDir, "openclaw.plugin.json"), renderedManifest);
     }
     trackCopyDir(skillsSrc, join(openclawPluginDir, "skills"));
   }
@@ -593,20 +608,25 @@ export function runInit(opts: InitOptions = {}): InitResult {
       seen.add(vsPath);
       mergeVsCodeMcpJson(vsPath, spec, written, unchanged, skipped);
     }
+    trackWrite(join(dirname(vsPath), "rules", "poe2-exile-mcp.md"), POE2_RULES_MD);
   }
 
   if (targets.includes("windsurf")) {
-    trackMcpJson(resolveClientConfigPath("windsurf", pathOpts));
+    const wsPath = resolveClientConfigPath("windsurf", pathOpts);
+    trackMcpJson(wsPath);
+    trackWrite(join(dirname(wsPath), "rules", "poe2-exile-mcp.md"), POE2_RULES_MD);
   }
 
   if (targets.includes("codex")) {
     const agentsDir = opts.global ? join(homedir(), ".agents") : join(targetDir, ".agents");
+    const codexDir = opts.global ? join(homedir(), ".codex") : join(targetDir, ".codex");
     if (!opts.global) {
       trackMcpJson(join(targetDir, ".mcp.json"));
     }
     trackCodexToml(resolveClientConfigPath("codex", pathOpts));
     trackCopyDir(skillsSrc, join(agentsDir, "skills"));
     trackWrite(join(agentsDir, "poe2-exile-mcp.md"), POE2_RULES_MD);
+    trackWrite(join(codexDir, "rules", "poe2-exile-mcp.md"), POE2_RULES_MD);
   }
 
   if (targets.includes("antigravity")) {
@@ -618,21 +638,21 @@ export function runInit(opts: InitOptions = {}): InitResult {
   }
 
   if (targets.includes("gemini")) {
-    trackMcpJson(resolveClientConfigPath("gemini", pathOpts));
+    const gemPath = resolveClientConfigPath("gemini", pathOpts);
+    trackMcpJson(gemPath);
+    trackWrite(join(dirname(gemPath), "poe2-exile-mcp.md"), POE2_RULES_MD);
   }
 
   if (targets.includes("cline")) {
     trackMcpJson(resolveClientConfigPath("cline", pathOpts));
-    if (!opts.global) {
-      trackWrite(join(targetDir, ".clinerules", "poe2-exile-mcp.md"), POE2_RULES_MD);
-    }
+    const clineRulesRoot = opts.global ? homedir() : targetDir;
+    trackWrite(join(clineRulesRoot, ".clinerules", "poe2-exile-mcp.md"), POE2_RULES_MD);
   }
 
   if (targets.includes("roo")) {
     trackMcpJson(resolveClientConfigPath("roo", pathOpts));
-    if (!opts.global) {
-      trackWrite(join(targetDir, ".roo", "rules", "poe2-exile-mcp.md"), POE2_RULES_MD);
-    }
+    const rooRulesRoot = opts.global ? homedir() : targetDir;
+    trackWrite(join(rooRulesRoot, ".roo", "rules", "poe2-exile-mcp.md"), POE2_RULES_MD);
   }
 
   if (targets.includes("zed")) {
@@ -649,6 +669,10 @@ export function runInit(opts: InitOptions = {}): InitResult {
       seen.add(ocPath);
       mergeOpenCodeJson(ocPath, spec, written, unchanged, skipped);
     }
+    const ocRulesDir = opts.global
+      ? join(dirname(ocPath), "rules")
+      : join(targetDir, ".opencode", "rules");
+    trackWrite(join(ocRulesDir, "poe2-exile-mcp.md"), POE2_RULES_MD);
   }
 
   if (targets.includes("t3")) {

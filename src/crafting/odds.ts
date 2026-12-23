@@ -509,6 +509,8 @@ export interface ComputeOddsInput {
   skipWarnings?: boolean;
 }
 
+export type CraftOddsWeightSource = WeightSource | "incomplete_base_pool";
+
 export interface CraftOddsResultWithDetails extends CraftOddsResult {
   omens?: string[];
   catalyst?: string | null;
@@ -519,16 +521,22 @@ export interface CraftOddsResultWithDetails extends CraftOddsResult {
   exclusivePool?: string;
   hitProbabilityRange?: OddsRange;
   expectedAttemptsRange?: AttemptsRange | null;
-  weightSource?: WeightSource;
+  weightSource?: CraftOddsWeightSource;
 }
 
 function attachOddsRange(
   result: CraftOddsResultWithDetails,
-  weightSource: WeightSource,
+  weightSource: CraftOddsWeightSource,
 ): CraftOddsResultWithDetails {
-  const resolvedSource: WeightSource =
-    result.hitProbability <= 0 || result.hitProbability >= 1 ? "deterministic" : weightSource;
-  const range = computeOddsRange(result.hitProbability, { weightSource: resolvedSource });
+  const isIncomplete = weightSource === "incomplete_base_pool";
+  const resolvedSource: CraftOddsWeightSource = isIncomplete
+    ? "incomplete_base_pool"
+    : result.hitProbability <= 0 || result.hitProbability >= 1
+      ? "deterministic"
+      : weightSource;
+  const range = computeOddsRange(result.hitProbability, {
+    weightSource: isIncomplete ? "community_estimate" : (resolvedSource as WeightSource),
+  });
   return {
     ...result,
     hitProbabilityRange: range.hitProbabilityRange,
@@ -1490,6 +1498,26 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
     }
   }
 
+  const isGenericBasePool = /\(BASE\)$/i.test(input.pool.itemClass);
+  const targetMatchedSides = new Set(matched.map((t) => t.side));
+  const desecratedTiersOnTargetSide = isDesecrate
+    ? eligible.filter((t) => t.influence === "Desecrated" && (targetMatchedSides.size === 0 || targetMatchedSides.has(t.side))).length
+    : 0;
+  const eligibleDistinctGroupCount = new Set(eligible.map((t) => t.group.toLowerCase())).size;
+  const incompleteBasePool =
+    isDesecrate && isGenericBasePool && desecratedTiersOnTargetSide === 0 && eligibleDistinctGroupCount <= 3 && matched.length > 0;
+  if (incompleteBasePool) {
+    const bareClass = input.pool.itemClass.replace(/\s*\(BASE\)$/i, "").trim();
+    warnings.push(
+      `Incomplete generic base pool (${input.pool.itemClass}): 0 Desecrated modifiers and only ${eligibleDistinctGroupCount} eligible modifier group(s) on the target side. Do NOT treat these odds as deterministic — pick a concrete subtype such as "${bareClass} (INT)", "${bareClass} (STR)", or "${bareClass} (DEX)" for accurate Desecrate odds.`,
+    );
+  }
+  if (isDesecrate && hasAbyssalEchoes && hitProb >= 1) {
+    warnings.push(
+      "Omen of Abyssal Echoes has no effect when hit probability is already 100% — omit Abyssal Echoes on this step.",
+    );
+  }
+
   return attachOddsRange(
     {
       base: input.pool.itemClass,
@@ -1518,7 +1546,7 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
       })),
       provenance: input.provenance ?? defaultProvenance,
     },
-    hitProb <= 0 || hitProb >= 1 ? "deterministic" : "community_estimate",
+    incompleteBasePool ? "incomplete_base_pool" : hitProb <= 0 || hitProb >= 1 ? "deterministic" : "community_estimate",
   );
 }
 

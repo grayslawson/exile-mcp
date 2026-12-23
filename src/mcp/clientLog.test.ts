@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createExileMcpMcpHandler, EXILE_MCP_TOOLS } from "./server.js";
+import { createExileMcpMcpHandler, EXILE_MCP_TOOLS, resolveTextOrFileInput } from "./server.js";
 import {
   parseClientLogLine,
   applyClientLogEvent,
@@ -76,11 +76,56 @@ describe("poe2_client_log tool", () => {
       method: "tools/call",
       params: { name: "poe2_client_log", arguments: { path: "/nonexistent/Client.txt" } },
     });
-    const sc = (res?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    const sc = (res?.result as { structuredContent: Record<string, unknown>; isError?: boolean }).structuredContent;
+    expect((res?.result as { isError?: boolean }).isError).toBe(true);
     expect(sc.parsed).toBe(0);
     expect(sc.events).toHaveLength(0);
     expect(typeof sc.error).toBe("string");
     expect(sc.source).toBe("/nonexistent/Client.txt");
+  });
+
+  it("blocks local file access when allowLocalFiles is false (HTTP mode)", async () => {
+    expect(() => resolveTextOrFileInput("@/etc/passwd", { allowLocalFiles: false })).toThrow(/--allow-local-files/);
+    expect(resolveTextOrFileInput("/nonexistent/secret.txt", { allowLocalFiles: false })).toBe("/nonexistent/secret.txt");
+
+    const handle = createExileMcpMcpHandler({ profile: "full", allowLocalFiles: false });
+
+    const logRes = await handle({
+      jsonrpc: "2.0",
+      id: 10,
+      method: "tools/call",
+      params: { name: "poe2_client_log", arguments: { path: "/etc/passwd" } },
+    });
+    expect((logRes?.result as { isError?: boolean }).isError).toBe(true);
+    const logSc = (logRes?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(String(logSc.error)).toMatch(/--allow-local-files/);
+
+    const hypeRes = await handle({
+      jsonrpc: "2.0",
+      id: 11,
+      method: "tools/call",
+      params: { name: "poe2_hype_scan", arguments: { transcript_dir: "/tmp/transcripts" } },
+    });
+    expect((hypeRes?.result as { isError?: boolean }).isError).toBe(true);
+    expect((hypeRes?.result as { content: Array<{ text: string }> }).content[0]?.text).toMatch(/--allow-local-files/);
+
+    const buildRes = await handle({
+      jsonrpc: "2.0",
+      id: 12,
+      method: "tools/call",
+      params: { name: "poe2_import_build_file", arguments: { path: "/tmp/build.zip" } },
+    });
+    expect((buildRes?.result as { isError?: boolean }).isError).toBe(true);
+    expect((buildRes?.result as { content: Array<{ text: string }> }).content[0]?.text).toMatch(/--allow-local-files/);
+
+    const parseRes = await handle({
+      jsonrpc: "2.0",
+      id: 13,
+      method: "tools/call",
+      params: { name: "poe2_parse_item", arguments: { text: "@/tmp/item.txt" } },
+    });
+    expect((parseRes?.result as { isError?: boolean }).isError).toBe(true);
+    expect((parseRes?.result as { content: Array<{ text: string }> }).content[0]?.text).toMatch(/--allow-local-files/);
   });
 
   it("ignores blank input and returns initial state", async () => {

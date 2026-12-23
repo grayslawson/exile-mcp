@@ -21,7 +21,7 @@ describe("Glama release build spec", () => {
     expect(glama.baseImage).toBe("debian:trixie-slim");
     expect(glama.nodeVersion).toBe("26");
     expect(glama.buildSteps).toEqual(
-      expect.arrayContaining(["npm install --ignore-scripts --no-audit --no-fund", "npm run build"]),
+      expect.arrayContaining(["npm ci --ignore-scripts --no-audit --no-fund", "npm run build"]),
     );
 
     const cli = pkg.bin?.["exile-mcp"];
