@@ -707,6 +707,10 @@ function isConfidentExplainMatch(m: ScoredMatch): boolean {
 function isConfidentSearchMatch(m: ScoredMatch): boolean {
   if (m.finalScore < MIN_SEARCH_SCORE) return false;
   if (!m.hasPhraseMatch && m.idfCoverage < MIN_SEARCH_COVERAGE) return false;
+  // One incidental token must not answer a longer multi-token query. Without this, a lone
+  // shared keyword (e.g. "harvest" in "harvest horticrafting seed enchantment") can clear the
+  // bar purely because adding unrelated corpus entries shifts IDF coverage.
+  if (!m.hasPhraseMatch && m.matchedTokenCount < 2 && m.queryTokenCount >= 3) return false;
   if (!m.hasStrongMatch && (m.matchedTokenCount < 2 || m.finalScore < MIN_SEARCH_BODY_ONLY_SCORE)) {
     return false;
   }
