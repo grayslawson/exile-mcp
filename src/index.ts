@@ -257,7 +257,6 @@ export {
 export {
   analyzePobTree,
   planNextTreeNodes,
-  scorePassiveStatsForBuild,
   resolveTreePack,
   lookupTreeNode,
   clearTreeCache,

@@ -1,4 +1,4 @@
-import { list, pctChange, runOp } from "./engine.js";
+import { list, pctChange, pobSetupCommand, runOp } from "./engine.js";
 import { decodePobCodeToXml, parsePobBuild, type ParsedPobBuild, type PobSkillGroup } from "./parser.js";
 
 export interface SupportGemCandidate {
@@ -165,7 +165,8 @@ export interface SupportSweepResult {
   warnings?: string[];
   /** Which socket group was analysed and why, when `skill_name` was given. */
   skill_group_choice?: string;
-  calculation: "pob_engine" | "heuristic_estimate";
+  calculation: "pob_engine" | "pob_engine_required";
+  setup_hint?: string;
   /** Engine only: what each socketed support adds, per PoB. */
   current_supports?: Array<{ name: string; dps_share_pct: number }>;
   /** Engine only: supports PoB would rank as a DPS gain that do not fit this build. */
@@ -180,12 +181,11 @@ export interface SupportRecommendation {
   notes: string;
   legal: boolean;
   blocked_reason?: string;
-  /** Catalog estimate (heuristic only). */
-  moreDpsPct?: number;
+  /** Mana cost multiplier (metadata from catalog). */
   manaCostMult?: number;
-  /** PoB calculation: change from swapping this support in for `replaces`. */
-  dps_delta_pct?: number;
-  ehp_delta_pct?: number;
+  /** PoB calculation: change from swapping this support in for `replaces`; null when engine unavailable. */
+  dps_delta_pct?: number | null;
+  ehp_delta_pct?: number | null;
   replaces?: string;
   /** The DPS gain depends on something PoB assumes is always true. */
   conditional?: true;
@@ -472,14 +472,23 @@ export function rankSupportGems(
   const legalRecs = filtered.filter((r) => r.legal);
   const blockedRecs = filtered.filter((r) => !r.legal);
   const legalSlots = Math.max(0, topLimit - blockedRecs.length);
-  const ranked = [...legalRecs.slice(0, legalSlots), ...blockedRecs.slice(0, topLimit)];
+  const setupHint = pobSetupCommand();
+  warnings.push(`PoB2 engine required for simulated support DPS/EHP deltas — listing legal candidates without guessed % multipliers. Setup: ${setupHint}`);
+  const ranked: SupportRecommendation[] = [...legalRecs.slice(0, legalSlots), ...blockedRecs.slice(0, topLimit)].map(
+    ({ moreDpsPct: _moreDpsPct, ...rest }) => ({
+      ...rest,
+      dps_delta_pct: null,
+      ehp_delta_pct: null,
+    }),
+  );
 
   return {
     main_skill: targetSkill,
     target_skill: targetSkill,
     skill_group_index: targetIndex,
     ...(choice ? { skill_group_choice: choice } : {}),
-    calculation: "heuristic_estimate",
+    calculation: "pob_engine_required",
+    setup_hint: setupHint,
     ...(targetGroup?.source ? { skill_source: targetGroup.source } : {}),
     ...(isGranted ? { is_granted_skill: true } : {}),
     ...(socketedSupports.length > 0 ? { socketed_supports: socketedSupports } : {}),
@@ -538,8 +547,13 @@ export async function rankSupportGemsWithEngine(
       { env: opts.env },
     );
   } catch (e) {
-    const why = `Heuristic catalog estimate, not a PoB calculation: ${e instanceof Error ? e.message : String(e)}`;
-    return { ...estimate, warnings: [...(estimate.warnings ?? []), why] };
+    const why = `PoB2 engine required — could not calculate support DPS/EHP deltas (${e instanceof Error ? e.message : String(e)}). Setup: ${pobSetupCommand()}`;
+    return {
+      ...estimate,
+      calculation: "pob_engine_required",
+      setup_hint: pobSetupCommand(),
+      warnings: [...(estimate.warnings ?? []), why],
+    };
   }
 
   const tags = (raw.skill_tags ?? "").split(",").map((t) => t.trim()).filter(Boolean);

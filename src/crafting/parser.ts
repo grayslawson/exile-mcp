@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { lruGet, lruSet } from "../net/httpLimits.js";
-import type { AffixSide, ItemRarity, ModTierSpec, ParsedPoe2Item } from "../types.js";
+import type { AffixSide, ItemRarity, ModTierSpec, ParsedPoe2Item, TabletMeta, TabletType, WaystoneMeta } from "../types.js";
 import { isFlavourProseLine, isKnownModWording, normalizeModWording } from "./mod-wordings.js";
 
 const LOCALIZED_RARITY_LABELS = new Set(["rarity", "稀有度", "レアリティ", "희귀도", "редкость", "ความหายาก", "raridade", "seltenheit", "rareté", "rareza", "rzadkość"]);
@@ -44,10 +44,11 @@ function getKnownDigitlessModTexts(): Set<string> {
 function isFlavourTextLine(line: string): boolean {
   const trimmed = line.trim();
   if (/^(?:Flavour Text|Flavor Text)\b/i.test(trimmed)) return true;
+  if (!isFlavourProseLine(trimmed)) return false;
   if (isKnownModWording(trimmed)) return false;
   const norm = normalizeModWording(trimmed);
   if (getKnownDigitlessModTexts().has(norm)) return false;
-  return isFlavourProseLine(trimmed);
+  return true;
 }
 
 let cachedKnownBaseNames: Map<string, string> | null = null;
@@ -146,8 +147,106 @@ const BRACE_RUNE_RE = /^\{\s*(?:Rune\s+Modifier|Soul\s+Core\s+Modifier|Augmentat
 const BRACE_DESECRATED_RE = /^\{\s*Desecrated\s+Modifier\b/i;
 const BRACE_CRAFTED_RE = /^\{\s*Crafted\s+Modifier\b/i;
 
+const TABLET_TYPE_RE = /\b(abyss|breach|delirium|expedition|irradiated|overseer|ritual|temple)(?:\s+precursor)?\s+tablet\b/i;
+const WAYSTONE_TITLE_TIER_RE = /\bwaystone\s*\(\s*tier\s+(\d+)\s*\)/i;
+const WAYSTONE_TIER_LINE_RE = /^Waystone\s+Tier:\s*(\d+)/i;
+const REVIVES_LINE_RE = /^Revives\s+Available:\s*(\d+)/i;
+const PACK_SIZE_LINE_RE = /^Pack\s+Size:\s*\+?(-?\d+(?:\.\d+)?)%/i;
+const MONSTER_EFF_LINE_RE = /^Monster\s+Effectiveness:\s*\+?(-?\d+(?:\.\d+)?)%/i;
+const ITEM_RARITY_LINE_RE = /^Item\s+Rarity:\s*\+?(-?\d+(?:\.\d+)?)%/i;
+const MONSTER_RARITY_LINE_RE = /^Monster\s+Rarity:\s*\+?(-?\d+(?:\.\d+)?)%/i;
+const MAGIC_MONSTERS_LINE_RE = /^Magic\s+Monsters:\s*\+?(-?\d+(?:\.\d+)?)%/i;
+const RARE_MONSTERS_LINE_RE = /^Rare\s+Monsters:\s*\+?(-?\d+(?:\.\d+)?)%/i;
+const WAYSTONE_DROP_LINE_RE = /^Waystone\s+Drop\s+Chance:\s*\+?(-?\d+(?:\.\d+)?)%/i;
+const EXP_GAINED_LINE_RE = /^Experience\s+Gained:\s*\+?(-?\d+(?:\.\d+)?)%/i;
+const USES_LINE_RE = /^Uses(?:\s+Remaining)?:\s*(\d+)/i;
+const RADIUS_LINE_RE = /^Radius:\s*(.+)$/i;
+const DELIRIOUS_LINE_RE = /^Players\s+are\s+(\d+)%\s+Delirious\b/i;
+const ENDGAME_INSTRUCTION_LINE_RE = /^(?:Can be used in a (?:personal )?Map Device\b|Waystones can only be used once\.|Place into a (?:personal )?Map Device\b|Can be placed into a (?:Tower|Map Device)\b)/i;
+
+const CANONICAL_TABLET_BASE_NAMES: Record<Exclude<TabletType, "unique">, string> = {
+  abyss: "Abyss Tablet",
+  breach: "Breach Tablet",
+  delirium: "Delirium Tablet",
+  expedition: "Expedition Tablet",
+  irradiated: "Irradiated Tablet",
+  overseer: "Overseer Tablet",
+  ritual: "Ritual Tablet",
+  temple: "Temple Tablet",
+};
+
+function detectTabletTypeFromText(text: string): Exclude<TabletType, "unique"> | null {
+  const m = text.match(TABLET_TYPE_RE);
+  if (!m) return null;
+  return m[1]!.toLowerCase() as Exclude<TabletType, "unique">;
+}
+
+function tryConsumeEndgameMetaLine(
+  line: string,
+  waystoneDraft: WaystoneMeta,
+  tabletDraft: Partial<TabletMeta>,
+): { consumed: boolean; isWaystoneProp: boolean; isTabletProp: boolean } {
+  let m: RegExpMatchArray | null;
+  if ((m = line.match(WAYSTONE_TIER_LINE_RE))) {
+    waystoneDraft.tier = Number(m[1]);
+    return { consumed: true, isWaystoneProp: true, isTabletProp: false };
+  }
+  if ((m = line.match(REVIVES_LINE_RE))) {
+    waystoneDraft.revivesAvailable = Number(m[1]);
+    return { consumed: true, isWaystoneProp: true, isTabletProp: false };
+  }
+  if ((m = line.match(PACK_SIZE_LINE_RE))) {
+    waystoneDraft.packSizePct = Number(m[1]);
+    return { consumed: true, isWaystoneProp: true, isTabletProp: false };
+  }
+  if ((m = line.match(MONSTER_EFF_LINE_RE))) {
+    waystoneDraft.monsterEffectivenessPct = Number(m[1]);
+    return { consumed: true, isWaystoneProp: true, isTabletProp: false };
+  }
+  if ((m = line.match(ITEM_RARITY_LINE_RE))) {
+    waystoneDraft.itemRarityPct = Number(m[1]);
+    return { consumed: true, isWaystoneProp: true, isTabletProp: false };
+  }
+  if ((m = line.match(MONSTER_RARITY_LINE_RE))) {
+    waystoneDraft.monsterRarityPct = Number(m[1]);
+    return { consumed: true, isWaystoneProp: true, isTabletProp: false };
+  }
+  if ((m = line.match(MAGIC_MONSTERS_LINE_RE))) {
+    waystoneDraft.magicMonstersPct = Number(m[1]);
+    return { consumed: true, isWaystoneProp: true, isTabletProp: false };
+  }
+  if ((m = line.match(RARE_MONSTERS_LINE_RE))) {
+    waystoneDraft.rareMonstersPct = Number(m[1]);
+    return { consumed: true, isWaystoneProp: true, isTabletProp: false };
+  }
+  if ((m = line.match(WAYSTONE_DROP_LINE_RE))) {
+    waystoneDraft.waystoneDropPct = Number(m[1]);
+    return { consumed: true, isWaystoneProp: true, isTabletProp: false };
+  }
+  if ((m = line.match(EXP_GAINED_LINE_RE))) {
+    waystoneDraft.experiencePct = Number(m[1]);
+    return { consumed: true, isWaystoneProp: true, isTabletProp: false };
+  }
+  if ((m = line.match(USES_LINE_RE))) {
+    tabletDraft.usesRemaining = Number(m[1]);
+    return { consumed: true, isWaystoneProp: false, isTabletProp: true };
+  }
+  if ((m = line.match(RADIUS_LINE_RE))) {
+    tabletDraft.radius = m[1]!.replace(/\s*\(augmented\)\s*$/i, "").trim();
+    return { consumed: true, isWaystoneProp: false, isTabletProp: true };
+  }
+  if ((m = line.match(DELIRIOUS_LINE_RE))) {
+    waystoneDraft.deliriousPct = Number(m[1]);
+    return { consumed: true, isWaystoneProp: true, isTabletProp: false };
+  }
+  if (ENDGAME_INSTRUCTION_LINE_RE.test(line)) {
+    return { consumed: true, isWaystoneProp: false, isTabletProp: false };
+  }
+  return { consumed: false, isWaystoneProp: false, isTabletProp: false };
+}
+
 const META_LINE_RE =
-  /^(?:Item Class:|Rarity:|Quality(?:\s*\([^)]+\))?:|Catalyst:|CatalystQuality:|Physical Damage:|Physical Dmg:|Elemental Damage:|Elemental Dmg:|Fire Damage:|Cold Damage:|Lightning Damage:|Chaos Damage:|Chaos Dmg:|Critical Hit Chance:|Crit Chance:|Base Critical Hit Chance:|Critical Strike Chance:|Attacks per Second:|Weapon Range:|Reload Time:|Trap Throwing Time:|Trap Cooldown:|Trap Trigger Radius:|Mine Throwing Time:|Armour:|Evasion(?:\s+Rating)?:|Energy Shield:|Ward:|Block [Cc]hance:|Spirit:|Charm Slots:|Charges:|Duration:|Lasts\b|Consumes\b|Currently has\b|Requires(?:\s*:|\s+Level\b)|Requirements:|Level:|LevelReq:|Str:|Dex:|Int:|Strength:|Dexterity:|Intelligence:|Unique ID:|Sockets:|Rune:|Implicits:|Item Level:|Area Level:|Waystone Tier:|Monster Level:|Note:|Unidentified$|Place into\b|Right click\b|Shift click\b|Stack Size:|Radius:|Limited to:|Variant:|Selected Variant:|League:|Crafted:|Prefix:|Suffix:|ArmourBasePercentile:|EvasionBasePercentile:|EnergyShieldBasePercentile:|Memory Strands:|-{3,}$)/i;
+  /^(?:Item Class:|Rarity:|Quality(?:\s*\([^)]+\))?:|Catalyst:|CatalystQuality:|Physical Damage:|Physical Dmg:|Elemental Damage:|Elemental Dmg:|Fire Damage:|Cold Damage:|Lightning Damage:|Chaos Damage:|Chaos Dmg:|Critical Hit Chance:|Crit Chance:|Base Critical Hit Chance:|Critical Strike Chance:|Attacks per Second:|Weapon Range:|Reload Time:|Trap Throwing Time:|Trap Cooldown:|Trap Trigger Radius:|Mine Throwing Time:|Armour:|Evasion(?:\s+Rating)?:|Energy Shield:|Ward:|Block [Cc]hance:|Spirit:|Charm Slots:|Charges:|Duration:|Lasts\b|Consumes\b|Currently has\b|Requires(?:\s*:|\s+Level\b)|Requirements:|Level:|LevelReq:|Str:|Dex:|Int:|Strength:|Dexterity:|Intelligence:|Unique ID:|Sockets:|Rune:|Implicits:|Item Level:|Area Level:|Waystone Tier:|Revives Available:|Pack Size:|Monster Effectiveness:|Item Rarity:|Monster Rarity:|Magic Monsters:|Rare Monsters:|Waystone Drop Chance:|Experience Gained:|Uses(?:\s+Remaining)?:|Monster Level:|Note:|Unidentified$|Can be used in a\b|Place into\b|Right click\b|Shift click\b|Stack Size:|Radius:|Limited to:|Variant:|Selected Variant:|League:|Crafted:|Prefix:|Suffix:|ArmourBasePercentile:|EvasionBasePercentile:|EnergyShieldBasePercentile:|Memory Strands:|-{3,}$)/i;
 
 const POB_DETECT_RE = /^(?:Implicits:\s*\d+|Item Level:|Quality:|Sockets:|LevelReq:|Unique ID:|Rune:)/i;
 const CLEAN_ROLL_RANGE_RE = /(?<=\d)\([+-]?\d+(?:\.\d+)?(?:-[+-]?\d+(?:\.\d+)?)?\)/g;
@@ -209,7 +308,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
   }
   const sections = raw
     .replace(/\r\n?/g, "\n")
-    .split(/\n-{5,}\n/)
+    .split(/\r?\n-{5,}[ \t]*\r?\n/)
     .map((s) => s.split("\n").map((l) => l.trim()).filter(Boolean))
     .filter((lines) => lines.length > 0);
 
@@ -225,7 +324,12 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
   let sanctified = false;
   let fractured = false;
   let mirrored = false;
+  let unidentified = false;
   let unrevealedDesecrated = false;
+  let sawWaystoneProp = false;
+  let sawTabletProp = false;
+  const waystoneDraft: WaystoneMeta = {};
+  const tabletDraft: Partial<TabletMeta> = {};
   const implicits: string[] = [];
   const enchants: string[] = [];
   const runes: string[] = [];
@@ -376,7 +480,16 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
       if (/^Sanctified$/i.test(line)) { sanctified = true; corrupted = true; resetPending(); continue; }
       if (/^Mirrored$/i.test(line)) { mirrored = true; resetPending(); continue; }
       if (/^Fractured(?:\s+Item)?$/i.test(line)) { fractured = true; resetPending(); continue; }
-      if (/^(?:Split|Synthesised\s+Item|Shaper\s+Item|Elder\s+Item|Unidentified)$/i.test(line)) { resetPending(); continue; }
+      if (/^Unidentified$/i.test(line)) { unidentified = true; resetPending(); continue; }
+      if (/^(?:Split|Synthesised\s+Item|Shaper\s+Item|Elder\s+Item)$/i.test(line)) { resetPending(); continue; }
+
+      const endgameMeta = tryConsumeEndgameMetaLine(line, waystoneDraft, tabletDraft);
+      if (endgameMeta.consumed) {
+        if (endgameMeta.isWaystoneProp) sawWaystoneProp = true;
+        if (endgameMeta.isTabletProp) sawTabletProp = true;
+        resetPending();
+        continue;
+      }
 
       const impCountM = line.match(/^Implicits:\s*(\d+)/i);
       if (impCountM) {
@@ -507,7 +620,16 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
         if (/^Sanctified$/i.test(line)) { sanctified = true; corrupted = true; resetPending(); continue; }
         if (/^Mirrored$/i.test(line)) { mirrored = true; resetPending(); continue; }
         if (/^Fractured(?:\s+Item)?$/i.test(line)) { fractured = true; resetPending(); continue; }
-        if (/^(?:Split|Synthesised\s+Item|Shaper\s+Item|Elder\s+Item|Unidentified)$/i.test(line)) { resetPending(); continue; }
+        if (/^Unidentified$/i.test(line)) { unidentified = true; resetPending(); continue; }
+        if (/^(?:Split|Synthesised\s+Item|Shaper\s+Item|Elder\s+Item)$/i.test(line)) { resetPending(); continue; }
+
+        const endgameMeta = tryConsumeEndgameMetaLine(line, waystoneDraft, tabletDraft);
+        if (endgameMeta.consumed) {
+          if (endgameMeta.isWaystoneProp) sawWaystoneProp = true;
+          if (endgameMeta.isTabletProp) sawTabletProp = true;
+          resetPending();
+          continue;
+        }
 
         if (META_LINE_RE.test(line)) {
           resetPending();
@@ -571,6 +693,43 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
     }
   }
 
+  // Extract Waystone tier from title line (e.g. "Waystone (Tier 15)") if not present as header property
+  const titleTierM = `${baseType} ${name}`.match(WAYSTONE_TITLE_TIER_RE);
+  if (titleTierM && waystoneDraft.tier == null) {
+    waystoneDraft.tier = Number(titleTierM[1]);
+    sawWaystoneProp = true;
+  }
+
+  // Resolve Magic Precursor Tablet base names cleanly (e.g. "Rich Ritual Precursor Tablet of the Omen" -> "Ritual Tablet")
+  const combinedClsBase = `${itemClass ?? ""} ${baseType} ${name}`;
+  const isWaystone = /\bwaystone/i.test(combinedClsBase) || sawWaystoneProp;
+  const detectedTabletKind = detectTabletTypeFromText(`${baseType} ${name}`);
+  const isTablet = /\btablet/i.test(combinedClsBase) || sawTabletProp || detectedTabletKind !== null;
+
+  if (rarity === "magic" && detectedTabletKind && !/\b(?:abyss|breach|delirium|expedition|irradiated|overseer|ritual|temple)\s+tablet$/i.test(baseType)) {
+    baseType = CANONICAL_TABLET_BASE_NAMES[detectedTabletKind];
+  } else if (detectedTabletKind && /\bprecursor\s+tablet\b/i.test(baseType)) {
+    baseType = CANONICAL_TABLET_BASE_NAMES[detectedTabletKind];
+  }
+
+  let waystoneMeta: WaystoneMeta | undefined;
+  if (isWaystone && (sawWaystoneProp || unidentified || Object.keys(waystoneDraft).length > 0)) {
+    waystoneMeta = {
+      ...waystoneDraft,
+      ...(unidentified ? { unidentified: true } : {}),
+    };
+  }
+
+  let tabletMeta: TabletMeta | undefined;
+  if (isTablet && (rarity === "unique" || detectedTabletKind !== null)) {
+    const tabletType: TabletType = rarity === "unique" ? "unique" : detectedTabletKind!;
+    tabletMeta = {
+      tabletType,
+      ...(tabletDraft.usesRemaining != null ? { usesRemaining: tabletDraft.usesRemaining } : {}),
+      ...(tabletDraft.radius ? { radius: tabletDraft.radius } : {}),
+    };
+  }
+
   return {
     itemClass,
     rarity,
@@ -595,6 +754,8 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
     ...(Object.keys(defences).length > 0 ? { defences } : {}),
     ...(Object.keys(affixHints).length > 0 ? { affixHints } : {}),
     ...(Object.keys(affixGroupIds).length > 0 ? { affixGroupIds } : {}),
+    ...(waystoneMeta ? { waystoneMeta } : {}),
+    ...(tabletMeta ? { tabletMeta } : {}),
     raw,
   };
 }

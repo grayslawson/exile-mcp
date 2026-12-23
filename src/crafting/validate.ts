@@ -82,6 +82,8 @@ export interface CraftStep {
   hit_prob?: number;
   /** Additional donor item(s) for multi-item benches (2 extra for 3-to-1 Reforging Bench). */
   donorItems?: Array<Partial<CraftItemState>>;
+  /** Explicit override allowing Omen of Whittling + Chaos Orb to remove a lowest-modLevel keeper mod. */
+  allowKeeperLoss?: boolean;
 }
 
 export interface StepRisk {
@@ -159,6 +161,71 @@ export const DEFAULT_CRAFTING_RULES: readonly CraftingRule[] = [
     rule(`orb.${orb}.greater`, [`orb:${orb}:greater`], rarities, `Greater ${orb} only rolls modifiers of level ${g}+.`, { minModLevel: g }),
     rule(`orb.${orb}.perfect`, [`orb:${orb}:perfect`], rarities, `Perfect ${orb} only rolls modifiers of level ${p}+.`, { minModLevel: p }),
   ]),
+];
+
+const REMOVED_POE1_BLOCKLIST: ReadonlyArray<{
+  id: string;
+  label: string;
+  pattern: RegExp;
+  effect: string;
+  replacement: string;
+}> = [
+  {
+    id: "poe1.removed.orb_of_alteration",
+    label: "Orb of Alteration",
+    pattern: /\b(?:orb\s+of\s+alteration|alteration\s+orb|alt\s+spam)\b/i,
+    effect: "Orb of Alteration does not exist in PoE 2 1.0.",
+    replacement: "Start from a fresh base, use Greater/Perfect Transmutation & Augmentation, Essences, or Chaos/Exalted Orbs instead.",
+  },
+  {
+    id: "poe1.removed.orb_of_scouring",
+    label: "Orb of Scouring",
+    pattern: /\b(?:orb\s+of\s+scouring|scour(?:ing)?\s+orb)\b/i,
+    effect: "Orb of Scouring does not exist in PoE 2 1.0.",
+    replacement: "There is no item-reset orb in PoE 2 1.0; use a fresh Normal base, the 3-to-1 Forgemaster's Bench, or targeted Orb of Annulment / Omen of Light.",
+  },
+  {
+    id: "poe1.removed.orb_of_regret",
+    label: "Orb of Regret",
+    pattern: /\b(?:orb\s+of\s+regret|regret\s+orb)\b/i,
+    effect: "Orb of Regret does not exist in PoE 2 1.0.",
+    replacement: "Respec passive skill points with Gold via The Hooded One (or Doryani in endgame).",
+  },
+  {
+    id: "poe1.removed.chromatic_orb",
+    label: "Chromatic Orb",
+    pattern: /\bchromatic\s+orb\b/i,
+    effect: "Chromatic Orb does not exist in PoE 2 1.0.",
+    replacement: "Gear sockets only hold Runes and Soul Cores (added via Artificer's Orb); Skill Gem support sockets have no colours and are added with Lesser/Greater/Perfect Jeweller's Orbs.",
+  },
+  {
+    id: "poe1.removed.blessed_orb",
+    label: "Blessed Orb",
+    pattern: /\bblessed\s+orb\b/i,
+    effect: "Blessed Orb does not exist in PoE 2 1.0.",
+    replacement: "PoE 2 1.0 has no standalone implicit-reroller orb; use Divine Orb (+ Omen of the Blessed to restrict rerolling to implicit modifier values only).",
+  },
+  {
+    id: "poe1.removed.crafting_bench",
+    label: "Crafting Bench",
+    pattern: /\b(?:crafting\s+bench|prefixes\s+cannot\s+be\s+changed|suffixes\s+cannot\s+be\s+changed|cannot\s+roll\s+(?:attack|caster)\s+modifiers|multimod|can\s+have\s+up\s+to\s+3\s+crafted)\b/i,
+    effect: "PoE 1 Crafting Bench and metacrafts do not exist in PoE 2 1.0.",
+    replacement: "Use Ritual Omens (Sinistral/Dextral Exaltation, Annulment, Erasure, Crystallisation, Whittling, Light), Essences, Alloys, Fluxes, and Desecration instead.",
+  },
+  {
+    id: "poe1.removed.fossils_resonators",
+    label: "Fossils / Resonators",
+    pattern: /\b(?:resonators?|primitive|potent|powerful|prime|chaotic|alchemical)\s+resonator\b|\b(?:aberrant|aetheric|bound|corroded|dense|faceted|fractured|frigid|glyphic|hollow|jagged|lucent|metallic|prismatic|pristine|sanctified|scorched|serrated|shuddering|tangled)\s+fossils?\b|\bfossils?\b/i,
+    effect: "Delve Fossils and Resonators do not exist in PoE 2 1.0.",
+    replacement: "Use Essences, Alloys, Fluxes, Ritual Omens, and Desecration instead.",
+  },
+  {
+    id: "poe1.removed.harvest_reforge",
+    label: "Harvest Reforge",
+    pattern: /\b(?:harvest\s+reforg(?:e|ing)|harvest\s+bench|horticrafting|lifeforce\s+reforg(?:e|ing))\b/i,
+    effect: "Harvest Reforge does not exist in PoE 2 1.0.",
+    replacement: "Use Chaos/Exalted Orbs with Omens, Essences, Alloys, Fluxes, or Varric's Reforging Bench (Forgemarks/Bloodvials) instead.",
+  },
 ];
 
 const ORB_PATTERNS: Array<[RegExp, string]> = [
@@ -1019,7 +1086,9 @@ export function validateCraftStep(
   const resolvedItem: CraftItemState =
     resolvedMods.some((m, i) => m !== item.mods[i]) ? { ...item, mods: resolvedMods } : item;
 
-  const omenNames = [...new Set([...(step.omens ?? []), ...extractOmens(step.action)])];
+  const rawExplicitOmens = (step.omens ?? []).map((n) => n.trim()).filter(Boolean);
+  const rawActionOmens = extractOmens(step.action);
+  const omenNames = [...new Set([...rawExplicitOmens, ...rawActionOmens])];
   const out: StepValidation = { status: "ok", action: step.action, omens: omenNames, reasons: [], risks: [], rules_applied: [], deterministic: true };
   const omens = omenNames.map((n) => classifyOmen(n));
   const { keys, essence, alloy, liquidEmotion, fluxName, forgemark, bloodvial, forgemarkCount = 0, bloodvialCount = 0, hasReforge = false } =
@@ -1108,6 +1177,21 @@ export function validateCraftStep(
     return { result: out, next: item };
   }
 
+  const strippedActionText = stripQuotedTargets(step.action);
+  const removedPoe1Hits = REMOVED_POE1_BLOCKLIST.filter((entry) => entry.pattern.test(strippedActionText));
+  if (removedPoe1Hits.length > 0) {
+    for (const hit of removedPoe1Hits) {
+      out.rules_applied.push({
+        id: hit.id,
+        effect: `${hit.effect} ${hit.replacement}`,
+        verified: true,
+        source: "exile-mcp built-in (PoE2 1.0.0 removed PoE1 blocklist)",
+      });
+      block(`${hit.label} is not available in PoE 2 1.0. ${hit.replacement}`);
+    }
+    return { result: out, next: item };
+  }
+
   if (!keys.length) {
     out.status = "unrecognized";
     out.reasons.push(`Could not identify the currency/essence/forgemark in "${step.action}"; step is not validated.`);
@@ -1181,6 +1265,82 @@ export function validateCraftStep(
     }
     if (o.side) omenSide = o.side;
   });
+
+  // Pairwise Omen conflict matrix: block mutually exclusive Omens and duplicate Abyssal Echoes on the same click.
+  const findDupNames = (list: readonly string[]): string[] => {
+    const seen = new Set<string>();
+    const dups = new Set<string>();
+    for (const raw of list) {
+      const key = raw.trim().replace(/\s+/g, " ").toLowerCase();
+      if (seen.has(key)) dups.add(raw.trim());
+      else seen.add(key);
+    }
+    return [...dups];
+  };
+  for (const dup of [...new Set([...findDupNames(rawExplicitOmens), ...findDupNames(rawActionOmens)])]) {
+    const dupClassified = classifyOmen(dup);
+    out.rules_applied.push({
+      id: "omen.duplicate",
+      effect: `Duplicate ${dup} cannot be stacked on the same crafting click.`,
+      verified: true,
+      source: "exile-mcp built-in (PoE2 1.0.0 omen conflict matrix)",
+    });
+    block(
+      dupClassified?.kind === "abyssal_echoes"
+        ? `Duplicate ${dup} cannot be stacked on the same Desecration reveal (only 1 Omen of Abyssal Echoes applies per click).`
+        : `Duplicate ${dup} cannot be activated twice on the same crafting click.`,
+    );
+  }
+
+  const activeOmens = omens.filter((o): o is Omen => o !== null);
+  const conflictPairs: Array<{
+    check: (a: Omen, b: Omen) => boolean;
+    id: string;
+    reason: (a: Omen, b: Omen) => string;
+  }> = [
+    {
+      check: (a, b) => a.kind === b.kind && Boolean(a.side && b.side && a.side !== b.side),
+      id: "omen.conflict_opposite_side",
+      reason: (a, b) => `${a.name} and ${b.name} are mutually exclusive (cannot target both Prefix and Suffix on the same click).`,
+    },
+    {
+      check: (a, b) => (a.kind === "whittling" && b.kind === "erasure") || (a.kind === "erasure" && b.kind === "whittling"),
+      id: "omen.conflict_whittling_erasure",
+      reason: (a, b) => `${a.name} and ${b.name} conflict on the same Chaos Orb click (Whittling removes lowest modLevel while Erasure targets a side).`,
+    },
+    {
+      check: (a, b) =>
+        (a.kind === "sanctification" && b.kind === "blessed") || (a.kind === "blessed" && b.kind === "sanctification"),
+      id: "omen.conflict_sanctification_blessed",
+      reason: (a, b) => `${a.name} and ${b.name} conflict on the same Divine Orb click.`,
+    },
+    {
+      check: (a, b) =>
+        a.kind === "lich_desecrate" &&
+        b.kind === "lich_desecrate" &&
+        a.name.trim().toLowerCase() !== b.name.trim().toLowerCase(),
+      id: "omen.conflict_abyssal_lineage",
+      reason: (a, b) => `${a.name} and ${b.name} are mutually exclusive Abyssal lineage Omens (only 1 lineage can be guaranteed per Desecrate).`,
+    },
+  ];
+  for (let i = 0; i < activeOmens.length; i++) {
+    for (let j = i + 1; j < activeOmens.length; j++) {
+      const a = activeOmens[i]!;
+      const b = activeOmens[j]!;
+      for (const rule of conflictPairs) {
+        if (rule.check(a, b)) {
+          const msg = rule.reason(a, b);
+          out.rules_applied.push({
+            id: rule.id,
+            effect: msg,
+            verified: true,
+            source: "exile-mcp built-in (PoE2 1.0.0 omen conflict matrix)",
+          });
+          block(msg);
+        }
+      }
+    }
+  }
 
   if (typeof step.hit_prob === "number" && (!Number.isFinite(step.hit_prob) || step.hit_prob <= 0)) {
     block(`${step.action} has hit_prob ${step.hit_prob}; target is unreachable with this step.`);
@@ -1517,11 +1677,40 @@ export function validateCraftStep(
     const side = e?.side;
     const allSideCands = candidates(resolvedItem, side);
     const cands = allSideCands.filter((m) => m.modLevel != null).sort((a, b) => a.modLevel! - b.modLevel!);
-    if (w && cands.length && cands.length === allSideCands.length && cands[0]!.modLevel !== cands[1]?.modLevel) {
-      const m = cands[0]!;
-      dropOneModFromNext(m);
-      if (m.keep) warn(`Omen of Whittling removes the lowest-level modifier '${m.text}', which is a keeper (100%).`, "high");
-      addMod(step.target ?? "(random mod)", "unknown");
+    if (w && cands.length && cands.length === allSideCands.length) {
+      const lowestLvl = cands[0]!.modLevel!;
+      const lowestMods = cands.filter((m) => m.modLevel === lowestLvl);
+      const keeperLowest = lowestMods.filter((m) => m.keep);
+      if (keeperLowest.length > 0 && !step.allowKeeperLoss) {
+        const keeperDesc = keeperLowest.map((m) => `'${m.text}'`).join(", ");
+        const isUnique = lowestMods.length === 1;
+        out.rules_applied.push({
+          id: "omen.whittling_keeper_guard",
+          effect: isUnique
+            ? `Blocked Omen of Whittling + Chaos Orb because keeper modifier ${keeperDesc} is the unique lowest modLevel (${lowestLvl}) and is guaranteed to be deleted.`
+            : `Blocked Omen of Whittling + Chaos Orb because keeper modifier(s) ${keeperDesc} tie for the lowest modLevel (${lowestLvl}) and are eligible to be deleted (${keeperLowest.length}-in-${lowestMods.length}).`,
+          verified: true,
+          source: "exile-mcp built-in (PoE2 1.0.0 keeper protection)",
+        });
+        block(
+          isUnique
+            ? `Omen of Whittling + Chaos Orb is blocked: keeper modifier ${keeperDesc} is the unique lowest modLevel (${lowestLvl}) and is guaranteed to be removed (pass allowKeeperLoss: true to override).`
+            : `Omen of Whittling + Chaos Orb is blocked: keeper modifier(s) ${keeperDesc} tie for the lowest modLevel (${lowestLvl}; ${keeperLowest.length}-in-${lowestMods.length} chance to delete a keeper; pass allowKeeperLoss: true to override).`,
+        );
+      } else if (lowestMods.length === 1) {
+        const m = lowestMods[0]!;
+        dropOneModFromNext(m);
+        if (m.keep) warn(`Omen of Whittling removes the lowest-level modifier '${m.text}', which is a keeper (100%, allowKeeperLoss override).`, "high");
+        addMod(step.target ?? "(random mod)", "unknown");
+      } else {
+        removeRandom(side, step.action);
+        if (!isBlocked()) addMod(step.target ?? "(random mod)", "unknown");
+      }
+    } else if (w && allSideCands.length === 1 && allSideCands[0]!.keep && !step.allowKeeperLoss) {
+      const m = allSideCands[0]!;
+      block(
+        `Omen of Whittling + Chaos Orb is blocked: keeper modifier '${m.text}' is the only non-fractured modifier and is guaranteed to be removed (pass allowKeeperLoss: true to override).`,
+      );
     } else {
       removeRandom(side, w || e ? step.action : "Chaos Orb");
       if (!isBlocked()) addMod(step.target ?? "(random mod)", "unknown");

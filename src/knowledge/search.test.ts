@@ -260,12 +260,12 @@ describe("knowledge search & explainMechanic", () => {
       expect(search.coverage_gap).toBeUndefined();
     });
 
-    it("marks pre-launch Conquerors Forgemark/Bloodvial names as provisional alongside official Reforging", () => {
+    it("confirms Conquerors Forgemark/Bloodvial names as live 1.0/1.0.0c alongside official Reforging", () => {
       const res = explainMechanic("conquerors reforging treasury forgemark bloodvial");
       expect(res.matched?.id).toBe("conquerors-1-0-factions-commanders-treasury");
       const text = joinedText(res);
       expect(text).toMatch(/reforges gear by replacing unwanted modifiers with locked random fractured modifiers/i);
-      expect(text).toMatch(/provisional/i);
+      expect(text).toMatch(/confirmed live in 1\.0\/1\.0\.0c/i);
     });
 
     it("resolves 1.0.0 Passive Skill Tree overhaul, crit/ailment/charge removals, 63 Jewel Sockets & new Keystones", () => {
@@ -386,6 +386,21 @@ describe("knowledge search & explainMechanic", () => {
           expect(sr.results, `expected empty searchKnowledge for "${q}"`).toEqual([]);
           expect(sr.coverage_gap).toBeTruthy();
         }
+      }
+    });
+
+    it("refuses unknown named skill queries instead of guessing from generic/partial overlap", () => {
+      for (const q of [
+        "what does the Bloodsoaked Banner skill do?",
+        "what does the bloodsoaked banner skill do?",
+      ]) {
+        const res = explainMechanic(q);
+        expect(res.matched, `expected null match for "${q}"`).toBeNull();
+        expect(res.matches).toEqual([]);
+        expect(res.coverage_gap).toBeTruthy();
+
+        const sr = searchKnowledge(q);
+        expect(sr.confidence, `searchKnowledge should not report high confidence for "${q}"`).not.toBe("high");
       }
     });
 
@@ -577,6 +592,32 @@ describe("knowledge search & explainMechanic", () => {
         expect(entry?.rules.some((r) => /unconfirmed/i.test(r))).toBe(true);
       }
       expect(strongbox?.rules.join(" ")).toMatch(/25\.6%.*UNCONFIRMED/i);
+    });
+  });
+
+  describe("inverted index and bounded LRU result cache", () => {
+    it("caches repeated explainMechanic and searchKnowledge misses and hits accurately", () => {
+      const miss1 = explainMechanic("fracturable mods");
+      const t0 = performance.now();
+      const miss2 = explainMechanic("fracturable mods");
+      const warmMissMs = performance.now() - t0;
+      expect(miss2).toEqual(miss1);
+      expect(warmMissMs).toBeLessThan(5);
+
+      const s1 = searchKnowledge("fracturable mods");
+      const s2 = searchKnowledge("fracturable mods");
+      expect(s2).toEqual(s1);
+
+      const h1 = explainMechanic("bleeding magnitude from physical hit damage");
+      const h2 = explainMechanic("bleeding magnitude from physical hit damage");
+      expect(h2).toEqual(h1);
+      expect(h2.matched?.id).toBe("bleed-ailment-scaling");
+    });
+
+    it("supports generated category searches through the inverted token index", () => {
+      const res = searchKnowledge("Abyssus", { category: "unique", limit: 5 });
+      expect(res.results.length).toBeGreaterThan(0);
+      expect(res.results.every((r) => r.category === "unique")).toBe(true);
     });
   });
 });

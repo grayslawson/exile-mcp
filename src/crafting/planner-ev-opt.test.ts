@@ -52,6 +52,7 @@ describe("PoE2 1.0.0c EV & Route Optimization (ssp.ts / mdp.ts / server.ts)", ()
       ilvl: 79,
       baseName: "Breach Ring",
       targets: ["+# to maximum Mana", "#% increased Cast Speed", "+#% to all Elemental Resistances"],
+      includeEssences: false,
       restart3To1: { enabled: false },
     })!;
     expect(sspNo31.optimalEvEx).toBeGreaterThan(1300);
@@ -77,6 +78,7 @@ describe("PoE2 1.0.0c EV & Route Optimization (ssp.ts / mdp.ts / server.ts)", ()
       ilvl: 79,
       baseName: "Breach Ring",
       targets: ["+# to maximum Mana", "#% increased Cast Speed", "+#% to all Elemental Resistances"],
+      includeEssences: false,
       restart3To1: { enabled: false },
       sims: 400,
       seed: 42,
@@ -236,6 +238,7 @@ Item Level: 82
       pool: erasurePool,
       ilvl: 82,
       targets: ["+# to maximum Life", "+# to maximum Energy Shield", "+#% to Fire Resistance"],
+      includeEssences: false,
       prices: {
         baseEx: 3000,
         exaltEx: 1,

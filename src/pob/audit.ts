@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import { loadQuestsPack10 } from "../data/gamedata.js";
-import { EngineError, NoEngineError, resolveEngine, runOp } from "./engine.js";
+import { lruGet, lruSet } from "../net/httpLimits.js";
+import { EngineError, NoEngineError, pobSetupCommand, resolveEngine, runOp } from "./engine.js";
 import {
   decodePobCodeToXml,
   extractBuildDps,
@@ -44,7 +46,7 @@ export interface PobAuditSummaryTable {
     phys_max_hit: number; ele_max_hit: number;
     resists: { fire: number; cold: number; lightning: number; chaos: number };
   };
-  sustainable: { dps: number; ehp: number; inflation_discount_pct: number };
+  sustainable: { dps: number | null; ehp: number; inflation_discount_pct: number | null };
 }
 
 export interface PobAuditResult {
@@ -65,17 +67,18 @@ export interface PobAuditResult {
   stats: {
     dps: number;
     raw_pob_dps: number;
-    dewatered_dps: number;
+    dewatered_dps: number | null;
     dps_source_stat: string;
     dps_adjustment_method:
       | "pob_engine_pinnacle_boss"
-      | "boss_aware_heuristic_estimate (not simulated against boss stats)"
-      | "heuristic_config_discount (not simulated against boss stats)"
+      | "pob_engine_required"
       | "none";
-    estimation_method?: "pob_engine" | "heuristic_estimate" | "none";
-    /** Set when a PoB engine call failed and the audit fell back to the heuristic estimate. */
+    estimation_method?: "pob_engine" | "pob_engine_required" | "none";
+    /** Actionable setup command when PoB2 engine calculation is required but unavailable. */
+    setup_hint?: string;
+    /** Set when a PoB engine call failed and the audit could not simulate boss/charge adjustments. */
     engine_failure_stage?: "config" | "spawn" | "startup" | "syntax" | "timeout" | "protocol" | "http" | "engine" | "unknown";
-    pinnacle_boss_dps?: number;
+    pinnacle_boss_dps?: number | null;
     dps_adjustment_note: string;
     damage_breakdown: PobDamageBreakdown;
     ehp: number;
@@ -146,7 +149,7 @@ export interface PobAuditResult {
     empty_jewel_sockets: number;
     unknown_node_count: number;
   };
-  inflation_flags: Array<{ flag: string; severity: "high" | "medium"; reason: string; dps_discount_pct: number }>;
+  inflation_flags: Array<{ flag: string; severity: "high" | "medium"; reason: string; dps_discount_pct: number | null }>;
   config_warnings?: string[];
   migration_notes?: Array<{ flag: string; severity: "low" | "medium"; reason: string }>;
   campaign_checklist: {
@@ -167,6 +170,8 @@ export interface PobAuditResult {
     configured_choices: Array<{ quest: string; act: string; choice: string }>;
   };
   bottlenecks: Array<{ rank: number; category: "defence" | "offence" | "sustain" | "utility"; issue: string; fix: string; impact: string }>;
+  total_bottlenecks_found: number;
+  omitted_count: number;
   verdict: string;
 }
 
@@ -553,40 +558,31 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
     numeric_overrides: numericOverrides,
   };
 
-  // Inflation flags & honest heuristic adjustment (explicitly NOT a simulated PoB boss recalc)
+  // Config inflation flags — detected honestly without fabricated % discounts (PoB2 engine required for real deltas)
   const inflation_flags: PobAuditResult["inflation_flags"] = [];
-  let mult = 1;
-  let bossAwareHeuristic = false;
 
   if (enemyIsBoss === "None") {
-    bossAwareHeuristic = true;
     if (damage_breakdown.dominant_profile === "bleed_dot") {
-      const disc = 15;
       inflation_flags.push({
         flag: "boss_not_set",
         severity: "high",
-        reason: `Target enemy is not set to Pinnacle Boss. Because ${damage_breakdown.bleed_share_pct}% of DPS is Bleed (Physical DoT, not directly reduced by enemy elemental resistances or Armour), a ${disc}% heuristic discount is applied for higher Pinnacle ailment thresholds & Blood Barbs elemental hit mitigation (heuristic estimate — not recalculated in PoB).`,
-        dps_discount_pct: disc,
+        reason: `Target enemy is not set to Pinnacle Boss. ${damage_breakdown.bleed_share_pct}% of DPS is Bleed (Physical DoT, affected by Pinnacle ailment thresholds & Blood Barbs mitigation). PoB2 engine required to simulate exact Pinnacle Boss DPS.`,
+        dps_discount_pct: null,
       });
-      mult *= 1 - disc / 100;
     } else if (damage_breakdown.dominant_profile === "poison_dot") {
-      const disc = 20;
       inflation_flags.push({
         flag: "boss_not_set",
         severity: "high",
-        reason: `Target enemy is not set to Pinnacle Boss (Pinnacle bosses carry higher Chaos resistance and ailment thresholds). Applying a ${disc}% heuristic estimate (not recalculated in PoB).`,
-        dps_discount_pct: disc,
+        reason: "Target enemy is not set to Pinnacle Boss (Pinnacle bosses carry higher Chaos resistance and ailment thresholds). PoB2 engine required to simulate exact Pinnacle Boss DPS.",
+        dps_discount_pct: null,
       });
-      mult *= 1 - disc / 100;
     } else {
-      const disc = 25;
       inflation_flags.push({
         flag: "boss_not_set",
         severity: "high",
-        reason: `Target enemy is not set to Pinnacle Boss (missing Pinnacle boss resistances, higher Armour, and higher ailment thresholds). Applying a ${disc}% heuristic estimate (not recalculated in PoB).`,
-        dps_discount_pct: disc,
+        reason: "Target enemy is not set to Pinnacle Boss (missing Pinnacle boss resistances, higher Armour, and higher ailment thresholds). PoB2 engine required to simulate exact Pinnacle Boss DPS.",
+        dps_discount_pct: null,
       });
-      mult *= 1 - disc / 100;
     }
   }
 
@@ -595,22 +591,18 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
       flag: "inflated_shock",
       severity: "medium",
       reason: `Shock effect set to ${c.conditionShockEffect}% (PoE2 base Shock is 20%).`,
-      dps_discount_pct: 12,
+      dps_discount_pct: null,
     });
-    mult *= 0.88;
   }
 
   const chargeKeys = CHARGE_CONFIG_KEYS.filter((k) => c[k] === true);
   if (chargeKeys.length > 0) {
-    // Without the engine only the all-three case is discounted; the engine variant measures the real delta.
-    const disc = chargeKeys.length === CHARGE_CONFIG_KEYS.length ? 10 : 0;
     inflation_flags.push({
       flag: "charges_assumed",
       severity: "medium",
-      reason: `PoB assumes ${chargeNames(chargeKeys)} charges are always up (${chargeKeys.join(", ")}). Skills that consume charges (e.g. Eviscerate) can report several times their sustained DPS this way — untick in PoB Config to see the floor.`,
-      dps_discount_pct: disc,
+      reason: `PoB assumes ${chargeNames(chargeKeys)} charges are always up (${chargeKeys.join(", ")}). Skills that consume charges (e.g. Eviscerate) can report several times their sustained DPS this way — run with PoB2 engine or untick in PoB Config to measure the floor.`,
+      dps_discount_pct: null,
     });
-    mult *= 1 - disc / 100;
   }
 
   if (c.conditionFullLife === true && c.conditionLowLife === true) {
@@ -618,9 +610,8 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
       flag: "contradictory_life_state",
       severity: "high",
       reason: "Both Full Life and Low Life checked at once.",
-      dps_discount_pct: 15,
+      dps_discount_pct: null,
     });
-    mult *= 0.85;
   }
 
   const onKillFlags = ["conditionKilledRecently", "conditionKilledAffectedByDoT", "conditionKilledWithHitsRecently"].filter(
@@ -631,16 +622,14 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
       flag: "on_kill_conditions_enabled",
       severity: "high",
       reason: `On-kill PoB conditions ticked (${onKillFlags.join(", ")}) — inactive in pure single-target Pinnacle boss fights.`,
-      dps_discount_pct: 12,
+      dps_discount_pct: null,
     });
-    mult *= 0.88;
   }
 
   if (c.conditionCritRecently === true) {
     const critChance = pickStat(s, "CritChance", "PreEffectiveCritChance");
     const aps = pickStat(s, "Speed");
     const lowCrit = critChance > 0 && critChance < 35;
-    const disc = lowCrit ? 8 : 4;
     const detail = lowCrit
       ? `despite only ${Math.round(critChance * 10) / 10}% Crit Chance${aps > 0 ? ` at ${Math.round(aps * 100) / 100} APS` : ""} — unreliable single-target uptime`
       : "verify sustained single-target uptime";
@@ -648,9 +637,8 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
       flag: "assumed_crit_recently",
       severity: "medium",
       reason: `conditionCritRecently is manually ticked (${detail}).`,
-      dps_discount_pct: disc,
+      dps_discount_pct: null,
     });
-    mult *= 1 - disc / 100;
   }
 
   const conditionalEnemyDebuffs = [
@@ -675,14 +663,12 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
   });
 
   if (conditionalEnemyDebuffs.length >= 2 || conditionalEnemyDebuffs.includes("conditionEnemyFrozen")) {
-    const disc = Math.min(12, 3 + conditionalEnemyDebuffs.length * 2);
     inflation_flags.push({
       flag: "assumed_conditional_ailments",
       severity: "medium",
       reason: `Multiple conditional enemy ailments/debuffs manually ticked (${conditionalEnemyDebuffs.join(", ")}) — verify reliable single-target boss uptime.`,
-      dps_discount_pct: disc,
+      dps_discount_pct: null,
     });
-    mult *= 1 - disc / 100;
   }
 
   if (c.conditionBeenHitRecently === true) {
@@ -690,24 +676,20 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
       flag: "assumed_been_hit_recently",
       severity: "medium",
       reason: "conditionBeenHitRecently is manually ticked — buffs requiring you to take a hit recently are not permanently active.",
-      dps_discount_pct: 3,
+      dps_discount_pct: null,
     });
-    mult *= 0.97;
   }
 
   const offendingCustomMods = customMods.filter((line) => CUSTOM_MOD_MULTIPLIER_RE.test(line));
   if (offendingCustomMods.length > 0) {
-    const hasExtremeCustomMod = offendingCustomMods.some((line) => EXTREME_CUSTOM_MOD_RE.test(line));
-    const disc = hasExtremeCustomMod || offendingCustomMods.length >= 3 ? 35 : 15;
     const quotedLines = offendingCustomMods.slice(0, 6).map((line) => `"${line}"`).join(", ");
     const extraCount = offendingCustomMods.length > 6 ? ` (+${offendingCustomMods.length - 6} more)` : "";
     inflation_flags.push({
       flag: "custom_mods_present",
       severity: "high",
       reason: `PoB Custom Modifiers inject unverified stat/damage multipliers (${offendingCustomMods.length} line(s)): ${quotedLines}${extraCount}.`,
-      dps_discount_pct: disc,
+      dps_discount_pct: null,
     });
-    mult *= 1 - disc / 100;
   }
 
   const numericViolations: string[] = [];
@@ -729,14 +711,12 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
     }
   }
   if (numericViolations.length > 0) {
-    const disc = 40;
     inflation_flags.push({
       flag: "unrealistic_numeric_config",
       severity: "high",
       reason: `Unrealistic numeric PoB config input(s) exceed PoE2 bounds: ${numericViolations.join("; ")}.`,
-      dps_discount_pct: disc,
+      dps_discount_pct: null,
     });
-    mult *= 1 - disc / 100;
   }
 
   // PoE2 1.0.0 migration notes (removed Volatility, Catharsis, Vision Rune, Charm slot limit)
@@ -759,9 +739,8 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
       flag: "removed_volatility_1_0",
       severity: "medium",
       reason,
-      dps_discount_pct: 5,
+      dps_discount_pct: null,
     });
-    mult *= 0.95;
   }
 
   if (enabledGems.some((gm) => /\bcatharsis\b/i.test(gm.name))) {
@@ -937,18 +916,15 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
     });
   }
 
-  const dewatered_dps = Math.round(dps * mult);
-  const dps_adjustment_method: PobAuditResult["stats"]["dps_adjustment_method"] =
-    inflation_flags.length === 0
-      ? "none"
-      : bossAwareHeuristic
-        ? "boss_aware_heuristic_estimate (not simulated against boss stats)"
-        : "heuristic_config_discount (not simulated against boss stats)";
+  const setup_hint = pobSetupCommand();
+  const dewatered_dps: number | null = null;
+  const pinnacle_boss_dps: number | null = null;
+  const dps_adjustment_method: PobAuditResult["stats"]["dps_adjustment_method"] = "pob_engine_required";
 
   const dps_adjustment_note =
     inflation_flags.length === 0
-      ? "No config inflation flags detected; raw PoB DPS is reported unadjusted."
-      : `Heuristic config discount (${Math.round((1 - mult) * 100)}% combined across ${inflation_flags.length} flag(s)) applied to raw PoB DPS (${dps.toLocaleString()}). This is an estimate — re-run PoB with Pinnacle Boss config enabled and conditional checkboxes verified for an exact boss calculation.`;
+      ? `PoB2 engine required for simulated Pinnacle Boss / sustained DPS; raw XML snapshot DPS (${dps.toLocaleString()}) is shown unadjusted. Setup: ${setup_hint}`
+      : `PoB2 engine required — ${inflation_flags.length} config flag(s) detected, but no fabricated % discount is applied. Raw XML snapshot DPS (${dps.toLocaleString()}) is shown unadjusted. Setup: ${setup_hint}`;
 
   // Gear summary & special interactions
   const active_weapon_set: 1 | 2 | 3 = build.activeWeaponSet ?? (build.useSecondWeaponSet ? 2 : 1);
@@ -1146,6 +1122,38 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
     bottlenecks.push({ rank: bottlenecks.length + 1, category, issue, fix, impact });
   };
 
+  // 0a. Unmet attribute requirements (Str/Dex/Int < Req*)
+  const unmetAttrs: string[] = [];
+  for (const [statKey, reqKey, label] of [
+    ["Str", "ReqStr", "Strength"],
+    ["Dex", "ReqDex", "Dexterity"],
+    ["Int", "ReqInt", "Intelligence"],
+  ] as const) {
+    const have = pickStat(s, statKey);
+    const need = pickStat(s, reqKey);
+    if (need > 0 && have < need) {
+      unmetAttrs.push(`${label} ${Math.round(have)}/${Math.round(need)} (short ${Math.round(need - have)})`);
+    }
+  }
+  if (unmetAttrs.length > 0) {
+    pushBottleneck(
+      "utility",
+      `Unmet attribute requirement(s): ${unmetAttrs.join(", ")}`,
+      "Add missing attributes on Ring/Amulet suffixes, Robust/Adept/Resolve Runes, or passive tree travel nodes.",
+      "Items or gems requiring unmet attributes are disabled in game.",
+    );
+  }
+
+  // 0b. Negative SpiritUnreserved (disabled auras/buffs)
+  if (spiritUnreserved !== undefined && spiritUnreserved < 0) {
+    pushBottleneck(
+      "utility",
+      `Negative unreserved Spirit (${spiritUnreserved} Spirit over-reserved)`,
+      `Add +${Math.abs(spiritUnreserved)} Spirit on Amulet/Body Armour/Sceptre or disable/trim a persistent aura/buff.`,
+      "One or more reserved Spirit skills/auras will be disabled in game.",
+    );
+  }
+
   // 1. Uncapped Elemental Resistances
   const eleGaps: string[] = [];
   if (fireRes < 75) eleGaps.push(`Fire ${fireRes}% (-${75 - fireRes}%)`);
@@ -1222,8 +1230,15 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
     );
   }
 
-  // 5. Thin effective hit pool
-  if (!is_ci && life + es < 3500 && build.level >= 75) {
+  // 5. Thin effective hit pool (and Low CI ES < 4,000 at lv80+)
+  if (is_ci && build.level >= 80 && es < 4000) {
+    pushBottleneck(
+      "defence",
+      `Low CI Energy Shield (${Math.round(es).toLocaleString()} ES at level ${build.level})`,
+      "Upgrade Body Armour/Helmet/Shield/Focus to high-ES bases with 20% Quality, flat + % ES prefixes, and ES passives.",
+      "Chaos Inoculation has 1 Life, so ES below 4,000 is vulnerable to T15+/Pinnacle one-shots.",
+    );
+  } else if (!is_ci && life + es < 3500 && build.level >= 75) {
     pushBottleneck(
       "defence",
       `Thin effective hit pool (Life ${Math.round(life)} + ES ${Math.round(es)} = ${Math.round(life + es)})`,
@@ -1263,13 +1278,129 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
     }
   }
 
-  // 8. Block cap
-  if (block >= 50 && block < 52) {
+  // 8. Block cap (only flag when actually over-capped, NOT cleanly sitting at 50% cap)
+  const rawBlock = pickStat(s, "BlockChance");
+  const effBlock = pickStat(s, "EffectiveBlockChance");
+  const maxBlock = pickPositiveStat(s, "BlockChanceMax") || 50;
+  const blockOvercap = pickStat(s, "BlockChanceOverCap");
+  const blockIsOvercapped =
+    blockOvercap > 0 ||
+    rawBlock > maxBlock + 0.5 ||
+    (effBlock > 0 && rawBlock > effBlock + 0.5);
+  if (blockIsOvercapped) {
+    const excessPct = Math.round(
+      blockOvercap > 0 ? blockOvercap : Math.max(rawBlock - maxBlock, effBlock > 0 ? rawBlock - effBlock : 0),
+    );
     pushBottleneck(
       "defence",
-      `Block Chance (${block}%) is at PoE2's 50% default cap`,
-      "Trim excess over-capped Block passives unless investing in +max Block modifiers.",
-      "Frees passive points for DPS or EHP.",
+      `Block Chance is over-capped by ~${excessPct}% (${Math.round(rawBlock)}% raw vs ${Math.round(effBlock || maxBlock)}% cap)`,
+      "Trim excess over-capped Block passives/mods unless investing in +max Block modifiers.",
+      "Frees passive points or affix slots for DPS or EHP.",
+    );
+  }
+
+  // 8b. Attack HitChance < 95%
+  if (
+    typeof s.HitChance === "number" &&
+    Number.isFinite(s.HitChance) &&
+    s.HitChance > 0 &&
+    s.HitChance < 95
+  ) {
+    pushBottleneck(
+      "offence",
+      `Low Hit Chance (${Math.round(s.HitChance * 10) / 10}% vs 95%+ target)`,
+      "Add Accuracy Rating on Gloves/Rings/Quiver/Weapon, Dexterity, or Accuracy passives/Precision aura.",
+      "Every 1% missing Hit Chance directly cuts hit DPS and ailment application consistency.",
+    );
+  }
+
+  // 8c. Mana sustain deficit
+  const manaCostPerSec = pickStat(s, "ManaPerSecondCost");
+  const manaRegen = pickStat(s, "ManaRegenRecovery");
+  const manaPool = pickPositiveStat(s, "ManaUnreserved", "Mana");
+  if (manaPool > 0 && manaCostPerSec > 0 && manaRegen > 0 && manaCostPerSec > manaRegen * 1.15) {
+    pushBottleneck(
+      "sustain",
+      `Mana sustain deficit (${Math.round(manaCostPerSec * 10) / 10}/s cost vs ${Math.round(manaRegen * 10) / 10}/s regen)`,
+      "Add Mana Leech, Mana Regeneration Rate, reduced Skill Cost, Mana on Kill, or a stronger Mana Flask.",
+      "Prevents dry spells and dropped DPS uptime on sustained boss fights.",
+    );
+  }
+
+  // 8d. Missing Amulet Anoint (`Allocates ...`)
+  const activeAmulet = build.items.find((i) => !i.isSwap && i.slot === "Amulet");
+  if (activeAmulet && build.level >= 65) {
+    const amuletText = collectItemModText(activeAmulet);
+    if (!/\bAllocates\s+\S/i.test(amuletText)) {
+      pushBottleneck(
+        "offence",
+        `Missing Amulet Anoint on ${activeAmulet.name} (${activeAmulet.base})`,
+        "Instill a Liquid Emotion recipe to Allocate a high-value Notable on your Amulet (run poe2_anoint_plan).",
+        "Free notable passive without spending skill points or pathing travel nodes.",
+      );
+    }
+  }
+
+  // 8e. Missing / empty Flask or Charm slots
+  const emptyFlaskSlots = (build.emptySlots ?? []).filter((slot) => /^Flask\s+[12]$/i.test(slot));
+  if (emptyFlaskSlots.length > 0 && build.items.length >= 4) {
+    pushBottleneck(
+      "utility",
+      `Empty Flask slot(s): ${emptyFlaskSlots.join(", ")}`,
+      "Equip upgraded Life/Mana Flasks (or build-enabling Unique Flasks) in all empty flask slots.",
+      "Missing recovery and defensive utility during mapping and boss fights.",
+    );
+  }
+  const activeBelt = build.items.find((i) => !i.isSwap && i.slot === "Belt");
+  if (activeBelt && build.items.length >= 4) {
+    const beltText = collectItemModText(activeBelt);
+    const beltCharmsMatch = beltText.match(/Has\s+(\d+)\s+Charm\s+Slots?/i) ?? beltText.match(/Charm\s+Slots:\s*(\d+)/i);
+    const charmCapacity = beltCharmsMatch ? Number(beltCharmsMatch[1]) : 0;
+    const equippedCharms = build.items.filter((i) => !i.isSwap && /^Charm\s+\d+$/i.test(i.slot)).length;
+    if (charmCapacity > 0 && equippedCharms < charmCapacity) {
+      pushBottleneck(
+        "utility",
+        `Empty Charm slot(s): ${equippedCharms}/${charmCapacity} Charm slots filled`,
+        "Equip Freeze, Shock, Bleed, or Stun immunity Charms in the remaining Belt Charm slots.",
+        "Protects against deadly ailments and crowd-control spikes.",
+      );
+    }
+  }
+
+  // 8f. <20% weapon quality & empty rune sockets
+  const lowQualWeapons = build.items.filter(
+    (i) =>
+      !i.isSwap &&
+      (i.slot === activeWeapon1?.slot || (activeWeapon2 && i.slot === activeWeapon2.slot)) &&
+      !i.corrupted &&
+      i.quality !== undefined &&
+      i.quality < 20 &&
+      !/\b(?:wand|sceptre|quiver|focus|shield|targe|buckler)\b/i.test(i.base),
+  );
+  if (lowQualWeapons.length > 0 && build.level >= 65) {
+    pushBottleneck(
+      "offence",
+      `Weapon quality below 20%: ${lowQualWeapons.map((w) => `${w.name} (${w.quality}%)`).join(", ")}`,
+      "Apply Blacksmith's Whetstones to reach 20% quality (multiplicative base physical damage scaling in PoE2).",
+      "Cheap guaranteed DPS upgrade on martial weapons.",
+    );
+  }
+  const emptyRuneSocketItems = build.items.filter((i) => {
+    if (i.isSwap || i.corrupted) return false;
+    const totalSockets = i.sockets ?? 0;
+    const filledRunes = (i.runes ?? []).filter((r) => r && r.trim() !== "" && r.trim().toLowerCase() !== "none").length;
+    return totalSockets > filledRunes;
+  });
+  if (emptyRuneSocketItems.length > 0 && build.level >= 50) {
+    const totalEmpty = emptyRuneSocketItems.reduce(
+      (acc, i) => acc + Math.max(0, (i.sockets ?? 0) - (i.runes ?? []).filter((r) => r && r.trim().toLowerCase() !== "none").length),
+      0,
+    );
+    pushBottleneck(
+      "utility",
+      `${totalEmpty} empty rune socket(s) across: ${emptyRuneSocketItems.map((i) => i.slot).join(", ")}`,
+      "Socket Runes or Soul Cores into open sockets (use poe2_rune_compare to optimize damage or resist gaps).",
+      "Reclaims free unallocated stats from open gear sockets.",
     );
   }
 
@@ -1285,6 +1416,29 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
       "Upgrade to a 5-support (6-link) setup with Greater/Perfect Jeweller's Orb and sweep Tier 1–5 + Lineage supports.",
       "+25% to +40% More DPS from a 5th optimal support gem.",
     );
+  }
+
+  // 9a. 0% quality / under-leveled main skill gems
+  if (mainGroup && build.level >= 80) {
+    const isGrantedMain = isAutoScaledGrantedSkill(mainGroup, build.mainSkill);
+    const activeMainGem = mainGroup.gems.find((g) => g.enabled && !g.isSupport);
+    if (activeMainGem && !isGrantedMain && activeMainGem.level < 18) {
+      pushBottleneck(
+        "offence",
+        `Under-leveled main skill gem: ${activeMainGem.name} is level ${activeMainGem.level} (at char lv${build.level})`,
+        "Upgrade your main skill gem to level 19–20 using a higher-level Uncut Skill Gem.",
+        "Skill gem levels provide large multiplicative base damage scaling.",
+      );
+    }
+    const zeroQualGems = mainGroup.gems.filter((g) => g.enabled && g.quality === 0);
+    if (zeroQualGems.length > 0 && !isGrantedMain) {
+      pushBottleneck(
+        "offence",
+        `0% quality on ${zeroQualGems.length} main link gem(s): ${zeroQualGems.slice(0, 4).map((g) => g.name).join(", ")}${zeroQualGems.length > 4 ? "…" : ""}`,
+        "Apply Gemcutter's Prisms to push main skill and high-impact supports toward 20% quality.",
+        "Recovers missing quality scaling across your primary damage setup.",
+      );
+    }
   }
 
   // 9b. Herald of Ice + Elemental Focus conflict with Polcirkeln / Herald of Thunder
@@ -1335,7 +1489,9 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
     );
   }
 
-  const topBottlenecks = bottlenecks.slice(0, 6).map((b, i) => ({ ...b, rank: i + 1 }));
+  const total_bottlenecks_found = bottlenecks.length;
+  const topBottlenecks = bottlenecks.slice(0, 10).map((b, i) => ({ ...b, rank: i + 1 }));
+  const omitted_count = Math.max(0, total_bottlenecks_found - topBottlenecks.length);
 
   const profileSummary =
     damage_breakdown.dominant_profile === "bleed_dot"
@@ -1346,10 +1502,10 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
 
   const verdict =
     inflation_flags.length > 0
-      ? `Found ${topBottlenecks.length} priority bottleneck(s) and ${inflation_flags.length} config inflation flag(s). Raw PoB DPS is ${dps.toLocaleString()} (${profileSummary}); heuristic config-discounted estimate is ~${dewatered_dps.toLocaleString()} (not simulated against Pinnacle Boss stats in PoB).`
-      : topBottlenecks.length === 0
-        ? `Clean PoB config (${dps.toLocaleString()} raw PoB DPS, ${Math.round(ehp).toLocaleString()} EHP; no major bottlenecks flagged).`
-        : `Found ${topBottlenecks.length} priority bottleneck(s) with clean PoB config (${dps.toLocaleString()} raw PoB DPS, ${Math.round(ehp).toLocaleString()} EHP).`;
+      ? `Found ${total_bottlenecks_found} bottleneck(s)${omitted_count > 0 ? ` (showing top ${topBottlenecks.length}, ${omitted_count} omitted)` : ""} and ${inflation_flags.length} config flag(s). Raw XML snapshot DPS is ${dps.toLocaleString()} (${profileSummary}); PoB2 engine required for simulated Pinnacle Boss / sustained DPS (no fabricated % discount applied).`
+      : total_bottlenecks_found === 0
+        ? `Clean PoB config (${dps.toLocaleString()} raw XML snapshot DPS, ${Math.round(ehp).toLocaleString()} EHP; no major bottlenecks flagged; PoB2 engine required for simulated Pinnacle Boss DPS).`
+        : `Found ${total_bottlenecks_found} bottleneck(s)${omitted_count > 0 ? ` (showing top ${topBottlenecks.length}, ${omitted_count} omitted)` : ""} with clean PoB config (${dps.toLocaleString()} raw XML snapshot DPS, ${Math.round(ehp).toLocaleString()} EHP; PoB2 engine required for simulated Pinnacle Boss DPS).`;
 
   const main_skill_gems = mainGroup
     ? mainGroup.gems.map((g) => ({
@@ -1470,9 +1626,11 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
       dps,
       raw_pob_dps: dps,
       dewatered_dps,
+      pinnacle_boss_dps,
       dps_source_stat: damage_breakdown.source_stat,
       dps_adjustment_method,
-      estimation_method: inflation_flags.length === 0 ? "none" : "heuristic_estimate",
+      estimation_method: "pob_engine_required",
+      setup_hint,
       dps_adjustment_note,
       damage_breakdown,
       ehp: Math.round(ehp),
@@ -1514,9 +1672,9 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
         resists: { fire: Math.round(fireRes), cold: Math.round(coldRes), lightning: Math.round(lightRes), chaos: Math.round(chaosRes) },
       },
       sustainable: {
-        dps: dewatered_dps,
+        dps: null,
         ehp: Math.round(ehp),
-        inflation_discount_pct: dps > 0 ? Math.max(0, Math.round((1 - dewatered_dps / dps) * 100)) : 0,
+        inflation_discount_pct: null,
       },
     },
     config_summary,
@@ -1534,6 +1692,8 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
     ...(migration_notes.length > 0 ? { migration_notes } : {}),
     campaign_checklist,
     bottlenecks: topBottlenecks,
+    total_bottlenecks_found,
+    omitted_count,
     verdict,
   };
 }
@@ -1616,35 +1776,54 @@ interface EngineBossWhatIf {
   after?: { stats?: { FullDPS?: number; CombinedDPS?: number; TotalDPS?: number } };
 }
 
+const AUDIT_ENGINE_CACHE_MAX = 16;
+const auditEngineCache = new Map<string, PobAuditResult>();
+
+/** Clears the in-memory engine-backed PoB audit LRU cache. */
+export function clearAuditEngineCache(): void {
+  auditEngineCache.clear();
+}
+
 /**
  * Engine-backed audit: when a PoB2 calculation engine is available and `enemyIsBoss` is not already
- * set to `"Pinnacle"`, runs a real `whatif` with `enemyIsBoss = "Pinnacle"` (`skipSkillDps: true`)
- * to replace the flat 15-25% heuristic boss discount with PoB's actual Pinnacle Boss DPS.
- * When charges are ticked in PoB Config, also simulates with them off to measure how much they inflate DPS.
- * Falls back cleanly to the clearly-labeled heuristic audit when no engine is configured.
+ * set to `"Pinnacle"` (or charges are ticked in PoB Config), runs a SINGLE combined `whatif` RPC
+ * (`skipSkillDps: true`) to measure real PoB DPS directly — never multiplying real PoB DPS by fake
+ * config `%` discounts. When no engine is configured or the engine fails, returns the strict
+ * no-bluff `pob_engine_required` result (`dewatered_dps: null`, `pinnacle_boss_dps: null`).
  */
 export async function auditPobBuildWithEngine(
   codeOrXml: string,
   opts: { env?: Record<string, string | undefined>; assumeQuestRewards?: boolean } = {},
 ): Promise<PobAuditResult> {
   const xml = decodePobCodeToXml(codeOrXml);
-  const build = parsePobBuild(xml, { assumeQuestRewards: opts.assumeQuestRewards !== false });
+  const assumeQuestRewards = opts.assumeQuestRewards !== false;
+  const build = parsePobBuild(xml, { assumeQuestRewards });
   const base = auditPobBuild(build);
-  const enemyIsBoss = base.config_summary.enemy_is_boss;
-  const chargeKeys = CHARGE_CONFIG_KEYS.filter((k) => build.config[k] === true);
-  const needsBoss = enemyIsBoss !== "Pinnacle";
-  if ((!needsBoss && chargeKeys.length === 0) || resolveEngine(opts.env).mode === "none") {
+  const engineCfg = resolveEngine(opts.env);
+  if (engineCfg.mode === "none") {
     return base;
   }
 
-  const pinnacle = { kind: "config", key: "enemyIsBoss", value: "Pinnacle" };
-  const simulate = (changes: object[]) =>
-    runOp<EngineBossWhatIf>(
-      "whatif",
-      xml,
-      { changes, skipSkillDps: true },
-      { env: opts.env, assumeQuestRewards: opts.assumeQuestRewards },
-    );
+  const enemyIsBoss = base.config_summary.enemy_is_boss;
+  const chargeKeys = CHARGE_CONFIG_KEYS.filter((k) => build.config[k] === true);
+  const needsBoss = enemyIsBoss !== "Pinnacle";
+  if (!needsBoss && chargeKeys.length === 0) {
+    return base;
+  }
+
+  const engineKey = engineCfg.mode === "http" ? `http:${engineCfg.url}` : `local:${engineCfg.luajit}:${engineCfg.src}`;
+  const cacheKey = `${engineKey}|q=${assumeQuestRewards ? 1 : 0}|${createHash("sha1").update(xml).digest("hex")}`;
+  const cached = lruGet(auditEngineCache, cacheKey);
+  if (cached) return cached;
+
+  const changes: object[] = [];
+  if (needsBoss) {
+    changes.push({ kind: "config", key: "enemyIsBoss", value: "Pinnacle" });
+  }
+  if (chargeKeys.length > 0) {
+    changes.push(...chargeKeys.map((key) => ({ kind: "config", key, value: false })));
+  }
+
   const dpsOf = (side: EngineBossWhatIf["before"]) =>
     side?.stats?.FullDPS ?? side?.stats?.CombinedDPS ?? side?.stats?.TotalDPS ?? 0;
   const pctDrop = (from: number, to: number) =>
@@ -1652,18 +1831,43 @@ export async function auditPobBuildWithEngine(
   const fmt = (n: number) => Math.round(n).toLocaleString();
 
   try {
-    let flags = base.inflation_flags;
-    let pinnacleDps = 0;
-    let bossNote = "";
+    const res = await runOp<EngineBossWhatIf>(
+      "whatif",
+      xml,
+      { changes, skipSkillDps: true },
+      { env: opts.env, assumeQuestRewards: opts.assumeQuestRewards },
+    );
+    const beforeDps = dpsOf(res.before);
+    const afterDps = dpsOf(res.after);
+    if (!(afterDps > 0)) return base;
 
-    if (needsBoss) {
-      const res = await simulate([pinnacle]);
-      const beforeDps = dpsOf(res.before);
-      const afterDps = dpsOf(res.after);
-      if (!(afterDps > 0)) return base;
-      const disc = pctDrop(beforeDps, afterDps);
-      pinnacleDps = Math.round(afterDps);
-      bossNote = `-${disc}% vs uncalibrated config`;
+    const disc = pctDrop(beforeDps, afterDps);
+    const simulatedDps = Math.round(afterDps);
+    const pinnacleDps = !needsBoss && chargeKeys.length > 0 ? Math.round(beforeDps) : simulatedDps;
+    let flags = base.inflation_flags;
+    let note = "";
+
+    if (needsBoss && chargeKeys.length > 0) {
+      flags = flags.map((f) => {
+        if (f.flag === "boss_not_set") {
+          return {
+            ...f,
+            dps_discount_pct: disc,
+            reason: `Simulated in PoB (single combined pass: enemyIsBoss="Pinnacle" with ${chargeNames(chargeKeys)} charges off): ${fmt(beforeDps)} -> ${fmt(afterDps)} DPS (-${disc}%).`,
+          };
+        }
+        if (f.flag === "charges_assumed") {
+          return {
+            ...f,
+            severity: disc >= 25 ? "high" : "medium",
+            dps_discount_pct: null,
+            reason: `Included in combined PoB simulation (enemyIsBoss="Pinnacle", ${chargeNames(chargeKeys)} charges off): ${fmt(beforeDps)} -> ${fmt(afterDps)} DPS (-${disc}% combined).`,
+          };
+        }
+        return f;
+      });
+      note = `Simulated in PoB (single combined pass: enemyIsBoss="Pinnacle", ${chargeNames(chargeKeys)} charges off): ${simulatedDps.toLocaleString()} DPS (-${disc}% vs uncalibrated config). Other config flags are listed without fabricated % discounts.`;
+    } else if (needsBoss) {
       flags = flags.map((f) =>
         f.flag === "boss_not_set"
           ? {
@@ -1673,42 +1877,34 @@ export async function auditPobBuildWithEngine(
             }
           : f,
       );
-    }
-
-    if (chargeKeys.length > 0) {
-      const res = await simulate([pinnacle, ...chargeKeys.map((key) => ({ kind: "config", key, value: false }))]);
-      const charged = pinnacleDps || Math.round(dpsOf(res.before));
-      const floor = Math.round(dpsOf(res.after));
-      pinnacleDps = charged;
-      if (charged > 0 && floor > 0) {
-        const disc = pctDrop(charged, floor);
-        flags = flags.filter((f) => f.flag !== "charges_assumed");
-        // A small delta is not inflation worth flagging.
-        if (disc >= 5) {
-          flags = [
-            ...flags,
-            {
-              flag: "charges_assumed",
-              severity: disc >= 25 ? "high" : "medium",
-              reason: `PoB assumes ${chargeNames(chargeKeys)} charges are always up. Simulated without them: ${fmt(charged)} -> ${fmt(floor)} DPS (-${disc}%). Unless you regenerate charges as fast as your skills consume them, expect sustained DPS near the lower figure.`,
-              dps_discount_pct: disc,
-            },
-          ];
-        }
+      note = `Simulated in PoB with enemyIsBoss="Pinnacle": ${simulatedDps.toLocaleString()} DPS (-${disc}% vs uncalibrated config). Other config flags are listed without fabricated % discounts.`;
+    } else {
+      flags = flags.filter((f) => f.flag !== "charges_assumed");
+      if (disc >= 5) {
+        flags = [
+          ...flags,
+          {
+            flag: "charges_assumed",
+            severity: disc >= 25 ? "high" : "medium",
+            reason: `PoB assumes ${chargeNames(chargeKeys)} charges are always up. Simulated without them: ${fmt(beforeDps)} -> ${fmt(afterDps)} DPS (-${disc}%). Unless you regenerate charges as fast as your skills consume them, expect sustained DPS near the lower figure.`,
+            dps_discount_pct: disc,
+          },
+        ];
       }
+      note = `Simulated in PoB with ${chargeNames(chargeKeys)} charges off on Pinnacle Boss config: ${simulatedDps.toLocaleString()} DPS (with charges: ${pinnacleDps.toLocaleString()}, -${disc}%). Other config flags are listed without fabricated % discounts.`;
     }
 
-    const otherFlags = flags.filter((f) => f.flag !== "boss_not_set");
-    const adjustedDps = Math.round(otherFlags.reduce((d, f) => d * (1 - f.dps_discount_pct / 100), pinnacleDps));
-    return {
+    const otherFlagsCount = flags.filter((f) => f.flag !== "boss_not_set" && f.flag !== "charges_assumed").length;
+    const result: PobAuditResult = {
       ...base,
       stats: {
         ...base.stats,
-        dewatered_dps: adjustedDps,
+        dewatered_dps: simulatedDps,
         pinnacle_boss_dps: pinnacleDps,
         dps_adjustment_method: "pob_engine_pinnacle_boss",
         estimation_method: "pob_engine",
-        dps_adjustment_note: `Simulated in PoB with enemyIsBoss="Pinnacle": ${pinnacleDps.toLocaleString()} DPS${bossNote ? ` (${bossNote})` : ""}.${otherFlags.length ? " Sustainable figure also discounts the other config flags." : ""}`,
+        setup_hint: undefined,
+        dps_adjustment_note: note,
       },
       inflation_flags: flags,
       ...(base.summary_table
@@ -1717,14 +1913,16 @@ export async function auditPobBuildWithEngine(
               ...base.summary_table,
               sustainable: {
                 ...base.summary_table.sustainable,
-                dps: adjustedDps,
-                inflation_discount_pct: pctDrop(base.summary_table.raw.dps, adjustedDps),
+                dps: simulatedDps,
+                inflation_discount_pct: pctDrop(base.summary_table.raw.dps, simulatedDps),
               },
             },
           }
         : {}),
-      verdict: `Found ${base.bottlenecks.length} priority bottleneck(s) and ${flags.length} config flag(s). Raw PoB DPS is ${base.stats.raw_pob_dps.toLocaleString()}; PoB-simulated Pinnacle Boss DPS is ${pinnacleDps.toLocaleString()}${otherFlags.length ? `, sustainable ~${adjustedDps.toLocaleString()}` : ""}.`,
+      verdict: `Found ${base.total_bottlenecks_found} bottleneck(s) and ${flags.length} config flag(s). Raw XML snapshot DPS is ${base.stats.raw_pob_dps.toLocaleString()}; PoB-simulated DPS is ${simulatedDps.toLocaleString()}${otherFlagsCount ? ` (${otherFlagsCount} other flag(s) noted without fake % discounts)` : ""}.`,
     };
+    lruSet(auditEngineCache, cacheKey, result, AUDIT_ENGINE_CACHE_MAX);
+    return result;
   } catch (e) {
     const stage = e instanceof EngineError || e instanceof NoEngineError ? e.failureStage : "unknown";
     return { ...base, stats: { ...base.stats, engine_failure_stage: stage } };

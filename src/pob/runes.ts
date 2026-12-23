@@ -1,7 +1,7 @@
 import { loadRunesPack10, type RuneSlotEntry10 } from "../data/gamedata.js";
 import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { fetchPoe2ScoutPrices, type FetcherOptions } from "../meta/fetchers.js";
-import { list, pctChange, resolveEngine, runOp } from "./engine.js";
+import { list, pctChange, pobSetupCommand, resolveEngine, runOp } from "./engine.js";
 import { decodePobCodeToXml, parsePobBuild, type ParsedPobBuild } from "./parser.js";
 
 export interface RuneDef {
@@ -403,10 +403,10 @@ export interface RuneComparisonCandidate {
   is_socket_bound: boolean;
   blocked_by_limit: boolean;
   level_req: number;
-  estimated_dps_delta_pct: number;
-  estimated_ehp_delta_pct: number;
-  combined_score: number;
-  estimationMethod: "pob_engine" | "heuristic";
+  estimated_dps_delta_pct: number | null;
+  estimated_ehp_delta_pct: number | null;
+  combined_score: number | null;
+  estimationMethod: "pob_engine" | "pob_engine_required";
   spirit_delta?: number;
   resists_delta?: { fire: number; cold: number; lightning: number; chaos: number };
   price_ex: number | null;
@@ -419,7 +419,8 @@ export interface CompareRunesResult {
   slot_category: string;
   subslot: string | null;
   league: string;
-  estimationMethod: "pob_engine" | "heuristic";
+  estimationMethod: "pob_engine" | "pob_engine_required";
+  setup_hint?: string;
   price_source: "poe2scout" | "override" | "none";
   ex_per_div: number;
   model_assumptions: {
@@ -660,7 +661,9 @@ export async function compareRunes(
 
   const engineRuneMap = new Map<string, EngineRuneStats>();
   let engineRef: EngineRuneStats | null = null;
-  if (xml && resolveEngine(params.env).mode !== "none" && matchedRunes.length > 0) {
+  const setupHint = pobSetupCommand();
+  const hasEngine = Boolean(xml && resolveEngine(params.env).mode !== "none");
+  if (hasEngine && xml && matchedRunes.length > 0) {
     try {
       const pobSlot = pobSlotNameForRuneQuery(params.slot ?? params.subslot, label);
       const raw = await runOp<EngineRunesResult>(
@@ -678,14 +681,17 @@ export async function compareRunes(
         if (row.name && row.stats) engineRuneMap.set(row.name, row.stats);
       }
     } catch (err) {
-      warnings.push(`PoB engine rune simulation unavailable (${err instanceof Error ? err.message : String(err)}); using heuristic model.`);
+      warnings.push(`PoB2 engine required — rune simulation failed (${err instanceof Error ? err.message : String(err)}). Returning null DPS/EHP deltas. Setup: ${setupHint}`);
     }
+  } else if (!xml) {
+    warnings.push(`PoB2 engine required — provide code_or_xml with a configured PoB2 engine to calculate rune DPS/EHP deltas. Returning null deltas. Setup: ${setupHint}`);
+  } else {
+    warnings.push(`PoB2 engine required — no PoB2 engine configured, returning null DPS/EHP deltas. Setup: ${setupHint}`);
   }
 
   const candidates: RuneComparisonCandidate[] = [];
 
   for (const { runeName, slotMatched, entry } of matchedRunes) {
-    const statsText = entry.stats.join(" | ");
     const lowerName = runeName.toLowerCase();
 
     const limit = entry.limit ?? null;
@@ -693,9 +699,10 @@ export async function compareRunes(
     const existingCount = alreadyCounts.get(lowerName) ?? 0;
     const blockedByLimit = limit !== null && existingCount >= limit;
 
-    let dpsPct = 0;
-    let ehpPct = 0;
-    let estimationMethod: "pob_engine" | "heuristic" = "heuristic";
+    let dpsPct: number | null = null;
+    let ehpPct: number | null = null;
+    let combinedScore: number | null = null;
+    let estimationMethod: "pob_engine" | "pob_engine_required" = "pob_engine_required";
     let spiritDelta: number | undefined;
     let resistsDelta: RuneComparisonCandidate["resists_delta"] | undefined;
     const notes: string[] = [];
@@ -710,8 +717,9 @@ export async function compareRunes(
     const pobStats = engineRef ? engineRuneMap.get(runeName) : undefined;
     if (pobStats && engineRef) {
       estimationMethod = "pob_engine";
-      dpsPct = engineRef.dps > 0 ? pctChange(pobStats.dps, engineRef.dps) : 0;
-      ehpPct = engineRef.ehp > 0 ? pctChange(pobStats.ehp, engineRef.ehp) : 0;
+      dpsPct = Math.round((engineRef.dps > 0 ? pctChange(pobStats.dps, engineRef.dps) : 0) * 10) / 10;
+      ehpPct = Math.round((engineRef.ehp > 0 ? pctChange(pobStats.ehp, engineRef.ehp) : 0) * 10) / 10;
+      combinedScore = Math.round((dpsPct + ehpPct * 0.7) * 10) / 10;
       const dSpirit = Math.round(pobStats.spirit - engineRef.spirit);
       if (dSpirit !== 0) {
         spiritDelta = dSpirit;
@@ -725,170 +733,15 @@ export async function compareRunes(
         resistsDelta = { fire: dFire, cold: dCold, lightning: dLight, chaos: dChaos };
       }
     } else {
-      for (const stat of entry.stats) {
-        // Weapon local % Physical Damage (Iron Runes)
-        const physPctM = stat.match(/^(\d+(?:\.\d+)?)% increased Physical Damage$/i);
-        if (physPctM && entry.localMod && isWeapon) {
-          const val = Number(physPctM[1]);
-          const localGain = val / (100 + localPhysPct);
-          const pct = localGain * physShare * 100;
-          dpsPct += pct;
-          notes.push(
-            `+${val}% local Phys adds ${(localGain * 100).toFixed(1)}% base Phys at ${localPhysPct}% existing local Phys (~${pct.toFixed(1)}% weapon DPS).`,
-          );
-          continue;
-        }
-
-        // Gain % as Extra Damage of ALL Elements (Saqawal's Rune of the Sky -> 5% x 3 = 15% total Extra Ele)
-        const extraAllM = stat.match(/Gain (\d+(?:\.\d+)?)% of Damage as Extra Damage of all Elements/i);
-        if (extraAllM) {
-          const totalExtra = Number(extraAllM[1]) * 3;
-          const pct = (totalExtra / (100 + extraElePct)) * 100;
-          dpsPct += pct;
-          notes.push(
-            `${extraAllM[1]}% all-Ele = +${totalExtra}% total Extra Ele -> +${pct.toFixed(1)}% real DPS after ${extraElePct}% existing Extra Ele.`,
-          );
-          continue;
-        }
-
-        // Single-element Gain % as Extra Fire/Cold/Lightning
-        const extraSingleM = stat.match(/Gain (\d+(?:\.\d+)?)% of Damage as Extra (?:Fire|Cold|Lightning) Damage/i);
-        if (extraSingleM) {
-          const val = Number(extraSingleM[1]);
-          dpsPct += (val / (100 + extraElePct)) * 100;
-          continue;
-        }
-
-        // Bow Attacks fire an additional Arrow (Countess Seske's Rune of Archery)
-        if (/Bow Attacks fire an additional Arrow/i.test(stat)) {
-          const val = ctx.isBow ? 16 : 0;
-          dpsPct += val;
-          notes.push(
-            ctx.isBow
-              ? "+1 Bow Arrow dramatically boosts coverage/shotgun potential (modeled ~16% effective DPS/clear value, single-target varies by skill)."
-              : "Only applies to Bow Attacks.",
-          );
-          continue;
-        }
-
-        // Local flat elemental damage on weapons
-        const flatWpnM = stat.match(/^Adds (\d+) to (\d+) (?:Fire|Cold|Lightning|Chaos) damage$/i);
-        if (flatWpnM && entry.localMod && isWeapon) {
-          const avg = (Number(flatWpnM[1]) + Number(flatWpnM[2])) / 2;
-          const baseTotalAvg = Math.max(100, basePhysAvg * (1 + localPhysPct / 100) / physShare);
-          dpsPct += (avg / baseTotalAvg) * 100 * 0.9;
-          continue;
-        }
-
-        // Local Attack Speed / Crit Damage / Ele Pen on weapon
-        const asM = stat.match(/^(\d+(?:\.\d+)?)% increased Attack Speed$/i);
-        if (asM && isWeapon) {
-          dpsPct += Number(asM[1]) * (entry.localMod ? 0.9 : 0.6);
-          continue;
-        }
-        const critBonusM = stat.match(/\+?(\d+(?:\.\d+)?)% to Critical Damage Bonus/i);
-        if (critBonusM) {
-          dpsPct += Number(critBonusM[1]) * 0.3;
-          continue;
-        }
-        const penM = stat.match(/Penetrate (\d+(?:\.\d+)?)% Elemental Resistances/i);
-        if (penM) {
-          dpsPct += Number(penM[1]) * 0.45;
-          continue;
-        }
-        const spellPctM = stat.match(/^(\d+(?:\.\d+)?)% increased Spell Damage$/i);
-        if (spellPctM) {
-          dpsPct += ctx.isSpell ? Number(spellPctM[1]) * 0.25 : Number(spellPctM[1]) * 0.05;
-          continue;
-        }
-        const eleAtkPctM = stat.match(/^(\d+(?:\.\d+)?)% increased Elemental Damage with Attacks$/i);
-        if (eleAtkPctM && !ctx.isSpell) {
-          dpsPct += Number(eleAtkPctM[1]) * 0.25;
-          continue;
-        }
-        const plusSkillM = stat.match(/^\+(\d+) to Level of\s+(.+)/i);
-        if (plusSkillM) {
-          const lvl = Number(plusSkillM[1]);
-          const scope = plusSkillM[2] ?? "";
-          const specialtyMatch = scope.match(/\b(Totem|Warcry|Curse|Mark|Minion)\b/i);
-          if (specialtyMatch) {
-            const kind = specialtyMatch[1]!.toLowerCase();
-            const usesKind = ctx.activeSkillNames.some((n) => n.toLowerCase().includes(kind));
-            if (usesKind) {
-              dpsPct += lvl * 4.5;
-            } else {
-              notes.push(`Only applies to ${specialtyMatch[1]} skills.`);
-            }
-          } else if (/\bSpell\b/i.test(scope) && !ctx.isSpell) {
-            notes.push("Only applies to Spell skills.");
-          } else if (/\bMelee\b/i.test(scope) && (ctx.isSpell || ctx.isBow)) {
-            notes.push("Only applies to Melee skills.");
-          } else {
-            dpsPct += lvl * 4.5;
-          }
-          continue;
-        }
-
-        // Defensive / Armour rune stats
-        const armIncM = stat.match(/^(\d+(?:\.\d+)?)% increased Armour, Evasion and Energy Shield$/i);
-        if (armIncM) {
-          ehpPct += Number(armIncM[1]) * 0.28;
-          continue;
-        }
-        const lifeM = stat.match(/^\+(\d+) to maximum Life$/i);
-        if (lifeM && !ctx.isCi) {
-          ehpPct += (Number(lifeM[1]) / 2200) * 100;
-          continue;
-        }
-        const esM = stat.match(/^\+(\d+) to maximum Energy Shield$/i);
-        if (esM) {
-          ehpPct += (Number(esM[1]) / (ctx.isCi ? 4500 : 2500)) * 100;
-          continue;
-        }
-        const lifePctM = stat.match(/^(\d+(?:\.\d+)?)% increased maximum Life$/i);
-        if (lifePctM && !ctx.isCi) {
-          ehpPct += Number(lifePctM[1]) * 0.7;
-          continue;
-        }
-        const resAllM = stat.match(/^\+(\d+)% to all Elemental Resistances$/i);
-        if (resAllM) {
-          ehpPct += Number(resAllM[1]) * 0.5;
-          continue;
-        }
-        const resSingleM = stat.match(/^\+(\d+)% to (?:Fire|Cold|Lightning|Chaos) Resistance$/i);
-        if (resSingleM) {
-          ehpPct += Number(resSingleM[1]) * 0.25;
-          continue;
-        }
-        const maxResM = stat.match(/^\+(\d+)% to Maximum (?:Fire|Cold|Lightning|Chaos) Resistance$/i);
-        if (maxResM) {
-          ehpPct += Number(maxResM[1]) * 2.5;
-          continue;
-        }
-        const msM = stat.match(/^(\d+(?:\.\d+)?)% increased Movement Speed$/i);
-        if (msM) {
-          ehpPct += Number(msM[1]) * 0.6;
-          dpsPct += Number(msM[1]) * 0.2;
-          continue;
-        }
-        const spiritM = stat.match(/^\+(\d+) to Spirit$/i);
-        if (spiritM) {
-          dpsPct += 3.5;
-          ehpPct += 2.0;
-          notes.push(statsText);
-        }
-      }
+      notes.push("PoB2 engine required for DPS/EHP deltas.");
     }
 
-    const dpsRounded = Math.round(dpsPct * 10) / 10;
-    const ehpRounded = Math.round(ehpPct * 10) / 10;
-    const combinedScore = Math.round((dpsRounded + ehpRounded * 0.7) * 10) / 10;
     const priceExRaw = priceMap.get(lowerName);
     const priceEx = priceExRaw !== undefined ? Math.round(priceExRaw * 100) / 100 : null;
     const priceDiv = priceEx !== null ? Math.round((priceEx / exPerDiv) * 1000) / 1000 : null;
     const dpsPerDiv =
-      priceDiv !== null && priceDiv > 0
-        ? Math.round((dpsRounded / priceDiv) * 10) / 10
+      dpsPct !== null && priceDiv !== null && priceDiv > 0
+        ? Math.round((dpsPct / priceDiv) * 10) / 10
         : null;
 
     candidates.push({
@@ -902,8 +755,8 @@ export async function compareRunes(
       is_socket_bound: isSocketBound,
       blocked_by_limit: blockedByLimit,
       level_req: entry.levelReq ?? 0,
-      estimated_dps_delta_pct: dpsRounded,
-      estimated_ehp_delta_pct: ehpRounded,
+      estimated_dps_delta_pct: dpsPct,
+      estimated_ehp_delta_pct: ehpPct,
       combined_score: combinedScore,
       estimationMethod,
       ...(spiritDelta !== undefined ? { spirit_delta: spiritDelta } : {}),
@@ -916,22 +769,29 @@ export async function compareRunes(
   }
 
   candidates.sort((a, b) => {
-    const aHasScore = a.combined_score > 0 ? 1 : 0;
-    const bHasScore = b.combined_score > 0 ? 1 : 0;
-    if (aHasScore !== bHasScore) return bHasScore - aHasScore;
     if (a.blocked_by_limit !== b.blocked_by_limit) return a.blocked_by_limit ? 1 : -1;
-    return b.combined_score - a.combined_score || a.name.localeCompare(b.name);
+    const aHas = a.combined_score !== null ? 1 : 0;
+    const bHas = b.combined_score !== null ? 1 : 0;
+    if (aHas !== bHas) return bHas - aHas;
+    if (a.combined_score !== null && b.combined_score !== null && a.combined_score !== b.combined_score) {
+      return b.combined_score - a.combined_score;
+    }
+    const aPriced = a.price_ex !== null ? 1 : 0;
+    const bPriced = b.price_ex !== null ? 1 : 0;
+    if (aPriced !== bPriced) return bPriced - aPriced;
+    return a.name.localeCompare(b.name);
   });
 
-  const limitOut = Math.max(1, Math.min(80, params.limit ?? 15));
-  const overallMethod: "pob_engine" | "heuristic" = candidates.some((c) => c.estimationMethod === "pob_engine")
+  const limitOut = Math.max(1, Math.min(200, params.limit ?? 15));
+  const overallMethod: "pob_engine" | "pob_engine_required" = candidates.some((c) => c.estimationMethod === "pob_engine")
     ? "pob_engine"
-    : "heuristic";
+    : "pob_engine_required";
   return {
     slot_category: label,
     subslot: params.subslot ?? null,
     league,
     estimationMethod: overallMethod,
+    ...(overallMethod === "pob_engine_required" ? { setup_hint: setupHint } : {}),
     price_source: priceSource,
     ex_per_div: exPerDiv,
     model_assumptions: {

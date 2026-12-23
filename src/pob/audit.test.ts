@@ -15,9 +15,106 @@ describe("poe2_pob_audit summary_table", () => {
     expect(a.summary_table?.raw.ehp).toBe(22000);
     expect(a.summary_table?.raw.armour).toBe(5000);
     expect(a.summary_table?.raw.deflect_pct).toBeNull();
-    expect(a.summary_table?.sustainable.dps).toBeLessThanOrEqual(250000);
+    expect(a.summary_table?.sustainable.dps).toBeNull();
+    expect(a.summary_table?.sustainable.inflation_discount_pct).toBeNull();
+    expect(a.stats.dewatered_dps).toBeNull();
+    expect(a.stats.pinnacle_boss_dps).toBeNull();
+    expect(a.stats.dps_adjustment_method).toBe("pob_engine_required");
+    expect(a.stats.setup_hint).toBeTruthy();
     const b = mk('<PlayerStat stat="DeflectChance" value="23"/>');
     expect(b.summary_table?.raw.deflect_pct).toBe(23);
+  });
+});
+
+describe("poe2_pob_audit high-signal PoE2 1.0 bottlenecks", () => {
+  it("detects unmet attributes, negative unreserved Spirit, missing anoint, empty flask/charm, low CI ES, HitChance, mana deficit, weapon quality, empty rune socket, and gem issues", () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Witch" ascendClassName="Stormweaver" level="90" mainSocketGroup="1"/>
+      <Skills>
+        <Skill enabled="true">
+          <Gem nameSpec="Ice Shot" level="15" quality="0" enabled="true"/>
+        </Skill>
+      </Skills>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: RARE
+Rough Bow
+Warmonger Bow
+Quality: +10%
+Sockets: S S
+Rune: Greater Iron Rune
+Implicits: 0
+140% increased Physical Damage</Item>
+        <Item id="2">Rarity: RARE
+Plain Amulet
+Solar Amulet
+Implicits: 0
++50 to maximum Energy Shield</Item>
+        <Item id="3">Rarity: RARE
+Charm Belt
+Plate Belt
+Charm Slots: 3
+Implicits: 0
++40 to maximum Energy Shield</Item>
+        <Item id="4">Rarity: RARE
+Starter Charm
+Thawing Charm
+Implicits: 0</Item>
+        <ItemSet id="1">
+          <Slot name="Weapon 1" itemId="1"/>
+          <Slot name="Amulet" itemId="2"/>
+          <Slot name="Belt" itemId="3"/>
+          <Slot name="Charm 1" itemId="4"/>
+          <Slot name="Flask 1" itemId="0"/>
+          <Slot name="Helmet" itemId="0"/>
+        </ItemSet>
+      </Items>
+      <PlayerStat stat="CombinedDPS" value="180000"/>
+      <PlayerStat stat="TotalEHP" value="9000"/>
+      <PlayerStat stat="Life" value="1"/>
+      <PlayerStat stat="EnergyShield" value="3200"/>
+      <PlayerStat stat="Str" value="80"/>
+      <PlayerStat stat="ReqStr" value="105"/>
+      <PlayerStat stat="Dex" value="120"/>
+      <PlayerStat stat="ReqDex" value="110"/>
+      <PlayerStat stat="Int" value="90"/>
+      <PlayerStat stat="ReqInt" value="130"/>
+      <PlayerStat stat="Spirit" value="120"/>
+      <PlayerStat stat="SpiritUnreserved" value="-15"/>
+      <PlayerStat stat="HitChance" value="87"/>
+      <PlayerStat stat="Mana" value="600"/>
+      <PlayerStat stat="ManaUnreserved" value="300"/>
+      <PlayerStat stat="ManaPerSecondCost" value="140"/>
+      <PlayerStat stat="ManaRegenRecovery" value="60"/>
+      <PlayerStat stat="FireResist" value="40"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+    </PathOfBuilding2>`;
+
+    const audit = auditPobBuild(parsePobBuild(xml));
+    const issues = audit.bottlenecks.map((b) => b.issue);
+    expect(issues.some((i) => /Unmet attribute requirement.*Strength 80\/105.*Intelligence 90\/130/i.test(i))).toBe(true);
+    expect(issues.some((i) => /Negative unreserved Spirit.*-15/i.test(i))).toBe(true);
+    expect(issues.some((i) => /Low CI Energy Shield.*3,200/i.test(i))).toBe(true);
+    expect(issues.some((i) => /Low Hit Chance.*87%/i.test(i))).toBe(true);
+    expect(issues.some((i) => /Mana sustain deficit/i.test(i))).toBe(true);
+    expect(issues.some((i) => /Missing Amulet Anoint/i.test(i))).toBe(true);
+    expect(audit.total_bottlenecks_found).toBeGreaterThan(10);
+    expect(audit.bottlenecks).toHaveLength(10);
+    expect(audit.omitted_count).toBe(audit.total_bottlenecks_found - 10);
+  });
+
+  it("does not false-flag Block Chance sitting cleanly at 50% or 51% cap, and flags real overcap", () => {
+    const mkBlock = (extra: string) =>
+      auditPobBuild(
+        parsePobBuild(`<PathOfBuilding2><Build className="Warrior" ascendClassName="Warbringer" level="90"/>
+          <PlayerStat stat="CombinedDPS" value="200000"/><PlayerStat stat="TotalEHP" value="30000"/>
+          <PlayerStat stat="Life" value="4000"/><PlayerStat stat="FireResist" value="75"/>
+          <PlayerStat stat="ColdResist" value="75"/><PlayerStat stat="LightningResist" value="75"/>
+          ${extra}</PathOfBuilding2>`),
+      );
+    expect(mkBlock('<PlayerStat stat="BlockChance" value="50"/><PlayerStat stat="EffectiveBlockChance" value="50"/>').bottlenecks.some((b) => /over-capped/i.test(b.issue))).toBe(false);
+    expect(mkBlock('<PlayerStat stat="BlockChance" value="51"/><PlayerStat stat="BlockChanceMax" value="51"/>').bottlenecks.some((b) => /over-capped/i.test(b.issue))).toBe(false);
+    expect(mkBlock('<PlayerStat stat="BlockChance" value="62"/><PlayerStat stat="EffectiveBlockChance" value="50"/>').bottlenecks.some((b) => /over-capped/i.test(b.issue))).toBe(true);
   });
 });
 

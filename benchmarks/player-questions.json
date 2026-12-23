@@ -1541,22 +1541,41 @@
           "value": true
         },
         {
+          "id": "price-status",
+          "path": "priceStatus",
+          "op": "eq",
+          "value": "no_live_comps"
+        },
+        {
+          "id": "empty-reason",
+          "path": "emptyReason",
+          "op": "eq",
+          "value": "live_disabled"
+        },
+        {
           "id": "tier-band",
           "path": "tierBand",
-          "op": "eq",
-          "value": "vendor"
+          "op": "is_null"
         },
         {
           "id": "min-ex",
           "path": "estimatedMinEx",
-          "op": "num",
-          "value": 0
+          "op": "is_null"
         },
         {
           "id": "max-ex",
           "path": "estimatedMaxEx",
-          "op": "num",
-          "value": 3
+          "op": "is_null"
+        },
+        {
+          "id": "comp-search-url",
+          "path": "compSearchUrl",
+          "op": "non_empty"
+        },
+        {
+          "id": "trade-search-url",
+          "path": "tradeSearchUrl",
+          "op": "non_empty"
         },
         {
           "id": "divine-in-exalted",
@@ -1571,13 +1590,13 @@
           "value": "input"
         },
         {
-          "id": "caveat-mentions-heuristic",
+          "id": "caveat-mentions-no-comps",
           "path": "caveat",
           "op": "contains",
-          "value": "Heuristic fallback"
+          "value": "No live comps"
         }
       ],
-      "notes": "live_comps=false means no Trade2 fetch at all; only the honest heuristic range with a caveat is acceptable."
+      "notes": "live_comps=false means no Trade2 fetch at all; under the No Fake Prices contract, numeric estimates are withheld with priceStatus=no_live_comps and a Trade2 search URL."
     },
     {
       "id": "price-divine-rate",
@@ -1832,31 +1851,31 @@
           "id": "expected-cost",
           "path": "expected_cost_exalted",
           "op": "num",
-          "value": 1447.7
+          "value": 1476.4
         },
         {
           "id": "p10",
           "path": "p10_exalted",
           "op": "num",
-          "value": 212.7
+          "value": 286
         },
         {
           "id": "p50",
           "path": "p50_exalted",
           "op": "num",
-          "value": 913.2
+          "value": 1136.1
         },
         {
           "id": "p80",
           "path": "p80_exalted",
           "op": "num",
-          "value": 2165
+          "value": 2675.8
         },
         {
           "id": "p95",
           "path": "p95_exalted",
           "op": "num",
-          "value": 3807.1
+          "value": 4653.1
         },
         {
           "id": "buy-exalted",
@@ -1918,31 +1937,31 @@
           "id": "expected-cost",
           "path": "expected_cost_exalted",
           "op": "num",
-          "value": 118.3
+          "value": 117.8
         },
         {
           "id": "p10",
           "path": "p10_exalted",
           "op": "num",
-          "value": 33.7
+          "value": 33.6
         },
         {
           "id": "p50",
           "path": "p50_exalted",
           "op": "num",
-          "value": 91.9
+          "value": 91.4
         },
         {
           "id": "p80",
           "path": "p80_exalted",
           "op": "num",
-          "value": 173.3
+          "value": 172.5
         },
         {
           "id": "p95",
           "path": "p95_exalted",
           "op": "num",
-          "value": 302
+          "value": 300.7
         },
         {
           "id": "buy-exalted",
@@ -2824,10 +2843,20 @@
           "value": "low"
         },
         {
+          "id": "price-status",
+          "path": "priceStatus",
+          "op": "eq",
+          "value": "no_live_comps"
+        },
+        {
+          "id": "empty-reason",
+          "path": "emptyReason",
+          "op": "non_empty"
+        },
+        {
           "id": "tier-band",
           "path": "tierBand",
-          "op": "eq",
-          "value": "above_average"
+          "op": "is_null"
         },
         {
           "id": "comp-count",
@@ -2848,14 +2877,22 @@
         {
           "id": "min-ex",
           "path": "estimatedMinEx",
-          "op": "num",
-          "value": 158
+          "op": "is_null"
         },
         {
           "id": "max-ex",
           "path": "estimatedMaxEx",
-          "op": "num",
-          "value": 475
+          "op": "is_null"
+        },
+        {
+          "id": "comp-search-url",
+          "path": "compSearchUrl",
+          "op": "non_empty"
+        },
+        {
+          "id": "trade-search-url",
+          "path": "tradeSearchUrl",
+          "op": "non_empty"
         },
         {
           "id": "divine-in-exalted",
@@ -2873,10 +2910,10 @@
           "id": "caveat-path",
           "path": "caveat",
           "op": "contains",
-          "value": "Heuristic fallback"
+          "value": "No live comps"
         }
       ],
-      "notes": "Zero live comps must NOT produce a live-looking price: heuristic range in ex, null chaos, zeroCompFallback true."
+      "notes": "Zero live comps must NOT produce a fake numeric price: under the No Fake Prices contract, priceStatus=no_live_comps, estimatedMinEx/MaxEx and chaos estimates are null, zeroCompFallback is true, and compSearchUrl/tradeSearchUrl + emptyReason are provided."
     },
     {
       "id": "trap-fake-base-odds",
@@ -3005,7 +3042,7 @@
       "fixture": null,
       "price_snapshot": null,
       "expectation": "refuse",
-      "known_gap": true,
+      "known_gap": false,
       "expected": [
         {
           "id": "no-match",
@@ -3018,7 +3055,7 @@
           "op": "non_empty"
         }
       ],
-      "notes": "Known gap as of 0.2.0-alpha.11: explain_mechanic wrongly returns the generic skills-totems-minions-qol-1-0 topic instead of a coverage gap. Expected to FAIL until the matcher refuses unmatched topics; the benchmark must not special-case it."
+      "notes": "Unmatched out-of-vocabulary entity word with no phrase match and low IDF coverage must return matched: null and a coverage_gap instead of guessing from generic/partial overlap."
     },
     {
       "id": "trap-spirit-gap",

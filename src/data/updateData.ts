@@ -141,7 +141,6 @@ function writeFileAtomic(targetPath: string, content: string): void {
   const tmpPath = `${targetPath}.tmp.${process.pid}.${Date.now()}`;
   try {
     writeFileSync(tmpPath, content, "utf8");
-    if (existsSync(targetPath)) rmSync(targetPath, { force: true });
     renameSync(tmpPath, targetPath);
   } catch (err) {
     if (existsSync(tmpPath)) rmSync(tmpPath, { force: true });
@@ -455,7 +454,6 @@ function buildDatabaseAtomic(opts: {
 
     // Release any open read-only handle before replacing the target file (critical on Windows).
     closeGamedataDb();
-    if (existsSync(opts.outPath)) rmSync(opts.outPath, { force: true });
     renameSync(tmpPath, opts.outPath);
 
     return { dbSizeBytes, meta };

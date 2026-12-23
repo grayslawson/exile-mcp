@@ -70,6 +70,26 @@ describe("validateCraftStep", () => {
     expect(validateCraftStep(bow(), { action: "Whisper to the Orb" }).result.status).toBe("unrecognized");
   });
 
+  it("blocks removed PoE 1 orbs/benches/fossils/harvest with replacement guidance instead of unrecognized", () => {
+    const removedActions: Array<[string, RegExp]> = [
+      ["Orb of Alteration", /Transmutation|Essences|Chaos/i],
+      ["Orb of Scouring", /Forgemaster|fresh|Annulment/i],
+      ["Orb of Regret", /Gold|Hooded One/i],
+      ["Chromatic Orb", /Jeweller's Orbs|Runes/i],
+      ["Blessed Orb", /Omen of the Blessed|Divine Orb/i],
+      ["Crafting Bench - Prefixes Cannot Be Changed", /Omens/i],
+      ["Dense Fossil + Primitive Resonator", /Essences|Alloys/i],
+      ["Harvest Reforge Fire", /Omens|Reforging Bench/i],
+    ];
+    for (const [action, hintRe] of removedActions) {
+      const { result } = validateCraftStep(bow(), { action });
+      expect(result.status, `${action} must be blocked`).toBe("blocked");
+      expect(result.reasons.join(" "), `${action} missing replacement guidance`).toMatch(hintRe);
+    }
+    // Ensure valid PoE 2 Divine Orb + Omen of the Blessed is NOT falsely blocked as Blessed Orb
+    expect(validateCraftStep(bow(), { action: "Divine Orb + Omen of the Blessed" }).result.status).toBe("ok");
+  });
+
   it("honours injected rules", () => {
     const strict: CraftingRule = { id: "t", appliesTo: ["orb:annul"], rarity: ["magic"], effect: "Test rule.", source: "t", verified: false };
     const r = validateCraftStep(bow(), { action: "Orb of Annulment" }, [strict]);

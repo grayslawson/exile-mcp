@@ -10,7 +10,7 @@ import { baseDefenceProfile, type DefenceOverride } from "../trade/defence.js";
 import { findPobUpgrades } from "../trade/toolkit.js";
 import type { CraftPrices } from "../types.js";
 import { auditPobBuild } from "./audit.js";
-import { list, pctChange, runOp } from "./engine.js";
+import { list, pctChange, pobSetupCommand, resolveEngine, runOp } from "./engine.js";
 import { decodePobCodeToXml, parsePobBuild, type ParsedPobBuild, type PobItemSlot } from "./parser.js";
 import {
   buildCraftAndFinishCandidates,
@@ -87,8 +87,8 @@ export interface EvaluatedUpgradeCandidate {
   clean_q20_dps?: number;
   raw_dps?: number | null;
   base_item_ref?: string;
-  estimated_dps_delta_pct: number;
-  estimated_ehp_delta_pct: number;
+  estimated_dps_delta_pct: number | null;
+  estimated_ehp_delta_pct: number | null;
   delta_rarity?: number;
   delta_move_speed?: number;
   delta_chaos_res?: number;
@@ -96,8 +96,8 @@ export interface EvaluatedUpgradeCandidate {
   dps_pct_per_div: number | null;
   ehp_pct_per_div: number | null;
   combined_efficiency_per_div: number | null;
-  /** `pob_engine`: the item was equipped in PoB. Otherwise the DPS/EHP deltas are a scaling estimate. */
-  method: "pob_engine" | "heuristic_estimate";
+  /** `pob_engine`: the item was equipped in PoB. `pob_engine_required`: PoB engine unavailable/failed (deltas are null). */
+  method: "pob_engine" | "pob_engine_required";
   resists_after?: { fire: number; cold: number; lightning: number };
   /** Elemental resists this swap leaves below cap and lower than now. */
   resist_violations?: string[];
@@ -128,7 +128,7 @@ export interface UpgradeEfficiencyResult {
     mainSkill: string | null;
     is_ci: boolean;
     raw_dps: number;
-    dewatered_dps: number;
+    dewatered_dps: number | null;
     ehp: number;
   };
   skill_scaling_model: {
@@ -142,7 +142,8 @@ export interface UpgradeEfficiencyResult {
     ex_per_div: number;
   };
   executed: boolean;
-  calculation: "pob_engine" | "heuristic_estimate";
+  calculation: "pob_engine" | "pob_engine_required";
+  setup_hint?: string;
   ranked_upgrades: EvaluatedUpgradeCandidate[];
   violating_count?: number;
   slot_reports: SlotUpgradeEfficiencyReport[];
@@ -371,8 +372,8 @@ function isFeasibleCandidate(c: EvaluatedUpgradeCandidate): boolean {
   return (!c.resist_violations || c.resist_violations.length === 0) && (!c.attribute_violations || c.attribute_violations.length === 0);
 }
 
-function efficiency(c: { estimated_dps_delta_pct: number; estimated_ehp_delta_pct: number; price_div: number | null }) {
-  if (c.price_div === null || c.price_div <= 0) {
+function efficiency(c: { estimated_dps_delta_pct: number | null; estimated_ehp_delta_pct: number | null; price_div: number | null }) {
+  if (c.price_div === null || c.price_div <= 0 || c.estimated_dps_delta_pct === null || c.estimated_ehp_delta_pct === null) {
     return {
       dps_pct_per_div: null,
       ehp_pct_per_div: null,
@@ -397,9 +398,14 @@ function byEfficiency(a: EvaluatedUpgradeCandidate, b: EvaluatedUpgradeCandidate
   const aPriced = a.price_div !== null && !a.unpriced;
   const bPriced = b.price_div !== null && !b.unpriced;
   if (aPriced !== bPriced) return aPriced ? -1 : 1;
+  const rawGain = (c: EvaluatedUpgradeCandidate) =>
+    c.estimated_dps_delta_pct !== null && c.estimated_ehp_delta_pct !== null
+      ? c.estimated_dps_delta_pct + c.estimated_ehp_delta_pct
+      : -Infinity;
   return (
-    (b.combined_efficiency_per_div ?? 0) - (a.combined_efficiency_per_div ?? 0) ||
-    b.estimated_dps_delta_pct + b.estimated_ehp_delta_pct - (a.estimated_dps_delta_pct + a.estimated_ehp_delta_pct)
+    (b.combined_efficiency_per_div ?? -Infinity) - (a.combined_efficiency_per_div ?? -Infinity) ||
+    rawGain(b) - rawGain(a) ||
+    (a.price_div ?? Infinity) - (b.price_div ?? Infinity)
   );
 }
 
@@ -411,10 +417,15 @@ export function byObjective(a: EvaluatedUpgradeCandidate, b: EvaluatedUpgradeCan
   const aPriced = a.price_div !== null && !a.unpriced;
   const bPriced = b.price_div !== null && !b.unpriced;
   if (aPriced !== bPriced) return aPriced ? -1 : 1;
+  const rawGain = (c: EvaluatedUpgradeCandidate) =>
+    c.objective_score ??
+    (c.estimated_dps_delta_pct !== null && c.estimated_ehp_delta_pct !== null
+      ? c.estimated_dps_delta_pct + c.estimated_ehp_delta_pct
+      : -Infinity);
   return (
-    (b.combined_efficiency_per_div ?? 0) - (a.combined_efficiency_per_div ?? 0) ||
-    (b.objective_score ?? b.estimated_dps_delta_pct + b.estimated_ehp_delta_pct) -
-      (a.objective_score ?? a.estimated_dps_delta_pct + a.estimated_ehp_delta_pct)
+    (b.combined_efficiency_per_div ?? -Infinity) - (a.combined_efficiency_per_div ?? -Infinity) ||
+    rawGain(b) - rawGain(a) ||
+    (a.price_div ?? Infinity) - (b.price_div ?? Infinity)
   );
 }
 
@@ -424,7 +435,9 @@ function applyObjectiveScore(
   isCi: boolean,
   baselineChaosRes: number,
 ): EvaluatedUpgradeCandidate {
-  if (!objectiveWeights) return cand;
+  if (!objectiveWeights || cand.estimated_dps_delta_pct === null || cand.estimated_ehp_delta_pct === null) {
+    return cand;
+  }
   const round1 = (n: number) => Math.round(n * 10) / 10;
   const rawChaos = cand.delta_chaos_res ?? 0;
   const chaosDelta = isCi
@@ -525,132 +538,17 @@ function evaluateCandidateItem(params: {
 
   const isWeapon1 = /^weapon 1$/i.test(slot);
   const isWeapon2 = /^weapon 2$/i.test(slot);
-  const isAttack = skill ? Boolean(skill.isAttack) : true;
-  const isSpell = skill ? Boolean(skill.isSpell) : false;
-  const physConv = skill?.physConversion ?? {};
   const baseInfo = candidate.baseType ? bases[candidate.baseType] : undefined;
-
-  const equippedMods = extractModSummary([
-    ...(equippedItem?.implicits ?? []),
-    ...(equippedItem?.explicits ?? []),
-    ...(equippedItem?.runes ?? []),
-  ]);
-  const candMods = extractModSummary([
-    ...(candidate.implicits ?? []),
-    ...(candidate.fracturedMods ?? []),
-    ...(candidate.explicitMods ?? []),
-    ...(candidate.craftedMods ?? []),
-    ...(candidate.desecratedMods ?? []),
-  ]);
-
-  let dpsPct = 0;
-  let ehpPct = 0;
   const notes: string[] = [];
 
   if (isWeapon1 || (isWeapon2 && (candidate.dps ?? 0) > 0)) {
-    const eqWpn = equippedItem ? estimateWeaponRawCleanQ20Dps(equippedItem) : { pdps: 0, dps: 0 };
-    const candEffectiveDps = computeWeightedWeaponDps(candidate, physConv);
-    const eqEffectiveDps = Math.max(100, eqWpn.dps);
     if (candidate.clean_q20_dps && candidate.dps && Math.abs(candidate.clean_q20_dps - candidate.dps) >= 5) {
       notes.push(
         `Iron-Rune/Quality normalized: ${candidate.clean_q20_dps} clean Q20 DPS (raw Trade2 ${candidate.dps}).`,
       );
     }
-    if (candEffectiveDps > 0 && eqWpn.dps > 0) {
-      dpsPct += ((candEffectiveDps / eqEffectiveDps) - 1) * 100;
-    }
   }
-
-  // Gem level scaling via skill-scaling-1.0.json
-  const lvlDelta = candMods.plusGemLevels - equippedMods.plusGemLevels;
-  if (lvlDelta !== 0) {
-    const ratio = computeGemLevelMultiplierRatio(skill, gemLevel, lvlDelta);
-    const pct = (ratio - 1) * 100;
-    dpsPct += pct;
-    notes.push(`${lvlDelta > 0 ? "+" : ""}${lvlDelta} skill level(s) -> ${pct >= 0 ? "+" : ""}${pct.toFixed(1)}% DPS via PoB2 gem scaling.`);
-  }
-
-  // Gain % Damage as Extra Ele (with diminishing returns against existing Extra Ele pool)
-  const extraDelta = candMods.extraElePct - equippedMods.extraElePct;
-  if (extraDelta !== 0) {
-    const extraPct = (extraDelta / (100 + existingExtraElePct)) * 100;
-    dpsPct += extraPct;
-    notes.push(`Extra Ele delta ${extraDelta > 0 ? "+" : ""}${extraDelta}% (${extraPct.toFixed(1)}% real DPS after ${existingExtraElePct}% DR).`);
-  }
-
-  // Attack / Cast speed (diminishing returns against existing AS/CS pool)
-  if (!isWeapon1 && (isAttack || !isSpell)) {
-    const asDelta = candMods.incAsPct - equippedMods.incAsPct;
-    if (asDelta !== 0) {
-      dpsPct += (asDelta / (100 + existingIncAsPct)) * 100;
-    }
-  }
-  if (isSpell || !isAttack) {
-    const csDelta = candMods.incCastPct - equippedMods.incCastPct;
-    if (csDelta !== 0) {
-      dpsPct += (csDelta / (100 + existingIncAsPct)) * 100;
-    }
-  }
-
-  // Flat attack damage on rings / gloves / quiver / offhand
-  if (!isWeapon1 && (isAttack || !isSpell)) {
-    const eqFlat =
-      equippedMods.flatPhys +
-      0.85 * (equippedMods.flatFire + equippedMods.flatCold + equippedMods.flatLight);
-    const candFlat =
-      candMods.flatPhys +
-      0.85 * (candMods.flatFire + candMods.flatCold + candMods.flatLight);
-    const flatDelta = candFlat - eqFlat;
-    if (flatDelta !== 0) {
-      // Approx +0.18% DPS per weighted flat attack damage point at endgame weapon average (~250)
-      dpsPct += flatDelta * 0.18;
-    }
-  }
-
-  // Generic increased damage (diminished against ~260% baseline increased pool)
-  if (!isWeapon1) {
-    const incDelta = candMods.incDmgPct - equippedMods.incDmgPct;
-    if (incDelta !== 0) {
-      dpsPct += (incDelta / 360) * 100;
-    }
-  }
-
-  // Crit chance / bonus
-  dpsPct += (candMods.critBonusPct - equippedMods.critBonusPct) * 0.14;
-  if (!isWeapon1) {
-    dpsPct += (candMods.critChancePct - equippedMods.critChancePct) * 0.08;
-  }
-
-  // Defensive EHP delta
-  const isCi = (build.stats.EnergyShield ?? 0) > 500 && (build.stats.Life ?? 0) <= 50;
-  const totalLife = Math.max(1000, build.stats.Life ?? 2000);
-  const totalEs = Math.max(200, build.stats.EnergyShield ?? 1000);
-
-  if (!isCi) {
-    const lifeDelta = candMods.flatLife - equippedMods.flatLife;
-    ehpPct += (lifeDelta / totalLife) * 100 * lifeEhpWeight;
-  }
-  if (candidate.es != null) {
-    const eqEsMatch = equippedItem?.raw.match(/Energy Shield:\s*(\d+)/i);
-    const eqEs = eqEsMatch ? Number(eqEsMatch[1]) : equippedMods.flatEs;
-    const esDelta = candidate.es - eqEs;
-    ehpPct += (esDelta / totalEs) * 28 * esEhpWeight;
-  } else {
-    ehpPct += ((candMods.flatEs - equippedMods.flatEs) / totalEs) * 100 * esEhpWeight;
-  }
-  if (candidate.evasion != null) {
-    const eqEvMatch = equippedItem?.raw.match(/Evasion:\s*(\d+)/i);
-    const eqEv = eqEvMatch ? Number(eqEvMatch[1]) : 0;
-    ehpPct += ((candidate.evasion - eqEv) / Math.max(1000, build.stats.Evasion ?? 4000)) * 18;
-  }
-  if (candidate.armour != null) {
-    const eqArMatch = equippedItem?.raw.match(/Armour:\s*(\d+)/i);
-    const eqAr = eqArMatch ? Number(eqArMatch[1]) : 0;
-    ehpPct += ((candidate.armour - eqAr) / Math.max(1000, build.stats.Armour ?? 4000)) * 18;
-  }
-
-  // Resistance headroom
-  ehpPct += (candMods.totalRes - equippedMods.totalRes) * 0.12;
+  notes.push("PoB2 engine required for simulated DPS/EHP deltas.");
 
   const rawPriceDiv = priceToDivines(candidate.price, exPerDiv);
   const unpriced = rawPriceDiv === null;
@@ -658,8 +556,6 @@ function evaluateCandidateItem(params: {
   if (unpriced) {
     notes.push("Listing has no price; marked unpriced (excluded from DPS/div efficiency ranking).");
   }
-  const dpsRounded = Math.round(dpsPct * 10) / 10;
-  const ehpRounded = Math.round(ehpPct * 10) / 10;
 
   // Without the engine: the saved resists, moved by the difference in the two items' resist mods.
   const itemRes = (mods: string[], el: string) =>
@@ -714,13 +610,15 @@ function evaluateCandidateItem(params: {
     ...(candidate.clean_q20_dps !== undefined ? { clean_q20_dps: candidate.clean_q20_dps } : {}),
     raw_dps: candidate.dps,
     ...(baseInfo ? { base_item_ref: `${baseInfo.name} (${baseInfo.type})` } : {}),
-    estimated_dps_delta_pct: dpsRounded,
-    estimated_ehp_delta_pct: ehpRounded,
+    estimated_dps_delta_pct: null,
+    estimated_ehp_delta_pct: null,
     ...(hasRarity ? { delta_rarity: deltaRarity } : {}),
     ...(hasMoveSpeed ? { delta_move_speed: deltaMoveSpeed } : {}),
     ...(hasChaosRes ? { delta_chaos_res: deltaChaosRes } : {}),
-    ...efficiency({ estimated_dps_delta_pct: dpsRounded, estimated_ehp_delta_pct: ehpRounded, price_div: priceDiv }),
-    method: "heuristic_estimate",
+    dps_pct_per_div: null,
+    ehp_pct_per_div: null,
+    combined_efficiency_per_div: null,
+    method: "pob_engine_required",
     ...resists,
     notes,
   };
@@ -843,24 +741,29 @@ export async function simulateUpgradeEfficiency(
     });
   }
 
-  // Equip every candidate in PoB in one pass; the scaling estimate stays for whatever the engine cannot do.
+  // Equip every candidate in PoB in one pass; without the engine, refuse to guess DPS/EHP deltas.
+  const setupHint = pobSetupCommand();
   const pending = slotData.flatMap((d) => d.found.map((item) => ({ slot: d.slot, item })));
   const measured = new Map<Trade2SearchItem, { stats: EngineItems["base"]; unread: string[] }>();
   let engineBase: EngineItems["base"] | null = null;
   if (pending.length) {
-    try {
-      const raw = await runOp<EngineItems>(
-        "items",
-        xml,
-        { candidates: pending.map((p) => ({ slot: p.slot, raw: pobItemText(p.item) })) },
-        { env: params.env, assumeQuestRewards: params.assume_quest_rewards },
-      );
-      engineBase = raw.base;
-      list<{ stats?: EngineItems["base"]; unread?: unknown; error?: string }>(raw.items).forEach((r, i) => {
-        if (r.stats) measured.set(pending[i]!.item, { stats: r.stats, unread: list<string>(r.unread) });
-      });
-    } catch (e) {
-      warnings.push(`DPS/EHP deltas are heuristic estimates, not PoB calculations: ${e instanceof Error ? e.message : String(e)}`);
+    if (resolveEngine(params.env).mode === "none") {
+      warnings.push(`PoB2 engine required for simulated DPS/EHP deltas — returning null deltas. Setup: ${setupHint}`);
+    } else {
+      try {
+        const raw = await runOp<EngineItems>(
+          "items",
+          xml,
+          { candidates: pending.map((p) => ({ slot: p.slot, raw: pobItemText(p.item) })) },
+          { env: params.env, assumeQuestRewards: params.assume_quest_rewards },
+        );
+        engineBase = raw.base;
+        list<{ stats?: EngineItems["base"]; unread?: unknown; error?: string }>(raw.items).forEach((r, i) => {
+          if (r.stats) measured.set(pending[i]!.item, { stats: r.stats, unread: list<string>(r.unread) });
+        });
+      } catch (e) {
+        warnings.push(`PoB2 engine required — DPS/EHP simulation failed (${e instanceof Error ? e.message : String(e)}). Returning null deltas. Setup: ${setupHint}`);
+      }
     }
   }
   if (engineBase) {
@@ -957,11 +860,15 @@ export async function simulateUpgradeEfficiency(
     const bestFeasible = evaluatedAll.find(isFeasibleCandidate) ?? null;
     const slotWarnings = [...data.warnings];
     if (violatingCount > 0) {
-      const topRawDps = [...evaluatedAll].sort((a, b) => b.estimated_dps_delta_pct - a.estimated_dps_delta_pct)[0];
+      const topRawDps = [...evaluatedAll].sort((a, b) => (b.estimated_dps_delta_pct ?? -Infinity) - (a.estimated_dps_delta_pct ?? -Infinity))[0];
       if (topRawDps && !isFeasibleCandidate(topRawDps)) {
         const reasons = [...(topRawDps.resist_violations ?? []), ...(topRawDps.attribute_violations ?? [])].join("; ");
+        const dpsLabel =
+          topRawDps.estimated_dps_delta_pct !== null
+            ? `${topRawDps.estimated_dps_delta_pct >= 0 ? "+" : ""}${topRawDps.estimated_dps_delta_pct}% DPS`
+            : "DPS pending PoB2 engine";
         slotWarnings.push(
-          `Demoted ${violatingCount} cap-violating candidate(s) (highest raw DPS "${topRawDps.name}" at ${topRawDps.estimated_dps_delta_pct >= 0 ? "+" : ""}${topRawDps.estimated_dps_delta_pct}% DPS: ${reasons}) below feasible upgrades.`,
+          `Demoted ${violatingCount} cap-violating candidate(s) (highest raw DPS "${topRawDps.name}" at ${dpsLabel}: ${reasons}) below feasible upgrades.`,
         );
       }
       if (!bestFeasible) {
@@ -1034,13 +941,17 @@ export async function simulateUpgradeEfficiency(
   allCandidates.sort(comparator);
   const totalViolatingCount = slotReports.reduce((acc, r) => acc + (r.violating_count ?? 0), 0);
   if (totalViolatingCount > 0) {
-    const topRawDpsOverall = [...allCandidates].sort((a, b) => b.estimated_dps_delta_pct - a.estimated_dps_delta_pct)[0];
+    const topRawDpsOverall = [...allCandidates].sort((a, b) => (b.estimated_dps_delta_pct ?? -Infinity) - (a.estimated_dps_delta_pct ?? -Infinity))[0];
     if (topRawDpsOverall && !isFeasibleCandidate(topRawDpsOverall)) {
       warnings.push(
         `Demoted ${totalViolatingCount} resist/attribute-violating candidate(s) below feasible upgrades (top raw-DPS "${topRawDpsOverall.name}" in ${topRawDpsOverall.slot} broke constraints).`,
       );
     }
   }
+
+  const calculation: UpgradeEfficiencyResult["calculation"] = allCandidates.some((c) => c.method === "pob_engine")
+    ? "pob_engine"
+    : "pob_engine_required";
 
   return {
     build: {
@@ -1064,7 +975,8 @@ export async function simulateUpgradeEfficiency(
       ex_per_div: exPerDiv,
     },
     executed: params.execute !== false || Boolean(params.candidate_items_override),
-    calculation: allCandidates.some((c) => c.method === "pob_engine") ? "pob_engine" : "heuristic_estimate",
+    calculation,
+    ...(calculation === "pob_engine_required" ? { setup_hint: setupHint } : {}),
     ranked_upgrades: allCandidates.slice(0, 15),
     violating_count: totalViolatingCount,
     slot_reports: slotReports,

@@ -316,7 +316,9 @@ Quality: +20%
     expect(build.ascendancy).toBe("Deadeye");
 
     const audit = auditPobBuild(build);
-    expect(audit.stats.dewatered_dps).toBeLessThan(audit.stats.dps);
+    expect(audit.stats.dps_adjustment_method).toBe("pob_engine_required");
+    expect(audit.stats.dewatered_dps).toBeNull();
+    expect(audit.stats.pinnacle_boss_dps).toBeNull();
     expect(audit.inflation_flags.length).toBeGreaterThanOrEqual(2);
     expect(audit.bottlenecks.some((b) => b.issue.includes("Elemental Resistances"))).toBe(true);
 
@@ -472,7 +474,14 @@ Item Level: 82
     expect(parsed.passiveNodeIds).toEqual([30, 40, 50]);
 
     const audit = auditPobBuild(parsed);
-    expect(audit.bottlenecks.some((b) => b.issue.includes("50% default cap"))).toBe(true);
+    // Cleanly sitting at the 50% default Block cap must NOT emit a false-positive over-cap warning.
+    expect(audit.bottlenecks.some((b) => b.issue.includes("over-capped"))).toBe(false);
+
+    const overcappedBlockParsed = parsePobBuild(
+      multiSetXml.replace('stat="BlockChance" value="50"', 'stat="BlockChance" value="55"'),
+    );
+    const overcappedAudit = auditPobBuild(overcappedBlockParsed);
+    expect(overcappedAudit.bottlenecks.some((b) => b.issue.includes("Block Chance is over-capped"))).toBe(true);
 
     const spirit = solveSpiritKnapsack({ maxSpirit: 999999 });
     expect(spirit.max_spirit).toBe(2000);

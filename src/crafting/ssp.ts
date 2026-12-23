@@ -1070,6 +1070,14 @@ export interface SspPolicyEntry {
   prematureLockWarning?: string;
 }
 
+export interface SspRejectedAlternative {
+  action: string;
+  costEx: number;
+  hitProb: number;
+  expectedRemainingEx: number;
+  reason: string;
+}
+
 export interface SspPrincipalStep {
   step: number;
   state: SspState;
@@ -1086,6 +1094,10 @@ export interface SspPrincipalStep {
   onMissState: SspState | null;
   onMissAction: string;
   notesHint?: string;
+  matchingWeight?: number;
+  totalPoolWeight?: number;
+  priceBreakdown?: Record<string, number>;
+  rejectedAlternatives?: SspRejectedAlternative[];
 }
 
 export interface SspPolicyByIdxEntry {
@@ -1331,8 +1343,8 @@ export function solveCraftSspMdp(
 
   const essenceAllowedIndices = new Set<number>();
   const alloyAllowedIndices = new Set<number>();
-  let includeEssences = input.includeEssences === true;
-  if (input.includeEssences === true) {
+  const includeEssences = input.includeEssences !== false;
+  if (includeEssences) {
     if (input.essenceTargetIndices) {
       for (const origIdx of input.essenceTargetIndices) {
         const activeIdx = origToActiveIdx.get(origIdx);
@@ -1345,41 +1357,6 @@ export function solveCraftSspMdp(
       for (let k = 0; k < n; k++) {
         essenceAllowedIndices.add(k);
         alloyAllowedIndices.add(k);
-      }
-    }
-  } else if (input.includeEssences === undefined) {
-    // Auto-enable Essences/Alloys only for Essence/Alloy-exclusive targets (0 pool odds) when includeEssences is omitted/default.
-    for (let k = 0; k < n; k++) {
-      const probe = computeCraftOdds({
-        pool: input.pool,
-        ilvl: input.ilvl,
-        target: activeTargets[k]!,
-        lever: "exalt",
-        existingGroups: fracInfo.blockedGroups,
-        openPrefixes: availP,
-        openSuffixes: availS,
-        skipWarnings: true,
-      });
-      if (probe.hitProbability <= 0) {
-        const essCheck = findMatchingEssences({
-          itemClass: input.pool.itemClass,
-          target: activeTargets[k]!,
-          pool: input.pool,
-          mechanisms: isFracturedStart ? ["rare_replace", "rare_replace_fractured"] : undefined,
-        });
-        if (essCheck.exactMatches.length > 0) {
-          essenceAllowedIndices.add(k);
-          includeEssences = true;
-        } else if (
-          evaluateAlloysForTarget(input.pool.itemClass, activeTargets[k]!, {
-            astridCreativity: input.astridCreativityEnabled,
-            maxCraftedMods,
-            prices: alloyPriceInput,
-          }).length > 0
-        ) {
-          alloyAllowedIndices.add(k);
-          includeEssences = true;
-        }
       }
     }
   }
@@ -3669,8 +3646,11 @@ export function solveCraftSspMdp(
       for (const bone of boneConfigs) {
         for (const sc of sideCombos) {
           for (const lc of lichCombos) {
+            let baseNoEchoHitProb = 0;
             for (const ec of echoCombos) {
+              if (ec.echo && baseNoEchoHitProb >= 1) continue;
               const desDraw = getDesecrateDraw(hitMask, openP, openS, bone.minLvl, sc.omen, lc.lich, ec.echo);
+              if (!ec.echo) baseNoEchoHitProb = desDraw.hitProb;
               if (desDraw.hitProb <= 0 || desDraw.outcomes.length === 0) continue;
               const desMap = new Map<string, TransitionAcc>();
               for (const o of desDraw.outcomes) {
@@ -4276,7 +4256,7 @@ export function solveCraftSspMdp(
   const nzCols = new Int32Array(M + 1);
   const xElim = new Float64Array(M);
 
-  const evaluatePolicyExact = (pi: Int32Array): Float64Array | null => {
+  const evaluatePolicyDense = (pi: Int32Array): Float64Array | null => {
     const mat: Float64Array[] = new Array(M);
     for (let r = 0; r < M; r++) {
       const i = elimOrder[r]!;
@@ -4350,6 +4330,131 @@ export function solveCraftSspMdp(
     const outV = new Float64Array(M);
     for (let pos = 0; pos < M; pos++) {
       outV[elimOrder[pos]!] = xElim[pos]!;
+    }
+    return outV;
+  };
+
+  // Reusable sparse CSR workspace for Schur-complement rank-1 restart Gauss-Seidel policy evaluation.
+  const gsRowOffsets = new Int32Array(M + 1);
+  let gsColIdx = new Int32Array(Math.max(64, M * 6));
+  let gsWeight = new Float64Array(Math.max(64, M * 6));
+  const gsCost = new Float64Array(M);
+  const gsRestart = new Float64Array(M);
+  const gsA = new Float64Array(M);
+  const gsB = new Float64Array(M);
+  const ensureGsCap = (needed: number) => {
+    if (needed <= gsColIdx.length) return;
+    const nextCap = Math.max(needed, gsColIdx.length * 2);
+    const nextCols = new Int32Array(nextCap);
+    nextCols.set(gsColIdx);
+    gsColIdx = nextCols;
+    const nextW = new Float64Array(nextCap);
+    nextW.set(gsWeight);
+    gsWeight = nextW;
+  };
+
+  // Split V = c + P V into (I - P_no0) V = c + r * V[0] so huge restart cycles (p -> 0.0001)
+  // are eliminated analytically via V[0] = a[0] / (1 - b[0]), converging in ~1-10 sparse sweeps.
+  const evaluatePolicyExact = (pi: Int32Array): Float64Array | null => {
+    if (M <= 48) return evaluatePolicyDense(pi);
+
+    let nnz = 0;
+    for (let i = 0; i < M; i++) {
+      gsRowOffsets[i] = nnz;
+      const act = actionsByState[i]![pi[i]!]!;
+      const trs = act.transitions;
+      let selfProb = 0;
+      let restartProb = 0;
+      for (let t = 0; t < trs.length; t++) {
+        const tr = trs[t]!;
+        if (tr.toIdx === i) selfProb += tr.prob;
+        else if (tr.toIdx === 0) restartProb += tr.prob;
+      }
+      const denom = 1 - selfProb;
+      if (denom <= 1e-12) return null;
+      const invDenom = 1 / denom;
+      gsCost[i] = act.costEx * invDenom;
+      gsRestart[i] = i === 0 ? 0 : restartProb * invDenom;
+
+      for (let t = 0; t < trs.length; t++) {
+        const tr = trs[t]!;
+        const j = tr.toIdx;
+        if (j > 0 && j !== i && tr.prob !== 0) {
+          ensureGsCap(nnz + 1);
+          gsColIdx[nnz] = j;
+          gsWeight[nnz] = tr.prob * invDenom;
+          nnz++;
+        }
+      }
+    }
+    gsRowOffsets[M] = nnz;
+
+    const MAX_GS_SWEEPS = 1200;
+    const GS_TOL = 1e-9;
+    let aConverged = false;
+    let bConverged = false;
+    let converged = false;
+    for (let sweep = 0; sweep < MAX_GS_SWEEPS; sweep++) {
+      let maxRelA = 0;
+      let maxAbsB = 0;
+      for (let s = 0; s < M; s++) {
+        const i = sweepOrder[s]!;
+        const start = gsRowOffsets[i]!;
+        const end = gsRowOffsets[i + 1]!;
+        if (!aConverged && !bConverged) {
+          let sumA = gsCost[i]!;
+          let sumB = gsRestart[i]!;
+          for (let k = start; k < end; k++) {
+            const j = gsColIdx[k]!;
+            const w = gsWeight[k]!;
+            sumA += w * gsA[j]!;
+            sumB += w * gsB[j]!;
+          }
+          const da = Math.abs(sumA - gsA[i]!) / (1 + Math.abs(sumA));
+          const db = Math.abs(sumB - gsB[i]!);
+          if (da > maxRelA) maxRelA = da;
+          if (db > maxAbsB) maxAbsB = db;
+          gsA[i] = sumA;
+          gsB[i] = sumB;
+        } else if (!aConverged) {
+          let sumA = gsCost[i]!;
+          for (let k = start; k < end; k++) {
+            sumA += gsWeight[k]! * gsA[gsColIdx[k]!]!;
+          }
+          const da = Math.abs(sumA - gsA[i]!) / (1 + Math.abs(sumA));
+          if (da > maxRelA) maxRelA = da;
+          gsA[i] = sumA;
+        } else {
+          let sumB = gsRestart[i]!;
+          for (let k = start; k < end; k++) {
+            sumB += gsWeight[k]! * gsB[gsColIdx[k]!]!;
+          }
+          const db = Math.abs(sumB - gsB[i]!);
+          if (db > maxAbsB) maxAbsB = db;
+          gsB[i] = sumB;
+        }
+      }
+      if (!aConverged && maxRelA <= GS_TOL) aConverged = true;
+      if (!bConverged && maxAbsB <= GS_TOL) bConverged = true;
+      if (aConverged && bConverged) {
+        converged = true;
+        break;
+      }
+    }
+
+    if (!converged) {
+      return evaluatePolicyDense(pi);
+    }
+
+    const oneMinusB0 = 1 - gsB[0]!;
+    if (!Number.isFinite(oneMinusB0) || oneMinusB0 <= 1e-12) return null;
+    const v0 = gsA[0]! / oneMinusB0;
+    if (!Number.isFinite(v0) || v0 < -1e-6) return null;
+    const outV = new Float64Array(M);
+    for (let i = 0; i < M; i++) {
+      const val = gsA[i]! + gsB[i]! * v0;
+      if (!Number.isFinite(val) || val < -1e-6) return null;
+      outV[i] = val < 0 ? 0 : val;
     }
     return outV;
   };
@@ -4903,6 +5008,117 @@ export function solveCraftSspMdp(
           ? `${entry.action} for any remaining target (union) [principal hit: "${targetLabels.join(" + ")}"]`
           : `${entry.action} for "${targetLabels.join(" + ")}"`;
 
+    const curIdx = stateIndex.get(curKey);
+    const curActions = curIdx != null ? actionsByState[curIdx] : undefined;
+    const rejectedAlternatives: SspRejectedAlternative[] = [];
+    if (curIdx != null && curActions && curActions.length > 1) {
+      const chosenQ = entry.expectedRemainingEx;
+      const alts = curActions
+        .filter((a) => a !== rawChosen && a.actionId !== "restart")
+        .map((a) => ({ a, q: evalQ(curIdx, a, V) }))
+        .filter((x) => Number.isFinite(x.q))
+        .sort((x, y) => x.q - y.q)
+        .slice(0, 3);
+      for (const { a, q } of alts) {
+        const diff = Math.round((q - chosenQ) * 10) / 10;
+        rejectedAlternatives.push({
+          action: a.action,
+          costEx: Math.round(a.costEx * 10) / 10,
+          hitProb: Math.round(a.hitProb * 10000) / 10000,
+          expectedRemainingEx: Math.round(q * 10) / 10,
+          reason: diff > 0 ? `+${diff} ex higher EV` : diff < 0 ? `${diff} ex (within tolerance)` : "Same EV",
+        });
+      }
+    }
+
+    const priceBreakdown: Record<string, number> = {};
+    const addPricePart = (k: string, v: number) => {
+      if (Number.isFinite(v) && v > 0) priceBreakdown[k] = Math.round(v * 100) / 100;
+    };
+    const actLower = entry.action.toLowerCase();
+    if (actLower.includes("perfect exalted")) addPricePart("perfect_exalt_ex", prices.perfectExaltEx);
+    else if (actLower.includes("greater exalted")) addPricePart("greater_exalt_ex", prices.greaterExaltEx);
+    else if (actLower.includes("exalted orb") || entry.actionId === "exalt") addPricePart("exalt_ex", prices.exaltEx);
+    if (actLower.includes("perfect chaos")) addPricePart("perfect_chaos_ex", prices.perfectChaosEx);
+    else if (actLower.includes("greater chaos")) addPricePart("greater_chaos_ex", prices.greaterChaosEx);
+    else if (actLower.includes("chaos orb")) addPricePart("chaos_ex", prices.chaosEx);
+    if (actLower.includes("sinistral exaltation")) addPricePart("sinistral_exaltation_ex", prices.sinistralExaltEx);
+    if (actLower.includes("dextral exaltation")) addPricePart("dextral_exaltation_ex", prices.dextralExaltEx);
+    if (actLower.includes("greater exaltation")) addPricePart("greater_exaltation_ex", prices.greaterExaltOmenEx);
+    if (actLower.includes("catalysing exaltation")) addPricePart("catalysing_exaltation_ex", prices.catalysingEx);
+    if (actLower.includes("whittling")) addPricePart("whittling_ex", prices.whittlingEx);
+    if (actLower.includes("sinistral erasure")) addPricePart("sinistral_erasure_ex", prices.sinistralErasureEx);
+    if (actLower.includes("dextral erasure")) addPricePart("dextral_erasure_ex", prices.dextralErasureEx);
+    if (actLower.includes("sinistral annulment")) addPricePart("sinistral_annulment_ex", prices.sinistralAnnulEx);
+    if (actLower.includes("dextral annulment")) addPricePart("dextral_annulment_ex", prices.dextralAnnulEx);
+    if (actLower.includes("orb of annulment")) addPricePart("annul_ex", prices.annulEx);
+    if (actLower.includes("sinistral crystallisation")) addPricePart("sinistral_crystallisation_ex", prices.sinistralCrystallisationEx);
+    if (actLower.includes("dextral crystallisation")) addPricePart("dextral_crystallisation_ex", prices.dextralCrystallisationEx);
+    if (actLower.includes("fracturing orb")) addPricePart("fracturing_orb_ex", prices.fractureOrbEx);
+    if (actLower.includes("abyssal echoes")) addPricePart("abyssal_echoes_ex", prices.abyssalEchoesEx);
+    if (actLower.includes("omen of light")) addPricePart("omen_of_light_ex", prices.omenOfLightEx);
+    if (Object.keys(priceBreakdown).length === 0 && entry.costEx > 0) {
+      priceBreakdown.step_currency_ex = Math.round(entry.costEx * 100) / 100;
+    }
+
+    let matchingWeight: number | undefined;
+    let totalPoolWeight: number | undefined;
+    if (targetLabels.length > 0 && !isCleanupStep && !isSetupStep) {
+      const { hitP: curHitP, hitS: curHitS } = hitCountsForMask(cur.hitMask);
+      const curOpenP = Math.max(0, availP - curHitP - cur.junkP);
+      const curOpenS = Math.max(0, availS - curHitS - cur.junkS);
+      const leverForOdds =
+        entry.actionId === "exalt_perfect" || actLower.includes("perfect exalted")
+          ? "exalt_perfect"
+          : entry.actionId === "exalt_greater" || actLower.includes("greater exalted")
+            ? "exalt_greater"
+            : actLower.includes("perfect chaos")
+              ? "chaos_perfect"
+              : actLower.includes("greater chaos")
+                ? "chaos_greater"
+                : actLower.includes("chaos orb")
+                  ? "chaos"
+                  : entry.actionId === "desecrate" || entry.actionId === "desecrate_lich"
+                    ? actLower.includes("ancient")
+                      ? "ancient_bone"
+                      : "preserved_bone"
+                    : "exalt";
+      const omensForOdds: string[] = [];
+      if (actLower.includes("sinistral exaltation")) omensForOdds.push("sinistral_exaltation");
+      if (actLower.includes("dextral exaltation")) omensForOdds.push("dextral_exaltation");
+      if (actLower.includes("sinistral necromancy")) omensForOdds.push("sinistral_necromancy");
+      if (actLower.includes("dextral necromancy")) omensForOdds.push("dextral_necromancy");
+      if (actLower.includes("abyssal echoes")) omensForOdds.push("abyssal_echoes");
+      const existingGroupsForStep = [...fracInfo.blockedGroups];
+      for (let k = 0; k < n; k++) {
+        if ((cur.hitMask & (1 << k)) !== 0) existingGroupsForStep.push(targetGroups[k]!);
+      }
+      if (
+        entry.actionId !== "essence_greater" &&
+        entry.actionId !== "essence_perfect" &&
+        entry.actionId !== "transcendent_alloy" &&
+        entry.actionId !== "alloy_rare_replace" &&
+        entry.actionId !== "forgemark_reforge" &&
+        entry.actionId !== "bloodvial_reforge"
+      ) {
+        const probeOdds = computeCraftOdds({
+          pool: input.pool,
+          ilvl: input.ilvl,
+          target: targetLabels[0]!,
+          lever: leverForOdds,
+          omens: omensForOdds,
+          existingGroups: existingGroupsForStep,
+          openPrefixes: leverForOdds.includes("chaos") ? Math.max(curOpenP, cur.junkP > 0 ? 1 : 0) : curOpenP,
+          openSuffixes: leverForOdds.includes("chaos") ? Math.max(curOpenS, cur.junkS > 0 ? 1 : 0) : curOpenS,
+          skipWarnings: true,
+        });
+        if (probeOdds.totalPoolWeight > 0) {
+          matchingWeight = probeOdds.targetWeight;
+          totalPoolWeight = probeOdds.totalPoolWeight;
+        }
+      }
+    }
+
     const stepHitProb = (isCleanupStep || isSetupStep) && entry.hitProb <= 0 ? bestHit.prob : entry.hitProb;
     principalPath.push({
       step: stepNum,
@@ -4920,6 +5136,10 @@ export function solveCraftSspMdp(
       onMissState,
       onMissAction,
       ...(rawChosen?.notesHint ? { notesHint: rawChosen.notesHint } : {}),
+      ...(matchingWeight !== undefined ? { matchingWeight } : {}),
+      ...(totalPoolWeight !== undefined ? { totalPoolWeight } : {}),
+      ...(Object.keys(priceBreakdown).length > 0 ? { priceBreakdown } : {}),
+      ...(rejectedAlternatives.length > 0 ? { rejectedAlternatives } : {}),
     });
 
     cur = onHitState;

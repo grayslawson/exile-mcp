@@ -213,4 +213,51 @@ describe("official PoE2 1.0 .build & .zip importer", () => {
     expect(parsed.bundle.mainSkill).toBe("Null Trap");
     expect(parsed.provenance.engine).toBe("exile-mcp");
   });
+
+  it("rejects ZIP bombs whose central directory lies about uncompressedSize", () => {
+    const localParts: Buffer[] = [];
+    const cdParts: Buffer[] = [];
+    let offset = 0;
+    const rawChunk = Buffer.alloc(1.5 * 1024 * 1024, 0x41); // 1.5 MiB each
+    const compChunk = deflateRawSync(rawChunk);
+
+    // 12 entries * 1.5 MiB = 18 MiB actual (> 16 MiB cap), while header lies uncompressedSize = 1
+    for (let i = 0; i < 12; i += 1) {
+      const nameBuf = Buffer.from(`bomb-${i}.build`, "utf8");
+      const local = Buffer.alloc(30 + nameBuf.length);
+      local.writeUInt32LE(0x04034b50, 0);
+      local.writeUInt16LE(20, 4);
+      local.writeUInt16LE(8, 8);
+      local.writeUInt32LE(compChunk.length, 18);
+      local.writeUInt32LE(1, 22); // forged header size
+      local.writeUInt16LE(nameBuf.length, 26);
+      nameBuf.copy(local, 30);
+
+      const cd = Buffer.alloc(46 + nameBuf.length);
+      cd.writeUInt32LE(0x02014b50, 0);
+      cd.writeUInt16LE(20, 4);
+      cd.writeUInt16LE(20, 6);
+      cd.writeUInt16LE(8, 10);
+      cd.writeUInt32LE(compChunk.length, 20);
+      cd.writeUInt32LE(1, 24); // forged header size
+      cd.writeUInt16LE(nameBuf.length, 28);
+      cd.writeUInt32LE(offset, 42);
+      nameBuf.copy(cd, 46);
+
+      localParts.push(local, compChunk);
+      cdParts.push(cd);
+      offset += local.length + compChunk.length;
+    }
+
+    const cdBuf = Buffer.concat(cdParts);
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(12, 8);
+    eocd.writeUInt16LE(12, 10);
+    eocd.writeUInt32LE(cdBuf.length, 12);
+    eocd.writeUInt32LE(offset, 16);
+
+    const bombZip = Buffer.concat([...localParts, cdBuf, eocd]);
+    expect(() => extractZipEntries(bombZip)).toThrow(/16 MiB safety cap/);
+  });
 });

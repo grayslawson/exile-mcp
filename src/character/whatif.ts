@@ -1,5 +1,5 @@
 /** "What if" on a character: apply changes in Path of Building's own calculator and report before/after/delta. */
-import { runOp, engineStatus, NoEngineError } from "../pob/engine.js";
+import { runOp, resolveEngine, NoEngineError } from "../pob/engine.js";
 import { tradeItemText, type SearchListingItem, type TradeItem } from "../pob/tradeItem.js";
 import type { Character, CharacterStats, SkillDps } from "./model.js";
 import { characterFromXml } from "./model.js";
@@ -109,15 +109,15 @@ export function buildWhatIfReport(raw: RawWhatIf, character: Character, changes:
 }
 
 /** Full what-if: import any build input, run the changes in PoB, and shape the report. Throws NoEngineError with no engine. */
-export async function runWhatIf(input: string, changes: WhatIfChange[], opts: ImportOptions & { env?: Record<string, string | undefined>; compare?: WhatIfCandidate[]; skillDps?: boolean } = {}) {
+export async function runWhatIf(input: string, changes: WhatIfChange[], opts: ImportOptions & { env?: Record<string, string | undefined>; compare?: WhatIfCandidate[]; skillDps?: boolean; includeSkillDps?: boolean } = {}) {
   const engineChanges = toEngineChanges(changes);
   if ((opts.compare?.length ?? 0) > MAX_COMPARE) throw new Error(`compare: at most ${MAX_COMPARE} items per call`);
   const compare = opts.compare?.map((c, i) => {
     if (!c.slot) throw new Error(`compare ${i + 1}: slot required (e.g. "Weapon 1", "Ring 1")`);
     return { slot: c.slot, text: itemText(c, `compare ${i + 1}`) };
   });
-  // The per-skill pass recalculates every skill twice (about 10x slower), so a bulk comparison skips it unless asked.
-  const skipSkillDps = !(opts.skillDps ?? !compare);
+  // Default skipSkillDps: true (avoids ~18x OnFrame passes per call); opt in via includeSkillDps/skillDps when per-group breakdown is requested.
+  const skipSkillDps = !(opts.includeSkillDps ?? opts.skillDps ?? false);
   const build = await importBuild(input, opts);
   const hasClassIds = !build.generated || /<Spec\b[^>]*\bclassId="\d+"/i.test(build.xml);
   if (!hasClassIds) {
@@ -141,7 +141,7 @@ export async function runWhatIf(input: string, changes: WhatIfChange[], opts: Im
   // A baseline far from the numbers saved in the export means the engine's PoB version or tree differs from the exporter's.
   const saved = character.computed?.stats.CombinedDPS, now = raw.before.stats.CombinedDPS;
   if (saved && now !== undefined && Math.abs(now - saved) / saved > 0.05) report.warnings.push(`Engine baseline DPS (${Math.round(now)}) differs ${Math.round((Math.abs(now - saved) / saved) * 100)}% from the DPS saved in the PoB export (${Math.round(saved)}): the engine's PoB version/tree differs from the exporter's, or config differs. Trust deltas more than absolutes.`);
-  return { ...report, engine: (await engineStatus(opts.env)).mode };
+  return { ...report, engine: resolveEngine(opts.env).mode };
 }
 
 export { NoEngineError };
@@ -155,7 +155,7 @@ export async function computeCharacter(input: string, opts: ImportOptions & { en
   try {
     const r = await runOp<{ stats: CharacterStats; skillDps: SkillDps[] }>("character", build.xml, {}, { env: opts.env, fetchImpl: opts.fetchImpl });
     character.computed = { source: "engine", stats: r.stats, skills: r.skillDps };
-    return { character, engine: (await engineStatus(opts.env)).mode };
+    return { character, engine: resolveEngine(opts.env).mode };
   } catch (e) {
     if (e instanceof NoEngineError) return { character, engine: e.message };
     throw e;

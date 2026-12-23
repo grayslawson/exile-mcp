@@ -33,6 +33,7 @@ import {
   UNKNOWN_CATALYST_PRICE_EX,
   mergeCraftPrices,
 } from "./ssp.js";
+import { DEFAULT_FLUX_PRICES_EX } from "./flux.js";
 import { normalizeTargetQuery, stripTierQualifier } from "./targetMatch.js";
 
 const MIDCRAFT_PROVENANCE = "exile-mcp mid-craft advisor (community-estimate mod weights)";
@@ -1293,22 +1294,39 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     "fire" | "cold" | "lightning" | "chaos",
     { flux: string; label: string; priceKeys: readonly string[]; defaultCost: number }
   > = {
-    fire: { flux: "Blazing Flux", label: "Fire", priceKeys: ["blazingFluxEx", "blazing_flux", "fluxEx", "flux"], defaultCost: 12 },
-    cold: { flux: "Chilling Flux", label: "Cold", priceKeys: ["chillingFluxEx", "chilling_flux", "fluxEx", "flux"], defaultCost: 12 },
+    fire: {
+      flux: "Blazing Flux",
+      label: "Fire",
+      priceKeys: ["blazingFluxEx", "blazing_flux", "fluxEx", "flux"],
+      defaultCost: DEFAULT_FLUX_PRICES_EX["blazing-flux"] ?? 3,
+    },
+    cold: {
+      flux: "Chilling Flux",
+      label: "Cold",
+      priceKeys: ["chillingFluxEx", "chilling_flux", "fluxEx", "flux"],
+      defaultCost: DEFAULT_FLUX_PRICES_EX["chilling-flux"] ?? 3,
+    },
     lightning: {
       flux: "Crackling Flux",
       label: "Lightning",
       priceKeys: ["cracklingFluxEx", "crackling_flux", "fluxEx", "flux"],
-      defaultCost: 12,
+      defaultCost: DEFAULT_FLUX_PRICES_EX["crackling-flux"] ?? 3,
     },
-    chaos: { flux: "Void Flux", label: "Chaos", priceKeys: ["voidFluxEx", "void_flux", "fluxEx", "flux"], defaultCost: 25 },
+    chaos: {
+      flux: "Void Flux",
+      label: "Chaos",
+      priceKeys: ["voidFluxEx", "void_flux", "fluxEx", "flux"],
+      defaultCost: DEFAULT_FLUX_PRICES_EX["void-flux"] ?? 3,
+    },
   };
   let fluxSwapCandidate: ScoredAlternative | null = null;
-  const unwantedEleRes = analyzed.find(
-    (a) => !a.isKeeper && !a.isFractured && /\bto\s+(fire|cold|lightning)(?:\s+and\s+chaos)?\s+resistances?\b/i.test(a.line),
-  );
+  const ELE_RES_RE = /\bto\s+(fire|cold|lightning)(?:\s+and\s+chaos)?\s+resistances?\b/i;
+  const nonFracturedEleRes = analyzed.filter((a) => !a.isFractured && ELE_RES_RE.test(a.line));
+  const junkEleResList = nonFracturedEleRes.filter((a) => !a.isKeeper);
+  const keeperEleResList = nonFracturedEleRes.filter((a) => a.isKeeper);
+  const unwantedEleRes = junkEleResList[0];
   if (unwantedEleRes) {
-    const haveMatch = unwantedEleRes.line.match(/\bto\s+(fire|cold|lightning)(?:\s+and\s+chaos)?\s+resistances?\b/i);
+    const haveMatch = unwantedEleRes.line.match(ELE_RES_RE);
     const haveElem = haveMatch?.[1]?.toLowerCase() as "fire" | "cold" | "lightning" | undefined;
     let wantedElem: "fire" | "cold" | "lightning" | "chaos" | null = null;
     let wantedTargetStr: string | null = null;
@@ -1326,8 +1344,17 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     }
     if (haveElem && wantedElem && wantedTargetStr && wantedElem !== haveElem) {
       const targetSpec = FLUX_BY_RES_ELEMENT[wantedElem];
+      const totalEleResCount = nonFracturedEleRes.length;
+      const junkEleResCount = junkEleResList.length;
+      const keeperEleResCount = keeperEleResList.length;
+      const fluxHitProb = totalEleResCount > 0 ? junkEleResCount / totalEleResCount : 1;
+      const fluxBrickProb = totalEleResCount > 0 ? keeperEleResCount / totalEleResCount : 0;
+      const keeperWarningSuffix =
+        keeperEleResCount > 0
+          ? ` HIGH COLLATERAL RISK: ${targetSpec.flux} picks a random non-fractured elemental resistance (${keeperEleResCount}-in-${totalEleResCount} / ${Math.round(fluxBrickProb * 100)}% chance to brick keeper ${keeperEleResList.map((k) => `"${k.line}"`).join(", ")}!) and preserves the tier of the swapped resistance.`
+          : ` Preserves the tier of the swapped resistance (and any hybrid Chaos portion on Desecrated mods).`;
       strategic_notes.push(
-        `Flux Resistance Swap: Item has unwanted "${unwantedEleRes.line}"; use ${targetSpec.flux} (Blazing/Chilling/Crackling/Void Flux) to cheaply swap it to ${targetSpec.label} Resistance (preserves hybrid Chaos portion on Desecrated mods).`,
+        `Flux Resistance Swap: Item has ${junkEleResCount} unwanted (of ${totalEleResCount} non-fractured) elemental resistance mod(s), including "${unwantedEleRes.line}"; ${targetSpec.flux} swaps a random non-fractured elemental resistance to ${targetSpec.label} Resistance.${keeperWarningSuffix}`,
       );
       const alreadyHasWantedRes = analyzed.some((a) =>
         new RegExp(`\\bto\\s+${wantedElem}(?:\\s+and\\s+(?:fire|cold|lightning|chaos))?\\s+resistances?\\b`, "i").test(
@@ -1345,11 +1372,19 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           targetSpec.priceKeys,
           targetSpec.defaultCost,
         );
+        const fluxRiskText =
+          keeperEleResCount > 0
+            ? `High collateral risk (${keeperEleResCount}-in-${totalEleResCount} / ${Math.round(fluxBrickProb * 100)}% chance to brick keeper resistance ${keeperEleResList.map((k) => `"${k.line}"`).join(", ")} — ${targetSpec.flux} picks a random non-fractured elemental resistance and preserves the tier of the swapped resistance; cannot duplicate existing modifier types)`
+            : `Zero (swaps unwanted resistance to ${targetSpec.label} Resistance while preserving the tier of the swapped resistance and any hybrid Chaos portion, without duplicating existing modifier types)`;
         fluxSwapCandidate = {
-          action: `${targetSpec.flux} (swap "${unwantedEleRes.line}" to ${targetSpec.label} Resistance)`,
-          hit_prob: 1,
+          action:
+            keeperEleResCount > 0
+              ? `${targetSpec.flux} (random swap among ${totalEleResCount} non-fractured ele res to ${targetSpec.label} Resistance; ${junkEleResCount}-in-${totalEleResCount} safe)`
+              : `${targetSpec.flux} (swap "${unwantedEleRes.line}" to ${targetSpec.label} Resistance)`,
+          hit_prob: fluxHitProb,
           cost_exalted: fluxCostEx,
-          risk: "Zero (swaps unwanted resistance to target element while preserving tier and any hybrid Chaos portion, without duplicating existing modifier types)",
+          ...(fluxBrickProb > 0 ? { brickProb: fluxBrickProb } : {}),
+          risk: fluxRiskText,
           targetLabel: wantedTargetStr,
         };
       }
@@ -3011,7 +3046,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         const fmCost = Math.round(fmUnitCost * nonDesecratedJunkCount * 100) / 100;
         const fmPriceNote = hasForgemarkPriceOverride
           ? ""
-          : `; Forgemark cost (~${fmUnitCost} ex/ea) is provisional without live market pricing`;
+          : `; Forgemark cost (~${fmUnitCost} ex/ea) uses provisional market pricing`;
         if (fmMultiProb > 0) {
           alternatives.push({
             action: `${bestFm.name} at Varric's Reforging Bench (1 reforge per item; marks & replaces ${nonDesecratedJunkCount} non-Desecrated junk mod(s) with Fractured mod(s), minModLevel ${bestFm.minModLevel})`,
@@ -3042,7 +3077,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           });
           const bvPriceNote = hasBloodvialPriceOverride
             ? ""
-            : `; Bloodvial cost (~${prices.bloodvialEx} ex) is provisional without live market pricing`;
+            : `; Bloodvial cost (~${prices.bloodvialEx} ex) uses provisional market pricing`;
           if (bvOdds.hitProbability > 0) {
             alternatives.push({
               action: `${bestBv.name} (exclusive bloodforged suffix pool, minModLevel 65, max 1 per item; replaces junk suffix)`,
@@ -3056,7 +3091,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
             /bloodforged|spellslinger|purity of ice|charm slot/i.test(nextTarget)
           ) {
             strategic_notes.push(
-              `Bloodvial Exclusive Pool: ${bestBv.name} (${hasBloodvialPriceOverride ? `${prices.bloodvialEx} ex` : `provisional ~${prices.bloodvialEx} ex`}) draws from the exclusive bloodforged suffix pool (${BLOODFORGED_POOL_NOTE}).`,
+              `Bloodvial Exclusive Pool: ${bestBv.name} (${hasBloodvialPriceOverride ? `${prices.bloodvialEx} ex` : `~${prices.bloodvialEx} ex, provisional market pricing`}) draws from the exclusive bloodforged suffix pool (${BLOODFORGED_POOL_NOTE}).`,
             );
           }
         }
@@ -3243,7 +3278,16 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       if (alloySide === "suffix" && open_suffixes === 0 && nonFracturedS.length === 0) continue;
 
       const alloyEx = resolveAlloyPriceEx(alloy, input.prices, pricesUsed, prices, prices.alloyEx);
-      const provTag = provisional ? "; provisional 1.0.0 item-class outcome" : "";
+      const hasAlloyPriceOverride =
+        readOptionalPrice(input.prices, [
+          `${alloy.slug.replace(/-([a-z])/g, (_, ch: string) => ch.toUpperCase())}Ex`,
+          alloy.slug.replace(/-/g, "_"),
+          `${alloy.id.replace(/-/g, "")}Ex`,
+          "alloyEx",
+          "alloy",
+        ]) !== undefined;
+      const alloyPriceNote = hasAlloyPriceOverride ? "" : "; provisional market pricing";
+      const provTag = `${provisional ? "; provisional 1.0.0 item-class outcome" : ""}${alloyPriceNote}`;
       const fullBothSides = open_prefixes === 0 && open_suffixes === 0;
       const unomenedCanRun =
         alloySide === "both" ||

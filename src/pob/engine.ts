@@ -13,7 +13,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { withCampaignQuestRewards } from "./quests.js";
-import { readResponseTextWithCap } from "../net/httpLimits.js";
+import { readResponseJsonWithCap, readResponseTextWithCap } from "../net/httpLimits.js";
 
 const OP_TIMEOUT_MS = 120_000;
 const DEFAULT_IDLE_TIMEOUT_MS = 5 * 60_000;
@@ -100,11 +100,27 @@ const LUAU_NAV_RE = /\?\.[A-Za-z_(\[]/;
 const LUAU_COAL_RE = /\?\?/;
 const LUAU_CONTINUE_RE = /\b(?:then|do)\s+continue\s+end\b/;
 
+const luauSyntaxCache = new Map<string, { mtimeMs: number; usesLuau: boolean }>();
+
 /**
  * True when the configured PoB2 checkout uses the Luau-style syntax PoB2 >=0.24 introduced. Older
  * checkouts (<=0.23) do not, so an older LuaJIT still works for them. Reads only, never writes.
+ * Cached by `(src, maxMtimeMs)` to avoid re-reading large Lua source files on every call.
  */
 export function checkoutUsesLuauSyntax(src: string): boolean {
+  let maxMtimeMs = 0;
+  for (const rel of LUAU_SYNTAX_FILES) {
+    try {
+      const mtime = statSync(join(src, rel), { throwIfNoEntry: false })?.mtimeMs ?? 0;
+      if (mtime > maxMtimeMs) maxMtimeMs = mtime;
+    } catch {
+      // ignore missing/unreadable file
+    }
+  }
+  const cached = luauSyntaxCache.get(src);
+  if (cached && cached.mtimeMs === maxMtimeMs) return cached.usesLuau;
+
+  let usesLuau = false;
   for (const rel of LUAU_SYNTAX_FILES) {
     let text: string;
     try {
@@ -113,10 +129,13 @@ export function checkoutUsesLuauSyntax(src: string): boolean {
       continue;
     }
     if (LUAU_COMPOUND_RE.test(text) || LUAU_NAV_RE.test(text) || LUAU_COAL_RE.test(text) || LUAU_CONTINUE_RE.test(text)) {
-      return true;
+      usesLuau = true;
+      break;
     }
   }
-  return false;
+  if (luauSyntaxCache.size >= 32) luauSyntaxCache.clear();
+  luauSyntaxCache.set(src, { mtimeMs: maxMtimeMs, usesLuau });
+  return usesLuau;
 }
 
 export interface LuauSyntaxFailure {
@@ -496,7 +515,12 @@ export async function engineStatus(
   if (cfg.mode === "none") return { available: false, mode: "none", detail: cfg.reason, hint: new NoEngineError(cfg.reason).message };
   if (cfg.mode === "http") {
     try {
-      const v = (await (await fetchImpl(`${cfg.url}/version`, { signal: AbortSignal.timeout(5000) })).json()) as { ref?: string | null; trees?: string[] };
+      const versionRes = await fetchImpl(`${cfg.url}/version`, { signal: AbortSignal.timeout(5000) });
+      const v = await readResponseJsonWithCap<{ ref?: string | null; trees?: string[] }>(
+        versionRes,
+        1024 * 1024,
+        "PoB HTTP /version",
+      );
       return { available: true, mode: "http", detail: cfg.url, pob: { trees: v.trees ?? [], ref: v.ref ?? null } };
     } catch {
       return { available: true, mode: "http", detail: `${cfg.url} (version endpoint not reachable)` };
@@ -633,9 +657,16 @@ function startLocal(cfg: Extract<EngineConfig, { mode: "local" }>, envOverride?:
   const stdio: ["pipe", "pipe", "pipe"] = ["pipe", "pipe", "pipe"];
   // Windows wrapper hosts (.cmd/.bat) cannot be spawned directly; run them through cmd.exe.
   const isWinScript = process.platform === "win32" && /\.(?:cmd|bat)$/i.test(cfg.luajit);
+  if (isWinScript && (/["\r\n&|<>^%]/.test(cfg.luajit) || /["\r\n&|<>^%]/.test(engineLua))) {
+    throw new EngineError("startup", "Refusing unsafe shell metacharacters in Windows wrapper script path");
+  }
   const spawnOpts = { cwd: cfg.src, env, stdio, shell: false, windowsHide: true };
   const proc = isWinScript
-    ? spawn((baseEnv as NodeJS.ProcessEnv).ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `""${cfg.luajit}" "${engineLua}""`], spawnOpts)
+    ? spawn(
+        (baseEnv as NodeJS.ProcessEnv).ComSpec ?? "cmd.exe",
+        ["/d", "/s", "/c", `""${cfg.luajit}" "${engineLua}""`],
+        { ...spawnOpts, windowsVerbatimArguments: true },
+      )
     : spawn(cfg.luajit, [engineLua], spawnOpts);
   let onReady!: () => void;
   let onDead!: (e: Error) => void;

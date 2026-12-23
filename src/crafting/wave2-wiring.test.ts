@@ -238,6 +238,7 @@ describe("Wave 2 SSP MDP & Planner Wiring (PoE 2 1.0)", () => {
       pool: DESECRATED_TEST_RING_POOL,
       ilvl: 82,
       targets: ["T1 maximum Life", "T1 Fire Resistance"],
+      includeEssences: false,
       includeFlux: true,
       includeDesecrate: false,
     })!;
@@ -245,6 +246,7 @@ describe("Wave 2 SSP MDP & Planner Wiring (PoE 2 1.0)", () => {
       pool: DESECRATED_TEST_RING_POOL,
       ilvl: 82,
       targets: ["T1 maximum Life", "T1 Fire Resistance"],
+      includeEssences: false,
       includeFlux: false,
       includeDesecrate: false,
     })!;
@@ -256,6 +258,7 @@ describe("Wave 2 SSP MDP & Planner Wiring (PoE 2 1.0)", () => {
       pool: DESECRATED_TEST_RING_POOL,
       ilvl: 82,
       targets: ["T1 Fire Resistance", "T1 Cold Resistance"],
+      includeEssences: false,
       includeFlux: true,
       includeDesecrate: false,
     })!;
@@ -263,6 +266,7 @@ describe("Wave 2 SSP MDP & Planner Wiring (PoE 2 1.0)", () => {
       pool: DESECRATED_TEST_RING_POOL,
       ilvl: 82,
       targets: ["T1 Fire Resistance", "T1 Cold Resistance"],
+      includeEssences: false,
       includeFlux: false,
       includeDesecrate: false,
     })!;
@@ -275,6 +279,7 @@ describe("Wave 2 SSP MDP & Planner Wiring (PoE 2 1.0)", () => {
       ilvl: 82,
       fracturedMods: ["+42% to Fire Resistance"],
       targets: ["T1 Cold Resistance", "T1 Fire Resistance"],
+      includeEssences: false,
       includeFlux: true,
       includeDesecrate: false,
     })!;
@@ -286,6 +291,7 @@ describe("Wave 2 SSP MDP & Planner Wiring (PoE 2 1.0)", () => {
       pool: DESECRATED_TEST_RING_POOL,
       ilvl: 82,
       targets: ["T1 Cold Resistance"],
+      includeEssences: false,
       includeFlux: true,
       includeDesecrate: false,
     })!;
@@ -342,6 +348,7 @@ describe("Wave 2 SSP MDP & Planner Wiring (PoE 2 1.0)", () => {
       ilvl: 82,
       targets: ["T1 maximum Life", "T1 Fire Resistance"],
       prices: basePrices,
+      includeEssences: false,
       includeDesecrate: false,
     })!;
     const no3To1 = solveCraftSspMdp({
@@ -349,6 +356,7 @@ describe("Wave 2 SSP MDP & Planner Wiring (PoE 2 1.0)", () => {
       ilvl: 82,
       targets: ["T1 maximum Life", "T1 Fire Resistance"],
       prices: basePrices,
+      includeEssences: false,
       restart3To1: { enabled: false },
       includeDesecrate: false,
     })!;
@@ -357,6 +365,7 @@ describe("Wave 2 SSP MDP & Planner Wiring (PoE 2 1.0)", () => {
       ilvl: 82,
       targets: ["T1 maximum Life", "T1 Fire Resistance"],
       prices: basePrices,
+      includeEssences: false,
       partialHitResaleEx: 80,
       includeDesecrate: false,
     })!;
@@ -514,6 +523,7 @@ describe("Wave 2 SSP MDP & Planner Wiring (PoE 2 1.0)", () => {
       ilvl: 35,
       targets: ["T1 maximum Life"],
       prices: { baseEx: 500, alchemyEx: 1, exaltEx: 1, upgradingForgemarkEx: 15 },
+      includeEssences: false,
       includeDesecrate: false,
     })!;
     const noForgemark = solveCraftSspMdp({
@@ -521,6 +531,7 @@ describe("Wave 2 SSP MDP & Planner Wiring (PoE 2 1.0)", () => {
       ilvl: 35,
       targets: ["T1 maximum Life"],
       prices: { baseEx: 500, alchemyEx: 1, exaltEx: 1, upgradingForgemarkEx: 15 },
+      includeEssences: false,
       includeForgemarks: false,
       includeDesecrate: false,
     })!;
@@ -529,6 +540,7 @@ describe("Wave 2 SSP MDP & Planner Wiring (PoE 2 1.0)", () => {
       ilvl: 50,
       targets: ["T1 maximum Life"],
       prices: { baseEx: 500, alchemyEx: 1, exaltEx: 1, upgradingForgemarkEx: 15 },
+      includeEssences: false,
       includeDesecrate: false,
     })!;
     expect(withSanguar.mechanicsUsed).toContain("sanguar_upgrade");

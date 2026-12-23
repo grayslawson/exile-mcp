@@ -394,6 +394,7 @@ describe("craft plan (ssp.ts / mdp.ts) omen utilization, Essences & realistic Po
       ilvl: 82,
       targets: ["maximum Life", "Fire Resistance", "Cold Resistance"],
       prices: { baseEx: 100, greaterEssenceEx: 10 },
+      includeEssences: false,
       sims: 500,
       seed: 42,
     });

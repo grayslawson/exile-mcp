@@ -107,10 +107,22 @@ export interface CraftPlanExtendedInput extends CraftPlanInput {
   finisherConfig?: CraftPlanFinisherConfig;
 }
 
+export interface CraftPlanStepRejectedAlt {
+  action: string;
+  cost_exalted: number;
+  hit_prob: number;
+  expected_remaining_ex: number;
+  reason: string;
+}
+
 export interface CraftPlanStepExtended extends CraftPlanStep {
   is_union_step?: boolean;
   primary_target_hit_prob?: number;
   per_target_hit_probs?: Record<string, number>;
+  matching_weight?: number;
+  total_pool_weight?: number;
+  price_breakdown?: Record<string, number>;
+  rejected_alternatives?: CraftPlanStepRejectedAlt[];
 }
 
 export interface CraftPlanAlternative {
@@ -1023,23 +1035,87 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
       }
       let stepAction = needsTransmuteSetup ? `Orb of Transmutation -> ${pStep.action}` : pStep.action;
       let normalSetupNote: string | null = null;
+      let usedAlchemyOpening = false;
+      const stepPriceBreakdown: Record<string, number> = { ...(pStep.priceBreakdown ?? {}) };
+      if (idx === 0 && !isFracturedStart) {
+        if (prices.baseEx > 0) stepPriceBreakdown.base_ex = Math.round(prices.baseEx * 100) / 100;
+      }
       if (idx === 0 && !needsTransmuteSetup && !isFracturedStart) {
-        const setup = applyNormalToRareSetupPrefix(
-          stepAction,
-          totalAdditiveSteps,
-          Boolean(desecrateFinisher),
-          budgetOnly,
-          ssp.maxPrefixes + ssp.maxSuffixes,
-        );
-        stepAction = setup.action;
-        normalSetupNote = setup.setupNote;
+        const maxTotalMods = ssp.maxPrefixes + ssp.maxSuffixes;
+        const canApplyWinningMagicOpening = (() => {
+          if (ssp.openingComparison?.bestOpening !== "normal_magic_rare" || budgetOnly) return false;
+          const setupMods = ssp.openingComparison.recommendedAugment ? 3 : 2;
+          return totalAdditiveSteps + setupMods <= maxTotalMods;
+        })();
+        if (canApplyWinningMagicOpening && ssp.openingComparison) {
+          const openingParts = [
+            ssp.openingComparison.recommendedTransmute,
+            ssp.openingComparison.recommendedAugment,
+            ssp.openingComparison.recommendedRegal,
+          ].filter((x): x is string => Boolean(x));
+          const openingPrefix = openingParts.join(" -> ");
+          if (!/^(?:(?:Greater|Perfect)\s+)?Orb of Transmutation\b|^Orb of Alchemy\b/i.test(stepAction)) {
+            stepAction = `${openingPrefix} -> ${stepAction}`;
+          }
+          normalSetupNote = `Winning opening (${ssp.openingComparison.summary})`;
+          if (ssp.openingComparison.recommendedTransmute.includes("Perfect")) {
+            stepPriceBreakdown.transmute_ex = prices.perfectTransmuteEx;
+          } else if (ssp.openingComparison.recommendedTransmute.includes("Greater")) {
+            stepPriceBreakdown.transmute_ex = prices.greaterTransmuteEx;
+          } else {
+            stepPriceBreakdown.transmute_ex = prices.transmuteEx;
+          }
+          if (ssp.openingComparison.recommendedAugment) {
+            if (ssp.openingComparison.recommendedAugment.includes("Perfect")) {
+              stepPriceBreakdown.augment_ex = prices.perfectAugmentEx;
+            } else if (ssp.openingComparison.recommendedAugment.includes("Greater")) {
+              stepPriceBreakdown.augment_ex = prices.greaterAugmentEx;
+            } else {
+              stepPriceBreakdown.augment_ex = prices.augmentEx;
+            }
+          }
+          if (ssp.openingComparison.recommendedRegal.includes("Perfect")) {
+            stepPriceBreakdown.regal_ex = prices.perfectRegalEx;
+          } else if (ssp.openingComparison.recommendedRegal.includes("Greater")) {
+            stepPriceBreakdown.regal_ex = prices.greaterRegalEx;
+          } else {
+            stepPriceBreakdown.regal_ex = prices.regalEx;
+          }
+        } else {
+          const setup = applyNormalToRareSetupPrefix(
+            stepAction,
+            totalAdditiveSteps,
+            Boolean(desecrateFinisher),
+            budgetOnly,
+            maxTotalMods,
+          );
+          stepAction = setup.action;
+          normalSetupNote = setup.setupNote;
+          if (/^Orb of Alchemy\b/i.test(stepAction)) {
+            usedAlchemyOpening = true;
+            stepPriceBreakdown.alchemy_ex = prices.alchemyEx;
+          } else if (/Orb of Transmutation\b/i.test(stepAction)) {
+            stepPriceBreakdown.transmute_ex = prices.transmuteEx;
+            if (/Orb of Augmentation\b/i.test(stepAction)) stepPriceBreakdown.augment_ex = prices.augmentEx;
+            if (/Regal Orb\b/i.test(stepAction)) stepPriceBreakdown.regal_ex = prices.regalEx;
+          }
+          if (ssp.openingComparison?.bestOpening === "normal_magic_rare") {
+            normalSetupNote = `${normalSetupNote ? `${normalSetupNote}; ` : ""}${ssp.openingComparison.summary}`;
+          }
+        }
       }
 
+      const setupOrbCost = idx === 0 && !isFracturedStart
+        ? (usedAlchemyOpening ? prices.alchemyEx : (stepPriceBreakdown.transmute_ex ?? 0) + (stepPriceBreakdown.augment_ex ?? 0) + (stepPriceBreakdown.regal_ex ?? 0))
+        : 0;
+      const step1TotalSetupEx = Math.round((prices.baseEx + setupOrbCost) * 100) / 100;
       const onHit = isLast
         ? input.astridCreativityEnabled && slotCapacity.available_crafted_mod_slots > 0
           ? `Item complete — ${slotCapacity.available_crafted_mod_slots} crafted modifier slot(s) usable via Astrid's Creativity (Socket-bound, Limited to: 1; cannot be overwritten while 2 crafted mods exist)`
           : "Item complete — divine/quality & sell"
-        : `Proceed to step ${idx + 2} (${hitP + fracP}P/${hitS + fracS}S locked, ${openP}P/${openS}S open)`;
+        : usedAlchemyOpening
+          ? `Proceed to step ${idx + 2} (${hitP + fracP}P/${hitS + fracS}S target locked; after Alchemy adds 4 random mods, up to ${Math.max(0, ssp.maxPrefixes + ssp.maxSuffixes - 4)} slot(s) remain open)`
+          : `Proceed to step ${idx + 2} (${hitP + fracP}P/${hitS + fracS}S locked, ${openP}P/${openS}S open)`;
       const bailoutNote =
         buy !== null && buy > 0
           ? pStep.expectedRemainingEx > buy * 0.85
@@ -1047,20 +1123,26 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
             : `Remaining EV ~${Math.round(pStep.expectedRemainingEx)} ex vs ${Math.round(bailout)} ex bailout cap (85% of ${Math.round(buy)} ex buy) — stop if cumulative spend crosses ${Math.round(bailout)} ex.`
           : `Remaining EV ~${Math.round(pStep.expectedRemainingEx)} ex; stop and re-evaluate if spend exceeds p80 (${Math.round(p80)} ex).`;
 
+      const restartsFreshBase = /Restart on fresh base/i.test(pStep.onMissAction);
       let stepNotes: string;
       if (pStep.actionId === "forgemark_reforge" || pStep.actionId === "bloodvial_reforge") {
         stepNotes = `1-time Reforge hit prob ${(pStep.hitProb * 100).toFixed(1)}% (remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`;
       } else if (needsTransmuteSetup) {
         stepNotes =
           pStep.hitProb < 1 && pStep.hitProb > 0
-            ? `~${(1 / pStep.hitProb).toFixed(1)} attempts — Orb of Transmutation upgrades Normal -> Magic before Magic-only Essence (skip Transmute if starting on a Magic base; remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`
+            ? `~${(1 / pStep.hitProb).toFixed(1)} expected attempts on fresh bases — Orb of Transmutation upgrades Normal -> Magic before Magic-only Essence (skip Transmute if starting on a Magic base; remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`
             : `Orb of Transmutation upgrades Normal -> Magic before Magic-only Essence (skip Transmute if starting on a Magic base; remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`;
       } else if (pStep.isUnionStep && pStep.primaryTargetHitProb != null) {
-        stepNotes = `~${(1 / pStep.hitProb).toFixed(1)} attempts for any remaining target (union); principal "${pStep.targetLabels.join(" + ")}" single-target prob ${(pStep.primaryTargetHitProb * 100).toFixed(3)}% (remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`;
+        stepNotes = `~${(1 / pStep.hitProb).toFixed(1)} ${restartsFreshBase ? "expected attempts on fresh bases (not slams on one item)" : "attempts"} for any remaining target (union); principal "${pStep.targetLabels.join(" + ")}" single-target prob ${(pStep.primaryTargetHitProb * 100).toFixed(3)}% (remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`;
       } else if (pStep.hitProb > 0) {
-        stepNotes = `~${(1 / pStep.hitProb).toFixed(1)} attempts on this step (remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`;
+        stepNotes = restartsFreshBase && pStep.hitProb < 1
+          ? `~${(1 / pStep.hitProb).toFixed(1)} expected attempts on fresh bases (not slams on one item; each miss restarts on a fresh base; remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`
+          : `~${(1 / pStep.hitProb).toFixed(1)} attempts on this step (remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`;
       } else {
         stepNotes = `Target not reachable at this ilvl (remaining EV ${Math.round(pStep.expectedRemainingEx)} ex)`;
+      }
+      if (idx === 0 && !isFracturedStart) {
+        stepNotes = `Setup cost: ${step1TotalSetupEx} ex (${Math.round(prices.baseEx * 100) / 100} ex base + ${Math.round(setupOrbCost * 100) / 100} ex setup orb(s)); ${stepNotes}`;
       }
       if (normalSetupNote) {
         stepNotes = `${normalSetupNote}; ${stepNotes}`;
@@ -1068,6 +1150,14 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
       if (pStep.notesHint) {
         stepNotes = `${stepNotes} ${pStep.notesHint}`;
       }
+
+      const mappedRejected = pStep.rejectedAlternatives?.map((r) => ({
+        action: r.action,
+        cost_exalted: r.costEx,
+        hit_prob: r.hitProb,
+        expected_remaining_ex: r.expectedRemainingEx,
+        reason: r.reason,
+      }));
 
       return {
         step: idx + 1,
@@ -1077,6 +1167,10 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
         ...(pStep.isUnionStep ? { is_union_step: true } : {}),
         ...(pStep.primaryTargetHitProb !== undefined ? { primary_target_hit_prob: pStep.primaryTargetHitProb } : {}),
         ...(pStep.perTargetHitProbs ? { per_target_hit_probs: pStep.perTargetHitProbs } : {}),
+        ...(pStep.matchingWeight !== undefined ? { matching_weight: pStep.matchingWeight } : {}),
+        ...(pStep.totalPoolWeight !== undefined ? { total_pool_weight: pStep.totalPoolWeight } : {}),
+        ...(Object.keys(stepPriceBreakdown).length > 0 ? { price_breakdown: stepPriceBreakdown } : {}),
+        ...(mappedRejected && mappedRejected.length > 0 ? { rejected_alternatives: mappedRejected } : {}),
         notes: stepNotes,
         recovery: {
           onHit,
@@ -1089,7 +1183,57 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
     const mechanicsUsed = [...ssp.mechanicsUsed];
     const sspNotes = [...ssp.provisionalNotes];
 
+    // Ensure an explicit Fracturing Orb step appears when recommended on the principal path
+    // AND the item actually reaches >= 4 non-Desecrated modifiers before the step (PoE2 1.0 rule).
+    const recommendsFractureOrb = Boolean(ssp.fracturingComparison?.recommended);
+    if (recommendsFractureOrb && !steps.some((s) => /Fracturing Orb/i.test(s.action))) {
+      const bf = ssp.fracturingComparison?.bestFractureState;
+      const nonDesCount = bf?.nonDesecratedMods ?? 4;
+      const keeperCount = bf?.keeperCount ?? 1;
+      const lockProb = bf?.lockProb ?? keeperCount / Math.max(1, nonDesCount);
+      const fracCost = Math.round((ssp.fracturingComparison?.fractureCostEx ?? prices.fractureOrbEx) * 10) / 10;
+      // Count non-Desecrated mods guaranteed along the principal hit path before inserting.
+      const insertAt = (() => {
+        let nonDesSoFar = fracP + fracS;
+        for (let i = 0; i < steps.length; i++) {
+          const act = steps[i]!.action;
+          const adds = act.split(/\s*->\s*/).filter((part) =>
+            /Transmutation|Augmentation|Regal|Exalt|Essence/i.test(part),
+          ).length - act.split(/\s*->\s*/).filter((part) => /Annulment/i.test(part)).length;
+          nonDesSoFar += Math.max(0, adds + (/Alchemy/i.test(act) ? 3 : 0));
+          if (nonDesSoFar >= 4 && i < steps.length - 1) return i + 1;
+        }
+        return -1;
+      })();
+      if (insertAt >= 1) {
+        steps.splice(insertAt, 0, {
+          step: insertAt + 1,
+          action: `Fracturing Orb (requires >= ${nonDesCount} fracturable modifiers; locks 1 random mod)`,
+          cost_exalted: fracCost,
+          hit_prob: Math.round(lockProb * 10000) / 10000,
+          price_breakdown: { fracturing_orb_ex: fracCost },
+          notes: `PoE2 1.0 Fracturing Orb trigger: requires at least 4 non-Desecrated modifiers (Desecrated mods do NOT count toward the 4-mod minimum and cannot be fractured). Locks 1 random non-Desecrated modifier permanently (${keeperCount}-in-${nonDesCount} / ${(lockProb * 100).toFixed(1)}% keeper lock chance).`,
+          recovery: {
+            onHit: "Keeper modifier permanently Fractured — proceed to remaining steps without risk of losing it",
+            onMiss: "Non-keeper modifier Fractured (cannot be undone) — restart on a fresh base",
+            bailoutNote:
+              buy !== null && buy > 0
+                ? `Fracturing Orb cost ${fracCost} ex vs ${Math.round(bailout)} ex bailout cap.`
+                : `Fracturing Orb cost ${fracCost} ex; verify item has >= 4 non-Desecrated modifiers before clicking.`,
+          },
+        });
+        steps.forEach((s, i) => {
+          s.step = i + 1;
+        });
+      } else {
+        sspNotes.push(
+          `Fracturing Orb Trigger (PoE2 1.0): Optimal policy uses Fracturing Orb on miss branches once >= ${nonDesCount} non-Desecrated modifiers exist (Desecrated mods do NOT count toward the 4-mod minimum; ${keeperCount}-in-${nonDesCount} / ${(lockProb * 100).toFixed(1)}% keeper lock chance; ${fracCost} ex per orb).`,
+        );
+      }
+    }
+
     if (desecrateFinisher) {
+      const baseTargetCount = ssp.targets.length;
       const clickCost =
         desecrateFinisher.boneCost + desecrateFinisher.necroCost + desecrateFinisher.lichCost + desecrateFinisher.echoesCost;
       const lichPrefix = desecrateFinisher.lichOmenName ? `${desecrateFinisher.lichOmenName} + ` : "";
@@ -1099,7 +1243,8 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
           : desecrateFinisher.necroOmen === "dextral_necromancy"
             ? " + Omen of Dextral Necromancy"
             : "";
-      const echoesLabel = desecrateFinisher.useEchoes ? " + Omen of Abyssal Echoes" : "";
+      const useEchoesSafe = desecrateFinisher.useEchoes && desecrateFinisher.hitProb < 1;
+      const echoesLabel = useEchoesSafe ? " + Omen of Abyssal Echoes" : "";
       const desStepNum = steps.length + 1;
       const onHitText =
         input.astridCreativityEnabled && slotCapacity.available_crafted_mod_slots > 0
@@ -1107,7 +1252,7 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
           : "Item complete — divine/quality & sell";
       const onMissText = desecrateFinisher.useLightRetry
         ? `Omen of Light + Orb of Annulment (~${Math.round(desecrateFinisher.lightAnnulCost)} ex) to remove failed Desecrated modifier and retry Desecrate`
-        : `Restart on fresh base (~${Math.round(ssp.optimalEvEx)} ex to rebuild 4 base targets — cheaper than Omen of Light ${Math.round(desecrateFinisher.lightAnnulCost)} ex)`;
+        : `Restart on fresh base (~${Math.round(ssp.optimalEvEx)} ex to rebuild ${baseTargetCount} base target${baseTargetCount === 1 ? "" : "s"} — cheaper than Omen of Light ${Math.round(desecrateFinisher.lightAnnulCost)} ex)`;
       const remEvDes = Math.max(0, expectedRaw - ssp.optimalEvEx);
       const bailoutNoteDes =
         buy !== null && buy > 0
@@ -1116,12 +1261,20 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
             : `Remaining EV ~${Math.round(remEvDes)} ex vs ${Math.round(bailout)} ex bailout cap — stop if cumulative spend crosses ${Math.round(bailout)} ex.`
           : `Remaining EV ~${Math.round(remEvDes)} ex; stop and re-evaluate if spend exceeds p80 (${Math.round(p80)} ex).`;
 
+      const desBreakdown: Record<string, number> = { bone_ex: Math.round(desecrateFinisher.boneCost * 100) / 100 };
+      if (desecrateFinisher.necroCost > 0) desBreakdown.necromancy_omen_ex = Math.round(desecrateFinisher.necroCost * 100) / 100;
+      if (desecrateFinisher.lichCost > 0) desBreakdown.lich_omen_ex = Math.round(desecrateFinisher.lichCost * 100) / 100;
+      if (useEchoesSafe && desecrateFinisher.echoesCost > 0) {
+        desBreakdown.abyssal_echoes_ex = Math.round(desecrateFinisher.echoesCost * 100) / 100;
+      }
+
       steps.push({
         step: desStepNum,
         action: `Desecrate (${lichPrefix}${desecrateFinisher.boneName}${necroLabel}${echoesLabel}) for "${desecrateFinisher.target}"`,
         cost_exalted: Math.round(clickCost * 10) / 10,
         hit_prob: Math.round(desecrateFinisher.hitProb * 10000) / 10000,
-        notes: `~${(1 / desecrateFinisher.hitProb).toFixed(1)} attempts — Well of Souls 3-choice unveil without replacement${desecrateFinisher.lichOmenName ? ` + ${desecrateFinisher.lichOmenName}` : ""}${desecrateFinisher.useEchoes ? " + Abyssal Echoes reroll" : ""}${desecrateFinisher.estimatedWeights ? " (Desecrated weights estimated)" : ""}`,
+        price_breakdown: desBreakdown,
+        notes: `~${(1 / desecrateFinisher.hitProb).toFixed(1)} attempts — Well of Souls 3-choice unveil without replacement${desecrateFinisher.lichOmenName ? ` + ${desecrateFinisher.lichOmenName}` : ""}${useEchoesSafe ? " + Abyssal Echoes reroll" : ""}${desecrateFinisher.estimatedWeights ? " (Desecrated weights estimated)" : ""}`,
         recovery: {
           onHit: onHitText,
           onMiss: onMissText,
@@ -1405,7 +1558,10 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
                   : prices.blackbloodedOmenEx
               : 0;
             const lichOmenName = lichSpec?.omenName ?? null;
-            for (const useEchoes of echoOpts) {
+            let baseNoEchoHitProb = 0;
+            const orderedEchoOpts = echoOpts.includes(false) ? [false, ...echoOpts.filter((x) => x)] : echoOpts;
+            for (const useEchoes of orderedEchoOpts) {
+              if (useEchoes && baseNoEchoHitProb >= 1) continue;
               const echoesCost = useEchoes ? prices.abyssalEchoesEx : 0;
               const desOmens = [
                 ...(necroOmen ? [necroOmen] : []),
@@ -1423,6 +1579,7 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
                 openSuffixes: sideD === "suffix" ? 1 : 0,
                 skipWarnings: true,
               });
+              if (!useEchoes) baseNoEchoHitProb = desOdds.hitProbability;
               const desHasUnblockedFamily = desOdds.matchedTiers.some((t) => {
                 const fam = getTierExclusiveFamily(t.id);
                 return !fam || !fracInfo.blockedFamilies.includes(fam);
@@ -1430,7 +1587,8 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
               if (desOdds.hitProbability <= 0 || !desHasUnblockedFamily) continue;
 
               const pDes = desOdds.hitProbability;
-              const clickCost = boneCost + necroCost + lichCost + echoesCost;
+              const effectiveUseEchoes = useEchoes && pDes < 1;
+              const clickCost = boneCost + necroCost + lichCost + (effectiveUseEchoes ? echoesCost : 0);
               const lightAnnulCost = prices.omenOfLightEx + prices.annulEx;
               const baseRetryEvEx =
                 baseSsp.initialRemainingEx + (baseSsp.restartRecovery?.netRestartCostEx ?? baseSsp.restartCostEx);
@@ -1440,8 +1598,8 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
 
               const shouldSelect = opts.preferEchoes
                 ? !bestHybrid ||
-                  (useEchoes && !bestHybrid.finisher.useEchoes) ||
-                  (useEchoes === bestHybrid.finisher.useEchoes && totalEv < bestHybrid.totalEv)
+                  (effectiveUseEchoes && !bestHybrid.finisher.useEchoes) ||
+                  (effectiveUseEchoes === bestHybrid.finisher.useEchoes && totalEv < bestHybrid.totalEv)
                 : !bestHybrid || totalEv < bestHybrid.totalEv;
 
               if (shouldSelect) {
@@ -1457,8 +1615,8 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
                     necroCost,
                     lichOmenName,
                     lichCost,
-                    useEchoes,
-                    echoesCost,
+                    useEchoes: effectiveUseEchoes,
+                    echoesCost: effectiveUseEchoes ? echoesCost : 0,
                     hitProb: pDes,
                     useLightRetry,
                     lightAnnulCost,
@@ -2730,7 +2888,7 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
     const rawPreserveProb = input.forgemarkConfig?.preserveLockedProb ?? 1.0;
     const preserveProb = Math.max(0, Math.min(1, Number.isFinite(rawPreserveProb) ? rawPreserveProb : 1.0));
     fallbackProvisionalNotes.push(
-      `Provisional pre-launch placeholder: Conquerors 1.0 Forgemark + Bloodvial labels, costs, and lock probabilities (preserveLockedProb=${preserveProb.toFixed(2)}) model the Conquerors of Wraeclast 1.0 Castle Treasury Reforging mechanic (replacing unwanted modifiers with locked random fractured modifiers); official 1.0.0 patch notes do not confirm exact item names or lock odds yet (pending live 1.0.0 confirmation).`,
+      `Conquerors 1.0/1.0.0c Forgemarks & Bloodvials (live items at Varric's Reforging Bench; market prices and lock odds fluctuate — modeled with preserveLockedProb=${preserveProb.toFixed(2)}). Replace unwanted modifiers with locked random fractured modifiers.`,
     );
   }
 
