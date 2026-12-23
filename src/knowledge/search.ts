@@ -315,8 +315,49 @@ function buildCategoryBuckets(entries: readonly IndexedEntry[]): Map<string, Cat
   return buckets;
 }
 
-const INDEXED_ENTRIES: IndexedEntry[] = POE2_MECHANICS_1_0.map(indexEntry);
-const HAND_ENTRIES_BY_CATEGORY = buildCategoryBuckets(INDEXED_ENTRIES);
+interface HandIndex {
+  readonly pool: IndexedEntry[];
+  readonly byCategory: Map<string, CategoryPoolBucket>;
+  readonly byId: Map<string, MechanicEntry>;
+  readonly docCount: number;
+  readonly stemDf: Map<string, number>;
+  readonly oovIdf: number;
+}
+
+// Hand-written entries: built lazily on first search/explain so module import stays cheap.
+let HAND: HandIndex | undefined;
+
+function populateMultiWordBonuses(entries: readonly IndexedEntry[]): void {
+  for (const idx of entries) {
+    for (const kw of idx.multiWordKeywords) {
+      let sum = 0;
+      for (const s of kw.contentStems) sum += stemIdf(s);
+      kw.phraseBonus = 4.5 * Math.max(1, sum);
+    }
+  }
+}
+
+function hand(): HandIndex {
+  if (HAND) return HAND;
+  const pool: IndexedEntry[] = POE2_MECHANICS_1_0.map(indexEntry);
+  const stems = new Map<string, number>();
+  for (const idx of pool) {
+    for (const s of idx.allStems) {
+      stems.set(s, (stems.get(s) ?? 0) + 1);
+    }
+  }
+  const docCount = pool.length;
+  HAND = {
+    pool,
+    byCategory: buildCategoryBuckets(pool),
+    byId: new Map(POE2_MECHANICS_1_0.map((e) => [e.id, e])),
+    docCount,
+    stemDf: stems,
+    oovIdf: Math.log((docCount + 1) / 0.5),
+  };
+  populateMultiWordBonuses(pool);
+  return HAND;
+}
 
 // Entities generated from the bundled data pack (uniques, bases, gems, key items, boss areas, monsters).
 // Built lazily on the first search; hand-written entries always rank first and generated entries only
@@ -332,14 +373,17 @@ interface GeneratedIndex {
 }
 let GENERATED: GeneratedIndex | undefined;
 
-function populateMultiWordBonuses(entries: readonly IndexedEntry[]): void {
-  for (const idx of entries) {
-    for (const kw of idx.multiWordKeywords) {
-      let sum = 0;
-      for (const s of kw.contentStems) sum += stemIdf(s);
-      kw.phraseBonus = 4.5 * Math.max(1, sum);
-    }
+/** Input validation failure for knowledge queries (empty/whitespace query, etc.). */
+export class KnowledgeQueryError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "KnowledgeQueryError";
   }
+}
+
+/** Diagnostics: reports whether the lazy hand-written and generated indexes are built. */
+export function knowledgeIndexBuildStatus(): { handBuilt: boolean; generatedBuilt: boolean } {
+  return { handBuilt: HAND !== undefined, generatedBuilt: GENERATED !== undefined };
 }
 
 function generated(): GeneratedIndex {
@@ -400,23 +444,12 @@ function isGeneratedCategory(category?: string): boolean {
   return Boolean(category) && GENERATED_CATEGORY_SET.has(category!.toLowerCase());
 }
 
-const DOC_COUNT = INDEXED_ENTRIES.length;
-const STEM_DF = new Map<string, number>();
-for (const idx of INDEXED_ENTRIES) {
-  for (const s of idx.allStems) {
-    STEM_DF.set(s, (STEM_DF.get(s) ?? 0) + 1);
-  }
-}
-
-const OOV_IDF = Math.log((DOC_COUNT + 1) / 0.5);
-
 function stemIdf(stem: string): number {
-  const df = STEM_DF.get(stem);
-  if (!df) return OOV_IDF;
-  return Math.max(0.25, Math.log((DOC_COUNT + 1) / (df + 0.5)));
+  const h = hand();
+  const df = h.stemDf.get(stem);
+  if (!df) return h.oovIdf;
+  return Math.max(0.25, Math.log((h.docCount + 1) / (df + 0.5)));
 }
-
-populateMultiWordBonuses(INDEXED_ENTRIES);
 
 interface ScoredMatch {
   entry: MechanicEntry;
@@ -461,10 +494,15 @@ let VOCAB: string[] | undefined;
 // Typo tolerance: unknown alphabetic tokens of >= 6 chars (same first letter) snap to the closest known stem
 // (distance <= 1, or <= 2 from 8 chars). Ties resolve by distance, then alphabetically.
 function correctTypo(token: string): string {
-  if (token.length < 6 || !/^[a-z]+$/.test(token) || STEM_DF.has(stemToken(token)) || GENERATED?.stems.has(stemToken(token))) {
+  if (
+    token.length < 6 ||
+    !/^[a-z]+$/.test(token) ||
+    hand().stemDf.has(stemToken(token)) ||
+    GENERATED?.stems.has(stemToken(token))
+  ) {
     return token;
   }
-  VOCAB ??= [...STEM_DF.keys()].filter((w) => /^[a-z]{4,}$/.test(w)).sort();
+  VOCAB ??= [...hand().stemDf.keys()].filter((w) => /^[a-z]{4,}$/.test(w)).sort();
   const max = token.length >= 8 ? 2 : 1;
   let best = token;
   let bestDist = max + 1;
@@ -687,9 +725,9 @@ function rankPoolForClause(pool: IndexedEntry[], prepared: PreparedClause): Scor
 
 // Hand-written entries first; generated entities answer when no hand entry is confident or the query names one exactly.
 function rankClause(prepared: PreparedClause, confident: (m: ScoredMatch) => boolean): ScoredMatch[] {
-  const hand = rankPoolForClause(INDEXED_ENTRIES, prepared);
-  const handOk = hand[0] !== undefined && confident(hand[0]);
-  if (handOk && hand[0]!.hasPhraseMatch) return hand;
+  const handMatches = rankPoolForClause(hand().pool, prepared);
+  const handOk = handMatches[0] !== undefined && confident(handMatches[0]);
+  if (handOk && handMatches[0]!.hasPhraseMatch) return handMatches;
   const hits = nameHits(prepared.paddedQueryPhrase);
   if (hits.length > 0) {
     const tokens = prepared.tokens.length;
@@ -704,13 +742,13 @@ function rankClause(prepared: PreparedClause, confident: (m: ScoredMatch) => boo
       hasStrongMatch: true,
       hasPhraseMatch: true,
     }));
-    return [...synthetic, ...hand];
+    return [...synthetic, ...handMatches];
   }
-  if (handOk) return hand;
+  if (handOk) return handMatches;
   const gen = rankPoolForClause(generated().pool, prepared);
   // Generated entities are many and short-named, so a lone shared word must not count as a confident match.
   const g = gen[0];
-  return g !== undefined && confident(g) && (g.hasPhraseMatch || g.idfCoverage >= 0.6) ? gen : hand;
+  return g !== undefined && confident(g) && (g.hasPhraseMatch || g.idfCoverage >= 0.6) ? gen : handMatches;
 }
 
 const CLAUSE_SPLIT_RE = /[;\n]+|\s+\|\s+/;
@@ -898,8 +936,7 @@ export interface KnowledgeResultMeta {
   linked_from?: string;
 }
 
-const ENTRY_BY_ID = new Map(POE2_MECHANICS_1_0.map((e) => [e.id, e]));
-const entryById = (id: string): MechanicEntry | undefined => ENTRY_BY_ID.get(id) ?? generated().byId.get(id);
+const entryById = (id: string): MechanicEntry | undefined => hand().byId.get(id) ?? generated().byId.get(id);
 
 // Appends entries linked from the top results (while room remains under `limit`).
 function withLinks(
@@ -948,26 +985,23 @@ export function searchKnowledge(
   coverage_gap?: string;
 } {
   const limit = opts.limit ?? 5;
+  if (!query.trim()) {
+    throw new KnowledgeQueryError(
+      "poe2_search_knowledge requires a non-empty query (keyword, mechanic, item, or category).",
+    );
+  }
   const catLower = opts.category?.toLowerCase();
   const isGenCat = isGeneratedCategory(opts.category);
   const bucket = catLower
-    ? (isGenCat ? generated().poolByCategory : HAND_ENTRIES_BY_CATEGORY).get(catLower)
+    ? (isGenCat ? generated().poolByCategory : hand().byCategory).get(catLower)
     : undefined;
-  const pool = catLower ? (bucket?.pool ?? []) : INDEXED_ENTRIES;
+  const pool = catLower ? (bucket?.pool ?? []) : hand().pool;
   const allowed = (id: string): boolean =>
     catLower
       ? Boolean(bucket?.ids.has(id))
-      : ENTRY_BY_ID.has(id) || generated().byId.has(id);
+      : hand().byId.has(id) || generated().byId.has(id);
   const rank = (prepared: PreparedClause, confident: (m: ScoredMatch) => boolean): ScoredMatch[] =>
     catLower ? rankPoolForClause(pool, prepared) : rankClause(prepared, confident);
-
-  if (!query.trim()) {
-    return {
-      patch: "1.0.0",
-      query,
-      results: pool.slice(0, limit).map((idx) => idx.entry),
-    };
-  }
 
   const clauses = splitCompoundClauses(query);
   if (clauses.length === 0) {

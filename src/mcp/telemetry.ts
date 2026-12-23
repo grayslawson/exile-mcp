@@ -832,6 +832,22 @@ function bucketLatencyMs(ms: number): "<100ms" | "100-500ms" | "500-2000ms" | "2
   return "2000ms+";
 }
 
+/** Canonical, privacy-safe triage bucket for an explain_mechanic topic ("what is stun" -> "stun"). */
+function bucketMechanicTopic(raw: string): string | undefined {
+  const cleaned = sanitizeTelemetryString(raw, 240)
+    .toLowerCase()
+    .replace(/[^a-z0-9+#%'\s-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(
+      /^(?:(?:what|how|why|when)\s+(?:is|are|was|were|does|do|did|can|should)\b|explain(?:\s+how)?|tell me about|describe)\s+/,
+      "",
+    )
+    .trim();
+  if (!cleaned) return undefined;
+  return cleaned.slice(0, 64).trim();
+}
+
 function countViolations(arr: unknown): number {
   if (!Array.isArray(arr)) return 0;
   return arr.length;
@@ -1551,6 +1567,8 @@ export function extractTelemetryOutcome(
     }
   } else if (tool === "poe2_explain_mechanic") {
     summary.matched = Boolean(sc.matched);
+    const topic = bucketMechanicTopic(typeof sc.query === "string" ? sc.query : "");
+    if (topic) summary.topic = topic;
   } else if (tool === "poe2_search_knowledge") {
     summary.matched = Array.isArray(sc.results) && sc.results.length > 0 && !sc.coverage_gap;
   }

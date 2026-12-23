@@ -401,6 +401,16 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
     });
 
     expect(extractTelemetryOutcome("poe2_explain_mechanic", { matched: null })).toEqual({ matched: false });
+    // explain_mechanic topic bucket: normalized for triage, strips question lead-ins.
+    expect(
+      extractTelemetryOutcome("poe2_explain_mechanic", { matched: false, query: "What is Stun?" }),
+    ).toEqual({ matched: false, topic: "stun" });
+    expect(
+      extractTelemetryOutcome("poe2_explain_mechanic", { matched: true, query: "  Energy   Shield  " }),
+    ).toEqual({ matched: true, topic: "energy shield" });
+    expect(extractTelemetryOutcome("poe2_explain_mechanic", { matched: false, query: "   " })).toEqual({
+      matched: false,
+    });
 
     // Phase timings (debug.phase_ms + total_ms) are copied for the slow multi-phase tools only.
     expect(

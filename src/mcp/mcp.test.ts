@@ -1543,4 +1543,19 @@ describe("next-tool hints in errors and empty results (H5)", () => {
     });
     expect(unknownRes?.error?.message).toContain("poe2_module");
   });
+
+  it("rejects poe2_search_knowledge with an empty or whitespace query", async () => {
+    const handle = createExileMcpMcpHandler();
+    for (const query of ["", "   ", "\t\n"]) {
+      const res = await handle({
+        jsonrpc: "2.0",
+        id: "empty-knowledge-query",
+        method: "tools/call",
+        params: { name: "poe2_search_knowledge", arguments: { query } },
+      });
+      const result = res?.result as { isError?: boolean; content?: Array<{ text: string }> };
+      expect(result.isError).toBe(true);
+      expect(result.content?.[0]?.text).toContain("non-empty query");
+    }
+  });
 });
