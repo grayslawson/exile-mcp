@@ -603,6 +603,25 @@ Item Level: 82`);
     }
   });
 
+  it("treats Omen of Greater Exaltation as +2 modifiers and requires two open affix slots", () => {
+    const ok = validateCraftStep(rareBody(), { action: "Omen of Greater Exaltation + Exalted Orb" });
+    expect(ok.result.status).toBe("ok");
+    expect(ok.next.mods).toHaveLength(4);
+
+    const oneOpen = rareBody({
+      mods: [
+        { text: "+100 to maximum Life", side: "prefix" },
+        { text: "+80 to maximum Mana", side: "prefix" },
+        { text: "+25% to Fire Resistance", side: "suffix" },
+        { text: "+25% to Cold Resistance", side: "suffix" },
+        { text: "+25% to Lightning Resistance", side: "suffix" },
+      ],
+    });
+    const blocked = validateCraftStep(oneOpen, { action: "Omen of Greater Exaltation + Exalted Orb" });
+    expect(blocked.result.status).toBe("blocked");
+    expect(blocked.result.reasons.join(" ")).toMatch(/adds 2 modifiers.*only 1 open affix slot/i);
+  });
+
   it("validates Omen of the Blessed with Divine Orb and keeps all new rules/warnings glossary-clean", () => {
     const blessed = validateCraftStep(rareBody(), { action: "Omen of the Blessed + Divine Orb" });
     expect(blessed.result.status).toBe("ok");

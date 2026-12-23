@@ -10,11 +10,14 @@ import { computeCraftPlan } from "./mdp.js";
 import {
   DEFAULT_CATALYST_PRICES_EX,
   DEFAULT_CRAFT_PRICES,
+  VALID_CRAFT_PRICE_KEYS,
   getBonePriceEx,
   getCatalystUnitPriceEx,
   mergeCraftPrices,
+  resolveCraftPriceKey,
   solveCraftSspMdp,
   sspStateKey,
+  validateCraftPriceOverrides,
 } from "./ssp.js";
 import { validateCraftSequence, type CraftItemState } from "./validate.js";
 
@@ -830,4 +833,72 @@ Item Level: 82
     expect(beltonPlan.reachable).toBe(true);
     expect(beltonPlan.steps.length).toBeGreaterThan(0);
   }, 30_000);
+
+  it("18. Siphoning Wand ilvl 81 crit-caster plan picks the cheaper Desecrate hybrid and beats its deterministic alternative (#99)", () => {
+    const wandPool = resolveBundledModPool("Siphoning Wand")!;
+    const plan = computeCraftPlan({
+      pool: wandPool,
+      ilvl: 81,
+      targets: ["+3 to Level of all Spell Skills", "T1 Cast Speed", "T1 Critical Hit Chance for Spells"],
+      sims: 250,
+      seed: 42,
+    });
+    expect(plan.reachable).toBe(true);
+    expect(plan.mechanics_used).toContain("desecrate");
+    expect(plan.steps.some((s) => /Desecrate/i.test(s.action))).toBe(true);
+    expect(plan.expected_cost_exalted).toBeLessThan(105_000);
+    const deterministic = plan.alternatives!.find((a) => a.label === "deterministic")!;
+    expect(plan.expected_cost_exalted).toBeLessThanOrEqual(deterministic.expected_cost_exalted + 0.05);
+    expect(guardPlan(wandPool, 81, plan).validation.blocked).toBe(0);
+  }, 30_000);
+
+  it("19. identical craft-plan calls stay deterministic and expose Monte Carlo standard error (#99)", () => {
+    const ringPool = resolveBundledModPool("Rings")!;
+    const args = {
+      pool: ringPool,
+      ilvl: 82,
+      targets: ["+# to maximum Life", "+#% to Fire Resistance"],
+      sims: 200,
+    };
+    const a = computeCraftPlan(args);
+    const b = computeCraftPlan(args);
+    expect(a.reachable).toBe(true);
+    expect(a.expected_cost_exalted).toBe(b.expected_cost_exalted);
+    expect(a.monte_carlo_standard_error_ex).toBeDefined();
+    expect(a.monte_carlo_standard_error_ex).toBe(b.monte_carlo_standard_error_ex);
+    expect(a.monte_carlo_standard_error_ex!).toBeGreaterThan(0);
+    expect(a.monte_carlo_standard_error_ex!).toBeLessThan(a.expected_cost_exalted * 5);
+    expect(a.steps.map((s) => s.action)).toEqual(b.steps.map((s) => s.action));
+  }, 30_000);
+
+  it("20. snake_case price overrides resolve to canonical keys and unknown names are rejected with the valid list (#100)", () => {
+    expect(resolveCraftPriceKey("greater_exalt_ex")).toBe("greaterExaltEx");
+    expect(resolveCraftPriceKey("greater_exalt_omen_ex")).toBe("greaterExaltOmenEx");
+    expect(resolveCraftPriceKey("greaterExaltEx")).toBe("greaterExaltEx");
+    const merged = mergeCraftPrices({ greater_exalt_ex: 12, greater_exalt_omen_ex: 9 });
+    expect(merged.resolved.greaterExaltEx).toBe(12);
+    expect(merged.resolved.greaterExaltOmenEx).toBe(9);
+    expect(validateCraftPriceOverrides({ greater_exalt_ex: 13, greaterExaltEx: 14 })).toEqual([]);
+    expect(validateCraftPriceOverrides({ made_up_price: 1 })).toEqual(["made_up_price"]);
+    expect(VALID_CRAFT_PRICE_KEYS).toContain("greaterExaltEx");
+    expect(VALID_CRAFT_PRICE_KEYS).toContain("greaterExaltOmenEx");
+  });
+
+  it("21. poe2_craft_plan returns an MCP error listing valid price keys for unknown overrides (#100)", async () => {
+    const handle = createExileMcpMcpHandler();
+    const res = await handle({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "poe2_craft_plan",
+        arguments: { base: "Rings", ilvl: 82, targets: ["+# to maximum Life"], prices: { made_up_price: 5 } },
+      },
+    });
+    const result = res?.result as { isError?: boolean; content?: { text?: string }[] };
+    expect(result.isError).toBe(true);
+    const text = result.content?.map((c) => c.text ?? "").join(" ") ?? "";
+    expect(text).toMatch(/Unknown prices key\(s\): made_up_price/);
+    expect(text).toMatch(/greaterExaltEx/);
+  });
 });

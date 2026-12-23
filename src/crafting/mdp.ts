@@ -1,4 +1,5 @@
 import type { AffixSide, CraftPlanInput, CraftPlanResult, CraftPlanStep, ForgemarkConfig, ModPoolSpec } from "../types.js";
+import { guardPlan } from "./guard.js";
 import { findMatchingBloodvials, matchBloodforgedKnownMod } from "../data/conquerors-1.0.js";
 import { findMatchingEssences, type MatchedEssenceResult } from "../data/essences-1.0.js";
 import { evaluateAlloysForTarget, type AlloyPriceInput } from "./alloys.js";
@@ -167,7 +168,6 @@ function applyNormalToRareSetupPrefix(
   if (/^(?:Orb of Transmutation|Orb of Alchemy)\b/i.test(action)) {
     return { action, setupNote: null };
   }
-  const nonDesCount = Math.max(0, totalStepsAfterSetup - (hasDesecrateFinisher ? 1 : 0));
   const maxAlchSteps = maxTotalMods - 4;
   const maxAugRegalSteps = maxTotalMods - 3;
   const maxTransmuteRegalSteps = maxTotalMods - 2;
@@ -183,13 +183,15 @@ function applyNormalToRareSetupPrefix(
       setupNote: "Orb of Transmutation -> Orb of Augmentation -> Regal Orb upgrades Normal -> Magic -> Rare before rolling",
     };
   }
-  if (nonDesCount <= maxTransmuteRegalSteps) {
+  // totalStepsAfterSetup counts every mod-adding step (including the Desecrate finisher when present);
+  // the setup leaves 1 modifier, so 1 + totalStepsAfterSetup must fit within maxTotalMods.
+  if (totalStepsAfterSetup <= maxTransmuteRegalSteps) {
     return {
       action: `Orb of Transmutation -> Regal Orb -> ${action}`,
       setupNote: "Orb of Transmutation -> Regal Orb upgrades Normal -> Magic -> Rare before rolling",
     };
   }
-  if (nonDesCount <= maxTotalMods - 1) {
+  if (totalStepsAfterSetup <= maxTotalMods - 1) {
     return {
       action: `Orb of Transmutation -> Regal Orb -> Orb of Annulment -> ${action}`,
       setupNote: "Orb of Transmutation -> Regal Orb -> Orb of Annulment prepares a Rare base with open affix capacity before rolling",
@@ -967,6 +969,14 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
     const p50 = quantile(runCosts, 0.5);
     const p80 = quantile(runCosts, 0.8);
     const p95 = quantile(runCosts, 0.95);
+    const mcStandardError =
+      runCosts.length > 1
+        ? (() => {
+            const mean = runCosts.reduce((a, b) => a + b, 0) / runCosts.length;
+            const sumSq = runCosts.reduce((a, c) => a + (c - mean) ** 2, 0);
+            return Math.round(Math.sqrt(sumSq / (runCosts.length * (runCosts.length - 1))) * 10) / 10;
+          })()
+        : undefined;
     const bailout = buy !== null ? Math.round((runCosts.length ? Math.min(p80, buy * 0.85) : buy * 0.85) * 10) / 10 : p80;
     const verdict: CraftPlanResult["trade_vs_craft"] =
       buy === null
@@ -1165,6 +1175,7 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
       p50_exalted: p50,
       p80_exalted: p80,
       p95_exalted: p95,
+      ...(mcStandardError !== undefined ? { monte_carlo_standard_error_ex: mcStandardError } : {}),
       buy_exalted: buy,
       bailout_exalted: bailout,
       trade_vs_craft: verdict,
@@ -1468,6 +1479,22 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
 
   const attachAlternatives = (primary: CraftPlanResultExtended): CraftPlanResultExtended => {
     const altSims = Math.min(sims, 400);
+    const detHybrid =
+      activeTargets.length >= 2 && activeTargets.length <= 6
+        ? solveHybridBasePlusDesecrate({ preferEchoes: true, simCount: altSims, seedOffset: 202 })
+        : null;
+    // The reported optimal route must never be costlier than an alternative we report alongside it,
+    // but only adopt the hybrid when the guarded step sequence is actually valid.
+    if (
+      input.includeDesecrate !== false &&
+      detHybrid &&
+      detHybrid.reachable !== false &&
+      detHybrid.steps.length > 0 &&
+      detHybrid.expected_cost_exalted < (primary.expected_cost_exalted ?? Infinity) &&
+      guardPlan(input.pool, input.ilvl, detHybrid).validation.blocked === 0
+    ) {
+      primary = detHybrid;
+    }
     const optEv = primary.expected_cost_exalted ?? 0;
     const optMaxStep = maxStepCostEx(primary.steps);
     const alts: CraftPlanAlternative[] = [
@@ -1577,22 +1604,15 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
 
     // Deterministic / low-variance alternative: Essences + Abyssal Echoes Desecrate finisher
     let detAdded = false;
-    if (activeTargets.length >= 2 && activeTargets.length <= 6) {
-      const detHybrid = solveHybridBasePlusDesecrate({
-        preferEchoes: true,
-        simCount: altSims,
-        seedOffset: 202,
+    if (detHybrid && detHybrid.reachable !== false && detHybrid.steps.length > 0) {
+      alts.push({
+        label: "deterministic",
+        summary: detHybrid.recommended_strategy,
+        expected_cost_exalted: detHybrid.expected_cost_exalted,
+        max_step_cost_ex: maxStepCostEx(detHybrid.steps),
+        steps: detHybrid.steps,
       });
-      if (detHybrid && detHybrid.reachable !== false && detHybrid.steps.length > 0) {
-        alts.push({
-          label: "deterministic",
-          summary: detHybrid.recommended_strategy,
-          expected_cost_exalted: detHybrid.expected_cost_exalted,
-          max_step_cost_ex: maxStepCostEx(detHybrid.steps),
-          steps: detHybrid.steps,
-        });
-        detAdded = true;
-      }
+      detAdded = true;
     }
     if (!detAdded) {
       alts.push({
@@ -1724,7 +1744,7 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
         })
       : null;
 
-  // Evaluate 4..5-target ssp_mdp + Desecrate finisher hybrid when Desecrated-only target or as fallback
+  // Evaluate SSP MDP + Desecrate finisher hybrid when Desecrated-only target or as fallback
   const hybridDesecratePlan =
     desecrateOnlyIndices.length === 1 || (!ssp && activeTargets.length >= 2 && activeTargets.length <= 6)
       ? solveHybridBasePlusDesecrate({ simCount: sims, seedOffset: 0 })

@@ -174,6 +174,8 @@ export interface CraftPlanResult {
   steps: CraftPlanStep[];
   expected_cost_exalted: number;
   p10_exalted: number;
+  /** Monte Carlo standard error of the simulated cost distribution (ex). Same input/seed returns the same value. */
+  monte_carlo_standard_error_ex?: number;
   p50_exalted: number;
   p80_exalted: number;
   p95_exalted: number;

@@ -5,6 +5,7 @@ import { runCraftCoach } from "../crafting/coach.js";
 import { adviseMidCraft } from "../crafting/midcraft.js";
 import { guardMidCraft, guardPlan, runCraftValidate } from "../crafting/guard.js";
 import { computeCraftPlan } from "../crafting/mdp.js";
+import { VALID_CRAFT_PRICE_KEYS, validateCraftPriceOverrides } from "../crafting/ssp.js";
 import { computeCraftOdds } from "../crafting/odds.js";
 import { compareCraftLevers } from "../crafting/oddsCompare.js";
 import { parsePoe2Item } from "../crafting/parser.js";
@@ -399,7 +400,7 @@ export const EXILE_MCP_TOOLS = [
         compare_levers: { type: "boolean", description: "When true, compares Regular/Greater/Perfect Chaos and Exalt levers side-by-side sorted by expected cost per hit" },
         levers: { type: "array", items: { type: "string" }, description: "Optional list of levers to compare when compare_levers=true" },
         live_prices: { type: "boolean", description: "When true with compare_levers=true, fetches live currency and omen prices from poe2scout (falls back to defaults on error)" },
-        prices: { type: "object", description: "Optional currency and omen price overrides in ex (e.g. { chaos: 1.5, chaosGreater: 22, chaosPerfect: 420 })" },
+        prices: { type: "object", description: "Optional currency and omen price overrides in ex (e.g. { chaos: 1.5, chaosGreater: 22, chaosPerfect: 420 }). camelCase and snake_case names are both accepted (e.g. greaterExaltEx or greater_exalt_ex); unknown keys return an error listing valid names." },
         ex_per_div: { type: "number", description: "Optional ex per div conversion rate when compare_levers=true (default: live Currency Exchange rate when live_prices=true and reachable, else shared fallback 266)" },
         existing_groups: { type: "array", items: { type: "string" }, description: "Optional mod groups already present on the item (excluded from eligible pool)" },
         open_prefixes: { type: "integer", description: "Optional count of open prefix slots on the item" },
@@ -458,7 +459,7 @@ export const EXILE_MCP_TOOLS = [
           type: "number",
           description: "Optional expected partial-hit resale value in ex credited against sunk-cost restart expenses (defaults to 0)",
         },
-        prices: { type: "object", description: "Optional currency, omen, bone, essence, and catalyst price overrides in ex" },
+        prices: { type: "object", description: "Optional currency, omen, bone, essence, and catalyst price overrides in ex. camelCase and snake_case accepted; unknown keys error with valid names." },
       },
       required: ["base", "ilvl", "targets"],
     },
@@ -481,7 +482,7 @@ export const EXILE_MCP_TOOLS = [
         buy_div: { type: "number", description: "Market buy price in div (converted via divine_in_exalted; omitted rate uses the shared 266 ex/div fallback, so pass the live Currency Exchange rate for accuracy)" },
         divine_in_exalted: { type: "number", description: "Ex per div conversion rate when buy_div is provided (omitted: shared 266 ex/div fallback; pass the live Currency Exchange rate or the rate returned by poe2_craft_odds/exchange tools)" },
         ssf: { type: "boolean", description: "When true, restricts advice to Solo Self-Found friendly steps without trade buy-vs-craft comparisons" },
-        prices: { type: "object", description: "Optional currency, omen, bone, essence, and catalyst price overrides in ex" },
+        prices: { type: "object", description: "Optional currency, omen, bone, essence, and catalyst price overrides in ex. camelCase and snake_case accepted; unknown keys error with valid names." },
       },
       required: ["item_text", "targets"],
     },
@@ -496,7 +497,7 @@ export const EXILE_MCP_TOOLS = [
       properties: {
         item_text: { type: "string", description: "Raw in-game Ctrl+C or Ctrl+Alt+C item tooltip text (or local file path)" },
         targets: { type: "array", items: { type: "string" }, description: "Target mod phrases desired on the item" },
-        prices: { type: "object", description: "Optional currency, omen, and essence price overrides in ex" },
+        prices: { type: "object", description: "Optional currency, omen, and essence price overrides in ex. camelCase and snake_case accepted; unknown keys error with valid names." },
         ex_per_div: { type: "number", description: "Optional ex per div rate to also show costs in div" },
       },
       required: ["item_text", "targets"],
@@ -1369,7 +1370,7 @@ export const EXILE_MCP_TOOLS = [
         ex_per_div: { type: "number", description: "Override ex per div exchange rate" },
         base_price_ex: { type: "number", description: "Override cost per white base in ex" },
         essence_price_ex: { type: "number", description: "Override cost per Essence in ex" },
-        hit_resale_div: { type: "number", description: "Expected resale value of a hit item in div" },
+        hit_resale_div: { type: "number", description: "Expected resale value of a hit item in div. If omitted, a visible 4-div placeholder is used and flagged via assumptions.hit_resale_is_placeholder plus a warning; supply a live comparable to replace it." },
         miss_resale_ex: { type: "number", description: "Expected salvage/resale value of a missed item in ex" },
         execute: { type: "boolean", description: "Set false for offline EV calculation without live Trade2/poe2scout requests" },
       },
@@ -2757,6 +2758,16 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
   let updateCheckStarted = false;
   const taskManager = createMcpTaskManager();
 
+  const assertValidCraftPrices = (raw: unknown) => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return;
+    const unknownPriceKeys = validateCraftPriceOverrides(raw);
+    if (unknownPriceKeys.length > 0) {
+      throw new Error(
+        `Unknown prices key(s): ${unknownPriceKeys.join(", ")}. Both camelCase and snake_case are accepted. Valid names: ${VALID_CRAFT_PRICE_KEYS.join(", ")}`,
+      );
+    }
+  };
+
   const startBackgroundUpdateCheck = () => {
     if (updateCheckStarted) return;
     updateCheckStarted = true;
@@ -3174,6 +3185,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
           }
           case "poe2_craft_odds": {
+            assertValidCraftPrices(args.prices);
             const target = String(args.target ?? "");
             const pool = refineBasePoolForTargets(needPool(String(args.base ?? "")), [target], opts.dataPath)!;
             if (Boolean(args.compare_levers)) {
@@ -3287,6 +3299,8 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             };
           }
           case "poe2_craft_plan": {
+            const priceOverrides = args.prices && typeof args.prices === "object" ? args.prices : undefined;
+            assertValidCraftPrices(priceOverrides);
             const baseName = String(args.base ?? "");
             const ilvl = Number(args.ilvl ?? 82);
             const targets = Array.isArray(args.targets) ? args.targets.map(String) : [String(args.targets ?? "")];
@@ -3364,6 +3378,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             };
           }
           case "poe2_craft_next": {
+            assertValidCraftPrices(args.prices);
             const itemText = resolveTextOrFileInput(String(args.item_text ?? ""));
             const parsed = parsePoe2Item(itemText);
             const pool =
@@ -3398,6 +3413,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             };
           }
           case "poe2_craft_coach": {
+            assertValidCraftPrices(args.prices);
             const itemText = resolveTextOrFileInput(String(args.item_text ?? ""));
             const targets = Array.isArray(args.targets) ? args.targets.map(String) : [String(args.targets ?? "")];
             return {

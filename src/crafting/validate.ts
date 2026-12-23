@@ -1475,10 +1475,22 @@ export function validateCraftStep(
     out.deterministic = false;
   } else if (k === "orb:augment" || k === "orb:regal" || k === "orb:exalt") {
     const exaltOmen = omens.find((o) => o?.kind === "exalt");
+    const greaterExaltOmen = k === "orb:exalt" ? omens.find((o) => o?.kind === "greater_exaltation") : undefined;
     const side = exaltOmen?.side ?? omenSide;
     if (k !== "orb:regal") slotCheck(side, step.action);
     if (k === "orb:regal") next.rarity = "rare";
-    addMod(step.target ?? "(random mod)", side ?? "unknown");
+    if (greaterExaltOmen) {
+      const c = caps(resolvedItem);
+      const free = c.p + c.s - uniqueSlotMods(resolvedItem.mods).length;
+      if (free < 2) {
+        block(`${greaterExaltOmen.name} adds 2 modifiers on the next Exalted Orb; item has only ${Math.max(0, free)} open affix slot(s).`);
+      } else {
+        addMod(step.target ?? "(random mod)", side ?? "unknown");
+        addMod(step.target ?? "(random mod)", side ?? "unknown");
+      }
+    } else {
+      addMod(step.target ?? "(random mod)", side ?? "unknown");
+    }
     out.deterministic = false;
   } else if (k === "orb:annul") {
     const lightOmen = omens.find((x) => x?.kind === "light");
