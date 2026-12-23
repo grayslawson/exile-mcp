@@ -15,6 +15,7 @@ export const KNOWN_MOD_WORDINGS = [
   "Debuffs you inflict have #% increased Slow Magnitude",
   "Enemies Pinned by you are Pacified",
   "Trigger Eternal Screams when you Pin a target",
+  "#% increased maximum Mana",
 ] as const;
 
 const NUMBER_RE = /[+-]?\d+(?:\.\d+)?/g;

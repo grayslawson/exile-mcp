@@ -550,4 +550,33 @@ describe("knowledge search & explainMechanic", () => {
       expect(explainMechanic("arbitor of divinty").matched?.id).toBe("arbiter-of-divinity-origin-tower");
     });
   });
+
+  describe("1.0 Expedition, Strongbox and Temple of Atziri knowledge entries", () => {
+    it.each([
+      ["grand expedition saga", "grand-expedition-logbooks-sagas-1-0"],
+      ["Uncharted Waters Logbook", "grand-expedition-logbooks-sagas-1-0"],
+      ["Olroth's Saga Shattered Triskelion", "grand-expedition-logbooks-sagas-1-0"],
+      ["strongbox", "strongboxes-1-0-behaviour-types-drops"],
+      ["strongbox farming drops", "strongboxes-1-0-behaviour-types-drops"],
+      ["temple of atziri", "temple-of-atziri-1-0-access-rooms-rewards"],
+      ["Xipocado Royal Access Chamber", "temple-of-atziri-1-0-access-rooms-rewards"],
+    ])("resolves %s to %s", (query, id) => {
+      const res = searchKnowledge(query);
+      expect(res.coverage_gap).toBeUndefined();
+      expect(res.results.map((r) => r.id)).toContain(id);
+      expect(explainMechanic(query).matched?.id).toBe(id);
+    });
+
+    it("labels community-reported values as unconfirmed and cites sources", () => {
+      const expedition = POE2_MECHANICS_1_0.find((e) => e.id === "grand-expedition-logbooks-sagas-1-0");
+      const strongbox = POE2_MECHANICS_1_0.find((e) => e.id === "strongboxes-1-0-behaviour-types-drops");
+      const atziri = POE2_MECHANICS_1_0.find((e) => e.id === "temple-of-atziri-1-0-access-rooms-rewards");
+      for (const entry of [expedition, strongbox, atziri]) {
+        expect(entry?.patch).toBe("1.0.0");
+        expect(entry?.sources?.length).toBeGreaterThan(0);
+        expect(entry?.rules.some((r) => /unconfirmed/i.test(r))).toBe(true);
+      }
+      expect(strongbox?.rules.join(" ")).toMatch(/25\.6%.*UNCONFIRMED/i);
+    });
+  });
 });

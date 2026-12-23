@@ -11,6 +11,7 @@ const REAL_MODS = [
   "Debuffs you inflict have 10% increased Slow Magnitude",
   "Enemies Pinned by you are Pacified",
   "Trigger Eternal Screams when you Pin a target",
+  "18% increased maximum Mana",
 ];
 
 describe("real 1.0 mod wordings and flavour prose", () => {
@@ -32,7 +33,7 @@ describe("real 1.0 mod wordings and flavour prose", () => {
     expect(isFlavourProseLine("+35 to maximum Life")).toBe(false);
   });
 
-  it("keeps all six known wordings as explicits and strips flavour lines in the parser", () => {
+  it("keeps all seven known wordings as explicits and strips flavour lines in the parser", () => {
     const itemText = [
       "Item Class: Rings",
       "Rarity: Rare",

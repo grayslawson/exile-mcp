@@ -243,4 +243,61 @@ describe("poe2.re-compatible Waystone / Vendor / Tablet / Relic Regex Compiler",
     expect(custom.false_positives).toBe(0);
     expect(custom.false_negatives).toBe(0);
   });
+
+  it("warns explicitly for unsupported rarity/item-level clauses in stash, item and jewel domains", () => {
+    const stash = compilePoe2Regex({
+      domain: "stash",
+      rarity: "rare",
+      min_ilvl: 82,
+      must_match: ["Gaze"],
+    });
+    expect(stash.regex).toContain("Gaze");
+    expect(stash.warnings.some((w) => /unsupported clause.*rarity.*rare/i.test(w))).toBe(true);
+    expect(stash.warnings.some((w) => /unsupported clause.*item level.*82/i.test(w))).toBe(true);
+    expect(stash.warnings.some((w) => /item-name literals.*verbatim.*everlasting gaze/i.test(w))).toBe(true);
+
+    const item = compilePoe2Regex({
+      domain: "item",
+      rarity: ["magic", "rare"],
+      min_ilvl: 82,
+      max_ilvl: 86,
+      any_match: ["Sekhema"],
+      quality: true,
+      sockets: true,
+      min_clvl: 90,
+    });
+    expect(item.regex).toContain("Sekhema");
+    for (const pattern of [/rarity.*magic, rare/i, /item level.*82-86/i, /quality/i, /sockets/i, /character level.*90/i]) {
+      expect(item.warnings.some((w) => pattern.test(w)), `missing warning ${pattern}`).toBe(true);
+    }
+
+    const jewel = compilePoe2Regex({ domain: "jewel", rarity: "rare", min_ilvl: 82, max_ilvl: 84, exclude: ["Corrupted"] });
+    expect(jewel.regex).not.toBe("");
+    expect(jewel.warnings.some((w) => /unsupported clause.*rarity.*rare/i.test(w))).toBe(true);
+    expect(jewel.warnings.some((w) => /unsupported clause.*item level.*82-84/i.test(w))).toBe(true);
+    expect(jewel.warnings.some((w) => /exclude.*corrupted.*unsupported clause/i.test(w))).toBe(false);
+  });
+
+  it("does not warn about unsupported rarity/item level on domains that emit them", () => {
+    const vendor = compilePoe2Regex({ domain: "vendor", rarity: "rare", min_ilvl: 82 });
+    expect(vendor.regex).toContain("m level:");
+    expect(vendor.warnings).toEqual([]);
+    const tablet = compilePoe2Regex({ domain: "tablet", rarity: "magic" });
+    expect(tablet.warnings).toEqual([]);
+  });
+
+  it("names every clause dropped by the max_chars cap in warnings", () => {
+    const res = compilePoe2Regex({
+      domain: "stash",
+      must_match: ["BoundaryNameOne", "BoundaryNameTwo", "BoundaryNameThree"],
+      max_chars: 25,
+    });
+    expect(res.char_length).toBeLessThanOrEqual(25);
+    expect(res.regex).toContain("BoundaryNameOne");
+    expect(res.omitted_clauses.length).toBeGreaterThanOrEqual(1);
+    expect(res.warnings.some((w) => w.includes("Omitted") && w.includes("clause") && w.includes("char cap"))).toBe(true);
+    for (const omitted of res.omitted_clauses) {
+      expect(res.warnings.some((w) => w.includes(omitted)), `warning must name omitted clause ${omitted}`).toBe(true);
+    }
+  });
 });

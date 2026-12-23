@@ -1314,6 +1314,7 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
       unknownMods: [
         "The dead remember every blow.",
         "12% increased Pin Buildup",
+        "18% increased maximum Mana",
         "Deal no Elemental Damage",
         "+18% to Fire Resistance",
         "Adds 12 to 24 Fire Damage to Attacks",
