@@ -14,8 +14,26 @@ const REAL_MODS = [
   "18% increased maximum Mana",
 ];
 
+const TELEMETRY_MODS = [
+  "27% increased maximum Mana",
+  "+(10-15) to Strength",
+  "15(10-20) to Dexterity",
+  "+(20-30) to maximum Energy Shield",
+  "(8-12)% increased Energy Shield",
+  "When you kill a Rare monster, you gain its Modifiers for 20 seconds",
+  "+31 to Strength",
+  "+31 to Dexterity",
+  "+80 to maximum Energy Shield",
+  "35% increased Energy Shield",
+];
+
 describe("real 1.0 mod wordings and flavour prose", () => {
   it.each(REAL_MODS)("recognises %s as a known mod wording, not flavour prose", (line) => {
+    expect(isKnownModWording(line)).toBe(true);
+    expect(isFlavourProseLine(line)).toBe(false);
+  });
+
+  it.each(TELEMETRY_MODS)("recognises telemetry mod %s as known (no unknown-template noise)", (line) => {
     expect(isKnownModWording(line)).toBe(true);
     expect(isFlavourProseLine(line)).toBe(false);
   });

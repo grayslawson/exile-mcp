@@ -16,6 +16,30 @@ export const KNOWN_MOD_WORDINGS = [
   "Enemies Pinned by you are Pacified",
   "Trigger Eternal Screams when you Pin a target",
   "#% increased maximum Mana",
+  // Base attribute/defence mods and values rendered with roll ranges in
+  // parentheses by advanced item text (e.g. "+(10-15) to Strength").
+  "#% increased Energy Shield",
+  "+(##)% increased Energy Shield",
+  "(##)% increased Energy Shield",
+  "+(#-#)% increased Energy Shield",
+  "(#-#)% increased Energy Shield",
+  "# to Strength",
+  "+(##) to Strength",
+  "(##) to Strength",
+  "+(#-#) to Strength",
+  "(#-#) to Strength",
+  "# to Dexterity",
+  "#(##) to Dexterity",
+  "+(##) to Dexterity",
+  "(##) to Dexterity",
+  "+(#-#) to Dexterity",
+  "(#-#) to Dexterity",
+  "# to maximum Energy Shield",
+  "+(##) to maximum Energy Shield",
+  "(##) to maximum Energy Shield",
+  "+(#-#) to maximum Energy Shield",
+  "(#-#) to maximum Energy Shield",
+  "When you kill a Rare monster, you gain its Modifiers for # seconds",
 ] as const;
 
 const NUMBER_RE = /[+-]?\d+(?:\.\d+)?/g;
