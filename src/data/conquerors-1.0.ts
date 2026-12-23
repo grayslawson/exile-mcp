@@ -457,3 +457,126 @@ export function findMatchingBloodvials(itemClass: string, ilvl?: number): Bloodv
   if (ilvl !== undefined && Number.isFinite(ilvl) && ilvl < 65) return [];
   return BLOODVIAL_CATALOG_1_0.filter((bv) => bv.allowedClasses.includes(canonical));
 }
+
+// ---------------------------------------------------------------------------
+// Castle Siege Waystone-tier scaling (PoE 2 1.0 / Conquerors of Wraeclast)
+// ---------------------------------------------------------------------------
+
+export const CASTLE_WAYSTONE_REWARD_SCALING_STATUS = "unconfirmed" as const;
+
+/** Waystone tier -> Atlas area/monster level for PoE 2 1.0 (64 + tier; tiers 1..16). */
+export function waystoneTierAreaLevel(tier: number): number {
+  const clamped = Number.isFinite(tier) ? Math.max(1, Math.min(16, Math.round(tier))) : 16;
+  return 64 + clamped;
+}
+
+export interface CastleWaystoneTierRow {
+  tier: number;
+  /** Atlas area/monster level set by a Waystone of this tier (64 + tier). */
+  areaLevel: number;
+  /** The only confirmed effect of the tier on a Castle run: the area level and any ilvl affix breakpoint it unlocks. */
+  confirmedEffect: string;
+  /** Castle Treasury Reforging / Castle Warlord / Siege reward scaling by tier: unconfirmed in 1.0.0/1.0.0c. */
+  castleRewardScaling: typeof CASTLE_WAYSTONE_REWARD_SCALING_STATUS;
+}
+
+export const CASTLE_WAYSTONE_REWARD_SCALING_DISCLOSURE =
+  "Castle Siege Waystone-tier reward scaling is unconfirmed in PoE 2 1.0.0/1.0.0c: official patch notes and published community walkthroughs do not confirm that attacking a Castle with a lower-tier Waystone (e.g. T1) vs a higher-tier Waystone (e.g. T15) changes Castle Treasury Reforging currency tiers or drop rates, Castle Warlord drops, or Siege completion rewards. Waystone tier only sets the Atlas area/monster level (64 + tier), so use the highest Waystone tier your army can clear reliably as the risk-minimising choice, and do not state a T1-vs-T15 Castle reward multiplier until GGG or repeatable community data confirms one.";
+
+const WAYSTONE_TIER_BREAKPOINTS_1_0: Readonly<Record<number, string>> = {
+  1: "ilvl 65 base-affix unlocks: Boots 30%+ Movement Speed, Helmets +2 Minion/Crit, Gloves +2 Melee/Crit/Attack Speed.",
+  7: "ilvl 71 affix unlocks: 40%+ Resistances and strong Belt/Armour/Ring defence tiers.",
+  11: "ilvl 75 affix unlocks: +3 Skill Amulets (Spell/Minion/Proj/Melee) and top flat damage rolls on Rings/Gloves/Weapons.",
+  16: "Maximum Waystone tier; no further ilvl breakpoint.",
+};
+
+/**
+ * Full 16-tier Castle Waystone table. Every row carries `castleRewardScaling: "unconfirmed"`
+ * on purpose: the confirmed column is limited to Atlas area level and ilvl affix breakpoints,
+ * and the reward-scaling column must stay unconfirmed until GGG or repeatable community data
+ * proves a Castle reward effect. See CASTLE_WAYSTONE_REWARD_SCALING_DISCLOSURE.
+ */
+export const CASTLE_WAYSTONE_TIER_SCALING_1_0: readonly CastleWaystoneTierRow[] = Array.from(
+  { length: 16 },
+  (_, index) => {
+    const tier = index + 1;
+    const areaLevel = waystoneTierAreaLevel(tier);
+    const note = WAYSTONE_TIER_BREAKPOINTS_1_0[tier] ?? "no new ilvl breakpoint.";
+    return {
+      tier,
+      areaLevel,
+      confirmedEffect: `Area level ${areaLevel}; ${note}`,
+      castleRewardScaling: CASTLE_WAYSTONE_REWARD_SCALING_STATUS,
+    };
+  },
+);
+
+export function castleWaystoneTierRow(tier: number): CastleWaystoneTierRow {
+  const clamped = Number.isFinite(tier) ? Math.max(1, Math.min(16, Math.round(tier))) : 16;
+  return CASTLE_WAYSTONE_TIER_SCALING_1_0[clamped - 1]!;
+}
+
+// ---------------------------------------------------------------------------
+// Stronghold & Supplies progression priority (PoE 2 1.0 / 1.0.0c)
+// ---------------------------------------------------------------------------
+
+export interface StrongholdPriorityStep {
+  order: number;
+  phase: "claim" | "early" | "mid" | "late";
+  action: string;
+  detail: string;
+}
+
+export const STRONGHOLD_SUPPLIES_PRIORITY_1_0: readonly StrongholdPriorityStep[] = [
+  {
+    order: 1,
+    phase: "claim",
+    action: "Claim the Last Bastion and lock in one faction (Ezomyte, Maraketh or Karui)",
+    detail:
+      "One faction choice per league; claiming the Last Bastion starts Stronghold production immediately, so do this before farming Supplies.",
+  },
+  {
+    order: 2,
+    phase: "claim",
+    action: "Place your faction's one free starting troop building immediately",
+    detail:
+      "Every faction has one free troop building; Stronghold troop production runs on an hourly timer from the moment the building exists, so early production compounds across the whole league.",
+  },
+  {
+    order: 3,
+    phase: "early",
+    action:
+      "Spend Supplies on the troop-unlock buildings and the cheap front-line/damage core that answer your next battle",
+    detail:
+      "Buildings cost Supplies from area/map caches (one Supply cache per normal map, three in supply-marked maps), while recruiting and upgrading troops costs Gold.",
+  },
+  {
+    order: 4,
+    phase: "mid",
+    action: "Shift Supplies to production upgrades once your army covers the next fights",
+    detail:
+      "Hourly troop production compounds for the rest of the league; upgrade production before buying anything that does not answer the next battle.",
+  },
+  {
+    order: 5,
+    phase: "late",
+    action: "Buy elite upgrade buildings only after you have a stock of the base troop",
+    detail:
+      "Upgrades train existing troops, so an elite building with no base troops is wasted; 1.0.0c halves endgame troop recruitment/upgrade Gold costs.",
+  },
+  {
+    order: 6,
+    phase: "late",
+    action:
+      "Run Atlas Recruitment Outposts for Veteran (+50% Army Power) or Elite (+100% Army Power) troops and take the map-owner Gold cache",
+    detail:
+      "1.0.0c adds a Gold cache for the map owner at endgame mission completion (and Verisium Alloys from Expedition Tablets).",
+  },
+];
+
+export const STRONGHOLD_SUPPLY_TOTALS_COMMUNITY_REPORTED = {
+  note: "Community-reported total Supply cost to finish a faction's 23 Stronghold buildings; not an official patch-note figure — estimate only.",
+  ezomyte: 233175,
+  maraketh: 257400,
+  karui: 258000,
+} as const;

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { checkPoe2Copy } from "../knowledge/glossary.js";
 import { fetchPoe2ScoutPrices, fetchPoeNinjaMeta } from "../meta/fetchers.js";
 import { buildTrade2SearchUrl, DEFAULT_POE2_LEAGUE } from "../trade/url.js";
+import { DEFAULT_EX_PER_CHAOS } from "./divineRate.js";
 import { planCommanderDispatch } from "./commanders.js";
 import { pricePoe2Item } from "./pricing.js";
 import {
@@ -281,7 +282,21 @@ Item Level: 82
       "provisional_pre_launch_estimates",
     );
     expect(ev.patch).toBe("1.0.0");
-    expect(ev.provenance).toBe("provisional_pre_launch_estimates");
+    expect(ev.provenance).toBe("mixed_community_sample_and_provisional");
+    expect(ev.provenance_by_boss.kulemak).toBe("community_sample_100_runs");
+    expect(
+      Object.entries(ev.provenance_by_boss).filter(([, p]) => p === "provisional_pre_launch_estimates").length,
+    ).toBeGreaterThan(0);
+    expect(kulemakRow?.prices_as_of).toBe("2026-12-22");
+    // Chaos-only Kulemak drops and entry item are priced from the dated snapshot instead of staying at 0 ex.
+    expect(kulemak.defaultEntryEx).toBeGreaterThan(132);
+    expect(kulemak.pricesAsOf).toBe("2026-12-22");
+    for (const d of kulemak.drops) {
+      expect(d.defaultPriceEx, `${d.item} default price`).toBeGreaterThan(0);
+    }
+    const chaosDrop = kulemak.drops.find((d) => d.item === "Tecrod's Revenge")!;
+    expect(chaosDrop.chaosPrice).toBe(3.07);
+    expect(chaosDrop.defaultPriceEx).toBeCloseTo(3.07 * DEFAULT_EX_PER_CHAOS, 1);
     expect(ev.caveat.length).toBeGreaterThan(20);
     expect(ev.caveat).toMatch(/provisional/i);
     expect(ev.bosses.some((b) => b.top_chase.includes("The Adorned"))).toBe(true);
