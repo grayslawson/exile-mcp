@@ -52,7 +52,7 @@ WIDTH = 1280
 HEIGHT = 720
 GIF_WIDTH = 960
 GIF_HEIGHT = 540
-MAX_GIF_BYTES = 2 * 1024 * 1024  # 2.0 MB
+MAX_GIF_BYTES = 1_550_000  # <= 1.6 MB target
 
 # 100% authentic PoE 2 1.0 Ctrl+C clipboard texts
 SOLAR_AMULET = """Item Class: Amulets
@@ -172,11 +172,12 @@ def encode_mp4(src_webm: Path, out_mp4: Path, fps: int = 24) -> None:
 def encode_gif(src_mp4: Path, out_gif: Path, max_bytes: int = MAX_GIF_BYTES) -> None:
     out_gif.parent.mkdir(parents=True, exist_ok=True)
     attempts = [
-        (10, 128, "sierra2_4a", 960, 540),
-        (8, 128, "bayer:bayer_scale=4", 960, 540),
-        (8, 96, "bayer:bayer_scale=4", 960, 540),
-        (7, 80, "bayer:bayer_scale=3", 864, 486),
-        (6, 64, "bayer:bayer_scale=3", 800, 450),
+        (10, 128, "bayer:bayer_scale=3", 960, 540),
+        (9, 128, "bayer:bayer_scale=3", 960, 540),
+        (8, 128, "bayer:bayer_scale=3", 960, 540),
+        (8, 96, "bayer:bayer_scale=3", 960, 540),
+        (8, 80, "none", 960, 540),
+        (8, 64, "none", 960, 540),
     ]
     with tempfile.TemporaryDirectory(prefix="exile-gif-") as tmp:
         palette = Path(tmp) / "palette.png"
@@ -266,15 +267,18 @@ def record_live_overlay(work_dir: Path) -> dict:
         status = wait_for_overlay(OVERLAY_URL, timeout_s=15.0)
         print(f"  Overlay live at {OVERLAY_URL} (ok={status.get('ok')}, port={status.get('port')})")
 
-        video_dir = work_dir / "overlay-video"
-        video_dir.mkdir(parents=True, exist_ok=True)
+        shots_dir = work_dir / "overlay-shots"
+        shots_dir.mkdir(parents=True, exist_ok=True)
+        shot_idle = shots_dir / "00-idle.png"
+        shot_amulet = shots_dir / "01-amulet.png"
+        shot_tablet = shots_dir / "02-tablet.png"
+        shot_waystone = shots_dir / "03-waystone.png"
 
         with sync_playwright() as p:
             browser = launch_chromium(p)
             context = browser.new_context(
                 viewport={"width": WIDTH, "height": HEIGHT},
-                record_video_dir=str(video_dir),
-                record_video_size={"width": WIDTH, "height": HEIGHT},
+                device_scale_factor=1,
             )
             # Dismiss the optional first-run telemetry banner so HUD is crisp like a regular session
             context.add_init_script(
@@ -297,9 +301,9 @@ def record_live_overlay(work_dir: Path) -> dict:
                   padding: 18px 24px !important;
                 }
                 .hud {
-                  width: 440px !important;
-                  max-width: 440px !important;
-                  transform: scale(1.06);
+                  width: 510px !important;
+                  max-width: 510px !important;
+                  transform: scale(1.26);
                   transform-origin: center center;
                 }
             """)
@@ -307,7 +311,8 @@ def record_live_overlay(work_dir: Path) -> dict:
             # Wait for real SSE connection dot to turn live
             page.wait_for_selector("#connDot.live", timeout=8000)
             print("  SSE connected (#connDot.live)")
-            page.wait_for_timeout(1200)
+            page.wait_for_timeout(250)
+            page.screenshot(path=str(shot_idle))
 
             # 1) Solar Amulet (ilvl 82) with craft targets so real adviseMidCraft fires
             res1 = post_inspect(
@@ -329,8 +334,10 @@ def record_live_overlay(work_dir: Path) -> dict:
                 "() => document.getElementById('verdictCard')?.innerText.includes('Solar Amulet')",
                 timeout=8000,
             )
-            print(f"  SSE rendered Solar Amulet: {inspections[-1]['price']} | craft={inspections[-1]['midcraft']}")
-            page.wait_for_timeout(3200)
+            page.wait_for_timeout(250)
+            h1 = page.evaluate("() => Math.round(document.getElementById('hud')?.getBoundingClientRect().height || 0)")
+            print(f"  SSE rendered Solar Amulet: {inspections[-1]['price']} | craft={inspections[-1]['midcraft']} | hudH={h1}px")
+            page.screenshot(path=str(shot_amulet))
 
             # 2) 4-mod Ritual Precursor Tablet
             res2 = post_inspect(OVERLAY_URL, RITUAL_TABLET, source="clipboard")
@@ -347,8 +354,10 @@ def record_live_overlay(work_dir: Path) -> dict:
                 "() => document.getElementById('tabletCard')?.style.display === 'block'",
                 timeout=8000,
             )
-            print(f"  SSE rendered Precursor Tablet: {inspections[-1]['price']} | isTablet={inspections[-1]['isTablet']} | slots={inspections[-1]['slots']}")
-            page.wait_for_timeout(3200)
+            page.wait_for_timeout(250)
+            h2 = page.evaluate("() => Math.round(document.getElementById('hud')?.getBoundingClientRect().height || 0)")
+            print(f"  SSE rendered Precursor Tablet: {inspections[-1]['price']} | isTablet={inspections[-1]['isTablet']} | slots={inspections[-1]['slots']} | hudH={h2}px")
+            page.screenshot(path=str(shot_tablet))
 
             # 3) T15 Corrupted Waystone
             res3 = post_inspect(OVERLAY_URL, WAYSTONE_T15, source="clipboard")
@@ -364,26 +373,60 @@ def record_live_overlay(work_dir: Path) -> dict:
                 "() => document.getElementById('waystoneCard')?.style.display === 'block'",
                 timeout=8000,
             )
-            print(f"  SSE rendered T15 Waystone: {inspections[-1]['price']} | isWaystone={inspections[-1]['isWaystone']}")
-            page.wait_for_timeout(3200)
+            page.wait_for_timeout(250)
+            h3 = page.evaluate("() => Math.round(document.getElementById('hud')?.getBoundingClientRect().height || 0)")
+            print(f"  SSE rendered T15 Waystone: {inspections[-1]['price']} | isWaystone={inspections[-1]['isWaystone']} | hudH={h3}px")
+            page.screenshot(path=str(shot_waystone))
 
-            video_obj = page.video
             context.close()
             browser.close()
-            if video_obj is not None:
-                webm_path = Path(video_obj.path())
     finally:
         terminate_process(proc)
         print("  Overlay server cleanly terminated.")
 
-    if webm_path is None or not webm_path.exists():
-        raise RuntimeError("Playwright did not save overlay .webm recording")
-
     out_mp4 = ASSETS_DIR / "demo-live-overlay.mp4"
     out_gif = ASSETS_DIR / "demo-live-overlay.gif"
     site_mp4 = SITE_MEDIA_DIR / "demo-live-overlay.mp4"
+    out_mp4.parent.mkdir(parents=True, exist_ok=True)
 
-    encode_mp4(webm_path, out_mp4)
+    # Exact calm pacing from real SSE DOM captures (6.5s FULL un-faded hold per real item):
+    # 1.8s idle -> 0.5s xfade -> 6.5s Solar Amulet -> 0.6s xfade -> 6.5s Ritual Tablet -> 0.6s xfade -> 6.5s Waystone -> 0.5s fade = 23.0s exact
+    fade = 0.6
+    idle_d = 1.8
+    hold_d = 6.5
+    dur1 = 0.5 + hold_d + fade
+    dur2 = fade + hold_d + fade
+    dur3 = fade + hold_d + 0.5
+    off1 = idle_d - 0.5
+    off2 = off1 + dur1 - fade
+    off3 = off2 + dur2 - fade
+    total_d = off3 + dur3
+
+    filter_complex = (
+        f"[0:v]format=yuv420p,fps=24[v0];"
+        f"[1:v]format=yuv420p,fps=24[v1];"
+        f"[2:v]format=yuv420p,fps=24[v2];"
+        f"[3:v]format=yuv420p,fps=24[v3];"
+        f"[v0][v1]xfade=transition=fade:duration=0.5:offset={off1:.2f}[x1];"
+        f"[x1][v2]xfade=transition=fade:duration={fade:.2f}:offset={off2:.2f}[x2];"
+        f"[x2][v3]xfade=transition=fade:duration={fade:.2f}:offset={off3:.2f},"
+        f"fade=t=in:st=0:d=0.35,fade=t=out:st={total_d - 0.45:.2f}:d=0.45[outv]"
+    )
+    subprocess.run(
+        [
+            "ffmpeg", "-y",
+            "-loop", "1", "-t", f"{idle_d:.2f}", "-i", str(shot_idle),
+            "-loop", "1", "-t", f"{dur1:.2f}", "-i", str(shot_amulet),
+            "-loop", "1", "-t", f"{dur2:.2f}", "-i", str(shot_tablet),
+            "-loop", "1", "-t", f"{dur3:.2f}", "-i", str(shot_waystone),
+            "-filter_complex", filter_complex,
+            "-map", "[outv]",
+            "-c:v", "libx264", "-preset", "slow", "-crf", "19",
+            "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an",
+            str(out_mp4),
+        ],
+        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+    )
     encode_gif(out_mp4, out_gif)
     SITE_MEDIA_DIR.mkdir(parents=True, exist_ok=True)
     shutil.copy2(out_mp4, site_mp4)
@@ -391,9 +434,9 @@ def record_live_overlay(work_dir: Path) -> dict:
     # Extract 3 verification frames (Solar Amulet, Precursor Tablet, T15 Waystone)
     dur = get_duration_s(out_mp4)
     frames_dir = work_dir / "frames"
-    extract_frame(out_mp4, frames_dir / "overlay-amulet.png", min(2.8, dur * 0.25))
-    extract_frame(out_mp4, frames_dir / "overlay-tablet.png", min(6.2, dur * 0.56))
-    extract_frame(out_mp4, frames_dir / "overlay-waystone.png", min(9.5, dur * 0.85))
+    extract_frame(out_mp4, frames_dir / "overlay-amulet.png", off1 + 3.5)
+    extract_frame(out_mp4, frames_dir / "overlay-tablet.png", off2 + 3.5)
+    extract_frame(out_mp4, frames_dir / "overlay-waystone.png", off3 + 3.5)
 
     return {
         "mp4": str(out_mp4),
