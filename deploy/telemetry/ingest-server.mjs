@@ -326,6 +326,13 @@ function fingerprintFor(key) {
   return createHash("sha256").update(key).digest("hex");
 }
 
+function normalizeTriageTitle(title) {
+  return String(title || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
 function makeTriageCandidate(rec, extra) {
   const fp = fingerprintFor(rec.key);
   const marker = `<!-- telemetry-fp: ${fp} -->`;
@@ -594,6 +601,8 @@ export async function syncTriageIssues({
     candidates: 0,
     created: 0,
     updated: 0,
+    reopened: 0,
+    skippedClosed: 0,
     capped: 0,
     failed: 0,
     error: null,
@@ -636,11 +645,14 @@ export async function syncTriageIssues({
 
   const openIssues = [];
   try {
-    const existingByFingerprint = new Map();
-    const allExisting = [];
+    const openByFingerprint = new Map();
+    const openByTitle = new Map();
+    const closedByFingerprint = new Map();
+    const closedByTitle = new Map();
+    const allOpenExisting = [];
     for (let page = 1; page <= 10; page++) {
       const res = await fetchImpl(
-        `https://api.github.com/repos/${ghRepo}/issues?state=open&labels=${encodeURIComponent(TRIAGE_ISSUE_LABEL)}&per_page=100&page=${page}`,
+        `https://api.github.com/repos/${ghRepo}/issues?state=all&labels=${encodeURIComponent(TRIAGE_ISSUE_LABEL)}&sort=updated&direction=desc&per_page=100&page=${page}`,
         { headers: githubHeaders(ghToken), signal: AbortSignal.timeout(8_000) },
       );
       if (!res || !res.ok) throw new Error(`list issues failed (HTTP ${res?.status ?? "unknown"})`);
@@ -648,17 +660,46 @@ export async function syncTriageIssues({
       if (!Array.isArray(list) || list.length === 0) break;
       for (const issue of list) {
         if (!issue || typeof issue !== "object" || issue.pull_request) continue;
+        const number = Number(issue.number) || null;
+        if (!number) continue;
         const body = typeof issue.body === "string" ? issue.body : "";
         const match = body.match(/<!--\s*telemetry-fp:\s*([a-f0-9]{64})\s*-->/);
-        if (!match) continue;
+        const fingerprint = match ? match[1] : null;
+        const title = typeof issue.title === "string" ? issue.title : "";
+        const normTitle = normalizeTriageTitle(title);
+        if (!fingerprint && !normTitle) continue;
+        const state = typeof issue.state === "string" && issue.state.toLowerCase() === "closed" ? "closed" : "open";
+        const closedAt = typeof issue.closed_at === "string" && issue.closed_at ? issue.closed_at : null;
+        const closedAtMs = closedAt ? Date.parse(closedAt) : 0;
         const item = {
-          number: Number(issue.number) || null,
+          number,
           url: typeof issue.html_url === "string" ? issue.html_url : null,
-          title: typeof issue.title === "string" ? issue.title : "",
-          fingerprint: match[1],
+          title,
+          fingerprint,
+          state,
+          closedAt,
+          closedAtMs: Number.isFinite(closedAtMs) ? closedAtMs : 0,
         };
-        allExisting.push(item);
-        if (item.number) existingByFingerprint.set(match[1], item);
+        if (state === "closed") {
+          if (fingerprint) {
+            const prev = closedByFingerprint.get(fingerprint);
+            if (!prev || item.closedAtMs > prev.closedAtMs || (item.closedAtMs === prev.closedAtMs && item.number > prev.number)) {
+              closedByFingerprint.set(fingerprint, item);
+            }
+          }
+          if (normTitle) {
+            const prev = closedByTitle.get(normTitle);
+            if (!prev || item.closedAtMs > prev.closedAtMs || (item.closedAtMs === prev.closedAtMs && item.number > prev.number)) {
+              closedByTitle.set(normTitle, item);
+            }
+          }
+        } else {
+          if (fingerprint) {
+            allOpenExisting.push(item);
+            if (!openByFingerprint.has(fingerprint)) openByFingerprint.set(fingerprint, item);
+          }
+          if (normTitle && !openByTitle.has(normTitle)) openByTitle.set(normTitle, item);
+        }
       }
       if (list.length < 100) break;
     }
@@ -687,13 +728,18 @@ export async function syncTriageIssues({
 
     let created = 0;
     const seenFingerprints = new Set();
+    const seenOpenIssueNumbers = new Set();
     for (const candidate of candidates) {
       seenFingerprints.add(candidate.fingerprint);
       const body = renderTriageIssueBody(candidate, { windowHours, nowMs, dashboardUrl });
-      const existing = existingByFingerprint.get(candidate.fingerprint);
-      if (existing && existing.number) {
+      const titleKey = normalizeTriageTitle(candidate.title.slice(0, 200));
+      const openMatch =
+        openByFingerprint.get(candidate.fingerprint) ||
+        (titleKey ? openByTitle.get(titleKey) : undefined);
+      if (openMatch && openMatch.number) {
+        seenOpenIssueNumbers.add(openMatch.number);
         try {
-          const res = await fetchImpl(`https://api.github.com/repos/${ghRepo}/issues/${existing.number}`, {
+          const res = await fetchImpl(`https://api.github.com/repos/${ghRepo}/issues/${openMatch.number}`, {
             method: "PATCH",
             headers: githubHeaders(ghToken, true),
             body: JSON.stringify({ body }),
@@ -702,24 +748,68 @@ export async function syncTriageIssues({
           if (!res || !res.ok) throw new Error(`HTTP ${res?.status ?? "unknown"}`);
           lastRun.updated++;
           openIssues.push({
-            number: existing.number,
-            url: existing.url,
-            title: existing.title || candidate.title,
+            number: openMatch.number,
+            url: openMatch.url,
+            title: openMatch.title || candidate.title,
             fingerprint: candidate.fingerprint,
             count: candidate.count,
             lastSeenAt: candidate.lastSeenAt,
           });
         } catch (err) {
           lastRun.failed++;
-          logger?.warn?.(`[exile-mcp-telemetry] triage update #${existing.number} failed: ${err instanceof Error ? err.message : String(err)}`);
+          logger?.warn?.(`[exile-mcp-telemetry] triage update #${openMatch.number} failed: ${err instanceof Error ? err.message : String(err)}`);
           openIssues.push({
-            number: existing.number,
-            url: existing.url,
-            title: existing.title || candidate.title,
+            number: openMatch.number,
+            url: openMatch.url,
+            title: openMatch.title || candidate.title,
             fingerprint: candidate.fingerprint,
             count: candidate.count,
             lastSeenAt: candidate.lastSeenAt,
           });
+        }
+        continue;
+      }
+
+      const closedFpMatch = closedByFingerprint.get(candidate.fingerprint);
+      const closedTitleMatch = titleKey ? closedByTitle.get(titleKey) : undefined;
+      let closedMatch = closedFpMatch || closedTitleMatch;
+      if (closedFpMatch && closedTitleMatch && closedFpMatch.number !== closedTitleMatch.number) {
+        closedMatch = closedTitleMatch.closedAtMs > closedFpMatch.closedAtMs ? closedTitleMatch : closedFpMatch;
+      }
+      if (closedMatch && closedMatch.number) {
+        const lastSeenMs = candidate.lastSeenAt ? Date.parse(candidate.lastSeenAt) : 0;
+        const closedAtMs = Number.isFinite(closedMatch.closedAtMs) ? closedMatch.closedAtMs : 0;
+        const recurredAfterClose =
+          Number.isFinite(lastSeenMs) &&
+          lastSeenMs > 0 &&
+          Number.isFinite(closedAtMs) &&
+          closedAtMs > 0 &&
+          lastSeenMs > closedAtMs;
+        if (!recurredAfterClose) {
+          lastRun.skippedClosed++;
+          continue;
+        }
+        try {
+          const res = await fetchImpl(`https://api.github.com/repos/${ghRepo}/issues/${closedMatch.number}`, {
+            method: "PATCH",
+            headers: githubHeaders(ghToken, true),
+            body: JSON.stringify({ state: "open", body }),
+            signal: AbortSignal.timeout(8_000),
+          });
+          if (!res || !res.ok) throw new Error(`HTTP ${res?.status ?? "unknown"}`);
+          lastRun.reopened++;
+          seenOpenIssueNumbers.add(closedMatch.number);
+          openIssues.push({
+            number: closedMatch.number,
+            url: closedMatch.url,
+            title: closedMatch.title || candidate.title,
+            fingerprint: candidate.fingerprint,
+            count: candidate.count,
+            lastSeenAt: candidate.lastSeenAt,
+          });
+        } catch (err) {
+          lastRun.failed++;
+          logger?.warn?.(`[exile-mcp-telemetry] triage reopen #${closedMatch.number} failed: ${err instanceof Error ? err.message : String(err)}`);
         }
         continue;
       }
@@ -760,8 +850,9 @@ export async function syncTriageIssues({
 
     // Preserve still-open auto issues whose signals did not cross threshold this run.
     const prevByFp = new Map(prevIssues.filter((it) => it && typeof it.fingerprint === "string").map((it) => [it.fingerprint, it]));
-    for (const item of allExisting) {
-      if (seenFingerprints.has(item.fingerprint)) continue;
+    for (const item of allOpenExisting) {
+      if (seenOpenIssueNumbers.has(item.number)) continue;
+      if (item.fingerprint && seenFingerprints.has(item.fingerprint)) continue;
       const prev = prevByFp.get(item.fingerprint);
       openIssues.push({
         number: item.number,
@@ -777,9 +868,9 @@ export async function syncTriageIssues({
     lastRun.failed++;
   }
 
-  const finalIssues = openIssues.length ? openIssues : prevIssues;
+  const finalIssues = lastRun.error ? (openIssues.length ? openIssues : prevIssues) : openIssues;
   writeState(finalIssues);
-  const line = `[exile-mcp-telemetry] triage: candidates=${lastRun.candidates} created=${lastRun.created} updated=${lastRun.updated} capped=${lastRun.capped} failed=${lastRun.failed}${lastRun.error ? ` error=${lastRun.error}` : ""}`;
+  const line = `[exile-mcp-telemetry] triage: candidates=${lastRun.candidates} created=${lastRun.created} updated=${lastRun.updated} reopened=${lastRun.reopened} skippedClosed=${lastRun.skippedClosed} capped=${lastRun.capped} failed=${lastRun.failed}${lastRun.error ? ` error=${lastRun.error}` : ""}`;
   if (lastRun.error) logger?.warn?.(line);
   else logger?.log?.(line);
   return { ok: !lastRun.error, ...lastRun, openIssues: finalIssues };
