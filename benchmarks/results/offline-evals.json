@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-18T14:18:12.253Z",
-  "version": "0.2.0-alpha.4",
+  "generatedAt": "2026-12-22T23:46:31.668Z",
+  "version": "0.2.0-alpha.11",
   "patch": "1.0.0c",
   "eval": {
     "passed": 33,
@@ -29,7 +29,7 @@
         "id": "ssp-bellman-optimality",
         "name": "SSP MDP Bellman Optimality",
         "pass": true,
-        "detail": "optimalEvEx=56.32 < naiveEv=3459.50, restartStates=20"
+        "detail": "optimalEvEx=45.93 < naiveEv=3459.50, restartStates=20"
       },
       {
         "id": "midcraft-numeric-match",
@@ -143,13 +143,13 @@
         "id": "ssp-essence-crystallisation",
         "name": "SSP MDP: Greater/Perfect Essence Crystallisation Beats Exalt-Only EV",
         "pass": true,
-        "detail": "exaltOnly=56.3 ex vs essence=22.5 ex (used=essence_greater,exalt,flux_swap)"
+        "detail": "exaltOnly=45.9 ex vs essence=22.5 ex (used=essence_greater,exalt,flux_swap)"
       },
       {
         "id": "conquerors-forgemark-bloodvial",
         "name": "Conquerors 1.0 Treasury Crafting: Forgemark Provisional Provenance & Guard",
         "pass": true,
-        "detail": "ev=56.3 ex, provisionalNotes=1, mechanics=exalt,flux_swap,exalt_greater,augment_greater"
+        "detail": "ev=45.9 ex, provisionalNotes=2, mechanics=exalt,flux_swap,exalt_greater,augment_greater"
       },
       {
         "id": "pricing-calibration-backtest",
@@ -762,7 +762,7 @@
         "id": "craft-plan-no-impossible-annul",
         "question": "Plan a 4-mod bow craft with essences without emitting impossible annulment steps (hit_prob: 0 or ~1000000000 attempts).",
         "status": "pass",
-        "detail": "steps=4, p50=682.2"
+        "detail": "steps=4, p50=629.6"
       },
       {
         "id": "mechanics-quiver-flat-ele",

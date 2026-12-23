@@ -102,5 +102,5 @@ Re-run `node benchmarks/run-ab.mjs --arm both --provider claude-cli --concurrenc
 
 ## 5. Offline Parity, Latency & Feature Benchmarks
 
-- `node benchmarks/bench-parity-latency.mjs` — Reproducibly measures **30/30 exact parity** and median latency (`0.14 ms` Direct TS vs `0.26 ms` In-Process JSON-RPC MCP) across Regex, Mechanics, Crafting, PoB2, and Economy, plus `0.2.0-alpha.4` feature checks (plain Chaos spam, clean crafting-base pricing, and dynamic `/api/trade2/data/stats` resolution), saving [`results/parity-latency.json`](./results/parity-latency.json).
-- `python benchmarks/generate-charts.py` — Regenerates the dark-theme benchmark figures in `charts/` from `benchmarks/results/*.json`.
+- `node benchmarks/bench-parity-latency.mjs` — Reproducibly measures **30/30 exact parity** and median latency (`0.16 ms` Direct TS vs `0.32 ms` In-Process JSON-RPC MCP, Node `v26.15.1`) across Regex, Mechanics, Crafting, PoB2, and Economy, plus the re-verified `v0.2.0-alpha.4+` feature checks (plain Chaos spam, clean crafting-base pricing, and dynamic `/api/trade2/data/stats` resolution), saving [`results/parity-latency.json`](./results/parity-latency.json). The optional local PoB2 LuaJIT support sweep is skipped when no local engine is installed (`luajitCheck: null`).
+- `python benchmarks/generate-charts.py` — Regenerates the dark-theme benchmark figures in `charts/` from `benchmarks/results/*.json` (needs `matplotlib` and `numpy`).

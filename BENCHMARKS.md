@@ -9,19 +9,19 @@ npx -y exile-mcp@latest doctor          # Verifies Node >=24, 105 bundled mod po
 npx -y exile-mcp@latest eval            # Runs all 33 deterministic & real-world PoE2 1.0 conformance checks
 npx -y exile-mcp@latest eval --pricing  # Runs the 16-item empirical PoE2 1.0 pricing calibration backtest
 npx -y exile-mcp@latest eval --real     # Runs the 12 fixtured real-world PoE2 1.0 player question evals
-node benchmarks/bench-parity-latency.mjs # Runs the 30-case Direct TS vs MCP parity/latency & alpha.4 suite
-npm test                                # Runs the 99-file Vitest unit, SSP, calibration, and regression suite
+node benchmarks/bench-parity-latency.mjs # Runs the 30-case Direct TS vs MCP parity/latency & v0.2.0-alpha.4+ feature suite
+npm test                                # Runs the 119-file Vitest unit, SSP, calibration, and regression suite
 ```
 
 <p align="center">
-  <img src="./charts/bench-offline-evals.png" alt="ExileMCP v0.2.0-alpha.4 Offline Benchmarks and 16-Item Pricing Calibration" width="100%" />
+  <img src="./charts/bench-offline-evals.png" alt="ExileMCP v0.2.0-alpha.11 Offline Benchmarks and 16-Item Pricing Calibration" width="100%" />
 </p>
 
 ---
 
-## 0. Head-to-Head: 7 Real-World PoE 2 `1.0.0c` Questions (`v0.2.0-alpha.2`, 63 tools, 9 core)
+## 0. Head-to-Head: 7 Real-World PoE 2 `1.0.0c` Questions (`v0.2.0-alpha.2`, 63 tools, 9 core — recorded run)
 
-Same model (`DeepSeek V4.1 Flash 1214` via `pi 1.10.0`), same 7 questions, same `deadeye-ice-shot-lvl92.xml` fixture, all servers out-of-the-box.
+Same model (`DeepSeek V4.1 Flash 1214` via `pi 1.10.0`), same 7 questions, same `deadeye-ice-shot-lvl92.xml` fixture, all servers out-of-the-box. This section is a historical recorded comparison against `v0.2.0-alpha.2` (63 tools); it was not re-run in the 2026-12-22 `v0.2.0-alpha.11` refresh, and the two SVGs below are static recorded figures, not outputs of `benchmarks/generate-charts.py`.
 
 <p align="center">
   <img src="assets/bench-accuracy.svg" alt="Accuracy on 7 real-world PoE 2 questions" width="100%" />
@@ -53,20 +53,20 @@ Same model, 4 concurrent, `192.9s` wall time: **`19/20` (95.0%)** exact task pas
 | Baseline (no MCP) | `1/6` (`16.7%`) | `12/21` (`57.1%`) | 1 |
 | With `exile-mcp` | **`6/6` (`100.0%`)** | **`21/21` (`100.0%`)** | **0** |
 
-- **Full `n = 22` suite** (74 checks, re-run 2026-12-18 against `v0.2.0-alpha.4`): the `baseline` arm completed all 22/22 tasks ([`claude-ab-22-baseline.json`](./benchmarks/results/claude-ab-22-baseline.json)) at **`12/22` (`54.5%`)** exact task pass, **`53/74` (`71.6%`)** sub-check accuracy, and **`1`** hallucination (`mechanics` `0/4` tasks / `4/16` checks, `pob` `0/4` tasks / `8/14` checks). The live `mcp` arm passed `3/3` mechanics tasks (`4/4` checks each, `0` hallucinations) before hitting Claude CLI's 5-hour usage limit (`resets 2pm America/New_York`), so the full 22-task `mcp` arm remains pending quota reset.
+- **Full `n = 22` suite** (74 checks, re-run 2026-12-18 against `v0.2.0-alpha.4`): the `baseline` arm completed all 22/22 tasks ([`claude-ab-22-baseline.json`](./benchmarks/results/claude-ab-22-baseline.json)) at **`12/22` (`54.5%`)** exact task pass, **`53/74` (`71.6%`)** sub-check accuracy, and **`1`** hallucination (`mechanics` `0/4` tasks / `4/16` checks, `pob` `0/4` tasks / `8/14` checks). The live `mcp` arm passed `3/3` mechanics tasks (`4/4` checks each, `0` hallucinations) before hitting Claude CLI's 5-hour usage limit (`resets 2pm America/New_York`), so the full 22-task `mcp` arm remains pending quota reset. (Not re-run in the 2026-12-22 refresh: no Claude CLI is installed in the build environment.)
 
 <p align="center">
   <img src="./charts/bench-ab-and-crafting.png" alt="Public A/B LLM Benchmark and Crafting SSP MDP EV Savings" width="100%" />
 </p>
 
-### Offline Verification Summary (`v0.2.0-alpha.4` / PoE 2 `1.0.0c`)
+### Offline Verification Summary (`v0.2.0-alpha.11` / PoE 2 `1.0.0c`, run 2026-12-22)
 - **Conformance (`eval`):** **`33/33`** (`100.0%`) passing ([`offline-evals.json`](./benchmarks/results/offline-evals.json))
 - **Pricing Backtest (`eval --pricing`):** **`16/16`** (`100.0%`) strict range overlap, **`0.9791`** Spearman, **`14.6%`** MdAPE, `22.1%` MAPE, `0.1157` Log10 RMSE
 - **Real-Question Evals (`eval --real`):** **`12/12`** (`100.0%`) passing (fixtured network)
 - **Clean-Room Crafting Oracle (`eval:oracle`):** **`6/6`** (`100.0%`) passing (`105` classes, `12,091` base tiers, `1,227` desecrated tiers; `25,000`-trial Monte Carlo z-score `0.386` within `3σ`)
-- **Direct TS vs In-Process MCP Parity:** **`30/30`** (`100.0%`) exact across all 5 pillars; median latency **`0.14 ms` / `0.26 ms`** ([`parity-latency.json`](./benchmarks/results/parity-latency.json))
-- **Live Catalog & i18n Guardrails:** **`1,095`** live Conquerors of Wraeclast items audited (`audit:catalog`); **`341`** verified i18n aliases across `5` non-English locales (`84` canonical entries, `i18n:check`)
-- **Vitest Suite (`vitest run --maxWorkers=2`):** **`98/99`** test files passed, **`1,103/1,104`** active tests passed (`13` skipped by design, `1,117` total). Note: `src/mcp/telemetry.test.ts` line 1351 (`--days 0` CLI triage test) failed (`expected +0 to be 2`), and running all 99 workers concurrently without `--maxWorkers=2` hit 5 CPU-contention timing assertions/timeouts.
+- **Direct TS vs In-Process MCP Parity:** **`30/30`** (`100.0%`) exact across all 5 pillars; median latency **`0.16 ms` / `0.32 ms`** ([`parity-latency.json`](./benchmarks/results/parity-latency.json))
+- **Live Catalog & i18n Guardrails:** **`1,100`** live Conquerors of Wraeclast items audited (`audit:catalog`, snapshot 2026-12-21); **`341`** verified i18n aliases across `5` non-English locales (`84` canonical entries, `i18n:check`)
+- **Vitest Suite (`vitest run --maxWorkers=2`, Node `v26.15.1`):** **`119/119`** test files passed, **`1,273/1,273`** active tests passed (`17` skipped by design, `1,290` total) in `313.3s`. The earlier `src/mcp/telemetry.test.ts` failure seen in the `v0.2.0-alpha.4` run is gone.
 
 ---
 
@@ -103,18 +103,18 @@ Most AI tools fail on real PoE2 player questions because they fall back on PoE1 
 
 ### Proof E — Exact Bellman SSP MDP vs Naive Exalt/Restart
 - **Scenario**: 2-target ilvl 82 Breach Ring (`T1 maximum Life` + `T1 Fire Resistance`).
-- **Result**: Howard Policy Iteration + Gauss-Seidel Bellman solver converges to **`optimalEvEx = 56.32 ex`** (`maxDelta < 1e-3`, `20` optimal restart states; **`22.50 ex`** with Greater/Perfect Essences + Flux) vs naive Exalt-and-restart EV of **`3,459.50 ex`** — a **61.4× cost reduction** (`153.8×` with Essences) with exact per-finished-item Monte Carlo quantiles (`p10 <= p50 <= p80 <= p95`).
+- **Result**: Howard Policy Iteration + Gauss-Seidel Bellman solver converges to **`optimalEvEx = 45.93 ex`** (`maxDelta < 1e-3`, `20` optimal restart states; **`22.50 ex`** with Greater/Perfect Essences + Flux) vs naive Exalt-and-restart EV of **`3,459.50 ex`** — a **75.3× cost reduction** (`153.8×` with Essences) with exact per-finished-item Monte Carlo quantiles (`p10 <= p50 <= p80 <= p95`).
 
 ---
 
-## 1b. `v0.2.0-alpha.4` Feature Benchmarks (Fixtured & Offline Verified)
+## 1b. `v0.2.0-alpha.11` Feature Benchmarks (Fixtured & Offline Verified)
 
-Verified in [`benchmarks/bench-parity-latency.mjs`](./benchmarks/bench-parity-latency.mjs) and recorded in [`benchmarks/results/parity-latency.json`](./benchmarks/results/parity-latency.json):
+These `v0.2.0-alpha.4` features were re-verified in [`benchmarks/bench-parity-latency.mjs`](./benchmarks/bench-parity-latency.mjs) and recorded in [`benchmarks/results/parity-latency.json`](./benchmarks/results/parity-latency.json):
 
 1. **Plain (No-Omen) Chaos / Greater Chaos / Perfect Chaos + Annul Loop (`ssp.ts`, `midcraft.ts`)**:
-   - On an expensive ilvl 82 `Warmonger Bow` (`baseEx: 1500`) targeting `T1 increased Physical Damage`, the SSP MDP selects plain `chaos` spam at full junk prefixes (`state 0:3:0`, `restartStatesCount = 0`, `optimalEvEx = 9,192.70 ex` using `sinistral_exaltation`, `chaos`, `greater_exaltation`, `exalt_greater`) rather than throwing away a `1,500 ex` base or paying `700+ ex` for `Omen of Whittling`.
+   - On an expensive ilvl 82 `Warmonger Bow` (`baseEx: 1500`) targeting `T1 increased Physical Damage`, the SSP MDP selects plain `chaos` spam at full junk prefixes (`state 0:3:0`, `restartStatesCount = 0`, `optimalEvEx = 9,161.45 ex` using `sinistral_exaltation`, `chaos`, `greater_exaltation`, `exalt_greater`) rather than throwing away a `1,500 ex` base or paying `700+ ex` for `Omen of Whittling`.
 2. **Clean Crafting-Base Pricing (`compPricing.ts`)**:
-   - For a 1-mod ilvl 82 *Merciless* Rare `Warmonger Bow` (`177% increased Physical Damage`, `5` open affixes) with `0` clean open-affix Rare listings on Trade2, `priceItemWithComps` automatically cross-references clean Magic crafting-base comps (`27–40 div` across `6` listings) instead of falling back to bricked 6-mod 4c Rares — returning **`29.25–38.75 div`** (start **`32.5 div`**, `searchQueryCount = 2`).
+   - For a 1-mod ilvl 82 *Merciless* Rare `Warmonger Bow` (`177% increased Physical Damage`, `5` open affixes) with `0` clean open-affix Rare listings on Trade2, `priceItemWithComps` automatically cross-references clean Magic crafting-base comps (`27–40 div` across `6` listings) instead of falling back to bricked 6-mod 4c Rares — returning **`29.25–38.75 div`** (start **`32.5 div`**, `searchQueryCount = 3`).
 3. **Full Dynamic `/api/trade2/data/stats` Resolution (`search.ts`, `url.ts`)**:
    - Lazily fetches and caches (`24h` TTL) all Trade2 stat entries on demand (`statsFetchCount = 1` across repeated searches), dynamically resolving previously unbundled/desecrated mods (e.g., `Heart of the Well` Desecrated mods `desecrated.stat_999000111` & `desecrated.stat_999000222`, and `explicit.stat_999000222`, with `0` unresolved filters) while still rejecting unresolved queries before issuing `/api/trade2/search/`.
 
@@ -127,7 +127,7 @@ Verified in [`benchmarks/bench-parity-latency.mjs`](./benchmarks/bench-parity-la
 | 1 | `pool-breach-ring` | Data | Offline `Breach Ring` pool (`225` tiers) & exact Life odds (`4.95%`) |
 | 2 | `pool-siphoning-wand` | Data | Offline `Siphoning Wand` pool (`167` tiers) & Cast Speed odds (`5.34%`) |
 | 3 | `pool-warmonger-bow` | Data | Offline `Warmonger Bow` pool (`161` tiers) & Attack Speed odds (`3.86%`) |
-| 4 | `ssp-bellman-optimality` | Crafting | Bellman SSP MDP (`56.32 ex`) beats naive restart (`3,459.50 ex`), `20` restart states |
+| 4 | `ssp-bellman-optimality` | Crafting | Bellman SSP MDP (`45.93 ex`) beats naive restart (`3,459.50 ex`), `20` restart states |
 | 5 | `midcraft-numeric-match` | Crafting | Numeric range tier matching (`+87 to maximum Life` → `2P/3S` open) |
 | 6 | `knowledge-boss-entity-link` | Knowledge | `'Origin Cradle boss'` & typo `'arbitor of divinty'` → `arbiter-of-divinity-origin-tower` |
 | 7 | `boss-readiness-calibration` | Calibration | Killed-in-5s Arbiter build resolves `verdict=borderline` (never `not_ready`) |
@@ -146,8 +146,8 @@ Verified in [`benchmarks/bench-parity-latency.mjs`](./benchmarks/bench-parity-la
 | 20 | `reddit-roaring-staff-omen-light` | Real World | Junk Desecrated mod on Staff: recommends 0%-risk Omen of Light + Annul |
 | 21 | `zero-comp-meta-pricing` | Real World | Meta-aware zero-comp pricing: vendor vs Day-1 Chaos vs GG Exceptional Boots (`101.75–307 div`, `metaMult=1.47x`) |
 | 22 | `shorthand-bases-and-targets` | Real World | Legacy `"Expert Dualstring Bow"` → `Bows`, `"ES Helmet"` → `Helmets (INT)`, `"Focus"` → `Foci`, `"T1 MS"` → prefix |
-| 23 | `ssp-essence-crystallisation` | Crafting | Greater/Perfect Essence crystallisation converges (`22.5 ex` vs `56.3 ex` Exalt-only; `essence_greater,exalt,flux_swap`) |
-| 24 | `conquerors-forgemark-bloodvial` | Conquerors 1.0 | Provisional pre-launch placeholders (`Forgemark` / `Bloodvial`) for Conquerors 1.0 Treasury Reforging (`56.3 ex`, `1` provisional note) |
+| 23 | `ssp-essence-crystallisation` | Crafting | Greater/Perfect Essence crystallisation converges (`22.5 ex` vs `45.9 ex` Exalt-only; `essence_greater,exalt,flux_swap`) |
+| 24 | `conquerors-forgemark-bloodvial` | Conquerors 1.0 | Provisional pre-launch placeholders (`Forgemark` / `Bloodvial`) for Conquerors 1.0 Treasury Reforging (`45.9 ex`, `2` provisional notes) |
 | 25 | `pricing-calibration-backtest` | Economy | 16 PoE2 1.0 fixtures: **`100%`** strict overlap, **`0.979`** Spearman, **`14.6%`** MdAPE |
 | 26 | `mcp-2026-ui-cards-elicitation` | MCP 2026-07-28 | Interactive MCP Apps HTML card (`ui/notifications/tool-result`) + Form-Mode `elicitation/create` schema |
 | 27 | `creator-feed-parser-and-freshness` | Live Creators | `52/72` verified YouTube RSS channels (`>=50`), `pobb.in` extraction & strict 1.0 freshness gate |
@@ -164,7 +164,7 @@ Verified in [`benchmarks/bench-parity-latency.mjs`](./benchmarks/bench-parity-la
 
 Evaluated across **16 realistic PoE2 1.0 Ctrl+C item fixtures** ([`data/pricing-fixtures-1.0.json`](./data/pricing-fixtures-1.0.json)) spanning `vendor` bricks (4), `early_map` starters (4), `endgame_meta` rares (6), and `gg_zero_comp` double-socket/fractured items (2) across `day1_3`, `week1_2`, and `mid_late`:
 
-| Metric | Uncalibrated Baseline | Calibrated `v0.2.0-alpha.4` | Target |
+| Metric | Uncalibrated Baseline | Calibrated `v0.2.0-alpha.11` | Target |
 | --- | --- | --- | --- |
 | **Strict Range Overlap Rate** | `62.5%` | **`100.0%`** (`16/16`) | `>= 80%` |
 | **Spearman Rank Correlation** | `0.91` | **`0.9791`** | `>= 0.90` |
@@ -176,13 +176,13 @@ Evaluated across **16 realistic PoE2 1.0 Ctrl+C item fixtures** ([`data/pricing-
 
 ## 2c. 12/12 Real-Question Fixtured Evals (`exile-mcp eval --real`)
 
-All **`12/12`** active player-question cases in [`data/real-questions-1.0.json`](./data/real-questions-1.0.json) pass (`0` failed, `0` pending; network fixtured): Gold Ring live-comp pricing (`~13 chaos`, `totalRes=93`), `Origin Cradle boss` entity linking, recorded Arbiter kill readiness (`borderline`), Subterfuge Mask ES helmet upgrade filtering, Deadeye Ice Shot jewel ranking (with and without `<5 div` budget cap), Crimson Copper Forgemark ilvl/base guard (`invalid`), weapon-only Essence on Ring rejection (`invalid`), 4-mod Bow essence craft without impossible annuls (`p50=682.2`), quiver flat elemental 1.0 rule (`8` tiers, `p=0.0582`), Xesht readiness (`ready`), and auto-populated Deadeye Ice Shot meta snapshot (`2` peers).
+All **`12/12`** active player-question cases in [`data/real-questions-1.0.json`](./data/real-questions-1.0.json) pass (`0` failed, `0` pending; network fixtured): Gold Ring live-comp pricing (`~13 chaos`, `totalRes=93`), `Origin Cradle boss` entity linking, recorded Arbiter kill readiness (`borderline`), Subterfuge Mask ES helmet upgrade filtering, Deadeye Ice Shot jewel ranking (with and without `<5 div` budget cap), Crimson Copper Forgemark ilvl/base guard (`invalid`), weapon-only Essence on Ring rejection (`invalid`), 4-mod Bow essence craft without impossible annuls (`p50=629.6`), quiver flat elemental 1.0 rule (`8` tiers, `p=0.0582`), Xesht readiness (`ready`), and auto-populated Deadeye Ice Shot meta snapshot (`2` peers).
 
 ---
 
 ## 3. Direct TypeScript vs In-Process MCP Parity & Latency (30/30 Exact)
 
-Measured by [`benchmarks/bench-parity-latency.mjs`](./benchmarks/bench-parity-latency.mjs) (3 warmup + 15 measured iterations per case on Node `v24.19.0`, `v0.2.0-alpha.4` / `dist/`) comparing direct TypeScript SDK calls (`dist/index.js`) against full in-process JSON-RPC MCP `tools/call` dispatch (`dist/mcp/server.js`):
+Measured by [`benchmarks/bench-parity-latency.mjs`](./benchmarks/bench-parity-latency.mjs) (3 warmup + 15 measured iterations per case on Node `v26.15.1`, `v0.2.0-alpha.11` / `dist/`) comparing direct TypeScript SDK calls (`dist/index.js`) against full in-process JSON-RPC MCP `tools/call` dispatch (`dist/mcp/server.js`):
 
 <p align="center">
   <img src="./charts/bench-parity-latency.png" alt="Direct TypeScript vs In-Process MCP Parity and Latency" width="100%" />
@@ -190,11 +190,11 @@ Measured by [`benchmarks/bench-parity-latency.mjs`](./benchmarks/bench-parity-la
 
 | Pillar | Cases Passed | Exact Parity | Median Latency (Direct TS / MCP) |
 | --- | --- | --- | --- |
-| Regex Compiler (`<=50c` & `<=250c`, `0` FP) | **10 / 10** | 100% | `0.05 ms` / `0.14 ms` |
-| PoE2 1.0 Mechanics & Knowledge | **6 / 6** | 100% | `0.21 ms` / `0.30 ms` |
-| Crafting Odds & Sweetspot | **4 / 4** | 100% | `1.06 ms` / `1.30 ms` |
-| PoB2 Tree, Spirit Knapsack, Runes, Roadmap, Diff | **6 / 6** | 100% | `3.29 ms` / `4.03 ms` |
-| Economy (Boss EV, Farming Ranker, Arbitrage, Zero-Comp Pricing) | **4 / 4** | 100% | `0.01 ms` / `0.04 ms` |
-| **Total (Pure-TS Suite)** | **30 / 30** | **100%** | **`0.14 ms` / `0.26 ms` (overall median)** |
+| Regex Compiler (`<=50c` & `<=250c`, `0` FP) | **10 / 10** | 100% | `0.07 ms` / `0.25 ms` |
+| PoE2 1.0 Mechanics & Knowledge | **6 / 6** | 100% | `0.21 ms` / `0.33 ms` |
+| Crafting Odds & Sweetspot | **4 / 4** | 100% | `1.33 ms` / `1.56 ms` |
+| PoB2 Tree, Spirit Knapsack, Runes, Roadmap, Diff | **6 / 6** | 100% | `2.89 ms` / `3.10 ms` |
+| Economy (Boss EV, Farming Ranker, Arbitrage, Zero-Comp Pricing) | **4 / 4** | 100% | `0.02 ms` / `0.14 ms` |
+| **Total (Pure-TS Suite)** | **30 / 30** | **100%** | **`0.16 ms` / `0.32 ms` (overall median)** |
 
-> **Local PoB2 LuaJIT parity check:** Separately verified `poe2_pob_supports` (`rankSupportGemsWithEngine`) against the local Path of Building 2 LuaJIT engine on `deadeye-ice-shot-lvl92.xml`: **`100%` exact parity** (`14,649.7 ms` direct / `10,359.3 ms` MCP).
+> **Local PoB2 LuaJIT parity check (prior recorded run, `v0.2.0-alpha.4`):** Separately verified `poe2_pob_supports` (`rankSupportGemsWithEngine`) against the local Path of Building 2 LuaJIT engine on `deadeye-ice-shot-lvl92.xml`: **`100%` exact parity** (`14,649.7 ms` direct / `10,359.3 ms` MCP). The 2026-12-22 `v0.2.0-alpha.11` refresh ran without a local PoB2 install (`luajitCheck: null` in `parity-latency.json`), so this optional sweep was not re-measured.
