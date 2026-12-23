@@ -6,7 +6,9 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadBundledBuildsPack, searchIndexedBuilds, type IndexedBuildEntry } from "../data/builds.js";
 import { lruGet, lruSet, readResponseJsonWithCap, readResponseTextWithCap } from "../net/httpLimits.js";
+import { EXILE_MCP_BROWSER_USER_AGENT, resolveUserAgent } from "../net/userAgent.js";
 import type { FetcherOptions } from "./fetchers.js";
+import { createPhaseTimer, type PhaseTimingDebug } from "../util/phaseTiming.js";
 
 export interface CreatorFetcherOptions extends FetcherOptions {
   timeoutMs?: number;
@@ -107,6 +109,8 @@ export interface BuildGuidesResult {
   indexedBuilds: IndexedBuildEntry[];
   guideCount: number;
   guides: BuildGuideMatch[];
+  /** Per-phase timings (index_ms / feeds_ms) and total_ms. */
+  debug: PhaseTimingDebug;
 }
 
 export interface DiscoveredCreatorCandidate {
@@ -381,7 +385,7 @@ export async function resolveYoutubeChannel(
 
   const res = await fetchFn(pageUrl, {
     headers: {
-      "user-agent": "Mozilla/5.0 (compatible; exile-mcp/0.1.0-alpha.7; +https://github.com/grayslawson/exile-mcp)",
+      "user-agent": EXILE_MCP_BROWSER_USER_AGENT,
       "accept-language": "en-US,en;q=0.9",
     },
     redirect: "manual",
@@ -858,7 +862,7 @@ export async function fetchCreatorPulse(
           const res = await fetchFn(feedUrl, {
             headers: {
               accept: "application/atom+xml, application/rss+xml, application/xml, text/xml",
-              "user-agent": "exile-mcp/0.1.0-alpha.7 (+https://github.com/grayslawson/exile-mcp)",
+              "user-agent": resolveUserAgent(),
             },
             redirect: "manual",
             signal: AbortSignal.timeout(timeoutMs),
@@ -1003,6 +1007,7 @@ export async function fetchBuildGuides(
     customPath?: string;
   } = {},
 ): Promise<BuildGuidesResult> {
+  const timer = createPhaseTimer();
   const limit = Math.max(1, Math.min(40, opts.limit ?? 15));
   const indexed = searchIndexedBuilds({
     query: opts.query,
@@ -1011,6 +1016,7 @@ export async function fetchBuildGuides(
     limit,
     dataPath: opts.dataPath,
   });
+  timer.lap("index_ms");
 
   if (opts.offline) {
     return {
@@ -1022,6 +1028,7 @@ export async function fetchBuildGuides(
       indexedBuilds: indexed.builds,
       guideCount: 0,
       guides: [],
+      debug: timer.finish(),
     };
   }
 
@@ -1031,6 +1038,7 @@ export async function fetchBuildGuides(
     maxCreators: opts.maxCreators ?? 24,
     limit: 80,
   });
+  timer.lap("feeds_ms");
 
   const ascLower = (opts.ascendancy?.trim().toLowerCase() ?? "").replace(/[-\s]+/g, " ");
   let guides = pulse.videos.filter((v) => {
@@ -1079,6 +1087,7 @@ export async function fetchBuildGuides(
       warnings: v.warnings,
       patchVerified: true,
     })),
+    debug: timer.finish(),
   };
 }
 
@@ -1115,7 +1124,7 @@ export async function discoverNewCreators(
       const arcticUrl = `https://arctic-shift.photon-reddit.com/api/posts/search?${params.toString()}`;
       try {
         const res = await fetchFn(arcticUrl, {
-          headers: { accept: "application/json", "user-agent": "exile-mcp/0.1.0-alpha.7 (+https://github.com/grayslawson/exile-mcp)" },
+          headers: { accept: "application/json", "user-agent": resolveUserAgent() },
           signal: AbortSignal.timeout(timeoutMs),
         });
         if (!res.ok) return [];
@@ -1168,7 +1177,7 @@ export async function discoverNewCreators(
         try {
           const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(videoUrl)}&format=json`;
           const r = await fetchFn(oembedUrl, {
-            headers: { accept: "application/json", "user-agent": "exile-mcp/0.1.0-alpha.7" },
+            headers: { accept: "application/json", "user-agent": resolveUserAgent() },
             signal: AbortSignal.timeout(Math.min(timeoutMs, 6_000)),
           });
           if (!r.ok) return null;

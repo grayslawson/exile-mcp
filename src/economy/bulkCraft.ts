@@ -8,6 +8,7 @@ import { resolveBundledModPool } from "../data/pools.js";
 import { fetchPoe2ScoutPrices, type FetcherOptions } from "../meta/fetchers.js";
 import type { Trade2SearchOptions } from "../trade/search.js";
 import { findCraftingBases } from "../trade/toolkit.js";
+import { createPhaseTimer, type PhaseTimingDebug } from "../util/phaseTiming.js";
 
 export interface BulkCraftParams {
   base_type: string;
@@ -81,6 +82,8 @@ export interface BulkCraftPlanResult {
   best_strategy: BulkCraftStrategyEvaluation | null;
   strategies: BulkCraftStrategyEvaluation[];
   warnings: string[];
+  /** Per-phase timings (search_ms / price_fetch_ms / solver_ms) and total_ms. */
+  debug: PhaseTimingDebug;
 }
 
 function defaultCurrencyPrices(): Record<string, number> {
@@ -152,6 +155,8 @@ export async function planBulkCraft(
     throw new Error(`Could not resolve PoE2 mod pool for base "${params.base_type}".`);
   }
 
+  const timer = createPhaseTimer();
+
   const ilvl = params.ilvl ?? 82;
   const batchSize = Math.max(1, Math.min(500, params.batch_size ?? 20));
   const league = params.league?.trim() || "Conquerors of Wraeclast";
@@ -181,6 +186,7 @@ export async function planBulkCraft(
     },
     opts,
   );
+  timer.lap("search_ms");
 
   if (whiteBaseQuery.executed && whiteBaseQuery.items.length > 0 && params.base_price_ex === undefined) {
     const pricesEx: number[] = [];
@@ -295,6 +301,7 @@ export async function planBulkCraft(
       exPerDivSource = "live_exchange";
     }
   }
+  timer.lap("price_fetch_ms");
 
   const hitResaleIsPlaceholder = params.hit_resale_div === undefined;
   const hitResaleDiv = params.hit_resale_div ?? 4;
@@ -534,6 +541,7 @@ export async function planBulkCraft(
   }
 
   strategies.sort((a, b) => b.batch_net_profit_ex - a.batch_net_profit_ex);
+  timer.lap("solver_ms");
 
   return {
     base_type: params.base_type,
@@ -573,5 +581,6 @@ export async function planBulkCraft(
     best_strategy: strategies[0] ?? null,
     strategies,
     warnings,
+    debug: timer.finish(),
   };
 }

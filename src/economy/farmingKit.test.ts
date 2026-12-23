@@ -205,6 +205,27 @@ describe("generateFarmingKit", () => {
     );
   });
 
+  it("attaches the Conquerors 1.0 block: 16 Castle Waystone tiers marked unconfirmed plus Stronghold Supplies priority", () => {
+    const kit = generateFarmingKit({ strategy: "abyss_high" });
+    const c = kit.conquerors;
+    expect(c.castle_waystone_reward_scaling).toBe("unconfirmed");
+    expect(c.castle_waystone_disclosure).toMatch(/unconfirmed/i);
+    expect(c.castle_waystone_tiers).toHaveLength(16);
+    expect(c.castle_waystone_tiers[0]).toMatchObject({ tier: 1, monster_level: 65 });
+    expect(c.castle_waystone_tiers[15]).toMatchObject({ tier: 16, monster_level: 80 });
+    for (const row of c.castle_waystone_tiers) {
+      expect(row.monster_level).toBe(64 + row.tier);
+      expect(row.confirmed_effect).not.toMatch(/multiplier/i);
+    }
+    expect(c.stronghold_supplies_priority.length).toBeGreaterThanOrEqual(5);
+    expect(c.stronghold_supplies_priority[0]).toMatch(/^1\. /);
+    for (const line of c.stronghold_supplies_priority) {
+      expect(checkPoe2Copy(line).issues).toEqual([]);
+    }
+    // The block is identical across presets: it is Conquerors context, not preset-specific.
+    expect(generateFarmingKit({ strategy: "ritual" }).conquerors).toEqual(c);
+  });
+
   it("verifies zero unresolved stats for waystone Trade2 queries produced with default hazards", () => {
     const check = buildTrade2SearchUrl({
       category: "map.waystone",

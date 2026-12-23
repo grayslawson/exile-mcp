@@ -390,6 +390,7 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
       }),
     ).toEqual({
       engineMode: "pob_engine",
+      estimation_method: "pob_engine",
       ascendancy: "Deadeye",
       mainSkill: "Ice Shot",
     });
@@ -400,6 +401,38 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
     });
 
     expect(extractTelemetryOutcome("poe2_explain_mechanic", { matched: null })).toEqual({ matched: false });
+    // explain_mechanic topic bucket: normalized for triage, strips question lead-ins.
+    expect(
+      extractTelemetryOutcome("poe2_explain_mechanic", { matched: false, query: "What is Stun?" }),
+    ).toEqual({ matched: false, topic: "stun" });
+    expect(
+      extractTelemetryOutcome("poe2_explain_mechanic", { matched: true, query: "  Energy   Shield  " }),
+    ).toEqual({ matched: true, topic: "energy shield" });
+    expect(extractTelemetryOutcome("poe2_explain_mechanic", { matched: false, query: "   " })).toEqual({
+      matched: false,
+    });
+
+    // Phase timings (debug.phase_ms + total_ms) are copied for the slow multi-phase tools only.
+    expect(
+      extractTelemetryOutcome("poe2_bulk_craft", {
+        strategies: [],
+        debug: {
+          phase_ms: { search_ms: 120, price_fetch_ms: 340, solver_ms: 99.6, bogus_ms: 5 },
+          total_ms: 560,
+        },
+      }),
+    ).toEqual({ phase_ms: { search_ms: 120, price_fetch_ms: 340, solver_ms: 100, total_ms: 560 } });
+    expect(
+      extractTelemetryOutcome("poe2_build_guides", {
+        debug: { phase_ms: { index_ms: -5, feeds_ms: 9_999_999, search_ms: "nope" } },
+      }),
+    ).toEqual({ phase_ms: { feeds_ms: 3_600_000 } });
+    expect(
+      extractTelemetryOutcome("poe2_profit_craft", { debug: { phase_ms: { solver_ms: Number.NaN, comps_ms: 42 } } }),
+    ).toEqual({ phase_ms: { comps_ms: 42 } });
+    expect(extractTelemetryOutcome("poe2_explain_mechanic", { matched: true, debug: { phase_ms: { search_ms: 10 } } })).toEqual({
+      matched: true,
+    });
 
     const errSummary = extractTelemetryOutcome(
       "poe2_pob_audit",
@@ -408,6 +441,47 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
     );
     expect(errSummary.error).not.toContain("Alice");
     expect(errSummary.error).not.toContain("tok_1234567890");
+    expect(errSummary.expected_refusal).toBeUndefined();
+
+    // poe2_pob_audit provenance: engine mode, estimation and dps-adjustment methods, and engine failure stage.
+    expect(
+      extractTelemetryOutcome("poe2_pob_audit", {
+        stats: { estimation_method: "pob_engine", dps_adjustment_method: "pob_engine_calc" },
+        provenance: { pob_engine_mode: "local" },
+        build: { ascendancy: "Stormweaver", mainSkill: "Spark" },
+      }),
+    ).toMatchObject({
+      engineMode: "pob_engine",
+      pob_engine_mode: "local",
+      estimation_method: "pob_engine",
+      dps_adjustment_method: "pob_engine_calc",
+      ascendancy: "Stormweaver",
+      mainSkill: "Spark",
+    });
+    expect(
+      extractTelemetryOutcome("poe2_pob_audit", {
+        stats: { estimation_method: "heuristic_estimate", engine_failure_stage: "spawn" },
+        provenance: { pob_engine_mode: "local" },
+      }),
+    ).toMatchObject({
+      engineMode: "heuristic",
+      pob_engine_mode: "local",
+      estimation_method: "heuristic_estimate",
+      failure_stage: "spawn",
+    });
+    const stageErr = Object.assign(new Error("PoB engine timed out after 90000ms"), { failureStage: "timeout" });
+    const stageSummary = extractTelemetryOutcome("poe2_pob_audit", null, stageErr);
+    expect(stageSummary.failure_stage).toBe("timeout");
+    expect(stageSummary.expected_refusal).toBeUndefined();
+
+    // Expected poe.ninja share-page refusal is flagged, not treated as a tool error.
+    const refusalErr = Object.assign(
+      new Error("poe.ninja character/profile pages are behind Cloudflare; exile-mcp does not call or bypass them"),
+      { name: "NinjaCharacterUrlError" },
+    );
+    const refusalSummary = extractTelemetryOutcome("poe2_import_build", null, refusalErr);
+    expect(refusalSummary.expected_refusal).toBe(true);
+    expect(refusalSummary.error).toContain("poe.ninja");
 
     // Verify recordOptInToolOutcome covers non-legacy tools (e.g. poe2_trade_search) and strips PII/secrets
     const captured: string[] = [];
@@ -1165,6 +1239,29 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
       "+#% to Lightning Resistance",
     ]);
     expect((parsedUnknown.unknownModTemplates as string[]).length).toBe(5);
+
+    // 1b. Flavour prose and known 1.0 wordings are excluded from unknownModTemplates; real unknown mods remain.
+    const parsedFlavourAndKnown = extractTelemetryOutcome("poe2_parse_item", {
+      itemClass: "Body Armours",
+      ilvl: 80,
+      unknownMods: [
+        "The dead remember every blow.",
+        "12% increased Pin Buildup",
+        "Deal no Elemental Damage",
+        "+18% to Fire Resistance",
+        "Adds 12 to 24 Fire Damage to Attacks",
+      ],
+    });
+    expect(parsedFlavourAndKnown.unknownModTemplates).toEqual([
+      "+#% to Fire Resistance",
+      "Adds # to # Fire Damage to Attacks",
+    ]);
+    const parsedOnlyFlavour = extractTelemetryOutcome("poe2_parse_item", {
+      itemClass: "Body Armours",
+      ilvl: 80,
+      unknownMods: ["The dead remember every blow.", "Enemies Pinned by you are Pacified"],
+    });
+    expect(parsedOnlyFlavour.unknownModTemplates).toBe(0);
 
     // 2. Validator self-block / unrecognized tokens + sanitizeTelemetryValue preserving actionToken while stripping secrets
     const replaced = extractTelemetryOutcome("poe2_craft_next", {

@@ -6,6 +6,8 @@ import { gunzipSync } from "node:zlib";
 import { clearBundledBuildsCache } from "../data/builds.js";
 import { diffModPoolPacks, validateModPoolPack, type ModPoolDiffSummary, type ModPoolValidationResult } from "../data/poolDiff.js";
 import { clearModPoolCache, getUserDataDir, type BundledModPoolPack } from "../data/pools.js";
+import { clearDataVintageCache } from "../data/vintage.js";
+import { EXILE_MCP_VERSION } from "../version.js";
 
 export const EXILE_MCP_REPO = "grayslawson/exile-mcp";
 export const DEFAULT_UPDATE_CHECK_URL = "https://exilemcp.duckdns.org/v1/latest.json";
@@ -17,7 +19,7 @@ const DEFAULT_MOD_POOL_ASSET_URL = `https://github.com/${EXILE_MCP_REPO}/release
 export const DEFAULT_CHECKSUMS_ASSET_URL = `https://github.com/${EXILE_MCP_REPO}/releases/latest/download/SHA256SUMS.txt`;
 /** Out-of-band "latest known version" (e.g. injected by a wrapper/packager) for offline upgrade prompts. */
 export const EXILE_MCP_LATEST_ENV = "EXILE_MCP_LATEST";
-const EXILE_MCP_UPDATER_UA = "exile-mcp-updater/0.2.0-alpha.11"; // x-release-please-version
+const EXILE_MCP_UPDATER_UA = `exile-mcp-updater/${EXILE_MCP_VERSION}`;
 
 export type InstallMethod =
   | "npx"
@@ -641,6 +643,7 @@ export async function updateModPoolData(opts: {
   writeFileSync(tmpPath, rawBuf);
   renameSync(tmpPath, targetPath);
   clearModPoolCache();
+  clearDataVintageCache();
 
   // Best-effort companion hot-update of `builds-1.0.json` if shipped by this release
   let buildsUpdated = false;

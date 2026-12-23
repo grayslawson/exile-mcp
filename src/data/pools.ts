@@ -251,8 +251,55 @@ const PLAYER_CLASS_ALIASES: Array<[RegExp, string]> = [
  * Resolves a bundled PoE2 1.0 mod pool by item class, base name, or player shorthand
  * (e.g. `"Breach Ring"`, `"Siphoning Wand"`, `"Warmonger Bow"`, `"ES Helmet"`, `"EV/ES Boots"`, `"Focus"`).
  */
+const LOCALIZED_ITEM_CLASS_LABELS = new Set(["item class", "物品类别", "物品種類", "アイテムクラス", "아이템 종류", "класс предмета", "ประเภทไอเทม", "ประเภทไอเท็ม", "คลาสไอเทม", "classe do item", "gegenstandsklasse", "classe d'objet", "clase de objeto"]);
+const LOCALIZED_ITEM_CLASS_ALIASES: Record<string, string> = {
+  // zh-CN
+  "头盔": "helmets", "手套": "gloves", "长靴": "boots", "鞋子": "boots", "胸甲": "body armours",
+  "身体护甲": "body armours", "盾牌": "shields", "戒指": "rings", "项链": "amulets", "腰带": "belts",
+  "魔杖": "wands", "法杖": "staves", "弓": "bows", "十字弓": "crossbows", "长矛": "spears",
+  "长棍": "quarterstaves", "权杖": "sceptres", "箭袋": "quivers", "珠宝": "jewels", "药剂": "flasks", "引路石": "waystones",
+  // zh-TW
+  "頭盔": "helmets", "長靴": "boots", "身體護甲": "body armours", "項鍊": "amulets",
+  "腰帶": "belts", "長矛": "spears", "長棍": "quarterstaves", "權杖": "sceptres", "珠寶": "jewels", "藥劑": "flasks",
+  // ja
+  "ヘルメット": "helmets", "グローブ": "gloves", "ブーツ": "boots", "ボディアーマー": "body armours",
+  "シールド": "shields", "リング": "rings", "アミュレット": "amulets", "ベルト": "belts", "ワンド": "wands",
+  "スタッフ": "staves", "ボウ": "bows", "クロスボウ": "crossbows", "スピア": "spears",
+  "クォータースタッフ": "quarterstaves", "セプター": "sceptres", "クイバー": "quivers", "ジュエル": "jewels",
+  "フラスコ": "flasks", "ウェイストーン": "waystones",
+  // ko
+  "투구": "helmets", "헬멧": "helmets", "장갑": "gloves", "장화": "boots", "부츠": "boots",
+  "갑옷": "body armours", "방패": "shields", "반지": "rings", "목걸이": "amulets", "허리띠": "belts",
+  "벨트": "belts", "완드": "wands", "스태프": "staves", "활": "bows", "석궁": "crossbows", "창": "spears",
+  "쿼터스태프": "quarterstaves", "셉터": "sceptres", "화살통": "quivers", "주얼": "jewels", "플라스크": "flasks", "웨이스톤": "waystones",
+  // ru
+  "шлемы": "helmets", "перчатки": "gloves", "сапоги": "boots", "кольца": "rings", "амулеты": "amulets",
+  "пояса": "belts", "жезлы": "wands", "посохи": "staves", "луки": "bows", "арбалеты": "crossbows",
+  "копья": "spears",
+  // th
+  "หมวก": "helmets", "ถุงมือ": "gloves", "รองเท้า": "boots", "เสื้อเกราะ": "body armours", "โล่": "shields",
+  "แหวน": "rings", "สร้อยคอ": "amulets", "เข็มขัด": "belts", "ไม้กายสิทธิ์": "wands", "ธนู": "bows",
+};
+
+/**
+ * Normalize a localized item-class label/value (or "Item Class: ..." line) to the
+ * canonical English class name used by the bundled mod pools. Unknown values are
+ * returned trimmed so the existing English alias lookup can still handle them.
+ */
+export function localizeItemClass(raw: string): string {
+  let trimmed = raw.trim();
+  if (!trimmed) return trimmed;
+  const labelled = trimmed.match(/^([^:：]{1,48}?)\s*[:：]\s*(.+)$/);
+  if (labelled) {
+    const label = labelled[1]!.replace(/\s+/g, " ").toLowerCase();
+    if (LOCALIZED_ITEM_CLASS_LABELS.has(label)) trimmed = labelled[2]!.trim();
+  }
+  const lowered = trimmed.toLowerCase();
+  return LOCALIZED_ITEM_CLASS_ALIASES[lowered] ?? LOCALIZED_ITEM_CLASS_ALIASES[trimmed] ?? trimmed;
+}
+
 export function resolveBundledModPool(baseOrClass: string, dataPath?: string): ModPoolSpec | null {
-  const rawQ = baseOrClass.trim().toLowerCase();
+  const rawQ = localizeItemClass(baseOrClass).trim().toLowerCase();
   if (!rawQ) return null;
 
   const pack = loadPack(dataPath);

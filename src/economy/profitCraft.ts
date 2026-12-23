@@ -8,6 +8,7 @@ import type { ModPoolSpec, ModTierSpec } from "../types.js";
 import type { Trade2SearchOptions } from "../trade/search.js";
 import { buildTrade2SearchUrl, DEFAULT_POE2_LEAGUE } from "../trade/url.js";
 import { priceItemWithComps } from "./compPricing.js";
+import { createPhaseTimer, type PhaseTimingDebug } from "../util/phaseTiming.js";
 
 export type ProfitCraftDifficulty = "beginner" | "intermediate" | "advanced";
 export type ProfitCraftVerdict = "STRONG" | "VIABLE" | "MARGINAL" | "NEGATIVE" | "NEEDS_RESALE_PRICE";
@@ -103,6 +104,8 @@ export interface ScanProfitCraftsResult {
   archetypes_filtered_out: number;
   opportunities: ProfitCraftOpportunity[];
   warnings: string[];
+  /** Per-phase timings (price_fetch_ms / solver_ms / comps_ms) and total_ms. */
+  debug: PhaseTimingDebug;
 }
 
 export const PROFIT_CRAFT_ARCHETYPES_1_0: readonly ProfitCraftArchetype[] = [
@@ -585,6 +588,7 @@ export async function scanProfitCrafts(
       : undefined;
 
   const warnings: string[] = [];
+  const timer = createPhaseTimer();
   let exPerDiv = Math.max(1, params.ex_per_div ?? DEFAULT_EX_PER_DIV);
   let baseCraftPrices: Partial<ExtendedCraftPrices> & CraftPricesWithExtras = {};
   let priceSource: ScanProfitCraftsResult["price_source"] =
@@ -610,13 +614,40 @@ export async function scanProfitCrafts(
   }
 
   const filters = normalizeArchetypeFilter(params.archetypes);
+  timer.lap("price_fetch_ms");
   const selectedArchetypes = PROFIT_CRAFT_ARCHETYPES_1_0.filter((a) => matchesArchetypeFilter(a, filters));
 
-  const opportunities: ProfitCraftOpportunity[] = [];
+  interface PendingOpportunity {
+    archetype: (typeof selectedArchetypes)[number];
+    pool: ModPoolSpec;
+    override: ProfitCraftResaleOverride | undefined;
+    baseCostEx: number;
+    plan: CraftPlanResultExtended;
+    reachable: boolean;
+    itemWarnings: string[];
+    craftEvEx: number;
+    craftEvDiv: number;
+    p50Ex: number;
+    p50Div: number;
+    p80Ex: number;
+    p80Div: number;
+    p90Div: number;
+    exceedsP90: boolean;
+    partialHitRate: number;
+    expectedBricks: number;
+    jackpotResaleDiv: number | null;
+    partialResaleDiv: number | null;
+    resaleSource: ResalePriceSource;
+    jackpotCompUrl: string | null;
+    partialCompUrl: string | null;
+    needsComp: boolean;
+  }
+
+  const pending: PendingOpportunity[] = [];
   let filteredOut = 0;
-  let tradeRateLimited = false;
   let anyUnpriced = false;
 
+  // Phase 1 (sync CPU): solve every selected archetype's craft plan.
   for (const archetype of selectedArchetypes) {
     const pool = resolveBundledModPool(archetype.baseType, params.dataPath);
     if (!pool) {
@@ -686,6 +717,7 @@ export async function scanProfitCrafts(
     let resaleSource: ResalePriceSource = "unpriced";
     let jackpotCompUrl: string | null = null;
     let partialCompUrl: string | null = null;
+    let needsComp = false;
 
     if (override && Number.isFinite(override.jackpot_div) && override.jackpot_div >= 0) {
       jackpotResaleDiv = round2(override.jackpot_div);
@@ -694,36 +726,118 @@ export async function scanProfitCrafts(
           ? round2(override.partial_div)
           : null;
       resaleSource = "override";
-    } else if (shouldPriceComps && reachable && !tradeRateLimited) {
-      const jackpotComp = await queryLiveCompDiv(archetype, pool, archetype.targets, league, exPerDiv, opts);
-      if (jackpotComp.rateLimited) {
-        tradeRateLimited = true;
-        itemWarnings.push("Trade2 comp search hit rate limit; remaining archetypes left unpriced.");
-      } else if (jackpotComp.div !== null) {
-        jackpotResaleDiv = jackpotComp.div;
-        jackpotCompUrl = jackpotComp.url;
-        resaleSource = "live_trade2_comps";
-
-        if (archetype.partial_hit_targets.length > 0) {
-          const partialComp = await queryLiveCompDiv(
-            archetype,
-            pool,
-            archetype.partial_hit_targets,
-            league,
-            exPerDiv,
-            opts,
-          );
-          if (partialComp.rateLimited) {
-            tradeRateLimited = true;
-          } else if (partialComp.div !== null) {
-            partialResaleDiv = partialComp.div;
-            partialCompUrl = partialComp.url;
-          }
-        }
-      } else if (jackpotComp.reason) {
-        itemWarnings.push(`Live Trade2 comps unavailable (${jackpotComp.reason}).`);
-      }
+    } else if (shouldPriceComps && reachable) {
+      needsComp = true;
     }
+
+    pending.push({
+      archetype,
+      pool,
+      override,
+      baseCostEx,
+      plan,
+      reachable,
+      itemWarnings,
+      craftEvEx,
+      craftEvDiv,
+      p50Ex,
+      p50Div,
+      p80Ex,
+      p80Div,
+      p90Div,
+      exceedsP90,
+      partialHitRate,
+      expectedBricks,
+      jackpotResaleDiv,
+      partialResaleDiv,
+      resaleSource,
+      jackpotCompUrl,
+      partialCompUrl,
+      needsComp,
+    });
+  }
+  timer.lap("solver_ms");
+
+  // Phase 2 (I/O): price resale comps for candidates with bounded concurrency while
+  // respecting the shared Trade2 rate limiter (stop launching new queries on 429).
+  let tradeRateLimited = false;
+  if (shouldPriceComps) {
+    const jobs = pending.filter((p) => p.needsComp);
+    const POOL_SIZE = Math.min(2, jobs.length);
+    let cursor = 0;
+    let stop = false;
+    const worker = async (): Promise<void> => {
+      while (!stop) {
+        const idx = cursor;
+        cursor += 1;
+        if (idx >= jobs.length) return;
+        const job = jobs[idx]!;
+        if (stop) return;
+
+        const jackpotComp = await queryLiveCompDiv(job.archetype, job.pool, job.archetype.targets, league, exPerDiv, opts);
+        if (jackpotComp.rateLimited) {
+          stop = true;
+          job.itemWarnings.push("Trade2 comp search hit rate limit; remaining archetypes left unpriced.");
+          continue;
+        }
+        if (jackpotComp.div !== null) {
+          job.jackpotResaleDiv = jackpotComp.div;
+          job.jackpotCompUrl = jackpotComp.url;
+          job.resaleSource = "live_trade2_comps";
+
+          if (job.archetype.partial_hit_targets.length > 0) {
+            const partialComp = await queryLiveCompDiv(
+              job.archetype,
+              job.pool,
+              job.archetype.partial_hit_targets,
+              league,
+              exPerDiv,
+              opts,
+            );
+            if (partialComp.rateLimited) {
+              stop = true;
+            } else if (partialComp.div !== null) {
+              job.partialResaleDiv = partialComp.div;
+              job.partialCompUrl = partialComp.url;
+            }
+          }
+        } else if (jackpotComp.reason) {
+          job.itemWarnings.push(`Live Trade2 comps unavailable (${jackpotComp.reason}).`);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: POOL_SIZE }, () => worker()));
+    tradeRateLimited = stop;
+  }
+  timer.lap("comps_ms");
+
+  // Phase 3 (cheap): derive EV/ROI/verdict and assemble opportunities in original order.
+  const opportunities: ProfitCraftOpportunity[] = [];
+  for (const p of pending) {
+    const {
+      archetype,
+      pool,
+      override,
+      baseCostEx,
+      plan,
+      reachable,
+      itemWarnings,
+      craftEvEx,
+      craftEvDiv,
+      p50Ex,
+      p50Div,
+      p80Ex,
+      p80Div,
+      p90Div,
+      exceedsP90,
+      partialHitRate,
+      expectedBricks,
+      jackpotResaleDiv,
+      partialResaleDiv,
+      resaleSource,
+      jackpotCompUrl,
+      partialCompUrl,
+    } = p;
 
     if (resaleSource === "unpriced") {
       anyUnpriced = true;
@@ -796,7 +910,6 @@ export async function scanProfitCrafts(
       warnings: itemWarnings,
     });
   }
-
   if (anyUnpriced) {
     warnings.push(UNPRICED_RESALE_WARNING);
   }
@@ -833,5 +946,6 @@ export async function scanProfitCrafts(
     archetypes_filtered_out: filteredOut,
     opportunities: limited,
     warnings,
+    debug: timer.finish(),
   };
 }

@@ -1,0 +1,22 @@
+{
+  "result": [
+    {
+      "label": "Explicit",
+      "entries": [
+        { "id": "explicit.stat_3891355829|1", "text": "Upgrades Radius to Medium" },
+        { "id": "explicit.stat_3891355829|2", "text": "Upgrades Radius to Large" },
+        { "id": "explicit.stat_448592698|61", "text": "+# to Level of all Ice Shot Skills" },
+        { "id": "explicit.stat_2954116742|123", "text": "Allocates Chaos Inoculation" },
+        { "id": "explicit.stat_plain", "text": "Plain non-option stat" },
+        { "id": "explicit.stat_empty|1", "text": "" }
+      ]
+    },
+    {
+      "label": "Fractured",
+      "entries": [
+        { "id": "fractured.stat_3891355829|2", "text": "Upgrades Radius to Large" },
+        { "id": "fractured.stat_2541588780|2", "text": "Grants Greater Glacial Affinity" }
+      ]
+    }
+  ]
+}

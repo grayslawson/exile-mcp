@@ -32,7 +32,7 @@ import {
 import { patchLootFilter, type PatchLootFilterInput } from "../filter/patcher.js";
 import { healAndRestyleFilter } from "../filter/restyler.js";
 import { checkPoe2Copy, POE2_GLOSSARY_RULES } from "../knowledge/glossary.js";
-import { explainMechanic, searchKnowledge } from "../knowledge/search.js";
+import { explainMechanic, KnowledgeQueryError, searchKnowledge } from "../knowledge/search.js";
 import { fetchPoe2WikiSummary } from "../knowledge/wiki.js";
 import { assessBossReadiness, assessBossReadinessWithPob, type BossCharacter, type BossReadinessInput } from "../boss/readiness.js";
 import {
@@ -158,7 +158,11 @@ import {
 import { computeNextToolHints, formatNextToolHints, type NextToolHint } from "./nextToolHints.js";
 import { TOOL_GUIDE_RESOURCE_URI, buildToolGuideResource } from "./toolNotes.js";
 
-export const EXILE_MCP_VERSION = "0.2.0-alpha.11"; // x-release-please-version
+import { formatDataVintage, getDataVintage } from "../data/vintage.js";
+import { EXILE_MCP_USER_AGENT } from "../net/userAgent.js";
+import { EXILE_MCP_VERSION } from "../version.js";
+
+export { EXILE_MCP_VERSION };
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -319,15 +323,15 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_search_knowledge",
     description:
-      "Search PoE2 1.0 mechanics, crafting rules, and class/ascendancy facts by keyword or category. Read-only offline search (include_wiki: true adds live poe2wiki.net text, cached 12h); returns { query, count, results }. For exact named topics prefer poe2_explain_mechanic.",
+      "Search PoE2 1.0 mechanics, crafting rules, and class/ascendancy facts by keyword or category. Requires a non-empty query. Read-only offline (include_wiki: true adds a live poe2wiki.net summary, single request, cached 12h); returns { query, count, results }. For exact named topics prefer poe2_explain_mechanic.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
-        query: { type: "string", description: "Search keywords (e.g. 'spirit reservation', 'greater essence', 'deadeye')" },
+        query: { type: "string", description: "Non-empty search keywords (e.g. 'spirit reservation', 'greater essence', 'deadeye')" },
         category: { type: "string", description: "Optional knowledge category filter (e.g. 'crafting', 'defence', 'ailments', 'ascendancy')" },
         limit: { type: "integer", description: "Maximum number of matching entries to return" },
-        include_wiki: { type: "boolean", description: "If true, also fetch a live poe2wiki.net summary (exact gem/skill scaling text) as wiki_summary" },
+        include_wiki: { type: "boolean", description: "If true, also fetch a live poe2wiki.net summary (single generator=search extract request) as wiki_summary" },
       },
       required: ["query"],
     },
@@ -660,7 +664,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_pob_tree_next",
     description:
-      "Rank next passive nodes for a PoB2 1.0 build (Notables, Keystones, Jewel Sockets) by calculated DPS and EHP gain per point. Includes exact shortest paths; read-only; enforces Weapon Set points; without EXILE_MCP_POB_SRC + LUAJIT returns paths only; returns { candidates, calculation, main_skill, main_socket_group, config, warnings }.",
+      "Rank next passive nodes for a PoB2 1.0 build (Notables, Keystones, Jewel Sockets) by PoB DPS and EHP gain per point. Exact shortest paths; read-only; enforces Weapon Set points; main_skill/config override main skill; no engine falls back to pathing_only; returns { candidates, calculation, main_skill, main_socket_group, config, warnings }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -686,7 +690,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_anoint_plan",
     description:
-      "Optimize Amulet Anoint Notables and Liquid Emotion costs: swaps each unallocated Notable as the anoint in headless PoB. Ranks by net DPS/EHP change; read-only; PoB2 1.0 recipes (some tagged inherited_from_0_5_verify_in_game), live poe2scout prices when execute=true; returns { build, price_source, calculation, recommendations, warnings }.",
+      "Optimize Amulet Anoint Notables and Liquid Emotion costs: swaps each unallocated Notable as the anoint in headless PoB. Ranks by DPS/EHP change; read-only; PoB2 1.0 recipes; live poe2scout prices when execute=true; no engine gives candidates_only (costs only, no DPS); returns { build, price_source, calculation, recommendations, warnings }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -805,7 +809,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_boss_ev",
     description:
-      "Compute PoE2 Pinnacle boss entry cost vs chase drop EV and ROI using static baseline estimates. Not live telemetry; verify live fragment and chase drop prices via poe2_prices_live. Read-only offline table; returns { bosses, assumptions, provenance }.",
+      "Compute PoE2 Pinnacle boss entry cost vs chase drop EV and ROI from static baseline estimates, not live telemetry. Per-row provenance (Kulemak is a 100-run community sample, others provisional); returns { bosses, assumptions, provenance, provenance_by_boss, caveat }. Verify live prices via poe2_prices_live.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: { type: "object", properties: {} },
   },
@@ -862,7 +866,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_farming_kit",
     description:
-      "Build a ready-to-run PoE2 Atlas farming kit: Master, biomes, Atlas/Tablet notes, Trade2 Waystone and Tablet URLs, and checklist. Includes a zero-false-positive Waystone regex; read-only offline; supports abyss_low/mid/high, breach, ritual, delirium, and freeform aliases.",
+      "Build a ready-to-run PoE2 Atlas farming kit with Waystone/Tablet Trade2 URLs, regex and checklist. Adds a Conquerors 1.0 block: 16 Castle Waystone tiers (Castle reward scaling unconfirmed) and Stronghold Supplies priority; abyss_low/mid/high, breach, ritual and delirium presets; read-only offline.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -1608,7 +1612,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_commander_plan",
     description:
-      "Plan Conquerors of Wraeclast 1.0 Commander Waystones and Tablets via a provisional pre-launch heuristic ROI model (no live telemetry yet). Decides dispatch, manual pilot, or sell from tier, hazards, readiness, and offline hours; returns { decision, expectedRoiEx, survivalChance, warnings, provenance }.",
+      "Plan Conquerors of Wraeclast 1.0 Commander Waystones and Tablets via a provisional heuristic ROI model. Built pre-launch (aligned with 1.0.0c), no Commander telemetry ingested; decides dispatch, manual pilot, or sell from tier, hazards, readiness and offline hours; returns { decision, expectedRoiEx, survivalChance, warnings, caveat, provenance }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -2370,6 +2374,7 @@ function stampProvenance(data: unknown, patch: string, toolName?: string): Recor
     version: EXILE_MCP_VERSION,
     patch,
     verifiedByRulesEngine: isRulesEngineVerified(data, toolName),
+    data_vintage: formatDataVintage(),
   };
   const hint = shouldAttachFeedbackHint(data, toolName) ? { feedback_hint: FEEDBACK_HINT } : {};
   if (data && typeof data === "object" && !Array.isArray(data)) {
@@ -3017,6 +3022,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                   version: EXILE_MCP_VERSION,
                   license: "MIT",
                   patch,
+                  data_vintage: getDataVintage(opts.dataPath),
                   mcp_profile: profile,
                   exposed_tool_count: exposedTools.length,
                   total_tool_count: EXILE_MCP_TOOLS.length,
@@ -3048,13 +3054,19 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           case "poe2_explain_mechanic":
             return { jsonrpc: "2.0", id, result: textResult(explainMechanic(String(args.topic ?? "")), patch) };
           case "poe2_search_knowledge": {
-            const local = searchKnowledge(String(args.query ?? ""), {
+            const query = String(args.query ?? "");
+            if (!query.trim()) {
+              throw new KnowledgeQueryError(
+                "poe2_search_knowledge requires a non-empty query (keyword, mechanic, item, or category).",
+              );
+            }
+            const local = searchKnowledge(query, {
               category: typeof args.category === "string" ? args.category : undefined,
               limit: typeof args.limit === "number" ? args.limit : undefined,
             });
             let withWiki: unknown = local;
             if (args.include_wiki === true) {
-              const w = await fetchPoe2WikiSummary(String(args.query ?? ""));
+              const w = await fetchPoe2WikiSummary(query);
               withWiki = {
                 ...(local as object),
                 wiki_summary: w ? { ...w, source: "poe2wiki.net (CC BY-NC-SA 3.0)" } : null,
@@ -3526,7 +3538,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               },
               {
                 defaultLeague,
-                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+                userAgent: EXILE_MCP_USER_AGENT,
               },
             );
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
@@ -3679,7 +3691,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               {
                 defaultLeague,
                 dataPath: opts.dataPath,
-                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+                userAgent: EXILE_MCP_USER_AGENT,
               },
             );
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
@@ -3689,7 +3701,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               { ...(args as FindCraftingBasesParams), dataPath: opts.dataPath },
               {
                 defaultLeague,
-                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+                userAgent: EXILE_MCP_USER_AGENT,
               },
             );
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
@@ -3699,7 +3711,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               { ...(args as FindCraftSnipesParams), dataPath: opts.dataPath },
               {
                 defaultLeague,
-                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+                userAgent: EXILE_MCP_USER_AGENT,
               },
             );
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
@@ -3709,7 +3721,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               { ...(args as FindCraftFixSnipesParams), dataPath: opts.dataPath },
               {
                 defaultLeague,
-                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+                userAgent: EXILE_MCP_USER_AGENT,
               },
             );
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
@@ -3723,7 +3735,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               },
               {
                 defaultLeague,
-                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+                userAgent: EXILE_MCP_USER_AGENT,
               },
             );
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
@@ -3737,11 +3749,11 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               },
               {
                 fetchImpl: opts.tradeFetchImpl,
-                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+                userAgent: EXILE_MCP_USER_AGENT,
                 trade: {
                   defaultLeague,
                   fetchImpl: opts.tradeFetchImpl,
-                  userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+                  userAgent: EXILE_MCP_USER_AGENT,
                 },
               },
             );
@@ -3750,7 +3762,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           case "poe2_trade_upgrade_search": {
             const out = await searchUpgrades(args as unknown as UpgradeSearchParams, {
               defaultLeague,
-              userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+              userAgent: EXILE_MCP_USER_AGENT,
             });
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
@@ -3799,7 +3811,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               },
               {
                 defaultLeague,
-                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+                userAgent: EXILE_MCP_USER_AGENT,
               },
             );
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
@@ -3930,7 +3942,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               liveComps: typeof args.live_comps === "boolean" ? args.live_comps : opts.liveComps,
               trade: {
                 fetchImpl: opts.tradeFetchImpl,
-                userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+                userAgent: EXILE_MCP_USER_AGENT,
               },
               meta_context:
                 args.meta_context && typeof args.meta_context === "object"

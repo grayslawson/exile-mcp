@@ -1,5 +1,5 @@
 import type { AffixSide, CraftPrices, ForgemarkConfig, ModPoolSpec, ModTierSpec } from "../types.js";
-import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
+import { DEFAULT_EX_PER_CHAOS, DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { ALLOY_CATALOG_1_0, type AlloySpec } from "../data/alloys-1.0.js";
 import {
   BLOODFORGED_KNOWN_MODS,
@@ -211,7 +211,7 @@ export const DEFAULT_CRAFT_PRICES: Required<CraftPrices> & {
   dextralExaltEx: 13.34,
   greaterExaltOmenEx: 6.03,
   whittlingEx: 1163.06,
-  chaosEx: 11.79,
+  chaosEx: DEFAULT_EX_PER_CHAOS,
   greaterChaosEx: 32.24,
   perfectChaosEx: 891.48,
   catalysingEx: 24.57,
@@ -1182,6 +1182,19 @@ function popcount(x: number): number {
  * for 1..4 target mods on PoE2 items. Computes exact Bellman optimal values `V*(s)`,
  * optimal action & sunk-cost restart policy, and principal hit path with exact on-miss recovery.
  */
+export function summarizeDesecratedWeights(
+  tiers: ReadonlyArray<{ weight: number; weightKnown?: boolean }>,
+): { isUniformEstimate: boolean; isMixedWeightEstimate: boolean; useEstimatedWeights: boolean } {
+  // Desecrated tiers carry weightKnown:false with placeholder weight 1. Treat a pool as
+  // uniformly estimated only when weightKnown===false drives that choice; flag mixed
+  // pools where verified and placeholder weights coexist (and estimate uniformly there
+  // too, since placeholder w=1 cannot be compared against real 500-1000 weights).
+  const unknownWeightCount = tiers.filter((t) => t.weightKnown === false).length;
+  const isUniformEstimate = tiers.length > 0 && unknownWeightCount === tiers.length;
+  const isMixedWeightEstimate = unknownWeightCount > 0 && unknownWeightCount < tiers.length;
+  return { isUniformEstimate, isMixedWeightEstimate, useEstimatedWeights: isUniformEstimate || isMixedWeightEstimate };
+}
+
 export function solveCraftSspMdp(
   input: SspSolveOptions & {
     pool: ModPoolSpec;
@@ -1780,6 +1793,7 @@ export function solveCraftSspMdp(
     side: 0 | 1; // 0 = prefix, 1 = suffix
     ilvl: number;
     weight: number;
+    weightKnown?: boolean;
     groupKey: string;
     groupMask: number;
     hitMask: number;
@@ -1852,6 +1866,7 @@ export function solveCraftSspMdp(
       side: sideNum,
       ilvl: t.ilvl,
       weight: t.weight,
+      weightKnown: t.weightKnown,
       groupKey,
       groupMask,
       hitMask: tierHitMask,
@@ -2473,6 +2488,7 @@ export function solveCraftSspMdp(
       usedFlux: boolean;
       provisionalFlux: boolean;
       isUniformEstimate: boolean;
+      isMixedWeightEstimate: boolean;
     }
   >();
 
@@ -2496,6 +2512,7 @@ export function solveCraftSspMdp(
       usedFlux: false,
       provisionalFlux: false,
       isUniformEstimate: false,
+      isMixedWeightEstimate: false,
     };
 
     const allowPrefix = openP > 0 && sideOmen !== "dextral_necromancy";
@@ -2521,7 +2538,7 @@ export function solveCraftSspMdp(
     }
 
     const invHitMask = ~hitMask;
-    const isUniformEstimate = eligibleTiers.every((t) => t.weight <= 1);
+    const { isUniformEstimate, isMixedWeightEstimate, useEstimatedWeights } = summarizeDesecratedWeights(eligibleTiers);
     interface DesGroupStat {
       total: number;
       nonTarget: number;
@@ -2540,7 +2557,7 @@ export function solveCraftSspMdp(
     let provFlux = false;
 
     for (const t of eligibleTiers) {
-      const w = isUniformEstimate ? 1 : t.weight;
+      const w = useEstimatedWeights ? 1 : t.weight;
       let g = groupMap.get(t.groupKey);
       if (!g) {
         g = { total: 0, nonTarget: 0, nonTargetP: 0, nonTargetS: 0 };
@@ -2667,7 +2684,7 @@ export function solveCraftSspMdp(
       }
     }
 
-    const desRes = { outcomes, hitProb, extraCostEx, usedFlux: anyFlux, provisionalFlux: provFlux, isUniformEstimate };
+    const desRes = { outcomes, hitProb, extraCostEx, usedFlux: anyFlux, provisionalFlux: provFlux, isUniformEstimate, isMixedWeightEstimate };
     desecrateCache.set(cKey, desRes);
     return desRes;
   };
@@ -3615,6 +3632,7 @@ export function solveCraftSspMdp(
               if (desDraw.usedFlux) extraMechanics.push("flux_swap");
               if (desDraw.provisionalFlux) extraMechanics.push("flux_provisional");
               if (desDraw.isUniformEstimate) extraMechanics.push("desecrated_uniform_estimate");
+              if (desDraw.isMixedWeightEstimate) extraMechanics.push("desecrated_mixed_weight_estimate");
               if (ec.echo) extraMechanics.push("abyssal_echoes");
               actions.push({
                 actionId: lc.lich ? "desecrate_lich" : "desecrate",
@@ -3643,6 +3661,7 @@ export function solveCraftSspMdp(
     ) {
       let pAllTargets = 1;
       let anyEstimated = false;
+      let anyMixed = false;
       let anyFluxPutre = false;
       let anyProvFluxPutre = false;
       let extraFluxPutre = 0;
@@ -3667,6 +3686,7 @@ export function solveCraftSspMdp(
         if (targetSides[k] === "prefix") remDesP--;
         else remDesS--;
         if (targetDraw.isUniformEstimate) anyEstimated = true;
+        if (targetDraw.isMixedWeightEstimate) anyMixed = true;
         if (targetDraw.usedFlux) anyFluxPutre = true;
         if (targetDraw.provisionalFlux) anyProvFluxPutre = true;
         extraFluxPutre += targetDraw.extraCostEx;
@@ -3680,6 +3700,7 @@ export function solveCraftSspMdp(
         }
         const extraMechanics: string[] = [];
         if (anyEstimated) extraMechanics.push("desecrated_uniform_estimate");
+        if (anyMixed) extraMechanics.push("desecrated_mixed_weight_estimate");
         if (anyFluxPutre) extraMechanics.push("flux_swap");
         if (anyProvFluxPutre) extraMechanics.push("flux_provisional");
         actions.push({
@@ -4861,6 +4882,7 @@ export function solveCraftSspMdp(
   const mechanicsSet = new Set<string>();
   const usedAlloyIds = new Set<string>();
   let usedDesecratedEstimate = false;
+  let usedDesecratedMixedWeights = false;
   let usedProvisionalFlux = false;
 
   const collectExtraMechs = (stKey: string) => {
@@ -4871,6 +4893,8 @@ export function solveCraftSspMdp(
         usedAlloyIds.add(em.slice(6));
       } else if (em === "desecrated_uniform_estimate") {
         usedDesecratedEstimate = true;
+      } else if (em === "desecrated_mixed_weight_estimate") {
+        usedDesecratedMixedWeights = true;
       } else if (em === "flux_provisional") {
         usedProvisionalFlux = true;
       } else {
@@ -5041,6 +5065,11 @@ export function solveCraftSspMdp(
   if (usedDesecratedEstimate) {
     provisionalNotes.push(
       "Estimated Desecrated Odds: Bundled PoE2 1.0 data uses placeholder w=1 weights for Desecrated modifiers, so Desecrate unveil probabilities are community estimates uniformly weighted across eligible Desecrated modifiers per side (3 Well of Souls choices without replacement).",
+    );
+  }
+  if (usedDesecratedMixedWeights) {
+    provisionalNotes.push(
+      "Estimated Desecrated Odds (mixed pool): this Desecrated pool mixes verified weights with placeholder w=1 (weightKnown=false) tiers, so all eligible Desecrated tiers on the side are treated uniformly. Treat these odds as an estimate.",
     );
   }
   if (usedProvisionalFlux) {

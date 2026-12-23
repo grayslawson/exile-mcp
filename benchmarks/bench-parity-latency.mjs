@@ -19,6 +19,7 @@ const DIST_EXCHANGE = pathToFileURL(resolve(REPO_ROOT, "dist", "trade", "exchang
 const POB_XML_PATH = resolve(REPO_ROOT, "src", "eval", "fixtures", "pobs", "deadeye-ice-shot-lvl92.xml");
 const OUT_PATH = resolve(HERE, "results", "parity-latency.json");
 
+const PKG_VERSION = JSON.parse(readFileSync(resolve(REPO_ROOT, "package.json"), "utf8")).version;
 const api = await import(DIST_INDEX);
 const mcpMod = await import(DIST_SERVER);
 const exchangeMod = await import(DIST_EXCHANGE);
@@ -34,6 +35,7 @@ const MCP_ENVELOPE_KEYS = [
   "elicitation",
   "elicitation_hint",
   "feedback_hint",
+  "next_tools",
 ];
 
 function stripMcpEnvelope(payload, directObj) {
@@ -408,7 +410,7 @@ api.resetTrade2RateLimitState();
 const cleanBaseResult = await api.priceItemWithComps({
   item_text: PANDEMONIUM_BANE,
   liveComps: true,
-  trade: { fetchImpl: cleanBaseFetch, bypassCache: true, sleepImpl: async () => {} },
+  trade: { fetchImpl: cleanBaseFetch, bypassCache: true, noCache: true, sleepImpl: async () => {} },
 });
 
 // 3. Full dynamic /api/trade2/data/stats resolution
@@ -455,19 +457,20 @@ const dynRes1 = await api.searchTrade2(
       { text: "Gain # Rage when Hit by an Enemy", min: 2, desecrated: true },
     ],
   },
-  { fetchImpl: dynamicStatsFetch, bypassCache: true },
+  { fetchImpl: dynamicStatsFetch, bypassCache: true, noCache: true },
 );
 const dynRes2 = await api.searchTrade2(
   {
     unique_name: "Heart of the Well",
     stats: [{ text: "Gain # Rage when Hit by an Enemy", min: 1 }],
   },
-  { fetchImpl: dynamicStatsFetch, bypassCache: true },
+  { fetchImpl: dynamicStatsFetch, bypassCache: true, noCache: true },
 );
 
 const report = {
   generatedAt: new Date().toISOString(),
-  version: "0.2.0-alpha.4",
+  version: PKG_VERSION,
+  nodeVersion: process.version,
   patch: "1.0.0c",
   toolCount: mcpMod.EXILE_MCP_TOOLS.length,
   parityLatency: {

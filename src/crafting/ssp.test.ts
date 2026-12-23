@@ -3,7 +3,8 @@ import { resolveBundledModPool } from "../data/pools.js";
 import type { ModPoolSpec } from "../types.js";
 import { computeCraftPlan } from "./mdp.js";
 import { adviseMidCraft } from "./midcraft.js";
-import { DEFAULT_CRAFT_PRICES, mergeCraftPrices, solveCraftSspMdp, sspStateKey } from "./ssp.js";
+import { computeCraftOdds } from "./odds.js";
+import { DEFAULT_CRAFT_PRICES, mergeCraftPrices, solveCraftSspMdp, sspStateKey, summarizeDesecratedWeights } from "./ssp.js";
 import { validateCraftStep } from "./validate.js";
 
 const RARE_TARGET_RING_POOL: ModPoolSpec = {
@@ -704,5 +705,125 @@ Adds 1 to 10 Lightning Damage
     });
     expect(advPrefixFull.recommended_action).toMatch(/^(?:Greater |Perfect )?Chaos Orb/i);
     expect(advPrefixFull.recommended_action).not.toMatch(/Whittling|Annulment/i);
+  });
+});
+
+describe("Desecrated weightKnown estimation", () => {
+  const basePrefix = {
+    id: "base_life",
+    group: "life",
+    name: "Virile",
+    text: "+# to maximum Life",
+    side: "prefix" as const,
+    ilvl: 68,
+    weight: 5000,
+    tier: 1,
+  };
+
+  it("classifies uniform, mixed and fully verified Desecrated pools from weightKnown", () => {
+    expect(
+      summarizeDesecratedWeights([
+        { weight: 1, weightKnown: false },
+        { weight: 1, weightKnown: false },
+      ]),
+    ).toEqual({ isUniformEstimate: true, isMixedWeightEstimate: false, useEstimatedWeights: true });
+
+    expect(
+      summarizeDesecratedWeights([
+        { weight: 1, weightKnown: false },
+        { weight: 500, weightKnown: true },
+      ]),
+    ).toEqual({ isUniformEstimate: false, isMixedWeightEstimate: true, useEstimatedWeights: true });
+
+    expect(
+      summarizeDesecratedWeights([
+        { weight: 1, weightKnown: true },
+        { weight: 500 },
+      ]),
+    ).toEqual({ isUniformEstimate: false, isMixedWeightEstimate: false, useEstimatedWeights: false });
+  });
+
+  const desTier = (
+    id: string,
+    group: string,
+    text: string,
+    weight: number,
+    weightKnown: boolean,
+  ): ModPoolSpec["tiers"][number] => ({
+    id,
+    group,
+    name: "Kurgal's",
+    text,
+    side: "prefix",
+    ilvl: 60,
+    weight,
+    tier: 1,
+    influence: "Desecrated",
+    weightKnown,
+  });
+
+  it("computes uniform odds over the Desecrated-only pool when every tier is weightKnown=false", () => {
+    const pool: ModPoolSpec = {
+      itemClass: "Rings",
+      maxPrefixes: 3,
+      maxSuffixes: 3,
+      tiers: [
+        basePrefix,
+        desTier("des_target", "des_minion", "Minions deal #% increased Damage", 1, false),
+        desTier("des_pacified", "des_pacified", "Enemies Pinned by you are Pacified", 1, false),
+        desTier("des_noele", "des_noele", "Deal no Elemental Damage", 1, false),
+        desTier("des_echo", "des_echo", "Trigger Eternal Screams when you Pin a target", 1, false),
+      ],
+    };
+    const res = computeCraftOdds({ pool, ilvl: 82, target: "Minions deal #% increased Damage", lever: "desecrate" });
+    expect(res.desecratedWeightsEstimated).toBe(true);
+    expect(res.totalPoolWeight).toBe(4);
+    expect(res.targetWeight).toBe(1);
+    // Well of Souls offers 3 distinct groups out of 4 equally weighted groups -> 3/4.
+    expect(res.hitProbability).toBeCloseTo(0.75, 6);
+    expect(res.warnings?.some((w) => /placeholder w=1 weights/.test(w))).toBe(true);
+    expect(res.warnings?.some((w) => /mixed pool/i.test(w))).toBeFalsy();
+  });
+
+  it("flags mixed known/placeholder Desecrated pools and still estimates uniformly", () => {
+    const pool: ModPoolSpec = {
+      itemClass: "Rings",
+      maxPrefixes: 3,
+      maxSuffixes: 3,
+      tiers: [
+        basePrefix,
+        desTier("des_target", "des_minion", "Minions deal #% increased Damage", 500, true),
+        desTier("des_pacified", "des_pacified", "Enemies Pinned by you are Pacified", 1, false),
+        desTier("des_noele", "des_noele", "Deal no Elemental Damage", 1, false),
+        desTier("des_echo", "des_echo", "Trigger Eternal Screams when you Pin a target", 1, false),
+      ],
+    };
+    const res = computeCraftOdds({ pool, ilvl: 82, target: "Minions deal #% increased Damage", lever: "desecrate" });
+    expect(res.desecratedWeightsEstimated).toBe(true);
+    expect(res.totalPoolWeight).toBe(4);
+    expect(res.targetWeight).toBe(1);
+    expect(res.hitProbability).toBeCloseTo(0.75, 6);
+    expect(res.warnings?.some((w) => /mixed pool/i.test(w))).toBe(true);
+  });
+
+  it("does not treat a verified weight of 1 as a placeholder", () => {
+    const pool: ModPoolSpec = {
+      itemClass: "Rings",
+      maxPrefixes: 3,
+      maxSuffixes: 3,
+      tiers: [
+        desTier("des_target", "des_minion", "Minions deal #% increased Damage", 1, true),
+        desTier("des_pacified", "des_pacified", "Enemies Pinned by you are Pacified", 10, true),
+        desTier("des_noele", "des_noele", "Deal no Elemental Damage", 1, true),
+        desTier("des_echo", "des_echo", "Trigger Eternal Screams when you Pin a target", 1, true),
+      ],
+    };
+    const res = computeCraftOdds({ pool, ilvl: 82, target: "Minions deal #% increased Damage", lever: "desecrate" });
+    expect(res.desecratedWeightsEstimated).toBeUndefined();
+    expect(res.totalPoolWeight).toBe(13);
+    expect(res.targetWeight).toBe(1);
+    // Weighted draws over 4 groups differ from the uniform 3/4 estimate.
+    expect(res.hitProbability).toBeLessThan(0.75);
+    expect(res.warnings?.some((w) => /Desecrated mod weights are estimated/i.test(w))).toBeFalsy();
   });
 });

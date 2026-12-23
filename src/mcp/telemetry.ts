@@ -4,10 +4,12 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parsePoe2Item } from "../crafting/parser.js";
+import { isFlavourProseLine, isKnownModWording } from "../crafting/mod-wordings.js";
 import { resolveBundledModPool } from "../data/pools.js";
 import { normalizePriceSource, normalizePricingMethod, priceSourceForMethod, pricePoe2Item, type LeaguePricingStage } from "../economy/pricing.js";
 import { assertSafePublicUrl } from "../meta/creators.js";
 import { lruGet, lruSet } from "../net/httpLimits.js";
+import { formatUserAgent } from "../net/userAgent.js";
 import { EXILE_MCP_TOOLS, EXILE_MCP_VERSION } from "./server.js";
 
 /**
@@ -296,7 +298,7 @@ export async function postTelemetryEnvelope(
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "user-agent": `exile-mcp/${envelope.exileMcpVersion}`,
+        "user-agent": formatUserAgent(envelope.exileMcpVersion),
       },
       body,
       redirect: "manual",
@@ -322,6 +324,43 @@ function getTelemetrySafeTools(): Set<string> {
 
 function asPlainObj(v: unknown): Record<string, unknown> | null {
   return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+}
+
+const POB_ENGINE_MODES = new Set(["http", "local", "none"]);
+const POB_ESTIMATION_METHODS = new Set(["none", "heuristic_estimate", "pob_engine"]);
+const POB_FAILURE_STAGES = new Set(["config", "spawn", "startup", "timeout", "protocol", "http", "engine", "input", "unknown"]);
+
+function isNinjaCharacterUrlRefusal(error: unknown, message: string | null): boolean {
+  if (asPlainObj(error)?.name === "NinjaCharacterUrlError") return true;
+  return Boolean(
+    message &&
+      /poe\.ninja character\/profile pages/i.test(message) &&
+      /does not call or bypass/i.test(message),
+  );
+}
+
+function pobFailureStageFrom(sc: Record<string, unknown> | null | undefined, error: unknown): string | undefined {
+  const stats = asPlainObj(sc?.stats);
+  const provenance = asPlainObj(sc?.provenance);
+  const candidates = [
+    asPlainObj(error)?.failureStage,
+    sc?.failure_stage,
+    sc?.engine_failure_stage,
+    sc?.engineFailureStage,
+    stats?.engine_failure_stage,
+    provenance?.failure_stage,
+  ];
+  for (const c of candidates) {
+    if (typeof c === "string" && POB_FAILURE_STAGES.has(c)) return c;
+  }
+  return undefined;
+}
+
+function firstAllowedString(values: unknown[], allowed: Set<string> | null): string | undefined {
+  for (const v of values) {
+    if (typeof v === "string" && v.trim() && (allowed === null || allowed.has(v))) return v;
+  }
+  return undefined;
 }
 
 const POB_FINGERPRINT_TOOLS = new Set([
@@ -552,7 +591,7 @@ function normalizeUnknownModTemplate(raw: string): string | null {
   return templated;
 }
 
-function extractUnknownModTemplates(sc: Record<string, unknown>, tool: string): string[] | 0 | undefined {
+export function extractUnknownModTemplates(sc: Record<string, unknown>, tool: string): string[] | 0 | undefined {
   const candidates: string[] = [];
   for (const arrKey of ["unknownModTemplates", "unknownMods", "unrecognizedMods"] as const) {
     const arr = sc[arrKey];
@@ -585,6 +624,8 @@ function extractUnknownModTemplates(sc: Record<string, unknown>, tool: string): 
   for (const raw of candidates) {
     const tmpl = normalizeUnknownModTemplate(raw);
     if (!tmpl || seen.has(tmpl)) continue;
+    // Flavour/lore lines and known real 1.0 wordings are not unknown mod templates.
+    if (isKnownModWording(tmpl) || isFlavourProseLine(tmpl)) continue;
     seen.add(tmpl);
     unique.push(tmpl);
     if (unique.length >= 5) break;
@@ -718,6 +759,10 @@ const ALLOWED_ILVL_BANDS = new Set(["<65", "65-74", "75-80", "81-82", "83+"]);
 const ALLOWED_ATTEMPTS_BANDS = new Set(["1", "2-5", "6-15", "16-50", "51+"]);
 const ALLOWED_RATIO_BANDS = new Set(["<0.5x", "0.5-0.8x", "0.8-1.2x", "1.2-2x", ">2x"]);
 const ALLOWED_LATENCY_BANDS = new Set(["<100ms", "100-500ms", "500-2000ms", "2000ms+"]);
+/** Phase-timed tools whose `debug.phase_ms` buckets are copied into the telemetry summary (ms, capped). */
+const PHASE_TIMING_TOOLS = new Set(["poe2_bulk_craft", "poe2_profit_craft", "poe2_build_guides"]);
+const PHASE_MS_KEYS = ["search_ms", "price_fetch_ms", "solver_ms", "comps_ms", "index_ms", "feeds_ms"] as const;
+const PHASE_MS_CAP = 3_600_000;
 
 const ALLOWED_TARGET_FAMILIES = new Set([
   "life",
@@ -787,6 +832,22 @@ function bucketLatencyMs(ms: number): "<100ms" | "100-500ms" | "500-2000ms" | "2
   return "2000ms+";
 }
 
+/** Canonical, privacy-safe triage bucket for an explain_mechanic topic ("what is stun" -> "stun"). */
+function bucketMechanicTopic(raw: string): string | undefined {
+  const cleaned = sanitizeTelemetryString(raw, 240)
+    .toLowerCase()
+    .replace(/[^a-z0-9+#%'\s-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(
+      /^(?:(?:what|how|why|when)\s+(?:is|are|was|were|does|do|did|can|should)\b|explain(?:\s+how)?|tell me about|describe)\s+/,
+      "",
+    )
+    .trim();
+  if (!cleaned) return undefined;
+  return cleaned.slice(0, 64).trim();
+}
+
 function countViolations(arr: unknown): number {
   if (!Array.isArray(arr)) return 0;
   return arr.length;
@@ -823,6 +884,12 @@ export function extractTelemetryOutcome(
   if (errMsg) {
     summary.error = sanitizeTelemetryString(errMsg, 200);
   }
+  // Expected refusals (e.g. poe.ninja share pages we deliberately do not fetch) are informative, not tool errors.
+  if (isNinjaCharacterUrlRefusal(error, errMsg) || isNinjaCharacterUrlRefusal(rpcError, errMsg)) {
+    summary.expected_refusal = true;
+  }
+  const earlyFailureStage = pobFailureStageFrom(sc, error);
+  if (earlyFailureStage) summary.failure_stage = earlyFailureStage;
 
   if (!sc) return summary;
 
@@ -1288,6 +1355,8 @@ export function extractTelemetryOutcome(
     tool === "poe2_rune_compare" ||
     tool === "poe2_upgrade_efficiency"
   ) {
+    const provenance = asPlainObj(sc.provenance);
+    const stats = asPlainObj(sc.stats);
     const rawMethod =
       typeof sc.engineMode === "string"
         ? sc.engineMode
@@ -1297,10 +1366,33 @@ export function extractTelemetryOutcome(
             ? sc.method
             : typeof sc.calculation === "string"
               ? sc.calculation
-              : undefined;
+              : typeof stats?.estimation_method === "string"
+                ? stats.estimation_method
+                : typeof provenance?.pob_engine_mode === "string"
+                  ? provenance.pob_engine_mode
+                  : undefined;
     if (rawMethod) {
-      summary.engineMode = /pob|engine/i.test(rawMethod) ? "pob_engine" : "heuristic";
+      summary.engineMode = /pob|engine|local|http/i.test(rawMethod) ? "pob_engine" : "heuristic";
     }
+    const pobEngineMode = firstAllowedString(
+      [provenance?.pob_engine_mode, sc.pob_engine_mode, sc.pobEngineMode, sc.engineMode],
+      POB_ENGINE_MODES,
+    );
+    if (pobEngineMode) summary.pob_engine_mode = pobEngineMode;
+    const estimationMethod = firstAllowedString(
+      [stats?.estimation_method, sc.estimation_method, sc.estimationMethod],
+      POB_ESTIMATION_METHODS,
+    );
+    if (estimationMethod) summary.estimation_method = estimationMethod;
+    const dpsAdjustmentMethod = firstAllowedString(
+      [stats?.dps_adjustment_method, sc.dps_adjustment_method, sc.dpsAdjustmentMethod],
+      null,
+    );
+    if (dpsAdjustmentMethod) {
+      summary.dps_adjustment_method = sanitizeTelemetryString(dpsAdjustmentMethod, 80);
+    }
+    const failureStage = earlyFailureStage ?? pobFailureStageFrom(sc, error);
+    if (failureStage) summary.failure_stage = failureStage;
     const build = asPlainObj(sc.build) ?? asPlainObj(sc.character);
     const ascendancy =
       typeof build?.ascendancy === "string"
@@ -1454,8 +1546,29 @@ export function extractTelemetryOutcome(
           ? sc.peers.length
           : undefined;
     if (peerCount !== undefined) summary.peerCount = peerCount;
+  } else if (PHASE_TIMING_TOOLS.has(tool)) {
+    const debug = asPlainObj(sc.debug);
+    const phaseMs = asPlainObj(debug?.phase_ms);
+    const phases: Record<string, number> = {};
+    if (phaseMs) {
+      for (const key of PHASE_MS_KEYS) {
+        const v = phaseMs[key];
+        if (typeof v === "number" && Number.isFinite(v) && v >= 0) {
+          phases[key] = Math.min(PHASE_MS_CAP, Math.round(v));
+        }
+      }
+    }
+    const total = debug?.total_ms;
+    if (typeof total === "number" && Number.isFinite(total) && total >= 0) {
+      phases.total_ms = Math.min(PHASE_MS_CAP, Math.round(total));
+    }
+    if (Object.keys(phases).length > 0) {
+      summary.phase_ms = phases;
+    }
   } else if (tool === "poe2_explain_mechanic") {
     summary.matched = Boolean(sc.matched);
+    const topic = bucketMechanicTopic(typeof sc.query === "string" ? sc.query : "");
+    if (topic) summary.topic = topic;
   } else if (tool === "poe2_search_knowledge") {
     summary.matched = Array.isArray(sc.results) && sc.results.length > 0 && !sc.coverage_gap;
   }

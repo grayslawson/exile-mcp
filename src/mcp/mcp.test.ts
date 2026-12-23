@@ -13,6 +13,7 @@ import {
 import { createExileMcpHttpServer, verifyBearerToken } from "./cli.js";
 import { POE2_RULES_MD, runInit } from "./init.js";
 import { checkPoe2Copy } from "../knowledge/glossary.js";
+import { formatDataVintage, getDataVintage } from "../data/vintage.js";
 import {
   attachNextToolHints,
   attachUpdateAvailableNotice,
@@ -244,6 +245,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
       version: EXILE_MCP_VERSION,
       patch: "1.0.0c",
       verifiedByRulesEngine: true,
+      data_vintage: formatDataVintage(),
     });
   });
 
@@ -552,6 +554,15 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(statusOut.name).toBe("exile-mcp");
     expect(statusOut.version).toBe(EXILE_MCP_VERSION);
     expect(statusOut.trade_rate_limit).toBeDefined();
+    expect(statusOut.data_vintage).toMatchObject({
+      gamePatches: ["1.0.0", "1.0.0B", "1.0.0C"],
+      defaultPatch: "1.0.0C",
+      liveCatalog: { version: "1.0", league: "Conquerors of Wraeclast" },
+      pobData: { version: "0.27.0", sourceVersion: "PoB2 0.27.0" },
+      neverSinkFilterReference: "1.0.1a",
+    });
+    expect(statusOut.data_vintage.processedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(getDataVintage().liveCatalog?.version).toBe("1.0");
 
     await expect(executeExileMcpTool("nonexistent_tool")).rejects.toThrow(ExileMcpToolError);
   });
@@ -1531,5 +1542,20 @@ describe("next-tool hints in errors and empty results (H5)", () => {
       params: { name: "poe2_not_a_tool", arguments: {} },
     });
     expect(unknownRes?.error?.message).toContain("poe2_module");
+  });
+
+  it("rejects poe2_search_knowledge with an empty or whitespace query", async () => {
+    const handle = createExileMcpMcpHandler();
+    for (const query of ["", "   ", "\t\n"]) {
+      const res = await handle({
+        jsonrpc: "2.0",
+        id: "empty-knowledge-query",
+        method: "tools/call",
+        params: { name: "poe2_search_knowledge", arguments: { query } },
+      });
+      const result = res?.result as { isError?: boolean; content?: Array<{ text: string }> };
+      expect(result.isError).toBe(true);
+      expect(result.content?.[0]?.text).toContain("non-empty query");
+    }
   });
 });

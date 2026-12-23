@@ -1,9 +1,14 @@
-import { DEFAULT_EX_PER_DIV } from "./divineRate.js";
+import { DEFAULT_EX_PER_CHAOS, DEFAULT_EX_PER_DIV } from "./divineRate.js";
+
+const chaosToEx = (chaos: number): number => Math.round(chaos * DEFAULT_EX_PER_CHAOS * 100) / 100;
+const divToEx = (div: number): number => Math.round(div * DEFAULT_EX_PER_DIV);
 
 export interface BossDropSpec {
   item: string;
   dropRate: number; // 0..1
   defaultPriceEx: number;
+  /** Present when the dated source snapshot quoted this drop in Chaos Orbs: defaultPriceEx = chaosPrice * DEFAULT_EX_PER_CHAOS. */
+  chaosPrice?: number;
 }
 
 export interface BossSpec {
@@ -15,6 +20,8 @@ export interface BossSpec {
   /** Set when drop rates come from a recorded community sample instead of provisional estimates. */
   provenance?: "community_sample_100_runs";
   sourceUrl?: string;
+  /** ISO date the community page's Current Value price column was read; absent = provisional pre-launch defaults. */
+  pricesAsOf?: string;
 }
 
 export const POE2_PINNACLE_BOSSES: readonly BossSpec[] = [
@@ -55,23 +62,26 @@ export const POE2_PINNACLE_BOSSES: readonly BossSpec[] = [
   {
     // Drop rates = counts per 100 recorded empowered runs (Farm of Exile). Grip of Kulemak (guaranteed ring) is
     // excluded on purpose: its value depends on the desecrated mods it rolls.
-    // Divine-priced rows use 266 ex/div (live 1.0.0c poe2scout rate). Chaos-only rows (Rib, Darkness Enthroned, Unborn Lich,
-    // Tecrod's Revenge) have no verified chaos->ex rate, so they stay 0 until priceOverrides supplies live prices.
+    // Default prices are the same page's "Current Value" column read 2026-12-22 (page written 12/3/2026):
+    // div quotes at DEFAULT_EX_PER_DIV (266 ex/div, live 1.0.0c poe2scout rate) and chaos-only drops (Darkness
+    // Enthroned, The Unborn Lich, Tecrod's Revenge) at DEFAULT_EX_PER_CHAOS (11.79 ex per Chaos Orb). They are a
+    // dated snapshot, not a live quote: pass priceOverrides for current ROI.
     id: "kulemak",
     name: "Vessel of Kulemak (empowered)",
     entryItem: "Kulemak's Invitation",
-    defaultEntryEx: 132,
+    defaultEntryEx: divToEx(3.1),
     provenance: "community_sample_100_runs",
     sourceUrl: "https://farmofexile.com/poe2/article/vessel-of-kulemak-empowered",
+    pricesAsOf: "2026-12-22",
     drops: [
-      { item: "Ancient Jawbone", dropRate: 0.36, defaultPriceEx: 192 },
-      { item: "Ancient Rib", dropRate: 0.35, defaultPriceEx: 0 },
-      { item: "Ancient Collarbone", dropRate: 0.29, defaultPriceEx: 168 },
+      { item: "Ancient Jawbone", dropRate: 0.36, defaultPriceEx: divToEx(6.1) },
+      { item: "Ancient Rib", dropRate: 0.35, defaultPriceEx: divToEx(2.2) },
+      { item: "Ancient Collarbone", dropRate: 0.29, defaultPriceEx: divToEx(2.7) },
       { item: "Divine Orb", dropRate: 0.16, defaultPriceEx: DEFAULT_EX_PER_DIV },
-      { item: "Darkness Enthroned", dropRate: 0.59, defaultPriceEx: 0 },
-      { item: "The Unborn Lich", dropRate: 0.38, defaultPriceEx: 0 },
-      { item: "Undying Hate", dropRate: 0.03, defaultPriceEx: 336 },
-      { item: "Tecrod's Revenge", dropRate: 0.07, defaultPriceEx: 0 },
+      { item: "Darkness Enthroned", dropRate: 0.59, defaultPriceEx: chaosToEx(0.3), chaosPrice: 0.3 },
+      { item: "The Unborn Lich", dropRate: 0.38, defaultPriceEx: chaosToEx(0.1), chaosPrice: 0.1 },
+      { item: "Undying Hate", dropRate: 0.03, defaultPriceEx: divToEx(1.1) },
+      { item: "Tecrod's Revenge", dropRate: 0.07, defaultPriceEx: chaosToEx(3.07), chaosPrice: 3.07 },
     ],
   },
   {
@@ -87,6 +97,9 @@ export const POE2_PINNACLE_BOSSES: readonly BossSpec[] = [
   },
 ];
 
+export type BossEvRowProvenance = "provisional_pre_launch_estimates" | "community_sample_100_runs";
+export type BossEvProvenance = BossEvRowProvenance | "mixed_community_sample_and_provisional";
+
 export interface BossEvRow {
   boss: string;
   entry_item: string;
@@ -95,13 +108,18 @@ export interface BossEvRow {
   expected_profit_ex: number;
   roi_pct: number;
   top_chase: string;
-  provenance: "provisional_pre_launch_estimates" | "community_sample_100_runs";
+  provenance: BossEvRowProvenance;
+  /** ISO date the row's default prices were read from the dated community snapshot; absent = provisional defaults. */
+  prices_as_of?: string;
   source_url?: string;
 }
 
 export interface BossEvResult {
   patch: string;
-  provenance: "provisional_pre_launch_estimates";
+  /** Aggregate of the per-row provenance values: one source if all rows agree, otherwise `mixed_community_sample_and_provisional`. */
+  provenance: BossEvProvenance;
+  /** Per-row provenance keyed by boss id (kulemak = community sample, the rest = provisional pre-launch estimates). */
+  provenance_by_boss: Record<string, BossEvRowProvenance>;
   caveat: string;
   bosses: BossEvRow[];
 }
@@ -118,6 +136,7 @@ export function computeBossEv(priceOverrides: Record<string, number> = {}): Boss
     return fallback;
   };
 
+  const provenanceByBoss: Record<string, BossEvRowProvenance> = {};
   const bosses: BossEvRow[] = POE2_PINNACLE_BOSSES.map((b) => {
     const entry = lookup(b.entryItem, b.defaultEntryEx);
     let ev = 0;
@@ -134,6 +153,8 @@ export function computeBossEv(priceOverrides: Record<string, number> = {}): Boss
     }
     const profit = ev - entry;
     const roi = entry > 0 ? (profit / entry) * 100 : 0;
+    const provenance: BossEvRowProvenance = b.provenance ?? "provisional_pre_launch_estimates";
+    provenanceByBoss[b.id] = provenance;
     return {
       boss: b.name,
       entry_item: b.entryItem,
@@ -142,17 +163,23 @@ export function computeBossEv(priceOverrides: Record<string, number> = {}): Boss
       expected_profit_ex: Math.round(profit),
       roi_pct: Math.round(roi * 10) / 10,
       top_chase: topChase,
-      provenance: b.provenance ?? ("provisional_pre_launch_estimates" as const),
+      provenance,
+      ...(b.pricesAsOf ? { prices_as_of: b.pricesAsOf } : {}),
       ...(b.sourceUrl ? { source_url: b.sourceUrl } : {}),
     };
   }).sort((a, b) => b.expected_profit_ex - a.expected_profit_ex);
 
+  const distinct = [...new Set(Object.values(provenanceByBoss))];
+  const provenance: BossEvProvenance =
+    distinct.length === 1 ? distinct[0]! : "mixed_community_sample_and_provisional";
+
   const caveat =
-    "PoE2 1.0.0 boss drop rates and default ex prices are provisional pre-launch estimates pending live Conquerors of Wraeclast market telemetry; pass live priceOverrides from poe2scout for current ROI.";
+    "Per-row provenance: Vessel of Kulemak drop rates are a 100-run community sample (Farm of Exile) and its default prices are that page's Current Value column read 2026-12-22 (div quotes at 266 ex/div, Chaos Orb quotes at 11.79 ex/chaos); the other four pinnacle bosses still use provisional pre-launch drop rates and prices. Pass live priceOverrides from poe2scout for current ROI.";
 
   return {
     patch: "1.0.0",
-    provenance: "provisional_pre_launch_estimates",
+    provenance,
+    provenance_by_boss: provenanceByBoss,
     caveat,
     bosses,
   };

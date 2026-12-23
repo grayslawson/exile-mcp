@@ -49,7 +49,7 @@ import {
 import { startOverlayServer } from "../overlay/server.js";
 import { auditPobBuild, auditPobBuildWithEngine, comparePobBuilds } from "../pob/audit.js";
 import { buildBundleToIndexedBuild, importPoe2BuildFromPath } from "../pob/buildFile.js";
-import { engineStatus, resolveEngine } from "../pob/engine.js";
+import { engineStatus, pobSetupCommand, resolveEngine } from "../pob/engine.js";
 import { explainBuildCalc } from "../pob/explainCalc.js";
 import { listLocalPobBuilds, readLocalPobBuild } from "../pob/localDiscovery.js";
 import { simulateMapClear } from "../pob/mapClear.js";
@@ -108,6 +108,7 @@ import {
   resolveTextOrFileInput,
   type JsonRpcRequest,
 } from "./server.js";
+import { EXILE_MCP_USER_AGENT } from "../net/userAgent.js";
 import { POE2_MODULE_TOOL_DEF, resolveMcpProfile, type McpProfile } from "./profile.js";
 
 const MAX_HTTP_BODY_BYTES = 2 * 1024 * 1024; // 2 MiB
@@ -933,6 +934,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       pobEngine.available
         ? `  PoB2 Engine: ACTIVE (${pobEngine.mode}: ${pobEngine.detail}; bundled scripts: ${pobEngine.bundledScripts ? "yes" : "no"}${pobEngine.pob?.trees.length ? `; trees: ${pobEngine.pob.trees.join(", ")}` : ""})`
         : `  PoB2 Engine: HEURISTIC-ONLY (${pobEngine.detail}; bundled scripts: ${pobEngine.bundledScripts ? "yes" : "no"})${pobEngine.hint ? ` — ${pobEngine.hint}` : ""}`,
+      ...(pobEngine.available ? [] : [`  PoB2 Setup: ${pobSetupCommand()}`]),
       `  Trade2 Auth: ${trade2Auth ? "EXILE_MCP_POESESSID set (signed-in weighted searches enabled)" : "anonymous (set EXILE_MCP_POESESSID for weighted searches)"}`,
       `  Real Evals: ${realEvals.active} active, ${realEvals.pending} pending (${realEvals.total} total in data/real-questions-1.0.json)${realEvals.error ? ` [error: ${realEvals.error}]` : ""}`,
       ...(updateInfo
@@ -1646,7 +1648,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         },
         {
           defaultLeague,
-          userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+          userAgent: EXILE_MCP_USER_AGENT,
         },
       );
       printOutput(out, asJson, [
@@ -1683,7 +1685,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         },
         {
           defaultLeague,
-          userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+          userAgent: EXILE_MCP_USER_AGENT,
         },
       );
       printOutput(out, asJson, [
@@ -1718,7 +1720,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         },
         {
           defaultLeague,
-          userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+          userAgent: EXILE_MCP_USER_AGENT,
         },
       );
       printOutput(out, asJson, [
@@ -1748,7 +1750,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         },
         {
           defaultLeague,
-          userAgent: `exile-mcp/${EXILE_MCP_VERSION} (+https://github.com/grayslawson/exile-mcp)`,
+          userAgent: EXILE_MCP_USER_AGENT,
         },
       );
       printOutput(out, asJson, [

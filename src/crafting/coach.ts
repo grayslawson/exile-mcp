@@ -64,7 +64,7 @@ export function runCraftCoach(input: CraftCoachInput): CraftCoachResult {
     (parsed.itemClass ? resolveBundledModPool(parsed.itemClass) : null);
   const pool = refineBasePoolForTargets(base, targets);
   if (!pool) {
-    throw new Error(`No bundled mod pool for "${parsed.baseType || parsed.itemClass}".`);
+    throw new Error(`No bundled mod pool for "${parsed.baseType || parsed.itemClass || "(unrecognized item text)"}".`);
   }
 
   const advice = adviseMidCraft({ item_text: input.itemText, pool, targets, prices: input.prices });

@@ -178,7 +178,8 @@ export function triageTelemetryEvents(events, opts = {}) {
 
       const toolStat = byTool.get(tool) ?? { count: 0, errors: 0, maxLatencyMs: 0 };
       toolStat.count++;
-      if (!ok) toolStat.errors++;
+      const expectedRefusal = summary.expected_refusal === true;
+      if (!ok && !expectedRefusal) toolStat.errors++;
       if (latencyMs > toolStat.maxLatencyMs) toolStat.maxLatencyMs = latencyMs;
       byTool.set(tool, toolStat);
 
@@ -226,7 +227,7 @@ export function triageTelemetryEvents(events, opts = {}) {
         });
       }
 
-      if (!ok || typeof summary.error === "string") {
+      if ((!ok || typeof summary.error === "string") && !expectedRefusal) {
         const rawErr = typeof summary.error === "string" ? summary.error : "tool_error";
         const key = `${tool}::${normalizeErrorKey(rawErr)}`;
         const prev = errorsMap.get(key) ?? { tool, error: rawErr, count: 0, latestAt: eventTs };

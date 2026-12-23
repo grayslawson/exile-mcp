@@ -1940,7 +1940,7 @@
         const pb = ph.pricingBuckets || {};
         const ps = ph.priceSourceCounts || {};
         $("pricing-health-sub").textContent = `${fmtNum(ph.totalPriceChecks || 0)} price checks · ${fmtNum(pb.liveComps || 0)} live / ${fmtNum(pb.heuristicFallback || 0)} heuristic / ${fmtNum(pb.zeroCompFallback || 0)} zero-comp / ${fmtNum(pb.unknownMethod || 0)} unknown`;
-        const rateRows = (ph.rateLimitByTool || []).map((r) => `<tr><td class="mono text-muted">429 · ${esc(r.tool)}</td><td class="num mono text-ink">${fmtNum(r.count)}</td></tr>`).join("");
+        const rateRows = (snap.rateLimitByTool || []).map((r) => `<tr><td class="mono text-muted">429 · ${esc(r.tool)}</td><td class="num mono text-ink">${fmtNum(r.count)}</td></tr>`).join("");
         $("pricing-health-wrap").innerHTML = `<table><tbody>
             <tr><td class="mono text-muted">Price checks</td><td class="num mono text-ink">${fmtNum(ph.totalPriceChecks || 0)}</td></tr>
             <tr><td class="mono text-muted">Live comps</td><td class="num mono text-ink">${fmtNum(ph.liveCompsCount || 0)}</td></tr>
