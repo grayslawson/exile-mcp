@@ -886,7 +886,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
     const updateInfo = boolFlag(flags, "check-updates")
       ? await checkForUpdate({ currentVersion: EXILE_MCP_VERSION })
       : readCachedUpdateCheck({ currentVersion: EXILE_MCP_VERSION });
-    const pobStatus = await engineStatus();
+    const pobStatus = await engineStatus(undefined, undefined, { probe: true });
     const bundledPobScripts = existsSync(fileURLToPath(new URL("../../data/pob-engine/engine.lua", import.meta.url)));
     const pobEngine = {
       ...pobStatus,
@@ -933,7 +933,9 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       ...(telemetryTip ? [`  Tip: ${telemetryTip}`] : []),
       pobEngine.available
         ? `  PoB2 Engine: ACTIVE (${pobEngine.mode}: ${pobEngine.detail}; bundled scripts: ${pobEngine.bundledScripts ? "yes" : "no"}${pobEngine.pob?.trees.length ? `; trees: ${pobEngine.pob.trees.join(", ")}` : ""})`
-        : `  PoB2 Engine: HEURISTIC-ONLY (${pobEngine.detail}; bundled scripts: ${pobEngine.bundledScripts ? "yes" : "no"})${pobEngine.hint ? ` — ${pobEngine.hint}` : ""}`,
+        : pobEngine.failureStage
+          ? `  PoB2 Engine: UNUSABLE (${pobEngine.mode}; failure_stage=${pobEngine.failureStage}: ${pobEngine.detail}; bundled scripts: ${pobEngine.bundledScripts ? "yes" : "no"})${pobEngine.hint ? ` — ${pobEngine.hint}` : ""}`
+          : `  PoB2 Engine: HEURISTIC-ONLY (${pobEngine.detail}; bundled scripts: ${pobEngine.bundledScripts ? "yes" : "no"})${pobEngine.hint ? ` — ${pobEngine.hint}` : ""}`,
       ...(pobEngine.available ? [] : [`  PoB2 Setup: ${pobSetupCommand()}`]),
       `  Trade2 Auth: ${trade2Auth ? "EXILE_MCP_POESESSID set (signed-in weighted searches enabled)" : "anonymous (set EXILE_MCP_POESESSID for weighted searches)"}`,
       `  Real Evals: ${realEvals.active} active, ${realEvals.pending} pending (${realEvals.total} total in data/real-questions-1.0.json)${realEvals.error ? ` [error: ${realEvals.error}]` : ""}`,

@@ -328,7 +328,7 @@ function asPlainObj(v: unknown): Record<string, unknown> | null {
 
 const POB_ENGINE_MODES = new Set(["http", "local", "none"]);
 const POB_ESTIMATION_METHODS = new Set(["none", "heuristic_estimate", "pob_engine"]);
-const POB_FAILURE_STAGES = new Set(["config", "spawn", "startup", "timeout", "protocol", "http", "engine", "input", "unknown"]);
+const POB_FAILURE_STAGES = new Set(["config", "spawn", "startup", "syntax", "timeout", "protocol", "http", "engine", "input", "unknown"]);
 
 function isNinjaCharacterUrlRefusal(error: unknown, message: string | null): boolean {
   if (asPlainObj(error)?.name === "NinjaCharacterUrlError") return true;

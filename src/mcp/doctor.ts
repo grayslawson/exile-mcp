@@ -188,7 +188,7 @@ async function checkPobEngine(
   platform: NodeJS.Platform,
 ): Promise<DoctorCheck> {
   const hasBundledScripts = existsSync(join(dataDir, "pob-engine", "engine.lua"));
-  const status = await engineStatus(env, fetchImpl);
+  const status = await engineStatus(env, fetchImpl, { probe: true });
   if (status.available) {
     const trees = status.pob?.trees.length ? `; trees: ${status.pob.trees.join(", ")}` : "";
     return {
@@ -196,6 +196,16 @@ async function checkPobEngine(
       label: "PoB2 LuaJIT",
       status: "pass",
       detail: `Active (${status.mode}: ${status.detail}${trees})`,
+    };
+  }
+  if (status.failureStage) {
+    const trees = status.pob?.trees.length ? `; trees: ${status.pob.trees.join(", ")}` : "";
+    return {
+      id: "pob-engine",
+      label: "PoB2 LuaJIT",
+      status: "fail",
+      detail: `Not usable (${status.failureStage}: ${status.detail}${trees})`,
+      fix: status.hint ?? `One-command setup (PoB2 v0.27.0+): ${pobSetupCommand(platform)}`,
     };
   }
   return {

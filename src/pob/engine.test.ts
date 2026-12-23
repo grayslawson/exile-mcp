@@ -4,14 +4,21 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   EngineError,
+  LUAJIT_LUAU_MIN_VERSION,
   NoEngineError,
   POB2_MIN_VERSION,
   POB2_REPO_URL,
+  checkoutUsesLuauSyntax,
+  detectLuauSyntaxFailure,
+  engineStatus,
+  parseLuajitVersion,
   pobSetupCommand,
   resolveCommand,
   resolveEngine,
   resolvePobSrc,
+  runOp,
   searchLuajit,
+  shutdownEngine,
 } from "./engine.js";
 
 let root = "";
@@ -46,7 +53,14 @@ describe("PoB2 engine setup metadata", () => {
     }
     expect(pobSetupCommand("win32")).toContain("scoop install luajit");
     expect(pobSetupCommand("darwin")).toContain("brew install luajit");
-    expect(pobSetupCommand("linux")).toContain("apt-get install -y luajit");
+    // Distro LuaJIT packages often predate the 2026-07-20 Luau-syntax backport, so Linux builds LuaJIT from git.
+    expect(pobSetupCommand("linux")).toContain("github.com/LuaJIT/LuaJIT");
+    expect(pobSetupCommand("linux")).toContain("make -C ~/luajit");
+    expect(pobSetupCommand("linux")).not.toContain("apt-get install -y luajit");
+  });
+
+  it("pins the minimum LuaJIT build that parses Luau-style PoB2 syntax", () => {
+    expect(LUAJIT_LUAU_MIN_VERSION).toBe("2.1.1784535649");
   });
 
   it("NoEngineError mentions the PoB2 version and setup command, and carries the config stage", () => {
@@ -140,6 +154,132 @@ describe("resolveEngine", () => {
     const cfg = resolveEngine({ EXILE_MCP_POB_SRC: pob, LUAJIT: missing, PATH: "" });
     expect(cfg.mode).toBe("none");
     if (cfg.mode === "none") expect(cfg.reason).toContain(`LUAJIT=${missing} could not be run: not an existing file or a command on PATH`);
+  });
+});
+
+describe("PoB2 >=0.24 Luau-style syntax handling", () => {
+  it("parses LuaJIT version banners and flags pre-2026-07-20 builds as too old", () => {
+    const old = parseLuajitVersion("LuaJIT 2.1.0-beta3 -- Copyright (C) 2005-2017 Mike Pall.");
+    expect(old.version).toBe("2.1.0-beta3");
+    expect(old.luauSyntax).toBe(false);
+    expect(parseLuajitVersion("LuaJIT 2.1.1784360928 -- Copyright (C) 2005-2026 Mike Pall.").luauSyntax).toBe(false);
+    expect(parseLuajitVersion("LuaJIT 2.1.1784535649 -- Copyright (C) 2005-2026 Mike Pall.").luauSyntax).toBe(true);
+    expect(parseLuajitVersion("LuaJIT 2.1.1784580905 -- Copyright (C) 2005-2026 Mike Pall.").luauSyntax).toBe(true);
+    expect(parseLuajitVersion("LuaJIT 2.1.1795877850 -- Copyright (C) 2005-2026 Mike Pall.").luauSyntax).toBe(true);
+    expect(parseLuajitVersion("not a lua banner").luauSyntax).toBeNull();
+  });
+
+  it("classifies the #102 parse error from LuaJIT stderr", () => {
+    const failure = detectLuauSyntaxFailure(
+      "luajit: _SimpleGraphic.def.lua:497: PLoadModule() error loading 'Modules/Main.lua': Modules/Main.lua:340: '=' expected near '+'",
+    );
+    expect(failure).not.toBeNull();
+    expect(failure?.feature).toContain("compound assignment");
+    expect(failure?.errLine).toContain("Modules/Main.lua:340");
+    expect(detectLuauSyntaxFailure("Modules/BuildExportPoE2.lua:153: '=' expected near 'end'")?.feature).toContain("continue");
+    expect(detectLuauSyntaxFailure("Modules/Calc.lua:12: unexpected symbol near '?'")?.feature).toContain("optional chaining");
+    expect(detectLuauSyntaxFailure("cannot open Modules/Main.lua: No such file or directory")).toBeNull();
+  });
+
+  it("detects Luau-style syntax in a PoB2 checkout but not in pre-0.24 Lua", () => {
+    const modern = makePobCheckout(join(root, "modern"));
+    writeFileSync(join(modern, "src", "Modules", "Main.lua"), "local function f(t)\n  local n = 1\n  n += 2\n  return t?.x\nend\n");
+    expect(checkoutUsesLuauSyntax(join(modern, "src"))).toBe(true);
+
+    const old = makePobCheckout(join(root, "old"));
+    writeFileSync(join(old, "src", "Modules", "Main.lua"), "local function f(t)\n  local n = t.x or 1\n  return n + 2\nend\n");
+    expect(checkoutUsesLuauSyntax(join(old, "src"))).toBe(false);
+  });
+});
+
+describe.skipIf(process.platform === "win32")("engineStatus / runOp honesty on incompatible LuaJIT", () => {
+  afterEach(() => {
+    shutdownEngine();
+  });
+
+  function modernPobCheckout(dir: string): string {
+    const pob = makePobCheckout(dir);
+    writeFileSync(join(pob, "src", "Modules", "Main.lua"), "local n = 1\nn += 2\n");
+    writeFileSync(join(pob, "src", "GameVersions.lua"), 'treeVersionList = { "1_0" }\n');
+    return pob;
+  }
+
+  it("doctor-facing engineStatus flags an old LuaJIT against a Luau-syntax checkout as failure_stage syntax", async () => {
+    const pob = modernPobCheckout(join(root, "pob"));
+    const bin = join(root, "bin");
+    mkdirSync(bin, { recursive: true });
+    const luajit = makeExecutable(bin, "luajit", 'echo "LuaJIT 2.1.0-beta3"');
+    const env = { EXILE_MCP_POB_SRC: pob, LUAJIT: luajit, PATH: bin };
+    const status = await engineStatus(env, fetch, { probe: true });
+    expect(status.available).toBe(false);
+    expect(status.failureStage).toBe("syntax");
+    expect(status.detail).toContain("Luau-style");
+    expect(status.detail).toContain(LUAJIT_LUAU_MIN_VERSION);
+    expect(status.detail).toContain("2.1.0-beta3");
+    expect(status.hint).toContain("NOT usable");
+    expect(status.hint).toContain(LUAJIT_LUAU_MIN_VERSION);
+  });
+
+  it("keeps an old LuaJIT working for a pre-0.24 checkout without Luau-style syntax", async () => {
+    const pob = makePobCheckout(join(root, "pob-old"));
+    writeFileSync(join(pob, "src", "Modules", "Main.lua"), "local n = 1\nn = n + 2\n");
+    writeFileSync(join(pob, "src", "GameVersions.lua"), 'treeVersionList = { "1_0" }\n');
+    const bin = join(root, "bin");
+    mkdirSync(bin, { recursive: true });
+    const luajit = makeExecutable(bin, "luajit", 'echo "LuaJIT 2.1.0-beta3"');
+    const status = await engineStatus({ EXILE_MCP_POB_SRC: pob, LUAJIT: luajit, PATH: bin }, fetch, { probe: true });
+    expect(status.available).toBe(true);
+    expect(status.failureStage).toBeUndefined();
+  });
+
+  it("probes by loading when the runtime does not answer -v, and accepts a runtime that reaches READY", async () => {
+    const pob = modernPobCheckout(join(root, "pob"));
+    const bin = join(root, "bin");
+    mkdirSync(bin, { recursive: true });
+    const wrapper = makeExecutable(bin, "luajit-wrapper", 'if [ "$1" = "-v" ]; then exit 9; fi\necho READY\nexec sleep 30');
+    const status = await engineStatus({ EXILE_MCP_POB_SRC: pob, LUAJIT: wrapper, PATH: bin }, fetch, { probe: true });
+    expect(status.available).toBe(true);
+  });
+
+  it("probes by loading when the runtime does not answer -v, and reports the Luau syntax error when it cannot parse", async () => {
+    const pob = modernPobCheckout(join(root, "pob"));
+    const bin = join(root, "bin");
+    mkdirSync(bin, { recursive: true });
+    const wrapper = makeExecutable(
+      bin,
+      "luajit-wrapper",
+      'if [ "$1" = "-v" ]; then exit 9; fi\necho "luajit: _SimpleGraphic.def.lua:497: PLoadModule() error loading \'Modules/Main.lua\': Modules/Main.lua:340: \'=\' expected near \'+\'" >&2\nexit 1',
+    );
+    const env = { EXILE_MCP_POB_SRC: pob, LUAJIT: wrapper, PATH: bin };
+    const status = await engineStatus(env, fetch, { probe: true });
+    expect(status.available).toBe(false);
+    expect(status.failureStage).toBe("syntax");
+    expect(status.detail).toContain("Main.lua:340");
+    expect(status.detail).toContain("Luau-style");
+  });
+
+  it("runOp raises an EngineError naming the Luau cause, the fix, and doctor instead of a raw LuaJIT exit", async () => {
+    const pob = modernPobCheckout(join(root, "pob"));
+    const bin = join(root, "bin");
+    mkdirSync(bin, { recursive: true });
+    const luajit = makeExecutable(
+      bin,
+      "luajit",
+      'echo "luajit: _SimpleGraphic.def.lua:497: PLoadModule() error loading \'Modules/Main.lua\': Modules/Main.lua:340: \'=\' expected near \'+\'" >&2\nexit 1',
+    );
+    let caught: unknown;
+    try {
+      await runOp("whatif", "<PathOfBuilding/>", {}, { env: { EXILE_MCP_POB_SRC: pob, LUAJIT: luajit, PATH: bin } });
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(EngineError);
+    const err = caught as EngineError;
+    expect(err.failureStage).toBe("syntax");
+    expect(err.message).toContain("Luau-style syntax");
+    expect(err.message).toContain("Main.lua:340");
+    expect(err.message).toContain("doctor reports the engine as NOT usable");
+    expect(err.message).toContain(POB2_REPO_URL);
   });
 });
 
