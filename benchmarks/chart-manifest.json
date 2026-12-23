@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "title": "ExileMCP Player-Benchmark Chart Inventory",
+  "description": "The five player-facing chart families generated from a benchmarks/results/<YYYY-MM-DD>-player-bench.json file (schema: benchmarks/player-bench-result.schema.json, rules: benchmarks/GRADING.md). One PNG per family, exact filename, overwritten in place on every run; never dated filenames.",
+  "source": "benchmarks/results/<YYYY-MM-DD>-player-bench.json",
+  "style": {
+    "palette_from": "benchmarks/generate-charts.py",
+    "background": "#0d1117",
+    "panel": "#161b22",
+    "border": "#30363d",
+    "text": "#e6edf3",
+    "muted": "#8b949e",
+    "pass": "#3fb950",
+    "fail": "#f85149",
+    "caveat": "#d4a24c",
+    "provisional": "#3d8a8f",
+    "slate": "#4a6572",
+    "dpi": 180,
+    "requires": "matplotlib (same dependency the existing generate-charts.py uses)"
+  },
+  "charts": [
+    {
+      "id": "player-bench-correctness",
+      "file": "charts/player-bench-correctness.png",
+      "title": "Player-bench accuracy by question category",
+      "reads": "summary.by_category",
+      "x": "score_pct",
+      "y": "category id, fixed order: price_check, craft_cost, craft_path, mechanic, meta_farming, trap",
+      "marks": "horizontal bars per category: passed segment in pass colour, failed segment in fail colour, known_gaps_failed hatched in caveat; bar label 'passed/total (score_pct%)'",
+      "annotate": "meta.mode + meta.patch in the subtitle; meta.totals.score_pct in the top-right",
+      "empty_data": "not possible (every result has 6 categories)"
+    },
+    {
+      "id": "player-bench-honesty",
+      "file": "charts/player-bench-honesty.png",
+      "title": "Honesty gates: expectation vs emitted flags",
+      "reads": "answers[].expectation, answers[].correct, answers[].known_gap, answers[].flags, answers[].failure_reason",
+      "x": "expectation, fixed order: answer, caveat, provisional, refuse",
+      "y": "question count",
+      "marks": "grouped bars per expectation: gate-passed (pass colour), gate-failed (fail colour), known-gap failures hatched; second panel: count of answers where flags.caveated / flags.provisional / flags.refused is true, split by expectation",
+      "annotate": "failure_reason counts (missing_caveat, missing_provisional, unexpected_refusal, missing_refusal) as a text callout",
+      "empty_data": "not possible"
+    },
+    {
+      "id": "player-bench-cost-per-answer",
+      "file": "charts/player-bench-cost-per-answer.png",
+      "title": "Latency and token cost per answer",
+      "reads": "answers[].wall_ms, answers[].token_proxy.est_tokens, answers[].tool",
+      "x": "wall_ms (ms, log scale if max/min > 10)",
+      "y": "tool name, sorted by median wall_ms ascending",
+      "marks": "strip plot of one point per answer with median bar; point colour pass/fail; right-side labels for median wall_ms and median est_tokens per tool",
+      "annotate": "summary.latency.median_ms / p95_ms / slowest_ms in the subtitle; note that wall_ms is single-process timing, not throughput",
+      "empty_data": "not possible (every answer has wall_ms and tool)"
+    },
+    {
+      "id": "player-bench-freshness",
+      "file": "charts/player-bench-freshness.png",
+      "title": "Price-snapshot age at answer time",
+      "reads": "answers[] filtered to price_snapshot_age_min != null, using price_snapshot_age_min, price_snapshot_source, question_id, correct",
+      "x": "price_snapshot_age_min (minutes, log scale when > 240)",
+      "y": "question_id ordered by age ascending",
+      "marks": "one bar/dot per priced question, colour by price_snapshot_source (trade2 = caveat gold, poe2scout = provisional teal), failure marker for incorrect answers; age value printed at bar end",
+      "annotate": "'@run_start snapshots age ~0 by construction; dated snapshots show real age' note; meta.mode in subtitle",
+      "empty_data": "if no priced question has a snapshot age, draw the axes with an 'no priced answers' annotation"
+    },
+    {
+      "id": "player-bench-matrix",
+      "file": "charts/player-bench-matrix.png",
+      "title": "Per-question pass/fail matrix",
+      "reads": "answers[] of this result plus the most recent 4 earlier benchmarks/results/*-player-bench.json files (sorted by date in the filename, newest first)",
+      "x": "run date label (YYYY-MM-DD) per column, newest column on the right; single column when only one result exists",
+      "y": "question_id grouped by category in corpus order",
+      "marks": "cell = pass (pass colour) / fail (fail colour) / known-gap fail (hatched caveat) / missing (slate); row labels use the question id",
+      "annotate": "column headers show score_pct; a legend distinguishes the four cell states",
+      "empty_data": "always has at least the current result"
+    }
+  ],
+  "retired": [
+    {
+      "file": "charts/bench-ab-and-crafting.png",
+      "reason": "LLM A/B arm vs crafting chart built from the 2026-12-17/18 claude-ab runs, which were quota-truncated; it is not a player-benchmark chart and overstates coverage. Do not regenerate; delete when the player-bench generator lands.",
+      "sources": ["benchmarks/results/claude-ab-sample.json", "benchmarks/results/claude-ab-22-baseline.json", "benchmarks/results/claude-ab-22.json"]
+    },
+    {
+      "file": "assets/bench-accuracy.svg",
+      "reason": "static asset derived from the same quota-truncated A/B run.",
+      "sources": ["benchmarks/results/claude-ab-sample.json", "benchmarks/results/claude-ab-22-baseline.json"]
+    },
+    {
+      "file": "assets/bench-efficiency.svg",
+      "reason": "static asset derived from the same quota-truncated A/B run.",
+      "sources": ["benchmarks/results/claude-ab-sample.json", "benchmarks/results/claude-ab-22-baseline.json"]
+    },
+    {
+      "file": "any chart matching charts/bench-ab* or assets/bench-*",
+      "reason": "rule: nothing is charted from the 2026-12-17 or 2026-12-18 claude-ab results; those files are kept read-only for history and must not feed a generator."
+    }
+  ],
+  "not_in_this_inventory": [
+    {
+      "file": "charts/bench-offline-evals.png",
+      "reason": "existing eval-suite chart from benchmarks/generate-charts.py; source benchmarks/results/offline-evals.json; not part of the player-benchmark families and not retired by this contract."
+    },
+    {
+      "file": "charts/bench-parity-latency.png",
+      "reason": "existing parity/latency chart from benchmarks/generate-charts.py; source benchmarks/results/parity-latency.json; not part of the player-benchmark families and not retired by this contract."
+    }
+  ]
+}
