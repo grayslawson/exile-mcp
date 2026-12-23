@@ -3,6 +3,50 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.2.0-alpha.12](https://github.com/grayslawson/exile-mcp/compare/v0.2.0-alpha.11...v0.2.0-alpha.12) (2026-12-23)
+
+
+### Features
+
+* **benchmarks:** deterministic player-question runner with fixture mode ([#93](https://github.com/grayslawson/exile-mcp/issues/93)) ([16c9c8e](https://github.com/grayslawson/exile-mcp/commit/16c9c8e713c7ca9fca853ef0f6c2ae872be7e613))
+* **benchmarks:** player-facing chart generator from committed results JSON ([#94](https://github.com/grayslawson/exile-mcp/issues/94)) ([0ba2873](https://github.com/grayslawson/exile-mcp/commit/0ba287392b6eb6ceb3a0b7b37eea7e6ce32c5599))
+* **crafting:** unify Ex:Div pricing and flag provisional prices ([#79](https://github.com/grayslawson/exile-mcp/issues/79)) ([9449298](https://github.com/grayslawson/exile-mcp/commit/9449298c3860ed6b49017fd074fe6678cedd3ec8))
+* **economy:** Conquerors 1.0 Castle Waystone tiers, per-row boss EV provenance, commander caveat ([#89](https://github.com/grayslawson/exile-mcp/issues/89)) ([3b4f2d6](https://github.com/grayslawson/exile-mcp/commit/3b4f2d6e9e8d4570a1ac7154de47ddce47f1d7dd))
+* **knowledge:** add 1.0 Expedition, Strongbox and Temple of Atziri entries ([#110](https://github.com/grayslawson/exile-mcp/issues/110)) ([4a8e5d9](https://github.com/grayslawson/exile-mcp/commit/4a8e5d9437b72fb6e68097c60c31d7e14dfc9c5e))
+* **knowledge:** reject empty queries, single-request wiki extract, lazy index, explain topic telemetry ([#86](https://github.com/grayslawson/exile-mcp/issues/86)) ([079d470](https://github.com/grayslawson/exile-mcp/commit/079d470d032cfb0b3044ae4d354fc63d4aa9c2c8))
+* **mcp:** add poe2_entity static entity lookup tool (67→68) ([#91](https://github.com/grayslawson/exile-mcp/issues/91)) ([2611afa](https://github.com/grayslawson/exile-mcp/commit/2611afa8f73332695c53286b595049d6ebbfc6e2))
+* **mcp:** add read-only poe2_client_log tool for Client.txt session logs ([#90](https://github.com/grayslawson/exile-mcp/issues/90)) ([7c9400c](https://github.com/grayslawson/exile-mcp/commit/7c9400ca208f9fee98b1f1b431983b3ee01cdc34))
+* **mcp:** offline upgrade prompt, compact update payload, filter discovery and POESESSID docs ([#74](https://github.com/grayslawson/exile-mcp/issues/74)) ([4eb5d95](https://github.com/grayslawson/exile-mcp/commit/4eb5d95ae0e8be401272cd64f063220585e347df))
+* **mcp:** slim tool descriptions into tools/guide resource and add next-tool hints ([#78](https://github.com/grayslawson/exile-mcp/issues/78)) ([033be03](https://github.com/grayslawson/exile-mcp/commit/033be036f2827e4468aac9ccec4c8b983490b3a5))
+* **meta:** degrade poe.ninja internal endpoints to last-good cache with source/age provenance ([#70](https://github.com/grayslawson/exile-mcp/issues/70)) ([a95d245](https://github.com/grayslawson/exile-mcp/commit/a95d2450fd71a407a33e4855461e597982e3479e))
+* **pob:** PoB2 0.27 bring-up, tree-next main skill docs, pob audit telemetry ([#84](https://github.com/grayslawson/exile-mcp/issues/84)) ([df2dc2c](https://github.com/grayslawson/exile-mcp/commit/df2dc2c9cc16ba83ecb991a20934d580bcce2883))
+* **pricing:** honest pricingMethod/priceSource, KPI buckets, calibration feedback, faster comp ladder ([#77](https://github.com/grayslawson/exile-mcp/issues/77)) ([7f7fc2a](https://github.com/grayslawson/exile-mcp/commit/7f7fc2ac126a79d500a00a323aae7dd8d3fda6c0))
+* single UA helper from EXILE_MCP_VERSION + dataset vintage stamps ([#76](https://github.com/grayslawson/exile-mcp/issues/76)) ([88ae051](https://github.com/grayslawson/exile-mcp/commit/88ae0517babbe9408dbe0c302535ba9cd970d29c))
+* **trade2:** resilient stats loading, rate-limit caps, and zero-result recovery ([#73](https://github.com/grayslawson/exile-mcp/issues/73)) ([fd873fc](https://github.com/grayslawson/exile-mcp/commit/fd873fced1bb23a15ea0b46513a77260bf40c362))
+
+
+### Bug Fixes
+
+* **crafting:** Greater Exaltation validation, price override keys, route EV and bulk resale placeholder ([#99](https://github.com/grayslawson/exile-mcp/issues/99), [#100](https://github.com/grayslawson/exile-mcp/issues/100)) ([#116](https://github.com/grayslawson/exile-mcp/issues/116)) ([619acb9](https://github.com/grayslawson/exile-mcp/commit/619acb92d1f9bd27eaba14ea7b624c248169cd5f))
+* **crafting:** key Desecrated odds off weightKnown, strip flavour/localized noise ([#82](https://github.com/grayslawson/exile-mcp/issues/82)) ([dd488ab](https://github.com/grayslawson/exile-mcp/commit/dd488ab06e2799fff8b68d3836ab543676984742))
+* **mcp:** tell clients to verify PoE2 mechanics before stating them ([#134](https://github.com/grayslawson/exile-mcp/issues/134)) ([dee69d3](https://github.com/grayslawson/exile-mcp/commit/dee69d312ac5ff888410c7f0f5876ebe316962a0))
+* **parser:** recognise telemetry-reported base mod templates ([#137](https://github.com/grayslawson/exile-mcp/issues/137), [#141](https://github.com/grayslawson/exile-mcp/issues/141)-[#144](https://github.com/grayslawson/exile-mcp/issues/144)) ([#145](https://github.com/grayslawson/exile-mcp/issues/145)) ([16bc340](https://github.com/grayslawson/exile-mcp/commit/16bc34026bb5aaccb9ef221960676ba6fbaf5392))
+* **pob:** honest Luau-syntax diagnostics for PoB2 &gt;=0.24 ([#75](https://github.com/grayslawson/exile-mcp/issues/75), [#102](https://github.com/grayslawson/exile-mcp/issues/102)) ([#128](https://github.com/grayslawson/exile-mcp/issues/128)) ([1689718](https://github.com/grayslawson/exile-mcp/commit/1689718747cbc8a045f1521172000455017aba87))
+* **regex:** return explicit warnings for unsupported stash/item/jewel ([4a8e5d9](https://github.com/grayslawson/exile-mcp/commit/4a8e5d9437b72fb6e68097c60c31d7e14dfc9c5e))
+* **telemetry:** stop expected Trade2 client-input/rate-limit outcomes from filing telemetry issues ([#104](https://github.com/grayslawson/exile-mcp/issues/104)) ([959cc35](https://github.com/grayslawson/exile-mcp/commit/959cc358e1ff237b4ba5e31abe56acd65ea93d9c))
+
+
+### Documentation
+
+* **benchmarks:** lead with player-question answers and demote maintainer telemetry ([#101](https://github.com/grayslawson/exile-mcp/issues/101)) ([d67ec8b](https://github.com/grayslawson/exile-mcp/commit/d67ec8b8db7fe090743e8d82a72875023dba6285))
+* **benchmarks:** player-question corpus, grading rules, result schema and chart inventory ([#92](https://github.com/grayslawson/exile-mcp/issues/92)) ([66933aa](https://github.com/grayslawson/exile-mcp/commit/66933aa1cc65642613b0e28da9e070b89612d322))
+* refresh player-bench results, charts and docs for main HEAD ([#103](https://github.com/grayslawson/exile-mcp/issues/103)) ([263dc39](https://github.com/grayslawson/exile-mcp/commit/263dc39ef920568c54277bb3bfa55cf63b7395db))
+
+
+### Tests & Benchmarks
+
+* generator drift + data smoke tests, dashboard KPI delta fixes, phase timing for slow tools ([#83](https://github.com/grayslawson/exile-mcp/issues/83)) ([3f7c3a7](https://github.com/grayslawson/exile-mcp/commit/3f7c3a749a060899e7616f6edc01a5c110276e1e))
+
 ## [0.2.0-alpha.11](https://github.com/grayslawson/exile-mcp/compare/v0.2.0-alpha.10...v0.2.0-alpha.11) (2026-12-22)
 
 
