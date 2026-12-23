@@ -13,9 +13,7 @@ node benchmarks/bench-parity-latency.mjs # Runs the 30-case Direct TS vs MCP par
 npm test                                # Runs the 119-file Vitest unit, SSP, calibration, and regression suite
 ```
 
-<p align="center">
-  <img src="./charts/bench-offline-evals.png" alt="ExileMCP v0.2.0-alpha.11 Offline Benchmarks and 16-Item Pricing Calibration" width="100%" />
-</p>
+The legacy maintainer-telemetry charts (`charts/bench-offline-evals.png`, `charts/bench-parity-latency.png`) and the earlier A/B charts (`charts/bench-ab-and-crafting.png`, `assets/bench-*.svg`) were retired by the player-benchmark chart contract ([`benchmarks/chart-manifest.json`](./benchmarks/chart-manifest.json)); their recorded numbers remain in the tables below.
 
 ---
 
@@ -172,10 +170,6 @@ All **`12/12`** active player-question cases in [`data/real-questions-1.0.json`]
 ## 3. Direct TypeScript vs In-Process MCP Parity & Latency (30/30 Exact)
 
 Measured by [`benchmarks/bench-parity-latency.mjs`](./benchmarks/bench-parity-latency.mjs) (3 warmup + 15 measured iterations per case on Node `v26.15.1`, `v0.2.0-alpha.11` / `dist/`) comparing direct TypeScript SDK calls (`dist/index.js`) against full in-process JSON-RPC MCP `tools/call` dispatch (`dist/mcp/server.js`):
-
-<p align="center">
-  <img src="./charts/bench-parity-latency.png" alt="Direct TypeScript vs In-Process MCP Parity and Latency" width="100%" />
-</p>
 
 | Pillar | Cases Passed | Exact Parity | Median Latency (Direct TS / MCP) |
 | --- | --- | --- | --- |
