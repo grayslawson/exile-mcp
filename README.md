@@ -15,9 +15,51 @@
 
 [Project site](https://grayslawson.github.io/exile-mcp/) · [Player guide](docs/PLAYERS.md) · [Overlay & GFN](docs/OVERLAY-AND-GFN.md) · [Crafting & Pricing](docs/CRAFTING-AND-PRICING.md) · [PoB2 Setup](docs/POB2-SETUP.md) · [Benchmarks](BENCHMARKS.md) · [简体中文](README_ZH.md)
 
+## Watch It In Action (Live App & Real Player Questions)
+
+### Live Capture — Running `exile-mcp overlay` Reacting to Real `Ctrl+C` Items
+Unedited capture of the real local overlay (`node dist/mcp/cli.js overlay`) updating live over SSE on Solar Amulet, 4-mod Ritual Tablet, and T15 Corrupted Waystone pastes:
+
+![Unedited live capture of exile-mcp overlay reacting over SSE to Solar Amulet, Ritual Tablet, and T15 Waystone pastes](assets/demo-live-overlay.gif)
+
+<sub>[Watch HD MP4](assets/demo-live-overlay.mp4)</sub>
+
+### 1. *"What's my next big upgrade for damage under 100 div?"*
+![Animated demo showing PoB2 + Trade2 upgrade roadmap under 100 div with resist and Spirit safety checks](assets/demo-upgrade-under-100div.gif)
+
+<sub>[Watch HD MP4](assets/demo-upgrade-under-100div.mp4) · Ranked DPS/EHP upgrades with resist & Spirit headroom verified before you buy.</sub>
+
+### 2. *"Price this item for me"*
+![Animated demo showing seller-deduped Trade2 price check receipt with listing ages and zero fake prices](assets/demo-price-this-item.gif)
+
+<sub>[Watch HD MP4](assets/demo-price-this-item.mp4) · Live Trade2 seller-deduped IQR range (`5.0–7.75 div`), individual comp rows with listing ages, and direct Trade2 links when markets are thin.</sub>
+
+### 3. *"What's the most lucrative farming strats out right now?"*
+![Animated demo showing top Conquerors of Wraeclast 1.0.0c farming strategies, Waystone regex, and Commander ROI](assets/demo-lucrative-farming.gif)
+
+<sub>[Watch HD MP4](assets/demo-lucrative-farming.mp4) · Real 1.0.0c strategy data (Fortress Siege, Ritual Omen, Breach + Delirium) + compiled Waystone regex + offline NPC Commander ROI.</sub>
+
+### 4. *"just slammed T1 mana on my 85 div solar amulet lmao... can i whittle it off or am i gonna brick it?"*
+![Animated demo showing Omen of Whittling deleting 24% Cast Speed vs safe Omen of Sinistral Annulment on an 85 div Solar Amulet](assets/demo-midcraft-save.gif)
+
+<sub>[Watch HD MP4](assets/demo-midcraft-save.mp4) · Catches `24% Cast Speed` (mod lvl 66) vs `+185 Mana` (lvl 82) and routes to `Omen of Sinistral Annulment + Orb of Annulment`.</sub>
+
+<details>
+<summary>More demos (Breach Ring Void Flux 50/50 · CI Waystone 0-FP Regex + Ritual Tablet · Static SVGs)</summary>
+
+> *"yo price check this breach ring and can i void flux the cold res to chaos?"*
+
+![Animated demo showing seller-deduped Trade2 comp receipt and Void Flux 50/50 brick warning on a Triple-T1 Breach Ring](assets/demo-breach-ring-flux.gif)
+
+> *"give me a t15 waystone regex so i dont brick my CI build + is this 4-mod ritual tablet actually worth anything?"*
+
+![Animated demo showing compiled 33-char 0-FP CI Waystone regex, stash danger highlights, and Ritual Tablet synergy pricing](assets/demo-waystone-regex.gif)
+
 ![Craft coaching example showing Omen of Whittling keeper protection](assets/demo-chat-craft.svg)
 
 ![Live Trade2 pricing, 0-false-positive waystone regex, and loot filter audit](assets/demo-price-regex.svg)
+
+</details>
 
 > **Why not just ask ChatGPT or Claude directly?** General AI chats routinely hallucinate PoE 1 mechanics (telling you to use removed items like `Orb of Alteration`, `Orb of Scouring`, or a `Crafting Bench`), misread PoE 2 affix tiers (T1 is best, not worst), and invent fake DPS or price numbers. `exile-mcp` grounds every answer in bundled PoE 2 `1.0.0c` mod pools, a rules-validated crafting solver, live Trade2 comparables, and optional real headless Path of Building (PoE2) math.
 

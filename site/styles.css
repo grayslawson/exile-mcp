@@ -909,6 +909,70 @@ h3 {
 }
 
 /* =========================================================
+   Watch It In Action — Looping MP4 Demo Strip
+   ========================================================= */
+.demos-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.demo-card {
+  display: flex;
+}
+
+.demo-core {
+  width: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.demo-video-wrap {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: #06070c;
+  border-bottom: 1px solid var(--hairline);
+  overflow: hidden;
+}
+
+.demo-video-wrap video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.demo-meta {
+  padding: 1rem 1.15rem 1.15rem;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.demo-meta-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.demo-meta h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  font-weight: 600;
+  color: var(--parchment);
+  letter-spacing: 0.015em;
+}
+
+.demo-meta p {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--stone);
+  line-height: 1.5;
+}
+
+/* =========================================================
    Interactive 4-Tab "See It In Action" Showcase
    ========================================================= */
 .tab-strip {
@@ -1700,7 +1764,8 @@ h3 {
     padding-top: 6.75rem;
   }
 
-  .compare-grid {
+  .compare-grid,
+  .demos-grid {
     grid-template-columns: 1fr;
   }
 
