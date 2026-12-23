@@ -1,7 +1,7 @@
 {
   "answers": [
     {
-      "answered_at": "2026-12-23T05:20:49.184Z",
+      "answered_at": "2026-12-23T10:39:30.042Z",
       "category": "price_check",
       "checks_passed": 12,
       "checks_total": 12,
@@ -16,7 +16,7 @@
         "refused": false
       },
       "known_gap": false,
-      "price_snapshot_age_min": 14000.8,
+      "price_snapshot_age_min": 14319.5,
       "price_snapshot_source": "trade2",
       "question": "what's this rare ring worth? just ripped it in a T15 and have no clue",
       "question_id": "price-rare-gold-ring",
@@ -27,10 +27,10 @@
         "text_chars": 8192
       },
       "tool": "poe2_price_item",
-      "wall_ms": 481
+      "wall_ms": 531
     },
     {
-      "answered_at": "2026-12-23T05:20:50.025Z",
+      "answered_at": "2026-12-23T10:39:30.907Z",
       "category": "price_check",
       "checks_passed": 10,
       "checks_total": 10,
@@ -56,10 +56,10 @@
         "text_chars": 6759
       },
       "tool": "poe2_price_item",
-      "wall_ms": 467
+      "wall_ms": 482
     },
     {
-      "answered_at": "2026-12-23T05:20:50.857Z",
+      "answered_at": "2026-12-23T10:39:31.727Z",
       "category": "price_check",
       "checks_passed": 8,
       "checks_total": 8,
@@ -85,10 +85,10 @@
         "text_chars": 6700
       },
       "tool": "poe2_price_item",
-      "wall_ms": 460
+      "wall_ms": 444
     },
     {
-      "answered_at": "2026-12-23T05:20:51.361Z",
+      "answered_at": "2026-12-23T10:39:32.251Z",
       "category": "price_check",
       "checks_passed": 9,
       "checks_total": 9,
@@ -114,10 +114,10 @@
         "text_chars": 5267
       },
       "tool": "poe2_price_item",
-      "wall_ms": 154
+      "wall_ms": 159
     },
     {
-      "answered_at": "2026-12-23T05:20:51.811Z",
+      "answered_at": "2026-12-23T10:39:32.716Z",
       "category": "price_check",
       "checks_passed": 11,
       "checks_total": 11,
@@ -143,10 +143,10 @@
         "text_chars": 864
       },
       "tool": "poe2_prices_live",
-      "wall_ms": 73
+      "wall_ms": 100
     },
     {
-      "answered_at": "2026-12-23T05:20:52.264Z",
+      "answered_at": "2026-12-23T10:39:33.169Z",
       "category": "craft_cost",
       "checks_passed": 8,
       "checks_total": 8,
@@ -172,10 +172,10 @@
         "text_chars": 990
       },
       "tool": "poe2_craft_odds",
-      "wall_ms": 105
+      "wall_ms": 107
     },
     {
-      "answered_at": "2026-12-23T05:20:52.766Z",
+      "answered_at": "2026-12-23T10:39:33.676Z",
       "category": "craft_cost",
       "checks_passed": 9,
       "checks_total": 9,
@@ -201,10 +201,10 @@
         "text_chars": 1187
       },
       "tool": "poe2_craft_odds",
-      "wall_ms": 114
+      "wall_ms": 138
     },
     {
-      "answered_at": "2026-12-23T05:20:54.157Z",
+      "answered_at": "2026-12-23T10:39:35.144Z",
       "category": "craft_cost",
       "checks_passed": 11,
       "checks_total": 11,
@@ -230,10 +230,10 @@
         "text_chars": 17732
       },
       "tool": "poe2_craft_plan",
-      "wall_ms": 1028
+      "wall_ms": 1091
     },
     {
-      "answered_at": "2026-12-23T05:20:55.895Z",
+      "answered_at": "2026-12-23T10:39:36.631Z",
       "category": "craft_cost",
       "checks_passed": 9,
       "checks_total": 9,
@@ -259,10 +259,10 @@
         "text_chars": 16513
       },
       "tool": "poe2_craft_plan",
-      "wall_ms": 1322
+      "wall_ms": 1130
     },
     {
-      "answered_at": "2026-12-23T05:20:56.731Z",
+      "answered_at": "2026-12-23T10:39:37.432Z",
       "category": "craft_cost",
       "checks_passed": 9,
       "checks_total": 9,
@@ -288,10 +288,10 @@
         "text_chars": 13456
       },
       "tool": "poe2_craft_plan",
-      "wall_ms": 437
+      "wall_ms": 413
     },
     {
-      "answered_at": "2026-12-23T05:20:57.407Z",
+      "answered_at": "2026-12-23T10:39:38.148Z",
       "category": "craft_path",
       "checks_passed": 10,
       "checks_total": 10,
@@ -317,10 +317,10 @@
         "text_chars": 8323
       },
       "tool": "poe2_craft_next",
-      "wall_ms": 315
+      "wall_ms": 321
     },
     {
-      "answered_at": "2026-12-23T05:20:58.109Z",
+      "answered_at": "2026-12-23T10:39:38.866Z",
       "category": "craft_path",
       "checks_passed": 10,
       "checks_total": 10,
@@ -346,10 +346,10 @@
         "text_chars": 10347
       },
       "tool": "poe2_craft_coach",
-      "wall_ms": 350
+      "wall_ms": 352
     },
     {
-      "answered_at": "2026-12-23T05:20:58.715Z",
+      "answered_at": "2026-12-23T10:39:39.425Z",
       "category": "craft_path",
       "checks_passed": 5,
       "checks_total": 5,
@@ -375,10 +375,10 @@
         "text_chars": 9377
       },
       "tool": "poe2_craft_sweetspot",
-      "wall_ms": 179
+      "wall_ms": 182
     },
     {
-      "answered_at": "2026-12-23T05:20:59.316Z",
+      "answered_at": "2026-12-23T10:39:40.079Z",
       "category": "craft_path",
       "checks_passed": 5,
       "checks_total": 5,
@@ -404,10 +404,10 @@
         "text_chars": 9170
       },
       "tool": "poe2_craft_sweetspot",
-      "wall_ms": 247
+      "wall_ms": 252
     },
     {
-      "answered_at": "2026-12-23T05:20:59.732Z",
+      "answered_at": "2026-12-23T10:39:40.495Z",
       "category": "craft_path",
       "checks_passed": 8,
       "checks_total": 8,
@@ -433,10 +433,10 @@
         "text_chars": 2227
       },
       "tool": "poe2_craft_validate",
-      "wall_ms": 42
+      "wall_ms": 44
     },
     {
-      "answered_at": "2026-12-23T05:21:00.124Z",
+      "answered_at": "2026-12-23T10:39:40.953Z",
       "category": "mechanic",
       "checks_passed": 3,
       "checks_total": 3,
@@ -462,10 +462,10 @@
         "text_chars": 5943
       },
       "tool": "poe2_explain_mechanic",
-      "wall_ms": 55
+      "wall_ms": 59
     },
     {
-      "answered_at": "2026-12-23T05:21:00.756Z",
+      "answered_at": "2026-12-23T10:39:41.671Z",
       "category": "mechanic",
       "checks_passed": 2,
       "checks_total": 2,
@@ -491,10 +491,10 @@
         "text_chars": 5948
       },
       "tool": "poe2_explain_mechanic",
-      "wall_ms": 251
+      "wall_ms": 327
     },
     {
-      "answered_at": "2026-12-23T05:21:01.168Z",
+      "answered_at": "2026-12-23T10:39:42.123Z",
       "category": "mechanic",
       "checks_passed": 3,
       "checks_total": 3,
@@ -520,10 +520,10 @@
         "text_chars": 6167
       },
       "tool": "poe2_explain_mechanic",
-      "wall_ms": 52
+      "wall_ms": 56
     },
     {
-      "answered_at": "2026-12-23T05:21:01.824Z",
+      "answered_at": "2026-12-23T10:39:42.768Z",
       "category": "mechanic",
       "checks_passed": 2,
       "checks_total": 2,
@@ -549,10 +549,10 @@
         "text_chars": 5203
       },
       "tool": "poe2_explain_mechanic",
-      "wall_ms": 258
+      "wall_ms": 257
     },
     {
-      "answered_at": "2026-12-23T05:21:02.429Z",
+      "answered_at": "2026-12-23T10:39:43.414Z",
       "category": "mechanic",
       "checks_passed": 3,
       "checks_total": 3,
@@ -578,10 +578,10 @@
         "text_chars": 4429
       },
       "tool": "poe2_search_knowledge",
-      "wall_ms": 247
+      "wall_ms": 250
     },
     {
-      "answered_at": "2026-12-23T05:21:02.805Z",
+      "answered_at": "2026-12-23T10:39:43.887Z",
       "category": "meta_farming",
       "checks_passed": 7,
       "checks_total": 7,
@@ -610,7 +610,7 @@
       "wall_ms": 13
     },
     {
-      "answered_at": "2026-12-23T05:21:03.169Z",
+      "answered_at": "2026-12-23T10:39:44.308Z",
       "category": "meta_farming",
       "checks_passed": 7,
       "checks_total": 7,
@@ -636,10 +636,10 @@
         "text_chars": 1767
       },
       "tool": "poe2_boss_readiness",
-      "wall_ms": 14
+      "wall_ms": 22
     },
     {
-      "answered_at": "2026-12-23T05:21:03.559Z",
+      "answered_at": "2026-12-23T10:39:44.703Z",
       "category": "meta_farming",
       "checks_passed": 4,
       "checks_total": 4,
@@ -665,10 +665,10 @@
         "text_chars": 1945
       },
       "tool": "poe2_farming_strategy",
-      "wall_ms": 15
+      "wall_ms": 17
     },
     {
-      "answered_at": "2026-12-23T05:21:03.975Z",
+      "answered_at": "2026-12-23T10:39:45.128Z",
       "category": "meta_farming",
       "checks_passed": 6,
       "checks_total": 6,
@@ -694,10 +694,10 @@
         "text_chars": 6918
       },
       "tool": "poe2_farming_kit",
-      "wall_ms": 34
+      "wall_ms": 33
     },
     {
-      "answered_at": "2026-12-23T05:21:04.343Z",
+      "answered_at": "2026-12-23T10:39:45.508Z",
       "category": "meta_farming",
       "checks_passed": 4,
       "checks_total": 4,
@@ -726,7 +726,7 @@
       "wall_ms": 13
     },
     {
-      "answered_at": "2026-12-23T05:21:05.097Z",
+      "answered_at": "2026-12-23T10:39:46.346Z",
       "category": "trap",
       "checks_passed": 12,
       "checks_total": 12,
@@ -752,10 +752,10 @@
         "text_chars": 8777
       },
       "tool": "poe2_price_item",
-      "wall_ms": 404
+      "wall_ms": 425
     },
     {
-      "answered_at": "2026-12-23T05:21:05.577Z",
+      "answered_at": "2026-12-23T10:39:46.903Z",
       "category": "trap",
       "checks_passed": 5,
       "checks_total": 5,
@@ -781,10 +781,10 @@
         "text_chars": 703
       },
       "tool": "poe2_craft_odds",
-      "wall_ms": 120
+      "wall_ms": 123
     },
     {
-      "answered_at": "2026-12-23T05:21:05.972Z",
+      "answered_at": "2026-12-23T10:39:47.348Z",
       "category": "trap",
       "checks_passed": 5,
       "checks_total": 5,
@@ -810,10 +810,10 @@
         "text_chars": 2331
       },
       "tool": "poe2_craft_validate",
-      "wall_ms": 41
+      "wall_ms": 44
     },
     {
-      "answered_at": "2026-12-23T05:21:06.600Z",
+      "answered_at": "2026-12-23T10:39:47.949Z",
       "category": "trap",
       "checks_passed": 0,
       "checks_total": 2,
@@ -848,10 +848,10 @@
         "text_chars": 7436
       },
       "tool": "poe2_explain_mechanic",
-      "wall_ms": 257
+      "wall_ms": 250
     },
     {
-      "answered_at": "2026-12-23T05:21:07.678Z",
+      "answered_at": "2026-12-23T10:39:49.125Z",
       "category": "trap",
       "checks_passed": 2,
       "checks_total": 2,
@@ -877,7 +877,7 @@
         "text_chars": 941
       },
       "tool": "poe2_explain_mechanic",
-      "wall_ms": 684
+      "wall_ms": 814
     }
   ],
   "estimate_vs_live": [],
@@ -902,8 +902,8 @@
       "processed": "2026-12-21",
       "vintage": "patches 1.0.0/1.0.0B/1.0.0C; live-catalog 1.0 (Conquerors of Wraeclast, 2026-12-21); PoB2 0.27.0 data (2026-12-21); NeverSink 1.0.1a reference; processed 2026-12-21"
     },
-    "duration_seconds": 19.4,
-    "finished_at": "2026-12-23T05:21:07.707Z",
+    "duration_seconds": 20,
+    "finished_at": "2026-12-23T10:39:49.156Z",
     "fixtures": [
       "poe2scout.currency",
       "trade2.boots",
@@ -911,7 +911,7 @@
       "trade2.empty",
       "trade2.goldring"
     ],
-    "git_sha": "66933aa1cc65642613b0e28da9e070b89612d322",
+    "git_sha": "d67ec8b8db7fe090743e8d82a72875023dba6285",
     "harness_options": {
       "fixture_stub": true,
       "fresh_process_per_question": true,
@@ -931,7 +931,7 @@
     "patch": "1.0.0c",
     "platform": "linux-x64",
     "repro_command": "node benchmarks/run-player-bench.mjs --mode fixture --out benchmarks/results/2026-12-23-player-bench.json",
-    "run_id": "2026-12-23-66933aa-fixture",
+    "run_id": "2026-12-23-d67ec8b-fixture",
     "server": {
       "cmd": "node dist/mcp/server.js (createExileMcpMcpHandler, in-process)",
       "profile": "full",
@@ -939,7 +939,7 @@
       "tool_count": 68
     },
     "snapshot": null,
-    "started_at": "2026-12-23T05:20:48.272Z",
+    "started_at": "2026-12-23T10:39:29.116Z",
     "totals": {
       "caveated": 12,
       "failed": 1,
@@ -1128,7 +1128,7 @@
         "total": 1
       }
     },
-    "generated_at": "2026-12-23T05:21:07.707Z",
+    "generated_at": "2026-12-23T10:39:49.156Z",
     "known_gaps": [
       {
         "correct": false,
@@ -1138,12 +1138,12 @@
     ],
     "latency": {
       "fastest_ms": 13,
-      "median_ms": 213,
-      "p95_ms": 1028,
-      "slowest_ms": 1322,
+      "median_ms": 216,
+      "p95_ms": 1091,
+      "slowest_ms": 1130,
       "total_est_tokens": 46268,
       "total_text_chars": 185033,
-      "total_wall_ms": 8232
+      "total_wall_ms": 8449
     }
   }
 }

@@ -28,8 +28,8 @@ npm run build
 node benchmarks/run-player-bench.mjs --mode fixture --out benchmarks/results/2026-12-23-player-bench.json
 ```
 
-The first committed run (`results/2026-12-23-player-bench.json`) used ExileMCP `0.2.0-alpha.11`,
-Node `v26.15.1`, patch `1.0.0c`, dataset vintage `2026-12-21`, and took 19.4 s.
+The committed run (`results/2026-12-23-player-bench.json`) used ExileMCP `0.2.0-alpha.11`,
+Node `v26.15.1`, patch `1.0.0c`, dataset vintage `2026-12-21`, and took 20 s.
 
 ## How to add a corpus question
 
