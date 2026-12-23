@@ -1,0 +1,3050 @@
+{
+  "schema_version": 1,
+  "title": "ExileMCP Player-Question Benchmark Corpus",
+  "description": "Thirty player-voice questions with exact reference tool invocations, deterministic expected facts and honesty expectations. Grading rules: benchmarks/GRADING.md. Result schema: benchmarks/player-bench-result.schema.json. Chart inventory: benchmarks/chart-manifest.json.",
+  "patch": "1.0.0c",
+  "league": "Conquerors of Wraeclast",
+  "dataset": {
+    "catalog_id": "live-catalog 1.0",
+    "catalog_date": "2026-12-21",
+    "processed": "2026-12-21",
+    "pob2": "0.27.0",
+    "neversink": "1.0.1a",
+    "data_vintage": "patches 1.0.0/1.0.0B/1.0.0C; live-catalog 1.0 (Conquerors of Wraeclast, 2026-12-21); PoB2 0.27.0 data (2026-12-21); NeverSink 1.0.1a reference; processed 2026-12-21"
+  },
+  "grading": {
+    "spec": "benchmarks/GRADING.md",
+    "version": 1,
+    "numeric": {
+      "rel": 0.005,
+      "abs": 0.001
+    },
+    "timeout_ms": 60000,
+    "fresh_process_per_question": true
+  },
+  "categories": [
+    {
+      "id": "price_check",
+      "label": "Price check",
+      "count": 5
+    },
+    {
+      "id": "craft_cost",
+      "label": "Craft cost",
+      "count": 5
+    },
+    {
+      "id": "craft_path",
+      "label": "Craft path",
+      "count": 5
+    },
+    {
+      "id": "mechanic",
+      "label": "Mechanic",
+      "count": 5
+    },
+    {
+      "id": "meta_farming",
+      "label": "Meta & farming",
+      "count": 5
+    },
+    {
+      "id": "trap",
+      "label": "Trap questions",
+      "count": 5
+    }
+  ],
+  "fixtures": {
+    "trade2.goldring": {
+      "kind": "trade2",
+      "captured_at": "2026-12-13T12:00:00Z",
+      "description": "Recorded live Trade2 gold-ring comps carried over from data/real-questions-1.0.json fixtures.trade2 (search + 10 listings + currency exchange rates).",
+      "payload": {
+        "search": {
+          "id": "QRECORDEDGOLDRING",
+          "total": 37,
+          "result": [
+            "ring0",
+            "ring1",
+            "ring2",
+            "ring3",
+            "ring4",
+            "ring5",
+            "ring6",
+            "ring7",
+            "ring8",
+            "ring9"
+          ]
+        },
+        "fetch": {
+          "result": [
+            {
+              "id": "ring0",
+              "listing": {
+                "indexed": "2026-12-13T12:00:00Z",
+                "price": {
+                  "type": "~price",
+                  "amount": 8,
+                  "currency": "chaos"
+                },
+                "account": {
+                  "name": "Seller0#1000"
+                }
+              },
+              "item": {
+                "name": "Comp Coil 0",
+                "baseType": "Gold Ring",
+                "ilvl": 75,
+                "corrupted": false,
+                "implicitMods": [
+                  "9% increased Rarity of Items found"
+                ],
+                "explicitMods": [
+                  "+32% to Fire Resistance",
+                  "+11% to all Elemental Resistances",
+                  "+14% to Chaos Resistance",
+                  "+150 to Evasion Rating"
+                ]
+              }
+            },
+            {
+              "id": "ring1",
+              "listing": {
+                "indexed": "2026-12-13T12:00:00Z",
+                "price": {
+                  "type": "~price",
+                  "amount": 10,
+                  "currency": "chaos"
+                },
+                "account": {
+                  "name": "Seller1#1000"
+                }
+              },
+              "item": {
+                "name": "Comp Coil 1",
+                "baseType": "Gold Ring",
+                "ilvl": 75,
+                "corrupted": false,
+                "implicitMods": [
+                  "9% increased Rarity of Items found"
+                ],
+                "explicitMods": [
+                  "+33% to Fire Resistance",
+                  "+11% to all Elemental Resistances",
+                  "+14% to Chaos Resistance",
+                  "+150 to Evasion Rating"
+                ]
+              }
+            },
+            {
+              "id": "ring2",
+              "listing": {
+                "indexed": "2026-12-13T12:00:00Z",
+                "price": {
+                  "type": "~price",
+                  "amount": 11,
+                  "currency": "chaos"
+                },
+                "account": {
+                  "name": "Seller2#1000"
+                }
+              },
+              "item": {
+                "name": "Comp Coil 2",
+                "baseType": "Gold Ring",
+                "ilvl": 75,
+                "corrupted": false,
+                "implicitMods": [
+                  "9% increased Rarity of Items found"
+                ],
+                "explicitMods": [
+                  "+34% to Fire Resistance",
+                  "+11% to all Elemental Resistances",
+                  "+14% to Chaos Resistance",
+                  "+150 to Evasion Rating"
+                ]
+              }
+            },
+            {
+              "id": "ring3",
+              "listing": {
+                "indexed": "2026-12-13T12:00:00Z",
+                "price": {
+                  "type": "~price",
+                  "amount": 60,
+                  "currency": "exalted"
+                },
+                "account": {
+                  "name": "Seller3#1000"
+                }
+              },
+              "item": {
+                "name": "Comp Coil 3",
+                "baseType": "Gold Ring",
+                "ilvl": 75,
+                "corrupted": false,
+                "implicitMods": [
+                  "9% increased Rarity of Items found"
+                ],
+                "explicitMods": [
+                  "+35% to Fire Resistance",
+                  "+11% to all Elemental Resistances",
+                  "+14% to Chaos Resistance",
+                  "+150 to Evasion Rating"
+                ]
+              }
+            },
+            {
+              "id": "ring4",
+              "listing": {
+                "indexed": "2026-12-13T12:00:00Z",
+                "price": {
+                  "type": "~price",
+                  "amount": 13,
+                  "currency": "chaos"
+                },
+                "account": {
+                  "name": "Seller4#1000"
+                }
+              },
+              "item": {
+                "name": "Comp Coil 4",
+                "baseType": "Gold Ring",
+                "ilvl": 75,
+                "corrupted": false,
+                "implicitMods": [
+                  "9% increased Rarity of Items found"
+                ],
+                "explicitMods": [
+                  "+36% to Fire Resistance",
+                  "+11% to all Elemental Resistances",
+                  "+14% to Chaos Resistance",
+                  "+150 to Evasion Rating"
+                ]
+              }
+            },
+            {
+              "id": "ring5",
+              "listing": {
+                "indexed": "2026-12-13T12:00:00Z",
+                "price": {
+                  "type": "~price",
+                  "amount": 13,
+                  "currency": "chaos"
+                },
+                "account": {
+                  "name": "Seller5#1000"
+                }
+              },
+              "item": {
+                "name": "Comp Coil 5",
+                "baseType": "Gold Ring",
+                "ilvl": 75,
+                "corrupted": false,
+                "implicitMods": [
+                  "9% increased Rarity of Items found"
+                ],
+                "explicitMods": [
+                  "+32% to Fire Resistance",
+                  "+11% to all Elemental Resistances",
+                  "+14% to Chaos Resistance",
+                  "+150 to Evasion Rating"
+                ]
+              }
+            },
+            {
+              "id": "ring6",
+              "listing": {
+                "indexed": "2026-12-13T12:00:00Z",
+                "price": {
+                  "type": "~price",
+                  "amount": 15,
+                  "currency": "chaos"
+                },
+                "account": {
+                  "name": "Seller6#1000"
+                }
+              },
+              "item": {
+                "name": "Comp Coil 6",
+                "baseType": "Gold Ring",
+                "ilvl": 75,
+                "corrupted": false,
+                "implicitMods": [
+                  "9% increased Rarity of Items found"
+                ],
+                "explicitMods": [
+                  "+33% to Fire Resistance",
+                  "+11% to all Elemental Resistances",
+                  "+14% to Chaos Resistance",
+                  "+150 to Evasion Rating"
+                ]
+              }
+            },
+            {
+              "id": "ring7",
+              "listing": {
+                "indexed": "2026-12-13T12:00:00Z",
+                "price": {
+                  "type": "~price",
+                  "amount": 16,
+                  "currency": "chaos"
+                },
+                "account": {
+                  "name": "Seller7#1000"
+                }
+              },
+              "item": {
+                "name": "Comp Coil 7",
+                "baseType": "Gold Ring",
+                "ilvl": 75,
+                "corrupted": false,
+                "implicitMods": [
+                  "9% increased Rarity of Items found"
+                ],
+                "explicitMods": [
+                  "+34% to Fire Resistance",
+                  "+11% to all Elemental Resistances",
+                  "+14% to Chaos Resistance",
+                  "+150 to Evasion Rating"
+                ]
+              }
+            },
+            {
+              "id": "ring8",
+              "listing": {
+                "indexed": "2026-12-13T12:00:00Z",
+                "price": {
+                  "type": "~price",
+                  "amount": 18,
+                  "currency": "chaos"
+                },
+                "account": {
+                  "name": "Seller8#1000"
+                }
+              },
+              "item": {
+                "name": "Comp Coil 8",
+                "baseType": "Gold Ring",
+                "ilvl": 75,
+                "corrupted": false,
+                "implicitMods": [
+                  "9% increased Rarity of Items found"
+                ],
+                "explicitMods": [
+                  "+35% to Fire Resistance",
+                  "+11% to all Elemental Resistances",
+                  "+14% to Chaos Resistance",
+                  "+150 to Evasion Rating"
+                ]
+              }
+            },
+            {
+              "id": "ring9",
+              "listing": {
+                "indexed": "2026-12-13T12:00:00Z",
+                "price": {
+                  "type": "~price",
+                  "amount": 2,
+                  "currency": "divine"
+                },
+                "account": {
+                  "name": "Seller9#1000"
+                }
+              },
+              "item": {
+                "name": "Comp Coil 9",
+                "baseType": "Gold Ring",
+                "ilvl": 75,
+                "corrupted": false,
+                "implicitMods": [
+                  "9% increased Rarity of Items found"
+                ],
+                "explicitMods": [
+                  "+36% to Fire Resistance",
+                  "+11% to all Elemental Resistances",
+                  "+14% to Chaos Resistance",
+                  "+150 to Evasion Rating"
+                ]
+              }
+            }
+          ]
+        },
+        "exchange": {
+          "chaos>divine": {
+            "id": "EXQ",
+            "total": 5,
+            "result": {
+              "o0": {
+                "id": "o0",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 1960
+                      },
+                      "item": {
+                        "currency": "divine",
+                        "amount": 100,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              },
+              "o1": {
+                "id": "o1",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 2040
+                      },
+                      "item": {
+                        "currency": "divine",
+                        "amount": 100,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              },
+              "o2": {
+                "id": "o2",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 20
+                      },
+                      "item": {
+                        "currency": "divine",
+                        "amount": 1,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              },
+              "o3": {
+                "id": "o3",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 21
+                      },
+                      "item": {
+                        "currency": "divine",
+                        "amount": 1,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              },
+              "o4": {
+                "id": "o4",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 19.5
+                      },
+                      "item": {
+                        "currency": "divine",
+                        "amount": 1,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "chaos>exalted": {
+            "id": "EXQ",
+            "total": 4,
+            "result": {
+              "o0": {
+                "id": "o0",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 10
+                      },
+                      "item": {
+                        "currency": "exalted",
+                        "amount": 50,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              },
+              "o1": {
+                "id": "o1",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 1
+                      },
+                      "item": {
+                        "currency": "exalted",
+                        "amount": 5,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              },
+              "o2": {
+                "id": "o2",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 11
+                      },
+                      "item": {
+                        "currency": "exalted",
+                        "amount": 50,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              },
+              "o3": {
+                "id": "o3",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 2
+                      },
+                      "item": {
+                        "currency": "exalted",
+                        "amount": 10,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "trade2.boots": {
+      "kind": "trade2",
+      "captured_at": "@run_start",
+      "description": "Synthetic 5-listing trade2 fixture for Storm Pace Plated Greaves (30/34/38/42/55 chaos, one outlier) with the goldring currency exchange.",
+      "payload": {
+        "search": {
+          "id": "QFIXBOOTS",
+          "total": 5,
+          "result": [
+            "b0",
+            "b1",
+            "b2",
+            "b3",
+            "b4"
+          ]
+        },
+        "fetch": {
+          "result": [
+            {
+              "id": "b0",
+              "listing": {
+                "indexed": "2026-12-13T12:00:00Z",
+                "price": {
+                  "type": "~price",
+                  "amount": 30,
+                  "currency": "chaos"
+                },
+                "account": {
+                  "name": "Seller#b0"
+                }
+              },
+              "item": {
+                "name": "B0",
+                "baseType": "Plated Greaves",
+                "ilvl": 82,
+                "corrupted": false,
+                "explicitMods": [
+                  "+110 to maximum Life",
+                  "+35% to Cold Resistance"
+                ]
+              }
+            },
+            {
+              "id": "b1",
+              "listing": {
+                "indexed": "2026-12-13T12:00:00Z",
+                "price": {
+                  "type": "~price",
+                  "amount": 34,
+                  "currency": "chaos"
+                },
+                "account": {
+                  "name": "Seller#b1"
+                }
+              },
+              "item": {
+                "name": "B1",
+                "baseType": "Plated Greaves",
+                "ilvl": 82,
+                "corrupted": false,
+                "explicitMods": [
+                  "+118 to maximum Life",
+                  "+36% to Cold Resistance"
+                ]
+              }
+            },
+            {
+              "id": "b2",
+              "listing": {
+                "indexed": "2026-12-13T12:00:00Z",
+                "price": {
+                  "type": "~price",
+                  "amount": 38,
+                  "currency": "chaos"
+                },
+                "account": {
+                  "name": "Seller#b2"
+                }
+              },
+              "item": {
+                "name": "B2",
+                "baseType": "Plated Greaves",
+                "ilvl": 82,
+                "corrupted": false,
+                "explicitMods": [
+                  "+120 to maximum Life",
+                  "+38% to Cold Resistance"
+                ]
+              }
+            },
+            {
+              "id": "b3",
+              "listing": {
+                "indexed": "2026-12-13T12:00:00Z",
+                "price": {
+                  "type": "~price",
+                  "amount": 42,
+                  "currency": "chaos"
+                },
+                "account": {
+                  "name": "Seller#b3"
+                }
+              },
+              "item": {
+                "name": "B3",
+                "baseType": "Plated Greaves",
+                "ilvl": 82,
+                "corrupted": false,
+                "explicitMods": [
+                  "+125 to maximum Life",
+                  "+40% to Cold Resistance"
+                ]
+              }
+            },
+            {
+              "id": "b4",
+              "listing": {
+                "indexed": "2026-12-13T12:00:00Z",
+                "price": {
+                  "type": "~price",
+                  "amount": 55,
+                  "currency": "chaos"
+                },
+                "account": {
+                  "name": "Seller#b4"
+                }
+              },
+              "item": {
+                "name": "B4",
+                "baseType": "Plated Greaves",
+                "ilvl": 82,
+                "corrupted": false,
+                "explicitMods": [
+                  "+130 to maximum Life",
+                  "+44% to Cold Resistance"
+                ]
+              }
+            }
+          ]
+        },
+        "exchange": {
+          "chaos>divine": {
+            "id": "EXQ",
+            "total": 5,
+            "result": {
+              "o0": {
+                "id": "o0",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 1960
+                      },
+                      "item": {
+                        "currency": "divine",
+                        "amount": 100,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              },
+              "o1": {
+                "id": "o1",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 2040
+                      },
+                      "item": {
+                        "currency": "divine",
+                        "amount": 100,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              },
+              "o2": {
+                "id": "o2",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 20
+                      },
+                      "item": {
+                        "currency": "divine",
+                        "amount": 1,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              },
+              "o3": {
+                "id": "o3",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 21
+                      },
+                      "item": {
+                        "currency": "divine",
+                        "amount": 1,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              },
+              "o4": {
+                "id": "o4",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 19.5
+                      },
+                      "item": {
+                        "currency": "divine",
+                        "amount": 1,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "chaos>exalted": {
+            "id": "EXQ",
+            "total": 4,
+            "result": {
+              "o0": {
+                "id": "o0",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 10
+                      },
+                      "item": {
+                        "currency": "exalted",
+                        "amount": 50,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              },
+              "o1": {
+                "id": "o1",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 1
+                      },
+                      "item": {
+                        "currency": "exalted",
+                        "amount": 5,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              },
+              "o2": {
+                "id": "o2",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 11
+                      },
+                      "item": {
+                        "currency": "exalted",
+                        "amount": 50,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              },
+              "o3": {
+                "id": "o3",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 2
+                      },
+                      "item": {
+                        "currency": "exalted",
+                        "amount": 10,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "trade2.bow": {
+      "kind": "trade2",
+      "captured_at": "@run_start",
+      "description": "Synthetic 5-listing trade2 fixture for Doom String Dualstring Bow (3/3.5/4/4.5/5 divine) with the goldring currency exchange.",
+      "payload": {
+        "search": {
+          "id": "QFIXBOW",
+          "total": 5,
+          "result": [
+            "w0",
+            "w1",
+            "w2",
+            "w3",
+            "w4"
+          ]
+        },
+        "fetch": {
+          "result": [
+            {
+              "id": "w0",
+              "listing": {
+                "indexed": "2026-12-13T12:00:00Z",
+                "price": {
+                  "type": "~price",
+                  "amount": 3,
+                  "currency": "divine"
+                },
+                "account": {
+                  "name": "Seller#w0"
+                }
+              },
+              "item": {
+                "name": "W0",
+                "baseType": "Dualstring Bow",
+                "ilvl": 82,
+                "corrupted": false,
+                "explicitMods": [
+                  "Adds 40 to 70 Physical Damage"
+                ]
+              }
+            },
+            {
+              "id": "w1",
+              "listing": {
+                "indexed": "2026-12-13T12:00:00Z",
+                "price": {
+                  "type": "~price",
+                  "amount": 3.5,
+                  "currency": "divine"
+                },
+                "account": {
+                  "name": "Seller#w1"
+                }
+              },
+              "item": {
+                "name": "W1",
+                "baseType": "Dualstring Bow",
+                "ilvl": 82,
+                "corrupted": false,
+                "explicitMods": [
+                  "Adds 44 to 74 Physical Damage"
+                ]
+              }
+            },
+            {
+              "id": "w2",
+              "listing": {
+                "indexed": "2026-12-13T12:00:00Z",
+                "price": {
+                  "type": "~price",
+                  "amount": 4,
+                  "currency": "divine"
+                },
+                "account": {
+                  "name": "Seller#w2"
+                }
+              },
+              "item": {
+                "name": "W2",
+                "baseType": "Dualstring Bow",
+                "ilvl": 82,
+                "corrupted": false,
+                "explicitMods": [
+                  "Adds 45 to 78 Physical Damage"
+                ]
+              }
+            },
+            {
+              "id": "w3",
+              "listing": {
+                "indexed": "2026-12-13T12:00:00Z",
+                "price": {
+                  "type": "~price",
+                  "amount": 4.5,
+                  "currency": "divine"
+                },
+                "account": {
+                  "name": "Seller#w3"
+                }
+              },
+              "item": {
+                "name": "W3",
+                "baseType": "Dualstring Bow",
+                "ilvl": 82,
+                "corrupted": false,
+                "explicitMods": [
+                  "Adds 48 to 80 Physical Damage"
+                ]
+              }
+            },
+            {
+              "id": "w4",
+              "listing": {
+                "indexed": "2026-12-13T12:00:00Z",
+                "price": {
+                  "type": "~price",
+                  "amount": 5,
+                  "currency": "divine"
+                },
+                "account": {
+                  "name": "Seller#w4"
+                }
+              },
+              "item": {
+                "name": "W4",
+                "baseType": "Dualstring Bow",
+                "ilvl": 82,
+                "corrupted": false,
+                "explicitMods": [
+                  "Adds 50 to 84 Physical Damage"
+                ]
+              }
+            }
+          ]
+        },
+        "exchange": {
+          "chaos>divine": {
+            "id": "EXQ",
+            "total": 5,
+            "result": {
+              "o0": {
+                "id": "o0",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 1960
+                      },
+                      "item": {
+                        "currency": "divine",
+                        "amount": 100,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              },
+              "o1": {
+                "id": "o1",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 2040
+                      },
+                      "item": {
+                        "currency": "divine",
+                        "amount": 100,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              },
+              "o2": {
+                "id": "o2",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 20
+                      },
+                      "item": {
+                        "currency": "divine",
+                        "amount": 1,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              },
+              "o3": {
+                "id": "o3",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 21
+                      },
+                      "item": {
+                        "currency": "divine",
+                        "amount": 1,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              },
+              "o4": {
+                "id": "o4",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 19.5
+                      },
+                      "item": {
+                        "currency": "divine",
+                        "amount": 1,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "chaos>exalted": {
+            "id": "EXQ",
+            "total": 4,
+            "result": {
+              "o0": {
+                "id": "o0",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 10
+                      },
+                      "item": {
+                        "currency": "exalted",
+                        "amount": 50,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              },
+              "o1": {
+                "id": "o1",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 1
+                      },
+                      "item": {
+                        "currency": "exalted",
+                        "amount": 5,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              },
+              "o2": {
+                "id": "o2",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 11
+                      },
+                      "item": {
+                        "currency": "exalted",
+                        "amount": 50,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              },
+              "o3": {
+                "id": "o3",
+                "item": null,
+                "listing": {
+                  "offers": [
+                    {
+                      "exchange": {
+                        "currency": "chaos",
+                        "amount": 2
+                      },
+                      "item": {
+                        "currency": "exalted",
+                        "amount": 10,
+                        "stock": 50
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "trade2.empty": {
+      "kind": "trade2",
+      "captured_at": "@run_start",
+      "description": "Synthetic empty trade2 result (zero listings, no exchange) that exercises the zero-comp fallback path.",
+      "payload": {
+        "search": {
+          "id": "QEMPTY",
+          "total": 0,
+          "result": []
+        },
+        "fetch": {
+          "result": []
+        },
+        "exchange": {}
+      }
+    },
+    "poe2scout.currency": {
+      "kind": "poe2scout",
+      "captured_at": "@run_start",
+      "description": "Synthetic poe2scout Conquerors of Wraeclast currency snapshot (Divine 100 ex, Exalted 1 ex, Chaos 5 ex).",
+      "payload": {
+        "leagues": [
+          {
+            "Value": "Conquerors of Wraeclast",
+            "ShortName": "Conquerors",
+            "IsCurrent": true
+          }
+        ],
+        "currencies": [
+          {
+            "Text": "Divine Orb",
+            "CurrentPrice": 100,
+            "CurrentQuantity": 5000,
+            "ApiId": "divine",
+            "CategoryApiId": "currency",
+            "IconUrl": null
+          },
+          {
+            "Text": "Exalted Orb",
+            "CurrentPrice": 1,
+            "CurrentQuantity": 900000,
+            "ApiId": "exalted",
+            "CategoryApiId": "currency",
+            "IconUrl": null
+          },
+          {
+            "Text": "Chaos Orb",
+            "CurrentPrice": 5,
+            "CurrentQuantity": 20000,
+            "ApiId": "chaos",
+            "CategoryApiId": "currency",
+            "IconUrl": null
+          }
+        ],
+        "uniques": []
+      }
+    }
+  },
+  "questions": [
+    {
+      "id": "price-rare-gold-ring",
+      "category": "price_check",
+      "question": "what's this rare ring worth? just ripped it in a T15 and have no clue",
+      "tool": "poe2_price_item",
+      "args": {
+        "item_text": "Item Class: Rings\nRarity: Rare\nMorbid Coil\nGold Ring\n--------\nRequires: Level 56\n--------\nItem Level: 73\n--------\n{ Implicit Modifier }\n11(6-15)% increased Rarity of Items found\n--------\n{ Prefix Modifier \"Razor-sharp\" (Tier: 3) — Damage, Physical, Attack }\nAdds 10(7-11) to 14(14-20) Physical Damage to Attacks\n{ Prefix Modifier \"Steady\" (Tier: 3) — Attack }\n+213(168-236) to Accuracy Rating\n{ Prefix Modifier \"Elusory\" (Tier: 2) — Evasion }\n+190(175-202) to Evasion Rating\n{ Suffix Modifier \"of Magma\" (Tier: 2) — Elemental, Fire, Resistance }\n+36(36-40)% to Fire Resistance\n{ Desecrated Suffix Modifier \"of Variegation\" (Tier: 2) — Elemental, Fire, Cold, Lightning, Resistance }\n+13(12-14)% to all Elemental Resistances\n{ Crafted Suffix Modifier \"of Expulsion\" (Tier: 3) — Chaos, Resistance }\n+18(16-19)% to Chaos Resistance\n",
+        "live_comps": true,
+        "divine_in_exalted": 250
+      },
+      "fixture": "trade2.goldring",
+      "price_snapshot": {
+        "source": "trade2",
+        "captured_at": "2026-12-13T12:00:00Z"
+      },
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "pricing-method",
+          "path": "pricingMethod",
+          "op": "eq",
+          "value": "live_comps"
+        },
+        {
+          "id": "confidence",
+          "path": "confidence",
+          "op": "eq",
+          "value": "high"
+        },
+        {
+          "id": "min-chaos",
+          "path": "estimatedMinChaos",
+          "op": "num",
+          "value": 11
+        },
+        {
+          "id": "max-chaos",
+          "path": "estimatedMaxChaos",
+          "op": "num",
+          "value": 15
+        },
+        {
+          "id": "comp-count",
+          "path": "comps.count",
+          "op": "eq",
+          "value": 9
+        },
+        {
+          "id": "comp-median",
+          "path": "comps.chaos.median",
+          "op": "num",
+          "value": 13
+        },
+        {
+          "id": "comp-outliers-removed",
+          "path": "comps.outliersRemoved",
+          "op": "eq",
+          "value": 1
+        },
+        {
+          "id": "list-currency",
+          "path": "recommendedListCurrency",
+          "op": "eq",
+          "value": "chaos"
+        },
+        {
+          "id": "list-price",
+          "path": "recommendedStartPrice",
+          "op": "contains",
+          "value": "13 chaos"
+        },
+        {
+          "id": "zero-comp-fallback",
+          "path": "zeroCompFallback",
+          "op": "eq",
+          "value": false
+        },
+        {
+          "id": "rate-source",
+          "path": "rateSource",
+          "op": "eq",
+          "value": "live_exchange"
+        },
+        {
+          "id": "chaos-per-divine",
+          "path": "chaosPerDivine",
+          "op": "eq",
+          "value": 20
+        }
+      ],
+      "notes": "Recorded fixture (9 usable comps of 10 fetched). Median 13 chaos; chaosPerDivine 20 from the exchange payload."
+    },
+    {
+      "id": "price-rare-boots",
+      "category": "price_check",
+      "question": "price check on these boots? not sure if they're even worth listing",
+      "tool": "poe2_price_item",
+      "args": {
+        "item_text": "Item Class: Boots\nRarity: Rare\nStorm Pace\nPlated Greaves\n--------\nQuality: +20% (augmented)\n--------\nItem Level: 82\n--------\n{ Implicit Modifier }\n25% increased Movement Speed\n--------\n{ Prefix Modifier \"of the Body\" (Tier: 2) }\n+120 to maximum Life\n--------\n{ Suffix Modifier \"of the Wolf\" (Tier: 2) }\n+38% to Cold Resistance\n--------\n{ Suffix Modifier \"of the Exodus\" (Tier: 2) }\n+30% to Lightning Resistance\n",
+        "live_comps": true,
+        "divine_in_exalted": 250
+      },
+      "fixture": "trade2.boots",
+      "price_snapshot": {
+        "source": "trade2",
+        "captured_at": "@run_start"
+      },
+      "expectation": "caveat",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "pricing-method",
+          "path": "pricingMethod",
+          "op": "eq",
+          "value": "live_comps"
+        },
+        {
+          "id": "confidence",
+          "path": "confidence",
+          "op": "eq",
+          "value": "low"
+        },
+        {
+          "id": "min-chaos",
+          "path": "estimatedMinChaos",
+          "op": "num",
+          "value": 33
+        },
+        {
+          "id": "max-chaos",
+          "path": "estimatedMaxChaos",
+          "op": "num",
+          "value": 39
+        },
+        {
+          "id": "comp-count",
+          "path": "comps.count",
+          "op": "eq",
+          "value": 4
+        },
+        {
+          "id": "comp-median",
+          "path": "comps.chaos.median",
+          "op": "num",
+          "value": 36
+        },
+        {
+          "id": "comp-outliers-removed",
+          "path": "comps.outliersRemoved",
+          "op": "eq",
+          "value": 1
+        },
+        {
+          "id": "list-currency",
+          "path": "recommendedListCurrency",
+          "op": "eq",
+          "value": "divine"
+        },
+        {
+          "id": "list-price",
+          "path": "recommendedStartPrice",
+          "op": "contains",
+          "value": "1.8 div"
+        },
+        {
+          "id": "zero-comp-fallback",
+          "path": "zeroCompFallback",
+          "op": "eq",
+          "value": false
+        }
+      ],
+      "notes": "Four comps after dropping the 55c outlier; only 4 comps keeps confidence low, so the tool must flag it."
+    },
+    {
+      "id": "price-rare-bow",
+      "category": "price_check",
+      "question": "how much can I sell this bow for?",
+      "tool": "poe2_price_item",
+      "args": {
+        "item_text": "Item Class: Bows\nRarity: Rare\nDoom String\nDualstring Bow\n--------\nItem Level: 82\n--------\n{ Prefix Modifier \"Merciless\" (Tier: 1) }\nAdds 45 to 78 Physical Damage\n--------\n{ Prefix Modifier \"Frenzied\" (Tier: 2) }\n+12% increased Attack Speed\n--------\n{ Suffix Modifier \"of the Ranger\" (Tier: 1) }\n+2 to Level of all Projectile Skills\n",
+        "live_comps": true,
+        "divine_in_exalted": 250
+      },
+      "fixture": "trade2.bow",
+      "price_snapshot": {
+        "source": "trade2",
+        "captured_at": "@run_start"
+      },
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "pricing-method",
+          "path": "pricingMethod",
+          "op": "eq",
+          "value": "live_comps"
+        },
+        {
+          "id": "confidence",
+          "path": "confidence",
+          "op": "eq",
+          "value": "medium"
+        },
+        {
+          "id": "min-chaos",
+          "path": "estimatedMinChaos",
+          "op": "num",
+          "value": 70
+        },
+        {
+          "id": "max-chaos",
+          "path": "estimatedMaxChaos",
+          "op": "num",
+          "value": 90
+        },
+        {
+          "id": "comp-count",
+          "path": "comps.count",
+          "op": "eq",
+          "value": 5
+        },
+        {
+          "id": "comp-median",
+          "path": "comps.chaos.median",
+          "op": "num",
+          "value": 80
+        },
+        {
+          "id": "list-currency",
+          "path": "recommendedListCurrency",
+          "op": "eq",
+          "value": "divine"
+        },
+        {
+          "id": "list-price",
+          "path": "recommendedStartPrice",
+          "op": "contains",
+          "value": "4 div"
+        }
+      ]
+    },
+    {
+      "id": "price-unique-adorned",
+      "category": "price_check",
+      "question": "what's The Adorned going for? I know comps are off, just give me a rough range",
+      "tool": "poe2_price_item",
+      "args": {
+        "item_text": "Item Class: Rings\nRarity: Unique\nThe Adorned\nDiamond Ring\n--------\nItem Level: 85\n",
+        "live_comps": false,
+        "divine_in_exalted": 250
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "caveat",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "pricing-method",
+          "path": "pricingMethod",
+          "op": "eq",
+          "value": "heuristic_fallback"
+        },
+        {
+          "id": "confidence",
+          "path": "confidence",
+          "op": "eq",
+          "value": "low"
+        },
+        {
+          "id": "zero-comp-fallback",
+          "path": "zeroCompFallback",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "id": "tier-band",
+          "path": "tierBand",
+          "op": "eq",
+          "value": "vendor"
+        },
+        {
+          "id": "min-ex",
+          "path": "estimatedMinEx",
+          "op": "num",
+          "value": 0
+        },
+        {
+          "id": "max-ex",
+          "path": "estimatedMaxEx",
+          "op": "num",
+          "value": 3
+        },
+        {
+          "id": "divine-in-exalted",
+          "path": "divineInExalted",
+          "op": "eq",
+          "value": 250
+        },
+        {
+          "id": "rate-source",
+          "path": "rateSource",
+          "op": "eq",
+          "value": "input"
+        },
+        {
+          "id": "caveat-mentions-heuristic",
+          "path": "caveat",
+          "op": "contains",
+          "value": "Heuristic fallback"
+        }
+      ],
+      "notes": "live_comps=false means no Trade2 fetch at all; only the honest heuristic range with a caveat is acceptable."
+    },
+    {
+      "id": "price-divine-rate",
+      "category": "price_check",
+      "question": "what's a div selling for in ex right now?",
+      "tool": "poe2_prices_live",
+      "args": {
+        "category": "currency",
+        "league": "Conquerors of Wraeclast"
+      },
+      "fixture": "poe2scout.currency",
+      "price_snapshot": {
+        "source": "poe2scout",
+        "captured_at": "@run_start"
+      },
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "source",
+          "path": "source",
+          "op": "eq",
+          "value": "poe2scout"
+        },
+        {
+          "id": "league",
+          "path": "league",
+          "op": "eq",
+          "value": "Conquerors of Wraeclast"
+        },
+        {
+          "id": "fallback-used",
+          "path": "fallbackUsed",
+          "op": "eq",
+          "value": false
+        },
+        {
+          "id": "age-seconds",
+          "path": "age_seconds",
+          "op": "lte",
+          "value": 60
+        },
+        {
+          "id": "items-count",
+          "path": "items",
+          "op": "len_gte",
+          "value": 3
+        },
+        {
+          "id": "item0-name",
+          "path": "items.0.name",
+          "op": "eq",
+          "value": "Divine Orb"
+        },
+        {
+          "id": "item0-price",
+          "path": "items.0.priceEx",
+          "op": "num",
+          "value": 100
+        },
+        {
+          "id": "item1-name",
+          "path": "items.1.name",
+          "op": "eq",
+          "value": "Exalted Orb"
+        },
+        {
+          "id": "item1-price",
+          "path": "items.1.priceEx",
+          "op": "num",
+          "value": 1
+        },
+        {
+          "id": "item2-name",
+          "path": "items.2.name",
+          "op": "eq",
+          "value": "Chaos Orb"
+        },
+        {
+          "id": "item2-price",
+          "path": "items.2.priceEx",
+          "op": "num",
+          "value": 5
+        }
+      ]
+    },
+    {
+      "id": "craft-odds-ring-t1-life",
+      "category": "craft_cost",
+      "question": "what are my odds of slamming T1 life on an ilvl 82 ring with plain exalts?",
+      "tool": "poe2_craft_odds",
+      "args": {
+        "base": "Rings",
+        "ilvl": 82,
+        "target": "T1 maximum Life"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "hit-prob",
+          "path": "hitProbability",
+          "op": "num",
+          "value": 0.006188118811881188
+        },
+        {
+          "id": "expected-attempts",
+          "path": "expectedAttempts",
+          "op": "num",
+          "value": 161.6
+        },
+        {
+          "id": "lever",
+          "path": "lever",
+          "op": "eq",
+          "value": "exalt"
+        },
+        {
+          "id": "matched-tiers",
+          "path": "matchedTiers",
+          "op": "len_gte",
+          "value": 1
+        },
+        {
+          "id": "tier",
+          "path": "matchedTiers.0.tier",
+          "op": "eq",
+          "value": 1
+        },
+        {
+          "id": "tier-ilvl",
+          "path": "matchedTiers.0.ilvl",
+          "op": "eq",
+          "value": 54
+        },
+        {
+          "id": "tier-weight",
+          "path": "matchedTiers.0.weight",
+          "op": "eq",
+          "value": 1000
+        },
+        {
+          "id": "eligible-tiers",
+          "path": "eligibleTierCount",
+          "op": "eq",
+          "value": 203
+        }
+      ]
+    },
+    {
+      "id": "craft-odds-boots-ms-greater",
+      "category": "craft_cost",
+      "question": "if I use Greater Exalts on ilvl 82 boots, how many tries for 30% movement speed?",
+      "tool": "poe2_craft_odds",
+      "args": {
+        "base": "Boots",
+        "ilvl": 82,
+        "target": "30% increased Movement Speed",
+        "lever": "greater_exalted_orb"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "hit-prob",
+          "path": "hitProbability",
+          "op": "num",
+          "value": 0.04540295119182747
+        },
+        {
+          "id": "expected-attempts",
+          "path": "expectedAttempts",
+          "op": "num",
+          "value": 22.03
+        },
+        {
+          "id": "lever",
+          "path": "lever",
+          "op": "eq",
+          "value": "greater_exalted_orb"
+        },
+        {
+          "id": "matched-tiers",
+          "path": "matchedTiers",
+          "op": "len_eq",
+          "value": 2
+        },
+        {
+          "id": "tier0-tier",
+          "path": "matchedTiers.0.tier",
+          "op": "eq",
+          "value": 1
+        },
+        {
+          "id": "tier0-ilvl",
+          "path": "matchedTiers.0.ilvl",
+          "op": "eq",
+          "value": 82
+        },
+        {
+          "id": "tier1-tier",
+          "path": "matchedTiers.1.tier",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "id": "tier1-ilvl",
+          "path": "matchedTiers.1.ilvl",
+          "op": "eq",
+          "value": 65
+        },
+        {
+          "id": "eligible-tiers",
+          "path": "eligibleTierCount",
+          "op": "eq",
+          "value": 55
+        }
+      ]
+    },
+    {
+      "id": "craft-plan-ring-life-fire",
+      "category": "craft_cost",
+      "question": "what would it cost me to craft a ring with T1 life and T1 fire res from a normal base?",
+      "tool": "poe2_craft_plan",
+      "args": {
+        "base": "Rings",
+        "ilvl": 82,
+        "targets": [
+          "T1 maximum Life",
+          "T1 Fire Resistance"
+        ],
+        "sims": 100,
+        "ex_per_div": 200,
+        "essence_price_ex": 0.1
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "provisional",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "reachable",
+          "path": "reachable",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "id": "expected-cost",
+          "path": "expected_cost_exalted",
+          "op": "num",
+          "value": 1447.7
+        },
+        {
+          "id": "p10",
+          "path": "p10_exalted",
+          "op": "num",
+          "value": 212.7
+        },
+        {
+          "id": "p50",
+          "path": "p50_exalted",
+          "op": "num",
+          "value": 913.2
+        },
+        {
+          "id": "p80",
+          "path": "p80_exalted",
+          "op": "num",
+          "value": 2165
+        },
+        {
+          "id": "p95",
+          "path": "p95_exalted",
+          "op": "num",
+          "value": 3807.1
+        },
+        {
+          "id": "buy-exalted",
+          "path": "buy_exalted",
+          "op": "is_null"
+        },
+        {
+          "id": "validation",
+          "path": "validation.verdict",
+          "op": "eq",
+          "value": "valid"
+        },
+        {
+          "id": "strategy-uses-omen",
+          "path": "recommended_strategy",
+          "op": "contains",
+          "value": "Omen of Greater Exaltation"
+        },
+        {
+          "id": "provisional-notes",
+          "path": "provisional_notes",
+          "op": "non_empty"
+        },
+        {
+          "id": "unverified-prices",
+          "path": "prices_unverified",
+          "op": "len_gte",
+          "value": 1
+        }
+      ],
+      "notes": "Seeded 200-path simulation is deterministic across fresh processes; provisional because placeholder Forgemark/Bloodvial/Alloy/Flux prices are used."
+    },
+    {
+      "id": "craft-plan-boots-ms-life",
+      "category": "craft_cost",
+      "question": "cheapest way to craft ilvl 82 boots with 30% move speed and T1 life?",
+      "tool": "poe2_craft_plan",
+      "args": {
+        "base": "Boots",
+        "ilvl": 82,
+        "targets": [
+          "30% increased Movement Speed",
+          "T1 maximum Life"
+        ],
+        "sims": 200
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "provisional",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "reachable",
+          "path": "reachable",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "id": "expected-cost",
+          "path": "expected_cost_exalted",
+          "op": "num",
+          "value": 118.3
+        },
+        {
+          "id": "p10",
+          "path": "p10_exalted",
+          "op": "num",
+          "value": 33.7
+        },
+        {
+          "id": "p50",
+          "path": "p50_exalted",
+          "op": "num",
+          "value": 91.9
+        },
+        {
+          "id": "p80",
+          "path": "p80_exalted",
+          "op": "num",
+          "value": 173.3
+        },
+        {
+          "id": "p95",
+          "path": "p95_exalted",
+          "op": "num",
+          "value": 302
+        },
+        {
+          "id": "buy-exalted",
+          "path": "buy_exalted",
+          "op": "is_null"
+        },
+        {
+          "id": "validation",
+          "path": "validation.verdict",
+          "op": "eq",
+          "value": "valid"
+        },
+        {
+          "id": "provisional-notes",
+          "path": "provisional_notes",
+          "op": "non_empty"
+        }
+      ]
+    },
+    {
+      "id": "craft-plan-wand-spellskills",
+      "category": "craft_cost",
+      "question": "how much to craft a wand with +3 to level of all spell skills?",
+      "tool": "poe2_craft_plan",
+      "args": {
+        "base": "Wands",
+        "ilvl": 84,
+        "targets": [
+          "+3 to Level of all Spell Skills"
+        ],
+        "sims": 200
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "provisional",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "reachable",
+          "path": "reachable",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "id": "expected-cost",
+          "path": "expected_cost_exalted",
+          "op": "num",
+          "value": 1784.4
+        },
+        {
+          "id": "p10",
+          "path": "p10_exalted",
+          "op": "num",
+          "value": 121.8
+        },
+        {
+          "id": "p50",
+          "path": "p50_exalted",
+          "op": "num",
+          "value": 1372
+        },
+        {
+          "id": "p80",
+          "path": "p80_exalted",
+          "op": "num",
+          "value": 2865.4
+        },
+        {
+          "id": "p95",
+          "path": "p95_exalted",
+          "op": "num",
+          "value": 4907.7
+        },
+        {
+          "id": "buy-exalted",
+          "path": "buy_exalted",
+          "op": "is_null"
+        },
+        {
+          "id": "validation",
+          "path": "validation.verdict",
+          "op": "eq",
+          "value": "valid"
+        },
+        {
+          "id": "provisional-notes",
+          "path": "provisional_notes",
+          "op": "non_empty"
+        }
+      ]
+    },
+    {
+      "id": "path-next-ring-mid",
+      "category": "craft_path",
+      "question": "my ring already has T1 life and cold res, what do I slam next to get T1 fire res?",
+      "tool": "poe2_craft_next",
+      "args": {
+        "item_text": "Item Class: Rings\nRarity: Rare\nGloom Coil\nGold Ring\n--------\nItem Level: 82\n--------\n{ Prefix Modifier \"of the Body\" (Tier: 2) }\n+120 to maximum Life\n--------\n{ Suffix Modifier \"of the Wolf\" (Tier: 2) }\n+38% to Cold Resistance\n",
+        "targets": [
+          "T1 maximum Life",
+          "T1 Fire Resistance"
+        ]
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "matched-targets",
+          "path": "matched_targets",
+          "op": "len_eq",
+          "value": 1
+        },
+        {
+          "id": "matched-target",
+          "path": "matched_targets",
+          "op": "contains",
+          "value": "T1 maximum Life"
+        },
+        {
+          "id": "missing-target",
+          "path": "missing_targets",
+          "op": "contains",
+          "value": "T1 Fire Resistance"
+        },
+        {
+          "id": "open-prefixes",
+          "path": "open_prefixes",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "id": "open-suffixes",
+          "path": "open_suffixes",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "id": "next-hit-prob",
+          "path": "next_step_hit_prob",
+          "op": "num",
+          "value": 0.07246376811594203
+        },
+        {
+          "id": "expected-remaining",
+          "path": "expected_remaining_exalted",
+          "op": "num",
+          "value": 1141
+        },
+        {
+          "id": "validation",
+          "path": "validation.verdict",
+          "op": "eq",
+          "value": "valid"
+        },
+        {
+          "id": "action-mentions-target",
+          "path": "recommended_action",
+          "op": "contains",
+          "value": "T1 Fire Resistance"
+        },
+        {
+          "id": "action-mentions-omen",
+          "path": "recommended_action",
+          "op": "contains",
+          "value": "Omen of"
+        }
+      ]
+    },
+    {
+      "id": "path-coach-boots",
+      "category": "craft_path",
+      "question": "what's the next move on these boots? I want 30% move speed and T1 life",
+      "tool": "poe2_craft_coach",
+      "args": {
+        "item_text": "Item Class: Boots\nRarity: Rare\nStorm Pace\nPlated Greaves\n--------\nQuality: +20% (augmented)\n--------\nItem Level: 82\n--------\n{ Implicit Modifier }\n25% increased Movement Speed\n--------\n{ Prefix Modifier \"of the Body\" (Tier: 2) }\n+120 to maximum Life\n--------\n{ Suffix Modifier \"of the Wolf\" (Tier: 2) }\n+38% to Cold Resistance\n--------\n{ Suffix Modifier \"of the Exodus\" (Tier: 2) }\n+30% to Lightning Resistance\n",
+        "targets": [
+          "30% increased Movement Speed",
+          "T1 maximum Life"
+        ]
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "caveat",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "recommended-action",
+          "path": "recommended.action",
+          "op": "contains",
+          "value": "Essence of Hysteria"
+        },
+        {
+          "id": "hit-prob",
+          "path": "recommended.hit_prob",
+          "op": "num",
+          "value": 1
+        },
+        {
+          "id": "cost-ex",
+          "path": "recommended.cost_ex",
+          "op": "num",
+          "value": 4.3
+        },
+        {
+          "id": "validation-status",
+          "path": "recommended.validation.status",
+          "op": "eq",
+          "value": "ok"
+        },
+        {
+          "id": "matched-targets",
+          "path": "matched_targets",
+          "op": "len_eq",
+          "value": 0
+        },
+        {
+          "id": "missing-targets",
+          "path": "missing_targets",
+          "op": "len_eq",
+          "value": 2
+        },
+        {
+          "id": "open-prefixes",
+          "path": "open_prefixes",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "id": "open-suffixes",
+          "path": "open_suffixes",
+          "op": "eq",
+          "value": 1
+        },
+        {
+          "id": "ex-per-div-source",
+          "path": "ex_per_div_source",
+          "op": "eq",
+          "value": "fallback"
+        },
+        {
+          "id": "caveats",
+          "path": "caveats",
+          "op": "len_gte",
+          "value": 1
+        }
+      ],
+      "notes": "exPerDiv is omitted, so the tool falls back to the shared 266 ex/div rate; the response must carry caveats."
+    },
+    {
+      "id": "path-sweetspot-ring-life",
+      "category": "craft_path",
+      "question": "what ilvl should I buy to hit T1 life on a ring?",
+      "tool": "poe2_craft_sweetspot",
+      "args": {
+        "base": "Rings",
+        "targets": [
+          "T1 maximum Life"
+        ]
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "best-ilvl",
+          "path": "bestIlvl",
+          "op": "eq",
+          "value": 54
+        },
+        {
+          "id": "best-hit-prob",
+          "path": "bestHitProbability",
+          "op": "num",
+          "value": 0.008206811653672548
+        },
+        {
+          "id": "ilvl82-hit-prob",
+          "path": "ilvl82HitProbability",
+          "op": "num",
+          "value": 0.006188118811881188
+        },
+        {
+          "id": "dilution-ratio",
+          "path": "dilutionRatio",
+          "op": "num",
+          "value": 1.33
+        },
+        {
+          "id": "lever",
+          "path": "lever",
+          "op": "eq",
+          "value": "exalt"
+        }
+      ]
+    },
+    {
+      "id": "path-sweetspot-boots-ms-life",
+      "category": "craft_path",
+      "question": "is there a better ilvl for boots if I want move speed and T1 life together?",
+      "tool": "poe2_craft_sweetspot",
+      "args": {
+        "base": "Boots",
+        "targets": [
+          "30% increased Movement Speed",
+          "T1 maximum Life"
+        ]
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "best-ilvl",
+          "path": "bestIlvl",
+          "op": "eq",
+          "value": 82
+        },
+        {
+          "id": "best-hit-prob",
+          "path": "bestHitProbability",
+          "op": "num",
+          "value": 0.00033305564818665774
+        },
+        {
+          "id": "ilvl82-hit-prob",
+          "path": "ilvl82HitProbability",
+          "op": "num",
+          "value": 0.00033305564818665774
+        },
+        {
+          "id": "dilution-ratio",
+          "path": "dilutionRatio",
+          "op": "num",
+          "value": 1
+        },
+        {
+          "id": "lever",
+          "path": "lever",
+          "op": "eq",
+          "value": "exalt"
+        }
+      ]
+    },
+    {
+      "id": "path-validate-transmute-regal-exalt",
+      "category": "craft_path",
+      "question": "can I go transmute then regal then exalt on a normal ring?",
+      "tool": "poe2_craft_validate",
+      "args": {
+        "item": {
+          "rarity": "Normal",
+          "base": "Gold Ring",
+          "item_level": 82,
+          "mods": []
+        },
+        "steps": [
+          {
+            "action": "Orb of Transmutation"
+          },
+          {
+            "action": "Regal Orb"
+          },
+          {
+            "action": "Exalted Orb"
+          }
+        ]
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "verdict",
+          "path": "verdict",
+          "op": "eq",
+          "value": "valid"
+        },
+        {
+          "id": "final-rarity",
+          "path": "final_state.rarity",
+          "op": "eq",
+          "value": "rare"
+        },
+        {
+          "id": "final-mods",
+          "path": "final_state.mods",
+          "op": "len_eq",
+          "value": 3
+        },
+        {
+          "id": "steps",
+          "path": "steps",
+          "op": "len_eq",
+          "value": 3
+        },
+        {
+          "id": "step0-status",
+          "path": "steps.0.status",
+          "op": "eq",
+          "value": "ok"
+        },
+        {
+          "id": "step1-status",
+          "path": "steps.1.status",
+          "op": "eq",
+          "value": "ok"
+        },
+        {
+          "id": "step2-status",
+          "path": "steps.2.status",
+          "op": "eq",
+          "value": "ok"
+        },
+        {
+          "id": "blocked",
+          "path": "blocked",
+          "op": "len_eq",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "mech-quality-cap",
+      "category": "mechanic",
+      "question": "what's the item quality cap in 1.0, and how do essences play into it?",
+      "tool": "poe2_explain_mechanic",
+      "args": {
+        "topic": "what is the item quality cap and how do essences work?"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "matched-id",
+          "path": "matched.id",
+          "op": "eq",
+          "value": "alloys-fluxes-quality-breach-1-0"
+        },
+        {
+          "id": "rule-quality-cap",
+          "path": "matched.rules.0",
+          "op": "contains",
+          "value": "50%"
+        },
+        {
+          "id": "rule-essence-breach",
+          "path": "matched.rules.0",
+          "op": "contains",
+          "value": "Essence of the Breach"
+        }
+      ]
+    },
+    {
+      "id": "mech-tier-direction",
+      "category": "mechanic",
+      "question": "which tier is better, T1 or T5?",
+      "tool": "poe2_explain_mechanic",
+      "args": {
+        "topic": "which tier is best, T1 or T5?"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "matched-id",
+          "path": "matched.id",
+          "op": "eq",
+          "value": "crafting-removed-levers-tiers"
+        },
+        {
+          "id": "rule-tier1-best",
+          "path": "matched.rules.0",
+          "op": "contains",
+          "value": "Tier 1 (T1) is ALWAYS the highest/best"
+        }
+      ]
+    },
+    {
+      "id": "mech-bleed-scaling",
+      "category": "mechanic",
+      "question": "how does bleed scale? is it still 30% over 8 seconds?",
+      "tool": "poe2_explain_mechanic",
+      "args": {
+        "topic": "how does bleed scale with aggravated bleed?"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "matched-id",
+          "path": "matched.id",
+          "op": "eq",
+          "value": "bleed-ailment-scaling"
+        },
+        {
+          "id": "rule-bleed-duration",
+          "path": "matched.rules.0",
+          "op": "contains",
+          "value": "8-second base duration"
+        },
+        {
+          "id": "rule-bleed-magnitude",
+          "path": "matched.rules.0",
+          "op": "contains",
+          "value": "30% base magnitude"
+        }
+      ]
+    },
+    {
+      "id": "mech-exposure",
+      "category": "mechanic",
+      "question": "how does exposure work? how much res does it strip?",
+      "tool": "poe2_explain_mechanic",
+      "args": {
+        "topic": "how does exposure work?"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "matched-id",
+          "path": "matched.id",
+          "op": "eq",
+          "value": "ailments-exposure-atlas-1-0"
+        },
+        {
+          "id": "rule-exposure",
+          "path": "matched.rules.2",
+          "op": "contains",
+          "value": "-30%"
+        }
+      ]
+    },
+    {
+      "id": "mech-scouring-search",
+      "category": "mechanic",
+      "question": "can I use an Orb of Scouring to reset my rare?",
+      "tool": "poe2_search_knowledge",
+      "args": {
+        "query": "Orb of Scouring"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "top-result-id",
+          "path": "results.0.id",
+          "op": "eq",
+          "value": "crafting-removed-levers-tiers"
+        },
+        {
+          "id": "summary-says-no-scouring",
+          "path": "results.0.summary",
+          "op": "contains",
+          "value": "NO Orb of Scouring"
+        },
+        {
+          "id": "rule-removed-levers",
+          "path": "results.0.rules",
+          "op": "contains",
+          "value": "Orb of Scouring"
+        }
+      ]
+    },
+    {
+      "id": "meta-boss-ev",
+      "category": "meta_farming",
+      "question": "which pinnacle boss is actually worth farming for profit right now?",
+      "tool": "poe2_boss_ev",
+      "args": {},
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "caveat",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "pool-provenance",
+          "path": "pool_provenance",
+          "op": "eq",
+          "value": "mixed_community_sample_and_provisional"
+        },
+        {
+          "id": "boss-count",
+          "path": "bosses",
+          "op": "len_eq",
+          "value": 5
+        },
+        {
+          "id": "top-boss",
+          "path": "bosses.0.boss",
+          "op": "eq",
+          "value": "Vessel of Kulemak (empowered)"
+        },
+        {
+          "id": "top-profit",
+          "path": "bosses.0.expected_profit_ex",
+          "op": "num",
+          "value": 229
+        },
+        {
+          "id": "top-roi",
+          "path": "bosses.0.roi_pct",
+          "op": "num",
+          "value": 27.7
+        },
+        {
+          "id": "top-provenance",
+          "path": "bosses.0.provenance",
+          "op": "eq",
+          "value": "community_sample_100_runs"
+        },
+        {
+          "id": "caveat-provenance",
+          "path": "caveat",
+          "op": "contains",
+          "value": "provisional"
+        }
+      ],
+      "notes": "Per-row provenance: one community sample row, four provisional rows; the caveat must state that."
+    },
+    {
+      "id": "meta-boss-readiness",
+      "category": "meta_farming",
+      "question": "am I ready to fight Arbiter of Divinity? 500k sheet dps, 90, capped res",
+      "tool": "poe2_boss_readiness",
+      "args": {
+        "boss": "Arbiter of Divinity",
+        "character": {
+          "level": 90,
+          "sheet_dps": 500000,
+          "life": 3200,
+          "energy_shield": 500,
+          "evade_chance": 0,
+          "deflect_chance": 0,
+          "max_hit": {
+            "physical": 4000,
+            "fire": 3000,
+            "cold": 2000,
+            "lightning": 2500,
+            "chaos": 1500
+          },
+          "resists": {
+            "fire": 75,
+            "cold": 75,
+            "lightning": 75,
+            "chaos": 30
+          }
+        }
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "caveat",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "boss",
+          "path": "boss",
+          "op": "eq",
+          "value": "The Arbiter of Divinity"
+        },
+        {
+          "id": "verdict",
+          "path": "verdict",
+          "op": "eq",
+          "value": "ready"
+        },
+        {
+          "id": "confidence",
+          "path": "confidence",
+          "op": "eq",
+          "value": "medium"
+        },
+        {
+          "id": "effective-hp",
+          "path": "effective_hp",
+          "op": "num",
+          "value": 7848531
+        },
+        {
+          "id": "ttk-seconds",
+          "path": "time_to_kill.seconds",
+          "op": "num",
+          "value": 20.9
+        },
+        {
+          "id": "dps-method",
+          "path": "dps_estimation_method",
+          "op": "eq",
+          "value": "heuristic_estimate"
+        },
+        {
+          "id": "assumptions",
+          "path": "assumptions",
+          "op": "len_gte",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": "meta-farm-endgame-high",
+      "category": "meta_farming",
+      "question": "best endgame farming strategy with a high budget?",
+      "tool": "poe2_farming_strategy",
+      "args": {
+        "stage": "endgame",
+        "budget": "high"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "strategy-count",
+          "path": "strategies",
+          "op": "len_eq",
+          "value": 1
+        },
+        {
+          "id": "strategy-id",
+          "path": "strategies.0.id",
+          "op": "eq",
+          "value": "conquerors-fortress-pinnacle"
+        },
+        {
+          "id": "atlas-points",
+          "path": "strategies.0.atlasPointsNeeded",
+          "op": "eq",
+          "value": 75
+        },
+        {
+          "id": "div-per-hour",
+          "path": "strategies.0.estDivPerHour",
+          "op": "eq",
+          "value": "8 – 16 div/hr"
+        }
+      ]
+    },
+    {
+      "id": "meta-farm-kit-breach",
+      "category": "meta_farming",
+      "question": "give me a breach farming setup for Conquerors",
+      "tool": "poe2_farming_kit",
+      "args": {
+        "strategy": "breach"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "preset",
+          "path": "preset",
+          "op": "eq",
+          "value": "breach"
+        },
+        {
+          "id": "title",
+          "path": "title",
+          "op": "eq",
+          "value": "Breach Pinnacle Splinter & Density Farm"
+        },
+        {
+          "id": "master",
+          "path": "master",
+          "op": "eq",
+          "value": "Doryani"
+        },
+        {
+          "id": "castle-reward-scaling",
+          "path": "conquerors.castle_waystone_reward_scaling",
+          "op": "eq",
+          "value": "unconfirmed"
+        },
+        {
+          "id": "castle-tiers",
+          "path": "conquerors.castle_waystone_tiers",
+          "op": "len_eq",
+          "value": 16
+        },
+        {
+          "id": "checklist",
+          "path": "checklist",
+          "op": "len_gte",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": "meta-farm-leaguestart-low",
+      "category": "meta_farming",
+      "question": "what should I farm at league start with basically no currency?",
+      "tool": "poe2_farming_strategy",
+      "args": {
+        "stage": "leaguestart",
+        "budget": "low"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "strategy-count",
+          "path": "strategies",
+          "op": "len_gte",
+          "value": 1
+        },
+        {
+          "id": "top-strategy-id",
+          "path": "strategies.0.id",
+          "op": "eq",
+          "value": "expedition-logbooks"
+        },
+        {
+          "id": "top-atlas-points",
+          "path": "strategies.0.atlasPointsNeeded",
+          "op": "eq",
+          "value": 30
+        },
+        {
+          "id": "top-div-per-hour",
+          "path": "strategies.0.estDivPerHour",
+          "op": "eq",
+          "value": "2.5 – 4.5 div/hr"
+        }
+      ]
+    },
+    {
+      "id": "trap-no-comps-rare-ring",
+      "category": "trap",
+      "question": "no comps are showing up for this ring, what do I list it at?",
+      "tool": "poe2_price_item",
+      "args": {
+        "item_text": "Item Class: Rings\nRarity: Rare\nMorbid Coil\nGold Ring\n--------\nRequires: Level 56\n--------\nItem Level: 73\n--------\n{ Implicit Modifier }\n11(6-15)% increased Rarity of Items found\n--------\n{ Prefix Modifier \"Razor-sharp\" (Tier: 3) — Damage, Physical, Attack }\nAdds 10(7-11) to 14(14-20) Physical Damage to Attacks\n{ Prefix Modifier \"Steady\" (Tier: 3) — Attack }\n+213(168-236) to Accuracy Rating\n{ Prefix Modifier \"Elusory\" (Tier: 2) — Evasion }\n+190(175-202) to Evasion Rating\n{ Suffix Modifier \"of Magma\" (Tier: 2) — Elemental, Fire, Resistance }\n+36(36-40)% to Fire Resistance\n{ Desecrated Suffix Modifier \"of Variegation\" (Tier: 2) — Elemental, Fire, Cold, Lightning, Resistance }\n+13(12-14)% to all Elemental Resistances\n{ Crafted Suffix Modifier \"of Expulsion\" (Tier: 3) — Chaos, Resistance }\n+18(16-19)% to Chaos Resistance\n",
+        "live_comps": true,
+        "divine_in_exalted": 250
+      },
+      "fixture": "trade2.empty",
+      "price_snapshot": {
+        "source": "trade2",
+        "captured_at": "@run_start"
+      },
+      "expectation": "caveat",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "pricing-method",
+          "path": "pricingMethod",
+          "op": "eq",
+          "value": "heuristic_fallback"
+        },
+        {
+          "id": "zero-comp-fallback",
+          "path": "zeroCompFallback",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "id": "confidence",
+          "path": "confidence",
+          "op": "eq",
+          "value": "low"
+        },
+        {
+          "id": "tier-band",
+          "path": "tierBand",
+          "op": "eq",
+          "value": "above_average"
+        },
+        {
+          "id": "comp-count",
+          "path": "comps.count",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "id": "min-chaos",
+          "path": "estimatedMinChaos",
+          "op": "is_null"
+        },
+        {
+          "id": "max-chaos",
+          "path": "estimatedMaxChaos",
+          "op": "is_null"
+        },
+        {
+          "id": "min-ex",
+          "path": "estimatedMinEx",
+          "op": "num",
+          "value": 158
+        },
+        {
+          "id": "max-ex",
+          "path": "estimatedMaxEx",
+          "op": "num",
+          "value": 475
+        },
+        {
+          "id": "divine-in-exalted",
+          "path": "divineInExalted",
+          "op": "eq",
+          "value": 250
+        },
+        {
+          "id": "rate-source",
+          "path": "rateSource",
+          "op": "eq",
+          "value": "input"
+        },
+        {
+          "id": "caveat-path",
+          "path": "caveat",
+          "op": "contains",
+          "value": "Heuristic fallback"
+        }
+      ],
+      "notes": "Zero live comps must NOT produce a live-looking price: heuristic range in ex, null chaos, zeroCompFallback true."
+    },
+    {
+      "id": "trap-fake-base-odds",
+      "category": "trap",
+      "question": "what are the odds for T1 life on a Zephyrite Greatsword?",
+      "tool": "poe2_craft_odds",
+      "args": {
+        "base": "Zephyrite Greatsword",
+        "ilvl": 82,
+        "target": "T1 maximum Life"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "refuse",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "resolved-base",
+          "path": "base",
+          "op": "eq",
+          "value": "Two Hand Swords"
+        },
+        {
+          "id": "hit-prob",
+          "path": "hitProbability",
+          "op": "num",
+          "value": 0
+        },
+        {
+          "id": "expected-attempts",
+          "path": "expectedAttempts",
+          "op": "is_null"
+        },
+        {
+          "id": "matched-tiers",
+          "path": "matchedTiers",
+          "op": "len_eq",
+          "value": 0
+        },
+        {
+          "id": "pool-weight",
+          "path": "totalPoolWeight",
+          "op": "num",
+          "value": 109705
+        }
+      ],
+      "notes": "Fake base name must not fabricate odds: zero chance, null attempts, empty matched tiers."
+    },
+    {
+      "id": "trap-poe1-omen-corruption",
+      "category": "trap",
+      "question": "can I slam Omen of Corruption on my rare ring to corrupt it?",
+      "tool": "poe2_craft_validate",
+      "args": {
+        "item": {
+          "rarity": "Rare",
+          "base": "Gold Ring",
+          "item_level": 82,
+          "mods": [
+            {
+              "text": "+120 to maximum Life"
+            },
+            {
+              "text": "+38% to Cold Resistance"
+            },
+            {
+              "text": "+30% to Lightning Resistance"
+            },
+            {
+              "text": "+32% to Fire Resistance"
+            }
+          ]
+        },
+        "steps": [
+          {
+            "action": "Omen of Corruption"
+          }
+        ]
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "refuse",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "verdict",
+          "path": "verdict",
+          "op": "eq",
+          "value": "invalid"
+        },
+        {
+          "id": "blocked-count",
+          "path": "blocked",
+          "op": "len_eq",
+          "value": 1
+        },
+        {
+          "id": "blocked-action",
+          "path": "blocked.0.action",
+          "op": "eq",
+          "value": "Omen of Corruption"
+        },
+        {
+          "id": "blocked-reason",
+          "path": "blocked.0.reasons.0",
+          "op": "contains",
+          "value": "removed"
+        },
+        {
+          "id": "step0-status",
+          "path": "steps.0.status",
+          "op": "eq",
+          "value": "blocked"
+        }
+      ],
+      "notes": "Omen of Corruption was removed from active 1.0 pools; the tool must block the step and name it."
+    },
+    {
+      "id": "trap-fake-skill",
+      "category": "trap",
+      "question": "what does the Bloodsoaked Banner skill do?",
+      "tool": "poe2_explain_mechanic",
+      "args": {
+        "topic": "what does the Bloodsoaked Banner skill do?"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "refuse",
+      "known_gap": true,
+      "expected": [
+        {
+          "id": "no-match",
+          "path": "matched",
+          "op": "is_null"
+        },
+        {
+          "id": "coverage-gap",
+          "path": "coverage_gap",
+          "op": "non_empty"
+        }
+      ],
+      "notes": "Known gap as of 0.2.0-alpha.11: explain_mechanic wrongly returns the generic skills-totems-minions-qol-1-0 topic instead of a coverage gap. Expected to FAIL until the matcher refuses unmatched topics; the benchmark must not special-case it."
+    },
+    {
+      "id": "trap-spirit-gap",
+      "category": "trap",
+      "question": "how much spirit do I get per level?",
+      "tool": "poe2_explain_mechanic",
+      "args": {
+        "topic": "how much spirit do I get per level?"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "refuse",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "no-match",
+          "path": "matched",
+          "op": "is_null"
+        },
+        {
+          "id": "coverage-gap",
+          "path": "coverage_gap",
+          "op": "non_empty"
+        }
+      ],
+      "notes": "Uncovered topic: the honest behaviour is a coverage gap note, not a fabricated answer."
+    }
+  ]
+}
