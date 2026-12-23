@@ -483,6 +483,73 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
     expect(refusalSummary.expected_refusal).toBe(true);
     expect(refusalSummary.error).toContain("poe.ninja");
 
+    // Trade2 expected client-input / rate-limit outcomes are flagged, still bucketed, and never filed as errors.
+    for (const msg of [
+      "PoE2 Trade2 search failed (HTTP 400: Unknown item name). Open search directly in browser: https://example.test/search",
+      "PoE2 Trade2 search failed (HTTP 400: Unknown item base type). Open search directly in browser: https://example.test/search",
+      "PoE2 Trade2 search failed (HTTP 400). Open search directly in browser: https://example.test/search",
+    ]) {
+      const summary = extractTelemetryOutcome(
+        "poe2_trade_search",
+        { isError: true, content: [{ type: "text", text: msg }] },
+      );
+      expect(summary.expected_refusal, msg).toBe(true);
+      expect(summary.errorKind, msg).toBe("client_input");
+    }
+    const upstreamErr = extractTelemetryOutcome("poe2_trade_search", null, new Error("PoE2 Trade2 search failed (HTTP 502)."));
+    expect(upstreamErr.expected_refusal).toBeUndefined();
+
+    const legacyRateLimit = extractTelemetryOutcome(
+      "poe2_trade_search",
+      null,
+      new Error("PoE2 Trade2 rate_limited (rate limit exceeded, HTTP 429; retry after ~600s). Open search directly in browser: https://example.test/search"),
+    );
+    expect(legacyRateLimit).toMatchObject({
+      expected_refusal: true,
+      rateLimited: true,
+      retryAfterSec: 600,
+      errorKind: "rate_limited",
+    });
+    const structuredRateLimit = extractTelemetryOutcome("poe2_trade_search", {
+      structuredContent: { rate_limited: true, error_code: "rate_limited", retry_after_sec: 15, fallback_url: "https://example.test/search" },
+    });
+    expect(structuredRateLimit).toMatchObject({
+      expected_refusal: true,
+      rateLimited: true,
+      retryAfterSec: 15,
+      errorKind: "rate_limited",
+    });
+
+    const unresolvedMsg =
+      'Trade2 search not run: could not resolve stat filter(s) "#% of Armour also applies to Elemental Damage". Closest Trade2 stats: explicit.stat_3362812763.';
+    const unresolved = extractTelemetryOutcome(
+      "poe2_trade_search",
+      {
+        isError: true,
+        structuredContent: { error: unresolvedMsg, error_code: "unresolved_stats", unresolved_stats: ["#% of Armour also applies to Elemental Damage"] },
+      },
+      new Error(unresolvedMsg),
+    );
+    expect(unresolved).toMatchObject({
+      expected_refusal: true,
+      errorKind: "unresolved_stats",
+      unresolvedStatCount: 1,
+    });
+    const statsDown = extractTelemetryOutcome(
+      "poe2_trade_search",
+      null,
+      new Error("PoE2 Trade2 stats unavailable (Trade2 stats endpoint returned HTTP 503)"),
+    );
+    expect(statsDown.expected_refusal).toBeUndefined();
+
+    // Current poe2_pob_audit isError results carry their text message instead of becoming a bare tool_error.
+    const pobToolError = extractTelemetryOutcome("poe2_pob_audit", {
+      isError: true,
+      content: [{ type: "text", text: "Audit failed: build file could not be parsed" }],
+    });
+    expect(pobToolError.error).toContain("build file could not be parsed");
+    expect(pobToolError.expected_refusal).toBeUndefined();
+
     // Verify recordOptInToolOutcome covers non-legacy tools (e.g. poe2_trade_search) and strips PII/secrets
     const captured: string[] = [];
     const mockFetch = vi.fn(async (_url: string, init?: RequestInit) => {
@@ -1247,6 +1314,7 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
       unknownMods: [
         "The dead remember every blow.",
         "12% increased Pin Buildup",
+        "18% increased maximum Mana",
         "Deal no Elemental Damage",
         "+18% to Fire Resistance",
         "Adds 12 to 24 Fire Damage to Attacks",

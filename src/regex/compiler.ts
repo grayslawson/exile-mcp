@@ -947,12 +947,40 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
     }
   } else {
     // Stash / Item / Jewel generic PoE2 search
+    const requestedRarity = asList(input.rarity);
+    if (requestedRarity.length > 0) {
+      warnings.push(
+        `Unsupported clause for domain "${domain}": rarity (${requestedRarity.join(", ")}) is not emitted; only waystone, vendor and tablet searches filter by rarity.`,
+      );
+    }
+    const hasIlvl = input.min_ilvl !== undefined || input.max_ilvl !== undefined;
+    if (hasIlvl) {
+      warnings.push(
+        `Unsupported clause for domain "${domain}": item level (${input.min_ilvl ?? "*"}-${input.max_ilvl ?? "*"}) is not emitted; only the vendor domain emits "m level:" clauses.`,
+      );
+    }
+    if (input.quality) {
+      warnings.push(`Unsupported clause for domain "${domain}": quality is not emitted by the generic item search compiler.`);
+    }
+    if (input.sockets) {
+      warnings.push(`Unsupported clause for domain "${domain}": sockets is not emitted by the generic item search compiler.`);
+    }
+    if (input.min_clvl !== undefined || input.max_clvl !== undefined) {
+      warnings.push(
+        `Unsupported clause for domain "${domain}": character level (${input.min_clvl ?? "*"}-${input.max_clvl ?? "*"}) is not emitted; only the vendor domain emits "s: level" clauses.`,
+      );
+    }
     if (excludeTerms.length > 0) {
       const tokens = excludeTerms.map((t) => sanitizeUserTerm(t).toLowerCase()).filter(Boolean);
       if (tokens.length > 0) {
         const formatted = formatNegatedGroup(tokens);
         tryAdd(formatted, { kind: "exclude", label: `Exclude (${tokens.length})`, pattern: tokens.join("|"), formatted, negated: true, matched_mods: [] });
       }
+    }
+    if (mustTerms.length > 0 || anyTerms.length > 0 || excludeTerms.length > 0) {
+      warnings.push(
+        'Item-name literals are passed through verbatim and are not covered by the 0-false-positive guarantee (e.g. "Gaze" also matches "The Everlasting Gaze").',
+      );
     }
   }
 
@@ -999,7 +1027,9 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
   }
 
   if (omitted.length > 0) {
-    warnings.push(`Omitted ${omitted.length} clause(s) to stay within ${maxChars}-char cap.`);
+    warnings.push(
+      `Omitted ${omitted.length} clause(s) to stay within ${maxChars}-char cap: ${omitted.join(", ")}.`,
+    );
   }
 
   const regex = parts.join(" ");
