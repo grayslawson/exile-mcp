@@ -15,11 +15,137 @@ import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 
 export const MAX_BODY_BYTES = 16 * 1024;
 export const ALLOWED_KINDS = new Set(["tool_outcome", "sale_report", "craft_outcome", "user_feedback", "overlay_action"]);
 export const UPDATE_CHECKS_FILE_RE = /^update-checks-\d{4}-\d{2}-\d{2}\.json$/;
+export const TELEMETRY_INDEX_FILENAME = "telemetry-index.sqlite";
+
+/**
+ * Optional built-in `node:sqlite` WAL event index mirroring validated JSONL records.
+ * Fail-open: callers must continue writing daily JSONL even if SQLite cannot open.
+ */
+export function createTelemetryEventIndex(dataDir) {
+  const resolvedDir = dataDir || path.resolve("./telemetry-data");
+  const dbPath = path.join(resolvedDir, TELEMETRY_INDEX_FILENAME);
+  let db = null;
+  let stmtInsert = null;
+  let stmtCount = null;
+  let stmtSince = null;
+  let stmtSinceKind = null;
+  let closed = false;
+
+  try {
+    fs.mkdirSync(resolvedDir, { recursive: true });
+    db = new DatabaseSync(dbPath);
+    db.exec(
+      "PRAGMA journal_mode = WAL;" +
+        "PRAGMA synchronous = NORMAL;" +
+        "PRAGMA busy_timeout = 3000;" +
+        "CREATE TABLE IF NOT EXISTS telemetry_events (" +
+        "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+        "kind TEXT NOT NULL," +
+        "ts INTEGER NOT NULL," +
+        "received_date TEXT NOT NULL," +
+        "install_id TEXT NOT NULL," +
+        "version TEXT NOT NULL," +
+        "patch TEXT NOT NULL," +
+        "internal INTEGER NOT NULL DEFAULT 0," +
+        "event_json TEXT NOT NULL" +
+        ");" +
+        "CREATE INDEX IF NOT EXISTS idx_telemetry_events_kind_ts_install " +
+        "ON telemetry_events (kind, ts, install_id);" +
+        "CREATE INDEX IF NOT EXISTS idx_telemetry_events_ts " +
+        "ON telemetry_events (ts);",
+    );
+    stmtInsert = db.prepare(
+      "INSERT INTO telemetry_events (kind, ts, received_date, install_id, version, patch, internal, event_json) " +
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    );
+    stmtCount = db.prepare("SELECT COUNT(*) AS cnt FROM telemetry_events");
+    stmtSince = db.prepare("SELECT event_json FROM telemetry_events WHERE ts >= ? ORDER BY ts ASC");
+    stmtSinceKind = db.prepare("SELECT event_json FROM telemetry_events WHERE kind = ? AND ts >= ? ORDER BY ts ASC");
+  } catch {
+    if (db) {
+      try {
+        db.close();
+      } catch {
+        // ignore
+      }
+    }
+    db = null;
+    return null;
+  }
+
+  function insert(record) {
+    if (closed || !db || !stmtInsert || !record || typeof record !== "object") return false;
+    try {
+      const parsedTs = Date.parse(String(record.receivedAt || ""));
+      const ts = Number.isFinite(parsedTs) ? Math.trunc(parsedTs) : Date.now();
+      const receivedDate = typeof record.receivedDate === "string" ? record.receivedDate : new Date(ts).toISOString().slice(0, 10);
+      stmtInsert.run(
+        String(record.kind || ""),
+        ts,
+        receivedDate,
+        String(record.installId || ""),
+        String(record.exileMcpVersion || ""),
+        String(record.patch || ""),
+        record.internal === true ? 1 : 0,
+        JSON.stringify(record),
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function count() {
+    if (closed || !db || !stmtCount) return 0;
+    try {
+      const row = stmtCount.get();
+      return Number(row?.cnt ?? 0);
+    } catch {
+      return 0;
+    }
+  }
+
+  function queryEvents({ sinceMs = 0, kind = null } = {}) {
+    if (closed || !db) return null;
+    try {
+      const floor = Number.isFinite(Number(sinceMs)) ? Math.trunc(Number(sinceMs)) : 0;
+      const rows = kind ? stmtSinceKind.all(String(kind), floor) : stmtSince.all(floor);
+      const events = [];
+      for (const row of rows) {
+        if (typeof row?.event_json !== "string") continue;
+        try {
+          events.push(JSON.parse(row.event_json));
+        } catch {
+          // ignore malformed row
+        }
+      }
+      return events;
+    } catch {
+      return null;
+    }
+  }
+
+  function close() {
+    if (closed) return;
+    closed = true;
+    if (db) {
+      try {
+        db.close();
+      } catch {
+        // ignore
+      }
+      db = null;
+    }
+  }
+
+  return { dbPath, insert, count, queryEvents, close };
+}
 
 const VERSION_RE = /^\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?$/;
 const ALLOWED_OS = new Set(["win32", "darwin", "linux"]);
@@ -971,6 +1097,13 @@ export function createTelemetryIngestServer(opts = {}) {
 
   fs.mkdirSync(dataDir, { recursive: true });
 
+  const envSqliteRaw = process.env.EXILE_MCP_TELEMETRY_SQLITE?.trim().toLowerCase();
+  const enableSqliteIndex =
+    opts.sqliteIndex !== undefined
+      ? Boolean(opts.sqliteIndex)
+      : envSqliteRaw !== "0" && envSqliteRaw !== "false" && envSqliteRaw !== "no";
+  const eventIndex = enableSqliteIndex ? createTelemetryEventIndex(dataDir) : null;
+
   let triageStartupTimer = null;
   let triageIntervalTimer = null;
   let triageInFlight = false;
@@ -1048,7 +1181,11 @@ export function createTelemetryIngestServer(opts = {}) {
         const builder = await resolveCommunityBuilder();
         if (builder) {
           const windowHours = communityWindowDays > 0 ? communityWindowDays * 24 : 3650 * 24;
-          const events = listRecentEventsForTriage(dataDir, now, windowHours);
+          const sinceMs = communityWindowDays > 0 ? now - windowHours * 3_600_000 : 0;
+          const indexedEvents = eventIndex && eventIndex.count() > 0 ? eventIndex.queryEvents({ sinceMs }) : null;
+          const events = Array.isArray(indexedEvents)
+            ? indexedEvents
+            : listRecentEventsForTriage(dataDir, now, windowHours);
           const agg = builder(events, { days: communityWindowDays, minK: communityMinK, nowMs: now });
           const json = JSON.stringify(agg);
           communityCache = { json, fetchedAtMs: nowFn() };
@@ -1233,6 +1370,8 @@ export function createTelemetryIngestServer(opts = {}) {
           encoding: "utf8",
           mode: 0o640,
         });
+        // Best-effort mirror into WAL-mode SQLite index for fast community aggregate queries.
+        eventIndex?.insert(validated.record);
 
         // Optional PII-scrubbed user_feedback -> GitHub Issue forwarding (default disabled, fail-open).
         if (validated.record.kind === "user_feedback" && ghToken) {
@@ -1256,6 +1395,7 @@ export function createTelemetryIngestServer(opts = {}) {
   });
 
   server.on("close", () => {
+    eventIndex?.close();
     updateCheckTracker.close();
     feedbackSalt.fill(0);
     if (triageStartupTimer) clearTimeout(triageStartupTimer);
