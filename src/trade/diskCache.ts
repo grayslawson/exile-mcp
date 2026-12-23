@@ -12,7 +12,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { DatabaseSync, type StatementSync } from "node:sqlite";
 
 /** Default persistent disk cache TTL for Trade2 live searches (5 minutes). */
 export const TRADE2_SEARCH_DISK_TTL_MS = 5 * 60_000;
@@ -20,10 +21,12 @@ export const TRADE2_SEARCH_DISK_TTL_MS = 5 * 60_000;
 export const TRADE2_FETCH_DISK_TTL_MS = 10 * 60_000;
 /** Default persistent disk cache TTL for Trade2 Currency Exchange rates (15 minutes). */
 export const TRADE2_EXCHANGE_DISK_TTL_MS = 15 * 60_000;
-/** Default maximum number of cached JSON files retained per namespace when no explicit override is provided. */
+/** Default maximum number of cached entries retained per namespace when no explicit override is provided. */
 export const DEFAULT_MAX_DISK_CACHE_ENTRIES = 500;
 /** Maximum serialized byte size of a single disk cache entry (2 MiB). */
 export const MAX_DISK_CACHE_ENTRY_BYTES = 2 * 1024 * 1024;
+/** Filename for the built-in `node:sqlite` WAL cache database inside the cache dir. */
+export const TRADE2_CACHE_DB_FILENAME = "trade2-cache.sqlite";
 /** Filename for cross-process shared Trade2 rate-limit state inside the cache dir. */
 export const RATE_LIMIT_STATE_FILENAME = "rate-limit-state.json";
 /** Filename for cross-process advisory lock protecting `rate-limit-state.json`. */
@@ -33,7 +36,7 @@ export const DEFAULT_ADVISORY_LOCK_STALE_MS = 5_000;
 const MAX_RATE_LIMIT_FILE_BYTES = 256 * 1024;
 /** Age after which orphaned `.tmp.` files from crashed writes are swept (10 minutes). */
 const STALE_TMP_MS = 10 * 60_000;
-/** Amortized pruning interval for large directories. */
+/** Amortized pruning interval for large namespaces. */
 const PRUNE_EVERY_N_WRITES = 20;
 
 const KNOWN_NAMESPACE_DIRS = [
@@ -60,8 +63,10 @@ export const DEFAULT_MAX_ENTRIES_BY_NAMESPACE: Record<Trade2DiskCacheDirNamespac
 export interface Trade2DiskCacheOptions {
   /** Override cache directory. Also enables disk cache during VITEST runs for explicit testing. */
   cacheDir?: string;
-  /** Maximum number of `.json` entries kept in this namespace subdirectory. */
+  /** Maximum number of entries kept in this namespace. */
   maxEntries?: number;
+  /** Optional freshness override (ms) relative to `saved_at` when reading an entry. */
+  maxAgeMs?: number;
   /** Clock provider for deterministic tests (default `Date.now`). */
   nowImpl?: () => number;
   /** Opt out of reading and writing disk cache entries. */
@@ -76,12 +81,44 @@ interface DiskCacheEnvelope<T> {
   value: T;
 }
 
-/** Tracks write counts per namespace directory for amortized pruning. */
-const writesSincePruneByDir = new Map<string, number>();
+interface CachedTrade2Db {
+  rootKey: string;
+  dbPath: string;
+  db: DatabaseSync;
+  stmtGet: StatementSync;
+  stmtPut: StatementSync;
+  stmtDeleteOne: StatementSync;
+  stmtDeleteExpiredNs: StatementSync;
+  stmtDeleteExpiredAll: StatementSync;
+  stmtCountNs: StatementSync;
+  stmtPruneOldestNs: StatementSync;
+  stmtListNamespaces: StatementSync;
+  stmtClearAll: StatementSync;
+}
+
+interface TradeCacheRow {
+  saved_at: number;
+  expires_at: number;
+  value_json: string;
+}
+
+/** Cached SQLite WAL connections keyed by resolved `cacheDir`. */
+const dbCache = new Map<string, CachedTrade2Db>();
+/** Tracks write counts per `(resolvedRootDir, namespace)` for amortized pruning. */
+const writesSincePruneByKey = new Map<string, number>();
 
 function isVitestEnv(): boolean {
   const v = process.env.VITEST;
   return Boolean(v && v !== "0" && v !== "false");
+}
+
+/**
+ * On Windows, open SQLite handles cause `rmSync(tempDir, { recursive: true, force: true })`
+ * to throw `EPERM` when tests clean up temp dirs without calling `closeTrade2DiskCache`.
+ * Keep connections persistently cached outside Windows-under-VITEST.
+ */
+function shouldCloseHandleAfterOp(): boolean {
+  return process.platform === "win32" && isVitestEnv();
 }
 
 /** Returns true when `EXILE_MCP_TRADE_NO_DISK_CACHE` disables persistent disk caching/state. */
@@ -171,7 +208,7 @@ function defaultMaxEntriesForNamespace(namespace: string): number {
   return DEFAULT_MAX_ENTRIES_BY_NAMESPACE[folder] ?? DEFAULT_MAX_DISK_CACHE_ENTRIES;
 }
 
-/** Hashes `(namespace, key)` into a filesystem-safe `.json` filename. */
+/** Hashes `(namespace, key)` into a filesystem-safe `.json` filename (retained for legacy JSON fallback). */
 export function hashTrade2CacheKey(namespace: string, key: string): string {
   const safeNs = namespace.toLowerCase().replace(/[^a-z0-9_-]+/g, "").slice(0, 24) || "entry";
   const digest = createHash("sha256").update(`${namespace}:${key}`).digest("hex");
@@ -186,20 +223,153 @@ function safeUnlink(filePath: string): void {
   }
 }
 
+function closeCachedEntry(entry: CachedTrade2Db): void {
+  try {
+    entry.db.close();
+  } catch {
+    // Ignore close errors during teardown or after external deletion.
+  }
+  if (dbCache.get(entry.rootKey) === entry) {
+    dbCache.delete(entry.rootKey);
+  }
+}
+
+function dropPruneCountersForRoot(rootKey: string): void {
+  const prefix = `${rootKey}\0`;
+  for (const k of writesSincePruneByKey.keys()) {
+    if (k.startsWith(prefix)) writesSincePruneByKey.delete(k);
+  }
+}
+
 /**
- * Reads a cached entry from its namespaced subdirectory on disk (with fallback lookup
- * in the root directory for seamless migration from legacy flat entries).
- * Returns `null` on miss, expiry, corruption, disabled cache, or any disk error.
+ * Closes the cached SQLite WAL handle for `cacheDir` (or all cached handles when omitted).
+ * Safe to call repeatedly; never throws.
  */
-export function readTrade2DiskCache<T>(
+export function closeTrade2DiskCache(cacheDir?: string): void {
+  if (cacheDir !== undefined) {
+    const trimmed = cacheDir.trim();
+    if (!trimmed) return;
+    const rootKey = resolve(trimmed);
+    const existing = dbCache.get(rootKey);
+    if (existing) closeCachedEntry(existing);
+    return;
+  }
+  for (const entry of [...dbCache.values()]) {
+    closeCachedEntry(entry);
+  }
+  dbCache.clear();
+}
+
+function openTrade2CacheDb(rootDir: string, createIfMissing: boolean): CachedTrade2Db | null {
+  const rootKey = resolve(rootDir);
+  const dbPath = join(rootKey, TRADE2_CACHE_DB_FILENAME);
+
+  const cached = dbCache.get(rootKey);
+  if (cached) {
+    if (existsSync(cached.dbPath)) {
+      return cached;
+    }
+    // Directory or DB file was deleted out from under us (e.g. test temp dir cleanup).
+    closeCachedEntry(cached);
+    dropPruneCountersForRoot(rootKey);
+    if (!createIfMissing) return null;
+  }
+
+  if (!createIfMissing && !existsSync(dbPath)) {
+    return null;
+  }
+
+  let db: DatabaseSync | null = null;
+  try {
+    if (createIfMissing) {
+      mkdirSync(rootKey, { recursive: true });
+    }
+    db = new DatabaseSync(dbPath);
+    db.exec(
+      "PRAGMA journal_mode = WAL;" +
+        "PRAGMA synchronous = NORMAL;" +
+        "PRAGMA busy_timeout = 3000;" +
+        "CREATE TABLE IF NOT EXISTS trade_cache (" +
+        "namespace TEXT NOT NULL," +
+        "key TEXT NOT NULL," +
+        "saved_at INTEGER NOT NULL," +
+        "expires_at INTEGER NOT NULL," +
+        "value_json TEXT NOT NULL," +
+        "PRIMARY KEY (namespace, key)" +
+        ");" +
+        "CREATE INDEX IF NOT EXISTS idx_trade_cache_ns_saved ON trade_cache (namespace, saved_at);",
+    );
+
+    const entry: CachedTrade2Db = {
+      rootKey,
+      dbPath,
+      db,
+      stmtGet: db.prepare(
+        "SELECT saved_at, expires_at, value_json FROM trade_cache WHERE namespace = ? AND key = ?",
+      ),
+      stmtPut: db.prepare(
+        "INSERT INTO trade_cache (namespace, key, saved_at, expires_at, value_json) " +
+          "VALUES (?, ?, ?, ?, ?) " +
+          "ON CONFLICT(namespace, key) DO UPDATE SET " +
+          "saved_at = excluded.saved_at, expires_at = excluded.expires_at, value_json = excluded.value_json",
+      ),
+      stmtDeleteOne: db.prepare("DELETE FROM trade_cache WHERE namespace = ? AND key = ?"),
+      stmtDeleteExpiredNs: db.prepare("DELETE FROM trade_cache WHERE namespace = ? AND expires_at <= ?"),
+      stmtDeleteExpiredAll: db.prepare("DELETE FROM trade_cache WHERE expires_at <= ?"),
+      stmtCountNs: db.prepare("SELECT COUNT(*) AS cnt FROM trade_cache WHERE namespace = ?"),
+      stmtPruneOldestNs: db.prepare(
+        "DELETE FROM trade_cache WHERE (namespace, key) IN (" +
+          "SELECT namespace, key FROM trade_cache WHERE namespace = ? ORDER BY saved_at ASC, key ASC LIMIT ?" +
+          ")",
+      ),
+      stmtListNamespaces: db.prepare("SELECT DISTINCT namespace FROM trade_cache"),
+      stmtClearAll: db.prepare("DELETE FROM trade_cache"),
+    };
+    if (!shouldCloseHandleAfterOp()) {
+      dbCache.set(rootKey, entry);
+    }
+    return entry;
+  } catch {
+    if (db) {
+      try {
+        db.close();
+      } catch {
+        // ignore
+      }
+    }
+    return null;
+  }
+}
+
+function maybeReleaseHandle(entry: CachedTrade2Db, forceClose = false): void {
+  if (forceClose || shouldCloseHandleAfterOp()) {
+    closeCachedEntry(entry);
+  }
+}
+
+function pruneNamespaceInDb(entry: CachedTrade2Db, namespace: string, maxEntries: number, nowMs: number): number {
+  const limit = Math.max(1, Math.trunc(Number.isFinite(maxEntries) ? maxEntries : DEFAULT_MAX_DISK_CACHE_ENTRIES));
+  let removed = 0;
+  const expRes = entry.stmtDeleteExpiredNs.run(namespace, nowMs);
+  removed += Number(expRes.changes ?? 0);
+
+  const countRow = entry.stmtCountNs.get(namespace) as { cnt?: number } | undefined;
+  const total = Number(countRow?.cnt ?? 0);
+  if (total > limit) {
+    const excess = total - limit;
+    const delRes = entry.stmtPruneOldestNs.run(namespace, excess);
+    removed += Number(delRes.changes ?? 0);
+  }
+  return removed;
+}
+
+function readLegacyJsonCache<T>(
+  dir: string,
   namespace: string,
   key: string,
-  opts: Trade2DiskCacheOptions = {},
+  now: number,
+  maxAgeMs?: number,
 ): T | null {
-  if (opts.noCache) return null;
-  const dir = resolveTrade2CacheDir(opts.cacheDir);
-  if (!dir) return null;
-
   const filename = hashTrade2CacheKey(namespace, key);
   const nsPath = join(resolveTrade2NamespaceDir(dir, namespace), filename);
   const filePath = existsSync(nsPath) ? nsPath : join(dir, filename);
@@ -223,10 +393,16 @@ export function readTrade2DiskCache<T>(
       return null;
     }
 
-    const now = (opts.nowImpl ?? Date.now)();
     if (parsed.expiresAt <= now) {
       safeUnlink(filePath);
       return null;
+    }
+
+    if (maxAgeMs !== undefined && Number.isFinite(maxAgeMs)) {
+      const createdAt = typeof parsed.createdAt === "number" && Number.isFinite(parsed.createdAt) ? parsed.createdAt : null;
+      if (maxAgeMs <= 0 || createdAt === null || createdAt + maxAgeMs <= now) {
+        return null;
+      }
     }
 
     return parsed.value as T;
@@ -236,8 +412,137 @@ export function readTrade2DiskCache<T>(
 }
 
 /**
- * Prunes expired entries first, then oldest entries by `createdAt` (falling back to `mtimeMs`)
- * whenever the directory holds more than `maxEntries` `.json` files. Never throws.
+ * Reads a cached entry from `<cacheDir>/trade2-cache.sqlite` (with fallback lookup
+ * in legacy namespaced/flat `.json` files for seamless migration).
+ * Returns `null` on miss, expiry, corruption, disabled cache, or any disk error.
+ */
+export function readTrade2DiskCache<T>(
+  namespace: string,
+  key: string,
+  opts: Trade2DiskCacheOptions = {},
+): T | null {
+  if (opts.noCache) return null;
+  const dir = resolveTrade2CacheDir(opts.cacheDir);
+  if (!dir) return null;
+
+  const now = (opts.nowImpl ?? Date.now)();
+  const maxAgeMs = opts.maxAgeMs;
+
+  const entry = openTrade2CacheDb(dir, false);
+  if (entry) {
+    let failed = false;
+    try {
+      const row = entry.stmtGet.get(namespace, key) as TradeCacheRow | undefined;
+      if (row) {
+        if (
+          typeof row.expires_at !== "number" ||
+          !Number.isFinite(row.expires_at) ||
+          typeof row.saved_at !== "number" ||
+          !Number.isFinite(row.saved_at) ||
+          typeof row.value_json !== "string"
+        ) {
+          entry.stmtDeleteOne.run(namespace, key);
+          return null;
+        }
+        if (row.expires_at <= now) {
+          entry.stmtDeleteOne.run(namespace, key);
+          return null;
+        }
+        if (maxAgeMs !== undefined && Number.isFinite(maxAgeMs)) {
+          if (maxAgeMs <= 0 || row.saved_at + maxAgeMs <= now) {
+            return null;
+          }
+        }
+        if (Buffer.byteLength(row.value_json, "utf8") > MAX_DISK_CACHE_ENTRY_BYTES) {
+          entry.stmtDeleteOne.run(namespace, key);
+          return null;
+        }
+        try {
+          return JSON.parse(row.value_json) as T;
+        } catch {
+          entry.stmtDeleteOne.run(namespace, key);
+          return null;
+        }
+      }
+    } catch {
+      failed = true;
+    } finally {
+      maybeReleaseHandle(entry, failed);
+    }
+  }
+
+  return readLegacyJsonCache<T>(dir, namespace, key, now, maxAgeMs);
+}
+
+function pruneLegacyJsonFiles(dir: string, maxEntries: number, nowMs: number): number {
+  const limit = Math.max(1, Math.trunc(Number.isFinite(maxEntries) ? maxEntries : DEFAULT_MAX_DISK_CACHE_ENTRIES));
+  let removed = 0;
+  const allNames = readdirSync(dir);
+  for (const name of allNames) {
+    if (!name.includes(".tmp.")) continue;
+    const fullPath = join(dir, name);
+    try {
+      if (nowMs - statSync(fullPath).mtimeMs > STALE_TMP_MS) {
+        safeUnlink(fullPath);
+        removed++;
+      }
+    } catch {
+      // ignore race
+    }
+  }
+  const names = allNames.filter((name) => name.endsWith(".json") && name !== RATE_LIMIT_STATE_FILENAME);
+  if (names.length <= limit) return removed;
+
+  const entries: Array<{ path: string; createdAt: number; expired: boolean }> = [];
+  for (const name of names) {
+    const fullPath = join(dir, name);
+    let createdAt = 0;
+    let expired = false;
+    try {
+      const parsed = JSON.parse(readFileSync(fullPath, "utf8")) as Partial<DiskCacheEnvelope<unknown>> | null;
+      if (parsed && typeof parsed.createdAt === "number" && Number.isFinite(parsed.createdAt)) {
+        createdAt = parsed.createdAt;
+      } else {
+        createdAt = statSync(fullPath).mtimeMs;
+      }
+      if (parsed && typeof parsed.expiresAt === "number" && parsed.expiresAt <= nowMs) {
+        expired = true;
+      }
+    } catch {
+      try {
+        createdAt = statSync(fullPath).mtimeMs;
+      } catch {
+        createdAt = 0;
+      }
+      expired = true;
+    }
+    entries.push({ path: fullPath, createdAt, expired });
+  }
+
+  const active: Array<{ path: string; createdAt: number }> = [];
+  for (const item of entries) {
+    if (item.expired) {
+      safeUnlink(item.path);
+      removed++;
+    } else {
+      active.push({ path: item.path, createdAt: item.createdAt });
+    }
+  }
+
+  if (active.length > limit) {
+    active.sort((a, b) => a.createdAt - b.createdAt || a.path.localeCompare(b.path));
+    const excess = active.length - limit;
+    for (let i = 0; i < excess; i++) {
+      safeUnlink(active[i]!.path);
+      removed++;
+    }
+  }
+  return removed;
+}
+
+/**
+ * Prunes expired entries first, then oldest entries by `saved_at` in `trade2-cache.sqlite`
+ * (and sweeps stale `.tmp.` / excess legacy `.json` files in `dir`). Never throws.
  */
 export function pruneTrade2DiskCache(
   dir: string,
@@ -247,65 +552,52 @@ export function pruneTrade2DiskCache(
   const limit = Math.max(1, Math.trunc(Number.isFinite(maxEntries) ? maxEntries : DEFAULT_MAX_DISK_CACHE_ENTRIES));
   let removed = 0;
   try {
-    if (!existsSync(dir)) return 0;
-    const allNames = readdirSync(dir);
-    for (const name of allNames) {
-      if (!name.includes(".tmp.")) continue;
-      const fullPath = join(dir, name);
-      try {
-        if (nowMs - statSync(fullPath).mtimeMs > STALE_TMP_MS) {
-          safeUnlink(fullPath);
-          removed++;
-        }
-      } catch {
-        // ignore race
-      }
+    if (existsSync(dir)) {
+      removed += pruneLegacyJsonFiles(dir, limit, nowMs);
     }
-    const names = allNames.filter((name) => name.endsWith(".json") && name !== RATE_LIMIT_STATE_FILENAME);
-    if (names.length <= limit) return removed;
 
-    const entries: Array<{ path: string; createdAt: number; expired: boolean }> = [];
-    for (const name of names) {
-      const fullPath = join(dir, name);
-      let createdAt = 0;
-      let expired = false;
-      try {
-        const parsed = JSON.parse(readFileSync(fullPath, "utf8")) as Partial<DiskCacheEnvelope<unknown>> | null;
-        if (parsed && typeof parsed.createdAt === "number" && Number.isFinite(parsed.createdAt)) {
-          createdAt = parsed.createdAt;
-        } else {
-          createdAt = statSync(fullPath).mtimeMs;
-        }
-        if (parsed && typeof parsed.expiresAt === "number" && parsed.expiresAt <= nowMs) {
-          expired = true;
-        }
-      } catch {
+    const directDbPath = join(dir, TRADE2_CACHE_DB_FILENAME);
+    if (existsSync(directDbPath)) {
+      const entry = openTrade2CacheDb(dir, false);
+      if (entry) {
+        let failed = false;
         try {
-          createdAt = statSync(fullPath).mtimeMs;
+          const expRes = entry.stmtDeleteExpiredAll.run(nowMs);
+          removed += Number(expRes.changes ?? 0);
+          const nsRows = entry.stmtListNamespaces.all() as Array<{ namespace: string }>;
+          for (const nsRow of nsRows) {
+            const ns = nsRow.namespace;
+            const nsLimit = maxEntries !== DEFAULT_MAX_DISK_CACHE_ENTRIES ? limit : defaultMaxEntriesForNamespace(ns);
+            const countRow = entry.stmtCountNs.get(ns) as { cnt?: number } | undefined;
+            const total = Number(countRow?.cnt ?? 0);
+            if (total > nsLimit) {
+              const delRes = entry.stmtPruneOldestNs.run(ns, total - nsLimit);
+              removed += Number(delRes.changes ?? 0);
+            }
+          }
         } catch {
-          createdAt = 0;
+          failed = true;
+        } finally {
+          maybeReleaseHandle(entry, failed);
         }
-        expired = true;
       }
-      entries.push({ path: fullPath, createdAt, expired });
+      return removed;
     }
 
-    const active: Array<{ path: string; createdAt: number }> = [];
-    for (const entry of entries) {
-      if (entry.expired) {
-        safeUnlink(entry.path);
-        removed++;
-      } else {
-        active.push({ path: entry.path, createdAt: entry.createdAt });
-      }
-    }
-
-    if (active.length > limit) {
-      active.sort((a, b) => a.createdAt - b.createdAt || a.path.localeCompare(b.path));
-      const excess = active.length - limit;
-      for (let i = 0; i < excess; i++) {
-        safeUnlink(active[i]!.path);
-        removed++;
+    const parentDir = dirname(dir);
+    const parentDbPath = join(parentDir, TRADE2_CACHE_DB_FILENAME);
+    const maybeNs = basename(dir);
+    if (existsSync(parentDbPath) && KNOWN_NAMESPACE_DIRS.includes(maybeNs as Trade2DiskCacheDirNamespace)) {
+      const entry = openTrade2CacheDb(parentDir, false);
+      if (entry) {
+        let failed = false;
+        try {
+          removed += pruneNamespaceInDb(entry, maybeNs, limit, nowMs);
+        } catch {
+          failed = true;
+        } finally {
+          maybeReleaseHandle(entry, failed);
+        }
       }
     }
   } catch {
@@ -315,8 +607,8 @@ export function pruneTrade2DiskCache(
 }
 
 /**
- * Atomically writes a JSON cache entry (`.tmp` + `renameSync`) inside its namespaced subdirectory
- * and applies amortized per-namespace pruning.
+ * Writes a cache entry into `<cacheDir>/trade2-cache.sqlite` (WAL mode) and applies
+ * amortized per-namespace pruning.
  * Never throws on disk errors (returns `false` so callers degrade silently to in-memory cache).
  */
 export function writeTrade2DiskCache<T>(
@@ -331,64 +623,81 @@ export function writeTrade2DiskCache<T>(
   const rootDir = resolveTrade2CacheDir(opts.cacheDir);
   if (!rootDir) return false;
 
-  const nsDir = resolveTrade2NamespaceDir(rootDir, namespace);
-  const now = (opts.nowImpl ?? Date.now)();
-  const filePath = join(nsDir, hashTrade2CacheKey(namespace, key));
-  const tmpPath = `${filePath}.tmp.${process.pid}.${now}.${Math.random().toString(36).slice(2, 8)}`;
-
+  let serialized: string | undefined;
   try {
-    mkdirSync(nsDir, { recursive: true });
-    const envelope: DiskCacheEnvelope<T> = {
-      v: 1,
-      namespace,
-      createdAt: now,
-      expiresAt: now + ttlMs,
-      value,
-    };
-    const serialized = JSON.stringify(envelope);
-    if (Buffer.byteLength(serialized, "utf8") > MAX_DISK_CACHE_ENTRY_BYTES) {
-      return false;
-    }
-    writeFileSync(tmpPath, serialized, "utf8");
-    renameSync(tmpPath, filePath);
+    serialized = JSON.stringify(value);
+  } catch {
+    return false;
+  }
+  if (serialized === undefined) return false;
+  if (Buffer.byteLength(serialized, "utf8") > MAX_DISK_CACHE_ENTRY_BYTES) {
+    return false;
+  }
+
+  const now = (opts.nowImpl ?? Date.now)();
+  const entry = openTrade2CacheDb(rootDir, true);
+  if (!entry) return false;
+
+  let failed = false;
+  try {
+    entry.stmtPut.run(namespace, key, now, now + ttlMs, serialized);
 
     const maxEntries = opts.maxEntries ?? defaultMaxEntriesForNamespace(namespace);
-    const writes = (writesSincePruneByDir.get(nsDir) ?? 0) + 1;
-    // Small explicit caps prune immediately for predictable tests; large caches amortize readdir+JSON.parse.
+    const counterKey = `${entry.rootKey}\0${namespace}`;
+    const writes = (writesSincePruneByKey.get(counterKey) ?? 0) + 1;
+    // Small explicit caps prune immediately for predictable tests; large caches amortize pruning.
     const pruneInterval = maxEntries <= 50 ? 1 : PRUNE_EVERY_N_WRITES;
     if (writes >= pruneInterval) {
-      writesSincePruneByDir.set(nsDir, 0);
-      pruneTrade2DiskCache(nsDir, maxEntries, now);
+      writesSincePruneByKey.set(counterKey, 0);
+      pruneNamespaceInDb(entry, namespace, maxEntries, now);
     } else {
-      writesSincePruneByDir.set(nsDir, writes);
+      writesSincePruneByKey.set(counterKey, writes);
     }
     return true;
   } catch {
-    safeUnlink(tmpPath);
+    failed = true;
     return false;
+  } finally {
+    maybeReleaseHandle(entry, failed);
   }
 }
 
-/** Removes all `.json` cache entries across namespaced subdirectories (and legacy flat files). Never throws. */
+/**
+ * Removes all entries from `<cacheDir>/trade2-cache.sqlite` and any legacy `.json` / `.tmp.`
+ * cache files across subdirectories (preserving `rate-limit-state.json`). Never throws.
+ */
 export function clearTrade2DiskCache(opts: Pick<Trade2DiskCacheOptions, "cacheDir"> = {}): void {
   const rootDir = resolveTrade2CacheDir(opts.cacheDir);
   if (!rootDir) return;
+
+  const entry = openTrade2CacheDb(rootDir, false);
+  if (entry) {
+    let failed = false;
+    try {
+      entry.stmtClearAll.run();
+      dropPruneCountersForRoot(entry.rootKey);
+    } catch {
+      failed = true;
+    } finally {
+      maybeReleaseHandle(entry, failed);
+    }
+  }
+
   try {
     if (!existsSync(rootDir)) return;
-    for (const entry of readdirSync(rootDir, { withFileTypes: true })) {
-      const fullPath = join(rootDir, entry.name);
-      if (entry.isDirectory()) {
+    for (const dirent of readdirSync(rootDir, { withFileTypes: true })) {
+      const fullPath = join(rootDir, dirent.name);
+      if (dirent.isDirectory()) {
         for (const child of readdirSync(fullPath)) {
           if (child.endsWith(".json") || child.includes(".tmp.")) {
             safeUnlink(join(fullPath, child));
           }
         }
-        writesSincePruneByDir.delete(fullPath);
-      } else if (entry.name.endsWith(".json") && entry.name !== RATE_LIMIT_STATE_FILENAME) {
+      } else if (dirent.name.endsWith(".json") && dirent.name !== RATE_LIMIT_STATE_FILENAME) {
         safeUnlink(fullPath);
       }
     }
-    writesSincePruneByDir.delete(rootDir);
+    dropPruneCountersForRoot(resolve(rootDir));
   } catch {
     // Degrade silently.
   }

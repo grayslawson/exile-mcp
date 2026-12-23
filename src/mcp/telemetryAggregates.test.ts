@@ -3,6 +3,7 @@ import fs from "node:fs";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 
 interface ShareItem {
@@ -706,6 +707,95 @@ describe("k-anonymized community aggregate builder & ingest scrubbing", () => {
       expect(buildCalls).toBe(2);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it("mirrors ingested JSONL events into a WAL-mode SQLite index with (kind, ts, install_id) index", async () => {
+    const dataDir = mkTmp("exile-ingest-sqlite-");
+    const mod = (await import("../../deploy/telemetry/ingest-server.mjs")) as {
+      TELEMETRY_INDEX_FILENAME: string;
+      createTelemetryIngestServer: (opts: {
+        dataDir: string;
+        maxPerMinute?: number;
+        communityCacheMs?: number;
+        nowFn?: () => number;
+        buildCommunityAggregates?: (events: unknown[], opts?: unknown) => unknown;
+      }) => import("node:http").Server;
+    };
+
+    let sawEventsFromIndex = 0;
+    const server = mod.createTelemetryIngestServer({
+      dataDir,
+      maxPerMinute: 50,
+      communityCacheMs: 0,
+      buildCommunityAggregates: (events: unknown[]) => {
+        sawEventsFromIndex = events.length;
+        return {
+          schemaVersion: 1,
+          generatedDate: "2026-12-17",
+          windowDays: 30,
+          minK: 5,
+          totalUniqueInstalls: 0,
+          meta: { ascendancies: [], mainSkills: [], supportGems: [], uniques: [], levelBands: [] },
+          pricing: { benchmarks: [], saleCalibration: { overall: null, buckets: [] } },
+          crafting: { topBases: [], unreachableReasons: [], expectedCostBands: [], empiricalCraftWeights: [] },
+          clients: [],
+        };
+      },
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as AddressInfo).port;
+    const base = `http://127.0.0.1:${port}`;
+
+    try {
+      for (let i = 0; i < 3; i++) {
+        const res = await fetch(`${base}/v1/events`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            schemaVersion: 1,
+            kind: "tool_outcome",
+            installId: `00000000-0000-4000-8000-00000000010${i}`,
+            exileMcpVersion: "0.2.2",
+            patch: "1.0.0c",
+            payload: { tool: "poe2_price_item", ok: true, secret: "must-be-stripped" },
+          }),
+        });
+        expect(res.status).toBe(202);
+      }
+
+      // JSONL append remains intact
+      const jsonlFiles = fs.readdirSync(dataDir).filter((f) => f.endsWith(".jsonl"));
+      expect(jsonlFiles).toHaveLength(1);
+      const jsonlLines = fs.readFileSync(path.join(dataDir, jsonlFiles[0]!), "utf8").trim().split("\n");
+      expect(jsonlLines).toHaveLength(3);
+
+      // GET /v1/community.json queries the SQLite index seamlessly
+      const commRes = await fetch(`${base}/v1/community.json`);
+      expect(commRes.status).toBe(200);
+      expect(sawEventsFromIndex).toBe(3);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+
+    const dbPath = path.join(dataDir, mod.TELEMETRY_INDEX_FILENAME);
+    expect(fs.existsSync(dbPath)).toBe(true);
+    const db = new DatabaseSync(dbPath, { readOnly: true });
+    try {
+      const modeRow = db.prepare("PRAGMA journal_mode").get() as { journal_mode: string };
+      expect(modeRow.journal_mode.toLowerCase()).toBe("wal");
+
+      const indexes = db.prepare("PRAGMA index_list('telemetry_events')").all() as Array<{ name: string }>;
+      expect(indexes.some((idx) => idx.name === "idx_telemetry_events_kind_ts_install")).toBe(true);
+
+      const rows = db.prepare("SELECT kind, event_json FROM telemetry_events").all() as Array<{
+        kind: string;
+        event_json: string;
+      }>;
+      expect(rows).toHaveLength(3);
+      expect(rows.every((r) => r.kind === "tool_outcome" && !r.event_json.includes("must-be-stripped"))).toBe(true);
+    } finally {
+      db.close();
     }
   });
 });
