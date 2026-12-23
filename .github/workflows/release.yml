@@ -116,7 +116,8 @@ jobs:
           TMPDIR="$(mktemp -d)"
           trap 'rm -rf "$TMPDIR"' EXIT
           TARBALL="$(npm pack --ignore-scripts --pack-destination "$TMPDIR" | tail -n 1)"
-          tar -tzf "$TMPDIR/$TARBALL" | grep -qx 'package/.mcp.json' || {
+          TAR_ENTRIES="$(tar -tzf "$TMPDIR/$TARBALL")"
+          printf '%s\n' "$TAR_ENTRIES" | grep -qx 'package/.mcp.json' || {
             echo "ERROR: .mcp.json is missing from npm tarball $TARBALL" >&2
             exit 1
           }
