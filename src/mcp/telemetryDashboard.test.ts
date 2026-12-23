@@ -386,6 +386,219 @@ describe("telemetry problem signals and auto-triage filer", () => {
     expect(calls.some((c) => c.method === "PATCH" && c.url.endsWith("/issues/7"))).toBe(true);
   });
 
+  it("deduplicates closed telemetry-auto issues by lastSeen vs closed_at, reopens regressions in place, and supports title fallback and pagination", async () => {
+    // @ts-expect-error plain ESM without types
+    const ing = await import("../../deploy/telemetry/ingest-server.mjs");
+    const nowMs = Date.parse("2026-12-23T12:00:00.000Z");
+    const seenAt = new Date(nowMs - 6 * 3_600_000).toISOString(); // 06:00Z
+    const closedAfter = new Date(nowMs - 2 * 3_600_000).toISOString(); // 10:00Z (signal <= closed_at)
+    const closedExact = seenAt; // exact tie (signal <= closed_at)
+    const closedBefore = new Date(nowMs - 10 * 3_600_000).toISOString(); // 02:00Z (signal > closed_at)
+
+    const makeEvents = (tool: string, error: string, count = 3, ts = seenAt) =>
+      Array.from({ length: count }, (_, i) => ({
+        schemaVersion: 1,
+        kind: "tool_outcome",
+        receivedAt: ts,
+        installId: `install-${tool}-${i}`,
+        exileMcpVersion: "0.2.0-alpha.11",
+        patch: "1.0.0c",
+        payload: { tool, ok: false, summary: { error } },
+      }));
+
+    const mkDirWithEvents = (events: unknown[]) => {
+      const dir = mkTmp("exile-triage-dedup-");
+      fs.writeFileSync(path.join(dir, "events-2026-12-23.jsonl"), `${events.map((e) => JSON.stringify(e)).join("\n")}\n`, "utf8");
+      return dir;
+    };
+
+    const runSync = async (dir: string, pages: unknown[][]) => {
+      const calls: Array<{ url: string; method: string; body?: Record<string, unknown> }> = [];
+      const fetchImpl = async (url: string, init: RequestInit = {}) => {
+        const method = (init.method || "GET").toUpperCase();
+        const body = typeof init.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
+        calls.push({ url, method, body });
+        if (url.includes("/issues?") && method === "GET") {
+          const parsed = new URL(url);
+          const page = Number(parsed.searchParams.get("page") || "1");
+          return { ok: true, status: 200, json: async () => pages[page - 1] || [] };
+        }
+        if (url.includes("/labels/telemetry-auto")) return { ok: true, status: 200, json: async () => ({}) };
+        if (url.includes("/issues/") && method === "PATCH") return { ok: true, status: 200, json: async () => ({}) };
+        if (url.endsWith("/issues") && method === "POST") {
+          return {
+            ok: true,
+            status: 201,
+            json: async () => ({
+              number: 200,
+              html_url: "https://github.com/grayslawson/exile-mcp/issues/200",
+              title: body?.title,
+            }),
+          };
+        }
+        throw new Error(`unexpected ${method} ${url}`);
+      };
+      const result = await ing.syncTriageIssues({
+        dataDir: dir,
+        ghToken: "test-token",
+        ghRepo: "grayslawson/exile-mcp",
+        fetchImpl,
+        nowFn: () => nowMs,
+        logger: { log() {}, warn() {} },
+      });
+      return { result, calls };
+    };
+
+    const oldEvents = makeEvents("poe2_trade_search", "Historical timeout error");
+    const [oldCand] = ing.planTriageIssues(oldEvents, nowMs, { windowHours: 168 });
+
+    // 1. Closed issue with lastSeen < closed_at -> skipped (0 created, 0 reopened, state=all queried)
+    {
+      const dir = mkDirWithEvents(oldEvents);
+      // Seed triage-state.json with previously open #146 to ensure it is cleared when closed on GitHub.
+      fs.writeFileSync(
+        path.join(dir, "triage-state.json"),
+        JSON.stringify({ schemaVersion: 1, openIssues: [{ number: 146, fingerprint: oldCand.fingerprint, title: oldCand.title, count: 3, lastSeenAt: seenAt }] }),
+        "utf8",
+      );
+      const { result, calls } = await runSync(dir, [
+        [{ number: 146, state: "closed", closed_at: closedAfter, html_url: "https://github.com/grayslawson/exile-mcp/issues/146", title: oldCand.title, body: `fixed\n${oldCand.marker}` }],
+      ]);
+      const listCall = calls.find((c) => c.method === "GET" && c.url.includes("/issues?"));
+      expect(listCall).toBeTruthy();
+      const listUrl = new URL(listCall!.url);
+      expect(listUrl.searchParams.get("state")).toBe("all");
+      expect(listUrl.searchParams.get("labels")).toBe("telemetry-auto");
+      expect(listUrl.searchParams.get("sort")).toBe("updated");
+      expect(listUrl.searchParams.get("direction")).toBe("desc");
+      expect(listUrl.searchParams.get("per_page")).toBe("100");
+      expect(result.created).toBe(0);
+      expect(result.reopened).toBe(0);
+      expect(result.updated).toBe(0);
+      expect(result.skippedClosed).toBe(1);
+      expect(result.openIssues).toEqual([]);
+      expect(calls.some((c) => c.method === "POST" || c.method === "PATCH")).toBe(false);
+    }
+
+    // 2. Closed issue with lastSeen === closed_at -> skipped
+    {
+      const dir = mkDirWithEvents(oldEvents);
+      const { result, calls } = await runSync(dir, [
+        [{ number: 147, state: "closed", closed_at: closedExact, html_url: "https://github.com/grayslawson/exile-mcp/issues/147", title: oldCand.title, body: oldCand.marker }],
+      ]);
+      expect(result.created).toBe(0);
+      expect(result.reopened).toBe(0);
+      expect(result.skippedClosed).toBe(1);
+      expect(calls.some((c) => c.method === "POST" || c.method === "PATCH")).toBe(false);
+    }
+
+    // 3. Closed issue with lastSeen > closed_at -> reopened & updated in place (no duplicate POST)
+    {
+      const dir = mkDirWithEvents(oldEvents);
+      const { result, calls } = await runSync(dir, [
+        [
+          { number: 148, state: "closed", closed_at: closedBefore, html_url: "https://github.com/grayslawson/exile-mcp/issues/148", title: oldCand.title, body: `old\n${oldCand.marker}` },
+          { number: 120, state: "closed", closed_at: new Date(nowMs - 48 * 3_600_000).toISOString(), html_url: "https://github.com/grayslawson/exile-mcp/issues/120", title: oldCand.title, body: `older\n${oldCand.marker}` },
+        ],
+      ]);
+      expect(result.created).toBe(0);
+      expect(result.reopened).toBe(1);
+      expect(result.updated).toBe(0);
+      expect(result.skippedClosed).toBe(0);
+      expect(calls.some((c) => c.method === "POST")).toBe(false);
+      const patch = calls.find((c) => c.method === "PATCH" && c.url.endsWith("/issues/148"));
+      expect(patch).toBeTruthy();
+      expect(patch!.body?.state).toBe("open");
+      expect(String(patch!.body?.body)).toContain(oldCand.marker);
+      expect(result.openIssues).toHaveLength(1);
+      expect(result.openIssues[0].number).toBe(148);
+    }
+
+    // 4. Multiple issues (older closed + newer open) -> updates open issue in place
+    {
+      const dir = mkDirWithEvents(oldEvents);
+      const { result, calls } = await runSync(dir, [
+        [
+          { number: 149, state: "closed", closed_at: closedAfter, html_url: "https://github.com/grayslawson/exile-mcp/issues/149", title: oldCand.title, body: oldCand.marker },
+          { number: 175, state: "open", closed_at: null, html_url: "https://github.com/grayslawson/exile-mcp/issues/175", title: oldCand.title, body: oldCand.marker },
+        ],
+      ]);
+      expect(result.created).toBe(0);
+      expect(result.reopened).toBe(0);
+      expect(result.updated).toBe(1);
+      expect(result.skippedClosed).toBe(0);
+      expect(calls.some((c) => c.method === "PATCH" && c.url.endsWith("/issues/175"))).toBe(true);
+      expect(calls.some((c) => c.url.endsWith("/issues/149"))).toBe(false);
+    }
+
+    // 5. Title fallback without fingerprint marker (both closed skip & open update) + page 2 pagination
+    {
+      const dir = mkDirWithEvents(oldEvents);
+      const fillerPage1 = Array.from({ length: 100 }, (_, i) => ({
+        number: 500 + i,
+        state: "closed",
+        closed_at: closedAfter,
+        title: `[telemetry] unrelated_${i}: something else`,
+        body: "no marker",
+      }));
+      const { result, calls } = await runSync(dir, [
+        fillerPage1,
+        [{ number: 150, state: "closed", closed_at: closedAfter, html_url: "https://github.com/grayslawson/exile-mcp/issues/150", title: `  ${oldCand.title.toUpperCase()}  `, body: "manual close, marker stripped" }],
+      ]);
+      expect(calls.filter((c) => c.method === "GET" && c.url.includes("/issues?"))).toHaveLength(2);
+      expect(result.created).toBe(0);
+      expect(result.reopened).toBe(0);
+      expect(result.skippedClosed).toBe(1);
+      expect(calls.some((c) => c.method === "POST" || c.method === "PATCH")).toBe(false);
+    }
+
+    // 6. Open issue matched by exact normalized title fallback updates in place without duplicating openIssues
+    {
+      const dir = mkDirWithEvents(oldEvents);
+      const { result, calls } = await runSync(dir, [
+        [{ number: 151, state: "open", closed_at: null, html_url: "https://github.com/grayslawson/exile-mcp/issues/151", title: oldCand.title.toUpperCase(), body: "marker missing" }],
+      ]);
+      expect(result.created).toBe(0);
+      expect(result.updated).toBe(1);
+      const patch = calls.find((c) => c.method === "PATCH" && c.url.endsWith("/issues/151"));
+      expect(patch).toBeTruthy();
+      expect(String(patch!.body?.body)).toContain(oldCand.marker);
+      expect(result.openIssues).toHaveLength(1);
+      expect(result.openIssues[0].number).toBe(151);
+    }
+
+    // 7. Brand-new signal (no open or closed match) creates a new issue
+    {
+      const newEvents = makeEvents("poe2_pob_audit", "Brand new crash signature");
+      const dir = mkDirWithEvents(newEvents);
+      const { result, calls } = await runSync(dir, [
+        [{ number: 146, state: "closed", closed_at: closedAfter, html_url: "https://github.com/grayslawson/exile-mcp/issues/146", title: oldCand.title, body: oldCand.marker }],
+      ]);
+      expect(result.created).toBe(1);
+      expect(result.updated).toBe(0);
+      expect(result.reopened).toBe(0);
+      expect(result.skippedClosed).toBe(0);
+      expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/issues"))).toBe(true);
+      expect(result.openIssues).toHaveLength(1);
+      expect(result.openIssues[0].number).toBe(200);
+    }
+
+    // 8. Multiple closed duplicates: latest closed_at governs (skip when lastSeen <= newest closed_at)
+    {
+      const dir = mkDirWithEvents(oldEvents);
+      const { result, calls } = await runSync(dir, [
+        [
+          { number: 146, state: "closed", closed_at: closedBefore, html_url: "https://github.com/grayslawson/exile-mcp/issues/146", title: oldCand.title, body: oldCand.marker },
+          { number: 173, state: "closed", closed_at: closedAfter, html_url: "https://github.com/grayslawson/exile-mcp/issues/173", title: oldCand.title, body: oldCand.marker },
+        ],
+      ]);
+      expect(result.created).toBe(0);
+      expect(result.reopened).toBe(0);
+      expect(result.skippedClosed).toBe(1);
+      expect(calls.some((c) => c.method === "POST" || c.method === "PATCH")).toBe(false);
+    }
+  });
+
   it("serves triage-state.json over the read-only file endpoint", async () => {
     // @ts-expect-error plain ESM without types
     const ing = await import("../../deploy/telemetry/ingest-server.mjs");
