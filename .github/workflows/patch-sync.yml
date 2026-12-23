@@ -157,20 +157,31 @@ jobs:
           UPSTREAM_SHA: ${{ steps.check.outputs.upstream_sha }}
         run: |
           node - <<'EOF'
-          import { execSync } from "node:child_process";
+          import { execFileSync, execSync } from "node:child_process";
           import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+          import { gunzipSync } from "node:zlib";
 
-          const changedFiles = execSync("git status --porcelain -- data/", { encoding: "utf8" })
-            .split(/\r?\n/)
-            .map((l) => l.trim())
-            .filter(Boolean)
-            .map((l) => l.slice(2).trim());
+          const rawStatus = execSync("git status --porcelain=v1 -z -- data/", { encoding: "utf8" });
+          const tokens = rawStatus.split("\0").filter(Boolean);
+          const changedFiles = [];
+          for (let i = 0; i < tokens.length; i += 1) {
+            const entry = tokens[i];
+            const xy = entry.slice(0, 2);
+            const filePath = entry.slice(3);
+            if (filePath) changedFiles.push(filePath);
+            if (xy[0] === "R" || xy[0] === "C" || xy[1] === "R" || xy[1] === "C") {
+              i += 1; // skip the trailing source-path token in porcelain -z format
+            }
+          }
 
           const meaningful = [];
           for (const file of changedFiles) {
             if (file.endsWith(".json")) {
               try {
-                const headRaw = execSync(`git show HEAD:${file}`, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+                const headRaw = execFileSync("git", ["show", `HEAD:${file}`], {
+                  encoding: "utf8",
+                  maxBuffer: 64 * 1024 * 1024,
+                });
                 const workRaw = readFileSync(file, "utf8");
                 const stripDate = (raw) => {
                   const obj = JSON.parse(raw);
@@ -178,6 +189,19 @@ jobs:
                   return JSON.stringify(obj);
                 };
                 if (stripDate(headRaw) !== stripDate(workRaw)) {
+                  meaningful.push(file);
+                }
+              } catch {
+                meaningful.push(file);
+              }
+            } else if (file.endsWith(".gz")) {
+              try {
+                const headBuf = execFileSync("git", ["show", `HEAD:${file}`], {
+                  maxBuffer: 64 * 1024 * 1024,
+                });
+                const workBuf = readFileSync(file);
+                // Compare decompressed bytes to ignore non-deterministic gzip mtime/OS headers.
+                if (!gunzipSync(headBuf).equals(gunzipSync(workBuf))) {
                   meaningful.push(file);
                 }
               } catch {
@@ -235,7 +259,7 @@ jobs:
           - **Upstream commit**: [\`${UPSTREAM_SHORT_SHA}\`](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/commit/${UPSTREAM_SHA}) (${UPSTREAM_DATE})
           - **Upstream message**: ${UPSTREAM_MESSAGE}
           - **Changed data files**: ${CHANGED_FILES}
-          - **Verification**: \`npm run typecheck && npm test\` passed on Node 24.
+          - **Verification**: \`npm run typecheck && npm test\` passed on Node 26.
 
           Review the diff and mark ready for review once verified.
           EOF

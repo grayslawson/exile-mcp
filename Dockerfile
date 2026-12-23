@@ -4,9 +4,9 @@
 FROM --platform=$BUILDPLATFORM node:26-alpine AS builder
 WORKDIR /app
 
-COPY package.json tsconfig.json ./
+COPY package.json package-lock.json tsconfig.json ./
 RUN --mount=type=cache,target=/root/.npm \
-    npm install --ignore-scripts --prefer-offline --no-audit --no-fund
+    npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
 
 COPY src ./src
 RUN npm run build

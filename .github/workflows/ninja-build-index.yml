@@ -2,8 +2,8 @@ name: Ninja Build Index
 
 on:
   schedule:
-    # Run daily at 06:00 UTC to refresh the rolling poe.ninja build-index snapshot
-    - cron: "0 6 * * *"
+    # Run daily at 06:30 UTC (staggered from patch-sync at 06:00 UTC) to refresh the rolling poe.ninja build-index snapshot
+    - cron: "30 6 * * *"
   workflow_dispatch:
     inputs:
       league:
@@ -85,15 +85,29 @@ jobs:
 
       - name: Update rolling build-index GitHub Release
         if: steps.sync.outputs.should_release == 'true'
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
-        with:
-          tag_name: build-index
-          name: "Rolling poe.ninja Build Index"
-          prerelease: true
-          make_latest: "false"
-          body_path: RELEASE_NOTES.md
-          files: |
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="build-index"
+          assets=(
             builds.sqlite.gz
             builds.sqlite
             sync-summary.json
             SHA256SUMS.txt
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" --clobber "${assets[@]}"
+            gh release edit "$TAG" \
+              --title "Rolling poe.ninja Build Index" \
+              --notes-file RELEASE_NOTES.md \
+              --prerelease=true \
+              --latest=false
+          else
+            gh release create "$TAG" \
+              --title "Rolling poe.ninja Build Index" \
+              --notes-file RELEASE_NOTES.md \
+              --prerelease \
+              --latest=false \
+              "${assets[@]}"
+          fi

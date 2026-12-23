@@ -14,12 +14,20 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        node-version: [24, 26]
+        include:
+          - os: ubuntu-latest
+            node-version: 24
+          - os: ubuntu-latest
+            node-version: 26
+          - os: windows-latest
+            node-version: 24
+          - os: macos-latest
+            node-version: 24
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -27,11 +35,15 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm audit --audit-level=high
       - run: npm run version:check
       - run: npm run audit:catalog
       - run: npm run i18n:check
       - run: npm run build
       - run: npm run build:mcpb
+      - name: Verify npm tarball includes .mcp.json
+        run: |
+          node --input-type=module -e "import { execSync } from 'node:child_process'; const [pack] = JSON.parse(execSync('npm pack --dry-run --ignore-scripts --json', { encoding: 'utf8' })); if (!Array.isArray(pack?.files) || !pack.files.some((f) => f.path === '.mcp.json')) { console.error('ERROR: .mcp.json is missing from npm pack output'); process.exit(1); } console.log('Verified .mcp.json in ' + pack.filename + ' (' + pack.files.length + ' files).');"
       - run: npm run typecheck
       - run: npm test
       - run: node dist/mcp/cli.js eval

@@ -4,23 +4,11 @@ on:
   push:
     tags:
       - "v*"
-  workflow_call:
-    inputs:
-      version:
-        description: "Release version without leading v (e.g. 0.3.0-alpha.1 or 1.0.0)"
-        required: true
-        type: string
-      publish_npm:
-        description: "Publish package to npm (Trusted Publishing OIDC or NPM_TOKEN)"
-        required: false
-        default: true
-        type: boolean
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version without leading v (e.g. 0.3.0-alpha.1 or 1.0.0)"
+        description: "Release version without leading v (e.g. 0.2.0-rc.1 or 1.0.0)"
         required: true
-        default: "0.3.0-alpha.1"
         type: string
       publish_npm:
         description: "Publish package to npm (Trusted Publishing OIDC or NPM_TOKEN)"
@@ -29,7 +17,7 @@ on:
         type: boolean
 
 concurrency:
-  group: release-${{ inputs.version || github.ref_name }}
+  group: ${{ startsWith(inputs.version || github.ref_name, 'v') && format('release-{0}', inputs.version || github.ref_name) || format('release-v{0}', inputs.version || github.ref_name) }}
   cancel-in-progress: false
 
 permissions:
@@ -52,10 +40,10 @@ jobs:
         id: meta
         env:
           INPUT_VERSION: ${{ inputs.version }}
+          GITHUB_REF: ${{ github.ref }}
         run: |
           if [ -n "${INPUT_VERSION}" ]; then
-            VERSION="${INPUT_VERSION}"
-            VERSION="${VERSION#v}"
+            VERSION="${INPUT_VERSION#v}"
             TAG="v${VERSION}"
           else
             TAG="${GITHUB_REF_NAME}"
@@ -65,6 +53,14 @@ jobs:
             echo "ERROR: Invalid resolved release version '${VERSION}' (from tag '${TAG}')" >&2
             exit 1
           fi
+          case "${GITHUB_REF}" in
+            refs/tags/*)
+              if [ "${GITHUB_REF_NAME}" != "${TAG}" ]; then
+                echo "ERROR: Tag ref '${GITHUB_REF_NAME}' does not match requested release tag '${TAG}'" >&2
+                exit 1
+              fi
+              ;;
+          esac
           IS_PRE="false"
           DIST_TAG="latest"
           if echo "${VERSION}" | grep -q '-'; then
@@ -86,17 +82,24 @@ jobs:
           node-version: 26
           cache: npm
 
-      - name: Verify or synchronize manifest versions
+      - name: Verify manifest version parity (no silent mutation)
+        env:
+          TARGET_VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          if [ "${{ github.event_name }}" = "push" ] || [ "${{ github.event_name }}" = "workflow_call" ]; then
-            node scripts/sync-version.mjs --check
-          else
-            node scripts/sync-version.mjs --set "${{ steps.meta.outputs.version }}"
-            node scripts/sync-version.mjs --check
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          if [ "${PKG_VERSION}" != "${TARGET_VERSION}" ]; then
+            echo "ERROR: package.json version (${PKG_VERSION}) does not match release version (${TARGET_VERSION}). Cut a versioned commit/tag first." >&2
+            exit 1
           fi
+          npm run version:check
 
       - name: Install dependencies (cached)
         run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Catalog and i18n checks
+        run: |
+          npm run audit:catalog
+          npm run i18n:check
 
       - name: Build, typecheck, and test
         run: npm run build && npm run typecheck && npm test
@@ -107,6 +110,23 @@ jobs:
           node dist/mcp/cli.js eval
           node dist/mcp/cli.js eval --pricing
 
+      - name: Clean-room npm pack tarball smoke test
+        run: |
+          set -euo pipefail
+          TMPDIR="$(mktemp -d)"
+          trap 'rm -rf "$TMPDIR"' EXIT
+          TARBALL="$(npm pack --ignore-scripts --pack-destination "$TMPDIR" | tail -n 1)"
+          tar -tzf "$TMPDIR/$TARBALL" | grep -qx 'package/.mcp.json' || {
+            echo "ERROR: .mcp.json is missing from npm tarball $TARBALL" >&2
+            exit 1
+          }
+          mkdir -p "$TMPDIR/install"
+          cd "$TMPDIR/install"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund --ignore-scripts "$TMPDIR/$TARBALL"
+          ./node_modules/.bin/exile-mcp --version
+          ./node_modules/.bin/exile-mcp doctor
+
       - name: Upload compiled dist artifact for downstream release jobs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -114,9 +134,31 @@ jobs:
           path: dist/
           retention-days: 1
 
+  verify-node24:
+    name: Verify Compatibility (Node 24)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies (cached)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Build, typecheck, and test on Node 24
+        run: npm run build && npm run typecheck && npm test
+
+      - name: Run doctor and offline conformance eval on Node 24
+        run: |
+          node dist/mcp/cli.js doctor
+          node dist/mcp/cli.js eval
+
   github-release:
     name: GitHub Release & Checksums
-    needs: [verify]
+    needs: [verify, verify-node24]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -171,13 +213,18 @@ jobs:
       - name: Build & validate Claude Desktop .mcpb bundle
         run: |
           npm run build:mcpb
-          npx -y @anthropic-ai/mcpb validate manifest.json
+          npx -y @anthropic-ai/mcpb@2.1.2 validate manifest.json
 
       - name: Generate verification summary + SHA256SUMS.txt
+        env:
+          RELEASE_VERSION: ${{ needs.verify.outputs.version }}
         run: |
+          set -euo pipefail
+          MCPB_FILE="dist-mcpb/exile-mcp-${RELEASE_VERSION}.mcpb"
+          test -f "$MCPB_FILE"
           EVAL_LINE=$(node dist/mcp/cli.js eval | head -n 1)
           PRICE_LINES=$(node dist/mcp/cli.js eval --pricing | sed 's/^/- /')
-          sha256sum data/mod-pools-1.0.json.gz data/creators-1.0.json data/builds-1.0.json BENCHMARKS.md dist-mcpb/exile-mcp-*.mcpb > SHA256SUMS.txt
+          sha256sum data/mod-pools-1.0.json.gz data/creators-1.0.json data/builds-1.0.json BENCHMARKS.md "$MCPB_FILE" > SHA256SUMS.txt
           cp CHANGELOG_SECTION.md RELEASE_BODY.md
           cat >> RELEASE_BODY.md <<EOF
           ### Verified Release Checks (\`exile-mcp ${{ needs.verify.outputs.tag }}\`)
@@ -191,15 +238,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.verify.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.verify.outputs.version }}
           IS_PRERELEASE: ${{ needs.verify.outputs.is_prerelease }}
         run: |
           set -euo pipefail
+          MCPB_FILE="dist-mcpb/exile-mcp-${RELEASE_VERSION}.mcpb"
           assets=(
             data/mod-pools-1.0.json.gz
             data/creators-1.0.json
             data/builds-1.0.json
             BENCHMARKS.md
-            dist-mcpb/exile-mcp-*.mcpb
+            "$MCPB_FILE"
             SHA256SUMS.txt
           )
           if gh release view "$TAG" >/dev/null 2>&1; then
@@ -207,9 +256,8 @@ jobs:
             # when the tag's workflow files differ from the default branch (softprops/action-gh-release#836).
             gh release upload "$TAG" --clobber "${assets[@]}"
           else
-            prerelease_flag=()
             if [ "$IS_PRERELEASE" = "true" ]; then
-              prerelease_flag=(--prerelease)
+              prerelease_flag=(--prerelease --latest=false)
             else
               prerelease_flag=(--latest)
             fi
@@ -220,34 +268,9 @@ jobs:
               "${assets[@]}"
           fi
 
-      # Mirrors npm's dist-tag rule in publish-npm: until a stable vX.Y.Z exists, the newest alpha owns "Latest".
-      # GitHub never shows a pre-release as Latest, so the alpha is published as a full release instead.
-      - name: Promote to Latest while no stable release exists
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.verify.outputs.tag }}
-          IS_PRERELEASE: ${{ needs.verify.outputs.is_prerelease }}
-        run: |
-          set -euo pipefail
-          if [ "$IS_PRERELEASE" = "true" ]; then
-            stable=$(gh release list --limit 200 --json tagName,isPrerelease,isDraft \
-              --jq '[.[] | select((.isPrerelease or .isDraft) | not) | select(.tagName | test("^v[0-9]+[.][0-9]+[.][0-9]+$"))] | length')
-            if [ "$stable" != "0" ]; then
-              echo "A stable release exists; ${TAG} stays a pre-release."
-              exit 0
-            fi
-          fi
-          current=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
-          if [ -n "$current" ] && [ "$current" != "$TAG" ] && [ "$(printf '%s\n%s\n' "$current" "$TAG" | sort -V | tail -n1)" != "$TAG" ]; then
-            echo "Latest is ${current}, newer than ${TAG}; leaving it."
-            exit 0
-          fi
-          # Sends only prerelease/make_latest (no target_commitish), so this PATCH is accepted with GITHUB_TOKEN.
-          gh release edit "$TAG" --prerelease=false --latest
-
   publish-npm:
     name: Publish to npm
-    needs: [verify]
+    needs: [verify, verify-node24]
     if: ${{ github.event_name == 'push' || inputs.publish_npm }}
     runs-on: ubuntu-latest
     permissions:
@@ -266,10 +289,11 @@ jobs:
           name: exile-mcp-dist
           path: dist/
 
-      - name: Sync version and publish with npm Trusted Publishing (OIDC) or NPM_TOKEN
+      - name: Verify version and publish with npm Trusted Publishing (OIDC) or NPM_TOKEN
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
+          set -euo pipefail
           VER="${{ needs.verify.outputs.version }}"
           if npm view "exile-mcp@${VER}" version >/dev/null 2>&1; then
             echo "exile-mcp@${VER} is already published on npm; skipping idempotently."
@@ -278,21 +302,14 @@ jobs:
           if [ -n "${NPM_TOKEN}" ]; then
             echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > ~/.npmrc
           fi
-          node scripts/sync-version.mjs --set "${VER}"
+          npm run version:check
+          # Only stable vX.Y.Z publishes to @latest; prereleases stay on their channel (@alpha, @rc, or @next).
           PUBLISH_TAG="${{ needs.verify.outputs.npm_dist_tag }}"
-          # While no stable release owns @latest yet (current @latest is unset or a prerelease),
-          # publish directly to --tag latest so OIDC updates the npm homepage and `npx exile-mcp@latest` automatically.
-          if [ "${{ needs.verify.outputs.is_prerelease }}" = "true" ]; then
-            CUR_LATEST=$(npm view exile-mcp dist-tags.latest 2>/dev/null || true)
-            if [ -z "${CUR_LATEST}" ] || echo "${CUR_LATEST}" | grep -q '-'; then
-              PUBLISH_TAG="latest"
-            fi
-          fi
           npm publish --ignore-scripts --provenance --access public --tag "${PUBLISH_TAG}"
 
   publish-mcp-registry:
     name: Publish to Official MCP Registry
-    needs: [verify, publish-npm]
+    needs: [verify, verify-node24, publish-npm]
     if: ${{ github.event_name == 'push' || inputs.publish_npm }}
     runs-on: ubuntu-latest
     permissions:
@@ -307,8 +324,8 @@ jobs:
         with:
           node-version: 26
 
-      - name: Sync server.json version
-        run: node scripts/sync-version.mjs --set "${{ needs.verify.outputs.version }}"
+      - name: Verify server.json version parity
+        run: npm run version:check
 
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
@@ -330,6 +347,7 @@ jobs:
 
       - name: Wait for npm CDN propagation
         run: |
+          set -euo pipefail
           VER="$(node -p "require('./package.json').version")"
           for i in $(seq 1 36); do
             if npm view --registry=https://registry.npmjs.org --prefer-online "exile-mcp@${VER}" version 2>/dev/null | grep -qx "${VER}"; then
@@ -339,7 +357,8 @@ jobs:
             echo "Waiting for exile-mcp@${VER} to propagate on npm (${i}/36)..."
             sleep 10
           done
-          echo "::warning::Timed out waiting for npm propagation after 6m; proceeding to mcp-publisher."
+          echo "::error::Timed out waiting for exile-mcp@${VER} to propagate on npm after 6m; aborting mcp-publisher."
+          exit 1
 
       - name: Validate & publish to registry.modelcontextprotocol.io via GitHub OIDC
         run: |
@@ -349,7 +368,7 @@ jobs:
 
   publish-clawhub:
     name: Publish to OpenClaw ClawHub
-    needs: [verify, publish-npm]
+    needs: [verify, verify-node24, publish-npm]
     if: ${{ github.event_name == 'push' || inputs.publish_npm }}
     runs-on: ubuntu-latest
     permissions:
@@ -379,9 +398,9 @@ jobs:
         with:
           node-version: 26
 
-      - name: Sync manifest versions
+      - name: Verify manifest versions
         if: steps.gate.outputs.should_publish == 'true'
-        run: node scripts/sync-version.mjs --set "${{ needs.verify.outputs.version }}"
+        run: npm run version:check
 
       - name: Stage slim ClawHub bundle (< 4 MB upload limit)
         if: steps.gate.outputs.should_publish == 'true'
@@ -407,10 +426,10 @@ jobs:
           npx --yes "clawhub@${CLAWHUB_VERSION}" package publish /tmp/clawhub-stage \
             --family bundle-plugin \
             --bundle-format claude \
-            --owner grayslawson \
+            --owner "${{ github.repository_owner }}" \
             --name exile-mcp \
             --version "${VER}" \
-            --source-repo grayslawson/exile-mcp \
+            --source-repo "${{ github.repository }}" \
             --source-commit "${GITHUB_SHA}" \
             --source-ref "${TAG}" \
             --changelog "Automated release ${TAG} of ExileMCP." \
@@ -418,13 +437,17 @@ jobs:
 
   publish-docker:
     name: Publish Docker Image (GHCR)
-    needs: [verify]
+    needs: [verify, verify-node24]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
 
       - name: Set lowercase image repository
         id: repo
@@ -433,6 +456,36 @@ jobs:
           echo "image=ghcr.io/${OWNER}/exile-mcp" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Verify manifest version parity before image build
+        run: npm run version:check
+
+      - name: Build local linux/amd64 image for /health smoke test
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: exile-mcp:smoke
+          cache-from: type=gha
+
+      - name: Smoke-test container /health endpoint
+        run: |
+          set -euo pipefail
+          CID=$(docker run -d --rm -p 127.0.0.1:8091:8091 exile-mcp:smoke)
+          trap 'docker stop "$CID" >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8091/health >/dev/null; then
+              echo "Container /health OK (attempt ${i})"
+              curl -s http://127.0.0.1:8091/health
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "ERROR: Container /health did not become ready within 30s" >&2
+          docker logs "$CID" || true
+          exit 1
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -461,9 +514,6 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Sync version into container context
-        run: node scripts/sync-version.mjs --set "${{ needs.verify.outputs.version }}"
-
       - name: Build and push multi-arch Docker image (zero-QEMU cross-stage + max GHA cache)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -483,7 +533,7 @@ jobs:
 
   publish-helm:
     name: Publish Helm Chart (GHCR OCI)
-    needs: [verify]
+    needs: [verify, verify-node24]
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -86,6 +86,8 @@
     "audit:catalog:live": "node scripts/audit-live-catalog.mjs --live --write",
     "build:gamedata-db": "node scripts/build-gamedata-db.mjs",
     "build:mcpb": "node scripts/build-mcpb.mjs",
+    "build:desktop": "node scripts/build-desktop-bundle.mjs",
+    "build:desktop:sea": "node scripts/build-desktop-bundle.mjs --sea",
     "sync:ninja": "node scripts/sync-ninja-builds.mjs",
     "i18n:check": "node scripts/extract-i18n.mjs --check",
     "overlay": "node dist/mcp/cli.js overlay",
