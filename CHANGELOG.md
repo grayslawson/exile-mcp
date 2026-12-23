@@ -3,6 +3,13 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.0.0](https://github.com/grayslawson/exile-mcp/compare/v0.2.0-alpha.12...v1.0.0) (2026-12-23)
+
+
+### Features
+
+* v1.0 GA readiness overhaul (security, Trade2 queue, no-fake-prices, crafting/PoB2 honesty, AI overlay, 30/30 bench & site redesign) ([#170](https://github.com/grayslawson/exile-mcp/issues/170)) ([5b91e96](https://github.com/grayslawson/exile-mcp/commit/5b91e969a89675ec5455fc90da91cc0629f1f639))
+
 ## [0.2.0-alpha.12](https://github.com/grayslawson/exile-mcp/compare/v0.2.0-alpha.11...v0.2.0-alpha.12) (2026-12-23)
 
 
