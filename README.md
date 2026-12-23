@@ -6,23 +6,18 @@
 
 [![MIT License](https://img.shields.io/badge/license-MIT-d9b77f?style=flat-square)](LICENSE)
 [![GGG ToS-Safe](https://img.shields.io/badge/GGG_ToS-Safe_·_No_Memory_Read-3fb950?style=flat-square)](PRIVACY.md)
-[![GeForce NOW Ready](https://img.shields.io/badge/GeForce_NOW-Ready-415b91?style=flat-square)](docs/OVERLAY-AND-GFN.md)
+[![Player Bench](https://img.shields.io/badge/Player_Bench-30%2F30_Passed-415b91?style=flat-square)](BENCHMARKS.md)
 [![Local-First](https://img.shields.io/badge/Local--First-Zero_Cloud_Memory-6e7681?style=flat-square)](PRIVACY.md)
 [![npm version](https://img.shields.io/npm/v/exile-mcp?style=flat-square&color=415b91)](https://www.npmjs.com/package/exile-mcp)
 [![Glama MCP server score](https://glama.ai/mcp/servers/grayslawson/exile-mcp/badges/score.svg)](https://glama.ai/mcp/servers/grayslawson/exile-mcp)
 
-> **MIT Open-Source · GGG ToS-Safe (no memory read, no injection, no input automation) · GeForce NOW Ready · Local-First**
+> **MIT Open-Source · GGG ToS-Safe (no memory read, no injection, no input automation) · 30/30 Player-Bench Verified · Local-First**
 
-[Project site](https://grayslawson.github.io/exile-mcp/) · [Player guide](docs/PLAYERS.md) · [Overlay & GFN](docs/OVERLAY-AND-GFN.md) · [Crafting & Pricing](docs/CRAFTING-AND-PRICING.md) · [PoB2 Setup](docs/POB2-SETUP.md) · [Benchmarks](BENCHMARKS.md) · [简体中文](README_ZH.md)
+[Project site](https://grayslawson.github.io/exile-mcp/) · [Player guide](docs/PLAYERS.md) · [Crafting & Pricing](docs/CRAFTING-AND-PRICING.md) · [PoB2 Setup](docs/POB2-SETUP.md) · [Benchmarks](BENCHMARKS.md) · [Experimental Overlay](docs/OVERLAY-AND-GFN.md) · [简体中文](README_ZH.md)
 
-## Watch It In Action (Live App & Real Player Questions)
+## Watch Real Player Questions
 
-### Live Capture — Running `exile-mcp overlay` Reacting to Real `Ctrl+C` Items
-Unedited capture of the real local overlay (`node dist/mcp/cli.js overlay`) updating live over SSE on Solar Amulet, 4-mod Ritual Tablet, and T15 Corrupted Waystone pastes:
-
-![Unedited live capture of exile-mcp overlay reacting over SSE to Solar Amulet, Ritual Tablet, and T15 Waystone pastes](assets/demo-live-overlay.gif)
-
-<sub>[Watch HD MP4](assets/demo-live-overlay.mp4)</sub>
+Every answer below is grounded in bundled PoE 2 `1.0.0c` mod pools, live Trade2 receipts, and real engine outputs — zero fake prices, zero removed PoE 1 recipes.
 
 ### 1. *"What's my next big upgrade for damage under 100 div?"*
 ![Animated demo showing PoB2 + Trade2 upgrade roadmap under 100 div with resist and Spirit safety checks](assets/demo-upgrade-under-100div.gif)
@@ -69,30 +64,22 @@ Unedited capture of the real local overlay (`node dist/mcp/cli.js overlay`) upda
 
 All local installs require **Node.js 24+**. Exact PoB2 DPS/EHP math is optional and requires **PathOfBuilding-PoE2 v0.27.0+** plus **LuaJIT 2.1 (`2.1.1784535649+`)**.
 
-### 1. In-Game Overlay (incl. GeForce NOW)
+### 1. AI Chat — Recommended (Claude / Cursor / Codex / T3 Code)
 
-Run a passive, read-only HUD powered by `Ctrl+C` item text and read-only `logs/Client.txt` tailing.
-
-```sh
-# Desktop (local browser HUD at http://127.0.0.1:4320 — no Python needed)
-npx -y exile-mcp@latest overlay
-
-# Optional frameless always-on-top Windows HUD (requires Python + pywebview)
-pip install pywebview
-python apps/overlay/launch-overlay.py
-
-# GeForce NOW (tokenized URL for Steam Overlay browser via Shift+Tab)
-npx -y exile-mcp@latest overlay --mode gfn
-```
-
-Set PoE 2 Display Mode to **Windowed Fullscreen** for the always-on-top window. See [Overlay & GeForce NOW Setup](docs/OVERLAY-AND-GFN.md) for tunnel setup (`cloudflared` / Tailscale Funnel), hotkeys, and GFN-safe loot filters.
-
-### 2. AI Chat (Claude / Cursor / Codex / T3 Code)
-
-Connect `exile-mcp` to your MCP client, then restart the client or open a fresh session.
+Connect `exile-mcp` to your AI client in one command, then restart or open a fresh chat:
 
 ```sh
 npx -y exile-mcp@latest init --all
+```
+
+Verify your install anytime with `npx -y exile-mcp@latest doctor`.
+
+<details>
+<summary>Experimental: Local / GeForce NOW Overlay (in active development)</summary>
+
+An experimental passive overlay is available for testing (`npx -y exile-mcp@latest overlay` or `--mode gfn`). See [Overlay & GeForce NOW Setup](docs/OVERLAY-AND-GFN.md).
+
+</details>
 npx -y exile-mcp@latest doctor
 ```
 

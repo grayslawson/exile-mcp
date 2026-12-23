@@ -99,17 +99,17 @@ const MCP_CLIENTS = {
 
 const INSTALL_MODES = {
   overlay: {
-    hint: "Best for most PoE 2 players: run one command (Node 24+) — or grab the 1-click Desktop App (.exe / .dmg / .AppImage) from GitHub Releases. Press Ctrl+C on any item in-game.",
+    hint: "Experimental (in active development): passive local browser HUD or Steam Overlay GeForce NOW mode. Requires Node 24+.",
     snippet: [
-      "# Launch the in-game overlay (Windows, macOS, Linux)",
+      "# Experimental local browser HUD",
       "npx -y exile-mcp@latest overlay",
       "",
-      "# Playing on GeForce NOW? Add --mode gfn and open in Steam Overlay (Shift+Tab)",
+      "# Experimental GeForce NOW Steam Overlay mode",
       "npx -y exile-mcp@latest overlay --mode gfn",
     ].join("\n"),
-    footNote: "No terminal wanted? Download the 1-click Desktop App (.exe / .dmg / .AppImage) from GitHub Releases.",
-    footLink: "https://github.com/grayslawson/exile-mcp/releases",
-    footLabel: "Download 1-Click Desktop App →",
+    footNote: "Overlay is experimental while we polish in-game reactivity — AI Chat & CLI are the recommended v1.0 experience.",
+    footLink: "https://github.com/grayslawson/exile-mcp/blob/main/docs/OVERLAY-AND-GFN.md",
+    footLabel: "Experimental overlay notes →",
   },
   mcp: {
     hint: "One command auto-detects and configures Claude Code, Cursor, T3 Code, Claude Desktop, Codex, Cline, Roo, Gemini, Zed, and OpenClaw.",
