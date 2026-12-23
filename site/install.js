@@ -98,72 +98,44 @@ const MCP_CLIENTS = {
 };
 
 const INSTALL_MODES = {
-  desktop: {
-    hint: "Extract exile-mcp-win-portable.zip anywhere and double-click ExileMCP.cmd — zero lingering console, system tray icon, Node.js 24+ guided install.",
-    snippet: [
-      "# Windows 1-Click Portable Bundle",
-      "# 1. Extract exile-mcp-win-portable.zip",
-      "# 2. Double-click: apps\\launcher\\ExileMCP.cmd",
-      "",
-      "# macOS / Linux launcher",
-      "chmod +x apps/launcher/exile-mcp-launcher.sh",
-      "./apps/launcher/exile-mcp-launcher.sh",
-      "",
-      "# Optional PowerShell flags",
-      "apps\\launcher\\ExileMCP.cmd -MiniHud -League \"Conquerors of Wraeclast\"",
-    ].join("\n"),
-    footNote: "Tray menu includes Open HUD, GeForce NOW Mode, Toggle Mini-HUD, and Copy MCP Config.",
-    footLink: "https://github.com/grayslawson/exile-mcp/blob/main/docs/DESKTOP-INSTALLER.md",
-    footLabel: "Desktop installer guide →",
-  },
   overlay: {
-    hint: "Starts the passive local HUD at http://127.0.0.1:4320. Add optional pywebview for frameless always-on-top Windowed Fullscreen + click-through cursor Mini-HUD.",
+    hint: "Best for most PoE 2 players: run one command (Node 24+) — or grab the 1-click Desktop App (.exe / .dmg / .AppImage) from GitHub Releases. Press Ctrl+C on any item in-game.",
     snippet: [
-      "# Browser HUD (Windows, macOS, Linux — Node.js 24+)",
+      "# Launch the in-game overlay (Windows, macOS, Linux)",
       "npx -y exile-mcp@latest overlay",
       "",
-      "# Frameless always-on-top + click-through Mini-HUD (optional)",
-      "pip install pywebview",
-      "python apps/overlay/launch-overlay.py --mini-hud",
-      "",
-      "# Hotkeys: Ctrl+C (auto-inspect) · Ctrl+Shift+O (toggle) · Ctrl+Shift+A (AI verdict)",
-    ].join("\n"),
-    footNote: "100% passive: WM_CLIPBOARDUPDATE on Ctrl+C + read-only Client.txt. Zero memory reads.",
-    footLink: "https://github.com/grayslawson/exile-mcp/blob/main/docs/OVERLAY-AND-GFN.md",
-    footLabel: "Overlay guide →",
-  },
-  gfn: {
-    hint: "Run on any PC or homelab you control, tunnel HTTPS, and pin your private tokenized URL inside Steam Overlay (Shift+Tab) on GeForce NOW.",
-    snippet: [
-      "# 1. Start token-protected GFN server (loopback only until tunneled)",
+      "# Playing on GeForce NOW? Add --mode gfn and open in Steam Overlay (Shift+Tab)",
       "npx -y exile-mcp@latest overlay --mode gfn",
-      "",
-      "# 2. Expose with HTTPS tunnel (or Tailscale Funnel)",
-      "cloudflared tunnel --url http://127.0.0.1:4320",
-      "",
-      "# 3. Optional: generate a GFN-safe loot filter with built-in sounds",
-      "npx -y exile-mcp@latest filter generate --strictness strict --gfn --compact --gfn-sound-mode builtin",
     ].join("\n"),
-    footNote: "In GeForce NOW: Ctrl+C item, press Shift+Tab, paste Ctrl+V into the pinned HUD tab.",
-    footLink: "https://github.com/grayslawson/exile-mcp/blob/main/docs/OVERLAY-AND-GFN.md#2-geforce-now-steam-overlay-browser",
-    footLabel: "GeForce NOW setup →",
+    footNote: "No terminal wanted? Download the 1-click Desktop App (.exe / .dmg / .AppImage) from GitHub Releases.",
+    footLink: "https://github.com/grayslawson/exile-mcp/releases",
+    footLabel: "Download 1-Click Desktop App →",
+  },
+  mcp: {
+    hint: "One command auto-detects and configures Claude Code, Cursor, T3 Code, Claude Desktop, Codex, Cline, Roo, Gemini, Zed, and OpenClaw.",
+    snippet: [
+      "# Auto-install for all detected AI clients in 1 command",
+      "npx -y exile-mcp@latest init --all",
+      "",
+      "# Optional: verify everything is wired properly",
+      "npx -y exile-mcp@latest doctor",
+    ].join("\n"),
+    footNote: "Fastest trick: paste https://github.com/grayslawson/exile-mcp into your AI chat and say 'Install exile-mcp'.",
+    footLink: "https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md",
+    footLabel: "All MCP client guides →",
   },
   cli: {
-    hint: "Run fast offline PoE 2 1.0.0c tools directly from your terminal — zero AI client and zero API keys required.",
+    hint: "No AI client and no overlay needed — run instant offline PoE 2 tools right from your terminal.",
     snippet: [
-      "# 0-FP Waystone regex (<= 50 chars)",
+      "# Copy-pasteable 0-FP Waystone regex (<= 50 chars)",
       "npx -y exile-mcp@latest regex compile --domain waystone --preset es_ci --max-chars 50",
       "",
-      "# Heal renamed/removed 1.0.0c BaseTypes in your loot filter",
+      "# Auto-heal deprecated 1.0.0c BaseTypes in your loot filter",
       "npx -y exile-mcp@latest filter restyle --filter @myfilter.filter --heal-deprecated",
-      "",
-      "# Mid-craft advice & live Trade2 price check from a Ctrl+C item",
-      'npx -y exile-mcp@latest craft next --item @item.txt --targets "T1 maximum Life,T1 Fire Resistance"',
-      "npx -y exile-mcp@latest econ price --item @item.txt",
     ].join("\n"),
-    footNote: "Verify installation & bundled PoE 2 1.0.0c rules anytime: npx -y exile-mcp@latest doctor",
-    footLink: "https://github.com/grayslawson/exile-mcp/blob/main/docs/REFERENCE.md#cli-commands",
-    footLabel: "All CLI commands →",
+    footNote: "Zero login, zero API key, 100% offline.",
+    footLink: "https://github.com/grayslawson/exile-mcp/blob/main/docs/PLAYERS.md",
+    footLabel: "Player quickstart guide →",
   },
 };
 
@@ -280,33 +252,38 @@ document.querySelectorAll("[data-copy-target]").forEach((btn) => {
 });
 
 // =========================================================
-// 5-Mode Install & Setup Hub
+// 3-Choice Simple Install Hub
 // =========================================================
 const modeBtns = [...document.querySelectorAll(".mode-tab")];
 const installPanel = document.getElementById("install-panel");
-const mcpBar = document.getElementById("mcp-client-bar");
+const mcpAdvanced = document.getElementById("mcp-advanced");
 const clientTabs = [...document.querySelectorAll(".client-tab")];
 const installHint = document.getElementById("install-hint");
 const installCode = document.getElementById("install-code");
 const installFootNote = document.getElementById("install-foot-note");
 const installFootLink = document.getElementById("install-foot-link");
+const manualClientHint = document.getElementById("manual-client-hint");
+const manualClientCode = document.getElementById("manual-client-code");
 const sessionToggle = document.getElementById("toggle-poesessid");
 const copyInstallBtn = document.getElementById("copy-install-btn");
 const copyInstallLabel = copyInstallBtn ? copyInstallBtn.querySelector(".copy-label") : null;
+const copyManualBtn = document.getElementById("copy-manual-btn");
+const copyManualLabel = copyManualBtn ? copyManualBtn.querySelector(".copy-label") : null;
 
 let activeModeIndex = 0;
 let activeClientIndex = 0;
 
-function resetInstallCopy() {
-  if (!copyInstallBtn || !copyInstallLabel) return;
-  clearTimeout(copyInstallBtn._copyTimer);
-  copyInstallLabel.textContent = "Copy";
-  copyInstallBtn.classList.remove("is-copied");
+function resetCopyButton(btn, label) {
+  if (!btn || !label) return;
+  clearTimeout(btn._copyTimer);
+  label.textContent = "Copy";
+  btn.classList.remove("is-copied");
 }
 
 function renderClient(index) {
   activeClientIndex = index;
   const tab = clientTabs[index];
+  if (!tab) return;
   const cfg = MCP_CLIENTS[tab.dataset.client];
   const withSession = Boolean(sessionToggle && sessionToggle.checked);
   clientTabs.forEach((item, pos) => {
@@ -314,12 +291,13 @@ function renderClient(index) {
     item.setAttribute("aria-selected", String(active));
     item.tabIndex = active ? 0 : -1;
   });
-  installHint.textContent = typeof cfg.hint === "function" ? cfg.hint(withSession) : cfg.hint;
-  installCode.textContent = cfg.snippet(withSession);
-  installFootNote.textContent = "Default core profile loads 10 core tools (68 total). Verify with: npx -y exile-mcp@latest doctor";
-  installFootLink.href = "https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md";
-  installFootLink.textContent = "All MCP client guides →";
-  resetInstallCopy();
+  if (manualClientHint) {
+    manualClientHint.textContent = typeof cfg.hint === "function" ? cfg.hint(withSession) : cfg.hint;
+  }
+  if (manualClientCode) {
+    manualClientCode.textContent = cfg.snippet(withSession);
+  }
+  resetCopyButton(copyManualBtn, copyManualLabel);
 }
 
 function renderMode(index) {
@@ -334,20 +312,18 @@ function renderMode(index) {
     item.tabIndex = active ? 0 : -1;
   });
 
-  if (modeKey === "mcp") {
-    if (mcpBar) mcpBar.hidden = false;
-    renderClient(activeClientIndex);
-    return;
+  if (mcpAdvanced) {
+    mcpAdvanced.hidden = modeKey !== "mcp";
+    if (modeKey === "mcp") renderClient(activeClientIndex);
   }
 
-  if (mcpBar) mcpBar.hidden = true;
   const cfg = INSTALL_MODES[modeKey];
   installHint.textContent = cfg.hint;
   installCode.textContent = cfg.snippet;
   installFootNote.textContent = cfg.footNote;
   installFootLink.href = cfg.footLink;
   installFootLink.textContent = cfg.footLabel;
-  resetInstallCopy();
+  resetCopyButton(copyInstallBtn, copyInstallLabel);
 }
 
 if (modeBtns.length > 0 && installCode) {
@@ -355,17 +331,20 @@ if (modeBtns.length > 0 && installCode) {
   setupTabGroup(clientTabs, renderClient);
 
   if (sessionToggle) {
-    sessionToggle.addEventListener("change", () => {
-      if (modeBtns[activeModeIndex].dataset.mode === "mcp") {
-        renderClient(activeClientIndex);
-      }
-    });
+    sessionToggle.addEventListener("change", () => renderClient(activeClientIndex));
   }
 
   if (copyInstallBtn && copyInstallLabel) {
     copyInstallBtn.dataset.defaultLabel = "Copy";
     copyInstallBtn.addEventListener("click", () => {
       copyTextWithFeedback(installCode.textContent, copyInstallBtn, copyInstallLabel, installCode);
+    });
+  }
+
+  if (copyManualBtn && copyManualLabel && manualClientCode) {
+    copyManualBtn.dataset.defaultLabel = "Copy";
+    copyManualBtn.addEventListener("click", () => {
+      copyTextWithFeedback(manualClientCode.textContent, copyManualBtn, copyManualLabel, manualClientCode);
     });
   }
 

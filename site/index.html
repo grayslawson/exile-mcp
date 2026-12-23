@@ -533,62 +533,70 @@
     </section>
 
     <!-- =====================================================
-         5-MODE INTERACTIVE INSTALL & SETUP HUB
+         3-CHOICE SIMPLE INSTALL HUB
          ===================================================== -->
     <section id="install" class="section section-divider" aria-labelledby="install-title">
       <div class="wrap">
         <div class="section-head reveal">
-          <p class="eyebrow">Install &amp; Setup Hub</p>
-          <h2 id="install-title">Up and running in 60 seconds.</h2>
-          <p>Pick how you play — portable 1-click desktop app, passive in-game overlay, GeForce NOW cloud browser, AI client (MCP), or plain terminal CLI.</p>
+          <p class="eyebrow">Quick Start</p>
+          <h2 id="install-title">Pick how you want to use it.</h2>
+          <p>Most players just want the <strong>In-Game Overlay</strong>. If you already use Claude, Cursor, or Codex, pick <strong>AI Chat</strong>. You only need one.</p>
         </div>
 
         <div class="reveal">
           <div class="tab-strip" role="tablist" aria-label="Install mode">
-            <button class="tab-pill mode-tab" type="button" role="tab" id="mode-desktop" aria-selected="true" aria-controls="install-panel" data-mode="desktop">1-Click Desktop</button>
-            <button class="tab-pill mode-tab" type="button" role="tab" id="mode-overlay" aria-selected="false" aria-controls="install-panel" data-mode="overlay" tabindex="-1">In-Game Overlay</button>
-            <button class="tab-pill mode-tab" type="button" role="tab" id="mode-gfn" aria-selected="false" aria-controls="install-panel" data-mode="gfn" tabindex="-1">GeForce NOW</button>
-            <button class="tab-pill mode-tab" type="button" role="tab" id="mode-mcp" aria-selected="false" aria-controls="install-panel" data-mode="mcp" tabindex="-1">AI Client (MCP)</button>
-            <button class="tab-pill mode-tab" type="button" role="tab" id="mode-cli" aria-selected="false" aria-controls="install-panel" data-mode="cli" tabindex="-1">Terminal CLI</button>
+            <button class="tab-pill mode-tab" type="button" role="tab" id="mode-overlay" aria-selected="true" aria-controls="install-panel" data-mode="overlay">1. In-Game Overlay (Recommended)</button>
+            <button class="tab-pill mode-tab" type="button" role="tab" id="mode-mcp" aria-selected="false" aria-controls="install-panel" data-mode="mcp" tabindex="-1">2. AI Chat (Claude / Cursor / Codex)</button>
+            <button class="tab-pill mode-tab" type="button" role="tab" id="mode-cli" aria-selected="false" aria-controls="install-panel" data-mode="cli" tabindex="-1">3. Terminal CLI (No AI)</button>
           </div>
 
           <div class="bezel">
-            <div class="bezel-core install-core" id="install-panel" role="tabpanel" aria-labelledby="mode-desktop">
-              <div class="install-subbar" id="mcp-client-bar" hidden>
-                <div class="client-tabs" role="tablist" aria-label="MCP client config">
-                  <button class="client-tab" type="button" role="tab" id="client-claude-code" aria-selected="true" aria-controls="install-panel" data-client="claude-code">Claude Code</button>
-                  <button class="client-tab" type="button" role="tab" id="client-cursor" aria-selected="false" aria-controls="install-panel" data-client="cursor" tabindex="-1">Cursor</button>
-                  <button class="client-tab" type="button" role="tab" id="client-t3-code" aria-selected="false" aria-controls="install-panel" data-client="t3-code" tabindex="-1">T3 Code</button>
-                  <button class="client-tab" type="button" role="tab" id="client-claude-desktop" aria-selected="false" aria-controls="install-panel" data-client="claude-desktop" tabindex="-1">Claude Desktop</button>
-                  <button class="client-tab" type="button" role="tab" id="client-codex-cli" aria-selected="false" aria-controls="install-panel" data-client="codex-cli" tabindex="-1">Codex</button>
-                  <button class="client-tab" type="button" role="tab" id="client-multi" aria-selected="false" aria-controls="install-panel" data-client="cline-roo-gemini-zed" tabindex="-1">Cline / Roo / Gemini / Zed</button>
-                  <button class="client-tab" type="button" role="tab" id="client-openclaw" aria-selected="false" aria-controls="install-panel" data-client="openclaw" tabindex="-1">OpenClaw</button>
-                </div>
-
-                <label class="session-toggle">
-                  <input type="checkbox" id="toggle-poesessid">
-                  <span>Include <code>EXILE_MCP_POESESSID</code></span>
-                </label>
-              </div>
-
+            <div class="bezel-core install-core" id="install-panel" role="tabpanel" aria-labelledby="mode-overlay">
               <div class="install-body">
                 <div class="install-meta">
                   <div class="install-hint" id="install-hint">
-                    Extract exile-mcp-win-portable.zip anywhere and double-click ExileMCP.cmd — zero lingering console, system tray icon, Node.js 24+ guided install.
+                    Best for most PoE 2 players: run one command (Node 24+) or grab the 1-click desktop app from GitHub Releases. Press Ctrl+C on any item in-game.
                   </div>
                   <button class="copy-btn" type="button" id="copy-install-btn" aria-live="polite">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                     <span class="copy-label">Copy</span>
                   </button>
                 </div>
-                <pre class="install-code-wrap"><code id="install-code"># Windows 1-Click Portable Bundle
-# 1. Extract exile-mcp-win-portable.zip
-# 2. Double-click: apps\launcher\ExileMCP.cmd</code></pre>
+                <pre class="install-code-wrap"><code id="install-code">npx -y exile-mcp@latest overlay</code></pre>
+
+                <details id="mcp-advanced" hidden style="margin-top:0.85rem; border-top:1px solid var(--hairline); padding-top:0.75rem;">
+                  <summary style="cursor:pointer; font-size:0.82rem; color:var(--stone-strong); font-weight:600;">Need manual JSON config for a specific client or Trade2 POESESSID?</summary>
+                  <div class="install-subbar" id="mcp-client-bar" style="margin-top:0.75rem; padding:0.75rem 0 0; border-top:1px solid var(--hairline); background:transparent;">
+                    <div class="client-tabs" role="tablist" aria-label="Manual MCP client config">
+                      <button class="client-tab" type="button" role="tab" id="client-claude-code" aria-selected="true" aria-controls="manual-client-code" data-client="claude-code">Claude Code</button>
+                      <button class="client-tab" type="button" role="tab" id="client-cursor" aria-selected="false" aria-controls="manual-client-code" data-client="cursor" tabindex="-1">Cursor</button>
+                      <button class="client-tab" type="button" role="tab" id="client-t3-code" aria-selected="false" aria-controls="manual-client-code" data-client="t3-code" tabindex="-1">T3 Code</button>
+                      <button class="client-tab" type="button" role="tab" id="client-claude-desktop" aria-selected="false" aria-controls="manual-client-code" data-client="claude-desktop" tabindex="-1">Claude Desktop</button>
+                      <button class="client-tab" type="button" role="tab" id="client-codex-cli" aria-selected="false" aria-controls="manual-client-code" data-client="codex-cli" tabindex="-1">Codex</button>
+                      <button class="client-tab" type="button" role="tab" id="client-multi" aria-selected="false" aria-controls="manual-client-code" data-client="cline-roo-gemini-zed" tabindex="-1">Cline / Roo / Gemini / Zed</button>
+                      <button class="client-tab" type="button" role="tab" id="client-openclaw" aria-selected="false" aria-controls="manual-client-code" data-client="openclaw" tabindex="-1">OpenClaw</button>
+                    </div>
+
+                    <label class="session-toggle">
+                      <input type="checkbox" id="toggle-poesessid">
+                      <span>Include <code>EXILE_MCP_POESESSID</code></span>
+                    </label>
+                  </div>
+                  <div style="margin-top:0.65rem;">
+                    <div class="install-meta">
+                      <div class="install-hint" id="manual-client-hint"></div>
+                      <button class="copy-btn" type="button" id="copy-manual-btn" aria-live="polite">
+                        <span class="copy-label">Copy</span>
+                      </button>
+                    </div>
+                    <pre class="install-code-wrap"><code id="manual-client-code"></code></pre>
+                  </div>
+                </details>
               </div>
 
               <div class="install-foot">
-                <span id="install-foot-note">Tray menu includes Open HUD, GeForce NOW Mode, Toggle Mini-HUD, and Copy MCP Config.</span>
-                <a id="install-foot-link" href="https://github.com/grayslawson/exile-mcp/blob/main/docs/DESKTOP-INSTALLER.md" target="_blank" rel="noopener noreferrer">Desktop installer guide →</a>
+                <span id="install-foot-note">Playing on GeForce NOW? Add <code>--mode gfn</code> and open it in Steam Overlay (<code>Shift+Tab</code>).</span>
+                <a id="install-foot-link" href="https://github.com/grayslawson/exile-mcp/releases" target="_blank" rel="noopener noreferrer">Download 1-Click Desktop App →</a>
               </div>
             </div>
           </div>
