@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "title": "ExileMCP Player-Benchmark Chart Inventory",
-  "description": "The five player-facing chart families generated from a benchmarks/results/<YYYY-MM-DD>-player-bench.json file (schema: benchmarks/player-bench-result.schema.json, rules: benchmarks/GRADING.md). One PNG per family, exact filename, overwritten in place on every run; never dated filenames.",
+  "description": "The player-facing chart families generated from a benchmarks/results/<YYYY-MM-DD>-player-bench.json file (schema: benchmarks/player-bench-result.schema.json, rules: benchmarks/GRADING.md): the five core families plus the estimate-vs-live scatter. One PNG per family, exact filename, overwritten in place on every run; never dated filenames.",
   "source": "benchmarks/results/<YYYY-MM-DD>-player-bench.json",
   "style": {
     "palette_from": "benchmarks/generate-charts.py",
@@ -29,6 +29,17 @@
       "marks": "horizontal bars per category: passed segment in pass colour, failed segment in fail colour, known_gaps_failed hatched in caveat; bar label 'passed/total (score_pct%)'",
       "annotate": "meta.mode + meta.patch in the subtitle; meta.totals.score_pct in the top-right",
       "empty_data": "not possible (every result has 6 categories)"
+    },
+    {
+      "id": "player-bench-estimate-vs-live",
+      "file": "charts/player-bench-estimate-vs-live.png",
+      "title": "Craft-cost estimate vs live trade price",
+      "reads": "estimate_vs_live[] (question_id, our_value, live_value, status, units)",
+      "x": "live_value (log scale, same units as our_value)",
+      "y": "our_value (log scale)",
+      "marks": "log-log scatter with the estimate = live diagonal, ±10% / ±25% / 2x band boundaries and shaded bands, one labelled point per comparable row, coloured by status",
+      "annotate": "takeaway title: how many estimates fall within ±25% of live; band counts (within ±10%, ±10–25%, 25%–2x, beyond 2x, not comparable / not plotted) as a text box; no rank-correlation statistic",
+      "empty_data": "if every row is not_comparable or non-positive, draw the log-log axes and bands with a 'no comparable estimate_vs_live rows' annotation"
     },
     {
       "id": "player-bench-honesty",
