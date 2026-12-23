@@ -99,17 +99,12 @@ const MCP_CLIENTS = {
 
 const INSTALL_MODES = {
   prompt: {
-    hint: "Copy this prompt and paste it into Claude Code, Cursor, Codex, T3 Code, Cline, Roo Code, Gemini CLI, or Windsurf — your AI will install and verify exile-mcp for you.",
-    snippet: [
-      "Install and configure the exile-mcp MCP server for Path of Exile 2 (https://github.com/grayslawson/exile-mcp) in my environment:",
-      "1. Check that Node.js 24+ is installed (if not, give me the one-line install command for my OS).",
-      "2. Run `npx -y exile-mcp@latest init --all` (or configure my current AI client's MCP config to run `npx -y exile-mcp@latest`).",
-      "3. Run `npx -y exile-mcp@latest doctor` to verify the server starts cleanly.",
-      "4. Tell me if I need to restart or open a new chat, then ask me to paste a PoE 2 item (`Ctrl+C`) or `pobb.in` link to test it.",
-    ].join("\n"),
-    footNote: "Works with any AI assistant that can run commands or edit your MCP config — zero manual JSON editing.",
-    footLink: "https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md",
-    footLabel: "All MCP client guides →",
+    hint: "Copy this 1-line prompt and paste it into Claude Code, Cursor, Codex, T3 Code, Cline, Roo Code, Gemini CLI, or Windsurf — your AI reads our always-current llms-install.md and sets everything up for you.",
+    snippet:
+      "Follow the instructions in https://raw.githubusercontent.com/grayslawson/exile-mcp/main/llms-install.md to install, configure, and verify exile-mcp for Path of Exile 2 on my machine.",
+    footNote: "Always up to date: instructions live in llms-install.md on GitHub so you never copy stale setup commands.",
+    footLink: "https://github.com/grayslawson/exile-mcp/blob/main/llms-install.md",
+    footLabel: "Read llms-install.md →",
   },
   overlay: {
     hint: "Experimental (in active development): passive local browser HUD or Steam Overlay GeForce NOW mode. Requires Node 24+.",

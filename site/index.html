@@ -675,18 +675,14 @@
               <div class="install-body">
                 <div class="install-meta">
                   <div class="install-hint" id="install-hint">
-                    Copy this prompt and paste it into Claude Code, Cursor, Codex, T3 Code, Cline, Roo Code, Gemini CLI, or Windsurf — your AI will install and verify exile-mcp for you.
+                    Copy this 1-line prompt and paste it into Claude Code, Cursor, Codex, T3 Code, Cline, Roo Code, Gemini CLI, or Windsurf — your AI reads our always-current <code>llms-install.md</code> and sets everything up for you.
                   </div>
                   <button class="copy-btn" type="button" id="copy-install-btn" aria-live="polite">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                     <span class="copy-label">Copy</span>
                   </button>
                 </div>
-                <pre class="install-code-wrap" style="white-space:pre-wrap;"><code id="install-code">Install and configure the exile-mcp MCP server for Path of Exile 2 (https://github.com/grayslawson/exile-mcp) in my environment:
-1. Check that Node.js 24+ is installed (if not, give me the one-line install command for my OS).
-2. Run `npx -y exile-mcp@latest init --all` (or configure my current AI client's MCP config to run `npx -y exile-mcp@latest`).
-3. Run `npx -y exile-mcp@latest doctor` to verify the server starts cleanly.
-4. Tell me if I need to restart or open a new chat, then ask me to paste a PoE 2 item (`Ctrl+C`) or `pobb.in` link to test it.</code></pre>
+                <pre class="install-code-wrap" style="white-space:pre-wrap;"><code id="install-code">Follow the instructions in https://raw.githubusercontent.com/grayslawson/exile-mcp/main/llms-install.md to install, configure, and verify exile-mcp for Path of Exile 2 on my machine.</code></pre>
 
                 <details id="mcp-advanced" hidden style="margin-top:0.85rem; border-top:1px solid var(--hairline); padding-top:0.75rem;">
                   <summary style="cursor:pointer; font-size:0.82rem; color:var(--stone-strong); font-weight:600;">Need manual JSON config for a specific client or Trade2 POESESSID?</summary>

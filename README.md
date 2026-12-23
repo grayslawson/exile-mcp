@@ -66,14 +66,10 @@ All local installs require **Node.js 24+**. Exact PoB2 DPS/EHP math is optional 
 
 ### 1. Let Your AI Install It — Easiest (Copy-Paste Prompt)
 
-Paste this into **Claude Code, Cursor, Codex, T3 Code, Cline, Roo Code, Gemini CLI, or Windsurf** and let your AI set everything up for you:
+Paste this 1-line prompt into **Claude Code, Cursor, Codex, T3 Code, Cline, Roo Code, Gemini CLI, or Windsurf** — your AI will fetch our always-up-to-date [llms-install.md](llms-install.md) guide and set everything up for you:
 
 ```text
-Install and configure the exile-mcp MCP server for Path of Exile 2 (https://github.com/grayslawson/exile-mcp) in my environment:
-1. Check that Node.js 24+ is installed (if not, give me the one-line install command for my OS).
-2. Run `npx -y exile-mcp@latest init --all` (or configure my current AI client's MCP config to run `npx -y exile-mcp@latest`).
-3. Run `npx -y exile-mcp@latest doctor` to verify the server starts cleanly.
-4. Tell me if I need to restart or open a new chat, then ask me to paste a PoE 2 item (`Ctrl+C`) or `pobb.in` link to test it.
+Follow the instructions in https://raw.githubusercontent.com/grayslawson/exile-mcp/main/llms-install.md to install, configure, and verify exile-mcp for Path of Exile 2 on my machine.
 ```
 
 ### 2. One-Command AI Chat Setup (Manual Terminal)
