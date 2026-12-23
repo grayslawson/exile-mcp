@@ -15,7 +15,11 @@
       "args": [
         "-y",
         "exile-mcp@latest"
-      ]
+      ],
+      "env": {
+        "POE2_LEAGUE": "${config.defaultLeague}",
+        "EXILE_MCP_PORT": "${config.httpPort}"
+      }
     }
   },
   "configSchema": {
@@ -24,12 +28,12 @@
     "properties": {
       "defaultLeague": {
         "type": "string",
-        "description": "Default Path of Exile 2 league for Trade2 URLs and live price/meta lookups",
+        "description": "Default Path of Exile 2 league for Trade2 URLs and live price/meta lookups (maps to POE2_LEAGUE)",
         "default": "Conquerors of Wraeclast"
       },
       "httpPort": {
         "type": "integer",
-        "description": "Optional HTTP port when running exile-mcp --http",
+        "description": "Optional HTTP port when running exile-mcp --http (maps to EXILE_MCP_PORT)",
         "default": 8091
       }
     }

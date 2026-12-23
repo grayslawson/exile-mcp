@@ -109,7 +109,7 @@ import {
   type JsonRpcRequest,
 } from "./server.js";
 import { EXILE_MCP_USER_AGENT } from "../net/userAgent.js";
-import { POE2_MODULE_TOOL_DEF, resolveMcpProfile, type McpProfile } from "./profile.js";
+import { getExposedToolsForProfile, resolveMcpProfile, type McpProfile } from "./profile.js";
 
 const MAX_HTTP_BODY_BYTES = 2 * 1024 * 1024; // 2 MiB
 
@@ -128,6 +128,10 @@ const BOOLEAN_CLI_FLAGS = new Set([
   "windsurf",
   "codex",
   "antigravity",
+  "gemini",
+  "cline",
+  "roo",
+  "zed",
   "opencode",
   "t3",
   "all",
@@ -163,6 +167,7 @@ const BOOLEAN_CLI_FLAGS = new Set([
   "real",
   "no-live",
   "allow-unauthenticated",
+  "allow-local-files",
   "no-save",
   "exceptional",
   "execute",
@@ -195,7 +200,7 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
       } else {
         const key = a.slice(2);
         const next = argv[i + 1];
-        if (next !== undefined && !next.startsWith("-") && !["mcp", "craft", "pob", "regex", "trade", "econ", "meta", "hype", "knowledge", "eval", "doctor", "init", "auth", "overlay", "filter", "map-clear"].includes(next)) {
+        if (next !== undefined && !next.startsWith("-") && !["mcp", "craft", "pob", "regex", "trade", "econ", "meta", "hype", "knowledge", "eval", "doctor", "init", "auth", "overlay", "filter", "map-clear", "telemetry", "report-sale", "upgrade", "update-data", "watch", "builds", "guides", "creators", "help"].includes(next)) {
           // Only consume value flags known to accept arguments if not boolean-only
           if (BOOLEAN_CLI_FLAGS.has(key)) {
             flags.set(key, true);
@@ -373,13 +378,16 @@ export function createExileMcpHttpServer(
     defaultLeague?: string;
     corsOrigins?: string[];
     profile?: McpProfile;
+    allowLocalFiles?: boolean;
   } = {},
 ) {
+  const profile = resolveMcpProfile({ profile: opts.profile });
   const serverOpts = {
     dataPath: opts.dataPath,
     patch: opts.patch,
     defaultLeague: opts.defaultLeague,
-    profile: opts.profile,
+    profile,
+    allowLocalFiles: opts.allowLocalFiles ?? false,
   };
   const handle = createExileMcpMcpHandler(serverOpts);
   const token = opts.token?.trim() || process.env.EXILE_MCP_TOKEN?.trim() || "";
@@ -388,7 +396,7 @@ export function createExileMcpHttpServer(
     .map((s) => s.trim())
     .filter(Boolean);
   const allowedOrigins = new Set<string>([...(opts.corsOrigins ?? []), ...envCors]);
-  const knownToolNames = new Set<string>([...EXILE_MCP_TOOLS.map((t) => t.name), POE2_MODULE_TOOL_DEF.name]);
+  const knownToolNames = new Set<string>(getExposedToolsForProfile(EXILE_MCP_TOOLS, profile).map((t) => t.name));
 
   return http.createServer(async (req, res) => {
     try {
@@ -612,7 +620,7 @@ Shell CLI Subcommands (add --json for machine-readable output):
   exile-mcp knowledge search <query> [--category <cat>]
   exile-mcp knowledge explain <topic>
 
-  exile-mcp init [--claude|--claude-desktop|--hermes|--openclaw|--cursor|--vscode|--windsurf|--codex|--antigravity|--opencode|--t3|--all] [--dir <path>] [--global] [--pin] [--telemetry|--no-telemetry]
+  exile-mcp init [--claude|--claude-desktop|--hermes|--openclaw|--cursor|--vscode|--windsurf|--codex|--antigravity|--gemini|--cline|--roo|--zed|--opencode|--t3|--all] [--dir <path>] [--global] [--pin] [--telemetry|--no-telemetry]
   exile-mcp telemetry status|enable|disable|preview [--endpoint <https://...>] [--json]
   exile-mcp report-sale --item <text|@file> --sold "<price>" [--stage day1_3|week1_2|mid_late] [--notes "..."] [--dry-run] [--json]
   exile-mcp upgrade [--check] [--refresh-skills] [--json]
@@ -672,11 +680,30 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         return 1;
       }
 
-      const server = createExileMcpHttpServer({ token, dataPath, defaultLeague, corsOrigins, profile });
+      const allowLocalFiles = boolFlag(flags, "allow-local-files");
+      const server = createExileMcpHttpServer({
+        token,
+        dataPath,
+        defaultLeague,
+        corsOrigins,
+        profile,
+        allowLocalFiles,
+      });
+      server.on("error", (err) => {
+        console.error(`exile-mcp HTTP server error: ${err.message}`);
+        process.exitCode = 1;
+      });
+      const shutdown = () => {
+        server.close(() => process.exit(0));
+        setTimeout(() => process.exit(1), 5_000).unref();
+      };
+      process.once("SIGINT", shutdown);
+      process.once("SIGTERM", shutdown);
       server.listen(port, host, () => {
+        const displayHost = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
         console.error(
-          `exile-mcp HTTP server v${EXILE_MCP_VERSION} listening on http://${host}:${port} ` +
-            `(${token ? "bearer auth enabled" : "local loopback, no token"} · profile: ${profile} · MCP: /mcp, OpenAPI: /openapi.json, REST: /api/tools/:name)`,
+          `exile-mcp HTTP server v${EXILE_MCP_VERSION} listening on http://${displayHost}:${port} ` +
+            `(${token ? "bearer auth enabled" : "local loopback, no token"} · profile: ${profile} · local files: ${allowLocalFiles ? "enabled" : "disabled"} · MCP: /mcp, OpenAPI: /openapi.json, REST: /api/tools/:name)`,
         );
       });
       return 0;
@@ -699,6 +726,10 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       windsurf: boolFlag(flags, "windsurf"),
       codex: boolFlag(flags, "codex"),
       antigravity: boolFlag(flags, "antigravity"),
+      gemini: boolFlag(flags, "gemini"),
+      cline: boolFlag(flags, "cline"),
+      roo: boolFlag(flags, "roo"),
+      zed: boolFlag(flags, "zed"),
       opencode: boolFlag(flags, "opencode"),
       t3: boolFlag(flags, "t3"),
       all: boolFlag(flags, "all"),
@@ -815,9 +846,19 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
     const status = await checkForUpdate({ currentVersion: EXILE_MCP_VERSION, bypassCache: true });
 
     let installedGlobal = false;
+    let installFailed = false;
+    let installError: string | undefined;
     if (!checkOnly && status.installMethod === "npm-global" && status.updateAvailable) {
-      const res = spawnSync("npm", ["install", "-g", "exile-mcp@latest"], { stdio: asJson ? "ignore" : "inherit" });
-      installedGlobal = res.status === 0;
+      const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
+      const res = spawnSync(npmCmd, ["install", "-g", "exile-mcp@latest"], {
+        stdio: asJson ? "ignore" : "inherit",
+        shell: process.platform === "win32",
+      });
+      installedGlobal = res.status === 0 && !res.error;
+      if (!installedGlobal) {
+        installFailed = true;
+        installError = res.error ? res.error.message : `npm exited with status ${res.status ?? "unknown"}`;
+      }
     }
 
     const refreshed = refreshSkills
@@ -829,7 +870,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         })
       : null;
 
-    const payload = { ...status, installedGlobal, refreshed };
+    const payload = { ...status, installedGlobal, ...(installFailed ? { installFailed, installError } : {}), refreshed };
     printOutput(payload, asJson, [
       `exile-mcp upgrade (current: v${status.currentVersion}, latest: ${status.latestVersion ? `v${status.latestVersion}` : "unknown"} via ${status.source})`,
       `  Install method: ${status.installMethod}`,
@@ -839,9 +880,10 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
           ? `  Up to date.`
           : `  ${status.note ?? "Unable to check registry."}`,
       ...(installedGlobal ? [`  Installed exile-mcp@latest globally via npm.`] : []),
+      ...(installFailed ? [`  Global npm install FAILED: ${installError}`] : []),
       ...(refreshed ? [`  Refreshed skills/configs (${refreshed.written.length} updated, ${refreshed.unchanged.length} unchanged).`] : []),
     ]);
-    return 0;
+    return installFailed ? 1 : 0;
   }
 
   if (cmd === "update-data") {
@@ -892,7 +934,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       ...pobStatus,
       bundledScripts: bundledPobScripts,
     };
-    const trade2Auth = Boolean(process.env.EXILE_MCP_POESESSID?.trim().replace(/^POESESSID=/i, ""));
+    const trade2Auth = getPoesessidStatus().configured;
     const realEvals = (() => {
       try {
         const pack = loadRealQuestionPack();
@@ -1203,7 +1245,9 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
             ? "pob_engine"
             : audit.stats.estimation_method === "none"
               ? "pob_xml_pinnacle_config"
-              : "heuristic_fallback";
+              : audit.stats.estimation_method === "pob_engine_required"
+                ? "pob_engine_required"
+                : "heuristic_fallback";
         const auditWithProvenance = {
           ...audit,
           provenance: {
@@ -1212,9 +1256,13 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
             dps_adjustment_method: audit.stats.dps_adjustment_method,
           },
         };
+        const adjustedDpsText =
+          audit.stats.dewatered_dps !== null
+            ? audit.stats.dewatered_dps.toLocaleString()
+            : "PoB2 engine required (no simulated DPS)";
         printOutput(auditWithProvenance, asJson, [
           `${audit.build.ascendancy} (${audit.build.className} lvl ${audit.build.level}) — ${audit.build.mainSkill ?? "Unknown Skill"}`,
-          `  DPS: ${audit.stats.dps.toLocaleString()} -> ${estLabel}: ${audit.stats.dewatered_dps.toLocaleString()} (${audit.stats.damage_breakdown.dominant_profile}) | EHP: ${audit.stats.ehp.toLocaleString()} | Phys Max Hit: ${audit.stats.max_hits.physical.toLocaleString()}`,
+          `  DPS: ${audit.stats.dps.toLocaleString()} -> ${estLabel}: ${adjustedDpsText} (${audit.stats.damage_breakdown.dominant_profile}) | EHP: ${audit.stats.ehp.toLocaleString()} | Phys Max Hit: ${audit.stats.max_hits.physical.toLocaleString()}`,
           `  Method: ${audit.stats.dps_adjustment_method} (engine: ${engineMode})`,
           `  Res: ${audit.stats.fire_res}/${audit.stats.cold_res}/${audit.stats.lightning_res} ele, ${audit.stats.chaos_res}% chaos`,
           ...audit.bottlenecks.map((b) => `  #${b.rank} [${b.category}] ${b.issue} -> ${b.fix}`),
@@ -1864,9 +1912,21 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         liveComps: boolFlag(flags, "no-live") ? false : undefined,
         dataPath,
       });
+      const minEx: number | null = out.estimatedMinEx ?? null;
+      const maxEx: number | null = out.estimatedMaxEx ?? null;
+      const minDiv: number | null = out.estimatedMinDiv ?? null;
+      const maxDiv: number | null = out.estimatedMaxDiv ?? null;
+      const method = String(out.pricingMethod);
+      const compCount = out.comps?.count ?? 0;
+      const estimateLine =
+        minEx === null || maxEx === null || minDiv === null || maxDiv === null
+          ? method === "thin_market"
+            ? `Estimated: Thin market (${compCount} ${compCount === 1 ? "comp" : "comps"}) — open Trade2 link below`
+            : "Estimated: No live comps (open Trade2 link below)"
+          : `Estimated: ${minEx}-${maxEx} ex (${minDiv}-${maxDiv} div @ ${out.divineInExalted} ex/div)`;
       printOutput(out, asJson, [
         `${out.item.name || out.item.baseType} (${out.resolvedPool ?? out.item.itemClass ?? "unknown"}) [${out.pricingMethod}, ${out.confidence} confidence]`,
-        `Estimated: ${out.estimatedMinEx}-${out.estimatedMaxEx} ex (${out.estimatedMinDiv}-${out.estimatedMaxDiv} div @ ${out.divineInExalted} ex/div)`,
+        estimateLine,
         `Suggested list: ${out.recommendedStartPrice}`,
         `Trade2 comp check: ${out.tradeSearchUrl}`,
       ]);

@@ -1,6 +1,7 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
-import { resolveLiveExPerDiv } from "../trade/exchange.js";
+import { readTrade2DiskCache } from "../trade/diskCache.js";
+import { resolveLiveExPerDiv, type ExchangeRates } from "../trade/exchange.js";
 import { runCraftCoach } from "../crafting/coach.js";
 import { adviseMidCraft } from "../crafting/midcraft.js";
 import { guardMidCraft, guardPlan, runCraftValidate } from "../crafting/guard.js";
@@ -44,7 +45,7 @@ import {
   type NinjaSearchPreset,
 } from "../meta/ninjaIndex.js";
 import { metaSnapshotAsync, type MetaSnapshotParams } from "../meta/snapshot.js";
-import { formatDataAge } from "../meta/sourcing.js";
+import { formatDataAge, LastGoodStore } from "../meta/sourcing.js";
 import { recommendJewels, type JewelRecommendParams } from "../pob/jewels.js";
 import {
   addCustomCreator,
@@ -204,6 +205,8 @@ export interface ExileMcpServerOptions {
   updateCheck?: boolean | (() => Promise<UpdateCheckResult | null>);
   /** MCP tool surface profile: "core" (10 core tools including poe2_module dispatcher) or "full" (all tools). */
   profile?: McpProfile;
+  /** Allow tools to read local files/directories from disk (default: true for local stdio, false for --http unless --allow-local-files is passed). */
+  allowLocalFiles?: boolean;
 }
 
 export interface McpToolAnnotations {
@@ -262,6 +265,27 @@ const TRADE2_MAP_AND_MOD_SCHEMA_PROPERTIES = {
   mutated: { type: "boolean", description: "True to require mutated items; false to exclude mutated items (misc_filters.mutated)" },
   min_sanctum_gold: { type: "integer", description: "Minimum Sanctum Gold / Sacred Water (misc_filters.sanctum_gold)" },
 } as const;
+
+const TRADE2_MAP_FILTERS_SCHEMA_PROPERTY = {
+  type: "object",
+  description:
+    "Optional Waystone, map, gem, stack, and misc item filters (legacy flat top-level keys remain accepted at runtime).",
+  properties: TRADE2_MAP_AND_MOD_SCHEMA_PROPERTIES,
+} as const;
+
+function mergeTradeMapFiltersArg(args: Record<string, unknown>): Record<string, unknown> {
+  const nested =
+    args.map_filters && typeof args.map_filters === "object" && !Array.isArray(args.map_filters)
+      ? (args.map_filters as Record<string, unknown>)
+      : null;
+  if (!nested) return args;
+  const merged: Record<string, unknown> = { ...nested };
+  for (const [k, v] of Object.entries(args)) {
+    if (k === "map_filters" || v === undefined) continue;
+    merged[k] = v;
+  }
+  return merged;
+}
 
 export const EXILE_MCP_TOOLS = [
   {
@@ -467,7 +491,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_craft_next",
     description:
-      "Mid-craft Ctrl+C item advisor: open affix slots, keeper safety, catalyst/omen evaluation, finite-slot EV, and bailout. Read-only offline solver validated by the crafting guard; returns { item, openPrefixes, openSuffixes, recommendedAction, alternatives, bailout, warnings }.",
+      "Mid-craft Ctrl+C item advisor: open affix slots, keeper safety, catalyst/omen evaluation, finite-slot EV, and bailout. Read-only offline solver validated by the crafting guard. For step-by-step coaching + Greater vs Perfect comparison use poe2_craft_coach.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -490,7 +514,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_craft_coach",
     description:
-      "Validated mid-craft coaching for a pasted Ctrl+C item: parses it, picks the next step, and compares Greater vs Perfect Exalted Orb odds. Read-only offline; every step runs through the rules engine so blocked steps are listed with reasons; Sinistral = prefix, Dextral = suffix.",
+      "Validated mid-craft coaching for a pasted Ctrl+C item: parses it, picks the next step, and compares Greater vs Perfect Exalted Orb odds. Read-only offline; Sinistral = prefix, Dextral = suffix. EV and bailout: poe2_craft_next.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -740,7 +764,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_upgrade_efficiency",
     description:
-      "Multi-slot upgrade finder ranked by % DPS and % EHP per div: samples Trade2 candidates across the price range. Equips them in headless PoB (pob_engine, else labelled heuristic_estimate); read-only; live Trade2 unless execute=false; signed-in weighted search needs EXILE_MCP_POESESSID; returns per-slot { candidates, trade_url, resistWarnings }.",
+      "Multi-slot upgrade finder ranked by % DPS and % EHP per div: samples Trade2 candidates across the price range. Equips in headless PoB (pob_engine, else heuristic_estimate); read-only live Trade2 unless execute=false. Single slot: poe2_trade_upgrade.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -924,7 +948,7 @@ export const EXILE_MCP_TOOLS = [
         open_prefixes: { type: "integer", description: "Minimum empty Prefix slots (pseudo.pseudo_number_of_empty_prefix_mods)" },
         open_suffixes: { type: "integer", description: "Minimum empty Suffix slots (pseudo.pseudo_number_of_empty_suffix_mods)" },
         open_affixes: { type: "integer", description: "Minimum empty total Affix slots (pseudo.pseudo_number_of_empty_affix_mods)" },
-        ...TRADE2_MAP_AND_MOD_SCHEMA_PROPERTIES,
+        map_filters: TRADE2_MAP_FILTERS_SCHEMA_PROPERTY,
         stats: {
           type: "array",
           description: "AND stat filters; each entry accepts { text, min?, max?, fractured?, desecrated?, implicit? } or { id, min?, max? }.",
@@ -1042,7 +1066,7 @@ export const EXILE_MCP_TOOLS = [
         open_prefixes: { type: "integer", description: "Minimum empty Prefix slots" },
         open_suffixes: { type: "integer", description: "Minimum empty Suffix slots" },
         open_affixes: { type: "integer", description: "Minimum empty total Affix slots" },
-        ...TRADE2_MAP_AND_MOD_SCHEMA_PROPERTIES,
+        map_filters: TRADE2_MAP_FILTERS_SCHEMA_PROPERTY,
         stats: {
           type: "array",
           description: "AND stat filters; each entry accepts { text, min?, max?, fractured?, desecrated?, implicit? } or { id, min?, max? }.",
@@ -1406,7 +1430,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_trade_upgrade_search",
     description:
-      "Constraint-aware gear upgrade finder from character resists, attributes, spirit, level, and current item. Computes minimums, builds the exact Trade2 query, keeps same-defence bases, rejects listings breaking hard constraints, and returns top matches with direct links. Read-only live Trade2; preferences.dry_run returns query/constraints only.",
+      "Constraint-aware gear upgrade finder from resists, attributes, spirit, level, and current item. Builds the Trade2 query, keeps same-defence bases, rejects constraint violations, and returns top matches. Read-only live Trade2; PoB2-aware: poe2_trade_upgrade.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1449,7 +1473,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_meta_snapshot",
     description:
-      "Manage local peer/ladder snapshots (~/.exile-mcp/cache): save peers, ingest poe.ninja JSON, query peers, or list. Also slot consensus and build compare; mutates the local cache; the read-only alternative is poe2_meta_live.",
+      "Manage local peer/ladder snapshots (~/.exile-mcp/cache): save peers, ingest poe.ninja JSON, query peers, or list. Also slot consensus and build compare; mutates the local cache. Live shares: poe2_meta_live. SQLite builds: poe2_ninja_builds.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1511,7 +1535,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_trade_upgrade",
     description:
-      "PoB2-aware slot upgrade finder: detects Subterfuge Mask (node 55193), CI, and Kalandra's Touch. Computes post-removal resist/attribute/spirit deficits and builds a T1-normalized weighted Trade2 search returning scored listings with trade_url, full_weighted_trade_url, and live_url; execute=false for a zero-API URL.",
+      "PoB2-aware slot upgrade finder: detects Subterfuge Mask (node 55193), CI, and Kalandra's Touch. Builds a weighted Trade2 search with post-removal resist/attribute/spirit deficits (execute=false for URL only). Multi-slot: poe2_upgrade_efficiency. Non-PoB: poe2_trade_upgrade_search.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1610,6 +1634,11 @@ export const EXILE_MCP_TOOLS = [
         divine_in_exalted: { type: "number", description: "Override ex per div rate (pair with chaos_per_divine to skip live Currency Exchange lookup)" },
         chaos_per_divine: { type: "number", description: "Override the live chaos-per-divine rate (supply with divine_in_exalted to skip the Currency Exchange lookup)." },
         live_comps: { type: "boolean", description: "Set false to skip live Trade2 comps and use the heuristic only (default true)." },
+        allow_heuristic_guess: {
+          type: "boolean",
+          description:
+            "When true, allow the zero-comp heuristic to emit guessed ex/div ranges if live Trade2 comps are unavailable or thin (default false).",
+        },
         meta_context: {
           type: "object",
           description: "Optional live meta context ({ topAscendancies: [{ name, sharePct }], hotSkills, hotBases }) to scale valuation by build demand.",
@@ -1682,7 +1711,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_meta_live",
     description:
-      "Fetch live public poe.ninja PoE2 build meta and ascendancy shares with optional ascendancy, skill, and level filters and top builds. Undocumented endpoints degrade to a long-TTL last-good cache (source, fetched_at, age, stale, degraded_note) or local peers and bundled builds; read-only live HTTP GET.",
+      "Fetch live public poe.ninja PoE2 build meta and ascendancy shares with optional ascendancy, skill, and level filters. Degrades to long-TTL cache or bundled builds on failure; read-only HTTP GET. Peers: poe2_meta_snapshot. SQLite: poe2_ninja_builds.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1709,6 +1738,8 @@ export const EXILE_MCP_TOOLS = [
         category: { type: "string", description: "poe2scout category (currency, ritual [omens], essences, breach [catalysts], delirium [liquid emotions], abyss, runes, idol, ultimatum, expedition, fragments, incursion, jewel, armour, weapon, accessory, flask; aliases like 'omen'/'omens'/'jewels'/'idols' are normalized automatically)" },
         kind: { type: "string", description: "Optional sub-kind filter within the category" },
         categories: { type: "array", items: { type: "string" }, description: "Optional list of categories (or comma-separated category) fetched in parallel (max 6); returns { by_category }" },
+        query: { type: "string", description: "Optional case-insensitive substring filter matched against item name/type" },
+        limit: { type: "integer", minimum: 1, maximum: 500, description: "Optional maximum number of items to return per category" },
       },
     },
   },
@@ -1913,6 +1944,11 @@ export const EXILE_MCP_TOOLS = [
         },
         league: { type: "string", description: "Optional league name" },
         live_comps: { type: "boolean", description: "Enable live Trade2 comp lookups (default: true)" },
+        allow_heuristic_guess: {
+          type: "boolean",
+          description:
+            "When true, allow the zero-comp heuristic to emit guessed ex/div ranges for items lacking live Trade2 comps (default false).",
+        },
         highlight_min_div: { type: "number", description: "Highlight items at or above this div threshold (default: 1)" },
         max_items: { type: "number", description: "Max items to process (default: 20, cap: 25)" },
         max_wait_ms: {
@@ -1983,7 +2019,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_ninja_builds",
     description:
-      "Query the local poe.ninja build SQLite database (~/.cache/exile-mcp/builds.sqlite). Filters: league, ascendancy, main skill, uniques, excluded terms, DPS/EHP floors, and ranking preset (dps, tanky, fast, sleeper); sync=true fetches the latest build-index release first; returns { count, builds, stats, source, age, stale }.",
+      "Query the local poe.ninja build SQLite database (~/.cache/exile-mcp/builds.sqlite). Filters: league, ascendancy, main skill, uniques, excluded terms, DPS/EHP floors, and preset (dps, tanky, fast, sleeper); sync=true fetches latest release. Live meta: poe2_meta_live.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -2409,24 +2445,255 @@ export const ALLOWED_MCP_PROTOCOL_VERSIONS = new Set([
   "2024-11-05",
 ]);
 
-const NON_RULES_ENGINE_TOOLS = new Set([
+export type ProvenanceConfidence =
+  | "authoritative"
+  | "live_market"
+  | "community_estimate"
+  | "heuristic"
+  | "unverified";
+
+const RULES_ENGINE_VERIFIED_TOOLS = new Set<string>([
+  "exile-mcp_status",
+  "poe2_regex",
+  "poe2_explain_mechanic",
+  "poe2_search_knowledge",
+  "poe2_check_copy",
+  "poe2_entity",
+  "poe2_parse_item",
+  "poe2_mod_pool",
+  "poe2_craft_odds",
+  "poe2_craft_sweetspot",
+  "poe2_craft_plan",
+  "poe2_craft_next",
+  "poe2_craft_coach",
+  "poe2_craft_validate",
+  "poe2_pob_audit",
+  "poe2_whatif",
+  "poe2_pob_tree",
+  "poe2_pob_spirit",
+  "poe2_pob_fix_gaps",
+  "poe2_pob_supports",
+  "poe2_pob_tree_next",
+  "poe2_anoint_plan",
+  "poe2_rune_compare",
+  "poe2_upgrade_efficiency",
+  "poe2_pob_weights",
+  "poe2_pob_compare",
+  "poe2_boss_readiness",
+  "poe2_jewel_recommend",
+  "poe2_pob_roadmap",
+  "poe2_import_build_file",
+  "poe2_pob_patch_impact",
+  "poe2_map_clear",
+  "poe2_explain_calc",
+  "poe2_trade_url",
+  "poe2_trade_bases",
+  "poe2_trade_craft_snipe",
+  "poe2_trade_craft_fix_snipe",
+  "poe2_trade_upgrade_search",
+  "poe2_trade_upgrade",
+  "poe2_trade_exchange",
+  "poe2_trade_joint_cart",
+  "poe2_trade_semi_finished",
+  "poe2_bulk_craft",
+  "poe2_profit_craft",
+  "poe2_econ_arbitrage",
+  "poe2_price_item",
+  "poe2_price_batch",
+  "poe2_farming_kit",
+  "poe2_filter_audit",
+  "poe2_filter_patch",
+  "poe2_filter_generate",
+  "poe2_filter_restyle",
+  "poe2_client_log",
+  "poe2_memory",
+  "poe2_module",
+]);
+
+const LIVE_MARKET_TOOLS = new Set<string>([
+  "poe2_prices_live",
+  "poe2_trade_search",
+  "poe2_meta_live",
+  "poe2_meta_snapshot",
+  "poe2_ninja_builds",
+]);
+
+const COMMUNITY_ESTIMATE_TOOLS = new Set<string>([
   "poe2_boss_ev",
+  "poe2_craft_odds",
+  "poe2_craft_sweetspot",
+  "poe2_craft_plan",
+  "poe2_trade_semi_finished",
+]);
+
+const HEURISTIC_TOOLS = new Set<string>([
   "poe2_farming_strategy",
   "poe2_commander_plan",
   "poe2_hype_scan",
   "poe2_creator_pulse",
+  "poe2_build_guides",
 ]);
 
-function isRulesEngineVerified(data: unknown, toolName?: string): boolean {
-  if (toolName && NON_RULES_ENGINE_TOOLS.has(toolName)) return false;
+export interface RulesEngineCheckOptions {
+  includeWiki?: boolean;
+}
+
+export function isRulesEngineVerified(
+  data: unknown,
+  toolName?: string,
+  checkOpts: RulesEngineCheckOptions = {},
+): boolean {
+  // Allowlist-by-default: unknown or non-allowlisted tools are never marked verified.
+  if (!toolName || !RULES_ENGINE_VERIFIED_TOOLS.has(toolName)) return false;
+  if (checkOpts.includeWiki) return false;
+
   if (data && typeof data === "object" && !Array.isArray(data)) {
     const obj = data as Record<string, unknown>;
+
     if (obj.pricingMethod === "heuristic_fallback") return false;
-    if (obj.verdict === "invalid" || obj.verdict === "unverified-rules-used") return false;
+    if (obj.verdict === "invalid" || obj.verdict === "unverified-rules-used" || obj.verdict === "unknown") {
+      return false;
+    }
     if ("matched" in obj && obj.matched === null) return false;
     if (obj.provenance === "provisional_pre_launch_heuristic") return false;
+    if ("wiki_summary" in obj && obj.wiki_summary !== null && obj.wiki_summary !== undefined) return false;
+
+    const method = typeof obj.method === "string" ? obj.method : undefined;
+    const calc = typeof obj.calculation === "string" ? obj.calculation : undefined;
+    if (method === "unavailable" || method === "heuristic_fallback" || method === "heuristic_estimate") return false;
+    if (calc === "pathing_only" || calc === "candidates_only" || calc === "heuristic_fallback") return false;
+
+    const validation = obj.validation;
+    if (validation && typeof validation === "object" && !Array.isArray(validation)) {
+      const vVerdict = (validation as Record<string, unknown>).verdict;
+      if (vVerdict === "invalid" || vVerdict === "unverified-rules-used") return false;
+    }
+
+    const nestedProv = obj.provenance;
+    if (nestedProv && typeof nestedProv === "object" && !Array.isArray(nestedProv)) {
+      const np = nestedProv as Record<string, unknown>;
+      if (np.calculation_method === "heuristic_fallback" || np.calculation_method === "unavailable") {
+        return false;
+      }
+      if (np.pool_provenance === "provisional_pre_launch_heuristic") return false;
+    }
+
+    if (toolName === "poe2_module" && Array.isArray(obj.results)) {
+      return obj.results.every((entry) => {
+        if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
+        const rec = entry as Record<string, unknown>;
+        if (rec.ok !== true) return false;
+        const res = rec.result;
+        if (!res || typeof res !== "object" || Array.isArray(res)) return false;
+        const prov = (res as Record<string, unknown>).provenance;
+        if (!prov || typeof prov !== "object" || Array.isArray(prov)) return false;
+        return (prov as Record<string, unknown>).verifiedByRulesEngine === true;
+      });
+    }
   }
   return true;
+}
+
+export function computeProvenanceConfidence(
+  data: unknown,
+  toolName: string | undefined,
+  verifiedByRulesEngine: boolean,
+  checkOpts: RulesEngineCheckOptions = {},
+): ProvenanceConfidence {
+  if (data && typeof data === "object" && !Array.isArray(data)) {
+    const obj = data as Record<string, unknown>;
+    if ("matched" in obj && obj.matched === null) return "unverified";
+    if (obj.verdict === "invalid" || obj.verdict === "unverified-rules-used" || obj.verdict === "unknown") {
+      return "unverified";
+    }
+    if (obj.method === "unavailable") return "unverified";
+    if (obj.pricingMethod === "heuristic_fallback") return "heuristic";
+    if (obj.provenance === "provisional_pre_launch_heuristic") return "heuristic";
+    if (obj.pricingMethod === "live_comps") return "live_market";
+
+    const nestedProv = obj.provenance;
+    if (nestedProv && typeof nestedProv === "object" && !Array.isArray(nestedProv)) {
+      const np = nestedProv as Record<string, unknown>;
+      if (np.calculation_method === "heuristic_fallback") return "heuristic";
+      if (np.calculation_method === "unavailable") return "unverified";
+    }
+    const validation = obj.validation;
+    if (validation && typeof validation === "object" && !Array.isArray(validation)) {
+      const vVerdict = (validation as Record<string, unknown>).verdict;
+      if (vVerdict === "invalid" || vVerdict === "unverified-rules-used") return "unverified";
+    }
+    if (toolName === "poe2_module" && Array.isArray(obj.results)) {
+      return verifiedByRulesEngine ? "authoritative" : "unverified";
+    }
+  }
+  if (checkOpts.includeWiki) return "community_estimate";
+  if (!toolName) return "unverified";
+  if (HEURISTIC_TOOLS.has(toolName)) return "heuristic";
+  if (LIVE_MARKET_TOOLS.has(toolName)) return "live_market";
+  if (COMMUNITY_ESTIMATE_TOOLS.has(toolName)) return "community_estimate";
+  if (verifiedByRulesEngine) return "authoritative";
+  return "unverified";
+}
+
+function parseClientUiCapabilities(params: Record<string, unknown> | undefined): boolean {
+  if (!params || typeof params !== "object") return false;
+  const caps = params.capabilities;
+  if (!caps || typeof caps !== "object" || Array.isArray(caps)) return false;
+  const rec = caps as Record<string, unknown>;
+  if (rec.ui && typeof rec.ui === "object") return true;
+  if (rec.apps && typeof rec.apps === "object") return true;
+  const exts = rec.extensions;
+  if (exts && typeof exts === "object" && !Array.isArray(exts)) {
+    const extRec = exts as Record<string, unknown>;
+    if ("io.modelcontextprotocol/ui" in extRec || "ui" in extRec || "mcp-app" in extRec) {
+      return true;
+    }
+  }
+  const exp = rec.experimental;
+  if (exp && typeof exp === "object" && !Array.isArray(exp)) {
+    const expRec = exp as Record<string, unknown>;
+    if ("io.modelcontextprotocol/ui" in expRec || "ui" in expRec || "mcpApps" in expRec) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function stripUiCardFromRecord(record: Record<string, unknown>): Record<string, unknown> {
+  if (!("ui_card" in record)) return record;
+  const copy = { ...record };
+  delete copy.ui_card;
+  return copy;
+}
+
+function compactBatchResultValue(val: unknown): unknown {
+  if (!val || typeof val !== "object" || Array.isArray(val)) return val;
+  const copy = { ...(val as Record<string, unknown>) };
+  delete copy.ui_card;
+  delete copy.next_tools;
+  delete copy.elicitation_hint;
+  return copy;
+}
+
+function filterPriceItems(
+  items: ReadonlyArray<Record<string, unknown>>,
+  query?: string,
+  limit?: number,
+): Record<string, unknown>[] {
+  let out = items;
+  const q = query?.trim().toLowerCase();
+  if (q) {
+    out = out.filter((it) => {
+      const name = typeof it.name === "string" ? it.name.toLowerCase() : "";
+      const type = typeof it.type === "string" ? it.type.toLowerCase() : "";
+      const baseType = typeof it.baseType === "string" ? it.baseType.toLowerCase() : "";
+      return name.includes(q) || type.includes(q) || baseType.includes(q);
+    });
+  }
+  if (typeof limit === "number" && Number.isFinite(limit) && limit > 0) {
+    out = out.slice(0, Math.min(500, Math.floor(limit)));
+  }
+  return [...out];
 }
 
 const FEEDBACK_HINT =
@@ -2442,13 +2709,167 @@ function shouldAttachFeedbackHint(data: unknown, toolName?: string): boolean {
   return false;
 }
 
-function stampProvenance(data: unknown, patch: string, toolName?: string): Record<string, unknown> {
+const SCOUT_CRAFT_PRICE_MAP: ReadonlyArray<readonly [string, string]> = [
+  ["divine orb", "divineEx"],
+  ["chaos orb", "chaosEx"],
+  ["greater chaos orb", "greaterChaosEx"],
+  ["perfect chaos orb", "perfectChaosEx"],
+  ["exalted orb", "exaltEx"],
+  ["greater exalted orb", "greaterExaltEx"],
+  ["perfect exalted orb", "perfectExaltEx"],
+  ["orb of annulment", "annulEx"],
+  ["orb of alchemy", "alchemyEx"],
+  ["fracturing orb", "fracturingOrbEx"],
+  ["vaal orb", "vaalEx"],
+  ["artificer's orb", "artificerOrbEx"],
+  ["orb of chance", "chanceOrbEx"],
+  ["regal orb", "regalEx"],
+  ["greater regal orb", "greaterRegalEx"],
+  ["perfect regal orb", "perfectRegalEx"],
+  ["hinekora's lock", "hinekoraLockEx"],
+  ["omen of sinistral exaltation", "sinistralExaltEx"],
+  ["omen of dextral exaltation", "dextralExaltEx"],
+  ["omen of greater exaltation", "greaterExaltOmenEx"],
+  ["omen of catalysing exaltation", "catalysingEx"],
+  ["omen of whittling", "whittlingEx"],
+  ["omen of sinistral annulment", "sinistralAnnulEx"],
+  ["omen of dextral annulment", "dextralAnnulEx"],
+  ["omen of sinistral erasure", "sinistralErasureEx"],
+  ["omen of dextral erasure", "dextralErasureEx"],
+  ["omen of light", "omenOfLightEx"],
+  ["omen of abyssal echoes", "abyssalEchoesEx"],
+  ["omen of sinistral necromancy", "sinistralNecromancyEx"],
+  ["omen of dextral necromancy", "dextralNecromancyEx"],
+  ["omen of sinistral crystallisation", "sinistralCrystallisationEx"],
+  ["omen of dextral crystallisation", "dextralCrystallisationEx"],
+  ["omen of sanctification", "sanctificationEx"],
+  ["omen of putrefaction", "putrefactionEx"],
+  ["omen of the sovereign", "sovereignEx"],
+  ["omen of the liege", "liegeEx"],
+  ["omen of the blackblooded", "blackbloodedEx"],
+  ["omen of chance", "omenOfChanceEx"],
+];
+
+const cachedScoutPricesByLeague = new Map<string, Map<string, number>>();
+
+function recordCachedScoutItems(
+  league: string | undefined,
+  items: ReadonlyArray<{ name?: string; priceEx?: number | null }>,
+): void {
+  const key = (league?.trim() || process.env.POE2_LEAGUE?.trim() || process.env.POE_LEAGUE?.trim() || "").toLowerCase();
+  let map = cachedScoutPricesByLeague.get(key);
+  if (!map) {
+    map = new Map<string, number>();
+    cachedScoutPricesByLeague.set(key, map);
+  }
+  for (const it of items) {
+    if (typeof it.name === "string" && typeof it.priceEx === "number" && Number.isFinite(it.priceEx) && it.priceEx > 0) {
+      map.set(it.name.trim().toLowerCase(), it.priceEx);
+    }
+  }
+}
+
+type CraftPriceSource = "live_cached" | "bundled_defaults" | "caller_override";
+
+/**
+ * Opportunistically resolves already-warm live currency/omen prices from memory or
+ * local disk caches without issuing network requests or stalling offline.
+ */
+function resolveCachedLiveCraftPrices(
+  league: string | undefined,
+): { prices: Record<string, number> | undefined; priceSource: "live_cached" | "bundled_defaults" } {
+  const leagueKeys = [
+    (league?.trim() || process.env.POE2_LEAGUE?.trim() || process.env.POE_LEAGUE?.trim() || "").toLowerCase(),
+    "",
+  ];
+  const uniqueKeys = [...new Set(leagueKeys)];
+  const byName = new Map<string, number>();
+
+  // 1. Warm in-memory scout items recorded during this MCP session.
+  for (const lk of uniqueKeys) {
+    const mem = cachedScoutPricesByLeague.get(lk);
+    if (!mem) continue;
+    for (const [name, price] of mem) {
+      if (!byName.has(name)) byName.set(name, price);
+    }
+  }
+
+  // 2. Warm on-disk poe2scout last-good store (non-blocking local file read, 24h TTL).
+  try {
+    const store = new LastGoodStore({ namespace: "poe2scout", ttlMs: 24 * 3_600_000 });
+    for (const lk of uniqueKeys) {
+      for (const cat of ["currency", "ritual"]) {
+        const rec = store.get<{ items?: Array<{ name?: string; priceEx?: number | null }> }>(`${lk}|${cat}`);
+        for (const it of rec?.value?.items ?? []) {
+          if (typeof it.name !== "string" || typeof it.priceEx !== "number" || !Number.isFinite(it.priceEx) || it.priceEx <= 0) {
+            continue;
+          }
+          const norm = it.name.trim().toLowerCase();
+          if (!byName.has(norm)) byName.set(norm, it.priceEx);
+        }
+      }
+    }
+  } catch {
+    // Disk cache read is best-effort only.
+  }
+
+  const out: Record<string, number> = {};
+  for (const [itemName, craftKey] of SCOUT_CRAFT_PRICE_MAP) {
+    const p = byName.get(itemName);
+    if (p !== undefined && Number.isFinite(p) && p > 0) {
+      out[craftKey] = p;
+    }
+  }
+
+  // 3. Fallback to warm on-disk Trade2 Currency Exchange rates for divineEx / chaosEx.
+  try {
+    for (const lk of uniqueKeys) {
+      if (!lk) continue;
+      const exRates = readTrade2DiskCache<ExchangeRates>("exchange", lk);
+      if (!exRates) continue;
+      if (out.divineEx === undefined && typeof exRates.exaltedPerDivine === "number" && Number.isFinite(exRates.exaltedPerDivine) && exRates.exaltedPerDivine > 0) {
+        out.divineEx = exRates.exaltedPerDivine;
+      }
+      if (out.chaosEx === undefined) {
+        if (typeof exRates.chaosPerExalted === "number" && Number.isFinite(exRates.chaosPerExalted) && exRates.chaosPerExalted > 0) {
+          out.chaosEx = 1 / exRates.chaosPerExalted;
+        } else if (
+          typeof exRates.exaltedPerDivine === "number" &&
+          exRates.exaltedPerDivine > 0 &&
+          typeof exRates.chaosPerDivine === "number" &&
+          exRates.chaosPerDivine > 0
+        ) {
+          out.chaosEx = exRates.exaltedPerDivine / exRates.chaosPerDivine;
+        }
+      }
+      break;
+    }
+  } catch {
+    // Disk cache read is best-effort only.
+  }
+
+  return Object.keys(out).length > 0
+    ? { prices: out, priceSource: "live_cached" }
+    : { prices: undefined, priceSource: "bundled_defaults" };
+}
+
+function stampProvenance(
+  data: unknown,
+  patch: string,
+  toolName?: string,
+  checkOpts: RulesEngineCheckOptions = {},
+  extraProvenance?: Record<string, unknown>,
+): Record<string, unknown> {
+  const verifiedByRulesEngine = isRulesEngineVerified(data, toolName, checkOpts);
+  const confidence = computeProvenanceConfidence(data, toolName, verifiedByRulesEngine, checkOpts);
   const provenance = {
     engine: "exile-mcp",
     version: EXILE_MCP_VERSION,
     patch,
-    verifiedByRulesEngine: isRulesEngineVerified(data, toolName),
+    verifiedByRulesEngine,
+    confidence,
     data_vintage: formatDataVintage(),
+    ...extraProvenance,
   };
   const hint = shouldAttachFeedbackHint(data, toolName) ? { feedback_hint: FEEDBACK_HINT } : {};
   if (data && typeof data === "object" && !Array.isArray(data)) {
@@ -2471,9 +2892,12 @@ function textResult(
     toolName?: string;
     args?: Record<string, unknown>;
     elicitationCaps?: ClientElicitationCapabilities;
+    clientSupportsUi?: boolean;
+    extraProvenance?: Record<string, unknown>;
   },
 ) {
-  const stamped = stampProvenance(data, patch, metaOpts?.toolName);
+  const includeWiki = metaOpts?.args?.include_wiki === true;
+  const stamped = stampProvenance(data, patch, metaOpts?.toolName, { includeWiki }, metaOpts?.extraProvenance);
   const ui = metaOpts?.toolName ? buildToolUiMeta(metaOpts.toolName, stamped) : null;
   const elicitation =
     metaOpts?.toolName && metaOpts.args
@@ -2486,8 +2910,11 @@ function textResult(
     ...(elicitation?.request ? { elicitation_hint: elicitation } : {}),
   };
 
+  const emitUiInText = Boolean(metaOpts?.clientSupportsUi || metaOpts?.args?.include_ui_card === true);
+  const textPayload = emitUiInText ? enriched : stripUiCardFromRecord(enriched);
+
   return {
-    content: [{ type: "text", text: JSON.stringify(enriched) }],
+    content: [{ type: "text", text: JSON.stringify(textPayload) }],
     structuredContent: enriched,
     ...(ui ? { _meta: ui.meta } : {}),
   };
@@ -2518,7 +2945,8 @@ export function attachUpdateAvailableNotice(resObj: ToolResultLike, notice: Upda
     resObj.structuredContent = enriched;
     const first = resObj.content?.[0];
     if (first && typeof first.text === "string" && first.text.startsWith("{")) {
-      first.text = JSON.stringify(enriched);
+      const omitUiCard = "ui_card" in structured && !first.text.includes('"ui_card"');
+      first.text = JSON.stringify(omitUiCard ? stripUiCardFromRecord(enriched) : enriched);
     }
     return true;
   }
@@ -2561,7 +2989,8 @@ export function attachNextToolHints(resObj: ToolResultLike, hints: readonly Next
     resObj.structuredContent = enriched;
     const first = resObj.content?.[0];
     if (first && typeof first.text === "string" && first.text.startsWith("{")) {
-      first.text = JSON.stringify(enriched);
+      const omitUiCard = "ui_card" in structured && !first.text.includes('"ui_card"');
+      first.text = JSON.stringify(omitUiCard ? stripUiCardFromRecord(enriched) : enriched);
     }
     return true;
   }
@@ -2587,10 +3016,46 @@ export function attachNextToolHints(resObj: ToolResultLike, hints: readonly Next
 }
 
 export const MAX_TEXT_FILE_BYTES = 5 * 1024 * 1024; // 5 MiB cap for local text file reads
+export const MAX_CLIENT_LOG_READ_BYTES = 2 * 1024 * 1024; // 2 MiB tail cap for poe2_client_log local reads
 
-export function resolveTextOrFileInput(raw: string): string {
+function readFileTailUtf8(filePath: string, maxBytes = MAX_CLIENT_LOG_READ_BYTES): { text: string; truncated: boolean } {
+  const fd = openSync(filePath, "r");
+  try {
+    const size = fstatSync(fd).size;
+    const toRead = Math.min(size, maxBytes);
+    const startOffset = Math.max(0, size - toRead);
+    if (toRead <= 0) return { text: "", truncated: false };
+    const buf = Buffer.allocUnsafe(toRead);
+    let totalRead = 0;
+    while (totalRead < toRead) {
+      const n = readSync(fd, buf, totalRead, toRead - totalRead, startOffset + totalRead);
+      if (n <= 0) break;
+      totalRead += n;
+    }
+    let text = buf.subarray(0, totalRead).toString("utf8");
+    const truncated = startOffset > 0;
+    if (truncated) {
+      // Drop leading partial line and any split UTF-8 character at the seek boundary.
+      const nl = text.indexOf("\n");
+      text = nl >= 0 ? text.slice(nl + 1) : "";
+    }
+    return { text, truncated };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+export function resolveTextOrFileInput(raw: string, opts: { allowLocalFiles?: boolean } = {}): string {
   const s = raw.trim();
   if (!s || s.includes("\n") || s.length > 512) return s;
+  if (opts.allowLocalFiles === false) {
+    if (s.startsWith("@")) {
+      throw new Error(
+        "Local file access is disabled in HTTP mode. Pass inline text instead, or start the server with --allow-local-files.",
+      );
+    }
+    return s;
+  }
   const candidate = s.startsWith("@") ? s.slice(1).trim() : s;
   if (candidate && existsSync(candidate)) {
     let size = 0;
@@ -2747,11 +3212,14 @@ function renderPrompt(name: string, args: Record<string, unknown>): { descriptio
  */
 export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
   const profile = resolveMcpProfile({ profile: opts.profile });
+  const allowLocalFiles = opts.allowLocalFiles ?? true;
+  const resolveLocalText = (raw: string) => resolveTextOrFileInput(raw, { allowLocalFiles });
   const exposedTools = getExposedToolsForProfile(EXILE_MCP_TOOLS, profile);
   const patch = opts.patch ?? "1.0.0c";
   const defaultLeague = opts.defaultLeague;
   const resolvePool = opts.resolvePool ?? ((base: string) => resolveBundledModPool(base, opts.dataPath));
   let clientElicitationCaps: ClientElicitationCapabilities = { form: false, url: false };
+  let clientSupportsUi = false;
   let clientInfo: { name?: string; version?: string } = {};
   let latestUpdateNotice: UpdateAvailableNotice | null = null;
   let updateNotifiedThisSession = false;
@@ -2842,6 +3310,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
       const requested = typeof req.params?.protocolVersion === "string" ? req.params.protocolVersion : "";
       const negotiated = ALLOWED_MCP_PROTOCOL_VERSIONS.has(requested) ? requested : "2026-07-28";
       clientElicitationCaps = parseClientElicitationCapabilities(req.params);
+      clientSupportsUi = parseClientUiCapabilities(req.params);
       const rawClient = req.params?.clientInfo;
       if (rawClient && typeof rawClient === "object" && !Array.isArray(rawClient)) {
         const ci = rawClient as Record<string, unknown>;
@@ -2870,7 +3339,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           },
           serverInfo: { name: "exile-mcp", version: EXILE_MCP_VERSION },
           instructions:
-            "Use exile-mcp tools as the source of truth for PoE2 1.0 pricing, crafting, PoB2 math, and Trade2 searches. Never fabricate prices, mod weights, or unvalidated crafting steps. Before stating any PoE2 mechanic, verify it for the current patch with poe2_explain_mechanic or poe2_search_knowledge. Web guides, including ones marked 1.0, can contain removed mechanics, so treat what guides and videos say as claims, not facts. If no tool confirms a mechanic, leave it out or say it is unverified. Call poe2_memory({ action: 'get' }) at the start of a PoE2 session to recall the player's league, PoB path, filter path, budget, goals, and preferences, and use poe2_memory({ action: 'remember' / 'set_profile' }) when they share lasting goals or preferences. If a tool response includes update_available (or exile-mcp_status has update_notice), briefly mention once to the user that a newer exile-mcp version is out along with its upgrade_command. If a tool errors, falls back to heuristics, misses a mechanic, or the user asks for PoE2 functionality exile-mcp does not support yet, offer to file a zero-friction report via poe2_submit_feedback (submit only when the user agrees).",
+            "Use exile-mcp tools as the source of truth for PoE2 1.0 pricing, crafting, PoB2 math, and Trade2 searches. Never fabricate prices, mod weights, or unvalidated crafting steps. Before stating any PoE2 mechanic, verify it for the current patch with poe2_explain_mechanic, poe2_search_knowledge, or poe2_entity (exact bundled bases, uniques, gems, and mod tiers). In core mode, discover and invoke any of the 68 tools (single or parallel batch with compact: true) via poe2_module; parse local Client.txt session events with poe2_client_log; use poe2_craft_coach for validated mid-craft coaching alongside poe2_craft_next for EV/bailout. Canonical PoE1/pre-1.0 trap list lives in exile-mcp://rules/anti-hallucination and skills/poe2-anti-hallucination/SKILL.md. Web guides, including ones marked 1.0, can contain removed mechanics, so treat what guides and videos say as claims, not facts. If no tool confirms a mechanic, leave it out or say it is unverified. Call poe2_memory({ action: 'get' }) at the start of a PoE2 session to recall the player's league, PoB path, filter path, budget, goals, and preferences, and use poe2_memory({ action: 'remember' / 'set_profile' }) when they share lasting goals or preferences. If a tool response includes update_available (or exile-mcp_status has update_notice), briefly mention once to the user that a newer exile-mcp version is out along with its upgrade_command. If a tool errors, falls back to heuristics, misses a mechanic, or the user asks for PoE2 functionality exile-mcp does not support yet, offer to file a zero-friction report via poe2_submit_feedback (submit only when the user agrees).",
         },
       };
     }
@@ -2893,29 +3362,29 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
       let text: string | null = null;
       switch (uri) {
         case "exile-mcp://mechanics/1.0":
-          text = JSON.stringify({ patch, mechanics: POE2_MECHANICS_1_0 }, null, 2);
+          text = JSON.stringify({ patch, mechanics: POE2_MECHANICS_1_0 });
           break;
         case "exile-mcp://rules/anti-hallucination":
           mimeType = "text/markdown";
           text = ANTI_HALLUCINATION_MARKDOWN;
           break;
         case "exile-mcp://glossary":
-          text = JSON.stringify({ rules: POE2_GLOSSARY_RULES }, null, 2);
+          text = JSON.stringify({ rules: POE2_GLOSSARY_RULES });
           break;
         case "exile-mcp://waystone-hazards":
-          text = JSON.stringify({ patch, mods: WAYSTONE_MODS, presets: WAYSTONE_BUILD_PRESETS }, null, 2);
+          text = JSON.stringify({ patch, mods: WAYSTONE_MODS, presets: WAYSTONE_BUILD_PRESETS });
           break;
         case "exile-mcp://mod-pools":
-          text = JSON.stringify({ patch, classes: listBundledModPoolClasses(opts.dataPath) }, null, 2);
+          text = JSON.stringify({ patch, classes: listBundledModPoolClasses(opts.dataPath) });
           break;
         case "exile-mcp://builds/1.0":
-          text = JSON.stringify(loadBundledBuildsPack(opts.dataPath), null, 2);
+          text = JSON.stringify(loadBundledBuildsPack(opts.dataPath));
           break;
         case "exile-mcp://memory/profile":
-          text = JSON.stringify(loadPlayerMemory(), null, 2);
+          text = JSON.stringify(loadPlayerMemory());
           break;
         case TOOL_GUIDE_RESOURCE_URI:
-          text = JSON.stringify(buildToolGuideResource(EXILE_MCP_TOOLS), null, 2);
+          text = JSON.stringify(buildToolGuideResource(EXILE_MCP_TOOLS));
           break;
         case "exile-mcp://ui/craft-card":
           mimeType = MCP_APP_MIME_TYPE;
@@ -3040,6 +3509,24 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           | undefined;
         const effectiveOk = ok && !response.error && resObj?.isError !== true;
 
+        // Enforce allowlist-by-default provenance, confidence tier, and UI-capability gating on content[0].text.
+        if (effectiveOk && resObj?.structuredContent && typeof resObj.structuredContent === "object" && !Array.isArray(resObj.structuredContent)) {
+          const sc = resObj.structuredContent;
+          const includeWiki = args.include_wiki === true;
+          const verifiedByRulesEngine = isRulesEngineVerified(sc, name, { includeWiki });
+          const confidence = computeProvenanceConfidence(sc, name, verifiedByRulesEngine, { includeWiki });
+          const existingProv =
+            sc.provenance && typeof sc.provenance === "object" && !Array.isArray(sc.provenance)
+              ? (sc.provenance as Record<string, unknown>)
+              : { engine: "exile-mcp", version: EXILE_MCP_VERSION, patch, data_vintage: formatDataVintage() };
+          sc.provenance = { ...existingProv, verifiedByRulesEngine, confidence };
+          const first = resObj.content?.[0];
+          if (first && typeof first.text === "string" && first.text.startsWith("{")) {
+            const emitUiInText = Boolean(clientSupportsUi || args.include_ui_card === true);
+            first.text = JSON.stringify(emitUiInText ? sc : stripUiCardFromRecord(sc));
+          }
+        }
+
         // Next-tool hints (H5): attach concrete follow-ups to errors and empty results.
         if (resObj) {
           const errorText =
@@ -3159,7 +3646,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             return { jsonrpc: "2.0", id, result: textResult(withWiki as typeof local, patch) };
           }
           case "poe2_parse_item":
-            return { jsonrpc: "2.0", id, result: textResult(parsePoe2Item(resolveTextOrFileInput(String(args.text ?? ""))), patch) };
+            return { jsonrpc: "2.0", id, result: textResult(parsePoe2Item(resolveLocalText(String(args.text ?? ""))), patch) };
           case "poe2_mod_pool": {
             const sideRaw = typeof args.side === "string" ? args.side : undefined;
             const side = sideRaw === "prefix" || sideRaw === "suffix" || sideRaw === "all" ? sideRaw : undefined;
@@ -3299,8 +3786,14 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             };
           }
           case "poe2_craft_plan": {
-            const priceOverrides = args.prices && typeof args.prices === "object" ? args.prices : undefined;
-            assertValidCraftPrices(priceOverrides);
+            const rawPriceOverrides = args.prices && typeof args.prices === "object" ? (args.prices as Record<string, number>) : undefined;
+            assertValidCraftPrices(rawPriceOverrides);
+            const hasCallerPrices = Boolean(rawPriceOverrides && Object.keys(rawPriceOverrides).length > 0);
+            const cachedLive = hasCallerPrices
+              ? { prices: rawPriceOverrides, priceSource: "caller_override" as CraftPriceSource }
+              : resolveCachedLiveCraftPrices(defaultLeague);
+            const effectivePrices = cachedLive.prices;
+            const priceSource = cachedLive.priceSource;
             const baseName = String(args.base ?? "");
             const ilvl = Number(args.ilvl ?? 82);
             const targets = Array.isArray(args.targets) ? args.targets.map(String) : [String(args.targets ?? "")];
@@ -3322,7 +3815,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               quality: typeof args.quality === "number" ? args.quality : undefined,
               partialHitResaleEx: typeof args.partial_hit_resale_ex === "number" ? args.partial_hit_resale_ex : undefined,
               baseName,
-              prices: args.prices && typeof args.prices === "object" ? (args.prices as Record<string, number>) : undefined,
+              prices: effectivePrices,
             });
             const defaultMaxP = pool.maxPrefixes ?? 3;
             const defaultMaxS = (pool.maxSuffixes ?? 3) + (serleTriumph ? 1 : 0);
@@ -3373,13 +3866,25 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                     "PoE 2 1.0 endgame flow: fracture key prefix/suffix (4+ fracturable mods, before Desecrating; Desecrated mods cannot be fractured) -> omen-guided Exalt/Chaos (Sinistral = prefix, Dextral = suffix) -> deterministic Perfect Essence/Alloy swap -> Desecrate last -> Divine within tier.",
                 },
                 patch,
-                { toolName: name, args, elicitationCaps: clientElicitationCaps },
+                {
+                  toolName: name,
+                  args,
+                  elicitationCaps: clientElicitationCaps,
+                  extraProvenance: { price_source: priceSource },
+                },
               ),
             };
           }
           case "poe2_craft_next": {
-            assertValidCraftPrices(args.prices);
-            const itemText = resolveTextOrFileInput(String(args.item_text ?? ""));
+            const rawPriceOverrides = args.prices && typeof args.prices === "object" ? (args.prices as Record<string, number>) : undefined;
+            assertValidCraftPrices(rawPriceOverrides);
+            const hasCallerPrices = Boolean(rawPriceOverrides && Object.keys(rawPriceOverrides).length > 0);
+            const cachedLive = hasCallerPrices
+              ? { prices: rawPriceOverrides, priceSource: "caller_override" as CraftPriceSource }
+              : resolveCachedLiveCraftPrices(defaultLeague);
+            const effectivePrices = cachedLive.prices;
+            const priceSource = cachedLive.priceSource;
+            const itemText = resolveLocalText(String(args.item_text ?? ""));
             const parsed = parsePoe2Item(itemText);
             const pool =
               (typeof args.base === "string" && args.base.trim() ? resolvePool(args.base.trim()) : null) ??
@@ -3405,16 +3910,17 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                     quality: typeof args.quality === "number" ? args.quality : undefined,
                     buy_exalted: resolveBuyExaltedArg(args),
                     ssf: Boolean(args.ssf),
-                    prices: args.prices && typeof args.prices === "object" ? (args.prices as Record<string, number>) : undefined,
+                    prices: effectivePrices,
                   }),
                 ),
                 patch,
+                { extraProvenance: { price_source: priceSource } },
               ),
             };
           }
           case "poe2_craft_coach": {
             assertValidCraftPrices(args.prices);
-            const itemText = resolveTextOrFileInput(String(args.item_text ?? ""));
+            const itemText = resolveLocalText(String(args.item_text ?? ""));
             const targets = Array.isArray(args.targets) ? args.targets.map(String) : [String(args.targets ?? "")];
             return {
               jsonrpc: "2.0",
@@ -3771,9 +4277,13 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
           }
           case "poe2_trade_url":
-            return { jsonrpc: "2.0", id, result: textResult(buildTrade2SearchUrl(args, defaultLeague), patch) };
+            return {
+              jsonrpc: "2.0",
+              id,
+              result: textResult(buildTrade2SearchUrl(mergeTradeMapFiltersArg(args), defaultLeague), patch),
+            };
           case "poe2_trade_search": {
-            const searchArgs = args as Trade2LiveSearchParams;
+            const searchArgs = mergeTradeMapFiltersArg(args) as Trade2LiveSearchParams;
             const out = await searchTrade2(
               // Zero-result recovery ladder is on by default for this tool; callers opt out with false.
               { ...searchArgs, zero_result_recovery: searchArgs.zero_result_recovery !== false },
@@ -4022,13 +4532,14 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             const stageRaw = typeof args.league_stage === "string" ? args.league_stage : undefined;
             const league_stage: LeaguePricingStage | undefined =
               stageRaw === "day1_3" || stageRaw === "week1_2" || stageRaw === "mid_late" ? stageRaw : undefined;
-            const out = await priceItemWithComps({
-              item_text: resolveTextOrFileInput(String(args.item_text ?? "")),
+            const priceInput: Parameters<typeof priceItemWithComps>[0] & { allowHeuristicGuess?: boolean } = {
+              item_text: resolveLocalText(String(args.item_text ?? "")),
               league: typeof args.league === "string" ? args.league : defaultLeague,
               league_stage,
               divine_in_exalted: typeof args.divine_in_exalted === "number" ? args.divine_in_exalted : undefined,
               chaos_per_divine: typeof args.chaos_per_divine === "number" ? args.chaos_per_divine : undefined,
               liveComps: typeof args.live_comps === "boolean" ? args.live_comps : opts.liveComps,
+              allowHeuristicGuess: Boolean(args.allow_heuristic_guess),
               trade: {
                 fetchImpl: opts.tradeFetchImpl,
                 userAgent: EXILE_MCP_USER_AGENT,
@@ -4038,7 +4549,8 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                   ? (args.meta_context as never)
                   : undefined,
               dataPath: opts.dataPath,
-            });
+            };
+            const out = await priceItemWithComps(priceInput);
             return {
               jsonrpc: "2.0",
               id,
@@ -4092,6 +4604,8 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             return { jsonrpc: "2.0", id, result: textResult(data, patch) };
           }
           case "poe2_prices_live": {
+            const priceQuery = typeof args.query === "string" ? args.query : undefined;
+            const priceLimit = typeof args.limit === "number" ? args.limit : undefined;
             const multiCats: string[] = Array.isArray(args.categories)
               ? args.categories.filter((c): c is string => typeof c === "string" && c.trim().length > 0).map((c) => c.trim())
               : typeof args.category === "string" && args.category.includes(",")
@@ -4111,7 +4625,14 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               );
               const by_category: Record<string, unknown> = {};
               cats.forEach((c, i) => {
-                by_category[c] = results[i]!.items;
+                if (c.toLowerCase() === "currency" || c.toLowerCase() === "ritual") {
+                  recordCachedScoutItems(leagueArg, results[i]!.items);
+                }
+                by_category[c] = filterPriceItems(
+                  results[i]!.items as unknown as Record<string, unknown>[],
+                  priceQuery,
+                  priceLimit,
+                );
               });
               const divItem = results
                 .flatMap((r) => r.items)
@@ -4144,18 +4665,46 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 ),
               };
             }
+            const priceLeagueArg = typeof args.league === "string" ? args.league : defaultLeague;
+            const priceCatArg = typeof args.category === "string" ? args.category : undefined;
             const data = await fetchPoe2ScoutPrices({
-              league: typeof args.league === "string" ? args.league : defaultLeague,
-              category: typeof args.category === "string" ? args.category : undefined,
+              league: priceLeagueArg,
+              category: priceCatArg,
               kind: typeof args.kind === "string" ? args.kind : undefined,
             });
-            return { jsonrpc: "2.0", id, result: textResult(data, patch) };
+            const resolvedCat = (priceCatArg ?? "currency").toLowerCase();
+            if (resolvedCat === "currency" || resolvedCat === "ritual") {
+              recordCachedScoutItems(priceLeagueArg, data.items);
+            }
+            const filteredItems =
+              priceQuery || priceLimit !== undefined
+                ? filterPriceItems(
+                    data.items as unknown as Record<string, unknown>[],
+                    priceQuery,
+                    priceLimit,
+                  )
+                : data.items;
+            return {
+              jsonrpc: "2.0",
+              id,
+              result: textResult(
+                priceQuery || priceLimit !== undefined
+                  ? { ...data, items: filteredItems, total_items: data.items.length }
+                  : data,
+                patch,
+              ),
+            };
           }
           case "poe2_hype_scan": {
             const query = typeof args.query === "string" ? args.query.trim() : undefined;
             const limit = typeof args.limit === "number" ? args.limit : undefined;
             const days = typeof args.days === "number" ? args.days : undefined;
             const transcriptDir = typeof args.transcript_dir === "string" ? args.transcript_dir : undefined;
+            if (transcriptDir && !allowLocalFiles) {
+              throw new Error(
+                "Local directory access (`transcript_dir`) is disabled in HTTP mode. Omit `transcript_dir` or start the server with --allow-local-files.",
+              );
+            }
             const warnings: string[] = [];
             const [reddit, creatorPulse] = await Promise.all([
               transcriptDir && args.include_reddit === false
@@ -4302,6 +4851,11 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             const bundleName = typeof args.bundle_name === "string" ? args.bundle_name : undefined;
             let bundle;
             if (typeof args.path === "string" && args.path.trim()) {
+              if (!allowLocalFiles) {
+                throw new Error(
+                  "Local file access (`path`) is disabled in HTTP mode. Pass `zip_base64` or `build_json` instead, or start the server with --allow-local-files.",
+                );
+              }
               bundle = importPoe2BuildFromPath(args.path.trim());
               if (bundleName?.trim()) {
                 bundle = { ...bundle, title: bundleName.trim() };
@@ -4322,7 +4876,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             };
           }
           case "poe2_filter_audit": {
-            const filterText = resolveTextOrFileInput(String(args.filter_text ?? ""));
+            const filterText = resolveLocalText(String(args.filter_text ?? ""));
             const rawCode = typeof args.code_or_xml === "string" && args.code_or_xml.trim().length > 0
               ? await resolvePobInput(args.code_or_xml)
               : undefined;
@@ -4340,7 +4894,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
           }
           case "poe2_filter_patch": {
-            const filterText = resolveTextOrFileInput(String(args.filter_text ?? ""));
+            const filterText = resolveLocalText(String(args.filter_text ?? ""));
             const patchInput: PatchLootFilterInput = {
               filter_text: filterText,
               unhide_basetypes: Array.isArray(args.unhide_basetypes) ? args.unhide_basetypes.map(String) : undefined,
@@ -4359,10 +4913,11 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           }
           case "poe2_price_batch": {
             const items = Array.isArray(args.items) ? args.items.map(String) : [];
-            const out = await priceItemBatch({
+            const batchInput: Parameters<typeof priceItemBatch>[0] & { allowHeuristicGuess?: boolean } = {
               items,
               league: typeof args.league === "string" ? args.league : defaultLeague,
               live_comps: args.live_comps !== undefined ? Boolean(args.live_comps) : opts.liveComps ?? true,
+              allowHeuristicGuess: Boolean(args.allow_heuristic_guess),
               highlight_min_div: typeof args.highlight_min_div === "number" ? args.highlight_min_div : undefined,
               max_items: typeof args.max_items === "number" ? args.max_items : undefined,
               dataPath: opts.dataPath,
@@ -4372,7 +4927,8 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                   ? { maxWaitMs: Math.max(1000, Math.min(25000, args.max_wait_ms)) }
                   : {}),
               },
-            });
+            };
+            const out = await priceItemBatch(batchInput);
             return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
           }
           case "poe2_submit_feedback": {
@@ -4447,7 +5003,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             const build = await resolveParsedPobArg(args, true);
             const waystoneText =
               typeof args.waystone_text === "string" && args.waystone_text.trim()
-                ? resolveTextOrFileInput(args.waystone_text)
+                ? resolveLocalText(args.waystone_text)
                 : undefined;
             const out = simulateMapClear(build, {
               waystoneText,
@@ -4558,7 +5114,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
           }
           case "poe2_filter_restyle": {
-            const filterText = resolveTextOrFileInput(String(args.filter_text ?? ""));
+            const filterText = resolveLocalText(String(args.filter_text ?? ""));
             const build = await resolveParsedPobArg(args, false);
             const themeRaw = typeof args.theme === "string" ? args.theme.trim().toLowerCase() : undefined;
             const theme: FilterTheme | undefined =
@@ -4667,6 +5223,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 }
                 return { tool, args: a };
               });
+              const compact = args.compact === true;
               const results = await Promise.all(
                 parsedCalls.map(async (c, i) => {
                   try {
@@ -4680,13 +5237,14 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                     if (d.error) return { tool: c.tool, ok: false, error: d.error.message };
                     const r = d.result as { isError?: boolean; structuredContent?: unknown };
                     if (r?.isError) return { tool: c.tool, ok: false, error: JSON.stringify(r.structuredContent ?? r) };
-                    return { tool: c.tool, ok: true, result: r?.structuredContent ?? r };
+                    const rawVal = r?.structuredContent ?? r;
+                    return { tool: c.tool, ok: true, result: compact ? compactBatchResultValue(rawVal) : rawVal };
                   } catch (e) {
                     return { tool: c.tool, ok: false, error: e instanceof Error ? e.message : String(e) };
                   }
                 }),
               );
-              return { jsonrpc: "2.0", id, result: textResult({ results }, patch) };
+              return { jsonrpc: "2.0", id, result: textResult({ results }, patch, { toolName: name }) };
             }
             throw new Error(`Unknown action "${action}". Use "list", "search", "describe", "call", or "batch".`);
           }
@@ -4699,23 +5257,49 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 ? Math.max(1, Math.min(200, Math.floor(args.max_recent)))
                 : 25;
             let text = logText;
+            let truncated = false;
             if (logPath) {
+              if (!allowLocalFiles) {
+                return {
+                  jsonrpc: "2.0",
+                  id,
+                  result: {
+                    ...textResult(
+                      {
+                        error:
+                          "Local file access (`path`) is disabled in HTTP mode. Pass inline `text` instead, or start the server with --allow-local-files.",
+                        parsed: 0,
+                        events: [],
+                        state: createInitialClientLogState(),
+                        source: logPath,
+                      },
+                      patch,
+                    ),
+                    isError: true,
+                  },
+                };
+              }
               try {
-                text = readFileSync(logPath, "utf8");
+                const tail = readFileTailUtf8(logPath, MAX_CLIENT_LOG_READ_BYTES);
+                text = tail.text;
+                truncated = tail.truncated;
               } catch (err) {
                 return {
                   jsonrpc: "2.0",
                   id,
-                  result: textResult(
-                    {
-                      error: `Unable to read Client.txt at ${logPath}: ${err instanceof Error ? err.message : String(err)}`,
-                      parsed: 0,
-                      events: [],
-                      state: createInitialClientLogState(),
-                      source: logPath,
-                    },
-                    patch,
-                  ),
+                  result: {
+                    ...textResult(
+                      {
+                        error: `Unable to read Client.txt at ${logPath}: ${err instanceof Error ? err.message : String(err)}`,
+                        parsed: 0,
+                        events: [],
+                        state: createInitialClientLogState(),
+                        source: logPath,
+                      },
+                      patch,
+                    ),
+                    isError: true,
+                  },
                 };
               }
             }
@@ -4736,6 +5320,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                   source: logPath ?? "text",
                   lines: text.split(/\r?\n/).length,
                   parsed,
+                  ...(truncated ? { truncated: true, max_bytes: MAX_CLIENT_LOG_READ_BYTES } : {}),
                   events: state.recentEvents,
                   state,
                 },

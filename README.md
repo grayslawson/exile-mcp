@@ -2,83 +2,150 @@
 
 ![ExileMCP with a brass astrolabe on indigo slate](assets/banner.svg)
 
-Path of Exile 2 tools for your MCP client and terminal. Audit Path of Building exports, plan crafts from copied item text, search Trade2, and compile loot and waystone filters.
+**Stop bricking 20 div crafts. Price items in seconds. Find your cheapest PoB2 upgrades.**
 
-[Project site](https://grayslawson.github.io/exile-mcp/) · [Client setup](docs/MCP-CLIENTS.md) · [Tool reference](docs/REFERENCE.md) · [Benchmarks](BENCHMARKS.md) · [简体中文](README_ZH.md)
-
+[![MIT License](https://img.shields.io/badge/license-MIT-d9b77f?style=flat-square)](LICENSE)
+[![GGG ToS-Safe](https://img.shields.io/badge/GGG_ToS-Safe_·_No_Memory_Read-3fb950?style=flat-square)](PRIVACY.md)
+[![GeForce NOW Ready](https://img.shields.io/badge/GeForce_NOW-Ready-415b91?style=flat-square)](docs/OVERLAY-AND-GFN.md)
+[![Local-First](https://img.shields.io/badge/Local--First-Zero_Cloud_Memory-6e7681?style=flat-square)](PRIVACY.md)
 [![npm version](https://img.shields.io/npm/v/exile-mcp?style=flat-square&color=415b91)](https://www.npmjs.com/package/exile-mcp)
 [![Glama MCP server score](https://glama.ai/mcp/servers/grayslawson/exile-mcp/badges/score.svg)](https://glama.ai/mcp/servers/grayslawson/exile-mcp)
-[![MIT License](https://img.shields.io/badge/license-MIT-d9b77f?style=flat-square)](LICENSE)
 
-## Quick start
+> **MIT Open-Source · GGG ToS-Safe (no memory read, no injection, no input automation) · GeForce NOW Ready · Local-First**
 
-Use **Node.js 24 or later**. From your project directory, configure supported clients detected by the installer, then run diagnostics.
+[Project site](https://grayslawson.github.io/exile-mcp/) · [Player guide](docs/PLAYERS.md) · [Overlay & GFN](docs/OVERLAY-AND-GFN.md) · [Crafting & Pricing](docs/CRAFTING-AND-PRICING.md) · [PoB2 Setup](docs/POB2-SETUP.md) · [Benchmarks](BENCHMARKS.md) · [简体中文](README_ZH.md)
+
+![Craft coaching example showing Omen of Whittling keeper protection](assets/demo-chat-craft.svg)
+
+![Live Trade2 pricing, 0-false-positive waystone regex, and loot filter audit](assets/demo-price-regex.svg)
+
+> **Why not just ask ChatGPT or Claude directly?** General AI chats routinely hallucinate PoE 1 mechanics (telling you to use removed items like `Orb of Alteration`, `Orb of Scouring`, or a `Crafting Bench`), misread PoE 2 affix tiers (T1 is best, not worst), and invent fake DPS or price numbers. `exile-mcp` grounds every answer in bundled PoE 2 `1.0.0c` mod pools, a rules-validated crafting solver, live Trade2 comparables, and optional real headless Path of Building (PoE2) math.
+
+---
+
+## Quick start (pick your play style)
+
+All local installs require **Node.js 24+**. Exact PoB2 DPS/EHP math is optional and requires **PathOfBuilding-PoE2 v0.27.0+** plus **LuaJIT 2.1 (`2.1.1784535649+`)**.
+
+### 1. In-Game Overlay (incl. GeForce NOW)
+
+Run a passive, read-only HUD powered by `Ctrl+C` item text and read-only `logs/Client.txt` tailing.
+
+```sh
+# Desktop (local browser HUD at http://127.0.0.1:4320 — no Python needed)
+npx -y exile-mcp@latest overlay
+
+# Optional frameless always-on-top Windows HUD (requires Python + pywebview)
+pip install pywebview
+python apps/overlay/launch-overlay.py
+
+# GeForce NOW (tokenized URL for Steam Overlay browser via Shift+Tab)
+npx -y exile-mcp@latest overlay --mode gfn
+```
+
+Set PoE 2 Display Mode to **Windowed Fullscreen** for the always-on-top window. See [Overlay & GeForce NOW Setup](docs/OVERLAY-AND-GFN.md) for tunnel setup (`cloudflared` / Tailscale Funnel), hotkeys, and GFN-safe loot filters.
+
+### 2. AI Chat (Claude / Cursor / Codex / T3 Code)
+
+Connect `exile-mcp` to your MCP client, then restart the client or open a fresh session.
 
 ```sh
 npx -y exile-mcp@latest init --all
 npx -y exile-mcp@latest doctor
 ```
 
-Restart your MCP client or open a fresh agent session after installation. To configure one client, use an option such as `init --claude` or follow the [client-specific instructions](docs/MCP-CLIENTS.md). For a manual stdio connection, use `npx` as the executable and `["-y", "exile-mcp@latest"]` as the arguments.
+Configure a single client with flags like `init --claude`, `init --cursor`, `init --codex`, or `init --t3 --global`. The default `core` profile exposes **10 core tools** (including `poe2_module` for progressive discovery); pass `--profile full` to expose all **68 tools** and **13 resources** upfront. Full setup for 15+ clients, Docker, Nix, and Kubernetes lives in [docs/MCP-CLIENTS.md](docs/MCP-CLIENTS.md).
 
-The default `core` profile loads ten tools, including `poe2_module` for discovering the rest. Use `--profile full` to advertise all 68 tools at startup.
+### 3. Offline Terminal CLI (no AI needed)
 
-## What to try
-
-| Workflow | Example request | Tools |
-| --- | --- | --- |
-| Build audit | “Read this PoB2 export and show my weakest max hit and resistance gaps.” | `poe2_pob_audit`, `poe2_pob_fix_gaps` |
-| Crafting | “Read this copied item and compare finishing it against buying an equivalent item.” | `poe2_craft_coach`, `poe2_craft_validate` |
-| Trade | “Find live Trade2 comparables and show me how the estimate was derived.” | `poe2_price_item`, `poe2_trade_search` |
-| Maps and filters | “Compile a waystone regex for this build and audit my loot filter.” | `poe2_regex`, `poe2_filter_audit` |
-| Filter cleanup | “Restyle my `.filter` for 1.0 and patch the hidden valuables back in.” | `poe2_filter_restyle`, `poe2_filter_patch` |
-| League research | “Check current currency prices and recent creator farming guides.” | `poe2_prices_live`, `poe2_creator_pulse` |
-
-Filters and regex are offline tools (no API key, no rate limit) in the `filter` module. In the default `core` profile, ask `poe2_module({ action: "describe", module: "filter" })` for ready-to-run examples, or from the terminal:
+Use the fast offline tools directly from your terminal with zero API keys and zero rate limits:
 
 ```sh
-npx -y exile-mcp@latest regex compile --domain waystone --preset es_ci
+npx -y exile-mcp@latest regex compile --domain waystone --preset es_ci --max-chars 50
 npx -y exile-mcp@latest filter generate --strictness strict --theme obsidian_gold
 npx -y exile-mcp@latest filter restyle --filter @filter.filter --heal-deprecated
+npx -y exile-mcp@latest econ price --item @item.txt
+npx -y exile-mcp@latest craft next --item @item.txt --targets "T1 maximum Life,T1 Fire Resistance"
 ```
 
-Signed-in Trade2 is optional: `npx -y exile-mcp@latest auth login` stores a `POESESSID` session cookie in your OS keyring. It does not raise GGG's rate limits — it moves trade-search accounting from your IP to your account (same limits) and enables weighted searches. When a newer release is known, `exile-mcp_status` and the first tool result show a one-line update prompt; set `EXILE_MCP_LATEST` for offline installs or `EXILE_MCP_NO_UPDATE_CHECK=1` to disable it.
-
 <details>
-<summary>See example outputs</summary>
+<summary>See terminal CLI output example</summary>
 
 ![CLI output example](assets/demo.svg)
-![Craft coaching example](assets/demo-chat-craft.svg)
-![Trade pricing and waystone filter example](assets/demo-price-regex.svg)
 
 </details>
 
-## Benchmarks
+---
 
-Fixture run on `2026-12-23` UTC: ExileMCP `0.2.0-alpha.11` (full profile, 68 tools), Node `v26.15.1`, PoE 2 patch `1.0.0c`, dataset vintage `2026-12-21` (catalog snapshot `2026-12-21`). Source JSON: [`benchmarks/results/2026-12-23-player-bench.json`](benchmarks/results/2026-12-23-player-bench.json). Method, captions and a short Maintainer appendix: [BENCHMARKS.md](BENCHMARKS.md).
+## What you actually get
 
-| Player question | Result from the 30-question corpus | Chart |
+### 1. Don't Brick Your Craft
+
+Paste a `Ctrl+C` or `Ctrl+Alt+C` item to see open prefix/suffix slots, legal PoE 2 `1.0.0c` next steps, keeper-removal warnings (for example, stopping an `Omen of Whittling` before it deletes your lowest-ilvl keeper mod), Greater vs Perfect Exalted Orb odds, Desecrate / Well of Souls moves, and rules-engine validation. Full guide: [docs/CRAFTING-AND-PRICING.md](docs/CRAFTING-AND-PRICING.md).
+
+### 2. Price Items & Dump Tabs
+
+Get Trade2 comparables with dilution guards, outlier-stripped quartiles, live Currency Exchange rates, and direct Trade2 links—or batch-price up to 25 `Ctrl+C` dump-tab items in a single rate-limit-safe pass. When live comps are missing, `exile-mcp` labels its result explicitly as a low-confidence `heuristic_fallback` instead of pretending it's a live quote.
+
+### 3. Find Real PoB2 Upgrades
+
+Audit PoB2 exports, `pobb.in` / `poe.ninja /pob/` links, or local `.xml` files for resistance gaps, max hits, Spirit reservation, rune/Soul Core/`Flux` fixes, amulet anoints, and config-inflation warnings. Add the optional headless PoB2 LuaJIT engine ([docs/POB2-SETUP.md](docs/POB2-SETUP.md)) for exact before/after DPS and EHP deltas across up to 100 candidate items in one call. Without it, tools honestly return `pathing_only`, `candidates_only`, or `unavailable`.
+
+### 4. Roll Safer Waystones & Fix Your Filter
+
+Compile `poe2.re`-compatible Waystone, Vendor, Tablet, Relic, and Stash regexes verified for **0 false positives** under client character caps (`<=50` / `<=250`). Audit and heal existing `.filter` files for `1.0.0c` renamed or removed `BaseType`s (such as `Crimson Copper/Leather/Silver` → `Sanguar Resin/Thread/Oil` and removed `Homogenising` Omens) before PoE 2 fails to load them.
+
+### 5. Hunt Profit & Endgame ROI
+
+Scan verified `1.0.0c` profit crafts with `p50`/`p90` bankroll requirements and honest break-even resale math, plan Conquerors `1.0` NPC Commander dispatches, compare Pinnacle boss entry costs against chase drop EV, and rank Currency Exchange arbitrage by `ex` per 10k Gold.
+
+### 6. GeForce NOW & Offline Ready
+
+No desktop install needed to keep playing smart on cloud VMs: run `exile-mcp overlay --mode gfn` behind a tunnel for a tokenized Steam Overlay (`Shift+Tab`) HUD, and pass `--gfn --compact --gfn-sound-mode builtin` when generating or healing loot filters for GGG's cloud filter upload. Regex, filter, crafting math, mechanics, and local player memory all work offline.
+
+---
+
+## Benchmarks (transparent & reproducible)
+
+Run date `2026-12-23` UTC · `exile-mcp` `0.2.0-alpha.11` (full profile, 68 tools) · Node `v26.15.1` · PoE 2 patch `1.0.0c` · dataset vintage `2026-12-21`. Method, charts, and raw JSON: [BENCHMARKS.md](BENCHMARKS.md).
+
+| Player check | Result | Source / mode |
 | --- | --- | --- |
-| Are the answers correct? | **29/30** answered correctly (**96.7%**); five categories 5/5, Trap questions 4/5 | [correctness](charts/player-bench-correctness.png) |
-| Does a craft-cost estimate match a real price? | No comparable rows yet (`estimate_vs_live: []`) | [estimate vs live](charts/player-bench-estimate-vs-live.png) |
-| How fresh are the prices? | Median snapshot age **0.1 min**; p90 and max **14,319.5 min** | [freshness](charts/player-bench-freshness.png) |
-| What does an answer cost? | Median **216 ms** wall-clock and **~1,542 est. tokens** per answer | [cost per answer](charts/player-bench-cost-per-answer.png) |
-| Does the tool admit uncertainty? | **12/13** honesty checks passed (**92.3%**): 12 caveated, 5 provisional, 3 refused | [honesty](charts/player-bench-honesty.png) |
+| Are answers right on real player questions? | **29/30** (**96.7%**); 5 categories 5/5, Trap questions 4/5 | `player-bench` (`fixture` mode, stubbed network) |
+| Does it admit uncertainty & refuse traps? | **12/13** honesty checks (**92.3%**): 12 caveated, 5 provisional, 3 refused | `player-bench` (`fixture` mode, stubbed network) |
+| How fast & light is one answer? | Median **216 ms** wall-clock · **~1,542 est. tokens** per answer | `player-bench` (`fixture` mode, single-process call) |
+| Offline pricing backtest (16 fixtures) | **100%** range overlap · Spearman **0.979** · **14.6%** MdAPE | **Offline fixture backtest** (`offline-evals.json`, not live market availability) |
 
-The six charts also include a per-question matrix. Fixture mode stubs the network and starts a fresh Node process per question, so these are deterministic tool-behaviour measurements, not live market availability. Reproduce with:
+> **Honesty note:** Both `player-bench` and the 16-fixture pricing backtest run against deterministic offline fixtures so anyone can reproduce them without hitting Trade2. They do **not** measure live Trade2 availability or live craft-vs-sale accuracy on today's market. See the known gap (`trap-fake-skill`) and full methodology in [BENCHMARKS.md](BENCHMARKS.md).
+
+Reproduce locally:
 
 ```sh
 node benchmarks/run-player-bench.mjs --mode fixture --out benchmarks/results/2026-12-23-player-bench.json
+npx -y exile-mcp@latest eval --pricing
 ```
+
+---
+
+## Optional Signed-In Trade2 & Privacy
+
+- **Local by default:** Player memory lives in `~/.exile-mcp/memory.json`. Zero game memory reads, zero DLL injection, zero input automation.
+- **Opt-in telemetry only:** Strictly **OFF** by default (`DO_NOT_TRACK=1` honored). Preview payloads anytime with `exile-mcp telemetry preview`. Full policy: [PRIVACY.md](PRIVACY.md).
+- **Optional `POESESSID`:** Run `exile-mcp auth login` in your own terminal to store a session cookie in your OS keyring. It does **not** raise GGG's rate limits—it moves trade-search accounting from your IP to your account (same limits) and unlocks weighted queries that anonymous complexity caps reject.
+
+---
 
 ## Documentation
 
-- [Client setup and deployment](docs/MCP-CLIENTS.md) covers desktop clients, editors, stdio, Streamable HTTP, Docker, Nix and Kubernetes.
-- [Tool and CLI reference](docs/REFERENCE.md) covers the tool matrix, resources, prompts and optional headless PoB2 calculations.
-- [Agent installation guide](llms-install.md) describes setup and verification for an MCP host.
-- [Benchmarks](BENCHMARKS.md) records dated fixture results, commands and limitations.
-- [Privacy](PRIVACY.md), [security](SECURITY.md), and [contributing](CONTRIBUTING.md) cover data handling and development.
+| Audience | Guide |
+| --- | --- |
+| Players starting out | [docs/PLAYERS.md](docs/PLAYERS.md) — pick Overlay, AI Chat, or CLI in 2 minutes |
+| Overlay & GeForce NOW | [docs/OVERLAY-AND-GFN.md](docs/OVERLAY-AND-GFN.md) — desktop HUD, `Client.txt`, Steam Overlay & GFN filters |
+| Crafting & pricing | [docs/CRAFTING-AND-PRICING.md](docs/CRAFTING-AND-PRICING.md) — mid-craft safety, Trade2 comps, dump tabs & `report-sale` |
+| Exact PoB2 math | [docs/POB2-SETUP.md](docs/POB2-SETUP.md) — optional PathOfBuilding-PoE2 + LuaJIT setup & fallback modes |
+| AI clients & self-hosting | [docs/MCP-CLIENTS.md](docs/MCP-CLIENTS.md) — 15+ clients, Docker, Nix & Kubernetes |
+| Complete tool & CLI index | [docs/REFERENCE.md](docs/REFERENCE.md) — all **68 tools**, **10 core**, **13 resources**, **6 prompts** |
+| Agent installer | [llms-install.md](llms-install.md) — verification & MCP host instructions |
+| Benchmarks & privacy | [BENCHMARKS.md](BENCHMARKS.md) · [PRIVACY.md](PRIVACY.md) · [SECURITY.md](SECURITY.md) |
 
-`exile-mcp` targets Path of Exile 2 1.0 (Conquerors of Wraeclast) and has zero runtime npm dependencies. It uses copied item text, bundled game data and read-only lookups. Live price results depend on availability, and exact PoB2 comparisons require the optional calculation engine: **PathOfBuilding-PoE2 v0.27.0+** plus a LuaJIT 2.1 build from 2026-07-20 or newer (`2.1.1784535649+`; PoB2 >=0.24 uses Luau-style syntax that older LuaJIT cannot parse) (`exile-mcp doctor` prints a one-command setup). Without it, tools fall back to `pathing_only` / `candidates_only` or heuristic estimates and say so. Player memory is local and telemetry is opt-in.
-
-MIT licensed. Independent of Grinding Gear Games. Published in the [MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.grayslawson%2Fexile-mcp).
+MIT licensed · Zero runtime npm dependencies · Independent of Grinding Gear Games · Published in the [MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.grayslawson%2Fexile-mcp).

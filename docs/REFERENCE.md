@@ -1,6 +1,6 @@
 # Tool and CLI reference
 
-[Overview](../README.md) · [Client setup](MCP-CLIENTS.md) · [Benchmarks](../BENCHMARKS.md)
+[Overview](../README.md) · [Players](PLAYERS.md) · [Overlay & GFN](OVERLAY-AND-GFN.md) · [Crafting & Pricing](CRAFTING-AND-PRICING.md) · [PoB2 Setup](POB2-SETUP.md) · [Client setup](MCP-CLIENTS.md) · [Benchmarks](../BENCHMARKS.md)
 
 ## Calculation engine and Trade2
 
@@ -55,7 +55,7 @@ Build inputs accepted by PoB2 tools (and `poe2_meta_snapshot` via `code_or_xml`)
 | **Crafting** | `poe2_craft_coach` | End-to-end validated mid-craft `Ctrl+C` coach: compares Greater vs Perfect Exalted Orb odds (with hit-chance ranges) and runs every recommended step through the rules engine |
 | **Crafting** | `poe2_craft_validate` | Pre-flight rules validator for a craft sequence on a pasted item: item-level caps, rarity, open slots, omen side, keeper-removal risk; blocked steps cite the exact rule; `valid` / `invalid` / `unverified-rules-used` verdict. `poe2_craft_plan` and `poe2_craft_next` run every step through it |
 | **Crafting** | `poe2_bulk_craft` | White-base (`rarity: "normal"`) batch Essence & miss-resale EV planner (omitted `hit_resale_div` uses a visible 4-div placeholder flagged in warnings/assumptions) |
-| **PoB2** | `poe2_pob_audit` | Wired `auditPobBuildWithEngine` Pinnacle Boss dewatering audit, campaign checklist, config warnings, and top bottlenecks |
+| **PoB2** | `poe2_pob_audit` | Wired `auditPobBuildWithEngine` Pinnacle Boss config-inflation audit, campaign checklist, config warnings, and top bottlenecks |
 | **PoB2** | `poe2_pob_weights` | Batched single-call headless LuaJIT perturbation pass (~`478ms` warm) deriving exact `dDPS%`/`dEHP%` per unit + Trade2 weighted stat filter entries (refuses cleanly if no engine is configured) |
 | **PoB2** | `poe2_whatif` | Real Path of Building calc for batched what-if changes (equip item, allocate nodes, swap supports, socket jewel, config): before/after/delta DPS, defences, attributes vs requirements, max hits; `compare` ranks up to 100 candidate items in one call |
 | **PoB2** | `poe2_pob_tree` | Decode allocated PoE2 1.0 passive tree (Keystones, class-switchable Notables, Jewel Sockets) |
@@ -164,7 +164,7 @@ exile-mcp filter restyle --filter @filter.filter --theme clean_minimal --heal-de
 | --- | --- | --- |
 | `plan-craft` | `base`, `targets`, `ilvl?`, `buy_exalted?` | Sweetspot check -> SSP MDP plan -> Trade2 link -> copy check |
 | `mid-craft-coach` | `item_text`, `targets`, `buy_exalted?` | Parse `Ctrl+C` item -> collateral-safe Omen/Exalt step & bailout |
-| `audit-build` | `code_or_xml` | Dewatering audit -> legal support check -> rune gap & Spirit solve |
+| `audit-build` | `code_or_xml` | Config-inflation audit -> legal support check -> rune gap & Spirit solve |
 | `waystone-regex` | `archetypes?`, `max_chars?` | Verified 0-false-positive Waystone regex under client cap |
 | `league-start-plan` | `stage?`, `budget?` | Ranked Atlas 1.0 strategies + Pinnacle boss EV & live prices |
 | `hype-breakout-scan` | `query?`, `transcript_dir?` | Reddit + transcript breakout scan cross-checked with `poe.ninja` / `poe2scout` |

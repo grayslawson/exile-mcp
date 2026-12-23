@@ -156,7 +156,7 @@ describe("resolveClientConfigPath cross-platform path resolution", () => {
     ).toBe(join(linuxHome, ".gemini", "settings.json"));
     expect(
       resolveClientConfigPath("antigravity", { global: true, platform: "darwin", homeDir: macHome, env: {} }),
-    ).toBe(join(macHome, ".gemini", "settings.json"));
+    ).toBe(join(macHome, ".gemini", "antigravity", "mcp_config.json"));
 
     expect(
       resolveClientConfigPath("zed", { global: true, platform: "linux", homeDir: linuxHome, env: {} }),
@@ -291,8 +291,26 @@ describe("runInit expanded targets (gemini, cline, roo, zed) & global merging", 
       expect(res.targets).toEqual(["codex", "gemini", "opencode"]);
       expect(existsSync(join(fakeHome, ".codex", "config.toml"))).toBe(true);
       expect(readFileSync(join(fakeHome, ".codex", "config.toml"), "utf8")).toContain("[mcp_servers.exile-mcp]");
+      expect(existsSync(join(fakeHome, ".codex", "rules", "poe2-exile-mcp.md"))).toBe(true);
       expect(existsSync(join(fakeHome, ".gemini", "settings.json"))).toBe(true);
+      expect(existsSync(join(fakeHome, ".gemini", "poe2-exile-mcp.md"))).toBe(true);
       expect(existsSync(join(fakeHome, ".config", "opencode", "opencode.json"))).toBe(true);
+      expect(existsSync(join(fakeHome, ".config", "opencode", "rules", "poe2-exile-mcp.md"))).toBe(true);
+
+      const clineRoo = runInit({ dir: projectDir, cline: true, roo: true, global: true });
+      expect(clineRoo.targets).toEqual(["cline", "roo"]);
+      expect(existsSync(join(fakeHome, ".clinerules", "poe2-exile-mcp.md"))).toBe(true);
+      expect(existsSync(join(fakeHome, ".roo", "rules", "poe2-exile-mcp.md"))).toBe(true);
+
+      const openclawPinned = runInit({ dir: projectDir, openclaw: true, pinVersion: true });
+      expect(openclawPinned.targets).toEqual(["openclaw"]);
+      const manifest = readFileSync(
+        join(projectDir, ".openclaw", "plugins", "exile-mcp", "openclaw.plugin.json"),
+        "utf8",
+      );
+      expect(manifest).not.toContain("exile-mcp@latest");
+      expect(manifest).toContain("POE2_LEAGUE");
+      expect(manifest).toContain("EXILE_MCP_PORT");
     } finally {
       if (prevXdg !== undefined) process.env.XDG_CONFIG_HOME = prevXdg;
     }

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -7,7 +7,76 @@ import { clearBundledBuildsCache } from "../data/builds.js";
 import { diffModPoolPacks, validateModPoolPack, type ModPoolDiffSummary, type ModPoolValidationResult } from "../data/poolDiff.js";
 import { clearModPoolCache, getUserDataDir, type BundledModPoolPack } from "../data/pools.js";
 import { clearDataVintageCache } from "../data/vintage.js";
+import { readResponseJsonWithCap, readResponseTextWithCap } from "../net/httpLimits.js";
 import { EXILE_MCP_VERSION } from "../version.js";
+
+const MAX_UPDATE_META_BYTES = 2 * 1024 * 1024; // 2 MiB for registry/GitHub/checksum metadata
+const MAX_MOD_POOL_GZ_BYTES = 15 * 1024 * 1024; // 15 MiB compressed download cap
+const MAX_MOD_POOL_JSON_BYTES = 64 * 1024 * 1024; // 64 MiB decompressed JSON cap
+const MAX_BUILDS_JSON_BYTES = 20 * 1024 * 1024; // 20 MiB builds-1.0.json cap
+
+async function readResponseBufferWithCap(res: Response, maxBytes: number, label: string): Promise<Buffer> {
+  const clHeader = res.headers?.get?.("content-length");
+  if (clHeader) {
+    const declared = Number(clHeader);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      try {
+        await res.body?.cancel?.();
+      } catch {
+        // ignore cancel errors
+      }
+      throw new Error(`${label} exceeds ${maxBytes} byte safety limit (Content-Length: ${declared})`);
+    }
+  }
+  if (res.body && typeof res.body.getReader === "function") {
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          try {
+            await reader.cancel();
+          } catch {
+            // ignore cancel errors
+          }
+          throw new Error(`${label} exceeded ${maxBytes} byte safety limit`);
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    return Buffer.concat(chunks, totalBytes);
+  }
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length > maxBytes) {
+    throw new Error(`${label} exceeded ${maxBytes} byte safety limit`);
+  }
+  return buf;
+}
+
+function writeBufferAtomic(targetPath: string, data: Buffer): void {
+  mkdirSync(dirname(targetPath), { recursive: true });
+  const tmpPath = `${targetPath}.tmp-${process.pid}-${Date.now()}`;
+  try {
+    writeFileSync(tmpPath, data);
+    renameSync(tmpPath, targetPath);
+  } catch (err) {
+    if (existsSync(tmpPath)) {
+      try {
+        rmSync(tmpPath, { force: true });
+      } catch {
+        // ignore cleanup error
+      }
+    }
+    throw err;
+  }
+}
 
 export const EXILE_MCP_REPO = "grayslawson/exile-mcp";
 export const DEFAULT_UPDATE_CHECK_URL = "https://exilemcp.duckdns.org/v1/latest.json";
@@ -351,10 +420,13 @@ export async function checkForUpdate(opts: {
           signal: AbortSignal.timeout(Math.min(timeoutMs, 3_000)),
         });
         if (res.ok) {
-          const body = (await res.json()) as { version?: string };
+          const body = await readResponseJsonWithCap<{ version?: string }>(res, MAX_UPDATE_META_BYTES, "update-check response");
           if (typeof body?.version === "string" && body.version.trim()) {
-            latestVersion = body.version.trim().replace(/^v/i, "");
-            source = "npm";
+            const norm = normalizeVersionTag(body.version);
+            if (norm) {
+              latestVersion = norm;
+              source = "npm";
+            }
           }
         }
       } catch {
@@ -372,19 +444,26 @@ export async function checkForUpdate(opts: {
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (res.ok) {
-        const body = (await res.json()) as { version?: string; "dist-tags"?: Record<string, string> };
+        const body = await readResponseJsonWithCap<{ version?: string; "dist-tags"?: Record<string, string> }>(
+          res,
+          MAX_UPDATE_META_BYTES,
+          "npm registry response",
+        );
         if (body["dist-tags"]) {
           const candidates = [body["dist-tags"].latest, body["dist-tags"].alpha].filter((v): v is string => Boolean(v));
           for (const c of candidates) {
-            const clean = c.trim().replace(/^v/i, "");
-            if (!latestVersion || compareSemver(latestVersion, clean) < 0) {
+            const clean = normalizeVersionTag(c);
+            if (clean && (!latestVersion || compareSemver(latestVersion, clean) < 0)) {
               latestVersion = clean;
             }
           }
           if (latestVersion) source = "npm";
         } else if (typeof body.version === "string" && body.version.trim()) {
-          latestVersion = body.version.trim().replace(/^v/i, "");
-          source = "npm";
+          const clean = normalizeVersionTag(body.version);
+          if (clean) {
+            latestVersion = clean;
+            source = "npm";
+          }
         }
       }
     } catch {
@@ -404,12 +483,15 @@ export async function checkForUpdate(opts: {
           signal: AbortSignal.timeout(timeoutMs),
         });
         if (!res.ok) continue;
-        const body = (await res.json()) as
-          | { tag_name?: string; draft?: boolean }
-          | Array<{ tag_name?: string; draft?: boolean }>;
-        const release = Array.isArray(body) ? body.find((r) => !r.draft && Boolean(r.tag_name)) : body;
-        if (release && typeof release.tag_name === "string" && release.tag_name.trim()) {
-          latestVersion = release.tag_name.trim().replace(/^v/i, "");
+        const body = await readResponseJsonWithCap<
+          { tag_name?: string; draft?: boolean } | Array<{ tag_name?: string; draft?: boolean }>
+        >(res, MAX_UPDATE_META_BYTES, "GitHub releases response");
+        const release = Array.isArray(body)
+          ? body.find((r) => !r.draft && normalizeVersionTag(r.tag_name) !== null)
+          : body;
+        const normalizedTag = release ? normalizeVersionTag(release.tag_name) : null;
+        if (normalizedTag) {
+          latestVersion = normalizedTag;
           source = "github";
           break;
         }
@@ -459,11 +541,13 @@ export async function resolveLatestReleaseAssetUrls(opts: {
       signal: AbortSignal.timeout(opts.timeoutMs ?? 8_000),
     });
     if (res.ok) {
-      const list = (await res.json()) as Array<{
-        tag_name?: string;
-        draft?: boolean;
-        assets?: Array<{ name?: string; browser_download_url?: string }>;
-      }>;
+      const list = await readResponseJsonWithCap<
+        Array<{
+          tag_name?: string;
+          draft?: boolean;
+          assets?: Array<{ name?: string; browser_download_url?: string }>;
+        }>
+      >(res, MAX_UPDATE_META_BYTES, "GitHub releases asset list");
       if (Array.isArray(list)) {
         for (const rel of list) {
           if (rel.draft || !rel.tag_name) continue;
@@ -556,23 +640,57 @@ export async function updateModPoolData(opts: {
     };
   }
 
-  const rawBuf = Buffer.from(await res.arrayBuffer());
+  let rawBuf: Buffer;
+  try {
+    rawBuf = await readResponseBufferWithCap(res, MAX_MOD_POOL_GZ_BYTES, "mod-pools-1.0.json.gz");
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      ok: false,
+      targetPath,
+      sourceUrl,
+      bytes: 0,
+      validation: { ok: false, errors: [msg], warnings: [], stats: { classes: 0, tiers: 0, bases: 0 } },
+      error: msg,
+    };
+  }
   const actualSha256 = createHash("sha256").update(rawBuf).digest("hex");
 
   let expectedHash = opts.expectedSha256?.trim().toLowerCase() || null;
   let sumsText = "";
+  const explicitChecksumsUrl = Boolean(opts.checksumsUrl?.trim());
   if (!expectedHash && checksumsUrl) {
+    let checksumError: string | null = null;
     try {
       const sumRes = await fetchFn(checksumsUrl, {
         headers: { "user-agent": EXILE_MCP_UPDATER_UA },
         signal: AbortSignal.timeout(opts.timeoutMs ?? 10_000),
       });
       if (sumRes.ok) {
-        sumsText = await sumRes.text();
+        sumsText = await readResponseTextWithCap(sumRes, MAX_UPDATE_META_BYTES, "SHA256SUMS.txt");
         expectedHash = parseSha256Sums(sumsText, "mod-pools-1.0.json.gz");
+        if (!expectedHash) {
+          checksumError = "SHA256SUMS.txt was fetched but has no entry for mod-pools-1.0.json.gz";
+        }
+      } else if (explicitChecksumsUrl) {
+        checksumError = `Checksums fetch failed with HTTP ${sumRes.status}`;
       }
-    } catch {
-      // Optional remote checksum fetch failed; proceed unless caller passed expectedSha256
+    } catch (err) {
+      if (explicitChecksumsUrl) {
+        checksumError = `Checksums fetch failed: ${err instanceof Error ? err.message : String(err)}`;
+      }
+    }
+    if (checksumError) {
+      return {
+        ok: false,
+        targetPath,
+        sourceUrl,
+        bytes: rawBuf.length,
+        sha256: actualSha256,
+        checksumVerified: false,
+        validation: { ok: false, errors: [checksumError], warnings: [], stats: { classes: 0, tiers: 0, bases: 0 } },
+        error: checksumError,
+      };
     }
   }
 
@@ -596,7 +714,10 @@ export async function updateModPoolData(opts: {
 
   let nextPack: BundledModPoolPack;
   try {
-    const jsonStr = rawBuf[0] === 0x1f && rawBuf[1] === 0x8b ? gunzipSync(rawBuf).toString("utf8") : rawBuf.toString("utf8");
+    const jsonStr =
+      rawBuf[0] === 0x1f && rawBuf[1] === 0x8b
+        ? gunzipSync(rawBuf, { maxOutputLength: MAX_MOD_POOL_JSON_BYTES }).toString("utf8")
+        : rawBuf.toString("utf8");
     nextPack = JSON.parse(jsonStr) as BundledModPoolPack;
   } catch (err) {
     const msg = `Invalid gzip/JSON mod-pool payload: ${err instanceof Error ? err.message : String(err)}`;
@@ -630,7 +751,10 @@ export async function updateModPoolData(opts: {
   if (existsSync(targetPath)) {
     try {
       const prevBuf = readFileSync(targetPath);
-      const prevStr = prevBuf[0] === 0x1f && prevBuf[1] === 0x8b ? gunzipSync(prevBuf).toString("utf8") : prevBuf.toString("utf8");
+      const prevStr =
+        prevBuf[0] === 0x1f && prevBuf[1] === 0x8b
+          ? gunzipSync(prevBuf, { maxOutputLength: MAX_MOD_POOL_JSON_BYTES }).toString("utf8")
+          : prevBuf.toString("utf8");
       const prevPack = JSON.parse(prevStr) as BundledModPoolPack;
       diff = diffModPoolPacks(prevPack, nextPack);
     } catch {
@@ -638,10 +762,7 @@ export async function updateModPoolData(opts: {
     }
   }
 
-  mkdirSync(dirname(targetPath), { recursive: true });
-  const tmpPath = `${targetPath}.tmp-${process.pid}-${Date.now()}`;
-  writeFileSync(tmpPath, rawBuf);
-  renameSync(tmpPath, targetPath);
+  writeBufferAtomic(targetPath, rawBuf);
   clearModPoolCache();
   clearDataVintageCache();
 
@@ -655,16 +776,14 @@ export async function updateModPoolData(opts: {
         signal: AbortSignal.timeout(opts.timeoutMs ?? 10_000),
       });
       if (bRes.ok) {
-        const bBuf = Buffer.from(await bRes.arrayBuffer());
+        const bBuf = await readResponseBufferWithCap(bRes, MAX_BUILDS_JSON_BYTES, "builds-1.0.json");
         const bExpected = sumsText ? parseSha256Sums(sumsText, "builds-1.0.json") : null;
         const bSha = createHash("sha256").update(bBuf).digest("hex");
         if (!bExpected || bSha === bExpected) {
           const parsedBuilds = JSON.parse(bBuf.toString("utf8")) as { schemaVersion?: number; builds?: unknown[] };
           if (parsedBuilds.schemaVersion === 1 && Array.isArray(parsedBuilds.builds)) {
             const buildsTarget = join(dirname(targetPath), "builds-1.0.json");
-            const bTmp = `${buildsTarget}.tmp-${process.pid}-${Date.now()}`;
-            writeFileSync(bTmp, bBuf);
-            renameSync(bTmp, buildsTarget);
+            writeBufferAtomic(buildsTarget, bBuf);
             clearBundledBuildsCache();
             buildsUpdated = true;
             buildsCount = parsedBuilds.builds.length;

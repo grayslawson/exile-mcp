@@ -14,7 +14,10 @@ description: Enforce authoritative Path of Exile 2 (1.0) mechanics, prevent PoE1
 - **Mandatory Provenance Tags**: Tag every factual claim with `[PoB calc]`, `[Live Trade2]`, `[1.0 game data]`, or `[Community estimate]`. If no tool can verify a claim, explicitly refuse and state `"unverified — no 1.0 tool data"` instead of guessing.
 
 Before stating any PoE2 mechanic, crafting rule, or glossary term from memory, verify it with `exile-mcp` tools and resources:
-- `poe2_explain_mechanic` / `poe2_search_knowledge`
+- `poe2_explain_mechanic` / `poe2_search_knowledge` / `poe2_entity` (exact bundled bases, uniques, gems, and mod tiers)
+- `poe2_module` (discover/call/batch any of the 68 tools in core mode; pass `compact: true` for trimmed batch responses)
+- `poe2_client_log` (read-only `Client.txt` session events: zone, level, deaths, whispers)
+- `poe2_craft_coach` (validated mid-craft coaching alongside `poe2_craft_next` EV/bailout)
 - `exile-mcp://mechanics/1.0`
 - `exile-mcp://rules/anti-hallucination`
 - `exile-mcp://glossary`
@@ -29,7 +32,7 @@ Before stating any PoE2 mechanic, crafting rule, or glossary term from memory, v
 | Evasion & Ward | Spell Suppression / 32,000 Sorcery Ward | **Deflection** (40% hit reduction); **Sorcery Ward capped at 5,000** |
 | Chaos vs ES | Chaos bypasses ES; CI still bleeds | Chaos hits deal **2x damage to ES**; **CI grants Bleed immunity** |
 | Mod Tiers | T1 = worst or variable | **T1 is ALWAYS best** |
-| Crafting Levers | Scouring, Alteration, Bench, Fossils, Harvest, Homogenising, Chaotic Ritual Omens | **Removed** (`Omen of Chaotic Rarity/Quantity/Monsters/Effectiveness` unobtainable). Use Greater/Perfect orbs, Essences, Alloys (`Crystallisation` applies), non-duplicating Fluxes, Omens, Desecration |
+| Crafting Levers | Scouring, Alteration, Regret, Chromatic, Blessed Orb, Bench, Fossils, Harvest, Homogenising, Chaotic Ritual Omens | **Removed** (`Omen of Chaotic Rarity/Quantity/Monsters/Effectiveness` unobtainable; **Regret** -> Gold respec via Hooded One; **Chromatic** -> uncoloured Skill Gem sockets via Jeweller's Orbs; **Blessed Orb** -> `Divine Orb` + `Omen of the Blessed`). Use Greater/Perfect orbs, Essences, Alloys (`Crystallisation` applies), non-duplicating Fluxes, Omens, Desecration |
 | Fracturing Orb | 3-mod + unrevealed Desecrate 1-in-3 trick | Requires **4+ fracturable (non-Desecrated) mods** (25% at 4; Desecrated mods cannot fracture). Use `Omen of Light` to clear Desecrated mods; Castle Treasury Reforging locks random fractured mods |
 | Spell Gem Levels | Suffixes; Wands +4/+5, Staves +6/+7, Foci +2 | **Prefixes** (`Omen of Sinistral Exaltation`, not Dextral); **Staves +4/+5, Wands +3/+4, Foci +1**; spell/ele prefixes grant **more** damage |
 | Skill Level Caps | Quiver +2 Projectile Skills | **Quivers cap at `+1` Projectile Skills**; Focus `+1` Spell / `+2` Minion; Helmet `+2` Minion; Gloves `+2` Melee; Amulet `+3` specific (`+1` All); Bow/Spear/Sceptre/1H `+4`; Crossbow/2H `+5` |

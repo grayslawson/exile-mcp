@@ -335,7 +335,10 @@ export const NEXT_TOOL_HINT_RULES: Readonly<Record<string, NextToolHintRule>> = 
 
   // ---- economy ---------------------------------------------------------
   poe2_price_item: {
-    isEmpty: (p) => p.pricingMethod === "heuristic_fallback",
+    isEmpty: (p) =>
+      p.priceStatus === "no_live_comps" ||
+      p.priceStatus === "thin_market" ||
+      p.pricingMethod === "heuristic_fallback",
     emptyHints: [
       { tool: "poe2_trade_search", hint: "run live comps for this item" },
       { tool: "poe2_price_batch", hint: "price many items in one pass" },
@@ -346,7 +349,7 @@ export const NEXT_TOOL_HINT_RULES: Readonly<Record<string, NextToolHintRule>> = 
     ],
   },
   poe2_price_batch: {
-    isEmpty: (p) => isEmptyArray(p, "results"),
+    isEmpty: (p) => isEmptyArray(p, "items") && isEmptyArray(p, "results"),
     emptyHints: [
       { tool: "poe2_price_item", hint: "price a single item with more care" },
       { tool: "poe2_trade_search", hint: "run a live comp search" },

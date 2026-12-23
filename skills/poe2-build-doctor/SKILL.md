@@ -36,6 +36,4 @@ Follow `poe2-anti-hallucination` for the full 1.0 mechanics table and copy rules
 
 ## Build & Defence 1.0.0 Guardrails
 
-See `poe2-anti-hallucination` for the full PoE1/pre-1.0 trap table (ailments, conversion, Spell Gem Prefix Flip, slot skill caps). Key build-audit traps:
-- **Defences**: **50% unified Block cap**; Chaos hits deal **2x damage to ES** (CI grants Chaos + Bleed immunity); Witch Hunter **Sorcery Ward capped at 5,000**; **50% quality cap**; max **6 Charm slots**.
-- **Classes, Gear & Gems**: **10 classes / 27 ascendancies** (Duelist: `Knight`, `Master at Arms`; Shadow: `Assassin`, `Infiltrator`; Acolyte `Herald of the Dreamer` replacing `Inner Turmoil`); **Tower Shields, Crest Shields, Targes** (Parry); **`Bladed Spear`** (not `Sword Spear`); no Jewel Crit Chance/Bleed/Poison/Blind/Daze/Incision or Gloves Crit Damage Bonus; **Hooded One** reshapes uncut-craftable gems for Gold.
+Canonical PoE1/pre-1.0 trap table lives in `poe2-anti-hallucination` (`skills/poe2-anti-hallucination/SKILL.md` / `exile-mcp://rules/anti-hallucination`). Always verify exact bundled bases, uniques, gems, and mod tiers with `poe2_entity`, invoke extra tools via `poe2_module` in core mode, and read `Client.txt` session state with `poe2_client_log` when relevant.

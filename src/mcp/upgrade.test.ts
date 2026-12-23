@@ -383,4 +383,72 @@ describe("exile-mcp upgrade & hot data updates", () => {
       else process.env.CI = prevCi;
     }
   });
+
+  it("filters GitHub releases fallback to semver tags only (ignoring build-index)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "exile-mcp-semver-"));
+    tempDirs.push(dir);
+    const cacheFile = join(dir, "update-check.json");
+
+    const fakeFetch: typeof fetch = (async (input: string | URL) => {
+      const u = String(input);
+      if (u.includes("releases?per_page=5")) {
+        return new Response(
+          JSON.stringify([
+            { tag_name: "build-index", draft: false },
+            { tag_name: "nightly", draft: false },
+            { tag_name: "v1.2.3-alpha.4", draft: false },
+          ]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const res = await checkForUpdate({
+      currentVersion: "1.0.0",
+      fetchImpl: fakeFetch,
+      cacheFile,
+      bypassCache: true,
+    });
+    expect(res.source).toBe("github");
+    expect(res.latestVersion).toBe("1.2.3-alpha.4");
+    expect(res.updateAvailable).toBe(true);
+  });
+
+  it("fails closed when checksum URL is unreachable or missing the mod-pool entry", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "exile-mcp-sum-fail-"));
+    tempDirs.push(dir);
+    const targetPath = join(dir, "mod-pools-1.0.json.gz");
+    const realGz = readFileSync(fileURLToPath(new URL("../../data/mod-pools-1.0.json.gz", import.meta.url)));
+
+    const missingEntry = await updateModPoolData({
+      url: "https://github.com/grayslawson/exile-mcp/releases/latest/download/mod-pools-1.0.json.gz",
+      checksumsUrl: "https://github.com/grayslawson/exile-mcp/releases/latest/download/SHA256SUMS.txt",
+      targetPath,
+      fetchImpl: (async (input: string | URL) => {
+        if (String(input).includes("SHA256SUMS")) {
+          return new Response(`${"a".repeat(64)}  other-file.txt\n`, { status: 200 });
+        }
+        return new Response(realGz, { status: 200 });
+      }) as unknown as typeof fetch,
+    });
+    expect(missingEntry.ok).toBe(false);
+    expect(missingEntry.error).toMatch(/no entry/i);
+    expect(existsSync(targetPath)).toBe(false);
+
+    const unreachableSum = await updateModPoolData({
+      url: "https://github.com/grayslawson/exile-mcp/releases/latest/download/mod-pools-1.0.json.gz",
+      checksumsUrl: "https://github.com/grayslawson/exile-mcp/releases/latest/download/SHA256SUMS.txt",
+      targetPath,
+      fetchImpl: (async (input: string | URL) => {
+        if (String(input).includes("SHA256SUMS")) {
+          return new Response("error", { status: 503 });
+        }
+        return new Response(realGz, { status: 200 });
+      }) as unknown as typeof fetch,
+    });
+    expect(unreachableSum.ok).toBe(false);
+    expect(unreachableSum.error).toMatch(/Checksums fetch failed/i);
+    expect(existsSync(targetPath)).toBe(false);
+  });
 });

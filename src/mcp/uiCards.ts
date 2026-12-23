@@ -33,13 +33,14 @@ export interface BatchPriceCardRow {
   baseType: string;
   rarity: string;
   pricingMethod: "live_comps" | "heuristic_fallback";
+  priceStatus?: "live_verified" | "thin_market" | "no_live_comps";
   confidence: string;
-  tierBand: string;
+  tierBand: string | null;
   estimatedMinEx: number | null;
   estimatedMaxEx: number | null;
   estimatedMinDiv: number | null;
   estimatedMaxDiv: number | null;
-  recommendedStartPrice: string;
+  recommendedStartPrice: string | null;
   compUrl: string | null;
   isHighlight: boolean;
   rateLimitedSkipped: boolean;
@@ -440,7 +441,12 @@ export function buildPriceItemCard(payload: Record<string, unknown>): ExileMcpUi
   const baseType = asString(item?.baseType) || asString(payload.resolvedPool);
   const ilvl = asNumber(item?.ilvl);
   const leagueStage = asString(payload.leagueStage);
-  const tierBand = asString(payload.tierBand, "average");
+  const priceStatusRaw = asString(payload.priceStatus);
+  const priceStatus: "live_verified" | "thin_market" | "no_live_comps" | null =
+    priceStatusRaw === "live_verified" || priceStatusRaw === "thin_market" || priceStatusRaw === "no_live_comps"
+      ? priceStatusRaw
+      : null;
+  const tierBand = asString(payload.tierBand);
   const confidence = asString(payload.confidence, "low");
   const minEx = asNumber(payload.estimatedMinEx);
   const maxEx = asNumber(payload.estimatedMaxEx);
@@ -455,7 +461,7 @@ export function buildPriceItemCard(payload: Record<string, unknown>): ExileMcpUi
   const caveat = asString(payload.caveat);
   const totalRes = asNumber(payload.totalResistance);
   const synergyScore = asNumber(payload.synergyScore);
-  const tradeUrl = sanitizeHttpsUrl(payload.tradeSearchUrl);
+  const tradeUrl = sanitizeHttpsUrl(payload.compSearchUrl) ?? sanitizeHttpsUrl(payload.tradeSearchUrl);
 
   const title =
     itemName && baseType && itemName.toLowerCase() !== baseType.toLowerCase()
@@ -467,41 +473,53 @@ export function buildPriceItemCard(payload: Record<string, unknown>): ExileMcpUi
   if (leagueStage) subtitleParts.push(`stage: ${leagueStage}`);
   if (totalRes !== null && totalRes > 0) subtitleParts.push(`${totalRes}% total res`);
 
-  const bandMeta = tierBandInfo(tierBand);
-  const badges: UiCardBadge[] = [
-    bandMeta,
-    { label: `Confidence: ${confidence}`, tone: confidence === "medium" || confidence === "high" ? "info" : "warning" },
-  ];
+  const badges: UiCardBadge[] = [];
+  if (priceStatus === "no_live_comps") {
+    badges.push({ label: "No live comps", tone: "warning" });
+  } else if (priceStatus === "thin_market") {
+    badges.push({ label: "Thin market", tone: "warning" });
+  } else if (tierBand) {
+    badges.push(tierBandInfo(tierBand));
+  }
+  badges.push({ label: `Confidence: ${confidence}`, tone: confidence === "medium" || confidence === "high" ? "info" : "warning" });
   const pricingMethod = asString(payload.pricingMethod);
-  if (pricingMethod) badges.push({ label: pricingMethod === "live_comps" ? "Live comps" : "Heuristic fallback", tone: pricingMethod === "live_comps" ? "positive" : "warning" });
-  if (metaMult !== null) {
+  if (priceStatus === "live_verified") {
+    badges.push({ label: "Live comps", tone: "positive" });
+  } else if (pricingMethod && !priceStatus) {
+    badges.push({ label: pricingMethod === "live_comps" ? "Live comps" : "Heuristic fallback", tone: pricingMethod === "live_comps" ? "positive" : "warning" });
+  }
+  if (metaMult !== null && minDiv !== null) {
     badges.push({
       label: `Meta ${metaMult.toFixed(2)}x`,
       tone: metaMult >= 1.2 ? "gold" : metaMult > 1.0 ? "positive" : metaMult < 1.0 ? "warning" : "info",
     });
   }
 
-  const exRange = minEx !== null && maxEx !== null ? `${formatNum(minEx, 0)}–${formatNum(maxEx, 0)} ex` : "n/a";
-  const divRange = minDiv !== null && maxDiv !== null ? `${formatNum(minDiv, 2)}–${formatNum(maxDiv, 2)} div` : "n/a";
+  const unpricedLabel =
+    priceStatus === "thin_market" ? "Thin market" : priceStatus === "no_live_comps" ? "No live comps" : "n/a";
+  const exRange = minEx !== null && maxEx !== null ? `${formatNum(minEx, 0)}–${formatNum(maxEx, 0)} ex` : unpricedLabel;
+  const divRange = minDiv !== null && maxDiv !== null ? `${formatNum(minDiv, 2)}–${formatNum(maxDiv, 2)} div` : unpricedLabel;
 
   const stats: UiCardStat[] = [
     {
       label: "Estimated Range (ex)",
       value: exRange,
       hint: divRate !== null ? `Rate: ${formatNum(divRate, 0)} ex per div` : undefined,
-      tone: "info",
+      tone: minEx !== null ? "info" : "warning",
     },
     {
       label: "Estimated Range (div)",
       value: divRange,
-      hint: synergyScore !== null ? `Composite score: ${formatNum(synergyScore, 1)}` : undefined,
-      tone: "gold",
+      hint: synergyScore !== null && minDiv !== null ? `Composite score: ${formatNum(synergyScore, 1)}` : undefined,
+      tone: minDiv !== null ? "gold" : "warning",
     },
     {
       label: "Recommended Start Price",
-      value: startPrice || "n/a",
-      hint: "List high and walk down gradually if zero comps exist",
-      tone: "positive",
+      value: startPrice || unpricedLabel,
+      hint: startPrice
+        ? "List high and walk down gradually if zero comps exist"
+        : "Check Trade2 link directly instead of guessing",
+      tone: startPrice ? "positive" : "warning",
     },
     {
       label: "Meta Demand",
@@ -876,17 +894,25 @@ export function buildBatchPriceCard(payload: Record<string, unknown>): ExileMcpU
     const methodRaw = asString(row.pricingMethod, "heuristic_fallback");
     const pricingMethod: "live_comps" | "heuristic_fallback" =
       methodRaw === "live_comps" ? "live_comps" : "heuristic_fallback";
+    const statusRaw = asString(row.priceStatus);
+    const priceStatus: "live_verified" | "thin_market" | "no_live_comps" | undefined =
+      statusRaw === "live_verified" || statusRaw === "thin_market" || statusRaw === "no_live_comps"
+        ? statusRaw
+        : undefined;
     const confidence = asString(row.confidence, "low");
-    const tierBand = asString(row.tierBand, "average");
+    const tierBand = asString(row.tierBand) || null;
     const estimatedMinEx = asNumber(row.estimatedMinEx);
     const estimatedMaxEx = asNumber(row.estimatedMaxEx);
     const estimatedMinDiv = asNumber(row.estimatedMinDiv);
     const estimatedMaxDiv = asNumber(row.estimatedMaxDiv);
-    const recommendedStartPrice = asString(row.recommendedStartPrice, "n/a");
+    const recommendedStartPrice = asString(row.recommendedStartPrice) || null;
     const compUrl = sanitizeHttpsUrl(row.compSearchUrl) ?? sanitizeHttpsUrl(row.tradeSearchUrl);
     const rateLimitedSkipped = asBoolean(row.rate_limited_skipped) ?? false;
     const note = asString(row.note) || undefined;
-    const isHighlight = estimatedMaxDiv !== null && estimatedMaxDiv >= highlightMinDiv;
+    const isHighlight =
+      (priceStatus === undefined || priceStatus === "live_verified") &&
+      estimatedMaxDiv !== null &&
+      estimatedMaxDiv >= highlightMinDiv;
 
     return {
       index: asNumber(row.index) ?? idx,
@@ -894,6 +920,7 @@ export function buildBatchPriceCard(payload: Record<string, unknown>): ExileMcpU
       baseType,
       rarity,
       pricingMethod,
+      ...(priceStatus ? { priceStatus } : {}),
       confidence,
       tierBand,
       estimatedMinEx,
@@ -908,7 +935,18 @@ export function buildBatchPriceCard(payload: Record<string, unknown>): ExileMcpU
     };
   });
 
-  rows.sort((a, b) => (b.estimatedMaxDiv ?? -1) - (a.estimatedMaxDiv ?? -1) || (b.estimatedMaxEx ?? -1) - (a.estimatedMaxEx ?? -1));
+  const rowRank = (r: BatchPriceCardRow): number => {
+    if (r.rateLimitedSkipped) return 3;
+    if (r.priceStatus === "live_verified" || (r.priceStatus === undefined && r.pricingMethod === "live_comps")) return 0;
+    if (r.priceStatus === "thin_market") return 1;
+    return 2;
+  };
+  rows.sort(
+    (a, b) =>
+      rowRank(a) - rowRank(b) ||
+      (b.estimatedMaxDiv ?? -1) - (a.estimatedMaxDiv ?? -1) ||
+      (b.estimatedMaxEx ?? -1) - (a.estimatedMaxEx ?? -1),
+  );
 
   const totalItems = asNumber(payload.total_items) ?? rows.length;
   const pricedLive = asNumber(payload.priced_live) ?? rows.filter((r) => r.pricingMethod === "live_comps").length;
@@ -955,7 +993,11 @@ export function buildBatchPriceCard(payload: Record<string, unknown>): ExileMcpU
       value: topRow
         ? topRow.estimatedMaxDiv !== null && topRow.estimatedMaxDiv >= 1
           ? formatDiv(topRow.estimatedMaxDiv)
-          : formatEx(topRow.estimatedMaxEx)
+          : topRow.estimatedMaxEx !== null
+            ? formatEx(topRow.estimatedMaxEx)
+            : topRow.priceStatus === "thin_market"
+              ? "Thin market"
+              : "No live comps"
         : "n/a",
       hint: topRow ? `${topRow.name}${topRow.baseType !== topRow.name ? ` (${topRow.baseType})` : ""}` : "Submit Ctrl+C items to price",
       tone: topRow?.isHighlight ? "gold" : "info",
@@ -965,7 +1007,7 @@ export function buildBatchPriceCard(payload: Record<string, unknown>): ExileMcpU
   const steps: UiCardStep[] = highlightRows.slice(0, 5).map((r, idx) => ({
     index: idx + 1,
     title: `${r.name}${r.baseType && r.baseType !== r.name ? ` — ${r.baseType}` : ""}`,
-    detail: `${r.pricingMethod} · confidence: ${r.confidence} · start: ${r.recommendedStartPrice}`,
+    detail: `${r.pricingMethod} · confidence: ${r.confidence} · start: ${r.recommendedStartPrice ?? "No live comps"}`,
     cost: r.estimatedMaxDiv !== null ? formatDiv(r.estimatedMaxDiv) : formatEx(r.estimatedMaxEx),
   }));
 
@@ -981,7 +1023,7 @@ export function buildBatchPriceCard(payload: Record<string, unknown>): ExileMcpU
   if (highlightRows.length > 0) {
     const summaryText = highlightRows
       .slice(0, 10)
-      .map((r) => `${r.name} (${r.baseType}): ${r.recommendedStartPrice}`)
+      .map((r) => `${r.name} (${r.baseType}): ${r.recommendedStartPrice ?? "No live comps"}`)
       .join("\n");
     actions.push({ label: "Copy Highlight Prices", kind: "copy", value: summaryText });
   }
@@ -2284,18 +2326,24 @@ function renderBatchPriceTableRowsHtml(data: BatchPriceCardData | undefined): st
     .map((r) => {
       const safeUrl = sanitizeHttpsUrl(r.compUrl);
       const methodBadge =
-        r.pricingMethod === "live_comps"
+        r.priceStatus === "live_verified" || (r.priceStatus === undefined && r.pricingMethod === "live_comps")
           ? `<span class="badge tone-positive">live_comps</span>`
-          : `<span class="badge tone-warning">heuristic_fallback</span>`;
+          : r.priceStatus === "thin_market"
+            ? `<span class="badge tone-warning">thin_market</span>`
+            : r.priceStatus === "no_live_comps"
+              ? `<span class="badge tone-warning">no_live_comps</span>`
+              : `<span class="badge tone-warning">heuristic_fallback</span>`;
       const hlBadge = r.isHighlight ? ` <span class="badge tone-gold">HIGHLIGHT</span>` : "";
+      const emptyLabel =
+        r.priceStatus === "thin_market" ? "Thin market" : r.priceStatus === "no_live_comps" ? "No live comps" : "n/a";
       const divRange =
         r.estimatedMinDiv !== null && r.estimatedMaxDiv !== null
           ? `${formatNum(r.estimatedMinDiv, 2)}–${formatNum(r.estimatedMaxDiv, 2)} div`
-          : "n/a";
+          : emptyLabel;
       const exRange =
         r.estimatedMinEx !== null && r.estimatedMaxEx !== null
           ? `${formatNum(r.estimatedMinEx, 0)}–${formatNum(r.estimatedMaxEx, 0)} ex`
-          : "n/a";
+          : emptyLabel;
       const compCell = safeUrl
         ? `<a class="link-inline" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">Trade2 Comps</a>`
         : `<span class="item-sub">—</span>`;
@@ -2308,7 +2356,7 @@ function renderBatchPriceTableRowsHtml(data: BatchPriceCardData | undefined): st
   <td>${escapeHtml(exRange)}</td>
   <td>${methodBadge}</td>
   <td>${escapeHtml(r.confidence)}</td>
-  <td>${escapeHtml(r.recommendedStartPrice)}</td>
+  <td>${escapeHtml(r.recommendedStartPrice ?? emptyLabel)}</td>
   <td>${compCell}</td>
 </tr>`;
     })
@@ -2588,19 +2636,20 @@ export function renderBatchPriceCardAppHtml(card?: ExileMcpUiCard): string {
         tdItem.appendChild(iSub);
         tr.appendChild(tdItem);
 
+        var emptyLbl = r.priceStatus === "thin_market" ? "Thin market" : (r.priceStatus === "no_live_comps" ? "No live comps" : "n/a");
         var tdDiv = document.createElement("td");
-        tdDiv.textContent = fmtRange(r.estimatedMinDiv, r.estimatedMaxDiv, "div", 2);
+        tdDiv.textContent = (r.estimatedMinDiv != null && r.estimatedMaxDiv != null) ? fmtRange(r.estimatedMinDiv, r.estimatedMaxDiv, "div", 2) : emptyLbl;
         tr.appendChild(tdDiv);
 
         var tdEx = document.createElement("td");
-        tdEx.textContent = fmtRange(r.estimatedMinEx, r.estimatedMaxEx, "ex", 0);
+        tdEx.textContent = (r.estimatedMinEx != null && r.estimatedMaxEx != null) ? fmtRange(r.estimatedMinEx, r.estimatedMaxEx, "ex", 0) : emptyLbl;
         tr.appendChild(tdEx);
 
         var tdMethod = document.createElement("td");
         var mBadge = document.createElement("span");
-        var isLive = r.pricingMethod === "live_comps";
+        var isLive = r.priceStatus === "live_verified" || (!r.priceStatus && r.pricingMethod === "live_comps");
         mBadge.className = "badge " + (isLive ? "tone-positive" : "tone-warning");
-        mBadge.textContent = isLive ? "live_comps" : "heuristic_fallback";
+        mBadge.textContent = isLive ? "live_comps" : (r.priceStatus === "thin_market" ? "thin_market" : (r.priceStatus === "no_live_comps" ? "no_live_comps" : "heuristic_fallback"));
         tdMethod.appendChild(mBadge);
         tr.appendChild(tdMethod);
 
@@ -2609,7 +2658,7 @@ export function renderBatchPriceCardAppHtml(card?: ExileMcpUiCard): string {
         tr.appendChild(tdConf);
 
         var tdStart = document.createElement("td");
-        tdStart.textContent = String(r.recommendedStartPrice || "n/a");
+        tdStart.textContent = String(r.recommendedStartPrice || emptyLbl);
         tr.appendChild(tdStart);
 
         var tdLink = document.createElement("td");
@@ -2693,21 +2742,23 @@ export function renderBatchPriceCardAppHtml(card?: ExileMcpUiCard): string {
     if (Array.isArray(candidate.items)) {
       var minDiv = typeof candidate.highlight_min_div === "number" ? candidate.highlight_min_div : 1;
       var rows = candidate.items.map(function (r, idx) {
+        var ps = (r.priceStatus === "live_verified" || r.priceStatus === "thin_market" || r.priceStatus === "no_live_comps") ? r.priceStatus : undefined;
         return {
           index: typeof r.index === "number" ? r.index : idx,
           name: String(r.name || r.baseType || "Item"),
           baseType: String(r.baseType || ""),
           rarity: String(r.rarity || "Rare"),
           pricingMethod: r.pricingMethod === "live_comps" ? "live_comps" : "heuristic_fallback",
+          priceStatus: ps,
           confidence: String(r.confidence || "low"),
-          tierBand: String(r.tierBand || "average"),
+          tierBand: typeof r.tierBand === "string" ? r.tierBand : null,
           estimatedMinEx: typeof r.estimatedMinEx === "number" ? r.estimatedMinEx : null,
           estimatedMaxEx: typeof r.estimatedMaxEx === "number" ? r.estimatedMaxEx : null,
           estimatedMinDiv: typeof r.estimatedMinDiv === "number" ? r.estimatedMinDiv : null,
           estimatedMaxDiv: typeof r.estimatedMaxDiv === "number" ? r.estimatedMaxDiv : null,
-          recommendedStartPrice: String(r.recommendedStartPrice || "n/a"),
+          recommendedStartPrice: typeof r.recommendedStartPrice === "string" ? r.recommendedStartPrice : null,
           compUrl: isSafeHttps(r.compSearchUrl) || isSafeHttps(r.tradeSearchUrl),
-          isHighlight: typeof r.estimatedMaxDiv === "number" && r.estimatedMaxDiv >= minDiv
+          isHighlight: (!ps || ps === "live_verified") && typeof r.estimatedMaxDiv === "number" && r.estimatedMaxDiv >= minDiv
         };
       });
       return {
