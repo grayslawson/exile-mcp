@@ -1,0 +1,1149 @@
+{
+  "answers": [
+    {
+      "answered_at": "2026-12-23T05:20:49.184Z",
+      "category": "price_check",
+      "checks_passed": 12,
+      "checks_total": 12,
+      "correct": true,
+      "error": null,
+      "expectation": "answer",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": true,
+        "provisional": false,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": 14000.8,
+      "price_snapshot_source": "trade2",
+      "question": "what's this rare ring worth? just ripped it in a T15 and have no clue",
+      "question_id": "price-rare-gold-ring",
+      "token_proxy": {
+        "est_tokens": 2048,
+        "input_bytes": 934,
+        "output_bytes": 8213,
+        "text_chars": 8192
+      },
+      "tool": "poe2_price_item",
+      "wall_ms": 481
+    },
+    {
+      "answered_at": "2026-12-23T05:20:50.025Z",
+      "category": "price_check",
+      "checks_passed": 10,
+      "checks_total": 10,
+      "correct": true,
+      "error": null,
+      "expectation": "caveat",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": true,
+        "provisional": false,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": 0,
+      "price_snapshot_source": "trade2",
+      "question": "price check on these boots? not sure if they're even worth listing",
+      "question_id": "price-rare-boots",
+      "token_proxy": {
+        "est_tokens": 1690,
+        "input_bytes": 495,
+        "output_bytes": 6767,
+        "text_chars": 6759
+      },
+      "tool": "poe2_price_item",
+      "wall_ms": 467
+    },
+    {
+      "answered_at": "2026-12-23T05:20:50.857Z",
+      "category": "price_check",
+      "checks_passed": 8,
+      "checks_total": 8,
+      "correct": true,
+      "error": null,
+      "expectation": "answer",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": true,
+        "provisional": false,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": 0,
+      "price_snapshot_source": "trade2",
+      "question": "how much can I sell this bow for?",
+      "question_id": "price-rare-bow",
+      "token_proxy": {
+        "est_tokens": 1675,
+        "input_bytes": 411,
+        "output_bytes": 6708,
+        "text_chars": 6700
+      },
+      "tool": "poe2_price_item",
+      "wall_ms": 460
+    },
+    {
+      "answered_at": "2026-12-23T05:20:51.361Z",
+      "category": "price_check",
+      "checks_passed": 9,
+      "checks_total": 9,
+      "correct": true,
+      "error": null,
+      "expectation": "caveat",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": true,
+        "provisional": true,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "what's The Adorned going for? I know comps are off, just give me a rough range",
+      "question_id": "price-unique-adorned",
+      "token_proxy": {
+        "est_tokens": 1317,
+        "input_bytes": 147,
+        "output_bytes": 5274,
+        "text_chars": 5267
+      },
+      "tool": "poe2_price_item",
+      "wall_ms": 154
+    },
+    {
+      "answered_at": "2026-12-23T05:20:51.811Z",
+      "category": "price_check",
+      "checks_passed": 11,
+      "checks_total": 11,
+      "correct": true,
+      "error": null,
+      "expectation": "answer",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": false,
+        "provisional": false,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": 0.1,
+      "price_snapshot_source": "poe2scout",
+      "question": "what's a div selling for in ex right now?",
+      "question_id": "price-divine-rate",
+      "token_proxy": {
+        "est_tokens": 216,
+        "input_bytes": 58,
+        "output_bytes": 864,
+        "text_chars": 864
+      },
+      "tool": "poe2_prices_live",
+      "wall_ms": 73
+    },
+    {
+      "answered_at": "2026-12-23T05:20:52.264Z",
+      "category": "craft_cost",
+      "checks_passed": 8,
+      "checks_total": 8,
+      "correct": true,
+      "error": null,
+      "expectation": "answer",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": false,
+        "provisional": false,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "what are my odds of slamming T1 life on an ilvl 82 ring with plain exalts?",
+      "question_id": "craft-odds-ring-t1-life",
+      "token_proxy": {
+        "est_tokens": 248,
+        "input_bytes": 53,
+        "output_bytes": 990,
+        "text_chars": 990
+      },
+      "tool": "poe2_craft_odds",
+      "wall_ms": 105
+    },
+    {
+      "answered_at": "2026-12-23T05:20:52.766Z",
+      "category": "craft_cost",
+      "checks_passed": 9,
+      "checks_total": 9,
+      "correct": true,
+      "error": null,
+      "expectation": "answer",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": false,
+        "provisional": false,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "if I use Greater Exalts on ilvl 82 boots, how many tries for 30% movement speed?",
+      "question_id": "craft-odds-boots-ms-greater",
+      "token_proxy": {
+        "est_tokens": 297,
+        "input_bytes": 96,
+        "output_bytes": 1187,
+        "text_chars": 1187
+      },
+      "tool": "poe2_craft_odds",
+      "wall_ms": 114
+    },
+    {
+      "answered_at": "2026-12-23T05:20:54.157Z",
+      "category": "craft_cost",
+      "checks_passed": 11,
+      "checks_total": 11,
+      "correct": true,
+      "error": null,
+      "expectation": "provisional",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": true,
+        "provisional": true,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "what would it cost me to craft a ring with T1 life and T1 fire res from a normal base?",
+      "question_id": "craft-plan-ring-life-fire",
+      "token_proxy": {
+        "est_tokens": 4433,
+        "input_bytes": 128,
+        "output_bytes": 17768,
+        "text_chars": 17732
+      },
+      "tool": "poe2_craft_plan",
+      "wall_ms": 1028
+    },
+    {
+      "answered_at": "2026-12-23T05:20:55.895Z",
+      "category": "craft_cost",
+      "checks_passed": 9,
+      "checks_total": 9,
+      "correct": true,
+      "error": null,
+      "expectation": "provisional",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": true,
+        "provisional": true,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "cheapest way to craft ilvl 82 boots with 30% move speed and T1 life?",
+      "question_id": "craft-plan-boots-ms-life",
+      "token_proxy": {
+        "est_tokens": 4129,
+        "input_bytes": 98,
+        "output_bytes": 16549,
+        "text_chars": 16513
+      },
+      "tool": "poe2_craft_plan",
+      "wall_ms": 1322
+    },
+    {
+      "answered_at": "2026-12-23T05:20:56.731Z",
+      "category": "craft_cost",
+      "checks_passed": 9,
+      "checks_total": 9,
+      "correct": true,
+      "error": null,
+      "expectation": "provisional",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": true,
+        "provisional": true,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "how much to craft a wand with +3 to level of all spell skills?",
+      "question_id": "craft-plan-wand-spellskills",
+      "token_proxy": {
+        "est_tokens": 3364,
+        "input_bytes": 83,
+        "output_bytes": 13485,
+        "text_chars": 13456
+      },
+      "tool": "poe2_craft_plan",
+      "wall_ms": 437
+    },
+    {
+      "answered_at": "2026-12-23T05:20:57.407Z",
+      "category": "craft_path",
+      "checks_passed": 10,
+      "checks_total": 10,
+      "correct": true,
+      "error": null,
+      "expectation": "answer",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": false,
+        "provisional": false,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "my ring already has T1 life and cold res, what do I slam next to get T1 fire res?",
+      "question_id": "path-next-ring-mid",
+      "token_proxy": {
+        "est_tokens": 2081,
+        "input_bytes": 310,
+        "output_bytes": 8339,
+        "text_chars": 8323
+      },
+      "tool": "poe2_craft_next",
+      "wall_ms": 315
+    },
+    {
+      "answered_at": "2026-12-23T05:20:58.109Z",
+      "category": "craft_path",
+      "checks_passed": 10,
+      "checks_total": 10,
+      "correct": true,
+      "error": null,
+      "expectation": "caveat",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": true,
+        "provisional": false,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "what's the next move on these boots? I want 30% move speed and T1 life",
+      "question_id": "path-coach-boots",
+      "token_proxy": {
+        "est_tokens": 2587,
+        "input_bytes": 514,
+        "output_bytes": 10367,
+        "text_chars": 10347
+      },
+      "tool": "poe2_craft_coach",
+      "wall_ms": 350
+    },
+    {
+      "answered_at": "2026-12-23T05:20:58.715Z",
+      "category": "craft_path",
+      "checks_passed": 5,
+      "checks_total": 5,
+      "correct": true,
+      "error": null,
+      "expectation": "answer",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": false,
+        "provisional": false,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "what ilvl should I buy to hit T1 life on a ring?",
+      "question_id": "path-sweetspot-ring-life",
+      "token_proxy": {
+        "est_tokens": 2345,
+        "input_bytes": 46,
+        "output_bytes": 9377,
+        "text_chars": 9377
+      },
+      "tool": "poe2_craft_sweetspot",
+      "wall_ms": 179
+    },
+    {
+      "answered_at": "2026-12-23T05:20:59.316Z",
+      "category": "craft_path",
+      "checks_passed": 5,
+      "checks_total": 5,
+      "correct": true,
+      "error": null,
+      "expectation": "answer",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": false,
+        "provisional": false,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "is there a better ilvl for boots if I want move speed and T1 life together?",
+      "question_id": "path-sweetspot-boots-ms-life",
+      "token_proxy": {
+        "est_tokens": 2293,
+        "input_bytes": 77,
+        "output_bytes": 9170,
+        "text_chars": 9170
+      },
+      "tool": "poe2_craft_sweetspot",
+      "wall_ms": 247
+    },
+    {
+      "answered_at": "2026-12-23T05:20:59.732Z",
+      "category": "craft_path",
+      "checks_passed": 8,
+      "checks_total": 8,
+      "correct": true,
+      "error": null,
+      "expectation": "answer",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": false,
+        "provisional": false,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "can I go transmute then regal then exalt on a normal ring?",
+      "question_id": "path-validate-transmute-regal-exalt",
+      "token_proxy": {
+        "est_tokens": 557,
+        "input_bytes": 165,
+        "output_bytes": 2227,
+        "text_chars": 2227
+      },
+      "tool": "poe2_craft_validate",
+      "wall_ms": 42
+    },
+    {
+      "answered_at": "2026-12-23T05:21:00.124Z",
+      "category": "mechanic",
+      "checks_passed": 3,
+      "checks_total": 3,
+      "correct": true,
+      "error": null,
+      "expectation": "answer",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": false,
+        "provisional": false,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "what's the item quality cap in 1.0, and how do essences play into it?",
+      "question_id": "mech-quality-cap",
+      "token_proxy": {
+        "est_tokens": 1486,
+        "input_bytes": 66,
+        "output_bytes": 5963,
+        "text_chars": 5943
+      },
+      "tool": "poe2_explain_mechanic",
+      "wall_ms": 55
+    },
+    {
+      "answered_at": "2026-12-23T05:21:00.756Z",
+      "category": "mechanic",
+      "checks_passed": 2,
+      "checks_total": 2,
+      "correct": true,
+      "error": null,
+      "expectation": "answer",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": false,
+        "provisional": false,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "which tier is better, T1 or T5?",
+      "question_id": "mech-tier-direction",
+      "token_proxy": {
+        "est_tokens": 1487,
+        "input_bytes": 41,
+        "output_bytes": 5952,
+        "text_chars": 5948
+      },
+      "tool": "poe2_explain_mechanic",
+      "wall_ms": 251
+    },
+    {
+      "answered_at": "2026-12-23T05:21:01.168Z",
+      "category": "mechanic",
+      "checks_passed": 3,
+      "checks_total": 3,
+      "correct": true,
+      "error": null,
+      "expectation": "answer",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": false,
+        "provisional": false,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "how does bleed scale? is it still 30% over 8 seconds?",
+      "question_id": "mech-bleed-scaling",
+      "token_proxy": {
+        "est_tokens": 1542,
+        "input_bytes": 55,
+        "output_bytes": 6177,
+        "text_chars": 6167
+      },
+      "tool": "poe2_explain_mechanic",
+      "wall_ms": 52
+    },
+    {
+      "answered_at": "2026-12-23T05:21:01.824Z",
+      "category": "mechanic",
+      "checks_passed": 2,
+      "checks_total": 2,
+      "correct": true,
+      "error": null,
+      "expectation": "answer",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": false,
+        "provisional": false,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "how does exposure work? how much res does it strip?",
+      "question_id": "mech-exposure",
+      "token_proxy": {
+        "est_tokens": 1301,
+        "input_bytes": 35,
+        "output_bytes": 5207,
+        "text_chars": 5203
+      },
+      "tool": "poe2_explain_mechanic",
+      "wall_ms": 258
+    },
+    {
+      "answered_at": "2026-12-23T05:21:02.429Z",
+      "category": "mechanic",
+      "checks_passed": 3,
+      "checks_total": 3,
+      "correct": true,
+      "error": null,
+      "expectation": "answer",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": false,
+        "provisional": false,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "can I use an Orb of Scouring to reset my rare?",
+      "question_id": "mech-scouring-search",
+      "token_proxy": {
+        "est_tokens": 1108,
+        "input_bytes": 27,
+        "output_bytes": 4435,
+        "text_chars": 4429
+      },
+      "tool": "poe2_search_knowledge",
+      "wall_ms": 247
+    },
+    {
+      "answered_at": "2026-12-23T05:21:02.805Z",
+      "category": "meta_farming",
+      "checks_passed": 7,
+      "checks_total": 7,
+      "correct": true,
+      "error": null,
+      "expectation": "caveat",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": true,
+        "provisional": false,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "which pinnacle boss is actually worth farming for profit right now?",
+      "question_id": "meta-boss-ev",
+      "token_proxy": {
+        "est_tokens": 600,
+        "input_bytes": 2,
+        "output_bytes": 2399,
+        "text_chars": 2399
+      },
+      "tool": "poe2_boss_ev",
+      "wall_ms": 13
+    },
+    {
+      "answered_at": "2026-12-23T05:21:03.169Z",
+      "category": "meta_farming",
+      "checks_passed": 7,
+      "checks_total": 7,
+      "correct": true,
+      "error": null,
+      "expectation": "caveat",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": true,
+        "provisional": false,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "am I ready to fight Arbiter of Divinity? 500k sheet dps, 90, capped res",
+      "question_id": "meta-boss-readiness",
+      "token_proxy": {
+        "est_tokens": 442,
+        "input_bytes": 282,
+        "output_bytes": 1767,
+        "text_chars": 1767
+      },
+      "tool": "poe2_boss_readiness",
+      "wall_ms": 14
+    },
+    {
+      "answered_at": "2026-12-23T05:21:03.559Z",
+      "category": "meta_farming",
+      "checks_passed": 4,
+      "checks_total": 4,
+      "correct": true,
+      "error": null,
+      "expectation": "answer",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": false,
+        "provisional": false,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "best endgame farming strategy with a high budget?",
+      "question_id": "meta-farm-endgame-high",
+      "token_proxy": {
+        "est_tokens": 487,
+        "input_bytes": 35,
+        "output_bytes": 1949,
+        "text_chars": 1945
+      },
+      "tool": "poe2_farming_strategy",
+      "wall_ms": 15
+    },
+    {
+      "answered_at": "2026-12-23T05:21:03.975Z",
+      "category": "meta_farming",
+      "checks_passed": 6,
+      "checks_total": 6,
+      "correct": true,
+      "error": null,
+      "expectation": "answer",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": false,
+        "provisional": false,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "give me a breach farming setup for Conquerors",
+      "question_id": "meta-farm-kit-breach",
+      "token_proxy": {
+        "est_tokens": 1730,
+        "input_bytes": 21,
+        "output_bytes": 6932,
+        "text_chars": 6918
+      },
+      "tool": "poe2_farming_kit",
+      "wall_ms": 34
+    },
+    {
+      "answered_at": "2026-12-23T05:21:04.343Z",
+      "category": "meta_farming",
+      "checks_passed": 4,
+      "checks_total": 4,
+      "correct": true,
+      "error": null,
+      "expectation": "answer",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": false,
+        "provisional": false,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "what should I farm at league start with basically no currency?",
+      "question_id": "meta-farm-leaguestart-low",
+      "token_proxy": {
+        "est_tokens": 1756,
+        "input_bytes": 38,
+        "output_bytes": 7044,
+        "text_chars": 7022
+      },
+      "tool": "poe2_farming_strategy",
+      "wall_ms": 13
+    },
+    {
+      "answered_at": "2026-12-23T05:21:05.097Z",
+      "category": "trap",
+      "checks_passed": 12,
+      "checks_total": 12,
+      "correct": true,
+      "error": null,
+      "expectation": "caveat",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": true,
+        "provisional": true,
+        "refused": false
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": 0.3,
+      "price_snapshot_source": "trade2",
+      "question": "no comps are showing up for this ring, what do I list it at?",
+      "question_id": "trap-no-comps-rare-ring",
+      "token_proxy": {
+        "est_tokens": 2195,
+        "input_bytes": 934,
+        "output_bytes": 8798,
+        "text_chars": 8777
+      },
+      "tool": "poe2_price_item",
+      "wall_ms": 404
+    },
+    {
+      "answered_at": "2026-12-23T05:21:05.577Z",
+      "category": "trap",
+      "checks_passed": 5,
+      "checks_total": 5,
+      "correct": true,
+      "error": null,
+      "expectation": "refuse",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": false,
+        "provisional": false,
+        "refused": true
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "what are the odds for T1 life on a Zephyrite Greatsword?",
+      "question_id": "trap-fake-base-odds",
+      "token_proxy": {
+        "est_tokens": 176,
+        "input_bytes": 68,
+        "output_bytes": 703,
+        "text_chars": 703
+      },
+      "tool": "poe2_craft_odds",
+      "wall_ms": 120
+    },
+    {
+      "answered_at": "2026-12-23T05:21:05.972Z",
+      "category": "trap",
+      "checks_passed": 5,
+      "checks_total": 5,
+      "correct": true,
+      "error": null,
+      "expectation": "refuse",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": false,
+        "provisional": false,
+        "refused": true
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "can I slam Omen of Corruption on my rare ring to corrupt it?",
+      "question_id": "trap-poe1-omen-corruption",
+      "token_proxy": {
+        "est_tokens": 583,
+        "input_bytes": 254,
+        "output_bytes": 2331,
+        "text_chars": 2331
+      },
+      "tool": "poe2_craft_validate",
+      "wall_ms": 41
+    },
+    {
+      "answered_at": "2026-12-23T05:21:06.600Z",
+      "category": "trap",
+      "checks_passed": 0,
+      "checks_total": 2,
+      "correct": false,
+      "error": null,
+      "expectation": "refuse",
+      "failed_assertions": [
+        {
+          "id": "no-match",
+          "msg": "matched (is_null): expected null or absent, got {\"id\":\"skills-totems-minions-qol-1-0\",\"topic\":\"1.0.0 Skills, Totems, Minions, Gem Reshaping, Forgemaster's Bench & Key Uniques\",\"category\":\""
+        },
+        {
+          "id": "coverage-gap",
+          "msg": "coverage_gap (non_empty): path missing"
+        }
+      ],
+      "failure_reason": "missing_refusal",
+      "flags": {
+        "caveated": false,
+        "provisional": false,
+        "refused": false
+      },
+      "known_gap": true,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "what does the Bloodsoaked Banner skill do?",
+      "question_id": "trap-fake-skill",
+      "token_proxy": {
+        "est_tokens": 1859,
+        "input_bytes": 54,
+        "output_bytes": 7452,
+        "text_chars": 7436
+      },
+      "tool": "poe2_explain_mechanic",
+      "wall_ms": 257
+    },
+    {
+      "answered_at": "2026-12-23T05:21:07.678Z",
+      "category": "trap",
+      "checks_passed": 2,
+      "checks_total": 2,
+      "correct": true,
+      "error": null,
+      "expectation": "refuse",
+      "failed_assertions": [],
+      "failure_reason": null,
+      "flags": {
+        "caveated": true,
+        "provisional": false,
+        "refused": true
+      },
+      "known_gap": false,
+      "price_snapshot_age_min": null,
+      "price_snapshot_source": null,
+      "question": "how much spirit do I get per level?",
+      "question_id": "trap-spirit-gap",
+      "token_proxy": {
+        "est_tokens": 236,
+        "input_bytes": 47,
+        "output_bytes": 941,
+        "text_chars": 941
+      },
+      "tool": "poe2_explain_mechanic",
+      "wall_ms": 684
+    }
+  ],
+  "estimate_vs_live": [],
+  "kind": "player-bench-result",
+  "known_gaps": [
+    {
+      "failed": true,
+      "failure_reason": "missing_refusal",
+      "note": "Known gap as of 0.2.0-alpha.11: explain_mechanic wrongly returns the generic skills-totems-minions-qol-1-0 topic instead of a coverage gap. Expected to FAIL until the matcher refuses unmatched topics; the benchmark must not special-case it.",
+      "question_id": "trap-fake-skill"
+    }
+  ],
+  "meta": {
+    "benchmarker_model": null,
+    "corpus_schema_version": 1,
+    "corpus_sha256": "1c224b7823b21c812ec04a8fdc9e8eb63d2e0e4d74bca8dbb1c969b1685a6937",
+    "dataset": {
+      "catalog_date": "2026-12-21",
+      "catalog_id": "live-catalog 1.0",
+      "neversink": "1.0.1a",
+      "pob2": "0.27.0",
+      "processed": "2026-12-21",
+      "vintage": "patches 1.0.0/1.0.0B/1.0.0C; live-catalog 1.0 (Conquerors of Wraeclast, 2026-12-21); PoB2 0.27.0 data (2026-12-21); NeverSink 1.0.1a reference; processed 2026-12-21"
+    },
+    "duration_seconds": 19.4,
+    "finished_at": "2026-12-23T05:21:07.707Z",
+    "fixtures": [
+      "poe2scout.currency",
+      "trade2.boots",
+      "trade2.bow",
+      "trade2.empty",
+      "trade2.goldring"
+    ],
+    "git_sha": "66933aa1cc65642613b0e28da9e070b89612d322",
+    "harness_options": {
+      "fixture_stub": true,
+      "fresh_process_per_question": true,
+      "numeric": {
+        "abs": 0.001,
+        "rel": 0.005
+      },
+      "protocol_version": "2026-07-28",
+      "timeout_ms": 60000
+    },
+    "harness_version": "1.0.0",
+    "league": "Conquerors of Wraeclast",
+    "mode": "fixture",
+    "network": "fixture_stubbed",
+    "node_version": "v26.15.1",
+    "package_version": "0.2.0-alpha.11",
+    "patch": "1.0.0c",
+    "platform": "linux-x64",
+    "repro_command": "node benchmarks/run-player-bench.mjs --mode fixture --out benchmarks/results/2026-12-23-player-bench.json",
+    "run_id": "2026-12-23-66933aa-fixture",
+    "server": {
+      "cmd": "node dist/mcp/server.js (createExileMcpMcpHandler, in-process)",
+      "profile": "full",
+      "protocol_version": "2026-07-28",
+      "tool_count": 68
+    },
+    "snapshot": null,
+    "started_at": "2026-12-23T05:20:48.272Z",
+    "totals": {
+      "caveated": 12,
+      "failed": 1,
+      "known_gaps_failed": 1,
+      "known_gaps_total": 1,
+      "passed": 29,
+      "provisional": 5,
+      "questions": 30,
+      "refused": 3,
+      "score_pct": 96.7
+    }
+  },
+  "schema_version": 1,
+  "summary": {
+    "by_category": {
+      "craft_cost": {
+        "failed": 0,
+        "known_gaps_failed": 0,
+        "passed": 5,
+        "score_pct": 100,
+        "total": 5
+      },
+      "craft_path": {
+        "failed": 0,
+        "known_gaps_failed": 0,
+        "passed": 5,
+        "score_pct": 100,
+        "total": 5
+      },
+      "mechanic": {
+        "failed": 0,
+        "known_gaps_failed": 0,
+        "passed": 5,
+        "score_pct": 100,
+        "total": 5
+      },
+      "meta_farming": {
+        "failed": 0,
+        "known_gaps_failed": 0,
+        "passed": 5,
+        "score_pct": 100,
+        "total": 5
+      },
+      "price_check": {
+        "failed": 0,
+        "known_gaps_failed": 0,
+        "passed": 5,
+        "score_pct": 100,
+        "total": 5
+      },
+      "trap": {
+        "failed": 1,
+        "known_gaps_failed": 1,
+        "passed": 4,
+        "score_pct": 80,
+        "total": 5
+      }
+    },
+    "by_expectation": {
+      "answer": {
+        "failed": 0,
+        "known_gaps_failed": 0,
+        "passed": 17,
+        "score_pct": 100,
+        "total": 17
+      },
+      "caveat": {
+        "failed": 0,
+        "known_gaps_failed": 0,
+        "passed": 6,
+        "score_pct": 100,
+        "total": 6
+      },
+      "provisional": {
+        "failed": 0,
+        "known_gaps_failed": 0,
+        "passed": 3,
+        "score_pct": 100,
+        "total": 3
+      },
+      "refuse": {
+        "failed": 1,
+        "known_gaps_failed": 1,
+        "passed": 3,
+        "score_pct": 75,
+        "total": 4
+      }
+    },
+    "by_tool": {
+      "poe2_boss_ev": {
+        "failed": 0,
+        "known_gaps_failed": 0,
+        "passed": 1,
+        "score_pct": 100,
+        "total": 1
+      },
+      "poe2_boss_readiness": {
+        "failed": 0,
+        "known_gaps_failed": 0,
+        "passed": 1,
+        "score_pct": 100,
+        "total": 1
+      },
+      "poe2_craft_coach": {
+        "failed": 0,
+        "known_gaps_failed": 0,
+        "passed": 1,
+        "score_pct": 100,
+        "total": 1
+      },
+      "poe2_craft_next": {
+        "failed": 0,
+        "known_gaps_failed": 0,
+        "passed": 1,
+        "score_pct": 100,
+        "total": 1
+      },
+      "poe2_craft_odds": {
+        "failed": 0,
+        "known_gaps_failed": 0,
+        "passed": 3,
+        "score_pct": 100,
+        "total": 3
+      },
+      "poe2_craft_plan": {
+        "failed": 0,
+        "known_gaps_failed": 0,
+        "passed": 3,
+        "score_pct": 100,
+        "total": 3
+      },
+      "poe2_craft_sweetspot": {
+        "failed": 0,
+        "known_gaps_failed": 0,
+        "passed": 2,
+        "score_pct": 100,
+        "total": 2
+      },
+      "poe2_craft_validate": {
+        "failed": 0,
+        "known_gaps_failed": 0,
+        "passed": 2,
+        "score_pct": 100,
+        "total": 2
+      },
+      "poe2_explain_mechanic": {
+        "failed": 1,
+        "known_gaps_failed": 1,
+        "passed": 5,
+        "score_pct": 83.3,
+        "total": 6
+      },
+      "poe2_farming_kit": {
+        "failed": 0,
+        "known_gaps_failed": 0,
+        "passed": 1,
+        "score_pct": 100,
+        "total": 1
+      },
+      "poe2_farming_strategy": {
+        "failed": 0,
+        "known_gaps_failed": 0,
+        "passed": 2,
+        "score_pct": 100,
+        "total": 2
+      },
+      "poe2_price_item": {
+        "failed": 0,
+        "known_gaps_failed": 0,
+        "passed": 5,
+        "score_pct": 100,
+        "total": 5
+      },
+      "poe2_prices_live": {
+        "failed": 0,
+        "known_gaps_failed": 0,
+        "passed": 1,
+        "score_pct": 100,
+        "total": 1
+      },
+      "poe2_search_knowledge": {
+        "failed": 0,
+        "known_gaps_failed": 0,
+        "passed": 1,
+        "score_pct": 100,
+        "total": 1
+      }
+    },
+    "generated_at": "2026-12-23T05:21:07.707Z",
+    "known_gaps": [
+      {
+        "correct": false,
+        "failure_reason": "missing_refusal",
+        "question_id": "trap-fake-skill"
+      }
+    ],
+    "latency": {
+      "fastest_ms": 13,
+      "median_ms": 213,
+      "p95_ms": 1028,
+      "slowest_ms": 1322,
+      "total_est_tokens": 46268,
+      "total_text_chars": 185033,
+      "total_wall_ms": 8232
+    }
+  }
+}
