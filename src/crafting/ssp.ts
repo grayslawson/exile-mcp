@@ -474,6 +474,55 @@ const PRICE_ALIASES: Record<string, NumericCraftPriceKey> = {
   omenOfChanceEx: "omenOfChanceEx",
 };
 
+export function resolveCraftPriceKey(key: string): NumericCraftPriceKey | undefined {
+  const exact = PRICE_ALIASES[key];
+  if (exact) return exact;
+  const camel = key
+    .replace(/[-\s]+/g, "_")
+    .split("_")
+    .filter(Boolean)
+    .map((seg, i) => (i === 0 ? seg[0]!.toLowerCase() + seg.slice(1) : seg[0]!.toUpperCase() + seg.slice(1)))
+    .join("");
+  if (PRICE_ALIASES[camel]) return PRICE_ALIASES[camel];
+  const lowered = key.toLowerCase().replace(/[_-\s]+/g, "");
+  return PRICE_ALIASES_BY_COMPACT_LOWER.get(lowered);
+}
+
+const PRICE_ALIASES_BY_COMPACT_LOWER: Map<string, NumericCraftPriceKey> = (() => {
+  const m = new Map<string, NumericCraftPriceKey>();
+  for (const [alias, canonical] of Object.entries(PRICE_ALIASES)) {
+    m.set(alias.toLowerCase().replace(/[_-\s]+/g, ""), canonical);
+  }
+  for (const k of Object.keys(DEFAULT_EXTENDED_CRAFT_PRICES)) {
+    m.set(k.toLowerCase().replace(/[_-\s]+/g, ""), k as NumericCraftPriceKey);
+  }
+  return m;
+})();
+
+export const VALID_CRAFT_PRICE_KEYS: string[] = [
+  ...new Set([
+    ...Object.keys(DEFAULT_EXTENDED_CRAFT_PRICES),
+    "catalystPrices",
+    "essencePrices",
+    "fluxPrices",
+    "alloyPrices",
+  ]),
+].sort();
+
+/** Returns unknown keys in a numeric price override map. Snake_case and camelCase spellings are accepted. */
+export function validateCraftPriceOverrides(raw: unknown): string[] {
+  if (!raw || typeof raw !== "object") return [];
+  const nestedOk = new Set(["catalystPrices", "essencePrices", "fluxPrices", "alloyPrices"]);
+  const unknown: string[] = [];
+  for (const key of Object.keys(raw as Record<string, unknown>)) {
+    if (nestedOk.has(key)) continue;
+    if (resolveCraftPriceKey(key)) continue;
+    if (CATALYST_PREFIX_RE.test(key) || (ESSENCE_KEY_RE.test(key) && OF_WORD_RE.test(key))) continue;
+    unknown.push(key);
+  }
+  return unknown;
+}
+
 export function getBoneFamily(itemClass: string): "collarbone" | "rib" | "jawbone" {
   const lc = (itemClass || "").toLowerCase();
   if (/\b(?:jewel(?:ry|lery)|amulets?|rings?|belts?)\b/i.test(lc)) return "collarbone";
@@ -586,7 +635,7 @@ export function mergeCraftPrices(
 
   for (const [key, val] of Object.entries(rawAny)) {
     if (typeof val !== "number" || !Number.isFinite(val) || val < 0) continue;
-    const mapped = PRICE_ALIASES[key];
+    const mapped = resolveCraftPriceKey(key);
     if (mapped) {
       resolved[mapped] = val;
       pricesUsed[mapped] = val;

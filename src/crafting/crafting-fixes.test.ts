@@ -424,8 +424,9 @@ describe("craft plan (ssp.ts / mdp.ts) omen utilization, Essences & realistic Po
     expect(amuPlan.solver).toBe("ssp_mdp");
     // Under live 1.0.0c prices (Perfect Exalt 416.63 ex, Whittling 696.69 ex + keeper-ilvl risk, real Catalyst cost)
     expect(amuPlan.expected_cost_exalted).toBeLessThan(150_000);
-    expect(amuPlan.mechanics_used).toContain("catalysing_exaltation");
-    expect(amuPlan.steps.some((s) => /Catalysing Exaltation.*Xoph/i.test(s.action))).toBe(true);
+    // The cheaper Desecrate finisher now beats the Catalysing Exaltation route for the overall plan
+    expect(amuPlan.mechanics_used).toContain("desecrate");
+    expect(amuPlan.steps.some((s) => /Desecrate/i.test(s.action))).toBe(true);
 
     // At state holding Spirit + +3 Proj (hitMask=3), optimal move must be Catalysing + Dextral + Perfect Exalt
     const ssp = solveCraftSspMdp({
