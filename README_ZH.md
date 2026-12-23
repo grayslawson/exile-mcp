@@ -89,8 +89,8 @@ npm run build && npm run build:mcpb
 | --- | --- | --- |
 | 答案正确吗？ | **29/30** 答对（**96.7%**）；五个类别 5/5，陷阱题 4/5 | [正确性](charts/player-bench-correctness.png) |
 | 工艺成本估算与真实价格相符吗？ | 暂无可比行（`estimate_vs_live: []`） | [估算对实价](charts/player-bench-estimate-vs-live.png) |
-| 价格有多新？ | 快照年龄中位数 **0.1 分钟**；p90 与最大值 **14,000.8 分钟** | [新鲜度](charts/player-bench-freshness.png) |
-| 一次回答要多少成本？ | 中位 **213 ms** 墙钟时间，约 **1,542 est. tokens**/回答 | [单次回答成本](charts/player-bench-cost-per-answer.png) |
+| 价格有多新？ | 快照年龄中位数 **0.1 分钟**；p90 与最大值 **14,319.5 分钟** | [新鲜度](charts/player-bench-freshness.png) |
+| 一次回答要多少成本？ | 中位 **216 ms** 墙钟时间，约 **1,542 est. tokens**/回答 | [单次回答成本](charts/player-bench-cost-per-answer.png) |
 | 工具会承认不确定性吗？ | **12/13** 诚实性检查通过（**92.3%**）：12 个带警示、5 个临时、3 个拒绝 | [诚实性](charts/player-bench-honesty.png) |
 
 六张图表中也包括一张逐题矩阵。夹具模式会 stub 网络，并为每道题启动全新的 Node 进程，因此这些是确定性的工具行为测量，不是实盘市场可得性。复现命令：

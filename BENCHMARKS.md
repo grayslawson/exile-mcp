@@ -16,8 +16,8 @@ and the six charts generated from it. Maintainer-only telemetry is demoted to th
   [`benchmarks/run-player-bench.mjs`](benchmarks/run-player-bench.mjs) from the 30-question corpus in
   [`benchmarks/player-questions.json`](benchmarks/player-questions.json).
 - **Tool version:** ExileMCP `0.2.0-alpha.11`, full profile (68 tools), git
-  `66933aa1cc65642613b0e28da9e070b89612d322`, Node `v26.15.1`.
-- **Run date:** `2026-12-23` UTC, `05:20:48.272Z` to `05:21:07.707Z` (19.4 s), league
+  `d67ec8b8db7fe090743e8d82a72875023dba6285`, Node `v26.15.1`.
+- **Run date:** `2026-12-23` UTC, `10:39:29.116Z` to `10:39:49.156Z` (20 s), league
   `Conquerors of Wraeclast`.
 - **Mode:** `fixture` (`network: fixture_stubbed`). The runner starts a fresh Node process per
   question, stubs `fetch` from inline fixtures, and never calls Trade2, poe2scout, an LLM or any
@@ -39,8 +39,8 @@ node benchmarks/run-player-bench.mjs --mode fixture --out benchmarks/results/202
 | --- | --- |
 | Are the answers correct? | **29/30** player questions answered correctly (**96.7%**); five categories at 5/5, Trap questions at 4/5 |
 | Does a craft-cost estimate match a real price? | No comparable rows yet (`estimate_vs_live: []`) |
-| How fresh are the prices? | Median snapshot age **0.1 min**; p90 and max **14,000.8 min** |
-| What does one answer cost? | Median **213 ms** wall-clock and **~1,542 est. tokens** per answer |
+| How fresh are the prices? | Median snapshot age **0.1 min**; p90 and max **14,319.5 min** |
+| What does one answer cost? | Median **216 ms** wall-clock and **~1,542 est. tokens** per answer |
 | Does the tool admit uncertainty? | **12/13** honesty checks passed (**92.3%**): 12 caveated, 5 provisional, 3 refused answers |
 
 ### 1. Correctness on real player questions
@@ -86,35 +86,35 @@ Five answers carry a price snapshot and a `price_snapshot_age_min`; the other 25
 Across the five priced answers, nearest-rank percentiles give:
 
 - median **0.1 min**
-- p90 **14,000.8 min**
-- max **14,000.8 min**
+- p90 **14,319.5 min**
+- max **14,319.5 min**
 
 Four snapshots are `@run_start` fixtures and age `0`, `0`, `0.1` and `0.3` min by construction. The
 outlier is `price-rare-gold-ring`, whose fixture pins a Trade2 snapshot at `2026-12-13T12:00:00Z`;
-by the answer timestamp it is `14,000.8` min old and sets both p90 and max. So the typical case is
+by the answer timestamp it is `14,319.5` min old and sets both p90 and max. So the typical case is
 fresh while one recorded fixture is old enough to dominate the tail. Dataset vintage for the run:
 patch `1.0.0c`, catalog snapshot `2026-12-21` (`live-catalog 1.0`), PoB2 `0.27.0` data
 (`2026-12-21`), NeverSink `1.0.1a`, processed `2026-12-21`.
 
-![Freshness chart: Prices are typically 0.1 min old at answer time, median 0.1 min, p90 14,000.8 min, max 14,000.8 min](charts/player-bench-freshness.png)
+![Freshness chart: Prices are typically 0.1 min old at answer time, median 0.1 min, p90 14,319.5 min, max 14,319.5 min](charts/player-bench-freshness.png)
 
-*Chart title: “Prices are typically 0.1 min old at answer time”; chart subtitle: “Price-snapshot age at answer time · median 0.1 min · p90 14,000.8 min · max 14,000.8 min · patch 1.0.0c · catalog snapshot 2026-12-21 (live-catalog 1.0) · fixture mode · run 2026-12-23”. Source: `benchmarks/results/2026-12-23-player-bench.json`.*
+*Chart title: “Prices are typically 0.1 min old at answer time”; chart subtitle: “Price-snapshot age at answer time · median 0.1 min · p90 14,319.5 min · max 14,319.5 min · patch 1.0.0c · catalog snapshot 2026-12-21 (live-catalog 1.0) · fixture mode · run 2026-12-23”. Source: `benchmarks/results/2026-12-23-player-bench.json`.*
 
 ### 4. Cost per answer
 
-From `summary.latency` and each answer's `token_proxy`: median `wall_ms` is **213 ms**, p95 is
-**1,028 ms**, slowest is **1,322 ms**, fastest is **13 ms**, and total wall time across 30 answers is
-**8,232 ms**. Total output is `185,033` text chars, estimated at **46,268** tokens
+From `summary.latency` and each answer's `token_proxy`: median `wall_ms` is **216 ms**, p95 is
+**1,091 ms**, slowest is **1,130 ms**, fastest is **13 ms**, and total wall time across 30 answers is
+**8,449 ms**. Total output is `185,033` text chars, estimated at **46,268** tokens
 (`est_tokens = ceil(text_chars / 4)`), which averages **~1,542 est. tokens** per answer.
 
 The comparison with pasting a wiki page or scanning a trade search is **not measured here**: the
 chart footer states that those alternatives are not timed, and that `wall_ms` and `est_tokens`
-measure only what the tool call returns to the agent. The 213 ms is single-process call timing, not
+measure only what the tool call returns to the agent. The 216 ms is single-process call timing, not
 throughput, and 1,542 tokens is the returned payload proxy, not the agent's whole context.
 
-![Cost per answer chart: Each answer takes 213 ms (median) and returns ~1,542 est. tokens](charts/player-bench-cost-per-answer.png)
+![Cost per answer chart: Each answer takes 216 ms (median) and returns ~1,542 est. tokens](charts/player-bench-cost-per-answer.png)
 
-*Chart title: “Each answer takes 213 ms (median) and returns ~1,542 est. tokens”; chart subtitle: “Latency and token cost per answer · median 213 ms · p95 1,028 ms · slowest 1,322 ms across 30 answers · wall_ms is single-process call timing, not throughput · fixture mode · patch 1.0.0c · run 2026-12-23”. Source: `benchmarks/results/2026-12-23-player-bench.json`.*
+*Chart title: “Each answer takes 216 ms (median) and returns ~1,542 est. tokens”; chart subtitle: “Latency and token cost per answer · median 216 ms · p95 1,091 ms · slowest 1,130 ms across 30 answers · wall_ms is single-process call timing, not throughput · fixture mode · patch 1.0.0c · run 2026-12-23”. Source: `benchmarks/results/2026-12-23-player-bench.json`.*
 
 ### 5. Honesty rate
 
@@ -158,11 +158,9 @@ from these numbers.
   `node benchmarks/bench-parity-latency.mjs`. Earlier `featuresAlpha4` p50 telemetry
   (`plainChaosSolver`, `cleanBasePricing`, `dynamicStatsResolution`) is stored only in this JSON,
   not in headline charts.
-- **Vitest suite** — `npm test` runs `vitest run` (Vitest `5.1.2`, per `package.json`). The last
-  full run recorded in this file's previous revision on `0.2.0-alpha.11` reported 119/119 files and
-  1,276/1,276 active tests passed (17 skipped by design, 297.5 s); no committed JSON artifact backs
-  those counts and test files have been added since, so rerun `npm test` rather than quoting them
-  as current.
+- **Vitest suite** — `npm test` runs `vitest run` (Vitest `5.1.2`, per `package.json`). Test totals
+  are not stored in a committed JSON artifact, so this page does not quote them; rerun
+  `npm test` on the commit you are checking rather than treating any count here as current.
 - **Historical material** — legacy LLM A/B harness, tasks and results remain in
   [`benchmarks/README-legacy-ab.md`](benchmarks/README-legacy-ab.md) and
   [`benchmarks/results/claude-ab-22-baseline.json`](benchmarks/results/claude-ab-22-baseline.json) /
