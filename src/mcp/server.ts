@@ -58,6 +58,13 @@ import {
   fetchRedditPoe2Signals,
   scanTranscriptDir,
 } from "../meta/fetchers.js";
+import {
+  parseClientLogLine,
+  applyClientLogEvent,
+  createInitialClientLogState,
+  type ClientLogEvent,
+  type ClientLogState,
+} from "../overlay/clientLog.js";
 import { importBuild } from "../character/import.js";
 import { computeCharacter, runWhatIf } from "../character/whatif.js";
 import { planAmuletAnoint, type AnointPlanParams } from "../pob/anoint.js";
@@ -2207,6 +2214,21 @@ export const EXILE_MCP_TOOLS = [
         gfn_sound_mode: { type: "string", enum: ["optional", "builtin"], description: "When gfn_safe=true, convert CustomAlertSound to CustomAlertSoundOptional ('optional') or built-in PlayAlertSound ('builtin')" },
       },
       required: ["filter_text"],
+    },
+  },
+  {
+    name: "poe2_client_log",
+    description:
+      "Parse a PoE 2 `Client.txt` session log and return recent session events: zone entries, level ups, deaths, whispers, and area generation. Strictly read-only — parses pasted log text or reads a local `Client.txt` path; no file watching or overlay daemon. Returns parsed events plus session state (zone, area, character, level, death count).",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: {
+      type: "object",
+      properties: {
+        text: { type: "string", description: "Raw `Client.txt` session-log text to parse" },
+        path: { type: "string", description: "Optional local path to a `Client.txt` file to read and parse instead of `text`" },
+        max_recent: { type: "integer", description: "Maximum recent events to return (default: 25, max: 200)" },
+      },
+      required: [],
     },
   },
 ] as const satisfies readonly McpToolDefinition[];
@@ -4600,6 +4622,60 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               return { jsonrpc: "2.0", id, result: textResult({ results }, patch) };
             }
             throw new Error(`Unknown action "${action}". Use "list", "search", "describe", "call", or "batch".`);
+          }
+          case "poe2_client_log": {
+            const logText = typeof args.text === "string" ? args.text : "";
+            const logPath =
+              typeof args.path === "string" && args.path.trim().length > 0 ? args.path : undefined;
+            const maxRecent =
+              typeof args.max_recent === "number"
+                ? Math.max(1, Math.min(200, Math.floor(args.max_recent)))
+                : 25;
+            let text = logText;
+            if (logPath) {
+              try {
+                text = readFileSync(logPath, "utf8");
+              } catch (err) {
+                return {
+                  jsonrpc: "2.0",
+                  id,
+                  result: textResult(
+                    {
+                      error: `Unable to read Client.txt at ${logPath}: ${err instanceof Error ? err.message : String(err)}`,
+                      parsed: 0,
+                      events: [],
+                      state: createInitialClientLogState(),
+                      source: logPath,
+                    },
+                    patch,
+                  ),
+                };
+              }
+            }
+            let state = createInitialClientLogState();
+            let parsed = 0;
+            for (const line of text.split(/\r?\n/)) {
+              const evt = parseClientLogLine(line);
+              if (evt) {
+                state = applyClientLogEvent(state, evt, maxRecent);
+                parsed += 1;
+              }
+            }
+            return {
+              jsonrpc: "2.0",
+              id,
+              result: textResult(
+                {
+                  source: logPath ?? "text",
+                  lines: text.split(/\r?\n/).length,
+                  parsed,
+                  events: state.recentEvents,
+                  state,
+                },
+                patch,
+                { toolName: name },
+              ),
+            };
           }
           default:
             return {

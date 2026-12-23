@@ -1009,6 +1009,14 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
           tool: "poe2_farming_kit",
           args: { strategy: "abyss_low" },
         },
+        {
+          label: "client_log",
+          tool: "poe2_client_log",
+          args: {
+            text: "2026/12/22 21:00:01 You have entered The Coastwatch.\n2026/12/22 21:00:04 Exile has been slain.\n2026/12/22 21:00:05 @From Brandy: watch the socket",
+            max_recent: 10,
+          },
+        },
       ];
 
       for (const pob of pobInputs) {
