@@ -1430,13 +1430,14 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
         "Skill gem levels provide large multiplicative base damage scaling.",
       );
     }
-    const zeroQualGems = mainGroup.gems.filter((g) => g.enabled && g.quality === 0);
+    // In PoE 2, Support Gems do not take Gemcutter's Prisms (only active Skill Gems have quality).
+    const zeroQualGems = mainGroup.gems.filter((g) => g.enabled && !g.isSupport && g.quality === 0);
     if (zeroQualGems.length > 0 && !isGrantedMain) {
       pushBottleneck(
         "offence",
-        `0% quality on ${zeroQualGems.length} main link gem(s): ${zeroQualGems.slice(0, 4).map((g) => g.name).join(", ")}${zeroQualGems.length > 4 ? "…" : ""}`,
-        "Apply Gemcutter's Prisms to push main skill and high-impact supports toward 20% quality.",
-        "Recovers missing quality scaling across your primary damage setup.",
+        `0% quality on ${zeroQualGems.length} active main skill gem(s): ${zeroQualGems.slice(0, 4).map((g) => g.name).join(", ")}${zeroQualGems.length > 4 ? "…" : ""}`,
+        "Apply Gemcutter's Prisms to push active main skill gem(s) toward 20% quality (Support Gems in PoE 2 do not take quality).",
+        "Recovers missing quality scaling on your primary active skill gem(s).",
       );
     }
   }

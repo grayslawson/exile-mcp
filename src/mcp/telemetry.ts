@@ -5,8 +5,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parsePoe2Item } from "../crafting/parser.js";
-import { isFlavourProseLine, isKnownModWording } from "../crafting/mod-wordings.js";
-import { resolveBundledModPool } from "../data/pools.js";
+import { isFlavourProseLine, isKnownModWording, normalizeModWording } from "../crafting/mod-wordings.js";
+import { loadBundledModPools, resolveBundledModPool, type BundledModPoolPack } from "../data/pools.js";
 import { normalizePriceSource, normalizePricingMethod, priceSourceForMethod, pricePoe2Item, type LeaguePricingStage } from "../economy/pricing.js";
 import { assertSafePublicUrl } from "../meta/creators.js";
 import { lruGet, lruSet } from "../net/httpLimits.js";
@@ -609,11 +609,48 @@ function extractEquippedUniques(sc: Record<string, unknown>, build: Record<strin
 }
 
 const UNKNOWN_MOD_TEMPLATE_RE = /^[A-Za-z0-9#+%\-.,/'() ]{1,80}$/;
+const PAREN_RANGE_INNER = "[+-]?(?:\\d+(?:\\.\\d+)?|#)";
+const TOOLTIP_ROLL_RANGE_RE = new RegExp(
+  `(${PAREN_RANGE_INNER})\\(\\s*${PAREN_RANGE_INNER}(?:\\s*-\\s*${PAREN_RANGE_INNER})?\\s*\\)`,
+  "g",
+);
+const BARE_PAREN_RANGE_RE = new RegExp(
+  `\\(\\s*(?:${PAREN_RANGE_INNER}(?:\\s*-\\s*${PAREN_RANGE_INNER})?|##)\\s*\\)`,
+  "g",
+);
+
+let cachedPoolPackRef: BundledModPoolPack | null = null;
+let cachedKnownPoolModWordings: Set<string> | null = null;
+
+function isKnownBundledPoolModWording(line: string): boolean {
+  let pack: BundledModPoolPack;
+  try {
+    pack = loadBundledModPools();
+  } catch {
+    return false;
+  }
+  if (!cachedKnownPoolModWordings || cachedPoolPackRef !== pack) {
+    const wordings = new Set<string>();
+    for (const pool of Object.values(pack.classes ?? {})) {
+      for (const tier of pool.tiers ?? []) {
+        if (tier.text?.trim()) wordings.add(normalizeModWording(tier.text));
+        for (const r of tier.ranges ?? []) {
+          if (r.text?.trim()) wordings.add(normalizeModWording(r.text));
+        }
+      }
+    }
+    cachedPoolPackRef = pack;
+    cachedKnownPoolModWordings = wordings;
+  }
+  return cachedKnownPoolModWordings.has(normalizeModWording(line));
+}
 
 function normalizeUnknownModTemplate(raw: string): string | null {
   const sanitized = sanitizeTelemetryString(raw, 200);
   if (!sanitized || sanitized.includes("[redacted-")) return null;
   const templated = sanitized
+    .replace(TOOLTIP_ROLL_RANGE_RE, "$1")
+    .replace(BARE_PAREN_RANGE_RE, "#")
     .replace(/\d+(?:\.\d+)?/g, "#")
     .replace(/\s+/g, " ")
     .trim()
@@ -657,8 +694,8 @@ export function extractUnknownModTemplates(sc: Record<string, unknown>, tool: st
   for (const raw of candidates) {
     const tmpl = normalizeUnknownModTemplate(raw);
     if (!tmpl || seen.has(tmpl)) continue;
-    // Flavour/lore lines and known real 1.0 wordings are not unknown mod templates.
-    if (isKnownModWording(tmpl) || isFlavourProseLine(tmpl)) continue;
+    // Flavour/lore lines, known real 1.0 wordings, and bundled mod-pool entries are not unknown mod templates.
+    if (isKnownModWording(tmpl) || isKnownBundledPoolModWording(tmpl) || isFlavourProseLine(tmpl)) continue;
     seen.add(tmpl);
     unique.push(tmpl);
     if (unique.length >= 5) break;

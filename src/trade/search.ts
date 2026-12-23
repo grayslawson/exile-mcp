@@ -16,6 +16,7 @@ import {
   TRADE2_SEARCH_DISK_TTL_MS,
   writeTrade2DiskCache,
 } from "./diskCache.js";
+import { loadEntitiesPack10 } from "../data/entities.js";
 import { loadBasesPack10 } from "../data/gamedata.js";
 import { reportIpcHeaders, requestIpcSlot } from "./ipcBroker.js";
 import { buildDirectItemTradeUrl } from "./itemUrl.js";
@@ -577,6 +578,10 @@ function defaultSleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function isTransientGatewayStatus(status: number): boolean {
+  return status === 502 || status === 503 || status === 504 || status === 522;
+}
+
 function detectCloudflareBlock(res: Response, bodyText: string): boolean {
   const cfMitigated = res.headers.get("cf-mitigated")?.toLowerCase() ?? "";
   if (cfMitigated.includes("challenge")) return true;
@@ -755,7 +760,7 @@ export async function fetchTrade2WithRateLimit(
         if (waitMs > opts.maxWaitMs) {
           const retryAfterSec = Math.ceil(waitMs / 1000);
           throw new Trade2RequestError(
-            `PoE2 Trade2 rate_limited (rate limit cooldown active; retry after ~${retryAfterSec}s). Open search directly in browser: ${fallbackUrl}`,
+            `PoE2 Trade2 rate_limited (rate limit cooldown active; retry after ~${retryAfterSec}s). Wait for the cooldown to expire, reduce concurrent searches, or open search directly in browser: ${fallbackUrl}`,
             {
               code: "rate_limited",
               status: 429,
@@ -866,9 +871,9 @@ export async function fetchTrade2WithRateLimit(
         });
       }
 
-      // Retry transient upstream gateway errors (502/503/504) with jittered exponential backoff;
+      // Retry transient upstream gateway errors (502/503/504/522) with jittered exponential backoff;
       // after repeated exhausted attempts, open the gateway circuit for this policy so later calls fail fast.
-      if (res.status === 502 || res.status === 503 || res.status === 504) {
+      if (isTransientGatewayStatus(res.status)) {
         if (attempt < opts.maxRetries) {
           const jitterFactor = opts.jitterMs !== undefined ? 1 : 0.5 + Math.random() * 0.5;
           const waitMs = Math.max(100, Math.round(BASE_BACKOFF_MS * Math.pow(2, attempt) * jitterFactor));
@@ -876,12 +881,18 @@ export async function fetchTrade2WithRateLimit(
           await sleepWithAbortSignal(waitMs, opts.sleepImpl, callerSignal);
           continue;
         }
+        const upstreamDetail = await readTrade2ErrorMessage(res);
+        const detailPrefix = `HTTP ${res.status}: `;
+        const detailOnly = upstreamDetail.startsWith(detailPrefix)
+          ? upstreamDetail.slice(detailPrefix.length).trim()
+          : "";
+        const detailSuffix = detailOnly ? ` — ${detailOnly}` : "";
         const gwOutcome = recordGatewayExhaustedFailure(canonicalPolicy, res.status, attempt + 1, afterNow);
         const retryAfterSec = gwOutcome.opened
           ? Math.max(1, Math.ceil((gwOutcome.openUntilMs - afterNow) / 1000))
           : undefined;
         throw new Trade2RequestError(
-          `PoE2 Trade2 upstream gateway error (HTTP ${res.status} after ${attempt + 1} attempts${retryAfterSec ? `; retry after ~${retryAfterSec}s` : ""}). Open search directly in browser: ${fallbackUrl}`,
+          `PoE2 Trade2 upstream gateway error (HTTP ${res.status} after ${attempt + 1} attempts${detailSuffix}${retryAfterSec ? `; retry after ~${retryAfterSec}s` : ""}). Open search directly in browser: ${fallbackUrl}`,
           {
             code: "http_error",
             status: res.status,
@@ -917,7 +928,7 @@ export async function fetchTrade2WithRateLimit(
       if (attempt >= opts.maxRetries || waitMs > opts.maxWaitMs) {
         const retryAfterSec = Math.ceil(waitMs / 1000);
         throw new Trade2RequestError(
-          `PoE2 Trade2 rate_limited (rate limit exceeded, HTTP 429; retry after ~${retryAfterSec}s). Open search directly in browser: ${fallbackUrl}`,
+          `PoE2 Trade2 rate_limited (rate limit exceeded, HTTP 429; retry after ~${retryAfterSec}s). Wait for the cooldown to expire, reduce concurrent searches, or open search directly in browser: ${fallbackUrl}`,
           {
             code: "rate_limited",
             status: 429,
@@ -943,7 +954,7 @@ export async function fetchTrade2WithRateLimit(
   }
 
   throw new Trade2RequestError(
-    `PoE2 Trade2 rate_limited (request failed after retries). Open search directly in browser: ${fallbackUrl}`,
+    `PoE2 Trade2 rate_limited (request failed after retries). Wait briefly or open search directly in browser: ${fallbackUrl}`,
     { code: "rate_limited", status: 429, policy: canonicalPolicy, fallbackUrl },
   );
 }
@@ -1870,16 +1881,80 @@ export async function ensureTrade2StatsLoaded(options?: Trade2SearchOptions): Pr
   });
 }
 
-async function readTrade2ErrorMessage(res: Response): Promise<string> {
+function decodeBasicHtmlEntities(raw: string): string {
+  return raw
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&nbsp;/gi, " ");
+}
+
+function truncateErrorDetail(raw: string, maxLen = 160): string {
+  const collapsed = raw.replace(/\s+/g, " ").trim();
+  if (!collapsed) return "";
+  return collapsed.length > maxLen ? `${collapsed.slice(0, maxLen - 1).trimEnd()}…` : collapsed;
+}
+
+function extractUpstreamErrorDetail(text: string): string | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
   try {
-    const text = await readResponseTextWithCap(res, 256 * 1024, "Trade2 error response");
-    if (!text) return `HTTP ${res.status}`;
-    const parsed = JSON.parse(text) as { error?: { message?: string; code?: number }; message?: string };
-    const msg = parsed?.error?.message || parsed?.message;
-    return msg ? `HTTP ${res.status}: ${msg}` : `HTTP ${res.status}`;
+    const parsed = JSON.parse(trimmed) as {
+      error?: { message?: unknown; code?: unknown } | string;
+      message?: unknown;
+      reason?: unknown;
+      error_description?: unknown;
+      errors?: unknown;
+    };
+    if (parsed && typeof parsed === "object") {
+      if (parsed.error && typeof parsed.error === "object" && typeof parsed.error.message === "string") {
+        const msg = truncateErrorDetail(parsed.error.message);
+        if (msg) return msg;
+      }
+      if (typeof parsed.error === "string") {
+        const msg = truncateErrorDetail(parsed.error);
+        if (msg) return msg;
+      }
+      for (const candidate of [parsed.message, parsed.reason, parsed.error_description]) {
+        if (typeof candidate === "string") {
+          const msg = truncateErrorDetail(candidate);
+          if (msg) return msg;
+        }
+      }
+      if (Array.isArray(parsed.errors) && parsed.errors.length > 0) {
+        const msgs = parsed.errors
+          .map((entry) => {
+            if (typeof entry === "string") return entry.trim();
+            if (entry && typeof entry === "object" && typeof (entry as { message?: unknown }).message === "string") {
+              return (entry as { message: string }).message.trim();
+            }
+            return "";
+          })
+          .filter(Boolean)
+          .slice(0, 2);
+        if (msgs.length > 0) return truncateErrorDetail(msgs.join("; "));
+      }
+    }
+    return null;
   } catch {
-    return `HTTP ${res.status}`;
+    if (/<html|<!doctype|<title|<h1/i.test(trimmed)) {
+      const titleMatch = trimmed.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+      const h1Match = trimmed.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+      const rawHeading = titleMatch?.[1] ?? h1Match?.[1] ?? "";
+      const cleaned = truncateErrorDetail(decodeBasicHtmlEntities(rawHeading.replace(/<[^>]+>/g, " ")));
+      return cleaned || null;
+    }
+    const plain = truncateErrorDetail(trimmed);
+    return plain || null;
   }
+}
+
+async function readTrade2ErrorMessage(res: Response): Promise<string> {
+  const text = await readResponseTextWithCap(res, 256 * 1024, "Trade2 error response").catch(() => "");
+  const detail = extractUpstreamErrorDetail(text) ?? (res.statusText?.trim() || null);
+  return detail ? `HTTP ${res.status}: ${detail}` : `HTTP ${res.status}`;
 }
 
 export interface FetchTrade2ItemsOptions extends Trade2SearchOptions {
@@ -2146,26 +2221,196 @@ const CANONICAL_TABLET_BASES = new Set([
   "Temple Tablet",
 ]);
 
-function validateTrade2BaseType(baseType: string, dataPath?: string): string | null {
-  const trimmed = baseType.trim();
-  if (!trimmed) return null;
-  if (CANONICAL_TABLET_BASES.has(trimmed)) return null;
-  const { bases } = loadBasesPack10(dataPath);
-  if (Object.prototype.hasOwnProperty.call(bases, trimmed)) return null;
-  const canonical = canonicalizeTrade2BaseType(trimmed);
-  const effective = canonical.baseType ?? trimmed;
-  if (CANONICAL_TABLET_BASES.has(effective)) return null;
-  if (!canonical.warning && Object.prototype.hasOwnProperty.call(bases, effective)) return null;
-  if (canonical.warning && Object.prototype.hasOwnProperty.call(bases, effective)) return null;
-  const suggestions = suggestTrade2Names(trimmed, Object.keys(bases), 3);
-  const suggestionText = suggestions.length
-    ? ` Did you mean ${suggestions.map((s) => `"${s}"`).join(", ")}?`
-    : "";
-  return (
-    `Unknown PoE2 item base type "${trimmed}": refusing to POST a search that GGG would reject.${suggestionText} ` +
-    `Pass an exact base name (no affixes), or pass a unique's name as unique_name. ` +
-    `poe2_trade_url can still build the query without searching.`
+function normalizeTrade2InputText(raw: string): string {
+  return raw
+    .replace(/[\u2018\u2019\u2032]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function foldForNameMatch(raw: string): string {
+  return normalizeTrade2InputText(raw)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+function loadBasesSafe(dataPath?: string): Record<string, unknown> {
+  try {
+    return loadBasesPack10(dataPath).bases;
+  } catch {
+    return {};
+  }
+}
+
+function loadUniquesSafe(dataPath?: string): Array<{ n: string; b?: string }> {
+  try {
+    const pack = loadEntitiesPack10(dataPath);
+    return Array.isArray(pack.uniques) ? pack.uniques : [];
+  } catch {
+    return [];
+  }
+}
+
+function findMatchingUnique(raw: string, dataPath?: string): { n: string; b?: string } | null {
+  const folded = foldForNameMatch(raw);
+  if (!folded) return null;
+  for (const u of loadUniquesSafe(dataPath)) {
+    if (foldForNameMatch(u.n) === folded) return u;
+  }
+  return null;
+}
+
+function findCanonicalBaseInPack(raw: string, bases: Record<string, unknown>): string | null {
+  const normalized = normalizeTrade2InputText(raw);
+  if (!normalized) return null;
+  if (CANONICAL_TABLET_BASES.has(normalized)) return normalized;
+  if (Object.prototype.hasOwnProperty.call(bases, normalized)) return normalized;
+  const lower = normalized.toLowerCase();
+  for (const key of CANONICAL_TABLET_BASES) {
+    if (key.toLowerCase() === lower) return key;
+  }
+  for (const key of Object.keys(bases)) {
+    if (key.toLowerCase() === lower) return key;
+  }
+  const canonical = canonicalizeTrade2BaseType(normalized);
+  const effective = canonical.baseType ?? normalized;
+  if (effective !== normalized) {
+    if (CANONICAL_TABLET_BASES.has(effective)) return effective;
+    if (Object.prototype.hasOwnProperty.call(bases, effective)) return effective;
+  }
+  return null;
+}
+
+function findEmbeddedBaseType(raw: string, baseNames: string[]): string | null {
+  const normalizedLower = normalizeTrade2InputText(raw).toLowerCase();
+  if (!normalizedLower) return null;
+  const inputWords = normalizedLower.split(" ").filter(Boolean).length;
+  if (inputWords < 2) return null;
+  let bestSuffix: string | null = null;
+  let bestSub: string | null = null;
+  for (const name of baseNames) {
+    const nameLower = name.toLowerCase();
+    if (!nameLower || nameLower === normalizedLower || nameLower.length >= normalizedLower.length) continue;
+    if (normalizedLower.endsWith(` ${nameLower}`)) {
+      if (!bestSuffix || name.length > bestSuffix.length) bestSuffix = name;
+      continue;
+    }
+    if (nameLower.length >= 6 && normalizedLower.includes(` ${nameLower} `)) {
+      if (!bestSub || name.length > bestSub.length) bestSub = name;
+    }
+  }
+  return bestSuffix ?? bestSub;
+}
+
+function buildUnknownBaseTypeHint(rawBaseType: string, dataPath?: string): string {
+  const normalized = normalizeTrade2InputText(rawBaseType);
+  if (!normalized) {
+    return "Verify the exact PoE2 base type name, or filter with category instead of base_type.";
+  }
+  const bases = loadBasesSafe(dataPath);
+  const baseNames = [...Object.keys(bases), ...CANONICAL_TABLET_BASES];
+  const parts: string[] = [];
+
+  const matchedUnique = findMatchingUnique(normalized, dataPath);
+  if (matchedUnique) {
+    const baseNote = matchedUnique.b ? ` (base_type: "${matchedUnique.b}")` : "";
+    parts.push(`"${normalized}" is a unique item name — pass unique_name: "${matchedUnique.n}"${baseNote} instead of base_type.`);
+  }
+
+  const embedded = findEmbeddedBaseType(normalized, baseNames);
+  if (embedded) {
+    parts.push(`Drop magic/rare affixes and pass exact base_type "${embedded}".`);
+  }
+
+  const lowerNorm = normalized.toLowerCase();
+  const suggestions = suggestTrade2Names(
+    normalized,
+    baseNames.filter((name) => name.toLowerCase() !== lowerNorm),
+    3,
   );
+  if (suggestions.length > 0) {
+    parts.push(`Did you mean ${suggestions.map((s) => `"${s}"`).join(", ")}?`);
+  }
+
+  parts.push(
+    `Pass an exact base name (no affixes), a unique's name as unique_name, or filter by category (e.g. "weapon.bow", "armour.chest", "accessory.ring", "flask.life") instead of base_type.`,
+  );
+  return parts.join(" ");
+}
+
+function buildUnknownItemNameHint(rawUniqueName: string, dataPath?: string): string {
+  const normalized = normalizeTrade2InputText(rawUniqueName);
+  if (!normalized) {
+    return "Verify the exact PoE2 unique item name, or use base_type / category for non-unique items.";
+  }
+  const bases = loadBasesSafe(dataPath);
+  const parts: string[] = [];
+
+  const matchedBase = findCanonicalBaseInPack(normalized, bases);
+  if (matchedBase) {
+    parts.push(`"${normalized}" is an item base type, not a unique name — pass base_type: "${matchedBase}" instead of unique_name.`);
+  } else {
+    const embedded = findEmbeddedBaseType(normalized, [...Object.keys(bases), ...CANONICAL_TABLET_BASES]);
+    if (embedded) {
+      parts.push(`If searching a magic/rare item, drop affixes and pass base_type: "${embedded}" instead of unique_name.`);
+    }
+  }
+
+  const uniqueNames = loadUniquesSafe(dataPath).map((u) => u.n);
+  const foldedNorm = foldForNameMatch(normalized);
+  const suggestions = suggestTrade2Names(
+    normalized,
+    uniqueNames.filter((name) => foldForNameMatch(name) !== foldedNorm),
+    3,
+  );
+  if (suggestions.length > 0) {
+    parts.push(`Did you mean ${suggestions.map((s) => `"${s}"`).join(", ")}?`);
+  }
+
+  parts.push(
+    `Verify the exact PoE2 unique name (some uniques were renamed in PoE2 1.0 or only exist in PoE 1), or use base_type / category instead of unique_name.`,
+  );
+  return parts.join(" ");
+}
+
+function canonicalizeUniqueName(
+  rawUniqueName: string,
+  dataPath?: string,
+): { name: string; error?: string } {
+  const normalized = normalizeTrade2InputText(rawUniqueName);
+  if (!normalized) return { name: "" };
+  const matchedUnique = findMatchingUnique(normalized, dataPath);
+  if (matchedUnique) {
+    return { name: matchedUnique.n };
+  }
+  const bases = loadBasesSafe(dataPath);
+  const matchedBase = findCanonicalBaseInPack(normalized, bases);
+  if (matchedBase) {
+    return {
+      name: normalized,
+      error:
+        `Unknown PoE2 unique name "${normalized}": "${matchedBase}" is an item base type, not a unique name. ` +
+        `Pass base_type: "${matchedBase}" instead of unique_name. ` +
+        `poe2_trade_url can still build the query without searching.`,
+    };
+  }
+  return { name: normalized };
+}
+
+function validateTrade2BaseType(baseType: string, dataPath?: string): { canonical?: string; error: string | null } {
+  const normalized = normalizeTrade2InputText(baseType);
+  if (!normalized) return { error: null };
+  const { bases } = loadBasesPack10(dataPath);
+  const matchedBase = findCanonicalBaseInPack(normalized, bases);
+  if (matchedBase) return { canonical: matchedBase, error: null };
+  const hint = buildUnknownBaseTypeHint(normalized, dataPath);
+  return {
+    error:
+      `Unknown PoE2 item base type "${normalized}": refusing to POST a search that GGG would reject. ` +
+      `${hint} poe2_trade_url can still build the query without searching.`,
+  };
 }
 
 function dropUnresolvedStatFilters(params: Trade2LiveSearchParams, unresolved: Set<string>): Trade2LiveSearchParams {
@@ -2336,12 +2581,19 @@ export async function searchTrade2(
     }
   }
 
+  const effectiveParams: Trade2LiveSearchParams = { ...params };
   if (params.base_type && params.base_type.trim()) {
-    const baseTypeError = validateTrade2BaseType(params.base_type, opts.dataPath);
-    if (baseTypeError) throw new Error(baseTypeError);
+    const baseCheck = validateTrade2BaseType(params.base_type, opts.dataPath);
+    if (baseCheck.error) throw new Error(baseCheck.error);
+    effectiveParams.base_type = normalizeTrade2InputText(params.base_type);
+  }
+  if (params.unique_name && params.unique_name.trim()) {
+    const uniqueCheck = canonicalizeUniqueName(params.unique_name, opts.dataPath);
+    if (uniqueCheck.error) throw new Error(uniqueCheck.error);
+    effectiveParams.unique_name = uniqueCheck.name;
   }
 
-  let built = buildTrade2SearchUrl(params, opts.defaultLeague);
+  let built = buildTrade2SearchUrl(effectiveParams, opts.defaultLeague);
   // Raw IDs are only verifiable against the live stats list, so load it for those too.
   const hasUnverifiedRawId = (built.resolved_stats ?? []).some((r) => r.matchType === "id" && r.text === r.input);
   let statsFailure: string | null = null;
@@ -2364,7 +2616,7 @@ export async function searchTrade2(
         signal: opts.signal,
         ipcSocketPath: opts.ipcSocketPath,
       });
-      built = buildTrade2SearchUrl(params, opts.defaultLeague);
+      built = buildTrade2SearchUrl(effectiveParams, opts.defaultLeague);
     } catch (err) {
       statsError = err;
       statsFailure = err instanceof Error ? err.message : String(err);
@@ -2372,9 +2624,9 @@ export async function searchTrade2(
   }
 
   let unresolvedBeforeSearch = built.unresolved_stats ?? [];
-  if (unresolvedBeforeSearch.length > 0 && params.drop_unresolved === true) {
+  if (unresolvedBeforeSearch.length > 0 && effectiveParams.drop_unresolved === true) {
     const dropped = [...unresolvedBeforeSearch];
-    built = buildTrade2SearchUrl(dropUnresolvedStatFilters(params, new Set(dropped)), opts.defaultLeague);
+    built = buildTrade2SearchUrl(dropUnresolvedStatFilters(effectiveParams, new Set(dropped)), opts.defaultLeague);
     unresolvedBeforeSearch = built.unresolved_stats ?? [];
     if (unresolvedBeforeSearch.length === 0) {
       extraWarnings.push(
@@ -2575,6 +2827,53 @@ export async function searchTrade2(
       noCache: false,
     });
   };
+  const tryStaleFallback = (reason: string): Trade2SearchResult | null => {
+    const stale = readStaleDiskResult();
+    if (!stale) return null;
+    const partial = cloneResult(stale, true);
+    partial.partial = true;
+    partial.warnings = [
+      `${reason}; returned cached results (partial, fetched ${stale.provenance?.fetchedAt ?? "earlier"}).`,
+      ...(partial.warnings ?? []),
+    ];
+    return partial;
+  };
+  const getFallbackReasonForError = (err: unknown): string | null => {
+    if (err instanceof Trade2SoftTimeoutError) {
+      return `Live search timed out after ${err.softTimeoutMs}ms`;
+    }
+    if (err instanceof Trade2RequestError && err.code === "rate_limited") {
+      return `Live search is rate limited${err.retryAfterSec !== undefined ? ` (retry after ~${err.retryAfterSec}s)` : ""}`;
+    }
+    if (
+      err instanceof Trade2RequestError &&
+      err.code === "http_error" &&
+      (isTransientGatewayStatus(err.status) || err.queue?.circuit === "gateway")
+    ) {
+      return `Live search hit upstream gateway error (HTTP ${err.status}${err.retryAfterSec !== undefined ? `; retry after ~${err.retryAfterSec}s` : ""})`;
+    }
+    return null;
+  };
+  const runPostSearchWithFallback = async (
+    payload: Record<string, unknown>,
+  ): Promise<{ res: Response; partial?: Trade2SearchResult }> => {
+    try {
+      return { res: await postSearch(payload) };
+    } catch (err) {
+      const reason = getFallbackReasonForError(err);
+      if (reason) {
+        const partial = tryStaleFallback(reason);
+        if (partial) return { res: new Response(null, { status: 200 }), partial };
+      }
+      if (err instanceof Trade2SoftTimeoutError) {
+        throw new Trade2SoftTimeoutError(
+          `PoE2 Trade2 search timed out after ${err.softTimeoutMs}ms and no cached result was available. Try again or open search directly in browser: ${fallbackUrl}`,
+          { softTimeoutMs: err.softTimeoutMs, fallbackUrl },
+        );
+      }
+      throw err;
+    }
+  };
   const useFallback = (reason: string): Record<string, unknown> => {
     weightedExtract = buildUnauthWeightedFallbackPayload(fullPayload, 6);
     if (!weightedExtract) return fullPayload;
@@ -2586,34 +2885,15 @@ export async function searchTrade2(
     return weightedExtract.fallbackPayload;
   };
 
-  let searchRes: Response;
-  try {
-    searchRes = await postSearch(
-      anonymous && hasWeightGroup
-        ? useFallback(
-            'Unauthenticated PoE2 Trade2 API rejects type:"weight" queries ("Query is too complex"; set EXILE_MCP_POESESSID to run them signed in)',
-          )
-        : fullPayload,
-    );
-  } catch (err) {
-    if (err instanceof Trade2SoftTimeoutError) {
-      const stale = readStaleDiskResult();
-      if (stale) {
-        const partial = cloneResult(stale, true);
-        partial.partial = true;
-        partial.warnings = [
-          `Live search timed out after ${err.softTimeoutMs}ms; returned cached results (partial, fetched ${stale.provenance?.fetchedAt ?? "earlier"}).`,
-          ...(partial.warnings ?? []),
-        ];
-        return partial;
-      }
-      throw new Trade2SoftTimeoutError(
-        `PoE2 Trade2 search timed out after ${err.softTimeoutMs}ms and no cached result was available. Try again or open search directly in browser: ${fallbackUrl}`,
-        { softTimeoutMs: err.softTimeoutMs, fallbackUrl },
-      );
-    }
-    throw err;
-  }
+  const initialPost = await runPostSearchWithFallback(
+    anonymous && hasWeightGroup
+      ? useFallback(
+          'Unauthenticated PoE2 Trade2 API rejects type:"weight" queries ("Query is too complex"; set EXILE_MCP_POESESSID to run them signed in)',
+        )
+      : fullPayload,
+  );
+  if (initialPost.partial) return initialPost.partial;
+  let searchRes: Response = initialPost.res;
 
   let fellBackFromSignedIn = false;
   if (!anonymous && (searchRes.status === 401 || searchRes.status === 403)) {
@@ -2622,26 +2902,50 @@ export async function searchTrade2(
     anonymous = true;
     fellBackFromSignedIn = true;
     warnings.push("GGG rejected the EXILE_MCP_POESESSID session (expired or invalid); searched anonymously.");
-    searchRes = await postSearch(hasWeightGroup ? useFallback('Anonymous Trade2 rejects type:"weight" queries') : fullPayload);
+    const retryPost = await runPostSearchWithFallback(
+      hasWeightGroup ? useFallback('Anonymous Trade2 rejects type:"weight" queries') : fullPayload,
+    );
+    if (retryPost.partial) return retryPost.partial;
+    searchRes = retryPost.res;
   }
 
   if (!searchRes.ok) {
     let detail = await readTrade2ErrorMessage(searchRes);
     if (hasWeightGroup && !weightedExtract && isTrade2ComplexityError(detail)) {
-      searchRes = await postSearch(useFallback("GGG refused the signed-in weighted query as too complex"));
+      const fbPost = await runPostSearchWithFallback(
+        useFallback("GGG refused the signed-in weighted query as too complex"),
+      );
+      if (fbPost.partial) return fbPost.partial;
+      searchRes = fbPost.res;
       detail = searchRes.ok ? "" : await readTrade2ErrorMessage(searchRes);
     }
     const simpler = weightedExtract && isTrade2ComplexityError(detail) ? buildUnauthWeightedFallbackPayload(fullPayload, 3) : null;
     if (simpler) {
-      searchRes = await postSearch(simpler.fallbackPayload);
+      const simplerPost = await runPostSearchWithFallback(simpler.fallbackPayload);
+      if (simplerPost.partial) return simplerPost.partial;
+      searchRes = simplerPost.res;
       detail = searchRes.ok ? "" : await readTrade2ErrorMessage(searchRes);
       if (searchRes.ok) warnings.push("Simplified fallback query further (top 3 weighted stats) to fit unauthenticated API complexity cap.");
     }
     if (!searchRes.ok) {
+      if (searchRes.status >= 500) {
+        const partial = tryStaleFallback(`Live search failed (${detail})`);
+        if (partial) return partial;
+      }
       const hint = /unknown item base type/i.test(detail)
-        ? ` base_type "${params.base_type}" is not an exact item base: pass a unique's name as unique_name, and drop magic/rare affixes (e.g. "Ultimate Life Flask", not "Seething Ultimate Life Flask").`
-        : "";
-      throw new Error(`PoE2 Trade2 search failed (${detail}).${hint} Open search directly in browser: ${fallbackUrl}`);
+        ? buildUnknownBaseTypeHint(effectiveParams.base_type ?? params.base_type ?? "", opts.dataPath)
+        : /unknown item name/i.test(detail)
+          ? buildUnknownItemNameHint(effectiveParams.unique_name ?? params.unique_name ?? "", opts.dataPath)
+          : "";
+      throw new Trade2RequestError(
+        `PoE2 Trade2 search failed (${detail}).${hint ? ` ${hint}` : ""} Open search directly in browser: ${fallbackUrl}`,
+        {
+          code: "http_error",
+          status: searchRes.status,
+          policy: POLICY_TRADE_SEARCH,
+          fallbackUrl,
+        },
+      );
     }
   }
   // Assigned inside useFallback, which TypeScript cannot follow.
@@ -2767,18 +3071,27 @@ export async function searchTrade2(
     const batchIds = params.spread_sample
       ? spreadBatchIds(allIds, fetchTargetLimit)
       : selectFallbackBatchIds(allIds, fetchTargetLimit, Boolean(usedFallback?.usedBudgetCeilingSort));
-    items = await fetchTrade2Items(batchIds, {
-      ...opts,
-      queryId,
-      fallbackUrl: tradeUrl,
-      anonymous,
-      userAgent,
-      fetchImpl,
-      sleepImpl,
-      nowImpl,
-      maxRetries,
-      maxWaitMs,
-    });
+    try {
+      items = await fetchTrade2Items(batchIds, {
+        ...opts,
+        queryId,
+        fallbackUrl: tradeUrl,
+        anonymous,
+        userAgent,
+        fetchImpl,
+        sleepImpl,
+        nowImpl,
+        maxRetries,
+        maxWaitMs,
+      });
+    } catch (err) {
+      const reason = getFallbackReasonForError(err);
+      if (reason) {
+        const partial = tryStaleFallback(reason);
+        if (partial) return partial;
+      }
+      throw err;
+    }
   }
 
   if (params.exclude_base_types && params.exclude_base_types.length > 0 && items.length > 0) {

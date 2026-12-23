@@ -718,13 +718,14 @@ describe("live-item comp pricing regressions", () => {
       trade: trade(makeMockTradeFetch(bodies)),
     });
     expect(out.pricingMethod).toBe("live_comps");
-    // Level 0 passes BOTH base_type AND category, plus min_dps/min_pdps, min_quality, min_sockets, corrupted:false
+    // Level 0 passes BOTH base_type AND category, plus min_dps/min_pdps, min_quality, min_rune_sockets, corrupted:false
     expect(bodies[0].query.type).toBe("Warmonger Bow");
     expect(bodies[0].query.filters.type_filters.filters.category.option).toBe("weapon.bow");
     expect(bodies[0].query.filters.equipment_filters.filters.dps.min).toBe(Math.floor(637.5 * 0.9));
     expect(bodies[0].query.filters.equipment_filters.filters.pdps.min).toBe(Math.floor(450 * 0.9));
     expect(bodies[0].query.filters.type_filters.filters.quality.min).toBe(24);
-    expect(bodies[0].query.filters.misc_filters.filters.gem_sockets.min).toBe(3);
+    expect(bodies[0].query.filters.equipment_filters.filters.rune_sockets.min).toBe(3);
+    expect(bodies[0].query.filters.misc_filters.filters.gem_sockets).toBeUndefined();
     expect(bodies[0].query.filters.misc_filters.filters.corrupted.option).toBe("false");
   });
 
@@ -1762,5 +1763,247 @@ describe("Trust-2 honesty, comp integrity, and heuristic guards", () => {
     });
     expect(second.priceStatus).toBe("live_verified");
     expect(calls).toBe(firstCalls);
+  });
+});
+
+describe("PoE 2 1.0.0c live item comp pricing accuracy regressions", () => {
+  const HAVOC_SLICER = [
+    "Item Class: Two Hand Swords",
+    "Rarity: Rare",
+    "Havoc Slicer",
+    "Greatsword",
+    "--------",
+    "Quality: +20% (augmented)",
+    "Physical Damage: 404-910 (augmented)",
+    "Attacks per Second: 1.24 (augmented)",
+    "--------",
+    "Sockets: S S",
+    "--------",
+    "Item Level: 82",
+    "--------",
+    "168% increased Physical Damage",
+    "43% increased Physical Damage",
+    "24% increased Attack Speed",
+    "+3 to Level of all Attack Skills",
+    "+120 to Accuracy Rating",
+    "--------",
+    "Fractured Item",
+  ].join("\n");
+
+  const DECREE_OF_ACUITY = [
+    "Item Class: Helmets",
+    "Rarity: Unique",
+    "Decree of Acuity",
+    "Ancient Visor",
+    "--------",
+    "Quality: +20% (augmented)",
+    "Armour: 240 (augmented)",
+    "Energy Shield: 90 (augmented)",
+    "--------",
+    "Sockets: S S",
+    "--------",
+    "Item Level: 82",
+    "--------",
+    "+35% to Fire Resistance",
+    "+28% to Cold Resistance",
+    "+80 to maximum Life",
+    "--------",
+    "Corrupted",
+  ].join("\n");
+
+  const CHASE_ABYSS_TABLET_4MOD = [
+    "Item Class: Tablets",
+    "Rarity: Rare",
+    "Swarm Echo",
+    "Abyss Tablet",
+    "--------",
+    "Uses Remaining: 10",
+    "--------",
+    "Item Level: 82",
+    "--------",
+    "Abysses in Map have 35% increased chance to lead to an Abyssal Depths",
+    "22% increased Gold found in Map",
+    "18% increased Rarity of Items found",
+    "Monsters have 15% increased Ailment Threshold",
+  ].join("\n");
+
+  const makeSimpleFetch = (
+    searchBodies: any[],
+    onSearch: (body: any, idx: number) => { total: number; listings: Array<{ amount: number; currency: string }> },
+  ): typeof fetch => {
+    const listingsByQid = new Map<string, Array<{ amount: number; currency: string }>>();
+    return (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/trade2/search/")) {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        const idx = searchBodies.length;
+        searchBodies.push(body);
+        const res = onSearch(body, idx);
+        const qid = `QACC_${idx}`;
+        listingsByQid.set(qid, res.listings);
+        return new Response(
+          JSON.stringify({ id: qid, total: res.total, result: res.listings.map((_, k) => `${qid}_${k}`) }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/trade2/fetch/")) {
+        const rawIds = url.split("/fetch/")[1]!.split("?")[0]!.split(",");
+        const qid = rawIds[0]!.split("_").slice(0, 2).join("_");
+        const listings = listingsByQid.get(qid) ?? [];
+        return new Response(
+          JSON.stringify({
+            result: rawIds.map((id) => {
+              const k = Number(id.split("_").pop());
+              const price = listings[k]!;
+              return {
+                id,
+                listing: { price: { amount: price.amount, currency: price.currency, type: "~price" }, indexed: "2026-01-01T00:00:00Z", account: { name: `acc_${k}` } },
+                item: { name: "Mock Comp", typeLine: "Mock Base", ilvl: 82, properties: [], explicitMods: [] },
+              };
+            }),
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+  };
+
+  it("Havoc Slicer (815 pDPS 2H Greatsword) uses rune_sockets and avoids double-constraining local phys/AS mods alongside min_pdps", async () => {
+    const bodies: any[] = [];
+    const out = await priceItemWithComps({
+      item_text: HAVOC_SLICER,
+      liveComps: true,
+      divine_in_exalted: 250,
+      chaos_per_divine: 30,
+      trade: trade(
+        makeSimpleFetch(bodies, () => ({
+          total: 5,
+          listings: [
+            { amount: 25, currency: "divine" },
+            { amount: 28, currency: "divine" },
+            { amount: 30, currency: "divine" },
+            { amount: 32, currency: "divine" },
+            { amount: 35, currency: "divine" },
+          ],
+        })),
+      ),
+    });
+
+    expect(out.pricingMethod).toBe("live_comps");
+    expect(out.comps.usedLevel).toBe(0);
+    // Header pDPS = ((404 + 910) / 2) * 1.24 = 814.68 -> round1 = 814.7 -> floor(814.7 * 0.9) = 733
+    expect(bodies[0].query.filters.equipment_filters.filters.pdps.min).toBe(733);
+    expect(bodies[0].query.filters.equipment_filters.filters.dps.min).toBe(733);
+    expect(bodies[0].query.filters.equipment_filters.filters.rune_sockets.min).toBe(2);
+    expect(bodies[0].query.filters.misc_filters.filters.gem_sockets).toBeUndefined();
+    expect(bodies[0].query.filters.misc_filters.filters.fractured_item.option).toBe("true");
+
+    const statFilters0: Array<{ id: string }> = bodies[0].query.stats[0].filters;
+    const statLabels0 = out.comps.levels[0]!.stats.join("|");
+    // Raw local phys%, hybrid phys%, and attack speed must NOT double-constrain min_pdps/min_dps
+    expect(statLabels0).not.toMatch(/168% increased Physical Damage|43% increased Physical Damage|24% increased Attack Speed/i);
+    // Non-DPS high-value mod (+3 Attack Skills) MUST remain
+    expect(statLabels0).toMatch(/\+3 to Level of all Attack Skills/i);
+    expect(statFilters0.length).toBeGreaterThanOrEqual(1);
+    expect(out.keyMods.some((m) => m.label === "168% increased Physical Damage" && !m.included && m.omittedReason === "covered_by_pseudo")).toBe(true);
+    expect(out.caveat).not.toMatch(/socket filter was dropped/i);
+  });
+
+  it("Decree of Acuity (2-socket corrupted Unique) filters equipment_filters.rune_sockets at L0-L2 and warns if L3 drops the socket filter", async () => {
+    const l2Bodies: any[] = [];
+    const matchedL2 = await priceItemWithComps({
+      item_text: DECREE_OF_ACUITY,
+      liveComps: true,
+      divine_in_exalted: 250,
+      chaos_per_divine: 30,
+      trade: trade(
+        makeSimpleFetch(l2Bodies, (body) => {
+          const hasRuneSockets = body?.query?.filters?.equipment_filters?.filters?.rune_sockets?.min === 2;
+          const hasStats = (body?.query?.stats?.[0]?.filters?.length ?? 0) > 0;
+          if (hasRuneSockets && !hasStats) {
+            return {
+              total: 4,
+              listings: [
+                { amount: 2, currency: "divine" },
+                { amount: 2.2, currency: "divine" },
+                { amount: 2.5, currency: "divine" },
+                { amount: 3, currency: "divine" },
+              ],
+            };
+          }
+          return { total: 0, listings: [] };
+        }),
+      ),
+    });
+
+    expect(matchedL2.pricingMethod).toBe("live_comps");
+    expect(matchedL2.comps.usedLevel).toBe(2);
+    expect(matchedL2.estimatedMinDiv).toBeGreaterThanOrEqual(2);
+    // L0, L1, L2 must ALL use equipment_filters.rune_sockets.min = 2 (never misc_filters.gem_sockets)
+    expect(l2Bodies.length).toBeGreaterThanOrEqual(3);
+    for (const b of l2Bodies.slice(0, 3)) {
+      expect(b.query.filters.equipment_filters.filters.rune_sockets.min).toBe(2);
+      expect(b.query.filters.misc_filters.filters.gem_sockets).toBeUndefined();
+      expect(b.query.filters.misc_filters.filters.corrupted.option).toBe("true");
+    }
+    expect(matchedL2.caveat).not.toMatch(/socket filter was dropped/i);
+
+    clearCompPriceCache();
+    clearTrade2SearchCache();
+    resetTrade2RateLimitState();
+
+    const l3Bodies: any[] = [];
+    const fellBackL3 = await priceItemWithComps({
+      item_text: DECREE_OF_ACUITY,
+      liveComps: true,
+      divine_in_exalted: 250,
+      chaos_per_divine: 30,
+      trade: trade(
+        makeSimpleFetch(l3Bodies, (body) => {
+          if (body?.query?.filters?.equipment_filters?.filters?.rune_sockets?.min === 2) {
+            return { total: 0, listings: [] };
+          }
+          return {
+            total: 5,
+            listings: [
+              { amount: 3, currency: "exalted" },
+              { amount: 3, currency: "exalted" },
+              { amount: 4, currency: "exalted" },
+              { amount: 4, currency: "exalted" },
+              { amount: 5, currency: "exalted" },
+            ],
+          };
+        }),
+      ),
+    });
+
+    expect(fellBackL3.pricingMethod).toBe("live_comps");
+    expect(fellBackL3.caveat).toMatch(/2-socket rune filter was dropped/i);
+    expect(fellBackL3.sellingTips.some((t) => /Socket filter dropped.*2 rune socket/i.test(t))).toBe(true);
+  });
+
+  it("4-mod chase Tablet queries all 4 mods at L0 before relaxing to top3 -> top2 -> top1 -> bare floor", async () => {
+    const bodies: any[] = [];
+    let clock = 1_900_000_000_000;
+    const out = await priceItemWithComps({
+      item_text: CHASE_ABYSS_TABLET_4MOD,
+      liveComps: true,
+      divine_in_exalted: 250,
+      chaos_per_divine: 30,
+      trade: {
+        ...trade(makeSimpleFetch(bodies, () => ({ total: 0, listings: [] }))),
+        nowImpl: () => {
+          clock += 15_000;
+          return clock;
+        },
+      },
+    });
+
+    expect(out.priceStatus).toBe("no_live_comps");
+    expect(out.comps.levels.map((l) => l.stats.length)).toEqual([5, 4, 3, 2, 1]);
+    expect(bodies).toHaveLength(5);
+    expect(bodies[0].query.type).toBe("Abyss Tablet");
+    expect(bodies.map((b) => b.query.stats?.[0]?.filters?.length ?? 0)).toEqual([4, 3, 2, 1, 0]);
   });
 });

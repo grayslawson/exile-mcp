@@ -133,6 +133,7 @@ const BRACE_ENCHANT_RE = /^\{\s*(?:Enhancement|Enchant(?:ment)?(?:\s+Modifier)?)
 const BRACE_RUNE_RE = /^\{\s*(?:Rune\s+Modifier|Soul\s+Core\s+Modifier|Augmentation(?:\s+Modifier)?|Socketed(?:\s+Modifier)?|Bonded(?:\s+(?:Rune|Modifier))?)\b/i;
 const BRACE_DESECRATED_RE = /^\{\s*Desecrated\s+Modifier\b/i;
 const BRACE_CRAFTED_RE = /^\{\s*Crafted\s+Modifier\b/i;
+const BRACE_UNIQUE_RE = /^\{\s*Unique\s+Modifier\b/i;
 
 const TABLET_TYPE_RE = /\b(abyss|breach|delirium|expedition|irradiated|overseer|ritual|temple)(?:\s+precursor)?\s+tablet\b/i;
 const WAYSTONE_TITLE_TIER_RE = /\bwaystone\s*\(\s*tier\s+(\d+)\s*\)/i;
@@ -147,6 +148,7 @@ const RARE_MONSTERS_LINE_RE = /^Rare\s+Monsters:\s*\+?(-?\d+(?:\.\d+)?)%/i;
 const WAYSTONE_DROP_LINE_RE = /^Waystone\s+Drop\s+Chance:\s*\+?(-?\d+(?:\.\d+)?)%/i;
 const EXP_GAINED_LINE_RE = /^Experience\s+Gained:\s*\+?(-?\d+(?:\.\d+)?)%/i;
 const USES_LINE_RE = /^Uses(?:\s+Remaining)?:\s*(\d+)/i;
+const USES_REMAINING_LEADING_RE = /^(\d+)\s+uses?\s+remaining\b/i;
 const RADIUS_LINE_RE = /^Radius:\s*(.+)$/i;
 const DELIRIOUS_LINE_RE = /^Players\s+are\s+(\d+)%\s+Delirious\b/i;
 const ENDGAME_INSTRUCTION_LINE_RE = /^(?:Can be used in a (?:personal )?Map Device\b|Waystones can only be used once\.|Place into a (?:personal )?Map Device\b|Can be placed into a (?:Tower|Map Device)\b)/i;
@@ -172,7 +174,7 @@ function tryConsumeEndgameMetaLine(
   line: string,
   waystoneDraft: WaystoneMeta,
   tabletDraft: Partial<TabletMeta>,
-): { consumed: boolean; isWaystoneProp: boolean; isTabletProp: boolean } {
+): { consumed: boolean; isWaystoneProp: boolean; isTabletProp: boolean; preservePending?: boolean } {
   let m: RegExpMatchArray | null;
   if ((m = line.match(WAYSTONE_TIER_LINE_RE))) {
     waystoneDraft.tier = Number(m[1]);
@@ -218,6 +220,10 @@ function tryConsumeEndgameMetaLine(
     tabletDraft.usesRemaining = Number(m[1]);
     return { consumed: true, isWaystoneProp: false, isTabletProp: true };
   }
+  if ((m = line.match(USES_REMAINING_LEADING_RE))) {
+    tabletDraft.usesRemaining = Number(m[1]);
+    return { consumed: true, isWaystoneProp: false, isTabletProp: true, preservePending: true };
+  }
   if ((m = line.match(RADIUS_LINE_RE))) {
     tabletDraft.radius = m[1]!.replace(/\s*\(augmented\)\s*$/i, "").trim();
     return { consumed: true, isWaystoneProp: false, isTabletProp: true };
@@ -239,6 +245,7 @@ const POB_DETECT_RE = /^(?:Implicits:\s*\d+|Item Level:|Quality:|Sockets:|LevelR
 const CLEAN_ROLL_RANGE_RE = /(?<=\d)\([+-]?\d+(?:\.\d+)?(?:-[+-]?\d+(?:\.\d+)?)?\)/g;
 const CLEAN_BRACE_TAG_RE = /\{[^}]+\}/g;
 const CLEAN_PAREN_TAG_RE = /\s*\((?:fractured|desecrated|implicit|crafted|enchant|rune|unscalable|augmented|local)\)/gi;
+const CLEAN_UNSCALABLE_VALUE_RE = /\s*[—–-]\s*Unscalable\s+Value\s*$/i;
 const MULTI_WS_RE = /\s+/g;
 
 function parseBraceHeaderLine(line: string): {
@@ -276,6 +283,9 @@ function parseBraceHeaderLine(line: string): {
   }
   if (BRACE_CRAFTED_RE.test(line)) {
     return { section: "explicit", hint: null, needsGroupId: true, fractured: false, crafted: true };
+  }
+  if (BRACE_UNIQUE_RE.test(line)) {
+    return { section: "explicit", hint: null, needsGroupId: true, fractured: BRACE_FRACTURED_WORD_RE.test(line), crafted: false };
   }
   return { section: null, hint: null, needsGroupId: false, fractured: false, crafted: false };
 }
@@ -474,7 +484,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
       if (endgameMeta.consumed) {
         if (endgameMeta.isWaystoneProp) sawWaystoneProp = true;
         if (endgameMeta.isTabletProp) sawTabletProp = true;
-        resetPending();
+        if (!endgameMeta.preservePending) resetPending();
         continue;
       }
 
@@ -614,7 +624,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
         if (endgameMeta.consumed) {
           if (endgameMeta.isWaystoneProp) sawWaystoneProp = true;
           if (endgameMeta.isTabletProp) sawTabletProp = true;
-          resetPending();
+          if (!endgameMeta.preservePending) resetPending();
           continue;
         }
 
@@ -652,7 +662,9 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
         const isRuneLine = /\{rune\}|\(rune\)/i.test(line);
 
         if (/^"/.test(line)) continue;
-        if (isFlavourTextLine(line)) {
+        const underBraceHeader =
+          pendingSection != null || pendingHint != null || pendingFractured || pendingCrafted;
+        if (!underBraceHeader && isFlavourTextLine(line)) {
           resetPending();
           continue;
         }
@@ -752,6 +764,7 @@ function cleanModLine(line: string): string {
     .replace(CLEAN_ROLL_RANGE_RE, "")
     .replace(CLEAN_BRACE_TAG_RE, "")
     .replace(CLEAN_PAREN_TAG_RE, "")
+    .replace(CLEAN_UNSCALABLE_VALUE_RE, "")
     .replace(MULTI_WS_RE, " ")
     .trim();
 }

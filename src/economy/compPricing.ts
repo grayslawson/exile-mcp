@@ -548,6 +548,14 @@ function buildTabletLevelCandidates(
     }));
 
   const candidates: CompLevelCandidate[] = [];
+  if (rankedMods.length >= 4) {
+    const top4 = rankedMods.slice(0, 4);
+    candidates.push({
+      tag: "tablet",
+      labels: [canonicalBase ?? "Tablet", ...top4.map((c) => c.label)],
+      params: { ...baseCommon, stats: makeStats(top4, 0.9) },
+    });
+  }
   if (rankedMods.length >= 2) {
     const top3 = rankedMods.slice(0, 3);
     candidates.push({
@@ -687,6 +695,37 @@ export function buildCompStats(
   return { pseudo, mods, omitted };
 }
 
+function stripLocalModNoise(line: string): string {
+  return line
+    .replace(/\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)/g, "")
+    .replace(/\s*\((?:local|fractured|desecrated|implicit|crafted|enchant|rune|unscalable|augmented)\)/gi, "")
+    .trim();
+}
+
+/**
+ * When Trade2 `equipment_filters.{pdps,edps,dps}.min` is already active from the weapon's
+ * header damage & APS, also filtering by raw local phys/ele/AS explicit mods double-constrains
+ * the search and eliminates valid equivalent-DPS comps. Preserve fractured rolls as base anchors.
+ */
+function isWeaponModCoveredByDpsFilter(
+  mod: CompStat,
+  filters: { minDps?: number; minPdps?: number; minEdps?: number },
+): boolean {
+  if (mod.fractured) return false;
+  const clean = stripLocalModNoise(mod.label);
+  if (filters.minPdps != null) {
+    if (/^\d+(?:\.\d+)?%\s+increased\s+Physical\s+Damage(?:\s*,\s*\+\d+\s+to\s+Accuracy\s+Rating)?$/i.test(clean)) return true;
+    if (/^Adds\s+\d+(?:\.\d+)?\s+to\s+\d+(?:\.\d+)?\s+Physical\s+Damage$/i.test(clean)) return true;
+  }
+  if (filters.minEdps != null) {
+    if (/^Adds\s+\d+(?:\.\d+)?\s+to\s+\d+(?:\.\d+)?\s+(?:Fire|Cold|Lightning)\s+Damage$/i.test(clean)) return true;
+  }
+  if (filters.minDps != null || filters.minPdps != null || filters.minEdps != null) {
+    if (/^\d+(?:\.\d+)?%\s+increased\s+Attack\s+Speed$/i.test(clean)) return true;
+  }
+  return false;
+}
+
 function levelParams(
   stats: { pseudo: CompStat[]; mods: CompStat[] },
   lvl: (typeof LEVELS)[number],
@@ -705,11 +744,6 @@ function levelParams(
   levelIndex = 0,
 ): CompLevelCandidate {
   const minCharmSlots = headerMetrics.charmSlots != null && headerMetrics.charmSlots >= 2 ? headerMetrics.charmSlots : undefined;
-  const filteredMods =
-    minCharmSlots != null
-      ? stats.mods.filter((m) => !/\bCharm\s+Slots?\b/i.test(m.label))
-      : stats.mods;
-  const chosen = [...stats.pseudo.slice(0, 4), ...filteredMods.slice(0, lvl.mods)];
   const defenceGear = isDefenceGearClass(item.itemClass);
   const def = item.defences;
   const minEs = defenceGear && def?.energyShield ? Math.floor(def.energyShield * lvl.defFactor) : undefined;
@@ -733,10 +767,18 @@ function levelParams(
       ? Math.floor(headerMetrics.edps * lvl.defFactor)
       : undefined;
 
+  const filteredMods = stats.mods.filter((m) => {
+    if (minCharmSlots != null && /\bCharm\s+Slots?\b/i.test(m.label)) return false;
+    if (isWeaponModCoveredByDpsFilter(m, { minDps, minPdps, minEdps })) return false;
+    return true;
+  });
+  const chosen = [...stats.pseudo.slice(0, 4), ...filteredMods.slice(0, lvl.mods)];
+
   const sockets = item.sockets ?? 0;
   const exceptionalSockets = isExceptionalSocketsForClass(item.itemClass ?? "", sockets);
   const minSockets =
     sockets > 0 && (exceptionalSockets || (sockets >= 2 && levelIndex <= 1)) ? sockets : undefined;
+  const isSkillGem = Boolean(item.itemClass && /\bgems?\b/i.test(item.itemClass));
   const minQuality = (item.quality ?? 0) > 20 ? (lvl.base ? item.quality : 21) : undefined;
   const minSpirit =
     headerMetrics.spirit != null && headerMetrics.spirit > 0
@@ -771,7 +813,7 @@ function levelParams(
       ...(minDps != null ? { min_dps: minDps } : {}),
       ...(minPdps != null ? { min_pdps: minPdps } : {}),
       ...(minEdps != null ? { min_edps: minEdps } : {}),
-      ...(minSockets != null ? { min_sockets: minSockets } : {}),
+      ...(minSockets != null ? (isSkillGem ? { min_sockets: minSockets } : { min_rune_sockets: minSockets }) : {}),
       ...(minQuality != null ? { min_quality: minQuality } : {}),
       ...(minSpirit != null ? { min_spirit: minSpirit } : {}),
       ...(minCharmSlots != null ? { min_charm_slots: minCharmSlots } : {}),
@@ -858,6 +900,7 @@ function buildCleanCraftingBaseCandidates(
     limit: CHEAPEST_N,
   };
 
+  const isSkillGem = Boolean(item.itemClass && /\bgems?\b/i.test(item.itemClass));
   const rareEquipFilters = {
     ...(minEs != null ? { min_es: minEs } : {}),
     ...(minEv != null ? { min_evasion: minEv } : {}),
@@ -865,12 +908,12 @@ function buildCleanCraftingBaseCandidates(
     ...(minDps != null ? { min_dps: minDps } : {}),
     ...(minPdps != null ? { min_pdps: minPdps } : {}),
     ...(minEdps != null ? { min_edps: minEdps } : {}),
-    ...(minSocketsStrict != null ? { min_sockets: minSocketsStrict } : {}),
+    ...(minSocketsStrict != null ? (isSkillGem ? { min_sockets: minSocketsStrict } : { min_rune_sockets: minSocketsStrict }) : {}),
     ...(minSpirit != null ? { min_spirit: minSpirit } : {}),
   };
 
   const magicEquipFilters = {
-    ...(minSocketsExceptional != null ? { min_sockets: minSocketsExceptional } : {}),
+    ...(minSocketsExceptional != null ? (isSkillGem ? { min_sockets: minSocketsExceptional } : { min_rune_sockets: minSocketsExceptional }) : {}),
   };
 
   const candidates: CompLevelCandidate[] = [];
@@ -1062,7 +1105,7 @@ function buildUniqueLevelCandidates(
       labels: [item.name, ...s0.labels],
       params: {
         ...baseCommon,
-        ...(minSockets != null ? { min_sockets: minSockets } : {}),
+        ...(minSockets != null ? { min_rune_sockets: minSockets } : {}),
         ...(minQuality != null ? { min_quality: minQuality } : {}),
         ...(minSpirit != null ? { min_spirit: minSpirit } : {}),
         ...(minCharmSlots != null ? { min_charm_slots: minCharmSlots } : {}),
@@ -1075,7 +1118,7 @@ function buildUniqueLevelCandidates(
       labels: [item.name, ...s1.labels],
       params: {
         ...baseCommon,
-        ...(minSockets != null ? { min_sockets: minSockets } : {}),
+        ...(minSockets != null ? { min_rune_sockets: minSockets } : {}),
         stats: s1.stats,
       },
     });
@@ -1085,7 +1128,7 @@ function buildUniqueLevelCandidates(
     labels: [item.name, ...(minSockets != null ? [`${minSockets}+ sockets`] : [])],
     params: {
       ...baseCommon,
-      ...(minSockets != null ? { min_sockets: minSockets } : {}),
+      ...(minSockets != null ? { min_rune_sockets: minSockets } : {}),
       ...(minQuality != null ? { min_quality: minQuality } : {}),
       ...(minCharmSlots != null ? { min_charm_slots: minCharmSlots } : {}),
     },
@@ -1621,6 +1664,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     report: CompLevelReport;
     tag?: CompCandidateTag;
     labels: string[];
+    params: Trade2LiveSearchParams;
   };
   let best: BestComp | null = null;
   const currentBest = (): BestComp | null => best;
@@ -1800,6 +1844,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
         report,
         tag: candidate.tag,
         labels: candidate.labels,
+        params: candidate.params,
       };
     }
     // Stop as soon as level 0 meets MIN_USABLE (preserving tighter level-0 comps), or when >= minComps.
@@ -1832,17 +1877,21 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
   // Re-widen `best` after the closure assignments above (TypeScript flow analysis does not track them).
   best = currentBest();
 
-  const updateKeyModsForLevel = (chosenLabels: readonly string[]) => {
+  const updateKeyModsForLevel = (chosenLabels: readonly string[], dpsFilters?: { minDps?: number; minPdps?: number; minEdps?: number }) => {
     const chosenSet = new Set(chosenLabels.map((l) => l.toLowerCase()));
+    const hasDpsFilter = dpsFilters != null && (dpsFilters.minDps != null || dpsFilters.minPdps != null || dpsFilters.minEdps != null);
     keyMods = keyMods.map((km) => {
       if (km.omittedReason && km.omittedReason !== "level_limit") return km;
       if (chosenSet.has(km.label.toLowerCase())) {
         return { label: km.label, included: true, ...(km.fractured ? { fractured: true } : {}), ...(km.desecrated ? { desecrated: true } : {}) };
       }
+      const coveredByDps =
+        hasDpsFilter &&
+        isWeaponModCoveredByDpsFilter({ label: km.label, fractured: km.fractured }, dpsFilters!);
       return {
         label: km.label,
         included: false,
-        omittedReason: "level_limit",
+        omittedReason: coveredByDps ? "covered_by_pseudo" : "level_limit",
         ...(km.fractured ? { fractured: true } : {}),
         ...(km.desecrated ? { desecrated: true } : {}),
       };
@@ -1850,7 +1899,11 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
   };
 
   if (best) {
-    updateKeyModsForLevel(best.labels);
+    updateKeyModsForLevel(best.labels, {
+      minDps: best.params.min_dps,
+      minPdps: best.params.min_pdps,
+      minEdps: best.params.min_edps,
+    });
   }
 
   const rate = `1 div = ${Math.round(conv.chaosPerDivine * 10) / 10} chaos = ${Math.round(conv.chaosPerDivine / conv.chaosPerExalted)} ex`;
@@ -1915,6 +1968,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
         report: fracturedFloorReport,
         tag: "clean_fractured_floor",
         labels: fracturedFloorReport.stats,
+        params: cleanBasePlan!.fracturedFloorCandidate!.params,
       };
     } else {
       const floorNote = `Bare single-fractured ${baseLabel} floor (${fracturedFloor.mod}, ${ilvlNote}fractured: true): ${fracturedFloor.div} div from ${fracturedFloor.count} comp(s). Never vendor or list below the bare fractured base.`;
@@ -1980,10 +2034,23 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     });
   }
 
+  const itemSockets = item.sockets ?? 0;
+  const isSkillGemItem = Boolean(item.itemClass && /\bgems?\b/i.test(item.itemClass));
+  const socketFilterDroppedNote = (target: BestComp): { tip: string; caveat: string } | null => {
+    if (isSkillGemItem || isTablet || isWaystone || !(itemSockets > 0)) return null;
+    const matters = isUnique || itemSockets >= 2 || isExceptionalSocketsForClass(item.itemClass ?? "", itemSockets);
+    if (!matters || target.params.min_rune_sockets != null) return null;
+    return {
+      tip: `Socket filter dropped (${itemSockets} rune socket(s) not matched at relaxation level ${target.level}): verify ${itemSockets}-socket listings manually before pricing.`,
+      caveat: `Note: ${itemSockets}-socket rune filter was dropped at relaxation level ${target.level} due to sparse listings — prices may reflect lower-socket copies.`,
+    };
+  };
+
   // Never mark < MIN_USABLE (1-2 comps) or level-3 (1-mod 55% standard fallback) as live_verified.
   const isLooseOneModFallback = best.tag === "standard" && best.level >= 3;
   const rawSum = summarizeCompPrices(best.chaos);
   if (rawSum.kept < MIN_USABLE || isLooseOneModFallback) {
+    const droppedSockets = socketFilterDroppedNote(best);
     return buildNoCompsResult({
       status: "thin_market",
       reason: isLooseOneModFallback
@@ -1996,6 +2063,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
       outliersRemoved: rawSum.removed,
       chaos: { q1: rawSum.q1, median: rawSum.median, q3: rawSum.q3, min: rawSum.min, max: rawSum.max },
       searchUrl: best.url,
+      ...(droppedSockets ? { extraTips: [droppedSockets.tip], extraCaveat: droppedSockets.caveat } : {}),
     });
   }
   const floorChaosMin = fracturedFloor?.chaos.q1 ?? null;
@@ -2054,6 +2122,12 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
         `Bare single-fractured ${baseLabel} floor is ${fracturedFloor.div} div (${fracturedFloor.count} comps on ${fracturedFloor.mod}) — do not list below the bare fractured base floor.${floorRaisedPrice ? " Estimate floor was raised to match it." : ""}`,
       );
     }
+  }
+
+  const droppedSockets = socketFilterDroppedNote(best);
+  if (droppedSockets) {
+    sellingTips.unshift(droppedSockets.tip);
+    caveat += ` ${droppedSockets.caveat}`;
   }
 
   if (desecratedInfo?.hasUnrevealedDesecrated) {

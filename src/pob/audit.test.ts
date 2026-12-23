@@ -164,4 +164,36 @@ describe("poe2_pob_audit 1.0 campaign checklist & enemyIsBoss calibration warnin
     expect(audit.config_warnings?.some((w) => /70\/100 Spirit/i.test(w))).toBe(true);
     expect(audit.config_warnings?.some((w) => /20%\/30% Ele Res/i.test(w))).toBe(true);
   });
+
+  it("does not flag 0%-quality support gems on a maxed Level 20 / 20% Quality active skill (Eviscerate), and still flags 0%-quality active skills", () => {
+    const mkSkillsXml = (activeQual: number) => `<PathOfBuilding2>
+      <Build className="Warrior" ascendClassName="Warbringer" level="92" mainSocketGroup="1"/>
+      <Skills>
+        <Skill enabled="true">
+          <Gem nameSpec="Eviscerate" level="20" quality="${activeQual}" enabled="true"/>
+          <Gem nameSpec="Brutality" gemId="Metadata/Items/Gems/SupportGemBrutality" level="1" quality="0" enabled="true"/>
+          <Gem nameSpec="Close Combat" gemId="Metadata/Items/Gems/SupportGemCloseCombat" level="1" quality="0" enabled="true"/>
+          <Gem nameSpec="Heft" gemId="Metadata/Items/Gems/SupportGemHeft" level="1" quality="0" enabled="true"/>
+          <Gem nameSpec="Martial Tempo" gemId="Metadata/Items/Gems/SupportGemMartialTempo" level="1" quality="0" enabled="true"/>
+          <Gem nameSpec="Concentrated Effect" gemId="Metadata/Items/Gems/SupportGemConcentratedEffect" level="1" quality="0" enabled="true"/>
+        </Skill>
+      </Skills>
+      <PlayerStat stat="CombinedDPS" value="400000"/>
+      <PlayerStat stat="TotalEHP" value="45000"/>
+      <PlayerStat stat="Life" value="4000"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+    </PathOfBuilding2>`;
+
+    const maxedAudit = auditPobBuild(parsePobBuild(mkSkillsXml(20)));
+    expect(maxedAudit.bottlenecks.some((b) => /0% quality/i.test(b.issue))).toBe(false);
+
+    const zeroActiveAudit = auditPobBuild(parsePobBuild(mkSkillsXml(0)));
+    const qualBottleneck = zeroActiveAudit.bottlenecks.find((b) => /0% quality/i.test(b.issue));
+    expect(qualBottleneck).toBeDefined();
+    expect(qualBottleneck!.issue).toMatch(/1 active main skill gem.*Eviscerate/i);
+    expect(qualBottleneck!.issue).not.toMatch(/Brutality|Close Combat|Heft/i);
+    expect(qualBottleneck!.fix).not.toMatch(/high-impact supports/i);
+  });
 });

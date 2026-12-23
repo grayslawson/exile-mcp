@@ -600,6 +600,14 @@ export const CATEGORY_ALIASES: Record<string, string> = {
   rings: "accessory.ring",
   jewel: "jewel",
   jewels: "jewel",
+
+  // Endgame items (Waystones & Tablets)
+  waystone: "map.waystone",
+  waystones: "map.waystone",
+  tablet: "map.tablet",
+  tablets: "map.tablet",
+  "precursor tablet": "map.tablet",
+  "precursor tablets": "map.tablet",
 };
 
 export function resolveTrade2Category(raw?: string): string | undefined {
@@ -1956,6 +1964,21 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
     text: "Abysses in Map have #% increased chance to lead to an Abyssal Depths",
     aliases: ["abyssal depths", "increased abyssal depths"],
   },
+  {
+    id: "explicit.stat_1276056105",
+    text: "#% increased Gold found in Map (Gold Piles)",
+    aliases: [
+      "#% increased Gold found in Map",
+      "#% increased Gold found in this Area (Gold Piles)",
+      "gold found in map",
+      "increased gold found in map",
+    ],
+  },
+  {
+    id: "explicit.stat_3675300253",
+    text: "Strikes deal Splash Damage",
+    aliases: ["strikes deal splash", "splash damage"],
+  },
 ];
 
 const TRADE2_STAT_ID_RE =
@@ -1970,7 +1993,7 @@ function foldStatText(raw: string): string {
     .replace(/\((?:local|global)\)/gi, "")
     .replace(/\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?/g, "#")
     .replace(/#+/g, "#")
-    .replace(/\+(?=#)/g, "")
+    .replace(/\+\s*(?=#)/g, "")
     .replace(/[.,;:]+$/g, "")
     .replace(/\s+/g, " ")
     .trim()

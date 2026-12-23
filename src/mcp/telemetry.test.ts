@@ -1294,27 +1294,27 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
       itemClass: "Body Armours",
       ilvl: 80,
       unknownMods: [
-        "+142 to Armour",
-        "Adds 12 to 24 Fire Damage to Attacks",
+        "+142 to Mythic Ward",
+        "Adds 12 to 24 Astral Damage to Attacks",
         "https://evil.example/leak?x=1",
         "email@example.com",
-        "+18% to Fire Resistance",
-        "+25% to Cold Resistance",
-        "+30% to Lightning Resistance",
-        "+40% to Chaos Resistance",
+        "+18% to Mythic Resistance",
+        "+(20-25)% to Astral Resistance",
+        "+(#-#)% to Cosmic Resistance",
+        "+40% to Void Resistance",
         "Extra very long mod description exceeding eighty characters should be truncated cleanly at eighty chars",
       ],
     });
     expect(parsedUnknown.unknownModTemplates).toEqual([
-      "+# to Armour",
-      "Adds # to # Fire Damage to Attacks",
-      "+#% to Fire Resistance",
-      "+#% to Cold Resistance",
-      "+#% to Lightning Resistance",
+      "+# to Mythic Ward",
+      "Adds # to # Astral Damage to Attacks",
+      "+#% to Mythic Resistance",
+      "+#% to Astral Resistance",
+      "+#% to Cosmic Resistance",
     ]);
     expect((parsedUnknown.unknownModTemplates as string[]).length).toBe(5);
 
-    // 1b. Flavour prose and known 1.0 wordings are excluded from unknownModTemplates; real unknown mods remain.
+    // 1b. Flavour prose, known 1.0 wordings, and bundled pool mods (including bare range forms) are excluded; real unknown mods remain.
     const parsedFlavourAndKnown = extractTelemetryOutcome("poe2_parse_item", {
       itemClass: "Body Armours",
       ilvl: 80,
@@ -1324,12 +1324,26 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
         "18% increased maximum Mana",
         "Deal no Elemental Damage",
         "+18% to Fire Resistance",
-        "Adds 12 to 24 Fire Damage to Attacks",
+        "+(10-15)% to Lightning Resistance",
+        "+(#-#)% to Cold Resistance",
+        "+(#-#)% to Chaos Resistance",
+        "+(#-#)% to all Elemental Resistances",
+        "+(#-#) to maximum Life",
+        "+(#-#) to Intelligence",
+        "+(#-#) to all Attributes",
+        "(#-#)% increased Rarity of Items found",
+        "(#-#)% increased Energy Shield",
+        "+(#-#) to maximum Energy Shield",
+        "+(#-#) to Dexterity",
+        "+(#-#) to Strength",
+        "When you kill a Rare monster, you gain its Modifiers for 20 seconds",
+        "+18% to Mythic Resistance",
+        "Adds 12 to 24 Astral Damage to Attacks",
       ],
     });
     expect(parsedFlavourAndKnown.unknownModTemplates).toEqual([
-      "+#% to Fire Resistance",
-      "Adds # to # Fire Damage to Attacks",
+      "+#% to Mythic Resistance",
+      "Adds # to # Astral Damage to Attacks",
     ]);
     const parsedOnlyFlavour = extractTelemetryOutcome("poe2_parse_item", {
       itemClass: "Body Armours",
@@ -1337,6 +1351,30 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
       unknownMods: ["The dead remember every blow.", "Enemies Pinned by you are Pacified"],
     });
     expect(parsedOnlyFlavour.unknownModTemplates).toBe(0);
+
+    // 1c. All 15 reported GitHub telemetry templates (#152, #153, #157-#169) are suppressed cleanly.
+    const parsedReported15 = extractTelemetryOutcome("poe2_parse_item", {
+      itemClass: "Rings",
+      ilvl: 82,
+      unknownMods: [
+        "#% increased maximum Mana",
+        "+(#-#) to Strength",
+        "+(#-#) to Dexterity",
+        "+(#-#) to maximum Energy Shield",
+        "When you kill a Rare monster, you gain its Modifiers for # seconds",
+        "(#-#)% increased Energy Shield",
+        "(#-#)% increased Rarity of Items found",
+        "+(#-#) to all Attributes",
+        "+(#-#) to Intelligence",
+        "+(#-#) to maximum Life",
+        "+(#-#)% to all Elemental Resistances",
+        "+(#-#)% to Chaos Resistance",
+        "+(#-#)% to Cold Resistance",
+        "+(#-#)% to Fire Resistance",
+        "+(#-#)% to Lightning Resistance",
+      ],
+    });
+    expect(parsedReported15.unknownModTemplates).toBe(0);
 
     // 2. Validator self-block / unrecognized tokens + sanitizeTelemetryValue preserving actionToken while stripping secrets
     const replaced = extractTelemetryOutcome("poe2_craft_next", {
