@@ -134,6 +134,7 @@ const TOOL_MODULE_MAP: Readonly<Record<string, ExileMcpModule>> = {
   poe2_build_guides: "meta",
   poe2_creators_manage: "meta",
   poe2_submit_feedback: "meta",
+  poe2_client_log: "meta",
 
   // memory
   poe2_memory: "memory",

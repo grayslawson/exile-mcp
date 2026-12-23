@@ -5,7 +5,7 @@
 These are recorded fixture results. Each section identifies the tested release and its limitations. Run the commands below to measure the version you have installed.
 
 ```bash
-npx -y exile-mcp@latest doctor          # Verifies Node >=24, 105 bundled mod pools, 66 tools, 13 resources, 6 prompts
+npx -y exile-mcp@latest doctor          # Verifies Node >=24, 105 bundled mod pools, 67 tools, 13 resources, 6 prompts
 npx -y exile-mcp@latest eval            # Runs all 33 deterministic & real-world PoE2 1.0 conformance checks
 npx -y exile-mcp@latest eval --pricing  # Runs the 16-item empirical PoE2 1.0 pricing calibration backtest
 npx -y exile-mcp@latest eval --real     # Runs the 12 fixtured real-world PoE2 1.0 player question evals
