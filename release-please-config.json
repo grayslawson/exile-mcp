@@ -24,10 +24,10 @@
   "packages": {
     ".": {
       "package-name": "exile-mcp",
-      "release-as": "1.0.0",
       "changelog-path": "CHANGELOG.md",
       "extra-files": [
         { "type": "generic", "path": "src/version.ts" },
+        { "type": "generic", "path": "llms.txt" },
         { "type": "json", "path": "server.json", "jsonpath": "$.version" },
         { "type": "json", "path": "server.json", "jsonpath": "$.packages[0].version" },
         { "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" },
