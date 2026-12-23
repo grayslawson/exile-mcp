@@ -8,6 +8,13 @@
  */
 export const DEFAULT_EX_PER_DIV = 266;
 
+/**
+ * Exalted-per-Chaos fallback used when a dated community snapshot quotes a drop
+ * in Chaos Orbs instead of ex or div. Mirrors `DEFAULT_CRAFT_PRICES.chaosEx`
+ * (live 1.0.0c poe2scout Chaos Orb price, 11.79 ex per Chaos Orb); never a live rate.
+ */
+export const DEFAULT_EX_PER_CHAOS = 11.79;
+
 /** Where an Ex:Div value came from, surfaced in tool output alongside `ex_per_div`. */
 export type ExPerDivSource =
   | "caller"

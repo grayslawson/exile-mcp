@@ -1,5 +1,5 @@
 import type { AffixSide, CraftPrices, ForgemarkConfig, ModPoolSpec, ModTierSpec } from "../types.js";
-import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
+import { DEFAULT_EX_PER_CHAOS, DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { ALLOY_CATALOG_1_0, type AlloySpec } from "../data/alloys-1.0.js";
 import {
   BLOODFORGED_KNOWN_MODS,
@@ -211,7 +211,7 @@ export const DEFAULT_CRAFT_PRICES: Required<CraftPrices> & {
   dextralExaltEx: 13.34,
   greaterExaltOmenEx: 6.03,
   whittlingEx: 1163.06,
-  chaosEx: 11.79,
+  chaosEx: DEFAULT_EX_PER_CHAOS,
   greaterChaosEx: 32.24,
   perfectChaosEx: 891.48,
   catalysingEx: 24.57,

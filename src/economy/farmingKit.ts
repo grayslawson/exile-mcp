@@ -6,6 +6,12 @@ import {
   type Trade2SearchParams,
 } from "../trade/url.js";
 import { POE2_FARMING_STRATEGIES, type FarmingStrategy } from "./strategies.js";
+import {
+  CASTLE_WAYSTONE_REWARD_SCALING_DISCLOSURE,
+  CASTLE_WAYSTONE_REWARD_SCALING_STATUS,
+  CASTLE_WAYSTONE_TIER_SCALING_1_0,
+  STRONGHOLD_SUPPLIES_PRIORITY_1_0,
+} from "../data/conquerors-1.0.js";
 
 export type FarmingKitPresetId =
   | "abyss_low"
@@ -32,6 +38,20 @@ export interface GenerateFarmingKitInput {
   corrupted_waystones?: boolean;
 }
 
+export interface FarmingKitCastleTierRow {
+  tier: number;
+  monster_level: number;
+  confirmed_effect: string;
+}
+
+export interface FarmingKitConquerorsBlock {
+  /** Castle Treasury Reforging / Castle Warlord / Siege reward scaling by Waystone tier is unconfirmed in 1.0.0/1.0.0c. */
+  castle_waystone_reward_scaling: typeof CASTLE_WAYSTONE_REWARD_SCALING_STATUS;
+  castle_waystone_disclosure: string;
+  castle_waystone_tiers: FarmingKitCastleTierRow[];
+  stronghold_supplies_priority: string[];
+}
+
 export interface FarmingKitResult {
   preset: FarmingKitPresetId;
   title: string;
@@ -44,6 +64,7 @@ export interface FarmingKitResult {
   waystone_trade_url: string;
   waystone_regex: string;
   checklist: string[];
+  conquerors: FarmingKitConquerorsBlock;
 }
 
 interface FarmingKitPresetSpec {
@@ -387,5 +408,17 @@ export function generateFarmingKit(input: GenerateFarmingKitInput): FarmingKitRe
     waystone_trade_url: waystoneTrade.url,
     waystone_regex: compiledRegex.regex,
     checklist: [...spec.checklist],
+    conquerors: {
+      castle_waystone_reward_scaling: CASTLE_WAYSTONE_REWARD_SCALING_STATUS,
+      castle_waystone_disclosure: CASTLE_WAYSTONE_REWARD_SCALING_DISCLOSURE,
+      castle_waystone_tiers: CASTLE_WAYSTONE_TIER_SCALING_1_0.map((row) => ({
+        tier: row.tier,
+        monster_level: row.areaLevel,
+        confirmed_effect: row.confirmedEffect,
+      })),
+      stronghold_supplies_priority: STRONGHOLD_SUPPLIES_PRIORITY_1_0.map(
+        (step) => `${step.order}. ${step.action} — ${step.detail}`,
+      ),
+    },
   };
 }

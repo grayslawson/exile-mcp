@@ -809,7 +809,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_boss_ev",
     description:
-      "Compute PoE2 Pinnacle boss entry cost vs chase drop EV and ROI using static baseline estimates. Not live telemetry; verify live fragment and chase drop prices via poe2_prices_live. Read-only offline table; returns { bosses, assumptions, provenance }.",
+      "Compute PoE2 Pinnacle boss entry cost vs chase drop EV and ROI using static baseline estimates. Not live telemetry; verify live fragment and chase drop prices via poe2_prices_live. Read-only offline table; returns { bosses, assumptions, provenance, provenance_by_boss } with per-row provenance (Vessel of Kulemak is a 100-run community sample with 2026-12-22 dated prices; the other bosses stay provisional pre-launch estimates).",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: { type: "object", properties: {} },
   },
@@ -866,7 +866,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_farming_kit",
     description:
-      "Build a ready-to-run PoE2 Atlas farming kit: Master, biomes, Atlas/Tablet notes, Trade2 Waystone and Tablet URLs, and checklist. Includes a zero-false-positive Waystone regex; read-only offline; supports abyss_low/mid/high, breach, ritual, delirium, and freeform aliases.",
+      "Build a ready-to-run PoE2 Atlas farming kit: Master, biomes, Atlas/Tablet notes, Trade2 Waystone and Tablet URLs, checklist, and a Conquerors 1.0 block (16-tier Castle Waystone area-level table with Castle reward scaling left unconfirmed, plus Stronghold Supplies progression priority). Includes a zero-false-positive Waystone regex; read-only offline; supports abyss_low/mid/high, breach, ritual, delirium, and freeform aliases.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -1612,7 +1612,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_commander_plan",
     description:
-      "Plan Conquerors of Wraeclast 1.0 Commander Waystones and Tablets via a provisional pre-launch heuristic ROI model (no live telemetry yet). Decides dispatch, manual pilot, or sell from tier, hazards, readiness, and offline hours; returns { decision, expectedRoiEx, survivalChance, warnings, provenance }.",
+      "Plan Conquerors of Wraeclast 1.0 Commander Waystones and Tablets via a provisional heuristic ROI model (built pre-launch, aligned with the 1.0.0c patch notes; no Commander telemetry ingested yet). Decides dispatch, manual pilot, or sell from tier, hazards, readiness, and offline hours; returns { decision, expectedRoiEx, survivalChance, warnings, caveat, provenance: \"provisional_pre_launch_heuristic\" }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
