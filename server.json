@@ -7,12 +7,12 @@
     "url": "https://github.com/grayslawson/exile-mcp",
     "source": "github"
   },
-  "version": "0.2.0-alpha.11",
+  "version": "0.2.0-alpha.12",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "exile-mcp",
-      "version": "0.2.0-alpha.11",
+      "version": "0.2.0-alpha.12",
       "transport": {
         "type": "stdio"
       }
