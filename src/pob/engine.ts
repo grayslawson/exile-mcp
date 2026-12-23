@@ -44,7 +44,7 @@ function resolveIdleTimeoutMs(env: Env = process.env): number {
   return DEFAULT_IDLE_TIMEOUT_MS;
 }
 
-export type EngineFailureStage = "config" | "spawn" | "startup" | "timeout" | "protocol" | "http" | "engine";
+export type EngineFailureStage = "config" | "spawn" | "startup" | "syntax" | "timeout" | "protocol" | "http" | "engine";
 
 /** Error raised by the PoB engine layer; carries the bring-up/runtime stage that failed (used by telemetry). */
 export class EngineError extends Error {
@@ -60,15 +60,128 @@ export class EngineError extends Error {
 export const POB2_MIN_VERSION = "0.27.0";
 export const POB2_REPO_URL = "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2";
 
-/** One copy-paste setup command for a working PoB2 headless engine (checkout + LuaJIT + env vars). */
+/**
+ * PoB2 >=0.24 uses Luau-style syntax (`+=`, `?.`, `??`, `continue`, ternary). That is not a separate
+ * Luau interpreter: upstream LuaJIT backported these extensions into v2.1 on 2026-07-20 (commit
+ * a2ce811, "Backport some v3.0 syntax extensions"), which rolls as build 2.1.1784535649. PoB2's own
+ * runtime/lua51.dll is LuaJIT 2.1.1784580905 (post-backport). Older stock LuaJIT (distro 2.1.0-beta3,
+ * pre-2026-07-20 builds) dies with e.g. `Modules/Main.lua:340: '=' expected near '+'`.
+ */
+export const LUAJIT_LUAU_BUILD = 1784535649;
+export const LUAJIT_LUAU_DATE = "2026-07-20";
+export const LUAJIT_LUAU_COMMIT = "a2ce811";
+export const LUAJIT_LUAU_MIN_VERSION = `2.1.${LUAJIT_LUAU_BUILD}`;
+export const LUAJIT_SAMPLE_BUNDLED_VERSION = "2.1.1784580905";
+
+/** Parsed `luajit -v` banner. `luauSyntax` is null when no LuaJIT version could be read. */
+export interface LuajitVersion {
+  raw: string;
+  version: string | null;
+  luauSyntax: boolean | null;
+}
+
+/** Parses `luajit -v` output such as `LuaJIT 2.1.1784580905 -- Copyright ...`. */
+export function parseLuajitVersion(output: string): LuajitVersion {
+  const raw = output.trim();
+  const m = /LuaJIT\s+(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.]+))?/i.exec(raw);
+  if (!m) return { raw, version: null, luauSyntax: null };
+  const major = Number(m[1]);
+  const minor = Number(m[2]);
+  const build = Number(m[3]);
+  const version = `${m[1]}.${m[2]}.${m[3]}${m[4] ? `-${m[4]}` : ""}`;
+  const luauSyntax =
+    major > 2 || (major === 2 && minor > 1) || (major === 2 && minor === 1 && build >= LUAJIT_LUAU_BUILD);
+  return { raw, version, luauSyntax };
+}
+
+const LUAU_SYNTAX_FILES = ["Modules/Main.lua", "Modules/BuildExportPoE2.lua", "Modules/ModParser.lua"];
+const LUAU_COMPOUND_RE = /^\s*(?:local\s+)?[A-Za-z_][\w.[\]"']*(?:\s*\[[^\]]+\])?\s*(?:\+|-|\*|\/|%|\^|&|\||\.\.)=/m;
+const LUAU_NAV_RE = /\?\.[A-Za-z_(\[]/;
+const LUAU_COAL_RE = /\?\?/;
+const LUAU_CONTINUE_RE = /\b(?:then|do)\s+continue\s+end\b/;
+
+/**
+ * True when the configured PoB2 checkout uses the Luau-style syntax PoB2 >=0.24 introduced. Older
+ * checkouts (<=0.23) do not, so an older LuaJIT still works for them. Reads only, never writes.
+ */
+export function checkoutUsesLuauSyntax(src: string): boolean {
+  for (const rel of LUAU_SYNTAX_FILES) {
+    let text: string;
+    try {
+      text = readFileSync(join(src, rel), "utf8");
+    } catch {
+      continue;
+    }
+    if (LUAU_COMPOUND_RE.test(text) || LUAU_NAV_RE.test(text) || LUAU_COAL_RE.test(text) || LUAU_CONTINUE_RE.test(text)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export interface LuauSyntaxFailure {
+  /** The LuaJIT diagnostic line, e.g. `Modules/Main.lua:340: '=' expected near '+'`. */
+  errLine: string;
+  /** Which Luau construct the parser rejected. */
+  feature: string;
+}
+
+const LUAU_PARSE_ERRORS: Array<{ re: RegExp; feature: string }> = [
+  { re: /'=' expected near '[+\-*/%^&|~.<>]'/, feature: "compound assignment (+=, -=, *=, /=, ..=, ...)" },
+  { re: /expected near '\?'|unexpected symbol near '\?'/, feature: "optional chaining or nil-coalescing (?. / ??)" },
+  { re: /unexpected symbol near '!'|expected near '&&'|unexpected symbol near '&&'|expected near '\|\|'|unexpected symbol near '\|\|'/, feature: "LuaJIT customary operators (!, &&, ||)" },
+  { re: /'=' expected near 'end'/, feature: "continue statement" },
+];
+
+/** Classifies the parse errors older LuaJIT emits on PoB2 >=0.24 Luau-style syntax. */
+export function detectLuauSyntaxFailure(stderr: string): LuauSyntaxFailure | null {
+  const text = stderr.trim();
+  if (!text) return null;
+  for (const { re, feature } of LUAU_PARSE_ERRORS) {
+    if (re.test(text)) {
+      const lines = text.split(/\r?\n/);
+      const errLine = [...lines].reverse().find((l) => /\.lua:\d+:/.test(l))?.trim() ?? lines[lines.length - 1]!.trim();
+      return { errLine: errLine.slice(0, 400), feature };
+    }
+  }
+  return null;
+}
+
+function luauSyntaxCause(runtimeLabel: string, failure?: LuauSyntaxFailure): string {
+  const tail = failure
+    ? `LuaJIT rejected Luau-style PoB2 >=0.24 syntax in ${failure.feature} (${failure.errLine}). `
+    : `The configured LuaJIT ${runtimeLabel} is older than LuaJIT v${LUAJIT_LUAU_MIN_VERSION} (${LUAJIT_LUAU_DATE}, commit ${LUAJIT_LUAU_COMMIT}). `;
+  return (
+    `${tail}PoB2 >=0.24 is written in Luau-style syntax (\`+=\`, \`?.\`, \`??\`, \`continue\`) that stock/older LuaJIT cannot parse; ` +
+    `LuaJIT v${LUAJIT_LUAU_MIN_VERSION} (${LUAJIT_LUAU_DATE}) or newer is required (PoB2's bundled runtime/lua51.dll is LuaJIT ${LUAJIT_SAMPLE_BUNDLED_VERSION}). ` +
+    `Configured runtime: ${runtimeLabel}.`
+  );
+}
+
+function luauSyntaxError(cfg: { luajit: string }, failure?: LuauSyntaxFailure): EngineError {
+  const cause = luauSyntaxCause(cfg.luajit, failure);
+  return new EngineError(
+    "syntax",
+    `${cause} doctor reports the engine as NOT usable in this state. Setup: ${pobSetupCommand()}`,
+  );
+}
+
+function conciseEngineError(err: EngineError): string {
+  const marker = " doctor reports the engine as NOT usable";
+  const i = err.message.indexOf(marker);
+  return i > 0 ? err.message.slice(0, i) : err.message;
+}
+
+/** One copy-paste setup command for a working PoB2 headless engine (checkout + modern LuaJIT + env vars). */
 export function pobSetupCommand(platform: NodeJS.Platform = process.platform): string {
   if (platform === "win32") {
-    return `git clone --depth 1 ${POB2_REPO_URL} "$env:USERPROFILE\\PathOfBuilding-PoE2"; scoop install luajit; $env:EXILE_MCP_POB_SRC = "$env:USERPROFILE\\PathOfBuilding-PoE2"`;
+    return `git clone --depth 1 ${POB2_REPO_URL} "$env:USERPROFILE\\PathOfBuilding-PoE2"; scoop install luajit; luajit -v; $env:EXILE_MCP_POB_SRC = "$env:USERPROFILE\\PathOfBuilding-PoE2"`;
   }
   if (platform === "darwin") {
-    return `git clone --depth 1 ${POB2_REPO_URL} ~/PathOfBuilding-PoE2 && brew install luajit luarocks && luarocks install luautf8 && export EXILE_MCP_POB_SRC=~/PathOfBuilding-PoE2`;
+    return `git clone --depth 1 ${POB2_REPO_URL} ~/PathOfBuilding-PoE2 && brew install luajit luarocks && luarocks install luautf8 && luajit -v && export EXILE_MCP_POB_SRC=~/PathOfBuilding-PoE2`;
   }
-  return `git clone --depth 1 ${POB2_REPO_URL} ~/PathOfBuilding-PoE2 && { command -v luajit >/dev/null || sudo apt-get install -y luajit; } && export EXILE_MCP_POB_SRC=~/PathOfBuilding-PoE2`;
+  // Distro luajit packages often predate LuaJIT's 2026-07-20 Luau-syntax backport (build 2.1.1784535649).
+  return `git clone --depth 1 ${POB2_REPO_URL} ~/PathOfBuilding-PoE2 && git clone --depth 1 https://github.com/LuaJIT/LuaJIT.git ~/luajit && make -C ~/luajit -j4 && sudo make -C ~/luajit install && sudo apt-get install -y luarocks && sudo luarocks install luautf8 && export LUAJIT=/usr/local/bin/luajit EXILE_MCP_POB_SRC=~/PathOfBuilding-PoE2`;
 }
 
 export class NoEngineError extends Error {
@@ -286,15 +399,99 @@ export function resolveEngine(env: Env = process.env): EngineConfig {
   return { mode: "local", luajit: search.luajit, src };
 }
 
+export interface EngineStatusOptions {
+  /** Actually load the configured PoB2 checkout (spawns the runtime briefly). Used by `doctor`. */
+  probe?: boolean;
+}
+
 export interface EngineStatus {
   available: boolean;
   mode: EngineConfig["mode"];
   detail: string;
   pob?: { trees: string[]; ref: string | null };
   hint?: string;
+  /** Set when a configured local engine exists but cannot run (matches EngineError.failureStage). */
+  failureStage?: EngineFailureStage;
+  /** LuaJIT version reported by `luajit -v`, when the configured runtime answers. */
+  luajitVersion?: string;
 }
 
-export async function engineStatus(env: Env = process.env, fetchImpl: typeof fetch = fetch): Promise<EngineStatus> {
+interface ProbeOutcome {
+  ok: boolean;
+  stage?: EngineFailureStage;
+  detail?: string;
+}
+
+const PROBE_TIMEOUT_MS = 60_000;
+const luajitVersionCache = new Map<string, LuajitVersion | null>();
+const localProbeCache = new Map<string, ProbeOutcome>();
+
+function fileStamp(path: string): string {
+  try {
+    const st = statSync(path);
+    return `${st.mtimeMs}:${st.size}`;
+  } catch {
+    return "";
+  }
+}
+
+/** Runs `luajit -v` (cached) and parses the version. Null when the runtime does not answer with a LuaJIT banner. */
+function readLuajitVersion(luajit: string, env: Env): LuajitVersion | null {
+  const key = `${luajit}|${fileStamp(luajit)}`;
+  if (luajitVersionCache.has(key)) return luajitVersionCache.get(key)!;
+  const r = spawnSync(luajit, ["-v"], {
+    encoding: "utf8",
+    timeout: 5_000,
+    shell: false,
+    windowsHide: true,
+    env: buildSafeEngineEnv(env),
+  });
+  let info: LuajitVersion | null = null;
+  if (!r.error) {
+    const parsed = parseLuajitVersion(`${r.stdout ?? ""}${r.stderr ?? ""}`);
+    if (parsed.version) info = parsed;
+  }
+  if (luajitVersionCache.size > 32) luajitVersionCache.clear();
+  luajitVersionCache.set(key, info);
+  return info;
+}
+
+/** Spawns the configured runtime long enough to load the PoB2 checkout and answer READY (or fail honestly). */
+async function probeLocalEngine(cfg: Extract<EngineConfig, { mode: "local" }>, env: Env): Promise<void> {
+  const key = `${cfg.luajit}|${fileStamp(cfg.luajit)}|${cfg.src}|${fileStamp(join(cfg.src, "Modules", "Main.lua"))}`;
+  const hit = localProbeCache.get(key);
+  if (hit) {
+    if (hit.ok) return;
+    throw new EngineError(hit.stage ?? "startup", hit.detail ?? "PoB engine probe failed");
+  }
+  if (local) stopLocal(local, "probe restart");
+  const l = startLocal(cfg, env);
+  local = l;
+  const timer = setTimeout(
+    () => stopLocal(l, `PoB engine probe timed out after ${PROBE_TIMEOUT_MS}ms`, "timeout"),
+    PROBE_TIMEOUT_MS,
+  );
+  timer.unref?.();
+  try {
+    await l.ready;
+  } catch (e) {
+    const err = e instanceof EngineError ? e : new EngineError("startup", e instanceof Error ? e.message : String(e));
+    if (localProbeCache.size > 16) localProbeCache.clear();
+    localProbeCache.set(key, { ok: false, stage: err.failureStage, detail: err.message });
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+  stopLocal(l, "probe complete");
+  if (localProbeCache.size > 16) localProbeCache.clear();
+  localProbeCache.set(key, { ok: true });
+}
+
+export async function engineStatus(
+  env: Env = process.env,
+  fetchImpl: typeof fetch = fetch,
+  opts: EngineStatusOptions = {},
+): Promise<EngineStatus> {
   const cfg = resolveEngine(env);
   if (cfg.mode === "none") return { available: false, mode: "none", detail: cfg.reason, hint: new NoEngineError(cfg.reason).message };
   if (cfg.mode === "http") {
@@ -308,12 +505,51 @@ export async function engineStatus(env: Env = process.env, fetchImpl: typeof fet
   const gv = (() => { try { return readFileSync(join(cfg.src, "GameVersions.lua"), "utf8"); } catch { return ""; } })();
   const list = /treeVersionList\s*=\s*\{([^}]*)\}/.exec(gv);
   const trees = list ? [...list[1]!.matchAll(/"([^"]+)"/g)].map((m) => m[1]!) : [];
+  const pob = { trees, ref: null as string | null };
+  const treeHint = trees.includes("1_0")
+    ? undefined
+    : `this PoB checkout has no 1_0 passive tree; use PathOfBuilding-PoE2 v${POB2_MIN_VERSION} or newer`;
+  const usesLuau = checkoutUsesLuauSyntax(cfg.src);
+  const versionInfo = readLuajitVersion(cfg.luajit, env);
+  const luajitVersion = versionInfo?.version ?? undefined;
+  const unusable = (detail: string, failureStage: EngineFailureStage, hint: string): EngineStatus => ({
+    available: false,
+    mode: "local",
+    detail,
+    pob,
+    failureStage,
+    hint: [hint, treeHint].filter(Boolean).join("; "),
+    ...(luajitVersion ? { luajitVersion } : {}),
+  });
+
+  if (usesLuau && versionInfo && versionInfo.luauSyntax === false) {
+    return unusable(
+      luauSyntaxCause(versionInfo.version ?? versionInfo.raw),
+      "syntax",
+      `doctor reports the engine as NOT usable until a LuaJIT built ${LUAJIT_LUAU_DATE} or later (v${LUAJIT_LUAU_MIN_VERSION}+) is configured. Setup: ${pobSetupCommand()}`,
+    );
+  }
+  // Wrapper hosts around PoB's lua51.dll often lack `-v`: when the checkout needs Luau syntax and
+  // the version is unknown, prove usability by actually loading it.
+  if (usesLuau && versionInfo?.luauSyntax !== true && opts.probe) {
+    try {
+      await probeLocalEngine(cfg, env);
+    } catch (e) {
+      const err = e instanceof EngineError ? e : new EngineError("startup", e instanceof Error ? e.message : String(e));
+      return unusable(
+        conciseEngineError(err),
+        err.failureStage,
+        `doctor reports the engine as NOT usable until ${cfg.luajit} can load the configured PoB2 checkout. Setup: ${pobSetupCommand()}`,
+      );
+    }
+  }
   return {
     available: true,
     mode: "local",
     detail: `${cfg.luajit} + ${cfg.src}`,
-    pob: { trees, ref: null },
-    ...(trees.includes("1_0") ? {} : { hint: `this PoB checkout has no 1_0 passive tree; use PathOfBuilding-PoE2 v${POB2_MIN_VERSION} or newer` }),
+    pob,
+    ...(luajitVersion ? { luajitVersion } : {}),
+    ...(treeHint ? { hint: treeHint } : {}),
   };
 }
 
@@ -382,15 +618,16 @@ function setRef(l: Local, on: boolean): void {
   for (const h of [l.proc, l.proc.stdin, l.proc.stdout, l.proc.stderr] as unknown as Array<{ ref?: () => void; unref?: () => void }>) (on ? h.ref : h.unref)?.call(h);
 }
 
-function startLocal(cfg: Extract<EngineConfig, { mode: "local" }>): Local {
+function startLocal(cfg: Extract<EngineConfig, { mode: "local" }>, envOverride?: Env): Local {
   registerExitCleanup();
   // PoB's Lua libraries and lua-utf8: <checkout>/runtime, or the install folder itself.
   const runtime = existsSync(join(dirname(cfg.src), "runtime", "lua")) ? join(dirname(cfg.src), "runtime") : cfg.src;
+  const baseEnv = envOverride ?? process.env;
   const env: NodeJS.ProcessEnv = {
-    ...buildSafeEngineEnv(process.env),
+    ...buildSafeEngineEnv(baseEnv),
     ENGINE_DIR,
-    LUA_PATH: [join(runtime, "lua", "?.lua"), join(runtime, "lua", "?", "init.lua"), "./?.lua"].join(";"),
-    LUA_CPATH: [join(runtime, "?.dll"), join(runtime, "?.so"), ""].join(";"),
+    LUA_PATH: `${[join(runtime, "lua", "?.lua"), join(runtime, "lua", "?", "init.lua"), "./?.lua"].join(";")};;`,
+    LUA_CPATH: `${[join(runtime, "?.dll"), join(runtime, "?.so")].join(";")};;`,
   };
   const engineLua = join(ENGINE_DIR, "engine.lua");
   const stdio: ["pipe", "pipe", "pipe"] = ["pipe", "pipe", "pipe"];
@@ -398,7 +635,7 @@ function startLocal(cfg: Extract<EngineConfig, { mode: "local" }>): Local {
   const isWinScript = process.platform === "win32" && /\.(?:cmd|bat)$/i.test(cfg.luajit);
   const spawnOpts = { cwd: cfg.src, env, stdio, shell: false, windowsHide: true };
   const proc = isWinScript
-    ? spawn(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `""${cfg.luajit}" "${engineLua}""`], spawnOpts)
+    ? spawn((baseEnv as NodeJS.ProcessEnv).ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `""${cfg.luajit}" "${engineLua}""`], spawnOpts)
     : spawn(cfg.luajit, [engineLua], spawnOpts);
   let onReady!: () => void;
   let onDead!: (e: Error) => void;
@@ -416,13 +653,19 @@ function startLocal(cfg: Extract<EngineConfig, { mode: "local" }>): Local {
     onDead(new EngineError(stage, why));
     stopLocal(l, why, stage);
   };
+  let finished = false;
+  const dieOnce = (why: string, stage: EngineFailureStage) => {
+    if (finished) return;
+    finished = true;
+    die(why, stage);
+  };
   let buf = "";
   let tail = "";
   proc.stdout.setEncoding("utf8");
   proc.stdout.on("data", (chunk: string) => {
     buf += chunk;
     if (buf.length > MAX_STDOUT_BUFFER_BYTES) {
-      die(`PoB engine stdout exceeded ${MAX_STDOUT_BUFFER_BYTES} byte safety limit`, "protocol");
+      dieOnce(`PoB engine stdout exceeded ${MAX_STDOUT_BUFFER_BYTES} byte safety limit`, "protocol");
       return;
     }
     let nl: number;
@@ -442,8 +685,18 @@ function startLocal(cfg: Extract<EngineConfig, { mode: "local" }>): Local {
   proc.stderr.setEncoding("utf8");
   proc.stderr.on("data", (c: string) => { tail = (tail + c).slice(-600); });
   proc.stdin.on("error", () => undefined); // the exit handler reports it
-  proc.on("error", (e) => die(`could not start LuaJIT (${cfg.luajit}): ${e.message}`, "spawn"));
-  proc.on("exit", (code) => die(`PoB engine exited (code ${code})${tail ? `: ${tail.trim()}` : ""}`, becameReady ? "engine" : "startup"));
+  proc.on("error", (e) => dieOnce(`could not start LuaJIT (${cfg.luajit}): ${e.message}`, "spawn"));
+  proc.on("close", (code) => {
+    if (!becameReady) {
+      const luau = detectLuauSyntaxFailure(tail);
+      if (luau) {
+        const err = luauSyntaxError(cfg, luau);
+        dieOnce(err.message, err.failureStage);
+        return;
+      }
+    }
+    dieOnce(`PoB engine exited (code ${code})${tail ? `: ${tail.trim()}` : ""}`, becameReady ? "engine" : "startup");
+  });
   setRef(l, false);
   return l;
 }

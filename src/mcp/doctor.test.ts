@@ -101,6 +101,43 @@ describe("runDoctor and formatDoctorReport", () => {
     expect(serialized).not.toContain(secretToken);
   });
 
+  it.skipIf(process.platform === "win32")("reports pob-engine as fail (not ACTIVE) when LuaJIT cannot parse a Luau-syntax PoB2 checkout", async () => {
+    const root = makeTempDir();
+    const dataDir = join(root, "data");
+    const pob = join(root, "PathOfBuilding-PoE2");
+    const bin = join(root, "bin");
+    mkdirSync(join(pob, "src", "Modules"), { recursive: true });
+    mkdirSync(dataDir, { recursive: true });
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(pob, "src", "HeadlessWrapper.lua"), "-- stub\n", "utf8");
+    writeFileSync(join(pob, "src", "Modules", "Main.lua"), "local n = 1\nn += 2\n", "utf8");
+    writeFileSync(join(pob, "src", "GameVersions.lua"), 'treeVersionList = { "1_0" }\n', "utf8");
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "exile-mcp", version: "0.2.0-test" }), "utf8");
+    const luajit = join(bin, "luajit");
+    writeFileSync(luajit, '#!/bin/sh\necho "LuaJIT 2.1.0-beta3"\n', { mode: 0o755 });
+
+    const report = await runDoctor({
+      checkNetwork: false,
+      rootDir: root,
+      dataDir,
+      nodeVersion: "v24.19.0",
+      env: {
+        EXILE_MCP_POB_SRC: pob,
+        LUAJIT: luajit,
+        EXILE_MCP_POB_BUILDS_DIR: join(root, "missing-builds"),
+      },
+    });
+
+    expect(report.ok).toBe(false);
+    const engineCheck = report.checks.find((c) => c.id === "pob-engine");
+    expect(engineCheck?.status).toBe("fail");
+    expect(engineCheck?.detail).toContain("syntax");
+    expect(engineCheck?.detail).toContain("Luau-style");
+    expect(engineCheck?.fix).toContain("NOT usable");
+    expect(engineCheck?.detail).not.toContain("Active (local");
+    expect(formatDoctorReport(report)).toContain("PoB2 LuaJIT");
+  });
+
   it("marks ok=false when required checks fail and supports checkNetwork with mocked fetch", async () => {
     const root = makeTempDir();
     const dataDir = join(root, "data");
