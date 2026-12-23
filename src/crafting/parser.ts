@@ -1,7 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { gunzipSync } from "node:zlib";
+import { loadBundledModPools, type BundledModPoolPack } from "../data/pools.js";
 import { lruGet, lruSet } from "../net/httpLimits.js";
 import type { AffixSide, ItemRarity, ModTierSpec, ParsedPoe2Item, TabletMeta, TabletType, WaystoneMeta } from "../types.js";
 import { isFlavourProseLine, isKnownModWording, normalizeModWording } from "./mod-wordings.js";
@@ -51,45 +48,35 @@ function isFlavourTextLine(line: string): boolean {
   return true;
 }
 
+let cachedPackRef: BundledModPoolPack | null = null;
 let cachedKnownBaseNames: Map<string, string> | null = null;
 
 function getKnownBaseNames(): Map<string, string> {
-  if (cachedKnownBaseNames) return cachedKnownBaseNames;
+  let raw: BundledModPoolPack | null = null;
+  try {
+    raw = loadBundledModPools();
+  } catch {
+    if (cachedKnownBaseNames) return cachedKnownBaseNames;
+    cachedKnownBaseNames = new Map<string, string>();
+    cachedKnownDigitlessModTexts = new Set<string>();
+    return cachedKnownBaseNames;
+  }
+  if (cachedKnownBaseNames && cachedPackRef === raw) return cachedKnownBaseNames;
+
   const map = new Map<string, string>();
   const digitless = new Set<string>();
-  const envPath = process.env.EXILE_MCP_DATA_PATH?.trim();
-  const bundledPath = fileURLToPath(new URL("../../data/mod-pools-1.0.json.gz", import.meta.url));
-  const candidates = [
-    envPath,
-    bundledPath,
-    resolve(process.cwd(), "data/mod-pools-1.0.json.gz"),
-    resolve(process.cwd(), "packages/exile-mcp/data/mod-pools-1.0.json.gz"),
-  ].filter((p): p is string => Boolean(p));
-  for (const p of candidates) {
-    if (!existsSync(p)) continue;
-    try {
-      const buf = readFileSync(/*turbopackIgnore: true*/ p);
-      const jsonStr = p.endsWith(".gz") ? gunzipSync(buf).toString("utf8") : buf.toString("utf8");
-      const raw = JSON.parse(jsonStr) as {
-        baseClassByName?: Record<string, string>;
-        classes?: Record<string, { tiers?: Array<{ ranges?: Array<{ text?: string }> }> }>;
-      };
-      for (const baseName of Object.keys(raw.baseClassByName ?? {})) {
-        map.set(baseName.toLowerCase(), baseName);
+  for (const baseName of Object.keys(raw.baseClassByName ?? {})) {
+    map.set(baseName.toLowerCase(), baseName);
+  }
+  for (const pool of Object.values(raw.classes ?? {})) {
+    for (const tier of pool.tiers ?? []) {
+      for (const range of tier.ranges ?? []) {
+        const text = range.text?.trim();
+        if (text && !/\d|#/.test(text)) digitless.add(normalizeModWording(text));
       }
-      for (const pool of Object.values(raw.classes ?? {})) {
-        for (const tier of pool.tiers ?? []) {
-          for (const range of tier.ranges ?? []) {
-            const text = range.text?.trim();
-            if (text && !/\d|#/.test(text)) digitless.add(normalizeModWording(text));
-          }
-        }
-      }
-      break;
-    } catch {
-      // Try next candidate
     }
   }
+  cachedPackRef = raw;
   cachedKnownBaseNames = map;
   cachedKnownDigitlessModTexts = digitless;
   return map;

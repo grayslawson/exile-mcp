@@ -105,6 +105,11 @@ function loadPack(dataPath?: string): IndexedPack {
   return indexed;
 }
 
+/** Returns the cached bundled PoE2 1.0 mod-pool pack, avoiding duplicate gunzip/JSON parses across callers. */
+export function loadBundledModPools(dataPath?: string): BundledModPoolPack {
+  return loadPack(dataPath).raw;
+}
+
 const IRREGULAR_SINGULAR: Record<string, string> = {
   foci: "focus",
   staves: "staff",

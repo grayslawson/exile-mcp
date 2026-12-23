@@ -230,20 +230,20 @@ export function resolvePobSrc(p: string): string | null {
   return null;
 }
 
-function winPaths(env: Env) {
-  const home = env.USERPROFILE !== undefined ? env.USERPROFILE.trim() : homedir();
+function winPaths(env: Env, useSystemDefaults: boolean) {
+  const home = env.USERPROFILE !== undefined ? env.USERPROFILE.trim() : useSystemDefaults ? homedir() : "";
   const appData = env.APPDATA !== undefined ? env.APPDATA.trim() : (home ? join(home, "AppData", "Roaming") : "");
   const localAppData = env.LOCALAPPDATA !== undefined ? env.LOCALAPPDATA.trim() : (home ? join(home, "AppData", "Local") : "");
-  const programFiles = env.ProgramFiles !== undefined ? env.ProgramFiles.trim() : "C:\\Program Files";
-  const choco = env.ChocolateyInstall !== undefined ? env.ChocolateyInstall.trim() : "C:\\ProgramData\\chocolatey";
+  const programFiles = env.ProgramFiles !== undefined ? env.ProgramFiles.trim() : useSystemDefaults ? "C:\\Program Files" : "";
+  const choco = env.ChocolateyInstall !== undefined ? env.ChocolateyInstall.trim() : useSystemDefaults ? "C:\\ProgramData\\chocolatey" : "";
   return { home, appData, localAppData, programFiles, choco };
 }
 
 /** Auto-detect PoB2 source: bundled data/pob-engine (if full PoB2 tree), then standard Windows install dirs. */
 export function findPobSrc(env: Env = process.env): string | null {
   const candidates: string[] = [ENGINE_DIR];
-  if (process.platform === "win32") {
-    const { appData, localAppData, programFiles } = winPaths(env);
+  if (process.platform === "win32" && env.EXILE_MCP_NO_SYSTEM_PROBE !== "1") {
+    const { appData, localAppData, programFiles } = winPaths(env, env === process.env);
     if (appData) candidates.push(join(appData, "Path of Building Community (PoE2)"));
     if (localAppData) candidates.push(join(localAppData, "Programs", "Path of Building Community (PoE2)"));
     if (programFiles) candidates.push(join(programFiles, "Path of Building Community (PoE2)"));
@@ -295,13 +295,25 @@ interface LuajitProbe {
 }
 
 function probeLuajit(candidate: string, env: Env): LuajitProbe {
-  const r = spawnSync(candidate, ["-v"], {
-    encoding: "utf8",
+  const isWinScript = process.platform === "win32" && /\.(?:cmd|bat)$/i.test(candidate);
+  if (isWinScript && /["\r\n&|<>^%]/.test(candidate)) {
+    return { ok: false, found: true, reason: "Refusing unsafe shell metacharacters in Windows wrapper script path" };
+  }
+  const safeEnv = buildSafeEngineEnv(env);
+  const spawnOpts = {
+    encoding: "utf8" as const,
     timeout: 10_000,
     shell: false,
     windowsHide: true,
-    env: buildSafeEngineEnv(env),
-  });
+    env: safeEnv,
+  };
+  const r = isWinScript
+    ? spawnSync(
+        env.ComSpec ?? process.env.ComSpec ?? "cmd.exe",
+        ["/d", "/s", "/c", `""${candidate}" -v"`],
+        { ...spawnOpts, windowsVerbatimArguments: true },
+      )
+    : spawnSync(candidate, ["-v"], spawnOpts);
   if (r.error) {
     const code = (r.error as NodeJS.ErrnoException).code;
     if (code === "ENOENT") return { ok: false, found: false, reason: "not found" };
@@ -340,8 +352,9 @@ export interface LuajitSearch {
 
 function luajitCandidates(env: Env): string[] {
   const raw: string[] = ["luajit"];
-  if (process.platform === "win32") {
-    const { home, localAppData, programFiles, choco } = winPaths(env);
+  if (process.platform === "win32" && env.EXILE_MCP_NO_SYSTEM_PROBE !== "1") {
+    const useSystemDefaults = env === process.env;
+    const { home, localAppData, programFiles, choco } = winPaths(env, useSystemDefaults);
     if (home) {
       raw.push(
         join(home, "scoop", "shims", "luajit.exe"),
