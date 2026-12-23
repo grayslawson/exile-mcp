@@ -21,14 +21,7 @@ npm test                                # Runs the 119-file Vitest unit, SSP, ca
 
 ## 0. Head-to-Head: 7 Real-World PoE 2 `1.0.0c` Questions (`v0.2.0-alpha.2`, 63 tools, 9 core — recorded run)
 
-Same model (`DeepSeek V4.1 Flash 1214` via `pi 1.10.0`), same 7 questions, same `deadeye-ice-shot-lvl92.xml` fixture, all servers out-of-the-box. This section is a historical recorded comparison against `v0.2.0-alpha.2` (63 tools); it was not re-run in the 2026-12-22 `v0.2.0-alpha.11` refresh, and the two SVGs below are static recorded figures, not outputs of `benchmarks/generate-charts.py`.
-
-<p align="center">
-  <img src="assets/bench-accuracy.svg" alt="Accuracy on 7 real-world PoE 2 questions" width="100%" />
-</p>
-<p align="center">
-  <img src="assets/bench-efficiency.svg" alt="Total wall time and tool calls" width="100%" />
-</p>
+Same model (`DeepSeek V4.1 Flash 1214` via `pi 1.10.0`), same 7 questions, same `deadeye-ice-shot-lvl92.xml` fixture, all servers out-of-the-box. This section is a historical recorded comparison against `v0.2.0-alpha.2` (63 tools); it was not re-run in the 2026-12-22 `v0.2.0-alpha.11` refresh. The charts derived from this run (`assets/bench-*.svg`, `charts/bench-ab-and-crafting.png`) were retired by the player-benchmark chart contract; the recorded numbers remain in the tables below.
 
 | Server | Exposed tools | Time | Tool calls | Errors | Score | Traps |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -54,10 +47,6 @@ Same model, 4 concurrent, `192.9s` wall time: **`19/20` (95.0%)** exact task pas
 | With `exile-mcp` | **`6/6` (`100.0%`)** | **`21/21` (`100.0%`)** | **0** |
 
 - **Full `n = 22` suite** (74 checks, re-run 2026-12-18 against `v0.2.0-alpha.4`): the `baseline` arm completed all 22/22 tasks ([`claude-ab-22-baseline.json`](./benchmarks/results/claude-ab-22-baseline.json)) at **`12/22` (`54.5%`)** exact task pass, **`53/74` (`71.6%`)** sub-check accuracy, and **`1`** hallucination (`mechanics` `0/4` tasks / `4/16` checks, `pob` `0/4` tasks / `8/14` checks). The live `mcp` arm passed `3/3` mechanics tasks (`4/4` checks each, `0` hallucinations) before hitting Claude CLI's 5-hour usage limit (`resets 2pm America/New_York`), so the full 22-task `mcp` arm remains pending quota reset. (Not re-run in the 2026-12-22 refresh: no Claude CLI is installed in the build environment.)
-
-<p align="center">
-  <img src="./charts/bench-ab-and-crafting.png" alt="Public A/B LLM Benchmark and Crafting SSP MDP EV Savings" width="100%" />
-</p>
 
 ### Offline Verification Summary (`v0.2.0-alpha.11` / PoE 2 `1.0.0c`, run 2026-12-22)
 - **Conformance (`eval`):** **`33/33`** (`100.0%`) passing ([`offline-evals.json`](./benchmarks/results/offline-evals.json))
