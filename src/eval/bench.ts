@@ -569,6 +569,7 @@ export function runExileMcpEval(opts: { dataPath?: string } = {}): ExileMcpEvalR
         pool: EVAL_RING_POOL,
         ilvl: 82,
         targets: ["T1 maximum Life", "T1 Fire Resistance"],
+        includeEssences: false,
       });
       const essMdp = solveCraftSspMdp({
         pool: EVAL_RING_POOL,

@@ -209,7 +209,7 @@ describe("economy/batchPricing (poe2_price_batch)", () => {
     expect(cappedBatch.warnings.some((w) => w.includes("hard cap 25"))).toBe(true);
   });
 
-  it("supports live_comps:false without touching the network", async () => {
+  it("supports live_comps:false without touching the network (returns no_live_comps with null ranges and zero highlights)", async () => {
     const throwingFetch: typeof fetch = async () => {
       throw new Error("network should not be called");
     };
@@ -223,6 +223,57 @@ describe("economy/batchPricing (poe2_price_batch)", () => {
     expect(out.total_items).toBe(2);
     expect(out.priced_live).toBe(0);
     expect(out.rate_limited_count).toBe(0);
-    expect(out.items[0]!.estimatedMaxDiv).toBeGreaterThanOrEqual(out.items[1]!.estimatedMaxDiv);
+    expect(out.highlights).toHaveLength(0);
+    expect(out.items.every((i) => i.priceStatus === "no_live_comps" && i.estimatedMaxDiv === null)).toBe(true);
+
+    // Explicit allow_heuristic_guess:true still sorts heuristic ranges while refusing to promote non-verified into highlights.
+    const guess = await priceItemBatch({
+      items: [CHEAP_RING, GREAT_AMULET],
+      live_comps: false,
+      allow_heuristic_guess: true,
+      trade: { fetchImpl: throwingFetch },
+    });
+    expect(guess.highlights).toHaveLength(0);
+    expect(guess.items[0]!.estimatedMaxDiv!).toBeGreaterThanOrEqual(guess.items[1]!.estimatedMaxDiv!);
+  });
+
+  it("sorts live_verified before thin_market/no_live_comps and never promotes non-verified items into highlights", async () => {
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.includes("/api/trade2/exchange/")) {
+        const body = JSON.parse(String(init?.body)) as { query?: { want?: string[] } };
+        const want = body.query?.want?.[0] ?? "divine";
+        return makeExchangeResponse(want, want === "divine" ? 20 : 0.2);
+      }
+      if (url.includes("/api/trade2/search/")) {
+        const body = JSON.parse(String(init?.body)) as { query?: { type?: string; filters?: { type_filters?: { filters?: { category?: { option?: string } } } } } };
+        const base = body.query?.type ?? "";
+        const cat = body.query?.filters?.type_filters?.filters?.category?.option ?? "";
+        if (base.includes("Stellar") || cat.includes("amulet")) {
+          return new Response(JSON.stringify({ id: "Q_EMPTY", total: 0, result: [] }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ id: "Q_LIVE", total: 5, result: ["c1", "c2", "c3", "c4", "c5"] }), { status: 200 });
+      }
+      if (url.includes("/api/trade2/fetch/")) {
+        return makeCompListings(5, 0.5, "divine", "Gold Ring");
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const out = await priceItemBatch({
+      items: [GREAT_AMULET, CHEAP_RING],
+      live_comps: true,
+      allow_heuristic_guess: true,
+      highlight_min_div: 1,
+      trade: { fetchImpl: mockFetch, bypassCache: true, sleepImpl: async () => {}, maxWaitMs: 60_000 },
+    });
+
+    // Live verified item comes FIRST even though Stellar Amulet heuristic guess > 1 div
+    expect(out.items[0]!.baseType).toBe("Gold Ring");
+    expect(out.items[0]!.priceStatus).toBe("live_verified");
+    expect(out.items[1]!.baseType).toBe("Stellar Amulet");
+    expect(out.items[1]!.priceStatus).toBe("no_live_comps");
+    // Unverified Stellar Amulet must NEVER enter highlights even when allow_heuristic_guess: true
+    expect(out.highlights).toHaveLength(0);
   });
 });

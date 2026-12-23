@@ -385,7 +385,8 @@ interface PobAuditPayload {
   stats: {
     dps: number;
     raw_pob_dps: number;
-    dewatered_dps: number;
+    dewatered_dps: number | null;
+    pinnacle_boss_dps?: number | null;
     dps_source_stat: string;
     dps_adjustment_method: string;
     dps_adjustment_note: string;
@@ -423,7 +424,7 @@ interface PobAuditPayload {
     notable_interactions: string[];
   };
   jewel_summary: Array<{ node_id: number; name: string; base: string }>;
-  inflation_flags: Array<{ flag: string; severity: string; reason: string; dps_discount_pct: number }>;
+  inflation_flags: Array<{ flag: string; severity: string; reason: string; dps_discount_pct: number | null }>;
   bottlenecks: Array<{ rank: number; category: string; issue: string; fix: string; impact: string }>;
   verdict: string;
 }
@@ -437,6 +438,8 @@ interface PobRoadmapPayload {
     lightningRes: number;
     chaosRes: number;
   };
+  candidates?: Array<{ id: string; slot: string; costDiv: number | null; deltaDpsPct: number | null }>;
+  estimationSummary?: string;
   tiers: Array<{
     id: string;
     label: string;
@@ -530,10 +533,16 @@ describe("exile-mcp Real-World E2E Invariant Suite (JSON-RPC MCP layer)", () => 
         expect(audit.build.level).toBeLessThanOrEqual(100);
 
         expect(Number.isFinite(audit.stats.dps)).toBe(true);
-        expect(Number.isFinite(audit.stats.dewatered_dps)).toBe(true);
         expect(Number.isFinite(audit.stats.ehp)).toBe(true);
         expect(audit.stats.dps).toBeGreaterThan(0);
-        expect(audit.stats.dewatered_dps).toBeGreaterThan(0);
+
+        if (audit.stats.dps_adjustment_method === "pob_engine_required") {
+          expect(audit.stats.dewatered_dps).toBeNull();
+          expect(audit.stats.pinnacle_boss_dps ?? null).toBeNull();
+        } else {
+          expect(Number.isFinite(audit.stats.dewatered_dps)).toBe(true);
+          expect(audit.stats.dewatered_dps!).toBeGreaterThan(0);
+        }
 
         for (const key of ["physical", "fire", "cold", "lightning", "chaos"] as const) {
           expect(Number.isFinite(audit.stats.max_hits[key])).toBe(true);
@@ -549,17 +558,14 @@ describe("exile-mcp Real-World E2E Invariant Suite (JSON-RPC MCP layer)", () => 
         expect(Array.isArray(audit.gear_summary.weapon_swap_items)).toBe(true);
         expect(Array.isArray(audit.jewel_summary)).toBe(true);
 
-        // Must never claim fake simulated Pinnacle DPS
+        // Must never claim fake simulated Pinnacle DPS or fabricated % discounts
         const validMethods = new Set([
-          "boss_aware_heuristic_estimate (not simulated against boss stats)",
-          "heuristic_config_discount (not simulated against boss stats)",
+          "pob_engine_pinnacle_boss",
+          "pob_engine_required",
           "none",
         ]);
         expect(validMethods.has(audit.stats.dps_adjustment_method)).toBe(true);
-        if (audit.inflation_flags.length > 0 || audit.stats.dewatered_dps !== audit.stats.dps) {
-          expect(audit.stats.dps_adjustment_method).toContain("heuristic");
-          expect(audit.stats.dps_adjustment_method).toContain("not simulated");
-        }
+        expect(audit.stats.dps_adjustment_method).not.toContain("heuristic");
         expect(audit.stats.dps_adjustment_note.toLowerCase()).not.toMatch(/(?<!not\s)simulated against/);
 
         if (pob.expectedTraits) {
@@ -577,7 +583,13 @@ describe("exile-mcp Real-World E2E Invariant Suite (JSON-RPC MCP layer)", () => 
         expect(roadmap.tiers.length).toBeGreaterThan(0);
 
         const nonNullTiers = roadmap.tiers.filter((t) => t.bestBundle !== null);
-        expect(nonNullTiers.length).toBeGreaterThan(0);
+        // Without a live PoB2 engine or caller-supplied candidates, synthesized non-craft slots have
+        // null costDiv / DPS deltas instead of invented numbers, so budgets may legitimately yield 0 bundles.
+        if (roadmap.estimationSummary === "pob_engine_required") {
+          expect(Array.isArray(roadmap.candidates)).toBe(true);
+        } else {
+          expect(nonNullTiers.length).toBeGreaterThan(0);
+        }
         for (const tier of nonNullTiers) {
           const bundle = tier.bestBundle!;
           const bundleItems = bundle.candidates ?? bundle.items ?? [];

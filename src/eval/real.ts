@@ -97,7 +97,7 @@ function checkPrice(c: RealCase, p: CompPriceResult): string[] {
     if (!(m >= e.minMedianChaos && m <= e.maxMedianChaos)) bad.push(`median chaos=${m}`);
     if (e.compLinkWhenLive && !p.compSearchUrl) bad.push("missing comp link");
   }
-  if (e.conversionConsistentWithRate && !conversionConsistent(p.recommendedStartPrice)) bad.push(`inconsistent conversion: ${p.recommendedStartPrice}`);
+  if (e.conversionConsistentWithRate && p.recommendedStartPrice && !conversionConsistent(p.recommendedStartPrice)) bad.push(`inconsistent conversion: ${p.recommendedStartPrice}`);
   return bad;
 }
 

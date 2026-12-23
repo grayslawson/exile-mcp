@@ -7,7 +7,7 @@ import { createExileMcpMcpHandler } from "../mcp/server.js";
 import { conversionConsistent, loadRealQuestionPack, recordedTrade2Fetch, runRealQuestionEval } from "../eval/real.js";
 import { clearExchangeRateCache } from "../trade/exchange.js";
 import { clearTrade2SearchCache, resetTrade2RateLimitState } from "../trade/search.js";
-import { priceItemWithComps, summarizeCompPrices } from "./compPricing.js";
+import { clearCompPriceCache, priceItemWithComps, summarizeCompPrices } from "./compPricing.js";
 import {
   assessCleanCraftingBase,
   extractItemHeaderMetrics,
@@ -24,6 +24,7 @@ const trade = (fetchImpl: typeof fetch) => ({ fetchImpl, bypassCache: true, slee
 beforeEach(() => {
   clearTrade2SearchCache();
   clearExchangeRateCache();
+  clearCompPriceCache();
   resetTrade2RateLimitState();
 });
 afterEach(() => {
@@ -66,7 +67,7 @@ describe("Gold Ring regression (Morbid Coil)", () => {
     expect(out.tradeSearchUrl).toBe(out.compSearchUrl);
     expect(out.comps.levels[0]!.stats.join("|")).toContain("total elemental resistance");
     expect(out.estimatedMaxEx).toBeLessThan(130);
-    expect(conversionConsistent(out.recommendedStartPrice)).toBe(true);
+    expect(conversionConsistent(out.recommendedStartPrice!)).toBe(true);
     expect(out.recommendedStartPrice).toContain("1 div = 20 chaos = 100 ex");
   });
 
@@ -89,24 +90,51 @@ describe("Gold Ring regression (Morbid Coil)", () => {
     expect(minOf(bodies[1])).toBeGreaterThan(minOf(bodies[2]));
   });
 
-  it("falls back honestly (low confidence, no contradicting equivalent) when comps are insufficient", async () => {
+  it("returns no_live_comps with null ranges, compSearchUrl, and emptyReason when comps are zero (default strict mode)", async () => {
     const base = recordedTrade2Fetch(pack);
     const f = (async (input: string | URL | Request, init?: RequestInit) =>
       String(input).includes("/search/") ? new Response(JSON.stringify({ id: "Q0", total: 0, result: [] }), { status: 200 }) : base(input, init)) as typeof fetch;
     const out = await priceItemWithComps({ item_text: RING, liveComps: true, trade: trade(f) });
     expect(out.pricingMethod).toBe("heuristic_fallback");
+    expect(out.priceStatus).toBe("no_live_comps");
+    expect(out.priceSource).toBe("none");
+    expect(out.emptyReason).toBe("zero_listings");
     expect(out.confidence).toBe("low");
     expect(out.totalResistance).toBeGreaterThan(0);
-    expect(out.compSearchUrl).toBeNull();
-    expect(conversionConsistent(out.recommendedStartPrice)).toBe(true);
+    expect(out.estimatedMinEx).toBeNull();
+    expect(out.estimatedMaxEx).toBeNull();
+    expect(out.estimatedMinDiv).toBeNull();
+    expect(out.estimatedMaxDiv).toBeNull();
+    expect(out.estimatedMinChaos).toBeNull();
+    expect(out.estimatedMaxChaos).toBeNull();
+    expect(out.recommendedStartPrice).toBeNull();
+    expect(out.tierBand).toBeNull();
+    expect(out.compSearchUrl).toBeTruthy();
+    expect(out.comps.listings).toEqual([]);
+    expect(out.keyMods.length).toBeGreaterThan(0);
+    expect(out.heuristicEstimate).toBeUndefined();
+
+    // Explicit opt-in heuristic guess still works and is tagged heuristic / low confidence.
+    const guess = await priceItemWithComps({ item_text: RING, liveComps: true, allowHeuristicGuess: true, trade: trade(f) });
+    expect(guess.priceStatus).toBe("no_live_comps");
+    expect(guess.priceSource).toBe("heuristic");
+    expect(guess.confidence).toBe("low");
+    expect(guess.estimatedMaxEx).not.toBeNull();
+    expect(conversionConsistent(guess.recommendedStartPrice!)).toBe(true);
   });
 
-  it("falls back without chaos figures when the exchange is unavailable", async () => {
+  it("returns no_live_comps with exchange_unavailable when the exchange is down", async () => {
     const f = (async () => new Response("down", { status: 500 })) as typeof fetch;
     const out = await priceItemWithComps({ item_text: RING, liveComps: true, trade: trade(f) });
     expect(out.pricingMethod).toBe("heuristic_fallback");
+    expect(out.priceStatus).toBe("no_live_comps");
+    expect(out.priceSource).toBe("none");
+    expect(out.emptyReason).toBe("exchange_unavailable");
+    expect(out.estimatedMinChaos).toBeNull();
+    expect(out.estimatedMaxChaos).toBeNull();
+    expect(out.recommendedStartPrice).toBeNull();
+    expect(out.compSearchUrl).toBeTruthy();
     expect(out.comps.fallbackReason).toMatch(/rates unavailable/);
-    expect(out.recommendedStartPrice).not.toMatch(/chaos/);
   });
 
   it("honours liveComps:false without touching the network", async () => {
@@ -115,6 +143,11 @@ describe("Gold Ring regression (Morbid Coil)", () => {
     }) as typeof fetch;
     const out = await priceItemWithComps({ item_text: RING, liveComps: false, trade: trade(f) });
     expect(out.pricingMethod).toBe("heuristic_fallback");
+    expect(out.priceStatus).toBe("no_live_comps");
+    expect(out.priceSource).toBe("none");
+    expect(out.emptyReason).toBe("live_disabled");
+    expect(out.estimatedMaxDiv).toBeNull();
+    expect(out.compSearchUrl).toBeTruthy();
   });
 
   it("summarizes quartiles and drops Tukey outliers", () => {
@@ -451,11 +484,14 @@ describe("live-item comp pricing regressions", () => {
     }) as typeof fetch;
 
     const out = await priceItemWithComps({ item_text: WOE_KNUCKLE, liveComps: true, trade: trade(f) });
-    expect(out.pricingMethod).toBe("live_comps");
+    expect(out.priceSource).toBe("live_comps");
     expect(bodies[0].query.type).toBe("Amethyst Ring");
     expect(bodies[1].query.type).toBeUndefined();
     expect(out.comps.usedLevel).toBeLessThanOrEqual(1);
-    expect(out.estimatedMinDiv).toBeGreaterThanOrEqual(25);
+    expect(out.priceStatus).toBe("thin_market");
+    expect(out.emptyReason).toBe("thin_comps");
+    expect(out.comps.listings.length).toBeGreaterThanOrEqual(2);
+    expect(out.estimatedMinDiv).toBeNull();
   });
 
   it("rejects diluted Level-1 base-drop floods when Level-0 has 2+ high-value comps", async () => {
@@ -520,12 +556,18 @@ describe("live-item comp pricing regressions", () => {
     }) as typeof fetch;
 
     const out = await priceItemWithComps({ item_text: WOE_KNUCKLE, liveComps: true, trade: trade(f) });
-    expect(out.pricingMethod).toBe("live_comps");
+    expect(out.priceStatus).toBe("thin_market");
+    expect(out.emptyReason).toBe("thin_comps");
+    expect(out.priceSource).toBe("live_comps");
     expect(out.comps.usedLevel).toBe(0);
-    expect(out.estimatedMinDiv).toBeGreaterThanOrEqual(25);
+    expect(out.estimatedMinDiv).toBeNull();
+    expect(out.estimatedMaxDiv).toBeNull();
+    expect(out.comps.listings).toHaveLength(2);
+    expect(out.comps.listings[0]!.divEquivalent).toBe(28);
+    expect(out.comps.listings[1]!.divEquivalent).toBe(34);
   });
 
-  it("guards Level-1 relaxation with same category, min_ilvl >= ilvl - 3, and spread sampling instead of raw floor", async () => {
+  it("guards Level-1 relaxation with same category, min_ilvl >= ilvl - 3, and cheapest-cluster seller deduplication (no spread_sample)", async () => {
     const bodies: any[] = [];
     const fetchedIds: string[] = [];
     let searchIdx = 0;
@@ -566,9 +608,18 @@ describe("live-item comp pricing regressions", () => {
           JSON.stringify({
             result: rawIds.map((id) => {
               const k = Number(id.replace("id_", ""));
-              // Cheapest few are 1-2 div floor, spread across 30 yields 10-28 div
-              const amt = k < 5 ? 2 : 10 + Math.floor(k * 0.6);
-              return { id, listing: { price: { amount: amt, currency: "divine" } }, item: { name: `Comp ${k}` } };
+              // Seller "bait_seller" lists 3 cheap copies at 1 div -> deduped to 1 entry
+              const isBait = k < 3;
+              const amt = isBait ? 1 : 10 + k;
+              return {
+                id,
+                listing: {
+                  price: { amount: amt, currency: "divine" },
+                  account: { name: isBait ? "bait_seller" : `seller_${k}` },
+                  indexed: "2026-01-01T00:00:00Z",
+                },
+                item: { name: `Comp ${k}`, typeLine: "Amethyst Ring", ilvl: 81, explicitMods: ["+30% to Fire Resistance"] },
+              };
             }),
           }),
           { status: 200 },
@@ -579,12 +630,19 @@ describe("live-item comp pricing regressions", () => {
 
     const out = await priceItemWithComps({ item_text: WOE_KNUCKLE, liveComps: true, trade: trade(f) });
     expect(out.pricingMethod).toBe("live_comps");
+    expect(out.priceStatus).toBe("live_verified");
     expect(out.comps.usedLevel).toBe(1);
     expect(bodies[1].query.filters.type_filters.filters.category.option).toBe("accessory.ring");
     expect(bodies[1].query.filters.type_filters.filters.ilvl.min).toBe(79);
-    // Spread sample should reach beyond id_0..id_9 floor
-    expect(fetchedIds.some((id) => Number(id.replace("id_", "")) >= 20)).toBe(true);
-    expect(out.estimatedMinDiv).toBeGreaterThanOrEqual(10);
+    // Must sample the cheapest cluster (id_0..id_9), NOT spread_sample out to id_29
+    expect(fetchedIds.every((id) => Number(id.replace("id_", "")) < 10)).toBe(true);
+    // 3 bait listings from the same seller are deduplicated down to 1 (total 8 sellers), and Tukey removes the 1-div bait outlier -> Comp 3 is cheapest kept.
+    expect(out.comps.count + out.comps.outliersRemoved).toBe(8);
+    expect(out.comps.outliersRemoved).toBe(1);
+    expect(out.comps.listings[0]!.name).toBe("Comp 3");
+    expect(out.comps.listings[0]!.baseType).toBe("Amethyst Ring");
+    expect(out.comps.listings[0]!.ilvl).toBe(81);
+    expect(out.comps.listings[0]!.keyRolls).toEqual(["+30% to Fire Resistance"]);
   });
 
   it("comps unique items directly via unique_name, corrupted, and min_sockets instead of unconditional heuristic_fallback", async () => {
@@ -902,8 +960,11 @@ describe("clean crafting-base valuation (Pandemonium Bane regression)", () => {
 
     const out = await priceItemWithComps({ item_text: PANDEMONIUM_BANE, liveComps: true, trade: trade(fetchImpl) });
     expect(out.pricingMethod).toBe("heuristic_fallback");
-    expect(out.tierBand).not.toBe("vendor");
-    expect(out.estimatedMinDiv).toBeGreaterThanOrEqual(1);
+    expect(out.priceStatus).toBe("no_live_comps");
+    expect(out.priceSource).toBe("none");
+    expect(out.estimatedMinDiv).toBeNull();
+    expect(out.tierBand).toBeNull();
+    expect(out.compSearchUrl).toBeTruthy();
     expect(bodies.length).toBeGreaterThanOrEqual(2);
 
     // Every single query attempted must be guarded (either rarity: "magic" OR rarity: "rare" with open_affixes >= 3)
@@ -1128,7 +1189,7 @@ describe("clean 2-mod fractured crafting-base multi-anchor pricing", () => {
     expect(out.caveat).toMatch(/bare single-fractured Warmonger Bow floor/i);
     expect(out.caveat).toMatch(/170 div/i);
     expect(out.sellingTips.some((t) => /bare single-fractured Warmonger Bow floor/i.test(t))).toBe(true);
-    expect(conversionConsistent(out.recommendedStartPrice)).toBe(true);
+    expect(conversionConsistent(out.recommendedStartPrice!)).toBe(true);
 
     // Final query must be the bare single-fractured base floor (NOT the Crit mod!)
     const floorBody = bodies[bodies.length - 1];
@@ -1183,7 +1244,7 @@ describe("clean 2-mod fractured crafting-base multi-anchor pricing", () => {
     expect(out.estimatedMinDiv).toBeGreaterThanOrEqual(175);
     expect(out.caveat).toMatch(/clamped up to the bare single-fractured base floor/i);
     expect(out.sellingTips.some((t) => /175 div/i.test(t) && /bare single-fractured/i.test(t))).toBe(true);
-    expect(conversionConsistent(out.recommendedStartPrice)).toBe(true);
+    expect(conversionConsistent(out.recommendedStartPrice!)).toBe(true);
   });
 
   it("skips the extra bare fractured floor query when exact 2-mod combo comps already meet minComps", async () => {
@@ -1211,7 +1272,7 @@ describe("clean 2-mod fractured crafting-base multi-anchor pricing", () => {
     expect(out.estimatedMinDiv).toBeGreaterThanOrEqual(240);
   });
 
-  it("never falls back to vendor or below bare fractured base when floor query itself returns only 1 comp", async () => {
+  it("preserves bare fractured base floor on thin 1-comp result without blending heuristic in strict mode", async () => {
     const bodies: any[] = [];
     const fetchImpl = makeMultiAnchorFetch(bodies, (body) => {
       const filters: Array<{ id: string }> = body?.query?.stats?.[0]?.filters ?? [];
@@ -1228,12 +1289,41 @@ describe("clean 2-mod fractured crafting-base multi-anchor pricing", () => {
       trade: trade(fetchImpl),
     });
 
-    expect(out.tierBand).not.toBe("vendor");
+    expect(out.priceStatus).toBe("thin_market");
+    expect(out.emptyReason).toBe("thin_comps");
+    expect(out.priceSource).toBe("live_comps");
+    expect(out.estimatedMinDiv).toBeNull();
+    expect(out.estimatedMaxDiv).toBeNull();
+    expect(out.tierBand).toBeNull();
     expect(out.fractured_floor_div).toBe(180);
-    expect(out.estimatedMinDiv).toBeGreaterThanOrEqual(180);
+    expect(out.comps.listings).toHaveLength(1);
+    expect(out.comps.listings[0]!.divEquivalent).toBe(180);
     expect(out.caveat).toMatch(/180 div/i);
     expect(out.sellingTips.some((t) => /180 div/i.test(t))).toBe(true);
-    expect(conversionConsistent(out.recommendedStartPrice)).toBe(true);
+
+    // When allowHeuristicGuess: true, floor anchor still clamps the heuristic estimate up to 180 div.
+    const guessBodies: any[] = [];
+    const guessFetch = makeMultiAnchorFetch(guessBodies, (body) => {
+      const filters: Array<{ id: string }> = body?.query?.stats?.[0]?.filters ?? [];
+      const nonPseudo = filters.filter((f) => !f.id.startsWith("pseudo."));
+      if (nonPseudo.length >= 2) {
+        return { total: 0, listings: [] };
+      }
+      return { total: 1, listings: [{ amount: 180, currency: "divine" }] };
+    });
+    clearTrade2SearchCache();
+    clearExchangeRateCache();
+    resetTrade2RateLimitState();
+    const guess = await priceItemWithComps({
+      item_text: FRACTURED_MERCILESS_PLUS_CRIT_BOW,
+      liveComps: true,
+      allowHeuristicGuess: true,
+      trade: trade(guessFetch),
+    });
+    expect(guess.tierBand).not.toBe("vendor");
+    expect(guess.fractured_floor_div).toBe(180);
+    expect(guess.estimatedMinDiv).toBeGreaterThanOrEqual(180);
+    expect(conversionConsistent(guess.recommendedStartPrice!)).toBe(true);
   });
 });
 
@@ -1351,7 +1441,7 @@ describe("desecrated unique pricing (Heart of the Well Diamond Jewel)", () => {
     expect(out.sellingTips.some((t) => /Well of Souls/i.test(t) && /unveil/i.test(t) && /floor/i.test(t))).toBe(true);
     expect(out.caveat).toMatch(/Well of Souls/i);
     expect(out.caveat).toMatch(/Desecrated Prefix/i);
-    expect(conversionConsistent(out.recommendedStartPrice)).toBe(true);
+    expect(conversionConsistent(out.recommendedStartPrice!)).toBe(true);
   });
 
   it("sets desecrated.* stat IDs for plain (desecrated) mods on Uniques and detects unrevealed Desecrated Suffix", async () => {
@@ -1382,12 +1472,14 @@ describe("desecrated unique pricing (Heart of the Well Diamond Jewel)", () => {
 });
 
 describe("comp search performance and pricing provenance", () => {
-  it("reports priceSource and zeroCompFallback honestly for live and fallback paths", async () => {
+  it("reports priceSource and zeroCompFallback honestly for live, strict no_live_comps, and explicit heuristic guess paths", async () => {
     const base = recordedTrade2Fetch(pack);
     const live = await priceItemWithComps({ item_text: RING, liveComps: true, trade: trade(base) });
-    expect(live).toMatchObject({ pricingMethod: "live_comps", priceSource: "live_comps", zeroCompFallback: false });
-    const fallback = await priceItemWithComps({ item_text: RING, liveComps: false });
-    expect(fallback).toMatchObject({ pricingMethod: "heuristic_fallback", priceSource: "heuristic", zeroCompFallback: true });
+    expect(live).toMatchObject({ pricingMethod: "live_comps", priceStatus: "live_verified", priceSource: "live_comps", zeroCompFallback: false });
+    const strictOff = await priceItemWithComps({ item_text: RING, liveComps: false });
+    expect(strictOff).toMatchObject({ pricingMethod: "heuristic_fallback", priceStatus: "no_live_comps", priceSource: "none", zeroCompFallback: true, emptyReason: "live_disabled" });
+    const guess = await priceItemWithComps({ item_text: RING, liveComps: false, allowHeuristicGuess: true });
+    expect(guess).toMatchObject({ pricingMethod: "heuristic_fallback", priceStatus: "no_live_comps", priceSource: "heuristic", zeroCompFallback: true, confidence: "low" });
   });
 
   it("runs relaxation levels after a level-0 miss concurrently instead of serially", async () => {
@@ -1411,7 +1503,8 @@ describe("comp search performance and pricing provenance", () => {
     try {
       const out = await priceItemWithComps({ item_text: RING, liveComps: true, trade: trade(f) });
       expect(out.pricingMethod).toBe("heuristic_fallback");
-      expect(out.priceSource).toBe("heuristic");
+      expect(out.priceStatus).toBe("no_live_comps");
+      expect(out.priceSource).toBe("none");
       // 4 unique levels: level 0 alone, then at most 2 at a time.
       expect(searches).toBe(4);
       expect(maxActive).toBeGreaterThanOrEqual(2);
@@ -1456,5 +1549,218 @@ describe("comp search performance and pricing provenance", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("Trust-2 honesty, comp integrity, and heuristic guards", () => {
+  it("never marks level-3 (1-mod 55%) standard fallback as live_verified and keeps its listings", async () => {
+    const ITEM = [
+      "Item Class: Gloves",
+      "Rarity: Rare",
+      "Iron Grip",
+      "Polished Bracers",
+      "--------",
+      "Item Level: 75",
+      "--------",
+      "Adds 21 to 37 Cold Damage to Attacks",
+      "16% increased Attack Speed",
+      "Gain Deflection Rating equal to 22% of Evasion Rating",
+      "+30% to Fire Resistance",
+    ].join("\n");
+
+    const bodies: any[] = [];
+    const f = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/exchange/")) {
+        return new Response(
+          JSON.stringify({
+            result: {
+              a: { listing: { offers: [{ exchange: { amount: 30, currency: "chaos" }, item: { amount: 1, currency: "divine" } }] } },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/search/")) {
+        bodies.push(JSON.parse(String(init?.body ?? "{}")));
+        const idx = bodies.length - 1;
+        // Levels 0, 1, 2 return 0; only Level 3 (1-mod 55%) returns 5 listings.
+        if (idx < 3) {
+          return new Response(JSON.stringify({ id: `Q${idx}`, total: 0, result: [] }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ id: "Q3", total: 5, result: ["l0", "l1", "l2", "l3", "l4"] }), { status: 200 });
+      }
+      if (url.includes("/fetch/")) {
+        return new Response(
+          JSON.stringify({
+            result: [0, 1, 2, 3, 4].map((k) => ({
+              id: `l${k}`,
+              listing: { price: { amount: 1 + k, currency: "divine" }, account: { name: `s_${k}` }, indexed: "2026-01-01T00:00:00Z" },
+              item: { name: `G${k}`, typeLine: "Polished Bracers", ilvl: 75, explicitMods: ["16% increased Attack Speed"] },
+            })),
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+
+    const out = await priceItemWithComps({
+      item_text: ITEM,
+      liveComps: true,
+      divine_in_exalted: 250,
+      chaos_per_divine: 30,
+      trade: trade(f),
+    });
+
+    expect(out.priceStatus).toBe("thin_market");
+    expect(out.emptyReason).toBe("thin_comps");
+    expect(out.priceSource).toBe("live_comps");
+    expect(out.estimatedMinDiv).toBeNull();
+    expect(out.estimatedMaxDiv).toBeNull();
+    expect(out.comps.listings.length).toBe(5);
+    expect(out.comps.usedLevel).toBe(3);
+    // Level 0 must guard min_ilvl even for ilvl < 81 (75 - 3 = 72)
+    expect(bodies[0].query.filters.type_filters.filters.ilvl.min).toBe(72);
+    // Never send spread_sample on any level
+    expect(bodies.every((b) => b.query.spread_sample !== true)).toBe(true);
+  });
+
+  it("keeps fractured:true across all levels, sets corrupted:false for uncorrupted tablets/waystones, and records unresolved keyMods", async () => {
+    const FRAC_RARE = [
+      "Item Class: Gloves",
+      "Rarity: Rare",
+      "Doom Claw",
+      "Polished Bracers",
+      "--------",
+      "Item Level: 78",
+      "--------",
+      "Adds 21 to 37 Cold Damage to Attacks (fractured)",
+      "16% increased Attack Speed",
+      "Gain Deflection Rating equal to 22% of Evasion Rating",
+      "Completely Fake Unresolvable Custom Mod 999%",
+      "--------",
+      "Fractured Item",
+    ].join("\n");
+
+    const bodies: any[] = [];
+    const f = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/search/")) {
+        bodies.push(JSON.parse(String(init?.body ?? "{}")));
+        return new Response(JSON.stringify({ id: `QF${bodies.length}`, total: 0, result: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ result: [] }), { status: 200 });
+    }) as typeof fetch;
+
+    const out = await priceItemWithComps({
+      item_text: FRAC_RARE,
+      liveComps: true,
+      divine_in_exalted: 250,
+      chaos_per_divine: 30,
+      trade: trade(f),
+    });
+
+    expect(out.priceStatus).toBe("no_live_comps");
+    expect(out.keyMods.some((m) => m.label.includes("Completely Fake Unresolvable") && m.included === false && m.omittedReason === "unresolved_stat_id")).toBe(true);
+    expect(bodies.length).toBeGreaterThanOrEqual(2);
+    for (const b of bodies) {
+      expect(b.query.filters.misc_filters.filters.fractured_item.option).toBe("true");
+    }
+
+    const UNCORRUPTED_WS = [
+      "Item Class: Waystones",
+      "Rarity: Rare",
+      "Clean Map",
+      "Waystone (Tier 15)",
+      "--------",
+      "Waystone Tier: 15",
+      "Pack Size: +20%",
+      "--------",
+      "20% increased Monster Damage",
+    ].join("\n");
+    const wsBodies: any[] = [];
+    resetTrade2RateLimitState();
+    await priceItemWithComps({
+      item_text: UNCORRUPTED_WS,
+      liveComps: true,
+      divine_in_exalted: 250,
+      chaos_per_divine: 30,
+      trade: trade((async (input: string | URL | Request, init?: RequestInit) => {
+        if (String(input).includes("/search/")) {
+          wsBodies.push(JSON.parse(String(init?.body ?? "{}")));
+          return new Response(JSON.stringify({ id: "QWS", total: 0, result: [] }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ result: [] }), { status: 200 });
+      }) as typeof fetch),
+    });
+    expect(wsBodies[0].query.filters.misc_filters.filters.corrupted.option).toBe("false");
+  });
+
+  it("gates the +58 clean crafting base bonus on low-tier/junk bases and refuses rare-mod scoring for Uniques", () => {
+    const JUNK_BASE = [
+      "Item Class: Bows",
+      "Rarity: Rare",
+      "Junk Horn",
+      "Crude Bow",
+      "--------",
+      "Item Level: 82",
+      "--------",
+      '{ Prefix Modifier "Merciless" (Tier: 1) — Damage, Physical, Attack }',
+      "177(170-179)% increased Physical Damage",
+    ].join("\n");
+
+    const junkEst = pricePoe2Item({ item_text: JUNK_BASE, divine_in_exalted: 250, chaos_per_divine: 30 });
+    expect(junkEst.confidence).toBe("low");
+    expect(junkEst.estimatedMaxDiv).toBeLessThan(1);
+
+    const UNIQUE = [
+      "Item Class: Belts",
+      "Rarity: Unique",
+      "Headhunter",
+      "Heavy Belt",
+      "--------",
+      "Item Level: 82",
+      "--------",
+      "+48 to Strength",
+      "+42 to Dexterity",
+      "+55 to maximum Life",
+    ].join("\n");
+    const uniqueEst = pricePoe2Item({ item_text: UNIQUE, divine_in_exalted: 250, chaos_per_divine: 30 });
+    expect(uniqueEst.confidence).toBe("low");
+    expect(uniqueEst.synergyScore).toBe(0);
+    expect(uniqueEst.estimatedMinDiv).toBe(0);
+    expect(uniqueEst.estimatedMaxDiv).toBe(0);
+    expect(uniqueEst.modBreakdown).toEqual([]);
+    expect(uniqueEst.caveat).toMatch(/rare affix-tier scoring/i);
+  });
+
+  it("serves repeat live_comps checks from the 60s in-memory LRU cache", async () => {
+    let calls = 0;
+    const base = recordedTrade2Fetch(pack);
+    const counted = (async (input: string | URL | Request, init?: RequestInit) => {
+      calls++;
+      return base(input, init);
+    }) as typeof fetch;
+    const cachedTrade = { fetchImpl: counted, nowImpl: () => 1_800_000_000_000, sleepImpl: async () => {} };
+
+    const first = await priceItemWithComps({
+      item_text: RING,
+      liveComps: true,
+      divine_in_exalted: 250,
+      chaos_per_divine: 20,
+      trade: cachedTrade,
+    });
+    expect(first.priceStatus).toBe("live_verified");
+    const firstCalls = calls;
+    const second = await priceItemWithComps({
+      item_text: RING,
+      liveComps: true,
+      divine_in_exalted: 250,
+      chaos_per_divine: 20,
+      trade: cachedTrade,
+    });
+    expect(second.priceStatus).toBe("live_verified");
+    expect(calls).toBe(firstCalls);
   });
 });

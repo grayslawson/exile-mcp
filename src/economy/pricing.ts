@@ -1,6 +1,8 @@
 import { matchModLineToTier, parsePoe2Item } from "../crafting/parser.js";
 import { DEFAULT_EX_PER_DIV } from "./divineRate.js";
+import { isTabletItem, isWaystoneItem, priceTablet, priceWaystone } from "./endgamePricing.js";
 import { findBuildsWantingItem } from "../data/builds.js";
+import { loadBasesPack10 } from "../data/gamedata.js";
 import { resolveBundledModPool } from "../data/pools.js";
 import { buildTrade2SearchUrl, resolveTrade2StatId } from "../trade/url.js";
 import type { ModPoolSpec, ParsedPoe2Item } from "../types.js";
@@ -98,30 +100,58 @@ export interface CleanCraftingBaseAssessment {
   hasT2: boolean;
   hasFracturedHighTier: boolean;
   highIlvl: boolean;
+  endgameBase: boolean;
   minCompIlvl?: number;
 }
 
+const JEWELRY_SLOT_RE = /\b(?:ring|rings|amulet|amulets|belt|belts)\b/i;
+
+function isEndgameCraftingBase(
+  item: Pick<ParsedPoe2Item, "itemClass" | "baseType">,
+  dataPath?: string,
+): boolean {
+  const clsLower = (item.itemClass ?? "").toLowerCase();
+  const baseName = (item.baseType ?? "").trim();
+  if (!baseName) return false;
+  if (JEWELRY_SLOT_RE.test(`${clsLower} ${baseName}`)) return true;
+  try {
+    const pack = loadBasesPack10(dataPath);
+    const entry = pack.bases[baseName];
+    if (!entry) return false;
+    const reqLvl = entry.req?.level ?? 0;
+    return reqLvl >= 55;
+  } catch {
+    return false;
+  }
+}
+
 export function assessCleanCraftingBase(
-  item: Pick<ParsedPoe2Item, "itemClass" | "baseType" | "rarity" | "ilvl" | "corrupted" | "mirrored" | "sanctified" | "fractured">,
+  item: Pick<ParsedPoe2Item, "itemClass" | "baseType" | "name" | "rarity" | "ilvl" | "corrupted" | "mirrored" | "sanctified" | "fractured" | "tabletMeta" | "waystoneMeta">,
   modBreakdown: readonly PricedModAssessment[],
+  dataPath?: string,
 ): CleanCraftingBaseAssessment {
   const totalExplicitMods = modBreakdown.length;
   const openAffixes = Math.max(0, 6 - totalExplicitMods);
   const clsLower = (item.itemClass ?? "").toLowerCase();
   const baseLower = (item.baseType ?? "").toLowerCase();
+  const isEndgameConsumable = isTabletItem(item) || isWaystoneItem(item);
   const isJewel =
-    !/\b(?:ring|rings|amulet|amulets|belt|belts)\b/.test(`${clsLower} ${baseLower}`) &&
+    !JEWELRY_SLOT_RE.test(`${clsLower} ${baseLower}`) &&
     (/\bjewel(?:s)?\b/.test(clsLower) || /\b(?:jewel|emerald|sapphire|ruby|diamond)\b/.test(baseLower));
 
-  const hasT1 = modBreakdown.some((m) => (m.tier === 1 || m.weightScore >= 2.4) && m.synergyBucket !== "utility");
+  const hasT1 = modBreakdown.some(
+    (m) => (m.tier === 1 || (m.tier == null && m.weightScore >= 2.4)) && m.synergyBucket !== "utility",
+  );
   const hasT2 = modBreakdown.some((m) => m.tier === 2 && m.synergyBucket !== "utility");
   const hasFracturedHighTier = modBreakdown.some(
-    (m) => m.fractured && ((m.tier != null && m.tier <= 2) || m.weightScore >= 2.4) && m.synergyBucket !== "utility",
+    (m) => m.fractured && (m.tier != null ? m.tier <= 2 : m.weightScore >= 2.4) && m.synergyBucket !== "utility",
   );
   const highIlvl = item.ilvl >= 81;
+  const endgameBase = isEndgameCraftingBase(item, dataPath);
   const minCompIlvl = item.ilvl >= 82 ? 82 : item.ilvl === 81 ? 81 : undefined;
 
   const isCleanCraftingBase =
+    !isEndgameConsumable &&
     !isJewel &&
     (item.rarity === "magic" || item.rarity === "rare") &&
     !item.corrupted &&
@@ -139,6 +169,7 @@ export function assessCleanCraftingBase(
     hasT2,
     hasFracturedHighTier,
     highIlvl,
+    endgameBase,
     minCompIlvl,
   };
 }
@@ -886,6 +917,32 @@ export function pricePoe2Item(input: {
   dataPath?: string;
 }): ZeroCompPriceEstimate {
   const item = parsePoe2Item(input.item_text);
+  if (isTabletItem(item)) {
+    return priceTablet({
+      item,
+      pool: input.pool,
+      league: input.league,
+      league_stage: input.league_stage,
+      divine_in_exalted: input.divine_in_exalted,
+      chaos_per_divine: input.chaos_per_divine,
+      meta_context: input.meta_context,
+      calibration: input.calibration,
+      dataPath: input.dataPath,
+    });
+  }
+  if (isWaystoneItem(item)) {
+    return priceWaystone({
+      item,
+      pool: input.pool,
+      league: input.league,
+      league_stage: input.league_stage,
+      divine_in_exalted: input.divine_in_exalted,
+      chaos_per_divine: input.chaos_per_divine,
+      meta_context: input.meta_context,
+      calibration: input.calibration,
+      dataPath: input.dataPath,
+    });
+  }
   const stage: LeaguePricingStage = input.league_stage ?? "week1_2";
   const divRate =
     typeof input.divine_in_exalted === "number" && input.divine_in_exalted > 0
@@ -901,6 +958,68 @@ export function pricePoe2Item(input: {
   const fracturedSet = new Set((item.fracturedMods ?? []).map((m) => m.toLowerCase()));
   const desecratedSet = new Set(item.desecrated.map((m) => m.toLowerCase()));
   const allLines = [...new Set([...item.explicits, ...item.desecrated, ...(item.fracturedMods ?? [])])];
+
+  // Refuse rare-mod scoring for Uniques: Unique value depends strictly on live Trade2 listings.
+  if (item.rarity === "unique") {
+    const resolvedClass = pool?.itemClass ?? item.itemClass ?? "";
+    const legacyWarnings = detectLegacy100Mods(item, resolvedClass, allLines);
+    const resistances = summarizeResistances(allLines);
+    const enchantStats = (item.enchants ?? [])
+      .map((ench) => resolveTrade2StatId(ench, { category: "accessory.amulet", domain: "enchant" }))
+      .filter((r): r is NonNullable<typeof r> => r !== null)
+      .map((r) => ({ id: r.id }));
+    const tradeLink = buildTrade2SearchUrl({
+      league: input.league,
+      unique_name: item.name || undefined,
+      category: !item.name && item.itemClass ? item.itemClass : undefined,
+      min_quality: item.quality > 20 ? item.quality : undefined,
+      min_sockets: item.sockets >= 2 ? item.sockets : undefined,
+      ...(enchantStats.length > 0 ? { stats: enchantStats } : {}),
+      corrupted: item.corrupted ? true : undefined,
+    });
+    const chaosPerDivine =
+      typeof input.chaos_per_divine === "number" && input.chaos_per_divine > 0 ? input.chaos_per_divine : null;
+    const baseCaveat =
+      "Unique items cannot be priced using rare affix-tier scoring. Check live Trade2 listings via tradeSearchUrl for accurate pricing.";
+    const sellingTips = [
+      "Unique item value is driven by live Trade2 supply, roll ranges, sockets, and corruption — rare-mod heuristic scoring is disabled for Uniques.",
+      ...legacyWarnings,
+    ];
+    return {
+      item,
+      league: tradeLink.league,
+      resolvedPool: pool?.itemClass ?? null,
+      leagueStage: stage,
+      pricingMethod: "heuristic_fallback",
+      priceSource: "heuristic",
+      zeroCompFallback: true,
+      confidence: "low",
+      tierBand: "average",
+      estimatedMinEx: 0,
+      estimatedMaxEx: 0,
+      estimatedMinDiv: 0,
+      estimatedMaxDiv: 0,
+      divineInExalted: divRate,
+      recommendedListCurrency: chaosPerDivine ? "chaos" : "exalted",
+      recommendedStartPrice: "Check live Trade2 unique listings (rare-mod scoring disabled for Uniques)",
+      defenseCeilingRatio: null,
+      totalResistance: resistances.total,
+      resistances,
+      rateSource: typeof input.divine_in_exalted === "number" && input.divine_in_exalted > 0 ? "input" : "stage_default",
+      chaosPerDivine,
+      estimatedMinChaos: null,
+      estimatedMaxChaos: null,
+      synergyScore: 0,
+      metaDemandMultiplier: 1,
+      metaDemandBuilds: [],
+      metaDemandReasons: [],
+      modBreakdown: [],
+      sellingTips,
+      tradeSearchUrl: tradeLink.url,
+      caveat: legacyWarnings.length > 0 ? `${legacyWarnings.join(" ")} ${baseCaveat}` : baseCaveat,
+      ...(legacyWarnings.length > 0 ? { legacyWarnings } : {}),
+    };
+  }
 
   const modBreakdown: PricedModAssessment[] = [];
   const bucketCounts = new Map<string, number>();
@@ -994,7 +1113,7 @@ export function pricePoe2Item(input: {
   }
 
   // Exceptional base & crafting state bonuses
-  const cleanCraftingBase = assessCleanCraftingBase(item, modBreakdown);
+  const cleanCraftingBase = assessCleanCraftingBase(item, modBreakdown, input.dataPath);
   const isExceptionalSockets = isExceptionalSocketsForClass(resolvedClass, item.sockets);
   const isOverQuality = item.quality > 20;
   if (isExceptionalSockets) score += 16;
@@ -1003,7 +1122,7 @@ export function pricePoe2Item(input: {
   if (t1Count >= 6) score += 12;
   if (item.ilvl >= 82 && strongModCount >= 2) score += 4;
   if (item.corrupted && strongModCount < 4) score *= 0.75; // Corrupted mid-tier items cannot be finished
-  if (cleanCraftingBase.isCleanCraftingBase) {
+  if (cleanCraftingBase.isCleanCraftingBase && cleanCraftingBase.endgameBase) {
     if (cleanCraftingBase.hasT1 && cleanCraftingBase.highIlvl) {
       score += item.ilvl >= 82 ? 58 : 46;
     } else if (cleanCraftingBase.hasT1) {
@@ -1013,6 +1132,8 @@ export function pricePoe2Item(input: {
     } else {
       score += 12;
     }
+  } else if (cleanCraftingBase.isCleanCraftingBase && cleanCraftingBase.hasFracturedHighTier && cleanCraftingBase.highIlvl) {
+    score += 6;
   }
 
   const synergyScore = Math.round(score * 10) / 10;
@@ -1152,8 +1273,7 @@ export function pricePoe2Item(input: {
 
   const tradeLink = buildTrade2SearchUrl({
     league: input.league,
-    base_type: item.rarity === "unique" ? undefined : item.baseType || undefined,
-    unique_name: item.rarity === "unique" ? item.name || undefined : undefined,
+    base_type: item.baseType || undefined,
     category: !item.baseType && item.itemClass ? item.itemClass : undefined,
     rarity: cleanCraftingBase.isCleanCraftingBase && item.rarity === "magic" ? "magic" : undefined,
     open_affixes:
@@ -1182,7 +1302,7 @@ export function pricePoe2Item(input: {
     pricingMethod: "heuristic_fallback",
     priceSource: "heuristic",
     zeroCompFallback: true,
-    confidence: pool && modBreakdown.some((m) => m.tier != null) ? "medium" : "low",
+    confidence: "low",
     tierBand,
     estimatedMinEx,
     estimatedMaxEx,

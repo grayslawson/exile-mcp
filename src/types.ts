@@ -1,6 +1,38 @@
 export type AffixSide = "prefix" | "suffix";
 export type ItemRarity = "normal" | "magic" | "rare" | "unique";
 
+export interface WaystoneMeta {
+  tier?: number;
+  revivesAvailable?: number;
+  packSizePct?: number;
+  monsterEffectivenessPct?: number;
+  itemRarityPct?: number;
+  monsterRarityPct?: number;
+  magicMonstersPct?: number;
+  rareMonstersPct?: number;
+  waystoneDropPct?: number;
+  experiencePct?: number;
+  deliriousPct?: number;
+  unidentified?: boolean;
+}
+
+export type TabletType =
+  | "abyss"
+  | "breach"
+  | "delirium"
+  | "expedition"
+  | "irradiated"
+  | "overseer"
+  | "ritual"
+  | "temple"
+  | "unique";
+
+export interface TabletMeta {
+  tabletType: TabletType;
+  usesRemaining?: number;
+  radius?: string;
+}
+
 export interface ModTierSpec {
   id: string;
   group: string;
@@ -48,6 +80,8 @@ export interface ParsedPoe2Item {
   defences?: { armour?: number; evasion?: number; energyShield?: number };
   affixHints?: Record<string, { side: AffixSide; tier?: number }>;
   affixGroupIds?: Record<string, number>;
+  waystoneMeta?: WaystoneMeta;
+  tabletMeta?: TabletMeta;
   raw: string;
 }
 

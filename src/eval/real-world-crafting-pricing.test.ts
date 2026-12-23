@@ -849,6 +849,7 @@ Item Level: 81
           league: "Conquerors of Wraeclast",
           league_stage: fx.leagueStage,
           divine_in_exalted: fx.divineInExalted,
+          allow_heuristic_guess: true,
           ...(fx.metaContext ? { meta_context: fx.metaContext } : {}),
         });
 
@@ -909,6 +910,7 @@ Corrupted`;
         item_text: pobCarrionCore,
         league: "HC Conquerors of Wraeclast",
         league_stage: "mid_late",
+        allow_heuristic_guess: true,
       });
       expect(pricedCrossbow.item.corrupted).toBe(true);
       expect(pricedCrossbow.item.fractured).toBe(true);
@@ -927,6 +929,7 @@ Corrupted`;
         item_text: tempestCoil,
         league: "Conquerors of Wraeclast",
         league_stage: "week1_2",
+        allow_heuristic_guess: true,
       });
       expect(pricedBreach.resolvedPool).toBe("Rings");
       expect(pricedBreach.item.corrupted).toBe(false);
@@ -938,6 +941,7 @@ Corrupted`;
         item_text: vitalicRing,
         league: "Standard",
         league_stage: "mid_late",
+        allow_heuristic_guess: true,
       });
       expect(pricedVitalic.item.corrupted).toBe(true);
       expect(pricedVitalic.resolvedPool).toBe("Rings");
@@ -951,10 +955,12 @@ Corrupted`;
       const day1 = await callMcpTool<PriceItemPayload>(handle, "poe2_price_item", {
         item_text: wand.itemText,
         league_stage: "day1_3",
+        allow_heuristic_guess: true,
       });
       const midLate = await callMcpTool<PriceItemPayload>(handle, "poe2_price_item", {
         item_text: wand.itemText,
         league_stage: "mid_late",
+        allow_heuristic_guess: true,
       });
       expect(day1.estimatedMaxDiv).toBeLessThan(midLate.estimatedMaxDiv);
       expect(day1.divineInExalted).toBe(45);
@@ -963,10 +969,12 @@ Corrupted`;
       const noMeta = await callMcpTool<PriceItemPayload>(handle, "poe2_price_item", {
         item_text: wand.itemText,
         league_stage: "week1_2",
+        allow_heuristic_guess: true,
       });
       const hotMeta = await callMcpTool<PriceItemPayload>(handle, "poe2_price_item", {
         item_text: wand.itemText,
         league_stage: "week1_2",
+        allow_heuristic_guess: true,
         meta_context: {
           topAscendancies: [
             { name: "Stormweaver", sharePct: 30 },
@@ -1000,6 +1008,7 @@ Item Level: 82
       const pricedTarge = await callMcpTool<PriceItemPayload>(handle, "poe2_price_item", {
         item_text: targeItem,
         league_stage: "week1_2",
+        allow_heuristic_guess: true,
       });
       expect(["Targes", "Shields (STR/DEX)"]).toContain(pricedTarge.resolvedPool);
       expect(pricedTarge.estimatedMaxEx).toBeGreaterThan(10);
@@ -1023,6 +1032,7 @@ Item Level: 82
       const pricedTowerShield = await callMcpTool<PriceItemPayload>(handle, "poe2_price_item", {
         item_text: towerShieldItem,
         league_stage: "week1_2",
+        allow_heuristic_guess: true,
       });
       expect(["Tower Shields", "Shields (STR)"]).toContain(pricedTowerShield.resolvedPool);
       expect(pricedTowerShield.estimatedMaxEx).toBeGreaterThan(10);
@@ -1047,6 +1057,7 @@ Item Level: 82
       const pricedCrestShield = await callMcpTool<PriceItemPayload>(handle, "poe2_price_item", {
         item_text: crestShieldItem,
         league_stage: "week1_2",
+        allow_heuristic_guess: true,
       });
       expect(["Crest Shields", "Shields (STR/INT)"]).toContain(pricedCrestShield.resolvedPool);
       expect(pricedCrestShield.estimatedMaxEx).toBeGreaterThan(10);
@@ -1068,6 +1079,7 @@ Adds 24 to 42 Physical Damage
       const pricedDagger = await callMcpTool<PriceItemPayload>(handle, "poe2_price_item", {
         item_text: daggerItem,
         league_stage: "week1_2",
+        allow_heuristic_guess: true,
       });
       expect(pricedDagger.resolvedPool).toBe("Daggers");
       expect(pricedDagger.estimatedMaxEx).toBeGreaterThan(20);
@@ -1089,6 +1101,7 @@ Adds 26 to 48 Physical Damage
       const pricedSword = await callMcpTool<PriceItemPayload>(handle, "poe2_price_item", {
         item_text: swordItem,
         league_stage: "week1_2",
+        allow_heuristic_guess: true,
       });
       expect(pricedSword.resolvedPool).toBe("One Hand Swords");
       expect(pricedSword.estimatedMaxEx).toBeGreaterThan(20);
@@ -1110,6 +1123,7 @@ Adds 32 to 60 Physical Damage
       const pricedTwoHandSword = await callMcpTool<PriceItemPayload>(handle, "poe2_price_item", {
         item_text: twoHandSwordItem,
         league_stage: "week1_2",
+        allow_heuristic_guess: true,
       });
       expect(pricedTwoHandSword.resolvedPool).toBe("Two Hand Swords");
       expect(pricedTwoHandSword.estimatedMaxEx).toBeGreaterThan(20);
@@ -1129,6 +1143,7 @@ Item Level: 82
       const pricedBladedSpear = await callMcpTool<PriceItemPayload>(handle, "poe2_price_item", {
         item_text: bladedSpearItem,
         league_stage: "week1_2",
+        allow_heuristic_guess: true,
       });
       expect(pricedBladedSpear.resolvedPool).toBe("Spears");
       assertGlossaryClean(pricedBladedSpear, "price_item:bladed_spear", new Set(["item", "raw", "tradeSearchUrl"]));
@@ -1146,6 +1161,7 @@ Item Level: 82
       const pricedLegacyWand = await callMcpTool<PriceItemPayload>(handle, "poe2_price_item", {
         item_text: legacyWand,
         league_stage: "week1_2",
+        allow_heuristic_guess: true,
       });
       expect(pricedLegacyWand.caveat).toMatch(/Wand \+3 all \/ \+4 specific/i);
       expect(pricedLegacyWand.caveat).toMatch(/Focus \+1/i);
@@ -1168,6 +1184,7 @@ Item Level: 82
       const pricedLegacyFocus = await callMcpTool<PriceItemPayload>(handle, "poe2_price_item", {
         item_text: legacyFocus,
         league_stage: "week1_2",
+        allow_heuristic_guess: true,
       });
       expect(pricedLegacyFocus.caveat).toMatch(/Focus \+1 all/i);
       expect(pricedLegacyFocus.caveat).toMatch(/suffixes to prefixes/i);
@@ -1185,6 +1202,7 @@ Item Level: 82
       const pricedLegacyStaff = await callMcpTool<PriceItemPayload>(handle, "poe2_price_item", {
         item_text: legacyStaff,
         league_stage: "week1_2",
+        allow_heuristic_guess: true,
       });
       expect(pricedLegacyStaff.caveat).toMatch(/Staff \+4 all \/ \+5 specific/i);
       expect(pricedLegacyStaff.caveat).toMatch(/suffixes to prefixes/i);
@@ -1202,6 +1220,7 @@ Item Level: 82
       const pricedLegacyJewel = await callMcpTool<PriceItemPayload>(handle, "poe2_price_item", {
         item_text: legacyJewel,
         league_stage: "week1_2",
+        allow_heuristic_guess: true,
       });
       expect(pricedLegacyJewel.caveat).toMatch(/Critical Hit Chance.*removed from Jewels in PoE2 1\.0\.0/i);
       assertGlossaryClean(pricedLegacyJewel, "price_item:legacy_jewel", new Set(["item", "raw", "tradeSearchUrl"]));
@@ -1221,6 +1240,7 @@ Item Level: 82
       const pricedLegacyGloves = await callMcpTool<PriceItemPayload>(handle, "poe2_price_item", {
         item_text: legacyGloves,
         league_stage: "week1_2",
+        allow_heuristic_guess: true,
       });
       expect(pricedLegacyGloves.caveat).toMatch(/Critical Damage Bonus.*removed from Gloves in PoE2 1\.0\.0/i);
       assertGlossaryClean(pricedLegacyGloves, "price_item:legacy_gloves", new Set(["item", "raw", "tradeSearchUrl"]));
@@ -1238,6 +1258,7 @@ Item Level: 82
       const pricedLegacyWeaponCrit = await callMcpTool<PriceItemPayload>(handle, "poe2_price_item", {
         item_text: legacyWeaponCritBow,
         league_stage: "week1_2",
+        allow_heuristic_guess: true,
       });
       expect(
         pricedLegacyWeaponCrit.legacyWarnings?.some((w) => /local #% increased Critical Hit Chance/i.test(w)),
@@ -1257,6 +1278,7 @@ Item Level: 82
       const pricedLegacySwordSpear = await callMcpTool<PriceItemPayload>(handle, "poe2_price_item", {
         item_text: legacySwordSpear,
         league_stage: "week1_2",
+        allow_heuristic_guess: true,
       });
       expect(
         pricedLegacySwordSpear.legacyWarnings?.some((w) => /Sword Spear.*Bladed Spear/i.test(w)),
