@@ -339,6 +339,22 @@ function isNinjaCharacterUrlRefusal(error: unknown, message: string | null): boo
   );
 }
 
+// Expected client-input / rate-limit outcomes that should be counted but never filed as telemetry issues.
+const TRADE2_EXPECTED_REFUSAL_ERROR =
+  /^(?:PoE2 Trade2 rate_limited\b|Trade2 search not run: could not resolve stat filter|PoE2 Trade2 search failed \(HTTP 4\d\d\b|PoE2 Trade2 search error \(.*(?:too complex|invalid|rejected))/i;
+
+function isExpectedTrade2Refusal(
+  sc: Record<string, unknown> | null | undefined,
+  message: string | null,
+): boolean {
+  const code = typeof sc?.error_code === "string" ? sc.error_code.trim() : "";
+  if (sc?.rate_limited === true || code === "rate_limited" || code === "unresolved_stats" || code === "query_rejected") {
+    return true;
+  }
+  if (!message) return false;
+  return TRADE2_EXPECTED_REFUSAL_ERROR.test(message) || /\bUnknown item (?:name|base type)\b/i.test(message);
+}
+
 function pobFailureStageFrom(sc: Record<string, unknown> | null | undefined, error: unknown): string | undefined {
   const stats = asPlainObj(sc?.stats);
   const provenance = asPlainObj(sc?.provenance);
@@ -884,9 +900,30 @@ export function extractTelemetryOutcome(
   if (errMsg) {
     summary.error = sanitizeTelemetryString(errMsg, 200);
   }
-  // Expected refusals (e.g. poe.ninja share pages we deliberately do not fetch) are informative, not tool errors.
-  if (isNinjaCharacterUrlRefusal(error, errMsg) || isNinjaCharacterUrlRefusal(rpcError, errMsg)) {
+  // Expected refusals (e.g. poe.ninja share pages we deliberately do not fetch, or Trade2
+  // client-input / rate-limit outcomes) are informative, not tool errors.
+  if (
+    isNinjaCharacterUrlRefusal(error, errMsg) ||
+    isNinjaCharacterUrlRefusal(rpcError, errMsg) ||
+    isExpectedTrade2Refusal(sc, errMsg)
+  ) {
     summary.expected_refusal = true;
+  }
+  // Keep rate-limit / input-rejection buckets populated even for legacy plain-error payloads
+  // with no structured content.
+  const trade2RateLimited =
+    sc?.rate_limited === true ||
+    (typeof sc?.error_code === "string" && sc.error_code.trim() === "rate_limited") ||
+    Boolean(errMsg && /^PoE2 Trade2 rate_limited\b/i.test(errMsg));
+  if (trade2RateLimited) {
+    summary.rateLimited = true;
+    summary.errorKind = "rate_limited";
+    const retry = errMsg?.match(/retry after ~(\d+)\s*s/i);
+    if (retry) summary.retryAfterSec = Number(retry[1]);
+  } else if (errMsg && /^Trade2 search not run: could not resolve stat filter/i.test(errMsg)) {
+    summary.errorKind = "unresolved_stats";
+  } else if (errMsg && /^(?:PoE2 Trade2 search failed \(HTTP 4\d\d\b|PoE2 Trade2 search error \()/i.test(errMsg)) {
+    summary.errorKind = "client_input";
   }
   const earlyFailureStage = pobFailureStageFrom(sc, error);
   if (earlyFailureStage) summary.failure_stage = earlyFailureStage;

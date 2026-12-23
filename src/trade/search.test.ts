@@ -1972,6 +1972,7 @@ describe("trade2 search resilience: stats failure, raw IDs, candidates, wait cap
     const cases: Array<[string, string]> = [
       ["+# to Stun Threshold", "explicit.stat_915769802"],
       ["+#% of Armour also applies to Elemental Damage", "explicit.stat_3362812763"],
+      ["#% of Armour also applies to Elemental Damage", "explicit.stat_3362812763"],
       ["#% more Spell Damage while wielding a Melee Weapon", "explicit.stat_1471804875"],
       ["Offering Skills have #% increased Buff Effect", "explicit.stat_3191479793"],
       ["+# to maximum number of Elemental Infusions", "explicit.stat_4097212302"],
