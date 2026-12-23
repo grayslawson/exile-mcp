@@ -32,7 +32,7 @@ import {
 import { patchLootFilter, type PatchLootFilterInput } from "../filter/patcher.js";
 import { healAndRestyleFilter } from "../filter/restyler.js";
 import { checkPoe2Copy, POE2_GLOSSARY_RULES } from "../knowledge/glossary.js";
-import { explainMechanic, searchKnowledge } from "../knowledge/search.js";
+import { explainMechanic, KnowledgeQueryError, searchKnowledge } from "../knowledge/search.js";
 import { fetchPoe2WikiSummary } from "../knowledge/wiki.js";
 import { assessBossReadiness, assessBossReadinessWithPob, type BossCharacter, type BossReadinessInput } from "../boss/readiness.js";
 import {
@@ -323,15 +323,15 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_search_knowledge",
     description:
-      "Search PoE2 1.0 mechanics, crafting rules, and class/ascendancy facts by keyword or category. Read-only offline search (include_wiki: true adds live poe2wiki.net text, cached 12h); returns { query, count, results }. For exact named topics prefer poe2_explain_mechanic.",
+      "Search PoE2 1.0 mechanics, crafting rules, and class/ascendancy facts by keyword or category. Requires a non-empty query. Read-only offline (include_wiki: true adds a live poe2wiki.net summary, single request, cached 12h); returns { query, count, results }. For exact named topics prefer poe2_explain_mechanic.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
-        query: { type: "string", description: "Search keywords (e.g. 'spirit reservation', 'greater essence', 'deadeye')" },
+        query: { type: "string", description: "Non-empty search keywords (e.g. 'spirit reservation', 'greater essence', 'deadeye')" },
         category: { type: "string", description: "Optional knowledge category filter (e.g. 'crafting', 'defence', 'ailments', 'ascendancy')" },
         limit: { type: "integer", description: "Maximum number of matching entries to return" },
-        include_wiki: { type: "boolean", description: "If true, also fetch a live poe2wiki.net summary (exact gem/skill scaling text) as wiki_summary" },
+        include_wiki: { type: "boolean", description: "If true, also fetch a live poe2wiki.net summary (single generator=search extract request) as wiki_summary" },
       },
       required: ["query"],
     },
@@ -3054,13 +3054,19 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           case "poe2_explain_mechanic":
             return { jsonrpc: "2.0", id, result: textResult(explainMechanic(String(args.topic ?? "")), patch) };
           case "poe2_search_knowledge": {
-            const local = searchKnowledge(String(args.query ?? ""), {
+            const query = String(args.query ?? "");
+            if (!query.trim()) {
+              throw new KnowledgeQueryError(
+                "poe2_search_knowledge requires a non-empty query (keyword, mechanic, item, or category).",
+              );
+            }
+            const local = searchKnowledge(query, {
               category: typeof args.category === "string" ? args.category : undefined,
               limit: typeof args.limit === "number" ? args.limit : undefined,
             });
             let withWiki: unknown = local;
             if (args.include_wiki === true) {
-              const w = await fetchPoe2WikiSummary(String(args.query ?? ""));
+              const w = await fetchPoe2WikiSummary(query);
               withWiki = {
                 ...(local as object),
                 wiki_summary: w ? { ...w, source: "poe2wiki.net (CC BY-NC-SA 3.0)" } : null,

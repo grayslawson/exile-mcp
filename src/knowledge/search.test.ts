@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
 import { checkPoe2Copy } from "./glossary.js";
-import { explainMechanic, searchKnowledge } from "./search.js";
+import { explainMechanic, KnowledgeQueryError, searchKnowledge } from "./search.js";
 
 describe("knowledge search & explainMechanic", () => {
   describe("demo bug regressions", () => {
@@ -425,10 +425,20 @@ describe("knowledge search & explainMechanic", () => {
       );
     });
 
-    it("preserves category listing when searchKnowledge is called with an empty query", () => {
-      const crafting = searchKnowledge("", { category: "crafting", limit: 10 });
-      expect(crafting.results.length).toBeGreaterThanOrEqual(4);
-      expect(crafting.results.every((e) => e.category === "crafting")).toBe(true);
+    it("rejects empty and whitespace-only queries with a validation error", () => {
+      for (const q of ["", "   ", "\t\n"]) {
+        expect(() => searchKnowledge(q)).toThrow(KnowledgeQueryError);
+        expect(() => searchKnowledge(q, { category: "crafting", limit: 10 })).toThrow(/non-empty query/i);
+      }
+      expect(explainMechanic("   ").matched).toBeNull();
+    });
+
+    it("builds the knowledge index lazily on first use", async () => {
+      vi.resetModules();
+      const mod = await import("./search.js");
+      expect(mod.knowledgeIndexBuildStatus()).toEqual({ handBuilt: false, generatedBuilt: false });
+      mod.searchKnowledge("crafting");
+      expect(mod.knowledgeIndexBuildStatus().handBuilt).toBe(true);
     });
   });
 
