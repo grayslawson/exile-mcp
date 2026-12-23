@@ -79,7 +79,7 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      max-width: 180px;
+      max-width: 130px;
     }
 
     .sub-pill {
@@ -322,6 +322,165 @@
     .gfn-hint { font-size: 10.5px; color: var(--muted); text-align: center; }
 
     .footer-hint { font-size: 10.5px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+
+    /* Visual Regex Picker */
+    .regex-tabs { display: flex; gap: 4px; margin-bottom: 6px; }
+    .chip-btn {
+      appearance: none;
+      background: rgba(255, 255, 255, 0.045);
+      color: var(--muted);
+      border: 1px solid var(--border-soft);
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 10.5px;
+      line-height: 1.35;
+      cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+    .chip-btn:hover { color: var(--text); border-color: var(--border); }
+    .chip-btn.active { color: var(--gold); border-color: rgba(217, 164, 65, 0.55); background: rgba(217, 164, 65, 0.14); }
+    .chip-btn.avoid.active { color: var(--red); border-color: rgba(241, 108, 108, 0.55); background: rgba(241, 108, 108, 0.16); }
+    .chip-btn.want.active { color: var(--magic); border-color: rgba(127, 157, 255, 0.55); background: rgba(127, 157, 255, 0.16); }
+    .chip-btn.preset.active { color: var(--cyan); border-color: rgba(89, 200, 232, 0.55); background: rgba(89, 200, 232, 0.16); }
+    .chip-group { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+    .regex-out-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+      padding: 5px 7px;
+      border-radius: 6px;
+      background: rgba(8, 10, 15, 0.92);
+      border: 1px solid var(--border-soft);
+    }
+    .regex-out {
+      flex: 1;
+      min-width: 0;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--gold);
+      word-break: break-all;
+      white-space: pre-wrap;
+      user-select: all;
+    }
+    .regex-out.empty { color: var(--muted); font-style: italic; }
+
+    /* Trade Whisper Helper Bar */
+    .whisper-strip {
+      padding: 6px 7px;
+      border-radius: 6px;
+      background: rgba(217, 164, 65, 0.08);
+      border: 1px solid rgba(217, 164, 65, 0.25);
+      margin-bottom: 5px;
+    }
+    .whisper-strip:last-child { margin-bottom: 0; }
+    .whisper-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 6px;
+      font-size: 11.5px;
+      margin-bottom: 5px;
+    }
+    .whisper-buyer { color: var(--gold); font-weight: 700; }
+    .whisper-item { color: var(--text); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .whisper-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+    .whisper-btn {
+      appearance: none;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      border: 1px solid var(--border-soft);
+      border-radius: 4px;
+      padding: 2px 6px;
+      font-family: var(--mono);
+      font-size: 10px;
+      cursor: pointer;
+    }
+    .whisper-btn:hover { border-color: var(--border); background: rgba(217, 164, 65, 0.16); }
+    .whisper-btn.copied { color: var(--green); border-color: rgba(79, 209, 139, 0.5); background: rgba(79, 209, 139, 0.14); }
+
+    /* Inline 7-Day Price Sparkline */
+    .sparkline-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 3px;
+    }
+    .sparkline-svg { width: 76px; height: 22px; display: block; overflow: visible; }
+    .sparkline-delta { font-family: var(--mono); font-size: 10.5px; font-weight: 700; }
+    .sparkline-delta.up { color: var(--green); }
+    .sparkline-delta.down { color: var(--red); }
+    .sparkline-delta.flat { color: var(--gold); }
+
+    /* Bulk Tablet Roller & Auto-Triage Drawer */
+    .tablet-tally {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px solid var(--border-soft);
+    }
+    .tally-pills { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+    .bucket-pill {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 4px;
+      white-space: nowrap;
+      letter-spacing: 0.02em;
+    }
+    .bucket-JACKPOT {
+      color: var(--green);
+      background: linear-gradient(180deg, rgba(79, 209, 139, 0.16), rgba(217, 164, 65, 0.14));
+      border: 1px solid rgba(217, 164, 65, 0.55);
+    }
+    .bucket-SLAM {
+      color: var(--amber);
+      background: rgba(245, 185, 66, 0.14);
+      border: 1px solid rgba(245, 185, 66, 0.45);
+    }
+    .bucket-DUMP {
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-soft);
+    }
+    .synergy-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+    .triage-feed {
+      list-style: none;
+      margin: 6px 0 0;
+      padding: 0;
+      max-height: 190px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .triage-row {
+      padding: 5px 6px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.028);
+      border: 1px solid var(--border-soft);
+      font-size: 11px;
+    }
+    .triage-row-head {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .triage-name {
+      flex: 1;
+      min-width: 0;
+      font-weight: 600;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .triage-hits { font-size: 10.5px; color: var(--gold); margin-top: 2px; }
+    .triage-next { font-size: 10.5px; color: var(--muted); margin-top: 1px; }
   </style>
 </head>
 <body>
@@ -334,6 +493,8 @@
         <span id="gfnBadge" class="gfn-pill" style="display:none;">GFN · Steam Overlay</span>
       </div>
       <div class="top-actions">
+        <button id="toggleRegexBtn" class="icon-btn" type="button" title="Toggle Waystone / Tablet Regex Picker">Regex</button>
+        <button id="toggleTabletsBtn" class="icon-btn" type="button" title="Toggle Bulk Tablet Roller &amp; Auto-Triage">Tablets</button>
         <button id="askAiBtn" class="icon-btn ai-btn" type="button" title="Ask AI sidecar (Ctrl+Shift+A)">AI</button>
         <button id="togglePasteBtn" class="icon-btn" type="button" title="Toggle manual paste &amp; settings">Paste</button>
         <button id="collapseBtn" class="icon-btn" type="button" title="Collapse / Expand (`)">—</button>
@@ -377,6 +538,63 @@
       <div id="craftCard" class="card" style="display:none;"></div>
       <div id="pobCard" class="card" style="display:none;"></div>
       <div id="tradeCard" class="card" style="display:none;"></div>
+      <div id="regexCard" class="card" style="display:none;">
+        <div class="section-label">
+          <span>Regex Picker (ToS-safe copy)</span>
+          <span id="regexMetaBadges" style="display:flex;gap:4px;"></span>
+        </div>
+        <div class="regex-tabs">
+          <button class="chip-btn active" type="button" data-regex-domain="waystone">Waystone</button>
+          <button class="chip-btn" type="button" data-regex-domain="tablet">Tablet</button>
+          <button class="chip-btn" type="button" data-regex-domain="vendor">Vendor</button>
+        </div>
+        <div id="regexPresetsWrap">
+          <div class="section-label" style="margin-bottom:3px;"><span>Presets</span></div>
+          <div id="regexPresets" class="chip-group"></div>
+        </div>
+        <div class="section-label" style="margin-bottom:3px;"><span>Avoid</span></div>
+        <div id="regexAvoidChips" class="chip-group"></div>
+        <div class="section-label" style="margin-bottom:3px;"><span>Want</span></div>
+        <div id="regexWantChips" class="chip-group"></div>
+        <div class="regex-out-wrap">
+          <span id="regexOutput" class="regex-out empty">Select chips or a preset…</span>
+          <button id="copyRegexBtn" class="micro-btn" type="button">Copy</button>
+        </div>
+        <div id="regexNote" class="craft-meta" style="display:none;"></div>
+      </div>
+      <div id="tabletBulkCard" class="card" style="display:none;">
+        <div class="section-label">
+          <span>Bulk Tablet Roller &amp; Auto-Triage</span>
+          <span id="tabletProfileBadge" class="badge gold">Ritual</span>
+        </div>
+        <div id="tabletTypeSwitcher" class="chip-group">
+          <button class="chip-btn active" type="button" data-tablet-type="ritual">Ritual</button>
+          <button class="chip-btn" type="button" data-tablet-type="abyss">Abyss</button>
+          <button class="chip-btn" type="button" data-tablet-type="breach">Breach</button>
+          <button class="chip-btn" type="button" data-tablet-type="overseer">Overseer</button>
+          <button class="chip-btn" type="button" data-tablet-type="expedition">Expedition</button>
+          <button class="chip-btn" type="button" data-tablet-type="delirium">Delirium</button>
+          <button class="chip-btn" type="button" data-tablet-type="irradiated">Irradiated</button>
+          <button class="chip-btn" type="button" data-tablet-type="temple">Temple</button>
+        </div>
+        <div class="regex-out-wrap">
+          <span id="tabletRegexOutput" class="regex-out empty">Loading tablet profile…</span>
+          <button id="copyTabletRegexBtn" class="micro-btn" type="button">Copy Regex</button>
+        </div>
+        <div id="tabletSynergyList" class="synergy-list"></div>
+        <div id="tabletSlamAdvice" class="craft-meta"></div>
+        <div class="tablet-tally">
+          <div class="tally-pills">
+            <span id="tallyJackpot" class="bucket-pill bucket-JACKPOT">JACKPOT 0</span>
+            <span id="tallySlam" class="bucket-pill bucket-SLAM">SLAM 0</span>
+            <span id="tallyDump" class="bucket-pill bucket-DUMP">DUMP 0</span>
+          </div>
+          <button id="clearTabletLogBtn" class="micro-btn" type="button">Clear Log</button>
+        </div>
+        <ul id="tabletTriageFeed" class="triage-feed">
+          <li class="craft-meta" style="text-align:center;padding:6px 0;">Ctrl+C through a quad tab to auto-triage tablets here.</li>
+        </ul>
+      </div>
       <div id="stashCard" class="card" style="display:none;"></div>
 
       <div id="controlsCard" class="card controls" style="display:none;">
@@ -432,8 +650,31 @@
       const craftCard = document.getElementById("craftCard");
       const pobCard = document.getElementById("pobCard");
       const tradeCard = document.getElementById("tradeCard");
+      const regexCard = document.getElementById("regexCard");
+      const regexPresetsWrap = document.getElementById("regexPresetsWrap");
+      const regexPresets = document.getElementById("regexPresets");
+      const regexAvoidChips = document.getElementById("regexAvoidChips");
+      const regexWantChips = document.getElementById("regexWantChips");
+      const regexOutput = document.getElementById("regexOutput");
+      const regexMetaBadges = document.getElementById("regexMetaBadges");
+      const regexNote = document.getElementById("regexNote");
+      const copyRegexBtn = document.getElementById("copyRegexBtn");
+      const tabletBulkCard = document.getElementById("tabletBulkCard");
+      const toggleTabletsBtn = document.getElementById("toggleTabletsBtn");
+      const tabletTypeSwitcher = document.getElementById("tabletTypeSwitcher");
+      const tabletProfileBadge = document.getElementById("tabletProfileBadge");
+      const tabletRegexOutput = document.getElementById("tabletRegexOutput");
+      const copyTabletRegexBtn = document.getElementById("copyTabletRegexBtn");
+      const tabletSynergyList = document.getElementById("tabletSynergyList");
+      const tabletSlamAdvice = document.getElementById("tabletSlamAdvice");
+      const tallyJackpot = document.getElementById("tallyJackpot");
+      const tallySlam = document.getElementById("tallySlam");
+      const tallyDump = document.getElementById("tallyDump");
+      const clearTabletLogBtn = document.getElementById("clearTabletLogBtn");
+      const tabletTriageFeed = document.getElementById("tabletTriageFeed");
       const stashCard = document.getElementById("stashCard");
       const controlsCard = document.getElementById("controlsCard");
+      const toggleRegexBtn = document.getElementById("toggleRegexBtn");
       const togglePasteBtn = document.getElementById("togglePasteBtn");
       const askAiBtn = document.getElementById("askAiBtn");
       const collapseBtn = document.getElementById("collapseBtn");
@@ -453,6 +694,123 @@
       const authToken = new URLSearchParams(location.search).get("token");
       let gfnMode = false;
       let lastInspectedData = null;
+      let sparklineReqSeq = 0;
+
+      function copyToClipboard(text, btn, defaultLabel) {
+        if (!text) return;
+        const markCopied = () => {
+          if (!btn) return;
+          const prev = defaultLabel || btn.textContent;
+          btn.textContent = "Copied!";
+          btn.classList.add("copied");
+          setTimeout(() => {
+            btn.textContent = prev;
+            btn.classList.remove("copied");
+          }, 1200);
+        };
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          navigator.clipboard.writeText(text).then(markCopied).catch(() => {
+            fallbackCopy(text);
+            markCopied();
+          });
+          return;
+        }
+        fallbackCopy(text);
+        markCopied();
+      }
+
+      function fallbackCopy(text) {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+        } catch {}
+      }
+
+      function inferSparklineCategory(item) {
+        const cls = String(item?.itemClass || "").toLowerCase();
+        const base = String(item?.baseType || item?.name || "").toLowerCase();
+        const rarity = String(item?.rarity || "").toLowerCase();
+        const text = `${cls} ${base}`;
+        if (/currency|orb|shard|mirror|scroll|bauble|scrap|whetstone/.test(text)) return "currency";
+        if (/essence/.test(text)) return "essences";
+        if (/omen|ritual/.test(text)) return "ritual";
+        if (/catalyst|breach/.test(text)) return "breach";
+        if (/emotion|delirium|liquid/.test(text)) return "delirium";
+        if (/rune|soul core/.test(text)) return "runes";
+        if (/fragment|splinter|simulacrum|audience|crisis/.test(text)) return "fragments";
+        if (rarity === "unique") {
+          if (/jewel/.test(text)) return "jewel";
+          if (/flask/.test(text)) return "flask";
+          if (/ring|amulet|belt/.test(text)) return "accessory";
+          if (/armour|helmet|glove|boot|shield|buckler|focus/.test(text)) return "armour";
+          return "weapon";
+        }
+        return "currency";
+      }
+
+      function renderSparklineSvg(points, changePct, unit) {
+        const color = changePct > 0 ? "#4fd18b" : changePct < 0 ? "#f16c6c" : "#d9a441";
+        const deltaCls = changePct > 0 ? "up" : changePct < 0 ? "down" : "flat";
+        const deltaText = changePct == null
+          ? `${points[points.length - 1]} ${unit}`
+          : `${changePct > 0 ? "+" : ""}${changePct}% 7d`;
+        const w = 76;
+        const h = 22;
+        const pad = 2;
+        if (points.length === 1) {
+          return `
+            <div class="sparkline-row" title="Spot price from poe2scout (${escapeHtml(points[0])} ${escapeHtml(unit)})">
+              <svg class="sparkline-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-label="Price sparkline">
+                <line x1="${pad}" y1="${h / 2}" x2="${w - pad}" y2="${h / 2}" stroke="${color}" stroke-width="1.5" stroke-dasharray="3 2" />
+                <circle cx="${w - pad}" cy="${h / 2}" r="2.2" fill="${color}" />
+              </svg>
+              <span class="sparkline-delta flat">${escapeHtml(deltaText)}</span>
+            </div>
+          `;
+        }
+        const min = Math.min(...points);
+        const max = Math.max(...points);
+        const range = max - min || 1;
+        const coords = points.map((v, idx) => {
+          const x = pad + (idx / Math.max(1, points.length - 1)) * (w - pad * 2);
+          const y = h - pad - ((v - min) / range) * (h - pad * 2);
+          return `${x.toFixed(1)},${y.toFixed(1)}`;
+        });
+        const lastPair = coords[coords.length - 1].split(",");
+        return `
+          <div class="sparkline-row" title="7-day price trend (${escapeHtml(points[0])} -> ${escapeHtml(points[points.length - 1])} ${escapeHtml(unit)})">
+            <svg class="sparkline-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-label="7-day price sparkline">
+              <polyline fill="none" stroke="${color}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" points="${coords.join(" ")}" />
+              <circle cx="${lastPair[0]}" cy="${lastPair[1]}" r="2.1" fill="${color}" />
+            </svg>
+            <span class="sparkline-delta ${deltaCls}">${escapeHtml(deltaText)}</span>
+          </div>
+        `;
+      }
+
+      async function loadSparklineForItem(item, container) {
+        if (!container || !item) return;
+        const targetName = (item.rarity === "unique" && item.name ? item.name : (item.baseType || item.name || "")).trim();
+        if (!targetName) return;
+        const category = inferSparklineCategory(item);
+        const seq = ++sparklineReqSeq;
+        try {
+          const res = await apiFetch(`/api/sparkline?name=${encodeURIComponent(targetName)}&category=${encodeURIComponent(category)}`);
+          if (!res.ok || seq !== sparklineReqSeq) return;
+          const data = await res.json();
+          if (seq !== sparklineReqSeq) return;
+          if (data && Array.isArray(data.points) && data.points.length > 0) {
+            container.innerHTML = renderSparklineSvg(data.points, data.changePct ?? null, data.unit || "ex");
+            container.style.display = "block";
+          }
+        } catch {}
+      }
 
       function apiFetch(url, init) {
         const opts = { ...(init || {}) };
@@ -577,23 +935,56 @@
       }
 
       function renderTradeQueue(queue, completed) {
-        const open = (queue || []).filter((q) => q.status === "open").slice(0, 3);
+        const open = (queue || []).filter((q) => q.status === "open").slice(0, 4);
         if (!open.length) {
           tradeCard.style.display = "none";
           return;
         }
-        const rows = open.map((q) => `
+        const incoming = open.filter((q) => q.direction === "in");
+        const outgoing = open.filter((q) => q.direction !== "in");
+
+        const incomingHtml = incoming.map((q) => {
+          const buyer = String(q.player || "").trim();
+          const itemLabel = q.itemName || q.message || "";
+          return `
+            <div class="whisper-strip">
+              <div class="whisper-head">
+                <span class="whisper-buyer">← ${escapeHtml(buyer)}</span>
+                <span class="whisper-item" title="${escapeHtml(itemLabel)}">${escapeHtml(itemLabel)}</span>
+                <span class="mod-tag">${escapeHtml(q.priceNote || "trade")}</span>
+              </div>
+              <div class="whisper-actions">
+                <button class="whisper-btn" type="button" data-copy="${escapeHtml(`/invite ${buyer}`)}">Copy /invite</button>
+                <button class="whisper-btn" type="button" data-copy="${escapeHtml(`/tradewith ${buyer}`)}">Copy /tradewith</button>
+                <button class="whisper-btn" type="button" data-copy="${escapeHtml(`/hideout ${buyer}`)}">Copy /hideout</button>
+                <button class="whisper-btn" type="button" data-copy="${escapeHtml(`@${buyer} 1 min, in map`)}">Copy &quot;1 min, in map&quot;</button>
+                <button class="whisper-btn" type="button" data-copy="${escapeHtml(`@${buyer} Thanks, gl!`)}">Copy &quot;Thanks, gl!&quot;</button>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        const outgoingHtml = outgoing.map((q) => `
           <li>
-            <span><strong>${escapeHtml(q.direction === "in" ? "←" : "→")} ${escapeHtml(q.player)}</strong>: ${escapeHtml(q.itemName || q.message)}</span>
+            <span><strong>→ ${escapeHtml(q.player)}</strong>: ${escapeHtml(q.itemName || q.message)}</span>
             <span class="mod-tag">${escapeHtml(q.priceNote || "trade")}</span>
           </li>
         `).join("");
+
         tradeCard.innerHTML = `
-          <div class="section-label"><span>Trade Queue (${open.length} open)</span><span>${completed} done</span></div>
-          <ul class="mod-list">${rows}</ul>
+          <div class="section-label"><span>Trade Whispers (${open.length} open · clipboard only)</span><span>${completed} done</span></div>
+          ${incomingHtml}
+          ${outgoingHtml ? `<ul class="mod-list">${outgoingHtml}</ul>` : ""}
         `;
         tradeCard.style.display = "block";
       }
+
+      tradeCard.addEventListener("click", (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest("[data-copy]") : null;
+        if (!btn) return;
+        const text = btn.getAttribute("data-copy");
+        if (text) copyToClipboard(text, btn, btn.textContent);
+      });
 
       function renderStash(stash) {
         if (!stash) return;
@@ -726,6 +1117,7 @@
               <div class="price-main">${escapeHtml(currencyStr)}</div>
               ${chaosStr ? `<div class="price-chaos">${escapeHtml(chaosStr)}</div>` : ""}
               <div class="price-sub">${escapeHtml(methodTag)} · ${escapeHtml(activePrice.recommendedStartPrice || "")}</div>
+              <div id="priceSparklineSlot" style="display:none;"></div>
             </div>
             ${activePrice.tradeSearchUrl ? `<a class="trade-link" href="${escapeHtml(activePrice.tradeSearchUrl)}" target="_blank" rel="noopener noreferrer">Trade2 ↗</a>` : ""}
           </div>
@@ -739,6 +1131,8 @@
         `;
 
         const reportAck = document.getElementById("reportAck");
+        const sparklineSlot = document.getElementById("priceSparklineSlot");
+        if (sparklineSlot) loadSparklineForItem(item, sparklineSlot);
         document.getElementById("soldQuickBtn")?.addEventListener("click", async () => {
           const val = window.prompt("Sold for (e.g. 2 div, 45 chaos, 120 ex):");
           if (!val || !val.trim()) return;
@@ -766,13 +1160,19 @@
         // Dedicated Precursor Tablet card
         if (data.isTablet) {
           const tm = item.tabletMeta || {};
+          const tt = data.tabletTriage;
+          const triagePill = tt && tt.bucket
+            ? `<span class="bucket-pill bucket-${escapeHtml(tt.bucket)}">${escapeHtml(tt.bucket)}</span>`
+            : "";
           tabletCard.innerHTML = `
             <div class="section-label"><span>Precursor Tablet</span><span>2P / 2S cap</span></div>
             <div class="slot-pills">
+              ${triagePill}
               ${tm.tabletType ? `<span class="badge gold">${escapeHtml(tm.tabletType)}</span>` : ""}
               ${tm.usesRemaining != null ? `<span class="badge cyan">Uses: ${escapeHtml(tm.usesRemaining)}</span>` : ""}
               <span class="badge">${slots.openPrefixes ?? 0}P / ${slots.openSuffixes ?? 0}S open</span>
             </div>
+            ${tt?.nextClick ? `<div class="craft-meta">${escapeHtml(tt.nextClick)}</div>` : ""}
           `;
           tabletCard.style.display = "block";
         } else {
@@ -923,6 +1323,9 @@
           if (st.mode === "gfn") applyGfnMode();
           renderTracker(st.tracker, st.clientLog?.path);
           renderStash(st.stash);
+          if (st.tabletTriageLog || st.tabletTriageSummary) {
+            applyTabletTriageState(st.tabletTriageLog || [], st.tabletTriageSummary || { JACKPOT: 0, SLAM: 0, DUMP: 0 });
+          }
           if (st.lastAiAdvice) renderAiVerdict(st.lastAiAdvice);
           populateBuildSelect(st.build?.availableLocalBuilds || [], st.build?.path || "");
           if (st.lastInspection) renderInspection(st.lastInspection);
@@ -940,6 +1343,318 @@
         } catch (err) {
           showError(err instanceof Error ? err.message : String(err));
         }
+      });
+
+      // Visual Waystone / Tablet / Vendor Regex Picker
+      const REGEX_CONFIG = {
+        waystone: {
+          presets: [
+            { id: "CI / ES", label: "CI / ES" },
+            { id: "Life", label: "Life" },
+            { id: "RF / Regen", label: "RF / Regen" },
+          ],
+          avoid: [
+            { id: "minus_max_res", label: "-Max Res" },
+            { id: "less_recovery", label: "Less Recovery" },
+            { id: "ele_pen", label: "Ele Pen" },
+            { id: "extra_chaos", label: "Extra Chaos" },
+            { id: "temporal_chains", label: "Temporal Chains" },
+            { id: "monster_crit", label: "Crit" },
+            { id: "ailment_application", label: "Ailments" },
+            { id: "ele_weakness", label: "Ele Weakness" },
+            { id: "ignited_ground", label: "Ignited Ground" },
+            { id: "stun_buildup", label: "Stun Buildup" },
+          ],
+          want: [
+            { id: "Pack Size", label: "Pack Size" },
+            { id: "Monster Rarity", label: "Monster Rarity" },
+            { id: "Waystone Drop", label: "Waystone Drop" },
+            { id: "Item Rarity", label: "Item Rarity" },
+          ],
+        },
+        tablet: {
+          presets: [],
+          avoid: [
+            { id: "Gold", label: "Gold" },
+            { id: "Shrines", label: "Shrines" },
+            { id: "Essences", label: "Essences" },
+          ],
+          want: [
+            { id: "Pack Size", label: "Pack Size" },
+            { id: "Monster Rarity", label: "Monster Rarity" },
+            { id: "Waystone Drop", label: "Waystone Drop" },
+            { id: "Omens", label: "Omens" },
+          ],
+        },
+        vendor: {
+          presets: [],
+          avoid: [
+            { id: "fire resistance", label: "Fire Res" },
+            { id: "cold resistance", label: "Cold Res" },
+            { id: "lightning resistance", label: "Light Res" },
+          ],
+          want: [
+            { id: "movement speed", label: "Move Speed" },
+            { id: "life", label: "Life" },
+            { id: "quality", label: "Quality" },
+            { id: "sockets", label: "Sockets" },
+          ],
+        },
+      };
+
+      const regexState = {
+        domain: "waystone",
+        preset: "",
+        avoid: new Set(["minus_max_res", "less_recovery"]),
+        want: new Set(),
+        lastRegex: "",
+      };
+
+      function renderRegexChips() {
+        const cfg = REGEX_CONFIG[regexState.domain] || REGEX_CONFIG.waystone;
+        regexCard.querySelectorAll("[data-regex-domain]").forEach((el) => {
+          el.classList.toggle("active", el.getAttribute("data-regex-domain") === regexState.domain);
+        });
+        regexPresetsWrap.style.display = cfg.presets.length ? "block" : "none";
+        regexPresets.innerHTML = cfg.presets.map((p) =>
+          `<button class="chip-btn preset${regexState.preset === p.id ? " active" : ""}" type="button" data-regex-preset="${escapeHtml(p.id)}">${escapeHtml(p.label)}</button>`
+        ).join("");
+        regexAvoidChips.innerHTML = cfg.avoid.map((c) =>
+          `<button class="chip-btn avoid${regexState.avoid.has(c.id) ? " active" : ""}" type="button" data-regex-avoid="${escapeHtml(c.id)}">${escapeHtml(c.label)}</button>`
+        ).join("");
+        regexWantChips.innerHTML = cfg.want.map((c) =>
+          `<button class="chip-btn want${regexState.want.has(c.id) ? " active" : ""}" type="button" data-regex-want="${escapeHtml(c.id)}">${escapeHtml(c.label)}</button>`
+        ).join("");
+      }
+
+      async function compileLiveRegex() {
+        const avoid = Array.from(regexState.avoid);
+        const want = Array.from(regexState.want);
+        if (!regexState.preset && !avoid.length && !want.length) {
+          regexState.lastRegex = "";
+          regexOutput.textContent = "Select chips or a preset…";
+          regexOutput.classList.add("empty");
+          regexMetaBadges.innerHTML = "";
+          regexNote.style.display = "none";
+          return;
+        }
+        try {
+          const res = await apiFetch("/api/regex/compile", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              domain: regexState.domain,
+              avoid,
+              want,
+              preset: regexState.preset || undefined,
+              maxChars: 50,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            regexNote.textContent = data.error || `HTTP ${res.status}`;
+            regexNote.style.display = "block";
+            return;
+          }
+          regexState.lastRegex = data.regex || "";
+          if (regexState.lastRegex) {
+            regexOutput.textContent = regexState.lastRegex;
+            regexOutput.classList.remove("empty");
+          } else {
+            regexOutput.textContent = "(empty regex)";
+            regexOutput.classList.add("empty");
+          }
+          const lenOk = data.length <= (data.maxChars || 50);
+          const fpOk = (data.falsePositives || 0) === 0;
+          regexMetaBadges.innerHTML =
+            `<span class="badge ${lenOk ? "gold" : "warn"}">${escapeHtml(data.length)}/${escapeHtml(data.maxChars || 50)}</span>` +
+            `<span class="badge ${fpOk ? "good" : "warn"}">${escapeHtml(data.falsePositives || 0)} FP</span>`;
+          if (Array.isArray(data.warnings) && data.warnings.length > 0) {
+            regexNote.textContent = data.warnings[0];
+            regexNote.style.display = "block";
+          } else {
+            regexNote.style.display = "none";
+          }
+        } catch (err) {
+          regexNote.textContent = err instanceof Error ? err.message : String(err);
+          regexNote.style.display = "block";
+        }
+      }
+
+      regexCard.addEventListener("click", (ev) => {
+        const target = ev.target && ev.target.closest ? ev.target.closest("button") : null;
+        if (!target) return;
+        const domainAttr = target.getAttribute("data-regex-domain");
+        const presetAttr = target.getAttribute("data-regex-preset");
+        const avoidAttr = target.getAttribute("data-regex-avoid");
+        const wantAttr = target.getAttribute("data-regex-want");
+        if (domainAttr && REGEX_CONFIG[domainAttr]) {
+          regexState.domain = domainAttr;
+          regexState.preset = "";
+          regexState.avoid.clear();
+          regexState.want.clear();
+          renderRegexChips();
+          compileLiveRegex();
+        } else if (presetAttr) {
+          regexState.preset = regexState.preset === presetAttr ? "" : presetAttr;
+          renderRegexChips();
+          compileLiveRegex();
+        } else if (avoidAttr) {
+          if (regexState.avoid.has(avoidAttr)) regexState.avoid.delete(avoidAttr);
+          else regexState.avoid.add(avoidAttr);
+          renderRegexChips();
+          compileLiveRegex();
+        } else if (wantAttr) {
+          if (regexState.want.has(wantAttr)) regexState.want.delete(wantAttr);
+          else regexState.want.add(wantAttr);
+          renderRegexChips();
+          compileLiveRegex();
+        }
+      });
+
+      copyRegexBtn.addEventListener("click", () => {
+        if (regexState.lastRegex) copyToClipboard(regexState.lastRegex, copyRegexBtn, "Copy");
+      });
+
+      renderRegexChips();
+
+      toggleRegexBtn.addEventListener("click", () => {
+        const open = regexCard.style.display !== "none";
+        regexCard.style.display = open ? "none" : "block";
+        if (!open) compileLiveRegex();
+      });
+
+      // Bulk Tablet Roller & Auto-Triage Drawer
+      const tabletBulkState = {
+        profiles: [],
+        selectedType: "ritual",
+        currentRegex: "",
+        entries: [],
+        summary: { JACKPOT: 0, SLAM: 0, DUMP: 0 },
+        loaded: false,
+      };
+
+      function renderSelectedTabletProfile() {
+        tabletTypeSwitcher.querySelectorAll("[data-tablet-type]").forEach((btn) => {
+          btn.classList.toggle("active", btn.getAttribute("data-tablet-type") === tabletBulkState.selectedType);
+        });
+        const profile = tabletBulkState.profiles.find((p) => p.tabletType === tabletBulkState.selectedType) || tabletBulkState.profiles[0];
+        if (!profile) {
+          tabletBulkState.currentRegex = "";
+          tabletRegexOutput.textContent = "Loading tablet profile…";
+          tabletRegexOutput.classList.add("empty");
+          tabletSynergyList.innerHTML = "";
+          tabletSlamAdvice.textContent = "";
+          return;
+        }
+        tabletBulkState.selectedType = profile.tabletType;
+        tabletProfileBadge.textContent = profile.displayName || profile.tabletType;
+        tabletBulkState.currentRegex = profile.rollUntilRegex || "";
+        if (tabletBulkState.currentRegex) {
+          tabletRegexOutput.textContent = tabletBulkState.currentRegex;
+          tabletRegexOutput.classList.remove("empty");
+        } else {
+          tabletRegexOutput.textContent = "(no regex)";
+          tabletRegexOutput.classList.add("empty");
+        }
+        const combos = Array.isArray(profile.synergyCombos) ? profile.synergyCombos : [];
+        tabletSynergyList.innerHTML = combos.map((c) =>
+          `<span class="badge cyan" title="${escapeHtml(c.label)}">${escapeHtml(c.label)}${c.multiplier ? ` · ${escapeHtml(c.multiplier)}x` : ""}</span>`
+        ).join("");
+        tabletSlamAdvice.textContent = profile.slamAdvice || "";
+      }
+
+      async function loadTabletProfiles() {
+        try {
+          const res = await apiFetch("/api/tablets/profiles");
+          if (!res.ok) return;
+          const data = await res.json();
+          if (data && Array.isArray(data.profiles)) {
+            tabletBulkState.profiles = data.profiles;
+            tabletBulkState.loaded = true;
+            renderSelectedTabletProfile();
+          }
+        } catch {}
+      }
+
+      function renderTabletTriageFeed() {
+        const s = tabletBulkState.summary || { JACKPOT: 0, SLAM: 0, DUMP: 0 };
+        tallyJackpot.textContent = `JACKPOT ${s.JACKPOT ?? 0}`;
+        tallySlam.textContent = `SLAM ${s.SLAM ?? 0}`;
+        tallyDump.textContent = `DUMP ${s.DUMP ?? 0}`;
+        const list = tabletBulkState.entries || [];
+        if (!list.length) {
+          tabletTriageFeed.innerHTML = `<li class="craft-meta" style="text-align:center;padding:6px 0;">Ctrl+C through a quad tab to auto-triage tablets here.</li>`;
+          return;
+        }
+        tabletTriageFeed.innerHTML = list.slice(0, 100).map((entry) => {
+          const bucket = String(entry.bucket || "DUMP").toUpperCase();
+          const hits = Array.isArray(entry.chaseHits) && entry.chaseHits.length > 0
+            ? entry.chaseHits.join(" · ")
+            : "";
+          const showTrade = bucket === "JACKPOT" && entry.tradeSearchUrl;
+          return `
+            <li class="triage-row">
+              <div class="triage-row-head">
+                <span class="bucket-pill bucket-${escapeHtml(bucket)}">${escapeHtml(bucket)}</span>
+                <span class="triage-name" title="${escapeHtml(entry.name || "Tablet")}">${escapeHtml(entry.name || "Tablet")}</span>
+                ${showTrade ? `<a class="trade-link" href="${escapeHtml(entry.tradeSearchUrl)}" target="_blank" rel="noopener noreferrer">Trade2 ↗</a>` : ""}
+              </div>
+              ${hits ? `<div class="triage-hits">${escapeHtml(hits)}</div>` : ""}
+              ${entry.nextClick ? `<div class="triage-next">${escapeHtml(entry.nextClick)}</div>` : ""}
+            </li>
+          `;
+        }).join("");
+      }
+
+      function applyTabletTriageState(entries, summary) {
+        tabletBulkState.entries = Array.isArray(entries) ? entries.slice(0, 100) : [];
+        if (summary && typeof summary === "object") {
+          tabletBulkState.summary = {
+            JACKPOT: Number(summary.JACKPOT) || 0,
+            SLAM: Number(summary.SLAM) || 0,
+            DUMP: Number(summary.DUMP) || 0,
+          };
+        } else {
+          const counts = { JACKPOT: 0, SLAM: 0, DUMP: 0 };
+          for (const e of tabletBulkState.entries) {
+            if (e && e.bucket in counts) counts[e.bucket] += 1;
+          }
+          tabletBulkState.summary = counts;
+        }
+        renderTabletTriageFeed();
+      }
+
+      tabletTypeSwitcher.addEventListener("click", (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest("[data-tablet-type]") : null;
+        if (!btn) return;
+        const t = btn.getAttribute("data-tablet-type");
+        if (!t) return;
+        tabletBulkState.selectedType = t;
+        renderSelectedTabletProfile();
+      });
+
+      copyTabletRegexBtn.addEventListener("click", () => {
+        if (tabletBulkState.currentRegex) {
+          copyToClipboard(tabletBulkState.currentRegex, copyTabletRegexBtn, "Copy Regex");
+        }
+      });
+
+      clearTabletLogBtn.addEventListener("click", async () => {
+        applyTabletTriageState([], { JACKPOT: 0, SLAM: 0, DUMP: 0 });
+        try {
+          await apiFetch("/api/tablets/clear", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({}),
+          });
+        } catch {}
+      });
+
+      toggleTabletsBtn.addEventListener("click", () => {
+        const open = tabletBulkCard.style.display !== "none";
+        tabletBulkCard.style.display = open ? "none" : "block";
+        if (!open && !tabletBulkState.loaded) loadTabletProfiles();
       });
 
       askAiBtn.addEventListener("click", askAiAdvice);
@@ -999,6 +1714,9 @@
           const payload = JSON.parse(ev.data);
           renderTracker(payload.tracker, payload.clientLogPath);
           renderStash(payload.stash);
+          if (payload.tabletTriageLog || payload.tabletTriageSummary) {
+            applyTabletTriageState(payload.tabletTriageLog || [], payload.tabletTriageSummary || { JACKPOT: 0, SLAM: 0, DUMP: 0 });
+          }
           if (payload.lastAiAdvice) renderAiVerdict(payload.lastAiAdvice);
           if (payload.lastInspection) renderInspection(payload.lastInspection);
         });
@@ -1028,6 +1746,16 @@
         });
         es.addEventListener("stash", (ev) => {
           renderStash(JSON.parse(ev.data));
+        });
+        es.addEventListener("tablet_triage", (ev) => {
+          const payload = JSON.parse(ev.data);
+          if (Array.isArray(payload.entries)) {
+            applyTabletTriageState(payload.entries, payload.summary);
+          } else if (payload.entry) {
+            const exists = tabletBulkState.entries.some((e) => e.id === payload.entry.id);
+            const next = exists ? tabletBulkState.entries : [payload.entry, ...tabletBulkState.entries].slice(0, 100);
+            applyTabletTriageState(next, payload.summary);
+          }
         });
         es.addEventListener("error", () => { connDot.className = "dot err"; });
       }

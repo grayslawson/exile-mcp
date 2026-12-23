@@ -11,11 +11,19 @@ import { loadLiveCalibrationProfile, recordLiveCalibrationObservation } from "..
 import { priceItemWithComps, type CompPriceResult } from "../economy/compPricing.js";
 import { isTabletItem, isWaystoneItem } from "../economy/endgamePricing.js";
 import { pricePoe2Item, type LeaguePricingStage, type PricingCalibrationProfile, type ZeroCompPriceEstimate } from "../economy/pricing.js";
+import {
+  listTabletRollProfiles,
+  triagePrecursorTablet,
+  type TabletRollProfile,
+  type TabletTriageResult,
+} from "../economy/tabletTriage.js";
 import { EXILE_MCP_VERSION } from "../mcp/server.js";
+import { fetchPoe2ScoutPrices, type Poe2ScoutPricesResult } from "../meta/fetchers.js";
 import { engineStatus } from "../pob/engine.js";
 import { listLocalPobBuilds, readLocalPobBuild, type LocalPobBuildEntry } from "../pob/localDiscovery.js";
 import { simulateMapClear, type MapClearResult } from "../pob/mapClear.js";
 import { parsePobBuild, type ParsedPobBuild } from "../pob/parser.js";
+import { compilePoe2Regex, type CompileRegexInput } from "../regex/compiler.js";
 import { fetchExchangeRates, type ExchangeRates } from "../trade/exchange.js";
 import type { ModPoolSpec } from "../types.js";
 import { AiAdvisor, type AiAdvisorConfig, type AiVerdict, type McpSamplingBridgeFn } from "./aiAdvisor.js";
@@ -37,7 +45,82 @@ export const MAX_OVERLAY_BODY_BYTES = 64 * 1024; // 64 KiB cap
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 const EXCHANGE_RATE_CACHE_TTL_MS = 5 * 60_000;
+const SPARKLINE_CACHE_TTL_MS = 5 * 60_000;
+const SPARKLINE_HISTORY_TTL_MS = 7 * 24 * 60 * 60_000;
+const SPARKLINE_MAX_POINTS = 28;
+const SPARKLINE_FETCH_TIMEOUT_MS = 4_000;
 const MAX_SESSION_REPORTS = 200;
+const MAX_TABLET_TRIAGE_LOG = 100;
+
+export interface SerializedTabletChaseMod {
+  key: string;
+  label: string;
+  minSlamRoll?: number;
+  slamEligible?: boolean;
+  regexTerm: string;
+}
+
+export interface SerializedTabletRollProfile {
+  tabletType: TabletRollProfile["tabletType"];
+  displayName: string;
+  chaseMods: SerializedTabletChaseMod[];
+  synergyCombos: TabletRollProfile["synergyCombos"];
+  rollUntilRegex: string;
+  slamAdvice: string;
+}
+
+export interface TabletTriageSummary {
+  JACKPOT: number;
+  SLAM: number;
+  DUMP: number;
+}
+
+export interface TabletTriageLogEntry extends TabletTriageResult {
+  id: string;
+  triagedAt: string;
+}
+
+function serializeTabletProfile(profile: TabletRollProfile): SerializedTabletRollProfile {
+  return {
+    tabletType: profile.tabletType,
+    displayName: profile.displayName,
+    chaseMods: profile.chaseMods.map(({ key, label, minSlamRoll, slamEligible, regexTerm }) => ({
+      key,
+      label,
+      ...(minSlamRoll !== undefined ? { minSlamRoll } : {}),
+      ...(slamEligible !== undefined ? { slamEligible } : {}),
+      regexTerm,
+    })),
+    synergyCombos: profile.synergyCombos,
+    rollUntilRegex: profile.rollUntilRegex,
+    slamAdvice: profile.slamAdvice,
+  };
+}
+
+export type RegexCompileDomain = "waystone" | "tablet" | "vendor";
+
+export interface RegexCompileResponse {
+  ok: true;
+  domain: RegexCompileDomain;
+  regex: string;
+  length: number;
+  maxChars: number;
+  falsePositives: number;
+  falseNegatives: number;
+  avoided: string[];
+  wanted: string[];
+  omitted: string[];
+  warnings: string[];
+}
+
+export interface SparklineResponse {
+  ok: true;
+  name: string;
+  unit: "div" | "ex";
+  points: number[];
+  changePct: number | null;
+  source: "poe2scout" | "unavailable";
+}
 
 export type OverlayInspectSource = "clipboard" | "manual" | "ocr";
 
@@ -80,6 +163,8 @@ export interface OverlayServerOptions {
   stashWatcher?: StashWatcher;
   /** Optional custom exchange-rate loader (defaults to live Trade2 Currency Exchange outside Vitest). */
   fetchExchangeRatesFn?: (league: string) => Promise<ExchangeRates>;
+  /** Optional custom poe2scout loader for `/api/sparkline` (defaults to cached `fetchPoe2ScoutPrices` outside Vitest). */
+  fetchPoe2ScoutPricesFn?: (opts: { league?: string; category?: string }) => Promise<Poe2ScoutPricesResult>;
 }
 
 export interface OverlaySlotsSummary {
@@ -171,6 +256,7 @@ export interface OverlayInspectResponse {
   item: ParsedPoe2ItemWithCatalyst;
   isTablet: boolean;
   isWaystone: boolean;
+  tabletTriage?: TabletTriageResult | null;
   resolvedPool: string | null;
   slots: OverlaySlotsSummary;
   price: ZeroCompPriceEstimate;
@@ -753,6 +839,8 @@ export async function inspectOverlayItem(
     }
   }
 
+  const tabletTriage = tablet ? triagePrecursorTablet(rawText, { league }) : null;
+
   return {
     ok: true,
     inspectedAt: new Date().toISOString(),
@@ -760,6 +848,7 @@ export async function inspectOverlayItem(
     item,
     isTablet: tablet,
     isWaystone: waystone,
+    ...(tabletTriage ? { tabletTriage } : {}),
     resolvedPool: pool?.itemClass ?? null,
     slots,
     price,
@@ -794,6 +883,32 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
   const aiAdvisor = opts.aiAdvisor ?? new AiAdvisor({ samplingBridge: opts.samplingBridge });
   const stashWatcher = opts.stashWatcher ?? new StashWatcher({ league: opts.league });
   const sessionReports: SessionReportEntry[] = [];
+  const tabletTriageLog: TabletTriageLogEntry[] = [];
+  let tabletTriageSeq = 0;
+
+  const getTabletTriageSummary = (): TabletTriageSummary => {
+    const summary: TabletTriageSummary = { JACKPOT: 0, SLAM: 0, DUMP: 0 };
+    for (const entry of tabletTriageLog) {
+      summary[entry.bucket] += 1;
+    }
+    return summary;
+  };
+
+  const recordTabletTriage = (triage: TabletTriageResult): { entry: TabletTriageLogEntry; summary: TabletTriageSummary } => {
+    tabletTriageSeq += 1;
+    const entry: TabletTriageLogEntry = {
+      ...triage,
+      id: `tablet-${Date.now()}-${tabletTriageSeq}`,
+      triagedAt: new Date().toISOString(),
+    };
+    tabletTriageLog.unshift(entry);
+    if (tabletTriageLog.length > MAX_TABLET_TRIAGE_LOG) {
+      tabletTriageLog.length = MAX_TABLET_TRIAGE_LOG;
+    }
+    const summary = getTabletTriageSummary();
+    broadcastSse("tablet_triage", { entry, summary, entries: tabletTriageLog.slice(0, MAX_TABLET_TRIAGE_LOG) });
+    return { entry, summary };
+  };
 
   let trackerState: ClientLogState = createInitialClientLogState();
   let lastInspection: OverlayInspectResponse | null = null;
@@ -803,6 +918,8 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
   let buildError: string | null = null;
 
   let cachedRates: { fetchedAtMs: number; rates: ExchangeRates } | null = null;
+  const sparklineCategoryCache = new Map<string, { fetchedAtMs: number; result: Poe2ScoutPricesResult }>();
+  const sparklineHistory = new Map<string, Array<{ at: number; priceEx: number }>>();
   const resolveRates = async (league?: string): Promise<ExchangeRates | null> => {
     const targetLeague = league?.trim() || opts.league?.trim() || "Standard";
     const now = Date.now();
@@ -827,6 +944,108 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
       return rates;
     } catch {
       return null;
+    }
+  };
+
+  const resolveSparkline = async (name: string, rawCategory?: string, league?: string): Promise<SparklineResponse> => {
+    const trimmedName = name.trim().slice(0, 120);
+    if (!trimmedName) {
+      return { ok: true, name: "", unit: "ex", points: [], changePct: null, source: "unavailable" };
+    }
+    const category = (rawCategory?.trim() || "currency").toLowerCase().slice(0, 48);
+    const targetLeague = league?.trim() || opts.league?.trim() || "Standard";
+    const cacheKey = `${targetLeague.toLowerCase()}|${category}`;
+
+    if (!opts.fetchPoe2ScoutPricesFn && process.env.VITEST) {
+      return { ok: true, name: trimmedName, unit: "ex", points: [], changePct: null, source: "unavailable" };
+    }
+
+    try {
+      const now = Date.now();
+      let result: Poe2ScoutPricesResult | null = null;
+      const cached = sparklineCategoryCache.get(cacheKey);
+      if (cached && now - cached.fetchedAtMs < SPARKLINE_CACHE_TTL_MS) {
+        result = cached.result;
+      } else {
+        const loader = opts.fetchPoe2ScoutPricesFn
+          ? opts.fetchPoe2ScoutPricesFn({ league: targetLeague, category })
+          : fetchPoe2ScoutPrices({ league: targetLeague, category, useCache: true });
+        let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+        const timedResult = await Promise.race([
+          loader,
+          new Promise<null>((resolveTimeout) => {
+            timeoutHandle = setTimeout(() => resolveTimeout(null), SPARKLINE_FETCH_TIMEOUT_MS);
+            timeoutHandle.unref?.();
+          }),
+        ]).finally(() => {
+          if (timeoutHandle) clearTimeout(timeoutHandle);
+        });
+        if (!timedResult) {
+          return { ok: true, name: trimmedName, unit: "ex", points: [], changePct: null, source: "unavailable" };
+        }
+        result = timedResult;
+        sparklineCategoryCache.set(cacheKey, { fetchedAtMs: now, result });
+      }
+
+      const nameLower = trimmedName.toLowerCase();
+      const matched =
+        result.items.find((it) => it.name.toLowerCase() === nameLower) ??
+        result.items.find((it) => it.name.toLowerCase().includes(nameLower) || nameLower.includes(it.name.toLowerCase()));
+      if (!matched) {
+        return { ok: true, name: trimmedName, unit: "ex", points: [], changePct: null, source: "unavailable" };
+      }
+
+      const exPerDiv = cachedRates?.rates.exaltedPerDivine ?? null;
+      const extra = matched as unknown as Record<string, unknown>;
+      const rawSeries = Array.isArray(extra.sparkline)
+        ? extra.sparkline
+        : Array.isArray(extra.priceHistory)
+          ? extra.priceHistory
+          : null;
+
+      let seriesEx: number[] = [];
+      if (rawSeries && rawSeries.length > 0) {
+        seriesEx = rawSeries
+          .map((v) => (typeof v === "number" ? v : v && typeof v === "object" ? Number((v as Record<string, unknown>).price ?? (v as Record<string, unknown>).value) : NaN))
+          .filter((n) => Number.isFinite(n) && n > 0)
+          .slice(-SPARKLINE_MAX_POINTS);
+      } else if (typeof matched.priceEx === "number" && Number.isFinite(matched.priceEx) && matched.priceEx > 0) {
+        const histKey = `${cacheKey}|${matched.name.toLowerCase()}`;
+        const cutoff = now - SPARKLINE_HISTORY_TTL_MS;
+        const prev = (sparklineHistory.get(histKey) ?? []).filter((pt) => pt.at >= cutoff);
+        const last = prev[prev.length - 1];
+        if (!last || now - last.at >= 60_000 || last.priceEx !== matched.priceEx) {
+          prev.push({ at: now, priceEx: matched.priceEx });
+          if (prev.length > SPARKLINE_MAX_POINTS) {
+            prev.splice(0, prev.length - SPARKLINE_MAX_POINTS);
+          }
+          sparklineHistory.set(histKey, prev);
+        }
+        seriesEx = prev.map((pt) => pt.priceEx);
+      }
+
+      if (seriesEx.length === 0) {
+        return { ok: true, name: matched.name, unit: "ex", points: [], changePct: null, source: "unavailable" };
+      }
+
+      const latestEx = seriesEx[seriesEx.length - 1]!;
+      const useDiv = Boolean(exPerDiv && exPerDiv > 0 && latestEx >= exPerDiv);
+      const divisor = useDiv ? exPerDiv! : 1;
+      const points = seriesEx.map((v) => Number((v / divisor).toFixed(useDiv ? 2 : 1)));
+      const first = points[0]!;
+      const last = points[points.length - 1]!;
+      const changePct = points.length >= 2 && first > 0 ? Number((((last - first) / first) * 100).toFixed(1)) : null;
+
+      return {
+        ok: true,
+        name: matched.name,
+        unit: useDiv ? "div" : "ex",
+        points,
+        changePct,
+        source: "poe2scout",
+      };
+    } catch {
+      return { ok: true, name: trimmedName, unit: "ex", points: [], changePct: null, source: "unavailable" };
     }
   };
 
@@ -1041,6 +1260,8 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
       lastAiAdvice,
       stash: stashWatcher.getStatus(),
       recentReports: sessionReports.slice(0, 20),
+      tabletTriageSummary: getTabletTriageSummary(),
+      tabletTriageLog: tabletTriageLog.slice(0, MAX_TABLET_TRIAGE_LOG),
       lastInspection,
     };
   };
@@ -1088,6 +1309,158 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
       if (req.method === "GET" && pathname === "/api/status") {
         const status = await buildStatusPayload(server);
         sendJson(req, res, 200, status);
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/api/sparkline") {
+        const name = urlObj.searchParams.get("name") ?? "";
+        const category = urlObj.searchParams.get("category") ?? "currency";
+        const league = urlObj.searchParams.get("league") ?? undefined;
+        const payload = await resolveSparkline(name, category, league);
+        sendJson(req, res, 200, payload);
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/api/tablets/profiles") {
+        sendJson(req, res, 200, {
+          ok: true,
+          profiles: listTabletRollProfiles().map(serializeTabletProfile),
+        });
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/tablets/triage") {
+        assertJsonContentType(req);
+        const parsedBody = await readJsonBodyWithCap(req);
+        if (!parsedBody || typeof parsedBody !== "object" || Array.isArray(parsedBody)) {
+          throw new BadRequestError("Request body must be a JSON object");
+        }
+        const record = parsedBody as Record<string, unknown>;
+        const rawTextCandidate = typeof record.rawText === "string" ? record.rawText : null;
+        if (!rawTextCandidate || rawTextCandidate.trim().length === 0) {
+          throw new BadRequestError("rawText must be a non-empty string");
+        }
+        if (Buffer.byteLength(rawTextCandidate, "utf8") > MAX_ITEM_TEXT_BYTES) {
+          throw new BodyTooLargeError();
+        }
+        const league = typeof record.league === "string" ? record.league.trim() || undefined : opts.league;
+        const triage = triagePrecursorTablet(rawTextCandidate, { league });
+        const { entry, summary } = recordTabletTriage(triage);
+        sendJson(req, res, 200, { ok: true, triage: entry, summary });
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/tablets/clear") {
+        assertJsonContentType(req);
+        await readJsonBodyWithCap(req);
+        tabletTriageLog.length = 0;
+        const summary = getTabletTriageSummary();
+        broadcastSse("tablet_triage", { entry: null, summary, entries: [], cleared: true });
+        sendJson(req, res, 200, { ok: true, summary });
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/regex/compile") {
+        assertJsonContentType(req);
+        const parsedBody = await readJsonBodyWithCap(req);
+        if (!parsedBody || typeof parsedBody !== "object" || Array.isArray(parsedBody)) {
+          throw new BadRequestError("Request body must be a JSON object");
+        }
+        const record = parsedBody as Record<string, unknown>;
+        const rawDomain = typeof record.domain === "string" ? record.domain.trim().toLowerCase() : "waystone";
+        if (rawDomain !== "waystone" && rawDomain !== "tablet" && rawDomain !== "vendor") {
+          throw new BadRequestError('domain must be "waystone", "tablet", or "vendor"');
+        }
+        const domain: RegexCompileDomain = rawDomain;
+
+        const cleanStringList = (val: unknown): string[] =>
+          Array.isArray(val)
+            ? val
+                .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+                .map((x) => x.trim().slice(0, 120))
+                .slice(0, 40)
+            : [];
+
+        const avoid = cleanStringList(record.avoid);
+        const want = cleanStringList(record.want);
+        const presetRaw = typeof record.preset === "string" ? record.preset.trim() : "";
+        const maxChars =
+          typeof record.maxChars === "number" && Number.isFinite(record.maxChars)
+            ? Math.max(20, Math.min(250, Math.floor(record.maxChars)))
+            : 50;
+
+        const compilerInput: CompileRegexInput = {
+          domain,
+          exclude: [...avoid],
+          max_chars: maxChars,
+          optimize_tokens: true,
+          round10: true,
+        };
+
+        if (domain === "waystone") {
+          const normalizedPreset = presetRaw.toLowerCase().replace(/\s*\/\s*/g, "/").replace(/\s+/g, "_");
+          if (normalizedPreset === "rf/regen" || normalizedPreset === "rf_regen" || normalizedPreset === "rf" || normalizedPreset === "regen") {
+            compilerInput.exclude = [
+              ...(Array.isArray(compilerInput.exclude) ? compilerInput.exclude : []),
+              "less_recovery",
+              "minus_max_res",
+              "ele_pen",
+              "ignited_ground",
+            ];
+          } else if (normalizedPreset === "ci/es" || normalizedPreset === "ci_es") {
+            compilerInput.build_preset = "es_ci";
+          } else if (normalizedPreset === "life") {
+            compilerInput.build_preset = "chaos_low";
+          } else if (presetRaw) {
+            compilerInput.build_preset = presetRaw;
+          }
+
+          const wantedMods: string[] = [];
+          for (const term of want) {
+            const numMatch = term.match(/(\d{1,3})/);
+            const num = numMatch ? Math.max(1, Math.min(500, Number(numMatch[1]))) : null;
+            if (/\bpack\s*size\b/i.test(term)) {
+              compilerInput.min_pack_size = num ?? 20;
+            } else if (/\bmonster\s*rarity\b/i.test(term)) {
+              compilerInput.min_monster_rarity = num ?? 30;
+            } else if (/\bwaystone\s*drop\b/i.test(term)) {
+              compilerInput.min_waystone_drop = num ?? 100;
+            } else if (/\bitem\s*rarity\b/i.test(term)) {
+              compilerInput.min_item_rarity = num ?? 40;
+            } else {
+              wantedMods.push(term);
+            }
+          }
+          if (wantedMods.length > 0) {
+            compilerInput.wanted_mods = wantedMods;
+            compilerInput.wanted_mods_match = "any";
+          }
+        } else if (want.length > 0) {
+          compilerInput.any_match = want;
+        }
+
+        const compiled = compilePoe2Regex(compilerInput);
+        const avoided = compiled.clauses
+          .filter((c) => c.negated)
+          .flatMap((c) => (c.matched_mods.length > 0 ? c.matched_mods : [c.label]));
+        const wanted = compiled.clauses
+          .filter((c) => !c.negated)
+          .map((c) => c.label);
+
+        const response: RegexCompileResponse = {
+          ok: true,
+          domain,
+          regex: compiled.regex,
+          length: compiled.char_length,
+          maxChars: compiled.max_chars,
+          falsePositives: compiled.false_positives,
+          falseNegatives: compiled.false_negatives,
+          avoided: avoided.length > 0 ? avoided : avoid,
+          wanted: wanted.length > 0 ? wanted : want,
+          omitted: compiled.omitted_clauses,
+          warnings: compiled.warnings,
+        };
+        sendJson(req, res, 200, response);
         return;
       }
 
@@ -1304,6 +1677,8 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
             ai: aiAdvisor.getPublicConfig(),
             lastAiAdvice,
             stash: stashWatcher.getStatus(),
+            tabletTriageSummary: getTabletTriageSummary(),
+            tabletTriageLog: tabletTriageLog.slice(0, MAX_TABLET_TRIAGE_LOG),
             lastInspection,
           })}\n\n`,
         );
@@ -1365,6 +1740,9 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
         );
 
         lastInspection = result;
+        if (pathname === "/api/inspect" && result.isTablet && result.tabletTriage) {
+          recordTabletTriage(result.tabletTriage);
+        }
         if (record.broadcast !== false) {
           broadcastSse("inspect", result);
         }
