@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23T00:08:17.411Z",
+  "generatedAt": "2026-12-23T00:16:21.539Z",
   "version": "0.2.0-alpha.11",
   "nodeVersion": "v26.15.1",
   "patch": "1.0.0c",
@@ -13,36 +13,36 @@
       "regex": {
         "cases": 10,
         "passed": 10,
-        "directMedianMs": 0.07,
-        "mcpMedianMs": 0.25
+        "directMedianMs": 0.08,
+        "mcpMedianMs": 0.28
       },
       "mechanics": {
         "cases": 6,
         "passed": 6,
-        "directMedianMs": 0.21,
-        "mcpMedianMs": 0.33
+        "directMedianMs": 0.25,
+        "mcpMedianMs": 0.46
       },
       "crafting": {
         "cases": 4,
         "passed": 4,
-        "directMedianMs": 1.33,
-        "mcpMedianMs": 1.56
+        "directMedianMs": 1.29,
+        "mcpMedianMs": 1.53
       },
       "pob": {
         "cases": 6,
         "passed": 6,
-        "directMedianMs": 2.89,
-        "mcpMedianMs": 3.1
+        "directMedianMs": 2.9,
+        "mcpMedianMs": 3.08
       },
       "economy": {
         "cases": 4,
         "passed": 4,
         "directMedianMs": 0.02,
-        "mcpMedianMs": 0.14
+        "mcpMedianMs": 0.15
       }
     },
-    "overallDirectMedianMs": 0.16,
-    "overallMcpMedianMs": 0.32,
+    "overallDirectMedianMs": 0.2,
+    "overallMcpMedianMs": 0.44,
     "luajitCheck": null,
     "cases": [
       {
@@ -50,208 +50,208 @@
         "pillar": "regex",
         "tool": "poe2_regex",
         "parity": true,
-        "directMedianMs": 0.176,
-        "mcpMedianMs": 0.46
+        "directMedianMs": 0.167,
+        "mcpMedianMs": 0.451
       },
       {
         "id": "regex-waystone-crit-50",
         "pillar": "regex",
         "tool": "poe2_regex",
         "parity": true,
-        "directMedianMs": 0.134,
-        "mcpMedianMs": 0.326
+        "directMedianMs": 0.138,
+        "mcpMedianMs": 0.36
       },
       {
         "id": "regex-waystone-leech-50",
         "pillar": "regex",
         "tool": "poe2_regex",
         "parity": true,
-        "directMedianMs": 0.12,
-        "mcpMedianMs": 0.313
+        "directMedianMs": 0.111,
+        "mcpMedianMs": 0.307
       },
       {
         "id": "regex-waystone-250",
         "pillar": "regex",
         "tool": "poe2_regex",
         "parity": true,
-        "directMedianMs": 0.163,
-        "mcpMedianMs": 0.326
+        "directMedianMs": 0.25,
+        "mcpMedianMs": 0.528
       },
       {
         "id": "regex-waystone-preset",
         "pillar": "regex",
         "tool": "poe2_regex",
         "parity": true,
-        "directMedianMs": 0.108,
-        "mcpMedianMs": 0.298
+        "directMedianMs": 0.12,
+        "mcpMedianMs": 0.323
       },
       {
         "id": "regex-waystone-tier15",
         "pillar": "regex",
         "tool": "poe2_regex",
         "parity": true,
-        "directMedianMs": 0.039,
-        "mcpMedianMs": 0.193
+        "directMedianMs": 0.05,
+        "mcpMedianMs": 0.251
       },
       {
         "id": "regex-vendor-ms-es",
         "pillar": "regex",
         "tool": "poe2_regex",
         "parity": true,
-        "directMedianMs": 0.015,
-        "mcpMedianMs": 0.152
+        "directMedianMs": 0.016,
+        "mcpMedianMs": 0.244
       },
       {
         "id": "regex-vendor-spell",
         "pillar": "regex",
         "tool": "poe2_regex",
         "parity": true,
-        "directMedianMs": 0.011,
-        "mcpMedianMs": 0.154
+        "directMedianMs": 0.012,
+        "mcpMedianMs": 0.201
       },
       {
         "id": "regex-tablet-breach",
         "pillar": "regex",
         "tool": "poe2_regex",
         "parity": true,
-        "directMedianMs": 0.017,
-        "mcpMedianMs": 0.164
+        "directMedianMs": 0.022,
+        "mcpMedianMs": 0.201
       },
       {
         "id": "regex-relic-honour",
         "pillar": "regex",
         "tool": "poe2_regex",
         "parity": true,
-        "directMedianMs": 0.01,
-        "mcpMedianMs": 0.149
+        "directMedianMs": 0.015,
+        "mcpMedianMs": 0.179
       },
       {
         "id": "mech-block-deflection",
         "pillar": "mechanics",
         "tool": "poe2_explain_mechanic",
         "parity": true,
-        "directMedianMs": 0.19,
-        "mcpMedianMs": 0.321
+        "directMedianMs": 0.234,
+        "mcpMedianMs": 0.435
       },
       {
         "id": "mech-bleed-exposure",
         "pillar": "mechanics",
         "tool": "poe2_explain_mechanic",
         "parity": true,
-        "directMedianMs": 0.621,
-        "mcpMedianMs": 0.762
+        "directMedianMs": 0.799,
+        "mcpMedianMs": 1.091
       },
       {
         "id": "mech-spell-prefix",
         "pillar": "mechanics",
         "tool": "poe2_explain_mechanic",
         "parity": true,
-        "directMedianMs": 0.222,
-        "mcpMedianMs": 0.338
+        "directMedianMs": 0.26,
+        "mcpMedianMs": 0.458
       },
       {
         "id": "mech-fracture-4mod",
         "pillar": "mechanics",
         "tool": "poe2_explain_mechanic",
         "parity": true,
-        "directMedianMs": 0.494,
-        "mcpMedianMs": 0.642
+        "directMedianMs": 0.371,
+        "mcpMedianMs": 0.581
       },
       {
         "id": "mech-removed-levers",
         "pillar": "mechanics",
         "tool": "poe2_search_knowledge",
         "parity": true,
-        "directMedianMs": 0.155,
-        "mcpMedianMs": 0.297
+        "directMedianMs": 0.244,
+        "mcpMedianMs": 0.467
       },
       {
         "id": "mech-origin-cradle",
         "pillar": "mechanics",
         "tool": "poe2_search_knowledge",
         "parity": true,
-        "directMedianMs": 0.125,
-        "mcpMedianMs": 0.271
+        "directMedianMs": 0.122,
+        "mcpMedianMs": 0.255
       },
       {
         "id": "craft-odds-breach-life",
         "pillar": "crafting",
         "tool": "poe2_craft_odds",
         "parity": true,
-        "directMedianMs": 1.602,
-        "mcpMedianMs": 1.881
+        "directMedianMs": 1.501,
+        "mcpMedianMs": 1.686
       },
       {
         "id": "craft-odds-wand-spell-prefix",
         "pillar": "crafting",
         "tool": "poe2_craft_odds",
         "parity": true,
-        "directMedianMs": 1.056,
-        "mcpMedianMs": 1.234
+        "directMedianMs": 1.089,
+        "mcpMedianMs": 1.376
       },
       {
         "id": "craft-odds-bow-perfect",
         "pillar": "crafting",
         "tool": "poe2_craft_odds",
         "parity": true,
-        "directMedianMs": 0.524,
-        "mcpMedianMs": 0.652
+        "directMedianMs": 0.548,
+        "mcpMedianMs": 0.674
       },
       {
         "id": "craft-sweetspot-ring",
         "pillar": "crafting",
         "tool": "poe2_craft_sweetspot",
         "parity": true,
-        "directMedianMs": 56.779,
-        "mcpMedianMs": 58.711
+        "directMedianMs": 62.852,
+        "mcpMedianMs": 63.602
       },
       {
         "id": "pob-tree-deadeye",
         "pillar": "pob",
         "tool": "poe2_pob_tree",
         "parity": true,
-        "directMedianMs": 2.911,
-        "mcpMedianMs": 3.249
+        "directMedianMs": 3.695,
+        "mcpMedianMs": 3.746
       },
       {
         "id": "pob-spirit-build-deadeye",
         "pillar": "pob",
         "tool": "poe2_pob_spirit",
         "parity": true,
-        "directMedianMs": 2.871,
-        "mcpMedianMs": 2.952
+        "directMedianMs": 2.749,
+        "mcpMedianMs": 2.914
       },
       {
         "id": "pob-spirit-120",
         "pillar": "pob",
         "tool": "poe2_pob_spirit",
         "parity": true,
-        "directMedianMs": 0.127,
-        "mcpMedianMs": 0.237
+        "directMedianMs": 0.139,
+        "mcpMedianMs": 0.255
       },
       {
         "id": "pob-runes-gap",
         "pillar": "pob",
         "tool": "poe2_pob_fix_gaps",
         "parity": true,
-        "directMedianMs": 0.023,
-        "mcpMedianMs": 0.142
+        "directMedianMs": 0.022,
+        "mcpMedianMs": 0.121
       },
       {
         "id": "pob-compare-self",
         "pillar": "pob",
         "tool": "poe2_pob_compare",
         "parity": true,
-        "directMedianMs": 5.382,
-        "mcpMedianMs": 5.713
+        "directMedianMs": 5.402,
+        "mcpMedianMs": 5.559
       },
       {
         "id": "pob-roadmap-joint",
         "pillar": "pob",
         "tool": "poe2_pob_roadmap",
         "parity": true,
-        "directMedianMs": 3.031,
-        "mcpMedianMs": 3.394
+        "directMedianMs": 3.048,
+        "mcpMedianMs": 3.253
       },
       {
         "id": "econ-boss-ev",
@@ -259,31 +259,31 @@
         "tool": "poe2_boss_ev",
         "parity": true,
         "directMedianMs": 0.027,
-        "mcpMedianMs": 0.158
+        "mcpMedianMs": 0.14
       },
       {
         "id": "econ-farming-endgame",
         "pillar": "economy",
         "tool": "poe2_farming_strategy",
         "parity": true,
-        "directMedianMs": 0.012,
-        "mcpMedianMs": 0.13
+        "directMedianMs": 0.011,
+        "mcpMedianMs": 0.11
       },
       {
         "id": "econ-arbitrage",
         "pillar": "economy",
         "tool": "poe2_econ_arbitrage",
         "parity": true,
-        "directMedianMs": 0.014,
-        "mcpMedianMs": 0.118
+        "directMedianMs": 0.021,
+        "mcpMedianMs": 0.155
       },
       {
         "id": "econ-price-gg-boots",
         "pillar": "economy",
         "tool": "poe2_price_item",
         "parity": true,
-        "directMedianMs": 1.061,
-        "mcpMedianMs": 1.853
+        "directMedianMs": 1.446,
+        "mcpMedianMs": 2.529
       }
     ]
   },

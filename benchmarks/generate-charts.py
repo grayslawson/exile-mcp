@@ -46,12 +46,12 @@ parity = json.loads((RESULTS_DIR / "parity-latency.json").read_text(encoding="ut
 ab_sample = json.loads((RESULTS_DIR / "claude-ab-sample.json").read_text(encoding="utf-8"))
 ab_22_base = json.loads((RESULTS_DIR / "claude-ab-22-baseline.json").read_text(encoding="utf-8"))
 
-# Recorded from `npx vitest run --maxWorkers=2` on 2026-12-22 (Node v26.15.1):
-# 119 files passed, 1,273 passed, 17 skipped by design (1,290 total).
+# Recorded from `npx vitest run --maxWorkers=2` on the merged tree (2026-12-22, Node v26.15.1):
+# 119 files passed, 1,276 passed, 17 skipped by design (1,293 total).
 VITEST_FILES = 119
-VITEST_PASSED = 1273
+VITEST_PASSED = 1276
 VITEST_SKIPPED = 17
-VITEST_TOTAL = 1290
+VITEST_TOTAL = 1293
 MOD_POOLS = 105
 
 

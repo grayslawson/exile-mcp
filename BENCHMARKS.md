@@ -64,9 +64,9 @@ Same model, 4 concurrent, `192.9s` wall time: **`19/20` (95.0%)** exact task pas
 - **Pricing Backtest (`eval --pricing`):** **`16/16`** (`100.0%`) strict range overlap, **`0.9791`** Spearman, **`14.6%`** MdAPE, `22.1%` MAPE, `0.1157` Log10 RMSE
 - **Real-Question Evals (`eval --real`):** **`12/12`** (`100.0%`) passing (fixtured network)
 - **Clean-Room Crafting Oracle (`eval:oracle`):** **`6/6`** (`100.0%`) passing (`105` classes, `12,091` base tiers, `1,227` desecrated tiers; `25,000`-trial Monte Carlo z-score `0.386` within `3σ`)
-- **Direct TS vs In-Process MCP Parity:** **`30/30`** (`100.0%`) exact across all 5 pillars; median latency **`0.16 ms` / `0.32 ms`** ([`parity-latency.json`](./benchmarks/results/parity-latency.json))
+- **Direct TS vs In-Process MCP Parity:** **`30/30`** (`100.0%`) exact across all 5 pillars; median latency **`0.20 ms` / `0.44 ms`** ([`parity-latency.json`](./benchmarks/results/parity-latency.json))
 - **Live Catalog & i18n Guardrails:** **`1,100`** live Conquerors of Wraeclast items audited (`audit:catalog`, snapshot 2026-12-21); **`341`** verified i18n aliases across `5` non-English locales (`84` canonical entries, `i18n:check`)
-- **Vitest Suite (`vitest run --maxWorkers=2`, Node `v26.15.1`):** **`119/119`** test files passed, **`1,273/1,273`** active tests passed (`17` skipped by design, `1,290` total) in `313.3s`. The earlier `src/mcp/telemetry.test.ts` failure seen in the `v0.2.0-alpha.4` run is gone.
+- **Vitest Suite (`vitest run --maxWorkers=2`, Node `v26.15.1`):** **`119/119`** test files passed, **`1,276/1,276`** active tests passed (`17` skipped by design, `1,293` total) in `297.5s`. The earlier `src/mcp/telemetry.test.ts` failure seen in the `v0.2.0-alpha.4` run is gone.
 
 ---
 
@@ -190,11 +190,11 @@ Measured by [`benchmarks/bench-parity-latency.mjs`](./benchmarks/bench-parity-la
 
 | Pillar | Cases Passed | Exact Parity | Median Latency (Direct TS / MCP) |
 | --- | --- | --- | --- |
-| Regex Compiler (`<=50c` & `<=250c`, `0` FP) | **10 / 10** | 100% | `0.07 ms` / `0.25 ms` |
-| PoE2 1.0 Mechanics & Knowledge | **6 / 6** | 100% | `0.21 ms` / `0.33 ms` |
-| Crafting Odds & Sweetspot | **4 / 4** | 100% | `1.33 ms` / `1.56 ms` |
-| PoB2 Tree, Spirit Knapsack, Runes, Roadmap, Diff | **6 / 6** | 100% | `2.89 ms` / `3.10 ms` |
-| Economy (Boss EV, Farming Ranker, Arbitrage, Zero-Comp Pricing) | **4 / 4** | 100% | `0.02 ms` / `0.14 ms` |
-| **Total (Pure-TS Suite)** | **30 / 30** | **100%** | **`0.16 ms` / `0.32 ms` (overall median)** |
+| Regex Compiler (`<=50c` & `<=250c`, `0` FP) | **10 / 10** | 100% | `0.08 ms` / `0.28 ms` |
+| PoE2 1.0 Mechanics & Knowledge | **6 / 6** | 100% | `0.25 ms` / `0.46 ms` |
+| Crafting Odds & Sweetspot | **4 / 4** | 100% | `1.29 ms` / `1.53 ms` |
+| PoB2 Tree, Spirit Knapsack, Runes, Roadmap, Diff | **6 / 6** | 100% | `2.90 ms` / `3.08 ms` |
+| Economy (Boss EV, Farming Ranker, Arbitrage, Zero-Comp Pricing) | **4 / 4** | 100% | `0.02 ms` / `0.15 ms` |
+| **Total (Pure-TS Suite)** | **30 / 30** | **100%** | **`0.20 ms` / `0.44 ms` (overall median)** |
 
 > **Local PoB2 LuaJIT parity check (prior recorded run, `v0.2.0-alpha.4`):** Separately verified `poe2_pob_supports` (`rankSupportGemsWithEngine`) against the local Path of Building 2 LuaJIT engine on `deadeye-ice-shot-lvl92.xml`: **`100%` exact parity** (`14,649.7 ms` direct / `10,359.3 ms` MCP). The 2026-12-22 `v0.2.0-alpha.11` refresh ran without a local PoB2 install (`luajitCheck: null` in `parity-latency.json`), so this optional sweep was not re-measured.
