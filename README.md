@@ -64,15 +64,28 @@ Every answer below is grounded in bundled PoE 2 `1.0.0c` mod pools, live Trade2 
 
 All local installs require **Node.js 24+**. Exact PoB2 DPS/EHP math is optional and requires **PathOfBuilding-PoE2 v0.27.0+** plus **LuaJIT 2.1 (`2.1.1784535649+`)**.
 
-### 1. AI Chat — Recommended (Claude / Cursor / Codex / T3 Code)
+### 1. Let Your AI Install It — Easiest (Copy-Paste Prompt)
 
-Connect `exile-mcp` to your AI client in one command, then restart or open a fresh chat:
+Paste this into **Claude Code, Cursor, Codex, T3 Code, Cline, Roo Code, Gemini CLI, or Windsurf** and let your AI set everything up for you:
+
+```text
+Install and configure the exile-mcp MCP server for Path of Exile 2 (https://github.com/grayslawson/exile-mcp) in my environment:
+1. Check that Node.js 24+ is installed (if not, give me the one-line install command for my OS).
+2. Run `npx -y exile-mcp@latest init --all` (or configure my current AI client's MCP config to run `npx -y exile-mcp@latest`).
+3. Run `npx -y exile-mcp@latest doctor` to verify the server starts cleanly.
+4. Tell me if I need to restart or open a new chat, then ask me to paste a PoE 2 item (`Ctrl+C`) or `pobb.in` link to test it.
+```
+
+### 2. One-Command AI Chat Setup (Manual Terminal)
+
+Prefer to run it yourself? Connect `exile-mcp` to all detected AI clients in one command, then restart or open a fresh chat:
 
 ```sh
 npx -y exile-mcp@latest init --all
+npx -y exile-mcp@latest doctor
 ```
 
-Verify your install anytime with `npx -y exile-mcp@latest doctor`.
+Configure a single client with flags like `init --claude`, `init --cursor`, `init --codex`, or `init --t3 --global`. The default `core` profile exposes **10 core tools** (including `poe2_module` for progressive discovery); pass `--profile full` to expose all **68 tools** and **13 resources** upfront. Full setup for 15+ clients, Docker, Nix, and Kubernetes lives in [docs/MCP-CLIENTS.md](docs/MCP-CLIENTS.md).
 
 <details>
 <summary>Experimental: Local / GeForce NOW Overlay (in active development)</summary>
@@ -80,10 +93,6 @@ Verify your install anytime with `npx -y exile-mcp@latest doctor`.
 An experimental passive overlay is available for testing (`npx -y exile-mcp@latest overlay` or `--mode gfn`). See [Overlay & GeForce NOW Setup](docs/OVERLAY-AND-GFN.md).
 
 </details>
-npx -y exile-mcp@latest doctor
-```
-
-Configure a single client with flags like `init --claude`, `init --cursor`, `init --codex`, or `init --t3 --global`. The default `core` profile exposes **10 core tools** (including `poe2_module` for progressive discovery); pass `--profile full` to expose all **68 tools** and **13 resources** upfront. Full setup for 15+ clients, Docker, Nix, and Kubernetes lives in [docs/MCP-CLIENTS.md](docs/MCP-CLIENTS.md).
 
 ### 3. Offline Terminal CLI (no AI needed)
 
