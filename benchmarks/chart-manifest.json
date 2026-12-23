@@ -103,18 +103,18 @@
       "sources": ["benchmarks/results/claude-ab-sample.json", "benchmarks/results/claude-ab-22-baseline.json"]
     },
     {
-      "file": "any chart matching charts/bench-ab* or assets/bench-*",
-      "reason": "rule: nothing is charted from the 2026-12-17 or 2026-12-18 claude-ab results; those files are kept read-only for history and must not feed a generator."
-    }
-  ],
-  "not_in_this_inventory": [
-    {
       "file": "charts/bench-offline-evals.png",
-      "reason": "existing eval-suite chart from benchmarks/generate-charts.py; source benchmarks/results/offline-evals.json; not part of the player-benchmark families and not retired by this contract."
+      "reason": "Maintainer telemetry chart (conformance/pricing backtest summary) from the old generate-charts.py; not a player-facing chart. The numbers remain in the BENCHMARKS.md maintainer appendix; delete the image.",
+      "sources": ["benchmarks/results/offline-evals.json"]
     },
     {
       "file": "charts/bench-parity-latency.png",
-      "reason": "existing parity/latency chart from benchmarks/generate-charts.py; source benchmarks/results/parity-latency.json; not part of the player-benchmark families and not retired by this contract."
+      "reason": "Maintainer telemetry chart (Direct TS vs in-process MCP parity/latency) from the old generate-charts.py; not a player-facing chart. The numbers remain in the BENCHMARKS.md maintainer appendix; delete the image.",
+      "sources": ["benchmarks/results/parity-latency.json"]
+    },
+    {
+      "file": "any chart matching charts/bench-* or assets/bench-*",
+      "reason": "rule: no maintainer telemetry chart is a headline image; the only generated charts are the player-facing charts/player-bench-*.png families. The 2026-12-17/18 claude-ab results and the legacy offline-evals/parity-latency results are kept read-only for history and must not feed a generator."
     }
   ]
 }
