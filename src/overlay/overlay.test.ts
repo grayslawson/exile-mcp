@@ -27,6 +27,32 @@ Item Level: 80
 --------
 Ritual Favours in Map have 50% increased chance to be Omens`;
 
+const RITUAL_JACKPOT_TABLET = `Item Class: Tablet
+Rarity: Rare
+Blood Idol
+Ritual Precursor Tablet
+--------
+Uses Remaining: 10
+--------
+Item Level: 82
+--------
+Ritual Favours in Map have 65% increased chance to be Omens
+Ritual Altars in Map allow rerolling Favours an additional time
+Favours Rerolled at Ritual Altars in Map have 6% chance to cost no Tribute
+Rerolling Favours at Ritual Altars in Map costs 25% reduced Tribute`;
+
+const RITUAL_FILLER_TABLET = `Item Class: Tablet
+Rarity: Rare
+Dull Stone
+Ritual Precursor Tablet
+--------
+Uses Remaining: 10
+--------
+Item Level: 80
+--------
+10% increased Gold found in Map
+Map contains an additional Shrine`;
+
 const WAYSTONE_T15 = `Item Class: Waystones
 Rarity: Rare
 Grim Path
@@ -70,6 +96,19 @@ describe("overlay companion server", () => {
     const html = await htmlRes.text();
     expect(html).toContain("exile-mcp Overlay");
     expect(html).toContain("OCR — press Ctrl+C to confirm");
+    expect(html).toContain("Regex Picker");
+    expect(html).toContain("Copy /invite");
+    expect(html).toContain("Copy /tradewith");
+    expect(html).toContain("Copy /hideout");
+    expect(html).toContain("1 min, in map");
+    expect(html).toContain("Thanks, gl!");
+    expect(html).toContain("priceSparklineSlot");
+    expect(html).toContain("CI / ES");
+    expect(html).toContain("RF / Regen");
+    expect(html).toContain("tabletBulkCard");
+    expect(html).toContain("toggleTabletsBtn");
+    expect(html).toContain("Copy Regex");
+    expect(html).toContain("Clear Log");
 
     const statusRes = await fetch(`${srv.url}/api/status`);
     expect(statusRes.status).toBe(200);
@@ -340,11 +379,29 @@ describe("overlay companion server", () => {
     expect(srv.accessUrl).toBe(`${srv.url}/?token=${srv.authToken}`);
     const token = srv.authToken!;
 
-    for (const path of ["/", "/api/status", "/events", "/api/ai/config", "/api/stash/status"]) {
+    for (const path of ["/", "/api/status", "/events", "/api/ai/config", "/api/stash/status", "/api/sparkline?name=Divine+Orb", "/api/tablets/profiles"]) {
       const res = await fetch(`${srv.url}${path}`);
       expect(res.status).toBe(401);
       expect(await res.json()).toEqual({ error: "unauthorized" });
     }
+    const badTabletTriage = await fetch(`${srv.url}/api/tablets/triage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rawText: RITUAL_JACKPOT_TABLET }),
+    });
+    expect(badTabletTriage.status).toBe(401);
+    const badTabletClear = await fetch(`${srv.url}/api/tablets/clear`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(badTabletClear.status).toBe(401);
+    const badRegex = await fetch(`${srv.url}/api/regex/compile`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ domain: "waystone", avoid: ["minus_max_res"] }),
+    });
+    expect(badRegex.status).toBe(401);
     const badInspect = await fetch(`${srv.url}/api/inspect`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -401,7 +458,7 @@ describe("overlay companion server", () => {
     });
     activeServers.push(srv);
 
-    for (const route of ["/api/inspect", "/api/ai/advise", "/api/ai/config", "/api/stash/sync", "/api/session/report"]) {
+    for (const route of ["/api/inspect", "/api/ai/advise", "/api/ai/config", "/api/stash/sync", "/api/session/report", "/api/regex/compile", "/api/tablets/triage", "/api/tablets/clear"]) {
       const crossOriginRes = await fetch(`${srv.url}${route}`, {
         method: "POST",
         headers: {
@@ -432,5 +489,299 @@ describe("overlay companion server", () => {
     const notFoundBody = await notFoundHtmlRes.text();
     expect(notFoundBody).not.toContain(missingHtml);
     expect(notFoundBody).not.toContain("does-not-exist-secret.html");
+  });
+
+  it("POST /api/regex/compile returns 0-FP regex <= 50 chars across domains and presets, and validates inputs", async () => {
+    const srv = await startOverlayServer({ port: 0, clientLogPath: null });
+    activeServers.push(srv);
+
+    const waystoneRes = await fetch(`${srv.url}/api/regex/compile`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        domain: "waystone",
+        avoid: ["minus_max_res", "less_recovery"],
+        want: ["Pack Size"],
+        maxChars: 50,
+      }),
+    });
+    expect(waystoneRes.status).toBe(200);
+    const wsJson = (await waystoneRes.json()) as {
+      ok: boolean;
+      domain: string;
+      regex: string;
+      length: number;
+      maxChars: number;
+      falsePositives: number;
+      falseNegatives: number;
+      avoided: string[];
+      wanted: string[];
+    };
+    expect(wsJson.ok).toBe(true);
+    expect(wsJson.domain).toBe("waystone");
+    expect(wsJson.regex.length).toBeGreaterThan(0);
+    expect(wsJson.length).toBe(wsJson.regex.length);
+    expect(wsJson.length).toBeLessThanOrEqual(50);
+    expect(wsJson.maxChars).toBe(50);
+    expect(wsJson.falsePositives).toBe(0);
+    expect(wsJson.falseNegatives).toBe(0);
+    expect(wsJson.avoided.length).toBeGreaterThan(0);
+    expect(wsJson.wanted.length).toBeGreaterThan(0);
+    expect(wsJson.regex).toContain('"!% ma|f l"');
+
+    for (const preset of ["CI / ES", "Life", "RF / Regen"]) {
+      const presetRes = await fetch(`${srv.url}/api/regex/compile`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ domain: "waystone", preset }),
+      });
+      expect(presetRes.status).toBe(200);
+      const pj = (await presetRes.json()) as { length: number; maxChars: number; falsePositives: number; regex: string };
+      expect(pj.regex.length).toBeGreaterThan(0);
+      expect(pj.length).toBeLessThanOrEqual(pj.maxChars);
+      expect(pj.falsePositives).toBe(0);
+    }
+
+    const tabletRes = await fetch(`${srv.url}/api/regex/compile`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ domain: "tablet", avoid: ["Gold"], want: ["Pack Size"] }),
+    });
+    expect(tabletRes.status).toBe(200);
+    const tj = (await tabletRes.json()) as { domain: string; length: number; regex: string };
+    expect(tj.domain).toBe("tablet");
+    expect(tj.length).toBeLessThanOrEqual(50);
+    expect(tj.regex.length).toBeGreaterThan(0);
+
+    const badDomainRes = await fetch(`${srv.url}/api/regex/compile`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ domain: "invalid_domain" }),
+    });
+    expect(badDomainRes.status).toBe(400);
+  });
+
+  it("GET /api/sparkline caches poe2scout responses for 5 min and degrades gracefully when offline", async () => {
+    // 1. Offline / default Vitest mode degrades gracefully without throwing
+    const offlineSrv = await startOverlayServer({ port: 0, clientLogPath: null });
+    activeServers.push(offlineSrv);
+
+    const offlineRes = await fetch(`${offlineSrv.url}/api/sparkline?name=Divine%20Orb&category=currency`);
+    expect(offlineRes.status).toBe(200);
+    const offlineJson = (await offlineRes.json()) as {
+      name: string;
+      unit: string;
+      points: number[];
+      changePct: number | null;
+      source: string;
+    };
+    expect(offlineJson.source).toBe("unavailable");
+    expect(offlineJson.points).toEqual([]);
+    expect(offlineJson.changePct).toBeNull();
+
+    // 2. Cached loader returns sparkline points + delta and reuses 5-min cache
+    const fetchSpy = vi.fn(async () => ({
+      source: "poe2scout" as const,
+      fetched_at: new Date().toISOString(),
+      league: "Standard",
+      category: "currency",
+      items: [
+        {
+          name: "Divine Orb",
+          apiId: "divine",
+          category: "currency",
+          priceEx: 120,
+          quantity: 100,
+          sparkline: [100, 105, 110, 120],
+        } as {
+          name: string;
+          apiId: string | null;
+          category: string;
+          priceEx: number | null;
+          quantity: number | null;
+        },
+        {
+          name: "Chaos Orb",
+          apiId: "chaos",
+          category: "currency",
+          priceEx: 2.5,
+          quantity: 500,
+        },
+      ],
+    }));
+
+    const cachedSrv = await startOverlayServer({
+      port: 0,
+      clientLogPath: null,
+      fetchPoe2ScoutPricesFn: fetchSpy,
+    });
+    activeServers.push(cachedSrv);
+
+    const divRes = await fetch(`${cachedSrv.url}/api/sparkline?name=Divine%20Orb&category=currency`);
+    expect(divRes.status).toBe(200);
+    const divJson = (await divRes.json()) as {
+      name: string;
+      unit: string;
+      points: number[];
+      changePct: number | null;
+      source: string;
+    };
+    expect(divJson.source).toBe("poe2scout");
+    expect(divJson.unit).toBe("ex");
+    expect(divJson.points).toEqual([100, 105, 110, 120]);
+    expect(divJson.changePct).toBe(20);
+
+    // Second item in same category hits the 5-min in-memory cache
+    const chaosRes = await fetch(`${cachedSrv.url}/api/sparkline?name=Chaos%20Orb&category=currency`);
+    expect(chaosRes.status).toBe(200);
+    const chaosJson = (await chaosRes.json()) as { points: number[]; changePct: number | null; source: string };
+    expect(chaosJson.source).toBe("poe2scout");
+    expect(chaosJson.points).toEqual([2.5]);
+    expect(chaosJson.changePct).toBeNull();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    // 3. Throwing loader degrades gracefully to unavailable
+    const failSrv = await startOverlayServer({
+      port: 0,
+      clientLogPath: null,
+      fetchPoe2ScoutPricesFn: async () => {
+        throw new Error("network down");
+      },
+    });
+    activeServers.push(failSrv);
+
+    const failRes = await fetch(`${failSrv.url}/api/sparkline?name=Divine%20Orb&category=currency`);
+    expect(failRes.status).toBe(200);
+    const failJson = (await failRes.json()) as { points: number[]; source: string };
+    expect(failJson.source).toBe("unavailable");
+    expect(failJson.points).toEqual([]);
+  });
+
+  it("exposes GET /api/tablets/profiles, POST /api/tablets/triage, SSE tablet_triage, and auto-attaches tabletTriage on /api/inspect", async () => {
+    const srv = await startOverlayServer({ port: 0, clientLogPath: null });
+    activeServers.push(srv);
+
+    // 1. GET /api/tablets/profiles returns all 8 tablet profiles cleanly serialized
+    const profilesRes = await fetch(`${srv.url}/api/tablets/profiles`);
+    expect(profilesRes.status).toBe(200);
+    const profilesJson = (await profilesRes.json()) as {
+      ok: boolean;
+      profiles: Array<{
+        tabletType: string;
+        displayName: string;
+        rollUntilRegex: string;
+        synergyCombos: Array<{ label: string; multiplier: number }>;
+        slamAdvice: string;
+      }>;
+    };
+    expect(profilesJson.ok).toBe(true);
+    expect(profilesJson.profiles.map((p) => p.tabletType)).toEqual([
+      "ritual",
+      "abyss",
+      "breach",
+      "overseer",
+      "expedition",
+      "delirium",
+      "irradiated",
+      "temple",
+    ]);
+    for (const p of profilesJson.profiles) {
+      expect(p.rollUntilRegex.length).toBeGreaterThan(0);
+      expect(p.synergyCombos.length).toBeGreaterThan(0);
+      expect(p.slamAdvice.length).toBeGreaterThan(0);
+    }
+
+    // Open SSE stream to confirm tablet_triage events are broadcast
+    const sseRes = await fetch(`${srv.url}/events`);
+    const reader = sseRes.body!.getReader();
+    const decoder = new TextDecoder();
+    await reader.read(); // consume initial state event
+
+    // 2. POST /api/tablets/triage classifies 4-mod Ritual as JACKPOT
+    const jackpotRes = await fetch(`${srv.url}/api/tablets/triage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rawText: RITUAL_JACKPOT_TABLET }),
+    });
+    expect(jackpotRes.status).toBe(200);
+    const jackpotJson = (await jackpotRes.json()) as {
+      ok: boolean;
+      triage: { bucket: string; tabletType: string; chaseHits: string[]; tradeSearchUrl: string | null };
+      summary: { JACKPOT: number; SLAM: number; DUMP: number };
+    };
+    expect(jackpotJson.ok).toBe(true);
+    expect(jackpotJson.triage.bucket).toBe("JACKPOT");
+    expect(jackpotJson.triage.tabletType).toBe("ritual");
+    expect(jackpotJson.triage.chaseHits.length).toBeGreaterThanOrEqual(3);
+    expect(jackpotJson.summary).toEqual({ JACKPOT: 1, SLAM: 0, DUMP: 0 });
+
+    const sseChunk = await Promise.race([
+      reader.read(),
+      new Promise<{ done: true; value: undefined }>((resolve) =>
+        setTimeout(() => resolve({ done: true, value: undefined }), 1000),
+      ),
+    ]);
+    expect(decoder.decode(sseChunk.value)).toContain("event: tablet_triage");
+
+    // 3. POST /api/tablets/triage classifies filler tablet as DUMP
+    const dumpRes = await fetch(`${srv.url}/api/tablets/triage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rawText: RITUAL_FILLER_TABLET }),
+    });
+    expect(dumpRes.status).toBe(200);
+    const dumpJson = (await dumpRes.json()) as {
+      ok: boolean;
+      triage: { bucket: string };
+      summary: { JACKPOT: number; SLAM: number; DUMP: number };
+    };
+    expect(dumpJson.triage.bucket).toBe("DUMP");
+    expect(dumpJson.summary).toEqual({ JACKPOT: 1, SLAM: 0, DUMP: 1 });
+
+    // 4. POST /api/inspect automatically attaches tabletTriage for Precursor Tablets and records it
+    const inspectTabRes = await fetch(`${srv.url}/api/inspect`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rawText: PRECURSOR_TABLET }),
+    });
+    expect(inspectTabRes.status).toBe(200);
+    const inspectTabJson = (await inspectTabRes.json()) as {
+      isTablet: boolean;
+      tabletTriage?: { bucket: string; tabletType: string; nextClick: string };
+    };
+    expect(inspectTabJson.isTablet).toBe(true);
+    expect(inspectTabJson.tabletTriage).toBeDefined();
+    expect(inspectTabJson.tabletTriage?.bucket).toBe("SLAM");
+    expect(inspectTabJson.tabletTriage?.tabletType).toBe("ritual");
+
+    // Non-tablet items do not attach tabletTriage
+    const inspectBootsRes = await fetch(`${srv.url}/api/inspect`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rawText: MAGIC_SEKHEMA_SANDALS }),
+    });
+    expect(inspectBootsRes.status).toBe(200);
+    const inspectBootsJson = (await inspectBootsRes.json()) as { isTablet: boolean; tabletTriage?: unknown };
+    expect(inspectBootsJson.isTablet).toBe(false);
+    expect(inspectBootsJson.tabletTriage).toBeUndefined();
+
+    // GET /api/status reflects full triage summary (1 JACKPOT, 1 SLAM, 1 DUMP)
+    const statusJson = (await (await fetch(`${srv.url}/api/status`)).json()) as {
+      tabletTriageSummary: { JACKPOT: number; SLAM: number; DUMP: number };
+      tabletTriageLog: unknown[];
+    };
+    expect(statusJson.tabletTriageSummary).toEqual({ JACKPOT: 1, SLAM: 1, DUMP: 1 });
+    expect(statusJson.tabletTriageLog.length).toBe(3);
+
+    // Clear resets server log and counts
+    const clearRes = await fetch(`${srv.url}/api/tablets/clear`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(clearRes.status).toBe(200);
+    expect(await clearRes.json()).toEqual({ ok: true, summary: { JACKPOT: 0, SLAM: 0, DUMP: 0 } });
+
+    await reader.cancel();
   });
 });

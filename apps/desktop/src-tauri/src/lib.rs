@@ -19,23 +19,103 @@ const DEFAULT_OVERLAY_URL: &str = "http://127.0.0.1:4320";
 struct AppState {
     sidecar: Mutex<SidecarGuard>,
     click_through: AtomicBool,
+    auto_hide_outside_game: AtomicBool,
+    user_hidden: AtomicBool,
     watcher_stop: Arc<AtomicBool>,
     base_url: String,
     auth_token: Option<String>,
+}
+
+#[cfg(target_os = "windows")]
+fn foreground_window_title() -> Option<String> {
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetForegroundWindow() -> isize;
+        fn GetWindowTextW(hwnd: isize, lp_string: *mut u16, n_max_count: i32) -> i32;
+    }
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd == 0 {
+            return None;
+        }
+        let mut buf = [0u16; 256];
+        let len = GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
+        if len <= 0 {
+            return None;
+        }
+        Some(String::from_utf16_lossy(&buf[..len as usize]))
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn foreground_window_title() -> Option<String> {
+    None
+}
+
+fn is_game_or_overlay_title(title: &str) -> bool {
+    let lower = title.to_lowercase();
+    lower.contains("path of exile")
+        || lower.contains("geforce now")
+        || lower.contains("exilemcp")
+}
+
+fn start_game_focus_watcher(app: AppHandle, stop: Arc<AtomicBool>) {
+    #[cfg(target_os = "windows")]
+    thread::spawn(move || {
+        while !stop.load(Ordering::Relaxed) {
+            thread::sleep(Duration::from_millis(400));
+            let Some(state) = app.try_state::<AppState>() else {
+                break;
+            };
+            if !state.auto_hide_outside_game.load(Ordering::Relaxed)
+                || state.user_hidden.load(Ordering::Relaxed)
+            {
+                continue;
+            }
+            let Some(window) = app.get_webview_window("main") else {
+                continue;
+            };
+            let focused_on_game = foreground_window_title()
+                .map(|t| is_game_or_overlay_title(&t))
+                .unwrap_or(false);
+            let visible = window.is_visible().unwrap_or(false);
+            if focused_on_game && !visible {
+                let _ = window.show();
+            } else if !focused_on_game && visible {
+                let _ = window.hide();
+            }
+        }
+    });
+    #[cfg(not(target_os = "windows"))]
+    let _ = (app, stop);
 }
 
 fn toggle_overlay_visibility(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
+    let state = app.state::<AppState>();
     let is_visible = window.is_visible().unwrap_or(false);
     if is_visible {
+        state.user_hidden.store(true, Ordering::Relaxed);
         let _ = window.hide();
     } else {
+        state.user_hidden.store(false, Ordering::Relaxed);
         let _ = window.show();
-        let state = app.state::<AppState>();
         if !state.click_through.load(Ordering::Relaxed) {
             let _ = window.set_focus();
+        }
+    }
+}
+
+fn toggle_auto_hide_outside_game(app: &AppHandle, menu_item: &CheckMenuItem<tauri::Wry>) {
+    let state = app.state::<AppState>();
+    let next = !state.auto_hide_outside_game.load(Ordering::Relaxed);
+    state.auto_hide_outside_game.store(next, Ordering::Relaxed);
+    let _ = menu_item.set_checked(next);
+    if !next && !state.user_hidden.load(Ordering::Relaxed) {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.show();
         }
     }
 }
@@ -92,12 +172,16 @@ pub fn run() {
         .filter(|s| !s.is_empty());
 
     let toggle_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyO);
+    let toggle_fallback_1 = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyO);
+    let toggle_fallback_2 = Shortcut::new(None, Code::F9);
     let ai_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyA);
 
     let watcher_stop = Arc::new(AtomicBool::new(false));
     let app_state = AppState {
         sidecar: Mutex::new(SidecarGuard::empty()),
         click_through: AtomicBool::new(false),
+        auto_hide_outside_game: AtomicBool::new(true),
+        user_hidden: AtomicBool::new(false),
         watcher_stop: Arc::clone(&watcher_stop),
         base_url: base_url.clone(),
         auth_token: auth_token.clone(),
@@ -111,7 +195,10 @@ pub fn run() {
                     if event.state() != ShortcutState::Pressed {
                         return;
                     }
-                    if shortcut == &toggle_shortcut {
+                    if shortcut == &toggle_shortcut
+                        || shortcut == &toggle_fallback_1
+                        || shortcut == &toggle_fallback_2
+                    {
                         toggle_overlay_visibility(app);
                     } else if shortcut == &ai_shortcut {
                         trigger_ai_advice(app);
@@ -122,17 +209,35 @@ pub fn run() {
         .setup(move |app| {
             let handle = app.handle().clone();
 
-            // Register native global hotkeys (warn instead of crashing if another app owns them).
+            // Register native global hotkeys with automatic fallback if Ctrl+Shift+O is claimed (e.g. NVIDIA/GFN).
             let gs = app.global_shortcut();
-            for sc in [toggle_shortcut, ai_shortcut] {
-                if let Err(err) = gs.register(sc) {
-                    eprintln!("[exile-mcp-desktop] Failed to register hotkey {sc:?}: {err}");
-                }
+            let toggle_label = if gs.register(toggle_shortcut).is_ok() {
+                "Toggle Overlay (Ctrl+Shift+O)"
+            } else if gs.register(toggle_fallback_1).is_ok() {
+                eprintln!("[exile-mcp-desktop] Ctrl+Shift+O claimed; bound fallback Ctrl+Alt+O");
+                "Toggle Overlay (Ctrl+Alt+O)"
+            } else if gs.register(toggle_fallback_2).is_ok() {
+                eprintln!("[exile-mcp-desktop] Ctrl+Shift+O & Ctrl+Alt+O claimed; bound fallback F9");
+                "Toggle Overlay (F9)"
+            } else {
+                eprintln!("[exile-mcp-desktop] Could not bind toggle hotkey; use tray icon.");
+                "Toggle Overlay"
+            };
+            if let Err(err) = gs.register(ai_shortcut) {
+                eprintln!("[exile-mcp-desktop] Failed to register AI hotkey {ai_shortcut:?}: {err}");
             }
 
             // Build native System Tray menu.
             let toggle_item =
-                MenuItem::with_id(app, "toggle_overlay", "Toggle Overlay (Ctrl+Shift+O)", true, None::<&str>)?;
+                MenuItem::with_id(app, "toggle_overlay", toggle_label, true, None::<&str>)?;
+            let auto_hide_item = CheckMenuItem::with_id(
+                app,
+                "toggle_auto_hide",
+                "Auto-Hide Outside Game",
+                true,
+                true,
+                None::<&str>,
+            )?;
             let click_through_item = CheckMenuItem::with_id(
                 app,
                 "toggle_click_through",
@@ -152,6 +257,7 @@ pub fn run() {
                 app,
                 &[
                     &toggle_item,
+                    &auto_hide_item,
                     &click_through_item,
                     &ai_item,
                     &open_browser_item,
@@ -166,8 +272,10 @@ pub fn run() {
                 .show_menu_on_left_click(false)
                 .on_menu_event({
                     let click_through_item = click_through_item.clone();
+                    let auto_hide_item = auto_hide_item.clone();
                     move |app, event| match event.id().as_ref() {
                         "toggle_overlay" => toggle_overlay_visibility(app),
+                        "toggle_auto_hide" => toggle_auto_hide_outside_game(app, &auto_hide_item),
                         "toggle_click_through" => toggle_click_through(app, &click_through_item),
                         "trigger_ai" => trigger_ai_advice(app),
                         "open_browser" => {
@@ -212,7 +320,10 @@ pub fn run() {
             wait_and_navigate(handle.clone(), base_url.clone(), auth_token.clone());
 
             // Start passive ToS-safe Ctrl+C clipboard watcher (350ms, SHA-256 dedup).
-            start_clipboard_watcher(handle, Arc::clone(&watcher_stop), base_url, auth_token);
+            start_clipboard_watcher(handle.clone(), Arc::clone(&watcher_stop), base_url, auth_token);
+
+            // Auto-hide overlay when neither Path of Exile 2, GeForce NOW, nor ExileMCP is focused.
+            start_game_focus_watcher(handle, Arc::clone(&watcher_stop));
 
             Ok(())
         })
