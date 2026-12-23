@@ -11,13 +11,13 @@
       {
         "label": "main",
         "title": "ExileMCP",
-        "width": 460,
-        "height": 760,
+        "width": 370,
+        "height": 520,
         "decorations": false,
         "transparent": true,
         "alwaysOnTop": true,
         "skipTaskbar": true,
-        "visible": false,
+        "visible": true,
         "resizable": true,
         "shadow": false
       }
