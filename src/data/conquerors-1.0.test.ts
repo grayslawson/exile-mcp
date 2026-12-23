@@ -36,7 +36,7 @@ describe("Conquerors 1.0 Castle Waystone-tier scaling table", () => {
       expect(row.castleRewardScaling).toBe(CASTLE_WAYSTONE_REWARD_SCALING_STATUS);
       expect(row.castleRewardScaling).toBe("unconfirmed");
       // Never state a T1-vs-T15 reward multiplier as fact.
-      expect(row.confirmedEffect).not.toMatch(/multiplier|\d+\s*%/);
+      expect(row.confirmedEffect).not.toMatch(/multiplier|reward/i);
     }
     expect(CASTLE_WAYSTONE_REWARD_SCALING_DISCLOSURE).toMatch(/unconfirmed/i);
     expect(CASTLE_WAYSTONE_REWARD_SCALING_DISCLOSURE).toMatch(/64 \+ tier/);
