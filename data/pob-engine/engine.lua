@@ -4,6 +4,7 @@
 -- PoB files start with a "#@" marker line; newer LuaJIT builds (Windows, scoop) only skip "#!" lines, so strip it ourselves.
 -- LuaJIT's compiler now and then crashes (access violation) on PoB under Windows; interpreted is about as fast here.
 if jit then jit.off() end
+local realIoStderr = io.stderr
 local rawLoadfile = loadfile
 local function loadfileStripped(name, ...)
 	if not name then return rawLoadfile(name, ...) end
@@ -16,7 +17,23 @@ local function loadfileStripped(name, ...)
 end
 loadfile = loadfileStripped
 dofile = function(name) local f, err = loadfileStripped(name); if not f then error(err, 0) end return f() end
-dofile("HeadlessWrapper.lua")
+-- HeadlessWrapper blocks in io.read("*l") after a startup failure (promptMsg), which would hang on
+-- our stdin pipe or let a broken PoB reach READY when stdin is closed. Neutralize it and fail loud.
+local realIoRead = io.read
+io.read = function() return nil end
+local okHeadless, headlessErr = pcall(dofile, "HeadlessWrapper.lua")
+io.read = realIoRead
+if not okHeadless then
+	realIoStderr:write("PoB startup failed: " .. tostring(headlessErr) .. "\n")
+	realIoStderr:flush()
+	os.exit(1)
+end
+if __mainObject__ and __mainObject__.promptMsg then
+	local msg = tostring(__mainObject__.promptMsg):gsub("%^%d", "")
+	realIoStderr:write("PoB startup failed: " .. msg .. "\n")
+	realIoStderr:flush()
+	os.exit(1)
+end
 local dkjson = require("dkjson")
 local base64 = require("base64")
 local ops = dofile(os.getenv("ENGINE_DIR") .. "/ops.lua")

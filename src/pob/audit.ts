@@ -74,7 +74,7 @@ export interface PobAuditResult {
       | "none";
     estimation_method?: "pob_engine" | "heuristic_estimate" | "none";
     /** Set when a PoB engine call failed and the audit fell back to the heuristic estimate. */
-    engine_failure_stage?: "config" | "spawn" | "startup" | "timeout" | "protocol" | "http" | "engine" | "unknown";
+    engine_failure_stage?: "config" | "spawn" | "startup" | "syntax" | "timeout" | "protocol" | "http" | "engine" | "unknown";
     pinnacle_boss_dps?: number;
     dps_adjustment_note: string;
     damage_breakdown: PobDamageBreakdown;
