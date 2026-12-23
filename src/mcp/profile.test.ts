@@ -34,7 +34,7 @@ describe("MCP profile (core vs full) & poe2_module dispatcher", () => {
     expect(tools.map((t) => t.name)).toContain("poe2_memory");
   });
 
-  it("exposes all 67 tools when profile is 'full' or EXILE_MCP_PROFILE=full", async () => {
+  it("exposes all 68 tools when profile is 'full'", async () => {
     const fullHandle = createExileMcpMcpHandler({ profile: "full" });
     const fullList = await fullHandle({ jsonrpc: "2.0", id: 1, method: "tools/list" });
     const fullTools = (fullList?.result as { tools: Array<{ name: string }> }).tools;

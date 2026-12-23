@@ -21,7 +21,7 @@ npx -y exile-mcp@latest doctor
 
 Restart your MCP client or open a fresh agent session after installation. To configure one client, use an option such as `init --claude` or follow the [client-specific instructions](docs/MCP-CLIENTS.md). For a manual stdio connection, use `npx` as the executable and `["-y", "exile-mcp@latest"]` as the arguments.
 
-The default `core` profile loads ten tools, including `poe2_module` for discovering the rest. Use `--profile full` to advertise all 67 tools at startup.
+The default `core` profile loads ten tools, including `poe2_module` for discovering the rest. Use `--profile full` to advertise all 68 tools at startup.
 
 ## What to try
 

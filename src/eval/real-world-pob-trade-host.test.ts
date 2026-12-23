@@ -1017,6 +1017,11 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
             max_recent: 10,
           },
         },
+        {
+          label: "entity_base",
+          tool: "poe2_entity",
+          args: { kind: "base", query: "bow", limit: 10 },
+        },
       ];
 
       for (const pob of pobInputs) {

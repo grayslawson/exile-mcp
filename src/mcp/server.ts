@@ -34,6 +34,7 @@ import { healAndRestyleFilter } from "../filter/restyler.js";
 import { checkPoe2Copy, POE2_GLOSSARY_RULES } from "../knowledge/glossary.js";
 import { explainMechanic, KnowledgeQueryError, searchKnowledge } from "../knowledge/search.js";
 import { fetchPoe2WikiSummary } from "../knowledge/wiki.js";
+import { lookupEntity, type EntityInfluenceFilter } from "../knowledge/entities.js";
 import { assessBossReadiness, assessBossReadinessWithPob, type BossCharacter, type BossReadinessInput } from "../boss/readiness.js";
 import {
   describeNinjaBuildsSource,
@@ -2229,6 +2230,56 @@ export const EXILE_MCP_TOOLS = [
         max_recent: { type: "integer", description: "Maximum recent events to return (default: 25, max: 200)" },
       },
       required: [],
+    },
+  },
+  {
+    name: "poe2_entity",
+    description: "Look up a bundled PoE2 1.0 static entity (base, unique, gem, mod tier) by name, with optional ilvl, side, influence filters. Mod kind needs base_type. Exact packed fields; throws instead of guessing when nothing matches.",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    inputSchema: {
+      type: "object",
+      properties: {
+        kind: {
+          type: "string",
+          enum: ["base", "unique", "gem", "mod"],
+          description: "Entity kind to look up: item base, unique, skill gem, or mod tier.",
+        },
+        query: {
+          type: "string",
+          description: "Name or mod text to match; every whitespace token must match (case-insensitive).",
+        },
+        ilvl: {
+          type: "integer",
+          minimum: 1,
+          description: "Max required/drop level for bases/uniques, or mod tier ilvl cap.",
+        },
+        side: {
+          type: "string",
+          enum: ["prefix", "suffix", "all"],
+          description: "Affix side filter (mod kind only).",
+        },
+        influence: {
+          type: "string",
+          enum: ["all", "base", "desecrated", "kurgal", "amanamu", "ulaman"],
+          description: "Mod influence/lineage filter (mod kind only).",
+        },
+        limit: {
+          type: "integer",
+          minimum: 1,
+          maximum: 200,
+          description: "Maximum results returned (default 25).",
+        },
+        base_type: {
+          type: "string",
+          description: "Item base or class scoping a mod-pool lookup (required for kind: mod).",
+        },
+      },
+      required: ["kind", "query"],
     },
   },
 ] as const satisfies readonly McpToolDefinition[];
@@ -4675,6 +4726,47 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 patch,
                 { toolName: name },
               ),
+            };
+          }
+          case "poe2_entity": {
+            const kind =
+              typeof args.kind === "string" &&
+              (args.kind === "base" ||
+                args.kind === "unique" ||
+                args.kind === "gem" ||
+                args.kind === "mod")
+                ? args.kind
+                : undefined;
+            if (!kind) {
+              throw new KnowledgeQueryError(
+                "poe2_entity: kind must be one of base, unique, gem, mod.",
+              );
+            }
+            const result = lookupEntity({
+              kind,
+              query: typeof args.query === "string" ? args.query : "",
+              ilvl: typeof args.ilvl === "number" ? args.ilvl : undefined,
+              side:
+                typeof args.side === "string" &&
+                (args.side === "prefix" || args.side === "suffix" ||
+                  args.side === "all")
+                  ? args.side
+                  : undefined,
+              influence:
+                typeof args.influence === "string" &&
+                (["all", "base", "desecrated", "kurgal", "amanamu", "ulaman"] as readonly string[]).includes(
+                  args.influence,
+                )
+                  ? (args.influence as EntityInfluenceFilter)
+                  : undefined,
+              limit: typeof args.limit === "number" ? args.limit : undefined,
+              base_type:
+                typeof args.base_type === "string" ? args.base_type : undefined,
+            });
+            return {
+              jsonrpc: "2.0",
+              id,
+              result: textResult(result, patch, { toolName: name }),
             };
           }
           default:
