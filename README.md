@@ -53,6 +53,24 @@ Signed-in Trade2 is optional: `npx -y exile-mcp@latest auth login` stores a `POE
 
 </details>
 
+## Benchmarks
+
+Fixture run on `2026-12-23` UTC: ExileMCP `0.2.0-alpha.11` (full profile, 68 tools), Node `v26.15.1`, PoE 2 patch `1.0.0c`, dataset vintage `2026-12-21` (catalog snapshot `2026-12-21`). Source JSON: [`benchmarks/results/2026-12-23-player-bench.json`](benchmarks/results/2026-12-23-player-bench.json). Method, captions and a short Maintainer appendix: [BENCHMARKS.md](BENCHMARKS.md).
+
+| Player question | Result from the 30-question corpus | Chart |
+| --- | --- | --- |
+| Are the answers correct? | **29/30** answered correctly (**96.7%**); five categories 5/5, Trap questions 4/5 | [correctness](charts/player-bench-correctness.png) |
+| Does a craft-cost estimate match a real price? | No comparable rows yet (`estimate_vs_live: []`) | [estimate vs live](charts/player-bench-estimate-vs-live.png) |
+| How fresh are the prices? | Median snapshot age **0.1 min**; p90 and max **14,000.8 min** | [freshness](charts/player-bench-freshness.png) |
+| What does an answer cost? | Median **213 ms** wall-clock and **~1,542 est. tokens** per answer | [cost per answer](charts/player-bench-cost-per-answer.png) |
+| Does the tool admit uncertainty? | **12/13** honesty checks passed (**92.3%**): 12 caveated, 5 provisional, 3 refused | [honesty](charts/player-bench-honesty.png) |
+
+The six charts also include a per-question matrix. Fixture mode stubs the network and starts a fresh Node process per question, so these are deterministic tool-behaviour measurements, not live market availability. Reproduce with:
+
+```sh
+node benchmarks/run-player-bench.mjs --mode fixture --out benchmarks/results/2026-12-23-player-bench.json
+```
+
 ## Documentation
 
 - [Client setup and deployment](docs/MCP-CLIENTS.md) covers desktop clients, editors, stdio, Streamable HTTP, Docker, Nix and Kubernetes.

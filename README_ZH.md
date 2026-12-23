@@ -62,28 +62,42 @@ npm run build && npm run build:mcpb
 
 ## MCP 工具精简模式（`core` vs `--profile full`）
 
-为避免 66 个工具一次性撑爆 AI 上下文窗口，`exile-mcp` 默认以 **`core` 精简模式** 启动：
+为避免 68 个工具一次性撑爆 AI 上下文窗口，`exile-mcp` 默认以 **`core` 精简模式** 启动：
 
 | 模式 | 启动方式 | 暴露工具数 | 说明 |
 | --- | --- | --- | --- |
 | **`core`（默认）** | `exile-mcp` 或 `exile-mcp mcp` | **10 个核心工具** | 包含 `exile-mcp_status`、`poe2_search_knowledge`、`poe2_craft_next`、`poe2_craft_plan`、`poe2_craft_coach`、`poe2_pob_audit`、`poe2_price_item`、`poe2_trade_search`、`poe2_memory`，以及 **`poe2_module` 动态调度器** |
-| **`full`（完整）** | `exile-mcp --profile=full` 或 `exile-mcp mcp --profile=full` | **全部 66 个工具** | 直接展开全量 66 个 MCP 工具、13 个资源与 6 个引导提示词 |
+| **`full`（完整）** | `exile-mcp --profile=full` 或 `exile-mcp mcp --profile=full` | **全部 68 个工具** | 直接展开全量 68 个 MCP 工具、13 个资源与 6 个引导提示词 |
 
 在默认的 `core` 模式下，AI 可以通过 **`poe2_module`** 按 8 大模块（`knowledge`、`crafting`、`pob`、`trade`、`economy`、`filter`、`meta`、`memory`）按需列出并调用剩余工具，兼顾低 token 消耗与完整能力。
 
 ---
 
-## 功能概览与历史基准测试
+## 功能概览
 
-- **`core` 10 工具精简模式** + `poe2_module` 调度器（`list`/`search`/`describe`/`call`）；`--profile full` 展开全部 66 个工具。
+- **`core` 10 工具精简模式** + `poe2_module` 调度器（`list`/`search`/`describe`/`call`）；`--profile full` 展开全部 68 个工具。
 - `poe2_craft_coach`、联合购物车 + 半成品交易、概率置信区间；SQLite+FTS5 `gamedata.sqlite` + `exile-mcp update-data`；`include_wiki`。
 - PoB2：`pob import-local`、`patch-impact` / `map-clear` / `explain-calc`、Raw vs. Sustainable 审计摘要 + Deflect %。
 - `poe.ninja` protobuf 索引、系统钥匙串登录（`auth login`）、GFN 安全掩码过滤器生成/修复（`--gfn`）、GFN Steam 覆盖层模式（`--mode gfn`）。
 - `.mcpb` Claude Desktop 扩展包；5 种语言共 341 个已验证别名；`poe2scout` 实时目录护栏。
 
-基准测试（7 个真实 PoE 2 `1.0.0c` 问题，同模型、同存档、开箱即用；以下为 `v0.2.0-alpha.2` 时期的记录值，未在 2026-12-22 的 `v0.2.0-alpha.11` 刷新中重跑）：
+## 基准测试
 
-说明：采用我们自己的 72 分自动评分标准（DeepSeek V4.1 Flash 1214 via pi 1.10.0），所有服务器均未启用可选的 PoB2 LuaJIT 引导。`exile-mcp` 得分 `72/72`（100.0%），工具调用 `53` 次（第 1 名），总耗时 `181.0s`；`ad93144` 提速来自 `poe2_module` 的 `batch` 并行执行、内联参数提示、多类别 `poe2_prices_live` 以及 5 分钟内存 `poe2scout` 缓存。总耗时包含 `profit-craft`（`66.8s`）和 `market`（`30.0s`），Tool B 因缺少实时价格工具而放弃了这两题。以上为记录值；相关图表（`assets/bench-*.svg`）已按 player-benchmark 图表契约退役。详见 [BENCHMARKS.md](./BENCHMARKS.md)。
+2026-12-23 UTC 的夹具模式运行：ExileMCP `0.2.0-alpha.11`（完整 profile，68 个工具），Node `v26.15.1`，PoE 2 补丁 `1.0.0c`，数据版本 `2026-12-21`（目录快照 `2026-12-21`）。源 JSON：[`benchmarks/results/2026-12-23-player-bench.json`](benchmarks/results/2026-12-23-player-bench.json)。方法、图注与简短的维护者附录见 [BENCHMARKS.md](BENCHMARKS.md)。
+
+| 玩家问题 | 30 题语料库的结果 | 图表 |
+| --- | --- | --- |
+| 答案正确吗？ | **29/30** 答对（**96.7%**）；五个类别 5/5，陷阱题 4/5 | [正确性](charts/player-bench-correctness.png) |
+| 工艺成本估算与真实价格相符吗？ | 暂无可比行（`estimate_vs_live: []`） | [估算对实价](charts/player-bench-estimate-vs-live.png) |
+| 价格有多新？ | 快照年龄中位数 **0.1 分钟**；p90 与最大值 **14,000.8 分钟** | [新鲜度](charts/player-bench-freshness.png) |
+| 一次回答要多少成本？ | 中位 **213 ms** 墙钟时间，约 **1,542 est. tokens**/回答 | [单次回答成本](charts/player-bench-cost-per-answer.png) |
+| 工具会承认不确定性吗？ | **12/13** 诚实性检查通过（**92.3%**）：12 个带警示、5 个临时、3 个拒绝 | [诚实性](charts/player-bench-honesty.png) |
+
+六张图表中也包括一张逐题矩阵。夹具模式会 stub 网络，并为每道题启动全新的 Node 进程，因此这些是确定性的工具行为测量，不是实盘市场可得性。复现命令：
+
+```sh
+node benchmarks/run-player-bench.mjs --mode fixture --out benchmarks/results/2026-12-23-player-bench.json
+```
 
 ## 常用 CLI 命令速查
 
@@ -91,7 +105,7 @@ npm run build && npm run build:mcpb
 
 ```bash
 # 环境诊断、热更新与本地 PoB2 导入
-exile-mcp doctor                              # 检查 Node >=24、词缀池、66 工具、13 资源、6 提示词与 PoB2 引擎
+exile-mcp doctor                              # 检查 Node >=24、词缀池、68 工具、13 资源、6 提示词与 PoB2 引擎
 exile-mcp update-data                         # 1 秒在线热更新 mod-pools-1.0.json.gz 至 ~/.exile-mcp/data/（无需重装包）
 exile-mcp pob import-local --list             # 列出本地 Path of Building (PoE2) 存档目录中的角色配装
 exile-mcp pob import-local <名称或路径>       # 直接导入本地 PoB2 XML 配装并解析
@@ -117,7 +131,7 @@ exile-mcp --http --port=8091 --token=your-secret-token
 ## 多语言实体词库与相关文档
 
 - 仓库内置 PoE 2 `1.0` 多语言别名映射（`data/i18n-aliases-1.0.json` 与 `src/data/i18n.ts`），支持 **简体中文 (`zh-CN`)、繁体中文 (`zh-TW`)、韩语 (`ko`)、日语 (`ja`)、俄语 (`ru`)** 与英文规范名互转及混合语言查询翻译；可通过 `node scripts/extract-i18n.mjs --check` 校验词库完整性。
-- 完整 18 个客户端接入细节请参阅 [`docs/MCP-CLIENTS.md`](./docs/MCP-CLIENTS.md)，性能与 33 项一致性基准请参阅 [`BENCHMARKS.md`](./BENCHMARKS.md)，隐私策略请参阅 [`PRIVACY.md`](./PRIVACY.md)。
+- 完整 18 个客户端接入细节请参阅 [`docs/MCP-CLIENTS.md`](./docs/MCP-CLIENTS.md)，性能与玩家问题基准（含简短的维护者附录）请参阅 [`BENCHMARKS.md`](./BENCHMARKS.md)，隐私策略请参阅 [`PRIVACY.md`](./PRIVACY.md)。
 - 回到英文完整说明文档：[**`README.md`**](./README.md)。
 
 ---
