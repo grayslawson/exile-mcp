@@ -49,6 +49,40 @@ jobs:
       - run: node dist/mcp/cli.js eval
       - run: node dist/mcp/cli.js eval --pricing
       - run: node dist/mcp/cli.js doctor
+      - name: Clean-room tarball & overlay smoke test
+        run: node scripts/smoke-test-tarball.mjs
+
+  tauri-check:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Linux system dependencies
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libxdo-dev \
+            libssl-dev
+      - name: Setup Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+      - name: Check Tauri desktop crate
+        working-directory: apps/desktop/src-tauri
+        run: cargo check --all-targets
+      - name: Test Tauri desktop crate
+        working-directory: apps/desktop/src-tauri
+        run: cargo test --lib
 
   helm-lint:
     runs-on: ubuntu-latest
