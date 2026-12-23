@@ -2806,6 +2806,7 @@ const TRADE2_BASE_TYPE_ALIASES: Readonly<Record<string, string>> = {
   "ritual precursor tablet": "Ritual Tablet",
   "overseer precursor tablet": "Overseer Tablet",
   "irradiated precursor tablet": "Irradiated Tablet",
+  "temple precursor tablet": "Temple Tablet",
   // PoE2 1.0.0 equipment base renames (canonical names verified in data/bases-1.0.json)
   "armoured vest": "Adorned Coat",
   "devout garb": "Umbral Garb",

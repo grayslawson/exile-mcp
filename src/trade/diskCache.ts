@@ -1,5 +1,16 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -9,20 +20,47 @@ export const TRADE2_SEARCH_DISK_TTL_MS = 5 * 60_000;
 export const TRADE2_FETCH_DISK_TTL_MS = 10 * 60_000;
 /** Default persistent disk cache TTL for Trade2 Currency Exchange rates (15 minutes). */
 export const TRADE2_EXCHANGE_DISK_TTL_MS = 15 * 60_000;
-/** Default maximum number of cached JSON files retained on disk before oldest entries are pruned. */
+/** Default maximum number of cached JSON files retained per namespace when no explicit override is provided. */
 export const DEFAULT_MAX_DISK_CACHE_ENTRIES = 500;
 /** Maximum serialized byte size of a single disk cache entry (2 MiB). */
 export const MAX_DISK_CACHE_ENTRY_BYTES = 2 * 1024 * 1024;
 /** Filename for cross-process shared Trade2 rate-limit state inside the cache dir. */
 export const RATE_LIMIT_STATE_FILENAME = "rate-limit-state.json";
+/** Filename for cross-process advisory lock protecting `rate-limit-state.json`. */
+export const RATE_LIMIT_LOCK_FILENAME = "rate-limit-state.lock";
+/** Default age after which an advisory lockfile is considered stale and taken over (5 seconds). */
+export const DEFAULT_ADVISORY_LOCK_STALE_MS = 5_000;
 const MAX_RATE_LIMIT_FILE_BYTES = 256 * 1024;
 /** Age after which orphaned `.tmp.` files from crashed writes are swept (10 minutes). */
 const STALE_TMP_MS = 10 * 60_000;
+/** Amortized pruning interval for large directories. */
+const PRUNE_EVERY_N_WRITES = 20;
+
+const KNOWN_NAMESPACE_DIRS = [
+  "data",
+  "exchange",
+  "search",
+  "search-stale",
+  "comp-level",
+  "fetch-item",
+] as const;
+
+export type Trade2DiskCacheDirNamespace = (typeof KNOWN_NAMESPACE_DIRS)[number];
+
+/** Independent per-namespace caps so `fetch-item` churn never evicts `data-stats` or `exchange`. */
+export const DEFAULT_MAX_ENTRIES_BY_NAMESPACE: Record<Trade2DiskCacheDirNamespace, number> = {
+  data: 64,
+  exchange: 64,
+  search: 250,
+  "search-stale": 250,
+  "comp-level": 250,
+  "fetch-item": 500,
+};
 
 export interface Trade2DiskCacheOptions {
   /** Override cache directory. Also enables disk cache during VITEST runs for explicit testing. */
   cacheDir?: string;
-  /** Maximum number of `.json` entries kept in the cache directory (default 500). */
+  /** Maximum number of `.json` entries kept in this namespace subdirectory. */
   maxEntries?: number;
   /** Clock provider for deterministic tests (default `Date.now`). */
   nowImpl?: () => number;
@@ -37,6 +75,9 @@ interface DiskCacheEnvelope<T> {
   expiresAt: number;
   value: T;
 }
+
+/** Tracks write counts per namespace directory for amortized pruning. */
+const writesSincePruneByDir = new Map<string, number>();
 
 function isVitestEnv(): boolean {
   const v = process.env.VITEST;
@@ -100,6 +141,36 @@ export function resolveTrade2RateLimitStatePath(cacheDir?: string, explicitPath?
   return join(tmpdir(), "exile-mcp-trade2-ratelimit.json");
 }
 
+/** Resolves the advisory lockfile path paired with a rate-limit state file. */
+export function resolveTrade2RateLimitLockPath(statePath: string): string {
+  if (statePath.endsWith(".json")) {
+    return `${statePath.slice(0, -5)}.lock`;
+  }
+  return `${statePath}.lock`;
+}
+
+/** Maps a logical cache namespace into its partitioned subdirectory name. */
+export function resolveTrade2NamespaceFolder(namespace: string): string {
+  const norm = namespace.trim().toLowerCase();
+  if (norm === "data" || norm.startsWith("data-")) return "data";
+  if (norm === "exchange" || norm.startsWith("exchange-")) return "exchange";
+  if (norm === "search-stale") return "search-stale";
+  if (norm === "search") return "search";
+  if (norm === "comp-level" || norm.startsWith("comp-")) return "comp-level";
+  if (norm === "fetch-item" || norm.startsWith("fetch-")) return "fetch-item";
+  return norm.replace(/[^a-z0-9_-]+/g, "").slice(0, 24) || "entry";
+}
+
+/** Resolves the partitioned subdirectory path for a given cache root and logical namespace. */
+export function resolveTrade2NamespaceDir(rootDir: string, namespace: string): string {
+  return join(rootDir, resolveTrade2NamespaceFolder(namespace));
+}
+
+function defaultMaxEntriesForNamespace(namespace: string): number {
+  const folder = resolveTrade2NamespaceFolder(namespace) as Trade2DiskCacheDirNamespace;
+  return DEFAULT_MAX_ENTRIES_BY_NAMESPACE[folder] ?? DEFAULT_MAX_DISK_CACHE_ENTRIES;
+}
+
 /** Hashes `(namespace, key)` into a filesystem-safe `.json` filename. */
 export function hashTrade2CacheKey(namespace: string, key: string): string {
   const safeNs = namespace.toLowerCase().replace(/[^a-z0-9_-]+/g, "").slice(0, 24) || "entry";
@@ -116,8 +187,9 @@ function safeUnlink(filePath: string): void {
 }
 
 /**
- * Reads a cached entry from disk. Returns `null` on miss, expiry, corruption, disabled cache, or any disk error.
- * Expired entries are removed opportunistically.
+ * Reads a cached entry from its namespaced subdirectory on disk (with fallback lookup
+ * in the root directory for seamless migration from legacy flat entries).
+ * Returns `null` on miss, expiry, corruption, disabled cache, or any disk error.
  */
 export function readTrade2DiskCache<T>(
   namespace: string,
@@ -128,7 +200,9 @@ export function readTrade2DiskCache<T>(
   const dir = resolveTrade2CacheDir(opts.cacheDir);
   if (!dir) return null;
 
-  const filePath = join(dir, hashTrade2CacheKey(namespace, key));
+  const filename = hashTrade2CacheKey(namespace, key);
+  const nsPath = join(resolveTrade2NamespaceDir(dir, namespace), filename);
+  const filePath = existsSync(nsPath) ? nsPath : join(dir, filename);
   try {
     if (!existsSync(filePath)) return null;
     if (statSync(filePath).size > MAX_DISK_CACHE_ENTRY_BYTES) {
@@ -173,6 +247,7 @@ export function pruneTrade2DiskCache(
   const limit = Math.max(1, Math.trunc(Number.isFinite(maxEntries) ? maxEntries : DEFAULT_MAX_DISK_CACHE_ENTRIES));
   let removed = 0;
   try {
+    if (!existsSync(dir)) return 0;
     const allNames = readdirSync(dir);
     for (const name of allNames) {
       if (!name.includes(".tmp.")) continue;
@@ -240,7 +315,8 @@ export function pruneTrade2DiskCache(
 }
 
 /**
- * Atomically writes a JSON cache entry (`.tmp` + `renameSync`) and enforces bounded entry count.
+ * Atomically writes a JSON cache entry (`.tmp` + `renameSync`) inside its namespaced subdirectory
+ * and applies amortized per-namespace pruning.
  * Never throws on disk errors (returns `false` so callers degrade silently to in-memory cache).
  */
 export function writeTrade2DiskCache<T>(
@@ -252,15 +328,16 @@ export function writeTrade2DiskCache<T>(
 ): boolean {
   if (opts.noCache) return false;
   if (!Number.isFinite(ttlMs) || ttlMs <= 0) return false;
-  const dir = resolveTrade2CacheDir(opts.cacheDir);
-  if (!dir) return false;
+  const rootDir = resolveTrade2CacheDir(opts.cacheDir);
+  if (!rootDir) return false;
 
+  const nsDir = resolveTrade2NamespaceDir(rootDir, namespace);
   const now = (opts.nowImpl ?? Date.now)();
-  const filePath = join(dir, hashTrade2CacheKey(namespace, key));
+  const filePath = join(nsDir, hashTrade2CacheKey(namespace, key));
   const tmpPath = `${filePath}.tmp.${process.pid}.${now}.${Math.random().toString(36).slice(2, 8)}`;
 
   try {
-    mkdirSync(dir, { recursive: true });
+    mkdirSync(nsDir, { recursive: true });
     const envelope: DiskCacheEnvelope<T> = {
       v: 1,
       namespace,
@@ -274,7 +351,17 @@ export function writeTrade2DiskCache<T>(
     }
     writeFileSync(tmpPath, serialized, "utf8");
     renameSync(tmpPath, filePath);
-    pruneTrade2DiskCache(dir, opts.maxEntries ?? DEFAULT_MAX_DISK_CACHE_ENTRIES, now);
+
+    const maxEntries = opts.maxEntries ?? defaultMaxEntriesForNamespace(namespace);
+    const writes = (writesSincePruneByDir.get(nsDir) ?? 0) + 1;
+    // Small explicit caps prune immediately for predictable tests; large caches amortize readdir+JSON.parse.
+    const pruneInterval = maxEntries <= 50 ? 1 : PRUNE_EVERY_N_WRITES;
+    if (writes >= pruneInterval) {
+      writesSincePruneByDir.set(nsDir, 0);
+      pruneTrade2DiskCache(nsDir, maxEntries, now);
+    } else {
+      writesSincePruneByDir.set(nsDir, writes);
+    }
     return true;
   } catch {
     safeUnlink(tmpPath);
@@ -282,17 +369,26 @@ export function writeTrade2DiskCache<T>(
   }
 }
 
-/** Removes all `.json` cache entries in the resolved Trade2 disk cache directory. Never throws. */
+/** Removes all `.json` cache entries across namespaced subdirectories (and legacy flat files). Never throws. */
 export function clearTrade2DiskCache(opts: Pick<Trade2DiskCacheOptions, "cacheDir"> = {}): void {
-  const dir = resolveTrade2CacheDir(opts.cacheDir);
-  if (!dir) return;
+  const rootDir = resolveTrade2CacheDir(opts.cacheDir);
+  if (!rootDir) return;
   try {
-    if (!existsSync(dir)) return;
-    for (const name of readdirSync(dir)) {
-      if (name.endsWith(".json") && name !== RATE_LIMIT_STATE_FILENAME) {
-        safeUnlink(join(dir, name));
+    if (!existsSync(rootDir)) return;
+    for (const entry of readdirSync(rootDir, { withFileTypes: true })) {
+      const fullPath = join(rootDir, entry.name);
+      if (entry.isDirectory()) {
+        for (const child of readdirSync(fullPath)) {
+          if (child.endsWith(".json") || child.includes(".tmp.")) {
+            safeUnlink(join(fullPath, child));
+          }
+        }
+        writesSincePruneByDir.delete(fullPath);
+      } else if (entry.name.endsWith(".json") && entry.name !== RATE_LIMIT_STATE_FILENAME) {
+        safeUnlink(fullPath);
       }
     }
+    writesSincePruneByDir.delete(rootDir);
   } catch {
     // Degrade silently.
   }
@@ -333,7 +429,84 @@ export function writeTrade2RateLimitStateFile<T>(filePath: string, data: T): boo
   }
 }
 
-/** Removes the cross-process Trade2 rate-limit state file if present. Never throws. */
+/** Removes the cross-process Trade2 rate-limit state file (and its lockfile) if present. Never throws. */
 export function clearTrade2RateLimitStateFile(filePath: string): void {
   safeUnlink(filePath);
+  safeUnlink(resolveTrade2RateLimitLockPath(filePath));
+}
+
+function tryAcquireLockSync(lockPath: string, staleMs: number, nowMs: number): number | null {
+  try {
+    mkdirSync(dirname(lockPath), { recursive: true });
+    const fd = openSync(lockPath, "wx");
+    try {
+      writeFileSync(fd, JSON.stringify({ pid: process.pid, ts: nowMs }), "utf8");
+    } catch {
+      // ignore metadata write failure; lockfile itself is still held
+    }
+    return fd;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | null)?.code;
+    if (code !== "EEXIST") return null;
+    try {
+      const st = statSync(lockPath);
+      if (nowMs - st.mtimeMs >= staleMs) {
+        safeUnlink(lockPath);
+        const fd = openSync(lockPath, "wx");
+        try {
+          writeFileSync(fd, JSON.stringify({ pid: process.pid, ts: nowMs }), "utf8");
+        } catch {
+          // ignore
+        }
+        return fd;
+      }
+    } catch {
+      // Lost race with another process; caller will retry or proceed fail-open.
+    }
+    return null;
+  }
+}
+
+function releaseLockSync(lockPath: string, fd: number | null): void {
+  if (fd !== null) {
+    try {
+      closeSync(fd);
+    } catch {
+      // ignore
+    }
+    safeUnlink(lockPath);
+  }
+}
+
+/**
+ * Runs a synchronous callback under an `O_EXCL` advisory lockfile with stale takeover
+ * (default 5 seconds). Fail-open: if the lock cannot be acquired within a brief bounded spin,
+ * runs `fn` directly so disk contention never deadlocks the server.
+ */
+export function withTrade2AdvisoryLockSync<T>(
+  lockPath: string,
+  fn: () => T,
+  opts: { staleMs?: number; maxWaitMs?: number; nowImpl?: () => number } = {},
+): T {
+  const staleMs = opts.staleMs ?? DEFAULT_ADVISORY_LOCK_STALE_MS;
+  const maxWaitMs = opts.maxWaitMs ?? 200;
+  const nowImpl = opts.nowImpl ?? Date.now;
+  const deadline = Date.now() + Math.max(0, maxWaitMs);
+
+  let fd: number | null = tryAcquireLockSync(lockPath, staleMs, nowImpl());
+  while (fd === null && Date.now() < deadline) {
+    // Brief synchronous yield using Atomics.wait when available (non-busy-wait)
+    try {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+    } catch {
+      break;
+    }
+    fd = tryAcquireLockSync(lockPath, staleMs, nowImpl());
+  }
+
+  try {
+    return fn();
+  } finally {
+    releaseLockSync(lockPath, fd);
+  }
 }

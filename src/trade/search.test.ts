@@ -585,7 +585,8 @@ describe("trade/search live Trade2 search execution", () => {
       engine: "exile-mcp",
       version: EXILE_MCP_VERSION,
       patch: "1.0.0c",
-      verifiedByRulesEngine: true,
+      verifiedByRulesEngine: false,
+      confidence: "live_market",
     });
 
     // Ensure tool description passes player-natural glossary check

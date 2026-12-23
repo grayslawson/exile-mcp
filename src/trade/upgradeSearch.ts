@@ -65,6 +65,8 @@ export interface ItemStats {
   life?: number;
   es?: number;
   evasion?: number;
+  armour?: number;
+  block?: number;
   spirit?: number;
   charm_slots?: number;
   flat_phys?: number;
@@ -73,6 +75,12 @@ export interface ItemStats {
   flat_fire?: number;
   inc_cold_pct?: number;
   attack_speed_pct?: number;
+  cast_speed_pct?: number;
+  spell_dmg_pct?: number;
+  crit_chance_pct?: number;
+  crit_bonus_pct?: number;
+  plus_skill_levels?: number;
+  ailment_magnitude_pct?: number;
   rarity?: number;
   move_speed?: number;
 }
@@ -256,8 +264,9 @@ const round1 = (n: number): number => Math.round(n * 10) / 10;
 export function sumModLines(lines: readonly string[]): ItemStats {
   const s: Required<ItemStats> = {
     fire_res: 0, cold_res: 0, light_res: 0, chaos_res: 0, str: 0, dex: 0, int: 0, life: 0, es: 0, evasion: 0,
-    spirit: 0, charm_slots: 0, flat_phys: 0, flat_cold: 0, flat_light: 0, flat_fire: 0, inc_cold_pct: 0, attack_speed_pct: 0,
-    rarity: 0, move_speed: 0,
+    armour: 0, block: 0, spirit: 0, charm_slots: 0, flat_phys: 0, flat_cold: 0, flat_light: 0, flat_fire: 0,
+    inc_cold_pct: 0, attack_speed_pct: 0, cast_speed_pct: 0, spell_dmg_pct: 0, crit_chance_pct: 0, crit_bonus_pct: 0,
+    plus_skill_levels: 0, ailment_magnitude_pct: 0, rarity: 0, move_speed: 0,
   };
   for (const raw of lines) {
     const line = raw.replace(/\(.*?\)/g, " ").replace(/\[(?:[^\]|]*\|)?([^\]]*)\]/g, "$1");
@@ -298,10 +307,18 @@ export function sumModLines(lines: readonly string[]): ItemStats {
     }
     if (/to maximum Life/i.test(line)) s.life += first;
     else if (/to maximum Energy Shield/i.test(line)) s.es += first;
+    else if (/to Armour\b/i.test(line) && !/increased|reduced|break|shred/i.test(line)) s.armour += first;
+    else if (/to Block Chance|increased Block Chance/i.test(line)) s.block += first;
     else if (/to Spirit/i.test(line)) s.spirit += first;
     else if (/Charm Slots?/i.test(line)) s.charm_slots += first;
     else if (/increased Cold Damage/i.test(line)) s.inc_cold_pct += first;
+    else if (/increased Spell Damage/i.test(line)) s.spell_dmg_pct += first;
     else if (/increased Attack Speed/i.test(line)) s.attack_speed_pct += first;
+    else if (/increased Cast Speed/i.test(line)) s.cast_speed_pct += first;
+    else if (/to Critical Hit Chance|increased Critical Hit Chance/i.test(line)) s.crit_chance_pct += first;
+    else if (/to Critical Damage Bonus|increased Critical Damage Bonus/i.test(line)) s.crit_bonus_pct += first;
+    else if (/to Level of all .*Skills|to Level of all Skill Gems/i.test(line)) s.plus_skill_levels += first;
+    else if (/increased Magnitude of (?:Damaging )?Ailments|increased (?:Bleed|Ignite|Poison) Magnitude/i.test(line)) s.ailment_magnitude_pct += first;
     else if (/increased Rarity of Items found/i.test(line)) s.rarity += first;
     else if (/increased Movement Speed/i.test(line)) s.move_speed += first;
     else if (/reduced Movement Speed/i.test(line)) s.move_speed -= first;
@@ -326,10 +343,14 @@ export function resolveCurrentItem(current?: string | ItemStats): ItemStats {
   const headerEs = num(p.defences?.energyShield);
   stats.es = headerEs > 0 ? headerEs : num(stats.es);
   stats.evasion = num(p.defences?.evasion);
+  const headerArmour = num(p.defences?.armour);
+  if (headerArmour > 0) stats.armour = headerArmour;
+  const blockLine = current.match(/^Block Chance:\s*(\d+(?:\.\d+)?)%?/im);
+  if (blockLine) stats.block = Number(blockLine[1]);
   return stats;
 }
 
-/** Stats of a live Trade2 listing. item.es / item.evasion already include local explicit ES/EV. */
+/** Stats of a live Trade2 listing. item.es / item.evasion / item.armour already include local explicit defences. */
 export function candidateStats(item: Trade2SearchItem): ItemStats {
   const s = sumModLines([
     ...item.implicits,
@@ -343,6 +364,8 @@ export function candidateStats(item: Trade2SearchItem): ItemStats {
   const itemEs = num(item.es ?? undefined);
   s.es = itemEs > 0 ? itemEs : num(s.es);
   s.evasion = num(item.evasion ?? undefined);
+  const itemArmour = num(item.armour ?? undefined);
+  if (itemArmour > 0) s.armour = itemArmour;
   if (item.spirit) s.spirit = item.spirit;
   return s;
 }
@@ -388,7 +411,8 @@ export function computeSlotConstraints(
     : 0;
 
   const dp = character.defence_profile;
-  const strZero = dp === "evasion" || dp === "evasion_es" || dp === "es";
+  const hasStr = num(character.attributes?.str) > 0;
+  const strZero = !hasStr && (dp === "evasion" || dp === "evasion_es" || dp === "es");
   if (strZero) notes.push("defence_profile excludes Strength requirements (req str max 0)");
 
   const preserveCharms = (prefs.preserve_charm_slots ?? slot === "belt") && slot === "belt";
@@ -593,8 +617,13 @@ export async function searchUpgrades(
   if (defence.source === "none" && DEFENCE_SLOTS.has(params.slot) && params.defence_profile === undefined) {
     base.warnings.push("No current item base given: defence type is not restricted. Pass base_type or defence_profile to keep gear on the same defence type.");
   }
-  const usesHeuristicDps = Boolean(character.damage_profile);
-  if (usesHeuristicDps) {
+  const isIceShot = Boolean(character.skill && /\bice\s*shot\b/i.test(character.skill));
+  const usesHeuristicDps = Boolean(character.damage_profile && isIceShot);
+  if (character.damage_profile && !isIceShot) {
+    base.warnings.push(
+      `Skipped Ice Shot 80% phys->cold DPS estimate for non-Ice-Shot skill "${character.skill ?? "unspecified"}" — PoB2 engine required for accurate DPS deltas.`,
+    );
+  } else if (usesHeuristicDps) {
     base.warnings.push(
       "DPS deltas use heuristic_cold_attack_estimate (approx 80% phys-to-cold Ice Shot model, not exact PoB DPS).",
     );
@@ -626,7 +655,7 @@ export async function searchUpgrades(
       rejected.push({ name: item.name || item.baseType, reasons });
       continue;
     }
-    const sim = character.damage_profile
+    const sim = usesHeuristicDps && character.damage_profile
       ? simulateDps(character.damage_profile, current, stats, character.baseline_dps)
       : null;
     ranked.push({

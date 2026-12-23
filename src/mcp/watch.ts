@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import crypto from "node:crypto";
 import { MAX_ITEM_TEXT_BYTES, parsePoe2Item } from "../crafting/parser.js";
 import { priceItemWithComps, type CompPriceInput, type CompPriceResult } from "../economy/compPricing.js";
+import { Trade2RequestError } from "../trade/search.js";
 
 export const DEFAULT_WATCH_INTERVAL_MS = 800;
 export const MIN_WATCH_INTERVAL_MS = 300;
@@ -184,12 +185,21 @@ export function formatWatchPriceSummary(itemText: string, priceResult: CompPrice
   const metaSuffix = metaParts.length > 0 ? ` (${metaParts.join(" · ")})` : "";
 
   const isLive = priceResult.pricingMethod === "live_comps";
+  const hasNumericRange =
+    priceResult.estimatedMinEx !== null &&
+    priceResult.estimatedMaxEx !== null &&
+    priceResult.estimatedMinDiv !== null &&
+    priceResult.estimatedMaxDiv !== null;
   const methodLabel = isLive
     ? `Live Comps · ${priceResult.confidence}`
-    : `Heuristic Fallback · ${priceResult.confidence}`;
+    : priceResult.priceStatus === "thin_market"
+      ? `Thin Market (${priceResult.comps.count} comp${priceResult.comps.count === 1 ? "" : "s"})`
+      : hasNumericRange
+        ? `Heuristic Fallback · ${priceResult.confidence}`
+        : `No Live Comps`;
 
-  const exRange = `${priceResult.estimatedMinEx}-${priceResult.estimatedMaxEx} ex`;
-  const divRange = `${priceResult.estimatedMinDiv}-${priceResult.estimatedMaxDiv} div`;
+  const exRange = hasNumericRange ? `${priceResult.estimatedMinEx}-${priceResult.estimatedMaxEx} ex` : "No live comps";
+  const divRange = hasNumericRange ? `${priceResult.estimatedMinDiv}-${priceResult.estimatedMaxDiv} div` : "check Trade2 link";
 
   const lines: string[] = [`┌─ ${title}${metaSuffix}`];
 
@@ -235,10 +245,18 @@ function hashClipboardText(text: string): string {
 
 function detectRateLimitError(err: unknown): { isRateLimit: boolean; retryAfterMs?: number } {
   if (!err) return { isRateLimit: false };
+  if (err instanceof Trade2RequestError) {
+    if (err.code !== "rate_limited") return { isRateLimit: false };
+    return {
+      isRateLimit: true,
+      retryAfterMs: err.retryAfterSec !== undefined && err.retryAfterSec > 0 ? err.retryAfterSec * 1000 : undefined,
+    };
+  }
   const obj = typeof err === "object" ? (err as Record<string, unknown>) : null;
   const status = obj?.status ?? obj?.statusCode;
+  const code = obj?.code;
   const message = err instanceof Error ? err.message : typeof err === "string" ? err : String(err);
-  const isRateLimit = status === 429 || RATE_LIMIT_RE.test(message);
+  const isRateLimit = status === 429 || code === "rate_limited" || RATE_LIMIT_RE.test(message);
   if (!isRateLimit) return { isRateLimit: false };
 
   let retryAfterMs: number | undefined;
@@ -298,7 +316,17 @@ export async function runClipboardWatch(opts: ClipboardWatchOptions = {}): Promi
 
   let lastClipboardHash: string | null = null;
   let lastPricedItemHash: string | null = null;
+  let activeItemController: AbortController | null = null;
   let consecutiveRateLimits = 0;
+
+  const abortActiveItem = (): void => {
+    if (activeItemController && !activeItemController.signal.aborted) {
+      activeItemController.abort();
+    }
+    activeItemController = null;
+  };
+  const onParentAbort = () => abortActiveItem();
+  opts.signal?.addEventListener("abort", onParentAbort, { once: true });
 
   const summary: ClipboardWatchSummary = {
     polls: 0,
@@ -308,6 +336,7 @@ export async function runClipboardWatch(opts: ClipboardWatchOptions = {}): Promi
     errorCount: 0,
   };
 
+  try {
   while (!opts.signal?.aborted) {
     summary.polls++;
     let nextDelayMs = intervalMs;
@@ -334,15 +363,23 @@ export async function runClipboardWatch(opts: ClipboardWatchOptions = {}): Promi
         if (!isPoe2ItemClipboardText(normalized)) {
           summary.skippedCount++;
         } else {
+          // Cancel any in-flight request for a superseded clipboard item before starting the new one.
+          abortActiveItem();
+          const itemController = new AbortController();
+          activeItemController = itemController;
           try {
             const result = await priceItem({
               item_text: normalized,
               league: opts.league,
               liveComps: opts.liveComps,
               dataPath: opts.dataPath,
+              trade: {
+                priority: "P1",
+                signal: itemController.signal,
+              },
             });
 
-            if (opts.signal?.aborted) break;
+            if (opts.signal?.aborted || itemController.signal.aborted) break;
 
             const levelRateLimited = Boolean(
               result.comps?.levels?.some(
@@ -369,7 +406,7 @@ export async function runClipboardWatch(opts: ClipboardWatchOptions = {}): Promi
             lastPricedItemHash = hash;
             summary.pricedCount++;
           } catch (err) {
-            if (opts.signal?.aborted) break;
+            if (opts.signal?.aborted || itemController.signal.aborted) break;
 
             const rl = detectRateLimitError(err);
             if (rl.isRateLimit) {
@@ -393,6 +430,10 @@ export async function runClipboardWatch(opts: ClipboardWatchOptions = {}): Promi
               onOutput(`[watch] Failed to price item: ${msg}`);
               opts.onError?.(err);
             }
+          } finally {
+            if (activeItemController === itemController) {
+              activeItemController = null;
+            }
           }
         }
       }
@@ -400,6 +441,10 @@ export async function runClipboardWatch(opts: ClipboardWatchOptions = {}): Promi
 
     if (opts.once || opts.signal?.aborted) break;
     await sleep(nextDelayMs, opts.signal);
+  }
+  } finally {
+    abortActiveItem();
+    opts.signal?.removeEventListener("abort", onParentAbort);
   }
 
   return summary;

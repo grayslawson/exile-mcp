@@ -7,6 +7,7 @@ import {
   hashTrade2CacheKey,
   readTrade2DiskCache,
   resolveTrade2CacheDir,
+  resolveTrade2NamespaceDir,
   TRADE2_EXCHANGE_DISK_TTL_MS,
   TRADE2_SEARCH_DISK_TTL_MS,
   writeTrade2DiskCache,
@@ -60,7 +61,8 @@ describe("trade/diskCache", () => {
     expect(writeTrade2DiskCache("search", "query-a", { total: 42 }, TRADE2_SEARCH_DISK_TTL_MS, opts)).toBe(true);
 
     // No lingering .tmp files
-    const files = readdirSync(tempDir);
+    const searchDir = resolveTrade2NamespaceDir(tempDir, "search");
+    const files = readdirSync(searchDir);
     expect(files.length).toBe(1);
     expect(files[0]).toMatch(/^search-[0-9a-f]{64}\.json$/);
     expect(files.some((f) => f.includes(".tmp."))).toBe(false);
@@ -72,7 +74,7 @@ describe("trade/diskCache", () => {
     // Miss at/after TTL and expired file removed
     now += 1_000;
     expect(readTrade2DiskCache<{ total: number }>("search", "query-a", opts)).toBeNull();
-    expect(readdirSync(tempDir).length).toBe(0);
+    expect(readdirSync(searchDir).length).toBe(0);
   });
 
   it("prunes oldest entries when exceeding maxEntries", () => {
@@ -86,7 +88,8 @@ describe("trade/diskCache", () => {
       });
     }
 
-    const files = readdirSync(tempDir).filter((f) => f.endsWith(".json"));
+    const searchDir = resolveTrade2NamespaceDir(tempDir, "search");
+    const files = readdirSync(searchDir).filter((f) => f.endsWith(".json"));
     expect(files.length).toBe(3);
 
     // Oldest 2 (k1, k2) pruned; newest 3 (k3, k4, k5) kept
@@ -97,13 +100,15 @@ describe("trade/diskCache", () => {
     expect(readTrade2DiskCache("search", "k5", { cacheDir: tempDir, nowImpl: () => now })).toEqual({ i: 5 });
 
     clearTrade2DiskCache({ cacheDir: tempDir });
-    expect(readdirSync(tempDir).length).toBe(0);
+    expect(readdirSync(searchDir).length).toBe(0);
   });
 
   it("degrades silently without throwing on corrupt JSON or unwritable cache path", () => {
+    const searchDir = resolveTrade2NamespaceDir(tempDir, "search");
     const corruptFile = join(tempDir, hashTrade2CacheKey("search", "bad"));
     writeFileSync(corruptFile, "{not valid json", "utf8");
     expect(readTrade2DiskCache("search", "bad", { cacheDir: tempDir })).toBeNull();
+    expect(searchDir).toContain("search");
 
     // Pointing cacheDir at a regular file forces mkdirSync/writeFileSync to fail
     const blockingFile = join(tempDir, "not-a-dir");

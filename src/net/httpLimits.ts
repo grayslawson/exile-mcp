@@ -72,6 +72,14 @@ export async function readResponseJsonWithCap<T>(
   maxBytes = DEFAULT_MAX_JSON_RESPONSE_BYTES,
   label = "HTTP JSON response",
 ): Promise<T> {
+  if (!res.body && typeof res.text !== "function" && typeof res.json === "function") {
+    const parsed = (await res.json()) as T;
+    const serialized = JSON.stringify(parsed);
+    if (serialized && Buffer.byteLength(serialized, "utf8") > maxBytes) {
+      throw new Error(`${label} exceeded ${maxBytes} byte safety limit`);
+    }
+    return parsed;
+  }
   const text = await readResponseTextWithCap(res, maxBytes, label);
   return JSON.parse(text) as T;
 }

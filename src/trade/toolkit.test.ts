@@ -513,4 +513,72 @@ Implicits: 1
     expect(res.items.map((i) => i.id)).toEqual(["good1"]);
     expect(res.warnings.join("|")).toMatch(/Dropped 1 listing/);
   });
+
+  it("infers DoT archetypes without hit/crit weights, rejects unknown weapon slot, parses item.runes, and warns on unresolved_stats", async () => {
+    const bleedXml = `<PathOfBuilding2>
+      <Build className="Huntress" ascendClassName="Ritualist" level="90" mainSocketGroup="1"/>
+      <Skills>
+        <Skill enabled="true"><Gem nameSpec="Rake" level="20" enabled="true"/></Skill>
+      </Skills>
+      <Items>
+        <Item id="1">Rarity: RARE
+Iron Band
+Prismatic Ring
+Implicits: 0
++20 to Strength</Item>
+        <Slot name="Ring 1" itemId="1"/>
+      </Items>
+      <PlayerStat stat="CombinedDPS" value="500000"/>
+      <PlayerStat stat="BleedDPS" value="460000"/>
+      <PlayerStat stat="TotalDPS" value="40000"/>
+      <PlayerStat stat="Spirit" value="100"/>
+      <PlayerStat stat="SpiritUnreserved" value="10"/>
+    </PathOfBuilding2>`;
+
+    const bleedRing = await findPobUpgrades({ code_or_xml: bleedXml, slot: "Ring 1", execute: false });
+    expect(bleedRing.build_flags.archetype).toBe("bleed");
+    const bleedWeights = (
+      (bleedRing.query as { query: { stats: Array<{ filters: Array<{ id: string }> }> } }).query.stats[0]?.filters ?? []
+    ).map((f) => f.id);
+    expect(bleedWeights).toContain("explicit.stat_3032590688"); // Flat Phys
+    expect(bleedWeights).not.toContain("explicit.stat_1754445556"); // No Flat Lightning on pure bleed
+
+    const bleedGloves = await findPobUpgrades({ code_or_xml: bleedXml, slot: "Gloves", execute: false });
+    const gloveWeights = (
+      (bleedGloves.query as { query: { stats: Array<{ filters: Array<{ id: string }> }> } }).query.stats[0]?.filters ?? []
+    ).map((f) => f.id);
+    expect(gloveWeights).not.toContain("explicit.stat_587431675"); // No Crit Chance on pure bleed
+
+    // Unknown weapon base + skill must throw instead of silently defaulting to weapon.bow
+    const unknownWeaponXml = `<PathOfBuilding2>
+      <Build className="Warrior" ascendClassName="Titan" level="85"/>
+    </PathOfBuilding2>`;
+    await expect(findPobUpgrades({ code_or_xml: unknownWeaponXml, slot: "Weapon 1", execute: false })).rejects.toThrow(
+      /Cannot infer Trade2 weapon category/i,
+    );
+
+    // extractSlotItemMetrics counts bare socketed rune stats
+    const helmetWithRunes = extractSlotItemMetrics({
+      slot: "Helmet",
+      name: "Rune Crown",
+      base: "Kamasan Tiara",
+      rarity: "RARE",
+      runes: ["Desert Rune", "Soul Core of Tacati"],
+      implicits: [],
+      explicits: [],
+      isSwap: false,
+      raw: "Rarity: RARE\nRune Crown\nKamasan Tiara",
+    });
+    expect(helmetWithRunes?.fireRes).toBe(14);
+    expect(helmetWithRunes?.chaosRes).toBe(13);
+
+    // unresolved_stats surfaced as warning
+    const unresolvedBases = await findCraftingBases({
+      base_type: "Breach Ring",
+      fractured_mod: "totally nonexistent fake mod xyzzy",
+      execute: false,
+    });
+    expect(unresolvedBases.unresolved_stats.length).toBeGreaterThan(0);
+    expect(unresolvedBases.warnings.some((w) => /Unresolved trade stat filter/i.test(w))).toBe(true);
+  });
 });
