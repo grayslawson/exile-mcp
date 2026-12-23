@@ -36,9 +36,9 @@ Build inputs accepted by PoB2 tools (and `poe2_meta_snapshot` via `code_or_xml`)
 
 ---
 
-## 67-Tool Matrix
+## 68-Tool Matrix
 
-**Category breakdown (67 tools; the default `core` profile exposes 10 tools including the `poe2_module` progressive disclosure dispatcher):** System (2) · Memory (1) · Crafting (9) · PoB2 (17) · Regex & Filter (5) · Trade2 (10) · Economy (9) · Live & Builds (9) · Knowledge (2) · Glossary & QA (3).
+**Category breakdown (68 tools; the default `core` profile exposes 10 tools including the `poe2_module` progressive disclosure dispatcher):** System (2) · Memory (1) · Crafting (9) · PoB2 (17) · Regex & Filter (5) · Trade2 (10) · Economy (9) · Live & Builds (9) · Knowledge (3) · Glossary & QA (3).
 
 | Domain | Tool | Purpose |
 | --- | --- | --- |
@@ -180,7 +180,7 @@ exile-mcp                                  # Start MCP stdio server (default)
 exile-mcp --http --port=8091               # Localhost (127.0.0.1) HTTP MCP + OpenAPI 3.1 server
 exile-mcp --http --host=0.0.0.0 --port=8091 --token=...  # Network-exposed HTTP server (token required)
 exile-mcp init --all [--dir <path>]        # Install configs & skills for all supported agents
-exile-mcp doctor                           # Verify Node >=24 (LTS 26), mod pools, 67 tools, 13 resources, 6 prompts
+exile-mcp doctor                           # Verify Node >=24 (LTS 26), mod pools, 68 tools, 13 resources, 6 prompts
 exile-mcp watch [--league ...] [--offline] # In-game Ctrl+C clipboard watcher for instant live Trade2 comp pricing
 exile-mcp eval [--pricing|--real]          # 33-check offline conformance, pricing backtest, or real-question evals (fixtured network)
 npm run eval:oracle                        # Independent clean-room Monte Carlo crafting oracle (6/6, zero src/crafting imports)

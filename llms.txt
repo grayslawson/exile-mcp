@@ -1,20 +1,20 @@
 # exile-mcp
 
-> Standalone, MIT-licensed Path of Exile 2 (1.0.0c — Conquerors of Wraeclast) MCP server (`v0.2.0-alpha.2`), CLI, and SDK adapter kit with 66 MCP tools (9 core + `poe2_module` progressive disclosure), 13 resources (8 data + 5 MCP App UI cards), 6 prompts, and zero runtime npm dependencies (`Node >=24`).
+> Standalone, MIT-licensed Path of Exile 2 (1.0.0c — Conquerors of Wraeclast) MCP server (`v0.2.0-alpha.2`), CLI, and SDK adapter kit with 68 MCP tools (9 core + `poe2_module` progressive disclosure), 13 resources (8 data + 5 MCP App UI cards), 6 prompts, and zero runtime npm dependencies (`Node >=24`).
 
 `exile-mcp` provides deterministic PoE2 `1.0.0c` Bellman SSP MDP crafting plans (`4t ssp_mdp + 5th-mod Desecrate`), `Ctrl+C` mid-craft coaching (`poe2_craft_coach` / `poe2_craft_next`), headless Path of Building 2 audits, stat weights, and Buy-vs-Craft upgrade roadmaps, 0-false-positive `poe2.re` regex compilation, `1.0.0c` / GFN-safe loot filter generation and auditing, zero-rate-limit Trade2 URLs, rate-limit-safe Trade2 comp pricing, live `poe.ninja` / `poe2scout` meta and currency prices, and 52+ YouTube creator RSS feeds.
 
 ## Quickstart
 
 - Stdio MCP server (default `core` profile — 9 tools including `poe2_module`): `npx -y exile-mcp@latest`
-- Expose all 66 tools directly without progressive disclosure: `npx -y exile-mcp@latest --profile=full`
+- Expose all 68 tools directly without progressive disclosure: `npx -y exile-mcp@latest --profile=full`
 - One-command client setup (Cline, Claude Code, Cursor, VS Code, Windsurf, Codex, Roo Code, Antigravity, T3 Code, etc.): `npx -y exile-mcp@latest init --cline` (or `--all`)
 - Streamable HTTP + OpenAPI 3.1.0 REST: `npx -y exile-mcp@latest --http --port=8091 --token=<secret>`
 - Diagnostics, offline eval & pricing backtest: `npx -y exile-mcp@latest doctor && npx -y exile-mcp@latest eval && npx -y exile-mcp@latest eval --pricing`
 
 ## Documentation & Metadata
 
-- [README](https://github.com/grayslawson/exile-mcp/blob/main/README.md): Overview, verified proofs, 66-tool matrix, and quickstart.
+- [README](https://github.com/grayslawson/exile-mcp/blob/main/README.md): Overview, verified proofs, 68-tool matrix, and quickstart.
 - [LLM & Agent Installation Guide](https://github.com/grayslawson/exile-mcp/blob/main/llms-install.md): Zero-guesswork MCP setup for Cline and 15+ AI clients.
 - [MCP Client & Deployment Guide](https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md): Detailed config for 18 clients, Docker, Nix, and Kubernetes/Helm.
 - [Benchmarks & Verification](https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md): `72/72` (100%) head-to-head benchmark, 132 scenarios (0 FAIL), `33/33` offline evals, `6/6` clean-room Monte Carlo oracle, and pricing backtest.
@@ -23,9 +23,9 @@
 - [Server Manifest](https://github.com/grayslawson/exile-mcp/blob/main/server.json): Official MCP Registry metadata (`io.github.grayslawson/exile-mcp`).
 - [Website](https://grayslawson.github.io/exile-mcp/): Project site and interactive install configurator.
 
-## 66 MCP Tools (9 Core + `poe2_module` Progressive Disclosure)
+## 68 MCP Tools (9 Core + `poe2_module` Progressive Disclosure)
 
-By default (`--profile=core` / `EXILE_MCP_PROFILE=core`), `exile-mcp` exposes **9 core tools** to keep agent context lean, with `poe2_module` providing `list`, `search`, `describe`, `call`, and `batch` (up to 8 parallel calls) across all 66 tools. Pass `--profile=full` (or `EXILE_MCP_PROFILE=full`) to expose all 66 tools upfront.
+By default (`--profile=core` / `EXILE_MCP_PROFILE=core`), `exile-mcp` exposes **9 core tools** to keep agent context lean, with `poe2_module` providing `list`, `search`, `describe`, `call`, and `batch` (up to 8 parallel calls) across all 68 tools. Pass `--profile=full` (or `EXILE_MCP_PROFILE=full`) to expose all 68 tools upfront.
 
 ### 9 Core Tools (Exposed in Default `core` Profile)
 
@@ -37,7 +37,7 @@ By default (`--profile=core` / `EXILE_MCP_PROFILE=core`), `exile-mcp` exposes **
 - `poe2_pob_audit` — PoB2 dewatering audit (supports PoB code/XML, `pobb.in`/`pob.codes`/`poe.ninja-pob`/Maxroll URLs, local files), bottlenecks, and config flags
 - `poe2_price_item` — Live Trade2 comp pricer with dilution guard, outlier-stripped quartiles, live Currency Exchange conversion, and heuristic fallback
 - `poe2_trade_search` — Rate-limit-safe live PoE2 Trade2 search (`X-Rate-Limit-*` pacing, 10-item fetch batching, disk cache) with `clean_q20_dps` and `direct_url`
-- `poe2_module` — Progressive disclosure dispatcher (`action`: `list` | `search` | `describe` | `call` | `batch`) for discovering and invoking any of the 66 tools across 8 modules
+- `poe2_module` — Progressive disclosure dispatcher (`action`: `list` | `search` | `describe` | `call` | `batch`) for discovering and invoking any of the 68 tools across 8 modules
 
 ### All 66 Tools under `poe2_module` by Module
 

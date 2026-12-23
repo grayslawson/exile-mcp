@@ -624,8 +624,8 @@ describe("Wave 2 SSP MDP & Planner Wiring (PoE 2 1.0)", () => {
       expect(text).not.toMatch(removedOmenRe);
     }
 
-    // Verify 67-tool MCP surface & 100% Glama A schema property descriptions on poe2_craft_plan
-    expect(EXILE_MCP_TOOLS).toHaveLength(67);
+    // Verify 68-tool MCP surface & 100% Glama A schema property descriptions on poe2_craft_plan
+    expect(EXILE_MCP_TOOLS).toHaveLength(68);
     const craftPlanTool = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_craft_plan")!;
     const props = craftPlanTool.inputSchema.properties as Record<string, { description?: string }>;
     expect(props.partial_hit_resale_ex?.description).toBeTruthy();

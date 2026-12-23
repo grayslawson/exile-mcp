@@ -24,7 +24,7 @@ node dist/mcp/cli.js doctor
 Before opening a pull request:
 - Add unit tests for new crafting levers, PoB2 parsers, regex edge cases, or adapters.
 - Run `exile-mcp eval` and investigate failures.
-- Run `exile-mcp doctor` to confirm 67 tools, 13 resources, and 6 prompts remain healthy.
+- Run `exile-mcp doctor` to confirm 68 tools, 13 resources, and 6 prompts remain healthy.
 
 ## Merging and releases
 

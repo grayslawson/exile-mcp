@@ -59,6 +59,7 @@ const TOOL_MODULE_MAP: Readonly<Record<string, ExileMcpModule>> = {
   poe2_explain_mechanic: "knowledge",
   poe2_search_knowledge: "knowledge",
   poe2_check_copy: "knowledge",
+  poe2_entity: "knowledge",
 
   // crafting
   poe2_parse_item: "crafting",
