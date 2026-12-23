@@ -1,0 +1,139 @@
+name: Hot-Data Channel
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "data/**"
+  schedule:
+    # Daily at 07:00 UTC
+    - cron: "0 7 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  publish-data-channel:
+    name: Build Manifest & Publish Rolling data-channel Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      - name: Generate data-manifest-1.0.json and SHA256SUMS.txt
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          node --input-type=module - <<'EOF'
+          import { createHash } from "node:crypto";
+          import { readFileSync, statSync, writeFileSync } from "node:fs";
+          import { basename } from "node:path";
+          import { gunzipSync } from "node:zlib";
+
+          const repo = process.env.GITHUB_REPOSITORY;
+          if (!repo) throw new Error("GITHUB_REPOSITORY is required");
+
+          const TAG = "data-channel";
+          const PACK_SPECS = [
+            { path: "data/live-catalog-1.0.json", kind: "live-catalog" },
+            { path: "data/mod-pools-1.0.json.gz", kind: "mod-pools" },
+            { path: "data/bases-1.0.json", kind: "bases" },
+            { path: "data/entities-1.0.json.gz", kind: "entities" },
+            { path: "data/tree-1.0.json.gz", kind: "tree" },
+            { path: "data/i18n-aliases-1.0.json", kind: "i18n-aliases" },
+          ];
+
+          const liveCatalog = JSON.parse(readFileSync("data/live-catalog-1.0.json", "utf8"));
+          const modPoolsRaw = gunzipSync(readFileSync("data/mod-pools-1.0.json.gz"), {
+            maxOutputLength: 64 * 1024 * 1024,
+          }).toString("utf8");
+          const modPools = JSON.parse(modPoolsRaw);
+
+          const files = {};
+          const checksumLines = [];
+          for (const spec of PACK_SPECS) {
+            const bytesBuf = readFileSync(spec.path);
+            const bytes = statSync(spec.path).size;
+            const sha256 = createHash("sha256").update(bytesBuf).digest("hex");
+            const fileName = basename(spec.path);
+            files[fileName] = {
+              url: `https://github.com/${repo}/releases/download/${TAG}/${fileName}`,
+              sha256,
+              bytes,
+              kind: spec.kind,
+            };
+            checksumLines.push(`${sha256}  ${fileName}`);
+          }
+
+          const manifest = {
+            schemaVersion: 1,
+            patch: String(modPools.sourceVersion || modPools.patch || "1.0"),
+            league: String(liveCatalog.league || "Conquerors of Wraeclast"),
+            publishedAt: new Date().toISOString(),
+            files,
+          };
+
+          writeFileSync("data-manifest-1.0.json", `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+          writeFileSync("DATA_CHANNEL_SHA256SUMS.txt", `${checksumLines.join("\n")}\n`, "utf8");
+
+          const notes = [
+            `Rolling PoE 2 hot-data channel release (\`${TAG}\`).`,
+            ``,
+            `- **Patch:** \`${manifest.patch}\``,
+            `- **League:** \`${manifest.league}\``,
+            `- **Published:** \`${manifest.publishedAt}\``,
+            `- **Manifest:** \`data-manifest-1.0.json\` (schemaVersion \`1\`)`,
+            ``,
+            `This release carries verified data packs only and never cuts a semver code release.`,
+            ``,
+            `| Pack | Kind | Bytes | SHA-256 |`,
+            `|---|---|---:|---|`,
+            ...Object.entries(files).map(
+              ([name, info]) => `| \`${name}\` | \`${info.kind}\` | ${info.bytes} | \`${info.sha256}\` |`,
+            ),
+          ].join("\n");
+          writeFileSync("DATA_CHANNEL_NOTES.md", `${notes}\n`, "utf8");
+
+          console.log(`Generated data-manifest-1.0.json with ${Object.keys(files).length} verified data packs.`);
+          EOF
+
+      - name: Upload assets to rolling data-channel GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="data-channel"
+          assets=(
+            data-manifest-1.0.json
+            DATA_CHANNEL_SHA256SUMS.txt
+            data/live-catalog-1.0.json
+            data/mod-pools-1.0.json.gz
+            data/bases-1.0.json
+            data/entities-1.0.json.gz
+            data/tree-1.0.json.gz
+            data/i18n-aliases-1.0.json
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Replace rolling assets without PATCHing target_commitish (softprops/action-gh-release#836).
+            gh release upload "$TAG" --clobber "${assets[@]}"
+            gh release edit "$TAG" --notes-file DATA_CHANNEL_NOTES.md || true
+          else
+            gh release create "$TAG" \
+              --title "Rolling Hot-Data Channel (data-channel)" \
+              --notes-file DATA_CHANNEL_NOTES.md \
+              --prerelease \
+              --latest=false \
+              "${assets[@]}"
+          fi
