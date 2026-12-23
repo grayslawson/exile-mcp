@@ -1286,9 +1286,25 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
 
       if (req.method === "POST") {
         const origin = req.headers.origin;
-        if (typeof origin === "string" && origin.trim() && !isLoopbackOriginHeader(origin.trim())) {
-          sendJson(req, res, 403, { ok: false, error: "Forbidden cross-origin POST request" });
-          return;
+        if (typeof origin === "string" && origin.trim()) {
+          const trimmedOrigin = origin.trim();
+          let allowedSameHostTunnel = false;
+          if (mode === "gfn") {
+            try {
+              const u = new URL(trimmedOrigin);
+              const reqHost = String(req.headers.host ?? "").trim().toLowerCase();
+              allowedSameHostTunnel =
+                (u.protocol === "https:" || u.protocol === "http:") &&
+                reqHost.length > 0 &&
+                u.host.toLowerCase() === reqHost;
+            } catch {
+              allowedSameHostTunnel = false;
+            }
+          }
+          if (!isLoopbackOriginHeader(trimmedOrigin) && !allowedSameHostTunnel) {
+            sendJson(req, res, 403, { ok: false, error: "Forbidden cross-origin POST request" });
+            return;
+          }
         }
       }
 
