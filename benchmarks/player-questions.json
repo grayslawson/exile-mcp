@@ -1851,31 +1851,31 @@
           "id": "expected-cost",
           "path": "expected_cost_exalted",
           "op": "num",
-          "value": 1476.4
+          "value": 1447.7
         },
         {
           "id": "p10",
           "path": "p10_exalted",
           "op": "num",
-          "value": 286
+          "value": 212.7
         },
         {
           "id": "p50",
           "path": "p50_exalted",
           "op": "num",
-          "value": 1136.1
+          "value": 913.2
         },
         {
           "id": "p80",
           "path": "p80_exalted",
           "op": "num",
-          "value": 2675.8
+          "value": 2165
         },
         {
           "id": "p95",
           "path": "p95_exalted",
           "op": "num",
-          "value": 4653.1
+          "value": 3807.1
         },
         {
           "id": "buy-exalted",
@@ -1949,7 +1949,7 @@
           "id": "p50",
           "path": "p50_exalted",
           "op": "num",
-          "value": 91.4
+          "value": 91.9
         },
         {
           "id": "p80",

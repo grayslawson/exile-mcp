@@ -5,9 +5,8 @@
   "include-v-in-tag": true,
   "draft": false,
   "pull-request-title-pattern": "chore(release): release v${version}",
-  "versioning": "prerelease",
-  "prerelease": true,
-  "prerelease-type": "alpha",
+  "versioning": "default",
+  "prerelease": false,
   "bump-minor-pre-major": true,
   "bump-patch-for-minor-pre-major": false,
   "exclude-paths": ["docs", "site", "benchmarks", "charts", ".github"],
@@ -25,6 +24,7 @@
   "packages": {
     ".": {
       "package-name": "exile-mcp",
+      "release-as": "1.0.0",
       "changelog-path": "CHANGELOG.md",
       "extra-files": [
         { "type": "generic", "path": "src/version.ts" },
