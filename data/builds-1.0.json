@@ -957,6 +957,134 @@
       "updatedAt": "2026-12-10T00:00:00.000Z"
     },
     {
+      "id": "pure-eviscerate-master-at-arms-duelist",
+      "title": "Pure Eviscerate Master at Arms Duelist",
+      "creator": "Orbweaver Curated",
+      "source": "orbweaver_curated",
+      "url": null,
+      "pobUrl": null,
+      "videoUrl": null,
+      "patch": "1.0.0",
+      "provenance": "confirmed_1_0",
+      "className": "Duelist",
+      "ascendancy": "Master at Arms",
+      "mainSkill": "Eviscerate",
+      "tier": "S",
+      "rank": 1,
+      "tags": [
+        "endgame",
+        "bosser",
+        "mapper",
+        "melee",
+        "sword",
+        "bleed",
+        "parry",
+        "pure-eviscerate",
+        "duelist",
+        "master-at-arms"
+      ],
+      "keyBases": [
+        "Sanctuary Sword",
+        "One Hand Swords",
+        "Body Armours",
+        "Boots",
+        "Gloves",
+        "Helmets",
+        "Amulets",
+        "Rings",
+        "Belts"
+      ],
+      "keyUniques": [
+        "Greentusk"
+      ],
+      "desiredMods": [
+        "# to Level of all Melee Skills",
+        "# to Level of all Attack Skills",
+        "#% increased Physical Damage",
+        "Adds # to # Physical Damage",
+        "#% increased Attack Speed",
+        "#% increased Critical Hit Chance",
+        "#% increased Critical Damage Bonus",
+        "#% increased Magnitude of Bleeding you inflict",
+        "# to Spirit",
+        "# to maximum Life",
+        "+#% total Resistance",
+        "#% to Chaos Resistance"
+      ],
+      "why": "Pure Eviscerate dual-wields Greentusk so off-hand Engage applies Parried while main-hand hits consume without removing it; runs Herald of Blood, Berserk, Wind Dancer, Scavenged Plating, Sandblast, and War Banner.",
+      "stages": [
+        {
+          "label": "Endgame (Pure Eviscerate)",
+          "minLevel": 80,
+          "maxLevel": 100,
+          "passiveCount": 100,
+          "skills": [
+            {
+              "name": "Eviscerate",
+              "supports": [
+                "Rageforged II",
+                "Brutality II",
+                "Atalui's Bloodletting",
+                "Close Combat II",
+                "Heft"
+              ]
+            },
+            {
+              "name": "Engage",
+              "supports": [
+                "Charge Profusion II"
+              ]
+            },
+            {
+              "name": "Berserk",
+              "supports": [
+                "Uhtred's Omen"
+              ]
+            },
+            {
+              "name": "Wind Dancer",
+              "supports": []
+            },
+            {
+              "name": "Herald of Blood",
+              "supports": []
+            },
+            {
+              "name": "Scavenged Plating",
+              "supports": [
+                "Prolonged Duration II"
+              ]
+            },
+            {
+              "name": "Sandblast",
+              "supports": [
+                "Eroding Sands",
+                "Uruk's Smelting",
+                "Zerphi's Infamy"
+              ]
+            },
+            {
+              "name": "War Banner",
+              "supports": [
+                "Daresso's Passion"
+              ]
+            }
+          ],
+          "gear": [
+            {
+              "slot": "Weapon1",
+              "item": "Greentusk"
+            },
+            {
+              "slot": "Offhand1",
+              "item": "Greentusk"
+            }
+          ]
+        }
+      ],
+      "updatedAt": "2026-12-24T00:00:00.000Z"
+    },
+    {
       "id": "master-at-arms-two-hand-sword-duelist",
       "title": "Two Hand Sword Master at Arms Duelist",
       "creator": "Orbweaver Curated",

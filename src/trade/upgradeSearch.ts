@@ -3,8 +3,12 @@ import {
   baseDefenceProfile,
   baseDefenceValues,
   baseSuitabilityReasons,
+  baseTierWarning,
   defenceExclusionFilters,
+  defenceRequiredFilters,
   defenceWarning,
+  describeDefenceProfile,
+  ENDGAME_ARMOUR_BASE_LEVEL,
   resolveDefenceProfile,
   type BaseDefence,
   type DefenceOverride,
@@ -51,7 +55,7 @@ export type UpgradeSlot =
   | "trap"
   | "talisman";
 export type Element = "fire" | "cold" | "lightning";
-export type DefenceProfile = "evasion" | "evasion_es" | "es" | "armour" | "any";
+export type DefenceProfile = DefenceOverride;
 
 /** Gear-derived numbers for one item (candidate or currently equipped). Missing fields count as 0. */
 export interface ItemStats {
@@ -118,8 +122,10 @@ export interface UpgradePreferences {
   preserve_charm_slots?: boolean;
   min_chaos_res?: number;
   min_life?: number;
+  min_armour?: number;
   min_evasion?: number;
   min_es?: number;
+  min_base_level?: number;
   min_rarity?: number;
   min_move_speed?: number;
   want_attributes?: Array<"str" | "dex" | "int">;
@@ -138,8 +144,10 @@ export interface SlotConstraints {
   min_charm_slots: number | null;
   excluded_flat_elements: string[];
   min_life: number;
+  min_armour: number;
   min_es: number;
   min_evasion: number;
+  min_base_level: number;
   min_rarity: number;
   min_move_speed: number;
   notes: string[];
@@ -172,6 +180,8 @@ export interface UpgradeCandidate {
   defence_profile: ItemDefenceProfile | null;
   /** Set when this base's defence type differs from the current item's. */
   defence_warning: string | null;
+  /** Set when this base is low-tier for an endgame character (level >= 80). */
+  tier_warning: string | null;
 }
 
 export interface UpgradeSearchResult {
@@ -189,7 +199,7 @@ export interface UpgradeSearchResult {
   defence: {
     /** Profile candidates were restricted to (null = unrestricted). */
     applied_profile: ItemDefenceProfile | null;
-    applied_from: "override" | "current_item" | "notable" | "none";
+    applied_from: "override" | "current_item" | "notable" | "character" | "none";
     current_base: string | null;
     current_profile: ItemDefenceProfile | null;
   };
@@ -231,6 +241,8 @@ const SLOT_CATEGORY: Record<UpgradeSlot, string> = {
 const ELEMENTS: Element[] = ["fire", "cold", "lightning"];
 /** Slots whose bases carry armour, evasion or energy shield (defence type matters). */
 const DEFENCE_SLOTS = new Set<UpgradeSlot>(["gloves", "boots", "helmet", "body_armour", "shield", "buckler", "focus"]);
+/** Armour slots that span multiple defence archetypes (focus is ES-only, buckler is Evasion-only). */
+const MULTI_DEFENCE_SLOTS = new Set<UpgradeSlot>(["gloves", "boots", "helmet", "body_armour", "shield"]);
 const RES_KEY = { fire: "fire_res", cold: "cold_res", lightning: "light_res" } as const;
 const RES_CAP = 75;
 // poe.ninja omits campaign resist bonuses (+10% to each elemental res in PoE2 1.0).
@@ -419,6 +431,16 @@ export function computeSlotConstraints(
   const charms = preserveCharms ? num(currentItem.charm_slots) : null;
   if (charms) notes.push(`Belt must keep >= ${charms} charm slot(s)`);
 
+  const minBaseLevel =
+    prefs.min_base_level !== undefined
+      ? Math.max(0, prefs.min_base_level)
+      : level >= 90 && MULTI_DEFENCE_SLOTS.has(slot)
+        ? ENDGAME_ARMOUR_BASE_LEVEL
+        : 0;
+  if (minBaseLevel > 0 && prefs.min_base_level === undefined) {
+    notes.push(`Lv ${level} endgame ${slot} search enforces base req level >= ${minBaseLevel} (pass preferences.min_base_level: 0 to allow lower tiers)`);
+  }
+
   return {
     slot,
     max_req_level: level,
@@ -429,8 +451,10 @@ export function computeSlotConstraints(
     min_charm_slots: charms,
     excluded_flat_elements: (prefs.exclude_flat_elements ?? []).map((e) => e.toLowerCase()),
     min_life: num(prefs.min_life),
+    min_armour: num(prefs.min_armour),
     min_es: num(prefs.min_es),
     min_evasion: num(prefs.min_evasion),
+    min_base_level: minBaseLevel,
     min_rarity: num(prefs.min_rarity),
     min_move_speed: num(prefs.min_move_speed),
     notes,
@@ -526,6 +550,7 @@ export function verifySwap(
     }
   }
   if (num(candidate.life) < constraints.min_life) reasons.push(`life ${num(candidate.life)} < ${constraints.min_life}`);
+  if (num(candidate.armour) < constraints.min_armour) reasons.push(`armour ${num(candidate.armour)} < ${constraints.min_armour}`);
   if (num(candidate.es) < constraints.min_es) reasons.push(`ES ${num(candidate.es)} < ${constraints.min_es}`);
   if (num(candidate.evasion) < constraints.min_evasion) reasons.push(`evasion ${num(candidate.evasion)} < ${constraints.min_evasion}`);
   if (num(candidate.rarity) < constraints.min_rarity) reasons.push(`rarity ${num(candidate.rarity)}% < ${constraints.min_rarity}%`);
@@ -551,6 +576,10 @@ function buildUpgradeQuery(
   if (c.min_rarity > 0) stats.push({ id: RARITY_STAT, min: c.min_rarity });
   if (c.min_move_speed > 0) stats.push({ id: PSEUDO_MOVE_SPEED, min: c.min_move_speed });
   const excluded = c.excluded_flat_elements.flatMap((e) => FLAT_ELEMENT_STATS[e] ?? []).map((id) => ({ id }));
+  const required = defenceRequiredFilters(defenceProfile);
+  const minArmour = Math.max(c.min_armour, required.min_armour ?? 0);
+  const minEvasion = Math.max(c.min_evasion, required.min_evasion ?? 0);
+  const minEs = Math.max(c.min_es, required.min_es ?? 0);
   return {
     league: params.league,
     category: SLOT_CATEGORY[params.slot],
@@ -560,8 +589,9 @@ function buildUpgradeQuery(
     stats,
     ...(excluded.length ? { exclude_stats: excluded } : {}),
     ...(c.min_charm_slots ? { min_charm_slots: c.min_charm_slots } : {}),
-    ...(c.min_es > 0 ? { min_es: c.min_es } : {}),
-    ...(c.min_evasion > 0 ? { min_evasion: c.min_evasion } : {}),
+    ...(minArmour > 0 ? { min_armour: minArmour } : {}),
+    ...(minEs > 0 ? { min_es: minEs } : {}),
+    ...(minEvasion > 0 ? { min_evasion: minEvasion } : {}),
     ...defenceExclusionFilters(defenceProfile),
     max_price: `${params.budget_div} div`,
     // Sort ascending within max_price (paired with spread_sample on multi-divine budgets) so cheap upgrades are never hidden.
@@ -585,9 +615,17 @@ export async function searchUpgrades(
   const currentProfile = baseDefenceProfile(currentBase);
   const hasSubterfugeMask = (character.notables ?? []).some((n) => /^subterfuge mask$/i.test(String(n).trim()));
   const subterfugeHelmet = params.slot === "helmet" && hasSubterfugeMask && params.defence_profile === undefined;
-  const defence = subterfugeHelmet
-    ? { profile: "es" as ItemDefenceProfile, source: "notable" as const }
-    : resolveDefenceProfile(params.defence_profile, currentBase);
+  const resolvedBase = resolveDefenceProfile(params.defence_profile, currentBase);
+  const characterProfile =
+    character.defence_profile && character.defence_profile !== "any" ? character.defence_profile : null;
+  const defence: {
+    profile: ItemDefenceProfile | null;
+    source: "override" | "current_item" | "notable" | "character" | "none";
+  } = subterfugeHelmet
+    ? { profile: "es", source: "notable" }
+    : resolvedBase.source === "none" && characterProfile && MULTI_DEFENCE_SLOTS.has(params.slot)
+      ? { profile: characterProfile, source: "character" }
+      : resolvedBase;
   const effectiveCharacter =
     params.slot === "helmet" && hasSubterfugeMask && !character.defence_profile
       ? { ...character, defence_profile: "es" as DefenceProfile }
@@ -616,6 +654,21 @@ export async function searchUpgrades(
   }
   if (defence.source === "none" && DEFENCE_SLOTS.has(params.slot) && params.defence_profile === undefined) {
     base.warnings.push("No current item base given: defence type is not restricted. Pass base_type or defence_profile to keep gear on the same defence type.");
+  }
+  if (
+    defence.source === "current_item" &&
+    characterProfile &&
+    currentProfile &&
+    currentProfile !== characterProfile &&
+    MULTI_DEFENCE_SLOTS.has(params.slot)
+  ) {
+    base.warnings.push(
+      `Current base "${currentBase}" is ${describeDefenceProfile(currentProfile)}, which conflicts with character.defence_profile (${describeDefenceProfile(characterProfile)}). Pass defence_profile: "${characterProfile}" to enforce the build archetype.`,
+    );
+  }
+  const currentBaseTierWarn = baseTierWarning(currentBase, character.level, defence.profile);
+  if (currentBaseTierWarn) {
+    base.warnings.push(currentBaseTierWarn);
   }
   const isIceShot = Boolean(character.skill && /\bice\s*shot\b/i.test(character.skill));
   const usesHeuristicDps = Boolean(character.damage_profile && isIceShot);
@@ -647,8 +700,12 @@ export async function searchUpgrades(
   const ranked: Array<UpgradeCandidate & { _score: number }> = [];
   for (const item of live.items) {
     const stats = candidateStats(item);
+    const minBaseLevel =
+      constraints.min_base_level > 0 && params.defence_profile !== "any" ? constraints.min_base_level : undefined;
     const reasons = [
-      ...baseSuitabilityReasons(item.baseType, defence.profile, character.attributes),
+      ...baseSuitabilityReasons(item.baseType, defence.profile, character.attributes, undefined, {
+        minBaseLevel,
+      }),
       ...verifySwap(character, current, stats, constraints, item.levelReq),
     ];
     if (reasons.length) {
@@ -658,6 +715,7 @@ export async function searchUpgrades(
     const sim = usesHeuristicDps && character.damage_profile
       ? simulateDps(character.damage_profile, current, stats, character.baseline_dps)
       : null;
+    const tierWarn = baseTierWarning(item.baseType, character.level, defence.profile);
     ranked.push({
       name: item.name || item.baseType,
       baseType: item.baseType,
@@ -671,11 +729,13 @@ export async function searchUpgrades(
       base_defence: baseDefenceValues(item.baseType),
       defence_profile: baseDefenceProfile(item.baseType),
       defence_warning: defenceWarning(item.baseType, currentProfile),
+      tier_warning: tierWarn,
       _score: sim?.delta_pct ?? 0,
     });
   }
   ranked.sort((a, b) => b._score - a._score);
   const candidates = ranked.slice(0, prefs.max_results ?? 5).map(({ _score, ...rest }) => rest);
+  const tierWarnings = [...new Set(candidates.map((c) => c.tier_warning).filter((w): w is string => Boolean(w)))];
   return {
     ...base,
     ...(usesHeuristicDps ? { dps_calculation: "heuristic_cold_attack_estimate" as const } : {}),
@@ -683,6 +743,6 @@ export async function searchUpgrades(
     total: live.total,
     candidates,
     rejected,
-    warnings: [...base.warnings, ...live.warnings],
+    warnings: [...base.warnings, ...tierWarnings, ...live.warnings],
   };
 }

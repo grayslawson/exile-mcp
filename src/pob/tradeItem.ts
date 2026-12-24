@@ -23,6 +23,22 @@ export function escapeGGG(text: string): string {
     .replace(/\[[^|]+\|([^|\]]+)\]/g, "$1");
 }
 
+const WEAPON_BASE_RE =
+  /\b(?:bow|crossbow|quarterstaff|staff|warstaff|trap|spear|wand|sceptre|dagger|claw|flail|two[- ]?hand|one[- ]?hand|sword|axe|mace|club|hammer|maul|greathammer|greatblade|greatsword|greataxe|rapier|sabre|cutlass|hatchet|cleaver|kris|dirk|knife|foil|estoc|gladius|broadblade|katana|falchion|scimitar|stiletto|poignard|tanto|sai)\b/i;
+
+function isWeaponItem(item: TradeItem): boolean {
+  const baseName = escapeGGG(item.typeLine ?? item.baseType ?? "");
+  if (WEAPON_BASE_RE.test(baseName)) return true;
+  return Boolean(
+    item.properties?.some((p) => /^(?:Physical Damage|Attacks per Second)$/i.test(escapeGGG(p.name ?? ""))),
+  );
+}
+
+/** Strips display annotations that Trade2 normalization appends (e.g. "Astrid's Creativity (2 crafted mods)"). */
+function normalizeRuneName(raw: string): string {
+  return escapeGGG(raw).replace(/\s*\([^)]*crafted mods?\)\s*$/i, "").trim();
+}
+
 const lineText = (m: ModLine, tag = "") => {
   if (typeof m === "string") return tag + escapeGGG(m);
   const flags = Object.entries(m.flags ?? {}).filter(([, on]) => on).map(([f]) => `{${f}}`).join("");
@@ -32,7 +48,7 @@ const lineText = (m: ModLine, tag = "") => {
 /** A flattened `poe2_trade_search` listing: numeric quality/sockets and `implicits`, with no GGG `properties`. */
 export interface SearchListingItem {
   name?: string; baseType: string; rarity?: string; frameType?: number; ilvl?: number | null; levelReq?: number | null;
-  quality?: number | null; sockets?: number | null; spirit?: number | null; armour?: number | null; evasion?: number | null; es?: number | null;
+  quality?: number | null; sockets?: number | null; lockedSockets?: number | null; spirit?: number | null; armour?: number | null; evasion?: number | null; es?: number | null;
   socketedRunes?: string[]; lockedRuneNames?: string[]; enchantMods?: string[]; runeMods?: string[]; implicits?: string[];
   fracturedMods?: string[]; explicitMods?: string[]; craftedMods?: string[]; desecratedMods?: string[];
   corrupted?: boolean; mirrored?: boolean; sanctified?: boolean;
@@ -40,7 +56,7 @@ export interface SearchListingItem {
 
 // Only the flattened shape has these types; without the conversion its quality, sockets and implicits are silently lost.
 const isSearchListing = (item: TradeItem | SearchListingItem): item is SearchListingItem =>
-  typeof item.sockets === "number" || "quality" in item || "implicits" in item || "levelReq" in item;
+  typeof item.sockets === "number" || "lockedSockets" in item || "quality" in item || "implicits" in item || "levelReq" in item;
 
 function fromSearchListing(item: SearchListingItem): TradeItem {
   const properties: Property[] = [];
@@ -50,8 +66,14 @@ function fromSearchListing(item: SearchListingItem): TradeItem {
   prop("Evasion Rating", item.evasion);
   prop("Energy Shield", item.es);
   if (item.quality != null) properties.push({ name: "Quality", values: [[`+${item.quality}%`, 1]] });
-  const socketedRunes = item.socketedRunes?.length ? item.socketedRunes : item.lockedRuneNames;
-  const socketCount = Math.max(item.sockets ?? 0, socketedRunes?.length ?? 0);
+  const primaryRunes = (item.socketedRunes ?? []).map(normalizeRuneName).filter(Boolean);
+  const lockedRunes = (item.lockedRuneNames ?? []).map(normalizeRuneName).filter(Boolean);
+  const mergedRunes = [...primaryRunes];
+  for (const r of lockedRunes) {
+    if (!mergedRunes.some((x) => x.toLowerCase() === r.toLowerCase())) mergedRunes.push(r);
+  }
+  const socketedRunes = mergedRunes.length ? mergedRunes : undefined;
+  const socketCount = Math.max(item.sockets ?? 0, item.lockedSockets ?? 0, socketedRunes?.length ?? 0);
   return {
     rarity: item.rarity ?? (item.frameType === 3 ? "Unique" : item.frameType === 1 ? "Magic" : item.frameType === 0 ? "Normal" : "Rare"),
     name: item.name || undefined,
@@ -91,12 +113,15 @@ export function tradeItemText(input: TradeItem | SearchListingItem): string {
   const quality = prop("Quality");
   if (quality) lines.push(`Quality: ${quality.replace(/^\+/, "").replace(/%$/, "")}`);
   if (item.sockets?.length) lines.push(`Sockets: ${item.sockets.map(() => "S").join(" ")}`);
-  const runeNames =
+  const runeNames = (
     item.socketedRunes?.filter((r) => Boolean(r?.trim())) ??
     (item.socketedItems ?? [])
       .map((s) => (s.baseType ?? s.typeLine ?? s.name ?? "").trim())
-      .filter(Boolean);
-  for (const r of runeNames) lines.push(`Rune: ${escapeGGG(r)}`);
+      .filter(Boolean)
+  )
+    .map(normalizeRuneName)
+    .filter(Boolean);
+  for (const r of runeNames) lines.push(`Rune: ${r}`);
   const level = item.requirements?.find((r) => r.name === "Level")?.values?.[0]?.[0];
   if (level) lines.push(`LevelReq: ${level}`);
   const radius = prop("Radius"), limit = prop("Limited to");
@@ -109,9 +134,18 @@ export function tradeItemText(input: TradeItem | SearchListingItem): string {
     return !/^(?!Bonded)[A-Za-z ]+: /.test(escapeGGG(raw));
   });
   const implicit = item.implicitMods ?? [];
+  const isWeapon = isWeaponItem(item);
+  // PoB2's UpdateRunes() rebuilds {enchant}{rune} lines from `Rune:` headers whenever `Sockets:` is present.
+  // If a weapon has complete `Sockets:` + `Rune:` headers covering every socket, keep `{enchant}{rune}` so PoB2
+  // does not double-count both the `Rune:` header AND a plain implicit. When `Sockets:` or `Rune:` headers are
+  // missing/partial, emit plain rune lines so PoB2 does not silently wipe local weapon rune damage.
+  const weaponRunesCoveredByHeaders =
+    isWeapon && Boolean(item.sockets && item.sockets.length > 0 && runeNames.length >= item.sockets.length);
   lines.push(`Implicits: ${enchant.length + rune.length + implicit.length}`);
   for (const m of enchant) lines.push(lineText(m, "{enchant}"));
-  for (const m of rune) lines.push(lineText(m, "{enchant}{rune}"));
+  for (const m of rune) {
+    lines.push(isWeapon && !weaponRunesCoveredByHeaders ? lineText(m) : lineText(m, "{enchant}{rune}"));
+  }
   for (const m of implicit) lines.push(lineText(m));
   for (const m of item.fracturedMods ?? []) lines.push(lineText(m, "{fractured}"));
   for (const m of item.explicitMods ?? []) lines.push(lineText(m));

@@ -1,6 +1,8 @@
 import { loadEntitiesPack10, type EntitiesPack10 } from "../data/entities.js";
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
 import type { MechanicEntry } from "../types.js";
+import { POE2_GUARDRAIL_MECHANICS_1_0 } from "./guardrails.js";
+import { getLegacyTierZeroSupport, getLiveSupportTier } from "./supportTiers.js";
 
 /** Entity categories produced from the generated data pack (hand-written entries use other categories). */
 export const GENERATED_CATEGORIES = ["unique", "base", "gem", "key-item", "boss-area", "monster"] as const;
@@ -111,15 +113,41 @@ export function buildGeneratedEntries(
     seenGemTopics.add(g.n);
     const attr = ["Strength", "Dexterity", "Intelligence"].map((a, i) => (g.r[i] ? `${a} ${g.r[i]}` : "")).filter(Boolean);
     const kind = g.t === "support" ? "support gem" : g.t === "spirit" ? "meta/spirit gem" : "skill gem";
+    const legacy = g.t === "support" ? getLegacyTierZeroSupport(g.n) : null;
+    const live = g.t === "support" && !legacy ? getLiveSupportTier(g.n) : null;
+    const tierRules = legacy
+      ? [`WARNING (UNOBTAINABLE IN 1.0.0): ${legacy.reason}`]
+      : live
+        ? [`Support gem tier: Tier ${live.tier} (obtainable in PoE2 1.0 Uncut Support Gem pool).`]
+        : [];
     gemEntries.push({
       id,
       topic: g.n,
       category: "gem",
       patch: "1.0.0",
-      summary: `${g.n} is a ${kind}${g.g.length ? ` tagged ${g.g.join(", ")}` : ""}.`,
-      rules: [`Gem type: ${g.t}.`, `Tags: ${g.g.join(", ") || "none"}.`, `Attribute requirement weighting: ${attr.join(", ") || "none"}.`],
-      poe1Traps: [],
+      summary: legacy
+        ? `${g.n} is a LEGACY Tier = 0 ${kind} (unobtainable in the PoE2 1.0 Uncut Support Gem pool; do NOT recommend).`
+        : `${g.n} is a ${kind}${g.g.length ? ` tagged ${g.g.join(", ")}` : ""}${live ? ` (Tier ${live.tier})` : ""}.`,
+      rules: [
+        ...tierRules,
+        `Gem type: ${g.t}.`,
+        `Tags: ${g.g.join(", ") || "none"}.`,
+        `Attribute requirement weighting: ${attr.join(", ") || "none"}.`,
+      ],
+      poe1Traps: legacy
+        ? [`Do NOT recommend ${g.n} as an obtainable PoE2 1.0 support gem (Tier = 0 in PoB2 Data/Gems.lua).`]
+        : [],
       keywords: [g.n.toLowerCase(), kind, ...g.g.map((t) => t.replace(/_/g, " "))],
+      ...(legacy && used.has("legacy-tier-zero-support-gems-1-0")
+        ? {
+            related: [
+              {
+                id: "legacy-tier-zero-support-gems-1-0",
+                via: "Full Tier = 0 unobtainable support gem guardrail and live Tier 1–5 contrast.",
+              },
+            ],
+          }
+        : {}),
       sources: prov(),
     });
   }
@@ -234,7 +262,10 @@ let cached: MechanicEntry[] | undefined;
 export function getGeneratedEntries(): MechanicEntry[] {
   if (!cached) {
     try {
-      cached = buildGeneratedEntries(loadEntitiesPack10());
+      cached = buildGeneratedEntries(loadEntitiesPack10(), [
+        ...POE2_MECHANICS_1_0,
+        ...POE2_GUARDRAIL_MECHANICS_1_0,
+      ]);
     } catch {
       cached = [];
     }

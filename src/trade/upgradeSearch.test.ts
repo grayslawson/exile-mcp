@@ -386,4 +386,36 @@ Implicits: 0
     expect(bowWeightIds).toContain("explicit.stat_1202301673"); // +Projectile Skills
     expect(bowWeightIds).toContain("explicit.stat_3035140377"); // +Attack Skills
   });
+
+  it("supports min_armour constraint and enforces endgame Armour/Evasion query filters for Lv 96 Duelist", async () => {
+    const duelist: UpgradeCharacter = {
+      level: 96,
+      resists: { fire: 75, cold: 75, lightning: 75, chaos: 0 },
+      attributes: { str: 160, dex: 160, int: 40 },
+      defence_profile: "armour_evasion",
+    };
+    const c = computeSlotConstraints(duelist, {}, "gloves", { min_armour: 90, min_evasion: 80 });
+    expect(c.min_armour).toBe(90);
+    expect(c.min_evasion).toBe(80);
+    expect(c.min_base_level).toBe(70);
+    const bad = verifySwap(duelist, {}, { armour: 49, evasion: 0, es: 15 }, c, 33);
+    expect(bad.join("|")).toMatch(/armour 49 < 90/);
+    expect(bad.join("|")).toMatch(/evasion 0 < 80/);
+    const good = verifySwap(duelist, {}, { armour: 103, evasion: 94, es: 0 }, c, 80);
+    expect(good).toEqual([]);
+
+    const dry = await searchUpgrades(
+      {
+        slot: "gloves",
+        budget_div: 5,
+        character: duelist,
+        preferences: { dry_run: true },
+      },
+      { fetchImpl: (() => { throw new Error("network used"); }) as unknown as typeof fetch },
+    );
+    expect(dry.defence).toMatchObject({ applied_profile: "armour_evasion", applied_from: "character" });
+    const eq = (dry.query as { query: { filters: { equipment_filters: { filters: Record<string, unknown> } } } })
+      .query.filters.equipment_filters.filters;
+    expect(eq).toMatchObject({ ar: { min: 1 }, ev: { min: 1 }, es: { max: 0 } });
+  });
 });

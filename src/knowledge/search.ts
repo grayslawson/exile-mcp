@@ -1,6 +1,12 @@
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
 import type { MechanicEntry } from "../types.js";
 import { GENERATED_CATEGORIES, getGeneratedEntries } from "./generated.js";
+import { POE2_GUARDRAIL_MECHANICS_1_0 } from "./guardrails.js";
+
+const ALL_HAND_MECHANICS: readonly MechanicEntry[] = [
+  ...POE2_MECHANICS_1_0,
+  ...POE2_GUARDRAIL_MECHANICS_1_0,
+];
 
 const STOPWORDS = new Set([
   "a",
@@ -339,7 +345,7 @@ function populateMultiWordBonuses(entries: readonly IndexedEntry[]): void {
 
 function hand(): HandIndex {
   if (HAND) return HAND;
-  const pool: IndexedEntry[] = POE2_MECHANICS_1_0.map(indexEntry);
+  const pool: IndexedEntry[] = ALL_HAND_MECHANICS.map(indexEntry);
   const stems = new Map<string, number>();
   for (const idx of pool) {
     for (const s of idx.allStems) {
@@ -350,7 +356,7 @@ function hand(): HandIndex {
   HAND = {
     pool,
     byCategory: buildCategoryBuckets(pool),
-    byId: new Map(POE2_MECHANICS_1_0.map((e) => [e.id, e])),
+    byId: new Map(ALL_HAND_MECHANICS.map((e) => [e.id, e])),
     docCount,
     stemDf: stems,
     oovIdf: Math.log((docCount + 1) / 0.5),
