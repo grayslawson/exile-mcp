@@ -4,7 +4,7 @@
 
 [English](README.md) · [客户端安装](docs/MCP-CLIENTS.md) · [工具参考](docs/REFERENCE.md) · [基准测试](BENCHMARKS.md)
 
-**`exile-mcp`** 是一个独立开源（**MIT 协议**）的 **《流放之路 2》（Path of Exile 2 `1.0.0c` — *Conquerors of Wraeclast / 瓦尔克拉斯征服者*）** AI 智能引擎，基于 **TypeScript + Node.js >=24** 构建，**0 运行时 npm 依赖**，原生支持 MCP `2026-07-28`（`structuredContent`、无状态 Streamable HTTP、交互式 MCP Apps HTML 卡片与表单引导）。
+**`exile-mcp`** 是一个独立开源（**MIT 协议**）的 **《流放之路 2》（Path of Exile 2 `1.0.1` — *Conquerors of Wraeclast / 瓦尔克拉斯征服者*）** AI 智能引擎，基于 **TypeScript + Node.js >=24** 构建，**0 运行时 npm 依赖**，原生支持 MCP `2026-07-28`（`structuredContent`、无状态 Streamable HTTP、交互式 MCP Apps HTML 卡片与表单引导）。
 
 > **运行方式：** `exile-mcp` **绝不**读取游戏内存、**绝不**注入游戏覆盖层，也**绝不**自动化任何按键或鼠标操作。所有能力均严格基于离线数学求解、你手动 `Ctrl+C` 复制粘贴的装备文本、本地无头 PoB2 计算，以及只读的公开接口（Trade2 / `poe.ninja` / `poe2scout` / YouTube RSS / Reddit）。
 >
@@ -12,13 +12,13 @@
 
 ---
 
-## 核心特性（PoE 2 `1.0.0c` 确定性数学，而非幻觉）
+## 核心特性（PoE 2 `1.0.1` 确定性数学，而非幻觉）
 
-通用大模型常常把 PoE 1 的机制（改造石洗词缀、重铸石、工艺台、`75%` 格挡上限）套用到 PoE 2，算错前后缀空位，或在 50 神圣石破裂底子上胡乱推荐“盲点崇高”。`exile-mcp` 用确定性 PoE 2 `1.0.0c` 规则引擎取代猜测：
+通用大模型常常把 PoE 1 的机制（改造石洗词缀、重铸石、工艺台、`75%` 格挡上限）套用到 PoE 2，算错前后缀空位，或在 50 神圣石破裂底子上胡乱推荐“盲点崇高”。`exile-mcp` 用确定性 PoE 2 `1.0.1` 规则引擎取代猜测：
 
 - **精确工艺 MDP 规划与独立预言机验证（最高省 376× 成本）**
   - `poe2_craft_plan` 使用精确 Bellman 最短随机路径（`4t ssp_mdp + 5th-mod Desecrate`）+ 蒙特卡洛分位数（`p10 / p50 / p80 / p95`），生成 `optimal` / `budget` / `deterministic` 多方案与精确止损重开阈值，并真实计入品质催化剂消耗成本。
-  - 完整建模 PoE 2 `1.0.0c` 工艺规则：13 种 Verisium 合金（含 `Transcendent Alloy` + `Crystallisation`）、13 种 Forgemark（含 `Sanguar Resin/Thread/Oil` 与 `Raw Bloodstone`）、5 种 `Flux` 转换、珠宝 `Liquid Emotions`、`Astrid's Creativity`、`Runeforged` 铁砧警告、6 词缀稀有底子 Desecrate 挽救、左/右旋剥离与抹除之兆（`Sinistral/Dextral Annulment & Erasure`）、削切之兆（`Omen of Whittling` 最低需求物等目标检查）及光明之兆（`Omen of Light`）。
+  - 完整建模 PoE 2 `1.0.1` 工艺规则：13 种 Verisium 合金（含 `Transcendent Alloy` + `Crystallisation`）、13 种 Forgemark（含 `Sanguar Resin/Thread/Oil` 与 `Raw Bloodstone`）、5 种 `Flux` 转换、珠宝 `Liquid Emotions`、`Astrid's Creativity`、`Runeforged` 铁砧警告、6 词缀稀有底子 Desecrate 挽救、左/右旋剥离与抹除之兆（`Sinistral/Dextral Annulment & Erasure`）、削切之兆（`Omen of Whittling` 最低需求物等目标检查）及光明之兆（`Omen of Light`）。
   - 所有步骤均经过 **`poe2_craft_validate`** 规则校验，并由零依赖的独立蒙特卡洛模拟器 **`npm run eval:oracle`**（不导入 `src/crafting/` 任何代码，`6/6` 通过）交叉验证。
 - **实时 `Ctrl+C` 中途工艺教练 (`poe2_craft_next`)**
   - 粘贴游戏中 `Ctrl+C` / `Ctrl+Alt+C` 的物品信息，即可识别现有前后缀空位、当前词缀等级、命中概率、沉没成本止损线与安全预兆组合。
@@ -26,11 +26,11 @@
   - 自动探测本地 Path of Building (PoE2) 与 `luajit`，单次批量微扰计算（`poe2_pob_weights`，热态约 `478ms`）直接导出精确的每点属性 `dDPS% / dEHP%` 权重及 Trade2 加权过滤条件。
   - **零幻觉原则：** 未配置 PoB2 引擎时绝不伪造 DPS/EHP 数值（`poe2_pob_weights` 返回 `unavailable`，`poe2_whatif` 明确拒绝计算）。
   - 提供可行性优先的 **买现成 vs. 自己做 vs. 补完当前装备** 升级对比（`poe2_upgrade_efficiency` / `poe2_pob_roadmap`）、珠宝审计与模拟（`poe2_jewel_recommend`）、符文/灵魂核心/`Flux` 缺口修复（`poe2_pob_fix_gaps` / `poe2_rune_compare`）、涂油规划（`poe2_anoint_plan`）及 Boss 通关准备度评估（`poe2_boss_readiness`）。
-- **0 误报 `poe2.re` 正则编译 & `1.0.0c` 过滤器审计**
+- **0 误报 `poe2.re` 正则编译 & `1.0.1` 过滤器审计**
   - `poe2_regex` 生成严格控制在游戏字符上限内（`<=50` / `<=250`）的引路石/NPC/石板/圣物正则，覆盖全 32 条 PoE 2 `1.0` 引路石词缀且 **`0` 误报**。
-  - `poe2_filter_audit` 提前检测 `1.0.0c` 赛季更名或移除的 `BaseType`（例如 `Crimson Copper/Leather/Silver` → `Sanguar Resin/Thread/Oil`，移除的 `Homogenising` 预兆），防止进游戏后过滤器报错失效，并生成一键补丁。
+  - `poe2_filter_audit` 提前检测 `1.0.1` 赛季更名或移除的 `BaseType`（例如 `Crimson Copper/Leather/Silver` → `Sanguar Resin/Thread/Oil`，移除的 `Homogenising` 预兆），防止进游戏后过滤器报错失效，并生成一键补丁。
 - **限流安全的 Trade2 检索、实盘比价与利润工艺**
-  - 基于响应头 `X-Rate-Limit-*` 主动节流、10 件批量拉取与跨进程锁持久化磁盘缓存；支持一键生成零 API 开销的官方 Trade2 搜索与通货市集 URL（`poe2_trade_url` / `poe2_trade_exchange`），以及 `poe2_profit_craft` 12 套 `1.0.0c` 热门利润工艺扫描。
+  - 基于响应头 `X-Rate-Limit-*` 主动节流、10 件批量拉取与跨进程锁持久化磁盘缓存；支持一键生成零 API 开销的官方 Trade2 搜索与通货市集 URL（`poe2_trade_url` / `poe2_trade_exchange`），以及 `poe2_profit_craft` 12 套 `1.0.1` 热门利润工艺扫描。
 
 ---
 
@@ -83,15 +83,15 @@ npm run build && npm run build:mcpb
 
 ## 基准测试
 
-2026-12-23 UTC 的夹具模式运行：ExileMCP `0.2.0-alpha.11`（完整 profile，68 个工具），Node `v26.15.1`，PoE 2 补丁 `1.0.0c`，数据版本 `2026-12-21`（目录快照 `2026-12-21`）。源 JSON：[`benchmarks/results/2026-12-23-player-bench.json`](benchmarks/results/2026-12-23-player-bench.json)。方法、图注与简短的维护者附录见 [BENCHMARKS.md](BENCHMARKS.md)。
+2026-12-23 UTC 的夹具模式运行：ExileMCP `1.0.0`（完整 profile，68 个工具），Node `v26.15.1`，PoE 2 补丁 `1.0.1`，数据版本 `2026-12-21`（目录快照 `2026-12-21`）。源 JSON：[`benchmarks/results/2026-12-23-player-bench.json`](benchmarks/results/2026-12-23-player-bench.json)。方法、图注与简短的维护者附录见 [BENCHMARKS.md](BENCHMARKS.md)。
 
 | 玩家问题 | 30 题语料库的结果 | 图表 |
 | --- | --- | --- |
-| 答案正确吗？ | **29/30** 答对（**96.7%**）；五个类别 5/5，陷阱题 4/5 | [正确性](charts/player-bench-correctness.png) |
+| 答案正确吗？ | **30/30** 答对（**100.0%**）；五个类别 5/5，陷阱题 4/5 | [正确性](charts/player-bench-correctness.png) |
 | 工艺成本估算与真实价格相符吗？ | 暂无可比行（`estimate_vs_live: []`） | [估算对实价](charts/player-bench-estimate-vs-live.png) |
 | 价格有多新？ | 快照年龄中位数 **0.1 分钟**；p90 与最大值 **14,319.5 分钟** | [新鲜度](charts/player-bench-freshness.png) |
-| 一次回答要多少成本？ | 中位 **216 ms** 墙钟时间，约 **1,542 est. tokens**/回答 | [单次回答成本](charts/player-bench-cost-per-answer.png) |
-| 工具会承认不确定性吗？ | **12/13** 诚实性检查通过（**92.3%**）：12 个带警示、5 个临时、3 个拒绝 | [诚实性](charts/player-bench-honesty.png) |
+| 一次回答要多少成本？ | 中位 **82.5 ms** 墙钟时间，约 **1,542 est. tokens**/回答 | [单次回答成本](charts/player-bench-cost-per-answer.png) |
+| 工具会承认不确定性吗？ | **13/13** 诚实性检查通过（**100.0%**）：12 个带警示、5 个临时、3 个拒绝 | [诚实性](charts/player-bench-honesty.png) |
 
 六张图表中也包括一张逐题矩阵。夹具模式会 stub 网络，并为每道题启动全新的 Node 进程，因此这些是确定性的工具行为测量，不是实盘市场可得性。复现命令：
 

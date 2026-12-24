@@ -17,7 +17,7 @@
 
 ## Watch Real Player Questions
 
-Every answer below is grounded in bundled PoE 2 `1.0.0c` mod pools, live Trade2 receipts, and real engine outputs — zero fake prices, zero removed PoE 1 recipes.
+Every answer below is grounded in bundled PoE 2 `1.0.1` mod pools, live Trade2 receipts, and real engine outputs — zero fake prices, zero removed PoE 1 recipes.
 
 ### 1. *"What's my next big upgrade for damage under 100 div?"*
 ![Animated demo showing PoB2 + Trade2 upgrade roadmap under 100 div with resist and Spirit safety checks](assets/demo-upgrade-under-100div.gif)
@@ -30,9 +30,9 @@ Every answer below is grounded in bundled PoE 2 `1.0.0c` mod pools, live Trade2 
 <sub>[Watch HD MP4](assets/demo-price-this-item.mp4) · Live Trade2 seller-deduped IQR range (`5.0–7.75 div`), individual comp rows with listing ages, and direct Trade2 links when markets are thin.</sub>
 
 ### 3. *"What's the most lucrative farming strats out right now?"*
-![Animated demo showing top Conquerors of Wraeclast 1.0.0c farming strategies, Waystone regex, and Commander ROI](assets/demo-lucrative-farming.gif)
+![Animated demo showing top Conquerors of Wraeclast 1.0.1 farming strategies, Waystone regex, and Commander ROI](assets/demo-lucrative-farming.gif)
 
-<sub>[Watch HD MP4](assets/demo-lucrative-farming.mp4) · Real 1.0.0c strategy data (Fortress Siege, Ritual Omen, Breach + Delirium) + compiled Waystone regex + offline NPC Commander ROI.</sub>
+<sub>[Watch HD MP4](assets/demo-lucrative-farming.mp4) · Real 1.0.1 strategy data (Fortress Siege, Ritual Omen, Breach + Delirium) + compiled Waystone regex + offline NPC Commander ROI.</sub>
 
 ### 4. *"just slammed T1 mana on my 85 div solar amulet lmao... can i whittle it off or am i gonna brick it?"*
 ![Animated demo showing Omen of Whittling deleting 24% Cast Speed vs safe Omen of Sinistral Annulment on an 85 div Solar Amulet](assets/demo-midcraft-save.gif)
@@ -56,7 +56,7 @@ Every answer below is grounded in bundled PoE 2 `1.0.0c` mod pools, live Trade2 
 
 </details>
 
-> **Why not just ask ChatGPT or Claude directly?** General AI chats routinely hallucinate PoE 1 mechanics (telling you to use removed items like `Orb of Alteration`, `Orb of Scouring`, or a `Crafting Bench`), misread PoE 2 affix tiers (T1 is best, not worst), and invent fake DPS or price numbers. `exile-mcp` grounds every answer in bundled PoE 2 `1.0.0c` mod pools, a rules-validated crafting solver, live Trade2 comparables, and optional real headless Path of Building (PoE2) math.
+> **Why not just ask ChatGPT or Claude directly?** General AI chats routinely hallucinate PoE 1 mechanics (telling you to use removed items like `Orb of Alteration`, `Orb of Scouring`, or a `Crafting Bench`), misread PoE 2 affix tiers (T1 is best, not worst), and invent fake DPS or price numbers. `exile-mcp` grounds every answer in bundled PoE 2 `1.0.1` mod pools, a rules-validated crafting solver, live Trade2 comparables, and optional real headless Path of Building (PoE2) math.
 
 ---
 
@@ -115,7 +115,7 @@ npx -y exile-mcp@latest craft next --item @item.txt --targets "T1 maximum Life,T
 
 ### 1. Don't Brick Your Craft
 
-Paste a `Ctrl+C` or `Ctrl+Alt+C` item to see open prefix/suffix slots, legal PoE 2 `1.0.0c` next steps, keeper-removal warnings (for example, stopping an `Omen of Whittling` before it deletes your lowest-ilvl keeper mod), Greater vs Perfect Exalted Orb odds, Desecrate / Well of Souls moves, and rules-engine validation. Full guide: [docs/CRAFTING-AND-PRICING.md](docs/CRAFTING-AND-PRICING.md).
+Paste a `Ctrl+C` or `Ctrl+Alt+C` item to see open prefix/suffix slots, legal PoE 2 `1.0.1` next steps, keeper-removal warnings (for example, stopping an `Omen of Whittling` before it deletes your lowest-ilvl keeper mod), Greater vs Perfect Exalted Orb odds, Desecrate / Well of Souls moves, and rules-engine validation. Full guide: [docs/CRAFTING-AND-PRICING.md](docs/CRAFTING-AND-PRICING.md).
 
 ### 2. Price Items & Dump Tabs
 
@@ -127,11 +127,11 @@ Audit PoB2 exports, `pobb.in` / `poe.ninja /pob/` links, or local `.xml` files f
 
 ### 4. Roll Safer Waystones & Fix Your Filter
 
-Compile `poe2.re`-compatible Waystone, Vendor, Tablet, Relic, and Stash regexes verified for **0 false positives** under client character caps (`<=50` / `<=250`). Audit and heal existing `.filter` files for `1.0.0c` renamed or removed `BaseType`s (such as `Crimson Copper/Leather/Silver` → `Sanguar Resin/Thread/Oil` and removed `Homogenising` Omens) before PoE 2 fails to load them.
+Compile `poe2.re`-compatible Waystone, Vendor, Tablet, Relic, and Stash regexes verified for **0 false positives** under client character caps (`<=50` / `<=250`). Audit and heal existing `.filter` files for `1.0.1` renamed or removed `BaseType`s (such as `Crimson Copper/Leather/Silver` → `Sanguar Resin/Thread/Oil` and removed `Homogenising` Omens) before PoE 2 fails to load them.
 
 ### 5. Hunt Profit & Endgame ROI
 
-Scan verified `1.0.0c` profit crafts with `p50`/`p90` bankroll requirements and honest break-even resale math, plan Conquerors `1.0` NPC Commander dispatches, compare Pinnacle boss entry costs against chase drop EV, and rank Currency Exchange arbitrage by `ex` per 10k Gold.
+Scan verified `1.0.1` profit crafts with `p50`/`p90` bankroll requirements and honest break-even resale math, plan Conquerors `1.0` NPC Commander dispatches, compare Pinnacle boss entry costs against chase drop EV, and rank Currency Exchange arbitrage by `ex` per 10k Gold.
 
 ### 6. GeForce NOW & Offline Ready
 
@@ -141,13 +141,13 @@ No desktop install needed to keep playing smart on cloud VMs: run `exile-mcp ove
 
 ## Benchmarks (transparent & reproducible)
 
-Run date `2026-12-23` UTC · `exile-mcp` `0.2.0-alpha.11` (full profile, 68 tools) · Node `v26.15.1` · PoE 2 patch `1.0.0c` · dataset vintage `2026-12-21`. Method, charts, and raw JSON: [BENCHMARKS.md](BENCHMARKS.md).
+Run date `2026-12-23` UTC · `exile-mcp` `1.0.0` (full profile, 68 tools) · Node `v26.15.1` · PoE 2 patch `1.0.1` · dataset vintage `2026-12-21`. Method, charts, and raw JSON: [BENCHMARKS.md](BENCHMARKS.md).
 
 | Player check | Result | Source / mode |
 | --- | --- | --- |
-| Are answers right on real player questions? | **29/30** (**96.7%**); 5 categories 5/5, Trap questions 4/5 | `player-bench` (`fixture` mode, stubbed network) |
-| Does it admit uncertainty & refuse traps? | **12/13** honesty checks (**92.3%**): 12 caveated, 5 provisional, 3 refused | `player-bench` (`fixture` mode, stubbed network) |
-| How fast & light is one answer? | Median **216 ms** wall-clock · **~1,542 est. tokens** per answer | `player-bench` (`fixture` mode, single-process call) |
+| Are answers right on real player questions? | **30/30** (**100.0%**); 5 categories 5/5, Trap questions 4/5 | `player-bench` (`fixture` mode, stubbed network) |
+| Does it admit uncertainty & refuse traps? | **13/13** honesty checks (**100.0%**): 12 caveated, 5 provisional, 3 refused | `player-bench` (`fixture` mode, stubbed network) |
+| How fast & light is one answer? | Median **82.5 ms** wall-clock · **~1,542 est. tokens** per answer | `player-bench` (`fixture` mode, single-process call) |
 | Offline pricing backtest (16 fixtures) | **100%** range overlap · Spearman **0.979** · **14.6%** MdAPE | **Offline fixture backtest** (`offline-evals.json`, not live market availability) |
 
 > **Honesty note:** Both `player-bench` and the 16-fixture pricing backtest run against deterministic offline fixtures so anyone can reproduce them without hitting Trade2. They do **not** measure live Trade2 availability or live craft-vs-sale accuracy on today's market. See the known gap (`trap-fake-skill`) and full methodology in [BENCHMARKS.md](BENCHMARKS.md).

@@ -17,7 +17,7 @@ const MCP_CLIENTS = {
     hint: (session) =>
       session
         ? "Add exile-mcp to Claude Code with your Trade2 session cookie (moves search accounting off shared IP/CGNAT)."
-        : "Run in your project directory to install .mcp.json, skills, and PoE 2 1.0.0c rules.",
+        : "Run in your project directory to install .mcp.json, skills, and PoE 2 1.0.1 rules.",
     snippet: (session) =>
       session
         ? `claude mcp add exile-mcp -e ${TOKEN_ENV}=${TOKEN_PLACEHOLDER} -- npx ${NPX_ARGS.join(" ")}`
@@ -138,7 +138,7 @@ const INSTALL_MODES = {
       "# Copy-pasteable 0-FP Waystone regex (<= 50 chars)",
       "npx -y exile-mcp@latest regex compile --domain waystone --preset es_ci --max-chars 50",
       "",
-      "# Auto-heal deprecated 1.0.0c BaseTypes in your loot filter",
+      "# Auto-heal deprecated 1.0.1 BaseTypes in your loot filter",
       "npx -y exile-mcp@latest filter restyle --filter @myfilter.filter --heal-deprecated",
     ].join("\n"),
     footNote: "Zero login, zero API key, 100% offline.",
