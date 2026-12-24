@@ -541,11 +541,13 @@ async function queryLiveCompDiv(
   league: string,
   exPerDiv: number,
   opts: ScanProfitCraftsOptions,
-): Promise<{ div: number | null; url: string | null; rateLimited: boolean; reason?: string }> {
+  signal?: AbortSignal,
+): Promise<{ div: number | null; url: string | null; rateLimited: boolean; cloudflareBlocked?: boolean; reason?: string }> {
   const itemText = buildSampleItemText(archetype, pool, targets);
   const tradeOpts: Trade2SearchOptions = {
     ...opts.trade,
     priority: opts.trade?.priority ?? "P3",
+    ...(signal ? { signal } : {}),
   };
   let res: Awaited<ReturnType<typeof priceItemWithComps>>;
   try {
@@ -560,6 +562,12 @@ async function queryLiveCompDiv(
   } catch (err) {
     if (err instanceof Trade2RequestError && err.code === "rate_limited") {
       return { div: null, url: null, rateLimited: true, reason: err.message };
+    }
+    if (err instanceof Trade2RequestError && err.code === "cloudflare_blocked") {
+      return { div: null, url: null, rateLimited: false, cloudflareBlocked: true, reason: err.message };
+    }
+    if (signal?.aborted) {
+      return { div: null, url: null, rateLimited: false, reason: "aborted" };
     }
     throw err;
   }
@@ -578,12 +586,22 @@ async function queryLiveCompDiv(
   const cooldownActive =
     getTrade2RateLimitCooldownMs("trade-search", now) > maxWaitMs ||
     getTrade2RateLimitCooldownMs("trade-fetch", now) > maxWaitMs;
+  const cloudflareBlocked =
+    res.emptyReason === "cloudflare_blocked" ||
+    res.comps.levels.some(
+      (l) => l.errorCode === "cloudflare_blocked" || Boolean(l.error && /cloudflare/i.test(l.error)),
+    );
   const rateLimited =
-    cooldownActive || res.comps.levels.some((l) => Boolean(l.error && /rate_limited|rate limit|\b429\b/i.test(l.error)));
+    cooldownActive ||
+    res.emptyReason === "rate_limited" ||
+    res.comps.levels.some(
+      (l) => l.errorCode === "rate_limited" || Boolean(l.error && /rate_limited|rate limit|\b429\b/i.test(l.error)),
+    );
   return {
     div: null,
     url: null,
     rateLimited,
+    ...(cloudflareBlocked ? { cloudflareBlocked: true } : {}),
     reason: res.comps.fallbackReason,
   };
 }
@@ -776,34 +794,88 @@ export async function scanProfitCrafts(
   }
   timer.lap("solver_ms");
 
-  // Phase 2 (I/O): price resale comps for candidates with bounded concurrency while
-  // respecting the shared Trade2 rate limiter (stop launching new queries on 429).
+  // Phase 2 (I/O): price resale comps serially (POOL_SIZE = 1) for P3 background scans while
+  // respecting the shared Trade2 rate limiter and aborting remaining work immediately on 429 / Cloudflare block.
   let tradeRateLimited = false;
   if (shouldPriceComps) {
     const jobs = pending.filter((p) => p.needsComp);
-    const POOL_SIZE = Math.min(2, jobs.length);
+    const POOL_SIZE = jobs.length > 0 ? 1 : 0;
+    const maxWaitMs = opts.trade?.maxWaitMs ?? 7_000;
+    const nowImpl = opts.trade?.nowImpl ?? Date.now;
+    const batchController = new AbortController();
+    const callerSignal = opts.trade?.signal;
+    const onCallerAbort = () => batchController.abort(callerSignal?.reason);
+    if (callerSignal) {
+      if (callerSignal.aborted) {
+        batchController.abort(callerSignal.reason);
+      } else {
+        callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+      }
+    }
+    const isCooldownBlocking = (): boolean => {
+      const now = nowImpl();
+      return (
+        getTrade2RateLimitCooldownMs("trade-search", now) > maxWaitMs ||
+        getTrade2RateLimitCooldownMs("trade-fetch", now) > maxWaitMs
+      );
+    };
+
     let cursor = 0;
-    let stop = false;
+    let stop = batchController.signal.aborted;
     const worker = async (): Promise<void> => {
       while (!stop) {
+        if (batchController.signal.aborted) {
+          stop = true;
+          return;
+        }
         const idx = cursor;
         cursor += 1;
         if (idx >= jobs.length) return;
         const job = jobs[idx]!;
-        if (stop) return;
+        if (stop || batchController.signal.aborted) return;
 
-        const jackpotComp = await queryLiveCompDiv(job.archetype, job.pool, job.archetype.targets, league, exPerDiv, opts);
-        if (jackpotComp.rateLimited) {
+        if (isCooldownBlocking()) {
           stop = true;
-          job.itemWarnings.push("Trade2 comp search hit rate limit; remaining archetypes left unpriced.");
+          tradeRateLimited = true;
+          batchController.abort();
+          job.itemWarnings.push("Trade2 comp search skipped due to active rate-limit cooldown; remaining archetypes left unpriced.");
+          return;
+        }
+
+        const jackpotComp = await queryLiveCompDiv(
+          job.archetype,
+          job.pool,
+          job.archetype.targets,
+          league,
+          exPerDiv,
+          opts,
+          batchController.signal,
+        );
+        if (jackpotComp.rateLimited || jackpotComp.cloudflareBlocked) {
+          stop = true;
+          if (jackpotComp.rateLimited) tradeRateLimited = true;
+          batchController.abort();
+          job.itemWarnings.push(
+            jackpotComp.cloudflareBlocked
+              ? "Trade2 comp search blocked by Cloudflare; remaining archetypes left unpriced."
+              : "Trade2 comp search hit rate limit; remaining archetypes left unpriced.",
+          );
           continue;
         }
+        if (stop || batchController.signal.aborted) continue;
+
         if (jackpotComp.div !== null) {
           job.jackpotResaleDiv = jackpotComp.div;
           job.jackpotCompUrl = jackpotComp.url;
           job.resaleSource = "live_trade2_comps";
 
           if (job.archetype.partial_hit_targets.length > 0) {
+            if (stop || batchController.signal.aborted || isCooldownBlocking()) {
+              stop = true;
+              tradeRateLimited = tradeRateLimited || isCooldownBlocking();
+              batchController.abort();
+              continue;
+            }
             const partialComp = await queryLiveCompDiv(
               job.archetype,
               job.pool,
@@ -811,9 +883,12 @@ export async function scanProfitCrafts(
               league,
               exPerDiv,
               opts,
+              batchController.signal,
             );
-            if (partialComp.rateLimited) {
+            if (partialComp.rateLimited || partialComp.cloudflareBlocked) {
               stop = true;
+              if (partialComp.rateLimited) tradeRateLimited = true;
+              batchController.abort();
             } else if (partialComp.div !== null) {
               job.partialResaleDiv = partialComp.div;
               job.partialCompUrl = partialComp.url;
@@ -824,8 +899,12 @@ export async function scanProfitCrafts(
         }
       }
     };
-    await Promise.all(Array.from({ length: POOL_SIZE }, () => worker()));
-    tradeRateLimited = stop;
+    try {
+      await Promise.all(Array.from({ length: POOL_SIZE }, () => worker()));
+    } finally {
+      if (callerSignal) callerSignal.removeEventListener("abort", onCallerAbort);
+    }
+    tradeRateLimited = tradeRateLimited || stop;
   }
   timer.lap("comps_ms");
 

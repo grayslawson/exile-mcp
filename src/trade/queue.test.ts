@@ -2,7 +2,7 @@ import { createConnection } from "node:net";
 import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   readTrade2DiskCache,
   withTrade2AdvisoryLockSync,
@@ -23,9 +23,13 @@ import {
 import { clearTrade2LeaguesCache, fetchTrade2Leagues } from "./leagues.js";
 import {
   acquireTrade2QueueTurn,
+  getTrade2QueueMetrics,
   getTrade2QueueStatus,
   resetTrade2QueueState,
+  sleepWithAbortSignal,
+  TRADE2_MAX_QUEUE_DEPTH,
   TRADE2_QUEUE_AGING_MS,
+  Trade2QueueFullError,
 } from "./queue.js";
 import {
   CLOUDFLARE_CIRCUIT_COOLDOWN_MS,
@@ -368,6 +372,303 @@ describe("trade2 queue: cold-start single-flight probe, priority preemption, agi
     expect(err.queue).toMatchObject({ lane: "P3", circuit: "rate_limit_penalty" });
     expect(err.details.queue?.etaMs).toBe(30_000);
     expect(getTradeRateLimitStats().queue).toBeDefined();
+  });
+
+  it("enforces TRADE2_MAX_QUEUE_DEPTH with Trade2QueueFullError and tracks totalRejectedFull", async () => {
+    const policy = "trade-max-depth-policy";
+    const now = 1_700_000_000_000;
+    const holder = await acquireTrade2QueueTurn({ policyKey: policy, lane: "P0", nowImpl: () => now });
+
+    const queued: Array<Promise<unknown>> = [];
+    for (let i = 0; i < TRADE2_MAX_QUEUE_DEPTH; i++) {
+      queued.push(
+        acquireTrade2QueueTurn({ policyKey: policy, lane: "P3", nowImpl: () => now }).then((h) => h.releaseComplete()),
+      );
+    }
+
+    const overflow = await acquireTrade2QueueTurn({
+      policyKey: policy,
+      lane: "P0",
+      nowImpl: () => now,
+    }).catch((e: unknown) => e);
+
+    expect(overflow).toBeInstanceOf(Trade2QueueFullError);
+    const fullErr = overflow as Trade2QueueFullError;
+    expect(fullErr.code).toBe("queue_full");
+    expect(fullErr.queue).toMatchObject({
+      policy,
+      lane: "P0",
+      position: 1,
+      depth: TRADE2_MAX_QUEUE_DEPTH,
+      circuit: "none",
+    });
+    expect(getTrade2QueueMetrics().totalRejectedFull).toBe(1);
+    expect(getTrade2QueueMetrics().maxDepthObserved).toBe(TRADE2_MAX_QUEUE_DEPTH);
+
+    holder.releaseComplete();
+    await Promise.all(queued);
+  });
+
+  it("computes lane-aware position and cumulative etaMs including spacing and probe overhead", async () => {
+    const policy = "trade-lane-position-policy";
+    const fetchPolicy = "trade-fetch-request-limit";
+    const now = 1_700_000_000_000;
+
+    // Search/exchange policy: unseen -> probeInFlight is true (adds 300ms overhead)
+    const holder = await acquireTrade2QueueTurn({ policyKey: policy, lane: "P0", nowImpl: () => now });
+    const p3a = acquireTrade2QueueTurn({ policyKey: policy, lane: "P3", nowImpl: () => now }).then((h) => {
+      h.releaseComplete();
+      return h;
+    });
+    const p3b = acquireTrade2QueueTurn({ policyKey: policy, lane: "P3", nowImpl: () => now }).then((h) => {
+      h.releaseComplete();
+      return h;
+    });
+    const p0 = acquireTrade2QueueTurn({ policyKey: policy, lane: "P0", nowImpl: () => now }).then((h) => {
+      h.releaseComplete();
+      return h;
+    });
+    const p0b = acquireTrade2QueueTurn({ policyKey: policy, lane: "P0", nowImpl: () => now }).then((h) => {
+      h.releaseComplete();
+      return h;
+    });
+
+    holder.releaseComplete();
+    const [h0, h0b] = await Promise.all([p0, p0b, p3a, p3b]);
+    // First P0 arriving behind two P3s sees position 1 (depth 3) + 300ms probe overhead
+    expect(h0.meta.position).toBe(1);
+    expect(h0.meta.depth).toBe(3);
+    expect(h0.meta.etaMs).toBe(300);
+    // Second P0 arriving behind [P3, P3, P0] sees position 2 (depth 4) + 250ms spacing + 300ms probe
+    expect(h0b.meta.position).toBe(2);
+    expect(h0b.meta.depth).toBe(4);
+    expect(h0b.meta.etaMs).toBe(550);
+    // EnqueuedAtMs / dispatchedAtMs are recorded additively
+    expect(h0.meta.enqueuedAtMs).toBe(now);
+    expect(h0.meta.dispatchedAtMs).toBe(now);
+
+    // Fetch policy uses 150ms spacing per ticket ahead
+    const fHolder = await acquireTrade2QueueTurn({ policyKey: fetchPolicy, lane: "P0", nowImpl: () => now });
+    const f1 = acquireTrade2QueueTurn({ policyKey: fetchPolicy, lane: "P0", nowImpl: () => now }).then((h) => {
+      h.releaseComplete();
+      return h;
+    });
+    const f2 = acquireTrade2QueueTurn({ policyKey: fetchPolicy, lane: "P0", nowImpl: () => now }).then((h) => {
+      h.releaseComplete();
+      return h;
+    });
+    fHolder.releaseComplete();
+    const [fh1, fh2] = await Promise.all([f1, f2]);
+    expect(fh1.meta.etaMs).toBe(300);
+    expect(fh2.meta.position).toBe(2);
+    expect(fh2.meta.etaMs).toBe(450);
+  });
+
+  it("keeps cold-start single-flight probe gate across headerless failures up to 3 attempts, then opens", async () => {
+    const policy = "trade-headerless-probe-policy";
+    const now = 1_700_000_000_000;
+
+    // Probe 1 completes with observedHeaders: false -> gate stays single-flight
+    const p1 = await acquireTrade2QueueTurn({ policyKey: policy, lane: "P0", nowImpl: () => now });
+    expect(getTrade2QueueStatus(policy, now).policies[policy]?.probeInFlight).toBe(true);
+    let p2Granted = false;
+    const p2Promise = acquireTrade2QueueTurn({ policyKey: policy, lane: "P0", nowImpl: () => now }).then((h) => {
+      p2Granted = true;
+      return h;
+    });
+    expect(p2Granted).toBe(false);
+
+    // Release dispatch only — p2 must still wait behind single-flight probe gate
+    p1.releaseDispatch();
+    await Promise.resolve();
+    expect(p2Granted).toBe(false);
+
+    // Complete probe 1 without headers -> p2 runs as probe 2 (still single-flight!)
+    p1.releaseComplete({ observedHeaders: false });
+    const p2 = await p2Promise;
+    expect(getTrade2QueueStatus(policy, now).policies[policy]?.probeInFlight).toBe(true);
+
+    let p3Granted = false;
+    const p3Promise = acquireTrade2QueueTurn({ policyKey: policy, lane: "P0", nowImpl: () => now }).then((h) => {
+      p3Granted = true;
+      return h;
+    });
+    p2.releaseDispatch();
+    await Promise.resolve();
+    expect(p3Granted).toBe(false);
+
+    // Complete probe 2 without headers -> p3 runs as probe 3 (still single-flight!)
+    p2.releaseComplete({ observedHeaders: false });
+    const p3 = await p3Promise;
+    expect(getTrade2QueueStatus(policy, now).policies[policy]?.probeInFlight).toBe(true);
+
+    // Complete probe 3 without headers -> threshold (3) reached, gate opens for concurrent dispatch
+    let p4Granted = false;
+    let p5Granted = false;
+    const p4Promise = acquireTrade2QueueTurn({ policyKey: policy, lane: "P0", nowImpl: () => now }).then((h) => {
+      p4Granted = true;
+      return h;
+    });
+    const p5Promise = acquireTrade2QueueTurn({ policyKey: policy, lane: "P0", nowImpl: () => now }).then((h) => {
+      p5Granted = true;
+      return h;
+    });
+    p3.releaseComplete({ observedHeaders: false });
+    const p4 = await p4Promise;
+    expect(p4Granted).toBe(true);
+    expect(getTrade2QueueStatus(policy, now).policies[policy]?.probeInFlight).toBe(false);
+    p4.releaseDispatch();
+    const p5 = await p5Promise;
+    expect(p5Granted).toBe(true);
+    p4.releaseComplete();
+    p5.releaseComplete();
+  });
+
+  it("applies soft callerKey fairness within 1s while preserving FIFO past 1s and lane priority", async () => {
+    const policy = "trade-caller-fairness-policy";
+    let now = 1_700_000_000_000;
+    const order: string[] = [];
+
+    // First request is callerA, setting lastCallerKey = "callerA"
+    const holder = await acquireTrade2QueueTurn({
+      policyKey: policy,
+      lane: "P0",
+      callerKey: "callerA",
+      nowImpl: () => now,
+    });
+
+    // callerA enqueues again at t=0, callerB arrives 200ms later (within 1s fairness window)
+    const a2 = acquireTrade2QueueTurn({
+      policyKey: policy,
+      lane: "P0",
+      callerKey: "callerA",
+      nowImpl: () => now,
+    }).then((h) => {
+      order.push("A2");
+      h.releaseComplete();
+    });
+    now += 200;
+    const b1 = acquireTrade2QueueTurn({
+      policyKey: policy,
+      lane: "P0",
+      callerKey: "callerB",
+      nowImpl: () => now,
+    }).then((h) => {
+      order.push("B1");
+      h.releaseComplete();
+    });
+
+    holder.releaseComplete();
+    await Promise.all([a2, b1]);
+    expect(order).toEqual(["B1", "A2"]);
+
+    // Past the 1s fairness window, strict FIFO applies
+    resetTrade2QueueState();
+    now = 1_700_000_010_000;
+    const fifoOrder: string[] = [];
+    const holder2 = await acquireTrade2QueueTurn({
+      policyKey: policy,
+      lane: "P0",
+      callerKey: "callerA",
+      nowImpl: () => now,
+    });
+    const aOld = acquireTrade2QueueTurn({
+      policyKey: policy,
+      lane: "P0",
+      callerKey: "callerA",
+      nowImpl: () => now,
+    }).then((h) => {
+      fifoOrder.push("A-old");
+      h.releaseComplete();
+    });
+    now += 1_500;
+    const bLate = acquireTrade2QueueTurn({
+      policyKey: policy,
+      lane: "P0",
+      callerKey: "callerB",
+      nowImpl: () => now,
+    }).then((h) => {
+      fifoOrder.push("B-late");
+      h.releaseComplete();
+    });
+
+    holder2.releaseComplete();
+    await Promise.all([aOld, bLate]);
+    expect(fifoOrder).toEqual(["A-old", "B-late"]);
+  });
+
+  it("tracks queue telemetry metrics (totalEnqueued, totalAborted, totalWaitMs, preemptions) and resets cleanly", async () => {
+    const policy = "trade-metrics-policy";
+    let now = 1_700_000_000_000;
+
+    const holder = await acquireTrade2QueueTurn({ policyKey: policy, lane: "P0", nowImpl: () => now });
+    const ac = new AbortController();
+    const aborted = acquireTrade2QueueTurn({ policyKey: policy, lane: "P3", signal: ac.signal, nowImpl: () => now });
+    const p3 = acquireTrade2QueueTurn({ policyKey: policy, lane: "P3", nowImpl: () => now });
+    now += 500;
+    const p0 = acquireTrade2QueueTurn({ policyKey: policy, lane: "P0", nowImpl: () => now });
+
+    ac.abort(new Error("cancelled"));
+    await expect(aborted).rejects.toThrow(/cancelled/);
+
+    holder.releaseComplete();
+    const h0 = await p0;
+    h0.releaseComplete();
+    const h3 = await p3;
+    h3.releaseComplete();
+
+    const m = getTrade2QueueMetrics();
+    expect(m.totalEnqueued).toBe(4);
+    expect(m.totalAborted).toBe(1);
+    expect(m.preemptions).toBe(1);
+    expect(m.totalWaitMs).toBe(500);
+    expect(m.maxDepthObserved).toBe(3);
+
+    resetTrade2QueueState();
+    expect(getTrade2QueueMetrics()).toEqual({
+      totalEnqueued: 0,
+      totalAborted: 0,
+      totalRejectedFull: 0,
+      totalWaitMs: 0,
+      preemptions: 0,
+      maxDepthObserved: 0,
+    });
+  });
+
+  it("cancels native timers immediately when sleepWithAbortSignal aborts", async () => {
+    vi.useFakeTimers();
+    try {
+      const ac = new AbortController();
+      const sleeping = sleepWithAbortSignal(30_000, undefined, ac.signal);
+      expect(vi.getTimerCount()).toBe(1);
+      ac.abort(new Error("stop sleep"));
+      await expect(sleeping).rejects.toThrow(/stop sleep/);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("evicts oldest idle policy queues when exceeding 64 entries while keeping active policies", async () => {
+    let now = 1_700_000_000_000;
+    // Keep policy-active busy (inFlight)
+    const active = await acquireTrade2QueueTurn({ policyKey: "policy-active", lane: "P0", nowImpl: () => now });
+
+    // Create and release 70 idle policies
+    for (let i = 0; i < 70; i++) {
+      now += 10;
+      const h = await acquireTrade2QueueTurn({ policyKey: `idle-policy-${i}`, lane: "P0", nowImpl: () => now });
+      h.releaseComplete();
+    }
+
+    const status = getTrade2QueueStatus();
+    const policyKeys = Object.keys(status.policies);
+    expect(policyKeys.length).toBeLessThanOrEqual(64);
+    expect(policyKeys).toContain("policy-active");
+    expect(policyKeys).not.toContain("idle-policy-0");
+    expect(policyKeys).toContain("idle-policy-69");
+
+    active.releaseComplete();
   });
 });
 

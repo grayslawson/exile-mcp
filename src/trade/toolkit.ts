@@ -380,6 +380,8 @@ export interface FindCraftSnipesParams {
   status?: "securable" | "available" | "onlineleague" | "online" | "any";
   sort?: Trade2SortOption | string;
   limit?: number;
+  /** Max ms to block on rate-limit cooldowns before giving up (default 7000). */
+  max_wait_ms?: number;
   execute?: boolean;
   live?: boolean;
   dataPath?: string;
@@ -542,7 +544,7 @@ export async function findCraftSnipes(
   }
 
   const builtMeta = buildTrade2SearchUrl(searchParams, opts.defaultLeague);
-  const res = await searchTrade2({ ...searchParams, limit: params.limit }, opts);
+  const res = await searchTrade2({ ...searchParams, limit: params.limit, max_wait_ms: params.max_wait_ms }, opts);
 
   const analyzedItems: CraftSnipeItemAnalysis[] = res.items.map((item) => {
     const pool = resolveBundledModPool(item.baseType || params.base_type || category || "", params.dataPath);
@@ -621,6 +623,8 @@ export interface FindCraftFixSnipesParams {
   status?: "securable" | "available" | "onlineleague" | "online" | "any";
   sort?: Trade2SortOption | string;
   limit?: number;
+  /** Max ms to block on rate-limit cooldowns before giving up (default 7000). */
+  max_wait_ms?: number;
   execute?: boolean;
   live?: boolean;
   dataPath?: string;
@@ -825,7 +829,7 @@ export async function findCraftFixSnipes(
   }
 
   const builtMeta = buildTrade2SearchUrl(searchParams, opts.defaultLeague);
-  const res = await searchTrade2({ ...searchParams, limit: params.limit }, opts);
+  const res = await searchTrade2({ ...searchParams, limit: params.limit, max_wait_ms: params.max_wait_ms }, opts);
 
   const analyzed: CraftFixSnipeItemAnalysis[] = res.items.map((item) => {
     const pool = resolveBundledModPool(item.baseType || params.base_type || category || "", params.dataPath);
@@ -1023,6 +1027,8 @@ export interface FindPobUpgradesParams {
   rarity?: "normal" | "magic" | "rare" | "unique" | "nonunique";
   sort?: Trade2SortOption | string;
   limit?: number;
+  /** Max ms to block on rate-limit cooldowns before giving up (default 7000). */
+  max_wait_ms?: number;
   execute?: boolean;
   live?: boolean;
   /** Restricts listings to one defence profile; "any" disables it. Defaults to the equipped item's base. */
@@ -1795,7 +1801,10 @@ export async function findPobUpgrades(
     };
   }
 
-  const res = await searchTrade2({ ...searchParams, limit: params.limit, spread_sample: params.spread_sample }, opts);
+  const res = await searchTrade2(
+    { ...searchParams, limit: params.limit, spread_sample: params.spread_sample, max_wait_ms: params.max_wait_ms },
+    opts,
+  );
   // Server-side filters are a prefilter; re-check each listing's base, resists, attributes, and spirit against deficits.
   const kept: Trade2SearchItem[] = [];
   const dropped: string[] = [];

@@ -163,6 +163,12 @@ export interface UpgradeSearchParams {
   base_type?: string;
   /** Restricts candidates to one defence profile; "any" disables the restriction. Defaults to the current item's base. */
   defence_profile?: DefenceOverride;
+  /** Queue priority lane for live Trade2 calls (defaults to "P0" for single-slot interactive lookups). */
+  priority?: Trade2SearchOptions["priority"];
+  /** Max ms to block on rate-limit cooldowns before returning a rate_limited error. */
+  maxWaitMs?: number;
+  /** Alias for maxWaitMs (matches Trade2LiveSearchParams.max_wait_ms). */
+  max_wait_ms?: number;
   preferences?: UpgradePreferences;
 }
 
@@ -692,9 +698,21 @@ export async function searchUpgrades(
     };
   }
 
+  const resolvedPriority = opts.priority ?? params.priority ?? "P0";
+  const resolvedMaxWaitMs = opts.maxWaitMs ?? params.maxWaitMs ?? params.max_wait_ms;
   const live = await searchTrade2(
-    { ...queryParams, limit: 10, ...(params.budget_div >= 2 ? { spread_sample: true } : {}) },
-    { ...opts, defaultLeague: league },
+    {
+      ...queryParams,
+      limit: 10,
+      ...(params.budget_div >= 2 ? { spread_sample: true } : {}),
+      ...(resolvedMaxWaitMs !== undefined ? { max_wait_ms: resolvedMaxWaitMs } : {}),
+    },
+    {
+      ...opts,
+      defaultLeague: league,
+      priority: resolvedPriority,
+      ...(resolvedMaxWaitMs !== undefined ? { maxWaitMs: resolvedMaxWaitMs } : {}),
+    },
   );
   const rejected: UpgradeSearchResult["rejected"] = [];
   const ranked: Array<UpgradeCandidate & { _score: number }> = [];

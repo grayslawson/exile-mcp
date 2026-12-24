@@ -14,6 +14,9 @@ export interface ExchangeRates {
 }
 
 const RATE_TTL_MS = 5 * 60_000;
+/** Extended TTL for stale exchange-rate fallback during upstream outages/429s (24 hours). */
+export const TRADE2_EXCHANGE_STALE_DISK_TTL_MS = 24 * 60 * 60 * 1000;
+const TRADE2_EXCHANGE_STALE_DISK_NAMESPACE = "exchange-stale";
 const MAX_RATE_CACHE_ENTRIES = 50;
 const rateCache = new Map<string, { expiresAt: number; rates: ExchangeRates }>();
 const inFlightPairs = new Map<string, Promise<number | null>>();
@@ -122,17 +125,74 @@ async function fetchPair(
 
 /**
  * Fetches direct `exalted` per `divine` ratio from the Trade2 Currency Exchange.
+ * Forwards all options and coalesces concurrent callers via `inFlightPairs`.
  * Returns `null` on upstream error or rate-limit failure; never throws.
  */
 export async function fetchDirectExPerDivine(
   league: string,
   opts: Trade2SearchOptions = {},
 ): Promise<number | null> {
-  try {
-    return await fetchPair(league, "exalted", "divine", opts);
-  } catch {
-    return null;
+  const nowImpl = opts.nowImpl ?? Date.now;
+  const now = nowImpl();
+  const diskKey = `${league.trim().toLowerCase()}:exalted:divine`;
+  const skipCacheRead = Boolean(opts.bypassCache || opts.noCache);
+  const skipCacheWrite = Boolean(opts.noCache);
+
+  if (!skipCacheRead) {
+    const diskHit = readTrade2DiskCache<number>("exchange", diskKey, {
+      cacheDir: opts.cacheDir,
+      nowImpl,
+      noCache: opts.noCache,
+    });
+    if (typeof diskHit === "number" && Number.isFinite(diskHit) && diskHit > 0) {
+      return diskHit;
+    }
   }
+
+  try {
+    const value = await fetchPair(league, "exalted", "divine", {
+      ...opts,
+      cacheDir: opts.cacheDir,
+      rateLimitStateFile: opts.rateLimitStateFile,
+      jitterMs: opts.jitterMs,
+      priority: opts.priority,
+      signal: opts.signal,
+      ipcSocketPath: opts.ipcSocketPath,
+      maxWaitMs: opts.maxWaitMs,
+    });
+    if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+      if (!skipCacheWrite) {
+        const diskTtlMs = opts.cacheTtlMs ?? TRADE2_EXCHANGE_DISK_TTL_MS;
+        if (diskTtlMs > 0) {
+          writeTrade2DiskCache("exchange", diskKey, value, diskTtlMs, {
+            cacheDir: opts.cacheDir,
+            nowImpl,
+            noCache: opts.noCache,
+          });
+        }
+        writeTrade2DiskCache(TRADE2_EXCHANGE_STALE_DISK_NAMESPACE, diskKey, value, TRADE2_EXCHANGE_STALE_DISK_TTL_MS, {
+          cacheDir: opts.cacheDir,
+          nowImpl,
+          noCache: opts.noCache,
+        });
+      }
+      return value;
+    }
+  } catch {
+    // rate limit / network: fall back to stale below
+  }
+
+  if (!opts.noCache) {
+    const stale = readTrade2DiskCache<number>(TRADE2_EXCHANGE_STALE_DISK_NAMESPACE, diskKey, {
+      cacheDir: opts.cacheDir,
+      nowImpl: () => now,
+      noCache: false,
+    });
+    if (typeof stale === "number" && Number.isFinite(stale) && stale > 0) {
+      return stale;
+    }
+  }
+  return null;
 }
 
 /** Fetches chaos/exalted/divine rates from the Trade2 Currency Exchange; never throws (returns "unavailable"). */
@@ -144,9 +204,9 @@ export async function fetchExchangeRates(league: string, opts: Trade2SearchOptio
   const skipCacheWrite = Boolean(opts.noCache);
 
   if (!skipCacheRead) {
-    const hit = lruGet(rateCache, league);
+    const hit = lruGet(rateCache, diskKey);
     if (hit && hit.expiresAt > now) return hit.rates;
-    if (hit) rateCache.delete(league);
+    if (hit) rateCache.delete(diskKey);
 
     const diskHit = readTrade2DiskCache<ExchangeRates>("exchange", diskKey, {
       cacheDir: opts.cacheDir,
@@ -154,7 +214,7 @@ export async function fetchExchangeRates(league: string, opts: Trade2SearchOptio
       noCache: opts.noCache,
     });
     if (diskHit) {
-      lruSet(rateCache, league, { expiresAt: now + RATE_TTL_MS, rates: diskHit }, MAX_RATE_CACHE_ENTRIES);
+      lruSet(rateCache, diskKey, { expiresAt: now + RATE_TTL_MS, rates: diskHit }, MAX_RATE_CACHE_ENTRIES);
       return diskHit;
     }
 
@@ -185,8 +245,18 @@ export async function fetchExchangeRates(league: string, opts: Trade2SearchOptio
             : "unavailable",
       fetchedAt: new Date(now).toISOString(),
     };
+    if (rates.source === "unavailable" && !opts.noCache) {
+      const stale = readTrade2DiskCache<ExchangeRates>(TRADE2_EXCHANGE_STALE_DISK_NAMESPACE, diskKey, {
+        cacheDir: opts.cacheDir,
+        nowImpl,
+        noCache: false,
+      });
+      if (stale && stale.source !== "unavailable") {
+        return stale;
+      }
+    }
     if (!skipCacheWrite && rates.source !== "unavailable") {
-      lruSet(rateCache, league, { expiresAt: now + RATE_TTL_MS, rates }, MAX_RATE_CACHE_ENTRIES);
+      lruSet(rateCache, diskKey, { expiresAt: now + RATE_TTL_MS, rates }, MAX_RATE_CACHE_ENTRIES);
       const diskTtlMs = opts.cacheTtlMs ?? TRADE2_EXCHANGE_DISK_TTL_MS;
       if (diskTtlMs > 0) {
         writeTrade2DiskCache("exchange", diskKey, rates, diskTtlMs, {
@@ -194,6 +264,26 @@ export async function fetchExchangeRates(league: string, opts: Trade2SearchOptio
           nowImpl,
           noCache: opts.noCache,
         });
+      }
+      if (rates.source === "trade2_exchange") {
+        writeTrade2DiskCache(TRADE2_EXCHANGE_STALE_DISK_NAMESPACE, diskKey, rates, TRADE2_EXCHANGE_STALE_DISK_TTL_MS, {
+          cacheDir: opts.cacheDir,
+          nowImpl,
+          noCache: opts.noCache,
+        });
+      } else {
+        const existingStale = readTrade2DiskCache<ExchangeRates>(TRADE2_EXCHANGE_STALE_DISK_NAMESPACE, diskKey, {
+          cacheDir: opts.cacheDir,
+          nowImpl,
+          noCache: false,
+        });
+        if (!existingStale || existingStale.source !== "trade2_exchange") {
+          writeTrade2DiskCache(TRADE2_EXCHANGE_STALE_DISK_NAMESPACE, diskKey, rates, TRADE2_EXCHANGE_STALE_DISK_TTL_MS, {
+            cacheDir: opts.cacheDir,
+            nowImpl,
+            noCache: opts.noCache,
+          });
+        }
       }
     }
     return rates;

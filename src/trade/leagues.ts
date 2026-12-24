@@ -6,7 +6,10 @@ import { fetchTrade2WithRateLimit, TRADE2_API_BASE, type Trade2SearchOptions } f
 
 /** Default TTL for cached `/api/trade2/data/leagues` responses (24 hours). */
 export const TRADE2_LEAGUES_TTL_MS = 24 * 60 * 60 * 1000;
+/** Extended TTL for stale `/api/trade2/data/leagues` fallback during upstream outages/429s (7 days). */
+export const TRADE2_LEAGUES_STALE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const TRADE2_LEAGUES_DISK_NAMESPACE = "data-leagues";
+const TRADE2_LEAGUES_STALE_DISK_NAMESPACE = "data-leagues-stale";
 const TRADE2_LEAGUES_DISK_KEY = "trade2-leagues-v1";
 
 export interface Trade2LeagueEntry {
@@ -57,6 +60,20 @@ export async function fetchTrade2Leagues(opts: Trade2SearchOptions = {}): Promis
     }
   }
 
+  const readStaleOrDefault = (): Trade2LeagueEntry[] => {
+    if (!opts.noCache) {
+      const stale = readTrade2DiskCache<Trade2LeagueEntry[]>(
+        TRADE2_LEAGUES_STALE_DISK_NAMESPACE,
+        TRADE2_LEAGUES_DISK_KEY,
+        { cacheDir: opts.cacheDir, nowImpl, noCache: false },
+      );
+      if (Array.isArray(stale) && stale.length > 0) {
+        return stale.map((l) => ({ ...l }));
+      }
+    }
+    return defaultLeagueFallback();
+  };
+
   const run = async (): Promise<Trade2LeagueEntry[]> => {
     try {
       const res = await fetchTrade2WithRateLimit(
@@ -84,7 +101,7 @@ export async function fetchTrade2Leagues(opts: Trade2SearchOptions = {}): Promis
           ipcSocketPath: opts.ipcSocketPath,
         },
       );
-      if (!res.ok) return defaultLeagueFallback();
+      if (!res.ok) return readStaleOrDefault();
 
       const json = await readResponseJsonWithCap<{ result?: unknown }>(res, undefined, "Trade2 /data/leagues");
       const rawList = Array.isArray(json?.result) ? json.result : [];
@@ -100,7 +117,7 @@ export async function fetchTrade2Leagues(opts: Trade2SearchOptions = {}): Promis
         });
       }
 
-      if (leagues.length === 0) return defaultLeagueFallback();
+      if (leagues.length === 0) return readStaleOrDefault();
       const poe2Only = leagues.filter((l) => !l.realm || l.realm.toLowerCase() === "poe2");
       const finalLeagues = poe2Only.length > 0 ? poe2Only : leagues;
 
@@ -114,10 +131,17 @@ export async function fetchTrade2Leagues(opts: Trade2SearchOptions = {}): Promis
           opts.cacheTtlMs ?? TRADE2_LEAGUES_TTL_MS,
           { cacheDir: opts.cacheDir, nowImpl, noCache: opts.noCache },
         );
+        writeTrade2DiskCache(
+          TRADE2_LEAGUES_STALE_DISK_NAMESPACE,
+          TRADE2_LEAGUES_DISK_KEY,
+          finalLeagues,
+          TRADE2_LEAGUES_STALE_TTL_MS,
+          { cacheDir: opts.cacheDir, nowImpl, noCache: opts.noCache },
+        );
       }
       return finalLeagues.map((l) => ({ ...l }));
     } catch {
-      return defaultLeagueFallback();
+      return readStaleOrDefault();
     }
   };
 

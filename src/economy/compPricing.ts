@@ -1,19 +1,17 @@
 import { createHash } from "node:crypto";
 import { MAX_ITEM_TEXT_BYTES } from "../crafting/parser.js";
-import { lruGet, lruSet, readResponseJsonWithCap } from "../net/httpLimits.js";
-import { resolveUserAgent } from "../net/userAgent.js";
+import { lruGet, lruSet } from "../net/httpLimits.js";
 import {
   ensureTrade2StatsLoaded,
-  fetchTrade2WithRateLimit,
+  getTrade2RateLimitCooldownMs,
   searchTrade2,
-  TRADE2_API_BASE,
   Trade2RequestError,
   type Trade2ItemPrice,
   type Trade2SearchOptions,
 } from "../trade/search.js";
-import { exchangeRateFromResponse, fetchExchangeRates, type ExchangeRates } from "../trade/exchange.js";
+import { fetchDirectExPerDivine, fetchExchangeRates, type ExchangeRates } from "../trade/exchange.js";
 import type { Trade2LiveSearchParams } from "../trade/search.js";
-import { hasTrade2DynamicStats, resolveTrade2StatId } from "../trade/url.js";
+import { hasTrade2DynamicStats, resolveTrade2StatId, resolveTradeLeague } from "../trade/url.js";
 import { fetchPoe2ScoutPrices } from "../meta/fetchers.js";
 import { readTrade2DiskCache, writeTrade2DiskCache } from "../trade/diskCache.js";
 import { loadLiveCalibrationProfile, recordLiveCalibrationObservation } from "./calibration.js";
@@ -259,8 +257,26 @@ function getCompLevelCacheTtlMs(): number {
   return DEFAULT_COMP_LEVEL_CACHE_TTL_MS;
 }
 
-/** Relaxation levels searched concurrently after level 0 misses (default 2; capped at 3; env-overridable, 1 = serial). */
-function getCompLevelConcurrency(): number {
+function canonicalizeForKey(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalizeForKey);
+  if (value && typeof value === "object") {
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      const v = (value as Record<string, unknown>)[key];
+      if (v !== undefined) sorted[key] = canonicalizeForKey(v);
+    }
+    return sorted;
+  }
+  return value;
+}
+
+function canonicalStableStringify(value: unknown): string {
+  return JSON.stringify(canonicalizeForKey(value));
+}
+
+/** Relaxation levels searched concurrently after level 0 misses (1 for P3 background scans; default 2, capped at 3 for interactive). */
+function getCompLevelConcurrency(priority?: Trade2SearchOptions["priority"]): number {
+  if (priority === "P3") return 1;
   const raw = process.env.EXILE_MCP_COMP_LEVEL_CONCURRENCY?.trim();
   const n = raw ? Number(raw) : 2;
   if (!Number.isFinite(n) || n < 1) return 1;
@@ -279,7 +295,11 @@ async function searchCompLevel(
   const cacheTtl = getCompLevelCacheTtlMs();
   const noCache = trade?.noCache === true || trade?.bypassCache === true;
   const cacheOpts = { cacheDir: trade?.cacheDir, noCache, nowImpl: trade?.nowImpl };
-  const cacheKey = JSON.stringify({ v: COMP_LEVEL_CACHE_VERSION, league, params });
+  const cacheKey = canonicalStableStringify({
+    v: COMP_LEVEL_CACHE_VERSION,
+    league: league.trim().toLowerCase(),
+    params,
+  });
   if (!noCache && cacheTtl > 0) {
     const cached = readTrade2DiskCache<CompLevelCacheEntry>(COMP_LEVEL_CACHE_NAMESPACE, cacheKey, cacheOpts);
     if (cached && typeof cached.total === "number" && Array.isArray(cached.prices) && Array.isArray(cached.items)) {
@@ -1181,38 +1201,6 @@ export function summarizeCompPrices(prices: number[]): { q1: number; median: num
   };
 }
 
-async function fetchDirectExPerDivine(league: string, opts: Trade2SearchOptions = {}): Promise<number | null> {
-  try {
-    const url = `${TRADE2_API_BASE}/exchange/poe2/${encodeURIComponent(league)}`;
-    const res = await fetchTrade2WithRateLimit(
-      url,
-      {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          accept: "application/json",
-          "user-agent": resolveUserAgent(opts.userAgent),
-        },
-        body: JSON.stringify({ query: { status: { option: "online" }, have: ["exalted"], want: ["divine"] }, sort: { have: "asc" }, engine: "new" }),
-      },
-      "trade-exchange",
-      `https://www.pathofexile.com/trade2/exchange/poe2/${encodeURIComponent(league)}`,
-      {
-        fetchImpl: opts.fetchImpl ?? fetch,
-        sleepImpl: opts.sleepImpl ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
-        nowImpl: opts.nowImpl ?? Date.now,
-        maxRetries: opts.maxRetries ?? 1,
-        maxWaitMs: opts.maxWaitMs ?? 10_000,
-      },
-    );
-    return res.ok
-      ? exchangeRateFromResponse(await readResponseJsonWithCap(res, undefined, "Trade2 direct exchange"), "exalted", "divine")
-      : null;
-  } catch {
-    return null;
-  }
-}
-
 async function resolveCompExchangeRates(league: string, opts: Trade2SearchOptions = {}): Promise<ExchangeRates> {
   const rates = await fetchExchangeRates(league, opts);
   const suspiciousExRate =
@@ -1271,8 +1259,9 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
   const allowHeuristicGuess = input.allowHeuristicGuess === true;
   const nowImpl = input.trade?.nowImpl ?? Date.now;
   const bypassResultCache = !live || input.trade?.bypassCache === true || input.trade?.noCache === true;
-  const itemTextHash = createHash("sha256").update(input.item_text, "utf8").digest("hex");
-  const cacheLeagueKey = (input.league ?? input.trade?.defaultLeague ?? "Standard").trim().toLowerCase();
+  const normalizedItemText = input.item_text.replace(/\r\n?/g, "\n").trim();
+  const itemTextHash = createHash("sha256").update(normalizedItemText, "utf8").digest("hex");
+  const cacheLeagueKey = resolveTradeLeague(input.league, input.trade?.defaultLeague).trim().toLowerCase();
   const resultCacheKey = [
     itemTextHash,
     cacheLeagueKey,
@@ -1675,7 +1664,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
   const queue: Array<{ i: number; candidate: CompLevelCandidate; report: CompLevelReport }> = [];
   const seen = new Set<string>();
   for (const [i, candidate] of levelCandidates.entries()) {
-    const key = JSON.stringify(candidate.params);
+    const key = canonicalStableStringify(candidate.params);
     if (seen.has(key)) continue;
     seen.add(key);
     const report: CompLevelReport = { level: i, stats: candidate.labels, total: 0, priced: 0, usable: 0 };
@@ -1863,7 +1852,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
       pointer = 1;
       continue;
     }
-    const wave = queue.slice(pointer, pointer + getCompLevelConcurrency());
+    const wave = queue.slice(pointer, pointer + getCompLevelConcurrency(input.trade?.priority));
     pointer += wave.length;
     const results = await Promise.all(wave.map((w) => runLevel(w.i, w.candidate, w.report)));
     for (const r of results) {
@@ -1923,7 +1912,23 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
   let fracturedFloorOutliers = 0;
   let fracturedFloorLevel: number | null = null;
   let fracturedFloorReport: CompLevelReport | null = null;
-  if (cleanBasePlan?.fracturedFloorCandidate && (!best || best.report.usable < minComps)) {
+  const earlierRateLimitedOrBlocked = levels.some(
+    (l) =>
+      l.errorCode === "rate_limited" ||
+      l.errorCode === "cloudflare_blocked" ||
+      (l.error && /rate[_ ]limit|\b429\b|cloudflare/i.test(l.error)),
+  );
+  const nowForFractured = nowImpl();
+  const cooldownActiveForFractured =
+    getTrade2RateLimitCooldownMs("trade-search", nowForFractured) > 0 ||
+    getTrade2RateLimitCooldownMs("trade-fetch", nowForFractured) > 0;
+  if (
+    cleanBasePlan?.fracturedFloorCandidate &&
+    (!best || best.report.usable < minComps) &&
+    !earlierRateLimitedOrBlocked &&
+    !cooldownActiveForFractured &&
+    !input.trade?.signal?.aborted
+  ) {
     const fc = cleanBasePlan.fracturedFloorCandidate;
     const fcLevel = levelCandidates.length;
     const report: CompLevelReport = { level: fcLevel, stats: fc.labels, total: 0, priced: 0, usable: 0 };

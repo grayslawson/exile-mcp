@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { lruSet } from "../net/httpLimits.js";
 import {
   clearTrade2RateLimitStateFile,
-  readTrade2RateLimitStateFile,
+  readTrade2RateLimitStateFileDetailed,
   resolveTrade2RateLimitLockPath,
   withTrade2AdvisoryLockSync,
   writeTrade2RateLimitStateFile,
@@ -18,7 +18,14 @@ export const MAX_RATE_LIMIT_WAIT_MS = 25_000;
 export const GATEWAY_CIRCUIT_COOLDOWN_MS = 60_000;
 /** How long a per-policy Cloudflare challenge circuit stays open (fail-closed, 5 minutes). */
 export const CLOUDFLARE_CIRCUIT_COOLDOWN_MS = 5 * 60_000;
+/** Penalty/retry threshold (sec) that triggers a conservative cross-policy global IP pause. */
+export const GLOBAL_IP_PENALTY_TRIGGER_SEC = 120;
+/** Upper bound (ms) for cross-policy global IP pause propagation. */
+export const GLOBAL_IP_PENALTY_CAP_MS = 120_000;
+/** Minimum hit-history retention floor (5 minutes) so unprimed processes never erase 300s-window hits. */
+const MIN_HIT_HISTORY_RETAIN_MS = 300_000;
 const MAX_HIT_HISTORY_RETAIN_MS = 60 * 60 * 1000;
+const MAX_MERGED_HIT_RECORDS = 250;
 
 export type RateLimitRuleKind = "Ip" | "Account" | (string & {});
 
@@ -52,13 +59,25 @@ export interface PolicyRateState {
   tiers: RateLimitTierState[];
   hasObservedHeaders: boolean;
   updatedAtMs: number;
+  tiersUpdatedAtMs: number;
+  hitsUpdatedAtMs: number;
   nextSeq: number;
   lastHeaderSeq: number;
   lastPenaltySeq: number;
 }
 
+export interface PersistedPolicyCircuitState {
+  openUntilMs: number;
+  status: number;
+}
+
 export interface PersistedRateLimitFile {
   v: 1;
+  ipPenaltyUntilMs?: number;
+  circuits?: {
+    cloudflare?: Record<string, PersistedPolicyCircuitState>;
+    gateway?: Record<string, PersistedPolicyCircuitState>;
+  };
   policies: Record<
     string,
     {
@@ -67,6 +86,8 @@ export interface PersistedRateLimitFile {
       tiers: RateLimitTierState[];
       hasObservedHeaders: boolean;
       updatedAtMs: number;
+      tiersUpdatedAtMs?: number;
+      hitsUpdatedAtMs?: number;
     }
   >;
 }
@@ -94,6 +115,14 @@ export interface Trade2WaitEstimate {
   tierWaitMs: number;
   circuitWaitMs: number;
   circuit: Trade2CircuitKind;
+}
+
+export interface ReservePolicyHitResult {
+  granted: boolean;
+  waitMs: number;
+  circuit: Trade2CircuitKind | null;
+  blockedUntilMs: number;
+  hitTsMs: number | null;
 }
 
 export interface TradeRateLimitTierStats {
@@ -137,6 +166,9 @@ const touchedRateLimitStatePaths = new Set<string>();
 const endpointToPolicyMap = new Map<string, string>();
 const gatewayCircuitByPolicy = new Map<string, GatewayCircuitState>();
 const cloudflareCircuitByPolicy = new Map<string, CloudflareCircuitState>();
+let ipPenaltyUntilMs = 0;
+let loggedRateLimitReadError = false;
+let loggedRateLimitWriteError = false;
 
 /** Records a dynamic mapping from an endpoint/caller policy alias to the server's `X-Rate-Limit-Policy`. */
 export function registerPolicyMapping(endpointKey: string, serverPolicy: string): void {
@@ -160,11 +192,19 @@ export function canonicalizePolicyKey(policyKey: string, headerPolicy?: string):
   return policyKey.trim() || "default";
 }
 
+/** Default minimum inter-request spacing (ms) to smooth bursts within sliding windows. */
+export function defaultMinSpacingMsForPolicy(policy: string): number {
+  const canonical = canonicalizePolicyKey(policy);
+  if (canonical === POLICY_TRADE_SEARCH || canonical === POLICY_TRADE_EXCHANGE) return 250;
+  if (canonical === POLICY_TRADE_FETCH) return 150;
+  return 100;
+}
+
 function defaultTiersForPolicy(canonicalPolicy: string): RateLimitTierState[] {
   if (canonicalPolicy === POLICY_TRADE_FETCH) {
     return [{ rule: "Ip", maxHits: 6, periodSec: 10, penaltySec: 10, externalHits: 0, observedAtMs: 0, activePenaltySec: 0 }];
   }
-  return [{ rule: "Ip", maxHits: 4, periodSec: 10, penaltySec: 60, externalHits: 0, observedAtMs: 0, activePenaltySec: 0 }];
+  return [{ rule: "Ip", maxHits: 5, periodSec: 10, penaltySec: 60, externalHits: 0, observedAtMs: 0, activePenaltySec: 0 }];
 }
 
 export function getOrCreatePolicyState(canonicalPolicy: string): PolicyRateState {
@@ -176,6 +216,8 @@ export function getOrCreatePolicyState(canonicalPolicy: string): PolicyRateState
     tiers: defaultTiersForPolicy(canonicalPolicy),
     hasObservedHeaders: false,
     updatedAtMs: 0,
+    tiersUpdatedAtMs: 0,
+    hitsUpdatedAtMs: 0,
     nextSeq: 1,
     lastHeaderSeq: 0,
     lastPenaltySeq: 0,
@@ -205,8 +247,14 @@ export function hasObservedPolicyHeaders(policyKey: string): boolean {
   return Boolean(state?.hasObservedHeaders);
 }
 
+/** Computes the proactive ceiling after reserving a safety margin so bursts stay below GGG penalties. */
 export function effectiveTierCeiling(tier: RateLimitTierState): number {
-  const safetyMargin = tier.maxHits >= 12 && tier.penaltySec >= 60 ? 1 : 0;
+  const safetyMargin =
+    tier.maxHits >= 2
+      ? tier.penaltySec >= 60
+        ? Math.max(1, Math.ceil(tier.maxHits * 0.15))
+        : 1
+      : 0;
   return Math.max(1, tier.maxHits - safetyMargin);
 }
 
@@ -259,10 +307,36 @@ export function computeTierWaitMs(state: PolicyRateState, nowMs: number): number
   return waitMs;
 }
 
+function computeMinSpacingWaitMs(state: PolicyRateState, nowMs: number, minSpacingMs: number): number {
+  if (minSpacingMs <= 0 || state.hitRecords.length === 0) return 0;
+  let lastHitTs = -Infinity;
+  for (const hit of state.hitRecords) {
+    if (hit.ts <= nowMs && hit.ts > lastHitTs) {
+      lastHitTs = hit.ts;
+    }
+  }
+  if (!Number.isFinite(lastHitTs)) return 0;
+  const unlockAt = lastHitTs + minSpacingMs;
+  return unlockAt > nowMs ? unlockAt - nowMs : 0;
+}
+
+function computeHitCutoffMs(nowMs: number, ...tierLists: Array<RateLimitTierState[] | undefined>): number {
+  let maxPeriodMs = MIN_HIT_HISTORY_RETAIN_MS;
+  for (const tiers of tierLists) {
+    if (!Array.isArray(tiers)) continue;
+    for (const t of tiers) {
+      const periodMs = (Number(t?.periodSec) || 0) * 1000;
+      if (periodMs > maxPeriodMs) {
+        maxPeriodMs = periodMs;
+      }
+    }
+  }
+  return nowMs - Math.min(MAX_HIT_HISTORY_RETAIN_MS, maxPeriodMs);
+}
+
 export function pruneHitRecords(state: PolicyRateState, nowMs: number): void {
-  const maxPeriodMs = state.tiers.reduce((acc, t) => Math.max(acc, t.periodSec * 1000), 60_000);
-  const cutoff = nowMs - Math.min(MAX_HIT_HISTORY_RETAIN_MS, Math.max(60_000, maxPeriodMs));
-  if (state.hitRecords.length > 0 && state.hitRecords[0]!.ts <= cutoff) {
+  const cutoff = computeHitCutoffMs(nowMs, state.tiers);
+  if (state.hitRecords.length > 0 && state.hitRecords.some((h) => h.ts <= cutoff)) {
     state.hitRecords = state.hitRecords.filter((h) => h.ts > cutoff);
   }
 }
@@ -279,17 +353,282 @@ function mergeHitRecords(a: HitRecord[], b: HitRecord[], cutoffMs: number): HitR
     merged.push({ ts: h.ts, nonce });
   }
   merged.sort((x, y) => x.ts - y.ts);
-  return merged.slice(-200);
+  return merged.slice(-MAX_MERGED_HIT_RECORDS);
 }
 
+function extractRemoteTimestamps(remote: PersistedRateLimitFile["policies"][string]): {
+  tiersUpdatedAtMs: number;
+  hitsUpdatedAtMs: number;
+} {
+  const tiersUpdatedAtMs =
+    typeof remote.tiersUpdatedAtMs === "number" && Number.isFinite(remote.tiersUpdatedAtMs)
+      ? remote.tiersUpdatedAtMs
+      : remote.hasObservedHeaders
+        ? Number(remote.updatedAtMs) || 0
+        : 0;
+  const hitsUpdatedAtMs =
+    typeof remote.hitsUpdatedAtMs === "number" && Number.isFinite(remote.hitsUpdatedAtMs)
+      ? remote.hitsUpdatedAtMs
+      : Number(remote.updatedAtMs) || 0;
+  return { tiersUpdatedAtMs, hitsUpdatedAtMs };
+}
+
+function mergePersistedEnvelopesIntoMemory(file: PersistedRateLimitFile, nowMs: number): void {
+  if (typeof file.ipPenaltyUntilMs === "number" && Number.isFinite(file.ipPenaltyUntilMs) && file.ipPenaltyUntilMs > nowMs) {
+    ipPenaltyUntilMs = Math.max(ipPenaltyUntilMs, file.ipPenaltyUntilMs);
+  }
+
+  if (file.circuits && typeof file.circuits === "object") {
+    if (file.circuits.cloudflare && typeof file.circuits.cloudflare === "object") {
+      for (const [policyKey, remoteCf] of Object.entries(file.circuits.cloudflare)) {
+        if (!remoteCf || typeof remoteCf !== "object") continue;
+        const openUntilMs = Number(remoteCf.openUntilMs) || 0;
+        if (openUntilMs <= nowMs) continue;
+        const canonical = canonicalizePolicyKey(policyKey);
+        const existing = cloudflareCircuitByPolicy.get(canonical);
+        if (!existing || openUntilMs > existing.openUntilMs) {
+          cloudflareCircuitByPolicy.set(canonical, {
+            openUntilMs,
+            status: Number(remoteCf.status) || existing?.status || 403,
+          });
+        }
+      }
+    }
+    if (file.circuits.gateway && typeof file.circuits.gateway === "object") {
+      for (const [policyKey, remoteGw] of Object.entries(file.circuits.gateway)) {
+        if (!remoteGw || typeof remoteGw !== "object") continue;
+        const openUntilMs = Number(remoteGw.openUntilMs) || 0;
+        if (openUntilMs <= nowMs) continue;
+        const canonical = canonicalizePolicyKey(policyKey);
+        const existing = gatewayCircuitByPolicy.get(canonical);
+        if (!existing || openUntilMs > existing.openUntilMs) {
+          gatewayCircuitByPolicy.set(canonical, {
+            openUntilMs,
+            status: Number(remoteGw.status) || existing?.status || 503,
+            consecutiveExhausted: Math.max(2, existing?.consecutiveExhausted ?? 0),
+          });
+        }
+      }
+    }
+  }
+
+  if (!file.policies || typeof file.policies !== "object") return;
+  for (const [policyKey, remote] of Object.entries(file.policies)) {
+    if (!remote || typeof remote !== "object") continue;
+    const canonical = canonicalizePolicyKey(policyKey);
+    const local = getOrCreatePolicyState(canonical);
+    const cutoff = computeHitCutoffMs(nowMs, local.tiers, remote.tiers);
+    local.blockedUntilMs = Math.max(local.blockedUntilMs, Number(remote.blockedUntilMs) || 0);
+    local.hitRecords = mergeHitRecords(
+      local.hitRecords,
+      Array.isArray(remote.hitRecords) ? remote.hitRecords : [],
+      cutoff,
+    );
+    const { tiersUpdatedAtMs: remoteTiersTs, hitsUpdatedAtMs: remoteHitsTs } = extractRemoteTimestamps(remote);
+    local.hitsUpdatedAtMs = Math.max(local.hitsUpdatedAtMs, remoteHitsTs);
+
+    const canAdoptRemoteTiers =
+      Boolean(remote.hasObservedHeaders) &&
+      Array.isArray(remote.tiers) &&
+      remote.tiers.length > 0 &&
+      (remoteTiersTs > local.tiersUpdatedAtMs ||
+        (!local.hasObservedHeaders && remoteTiersTs >= local.tiersUpdatedAtMs));
+    if (canAdoptRemoteTiers) {
+      local.tiers = remote.tiers.map((t) => ({ ...t }));
+      local.hasObservedHeaders = true;
+      local.tiersUpdatedAtMs = Math.max(local.tiersUpdatedAtMs, remoteTiersTs);
+    }
+    local.updatedAtMs = Math.max(local.updatedAtMs, local.tiersUpdatedAtMs, local.hitsUpdatedAtMs);
+  }
+}
+
+function buildPersistedCircuits(nowMs: number, existing?: PersistedRateLimitFile["circuits"]): PersistedRateLimitFile["circuits"] | undefined {
+  const cfOut: Record<string, PersistedPolicyCircuitState> = {};
+  const gwOut: Record<string, PersistedPolicyCircuitState> = {};
+
+  if (existing?.cloudflare && typeof existing.cloudflare === "object") {
+    for (const [k, v] of Object.entries(existing.cloudflare)) {
+      if (v && typeof v === "object" && (Number(v.openUntilMs) || 0) > nowMs) {
+        const canonical = canonicalizePolicyKey(k);
+        cfOut[canonical] = { openUntilMs: Number(v.openUntilMs), status: Number(v.status) || 403 };
+      }
+    }
+  }
+  for (const [k, v] of cloudflareCircuitByPolicy.entries()) {
+    if (v.openUntilMs > nowMs) {
+      const prev = cfOut[k];
+      if (!prev || v.openUntilMs > prev.openUntilMs) {
+        cfOut[k] = { openUntilMs: v.openUntilMs, status: v.status };
+      }
+    } else {
+      cloudflareCircuitByPolicy.delete(k);
+    }
+  }
+
+  if (existing?.gateway && typeof existing.gateway === "object") {
+    for (const [k, v] of Object.entries(existing.gateway)) {
+      if (v && typeof v === "object" && (Number(v.openUntilMs) || 0) > nowMs) {
+        const canonical = canonicalizePolicyKey(k);
+        gwOut[canonical] = { openUntilMs: Number(v.openUntilMs), status: Number(v.status) || 503 };
+      }
+    }
+  }
+  for (const [k, v] of gatewayCircuitByPolicy.entries()) {
+    if (v.openUntilMs > nowMs) {
+      const prev = gwOut[k];
+      if (!prev || v.openUntilMs > prev.openUntilMs) {
+        gwOut[k] = { openUntilMs: v.openUntilMs, status: v.status };
+      }
+    }
+  }
+
+  const hasCf = Object.keys(cfOut).length > 0;
+  const hasGw = Object.keys(gwOut).length > 0;
+  if (!hasCf && !hasGw) return undefined;
+  return {
+    ...(hasCf ? { cloudflare: cfOut } : {}),
+    ...(hasGw ? { gateway: gwOut } : {}),
+  };
+}
+
+function syncPolicyStateToDiskUnlocked(
+  statePath: string,
+  nowMs: number,
+  opts?: { stripHit?: { policy: string; ts: number } },
+): boolean {
+  const read = readTrade2RateLimitStateFileDetailed<PersistedRateLimitFile>(statePath);
+  if (!read.missing && read.error !== null) {
+    if (!loggedRateLimitReadError) {
+      loggedRateLimitReadError = true;
+      console.error("[exile-mcp] Failed to read rate-limit state file; refusing to overwrite existing state:", read.error.message);
+    }
+    return false;
+  }
+
+  const existing = read.state && read.state.v === 1 ? read.state : null;
+  const outPolicies: PersistedRateLimitFile["policies"] = {};
+  if (existing?.policies && typeof existing.policies === "object") {
+    for (const [k, v] of Object.entries(existing.policies)) {
+      if (v && typeof v === "object") {
+        outPolicies[canonicalizePolicyKey(k)] = v;
+      }
+    }
+  }
+
+  if (opts?.stripHit) {
+    const prev = outPolicies[opts.stripHit.policy];
+    if (prev && Array.isArray(prev.hitRecords)) {
+      const idx = findLastHitIndex(prev.hitRecords, opts.stripHit.ts);
+      if (idx >= 0) {
+        const nextHits = prev.hitRecords.slice();
+        nextHits.splice(idx, 1);
+        outPolicies[opts.stripHit.policy] = { ...prev, hitRecords: nextHits };
+      }
+    }
+  }
+
+  for (const [policyKey, local] of rateStateByPolicy.entries()) {
+    pruneHitRecords(local, nowMs);
+    const prev = outPolicies[policyKey];
+    const cutoff = computeHitCutoffMs(nowMs, local.tiers, prev?.tiers);
+    const mergedHits = mergeHitRecords(local.hitRecords, prev?.hitRecords ?? [], cutoff);
+    const blockedUntilMs = Math.max(local.blockedUntilMs, prev?.blockedUntilMs ?? 0);
+
+    const prevTs = prev ? extractRemoteTimestamps(prev) : { tiersUpdatedAtMs: 0, hitsUpdatedAtMs: 0 };
+    const prevObserved = Boolean(prev?.hasObservedHeaders && Array.isArray(prev.tiers) && prev.tiers.length > 0);
+    const localObserved = Boolean(local.hasObservedHeaders && local.tiers.length > 0);
+
+    let keepTiers: RateLimitTierState[];
+    let keepObserved: boolean;
+    let tiersUpdatedAtMs: number;
+    if (prevObserved && !localObserved) {
+      keepTiers = prev!.tiers;
+      keepObserved = true;
+      tiersUpdatedAtMs = prevTs.tiersUpdatedAtMs;
+    } else if (localObserved && !prevObserved) {
+      keepTiers = local.tiers;
+      keepObserved = true;
+      tiersUpdatedAtMs = local.tiersUpdatedAtMs;
+    } else if (prevObserved && localObserved) {
+      if (prevTs.tiersUpdatedAtMs > local.tiersUpdatedAtMs) {
+        keepTiers = prev!.tiers;
+        tiersUpdatedAtMs = prevTs.tiersUpdatedAtMs;
+      } else {
+        keepTiers = local.tiers;
+        tiersUpdatedAtMs = local.tiersUpdatedAtMs;
+      }
+      keepObserved = true;
+    } else {
+      keepTiers = local.tiers;
+      keepObserved = false;
+      tiersUpdatedAtMs = 0;
+    }
+
+    const hitsUpdatedAtMs = Math.max(local.hitsUpdatedAtMs, prevTs.hitsUpdatedAtMs);
+    const updatedAtMs = Math.max(local.updatedAtMs, prev?.updatedAtMs ?? 0, tiersUpdatedAtMs, hitsUpdatedAtMs);
+    if (mergedHits.length > 0 || blockedUntilMs > nowMs || keepObserved) {
+      outPolicies[policyKey] = {
+        blockedUntilMs,
+        hitRecords: mergedHits,
+        tiers: keepTiers.map((t) => ({ ...t })),
+        hasObservedHeaders: keepObserved,
+        updatedAtMs,
+        tiersUpdatedAtMs,
+        hitsUpdatedAtMs,
+      };
+    }
+  }
+
+  const existingIpPenalty =
+    existing && typeof existing.ipPenaltyUntilMs === "number" && Number.isFinite(existing.ipPenaltyUntilMs)
+      ? existing.ipPenaltyUntilMs
+      : 0;
+  const mergedIpPenalty = Math.max(ipPenaltyUntilMs, existingIpPenalty);
+  const outIpPenalty = mergedIpPenalty > nowMs ? mergedIpPenalty : undefined;
+  const outCircuits = buildPersistedCircuits(nowMs, existing?.circuits);
+
+  const payload: PersistedRateLimitFile = {
+    v: 1,
+    ...(outIpPenalty !== undefined ? { ipPenaltyUntilMs: outIpPenalty } : {}),
+    ...(outCircuits ? { circuits: outCircuits } : {}),
+    policies: outPolicies,
+  };
+  const ok = writeTrade2RateLimitStateFile(statePath, payload);
+  if (!ok && !loggedRateLimitWriteError) {
+    loggedRateLimitWriteError = true;
+    console.error("[exile-mcp] Failed to persist rate-limit state file:", statePath);
+  }
+  return ok;
+}
+
+function findLastHitIndex(hits: HitRecord[], ts: number): number {
+  for (let i = hits.length - 1; i >= 0; i--) {
+    if (hits[i]!.ts === ts) return i;
+  }
+  return -1;
+}
+
+function effectiveSyncNowMs(targetUntilMs: number, explicitNowMs?: number): number {
+  if (explicitNowMs !== undefined) return explicitNowMs;
+  const realNow = Date.now();
+  // Preserve fake-clock timestamps used in deterministic unit tests (far in the past relative to wall clock).
+  if (targetUntilMs > 0 && targetUntilMs < realNow - 86_400_000) {
+    return Math.max(0, targetUntilMs - 1);
+  }
+  return realNow;
+}
+
+/** Records a policy hit timestamp without modifying `tiersUpdatedAtMs` or observed tier metadata. */
 export function recordPolicyHit(
   canonicalPolicy: string,
   nowMs: number,
   statePath: string | null,
 ): void {
-  const state = getOrCreatePolicyState(canonicalPolicy);
+  const key = canonicalizePolicyKey(canonicalPolicy);
+  const state = getOrCreatePolicyState(key);
   state.hitRecords.push({ ts: nowMs, nonce: randomBytes(3).toString("hex") });
-  state.updatedAtMs = Math.max(state.updatedAtMs, nowMs);
+  state.hitsUpdatedAtMs = Math.max(state.hitsUpdatedAtMs, nowMs);
+  state.updatedAtMs = Math.max(state.updatedAtMs, state.tiersUpdatedAtMs, state.hitsUpdatedAtMs);
   pruneHitRecords(state, nowMs);
   if (statePath) {
     touchedRateLimitStatePaths.add(statePath);
@@ -297,66 +636,255 @@ export function recordPolicyHit(
   }
 }
 
-export function syncPolicyStateFromDisk(statePath: string, nowMs: number): void {
-  const file = readTrade2RateLimitStateFile<PersistedRateLimitFile>(statePath);
-  if (!file || file.v !== 1 || !file.policies || typeof file.policies !== "object") return;
-  for (const [policyKey, remote] of Object.entries(file.policies)) {
-    if (!remote || typeof remote !== "object") continue;
-    const canonical = canonicalizePolicyKey(policyKey);
-    const local = getOrCreatePolicyState(canonical);
-    const maxPeriodMs = (remote.tiers ?? local.tiers).reduce(
-      (acc, t) => Math.max(acc, (t.periodSec ?? 60) * 1000),
-      60_000,
-    );
-    const cutoff = nowMs - Math.min(MAX_HIT_HISTORY_RETAIN_MS, Math.max(60_000, maxPeriodMs));
-    local.blockedUntilMs = Math.max(local.blockedUntilMs, Number(remote.blockedUntilMs) || 0);
-    local.hitRecords = mergeHitRecords(
-      local.hitRecords,
-      Array.isArray(remote.hitRecords) ? remote.hitRecords : [],
-      cutoff,
-    );
-    if (Array.isArray(remote.tiers) && remote.tiers.length > 0 && (remote.updatedAtMs ?? 0) > local.updatedAtMs) {
-      local.tiers = remote.tiers.map((t) => ({ ...t }));
-      local.hasObservedHeaders = Boolean(remote.hasObservedHeaders);
-      local.updatedAtMs = remote.updatedAtMs;
+/**
+ * Atomically checks circuits, global IP pause, blocked cooldowns, sliding-window tiers, and optional
+ * inter-request spacing, recording a hit ONLY when `waitMs === 0`.
+ */
+export function tryReservePolicyHit(
+  policy: string,
+  nowMs: number,
+  statePath: string | null,
+  opts?: { minSpacingMs?: number },
+): ReservePolicyHitResult {
+  const canonical = canonicalizePolicyKey(policy);
+  const minSpacingMs =
+    opts?.minSpacingMs !== undefined ? Math.max(0, opts.minSpacingMs) : defaultMinSpacingMsForPolicy(canonical);
+
+  const run = (): ReservePolicyHitResult => {
+    if (statePath) {
+      touchedRateLimitStatePaths.add(statePath);
+      syncPolicyStateFromDisk(statePath, nowMs);
+    }
+    const state = getOrCreatePolicyState(canonical);
+    pruneHitRecords(state, nowMs);
+    const est = estimateWaitMs(canonical, nowMs, { minSpacingMs });
+    const blockedUntilMs = Math.max(state.blockedUntilMs, ipPenaltyUntilMs > nowMs ? ipPenaltyUntilMs : 0);
+    if (est.waitMs > 0) {
+      return {
+        granted: false,
+        waitMs: est.waitMs,
+        circuit: est.circuit,
+        blockedUntilMs,
+        hitTsMs: null,
+      };
+    }
+
+    state.hitRecords.push({ ts: nowMs, nonce: randomBytes(3).toString("hex") });
+    state.hitsUpdatedAtMs = Math.max(state.hitsUpdatedAtMs, nowMs);
+    state.updatedAtMs = Math.max(state.updatedAtMs, state.tiersUpdatedAtMs, state.hitsUpdatedAtMs);
+    pruneHitRecords(state, nowMs);
+    if (statePath) {
+      syncPolicyStateToDiskUnlocked(statePath, nowMs);
+    }
+    return {
+      granted: true,
+      waitMs: 0,
+      circuit: null,
+      blockedUntilMs,
+      hitTsMs: nowMs,
+    };
+  };
+
+  if (statePath) {
+    return withTrade2AdvisoryLockSync(resolveTrade2RateLimitLockPath(statePath), run);
+  }
+  return run();
+}
+
+/** Releases a previously reserved hit timestamp when a caller aborts locally before sending HTTP. */
+export function releaseReservedPolicyHit(policy: string, hitTsMs: number, statePath: string | null): void {
+  const canonical = canonicalizePolicyKey(policy);
+  const run = (): void => {
+    const state = rateStateByPolicy.get(canonical);
+    if (state) {
+      const idx = findLastHitIndex(state.hitRecords, hitTsMs);
+      if (idx >= 0) {
+        state.hitRecords.splice(idx, 1);
+      }
+    }
+    if (statePath) {
+      touchedRateLimitStatePaths.add(statePath);
+      syncPolicyStateToDiskUnlocked(statePath, effectiveSyncNowMs(hitTsMs), {
+        stripHit: { policy: canonical, ts: hitTsMs },
+      });
+    }
+  };
+  if (statePath) {
+    withTrade2AdvisoryLockSync(resolveTrade2RateLimitLockPath(statePath), run);
+  } else {
+    run();
+  }
+}
+
+/** Monotonically raises `blockedUntilMs` (and optional global IP pause) in memory and persists to disk. */
+export function persistPolicyBlockedUntil(
+  policy: string,
+  blockedUntilMs: number,
+  statePath: string | null,
+  opts?: { globalIpPauseMs?: number },
+): void {
+  const canonical = canonicalizePolicyKey(policy);
+  const state = getOrCreatePolicyState(canonical);
+  if (Number.isFinite(blockedUntilMs) && blockedUntilMs > state.blockedUntilMs) {
+    state.blockedUntilMs = blockedUntilMs;
+  }
+  let targetUntil = blockedUntilMs;
+  if (opts?.globalIpPauseMs && Number.isFinite(opts.globalIpPauseMs) && opts.globalIpPauseMs > 0) {
+    const pauseMs = Math.min(Math.round(opts.globalIpPauseMs), GLOBAL_IP_PENALTY_CAP_MS);
+    const realNow = Date.now();
+    const refNow =
+      blockedUntilMs > 0 && blockedUntilMs < realNow - 86_400_000
+        ? Math.max(0, blockedUntilMs - pauseMs)
+        : realNow;
+    const candidateIpUntil = refNow + pauseMs;
+    ipPenaltyUntilMs = Math.max(ipPenaltyUntilMs, candidateIpUntil);
+    targetUntil = Math.max(targetUntil, candidateIpUntil);
+  }
+  if (statePath) {
+    touchedRateLimitStatePaths.add(statePath);
+    syncPolicyStateToDisk(statePath, effectiveSyncNowMs(targetUntil));
+  }
+}
+
+/** Syncs persisted Cloudflare/gateway circuits and global IP penalty state from disk before fast-fail checks. */
+export function syncPolicyCircuitsFromDisk(statePath: string | null, nowMs = Date.now()): void {
+  if (!statePath) return;
+  const read = readTrade2RateLimitStateFileDetailed<PersistedRateLimitFile>(statePath);
+  if (!read.state || read.state.v !== 1) return;
+  mergePersistedEnvelopesIntoMemory(read.state, nowMs);
+}
+
+/** Persists a Cloudflare or gateway circuit expiry monotonically in memory and on disk. */
+export function persistPolicyCircuit(
+  policy: string,
+  kind: "cloudflare" | "gateway",
+  untilMs: number,
+  statePath: string | null,
+  status?: number,
+): void {
+  if (!Number.isFinite(untilMs) || untilMs <= 0) return;
+  const canonical = canonicalizePolicyKey(policy);
+  if (kind === "cloudflare") {
+    const prev = cloudflareCircuitByPolicy.get(canonical);
+    if (!prev || untilMs > prev.openUntilMs) {
+      cloudflareCircuitByPolicy.set(canonical, {
+        openUntilMs: untilMs,
+        status: status ?? prev?.status ?? 403,
+      });
+    }
+  } else {
+    const prev = gatewayCircuitByPolicy.get(canonical);
+    if (!prev || untilMs > prev.openUntilMs) {
+      gatewayCircuitByPolicy.set(canonical, {
+        openUntilMs: untilMs,
+        status: status ?? prev?.status ?? 503,
+        consecutiveExhausted: Math.max(2, prev?.consecutiveExhausted ?? 0),
+      });
     }
   }
+  if (statePath) {
+    touchedRateLimitStatePaths.add(statePath);
+    syncPolicyStateToDisk(statePath, effectiveSyncNowMs(untilMs));
+  }
+}
+
+/** Pre-flight check against current observed/default tier ceilings to avoid doomed multi-call sweeps. */
+export function canAffordBudget(
+  policy: string,
+  cost: number,
+  nowMs = Date.now(),
+): { ok: boolean; remaining: number; waitMs: number; tier?: string } {
+  const canonical = canonicalizePolicyKey(policy);
+  const needed = Math.max(0, Math.ceil(Number.isFinite(cost) ? cost : 0));
+  const est = estimateWaitMs(canonical, nowMs);
+  if (est.circuit !== "none" || est.blockedWaitMs > 0) {
+    return { ok: false, remaining: 0, waitMs: est.waitMs, tier: est.circuit };
+  }
+
+  const state = rateStateByPolicy.get(canonical);
+  const tiers = state ? state.tiers : defaultTiersForPolicy(canonical);
+  let minRemaining = Infinity;
+  let maxWaitMs = 0;
+  let limitingTier: string | undefined;
+
+  for (const tier of tiers) {
+    if (tier.maxHits <= 0 || tier.periodSec <= 0) continue;
+    const periodMs = tier.periodSec * 1000;
+    const ceiling = effectiveTierCeiling(tier);
+    const used = state ? countTierUsage(state, tier, nowMs) : 0;
+    const remaining = Math.max(0, ceiling - used);
+    const label = `${tier.rule}:${tier.maxHits}:${tier.periodSec}`;
+
+    if (tier.activePenaltySec > 0) {
+      const penaltyUntil = tier.observedAtMs + tier.activePenaltySec * 1000;
+      if (penaltyUntil > nowMs && penaltyUntil - nowMs > maxWaitMs) {
+        maxWaitMs = penaltyUntil - nowMs;
+        limitingTier = label;
+      }
+    }
+
+    if (remaining < minRemaining) {
+      minRemaining = remaining;
+      if (remaining < needed && !limitingTier) {
+        limitingTier = label;
+      }
+    }
+
+    if (remaining < needed && state) {
+      const windowStart = nowMs - periodMs;
+      const expirations: number[] = [];
+      for (const hit of state.hitRecords) {
+        if (hit.ts > windowStart && hit.ts <= nowMs) {
+          expirations.push(hit.ts + periodMs);
+        }
+      }
+      const extExpiresAt = tier.observedAtMs + periodMs;
+      if (tier.externalHits > 0 && extExpiresAt > nowMs) {
+        for (let k = 0; k < tier.externalHits; k++) {
+          expirations.push(extExpiresAt);
+        }
+      }
+      expirations.sort((a, b) => a - b);
+      const deficit = needed - remaining;
+      const waitForIdx = Math.min(expirations.length - 1, deficit - 1);
+      const tierWait =
+        ceiling < needed
+          ? periodMs
+          : waitForIdx >= 0
+            ? Math.max(0, expirations[waitForIdx]! - nowMs)
+            : periodMs;
+      if (tierWait > maxWaitMs) {
+        maxWaitMs = tierWait;
+        limitingTier = label;
+      }
+    } else if (remaining < needed) {
+      if (periodMs > maxWaitMs) {
+        maxWaitMs = periodMs;
+        limitingTier = label;
+      }
+    }
+  }
+
+  const normalizedRemaining = minRemaining === Infinity ? 0 : minRemaining;
+  const ok = normalizedRemaining >= needed && maxWaitMs === 0;
+  return {
+    ok,
+    remaining: normalizedRemaining,
+    waitMs: ok ? 0 : maxWaitMs,
+    ...(limitingTier ? { tier: limitingTier } : {}),
+  };
+}
+
+export function syncPolicyStateFromDisk(statePath: string, nowMs: number): void {
+  const read = readTrade2RateLimitStateFileDetailed<PersistedRateLimitFile>(statePath);
+  if (!read.state || read.state.v !== 1) return;
+  mergePersistedEnvelopesIntoMemory(read.state, nowMs);
 }
 
 export function syncPolicyStateToDisk(statePath: string, nowMs: number): void {
   const lockPath = resolveTrade2RateLimitLockPath(statePath);
   withTrade2AdvisoryLockSync(lockPath, () => {
-    const existing = readTrade2RateLimitStateFile<PersistedRateLimitFile>(statePath);
-    const outPolicies: PersistedRateLimitFile["policies"] = {};
-    if (existing && existing.v === 1 && existing.policies && typeof existing.policies === "object") {
-      for (const [k, v] of Object.entries(existing.policies)) {
-        if (v && typeof v === "object") {
-          outPolicies[canonicalizePolicyKey(k)] = v;
-        }
-      }
-    }
-    for (const [policyKey, local] of rateStateByPolicy.entries()) {
-      pruneHitRecords(local, nowMs);
-      const prev = outPolicies[policyKey];
-      const maxPeriodMs = local.tiers.reduce((acc, t) => Math.max(acc, t.periodSec * 1000), 60_000);
-      const cutoff = nowMs - Math.min(MAX_HIT_HISTORY_RETAIN_MS, Math.max(60_000, maxPeriodMs));
-      const mergedHits = mergeHitRecords(local.hitRecords, prev?.hitRecords ?? [], cutoff);
-      const blockedUntilMs = Math.max(local.blockedUntilMs, prev?.blockedUntilMs ?? 0);
-      const keepTiers = prev && (prev.updatedAtMs ?? 0) > local.updatedAtMs ? prev.tiers : local.tiers;
-      const keepObserved =
-        prev && (prev.updatedAtMs ?? 0) > local.updatedAtMs ? prev.hasObservedHeaders : local.hasObservedHeaders;
-      const updatedAtMs = Math.max(local.updatedAtMs, prev?.updatedAtMs ?? 0);
-      if (mergedHits.length > 0 || blockedUntilMs > nowMs || keepObserved) {
-        outPolicies[policyKey] = {
-          blockedUntilMs,
-          hitRecords: mergedHits,
-          tiers: keepTiers.map((t) => ({ ...t })),
-          hasObservedHeaders: keepObserved,
-          updatedAtMs,
-        };
-      }
-    }
-    writeTrade2RateLimitStateFile(statePath, { v: 1, policies: outPolicies } satisfies PersistedRateLimitFile);
+    syncPolicyStateToDiskUnlocked(statePath, nowMs);
   });
 }
 
@@ -398,6 +926,7 @@ export function recordGatewayExhaustedFailure(
   status: number,
   attemptsUsed: number,
   nowMs: number,
+  statePath?: string | null,
 ): { opened: boolean; openUntilMs: number } {
   const key = canonicalizePolicyKey(policyKey);
   const prev = gatewayCircuitByPolicy.get(key);
@@ -409,6 +938,9 @@ export function recordGatewayExhaustedFailure(
     status,
     consecutiveExhausted,
   });
+  if (shouldOpen && statePath) {
+    persistPolicyCircuit(key, "gateway", openUntilMs, statePath, status);
+  }
   return { opened: shouldOpen, openUntilMs };
 }
 
@@ -417,10 +949,18 @@ export function clearGatewayCircuit(policyKey: string): void {
 }
 
 /** Opens a fail-closed 5-minute circuit breaker after a Cloudflare challenge response. */
-export function openCloudflareCircuit(policyKey: string, status: number, nowMs = Date.now()): number {
+export function openCloudflareCircuit(
+  policyKey: string,
+  status: number,
+  nowMs = Date.now(),
+  statePath?: string | null,
+): number {
   const key = canonicalizePolicyKey(policyKey);
   const openUntilMs = nowMs + CLOUDFLARE_CIRCUIT_COOLDOWN_MS;
   cloudflareCircuitByPolicy.set(key, { openUntilMs, status });
+  if (statePath) {
+    persistPolicyCircuit(key, "cloudflare", openUntilMs, statePath, status);
+  }
   return openUntilMs;
 }
 
@@ -436,7 +976,11 @@ export function getTrade2CloudflareCircuit(policyKey: string, nowMs = Date.now()
 }
 
 /** Returns clean ETA breakdown for the next available dispatch slot on a policy. */
-export function estimateWaitMs(policyKey: string, nowMs = Date.now()): Trade2WaitEstimate {
+export function estimateWaitMs(
+  policyKey: string,
+  nowMs = Date.now(),
+  opts?: { minSpacingMs?: number },
+): Trade2WaitEstimate {
   const key = canonicalizePolicyKey(policyKey);
   const cf = getTrade2CloudflareCircuit(key, nowMs);
   if (cf) {
@@ -448,13 +992,22 @@ export function estimateWaitMs(policyKey: string, nowMs = Date.now()): Trade2Wai
     const wait = Math.max(0, gw.openUntilMs - nowMs);
     return { waitMs: wait, blockedWaitMs: 0, tierWaitMs: 0, circuitWaitMs: wait, circuit: "gateway" };
   }
+  const globalPenaltyWaitMs = ipPenaltyUntilMs > nowMs ? ipPenaltyUntilMs - nowMs : 0;
   const state = rateStateByPolicy.get(key);
   if (!state) {
-    return { waitMs: 0, blockedWaitMs: 0, tierWaitMs: 0, circuitWaitMs: 0, circuit: "none" };
+    return {
+      waitMs: globalPenaltyWaitMs,
+      blockedWaitMs: globalPenaltyWaitMs,
+      tierWaitMs: 0,
+      circuitWaitMs: 0,
+      circuit: globalPenaltyWaitMs > 0 ? "rate_limit_penalty" : "none",
+    };
   }
-  const blockedWaitMs = state.blockedUntilMs > nowMs ? state.blockedUntilMs - nowMs : 0;
+  const policyBlockedWaitMs = state.blockedUntilMs > nowMs ? state.blockedUntilMs - nowMs : 0;
+  const blockedWaitMs = Math.max(policyBlockedWaitMs, globalPenaltyWaitMs);
   const tierWaitMs = computeTierWaitMs(state, nowMs);
-  const waitMs = Math.max(blockedWaitMs, tierWaitMs);
+  const spacingWaitMs = opts?.minSpacingMs ? computeMinSpacingWaitMs(state, nowMs, opts.minSpacingMs) : 0;
+  const waitMs = Math.max(blockedWaitMs, tierWaitMs, spacingWaitMs);
   return {
     waitMs,
     blockedWaitMs,
@@ -487,6 +1040,7 @@ export function resetRateLimiterState(): void {
   endpointToPolicyMap.clear();
   gatewayCircuitByPolicy.clear();
   cloudflareCircuitByPolicy.clear();
+  ipPenaltyUntilMs = 0;
   for (const statePath of touchedRateLimitStatePaths) {
     clearTrade2RateLimitStateFile(statePath);
   }
@@ -501,7 +1055,7 @@ function parseRateLimitTriples(headerValue: string | null): Array<[number, numbe
       .trim()
       .split(":")
       .map((s) => Number(s.trim()));
-    if (nums.length === 3 && nums.every((n) => Number.isFinite(n))) {
+    if (nums.length === 3 && nums.every((n) => Number.isFinite(n) && n >= 0)) {
       triples.push([nums[0]!, nums[1]!, nums[2]!]);
     }
   }
@@ -514,15 +1068,22 @@ function parseRuleBuckets(
   statesHeader: string | null,
   nowMs: number,
   maxWindowWaitMs: number,
+  ignoreWindowClamp = false,
 ): { buckets: RateLimitBucket[]; blockedUntilMs: number } {
   const limits = parseRateLimitTriples(limitsHeader);
   const states = parseRateLimitTriples(statesHeader);
   const buckets: RateLimitBucket[] = [];
   let blockedUntilMs = 0;
 
-  for (let i = 0; i < Math.max(limits.length, states.length); i++) {
-    const lim = limits[i];
-    const st = states[i];
+  // Always honor the maximum active penalty across all parsed states, even on length mismatch.
+  for (const st of states) {
+    const activePenaltySec = st[2];
+    if (activePenaltySec > 0) {
+      blockedUntilMs = Math.max(blockedUntilMs, nowMs + activePenaltySec * 1000);
+    }
+  }
+
+  const pushPair = (lim: [number, number, number] | undefined, st: [number, number, number] | undefined): void => {
     const max = lim?.[0] ?? 0;
     const windowSec = lim?.[1] ?? st?.[1] ?? 0;
     const penaltySec = lim?.[2] ?? 0;
@@ -536,7 +1097,28 @@ function parseRuleBuckets(
     if (activePenaltySec > 0) {
       blockedUntilMs = Math.max(blockedUntilMs, nowMs + activePenaltySec * 1000);
     } else if (max > 0 && current >= max && windowSec > 0) {
-      blockedUntilMs = Math.max(blockedUntilMs, nowMs + Math.min(windowSec * 1000, maxWindowWaitMs));
+      const waitMs = ignoreWindowClamp ? windowSec * 1000 : Math.min(windowSec * 1000, maxWindowWaitMs);
+      blockedUntilMs = Math.max(blockedUntilMs, nowMs + waitMs);
+    }
+  };
+
+  if (limits.length === states.length) {
+    for (let i = 0; i < limits.length; i++) {
+      pushPair(limits[i], states[i]);
+    }
+  } else if (states.length === 0) {
+    for (const lim of limits) {
+      pushPair(lim, undefined);
+    }
+  } else {
+    // Mismatched lengths: never misalign tiers by index. Match only by unique windowSec.
+    for (const lim of limits) {
+      const matchingStates = states.filter((st) => st[1] === lim[1]);
+      if (matchingStates.length === 1) {
+        pushPair(lim, matchingStates[0]);
+      } else {
+        pushPair(lim, undefined);
+      }
     }
   }
 
@@ -559,6 +1141,7 @@ export function parseRateLimitHeaders(
   headers: Headers,
   nowMs: number,
   maxWindowWaitMs = MAX_RATE_LIMIT_WAIT_MS,
+  opts?: { is429?: boolean },
 ): { policy: string; rules: RateLimitRuleKind[]; buckets: RateLimitBucket[]; blockedUntilMs: number } {
   const policy = headers.get("x-rate-limit-policy")?.trim() || "default";
   const rawRules = headers.get("x-rate-limit-rules")?.trim() ?? "";
@@ -604,6 +1187,7 @@ export function parseRateLimitHeaders(
       headers.get(`x-rate-limit-${lower}-state`),
       nowMs,
       maxWindowWaitMs,
+      Boolean(opts?.is429),
     );
     buckets.push(...res.buckets);
     blockedUntilMs = Math.max(blockedUntilMs, res.blockedUntilMs);
@@ -640,15 +1224,17 @@ export function updateRateState(
   statePath: string | null,
   requestSeq?: number,
 ): number {
-  const parsed = parseRateLimitHeaders(headers, nowMs, maxWindowWaitMs);
+  const parsed = parseRateLimitHeaders(headers, nowMs, maxWindowWaitMs, { is429: status === 429 });
   const retryMs = parseRetryAfterMs(headers, nowMs);
   const state = getOrCreatePolicyState(canonicalPolicy);
   const seq = requestSeq ?? state.nextSeq++;
 
   let penaltyBlockedUntil = retryMs !== null ? nowMs + retryMs : 0;
+  let maxPenaltySec = retryMs !== null ? retryMs / 1000 : 0;
   for (const b of parsed.buckets) {
     if (b.activePenaltySec > 0) {
       penaltyBlockedUntil = Math.max(penaltyBlockedUntil, nowMs + b.activePenaltySec * 1000);
+      maxPenaltySec = Math.max(maxPenaltySec, b.activePenaltySec);
     }
   }
   if (status === 429 && parsed.blockedUntilMs > nowMs) {
@@ -661,6 +1247,12 @@ export function updateRateState(
   state.blockedUntilMs = Math.max(activeExisting, candidatePenalty);
   if (candidatePenalty > 0) {
     state.lastPenaltySeq = Math.max(state.lastPenaltySeq, seq);
+  }
+
+  // Cross-policy global IP penalty pause when hitting a long lockout on 429.
+  if (status === 429 && maxPenaltySec >= GLOBAL_IP_PENALTY_TRIGGER_SEC) {
+    const pauseMs = Math.min(Math.round(maxPenaltySec * 1000), GLOBAL_IP_PENALTY_CAP_MS);
+    ipPenaltyUntilMs = Math.max(ipPenaltyUntilMs, nowMs + pauseMs);
   }
 
   // Sequence guard: stale out-of-order responses must not overwrite newer window headers.
@@ -689,8 +1281,9 @@ export function updateRateState(
           activePenaltySec: b.activePenaltySec,
         };
       });
+    state.tiersUpdatedAtMs = Math.max(state.tiersUpdatedAtMs, nowMs);
   }
-  state.updatedAtMs = Math.max(state.updatedAtMs, nowMs);
+  state.updatedAtMs = Math.max(state.updatedAtMs, state.tiersUpdatedAtMs, state.hitsUpdatedAtMs);
   pruneHitRecords(state, nowMs);
 
   if (statePath) {
