@@ -271,6 +271,8 @@ async function fetchMarketSnapshot({ league, dryRun, baseline }) {
 
   const exPerDiv = liveByName.get("Divine Orb") ?? baseline.defaultExPerDiv;
   const exPerDivSource = liveByName.has("Divine Orb") ? "live_scout" : "baseline_fallback";
+  const exPerChaos = liveByName.get("Chaos Orb") ?? baseline.defaultExPerChaos;
+  const chaosPerDiv = exPerChaos > 0 ? Math.round((exPerDiv / exPerChaos) * 10) / 10 : null;
 
   const rows = [];
   for (const [name, key] of Object.entries(CURRENCY_KEY_MAP)) {
@@ -286,6 +288,7 @@ async function fetchMarketSnapshot({ league, dryRun, baseline }) {
       shortName: SHORT_NAMES[name] || name,
       key,
       priceEx: liveEx,
+      priceChaos: exPerChaos > 0 ? Math.round((liveEx / exPerChaos) * 100) / 100 : null,
       priceDiv: exPerDiv > 0 ? Math.round((liveEx / exPerDiv) * 1000) / 1000 : null,
       baselineEx: Number.isFinite(baselineEx) ? baselineEx : null,
       deltaPct,
@@ -303,7 +306,8 @@ async function fetchMarketSnapshot({ league, dryRun, baseline }) {
     league,
     exPerDiv,
     exPerDivSource,
-    exPerChaos: liveByName.get("Chaos Orb") ?? baseline.defaultExPerChaos,
+    exPerChaos,
+    chaosPerDiv,
     currencyCount: liveByName.size,
     tracked: rows,
     topMovers: movers,
@@ -312,6 +316,8 @@ async function fetchMarketSnapshot({ league, dryRun, baseline }) {
 
 function buildFixtureMarket(baseline, source, note) {
   const exPerDiv = baseline.defaultExPerDiv;
+  const exPerChaos = baseline.pricesByKey.chaosEx ?? baseline.defaultExPerChaos;
+  const chaosPerDiv = exPerChaos > 0 ? Math.round((exPerDiv / exPerChaos) * 10) / 10 : null;
   const tracked = [];
   for (const [name, key] of Object.entries(CURRENCY_KEY_MAP)) {
     const val = baseline.pricesByKey[key];
@@ -321,6 +327,7 @@ function buildFixtureMarket(baseline, source, note) {
       shortName: SHORT_NAMES[name] || name,
       key,
       priceEx: val,
+      priceChaos: exPerChaos > 0 ? Math.round((val / exPerChaos) * 100) / 100 : null,
       priceDiv: Math.round((val / exPerDiv) * 1000) / 1000,
       baselineEx: val,
       deltaPct: 0,
@@ -332,7 +339,8 @@ function buildFixtureMarket(baseline, source, note) {
     league: DEFAULT_LEAGUE,
     exPerDiv,
     exPerDivSource: "baseline_fixture",
-    exPerChaos: baseline.pricesByKey.chaosEx ?? baseline.defaultExPerChaos,
+    exPerChaos,
+    chaosPerDiv,
     currencyCount: tracked.length,
     tracked,
     topMovers: [],
@@ -473,6 +481,16 @@ function formatSignedPct(pct) {
   return `${pct > 0 ? "+" : ""}${pct.toFixed(1)}%`;
 }
 
+function formatPlayerPrice(row) {
+  if (typeof row?.priceDiv === "number" && Number.isFinite(row.priceDiv) && row.priceDiv >= 0.5) {
+    return `${formatNum(row.priceDiv, 2)} div`;
+  }
+  if (typeof row?.priceChaos === "number" && Number.isFinite(row.priceChaos)) {
+    return `${formatNum(row.priceChaos, row.priceChaos >= 10 ? 0 : 1)} chaos`;
+  }
+  return `${formatNum(row?.priceEx ?? 0)} ex`;
+}
+
 function escHtml(s) {
   return String(s ?? "")
     .replace(/&/g, "&amp;")
@@ -494,15 +512,19 @@ function escXml(s) {
 function buildProse({ weekId, league, patch, market, buildIndex, dataChannel, creators }) {
   const title = `PoE 2 ${patch} Weekly Digest (${weekId}) — ${league}`;
   const isLiveMarket = market.source === "poe2scout_live";
+  const rateLabel =
+    typeof market.chaosPerDiv === "number" && Number.isFinite(market.chaosPerDiv)
+      ? `${formatNum(market.chaosPerDiv, 1)} chaos per div`
+      : `${formatNum(market.exPerDiv)} ex per div`;
   const rateLine = isLiveMarket
-    ? `Live poe2scout exchange rate: ${formatNum(market.exPerDiv)} ex per div (Chaos Orb at ${formatNum(market.exPerChaos)} ex).`
-    : `Offline baseline reference: ${formatNum(market.exPerDiv)} ex per div (Chaos Orb at ${formatNum(market.exPerChaos)} ex). Live poe2scout quotes were not fetched in this run.`;
+    ? `Live poe2scout exchange rate: ${rateLabel}.`
+    : `Offline baseline reference: ${rateLabel}. Live poe2scout quotes were not fetched in this run.`;
 
   let moversSummary;
   if (isLiveMarket && market.topMovers.length > 0) {
     const top = market.topMovers
       .slice(0, 3)
-      .map((m) => `${m.name} at ${formatNum(m.priceEx)} ex (${formatSignedPct(m.deltaPct)} vs baseline)`)
+      .map((m) => `${m.name} at ${formatPlayerPrice(m)} (${formatSignedPct(m.deltaPct)} vs baseline)`)
       .join("; ");
     moversSummary = `Biggest shifts vs src/crafting/ssp.ts defaults: ${top}.`;
   } else {
@@ -541,10 +563,14 @@ function renderHtml(digest) {
     .map((m) => {
       const deltaClass =
         m.deltaPct > 15 ? "delta-up" : m.deltaPct < -15 ? "delta-down" : "delta-flat";
+      const chaosStr =
+        typeof m.priceChaos === "number"
+          ? `${formatNum(m.priceChaos, m.priceChaos >= 10 ? 0 : 1)} chaos`
+          : "n/a";
       const divStr = typeof m.priceDiv === "number" ? `${formatNum(m.priceDiv, 3)} div` : "n/a";
       return `<tr>
         <td>${escHtml(m.name)}</td>
-        <td class="num">${escHtml(formatNum(m.priceEx))} ex</td>
+        <td class="num">${escHtml(chaosStr)}</td>
         <td class="num">${escHtml(divStr)}</td>
         <td class="num ${deltaClass}">${escHtml(m.deltaPct === null ? "n/a" : formatSignedPct(m.deltaPct))}</td>
       </tr>`;
@@ -666,8 +692,8 @@ function renderHtml(digest) {
     <section class="digest-grid" aria-label="Digest highlights">
       <div class="stat-card">
         <span class="stat-label">Exchange Rate</span>
-        <span class="stat-val">${escHtml(formatNum(market.exPerDiv))} ex/div</span>
-        <span class="stat-sub">Chaos Orb: ${escHtml(formatNum(market.exPerChaos))} ex (${escHtml(market.exPerDivSource)})</span>
+        <span class="stat-val">${escHtml(typeof market.chaosPerDiv === "number" ? `${formatNum(market.chaosPerDiv, 1)} chaos/div` : `${formatNum(market.exPerDiv)} ex/div`)}</span>
+        <span class="stat-sub">Divine: ${escHtml(formatNum(market.exPerDiv))} ex · Chaos: ${escHtml(formatNum(market.exPerChaos))} ex (${escHtml(market.exPerDivSource)})</span>
       </div>
       <div class="stat-card">
         <span class="stat-label">Build Index</span>
@@ -688,7 +714,7 @@ function renderHtml(digest) {
         <thead>
           <tr>
             <th>Currency / Omen</th>
-            <th class="num">Price (ex)</th>
+            <th class="num">Price (chaos)</th>
             <th class="num">Price (div)</th>
             <th class="num">vs Baseline</th>
           </tr>
@@ -793,7 +819,7 @@ async function maybePostDiscord(digest, { postDiscord, dryRun }) {
     digest.market.topMovers.length > 0
       ? digest.market.topMovers
           .slice(0, 4)
-          .map((m) => `• **${m.name}**: ${formatNum(m.priceEx)} ex (${formatSignedPct(m.deltaPct)})`)
+          .map((m) => `• **${m.name}**: ${formatPlayerPrice(m)} (${formatSignedPct(m.deltaPct)})`)
           .join("\n")
       : `Baseline reference only (${digest.market.source}).`;
 
