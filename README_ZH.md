@@ -2,7 +2,7 @@
 
 ![exile-mcp 项目横幅](assets/banner.svg)
 
-[English](README.md) · [客户端安装](docs/MCP-CLIENTS.md) · [工具参考](docs/REFERENCE.md) · [基准测试](BENCHMARKS.md)
+[English](README.md) · [Discord 社区](https://discord.gg/s6dYqsBjGB) · [客户端安装](docs/MCP-CLIENTS.md) · [工具参考](docs/REFERENCE.md) · [基准测试](BENCHMARKS.md)
 
 **`exile-mcp`** 是一个独立开源（**MIT 协议**）的 **《流放之路 2》（Path of Exile 2 `1.0.1` — *Conquerors of Wraeclast / 瓦尔克拉斯征服者*）** AI 智能引擎，基于 **TypeScript + Node.js >=24** 构建，**0 运行时 npm 依赖**，原生支持 MCP `2026-07-28`（`structuredContent`、无状态 Streamable HTTP、交互式 MCP Apps HTML 卡片与表单引导）。
 
