@@ -270,6 +270,29 @@ describe.skipIf(process.platform === "win32")("engineStatus / runOp honesty on i
     expect(status.available).toBe(true);
   });
 
+  it("keeps the Node event loop alive while probing an unparseable LuaJIT 2.1.ROLLING banner in a one-shot process (#227)", async () => {
+    const { execFileSync } = await import("node:child_process");
+    const { pathToFileURL } = await import("node:url");
+    const pob = modernPobCheckout(join(root, "pob-rolling"));
+    const bin = join(root, "bin-rolling");
+    mkdirSync(bin, { recursive: true });
+    const luajit = makeExecutable(
+      bin,
+      "luajit",
+      'if [ "$1" = "-v" ]; then echo "LuaJIT 2.1.ROLLING -- Copyright (C) 2005-2026 Mike Pall. https://luajit.org/"; exit 0; fi\nsleep 0.25\necho READY\nexec sleep 30',
+    );
+    const engineUrl = pathToFileURL(join(process.cwd(), "dist", "pob", "engine.js")).href;
+    // Run inside a real one-shot Node process with no other active handles:
+    // without setRef(l, true) during probeLocalEngine(), Node exits early and rejects with "shutdown".
+    const script = `import { engineStatus } from ${JSON.stringify(engineUrl)}; const s = await engineStatus({ EXILE_MCP_POB_SRC: ${JSON.stringify(pob)}, LUAJIT: ${JSON.stringify(luajit)}, PATH: ${JSON.stringify(bin)} }, fetch, { probe: true }); console.log(JSON.stringify(s));`;
+    const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+      encoding: "utf8",
+      timeout: 15_000,
+    });
+    const parsed = JSON.parse(out.trim()) as { available: boolean; detail?: string };
+    expect(parsed.available).toBe(true);
+  });
+
   it("probes by loading when the runtime does not answer -v, and reports the Luau syntax error when it cannot parse", async () => {
     const pob = modernPobCheckout(join(root, "pob"));
     const bin = join(root, "bin");

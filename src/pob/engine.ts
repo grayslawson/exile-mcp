@@ -504,6 +504,9 @@ async function probeLocalEngine(cfg: Extract<EngineConfig, { mode: "local" }>, e
     PROBE_TIMEOUT_MS,
   );
   timer.unref?.();
+  // Hold a ref while awaiting READY so one-shot CLI runs (like `exile-mcp doctor`)
+  // do not drain the Node event loop and trigger shutdownEngine() mid-probe (#227).
+  setRef(l, true);
   try {
     await l.ready;
   } catch (e) {
@@ -512,6 +515,7 @@ async function probeLocalEngine(cfg: Extract<EngineConfig, { mode: "local" }>, e
     localProbeCache.set(key, { ok: false, stage: err.failureStage, detail: err.message });
     throw err;
   } finally {
+    setRef(l, false);
     clearTimeout(timer);
   }
   stopLocal(l, "probe complete");
