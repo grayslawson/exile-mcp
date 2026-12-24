@@ -1504,11 +1504,17 @@ describe("observatory v2 bug fixes, additive snapshot fields, health probes, and
           status: 200,
           json: async () => ({
             league: "Conquerors of Wraeclast",
-            totalCharacters: totalChars,
+            leaguesSynced: [{ leagueName: "Conquerors of Wraeclast", totalCharacters: totalChars }],
+            leagueOverviews: [
+              {
+                leagueName: "Conquerors of Wraeclast",
+                total: totalChars,
+                statistics: [{ class: "Deadeye", percentage: 22.97, trend: -1 }],
+              },
+            ],
             buildsUpserted: 16,
-            countsBySource: { ninja: 10, mobalytics: 6 },
-            ascendancies: [{ class: "Deadeye", percentage: 22.97, trend: -1 }],
-            updatedAt: "2026-12-24T10:00:00.000Z",
+            countsBySource: { curated_builds_1_0: 16 },
+            stats: { count: 16, updatedAt: "2026-12-24T10:00:00.000Z" },
           }),
         };
       }
@@ -1518,11 +1524,13 @@ describe("observatory v2 bug fixes, additive snapshot fields, health probes, and
           status: 200,
           json: async () => ({
             weekId: "2026-W52",
-            patch: "1.0.0c",
+            patch: "1.0.1",
             league: "Conquerors of Wraeclast",
-            chaosPerDiv: 22.6,
-            exPerDiv: 266,
-            exPerChaos: 11.79,
+            market: {
+              chaosPerDiv: 22.6,
+              exPerDiv: 266,
+              exPerChaos: 11.79,
+            },
             generatedAt: "2026-12-24T09:00:00.000Z",
           }),
         };

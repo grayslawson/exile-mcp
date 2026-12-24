@@ -1415,33 +1415,57 @@ function emptyEcosystemBuildIndex() {
 
 function normalizeEcosystemBuildIndex(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return emptyEcosystemBuildIndex();
-  const numOrNull = (v) => {
-    if (v === null || v === undefined || v === "") return null;
-    const n = Number(v);
-    return Number.isFinite(n) ? n : null;
+  const pickNum = (...vals) => {
+    for (const v of vals) {
+      if (v === null || v === undefined || v === "") continue;
+      const n = Number(v);
+      if (Number.isFinite(n)) return n;
+    }
+    return null;
   };
+  const primaryOverview =
+    Array.isArray(raw.leagueOverviews) && raw.leagueOverviews[0] && typeof raw.leagueOverviews[0] === "object"
+      ? raw.leagueOverviews[0]
+      : null;
+  const primarySynced =
+    Array.isArray(raw.leaguesSynced) && raw.leaguesSynced[0] && typeof raw.leaguesSynced[0] === "object"
+      ? raw.leaguesSynced[0]
+      : null;
+  const rawAsc = Array.isArray(raw.ascendancies)
+    ? raw.ascendancies
+    : Array.isArray(primaryOverview?.statistics)
+      ? primaryOverview.statistics
+      : [];
+  const rawStats = raw.stats && typeof raw.stats === "object" && !Array.isArray(raw.stats) ? raw.stats : null;
   return {
     available: true,
-    league: typeof raw.league === "string" ? raw.league : null,
-    totalCharacters: numOrNull(raw.totalCharacters),
-    buildsUpserted: numOrNull(raw.buildsUpserted),
+    league:
+      typeof raw.league === "string"
+        ? raw.league
+        : typeof primaryOverview?.leagueName === "string"
+          ? primaryOverview.leagueName
+          : null,
+    totalCharacters: pickNum(raw.totalCharacters, primarySynced?.totalCharacters, primaryOverview?.total),
+    buildsUpserted: pickNum(raw.buildsUpserted, rawStats?.count),
     countsBySource:
       raw.countsBySource && typeof raw.countsBySource === "object" && !Array.isArray(raw.countsBySource)
         ? raw.countsBySource
         : {},
-    ascendancies: Array.isArray(raw.ascendancies)
-      ? raw.ascendancies
-          .filter((a) => a && typeof a === "object")
-          .map((a) => ({
-            class: typeof a.class === "string" ? a.class : (typeof a.name === "string" ? a.name : "unknown"),
-            percentage: Number.isFinite(Number(a.percentage)) ? Number(a.percentage) : 0,
-            trend: Number.isFinite(Number(a.trend)) ? Number(a.trend) : 0,
-          }))
-      : [],
+    ascendancies: rawAsc
+      .filter((a) => a && typeof a === "object")
+      .map((a) => ({
+        class: typeof a.class === "string" ? a.class : typeof a.name === "string" ? a.name : "unknown",
+        percentage: Number.isFinite(Number(a.percentage)) ? Number(a.percentage) : 0,
+        trend: Number.isFinite(Number(a.trend)) ? Number(a.trend) : 0,
+      })),
     updatedAt:
       typeof raw.updatedAt === "string"
         ? raw.updatedAt
-        : (typeof raw.generatedAt === "string" ? raw.generatedAt : null),
+        : typeof rawStats?.updatedAt === "string"
+          ? rawStats.updatedAt
+          : typeof raw.generatedAt === "string"
+            ? raw.generatedAt
+            : null,
   };
 }
 
@@ -1462,6 +1486,7 @@ function emptyEcosystemDigest() {
 function normalizeEcosystemDigest(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return emptyEcosystemDigest();
   const rates = raw.rates && typeof raw.rates === "object" && !Array.isArray(raw.rates) ? raw.rates : raw;
+  const market = raw.market && typeof raw.market === "object" && !Array.isArray(raw.market) ? raw.market : {};
   const pickNum = (...vals) => {
     for (const v of vals) {
       if (v === null || v === undefined || v === "") continue;
@@ -1475,9 +1500,9 @@ function normalizeEcosystemDigest(raw) {
     weekId: typeof raw.weekId === "string" ? raw.weekId : null,
     patch: typeof raw.patch === "string" ? raw.patch : null,
     league: typeof raw.league === "string" ? raw.league : null,
-    chaosPerDiv: pickNum(raw.chaosPerDiv, rates.chaosPerDiv),
-    exPerDiv: pickNum(raw.exPerDiv, rates.exPerDiv),
-    exPerChaos: pickNum(raw.exPerChaos, rates.exPerChaos),
+    chaosPerDiv: pickNum(raw.chaosPerDiv, market.chaosPerDiv, rates.chaosPerDiv),
+    exPerDiv: pickNum(raw.exPerDiv, market.exPerDiv, rates.exPerDiv),
+    exPerChaos: pickNum(raw.exPerChaos, market.exPerChaos, rates.exPerChaos),
     generatedAt: typeof raw.generatedAt === "string" ? raw.generatedAt : null,
     url: ECOSYSTEM_DIGEST_HTML_URL,
   };
