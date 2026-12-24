@@ -606,6 +606,19 @@ const POE2_SKILLS = [
   "Tornado",
   "Volcano",
   "Whirlwind",
+  "Eviscerate",
+  "Engage",
+  "Sandblast",
+  "Berserk",
+  "Wind Dancer",
+  "Herald of Blood",
+  "Scavenged Plating",
+  "War Banner",
+  "Cyclone",
+  "Charged Slash",
+  "Worldcutter",
+  "Arcane Parry",
+  "Perforate",
 ];
 
 const STALE_PRE_1_0_RE =
@@ -614,7 +627,7 @@ const STALE_PRE_1_0_RE =
 const CURRENT_1_0_RE = /\b(?:1\.0(?:\.\d+)?|conquerors(?:\s+of\s+wraeclast)?|poe\s*2|path\s+of\s+exile\s*2)\b/i;
 
 const POE2_RELEVANCE_RE =
-  /\b(?:poe\s*2|path\s+of\s+exile\s*2|conquerors\s+of\s+wraeclast|waystone|exalted\s+orb|omen\s+of|pobb\.in|mobalytics\.gg\/poe-2|maxroll\.gg\/poe2|stormweaver|chronomancer|infernalist|gemling|witchhunter|duelist|knight|assassin|infiltrator|master[-\s]+at[-\s]+arms|blood\s+mage|ritualist|warbringer|invoker)\b/i;
+  /\b(?:poe\s*2|path\s+of\s+exile\s*2|conquerors\s+of\s+wraeclast|waystone|exalted\s+orb|omen\s+of|pobb\.in|mobalytics\.gg\/poe-2|maxroll\.gg\/poe2|stormweaver|chronomancer|infernalist|gemling|witchhunter|duelist|knight|assassin|infiltrator|master[-\s]+at[-\s]+arms|greentusk|sanctuary\s+sword|blood\s+mage|ritualist|warbringer|invoker)\b/i;
 
 const WARNING_PATTERNS: Array<{ flag: string; re: RegExp }> = [
   { flag: "bait_warning", re: /\b(?:bait\s+build|noob\s+trap|bait\s+trap|bait|do\s+not\s+league\s+start|do\s+not\s+play|don't\s+play|avoid\s+this)\b/i },
@@ -688,6 +701,14 @@ export function extractGuideLinks(text: string): { pobLinks: string[]; guideLink
 const TERM_PATTERN_OVERRIDES: Record<string, RegExp> = {
   "Master at Arms": /(?:^|[^a-z0-9])master[-\s]+at[-\s]+arms(?:$|[^a-z0-9])/i,
 };
+
+function normalizeSearchText(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/[-_/]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 function matchList(text: string, terms: readonly string[]): string[] {
   const found: string[] = [];
@@ -894,11 +915,13 @@ export async function fetchCreatorPulse(
     }
   }
 
-  const qLower = query?.toLowerCase() ?? "";
-  const filtered = qLower
-    ? allVideos.filter((v) =>
-        [v.title, v.creator, ...v.ascendancies, ...v.skills].join(" ").toLowerCase().includes(qLower),
-      )
+  const qNorm = normalizeSearchText(query ?? "");
+  const qTokens = qNorm ? qNorm.split(" ").filter(Boolean) : [];
+  const filtered = qNorm
+    ? allVideos.filter((v) => {
+        const hay = normalizeSearchText([v.title, v.creator, ...v.ascendancies, ...v.skills].join(" "));
+        return hay.includes(qNorm) || (qTokens.length > 0 && qTokens.every((tok) => hay.includes(tok)));
+      })
     : allVideos;
 
   filtered.sort((a, b) => b.viewsPerHour - a.viewsPerHour || Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
@@ -1040,14 +1063,14 @@ export async function fetchBuildGuides(
   });
   timer.lap("feeds_ms");
 
-  const ascLower = (opts.ascendancy?.trim().toLowerCase() ?? "").replace(/[-\s]+/g, " ");
+  const ascNorm = normalizeSearchText(opts.ascendancy ?? "");
   let guides = pulse.videos.filter((v) => {
     if (opts.requirePob && v.pobLinks.length === 0) return false;
     if (!v.isGuide && v.pobLinks.length === 0 && v.guideLinks.length === 0) return false;
     if (
-      ascLower &&
-      !v.ascendancies.some((a) => a.toLowerCase().replace(/[-\s]+/g, " ").includes(ascLower)) &&
-      !v.title.toLowerCase().replace(/[-\s]+/g, " ").includes(ascLower)
+      ascNorm &&
+      !v.ascendancies.some((a) => normalizeSearchText(a).includes(ascNorm)) &&
+      !normalizeSearchText(v.title).includes(ascNorm)
     ) {
       return false;
     }

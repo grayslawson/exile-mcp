@@ -1772,9 +1772,11 @@ export function comparePobBuilds(a: ParsedPobBuild, b: ParsedPobBuild): PobCompa
   };
 }
 
+type EngineStatMap = Record<string, number | undefined>;
+
 interface EngineBossWhatIf {
-  before?: { stats?: { FullDPS?: number; CombinedDPS?: number; TotalDPS?: number } };
-  after?: { stats?: { FullDPS?: number; CombinedDPS?: number; TotalDPS?: number } };
+  before?: { stats?: EngineStatMap };
+  after?: { stats?: EngineStatMap };
 }
 
 const AUDIT_ENGINE_CACHE_MAX = 16;
@@ -1785,12 +1787,54 @@ export function clearAuditEngineCache(): void {
   auditEngineCache.clear();
 }
 
+const LIVE_RESIST_GROUPS = [
+  ["FireResist", "FireResistOverCap", "FireResistTotal"],
+  ["ColdResist", "ColdResistOverCap", "ColdResistTotal"],
+  ["LightningResist", "LightningResistOverCap", "LightningResistTotal"],
+  ["ChaosResist", "ChaosResistOverCap", "ChaosResistTotal"],
+] as const;
+
 /**
- * Engine-backed audit: when a PoB2 calculation engine is available and `enemyIsBoss` is not already
- * set to `"Pinnacle"` (or charges are ticked in PoB Config), runs a SINGLE combined `whatif` RPC
- * (`skipSkillDps: true`) to measure real PoB DPS directly — never multiplying real PoB DPS by fake
- * config `%` discounts. When no engine is configured or the engine fails, returns the strict
- * no-bluff `pob_engine_required` result (`dewatered_dps: null`, `pinnacle_boss_dps: null`).
+ * Merges live PoB2 engine stats over stale XML `<PlayerStat>` values so downstream
+ * `auditPobBuild` calculations (`stats`, `summary_table`, `bottlenecks`) reflect the
+ * live engine output instead of cached XML snapshots.
+ */
+function mergeLiveEngineStats(xmlStats: Record<string, number>, liveStats: EngineStatMap | undefined): Record<string, number> {
+  if (!liveStats) return { ...xmlStats };
+  const merged: Record<string, number> = { ...xmlStats };
+  for (const [k, v] of Object.entries(liveStats)) {
+    if (typeof v === "number" && Number.isFinite(v)) {
+      merged[k] = v;
+    }
+  }
+  // Drop stale XML `*ResistTotal` keys when the engine returns live capped/overcap resists,
+  // so `resolveResistanceStat` computes uncapped resist strictly from live engine output.
+  for (const [baseKey, overKey, totalKey] of LIVE_RESIST_GROUPS) {
+    const hasLiveBase = typeof liveStats[baseKey] === "number" && Number.isFinite(liveStats[baseKey]);
+    const hasLiveOver = typeof liveStats[overKey] === "number" && Number.isFinite(liveStats[overKey]);
+    const hasLiveTotal = typeof liveStats[totalKey] === "number" && Number.isFinite(liveStats[totalKey]);
+    if ((hasLiveBase || hasLiveOver) && !hasLiveTotal) {
+      delete merged[totalKey];
+    }
+  }
+  // Drop stale XML `EffectiveBlockChance` when the engine supplies live `BlockChance` alone.
+  if (
+    typeof liveStats.BlockChance === "number" &&
+    Number.isFinite(liveStats.BlockChance) &&
+    !(typeof liveStats.EffectiveBlockChance === "number" && Number.isFinite(liveStats.EffectiveBlockChance))
+  ) {
+    delete merged.EffectiveBlockChance;
+  }
+  return merged;
+}
+
+/**
+ * Engine-backed audit: when a PoB2 calculation engine is available, runs a SINGLE combined `whatif`
+ * RPC (`skipSkillDps: true`) to refresh live PoB2 stats (life, ES, Spirit, SpiritUnreserved, armour,
+ * evasion, resists, max hits, attributes, EHP, and Pinnacle Boss / sustained DPS) — never relying on
+ * stale `<PlayerStat>` XML caches or multiplying real PoB DPS by fake config `%` discounts. When no
+ * engine is configured or the engine fails, returns the strict no-bluff `pob_engine_required` result
+ * (`dewatered_dps: null`, `pinnacle_boss_dps: null`).
  */
 export async function auditPobBuildWithEngine(
   codeOrXml: string,
@@ -1808,9 +1852,6 @@ export async function auditPobBuildWithEngine(
   const enemyIsBoss = base.config_summary.enemy_is_boss;
   const chargeKeys = CHARGE_CONFIG_KEYS.filter((k) => build.config[k] === true);
   const needsBoss = enemyIsBoss !== "Pinnacle";
-  if (!needsBoss && chargeKeys.length === 0) {
-    return base;
-  }
 
   const engineKey = engineCfg.mode === "http" ? `http:${engineCfg.url}` : `local:${engineCfg.luajit}:${engineCfg.src}`;
   const cacheKey = `${engineKey}|q=${assumeQuestRewards ? 1 : 0}|${createHash("sha1").update(xml).digest("hex")}`;
@@ -1841,6 +1882,12 @@ export async function auditPobBuildWithEngine(
     const beforeDps = dpsOf(res.before);
     const afterDps = dpsOf(res.after);
     if (!(afterDps > 0)) return base;
+
+    const liveBuild: ParsedPobBuild = {
+      ...build,
+      stats: mergeLiveEngineStats(build.stats, res.after?.stats ?? res.before?.stats),
+    };
+    const liveAudit = auditPobBuild(liveBuild);
 
     const disc = pctDrop(beforeDps, afterDps);
     const simulatedDps = Math.round(afterDps);
@@ -1879,7 +1926,7 @@ export async function auditPobBuildWithEngine(
           : f,
       );
       note = `Simulated in PoB with enemyIsBoss="Pinnacle": ${simulatedDps.toLocaleString()} DPS (-${disc}% vs uncalibrated config). Other config flags are listed without fabricated % discounts.`;
-    } else {
+    } else if (chargeKeys.length > 0) {
       flags = flags.filter((f) => f.flag !== "charges_assumed");
       if (disc >= 5) {
         flags = [
@@ -1893,13 +1940,20 @@ export async function auditPobBuildWithEngine(
         ];
       }
       note = `Simulated in PoB with ${chargeNames(chargeKeys)} charges off on Pinnacle Boss config: ${simulatedDps.toLocaleString()} DPS (with charges: ${pinnacleDps.toLocaleString()}, -${disc}%). Other config flags are listed without fabricated % discounts.`;
+    } else {
+      note = `Live PoB2 engine calculation on Pinnacle Boss config: ${simulatedDps.toLocaleString()} DPS (stats, summary_table, and bottlenecks refreshed from live engine).`;
     }
 
     const otherFlagsCount = flags.filter((f) => f.flag !== "boss_not_set" && f.flag !== "charges_assumed").length;
+    const rawDps = base.stats.raw_pob_dps;
     const result: PobAuditResult = {
-      ...base,
+      ...liveAudit,
       stats: {
-        ...base.stats,
+        ...liveAudit.stats,
+        dps: base.stats.dps,
+        raw_pob_dps: rawDps,
+        dps_source_stat: base.stats.dps_source_stat,
+        damage_breakdown: base.stats.damage_breakdown,
         dewatered_dps: simulatedDps,
         pinnacle_boss_dps: pinnacleDps,
         dps_adjustment_method: "pob_engine_pinnacle_boss",
@@ -1908,19 +1962,22 @@ export async function auditPobBuildWithEngine(
         dps_adjustment_note: note,
       },
       inflation_flags: flags,
-      ...(base.summary_table
+      ...(liveAudit.summary_table
         ? {
             summary_table: {
-              ...base.summary_table,
+              raw: {
+                ...liveAudit.summary_table.raw,
+                dps: base.summary_table?.raw.dps ?? rawDps,
+              },
               sustainable: {
-                ...base.summary_table.sustainable,
+                ...liveAudit.summary_table.sustainable,
                 dps: simulatedDps,
-                inflation_discount_pct: pctDrop(base.summary_table.raw.dps, simulatedDps),
+                inflation_discount_pct: pctDrop(base.summary_table?.raw.dps ?? rawDps, simulatedDps),
               },
             },
           }
         : {}),
-      verdict: `Found ${base.total_bottlenecks_found} bottleneck(s) and ${flags.length} config flag(s). Raw XML snapshot DPS is ${base.stats.raw_pob_dps.toLocaleString()}; PoB-simulated DPS is ${simulatedDps.toLocaleString()}${otherFlagsCount ? ` (${otherFlagsCount} other flag(s) noted without fake % discounts)` : ""}.`,
+      verdict: `Found ${liveAudit.total_bottlenecks_found} bottleneck(s)${liveAudit.omitted_count > 0 ? ` (showing top ${liveAudit.bottlenecks.length}, ${liveAudit.omitted_count} omitted)` : ""} and ${flags.length} config flag(s). Raw XML snapshot DPS is ${rawDps.toLocaleString()}; PoB-simulated DPS is ${simulatedDps.toLocaleString()}${otherFlagsCount ? ` (${otherFlagsCount} other flag(s) noted without fake % discounts)` : ""}.`,
     };
     lruSet(auditEngineCache, cacheKey, result, AUDIT_ENGINE_CACHE_MAX);
     return result;

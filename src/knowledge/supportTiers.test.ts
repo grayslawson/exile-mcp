@@ -1,0 +1,225 @@
+import { describe, expect, it } from "vitest";
+import { loadEntitiesPack10 } from "../data/entities.js";
+import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
+import { lookupEntity } from "./entities.js";
+import { buildGeneratedEntries } from "./generated.js";
+import { checkPoe2Copy } from "./glossary.js";
+import { POE2_GUARDRAIL_MECHANICS_1_0 } from "./guardrails.js";
+import { explainMechanic, searchKnowledge } from "./search.js";
+import {
+  filterObtainableSupports,
+  isLegacyTierZeroSupport,
+  LEGACY_TIER_ZERO_SUPPORTS,
+  LIVE_SUPPORT_TIERS,
+  validateSupportGemTier,
+} from "./supportTiers.js";
+
+const joinedEntryText = (entry: { summary: string; rules: string[]; poe1Traps: string[] } | null | undefined) =>
+  entry ? [entry.summary, ...entry.rules, ...entry.poe1Traps].join(" ") : "";
+
+describe("PoE2 1.0 support tier helper (supportTiers.ts)", () => {
+  it("flags Tier = 0 legacy/unobtainable supports across casing, US spelling, and 'Support' suffix", () => {
+    for (const name of [
+      "Armour Break",
+      "Armour Break II",
+      "Armour Break III",
+      "Blindside",
+      "armor break iii",
+      "Armour Break II Support",
+      "blindside support gem",
+    ]) {
+      expect(isLegacyTierZeroSupport(name), `expected legacy Tier 0: ${name}`).toBe(true);
+      const res = validateSupportGemTier(name);
+      expect(res.status).toBe("legacy_tier_zero");
+      expect(res.tier).toBe(0);
+      expect(res.obtainable).toBe(false);
+      expect(res.warning).toMatch(/Tier = 0/i);
+      expect(res.warning).toMatch(/Uncut Support Gem pool/i);
+    }
+    expect(LEGACY_TIER_ZERO_SUPPORTS).toHaveLength(4);
+  });
+
+  it("reports verified live Tier 1–5 support gems accurately", () => {
+    const expected: Record<string, number> = {
+      "Short Fuse II": 4,
+      "Multishot II": 2,
+      "Magnified Area II": 3,
+      Maim: 2,
+      "Life Leech III": 5,
+      "Brutality II": 2,
+      Heft: 5,
+      "Cooldown Recovery II": 4,
+      "Second Wind III": 5,
+      "Rapid Attacks II": 4,
+      "Efficiency II": 4,
+    };
+    expect(LIVE_SUPPORT_TIERS).toHaveLength(Object.keys(expected).length);
+    for (const [name, tier] of Object.entries(expected)) {
+      expect(isLegacyTierZeroSupport(name)).toBe(false);
+      const res = validateSupportGemTier(name);
+      expect(res.status, name).toBe("live_obtainable");
+      expect(res.tier, name).toBe(tier);
+      expect(res.obtainable, name).toBe(true);
+      expect(res.warning).toBeUndefined();
+    }
+  });
+
+  it("returns unknown for uncatalogued gems and filters out Tier = 0 gems", () => {
+    const unknown = validateSupportGemTier("Some Hypothetical Support");
+    expect(unknown.status).toBe("unknown");
+    expect(unknown.tier).toBeNull();
+    expect(unknown.obtainable).toBeNull();
+
+    const filtered = filterObtainableSupports([
+      "Armour Break III",
+      "Brutality II",
+      "Blindside",
+      "Heft",
+      "Armour Break",
+    ]);
+    expect(filtered.allowed).toEqual(["Brutality II", "Heft"]);
+    expect(filtered.blocked.map((b) => b.name)).toEqual([
+      "Armour Break III",
+      "Blindside",
+      "Armour Break",
+    ]);
+  });
+});
+
+describe("PoE2 1.0 guardrail knowledge entries", () => {
+  it("keeps all guardrail entries free of banned glossary phrasing and with valid links", () => {
+    const allIds = new Set([
+      ...POE2_MECHANICS_1_0.map((e) => e.id),
+      ...POE2_GUARDRAIL_MECHANICS_1_0.map((e) => e.id),
+    ]);
+    for (const entry of POE2_GUARDRAIL_MECHANICS_1_0) {
+      const text = [entry.topic, entry.summary, ...entry.rules, ...entry.poe1Traps].join("\n");
+      const check = checkPoe2Copy(text);
+      expect(check.issues, `Glossary violation in ${entry.id}: ${JSON.stringify(check.issues)}`).toEqual([]);
+      for (const rel of entry.related ?? []) {
+        expect(allIds.has(rel.id), `Invalid related link ${entry.id} -> ${rel.id}`).toBe(true);
+      }
+    }
+  });
+
+  it("warns against Tier = 0 legacy supports for 'Armour Break III', 'Armour Break II', and 'Blindside'", () => {
+    for (const q of ["Armour Break III", "Armour Break II", "Armour Break Support", "Blindside"]) {
+      const s = searchKnowledge(q);
+      expect(s.results[0]?.id, `searchKnowledge("${q}")`).toBe("legacy-tier-zero-support-gems-1-0");
+      expect(s.coverage_gap).toBeUndefined();
+
+      const e = explainMechanic(q);
+      expect(e.matched?.id, `explainMechanic("${q}")`).toBe("legacy-tier-zero-support-gems-1-0");
+      const text = joinedEntryText(e.matched);
+      expect(text).toMatch(/Tier = 0/);
+      expect(text).toMatch(/Armour Break II/);
+      expect(text).toMatch(/Armour Break III/);
+      expect(text).toMatch(/Blindside/);
+      expect(text).toMatch(/Short Fuse II \(T4\)/);
+      expect(text).toMatch(/Multishot II \(T2\)/);
+      expect(text).toMatch(/Magnified Area II \(T3\)/);
+      expect(text).toMatch(/Maim \(T2\)/);
+      expect(text).toMatch(/Life Leech III \(T5\)/);
+      expect(text).toMatch(/Brutality II \(T2\)/);
+      expect(text).toMatch(/Heft \(T5\)/);
+      expect(text).toMatch(/Cooldown Recovery II \(T4\)/);
+      expect(text).toMatch(/Second Wind III \(T5\)/);
+      expect(text).toMatch(/Rapid Attacks II \(T4\)/);
+      expect(text).toMatch(/Efficiency II \(T4\)/);
+    }
+
+    const base = searchKnowledge("Armour Break");
+    expect(joinedEntryText(base.results[0])).toMatch(/Tier = 0|Armour Break/);
+    expect(
+      base.results.some((r) => /Tier = 0/i.test(joinedEntryText(r))),
+      "searchKnowledge('Armour Break') must surface the Tier = 0 warning",
+    ).toBe(true);
+  });
+
+  it("explains Brutality II vs Pure Brutality accurately", () => {
+    for (const q of ["Brutality II", "Pure Brutality"]) {
+      const s = searchKnowledge(q);
+      expect(s.results[0]?.id, `searchKnowledge("${q}")`).toBe("brutality-ii-vs-pure-brutality-1-0");
+      const e = explainMechanic(q);
+      expect(e.matched?.id, `explainMechanic("${q}")`).toBe("brutality-ii-vs-pure-brutality-1-0");
+      const text = joinedEntryText(e.matched);
+      expect(text).toMatch(/30%/);
+      expect(text).toMatch(/non_skill_base_all_damage_%_to_gain_as_physical/);
+      expect(text).toMatch(/50% less Elemental damage/i);
+      expect(text).toMatch(/does NOT disable or zero out Elemental/i);
+      expect(text).toMatch(/Pure Brutality/);
+      expect(text).toMatch(/deal_no_elemental_damage/);
+      expect(text).toMatch(/base_deal_no_chaos_damage/);
+    }
+  });
+
+  it("explains Momentum teleportation exclusion for Eviscerate", () => {
+    for (const q of ["Momentum Eviscerate", "Momentum"]) {
+      const s = searchKnowledge(q);
+      expect(s.results[0]?.id, `searchKnowledge("${q}")`).toBe("momentum-teleport-eviscerate-1-0");
+      const e = explainMechanic(q);
+      expect(e.matched?.id, `explainMechanic("${q}")`).toBe("momentum-teleport-eviscerate-1-0");
+      const text = joinedEntryText(e.matched);
+      expect(text).toMatch(/Teleportation does not count towards the distance travelled/);
+      expect(text).toMatch(/Eviscerate/);
+    }
+  });
+
+  it("explains Astrid's Creativity socket-bound rune and Iron Rune slot tradeoff", () => {
+    const s = searchKnowledge("Astrid's Creativity");
+    expect(s.results[0]?.id).toBe("astrids-creativity-socket-bound-rune-1-0");
+    const e = explainMechanic("Astrid's Creativity");
+    expect(e.matched?.id).toBe("astrids-creativity-socket-bound-rune-1-0");
+    const text = joinedEntryText(e.matched);
+    expect(text).toMatch(/socket-bound/i);
+    expect(text).toMatch(/Can have 1 additional Crafted Modifier/);
+    expect(text).toMatch(/0% Physical Damage/i);
+    expect(text).toMatch(/locks 1 weapon socket/i);
+    expect(text).toMatch(/Iron Rune slots/i);
+  });
+
+  it("explains item-granted and Ascendancy skills vs 9 base Skill Gem slots", () => {
+    for (const q of ["Flesh Chunks", "Tear Through Reality", "Blood of the Arena", "Unset Ring"]) {
+      const s = searchKnowledge(q);
+      expect(s.results[0]?.id, `searchKnowledge("${q}")`).toBe("item-ascendancy-granted-skills-slots-1-0");
+      const e = explainMechanic(q);
+      expect(e.matched?.id, `explainMechanic("${q}")`).toBe("item-ascendancy-granted-skills-slots-1-0");
+      const text = joinedEntryText(e.matched);
+      expect(text).toMatch(/Flesh Chunks/);
+      expect(text).toMatch(/Tear Through Reality/);
+      expect(text).toMatch(/Parry/);
+      expect(text).toMatch(/Raise Shield/);
+      expect(text).toMatch(/Sword Slash/);
+      expect(text).toMatch(/Blood of the Arena/);
+      expect(text).toMatch(/9 base Skill Gem slots/);
+      expect(text).toMatch(/Unset Ring grants \+1 Skill Slot/);
+    }
+  });
+
+  it("annotates Tier = 0 and live Tier 1–5 supports in generated entries and lookupEntity", () => {
+    const generated = buildGeneratedEntries(loadEntitiesPack10());
+    const ab3 = generated.find((e) => e.topic === "Armour Break III");
+    expect(ab3?.summary).toMatch(/LEGACY Tier = 0/i);
+    expect(ab3?.poe1Traps[0]).toMatch(/Do NOT recommend Armour Break III/i);
+
+    const brut2 = generated.find((e) => e.topic === "Brutality II");
+    expect(brut2?.summary).toMatch(/Tier 2/i);
+
+    const entityLegacy = lookupEntity({ kind: "gem", query: "Armour Break III" });
+    expect(entityLegacy.results[0]).toMatchObject({
+      kind: "gem",
+      name: "Armour Break III",
+      tier: 0,
+      obtainable: false,
+    });
+    expect("warning" in entityLegacy.results[0]! && entityLegacy.results[0]!.warning).toMatch(/Tier = 0/i);
+
+    const entityLive = lookupEntity({ kind: "gem", query: "Brutality II" });
+    expect(entityLive.results[0]).toMatchObject({
+      kind: "gem",
+      name: "Brutality II",
+      tier: 2,
+      obtainable: true,
+    });
+  });
+});

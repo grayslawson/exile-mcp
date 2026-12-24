@@ -4,6 +4,7 @@ import {
   type InspectedModTier,
 } from "../data/modPoolInspector.js";
 import { KnowledgeQueryError } from "./search.js";
+import { validateSupportGemTier } from "./supportTiers.js";
 
 export type EntityKind = "base" | "unique" | "gem" | "mod";
 
@@ -54,6 +55,9 @@ export interface GemLookup {
   type: string;
   tags: string[];
   attributes: number[];
+  tier?: number;
+  obtainable?: boolean;
+  warning?: string;
 }
 
 export interface ModLookup {
@@ -116,13 +120,25 @@ function mapUnique(u: EntitiesPack10["uniques"][number]): UniqueLookup {
 }
 
 function mapGem(g: EntitiesPack10["gems"][number]): GemLookup {
-  return {
+  const out: GemLookup = {
     kind: "gem",
     name: g.n,
     type: g.t,
     tags: g.g ?? [],
     attributes: g.r ?? [],
   };
+  if (g.t === "support") {
+    const check = validateSupportGemTier(g.n);
+    if (check.status === "legacy_tier_zero") {
+      out.tier = 0;
+      out.obtainable = false;
+      if (check.warning) out.warning = check.warning;
+    } else if (check.status === "live_obtainable" && check.tier !== null) {
+      out.tier = check.tier;
+      out.obtainable = true;
+    }
+  }
+  return out;
 }
 
 function mapMod(m: InspectedModTier): ModLookup {

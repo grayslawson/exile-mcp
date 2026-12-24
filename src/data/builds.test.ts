@@ -13,6 +13,38 @@ describe("bundled PoE2 1.0 build index (builds-1.0.json)", () => {
     const deadeye = searchIndexedBuilds({ ascendancy: "Deadeye" });
     expect(deadeye.count).toBeGreaterThanOrEqual(2);
     expect(deadeye.builds.some((b) => b.id === "lightning-arrow-deadeye")).toBe(true);
+
+    const eviscerate = searchIndexedBuilds({ ascendancy: "Master at Arms", query: "Eviscerate" });
+    expect(eviscerate.count).toBeGreaterThanOrEqual(1);
+    const pure = eviscerate.builds.find((b) => b.id === "pure-eviscerate-master-at-arms-duelist")!;
+    expect(pure).toBeDefined();
+    expect(pure.provenance).toBe("confirmed_1_0");
+    expect(pure.mainSkill).toBe("Eviscerate");
+    expect(pure.keyUniques).toContain("Greentusk");
+    expect(pure.why!.length).toBeLessThanOrEqual(240);
+    const stageSkills = pure.stages?.[0]?.skills ?? [];
+    expect(stageSkills.find((s) => s.name === "Eviscerate")?.supports).toEqual([
+      "Rageforged II",
+      "Brutality II",
+      "Atalui's Bloodletting",
+      "Close Combat II",
+      "Heft",
+    ]);
+    expect(stageSkills.find((s) => s.name === "Engage")?.supports).toEqual(["Charge Profusion II"]);
+    expect(stageSkills.find((s) => s.name === "Berserk")?.supports).toEqual(["Uhtred's Omen"]);
+    expect(stageSkills.find((s) => s.name === "Scavenged Plating")?.supports).toEqual(["Prolonged Duration II"]);
+    expect(stageSkills.find((s) => s.name === "Sandblast")?.supports).toEqual([
+      "Eroding Sands",
+      "Uruk's Smelting",
+      "Zerphi's Infamy",
+    ]);
+    expect(stageSkills.find((s) => s.name === "War Banner")?.supports).toEqual(["Daresso's Passion"]);
+    expect(stageSkills.some((s) => s.name === "Wind Dancer")).toBe(true);
+    expect(stageSkills.some((s) => s.name === "Herald of Blood")).toBe(true);
+    expect(stageSkills.some((s) => /Herald of Ash|Whispers of the Damned/i.test(s.name))).toBe(false);
+    expect(pure.stages?.[0]?.gear.filter((g) => g.item === "Greentusk")).toHaveLength(2);
+    expect(searchIndexedBuilds({ query: "Herald of Ash" }).builds.some((b) => b.id === pure.id)).toBe(false);
+    expect(searchIndexedBuilds({ query: "Oro's Sacrifice" }).builds.some((b) => b.id === pure.id)).toBe(false);
   });
 
   it("matches indexed 1.0 builds wanting an item and surfaces them in pricePoe2Item", () => {

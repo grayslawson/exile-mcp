@@ -1,5 +1,6 @@
+import http from "node:http";
 import { describe, expect, it } from "vitest";
-import { auditPobBuild } from "./audit.js";
+import { auditPobBuild, auditPobBuildWithEngine, clearAuditEngineCache } from "./audit.js";
 import { parsePobBuild } from "./parser.js";
 
 describe("poe2_pob_audit summary_table", () => {
@@ -195,5 +196,119 @@ describe("poe2_pob_audit 1.0 campaign checklist & enemyIsBoss calibration warnin
     expect(qualBottleneck!.issue).toMatch(/1 active main skill gem.*Eviscerate/i);
     expect(qualBottleneck!.issue).not.toMatch(/Brutality|Close Combat|Heft/i);
     expect(qualBottleneck!.fix).not.toMatch(/high-impact supports/i);
+  });
+});
+
+describe("poe2_pob_audit live engine stats refresh", () => {
+  it("overrides stale XML PlayerStat cache (SpiritUnreserved=-17, Life=2685) with live engine output and drops false bottlenecks", async () => {
+    clearAuditEngineCache();
+    let calls = 0;
+    const srv = http.createServer((req, res) => {
+      calls++;
+      req.resume();
+      req.on("end", () => {
+        const liveStats = {
+          FullDPS: 4_428_957,
+          CombinedDPS: 4_428_957,
+          TotalEHP: 38_000,
+          Life: 3057,
+          EnergyShield: 0,
+          Spirit: 120,
+          SpiritUnreserved: 3,
+          Armour: 4200,
+          Evasion: 6800,
+          BlockChance: 50,
+          FireResist: 75,
+          FireResistOverCap: 14,
+          ColdResist: 75,
+          ColdResistOverCap: 10,
+          LightningResist: 75,
+          LightningResistOverCap: 8,
+          ChaosResist: 75,
+          ChaosResistOverCap: 5,
+          PhysicalMaximumHitTaken: 14_500,
+          FireMaximumHitTaken: 24_000,
+          ColdMaximumHitTaken: 24_000,
+          LightningMaximumHitTaken: 24_000,
+          ChaosMaximumHitTaken: 24_000,
+        };
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify({ ok: true, result: { before: { stats: liveStats }, after: { stats: liveStats } } }));
+      });
+    });
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+    const srvUrl = `http://127.0.0.1:${(srv.address() as { port: number }).port}`;
+    try {
+      const staleXml = `<PathOfBuilding2>
+        <Build className="Huntress" ascendClassName="Amazon" level="94"/>
+        <Config>
+          <ConfigSet id="1">
+            <Input name="enemyIsBoss" string="Pinnacle"/>
+          </ConfigSet>
+        </Config>
+        <PlayerStat stat="CombinedDPS" value="4100000"/>
+        <PlayerStat stat="TotalEHP" value="18000"/>
+        <PlayerStat stat="Life" value="2685"/>
+        <PlayerStat stat="Spirit" value="100"/>
+        <PlayerStat stat="SpiritUnreserved" value="-17"/>
+        <PlayerStat stat="Armour" value="1000"/>
+        <PlayerStat stat="Evasion" value="1200"/>
+        <PlayerStat stat="BlockChance" value="35"/>
+        <PlayerStat stat="EffectiveBlockChance" value="35"/>
+        <PlayerStat stat="FireResist" value="60"/>
+        <PlayerStat stat="FireResistOverCap" value="0"/>
+        <PlayerStat stat="FireResistTotal" value="60"/>
+        <PlayerStat stat="ColdResist" value="75"/>
+        <PlayerStat stat="LightningResist" value="75"/>
+        <PlayerStat stat="ChaosResist" value="40"/>
+        <PlayerStat stat="PhysicalMaximumHitTaken" value="7000"/>
+        <PlayerStat stat="FireMaximumHitTaken" value="14000"/>
+        <PlayerStat stat="ColdMaximumHitTaken" value="18000"/>
+        <PlayerStat stat="LightningMaximumHitTaken" value="18000"/>
+        <PlayerStat stat="ChaosMaximumHitTaken" value="11000"/>
+      </PathOfBuilding2>`;
+
+      // Confirm stale XML alone triggers the false bottlenecks
+      const staleAudit = auditPobBuild(parsePobBuild(staleXml));
+      expect(staleAudit.stats.life).toBe(2685);
+      expect(staleAudit.stats.spirit_unreserved).toBe(-17);
+      expect(staleAudit.bottlenecks.some((b) => /Negative unreserved Spirit.*-17/i.test(b.issue))).toBe(true);
+      expect(staleAudit.bottlenecks.some((b) => /Uncapped Elemental Resistances/i.test(b.issue))).toBe(true);
+
+      // Engine-backed audit must refresh stats, summary_table, and bottlenecks from live output
+      const liveAudit = await auditPobBuildWithEngine(staleXml, { env: { POB_ENGINE_URL: srvUrl } });
+      expect(calls).toBe(1);
+      expect(liveAudit.stats.raw_pob_dps).toBe(4_100_000);
+      expect(liveAudit.stats.pinnacle_boss_dps).toBe(4_428_957);
+      expect(liveAudit.stats.dewatered_dps).toBe(4_428_957);
+      expect(liveAudit.stats.dps_adjustment_method).toBe("pob_engine_pinnacle_boss");
+      expect(liveAudit.stats.life).toBe(3057);
+      expect(liveAudit.stats.spirit).toBe(120);
+      expect(liveAudit.stats.spirit_unreserved).toBe(3);
+      expect(liveAudit.stats.armour).toBe(4200);
+      expect(liveAudit.stats.evasion).toBe(6800);
+      expect(liveAudit.stats.block_chance).toBe(50);
+      expect(liveAudit.stats.fire_res).toBe(75);
+      expect(liveAudit.stats.fire_res_overcap).toBe(14);
+      expect(liveAudit.stats.fire_res_uncapped).toBe(89);
+      expect(liveAudit.stats.chaos_res).toBe(75);
+      expect(liveAudit.stats.ehp).toBe(38_000);
+      expect(liveAudit.stats.max_hits.physical).toBe(14_500);
+      expect(liveAudit.summary_table?.raw.dps).toBe(4_100_000);
+      expect(liveAudit.summary_table?.raw.life).toBe(3057);
+      expect(liveAudit.summary_table?.raw.armour).toBe(4200);
+      expect(liveAudit.summary_table?.raw.evasion).toBe(6800);
+      expect(liveAudit.summary_table?.raw.resists.fire).toBe(75);
+      expect(liveAudit.summary_table?.raw.phys_max_hit).toBe(14_500);
+      expect(liveAudit.summary_table?.raw.ele_max_hit).toBe(24_000);
+      expect(liveAudit.summary_table?.sustainable.dps).toBe(4_428_957);
+      expect(liveAudit.summary_table?.sustainable.ehp).toBe(38_000);
+      expect(liveAudit.bottlenecks.some((b) => /Negative unreserved Spirit/i.test(b.issue))).toBe(false);
+      expect(liveAudit.bottlenecks.some((b) => /Uncapped Elemental Resistances/i.test(b.issue))).toBe(false);
+      expect(liveAudit.bottlenecks.some((b) => /Chaos Resistance/i.test(b.issue))).toBe(false);
+    } finally {
+      srv.close();
+      clearAuditEngineCache();
+    }
   });
 });

@@ -134,6 +134,14 @@ function chronologyRank(leagueName: string): number {
   return idx === -1 ? 999 : idx;
 }
 
+function normalizeFilterText(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[-_/]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function buildHeaders(userAgent?: string, accept = "application/json"): Record<string, string> {
   return {
     accept,
@@ -347,11 +355,11 @@ export async function fetchPoeNinjaMeta(
 
   let filteredAscendancies = ascendancies;
   if (opts.ascendancy?.trim()) {
-    const ascQ = opts.ascendancy.trim().toLowerCase();
+    const ascQ = normalizeFilterText(opts.ascendancy);
     filteredAscendancies = ascendancies.filter(
       (a) =>
-        a.ascendancy.toLowerCase().includes(ascQ) ||
-        (a.className ?? "").toLowerCase().includes(ascQ),
+        normalizeFilterText(a.ascendancy).includes(ascQ) ||
+        normalizeFilterText(a.className ?? "").includes(ascQ),
     );
   }
 
@@ -375,13 +383,13 @@ export async function fetchPoeNinjaMeta(
       liveBuilds = chars
         .filter((ch) => {
           if (opts.ascendancy?.trim()) {
-            const q = opts.ascendancy.trim().toLowerCase();
-            const ascMatch = `${ch.ascendancy ?? ""} ${ch.class ?? ""}`.toLowerCase().includes(q);
+            const q = normalizeFilterText(opts.ascendancy);
+            const ascMatch = normalizeFilterText(`${ch.ascendancy ?? ""} ${ch.class ?? ""}`).includes(q);
             if (!ascMatch) return false;
           }
           if (opts.skill?.trim()) {
-            const sq = opts.skill.trim().toLowerCase();
-            const skillsStr = `${ch.mainSkill ?? ""} ${(ch.skills ?? []).join(" ")}`.toLowerCase();
+            const sq = normalizeFilterText(opts.skill);
+            const skillsStr = normalizeFilterText(`${ch.mainSkill ?? ""} ${(ch.skills ?? []).join(" ")}`);
             if (!skillsStr.includes(sq)) return false;
           }
           if (opts.min_level != null && (ch.level ?? 0) < opts.min_level) return false;
@@ -444,12 +452,24 @@ export async function fetchPoeNinjaMeta(
           "poe.ninja live character overview returned no public rows (or 403/timeout); degraded to local cached peers.";
         warning = warning ? `${warning} ${fbNote}` : fbNote;
       } else {
-        const bundled = searchIndexedBuilds({
+        let bundled = searchIndexedBuilds({
           ascendancy: opts.ascendancy,
           query: opts.skill,
           limit: 15,
           dataPath: opts.dataPath,
         });
+        let widenedToAscendancy = false;
+        if (bundled.builds.length === 0 && opts.ascendancy?.trim() && opts.skill?.trim()) {
+          const ascOnly = searchIndexedBuilds({
+            ascendancy: opts.ascendancy,
+            limit: 15,
+            dataPath: opts.dataPath,
+          });
+          if (ascOnly.builds.length > 0) {
+            bundled = ascOnly;
+            widenedToAscendancy = true;
+          }
+        }
         topBuilds = bundled.builds.map((b) => ({
           id: b.id,
           title: b.title,
@@ -461,8 +481,11 @@ export async function fetchPoeNinjaMeta(
           ...(b.pobUrl ? { pobUrl: b.pobUrl } : {}),
         }));
         buildsSource = "bundled_builds_1_0_fallback";
-        const fbNote =
-          "poe.ninja live character overview returned no public rows (or 403); fell back to bundled `builds-1.0.json` top builds.";
+        const fbNote = widenedToAscendancy
+          ? `poe.ninja live character overview returned no public rows (or 403); no bundled \`builds-1.0.json\` entry matched skill "${opts.skill!.trim()}" for "${opts.ascendancy!.trim()}", so fell back to other bundled "${opts.ascendancy!.trim()}" builds.`
+          : topBuilds.length > 0
+            ? "poe.ninja live character overview returned no public rows (or 403); fell back to bundled `builds-1.0.json` top builds."
+            : "poe.ninja live character overview returned no public rows (or 403), and no bundled `builds-1.0.json` entry matched the requested filters.";
         warning = warning ? `${warning} ${fbNote}` : fbNote;
       }
     }
@@ -1290,6 +1313,9 @@ const SKILL_SPECS: ReadonlyArray<{ name: string; patterns: RegExp[] }> = [
   { name: "Blade Vortex", patterns: [/\bblade\s+vortex\b/gi] },
   { name: "Ethereal Knives", patterns: [/\bethereal\s+knives\b/gi] },
   { name: "Whirling Blades", patterns: [/\bwhirling\s+blades\b/gi] },
+  { name: "Eviscerate", patterns: [/\beviscerate\b/gi] },
+  { name: "Engage", patterns: [/\bengage\b/gi] },
+  { name: "Sandblast", patterns: [/\bsandblast\b/gi] },
   { name: "Cyclone", patterns: [/\bcyclone\b/gi] },
   { name: "Shockburst Shards", patterns: [/\bshockburst\s+shards?\b/gi] },
   { name: "Galvanic Rounds", patterns: [/\bgalvanic\s+rounds?\b/gi] },

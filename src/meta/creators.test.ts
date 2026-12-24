@@ -266,4 +266,59 @@ describe("exile-mcp live creator feeds, build guides & creator discovery", () =>
     expect(trap.skills).not.toContain("Dart Trap");
     expect(isCompatibleBuildPair("Infiltrator", "Electrocution Trap")).toBe(true);
   });
+
+  it("matches Eviscerate and Master at Arms in both indexedBuilds and Atom feeds (including description & hyphenated queries)", async () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <yt:videoId>vidEvisc10</yt:videoId>
+    <title>PoE 2 1.0 Dual Greentusk Duelist Endgame Guide</title>
+    <link rel="alternate" href="https://www.youtube.com/watch?v=vidEvisc10"/>
+    <published>2026-12-20T12:00:00+00:00</published>
+    <media:group>
+      <media:description>Pure Eviscerate Master-at-Arms with Engage, Sandblast, Berserk, Wind Dancer, Herald of Blood, Scavenged Plating, and War Banner. PoB: https://pobb.in/EviscTest10</media:description>
+      <media:community><media:statistics views="24000"/></media:community>
+    </media:group>
+  </entry>
+</feed>`;
+
+    const entries = parseYoutubeAtomFeed(
+      xml,
+      { name: "Palsteron", youtube_channel_id: "UCXp5YOW329ysRDl_LK9P1_g", build_rank: 3 },
+      { nowMs: Date.parse("2026-12-21T12:00:00Z"), days: 14 },
+    );
+    expect(entries).toHaveLength(1);
+    expect(entries[0]!.ascendancies).toContain("Master at Arms");
+    expect(entries[0]!.skills).toEqual(
+      expect.arrayContaining(["Eviscerate", "Engage", "Sandblast", "Berserk", "Wind Dancer", "Herald of Blood", "Scavenged Plating", "War Banner"]),
+    );
+
+    const fakeFetch: typeof fetch = (async () =>
+      new Response(xml, {
+        status: 200,
+        headers: { "content-type": "application/atom+xml" },
+      })) as unknown as typeof fetch;
+
+    const guides = await fetchBuildGuides({
+      creators: ["Palsteron"],
+      query: "Eviscerate",
+      ascendancy: "Master at Arms",
+      days: 30,
+      fetchImpl: fakeFetch,
+      customPath: join(tmpdir(), "no-custom.json"),
+    });
+    expect(guides.indexedBuildCount).toBeGreaterThanOrEqual(1);
+    expect(guides.indexedBuilds[0]!.id).toBe("pure-eviscerate-master-at-arms-duelist");
+    expect(guides.guideCount).toBe(1);
+    expect(guides.guides[0]!.pobLinks).toEqual(["https://pobb.in/EviscTest10"]);
+
+    const multiWord = await fetchCreatorPulse({
+      creators: ["Palsteron"],
+      query: "Eviscerate Master-at-Arms",
+      days: 30,
+      fetchImpl: fakeFetch,
+      customPath: join(tmpdir(), "no-custom.json"),
+    });
+    expect(multiWord.videoCount).toBe(1);
+  });
 });

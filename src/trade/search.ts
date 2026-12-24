@@ -394,6 +394,14 @@ export interface Trade2SearchItem {
   freeSockets?: number;
   lockedSockets?: number;
   lockedRuneNames?: string[];
+  /** Subset of `lockedRuneNames` that grant 0% direct Physical Damage (e.g. Astrid's Creativity, Serle's Triumph). */
+  nonDamageLockedRunes?: string[];
+  /** Maximum number of Iron Runes this weapon can actually hold (`freeSockets`, excluding locked sockets). */
+  maxIronRuneSockets?: number;
+  /** Q20 pDPS ceiling if every remaining free socket (NOT locked sockets) holds a 20% Perfect Iron Rune. */
+  max_iron_rune_q20_pdps?: number;
+  /** Explicit warning when a weapon has socket-bound non-damage rune(s) occupying sockets. */
+  lockedRuneWarning?: string;
   quality: number;
   corrupted: boolean;
   sanctified?: boolean;
@@ -409,8 +417,10 @@ export interface Trade2SearchItem {
   socketedRunes?: string[];
   indexed: string | null;
   account: string | null;
-  /** Trade2 URL restricted to this listing's seller/base/key stats (returns the specific item row). */
+  /** Secondary single-listing Trade2 ?q= URL (seller/base/key stats). Goes empty (0 results) once sold; prefer `trade_url`. */
   direct_url?: string;
+  /** Warning attached when `direct_url` is fragile (e.g. non-ASCII seller account name). */
+  direct_url_warning?: string;
   weighted_score?: number;
   score_per_exalted?: number | null;
 }
@@ -425,7 +435,10 @@ export interface Trade2SearchProvenance {
 
 export interface Trade2SearchResult {
   total: number;
+  /** Primary search-level Trade2 link containing fallback listings (use this before per-item `direct_url`). */
   trade_url: string;
+  /** Explicit alias of `trade_url` reminding callers to prefer the search-level link over single-listing `direct_url`. */
+  primary_url?: string;
   live_url: string | null;
   full_weighted_trade_url?: string;
   league: string;
@@ -1138,6 +1151,7 @@ function parseElementalAndChaosDps(
 
 const SOCKET_BOUND_RUNE_NAMES = new Set<string>([
   ...POE2_RUNES_AND_CORES.filter((r) => r.socketBound).map((r) => r.name.toLowerCase()),
+  "astrid's creativity",
   "serle's triumph",
   "cadigan's epiphany",
   "legacy of serle's grit",
@@ -1146,12 +1160,102 @@ const SOCKET_BOUND_RUNE_NAMES = new Set<string>([
   "aldur's legacy",
 ]);
 
+const SOCKET_BOUND_RUNE_MOD_PATTERNS: ReadonlyArray<{ pattern: RegExp; name: string }> = [
+  { pattern: /\badditional\s+Crafted\s+Modifier\b/i, name: "Astrid's Creativity" },
+  { pattern: /\+1\s+Suffix\s+Modifier\s+allowed/i, name: "Serle's Triumph" },
+  { pattern: /Destroys all Augment Sockets/i, name: "Cadigan's Epiphany" },
+  { pattern: /Maximum Quality is 40%/i, name: "Legacy of Serle's Grit" },
+];
+
 const IRON_RUNE_PHYS_PCT: Readonly<Record<string, number>> = {
   "lesser iron rune": 14,
   "iron rune": 16,
   "greater iron rune": 18,
   "perfect iron rune": 20,
 };
+
+function isNonDamageLockedRuneName(name: string): boolean {
+  const lower = name.trim().toLowerCase();
+  if (SOCKET_BOUND_RUNE_NAMES.has(lower)) return true;
+  for (const bound of SOCKET_BOUND_RUNE_NAMES) {
+    if (lower.startsWith(bound)) return true;
+  }
+  return false;
+}
+
+/** Normalize seller account strings for Trade2 `?q=` direct links (NFC, strip zero-width/control/lone surrogates). */
+export function sanitizeDirectAccountForUrl(raw: string | null | undefined): {
+  normalized: string | null;
+  hasNonAscii: boolean;
+} {
+  if (typeof raw !== "string") return { normalized: null, hasNonAscii: false };
+  const cleaned = raw
+    .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "")
+    .replace(/[\u200B-\u200D\uFEFF\u0000-\u001F\u007F]/g, "")
+    .normalize("NFC")
+    .trim();
+  if (!cleaned) return { normalized: null, hasNonAscii: false };
+  return { normalized: cleaned, hasNonAscii: /[^\x00-\x7F]/.test(cleaned) };
+}
+
+/** Escape non-ASCII code units inside a JSON string to ASCII `\uXXXX` escapes so `?q=` stays strictly ASCII-safe. */
+function escapeJsonNonAscii(json: string): string {
+  return json.replace(/[^\x00-\x7F]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
+function buildSafeDirectItemTradeUrl(
+  item: Trade2SearchItem,
+  league: string,
+  status: NonNullable<Trade2SearchParams["status"]>,
+  fallbackTradeUrl: string,
+  rarityOverride?: string,
+): { url: string; hasNonAsciiAccount: boolean; warning?: string } {
+  const { normalized: cleanAccount, hasNonAscii } = sanitizeDirectAccountForUrl(item.account);
+  let rawUrl: string;
+  try {
+    rawUrl = buildDirectItemTradeUrl(
+      {
+        ...item,
+        account: cleanAccount,
+        ...(item.rarity === undefined && rarityOverride ? { rarity: rarityOverride } : {}),
+      },
+      league,
+      status,
+    );
+  } catch {
+    return {
+      url: fallbackTradeUrl,
+      hasNonAsciiAccount: hasNonAscii,
+      warning: `Could not build single-listing direct_url for ${item.name || item.baseType}; fell back to search-level trade_url.`,
+    };
+  }
+
+  let safeUrl = rawUrl;
+  const qIdx = rawUrl.indexOf("?q=");
+  if (qIdx >= 0) {
+    try {
+      const base = rawUrl.slice(0, qIdx);
+      const rawQ = rawUrl.slice(qIdx + 3);
+      const decodedJson = decodeURIComponent(rawQ);
+      // Verify JSON is valid and re-encode non-ASCII chars as \uXXXX for strict ASCII URL safety.
+      JSON.parse(decodedJson);
+      const asciiJson = escapeJsonNonAscii(decodedJson);
+      safeUrl = `${base}?q=${encodeURIComponent(asciiJson)}`;
+      new URL(safeUrl);
+    } catch {
+      return {
+        url: fallbackTradeUrl,
+        hasNonAsciiAccount: hasNonAscii,
+        warning: `Single-listing direct_url encoding failed for ${item.name || item.baseType}; fell back to search-level trade_url.`,
+      };
+    }
+  }
+
+  const warning = hasNonAscii
+    ? `Seller account "${cleanAccount}" contains non-ASCII characters; Trade2 ?q= direct_url links frequently break or return 0 results for non-ASCII accounts. Open trade_url first.`
+    : undefined;
+  return { url: safeUrl, hasNonAsciiAccount: hasNonAscii, ...(warning ? { warning } : {}) };
+}
 
 function finiteOrNull(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
@@ -1285,17 +1389,13 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
       lockedRuneNames.push(rName);
     }
   }
-  if (lockedSockets === 0) {
-    for (const rMod of runeMods) {
-      if (/\+1\s+Suffix\s+Modifier\s+allowed/i.test(rMod)) {
+  for (const rMod of runeMods) {
+    for (const { pattern, name: boundName } of SOCKET_BOUND_RUNE_MOD_PATTERNS) {
+      if (!pattern.test(rMod)) continue;
+      if (lockedRuneNames.some((n) => n.toLowerCase().includes(boundName.toLowerCase()))) continue;
+      pushUnique(lockedRuneNames, boundName);
+      if (sockets === 0 || lockedSockets < sockets) {
         lockedSockets++;
-        pushUnique(lockedRuneNames, "Serle's Triumph");
-      } else if (/Destroys all Augment Sockets/i.test(rMod)) {
-        lockedSockets++;
-        pushUnique(lockedRuneNames, "Cadigan's Epiphany");
-      } else if (/Maximum Quality is 40%/i.test(rMod)) {
-        lockedSockets++;
-        pushUnique(lockedRuneNames, "Legacy of Serle's Grit");
       }
     }
   }
@@ -1304,8 +1404,13 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
     !lockedRuneNames.some((n) => /astrid/i.test(n))
   ) {
     lockedRuneNames.push("Astrid's Creativity (2 crafted mods)");
+    // Only infer an extra locked socket when socketedItems wasn't fully populated for all sockets.
+    if (socketedRunes.length < sockets || (sockets === 0 && lockedSockets === 0)) {
+      lockedSockets++;
+    }
   }
   const freeSockets = sockets > 0 ? Math.max(0, sockets - lockedSockets) : 0;
+  const nonDamageLockedRunes = lockedRuneNames.filter(isNonDamageLockedRuneName);
 
   const corrupted = Boolean(item.corrupted);
   const sanctified = item.sanctified === true;
@@ -1320,6 +1425,9 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
   let q20Dps: number | undefined;
   let cleanQ20Pdps: number | undefined;
   let cleanQ20Dps: number | undefined;
+  let maxIronRuneSockets: number | undefined;
+  let maxIronRuneQ20Pdps: number | undefined;
+  let lockedRuneWarning: string | undefined;
 
   if (pdps !== null && pdps > 0) {
     if (!corrupted && !sanctified && !mirrored && quality >= 0 && quality < 20) {
@@ -1359,6 +1467,21 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
     cleanQ20Pdps = Math.round(cleanPdpsRaw * 10) / 10;
     const baseDps = dps ?? pdps + (edps ?? 0);
     cleanQ20Dps = Math.round((baseDps - pdps + cleanPdpsRaw) * 10) / 10;
+
+    if (lockedSockets > 0 && nonDamageLockedRunes.length > 0) {
+      maxIronRuneSockets = freeSockets;
+      const freeIronPct = freeSockets * 20;
+      const localBaseMult = 1 + localPctPhys / 100;
+      maxIronRuneQ20Pdps =
+        freeSockets > 0
+          ? Math.round((cleanPdpsRaw * ((1 + (localPctPhys + freeIronPct) / 100) / localBaseMult)) * 10) / 10
+          : cleanQ20Pdps;
+      const socketRatio = sockets > 0 ? `${lockedSockets}/${sockets}` : `${lockedSockets}`;
+      const naiveNote = sockets > freeSockets ? `, NOT ${sockets}x` : "";
+      lockedRuneWarning =
+        `Locked socket trap: ${socketRatio} socket(s) locked by ${nonDamageLockedRunes.join(", ")} (0% Physical Damage). ` +
+        `Only ${freeSockets} free socket(s) available for Iron Runes (max ~${maxIronRuneQ20Pdps} pDPS at Q20 with ${freeSockets}x Perfect Iron Rune${naiveNote}).`;
+    }
   }
 
   return {
@@ -1386,6 +1509,10 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
     sockets,
     ...(sockets > 0 || lockedSockets > 0 ? { freeSockets, lockedSockets } : {}),
     ...(lockedRuneNames.length > 0 ? { lockedRuneNames } : {}),
+    ...(nonDamageLockedRunes.length > 0 ? { nonDamageLockedRunes } : {}),
+    ...(maxIronRuneSockets !== undefined ? { maxIronRuneSockets } : {}),
+    ...(maxIronRuneQ20Pdps !== undefined ? { max_iron_rune_q20_pdps: maxIronRuneQ20Pdps } : {}),
+    ...(lockedRuneWarning ? { lockedRuneWarning } : {}),
     quality,
     corrupted,
     ...(sanctified ? { sanctified: true } : {}),
@@ -3132,6 +3259,7 @@ export async function searchTrade2(
   }
 
   let q20Highlights = 0;
+  let lockedSocketHighlights = 0;
   for (const item of items) {
     if (item.q20_dps !== undefined && item.dps !== null && item.q20_dps - item.dps >= 15) {
       warnings.push(
@@ -3141,18 +3269,36 @@ export async function searchTrade2(
       if (q20Highlights >= 2) break;
     }
   }
+  for (const item of items) {
+    if (item.lockedRuneWarning) {
+      warnings.push(`${item.name || item.baseType}: ${item.lockedRuneWarning}`);
+      lockedSocketHighlights++;
+      if (lockedSocketHighlights >= 3) break;
+    }
+  }
   const directStatus = params.status ?? "available";
-  items = items.map((item) => ({
-    ...item,
-    direct_url: buildDirectItemTradeUrl(
-      {
-        ...item,
-        ...(item.rarity === undefined && params.rarity && params.rarity !== "nonunique" ? { rarity: params.rarity } : {}),
-      },
-      league,
-      directStatus,
-    ),
-  }));
+  const rarityOverride = params.rarity && params.rarity !== "nonunique" ? params.rarity : undefined;
+  let nonAsciiDirectCount = 0;
+  items = items.map((item) => {
+    const safeDirect = buildSafeDirectItemTradeUrl(item, league, directStatus, tradeUrl, rarityOverride);
+    if (safeDirect.hasNonAsciiAccount) nonAsciiDirectCount++;
+    return {
+      ...item,
+      direct_url: safeDirect.url,
+      ...(safeDirect.warning ? { direct_url_warning: safeDirect.warning } : {}),
+    };
+  });
+  if (items.length > 0) {
+    if (nonAsciiDirectCount > 0) {
+      warnings.push(
+        `Prefer trade_url over per-item direct_url: direct_url uses single-listing ?q= filters that return 0 results once sold, and ${nonAsciiDirectCount} listing(s) have non-ASCII seller account names that frequently fail in Trade2 ?q= account filters.`,
+      );
+    } else {
+      warnings.push(
+        "Prefer trade_url over per-item direct_url: direct_url uses single-listing ?q= filters that open empty (0 results) as soon as that listing sells.",
+      );
+    }
+  }
 
   // Zero-result recovery metadata: the winning relaxed query, or (all-empty) closest base types + browser URL.
   let recovery: Trade2ZeroResultRecovery | undefined;
@@ -3192,6 +3338,7 @@ export async function searchTrade2(
   const result: Trade2SearchResult = {
     total,
     trade_url: tradeUrl,
+    primary_url: tradeUrl,
     live_url: liveUrl,
     ...(hasWeightGroup ? { full_weighted_trade_url: fallbackUrl } : {}),
     league,

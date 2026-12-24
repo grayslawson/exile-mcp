@@ -18,6 +18,7 @@ import {
   parseRateLimitHeaders,
   resetTrade2RateLimitState,
   resetTradeRateLimitState,
+  sanitizeDirectAccountForUrl,
   searchTrade2,
   TRADE2_STATS_NEGATIVE_TTL_MS,
   TRADE2_STATS_TTL_MS,
@@ -2556,6 +2557,203 @@ describe("trade2 search error hardening (#146, #147, #148, #149, #154)", () => {
       }
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("hardens direct_url for non-ASCII seller accounts and prioritizes trade_url with warnings", async () => {
+    const nfdKorean = "김철수#1234".normalize("NFD");
+    expect(sanitizeDirectAccountForUrl(nfdKorean)).toEqual({
+      normalized: "김철수#1234",
+      hasNonAscii: true,
+    });
+    expect(sanitizeDirectAccountForUrl("Игрок\u200B#5678\uD800")).toEqual({
+      normalized: "Игрок#5678",
+      hasNonAscii: true,
+    });
+    expect(sanitizeDirectAccountForUrl("玩家#9999")).toEqual({
+      normalized: "玩家#9999",
+      hasNonAscii: true,
+    });
+    expect(sanitizeDirectAccountForUrl("AsciiSeller#1234")).toEqual({
+      normalized: "AsciiSeller#1234",
+      hasNonAscii: false,
+    });
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/search/")) {
+        return new Response(JSON.stringify({ id: "NONASCII1", total: 3, result: ["k1", "r1", "c1"] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          result: [
+            {
+              id: "k1",
+              listing: { price: { amount: 2, currency: "divine" }, account: { name: nfdKorean } },
+              item: { baseType: "Gold Ring", ilvl: 82, explicitMods: ["+85 to maximum Life"] },
+            },
+            {
+              id: "r1",
+              listing: { price: { amount: 3, currency: "divine" }, account: { name: "Игрок\u200B#5678\uD800" } },
+              item: { baseType: "Gold Ring", ilvl: 82, explicitMods: ["+80 to maximum Life"] },
+            },
+            {
+              id: "c1",
+              listing: { price: { amount: 4, currency: "divine" }, account: { name: "玩家#9999" } },
+              item: { baseType: "Gold Ring", ilvl: 82, explicitMods: ["+75 to maximum Life"] },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    };
+
+    const res = await searchTrade2({ base_type: "Gold Ring", limit: 3 }, { fetchImpl: mockFetch });
+    expect(res.primary_url).toBe(res.trade_url);
+    expect(res.trade_url).toBe("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/NONASCII1");
+    expect(res.warnings.some((w) => /Prefer trade_url over per-item direct_url.*3 listing\(s\).*non-ASCII/i.test(w))).toBe(true);
+
+    const expectedAccounts = ["김철수#1234", "Игрок#5678", "玩家#9999"];
+    for (let i = 0; i < expectedAccounts.length; i++) {
+      const item = res.items[i]!;
+      expect(item.direct_url).toMatch(/^[\x00-\x7F]+$/);
+      const qRaw = decodeURIComponent(item.direct_url!.split("?q=")[1]!);
+      const parsed = JSON.parse(qRaw) as {
+        query: { filters?: { trade_filters?: { filters?: { account?: { input?: string } } } } };
+      };
+      expect(parsed.query.filters?.trade_filters?.filters?.account?.input).toBe(expectedAccounts[i]);
+      expect(item.direct_url_warning).toMatch(/non-ASCII.*Open trade_url first/i);
+      expect(checkPoe2Copy(item.direct_url_warning!).ok).toBe(true);
+    }
+
+    for (const w of res.warnings) {
+      expect(checkPoe2Copy(w).ok).toBe(true);
+    }
+  });
+
+  it("detects Astrid's Creativity and Serle's Triumph locked non-damage sockets and prevents Iron Rune phys-DPS traps", async () => {
+    // 1. Armageddon Impaler style: 2 sockets, Astrid's Creativity + Perfect Iron Rune
+    const armageddon = normalizeTrade2Item({
+      id: "armageddon",
+      listing: { price: { amount: 10, currency: "divine" } },
+      item: {
+        name: "Armageddon Impaler",
+        baseType: "Warmonger Bow",
+        properties: [{ name: "[Quality]", type: 6, values: [["+20%", 1]] }],
+        sockets: [{ group: 0 }, { group: 0 }],
+        socketedItems: [{ typeLine: "Astrid's Creativity" }, { typeLine: "Perfect Iron Rune" }],
+        runeMods: ["Can have 1 additional Crafted Modifier", "20% increased Physical Damage"],
+        explicitMods: ["100% increased Physical Damage"],
+        extended: { pdps: 440, edps: 0, dps: 440 },
+      },
+    })!;
+    expect(armageddon.sockets).toBe(2);
+    expect(armageddon.lockedSockets).toBe(1);
+    expect(armageddon.freeSockets).toBe(1);
+    expect(armageddon.nonDamageLockedRunes).toEqual(["Astrid's Creativity"]);
+    expect(armageddon.maxIronRuneSockets).toBe(1);
+    expect(armageddon.clean_q20_pdps).toBe(400);
+    // 1 free socket (20%) on 100% local phys => 400 * (2.2 / 2.0) = 440 (NOT 2x = 480)
+    expect(armageddon.max_iron_rune_q20_pdps).toBe(440);
+    expect(armageddon.lockedRuneWarning).toMatch(/1\/2 socket\(s\) locked by Astrid's Creativity.*0% Physical Damage.*NOT 2x/i);
+    expect(checkPoe2Copy(armageddon.lockedRuneWarning!).ok).toBe(true);
+
+    // 2. Vengeance Needle style: socketedItems omitted, only runeMods present
+    const vengeance = normalizeTrade2Item({
+      id: "vengeance",
+      listing: { price: { amount: 8, currency: "divine" } },
+      item: {
+        name: "Vengeance Needle",
+        baseType: "Warmonger Bow",
+        properties: [{ name: "[Quality]", type: 6, values: [["+20%", 1]] }],
+        sockets: [{ group: 0 }, { group: 0 }],
+        runeMods: ["Can have 1 additional Crafted Modifier"],
+        explicitMods: ["100% increased Physical Damage"],
+        extended: { pdps: 500, edps: 0, dps: 500 },
+      },
+    })!;
+    expect(vengeance.lockedSockets).toBe(1);
+    expect(vengeance.freeSockets).toBe(1);
+    expect(vengeance.lockedRuneNames).toEqual(["Astrid's Creativity"]);
+    expect(vengeance.maxIronRuneSockets).toBe(1);
+    expect(vengeance.max_iron_rune_q20_pdps).toBe(550);
+
+    // 3. Inferred from 2 crafted mods when socketedItems is omitted
+    const inferred = normalizeTrade2Item({
+      id: "inferred",
+      listing: { price: { amount: 5, currency: "divine" } },
+      item: {
+        name: "Double Craft Bow",
+        baseType: "Warmonger Bow",
+        properties: [{ name: "[Quality]", type: 6, values: [["+20%", 1]] }],
+        sockets: [{ group: 0 }, { group: 0 }],
+        craftedMods: ["+30% to Fire Resistance", "+25% to Cold Resistance"],
+        explicitMods: ["100% increased Physical Damage"],
+        extended: { pdps: 400, dps: 400 },
+      },
+    })!;
+    expect(inferred.lockedSockets).toBe(1);
+    expect(inferred.freeSockets).toBe(1);
+    expect(inferred.nonDamageLockedRunes).toEqual(["Astrid's Creativity (2 crafted mods)"]);
+    expect(inferred.max_iron_rune_q20_pdps).toBe(440);
+
+    // 4. Both Serle's Triumph (socketedItems) and Astrid's Creativity (runeMods) => 2/2 locked, 0 free
+    const doubleLocked = normalizeTrade2Item({
+      id: "double",
+      listing: { price: { amount: 12, currency: "divine" } },
+      item: {
+        name: "Double Locked Bow",
+        baseType: "Warmonger Bow",
+        properties: [{ name: "[Quality]", type: 6, values: [["+20%", 1]] }],
+        sockets: [{ group: 0 }, { group: 0 }],
+        socketedItems: [{ typeLine: "Serle's Triumph" }],
+        runeMods: ["+1 Suffix Modifier allowed", "Can have 1 additional Crafted Modifier"],
+        explicitMods: ["100% increased Physical Damage"],
+        extended: { pdps: 400, dps: 400 },
+      },
+    })!;
+    expect(doubleLocked.lockedSockets).toBe(2);
+    expect(doubleLocked.freeSockets).toBe(0);
+    expect(doubleLocked.maxIronRuneSockets).toBe(0);
+    expect(doubleLocked.max_iron_rune_q20_pdps).toBe(400);
+    expect(doubleLocked.nonDamageLockedRunes).toEqual(
+      expect.arrayContaining(["Serle's Triumph", "Astrid's Creativity"]),
+    );
+
+    // 5. searchTrade2 surfaces locked socket warning in result.warnings
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/search/")) {
+        return new Response(JSON.stringify({ id: "LOCKED1", total: 1, result: ["arm1"] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          result: [
+            {
+              id: "arm1",
+              listing: { price: { amount: 10, currency: "divine" }, account: { name: "Seller#1" } },
+              item: {
+                name: "Armageddon Impaler",
+                baseType: "Warmonger Bow",
+                properties: [{ name: "[Quality]", type: 6, values: [["+20%", 1]] }],
+                sockets: [{ group: 0 }, { group: 0 }],
+                socketedItems: [{ typeLine: "Astrid's Creativity" }, { typeLine: "Perfect Iron Rune" }],
+                runeMods: ["Can have 1 additional Crafted Modifier", "20% increased Physical Damage"],
+                explicitMods: ["100% increased Physical Damage"],
+                extended: { pdps: 440, dps: 440 },
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    };
+
+    const res = await searchTrade2({ category: "weapon.bow", limit: 1 }, { fetchImpl: mockFetch });
+    expect(res.warnings.some((w) => /Armageddon Impaler: Locked socket trap.*Astrid's Creativity/i.test(w))).toBe(true);
+    expect(res.warnings.some((w) => /Prefer trade_url over per-item direct_url/i.test(w))).toBe(true);
+    for (const w of res.warnings) {
+      expect(checkPoe2Copy(w).ok).toBe(true);
     }
   });
 });

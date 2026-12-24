@@ -20,6 +20,21 @@ export interface BaseDefence {
   energy_shield: number;
 }
 
+export interface BaseSuitabilityOptions {
+  /** Reject known bases whose req.level is below this tier floor. */
+  minBaseLevel?: number;
+}
+
+export interface EndgameBaseSummary {
+  name: string;
+  req_level: number;
+  base_pdps?: number;
+  armour?: BaseDefence;
+}
+
+/** Default minimum base req.level considered endgame-tier for armour slots (Lv 70+: Commander/Cultist/Blacksteel tier). */
+export const ENDGAME_ARMOUR_BASE_LEVEL = 70;
+
 const SUBTYPE_TO_DEFENCE: Record<string, DefenceType> = {
   armour: "armour",
   evasion: "evasion",
@@ -79,6 +94,108 @@ export function defenceExclusionFilters(profile: ItemDefenceProfile | null): {
   };
 }
 
+/** Trade2 equipment filters requiring every defence type the profile carries (min 1, keeping Runeforged Ward variants legal). */
+export function defenceRequiredFilters(profile: ItemDefenceProfile | null): {
+  min_armour?: number;
+  min_evasion?: number;
+  min_es?: number;
+} {
+  if (!profile) return {};
+  const has = profile.split("_");
+  return {
+    ...(has.includes("armour") ? { min_armour: 1 } : {}),
+    ...(has.includes("evasion") ? { min_evasion: 1 } : {}),
+    ...(has.includes("es") ? { min_es: 1 } : {}),
+  };
+}
+
+/** Computes base physical DPS for a weapon entry (0 for non-weapons or missing weapon stats). */
+export function baseWeaponPdps(base: BaseItemEntry10 | undefined): number {
+  const w = base?.weapon;
+  if (!w || w.PhysicalMin == null || w.PhysicalMax == null || w.AttackRateBase == null) return 0;
+  return Math.round((((w.PhysicalMin + w.PhysicalMax) / 2) * w.AttackRateBase) * 10) / 10;
+}
+
+/**
+ * Top endgame bases of the same item type and defence profile (for armour) or weapon type (ranked by base pDPS),
+ * excluding Runeforged/Runemastered Ward-swap variants.
+ */
+export function topEndgameBasesFor(
+  itemType: string,
+  profile: ItemDefenceProfile | null,
+  limit = 3,
+  dataPath?: string,
+): EndgameBaseSummary[] {
+  const pack = loadBasesPack10(dataPath);
+  const entries = Object.entries(pack.bases).filter(([name, b]) => {
+    if (b.type !== itemType) return false;
+    if (/^Rune(forged|mastered)\s/i.test(name)) return false;
+    if (b.armour && profile) {
+      return baseDefenceProfile(name, dataPath) === profile;
+    }
+    return true;
+  });
+  if (entries.some(([, b]) => Boolean(b.weapon))) {
+    return entries
+      .map(([name, b]) => ({ name, req_level: b.req?.level ?? 0, base_pdps: baseWeaponPdps(b) }))
+      .filter((x) => x.base_pdps > 0)
+      .sort((a, b) => b.base_pdps - a.base_pdps || b.req_level - a.req_level)
+      .slice(0, limit);
+  }
+  return entries
+    .map(([name, b]) => ({
+      name,
+      req_level: b.req?.level ?? 0,
+      armour: {
+        armour: b.armour?.Armour ?? 0,
+        evasion: b.armour?.Evasion ?? 0,
+        energy_shield: b.armour?.EnergyShield ?? 0,
+      },
+    }))
+    .sort(
+      (a, b) =>
+        b.req_level - a.req_level ||
+        b.armour.armour + b.armour.evasion + b.armour.energy_shield - (a.armour.armour + a.armour.evasion + a.armour.energy_shield),
+    )
+    .slice(0, limit);
+}
+
+/**
+ * Warns when a candidate or equipped base is low-tier for an endgame character (level >= 80):
+ * - Armour bases with req.level < 70 (lists top endgame bases of the target/current profile).
+ * - Weapon bases whose base pDPS trails the top base of that class by > 10% (e.g. Lithe Blade 118.3 vs Greatsword 135.5).
+ */
+export function baseTierWarning(
+  baseType: string | undefined,
+  characterLevel: number | undefined,
+  profile: ItemDefenceProfile | null,
+  dataPath?: string,
+): string | null {
+  if (!baseType?.trim() || characterLevel === undefined || characterLevel < 80) return null;
+  const base = lookupBase(baseType, dataPath);
+  if (!base) return null;
+  if (base.armour) {
+    const reqLvl = base.req?.level ?? 0;
+    if (reqLvl > 0 && reqLvl < ENDGAME_ARMOUR_BASE_LEVEL) {
+      const targetProfile = profile ?? baseDefenceProfile(baseType, dataPath);
+      const top = topEndgameBasesFor(base.type, targetProfile, 3, dataPath);
+      const rec = top.length ? ` Endgame bases: ${top.map((t) => `${t.name} (L${t.req_level})`).join(", ")}.` : "";
+      return `Low-tier base for Lv ${characterLevel}: ${baseType} is req level ${reqLvl} (< ${ENDGAME_ARMOUR_BASE_LEVEL}).${rec}`;
+    }
+  }
+  if (base.weapon) {
+    const pdps = baseWeaponPdps(base);
+    if (pdps <= 0) return null;
+    const top = topEndgameBasesFor(base.type, null, 3, dataPath);
+    const best = top[0]?.base_pdps ?? 0;
+    if (best > 0 && pdps < best * 0.9) {
+      const rec = top.map((t) => `${t.name} (${t.base_pdps} pDPS)`).join(", ");
+      return `Suboptimal weapon base for Lv ${characterLevel}: ${baseType} has ${pdps} base pDPS (< 90% of top ${best}). Top bases: ${rec}.`;
+    }
+  }
+  return null;
+}
+
 export function describeDefenceProfile(profile: ItemDefenceProfile | null): string {
   if (!profile) return "unknown";
   const names: Record<DefenceType, string> = { armour: "Armour", evasion: "Evasion", es: "Energy Shield" };
@@ -94,6 +211,7 @@ export function baseSuitabilityReasons(
   profile: ItemDefenceProfile | null,
   attributes?: { str?: number; dex?: number; int?: number },
   dataPath?: string,
+  options?: BaseSuitabilityOptions,
 ): string[] {
   const reasons: string[] = [];
   const base = lookupBase(baseType, dataPath);
@@ -103,6 +221,12 @@ export function baseSuitabilityReasons(
       reasons.push(`base "${baseType}" is not in bases data; defence type cannot be verified against ${describeDefenceProfile(profile)}`);
     } else if (candidate !== profile) {
       reasons.push(`defence type ${describeDefenceProfile(candidate)} does not match ${describeDefenceProfile(profile)}`);
+    }
+  }
+  if (base && options?.minBaseLevel !== undefined && options.minBaseLevel > 0) {
+    const reqLvl = base.req?.level ?? 0;
+    if (reqLvl < options.minBaseLevel) {
+      reasons.push(`base "${baseType}" requires level ${reqLvl} < minimum base tier ${options.minBaseLevel}`);
     }
   }
   if (base && attributes) {
