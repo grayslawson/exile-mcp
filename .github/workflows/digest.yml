@@ -62,7 +62,7 @@ jobs:
             `- **Patch:** \`${d.patch}\``,
             `- **League:** \`${d.league}\``,
             `- **Generated:** \`${d.generatedAt}\``,
-            `- **Exchange rate:** \`${d.market.exPerDiv} ex per div\` (\`${d.market.source}\`)`,
+            `- **Exchange rate:** \`${typeof d.market.chaosPerDiv === "number" ? `${d.market.chaosPerDiv} chaos per div` : `${d.market.exPerDiv} ex per div`}\` (\`${d.market.source}\`)`,
             `- **Build index:** \`${d.buildIndex.source}\` (${d.buildIndex.buildsUpserted || 0} rows)`,
             `- **Data channel:** \`${d.dataChannel.source}\``,
             `- **Creator pulse:** \`${d.creators.source}\` (${d.creators.videoCount || 0} recent videos)`,
