@@ -291,10 +291,42 @@ async function fetchCreatorRssGuides(leagueName, fallbackFetchedAt) {
   const guides = [];
   const seenKeys = new Set();
 
-  for (const v of videos) {
+  const NOISE_TITLE_RE =
+    /patch\s*notes|patch\s*\d+\.\d+|hideout\s+only|zero\s+to\s+mirror|race\s+to\s+100|get\s+rich|get\s+strong|\[live\]|campaign\s+leveling\s+showcase|best\s+poe\s*2?\s+builds?\s+at\s+every\s+budget|this\s+armor\s+is\s+great/i;
+  const cleanGuideUrl = (rawUrl) => {
+    try {
+      const u = new URL(String(rawUrl).trim());
+      if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+      // Strip common copy-paste word glued onto end of YouTube description links
+      if (/\/builds\/[^/]+below$/i.test(u.pathname)) {
+        u.pathname = u.pathname.replace(/below$/i, "");
+      }
+      u.hash = "";
+      return u.toString().replace(/\/+$/, "");
+    } catch {
+      return null;
+    }
+  };
+
+  // Prefer higher-view, newer videos when deduplicating by canonical guide URL
+  const rankedVideos = [...videos].sort((a, b) => {
+    const viewDiff = (Number(b?.views) || 0) - (Number(a?.views) || 0);
+    if (viewDiff !== 0) return viewDiff;
+    return String(b?.publishedAt || "").localeCompare(String(a?.publishedAt || ""));
+  });
+
+  const seenGuideUrls = new Set();
+  for (const v of rankedVideos) {
     if (!v || typeof v !== "object") continue;
-    const pobLinks = Array.isArray(v.pobLinks) ? v.pobLinks.map(String).filter(Boolean) : [];
-    const guideLinks = Array.isArray(v.guideLinks) ? v.guideLinks.map(String).filter(Boolean) : [];
+    const title = String(v.title ?? "").trim();
+    if (NOISE_TITLE_RE.test(title)) continue;
+
+    const pobLinks = Array.isArray(v.pobLinks)
+      ? [...new Set(v.pobLinks.map(cleanGuideUrl).filter(Boolean))]
+      : [];
+    const guideLinks = Array.isArray(v.guideLinks)
+      ? [...new Set(v.guideLinks.map(cleanGuideUrl).filter(Boolean))]
+      : [];
     const ascendancies = Array.isArray(v.ascendancies) ? v.ascendancies.map(String).filter(Boolean) : [];
     const skills = Array.isArray(v.skills) ? v.skills.map(String).filter(Boolean) : [];
     const isBuildGuide =
@@ -302,8 +334,17 @@ async function fetchCreatorRssGuides(leagueName, fallbackFetchedAt) {
       (ascendancies.length > 0 || skills.length > 0);
     if (!isBuildGuide) continue;
 
+    const canonicalKey = guideLinks[0]
+      ? `guide::${guideLinks[0].toLowerCase()}`
+      : pobLinks[0]
+        ? `pob::${pobLinks[0].toLowerCase()}`
+        : null;
+    if (canonicalKey) {
+      if (seenGuideUrls.has(canonicalKey)) continue;
+      seenGuideUrls.add(canonicalKey);
+    }
+
     const ascendancy = ascendancies[0] || "";
-    const title = String(v.title ?? "").trim();
     const mainSkill = skills[0] || title.slice(0, 60).trim();
     const account = sanitizeAccountName(v.creator);
     const character = buildCreatorCharacterKey(v.videoId || v.url || title, skills[0] || "", ascendancy);
