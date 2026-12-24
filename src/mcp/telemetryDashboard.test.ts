@@ -1083,3 +1083,563 @@ describe("telemetry dashboard Traffic & Usage helpers and /api/traffic", () => {
     }
   });
 });
+
+describe("observatory v2 bug fixes, additive snapshot fields, health probes, and /api/ecosystem", () => {
+  it("reads unmatchedMechanics from summary.topic, enforces consistent error predicate, preserves triage lastRun fields, and counts craftActions before slicing", async () => {
+    // @ts-expect-error plain ESM without types
+    const mod = await import("../../deploy/telemetry/dashboard/server.mjs");
+    const nowMs = Date.parse("2026-12-24T12:00:00.000Z");
+    const ts = new Date(nowMs - 60_000).toISOString();
+
+    const mk = (i: number, tool: string, payload: Record<string, unknown> = {}, version = "0.2.1") => ({
+      schemaVersion: 1,
+      kind: "tool_outcome",
+      receivedAt: ts,
+      installId: `4444444${i % 10}-1111-4111-8111-111111111111`,
+      exileMcpVersion: version,
+      patch: "1.0.0c",
+      payload: { tool, ok: true, latencyMs: 40, summary: {}, ...payload },
+    });
+
+    const events: unknown[] = [
+      // summary.topic without args
+      mk(1, "poe2_explain_mechanic", { summary: { matched: false, topic: "sanctum resolve" } }),
+      mk(2, "poe2_explain_mechanic", { summary: { matched: false, topic: "sanctum resolve" } }),
+      // expected_refusal with ok:false and summary.error -> excluded everywhere, counted in expectedRefusalCount
+      mk(3, "poe2_trade_search", { ok: false, latencyMs: 25, summary: { error: "HTTP 429 rate limited", expected_refusal: true } }),
+      // ok:true WITH summary.error -> MUST be counted everywhere consistently
+      mk(4, "poe2_pob_audit", { ok: true, latencyMs: 120, summary: { error: "Engine parse failed" } }),
+      // ok:false without expected_refusal
+      mk(5, "poe2_price_item", { ok: false, latencyMs: 600, summary: { error: "Timeout fetching comps" } }),
+    ];
+
+    // 55 distinct craft action tokens so slicing to 50 would drop 5 if counted after slice
+    for (let i = 0; i < 55; i++) {
+      events.push(
+        mk(10 + i, "poe2_craft_check", {
+          summary: {
+            actionToken: `blocked_tok_${String(i).padStart(2, "0")}`,
+            reasonCode: "invalid_target",
+            validationVerdict: "invalid",
+          },
+        }),
+      );
+    }
+
+    const triage = mod.normalizeTriageState({
+      updatedAt: ts,
+      openIssues: [],
+      lastRun: {
+        at: ts,
+        windowHours: 168,
+        candidates: 4,
+        created: 1,
+        updated: 1,
+        reopened: 2,
+        skippedClosed: 3,
+        unchanged: 0,
+        capped: 0,
+        failed: 1,
+        error: null,
+      },
+    });
+    expect(triage.lastRun).toMatchObject({
+      created: 1,
+      updated: 1,
+      reopened: 2,
+      skippedClosed: 3,
+      failed: 1,
+    });
+
+    const snap = mod.buildDashboardSnapshot(events, { window: "24h", nowMs, autoTriage: triage });
+    // unmatchedMechanics reads summary.topic
+    expect(snap.unmatchedMechanics).toHaveLength(1);
+    expect(snap.unmatchedMechanics[0]).toMatchObject({ tool: "poe2_explain_mechanic", query: "sanctum resolve", count: 2 });
+
+    // Consistent error predicate across KPIs, tools, versions, errors, timelineDaily, timelineHourly, versionHealth, latencyHistogram
+    expect(snap.kpis.expectedRefusalCount).toBe(1);
+    expect(snap.kpis.errorCount).toBe(2);
+    expect(snap.errors).toHaveLength(2);
+    expect(snap.tools.find((t: { tool: string }) => t.tool === "poe2_trade_search")?.errors).toBe(0);
+    expect(snap.tools.find((t: { tool: string }) => t.tool === "poe2_pob_audit")?.errors).toBe(1);
+    expect(snap.tools.find((t: { tool: string }) => t.tool === "poe2_price_item")?.errors).toBe(1);
+    expect(snap.versions.find((v: { version: string }) => v.version === "0.2.1")?.errors).toBe(2);
+    expect(snap.versionHealth.find((v: { version: string }) => v.version === "0.2.1")?.errors).toBe(2);
+    expect(snap.timelineDaily[0]?.errors).toBe(2);
+    expect(snap.timelineHourly[0]?.errors).toBe(2);
+    expect(snap.latencyHistogram.reduce((s: number, b: { errorCount: number }) => s + b.errorCount, 0)).toBe(2);
+
+    // craftActions sliced to 50, but KPI & craftValidation count all 55 before slice
+    expect(snap.craftActions).toHaveLength(50);
+    expect(snap.kpis.blockedOrUnrecognizedCraftCount).toBe(55);
+    expect(snap.craftValidation.blockedOrUnrecognizedCount).toBe(55);
+  });
+
+  it("computes latencyHistogram, p99LatencyMs, moduleFunnel, environments, versionHealth, craftOutcomes, overlayActions, pobDiagnostics, tradePressure, phaseBreakdown, and timeline anomalies", async () => {
+    // @ts-expect-error plain ESM without types
+    const mod = await import("../../deploy/telemetry/dashboard/server.mjs");
+    const nowMs = Date.parse("2026-12-24T12:00:00.000Z");
+    const day1 = "2026-12-22T10:00:00.000Z";
+    const day2 = "2026-12-23T10:00:00.000Z";
+    const day3 = "2026-12-24T10:00:00.000Z";
+
+    const mkTool = (
+      id: string,
+      at: string,
+      version: string,
+      tool: string,
+      latencyMs: number,
+      extra: Record<string, unknown> = {},
+    ) => ({
+      schemaVersion: 1,
+      kind: "tool_outcome",
+      receivedAt: at,
+      installId: id,
+      exileMcpVersion: version,
+      patch: "1.0.0c",
+      payload: {
+        tool,
+        ok: true,
+        latencyMs,
+        summary: {},
+        ...extra,
+      },
+    });
+
+    const events = [
+      // Latency buckets + environments + moduleFunnel + pobDiagnostics + tradePressure + phaseBreakdown
+      mkTool("inst-a", day3, "0.2.0-alpha.10", "poe2_price_item", 20, {
+        env: { clientName: "codex-mcp-client 0.179.0", platform: "win32", hasPobEngine: true, hasPoesessid: false },
+        summary: { pricingMethod: "heuristic_fallback", cacheHit: true, tradeHttpStatusBucket: "2xx", statMatchTypes: { exact: 2, alias: 1 }, phase_ms: { search_ms: 10, price_fetch_ms: 30 } },
+      }),
+      mkTool("inst-b", day3, "0.2.0-alpha.2", "poe2_module", 80, {
+        env: { clientName: "claude-code", clientVersion: "2.1.0", platform: "linux", hasPobEngine: false, hasPoesessid: true },
+        args: { action: "run", module: "crafting" },
+      }),
+      mkTool("inst-c", day3, "0.2.0", "poe2_module", 250, {
+        ok: false,
+        env: { clientName: "codex-mcp-client", clientVersion: "0.180.0", platform: "win32" },
+        summary: { action: "describe", module: "crafting", error: "Module failed" },
+      }),
+      mkTool("inst-d", day3, "0.2.0", "poe2_pob_audit", 750, {
+        summary: { pob_engine_mode: "local", estimation_method: "pob_engine", failure_stage: "timeout", phase_ms: { search_ms: 50, price_fetch_ms: 70 } },
+      }),
+      mkTool("inst-e", day3, "0.2.0", "poe2_trade_search", 1500, {
+        summary: { total: 0, cacheHit: false, tradeHttpStatusBucket: "429", statMatchTypes: { exact: 1, fuzzy: 2 } },
+      }),
+      mkTool("inst-f", day3, "0.2.0", "poe2_price_item", 2500, {
+        summary: { pricingMethod: "live_comps", cacheHit: true },
+      }),
+      // Baseline quiet days (5 calls each, 100ms, 0 errors) so day3 triggers anomaly
+      ...Array.from({ length: 5 }, (_, i) => mkTool(`b1-${i}`, day1, "0.2.0-alpha.2", "poe2_price_item", 100)),
+      ...Array.from({ length: 5 }, (_, i) => mkTool(`b2-${i}`, day2, "0.2.0-alpha.10", "poe2_price_item", 100)),
+      // craft_outcome events sharing same timestamp & installId (must NOT collide via eventKey)
+      {
+        schemaVersion: 1,
+        kind: "craft_outcome",
+        receivedAt: day3,
+        installId: "inst-craft",
+        exileMcpVersion: "0.2.0",
+        patch: "1.0.0c",
+        payload: { lever: "chaos", itemClass: "Rings", hit: true },
+      },
+      {
+        schemaVersion: 1,
+        kind: "craft_outcome",
+        receivedAt: day3,
+        installId: "inst-craft",
+        exileMcpVersion: "0.2.0",
+        patch: "1.0.0c",
+        payload: { lever: "chaos", itemClass: "Rings", hit: false },
+      },
+      {
+        schemaVersion: 1,
+        kind: "craft_outcome",
+        receivedAt: day3,
+        installId: "inst-craft",
+        exileMcpVersion: "0.2.0",
+        patch: "1.0.0c",
+        payload: { lever: "essence", itemClass: "Amulets", hit: true },
+      },
+      // overlay_action events sharing same timestamp & installId
+      {
+        schemaVersion: 1,
+        kind: "overlay_action",
+        receivedAt: day3,
+        installId: "inst-ovl",
+        exileMcpVersion: "0.2.0",
+        patch: "1.0.0c",
+        payload: { mode: "local", action: "price_check", ok: true },
+      },
+      {
+        schemaVersion: 1,
+        kind: "overlay_action",
+        receivedAt: day3,
+        installId: "inst-ovl",
+        exileMcpVersion: "0.2.0",
+        patch: "1.0.0c",
+        payload: { mode: "gfn", action: "price_check", ok: false },
+      },
+    ];
+
+    const snap = mod.buildDashboardSnapshot(events, { window: "7d", nowMs });
+
+    // latencyHistogram + p99LatencyMs
+    expect(snap.kpis.p99LatencyMs).toBe(2500);
+    expect(snap.latencyHistogram.map((b: { label: string; count: number; errorCount: number }) => [b.label, b.count, b.errorCount])).toEqual([
+      ["<50ms", 1, 0],
+      ["50-150ms", 11, 0],
+      ["150-500ms", 1, 1],
+      ["500ms-1s", 1, 0],
+      ["1-2s", 1, 0],
+      ["2s+", 1, 0],
+    ]);
+
+    // moduleFunnel
+    expect(snap.moduleFunnel).toEqual({
+      coreDirectCalls: 14,
+      dispatcherCalls: 2,
+      byAction: [
+        { action: "describe", count: 1 },
+        { action: "run", count: 1 },
+      ],
+      byModule: [{ module: "crafting", count: 2, errors: 1 }],
+    });
+
+    // environments
+    expect(snap.environments.platforms).toEqual([
+      { name: "unknown", count: 15 },
+      { name: "win32", count: 2 },
+      { name: "linux", count: 1 },
+    ]);
+    expect(snap.environments.hasPobEngine).toEqual({ yes: 1, no: 1, unknown: 16 });
+    expect(snap.environments.hasPoesessid).toEqual({ yes: 1, no: 1, unknown: 16 });
+    expect(snap.environments.clientsNormalized).toEqual([
+      {
+        name: "codex-mcp-client",
+        count: 2,
+        versions: [
+          { version: "0.180.0", count: 1 },
+          { version: "0.179.0", count: 1 },
+        ],
+      },
+      {
+        name: "claude-code",
+        count: 1,
+        versions: [{ version: "2.1.0", count: 1 }],
+      },
+    ]);
+
+    // versionHealth sorted descending by semver: 0.2.0 > 0.2.0-alpha.10 > 0.2.0-alpha.2
+    expect(snap.versionHealth.map((v: { version: string }) => v.version)).toEqual([
+      "0.2.0",
+      "0.2.0-alpha.10",
+      "0.2.0-alpha.2",
+    ]);
+    expect(snap.versionHealth[0]).toMatchObject({
+      version: "0.2.0",
+      calls: 4,
+      errors: 1,
+      errorRate: 0.25,
+      zeroResultRate: 1,
+    });
+    expect(snap.versionHealth[1]).toMatchObject({
+      version: "0.2.0-alpha.10",
+      calls: 6,
+      heuristicRate: 0.1667,
+    });
+
+    // craftOutcomes
+    expect(snap.craftOutcomes).toEqual({
+      total: 3,
+      hits: 2,
+      hitRate: 0.6667,
+      byLever: [
+        { lever: "chaos", total: 2, hits: 1, hitRate: 0.5 },
+        { lever: "essence", total: 1, hits: 1, hitRate: 1 },
+      ],
+      byItemClass: [
+        { itemClass: "Rings", total: 2, hits: 1 },
+        { itemClass: "Amulets", total: 1, hits: 1 },
+      ],
+    });
+
+    // overlayActions
+    expect(snap.overlayActions).toEqual({
+      total: 2,
+      ok: 1,
+      byMode: [
+        { mode: "gfn", total: 1, ok: 0 },
+        { mode: "local", total: 1, ok: 1 },
+      ],
+      byAction: [{ action: "price_check", total: 2, ok: 1 }],
+    });
+
+    // pobDiagnostics
+    expect(snap.pobDiagnostics).toEqual({
+      engineModes: [{ key: "local", count: 1 }],
+      estimationMethods: [{ key: "pob_engine", count: 1 }],
+      failureStages: [{ key: "timeout", count: 1 }],
+    });
+
+    // tradePressure
+    expect(snap.tradePressure).toEqual({
+      cacheHits: 2,
+      cacheMisses: 1,
+      httpStatuses: [
+        { bucket: "2xx", count: 1 },
+        { bucket: "429", count: 1 },
+      ],
+      statMatchTypes: [
+        { type: "exact", count: 3 },
+        { type: "fuzzy", count: 2 },
+        { type: "alias", count: 1 },
+      ],
+    });
+
+    // phaseBreakdown
+    expect(snap.phaseBreakdown).toEqual([
+      { phase: "price_fetch_ms", avgMs: 50, p95Ms: 70, count: 2 },
+      { phase: "search_ms", avgMs: 30, p95Ms: 50, count: 2 },
+    ]);
+
+    // timeline anomaly on day3
+    const d3 = snap.timelineDaily.find((d: { date: string }) => d.date === "2026-12-24");
+    expect(d3.p95Ms).toBe(2500);
+    expect(d3.anomaly).toBe(true);
+    expect(d3.anomalyReason).toContain("error rate");
+    expect(d3.anomalyReason).toContain("p95");
+    expect(snap.timelineDaily.find((d: { date: string }) => d.date === "2026-12-22").anomaly).toBe(false);
+
+    // eventKey uniqueness for craft_outcome / overlay_action sharing ts+installId
+    const craftKeys = snap.recentEvents.filter((e: { kind: string }) => e.kind === "craft_outcome").map((e: { key: string }) => e.key);
+    expect(new Set(craftKeys).size).toBe(3);
+    const ovlKeys = snap.recentEvents.filter((e: { kind: string }) => e.kind === "overlay_action").map((e: { key: string }) => e.key);
+    expect(new Set(ovlKeys).size).toBe(2);
+  });
+
+  it("enriches errors[] with fingerprint, byVersion, regressionStatus, and linkedIssue join", async () => {
+    const { createHash } = await import("node:crypto");
+    // @ts-expect-error plain ESM without types
+    const mod = await import("../../deploy/telemetry/dashboard/server.mjs");
+    const nowMs = Date.parse("2026-12-24T12:00:00.000Z");
+    const ts = new Date(nowMs - 60_000).toISOString();
+    const fpNew = createHash("sha256").update("error::poe2_pob_audit::New crash <n>").digest("hex");
+
+    const mkErr = (id: string, version: string, tool: string, error: string) => ({
+      schemaVersion: 1,
+      kind: "tool_outcome",
+      receivedAt: ts,
+      installId: id,
+      exileMcpVersion: version,
+      patch: "1.0.0c",
+      payload: { tool, ok: false, latencyMs: 10, summary: { error } },
+    });
+
+    const events = [
+      mkErr("e1", "0.2.1", "poe2_pob_audit", "New crash 42"),
+      mkErr("e2", "0.2.0", "poe2_price_item", "Persistent timeout"),
+      mkErr("e3", "0.2.1", "poe2_price_item", "Persistent timeout"),
+      mkErr("e4", "0.1.9", "poe2_craft_plan", "Legacy bug"),
+    ];
+
+    const autoTriage = {
+      available: true,
+      updatedAt: ts,
+      openIssues: [
+        {
+          number: 99,
+          url: "https://github.com/grayslawson/exile-mcp/issues/99",
+          state: "open",
+          title: "[telemetry] poe2_pob_audit: New crash <n>",
+          fingerprint: fpNew,
+          count: 1,
+        },
+      ],
+      lastRun: null,
+    };
+
+    const snap = mod.buildDashboardSnapshot(events, { window: "24h", nowMs, autoTriage });
+    const byTool = new Map<string, any>(snap.errors.map((e: any) => [e.tool, e]));
+
+    expect(byTool.get("poe2_pob_audit")).toMatchObject({
+      fingerprint: fpNew,
+      byVersion: { "0.2.1": 1 },
+      regressionStatus: "new_in_latest",
+      linkedIssue: {
+        number: 99,
+        url: "https://github.com/grayslawson/exile-mcp/issues/99",
+        state: "open",
+        title: "[telemetry] poe2_pob_audit: New crash <n>",
+      },
+    });
+    expect(byTool.get("poe2_price_item")).toMatchObject({
+      byVersion: { "0.2.0": 1, "0.2.1": 1 },
+      regressionStatus: "persistent",
+      linkedIssue: null,
+    });
+    expect(byTool.get("poe2_craft_plan")).toMatchObject({
+      byVersion: { "0.1.9": 1 },
+      regressionStatus: "legacy_only",
+      linkedIssue: null,
+    });
+  });
+
+  it("serves /healthz, /readyz, ETag 304 on /, 400 on malformed URL, and /api/ecosystem with caching and offline fallback", async () => {
+    const dir = mkTmp("exile-obs-v2-");
+    const ecoDir = mkTmp("exile-obs-eco-");
+    // @ts-expect-error plain ESM without types
+    const mod = await import("../../deploy/telemetry/dashboard/server.mjs");
+
+    // 1. Mocked ecosystem success + cache + refresh + stale fallback
+    let ecoCalls = 0;
+    let offline = false;
+    let totalChars = 124032;
+    const ecoFetch = async (url: string) => {
+      ecoCalls++;
+      if (offline) throw new Error("ENETUNREACH");
+      if (url.includes("build-index/sync-summary.json")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            league: "Conquerors of Wraeclast",
+            totalCharacters: totalChars,
+            buildsUpserted: 16,
+            countsBySource: { ninja: 10, mobalytics: 6 },
+            ascendancies: [{ class: "Deadeye", percentage: 22.97, trend: -1 }],
+            updatedAt: "2026-12-24T10:00:00.000Z",
+          }),
+        };
+      }
+      if (url.includes("site-digest/digest.json")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            weekId: "2026-W52",
+            patch: "1.0.0c",
+            league: "Conquerors of Wraeclast",
+            chaosPerDiv: 22.6,
+            exPerDiv: 266,
+            exPerChaos: 11.79,
+            generatedAt: "2026-12-24T09:00:00.000Z",
+          }),
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    };
+
+    const { server, syncAll } = mod.createTelemetryDashboardServer({
+      localDir: dir,
+      disableAutoStart: true,
+      fetchImpl: ecoFetch,
+      ecosystemConfig: { cacheTtlMs: 900_000 },
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as AddressInfo).port;
+    const base = `http://127.0.0.1:${port}`;
+    try {
+      // /healthz is always 200; /readyz is 503 before initial sync
+      const hz = await fetch(`${base}/healthz`);
+      expect(hz.status).toBe(200);
+      expect(await hz.json()).toEqual({ ok: true });
+      const rzBefore = await fetch(`${base}/readyz`);
+      expect(rzBefore.status).toBe(503);
+
+      // After sync, /readyz becomes 200
+      await syncAll();
+      const rzAfter = await fetch(`${base}/readyz`);
+      expect(rzAfter.status).toBe(200);
+      expect((await rzAfter.json()).ok).toBe(true);
+
+      // ETag + 304 Not Modified on /
+      const htmlRes = await fetch(`${base}/`);
+      expect(htmlRes.status).toBe(200);
+      const etag = htmlRes.headers.get("etag");
+      expect(etag).toBeTruthy();
+      expect(htmlRes.headers.get("cache-control")).toBe("no-cache");
+      const res304 = await fetch(`${base}/`, { headers: { "if-none-match": etag! } });
+      expect(res304.status).toBe(304);
+
+      // Malformed URL -> 400 (raw http.request since fetch rejects invalid URLs)
+      const http = await import("node:http");
+      const badStatus = await new Promise<number>((resolve, reject) => {
+        const req = http.request({ hostname: "127.0.0.1", port, path: "http://[invalid", method: "GET" }, (res) => {
+          res.resume();
+          resolve(res.statusCode || 0);
+        });
+        req.on("error", reject);
+        req.end();
+      });
+      expect(badStatus).toBe(400);
+
+      // /api/ecosystem success
+      const e1 = await fetch(`${base}/api/ecosystem`);
+      expect(e1.status).toBe(200);
+      const j1 = (await e1.json()) as any;
+      expect(j1.available).toBe(true);
+      expect(j1.stale).toBe(false);
+      expect(j1.buildIndex).toMatchObject({
+        available: true,
+        totalCharacters: 124032,
+        buildsUpserted: 16,
+        ascendancies: [{ class: "Deadeye", percentage: 22.97, trend: -1 }],
+      });
+      expect(j1.digest).toMatchObject({
+        available: true,
+        weekId: "2026-W52",
+        chaosPerDiv: 22.6,
+        exPerDiv: 266,
+        exPerChaos: 11.79,
+        url: "https://github.com/grayslawson/exile-mcp/releases/download/site-digest/index.html",
+      });
+      expect(ecoCalls).toBe(2);
+
+      // Cache hit
+      await fetch(`${base}/api/ecosystem`);
+      expect(ecoCalls).toBe(2);
+
+      // ?refresh=1 bypasses cache
+      totalChars = 130000;
+      const e2 = await fetch(`${base}/api/ecosystem?refresh=1`);
+      const j2 = (await e2.json()) as any;
+      expect(ecoCalls).toBe(4);
+      expect(j2.buildIndex.totalCharacters).toBe(130000);
+
+      // Offline after cached -> stale fallback keeps prior data
+      offline = true;
+      const e3 = await fetch(`${base}/api/ecosystem?refresh=1`);
+      expect(e3.status).toBe(200);
+      const j3 = (await e3.json()) as any;
+      expect(j3.available).toBe(true);
+      expect(j3.stale).toBe(true);
+      expect(j3.buildIndex.totalCharacters).toBe(130000);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+
+    // 2. Cold-start completely offline -> graceful 200 with available: false
+    const offlineServer = mod.createTelemetryDashboardServer({
+      localDir: ecoDir,
+      disableAutoStart: true,
+      fetchImpl: async () => {
+        throw new Error("offline");
+      },
+    });
+    await new Promise<void>((resolve) => offlineServer.server.listen(0, "127.0.0.1", resolve));
+    const pOff = (offlineServer.server.address() as AddressInfo).port;
+    try {
+      const res = await fetch(`http://127.0.0.1:${pOff}/api/ecosystem`);
+      expect(res.status).toBe(200);
+      const j = (await res.json()) as any;
+      expect(j.available).toBe(false);
+      expect(j.stale).toBe(false);
+      expect(j.buildIndex.available).toBe(false);
+      expect(j.digest.available).toBe(false);
+      expect(j.digest.url).toBe("https://github.com/grayslawson/exile-mcp/releases/download/site-digest/index.html");
+    } finally {
+      await new Promise<void>((resolve) => offlineServer.server.close(() => resolve()));
+    }
+  });
+});
