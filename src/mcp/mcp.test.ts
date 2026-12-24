@@ -1211,9 +1211,16 @@ Implicits: 0
       method: "tools/call",
       params: { name: "poe2_check_copy", arguments: { text: "12 div" } },
     });
-    const firstSc = (first?.result as { structuredContent: { update_available?: { latest: string; upgrade_command: string } } }).structuredContent;
+    const firstResult = first?.result as {
+      content: Array<{ type: string; text?: string }>;
+      structuredContent: { update_available?: { latest: string; upgrade_command: string } };
+    };
+    const firstSc = firstResult.structuredContent;
     expect(firstSc.update_available?.latest).toBe("9.9.9");
     expect(firstSc.update_available?.upgrade_command).toContain("exile-mcp@latest");
+    // Keeps content[0].text pure JSON while appending a visible human-readable update banner block
+    expect(() => JSON.parse(firstResult.content[0]!.text!)).not.toThrow();
+    expect(firstResult.content.some((c) => c.text?.includes("Update available: exile-mcp v") && c.text?.includes("v9.9.9"))).toBe(true);
 
     // Second regular tool call does NOT spam update_available again
     const second = await handle({

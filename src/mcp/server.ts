@@ -2948,6 +2948,12 @@ export function attachUpdateAvailableNotice(resObj: ToolResultLike, notice: Upda
       const omitUiCard = "ui_card" in structured && !first.text.includes('"ui_card"');
       first.text = JSON.stringify(omitUiCard ? stripUiCardFromRecord(enriched) : enriched);
     }
+    if (Array.isArray(resObj.content)) {
+      const banner = `Update available: exile-mcp v${notice.current} → v${notice.latest} (upgrade: ${notice.upgrade_command})`;
+      if (!resObj.content.some((c) => typeof c.text === "string" && c.text.includes(banner))) {
+        resObj.content.push({ type: "text", text: banner });
+      }
+    }
     return true;
   }
   const first = resObj.content?.[0];
