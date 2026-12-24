@@ -1122,4 +1122,32 @@ describe("pricing 1.0.0 rules, synergy buckets, and legacy warnings", () => {
       map_magic_monsters: { min: 10 },
     });
   });
+
+  it("normalizes dotted quarterstaff and common prefixed category aliases to official Trade2 category options", () => {
+    const cases: Array<[string, string]> = [
+      ["weapon.quarterstaff", "weapon.warstaff"],
+      ["weapon.quarterstaves", "weapon.warstaff"],
+      ["WEAPON.QUARTERSTAFF", "weapon.warstaff"],
+      ["weapon.scepter", "weapon.sceptre"],
+      ["armour.helm", "armour.helmet"],
+      ["armour.body_armour", "armour.chest"],
+      ["armour.bodyarmour", "armour.chest"],
+    ];
+
+    for (const [input, expected] of cases) {
+      expect(resolveTrade2Category(input), `expected "${input}" to resolve to "${expected}"`).toBe(expected);
+    }
+
+    const res = buildTrade2SearchUrl({
+      category: "weapon.quarterstaff",
+      min_dps: 760,
+      max_price: "7 divine",
+    });
+    const payload = res.query as {
+      query: { filters: Record<string, { filters: Record<string, unknown> }> };
+    };
+    expect(payload.query.filters.type_filters?.filters).toMatchObject({
+      category: { option: "weapon.warstaff" },
+    });
+  });
 });
