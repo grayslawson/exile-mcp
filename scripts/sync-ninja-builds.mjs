@@ -5,9 +5,12 @@
  *   1. Public poe.ninja PoE2 `build-index-state` league overviews (totals,
  *      ascendancy percentages, trend values) stored in `meta.league_overviews_json`.
  *   2. Curated builds from `data/builds-1.0.json` (`snapshotName: "curated_builds_1.0"`).
- *   3. Optional GGG public PoE 2 ladder endpoint (`snapshotName: "ggg_ladder"`),
+ *   3. Public creator YouTube Atom RSS build guides via `dist/meta/creators.js`
+ *      (`snapshotName: "creator_rss_guides"`), fail-open with extracted links in
+ *      `meta.creator_guides_json`.
+ *   4. Optional GGG public PoE 2 ladder endpoint (`snapshotName: "ggg_ladder"`),
  *      attempted politely and skipped immediately with no bypass on 401/403/429/challenge.
- *   4. Optional poe.ninja snapshot search ONLY when `lb.version` is explicitly present.
+ *   5. Optional poe.ninja snapshot search ONLY when `lb.version` is explicitly present.
  *
  * Strictly polite: explicit User-Agent, rate-limited delays, zero Cloudflare/auth bypass.
  *
@@ -15,7 +18,9 @@
  *   node scripts/sync-ninja-builds.mjs
  *   node scripts/sync-ninja-builds.mjs --out builds.sqlite --gzip
  *   node scripts/sync-ninja-builds.mjs --league "Conquerors of Wraeclast" --ladder-limit 500 --gzip
+ *   node scripts/sync-ninja-builds.mjs --no-creators
  */
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -24,6 +29,7 @@ import { gzipSync } from "node:zlib";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 const DIST_MODULE = resolve(ROOT, "dist", "meta", "ninjaIndex.js");
+const CREATORS_DIST_MODULE = resolve(ROOT, "dist", "meta", "creators.js");
 const CURATED_BUILDS_PATH = resolve(ROOT, "data", "builds-1.0.json");
 
 if (!existsSync(DIST_MODULE)) {
@@ -55,6 +61,7 @@ function parseArgs(argv) {
     maxLeagues: 1,
     rateMs: 1_000,
     ladderLimit: 500,
+    creators: true,
     gzip: false,
     userAgent: DEFAULT_USER_AGENT,
   };
@@ -63,6 +70,8 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === "--gzip") {
       opts.gzip = true;
+    } else if (arg === "--no-creators") {
+      opts.creators = false;
     } else if (arg === "--out" && argv[i + 1]) {
       opts.outPath = argv[++i];
     } else if (arg === "--league" && argv[i + 1]) {
@@ -190,6 +199,181 @@ function loadCuratedBuilds(leagueName, fallbackFetchedAt) {
   }
 
   return { records, warnings };
+}
+
+function sanitizeAccountName(name) {
+  const clean = String(name ?? "")
+    .replace(/[\x00-\x1f\x7f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 64);
+  return clean || "creator";
+}
+
+function buildCreatorCharacterKey(videoId, skill, ascendancy) {
+  const rawId = String(videoId ?? "").trim();
+  const safeId = rawId.replace(/[^A-Za-z0-9_-]+/g, "");
+  const idPart =
+    safeId && safeId.length <= 24 && safeId === rawId.replace(/\s+/g, "")
+      ? safeId
+      : createHash("sha256").update(rawId || `${ascendancy}:${skill}`).digest("hex").slice(0, 12);
+
+  const label = [ascendancy, skill]
+    .map((part) =>
+      String(part ?? "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 20),
+    )
+    .filter(Boolean)
+    .join("-");
+
+  return label ? `yt-${idPart}-${label}` : `yt-${idPart}`;
+}
+
+async function fetchCreatorRssGuides(leagueName, fallbackFetchedAt) {
+  const empty = {
+    records: [],
+    guides: [],
+    fetchedAt: null,
+    creatorsScanned: 0,
+    creatorsSucceeded: 0,
+    creatorsFailed: 0,
+    videoCount: 0,
+    guidesWithPob: 0,
+    guidesWithLinks: 0,
+    skipped: false,
+    warning: null,
+  };
+
+  if (!existsSync(CREATORS_DIST_MODULE)) {
+    return {
+      ...empty,
+      skipped: true,
+      warning: `Compiled dist/meta/creators.js not found (${CREATORS_DIST_MODULE}); skipping creator RSS build guides.`,
+    };
+  }
+
+  let fetchCreatorPulse;
+  try {
+    const mod = await import(new URL(`file:///${CREATORS_DIST_MODULE.replace(/\\/g, "/")}`).href);
+    fetchCreatorPulse = mod?.fetchCreatorPulse;
+  } catch (err) {
+    return {
+      ...empty,
+      skipped: true,
+      warning: `Failed to import dist/meta/creators.js: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+
+  if (typeof fetchCreatorPulse !== "function") {
+    return {
+      ...empty,
+      skipped: true,
+      warning: "dist/meta/creators.js does not export fetchCreatorPulse; skipping creator RSS build guides.",
+    };
+  }
+
+  let pulse;
+  try {
+    pulse = await fetchCreatorPulse({ days: 45, maxCreators: 30, limit: 80 });
+  } catch (err) {
+    return {
+      ...empty,
+      skipped: true,
+      warning: `Creator RSS feed sync failed: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+
+  const videos = Array.isArray(pulse?.videos) ? pulse.videos : [];
+  const records = [];
+  const guides = [];
+  const seenKeys = new Set();
+
+  for (const v of videos) {
+    if (!v || typeof v !== "object") continue;
+    const pobLinks = Array.isArray(v.pobLinks) ? v.pobLinks.map(String).filter(Boolean) : [];
+    const guideLinks = Array.isArray(v.guideLinks) ? v.guideLinks.map(String).filter(Boolean) : [];
+    const ascendancies = Array.isArray(v.ascendancies) ? v.ascendancies.map(String).filter(Boolean) : [];
+    const skills = Array.isArray(v.skills) ? v.skills.map(String).filter(Boolean) : [];
+    const isBuildGuide =
+      (Boolean(v.isGuide) || pobLinks.length > 0 || guideLinks.length > 0) &&
+      (ascendancies.length > 0 || skills.length > 0);
+    if (!isBuildGuide) continue;
+
+    const ascendancy = ascendancies[0] || "";
+    const title = String(v.title ?? "").trim();
+    const mainSkill = skills[0] || title.slice(0, 60).trim();
+    const account = sanitizeAccountName(v.creator);
+    const character = buildCreatorCharacterKey(v.videoId || v.url || title, skills[0] || "", ascendancy);
+    const dedupeKey = `${leagueName}::${account}::${character}`;
+    if (seenKeys.has(dedupeKey)) continue;
+    seenKeys.add(dedupeKey);
+
+    const publishedAt =
+      typeof v.publishedAt === "string" && v.publishedAt.trim()
+        ? v.publishedAt.trim()
+        : fallbackFetchedAt;
+
+    records.push({
+      account,
+      character,
+      league: leagueName,
+      level: 1,
+      className: "",
+      ascendancy,
+      mainSkill,
+      dps: 0,
+      ehp: 0,
+      life: 0,
+      es: 0,
+      moveSpeed: 0,
+      uniques: [],
+      keystones: [],
+      snapshotName: "creator_rss_guides",
+      fetchedAt: publishedAt,
+    });
+
+    guides.push({
+      videoId: String(v.videoId ?? ""),
+      creator: String(v.creator ?? account),
+      title,
+      url: String(v.url ?? ""),
+      publishedAt,
+      views: finiteOrZero(v.views),
+      viewsPerHour: finiteOrZero(v.viewsPerHour),
+      ascendancies,
+      skills,
+      pobLinks,
+      guideLinks,
+      warnings: Array.isArray(v.warnings) ? v.warnings.map(String).filter(Boolean) : [],
+    });
+  }
+
+  const guidesWithPob = guides.filter((g) => g.pobLinks.length > 0).length;
+  const guidesWithLinks = guides.filter((g) => g.guideLinks.length > 0).length;
+  const creatorsScanned = finiteOrZero(pulse?.creatorsScanned);
+  const creatorsSucceeded = finiteOrZero(pulse?.creatorsSucceeded);
+  const creatorsFailed = finiteOrZero(pulse?.creatorsFailed);
+  const warning =
+    creatorsScanned > 0 && creatorsSucceeded === 0
+      ? `All ${creatorsScanned} creator RSS feeds failed or were unreachable; skipping creator RSS build guides.`
+      : null;
+
+  return {
+    records,
+    guides,
+    fetchedAt: typeof pulse?.fetchedAt === "string" ? pulse.fetchedAt : fallbackFetchedAt,
+    creatorsScanned,
+    creatorsSucceeded,
+    creatorsFailed,
+    videoCount: finiteOrZero(pulse?.videoCount),
+    guidesWithPob,
+    guidesWithLinks,
+    skipped: false,
+    warning,
+  };
 }
 
 function isChallengeResponse(res, bodyText) {
@@ -615,7 +799,40 @@ async function main() {
       countsBySource["curated_builds_1.0"] = 0;
     }
 
-    // 2. Politely probe GGG public PoE 2 ladder endpoint (zero bypass on 401/403/429/challenge)
+    // 2. Public creator YouTube Atom RSS build guides (fail-open; zero fake stats)
+    let creatorRss = {
+      records: [],
+      guides: [],
+      fetchedAt: null,
+      creatorsScanned: 0,
+      creatorsSucceeded: 0,
+      creatorsFailed: 0,
+      videoCount: 0,
+      guidesWithPob: 0,
+      guidesWithLinks: 0,
+      skipped: true,
+      warning: "Creator RSS build guide ingestion skipped (--no-creators).",
+    };
+    if (opts.creators) {
+      creatorRss = await fetchCreatorRssGuides(primaryLeague, indexState.fetchedAt);
+    }
+    if (creatorRss.warning) {
+      warnings.push(creatorRss.warning);
+      console.error(`[sync-ninja-builds] WARNING: ${creatorRss.warning}`);
+    }
+    if (creatorRss.records.length > 0) {
+      const res = store.upsertBuilds(creatorRss.records);
+      totalUpserted += res.upserted;
+      countsBySource.creator_rss_guides = (countsBySource.creator_rss_guides ?? 0) + res.upserted;
+      store.setMeta("creator_guides_json", JSON.stringify(creatorRss.guides));
+      if (creatorRss.fetchedAt) {
+        store.setMeta("creator_guides_fetched_at", creatorRss.fetchedAt);
+      }
+    } else {
+      countsBySource.creator_rss_guides = 0;
+    }
+
+    // 3. Politely probe GGG public PoE 2 ladder endpoint (zero bypass on 401/403/429/challenge)
     const ggg = await fetchGggLadderBuilds(primaryLeague, {
       userAgent: opts.userAgent,
       rateMs: opts.rateMs,
@@ -697,6 +914,19 @@ async function main() {
           leagueOverviews,
           buildsUpserted: totalUpserted,
           countsBySource,
+          creatorGuidesWithPob: creatorRss.guidesWithPob,
+          creatorGuidesWithLinks: creatorRss.guidesWithLinks,
+          creatorRss: {
+            skipped: creatorRss.skipped,
+            creatorsScanned: creatorRss.creatorsScanned,
+            creatorsSucceeded: creatorRss.creatorsSucceeded,
+            creatorsFailed: creatorRss.creatorsFailed,
+            videoCount: creatorRss.videoCount,
+            rows: creatorRss.records.length,
+            guidesWithPob: creatorRss.guidesWithPob,
+            guidesWithLinks: creatorRss.guidesWithLinks,
+            warning: creatorRss.warning,
+          },
           gggLadder: {
             url: ggg.url,
             status: ggg.status,

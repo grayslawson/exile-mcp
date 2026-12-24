@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "patch": "1.0.0",
-  "generatedAt": "2026-12-10T20:41:08.517Z",
+  "generatedAt": "2026-12-24T22:52:18.035Z",
   "source": "orbweaver-build-index",
   "builds": [
     {
@@ -1275,6 +1275,475 @@
       ],
       "why": "1.0.0 Dec 10 updated Wildwood Persistence so Elemental Damage contributes to Bleeding Magnitude and grants Corrupted Blood immunity, unlocking elemental bleed Ritualists.",
       "updatedAt": "2026-12-10T00:00:00.000Z"
+    },
+    {
+      "id": "shield-wall-titan-endgame",
+      "title": "Shield Wall Titan Endgame",
+      "creator": "cArn",
+      "source": "maxroll",
+      "url": "https://maxroll.gg/poe2/build-guides/shield-wall-titan-endgame-build-guide",
+      "pobUrl": null,
+      "videoUrl": null,
+      "patch": "1.0.0",
+      "provenance": "verified_1_0_guide",
+      "className": "Warrior",
+      "ascendancy": "Titan",
+      "mainSkill": "Shield Wall",
+      "tier": null,
+      "tags": [
+        "endgame",
+        "tanky",
+        "melee",
+        "shield",
+        "titan"
+      ],
+      "keyBases": [
+        "Shields",
+        "Body Armours",
+        "Helmets",
+        "Gloves",
+        "Boots",
+        "Amulets",
+        "Rings",
+        "Belts"
+      ],
+      "keyUniques": [],
+      "desiredMods": [
+        "#% increased Armour",
+        "# to Armour",
+        "#% of Armour also applies to Elemental Damage",
+        "# to maximum Life",
+        "+#% total Resistance",
+        "# to Strength",
+        "#% increased Attack Speed"
+      ],
+      "why": "Uses Shield Wall with Lineage support gems Ahn's Citadel and Kaom's Madness to spawn branching fissures, then detonates them with Ferocious Roar, Infernal Cry, Sunder, Leap Slam, and Pounce while stacking Armour and Armour-to-Elemental conversion.",
+      "updatedAt": "2026-12-24T00:00:00.000Z"
+    },
+    {
+      "id": "earthshatter-titan",
+      "title": "Earthshatter Titan",
+      "creator": "Palsteron",
+      "source": "maxroll",
+      "url": "https://maxroll.gg/poe2/build-guides/earthshatter-titan-build-guide",
+      "pobUrl": null,
+      "videoUrl": null,
+      "patch": "1.0.0",
+      "provenance": "verified_1_0_guide",
+      "className": "Warrior",
+      "ascendancy": "Titan",
+      "mainSkill": "Earthshatter",
+      "tier": null,
+      "tags": [
+        "endgame",
+        "league-starter",
+        "tanky",
+        "melee",
+        "slam",
+        "titan"
+      ],
+      "keyBases": [
+        "Maces",
+        "One Hand Maces",
+        "Shields",
+        "Daggers",
+        "Body Armours",
+        "Helmets",
+        "Gloves",
+        "Boots",
+        "Amulets",
+        "Rings"
+      ],
+      "keyUniques": [
+        "Chernobog's Pillar",
+        "Sadist's Mercy"
+      ],
+      "desiredMods": [
+        "#% increased Physical Damage",
+        "Adds # to # Physical Damage",
+        "#% increased Attack Speed",
+        "#% increased Block chance",
+        "# to maximum Life",
+        "+#% total Resistance"
+      ],
+      "why": "Overlaps Earthshatter earthen pillars for aftershock AoE and single-target damage paired with Sunder for armour stripping and a fast weapon-swap dagger for Shroud. Uniques are optional: Sadist's Mercy is a progression mace before a high-end rare, and Chernobog's Pillar adds damage/resistances (cap Block chance around 50%).",
+      "updatedAt": "2026-12-24T00:00:00.000Z"
+    },
+    {
+      "id": "oros-eviscerate-infernal-step-master-at-arms",
+      "title": "Oro's Eviscerate / Infernal Step Master at Arms",
+      "creator": "Slaydra",
+      "source": "mobalytics",
+      "url": "https://mobalytics.gg/poe-2/profile/slaydra-155vo5/builds/oro-s-eviscerate-knight-master-at-arms-duelist-warrior-endgame-only-3-0-sss-tier-build",
+      "pobUrl": null,
+      "videoUrl": null,
+      "patch": "1.0.0",
+      "provenance": "verified_1_0_guide",
+      "className": "Duelist",
+      "ascendancy": "Master at Arms",
+      "mainSkill": "Infernal Step and Eviscerate",
+      "tier": null,
+      "tags": [
+        "endgame",
+        "fast-mapper",
+        "mapper",
+        "bosser",
+        "melee",
+        "sword",
+        "fire",
+        "duelist",
+        "master-at-arms"
+      ],
+      "keyBases": [
+        "Twilight Longsword",
+        "Two Hand Swords",
+        "Body Armours",
+        "Helmets",
+        "Boots",
+        "Gloves",
+        "Amulets",
+        "Rings",
+        "Belts"
+      ],
+      "keyUniques": [
+        "Oro's Sacrifice"
+      ],
+      "desiredMods": [
+        "#% of Armour also applies to Elemental Damage",
+        "# to Armour",
+        "#% increased Armour",
+        "#% to Fire Resistance",
+        "+#% total Resistance",
+        "#% increased Attack Speed",
+        "# to maximum Life"
+      ],
+      "why": "Endgame fire variant distinct from physical dual-Greentusk Pure Eviscerate: mandates Oro's Sacrifice (Twilight Longsword) to grant Level 13 Infernal Step, generate Frenzy Charges at maximum Sacrificial Flame, and fuel Infernal Step/Eviscerate teleports while relying on Armour-applies-to-Elemental mitigation against self-fire damage.",
+      "updatedAt": "2026-12-24T00:00:00.000Z"
+    },
+    {
+      "id": "acolyte-of-decay-chayula",
+      "title": "Acolyte of Decay Chayula Endgame",
+      "creator": "Jungroan",
+      "source": "mobalytics",
+      "url": "https://mobalytics.gg/poe-2/profile/jungroan/builds/1-0-acolyte-of-decay-endgame-build-guide",
+      "pobUrl": null,
+      "videoUrl": null,
+      "patch": "1.0.0",
+      "provenance": "verified_1_0_guide",
+      "className": "Monk",
+      "ascendancy": "Acolyte of Chayula",
+      "mainSkill": "Herald of Chayula, Whirling Blades, and Dreamer's Wrath",
+      "tier": null,
+      "tags": [
+        "endgame",
+        "mapper",
+        "bosser",
+        "chaos",
+        "decay",
+        "dagger",
+        "chayula"
+      ],
+      "keyBases": [
+        "Daggers",
+        "Body Armours",
+        "Helmets",
+        "Gloves",
+        "Boots",
+        "Rings",
+        "Amulets",
+        "Belts"
+      ],
+      "keyUniques": [
+        "Blackflame"
+      ],
+      "desiredMods": [
+        "#% increased Attack Speed",
+        "#% to Chaos Resistance",
+        "# to maximum Energy Shield",
+        "#% increased maximum Energy Shield",
+        "+#% total Resistance"
+      ],
+      "why": "Non-trap Acolyte of Chayula build using Herald of Chayula to apply flat Decay on every non-Herald attack hit (Whirling Blades) and detonating stacked Decay on living targets with Dreamer's Wrath. Optional Blackflame enables the Wildfire Critical bossing variant where chaos explosions ignite.",
+      "updatedAt": "2026-12-24T00:00:00.000Z"
+    },
+    {
+      "id": "whirling-blades-impale-infiltrator",
+      "title": "Whirling Blades Impale Infiltrator",
+      "creator": "Waggle",
+      "source": "mobalytics",
+      "url": "https://mobalytics.gg/poe-2/profile/waggle/builds/1-0-impale-daggers-infiltrator",
+      "pobUrl": null,
+      "videoUrl": null,
+      "patch": "1.0.0",
+      "provenance": "verified_1_0_guide",
+      "className": "Shadow",
+      "ascendancy": "Infiltrator",
+      "mainSkill": "Whirling Blades",
+      "tier": null,
+      "tags": [
+        "endgame",
+        "league-starter",
+        "fast-mapper",
+        "mapper",
+        "impale",
+        "dagger",
+        "infiltrator",
+        "shadow"
+      ],
+      "keyBases": [
+        "Storm Dagger",
+        "Daggers",
+        "Body Armours",
+        "Helmets",
+        "Gloves",
+        "Boots",
+        "Amulets",
+        "Rings",
+        "Belts"
+      ],
+      "keyUniques": [
+        "Belmund's Bane",
+        "Hinekora's Sight",
+        "The Honoured Dead"
+      ],
+      "desiredMods": [
+        "Adds # to # Physical Damage to Attacks",
+        "#% increased Critical Hit Chance",
+        "# to Spirit",
+        "+#% total Resistance",
+        "#% increased Evasion Rating"
+      ],
+      "why": "Non-trap Shadow Infiltrator using dual daggers (at least one Storm Dagger base, or Belmund's Bane unique for extra impales) with Whirling Blades and Blade of Night. Guide notes local weapon attack speed is weak for Whirling Blades flat added attack time, and highlights flat physical damage on rings/gloves, crit chance on gloves/helmet, Spirit on amulet/chest, and optional Hinekora's Sight / The Honoured Dead.",
+      "updatedAt": "2026-12-24T00:00:00.000Z"
+    },
+    {
+      "id": "tornado-loop-infernalist",
+      "title": "0-Button Tornado Loop Infernalist",
+      "creator": "Lazy Exile",
+      "source": "mobalytics",
+      "url": "https://mobalytics.gg/poe-2/profile/lazy-exile/builds/",
+      "pobUrl": null,
+      "videoUrl": null,
+      "patch": "1.0.0",
+      "provenance": "verified_1_0_guide",
+      "className": "Witch",
+      "ascendancy": "Infernalist",
+      "mainSkill": "Storm Caster (Tornado) and Elemental Discharge",
+      "tier": null,
+      "tags": [
+        "endgame",
+        "mapper",
+        "zero-button",
+        "trigger-loop",
+        "infernalist"
+      ],
+      "keyBases": [
+        "Wands",
+        "Sceptres",
+        "Belts",
+        "Gloves",
+        "Body Armours",
+        "Helmets",
+        "Boots",
+        "Amulets",
+        "Rings"
+      ],
+      "keyUniques": [
+        "Byrnabas",
+        "Blueflame Bracers"
+      ],
+      "desiredMods": [
+        "#% increased Cooldown Recovery Rate",
+        "#% increased Skill Effect Duration",
+        "# to maximum Mana",
+        "#% increased maximum Mana",
+        "+#% total Resistance"
+      ],
+      "why": "Updated 1.0 non-minion Infernalist automated loop using Archmage and Pyromantic Pact with 1.0 zero-mana trigger costs. Byrnabas spawns Storm Caster cold tornadoes (with Lundara's Gale) and Blueflame Bracers let cold damage ignite so Frostflame and Elemental Discharge continuously consume and re-ignite the loop. Note: URL points to Lazy Exile's Mobalytics builds index page.",
+      "updatedAt": "2026-12-24T00:00:00.000Z"
+    },
+    {
+      "id": "ice-strike-invoker",
+      "title": "Ice Strike Invoker",
+      "creator": "Milkybk_",
+      "source": "maxroll",
+      "url": "https://maxroll.gg/poe2/build-guides/ice-strike-invoker-build-guide",
+      "pobUrl": null,
+      "videoUrl": null,
+      "patch": "1.0.0",
+      "provenance": "verified_1_0_guide",
+      "className": "Monk",
+      "ascendancy": "Invoker",
+      "mainSkill": "Ice Strike, Tempest Bell, and Charged Staff",
+      "tier": null,
+      "tags": [
+        "endgame",
+        "league-starter",
+        "tanky",
+        "melee",
+        "cold",
+        "invoker"
+      ],
+      "keyBases": [
+        "Quarterstaves",
+        "Body Armours",
+        "Helmets",
+        "Gloves",
+        "Boots",
+        "Amulets",
+        "Rings",
+        "Belts"
+      ],
+      "keyUniques": [],
+      "desiredMods": [
+        "# to maximum Energy Shield",
+        "#% increased maximum Energy Shield",
+        "+#% total Resistance",
+        "#% increased Attack Speed",
+        "Adds # to # Physical Damage",
+        "#% increased Critical Hit Chance"
+      ],
+      "why": "Elemental melee Monk pairing Ice Strike and Tempest Bell with Charged Staff (consumes Power Charges for lightning shockwaves) and Shattering Palm + Herald of Ice for cold shatter clear. Scales heavy Energy Shield pools (15k+ ES endgame) alongside Meditate and Freeze crowd control.",
+      "updatedAt": "2026-12-24T00:00:00.000Z"
+    },
+    {
+      "id": "lightning-spear-amazon",
+      "title": "Lightning Spear Amazon",
+      "creator": "Crouching_Tuna",
+      "source": "maxroll",
+      "url": "https://maxroll.gg/poe2/build-guides/lightning-spear-amazon-build-guide",
+      "pobUrl": null,
+      "videoUrl": null,
+      "patch": "1.0.0",
+      "provenance": "verified_1_0_guide",
+      "className": "Huntress",
+      "ascendancy": "Amazon",
+      "mainSkill": "Lightning Spear",
+      "tier": null,
+      "tags": [
+        "endgame",
+        "fast-mapper",
+        "mapper",
+        "spear",
+        "lightning",
+        "amazon"
+      ],
+      "keyBases": [
+        "Spears",
+        "Body Armours",
+        "Helmets",
+        "Gloves",
+        "Boots",
+        "Amulets",
+        "Rings",
+        "Belts"
+      ],
+      "keyUniques": [],
+      "desiredMods": [
+        "# to Accuracy Rating",
+        "# to maximum Life",
+        "# to maximum Energy Shield",
+        "#% increased Evasion Rating",
+        "+#% total Resistance",
+        "#% increased Attack Speed"
+      ],
+      "why": "Throws Lightning Spear to split into secondary arcing projectiles for wide map clear, rotating Storm Lance and Explosive Spear on bosses. Prioritizes high Accuracy Rating spears to scale Amazon's Penetrate notable, transitioning defensively from Evasion to hybrid Life/Energy Shield/Evasion with Ghost Dance and Wind Dancer.",
+      "updatedAt": "2026-12-24T00:00:00.000Z"
+    },
+    {
+      "id": "arc-stormweaver",
+      "title": "Arc Stormweaver",
+      "creator": "havoc616",
+      "source": "maxroll",
+      "url": "https://maxroll.gg/poe2/build-guides/arc-stormweaver-build-guide",
+      "pobUrl": null,
+      "videoUrl": null,
+      "patch": "1.0.0",
+      "provenance": "verified_1_0_guide",
+      "className": "Sorceress",
+      "ascendancy": "Stormweaver",
+      "mainSkill": "Arc and Orb of Storms",
+      "tier": null,
+      "tags": [
+        "league-starter",
+        "endgame",
+        "ssf",
+        "caster",
+        "lightning",
+        "stormweaver"
+      ],
+      "keyBases": [
+        "Voltaic Staff",
+        "Chiming Staff",
+        "Altar Robe",
+        "Vermeil Circlet",
+        "Solar Amulet",
+        "Prismatic Ring",
+        "Lazuli Ring",
+        "Linen Belt"
+      ],
+      "keyUniques": [],
+      "desiredMods": [
+        "# to Level of all Lightning Spell Skills",
+        "# to Level of all Spell Skills",
+        "# to Spirit",
+        "# to maximum Energy Shield",
+        "#% increased Energy Shield",
+        "# to maximum Mana",
+        "#% increased Cast Speed",
+        "+#% total Resistance"
+      ],
+      "why": "Requires zero mandatory uniques and transitions from leveling Arc + Orb of Storms lightning infusion synergies into Chaos Inoculation, high Energy Shield, maximum Mana, and Archmage (via Spirit on Body Armour and Solar Amulet).",
+      "updatedAt": "2026-12-24T00:00:00.000Z"
+    },
+    {
+      "id": "permafrost-bolt-witchhunter",
+      "title": "Permafrost Bolt Witchhunter",
+      "creator": "aer0",
+      "source": "maxroll",
+      "url": "https://maxroll.gg/poe2/build-guides/permafrost-bolt-witchhunter-build-guide",
+      "pobUrl": null,
+      "videoUrl": null,
+      "patch": "1.0.0",
+      "provenance": "verified_1_0_guide",
+      "className": "Mercenary",
+      "ascendancy": "Witchhunter",
+      "mainSkill": "Permafrost Bolts and Fragmentation Rounds",
+      "tier": null,
+      "tags": [
+        "league-starter",
+        "endgame",
+        "crossbow",
+        "cold",
+        "witchhunter"
+      ],
+      "keyBases": [
+        "Crossbows",
+        "Body Armours",
+        "Helmets",
+        "Gloves",
+        "Boots",
+        "Amulets",
+        "Rings",
+        "Belts"
+      ],
+      "keyUniques": [
+        "Hyrri's Ire",
+        "Yoke of Suffering",
+        "Sine Aequo"
+      ],
+      "desiredMods": [
+        "#% increased Physical Damage",
+        "Adds # to # Physical Damage",
+        "Adds # to # Cold damage to Attacks",
+        "#% increased Attack Speed",
+        "#% increased Evasion Rating",
+        "#% increased Armour",
+        "# to maximum Life",
+        "+#% total Resistance"
+      ],
+      "why": "Freezes packs with Permafrost Bolts and shatters them with Fragmentation Rounds while scaling Evasion and Armour into Sorcery Ward (Obsessive Rituals). Functions without mandatory uniques; endgame upgrades listed by the guide include Hyrri's Ire, Sine Aequo, and Yoke of Suffering (leveraging Chill, Freeze, Shock, and Ignite).",
+      "updatedAt": "2026-12-24T00:00:00.000Z"
     }
   ]
 }
