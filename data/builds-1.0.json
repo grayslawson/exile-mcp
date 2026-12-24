@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "patch": "1.0.0",
-  "generatedAt": "2026-12-24T22:52:18.035Z",
+  "generatedAt": "2026-12-24T23:25:28.891Z",
   "source": "orbweaver-build-index",
   "builds": [
     {
@@ -59,10 +59,10 @@
       "pobUrl": null,
       "videoUrl": null,
       "patch": "1.0.0",
-      "provenance": "provisional_pre_launch",
+      "provenance": "confirmed_1_0",
       "className": "Witch",
       "ascendancy": "Infernalist",
-      "mainSkill": "Minions (the 0.5.5 guide uses Vaal Guard Spectres and Raging Spirits)",
+      "mainSkill": "Minions (Infernalist Army)",
       "tier": "S",
       "rank": 2,
       "tags": [
@@ -111,8 +111,8 @@
         "#% increased Reservation Efficiency of Minion Skills",
         "Minions have #% increased Area of Effect"
       ],
-      "why": "1.0.0 reworks Infernalist with Demon Magus, Loyal Pack (+2 Infernal Hounds), Infernal Covenant, the Undead minion tag, durationless Ravenous Swarm, and reworked Umbilicus Immortalis, keeping minion starters cheap and safe.",
-      "updatedAt": "2026-11-28T00:00:00.000Z"
+      "why": "Live Maxroll Conquerors of Wraeclast 1.0 Infernalist minion guide (updated 2026-12-24) using Demon Magus, Loyal Pack, and Undead minion scaling.",
+      "updatedAt": "2026-12-24T00:00:00.000Z"
     },
     {
       "id": "ice-shot-deadeye",
@@ -123,7 +123,7 @@
       "pobUrl": null,
       "videoUrl": null,
       "patch": "1.0.0",
-      "provenance": "provisional_pre_launch",
+      "provenance": "confirmed_1_0",
       "className": "Ranger",
       "ascendancy": "Deadeye",
       "mainSkill": "Ice Shot",
@@ -179,7 +179,7 @@
         "filter: Physical DPS"
       ],
       "why": "In 1.0.0 Ice Shot is a Tier 5 gem whose Shards are fixed at 7 projectiles (was 8-11) and cannot be modified, though the core bow clear loop remains strong and crit-scaled Ice Shot stays more exposed than Lightning Arrow.",
-      "updatedAt": "2026-11-28T00:00:00.000Z"
+      "updatedAt": "2026-12-23T00:00:00.000Z"
     },
     {
       "id": "lightning-arrow-deadeye",
@@ -190,7 +190,7 @@
       "pobUrl": null,
       "videoUrl": null,
       "patch": "1.0.0",
-      "provenance": "provisional_pre_launch",
+      "provenance": "confirmed_1_0",
       "className": "Ranger",
       "ascendancy": "Deadeye",
       "mainSkill": "Lightning Arrow",
@@ -245,7 +245,7 @@
         "#% increased Evasion and Energy Shield"
       ],
       "why": "The other Deadeye variant: same speed and cheap start as Ice Shot, and less tied to critical hits, which GGG says are coming down.",
-      "updatedAt": "2026-11-28T00:00:00.000Z"
+      "updatedAt": "2026-12-20T00:00:00.000Z"
     },
     {
       "id": "grim-pillars-totem-oracle",
@@ -373,7 +373,7 @@
       "pobUrl": null,
       "videoUrl": null,
       "patch": "1.0.0",
-      "provenance": "provisional_pre_launch",
+      "provenance": "confirmed_1_0",
       "className": "Monk",
       "ascendancy": "Martial Artist",
       "mainSkill": "Falling Thunder, then Whirling Assault",
@@ -423,7 +423,7 @@
         "Leech #% of Physical Attack Damage as Mana"
       ],
       "why": "Top tier last league but slow to start, so a second-week character rather than day one.",
-      "updatedAt": "2026-11-28T00:00:00.000Z"
+      "updatedAt": "2026-12-19T00:00:00.000Z"
     },
     {
       "id": "flameblast-oil-grenade-gemling",
@@ -961,7 +961,7 @@
       "title": "Pure Eviscerate Master at Arms Duelist",
       "creator": "Orbweaver Curated",
       "source": "orbweaver_curated",
-      "url": null,
+      "url": "https://maxroll.gg/poe2/build-guides/eviscerate-master-at-arms-build-guide",
       "pobUrl": null,
       "videoUrl": null,
       "patch": "1.0.0",
@@ -1082,7 +1082,7 @@
           ]
         }
       ],
-      "updatedAt": "2026-12-24T00:00:00.000Z"
+      "updatedAt": "2026-12-21T00:00:00.000Z"
     },
     {
       "id": "master-at-arms-two-hand-sword-duelist",
@@ -1185,11 +1185,11 @@
       "title": "Trap Infiltrator Shadow",
       "creator": "Orbweaver Curated",
       "source": "orbweaver_curated",
-      "url": null,
+      "url": "https://maxroll.gg/poe2/build-guides/freezing-trap-infiltrator",
       "pobUrl": null,
       "videoUrl": null,
       "patch": "1.0.0",
-      "provenance": "provisional_pre_launch",
+      "provenance": "confirmed_1_0",
       "className": "Shadow",
       "ascendancy": "Infiltrator",
       "mainSkill": "Poison Trap, Freezing Trap, and Cluster Trap",
@@ -1226,7 +1226,7 @@
         "+#% total Resistance"
       ],
       "why": "1.0.0 Shadow Infiltrator scales Poison Trap, Freezing Trap, and Cluster Trap with Trap bases, Daggers, flat attack damage on jewellery, and Critical Hit Chance.",
-      "updatedAt": "2026-12-10T00:00:00.000Z"
+      "updatedAt": "2026-12-24T00:00:00.000Z"
     },
     {
       "id": "wildwood-elemental-bleed-ritualist",
@@ -1318,7 +1318,7 @@
         "#% increased Attack Speed"
       ],
       "why": "Uses Shield Wall with Lineage support gems Ahn's Citadel and Kaom's Madness to spawn branching fissures, then detonates them with Ferocious Roar, Infernal Cry, Sunder, Leap Slam, and Pounce while stacking Armour and Armour-to-Elemental conversion.",
-      "updatedAt": "2026-12-24T00:00:00.000Z"
+      "updatedAt": "2026-12-17T00:00:00.000Z"
     },
     {
       "id": "earthshatter-titan",
@@ -1367,7 +1367,7 @@
         "+#% total Resistance"
       ],
       "why": "Overlaps Earthshatter earthen pillars for aftershock AoE and single-target damage paired with Sunder for armour stripping and a fast weapon-swap dagger for Shroud. Uniques are optional: Sadist's Mercy is a progression mace before a high-end rare, and Chernobog's Pillar adds damage/resistances (cap Block chance around 50%).",
-      "updatedAt": "2026-12-24T00:00:00.000Z"
+      "updatedAt": "2026-12-23T00:00:00.000Z"
     },
     {
       "id": "oros-eviscerate-infernal-step-master-at-arms",
@@ -1521,11 +1521,11 @@
       "title": "0-Button Tornado Loop Infernalist",
       "creator": "Lazy Exile",
       "source": "mobalytics",
-      "url": "https://mobalytics.gg/poe-2/profile/lazy-exile/builds/",
+      "url": null,
       "pobUrl": null,
       "videoUrl": null,
       "patch": "1.0.0",
-      "provenance": "confirmed_1_0",
+      "provenance": "provisional_pre_launch",
       "className": "Witch",
       "ascendancy": "Infernalist",
       "mainSkill": "Storm Caster (Tornado) and Elemental Discharge",
@@ -1559,30 +1559,28 @@
         "#% increased maximum Mana",
         "+#% total Resistance"
       ],
-      "why": "Updated 1.0 non-minion Infernalist automated loop using Archmage and Pyromantic Pact with 1.0 zero-mana trigger costs. Byrnabas spawns Storm Caster cold tornadoes (with Lundara's Gale) and Blueflame Bracers let cold damage ignite so Frostflame and Elemental Discharge continuously consume and re-ignite the loop. Note: URL points to Lazy Exile's Mobalytics builds index page.",
+      "why": "Updated 1.0 non-minion Infernalist automated loop using Archmage and Pyromantic Pact with 1.0 zero-mana trigger costs. Byrnabas spawns Storm Caster cold tornadoes (with Lundara's Gale) and Blueflame Bracers let cold damage ignite so Frostflame and Elemental Discharge continuously consume and re-ignite the loop. Direct build link unverified (creator profile index only).",
       "updatedAt": "2026-12-24T00:00:00.000Z"
     },
     {
-      "id": "ice-strike-invoker",
-      "title": "Ice Strike Invoker",
-      "creator": "Milkybk_",
+      "id": "cyclone-invoker",
+      "title": "Cyclone Invoker",
+      "creator": "Maxroll",
       "source": "maxroll",
-      "url": "https://maxroll.gg/poe2/build-guides/ice-strike-invoker-build-guide",
+      "url": "https://maxroll.gg/poe2/build-guides/cyclone-invoker-build-guide",
       "pobUrl": null,
       "videoUrl": null,
       "patch": "1.0.0",
       "provenance": "confirmed_1_0",
       "className": "Monk",
       "ascendancy": "Invoker",
-      "mainSkill": "Ice Strike, Tempest Bell, and Charged Staff",
+      "mainSkill": "Cyclone",
       "tier": null,
       "tags": [
         "endgame",
-        "league-starter",
-        "tanky",
         "melee",
-        "cold",
-        "invoker"
+        "invoker",
+        "monk"
       ],
       "keyBases": [
         "Quarterstaves",
@@ -1600,18 +1598,17 @@
         "#% increased maximum Energy Shield",
         "+#% total Resistance",
         "#% increased Attack Speed",
-        "Adds # to # Physical Damage",
-        "#% increased Critical Hit Chance"
+        "Adds # to # Physical Damage"
       ],
-      "why": "Elemental melee Monk pairing Ice Strike and Tempest Bell with Charged Staff (consumes Power Charges for lightning shockwaves) and Shattering Palm + Herald of Ice for cold shatter clear. Scales heavy Energy Shield pools (15k+ ES endgame) alongside Meditate and Freeze crowd control.",
-      "updatedAt": "2026-12-24T00:00:00.000Z"
+      "why": "Verified live Maxroll Conquerors of Wraeclast 1.0 Invoker Cyclone build guide (replaced dead ice-strike-invoker 404 URL).",
+      "updatedAt": "2026-12-23T00:00:00.000Z"
     },
     {
       "id": "lightning-spear-amazon",
       "title": "Lightning Spear Amazon",
       "creator": "Crouching_Tuna",
       "source": "maxroll",
-      "url": "https://maxroll.gg/poe2/build-guides/lightning-spear-amazon-build-guide",
+      "url": "https://maxroll.gg/poe2/build-guides/lightning-spear-amazon",
       "pobUrl": null,
       "videoUrl": null,
       "patch": "1.0.0",
@@ -1648,7 +1645,7 @@
         "#% increased Attack Speed"
       ],
       "why": "Throws Lightning Spear to split into secondary arcing projectiles for wide map clear, rotating Storm Lance and Explosive Spear on bosses. Prioritizes high Accuracy Rating spears to scale Amazon's Penetrate notable, transitioning defensively from Evasion to hybrid Life/Energy Shield/Evasion with Ghost Dance and Wind Dancer.",
-      "updatedAt": "2026-12-24T00:00:00.000Z"
+      "updatedAt": "2026-12-20T00:00:00.000Z"
     },
     {
       "id": "arc-stormweaver",
@@ -1694,7 +1691,7 @@
         "+#% total Resistance"
       ],
       "why": "Requires zero mandatory uniques and transitions from leveling Arc + Orb of Storms lightning infusion synergies into Chaos Inoculation, high Energy Shield, maximum Mana, and Archmage (via Spirit on Body Armour and Solar Amulet).",
-      "updatedAt": "2026-12-24T00:00:00.000Z"
+      "updatedAt": "2026-12-11T00:00:00.000Z"
     },
     {
       "id": "permafrost-bolt-witchhunter",
@@ -1743,7 +1740,7 @@
         "+#% total Resistance"
       ],
       "why": "Freezes packs with Permafrost Bolts and shatters them with Fragmentation Rounds while scaling Evasion and Armour into Sorcery Ward (Obsessive Rituals). Functions without mandatory uniques; endgame upgrades listed by the guide include Hyrri's Ire, Sine Aequo, and Yoke of Suffering (leveraging Chill, Freeze, Shock, and Ignite).",
-      "updatedAt": "2026-12-24T00:00:00.000Z"
+      "updatedAt": "2026-12-23T00:00:00.000Z"
     }
   ]
 }
