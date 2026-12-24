@@ -108,6 +108,16 @@ function eventTimeMs(ev) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+function canonicalizeForHash(value) {
+  if (value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map(canonicalizeForHash);
+  const out = {};
+  for (const k of Object.keys(value).sort()) {
+    out[k] = canonicalizeForHash(value[k]);
+  }
+  return out;
+}
+
 function eventKey(ev) {
   const ts = eventTimestamp(ev) || "";
   const id = ev?.installId || "";
@@ -115,6 +125,14 @@ function eventKey(ev) {
   const p = ev?.payload || {};
   const tool = p.tool || p.title || p.baseType || "";
   const lat = p.latencyMs ?? p.soldPriceEx ?? "";
+  if (!tool && lat === "") {
+    const digest = crypto
+      .createHash("sha256")
+      .update(JSON.stringify(canonicalizeForHash(p)))
+      .digest("hex")
+      .slice(0, 12);
+    return `${ts}|${id}|${kind}|h:${digest}`;
+  }
   return `${ts}|${id}|${kind}|${tool}|${lat}`;
 }
 
@@ -156,6 +174,7 @@ export function normalizeTriageState(raw) {
           number: Number.isFinite(it.number) ? it.number : null,
           url: typeof it.url === "string" && it.url.startsWith("https://github.com/") ? it.url : null,
           title: typeof it.title === "string" ? it.title.slice(0, 200) : "",
+          state: typeof it.state === "string" && it.state ? it.state : "open",
           fingerprint: typeof it.fingerprint === "string" ? it.fingerprint.slice(0, 80) : null,
           count: Number.isFinite(it.count) ? it.count : 0,
           lastSeenAt: typeof it.lastSeenAt === "string" ? it.lastSeenAt : null,
@@ -175,8 +194,11 @@ export function normalizeTriageState(raw) {
           candidates: Number.isFinite(lr.candidates) ? lr.candidates : null,
           created: Number.isFinite(lr.created) ? lr.created : 0,
           updated: Number.isFinite(lr.updated) ? lr.updated : 0,
+          reopened: Number.isFinite(lr.reopened) ? lr.reopened : 0,
+          skippedClosed: Number.isFinite(lr.skippedClosed) ? lr.skippedClosed : 0,
           unchanged: Number.isFinite(lr.unchanged) ? lr.unchanged : 0,
           capped: Number.isFinite(lr.capped) ? lr.capped : 0,
+          failed: Number.isFinite(lr.failed) ? lr.failed : 0,
           error: typeof lr.error === "string" ? lr.error.slice(0, 200) : null,
         }
       : null,
@@ -215,6 +237,85 @@ function percentile(sortedNums, p) {
   const idx = Math.min(sortedNums.length - 1, Math.max(0, Math.ceil((p / 100) * sortedNums.length) - 1));
   return Math.round(sortedNums[idx] * 10) / 10;
 }
+
+function round4(n) {
+  return Math.round(n * 10000) / 10000;
+}
+
+function parseSemver(v) {
+  if (typeof v !== "string") return null;
+  const m = v.trim().match(/^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$/);
+  if (!m) return null;
+  return {
+    major: Number(m[1]),
+    minor: Number(m[2]),
+    patch: Number(m[3]),
+    prerelease: m[4] ? m[4].split(".") : null,
+  };
+}
+
+function compareSemverDesc(a, b) {
+  const pa = parseSemver(a);
+  const pb = parseSemver(b);
+  if (pa && !pb) return -1;
+  if (!pa && pb) return 1;
+  if (!pa && !pb) return String(b).localeCompare(String(a));
+  if (pa.major !== pb.major) return pb.major - pa.major;
+  if (pa.minor !== pb.minor) return pb.minor - pa.minor;
+  if (pa.patch !== pb.patch) return pb.patch - pa.patch;
+  if (!pa.prerelease && pb.prerelease) return -1;
+  if (pa.prerelease && !pb.prerelease) return 1;
+  if (pa.prerelease && pb.prerelease) {
+    const len = Math.max(pa.prerelease.length, pb.prerelease.length);
+    for (let i = 0; i < len; i++) {
+      const ia = pa.prerelease[i];
+      const ib = pb.prerelease[i];
+      if (ia === undefined) return 1;
+      if (ib === undefined) return -1;
+      const na = /^\d+$/.test(ia) ? Number(ia) : null;
+      const nb = /^\d+$/.test(ib) ? Number(ib) : null;
+      if (na !== null && nb !== null) {
+        if (na !== nb) return nb - na;
+      } else if (na !== null) {
+        return 1;
+      } else if (nb !== null) {
+        return -1;
+      } else if (ia !== ib) {
+        return ib.localeCompare(ia);
+      }
+    }
+  }
+  return 0;
+}
+
+function normalizeClientEntry(rawName, rawVersion) {
+  const cleanName = typeof rawName === "string" ? rawName.trim() : "";
+  if (!cleanName) return null;
+  const cleanVersion = typeof rawVersion === "string" ? rawVersion.trim() : "";
+  if (cleanVersion) {
+    return { name: cleanName, version: cleanVersion };
+  }
+  const m = cleanName.match(/^(.+?)[\s/]+v?(\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z.]+)?)$/);
+  if (m && m[1].trim()) {
+    return { name: m[1].trim(), version: m[2] };
+  }
+  return { name: cleanName, version: "unknown" };
+}
+
+function isToolOutcomeError(payload, summary) {
+  const ok = payload?.ok !== false;
+  const expectedRefusal = summary?.expected_refusal === true;
+  return (!ok || typeof summary?.error === "string") && !expectedRefusal;
+}
+
+const LATENCY_HISTOGRAM_BUCKETS = [
+  { label: "<50ms", minMs: 0, maxMs: 50 },
+  { label: "50-150ms", minMs: 50, maxMs: 150 },
+  { label: "150-500ms", minMs: 150, maxMs: 500 },
+  { label: "500ms-1s", minMs: 500, maxMs: 1000 },
+  { label: "1-2s", minMs: 1000, maxMs: 2000 },
+  { label: "2s+", minMs: 2000, maxMs: null },
+];
 
 function parseWindowMs(windowParam) {
   const w = String(windowParam || "30d").toLowerCase();
@@ -286,6 +387,7 @@ export function buildDashboardSnapshot(events, opts = {}) {
   const byTool = new Map();
   const byVersion = new Map();
   const byClient = new Map();
+  const clientsNormalizedMap = new Map();
   const byInstall = new Map();
   const errorsMap = new Map();
   const unknownModsMap = new Map();
@@ -293,6 +395,25 @@ export function buildDashboardSnapshot(events, opts = {}) {
   const unmatchedMechanicsMap = new Map();
   const zeroResultByTool = new Map();
   const rateLimitByTool = new Map();
+  const moduleActionMap = new Map();
+  const moduleNameMap = new Map();
+  const pobEngineModesMap = new Map();
+  const pobEstimationMethodsMap = new Map();
+  const pobFailureStagesMap = new Map();
+  const tradeHttpStatusesMap = new Map();
+  const tradeStatMatchTypesMap = new Map();
+  const phaseMsMap = new Map();
+  const craftOutcomeByLever = new Map();
+  const craftOutcomeByItemClass = new Map();
+  const overlayByMode = new Map();
+  const overlayByAction = new Map();
+  const latencyHistogram = LATENCY_HISTOGRAM_BUCKETS.map((b) => ({
+    label: b.label,
+    minMs: b.minMs,
+    maxMs: b.maxMs,
+    count: 0,
+    errorCount: 0,
+  }));
 
   const feedback = [];
   const saleReports = [];
@@ -302,6 +423,15 @@ export function buildDashboardSnapshot(events, opts = {}) {
 
   let toolOutcomes = 0;
   let errorCount = 0;
+  let expectedRefusalCount = 0;
+  let coreDirectCalls = 0;
+  let dispatcherCalls = 0;
+  let tradeCacheHits = 0;
+  let tradeCacheMisses = 0;
+  let craftOutcomeTotal = 0;
+  let craftOutcomeHits = 0;
+  let overlayTotal = 0;
+  let overlayOk = 0;
   let priceCheckCount = 0;
   let heuristicFallbackCount = 0;
   let liveCompsCount = 0;
@@ -332,23 +462,32 @@ export function buildDashboardSnapshot(events, opts = {}) {
     const version = ev.exileMcpVersion || "unknown";
     const installId = ev.installId || "unknown";
     const payload = ev.payload && typeof ev.payload === "object" ? ev.payload : {};
+    const evSummary = payload.summary && typeof payload.summary === "object" ? payload.summary : {};
+    const evIsError = kind === "tool_outcome" && isToolOutcomeError(payload, evSummary);
+    const evLatencyMs =
+      kind === "tool_outcome" && typeof payload.latencyMs === "number" && Number.isFinite(payload.latencyMs)
+        ? payload.latencyMs
+        : null;
 
     // Daily buckets
     if (dayKey !== "unknown") {
-      const d = byDay.get(dayKey) || { date: dayKey, total: 0, tool_outcome: 0, sale_report: 0, user_feedback: 0, errors: 0 };
+      const d = byDay.get(dayKey) || { date: dayKey, total: 0, tool_outcome: 0, sale_report: 0, user_feedback: 0, errors: 0, latencies: [] };
       d.total++;
       if (kind === "tool_outcome") d.tool_outcome++;
       else if (kind === "sale_report") d.sale_report++;
       else if (kind === "user_feedback") d.user_feedback++;
-      if (kind === "tool_outcome" && payload.ok === false) d.errors++;
+      if (evIsError) d.errors++;
+      if (evLatencyMs !== null && evLatencyMs >= 0) d.latencies.push(evLatencyMs);
       byDay.set(dayKey, d);
     }
 
     // Hourly buckets (for 24h view)
     if (hourKey !== "unknown") {
-      const h = byHour.get(hourKey) || { hour: hourKey, total: 0, errors: 0 };
+      const h = byHour.get(hourKey) || { hour: hourKey, total: 0, tool_outcome: 0, errors: 0, latencies: [] };
       h.total++;
-      if (kind === "tool_outcome" && payload.ok === false) h.errors++;
+      if (kind === "tool_outcome") h.tool_outcome++;
+      if (evIsError) h.errors++;
+      if (evLatencyMs !== null && evLatencyMs >= 0) h.latencies.push(evLatencyMs);
       byHour.set(hourKey, h);
     }
 
@@ -358,6 +497,11 @@ export function buildDashboardSnapshot(events, opts = {}) {
       events: 0,
       toolOutcomes: 0,
       errors: 0,
+      latencies: [],
+      priceChecks: 0,
+      heuristicFallbacks: 0,
+      tradeSearches: 0,
+      zeroResults: 0,
       installs: new Set(),
       lastSeen: ts,
     };
@@ -376,6 +520,7 @@ export function buildDashboardSnapshot(events, opts = {}) {
         latestAt: ts,
         latestMs: ms,
         clientName: null,
+        clientVersion: null,
         platform: null,
         hasPobEngine: null,
         hasPoesessid: null,
@@ -390,7 +535,10 @@ export function buildDashboardSnapshot(events, opts = {}) {
       if (payload.tool) inst.tools.add(payload.tool);
       const env = payload.env && typeof payload.env === "object" ? payload.env : null;
       if (env) {
-        if (typeof env.clientName === "string" && env.clientName) inst.clientName = env.clientName;
+        if (typeof env.clientName === "string" && env.clientName) {
+          inst.clientName = env.clientName;
+          if (typeof env.clientVersion === "string" && env.clientVersion) inst.clientVersion = env.clientVersion;
+        }
         if (typeof env.platform === "string" && env.platform) inst.platform = env.platform;
         if (typeof env.hasPobEngine === "boolean") inst.hasPobEngine = env.hasPobEngine;
         if (typeof env.hasPoesessid === "boolean") inst.hasPoesessid = env.hasPoesessid;
@@ -403,22 +551,99 @@ export function buildDashboardSnapshot(events, opts = {}) {
       vRec.toolOutcomes++;
       const tool = typeof payload.tool === "string" ? payload.tool : "unknown";
       const ok = payload.ok !== false;
-      const latencyMs = typeof payload.latencyMs === "number" && Number.isFinite(payload.latencyMs) ? payload.latencyMs : null;
-      const summary = payload.summary && typeof payload.summary === "object" ? payload.summary : {};
+      const latencyMs = evLatencyMs;
+      const summary = evSummary;
+      const args = payload.args && typeof payload.args === "object" ? payload.args : {};
       const env = payload.env && typeof payload.env === "object" ? payload.env : {};
 
       if (typeof env.clientName === "string" && env.clientName) {
         const cKey = env.clientVersion ? `${env.clientName} ${env.clientVersion}` : env.clientName;
         byClient.set(cKey, (byClient.get(cKey) || 0) + 1);
+        const norm = normalizeClientEntry(env.clientName, env.clientVersion);
+        if (norm) {
+          const cRec = clientsNormalizedMap.get(norm.name) || { name: norm.name, count: 0, versions: new Map() };
+          cRec.count++;
+          cRec.versions.set(norm.version, (cRec.versions.get(norm.version) || 0) + 1);
+          clientsNormalizedMap.set(norm.name, cRec);
+        }
       }
 
       const expectedRefusal = summary.expected_refusal === true;
+      if (expectedRefusal) expectedRefusalCount++;
+      const isError = evIsError;
+
+      // Module funnel
+      if (tool === "poe2_module") {
+        dispatcherCalls++;
+        const rawAction = args.action ?? summary.action;
+        const action = typeof rawAction === "string" && rawAction.trim() ? rawAction.trim() : "unknown";
+        moduleActionMap.set(action, (moduleActionMap.get(action) || 0) + 1);
+        const rawModule = args.module ?? summary.module;
+        const modName = typeof rawModule === "string" && rawModule.trim() ? rawModule.trim() : "unknown";
+        const mRec = moduleNameMap.get(modName) || { module: modName, count: 0, errors: 0 };
+        mRec.count++;
+        if (isError) mRec.errors++;
+        moduleNameMap.set(modName, mRec);
+      } else {
+        coreDirectCalls++;
+      }
+
+      // PoB diagnostics
+      const rawEngineMode = typeof summary.pob_engine_mode === "string" && summary.pob_engine_mode
+        ? summary.pob_engine_mode
+        : (typeof summary.engineMode === "string" && summary.engineMode ? summary.engineMode : null);
+      if (rawEngineMode) pobEngineModesMap.set(rawEngineMode, (pobEngineModesMap.get(rawEngineMode) || 0) + 1);
+      const rawEstMethod = typeof summary.estimation_method === "string" && summary.estimation_method
+        ? summary.estimation_method
+        : (typeof summary.estimationMethod === "string" && summary.estimationMethod ? summary.estimationMethod : null);
+      if (rawEstMethod) pobEstimationMethodsMap.set(rawEstMethod, (pobEstimationMethodsMap.get(rawEstMethod) || 0) + 1);
+      const rawFailStage = typeof summary.failure_stage === "string" && summary.failure_stage
+        ? summary.failure_stage
+        : (typeof summary.failureStage === "string" && summary.failureStage ? summary.failureStage : null);
+      if (rawFailStage) pobFailureStagesMap.set(rawFailStage, (pobFailureStagesMap.get(rawFailStage) || 0) + 1);
+
+      // Trade pressure
+      if (summary.cacheHit === true) tradeCacheHits++;
+      else if (summary.cacheHit === false) tradeCacheMisses++;
+      if (typeof summary.tradeHttpStatusBucket === "string" && summary.tradeHttpStatusBucket) {
+        tradeHttpStatusesMap.set(summary.tradeHttpStatusBucket, (tradeHttpStatusesMap.get(summary.tradeHttpStatusBucket) || 0) + 1);
+      }
+      if (summary.statMatchTypes && typeof summary.statMatchTypes === "object" && !Array.isArray(summary.statMatchTypes)) {
+        for (const [type, cnt] of Object.entries(summary.statMatchTypes)) {
+          const n = Number(cnt);
+          if (type && Number.isFinite(n) && n > 0) {
+            tradeStatMatchTypesMap.set(type, (tradeStatMatchTypesMap.get(type) || 0) + n);
+          }
+        }
+      }
+
+      // Phase breakdown
+      if (summary.phase_ms && typeof summary.phase_ms === "object" && !Array.isArray(summary.phase_ms)) {
+        for (const [phase, val] of Object.entries(summary.phase_ms)) {
+          if (phase && typeof val === "number" && Number.isFinite(val) && val >= 0) {
+            const list = phaseMsMap.get(phase) || [];
+            list.push(val);
+            phaseMsMap.set(phase, list);
+          }
+        }
+      }
+
       const tRec = byTool.get(tool) || { tool, count: 0, errors: 0, latencies: [], slowCount: 0, lastAt: ts };
       tRec.count++;
-      if (!ok && !expectedRefusal) tRec.errors++;
+      if (isError) tRec.errors++;
       if (latencyMs !== null) {
         tRec.latencies.push(latencyMs);
+        vRec.latencies.push(latencyMs);
         allLatencies.push(latencyMs);
+        if (latencyMs >= 0) {
+          for (const bucket of latencyHistogram) {
+            if (bucket.maxMs === null || latencyMs < bucket.maxMs) {
+              bucket.count++;
+              if (isError) bucket.errorCount++;
+              break;
+            }
+          }
+        }
         if (latencyMs >= 500) {
           tRec.slowCount++;
           slowCalls.push({
@@ -435,7 +660,7 @@ export function buildDashboardSnapshot(events, opts = {}) {
       if (ts && (!tRec.lastAt || ts > tRec.lastAt)) tRec.lastAt = ts;
       byTool.set(tool, tRec);
 
-      if ((!ok || typeof summary.error === "string") && !expectedRefusal) {
+      if (isError) {
         errorCount++;
         vRec.errors++;
         const errMsg = typeof summary.error === "string" && summary.error ? summary.error : "tool_error";
@@ -450,10 +675,14 @@ export function buildDashboardSnapshot(events, opts = {}) {
           firstAt: ts,
           version,
           versions: new Set(),
+          byVersion: new Map(),
           installs: new Set(),
         };
         prev.count++;
-        if (typeof version === "string") prev.versions.add(version);
+        if (typeof version === "string") {
+          prev.versions.add(version);
+          prev.byVersion.set(version, (prev.byVersion.get(version) || 0) + 1);
+        }
         if (installId !== "unknown") prev.installs.add(installId);
         if (ts && (!prev.latestAt || ts > prev.latestAt)) {
           prev.latestAt = ts;
@@ -484,12 +713,16 @@ export function buildDashboardSnapshot(events, opts = {}) {
         (eventPricingMethod === "heuristic_fallback" && summary.compCount === 0);
       if (tool === "poe2_price_item" && isZeroCompFallback) zeroCompFallbackCount++;
 
-      if (tool.startsWith("poe2_trade_") && summary.total === 0) {
-        zeroResultSearchCount++;
-        const prev = zeroResultByTool.get(tool) || { tool, count: 0, latestAt: ts };
-        prev.count++;
-        if (ts && (!prev.latestAt || ts > prev.latestAt)) prev.latestAt = ts;
-        zeroResultByTool.set(tool, prev);
+      if (tool.startsWith("poe2_trade_")) {
+        vRec.tradeSearches++;
+        if (summary.total === 0) {
+          zeroResultSearchCount++;
+          vRec.zeroResults++;
+          const prev = zeroResultByTool.get(tool) || { tool, count: 0, latestAt: ts };
+          prev.count++;
+          if (ts && (!prev.latestAt || ts > prev.latestAt)) prev.latestAt = ts;
+          zeroResultByTool.set(tool, prev);
+        }
       }
 
       if (tool.startsWith("poe2_craft_")) {
@@ -544,10 +777,12 @@ export function buildDashboardSnapshot(events, opts = {}) {
 
       if (tool === "poe2_price_item") {
         priceCheckCount++;
+        vRec.priceChecks++;
         const rawMethod = typeof summary.pricingMethod === "string" ? summary.pricingMethod.toLowerCase() : "";
         if (rawMethod === "zero_comp_fundamental_heuristic") legacyZeroCompMethodCount++;
         if (eventPricingMethod === "heuristic_fallback") {
           heuristicFallbackCount++;
+          vRec.heuristicFallbacks++;
           const reason = typeof summary.fallbackReason === "string" && summary.fallbackReason ? summary.fallbackReason : "unspecified";
           fallbackReasons.set(reason, (fallbackReasons.get(reason) || 0) + 1);
         } else if (eventPricingMethod === "live_comps") {
@@ -580,8 +815,7 @@ export function buildDashboardSnapshot(events, opts = {}) {
       if (summary.unverifiedRulesUsed === true) unverifiedRulesCount++;
       if ((tool === "poe2_explain_mechanic" || tool === "poe2_search_knowledge") && summary.matched === false) {
         unmatchedMechanicsCount++;
-        const args = payload.args && typeof payload.args === "object" ? payload.args : {};
-        const rawQuery = args.topic ?? args.query ?? "";
+        const rawQuery = summary.topic ?? args.topic ?? args.query ?? "";
         const query = typeof rawQuery === "string" ? sanitizeErrorSample(rawQuery, 120).trim() : "";
         if (query.length > 0) {
           const key = `${tool}::${query}`;
@@ -591,6 +825,34 @@ export function buildDashboardSnapshot(events, opts = {}) {
           unmatchedMechanicsMap.set(key, prev);
         }
       }
+    } else if (kind === "craft_outcome") {
+      craftOutcomeTotal++;
+      const isHit = payload.hit === true;
+      if (isHit) craftOutcomeHits++;
+      const lever = typeof payload.lever === "string" && payload.lever.trim() ? payload.lever.trim() : "unknown";
+      const lRec = craftOutcomeByLever.get(lever) || { lever, total: 0, hits: 0 };
+      lRec.total++;
+      if (isHit) lRec.hits++;
+      craftOutcomeByLever.set(lever, lRec);
+      const itemClass = typeof payload.itemClass === "string" && payload.itemClass.trim() ? payload.itemClass.trim() : "unknown";
+      const icRec = craftOutcomeByItemClass.get(itemClass) || { itemClass, total: 0, hits: 0 };
+      icRec.total++;
+      if (isHit) icRec.hits++;
+      craftOutcomeByItemClass.set(itemClass, icRec);
+    } else if (kind === "overlay_action") {
+      overlayTotal++;
+      const isOk = payload.ok !== false;
+      if (isOk) overlayOk++;
+      const mode = typeof payload.mode === "string" && payload.mode.trim() ? payload.mode.trim() : "unknown";
+      const mRec = overlayByMode.get(mode) || { mode, total: 0, ok: 0 };
+      mRec.total++;
+      if (isOk) mRec.ok++;
+      overlayByMode.set(mode, mRec);
+      const action = typeof payload.action === "string" && payload.action.trim() ? payload.action.trim() : "unknown";
+      const aRec = overlayByAction.get(action) || { action, total: 0, ok: 0 };
+      aRec.total++;
+      if (isOk) aRec.ok++;
+      overlayByAction.set(action, aRec);
     } else if (kind === "sale_report") {
       const soldEx = typeof payload.soldPriceEx === "number" ? payload.soldPriceEx : null;
       const minEx = typeof payload.estimatedMinEx === "number" ? payload.estimatedMinEx : null;
@@ -678,9 +940,160 @@ export function buildDashboardSnapshot(events, opts = {}) {
     .map(([name, count]) => ({ name, count }))
     .sort((a, b) => b.count - a.count);
 
+  const autoTriage = normalizeTriageState(opts.autoTriage);
+  const openIssueByFp = new Map();
+  for (const issue of autoTriage.openIssues) {
+    if (issue && typeof issue.fingerprint === "string" && issue.fingerprint) {
+      openIssueByFp.set(issue.fingerprint, issue);
+    }
+  }
+
+  const semverVersions = [...byVersion.keys()].filter((v) => parseSemver(v) !== null).sort(compareSemverDesc);
+  const latestSemver = semverVersions.length > 0 ? semverVersions[0] : null;
+
+  const versionHealth = [...byVersion.values()]
+    .map((v) => {
+      const lats = [...v.latencies].sort((a, b) => a - b);
+      const calls = v.toolOutcomes;
+      return {
+        version: v.version,
+        calls,
+        errors: v.errors,
+        errorRate: calls > 0 ? round4(v.errors / calls) : 0,
+        p50Ms: percentile(lats, 50),
+        p95Ms: percentile(lats, 95),
+        heuristicRate: v.priceChecks > 0 ? round4(v.heuristicFallbacks / v.priceChecks) : 0,
+        zeroResultRate: v.tradeSearches > 0 ? round4(v.zeroResults / v.tradeSearches) : 0,
+        installs: v.installs.size,
+      };
+    })
+    .sort((a, b) => compareSemverDesc(a.version, b.version));
+
+  const platformCounts = new Map();
+  const hasPobEngineCounts = { yes: 0, no: 0, unknown: 0 };
+  const hasPoesessidCounts = { yes: 0, no: 0, unknown: 0 };
+  for (const inst of byInstall.values()) {
+    const plat = inst.platform || "unknown";
+    platformCounts.set(plat, (platformCounts.get(plat) || 0) + 1);
+    if (inst.hasPobEngine === true) hasPobEngineCounts.yes++;
+    else if (inst.hasPobEngine === false) hasPobEngineCounts.no++;
+    else hasPobEngineCounts.unknown++;
+    if (inst.hasPoesessid === true) hasPoesessidCounts.yes++;
+    else if (inst.hasPoesessid === false) hasPoesessidCounts.no++;
+    else hasPoesessidCounts.unknown++;
+  }
+  const environments = {
+    platforms: [...platformCounts.entries()]
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+    hasPobEngine: hasPobEngineCounts,
+    hasPoesessid: hasPoesessidCounts,
+    clientsNormalized: [...clientsNormalizedMap.values()]
+      .map((c) => ({
+        name: c.name,
+        count: c.count,
+        versions: [...c.versions.entries()]
+          .map(([version, count]) => ({ version, count }))
+          .sort((a, b) => b.count - a.count || compareSemverDesc(a.version, b.version)),
+      }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+  };
+
+  const moduleFunnel = {
+    coreDirectCalls,
+    dispatcherCalls,
+    byAction: [...moduleActionMap.entries()]
+      .map(([action, count]) => ({ action, count }))
+      .sort((a, b) => b.count - a.count || a.action.localeCompare(b.action)),
+    byModule: [...moduleNameMap.values()]
+      .sort((a, b) => b.count - a.count || a.module.localeCompare(b.module)),
+  };
+
+  const craftOutcomes = {
+    total: craftOutcomeTotal,
+    hits: craftOutcomeHits,
+    hitRate: craftOutcomeTotal > 0 ? round4(craftOutcomeHits / craftOutcomeTotal) : 0,
+    byLever: [...craftOutcomeByLever.values()]
+      .map((l) => ({
+        lever: l.lever,
+        total: l.total,
+        hits: l.hits,
+        hitRate: l.total > 0 ? round4(l.hits / l.total) : 0,
+      }))
+      .sort((a, b) => b.total - a.total || a.lever.localeCompare(b.lever)),
+    byItemClass: [...craftOutcomeByItemClass.values()]
+      .sort((a, b) => b.total - a.total || a.itemClass.localeCompare(b.itemClass)),
+  };
+
+  const overlayActions = {
+    total: overlayTotal,
+    ok: overlayOk,
+    byMode: [...overlayByMode.values()]
+      .sort((a, b) => b.total - a.total || a.mode.localeCompare(b.mode)),
+    byAction: [...overlayByAction.values()]
+      .sort((a, b) => b.total - a.total || a.action.localeCompare(b.action)),
+  };
+
+  const toKeyCountList = (map) =>
+    [...map.entries()]
+      .map(([key, count]) => ({ key, count }))
+      .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
+
+  const pobDiagnostics = {
+    engineModes: toKeyCountList(pobEngineModesMap),
+    estimationMethods: toKeyCountList(pobEstimationMethodsMap),
+    failureStages: toKeyCountList(pobFailureStagesMap),
+  };
+
+  const tradePressure = {
+    cacheHits: tradeCacheHits,
+    cacheMisses: tradeCacheMisses,
+    httpStatuses: [...tradeHttpStatusesMap.entries()]
+      .map(([bucket, count]) => ({ bucket, count }))
+      .sort((a, b) => b.count - a.count || a.bucket.localeCompare(b.bucket)),
+    statMatchTypes: [...tradeStatMatchTypesMap.entries()]
+      .map(([type, count]) => ({ type, count }))
+      .sort((a, b) => b.count - a.count || a.type.localeCompare(b.type)),
+  };
+
+  const phaseBreakdown = [...phaseMsMap.entries()]
+    .map(([phase, vals]) => {
+      const sorted = [...vals].sort((a, b) => a - b);
+      const sum = sorted.reduce((s, n) => s + n, 0);
+      return {
+        phase,
+        avgMs: Math.round((sum / sorted.length) * 10) / 10,
+        p95Ms: percentile(sorted, 95),
+        count: sorted.length,
+      };
+    })
+    .sort((a, b) => b.avgMs - a.avgMs || a.phase.localeCompare(b.phase));
+
   const errors = [...errorsMap.values()]
     .map((e) => {
       const toolCount = byTool.get(e.tool)?.count || 0;
+      const fingerprint = crypto
+        .createHash("sha256")
+        .update(`error::${e.tool}::${e.error}`)
+        .digest("hex");
+      const sortedVersionEntries = [...e.byVersion.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+      const byVersionObj = {};
+      for (const [v, cnt] of sortedVersionEntries) byVersionObj[v] = cnt;
+      const seenInLatest = latestSemver !== null && e.byVersion.has(latestSemver);
+      const seenInOlder = latestSemver !== null && [...e.byVersion.keys()].some((v) => v !== latestSemver);
+      let regressionStatus = "legacy_only";
+      if (latestSemver === null) regressionStatus = "persistent";
+      else if (seenInLatest && !seenInOlder) regressionStatus = "new_in_latest";
+      else if (seenInLatest && seenInOlder) regressionStatus = "persistent";
+      const matchedIssue = openIssueByFp.get(fingerprint);
+      const linkedIssue = matchedIssue
+        ? {
+            number: matchedIssue.number,
+            url: matchedIssue.url,
+            state: matchedIssue.state || "open",
+            title: matchedIssue.title,
+          }
+        : null;
       return {
         tool: e.tool,
         error: e.error,
@@ -688,6 +1101,10 @@ export function buildDashboardSnapshot(events, opts = {}) {
         count: e.count,
         shareOfToolPct: toolCount > 0 ? Math.round((e.count / toolCount) * 1000) / 10 : 0,
         versions: [...e.versions].sort(),
+        byVersion: byVersionObj,
+        fingerprint,
+        regressionStatus,
+        linkedIssue,
         installs: e.installs.size,
         firstAt: e.firstAt,
         latestAt: e.latestAt,
@@ -701,7 +1118,7 @@ export function buildDashboardSnapshot(events, opts = {}) {
     .sort((a, b) => b.count - a.count || a.template.localeCompare(b.template))
     .slice(0, 50);
 
-  const craftActions = [...craftActionsMap.values()]
+  const allCraftActions = [...craftActionsMap.values()]
     .map((a) => ({
       tool: a.tool,
       status: a.status,
@@ -711,10 +1128,13 @@ export function buildDashboardSnapshot(events, opts = {}) {
       count: a.count,
       latestAt: a.latestAt,
     }))
-    .sort((a, b) => b.count - a.count || a.actionToken.localeCompare(b.actionToken))
-    .slice(0, 50);
+    .sort((a, b) => b.count - a.count || a.actionToken.localeCompare(b.actionToken));
 
-  const blockedOrUnrecognizedCraftCount = craftActions.filter((a) => a.status !== "recommendation-replaced").reduce((n, a) => n + a.count, 0);
+  const blockedOrUnrecognizedCraftCount = allCraftActions
+    .filter((a) => a.status !== "recommendation-replaced")
+    .reduce((n, a) => n + a.count, 0);
+
+  const craftActions = allCraftActions.slice(0, 50);
 
   const craftValidation = {
     totalCraftChecks,
@@ -767,9 +1187,42 @@ export function buildDashboardSnapshot(events, opts = {}) {
     .sort((a, b) => b.count - a.count || a.tool.localeCompare(b.tool))
     .slice(0, 50);
 
-  const autoTriage = normalizeTriageState(opts.autoTriage);
-  const timelineDaily = [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date));
-  const timelineHourly = [...byHour.values()].sort((a, b) => a.hour.localeCompare(b.hour)).slice(-24);
+  const enrichTimelineWithAnomalies = (rawBuckets) => {
+    const withP95 = rawBuckets.map((b) => {
+      const sortedLats = [...b.latencies].sort((a, c) => a - c);
+      return {
+        ...b,
+        p95Ms: sortedLats.length ? percentile(sortedLats, 95) : 0,
+        __errRate: b.tool_outcome > 0 ? b.errors / b.tool_outcome : 0,
+      };
+    });
+    const eligibleErr = withP95.filter((b) => b.tool_outcome >= 5).map((b) => b.__errRate);
+    const fallbackErr = withP95.filter((b) => b.tool_outcome > 0).map((b) => b.__errRate);
+    const medianErrRate = computeMedian(eligibleErr.length > 0 ? eligibleErr : fallbackErr);
+
+    const eligibleP95 = withP95.filter((b) => b.tool_outcome >= 5 && b.latencies.length > 0).map((b) => b.p95Ms);
+    const fallbackP95 = withP95.filter((b) => b.latencies.length > 0).map((b) => b.p95Ms);
+    const medianP95 = computeMedian(eligibleP95.length > 0 ? eligibleP95 : fallbackP95);
+
+    return withP95.map((b) => {
+      const reasons = [];
+      if (b.tool_outcome >= 5 && b.errors > 0 && b.__errRate > medianErrRate * 2) {
+        reasons.push(`error rate ${(b.__errRate * 100).toFixed(1)}% (>2x median ${(medianErrRate * 100).toFixed(1)}%)`);
+      }
+      if (b.tool_outcome >= 5 && medianP95 > 0 && b.p95Ms > medianP95 * 2) {
+        reasons.push(`p95 ${b.p95Ms}ms (>2x median ${medianP95}ms)`);
+      }
+      const { latencies: _lats, __errRate: _er, ...rest } = b;
+      return {
+        ...rest,
+        anomaly: reasons.length > 0,
+        anomalyReason: reasons.length > 0 ? reasons.join("; ") : null,
+      };
+    });
+  };
+
+  const timelineDaily = enrichTimelineWithAnomalies([...byDay.values()].sort((a, b) => a.date.localeCompare(b.date)));
+  const timelineHourly = enrichTimelineWithAnomalies([...byHour.values()].sort((a, b) => a.hour.localeCompare(b.hour)).slice(-24));
 
   const recentEvents = filtered.slice(0, 120).map((ev) => ({
     key: eventKey(ev),
@@ -790,9 +1243,11 @@ export function buildDashboardSnapshot(events, opts = {}) {
     feedbackCount: feedback.length,
     saleReportCount: saleReports.length,
     errorCount,
+    expectedRefusalCount,
     errorRatePct: toolOutcomes > 0 ? Math.round((errorCount / toolOutcomes) * 1000) / 10 : 0,
     p50LatencyMs: percentile(allLatencies, 50),
     p95LatencyMs: percentile(allLatencies, 95),
+    p99LatencyMs: allLatencies.length ? percentile(allLatencies, 99) : null,
     priceCheckCount,
     liveCompsCount,
     heuristicFallbackCount,
@@ -859,6 +1314,15 @@ export function buildDashboardSnapshot(events, opts = {}) {
     kpiDeltas,
     timelineDaily,
     timelineHourly,
+    latencyHistogram,
+    moduleFunnel,
+    environments,
+    versionHealth,
+    craftOutcomes,
+    overlayActions,
+    pobDiagnostics,
+    tradePressure,
+    phaseBreakdown,
     tools,
     versions,
     clients,
@@ -931,7 +1395,93 @@ function sendJson(res, statusCode, body) {
 const DEFAULT_TRAFFIC_USER_AGENT = "exile-mcp-telemetry-dashboard";
 const DEFAULT_TRAFFIC_CACHE_MS = 10 * 60 * 1000;
 const TRAFFIC_FETCH_TIMEOUT_MS = 8_000;
+const DEFAULT_ECOSYSTEM_CACHE_MS = 15 * 60 * 1000;
+const ECOSYSTEM_BUILD_INDEX_URL = "https://github.com/grayslawson/exile-mcp/releases/download/build-index/sync-summary.json";
+const ECOSYSTEM_DIGEST_URL = "https://github.com/grayslawson/exile-mcp/releases/download/site-digest/digest.json";
+const ECOSYSTEM_DIGEST_HTML_URL = "https://github.com/grayslawson/exile-mcp/releases/download/site-digest/index.html";
 const UPDATE_CHECKS_FILE_RE = /^update-checks-(\d{4}-\d{2}-\d{2})\.json$/;
+
+function emptyEcosystemBuildIndex() {
+  return {
+    available: false,
+    league: null,
+    totalCharacters: null,
+    buildsUpserted: null,
+    countsBySource: {},
+    ascendancies: [],
+    updatedAt: null,
+  };
+}
+
+function normalizeEcosystemBuildIndex(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return emptyEcosystemBuildIndex();
+  const numOrNull = (v) => {
+    if (v === null || v === undefined || v === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
+  return {
+    available: true,
+    league: typeof raw.league === "string" ? raw.league : null,
+    totalCharacters: numOrNull(raw.totalCharacters),
+    buildsUpserted: numOrNull(raw.buildsUpserted),
+    countsBySource:
+      raw.countsBySource && typeof raw.countsBySource === "object" && !Array.isArray(raw.countsBySource)
+        ? raw.countsBySource
+        : {},
+    ascendancies: Array.isArray(raw.ascendancies)
+      ? raw.ascendancies
+          .filter((a) => a && typeof a === "object")
+          .map((a) => ({
+            class: typeof a.class === "string" ? a.class : (typeof a.name === "string" ? a.name : "unknown"),
+            percentage: Number.isFinite(Number(a.percentage)) ? Number(a.percentage) : 0,
+            trend: Number.isFinite(Number(a.trend)) ? Number(a.trend) : 0,
+          }))
+      : [],
+    updatedAt:
+      typeof raw.updatedAt === "string"
+        ? raw.updatedAt
+        : (typeof raw.generatedAt === "string" ? raw.generatedAt : null),
+  };
+}
+
+function emptyEcosystemDigest() {
+  return {
+    available: false,
+    weekId: null,
+    patch: null,
+    league: null,
+    chaosPerDiv: null,
+    exPerDiv: null,
+    exPerChaos: null,
+    generatedAt: null,
+    url: ECOSYSTEM_DIGEST_HTML_URL,
+  };
+}
+
+function normalizeEcosystemDigest(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return emptyEcosystemDigest();
+  const rates = raw.rates && typeof raw.rates === "object" && !Array.isArray(raw.rates) ? raw.rates : raw;
+  const pickNum = (...vals) => {
+    for (const v of vals) {
+      if (v === null || v === undefined || v === "") continue;
+      const n = Number(v);
+      if (Number.isFinite(n)) return n;
+    }
+    return null;
+  };
+  return {
+    available: true,
+    weekId: typeof raw.weekId === "string" ? raw.weekId : null,
+    patch: typeof raw.patch === "string" ? raw.patch : null,
+    league: typeof raw.league === "string" ? raw.league : null,
+    chaosPerDiv: pickNum(raw.chaosPerDiv, rates.chaosPerDiv),
+    exPerDiv: pickNum(raw.exPerDiv, rates.exPerDiv),
+    exPerChaos: pickNum(raw.exPerChaos, rates.exPerChaos),
+    generatedAt: typeof raw.generatedAt === "string" ? raw.generatedAt : null,
+    url: ECOSYSTEM_DIGEST_HTML_URL,
+  };
+}
 
 function normalizeCountMap(raw) {
   const out = {};
@@ -1439,6 +1989,10 @@ export function createTelemetryDashboardServer(opts = {}) {
   const rawCacheTtl = tc.cacheTtlMs !== undefined ? Number(tc.cacheTtlMs) : Number(process.env.EXILE_MCP_TRAFFIC_CACHE_MS || String(DEFAULT_TRAFFIC_CACHE_MS));
   const cacheTtlMs = Number.isFinite(rawCacheTtl) && rawCacheTtl >= 0 ? rawCacheTtl : DEFAULT_TRAFFIC_CACHE_MS;
 
+  const ec = opts.ecosystemConfig || {};
+  const rawEcoTtl = ec.cacheTtlMs !== undefined ? Number(ec.cacheTtlMs) : Number(process.env.EXILE_MCP_ECOSYSTEM_CACHE_MS || String(DEFAULT_ECOSYSTEM_CACHE_MS));
+  const ecosystemCacheTtlMs = Number.isFinite(rawEcoTtl) && rawEcoTtl >= 0 ? rawEcoTtl : DEFAULT_ECOSYSTEM_CACHE_MS;
+
   const isExcludedEvent = makeExcludeMatcher({
     excludeInstallIds: opts.excludeInstallIds ?? [],
     excludeRawIds: opts.excludeRawIds ?? [],
@@ -1448,8 +2002,25 @@ export function createTelemetryDashboardServer(opts = {}) {
   const eventMap = new Map();
   const sseClients = new Set();
   let remoteUpdateCheckDays = [];
+  let remoteTriageState = normalizeTriageState(null);
   let trafficCache = null;
   let inFlightTraffic = null;
+  let ecosystemCache = null;
+  let inFlightEcosystem = null;
+  let htmlCache = { mtimeMs: -1, body: null, etag: null };
+
+  const currentAutoTriage = () => (localDir ? readTriageState(localDir) : (opts.autoTriage ?? remoteTriageState));
+
+  function readCachedHtml() {
+    const stat = fs.statSync(HTML_PATH);
+    if (htmlCache.body !== null && htmlCache.mtimeMs === stat.mtimeMs) {
+      return htmlCache;
+    }
+    const buf = fs.readFileSync(HTML_PATH);
+    const etag = `"${crypto.createHash("sha256").update(buf).digest("hex").slice(0, 16)}"`;
+    htmlCache = { mtimeMs: stat.mtimeMs, body: buf, etag };
+    return htmlCache;
+  }
 
   const status = {
     sourceMode: localDir ? "local-dir" : "ssh-vps",
@@ -1550,14 +2121,15 @@ export function createTelemetryDashboardServer(opts = {}) {
         return { added, total: eventMap.size };
       }
 
-      // Remote SSH sync (single fast round-trip: metadata header + JSONL contents + update-checks)
+      // Remote SSH sync (single fast round-trip: metadata header + JSONL contents + update-checks + triage-state)
       const remoteCmd = [
         `SVC=$(systemctl is-active exile-mcp-telemetry 2>/dev/null || echo unknown)`,
         `FILES=$(ls -1 ${remoteDir}/events-*.jsonl 2>/dev/null | wc -l)`,
         `BYTES=$(stat -c %s ${remoteDir}/events-*.jsonl 2>/dev/null | awk '{s+=$1} END {print s+0}')`,
         `echo "__META__|$SVC|$FILES|$BYTES"`,
         `cat ${remoteDir}/events-*.jsonl 2>/dev/null || true`,
-        `for f in ${remoteDir}/update-checks-*.json; do [ -f "$f" ] && echo "__UC__|$f" && cat "$f"; done 2>/dev/null || true`,
+        `for f in ${remoteDir}/update-checks-*.json; do [ -f "$f" ] && printf '\\n__UC__|%s\\n' "$f" && cat "$f"; done 2>/dev/null || true`,
+        `if [ -f "${remoteDir}/triage-state.json" ]; then printf '\\n__TRIAGE__\\n'; cat "${remoteDir}/triage-state.json"; fi 2>/dev/null || true`,
       ].join("; ");
 
       const raw = await runCommandCapture("ssh", [
@@ -1570,10 +2142,25 @@ export function createTelemetryDashboardServer(opts = {}) {
       const firstNl = raw.indexOf("\n");
       const metaLine = firstNl >= 0 ? raw.slice(0, firstNl).trim() : raw.trim();
       const bodyAll = firstNl >= 0 ? raw.slice(firstNl + 1) : "";
-      const ucMarkerIdx = bodyAll.indexOf("\n__UC__|");
-      const startUcIdx = ucMarkerIdx >= 0 ? ucMarkerIdx + 1 : (bodyAll.startsWith("__UC__|") ? 0 : -1);
-      const body = startUcIdx >= 0 ? bodyAll.slice(0, startUcIdx) : bodyAll;
-      const ucSection = startUcIdx >= 0 ? bodyAll.slice(startUcIdx) : "";
+
+      const triageMarkerIdx = bodyAll.indexOf("\n__TRIAGE__\n");
+      const startTriageIdx = triageMarkerIdx >= 0 ? triageMarkerIdx + 1 : (bodyAll.startsWith("__TRIAGE__\n") ? 0 : -1);
+      const bodyBeforeTriage = startTriageIdx >= 0 ? bodyAll.slice(0, startTriageIdx) : bodyAll;
+      const triageSection = startTriageIdx >= 0 ? bodyAll.slice(startTriageIdx + "__TRIAGE__\n".length) : "";
+      if (triageSection.trim()) {
+        try {
+          remoteTriageState = normalizeTriageState(JSON.parse(triageSection.trim()));
+        } catch {
+          remoteTriageState = normalizeTriageState(null);
+        }
+      } else {
+        remoteTriageState = normalizeTriageState(null);
+      }
+
+      const ucMarkerIdx = bodyBeforeTriage.indexOf("\n__UC__|");
+      const startUcIdx = ucMarkerIdx >= 0 ? ucMarkerIdx + 1 : (bodyBeforeTriage.startsWith("__UC__|") ? 0 : -1);
+      const body = startUcIdx >= 0 ? bodyBeforeTriage.slice(0, startUcIdx) : bodyBeforeTriage;
+      const ucSection = startUcIdx >= 0 ? bodyBeforeTriage.slice(startUcIdx) : "";
 
       if (ucSection) {
         const parsedUc = [];
@@ -1928,6 +2515,58 @@ export function createTelemetryDashboardServer(opts = {}) {
     return await inFlightTraffic;
   }
 
+  async function getEcosystemPayload(forceRefresh = false) {
+    const nowMs = Date.now();
+    if (!forceRefresh && ecosystemCache && ecosystemCacheTtlMs > 0 && (nowMs - ecosystemCache.fetchedAtMs) < ecosystemCacheTtlMs) {
+      return ecosystemCache.payload;
+    }
+    if (inFlightEcosystem) {
+      return await inFlightEcosystem;
+    }
+    inFlightEcosystem = (async () => {
+      const prev = ecosystemCache?.payload || null;
+      const fetchedAt = new Date().toISOString();
+      const [buildRes, digestRes] = await Promise.allSettled([
+        fetchUpstream(ECOSYSTEM_BUILD_INDEX_URL, { headers: { Accept: "application/json" } }),
+        fetchUpstream(ECOSYSTEM_DIGEST_URL, { headers: { Accept: "application/json" } }),
+      ]);
+
+      let stale = false;
+      let buildIndex;
+      if (buildRes.status === "fulfilled") {
+        buildIndex = normalizeEcosystemBuildIndex(buildRes.value);
+      } else if (prev?.buildIndex?.available) {
+        buildIndex = prev.buildIndex;
+        stale = true;
+      } else {
+        buildIndex = emptyEcosystemBuildIndex();
+      }
+
+      let digest;
+      if (digestRes.status === "fulfilled") {
+        digest = normalizeEcosystemDigest(digestRes.value);
+      } else if (prev?.digest?.available) {
+        digest = prev.digest;
+        stale = true;
+      } else {
+        digest = emptyEcosystemDigest();
+      }
+
+      const payload = {
+        available: Boolean(buildIndex.available || digest.available),
+        fetchedAt,
+        stale,
+        buildIndex,
+        digest,
+      };
+      ecosystemCache = { fetchedAtMs: Date.now(), payload };
+      return payload;
+    })().finally(() => {
+      inFlightEcosystem = null;
+    });
+    return await inFlightEcosystem;
+  }
+
   async function getTrafficPayload({ forceRefresh = false, includeSelf = false } = {}) {
     const { cache, fromCache } = await refreshTrafficCache(forceRefresh);
     const nowMs = Date.now();
@@ -1936,7 +2575,7 @@ export function createTelemetryDashboardServer(opts = {}) {
       includeSelf,
       isExcludedEvent,
       nowMs,
-      autoTriage: localDir ? readTriageState(localDir) : opts.autoTriage,
+      autoTriage: currentAutoTriage(),
     });
     const updateCheckDays = localDir ? readUpdateChecksDir(localDir) : remoteUpdateCheckDays;
     const updateChecks = summarizeUpdateChecks(updateCheckDays, nowMs);
@@ -1969,18 +2608,51 @@ export function createTelemetryDashboardServer(opts = {}) {
 
   const server = http.createServer(async (req, res) => {
     try {
-      const url = new URL(req.url || "/", "http://127.0.0.1");
+      let url;
+      try {
+        url = new URL(req.url || "/", "http://127.0.0.1");
+      } catch {
+        return sendJson(res, 400, { ok: false, error: "Malformed URL" });
+      }
       const pathname = url.pathname;
 
       if (req.method === "GET" && (pathname === "/" || pathname === "/index.html")) {
-        const html = fs.readFileSync(HTML_PATH, "utf8");
+        const cached = readCachedHtml();
+        const ifNoneMatch = String(req.headers["if-none-match"] || "");
+        const matched = ifNoneMatch
+          .split(",")
+          .map((s) => s.trim())
+          .some((tag) => tag === cached.etag || tag === `W/${cached.etag}`);
+        if (matched) {
+          res.writeHead(304, {
+            etag: cached.etag,
+            "cache-control": "no-cache",
+          });
+          res.end();
+          return;
+        }
         res.writeHead(200, {
           "content-type": "text/html; charset=utf-8",
-          "content-length": Buffer.byteLength(html),
-          "cache-control": "no-store",
+          "content-length": cached.body.length,
+          etag: cached.etag,
+          "cache-control": "no-cache",
         });
-        res.end(html);
+        res.end(cached.body);
         return;
+      }
+
+      if (req.method === "GET" && pathname === "/healthz") {
+        return sendJson(res, 200, { ok: true });
+      }
+
+      if (req.method === "GET" && pathname === "/readyz") {
+        const ready = status.lastSyncAt !== null && status.connectionState !== "error" && status.connectionState !== "degraded";
+        return sendJson(res, ready ? 200 : 503, {
+          ok: ready,
+          connectionState: status.connectionState,
+          lastSyncAt: status.lastSyncAt,
+          error: status.lastError,
+        });
       }
 
       if (req.method === "GET" && pathname === "/api/health") {
@@ -1993,7 +2665,7 @@ export function createTelemetryDashboardServer(opts = {}) {
           window: win,
           includeSelf: wantsSelf(url),
           isExcludedEvent,
-          autoTriage: localDir ? readTriageState(localDir) : opts.autoTriage,
+          autoTriage: currentAutoTriage(),
         });
         return sendJson(res, 200, { ...snap, status });
       }
@@ -2037,6 +2709,12 @@ export function createTelemetryDashboardServer(opts = {}) {
         return sendJson(res, 200, { totalMatched, items });
       }
 
+      if (req.method === "GET" && pathname === "/api/ecosystem") {
+        const forceRefresh = /^(1|true|yes)$/i.test(url.searchParams.get("refresh") || "");
+        const payload = await getEcosystemPayload(forceRefresh);
+        return sendJson(res, 200, payload);
+      }
+
       if (req.method === "GET" && pathname === "/api/traffic") {
         const forceRefresh = /^(1|true|yes)$/i.test(url.searchParams.get("refresh") || "");
         const payload = await getTrafficPayload({ forceRefresh, includeSelf: wantsSelf(url) });
@@ -2061,7 +2739,7 @@ export function createTelemetryDashboardServer(opts = {}) {
           window: win,
           includeSelf,
           isExcludedEvent,
-          autoTriage: localDir ? readTriageState(localDir) : opts.autoTriage,
+          autoTriage: currentAutoTriage(),
         });
         const includeTraffic = /^(1|true|yes)$/i.test(url.searchParams.get("traffic") || url.searchParams.get("includeTraffic") || "");
         if (includeTraffic) {
