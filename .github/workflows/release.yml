@@ -574,6 +574,7 @@ jobs:
             echo "::notice::Skipping Discord announcement: DISCORD_ANNOUNCEMENTS_WEBHOOK_URL is not configured."
             exit 0
           fi
+          # shellcheck disable=SC2016 # single quotes keep the JS template literals away from the shell
           node -e '
             const url = process.env.DISCORD_WEBHOOK_URL;
             const tag = process.env.TAG;
