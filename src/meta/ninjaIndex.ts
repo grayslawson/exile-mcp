@@ -295,7 +295,7 @@ export function inspectNdicPayload(buf: Uint8Array): NdicInspection {
 
   return {
     hasNdic: true,
-    payloadOffset: 4,
+    payloadOffset: buf.length,
     dictionaryEntries: [],
     warning:
       "Detected NDIC dictionary-encoded poe.ninja payload requiring an external/opaque dictionary table; surfaced empty fallback safely.",
@@ -448,6 +448,9 @@ function normalizeOverview(raw: Record<string, unknown>): NinjaLeagueOverview | 
 
 /**
  * Parses a JSON `build-index-state` object into a normalized `NinjaBuildIndexState`.
+ * Note: live `poe.ninja` `build-index-state` responses only expose ladder summary fields
+ * (`leagueName`, `leagueUrl`, `total`, `status`, `category`, `hardcore`, `frozen`, `statistics`)
+ * without `version`, `snapshotName`, or `timeMachineLabels`.
  */
 export function parseNinjaBuildIndexStateJson(
   payload: unknown,
@@ -593,6 +596,21 @@ export function parseNinjaBuildIndexStatePayload(
   return parseNinjaBuildIndexStateJson(raw, opts);
 }
 
+const STRICT_UTF8_DECODER = new TextDecoder("utf-8", { fatal: true });
+
+function isLikelyPrintableUtf8(bytes: Uint8Array): boolean {
+  for (let i = 0; i < bytes.byteLength; i++) {
+    const b = bytes[i]!;
+    if (b < 0x20 || b === 0x7f) return false;
+  }
+  try {
+    STRICT_UTF8_DECODER.decode(bytes);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function resolveProtoStringOrDict(
   field: ProtobufField,
   dict: readonly string[],
@@ -607,6 +625,50 @@ function resolveProtoStringOrDict(
     }
   }
   return undefined;
+}
+
+function resolveProtoStringOrDictList(
+  field: ProtobufField,
+  dict: readonly string[],
+): string[] {
+  if (field.wireType === ProtobufWireType.Varint) {
+    const resolved = resolveProtoStringOrDict(field, dict);
+    return resolved ? [resolved] : [];
+  }
+  if (field.wireType === ProtobufWireType.LengthDelimited && field.bytes) {
+    const bytes = field.bytes;
+    if (bytes.byteLength === 0) return [];
+
+    // Decode packed repeated varints (wireType = 2) when referencing the dictionary table
+    // and the raw bytes are not a printable UTF-8 string.
+    if (dict.length > 0 && !isLikelyPrintableUtf8(bytes)) {
+      const resolved: string[] = [];
+      let pos = 0;
+      let valid = true;
+      try {
+        while (pos < bytes.byteLength) {
+          const v = readVarint(bytes, pos);
+          pos = v.nextOffset;
+          const idx = Number(v.value);
+          if (!Number.isSafeInteger(idx) || idx < 0 || idx >= dict.length) {
+            valid = false;
+            break;
+          }
+          const entry = dict[idx]?.trim();
+          if (entry) resolved.push(entry);
+        }
+      } catch {
+        valid = false;
+      }
+      if (valid && pos === bytes.byteLength) {
+        return resolved;
+      }
+    }
+
+    const text = bytesToUtf8(bytes).trim();
+    return text ? [text] : [];
+  }
+  return [];
 }
 
 /**
@@ -737,13 +799,13 @@ export function parseNinjaSearchResultProtobuf(
           moveSpeed = asVarintNumber(rf) ?? moveSpeed;
           break;
         case 13: {
-          const u = resolveProtoStringOrDict(rf, dict);
-          if (u) uniques.push(u);
+          const values = resolveProtoStringOrDictList(rf, dict);
+          for (const u of values) uniques.push(u);
           break;
         }
         case 14: {
-          const k = resolveProtoStringOrDict(rf, dict);
-          if (k) keystones.push(k);
+          const values = resolveProtoStringOrDictList(rf, dict);
+          for (const k of values) keystones.push(k);
           break;
         }
         case 15:
@@ -756,7 +818,7 @@ export function parseNinjaSearchResultProtobuf(
 
     if (!character && !account) continue;
     builds.push({
-      account,
+      account: account || character,
       character: character || account,
       league,
       level,
@@ -1008,7 +1070,7 @@ export class NinjaBuildStore {
         fetched_at TEXT NOT NULL,
         PRIMARY KEY (league, account, character)
       );
-      CREATE INDEX IF NOT EXISTS idx_builds_league ON builds(league);
+      DROP INDEX IF EXISTS idx_builds_league;
       CREATE INDEX IF NOT EXISTS idx_builds_ascendancy ON builds(ascendancy);
       CREATE INDEX IF NOT EXISTS idx_builds_skill ON builds(main_skill);
       CREATE INDEX IF NOT EXISTS idx_builds_dps ON builds(dps DESC);
@@ -1020,6 +1082,25 @@ export class NinjaBuildStore {
     `);
     this.db = db;
     return db;
+  }
+
+  /**
+   * Checkpoints the WAL file and switches journal mode to DELETE so exported/gzipped
+   * SQLite snapshots never depend on `-wal` or `-shm` sidecar files.
+   */
+  prepareForExport(): void {
+    if (!this.db && !existsSync(this.dbPath)) return;
+    const db = this.ensureDb();
+    try {
+      db.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+    } catch {
+      // safe no-op if WAL checkpoint is unavailable
+    }
+    try {
+      db.exec("PRAGMA journal_mode = DELETE;");
+    } catch {
+      // safe no-op if journal mode switch is unavailable
+    }
   }
 
   close(): void {
@@ -1151,53 +1232,61 @@ export class NinjaBuildStore {
     const leagueQuery = filter.league?.trim().toLowerCase();
     const limit = Math.max(1, Math.min(500, Math.trunc(filter.limit ?? 50)));
 
-    const where: string[] = [];
-    const params: Array<string | number> = [];
+    const scopeWhere: string[] = [];
+    const scopeParams: Array<string | number> = [];
 
     if (leagueQuery) {
-      where.push("LOWER(league) = ?");
-      params.push(leagueQuery);
+      const targetSlug = normalizeLeagueKey(leagueQuery);
+      const leagueRows = db.prepare("SELECT DISTINCT league FROM builds").all() as Array<{
+        league: string;
+      }>;
+      const matchedLeagues = leagueRows
+        .map((r) => String(r.league))
+        .filter(
+          (name) =>
+            name.toLowerCase() === leagueQuery ||
+            (targetSlug.length > 0 && normalizeLeagueKey(name) === targetSlug),
+        );
+      if (matchedLeagues.length === 0) {
+        return [];
+      }
+      if (matchedLeagues.length === 1) {
+        scopeWhere.push("league = ?");
+        scopeParams.push(matchedLeagues[0]!);
+      } else {
+        scopeWhere.push(`league IN (${matchedLeagues.map(() => "?").join(", ")})`);
+        scopeParams.push(...matchedLeagues);
+      }
     }
     if (filter.minDps != null && Number.isFinite(filter.minDps)) {
-      where.push("dps >= ?");
-      params.push(filter.minDps);
+      scopeWhere.push("dps >= ?");
+      scopeParams.push(filter.minDps);
     }
     if (filter.minEhp != null && Number.isFinite(filter.minEhp)) {
-      where.push("ehp >= ?");
-      params.push(filter.minEhp);
+      scopeWhere.push("ehp >= ?");
+      scopeParams.push(filter.minEhp);
     }
     if (filter.minLevel != null && Number.isFinite(filter.minLevel)) {
-      where.push("level >= ?");
-      params.push(filter.minLevel);
+      scopeWhere.push("level >= ?");
+      scopeParams.push(filter.minLevel);
+    }
+
+    const scopeWhereClause = scopeWhere.length > 0 ? `WHERE ${scopeWhere.join(" AND ")}` : "";
+    const where = [...scopeWhere];
+    const params = [...scopeParams];
+
+    if (ascQuery) {
+      where.push("INSTR(LOWER(ascendancy || ' ' || class_name), ?) > 0");
+      params.push(ascQuery);
+    }
+    if (skillQuery) {
+      where.push("INSTR(LOWER(main_skill), ?) > 0");
+      params.push(skillQuery);
     }
 
     const whereClause = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
-    const rows = db
-      .prepare(
-        `SELECT account, character, league, level, class_name, ascendancy, main_skill,
-                dps, ehp, life, es, move_speed, uniques_json, keystones_json, snapshot_name, fetched_at
-         FROM builds ${whereClause}`,
-      )
-      .all(...params) as unknown as RawBuildRow[];
-
-    const allRecordsInScope = rows.map(rowToRecord);
-
-    // Compute (ascendancy, mainSkill) popularity across the league/scope before filtering
-    // so the "sleeper" preset accurately penalizes saturated meta archetypes.
-    const comboCounts = new Map<string, number>();
-    for (const rec of allRecordsInScope) {
-      const key = `${rec.ascendancy.toLowerCase()}::${rec.mainSkill.toLowerCase()}`;
-      comboCounts.set(key, (comboCounts.get(key) ?? 0) + 1);
-    }
-
-    const matched = allRecordsInScope.filter((rec) => {
-      if (ascQuery) {
-        const hay = `${rec.ascendancy} ${rec.className}`.toLowerCase();
-        if (!hay.includes(ascQuery)) return false;
-      }
-      if (skillQuery) {
-        if (!rec.mainSkill.toLowerCase().includes(skillQuery)) return false;
-      }
+    const preset = filter.preset ?? "dps";
+    const matchesPostFilters = (rec: NinjaBuildRecord): boolean => {
       if (requiredUniques.length > 0) {
         const uniqueHay = rec.uniques.map((u) => u.toLowerCase());
         for (const req of requiredUniques) {
@@ -1221,25 +1310,43 @@ export class NinjaBuildStore {
         }
       }
       return true;
-    });
+    };
 
-    const preset = filter.preset ?? "dps";
-    if (preset === "tanky") {
-      matched.sort(
-        (a, b) =>
-          b.ehp - a.ehp ||
-          b.life + b.es - (a.life + a.es) ||
-          b.dps - a.dps ||
-          b.level - a.level,
-      );
-    } else if (preset === "fast") {
-      matched.sort(
-        (a, b) => b.moveSpeed - a.moveSpeed || b.dps - a.dps || b.ehp - a.ehp || b.level - a.level,
-      );
-    } else if (preset === "sleeper") {
-      const maxDps = Math.max(1, ...matched.map((r) => r.dps));
-      const maxEhp = Math.max(1, ...matched.map((r) => r.ehp));
-      const maxMs = Math.max(1, ...matched.map((r) => r.moveSpeed));
+    if (preset === "sleeper") {
+      // Compute (ascendancy, mainSkill) popularity across the league/scope before filtering
+      // so the "sleeper" preset accurately penalizes saturated meta archetypes.
+      const comboCounts = new Map<string, number>();
+      const comboRows = db
+        .prepare(
+          `SELECT LOWER(ascendancy) AS asc_key, LOWER(main_skill) AS skill_key, COUNT(*) AS cnt
+           FROM builds ${scopeWhereClause}
+           GROUP BY asc_key, skill_key`,
+        )
+        .all(...scopeParams) as Array<{ asc_key: string; skill_key: string; cnt: number }>;
+      for (const r of comboRows) {
+        comboCounts.set(`${String(r.asc_key)}::${String(r.skill_key)}`, Number(r.cnt));
+      }
+
+      const rows = db
+        .prepare(
+          `SELECT account, character, league, level, class_name, ascendancy, main_skill,
+                  dps, ehp, life, es, move_speed, uniques_json, keystones_json, snapshot_name, fetched_at
+           FROM builds ${whereClause}`,
+        )
+        .all(...params) as unknown as RawBuildRow[];
+
+      const matched: NinjaBuildRecord[] = [];
+      let maxDps = 1;
+      let maxEhp = 1;
+      let maxMs = 1;
+      for (const row of rows) {
+        const rec = rowToRecord(row);
+        if (!matchesPostFilters(rec)) continue;
+        matched.push(rec);
+        if (rec.dps > maxDps) maxDps = rec.dps;
+        if (rec.ehp > maxEhp) maxEhp = rec.ehp;
+        if (rec.moveSpeed > maxMs) maxMs = rec.moveSpeed;
+      }
 
       const sleeperScore = (r: NinjaBuildRecord): number => {
         const key = `${r.ascendancy.toLowerCase()}::${r.mainSkill.toLowerCase()}`;
@@ -1253,11 +1360,40 @@ export class NinjaBuildStore {
       };
 
       matched.sort((a, b) => sleeperScore(b) - sleeperScore(a) || b.dps - a.dps);
-    } else {
-      matched.sort((a, b) => b.dps - a.dps || b.ehp - a.ehp || b.level - a.level);
+      return matched.slice(0, limit);
     }
 
-    return matched.slice(0, limit);
+    let orderBySql: string;
+    if (preset === "tanky") {
+      orderBySql = "ORDER BY ehp DESC, (life + es) DESC, dps DESC, level DESC";
+    } else if (preset === "fast") {
+      orderBySql = "ORDER BY move_speed DESC, dps DESC, ehp DESC, level DESC";
+    } else {
+      orderBySql = "ORDER BY dps DESC, ehp DESC, level DESC";
+    }
+
+    const hasPostFilters = requiredUniques.length > 0 || excludes.length > 0;
+    const limitSql = hasPostFilters ? "" : " LIMIT ?";
+    const queryParams = hasPostFilters ? params : [...params, limit];
+    const stmt = db.prepare(
+      `SELECT account, character, league, level, class_name, ascendancy, main_skill,
+              dps, ehp, life, es, move_speed, uniques_json, keystones_json, snapshot_name, fetched_at
+       FROM builds ${whereClause} ${orderBySql}${limitSql}`,
+    );
+
+    if (!hasPostFilters) {
+      const rows = stmt.all(...queryParams) as unknown as RawBuildRow[];
+      return rows.map(rowToRecord);
+    }
+
+    const matched: NinjaBuildRecord[] = [];
+    for (const row of stmt.iterate(...queryParams) as Iterable<RawBuildRow>) {
+      const rec = rowToRecord(row);
+      if (!matchesPostFilters(rec)) continue;
+      matched.push(rec);
+      if (matched.length >= limit) break;
+    }
+    return matched;
   }
 
   getStats(): NinjaBuildStoreStats {
@@ -1375,11 +1511,26 @@ function readCachedEtag(etagPath: string): string | undefined {
   }
 }
 
-function writeAtomicFile(targetPath: string, data: Uint8Array | string): void {
+function removeSqliteSidecars(dbPath: string): void {
+  for (const suffix of ["-wal", "-shm"]) {
+    try {
+      unlinkSync(`${dbPath}${suffix}`);
+    } catch {
+      // ignore missing sidecar or unlink error
+    }
+  }
+}
+
+function writeAtomicFile(
+  targetPath: string,
+  data: Uint8Array | string,
+  beforeRename?: () => void,
+): void {
   mkdirSync(dirname(targetPath), { recursive: true });
   const tmpPath = `${targetPath}.tmp.${process.pid}.${Date.now()}`;
   try {
     writeFileSync(tmpPath, data);
+    beforeRename?.();
     renameSync(tmpPath, targetPath);
   } catch (err) {
     try {
@@ -1478,7 +1629,7 @@ export async function syncNinjaBuildsFromRelease(
       ? new Uint8Array(gunzipSync(rawBytes))
       : rawBytes;
 
-    writeAtomicFile(outPath, sqliteBytes);
+    writeAtomicFile(outPath, sqliteBytes, () => removeSqliteSidecars(outPath));
 
     const responseEtag = res.headers?.get?.("etag")?.trim();
     if (responseEtag) {

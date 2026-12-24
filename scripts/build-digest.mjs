@@ -363,12 +363,20 @@ async function fetchBuildIndexSummary({ repo, dryRun }) {
       note: `build-index sync-summary.json unavailable (${res.error || "invalid JSON"}).`,
     };
   }
+  const countsBySource =
+    res.data.countsBySource && typeof res.data.countsBySource === "object"
+      ? res.data.countsBySource
+      : null;
+  const totalCharacters =
+    Number(res.data.leagueOverviews?.[0]?.total ?? res.data.leaguesSynced?.[0]?.totalCharacters ?? 0) || null;
   return {
     source: "github_release_build_index",
     reachable: Boolean(res.data.reachable ?? true),
     league: res.data.league ? String(res.data.league) : null,
     leaguesFound: Number(res.data.leaguesFound || 0),
     buildsUpserted: Number(res.data.buildsUpserted || 0),
+    totalCharacters,
+    countsBySource,
     note: res.data.warning ? String(res.data.warning) : null,
   };
 }
@@ -531,8 +539,18 @@ function buildProse({ weekId, league, patch, market, buildIndex, dataChannel, cr
     moversSummary = "No live drift deltas recorded in this run; prices reflect bundled src/crafting/ssp.ts defaults.";
   }
 
-  const indexLine = buildIndex.reachable
-    ? `poe.ninja build-index snapshot holds ${formatNum(buildIndex.buildsUpserted, 0)} character rows across ${buildIndex.leaguesFound} league(s).`
+  const sourceBreakdown =
+    buildIndex.countsBySource && Object.keys(buildIndex.countsBySource).length > 0
+      ? ` (${Object.entries(buildIndex.countsBySource)
+          .map(([k, v]) => `${k}: ${formatNum(v, 0)}`)
+          .join(", ")})`
+      : "";
+  const totalCharsLabel =
+    typeof buildIndex.totalCharacters === "number" && buildIndex.totalCharacters > 0
+      ? `; poe.ninja league overview tracks ${formatNum(buildIndex.totalCharacters, 0)} characters`
+      : "";
+  const indexLine = buildIndex.reachable || buildIndex.buildsUpserted > 0
+    ? `Build-index snapshot holds ${formatNum(buildIndex.buildsUpserted, 0)} indexed row(s)${sourceBreakdown} across ${buildIndex.leaguesFound} league(s)${totalCharsLabel}.`
     : "poe.ninja build-index snapshot was skipped or unreachable during this run.";
 
   const dataLine = dataChannel.publishedAt

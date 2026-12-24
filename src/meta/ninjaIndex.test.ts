@@ -321,12 +321,65 @@ describe("build-index-state & SearchResult parsers", () => {
     const opaqueNdic = Buffer.from("NDIC\x00\x00\x00\xff\x99\xaa\xbb", "latin1");
     const inspection = inspectNdicPayload(opaqueNdic);
     expect(inspection.hasNdic).toBe(true);
+    expect(inspection.payloadOffset).toBe(opaqueNdic.length);
     expect(inspection.warning).toBeTruthy();
 
     const fallback = parseNinjaSearchResultProtobuf(opaqueNdic);
     expect(fallback.hasNdic).toBe(true);
     expect(fallback.builds).toEqual([]);
     expect(fallback.warning).toMatch(/NDIC/i);
+  });
+
+  it("decodes packed repeated varints (wireType = 2) for uniques and keystones and falls back account to character", () => {
+    // Include >128 dictionary entries to exercise multi-byte packed varints as well as small indices
+    const dictStrings = Array.from({ length: 135 }, (_, i) => `Entry_${i}`);
+    dictStrings[3] = "Headhunter";
+    dictStrings[4] = "Dream Fragments";
+    dictStrings[5] = "Chaos Inoculation";
+    dictStrings[130] = "Eldritch Battery";
+
+    const dictBody = concatBytes(
+      encodeVarint(dictStrings.length),
+      ...dictStrings.map((s) => {
+        const b = Buffer.from(s, "utf8");
+        return concatBytes(encodeVarint(b.byteLength), b);
+      }),
+    );
+    const ndicHeader = new Uint8Array(8);
+    ndicHeader.set(Buffer.from("NDIC", "ascii"), 0);
+    new DataView(ndicHeader.buffer).setUint32(4, dictBody.byteLength, true);
+
+    const packedUniques = concatBytes(encodeVarint(3), encodeVarint(4));
+    const packedKeystones = concatBytes(encodeVarint(5), encodeVarint(130));
+
+    const buildRow = concatBytes(
+      // omit field 1 (account) so it falls back to character
+      encodeBytesField(2, "SoloHero"),
+      encodeBytesField(3, "Conquerors of Wraeclast"),
+      encodeVarintField(4, 96),
+      encodeBytesField(5, "Witch"),
+      encodeBytesField(6, "Infernalist"),
+      encodeBytesField(7, "Spark"),
+      encodeVarintField(8, 1_500_000),
+      encodeBytesField(13, packedUniques),
+      encodeBytesField(14, packedKeystones),
+      encodeBytesField(14, "Mind Over Matter"),
+    );
+
+    const searchResultPb = concatBytes(
+      encodeVarintField(1, 1),
+      encodeBytesField(2, buildRow),
+    );
+    const framed = concatBytes(ndicHeader, dictBody, searchResultPb);
+
+    const decoded = parseNinjaSearchResultProtobuf(framed, { fetchedAt: "2026-12-17T06:00:00Z" });
+    expect(decoded.builds).toHaveLength(1);
+    expect(decoded.builds[0]).toMatchObject({
+      account: "SoloHero",
+      character: "SoloHero",
+      uniques: ["Headhunter", "Dream Fragments"],
+      keystones: ["Chaos Inoculation", "Eldritch Battery", "Mind Over Matter"],
+    });
   });
 
   it("fetchNinjaBuildIndexState handles 200 JSON, 403 Cloudflare block, and 404 gracefully", async () => {
@@ -497,6 +550,75 @@ describe("NinjaBuildStore (node:sqlite)", () => {
     expect(store.searchBuilds({ preset: "fast", limit: 1 })[0]?.character).toBe("ChronoSleeper");
     expect(store.searchBuilds({ preset: "sleeper", limit: 1 })[0]?.character).toBe("ChronoSleeper");
   });
+
+  it("matches league names by normalized alphanumeric slug and handles >10,000 rows in sleeper preset without stack overflow", () => {
+    const dir = makeTempDir();
+    const dbPath = join(dir, "slug-and-scale.sqlite");
+    const store = new NinjaBuildStore({ dbPath });
+    openStores.push(store);
+
+    const rows: NinjaBuildRecord[] = Array.from({ length: 12_000 }, (_, i) =>
+      sampleBuild({
+        account: `acct_${i}`,
+        character: `Hero_${i}`,
+        league: i < 11_999 ? "Conquerors of Wraeclast" : "HC Conquerors of Wraeclast",
+        ascendancy: i === 5000 ? "Chronomancer" : "Stormweaver",
+        mainSkill: i === 5000 ? "Frost Bomb" : "Spark",
+        dps: i === 5000 ? 2_900_000 : 1_000_000 + (i % 500),
+        ehp: i === 5000 ? 120_000 : 40_000,
+        moveSpeed: i === 5000 ? 70 : 30,
+      }),
+    );
+    store.upsertBuilds(rows);
+
+    // Slug matching
+    expect(store.searchBuilds({ league: "conquerorsofwraeclast", limit: 5 })).toHaveLength(5);
+    expect(store.searchBuilds({ league: "Conquerors-of_Wraeclast", limit: 5 })).toHaveLength(5);
+    expect(store.searchBuilds({ league: "hcconquerorsofwraeclast", limit: 5 })).toHaveLength(1);
+    expect(store.searchBuilds({ league: "doesnotexist", limit: 5 })).toEqual([]);
+    expect(store.searchBuilds({ league: "!!!", limit: 5 })).toEqual([]);
+
+    // Sleeper preset over >10,000 rows must not throw RangeError (stack overflow)
+    const sleepers = store.searchBuilds({
+      league: "conquerorsofwraeclast",
+      preset: "sleeper",
+      limit: 5,
+    });
+    expect(sleepers).toHaveLength(5);
+    expect(sleepers[0]?.character).toBe("Hero_5000");
+  });
+
+  it("prepareForExport checkpoints WAL and switches to DELETE mode without sidecar dependency", () => {
+    const dir = makeTempDir();
+    const dbPath = join(dir, "export.sqlite");
+    const copyPath = join(dir, "export-copy.sqlite");
+    const store = new NinjaBuildStore({ dbPath });
+    openStores.push(store);
+
+    store.upsertBuilds([
+      sampleBuild({ account: "exp_1", character: "ExportedOne", dps: 2_222_222 }),
+    ]);
+
+    // Safe no-op on non-existent store
+    const missingStore = new NinjaBuildStore({ dbPath: join(dir, "missing.sqlite") });
+    expect(() => missingStore.prepareForExport()).not.toThrow();
+    expect(existsSync(join(dir, "missing.sqlite"))).toBe(false);
+
+    store.prepareForExport();
+    store.close();
+
+    expect(existsSync(`${dbPath}-wal`)).toBe(false);
+    expect(existsSync(`${dbPath}-shm`)).toBe(false);
+
+    // Copying only the main SQLite file must retain all committed rows
+    writeFileSync(copyPath, readFileSync(dbPath));
+    const reopened = new NinjaBuildStore({ dbPath: copyPath });
+    openStores.push(reopened);
+    const hits = reopened.searchBuilds({ league: "Conquerors of Wraeclast" });
+    expect(hits).toHaveLength(1);
+    expect(hits[0]?.character).toBe("ExportedOne");
+    expect(hits[0]?.dps).toBe(2_222_222);
+  });
 });
 
 describe("syncNinjaBuildsFromRelease (ETag caching + atomic rename)", () => {
@@ -606,5 +728,84 @@ describe("syncNinjaBuildsFromRelease (ETag caching + atomic rename)", () => {
     expect(requestedUrls[1]).toMatch(/builds\.sqlite$/);
     expect(res.status).toBe("updated");
     expect(readFileSync(outPath)).toEqual(rawSqliteStub);
+  });
+
+  it("removes stale -wal and -shm sidecars before atomically replacing builds.sqlite", async () => {
+    const dir = makeTempDir();
+    const seedPath = join(dir, "seed.sqlite");
+    const outPath = join(dir, "cache", "builds.sqlite");
+    const etagPath = join(dir, "cache", "builds.sqlite.etag");
+
+    const seedStore = new NinjaBuildStore({ dbPath: seedPath });
+    seedStore.upsertBuilds([
+      {
+        account: "acct_clean",
+        character: "CleanSyncHero",
+        league: "Conquerors of Wraeclast",
+        level: 94,
+        className: "Sorceress",
+        ascendancy: "Stormweaver",
+        mainSkill: "Spark",
+        dps: 1_900_000,
+        ehp: 60_000,
+        life: 2000,
+        es: 3500,
+        moveSpeed: 40,
+        uniques: [],
+        keystones: [],
+        snapshotName: "2026-12-17",
+        fetchedAt: "2026-12-17T06:00:00Z",
+      },
+    ]);
+    seedStore.prepareForExport();
+    seedStore.close();
+
+    const gzBytes = gzipSync(readFileSync(seedPath));
+
+    // Seed an existing DB and stale WAL/SHM sidecars at outPath
+    const oldStore = new NinjaBuildStore({ dbPath: outPath });
+    oldStore.upsertBuilds([
+      {
+        account: "acct_old",
+        character: "OldHero",
+        league: "Conquerors of Wraeclast",
+        level: 80,
+        className: "Warrior",
+        ascendancy: "Titan",
+        mainSkill: "Rolling Slam",
+        dps: 100_000,
+        ehp: 40_000,
+        life: 3000,
+        es: 0,
+        moveSpeed: 10,
+        uniques: [],
+        keystones: [],
+        snapshotName: "old",
+        fetchedAt: "2026-12-01T00:00:00Z",
+      },
+    ]);
+    oldStore.close();
+    writeFileSync(`${outPath}-wal`, Buffer.from("stale wal bytes"));
+    writeFileSync(`${outPath}-shm`, Buffer.from("stale shm bytes"));
+
+    const res = await syncNinjaBuildsFromRelease({
+      outPath,
+      etagPath,
+      fetchImpl: async () =>
+        new Response(gzBytes, {
+          status: 200,
+          headers: { etag: '"clean-v2"', "content-type": "application/gzip" },
+        }),
+    });
+
+    expect(res.status).toBe("updated");
+    expect(existsSync(`${outPath}-wal`)).toBe(false);
+    expect(existsSync(`${outPath}-shm`)).toBe(false);
+
+    const syncedStore = new NinjaBuildStore({ dbPath: outPath });
+    openStores.push(syncedStore);
+    const hits = syncedStore.searchBuilds({ league: "conquerorsofwraeclast" });
+    expect(hits).toHaveLength(1);
+    expect(hits[0]?.character).toBe("CleanSyncHero");
   });
 });

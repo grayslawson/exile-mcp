@@ -53,19 +53,38 @@ jobs:
             summary = { reachable: false };
           }
 
-          const reachable = Boolean(summary.reachable) && existsSync("builds.sqlite.gz");
-          if (!reachable) {
-            const reason = summary.warning || "poe.ninja unreachable";
+          const upserted = Number(summary.buildsUpserted || 0);
+          const totalRows = Number(summary.stats?.count || 0);
+          const shouldRelease = Boolean(summary.ok) && upserted > 0 && totalRows > 0 && existsSync("builds.sqlite.gz");
+          if (!shouldRelease) {
+            const reason =
+              (Array.isArray(summary.warnings) && summary.warnings.length > 0
+                ? summary.warnings[0]
+                : summary.warning) ||
+              `0 build rows produced (upserted=${upserted}, totalRows=${totalRows})`;
             console.log(`::notice::Skipping rolling build-index release: ${reason}`);
             if (out) appendFileSync(out, "should_release=false\n");
             process.exit(0);
           }
 
+          const countsBySource =
+            summary.countsBySource && typeof summary.countsBySource === "object"
+              ? Object.entries(summary.countsBySource)
+                  .map(([k, v]) => `${k}=${v}`)
+                  .join(", ")
+              : "none";
+          const totalCharacters = Number(
+            summary.leagueOverviews?.[0]?.total ?? summary.leaguesSynced?.[0]?.totalCharacters ?? 0,
+          );
+
           if (out) {
             appendFileSync(out, "should_release=true\n");
             appendFileSync(out, `league=${String(summary.league || "")}\n`);
             appendFileSync(out, `leagues_found=${String(summary.leaguesFound || 0)}\n`);
-            appendFileSync(out, `builds_upserted=${String(summary.buildsUpserted || 0)}\n`);
+            appendFileSync(out, `builds_upserted=${String(upserted)}\n`);
+            appendFileSync(out, `total_rows=${String(totalRows)}\n`);
+            appendFileSync(out, `total_characters=${String(totalCharacters)}\n`);
+            appendFileSync(out, `counts_by_source=${countsBySource}\n`);
           }
           EOF
 
@@ -75,11 +94,13 @@ jobs:
           set -euo pipefail
           sha256sum builds.sqlite.gz builds.sqlite > SHA256SUMS.txt
           cat > RELEASE_NOTES.md <<EOF
-          Rolling \`poe.ninja\` PoE2 build-index SQLite snapshot.
+          Rolling PoE 2 build-index SQLite snapshot.
 
           - **Primary league**: ${{ steps.sync.outputs.league }}
           - **Leagues indexed**: ${{ steps.sync.outputs.leagues_found }}
-          - **Character rows upserted**: ${{ steps.sync.outputs.builds_upserted }}
+          - **poe.ninja league total characters**: ${{ steps.sync.outputs.total_characters }}
+          - **Build rows upserted**: ${{ steps.sync.outputs.builds_upserted }} (DB total: ${{ steps.sync.outputs.total_rows }})
+          - **Counts by source**: ${{ steps.sync.outputs.counts_by_source }}
           - **Updated at**: $(date -u +"%Y-%m-%dT%H:%M:%SZ")
           EOF
 
