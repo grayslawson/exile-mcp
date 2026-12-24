@@ -33,6 +33,11 @@ export const KNOWN_MOD_WORDINGS = [
   "+#% to Chaos Resistance",
   "+#% to all Elemental Resistances",
   "When you kill a Rare monster, you gain its Modifiers for # seconds",
+  // Essence of the Breach fractured max-quality mod and unique/1.0 mods seen in telemetry.
+  "+#% to Maximum Quality",
+  "#% increased Skill Speed",
+  "#% reduced maximum Mana",
+  "Share Charges with Allies in your Presence",
 ] as const;
 
 const NUMBER_RE = /[+-]?\d+(?:\.\d+)?/g;
@@ -63,10 +68,14 @@ export function normalizeModWording(text: string): string {
 }
 
 const KNOWN_MOD_WORDING_SET = new Set(KNOWN_MOD_WORDINGS.map((w) => normalizeModWording(w)));
+// Amulet anoints and passive-allocation enchants (e.g. "Allocates Jack of all Trades",
+// "Allocates Stormcharged") have no numeric roll and vary per notable.
+const ALLOCATES_MOD_RE = /^allocates\s+[a-z][a-z'\-\s]{1,60}$/;
 
 /** True when a cleaned mod line matches one of the known real modifier wordings. */
 export function isKnownModWording(line: string): boolean {
-  return KNOWN_MOD_WORDING_SET.has(normalizeModWording(line));
+  const norm = normalizeModWording(line);
+  return KNOWN_MOD_WORDING_SET.has(norm) || ALLOCATES_MOD_RE.test(norm);
 }
 
 /**
