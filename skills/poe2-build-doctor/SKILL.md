@@ -1,0 +1,39 @@
+---
+name: poe2-build-doctor
+description: Audit Path of Building 2 (PoB2) codes, XML, or pobb.in links for Pinnacle Boss DPS inflation, solve Spirit 0/1 knapsack breakpoints, optimize Rune/Soul Core sockets, check support gem legality (per-skill uniqueness + 1-copy Lineage cap), and plan multi-slot upgrade roadmaps.
+---
+
+# PoE2 Build Doctor
+
+Use `exile-mcp` MCP tools to turn raw PoB2 exports or `pobb.in` URLs into honest Pinnacle Boss audits and budget-tiered upgrade plans.
+
+## Tool-or-Refuse + Provenance Protocol
+
+Follow `poe2-anti-hallucination` for the full 1.0 mechanics table and copy rules:
+- NEVER recommend DPS, EHP, tree, gear, or jewel upgrades without running `poe2_whatif`, `poe2_pob_tree_next`, `poe2_trade_upgrade`, or `poe2_jewel_recommend`; never recommend crafting steps without `poe2_craft_validate`, or prices without `poe2_price_item` / `poe2_price_batch` / `poe2_prices_live`.
+- Tag claims with `[PoB calc]`, `[Live Trade2]`, `[1.0 game data]`, or `[Community estimate]`; if no tool can verify a claim, refuse and state `"unverified — no 1.0 tool data"`.
+
+## Core Workflow
+
+1. **Pinnacle Boss Dewatering Audit & Passive Tree Decoding**:
+   - Call `poe2_pob_audit` (accepts PoB2 codes, XML, `pobb.in`, `poe.ninja` URLs, or local `.pob`/`.xml` files) to surface inflation flags, `campaign_checklist` (+100 Spirit, +30% Ele Res, +20 Life, +24 Weapon Set points), and `config_warnings`.
+   - Call `poe2_pob_tree` to decode Keystones, class-switchable Notables, Ascendancy points, and Jewel Sockets, plus `poe2_pob_tree_next` for ranked next nodes (Jewel Sockets and Keystones require global passive points, not Weapon Set branches; if `calculation: "pathing_only"`, report paths only).
+   - Call `poe2_anoint_plan` (if `calculation: "candidates_only"`, do not present as a DPS ranking; note `inherited_from_0_5_verify_in_game` provenance) and `poe2_rune_compare` for local-mod-aware Rune/Soul Core comparisons.
+   - Call `poe2_jewel_recommend` to audit socketed jewels (1.0-removed mods, dead Life on CI, Limited-to-1 conflicts) and simulate upgrades; call `poe2_whatif` to batch-test gear, passive, support, jewel, or config changes; call `poe2_meta_snapshot` (`code_or_xml`) to benchmark against ladder peers; call `poe2_upgrade_efficiency` for `% DPS / EHP per div` across slots.
+   - Compare raw sheet DPS vs `dewatered_dps` (explicitly noting `dewatered_dps` is a **heuristic config-discounted boss DPS estimate**, not a full PoB boss simulation) and present the top-5 ranked bottlenecks.
+
+2. **Legal Support Gems & Spirit Optimization**:
+   - Call `poe2_pob_supports` (pass `skill_name` such as `"Snipe"`, `"Herald of Ice"`, or `"Ice Shot"` for secondary skills) to check per-skill/same-family uniqueness and the **1-copy-per-character Lineage Support** cap (standard tiered supports work across multiple skills; `+5` Str/Dex/Int per support) and rank legal Tier 1–5 + Lineage upgrades.
+   - **Herald of Ice + Elemental Focus**: `Herald of Ice` explosion cannot freeze in 1.0.0 -> **`Elemental Focus` (+25% more)** is optimal unless using `Polcirkeln` or `Herald of Thunder` shock-chaining.
+   - **Auto-Scaled Granted Skills**: Ascendancy/weapon-granted skills (`Mirage Deadeye`, `Bow Shot`, `Shattering Spite`, `Elemental Storm`) scale sockets automatically with level and **CANNOT take Jeweller's Orbs**.
+   - **Quiver `+1` Projectile Cap**: Quivers cap at **`+1` to Level of all Projectile Skills** (`+2` is unobtainable).
+   - **Removed 1.0.0 Support Gems & `Data/Gems.lua` Rule**: NEVER trust PoB2's local `Data/Gems.lua` (it keeps legacy gems for old imports). Always verify against `poe2_pob_supports` / `POE2_REMOVED_SUPPORTS_1_0` / `POE2_SUPPORT_CATALOG`: `Cold/Fire/Lightning Penetration` -> **`Elemental Penetration`**; `Glaciation` -> **`Freeze`**; `Concentrated Effect` -> **`Concentrated Area`**; `Martial Tempo` -> **`Rapid Attacks I/II`**; **`Volatility`**, **`Ballistics`** (`ProjectileAccelerationSupportThree`), and `Rapid Attacks III` are removed.
+   - Call `poe2_pob_spirit` with `code_or_xml` (`max_spirit`, `objective`: `balanced | dps | ehp`) to optimize Spirit reservations and find the next Spirit breakpoint.
+
+3. **Resistance/Attribute Gaps & Upgrade Roadmap**:
+   - Call `poe2_pob_fix_gaps` (minimal Runes/Soul Cores for 75% Ele Res, Chaos Res, and Str/Dex/Int), `poe2_pob_roadmap` (`0.5 div`, `2 div`, `10 div`, `50+ div`), `poe2_pob_compare` (including Gold respec cost), `poe2_trade_upgrade` / `poe2_trade_url` (handles Subterfuge Mask, CI, and Kalandra's Touch), and `poe2_filter_audit` (protects equipped crafting bases).
+   - Offer `poe2_submit_feedback` (only when the user agrees) if a calculation hits a bug or 1.0 data gap.
+
+## Build & Defence 1.0.0 Guardrails
+
+Canonical PoE1/pre-1.0 trap table lives in `poe2-anti-hallucination` (`skills/poe2-anti-hallucination/SKILL.md` / `exile-mcp://rules/anti-hallucination`). Always verify exact bundled bases, uniques, gems, and mod tiers with `poe2_entity`, invoke extra tools via `poe2_module` in core mode, and read `Client.txt` session state with `poe2_client_log` when relevant.
