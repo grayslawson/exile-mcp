@@ -9,11 +9,12 @@
 [![Player Bench](https://img.shields.io/badge/Player_Bench-30%2F30_Passed-415b91?style=flat-square)](BENCHMARKS.md)
 [![Local-First](https://img.shields.io/badge/Local--First-Zero_Cloud_Memory-6e7681?style=flat-square)](PRIVACY.md)
 [![npm version](https://img.shields.io/npm/v/exile-mcp?style=flat-square&color=415b91)](https://www.npmjs.com/package/exile-mcp)
+[![Discord](https://img.shields.io/badge/Discord-Join_Server-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/s6dYqsBjGB)
 [![Glama MCP server score](https://glama.ai/mcp/servers/grayslawson/exile-mcp/badges/score.svg)](https://glama.ai/mcp/servers/grayslawson/exile-mcp)
 
 > **MIT Open-Source · GGG ToS-Safe (no memory read, no injection, no input automation) · 30/30 Player-Bench Verified · Local-First**
 
-[Project site](https://grayslawson.github.io/exile-mcp/) · [Player guide](docs/PLAYERS.md) · [Crafting & Pricing](docs/CRAFTING-AND-PRICING.md) · [PoB2 Setup](docs/POB2-SETUP.md) · [Benchmarks](BENCHMARKS.md) · [Experimental Overlay](docs/OVERLAY-AND-GFN.md) · [简体中文](README_ZH.md)
+[Project site](https://grayslawson.github.io/exile-mcp/) · [Discord](https://discord.gg/s6dYqsBjGB) · [Player guide](docs/PLAYERS.md) · [Crafting & Pricing](docs/CRAFTING-AND-PRICING.md) · [PoB2 Setup](docs/POB2-SETUP.md) · [Benchmarks](BENCHMARKS.md) · [Experimental Overlay](docs/OVERLAY-AND-GFN.md) · [简体中文](README_ZH.md)
 
 ## Watch Real Player Questions
 
@@ -182,4 +183,4 @@ npx -y exile-mcp@latest eval --pricing
 | Agent installer | [llms-install.md](llms-install.md) — verification & MCP host instructions |
 | Benchmarks & privacy | [BENCHMARKS.md](BENCHMARKS.md) · [PRIVACY.md](PRIVACY.md) · [SECURITY.md](SECURITY.md) |
 
-MIT licensed · Zero runtime npm dependencies · Independent of Grinding Gear Games · Published in the [MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.grayslawson%2Fexile-mcp).
+MIT licensed · Zero runtime npm dependencies · Independent of Grinding Gear Games · [Discord](https://discord.gg/s6dYqsBjGB) · Published in the [MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.grayslawson%2Fexile-mcp).

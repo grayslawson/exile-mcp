@@ -1,6 +1,6 @@
 # exile-mcp for Path of Exile 2 Players
 
-[Overview](../README.md) · [Overlay & GFN](OVERLAY-AND-GFN.md) · [Crafting & Pricing](CRAFTING-AND-PRICING.md) · [PoB2 Setup](POB2-SETUP.md) · [AI Clients](MCP-CLIENTS.md)
+[Overview](../README.md) · [Discord](https://discord.gg/s6dYqsBjGB) · [Overlay & GFN](OVERLAY-AND-GFN.md) · [Crafting & Pricing](CRAFTING-AND-PRICING.md) · [PoB2 Setup](POB2-SETUP.md) · [AI Clients](MCP-CLIENTS.md)
 
 `exile-mcp` helps you avoid expensive crafting mistakes, price drops and dump tabs faster, roll safer Waystones, heal outdated loot filters, and find real PoB2 upgrades — without ever reading PoE 2 game memory, injecting DLLs, or sending automated inputs.
 
@@ -61,3 +61,4 @@ npx -y exile-mcp@latest econ profit-craft --max-bankroll 20
 - [Optional PoB2 + LuaJIT Setup](POB2-SETUP.md) — Windows, macOS, and Linux setup plus exact fallback behaviors
 - [Benchmarks](../BENCHMARKS.md) — reproducible `29/30` player-bench results and offline pricing backtest notes
 - [Complete Tool & CLI Reference](REFERENCE.md) — all 68 tools, 10 core tools, and 13 resources
+- [Discord Community](https://discord.gg/s6dYqsBjGB) — setup help, crafting & PoB2 chat, bug reports, and release announcements
