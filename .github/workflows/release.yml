@@ -554,3 +554,62 @@ jobs:
           helm package charts/exile-mcp --version "${VER}" --app-version "${VER}" --destination /tmp/charts
           echo "${HELM_REGISTRY_TOKEN}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
           helm push "/tmp/charts/exile-mcp-${VER}.tgz" "oci://ghcr.io/${OWNER}/charts"
+
+  announce-discord:
+    name: Announce Release on Discord
+    needs: [verify, github-release, publish-npm, publish-mcp-registry]
+    if: ${{ needs.verify.outputs.is_prerelease != 'true' && (github.event_name == 'push' || inputs.publish_npm) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Post release embed to Discord webhook (if configured)
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_ANNOUNCEMENTS_WEBHOOK_URL }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ -z "${DISCORD_WEBHOOK_URL:-}" ]; then
+            echo "::notice::Skipping Discord announcement: DISCORD_ANNOUNCEMENTS_WEBHOOK_URL is not configured."
+            exit 0
+          fi
+          node -e '
+            const url = process.env.DISCORD_WEBHOOK_URL;
+            const tag = process.env.TAG;
+            const version = process.env.VERSION;
+            const repo = process.env.REPO;
+            const payload = {
+              username: "exile-mcp Releases",
+              embeds: [
+                {
+                  title: `exile-mcp ${tag} is live`,
+                  url: `https://github.com/${repo}/releases/tag/${tag}`,
+                  description: [
+                    `MIT Path of Exile 2 (1.0.1) MCP server & CLI — **${version}** is now published on npm, GitHub Releases, and the official MCP Registry.`,
+                    "",
+                    `**Install / Update:** \`npx -y exile-mcp@latest init --all\``,
+                    `[Release Notes](https://github.com/${repo}/releases/tag/${tag}) · [Project Site](https://grayslawson.github.io/exile-mcp/) · [Benchmarks](https://github.com/${repo}/blob/main/BENCHMARKS.md) · [Discord](https://discord.gg/s6dYqsBjGB)`
+                  ].join("\n"),
+                  color: 0xd6ad60,
+                  footer: { text: `io.github.grayslawson/exile-mcp • ${tag}` },
+                  timestamp: new Date().toISOString()
+                }
+              ]
+            };
+            fetch(url, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload)
+            }).then(async (res) => {
+              if (!res.ok) {
+                const body = await res.text();
+                console.error(`Discord webhook failed (${res.status}): ${body}`);
+                process.exit(1);
+              }
+              console.log(`Announced ${tag} to Discord (${res.status}).`);
+            }).catch((err) => {
+              console.error(err);
+              process.exit(1);
+            });
+          '

@@ -1035,7 +1035,10 @@ body{margin:0;padding:16px;background:var(--bg);color:var(--text);font-family:-a
 .actions{margin-top:14px}.pill-group{gap:6px}
 .btn{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:7px;border:1px solid rgba(201,162,85,.5);background:rgba(201,162,85,.14);color:var(--gold);font-size:.82rem;font-weight:600;text-decoration:none;cursor:pointer}
 .btn:hover{background:rgba(201,162,85,.24)}
-.footer{margin-top:12px;font-size:.72rem;color:var(--muted);display:flex;justify-content:space-between}
+.footer{margin-top:12px;font-size:.72rem;color:var(--muted);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.receipt-actions{display:flex;flex-wrap:wrap;gap:6px}
+.btn-subtle{padding:4px 9px;border-radius:6px;border:1px solid var(--border);background:var(--surface-2);color:var(--muted);font-size:.73rem;font-weight:600;cursor:pointer}
+.btn-subtle:hover{color:var(--gold);border-color:rgba(201,162,85,.5)}
 .toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 8px}
 .pill-btn{padding:5px 10px;border-radius:999px;border:1px solid var(--border);background:var(--surface-2);color:var(--muted);font-size:.76rem;font-weight:600;cursor:pointer}
 .pill-btn:hover{color:var(--text);border-color:rgba(201,162,85,.55)}
@@ -1070,6 +1073,186 @@ pre.code-patch{margin:0;padding:12px;overflow-x:auto;font-family:ui-monospace,SF
 const SHARED_CLIENT_JS = `
 function isSafeHttps(url){if(typeof url!=="string")return null;try{var u=new URL(url.trim());return u.protocol==="https:"?u.toString():null}catch(_){return null}}
 function toneCls(tone){return tone==="gold"||tone==="positive"||tone==="warning"||tone==="critical"?"tone-"+tone:"tone-info"}
+function toneHex(tone){return tone==="gold"?"#c9a255":tone==="positive"?"#4ade80":tone==="warning"?"#fbbf24":tone==="critical"?"#f87171":"#60a5fa"}
+function xmlEsc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}
+function wrapLines(text,maxChars,maxLines){
+  var words=String(text||"").replace(/\\s+/g," ").trim().split(" ");
+  var lines=[],cur="";
+  for(var i=0;i<words.length;i++){
+    var w=words[i];if(!w)continue;
+    if(!cur){cur=w.length>maxChars?w.slice(0,maxChars-1)+"…":w;continue}
+    if(cur.length+1+w.length<=maxChars){cur+=" "+w}
+    else{lines.push(cur);if(lines.length>=maxLines){lines[maxLines-1]=lines[maxLines-1].slice(0,maxChars-1)+"…";return lines}cur=w.length>maxChars?w.slice(0,maxChars-1)+"…":w}
+  }
+  if(cur&&lines.length<maxLines)lines.push(cur);
+  return lines.length?lines:[""];
+}
+function cardToMarkdown(card){
+  if(!card||typeof card!=="object")return "";
+  var out=["**"+String(card.title||"exile-mcp")+"**"];
+  if(card.subtitle)out.push(String(card.subtitle));
+  var badges=Array.isArray(card.badges)?card.badges:[];
+  if(badges.length)out.push(badges.map(function(b){return "\`["+String(b.label||"")+"]\`"}).join(" "));
+  var stats=Array.isArray(card.stats)?card.stats:[];
+  if(stats.length){
+    out.push("");
+    for(var i=0;i<stats.length;i++){
+      var st=stats[i];if(!st)continue;
+      out.push("- **"+String(st.label||"")+":** "+String(st.value||"")+(st.hint?" _("+String(st.hint)+")_":""));
+    }
+  }
+  var steps=Array.isArray(card.steps)?card.steps.slice(0,5):[];
+  if(steps.length){
+    out.push("");
+    for(var j=0;j<steps.length;j++){
+      var sp=steps[j];if(!sp)continue;
+      out.push(String(sp.index!=null?sp.index:j+1)+". **"+String(sp.title||"")+"**"+(sp.cost?" ("+String(sp.cost)+")":"")+" — "+String(sp.detail||""));
+    }
+  }
+  var warnings=Array.isArray(card.warnings)?card.warnings.slice(0,4):[];
+  if(warnings.length){
+    out.push("");
+    for(var k=0;k<warnings.length;k++)out.push("> Note: "+String(warnings[k]));
+  }
+  out.push("");
+  out.push("*exile-mcp · https://grayslawson.github.io/exile-mcp*");
+  return out.join("\\n");
+}
+function cardToSvg(card){
+  if(!card||typeof card!=="object")return "";
+  var W=800,P=28,innerW=W-P*2,y=28;
+  var parts=[];
+  var titleLines=wrapLines(card.title||"exile-mcp",52,2);
+  y+=titleLines.length*28;
+  var subLines=card.subtitle?wrapLines(card.subtitle,76,2):[];
+  if(subLines.length)y+=subLines.length*18+6;
+  var badges=Array.isArray(card.badges)?card.badges.slice(0,5):[];
+  var badgesY=y+10;
+  if(badges.length)y+=36;
+  var stats=Array.isArray(card.stats)?card.stats.slice(0,6):[];
+  var statRows=Math.ceil(stats.length/2);
+  var statsY=y+18;
+  if(statRows>0)y+=18+statRows*84;
+  var steps=Array.isArray(card.steps)?card.steps.slice(0,4):[];
+  var stepsY=y+16;
+  if(steps.length)y+=24+steps.length*38+8;
+  var warnings=Array.isArray(card.warnings)?card.warnings.slice(0,3):[];
+  var warnY=y+12;
+  if(warnings.length)y+=22+warnings.length*22+12;
+  var H=Math.max(260,y+44);
+  parts.push('<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'">');
+  parts.push('<rect width="'+W+'" height="'+H+'" rx="14" fill="#0d0f14"/>');
+  parts.push('<rect x="1" y="1" width="'+(W-2)+'" height="'+(H-2)+'" rx="13" fill="#151923" stroke="#2a3142" stroke-width="1.5"/>');
+  parts.push('<rect x="1" y="1" width="'+(W-2)+'" height="4" rx="2" fill="#c9a255"/>');
+  var ty=P+24;
+  for(var ti=0;ti<titleLines.length;ti++){
+    parts.push('<text x="'+P+'" y="'+ty+'" fill="#c9a255" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="22" font-weight="700">'+xmlEsc(titleLines[ti])+'</text>');
+    ty+=28;
+  }
+  for(var si=0;si<subLines.length;si++){
+    parts.push('<text x="'+P+'" y="'+(ty-4)+'" fill="#9aa4b8" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="13">'+xmlEsc(subLines[si])+'</text>');
+    ty+=18;
+  }
+  var bx=P;
+  for(var bi=0;bi<badges.length;bi++){
+    var b=badges[bi],lbl=String(b&&b.label||"");
+    var bw=Math.min(220,Math.max(60,lbl.length*7.2+22));
+    if(bx+bw>W-P)break;
+    var col=toneHex(b&&b.tone);
+    parts.push('<rect x="'+bx+'" y="'+badgesY+'" width="'+bw+'" height="24" rx="12" fill="#1c2230" stroke="'+col+'" stroke-opacity="0.55" stroke-width="1"/>');
+    parts.push('<text x="'+(bx+bw/2)+'" y="'+(badgesY+16)+'" text-anchor="middle" fill="'+col+'" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11" font-weight="600">'+xmlEsc(lbl.slice(0,28))+'</text>');
+    bx+=bw+8;
+  }
+  var gap=12,tileW=(innerW-gap)/2,tileH=72;
+  for(var st=0;st<stats.length;st++){
+    var item=stats[st];if(!item)continue;
+    var r=Math.floor(st/2),c=st%2;
+    var tx=P+c*(tileW+gap),tty=statsY+r*(tileH+gap);
+    parts.push('<rect x="'+tx+'" y="'+tty+'" width="'+tileW+'" height="'+tileH+'" rx="8" fill="#1c2230" stroke="#2a3142" stroke-width="1"/>');
+    parts.push('<text x="'+(tx+14)+'" y="'+(tty+22)+'" fill="#9aa4b8" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10.5" font-weight="600">'+xmlEsc(String(item.label||"").toUpperCase().slice(0,38))+'</text>');
+    parts.push('<text x="'+(tx+14)+'" y="'+(tty+46)+'" fill="'+(item.tone?toneHex(item.tone):"#eef1f7")+'" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="17" font-weight="700">'+xmlEsc(String(item.value||"").slice(0,34))+'</text>');
+    if(item.hint)parts.push('<text x="'+(tx+14)+'" y="'+(tty+62)+'" fill="#9aa4b8" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10.5">'+xmlEsc(String(item.hint).slice(0,52))+'</text>');
+  }
+  if(steps.length){
+    parts.push('<text x="'+P+'" y="'+(stepsY+14)+'" fill="#c9a255" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11" font-weight="700">KEY DETAILS</text>');
+    var sy=stepsY+24;
+    for(var j=0;j<steps.length;j++){
+      var sp=steps[j];if(!sp)continue;
+      parts.push('<rect x="'+P+'" y="'+sy+'" width="'+innerW+'" height="32" rx="6" fill="#1c2230" stroke="#2a3142" stroke-width="1"/>');
+      parts.push('<text x="'+(P+12)+'" y="'+(sy+20)+'" fill="#eef1f7" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11.5">'+xmlEsc((String(sp.index!=null?sp.index:j+1)+". "+String(sp.title||"")+" — "+String(sp.detail||"")).slice(0,96))+'</text>');
+      sy+=38;
+    }
+  }
+  if(warnings.length){
+    parts.push('<rect x="'+P+'" y="'+warnY+'" width="'+innerW+'" height="'+(warnings.length*22+16)+'" rx="8" fill="#2a161b" stroke="#f87171" stroke-opacity="0.45" stroke-width="1"/>');
+    var wy=warnY+24;
+    for(var k=0;k<warnings.length;k++){
+      parts.push('<text x="'+(P+14)+'" y="'+wy+'" fill="#fecaca" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11.5">'+xmlEsc(String(warnings[k]).slice(0,98))+'</text>');
+      wy+=22;
+    }
+  }
+  parts.push('<line x1="'+P+'" y1="'+(H-34)+'" x2="'+(W-P)+'" y2="'+(H-34)+'" stroke="#2a3142" stroke-width="1"/>');
+  parts.push('<text x="'+P+'" y="'+(H-14)+'" fill="#9aa4b8" font-family="ui-monospace,SFMono-Regular,Consolas,monospace" font-size="11">exile-mcp · grayslawson.github.io/exile-mcp</text>');
+  parts.push('<text x="'+(W-P)+'" y="'+(H-14)+'" text-anchor="end" fill="#c9a255" font-family="ui-monospace,SFMono-Regular,Consolas,monospace" font-size="10.5">PoE2 1.0 Proof Receipt</text>');
+  parts.push('</svg>');
+  return parts.join("");
+}
+function triggerBlobDownload(blob,filename){
+  var url=URL.createObjectURL(blob),a=document.createElement("a");
+  a.href=url;a.download=filename;document.body.appendChild(a);a.click();
+  setTimeout(function(){document.body.removeChild(a);URL.revokeObjectURL(url)},250);
+}
+function downloadReceiptCard(card){
+  var svg=cardToSvg(card);if(!svg)return;
+  var baseName="exile-mcp-"+String(card&&card.kind||"card").replace(/[^a-z0-9_-]/gi,"-");
+  var svgBlob=new Blob([svg],{type:"image/svg+xml;charset=utf-8"});
+  try{
+    var url=URL.createObjectURL(svgBlob),img=new Image();
+    img.onload=function(){
+      try{
+        var scale=2,w=img.naturalWidth||800,h=img.naturalHeight||420;
+        var canvas=document.createElement("canvas");
+        canvas.width=w*scale;canvas.height=h*scale;
+        var ctx=canvas.getContext("2d");
+        if(!ctx)throw new Error("no ctx");
+        ctx.scale(scale,scale);ctx.drawImage(img,0,0,w,h);
+        URL.revokeObjectURL(url);
+        if(canvas.toBlob){
+          canvas.toBlob(function(png){
+            if(png)triggerBlobDownload(png,baseName+".png");
+            else triggerBlobDownload(svgBlob,baseName+".svg");
+          },"image/png");
+        }else{
+          triggerBlobDownload(svgBlob,baseName+".svg");
+        }
+      }catch(_){
+        URL.revokeObjectURL(url);
+        triggerBlobDownload(svgBlob,baseName+".svg");
+      }
+    };
+    img.onerror=function(){URL.revokeObjectURL(url);triggerBlobDownload(svgBlob,baseName+".svg")};
+    img.src=url;
+  }catch(_){triggerBlobDownload(svgBlob,baseName+".svg")}
+}
+var CURRENT_RECEIPT_CARD=null;
+function setReceiptCard(card){if(card&&typeof card==="object")CURRENT_RECEIPT_CARD=card}
+function wireReceiptButtons(){
+  var sumBtn=document.getElementById("btn-copy-summary"),dlBtn=document.getElementById("btn-download-card");
+  if(sumBtn&&!sumBtn.getAttribute("data-wired")){
+    sumBtn.setAttribute("data-wired","1");
+    sumBtn.addEventListener("click",function(){
+      if(!CURRENT_RECEIPT_CARD)return;
+      var md=cardToMarkdown(CURRENT_RECEIPT_CARD);
+      if(navigator.clipboard&&navigator.clipboard.writeText){
+        navigator.clipboard.writeText(md).then(function(){var prev=sumBtn.textContent;sumBtn.textContent="Copied";setTimeout(function(){sumBtn.textContent=prev},1200)}).catch(function(){});
+      }
+    });
+  }
+  if(dlBtn&&!dlBtn.getAttribute("data-wired")){
+    dlBtn.setAttribute("data-wired","1");
+    dlBtn.addEventListener("click",function(){if(CURRENT_RECEIPT_CARD)downloadReceiptCard(CURRENT_RECEIPT_CARD)});
+  }
+}
 function el(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n}
 function wireCopyButtons(root){
   var btns=root.querySelectorAll("button[data-copy]");
@@ -1083,6 +1266,7 @@ function wireCopyButtons(root){
   }
 }
 function renderHeaderAndStats(root,card,fallbackTitle){
+  setReceiptCard(card);
   var header=el("div","header"),tWrap=el("div");
   tWrap.appendChild(el("h1","title",String(card.title||fallbackTitle)));
   if(card.subtitle)tWrap.appendChild(el("p","subtitle",String(card.subtitle)));
@@ -1254,12 +1438,203 @@ function renderWarningsAndActionsHtml(card: ExileMcpUiCard): string {
   return `${warningsHtml}${actionsHtml}`;
 }
 
+function toneHex(tone?: UiBadgeTone): string {
+  switch (tone) {
+    case "gold":
+      return "#c9a255";
+    case "positive":
+      return "#4ade80";
+    case "warning":
+      return "#fbbf24";
+    case "critical":
+      return "#f87171";
+    default:
+      return "#60a5fa";
+  }
+}
+
+function wrapSvgText(text: string, maxChars: number, maxLines: number): string[] {
+  const words = String(text || "").replace(/\s+/g, " ").trim().split(" ");
+  const lines: string[] = [];
+  let cur = "";
+  for (const w of words) {
+    if (!w) continue;
+    if (!cur) {
+      cur = w.length > maxChars ? `${w.slice(0, maxChars - 1)}…` : w;
+      continue;
+    }
+    if (cur.length + 1 + w.length <= maxChars) {
+      cur += ` ${w}`;
+    } else {
+      lines.push(cur);
+      if (lines.length >= maxLines) {
+        lines[maxLines - 1] = `${lines[maxLines - 1]!.slice(0, maxChars - 1)}…`;
+        return lines;
+      }
+      cur = w.length > maxChars ? `${w.slice(0, maxChars - 1)}…` : w;
+    }
+  }
+  if (cur && lines.length < maxLines) lines.push(cur);
+  return lines.length > 0 ? lines : [""];
+}
+
+/**
+ * Formats an ExileMcpUiCard into a clean, shareable Reddit/Discord Markdown summary.
+ */
+export function formatUiCardMarkdown(card: ExileMcpUiCard): string {
+  const out: string[] = [`**${card.title}**`];
+  if (card.subtitle) out.push(card.subtitle);
+  if (card.badges.length > 0) {
+    out.push(card.badges.map((b) => `\`[${b.label}]\``).join(" "));
+  }
+  if (card.stats.length > 0) {
+    out.push("");
+    for (const st of card.stats) {
+      out.push(`- **${st.label}:** ${st.value}${st.hint ? ` _(${st.hint})_` : ""}`);
+    }
+  }
+  if (card.steps && card.steps.length > 0) {
+    out.push("");
+    for (const s of card.steps.slice(0, 5)) {
+      const recovery = [s.onHit ? `hit: ${s.onHit}` : "", s.onMiss ? `miss: ${s.onMiss}` : ""].filter(Boolean).join(" · ");
+      out.push(`${s.index}. **${s.title}**${s.cost ? ` (${s.cost})` : ""} — ${s.detail}${recovery ? ` [${recovery}]` : ""}`);
+    }
+  }
+  if (card.warnings && card.warnings.length > 0) {
+    out.push("");
+    for (const w of card.warnings.slice(0, 4)) {
+      out.push(`> Note: ${w}`);
+    }
+  }
+  out.push("");
+  out.push("*exile-mcp · https://grayslawson.github.io/exile-mcp*");
+  return out.join("\n");
+}
+
+/**
+ * Renders a pure-TS, zero-dependency dark-gold SVG proof receipt card.
+ * All dynamic text and attributes are strictly XML-escaped via `escapeHtml`.
+ */
+export function renderUiCardSvg(card: ExileMcpUiCard): string {
+  const width = 800;
+  const pad = 28;
+  const innerW = width - pad * 2;
+  let y = pad;
+
+  const titleLines = wrapSvgText(card.title, 52, 2);
+  y += titleLines.length * 28;
+  const subLines = card.subtitle ? wrapSvgText(card.subtitle, 76, 2) : [];
+  if (subLines.length > 0) y += subLines.length * 18 + 6;
+
+  const badges = card.badges.slice(0, 5);
+  const badgesY = y + 10;
+  if (badges.length > 0) y += 36;
+
+  const stats = card.stats.slice(0, 6);
+  const statRows = Math.ceil(stats.length / 2);
+  const statsY = y + 18;
+  if (statRows > 0) y += 18 + statRows * 84;
+
+  const steps = (card.steps ?? []).slice(0, 4);
+  const stepsY = y + 16;
+  if (steps.length > 0) y += 24 + steps.length * 38 + 8;
+
+  const warnings = (card.warnings ?? []).slice(0, 3);
+  const warnY = y + 12;
+  if (warnings.length > 0) y += 22 + warnings.length * 22 + 12;
+
+  const height = Math.max(260, y + 44);
+  const parts: string[] = [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
+    `<rect width="${width}" height="${height}" rx="14" fill="#0d0f14"/>`,
+    `<rect x="1" y="1" width="${width - 2}" height="${height - 2}" rx="13" fill="#151923" stroke="#2a3142" stroke-width="1.5"/>`,
+    `<rect x="1" y="1" width="${width - 2}" height="4" rx="2" fill="#c9a255"/>`,
+  ];
+
+  let ty = pad + 24;
+  for (const line of titleLines) {
+    parts.push(`<text x="${pad}" y="${ty}" fill="#c9a255" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="22" font-weight="700">${escapeHtml(line)}</text>`);
+    ty += 28;
+  }
+  for (const line of subLines) {
+    parts.push(`<text x="${pad}" y="${ty - 4}" fill="#9aa4b8" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="13">${escapeHtml(line)}</text>`);
+    ty += 18;
+  }
+
+  let bx = pad;
+  for (const b of badges) {
+    const label = b.label.slice(0, 28);
+    const bw = Math.min(220, Math.max(60, Math.round(label.length * 7.2 + 22)));
+    if (bx + bw > width - pad) break;
+    const col = toneHex(b.tone);
+    parts.push(`<rect x="${bx}" y="${badgesY}" width="${bw}" height="24" rx="12" fill="#1c2230" stroke="${col}" stroke-opacity="0.55" stroke-width="1"/>`);
+    parts.push(`<text x="${bx + bw / 2}" y="${badgesY + 16}" text-anchor="middle" fill="${col}" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11" font-weight="600">${escapeHtml(label)}</text>`);
+    bx += bw + 8;
+  }
+
+  const gap = 12;
+  const tileW = (innerW - gap) / 2;
+  const tileH = 72;
+  stats.forEach((st, idx) => {
+    const row = Math.floor(idx / 2);
+    const col = idx % 2;
+    const tx = pad + col * (tileW + gap);
+    const tty = statsY + row * (tileH + gap);
+    parts.push(`<rect x="${tx}" y="${tty}" width="${tileW}" height="${tileH}" rx="8" fill="#1c2230" stroke="#2a3142" stroke-width="1"/>`);
+    parts.push(`<text x="${tx + 14}" y="${tty + 22}" fill="#9aa4b8" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10.5" font-weight="600">${escapeHtml(st.label.toUpperCase().slice(0, 38))}</text>`);
+    parts.push(`<text x="${tx + 14}" y="${tty + 46}" fill="${st.tone ? toneHex(st.tone) : "#eef1f7"}" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="17" font-weight="700">${escapeHtml(st.value.slice(0, 34))}</text>`);
+    if (st.hint) {
+      parts.push(`<text x="${tx + 14}" y="${tty + 62}" fill="#9aa4b8" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10.5">${escapeHtml(st.hint.slice(0, 52))}</text>`);
+    }
+  });
+
+  if (steps.length > 0) {
+    parts.push(`<text x="${pad}" y="${stepsY + 14}" fill="#c9a255" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11" font-weight="700">KEY DETAILS</text>`);
+    let sy = stepsY + 24;
+    for (const s of steps) {
+      const text = `${s.index}. ${s.title}${s.cost ? ` (${s.cost})` : ""} — ${s.detail}`.slice(0, 96);
+      parts.push(`<rect x="${pad}" y="${sy}" width="${innerW}" height="32" rx="6" fill="#1c2230" stroke="#2a3142" stroke-width="1"/>`);
+      parts.push(`<text x="${pad + 12}" y="${sy + 20}" fill="#eef1f7" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11.5">${escapeHtml(text)}</text>`);
+      sy += 38;
+    }
+  }
+
+  if (warnings.length > 0) {
+    parts.push(`<rect x="${pad}" y="${warnY}" width="${innerW}" height="${warnings.length * 22 + 16}" rx="8" fill="#2a161b" stroke="#f87171" stroke-opacity="0.45" stroke-width="1"/>`);
+    let wy = warnY + 24;
+    for (const w of warnings) {
+      parts.push(`<text x="${pad + 14}" y="${wy}" fill="#fecaca" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11.5">${escapeHtml(w.slice(0, 98))}</text>`);
+      wy += 22;
+    }
+  }
+
+  parts.push(`<line x1="${pad}" y1="${height - 34}" x2="${width - pad}" y2="${height - 34}" stroke="#2a3142" stroke-width="1"/>`);
+  parts.push(`<text x="${pad}" y="${height - 14}" fill="#9aa4b8" font-family="ui-monospace,SFMono-Regular,Consolas,monospace" font-size="11">exile-mcp · grayslawson.github.io/exile-mcp</text>`);
+  parts.push(`<text x="${width - pad}" y="${height - 14}" text-anchor="end" fill="#c9a255" font-family="ui-monospace,SFMono-Regular,Consolas,monospace" font-size="10.5">PoE2 1.0 Proof Receipt</text>`);
+  parts.push("</svg>");
+  return parts.join("");
+}
+
+function sanitizeReceiptCard(card: ExileMcpUiCard): Pick<ExileMcpUiCard, "schemaVersion" | "kind" | "title" | "subtitle" | "badges" | "stats" | "steps" | "warnings"> {
+  return {
+    schemaVersion: card.schemaVersion,
+    kind: card.kind,
+    title: card.title,
+    ...(card.subtitle ? { subtitle: card.subtitle } : {}),
+    badges: card.badges,
+    stats: card.stats,
+    ...(card.steps ? { steps: card.steps } : {}),
+    ...(card.warnings ? { warnings: card.warnings } : {}),
+  };
+}
+
 function renderCardShell(opts: {
   pageTitle: string;
   cardKind: string;
   footerLabel: string;
   bodyHtml: string;
   script: string;
+  initialCard: ExileMcpUiCard;
   extraMainAttrs?: string;
 }): string {
   return `<!DOCTYPE html>
@@ -1274,11 +1649,15 @@ function renderCardShell(opts: {
 <main class="card" data-card-kind="${escapeHtml(opts.cardKind)}"${opts.extraMainAttrs ? ` ${opts.extraMainAttrs}` : ""}>
   <div id="card-root">${opts.bodyHtml}</div>
   <div class="footer">
-    <span>ExileMcp MCP App</span>
+    <span>exile-mcp · grayslawson.github.io/exile-mcp</span>
+    <div class="receipt-actions">
+      <button type="button" class="btn-subtle" id="btn-copy-summary">Copy Summary</button>
+      <button type="button" class="btn-subtle" id="btn-download-card">Download Card</button>
+    </div>
     <span>${escapeHtml(opts.footerLabel)}</span>
   </div>
 </main>
-<script>(function(){${SHARED_CLIENT_JS}${opts.script}})();</script>
+<script>(function(){${SHARED_CLIENT_JS}setReceiptCard(${safeJsonForScript(sanitizeReceiptCard(opts.initialCard))});wireReceiptButtons();${opts.script}})();</script>
 </body>
 </html>`;
 }
@@ -1355,6 +1734,7 @@ wireCopyButtons(document);`;
     footerLabel: "PoE2 1.0 · Zero External Assets",
     bodyHtml,
     script,
+    initialCard: opts.initialCard,
     extraMainAttrs: `data-step-heading="${escapeHtml(opts.stepHeading)}"`,
   });
 }
@@ -1575,6 +1955,7 @@ render();`;
     footerLabel: "PoE2 1.0 · Dump-Tab Batch Pricer",
     bodyHtml: `${renderCardHeaderAndStatsHtml(initialCard)}${renderBatchPriceTableRowsHtml(initialCard.batchPrice)}${renderWarningsAndActionsHtml(initialCard)}`,
     script,
+    initialCard,
   });
 }
 
@@ -1754,6 +2135,7 @@ render();`;
     footerLabel: "PoE2 1.0 · poe.ninja Peer Diff",
     bodyHtml: `${renderCardHeaderAndStatsHtml(initialCard)}${renderPeerDiffSectionsHtml(initialCard.peerDiff)}${renderWarningsAndActionsHtml(initialCard)}`,
     script,
+    initialCard,
   });
 }
 
@@ -1877,5 +2259,6 @@ render();`;
     footerLabel: "PoE2 1.0 · Loot Filter Audit",
     bodyHtml: `${renderCardHeaderAndStatsHtml(initialCard)}${renderFilterDiffSectionsHtml(initialCard.filterDiff)}`,
     script,
+    initialCard,
   });
 }

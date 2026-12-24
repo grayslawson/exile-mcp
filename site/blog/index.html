@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Engineering Blog — exile-mcp</title>
+  <meta name="description" content="Technical deep dives on exact Bellman SSP crafting solvers, zero-dependency TypeScript MCP servers, headless LuaJIT PoB2 integration, and refusal-gated evals for Path of Exile 2.">
+  <meta name="theme-color" content="#07070b">
+  <link rel="canonical" href="https://grayslawson.github.io/exile-mcp/blog/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://grayslawson.github.io/exile-mcp/blog/">
+  <meta property="og:title" content="Engineering Blog — exile-mcp">
+  <meta property="og:description" content="Technical deep dives on exact MDPs, zero-dependency Node 24 MCP servers, LuaJIT PoB2 engines, and refusal-gated evaluations.">
+  <meta property="og:image" content="https://grayslawson.github.io/exile-mcp/og-card.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://grayslawson.github.io/exile-mcp/og-card.png">
+  <link rel="icon" href="../mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Blog",
+    "name": "exile-mcp Engineering Blog",
+    "url": "https://grayslawson.github.io/exile-mcp/blog/",
+    "description": "Engineering notes on deterministic crafting solvers, zero-dependency MCP servers, headless LuaJIT PoB2 integration, and honest benchmarks for Path of Exile 2.",
+    "publisher": {
+      "@type": "Organization",
+      "name": "exile-mcp",
+      "url": "https://github.com/grayslawson/exile-mcp"
+    },
+    "blogPost": [
+      {
+        "@type": "TechArticle",
+        "headline": "Solving Stochastic Game Crafting with Exact MDPs, Zero Dependencies, and Refusal-Gated MCP Evals",
+        "url": "https://grayslawson.github.io/exile-mcp/blog/deterministic-poe2-mcp.html",
+        "datePublished": "2026-12-24"
+      }
+    ]
+  }
+  </script>
+  <style>
+    .blog-main {
+      padding-block: 7.5rem 4.5rem;
+      width: min(100% - 2.5rem, 64rem);
+      margin-inline: auto;
+    }
+    .blog-header {
+      margin-bottom: 2.75rem;
+      max-width: 46rem;
+    }
+    .blog-header h1 {
+      font-size: clamp(2.1rem, 4.4vw, 3.2rem);
+      margin-bottom: 0.9rem;
+    }
+    .blog-header p {
+      margin: 0;
+      color: var(--parchment-dim);
+      font-size: 1.05rem;
+      line-height: 1.7;
+    }
+    .post-list {
+      display: grid;
+      gap: 1.35rem;
+    }
+    .post-core {
+      padding: 1.85rem 2rem;
+      display: grid;
+      gap: 0.9rem;
+    }
+    .post-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.65rem 1rem;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--stone);
+    }
+    .post-core h2 {
+      font-size: clamp(1.35rem, 2.5vw, 1.85rem);
+      line-height: 1.2;
+    }
+    .post-core h2 a {
+      color: var(--parchment);
+      text-decoration: none;
+    }
+    .post-core h2 a:hover {
+      color: var(--gold-bright);
+    }
+    .post-core p {
+      margin: 0;
+      color: var(--parchment-dim);
+      line-height: 1.68;
+    }
+    .post-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding-top: 0.5rem;
+      border-top: 1px solid var(--hairline);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+    }
+    .quick-links {
+      margin-top: 2.5rem;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1rem;
+    }
+    .quick-core {
+      padding: 1.2rem 1.35rem;
+      display: grid;
+      gap: 0.35rem;
+    }
+    .quick-core strong {
+      font-family: var(--font-display);
+      font-size: 1.02rem;
+      color: var(--parchment);
+    }
+    .quick-core span {
+      font-size: 0.85rem;
+      color: var(--stone);
+    }
+    @media (max-width: 768px) {
+      .quick-links { grid-template-columns: 1fr; }
+      .post-core { padding: 1.4rem 1.35rem; }
+      .blog-main { padding-top: 6rem; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="nav-dock">
+    <div class="nav-island">
+      <a class="brand" href="../">
+        <img src="../mark.svg" width="28" height="28" alt="">
+        <span>exile-mcp</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="../">Home</a>
+        <a href="../regex/">Regex Tool</a>
+        <a href="../bench/">Benchmarks</a>
+        <a href="./" aria-current="page">Blog</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+      <a class="nav-cta" href="../#install">
+        <span>Get Started</span>
+        <span class="cta-circle" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </span>
+      </a>
+    </div>
+  </header>
+
+  <main id="main" class="blog-main" tabindex="-1">
+    <header class="blog-header">
+      <p class="eyebrow">
+        <span class="eyebrow-dot" aria-hidden="true"></span>
+        Engineering Notes · Open Source · Zero Hype
+      </p>
+      <h1>exile-mcp Engineering Blog</h1>
+      <p>Architecture notes, exact solver write-ups, and benchmark post-mortems behind the MIT-licensed Path of Exile 2 (<code>1.0.1</code>) MCP server. Written for engineers who care about determinism, failure modes, and honest evals.</p>
+    </header>
+
+    <section class="post-list" aria-label="Published articles">
+      <article class="bezel bezel-featured">
+        <div class="bezel-core post-core">
+          <div class="post-meta">
+            <span class="tag tag-gold">Deep Dive</span>
+            <time datetime="2026-12-24">2026-12-24</time>
+            <span>~11 min read</span>
+            <span>MDP · Node 24 · LuaJIT · MCP</span>
+          </div>
+          <h2><a href="deterministic-poe2-mcp.html">Solving Stochastic Game Crafting with Exact MDPs, Zero Dependencies, and Refusal-Gated MCP Evals</a></h2>
+          <p>Why frontier LLMs hallucinate removed PoE 1 recipes and brick 85 div items with <code>Omen of Whittling</code> traps — and how we built a 68-tool, zero-runtime-dependency TypeScript MCP server with analytical restart-cycle elimination in Bellman SSP iteration, a long-lived LuaJIT PoB2 bridge, 0-false-positive regex compilation, and an honest 30/30 fixture benchmark with its live-calibration gap left in plain sight.</p>
+          <div class="post-footer">
+            <a href="deterministic-poe2-mcp.html">Read full article →</a>
+            <span>Canonical for HN · r/programming · Dev.to</span>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="quick-links" aria-label="Related resources">
+      <a class="bezel" href="../bench/" style="text-decoration:none;">
+        <div class="bezel-core quick-core">
+          <strong>Player Benchmarks →</strong>
+          <span>30/30 fixture results, latency breakdown, and uncalibrated live gaps.</span>
+        </div>
+      </a>
+      <a class="bezel" href="../regex/" style="text-decoration:none;">
+        <div class="bezel-core quick-core">
+          <strong>Regex Compiler →</strong>
+          <span>0-false-positive Waystone, Tablet, and Relic filters under 50/250 chars.</span>
+        </div>
+      </a>
+      <a class="bezel" href="https://github.com/grayslawson/exile-mcp/releases/tag/site-digest" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">
+        <div class="bezel-core quick-core">
+          <strong>Weekly Digest (RSS) →</strong>
+          <span>Automated Mondays 16:00 UTC snapshot of 1.0.1 rates and creator signals.</span>
+        </div>
+      </a>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>Independent MIT open-source project. Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <nav class="footer-links" aria-label="Footer links">
+        <a href="../">Home</a>
+        <a href="../bench/">Benchmarks</a>
+        <a href="../regex/">Regex</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="https://www.npmjs.com/package/exile-mcp" target="_blank" rel="noopener noreferrer">npm</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

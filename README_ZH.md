@@ -2,7 +2,7 @@
 
 ![exile-mcp 项目横幅](assets/banner.svg)
 
-[English](README.md) · [Discord 社区](https://discord.gg/s6dYqsBjGB) · [客户端安装](docs/MCP-CLIENTS.md) · [工具参考](docs/REFERENCE.md) · [基准测试](BENCHMARKS.md)
+[English](README.md) · [项目主页](https://grayslawson.github.io/exile-mcp/) · [玩家指南](docs/PLAYERS.md) · [AI 安装指南](llms-install.md) · [Discord 社区](https://discord.gg/s6dYqsBjGB) · [客户端安装](docs/MCP-CLIENTS.md) · [工具参考](docs/REFERENCE.md) · [基准测试](BENCHMARKS.md)
 
 **`exile-mcp`** 是一个独立开源（**MIT 协议**）的 **《流放之路 2》（Path of Exile 2 `1.0.1` — *Conquerors of Wraeclast / 瓦尔克拉斯征服者*）** AI 智能引擎，基于 **TypeScript + Node.js >=24** 构建，**0 运行时 npm 依赖**，原生支持 MCP `2026-07-28`（`structuredContent`、无状态 Streamable HTTP、交互式 MCP Apps HTML 卡片与表单引导）。
 
@@ -83,15 +83,15 @@ npm run build && npm run build:mcpb
 
 ## 基准测试
 
-2026-12-23 UTC 的夹具模式运行：ExileMCP `1.0.0`（完整 profile，68 个工具），Node `v26.15.1`，PoE 2 补丁 `1.0.1`，数据版本 `2026-12-21`（目录快照 `2026-12-21`）。源 JSON：[`benchmarks/results/2026-12-23-player-bench.json`](benchmarks/results/2026-12-23-player-bench.json)。方法、图注与简短的维护者附录见 [BENCHMARKS.md](BENCHMARKS.md)。
+2026-12-23 UTC 的夹具模式运行：ExileMCP `v1.0.0`（完整 profile，68 个工具；JSON 记录版本 `0.2.0-alpha.12`，提交 `d2ad8a8`），Node `v24.19.0`，PoE 2 补丁 `1.0.0c`，数据版本 `2026-12-21`（目录快照 `2026-12-21`）。源 JSON：[`benchmarks/results/2026-12-23-player-bench.json`](benchmarks/results/2026-12-23-player-bench.json)。方法、图注与简短的维护者附录见 [BENCHMARKS.md](BENCHMARKS.md)。
 
 | 玩家问题 | 30 题语料库的结果 | 图表 |
 | --- | --- | --- |
-| 答案正确吗？ | **30/30** 答对（**100.0%**）；五个类别 5/5，陷阱题 4/5 | [正确性](charts/player-bench-correctness.png) |
+| 答案正确吗？ | **30/30** 答对（**100.0%**）；全部 6 个类别均为 5/5（0 个已知缺口） | [正确性](charts/player-bench-correctness.png) |
 | 工艺成本估算与真实价格相符吗？ | 暂无可比行（`estimate_vs_live: []`） | [估算对实价](charts/player-bench-estimate-vs-live.png) |
-| 价格有多新？ | 快照年龄中位数 **0.1 分钟**；p90 与最大值 **14,319.5 分钟** | [新鲜度](charts/player-bench-freshness.png) |
-| 一次回答要多少成本？ | 中位 **82.5 ms** 墙钟时间，约 **1,542 est. tokens**/回答 | [单次回答成本](charts/player-bench-cost-per-answer.png) |
-| 工具会承认不确定性吗？ | **13/13** 诚实性检查通过（**100.0%**）：12 个带警示、5 个临时、3 个拒绝 | [诚实性](charts/player-bench-honesty.png) |
+| 价格有多新？ | 快照年龄中位数 **0.1 分钟**；p90 与最大值 **14,886.3 分钟** | [新鲜度](charts/player-bench-freshness.png) |
+| 一次回答要多少成本？ | 中位 **82.5 ms** 墙钟时间，约 **1,669 est. tokens**/回答 | [单次回答成本](charts/player-bench-cost-per-answer.png) |
+| 工具会承认不确定性吗？ | **13/13** 诚实性检查通过（**100.0%**）：13 个带警示、5 个临时、4 个拒绝 | [诚实性](charts/player-bench-honesty.png) |
 
 六张图表中也包括一张逐题矩阵。夹具模式会 stub 网络，并为每道题启动全新的 Node 进程，因此这些是确定性的工具行为测量，不是实盘市场可得性。复现命令：
 

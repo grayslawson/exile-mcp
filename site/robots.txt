@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
 
+# llms.txt: https://grayslawson.github.io/exile-mcp/llms.txt
 Sitemap: https://grayslawson.github.io/exile-mcp/sitemap.xml

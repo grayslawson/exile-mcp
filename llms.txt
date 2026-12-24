@@ -17,11 +17,20 @@
 - [README](https://github.com/grayslawson/exile-mcp/blob/main/README.md): Overview, verified proofs, 68-tool matrix, and quickstart.
 - [LLM & Agent Installation Guide](https://github.com/grayslawson/exile-mcp/blob/main/llms-install.md): Zero-guesswork MCP setup for Cline and 15+ AI clients.
 - [MCP Client & Deployment Guide](https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md): Detailed config for 18 clients, Docker, Nix, and Kubernetes/Helm.
-- [Benchmarks & Verification](https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md): `72/72` (100%) head-to-head benchmark, 132 scenarios (0 FAIL), `33/33` offline evals, `6/6` clean-room Monte Carlo oracle, and pricing backtest.
+- [Benchmarks & Verification](https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md): `30/30` (100.0%) player-bench (`v1.0.0`, 68 tools, 0 known gaps), `13/13` honesty gates, `82.5 ms` median latency, `~1,669 est. tokens`, `33/33` offline evals, `6/6` clean-room Monte Carlo oracle, and 16-fixture pricing backtest.
 - [Glama MCP Listing (Rated A)](https://glama.ai/mcp/servers/grayslawson/exile-mcp): Quality/security score and interactive tool inspection.
 - [Privacy Policy](https://github.com/grayslawson/exile-mcp/blob/main/PRIVACY.md): Telemetry is strictly off by default (`DO_NOT_TRACK=1` honored).
 - [Server Manifest](https://github.com/grayslawson/exile-mcp/blob/main/server.json): Official MCP Registry metadata (`io.github.grayslawson/exile-mcp`).
 - [Website](https://grayslawson.github.io/exile-mcp/): Project site and interactive install configurator.
+- [Hosted llms.txt](https://grayslawson.github.io/exile-mcp/llms.txt) · [Hosted llms-full.txt](https://grayslawson.github.io/exile-mcp/llms-full.txt) · [Hosted llms-install.md](https://grayslawson.github.io/exile-mcp/llms-install.md)
+
+## Player Outcomes & Common Queries
+
+- **Crafting calculator & keeper protection:** *"Can I whittle T1 mana off my Solar Amulet without bricking it?"* → `poe2_craft_coach` / `poe2_craft_next` / `poe2_craft_plan` (validates every step against PoE 2 `1.0.1` rules, blocks removed PoE 1 items, computes Bellman SSP MDP + Desecrate EV).
+- **Trade2 price checker & dump tabs:** *"What is this rare ring worth right now?"* → `poe2_price_item` / `poe2_price_batch` (seller-deduped Trade2 comps, dilution guard, zero fake prices — returns direct Trade2 links when comps are thin).
+- **Waystone regex & loot filter healer:** *"Give me a <=50 char CI Waystone regex"* → `poe2_regex` (0 false positives, `poe2.re` compatible), `poe2_filter_audit` / `poe2_filter_restyle` (heals `1.0.1` renamed/removed `BaseType`s, GFN cloud-safe).
+- **Path of Building (PoE2) upgrades:** *"What is my best upgrade under 100 div?"* → `poe2_pob_audit`, `poe2_upgrade_efficiency`, `poe2_pob_roadmap` (real LuaJIT engine deltas when configured; honest `unavailable` otherwise).
+- **GeForce NOW & cloud gaming:** Passive tokenized Steam Overlay (`Shift+Tab`) HUD via `exile-mcp overlay --mode gfn` + GFN-safe compact loot filter export.
 
 ## 68 MCP Tools (10 Core + `poe2_module` Progressive Disclosure)
 

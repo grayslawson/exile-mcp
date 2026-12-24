@@ -5,6 +5,16 @@ Releases are automated via [Release Please](https://github.com/googleapis/releas
 
 ## [1.0.0](https://github.com/grayslawson/exile-mcp/compare/v0.2.0-alpha.12...v1.0.0) (2026-12-23)
 
+First general-availability release of **`exile-mcp`** for Path of Exile 2 (`1.0.1` — *Conquerors of Wraeclast*).
+
+### Highlights
+
+* **30/30 Player-Bench (100.0%, 0 known gaps):** Closed the remaining `trap-fake-skill` gap so unverified skill names refuse cleanly; `13/13` honesty checks pass (`13` caveated, `5` provisional, `4` refused) across all 68 MCP tools (`10` core + `poe2_module` progressive disclosure).
+* **Hardened security & Trade2 rate-limit queue:** Built-in `X-Rate-Limit-*` pacing with 5m search / 10m item disk caching, seller deduplication, and zero-secret logging; optional `POESESSID` stays in the OS keyring.
+* **No-fake-prices policy & honest PoB2 math:** Live Trade2 comps with dilution guards and outlier-stripped IQR quartiles; empty comps return direct Trade2 links and explicit `heuristic_fallback` labels, and exact DPS/EHP deltas require a real headless PathOfBuilding-PoE2 + LuaJIT run.
+* **Crafting & 1.0.1 safety net:** Full Bellman SSP MDP + Desecrate planning, keeper-removal checks (`Omen of Whittling` / `Void Flux` / `Sinistral/Dextral Annulment`), and strict live-catalog allowlist blocking removed PoE 1 / EA items.
+* **Experimental passive overlay & GeForce NOW mode:** Win32 `WM_CLIPBOARDUPDATE` cursor Mini-HUD, read-only `Client.txt` map timer, and tokenized `Shift+Tab` Steam Overlay HUD (`--mode gfn`) with zero memory reads or input automation.
+* **Redesigned project site & real-player demos:** Six real-question MP4/GIF demos, interactive showcase, and one-paste AI installer (`llms-install.md`).
 
 ### Features
 

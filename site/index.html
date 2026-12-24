@@ -3,20 +3,96 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>exile-mcp — Stop Bricking 20 Div Crafts in PoE 2</title>
-  <meta name="description" content="MIT open-source, GGG ToS-safe Path of Exile 2 (Conquerors of Wraeclast 1.0.1) crafting safety net, live Trade2 comp receipts, Precursor Tablet &amp; Waystone regex tools, PoB2 upgrades, and passive overlay for Desktop &amp; GeForce NOW.">
+  <title>exile-mcp — PoE 2 MCP Server, Crafting Calculator &amp; Trade2 Price Checker</title>
+  <meta name="description" content="Free MIT Path of Exile 2 (1.0.1) MCP server &amp; CLI: deterministic crafting calculator, live Trade2 price checker with zero fake prices, 0-FP waystone regex compiler, loot filter healer, PoB2 LuaJIT math &amp; GeForce NOW overlay.">
   <meta name="theme-color" content="#07070b">
   <link rel="canonical" href="https://grayslawson.github.io/exile-mcp/">
+  <link rel="alternate" type="text/plain" title="llms.txt" href="llms.txt">
   <meta property="og:type" content="website">
+  <meta property="og:site_name" content="exile-mcp">
   <meta property="og:url" content="https://grayslawson.github.io/exile-mcp/">
-  <meta property="og:title" content="exile-mcp — Stop Bricking 20 Div Crafts in PoE 2">
-  <meta property="og:description" content="Mid-craft keeper protection, zero-fake-prices Trade2 comp receipts, 0-FP Waystone regexes, PoB2 upgrades, and the passive overlay built for GeForce NOW.">
+  <meta property="og:title" content="exile-mcp — PoE 2 MCP Server, Crafting Calculator &amp; Trade2 Price Checker">
+  <meta property="og:description" content="Mid-craft keeper protection, zero-fake-prices Trade2 comp receipts, 0-FP Waystone regexes, PoB2 upgrades, loot filter healing, and a passive overlay for Desktop &amp; GeForce NOW.">
   <meta property="og:image" content="https://grayslawson.github.io/exile-mcp/og-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="exile-mcp beside an engraved brass astrolabe">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="exile-mcp — PoE 2 MCP Server, Crafting Calculator &amp; Trade2 Price Checker">
+  <meta name="twitter:description" content="Stop bricking 20 div crafts. MIT open-source PoE 2 (1.0.1) crafting safety net, Trade2 price checker, 0-FP waystone regex &amp; PoB2 upgrades.">
   <meta name="twitter:image" content="https://grayslawson.github.io/exile-mcp/og-card.png">
+  <meta name="twitter:image:alt" content="exile-mcp beside an engraved brass astrolabe">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://grayslawson.github.io/exile-mcp/#website",
+        "name": "exile-mcp",
+        "url": "https://grayslawson.github.io/exile-mcp/",
+        "description": "MIT open-source Path of Exile 2 (1.0.1) MCP server, CLI, crafting calculator, Trade2 price checker, waystone regex compiler, and PoB2 upgrade toolkit."
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://grayslawson.github.io/exile-mcp/#software",
+        "name": "exile-mcp",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Windows, macOS, Linux",
+        "softwareVersion": "1.0.0",
+        "license": "https://opensource.org/licenses/MIT",
+        "isAccessibleForFree": true,
+        "url": "https://grayslawson.github.io/exile-mcp/",
+        "downloadUrl": "https://www.npmjs.com/package/exile-mcp",
+        "codeRepository": "https://github.com/grayslawson/exile-mcp",
+        "description": "Standalone MIT-licensed Path of Exile 2 (1.0.1) MCP server and CLI with 68 tools (10 core + progressive disclosure), deterministic Bellman SSP MDP crafting planner, live Trade2 comp pricer, 0-false-positive waystone regex compiler, loot filter healer, optional headless PoB2 LuaJIT math, and experimental passive overlay for Desktop and GeForce NOW.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://grayslawson.github.io/exile-mcp/#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Is exile-mcp safe with Grinding Gear Games' Terms of Service?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. exile-mcp never reads game memory, never injects DLLs, and never automates keyboard or mouse inputs. It only works on pasted Ctrl+C item text, local PoB2 exports, read-only Client.txt logs (optional overlay), and rate-limit-respecting public APIs."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Do I need a POESESSID cookie or paid API keys?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Crafting math, waystone regex compilation, loot filter healing, mechanics lookup, and local player memory run offline with zero keys. An optional OS-keyring POESESSID cookie is only used if you want signed-in Trade2 weighted searches."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Which AI assistants and platforms does exile-mcp support?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "exile-mcp works in Claude Code, Claude Desktop, Cursor, Codex, T3 Code, Cline, Roo Code, Windsurf, Gemini CLI, Zed, OpenCode, Antigravity, OpenClaw, and Hermes via npx -y exile-mcp@latest init, plus as a standalone offline CLI and in GeForce NOW cloud gaming via Steam Overlay mode."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What happens when Trade2 has no comps or PoB2 LuaJIT isn't installed?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "exile-mcp refuses to invent fake prices or fake DPS numbers. Empty Trade2 comps return a direct Trade2 search link with explicit heuristic_fallback labeling, and exact DPS/EHP deltas require a real PathOfBuilding-PoE2 + LuaJIT run."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -34,11 +110,12 @@
         <span>exile-mcp</span>
       </a>
       <nav class="nav-links" aria-label="Primary navigation">
-        <a href="#showcase">Live Examples</a>
-        <a href="#compare">Why Not Tabs?</a>
-        <a href="#features">Features</a>
+        <a href="#demos">Demos</a>
+        <a href="regex/">Regex</a>
+        <a href="check/">Check</a>
+        <a href="bench/">Bench</a>
+        <a href="blog/">Blog</a>
         <a href="#proof">Proof</a>
-        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
         <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
       <a class="nav-cta" href="#install">
@@ -55,10 +132,16 @@
   </header>
 
   <nav class="mobile-menu" id="mobile-menu" aria-label="Mobile navigation" aria-hidden="true">
+    <a href="#demos">Demos</a>
     <a href="#showcase">Live Examples</a>
-    <a href="#compare">Why Not Tabs?</a>
+    <a href="regex/">Waystone Regex</a>
+    <a href="check/">Item Check</a>
+    <a href="bench/">Benchmarks</a>
+    <a href="blog/">Blog</a>
     <a href="#install">Install &amp; Setup</a>
     <a href="#features">Features</a>
+    <a href="#proof">Proof</a>
+    <a href="#faq">FAQ</a>
     <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
     <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
   </nav>
@@ -78,7 +161,7 @@
             <span class="eyebrow-dot" aria-hidden="true"></span>
             Path of Exile 2 · Conquerors of Wraeclast 1.0.1 · MIT Free
           </p>
-          <h1 id="hero-title">Stop Bricking <span class="accent-gold">20 Div</span> Crafts.</h1>
+          <h1 id="hero-title">Stop Bricking <span class="accent-gold">20 Div</span> Crafts.<span style="display:block; margin-top:0.55rem; font-family:var(--font-body); font-size:clamp(0.95rem, 1.35vw, 1.1rem); font-weight:500; letter-spacing:0.02em; color:var(--parchment-dim);">PoE 2 MCP Server · Crafting Calculator · Trade2 Price Checker · 0-FP Waystone Regex</span></h1>
           <p class="hero-sub">
             Mid-craft keeper protection, <strong>live Trade2 comp receipts with zero fake prices</strong>, Precursor Tablet &amp; Waystone pricing, exact PoB2 upgrades, and 0-FP stash regexes — right inside <strong>Claude, Cursor, Codex, or your terminal</strong>.
           </p>
@@ -185,6 +268,7 @@
               <div class="demo-video-wrap">
                 <video autoplay loop muted playsinline preload="metadata" width="1280" height="720" aria-label="Breach Ring Trade2 price check and Void Flux 50/50 brick warning demo">
                   <source src="media/demo-breach-ring-flux.mp4" type="video/mp4">
+                  Your browser does not support HTML5 video. <a href="media/demo-breach-ring-flux.mp4">Download the Breach Ring demo (MP4)</a>.
                 </video>
               </div>
               <div class="demo-meta">
@@ -202,6 +286,7 @@
               <div class="demo-video-wrap">
                 <video autoplay loop muted playsinline preload="metadata" width="1280" height="720" aria-label="PoB2 upgrade roadmap under 100 div with resist and Spirit checks">
                   <source src="media/demo-upgrade-under-100div.mp4" type="video/mp4">
+                  Your browser does not support HTML5 video. <a href="media/demo-upgrade-under-100div.mp4">Download the upgrade roadmap demo (MP4)</a>.
                 </video>
               </div>
               <div class="demo-meta">
@@ -219,6 +304,7 @@
               <div class="demo-video-wrap">
                 <video autoplay loop muted playsinline preload="metadata" width="1280" height="720" aria-label="Live Trade2 seller-deduped price check receipt demo">
                   <source src="media/demo-price-this-item.mp4" type="video/mp4">
+                  Your browser does not support HTML5 video. <a href="media/demo-price-this-item.mp4">Download the price check demo (MP4)</a>.
                 </video>
               </div>
               <div class="demo-meta">
@@ -236,6 +322,7 @@
               <div class="demo-video-wrap">
                 <video autoplay loop muted playsinline preload="metadata" width="1280" height="720" aria-label="Most lucrative Conquerors of Wraeclast 1.0.1 farming strategies demo">
                   <source src="media/demo-lucrative-farming.mp4" type="video/mp4">
+                  Your browser does not support HTML5 video. <a href="media/demo-lucrative-farming.mp4">Download the farming strategy demo (MP4)</a>.
                 </video>
               </div>
               <div class="demo-meta">
@@ -253,6 +340,7 @@
               <div class="demo-video-wrap">
                 <video autoplay loop muted playsinline preload="metadata" width="1280" height="720" aria-label="Mid-craft save demo stopping Omen of Whittling from deleting 24% Cast Speed on an 85 div Solar Amulet">
                   <source src="media/demo-midcraft-save.mp4" type="video/mp4">
+                  Your browser does not support HTML5 video. <a href="media/demo-midcraft-save.mp4">Download the Solar Amulet save demo (MP4)</a>.
                 </video>
               </div>
               <div class="demo-meta">
@@ -270,6 +358,7 @@
               <div class="demo-video-wrap">
                 <video autoplay loop muted playsinline preload="metadata" width="1280" height="720" aria-label="0-FP CI Waystone regex and 4-mod Ritual Tablet synergy pricing demo">
                   <source src="media/demo-waystone-regex.mp4" type="video/mp4">
+                  Your browser does not support HTML5 video. <a href="media/demo-waystone-regex.mp4">Download the Waystone regex demo (MP4)</a>.
                 </video>
               </div>
               <div class="demo-meta">
@@ -526,6 +615,12 @@
 
               <!-- Tab 4: AI-Powered Live Overlay & GeForce NOW -->
               <div class="showcase-panel" id="panel-overlay" role="tabpanel" aria-labelledby="tab-overlay" tabindex="0" hidden>
+                <div class="demo-video-wrap" style="margin-bottom:1.1rem; border-radius:var(--radius-md); overflow:hidden; border:1px solid var(--hairline-strong);">
+                  <video autoplay loop muted playsinline preload="metadata" width="1280" height="720" aria-label="ExileMCP passive live overlay and GeForce NOW Steam Overlay demo">
+                    <source src="media/demo-live-overlay.mp4" type="video/mp4">
+                    Your browser does not support HTML5 video. <a href="media/demo-live-overlay.mp4">Download the live overlay demo (MP4)</a>.
+                  </video>
+                </div>
                 <div class="hud-preview-grid">
                   <div class="mini-hud-mock">
                     <div class="mini-hud-bar">
@@ -913,6 +1008,38 @@
         </div>
       </div>
     </section>
+    <!-- =====================================================
+         COMPACT FAQ (matches FAQPage JSON-LD)
+         ===================================================== -->
+    <section id="faq" class="section section-divider" aria-labelledby="faq-title">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="eyebrow">Common Questions</p>
+          <h2 id="faq-title">Quick answers before you install.</h2>
+        </div>
+
+        <div class="bezel reveal">
+          <div class="bezel-core" style="padding:1.25rem 1.75rem; display:grid; gap:0.25rem;">
+            <details style="padding:0.85rem 0; border-bottom:1px solid var(--hairline);">
+              <summary style="cursor:pointer; font-weight:600; color:var(--parchment);">Is exile-mcp safe with Grinding Gear Games&rsquo; Terms of Service?</summary>
+              <p style="margin:0.55rem 0 0; color:var(--stone); font-size:0.94rem;">Yes. <code>exile-mcp</code> never reads game memory, never injects DLLs, and never automates keyboard or mouse inputs. It only works on pasted <code>Ctrl+C</code> item text, local PoB2 exports, read-only <code>Client.txt</code> logs (optional overlay), and rate-limit-respecting public APIs.</p>
+            </details>
+            <details style="padding:0.85rem 0; border-bottom:1px solid var(--hairline);">
+              <summary style="cursor:pointer; font-weight:600; color:var(--parchment);">Do I need a POESESSID cookie or paid API keys?</summary>
+              <p style="margin:0.55rem 0 0; color:var(--stone); font-size:0.94rem;">No. Crafting math, waystone regex compilation, loot filter healing, mechanics lookup, and local player memory run offline with zero keys. An optional OS-keyring <code>POESESSID</code> cookie is only used if you want signed-in Trade2 weighted searches.</p>
+            </details>
+            <details style="padding:0.85rem 0; border-bottom:1px solid var(--hairline);">
+              <summary style="cursor:pointer; font-weight:600; color:var(--parchment);">Which AI assistants and platforms does exile-mcp support?</summary>
+              <p style="margin:0.55rem 0 0; color:var(--stone); font-size:0.94rem;"><code>exile-mcp</code> works in Claude Code, Claude Desktop, Cursor, Codex, T3 Code, Cline, Roo Code, Windsurf, Gemini CLI, Zed, OpenCode, Antigravity, OpenClaw, and Hermes via <code>npx -y exile-mcp@latest init</code>, plus as a standalone offline CLI and in GeForce NOW cloud gaming via Steam Overlay mode.</p>
+            </details>
+            <details style="padding:0.85rem 0;">
+              <summary style="cursor:pointer; font-weight:600; color:var(--parchment);">What happens when Trade2 has no comps or PoB2 LuaJIT isn&rsquo;t installed?</summary>
+              <p style="margin:0.55rem 0 0; color:var(--stone); font-size:0.94rem;"><code>exile-mcp</code> refuses to invent fake prices or fake DPS numbers. Empty Trade2 comps return a direct Trade2 search link with explicit <code>heuristic_fallback</code> labeling, and exact DPS/EHP deltas require a real PathOfBuilding-PoE2 + LuaJIT run.</p>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer class="site-footer">
@@ -922,10 +1049,13 @@
         <span>Independent MIT open-source project. Not affiliated with Grinding Gear Games.</span>
       </div>
       <nav class="footer-links" aria-label="Footer links">
+        <a href="regex/">Regex</a>
+        <a href="check/">Check</a>
+        <a href="bench/">Bench</a>
+        <a href="blog/">Blog</a>
+        <a href="llms.txt">llms.txt</a>
         <a href="https://github.com/grayslawson/exile-mcp/blob/main/docs/PLAYERS.md" target="_blank" rel="noopener noreferrer">Players</a>
         <a href="https://github.com/grayslawson/exile-mcp/blob/main/docs/OVERLAY-AND-GFN.md" target="_blank" rel="noopener noreferrer">Overlay &amp; GFN</a>
-        <a href="https://github.com/grayslawson/exile-mcp/blob/main/docs/DESKTOP-INSTALLER.md" target="_blank" rel="noopener noreferrer">Desktop</a>
-        <a href="https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md" target="_blank" rel="noopener noreferrer">Benchmarks</a>
         <a href="https://github.com/grayslawson/exile-mcp/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">Privacy</a>
         <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
