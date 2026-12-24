@@ -4,6 +4,8 @@
 
 **Stop bricking 20 div crafts. Price items in seconds. Find your cheapest PoB2 upgrades.**
 
+An open-source Path of Exile 2 (`1.0.1`) **MCP server** and CLI combining a deterministic **crafting calculator**, live Trade2 **price checker**, **0-false-positive waystone regex** compiler, loot filter healer, and optional headless Path of Building (PoE2) math.
+
 [![MIT License](https://img.shields.io/badge/license-MIT-d9b77f?style=flat-square)](LICENSE)
 [![GGG ToS-Safe](https://img.shields.io/badge/GGG_ToS-Safe_·_No_Memory_Read-3fb950?style=flat-square)](PRIVACY.md)
 [![Player Bench](https://img.shields.io/badge/Player_Bench-30%2F30_Passed-415b91?style=flat-square)](BENCHMARKS.md)
@@ -142,16 +144,16 @@ No desktop install needed to keep playing smart on cloud VMs: run `exile-mcp ove
 
 ## Benchmarks (transparent & reproducible)
 
-Run date `2026-12-23` UTC · `exile-mcp` `1.0.0` (full profile, 68 tools) · Node `v26.15.1` · PoE 2 patch `1.0.1` · dataset vintage `2026-12-21`. Method, charts, and raw JSON: [BENCHMARKS.md](BENCHMARKS.md).
+Run date `2026-12-23` UTC · `exile-mcp` `v1.0.0` (full profile, 68 tools; JSON `meta.package_version`: `0.2.0-alpha.12`, commit `d2ad8a8`) · Node `v24.19.0` · PoE 2 patch `1.0.0c` / dataset vintage `2026-12-21`. Method, charts, and raw JSON: [BENCHMARKS.md](BENCHMARKS.md).
 
 | Player check | Result | Source / mode |
 | --- | --- | --- |
-| Are answers right on real player questions? | **30/30** (**100.0%**); 5 categories 5/5, Trap questions 4/5 | `player-bench` (`fixture` mode, stubbed network) |
-| Does it admit uncertainty & refuse traps? | **13/13** honesty checks (**100.0%**): 12 caveated, 5 provisional, 3 refused | `player-bench` (`fixture` mode, stubbed network) |
-| How fast & light is one answer? | Median **82.5 ms** wall-clock · **~1,542 est. tokens** per answer | `player-bench` (`fixture` mode, single-process call) |
+| Are answers right on real player questions? | **30/30** (**100.0%**); all 6 categories 5/5 (0 known gaps) | `player-bench` (`fixture` mode, stubbed network) |
+| Does it admit uncertainty & refuse traps? | **13/13** honesty checks (**100.0%**): 13 caveated, 5 provisional, 4 refused | `player-bench` (`fixture` mode, stubbed network) |
+| How fast & light is one answer? | Median **82.5 ms** wall-clock · **~1,669 est. tokens** per answer | `player-bench` (`fixture` mode, single-process call) |
 | Offline pricing backtest (16 fixtures) | **100%** range overlap · Spearman **0.979** · **14.6%** MdAPE | **Offline fixture backtest** (`offline-evals.json`, not live market availability) |
 
-> **Honesty note:** Both `player-bench` and the 16-fixture pricing backtest run against deterministic offline fixtures so anyone can reproduce them without hitting Trade2. They do **not** measure live Trade2 availability or live craft-vs-sale accuracy on today's market. See the known gap (`trap-fake-skill`) and full methodology in [BENCHMARKS.md](BENCHMARKS.md).
+> **Honesty note:** Both `player-bench` and the 16-fixture pricing backtest run against deterministic offline fixtures so anyone can reproduce them without hitting Trade2. They do **not** measure live Trade2 availability or live craft-vs-sale accuracy on today's market. Full methodology and per-question charts live in [BENCHMARKS.md](BENCHMARKS.md).
 
 Reproduce locally:
 
@@ -170,6 +172,34 @@ npx -y exile-mcp@latest eval --pricing
 
 ---
 
+## Why exile-mcp? (FAQ)
+
+<details>
+<summary><strong>Is exile-mcp safe with Grinding Gear Games' Terms of Service?</strong></summary>
+
+Yes. `exile-mcp` never reads game memory, never injects DLLs, and never automates keyboard or mouse inputs. It operates strictly on pasted `Ctrl+C` item text, local PoB2 exports, read-only `Client.txt` logs (optional overlay), and rate-limit-respecting public web APIs.
+</details>
+
+<details>
+<summary><strong>Does it work without a POESESSID cookie or API keys?</strong></summary>
+
+Yes. Offline crafting math, waystone regex compilation, loot filter healing, mechanics search, and local player memory need zero keys or cookies. Optional `exile-mcp auth login` stores a `POESESSID` in your OS keyring only for signed-in Trade2 weighted searches.
+</details>
+
+<details>
+<summary><strong>Which AI clients and cloud setups are supported?</strong></summary>
+
+Claude Code, Claude Desktop, Cursor, Codex, T3 Code, Cline, Roo Code, Windsurf, Gemini CLI, Zed, OpenCode, Antigravity, OpenClaw, and Hermes via `npx -y exile-mcp@latest init --<client>` — plus GeForce NOW cloud play via tokenized Steam Overlay mode (`--mode gfn`) and compact cloud-safe loot filters.
+</details>
+
+<details>
+<summary><strong>What happens when Trade2 has no comps or PoB2 LuaJIT is not installed?</strong></summary>
+
+`exile-mcp` refuses to invent fake quotes or DPS. Thin markets return a direct Trade2 search link and explicit `heuristic_fallback` labeling; missing PoB2 LuaJIT returns `pathing_only`, `candidates_only`, or `unavailable` honestly.
+</details>
+
+---
+
 ## Documentation
 
 | Audience | Guide |
@@ -180,7 +210,7 @@ npx -y exile-mcp@latest eval --pricing
 | Exact PoB2 math | [docs/POB2-SETUP.md](docs/POB2-SETUP.md) — optional PathOfBuilding-PoE2 + LuaJIT setup & fallback modes |
 | AI clients & self-hosting | [docs/MCP-CLIENTS.md](docs/MCP-CLIENTS.md) — 15+ clients, Docker, Nix & Kubernetes |
 | Complete tool & CLI index | [docs/REFERENCE.md](docs/REFERENCE.md) — all **68 tools**, **10 core**, **13 resources**, **6 prompts** |
-| Agent installer | [llms-install.md](llms-install.md) — verification & MCP host instructions |
+| Agent installer & index | [llms-install.md](llms-install.md) · [llms.txt](llms.txt) — machine-readable setup & tool map |
 | Benchmarks & privacy | [BENCHMARKS.md](BENCHMARKS.md) · [PRIVACY.md](PRIVACY.md) · [SECURITY.md](SECURITY.md) |
 
 MIT licensed · Zero runtime npm dependencies · Independent of Grinding Gear Games · [Discord](https://discord.gg/s6dYqsBjGB) · Published in the [MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.grayslawson%2Fexile-mcp).

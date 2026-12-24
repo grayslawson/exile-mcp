@@ -20,6 +20,29 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Build web tools & llms artifacts
+        run: |
+          set -euo pipefail
+          if [ -f scripts/build-web-tools.mjs ]; then
+            node scripts/build-web-tools.mjs
+          fi
+          cp llms.txt site/llms.txt
+          cp llms-install.md site/llms-install.md
+          {
+            cat llms.txt
+            printf '\n\n---\n\n'
+            cat llms-install.md
+            printf '\n\n---\n\n'
+            cat BENCHMARKS.md
+            printf '\n\n---\n\n'
+            cat PRIVACY.md
+          } > site/llms-full.txt
+          TODAY="$(date -u +%Y-%m-%d)"
+          sed -i -E "s|<lastmod>[^<]+</lastmod>|<lastmod>${TODAY}</lastmod>|g" site/sitemap.xml
       - name: Setup Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - name: Upload artifact

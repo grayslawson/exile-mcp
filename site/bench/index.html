@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>player-bench 30/30 Honesty Scorecard — exile-mcp</title>
+  <meta name="description" content="Public filterable player-bench 30/30 scorecard for exile-mcp showing exact questions, status, honesty flags (caveated, provisional, refused), latency, and offline-fixture disclosures.">
+  <meta name="theme-color" content="#07070b">
+  <link rel="icon" href="../mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../styles.css">
+  <style>
+    .tool-page { padding-block: 7rem 4rem; }
+    .tool-head { max-width: 56rem; margin-bottom: 1.75rem; }
+    .tool-sub { color: var(--parchment-dim); font-size: 1.02rem; margin: 0.9rem 0 0; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.9rem; margin-bottom: 1.25rem; }
+    .kpi-core { padding: 1.1rem 1.2rem; display: grid; gap: 0.28rem; }
+    .kpi-val { font-family: var(--font-mono); font-size: 1.6rem; font-weight: 700; color: var(--gold-bright); line-height: 1.1; }
+    .kpi-val.is-safe { color: var(--poe-safe); }
+    .kpi-lbl { font-size: 0.8rem; color: var(--stone); }
+    .notice-bar { margin-bottom: 1.35rem; padding: 1rem 1.25rem; border-radius: var(--radius-md); border: 1px solid var(--gold-line); background: var(--gold-soft); color: var(--parchment-dim); font-size: 0.88rem; line-height: 1.55; }
+    .notice-bar strong { color: var(--gold-bright); }
+    .controls-core { padding: 1.05rem 1.25rem; display: grid; gap: 0.85rem; margin-bottom: 1.25rem; }
+    .control-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 0.42rem; }
+    .chip { padding: 0.34rem 0.72rem; border-radius: 999px; border: 1px solid var(--hairline-strong); background: rgba(7, 7, 11, 0.55); color: var(--parchment-dim); font-size: 0.8rem; font-weight: 500; }
+    .chip:hover { border-color: var(--gold-line-strong); color: var(--parchment); }
+    .chip.is-active { background: var(--gold-soft); border-color: var(--gold-line-strong); color: var(--gold-bright); font-weight: 600; }
+    .bench-search { padding: 0.48rem 0.82rem; border-radius: 999px; border: 1px solid var(--hairline-strong); background: #06070c; color: var(--parchment); font-size: 0.85rem; min-width: 240px; }
+    .bench-search:focus { outline: none; border-color: var(--gold-bright); }
+    .bench-list { display: grid; gap: 0.7rem; }
+    .q-card { border-radius: var(--radius-md); border: 1px solid var(--hairline); background: var(--surface-core); overflow: hidden; }
+    .q-summary { width: 100%; background: transparent; border: 0; padding: 0.95rem 1.15rem; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.65rem 1rem; text-align: left; align-items: center; }
+    .q-summary:hover { background: rgba(255, 248, 232, 0.025); }
+    .q-text { font-weight: 600; font-size: 0.96rem; color: var(--parchment); margin-bottom: 0.3rem; }
+    .q-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; font-family: var(--font-mono); font-size: 0.72rem; color: var(--stone); }
+    .q-right { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.4rem; align-items: center; }
+    .q-detail { padding: 0 1.15rem 1rem; border-top: 1px solid var(--hairline); font-size: 0.85rem; color: var(--parchment-dim); display: grid; gap: 0.45rem; background: rgba(7, 7, 11, 0.38); }
+    .q-detail-row { padding-top: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; font-family: var(--font-mono); font-size: 0.74rem; color: var(--stone); }
+    .q-detail-row strong { color: var(--parchment-dim); }
+    .charts-head { margin: 2.75rem 0 1.15rem; }
+    .charts-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .chart-card { padding: 0.95rem; display: grid; gap: 0.6rem; }
+    .chart-card img { width: 100%; height: auto; border-radius: var(--radius-sm); border: 1px solid var(--hairline); display: block; background: #0a0b10; }
+    .chart-title { font-family: var(--font-display); font-size: 1.02rem; font-weight: 600; color: var(--parchment); }
+    .chart-cap { font-size: 0.82rem; color: var(--stone); margin: 0; }
+    .cta-strip { margin-top: 2rem; }
+    .cta-inner { padding: 1.25rem 1.45rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 1.5rem; }
+    .cta-cmd { display: inline-flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0.55rem 0.45rem 0.9rem; border-radius: 999px; background: #06070c; border: 1px solid var(--gold-line); font-family: var(--font-mono); font-size: 0.8rem; color: var(--parchment); }
+    .cta-cmd button { padding: 0.28rem 0.72rem; border-radius: 999px; border: 1px solid var(--gold-line-strong); background: var(--gold-soft); color: var(--gold-bright); font-size: 0.74rem; font-weight: 600; }
+    .small-btn { padding: 0.48rem 0.92rem; border-radius: 999px; border: 1px solid var(--gold-line); background: rgba(255, 248, 232, 0.04); color: var(--parchment); font-size: 0.82rem; font-weight: 600; text-decoration: none; }
+    .small-btn:hover { border-color: var(--gold-line-strong); background: var(--gold-soft); color: var(--gold-bright); }
+    .hidden { display: none !important; }
+    .nav-links a[aria-current="page"] { color: var(--gold-bright); background: rgba(214, 173, 96, 0.12); }
+    @media (max-width: 820px) {
+      .charts-grid { grid-template-columns: 1fr; }
+      .q-summary { grid-template-columns: 1fr; }
+      .q-right { justify-content: flex-start; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to scorecard</a>
+
+  <header class="nav-dock">
+    <div class="nav-island">
+      <a class="brand" href="../">
+        <img src="../mark.svg" width="28" height="28" alt="">
+        <span>exile-mcp</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="../">Home</a>
+        <a href="../regex/">Regex</a>
+        <a href="../check/">Item Check</a>
+        <a href="../bench/" aria-current="page">Bench</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+      <a class="nav-cta" href="../#install">
+        <span>Install</span>
+        <span class="cta-circle" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </span>
+      </a>
+    </div>
+  </header>
+
+  <main id="main" class="tool-page">
+    <div class="wrap">
+      <div class="tool-head">
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Verified Run · 2026-12-23 · Offline Fixture Transparency</p>
+        <h1>player-bench <span class="accent-gold">30/30 Honesty Scorecard</span></h1>
+        <p class="tool-sub">Every single question, deterministic check count, honesty flag (<code>caveated</code>, <code>provisional</code>, <code>refused</code>), latency, and recorded snapshot age from <code>benchmarks/results/2026-12-23-player-bench.json</code>.</p>
+      </div>
+
+      <div class="kpi-grid" id="kpi-grid"></div>
+
+      <div class="notice-bar" id="offline-note">
+        <strong>Offline-fixture disclosure:</strong> Loading run metadata…
+      </div>
+
+      <section class="bezel" aria-label="Scorecard filters">
+        <div class="bezel-core controls-core">
+          <div class="control-top">
+            <div class="chip-row" id="category-filters"></div>
+            <input id="bench-search" class="bench-search" type="search" placeholder="Search questions, tools, notes…">
+          </div>
+          <div class="chip-row" id="flag-filters">
+            <button type="button" class="chip is-active" data-flag="all">All flags</button>
+            <button type="button" class="chip" data-flag="caveated">Caveated</button>
+            <button type="button" class="chip" data-flag="provisional">Provisional</button>
+            <button type="button" class="chip" data-flag="refused">Refused</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="bench-list" id="bench-list"></div>
+
+      <div class="charts-head">
+        <h2>Benchmark Charts</h2>
+        <p class="tool-sub" style="font-size:0.92rem;margin-top:0.35rem;">Generated directly from the 2026-12-23 run artifacts (click any chart to open full resolution).</p>
+      </div>
+      <div class="charts-grid" id="charts-grid"></div>
+
+      <section class="bezel cta-strip" aria-label="Install exile-mcp">
+        <div class="bezel-core cta-inner">
+          <div>
+            <h3>68-tool MCP server with honest guardrails</h3>
+            <p class="tool-sub" style="font-size:0.9rem;margin-top:0.3rem;">Note: PoB2 and regex suites are verified in separate Vitest unit/e2e runs — never fabricated into this 30-question corpus.</p>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.75rem;">
+            <span class="cta-cmd"><code>npx -y exile-mcp@latest init</code><button type="button" id="btn-copy-install">Copy</button></span>
+            <a class="small-btn" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Join Discord</a>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>MIT open source · GGG ToS-safe · Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <div class="footer-links">
+        <a href="../">Home</a>
+        <a href="../regex/">Regex Compiler</a>
+        <a href="../check/">Item Checker</a>
+        <a href="../bench/">30/30 Bench</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

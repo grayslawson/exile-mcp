@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PoE 2 Waystone &amp; Tablet Regex Compiler — exile-mcp</title>
+  <meta name="description" content="Zero-backend Path of Exile 2 (1.0.1) Waystone, Precursor Tablet, Vendor, and Relic regex compiler. 0 false positives, <=50 and <=250 char limits, and shareable URL state.">
+  <meta name="theme-color" content="#07070b">
+  <link rel="icon" href="../mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../styles.css">
+  <style>
+    .tool-page { padding-block: 7rem 4rem; }
+    .tool-head { max-width: 52rem; margin-bottom: 2rem; }
+    .tool-sub { color: var(--parchment-dim); font-size: 1.02rem; margin: 0.9rem 0 0; }
+    .tool-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 1.25rem; align-items: start; }
+    .panel-pad { padding: 1.35rem 1.45rem; }
+    .control-group { margin-bottom: 1.2rem; }
+    .control-group:last-child { margin-bottom: 0; }
+    .group-label { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.55rem; font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold-bright); }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 0.42rem; }
+    .chip { padding: 0.36rem 0.72rem; border-radius: 999px; border: 1px solid var(--hairline-strong); background: rgba(7, 7, 11, 0.55); color: var(--parchment-dim); font-size: 0.8rem; font-weight: 500; transition: border-color 0.2s, background-color 0.2s, color 0.2s; }
+    .chip:hover { border-color: var(--gold-line-strong); color: var(--parchment); }
+    .chip.is-active { background: var(--gold-soft); border-color: var(--gold-line-strong); color: var(--gold-bright); font-weight: 600; }
+    .chip.is-danger.is-active { background: var(--poe-danger-bg); border-color: var(--poe-danger-line); color: var(--poe-danger); }
+    .num-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 0.7rem; }
+    .field { display: grid; gap: 0.28rem; font-size: 0.78rem; color: var(--stone); }
+    .field input[type="number"], .field input[type="text"] { width: 100%; padding: 0.46rem 0.65rem; border-radius: var(--radius-sm); border: 1px solid var(--hairline-strong); background: rgba(7, 7, 11, 0.75); color: var(--parchment); font-family: var(--font-mono); font-size: 0.84rem; }
+    .field input:focus { border-color: var(--gold-bright); outline: none; }
+    .toggle-row { display: flex; flex-wrap: wrap; gap: 0.85rem 1.25rem; }
+    .check-pill { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.84rem; color: var(--parchment-dim); cursor: pointer; }
+    .check-pill input { accent-color: var(--gold); width: 0.95rem; height: 0.95rem; }
+    .mod-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.42rem; max-height: 22rem; overflow-y: auto; padding-right: 0.25rem; }
+    .mod-item { display: flex; align-items: flex-start; gap: 0.48rem; padding: 0.45rem 0.6rem; border-radius: var(--radius-sm); border: 1px solid var(--hairline); background: rgba(7, 7, 11, 0.45); font-size: 0.79rem; line-height: 1.38; color: var(--parchment-dim); cursor: pointer; text-align: left; }
+    .mod-item:hover { border-color: var(--gold-line); }
+    .mod-item.is-selected { border-color: var(--poe-danger-line); background: var(--poe-danger-bg); color: #ffd9d9; }
+    .mod-item code { display: block; margin-top: 0.2rem; font-size: 0.68rem; color: var(--stone); }
+    .sticky-out { position: sticky; top: 5.75rem; }
+    .regex-box { padding: 1rem 1.05rem; border-radius: var(--radius-sm); border: 1px solid var(--gold-line-strong); background: #06070c; font-family: var(--font-mono); font-size: 0.95rem; line-height: 1.5; color: var(--gold-bright); word-break: break-all; min-height: 4.1rem; }
+    .regex-box.is-empty { color: var(--stone-dim); font-style: italic; }
+    .meter-track { height: 6px; border-radius: 999px; background: rgba(255, 248, 232, 0.08); overflow: hidden; margin: 0.75rem 0 0.55rem; }
+    .meter-fill { height: 100%; border-radius: 999px; background: var(--poe-safe); transition: width 0.2s, background-color 0.2s; }
+    .meter-fill.is-warn { background: var(--poe-warn); }
+    .meter-fill.is-over { background: var(--poe-danger); }
+    .status-row { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 0.95rem; }
+    .clause-list { margin: 0.75rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.42rem; }
+    .clause-item { padding: 0.5rem 0.68rem; border-radius: var(--radius-sm); background: rgba(7, 7, 11, 0.5); border: 1px solid var(--hairline); font-size: 0.8rem; display: flex; justify-content: space-between; gap: 0.6rem; align-items: baseline; }
+    .clause-item code { color: var(--gold-bright); font-size: 0.76rem; }
+    .warn-box { margin-top: 0.85rem; padding: 0.7rem 0.85rem; border-radius: var(--radius-sm); border: 1px solid var(--poe-warn-line); background: var(--poe-warn-bg); color: #fce8b5; font-size: 0.8rem; }
+    .cta-strip { margin-top: 2rem; }
+    .cta-inner { padding: 1.25rem 1.45rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 1.5rem; }
+    .cta-cmd { display: inline-flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0.55rem 0.45rem 0.9rem; border-radius: 999px; background: #06070c; border: 1px solid var(--gold-line); font-family: var(--font-mono); font-size: 0.8rem; color: var(--parchment); }
+    .cta-cmd button { padding: 0.28rem 0.72rem; border-radius: 999px; border: 1px solid var(--gold-line-strong); background: var(--gold-soft); color: var(--gold-bright); font-size: 0.74rem; font-weight: 600; }
+    .small-btn { padding: 0.48rem 0.92rem; border-radius: 999px; border: 1px solid var(--gold-line); background: rgba(255, 248, 232, 0.04); color: var(--parchment); font-size: 0.82rem; font-weight: 600; }
+    .small-btn:hover { border-color: var(--gold-line-strong); background: var(--gold-soft); color: var(--gold-bright); }
+    .small-btn.primary { background: linear-gradient(180deg, #e7c276 0%, #c99d4a 100%); color: var(--obsidian); border-color: rgba(255, 232, 180, 0.5); }
+    .small-btn.primary:hover { background: linear-gradient(180deg, #f3d58e 0%, #d8ae5d 100%); color: var(--obsidian); }
+    .hidden { display: none !important; }
+    .nav-links a[aria-current="page"] { color: var(--gold-bright); background: rgba(214, 173, 96, 0.12); }
+    @media (max-width: 980px) {
+      .tool-grid { grid-template-columns: 1fr; }
+      .sticky-out { position: static; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to compiler</a>
+
+  <header class="nav-dock">
+    <div class="nav-island">
+      <a class="brand" href="../">
+        <img src="../mark.svg" width="28" height="28" alt="">
+        <span>exile-mcp</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="../">Home</a>
+        <a href="../regex/" aria-current="page">Regex</a>
+        <a href="../check/">Item Check</a>
+        <a href="../bench/">Bench</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+      <a class="nav-cta" href="../#install">
+        <span>Install</span>
+        <span class="cta-circle" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </span>
+      </a>
+    </div>
+  </header>
+
+  <main id="main" class="tool-page">
+    <div class="wrap">
+      <div class="tool-head">
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Path of Exile 2 · 1.0.1 · Zero-Backend Browser Compiler</p>
+        <h1>Waystone &amp; Tablet <span class="accent-gold">Regex Compiler</span></h1>
+        <p class="tool-sub">Runs the exact <code>exile-mcp</code> TypeScript compiler in your browser with <code>poe2.re</code>-compatible quoting (<code>"!tok1|tok2"</code>), 0-false-positive verification against Waystone headers, and shareable URL state.</p>
+      </div>
+
+      <div class="tool-grid">
+        <section class="bezel" aria-label="Regex options">
+          <div class="bezel-core panel-pad">
+            <div class="control-group">
+              <div class="group-label"><span>Domain</span><span>poe2.re rules</span></div>
+              <div class="chip-row" id="domain-row">
+                <button type="button" class="chip is-active" data-domain="waystone">Waystones</button>
+                <button type="button" class="chip" data-domain="tablet">Precursor Tablets</button>
+                <button type="button" class="chip" data-domain="vendor">Vendor</button>
+                <button type="button" class="chip" data-domain="relic">Relics</button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <div class="group-label"><span>Character Limit</span><span>PoE 2 client bar</span></div>
+              <div class="chip-row" id="max-row">
+                <button type="button" class="chip is-active" data-max="50">&lt;= 50 chars (Universal)</button>
+                <button type="button" class="chip" data-max="250">&lt;= 250 chars (Max)</button>
+              </div>
+            </div>
+
+            <!-- Waystone-specific controls -->
+            <div id="waystone-controls">
+              <div class="control-group">
+                <div class="group-label"><span>Build Presets (Excludes Dangerous Mods)</span><button type="button" class="chip" id="btn-clear-preset">Clear</button></div>
+                <div class="chip-row" id="preset-row"></div>
+              </div>
+
+              <div class="control-group">
+                <div class="group-label"><span>Tier, Revives &amp; Quantifiers</span><span>Optional</span></div>
+                <div class="num-grid">
+                  <label class="field">Min Tier (1–16)<input id="ws-min-tier" type="number" min="1" max="16" placeholder="e.g. 15"></label>
+                  <label class="field">Max Tier (1–16)<input id="ws-max-tier" type="number" min="1" max="16" placeholder="e.g. 16"></label>
+                  <label class="field">Min Revives (0–6)<input id="ws-min-rev" type="number" min="0" max="6" placeholder="e.g. 2"></label>
+                  <label class="field">Min Item Rarity %<input id="ws-ir" type="number" min="0" max="500" placeholder="e.g. 80"></label>
+                  <label class="field">Min Pack Size %<input id="ws-pack" type="number" min="0" max="200" placeholder="e.g. 20"></label>
+                  <label class="field">Min Waystone Drop %<input id="ws-wd" type="number" min="0" max="500" placeholder="e.g. 100"></label>
+                  <label class="field">Min Monster Rarity %<input id="ws-mr" type="number" min="0" max="300" placeholder="e.g. 30"></label>
+                  <label class="field">Min Monster Eff. %<input id="ws-me" type="number" min="0" max="300" placeholder="e.g. 25"></label>
+                </div>
+              </div>
+
+              <div class="control-group">
+                <div class="group-label"><span>State &amp; Compression</span></div>
+                <div class="toggle-row">
+                  <label class="check-pill"><input type="checkbox" id="ws-rare"> Rare only</label>
+                  <label class="check-pill"><input type="checkbox" id="ws-magic"> Magic</label>
+                  <label class="check-pill"><input type="checkbox" id="ws-delir"> Delirious</label>
+                  <label class="check-pill"><input type="checkbox" id="ws-uncorr"> Uncorrupted</label>
+                  <label class="check-pill"><input type="checkbox" id="ws-corr"> Corrupted</label>
+                  <label class="check-pill"><input type="checkbox" id="ws-r10"> Round numbers down to 10</label>
+                  <label class="check-pill"><input type="checkbox" id="ws-opt" checked> Optimize tokens (0-FP)</label>
+                </div>
+              </div>
+
+              <div class="control-group">
+                <div class="group-label"><span>Exclude Waystone Mods</span><span id="ws-mod-count">0 selected</span></div>
+                <div class="mod-list" id="ws-mod-list"></div>
+              </div>
+            </div>
+
+            <!-- Tablet-specific controls -->
+            <div id="tablet-controls" class="hidden">
+              <div class="control-group">
+                <div class="group-label"><span>Tablet Types</span></div>
+                <div class="chip-row" id="tablet-types-row"></div>
+              </div>
+              <div class="control-group">
+                <div class="num-grid">
+                  <label class="field">Min Uses (1–18)<input id="tb-uses" type="number" min="1" max="18" placeholder="e.g. 10"></label>
+                </div>
+              </div>
+              <div class="control-group">
+                <div class="group-label"><span>Exclude Tablet Mods</span><span id="tb-mod-count">0 selected</span></div>
+                <div class="mod-list" id="tb-mod-list"></div>
+              </div>
+            </div>
+
+            <!-- Generic custom terms -->
+            <div class="control-group">
+              <div class="group-label"><span>Custom Terms (Comma-Separated)</span></div>
+              <div class="num-grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));">
+                <label class="field">Must Match<input id="custom-must" type="text" placeholder="e.g. rarity, movement speed"></label>
+                <label class="field">Exclude Extra<input id="custom-exclude" type="text" placeholder="e.g. chilled ground"></label>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <aside class="bezel bezel-featured sticky-out" aria-label="Compiled regex output">
+          <div class="bezel-core panel-pad">
+            <div class="group-label"><span>Compiled Search Regex</span><span id="char-badge">0 / 50 chars</span></div>
+            <div class="regex-box is-empty" id="regex-output" role="region" aria-live="polite">Select a preset or modifier to compile…</div>
+            <div class="meter-track"><div class="meter-fill" id="meter-fill" style="width:0%"></div></div>
+            <div class="status-row" id="status-row"></div>
+            <div class="chip-row">
+              <button type="button" class="small-btn primary" id="btn-copy-regex">Copy Regex</button>
+              <button type="button" class="small-btn" id="btn-copy-link">Copy Share Link</button>
+              <button type="button" class="small-btn" id="btn-reset">Reset</button>
+            </div>
+
+            <div class="group-label" style="margin-top:1.25rem;"><span>Active Clauses</span><span id="clause-count">0</span></div>
+            <ul class="clause-list" id="clause-list"></ul>
+            <div id="warn-container"></div>
+          </div>
+        </aside>
+      </div>
+
+      <section class="bezel cta-strip" aria-label="Install exile-mcp">
+        <div class="bezel-core cta-inner">
+          <div>
+            <h3>Run it inside Claude, Cursor, Codex, or your terminal</h3>
+            <p class="tool-sub" style="font-size:0.9rem;margin-top:0.3rem;">Plus mid-craft keeper protection, Trade2 comp receipts, and PoB2 upgrades — free &amp; GGG ToS-safe.</p>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.75rem;">
+            <span class="cta-cmd"><code>npx -y exile-mcp@latest init</code><button type="button" id="btn-copy-install">Copy</button></span>
+            <a class="small-btn" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Join Discord</a>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>MIT open source · GGG ToS-safe · Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <div class="footer-links">
+        <a href="../">Home</a>
+        <a href="../regex/">Regex Compiler</a>
+        <a href="../check/">Item Checker</a>
+        <a href="../bench/">30/30 Bench</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

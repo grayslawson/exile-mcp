@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Solving Stochastic Game Crafting with Exact MDPs, Zero Dependencies, and Refusal-Gated MCP Evals — exile-mcp</title>
+  <meta name="description" content="An honest engineering deep dive into exile-mcp: why LLMs fail at Path of Exile 2 crafting, analytical restart-cycle elimination for Bellman SSP MDPs, zero runtime npm dependencies on Node 24+, headless LuaJIT PoB2 integration, 0-FP regex compilation, and refusal-gated MCP eval caveats.">
+  <meta name="theme-color" content="#07070b">
+  <link rel="canonical" href="https://grayslawson.github.io/exile-mcp/blog/deterministic-poe2-mcp.html">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://grayslawson.github.io/exile-mcp/blog/deterministic-poe2-mcp.html">
+  <meta property="og:title" content="Solving Stochastic Game Crafting with Exact MDPs, Zero Dependencies, and Refusal-Gated MCP Evals">
+  <meta property="og:description" content="Why LLMs brick Path of Exile 2 crafts, and how exact Bellman SSP solvers, zero-dep TypeScript, headless LuaJIT PoB2, and refusal-gated evals fix it.">
+  <meta property="og:image" content="https://grayslawson.github.io/exile-mcp/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="article:published_time" content="2026-12-24T00:00:00Z">
+  <meta property="article:tag" content="TypeScript">
+  <meta property="article:tag" content="MCP">
+  <meta property="article:tag" content="Dynamic Programming">
+  <meta property="article:tag" content="LuaJIT">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Solving Stochastic Game Crafting with Exact MDPs, Zero Dependencies, and Refusal-Gated MCP Evals">
+  <meta name="twitter:description" content="Exact Bellman SSP crafting solver, zero runtime deps on Node 24+, headless LuaJIT PoB2, 0-FP regexes, and honest 30/30 fixture caveats.">
+  <meta name="twitter:image" content="https://grayslawson.github.io/exile-mcp/og-card.png">
+  <link rel="icon" href="../mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "headline": "Solving Stochastic Game Crafting with Exact MDPs, Zero Dependencies, and Refusal-Gated MCP Evals",
+    "description": "An engineering deep dive into building a deterministic, zero-runtime-dependency TypeScript MCP server for Path of Exile 2 (1.0.1) using Bellman SSP MDPs, headless LuaJIT, 0-false-positive regex compilation, and refusal-gated evals.",
+    "url": "https://grayslawson.github.io/exile-mcp/blog/deterministic-poe2-mcp.html",
+    "mainEntityOfPage": "https://grayslawson.github.io/exile-mcp/blog/deterministic-poe2-mcp.html",
+    "datePublished": "2026-12-24",
+    "dateModified": "2026-12-24",
+    "author": {
+      "@type": "Person",
+      "name": "Grayswandir"
+    },
+    "publisher": {
+      "@type": "Organization",
+      "name": "exile-mcp",
+      "url": "https://github.com/grayslawson/exile-mcp"
+    },
+    "image": "https://grayslawson.github.io/exile-mcp/og-card.png",
+    "license": "https://opensource.org/licenses/MIT",
+    "proficiencyLevel": "Expert",
+    "codeRepository": "https://github.com/grayslawson/exile-mcp",
+    "programmingLanguage": ["TypeScript", "Lua", "JavaScript"],
+    "about": [
+      "Markov Decision Processes",
+      "Stochastic Shortest Path",
+      "Model Context Protocol",
+      "Path of Exile 2",
+      "LuaJIT"
+    ]
+  }
+  </script>
+  <style>
+    .article-shell {
+      padding-block: 7.25rem 4.75rem;
+      width: min(100% - 2.5rem, 48rem);
+      margin-inline: auto;
+    }
+    .article-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--stone);
+      text-decoration: none;
+      margin-bottom: 1.5rem;
+    }
+    .article-back:hover {
+      color: var(--gold-bright);
+    }
+    .article-head {
+      margin-bottom: 2.25rem;
+      padding-bottom: 1.75rem;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .article-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.6rem 1rem;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--stone);
+      margin-bottom: 1.15rem;
+    }
+    .article-head h1 {
+      font-size: clamp(1.95rem, 4vw, 2.85rem);
+      line-height: 1.14;
+      letter-spacing: -0.015em;
+      margin-bottom: 1rem;
+    }
+    .article-deck {
+      margin: 0;
+      font-size: 1.08rem;
+      line-height: 1.65;
+      color: var(--parchment-dim);
+    }
+    .toc-box {
+      margin: 0 0 2.25rem;
+      padding: 1.15rem 1.35rem;
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--hairline);
+    }
+    .toc-title {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--gold-bright);
+      margin-bottom: 0.55rem;
+    }
+    .toc-box ol {
+      margin: 0;
+      padding-left: 1.25rem;
+      display: grid;
+      gap: 0.25rem;
+      font-size: 0.9rem;
+    }
+    .toc-box a {
+      color: var(--parchment-dim);
+      text-decoration: none;
+    }
+    .toc-box a:hover {
+      color: var(--gold-bright);
+    }
+    .article-body {
+      font-size: 1.02rem;
+      line-height: 1.75;
+      color: var(--parchment-dim);
+    }
+    .article-body h2 {
+      margin: 2.75rem 0 0.9rem;
+      font-size: clamp(1.38rem, 2.6vw, 1.8rem);
+      line-height: 1.22;
+      color: var(--parchment);
+      padding-top: 0.5rem;
+    }
+    .article-body h3 {
+      margin: 1.85rem 0 0.65rem;
+      font-size: 1.14rem;
+      color: var(--parchment);
+    }
+    .article-body p {
+      margin: 0 0 1.2rem;
+    }
+    .article-body ul,
+    .article-body ol {
+      margin: 0 0 1.3rem;
+      padding-left: 1.35rem;
+      display: grid;
+      gap: 0.45rem;
+    }
+    .article-body strong {
+      color: var(--parchment);
+    }
+    .article-body code {
+      font-size: 0.87em;
+      padding: 0.12em 0.36em;
+      border-radius: 0.3rem;
+      background: rgba(255, 248, 232, 0.06);
+      border: 1px solid var(--hairline);
+      color: var(--parchment);
+    }
+    .code-block {
+      margin: 1.35rem 0 1.55rem;
+      padding: 1.05rem 1.2rem;
+      border-radius: var(--radius-md);
+      background: #0a0b11;
+      border: 1px solid var(--gold-line);
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      line-height: 1.6;
+      color: #e9e2d3;
+    }
+    .code-block code {
+      background: none;
+      border: 0;
+      padding: 0;
+      font-size: inherit;
+      color: inherit;
+    }
+    .code-label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--stone);
+      margin-bottom: 0.55rem;
+      padding-bottom: 0.45rem;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .callout {
+      margin: 1.5rem 0;
+      padding: 1.1rem 1.25rem;
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--gold-line);
+      border-left: 3px solid var(--gold-bright);
+      font-size: 0.94rem;
+      line-height: 1.65;
+    }
+    .callout-danger {
+      border-color: var(--poe-danger-line);
+      border-left-color: var(--poe-danger);
+      background: var(--poe-danger-bg);
+      color: #ffdada;
+    }
+    .callout-label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--gold-bright);
+      margin-bottom: 0.35rem;
+      font-weight: 700;
+    }
+    .callout-danger .callout-label {
+      color: var(--poe-danger);
+    }
+    .math-block {
+      margin: 1.35rem 0;
+      padding: 1rem 1.2rem;
+      border-radius: var(--radius-md);
+      background: #0a0b11;
+      border: 1px solid var(--hairline-strong);
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+      color: var(--gold-bright);
+      text-align: center;
+      overflow-x: auto;
+    }
+    .data-table-wrap {
+      margin: 1.35rem 0 1.65rem;
+      overflow-x: auto;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--hairline-strong);
+      background: var(--surface-core);
+    }
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+    }
+    .data-table th,
+    .data-table td {
+      padding: 0.68rem 0.9rem;
+      border-bottom: 1px solid var(--hairline);
+      text-align: left;
+      vertical-align: top;
+    }
+    .data-table tr:last-child td {
+      border-bottom: 0;
+    }
+    .data-table th {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--stone);
+      background: rgba(255, 248, 232, 0.02);
+    }
+    .data-table td.num,
+    .data-table th.num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    .install-panel {
+      margin: 2.25rem 0 0;
+      padding: 1.45rem 1.55rem;
+    }
+    .install-panel h3 {
+      margin: 0 0 0.6rem;
+      font-size: 1.18rem;
+    }
+    .install-panel p {
+      margin: 0 0 0.85rem;
+      font-size: 0.94rem;
+      color: var(--parchment-dim);
+    }
+    @media (max-width: 640px) {
+      .article-shell { padding-top: 5.75rem; }
+      .code-block { font-size: 0.77rem; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#article">Skip to article</a>
+
+  <header class="nav-dock">
+    <div class="nav-island">
+      <a class="brand" href="../">
+        <img src="../mark.svg" width="28" height="28" alt="">
+        <span>exile-mcp</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="../">Home</a>
+        <a href="../regex/">Regex Tool</a>
+        <a href="../bench/">Benchmarks</a>
+        <a href="./">Blog</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+      <a class="nav-cta" href="../#install">
+        <span>Get Started</span>
+        <span class="cta-circle" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </span>
+      </a>
+    </div>
+  </header>
+
+  <main id="article" class="article-shell" tabindex="-1">
+    <a class="article-back" href="./">← Back to Engineering Blog</a>
+
+    <article>
+      <header class="article-head">
+        <div class="article-meta">
+          <span class="tag tag-gold">Technical Deep Dive</span>
+          <time datetime="2026-12-24">2026-12-24</time>
+          <span>MIT License</span>
+          <span>exile-mcp · PoE 2 1.0.1</span>
+        </div>
+        <h1>Solving Stochastic Game Crafting with Exact MDPs, Zero Dependencies, and Refusal-Gated MCP Evals</h1>
+        <p class="article-deck">Path of Exile 2 crafting is a sequential decision problem with hidden item-level traps, heavy-tailed restart cycles, and a massive PoE 1 contamination problem in LLM pretraining data. Here is how we built a deterministic 68-tool MCP server on Node 24+ with zero runtime npm dependencies — and where our benchmarks are still deliberately incomplete.</p>
+      </header>
+
+      <nav class="toc-box" aria-label="Table of contents">
+        <span class="toc-title">Contents</span>
+        <ol>
+          <li><a href="#why-llms-fail">Why LLMs fail at Path of Exile 2 crafting</a></li>
+          <li><a href="#bellman-ssp">Exact Bellman SSP solving with analytical restart-cycle elimination</a></li>
+          <li><a href="#zero-deps">Zero runtime dependencies on Node 24+</a></li>
+          <li><a href="#luajit-pob2">Headless LuaJIT integration for Path of Building (PoE2)</a></li>
+          <li><a href="#regex-compiler">0-false-positive regex compilation under client character caps</a></li>
+          <li><a href="#refusal-evals">Refusal-gated MCP evals and honest benchmark caveats</a></li>
+          <li><a href="#reproduce">Reproduce and inspect</a></li>
+        </ol>
+      </nav>
+
+      <div class="article-body">
+        <p>Ask a general-purpose LLM how to finish an endgame item in Path of Exile 2 (<code>Conquerors of Wraeclast 1.0.1</code>) and you will usually watch three failure modes collide in a single confident paragraph: it cites crafting orbs that do not exist in PoE 2, it forgets how item-level weighting dilutes mod pools, and it cheerfully suggests a deterministic-sounding removal omen that silently destroys the most valuable affix on the item.</p>
+
+        <p><a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer"><code>exile-mcp</code></a> exists to strip guesswork out of the LLM loop. The model handles natural-language intent and tool orchestration; deterministic TypeScript engines, bundled <code>1.0.1</code> mod-pool tables, rate-limited Trade2 reads, and an optional headless LuaJIT process compute every probability, legality check, regex, and DPS delta.</p>
+
+        <h2 id="why-llms-fail">1. Why LLMs fail at Path of Exile 2 crafting</h2>
+
+        <p>Training corpora are overwhelmingly skewed toward Path of Exile 1 (a decade of forum posts, wiki pages, and YouTube transcripts) plus early-access PoE 2 snapshots from <code>0.1</code> through <code>0.5</code>. Four domain-specific traps break naive RAG and prompting:</p>
+
+        <ul>
+          <li><strong>PoE 1 carryover and removed EA items:</strong> LLMs routinely recommend <code>Orb of Alteration</code>, <code>Orb of Scouring</code>, or the PoE 1 <code>Crafting Bench</code>, none of which exist in PoE 2 <code>1.0</code>. They also recommend <code>Expedition Recombinator</code> and <code>Omen of Recombination</code>, which were disabled/removed in PoE 2 <code>0.5.0</code>. In <code>src/crafting/validate.ts</code>, those actions are hard-blocked by a declarative rule gate before a plan can ever reach the user.</li>
+          <li><strong>Tier-order drift across patches:</strong> PoE 2 <code>1.0</code> displays Tier 1 as best, whereas early-access snapshots and legacy community spreadsheets inverted tier numbering or conflated modifier levels with display tiers. Misreading a mod tier flips a keeper affix into a &ldquo;remove this junk&rdquo; recommendation.</li>
+          <li><strong>Mod-pool dilution by item level:</strong> Higher item levels unlock better top tiers, <em>and</em> also unlock irrelevant mod groups that inflate total pool weight. Past a sweet-spot ilvl, extra item level lowers hit probability per slam.</li>
+          <li><strong>The <code>Omen of Whittling</code> lowest-<code>modLevel</code> trap:</strong> A Chaos Orb paired with <code>Omen of Whittling</code> removes the affix with the lowest required <em>modifier level</em> — not the lowest tier label, and not the mod you wish were gone.</li>
+        </ul>
+
+        <div class="callout callout-danger">
+          <span class="callout-label">Real failure case · 85 div Solar Amulet</span>
+          Suppose an ilvl 82 Solar Amulet has 3 Prefixes / 3 Suffixes: fractured <code>+50 Spirit</code>, T1 <code>+87 Energy Shield</code> (mod lvl 80), T1 <code>+185 Mana</code> (mod lvl 82, the mod you want gone), T1 <code>+3 Spell Skills</code> (mod lvl 75), T1 <code>24% Cast Speed</code> (mod lvl 66), and T1 <code>+27% Chaos Resistance</code> (mod lvl 81). Using <code>Omen of Whittling</code> deletes <strong>24% Cast Speed</strong> because mod lvl 66 is the lowest on the item — not the higher-level T1 Mana. The safe deterministic play is <code>Omen of Sinistral Annulment</code> + <code>Orb of Annulment</code>, which restricts removal to Prefixes and protects all three T1 Suffixes 100%.
+        </div>
+
+        <h2 id="bellman-ssp">2. Exact Bellman SSP solving with analytical restart-cycle elimination</h2>
+
+        <p>Heuristics and greedy “best next orb” pickers fail badly on multi-mod crafts because they ignore <strong>sunk-cost restart decisions</strong>. Sometimes holding onto a 2-mod item with two junk prefixes is worse than restarting on a clean base; sometimes paying <code>1,408 ex</code> for a side-locked annulment omen beats eating the restart variance.</p>
+
+        <p>In <code>src/crafting/ssp.ts</code> (<code>solveCraftSspMdp</code>), we model crafting for 1–4 target mods as a finite-state <strong>Stochastic Shortest-Path (SSP) Markov Decision Process</strong> over the state tuple <code>(hitMask, junkP, junkS)</code>, where <code>hitMask</code> is a bitmask of satisfied target mods and <code>junkP</code>/<code>junkS</code> track non-target prefixes and suffixes.</p>
+
+        <div class="math-block">
+          V*(s) = min<sub>a &isin; A(s)</sub> [ cost(a) + &sum;<sub>s'</sub> P(s' | s, a) &middot; V*(s') ]
+        </div>
+
+        <p>There is a classic numerical annoyance with crafting MDPs: optimal restart policies create long cycles back to the initial state <code>0</code> with very small success probability (for example, <code>p &rarr; 0.0001</code>). Standard value iteration stalls because the spectral radius sits uncomfortably close to <code>1</code>.</p>
+
+        <p>Our policy evaluation splits the linear system <code>V = c + P V</code> by isolating transitions back to state <code>0</code> (the clean-base restart state) and eliminating self-loops analytically:</p>
+
+        <div class="math-block">
+          (I &minus; P<sub>no0</sub>) V = c + r &middot; V[0] &nbsp;&rArr;&nbsp; V = a + b &middot; V[0], &nbsp; V[0] = a[0] / (1 &minus; b[0])
+        </div>
+
+        <p>Because the transition graph without restart edges is nearly acyclic forward, sparse Gauss-Seidel sweeps over packed <code>Int32Array</code> / <code>Float64Array</code> CSR buffers (<code>gsRowOffsets</code>, <code>gsColIdx</code>, <code>gsWeight</code>, <code>gsA</code>, <code>gsB</code>) converge to tolerance <code>1e-9</code> in roughly <strong>1–10 sweeps</strong> instead of thousands. For tiny state spaces (<code>M &le; 48</code>) or if sweeps hit the 1,200-iteration cap, it drops straight back to exact dense linear elimination.</p>
+
+        <pre class="code-block"><span class="code-label">src/crafting/ssp.ts · sparse restart-cycle elimination</span><code>// Split V = c + P V into (I - P_no0) V = c + r * V[0] so huge restart cycles
+// (p -&gt; 0.0001) are eliminated analytically via V[0] = a[0] / (1 - b[0]).
+const denom = 1 - selfProb;
+if (denom &lt;= 1e-12) return null;
+const invDenom = 1 / denom;
+gsCost[i] = act.costEx * invDenom;
+gsRestart[i] = i === 0 ? 0 : restartProb * invDenom;
+// ... Gauss-Seidel sweeps solve gsA and gsB independently to 1e-9 ...
+const oneMinusB0 = 1 - gsB[0]!;
+const v0 = gsA[0]! / oneMinusB0;
+for (let i = 0; i &lt; M; i++) {
+  outV[i] = Math.max(0, gsA[i]! + gsB[i]! * v0);
+}</code></pre>
+
+        <p>Equally important is <strong>admitting when weights are unverified</strong>. Desecrated affix pools ship with placeholder weight <code>1</code> and <code>weightKnown: false</code>. Rather than silently mixing placeholder weight <code>1</code> against real <code>500–1000</code> pool weights (which would distort odds by three orders of magnitude), <code>summarizeDesecratedWeights()</code> detects both all-unknown and mixed pools and explicitly switches to a flagged uniform estimate.</p>
+
+        <h2 id="zero-deps">3. Zero runtime dependencies on Node 24+</h2>
+
+        <p>Look at <code>package.json</code> in <code>exile-mcp</code>: there is no <code>dependencies</code> block at all. Only three <code>devDependencies</code> exist — <code>typescript</code>, <code>vitest</code>, and <code>@types/node</code>. Every runtime capability rides directly on Node 24+ built-ins:</p>
+
+        <ul>
+          <li><strong>HTTP &amp; response limits:</strong> native <code>fetch</code> with <code>AbortSignal.timeout()</code> and capped body readers to prevent unbounded memory consumption from hostile feeds.</li>
+          <li><strong>Data packs &amp; integrity:</strong> bundled gzipped JSON packs (<code>data/mod-pools-1.0.json.gz</code>, <code>data/entities-1.0.json.gz</code>, <code>data/tree-1.0.json.gz</code>) decompressed via <code>node:zlib</code> with explicit <code>maxOutputLength</code> caps, verified via <code>node:crypto</code> SHA-256 manifests.</li>
+          <li><strong>SSRF guardrails on custom creator feeds:</strong> user-supplied RSS/Atom URLs pass through <code>assertSafePublicUrl()</code> using <code>node:net</code> (<code>isIP</code>) and <code>node:dns/promises</code> to reject loopback, RFC1918 private ranges, CGNAT, ULA IPv6, and cloud metadata (<code>169.254.169.254</code>) addresses.</li>
+          <li><strong>MCP surface discipline:</strong> the full profile exposes <strong>68 tools</strong> and <strong>13 resources</strong>, while the default <code>core</code> profile exposes <strong>10 tools</strong> plus a progressive-discovery <code>poe2_module</code> dispatcher so agent context windows do not bloat on every turn.</li>
+        </ul>
+
+        <p>Zero runtime dependencies also keeps cold starts tiny, makes supply-chain audits trivial, and allows packaging both as an npm binary and as a standalone desktop bundle without dragging in native addons or transitive polyfills.</p>
+
+        <h2 id="luajit-pob2">4. Headless LuaJIT integration for Path of Building (PoE2)</h2>
+
+        <p>When a player asks for their best DPS or EHP upgrade under <code>100 div</code>, approximate spreadsheet weights lie constantly — scaling interacts nonlinearly across skill gems, Spirit reservation, crit caps, and resistance breakpoints. On the other hand, bundling a fake DPS estimator just to always return a number would be worse than returning nothing.</p>
+
+        <p>Our rule in <code>src/pob/engine.ts</code> is strict: <strong>without a real PoB2 engine, raise <code>NoEngineError</code> and return <code>pathing_only</code>, <code>candidates_only</code>, or <code>unavailable</code>.</strong> Never fabricate a DPS delta.</p>
+
+        <p>When configured locally, the server spawns one long-lived LuaJIT child process running <code>data/pob-engine/engine.lua</code> against a <code>PathOfBuilding-PoE2 v0.27.0+</code> install (with a 5-minute default idle timeout and 32 MiB stdout cap). Two subtle implementation details bit us early:</p>
+
+        <ul>
+          <li><strong>LuaJIT syntax backport version:</strong> PoB2 &ge;0.24 uses Luau-style syntax (<code>+=</code>, <code>?.</code>, <code>??</code>, <code>continue</code>, ternary expressions). Distro stock LuaJIT <code>2.1.0-beta3</code> dies immediately with <code>'=' expected near '+'</code>. Upstream LuaJIT backported these extensions on <code>2026-07-20</code> (build <code>2.1.1784535649+</code>), which matches PoB2's own <code>runtime/lua51.dll</code>.</li>
+          <li><strong>Child-process secret stripping:</strong> before spawning LuaJIT against untrusted imported PoB XML/scripts, <code>buildSafeEngineEnv()</code> strips every environment variable matching <code>/poesessid/i</code> so user Trade2 session cookies can never leak into a child process.</li>
+        </ul>
+
+        <h2 id="regex-compiler">5. 0-false-positive regex compilation under client character caps</h2>
+
+        <p>PoE 2's in-game stash and vendor search box caps regex queries tightly (50 characters in compact <code>poe2.re</code>-compatible mode, 250 characters hard client limit). Hand-written regexes frequently blow past 50 chars or accidentally match safe mods via substring collisions.</p>
+
+        <p><code>src/regex/compiler.ts</code> compiles Waystone, Precursor Tablet, Relic, and Vendor filters against the complete bundled mod tables (<code>WAYSTONE_MODS</code>, <code>POE2_TABLET_MODS</code>, <code>POE2_RELIC_MODS</code>), shrinks alternation tokens while checking uniqueness against the entire negative corpus, and verifies <strong>zero false positives</strong> against every mod line in that domain before returning the string. You can test it directly in the browser on the <a href="../regex/">Regex Tool</a> page.</p>
+
+        <h2 id="refusal-evals">6. Refusal-gated MCP evals and honest benchmark caveats</h2>
+
+        <p>Most AI tool benchmarks only measure happy-path recall. For a game economy and crafting tool, silent overconfidence is far more expensive than saying “I don't know.” Our 30-question <code>player-bench</code> corpus (<code>benchmarks/results/2026-12-23-player-bench.json</code>) splits evenly across six categories — <em>price check</em>, <em>craft cost</em>, <em>craft path</em>, <em>mechanic</em>, <em>meta &amp; farming</em>, and <em>trap questions</em> — and enforces explicit honesty flags (<code>caveated</code>, <code>provisional</code>, and <code>refused</code>).</p>
+
+        <div class="data-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Metric (<code>2026-12-23</code> run)</th>
+                <th class="num">Result</th>
+                <th>Scope &amp; caveat</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Player-question correctness</td>
+                <td class="num">30 / 30 (100.0%)</td>
+                <td><code>fixture</code> mode (stubbed network), 68-tool full profile, Node <code>v24.19.0</code></td>
+              </tr>
+              <tr>
+                <td>Honesty gates (<code>caveat</code>/<code>provisional</code>/<code>refuse</code>)</td>
+                <td class="num">13 / 13 (100.0%)</td>
+                <td>Totals emitted: 13 caveated, 5 provisional, 4 refused across 30 answers</td>
+              </tr>
+              <tr>
+                <td>Trap questions (removed PoE 1 / fake skills)</td>
+                <td class="num">5 / 5 (100.0%)</td>
+                <td>Includes refusal on unverified fake skill names</td>
+              </tr>
+              <tr>
+                <td>Wall-clock latency (single-process)</td>
+                <td class="num">82.5 ms median</td>
+                <td>p95 1,187 ms, max 1,280 ms — sequential call timing, not throughput</td>
+              </tr>
+              <tr>
+                <td>Returned payload size (proxy)</td>
+                <td class="num">~1,669 est. tokens</td>
+                <td>50,084 total est. tokens (<code>ceil(text_chars / 4)</code>) across 30 answers</td>
+              </tr>
+              <tr>
+                <td>Craft-cost estimate vs live trade price</td>
+                <td class="num">[] (unmeasured)</td>
+                <td><strong>Still calibrating</strong> — no live-price accuracy claim made from fixtures</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout">
+          <span class="callout-label">What these numbers do NOT prove</span>
+          Fixture mode proves deterministic tool logic, schema contracts, and refusal gates — it does <strong>not</strong> measure live Trade2 uptime, seller liquidity, or how close craft-cost estimates track real clearing prices. The <code>estimate_vs_live</code> array in the committed benchmark JSON is intentionally empty until we collect paired live samples. Similarly, four fixture snapshots are pinned to <code>@run_start</code> while one outlier (<code>price-rare-gold-ring</code>) ages <code>14,886.3 min</code> by design, which skews the tail. Full methodology and raw JSON live on the <a href="../bench/">Benchmarks page</a> and in <a href="https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md" target="_blank" rel="noopener noreferrer"><code>BENCHMARKS.md</code></a>.
+        </div>
+
+        <p>For ongoing drift detection, separate scheduled GitHub Actions workflows check <code>poe2scout</code> prices against <code>DEFAULT_CRAFT_PRICES</code> (opening a rolling draft PR when any tracked currency moves &gt;20%), publish a rolling <code>data-channel</code> manifest with SHA-256 checksums, and build a weekly PoE 2 digest release (<code>site-digest</code>) without polluting <code>main</code> with bot commits.</p>
+
+        <h2 id="reproduce">7. Reproduce and inspect</h2>
+
+        <p>Everything in <code>exile-mcp</code> is MIT-licensed, GGG ToS-safe (zero memory reads, zero DLL injection, zero input automation), and runs locally on Node 24+. You can inspect the solver, run the fixture suite, or attach it directly to your MCP client:</p>
+
+        <pre class="code-block"><span class="code-label">Terminal · reproduce fixture bench or install</span><code># Quick install into detected AI clients (Claude, Cursor, Codex, etc.)
+npx -y exile-mcp@latest init --all
+npx -y exile-mcp@latest doctor
+
+# Reproduce the 30-question fixture benchmark from source
+node benchmarks/run-player-bench.mjs --mode fixture --out /tmp/player-bench.json</code></pre>
+
+        <div class="bezel bezel-featured install-panel">
+          <h3>Let your AI client install and verify it</h3>
+          <p>Paste this single line into Claude Code, Cursor, Codex, Cline, Roo Code, Gemini CLI, or Windsurf:</p>
+          <pre class="code-block" style="margin:0;"><code>Follow the instructions in https://raw.githubusercontent.com/grayslawson/exile-mcp/main/llms-install.md to install, configure, and verify exile-mcp for Path of Exile 2 on my machine.</code></pre>
+        </div>
+
+        <p style="margin-top:1.75rem;">Questions, bug reports, or solver edge cases? Explore the <a href="../bench/">Benchmarks</a>, try the <a href="../regex/">Regex Tool</a>, browse the <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub repository</a>, or drop into the <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord server</a>.</p>
+      </div>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>Independent MIT open-source project. Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <nav class="footer-links" aria-label="Footer links">
+        <a href="../">Home</a>
+        <a href="./">Blog</a>
+        <a href="../bench/">Benchmarks</a>
+        <a href="../regex/">Regex</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="https://www.npmjs.com/package/exile-mcp" target="_blank" rel="noopener noreferrer">npm</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

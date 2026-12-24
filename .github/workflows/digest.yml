@@ -1,0 +1,102 @@
+name: Weekly PoE 2 Digest
+
+on:
+  schedule:
+    # Weekly Mondays at 16:00 UTC
+    - cron: "0 16 * * 1"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run digest builder in offline --dry-run mode (no Discord post)"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  build-digest:
+    name: Build & Publish Rolling site-digest Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Build project and generate weekly digest
+        env:
+          DISCORD_ANNOUNCEMENTS_WEBHOOK_URL: ${{ secrets.DISCORD_ANNOUNCEMENTS_WEBHOOK_URL }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund && npm run build
+          if [ "${DRY_RUN:-false}" = "true" ]; then
+            node scripts/build-digest.mjs --dry-run --out dist-digest
+          else
+            node scripts/build-digest.mjs --out dist-digest --post-discord
+          fi
+
+      - name: Prepare checksums and release notes
+        run: |
+          set -euo pipefail
+          (cd dist-digest && sha256sum digest.json index.html feed.xml > DIGEST_SHA256SUMS.txt)
+          node --input-type=module - <<'EOF'
+          import { readFileSync, writeFileSync } from "node:fs";
+          const d = JSON.parse(readFileSync("dist-digest/digest.json", "utf8"));
+          const lines = [
+            `Rolling weekly PoE 2 digest release (\`site-digest\`).`,
+            ``,
+            `- **Week:** \`${d.weekId}\``,
+            `- **Patch:** \`${d.patch}\``,
+            `- **League:** \`${d.league}\``,
+            `- **Generated:** \`${d.generatedAt}\``,
+            `- **Exchange rate:** \`${d.market.exPerDiv} ex per div\` (\`${d.market.source}\`)`,
+            `- **Build index:** \`${d.buildIndex.source}\` (${d.buildIndex.buildsUpserted || 0} rows)`,
+            `- **Data channel:** \`${d.dataChannel.source}\``,
+            `- **Creator pulse:** \`${d.creators.source}\` (${d.creators.videoCount || 0} recent videos)`,
+            ``,
+            `Assets: \`digest.json\`, \`index.html\`, \`feed.xml\`, \`DIGEST_SHA256SUMS.txt\`.`,
+            `This release updates rolling digest assets only and never commits to \`main\` or cuts a semver release.`,
+          ];
+          writeFileSync("dist-digest/DIGEST_NOTES.md", `${lines.join("\n")}\n`, "utf8");
+          EOF
+
+      - name: Publish assets to rolling site-digest GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="site-digest"
+          assets=(
+            dist-digest/digest.json
+            dist-digest/index.html
+            dist-digest/feed.xml
+            dist-digest/DIGEST_SHA256SUMS.txt
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" --clobber "${assets[@]}"
+            gh release edit "$TAG" \
+              --title "Rolling Weekly PoE 2 Digest (site-digest)" \
+              --notes-file dist-digest/DIGEST_NOTES.md \
+              --prerelease=true \
+              --latest=false
+          else
+            gh release create "$TAG" \
+              --title "Rolling Weekly PoE 2 Digest (site-digest)" \
+              --notes-file dist-digest/DIGEST_NOTES.md \
+              --prerelease \
+              --latest=false \
+              "${assets[@]}"
+          fi

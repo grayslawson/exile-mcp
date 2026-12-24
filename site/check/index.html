@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Is It in PoE 2? Removed-Item &amp; Live-Catalog Checker — exile-mcp</title>
+  <meta name="description" content="Instant client-side check for Path of Exile 2 (1.0.1) crafting currencies, omens, benches, alloys, and removed PoE 1 items like Orb of Alteration and Crafting Bench.">
+  <meta name="theme-color" content="#07070b">
+  <link rel="icon" href="../mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../styles.css">
+  <style>
+    .tool-page { padding-block: 7rem 4rem; }
+    .tool-head { max-width: 54rem; margin-bottom: 1.75rem; }
+    .tool-sub { color: var(--parchment-dim); font-size: 1.02rem; margin: 0.9rem 0 0; }
+    .search-shell { padding: 1.25rem 1.35rem; margin-bottom: 1.25rem; }
+    .search-input { width: 100%; padding: 0.95rem 1.15rem; border-radius: var(--radius-md); border: 1px solid var(--gold-line-strong); background: #06070c; color: var(--parchment); font-size: 1.08rem; font-family: var(--font-body); }
+    .search-input:focus { outline: none; box-shadow: 0 0 0 3px rgba(214, 173, 96, 0.2); }
+    .quick-row { display: flex; flex-wrap: wrap; gap: 0.42rem; margin-top: 0.9rem; }
+    .chip { padding: 0.34rem 0.72rem; border-radius: 999px; border: 1px solid var(--hairline-strong); background: rgba(7, 7, 11, 0.55); color: var(--parchment-dim); font-size: 0.8rem; font-weight: 500; }
+    .chip:hover { border-color: var(--gold-line-strong); color: var(--parchment); }
+    .chip.is-active { background: var(--gold-soft); border-color: var(--gold-line-strong); color: var(--gold-bright); font-weight: 600; }
+    .filter-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; margin-top: 1rem; padding-top: 0.9rem; border-top: 1px solid var(--hairline); }
+    .count-note { font-family: var(--font-mono); font-size: 0.76rem; color: var(--stone); }
+    .verdict-card { margin-bottom: 1.25rem; }
+    .verdict-core { padding: 1.35rem 1.5rem; display: grid; gap: 0.6rem; }
+    .verdict-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; }
+    .verdict-title { font-family: var(--font-display); font-size: 1.45rem; font-weight: 700; }
+    .verdict-answer { font-size: 0.98rem; color: var(--parchment-dim); margin: 0; }
+    .verdict-alt { padding: 0.72rem 0.9rem; border-radius: var(--radius-sm); background: rgba(7, 7, 11, 0.55); border: 1px solid var(--hairline); font-size: 0.88rem; color: var(--parchment); }
+    .results-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0.8rem; }
+    .item-card { padding: 1rem 1.1rem; border-radius: var(--radius-md); border: 1px solid var(--hairline); background: var(--surface-core); display: grid; gap: 0.45rem; align-content: start; }
+    .item-card.is-live { border-color: rgba(94, 230, 142, 0.22); }
+    .item-card.is-verified { border-color: var(--gold-line); }
+    .item-card.is-removed { border-color: var(--poe-danger-line); background: linear-gradient(180deg, rgba(220, 53, 69, 0.08), var(--surface-core)); }
+    .item-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
+    .item-name { font-weight: 700; font-size: 0.96rem; color: var(--parchment); }
+    .item-reason { margin: 0; font-size: 0.83rem; color: var(--stone); line-height: 1.5; }
+    .item-alt { margin: 0; font-size: 0.8rem; color: var(--parchment-dim); }
+    .item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-family: var(--font-mono); font-size: 0.7rem; color: var(--stone-dim); }
+    .cta-strip { margin-top: 2rem; }
+    .cta-inner { padding: 1.25rem 1.45rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 1.5rem; }
+    .cta-cmd { display: inline-flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0.55rem 0.45rem 0.9rem; border-radius: 999px; background: #06070c; border: 1px solid var(--gold-line); font-family: var(--font-mono); font-size: 0.8rem; color: var(--parchment); }
+    .cta-cmd button { padding: 0.28rem 0.72rem; border-radius: 999px; border: 1px solid var(--gold-line-strong); background: var(--gold-soft); color: var(--gold-bright); font-size: 0.74rem; font-weight: 600; }
+    .small-btn { padding: 0.48rem 0.92rem; border-radius: 999px; border: 1px solid var(--gold-line); background: rgba(255, 248, 232, 0.04); color: var(--parchment); font-size: 0.82rem; font-weight: 600; text-decoration: none; }
+    .small-btn:hover { border-color: var(--gold-line-strong); background: var(--gold-soft); color: var(--gold-bright); }
+    .more-wrap { display: flex; justify-content: center; margin-top: 1.25rem; }
+    .nav-links a[aria-current="page"] { color: var(--gold-bright); background: rgba(214, 173, 96, 0.12); }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to item checker</a>
+
+  <header class="nav-dock">
+    <div class="nav-island">
+      <a class="brand" href="../">
+        <img src="../mark.svg" width="28" height="28" alt="">
+        <span>exile-mcp</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="../">Home</a>
+        <a href="../regex/">Regex</a>
+        <a href="../check/" aria-current="page">Item Check</a>
+        <a href="../bench/">Bench</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+      <a class="nav-cta" href="../#install">
+        <span>Install</span>
+        <span class="cta-circle" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </span>
+      </a>
+    </div>
+  </header>
+
+  <main id="main" class="tool-page">
+    <div class="wrap">
+      <div class="tool-head">
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Path of Exile 2 · 1.0.1 · Live-Catalog Allowlist</p>
+        <h1>Is It in <span class="accent-gold">PoE 2?</span></h1>
+        <p class="tool-sub">Instant client-side check across <code>data/live-catalog-1.0.json</code>, <code>VERIFIED_NON_EXCHANGE_1_0</code> (with official GGG patch-note sources), and the <code>REMOVED_OR_LEGACY</code> blocklist enforced in <code>src/crafting/validate.ts</code>.</p>
+      </div>
+
+      <section class="bezel" aria-label="Search PoE 2 catalog">
+        <div class="bezel-core search-shell">
+          <label class="sr-only" for="item-search">Search crafting currency, omen, bench, or legacy item</label>
+          <input id="item-search" class="search-input" type="search" placeholder="Try: Orb of Alteration, Crafting Bench, Omen of Corruption, Fracturing Orb, Bloodvial…" autocomplete="off">
+          <div class="quick-row" id="quick-row" aria-label="Quick checks"></div>
+          <div class="filter-bar">
+            <div class="chip-row" id="status-filters">
+              <button type="button" class="chip is-active" data-status="ALL">All</button>
+              <button type="button" class="chip" data-status="REMOVED_OR_LEGACY">Removed / Legacy</button>
+              <button type="button" class="chip" data-status="VERIFIED_NON_EXCHANGE_1_0">Verified Non-Exchange</button>
+              <button type="button" class="chip" data-status="LIVE">Live</button>
+            </div>
+            <span class="count-note" id="catalog-meta">Loading catalog…</span>
+          </div>
+        </div>
+      </section>
+
+      <div id="verdict-slot" aria-live="polite"></div>
+      <div class="results-grid" id="results-grid"></div>
+      <div class="more-wrap" id="more-wrap"></div>
+
+      <section class="bezel cta-strip" aria-label="Install exile-mcp">
+        <div class="bezel-core cta-inner">
+          <div>
+            <h3>Stop AI models from hallucinating PoE 1 orbs</h3>
+            <p class="tool-sub" style="font-size:0.9rem;margin-top:0.3rem;"><code>exile-mcp</code> blocks removed items automatically before you waste a single div or ex.</p>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.75rem;">
+            <span class="cta-cmd"><code>npx -y exile-mcp@latest init</code><button type="button" id="btn-copy-install">Copy</button></span>
+            <a class="small-btn" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Join Discord</a>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>MIT open source · GGG ToS-safe · Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <div class="footer-links">
+        <a href="../">Home</a>
+        <a href="../regex/">Regex Compiler</a>
+        <a href="../check/">Item Checker</a>
+        <a href="../bench/">30/30 Bench</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

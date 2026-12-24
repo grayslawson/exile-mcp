@@ -23,7 +23,7 @@ Before editing any MCP config, verify Node.js `>=24` is available:
 node -v
 ```
 
-If Node.js is older than v24, install or switch to Node 24 or later (for example, `nvm install 24 && nvm use 24`), or use the multi-stage Docker image (`ghcr.io/grayslawson/exile-mcp:alpha`).
+If Node.js is older than v24, install or switch to Node 24 or later (for example, `nvm install 24 && nvm use 24`), or use the multi-stage Docker image (`ghcr.io/grayslawson/exile-mcp:latest`).
 
 No API keys, build steps, or external services are required for core operation.
 
@@ -121,7 +121,7 @@ Or via Docker:
 ```bash
 docker run -d --name exile-mcp -p 8091:8091 \
   -e EXILE_MCP_TOKEN=your-secret-token \
-  ghcr.io/grayslawson/exile-mcp:alpha
+  ghcr.io/grayslawson/exile-mcp:latest
 ```
 
 ---
@@ -167,8 +167,8 @@ echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":
 
 ## 6. Post-Install Guidance for Agents
 
-When answering Path of Exile 2 (`1.0.0c`) questions with `exile-mcp`:
+When answering Path of Exile 2 (`1.0.1`) questions with `exile-mcp`:
 1. Call `exile-mcp_status` or `poe2_module` (`action: "call", tool: "poe2_memory", args: { action: "get" }`) to check active league/patch/PoB2 availability and player preferences.
 2. Validate crafting sequences with `poe2_craft_coach`, `poe2_craft_plan`, `poe2_craft_next`, and `poe2_craft_validate` (via `poe2_module` in `core` profile) before suggesting steps.
-3. Never mix PoE 1 mechanics (Orb of Alteration, Orb of Scouring, Crafting Bench, 75% block cap) into PoE 2 `1.0.0c` answers.
+3. Never mix PoE 1 mechanics (Orb of Alteration, Orb of Scouring, Crafting Bench, 75% block cap) into PoE 2 `1.0.1` answers.
 4. Use [`docs/MCP-CLIENTS.md`](docs/MCP-CLIENTS.md) for full 18-client, Docker, Nix, and Kubernetes/Helm deployment details.

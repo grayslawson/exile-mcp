@@ -16,6 +16,7 @@ import {
   buildToolUiMeta,
   buildWaystoneRegexCard,
   escapeHtml,
+  formatUiCardMarkdown,
   MCP_APP_MIME_TYPE,
   MCP_UI_RESOURCES,
   renderBatchPriceCardAppHtml,
@@ -23,6 +24,7 @@ import {
   renderFilterDiffCardAppHtml,
   renderPeerDiffCardAppHtml,
   renderPriceCardAppHtml,
+  renderUiCardSvg,
   sanitizeHttpsUrl,
   type ExileMcpUiCard,
 } from "./uiCards.js";
@@ -943,6 +945,102 @@ describe("MCP 2026-07-28 Interactive Elicitation (elicitation.ts)", () => {
     for (const sample of samples) {
       const check = checkPoe2Copy(sample);
       expect(check.ok, `Glossary violations in: ${sample} -> ${JSON.stringify(check.issues)}`).toBe(true);
+    }
+  });
+});
+
+describe("Shareable Proof Receipt Cards (SVG & Markdown)", () => {
+  it("renderUiCardSvg escapes XML/XSS payloads, uses dark-gold tokens, and includes footer attribution", () => {
+    const malicious: ExileMcpUiCard = {
+      schemaVersion: "1.0",
+      kind: "craft_plan",
+      title: `Craft <script>alert("xss")</script> & Ring`,
+      subtitle: `'><img src=x onerror=alert(1)>`,
+      badges: [{ label: `CRAFT <bad>`, tone: "positive" }],
+      stats: [
+        { label: `Expected & Cost`, value: `145.5 ex <svg>`, hint: `Compare "buy"`, tone: "gold" },
+        { label: "Bailout", value: `210 ex`, hint: `Stop at line`, tone: "warning" },
+      ],
+      steps: [
+        { index: 1, title: `Step <1>`, detail: `Omen & Exalt`, cost: `48 ex` },
+      ],
+      warnings: [`Warn <script>evil()</script> & stop`],
+    };
+
+    const svg = renderUiCardSvg(malicious);
+    expect(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg"')).toBe(true);
+    expect(svg.endsWith("</svg>")).toBe(true);
+    expect(svg).toContain("#0d0f14");
+    expect(svg).toContain("#151923");
+    expect(svg).toContain("#c9a255");
+    expect(svg).toContain("exile-mcp · grayslawson.github.io/exile-mcp");
+    expect(svg).not.toContain("<script>");
+    expect(svg).not.toContain("<img ");
+    expect(svg).not.toContain("<bad>");
+    expect(svg).toContain("&lt;script&gt;");
+    expect(svg).toContain("&amp;");
+    expect(svg).toContain("&quot;xss&quot;");
+    expect(svg).toContain("&#39;");
+  });
+
+  it("formatUiCardMarkdown produces clean Reddit/Discord markdown with attribution and passes glossary check", () => {
+    const card = buildCraftPlanCard({
+      base: "Breach Ring",
+      ilvl: 82,
+      targets: ["T1 maximum Life", "T1 Fire Resistance"],
+      expected_cost_exalted: 145.5,
+      p50_exalted: 120,
+      p80_exalted: 210,
+      p95_exalted: 340,
+      buy_exalted: 260,
+      bailout_exalted: 210,
+      trade_vs_craft: "CRAFT",
+      solver: "ssp_mdp",
+      steps: [
+        {
+          step: 1,
+          action: "Omen of Sinistral Exaltation + Perfect Exalted Orb",
+          cost_exalted: 48,
+          hit_prob: 0.28,
+          notes: "Targets prefix life pool",
+          recovery: {
+            onHit: "Lock prefix and slam suffix",
+            onMiss: "Use Omen of Whittling",
+          },
+        },
+      ],
+    });
+
+    const md = formatUiCardMarkdown(card);
+    expect(md).toContain("**Craft Plan: Breach Ring (ilvl 82)**");
+    expect(md).toContain("`[CRAFT]`");
+    expect(md).toContain("- **Expected Cost:** 145.5 ex");
+    expect(md).toContain("1. **Omen of Sinistral Exaltation + Perfect Exalted Orb** (48 ex)");
+    expect(md).toContain("hit: Lock prefix and slam suffix");
+    expect(md).toContain("miss: Use Omen of Whittling");
+    expect(md).toContain("exile-mcp · https://grayslawson.github.io/exile-mcp");
+    expect(checkPoe2Copy(md).ok, JSON.stringify(checkPoe2Copy(md).issues)).toBe(true);
+  });
+
+  it("renders Copy Summary and Download Card buttons with canvas PNG + SVG fallback across all 5 app shells", () => {
+    const shells = [
+      renderCraftCardAppHtml(),
+      renderPriceCardAppHtml(),
+      renderBatchPriceCardAppHtml(),
+      renderPeerDiffCardAppHtml(),
+      renderFilterDiffCardAppHtml(),
+    ];
+    for (const html of shells) {
+      expect(html).toContain('id="btn-copy-summary"');
+      expect(html).toContain(">Copy Summary</button>");
+      expect(html).toContain('id="btn-download-card"');
+      expect(html).toContain(">Download Card</button>");
+      expect(html).toContain("exile-mcp · grayslawson.github.io/exile-mcp");
+      expect(html).toContain('createElement("canvas")');
+      expect(html).toContain('".svg"');
+      expect(html).toContain('".png"');
+      expect(html).not.toMatch(/<script[^>]+src=/i);
+      expect(html).not.toMatch(/<link[^>]+href=/i);
     }
   });
 });
