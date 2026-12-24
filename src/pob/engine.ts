@@ -35,6 +35,17 @@ export function buildSafeEngineEnv(env: Env = process.env): NodeJS.ProcessEnv {
   return safe;
 }
 
+/** POSIX must skip PoB2's Windows runtime/*.dll; `;;` tells LuaJIT to append its default C module paths. */
+export function buildEngineLuaCpath(
+  runtime: string,
+  platform: NodeJS.Platform = process.platform,
+  existingCpath?: string,
+): string {
+  const entry = join(runtime, platform === "win32" ? "?.dll" : "?.so");
+  const inherited = existingCpath?.trim();
+  return inherited ? `${entry};${inherited}` : `${entry};;`;
+}
+
 function resolveIdleTimeoutMs(env: Env = process.env): number {
   const raw = env.EXILE_MCP_POB_IDLE_MS?.trim();
   if (raw) {
@@ -668,7 +679,7 @@ function startLocal(cfg: Extract<EngineConfig, { mode: "local" }>, envOverride?:
     ...buildSafeEngineEnv(baseEnv),
     ENGINE_DIR,
     LUA_PATH: `${[join(runtime, "lua", "?.lua"), join(runtime, "lua", "?", "init.lua"), "./?.lua"].join(";")};;`,
-    LUA_CPATH: `${[join(runtime, "?.dll"), join(runtime, "?.so")].join(";")};;`,
+    LUA_CPATH: buildEngineLuaCpath(runtime, process.platform, baseEnv.LUA_CPATH),
   };
   const engineLua = join(ENGINE_DIR, "engine.lua");
   const stdio: ["pipe", "pipe", "pipe"] = ["pipe", "pipe", "pipe"];
