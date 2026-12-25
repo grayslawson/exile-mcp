@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { localizeItemClass, resolveBundledModPool } from "../data/pools.js";
+import { extractUnknownModTemplates } from "../mcp/telemetry.js";
 import { runCraftCoach } from "./coach.js";
 import { KNOWN_MOD_WORDINGS, isFlavourProseLine, isKnownModWording, normalizeModWording } from "./mod-wordings.js";
 import { parsePoe2Item } from "./parser.js";
@@ -74,6 +75,17 @@ const TELEMETRY_MODS = [
   "+(#-#)% to Lightning Resistance",
   "+(10-15)% to Lightning Resistance",
   "+39% to Lightning Resistance",
+  // 2026-12-24 telemetry: Essence of the Breach max quality, unique gloves, and anoints
+  "+#% to Maximum Quality",
+  "+20% to Maximum Quality",
+  "#% increased Skill Speed",
+  "10% increased Skill Speed",
+  "#% reduced maximum Mana",
+  "15% reduced maximum Mana",
+  "Share Charges with Allies in your Presence",
+  "Allocates Jack of all Trades",
+  "Allocates Stormcharged",
+  "Allocates Mind Over Matter",
 ];
 
 describe("real 1.0 mod wordings and flavour prose", () => {
@@ -117,6 +129,22 @@ describe("real 1.0 mod wordings and flavour prose", () => {
     const parsed = parsePoe2Item(itemText);
     expect(parsed.explicits).toEqual(REAL_MODS);
     expect(parsed.explicits.join("\n")).not.toMatch(/dead remember|sea keeps/);
+  });
+
+  it("suppresses anoints and telemetry-reported 1.0 mods in extractUnknownModTemplates", () => {
+    const result = extractUnknownModTemplates(
+      {
+        modBreakdown: [
+          { line: "Allocates Jack of all Trades", tier: null, side: "unknown" },
+          { line: "+20% to Maximum Quality", tier: null, side: "unknown" },
+          { line: "12% increased Skill Speed", tier: null, side: "unknown" },
+          { line: "15% reduced maximum Mana", tier: null, side: "unknown" },
+          { line: "Share Charges with Allies in your Presence", tier: null, side: "unknown" },
+        ],
+      },
+      "poe2_price_item",
+    );
+    expect(result).toBe(0);
   });
 });
 
