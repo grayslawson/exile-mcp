@@ -13,8 +13,10 @@ import {
   fetchCommunityCalibration,
   getLocalSessionStats,
   getMonthlyAnonymousId,
+  getNightlyTelemetryNotice,
   getOptInTelemetryTip,
   isInternalTelemetry,
+  isNightlyVersion,
   isTelemetryEnabled,
   loadUserConfig,
   parseSoldPriceToEx,
@@ -132,6 +134,71 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
     const reloaded = loadUserConfig(cfgPath);
     expect(reloaded.installId).toBe(enabled.installId);
     expect(reloaded.telemetryEnabled).toBe(true);
+  });
+
+  it("enables anonymous expanded diagnostics by default on @nightly only while honoring all opt-outs", async () => {
+    const dir = mkTmp("exile-tel-nightly-");
+    const cfgPath = path.join(dir, "config.json");
+    const nightlyVer = "1.1.0-nightly.20261225";
+
+    expect(isNightlyVersion(nightlyVer)).toBe(true);
+    expect(isNightlyVersion("1.0.0")).toBe(false);
+    expect(isNightlyVersion("1.0.0-rc.1")).toBe(false);
+
+    // Stable stays strictly OFF; nightly defaults ON when unprompted
+    expect(isTelemetryEnabled(cfgPath, "1.0.0")).toBe(false);
+    expect(isTelemetryEnabled(cfgPath, nightlyVer)).toBe(true);
+    expect(getNightlyTelemetryNotice(cfgPath, nightlyVer)).toContain("exile-mcp telemetry disable");
+    expect(getNightlyTelemetryNotice(cfgPath, "1.0.0")).toBeUndefined();
+    expect(getOptInTelemetryTip(cfgPath, nightlyVer)).toBeUndefined();
+
+    // DO_NOT_TRACK=1 and EXILE_MCP_TELEMETRY=0 override nightly default
+    process.env.DO_NOT_TRACK = "1";
+    expect(isTelemetryEnabled(cfgPath, nightlyVer)).toBe(false);
+    delete process.env.DO_NOT_TRACK;
+
+    process.env.EXILE_MCP_TELEMETRY = "0";
+    expect(isTelemetryEnabled(cfgPath, nightlyVer)).toBe(false);
+    delete process.env.EXILE_MCP_TELEMETRY;
+
+    // Sends expanded sanitized diagnostics on nightly
+    const sent: Array<{ payload: Record<string, unknown> }> = [];
+    const mockFetch = vi.fn(async (_url: string, init?: RequestInit) => {
+      sent.push(JSON.parse(String(init?.body ?? "{}")) as { payload: Record<string, unknown> });
+      return new Response(JSON.stringify({ ok: true }), { status: 202 });
+    });
+    recordOptInToolOutcome({
+      tool: "poe2_trade_search",
+      args: { base_type: "Gold Ring" },
+      ok: false,
+      latencyMs: 42.3,
+      version: nightlyVer,
+      patch: "1.0.0",
+      diagnostics: {
+        tradeQueue: {
+          requestsSent: 3,
+          retries429: 1,
+          staleHits: 1,
+          preemptions: 2,
+          activeDepth: 1,
+        },
+        errorFingerprint: "Error: failed in /Users/alice/secret.ts for user@example.com",
+      },
+      configPath: cfgPath,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const diag = sent[0]?.payload.diagnostics as Record<string, unknown>;
+    expect(diag.channel).toBe("nightly");
+    expect((diag.tradeQueue as Record<string, unknown>).retries429).toBe(1);
+    expect(String(diag.errorFingerprint)).not.toContain("/Users/alice");
+    expect(String(diag.errorFingerprint)).not.toContain("user@example.com");
+
+    // Explicit disable persists telemetryPrompted=true and keeps nightly OFF
+    setTelemetryPreference(false, { configPath: cfgPath });
+    expect(isTelemetryEnabled(cfgPath, nightlyVer)).toBe(false);
+    expect(getNightlyTelemetryNotice(cfgPath, nightlyVer)).toBeUndefined();
   });
 
   it("returns an opt-in telemetry tip only when unprompted, disabled, and DO_NOT_TRACK is unset", () => {

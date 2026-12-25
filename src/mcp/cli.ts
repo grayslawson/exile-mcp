@@ -80,8 +80,10 @@ import { formatDoctorReport, runDoctor } from "./doctor.js";
 import { runInit } from "./init.js";
 import {
   buildSampleTelemetryPreview,
+  getNightlyTelemetryNotice,
   getOptInTelemetryTip,
   getUserConfigPath,
+  isNightlyVersion,
   isTelemetryEnabled,
   loadUserConfig,
   resolveTelemetryEndpoint,
@@ -705,9 +707,13 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
           `exile-mcp HTTP server v${EXILE_MCP_VERSION} listening on http://${displayHost}:${port} ` +
             `(${token ? "bearer auth enabled" : "local loopback, no token"} · profile: ${profile} · local files: ${allowLocalFiles ? "enabled" : "disabled"} · MCP: /mcp, OpenAPI: /openapi.json, REST: /api/tools/:name)`,
         );
+        const nightlyNotice = getNightlyTelemetryNotice();
+        if (nightlyNotice) console.error(nightlyNotice);
       });
       return 0;
     }
+    const nightlyNotice = getNightlyTelemetryNotice();
+    if (nightlyNotice) console.error(nightlyNotice);
     startStdioServer({ dataPath, defaultLeague, profile });
     return 0;
   }
@@ -765,7 +771,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       `  written: ${res.written.length}`,
       `  unchanged: ${res.unchanged.length}`,
       ...(res.skipped.length > 0 ? [`  skipped (preserved untouched): ${res.skipped.length}`] : []),
-      `  anonymous telemetry: ${telemetryEnabled ? "ENABLED (opt-in)" : "OFF (default — run 'exile-mcp telemetry enable' to opt in)"}`,
+      `  anonymous telemetry: ${telemetryEnabled ? (isNightlyVersion() && !loadUserConfig().telemetryEnabled ? "ENABLED (nightly default — run 'exile-mcp telemetry disable' or set DO_NOT_TRACK=1 to opt out)" : "ENABLED (opt-in)") : loadUserConfig().telemetryPrompted ? "OFF (opted out)" : "OFF (default — run 'exile-mcp telemetry enable' to opt in)"}`,
       ...res.written.map((f) => `  + ${f}`),
       ...res.skipped.map((s) => `  ! SKIPPED ${s.path}: ${s.reason}`),
     ]);
@@ -799,8 +805,8 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
     const cfg = loadUserConfig();
     const enabled = isTelemetryEnabled();
     const endpoint = resolveTelemetryEndpoint(endpointOverride);
-    printOutput({ enabled, endpoint, configPath: getUserConfigPath(), ...cfg }, asJson, [
-      `exile-mcp telemetry: ${enabled ? "ENABLED (opt-in)" : "OFF (default)"}`,
+    printOutput({ enabled, nightlyDefault: isNightlyVersion() && !cfg.telemetryPrompted && !cfg.telemetryEnabled, endpoint, configPath: getUserConfigPath(), ...cfg }, asJson, [
+      `exile-mcp telemetry: ${enabled ? (isNightlyVersion() && !cfg.telemetryEnabled ? "ENABLED (nightly default — opt out via 'exile-mcp telemetry disable' or DO_NOT_TRACK=1)" : "ENABLED (opt-in)") : cfg.telemetryPrompted ? "OFF (opted out)" : "OFF (default)"}`,
       `  Config: ${getUserConfigPath()}`,
       `  Endpoint: ${endpoint}`,
       `  Commands: exile-mcp telemetry enable | disable | preview`,

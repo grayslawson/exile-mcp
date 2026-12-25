@@ -135,7 +135,8 @@ import {
 import { submitUserFeedback, type FeedbackKind } from "./feedback.js";
 import { handlePlayerMemory, loadPlayerMemory, type PlayerMemoryInput } from "./memory.js";
 import { createMcpTaskManager, MCP_TASKS_EXTENSION_ID } from "./tasks.js";
-import { extractTelemetryOutcome, getOptInTelemetryTip, recordOptInToolOutcome, submitSaleReport } from "./telemetry.js";
+import { getTrade2QueueMetrics } from "../trade/queue.js";
+import { extractTelemetryOutcome, getOptInTelemetryTip, isNightlyVersion, recordOptInToolOutcome, submitSaleReport } from "./telemetry.js";
 import {
   buildToolUiMeta,
   MCP_APP_MIME_TYPE,
@@ -3570,6 +3571,54 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           }
         }
 
+        let nightlyDiagnostics:
+          | {
+              tradeQueue: Record<string, number>;
+              errorFingerprint?: string;
+            }
+          | undefined;
+        if (isNightlyVersion(EXILE_MCP_VERSION)) {
+          const rl = getTradeRateLimitStats();
+          const qm = getTrade2QueueMetrics();
+          const errFn =
+            err instanceof Error && typeof err.stack === "string"
+              ? err.stack
+                  .split("\n")[1]
+                  ?.match(/^\s*at\s+([^\s(]+)/)?.[1]
+              : undefined;
+          const resErrText =
+            !effectiveOk &&
+            resObj &&
+            Array.isArray(resObj.content) &&
+            typeof (resObj.content[0] as { text?: unknown } | undefined)?.text === "string"
+              ? String((resObj.content[0] as { text: string }).text).split("\n")[0]
+              : undefined;
+          const errRaw =
+            err instanceof Error
+              ? `${err.name}: ${err.message}${errFn ? ` @ ${errFn}` : ""}`
+              : resErrText;
+          nightlyDiagnostics = {
+            tradeQueue: {
+              requestsSent: rl.requestsSent,
+              cacheHits: rl.cacheHits,
+              cacheMisses: rl.cacheMisses,
+              dedupHits: rl.dedupHits ?? rl.deduped,
+              staleHits: rl.staleHits ?? 0,
+              proactiveWaitMs: rl.proactiveWaitMs,
+              retries429: rl.retries429,
+              cloudflareBlocks: rl.cloudflareBlocks,
+              queueWaitMsTotal: rl.queueWaitMsTotal ?? 0,
+              totalEnqueued: qm.totalEnqueued,
+              totalAborted: qm.totalAborted,
+              totalRejectedFull: qm.totalRejectedFull,
+              preemptions: qm.preemptions,
+              maxDepthObserved: qm.maxDepthObserved,
+              activeDepth: rl.queue?.totalDepth ?? 0,
+            },
+            ...(errRaw ? { errorFingerprint: errRaw } : {}),
+          };
+        }
+
         recordOptInToolOutcome({
           tool: name,
           args,
@@ -3580,6 +3629,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           clientName: clientInfo.name,
           clientVersion: clientInfo.version,
           summary: extractTelemetryOutcome(name, response, err),
+          ...(nightlyDiagnostics ? { diagnostics: nightlyDiagnostics } : {}),
         });
         return response;
       };

@@ -2,10 +2,23 @@
 
 const TOKEN_ENV = "EXILE_MCP_POESESSID";
 const TOKEN_PLACEHOLDER = "your-poesessid";
-const NPX_ARGS = ["-y", "exile-mcp@latest"];
+const DEFAULT_CHANNEL_TAG = "latest";
+const NIGHTLY_CHANNEL_TAG = "nightly";
+
+function activeTag() {
+  return nightlyToggle && nightlyToggle.checked ? NIGHTLY_CHANNEL_TAG : DEFAULT_CHANNEL_TAG;
+}
+
+function activePkg() {
+  return `exile-mcp@${activeTag()}`;
+}
+
+function npxArgs() {
+  return ["-y", activePkg()];
+}
 
 function mcpJson(withSession, rootKey = "mcpServers") {
-  const server = { command: "npx", args: NPX_ARGS };
+  const server = { command: "npx", args: npxArgs() };
   if (withSession) {
     server.env = { [TOKEN_ENV]: TOKEN_PLACEHOLDER };
   }
@@ -20,11 +33,11 @@ const MCP_CLIENTS = {
         : "Run in your project directory to install .mcp.json, skills, and PoE 2 1.0.1 rules.",
     snippet: (session) =>
       session
-        ? `claude mcp add exile-mcp -e ${TOKEN_ENV}=${TOKEN_PLACEHOLDER} -- npx ${NPX_ARGS.join(" ")}`
-        : "npx -y exile-mcp@latest init --claude",
+        ? `claude mcp add exile-mcp -e ${TOKEN_ENV}=${TOKEN_PLACEHOLDER} -- npx ${npxArgs().join(" ")}`
+        : `npx -y ${activePkg()} init --claude`,
   },
   cursor: {
-    hint: "Merge into .cursor/mcp.json in your workspace (or run npx -y exile-mcp@latest init --cursor).",
+    hint: () => `Merge into .cursor/mcp.json in your workspace (or run npx -y ${activePkg()} init --cursor).`,
     snippet: (session) => mcpJson(session),
   },
   "t3-code": {
@@ -33,7 +46,7 @@ const MCP_CLIENTS = {
         ? "Merge into your project .mcp.json for T3 Code."
         : "Install shared skills and MCP config for T3 Code in one command.",
     snippet: (session) =>
-      session ? mcpJson(true) : "npx -y exile-mcp@latest init --t3 --global",
+      session ? mcpJson(true) : `npx -y ${activePkg()} init --t3 --global`,
   },
   "claude-desktop": {
     hint: "Merge into claude_desktop_config.json and restart Claude Desktop.",
@@ -45,7 +58,7 @@ const MCP_CLIENTS = {
       [
         '[mcp_servers."exile-mcp"]',
         'command = "npx"',
-        `args = ${JSON.stringify(NPX_ARGS)}`,
+        `args = ${JSON.stringify(npxArgs())}`,
         ...(session
           ? ["", '[mcp_servers."exile-mcp".env]', `${TOKEN_ENV} = "${TOKEN_PLACEHOLDER}"`]
           : []),
@@ -64,7 +77,7 @@ const MCP_CLIENTS = {
         '  "mcpServers": {',
         '    "exile-mcp": {',
         '      "command": "npx",',
-        `      "args": ["-y", "exile-mcp@latest"]${envBlock}`,
+        `      "args": ["-y", "${activePkg()}"]${envBlock}`,
         "    }",
         "  }",
         "}",
@@ -75,7 +88,7 @@ const MCP_CLIENTS = {
         '    "exile-mcp": {',
         '      "source": "custom",',
         '      "command": "npx",',
-        `      "args": ["-y", "exile-mcp@latest"]${envBlock}`,
+        `      "args": ["-y", "${activePkg()}"]${envBlock}`,
         "    }",
         "  }",
         "}",
@@ -91,56 +104,66 @@ const MCP_CLIENTS = {
       session
         ? [
             `export ${TOKEN_ENV}="${TOKEN_PLACEHOLDER}"`,
-            "npx -y exile-mcp@latest init --openclaw",
+            `npx -y ${activePkg()} init --openclaw`,
           ].join("\n")
-        : "npx -y exile-mcp@latest init --openclaw",
+        : `npx -y ${activePkg()} init --openclaw`,
   },
 };
 
 const INSTALL_MODES = {
   prompt: {
-    hint: "Copy this 1-line prompt and paste it into Claude Code, Cursor, Codex, T3 Code, Cline, Roo Code, Gemini CLI, or Windsurf — your AI reads our always-current llms-install.md and sets everything up for you.",
-    snippet:
-      "Follow the instructions in https://raw.githubusercontent.com/grayslawson/exile-mcp/main/llms-install.md to install, configure, and verify exile-mcp for Path of Exile 2 on my machine.",
+    hint: () =>
+      activeTag() === NIGHTLY_CHANNEL_TAG
+        ? "Paste into your AI assistant to install @nightly (daily prerelease; anonymous diagnostics ON by default — opt out with DO_NOT_TRACK=1 or telemetry disable)."
+        : "Copy this 1-line prompt and paste it into Claude Code, Cursor, Codex, T3 Code, Cline, Roo Code, Gemini CLI, or Windsurf — your AI reads our always-current llms-install.md and sets everything up for you.",
+    snippet: () =>
+      activeTag() === NIGHTLY_CHANNEL_TAG
+        ? "Follow the instructions in https://raw.githubusercontent.com/grayslawson/exile-mcp/main/llms-install.md to install, configure, and verify exile-mcp@nightly (the opt-in nightly channel) for Path of Exile 2 on my machine."
+        : "Follow the instructions in https://raw.githubusercontent.com/grayslawson/exile-mcp/main/llms-install.md to install, configure, and verify exile-mcp for Path of Exile 2 on my machine.",
     footNote: "Always up to date: instructions live in llms-install.md on GitHub so you never copy stale setup commands.",
     footLink: "https://github.com/grayslawson/exile-mcp/blob/main/llms-install.md",
     footLabel: "Read llms-install.md →",
   },
   overlay: {
     hint: "Experimental (in active development): passive local browser HUD or Steam Overlay GeForce NOW mode. Requires Node 24+.",
-    snippet: [
-      "# Experimental local browser HUD",
-      "npx -y exile-mcp@latest overlay",
-      "",
-      "# Experimental GeForce NOW Steam Overlay mode",
-      "npx -y exile-mcp@latest overlay --mode gfn",
-    ].join("\n"),
+    snippet: () =>
+      [
+        "# Experimental local browser HUD",
+        `npx -y ${activePkg()} overlay`,
+        "",
+        "# Experimental GeForce NOW Steam Overlay mode",
+        `npx -y ${activePkg()} overlay --mode gfn`,
+      ].join("\n"),
     footNote: "Overlay is experimental while we polish in-game reactivity — AI Chat & CLI are the recommended v1.0 experience.",
     footLink: "https://github.com/grayslawson/exile-mcp/blob/main/docs/OVERLAY-AND-GFN.md",
     footLabel: "Experimental overlay notes →",
   },
   mcp: {
     hint: "One command auto-detects and configures Claude Code, Cursor, T3 Code, Claude Desktop, Codex, Cline, Roo, Gemini, Zed, and OpenClaw.",
-    snippet: [
-      "# Auto-install for all detected AI clients in 1 command",
-      "npx -y exile-mcp@latest init --all",
-      "",
-      "# Optional: verify everything is wired properly",
-      "npx -y exile-mcp@latest doctor",
-    ].join("\n"),
+    snippet: () =>
+      [
+        activeTag() === NIGHTLY_CHANNEL_TAG
+          ? "# Install daily @nightly prerelease for all detected AI clients (rollback: exile-mcp@latest)"
+          : "# Auto-install for all detected AI clients in 1 command",
+        `npx -y ${activePkg()} init --all`,
+        "",
+        "# Optional: verify everything is wired properly",
+        `npx -y ${activePkg()} doctor`,
+      ].join("\n"),
     footNote: "Fastest trick: paste https://github.com/grayslawson/exile-mcp into your AI chat and say 'Install exile-mcp'.",
     footLink: "https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md",
     footLabel: "All MCP client guides →",
   },
   cli: {
     hint: "No AI client and no overlay needed — run instant offline PoE 2 tools right from your terminal.",
-    snippet: [
-      "# Copy-pasteable 0-FP Waystone regex (<= 50 chars)",
-      "npx -y exile-mcp@latest regex compile --domain waystone --preset es_ci --max-chars 50",
-      "",
-      "# Auto-heal deprecated 1.0.1 BaseTypes in your loot filter",
-      "npx -y exile-mcp@latest filter restyle --filter @myfilter.filter --heal-deprecated",
-    ].join("\n"),
+    snippet: () =>
+      [
+        "# Copy-pasteable 0-FP Waystone regex (<= 50 chars)",
+        `npx -y ${activePkg()} regex compile --domain waystone --preset es_ci --max-chars 50`,
+        "",
+        "# Auto-heal deprecated 1.0.1 BaseTypes in your loot filter",
+        `npx -y ${activePkg()} filter restyle --filter @myfilter.filter --heal-deprecated`,
+      ].join("\n"),
     footNote: "Zero login, zero API key, 100% offline.",
     footLink: "https://github.com/grayslawson/exile-mcp/blob/main/docs/PLAYERS.md",
     footLabel: "Player quickstart guide →",
@@ -273,6 +296,8 @@ const installFootLink = document.getElementById("install-foot-link");
 const manualClientHint = document.getElementById("manual-client-hint");
 const manualClientCode = document.getElementById("manual-client-code");
 const sessionToggle = document.getElementById("toggle-poesessid");
+const nightlyToggle = document.getElementById("toggle-nightly");
+const channelBadge = document.getElementById("channel-badge");
 const copyInstallBtn = document.getElementById("copy-install-btn");
 const copyInstallLabel = copyInstallBtn ? copyInstallBtn.querySelector(".copy-label") : null;
 const copyManualBtn = document.getElementById("copy-manual-btn");
@@ -326,8 +351,14 @@ function renderMode(index) {
   }
 
   const cfg = INSTALL_MODES[modeKey];
-  installHint.textContent = cfg.hint;
-  installCode.textContent = cfg.snippet;
+  installHint.textContent = typeof cfg.hint === "function" ? cfg.hint() : cfg.hint;
+  installCode.textContent = typeof cfg.snippet === "function" ? cfg.snippet() : cfg.snippet;
+  if (channelBadge) {
+    channelBadge.innerHTML =
+      activeTag() === NIGHTLY_CHANNEL_TAG
+        ? "Nightly prerelease: <code>@nightly</code> (anonymous diagnostics ON; opt out: <code>DO_NOT_TRACK=1</code>)"
+        : "Stable channel: <code>@latest</code>";
+  }
   installFootNote.textContent = cfg.footNote;
   installFootLink.href = cfg.footLink;
   installFootLink.textContent = cfg.footLabel;
@@ -340,6 +371,13 @@ if (modeBtns.length > 0 && installCode) {
 
   if (sessionToggle) {
     sessionToggle.addEventListener("change", () => renderClient(activeClientIndex));
+  }
+
+  if (nightlyToggle) {
+    nightlyToggle.addEventListener("change", () => {
+      renderMode(activeModeIndex);
+      if (mcpAdvanced && !mcpAdvanced.hidden) renderClient(activeClientIndex);
+    });
   }
 
   if (copyInstallBtn && copyInstallLabel) {
