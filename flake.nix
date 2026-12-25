@@ -18,7 +18,7 @@
         {
           default = pkgs.stdenv.mkDerivation {
             pname = "exile-mcp";
-            version = "1.0.0"; # x-release-please-version
+            version = "1.1.0-nightly.20261225.2"; # x-release-please-version
             src = self;
 
             nativeBuildInputs = [ node pkgs.esbuild ];
