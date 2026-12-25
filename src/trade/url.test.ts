@@ -8,9 +8,11 @@ import {
   buildTrade2ExchangeUrl,
   buildTrade2SearchUrl,
   clearTrade2AllocateStatsRegistry,
+  clearTrade2DynamicStatsRegistry,
   DEFAULT_POE2_LEAGUE,
   getTrade2SkillLevelCap,
   registerTrade2AllocateStats,
+  registerTrade2DynamicStats,
   resolveTrade2Category,
   resolveTrade2Sort,
   resolveTrade2StatId,
@@ -1121,5 +1123,76 @@ describe("pricing 1.0.0 rules, synergy buckets, and legacy warnings", () => {
       map_tier: { min: 16 },
       map_magic_monsters: { min: 10 },
     });
+  });
+
+  it("resolves telemetry-reported 1.0 Darkness Enthroned, Ruby jewel, Grip of Kulemak, and Sanctum Relic stat filters", () => {
+    const explicitCases: Array<[string, string]> = [
+      ["#% increased effect of Socketed Augment Items", "explicit.stat_2081918629"],
+      ["This item gains bonuses from Socketed Items as though it was a Shield", "explicit.stat_2044810874"],
+      ["This item gains bonuses from Socketed Items as though it was a Helmet", "explicit.stat_1458343515"],
+      ["This item gains bonuses from Socketed Items as though it was a Body Armour", "explicit.stat_1087787187"],
+      ["This item gains bonuses from Socketed Items as though it was Gloves", "explicit.stat_1856590738"],
+      ["This item gains bonuses from Socketed Items as though it was Boots", "explicit.stat_2733960806"],
+      ["Gain # Rage on Melee Hit", "explicit.stat_2709367754"],
+      ["#% increased Damage with Warcries", "explicit.stat_1594812856"],
+      ["Projectiles have #% chance for an additional Projectile when Forking", "explicit.stat_3003542304"],
+    ];
+
+    for (const [text, expectedId] of explicitCases) {
+      const resolved = resolveTrade2StatId(text);
+      expect(resolved?.id, `expected "${text}" to resolve to ${expectedId}`).toBe(expectedId);
+    }
+
+    // Sanctum Relic context routes Movement Speed (including "Players have ..." phrasing) to sanctum.stat_1416455556
+    expect(resolveTrade2StatId("Players have #% increased Movement Speed", { base_type: "Urn Relic" })?.id).toBe(
+      "sanctum.stat_1416455556",
+    );
+    expect(resolveTrade2StatId("#% increased Movement Speed", { base_type: "Urn Relic" })?.id).toBe(
+      "sanctum.stat_1416455556",
+    );
+    expect(resolveTrade2StatId("#% increased Movement Speed", { category: "sanctum.relic" })?.id).toBe(
+      "sanctum.stat_1416455556",
+    );
+    // Non-relic gear still resolves to explicit Movement Speed
+    expect(resolveTrade2StatId("#% increased Movement Speed", { category: "armour.boots" })?.id).toBe(
+      "explicit.stat_2250533757",
+    );
+
+    const relicRes = buildTrade2SearchUrl({
+      base_type: "Urn Relic",
+      stats: [{ text: "Players have #% increased Movement Speed", min: 8 }],
+    });
+    expect(relicRes.unresolved_stats ?? []).toEqual([]);
+    expect(relicRes.resolved_stats?.[0]?.id).toBe("sanctum.stat_1416455556");
+
+    const jewelRes = buildTrade2SearchUrl({
+      base_type: "Ruby",
+      rarity: "magic",
+      stats: [
+        { text: "Gain # Rage on Melee Hit", min: 1 },
+        { text: "#% increased Damage with Warcries", min: 15 },
+      ],
+    });
+    expect(jewelRes.unresolved_stats ?? []).toEqual([]);
+    expect(jewelRes.resolved_stats?.map((s) => s.id)).toEqual([
+      "explicit.stat_2709367754",
+      "explicit.stat_1594812856",
+    ]);
+
+    // Dynamic stats prefer sanctum domain when base_type is a Sanctum Relic
+    try {
+      registerTrade2DynamicStats([
+        { id: "explicit.stat_9999991", text: "#% increased Test Relic Stat" },
+        { id: "sanctum.stat_9999992", text: "#% increased Test Relic Stat" },
+      ]);
+      expect(resolveTrade2StatId("#% increased Test Relic Stat", { base_type: "Urn Relic" })?.id).toBe(
+        "sanctum.stat_9999992",
+      );
+      expect(resolveTrade2StatId("#% increased Test Relic Stat", { category: "armour.boots" })?.id).toBe(
+        "explicit.stat_9999991",
+      );
+    } finally {
+      clearTrade2DynamicStatsRegistry();
+    }
   });
 });
