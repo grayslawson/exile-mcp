@@ -2535,7 +2535,7 @@ export function recordOptInOverlayAction(input: {
   configPath?: string;
   fetchImpl?: typeof fetch;
 }): boolean {
-  if (!isTelemetryEnabled(input.configPath)) return false;
+  if (!isTelemetryEnabled(input.configPath, input.version)) return false;
   const action = typeof input.action === "string" ? input.action.trim().toLowerCase() : "";
   if (!ALLOWED_OVERLAY_ACTIONS.has(action)) return false;
   const mode = input.mode === "gfn" ? "gfn" : input.mode === "local" ? "local" : null;
@@ -3018,11 +3018,12 @@ export function compareSessionToCommunity(
     statsPath?: string;
     cachePath?: string;
     configPath?: string;
+    version?: string;
     community?: CommunityCalibration | null;
   } = {},
 ): SessionCommunityComparison {
   const session = getLocalSessionStats({ statsPath: opts.statsPath });
-  if (!isTelemetryEnabled(opts.configPath)) {
+  if (!isTelemetryEnabled(opts.configPath, opts.version)) {
     return { optedIn: false, available: false, reason: "telemetry_disabled", session };
   }
   const community = opts.community !== undefined ? opts.community : readCachedCommunityCalibration({ cachePath: opts.cachePath });
