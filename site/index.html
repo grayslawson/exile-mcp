@@ -770,6 +770,13 @@
           <div class="bezel">
             <div class="bezel-core install-core" id="install-panel" role="tabpanel" aria-labelledby="mode-prompt">
               <div class="install-body">
+                <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.5rem; margin-bottom:0.65rem; padding-bottom:0.6rem; border-bottom:1px solid var(--hairline);">
+                  <label class="session-toggle" style="margin:0;">
+                    <input type="checkbox" id="toggle-nightly">
+                    <span>Use <strong>Nightly</strong> channel (<code>@nightly</code> daily builds from <code>main</code>)</span>
+                  </label>
+                  <span id="channel-badge" style="font-size:0.78rem; color:var(--stone);">Stable channel: <code>@latest</code></span>
+                </div>
                 <div class="install-meta">
                   <div class="install-hint" id="install-hint">
                     Copy this 1-line prompt and paste it into Claude Code, Cursor, Codex, T3 Code, Cline, Roo Code, Gemini CLI, or Windsurf — your AI reads our always-current <code>llms-install.md</code> and sets everything up for you.

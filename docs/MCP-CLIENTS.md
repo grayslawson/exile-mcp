@@ -478,6 +478,21 @@ npx -y exile-mcp report-sale --item @item.txt --sold "4 div" --dry-run
 
 The installer uses `npx -y exile-mcp@latest` by default. Restart the MCP host to pick up a new release, or use `init --pin` when the workspace needs a fixed version. Run `exile-mcp upgrade --check` to check for package updates or `exile-mcp upgrade --refresh-skills` to refresh installed skills. Use `exile-mcp update-data` to validate and install updated game data into the local data directory.
 
+**Opt-in nightly channel (`@nightly`):** Daily prereleases from `main` publish at `05:00 UTC` under the npm `@nightly` dist-tag, GHCR `:nightly` image tag, and GitHub prereleases (never touching `@latest` or the Official MCP Registry):
+
+```bash
+# Opt in (CLI / MCP)
+npx -y exile-mcp@nightly init --all
+npm install -g exile-mcp@nightly --prefer-online
+
+# Docker
+docker pull ghcr.io/grayslawson/exile-mcp:nightly
+
+# Roll back to stable anytime
+npx -y exile-mcp@latest init --all
+npm install -g exile-mcp@latest
+```
+
 When a newer release is known, `exile-mcp_status` carries `update_available` (full notice, including `upgrade_command` and a one-line `summary`: `update available: <current> → <latest>`) plus `update_notice` (the one-line summary string), and the first successful tool result of a session carries the same `update_available` notice once. The notice is attached compactly: `content[0].text` and `structuredContent` stay identical JSON. Set `EXILE_MCP_NO_UPDATE_CHECK=1` (or `DO_NOT_TRACK=1`) to disable it entirely.
 
 For air-gapped or wrapper-managed installs, `EXILE_MCP_LATEST=0.2.0-alpha.12` (a semver string, `v` prefix optional) supplies the latest version out of band: the same `update_available` prompt and status line appear with **zero network calls** and no cache file read.

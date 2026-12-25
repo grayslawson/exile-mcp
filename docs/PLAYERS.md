@@ -54,6 +54,12 @@ npx -y exile-mcp@latest econ profit-craft --max-bankroll 20
 - **Honest when data is missing:** If Trade2 comps are unavailable, pricing explicitly falls back to a low-confidence heuristic estimate. If no PoB2 LuaJIT engine is configured, upgrade tools refuse to invent DPS numbers.
 - **Local-first & private:** Player memory stays in `~/.exile-mcp/memory.json`. Telemetry is strictly **OFF** by default (`DO_NOT_TRACK=1` honored). See [PRIVACY.md](../PRIVACY.md).
 
+## Release Channels (Stable vs. Nightly)
+
+- **Stable (default):** `npx -y exile-mcp@latest init --all` — weekly releases verified on Node 24 & 26.
+- **Nightly (opt-in):** `npx -y exile-mcp@nightly init --all` (or `npm install -g exile-mcp@nightly --prefer-online`) — daily prerelease builds from `main` at `05:00 UTC`. Never affects `@latest`.
+- **Rollback:** `npx -y exile-mcp@latest init --all` (or `npm install -g exile-mcp@latest`).
+
 ## Where to go next
 
 - [Overlay & GeForce NOW Setup](OVERLAY-AND-GFN.md) — local HUD, `pywebview` desktop window, `Client.txt`, Steam Overlay browser, and GFN filters

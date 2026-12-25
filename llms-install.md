@@ -124,6 +124,25 @@ docker run -d --name exile-mcp -p 8091:8091 \
   ghcr.io/grayslawson/exile-mcp:latest
 ```
 
+### Opt-In Nightly Channel (`@nightly`)
+
+Daily prerelease builds from `main` run at **`05:00 UTC`** (same CI checks, never overwriting `@latest` or the Official MCP Registry). Only install `@nightly` if the user explicitly asks for the nightly channel:
+
+```bash
+# Auto-configure clients with @nightly
+npx -y exile-mcp@nightly init --all
+
+# Global CLI install (pass --prefer-online right after a new publish)
+npm install -g exile-mcp@nightly --prefer-online
+
+# Docker
+docker pull ghcr.io/grayslawson/exile-mcp:nightly
+
+# Roll back to stable anytime
+npx -y exile-mcp@latest init --all
+npm install -g exile-mcp@latest
+```
+
 ---
 
 ## 4. Optional Environment Variables

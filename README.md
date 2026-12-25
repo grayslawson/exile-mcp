@@ -94,13 +94,14 @@ Want daily builds before the weekly stable release? Nightly builds run at `05:00
 ```sh
 # Opt in (CLI / MCP)
 npx -y exile-mcp@nightly init --all
-npm install -g exile-mcp@nightly
+npm install -g exile-mcp@nightly --prefer-online
 
 # Docker
 docker pull ghcr.io/grayslawson/exile-mcp:nightly
 
 # Roll back to stable anytime
 npx -y exile-mcp@latest init --all
+npm install -g exile-mcp@latest
 ```
 
 </details>
