@@ -1,6 +1,6 @@
 # exile-mcp
 
-> Standalone, MIT-licensed Path of Exile 2 (1.0.1 — Conquerors of Wraeclast) MCP server (`v1.0.0`), CLI, and SDK adapter kit with 68 MCP tools (10 core + `poe2_module` progressive disclosure), 13 resources (8 data + 5 MCP App UI cards), 6 prompts, and zero runtime npm dependencies (`Node >=24`).
+> Standalone, MIT-licensed Path of Exile 2 (1.0.1 — Conquerors of Wraeclast) MCP server (`v1.1.0-nightly.20261225`), CLI, and SDK adapter kit with 68 MCP tools (10 core + `poe2_module` progressive disclosure), 13 resources (8 data + 5 MCP App UI cards), 6 prompts, and zero runtime npm dependencies (`Node >=24`).
 
 `exile-mcp` provides deterministic PoE2 `1.0.1` Bellman SSP MDP crafting plans (`4t ssp_mdp + 5th-mod Desecrate`), `Ctrl+C` mid-craft coaching (`poe2_craft_coach` / `poe2_craft_next`), headless Path of Building 2 audits, stat weights, and Buy-vs-Craft upgrade roadmaps, 0-false-positive `poe2.re` regex compilation, `1.0.1` / GFN-safe loot filter generation and auditing, zero-rate-limit Trade2 URLs, rate-limit-safe Trade2 comp pricing, live `poe.ninja` / `poe2scout` meta and currency prices, and 52+ YouTube creator RSS feeds.
 
