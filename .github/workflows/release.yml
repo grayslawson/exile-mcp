@@ -311,7 +311,7 @@ jobs:
   publish-mcp-registry:
     name: Publish to Official MCP Registry
     needs: [verify, verify-node24, publish-npm]
-    if: ${{ github.event_name == 'push' || inputs.publish_npm }}
+    if: ${{ needs.verify.outputs.is_prerelease != 'true' && (github.event_name == 'push' || inputs.publish_npm) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -370,7 +370,7 @@ jobs:
   publish-clawhub:
     name: Publish to OpenClaw ClawHub
     needs: [verify, verify-node24, publish-npm]
-    if: ${{ github.event_name == 'push' || inputs.publish_npm }}
+    if: ${{ needs.verify.outputs.is_prerelease != 'true' && (github.event_name == 'push' || inputs.publish_npm) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -535,6 +535,7 @@ jobs:
   publish-helm:
     name: Publish Helm Chart (GHCR OCI)
     needs: [verify, verify-node24]
+    if: ${{ needs.verify.outputs.is_prerelease != 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

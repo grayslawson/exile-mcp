@@ -87,6 +87,25 @@ npx -y exile-mcp@latest doctor
 Configure a single client with flags like `init --claude`, `init --cursor`, `init --codex`, or `init --t3 --global`. The default `core` profile exposes **10 core tools** (including `poe2_module` for progressive discovery); pass `--profile full` to expose all **68 tools** and **13 resources** upfront. Full setup for 15+ clients, Docker, Nix, and Kubernetes lives in [docs/MCP-CLIENTS.md](docs/MCP-CLIENTS.md).
 
 <details>
+<summary>Opt-in nightly channel (bleeding edge from <code>main</code>)</summary>
+
+Want daily builds before the weekly stable release? Nightly builds run at `05:00 UTC` whenever `main` has new commits (same CI gates, published strictly under `@nightly` / `:nightly` as GitHub prereleases — never touching `@latest` or the MCP Registry):
+
+```sh
+# Opt in (CLI / MCP)
+npx -y exile-mcp@nightly init --all
+npm install -g exile-mcp@nightly
+
+# Docker
+docker pull ghcr.io/grayslawson/exile-mcp:nightly
+
+# Roll back to stable anytime
+npx -y exile-mcp@latest init --all
+```
+
+</details>
+
+<details>
 <summary>Experimental: Local / GeForce NOW Overlay (in active development)</summary>
 
 An experimental passive overlay is available for testing (`npx -y exile-mcp@latest overlay` or `--mode gfn`). See [Overlay & GeForce NOW Setup](docs/OVERLAY-AND-GFN.md).
