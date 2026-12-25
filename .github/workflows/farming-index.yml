@@ -1,0 +1,122 @@
+name: Farming Strategy Index
+
+on:
+  schedule:
+    # Run daily at 06:45 UTC (staggered 15m after ninja-build-index at 06:30 UTC)
+    - cron: "45 6 * * *"
+  workflow_dispatch:
+    inputs:
+      league:
+        description: "Optional PoE2 league override (defaults to active league)"
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  sync-farming-index:
+    name: Sync Farming Strategy Index
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Build and sync farming strategy index
+        id: sync
+        env:
+          EXILE_MCP_FARMING_DB: ${{ github.workspace }}/farming.sqlite
+          POE2_LEAGUE: ${{ inputs.league }}
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund && npm run build && node scripts/sync-farming-index.mjs --gzip | tee sync-summary.json
+
+          node - <<'EOF'
+          import { appendFileSync, existsSync, readFileSync } from "node:fs";
+
+          const out = process.env.GITHUB_OUTPUT;
+          let summary = {};
+          try {
+            summary = JSON.parse(readFileSync("sync-summary.json", "utf8"));
+          } catch {
+            summary = { ok: false };
+          }
+
+          const upserted = Number(summary.strategiesUpserted || 0);
+          const totalRows = Number(summary.stats?.count || 0);
+          const shouldRelease = Boolean(summary.ok) && upserted > 0 && totalRows > 0 && existsSync("farming.sqlite.gz");
+          if (!shouldRelease) {
+            console.log(`::notice::Skipping rolling farming-index release (upserted=${upserted}, totalRows=${totalRows})`);
+            if (out) appendFileSync(out, "should_release=false\n");
+            process.exit(0);
+          }
+
+          const countsBySource =
+            summary.countsBySource && typeof summary.countsBySource === "object"
+              ? Object.entries(summary.countsBySource)
+                  .map(([k, v]) => `${k}=${v}`)
+                  .join(", ")
+              : "none";
+
+          if (out) {
+            appendFileSync(out, "should_release=true\n");
+            appendFileSync(out, `league=${String(summary.league || "")}\n`);
+            appendFileSync(out, `strategies_upserted=${String(upserted)}\n`);
+            appendFileSync(out, `total_rows=${String(totalRows)}\n`);
+            appendFileSync(out, `counts_by_source=${countsBySource}\n`);
+          }
+          EOF
+
+      - name: Prepare release checksums and notes
+        if: steps.sync.outputs.should_release == 'true'
+        run: |
+          set -euo pipefail
+          sha256sum farming.sqlite.gz farming.sqlite > SHA256SUMS.txt
+          cat > RELEASE_NOTES.md <<EOF
+          Rolling PoE 2 farming-index SQLite snapshot.
+
+          - **Primary league**: ${{ steps.sync.outputs.league }}
+          - **Strategies upserted**: ${{ steps.sync.outputs.strategies_upserted }} (DB total: ${{ steps.sync.outputs.total_rows }})
+          - **Counts by source**: ${{ steps.sync.outputs.counts_by_source }}
+          - **Updated at**: $(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          EOF
+
+      - name: Update rolling farming-index GitHub Release
+        if: steps.sync.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="farming-index"
+          assets=(
+            farming.sqlite.gz
+            farming.sqlite
+            sync-summary.json
+            SHA256SUMS.txt
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" --clobber "${assets[@]}"
+            gh release edit "$TAG" \
+              --title "Rolling PoE 2 Farming Strategy Index" \
+              --notes-file RELEASE_NOTES.md \
+              --prerelease=true \
+              --latest=false
+          else
+            gh release create "$TAG" \
+              --title "Rolling PoE 2 Farming Strategy Index" \
+              --notes-file RELEASE_NOTES.md \
+              --prerelease \
+              --latest=false \
+              "${assets[@]}"
+          fi

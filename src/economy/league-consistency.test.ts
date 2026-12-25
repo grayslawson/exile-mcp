@@ -209,7 +209,7 @@ Item Level: 82
 
   it("reflects official PoE2 1.0.0 Endgame & League facts across rankFarmingStrategies with glossary-clean copy", () => {
     const all = rankFarmingStrategies();
-    expect(all.strategies.length).toBe(POE2_FARMING_STRATEGIES.length);
+    expect(all.strategies.length).toBeGreaterThanOrEqual(POE2_FARMING_STRATEGIES.length);
 
     // Stage and budget aliases remain backwards-compatible
     expect(rankFarmingStrategies({ stage: "day1_3", budget: "low" }).strategies.length).toBeGreaterThan(0);

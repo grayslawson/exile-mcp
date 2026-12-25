@@ -1,4 +1,11 @@
 import { DEFAULT_EX_PER_CHAOS, DEFAULT_EX_PER_DIV } from "./divineRate.js";
+import {
+  loadBundledFarmingPack,
+  searchIndexedFarmingStrategies,
+  type FarmingAntiRecommendation,
+  type IndexedFarmingSource,
+  type IndexedFarmingStrategy,
+} from "../data/farmingStrategies.js";
 
 const chaosToEx = (chaos: number): number => Math.round(chaos * DEFAULT_EX_PER_CHAOS * 100) / 100;
 const divToEx = (div: number): number => Math.round(div * DEFAULT_EX_PER_DIV);
@@ -197,6 +204,19 @@ export interface FarmingStrategy {
   summary: string;
   requirements: string[];
   tips: string[];
+  /** Optional database metadata populated when served from `data/farming-1.0.json`. */
+  source?: IndexedFarmingSource;
+  url?: string | null;
+  creator?: string | null;
+  master?: string | null;
+  biomes?: string[];
+  entryCost?: string | null;
+  profitDrivers?: string[];
+  warnings?: string[];
+  provenance?: IndexedFarmingStrategy["provenance"];
+  estDivPerHourLow?: number | null;
+  estDivPerHourHigh?: number | null;
+  updatedAt?: string;
 }
 
 export const POE2_FARMING_STRATEGIES: readonly FarmingStrategy[] = [
@@ -375,11 +395,71 @@ function normalizeBudget(raw?: string): string | undefined {
   return BUDGET_ALIASES[key] ?? key;
 }
 
-export function rankFarmingStrategies(opts: { stage?: string; budget?: string } = {}): { strategies: FarmingStrategy[] } {
+function mapIndexedToFarmingStrategy(s: IndexedFarmingStrategy): FarmingStrategy {
+  return {
+    id: s.id,
+    name: s.title,
+    stage: s.stage,
+    budget: s.budget,
+    atlasPointsNeeded: s.atlasPointsNeeded,
+    mechanics: [...s.mechanics],
+    bestBuilds: [...s.bestBuilds],
+    estDivPerHour: s.estDivPerHour,
+    summary: s.summary,
+    requirements: [...s.requirements],
+    tips: [...s.tips],
+    source: s.source,
+    url: s.url,
+    creator: s.creator,
+    master: s.master,
+    biomes: [...s.biomes],
+    entryCost: s.entryCost,
+    profitDrivers: [...s.profitDrivers],
+    warnings: [...s.warnings],
+    provenance: s.provenance,
+    estDivPerHourLow: s.estDivPerHourLow,
+    estDivPerHourHigh: s.estDivPerHourHigh,
+    updatedAt: s.updatedAt,
+  };
+}
+
+export function rankFarmingStrategies(opts: {
+  stage?: string;
+  budget?: string;
+  query?: string;
+  mechanic?: string;
+  source?: string;
+} = {}): {
+  strategies: FarmingStrategy[];
+  antiRecommendations: FarmingAntiRecommendation[];
+  databaseCount: number;
+} {
+  const pack = loadBundledFarmingPack();
+  if (pack.strategies.length > 0) {
+    const matched = searchIndexedFarmingStrategies({
+      stage: opts.stage,
+      budget: opts.budget,
+      query: opts.query,
+      mechanic: opts.mechanic,
+      source: opts.source,
+      limit: 50,
+    });
+    const finalRows = matched.length > 0 ? matched : searchIndexedFarmingStrategies({ limit: 50 });
+    return {
+      strategies: finalRows.map(mapIndexedToFarmingStrategy),
+      antiRecommendations: [...pack.antiRecommendations],
+      databaseCount: pack.strategies.length,
+    };
+  }
+
   const stage = normalizeStage(opts.stage);
   const budget = normalizeBudget(opts.budget);
   const list = [...POE2_FARMING_STRATEGIES].filter((s) =>
     (!stage || s.stage === stage) && (!budget || s.budget === budget),
   );
-  return { strategies: list.length ? list : [...POE2_FARMING_STRATEGIES] };
+  return {
+    strategies: list.length ? list : [...POE2_FARMING_STRATEGIES],
+    antiRecommendations: [],
+    databaseCount: POE2_FARMING_STRATEGIES.length,
+  };
 }
