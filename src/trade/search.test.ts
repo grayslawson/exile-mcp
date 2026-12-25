@@ -1420,8 +1420,8 @@ describe("trade/search live Trade2 search execution", () => {
         headers: {
           "x-rate-limit-policy": "trade-search-request-limit",
           "x-rate-limit-rules": "Ip",
-          "x-rate-limit-ip": "3:10:60,5:60:120",
-          "x-rate-limit-ip-state": `${Math.min(3, dispatchTimes.length)}:10:0,${dispatchTimes.length}:60:0`,
+          "x-rate-limit-ip": "4:10:60,6:60:120",
+          "x-rate-limit-ip-state": `${Math.min(4, dispatchTimes.filter((t) => fakeNow - t < 10_000).length)}:10:0,${dispatchTimes.filter((t) => fakeNow - t < 60_000).length}:60:0`,
         },
       });
     };
@@ -1637,6 +1637,7 @@ describe("trade/search live Trade2 search execution", () => {
       // EXILE_MCP_TRADE_FETCH_CACHE_TTL_MS override expires item early
       process.env.EXILE_MCP_TRADE_FETCH_CACHE_TTL_MS = "1000";
       process.env.EXILE_MCP_TRADE_SEARCH_CACHE_TTL_MS = "1000";
+      now += 10_000;
       clearTrade2SearchCache();
       fetchedBatches.length = 0;
       await fetchTrade2Items(["env1"], { cacheDir: tempDir, fetchImpl: mockFetch, nowImpl: () => now });
@@ -2073,7 +2074,7 @@ describe("trade2 search resilience: stats failure, raw IDs, candidates, wait cap
     expect(slept[0]).toBeLessThanOrEqual(2000);
     expect(slept[1]).toBeGreaterThanOrEqual(2000);
     expect(slept[1]).toBeLessThanOrEqual(4000);
-    expect(getTrade2GatewayCircuitUntilMs("trade-search-request-limit", now)).toBe(now + 60_000);
+    expect(getTrade2GatewayCircuitUntilMs("trade-search-request-limit", now)).toBe(now + slept[0] + slept[1] + 60_000);
 
     // Second search within the cooldown fails fast without touching the network.
     await expect(

@@ -1495,7 +1495,15 @@ describe("comp search performance and pricing provenance", () => {
         maxActive = Math.max(maxActive, active);
         await new Promise((r) => setTimeout(r, 25));
         active--;
-        return new Response(JSON.stringify({ id: "Q0", total: 0, result: [] }), { status: 200 });
+        return new Response(JSON.stringify({ id: "Q0", total: 0, result: [] }), {
+          status: 200,
+          headers: {
+            "x-rate-limit-policy": "trade-search-request-limit",
+            "x-rate-limit-rules": "Ip",
+            "x-rate-limit-ip": "5:10:60",
+            "x-rate-limit-ip-state": `${Math.min(4, searches)}:10:0`,
+          },
+        });
       }
       return base(input, init);
     }) as typeof fetch;

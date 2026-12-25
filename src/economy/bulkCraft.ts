@@ -27,6 +27,10 @@ export interface BulkCraftParams {
   miss_resale_ex?: number;
   use_mdp?: boolean;
   execute?: boolean;
+  /** Optional queue priority lane forwarded to live Trade2 calls. */
+  priority?: Trade2SearchOptions["priority"];
+  /** Optional max ms to block on rate-limit cooldowns forwarded to live Trade2 calls. */
+  maxWaitMs?: number;
   dataPath?: string;
 }
 
@@ -174,6 +178,14 @@ export async function planBulkCraft(
       ? "override"
       : "offline_fallback";
 
+  const resolvedPriority = opts.priority ?? params.priority;
+  const resolvedMaxWaitMs = opts.maxWaitMs ?? params.maxWaitMs;
+  const tradeOpts: FetcherOptions & Trade2SearchOptions = {
+    ...opts,
+    ...(resolvedPriority !== undefined ? { priority: resolvedPriority } : {}),
+    ...(resolvedMaxWaitMs !== undefined ? { maxWaitMs: resolvedMaxWaitMs } : {}),
+  };
+
   // Build white-base Trade2 query (always rarity: "normal")
   const whiteBaseQuery = await findCraftingBases(
     {
@@ -182,9 +194,10 @@ export async function planBulkCraft(
       min_ilvl: ilvl,
       league,
       limit: 8,
+      ...(resolvedMaxWaitMs !== undefined ? { max_wait_ms: resolvedMaxWaitMs } : {}),
       execute: params.execute !== false && params.base_price_ex === undefined,
     },
-    opts,
+    tradeOpts,
   );
   timer.lap("search_ms");
 
@@ -295,7 +308,7 @@ export async function planBulkCraft(
 
   // Prefer the live Trade2 Currency Exchange when poe2scout gave no usable Divine Orb rate.
   if (exPerDivSource === "fallback" && params.execute !== false) {
-    const liveRate = await resolveLiveExPerDiv(league, opts);
+    const liveRate = await resolveLiveExPerDiv(league, tradeOpts);
     if (liveRate.exPerDivSource === "live_exchange") {
       exPerDiv = Math.max(1, liveRate.exPerDiv);
       exPerDivSource = "live_exchange";

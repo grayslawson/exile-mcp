@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   closeSync,
   existsSync,
@@ -703,35 +703,132 @@ export function clearTrade2DiskCache(opts: Pick<Trade2DiskCacheOptions, "cacheDi
   }
 }
 
-/** Reads cross-process Trade2 rate-limit state JSON. Fail-open: returns `null` on any error. */
-export function readTrade2RateLimitStateFile<T>(filePath: string): T | null {
+/** Result of reading `rate-limit-state.json`, distinguishing `ENOENT` from transient/parse errors. */
+export interface RateLimitStateReadResult<T> {
+  state: T | null;
+  missing: boolean;
+  error: Error | null;
+}
+
+const MAX_RATE_LIMIT_HARD_FILE_BYTES = MAX_RATE_LIMIT_FILE_BYTES * 16;
+const RENAME_MAX_RETRIES = 4;
+
+function isTransientWindowsRenameError(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException | null)?.code;
+  return code === "EPERM" || code === "EACCES" || code === "EBUSY";
+}
+
+function sleepSyncMs(ms: number): void {
+  if (ms <= 0) return;
   try {
-    if (!existsSync(filePath)) return null;
-    if (statSync(filePath).size > MAX_RATE_LIMIT_FILE_BYTES) {
-      safeUnlink(filePath);
-      return null;
-    }
-    const raw = readFileSync(filePath, "utf8");
-    const parsed = JSON.parse(raw) as T | null;
-    if (!parsed || typeof parsed !== "object") return null;
-    return parsed;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.trunc(ms));
   } catch {
-    return null;
+    // Atomics.wait unavailable; fall through immediately.
   }
 }
 
-/** Atomically writes cross-process Trade2 rate-limit state JSON (`.tmp` + `renameSync`). Fail-open on error. */
+function compactRateLimitPayloadForWrite(data: unknown): string | null {
+  let serialized = JSON.stringify(data);
+  if (Buffer.byteLength(serialized, "utf8") <= MAX_RATE_LIMIT_FILE_BYTES) {
+    return serialized;
+  }
+  if (!data || typeof data !== "object") {
+    return null;
+  }
+  const obj = data as Record<string, unknown>;
+  const policies = obj.policies;
+  if (!policies || typeof policies !== "object") {
+    return null;
+  }
+  // Progressively trim hitRecords while preserving blockedUntilMs, tiers, circuits, and ipPenaltyUntilMs.
+  for (const keepCount of [100, 50, 20, 0]) {
+    const compactedPolicies: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(policies as Record<string, unknown>)) {
+      if (!v || typeof v !== "object") continue;
+      const pv = v as Record<string, unknown>;
+      const hits = Array.isArray(pv.hitRecords) ? pv.hitRecords.slice(-keepCount) : [];
+      compactedPolicies[k] = { ...pv, hitRecords: hits };
+    }
+    serialized = JSON.stringify({ ...obj, policies: compactedPolicies });
+    if (Buffer.byteLength(serialized, "utf8") <= MAX_RATE_LIMIT_FILE_BYTES) {
+      return serialized;
+    }
+  }
+  return null;
+}
+
+/**
+ * Reads cross-process Trade2 rate-limit state JSON with explicit `ENOENT` vs read/parse error status.
+ * Does NOT unlink oversized files (up to a hard memory cap) so callers can prune stale hitRecords
+ * without wiping active cooldowns or circuit breakers.
+ */
+export function readTrade2RateLimitStateFileDetailed<T>(filePath: string): RateLimitStateReadResult<T> {
+  try {
+    let size: number;
+    try {
+      size = statSync(filePath).size;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException | null)?.code;
+      if (code === "ENOENT") {
+        return { state: null, missing: true, error: null };
+      }
+      return { state: null, missing: false, error: err instanceof Error ? err : new Error(String(err)) };
+    }
+    if (size > MAX_RATE_LIMIT_HARD_FILE_BYTES) {
+      return {
+        state: null,
+        missing: false,
+        error: new Error(`Rate-limit state file exceeded hard size cap (${size} bytes)`),
+      };
+    }
+    const raw = readFileSync(filePath, "utf8");
+    const parsed = JSON.parse(raw) as T | null;
+    if (!parsed || typeof parsed !== "object") {
+      return { state: null, missing: false, error: new Error("Invalid rate-limit state JSON object") };
+    }
+    return { state: parsed, missing: false, error: null };
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | null)?.code;
+    if (code === "ENOENT") {
+      return { state: null, missing: true, error: null };
+    }
+    return { state: null, missing: false, error: err instanceof Error ? err : new Error(String(err)) };
+  }
+}
+
+/** Reads cross-process Trade2 rate-limit state JSON. Fail-open: returns `null` on any error. */
+export function readTrade2RateLimitStateFile<T>(filePath: string): T | null {
+  return readTrade2RateLimitStateFileDetailed<T>(filePath).state;
+}
+
+/**
+ * Atomically writes cross-process Trade2 rate-limit state JSON (`.tmp` + Windows-safe retried `renameSync`).
+ * Compacts stale `hitRecords` if serialized output exceeds `MAX_RATE_LIMIT_FILE_BYTES` so cooldowns survive.
+ * Fail-open on error (returns `false`).
+ */
 export function writeTrade2RateLimitStateFile<T>(filePath: string, data: T): boolean {
   const tmpPath = `${filePath}.tmp.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`;
   try {
     mkdirSync(dirname(filePath), { recursive: true });
-    const serialized = JSON.stringify(data);
-    if (Buffer.byteLength(serialized, "utf8") > MAX_RATE_LIMIT_FILE_BYTES) {
+    const serialized = compactRateLimitPayloadForWrite(data);
+    if (serialized === null) {
       return false;
     }
     writeFileSync(tmpPath, serialized, "utf8");
-    renameSync(tmpPath, filePath);
-    return true;
+    for (let attempt = 0; attempt <= RENAME_MAX_RETRIES; attempt++) {
+      try {
+        renameSync(tmpPath, filePath);
+        return true;
+      } catch (err) {
+        if (attempt < RENAME_MAX_RETRIES && isTransientWindowsRenameError(err)) {
+          const jitterMs = 10 + Math.floor(Math.random() * 31);
+          sleepSyncMs(jitterMs);
+          continue;
+        }
+        throw err;
+      }
+    }
+    return false;
   } catch {
     safeUnlink(tmpPath);
     return false;
@@ -744,30 +841,57 @@ export function clearTrade2RateLimitStateFile(filePath: string): void {
   safeUnlink(resolveTrade2RateLimitLockPath(filePath));
 }
 
-function tryAcquireLockSync(lockPath: string, staleMs: number, nowMs: number): number | null {
+interface HeldAdvisoryLock {
+  fd: number;
+  token: string;
+}
+
+function writeLockMetadata(fd: number, nowMs: number, token: string): void {
+  try {
+    writeFileSync(fd, JSON.stringify({ pid: process.pid, ts: nowMs, token }), "utf8");
+  } catch {
+    // ignore metadata write failure; lockfile itself is still held
+  }
+}
+
+function tryAcquireLockSync(lockPath: string, staleMs: number, nowMs: number): HeldAdvisoryLock | null {
+  const token = `${process.pid}:${nowMs}:${randomBytes(6).toString("hex")}`;
   try {
     mkdirSync(dirname(lockPath), { recursive: true });
     const fd = openSync(lockPath, "wx");
-    try {
-      writeFileSync(fd, JSON.stringify({ pid: process.pid, ts: nowMs }), "utf8");
-    } catch {
-      // ignore metadata write failure; lockfile itself is still held
-    }
-    return fd;
+    writeLockMetadata(fd, nowMs, token);
+    return { fd, token };
   } catch (err) {
     const code = (err as NodeJS.ErrnoException | null)?.code;
     if (code !== "EEXIST") return null;
     try {
       const st = statSync(lockPath);
       if (nowMs - st.mtimeMs >= staleMs) {
+        // Re-read and verify the lockfile did not change underneath us before unlinking,
+        // preventing Process C from deleting Process B's newly acquired lock.
+        let beforeRaw = "";
+        try {
+          beforeRaw = readFileSync(lockPath, "utf8");
+        } catch {
+          return null;
+        }
+        const stConfirm = statSync(lockPath);
+        if (stConfirm.mtimeMs !== st.mtimeMs || stConfirm.size !== st.size) {
+          return null;
+        }
+        let afterRaw = "";
+        try {
+          afterRaw = readFileSync(lockPath, "utf8");
+        } catch {
+          return null;
+        }
+        if (afterRaw !== beforeRaw) {
+          return null;
+        }
         safeUnlink(lockPath);
         const fd = openSync(lockPath, "wx");
-        try {
-          writeFileSync(fd, JSON.stringify({ pid: process.pid, ts: nowMs }), "utf8");
-        } catch {
-          // ignore
-        }
-        return fd;
+        writeLockMetadata(fd, nowMs, token);
+        return { fd, token };
       }
     } catch {
       // Lost race with another process; caller will retry or proceed fail-open.
@@ -776,14 +900,24 @@ function tryAcquireLockSync(lockPath: string, staleMs: number, nowMs: number): n
   }
 }
 
-function releaseLockSync(lockPath: string, fd: number | null): void {
-  if (fd !== null) {
-    try {
-      closeSync(fd);
-    } catch {
-      // ignore
+function releaseLockSync(lockPath: string, held: HeldAdvisoryLock | null): void {
+  if (!held) return;
+  try {
+    closeSync(held.fd);
+  } catch {
+    // ignore
+  }
+  try {
+    const raw = readFileSync(lockPath, "utf8");
+    const parsed = JSON.parse(raw) as { token?: unknown } | null;
+    if (parsed && typeof parsed === "object" && parsed.token === held.token) {
+      safeUnlink(lockPath);
+    } else if (!parsed || parsed.token === undefined) {
+      // Metadata write may have failed; best-effort cleanup only if empty.
+      if (raw.trim() === "") safeUnlink(lockPath);
     }
-    safeUnlink(lockPath);
+  } catch {
+    // Lockfile already gone or taken over by another process; do not unlink blindly.
   }
 }
 
@@ -798,24 +932,24 @@ export function withTrade2AdvisoryLockSync<T>(
   opts: { staleMs?: number; maxWaitMs?: number; nowImpl?: () => number } = {},
 ): T {
   const staleMs = opts.staleMs ?? DEFAULT_ADVISORY_LOCK_STALE_MS;
-  const maxWaitMs = opts.maxWaitMs ?? 200;
+  const maxWaitMs = opts.maxWaitMs ?? 400;
   const nowImpl = opts.nowImpl ?? Date.now;
   const deadline = Date.now() + Math.max(0, maxWaitMs);
 
-  let fd: number | null = tryAcquireLockSync(lockPath, staleMs, nowImpl());
-  while (fd === null && Date.now() < deadline) {
+  let held: HeldAdvisoryLock | null = tryAcquireLockSync(lockPath, staleMs, nowImpl());
+  while (held === null && Date.now() < deadline) {
     // Brief synchronous yield using Atomics.wait when available (non-busy-wait)
     try {
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
     } catch {
       break;
     }
-    fd = tryAcquireLockSync(lockPath, staleMs, nowImpl());
+    held = tryAcquireLockSync(lockPath, staleMs, nowImpl());
   }
 
   try {
     return fn();
   } finally {
-    releaseLockSync(lockPath, fd);
+    releaseLockSync(lockPath, held);
   }
 }

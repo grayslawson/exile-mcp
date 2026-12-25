@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -9,13 +9,36 @@ import {
   hashTrade2CacheKey,
   pruneTrade2DiskCache,
   readTrade2DiskCache,
+  readTrade2RateLimitStateFileDetailed,
   resolveTrade2CacheDir,
   resolveTrade2NamespaceDir,
   TRADE2_CACHE_DB_FILENAME,
   TRADE2_EXCHANGE_DISK_TTL_MS,
   TRADE2_SEARCH_DISK_TTL_MS,
+  withTrade2AdvisoryLockSync,
   writeTrade2DiskCache,
+  writeTrade2RateLimitStateFile,
 } from "./diskCache.js";
+import { startTrade2IpcBroker, stopTrade2IpcBroker } from "./ipcBroker.js";
+import {
+  canAffordBudget,
+  defaultMinSpacingMsForPolicy,
+  effectiveTierCeiling,
+  estimateWaitMs,
+  getPolicyRateStateSnapshot,
+  GLOBAL_IP_PENALTY_CAP_MS,
+  parseRateLimitHeaders,
+  persistPolicyBlockedUntil,
+  persistPolicyCircuit,
+  recordPolicyHit,
+  releaseReservedPolicyHit,
+  resetRateLimiterState,
+  syncPolicyCircuitsFromDisk,
+  syncPolicyStateFromDisk,
+  syncPolicyStateToDisk,
+  tryReservePolicyHit,
+  updateRateState,
+} from "./rateLimiter.js";
 import { clearExchangeRateCache, fetchExchangeRates, fetchTrade2ExchangeRates } from "./exchange.js";
 import { clearTrade2SearchCache, resetTrade2RateLimitState, searchTrade2 } from "./search.js";
 
@@ -28,10 +51,12 @@ beforeEach(() => {
   resetTrade2RateLimitState();
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await stopTrade2IpcBroker();
   clearTrade2SearchCache();
   clearExchangeRateCache();
   resetTrade2RateLimitState();
+  resetRateLimiterState();
   closeTrade2DiskCache(tempDir);
   rmSync(tempDir, { recursive: true, force: true });
 });
@@ -357,5 +382,356 @@ describe("trade/diskCache", () => {
       sleepImpl: async () => {},
     });
     expect(fetchCalls).toBe(6);
+  });
+});
+
+describe("trade rateLimiter & diskCache hardening", () => {
+  it("separates tiersUpdatedAtMs from hitsUpdatedAtMs so recordPolicyHit never clobbers observed headers", () => {
+    const statePath = join(tempDir, "rate-limit-state.json");
+    const t0 = 1_700_000_000_000;
+    const policy = "trade-search-request-limit";
+
+    updateRateState(
+      policy,
+      new Headers({
+        "x-rate-limit-policy": policy,
+        "x-rate-limit-rules": "Ip",
+        "x-rate-limit-ip": "15:60:120",
+        "x-rate-limit-ip-state": "1:60:0",
+      }),
+      t0,
+      25_000,
+      200,
+      statePath,
+      1,
+    );
+
+    const beforeHit = getPolicyRateStateSnapshot(policy)!;
+    expect(beforeHit.hasObservedHeaders).toBe(true);
+    expect(beforeHit.tiersUpdatedAtMs).toBe(t0);
+
+    // Record a hit 5s later; tiersUpdatedAtMs must NOT advance
+    recordPolicyHit(policy, t0 + 5_000, statePath);
+    const afterHit = getPolicyRateStateSnapshot(policy)!;
+    expect(afterHit.tiersUpdatedAtMs).toBe(t0);
+    expect(afterHit.hitsUpdatedAtMs).toBe(t0 + 5_000);
+
+    // Simulate an unprimed second process recording a hit at t0 + 10s
+    resetRateLimiterState();
+    // Re-seed disk with the real observed headers first
+    writeTrade2RateLimitStateFile(statePath, {
+      v: 1,
+      policies: {
+        [policy]: {
+          blockedUntilMs: 0,
+          hitRecords: [{ ts: t0 + 5_000, nonce: "a1" }],
+          tiers: [
+            {
+              rule: "Ip",
+              maxHits: 15,
+              periodSec: 60,
+              penaltySec: 120,
+              externalHits: 0,
+              observedAtMs: t0,
+              activePenaltySec: 0,
+            },
+          ],
+          hasObservedHeaders: true,
+          updatedAtMs: t0 + 5_000,
+          tiersUpdatedAtMs: t0,
+          hitsUpdatedAtMs: t0 + 5_000,
+        },
+      },
+    });
+    recordPolicyHit(policy, t0 + 10_000, statePath);
+
+    const persisted = JSON.parse(readFileSync(statePath, "utf8")) as {
+      policies: Record<string, { hasObservedHeaders: boolean; tiers: Array<{ maxHits: number }>; tiersUpdatedAtMs: number }>;
+    };
+    expect(persisted.policies[policy]?.hasObservedHeaders).toBe(true);
+    expect(persisted.policies[policy]?.tiers[0]?.maxHits).toBe(15);
+    expect(persisted.policies[policy]?.tiersUpdatedAtMs).toBe(t0);
+  });
+
+  it("retains 300s-window hitRecords via union floor when an unprimed process syncs", () => {
+    const statePath = join(tempDir, "rate-limit-state.json");
+    const t0 = 1_700_000_000_000;
+    const policy = "trade-search-request-limit";
+
+    // Write a 4-minute-old hit under a 300s tier
+    writeTrade2RateLimitStateFile(statePath, {
+      v: 1,
+      policies: {
+        [policy]: {
+          blockedUntilMs: 0,
+          hitRecords: [{ ts: t0 - 240_000, nonce: "old4m" }],
+          tiers: [
+            {
+              rule: "Ip",
+              maxHits: 30,
+              periodSec: 300,
+              penaltySec: 1800,
+              externalHits: 0,
+              observedAtMs: t0 - 240_000,
+              activePenaltySec: 0,
+            },
+          ],
+          hasObservedHeaders: true,
+          updatedAtMs: t0 - 240_000,
+          tiersUpdatedAtMs: t0 - 240_000,
+          hitsUpdatedAtMs: t0 - 240_000,
+        },
+      },
+    });
+
+    // Unprimed process (only default 10s tier) syncs from disk and records a hit
+    syncPolicyStateFromDisk(statePath, t0);
+    recordPolicyHit(policy, t0, statePath);
+
+    const snap = getPolicyRateStateSnapshot(policy)!;
+    expect(snap.hitRecords.some((h) => h.nonce === "old4m")).toBe(true);
+  });
+
+  it("applies safety margins, min spacing, atomic tryReservePolicyHit, releaseReservedPolicyHit, and canAffordBudget", () => {
+    expect(
+      effectiveTierCeiling({
+        rule: "Ip",
+        maxHits: 12,
+        periodSec: 10,
+        penaltySec: 60,
+        externalHits: 0,
+        observedAtMs: 0,
+        activePenaltySec: 0,
+      }),
+    ).toBe(10);
+    expect(
+      effectiveTierCeiling({
+        rule: "Ip",
+        maxHits: 2,
+        periodSec: 10,
+        penaltySec: 60,
+        externalHits: 0,
+        observedAtMs: 0,
+        activePenaltySec: 0,
+      }),
+    ).toBe(1);
+    expect(defaultMinSpacingMsForPolicy("trade-search")).toBe(250);
+    expect(defaultMinSpacingMsForPolicy("trade-exchange")).toBe(250);
+    expect(defaultMinSpacingMsForPolicy("trade-fetch")).toBe(150);
+    expect(defaultMinSpacingMsForPolicy("custom-policy")).toBe(100);
+
+    const statePath = join(tempDir, "rate-limit-state.json");
+    const t0 = 1_700_000_000_000;
+    const policy = "trade-search-request-limit";
+
+    const r1 = tryReservePolicyHit(policy, t0, statePath);
+    expect(r1).toMatchObject({ granted: true, waitMs: 0, circuit: null, hitTsMs: t0 });
+
+    // Immediate retry hits min spacing (250ms) and does NOT record a second hit
+    const r2 = tryReservePolicyHit(policy, t0 + 50, statePath);
+    expect(r2.granted).toBe(false);
+    expect(r2.waitMs).toBe(200);
+    expect(r2.hitTsMs).toBeNull();
+    expect(getPolicyRateStateSnapshot(policy)?.hitRecords).toHaveLength(1);
+
+    // Release reserved hit removes it cleanly both in memory and on disk
+    releaseReservedPolicyHit(policy, t0, statePath);
+    expect(getPolicyRateStateSnapshot(policy)?.hitRecords).toHaveLength(0);
+
+    const r3 = tryReservePolicyHit(policy, t0 + 50, statePath);
+    expect(r3.granted).toBe(true);
+
+    // Default search tier is 5:10:60 (ceiling = 4); 1 hit used -> remaining = 3
+    expect(canAffordBudget(policy, 3, t0 + 50).ok).toBe(true);
+    const over = canAffordBudget(policy, 4, t0 + 50);
+    expect(over.ok).toBe(false);
+    expect(over.remaining).toBe(3);
+    expect(over.waitMs).toBeGreaterThan(0);
+  });
+
+  it("rejects negative triples, guards mismatched tier counts, and preserves full 429 window wait", () => {
+    const now = 1_700_000_000_000;
+    const parsedNeg = parseRateLimitHeaders(
+      new Headers({
+        "x-rate-limit-rules": "Ip",
+        "x-rate-limit-ip": "-5:10:60,4:10:60",
+        "x-rate-limit-ip-state": "1:10:0,2:10:0",
+      }),
+      now,
+    );
+    // Negative triple dropped, leaving 1 limit vs 2 states (mismatched) without throwing or misaligning
+    expect(parsedNeg.buckets).toHaveLength(1);
+
+    // Mismatched counts still preserve max activePenaltySec from all states
+    const parsedMismatch = parseRateLimitHeaders(
+      new Headers({
+        "x-rate-limit-rules": "Ip",
+        "x-rate-limit-ip": "5:10:60",
+        "x-rate-limit-ip-state": "5:10:0,10:60:45",
+      }),
+      now,
+    );
+    expect(parsedMismatch.blockedUntilMs).toBe(now + 45_000);
+
+    // 429 full-window wait is NOT clamped to maxWindowWaitMs (25s)
+    const blocked = updateRateState(
+      "trade-search-request-limit",
+      new Headers({
+        "x-rate-limit-rules": "Ip",
+        "x-rate-limit-ip": "5:120:60",
+        "x-rate-limit-ip-state": "5:120:0",
+      }),
+      now,
+      25_000,
+      429,
+      null,
+      1,
+    );
+    expect(blocked).toBe(now + 120_000);
+  });
+
+  it("propagates global IP penalty and persists cloudflare/gateway circuits across reset", () => {
+    const statePath = join(tempDir, "rate-limit-state.json");
+    const t0 = 1_700_000_000_000;
+
+    updateRateState(
+      "trade-search-request-limit",
+      new Headers({ "retry-after": "300" }),
+      t0,
+      25_000,
+      429,
+      statePath,
+      1,
+    );
+    persistPolicyCircuit("trade-fetch-request-limit", "cloudflare", t0 + 300_000, statePath);
+    persistPolicyCircuit("trade-exchange-request-limit", "gateway", t0 + 60_000, statePath);
+
+    // Other policy sees the capped global IP pause immediately
+    const fetchPause = estimateWaitMs("other-policy", t0 + 1_000);
+    expect(fetchPause.circuit).toBe("rate_limit_penalty");
+    expect(fetchPause.waitMs).toBe(GLOBAL_IP_PENALTY_CAP_MS - 1_000);
+
+    // Simulate process restart without wiping the file
+    const saved = readFileSync(statePath, "utf8");
+    resetRateLimiterState();
+    writeFileSync(statePath, saved, "utf8");
+
+    syncPolicyCircuitsFromDisk(statePath, t0 + 1_000);
+    expect(estimateWaitMs("other-policy", t0 + 1_000).circuit).toBe("rate_limit_penalty");
+    expect(estimateWaitMs("trade-fetch-request-limit", t0 + 1_000).circuit).toBe("cloudflare");
+    expect(estimateWaitMs("trade-exchange-request-limit", t0 + 1_000).circuit).toBe("gateway");
+  });
+
+  it("distinguishes ENOENT from corrupt state files and compacts oversized payloads without wiping cooldowns", () => {
+    const missingPath = join(tempDir, "does-not-exist.json");
+    const missingRes = readTrade2RateLimitStateFileDetailed(missingPath);
+    expect(missingRes.missing).toBe(true);
+    expect(missingRes.error).toBeNull();
+
+    // Corrupt JSON must NOT be wiped by syncPolicyStateToDisk
+    const corruptPath = join(tempDir, "corrupt-state.json");
+    writeFileSync(corruptPath, "{broken", "utf8");
+    const corruptRes = readTrade2RateLimitStateFileDetailed(corruptPath);
+    expect(corruptRes.missing).toBe(false);
+    expect(corruptRes.error).not.toBeNull();
+
+    persistPolicyBlockedUntil("trade-search-request-limit", 1_700_000_050_000, corruptPath);
+    expect(readFileSync(corruptPath, "utf8")).toBe("{broken");
+
+    // Oversized hitRecords compact instead of dropping blockedUntilMs
+    const bigPath = join(tempDir, "big-state.json");
+    const bigHits = Array.from({ length: 12_000 }, (_, i) => ({ ts: 1_700_000_000_000 + i, nonce: `n${i}abcdef` }));
+    const ok = writeTrade2RateLimitStateFile(bigPath, {
+      v: 1,
+      policies: {
+        "trade-search-request-limit": {
+          blockedUntilMs: 1_700_000_999_000,
+          hitRecords: bigHits,
+          tiers: [],
+          hasObservedHeaders: false,
+          updatedAtMs: 1_700_000_000_000,
+        },
+      },
+    });
+    expect(ok).toBe(true);
+    const compacted = readTrade2RateLimitStateFileDetailed<{
+      policies: Record<string, { blockedUntilMs: number; hitRecords: unknown[] }>;
+    }>(bigPath);
+    expect(compacted.state?.policies["trade-search-request-limit"]?.blockedUntilMs).toBe(1_700_000_999_000);
+    expect((compacted.state?.policies["trade-search-request-limit"]?.hitRecords.length ?? 999) <= 100).toBe(true);
+
+    // Token-verified lock release works cleanly even when another process replaces the lockfile inside callback
+    const lockPath = join(tempDir, "token.lock");
+    withTrade2AdvisoryLockSync(lockPath, () => {
+      writeFileSync(lockPath, JSON.stringify({ pid: 999, ts: Date.now(), token: "other-holder" }), "utf8");
+    });
+    expect(readFileSync(lockPath, "utf8")).toContain("other-holder");
+  });
+
+  it("supports IPC broker atomic slot reservation, check-only mode, and report persistence to disk", async () => {
+    const statePath = join(tempDir, "ipc-state.json");
+    const socketPath =
+      process.platform === "win32"
+        ? `\\\\.\\pipe\\exile-mcp-hardening-${process.pid}-${Date.now()}`
+        : join(tempDir, "ipc-hardening.sock");
+    const now = 1_700_000_000_000;
+    const broker = await startTrade2IpcBroker({ socketPath, nowImpl: () => now, statePath });
+    expect(broker).not.toBeNull();
+
+    const { createConnection } = await import("node:net");
+    const sendRaw = (obj: Record<string, unknown>) =>
+      new Promise<Record<string, unknown>>((resolve, reject) => {
+        const sock = createConnection(socketPath);
+        let buf = "";
+        sock.once("connect", () => sock.write(`${JSON.stringify(obj)}\n`));
+        sock.on("data", (chunk) => {
+          buf += chunk.toString("utf8");
+          const idx = buf.indexOf("\n");
+          if (idx >= 0) {
+            sock.destroy();
+            resolve(JSON.parse(buf.slice(0, idx)) as Record<string, unknown>);
+          }
+        });
+        sock.once("error", reject);
+      });
+
+    // Check-only mode does not consume a hit
+    const checkOnly = await sendRaw({
+      op: "acquire",
+      id: 1,
+      policy: "trade-search",
+      maxWaitMs: 5_000,
+      reserveOnly: false,
+    });
+    expect(checkOnly).toMatchObject({ ok: true, granted: true, waitMs: 0, hitTsMs: null });
+    expect(Array.isArray(checkOnly.tiers)).toBe(true);
+
+    // Default atomic reservation records exactly one hit
+    const reserved = await sendRaw({ op: "acquire", id: 2, policy: "trade-search", maxWaitMs: 5_000 });
+    expect(reserved).toMatchObject({ ok: true, granted: true, waitMs: 0, hitTsMs: now });
+
+    // Immediate second acquire sees min spacing and does NOT record a hit
+    const denied = await sendRaw({ op: "acquire", id: 3, policy: "trade-search", maxWaitMs: 5_000 });
+    expect(denied).toMatchObject({ ok: true, granted: false, hitTsMs: null });
+    expect((denied.waitMs as number) > 0).toBe(true);
+
+    // Report persists blockedUntilMs to disk
+    const rep = await sendRaw({
+      op: "report",
+      id: 4,
+      policy: "trade-search",
+      status: 429,
+      blockedUntilMs: now + 30_000,
+      updatedAtMs: now,
+    });
+    expect(rep.ok).toBe(true);
+    const persisted = JSON.parse(readFileSync(statePath, "utf8")) as {
+      policies: Record<string, { blockedUntilMs: number }>;
+    };
+    expect(persisted.policies["trade-search-request-limit"]?.blockedUntilMs).toBe(now + 30_000);
+
+    // Ensure syncPolicyStateToDisk preserves persisted state
+    syncPolicyStateToDisk(statePath, now);
+    expect(readFileSync(statePath, "utf8")).toContain(String(now + 30_000));
   });
 });

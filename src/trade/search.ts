@@ -31,8 +31,8 @@ import {
 import {
   canonicalizePolicyKey,
   clearGatewayCircuit,
-  computeTierWaitMs,
   countTierUsage,
+  defaultMinSpacingMsForPolicy,
   effectiveTierCeiling,
   estimateWaitMs,
   getAllTrackedPolicies,
@@ -49,6 +49,8 @@ import {
   openCloudflareCircuit,
   parseRateLimitHeaders,
   parseRetryAfterMs,
+  persistPolicyBlockedUntil,
+  persistPolicyCircuit,
   POLICY_TRADE_EXCHANGE,
   POLICY_TRADE_FETCH,
   POLICY_TRADE_SEARCH,
@@ -56,9 +58,12 @@ import {
   recordGatewayExhaustedFailure,
   recordPolicyHit,
   registerPolicyMapping,
+  releaseReservedPolicyHit,
   resetRateLimiterState,
+  syncPolicyCircuitsFromDisk,
   syncPolicyStateFromDisk,
   trackRateLimitStatePath,
+  tryReservePolicyHit,
   updateRateState,
   type RateLimitRuleKind,
   type Trade2QueueMeta,
@@ -93,12 +98,17 @@ const TRADE2_WEB_BASE = "https://www.pathofexile.com/trade2/search/poe2";
 const FETCH_TIMEOUT_MS = 15_000;
 const DEFAULT_CACHE_TTL_MS = 60_000;
 export const TRADE2_STATS_TTL_MS = 24 * 60 * 60 * 1000;
+/** Extended TTL for stale `/api/trade2/data/stats` fallback during upstream outages/429s (7 days). */
+export const TRADE2_STATS_STALE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const TRADE2_STATS_DISK_NAMESPACE = "data-stats";
+const TRADE2_STATS_STALE_DISK_NAMESPACE = "data-stats-stale";
 const TRADE2_STATS_DISK_KEY = "trade2-stats-v1";
 
 interface CachedTrade2StatsPayload {
   allocates: Array<{ notable: string; hash: string }>;
   dynamicStats: Array<{ id: string; text: string }>;
+  /** Epoch ms when the fresh entry expires (preserves remaining TTL across restarts). */
+  expiresAt?: number;
 }
 const MAX_CACHE_ENTRIES = 100;
 const MAX_FETCH_ITEM_CACHE_ENTRIES = 500;
@@ -147,6 +157,7 @@ export interface Trade2StructuredErrorInfo {
   retry_after_sec?: number;
   policy?: string;
   fallback_url: string;
+  direct_url?: string;
   queue?: Trade2QueueMeta;
 }
 
@@ -156,6 +167,7 @@ export class Trade2RequestError extends Error {
   readonly retryAfterSec?: number;
   readonly policy?: string;
   readonly fallbackUrl: string;
+  readonly directUrl: string;
   readonly queue?: Trade2QueueMeta;
   readonly details: Trade2StructuredErrorInfo;
 
@@ -167,6 +179,7 @@ export class Trade2RequestError extends Error {
       retryAfterSec?: number;
       policy?: string;
       fallbackUrl: string;
+      directUrl?: string;
       queue?: Trade2QueueMeta;
     },
   ) {
@@ -177,6 +190,7 @@ export class Trade2RequestError extends Error {
     this.retryAfterSec = info.retryAfterSec;
     this.policy = info.policy;
     this.fallbackUrl = info.fallbackUrl;
+    this.directUrl = info.directUrl ?? info.fallbackUrl;
     this.queue = info.queue;
     this.details = {
       error_code: info.code,
@@ -184,6 +198,7 @@ export class Trade2RequestError extends Error {
       ...(info.retryAfterSec !== undefined ? { retry_after_sec: info.retryAfterSec } : {}),
       ...(info.policy ? { policy: info.policy } : {}),
       fallback_url: info.fallbackUrl,
+      direct_url: this.directUrl,
       ...(info.queue ? { queue: info.queue } : {}),
     };
   }
@@ -462,6 +477,9 @@ export interface TradeRateLimitStats {
   cacheHits: number;
   cacheMisses: number;
   deduped: number;
+  dedupHits: number;
+  staleHits: number;
+  queueWaitMsTotal: number;
   proactiveWaitMs: number;
   retries429: number;
   cloudflareBlocks: number;
@@ -496,6 +514,8 @@ let statsRequestsSent = 0;
 let statsCacheHits = 0;
 let statsCacheMisses = 0;
 let statsDeduped = 0;
+let statsStaleHits = 0;
+let statsQueueWaitMsTotal = 0;
 let statsProactiveWaitMs = 0;
 let statsRetries429 = 0;
 let statsCloudflareBlocks = 0;
@@ -523,6 +543,8 @@ export function resetTrade2RateLimitState(): void {
   statsCacheHits = 0;
   statsCacheMisses = 0;
   statsDeduped = 0;
+  statsStaleHits = 0;
+  statsQueueWaitMsTotal = 0;
   statsProactiveWaitMs = 0;
   statsRetries429 = 0;
   statsCloudflareBlocks = 0;
@@ -577,6 +599,9 @@ export function getTradeRateLimitStats(nowMs = Date.now()): TradeRateLimitStats 
     cacheHits: statsCacheHits,
     cacheMisses: statsCacheMisses,
     deduped: statsDeduped,
+    dedupHits: statsDeduped,
+    staleHits: statsStaleHits,
+    queueWaitMsTotal: statsQueueWaitMsTotal,
     proactiveWaitMs: statsProactiveWaitMs,
     retries429: statsRetries429,
     cloudflareBlocks: statsCloudflareBlocks,
@@ -612,39 +637,96 @@ function detectCloudflareBlock(res: Response, bodyText: string): boolean {
   return (res.status === 403 || res.status === 503) && isCloudflareServer && looksHtml;
 }
 
+function createAbortErr(signal?: AbortSignal): Error {
+  const reason = signal?.reason;
+  if (reason instanceof Error) return reason;
+  const err = new Error(typeof reason === "string" && reason ? reason : "Trade2 request aborted");
+  err.name = "AbortError";
+  return err;
+}
+
+function isAbortLikeError(err: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true;
+  if (err instanceof Error && (err.name === "AbortError" || /aborted/i.test(err.name))) return true;
+  return false;
+}
+
+function sleepCancelable(
+  ms: number,
+  sleepImpl: (ms: number) => Promise<void>,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (sleepImpl !== defaultSleep) {
+    return sleepWithAbortSignal(ms, sleepImpl, signal);
+  }
+  if (signal?.aborted) {
+    return Promise.reject(createAbortErr(signal));
+  }
+  if (ms <= 0) return Promise.resolve();
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      if (signal) signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    timer.unref?.();
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(createAbortErr(signal));
+    };
+    if (signal) {
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+  });
+}
+
 function combineAbortSignals(a: AbortSignal | null | undefined, b: AbortSignal | null | undefined, timeoutMs: number): {
   signal: AbortSignal;
   cleanup: () => void;
 } {
+  const controller = new AbortController();
   const sources: AbortSignal[] = [];
   if (a) sources.push(a);
   if (b && b !== a) sources.push(b);
-  if (sources.length === 0) {
-    return { signal: AbortSignal.timeout(timeoutMs), cleanup: () => {} };
-  }
-  if (sources.length === 1) {
-    return { signal: sources[0]!, cleanup: () => {} };
-  }
-  if (typeof AbortSignal.any === "function") {
-    return { signal: AbortSignal.any(sources), cleanup: () => {} };
-  }
-  const controller = new AbortController();
-  const onAbort = (src: AbortSignal) => () => controller.abort(src.reason);
-  const handlers = sources.map((s) => {
-    const h = onAbort(s);
+
+  const handlers: Array<{ s: AbortSignal; h: () => void }> = [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const cleanup = () => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    for (const { s, h } of handlers) {
+      s.removeEventListener("abort", h);
+    }
+    handlers.length = 0;
+  };
+
+  for (const s of sources) {
     if (s.aborted) {
       controller.abort(s.reason);
-    } else {
-      s.addEventListener("abort", h, { once: true });
+      cleanup();
+      return { signal: controller.signal, cleanup };
     }
-    return { s, h };
-  });
-  return {
-    signal: controller.signal,
-    cleanup: () => {
-      for (const { s, h } of handlers) s.removeEventListener("abort", h);
-    },
-  };
+    const h = () => {
+      controller.abort(s.reason);
+      cleanup();
+    };
+    s.addEventListener("abort", h, { once: true });
+    handlers.push({ s, h });
+  }
+
+  if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+    timer = setTimeout(() => {
+      const err = new Error(`Trade2 request timed out after ${timeoutMs}ms`);
+      err.name = "TimeoutError";
+      controller.abort(err);
+      cleanup();
+    }, timeoutMs);
+    timer.unref?.();
+  }
+
+  return { signal: controller.signal, cleanup };
 }
 
 function checkPolicyCircuitsOrThrow(
@@ -664,6 +746,7 @@ function checkPolicyCircuitsOrThrow(
         retryAfterSec,
         policy: canonicalPolicy,
         fallbackUrl,
+        directUrl: fallbackUrl,
         queue: queueMeta ? { ...queueMeta, etaMs: cf.openUntilMs - nowMs, circuit: "cloudflare" } : undefined,
       },
     );
@@ -679,6 +762,7 @@ function checkPolicyCircuitsOrThrow(
         retryAfterSec,
         policy: canonicalPolicy,
         fallbackUrl,
+        directUrl: fallbackUrl,
         queue: queueMeta ? { ...queueMeta, etaMs: gw.openUntilMs - nowMs, circuit: "gateway" } : undefined,
       },
     );
@@ -711,32 +795,80 @@ export async function fetchTrade2WithRateLimit(
   const counter = getOrCreatePolicyCounter(canonicalPolicy);
   const lane: Trade2Priority = opts.priority ?? "P0";
   const callerSignal = opts.signal ?? init.signal ?? undefined;
-  let pendingRetryWaitMs = 0;
-  let is429Retry = false;
+  let frozenClockAdvanceMs = 0;
+  const effectiveNow = () => opts.nowImpl() + frozenClockAdvanceMs;
+  const doSleep = async (ms: number): Promise<void> => {
+    const before = opts.nowImpl();
+    await sleepCancelable(ms, opts.sleepImpl, callerSignal);
+    const after = opts.nowImpl();
+    if (ms > 0 && opts.sleepImpl !== defaultSleep) {
+      const elapsed = Math.max(0, after - before);
+      if (elapsed < ms) {
+        frozenClockAdvanceMs += ms - elapsed;
+      }
+    }
+  };
+  const isRealClockAndSleep = opts.nowImpl === ORIGINAL_DATE_NOW && opts.sleepImpl === defaultSleep;
+  const minSpacingMs = isRealClockAndSleep ? defaultMinSpacingMsForPolicy(canonicalPolicy) : 0;
 
-  for (let attempt = 0; attempt <= opts.maxRetries; attempt++) {
-    checkPolicyCircuitsOrThrow(canonicalPolicy, fallbackUrl, opts.nowImpl());
+  let retryAttempts = 0;
+  let bypassSyntheticTierWaitOnce = false;
+  let slotWaitIterations = 0;
+  const MAX_SLOT_WAIT_ITERATIONS = 16;
 
-    // Every attempt — including retries (attempt > 0) — goes through the priority queue
-    // and pacing slot reservation so retries can NEVER bypass active cooldowns or probe gates.
+  while (retryAttempts <= opts.maxRetries) {
+    // 1. Pre-queue disk sync & fast-fail circuits / long rate_limit_penalty BEFORE entering queue or IPC.
+    const preNow = effectiveNow();
+    if (statePath) {
+      trackRateLimitStatePath(statePath);
+      syncPolicyStateFromDisk(statePath, preNow);
+      syncPolicyCircuitsFromDisk(statePath, preNow);
+    }
+    const preQueueMeta: Trade2QueueMeta = { position: 0, depth: 0, etaMs: 0, lane, circuit: "none" };
+    checkPolicyCircuitsOrThrow(canonicalPolicy, fallbackUrl, preNow, preQueueMeta);
+
+    const preEst = estimateWaitMs(canonicalPolicy, preNow);
+    if (preEst.circuit === "rate_limit_penalty" && preEst.waitMs > opts.maxWaitMs) {
+      const retryAfterSec = Math.ceil(preEst.waitMs / 1000);
+      throw new Trade2RequestError(
+        `PoE2 Trade2 rate_limited (rate limit cooldown active; retry after ~${retryAfterSec}s). Wait for the cooldown to expire, reduce concurrent searches, or open search directly in browser: ${fallbackUrl}`,
+        {
+          code: "rate_limited",
+          status: 429,
+          retryAfterSec,
+          policy: canonicalPolicy,
+          fallbackUrl,
+          directUrl: fallbackUrl,
+          queue: { ...preQueueMeta, etaMs: preEst.waitMs, circuit: "rate_limit_penalty" },
+        },
+      );
+    }
+
+    // 2. Every attempt — including retries — enters the priority queue.
+    const queueWaitStart = effectiveNow();
     const ticket = await acquireTrade2QueueTurn({
       policyKey: canonicalPolicy,
       lane,
-      nowImpl: opts.nowImpl,
+      nowImpl: effectiveNow,
       signal: callerSignal,
     });
+    statsQueueWaitMsTotal += Math.max(0, effectiveNow() - queueWaitStart);
 
     let reqSeq = 0;
     let res: Response;
     let effectivePolicy = canonicalPolicy;
+    let reservedHitTsMs: number | null = null;
+    let fetchInvoked = false;
+    let observedHeaders = false;
+    let sleepBeforeRequeueMs = 0;
     try {
-      const slotNow = opts.nowImpl();
-      checkPolicyCircuitsOrThrow(canonicalPolicy, fallbackUrl, slotNow, ticket.meta);
-
+      const slotNow = effectiveNow();
       if (statePath) {
         trackRateLimitStatePath(statePath);
         syncPolicyStateFromDisk(statePath, slotNow);
+        syncPolicyCircuitsFromDisk(statePath, slotNow);
       }
+      checkPolicyCircuitsOrThrow(canonicalPolicy, fallbackUrl, slotNow, ticket.meta);
 
       const state = getOrCreatePolicyState(canonicalPolicy);
       pruneHitRecords(state, slotNow);
@@ -753,23 +885,10 @@ export async function fetchTrade2WithRateLimit(
       }
 
       const est = estimateWaitMs(canonicalPolicy, slotNow);
-      let waitMs = is429Retry
-        ? // Honor server-issued Retry-After / active penalty cooldown without inflating by the
-          // synthetic observedAtMs+window tier estimate from the same 429 response.
-          Math.max(est.blockedWaitMs, est.circuitWaitMs, ipcReply?.waitMs ?? 0, pendingRetryWaitMs)
-        : Math.max(est.waitMs, ipcReply?.waitMs ?? 0);
-      pendingRetryWaitMs = 0;
-      is429Retry = false;
+      const ipcReserved = Boolean(ipcReply && ipcReply.ok && ipcReply.waitMs === 0);
 
-      if (waitMs > 0) {
-        const jitter =
-          opts.jitterMs !== undefined
-            ? Math.max(0, Math.trunc(opts.jitterMs))
-            : est.tierWaitMs > est.blockedWaitMs && opts.nowImpl === ORIGINAL_DATE_NOW && opts.sleepImpl === defaultSleep
-              ? 50 + Math.floor(Math.random() * 101)
-              : 0;
-        waitMs += jitter;
-
+      if (ipcReply && ipcReply.waitMs > 0) {
+        const waitMs = Math.max(ipcReply.waitMs, est.blockedWaitMs, est.circuitWaitMs);
         if (waitMs > opts.maxWaitMs) {
           const retryAfterSec = Math.ceil(waitMs / 1000);
           throw new Trade2RequestError(
@@ -780,24 +899,117 @@ export async function fetchTrade2WithRateLimit(
               retryAfterSec,
               policy: canonicalPolicy,
               fallbackUrl,
-              queue: { ...ticket.meta, etaMs: waitMs, circuit: est.circuit },
+              directUrl: fallbackUrl,
+              queue: { ...ticket.meta, etaMs: waitMs, circuit: est.circuit !== "none" ? est.circuit : ipcReply.circuit },
             },
           );
         }
+        sleepBeforeRequeueMs = waitMs;
+      } else if (bypassSyntheticTierWaitOnce) {
+        // After waking from a server-issued 429 Retry-After sleep, honor any active penalty/circuit
+        // without re-blocking on the synthetic observedAtMs+window tier estimate from that same 429.
+        const blockedWait = Math.max(est.blockedWaitMs, est.circuitWaitMs);
+        if (blockedWait > 0) {
+          if (blockedWait > opts.maxWaitMs) {
+            const retryAfterSec = Math.ceil(blockedWait / 1000);
+            throw new Trade2RequestError(
+              `PoE2 Trade2 rate_limited (rate limit cooldown active; retry after ~${retryAfterSec}s). Wait for the cooldown to expire, reduce concurrent searches, or open search directly in browser: ${fallbackUrl}`,
+              {
+                code: "rate_limited",
+                status: 429,
+                retryAfterSec,
+                policy: canonicalPolicy,
+                fallbackUrl,
+                directUrl: fallbackUrl,
+                queue: { ...ticket.meta, etaMs: blockedWait, circuit: est.circuit },
+              },
+            );
+          }
+          sleepBeforeRequeueMs = blockedWait;
+        } else {
+          bypassSyntheticTierWaitOnce = false;
+          if (!ipcReserved) {
+            recordPolicyHit(canonicalPolicy, slotNow, statePath);
+          }
+          reservedHitTsMs = ipcReserved ? null : slotNow;
+        }
+      } else {
+        const reservation = tryReservePolicyHit(canonicalPolicy, slotNow, ipcReserved ? null : statePath, {
+          minSpacingMs,
+        });
+        if (!reservation.granted) {
+          if (reservation.circuit) {
+            checkPolicyCircuitsOrThrow(canonicalPolicy, fallbackUrl, slotNow, ticket.meta);
+          }
+          let waitMs = reservation.waitMs;
+          const jitter =
+            opts.jitterMs !== undefined
+              ? Math.max(0, Math.trunc(opts.jitterMs))
+              : est.tierWaitMs > est.blockedWaitMs && isRealClockAndSleep
+                ? 50 + Math.floor(Math.random() * 101)
+                : 0;
+          waitMs += jitter;
 
-        statsProactiveWaitMs += waitMs;
-        counter.proactiveWaitMs += waitMs;
-        await sleepWithAbortSignal(waitMs, opts.sleepImpl, callerSignal);
+          if (waitMs > opts.maxWaitMs) {
+            const retryAfterSec = Math.ceil(waitMs / 1000);
+            throw new Trade2RequestError(
+              `PoE2 Trade2 rate_limited (rate limit cooldown active; retry after ~${retryAfterSec}s). Wait for the cooldown to expire, reduce concurrent searches, or open search directly in browser: ${fallbackUrl}`,
+              {
+                code: "rate_limited",
+                status: 429,
+                retryAfterSec,
+                policy: canonicalPolicy,
+                fallbackUrl,
+                directUrl: fallbackUrl,
+                queue: { ...ticket.meta, etaMs: waitMs, circuit: est.circuit },
+              },
+            );
+          }
+          sleepBeforeRequeueMs = Math.max(1, waitMs);
+        } else {
+          reservedHitTsMs = ipcReserved ? null : reservation.hitTsMs;
+        }
       }
 
-      const sendNow = opts.nowImpl();
-      recordPolicyHit(canonicalPolicy, sendNow, statePath);
+      // Release BOTH dispatch and complete BEFORE sleeping so:
+      //  (a) P0 can preempt a sleeping P3 cleanly (no head-of-line blocking)
+      //  (b) probeInFlight is never leaked across a sleep
+      //  (c) waking callers ALWAYS re-sync disk state & re-run tryReservePolicyHit
+      if (sleepBeforeRequeueMs > 0) {
+        ticket.releaseDispatch();
+        ticket.releaseComplete({ observedHeaders: false });
+        if (++slotWaitIterations > MAX_SLOT_WAIT_ITERATIONS) {
+          const retryAfterSec = Math.ceil(sleepBeforeRequeueMs / 1000);
+          throw new Trade2RequestError(
+            `PoE2 Trade2 rate_limited (rate limit cooldown persisted across retries; retry after ~${retryAfterSec}s). Open search directly in browser: ${fallbackUrl}`,
+            {
+              code: "rate_limited",
+              status: 429,
+              retryAfterSec,
+              policy: canonicalPolicy,
+              fallbackUrl,
+              directUrl: fallbackUrl,
+              queue: { ...ticket.meta, etaMs: sleepBeforeRequeueMs, circuit: "rate_limit_penalty" },
+            },
+          );
+        }
+        statsProactiveWaitMs += sleepBeforeRequeueMs;
+        counter.proactiveWaitMs += sleepBeforeRequeueMs;
+        await doSleep(sleepBeforeRequeueMs);
+        continue;
+      }
+
+      // Caller abort right before fetch(): refund reserved slot so nothing leaks.
+      if (callerSignal?.aborted) {
+        throw createAbortErr(callerSignal);
+      }
+
       reqSeq = nextPolicyRequestSeq(canonicalPolicy);
       ticket.releaseDispatch();
 
       const cookie =
         !opts.anonymous && url.startsWith(`${TRADE2_API_BASE}/`)
-          ? getTrade2SessionCookie({ nowImpl: opts.nowImpl })
+          ? getTrade2SessionCookie({ nowImpl: effectiveNow })
           : null;
       const mergedHeaders = new Headers(init.headers);
       if (cookie) mergedHeaders.set("cookie", cookie);
@@ -813,6 +1025,7 @@ export async function fetchTrade2WithRateLimit(
       );
       statsRequestsSent++;
       counter.requestsSent++;
+      fetchInvoked = true;
       try {
         res = await opts.fetchImpl(url, {
           ...init,
@@ -823,11 +1036,37 @@ export async function fetchTrade2WithRateLimit(
         cleanupSignal();
       }
     } catch (err) {
-      ticket.releaseComplete();
+      if (!fetchInvoked && reservedHitTsMs !== null) {
+        releaseReservedPolicyHit(canonicalPolicy, reservedHitTsMs, statePath);
+      }
+      ticket.releaseComplete({ observedHeaders: false });
       throw err;
     }
 
     try {
+      const headerPolicy = res.headers.get("x-rate-limit-policy")?.trim();
+      if (headerPolicy && headerPolicy.toLowerCase() !== "default") {
+        registerPolicyMapping(policyKey, headerPolicy);
+        if (canonicalPolicy !== policyKey.trim().toLowerCase()) {
+          registerPolicyMapping(canonicalPolicy, headerPolicy);
+        }
+      }
+      effectivePolicy =
+        headerPolicy &&
+        headerPolicy.toLowerCase() !== "default" &&
+        (canonicalPolicy === "default" ||
+          canonicalPolicy === "trade-data-stats" ||
+          canonicalPolicy === "trade-data-leagues")
+          ? canonicalizePolicyKey(headerPolicy)
+          : canonicalPolicy;
+
+      observedHeaders = Boolean(
+        res.headers.get("x-rate-limit-rules") ||
+          res.headers.get("x-rate-limit-ip") ||
+          res.headers.get("x-rate-limit-account") ||
+          res.headers.get("x-rate-limit-policy"),
+      );
+
       if (res.status === 403 || res.status === 429 || res.status === 503) {
         const bodyPreview = await readResponseTextWithCap(res.clone(), 64 * 1024, "Trade2 challenge preview").catch(
           () => "",
@@ -835,8 +1074,9 @@ export async function fetchTrade2WithRateLimit(
         if (detectCloudflareBlock(res, bodyPreview)) {
           statsCloudflareBlocks++;
           counter.cloudflareBlocks++;
-          const cfNow = opts.nowImpl();
-          const openUntilMs = openCloudflareCircuit(canonicalPolicy, res.status, cfNow);
+          const cfNow = effectiveNow();
+          const openUntilMs = openCloudflareCircuit(effectivePolicy, res.status, cfNow);
+          persistPolicyCircuit(effectivePolicy, "cloudflare", openUntilMs, statePath);
           const retryAfterSec = Math.max(1, Math.ceil((openUntilMs - cfNow) / 1000));
           throw new Trade2RequestError(
             `PoE2 Trade2 cloudflare_blocked (HTTP ${res.status}): Cloudflare anti-bot challenge blocked automated Trade2 access. Automated bypass is not supported; open search directly in browser: ${fallbackUrl}`,
@@ -844,23 +1084,16 @@ export async function fetchTrade2WithRateLimit(
               code: "cloudflare_blocked",
               status: res.status,
               retryAfterSec,
-              policy: canonicalPolicy,
+              policy: effectivePolicy,
               fallbackUrl,
+              directUrl: fallbackUrl,
               queue: { ...ticket.meta, etaMs: openUntilMs - cfNow, circuit: "cloudflare" },
             },
           );
         }
       }
 
-      const afterNow = opts.nowImpl();
-      const headerPolicy = res.headers.get("x-rate-limit-policy")?.trim();
-      if (headerPolicy && headerPolicy.toLowerCase() !== "default") {
-        registerPolicyMapping(policyKey, headerPolicy);
-      }
-      effectivePolicy =
-        canonicalPolicy === "default" && headerPolicy
-          ? canonicalizePolicyKey(canonicalPolicy, headerPolicy)
-          : canonicalPolicy;
+      const afterNow = effectiveNow();
       const blockedUntil = updateRateState(
         effectivePolicy,
         res.headers,
@@ -887,11 +1120,12 @@ export async function fetchTrade2WithRateLimit(
       // Retry transient upstream gateway errors (502/503/504/522) with jittered exponential backoff;
       // after repeated exhausted attempts, open the gateway circuit for this policy so later calls fail fast.
       if (isTransientGatewayStatus(res.status)) {
-        if (attempt < opts.maxRetries) {
+        if (retryAttempts < opts.maxRetries) {
           const jitterFactor = opts.jitterMs !== undefined ? 1 : 0.5 + Math.random() * 0.5;
-          const waitMs = Math.max(100, Math.round(BASE_BACKOFF_MS * Math.pow(2, attempt) * jitterFactor));
-          ticket.releaseComplete();
-          await sleepWithAbortSignal(waitMs, opts.sleepImpl, callerSignal);
+          const waitMs = Math.max(100, Math.round(BASE_BACKOFF_MS * Math.pow(2, retryAttempts) * jitterFactor));
+          retryAttempts++;
+          ticket.releaseComplete({ observedHeaders });
+          await doSleep(waitMs);
           continue;
         }
         const upstreamDetail = await readTrade2ErrorMessage(res);
@@ -900,18 +1134,22 @@ export async function fetchTrade2WithRateLimit(
           ? upstreamDetail.slice(detailPrefix.length).trim()
           : "";
         const detailSuffix = detailOnly ? ` — ${detailOnly}` : "";
-        const gwOutcome = recordGatewayExhaustedFailure(canonicalPolicy, res.status, attempt + 1, afterNow);
+        const gwOutcome = recordGatewayExhaustedFailure(effectivePolicy, res.status, retryAttempts + 1, afterNow);
+        if (gwOutcome.opened) {
+          persistPolicyCircuit(effectivePolicy, "gateway", gwOutcome.openUntilMs, statePath);
+        }
         const retryAfterSec = gwOutcome.opened
           ? Math.max(1, Math.ceil((gwOutcome.openUntilMs - afterNow) / 1000))
           : undefined;
         throw new Trade2RequestError(
-          `PoE2 Trade2 upstream gateway error (HTTP ${res.status} after ${attempt + 1} attempts${detailSuffix}${retryAfterSec ? `; retry after ~${retryAfterSec}s` : ""}). Open search directly in browser: ${fallbackUrl}`,
+          `PoE2 Trade2 upstream gateway error (HTTP ${res.status} after ${retryAttempts + 1} attempts${detailSuffix}${retryAfterSec ? `; retry after ~${retryAfterSec}s` : ""}). Open search directly in browser: ${fallbackUrl}`,
           {
             code: "http_error",
             status: res.status,
             ...(retryAfterSec !== undefined ? { retryAfterSec } : {}),
-            policy: canonicalPolicy,
+            policy: effectivePolicy,
             fallbackUrl,
+            directUrl: fallbackUrl,
             queue: {
               ...ticket.meta,
               etaMs: gwOutcome.opened ? gwOutcome.openUntilMs - afterNow : 0,
@@ -923,22 +1161,41 @@ export async function fetchTrade2WithRateLimit(
 
       if (res.status !== 429) {
         clearGatewayCircuit(canonicalPolicy);
+        if (effectivePolicy !== canonicalPolicy) clearGatewayCircuit(effectivePolicy);
         return res;
       }
 
       const retryAfterMs = parseRetryAfterMs(res.headers, afterNow);
-      const expBackoffMs = BASE_BACKOFF_MS * Math.pow(2, attempt);
+      const expBackoffMs = BASE_BACKOFF_MS * Math.pow(2, retryAttempts);
       let waitMs: number;
       if (retryAfterMs !== null && retryAfterMs > 0) {
-        waitMs = attempt > 0 ? Math.max(retryAfterMs, expBackoffMs) : retryAfterMs;
+        waitMs = retryAttempts > 0 ? Math.max(retryAfterMs, expBackoffMs) : retryAfterMs;
       } else if (blockedUntil > afterNow) {
-        waitMs = attempt > 0 ? Math.max(blockedUntil - afterNow, expBackoffMs) : blockedUntil - afterNow;
+        waitMs = retryAttempts > 0 ? Math.max(blockedUntil - afterNow, expBackoffMs) : blockedUntil - afterNow;
       } else {
         waitMs = expBackoffMs;
       }
       waitMs = Math.max(100, waitMs);
 
-      if (attempt >= opts.maxRetries || waitMs > opts.maxWaitMs) {
+      const retryState = getOrCreatePolicyState(effectivePolicy);
+      const nextBlockedUntilMs = Math.max(retryState.blockedUntilMs, afterNow + waitMs);
+      retryState.blockedUntilMs = nextBlockedUntilMs;
+      const retryAfterSecRaw = retryAfterMs !== null ? Math.ceil(retryAfterMs / 1000) : 0;
+      const maxActivePenaltySec = (updatedState?.tiers ?? []).reduce(
+        (acc, t) => Math.max(acc, t.activePenaltySec ?? 0),
+        0,
+      );
+      const penaltyMs = Math.max(retryAfterMs ?? 0, maxActivePenaltySec * 1000, waitMs);
+      const globalIpPauseMs =
+        retryAfterSecRaw >= 120 || maxActivePenaltySec >= 120 ? Math.min(penaltyMs, 120_000) : undefined;
+      persistPolicyBlockedUntil(
+        effectivePolicy,
+        nextBlockedUntilMs,
+        statePath,
+        globalIpPauseMs !== undefined ? { globalIpPauseMs } : undefined,
+      );
+
+      if (retryAttempts >= opts.maxRetries || waitMs > opts.maxWaitMs) {
         const retryAfterSec = Math.ceil(waitMs / 1000);
         throw new Trade2RequestError(
           `PoE2 Trade2 rate_limited (rate limit exceeded, HTTP 429; retry after ~${retryAfterSec}s). Wait for the cooldown to expire, reduce concurrent searches, or open search directly in browser: ${fallbackUrl}`,
@@ -946,8 +1203,9 @@ export async function fetchTrade2WithRateLimit(
             code: "rate_limited",
             status: 429,
             retryAfterSec,
-            policy: canonicalPolicy,
+            policy: effectivePolicy,
             fallbackUrl,
+            directUrl: fallbackUrl,
             queue: { ...ticket.meta, etaMs: waitMs, circuit: "rate_limit_penalty" },
           },
         );
@@ -955,20 +1213,19 @@ export async function fetchTrade2WithRateLimit(
 
       statsRetries429++;
       counter.retries429++;
-      const retryState = getOrCreatePolicyState(effectivePolicy);
-      retryState.blockedUntilMs = Math.max(retryState.blockedUntilMs, afterNow + waitMs);
-      pendingRetryWaitMs = waitMs;
-      is429Retry = true;
-      ticket.releaseComplete();
+      retryAttempts++;
+      bypassSyntheticTierWaitOnce = true;
+      ticket.releaseComplete({ observedHeaders });
+      await doSleep(waitMs);
       continue;
     } finally {
-      ticket.releaseComplete();
+      ticket.releaseComplete({ observedHeaders });
     }
   }
 
   throw new Trade2RequestError(
     `PoE2 Trade2 rate_limited (request failed after retries). Wait briefly or open search directly in browser: ${fallbackUrl}`,
-    { code: "rate_limited", status: 429, policy: canonicalPolicy, fallbackUrl },
+    { code: "rate_limited", status: 429, policy: canonicalPolicy, fallbackUrl, directUrl: fallbackUrl },
   );
 }
 
@@ -1840,7 +2097,13 @@ async function fetchAndCacheTrade2Allocates(opts: {
     if (diskCached.dynamicStats.length > 0) {
       registerTrade2DynamicStats(diskCached.dynamicStats);
     }
-    trade2StatsCacheExpiresAt = now + TRADE2_STATS_TTL_MS;
+    const remainingExpiresAt =
+      typeof diskCached.expiresAt === "number" &&
+      Number.isFinite(diskCached.expiresAt) &&
+      diskCached.expiresAt > now
+        ? diskCached.expiresAt
+        : now + TRADE2_STATS_TTL_MS;
+    trade2StatsCacheExpiresAt = remainingExpiresAt;
     return;
   }
 
@@ -1855,6 +2118,27 @@ async function fetchAndCacheTrade2Allocates(opts: {
       if (opts.noCache) return;
       trade2StatsNegativeUntilMs = opts.nowImpl() + TRADE2_STATS_NEGATIVE_TTL_MS;
       trade2StatsNegativeReason = reason;
+    };
+    const tryServeStaleStats = (): boolean => {
+      if (opts.noCache) return false;
+      const stale = readTrade2DiskCache<CachedTrade2StatsPayload>(
+        TRADE2_STATS_STALE_DISK_NAMESPACE,
+        TRADE2_STATS_DISK_KEY,
+        { cacheDir: opts.cacheDir, nowImpl: opts.nowImpl, noCache: false },
+      );
+      if (
+        stale &&
+        Array.isArray(stale.allocates) &&
+        Array.isArray(stale.dynamicStats) &&
+        (stale.allocates.length > 0 || stale.dynamicStats.length > 0)
+      ) {
+        if (stale.allocates.length > 0) registerTrade2AllocateStats(stale.allocates);
+        if (stale.dynamicStats.length > 0) registerTrade2DynamicStats(stale.dynamicStats);
+        trade2StatsCacheExpiresAt = opts.nowImpl() + TRADE2_STATS_NEGATIVE_TTL_MS;
+        statsStaleHits++;
+        return true;
+      }
+      return false;
     };
     let res: Response;
     try {
@@ -1884,11 +2168,17 @@ async function fetchAndCacheTrade2Allocates(opts: {
         },
       );
     } catch (err) {
+      if (isAbortLikeError(err, opts.signal)) {
+        // Never poison the 60s negative cache on caller cancellation / AbortError.
+        throw err;
+      }
+      if (tryServeStaleStats()) return;
       const msg = err instanceof Error ? err.message : String(err);
       recordStatsFailure(`/api/trade2/data/stats fetch failed (${msg})`);
       throw err;
     }
     if (!res.ok) {
+      if (tryServeStaleStats()) return;
       const detail = await readTrade2ErrorMessage(res);
       const msg = `/api/trade2/data/stats upstream failed (${detail})`;
       recordStatsFailure(msg);
@@ -1907,6 +2197,10 @@ async function fetchAndCacheTrade2Allocates(opts: {
     try {
       json = await readResponseJsonWithCap<typeof json>(res, undefined, "Trade2 /data/stats");
     } catch (err) {
+      if (isAbortLikeError(err, opts.signal)) {
+        throw err;
+      }
+      if (tryServeStaleStats()) return;
       const msg = `/api/trade2/data/stats returned invalid JSON (${err instanceof Error ? err.message : String(err)})`;
       recordStatsFailure(msg);
       throw new Error(msg);
@@ -1952,14 +2246,27 @@ async function fetchAndCacheTrade2Allocates(opts: {
     }
     if (parsed.length > 0 || dynamicStats.length > 0) {
       const expiresAtNow = opts.nowImpl();
+      const expiresAt = expiresAtNow + TRADE2_STATS_TTL_MS;
       if (!opts.noCache) {
-        trade2StatsCacheExpiresAt = expiresAtNow + TRADE2_STATS_TTL_MS;
+        trade2StatsCacheExpiresAt = expiresAt;
       }
+      const payload: CachedTrade2StatsPayload = { allocates: parsed, dynamicStats, expiresAt };
       writeTrade2DiskCache<CachedTrade2StatsPayload>(
         TRADE2_STATS_DISK_NAMESPACE,
         TRADE2_STATS_DISK_KEY,
-        { allocates: parsed, dynamicStats },
+        payload,
         TRADE2_STATS_TTL_MS,
+        {
+          cacheDir: opts.cacheDir,
+          nowImpl: opts.nowImpl,
+          noCache: opts.noCache,
+        },
+      );
+      writeTrade2DiskCache<CachedTrade2StatsPayload>(
+        TRADE2_STATS_STALE_DISK_NAMESPACE,
+        TRADE2_STATS_DISK_KEY,
+        payload,
+        TRADE2_STATS_STALE_TTL_MS,
         {
           cacheDir: opts.cacheDir,
           nowImpl: opts.nowImpl,
@@ -2118,7 +2425,7 @@ export async function fetchTrade2Items(
   const nowImpl = opts.nowImpl ?? Date.now;
   const userAgent = resolveUserAgent(opts.userAgent);
   const maxRetries = opts.maxRetries ?? DEFAULT_MAX_RETRIES;
-  const maxWaitMs = opts.maxWaitMs ?? MAX_RATE_LIMIT_WAIT_MS;
+  const maxWaitMs = opts.maxWaitMs ?? DEFAULT_TOOL_MAX_WAIT_MS;
   const skipCacheRead = Boolean(opts.bypassCache || opts.noCache);
   const skipCacheWrite = Boolean(opts.noCache);
   const fetchItemTtlMs =
@@ -2178,13 +2485,58 @@ export async function fetchTrade2Items(
   const requestedIdSet = new Set(uniqueIds);
   const unmatchedFetchedItems: Trade2SearchItem[] = [];
 
-  const batchPromises: Array<Promise<void>> = [];
+  const chunks: Array<{
+    batchIds: string[];
+    resolve: (map: Map<string, Trade2SearchItem>) => void;
+    reject: (err: unknown) => void;
+    settled: boolean;
+  }> = [];
+
   for (let offset = 0; offset < toFetchIds.length; offset += MAX_FETCH_BATCH_SIZE) {
     const batchIds = toFetchIds.slice(offset, offset + MAX_FETCH_BATCH_SIZE);
+    let resolveChunk!: (map: Map<string, Trade2SearchItem>) => void;
+    let rejectChunk!: (err: unknown) => void;
+    const batchPromise = new Promise<Map<string, Trade2SearchItem>>((resolve, reject) => {
+      resolveChunk = resolve;
+      rejectChunk = reject;
+    });
+    // Prevent unhandled rejection when later chunks are cancelled after an earlier chunk fails.
+    batchPromise.catch(() => {});
+
+    const chunk = {
+      batchIds,
+      resolve: resolveChunk,
+      reject: rejectChunk,
+      settled: false,
+    };
+    chunks.push(chunk);
+
+    if (!skipCacheRead) {
+      for (const id of batchIds) {
+        const itemPromise = batchPromise
+          .then((batchMap) => batchMap.get(id) ?? null)
+          .finally(() => {
+            if (inFlightFetchItems.get(id) === itemPromise) {
+              inFlightFetchItems.delete(id);
+            }
+          });
+        inFlightFetchItems.set(id, itemPromise);
+        // Prevent unhandled rejections when a sequential chunk fails and no secondary caller awaits this ID.
+        itemPromise.catch(() => {});
+      }
+    }
+  }
+
+  // Process /fetch/ chunks sequentially so a 429 or circuit error on chunk 1 stops chunks 2..N immediately.
+  let batchErr: unknown = null;
+  let hasBatchErr = false;
+  for (let c = 0; c < chunks.length; c++) {
+    const chunk = chunks[c]!;
+    const { batchIds } = chunk;
     const querySuffix = opts.queryId ? `?query=${encodeURIComponent(opts.queryId)}` : "";
     const fetchUrl = `${TRADE2_API_BASE}/fetch/${batchIds.map(encodeURIComponent).join(",")}${querySuffix}`;
 
-    const batchPromise = (async (): Promise<Map<string, Trade2SearchItem>> => {
+    try {
       const fetchRes = await fetchTrade2WithRateLimit(
         fetchUrl,
         {
@@ -2249,38 +2601,35 @@ export async function fetchTrade2Items(
           }
         }
       }
-      return batchMap;
-    })();
-
-    if (!skipCacheRead) {
-      for (const id of batchIds) {
-        const itemPromise = batchPromise
-          .then((batchMap) => batchMap.get(id) ?? null)
-          .finally(() => {
-            if (inFlightFetchItems.get(id) === itemPromise) {
-              inFlightFetchItems.delete(id);
-            }
-          });
-        inFlightFetchItems.set(id, itemPromise);
+      chunk.settled = true;
+      chunk.resolve(batchMap);
+      for (const [id, item] of batchMap.entries()) {
+        resolvedById.set(id, { ...item });
       }
-    }
-
-    batchPromises.push(
-      batchPromise.then((batchMap) => {
-        for (const [id, item] of batchMap.entries()) {
-          resolvedById.set(id, { ...item });
+    } catch (err) {
+      hasBatchErr = true;
+      batchErr = err;
+      for (let k = c; k < chunks.length; k++) {
+        const rem = chunks[k]!;
+        if (!rem.settled) {
+          rem.settled = true;
+          rem.reject(err);
         }
-      }),
-    );
+      }
+      break;
+    }
   }
 
-  await Promise.all([
-    ...batchPromises,
-    ...inFlightPromises.map(async ({ id, promise }) => {
+  if (hasBatchErr) {
+    throw batchErr;
+  }
+
+  await Promise.all(
+    inFlightPromises.map(async ({ id, promise }) => {
       const item = await promise;
       if (item) resolvedById.set(id, { ...item });
     }),
-  ]);
+  );
 
   const ordered: Trade2SearchItem[] = [];
   for (const id of uniqueIds) {
@@ -2837,18 +3186,56 @@ export async function searchTrade2(
     provenance: { ...res.provenance, cached },
   });
 
+  const canonicalizeCacheValue = (value: unknown, parentKey?: string): unknown => {
+    if (typeof value === "string") return value.trim();
+    if (value === null || typeof value !== "object") return value;
+    if (Array.isArray(value)) {
+      const mapped = value
+        .map((entry) => canonicalizeCacheValue(entry))
+        .filter((entry) => entry !== undefined);
+      if (
+        parentKey === "filters" &&
+        mapped.length > 1 &&
+        mapped.every((entry) => entry !== null && typeof entry === "object" && !Array.isArray(entry) && "id" in entry)
+      ) {
+        mapped.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+      }
+      return mapped;
+    }
+    const entries = Object.keys(value as Record<string, unknown>).sort();
+    const out: Record<string, unknown> = {};
+    for (const k of entries) {
+      const rawV = (value as Record<string, unknown>)[k];
+      if (rawV === undefined) continue;
+      const canonV = canonicalizeCacheValue(rawV, k);
+      if (canonV === undefined) continue;
+      if (Array.isArray(canonV) && canonV.length === 0) continue;
+      if (
+        canonV !== null &&
+        typeof canonV === "object" &&
+        !Array.isArray(canonV) &&
+        Object.keys(canonV as Record<string, unknown>).length === 0
+      ) {
+        continue;
+      }
+      out[k] = canonV;
+    }
+    return out;
+  };
   const excludedBases =
     params.exclude_base_types?.map((b) => b.trim().toLowerCase()).filter(Boolean).sort() ?? [];
   const makeSearchCacheKey = (signedIn: boolean) =>
-    JSON.stringify({
-      league,
-      fullPayload,
-      limit,
-      spread: Boolean(params.spread_sample),
-      zero_result_recovery: Boolean(recoverZeroResults),
-      ...(excludedBases.length > 0 ? { excludeBaseTypes: excludedBases } : {}),
-      signedIn,
-    });
+    JSON.stringify(
+      canonicalizeCacheValue({
+        league: league.trim().toLowerCase(),
+        fullPayload,
+        limit,
+        spread: Boolean(params.spread_sample),
+        zero_result_recovery: Boolean(recoverZeroResults),
+        ...(excludedBases.length > 0 ? { excludeBaseTypes: excludedBases } : {}),
+        signedIn,
+      }),
+    );
   const cacheKey = makeSearchCacheKey(!anonymous);
   const diskCacheTtlMs = getTrade2SearchCacheTtlMs(opts.cacheTtlMs);
   if (!skipCacheRead && cacheTtlMs > 0) {
@@ -2925,7 +3312,7 @@ export async function searchTrade2(
     const { signal: combinedSignal, cleanup: cleanupCombined } = combineAbortSignals(
       opts.signal,
       timeoutController.signal,
-      effectiveSoftTimeoutMs,
+      0,
     );
     const timeoutErr = new Trade2SoftTimeoutError(`soft timeout after ${effectiveSoftTimeoutMs}ms`, {
       softTimeoutMs: effectiveSoftTimeoutMs,
@@ -2940,6 +3327,7 @@ export async function searchTrade2(
           timeoutController.abort(timeoutErr);
           reject(timeoutErr);
         }, effectiveSoftTimeoutMs);
+        timer.unref?.();
       }),
     ]).finally(() => {
       if (timer) clearTimeout(timer);
@@ -2957,6 +3345,7 @@ export async function searchTrade2(
   const tryStaleFallback = (reason: string): Trade2SearchResult | null => {
     const stale = readStaleDiskResult();
     if (!stale) return null;
+    statsStaleHits++;
     const partial = cloneResult(stale, true);
     partial.partial = true;
     partial.warnings = [
@@ -3121,10 +3510,17 @@ export async function searchTrade2(
     ) {
       ladder.push({ step: "base_type", payload: baseTypePayload });
     }
+    const callerLane: Trade2Priority = opts.priority ?? "P0";
+    const recoveryLane: Trade2Priority = callerLane === "P3" ? "P3" : "P2";
     for (const attempt of ladder) {
+      const cooldownMs = getTrade2RateLimitCooldownMs(POLICY_TRADE_SEARCH, nowImpl());
+      if (cooldownMs > 0) {
+        recoveryNote = `zero-result recovery skipped before step "${attempt.step}" (rate limit cooldown active, ~${Math.ceil(cooldownMs / 1000)}s)`;
+        break;
+      }
       let attemptRes: Response;
       try {
-        attemptRes = await postSearch(attempt.payload, "P2");
+        attemptRes = await postSearch(attempt.payload, recoveryLane);
       } catch (err) {
         recoveryNote =
           err instanceof Trade2SoftTimeoutError

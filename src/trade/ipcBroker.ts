@@ -8,7 +8,10 @@ import {
   estimateWaitMs,
   getAllTrackedPolicies,
   getOrCreatePolicyState,
-  recordPolicyHit,
+  persistPolicyBlockedUntil,
+  syncPolicyStateToDisk,
+  trackRateLimitStatePath,
+  tryReservePolicyHit,
   type RateLimitTierState,
   type Trade2CircuitKind,
 } from "./rateLimiter.js";
@@ -24,6 +27,8 @@ interface IpcAcquireMessage {
   policy: string;
   lane?: string;
   maxWaitMs: number;
+  reserveOnly?: boolean;
+  minSpacingMs?: number;
 }
 
 interface IpcReportMessage {
@@ -35,6 +40,9 @@ interface IpcReportMessage {
   tiers?: RateLimitTierState[];
   hasObservedHeaders?: boolean;
   updatedAtMs: number;
+  tiersUpdatedAtMs?: number;
+  hitsUpdatedAtMs?: number;
+  globalIpPauseMs?: number;
 }
 
 interface IpcStatusMessage {
@@ -48,9 +56,12 @@ type IpcRequestMessage = IpcAcquireMessage | IpcReportMessage | IpcStatusMessage
 export interface IpcAcquireReply {
   id: number;
   ok: boolean;
+  granted: boolean;
   waitMs: number;
   circuit: Trade2CircuitKind;
   blockedUntilMs: number;
+  tiers: RateLimitTierState[];
+  hitTsMs: number | null;
 }
 
 export interface IpcStatusReply {
@@ -123,22 +134,50 @@ function safeUnlinkSocket(socketPath: string): void {
   }
 }
 
-function handleBrokerMessage(raw: IpcRequestMessage, nowImpl: () => number): Record<string, unknown> {
+function handleBrokerMessage(
+  raw: IpcRequestMessage,
+  nowImpl: () => number,
+  statePath: string | null,
+): Record<string, unknown> {
   const nowMs = nowImpl();
   if (raw.op === "acquire") {
     const policy = canonicalizePolicyKey(String(raw.policy || "default"));
-    const est = estimateWaitMs(policy, nowMs);
-    if (est.waitMs === 0) {
-      // Reserve slot atomically inside the broker process
-      recordPolicyHit(policy, nowMs, null);
+    // Check-only mode when caller explicitly sets `reserveOnly: false`; default atomically reserves only when waitMs === 0.
+    if (raw.reserveOnly === false) {
+      const est = estimateWaitMs(
+        policy,
+        nowMs,
+        raw.minSpacingMs !== undefined ? { minSpacingMs: raw.minSpacingMs } : undefined,
+      );
+      const state = getOrCreatePolicyState(policy);
+      return {
+        id: raw.id,
+        ok: true,
+        granted: est.waitMs === 0,
+        waitMs: est.waitMs,
+        circuit: est.circuit,
+        blockedUntilMs: state.blockedUntilMs,
+        tiers: state.tiers.map((t) => ({ ...t })),
+        hitTsMs: null,
+      };
     }
+
+    const reserved = tryReservePolicyHit(
+      policy,
+      nowMs,
+      statePath,
+      raw.minSpacingMs !== undefined ? { minSpacingMs: raw.minSpacingMs } : undefined,
+    );
     const state = getOrCreatePolicyState(policy);
     return {
       id: raw.id,
       ok: true,
-      waitMs: est.waitMs,
-      circuit: est.circuit,
-      blockedUntilMs: state.blockedUntilMs,
+      granted: reserved.granted,
+      waitMs: reserved.waitMs,
+      circuit: reserved.circuit ?? "none",
+      blockedUntilMs: reserved.blockedUntilMs,
+      tiers: state.tiers.map((t) => ({ ...t })),
+      hitTsMs: reserved.hitTsMs,
     };
   }
 
@@ -148,10 +187,38 @@ function handleBrokerMessage(raw: IpcRequestMessage, nowImpl: () => number): Rec
     const activeExisting = state.blockedUntilMs > nowMs ? state.blockedUntilMs : 0;
     const incomingBlocked = Number(raw.blockedUntilMs) || 0;
     state.blockedUntilMs = Math.max(activeExisting, incomingBlocked > nowMs ? incomingBlocked : 0);
-    if (Array.isArray(raw.tiers) && raw.tiers.length > 0 && (raw.updatedAtMs ?? 0) >= state.updatedAtMs) {
+
+    const incomingTiersTs =
+      typeof raw.tiersUpdatedAtMs === "number" && Number.isFinite(raw.tiersUpdatedAtMs)
+        ? raw.tiersUpdatedAtMs
+        : raw.hasObservedHeaders
+          ? Number(raw.updatedAtMs) || 0
+          : 0;
+    const incomingHitsTs =
+      typeof raw.hitsUpdatedAtMs === "number" && Number.isFinite(raw.hitsUpdatedAtMs)
+        ? raw.hitsUpdatedAtMs
+        : Number(raw.updatedAtMs) || 0;
+
+    state.hitsUpdatedAtMs = Math.max(state.hitsUpdatedAtMs, incomingHitsTs);
+    if (
+      raw.hasObservedHeaders === true &&
+      Array.isArray(raw.tiers) &&
+      raw.tiers.length > 0 &&
+      (incomingTiersTs > state.tiersUpdatedAtMs || (!state.hasObservedHeaders && incomingTiersTs >= state.tiersUpdatedAtMs))
+    ) {
       state.tiers = raw.tiers.map((t) => ({ ...t }));
-      state.hasObservedHeaders = Boolean(raw.hasObservedHeaders);
-      state.updatedAtMs = Math.max(state.updatedAtMs, raw.updatedAtMs);
+      state.hasObservedHeaders = true;
+      state.tiersUpdatedAtMs = Math.max(state.tiersUpdatedAtMs, incomingTiersTs);
+    }
+    state.updatedAtMs = Math.max(state.updatedAtMs, state.tiersUpdatedAtMs, state.hitsUpdatedAtMs);
+
+    if (raw.globalIpPauseMs && raw.globalIpPauseMs > 0) {
+      persistPolicyBlockedUntil(policy, state.blockedUntilMs, statePath, {
+        globalIpPauseMs: raw.globalIpPauseMs,
+      });
+    } else if (statePath) {
+      trackRateLimitStatePath(statePath);
+      syncPolicyStateToDisk(statePath, nowMs);
     }
     return { id: raw.id, ok: true };
   }
@@ -182,12 +249,14 @@ function handleBrokerMessage(raw: IpcRequestMessage, nowImpl: () => number): Rec
 export async function startTrade2IpcBroker(opts: {
   socketPath?: string;
   nowImpl?: () => number;
+  statePath?: string | null;
 } = {}): Promise<IpcBrokerHandle | null> {
   const socketPath = resolveTrade2IpcSocketPath(opts.socketPath);
   if (!socketPath) return null;
   if (activeBroker && activeBroker.socketPath === socketPath) return activeBroker;
 
   const nowImpl = opts.nowImpl ?? Date.now;
+  const statePath = opts.statePath ?? null;
   if (isUnixSocketPath(socketPath)) {
     try {
       const dir = dirname(socketPath);
@@ -218,7 +287,7 @@ export async function startTrade2IpcBroker(opts: {
         if (line) {
           try {
             const parsed = JSON.parse(line) as IpcRequestMessage;
-            const reply = handleBrokerMessage(parsed, nowImpl);
+            const reply = handleBrokerMessage(parsed, nowImpl, statePath);
             socket.write(`${JSON.stringify(reply)}\n`);
           } catch {
             socket.write(`${JSON.stringify({ id: 0, ok: false })}\n`);
@@ -338,6 +407,8 @@ export async function requestIpcSlot(opts: {
   lane?: string;
   maxWaitMs: number;
   socketPath?: string;
+  reserveOnly?: boolean;
+  minSpacingMs?: number;
 }): Promise<IpcAcquireReply | null> {
   const socketPath = resolveTrade2IpcSocketPath(opts.socketPath);
   if (!socketPath) return null;
@@ -348,6 +419,8 @@ export async function requestIpcSlot(opts: {
     policy: canonicalizePolicyKey(opts.policy),
     lane: opts.lane,
     maxWaitMs: opts.maxWaitMs,
+    ...(opts.reserveOnly !== undefined ? { reserveOnly: opts.reserveOnly } : {}),
+    ...(opts.minSpacingMs !== undefined ? { minSpacingMs: opts.minSpacingMs } : {}),
   });
 }
 
@@ -359,6 +432,9 @@ export async function reportIpcHeaders(opts: {
   tiers?: RateLimitTierState[];
   hasObservedHeaders?: boolean;
   updatedAtMs: number;
+  tiersUpdatedAtMs?: number;
+  hitsUpdatedAtMs?: number;
+  globalIpPauseMs?: number;
   socketPath?: string;
 }): Promise<boolean> {
   const socketPath = resolveTrade2IpcSocketPath(opts.socketPath);
@@ -372,6 +448,9 @@ export async function reportIpcHeaders(opts: {
     tiers: opts.tiers,
     hasObservedHeaders: opts.hasObservedHeaders,
     updatedAtMs: opts.updatedAtMs,
+    ...(opts.tiersUpdatedAtMs !== undefined ? { tiersUpdatedAtMs: opts.tiersUpdatedAtMs } : {}),
+    ...(opts.hitsUpdatedAtMs !== undefined ? { hitsUpdatedAtMs: opts.hitsUpdatedAtMs } : {}),
+    ...(opts.globalIpPauseMs !== undefined ? { globalIpPauseMs: opts.globalIpPauseMs } : {}),
   });
   return Boolean(reply?.ok);
 }

@@ -207,6 +207,16 @@ export async function priceItemBatch(input: BatchPriceInput): Promise<BatchPrice
   let chaosPerDivine = input.chaos_per_divine;
   let effectiveLiveComps = wantLiveComps;
 
+  const nowImpl = input.trade?.nowImpl ?? Date.now;
+  // Cap blocking on rate-limit cooldowns at 7 s (same as headless tools): past that, fall back to heuristic
+  // immediately instead of stalling the batch. Tag batch traffic as P3 background priority.
+  const maxWaitMs = input.trade?.maxWaitMs ?? 7_000;
+  const batchTradeOpts: Trade2SearchOptions = {
+    ...input.trade,
+    priority: input.trade?.priority ?? "P3",
+    maxWaitMs,
+  };
+
   if (wantLiveComps && batchEntries.length > 0) {
     if (hasSuppliedRates) {
       resolvedRates = {
@@ -214,13 +224,10 @@ export async function priceItemBatch(input: BatchPriceInput): Promise<BatchPrice
         chaosPerExalted: chaosPerDivine! / divineInExalted!,
         exaltedPerDivine: divineInExalted!,
         source: "trade2_exchange",
-        fetchedAt: new Date((input.trade?.nowImpl ?? Date.now)()).toISOString(),
+        fetchedAt: new Date(nowImpl()).toISOString(),
       };
     } else {
-      resolvedRates = await resolveBatchExchangeRatesOnce(league, {
-        ...input.trade,
-        priority: input.trade?.priority ?? "P3",
-      });
+      resolvedRates = await resolveBatchExchangeRatesOnce(league, batchTradeOpts);
       if (resolvedRates.chaosPerDivine && resolvedRates.exaltedPerDivine) {
         chaosPerDivine = resolvedRates.chaosPerDivine;
         divineInExalted = resolvedRates.exaltedPerDivine;
@@ -233,18 +240,19 @@ export async function priceItemBatch(input: BatchPriceInput): Promise<BatchPrice
     }
   }
 
-  const nowImpl = input.trade?.nowImpl ?? Date.now;
-  // Cap blocking on rate-limit cooldowns at 7 s (same as headless tools): past that, fall back to heuristic
-  // immediately instead of stalling the batch. Tag batch traffic as P3 background priority.
-  const maxWaitMs = input.trade?.maxWaitMs ?? 7_000;
-  const batchTradeOpts: Trade2SearchOptions = {
-    ...input.trade,
-    priority: input.trade?.priority ?? "P3",
-  };
   let rateLimitTriggered = false;
   const pricedItems: BatchPricedItem[] = [];
 
   for (const entry of batchEntries) {
+    if (!rateLimitTriggered && effectiveLiveComps) {
+      const preNow = nowImpl();
+      if (
+        getTrade2RateLimitCooldownMs("trade-search", preNow) > maxWaitMs ||
+        getTrade2RateLimitCooldownMs("trade-fetch", preNow) > maxWaitMs
+      ) {
+        rateLimitTriggered = true;
+      }
+    }
     if (rateLimitTriggered) {
       const res = await priceItemWithComps({
         item_text: entry.text,
