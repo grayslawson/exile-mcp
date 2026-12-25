@@ -1,5 +1,7 @@
 /** "What if" on a character: apply changes in Path of Building's own calculator and report before/after/delta. */
-import { runOp, resolveEngine, NoEngineError } from "../pob/engine.js";
+import { EngineError, runOp, resolveEngine, NoEngineError } from "../pob/engine.js";
+import { saveLocalPobBuild, validateLocalPobSaveName } from "../pob/localDiscovery.js";
+import { encodeXmlToPobCode } from "../pob/parser.js";
 import { tradeItemText, type SearchListingItem, type TradeItem } from "../pob/tradeItem.js";
 import type { Character, CharacterStats, SkillDps } from "./model.js";
 import { characterFromXml } from "./model.js";
@@ -46,7 +48,7 @@ export function toEngineChanges(changes: WhatIfChange[]): EngineChange[] {
 }
 
 interface Snap { stats: CharacterStats; skills: SkillDps[] }
-interface RawWhatIf { before: Snap; after: Snap; compared?: Array<{ stats?: CharacterStats; error?: string }>; warnings?: string[] }
+interface RawWhatIf { before: Snap; after: Snap; compared?: Array<{ stats?: CharacterStats; error?: string }>; warnings?: string[]; xml?: string }
 
 const MAX_COMPARE = 100;
 
@@ -108,8 +110,31 @@ export function buildWhatIfReport(raw: RawWhatIf, character: Character, changes:
   };
 }
 
+export interface RunWhatIfOptions extends ImportOptions {
+  env?: Record<string, string | undefined>;
+  compare?: WhatIfCandidate[];
+  skillDps?: boolean;
+  includeSkillDps?: boolean;
+  exportCode?: boolean;
+  saveAs?: string;
+  allowLocalFiles?: boolean;
+  homeDir?: string;
+  platform?: NodeJS.Platform;
+}
+
 /** Full what-if: import any build input, run the changes in PoB, and shape the report. Throws NoEngineError with no engine. */
-export async function runWhatIf(input: string, changes: WhatIfChange[], opts: ImportOptions & { env?: Record<string, string | undefined>; compare?: WhatIfCandidate[]; skillDps?: boolean; includeSkillDps?: boolean } = {}) {
+export async function runWhatIf(input: string, changes: WhatIfChange[], opts: RunWhatIfOptions = {}) {
+  const wantExportCode = opts.exportCode === true;
+  const hasSaveAs = opts.saveAs !== undefined;
+  if (hasSaveAs) {
+    if (opts.allowLocalFiles === false) {
+      throw new Error(
+        "Local file access (`save_as`) is disabled in HTTP mode. Pass `export_code: true` instead, or start the server with --allow-local-files.",
+      );
+    }
+    validateLocalPobSaveName(opts.saveAs!);
+  }
+  const exportXml = wantExportCode || hasSaveAs;
   const engineChanges = toEngineChanges(changes);
   if ((opts.compare?.length ?? 0) > MAX_COMPARE) throw new Error(`compare: at most ${MAX_COMPARE} items per call`);
   const compare = opts.compare?.map((c, i) => {
@@ -124,9 +149,35 @@ export async function runWhatIf(input: string, changes: WhatIfChange[], opts: Im
     throw new Error("This build came from poe.ninja character JSON, which has no PoB class ids, so Path of Building cannot calculate it. Use the poe.ninja \"Export to PoB\" code (or any PoB code/pobb.in link) for what-if calculations.");
   }
   const character = characterFromXml(build.xml, build.source);
-  const raw = await runOp<RawWhatIf>("whatif", build.xml, { changes: engineChanges, compare, skipSkillDps }, { env: opts.env, fetchImpl: opts.fetchImpl });
+  const raw = await runOp<RawWhatIf>(
+    "whatif",
+    build.xml,
+    { changes: engineChanges, compare, skipSkillDps, ...(exportXml ? { exportXml: true } : {}) },
+    { env: opts.env, fetchImpl: opts.fetchImpl },
+  );
   // Lua encodes an empty skill list as {}.
   if (skipSkillDps) raw.before.skills = raw.after.skills = [];
+  let exportedCode: string | undefined;
+  let savedPath: string | undefined;
+  if (exportXml) {
+    if (typeof raw.xml !== "string" || !raw.xml.trim()) {
+      throw new EngineError(
+        "protocol",
+        "PoB engine did not return exported build XML (`xml`); update the configured PoB HTTP engine or use a local LuaJIT engine.",
+      );
+    }
+    if (wantExportCode) {
+      exportedCode = encodeXmlToPobCode(raw.xml);
+    }
+    if (hasSaveAs) {
+      const saved = saveLocalPobBuild(opts.saveAs!, raw.xml, {
+        env: opts.env as NodeJS.ProcessEnv | undefined,
+        homeDir: opts.homeDir,
+        platform: opts.platform,
+      });
+      savedPath = saved.path;
+    }
+  }
   const report: ReturnType<typeof buildWhatIfReport> & { compare?: ReturnType<typeof compareReport> } = buildWhatIfReport(raw, character, changes);
   if (compare && raw.compared) report.compare = compareReport(raw.after.stats, compare.map((c) => ({ slot: c.slot, name: c.text.split("\n")[1] ?? "" })), raw.compared);
   const charges = (["Power", "Frenzy", "Endurance"] as const).filter((c) => {
@@ -141,7 +192,12 @@ export async function runWhatIf(input: string, changes: WhatIfChange[], opts: Im
   // A baseline far from the numbers saved in the export means the engine's PoB version or tree differs from the exporter's.
   const saved = character.computed?.stats.CombinedDPS, now = raw.before.stats.CombinedDPS;
   if (saved && now !== undefined && Math.abs(now - saved) / saved > 0.05) report.warnings.push(`Engine baseline DPS (${Math.round(now)}) differs ${Math.round((Math.abs(now - saved) / saved) * 100)}% from the DPS saved in the PoB export (${Math.round(saved)}): the engine's PoB version/tree differs from the exporter's, or config differs. Trust deltas more than absolutes.`);
-  return { ...report, engine: resolveEngine(opts.env).mode };
+  return {
+    ...report,
+    ...(exportedCode !== undefined ? { export_code: exportedCode } : {}),
+    ...(savedPath !== undefined ? { saved_path: savedPath } : {}),
+    engine: resolveEngine(opts.env).mode,
+  };
 }
 
 export { NoEngineError };

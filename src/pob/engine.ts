@@ -840,18 +840,23 @@ export interface EngineWhatIfResult {
   before: { stats: Record<string, number | undefined>; skills: unknown[] };
   after: { stats: Record<string, number | undefined>; skills: unknown[] };
   warnings: string[];
+  xml?: string;
 }
 
 /** Runs a single what-if mutation batch against a build's XML. */
 export async function runWhatIf(
   xml: string,
   changes: readonly EngineWhatIfChange[],
-  opts: { env?: Env; assumeQuestRewards?: boolean; fetchImpl?: typeof fetch; skipSkillDps?: boolean } = {},
+  opts: { env?: Env; assumeQuestRewards?: boolean; fetchImpl?: typeof fetch; skipSkillDps?: boolean; exportXml?: boolean } = {},
 ): Promise<EngineWhatIfResult> {
   return runOp<EngineWhatIfResult>(
     "whatif",
     xml,
-    { changes, skipSkillDps: opts.skipSkillDps ?? true },
+    {
+      changes,
+      skipSkillDps: opts.skipSkillDps ?? true,
+      ...(opts.exportXml ? { exportXml: true } : {}),
+    },
     opts,
   );
 }
