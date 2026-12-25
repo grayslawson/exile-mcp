@@ -57,7 +57,7 @@ npx -y exile-mcp@latest econ profit-craft --max-bankroll 20
 ## Release Channels (Stable vs. Nightly)
 
 - **Stable (default):** `npx -y exile-mcp@latest init --all` — weekly releases verified on Node 24 & 26.
-- **Nightly (opt-in):** `npx -y exile-mcp@nightly init --all` (or `npm install -g exile-mcp@nightly --prefer-online`) — daily prerelease builds from `main` at `05:00 UTC`. Never affects `@latest`.
+- **Nightly (opt-in):** `npx -y exile-mcp@nightly init --all` (or `npm install -g exile-mcp@nightly --prefer-online`) — daily prerelease builds from `main` at `05:00 UTC`. Never affects `@latest`. Anonymous diagnostic telemetry (Trade2 queue counters + scrubbed error fingerprints; zero PII) is ON by default on `@nightly` — opt out anytime via `exile-mcp telemetry disable` or `DO_NOT_TRACK=1`.
 - **Rollback:** `npx -y exile-mcp@latest init --all` (or `npm install -g exile-mcp@latest`).
 
 ## Where to go next

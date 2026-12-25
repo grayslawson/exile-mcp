@@ -114,7 +114,7 @@ const INSTALL_MODES = {
   prompt: {
     hint: () =>
       activeTag() === NIGHTLY_CHANNEL_TAG
-        ? "Paste into your AI assistant to install the daily @nightly prerelease build (same CI gates, roll back anytime with @latest)."
+        ? "Paste into your AI assistant to install @nightly (daily prerelease; anonymous diagnostics ON by default — opt out with DO_NOT_TRACK=1 or telemetry disable)."
         : "Copy this 1-line prompt and paste it into Claude Code, Cursor, Codex, T3 Code, Cline, Roo Code, Gemini CLI, or Windsurf — your AI reads our always-current llms-install.md and sets everything up for you.",
     snippet: () =>
       activeTag() === NIGHTLY_CHANNEL_TAG
@@ -356,7 +356,7 @@ function renderMode(index) {
   if (channelBadge) {
     channelBadge.innerHTML =
       activeTag() === NIGHTLY_CHANNEL_TAG
-        ? "Nightly prerelease: <code>@nightly</code> (rollback: <code>@latest</code>)"
+        ? "Nightly prerelease: <code>@nightly</code> (anonymous diagnostics ON; opt out: <code>DO_NOT_TRACK=1</code>)"
         : "Stable channel: <code>@latest</code>";
   }
   installFootNote.textContent = cfg.footNote;

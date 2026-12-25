@@ -478,7 +478,7 @@ npx -y exile-mcp report-sale --item @item.txt --sold "4 div" --dry-run
 
 The installer uses `npx -y exile-mcp@latest` by default. Restart the MCP host to pick up a new release, or use `init --pin` when the workspace needs a fixed version. Run `exile-mcp upgrade --check` to check for package updates or `exile-mcp upgrade --refresh-skills` to refresh installed skills. Use `exile-mcp update-data` to validate and install updated game data into the local data directory.
 
-**Opt-in nightly channel (`@nightly`):** Daily prereleases from `main` publish at `05:00 UTC` under the npm `@nightly` dist-tag, GHCR `:nightly` image tag, and GitHub prereleases (never touching `@latest` or the Official MCP Registry):
+**Opt-in nightly channel (`@nightly`):** Daily prereleases from `main` publish at `05:00 UTC` under the npm `@nightly` dist-tag, GHCR `:nightly` image tag, and GitHub prereleases (never touching `@latest` or the Official MCP Registry). `@nightly` enables anonymous expanded diagnostic telemetry by default (Trade2 queue counters + scrubbed error fingerprints; same zero-PII red lines as `PRIVACY.md`) — opt out anytime with `exile-mcp telemetry disable`, `EXILE_MCP_TELEMETRY=0`, or `DO_NOT_TRACK=1`:
 
 ```bash
 # Opt in (CLI / MCP)

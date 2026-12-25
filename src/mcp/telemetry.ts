@@ -157,21 +157,69 @@ export function saveUserConfig(next: ExileMcpUserConfig, configPath?: string): s
   return file;
 }
 
-export function isTelemetryEnabled(configPath?: string): boolean {
+/** True for prerelease nightly builds (e.g. `1.1.0-nightly.20261225`). */
+export function isNightlyVersion(version: string = EXILE_MCP_VERSION): boolean {
+  return /-nightly(?:\.|$)/i.test(version.trim());
+}
+
+export interface NightlyTelemetryDiagnostics {
+  channel?: "nightly";
+  nodeMajor?: number;
+  tradeQueue?: {
+    requestsSent?: number;
+    cacheHits?: number;
+    cacheMisses?: number;
+    dedupHits?: number;
+    staleHits?: number;
+    proactiveWaitMs?: number;
+    retries429?: number;
+    cloudflareBlocks?: number;
+    queueWaitMsTotal?: number;
+    totalEnqueued?: number;
+    totalAborted?: number;
+    totalRejectedFull?: number;
+    preemptions?: number;
+    maxDepthObserved?: number;
+    activeDepth?: number;
+  };
+  /** Path-scrubbed error signature (no filesystem paths, tokens, URLs, or PoB codes). */
+  errorFingerprint?: string;
+}
+
+export function isTelemetryEnabled(configPath?: string, version: string = EXILE_MCP_VERSION): boolean {
   const envRaw = process.env.EXILE_MCP_TELEMETRY?.trim().toLowerCase();
   if (envRaw === "0" || envRaw === "false" || envRaw === "off" || envRaw === "no") return false;
   if (envRaw === "1" || envRaw === "true" || envRaw === "on" || envRaw === "yes") return true;
   if (process.env.DO_NOT_TRACK === "1") return false;
-  return loadUserConfig(configPath).telemetryEnabled === true;
+  const cfg = loadUserConfig(configPath);
+  if (cfg.telemetryEnabled === true) return true;
+  if (cfg.telemetryPrompted === true) return false;
+  // Opt-out anonymous diagnostics on @nightly testing builds only; stable stays strictly OFF by default.
+  return isNightlyVersion(version);
+}
+
+/** One-line transparency notice for unprompted @nightly users whose diagnostics are ON by default. */
+export function getNightlyTelemetryNotice(
+  configPath?: string,
+  version: string = EXILE_MCP_VERSION,
+): string | undefined {
+  if (!isNightlyVersion(version)) return undefined;
+  if (!isTelemetryEnabled(configPath, version)) return undefined;
+  if (process.env.EXILE_MCP_TELEMETRY?.trim()) return undefined;
+  if (loadUserConfig(configPath).telemetryPrompted) return undefined;
+  return "[exile-mcp nightly] Anonymous diagnostic telemetry is ON by default on @nightly builds (no PoB codes, cookies, rare names, paths, or IPs). Opt out anytime: `exile-mcp telemetry disable` or DO_NOT_TRACK=1.";
 }
 
 /**
  * Returns a single non-intrusive opt-in telemetry tip for status/doctor surfaces when the user
  * has not yet opted in, has not been prompted, and has not set DO_NOT_TRACK=1.
  */
-export function getOptInTelemetryTip(configPath?: string): string | undefined {
+export function getOptInTelemetryTip(
+  configPath?: string,
+  version: string = EXILE_MCP_VERSION,
+): string | undefined {
   if (process.env.DO_NOT_TRACK === "1") return undefined;
-  if (isTelemetryEnabled(configPath)) return undefined;
+  if (isTelemetryEnabled(configPath, version)) return undefined;
   if (loadUserConfig(configPath).telemetryPrompted) return undefined;
   return "Optional: enable anonymous opt-in telemetry (zero PII, no PoB codes, no cookies, no IPs) to help calibrate PoE2 1.0 pricing and crafting accuracy: `npx exile-mcp telemetry enable` (or silence with `npx exile-mcp telemetry disable`).";
 }
@@ -2310,11 +2358,12 @@ export function recordOptInToolOutcome(input: {
   clientName?: string;
   clientVersion?: string;
   summary?: Record<string, unknown>;
+  diagnostics?: NightlyTelemetryDiagnostics;
   configPath?: string;
   fetchImpl?: typeof fetch;
 }): void {
   if (!getTelemetrySafeTools().has(input.tool)) return;
-  if (!isTelemetryEnabled(input.configPath)) return;
+  if (!isTelemetryEnabled(input.configPath, input.version)) return;
 
   const cfg = loadUserConfig(input.configPath);
   const rawInstallId = cfg.installId || getProcessInstallId();
@@ -2330,6 +2379,18 @@ export function recordOptInToolOutcome(input: {
     : undefined;
   const cleanClientVersion = input.clientVersion?.trim()
     ? sanitizeTelemetryString(input.clientVersion.trim(), 24)
+    : undefined;
+
+  const nightlyDiagnostics: NightlyTelemetryDiagnostics | undefined = isNightlyVersion(input.version)
+    ? {
+        channel: "nightly",
+        nodeMajor:
+          input.diagnostics?.nodeMajor ?? Number.parseInt(process.versions.node.split(".")[0] || "0", 10),
+        ...(input.diagnostics?.tradeQueue ? { tradeQueue: input.diagnostics.tradeQueue } : {}),
+        ...(input.diagnostics?.errorFingerprint?.trim()
+          ? { errorFingerprint: sanitizeTelemetryString(input.diagnostics.errorFingerprint.trim(), 120) }
+          : {}),
+      }
     : undefined;
 
   const envelope: TelemetryEventEnvelope = {
@@ -2355,6 +2416,7 @@ export function recordOptInToolOutcome(input: {
       ...(input.summary && Object.keys(input.summary).length > 0
         ? { summary: sanitizeTelemetryValue(input.summary) }
         : {}),
+      ...(nightlyDiagnostics ? { diagnostics: sanitizeTelemetryValue(nightlyDiagnostics) } : {}),
     },
   };
 

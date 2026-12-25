@@ -126,7 +126,7 @@ docker run -d --name exile-mcp -p 8091:8091 \
 
 ### Opt-In Nightly Channel (`@nightly`)
 
-Daily prerelease builds from `main` run at **`05:00 UTC`** (same CI checks, never overwriting `@latest` or the Official MCP Registry). Only install `@nightly` if the user explicitly asks for the nightly channel:
+Daily prerelease builds from `main` run at **`05:00 UTC`** (same CI checks, never overwriting `@latest` or the Official MCP Registry). Only install `@nightly` if the user explicitly asks for the nightly channel. **Telemetry note:** `@nightly` enables anonymous expanded diagnostic telemetry by default (Trade2 queue counters + scrubbed error fingerprints; zero PoB codes, cookies, rare names, paths, or IPs). Opt out anytime with `exile-mcp telemetry disable`, `EXILE_MCP_TELEMETRY=0`, or `DO_NOT_TRACK=1`.
 
 ```bash
 # Auto-configure clients with @nightly
@@ -163,7 +163,7 @@ None of these are required to start or use `exile-mcp`:
 | `EXILE_MCP_DATA_PATH` | Bundled `data/mod-pools-1.0.json.gz` | Override path to custom PoE2 mod-pool pack |
 | `EXILE_MCP_PORT` | `8091` | HTTP listen port in `--http` mode |
 | `EXILE_MCP_TOKEN` | _(unset)_ | Bearer token required on `/mcp` and `/api/tools/:name` in `--http` mode |
-| `DO_NOT_TRACK` / `EXILE_MCP_TELEMETRY` | `0` (OFF) | Telemetry is strictly opt-in and OFF by default |
+| `DO_NOT_TRACK` / `EXILE_MCP_TELEMETRY` | `0` on stable (`@latest`), `1` on `@nightly` | Stable is strictly opt-in OFF; `@nightly` enables anonymous diagnostics ON by default (opt out via `DO_NOT_TRACK=1`, `EXILE_MCP_TELEMETRY=0`, or `exile-mcp telemetry disable`) |
 
 ---
 
