@@ -10,6 +10,9 @@ export interface SupportGemCandidate {
   notes: string;
 }
 
+const ENGINE_REQUIRED_WARNING_PREFIX =
+  "PoB2 engine required for simulated support DPS/EHP deltas";
+
 const AUTO_SCALED_GRANTED_SKILL_RE =
   /^(?:Mirage Deadeye|Bow Shot|Crossbow Shot|Spear Stab|Quarterstaff Strike|Unarmed Strike|Shattering Spite|Life Remnants|Elemental Storm)$/i;
 
@@ -473,7 +476,7 @@ export function rankSupportGems(
   const blockedRecs = filtered.filter((r) => !r.legal);
   const legalSlots = Math.max(0, topLimit - blockedRecs.length);
   const setupHint = pobSetupCommand();
-  warnings.push(`PoB2 engine required for simulated support DPS/EHP deltas — listing legal candidates without guessed % multipliers. Setup: ${setupHint}`);
+  warnings.push(`${ENGINE_REQUIRED_WARNING_PREFIX} — listing legal candidates without guessed % multipliers. Setup: ${setupHint}`);
   const ranked: SupportRecommendation[] = [...legalRecs.slice(0, legalSlots), ...blockedRecs.slice(0, topLimit)].map(
     ({ moreDpsPct: _moreDpsPct, ...rest }) => ({
       ...rest,
@@ -613,10 +616,15 @@ export async function rankSupportGemsWithEngine(
       : []),
     ...(recommendations.length ? [] : ["No legal support that fits raises DPS over the current setup."]),
   ];
+  const { setup_hint: _setupHint, warnings: estimateWarnings, ...baseEstimate } = estimate;
+  const warnings = (estimateWarnings ?? []).filter(
+    (w) => !w.startsWith(ENGINE_REQUIRED_WARNING_PREFIX),
+  );
   return {
-    ...estimate,
+    ...baseEstimate,
     calculation: "pob_engine",
-    mechanics_notes: [...(estimate.mechanics_notes ?? []), ...notes],
+    mechanics_notes: [...(baseEstimate.mechanics_notes ?? []), ...notes],
+    ...(warnings.length > 0 ? { warnings } : {}),
     current_supports: shares,
     ...(excluded.length ? { excluded: excluded.slice(0, 8) } : {}),
     recommendations: recommendations.slice(0, opts.top ?? 10),

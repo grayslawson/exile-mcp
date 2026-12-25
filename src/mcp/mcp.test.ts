@@ -1825,3 +1825,200 @@ describe("Trust-4 wiring: allow_heuristic_guess & live craft price provenance", 
     }
   });
 });
+
+describe("poe2_whatif empty changes & poe2_module unknown arg warnings", () => {
+  const bigXml = `<PathOfBuilding2>
+    <Build className="Ranger" ascendClassName="Deadeye" level="92" mainSocketGroup="1">
+      <PlayerStat stat="CombinedDPS" value="42000"/>
+      <PlayerStat stat="FullDPS" value="45000"/>
+      <PlayerStat stat="Life" value="2100"/>
+      <PlayerStat stat="EnergyShield" value="300"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="ChaosResist" value="20"/>
+      <PlayerStat stat="Str" value="100"/>
+      <PlayerStat stat="ReqStr" value="80"/>
+      <PlayerStat stat="Dex" value="220"/>
+      <PlayerStat stat="ReqDex" value="180"/>
+      <PlayerStat stat="Int" value="90"/>
+      <PlayerStat stat="ReqInt" value="70"/>
+      <PlayerStat stat="TotalEHP" value="18500"/>
+      <PlayerStat stat="PhysicalMaximumHitTaken" value="6500"/>
+    </Build>
+    <Tree activeSpec="1">
+      <Spec treeVersion="0_1" nodes="${Array.from({ length: 120 }, (_, i) => 1000 + i).join(",")}" secondaryAscendClassId="0">
+        <AttributeOverride strNodes="1001,1002" dexNodes="1003,1004" intNodes="1005"/>
+      </Spec>
+    </Tree>
+    <Skills activeSkillSet="1">
+      <SkillSet id="1">
+        <Skill mainActiveSkill="1" enabled="true" slot="Weapon 1" label="Main">
+          <Gem nameSpec="Lightning Arrow" level="20" quality="20" enabled="true"/>
+        </Skill>
+      </SkillSet>
+    </Skills>
+    <Items activeItemSet="1">
+      <Item id="1">Rarity: RARE
+Storm Strike
+Dualstring Bow
+Item Level: 82
+Quality: 20
+Implicits: 1
+Arrows fire an additional Arrow
+100% increased Physical Damage
+Adds 20 to 40 Lightning Damage
++35% to Critical Hit Damage Bonus
++18% to Attack Speed
+</Item>
+      <ItemSet id="1">
+        <Slot name="Weapon 1" itemId="1"/>
+      </ItemSet>
+    </Items>
+  </PathOfBuilding2>`;
+
+  it("returns a compact baseline summary when poe2_whatif is called with empty changes and skill_dps: false", async () => {
+    const prevSrc = process.env.EXILE_MCP_POB_SRC;
+    const prevUrl = process.env.POB_ENGINE_URL;
+    const prevLuajit = process.env.LUAJIT;
+    const prevNoProbe = process.env.EXILE_MCP_NO_SYSTEM_PROBE;
+    process.env.EXILE_MCP_POB_SRC = "";
+    process.env.POB_ENGINE_URL = "";
+    process.env.LUAJIT = "";
+    process.env.EXILE_MCP_NO_SYSTEM_PROBE = "1";
+    try {
+      const handle = createExileMcpMcpHandler();
+      const res = await handle({
+        jsonrpc: "2.0",
+        id: "whatif-empty",
+        method: "tools/call",
+        params: {
+          name: "poe2_whatif",
+          arguments: { code_or_xml: bigXml, changes: [], skill_dps: false },
+        },
+      });
+      const result = res?.result as {
+        isError?: boolean;
+        content?: Array<{ text: string }>;
+        structuredContent?: Record<string, unknown>;
+      };
+      expect(result.isError).toBeFalsy();
+      const sc = result.structuredContent!;
+      const char = sc.character as Record<string, unknown>;
+      expect(char.className).toBe("Ranger");
+      expect(char.ascendancy).toBe("Deadeye");
+      expect(char.level).toBe(92);
+      // Giant raw fields from computeCharacter must not be dumped
+      expect(char.items).toBeUndefined();
+      expect(char.skills).toBeUndefined();
+      expect(char.passives).toBeUndefined();
+      expect(char.jewels).toBeUndefined();
+      expect(char.config).toBeUndefined();
+      expect(sc.changes_applied).toEqual([]);
+      expect((sc.dps as { main_skill: { before: number }; per_skill: unknown[] }).main_skill.before).toBe(42000);
+      expect((sc.dps as { per_skill: unknown[] }).per_skill).toEqual([]);
+      expect((sc.defence as { Life: { before: number } }).Life.before).toBe(2100);
+      expect((sc.resistances as { fire: { before: number } }).fire.before).toBe(75);
+      expect((sc.attributes as { str: { met_after: boolean } }).str.met_after).toBe(true);
+      expect((sc.max_hit_taken as { physical: { before: number } }).physical.before).toBe(6500);
+      expect((sc.summary as { passive_node_count: number; item_count: number }).passive_node_count).toBe(120);
+      expect((sc.summary as { passive_node_count: number; item_count: number }).item_count).toBe(1);
+      expect((sc.warnings as string[]).some((w) => /no changes/i.test(w))).toBe(true);
+      expect(typeof sc.engine).toBe("string");
+      expect(result.content?.[0]?.text).not.toContain("attributeOverrides");
+      expect(result.content?.[0]?.text).not.toContain("weaponSet1NodeIds");
+    } finally {
+      if (prevSrc === undefined) delete process.env.EXILE_MCP_POB_SRC;
+      else process.env.EXILE_MCP_POB_SRC = prevSrc;
+      if (prevUrl === undefined) delete process.env.POB_ENGINE_URL;
+      else process.env.POB_ENGINE_URL = prevUrl;
+      if (prevLuajit === undefined) delete process.env.LUAJIT;
+      else process.env.LUAJIT = prevLuajit;
+      if (prevNoProbe === undefined) delete process.env.EXILE_MCP_NO_SYSTEM_PROBE;
+      else process.env.EXILE_MCP_NO_SYSTEM_PROBE = prevNoProbe;
+    }
+  });
+
+  it("warns on unknown arguments in poe2_module call and batch without warning on valid aliases", async () => {
+    const handle = createExileMcpMcpHandler({ profile: "core" });
+
+    // Unknown arg `config: null` on action="call" emits a non-breaking warning in both structuredContent and content text
+    const badArgRes = await handle({
+      jsonrpc: "2.0",
+      id: "mod-unknown-arg",
+      method: "tools/call",
+      params: {
+        name: "poe2_module",
+        arguments: {
+          action: "call",
+          tool: "poe2_regex",
+          args: { domain: "waystone", avoid_hazards: true, config: null },
+        },
+      },
+    });
+    const badArgResult = badArgRes?.result as {
+      isError?: boolean;
+      content?: Array<{ text: string }>;
+      structuredContent?: { warnings?: string[] };
+    };
+    expect(badArgResult.isError).toBeFalsy();
+    expect(badArgResult.structuredContent?.warnings?.some((w) => /Unknown argument.*poe2_regex.*config/.test(w))).toBe(true);
+    expect(badArgResult.content?.[0]?.text).toContain("Unknown argument ignored for poe2_regex: config");
+
+    // Valid alias `code_or_url` emits no unknown-argument warning
+    const aliasRes = await handle({
+      jsonrpc: "2.0",
+      id: "mod-valid-alias",
+      method: "tools/call",
+      params: {
+        name: "poe2_module",
+        arguments: {
+          action: "call",
+          tool: "poe2_pob_tree",
+          args: { code_or_url: bigXml },
+        },
+      },
+    });
+    const aliasSc = (aliasRes?.result as { structuredContent?: { warnings?: string[] } }).structuredContent;
+    expect((aliasSc?.warnings ?? []).some((w) => /Unknown argument/.test(w))).toBe(false);
+
+    // Legacy flat Trade2 filter arg emits no unknown-argument warning
+    const flatTradeRes = await handle({
+      jsonrpc: "2.0",
+      id: "mod-flat-trade",
+      method: "tools/call",
+      params: {
+        name: "poe2_module",
+        arguments: {
+          action: "call",
+          tool: "poe2_trade_url",
+          args: { category: "map.waystone", min_waystone_tier: 15 },
+        },
+      },
+    });
+    const flatTradeSc = (flatTradeRes?.result as { structuredContent?: { warnings?: string[] } }).structuredContent;
+    expect((flatTradeSc?.warnings ?? []).some((w) => /Unknown argument/.test(w))).toBe(false);
+
+    // Batch mode (even compact: true) preserves unknown-argument warnings
+    const batchRes = await handle({
+      jsonrpc: "2.0",
+      id: "mod-batch-unknown",
+      method: "tools/call",
+      params: {
+        name: "poe2_module",
+        arguments: {
+          action: "batch",
+          compact: true,
+          calls: [{ tool: "poe2_regex", args: { domain: "waystone", avoid_hazards: true, bogus_key: 123 } }],
+        },
+      },
+    });
+    const batchSc = (
+      batchRes?.result as {
+        structuredContent: { results: Array<{ ok: boolean; result: { warnings?: string[] } }> };
+      }
+    ).structuredContent;
+    expect(batchSc.results[0]?.ok).toBe(true);
+    expect(batchSc.results[0]?.result.warnings?.some((w) => /Unknown argument.*bogus_key/.test(w))).toBe(true);
+  });
+});

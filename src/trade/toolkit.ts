@@ -21,6 +21,7 @@ import {
 import {
   baseSuitabilityReasons,
   defenceExclusionFilters,
+  lookupBase,
   resolveDefenceProfile,
   type DefenceOverride,
   type ItemDefenceProfile,
@@ -1079,6 +1080,7 @@ export interface TradeUpgradeResult {
     main_skill: string | null;
     is_ci: boolean;
     subterfuge_mask: boolean;
+    giants_blood: boolean;
     kalandra_touch_mirrored: boolean;
     dominant_profile: string;
     archetype: "attack" | "caster" | "minion" | "trap" | "bleed" | "ignite" | "poison" | "dot" | "chaos";
@@ -1105,6 +1107,29 @@ export interface TradeUpgradeResult {
 }
 
 const SUBTERFUGE_MASK_NODE_ID = 55193;
+const GIANTS_BLOOD_NODE_ID = 32349;
+
+const BASE_TYPE_TO_CATEGORY: Readonly<Record<string, string>> = {
+  quiver: "armour.quiver",
+  focus: "armour.focus",
+  shield: "armour.shield",
+  bow: "weapon.bow",
+  crossbow: "weapon.crossbow",
+  wand: "weapon.wand",
+  sceptre: "weapon.sceptre",
+  spear: "weapon.spear",
+  dagger: "weapon.dagger",
+  claw: "weapon.claw",
+  flail: "weapon.flail",
+  trap: "weapon.trap",
+  talisman: "weapon.talisman",
+  "one hand sword": "weapon.onesword",
+  "two hand sword": "weapon.twosword",
+  "one hand axe": "weapon.oneaxe",
+  "two hand axe": "weapon.twoaxe",
+  "one hand mace": "weapon.onemace",
+  "two hand mace": "weapon.twomace",
+};
 
 const CANONICAL_SLOT_NAMES: Record<string, string> = {
   helmet: "Helmet",
@@ -1254,6 +1279,20 @@ export function extractSlotItemMetrics(item: PobItemSlot | undefined): SlotItemM
 }
 
 function inferWeaponCategory(baseName: string | undefined, mainSkill: string | null): string | null {
+  const base = baseName ? lookupBase(baseName) : undefined;
+  if (base) {
+    const t = base.type.toLowerCase();
+    if (t === "staff") {
+      return base.subType?.toLowerCase() === "warstaff" || base.tags.includes("warstaff")
+        ? "weapon.warstaff"
+        : "weapon.staff";
+    }
+    if (t === "shield") {
+      return base.tags.includes("buckler") ? "armour.buckler" : "armour.shield";
+    }
+    const mapped = BASE_TYPE_TO_CATEGORY[t];
+    if (mapped) return mapped;
+  }
   const b = (baseName ?? "").toLowerCase();
   if (/quiver/i.test(b)) return "armour.quiver";
   if (/crossbow|cannon/i.test(b)) return "weapon.crossbow";
@@ -1268,8 +1307,12 @@ function inferWeaponCategory(baseName: string | undefined, mainSkill: string | n
   if (/spear/i.test(b)) return "weapon.spear";
   if (/dagger/i.test(b)) return "weapon.dagger";
   if (/trap/i.test(b)) return "weapon.trap";
+  if (/talisman/i.test(b)) return "weapon.talisman";
+  if (/(?:two[\s-]?hand|2h|great)\s*mace|greathammer|greatclub|\bmaul\b/i.test(b)) return "weapon.twomace";
   if (/mace/i.test(b)) return "weapon.onemace";
+  if (/(?:two[\s-]?hand|2h|great)\s*sword|longsword|claymore|flamberge|montante|khanda/i.test(b)) return "weapon.twosword";
   if (/sword|blade/i.test(b)) return "weapon.onesword";
+  if (/(?:two[\s-]?hand|2h|great)\s*axe|halberd|glaive/i.test(b)) return "weapon.twoaxe";
   if (/axe/i.test(b)) return "weapon.oneaxe";
   if (/flail/i.test(b)) return "weapon.flail";
   if (/claw/i.test(b)) return "weapon.claw";
@@ -1319,6 +1362,10 @@ export function detectSubterfugeMask(build: ParsedPobBuild): boolean {
   return false;
 }
 
+export function detectGiantsBlood(build: ParsedPobBuild): boolean {
+  return build.passiveNodeIds.includes(GIANTS_BLOOD_NODE_ID);
+}
+
 /**
  * PoB2-aware slot upgrade finder: detects Subterfuge Mask, CI, Kalandra's Touch,
  * computes post-removal resist/attribute/spirit deficits and slot baseline floors,
@@ -1356,6 +1403,7 @@ export async function findPobUpgrades(
 
   const isCI = audit.stats.is_ci;
   const subterfugeMask = detectSubterfugeMask(build);
+  const giantsBlood = detectGiantsBlood(build);
   const dominantProfile = audit.stats.damage_breakdown.dominant_profile;
   const archetype = inferBuildArchetype(build, weapon1, dominantProfile);
   const dotBuild = isDotArchetype(archetype);
@@ -1431,6 +1479,11 @@ export async function findPobUpgrades(
   if (subterfugeMask && category === "armour.helmet") {
     warnings.push(
       "Subterfuge Mask allocated (node 55193): prioritizing high local Energy Shield on Helmet (grants 1 flat Evasion per 1 local Helmet ES).",
+    );
+  }
+  if (giantsBlood && (category === "weapon.twosword" || category === "weapon.twoaxe" || category === "weapon.twomace")) {
+    warnings.push(
+      `Giant's Blood allocated (node ${GIANTS_BLOOD_NODE_ID}): searching ${category} for ${slot} (attribute requirements of Martial Weapons are tripled).`,
     );
   }
   if (isCI) {
@@ -1572,7 +1625,7 @@ export async function findPobUpgrades(
     }
     addWeight("explicit.stat_3759663284", 1.0); // Proj Speed
   } else if (category.startsWith("weapon.")) {
-    if (category === "weapon.bow" || category === "weapon.crossbow" || category === "weapon.spear" || category === "weapon.warstaff" || category === "weapon.onemace" || category === "weapon.twomace" || category === "weapon.onesword" || category === "weapon.twosword") {
+    if (category === "weapon.bow" || category === "weapon.crossbow" || category === "weapon.spear" || category === "weapon.warstaff" || category === "weapon.onemace" || category === "weapon.twomace" || category === "weapon.onesword" || category === "weapon.twosword" || category === "weapon.oneaxe" || category === "weapon.twoaxe") {
       if (preserveBaseline && cur && cur.dps >= 80) {
         const curQFactor = 1 + Math.max(0, Math.min(50, cur.quality)) / 100;
         const curZeroQPdps = cur.pdps / curQFactor;
@@ -1775,6 +1828,7 @@ export async function findPobUpgrades(
         main_skill: build.mainSkill,
         is_ci: isCI,
         subterfuge_mask: subterfugeMask,
+        giants_blood: giantsBlood,
         kalandra_touch_mirrored: kalandraMirrored,
         dominant_profile: dominantProfile,
         archetype,
@@ -1849,6 +1903,7 @@ export async function findPobUpgrades(
       main_skill: build.mainSkill,
       is_ci: isCI,
       subterfuge_mask: subterfugeMask,
+      giants_blood: giantsBlood,
       kalandra_touch_mirrored: kalandraMirrored,
       dominant_profile: dominantProfile,
       archetype,

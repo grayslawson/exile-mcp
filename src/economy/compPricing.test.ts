@@ -2015,3 +2015,196 @@ describe("PoE 2 1.0.0c live item comp pricing accuracy regressions", () => {
     expect(bodies.map((b) => b.query.stats?.[0]?.filters?.length ?? 0)).toEqual([4, 3, 2, 1, 0]);
   });
 });
+
+describe("bare rune / soul core / socketable pricing", () => {
+  it("prices bare 'Farrul's Rune of the Hunt' from poe2scout runes category instead of no_searchable_mods", async () => {
+    const scoutFetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes("api.poe2scout.com") && url.includes("category=runes")) {
+        return new Response(
+          JSON.stringify({
+            CurrentPage: 1,
+            Pages: 1,
+            Total: 1,
+            Items: [
+              {
+                Text: "Farrul's Rune of the Hunt",
+                ApiId: "farruls-rune-of-the-hunt",
+                CategoryApiId: "runes",
+                CurrentPrice: 12.73,
+                CurrentQuantity: 85,
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as typeof fetch;
+
+    const out = await priceItemWithComps({
+      item_text: "Farrul's Rune of the Hunt",
+      league: "Conquerors of Wraeclast",
+      liveComps: true,
+      divine_in_exalted: 250,
+      chaos_per_divine: 30,
+      trade: trade(scoutFetch),
+    });
+
+    expect(out.pricingMethod).toBe("live_comps");
+    expect(out.priceStatus).toBe("live_verified");
+    expect(out.priceSource).toBe("live_comps");
+    expect(out.zeroCompFallback).toBe(false);
+    expect(out.emptyReason).toBeUndefined();
+    expect(out.confidence).toBe("high");
+    expect(out.tierBand).toBeNull();
+    expect(out.estimatedMinEx).toBe(12.73);
+    expect(out.estimatedMaxEx).toBe(12.73);
+    expect(out.estimatedMinChaos).toBeCloseTo(1.53, 2);
+    expect(out.recommendedListCurrency).toBe("chaos");
+    expect(out.caveat).toMatch(/poe2scout/i);
+    expect(out.caveat).toMatch(/runes/i);
+    expect(typeof out.compSearchUrl).toBe("string");
+    expect(out.compSearchUrl).toMatch(/^https:\/\/www\.pathofexile\.com\/trade2\/search\//);
+  });
+
+  it("prices bare 'Greater Rune of Alacrity' in divine tier from poe2scout runes category", async () => {
+    const scoutFetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes("api.poe2scout.com") && url.includes("category=runes")) {
+        return new Response(
+          JSON.stringify({
+            CurrentPage: 1,
+            Pages: 1,
+            Total: 1,
+            Items: [
+              {
+                Text: "Greater Rune of Alacrity",
+                ApiId: "greater-rune-of-alacrity",
+                CategoryApiId: "runes",
+                CurrentPrice: 1473.39,
+                CurrentQuantity: 40,
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as typeof fetch;
+
+    const out = await priceItemWithComps({
+      item_text: "Greater Rune of Alacrity",
+      league: "Conquerors of Wraeclast",
+      liveComps: true,
+      divine_in_exalted: 250,
+      chaos_per_divine: 30,
+      trade: trade(scoutFetch),
+    });
+
+    expect(out.priceStatus).toBe("live_verified");
+    expect(out.priceSource).toBe("live_comps");
+    expect(out.recommendedListCurrency).toBe("divine");
+    expect(out.estimatedMinEx).toBe(1473.39);
+    expect(out.estimatedMinDiv).toBeCloseTo(5.89, 2);
+    expect(out.confidence).toBe("medium");
+  });
+
+  it("checks direct poe2scout apiId lookup for 'Jiquani's Soul Core of Severing' (misfiled under vaal)", async () => {
+    const seenUrls: string[] = [];
+    const makeFetch = (directPrice: number | null) =>
+      (async (input: string | URL | Request) => {
+        const url = String(input);
+        seenUrls.push(url);
+        if (url.includes("api.poe2scout.com") && url.includes("category=ultimatum")) {
+          return new Response(JSON.stringify({ CurrentPage: 1, Pages: 1, Total: 0, Items: [] }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        if (url.includes("api.poe2scout.com") && url.includes("/Currencies/jiquanis-soul-core-of-severing")) {
+          return new Response(
+            JSON.stringify({
+              ApiId: "jiquanis-soul-core-of-severing",
+              Text: "Jiquani's Soul Core of Severing",
+              CategoryApiId: "vaal",
+              CurrentPrice: directPrice,
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        throw new Error(`Unexpected URL: ${url}`);
+      }) as typeof fetch;
+
+    const emptyOut = await priceItemWithComps({
+      item_text: "Jiquani's Soul Core of Severing",
+      league: "Conquerors of Wraeclast",
+      liveComps: true,
+      divine_in_exalted: 250,
+      chaos_per_divine: 30,
+      trade: trade(makeFetch(null)),
+    });
+
+    expect(seenUrls.some((u) => u.includes("/Currencies/jiquanis-soul-core-of-severing"))).toBe(true);
+    expect(emptyOut.priceStatus).toBe("no_live_comps");
+    expect(emptyOut.emptyReason).toBe("zero_listings");
+    expect(emptyOut.caveat).toMatch(/vaal/i);
+    expect(emptyOut.caveat).toMatch(/no live price data/i);
+    expect(typeof emptyOut.compSearchUrl).toBe("string");
+    expect(emptyOut.compSearchUrl).toMatch(/^https:\/\/www\.pathofexile\.com\/trade2\/search\//);
+
+    clearCompPriceCache();
+    clearTrade2SearchCache();
+    resetTrade2RateLimitState();
+
+    const pricedOut = await priceItemWithComps({
+      item_text: "Jiquani's Soul Core of Severing",
+      league: "Conquerors of Wraeclast",
+      liveComps: true,
+      divine_in_exalted: 250,
+      chaos_per_divine: 30,
+      trade: trade(makeFetch(500)),
+    });
+
+    expect(pricedOut.priceStatus).toBe("live_verified");
+    expect(pricedOut.priceSource).toBe("live_comps");
+    expect(pricedOut.estimatedMinEx).toBe(500);
+    expect(pricedOut.estimatedMinDiv).toBe(2);
+    expect(pricedOut.recommendedListCurrency).toBe("divine");
+    expect(pricedOut.caveat).toMatch(/vaal/i);
+  });
+
+  it("still returns no_searchable_mods for removed runes and unknown bare names", async () => {
+    const failFetch = (async () => {
+      throw new Error("should not hit network");
+    }) as typeof fetch;
+
+    const removed = await priceItemWithComps({
+      item_text: "Vision Rune",
+      liveComps: true,
+      trade: trade(failFetch),
+    });
+    expect(removed.emptyReason).toBe("no_searchable_mods");
+
+    const unknown = await priceItemWithComps({
+      item_text: "Totally Unknown Widget",
+      liveComps: true,
+      trade: trade(failFetch),
+    });
+    expect(unknown.emptyReason).toBe("no_searchable_mods");
+  });
+
+  it("honours liveComps:false for bare runes without network access", async () => {
+    const failFetch = (async () => {
+      throw new Error("should not hit network");
+    }) as typeof fetch;
+
+    const out = await priceItemWithComps({
+      item_text: "Farrul's Rune of the Hunt",
+      liveComps: false,
+      trade: trade(failFetch),
+    });
+    expect(out.priceStatus).toBe("no_live_comps");
+    expect(out.emptyReason).toBe("live_disabled");
+  });
+});

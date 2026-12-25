@@ -105,3 +105,71 @@ describe("PoE2 1.0 removed support filtering (Ballistics / Projectile Accelerati
     );
   });
 });
+
+describe("rankSupportGemsWithEngine engine-required warning and setup_hint", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("omits engine-required warning and setup_hint when calculation === 'pob_engine' succeeds", async () => {
+    vi.mocked(engine.runOp).mockResolvedValueOnce({
+      base: { dps: 100_000, ehp: 30_000 },
+      skill: "Ice Shot",
+      skill_tags: "Attack, Projectile, Cold, Bow",
+      current: [{ name: "Fork", dps_without: 90_000 }],
+      candidates: [
+        {
+          name: "Bloodlust",
+          stats: { dps: 105_900, ehp: 30_000 },
+          lineage: false,
+          description: "More melee physical damage against Bleeding enemies",
+          tags: "Attack, Physical",
+        },
+      ],
+    });
+
+    const sweep = await rankSupportGemsWithEngine(RANGER_XML, { skill_name: "Ice Shot", top: 10 });
+    expect(sweep.calculation).toBe("pob_engine");
+    expect(sweep.setup_hint).toBeUndefined();
+    expect(sweep.warnings).toBeUndefined();
+    expect(sweep.recommendations[0]).toMatchObject({ name: "Bloodlust", dps_delta_pct: 5.9 });
+  });
+
+  it("preserves non-engine build warnings when calculation === 'pob_engine' succeeds", async () => {
+    const hoiXml = `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="92" mainSocketGroup="1"/>
+      <Skills>
+        <Skill enabled="true">
+          <Gem nameSpec="Herald of Ice" level="20" enabled="true"/>
+        </Skill>
+        <Skill enabled="true">
+          <Gem nameSpec="Herald of Thunder" level="20" enabled="true"/>
+        </Skill>
+      </Skills>
+    </PathOfBuilding2>`;
+
+    vi.mocked(engine.runOp).mockResolvedValueOnce({
+      base: { dps: 50_000, ehp: 30_000 },
+      skill: "Herald of Ice",
+      skill_tags: "Attack, AoE, Cold, Herald",
+      current: [],
+      candidates: [],
+    });
+
+    const sweep = await rankSupportGemsWithEngine(hoiXml, { skill_name: "Herald of Ice", top: 10 });
+    expect(sweep.calculation).toBe("pob_engine");
+    expect(sweep.setup_hint).toBeUndefined();
+    expect(sweep.warnings?.some((w) => w.includes("Herald of Thunder"))).toBe(true);
+    expect(sweep.warnings?.some((w) => w.includes("PoB2 engine required"))).toBe(false);
+  });
+
+  it("emits engine-required warning and setup_hint when engine is unavailable", async () => {
+    vi.mocked(engine.runOp).mockRejectedValueOnce(new Error("PoB2 engine not installed"));
+
+    const sweep = await rankSupportGemsWithEngine(RANGER_XML, { skill_name: "Ice Shot", top: 10 });
+    expect(sweep.calculation).toBe("pob_engine_required");
+    expect(sweep.setup_hint).toBeTruthy();
+    expect(sweep.warnings?.some((w) => w.includes("PoB2 engine required for simulated support DPS/EHP deltas"))).toBe(true);
+    expect(sweep.warnings?.some((w) => w.includes("PoB2 engine not installed"))).toBe(true);
+  });
+});

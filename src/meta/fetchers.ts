@@ -559,6 +559,28 @@ export interface Poe2ScoutPriceItem {
   quantity: number | null;
 }
 
+export interface Poe2ScoutCurrencyLookupResult extends SourceStamp {
+  league: string;
+  requestedLeague?: string;
+  resolvedLeague?: string | null;
+  fallbackUsed?: boolean;
+  name: string;
+  apiId: string;
+  category: string;
+  priceEx: number | null;
+  hasLivePrice: boolean;
+}
+
+/** Converts a PoE2 currency/rune/soul core display name into poe2scout's URL `apiId` slug. */
+export function toPoe2ScoutApiId(nameOrSlug: string): string {
+  return nameOrSlug
+    .trim()
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 export interface Poe2ScoutPricesResult extends SourceStamp {
   league: string | null;
   requestedLeague?: string;
@@ -687,6 +709,12 @@ const POE2SCOUT_CATEGORY_ALIASES: Readonly<Record<string, string>> = {
   idols: "idol",
   essence: "essences",
   rune: "runes",
+  soulcore: "ultimatum",
+  soulcores: "ultimatum",
+  "soul core": "ultimatum",
+  "soul cores": "ultimatum",
+  "soul-core": "ultimatum",
+  "soul-cores": "ultimatum",
   catalyst: "breach",
   catalysts: "breach",
   emotion: "delirium",
@@ -699,6 +727,8 @@ const POE2SCOUT_CATEGORY_ALIASES: Readonly<Record<string, string>> = {
   accessories: "accessory",
   flasks: "flask",
 };
+
+const POE2SCOUT_MAX_PAGES = 5;
 
 const POE2SCOUT_CACHE_TTL_MS = 5 * 60_000;
 const POE2SCOUT_LAST_GOOD_TTL_MS = 24 * 3_600_000;
@@ -857,12 +887,12 @@ async function fetchPoe2ScoutPricesUncached(
   const isUniqueCategory = /^(?:unique|armour|weapon|accessory|flask|jewel|sanctum|relic)/i.test(category);
   const endpoint = isUniqueCategory ? "Uniques" : "Currencies";
 
-  const fetchLeagueItems = async (targetLeague: string): Promise<Response> => {
+  const fetchLeagueItems = async (targetLeague: string, page = 1): Promise<Response> => {
     const url = new URL(
       `https://api.poe2scout.com/poe2/Leagues/${encodeURIComponent(targetLeague)}/${endpoint}/ByCategory`,
     );
     url.searchParams.set("category", category);
-    url.searchParams.set("page", "1");
+    url.searchParams.set("page", String(page));
     url.searchParams.set("perPage", "250");
     url.searchParams.set("referenceCurrency", "exalted");
     return scoutFetch(url.toString());
@@ -966,6 +996,28 @@ async function fetchPoe2ScoutPricesUncached(
     "poe2scout prices",
   );
   const items = parseScoutPriceItems(raw, category);
+  const rawPages = Number(raw.Pages ?? raw.pages ?? 1);
+  if (Number.isFinite(rawPages) && rawPages > 1) {
+    const seen = new Set(items.map((it) => (it.apiId ?? it.name).toLowerCase()));
+    const maxPage = Math.min(Math.trunc(rawPages), POE2SCOUT_MAX_PAGES);
+    for (let page = 2; page <= maxPage; page++) {
+      const nextRes = await fetchLeagueItems(resolvedLeague, page);
+      if (!nextRes.ok) break;
+      const nextRaw = await readResponseJsonWithCap<Record<string, unknown>>(
+        nextRes,
+        DEFAULT_MAX_JSON_RESPONSE_BYTES,
+        `poe2scout prices page ${page}`,
+      );
+      const nextItems = parseScoutPriceItems(nextRaw, category);
+      if (nextItems.length === 0) break;
+      for (const it of nextItems) {
+        const dedupeKey = (it.apiId ?? it.name).toLowerCase();
+        if (seen.has(dedupeKey)) continue;
+        seen.add(dedupeKey);
+        items.push(it);
+      }
+    }
+  }
 
   return {
     ...makeSourceStamp({ source: "poe2scout", fetchedAt: Date.now() }),
@@ -977,6 +1029,107 @@ async function fetchPoe2ScoutPricesUncached(
     ...(warning ? { warning } : {}),
     category,
     items,
+  };
+}
+
+/**
+ * Direct single-item lookup via `GET /poe2/Leagues/{league}/Currencies/{apiId}`.
+ * Useful when `ByCategory` omits an item (for example, unpriced soul cores filed under `vaal`
+ * such as `"Jiquani's Soul Core of Severing"`). Returns `null` on HTTP 404.
+ */
+export async function fetchPoe2ScoutCurrencyByApiId(
+  nameOrApiId: string,
+  opts: FetcherOptions & { league?: string } = {},
+): Promise<Poe2ScoutCurrencyLookupResult | null> {
+  const apiId = toPoe2ScoutApiId(nameOrApiId);
+  if (!apiId) return null;
+
+  const doFetch = opts.fetchImpl ?? fetch;
+  const pacingMs = opts.fetchImpl ? 0 : getPoe2ScoutMinIntervalMs();
+  const scoutFetch = async (url: string): Promise<Response> => {
+    const headers = buildHeaders(opts.userAgent);
+    for (let attempt = 0; attempt <= 1; attempt++) {
+      await acquirePoe2ScoutSlot(pacingMs);
+      const res = await doFetch(url, { headers, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+      if (res.status === 429 && attempt === 0) {
+        const waitMs = parseRetryAfterMs(
+          res.headers.get("retry-after"),
+          Date.now(),
+          POE2SCOUT_DEFAULT_RETRY_AFTER_MS,
+          POE2SCOUT_MAX_RETRY_AFTER_MS,
+        );
+        if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+        continue;
+      }
+      return res;
+    }
+    throw new Error("poe2scout HTTP 429 (retry limit reached)");
+  };
+
+  const explicitLeagueRaw =
+    opts.league?.trim() || process.env.POE2_LEAGUE?.trim() || process.env.POE_LEAGUE?.trim() || "";
+  const requestedLeague = explicitLeagueRaw ? resolveTradeLeague(explicitLeagueRaw) : DEFAULT_POE2_LEAGUE;
+  let resolvedLeague = requestedLeague;
+  let fallbackUsed = false;
+
+  const fetchItem = (targetLeague: string) =>
+    scoutFetch(
+      `https://api.poe2scout.com/poe2/Leagues/${encodeURIComponent(targetLeague)}/Currencies/${encodeURIComponent(apiId)}`,
+    );
+
+  let res = await fetchItem(resolvedLeague);
+  if (res.status === 404) return null;
+  if (!res.ok && res.status === 400) {
+    try {
+      const lRes = await scoutFetch("https://api.poe2scout.com/poe2/Leagues");
+      if (lRes.ok) {
+        const rawLeagues = await readResponseJsonWithCap<Array<{ Value?: string; ShortName?: string; IsCurrent?: boolean }>>(
+          lRes,
+          DEFAULT_MAX_JSON_RESPONSE_BYTES,
+          "poe2scout leagues",
+        );
+        const leagues = (Array.isArray(rawLeagues) ? rawLeagues : [])
+          .filter((l): l is ScoutLeagueEntry => typeof l?.Value === "string" && l.Value.trim().length > 0)
+          .map((l) => ({ Value: l.Value.trim(), ShortName: l.ShortName?.trim(), IsCurrent: Boolean(l.IsCurrent) }));
+        const matched = matchScoutLeague(requestedLeague, leagues);
+        const wantHc = detectMode(requestedLeague) === "hc" || detectMode(requestedLeague) === "hcssf";
+        const target = matched?.entry ?? pickBestScoutFallback(leagues, wantHc);
+        if (target && target.Value !== resolvedLeague) {
+          resolvedLeague = target.Value;
+          fallbackUsed = !matched;
+          res = await fetchItem(resolvedLeague);
+          if (res.status === 404) return null;
+        }
+      }
+    } catch {
+      // fall through to status check
+    }
+  }
+  if (!res.ok) {
+    throw new Error(`poe2scout HTTP ${res.status}`);
+  }
+
+  const raw = await readResponseJsonWithCap<Record<string, unknown>>(
+    res,
+    DEFAULT_MAX_JSON_RESPONSE_BYTES,
+    "poe2scout currency lookup",
+  );
+  const name = String(raw.Text ?? raw.text ?? raw.Name ?? raw.name ?? nameOrApiId).trim();
+  const category = String(raw.CategoryApiId ?? raw.categoryApiId ?? "").trim().toLowerCase() || "currency";
+  const rawPrice = raw.CurrentPrice ?? raw.currentPrice ?? raw.Price ?? raw.price;
+  const priceEx = typeof rawPrice === "number" && Number.isFinite(rawPrice) && rawPrice > 0 ? rawPrice : null;
+
+  return {
+    ...makeSourceStamp({ source: "poe2scout", fetchedAt: Date.now() }),
+    league: resolvedLeague,
+    requestedLeague,
+    resolvedLeague,
+    fallbackUsed,
+    name,
+    apiId: String(raw.ApiId ?? raw.apiId ?? apiId),
+    category,
+    priceEx,
+    hasLivePrice: priceEx !== null,
   };
 }
 
