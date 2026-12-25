@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   build-tauri:
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.release.prerelease }}
     strategy:
       fail-fast: false
       matrix:
