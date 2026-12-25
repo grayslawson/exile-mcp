@@ -351,7 +351,11 @@ Quality: +20%
     expect(boss.bosses.length).toBeGreaterThanOrEqual(4);
 
     const strat = rankFarmingStrategies({ stage: "league_start" });
-    expect(strat.strategies[0]?.id).toBe("expedition-logbooks");
+    expect(strat.strategies[0]?.stage).toBe("league_start");
+    expect(strat.strategies[0]?.id).toBe("trial-of-sekhemas-barya-zarokh");
+    expect((strat.strategies[0]?.estDivPerHourHigh ?? 0)).toBeGreaterThanOrEqual(
+      strat.strategies[1]?.estDivPerHourHigh ?? 0,
+    );
   });
 
   it("handles 3-prefix rare, magic/normal branching, desecrated mods, rune/enchant exclusion, and T1-T2 odds", () => {
