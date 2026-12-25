@@ -82,7 +82,7 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
   it("is strictly OFF by default and makes zero network requests", () => {
     const dir = mkTmp("exile-tel-off-");
     const cfgPath = path.join(dir, "config.json");
-    expect(isTelemetryEnabled(cfgPath)).toBe(false);
+    expect(isTelemetryEnabled(cfgPath, "1.0.0")).toBe(false);
 
     const mockFetch = vi.fn();
     recordOptInToolOutcome({
@@ -107,11 +107,11 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
     expect(isTelemetryEnabled(cfgPath)).toBe(true);
 
     process.env.DO_NOT_TRACK = "1";
-    expect(isTelemetryEnabled(cfgPath)).toBe(false);
+    expect(isTelemetryEnabled(cfgPath, "1.0.0")).toBe(false);
     delete process.env.DO_NOT_TRACK;
 
     process.env.EXILE_MCP_TELEMETRY = "0";
-    expect(isTelemetryEnabled(cfgPath)).toBe(false);
+    expect(isTelemetryEnabled(cfgPath, "1.0.0")).toBe(false);
   });
 
   it("generates a random installId only on opt-in and persists preference atomically", () => {
@@ -205,7 +205,7 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
     const dir = mkTmp("exile-tel-tip-");
     const cfgPath = path.join(dir, "config.json");
 
-    const tip = getOptInTelemetryTip(cfgPath);
+    const tip = getOptInTelemetryTip(cfgPath, "1.0.0");
     expect(tip).toBeDefined();
     expect(tip).toContain("npx exile-mcp telemetry enable");
     expect(tip).toContain("npx exile-mcp telemetry disable");
@@ -2592,6 +2592,7 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
         action: "price_check",
         mode: "local",
         hasBuildLoaded: true,
+        version: "1.0.0",
         configPath: cfgPath,
         fetchImpl: mockFetch as unknown as typeof fetch,
       }),
@@ -2693,7 +2694,7 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
     });
 
     // Disabled telemetry -> comparison refused
-    const disabledCmp = compareSessionToCommunity({ statsPath, configPath: cfgPath });
+    const disabledCmp = compareSessionToCommunity({ statsPath, configPath: cfgPath, version: "1.0.0" });
     expect(disabledCmp.optedIn).toBe(false);
     expect(disabledCmp.available).toBe(false);
     expect(disabledCmp.reason).toBe("telemetry_disabled");
