@@ -388,11 +388,51 @@ function readConfigNum(
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
+const MAX_KEY_MODS = 8;
+
+function keyModPriority(mod: string, isExplicit: boolean): number {
+  const text = mod.replace(/\{[^}]*\}/g, "").trim();
+  const explicitBonus = isExplicit ? 1 : 0;
+  if (/\+\d+\s+to\s+level\s+of\b.*\bskills?\b/i.test(text) || /\+\d+\s+to\s+level\s+of\s+all\b/i.test(text)) {
+    return 100 + explicitBonus;
+  }
+  if (/\bspirit\b/i.test(text)) return 95 + explicitBonus;
+  if (/^allocates\b/i.test(text)) return 92;
+  if (/\b(?:movement|attack|cast|skill)\s+speed\b/i.test(text)) return 90 + explicitBonus;
+  if (/\bcritical\s+(?:hit\s+chance|damage\s+bonus|strike)\b/i.test(text)) return 88 + explicitBonus;
+  if (
+    /\b(?:physical|fire|cold|lightning|chaos|elemental|spell)\s+damage\b/i.test(text) ||
+    /\bgain\b.*\bas\s+extra\b/i.test(text) ||
+    /\bdamage\s+with\b/i.test(text)
+  ) {
+    return 82 + explicitBonus;
+  }
+  if (/\brarity\s+of\s+items\s+found\b/i.test(text)) return 80 + explicitBonus;
+  if (/\bto\s+maximum\s+(?:life|energy\s+shield|mana)\b/i.test(text)) return 75 + explicitBonus;
+  if (/\bresistance\b/i.test(text)) return 70 + explicitBonus;
+  if (/\bto\s+(?:all\s+)?(?:attributes|strength|dexterity|intelligence)\b/i.test(text)) return 60 + explicitBonus;
+  if (/\b(?:armour|evasion(?:\s+rating)?|energy\s+shield|deflect(?:ion)?|block\s+chance)\b/i.test(text)) {
+    return 55 + explicitBonus;
+  }
+  return isExplicit ? 50 : 40;
+}
+
 function summarizeItemKeyMods(item: PobItemSlot): string[] {
-  const mods = [...(item.implicits ?? []), ...(item.explicits ?? [])];
-  if (mods.length <= 6) return mods;
-  // Prioritize explicit mods + non-redundant implicits, capped for clean readability
-  return [...(item.explicits ?? []).slice(0, 5), ...(item.implicits ?? []).slice(0, 2)].slice(0, 6);
+  const entries = [
+    ...(item.implicits ?? []).map((mod, idx) => ({ mod, isExplicit: false, idx })),
+    ...(item.explicits ?? []).map((mod, idx) => ({
+      mod,
+      isExplicit: true,
+      idx: (item.implicits?.length ?? 0) + idx,
+    })),
+  ];
+  if (entries.length <= MAX_KEY_MODS) return entries.map((e) => e.mod);
+  return entries
+    .map((e) => ({ ...e, score: keyModPriority(e.mod, e.isExplicit) }))
+    .sort((a, b) => b.score - a.score || a.idx - b.idx)
+    .slice(0, MAX_KEY_MODS)
+    .sort((a, b) => a.idx - b.idx)
+    .map((e) => e.mod);
 }
 
 function detectKalandrasTouch(items: readonly PobItemSlot[]): {

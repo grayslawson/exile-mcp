@@ -6,6 +6,7 @@ import { createExileMcpMcpHandler } from "../mcp/server.js";
 import { parsePobBuild } from "../pob/parser.js";
 import { clearTrade2SearchCache, resetTrade2RateLimitState } from "./search.js";
 import {
+  detectGiantsBlood,
   detectSubterfugeMask,
   extractSlotItemMetrics,
   findCraftingBases,
@@ -580,5 +581,101 @@ Implicits: 0
     });
     expect(unresolvedBases.unresolved_stats.length).toBeGreaterThan(0);
     expect(unresolvedBases.warnings.some((w) => /Unresolved trade stat filter/i.test(w))).toBe(true);
+  });
+
+  it("resolves Giant's Blood dual-wielded 2H weapons and 1H/2H bases via bases-1.0.json", async () => {
+    const giantsBloodXml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="96" mainSocketGroup="1"/>
+      <Tree activeSpec="1">
+        <Spec treeVersion="1_0" nodes="32349"/>
+      </Tree>
+      <Skills>
+        <Skill enabled="true"><Gem nameSpec="Cyclone" level="20" enabled="true"/></Skill>
+      </Skills>
+      <Items>
+        <Item id="1">Rarity: RARE
+Doom Cleaver
+Greatsword
+Quality: +20%
+Physical Dmg: 260-520
+Attacks per Second: 1.20
+Implicits: 0
++140% increased Physical Damage</Item>
+        <Item id="2">Rarity: RARE
+Dawn Edge
+Holy Longsword
+Quality: +20%
+Physical Dmg: 220-380
+Attacks per Second: 1.35
+Implicits: 0
++120% increased Physical Damage</Item>
+        <Slot name="Weapon 1" itemId="1"/>
+        <Slot name="Weapon 2" itemId="2"/>
+      </Items>
+      <PlayerStat stat="Str" value="380"/>
+      <PlayerStat stat="Dex" value="220"/>
+    </PathOfBuilding2>`;
+
+    const w1 = await findPobUpgrades({ code_or_xml: giantsBloodXml, slot: "Weapon 1", execute: false });
+    expect(w1.category).toBe("weapon.twosword");
+    expect(w1.build_flags.giants_blood).toBe(true);
+    expect(w1.warnings.some((w) => /Giant's Blood/i.test(w) && /weapon\.twosword/.test(w))).toBe(true);
+
+    const w2 = await findPobUpgrades({ code_or_xml: giantsBloodXml, slot: "Weapon 2", execute: false });
+    expect(w2.category).toBe("weapon.twosword");
+    expect(w2.build_flags.giants_blood).toBe(true);
+    expect(w2.warnings.some((w) => /Giant's Blood/i.test(w) && /weapon\.twosword/.test(w))).toBe(true);
+
+    // Non-allocated build mentioning Giant's Blood only in a From Nothing jewel must not trigger detectGiantsBlood
+    const fromNothingXml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="90"/>
+      <Tree activeSpec="1"><Spec treeVersion="1_0" nodes="100"/></Tree>
+      <Items>
+        <Item id="1">Rarity: UNIQUE
+From Nothing
+Diamond
+Implicits: 0
+Passives in Radius of Giant's Blood can be Allocated without being connected to your tree</Item>
+        <Item id="2">Rarity: RARE
+Night Blade
+Dark Blade
+Implicits: 0</Item>
+        <Slot name="Weapon 1" itemId="2"/>
+      </Items>
+    </PathOfBuilding2>`;
+    expect(detectGiantsBlood(parsePobBuild(fromNothingXml))).toBe(false);
+    const oneHandRes = await findPobUpgrades({ code_or_xml: fromNothingXml, slot: "Weapon 1", execute: false });
+    expect(oneHandRes.category).toBe("weapon.onesword");
+    expect(oneHandRes.build_flags.giants_blood).toBe(false);
+
+    // Spot-check other 2H/1H base types resolved accurately via bases-1.0.json
+    const makeWeaponXml = (base: string) => `<PathOfBuilding2>
+      <Build className="Warrior" ascendClassName="Titan" level="90"/>
+      <Items>
+        <Item id="1">Rarity: RARE\nTest\n${base}\nImplicits: 0</Item>
+        <Slot name="Weapon 1" itemId="1"/>
+      </Items>
+    </PathOfBuilding2>`;
+    const cases: Array<[string, string]> = [
+      ["Cursed Blade", "weapon.twosword"],
+      ["Executioner Greataxe", "weapon.twoaxe"],
+      ["Reaver Glaive", "weapon.twoaxe"],
+      ["Oak Greathammer", "weapon.twomace"],
+      ["Long Quarterstaff", "weapon.warstaff"],
+      ["Ashen Staff", "weapon.staff"],
+      ["Hook Axe", "weapon.oneaxe"],
+      ["Spiked Club", "weapon.onemace"],
+    ];
+    for (const [base, expectedCategory] of cases) {
+      const res = await findPobUpgrades({ code_or_xml: makeWeaponXml(base), slot: "Weapon 1", execute: false });
+      expect(res.category, `Expected ${base} -> ${expectedCategory}`).toBe(expectedCategory);
+    }
+    // 2H Axe query must use attack-weapon weights (+Melee Skills), not caster weights
+    const axeRes = await findPobUpgrades({ code_or_xml: makeWeaponXml("Executioner Greataxe"), slot: "Weapon 1", execute: false });
+    const axeWeightIds = (
+      (axeRes.query as { query: { stats: Array<{ filters: Array<{ id: string }> }> } }).query.stats[0]?.filters ?? []
+    ).map((f) => f.id);
+    expect(axeWeightIds).toContain("explicit.stat_9187492");
+    expect(axeWeightIds).not.toContain("explicit.stat_124131830");
   });
 });

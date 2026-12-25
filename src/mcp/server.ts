@@ -69,6 +69,7 @@ import {
   type ClientLogState,
 } from "../overlay/clientLog.js";
 import { importBuild } from "../character/import.js";
+import type { Character, CharacterStats } from "../character/model.js";
 import { computeCharacter, runWhatIf } from "../character/whatif.js";
 import { planAmuletAnoint, type AnointPlanParams } from "../pob/anoint.js";
 import { auditPobBuild, auditPobBuildWithEngine, comparePobBuilds } from "../pob/audit.js";
@@ -286,6 +287,142 @@ function mergeTradeMapFiltersArg(args: Record<string, unknown>): Record<string, 
     merged[k] = v;
   }
   return merged;
+}
+
+const GLOBAL_ALLOWED_TOOL_ARGS = new Set(["include_ui_card"]);
+
+function findUnknownModuleCallArgs(toolName: string, targetArgs: Record<string, unknown>): string[] {
+  const def = EXILE_MCP_TOOLS.find((t) => t.name === toolName);
+  if (!def) return [];
+  const allowed = new Set<string>(Object.keys(def.inputSchema.properties ?? {}));
+  for (const k of GLOBAL_ALLOWED_TOOL_ARGS) allowed.add(k);
+  if (allowed.has("code_or_xml")) {
+    allowed.add("code_or_url");
+    allowed.add("pob_code");
+    allowed.add("pob_file");
+    allowed.add("build_file");
+  }
+  if (toolName === "poe2_trade_url" || toolName === "poe2_trade_search") {
+    for (const k of Object.keys(TRADE2_MAP_AND_MOD_SCHEMA_PROPERTIES)) allowed.add(k);
+  }
+  if (toolName === "poe2_trade_cart") {
+    allowed.add("candidatesBySlot");
+    allowed.add("budgetDiv");
+  }
+  return Object.keys(targetArgs).filter((k) => !allowed.has(k));
+}
+
+function attachUnknownArgWarnings(
+  resObj: ToolResultLike | undefined,
+  toolName: string,
+  unknownKeys: string[],
+): void {
+  if (!resObj || unknownKeys.length === 0) return;
+  const warning = `Unknown argument${unknownKeys.length === 1 ? "" : "s"} ignored for ${toolName}: ${unknownKeys.join(", ")}. Call poe2_module({ action: "describe", tool: "${toolName}" }) for valid parameters.`;
+  const sc =
+    resObj.structuredContent &&
+    typeof resObj.structuredContent === "object" &&
+    !Array.isArray(resObj.structuredContent)
+      ? resObj.structuredContent
+      : null;
+  if (!sc) return;
+  const prev = Array.isArray(sc.warnings) ? (sc.warnings as unknown[]) : [];
+  if (!prev.includes(warning)) {
+    sc.warnings = [...prev, warning];
+  }
+  const first = resObj.content?.[0];
+  if (first && typeof first.text === "string" && first.text.startsWith("{")) {
+    const omitUiCard = "ui_card" in sc && !first.text.includes('"ui_card"');
+    first.text = JSON.stringify(omitUiCard ? stripUiCardFromRecord(sc) : sc);
+  }
+}
+
+function compactBaselineWhatIf(
+  character: Character,
+  engine: string,
+  opts: { skillDps?: boolean } = {},
+) {
+  const stats = character.computed?.stats ?? {};
+  const val = (v?: number) =>
+    typeof v === "number"
+      ? { before: v, after: v, delta: 0, pct: 0 }
+      : { before: null, after: null, delta: null, pct: null };
+  const includePerSkill = opts.skillDps === true;
+  const savedSkills = character.computed?.skills ?? [];
+  const mainSkillEntry = savedSkills.find((s) => s.main);
+  const warnings = [
+    "No changes were applied; returning compact baseline stats (pass changes or compare to simulate edits).",
+  ];
+  if (character.computed?.source === "pob-export") {
+    warnings.push("Stats come from the PoB export snapshot (no calc engine ran).");
+  }
+  return {
+    character: {
+      className: character.className,
+      ascendancy: character.ascendancy,
+      level: character.level,
+      mainSkill: character.mainSkill,
+      source: character.source,
+    },
+    changes_applied: [],
+    dps: {
+      main_skill: {
+        skill: mainSkillEntry?.skill ?? character.mainSkill,
+        ...val(stats.CombinedDPS),
+      },
+      full_dps: val(stats.FullDPS),
+      per_skill: includePerSkill
+        ? savedSkills.map((s) => ({
+            skill: s.skill,
+            group: s.label,
+            main: s.main,
+            ...val(s.CombinedDPS),
+          }))
+        : [],
+      speed: val(stats.Speed),
+      crit_chance: val(stats.CritChance),
+    },
+    defence: Object.fromEntries(
+      (["Life", "EnergyShield", "Mana", "Spirit", "SpiritUnreserved", "Armour", "Evasion", "EvadeChance", "BlockChance", "TotalEHP"] as const).map(
+        (k) => [k, val(stats[k])],
+      ),
+    ),
+    resistances: Object.fromEntries(
+      (["Fire", "Cold", "Lightning", "Chaos"] as const).map((r) => [
+        r.toLowerCase(),
+        val(stats[`${r}Resist` as keyof CharacterStats]),
+      ]),
+    ),
+    attributes: Object.fromEntries(
+      (["Str", "Dex", "Int"] as const).map((k) => {
+        const have = stats[k];
+        const req = stats[`Req${k}` as keyof CharacterStats];
+        return [
+          k.toLowerCase(),
+          {
+            have: val(have),
+            required: val(req),
+            met_after: typeof have === "number" && typeof req === "number" ? have >= req : null,
+          },
+        ];
+      }),
+    ),
+    max_hit_taken: Object.fromEntries(
+      (["Physical", "Fire", "Cold", "Lightning", "Chaos"] as const).map((t) => [
+        t.toLowerCase(),
+        val(stats[`${t}MaximumHitTaken` as keyof CharacterStats]),
+      ]),
+    ),
+    summary: {
+      item_count: character.items.length,
+      skill_group_count: character.skills.length,
+      passive_node_count: character.passives.nodeIds.length,
+      jewel_count: character.jewels.length,
+      computed_source: character.computed?.source ?? null,
+    },
+    warnings,
+    engine,
+  };
 }
 
 export const EXILE_MCP_TOOLS = [
@@ -4037,7 +4174,22 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             const changes = Array.isArray(args.changes) ? (args.changes as Parameters<typeof runWhatIf>[1]) : [];
             const compare = Array.isArray(args.compare) ? (args.compare as NonNullable<Parameters<typeof runWhatIf>[2]>["compare"]) : undefined;
             const skillDps = typeof args.skill_dps === "boolean" ? args.skill_dps : undefined;
-            const out = changes.length || compare?.length ? await runWhatIf(input, changes, { compare, skillDps }) : await computeCharacter(input);
+            let out: Record<string, unknown>;
+            if (changes.length || compare?.length) {
+              out = await runWhatIf(input, changes, { compare, skillDps });
+            } else if (resolveEngine().mode !== "none") {
+              const baseline = await runWhatIf(input, [], { skillDps });
+              out = {
+                ...baseline,
+                warnings: [
+                  "No changes were applied; returning compact baseline stats (pass changes or compare to simulate edits).",
+                  ...baseline.warnings,
+                ],
+              };
+            } else {
+              const computed = await computeCharacter(input);
+              out = compactBaselineWhatIf(computed.character, computed.engine, { skillDps });
+            }
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
           case "poe2_pob_tree": {
@@ -5242,6 +5394,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 targetArgs = { ...(args.args as Record<string, unknown>) };
                 delete targetArgs._syncTaskExec;
               }
+              const unknownArgs = findUnknownModuleCallArgs(targetTool, targetArgs);
               const dispatched = await handle({
                 jsonrpc: "2.0",
                 id: `${String(id)}:module`,
@@ -5254,6 +5407,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               if (dispatched.error) {
                 return { jsonrpc: "2.0", id, error: dispatched.error };
               }
+              attachUnknownArgWarnings(dispatched.result as ToolResultLike | undefined, targetTool, unknownArgs);
               return { jsonrpc: "2.0", id, result: dispatched.result };
             }
             if (action === "batch") {
@@ -5277,7 +5431,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                   a = { ...(rec.args as Record<string, unknown>) };
                   delete a._syncTaskExec;
                 }
-                return { tool, args: a };
+                return { tool, args: a, unknownArgs: findUnknownModuleCallArgs(tool, a) };
               });
               const compact = args.compact === true;
               const results = await Promise.all(
@@ -5293,6 +5447,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                     if (d.error) return { tool: c.tool, ok: false, error: d.error.message };
                     const r = d.result as { isError?: boolean; structuredContent?: unknown };
                     if (r?.isError) return { tool: c.tool, ok: false, error: JSON.stringify(r.structuredContent ?? r) };
+                    attachUnknownArgWarnings(r as ToolResultLike | undefined, c.tool, c.unknownArgs);
                     const rawVal = r?.structuredContent ?? r;
                     return { tool: c.tool, ok: true, result: compact ? compactBatchResultValue(rawVal) : rawVal };
                   } catch (e) {

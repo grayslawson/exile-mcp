@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { checkPoe2Copy } from "../knowledge/glossary.js";
+import { clearTrade2SearchCache, resetTrade2RateLimitState } from "../trade/search.js";
 import { parsePobBuild } from "./parser.js";
 import { pobItemText, simulateUpgradeEfficiency } from "./simulator.js";
 import { tradeItemText } from "./tradeItem.js";
@@ -533,5 +534,68 @@ Implicits: 0
     expect(mapping.calculation).toBe("pob_engine_required");
     expect(mapping.slot_reports[0]?.best_candidate?.estimated_dps_delta_pct).toBeNull();
     expect(checkPoe2Copy(JSON.stringify(mf)).ok).toBe(true);
+  });
+
+  it("searches weapon.twosword and sorts by dps for both slots of a Giant's Blood dual-2H-sword build", async () => {
+    vi.stubEnv("EXILE_MCP_POESESSID", "");
+    clearTrade2SearchCache();
+    resetTrade2RateLimitState();
+    const xml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="96" mainSocketGroup="1"/>
+      <Tree activeSpec="1"><Spec treeVersion="1_0" nodes="32349"/></Tree>
+      <Items>
+        <Item id="1">Rarity: RARE
+Doom Cleaver
+Greatsword
+Quality: +20%
+Physical Dmg: 260-520
+Attacks per Second: 1.20
+Implicits: 0</Item>
+        <Item id="2">Rarity: RARE
+Dawn Edge
+Holy Longsword
+Quality: +20%
+Physical Dmg: 220-380
+Attacks per Second: 1.35
+Implicits: 0</Item>
+        <Slot name="Weapon 1" itemId="1"/>
+        <Slot name="Weapon 2" itemId="2"/>
+      </Items>
+      <PlayerStat stat="CombinedDPS" value="250000"/>
+      <PlayerStat stat="TotalEHP" value="30000"/>
+      <PlayerStat stat="Str" value="380"/>
+      <PlayerStat stat="Dex" value="220"/>
+    </PathOfBuilding2>`;
+
+    const queries: Array<{ category?: string; sortKey: string }> = [];
+    const fetchImpl: typeof fetch = async (_input, init) => {
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as {
+          query?: { filters?: { type_filters?: { filters?: { category?: { option?: string } } } } };
+          sort?: Record<string, string>;
+        };
+        queries.push({
+          category: body.query?.filters?.type_filters?.filters?.category?.option,
+          sortKey: Object.keys(body.sort ?? {})[0] ?? "",
+        });
+        return Response.json({ id: "gbq", total: 0, result: [] });
+      }
+      return Response.json({ result: [] });
+    };
+
+    try {
+      const res = await simulateUpgradeEfficiency(
+        { code_or_xml: xml, slots: ["Weapon 1", "Weapon 2"], budget_div: 20 },
+        { fetchImpl, bypassCache: true },
+      );
+      expect(res.slot_reports.map((r) => r.slot)).toEqual(["Weapon 1", "Weapon 2"]);
+      expect(queries.length).toBe(4); // 2 samples per slot
+      expect(queries.every((q) => q.category === "weapon.twosword")).toBe(true);
+      expect(queries.map((q) => q.sortKey)).toEqual(["dps", "price", "dps", "price"]);
+    } finally {
+      vi.unstubAllEnvs();
+      clearTrade2SearchCache();
+      resetTrade2RateLimitState();
+    }
   });
 });

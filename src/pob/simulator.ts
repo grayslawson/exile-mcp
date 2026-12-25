@@ -6,7 +6,7 @@ import {
 } from "../data/gamedata.js";
 import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { getTrade2SessionCookie, type Trade2SearchItem, type Trade2SearchOptions } from "../trade/search.js";
-import { baseDefenceProfile, type DefenceOverride } from "../trade/defence.js";
+import { baseDefenceProfile, lookupBase, type DefenceOverride } from "../trade/defence.js";
 import { findPobUpgrades } from "../trade/toolkit.js";
 import type { CraftPrices } from "../types.js";
 import { auditPobBuild } from "./audit.js";
@@ -707,9 +707,12 @@ export async function simulateUpgradeEfficiency(
     // Two samples of the budget: the strongest by stat, and a spread across price so cheap strong items show up.
     // Signed in, the stat sample is the real weighted search. Anonymous, Trade2 only sorts by item properties.
     const defence = baseDefenceProfile(equipped?.base);
+    const isWeaponSlot =
+      /^weapon 1$/i.test(slot) ||
+      (/^weapon 2$/i.test(slot) && Boolean(lookupBase(equipped?.base, params.dataPath)?.weapon));
     const statSort = signedIn
       ? "weight_desc"
-      : /^weapon 1$/i.test(slot)
+      : isWeaponSlot
         ? "dps_desc"
         : defence?.includes("evasion")
           ? "evasion_desc"

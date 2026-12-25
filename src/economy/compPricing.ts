@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { MAX_ITEM_TEXT_BYTES } from "../crafting/parser.js";
+import { loadRunesPack10 } from "../data/gamedata.js";
 import { lruGet, lruSet } from "../net/httpLimits.js";
+import { isRemovedRune } from "../pob/runes.js";
 import {
   ensureTrade2StatsLoaded,
   getTrade2RateLimitCooldownMs,
@@ -11,8 +16,17 @@ import {
 } from "../trade/search.js";
 import { fetchDirectExPerDivine, fetchExchangeRates, type ExchangeRates } from "../trade/exchange.js";
 import type { Trade2LiveSearchParams } from "../trade/search.js";
-import { hasTrade2DynamicStats, resolveTrade2StatId, resolveTradeLeague } from "../trade/url.js";
-import { fetchPoe2ScoutPrices } from "../meta/fetchers.js";
+import {
+  buildTrade2SearchUrl,
+  hasTrade2DynamicStats,
+  resolveTrade2StatId,
+  resolveTradeLeague,
+} from "../trade/url.js";
+import {
+  fetchPoe2ScoutCurrencyByApiId,
+  fetchPoe2ScoutPrices,
+  toPoe2ScoutApiId,
+} from "../meta/fetchers.js";
 import { readTrade2DiskCache, writeTrade2DiskCache } from "../trade/diskCache.js";
 import { loadLiveCalibrationProfile, recordLiveCalibrationObservation } from "./calibration.js";
 import { inferTabletType, isTabletItem, isWaystoneItem, scoreTabletMod } from "./endgamePricing.js";
@@ -1201,6 +1215,93 @@ export function summarizeCompPrices(prices: number[]): { q1: number; median: num
   };
 }
 
+const UNIQUE_SCOUT_CATEGORIES = new Set(["armour", "weapon", "accessory", "jewel", "flask", "sanctum", "map"]);
+
+type NamedCommodityMatch = {
+  name: string;
+  category: string;
+  source: "live_catalog" | "runes_pack";
+};
+
+const liveCatalogCommodityCache = new Map<string, Map<string, NamedCommodityMatch>>();
+
+function loadLiveCatalogCommodities(dataPath?: string): Map<string, NamedCommodityMatch> {
+  const cacheKey = dataPath ?? "__default__";
+  const cached = liveCatalogCommodityCache.get(cacheKey);
+  if (cached) return cached;
+
+  const map = new Map<string, NamedCommodityMatch>();
+  const candidates = [
+    ...(dataPath ? [join(dataPath, "live-catalog-1.0.json")] : []),
+    fileURLToPath(new URL("../../data/live-catalog-1.0.json", import.meta.url)),
+    resolve(process.cwd(), "data", "live-catalog-1.0.json"),
+    resolve(process.cwd(), "packages/exile-mcp/data", "live-catalog-1.0.json"),
+  ];
+  for (const p of candidates) {
+    if (!existsSync(p)) continue;
+    try {
+      const parsed = JSON.parse(readFileSync(p, "utf8")) as { categories?: Record<string, string[]> };
+      for (const [category, names] of Object.entries(parsed.categories ?? {})) {
+        if (UNIQUE_SCOUT_CATEGORIES.has(category.toLowerCase()) || !Array.isArray(names)) continue;
+        for (const rawName of names) {
+          if (typeof rawName !== "string") continue;
+          const name = rawName.trim();
+          if (!name || isRemovedRune(name)) continue;
+          const lower = name.toLowerCase();
+          if (!map.has(lower)) map.set(lower, { name, category, source: "live_catalog" });
+        }
+      }
+      break;
+    } catch {
+      // fall through to runes pack
+    }
+  }
+  liveCatalogCommodityCache.set(cacheKey, map);
+  return map;
+}
+
+function inferRunePackScoutCategory(name: string): string {
+  if (/\bsoul core\b/i.test(name)) return "ultimatum";
+  if (/\bidol\b/i.test(name)) return "idol";
+  if (/\bthesis\b/i.test(name)) return "incursion";
+  return "runes";
+}
+
+function resolveNamedCommodityOrSocketable(
+  item: { name?: string | null; baseType?: string | null },
+  dataPath?: string,
+): NamedCommodityMatch | null {
+  const candidates = [...new Set([item.name, item.baseType].map((s) => s?.trim() ?? "").filter(Boolean))];
+  if (candidates.length === 0) return null;
+
+  const catalog = loadLiveCatalogCommodities(dataPath);
+  for (const cand of candidates) {
+    if (isRemovedRune(cand)) return null;
+    const hit = catalog.get(cand.toLowerCase());
+    if (hit) return hit;
+  }
+
+  try {
+    const runesPack = loadRunesPack10(dataPath);
+    for (const cand of candidates) {
+      const lower = cand.toLowerCase();
+      for (const runeName of Object.keys(runesPack.runes)) {
+        if (runeName.toLowerCase() === lower) {
+          if (isRemovedRune(runeName)) return null;
+          return {
+            name: runeName,
+            category: inferRunePackScoutCategory(runeName),
+            source: "runes_pack",
+          };
+        }
+      }
+    }
+  } catch {
+    // runes pack unavailable; ignore
+  }
+  return null;
+}
+
 async function resolveCompExchangeRates(league: string, opts: Trade2SearchOptions = {}): Promise<ExchangeRates> {
   const rates = await fetchExchangeRates(league, opts);
   const suspiciousExRate =
@@ -1483,7 +1584,20 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
       ...tagDomainLines(item.enchants, "enchant"),
     ]),
   ];
-  if (!isUnique && !isTablet && !isWaystone && lines.length === 0 && headerMetrics.dps == null && headerMetrics.spirit == null) {
+  const namedCommodity =
+    !isUnique && !isTablet && !isWaystone && lines.length === 0 && headerMetrics.dps == null && headerMetrics.spirit == null
+      ? resolveNamedCommodityOrSocketable(item, input.dataPath)
+      : null;
+
+  if (
+    !isUnique &&
+    !isTablet &&
+    !isWaystone &&
+    !namedCommodity &&
+    lines.length === 0 &&
+    headerMetrics.dps == null &&
+    headerMetrics.spirit == null
+  ) {
     return buildNoCompsResult({
       status: "no_live_comps",
       reason: "item has no explicit mods to search",
@@ -1512,6 +1626,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     base_type: item.baseType || undefined,
   };
   const needDynamicStats =
+    !namedCommodity &&
     !hasTrade2DynamicStats() &&
     lines.some((l) => {
       if (FLUFF_MOD_RE.test(l)) return false;
@@ -1540,8 +1655,148 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
       )
     : Promise.resolve();
 
-  const [resolvedRates] = await Promise.all([ratesPromise, statsPromise]);
+  // For bare socketables/runes/soul cores/currencies, query poe2scout in parallel with rates.
+  const scoutCommodityPromise = namedCommodity
+    ? fetchPoe2ScoutPrices({
+        league,
+        category: namedCommodity.category,
+        fetchImpl: input.trade?.fetchImpl,
+        userAgent: input.trade?.userAgent,
+      }).catch(() => null)
+    : Promise.resolve(null);
+
+  const [resolvedRates, , scoutCommodity] = await Promise.all([ratesPromise, statsPromise, scoutCommodityPromise]);
   rates = resolvedRates;
+
+  if (namedCommodity) {
+    const targetLower = namedCommodity.name.toLowerCase();
+    const targetApiId = toPoe2ScoutApiId(namedCommodity.name);
+    const catHit =
+      scoutCommodity?.items.find(
+        (it) =>
+          it.name.toLowerCase() === targetLower ||
+          (it.apiId && it.apiId.toLowerCase() === targetApiId) ||
+          toPoe2ScoutApiId(it.name) === targetApiId,
+      ) ?? null;
+
+    let priceEx: number | null = catHit?.priceEx ?? null;
+    let quantity: number | null = catHit?.quantity ?? null;
+    let resolvedCategory = catHit?.category ?? namedCommodity.category;
+    let directLookupCategory: string | null = null;
+    let directLookupFound = false;
+
+    if (priceEx == null) {
+      const direct = await fetchPoe2ScoutCurrencyByApiId(namedCommodity.name, {
+        league,
+        fetchImpl: input.trade?.fetchImpl,
+        userAgent: input.trade?.userAgent,
+      }).catch(() => null);
+      if (direct) {
+        directLookupFound = true;
+        directLookupCategory = direct.category;
+        resolvedCategory = direct.category;
+        if (direct.hasLivePrice && direct.priceEx != null) {
+          priceEx = direct.priceEx;
+        }
+      }
+    }
+
+    const searchUrl = buildTrade2SearchUrl({ league, base_type: namedCommodity.name }).url;
+
+    if (priceEx != null && priceEx > 0) {
+      const r2 = (n: number) => Math.round(n * 100) / 100;
+      const r4 = (n: number) => Math.round(n * 10000) / 10000;
+      const hasRates = Boolean(rates.chaosPerDivine && rates.chaosPerExalted);
+      const exRounded = r2(priceEx);
+      const chaosSpot = hasRates ? r2(priceEx * rates.chaosPerExalted!) : null;
+      const divRaw = hasRates ? priceEx / rates.exaltedPerDivine! : null;
+      const divSpot = divRaw != null ? (divRaw > 0 && divRaw < 0.05 ? r4(divRaw) : r2(divRaw)) : null;
+
+      const listCurrency: CompPriceResult["recommendedListCurrency"] =
+        hasRates && priceEx >= rates.exaltedPerDivine!
+          ? "divine"
+          : chaosSpot != null && chaosSpot >= 1
+            ? "chaos"
+            : "exalted";
+
+      const rateText = hasRates
+        ? `1 div = ${Math.round(rates.chaosPerDivine! * 10) / 10} chaos = ${Math.round(rates.chaosPerDivine! / rates.chaosPerExalted!)} ex`
+        : null;
+      const startPrice =
+        listCurrency === "divine" && hasRates
+          ? `${divSpot} div (~${Math.round(chaosSpot!)} chaos, ~${exRounded} ex at ${rateText})`
+          : listCurrency === "chaos" && hasRates
+            ? `~${Math.max(1, Math.round(chaosSpot!))} chaos (~${exRounded} ex, ~${divSpot} div at ${rateText})`
+            : `${exRounded} ex${hasRates ? ` (~${chaosSpot} chaos, ~${divSpot} div at ${rateText})` : ""}`;
+
+      const volNote = quantity != null ? `; ~${quantity} listed/volume` : "";
+      const scoutResult: CompPriceResult = {
+        ...heuristic,
+        sellingTips: [
+          `Check live Currency Exchange or Trade2 listings for ${namedCommodity.name} before bulk-selling.`,
+          ...heuristic.sellingTips,
+        ],
+        pricingMethod: "live_comps",
+        priceStatus: "live_verified",
+        priceSource: "live_comps",
+        zeroCompFallback: false,
+        confidence: quantity != null && quantity >= 50 ? "high" : "medium",
+        keyMods: [],
+        tierBand: null,
+        estimatedMinEx: exRounded,
+        estimatedMaxEx: exRounded,
+        estimatedMinDiv: divSpot,
+        estimatedMaxDiv: divSpot,
+        estimatedMinChaos: chaosSpot,
+        estimatedMaxChaos: chaosSpot,
+        ...(hasRates
+          ? {
+              divineInExalted: Math.round(rates.chaosPerDivine! / rates.chaosPerExalted!),
+              chaosPerDivine: rates.chaosPerDivine,
+              rateSource: suppliedRates ? "input" : "live_exchange",
+            }
+          : {}),
+        recommendedListCurrency: listCurrency,
+        recommendedStartPrice: `${startPrice} (poe2scout spot price)`,
+        compSearchUrl: searchUrl,
+        tradeSearchUrl: searchUrl,
+        caveat: `Priced "${namedCommodity.name}" from live poe2scout "${resolvedCategory}" category data (${exRounded} ex spot price${volNote}), rather than rare-gear Trade2 comp quartiles.${hasRates ? "" : " Chaos/divine exchange rates were unavailable, so only exalted price is reported."}`,
+        comps: {
+          levels: [],
+          usedLevel: null,
+          count: quantity ?? 1,
+          outliersRemoved: 0,
+          chaos:
+            chaosSpot != null
+              ? { q1: chaosSpot, median: chaosSpot, q3: chaosSpot, min: chaosSpot, max: chaosSpot }
+              : null,
+          rates: hasRates ? ratesView(rates) : null,
+          listings: [],
+          fallbackReason: `poe2scout:${resolvedCategory}`,
+        },
+      };
+
+      if (!bypassResultCache) {
+        lruSet(
+          compResultLru,
+          resultCacheKey,
+          { expiresAt: nowImpl() + COMP_RESULT_LRU_TTL_MS, result: scoutResult },
+          COMP_RESULT_LRU_MAX_ENTRIES,
+        );
+      }
+      return scoutResult;
+    }
+
+    return buildNoCompsResult({
+      status: "no_live_comps",
+      reason: directLookupFound
+        ? `poe2scout lists "${namedCommodity.name}" under "${directLookupCategory}" with no live price data`
+        : `poe2scout has no live price data for "${namedCommodity.name}"`,
+      emptyReason: "zero_listings",
+      searchUrl,
+      extraCaveat: `Note: Trade2 automated base_type validation does not yet cover socketables/commodities, so open compSearchUrl to verify live listings manually.`,
+    });
+  }
 
   if (!rates.chaosPerDivine || !rates.chaosPerExalted) {
     return buildNoCompsResult({

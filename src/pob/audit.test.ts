@@ -312,3 +312,84 @@ describe("poe2_pob_audit live engine stats refresh", () => {
     }
   });
 });
+
+describe("poe2_pob_audit gear_summary key_mods", () => {
+  it("preserves +3 to Level of all Melee Skills and Spirit on 6-mod Solar Amulet Dragon Torc", () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Warrior" ascendClassName="Warbringer" level="94"/>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: RARE
+Dragon Torc
+Solar Amulet
+Item Level: 82
+Implicits: 2
+{enchant}Allocates Crushing Verdict
++(10-15) to Spirit
+{tags:defences,evasion}{prefix}{fractured}(39-44)% increased Evasion Rating
+{tags:defences,energy_shield}{prefix}{fractured}+(52-61) to maximum Energy Shield
+{tags:attribute}{suffix}{fractured}+(19-20) to all Attributes
+{tags:elemental_resistance,lightning_resistance,resistance,elemental}{suffix}{fractured}+(41-45)% to Lightning Resistance
+{prefix}{desecrated}+(34-37) to Spirit
+{tags:attack}{suffix}+3 to Level of all Melee Skills</Item>
+        <ItemSet id="1">
+          <Slot name="Amulet" itemId="1"/>
+        </ItemSet>
+      </Items>
+      <PlayerStat stat="CombinedDPS" value="300000"/>
+      <PlayerStat stat="TotalEHP" value="25000"/>
+      <PlayerStat stat="Life" value="3000"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+    </PathOfBuilding2>`;
+
+    const audit = auditPobBuild(parsePobBuild(xml));
+    const amulet = audit.gear_summary.equipped.find((g) => g.slot === "Amulet");
+    expect(amulet?.name).toBe("Dragon Torc");
+    expect(amulet?.key_mods.some((m) => /\+3 to Level of all Melee Skills/i.test(m))).toBe(true);
+    expect(amulet?.key_mods.some((m) => /\+\(34-37\) to Spirit/i.test(m))).toBe(true);
+  });
+
+  it("prioritizes high-value mods over leading filler lines when an item has more than 8 mods", () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Warrior" ascendClassName="Warbringer" level="94"/>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: RARE
+Overstuffed Torc
+Solar Amulet
+Item Level: 82
+Implicits: 2
+{enchant}Allocates Crushing Verdict
++(10-15) to Spirit
+12% increased Stun Threshold
++15 to Accuracy Rating
++8 Life regenerated per second
++12% increased Stun and Block Recovery
++10% increased Flask Charges gained
+{tags:defences,evasion}{prefix}{fractured}(39-44)% increased Evasion Rating
+{prefix}{desecrated}+(34-37) to Spirit
+{tags:attack}{suffix}+3 to Level of all Melee Skills</Item>
+        <ItemSet id="1">
+          <Slot name="Amulet" itemId="1"/>
+        </ItemSet>
+      </Items>
+      <PlayerStat stat="CombinedDPS" value="300000"/>
+      <PlayerStat stat="TotalEHP" value="25000"/>
+      <PlayerStat stat="Life" value="3000"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+    </PathOfBuilding2>`;
+
+    const audit = auditPobBuild(parsePobBuild(xml));
+    const amulet = audit.gear_summary.equipped.find((g) => g.slot === "Amulet");
+    expect(amulet?.key_mods).toHaveLength(8);
+    expect(amulet?.key_mods.some((m) => /\+3 to Level of all Melee Skills/i.test(m))).toBe(true);
+    expect(amulet?.key_mods.some((m) => /\+\(34-37\) to Spirit/i.test(m))).toBe(true);
+    expect(amulet?.key_mods.some((m) => /Allocates Crushing Verdict/i.test(m))).toBe(true);
+    expect(amulet?.key_mods.some((m) => /Evasion Rating/i.test(m))).toBe(true);
+    // Low-value filler lines should be dropped first (tie-broken by original order)
+    expect(amulet?.key_mods.some((m) => /Stun and Block Recovery/i.test(m))).toBe(false);
+    expect(amulet?.key_mods.some((m) => /Flask Charges gained/i.test(m))).toBe(false);
+  });
+});
