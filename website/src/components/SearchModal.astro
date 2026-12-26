@@ -1,0 +1,197 @@
+---
+const base = import.meta.env.BASE_URL;
+---
+
+<dialog class="search-dialog" id="search-dialog" aria-label="Search Exile MCP" data-base={base} data-pagefind-ignore>
+  <div class="search-box">
+    <div class="search-head">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="11" cy="11" r="8" />
+        <path d="m21 21-4.35-4.35" />
+      </svg>
+      <input
+        id="search-input"
+        type="search"
+        placeholder="Search docs, farming field manuals, crafting guides, tools..."
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <button type="button" class="search-close" id="search-close-btn">Esc</button>
+    </div>
+    <div class="search-results" id="search-results">
+      <div class="search-empty">Type to search across all docs, farming manuals, crafting recipes, and wiki pages.</div>
+    </div>
+  </div>
+</dialog>
+
+<style>
+  .search-dialog {
+    padding: 0;
+    border: none;
+    background: transparent;
+    max-width: 680px;
+    width: calc(100% - 2rem);
+    margin: 10vh auto auto;
+    overflow: visible;
+  }
+  .search-dialog::backdrop {
+    background: rgba(4, 4, 8, 0.78);
+    backdrop-filter: blur(8px);
+  }
+  .search-box {
+    background: #10111b;
+    border: 1px solid var(--seam-bright);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 32px 72px rgba(0, 0, 0, 0.9);
+    overflow: hidden;
+  }
+  .search-head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.95rem 1.15rem;
+    border-bottom: 1px solid var(--hairline-strong);
+    color: var(--gold-bright);
+  }
+  .search-head input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    color: var(--parchment);
+    font-size: 0.98rem;
+    outline: none;
+  }
+  .search-head input::placeholder {
+    color: var(--ash-dim);
+  }
+  .search-close {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    padding: 0.2rem 0.5rem;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--hairline-strong);
+    color: var(--ash);
+  }
+  .search-results {
+    max-height: 55vh;
+    overflow-y: auto;
+    padding: 0.65rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+  .search-empty {
+    padding: 1.5rem 1rem;
+    text-align: center;
+    font-size: 0.88rem;
+    color: var(--ash);
+  }
+  .search-results :global(.search-item) {
+    display: block;
+    padding: 0.75rem 0.9rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    background: rgba(255, 255, 255, 0.02);
+    transition: background 0.14s ease, border-color 0.14s ease;
+  }
+  .search-results :global(.search-item:hover) {
+    background: rgba(214, 173, 96, 0.1);
+    border-color: var(--seam);
+  }
+  .search-results :global(.search-item-title) {
+    font-family: var(--font-display);
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--gold-bright);
+    margin-bottom: 0.2rem;
+  }
+  .search-results :global(.search-item-excerpt) {
+    font-size: 0.82rem;
+    color: var(--ash);
+    line-height: 1.45;
+  }
+  .search-results :global(mark) {
+    background: rgba(224, 79, 127, 0.28);
+    color: #fff;
+    padding: 0 2px;
+    border-radius: 3px;
+  }
+</style>
+
+<script is:inline>
+  (() => {
+    const dialog = document.getElementById('search-dialog');
+    const openBtn = document.getElementById('open-search-btn');
+    const closeBtn = document.getElementById('search-close-btn');
+    const input = document.getElementById('search-input');
+    const resultsEl = document.getElementById('search-results');
+    if (!dialog || !input || !resultsEl) return;
+
+    const base = dialog.getAttribute('data-base') || '/';
+    let pagefind = null;
+
+    async function ensurePagefind() {
+      if (pagefind) return pagefind;
+      try {
+        pagefind = await import(`${base}pagefind/pagefind.js`);
+        await pagefind.init();
+        return pagefind;
+      } catch {
+        return null;
+      }
+    }
+
+    function openSearch() {
+      if (!dialog.open) dialog.showModal();
+      input.focus();
+      ensurePagefind();
+    }
+
+    openBtn?.addEventListener('click', openSearch);
+    closeBtn?.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', (e) => {
+      if (e.target === dialog) dialog.close();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        openSearch();
+      }
+    });
+
+    let timer;
+    input.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        const q = input.value.trim();
+        if (!q) {
+          resultsEl.innerHTML = '<div class="search-empty">Type to search across all docs, farming manuals, crafting recipes, and wiki pages.</div>';
+          return;
+        }
+        const pf = await ensurePagefind();
+        if (!pf) {
+          resultsEl.innerHTML = '<div class="search-empty">Search index is generated on production build (<code>npm run build</code>).</div>';
+          return;
+        }
+        const search = await pf.search(q);
+        if (!search.results.length) {
+          resultsEl.innerHTML = `<div class="search-empty">No matches for "${q.replace(/</g, '&lt;')}".</div>`;
+          return;
+        }
+        const items = await Promise.all(search.results.slice(0, 10).map((r) => r.data()));
+        resultsEl.innerHTML = items
+          .map(
+            (item) => `
+              <a class="search-item" href="${item.url}">
+                <div class="search-item-title">${item.meta?.title || item.url}</div>
+                <div class="search-item-excerpt">${item.excerpt}</div>
+              </a>
+            `
+          )
+          .join('');
+      }, 120);
+    });
+  })();
+</script>

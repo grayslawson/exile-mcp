@@ -6,7 +6,73 @@ export interface PobSkillGroup {
   enabled: boolean;
   slot?: string;
   source?: string;
+  /** Weapon sets (1, 2, 3) this skill group is enabled for when explicitly specified in PoB2 XML. */
+  weaponSets?: Array<1 | 2 | 3>;
   gems: Array<{ name: string; level: number; quality: number; enabled: boolean; isSupport: boolean }>;
+}
+
+/** Base active skill gem slots in PoE2 before Unset Ring implicit bonuses. */
+export const POE2_BASE_SKILL_SLOTS = 9;
+
+const GRANTED_SKILL_SOURCE_RE = /^(?:Tree:|Item:|Default Attack$)/i;
+const EXTRA_SKILL_SLOT_MOD_RE = /\+\s*(\d+)\s+to\s+Skill\s+Slots?\b|\bGrants\s+(\d+)\s+(?:additional|extra)\s+Skill\s+Slots?\b|\bHas\s+(\d+)\s+extra\s+Skill\s+Slots?\b/i;
+
+/** Returns how many extra skill slots an item grants (e.g. Unset Ring implicit = +1). */
+export function itemExtraSkillSlots(item: Pick<PobItemSlot, "base" | "implicits" | "explicits">): number {
+  const mods = [...(item.implicits ?? []), ...(item.explicits ?? [])];
+  for (const mod of mods) {
+    const m = mod.match(EXTRA_SKILL_SLOT_MOD_RE);
+    if (m) {
+      const n = Number(m[1] ?? m[2] ?? m[3] ?? 1);
+      if (Number.isFinite(n) && n > 0) return n;
+    }
+  }
+  if (/\bunset\s+ring\b/i.test(item.base)) return 1;
+  return 0;
+}
+
+/** True when an item is an Unset Ring (or otherwise grants an extra skill slot). */
+export function isUnsetRing(item: Pick<PobItemSlot, "slot" | "base" | "implicits" | "explicits">): boolean {
+  return /^Ring\s+[12]$/i.test(item.slot) && itemExtraSkillSlots(item) > 0;
+}
+
+export interface SkillSlotCapacityInfo {
+  base_slots: number;
+  extra_slots: number;
+  capacity: number;
+  used: number;
+  unset_rings: string[];
+  over_capacity: boolean;
+}
+
+/** Counts non-granted skill gem slots used vs PoE2's base 9 + Unset Ring extra slots. */
+export function computeSkillSlotCapacity(build: Pick<ParsedPobBuild, "items" | "skillGroups">): SkillSlotCapacityInfo {
+  const unset_rings: string[] = [];
+  let extra_slots = 0;
+  for (const item of build.items) {
+    if (item.isSwap) continue;
+    const bonus = itemExtraSkillSlots(item);
+    if (bonus > 0) {
+      extra_slots += bonus;
+      if (/^Ring\s+[12]$/i.test(item.slot)) {
+        unset_rings.push(`${item.slot}: ${item.name} (${item.base})`);
+      }
+    }
+  }
+  const used = build.skillGroups.filter((g) => {
+    if (!g.enabled) return false;
+    if (GRANTED_SKILL_SOURCE_RE.test((g.source ?? "").trim())) return false;
+    return g.gems.some((gm) => gm.enabled && !gm.isSupport);
+  }).length;
+  const capacity = POE2_BASE_SKILL_SLOTS + extra_slots;
+  return {
+    base_slots: POE2_BASE_SKILL_SLOTS,
+    extra_slots,
+    capacity,
+    used,
+    unset_rings,
+    over_capacity: used > capacity,
+  };
 }
 
 export interface PobItemSlot {
@@ -108,10 +174,32 @@ export interface ParsedPobBuild {
   weaponSet3NodeIds?: number[];
 }
 
+function unwrapBuildInput(raw: string): string {
+  let s = raw.trim();
+  for (let i = 0; i < 4; i++) {
+    const prev = s;
+    const fence = s.match(/^```[^\r\n]*\r?\n([\s\S]*?)\r?\n?```$/);
+    if (fence) {
+      s = fence[1]!.trim();
+    } else if (s.startsWith("```") && s.endsWith("```") && s.length > 6) {
+      s = s.slice(3, -3).trim();
+    } else if (s.startsWith("`") && s.endsWith("`") && s.length > 2) {
+      s = s.slice(1, -1).trim();
+    } else if (
+      (s.startsWith('"') && s.endsWith('"') && s.length > 2) ||
+      (s.startsWith("'") && s.endsWith("'") && s.length > 2)
+    ) {
+      s = s.slice(1, -1).trim();
+    }
+    if (s === prev) break;
+  }
+  return s;
+}
+
 export function decodePobCodeToXml(codeOrXml: string): string {
-  const s = codeOrXml.trim();
+  const s = unwrapBuildInput(codeOrXml);
   if (s.startsWith("<")) return s;
-  const b64 = s.replace(/-/g, "+").replace(/_/g, "/");
+  const b64 = s.replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
   return inflateSync(Buffer.from(b64, "base64"), { maxOutputLength: 10 * 1024 * 1024 }).toString("utf8");
 }
 
@@ -392,6 +480,44 @@ function parseConfigEntries(source: string, tagName: "Input" | "Placeholder"): R
   return out;
 }
 
+function parseSkillWeaponSets(attrs: string): Array<1 | 2 | 3> | undefined {
+  const sets = new Set<1 | 2 | 3>();
+  const wsAttr = xmlAttr(attrs, "weaponSet");
+  if (wsAttr) {
+    for (const part of wsAttr.split(/[,\s]+/)) {
+      const n = Number(part.trim());
+      if (n === 1 || n === 2 || n === 3) sets.add(n);
+    }
+  }
+  for (const n of [1, 2, 3] as const) {
+    if (
+      xmlAttr(attrs, `weaponSet${n}`) === "true" ||
+      xmlAttr(attrs, `useWeaponSet${n}`) === "true" ||
+      xmlAttr(attrs, `enableSet${n}`) === "true" ||
+      xmlAttr(attrs, `enableGlobal${n}`) === "true"
+    ) {
+      sets.add(n);
+    }
+  }
+  // If any explicit false flag appears without true flags, infer the enabled complement.
+  if (sets.size === 0) {
+    const falseFlags = ([1, 2, 3] as const).filter(
+      (n) =>
+        xmlAttr(attrs, `weaponSet${n}`) === "false" ||
+        xmlAttr(attrs, `useWeaponSet${n}`) === "false" ||
+        xmlAttr(attrs, `enableSet${n}`) === "false" ||
+        xmlAttr(attrs, `enableGlobal${n}`) === "false",
+    );
+    if (falseFlags.length > 0 && falseFlags.length < 3) {
+      for (const n of [1, 2, 3] as const) {
+        if (!falseFlags.includes(n)) sets.add(n);
+      }
+    }
+  }
+  if (sets.size === 0) return undefined;
+  return [...sets].sort((a, b) => a - b);
+}
+
 /**
  * Parses a Path of Building 2 export code (base64+zlib) or raw XML into a structured build object.
  */
@@ -469,6 +595,7 @@ export function parsePobBuild(codeOrXml: string, opts: { assumeQuestRewards?: bo
     const label = xmlAttr(attrs, "label") ?? "";
     const slot = xmlAttr(attrs, "slot") ?? undefined;
     const source = xmlAttr(attrs, "source") ?? undefined;
+    const weaponSets = parseSkillWeaponSets(attrs);
     const gems: PobSkillGroup["gems"] = [];
     for (const gm of body.matchAll(/<Gem\b([^>]*)\/?>/gi)) {
       const ga = gm[1] ?? "";
@@ -489,6 +616,7 @@ export function parsePobBuild(codeOrXml: string, opts: { assumeQuestRewards?: bo
         enabled,
         ...(slot ? { slot } : {}),
         ...(source ? { source } : {}),
+        ...(weaponSets ? { weaponSets } : {}),
         gems,
       });
       const active = gems.find((g) => g.enabled && !g.isSupport);

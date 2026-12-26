@@ -1,0 +1,1779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Conquerors of Wraeclast: Castle Hopping &amp; Sevira Field Manual — PoE 2 1.0.1</title>
+  <meta name="description" content="Interactive Path of Exile 2 (1.0 / 1.0.1) Conquerors of Wraeclast Castle Hopping &amp; Sevira, Sovereign of Silas Field Manual: Warlord reset tracker (Rathmire/Eldra, Lazarin/Rithva, Morukoa/Laukoto), T15 Beckon Warlord flow, Profit/hr &amp; ~100% IIR breakpoint calculator, verified 0-FP Waystone regex, Trade2 links, and persisted checklist." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --void-ink: #08080e;
+      --abyss-deep: #0c0e15;
+      --hull: #11151d;
+      --hull-raised: #171d27;
+      --seam: #2d2633;
+      --seam-bright: #493848;
+      --accent: #d6ad60;
+      --accent-bright: #f2cf88;
+      --accent-dim: rgba(214, 173, 96, 0.14);
+      --crimson: #e04f7f;
+      --crimson-bright: #f58bad;
+      --crimson-dim: rgba(224, 79, 127, 0.14);
+      --gold: #d6ad60;
+      --gold-bright: #f2cf88;
+      --gold-dim: rgba(214, 173, 96, 0.14);
+      --jade: #58d6a3;
+      --jade-bright: #8eeac5;
+      --jade-dim: rgba(88, 214, 163, 0.13);
+      --cyan: #67c7e8;
+      --cyan-dim: rgba(103, 199, 232, 0.12);
+      --warn: #f07167;
+      --warn-dim: rgba(240, 113, 103, 0.14);
+      --parchment: #f3eff0;
+      --ash: #aaa1a8;
+      --muted: #786f78;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1240px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      background: var(--void-ink);
+      color: var(--parchment);
+      font-family: var(--font-body);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      color-scheme: dark;
+    }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse 85% 45% at 18% -6%, rgba(214, 173, 96, 0.12), transparent 60%),
+        radial-gradient(ellipse 75% 45% at 86% 12%, rgba(224, 79, 127, 0.11), transparent 60%),
+        radial-gradient(ellipse 65% 45% at 50% 65%, rgba(214, 173, 96, 0.04), transparent 65%),
+        var(--void-ink);
+      padding-bottom: 5.5rem;
+    }
+    a { color: var(--gold-bright); text-decoration: none; transition: color 0.15s ease; }
+    a:hover { color: #fff1cf; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+      outline: 2px solid var(--crimson);
+      outline-offset: 2px;
+    }
+    code, .mono { font-family: var(--font-mono); }
+
+    /* Topbar */
+    .topbar {
+      position: sticky;
+      top: 40px;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(8, 8, 14, 0.88);
+      border-bottom: 1px solid var(--seam);
+    }
+    .topbar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0.7rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      font-size: 0.94rem;
+      color: var(--parchment);
+      white-space: nowrap;
+    }
+    .brand-mark { width: 22px; height: 22px; flex: none; }
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 0.82rem;
+      font-size: 0.79rem;
+      font-weight: 500;
+    }
+    .nav-links a {
+      color: var(--ash);
+      padding: 0.2rem 0;
+      border-bottom: 1px solid transparent;
+    }
+    .nav-links a:hover { color: var(--gold-bright); border-bottom-color: var(--crimson); }
+    .patch-pill {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      border: 1px solid rgba(224, 79, 127, 0.5);
+      background: var(--crimson-dim);
+      color: var(--crimson-bright);
+      white-space: nowrap;
+    }
+
+    /* Hero */
+    .hero {
+      position: relative;
+      overflow: hidden;
+      border-bottom: 1px solid var(--seam);
+    }
+    .hero-bg {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 65% 80% at 76% 42%, rgba(224, 79, 127, 0.16) 0%, rgba(56, 20, 36, 0.08) 42%, transparent 72%),
+        radial-gradient(ellipse 45% 55% at 22% 15%, rgba(214, 173, 96, 0.14) 0%, transparent 65%),
+        repeating-linear-gradient(125deg, rgba(214, 173, 96, 0.025) 0 1px, transparent 1px 44px),
+        linear-gradient(180deg, rgba(8, 8, 14, 0.52) 0%, rgba(8, 8, 14, 0.82) 64%, rgba(8, 8, 14, 0.98) 100%);
+      pointer-events: none;
+    }
+    .hero-svg {
+      position: absolute;
+      right: -60px;
+      top: -20px;
+      width: min(620px, 65vw);
+      height: 110%;
+      opacity: 0.26;
+      pointer-events: none;
+    }
+    .hero-inner {
+      position: relative;
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 4.1rem 1.25rem 3.1rem;
+    }
+    .hero-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--gold-bright);
+      padding: 0.28rem 0.78rem;
+      border-radius: 999px;
+      border: 1px solid rgba(214, 173, 96, 0.45);
+      background: rgba(8, 8, 14, 0.78);
+      margin-bottom: 1.05rem;
+    }
+    .hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2.15rem, 4.5vw, 3.6rem);
+      font-weight: 800;
+      line-height: 1.07;
+      letter-spacing: 0.02em;
+      margin: 0 0 0.95rem;
+      max-width: 19ch;
+      color: #fcf7f2;
+      text-shadow: 0 8px 34px rgba(0, 0, 0, 0.75);
+    }
+    .hero h1 span { color: var(--crimson); }
+    .hero-sub {
+      font-size: 1.02rem;
+      color: #e4dbe0;
+      max-width: 66ch;
+      margin: 0 0 1.65rem;
+    }
+    .hero-cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 2.3rem; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      font-size: 0.87rem;
+      font-weight: 600;
+      padding: 0.62rem 1.12rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.12s ease, filter 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary {
+      background: linear-gradient(180deg, #e5be70 0%, #b58b3d 100%);
+      color: #161005;
+      border-color: #f5d89a;
+      box-shadow: 0 4px 22px rgba(214, 173, 96, 0.28);
+    }
+    .btn-primary:hover { color: #161005; filter: brightness(1.06); }
+    .btn-crimson {
+      background: linear-gradient(180deg, #e04f7f 0%, #a82e58 100%);
+      color: #fff6f9;
+      border-color: #f58bad;
+      box-shadow: 0 4px 22px rgba(224, 79, 127, 0.25);
+    }
+    .btn-crimson:hover { color: #fff; filter: brightness(1.06); }
+    .btn-ghost {
+      background: rgba(17, 21, 29, 0.88);
+      color: var(--parchment);
+      border-color: var(--seam-bright);
+    }
+    .btn-ghost:hover { border-color: var(--gold); color: var(--gold-bright); }
+    .btn-sm { padding: 0.38rem 0.78rem; font-size: 0.78rem; }
+
+    /* KPI Strip */
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; }
+    .kpi-card {
+      background: rgba(12, 14, 21, 0.86);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--seam);
+      border-top: 2px solid var(--gold);
+      border-radius: var(--radius-sm);
+      padding: 0.9rem 1rem;
+    }
+    .kpi-card.crimson { border-top-color: var(--crimson); }
+    .kpi-card.jade { border-top-color: var(--jade); }
+    .kpi-card.cyan { border-top-color: var(--cyan); }
+    .kpi-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.71rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ash);
+      margin-bottom: 0.32rem;
+      gap: 0.4rem;
+    }
+    .kpi-val {
+      font-family: var(--font-mono);
+      font-size: 1.44rem;
+      font-weight: 700;
+      color: var(--gold-bright);
+    }
+    .kpi-card.crimson .kpi-val { color: var(--crimson-bright); }
+    .kpi-card.jade .kpi-val { color: var(--jade-bright); }
+    .kpi-card.cyan .kpi-val { color: #9de0f7; }
+    .kpi-note { font-size: 0.75rem; color: var(--ash); margin-top: 0.24rem; }
+
+    /* Container & Sections */
+    .container { max-width: var(--max-w); margin: 0 auto; padding: 0 1.25rem; }
+    section { padding: 3.3rem 0; border-bottom: 1px solid rgba(45, 38, 51, 0.75); }
+    section:last-of-type { border-bottom: none; }
+    .sec-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 1rem;
+      margin-bottom: 1.65rem;
+    }
+    .sec-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--crimson-bright);
+      margin-bottom: 0.3rem;
+    }
+    h2 {
+      font-family: var(--font-display);
+      font-size: clamp(1.52rem, 2.7vw, 2.18rem);
+      font-weight: 700;
+      margin: 0;
+      color: #fbf5f7;
+      letter-spacing: 0.02em;
+    }
+    h3 {
+      font-family: var(--font-display);
+      font-size: 1.08rem;
+      font-weight: 700;
+      margin: 0 0 0.5rem;
+      color: var(--gold-bright);
+      letter-spacing: 0.02em;
+    }
+    .sec-desc { color: var(--ash); max-width: 72ch; margin: 0.42rem 0 0; font-size: 0.94rem; }
+
+    /* Provenance Badges */
+    .prov {
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      font-weight: 600;
+      padding: 0.13rem 0.44rem;
+      border-radius: 4px;
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+    .prov-data { background: var(--gold-dim); color: var(--gold-bright); border: 1px solid rgba(214, 173, 96, 0.38); }
+    .prov-crimson { background: var(--crimson-dim); color: var(--crimson-bright); border: 1px solid rgba(224, 79, 127, 0.4); }
+    .prov-live { background: var(--jade-dim); color: var(--jade-bright); border: 1px solid rgba(88, 214, 163, 0.38); }
+    .prov-comm { background: var(--cyan-dim); color: #a7e4fa; border: 1px solid rgba(103, 199, 232, 0.36); }
+    .prov-warn { background: var(--warn-dim); color: #ffb3ad; border: 1px solid rgba(240, 113, 103, 0.4); }
+
+    /* Grids & Panels */
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.9rem; }
+    @media (max-width: 980px) {
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+    .panel {
+      background: var(--hull);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius);
+      padding: 1.3rem;
+    }
+    .panel-gold {
+      border-color: rgba(214, 173, 96, 0.44);
+      background: linear-gradient(180deg, rgba(214, 173, 96, 0.08) 0%, var(--hull) 46%);
+    }
+    .panel-crimson {
+      border-color: rgba(224, 79, 127, 0.44);
+      background: linear-gradient(180deg, rgba(224, 79, 127, 0.09) 0%, var(--hull) 46%);
+    }
+    .panel-jade {
+      border-color: rgba(88, 214, 163, 0.42);
+      background: linear-gradient(180deg, rgba(88, 214, 163, 0.07) 0%, var(--hull) 46%);
+    }
+    .panel p { margin: 0.4rem 0; font-size: 0.91rem; color: #e2dbdf; }
+    .panel ul { margin: 0.5rem 0 0; padding-left: 1.15rem; color: #e2dbdf; font-size: 0.9rem; }
+    .panel li { margin-bottom: 0.4rem; }
+    .panel li strong { color: #fcf8fa; }
+
+    /* Mode / Filter Chips */
+    .mode-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.1rem; }
+    .chip-btn {
+      font-family: var(--font-body);
+      font-size: 0.81rem;
+      font-weight: 600;
+      padding: 0.44rem 0.9rem;
+      border-radius: 999px;
+      border: 1px solid var(--seam-bright);
+      background: var(--abyss-deep);
+      color: var(--parchment);
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .chip-btn:hover { border-color: var(--gold); color: var(--gold-bright); }
+    .chip-btn.active {
+      background: var(--gold-dim);
+      border-color: var(--gold);
+      color: var(--gold-bright);
+    }
+    .chip-btn.crimson-active.active {
+      background: var(--crimson-dim);
+      border-color: var(--crimson);
+      color: var(--crimson-bright);
+    }
+
+    /* Warlord Tracker Cards */
+    .warlord-card {
+      background: var(--hull);
+      border: 1px solid var(--seam);
+      border-top: 3px solid var(--gold);
+      border-radius: var(--radius);
+      padding: 1.15rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .warlord-card.defeated {
+      border-top-color: var(--jade);
+      background: linear-gradient(180deg, rgba(88, 214, 163, 0.08) 0%, var(--hull) 52%);
+    }
+    .warlord-card.beckoned {
+      border-top-color: var(--crimson);
+      background: linear-gradient(180deg, rgba(224, 79, 127, 0.09) 0%, var(--hull) 52%);
+    }
+    .warlord-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; }
+    .warlord-name { font-family: var(--font-display); font-size: 1.05rem; font-weight: 700; color: #fcf7f2; }
+    .warlord-wing { font-family: var(--font-mono); font-size: 0.7rem; color: var(--ash); }
+    .warlord-actions { display: flex; gap: 0.45rem; flex-wrap: wrap; margin-top: auto; }
+    .status-pill {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 700;
+      padding: 0.16rem 0.5rem;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .status-active { background: var(--gold-dim); color: var(--gold-bright); border: 1px solid rgba(214, 173, 96, 0.45); }
+    .status-defeated { background: var(--jade-dim); color: var(--jade-bright); border: 1px solid rgba(88, 214, 163, 0.45); }
+    .status-beckoned { background: var(--crimson-dim); color: var(--crimson-bright); border: 1px solid rgba(224, 79, 127, 0.48); }
+
+    /* Sevira Sanctum Banner */
+    .sanctum-banner {
+      margin-top: 1.2rem;
+      border: 1px solid var(--seam-bright);
+      border-radius: var(--radius);
+      padding: 1.15rem 1.3rem;
+      background: var(--abyss-deep);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .sanctum-banner.ready {
+      border-color: var(--crimson);
+      background: linear-gradient(90deg, rgba(224, 79, 127, 0.14) 0%, rgba(214, 173, 96, 0.08) 100%);
+      box-shadow: 0 0 28px rgba(224, 79, 127, 0.14);
+    }
+
+    /* Calculator */
+    .calc-grid { display: grid; grid-template-columns: 1.02fr 0.98fr; gap: 1.25rem; align-items: start; }
+    @media (max-width: 920px) { .calc-grid { grid-template-columns: 1fr; } }
+    .input-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.78rem; }
+    @media (max-width: 560px) { .input-grid { grid-template-columns: 1fr; } }
+    .field label {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 0.77rem;
+      color: #e0d8dc;
+      margin-bottom: 0.25rem;
+      gap: 0.35rem;
+    }
+    .field label .unit { font-family: var(--font-mono); font-size: 0.69rem; color: var(--gold); }
+    .input, select {
+      width: 100%;
+      background: var(--void-ink);
+      color: var(--parchment);
+      border: 1px solid var(--seam-bright);
+      border-radius: var(--radius-sm);
+      padding: 0.5rem 0.72rem;
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+    }
+    .input:focus, select:focus { border-color: var(--gold); }
+    .search-input { font-family: var(--font-body); min-width: 220px; flex: 1 1 240px; width: auto; }
+    .search-bar { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 1rem; }
+
+    .metrics-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.7rem; margin-bottom: 1.15rem; }
+    .metric-mini {
+      background: var(--abyss-deep);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius-sm);
+      padding: 0.72rem 0.88rem;
+    }
+    .metric-mini .lbl { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ash); }
+    .metric-mini .val { font-family: var(--font-mono); font-size: 1.22rem; font-weight: 700; margin-top: 0.16rem; color: var(--parchment); }
+    .metric-mini .sub { font-size: 0.72rem; color: var(--muted); margin-top: 0.1rem; }
+
+    /* Bars */
+    .bar-row { margin-bottom: 0.68rem; }
+    .bar-lbl { display: flex; justify-content: space-between; font-size: 0.8rem; margin-bottom: 0.24rem; color: #e2dbdf; gap: 0.5rem; }
+    .bar-track { height: 11px; border-radius: 999px; background: var(--void-ink); border: 1px solid var(--seam); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+
+    /* Tables & Tier Badges */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--seam);
+      border-radius: var(--radius);
+      background: var(--hull);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { padding: 0.68rem 0.88rem; text-align: left; border-bottom: 1px solid rgba(45, 38, 51, 0.78); vertical-align: middle; }
+    th {
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ash);
+      background: var(--abyss-deep);
+      white-space: nowrap;
+    }
+    tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: rgba(73, 56, 72, 0.22); }
+    .num { font-family: var(--font-mono); text-align: right; white-space: nowrap; }
+
+    .tier {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.68rem;
+      padding: 0.13rem 0.48rem;
+      border-radius: 4px;
+      display: inline-block;
+      white-space: nowrap;
+    }
+    .tier-s { background: var(--crimson-dim); color: var(--crimson-bright); border: 1px solid var(--crimson); }
+    .tier-a { background: var(--gold-dim); color: var(--gold-bright); border: 1px solid var(--gold); }
+    .tier-b { background: var(--jade-dim); color: var(--jade-bright); border: 1px solid var(--jade); }
+    .tier-x { background: var(--warn-dim); color: #ffb5b0; border: 1px solid var(--warn); }
+
+    /* Regex Builder */
+    .mod-pills {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+      gap: 0.5rem;
+      margin: 0.95rem 0 1.2rem;
+    }
+    .mod-pill {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.55rem;
+      padding: 0.55rem 0.7rem;
+      border-radius: var(--radius-sm);
+      background: var(--abyss-deep);
+      border: 1px solid var(--seam);
+      cursor: pointer;
+      font-size: 0.78rem;
+      color: #e2dbdf;
+      text-align: left;
+      transition: border-color 0.13s ease, background 0.13s ease;
+    }
+    .mod-pill:hover { border-color: var(--gold); }
+    .mod-pill.selected {
+      background: rgba(214, 173, 96, 0.14);
+      border-color: var(--gold);
+      color: #fcf7f2;
+    }
+    .mod-pill .tok {
+      font-family: var(--font-mono);
+      font-size: 0.67rem;
+      padding: 0.08rem 0.35rem;
+      border-radius: 4px;
+      background: var(--void-ink);
+      color: var(--crimson-bright);
+      border: 1px solid var(--seam-bright);
+      flex: none;
+      margin-top: 0.1rem;
+    }
+    .mod-pill .meta { font-size: 0.7rem; color: var(--muted); display: block; }
+    .regex-output {
+      background: var(--void-ink);
+      border: 1px solid var(--gold);
+      border-radius: var(--radius-sm);
+      padding: 0.85rem 1rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .regex-str {
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+      color: var(--gold-bright);
+      word-break: break-all;
+      flex: 1 1 260px;
+    }
+    .char-meter { font-family: var(--font-mono); font-size: 0.74rem; color: var(--jade-bright); }
+    .char-meter.over { color: #ff8f87; font-weight: 700; }
+
+    /* Execution Loop */
+    .loop-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.7rem; }
+    @media (max-width: 980px) { .loop-steps { grid-template-columns: 1fr; } }
+    .step-box {
+      background: var(--abyss-deep);
+      border: 1px solid var(--seam);
+      border-top: 2px solid var(--crimson);
+      border-radius: var(--radius-sm);
+      padding: 0.95rem;
+    }
+    .step-num {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--gold-bright);
+      display: block;
+      margin-bottom: 0.3rem;
+    }
+    .step-box h4 { margin: 0 0 0.32rem; font-size: 0.92rem; color: #fcf7f2; }
+    .step-box p { margin: 0; font-size: 0.8rem; color: var(--ash); }
+
+    /* Trade Cards */
+    .trade-card {
+      background: var(--hull);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius-sm);
+      padding: 0.95rem 1.02rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.7rem;
+      transition: border-color 0.14s ease, transform 0.14s ease;
+    }
+    .trade-card:hover { border-color: var(--gold); transform: translateY(-1px); }
+    .trade-card h4 { margin: 0 0 0.24rem; font-size: 0.93rem; color: #fcf7f2; }
+    .trade-card p { margin: 0; font-size: 0.79rem; color: var(--ash); }
+    .trade-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      font-weight: 600;
+      padding: 0.44rem 0.74rem;
+      border-radius: 6px;
+      background: var(--gold-dim);
+      border: 1px solid rgba(214, 173, 96, 0.42);
+      color: var(--gold-bright);
+    }
+    .trade-link.crimson { background: var(--crimson-dim); border-color: rgba(224, 79, 127, 0.45); color: var(--crimson-bright); }
+    .trade-link:hover { filter: brightness(1.12); }
+
+    /* Checklist */
+    .check-group h3 { margin-bottom: 0.65rem; display: flex; justify-content: space-between; align-items: center; }
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.62rem;
+      padding: 0.56rem 0.68rem;
+      border-radius: var(--radius-sm);
+      background: var(--abyss-deep);
+      border: 1px solid var(--seam);
+      margin-bottom: 0.48rem;
+      cursor: pointer;
+      transition: border-color 0.13s ease;
+      font-size: 0.85rem;
+      color: #e2dbdf;
+    }
+    .check-item:hover { border-color: var(--gold); }
+    .check-item input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      margin-top: 0.18rem;
+      accent-color: var(--crimson);
+      cursor: pointer;
+      flex: none;
+    }
+    .check-item.done { opacity: 0.56; text-decoration: line-through; }
+
+    /* FAQ */
+    details.faq-item {
+      background: var(--hull);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius-sm);
+      margin-bottom: 0.65rem;
+      overflow: hidden;
+    }
+    details.faq-item[open] { border-color: rgba(224, 79, 127, 0.45); }
+    details.faq-item summary {
+      padding: 0.9rem 1.1rem;
+      font-weight: 600;
+      font-size: 0.93rem;
+      color: #fbf5f7;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+    }
+    details.faq-item summary::after {
+      content: "+";
+      font-family: var(--font-mono);
+      color: var(--crimson-bright);
+      font-size: 1.1rem;
+      flex: none;
+    }
+    details.faq-item[open] summary::after { content: "−"; color: var(--gold-bright); }
+    details.faq-item .faq-body {
+      padding: 0 1.1rem 1rem;
+      font-size: 0.88rem;
+      color: #d8cfd5;
+      border-top: 1px solid rgba(45, 38, 51, 0.55);
+      padding-top: 0.78rem;
+    }
+
+    /* Callout */
+    .callout {
+      border-left: 3px solid var(--gold);
+      background: rgba(214, 173, 96, 0.07);
+      padding: 0.88rem 1.08rem;
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      font-size: 0.88rem;
+      color: #e4dce0;
+      margin: 1rem 0;
+    }
+    .callout.crimson { border-left-color: var(--crimson); background: rgba(224, 79, 127, 0.08); }
+    .callout.jade { border-left-color: var(--jade); background: rgba(88, 214, 163, 0.07); }
+    .callout strong { color: #fcf7f2; }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 4.5rem;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: rgba(16, 12, 18, 0.96);
+      border: 1px solid var(--gold);
+      color: var(--gold-bright);
+      padding: 0.55rem 1.05rem;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      z-index: 10000;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .footnote { font-size: 0.76rem; color: var(--muted); margin-top: 2rem; line-height: 1.55; }
+    .range-wrap { display: flex; align-items: center; gap: 0.75rem; }
+    .range-wrap input[type="range"] { flex: 1; accent-color: var(--crimson); cursor: pointer; }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      height: 40px;
+      width: 100%;
+      background: rgba(7, 7, 11, 0.96);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(214, 173, 96, 0.24);
+      font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    }
+    #exile-global-topbar .egb-inner {
+      max-width: 1240px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    #exile-global-topbar .egb-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      color: #f3ecdd;
+      text-decoration: none;
+      font-family: "Cinzel", Georgia, serif;
+      font-weight: 700;
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      flex: none;
+    }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav {
+      display: flex;
+      align-items: center;
+      gap: 0.15rem;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.24rem 0.58rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: #a7a2b8;
+      text-decoration: none;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    #exile-global-topbar .egb-nav a:hover {
+      color: #f3ecdd;
+      background: rgba(214, 173, 96, 0.1);
+    }
+    #exile-global-topbar .egb-nav a.egb-active {
+      color: #f2c977;
+      background: rgba(214, 173, 96, 0.14);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp">
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/" class="egb-active" aria-current="page">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Sticky Topbar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#top" class="brand">
+        <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 2L20 7V17L12 22L4 17V7L12 2Z" stroke="#d6ad60" stroke-width="1.6" fill="rgba(214,173,96,0.14)" />
+          <path d="M12 6L16 12L12 18L8 12L12 6Z" stroke="#e04f7f" stroke-width="1.5" fill="rgba(224,79,127,0.22)" />
+        </svg>
+        <span>Castle Hopping Manual</span>
+      </a>
+      <nav class="nav-links" aria-label="Section navigation">
+        <a href="#tracker">Warlord Tracker</a>
+        <a href="#calculator">Calculator</a>
+        <a href="#iir">~100% IIR</a>
+        <a href="#roster">Warlords &amp; Loot</a>
+        <a href="#regex">Regex</a>
+        <a href="#trade">Trade2</a>
+        <a href="#execution">Loop</a>
+        <a href="#checklist">Checklist</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <span class="patch-pill">Patch 1.0.1 · Verified</span>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <section id="top" class="hero">
+    <div class="hero-bg"></div>
+    <svg class="hero-svg" viewBox="0 0 600 480" fill="none" aria-hidden="true">
+      <path d="M160 390V170L215 120L270 170V390" stroke="#d6ad60" stroke-width="2" stroke-opacity="0.7" />
+      <path d="M270 390V125L335 60L400 125V390" stroke="#e04f7f" stroke-width="2.2" stroke-opacity="0.8" />
+      <path d="M400 390V180L455 135L510 180V390" stroke="#d6ad60" stroke-width="1.8" stroke-opacity="0.65" />
+      <circle cx="335" cy="145" r="34" stroke="#e04f7f" stroke-opacity="0.45" />
+      <circle cx="335" cy="145" r="68" stroke="#d6ad60" stroke-opacity="0.22" stroke-dasharray="6 6" />
+      <line x1="120" y1="390" x2="550" y2="390" stroke="#d6ad60" stroke-opacity="0.45" />
+    </svg>
+    <div class="hero-inner">
+      <div class="hero-kicker">Conquerors of Wraeclast (1.0 / 1.0.1) · Obsidian Field Manual</div>
+      <h1>Castle Hopping <span>&amp; Sevira</span></h1>
+      <p class="hero-sub">
+        Chain-reset the three Conqueror castles — <strong>Rathmire / Eldra</strong>, <strong>Lazarin / Rithva</strong>, and <strong>Morukoa / Laukoto</strong> — using T15 <strong>Beckon Warlord</strong> cycles to force <strong>Sevira, Sovereign of Silas</strong> inside <strong>Sanguar Sanctuary (Area Level 80)</strong>. Target the <strong>~100% IIR</strong> breakpoint for raw Divine Orb consistency and <code>Pale Sovereign's Demand Diamond</code> jackpots while printing gold for Currency Exchange flips.
+      </p>
+      <div class="hero-cta-row">
+        <a href="#tracker" class="btn btn-crimson">Open Warlord Tracker</a>
+        <a href="#calculator" class="btn btn-primary">Profit &amp; IIR Calculator</a>
+        <a href="#regex" class="btn btn-ghost">0-FP Waystone Regex</a>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Live Est. Net Profit</span><span class="prov prov-live">Live Calc</span></div>
+          <div class="kpi-val" id="hero-net-hr">0.0 div/hr</div>
+          <div class="kpi-note" id="hero-net-note">Linked to calculator inputs below</div>
+        </div>
+        <div class="kpi-card crimson">
+          <div class="kpi-label"><span>Gross Revenue / hr</span><span class="prov prov-comm">Community</span></div>
+          <div class="kpi-val" id="hero-gross-hr">0.0 div/hr</div>
+          <div class="kpi-note" id="hero-floor-note">Ex-Diamond floor: 0.0 div/hr</div>
+        </div>
+        <div class="kpi-card jade">
+          <div class="kpi-label"><span>IIR Soft-Cap Multiplier</span><span class="prov prov-live">Live Calc</span></div>
+          <div class="kpi-val" id="hero-iir-mult">1.00×</div>
+          <div class="kpi-note" id="hero-iir-note">At 100% IIR target sweet spot</div>
+        </div>
+        <div class="kpi-card cyan">
+          <div class="kpi-label"><span>Active Cycle Progress</span><span class="prov prov-data">Local State</span></div>
+          <div class="kpi-val" id="hero-cycle-status">0 / 3</div>
+          <div class="kpi-note" id="hero-cycle-note">Cycle #1 · Sevira locked</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 1. Interactive Castle Hopping Reset & Warlord Tracker -->
+  <section id="tracker">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">01 · Interactive Reset Control</div>
+          <h2>Castle Hopping &amp; Warlord Tracker</h2>
+          <p class="sec-desc">Track each Conqueror castle pair across your active reset cycle. Defeat or <strong>Beckon Warlord</strong> on T15 in all three wings to unlock <strong>Sevira, Sovereign of Silas</strong> inside <strong>Sanguar Sanctuary (lv 80)</strong>. State persists in <code>localStorage</code>.</p>
+        </div>
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary btn-sm" onclick="markAllBeckoned()">Mark All T15 Beckoned</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="resetTracker()">Reset All Cycles</button>
+        </div>
+      </div>
+
+      <div class="metrics-strip">
+        <div class="metric-mini">
+          <div class="lbl">Current Cycle</div>
+          <div class="val" id="trk-cycle-num">#1</div>
+          <div class="sub">Completed cycles: <span id="trk-completed">0</span></div>
+        </div>
+        <div class="metric-mini">
+          <div class="lbl">Warlords Cleared</div>
+          <div class="val" id="trk-cleared">0 / 3</div>
+          <div class="sub">Defeated or Beckoned T15</div>
+        </div>
+        <div class="metric-mini">
+          <div class="lbl">Sevira Kills Logged</div>
+          <div class="val" id="trk-sevira-kills">0</div>
+          <div class="sub">Sanguar Sanctuary (lv 80)</div>
+        </div>
+        <div class="metric-mini">
+          <div class="lbl">Diamonds Dropped</div>
+          <div class="val" id="trk-diamonds">0</div>
+          <div class="sub">Pale Sovereign's Demand</div>
+        </div>
+      </div>
+
+      <div class="grid-3" id="warlord-cards"></div>
+
+      <div class="sanctum-banner" id="sanctum-banner">
+        <div>
+          <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.25rem;">
+            <strong style="font-family:var(--font-display);font-size:1.1rem;color:#fcf7f2;">Sevira, Sovereign of Silas — Sanguar Sanctuary (Area Level 80)</strong>
+            <span class="prov prov-crimson" id="sanctum-badge">LOCKED</span>
+          </div>
+          <p style="margin:0;font-size:0.86rem;color:var(--ash);" id="sanctum-desc">Clear all 3 Conqueror castle wings (Rathmire / Eldra, Lazarin / Rithva, Morukoa / Laukoto) via T15 <code>Beckon Warlord</code> resets to unseal Sanguar Sanctuary.</p>
+        </div>
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+          <button type="button" class="btn btn-crimson btn-sm" id="btn-log-sevira" onclick="logSeviraKill(false)">Complete Sevira &amp; New Cycle</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="logSeviraKill(true)">+ Diamond Drop &amp; New Cycle</button>
+        </div>
+      </div>
+
+      <div class="callout crimson" style="margin-top:1.1rem;">
+        <strong>Castle Hopping Reset Rule:</strong> Never waste time full-clearing low-density dead-end corridors once a wing Warlord is down. Rush the objective, confirm the T15 <strong>Beckon Warlord</strong> reset is armed, hop straight to the next castle wing, and keep your cycle cadence tight. Every extra minute spent wandering lowers your <strong>Sevira / hr</strong> rate — which is where <code>Pale Sovereign's Demand Diamond</code> and your biggest raw div spikes live.
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Profit/hr & IIR Breakpoint Calculator -->
+  <section id="calculator">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">02 · Live Economics Model</div>
+          <h2>Profit/hr &amp; IIR Breakpoint Calculator</h2>
+          <p class="sec-desc">Plug in your live Trade2 ratios, cycle speed, and player <strong>IIR %</strong>. The model applies diminishing returns past <strong>~100% IIR</strong> so you can see exactly when more rarity stops beating clear speed.</p>
+        </div>
+        <span class="prov prov-data">All items verified in data/live-catalog-1.0.json</span>
+      </div>
+
+      <div class="calc-grid">
+        <div class="panel panel-gold">
+          <h3>Cycle Inputs &amp; Market Rates</h3>
+          <div class="input-grid">
+            <div class="field">
+              <label for="c-divex">Div : Ex Ratio <span class="unit">ex / 1 div</span></label>
+              <input class="input" id="c-divex" type="number" step="5" min="1" value="340" />
+            </div>
+            <div class="field">
+              <label for="c-cycles-hr">Full Cycles / hr <span class="unit">3 wings + Sevira</span></label>
+              <input class="input" id="c-cycles-hr" type="number" step="0.2" min="0.2" value="3.5" />
+            </div>
+            <div class="field">
+              <label for="c-ws-cost">Waystone + Roll Cost <span class="unit">ex / cycle</span></label>
+              <input class="input" id="c-ws-cost" type="number" step="5" min="0" value="45" />
+            </div>
+            <div class="field">
+              <label for="c-beckon-cost">Beckon / Tablet Overhead <span class="unit">ex / cycle</span></label>
+              <input class="input" id="c-beckon-cost" type="number" step="5" min="0" value="75" />
+            </div>
+            <div class="field">
+              <label for="c-iir">Player IIR (Gear + Atlas) <span class="unit">%</span></label>
+              <input class="input" id="c-iir" type="number" step="10" min="0" max="400" value="100" />
+            </div>
+            <div class="field">
+              <label for="c-raw-div">Base Raw Div / Cycle <span class="unit">at 0% IIR</span></label>
+              <input class="input" id="c-raw-div" type="number" step="0.05" min="0" value="1.15" />
+            </div>
+            <div class="field">
+              <label for="c-dia-price">Pale Sovereign's Demand <span class="unit">div</span></label>
+              <input class="input" id="c-dia-price" type="number" step="0.5" min="0" value="18.0" />
+            </div>
+            <div class="field">
+              <label for="c-dia-rate">Diamond Drop Rate <span class="unit">per Sevira</span></label>
+              <input class="input" id="c-dia-rate" type="number" step="0.01" min="0" max="1" value="0.14" />
+            </div>
+            <div class="field">
+              <label for="c-side-ex">Side Currency &amp; Loot <span class="unit">ex / cycle</span></label>
+              <input class="input" id="c-side-ex" type="number" step="10" min="0" value="240" />
+            </div>
+            <div class="field">
+              <label for="c-gold-div">Gold Flip Equivalent <span class="unit">div / hr</span></label>
+              <input class="input" id="c-gold-div" type="number" step="0.1" min="0" value="1.6" />
+            </div>
+          </div>
+
+          <div style="margin-top:1rem;padding-top:0.85rem;border-top:1px solid var(--seam);">
+            <div class="field">
+              <label for="c-iir-slider">Quick IIR Sweep <span class="unit" id="iir-slider-lbl">100% IIR (Sweet Spot)</span></label>
+              <div class="range-wrap">
+                <input id="c-iir-slider" type="range" min="0" max="300" step="10" value="100" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Live Revenue Breakdown</h3>
+          <div class="metrics-strip">
+            <div class="metric-mini">
+              <div class="lbl">Net div / hr</div>
+              <div class="val" id="m-net-hr" style="color:var(--gold-bright);">0.0 div</div>
+              <div class="sub" id="m-net-cycle">0.00 div / cycle</div>
+            </div>
+            <div class="metric-mini">
+              <div class="lbl">Ex-Diamond Floor</div>
+              <div class="val" id="m-floor-hr" style="color:var(--jade-bright);">0.0 div/hr</div>
+              <div class="sub">No jackpot variance</div>
+            </div>
+            <div class="metric-mini">
+              <div class="lbl">Cost / Cycle</div>
+              <div class="val" id="m-cost-cycle" style="color:var(--crimson-bright);">0 ex</div>
+              <div class="sub" id="m-breakeven">Break-even: 0.0 cycles</div>
+            </div>
+            <div class="metric-mini">
+              <div class="lbl">Diamond Share</div>
+              <div class="val" id="m-dia-share">0%</div>
+              <div class="sub">Of gross revenue</div>
+            </div>
+          </div>
+
+          <div id="calc-bars"></div>
+
+          <div class="callout jade" id="iir-verdict" style="margin-bottom:0;"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. IIR Breakpoint & Gold Synergy -->
+  <section id="iir">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">03 · Scaling Math &amp; Cross-Farm Synergy</div>
+          <h2>Why ~100% IIR Is the Target Sweet Spot</h2>
+          <p class="sec-desc">Pushing Player IIR from 0% to ~100% yields steep returns on rare/unique conversions and raw currency tiering. Beyond 100%–120%, clear speed and death-free Sevira uptime win every time.</p>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="panel panel-gold">
+          <h3>0% → 100% IIR (High ROI)</h3>
+          <p>Prioritize <strong>one or two clean rarity rolls</strong> on rings, amulet, or boots plus Atlas rarity scaling. Expect the steepest jump in raw <code>Divine Orb</code>, <code>Exalted Orb</code>, and <code>Chaos Orb</code> conversions per Conqueror pack.</p>
+        </div>
+        <div class="panel panel-crimson">
+          <h3>100% → 180% IIR (Build Check)</h3>
+          <p>Only push past 100% IIR if you still one-phase <strong>Sevira, Sovereign of Silas (lv 80)</strong> and never die in T15 <code>Beckon Warlord</code> arenas. Losing 1 cycle/hr costs more than +50% extra rarity gives back.</p>
+        </div>
+        <div class="panel panel-jade">
+          <h3>Gold Farming Cross-Link</h3>
+          <p>High-density Castle Hopping packs drop substantial gold per hour. Pair surplus gold with bulk <strong>Currency Exchange</strong> flips (<code>Exalted Orb</code> / <code>Chaos Orb</code> / <code>Vaal Orb</code>) or compare against our <a href="/farming/">Farming Hub</a> guides.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Warlords & Verified Loot Table -->
+  <section id="roster">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">04 · Castle Roster &amp; Drops</div>
+          <h2>Conquerors, Warlords &amp; Verified Loot</h2>
+          <p class="sec-desc">Filter by wing or drop category. Every named currency, jewel, and orb matches <code>data/live-catalog-1.0.json</code>.</p>
+        </div>
+      </div>
+
+      <div class="search-bar">
+        <input class="input search-input" id="roster-search" type="search" placeholder="Filter warlord, wing, or item..." />
+        <button type="button" class="chip-btn active" data-rf="all" onclick="setRosterFilter('all', this)">All</button>
+        <button type="button" class="chip-btn" data-rf="boss" onclick="setRosterFilter('boss', this)">Bosses</button>
+        <button type="button" class="chip-btn" data-rf="loot" onclick="setRosterFilter('loot', this)">Verified Loot</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Tier</th>
+              <th>Type</th>
+              <th>Name / Pair</th>
+              <th>Zone / Source</th>
+              <th>Tactical &amp; EV Notes</th>
+            </tr>
+          </thead>
+          <tbody id="roster-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. Verified 0-FP Waystone Regex Builder -->
+  <section id="regex">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">05 · Zero False Positives</div>
+          <h2>0-FP Waystone Regex Builder</h2>
+          <p class="sec-desc">Built from exact <code>poe2.re 1.0.0.3.3</code> tokens checked live against T15/T16 Waystone header lines. Roll safe 6+ mod T15s before arming your <code>Beckon Warlord</code> cycles.</p>
+        </div>
+        <span class="prov prov-live" id="rx-fp-badge">0 Header Collisions</span>
+      </div>
+
+      <div class="panel">
+        <div class="mode-bar">
+          <button type="button" class="chip-btn active" onclick="applyRxPreset('castle_safe', this)">Castle Safe</button>
+          <button type="button" class="chip-btn" onclick="applyRxPreset('all_rounder', this)">All-Rounder</button>
+          <button type="button" class="chip-btn" onclick="applyRxPreset('es_ci', this)">ES / CI</button>
+          <button type="button" class="chip-btn" onclick="applyRxPreset('melee', this)">Melee / Armour</button>
+          <button type="button" class="chip-btn" onclick="applyRxPreset('crit', this)">Crit Builds</button>
+          <button type="button" class="chip-btn" onclick="applyRxPreset('speed', this)">Speed Runner</button>
+          <button type="button" class="chip-btn" onclick="clearRxMods(this)">Clear</button>
+        </div>
+
+        <div class="mod-pills" id="rx-mod-grid"></div>
+
+        <div class="regex-output">
+          <span class="regex-str" id="rx-output"></span>
+          <span class="char-meter" id="rx-char-meter">0 / 50 chars</span>
+          <button type="button" class="btn btn-primary btn-sm" onclick="copyText(document.getElementById('rx-output').textContent, 'Copied 0-FP regex!')">Copy Regex</button>
+        </div>
+      </div>
+
+      <div class="grid-2" id="static-rx-cards" style="margin-top:1.1rem;"></div>
+    </div>
+  </section>
+
+  <!-- 6. Trade2 Quick-Buy Cards -->
+  <section id="trade">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">06 · Conquerors of Wraeclast Market</div>
+          <h2>Trade2 Quick-Buy &amp; Exchange Links</h2>
+          <p class="sec-desc">Direct zero-rate-limit Trade2 search and Currency Exchange URLs for key castle-hopping drops and rolling orbs.</p>
+        </div>
+      </div>
+      <div class="grid-4" id="trade-grid"></div>
+    </div>
+  </section>
+
+  <!-- 7. Execution Loop -->
+  <section id="execution">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">07 · Repeatable Cadence</div>
+          <h2>5-Step Castle Hopping Loop</h2>
+          <p class="sec-desc">Minimize downtime in hideout. Pre-roll a stash tab of T15s so every cycle runs smoothly back-to-back.</p>
+        </div>
+      </div>
+      <div class="loop-steps">
+        <div class="step-box">
+          <span class="step-num">STEP 01</span>
+          <h4>Batch-Roll T15s</h4>
+          <p>Filter 20–30 T15 Waystones with the 0-FP regex above. Keep 6+ mod maps with clean Monster Rarity &amp; Effectiveness.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 02</span>
+          <h4>Hit Wing 1 &amp; 2</h4>
+          <p>Rush Rathmire / Eldra, then hop straight to Lazarin / Rithva. Skip barren side-rooms once the Warlord falls.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 03</span>
+          <h4>Close Wing 3</h4>
+          <p>Clear Morukoa / Laukoto and trigger T15 <code>Beckon Warlord</code> reset to unseal Sanguar Sanctuary.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 04</span>
+          <h4>Kill Sevira (lv 80)</h4>
+          <p>Swap to full single-target aura setup if needed. Prioritize clean dodges — a death costs a portal and slows div/hr.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 05</span>
+          <h4>Dump &amp; Flip Gold</h4>
+          <p>Log the kill in the tracker, dump drops into a sell tab, convert excess gold via Currency Exchange, and repeat.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. Persisted Checklist -->
+  <section id="checklist">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">08 · Session Prep</div>
+          <h2>Pre-Map &amp; Reset Checklist</h2>
+          <p class="sec-desc">Saved locally in your browser so you never forget a <code>Beckon Warlord</code> reset or gear swap mid-session.</p>
+        </div>
+        <div style="display:flex;align-items:center;gap:0.75rem;">
+          <span class="mono" style="font-size:0.82rem;color:var(--gold-bright);" id="check-progress">0 / 12 checked</span>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="resetChecklist()">Reset</button>
+        </div>
+      </div>
+      <div class="bar-track" style="margin-bottom:1.1rem;">
+        <div class="bar-fill" id="check-bar" style="width:0%;background:linear-gradient(90deg, var(--gold), var(--crimson));"></div>
+      </div>
+      <div class="grid-3" id="checklist-grid"></div>
+    </div>
+  </section>
+
+  <!-- 9. FAQ -->
+  <section id="faq">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">09 · Field Questions</div>
+          <h2>Conquerors &amp; Sevira FAQ</h2>
+        </div>
+      </div>
+      <details class="faq-item" open>
+        <summary>Why hop between all three castles instead of looping one wing?</summary>
+        <div class="faq-body">
+          Cycling <strong>Rathmire / Eldra</strong>, <strong>Lazarin / Rithva</strong>, and <strong>Morukoa / Laukoto</strong> with T15 <code>Beckon Warlord</code> resets funnels your Atlas momentum directly into <strong>Sevira, Sovereign of Silas (Sanguar Sanctuary lv 80)</strong>, unlocking access to <code>Pale Sovereign's Demand Diamond</code> on top of your raw div floor.
+        </div>
+      </details>
+      <details class="faq-item">
+        <summary>Should I sacrifice DPS or movement speed to stack 200%+ IIR?</summary>
+        <div class="faq-body">
+          No. The sweet spot is <strong>~100% IIR</strong>. Going from 0% to 100% delivers strong returns on currency and unique tiering, whereas sacrificing clear speed past 100% reduces your Sevira kills per hour and lowers net div/hr.
+        </div>
+      </details>
+      <details class="faq-item">
+        <summary>How does Castle Hopping compare to Abyss or Empowered Kulemak?</summary>
+        <div class="faq-body">
+          Castle Hopping excels at raw div + gold volume with zero boss-invitation bottleneck. Pair it with <a href="/farming/empowered-kulemak/">Empowered Kulemak</a> when you drop <code>Kulemak's Invitation</code>, or pivot to <a href="/farming/abyss-farming/">Abyss Farming</a> for omen-heavy map juicing.
+        </div>
+      </details>
+      <details class="faq-item">
+        <summary>What should I do with surplus gold from castle packs?</summary>
+        <div class="faq-body">
+          Convert gold into high-liquidity spreads on the <strong>Currency Exchange</strong> (<code>Exalted Orb</code>, <code>Chaos Orb</code>, <code>Vaal Orb</code>) between cycles. Even conservative flips add 1.2–2.0 div/hr equivalent to long sessions.
+        </div>
+      </details>
+
+      <p class="footnote">
+        <strong>Grounding &amp; Provenance:</strong> Item names verified against <code>data/live-catalog-1.0.json</code> (Conquerors of Wraeclast 1.0). Waystone explicit mod tokens verified against <code>poe2.re 1.0.0.3.3</code>. Zero removed PoE 1 or EA items recommended. Player-natural currency notation used throughout (<code>div</code>, <code>ex</code>).
+      </p>
+    </div>
+  </section>
+
+  <div id="toast" role="status" aria-live="polite">Copied!</div>
+
+  <script>
+    // ==============================
+    // 1. Castle Hopping Reset & Warlord Tracker
+    // ==============================
+    const TRACKER_KEY = "exile_mcp_conquerors_tracker_v1";
+    const WARLORD_DEFS = [
+      {
+        id: "rathmire",
+        name: "Rathmire / Eldra",
+        wing: "Castle Wing I · Bastion Keep",
+        note: "High physical & slam pressure. Rush the courtyard Warlord and immediately prep T15 Beckon Warlord."
+      },
+      {
+        id: "lazarin",
+        name: "Lazarin / Rithva",
+        wing: "Castle Wing II · Crimson Spire",
+        note: "Fast projectile & area denial patterns. Keep chaos/elemental res capped on -% max res maps."
+      },
+      {
+        id: "morukoa",
+        name: "Morukoa / Laukoto",
+        wing: "Castle Wing III · Sovereign Rampart",
+        note: "Final reset wing before Sanguar Sanctuary. Clear elites quickly to boost gold & raw div drops."
+      }
+    ];
+
+    function defaultTracker() {
+      return {
+        cycle: 1,
+        completedCycles: 0,
+        seviraKills: 0,
+        diamonds: 0,
+        warlords: { rathmire: "active", lazarin: "active", morukoa: "active" }
+      };
+    }
+
+    function loadTracker() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(TRACKER_KEY) || "null");
+        if (!raw || !raw.warlords) return defaultTracker();
+        return raw;
+      } catch {
+        return defaultTracker();
+      }
+    }
+
+    function saveTracker(t) {
+      try { localStorage.setItem(TRACKER_KEY, JSON.stringify(t)); } catch {}
+    }
+
+    function setWarlordStatus(id, status) {
+      const t = loadTracker();
+      t.warlords[id] = status;
+      saveTracker(t);
+      renderTracker();
+    }
+
+    function markAllBeckoned() {
+      const t = loadTracker();
+      WARLORD_DEFS.forEach(w => { t.warlords[w.id] = "beckoned"; });
+      saveTracker(t);
+      renderTracker();
+      showToast("All 3 wings set to T15 Beckoned");
+    }
+
+    function logSeviraKill(gotDiamond) {
+      const t = loadTracker();
+      t.seviraKills++;
+      t.completedCycles++;
+      t.cycle++;
+      if (gotDiamond) t.diamonds++;
+      WARLORD_DEFS.forEach(w => { t.warlords[w.id] = "active"; });
+      saveTracker(t);
+      renderTracker();
+      showToast(gotDiamond ? "Logged Sevira + Diamond drop! New cycle started." : "Sevira cleared! New cycle started.");
+    }
+
+    function resetTracker() {
+      saveTracker(defaultTracker());
+      renderTracker();
+      showToast("Warlord tracker reset");
+    }
+
+    function renderTracker() {
+      const t = loadTracker();
+      let cleared = 0;
+      document.getElementById("warlord-cards").innerHTML = WARLORD_DEFS.map(w => {
+        const st = t.warlords[w.id] || "active";
+        if (st === "defeated" || st === "beckoned") cleared++;
+        const badgeCls = st === "defeated" ? "status-defeated" : st === "beckoned" ? "status-beckoned" : "status-active";
+        const badgeLbl = st === "defeated" ? "Defeated" : st === "beckoned" ? "T15 Beckoned" : "Active";
+        return `<div class="warlord-card ${st}">
+          <div class="warlord-head">
+            <div>
+              <div class="warlord-name">${w.name}</div>
+              <div class="warlord-wing">${w.wing}</div>
+            </div>
+            <span class="status-pill ${badgeCls}">${badgeLbl}</span>
+          </div>
+          <p style="margin:0;font-size:0.83rem;color:#d8cfd5;">${w.note}</p>
+          <div class="warlord-actions">
+            <button type="button" class="btn btn-ghost btn-sm" onclick="setWarlordStatus('${w.id}', 'active')">Active</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="setWarlordStatus('${w.id}', 'defeated')">Defeated</button>
+            <button type="button" class="btn btn-crimson btn-sm" onclick="setWarlordStatus('${w.id}', 'beckoned')">Beckon T15</button>
+          </div>
+        </div>`;
+      }).join("");
+
+      document.getElementById("trk-cycle-num").textContent = `#${t.cycle}`;
+      document.getElementById("trk-completed").textContent = t.completedCycles;
+      document.getElementById("trk-cleared").textContent = `${cleared} / 3`;
+      document.getElementById("trk-sevira-kills").textContent = t.seviraKills;
+      document.getElementById("trk-diamonds").textContent = t.diamonds;
+
+      const ready = cleared === 3;
+      const banner = document.getElementById("sanctum-banner");
+      banner.classList.toggle("ready", ready);
+      const badge = document.getElementById("sanctum-badge");
+      badge.textContent = ready ? "UNSEALED — RUN LV 80" : `${3 - cleared} WING${3 - cleared === 1 ? "" : "S"} LEFT`;
+      badge.className = ready ? "prov prov-live" : "prov prov-crimson";
+      document.getElementById("sanctum-desc").innerHTML = ready
+        ? "All 3 Conqueror wings are cleared/beckoned! Enter <strong>Sanguar Sanctuary (lv 80)</strong>, defeat <strong>Sevira, Sovereign of Silas</strong>, and log your kill to start Cycle #" + (t.cycle + 1) + "."
+        : "Clear all 3 Conqueror castle wings (Rathmire / Eldra, Lazarin / Rithva, Morukoa / Laukoto) via T15 <code>Beckon Warlord</code> resets to unseal Sanguar Sanctuary.";
+
+      document.getElementById("hero-cycle-status").textContent = `${cleared} / 3`;
+      document.getElementById("hero-cycle-note").textContent = `Cycle #${t.cycle} · ${ready ? "Sevira READY!" : "Sevira locked"}`;
+    }
+
+    // ==============================
+    // 2. Profit/hr & IIR Breakpoint Calculator
+    // ==============================
+    const CALC_IDS = [
+      "c-divex", "c-cycles-hr", "c-ws-cost", "c-beckon-cost",
+      "c-iir", "c-raw-div", "c-dia-price", "c-dia-rate", "c-side-ex", "c-gold-div"
+    ];
+
+    function iirMultiplier(iir) {
+      // Diminishing returns curve anchored around ~100% IIR sweet spot
+      const x = Math.max(0, iir);
+      return 1 + 0.58 * (1 - Math.exp(-x / 95));
+    }
+
+    function updateCalc() {
+      const divEx = Math.max(1, parseFloat(document.getElementById("c-divex").value) || 340);
+      const cyclesHr = Math.max(0.1, parseFloat(document.getElementById("c-cycles-hr").value) || 3.5);
+      const wsCost = Math.max(0, parseFloat(document.getElementById("c-ws-cost").value) || 0);
+      const beckonCost = Math.max(0, parseFloat(document.getElementById("c-beckon-cost").value) || 0);
+      const iir = Math.max(0, parseFloat(document.getElementById("c-iir").value) || 0);
+      const rawDivBase = Math.max(0, parseFloat(document.getElementById("c-raw-div").value) || 0);
+      const diaPrice = Math.max(0, parseFloat(document.getElementById("c-dia-price").value) || 0);
+      const diaRate = Math.max(0, Math.min(1, parseFloat(document.getElementById("c-dia-rate").value) || 0));
+      const sideEx = Math.max(0, parseFloat(document.getElementById("c-side-ex").value) || 0);
+      const goldDivHr = Math.max(0, parseFloat(document.getElementById("c-gold-div").value) || 0);
+
+      document.getElementById("c-iir-slider").value = Math.min(300, iir);
+      document.getElementById("iir-slider-lbl").textContent =
+        iir >= 85 && iir <= 125 ? `${iir}% IIR (Sweet Spot)` : iir < 85 ? `${iir}% IIR (Below Target)` : `${iir}% IIR (Diminishing Returns)`;
+
+      const mult = iirMultiplier(iir);
+      const costExCycle = wsCost + beckonCost;
+      const costDivCycle = costExCycle / divEx;
+
+      const rawDivCycle = rawDivBase * mult;
+      const diaDivCycle = diaPrice * diaRate;
+      const sideDivCycle = (sideEx * mult) / divEx;
+      const goldDivCycle = goldDivHr / cyclesHr;
+
+      const grossCycle = rawDivCycle + diaDivCycle + sideDivCycle + goldDivCycle;
+      const netCycle = grossCycle - costDivCycle;
+      const floorCycle = rawDivCycle + sideDivCycle + goldDivCycle - costDivCycle;
+
+      const grossHr = grossCycle * cyclesHr;
+      const netHr = netCycle * cyclesHr;
+      const floorHr = floorCycle * cyclesHr;
+      const diaShare = grossCycle > 0 ? (diaDivCycle / grossCycle) * 100 : 0;
+      const breakeven = netCycle > 0 ? (costDivCycle / (grossCycle / cyclesHr)) * cyclesHr : 0;
+
+      document.getElementById("hero-net-hr").textContent = `${netHr.toFixed(1)} div/hr`;
+      document.getElementById("hero-gross-hr").textContent = `${grossHr.toFixed(1)} div/hr`;
+      document.getElementById("hero-floor-note").textContent = `Ex-Diamond floor: ${floorHr.toFixed(1)} div/hr`;
+      document.getElementById("hero-iir-mult").textContent = `${mult.toFixed(2)}×`;
+      document.getElementById("hero-iir-note").textContent = iir >= 85 && iir <= 125 ? "Optimal ~100% IIR zone" : `Player IIR set to ${iir}%`;
+
+      document.getElementById("m-net-hr").textContent = `${netHr.toFixed(1)} div`;
+      document.getElementById("m-net-cycle").textContent = `${netCycle.toFixed(2)} div / cycle`;
+      document.getElementById("m-floor-hr").textContent = `${floorHr.toFixed(1)} div/hr`;
+      document.getElementById("m-cost-cycle").textContent = `${costExCycle.toFixed(0)} ex`;
+      document.getElementById("m-breakeven").textContent = `Cost share: ${grossCycle > 0 ? ((costDivCycle / grossCycle) * 100).toFixed(1) : 0}% (${breakeven.toFixed(2)} cyc)`;
+      document.getElementById("m-dia-share").textContent = `${diaShare.toFixed(1)}%`;
+
+      const bars = [
+        { lbl: "Pale Sovereign's Demand (Expected)", val: diaDivCycle * cyclesHr, color: "var(--crimson)" },
+        { lbl: "Raw Divine Orbs (IIR-scaled)", val: rawDivCycle * cyclesHr, color: "var(--gold)" },
+        { lbl: "Side Currency & Loot (IIR-scaled)", val: sideDivCycle * cyclesHr, color: "var(--jade)" },
+        { lbl: "Gold Flip Equivalent", val: goldDivHr, color: "var(--cyan)" }
+      ];
+      const maxBar = Math.max(0.1, ...bars.map(b => b.val));
+      document.getElementById("calc-bars").innerHTML = bars.map(b => `
+        <div class="bar-row">
+          <div class="bar-lbl"><span>${b.lbl}</span><span class="mono">${b.val.toFixed(2)} div/hr</span></div>
+          <div class="bar-track"><div class="bar-fill" style="width:${(b.val / maxBar) * 100}%;background:${b.color};"></div></div>
+        </div>
+      `).join("");
+
+      const verdict = document.getElementById("iir-verdict");
+      if (iir < 80) {
+        verdict.className = "callout gold";
+        verdict.innerHTML = `<strong>IIR Opportunity:</strong> You are at <strong>${iir}% IIR</strong> (${mult.toFixed(2)}×). Reaching <strong>~100% IIR</strong> gives a quick boost to raw div and side currency with minimal gear sacrifice.`;
+      } else if (iir <= 125) {
+        verdict.className = "callout jade";
+        verdict.innerHTML = `<strong>Sweet Spot Hit:</strong> At <strong>${iir}% IIR</strong> (${mult.toFixed(2)}×), you capture most of the rarity curve. Focus upgrades on movement speed, Sevira burst DPS, and zero-death resets.`;
+      } else {
+        verdict.className = "callout crimson";
+        verdict.innerHTML = `<strong>Diminishing Returns Warning:</strong> Above 125% IIR (now <strong>${iir}%</strong>, ${mult.toFixed(2)}×), every extra rarity affix competes with speed. Verify you aren't dropping cycles/hr.`;
+      }
+    }
+
+    CALC_IDS.forEach(id => {
+      document.getElementById(id).addEventListener("input", updateCalc);
+    });
+    document.getElementById("c-iir-slider").addEventListener("input", e => {
+      document.getElementById("c-iir").value = e.target.value;
+      updateCalc();
+    });
+
+    // ==============================
+    // 3. Warlords & Loot Table
+    // ==============================
+    const ROSTER_DATA = [
+      { tier: "S", type: "boss", name: "Sevira, Sovereign of Silas", zone: "Sanguar Sanctuary (lv 80)", note: "Final pinnacle encounter after 3-wing reset. Primary source of Pale Sovereign's Demand Diamond." },
+      { tier: "A", type: "boss", name: "Rathmire / Eldra", zone: "Castle Wing I · Bastion Keep", note: "Heavy slam telegraphing. Reset via T15 Beckon Warlord." },
+      { tier: "A", type: "boss", name: "Lazarin / Rithva", zone: "Castle Wing II · Crimson Spire", note: "High elemental/projectile cadence. Avoid -% max res maps if fragile." },
+      { tier: "A", type: "boss", name: "Morukoa / Laukoto", zone: "Castle Wing III · Sovereign Rampart", note: "Strong pack density around arena entrance; good gold contribution." },
+      { tier: "S", type: "loot", name: "Pale Sovereign's Demand Diamond", zone: "Sevira, Sovereign of Silas", note: "Headline jackpot jewel verified in data/live-catalog-1.0.json." },
+      { tier: "S", type: "loot", name: "Divine Orb", zone: "All Wings + Sevira", note: "Core steady currency floor — scales sharply up to ~100% IIR." },
+      { tier: "A", type: "loot", name: "Fracturing Orb", zone: "High-tier T15 rare drops", note: "High-value crafting currency verified in live catalog." },
+      { tier: "B", type: "loot", name: "Exalted Orb / Chaos Orb", zone: "All Wings + Gold Flips", note: "Liquidity base for rolling T15s and Currency Exchange arbitrage." },
+      { tier: "B", type: "loot", name: "Vaal Orb", zone: "All Wings", note: "Useful for corrupting 6-mod T15s or side Essence upgrades." }
+    ];
+
+    let rosterFilter = "all";
+    function setRosterFilter(key, btn) {
+      rosterFilter = key;
+      btn.parentElement.querySelectorAll(".chip-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderRoster();
+    }
+
+    function renderRoster() {
+      const q = (document.getElementById("roster-search").value || "").trim().toLowerCase();
+      const rows = ROSTER_DATA.filter(r => {
+        if (rosterFilter !== "all" && r.type !== rosterFilter) return false;
+        if (!q) return true;
+        return `${r.name} ${r.zone} ${r.note} ${r.type}`.toLowerCase().includes(q);
+      });
+      document.getElementById("roster-tbody").innerHTML = rows.length ? rows.map(r => {
+        const tCls = r.tier === "S" ? "tier-s" : r.tier === "A" ? "tier-a" : "tier-b";
+        return `<tr>
+          <td><span class="tier ${tCls}">${r.tier}</span></td>
+          <td class="mono" style="font-size:0.75rem;color:var(--ash);text-transform:uppercase;">${r.type}</td>
+          <td><strong>${r.name}</strong></td>
+          <td style="color:var(--gold-bright);font-size:0.82rem;">${r.zone}</td>
+          <td style="color:#d8cfd5;">${r.note}</td>
+        </tr>`;
+      }).join("") : `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:1.5rem;">No matches found.</td></tr>`;
+    }
+    document.getElementById("roster-search").addEventListener("input", renderRoster);
+    renderRoster();
+
+    // ==============================
+    // 4. Verified 0-FP Waystone Regex Builder
+    // ==============================
+    const WAYSTONE_HEADER_LINES = [
+      "Item Class: Waystones", "Rarity: Normal", "Rarity: Magic", "Rarity: Rare",
+      "Waystone (Tier 15)", "Waystone (Tier 16)", "Revives Available: 2 (augmented)",
+      "Pack Size: +25% (augmented)", "Monster Effectiveness: +28% (augmented)",
+      "Item Rarity: +60% (augmented)", "Monster Rarity: +40% (augmented)",
+      "Magic Monsters: +30% (augmented)", "Rare Monsters: +30% (augmented)",
+      "Waystone Drop Chance: +150% (augmented)", "Experience Gained: +15% (augmented)",
+      "Item Level: 81", "Corrupted", "Unidentified",
+      "Can be used in a Map Device, allowing you to enter a Map. Waystones can only be used once."
+    ];
+
+    const WAYSTONE_MODS = [
+      { id: "less_recovery", token: "f l", side: "S", name: "Less Recovery Rate (Life/ES)" },
+      { id: "ele_pen", token: "tes", side: "P", name: "Monster Elemental Penetration" },
+      { id: "ele_weakness", token: "kn", side: "S", name: "Cursed with Elemental Weakness" },
+      { id: "minus_max_res", token: "% ma", side: "S", name: "-% Maximum Player Resistances" },
+      { id: "extra_chaos", token: "a ch", side: "P", name: "Damage as Extra Chaos" },
+      { id: "stun_buildup", token: "bui", side: "P", name: "Increased Stun Buildup" },
+      { id: "less_cooldown", token: "wn", side: "S", name: "Less Cooldown Recovery Rate" },
+      { id: "reduced_crit", token: "tak", side: "S", name: "Reduced Extra Damage from Crits" },
+      { id: "monster_accuracy", token: "cc", side: "P", name: "Increased Monster Accuracy" },
+      { id: "temporal_chains", token: "emp", side: "S", name: "Cursed with Temporal Chains" },
+      { id: "enfeeble", token: "eble", side: "S", name: "Cursed with Enfeeble" },
+      { id: "ignited_ground", token: "gn", side: "S", name: "Patches of Ignited Ground" },
+      { id: "shocked_ground", token: "cke", side: "S", name: "Patches of Shocked Ground" },
+      { id: "monster_crit", token: "nu", side: "P", name: "Monster Crit Chance & Bonus" },
+      { id: "reduced_flask", token: "sk", side: "S", name: "Reduced Flask Charges Gained" },
+      { id: "monster_speed", token: "k,", side: "P", name: "Attack, Cast & Move Speed" },
+      { id: "monster_damage", token: "mage$", side: "P", name: "Increased Monster Damage" },
+      { id: "monster_life", token: "fe$", side: "P", name: "More Monster Life" }
+    ];
+
+    const RX_PRESETS = {
+      castle_safe: ["less_recovery", "minus_max_res", "ele_pen", "ele_weakness", "extra_chaos", "temporal_chains"],
+      all_rounder: ["less_recovery", "minus_max_res", "ele_pen", "ele_weakness", "extra_chaos"],
+      es_ci: ["less_recovery", "ele_pen", "ele_weakness", "minus_max_res", "extra_chaos", "stun_buildup", "ignited_ground"],
+      melee: ["less_recovery", "ele_pen", "minus_max_res", "stun_buildup", "temporal_chains", "enfeeble"],
+      crit: ["less_recovery", "reduced_crit", "minus_max_res", "enfeeble", "monster_crit"],
+      speed: ["less_recovery", "minus_max_res", "temporal_chains", "monster_speed"]
+    };
+
+    let selectedRx = new Set(RX_PRESETS.castle_safe);
+
+    function renderRxMods() {
+      document.getElementById("rx-mod-grid").innerHTML = WAYSTONE_MODS.map(m => {
+        const sel = selectedRx.has(m.id);
+        return `<button type="button" class="mod-pill ${sel ? "selected" : ""}" onclick="toggleRxMod('${m.id}')">
+          <span class="tok">${m.token}</span>
+          <span>${m.name}<span class="meta">${m.side === "P" ? "Prefix" : "Suffix"}</span></span>
+        </button>`;
+      }).join("");
+
+      const tokens = WAYSTONE_MODS.filter(m => selectedRx.has(m.id)).map(m => m.token);
+      const out = tokens.length ? `!(${tokens.join("|")})` : "";
+      document.getElementById("rx-output").textContent = out || "(select at least 1 mod)";
+
+      const meter = document.getElementById("rx-char-meter");
+      meter.textContent = `${out.length} / 50 chars`;
+      meter.classList.toggle("over", out.length > 50);
+
+      let collisions = 0;
+      if (tokens.length) {
+        const rx = new RegExp(tokens.join("|"), "i");
+        collisions = WAYSTONE_HEADER_LINES.filter(l => rx.test(l)).length;
+      }
+      const badge = document.getElementById("rx-fp-badge");
+      badge.textContent = collisions === 0 ? "0 Header Collisions" : `${collisions} Collisions!`;
+      badge.className = collisions === 0 ? "prov prov-live" : "prov prov-warn";
+    }
+
+    function toggleRxMod(id) {
+      if (selectedRx.has(id)) selectedRx.delete(id);
+      else selectedRx.add(id);
+      renderRxMods();
+    }
+
+    function applyRxPreset(key, btn) {
+      selectedRx = new Set(RX_PRESETS[key]);
+      btn.parentElement.querySelectorAll(".chip-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderRxMods();
+    }
+
+    function clearRxMods(btn) {
+      selectedRx = new Set();
+      btn.parentElement.querySelectorAll(".chip-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderRxMods();
+    }
+    renderRxMods();
+
+    const STATIC_RX = [
+      { title: "Positive: Monster Effectiveness 20%+", desc: "Highlights high-value T15 waystones with +20% or higher Monster Effectiveness.", rx: "ess:.*([2-9]\\d|\\d{3})%" },
+      { title: "Positive: Monster Rarity 20%+", desc: "Finds T15 waystones with +20%+ Monster Rarity to pair with your ~100% IIR gear.", rx: "r r.*([2-9]\\d|\\d{3})%" },
+      { title: "Tablet: Beckon Warlord Filter", desc: "Pulls Beckon Warlord resets out of a dump tab quickly.", rx: "beckon warlord" },
+      { title: "Stash: Sovereign Diamond & Orbs", desc: "Highlights Pale Sovereign's Demand, Divine Orb, and Fracturing Orb drops.", rx: "pale sovereign|divine orb|fracturing orb" }
+    ];
+
+    document.getElementById("static-rx-cards").innerHTML = STATIC_RX.map(c => `
+      <div class="panel" style="padding:1rem;">
+        <h4 style="margin:0 0 0.25rem;color:var(--gold-bright);font-size:0.93rem;">${c.title}</h4>
+        <p style="margin:0 0 0.7rem;font-size:0.8rem;color:var(--ash);">${c.desc}</p>
+        <div class="regex-output" style="padding:0.6rem 0.75rem;">
+          <span class="regex-str" style="font-size:0.8rem;">${c.rx}</span>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="copyText('${c.rx.replace(/\\/g, "\\\\")}', 'Copied regex!')">Copy</button>
+        </div>
+      </div>
+    `).join("");
+
+    // ==============================
+    // 5. Trade2 Quick-Buy Cards
+    // ==============================
+    const TRADE_LINKS = [
+      { title: "Pale Sovereign's Demand", desc: "Sevira lv 80 headline jewel drop.", url: "https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22type%22%3A%22Pale%20Sovereign%27s%20Demand%20Diamond%22%7D%7D", crimson: true },
+      { title: "Fracturing Orb", desc: "High-tier crafting orb drop.", url: "https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22type%22%3A%22Fracturing%20Orb%22%7D%7D", crimson: false },
+      { title: "Divine Orb", desc: "Live market check & bulk trades.", url: "https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22type%22%3A%22Divine%20Orb%22%7D%7D", crimson: false },
+      { title: "Currency Exchange", desc: "Convert gold & bulk ex/div spreads.", url: "https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast", crimson: true }
+    ];
+
+    document.getElementById("trade-grid").innerHTML = TRADE_LINKS.map(t => `
+      <div class="trade-card">
+        <div>
+          <h4>${t.title}</h4>
+          <p>${t.desc}</p>
+        </div>
+        <a class="trade-link ${t.crimson ? "crimson" : ""}" href="${t.url}" target="_blank" rel="noopener">
+          <span>Open Trade2</span><span>↗</span>
+        </a>
+      </div>
+    `).join("");
+
+    // ==============================
+    // 6. Persisted Checklist
+    // ==============================
+    const CHECKLIST_KEY = "exile_mcp_conquerors_checklist_v1";
+    const CHECKLIST_GROUPS = [
+      {
+        title: "Build & Gear Prep",
+        items: [
+          { id: "c1", text: "Player IIR tuned to ~100% sweet spot without losing move speed" },
+          { id: "c2", text: "Chaos & elemental resistances capped for T15 Warlord arenas" },
+          { id: "c3", text: "Single-target burst setup ready for Sevira (Sanguar Sanctuary lv 80)" },
+          { id: "c4", text: "Dump tab cleared for fast back-to-back cycle resets" }
+        ]
+      },
+      {
+        title: "Batch Map Prep",
+        items: [
+          { id: "c5", text: "20+ T15 Waystones rolled to 6+ mods and checked with 0-FP regex" },
+          { id: "c6", text: "Beckon Warlord resets staged and ready" },
+          { id: "c7", text: "Orbs of Alchemy + Exalted Orbs restocked in currency tab" },
+          { id: "c8", text: "Gold flip targets picked on Currency Exchange" }
+        ]
+      },
+      {
+        title: "Per-Cycle Execution",
+        items: [
+          { id: "c9", text: "Clear Rathmire / Eldra — rush boss, skip dead ends" },
+          { id: "c10", text: "Clear Lazarin / Rithva — dodge heavy projectiles" },
+          { id: "c11", text: "Clear Morukoa / Laukoto & confirm T15 Beckon Warlord reset" },
+          { id: "c12", text: "Kill Sevira (lv 80), log drop in tracker, start next cycle" }
+        ]
+      }
+    ];
+
+    function loadChecklist() {
+      try { return JSON.parse(localStorage.getItem(CHECKLIST_KEY) || "{}"); }
+      catch { return {}; }
+    }
+
+    function saveChecklist(state) {
+      try { localStorage.setItem(CHECKLIST_KEY, JSON.stringify(state)); } catch {}
+    }
+
+    function renderChecklist() {
+      const state = loadChecklist();
+      let total = 0, done = 0;
+      document.getElementById("checklist-grid").innerHTML = CHECKLIST_GROUPS.map(g => {
+        const rows = g.items.map(it => {
+          total++;
+          const checked = !!state[it.id];
+          if (checked) done++;
+          return `<label class="check-item ${checked ? "done" : ""}">
+            <input type="checkbox" ${checked ? "checked" : ""} onchange="toggleCheck('${it.id}', this.checked)" />
+            <span>${it.text}</span>
+          </label>`;
+        }).join("");
+        return `<div class="panel check-group"><h3>${g.title}</h3>${rows}</div>`;
+      }).join("");
+      document.getElementById("check-progress").textContent = `${done} / ${total} checked`;
+      document.getElementById("check-bar").style.width = `${total ? (done / total) * 100 : 0}%`;
+    }
+
+    function toggleCheck(id, val) {
+      const state = loadChecklist();
+      state[id] = val;
+      saveChecklist(state);
+      renderChecklist();
+    }
+
+    function resetChecklist() {
+      saveChecklist({});
+      renderChecklist();
+      showToast("Checklist reset");
+    }
+
+    // ==============================
+    // 7. Copy & Toast Helper
+    // ==============================
+    let toastTimer;
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 2000);
+    }
+
+    function copyText(text, msg) {
+      if (!text || text.startsWith("(")) return;
+      navigator.clipboard.writeText(text).then(() => showToast(msg || "Copied!")).catch(() => {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+        showToast(msg || "Copied!");
+      });
+    }
+
+    // Boot
+    renderTracker();
+    updateCalc();
+    renderChecklist();
+  </script>
+</body>
+</html>

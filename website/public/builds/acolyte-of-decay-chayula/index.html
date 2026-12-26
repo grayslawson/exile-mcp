@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Acolyte of Decay Chayula (Monk) — PoE 2 1.0 / 1.0.1 Build Field Manual</title>
+  <meta name="description" content="Interactive Path of Exile 2 (1.0 / 1.0.1) Build Field Manual for Acolyte of Decay Chayula Monk (#2 Ladder Overall): Whirling Blades + Dreamer's Wrath, 3-tier budget switcher, Spirit 0/1 knapsack calculator, 1.0 support legality, verified 0-FP waystone regex, Trade2 links, and PoB2 dewatering checklist." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --void-ink: #09070d;
+      --obsidian-deep: #110b19;
+      --hull: #181024;
+      --hull-raised: #221633;
+      --seam: #33214a;
+      --seam-bright: #4d3170;
+      --accent: #a855f7;
+      --accent-bright: #d8b4fe;
+      --accent-dim: rgba(168, 85, 247, 0.15);
+      --gold: #f0c36d;
+      --gold-bright: #ffe4a6;
+      --gold-dim: rgba(240, 195, 109, 0.14);
+      --jade: #58d6a3;
+      --jade-dim: rgba(88, 214, 163, 0.13);
+      --amber: #f59e42;
+      --amber-dim: rgba(245, 158, 66, 0.14);
+      --warn: #f07167;
+      --warn-dim: rgba(240, 113, 103, 0.15);
+      --parchment: #f2edf7;
+      --muted: #ad9bbf;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1240px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      background: var(--void-ink);
+      color: var(--parchment);
+      font-family: var(--font-body);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      margin: 0;
+      padding-bottom: 5rem;
+      background:
+        radial-gradient(ellipse 85% 42% at 12% -6%, rgba(168, 85, 247, 0.17), transparent 60%),
+        radial-gradient(ellipse 75% 40% at 88% 12%, rgba(240, 195, 109, 0.08), transparent 60%),
+        radial-gradient(ellipse 65% 45% at 50% 65%, rgba(168, 85, 247, 0.06), transparent 65%),
+        var(--void-ink);
+      min-height: 100vh;
+    }
+    a { color: var(--gold); text-decoration: none; transition: color 0.15s ease; }
+    a:hover { color: var(--gold-bright); }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--accent-bright);
+      outline-offset: 2px;
+    }
+    code, .mono { font-family: var(--font-mono); }
+
+    .topbar {
+      position: sticky;
+      top: 40px;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(9, 7, 13, 0.9);
+      border-bottom: 1px solid var(--seam);
+    }
+    .topbar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0.7rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      font-size: 0.92rem;
+      color: var(--parchment);
+      white-space: nowrap;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent-bright), var(--accent));
+      box-shadow: 0 0 12px var(--accent);
+    }
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 0.9rem;
+      font-size: 0.79rem;
+      font-weight: 500;
+    }
+    .nav-links a { color: var(--muted); padding: 0.2rem 0; border-bottom: 1px solid transparent; }
+    .nav-links a:hover { color: var(--accent-bright); border-bottom-color: var(--accent); }
+    .patch-pill {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      border: 1px solid rgba(168, 85, 247, 0.5);
+      background: var(--accent-dim);
+      color: var(--accent-bright);
+      white-space: nowrap;
+    }
+
+    .hero {
+      position: relative;
+      border-bottom: 1px solid var(--seam);
+      background:
+        linear-gradient(180deg, rgba(17, 11, 25, 0.45) 0%, rgba(9, 7, 13, 0.96) 100%),
+        repeating-linear-gradient(135deg, rgba(168, 85, 247, 0.04) 0px, rgba(168, 85, 247, 0.04) 1px, transparent 1px, transparent 28px);
+    }
+    .hero-inner { max-width: var(--max-w); margin: 0 auto; padding: 3.6rem 1.25rem 2.75rem; }
+    .hero-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent-bright);
+      padding: 0.28rem 0.75rem;
+      border-radius: 999px;
+      border: 1px solid rgba(168, 85, 247, 0.48);
+      background: rgba(9, 7, 13, 0.82);
+      margin-bottom: 1rem;
+    }
+    .hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2.1rem, 4.3vw, 3.45rem);
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: 0.02em;
+      margin: 0 0 0.85rem;
+      max-width: 24ch;
+      color: #f8f2ff;
+      text-shadow: 0 8px 32px rgba(0, 0, 0, 0.7);
+    }
+    .hero-sub { font-size: 1.02rem; color: #e2d5ef; max-width: 68ch; margin: 0 0 1.5rem; }
+    .hero-cta-row { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-bottom: 2rem; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.86rem;
+      font-weight: 600;
+      padding: 0.62rem 1.1rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.12s ease, filter 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary {
+      background: linear-gradient(180deg, #b873ff 0%, #7e22ce 100%);
+      color: #fff9ff;
+      border-color: #d8b4fe;
+      box-shadow: 0 4px 20px rgba(168, 85, 247, 0.34);
+    }
+    .btn-primary:hover { color: #fff; filter: brightness(1.06); }
+    .btn-ghost {
+      background: rgba(24, 16, 36, 0.88);
+      color: var(--parchment);
+      border-color: var(--seam-bright);
+    }
+    .btn-ghost:hover { border-color: var(--accent); color: var(--accent-bright); }
+
+    .tier-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.85rem;
+      padding: 0.85rem 1rem;
+      border-radius: var(--radius);
+      background: rgba(24, 16, 36, 0.92);
+      border: 1px solid var(--seam-bright);
+      margin-bottom: 1.4rem;
+    }
+    .tier-label { font-family: var(--font-mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); }
+    .tier-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .tier-btn {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 0.5rem 0.9rem;
+      border-radius: 999px;
+      border: 1px solid var(--seam-bright);
+      background: var(--obsidian-deep);
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tier-btn:hover { color: var(--parchment); border-color: var(--accent); }
+    .tier-btn.active {
+      background: linear-gradient(180deg, rgba(168, 85, 247, 0.3), rgba(168, 85, 247, 0.14));
+      border-color: var(--accent-bright);
+      color: #faf4ff;
+      box-shadow: 0 0 16px rgba(168, 85, 247, 0.25);
+    }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; }
+    .kpi-card {
+      background: rgba(17, 11, 25, 0.92);
+      border: 1px solid var(--seam);
+      border-top: 2px solid var(--accent);
+      border-radius: var(--radius-sm);
+      padding: 0.9rem 1rem;
+    }
+    .kpi-card.gold { border-top-color: var(--gold); }
+    .kpi-card.jade { border-top-color: var(--jade); }
+    .kpi-card.amber { border-top-color: var(--amber); }
+    .kpi-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.71rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 0.35rem;
+      gap: 0.35rem;
+    }
+    .kpi-val { font-family: var(--font-mono); font-size: 1.32rem; font-weight: 700; color: var(--accent-bright); }
+    .kpi-card.gold .kpi-val { color: var(--gold); }
+    .kpi-card.jade .kpi-val { color: #83e6be; }
+    .kpi-card.amber .kpi-val { color: #ffbc70; }
+    .kpi-note { font-size: 0.76rem; color: var(--muted); margin-top: 0.25rem; }
+
+    .prov {
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      padding: 0.14rem 0.48rem;
+      border-radius: 999px;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .prov-data { background: var(--jade-dim); color: #83e6be; border: 1px solid rgba(88, 214, 163, 0.38); }
+    .prov-est { background: var(--gold-dim); color: var(--gold-bright); border: 1px solid rgba(240, 195, 109, 0.4); }
+    .prov-warn { background: var(--warn-dim); color: #ff9c94; border: 1px solid rgba(240, 113, 103, 0.45); }
+    .prov-cap { background: var(--accent-dim); color: var(--accent-bright); border: 1px solid rgba(168, 85, 247, 0.45); }
+
+    .container { max-width: var(--max-w); margin: 0 auto; padding: 0 1.25rem; }
+    section { padding: 3.1rem 0; border-bottom: 1px solid rgba(51, 33, 74, 0.65); }
+    section:last-of-type { border-bottom: none; }
+    .sec-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-bottom: 1.5rem; }
+    .sec-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent-bright);
+      margin-bottom: 0.3rem;
+    }
+    h2 { font-family: var(--font-display); font-size: clamp(1.45rem, 2.5vw, 2rem); font-weight: 700; margin: 0; color: #f8f2ff; }
+    .sec-desc { color: var(--muted); max-width: 68ch; margin: 0.35rem 0 0; font-size: 0.94rem; }
+
+    .panel { background: var(--hull); border: 1px solid var(--seam); border-radius: var(--radius); padding: 1.2rem 1.3rem; }
+    .panel.raised { background: var(--hull-raised); border-color: var(--seam-bright); }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0.9rem; }
+    .callout {
+      border-left: 3px solid var(--accent);
+      background: rgba(168, 85, 247, 0.08);
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      padding: 0.85rem 1.05rem;
+      font-size: 0.88rem;
+      color: #eadcf8;
+    }
+    .callout.gold { border-left-color: var(--gold); background: rgba(240, 195, 109, 0.08); color: #f5ebd5; }
+    .callout.jade { border-left-color: var(--jade); background: rgba(88, 214, 163, 0.08); color: #daf5e9; }
+    .callout strong { color: #fff; }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--seam); border-radius: var(--radius); background: var(--hull); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { padding: 0.72rem 0.9rem; text-align: left; border-bottom: 1px solid rgba(51, 33, 74, 0.65); vertical-align: top; }
+    th {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--gold);
+      background: var(--obsidian-deep);
+      white-space: nowrap;
+    }
+    tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: rgba(255, 255, 255, 0.02); }
+
+    .spirit-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0.9rem; margin-bottom: 1rem; }
+    .field label {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      color: var(--muted);
+      margin-bottom: 0.35rem;
+    }
+    .field input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+    .spirit-meter {
+      height: 14px;
+      border-radius: 999px;
+      background: var(--obsidian-deep);
+      border: 1px solid var(--seam-bright);
+      overflow: hidden;
+      margin: 0.75rem 0;
+    }
+    .spirit-fill {
+      height: 100%;
+      width: 50%;
+      background: linear-gradient(90deg, var(--jade), #83e6be);
+      transition: width 0.2s ease, background 0.2s ease;
+    }
+    .spirit-fill.over { background: linear-gradient(90deg, var(--warn), #ff6b6b); }
+    .aura-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.65rem; }
+    .aura-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.65rem;
+      padding: 0.72rem 0.85rem;
+      border-radius: var(--radius-sm);
+      background: var(--obsidian-deep);
+      border: 1px solid var(--seam);
+      cursor: pointer;
+      transition: border-color 0.15s ease;
+    }
+    .aura-item:hover { border-color: var(--accent); }
+    .aura-item input { margin-top: 0.2rem; accent-color: var(--accent); cursor: pointer; }
+    .aura-meta { flex: 1; font-size: 0.82rem; }
+    .aura-title { display: flex; justify-content: space-between; gap: 0.5rem; font-weight: 600; color: #f8f2ff; }
+    .aura-cost { font-family: var(--font-mono); color: var(--gold); font-size: 0.78rem; white-space: nowrap; }
+    .aura-note { font-size: 0.75rem; color: var(--muted); margin-top: 0.18rem; }
+
+    .regex-box {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      background: var(--obsidian-deep);
+      border: 1px solid var(--seam-bright);
+      border-radius: var(--radius-sm);
+      padding: 0.55rem 0.7rem;
+      margin-top: 0.45rem;
+    }
+    .regex-str { flex: 1; font-family: var(--font-mono); font-size: 0.84rem; color: var(--gold-bright); word-break: break-all; }
+    .copy-btn {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 0.38rem 0.75rem;
+      border-radius: 6px;
+      border: 1px solid var(--seam-bright);
+      background: var(--hull-raised);
+      color: var(--parchment);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .copy-btn:hover { border-color: var(--gold); color: var(--gold-bright); }
+    .copy-btn.copied { background: var(--jade-dim); border-color: var(--jade); color: #83e6be; }
+
+    .trade-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(265px, 1fr)); gap: 0.8rem; }
+    .trade-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.7rem;
+      padding: 0.95rem 1.05rem;
+      border-radius: var(--radius-sm);
+      background: var(--hull);
+      border: 1px solid var(--seam);
+    }
+    .trade-card h4 { margin: 0 0 0.2rem; font-size: 0.92rem; color: #f8f2ff; }
+    .trade-card p { margin: 0; font-size: 0.79rem; color: var(--muted); }
+    .trade-link {
+      display: inline-flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      padding: 0.45rem 0.75rem;
+      border-radius: 6px;
+      border: 1px solid rgba(240, 195, 109, 0.42);
+      background: var(--gold-dim);
+      color: var(--gold-bright);
+    }
+    .trade-link:hover { background: rgba(240, 195, 109, 0.22); }
+
+    .audit-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.7rem;
+      padding: 0.75rem 0.9rem;
+      border-radius: var(--radius-sm);
+      background: var(--obsidian-deep);
+      border: 1px solid var(--seam);
+      cursor: pointer;
+    }
+    .audit-item input { margin-top: 0.22rem; accent-color: var(--jade); cursor: pointer; }
+    .audit-item.done { border-color: rgba(88, 214, 163, 0.45); background: rgba(88, 214, 163, 0.06); }
+    .audit-item.done strong { text-decoration: line-through; color: #83e6be; }
+
+    .step-card {
+      position: relative;
+      padding: 1rem 1.05rem;
+      border-radius: var(--radius-sm);
+      background: var(--obsidian-deep);
+      border: 1px solid var(--seam);
+      border-left: 3px solid var(--accent);
+    }
+    .step-num { font-family: var(--font-mono); font-size: 0.7rem; color: var(--gold); text-transform: uppercase; letter-spacing: 0.08em; }
+    .step-card h4 { margin: 0.2rem 0 0.35rem; font-size: 0.95rem; color: #f8f2ff; }
+    .step-card p { margin: 0; font-size: 0.82rem; color: var(--muted); }
+
+    .mono-chip {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      padding: 0.12rem 0.45rem;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--parchment);
+    }
+    .chip-removed {
+      background: var(--warn-dim);
+      border-color: rgba(240, 113, 103, 0.45);
+      color: #ffaba4;
+      text-decoration: line-through;
+    }
+    ul.clean { margin: 0.45rem 0 0; padding-left: 1.15rem; font-size: 0.86rem; color: #e2d5ef; }
+    ul.clean li { margin-bottom: 0.35rem; }
+    footer { padding: 2rem 0 1rem; color: var(--muted); font-size: 0.8rem; text-align: center; }
+
+    @media (max-width: 720px) {
+      .nav-links { display: none; }
+      .hero-inner { padding-top: 2.6rem; }
+    }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      height: 40px;
+      width: 100%;
+      background: rgba(7, 7, 11, 0.96);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(214, 173, 96, 0.24);
+      font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    }
+    #exile-global-topbar .egb-inner {
+      max-width: 1240px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    #exile-global-topbar .egb-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      color: #f3ecdd;
+      text-decoration: none;
+      font-family: "Cinzel", Georgia, serif;
+      font-weight: 700;
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      flex: none;
+    }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav {
+      display: flex;
+      align-items: center;
+      gap: 0.15rem;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.24rem 0.58rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: #a7a2b8;
+      text-decoration: none;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    #exile-global-topbar .egb-nav a:hover { color: #f3ecdd; background: rgba(214, 173, 96, 0.1); }
+    #exile-global-topbar .egb-nav a.egb-active { color: #f2c977; background: rgba(214, 173, 96, 0.14); font-weight: 600; }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp">
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/" class="egb-active" aria-current="page">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#top" class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>ACOLYTE OF DECAY CHAYULA</span>
+      </a>
+      <nav class="nav-links" aria-label="Page sections">
+        <a href="#tiers">Budget Tiers</a>
+        <a href="#spirit">Spirit Knapsack</a>
+        <a href="#skills">Skills &amp; Supports</a>
+        <a href="#gear">Gear &amp; Crafting</a>
+        <a href="#tree">Passive &amp; Ascendancy</a>
+        <a href="#regex">Waystone Regex</a>
+        <a href="#trade">Trade2</a>
+        <a href="#audit">PoB2 Audit</a>
+      </nav>
+      <span class="patch-pill">PoE 2 · 1.0 / 1.0.1</span>
+    </div>
+  </header>
+
+  <div class="hero" id="top">
+    <div class="hero-inner">
+      <div class="hero-kicker">Monk · Acolyte of Chayula · #2 Ladder Overall (Jungroan / Mobalytics)</div>
+      <h1>Acolyte of Decay Chayula Field Manual</h1>
+      <p class="hero-sub">
+        Blistering <strong>Whirling Blades + Dreamer's Wrath</strong> chaos-melee mapper and ladder powerhouse popularized by Jungroan. Scales rapid multi-hit movement, Darkness / Chaos sustain, and hybrid Evasion/ES + <strong>40% Deflection</strong> while staying 100% honest about PoE 2 1.0 mechanics.
+      </p>
+      <div class="hero-cta-row">
+        <a class="btn btn-primary" href="#spirit">Open Spirit Calculator</a>
+        <a class="btn btn-ghost" href="#regex">Copy 0-FP Waystone Regex</a>
+        <a class="btn btn-ghost" href="#audit">Run PoB2 Dewatering Audit</a>
+      </div>
+
+      <div class="tier-bar" id="tiers">
+        <div>
+          <div class="tier-label">Interactive Budget Tier Switcher</div>
+          <div style="font-size:0.8rem;color:var(--muted);">Switches KPI targets, defensive benchmarks, gear milestones &amp; upgrade order below.</div>
+        </div>
+        <div class="tier-buttons" role="tablist" aria-label="Budget tier">
+          <button class="tier-btn active" data-tier="starter" onclick="setTier('starter')">Starter &lt;6 div</button>
+          <button class="tier-btn" data-tier="mid" onclick="setTier('mid')">Mid 20–50 div</button>
+          <button class="tier-btn" data-tier="endgame" onclick="setTier('endgame')">Endgame 110+ div</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid" id="kpiGrid"></div>
+    </div>
+  </div>
+
+  <main class="container">
+    <section id="mechanics">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">01 · Core Loop &amp; Authoritative 1.0 Rules</div>
+          <h2>How Whirling Blades + Dreamer's Wrath Scales in 1.0</h2>
+          <p class="sec-desc">Ranked #2 overall on early 1.0 ladders because <strong>Whirling Blades</strong> fuses movement and hit-rate into a single button while <strong>Dreamer's Wrath</strong> rewards aggressive Breach/Chayula tempo.</p>
+        </div>
+        <span class="prov prov-data">1.0 game data</span>
+      </div>
+
+      <div class="grid-3">
+        <div class="panel">
+          <div class="sec-eyebrow" style="color:var(--gold);">Zero-Downtime Movement</div>
+          <h3 style="margin:0.15rem 0 0.45rem;font-size:1.02rem;color:#f8f2ff;">Whirling Blades &rarr; Dreamer's Wrath</h3>
+          <p style="margin:0;font-size:0.85rem;color:var(--muted);">
+            <strong>Whirling Blades</strong> dashes through packs continuously while generating rapid hit volume to keep <strong>Dreamer's Wrath</strong>, Chaos Flames, and leech/ES recovery permanently active across dense T15–T16 Ritual, Breach, and Expedition lanes.
+          </p>
+        </div>
+        <div class="panel">
+          <div class="sec-eyebrow" style="color:var(--accent-bright);">Darkness &amp; Spirit Tradeoff</div>
+          <h3 style="margin:0.15rem 0 0.45rem;font-size:1.02rem;color:#f8f2ff;">Watch Your Spirit Pool</h3>
+          <p style="margin:0;font-size:0.85rem;color:var(--muted);">
+            Acolyte of Chayula nodes interact heavily with <strong>Darkness</strong> and Chaos damage. Double-check how much unreserved Spirit remains before forcing extra Heralds — use the 0/1 knapsack calculator below to keep every toggle legal.
+          </p>
+        </div>
+        <div class="panel">
+          <div class="sec-eyebrow" style="color:var(--jade);">Hard Defensive Caps</div>
+          <h3 style="margin:0.15rem 0 0.45rem;font-size:1.02rem;color:#f8f2ff;">50% Block &amp; 2&times; Chaos vs ES</h3>
+          <p style="margin:0;font-size:0.85rem;color:var(--muted);">
+            Default Block cap is <strong>50% unified</strong> (Attack + Spell combined). <strong>Deflection</strong> reduces incoming hit damage by <strong>40%</strong>. Chaos hits deal <strong>2&times; damage to ES</strong> (not bypassing ES). <strong>CI grants Bleed immunity</strong>. <strong>Sorcery Ward</strong> caps at <strong>5,000</strong>.
+          </p>
+        </div>
+      </div>
+
+      <div class="callout gold" style="margin-top:1rem;">
+        <strong>Slot Skill-Level Caps [1.0 game data]:</strong> Gloves cap at <strong>+2 Melee Skills</strong> &middot; Amulet caps at <strong>+3 specific (+1 All Skills)</strong> &middot; 1H weapons cap at <strong>+4</strong> &middot; 2H weapons cap at <strong>+5</strong>. Do not overpay for impossible PoE 1 roll ranges.
+      </div>
+    </section>
+
+    <section id="tier-targets">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">02 · Budget-Scaled Targets</div>
+          <h2>Defensive Benchmarks &amp; Upgrade Priority <span id="activeTierLabel" style="color:var(--gold);font-family:var(--font-mono);font-size:1rem;">(Starter &lt;6 div)</span></h2>
+          <p class="sec-desc">Performance ratings are community estimates — import your character into PoB2 and set Pinnacle Boss config to inspect real hit DPS and Chaos uptime.</p>
+        </div>
+        <span class="prov prov-est">Community estimate</span>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel raised">
+          <h3 style="margin:0 0 0.65rem;font-size:0.98rem;color:var(--gold);">Defensive Targets (Current Tier)</h3>
+          <ul class="clean" id="defenseList"></ul>
+        </div>
+        <div class="panel raised">
+          <h3 style="margin:0 0 0.65rem;font-size:0.98rem;color:var(--accent-bright);">DPS-per-div Upgrade Order (Current Tier)</h3>
+          <ol class="clean" id="upgradeOrder" style="padding-left:1.25rem;margin:0.45rem 0 0;font-size:0.86rem;color:#e2d5ef;"></ol>
+        </div>
+      </div>
+    </section>
+
+    <section id="spirit">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">03 · Interactive 0/1 Knapsack Solver</div>
+          <h2>Spirit Reservation Calculator</h2>
+          <p class="sec-desc">Toggle Monk defensive reserves (<em>Ghost Dance</em>, <em>Wind Dancer</em>) and utility/meta options against your Campaign + Amulet + Body Armour Spirit total.</p>
+        </div>
+        <span id="spiritStatusBadge" class="prov prov-data">LEGAL</span>
+      </div>
+
+      <div class="panel raised">
+        <div class="spirit-controls">
+          <div class="field">
+            <label for="spCampaign"><span>Campaign Base Spirit</span><span id="spCampaignVal" class="mono">100</span></label>
+            <input type="range" id="spCampaign" min="60" max="120" step="10" value="100" oninput="updateSpirit()" />
+          </div>
+          <div class="field">
+            <label for="spAmulet"><span>Amulet Spirit Roll</span><span id="spAmuletVal" class="mono">30</span></label>
+            <input type="range" id="spAmulet" min="0" max="60" step="1" value="30" oninput="updateSpirit()" />
+          </div>
+          <div class="field">
+            <label for="spBody"><span>Body Armour / Offhand Spirit</span><span id="spBodyVal" class="mono">30</span></label>
+            <input type="range" id="spBody" min="0" max="80" step="1" value="30" oninput="updateSpirit()" />
+          </div>
+        </div>
+
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0.5rem;">
+          <div class="mono" style="font-size:0.95rem;">
+            Reserved: <strong id="spReserved" style="color:var(--gold);">0</strong> / <strong id="spTotal" style="color:#fff;">160</strong> Spirit
+            &nbsp;&middot;&nbsp; Remaining: <strong id="spRemain" style="color:#83e6be;">160</strong>
+          </div>
+          <div id="spHint" style="font-size:0.8rem;color:var(--muted);"></div>
+        </div>
+        <div class="spirit-meter"><div class="spirit-fill" id="spFill"></div></div>
+
+        <div class="aura-list" id="auraList"></div>
+      </div>
+    </section>
+
+    <section id="skills">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">04 · Verified Gem Links &amp; Legality</div>
+          <h2>Skill Gem &amp; 1.0 Support Legality Table</h2>
+          <p class="sec-desc">All standard supports obey <strong>per-skill uniqueness</strong> and add <strong>+5 Str/Dex/Int</strong> per socketed support. <strong>Lineage Supports are capped at 1 copy per character.</strong></p>
+        </div>
+        <span class="prov prov-cap">1 Lineage Cap</span>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Skill</th>
+              <th>Role</th>
+              <th>Legal 1.0 Support Links</th>
+              <th>Legality &amp; Scaling Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong style="color:#f8f2ff;">Whirling Blades</strong><br><span class="mono" style="font-size:0.74rem;color:var(--gold);">6-Link Main</span></td>
+              <td>Continuous dash-cleave mapper &amp; hit generator</td>
+              <td>
+                <span class="mono-chip">Close Combat II</span>
+                <span class="mono-chip">Faster Attacks</span>
+                <span class="mono-chip">Chaos Mastery</span>
+                <span class="mono-chip">Rageforged</span>
+                <span class="mono-chip">Elemental Penetration</span>
+              </td>
+              <td><span class="prov prov-data">Per-skill unique</span> Swap lowest utility link for <strong>1x Lineage Support</strong> endgame (strict 1-copy cap per character). Keep pure chaos/phys scaling aligned with weapon rolls.</td>
+            </tr>
+            <tr>
+              <td><strong style="color:#f8f2ff;">Dreamer's Wrath</strong><br><span class="mono" style="font-size:0.74rem;color:var(--gold);">Burst Payoff</span></td>
+              <td>Chayula burst window &amp; boss finisher</td>
+              <td>
+                <span class="mono-chip">Concentrated Effect</span>
+                <span class="mono-chip">Chaos Mastery</span>
+                <span class="mono-chip">Close Combat II</span>
+              </td>
+              <td><span class="prov prov-data">Legal</span> Per-skill uniqueness allows reusing families like <em>Close Combat II</em> across a separate skill gem!</td>
+            </tr>
+            <tr>
+              <td><strong style="color:#f8f2ff;">Despair / Curse</strong><br><span class="mono" style="font-size:0.74rem;color:var(--gold);">Boss Debuff</span></td>
+              <td>Shreds monster chaos resistance on Pinnacle Bosses</td>
+              <td>
+                <span class="mono-chip">Heightened Curse</span>
+                <span class="mono-chip">Increased Area of Effect</span>
+              </td>
+              <td><span class="prov prov-est">Optional swap</span> High value when pushing Pinnacle Bosses with high chaos resistance.</td>
+            </tr>
+            <tr>
+              <td><strong style="color:#f8f2ff;">Ghost Dance</strong><br><span class="mono" style="font-size:0.74rem;color:var(--gold);">30 Spirit</span></td>
+              <td>Recovers ES on hit using Evasion rating</td>
+              <td>
+                <span class="mono-chip">Persisting</span>
+              </td>
+              <td><span class="prov prov-data">Spirit tracked</span> Mandatory survivability pillar while dashing directly through dense packs.</td>
+            </tr>
+            <tr>
+              <td><strong style="color:#f8f2ff;">Utility / Guard</strong><br><span class="mono" style="font-size:0.74rem;color:var(--gold);">Support</span></td>
+              <td>Accuracy &amp; mana smoothing</td>
+              <td>
+                <span class="mono-chip">Precision</span>
+                <span class="mono-chip">Clarity</span>
+              </td>
+              <td><span class="prov prov-data">Attribute check</span> Remember every socketed support adds <strong>+5 Str/Dex/Int</strong> requirement tax.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout" style="margin-top:1rem;">
+        <strong>Removed / Illegal 1.0 Supports — DO NOT SOCKET OR SEARCH:</strong>
+        <div style="margin-top:0.45rem;display:flex;flex-wrap:wrap;gap:0.4rem;">
+          <span class="mono-chip chip-removed">Cold/Fire/Lightning Penetration</span>
+          <span class="mono-chip chip-removed">Glaciation</span>
+          <span class="mono-chip chip-removed">Volatility</span>
+          <span class="mono-chip chip-removed">Ballistics</span>
+          <span class="mono-chip chip-removed">Armour Break I–III</span>
+          <span class="mono-chip chip-removed">Bleed I–IV</span>
+          <span class="mono-chip chip-removed">Poison I–III</span>
+          <span class="mono-chip chip-removed">Pinpoint Critical</span>
+          <span class="mono-chip chip-removed">Incision</span>
+          <span class="mono-chip chip-removed">Rapid Attacks III</span>
+        </div>
+        <div style="margin-top:0.4rem;font-size:0.8rem;color:var(--muted);">Never slot legacy <em>Poison I–III</em>, <em>Volatility</em>, or <em>Rapid Attacks III</em> into chaos-melee templates.</div>
+      </div>
+    </section>
+
+    <section id="gear">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">05 · Gear Targets &amp; 1.0 Crafting Rules</div>
+          <h2>Gear Slot Priority &amp; Live-Catalog Crafting</h2>
+          <p class="sec-desc">Tier 1 (<strong>T1</strong>) is the <strong>BEST</strong> mod tier in PoE 2. Only live 1.0 crafting levers — no Orb of Scouring, Orb of Alteration, Crafting Bench, Expedition Recombinator, Omen of Recombination, or Omen of Corruption.</p>
+        </div>
+        <span class="prov prov-data">T1 = Best</span>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Slot (Priority)</th>
+              <th>Current Tier Target</th>
+              <th>Key Affix / ilvl Sweetspot &amp; 1.0 Crafting Plan</th>
+            </tr>
+          </thead>
+          <tbody id="gearTableBody"></tbody>
+        </table>
+      </div>
+
+      <div class="callout jade" style="margin-top:1rem;">
+        <strong>1.0 Crafting Reminder:</strong> Apply <strong>+20% Quality</strong> (Whetstone/Scrap) and sockets <em>before</em> spending Omens. Desecrated mods <strong>cannot be fractured</strong>; clean unwanted Desecrates safely with <strong>Omen of Light + Orb of Annulment</strong>.
+      </div>
+    </section>
+
+    <section id="tree">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">06 · Ascendancy &amp; Passive Routing</div>
+          <h2>Acolyte of Chayula Ascendancy Order</h2>
+          <p class="sec-desc">Respec passive points with <strong>Gold via The Hooded One</strong> (no Orb of Regret in PoE 2). Lean into Monk's Evasion/ES hybrid corner of the tree for massive speed and recovery.</p>
+        </div>
+        <span class="prov prov-data">Monk · 1.0</span>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0.9rem;">
+        <div class="step-card">
+          <div class="step-num">Ascendancy 1 (Pts 1–2)</div>
+          <h4>Chaos Conversion / Flames</h4>
+          <p>Ignites early extra-chaos scaling across Whirling Blades hits and makes campaign &amp; white-map packs melt smoothly.</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">Ascendancy 2 (Pts 3–4)</div>
+          <h4>Dreamer's Wrath / Sustain</h4>
+          <p>Core recovery &amp; damage tempo spike that turns dense Breach and Ritual waves into effortless dash chains.</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">Ascendancy 3 (Pts 5–6)</div>
+          <h4>Chaos Res / Darkness Utility</h4>
+          <p>Hardens survivability against T15–T16 Ritual chaos projectiles while scaling Chaos damage headroom.</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">Ascendancy 4 (Pts 7–8)</div>
+          <h4>Capstone / Void Tempo</h4>
+          <p>Finishes high-investment chaos multiplier and speed ceiling for #2-ladder-style mapping pace.</p>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:1rem;">
+        <h3 style="margin:0 0 0.5rem;font-size:0.95rem;color:var(--gold);">Core Passive Tree Cluster Priorities</h3>
+        <div class="grid-3">
+          <div><strong style="color:#fff;">Offense:</strong><ul class="clean"><li>Attack speed, melee damage &amp; chaos scaling</li><li>Movement/dash tempo synergy for Whirling Blades</li><li>Accuracy rating to cap hit chance vs evasive rares</li></ul></div>
+          <div><strong style="color:#fff;">Defense:</strong><ul class="clean"><li>Hybrid Evasion/ES + Ghost Dance recovery</li><li>Deflection rating (<strong>40% hit reduction</strong> on trigger)</li><li>Stun Threshold &amp; Chaos Res (2&times; Chaos vs ES)</li></ul></div>
+          <div><strong style="color:#fff;">1.0 Tree Traps to Avoid:</strong><ul class="clean"><li>Removed jewel mods (no Crit Chance / Bleed-on-Hit / Incision on jewels)</li><li>Don't over-reserve Spirit if relying on Darkness</li><li>Budget +5 attr per socketed support gem</li></ul></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="regex">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">07 · Compiled Against src/data/waystone-mods.ts</div>
+          <h2>Verified 0-FP Waystone Danger Regex</h2>
+          <p class="sec-desc">Verified against all <strong>32 PoE 2 1.0 Waystone explicit mods</strong> and all <strong>19 header/property lines</strong> (e.g., <code>Monster Effectiveness</code>, <code>(augmented)</code>) with <strong>0 false positives / 0 false negatives</strong>. Every string fits under PoE 2's 50-char search limit.</p>
+        </div>
+        <span class="prov prov-data">0 FP / 0 FN Verified</span>
+      </div>
+
+      <div class="grid-2" id="regexGrid"></div>
+
+      <div class="table-wrap" style="margin-top:1rem;">
+        <table>
+          <thead>
+            <tr><th>Excluded Mod</th><th>Exact Token</th><th>Why Acolyte of Decay Dodges It</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Players have less Recovery Rate of Life and ES</td><td><span class="mono-chip">f l</span></td><td>Chokes Ghost Dance &amp; leech sustain inside pack dashes.</td></tr>
+            <tr><td>-X% maximum Player Resistances</td><td><span class="mono-chip">% ma</span></td><td>Multiplies elemental burst when Whirling through packs.</td></tr>
+            <tr><td>Monster Damage Penetrates Elemental Resistances</td><td><span class="mono-chip">tes</span></td><td>Cuts through capped resistances on dense ranged packs.</td></tr>
+            <tr><td>Players are periodically Cursed with Temporal Chains</td><td><span class="mono-chip">emp</span></td><td>Directly slows dash speed, clear tempo &amp; Dreamer's Wrath uptime.</td></tr>
+            <tr><td>Players are periodically Cursed with Enfeeble</td><td><span class="mono-chip">eble</span></td><td>Drops both melee hit output and recovery-per-hit scaling.</td></tr>
+            <tr><td>Monsters have increased Stun Buildup</td><td><span class="mono-chip">bui</span></td><td>Interrupting Whirling Blades mid-pack is the #1 death cause.</td></tr>
+            <tr><td>Monsters have increased Accuracy Rating</td><td><span class="mono-chip">cc</span></td><td>Shreds Evasion / Ghost Dance defensive layer.</td></tr>
+            <tr><td>Monsters have increased Crit Chance &amp; Damage Bonus</td><td><span class="mono-chip">nu</span></td><td>Dangerous one-shot potential in high-tier Rituals.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="trade">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">08 · Zero-Rate-Limit Trade2 Links</div>
+          <h2>Trade2 Gear &amp; Currency Exchange Links</h2>
+          <p class="sec-desc">Direct links to <strong>Conquerors of Wraeclast</strong> Trade2 search &amp; Currency Exchange (live prices shift fast — verify stock before buying).</p>
+        </div>
+        <span class="prov prov-est">Check live stock</span>
+      </div>
+      <div class="trade-grid" id="tradeGrid"></div>
+    </section>
+
+    <section id="audit">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">09 · Anti-Inflation Verification</div>
+          <h2>PoB2 Dewatering Audit Checklist</h2>
+          <p class="sec-desc">Before trusting any Acolyte of Chayula PoB2 link or showcase clip, run through every check below to strip unrealistic configs.</p>
+        </div>
+        <span class="prov prov-data" id="auditProgress">0 / 7 Checked</span>
+      </div>
+
+      <div class="panel raised">
+        <div class="grid-2" id="auditGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Acolyte of Decay Chayula (Monk) Field Manual · Path of Exile 2 (1.0 / 1.0.1) · Verified against <code>src/data/waystone-mods.ts</code> &amp; 1.0 mechanics
+  </footer>
+
+<script>
+    const TIERS = {
+      starter: {
+        label: 'Starter <6 div',
+        kpis: [
+          { lbl: 'Budget Target', prov: 'Community est.', pcls: 'prov-est', val: '< 6 div', note: 'Fast T1–T12 atlas clear', cls: 'gold' },
+          { lbl: 'Core Loop', prov: '1.0 game data', pcls: 'prov-data', val: 'Whirling + Wrath', note: 'Zero-downtime dash mapping', cls: '' },
+          { lbl: 'Chaos / ES Rule', prov: '1.0 game data', pcls: 'prov-data', val: '2x Chaos vs ES', note: 'Patch Chaos Res early on Monk', cls: 'jade' },
+          { lbl: 'Boss / Clear Rating', prov: 'Community est.', pcls: 'prov-est', val: 'A- / S-', note: 'Top-speed ladder starter pace', cls: 'amber' }
+        ],
+        defenses: [
+          '<strong>Resistances:</strong> 75% Elemental capped + 30%+ Chaos Res (easy with Chayula).',
+          '<strong>Hybrid Eva/ES:</strong> Run <em>Ghost Dance</em> + <em>Wind Dancer</em> on 20% Quality bases.',
+          '<strong>Deflection:</strong> Layer early evasion/deflection for <strong>40% hit reduction</strong>.',
+          '<strong>Stun Safety:</strong> Keep Stun Threshold healthy so packs don\'t stop your spin.'
+        ],
+        upgrades: [
+          '<strong>High-Attack-Speed + High-Base-DMG Weapon</strong> (#1 DPS-per-div jump).',
+          '<strong>5L &rarr; 6L Whirling Blades</strong> via Greater/Perfect Jeweller\'s Orb.',
+          '<strong>+1/+2 Melee Skills Gloves</strong> (hard cap +2 Melee in 1.0) with attack speed.',
+          '<strong>Amulet with +30 Spirit &amp; Life/ES</strong> to stabilize Spirit reserves.',
+          '<strong>25–30% Movement Speed Boots</strong> with Elemental/Chaos Res.'
+        ],
+        gear: [
+          ['Weapon (1 — #1 DPS/div)', 'High-AS / High-DMG Rare (~2 div)', 'ilvl 75+; local % dmg + flat dmg + attack speed. Quality 20% first.'],
+          ['Offhand', 'Rare High-Eva/ES or Dual-Wield', 'If using shield, note 50% unified Block cap in PoE 2 1.0.'],
+          ['Body Armour', 'Hybrid Eva/ES + 30+ Spirit', 'Prefix Life/ES + % Eva/ES; Suffix resistances + Str/Dex.'],
+          ['Gloves', '+1–2 Melee Skills + Attack Speed', 'Hard cap is +2 Melee Skills in PoE 2 1.0.'],
+          ['Amulet', '30+ Spirit + Life/ES + Attrs', 'Cap is +3 specific / +1 All. Cover +5 attr tax per support.'],
+          ['Helmet / Boots / Belt / Rings', '25%+ MS Boots + Flat DMG Rings', 'Prioritize accuracy and Chaos Res above 30%.']
+        ]
+      },
+      mid: {
+        label: 'Mid 20–50 div',
+        kpis: [
+          { lbl: 'Budget Target', prov: 'Community est.', pcls: 'prov-est', val: '20–50 div', note: 'Juiced T15–T16 Breach / Ritual', cls: 'gold' },
+          { lbl: 'Core Tempo', prov: 'Community est.', pcls: 'prov-est', val: '#2 Ladder Tier', note: 'Blazing clear + smooth bosses', cls: '' },
+          { lbl: 'Spirit Target', prov: '1.0 game data', pcls: 'prov-data', val: '160–185 Spirit', note: 'Ghost Dance + Wind Dancer + Clarity', cls: 'jade' },
+          { lbl: 'Boss / Clear Rating', prov: 'Community est.', pcls: 'prov-est', val: 'A+ / S+', note: 'High-hit-rate Dreamer\'s Wrath', cls: 'amber' }
+        ],
+        defenses: [
+          '<strong>Capped Resists:</strong> 75% Ele &amp; <strong>75% Chaos Res</strong> for juiced Rituals.',
+          '<strong>Ghost Dance Loop:</strong> High local Evasion + 2,500+ ES recovers chunks every hit.',
+          '<strong>Deflection:</strong> <strong>40% hit reduction</strong> when triggered softens big boss swings.',
+          '<strong>Waystone Hygiene:</strong> Block <code>bui</code>, <code>emp</code>, and <code>f l</code> every session.'
+        ],
+        upgrades: [
+          '<strong>ilvl 81+ Crafted Main Weapon</strong> (T1/T2 flat + % dmg + high attack speed).',
+          '<strong>+2 Melee Skills 2-Socket Gloves</strong> with attack speed &amp; flat chaos/phys.',
+          '<strong>+2–3 Melee Amulet with 40+ Spirit</strong>.',
+          '<strong>Exceptional 2-Socket Eva/ES Body Armour</strong> (45+ Spirit).',
+          '<strong>Flat-Damage Rings + 30% MS Boots</strong>.'
+        ],
+        gear: [
+          ['Weapon (1 — #1 DPS/div)', 'ilvl 81+ Crafted Rare (~12–20 div)', 'Quality 20% + martial runes before final Exalt slams.'],
+          ['Body Armour', 'Exceptional 2-Socket Eva/ES + 45+ Spirit', 'Big Evasion roll drives Ghost Dance sustain in T16s.'],
+          ['Gloves', '2-Socket +2 Melee + AS', 'Hard cap +2 Melee Skills. Add phys/chaos socket runes.'],
+          ['Amulet', '+2–3 Melee + 40+ Spirit', 'Keep Desecrated mods un-fractured (Omen of Light + Annul if cleaning).'],
+          ['Helmet / Boots', '30% MS Boots + High-ES Helm', 'Close Chaos Res gap to 75% and pad Stun Threshold.'],
+          ['Belt / Rings', 'Flat DMG + High Life/ES + Res', 'Smooth mana leech/recovery so Whirling never stalls.']
+        ]
+      },
+      endgame: {
+        label: 'Endgame 110+ div',
+        kpis: [
+          { lbl: 'Budget Target', prov: 'Community est.', pcls: 'prov-est', val: '110+ div', note: 'Peak ladder speed &amp; Pinnacle', cls: 'gold' },
+          { lbl: 'Lineage Slot', prov: '1.0 game data', pcls: 'prov-data', val: '1 Lineage Max', note: 'Strict 1-copy-per-character cap', cls: '' },
+          { lbl: 'CI Option', prov: '1.0 game data', pcls: 'prov-data', val: 'CI = Bleed Immune', note: 'Optional massive-ES ladder swap', cls: 'jade' },
+          { lbl: 'Boss / Clear Rating', prov: 'Community est.', pcls: 'prov-est', val: 'S / S+', note: 'Dominates dense juiced T16+ lanes', cls: 'amber' }
+        ],
+        defenses: [
+          '<strong>Maxed &amp; Overcapped Res:</strong> 75%+ Ele (overcapped vs Exposure) + <strong>75% Chaos</strong> (or CI + Bleed immunity).',
+          '<strong>Over-Quality Bases:</strong> 20%+ Exceptional weapons &amp; Eva/ES armour (>20% via Exceptional/Essence of the Breach/corruption).',
+          '<strong>Sanctification Safety:</strong> Disable Sanctification Omen BEFORE spending divine orbs on gear.',
+          '<strong>Zero-Interruption Dash:</strong> High Stun Threshold prevents pack-density lockouts.'
+        ],
+        upgrades: [
+          '<strong>1x Endgame Lineage Support</strong> on Whirling Blades (1-copy cap per character).',
+          '<strong>Mirror-Track ilvl 82+ Weapon</strong> with fractured T1 AS / damage.',
+          '<strong>+3 Melee / +1 All Amulet with T1 Spirit</strong>.',
+          '<strong>Prism of Belief Diamond Jewel</strong> for +level breakpoint.',
+          '<strong>35% MS Exceptional Boots</strong> + corrupted 2-socket chest.'
+        ],
+        gear: [
+          ['Weapon (1 — #1 DPS/div)', 'Mirror-track ilvl 82+ Rare', 'Fractured T1 AS/DMG; verify lowest mod ilvl before Omen of Whittling.'],
+          ['Body Armour', 'Exceptional 2-Socket + 60+ Spirit', 'Covers every reserve while keeping Darkness/Spirit healthy.'],
+          ['Gloves', '2-Socket +2 Melee + T1 AS/Flat', 'Max roll capped at +2 Melee Skills in PoE 2 1.0.'],
+          ['Amulet', '+3 Melee / +1 All + T1 Spirit', 'Omen of Dextral/Sinistral Erasure pairs with Chaos Orb only.'],
+          ['Jewels', 'Prism of Belief + High AS/Chaos', 'Avoid removed jewel mods (no Crit Chance / Bleed-on-Hit / Incision).'],
+          ['Boots / Belt / Rings', '35% MS Boots + High-Roll Rings', 'Squeeze top-end attack speed &amp; flat chaos/phys damage.']
+        ]
+      }
+    };
+
+    function setTier(key) {
+      document.querySelectorAll('.tier-btn').forEach(b => b.classList.toggle('active', b.dataset.tier === key));
+      const t = TIERS[key];
+      document.getElementById('activeTierLabel').textContent = `(${t.label})`;
+      document.getElementById('kpiGrid').innerHTML = t.kpis.map(k => `
+        <div class="kpi-card ${k.cls}">
+          <div class="kpi-label"><span>${k.lbl}</span><span class="prov ${k.pcls}">${k.prov}</span></div>
+          <div class="kpi-val">${k.val}</div>
+          <div class="kpi-note">${k.note}</div>
+        </div>
+      `).join('');
+      document.getElementById('defenseList').innerHTML = t.defenses.map(d => `<li>${d}</li>`).join('');
+      document.getElementById('upgradeOrder').innerHTML = t.upgrades.map(u => `<li>${u}</li>`).join('');
+      document.getElementById('gearTableBody').innerHTML = t.gear.map(([slot, target, note]) => `
+        <tr>
+          <td><strong style="color:#f8f2ff;">${slot}</strong></td>
+          <td class="mono" style="color:var(--gold);font-size:0.81rem;">${target}</td>
+          <td style="color:#e2d5ef;">${note}</td>
+        </tr>
+      `).join('');
+    }
+
+    const AURAS = [
+      { id: 'ghost_dance', name: 'Ghost Dance', cost: 30, on: true, note: 'Core Eva/ES recovery pillar while spinning through packs.' },
+      { id: 'wind_dancer', name: 'Wind Dancer', cost: 30, on: true, note: 'Evasion boost &amp; knockback safety pulse against swarms.' },
+      { id: 'clarity', name: 'Clarity', cost: 15, on: true, note: 'Smooths mana uptime during nonstop Whirling Blades.' },
+      { id: 'precision', name: 'Precision', cost: 15, on: true, note: 'Locks in high hit chance on evasive rare mobs.' },
+      { id: 'berserk', name: 'Berserk / Rage Meta', cost: 30, on: true, note: 'Amplifies aggressive melee burst windows.' },
+      { id: 'vitality', name: 'Vitality', cost: 15, on: false, note: 'Optional early regen before Ghost Dance scales.' },
+      { id: 'herald_ash', name: 'Herald of Ash (Situational)', cost: 30, on: false, note: 'Test vs Darkness tradeoff before locking in.' },
+      { id: 'herald_ice', name: 'Herald of Ice (Situational)', cost: 30, on: false, note: 'Only worth running if consistently shattering mobs.' }
+    ];
+
+    function renderAuras() {
+      document.getElementById('auraList').innerHTML = AURAS.map((a, i) => `
+        <label class="aura-item">
+          <input type="checkbox" ${a.on ? 'checked' : ''} onchange="AURAS[${i}].on=this.checked;updateSpirit();" />
+          <div class="aura-meta">
+            <div class="aura-title"><span>${a.name}</span><span class="aura-cost">${a.cost} Spirit</span></div>
+            <div class="aura-note">${a.note}</div>
+          </div>
+        </label>
+      `).join('');
+    }
+
+    function updateSpirit() {
+      const c = +document.getElementById('spCampaign').value;
+      const am = +document.getElementById('spAmulet').value;
+      const b = +document.getElementById('spBody').value;
+      document.getElementById('spCampaignVal').textContent = c;
+      document.getElementById('spAmuletVal').textContent = am;
+      document.getElementById('spBodyVal').textContent = b;
+      const total = c + am + b;
+      const reserved = AURAS.reduce((s, a) => s + (a.on ? a.cost : 0), 0);
+      const remain = total - reserved;
+      document.getElementById('spTotal').textContent = total;
+      document.getElementById('spReserved').textContent = reserved;
+      const remEl = document.getElementById('spRemain');
+      remEl.textContent = remain;
+      remEl.style.color = remain >= 0 ? '#83e6be' : '#ff9c94';
+      const fill = document.getElementById('spFill');
+      fill.style.width = `${Math.min(100, (reserved / Math.max(1, total)) * 100)}%`;
+      fill.classList.toggle('over', remain < 0);
+      const badge = document.getElementById('spiritStatusBadge');
+      const hint = document.getElementById('spHint');
+      if (remain >= 0) {
+        badge.className = 'prov prov-data';
+        badge.textContent = `LEGAL · ${remain} FREE`;
+        hint.textContent = remain >= 15 ? 'Room to toggle Vitality or higher-cost Spirit supports.' : 'Tightly packed — optimal 0/1 knapsack fit.';
+      } else {
+        badge.className = 'prov prov-warn';
+        badge.textContent = `OVER CAP (${remain})`;
+        hint.textContent = `Need ${Math.abs(remain)} more Spirit on Amulet/Body Armour or toggle off an optional reserve.`;
+      }
+    }
+
+    const REGEXES = [
+      { label: 'Core 6 Hazards (Whirling Chaos Melee)', meta: '26 chars · 0 FP / 0 FN', rx: '"!f l|% ma|tes|emp|eble|bui"' },
+      { label: 'Full 8 Hazards (incl. Accuracy + Crit)', meta: '32 chars · 0 FP / 0 FN', rx: '"!f l|% ma|tes|emp|eble|bui|cc|nu"' },
+      { label: 'Full 8 Hazards + T15–T16 Only', meta: '45 chars · 0 FP / 0 FN', rx: '"!f l|% ma|tes|emp|eble|bui|cc|nu" "er 1[56]\\)"' }
+    ];
+
+    function renderRegexes() {
+      document.getElementById('regexGrid').innerHTML = REGEXES.map((r, i) => `
+        <div class="panel" style="padding:0.95rem 1.05rem;">
+          <div style="display:flex;justify-content:space-between;gap:0.5rem;margin-bottom:0.35rem;">
+            <strong style="font-size:0.86rem;color:#f8f2ff;">${r.label}</strong>
+            <span class="prov prov-data">${r.meta}</span>
+          </div>
+          <div class="regex-box">
+            <code class="regex-str" id="rx-${i}"></code>
+            <button class="copy-btn" onclick="copyRx(${i}, this)">Copy</button>
+          </div>
+        </div>
+      `).join('');
+      REGEXES.forEach((r, i) => document.getElementById(`rx-${i}`).textContent = r.rx);
+    }
+
+    function copyRx(i, btn) {
+      const txt = REGEXES[i].rx;
+      navigator.clipboard?.writeText(txt).catch(() => {
+        const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+      });
+      btn.textContent = 'Copied!'; btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1400);
+    }
+
+    const TRADES = [
+      { title: 'Rare High-AS Quarterstaff / Melee', desc: 'Sort Conquerors of Wraeclast listings by attack speed &amp; total DPS.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22category%22%3A%7B%22option%22%3A%22weapon.warstaff%22%7D%7D%7D%7D%7D%7D' },
+      { title: 'Rare One-Hand Sword (Alt Setup)', desc: 'Check fast one-handed sword listings if dual-wielding or using shield.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22category%22%3A%7B%22option%22%3A%22weapon.sword%22%7D%7D%7D%7D%7D%7D' },
+      { title: 'Prism of Belief (Diamond Jewel)', desc: 'Endgame +skill-level Diamond Jewel supporting 1.0 active skills.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22name%22%3A%22Prism%20of%20Belief%22%7D%7D' },
+      { title: 'Currency Exchange: divine orb ↔ ex', desc: 'Check live ratio before buying crafting bases.', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22exalted%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Omen of Light (Safe Desecrate Clean)', desc: 'Removes only the Desecrated modifier with zero collateral risk.', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22omen-of-light%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Essence of the Breach (+20% Max Q)', desc: 'Fractured quality finisher for endgame Exceptional weapons &amp; chests.', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22essence-of-the-breach%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' }
+    ];
+    document.getElementById('tradeGrid').innerHTML = TRADES.map(t => `
+      <div class="trade-card">
+        <div><h4>${t.title}</h4><p>${t.desc}</p></div>
+        <a class="trade-link" href="${t.url}" target="_blank" rel="noopener noreferrer"><span>Open on Trade2</span><span>&#8599;</span></a>
+      </div>
+    `).join('');
+
+    const AUDITS = [
+      { title: 'Set Enemy to Pinnacle Boss (Not Standard)', desc: 'Prevents inflated DPS against un-resisted white trash mobs.' },
+      { title: 'Verify Realistic Dreamer\'s Wrath & Flames Uptime', desc: 'Don\'t tick peak Breach stack buffs as permanent boss DPS.' },
+      { title: 'Verify 0 Removed 1.0 Supports Socketed', desc: 'No Volatility, Poison I–III, Bleed I–IV, Armour Break I–III, or Rapid Attacks III.' },
+      { title: 'Verify 1-Copy Lineage Support Cap', desc: 'Max 1 Lineage Support across the entire character.' },
+      { title: 'Confirm Slot Skill-Level Caps', desc: 'Gloves <= +2 Melee, Amulet <= +3 specific (+1 All), 1H <= +4, 2H <= +5.' },
+      { title: 'Check 2x Chaos Damage vs ES & CI Bleed Immunity', desc: 'Non-CI ES setups take 2x Chaos; CI grants Bleed immunity.' },
+      { title: 'Check Unified Block Cap (50%) & Deflection (40%)', desc: 'Do not assume PoE 1\'s 75% block cap or separate spell block.' }
+    ];
+
+    function renderAudits() {
+      document.getElementById('auditGrid').innerHTML = AUDITS.map((a, i) => `
+        <label class="audit-item" id="au-${i}">
+          <input type="checkbox" onchange="toggleAudit(${i}, this.checked)" />
+          <div><strong style="display:block;font-size:0.86rem;color:#f8f2ff;">${a.title}</strong><span style="font-size:0.78rem;color:var(--muted);">${a.desc}</span></div>
+        </label>
+      `).join('');
+    }
+    function toggleAudit(i, on) {
+      document.getElementById(`au-${i}`).classList.toggle('done', on);
+      const count = document.querySelectorAll('#auditGrid input:checked').length;
+      document.getElementById('auditProgress').textContent = `${count} / ${AUDITS.length} Checked`;
+    }
+
+    setTier('starter');
+    renderAuras();
+    updateSpirit();
+    renderRegexes();
+    renderAudits();
+  </script>
+</body>
+</html>

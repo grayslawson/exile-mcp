@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trial of Chaos Field Manual — PoE 2 (1.0 / 1.0.1)</title>
+  <meta name="description" content="Interactive Path of Exile 2 (1.0 / 1.0.1) Trial of Chaos 10-Room Ultimatum Field Manual: Tribulation Modifier Danger Matrix (filterable by Escort/Survive/Kill/Boss), Fate Fragment Set & Soul Core EV Calculator (The Adorned Diamond, Cowardly/Deadly/Victorious Fate), Trade2 links, and checklist." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --void-ink: #08080e;
+      --deep: #110c11;
+      --hull: #171018;
+      --hull-raised: #201622;
+      --seam: #342131;
+      --seam-bright: #4e3148;
+      --crimson: #e04f7f;
+      --crimson-bright: #ff8eb3;
+      --crimson-dim: rgba(224, 79, 127, 0.14);
+      --gold: #d6ad60;
+      --gold-bright: #f2cf88;
+      --gold-dim: rgba(214, 173, 96, 0.14);
+      --jade: #58d6a3;
+      --jade-dim: rgba(88, 214, 163, 0.13);
+      --warn: #f07167;
+      --warn-dim: rgba(240, 113, 103, 0.14);
+      --parchment: #f4ecf0;
+      --ash: #b19ca8;
+      --muted: #7f6b77;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1240px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      background: var(--void-ink);
+      color: var(--parchment);
+      font-family: var(--font-body);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      color-scheme: dark;
+    }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse 85% 45% at 15% -6%, rgba(224, 79, 127, 0.14), transparent 60%),
+        radial-gradient(ellipse 75% 45% at 86% 12%, rgba(214, 173, 96, 0.10), transparent 60%),
+        radial-gradient(ellipse 65% 45% at 50% 65%, rgba(224, 79, 127, 0.04), transparent 65%),
+        var(--void-ink);
+      padding-bottom: 5.5rem;
+    }
+    a { color: var(--gold-bright); text-decoration: none; transition: color 0.15s ease; }
+    a:hover { color: #fff1cf; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--crimson-bright);
+      outline-offset: 2px;
+    }
+    code, .mono { font-family: var(--font-mono); }
+
+    .topbar {
+      position: sticky;
+      top: 40px;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(8, 8, 14, 0.90);
+      border-bottom: 1px solid var(--seam);
+    }
+    .topbar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0.7rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      font-size: 0.93rem;
+      color: var(--parchment);
+      white-space: nowrap;
+    }
+    .brand-mark { width: 22px; height: 22px; flex: none; }
+    .nav-links { display: flex; flex-wrap: wrap; gap: 0.25rem 0.85rem; font-size: 0.79rem; font-weight: 500; }
+    .nav-links a { color: var(--ash); padding: 0.2rem 0; border-bottom: 1px solid transparent; }
+    .nav-links a:hover { color: var(--crimson-bright); border-bottom-color: var(--crimson); }
+    .patch-pill {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      border: 1px solid rgba(224, 79, 127, 0.48);
+      background: var(--crimson-dim);
+      color: var(--crimson-bright);
+      white-space: nowrap;
+    }
+
+    .hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--seam); }
+    .hero-bg {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 65% 80% at 78% 40%, rgba(224, 79, 127, 0.16) 0%, rgba(214, 173, 96, 0.08) 44%, transparent 74%),
+        repeating-linear-gradient(125deg, rgba(224, 79, 127, 0.03) 0 1px, transparent 1px 44px),
+        linear-gradient(180deg, rgba(8, 8, 14, 0.5) 0%, rgba(8, 8, 14, 0.82) 64%, rgba(8, 8, 14, 0.98) 100%);
+      pointer-events: none;
+    }
+    .hero-svg { position: absolute; right: -40px; top: -10px; width: min(540px, 58vw); height: 110%; opacity: 0.24; pointer-events: none; }
+    .hero-inner { position: relative; max-width: var(--max-w); margin: 0 auto; padding: 4.1rem 1.25rem 3rem; }
+    .hero-kicker {
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--crimson-bright);
+      padding: 0.28rem 0.78rem;
+      border-radius: 999px;
+      border: 1px solid rgba(224, 79, 127, 0.48);
+      background: rgba(8, 8, 14, 0.78);
+      margin-bottom: 1.05rem;
+    }
+    .hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2.15rem, 4.5vw, 3.6rem);
+      font-weight: 800;
+      line-height: 1.07;
+      letter-spacing: 0.02em;
+      margin: 0 0 0.95rem;
+      max-width: 19ch;
+      color: #fbf3f6;
+      text-shadow: 0 8px 34px rgba(0, 0, 0, 0.75);
+    }
+    .hero h1 span { color: var(--crimson); }
+    .hero-sub { font-size: 1.02rem; color: #e4d6dc; max-width: 65ch; margin: 0 0 1.65rem; }
+    .hero-cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 2.3rem; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem;
+      font-size: 0.87rem; font-weight: 600; padding: 0.62rem 1.12rem; border-radius: var(--radius-sm);
+      border: 1px solid transparent; cursor: pointer; transition: transform 0.12s ease, filter 0.15s ease;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary {
+      background: linear-gradient(180deg, #ee5b8b 0%, #b82f5d 100%);
+      color: #fff6f9;
+      border-color: #ff9ec0;
+      box-shadow: 0 4px 22px rgba(224, 79, 127, 0.34);
+    }
+    .btn-primary:hover { filter: brightness(1.06); }
+    .btn-ghost { background: rgba(23, 16, 24, 0.86); color: var(--parchment); border-color: var(--seam-bright); }
+    .btn-ghost:hover { border-color: var(--gold); color: var(--gold-bright); }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 0.85rem; }
+    .kpi-card {
+      background: rgba(17, 12, 17, 0.88);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--seam);
+      border-top: 2px solid var(--crimson);
+      border-radius: var(--radius-sm);
+      padding: 0.9rem 1rem;
+    }
+    .kpi-card.gold { border-top-color: var(--gold); }
+    .kpi-card.jade { border-top-color: var(--jade); }
+    .kpi-label {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ash); margin-bottom: 0.35rem;
+    }
+    .kpi-val { font-family: var(--font-mono); font-size: 1.42rem; font-weight: 700; color: var(--crimson-bright); }
+    .kpi-card.gold .kpi-val { color: var(--gold-bright); }
+    .kpi-card.jade .kpi-val { color: #8be8c2; }
+    .kpi-note { font-size: 0.76rem; color: var(--ash); margin-top: 0.25rem; }
+
+    .container { max-width: var(--max-w); margin: 0 auto; padding: 0 1.25rem; }
+    section { padding: 3.3rem 0; border-bottom: 1px solid rgba(52, 33, 49, 0.7); }
+    section:last-of-type { border-bottom: none; }
+    .sec-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-bottom: 1.65rem; }
+    .sec-eyebrow { font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold); margin-bottom: 0.35rem; }
+    h2 { font-family: var(--font-display); font-size: clamp(1.55rem, 2.7vw, 2.15rem); font-weight: 700; margin: 0; color: #fbf3f6; }
+    h3 { font-family: var(--font-display); font-size: 1.1rem; font-weight: 700; margin: 0 0 0.5rem; color: var(--gold-bright); }
+    .sec-desc { color: var(--ash); max-width: 70ch; margin: 0.4rem 0 0; font-size: 0.95rem; }
+
+    .prov {
+      display: inline-flex; align-items: center; font-family: var(--font-mono);
+      font-size: 0.65rem; font-weight: 600; padding: 0.14rem 0.45rem; border-radius: 4px; white-space: nowrap;
+    }
+    .prov-live { background: var(--jade-dim); color: #8be8c2; border: 1px solid rgba(88, 214, 163, 0.36); }
+    .prov-gold { background: var(--gold-dim); color: var(--gold-bright); border: 1px solid rgba(214, 173, 96, 0.38); }
+    .prov-crim { background: var(--crimson-dim); color: var(--crimson-bright); border: 1px solid rgba(224, 79, 127, 0.4); }
+    .prov-warn { background: var(--warn-dim); color: #ffb3ad; border: 1px solid rgba(240, 113, 103, 0.42); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+    @media (max-width: 980px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } .nav-links { display: none; } }
+    .panel { background: var(--hull); border: 1px solid var(--seam); border-radius: var(--radius); padding: 1.3rem; }
+    .panel-crim { border-color: rgba(224, 79, 127, 0.44); background: linear-gradient(180deg, rgba(224, 79, 127, 0.08) 0%, var(--hull) 48%); }
+    .panel-gold { border-color: rgba(214, 173, 96, 0.42); background: linear-gradient(180deg, rgba(214, 173, 96, 0.08) 0%, var(--hull) 48%); }
+    .panel ul { margin: 0.5rem 0 0; padding-left: 1.15rem; color: #e4d8df; font-size: 0.91rem; }
+    .panel li { margin-bottom: 0.42rem; }
+
+    .mode-bar { display: flex; flex-wrap: wrap; gap: 0.48rem; margin-bottom: 1.1rem; align-items: center; }
+    .chip-btn {
+      font-family: var(--font-body); font-size: 0.81rem; font-weight: 600; padding: 0.45rem 0.9rem;
+      border-radius: 999px; border: 1px solid var(--seam-bright); background: var(--deep);
+      color: var(--parchment); cursor: pointer; transition: all 0.14s ease;
+    }
+    .chip-btn:hover { border-color: var(--crimson); color: var(--crimson-bright); }
+    .chip-btn.active { background: var(--crimson-dim); border-color: var(--crimson); color: var(--crimson-bright); }
+    .chip-btn.gold.active { background: var(--gold-dim); border-color: var(--gold); color: var(--gold-bright); }
+
+    .calc-grid { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 1.25rem; align-items: start; }
+    @media (max-width: 960px) { .calc-grid { grid-template-columns: 1fr; } }
+    .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.85rem; }
+    @media (max-width: 580px) { .field-grid { grid-template-columns: 1fr; } }
+    .field label { display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--ash); margin-bottom: 0.3rem; font-weight: 500; }
+    .field input[type="number"], .search-input {
+      width: 100%; background: var(--deep); border: 1px solid var(--seam-bright); border-radius: var(--radius-sm);
+      color: var(--parchment); font-family: var(--font-mono); font-size: 0.88rem; padding: 0.5rem 0.7rem;
+    }
+    .result-box {
+      background: linear-gradient(180deg, rgba(224, 79, 127, 0.11) 0%, var(--deep) 100%);
+      border: 1px solid rgba(224, 79, 127, 0.45);
+      border-radius: var(--radius);
+      padding: 1.25rem;
+    }
+    .result-hero { font-family: var(--font-mono); font-size: 2.15rem; font-weight: 700; color: var(--crimson-bright); line-height: 1.1; margin: 0.2rem 0 0.35rem; }
+    .result-sub { font-size: 0.84rem; color: var(--ash); margin-bottom: 1rem; }
+    .stat-row { display: flex; justify-content: space-between; padding: 0.48rem 0; border-bottom: 1px solid rgba(52, 33, 49, 0.85); font-size: 0.86rem; }
+    .stat-row:last-child { border-bottom: none; }
+    .stat-row span:first-child { color: var(--ash); }
+    .stat-row span:last-child { font-family: var(--font-mono); font-weight: 600; color: var(--parchment); }
+    .stat-row.pos span:last-child { color: #8be8c2; }
+    .stat-row.gold span:last-child { color: var(--gold-bright); }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--seam); border-radius: var(--radius); background: var(--hull); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td { padding: 0.72rem 0.9rem; text-align: left; border-bottom: 1px solid rgba(52, 33, 49, 0.8); vertical-align: top; }
+    th { font-family: var(--font-mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--gold-bright); background: rgba(8, 8, 14, 0.74); }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(224, 79, 127, 0.035); }
+
+    .trade-card {
+      background: var(--hull); border: 1px solid var(--seam); border-radius: var(--radius-sm);
+      padding: 1rem 1.1rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.85rem;
+    }
+    .trade-card h4 { margin: 0 0 0.25rem; font-size: 0.94rem; color: #fbf3f6; }
+    .trade-card p { margin: 0; font-size: 0.81rem; color: var(--ash); }
+    .trade-link {
+      display: inline-flex; align-items: center; justify-content: space-between;
+      padding: 0.5rem 0.8rem; border-radius: 6px; font-size: 0.81rem; font-weight: 600;
+      border: 1px solid rgba(224, 79, 127, 0.44); background: var(--crimson-dim); color: var(--crimson-bright);
+    }
+    .trade-link.gold { border-color: rgba(214, 173, 96, 0.44); background: var(--gold-dim); color: var(--gold-bright); }
+    .trade-link:hover { filter: brightness(1.1); }
+
+    .check-list { display: grid; gap: 0.6rem; }
+    .check-item {
+      display: flex; align-items: flex-start; gap: 0.75rem; background: var(--deep);
+      border: 1px solid var(--seam); border-radius: var(--radius-sm); padding: 0.78rem 0.95rem; cursor: pointer;
+    }
+    .check-item:hover { border-color: var(--crimson); }
+    .check-item.done { border-color: rgba(88, 214, 163, 0.45); background: rgba(88, 214, 163, 0.05); }
+    .check-item input { margin-top: 0.22rem; width: 16px; height: 16px; accent-color: var(--crimson); cursor: pointer; flex: none; }
+    .check-item strong { display: block; font-size: 0.9rem; color: #fbf3f6; }
+    .check-item.done strong { text-decoration: line-through; color: var(--ash); }
+    .check-item span { font-size: 0.8rem; color: var(--ash); }
+    .progress-bar { height: 8px; background: var(--deep); border: 1px solid var(--seam); border-radius: 999px; overflow: hidden; margin: 0.6rem 0 1rem; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--crimson), var(--gold)); width: 0%; transition: width 0.2s ease; }
+
+    footer {
+      max-width: var(--max-w); margin: 0 auto; padding: 2rem 1.25rem 0;
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; font-size: 0.8rem; color: var(--muted);
+    }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar {
+      position: sticky; top: 0; z-index: 100; height: 40px; width: 100%;
+      background: rgba(7, 7, 11, 0.96); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(214, 173, 96, 0.24);
+      font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    }
+    #exile-global-topbar .egb-inner {
+      max-width: 1240px; height: 100%; margin: 0 auto; padding: 0 1rem;
+      display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+    }
+    #exile-global-topbar .egb-brand {
+      display: inline-flex; align-items: center; gap: 0.45rem; color: #f3ecdd; text-decoration: none;
+      font-family: "Cinzel", Georgia, serif; font-weight: 700; font-size: 0.8rem; letter-spacing: 0.08em; white-space: nowrap; flex: none;
+    }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav {
+      display: flex; align-items: center; gap: 0.15rem; overflow-x: auto; white-space: nowrap;
+      scrollbar-width: none; -ms-overflow-style: none;
+    }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a {
+      display: inline-flex; align-items: center; padding: 0.24rem 0.58rem; border-radius: 999px;
+      font-size: 0.75rem; font-weight: 500; color: #a7a2b8; text-decoration: none;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    #exile-global-topbar .egb-nav a:hover { color: #f3ecdd; background: rgba(214, 173, 96, 0.1); }
+    #exile-global-topbar .egb-nav a.egb-active { color: #f2c977; background: rgba(214, 173, 96, 0.14); font-weight: 600; }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp">
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/" class="egb-active" aria-current="page">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#top" class="brand">
+        <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" stroke="#e04f7f" stroke-width="1.6" fill="rgba(224,79,127,0.14)" />
+          <path d="M12 5L17 12L12 19L7 12L12 5Z" stroke="#d6ad60" stroke-width="1.5" fill="rgba(214,173,96,0.22)" />
+        </svg>
+        <span>Trial of Chaos Manual</span>
+      </a>
+      <nav class="nav-links" aria-label="Section navigation">
+        <a href="#matrix">Tribulation Matrix</a>
+        <a href="#calculator">Fate &amp; Core EV</a>
+        <a href="#cores">Top Soul Cores</a>
+        <a href="#trade">Trade2</a>
+        <a href="#checklist">Checklist</a>
+      </nav>
+      <span class="patch-pill">PoE 2 · 1.0 / 1.0.1</span>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="hero-bg"></div>
+      <svg class="hero-svg" viewBox="0 0 400 400" fill="none" aria-hidden="true">
+        <circle cx="200" cy="200" r="150" stroke="#e04f7f" stroke-width="1.2" />
+        <circle cx="200" cy="200" r="105" stroke="#d6ad60" stroke-width="1" stroke-dasharray="8 6" />
+        <polygon points="200,70 315,265 85,265" stroke="#e04f7f" stroke-width="1.2" />
+      </svg>
+      <div class="hero-inner">
+        <div class="hero-kicker">Trial of Chaos · 10-Room Ultimatum · Soul Cores &amp; Trialmaster</div>
+        <h1>Trial of <span>Chaos</span> Field Manual</h1>
+        <p class="hero-sub">
+          Complete 10-room Inscribed Ultimatum strategy for steady <strong>Soul Core</strong> income,
+          <strong>Cowardly / Deadly / Victorious Fate</strong> set decisions, and <strong>The Trialmaster</strong>
+          runs chasing <strong>The Adorned Diamond</strong>. Filter every Tribulation by room type before committing your trial.
+        </p>
+        <div class="hero-cta-row">
+          <a href="#matrix" class="btn btn-primary">Tribulation Danger Matrix</a>
+          <a href="#calculator" class="btn btn-ghost">Fate &amp; Soul Core EV Calc</a>
+          <a href="#cores" class="btn btn-ghost">Catalog Soul Cores</a>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label"><span>Optimal Length</span><span class="prov prov-crim">1.0 Standard</span></div>
+            <div class="kpi-val">10 Rooms</div>
+            <div class="kpi-note">Drops a guaranteed Fate fragment on Room 10 boss clear.</div>
+          </div>
+          <div class="kpi-card gold">
+            <div class="kpi-label"><span>Fate Set</span><span class="prov prov-gold">Boss Key</span></div>
+            <div class="kpi-val">3 Fragments</div>
+            <div class="kpi-note">Cowardly + Deadly + Victorious Fate unlock Trialmaster.</div>
+          </div>
+          <div class="kpi-card jade">
+            <div class="kpi-label"><span>Jackpot Jewel</span><span class="prov prov-live">Live 1.0</span></div>
+            <div class="kpi-val">The Adorned</div>
+            <div class="kpi-note">High-variance Trialmaster drop alongside Mahuxotl's &amp; Hateforge.</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label"><span>Floor Rule</span><span class="prov prov-warn">Risk Mgmt</span></div>
+            <div class="kpi-val">Zero Bricks</div>
+            <div class="kpi-note">Ruin + Petrifying Statues on Escort is an instant wipe.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="matrix">
+      <div class="container">
+        <div class="sec-head">
+          <div>
+            <div class="sec-eyebrow">01 · Interactive Room Filter</div>
+            <h2>Ultimatum Tribulation Modifier Danger Matrix</h2>
+            <p class="sec-desc">Pick the wrong modifier on Room 3 and it follows you through Room 10 and the Trialmaster. Filter by room type to spot instant bricks.</p>
+          </div>
+          <span class="prov prov-crim">Room-Filterable</span>
+        </div>
+
+        <div class="mode-bar">
+          <button type="button" class="chip-btn active" data-room="all" onclick="setRoom('all', this)">All Rooms</button>
+          <button type="button" class="chip-btn" data-room="Escort" onclick="setRoom('Escort', this)">Escort</button>
+          <button type="button" class="chip-btn" data-room="Survive" onclick="setRoom('Survive', this)">Survive</button>
+          <button type="button" class="chip-btn" data-room="Kill" onclick="setRoom('Kill', this)">Kill</button>
+          <button type="button" class="chip-btn gold" data-room="Boss" onclick="setRoom('Boss', this)">Boss</button>
+          <input id="tribSearch" class="search-input" type="text" placeholder="Filter modifier..." style="max-width:250px;margin-left:auto;" oninput="renderTribs()" />
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Tribulation</th>
+                <th>Tier</th>
+                <th>Worst Rooms</th>
+                <th>Mechanic &amp; Tactical Rule</th>
+              </tr>
+            </thead>
+            <tbody id="tribBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="calculator">
+      <div class="container">
+        <div class="sec-head">
+          <div>
+            <div class="sec-eyebrow">02 · Sell vs Run Decision</div>
+            <h2>Fate Fragment Set &amp; Soul Core EV Calculator</h2>
+            <p class="sec-desc">Compare selling every <strong>Cowardly / Deadly / Victorious Fate</strong> directly against consuming full sets to fight Trialmaster for <strong>The Adorned Diamond</strong>.</p>
+          </div>
+          <span class="prov prov-live">Live EV Compare</span>
+        </div>
+
+        <div class="calc-grid">
+          <div class="panel">
+            <div class="field-grid">
+              <div class="field">
+                <label for="cRunsHr"><span>10-Room Runs / Hour</span><span>Speed</span></label>
+                <input id="cRunsHr" type="number" step="0.2" min="0.5" value="4.0" oninput="updateChaosCalc()" />
+              </div>
+              <div class="field">
+                <label for="cWin"><span>Clear Rate (%)</span><span>10 Rooms</span></label>
+                <input id="cWin" type="number" step="1" min="1" max="100" value="94" oninput="updateChaosCalc()" />
+              </div>
+              <div class="field">
+                <label for="cExRate"><span>ex per 1 div</span><span>Exchange</span></label>
+                <input id="cExRate" type="number" step="5" min="10" value="340" oninput="updateChaosCalc()" />
+              </div>
+              <div class="field">
+                <label for="cCoreEx"><span>Avg Soul Cores / Run (ex)</span><span>3–4 Drops</span></label>
+                <input id="cCoreEx" type="number" step="10" min="0" value="240" oninput="updateChaosCalc()" />
+              </div>
+              <div class="field">
+                <label for="pCow"><span>Cowardly Fate (ex)</span><span>Fragment</span></label>
+                <input id="pCow" type="number" step="10" min="0" value="180" oninput="updateChaosCalc()" />
+              </div>
+              <div class="field">
+                <label for="pDead"><span>Deadly Fate (ex)</span><span>Fragment</span></label>
+                <input id="pDead" type="number" step="10" min="0" value="175" oninput="updateChaosCalc()" />
+              </div>
+              <div class="field">
+                <label for="pVict"><span>Victorious Fate (ex)</span><span>Fragment</span></label>
+                <input id="pVict" type="number" step="10" min="0" value="320" oninput="updateChaosCalc()" />
+              </div>
+              <div class="field">
+                <label for="pAdorned"><span>The Adorned Diamond (div)</span><span>Unid/Avg</span></label>
+                <input id="pAdorned" type="number" step="1" min="0" value="18" oninput="updateChaosCalc()" />
+              </div>
+              <div class="field">
+                <label for="adornedChance"><span>Adorned Drop Rate (%)</span><span>Boss Kill</span></label>
+                <input id="adornedChance" type="number" step="0.5" min="0" max="100" value="8" oninput="updateChaosCalc()" />
+              </div>
+              <div class="field">
+                <label for="pOtherBoss"><span>Other Boss Drops (div)</span><span>Mahuxotl/Hate</span></label>
+                <input id="pOtherBoss" type="number" step="0.1" min="0" value="0.7" oninput="updateChaosCalc()" />
+              </div>
+            </div>
+          </div>
+
+          <div class="result-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="sec-eyebrow" style="margin:0;color:var(--crimson-bright);">Recommended Play</span>
+              <span class="prov prov-gold" id="cVerdictBadge">SELL FATES</span>
+            </div>
+            <div class="result-hero" id="cBestDivHr">0.00 div/hr</div>
+            <div class="result-sub" id="cBestSub">Calculated on net risk-adjusted output</div>
+
+            <div class="stat-row"><span>Avg Fate Fragment Value / Run</span><span id="cAvgFate">0 ex</span></div>
+            <div class="stat-row"><span>Full Fate Set Cost (3 Frags)</span><span id="cSetCost">0.00 div</span></div>
+            <div class="stat-row"><span>Trialmaster Expected Gross / Kill</span><span id="cBossEv">0.00 div</span></div>
+            <div class="stat-row gold"><span>Sell Fates Path (net div/hr)</span><span id="cSellHr">0.00 div/hr</span></div>
+            <div class="stat-row pos"><span>Run Trialmaster Path (net div/hr)</span><span id="cRunHr">0.00 div/hr</span></div>
+            <div class="stat-row"><span>Per-Run Soul Core Floor</span><span id="cCoreDiv">0.00 div</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="cores">
+      <div class="container">
+        <div class="sec-head">
+          <div>
+            <div class="sec-eyebrow">03 · Live Catalog Verified (1.0)</div>
+            <h2>Top Ultimatum Soul Cores &amp; Boss Uniques</h2>
+            <p class="sec-desc">All items below are confirmed in <code>data/live-catalog-1.0.json</code>. Price socketable Soul Cores individually instead of bulk-dumping high-tier drops.</p>
+          </div>
+          <span class="prov prov-live">Catalog Verified</span>
+        </div>
+
+        <div class="grid-3">
+          <div class="panel panel-crim">
+            <h3>High-Demand Named Soul Cores</h3>
+            <ul>
+              <li><strong>Xipocado's Soul Core of Dominion</strong></li>
+              <li><strong>Xopec's Soul Core of Power</strong></li>
+              <li><strong>Tzamoto's Soul Core of Ferocity</strong></li>
+              <li><strong>Guatelitzi's Soul Core of Endurance</strong></li>
+              <li><strong>Topotante's Soul Core of Dampening</strong></li>
+              <li><strong>Tacati's Soul Core of Affliction</strong></li>
+            </ul>
+          </div>
+          <div class="panel panel-gold">
+            <h3>Core Base Soul Cores</h3>
+            <ul>
+              <li><strong>Soul Core of Azcapa</strong> (Spirit/Rarity staple)</li>
+              <li><strong>Soul Core of Zalatl</strong> (Mana/Caster staple)</li>
+              <li><strong>Soul Core of Citaqualotl</strong> (Elemental Res)</li>
+              <li><strong>Soul Core of Jiquani</strong> / <strong>Soul Core of Puhuarte</strong></li>
+              <li><strong>Soul Core of Ticaba</strong> / <strong>Soul Core of Opiloti</strong></li>
+            </ul>
+          </div>
+          <div class="panel">
+            <h3>Trialmaster Boss Pool</h3>
+            <ul>
+              <li><strong>The Adorned Diamond</strong> — Primary chase jewel.</li>
+              <li><strong>Mahuxotl's Machination Omen Crest Shield</strong> — Build-defining shield.</li>
+              <li><strong>Hateforge Moulded Mitts</strong> — Rage attack gloves.</li>
+              <li><strong>The Trialmaster's Reliquary Key</strong> — Tradeable vault key.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="trade">
+      <div class="container">
+        <div class="sec-head">
+          <div>
+            <div class="sec-eyebrow">04 · Direct Market Links</div>
+            <h2>Trade2 &amp; Currency Exchange</h2>
+            <p class="sec-desc">Direct Conquerors of Wraeclast Trade2 searches for buying 10-trial Ultimatums and liquidating Fate fragments or Soul Cores.</p>
+          </div>
+          <span class="prov prov-gold">Trade2 Live</span>
+        </div>
+        <div class="grid-3" id="cTradeGrid"></div>
+      </div>
+    </section>
+
+    <section id="checklist">
+      <div class="container">
+        <div class="sec-head">
+          <div>
+            <div class="sec-eyebrow">05 · Persisted Pre-Run Readiness</div>
+            <h2>Trial of Chaos Pre-Run Checklist</h2>
+            <p class="sec-desc">Saved locally in your browser via <code>localStorage</code>.</p>
+          </div>
+          <button type="button" class="btn btn-ghost" onclick="resetChaosChecks()">Reset Checklist</button>
+        </div>
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;font-size:0.84rem;color:var(--ash);">
+            <span>Readiness Progress</span>
+            <span class="mono" id="cCheckCount">0 / 6 complete</span>
+          </div>
+          <div class="progress-bar"><div class="progress-fill" id="cCheckFill"></div></div>
+          <div class="check-list" id="cCheckList"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Exile-MCP Field Manual · Trial of Chaos (PoE 2 1.0 / 1.0.1)</span>
+    <span><a href="/farming/">← All Farming Manuals</a> · <a href="/regex/">Regex Builder</a></span>
+  </footer>
+
+  <script>
+    const TRIBS = [
+      { name: 'Stalking Shade (Ruin)', tier: 'S-Brick', rooms: ['Escort', 'Survive', 'Boss'], desc: 'Applies Ruin stacks on hit; 7 stacks instantly fails the entire trial. Never combine with slows or Escort.' },
+      { name: 'Petrifying Statues', tier: 'S-Brick', rooms: ['Escort', 'Survive', 'Boss'], desc: 'Gazing freezes you in place and breaks Escort momentum or stacks Ruin instantly.' },
+      { name: 'Volatility (Exploding Orbs)', tier: 'A-Danger', rooms: ['Escort', 'Survive'], desc: 'Forces constant side-stepping off the statue path. Manageable in open Kill arenas.' },
+      { name: 'Impending Doom', tier: 'A-Danger', rooms: ['Survive', 'Boss'], desc: 'Expanding AoE rings punish standing still for channelled skills or slow slams.' },
+      { name: 'Stormcaller Runes', tier: 'A-Danger', rooms: ['Escort', 'Survive'], desc: 'Lightning delay circles spawn directly on Escort path; deadly if you pause.' },
+      { name: 'Heart Tether / Blood Globules', tier: 'A-Danger', rooms: ['Survive', 'Kill'], desc: 'Heavy physical/bleed pressure when standing in pools; pack bleed immunity.' },
+      { name: 'Monster Crit / Extra Damage', tier: 'B-Watch', rooms: ['Boss', 'Kill'], desc: 'Spikes Trialmaster slams; fine if armour/ES pool comfortably absorbs hits.' },
+      { name: 'Elemental Weakness / -Res', tier: 'B-Watch', rooms: ['Boss', 'Survive'], desc: 'Overcap resistances by 20–30% so this becomes a free choice.' },
+      { name: 'Physical / Chaos Turrets', tier: 'C-Free', rooms: ['Kill', 'Boss'], desc: 'Easy to sidestep along arena outer rim while melting targets.' },
+      { name: 'Monster Life / Armour', tier: 'C-Free', rooms: ['Kill', 'Escort'], desc: 'Safest filler on high-DPS builds; zero instant-fail hazard.' },
+      { name: 'Reduced Recovery Rate', tier: 'B-Watch', rooms: ['Survive', 'Boss'], desc: 'Watch ES recharge / flask uptime on tank builds; safe on instant-leech bursts.' }
+    ];
+    let roomFilter = 'all';
+
+    function setRoom(r, btn) {
+      roomFilter = r;
+      btn.parentElement.querySelectorAll('.chip-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderTribs();
+    }
+
+    function renderTribs() {
+      const q = (document.getElementById('tribSearch').value || '').trim().toLowerCase();
+      const rows = TRIBS.filter(t => {
+        if (roomFilter !== 'all' && !t.rooms.includes(roomFilter)) return false;
+        if (q && !(t.name + ' ' + t.desc + ' ' + t.rooms.join(' ')).toLowerCase().includes(q)) return false;
+        return true;
+      });
+      const cls = tier => tier === 'S-Brick' ? 'prov-warn' : tier === 'A-Danger' ? 'prov-crim' : tier === 'B-Watch' ? 'prov-gold' : 'prov-live';
+      document.getElementById('tribBody').innerHTML = rows.map(t => `
+        <tr>
+          <td><strong>${t.name}</strong></td>
+          <td><span class="prov ${cls(t.tier)}">${t.tier}</span></td>
+          <td style="color:var(--gold-bright);font-family:var(--font-mono);font-size:0.78rem;">${t.rooms.join(' · ')}</td>
+          <td style="color:var(--ash);">${t.desc}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--muted);">No matching tribulations.</td></tr>';
+    }
+
+    function updateChaosCalc() {
+      const runsHr = Number(document.getElementById('cRunsHr').value) || 1;
+      const win = Math.min(100, Math.max(0, Number(document.getElementById('cWin').value) || 0)) / 100;
+      const exRate = Math.max(1, Number(document.getElementById('cExRate').value) || 340);
+      const coreEx = Number(document.getElementById('cCoreEx').value) || 0;
+      const pCow = Number(document.getElementById('pCow').value) || 0;
+      const pDead = Number(document.getElementById('pDead').value) || 0;
+      const pVict = Number(document.getElementById('pVict').value) || 0;
+      const pAdorned = Number(document.getElementById('pAdorned').value) || 0;
+      const adornedRate = (Number(document.getElementById('adornedChance').value) || 0) / 100;
+      const pOtherBoss = Number(document.getElementById('pOtherBoss').value) || 0;
+
+      const avgFateEx = (pCow + pDead + pVict) / 3;
+      const setCostDiv = (pCow + pDead + pVict) / exRate;
+      const bossEvDiv = pAdorned * adornedRate + pOtherBoss;
+      const coreDiv = coreEx / exRate;
+
+      const sellRunDiv = (coreDiv + avgFateEx / exRate) * win;
+      const runBossBonusPerRun = (bossEvDiv - setCostDiv) / 3;
+      const runBossDiv = sellRunDiv + Math.max(0, runBossBonusPerRun) * win - (runBossBonusPerRun < 0 ? Math.abs(runBossBonusPerRun) * win : 0);
+
+      const sellHr = sellRunDiv * runsHr;
+      const runHr = runBossDiv * runsHr;
+      const runWins = runHr > sellHr;
+
+      document.getElementById('cAvgFate').textContent = Math.round(avgFateEx) + ' ex';
+      document.getElementById('cSetCost').textContent = setCostDiv.toFixed(2) + ' div';
+      document.getElementById('cBossEv').textContent = bossEvDiv.toFixed(2) + ' div';
+      document.getElementById('cSellHr').textContent = sellHr.toFixed(2) + ' div/hr';
+      document.getElementById('cRunHr').textContent = runHr.toFixed(2) + ' div/hr';
+      document.getElementById('cCoreDiv').textContent = coreDiv.toFixed(2) + ' div';
+      document.getElementById('cVerdictBadge').textContent = runWins ? 'RUN TRIALMASTER' : 'SELL FATES';
+      document.getElementById('cBestDivHr').textContent = Math.max(sellHr, runHr).toFixed(2) + ' div/hr';
+      document.getElementById('cBestSub').textContent = runWins
+        ? 'Trialmaster edges out selling by +' + (runHr - sellHr).toFixed(2) + ' div/hr at current odds.'
+        : 'Selling Fate sets beats running by +' + (sellHr - runHr).toFixed(2) + ' div/hr risk-free.';
+    }
+
+    const TRADE_BASE = 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast';
+    const TRADES = [
+      { title: 'Inscribed Ultimatum (10 Trials)', desc: 'Buy ilvl 80+ 10-trial Ultimatums in bulk for Fate drops.', url: TRADE_BASE, cls: '' },
+      { title: 'Cowardly / Deadly / Victorious Fate', desc: 'Price-check or complete full sets for Trialmaster.', url: TRADE_BASE, cls: 'gold' },
+      { title: 'The Adorned Diamond', desc: 'Check live corrupted magic jewel meta value.', url: TRADE_BASE, cls: '' },
+      { title: 'Soul Core of Azcapa & Zalatl', desc: 'Benchmark top base Soul Core payouts.', url: TRADE_BASE, cls: 'gold' },
+      { title: 'Xipocado / Xopec Named Cores', desc: 'Price-check named high-tier Soul Cores individually.', url: TRADE_BASE, cls: '' },
+      { title: 'Currency Exchange (div / ex)', desc: 'Quickly convert bulk Soul Cores and Fates.', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast', cls: 'gold' }
+    ];
+    document.getElementById('cTradeGrid').innerHTML = TRADES.map(t => `
+      <div class="trade-card">
+        <div><h4>${t.title}</h4><p>${t.desc}</p></div>
+        <a class="trade-link ${t.cls}" href="${t.url}" target="_blank" rel="noopener noreferrer">
+          <span>Open Trade2</span><span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    `).join('');
+
+    const C_KEY = 'exile_chaos_checklist_v1';
+    const C_ITEMS = [
+      { id: 'trials', title: 'Confirmed 10-Trial Ultimatum key', desc: 'Lower trial counts skip the guaranteed Room 10 Fate fragment.' },
+      { id: 'bleed', title: 'Bleed & Corrupted Blood immunity active', desc: 'Prevents instant rips during Survive & Blood Globule rooms.' },
+      { id: 'res', title: 'Resistances overcapped +25%', desc: 'Turns Elemental Weakness Tribulation into a free pick.' },
+      { id: 'move', title: 'Instant mobility skill bound', desc: 'Required to outrun Ruin Stalking Shade and Volatility orbs.' },
+      { id: 'fate', title: 'Fate Set sell-vs-run checked above', desc: 'Do not run Trialmaster at negative EV unless chasing variance.' },
+      { id: 'dump', title: 'Soul Core affinity / dump tab ready', desc: 'Keep fast turnaround between 10-room cycles.' }
+    ];
+    function getCChecks() { try { return JSON.parse(localStorage.getItem(C_KEY) || '{}'); } catch { return {}; } }
+    function setCChecks(s) { try { localStorage.setItem(C_KEY, JSON.stringify(s)); } catch {} }
+    function toggleC(id) { const s = getCChecks(); s[id] = !s[id]; setCChecks(s); renderCChecks(); }
+    function resetChaosChecks() { setCChecks({}); renderCChecks(); }
+    function renderCChecks() {
+      const s = getCChecks();
+      let done = 0;
+      document.getElementById('cCheckList').innerHTML = C_ITEMS.map(it => {
+        const ok = !!s[it.id]; if (ok) done++;
+        return `<label class="check-item ${ok ? 'done' : ''}"><input type="checkbox" ${ok ? 'checked' : ''} onchange="toggleC('${it.id}')" /><div><strong>${it.title}</strong><span>${it.desc}</span></div></label>`;
+      }).join('');
+      document.getElementById('cCheckCount').textContent = done + ' / ' + C_ITEMS.length + ' complete';
+      document.getElementById('cCheckFill').style.width = Math.round((done / C_ITEMS.length) * 100) + '%';
+    }
+
+    renderTribs();
+    updateChaosCalc();
+    renderCChecks();
+  </script>
+</body>
+</html>

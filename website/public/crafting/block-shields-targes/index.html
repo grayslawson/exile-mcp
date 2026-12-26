@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>50% Unified-Block Shields, Targes &amp; Bucklers — PoE 2 1.0.1 Field Manual</title>
+  <meta name="description" content="Interactive Path of Exile 2 (1.0 / 1.0.1) crafting field manual for Tower Shields, Crest Shields, Targes, and Bucklers using Essence of Hysteria (20–24% Block prefix), Undying Hide Forgemark, Bloodvial of Eldra, and the 50% Unified-Block Cap calculator." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --void-ink: #08080e;
+      --deep: #0e0e18;
+      --hull: #141422;
+      --raised: #1b1b2d;
+      --seam: #2b2b44;
+      --seam-bright: #414166;
+      --crimson: #e04f7f;
+      --crimson-rose: #ff8eb5;
+      --crimson-dim: rgba(224, 79, 127, 0.14);
+      --gold: #d6ad60;
+      --gold-bright: #f2cf84;
+      --gold-dim: rgba(214, 173, 96, 0.14);
+      --teal: #5ad2c5;
+      --teal-bright: #95e9df;
+      --teal-dim: rgba(90, 210, 197, 0.13);
+      --parchment: #f0ecf5;
+      --muted: #9e9bb5;
+      --danger: #f06565;
+      --danger-dim: rgba(240, 101, 101, 0.14);
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1260px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; background: var(--void-ink); color: var(--parchment); font-family: var(--font-body); line-height: 1.6; -webkit-font-smoothing: antialiased; }
+    body {
+      margin: 0; padding-bottom: 5.5rem;
+      background:
+        radial-gradient(ellipse 80% 45% at 12% -6%, rgba(214, 173, 96, 0.14), transparent 58%),
+        radial-gradient(ellipse 70% 42% at 88% 8%, rgba(90, 210, 197, 0.11), transparent 58%),
+        radial-gradient(ellipse 65% 45% at 50% 62%, rgba(224, 79, 127, 0.06), transparent 65%),
+        var(--void-ink);
+      min-height: 100vh;
+    }
+    a { color: var(--gold-bright); text-decoration: none; transition: color 0.15s ease; }
+    a:hover { color: #ffe9b8; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+    code, .mono { font-family: var(--font-mono); }
+
+    .topbar { position: sticky; top: 40px; z-index: 40; backdrop-filter: blur(14px); background: rgba(8, 8, 14, 0.9); border-bottom: 1px solid var(--seam); }
+    .topbar-inner { max-width: var(--max-w); margin: 0 auto; padding: 0.72rem 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 0.6rem; font-family: var(--font-display); font-weight: 700; letter-spacing: 0.06em; font-size: 0.92rem; color: var(--parchment); white-space: nowrap; }
+    .brand-gem { width: 14px; height: 14px; border-radius: 3px; transform: rotate(45deg); background: linear-gradient(135deg, var(--gold) 0%, var(--teal) 55%, var(--crimson) 100%); box-shadow: 0 0 14px rgba(214, 173, 96, 0.55); flex: none; }
+    .nav-links { display: flex; flex-wrap: wrap; gap: 0.25rem 0.95rem; font-size: 0.8rem; font-weight: 500; }
+    .nav-links a { color: var(--muted); padding: 0.2rem 0; border-bottom: 1px solid transparent; }
+    .nav-links a:hover { color: var(--gold-bright); border-bottom-color: var(--gold); }
+    .patch-pill { font-family: var(--font-mono); font-size: 0.71rem; padding: 0.25rem 0.62rem; border-radius: 999px; border: 1px solid rgba(90, 210, 197, 0.5); background: var(--teal-dim); color: var(--teal-bright); white-space: nowrap; font-weight: 600; }
+
+    .hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--seam); }
+    .hero::before {
+      content: ""; position: absolute; inset: 0;
+      background:
+        repeating-linear-gradient(135deg, rgba(214, 173, 96, 0.03) 0px, rgba(214, 173, 96, 0.03) 1px, transparent 1px, transparent 22px),
+        radial-gradient(circle at 82% 28%, rgba(214, 173, 96, 0.19), transparent 42%),
+        radial-gradient(circle at 18% 72%, rgba(90, 210, 197, 0.13), transparent 44%),
+        linear-gradient(180deg, rgba(8, 8, 14, 0.2) 0%, rgba(8, 8, 14, 0.92) 100%);
+      pointer-events: none;
+    }
+    .hero-inner { position: relative; max-width: var(--max-w); margin: 0 auto; padding: 4.1rem 1.25rem 3rem; }
+    .hero-kicker { display: inline-flex; align-items: center; gap: 0.5rem; font-family: var(--font-mono); font-size: 0.73rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold-bright); padding: 0.3rem 0.75rem; border-radius: 999px; border: 1px solid rgba(214, 173, 96, 0.48); background: rgba(8, 8, 14, 0.78); margin-bottom: 1rem; }
+    .hero h1 { font-family: var(--font-display); font-size: clamp(2.05rem, 4.2vw, 3.35rem); font-weight: 800; line-height: 1.08; letter-spacing: 0.02em; margin: 0 0 0.95rem; max-width: 22ch; color: #fbf7fc; text-shadow: 0 6px 32px rgba(0, 0, 0, 0.72); }
+    .hero h1 .accent-gold { color: var(--gold-bright); }
+    .hero h1 .accent-teal { color: var(--teal-bright); }
+    .hero-sub { font-size: 1.02rem; color: #dbd5e6; max-width: 68ch; margin: 0 0 1.65rem; }
+    .hero-cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 2.2rem; }
+    .btn { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.87rem; font-weight: 600; padding: 0.64rem 1.15rem; border-radius: var(--radius-sm); border: 1px solid transparent; cursor: pointer; transition: transform 0.12s ease, filter 0.15s ease, border-color 0.15s ease; }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary { background: linear-gradient(180deg, #ef5d8e 0%, #bd3363 100%); color: #fff7fa; border-color: #ff9ec0; box-shadow: 0 4px 22px rgba(224, 79, 127, 0.34); }
+    .btn-ghost { background: rgba(20, 20, 34, 0.86); color: var(--parchment); border-color: var(--seam-bright); }
+    .btn-ghost:hover { border-color: var(--gold); color: var(--gold-bright); }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; }
+    .kpi-card { background: rgba(14, 14, 24, 0.86); backdrop-filter: blur(8px); border: 1px solid var(--seam); border-top: 2px solid var(--gold); border-radius: var(--radius-sm); padding: 0.92rem 1rem; }
+    .kpi-card.teal { border-top-color: var(--teal); }
+    .kpi-card.crimson { border-top-color: var(--crimson); }
+    .kpi-card.danger { border-top-color: var(--danger); }
+    .kpi-label { display: flex; justify-content: space-between; align-items: center; font-size: 0.71rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 0.32rem; gap: 0.4rem; }
+    .kpi-val { font-family: var(--font-mono); font-size: 1.38rem; font-weight: 700; color: var(--gold-bright); }
+    .kpi-card.teal .kpi-val { color: var(--teal-bright); }
+    .kpi-card.crimson .kpi-val { color: var(--crimson-rose); }
+    .kpi-card.danger .kpi-val { color: #ff9c9c; }
+    .kpi-note { font-size: 0.76rem; color: var(--muted); margin-top: 0.25rem; }
+
+    .container { max-width: var(--max-w); margin: 0 auto; padding: 0 1.25rem; }
+    section { padding: 3.2rem 0; border-bottom: 1px solid rgba(43, 43, 68, 0.72); }
+    section:last-of-type { border-bottom: none; }
+    .sec-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-bottom: 1.55rem; }
+    .sec-eyebrow { font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--teal); margin-bottom: 0.35rem; }
+    h2 { font-family: var(--font-display); font-size: clamp(1.5rem, 2.7vw, 2.12rem); font-weight: 700; margin: 0; color: #faf5fc; letter-spacing: 0.02em; }
+    h3 { font-family: var(--font-display); font-size: 1.06rem; font-weight: 700; margin: 0 0 0.45rem; color: var(--gold-bright); letter-spacing: 0.02em; }
+    .sec-desc { color: var(--muted); max-width: 74ch; margin: 0.42rem 0 0; font-size: 0.94rem; }
+
+    .panel { background: var(--hull); border: 1px solid var(--seam); border-radius: var(--radius); padding: 1.25rem; }
+    .panel.raised { background: var(--raised); }
+    .panel-crimson { border-left: 3px solid var(--crimson); }
+    .panel-gold { border-left: 3px solid var(--gold); }
+    .panel-teal { border-left: 3px solid var(--teal); }
+    .panel-danger { border-left: 3px solid var(--danger); background: rgba(34, 15, 22, 0.72); border-color: rgba(240, 101, 101, 0.35); }
+
+    .badge { display: inline-flex; align-items: center; font-family: var(--font-mono); font-size: 0.67rem; font-weight: 600; padding: 0.16rem 0.5rem; border-radius: 999px; letter-spacing: 0.04em; white-space: nowrap; }
+    .badge-teal { background: var(--teal-dim); color: var(--teal-bright); border: 1px solid rgba(90, 210, 197, 0.4); }
+    .badge-gold { background: var(--gold-dim); color: var(--gold-bright); border: 1px solid rgba(214, 173, 96, 0.4); }
+    .badge-crimson { background: var(--crimson-dim); color: var(--crimson-rose); border: 1px solid rgba(224, 79, 127, 0.42); }
+    .badge-danger { background: var(--danger-dim); color: #ff9c9c; border: 1px solid rgba(240, 101, 101, 0.45); }
+
+    .tab-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .tab-btn { font-family: var(--font-body); font-size: 0.84rem; font-weight: 600; padding: 0.5rem 0.95rem; border-radius: var(--radius-sm); border: 1px solid var(--seam-bright); background: var(--deep); color: var(--muted); cursor: pointer; transition: all 0.14s ease; }
+    .tab-btn:hover { color: var(--parchment); border-color: var(--gold); }
+    .tab-btn.active { background: var(--gold-dim); border-color: var(--gold); color: var(--gold-bright); }
+
+    .calc-grid { display: grid; grid-template-columns: 1.06fr 0.94fr; gap: 1.25rem; align-items: start; }
+    @media (max-width: 920px) { .calc-grid { grid-template-columns: 1fr; } }
+    .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 0.85rem; margin-top: 1rem; }
+    .field label { display: block; font-size: 0.74rem; font-weight: 600; color: var(--muted); margin-bottom: 0.28rem; }
+    .field input, .field select { width: 100%; background: var(--void-ink); border: 1px solid var(--seam-bright); border-radius: 6px; padding: 0.5rem 0.65rem; color: var(--parchment); font-family: var(--font-mono); font-size: 0.88rem; }
+    .field input:focus, .field select:focus { border-color: var(--teal); outline: none; }
+    .field .hint { font-size: 0.69rem; color: #7e7a96; margin-top: 0.2rem; }
+
+    .toggle-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.6rem 0.8rem; border-radius: 8px; border: 1px solid var(--seam-bright); background: var(--void-ink); cursor: pointer; margin-top: 0.9rem; }
+    .toggle-row input { accent-color: var(--gold); width: 16px; height: 16px; }
+
+    .out-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem; margin-top: 0.85rem; }
+    @media (max-width: 520px) { .out-grid { grid-template-columns: 1fr; } }
+    .out-box { background: var(--void-ink); border: 1px solid var(--seam); border-radius: var(--radius-sm); padding: 0.78rem 0.9rem; }
+    .out-box .lbl { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+    .out-box .val { font-family: var(--font-mono); font-size: 1.32rem; font-weight: 700; margin-top: 0.15rem; }
+    .out-box .sub { font-size: 0.72rem; color: var(--muted); margin-top: 0.12rem; }
+    .val-gold { color: var(--gold-bright); }
+    .val-teal { color: var(--teal-bright); }
+    .val-crimson { color: var(--crimson-rose); }
+    .val-danger { color: #ff9c9c; }
+
+    .meter-track { height: 14px; border-radius: 999px; background: var(--void-ink); border: 1px solid var(--seam); overflow: hidden; margin-top: 0.45rem; position: relative; }
+    .meter-fill { height: 100%; background: linear-gradient(90deg, var(--teal), var(--gold), var(--crimson)); transition: width 0.25s ease; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(265px, 1fr)); gap: 1rem; }
+    @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--seam); border-radius: var(--radius); background: var(--hull); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { padding: 0.7rem 0.86rem; text-align: left; border-bottom: 1px solid rgba(43, 43, 68, 0.7); vertical-align: top; }
+    th { font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--gold); background: rgba(8, 8, 14, 0.65); white-space: nowrap; }
+    tr:last-child td { border-bottom: none; }
+    .weight-bar { display: inline-block; height: 6px; border-radius: 999px; background: linear-gradient(90deg, var(--gold), var(--teal)); vertical-align: middle; margin-left: 0.45rem; }
+
+    .regex-box { display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; background: var(--void-ink); border: 1px solid var(--seam-bright); border-radius: 6px; padding: 0.52rem 0.7rem; margin-top: 0.45rem; }
+    .regex-str { font-family: var(--font-mono); font-size: 0.79rem; color: var(--teal-bright); word-break: break-all; }
+    .copy-btn { font-family: var(--font-mono); font-size: 0.72rem; font-weight: 600; padding: 0.32rem 0.68rem; border-radius: 6px; border: 1px solid var(--gold); background: var(--gold-dim); color: var(--gold-bright); cursor: pointer; white-space: nowrap; flex: none; }
+    .copy-btn.copied { border-color: var(--teal); background: var(--teal-dim); color: var(--teal-bright); }
+
+    .trade-card { background: var(--hull); border: 1px solid var(--seam); border-radius: var(--radius-sm); padding: 0.9rem 1rem; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
+    .trade-card h4 { margin: 0 0 0.18rem; font-size: 0.88rem; color: var(--parchment); }
+    .trade-card p { margin: 0; font-size: 0.75rem; color: var(--muted); }
+    .trade-link { font-family: var(--font-mono); font-size: 0.73rem; font-weight: 600; padding: 0.4rem 0.72rem; border-radius: 6px; border: 1px solid rgba(214, 173, 96, 0.5); background: var(--gold-dim); color: var(--gold-bright); white-space: nowrap; }
+    .trade-link.teal { border-color: rgba(90, 210, 197, 0.5); background: var(--teal-dim); color: var(--teal-bright); }
+    .trade-link.crimson { border-color: rgba(224, 79, 127, 0.48); background: var(--crimson-dim); color: var(--crimson-rose); }
+
+    .check-item { display: flex; gap: 0.7rem; align-items: flex-start; padding: 0.68rem 0.82rem; border-radius: var(--radius-sm); border: 1px solid var(--seam); background: var(--void-ink); cursor: pointer; }
+    .check-item:hover { border-color: var(--gold); }
+    .check-item.done { border-color: rgba(90, 210, 197, 0.42); background: rgba(90, 210, 197, 0.06); }
+    .check-item.done span.txt { text-decoration: line-through; color: #7e9a98; }
+    .check-item input[type="checkbox"] { accent-color: var(--teal); margin-top: 0.22rem; width: 15px; height: 15px; flex: none; }
+    .progress-track { height: 8px; border-radius: 999px; background: var(--void-ink); border: 1px solid var(--seam); overflow: hidden; margin-top: 0.5rem; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--gold), var(--teal), var(--crimson)); width: 0%; transition: width 0.25s ease; }
+
+    footer { max-width: var(--max-w); margin: 0 auto; padding: 2rem 1.25rem 1rem; font-size: 0.78rem; color: var(--muted); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; }
+    .small { font-size: 0.8rem; color: var(--muted); }
+    ul.clean { margin: 0.45rem 0 0; padding-left: 1.15rem; font-size: 0.86rem; color: #d6d1e3; }
+    ul.clean li { margin-bottom: 0.35rem; }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar { position: sticky; top: 0; z-index: 100; height: 40px; width: 100%; background: rgba(7, 7, 11, 0.96); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid rgba(214, 173, 96, 0.24); font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif; }
+    #exile-global-topbar .egb-inner { max-width: 1240px; height: 100%; margin: 0 auto; padding: 0 1rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+    #exile-global-topbar .egb-brand { display: inline-flex; align-items: center; gap: 0.45rem; color: #f3ecdd; text-decoration: none; font-family: "Cinzel", Georgia, serif; font-weight: 700; font-size: 0.8rem; letter-spacing: 0.08em; white-space: nowrap; flex: none; }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav { display: flex; align-items: center; gap: 0.15rem; overflow-x: auto; white-space: nowrap; scrollbar-width: none; -ms-overflow-style: none; }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a { display: inline-flex; align-items: center; padding: 0.24rem 0.58rem; border-radius: 999px; font-size: 0.75rem; font-weight: 500; color: #a7a2b8; text-decoration: none; transition: color 0.15s ease, background-color 0.15s ease; }
+    #exile-global-topbar .egb-nav a:hover { color: #f3ecdd; background: rgba(214, 173, 96, 0.1); }
+    #exile-global-topbar .egb-nav a.egb-active { color: #f2c977; background: rgba(214, 173, 96, 0.14); font-weight: 600; }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp">
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/" class="egb-active" aria-current="page">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#top" class="brand">
+        <span class="brand-gem" aria-hidden="true"></span>
+        <span>EXILE MCP · BLOCK SHIELDS</span>
+      </a>
+      <nav class="nav-links" aria-label="Section navigation">
+        <a href="#block-calc">50% Block Calculator</a>
+        <a href="#mod-matrix">ilvl &amp; Weights</a>
+        <a href="#pipeline">Forgemark &amp; Bloodvial</a>
+        <a href="#regex-trade">Regex &amp; Trade2</a>
+        <a href="#checklist">Checklist</a>
+      </nav>
+      <span class="patch-pill">Patch 1.0.1 Verified</span>
+    </div>
+  </header>
+
+  <section id="top" class="hero">
+    <div class="hero-inner">
+      <div class="hero-kicker">PoE 2 · Conquerors of Wraeclast · Unified-Block Shield Crafting</div>
+      <h1><span class="accent-gold">50% Unified-Block</span> Shields, <span class="accent-teal">Targes</span> &amp; Bucklers</h1>
+      <p class="hero-sub">
+        Stop building for PoE 1's 75% block myth. In Path of Exile 2 (1.0 / 1.0.1), Block is <strong>unified</strong>
+        against attacks and spells and hard-caps at <strong>50% by default</strong>. Model exact distance to cap using
+        <code>Essence of Hysteria</code> (20–24% Block prefix), T1 local Block, <code>Glancing Blows</code>,
+        <code>Undying Hide Forgemark</code>, and <code>Bloodvial of Eldra</code>.
+      </p>
+      <div class="hero-cta-row">
+        <a href="#block-calc" class="btn btn-primary">Open 50% Block Calculator</a>
+        <a href="#mod-matrix" class="btn btn-ghost">Shield Mod Weights</a>
+        <a href="#regex-trade" class="btn btn-ghost">Base-Hunting Regex</a>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Default Block Cap</span><span class="badge badge-gold">Unified</span></div>
+          <div class="kpi-val">50% Cap</div>
+          <div class="kpi-note">PoE 2 unifies Attack + Spell block against all hits (except unblockable red-flash slams). NOT 75%!</div>
+        </div>
+        <div class="kpi-card teal">
+          <div class="kpi-label"><span>Essence of Hysteria</span><span class="badge badge-teal">Block Prefix</span></div>
+          <div class="kpi-val">20–24% Block</div>
+          <div class="kpi-note">Guaranteed Block prefix on Shields / Targes / Bucklers; compare vs natural T1 <code>25–30%</code> (i65, w=1000).</div>
+        </div>
+        <div class="kpi-card crimson">
+          <div class="kpi-label"><span>Conquerors Finishers</span><span class="badge badge-crimson">1.0 Verified</span></div>
+          <div class="kpi-val">Undying + Eldra</div>
+          <div class="kpi-note"><code>Undying Hide Forgemark</code> (minModLevel 50) + <code>Bloodvial of Eldra</code> (suffix, minModLevel 65).</div>
+        </div>
+        <div class="kpi-card danger">
+          <div class="kpi-label"><span>Glancing Blows Rule</span><span class="badge badge-danger">Keystone</span></div>
+          <div class="kpi-val">2× Block · 50% Dmg</div>
+          <div class="kpi-note">Doubles Block Chance up to cap, but you take <strong>50% of damage</strong> from Blocked hits.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main class="container">
+    <!-- 1. Interactive 50% Unified-Block Cap Calculator -->
+    <section id="block-calc">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Section 01 · Interactive Defence Math</div>
+          <h2>50% Unified-Block Cap &amp; Effective Block Calculator</h2>
+          <p class="sec-desc">
+            Select your shield archetype (<code>Tower Shield</code>, <code>Crest Shield</code>, <code>Targe</code>,
+            or <code>Buckler</code>), toggle <code>Essence of Hysteria</code> vs natural T1 local block, add passive
+            tree block and <code>Glancing Blows</code>, and inspect exact distance to the <strong>50% cap</strong>
+            (plus Desecrated <code>+1–2% max Block</code> suffix scaling).
+          </p>
+        </div>
+      </div>
+
+      <div class="calc-grid">
+        <div class="panel panel-gold">
+          <h3>Shield &amp; Tree Inputs</h3>
+          <div class="field-grid">
+            <div class="field" style="grid-column: 1 / -1;">
+              <label for="shieldBase">Shield Archetype Preset</label>
+              <select id="shieldBase" onchange="applyShieldPreset()">
+                <option value="tower">Tower Shield (Base 26% Block · STR / Armour)</option>
+                <option value="crest">Crest Shield (Base 24% Block · STR/INT / All-Ele Res)</option>
+                <option value="targe">Targe (Base 25% Block · STR/DEX)</option>
+                <option value="buckler">Buckler (Base 20% Block · DEX / Parry / EV)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="inBaseBlock">Shield Base Block (%)</label>
+              <input id="inBaseBlock" type="number" min="10" max="40" step="1" value="26" oninput="calcBlock()" />
+              <div class="hint">Implicit base block chance on item</div>
+            </div>
+            <div class="field">
+              <label for="inLocalPct">Local #% Inc. Block Prefix</label>
+              <input id="inLocalPct" type="number" min="0" max="60" step="1" value="24" oninput="calcBlock()" />
+              <div class="hint">Essence of Hysteria: 20–24% · Natural T1: 25–30%</div>
+            </div>
+            <div class="field">
+              <label for="inTreePct">Passive Tree + Jewel Block (%)</label>
+              <input id="inTreePct" type="number" min="0" max="200" step="1" value="55" oninput="calcBlock()" />
+              <div class="hint">Total #% increased Block Chance from tree/jewels</div>
+            </div>
+            <div class="field">
+              <label for="inMaxBonus">Bonus +Max Block Cap (%)</label>
+              <input id="inMaxBonus" type="number" min="0" max="15" step="1" value="0" oninput="calcBlock()" />
+              <div class="hint">e.g. Desecrated +1–2% max Block suffix</div>
+            </div>
+          </div>
+          <label class="toggle-row">
+            <input type="checkbox" id="inGlancing" onchange="calcBlock()" />
+            <span class="small" style="color:var(--parchment);"><strong>Glancing Blows Keystone</strong> — Doubles Block Chance (up to cap), but Blocked hits deal <strong>50% damage</strong>.</span>
+          </label>
+          <div style="display:flex;flex-wrap:wrap;gap:0.45rem;margin-top:0.85rem;">
+            <button type="button" class="tab-btn" onclick="setLocalRoll(24)">Hysteria Max (24%)</button>
+            <button type="button" class="tab-btn" onclick="setLocalRoll(20)">Hysteria Min (20%)</button>
+            <button type="button" class="tab-btn" onclick="setLocalRoll(30)">Natural T1 (30%)</button>
+          </div>
+        </div>
+
+        <div class="panel panel-teal">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <h3 style="margin:0;">Effective Unified Block Breakdown</h3>
+            <span class="badge badge-teal" id="blkStatusBadge">AT CAP</span>
+          </div>
+          <div class="out-grid">
+            <div class="out-box">
+              <div class="lbl">Local Shield Block</div>
+              <div class="val val-gold" id="outLocalBlk">32.2%</div>
+              <div class="sub">Base × (1 + local % inc.)</div>
+            </div>
+            <div class="out-box">
+              <div class="lbl">Uncapped Unified Block</div>
+              <div class="val val-crimson" id="outUncappedBlk">49.9%</div>
+              <div class="sub" id="outCapLabel">Cap: 50% (PoE 2 default)</div>
+            </div>
+            <div class="out-box">
+              <div class="lbl">Effective Block Chance</div>
+              <div class="val val-teal" id="outEffBlk">49.9%</div>
+              <div class="sub" id="outGap">0.1% short of cap</div>
+            </div>
+            <div class="out-box">
+              <div class="lbl">Avg Hit Damage Taken</div>
+              <div class="val val-gold" id="outDmgTaken">50.1%</div>
+              <div class="sub" id="outDmgNote">Full 100% block mitigation</div>
+            </div>
+          </div>
+
+          <div style="margin-top:1rem;">
+            <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:var(--muted);">
+              <span>Progress to Effective Cap</span>
+              <span class="mono" id="blkMeterPct">99.8%</span>
+            </div>
+            <div class="meter-track"><div class="meter-fill" id="blkMeterFill" style="width:99%;"></div></div>
+          </div>
+
+          <div class="panel raised" style="margin-top:1rem;padding:0.85rem 1rem;">
+            <div class="small" id="blkMythBox">
+              <strong>PoE 1 Myth Check:</strong> Never invest passive points trying to reach 75% block in PoE 2. Every
+              point past <code>50%</code> (plus any explicit <code>+#% to maximum Block chance</code>) is wasted.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Exact Shield Mod Pool Matrix -->
+    <section id="mod-matrix">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Section 02 · Exact Mod Pool Data (data/mod-pools-1.0.json.gz)</div>
+          <h2>Shield, Targe &amp; Buckler ilvl Breakpoints &amp; Weights</h2>
+          <p class="sec-desc">
+            Every tier, item-level threshold, weight, and range below is pulled directly from
+            <code>data/mod-pools-1.0.json.gz</code>. Notice that <code>T1 #% increased Block chance</code> unlocks at
+            <strong>ilvl 65</strong> (weight <code>1000</code>), while <code>T1 Chaos Resistance</code> needs
+            <strong>ilvl 81</strong>.
+          </p>
+        </div>
+        <div class="tab-row">
+          <button type="button" class="tab-btn active" data-sfilter="all" onclick="filterShieldMods('all', this)">All</button>
+          <button type="button" class="tab-btn" data-sfilter="tower" onclick="filterShieldMods('tower', this)">Tower</button>
+          <button type="button" class="tab-btn" data-sfilter="crest" onclick="filterShieldMods('crest', this)">Crest</button>
+          <button type="button" class="tab-btn" data-sfilter="targe" onclick="filterShieldMods('targe', this)">Targe</button>
+          <button type="button" class="tab-btn" data-sfilter="buckler" onclick="filterShieldMods('buckler', this)">Buckler</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Base Class</th>
+              <th>Side</th>
+              <th>Modifier</th>
+              <th>T1 Range</th>
+              <th>ilvl</th>
+              <th>Weight</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody id="shieldModBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 3. Conquerors Crafting Pipeline -->
+    <section id="pipeline">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Section 03 · Catalog-Verified 1.0 Crafting Pipeline</div>
+          <h2><code>Essence of Hysteria</code> + <code>Undying Hide Forgemark</code> + <code>Bloodvial of Eldra</code></h2>
+        </div>
+      </div>
+      <div class="grid-3">
+        <div class="panel panel-gold">
+          <h3>1. Base &amp; Prefix Lock</h3>
+          <ul class="clean">
+            <li>Pick an uncorrupted <strong>ilvl 80–82</strong> base (i80 for Crest All-Ele Res, i81 for T1 Chaos Res, i75 for T1 Armour).</li>
+            <li>Apply <code>Essence of Hysteria</code> (20–24% Block prefix) to guarantee local block — or alt-buy a clean T1 <code>25–30%</code> Block prefix (i65, w=1000).</li>
+            <li>Finish flat/percent defences with <code>Omen of Sinistral Exaltation</code> + <code>Perfect Exalted Orb</code>.</li>
+          </ul>
+        </div>
+        <div class="panel panel-teal">
+          <h3>2. Forgemark &amp; Bloodvial</h3>
+          <ul class="clean">
+            <li><code>Undying Hide Forgemark</code> — Conquerors Perfect Forgemark for Armour/Belts (<code>minModLevel 50</code>, verified non-exchange 1.0).</li>
+            <li><code>Bloodvial of Eldra</code> — Conquerors suffix Bloodvial for Armour (<code>minModLevel 65</code>, verified non-exchange 1.0).</li>
+            <li>Use <code>Omen of Dextral Erasure</code> + <code>Chaos Orb</code> to scrub junk suffixes while keeping your Block prefix untouched.</li>
+          </ul>
+        </div>
+        <div class="panel panel-crimson">
+          <h3>3. Fracture &amp; Desecrate</h3>
+          <ul class="clean">
+            <li><code>Fracturing Orb</code> requires <strong>4+ non-Desecrated mods</strong> (1-in-4 minimum). Never try pre-1.0 1-in-3 setups.</li>
+            <li>Look for Desecrated <code>+#% to maximum Block chance</code> (<code>1–2%</code>, ilvl 65) or <code>Mana gained when you Block</code> (<code>6–12</code>).</li>
+            <li>Clear bricked Desecrated mods deterministically via <code>Omen of Light</code> + <code>Orb of Annulment</code>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Regex & Trade2 -->
+    <section id="regex-trade">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Section 04 · Stash Regex &amp; Live Trade2 Exchange</div>
+          <h2>Base-Hunting Regexes &amp; Currency Links</h2>
+        </div>
+      </div>
+      <div class="grid-2" id="regexGrid"></div>
+      <div class="grid-3" id="tradeGrid" style="margin-top:1rem;"></div>
+    </section>
+
+    <!-- 5. Checklist -->
+    <section id="checklist">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Section 05 · Pre-Craft Checklist</div>
+          <h2>Unified-Block Shield Execution Checklist</h2>
+        </div>
+        <button type="button" class="btn btn-ghost" onclick="resetChecklist()">Reset Progress</button>
+      </div>
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span class="mono" style="font-size:0.84rem;" id="checkProgressText">0 / 7 Complete</span>
+          <span class="badge badge-teal" id="checkPctBadge">0%</span>
+        </div>
+        <div class="progress-track"><div class="progress-fill" id="checkProgressBar"></div></div>
+        <div class="grid-2" id="checklistGrid" style="margin-top:1rem;"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Exile MCP · PoE 2 1.0 / 1.0.1 Block Shield Field Manual · Grounded in <code>data/mod-pools-1.0.json.gz</code> &amp; <code>data/live-catalog-1.0.json</code></span>
+    <span>Default Block cap is <strong>50%</strong> (unified attack + spell) · Never price or build for PoE 1's 75% cap.</span>
+  </footer>
+
+  <script>
+    const BASE_PRESETS = {
+      tower: { base: 26, local: 24, tree: 55 },
+      crest: { base: 24, local: 24, tree: 62 },
+      targe: { base: 25, local: 24, tree: 58 },
+      buckler: { base: 20, local: 24, tree: 75 }
+    };
+
+    function applyShieldPreset() {
+      const k = document.getElementById('shieldBase').value;
+      const p = BASE_PRESETS[k];
+      document.getElementById('inBaseBlock').value = p.base;
+      document.getElementById('inLocalPct').value = p.local;
+      document.getElementById('inTreePct').value = p.tree;
+      calcBlock();
+    }
+
+    function setLocalRoll(val) {
+      document.getElementById('inLocalPct').value = val;
+      calcBlock();
+    }
+
+    function calcBlock() {
+      const base = Math.max(0, Number(document.getElementById('inBaseBlock').value) || 0);
+      const localPct = Math.max(0, Number(document.getElementById('inLocalPct').value) || 0);
+      const treePct = Math.max(0, Number(document.getElementById('inTreePct').value) || 0);
+      const maxBonus = Math.max(0, Number(document.getElementById('inMaxBonus').value) || 0);
+      const glancing = document.getElementById('inGlancing').checked;
+
+      const cap = 50 + maxBonus;
+      const localBlk = base * (1 + localPct / 100);
+      let uncapped = localBlk * (1 + treePct / 100);
+      if (glancing) uncapped *= 2;
+      const eff = Math.min(cap, uncapped);
+      const gap = Math.max(0, cap - eff);
+      const avgDmgTaken = glancing ? (100 - eff) + eff * 0.5 : (100 - eff);
+
+      document.getElementById('outLocalBlk').textContent = `${localBlk.toFixed(1)}%`;
+      document.getElementById('outUncappedBlk').textContent = `${uncapped.toFixed(1)}%`;
+      document.getElementById('outCapLabel').textContent = `Cap: ${cap}% (50% base + ${maxBonus}% bonus)`;
+      document.getElementById('outEffBlk').textContent = `${eff.toFixed(1)}%`;
+      document.getElementById('outGap').textContent = gap > 0.05 ? `${gap.toFixed(1)}% short of cap` : `Capped (+${Math.max(0, uncapped - cap).toFixed(1)}% overcap)`;
+      document.getElementById('outDmgTaken').textContent = `${avgDmgTaken.toFixed(1)}%`;
+      document.getElementById('outDmgNote').textContent = glancing ? 'Glancing Blows: blocked hits deal 50%' : 'Full 100% block mitigation';
+
+      const pctOfCap = Math.min(100, cap > 0 ? (eff / cap) * 100 : 0);
+      document.getElementById('blkMeterPct').textContent = `${pctOfCap.toFixed(1)}%`;
+      document.getElementById('blkMeterFill').style.width = `${pctOfCap}%`;
+
+      const badge = document.getElementById('blkStatusBadge');
+      if (gap <= 0.05) { badge.textContent = 'AT CAP'; badge.className = 'badge badge-teal'; }
+      else if (gap <= 6) { badge.textContent = 'CLOSE'; badge.className = 'badge badge-gold'; }
+      else { badge.textContent = 'UNDER CAP'; badge.className = 'badge badge-crimson'; }
+
+      document.getElementById('blkMythBox').innerHTML = glancing
+        ? `<strong>Glancing Blows active:</strong> You hit <code>${eff.toFixed(1)}%</code> block chance, cutting average incoming hit damage to <code>${avgDmgTaken.toFixed(1)}%</code>. Pair with Armour/PDR or Deflection to soak the 50% unmitigated portion of blocked hits.`
+        : `<strong>PoE 1 Myth Check:</strong> PoE 2 caps unified Block at <code>${cap}%</code> (NOT 75%). With current gear, you need <code>${gap.toFixed(1)}%</code> more block chance to cap without wasting passive points.`;
+    }
+
+    const SHIELD_MODS = [
+      { cls: 'Tower Shields', key: 'tower', side: 'prefix', mod: '#% increased Block chance', range: '25–30%', ilvl: 65, w: 1000, note: 'Natural T1 outperforms Hysteria (20–24%) when rolled.' },
+      { cls: 'Tower Shields', key: 'tower', side: 'prefix', mod: '+# to Armour', range: '249–277', ilvl: 75, w: 1000, note: 'Top flat Armour breakpoint.' },
+      { cls: 'Tower Shields', key: 'tower', side: 'prefix', mod: '#% increased Armour', range: '101–110%', ilvl: 75, w: 1000, note: 'Matches flat Armour ilvl 75.' },
+      { cls: 'Tower Shields', key: 'tower', side: 'suffix', mod: '#% additional Physical Damage Reduction', range: '8%', ilvl: 77, w: 800, note: 'Strongest physical hit layer on STR shields.' },
+      { cls: 'Tower Shields', key: 'tower', side: 'suffix', mod: '+#% to Maximum Chaos Resistance', range: '+3%', ilvl: 81, w: 125, note: 'Scarce endgame suffix.' },
+      { cls: 'Tower Shields', key: 'tower', side: 'suffix', mod: '+#% to maximum Block chance', range: '1–2%', ilvl: 65, w: 1, note: 'Special/Desecrated max-block scaler.' },
+      { cls: 'Crest Shields', key: 'crest', side: 'prefix', mod: '#% increased Block chance', range: '25–30%', ilvl: 65, w: 1000, note: 'Same T1 cap as Tower Shields.' },
+      { cls: 'Crest Shields', key: 'crest', side: 'suffix', mod: '+#% to all Elemental Resistances', range: '17–18%', ilvl: 80, w: 800, note: 'Best resist density suffix on Crest Shields.' },
+      { cls: 'Crest Shields', key: 'crest', side: 'suffix', mod: '+#% to Chaos Resistance', range: '24–27%', ilvl: 81, w: 250, note: 'ilvl 81 strict unlock.' },
+      { cls: 'Crest Shields', key: 'crest', side: 'suffix', mod: '#% inc. ES Recharge Rate if Blocked Recently', range: '40–50%', ilvl: 65, w: 1, note: 'Hybrid ES/Block synergy suffix.' },
+      { cls: 'Targes', key: 'targe', side: 'prefix', mod: '#% increased Block chance', range: '25–30%', ilvl: 65, w: 1000, note: 'Pairs cleanly with Essence of Hysteria.' },
+      { cls: 'Targes', key: 'targe', side: 'suffix', mod: '+#% to Chaos Resistance', range: '24–27%', ilvl: 81, w: 250, note: 'ilvl 81 strict unlock.' },
+      { cls: 'Targes', key: 'targe', side: 'suffix', mod: '+#% to maximum Block chance', range: '1–2%', ilvl: 65, w: 1, note: 'Breaks past the default 50% cap.' },
+      { cls: 'Bucklers', key: 'buckler', side: 'prefix', mod: '#% increased Block chance', range: '25–30%', ilvl: 65, w: 1000, note: 'Lower base block makes local % crucial.' },
+      { cls: 'Bucklers', key: 'buckler', side: 'suffix', mod: '+#% to Chaos Resistance', range: '24–27%', ilvl: 81, w: 250, note: 'ilvl 81 strict unlock.' },
+      { cls: 'Bucklers', key: 'buckler', side: 'suffix', mod: '# Mana gained when you Block', range: '6–12', ilvl: 65, w: 1, note: 'Sustain utility on rapid-hit packs.' }
+    ];
+
+    function filterShieldMods(key, btn) {
+      document.querySelectorAll('[data-sfilter]').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      const rows = SHIELD_MODS.filter(r => key === 'all' || r.key === key);
+      document.getElementById('shieldModBody').innerHTML = rows.map(r => {
+        const wPx = Math.max(8, Math.round((r.w / 1000) * 56));
+        return `
+          <tr>
+            <td><strong>${r.cls}</strong></td>
+            <td><span class="badge ${r.side === 'prefix' ? 'badge-gold' : 'badge-teal'}">${r.side}</span></td>
+            <td><code>${r.mod}</code></td>
+            <td class="mono" style="color:var(--teal-bright);white-space:nowrap;">${r.range}</td>
+            <td class="mono">${r.ilvl}</td>
+            <td class="mono" style="white-space:nowrap;">${r.w}<span class="weight-bar" style="width:${wPx}px"></span></td>
+            <td class="small">${r.note}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    const REGEXES = [
+      { label: 'Stash: High-ilvl Tower/Crest/Targe (i80+)', meta: 'All-Res / Chaos', rx: '"(tower shield|crest shield|targe|buckler)" "level: 8[0-4]"' },
+      { label: 'Stash: T1 Block Chance Hits (25–30%)', meta: 'Prefix T1', rx: '"(2[5-9]|30)% increased block chance"' },
+      { label: 'Stash: +Max Block Cap Hits', meta: 'Past 50% cap', rx: '"to maximum block chance"' },
+      { label: 'Stash: 8% PDR Tower Shield Hits', meta: 'STR tank', rx: '"8% additional physical damage reduction"' }
+    ];
+
+    const TRADE_LINKS = [
+      { title: 'Essence of Hysteria ↔ div', desc: 'Guaranteed 20–24% Block prefix', cls: '', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22essence-of-hysteria%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Omen of Dextral Erasure ↔ div', desc: 'Scrub suffixes, keep Block prefix', cls: 'teal', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22omen-of-dextral-erasure%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Omen of Light ↔ div', desc: 'Safe Desecrated removal', cls: 'crimson', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22omen-of-light%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Fracturing Orb ↔ div', desc: 'Requires 4+ non-Desecrated mods', cls: '', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22fracturing-orb%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' }
+    ];
+
+    function renderRegexAndTrade() {
+      document.getElementById('regexGrid').innerHTML = REGEXES.map((r, i) => `
+        <div class="panel" style="padding:0.9rem 1rem;">
+          <div style="display:flex;justify-content:space-between;gap:0.5rem;">
+            <strong style="font-size:0.86rem;color:#faf5fc;">${r.label}</strong>
+            <span class="badge badge-gold">${r.meta}</span>
+          </div>
+          <div class="regex-box">
+            <code class="regex-str" id="rx-${i}"></code>
+            <button type="button" class="copy-btn" onclick="copyRx(${i}, this)">Copy</button>
+          </div>
+        </div>
+      `).join('');
+      REGEXES.forEach((r, i) => { document.getElementById(`rx-${i}`).textContent = r.rx; });
+
+      document.getElementById('tradeGrid').innerHTML = TRADE_LINKS.map(t => `
+        <div class="trade-card">
+          <div><h4>${t.title}</h4><p>${t.desc}</p></div>
+          <a class="trade-link ${t.cls}" href="${t.url}" target="_blank" rel="noopener noreferrer">Trade2 ↗</a>
+        </div>
+      `).join('');
+    }
+
+    function copyRx(i, btn) {
+      const txt = REGEXES[i].rx;
+      navigator.clipboard?.writeText(txt).catch(() => {
+        const ta = document.createElement('textarea');
+        ta.value = txt; document.body.appendChild(ta); ta.select();
+        document.execCommand('copy'); ta.remove();
+      });
+      btn.textContent = 'Copied!'; btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1400);
+    }
+
+    const CHECK_KEY = 'exile_mcp_block_shields_checklist_v1';
+    const CHECK_ITEMS = [
+      'Confirm your build targets the PoE 2 50% unified-block cap (NOT PoE 1\'s 75% cap).',
+      'Buy an uncorrupted ilvl 80–82 base (i80 Crest All-Ele Res, i81 Chaos/Max Chaos Res).',
+      'Compare Essence of Hysteria (20–24% Block) vs buying a natural T1 25–30% Block prefix (i65).',
+      'Check whether Glancing Blows is toggled in PoB2 before over-investing in passive block nodes.',
+      'Apply Undying Hide Forgemark (minModLevel 50) and Bloodvial of Eldra (minModLevel 65) at valid steps.',
+      'Verify 4+ non-Desecrated modifiers exist before attempting a Fracturing Orb.',
+      'Use Omen of Light + Orb of Annulment for any bricked Desecrated suffix.'
+    ];
+
+    function getChecked() { try { return JSON.parse(localStorage.getItem(CHECK_KEY) || '{}'); } catch { return {}; } }
+    function saveChecked(obj) { try { localStorage.setItem(CHECK_KEY, JSON.stringify(obj)); } catch {} }
+    function renderChecklist() {
+      const state = getChecked();
+      let done = 0;
+      document.getElementById('checklistGrid').innerHTML = CHECK_ITEMS.map((txt, i) => {
+        const isDone = Boolean(state[i]);
+        if (isDone) done++;
+        return `<label class="check-item ${isDone ? 'done' : ''}"><input type="checkbox" ${isDone ? 'checked' : ''} onchange="toggleCheck(${i}, this.checked)" /><span class="txt small" style="color:${isDone ? '#7e9a98' : '#e6e1f0'};">${txt}</span></label>`;
+      }).join('');
+      const pct = Math.round((done / CHECK_ITEMS.length) * 100);
+      document.getElementById('checkProgressText').textContent = `${done} / ${CHECK_ITEMS.length} Complete`;
+      document.getElementById('checkPctBadge').textContent = `${pct}%`;
+      document.getElementById('checkProgressBar').style.width = `${pct}%`;
+    }
+    function toggleCheck(i, checked) { const s = getChecked(); s[i] = checked; saveChecked(s); renderChecklist(); }
+    function resetChecklist() { saveChecked({}); renderChecklist(); }
+
+    calcBlock();
+    filterShieldMods('all', document.querySelector('[data-sfilter="all"]'));
+    renderRegexAndTrade();
+    renderChecklist();
+  </script>
+</body>
+</html>

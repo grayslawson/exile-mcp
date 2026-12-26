@@ -1,0 +1,684 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mid-Craft Coach &amp; ilvl Sweetspot — exile-mcp</title>
+  <meta name="description" content="Zero-backend Path of Exile 2 (1.0) mid-craft coach. Paste Ctrl+C items for ilvl sweetspot dilution checks, Fracturing Orb 4-mod legality, Omen of Whittling traps, and craft-vs-bailout EV.">
+  <meta name="theme-color" content="#08080e">
+  <link rel="icon" href="../mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../styles.css">
+  <style>
+    :root {
+      --bg-obsidian: #08080e;
+      --bg-panel: #10111a;
+      --brass: #d6ad60;
+      --brass-bright: #f2c977;
+      --desecrated: #5ad2c5;
+      --danger: #e04f7f;
+      --safe: #58d6a3;
+    }
+    body { background-color: var(--bg-obsidian); }
+    .tool-page { padding-block: 7rem 4rem; }
+    .tool-head { max-width: 58rem; margin-bottom: 1.75rem; }
+    .tool-sub { color: var(--parchment-dim); font-size: 1.02rem; margin: 0.9rem 0 0; }
+    .grid-2 { display: grid; grid-template-columns: 1.05fr 1fr; gap: 1.15rem; align-items: start; }
+    @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+    .panel { background: var(--bg-panel); border: 1px solid var(--hairline-strong); border-radius: var(--radius-md); padding: 1.25rem; }
+    .panel-gold { border-color: var(--gold-line); }
+    .panel h2, .panel h3 { font-family: var(--font-display); margin: 0 0 0.75rem; letter-spacing: 0.02em; }
+    .panel h2 { font-size: 1.15rem; color: var(--brass-bright); }
+    .panel h3 { font-size: 0.98rem; color: var(--parchment); }
+    textarea.item-input {
+      width: 100%; min-height: 270px; resize: vertical; padding: 0.95rem 1rem;
+      border-radius: var(--radius-sm); border: 1px solid var(--gold-line);
+      background: #06070c; color: var(--parchment);
+      font-family: var(--font-mono); font-size: 0.82rem; line-height: 1.5;
+    }
+    textarea.item-input:focus { outline: none; box-shadow: 0 0 0 3px rgba(214, 173, 96, 0.2); border-color: var(--brass-bright); }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.8rem; }
+    .chip {
+      padding: 0.36rem 0.76rem; border-radius: 999px; border: 1px solid var(--hairline-strong);
+      background: rgba(8, 8, 14, 0.65); color: var(--parchment-dim); font-size: 0.8rem; font-weight: 500; cursor: pointer;
+    }
+    .chip:hover { border-color: var(--gold-line-strong); color: var(--parchment); }
+    .chip.is-active { background: var(--gold-soft); border-color: var(--gold-line-strong); color: var(--brass-bright); font-weight: 600; }
+    .primary-btn {
+      padding: 0.56rem 1.15rem; border-radius: 999px; border: 1px solid var(--brass);
+      background: linear-gradient(135deg, rgba(214,173,96,0.22), rgba(242,201,119,0.12));
+      color: var(--brass-bright); font-size: 0.84rem; font-weight: 700; cursor: pointer;
+    }
+    .primary-btn:hover { background: linear-gradient(135deg, rgba(214,173,96,0.34), rgba(242,201,119,0.2)); }
+    .meta-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: 0.55rem; margin-top: 0.85rem; }
+    .kpi { padding: 0.6rem 0.75rem; border-radius: var(--radius-sm); background: #070810; border: 1px solid var(--hairline); }
+    .kpi-label { font-family: var(--font-mono); font-size: 0.66rem; color: var(--stone-dim); text-transform: uppercase; letter-spacing: 0.06em; }
+    .kpi-val { font-family: var(--font-mono); font-size: 0.92rem; font-weight: 600; color: var(--parchment); margin-top: 0.15rem; }
+    .mod-list { list-style: none; padding: 0; margin: 0.6rem 0 0; display: grid; gap: 0.4rem; }
+    .mod-item {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 0.6rem;
+      padding: 0.52rem 0.7rem; border-radius: var(--radius-sm);
+      background: #070810; border: 1px solid var(--hairline); font-size: 0.83rem;
+    }
+    .mod-item.is-fractured { border-color: rgba(214, 173, 96, 0.45); color: var(--brass-bright); }
+    .mod-item.is-desecrated { border-color: rgba(90, 210, 197, 0.4); color: var(--desecrated); }
+    .mod-item.is-implicit { border-color: rgba(243, 236, 221, 0.2); color: var(--parchment-dim); }
+    .mod-item.is-whittle { border-color: rgba(224, 79, 127, 0.55); background: rgba(224, 79, 127, 0.08); }
+    .badge {
+      flex-shrink: 0; font-family: var(--font-mono); font-size: 0.66rem; font-weight: 700;
+      padding: 0.16rem 0.46rem; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.04em;
+      border: 1px solid var(--hairline-strong); color: var(--stone);
+    }
+    .badge.safe { color: var(--safe); border-color: rgba(88,214,163,0.45); background: rgba(88,214,163,0.1); }
+    .badge.danger { color: var(--danger); border-color: rgba(224,79,127,0.45); background: rgba(224,79,127,0.12); }
+    .badge.warn { color: var(--brass-bright); border-color: rgba(242,201,119,0.45); background: rgba(214,173,96,0.12); }
+    .badge.desecrated { color: var(--desecrated); border-color: rgba(90,210,197,0.45); background: rgba(90,210,197,0.1); }
+    .diag-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1rem; margin-top: 1.15rem; }
+    .callout {
+      padding: 0.72rem 0.88rem; border-radius: var(--radius-sm); font-size: 0.84rem; line-height: 1.5;
+      border: 1px solid var(--hairline); background: #070810; color: var(--parchment-dim); margin-top: 0.65rem;
+    }
+    .callout.safe { border-color: rgba(88,214,163,0.4); background: rgba(88,214,163,0.07); color: #d6f8ea; }
+    .callout.danger { border-color: rgba(224,79,127,0.45); background: rgba(224,79,127,0.09); color: #ffd6e4; }
+    .callout.warn { border-color: rgba(214,173,96,0.45); background: rgba(214,173,96,0.08); color: #f7e4b9; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; margin-top: 0.75rem; }
+    .field label { display: block; font-family: var(--font-mono); font-size: 0.7rem; color: var(--stone); margin-bottom: 0.25rem; }
+    .field input, .field select {
+      width: 100%; padding: 0.48rem 0.62rem; border-radius: var(--radius-sm);
+      border: 1px solid var(--hairline-strong); background: #06070c; color: var(--parchment);
+      font-family: var(--font-mono); font-size: 0.84rem;
+    }
+    .svg-wrap { margin-top: 0.75rem; background: #06070c; border: 1px solid var(--hairline); border-radius: var(--radius-sm); padding: 0.65rem; }
+    .nav-links a[aria-current="page"] { color: var(--gold-bright); background: rgba(214, 173, 96, 0.12); }
+    .footer-note { font-size: 0.78rem; color: var(--stone-dim); margin-top: 0.7rem; }
+    .ev-big { font-family: var(--font-display); font-size: 1.55rem; font-weight: 700; margin: 0.35rem 0 0; }
+    .ev-big.safe { color: var(--safe); }
+    .ev-big.danger { color: var(--danger); }
+    .ev-big.warn { color: var(--brass-bright); }
+  </style>
+</head>
+<body data-pagefind-body>
+  <a class="skip-link" href="#main">Skip to mid-craft coach</a>
+
+  <header class="nav-dock" data-pagefind-ignore>
+    <div class="nav-island">
+      <a class="brand" href="/">
+        <img src="/mark.svg" width="26" height="26" alt="exile-mcp mark">
+        <span>EXILE-MCP</span>
+      </a>
+
+      <nav class="nav-links" id="primary-nav" aria-label="Primary navigation">
+        <a href="/docs/">Docs &amp; Wiki</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+
+        <div class="nav-dropdown">
+          <button class="nav-dropdown-btn active" type="button" aria-haspopup="true">
+            Tools
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="nav-dropdown-menu" role="menu">
+            <a href="/regex/" role="menuitem">
+              <strong>Waystone Regex Compiler</strong>
+              <span>0-FP PoE 2 1.0 mod filter builder</span>
+            </a>
+            <a href="/check/" role="menuitem">
+              <strong>1.0 Live Catalog Checker</strong>
+              <span>Verify live vs. removed currencies &amp; omens</span>
+            </a>
+            <a href="/craft/" role="menuitem" class="active" aria-current="page">
+              <strong>Mid-Craft Coach &amp; ilvl</strong>
+              <span>Fracturing legality, Whittling &amp; EV</span>
+            </a>
+            <a href="/spirit/" role="menuitem">
+              <strong>Spirit &amp; Rune Solver</strong>
+              <span>0/1 knapsack DP &amp; resist gaps</span>
+            </a>
+            <a href="/filter/" role="menuitem">
+              <strong>Loot Filter Healer</strong>
+              <span>Fix legacy bases &amp; restyle 1.0 filters</span>
+            </a>
+            <a href="/bench/" role="menuitem">
+              <strong>30/30 Player Benchmark</strong>
+              <span>Live scorecard &amp; honesty telemetry</span>
+            </a>
+          </div>
+        </div>
+
+        <a href="/blog/">Blog</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="nav-cta-unified" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </a>
+        <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav">
+          Menu
+        </button>
+      </div>
+    </div>
+  </header>
+  <script>
+    (() => {
+      const toggle = document.getElementById('mobile-nav-toggle');
+      const nav = document.getElementById('primary-nav');
+      if (toggle && nav) {
+        toggle.addEventListener('click', () => {
+          const open = nav.classList.toggle('open');
+          toggle.setAttribute('aria-expanded', String(open));
+        });
+      }
+    })();
+  </script>
+
+  <main id="main" class="tool-page">
+    <div class="wrap">
+      <div class="tool-head">
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Path of Exile 2 · 1.0 · Zero-Backend Browser Tool</p>
+        <h1>Mid-Craft Coach &amp; <span class="accent-gold">ilvl Sweetspot</span></h1>
+        <p class="tool-sub">Paste any <code>Ctrl+C</code> item tooltip from PoE 2 to audit <strong>ilvl mod-pool dilution</strong>, <strong>Fracturing Orb 4-mod legality</strong> (excluding Desecrated mods), <strong>Omen of Whittling traps</strong>, and <strong>craft-vs-bailout EV</strong> using live 1.0 levers only.</p>
+      </div>
+
+      <section class="grid-2" aria-label="Item parser and extracted mods">
+        <div class="panel panel-gold">
+          <h2>1. Paste Ctrl+C Item Tooltip</h2>
+          <div class="btn-row" id="sample-buttons">
+            <button type="button" class="chip is-active" data-sample="sword">2H Sword (Mid-Craft)</button>
+            <button type="button" class="chip" data-sample="ring">Breach Ring</button>
+            <button type="button" class="chip" data-sample="amulet">+3 / Spirit Amulet</button>
+          </div>
+          <label class="sr-only" for="item-tooltip">PoE 2 item tooltip text</label>
+          <textarea id="item-tooltip" class="item-input" spellcheck="false" placeholder="Press Ctrl+C on any PoE 2 item and paste it here..."></textarea>
+          <div class="btn-row" style="margin-top:0.75rem;margin-bottom:0;justify-content:space-between;align-items:center;">
+            <span class="footer-note" style="margin:0;">100% client-side · Live 1.0 rules only · Never sends item data</span>
+            <button type="button" class="primary-btn" id="btn-analyze">Analyze Item</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
+            <h2 style="margin:0;">Extracted Item State</h2>
+            <span class="badge warn" id="rarity-badge">—</span>
+          </div>
+          <div style="margin-top:0.35rem;font-weight:700;font-size:1.05rem;color:var(--parchment);" id="parsed-title">—</div>
+          <div style="font-size:0.84rem;color:var(--stone);" id="parsed-base">—</div>
+
+          <div class="meta-strip">
+            <div class="kpi"><div class="kpi-label">Item Level</div><div class="kpi-val" id="kpi-ilvl">—</div></div>
+            <div class="kpi"><div class="kpi-label">Quality</div><div class="kpi-val" id="kpi-quality">—</div></div>
+            <div class="kpi"><div class="kpi-label">Sockets</div><div class="kpi-val" id="kpi-sockets">—</div></div>
+            <div class="kpi"><div class="kpi-label">Eligible Ex</div><div class="kpi-val" id="kpi-eligible">—</div></div>
+          </div>
+
+          <h3 style="margin-top:1rem;">Modifier Breakdown</h3>
+          <ul class="mod-list" id="mod-list"></ul>
+        </div>
+      </section>
+
+      <section class="diag-grid" aria-label="Mid-craft diagnostics">
+        <div class="panel">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
+            <h2 style="margin:0;">ilvl Sweetspot &amp; Dilution</h2>
+            <span class="badge" id="sweetspot-badge">—</span>
+          </div>
+          <div class="field" style="margin-top:0.6rem;">
+            <label for="sweetspot-class">Item Class Profile</label>
+            <select id="sweetspot-class">
+              <option value="twohand">Two Hand Sword / Weapon (Phys + Crit)</option>
+              <option value="ring">Breach Ring (Life + Res + Flat Dmg)</option>
+              <option value="amulet">Amulet (+All Skills + Spirit)</option>
+              <option value="armour">Body Armour / Helmet (Life + Res)</option>
+            </select>
+          </div>
+          <div class="svg-wrap" id="sweetspot-svg-wrap"></div>
+          <div class="callout" id="sweetspot-note">Paste an item or pick a sample to inspect mod-pool dilution.</div>
+        </div>
+
+        <div class="panel">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
+            <h2 style="margin:0;">Fracturing Orb 4-Mod Check</h2>
+            <span class="badge" id="fracture-badge">—</span>
+          </div>
+          <div class="meta-strip" style="margin-top:0.65rem;">
+            <div class="kpi"><div class="kpi-label">Regular Explicit</div><div class="kpi-val" id="frac-regular">0</div></div>
+            <div class="kpi"><div class="kpi-label">Desecrated (Excl.)</div><div class="kpi-val" style="color:var(--desecrated);" id="frac-desecrated">0</div></div>
+            <div class="kpi"><div class="kpi-label">Fractured</div><div class="kpi-val" style="color:var(--brass-bright);" id="frac-existing">0</div></div>
+          </div>
+          <div class="callout" id="fracture-note">
+            <strong>Rule:</strong> Fracturing Orb requires at least <strong>4 non-fractured, non-desecrated explicit modifiers</strong>. Desecrated modifiers do <em>not</em> count toward the 4-mod minimum.
+          </div>
+        </div>
+
+        <div class="panel">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
+            <h2 style="margin:0;">Omen of Whittling Trap Check</h2>
+            <span class="badge" id="whittle-badge">—</span>
+          </div>
+          <div class="callout" id="whittle-note">Checking lowest-ilvl explicit modifier...</div>
+          <p class="footer-note">Community-estimate ilvl heuristic for quick browser triage. Use <code>exile-mcp</code> with exact mod-tier tables before slamming a high-cost omen.</p>
+        </div>
+      </section>
+
+      <section class="panel panel-gold" style="margin-top:1.15rem;" aria-label="Craft vs bailout EV calculator">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.6rem;">
+          <h2 style="margin:0;">Craft-vs-Bailout EV Calculator (Live 1.0 Levers Only)</h2>
+          <span class="badge safe" id="ev-verdict-badge">Live 1.0 Verified</span>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="ev-lever">Primary 1.0 Lever</label>
+            <select id="ev-lever">
+              <option value="exalt" data-cost="1">Exalted Orb (~1 ex)</option>
+              <option value="greater_exalt" data-cost="18">Greater Exalted Orb</option>
+              <option value="perfect_exalt" data-cost="120">Perfect Exalted Orb</option>
+              <option value="sinistral_exalt" data-cost="65">Omen of Sinistral Exaltation + Ex</option>
+              <option value="dextral_exalt" data-cost="65">Omen of Dextral Exaltation + Ex</option>
+              <option value="greater_omen_exalt" data-cost="180">Omen of Greater Exaltation + Ex</option>
+              <option value="whittling" data-cost="280">Omen of Whittling + Chaos Orb</option>
+              <option value="omen_light" data-cost="140">Omen of Light + Annul</option>
+              <option value="fracture" data-cost="320">Fracturing Orb (1-in-4)</option>
+              <option value="chaos" data-cost="12">Chaos Orb</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ev-cost-ex">Cost per Attempt (ex)</label>
+            <input id="ev-cost-ex" type="number" min="0.1" step="0.5" value="1">
+          </div>
+          <div class="field">
+            <label for="ev-hit-pct">Hit Chance (%)</label>
+            <input id="ev-hit-pct" type="number" min="0.1" max="100" step="0.1" value="8.5">
+          </div>
+          <div class="field">
+            <label for="ev-ex-per-div">ex per div</label>
+            <input id="ev-ex-per-div" type="number" min="1" step="1" value="120">
+          </div>
+          <div class="field">
+            <label for="ev-target-div">Finished Value (div)</label>
+            <input id="ev-target-div" type="number" min="0" step="0.5" value="14">
+          </div>
+          <div class="field">
+            <label for="ev-buy-div">Market Buy / Bailout (div)</label>
+            <input id="ev-buy-div" type="number" min="0" step="0.5" value="10">
+          </div>
+        </div>
+        <div class="meta-strip" style="margin-top:0.95rem;">
+          <div class="kpi"><div class="kpi-label">Expected Attempts</div><div class="kpi-val" id="ev-attempts">—</div></div>
+          <div class="kpi"><div class="kpi-label">Expected Cost</div><div class="kpi-val" id="ev-cost-div">—</div></div>
+          <div class="kpi"><div class="kpi-label">Net Craft EV</div><div class="kpi-val" id="ev-net">—</div></div>
+          <div class="kpi"><div class="kpi-label">Bailout Stop (Attempts)</div><div class="kpi-val" id="ev-bailout">—</div></div>
+        </div>
+        <div class="callout" id="ev-summary">Adjust lever, hit odds, and ex-per-div rate to compute your bailout point.</div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>MIT open source · GGG ToS-safe · Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <div class="footer-links">
+        <a href="../">Home</a>
+        <a href="../regex/">Regex Compiler</a>
+        <a href="../check/">Item Checker</a>
+        <a href="../craft/">Mid-Craft Coach</a>
+        <a href="../spirit/">Spirit Solver</a>
+        <a href="../filter/">Filter Healer</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      const SAMPLES = {
+        sword: `Item Class: Two Hand Swords
+Rarity: Rare
+Grim Reaver
+Reaver Sword
+--------
+Quality: +20% (augmented)
+Physical Damage: 312-498 (augmented)
+Critical Hit Chance: 6.42% (augmented)
+Attacks per Second: 1.48 (augmented)
+--------
+Sockets: S S
+--------
+Item Level: 82
+--------
+142% increased Physical Damage (fractured)
+--------
+Adds 24 to 42 Physical Damage (desecrated)
+22% increased Attack Speed
++1.4% to Critical Hit Chance
++32 to Strength
++18% to Fire Resistance`,
+        ring: `Item Class: Rings
+Rarity: Rare
+Storm Coil
+Breach Ring
+--------
+Quality (Physical Modifiers): +20% (augmented)
+--------
+Item Level: 78
+--------
++64 to maximum Life
++38% to Lightning Resistance
++29% to Cold Resistance
+Adds 14 to 26 Fire Damage to Attacks (desecrated)
++11 to Light Radius`,
+        amulet: `Item Class: Amulets
+Rarity: Rare
+Astral Talisman
+Solar Amulet
+--------
+Item Level: 83
+--------
++15 to Spirit (implicit)
+--------
++3 to Level of all Spell Skills
++42 to Spirit
++68 to maximum Life
++24% to Chaos Resistance
++19% increased Mana Regeneration Rate`
+      };
+
+      const SWEETSPOT_PROFILES = {
+        twohand: { label: 'Two Hand Weapon', bestIlvl: 75, peakOdds: 14.2, at82Odds: 8.6, note: 'ilvl 75 hits peak Phys/Attack Speed odds before ilvl 77–82 suffix/ailment filler dilutes the pool.' },
+        ring: { label: 'Breach Ring', bestIlvl: 72, peakOdds: 16.8, at82Odds: 11.4, note: 'ilvl 72 avoids high-level hybrid/attribute dilution while keeping mid-high Life & Resistance tiers.' },
+        amulet: { label: 'Amulet (+3 / Spirit)', bestIlvl: 81, peakOdds: 4.8, at82Odds: 3.9, note: 'ilvl 81 is required for top +3 all Spell/Projectile tiers; going past 82 only adds low-weight dilution unless chasing T1 Chaos Res.' },
+        armour: { label: 'Body Armour / Helmet', bestIlvl: 76, peakOdds: 15.1, at82Odds: 10.2, note: 'ilvl 76 locks in solid Life + Ele Res tiers before ilvl 82–84 high-tier defence rolls widen the denominator.' }
+      };
+
+      const $ = (id) => document.getElementById(id);
+
+      function detectClassKey(itemClass, baseType) {
+        const s = (itemClass + ' ' + baseType).toLowerCase();
+        if (s.includes('sword') || s.includes('axe') || s.includes('mace') || s.includes('bow') || s.includes('crossbow') || s.includes('spear') || s.includes('staff') || s.includes('wand') || s.includes('quarterstaff')) return 'twohand';
+        if (s.includes('ring')) return 'ring';
+        if (s.includes('amulet')) return 'amulet';
+        return 'armour';
+      }
+
+      function estimateModIlvl(text) {
+        const t = text.toLowerCase();
+        if (/light radius/.test(t)) return { ilvl: 1, tag: 'Light Radius', trap: false };
+        if (/stun threshold|mana regeneration/.test(t)) return { ilvl: 12, tag: 'Utility filler', trap: false };
+        if (/\+([1-3]?[0-9])\s+to\s+(strength|dexterity|intelligence|all attributes)/.test(t)) return { ilvl: 18, tag: 'Low Attribute', trap: false };
+        if (/\+([1-2][0-9])%\s+to\s+(fire|cold|lightning)\s+resistance/.test(t)) return { ilvl: 24, tag: 'Low Ele Res', trap: false };
+        if (/\+([3-4][0-9])%\s+to\s+(fire|cold|lightning)\s+resistance/.test(t)) return { ilvl: 60, tag: 'High Ele Res', trap: true };
+        if (/chaos resistance/.test(t)) return { ilvl: 65, tag: 'Chaos Res', trap: true };
+        if (/\+([3-4])\s+to level of all/.test(t)) return { ilvl: 75, tag: '+All Skills', trap: true };
+        if (/to spirit/.test(t)) return { ilvl: 52, tag: 'Spirit', trap: true };
+        if (/attack speed/.test(t)) return { ilvl: 55, tag: 'Attack Speed', trap: true };
+        if (/critical hit chance/.test(t)) return { ilvl: 58, tag: 'Crit Chance', trap: true };
+        if (/maximum life/.test(t)) return { ilvl: 44, tag: 'Max Life', trap: true };
+        if (/increased physical damage/.test(t)) return { ilvl: 60, tag: '% Phys', trap: true };
+        return { ilvl: 35, tag: 'Mid Mod', trap: false };
+      }
+
+      function parseTooltip(raw) {
+        const sections = raw.replace(/\r/g, '').split(/\n-{4,}\n/).map(s => s.trim()).filter(Boolean);
+        let itemClass = 'Unknown', rarity = 'Unknown', title = 'Untitled Item', baseType = '';
+        let ilvl = null, quality = '0%', sockets = 0;
+        const mods = [];
+
+        if (sections.length > 0) {
+          const headLines = sections[0].split('\n').map(l => l.trim()).filter(Boolean);
+          for (const line of headLines) {
+            if (line.startsWith('Item Class:')) itemClass = line.replace('Item Class:', '').trim();
+            else if (line.startsWith('Rarity:')) rarity = line.replace('Rarity:', '').trim();
+            else if (title === 'Untitled Item') title = line;
+            else if (!baseType) baseType = line;
+          }
+          if (!baseType) baseType = title;
+        }
+
+        for (let i = 1; i < sections.length; i++) {
+          const lines = sections[i].split('\n').map(l => l.trim()).filter(Boolean);
+          if (lines.some(l => l.startsWith('Item Level:'))) {
+            const m = lines.find(l => l.startsWith('Item Level:')).match(/(\d+)/);
+            if (m) ilvl = parseInt(m[1], 10);
+            continue;
+          }
+          if (lines.some(l => l.startsWith('Quality'))) {
+            const m = lines.find(l => l.startsWith('Quality')).match(/(\+?\d+%)/);
+            if (m) quality = m[1];
+          }
+          if (lines.some(l => l.startsWith('Sockets:'))) {
+            const sockStr = lines.find(l => l.startsWith('Sockets:')).replace('Sockets:', '').trim();
+            sockets = sockStr ? sockStr.split(/\s+/).filter(Boolean).length : 0;
+            continue;
+          }
+          if (lines.some(l => /^(Physical Damage|Elemental Damage|Critical Hit Chance|Attacks per Second|Armour|Evasion|Energy Shield|Requirements|Level|Str|Dex|Int):/.test(l))) {
+            continue;
+          }
+          if (lines.every(l => l === 'Corrupted' || l === 'Mirrored' || l === 'Unidentified')) continue;
+
+          for (const line of lines) {
+            if (line === 'Corrupted' || line === 'Mirrored' || line.startsWith('Note:')) continue;
+            let kind = 'explicit';
+            let clean = line;
+            if (/\(fractured\)$/i.test(line)) { kind = 'fractured'; clean = line.replace(/\s*\(fractured\)$/i, ''); }
+            else if (/\(desecrated\)$/i.test(line)) { kind = 'desecrated'; clean = line.replace(/\s*\(desecrated\)$/i, ''); }
+            else if (/\(implicit\)$/i.test(line)) { kind = 'implicit'; clean = line.replace(/\s*\(implicit\)$/i, ''); }
+            mods.push({ kind, text: clean, raw: line, est: estimateModIlvl(clean) });
+          }
+        }
+
+        return { itemClass, rarity, title, baseType, ilvl, quality, sockets, mods };
+      }
+
+      function renderSweetspotChart(profileKey, currentIlvl) {
+        const p = SWEETSPOT_PROFILES[profileKey] || SWEETSPOT_PROFILES.twohand;
+        const w = 360, h = 132, padL = 30, padR = 12, padT = 14, padB = 22;
+        const pts = [];
+        for (let il = 1; il <= 84; il += 3) {
+          let yVal;
+          if (il <= p.bestIlvl) {
+            yVal = p.peakOdds * (0.28 + 0.72 * (il / p.bestIlvl));
+          } else {
+            const frac = Math.min(1, (il - p.bestIlvl) / Math.max(1, 84 - p.bestIlvl));
+            yVal = p.peakOdds - (p.peakOdds - p.at82Odds * 0.96) * frac;
+          }
+          pts.push({ il, yVal });
+        }
+        const maxY = Math.max(p.peakOdds * 1.15, 10);
+        const xScale = (il) => padL + ((il - 1) / 83) * (w - padL - padR);
+        const yScale = (v) => padT + (1 - v / maxY) * (h - padT - padB);
+        const pathD = pts.map((pt, i) => `${i === 0 ? 'M' : 'L'}${xScale(pt.il).toFixed(1)},${yScale(pt.yVal).toFixed(1)}`).join(' ');
+        const areaD = `${pathD} L${xScale(84).toFixed(1)},${(h - padB).toFixed(1)} L${xScale(1).toFixed(1)},${(h - padB).toFixed(1)} Z`;
+
+        const bx = xScale(p.bestIlvl).toFixed(1);
+        const by = yScale(p.peakOdds).toFixed(1);
+        const curLine = currentIlvl ? `<line x1="${xScale(Math.min(84, Math.max(1, currentIlvl))).toFixed(1)}" y1="${padT}" x2="${xScale(Math.min(84, Math.max(1, currentIlvl))).toFixed(1)}" y2="${h - padB}" stroke="#5ad2c5" stroke-width="1.5" stroke-dasharray="3 3"/><text x="${xScale(Math.min(84, Math.max(1, currentIlvl))).toFixed(1)}" y="${padT - 2}" fill="#5ad2c5" font-size="9" font-family="JetBrains Mono" text-anchor="middle">ilvl ${currentIlvl}</text>` : '';
+
+        $('sweetspot-svg-wrap').innerHTML = `
+          <svg viewBox="0 0 ${w} ${h}" width="100%" height="132" role="img" aria-label="ilvl sweetspot curve">
+            <defs>
+              <linearGradient id="ssGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#d6ad60" stop-opacity="0.32"/>
+                <stop offset="100%" stop-color="#d6ad60" stop-opacity="0.02"/>
+              </linearGradient>
+            </defs>
+            <line x1="${padL}" y1="${h - padB}" x2="${w - padR}" y2="${h - padB}" stroke="rgba(243,236,221,0.18)"/>
+            <path d="${areaD}" fill="url(#ssGrad)"/>
+            <path d="${pathD}" fill="none" stroke="#f2c977" stroke-width="2"/>
+            <circle cx="${bx}" cy="${by}" r="4" fill="#58d6a3" stroke="#08080e" stroke-width="1.5"/>
+            <text x="${bx}" y="${Math.max(12, by - 8)}" fill="#58d6a3" font-size="9" font-family="JetBrains Mono" text-anchor="middle">Peak ${p.bestIlvl}</text>
+            ${curLine}
+            <text x="${padL}" y="${h - 6}" fill="#737386" font-size="9" font-family="JetBrains Mono">1</text>
+            <text x="${xScale(42).toFixed(1)}" y="${h - 6}" fill="#737386" font-size="9" font-family="JetBrains Mono" text-anchor="middle">42</text>
+            <text x="${w - padR}" y="${h - 6}" fill="#737386" font-size="9" font-family="JetBrains Mono" text-anchor="end">84</text>
+          </svg>`;
+
+        const badge = $('sweetspot-badge');
+        if (currentIlvl && currentIlvl > p.bestIlvl + 2) {
+          badge.className = 'badge warn';
+          badge.textContent = `Diluted (+${currentIlvl - p.bestIlvl} ilvl)`;
+          $('sweetspot-note').className = 'callout warn';
+          $('sweetspot-note').innerHTML = `<strong>Pool Dilution Warning:</strong> Your item is ilvl <strong>${currentIlvl}</strong> vs sweetspot <strong>${p.bestIlvl}</strong> (~${p.peakOdds}% peak vs ~${p.at82Odds}% at ilvl 82). ${p.note}`;
+        } else if (currentIlvl && currentIlvl < p.bestIlvl - 4) {
+          badge.className = 'badge warn';
+          badge.textContent = `Below Peak`;
+          $('sweetspot-note').className = 'callout warn';
+          $('sweetspot-note').innerHTML = `<strong>Tier Cap:</strong> ilvl <strong>${currentIlvl}</strong> is below the ${p.bestIlvl} sweetspot and may miss target top tiers. ${p.note}`;
+        } else {
+          badge.className = 'badge safe';
+          badge.textContent = `Near Sweetspot`;
+          $('sweetspot-note').className = 'callout safe';
+          $('sweetspot-note').innerHTML = `<strong>Optimal Range:</strong> ilvl <strong>${currentIlvl ?? p.bestIlvl}</strong> sits right near the <strong>${p.bestIlvl}</strong> sweetspot. ${p.note}`;
+        }
+      }
+
+      function analyze() {
+        const parsed = parseTooltip($('item-tooltip').value);
+        $('parsed-title').textContent = parsed.title;
+        $('parsed-base').textContent = `${parsed.baseType} · ${parsed.itemClass}`;
+        $('rarity-badge').textContent = parsed.rarity;
+        $('kpi-ilvl').textContent = parsed.ilvl ?? '—';
+        $('kpi-quality').textContent = parsed.quality;
+        $('kpi-sockets').textContent = parsed.sockets;
+
+        const regularMods = parsed.mods.filter(m => m.kind === 'explicit');
+        const desecratedMods = parsed.mods.filter(m => m.kind === 'desecrated');
+        const fracturedMods = parsed.mods.filter(m => m.kind === 'fractured');
+
+        $('kpi-eligible').textContent = `${regularMods.length} / 4`;
+        $('frac-regular').textContent = regularMods.length;
+        $('frac-desecrated').textContent = desecratedMods.length;
+        $('frac-existing').textContent = fracturedMods.length;
+
+        // Lowest-ilvl explicit mod for Whittling check
+        let lowest = null;
+        for (const m of regularMods) {
+          if (!lowest || m.est.ilvl < lowest.est.ilvl) lowest = m;
+        }
+
+        const modList = $('mod-list');
+        modList.innerHTML = parsed.mods.length === 0
+          ? `<li class="mod-item" style="color:var(--stone);">No modifiers parsed yet. Paste a full Ctrl+C tooltip.</li>`
+          : parsed.mods.map(m => {
+              const isWhittle = lowest && m === lowest;
+              const cls = isWhittle ? 'is-whittle' : (m.kind === 'fractured' ? 'is-fractured' : m.kind === 'desecrated' ? 'is-desecrated' : m.kind === 'implicit' ? 'is-implicit' : '');
+              const badgeTxt = isWhittle ? `WHITTLE ~ilvl ${m.est.ilvl}` : m.kind === 'explicit' ? `~ilvl ${m.est.ilvl}` : m.kind;
+              const badgeCls = isWhittle ? 'danger' : m.kind === 'desecrated' ? 'desecrated' : m.kind === 'fractured' ? 'warn' : '';
+              return `<li class="mod-item ${cls}"><span>${m.text}</span><span class="badge ${badgeCls}">${badgeTxt}</span></li>`;
+            }).join('');
+
+        // Fracturing Orb 4-mod legality check
+        const fracBadge = $('fracture-badge');
+        const fracNote = $('fracture-note');
+        if (fracturedMods.length > 0) {
+          fracBadge.className = 'badge warn';
+          fracBadge.textContent = 'Already Fractured';
+          fracNote.className = 'callout warn';
+          fracNote.innerHTML = `<strong>Already Fractured:</strong> This item already has <strong>${fracturedMods.length}</strong> fractured mod. A second Fracturing Orb cannot be used. Remember: <strong>Desecrated mods (${desecratedMods.length}) do not count</strong> toward Fracturing Orb legality.`;
+        } else if (regularMods.length >= 4) {
+          fracBadge.className = 'badge safe';
+          fracBadge.textContent = 'LEGAL (1-in-' + regularMods.length + ')';
+          fracNote.className = 'callout safe';
+          fracNote.innerHTML = `<strong>Legal to Fracture!</strong> You have <strong>${regularMods.length}</strong> eligible explicit mods (Desecrated mod${desecratedMods.length === 1 ? '' : 's'}: <strong>${desecratedMods.length}</strong>, <em>excluded</em> from the 4-mod requirement). Hit odds: <strong>${(100 / regularMods.length).toFixed(1)}%</strong> per orb.`;
+        } else {
+          const need = 4 - regularMods.length;
+          fracBadge.className = 'badge danger';
+          fracBadge.textContent = `ILLEGAL (Need ${need})`;
+          fracNote.className = 'callout danger';
+          fracNote.innerHTML = `<strong>Cannot Fracture Yet:</strong> Only <strong>${regularMods.length}/4</strong> eligible explicit mods. ${desecratedMods.length > 0 ? `Your <strong>${desecratedMods.length} Desecrated mod</strong> does <strong>NOT</strong> count toward the 4-mod minimum!` : ''} Slam <strong>${need}</strong> more Exalted Orb${need === 1 ? '' : 's'} first.`;
+        }
+
+        // Whittling trap check
+        const wBadge = $('whittle-badge');
+        const wNote = $('whittle-note');
+        if (!lowest) {
+          wBadge.className = 'badge';
+          wBadge.textContent = 'No Target';
+          wNote.className = 'callout';
+          wNote.innerHTML = 'No regular explicit modifiers detected to target with <strong>Omen of Whittling</strong>.';
+        } else if (lowest.est.trap) {
+          wBadge.className = 'badge danger';
+          wBadge.textContent = 'TRAP RISK';
+          wNote.className = 'callout danger';
+          wNote.innerHTML = `<strong>Whittling Trap Detected!</strong> The estimated lowest-ilvl explicit mod is <em>"${lowest.text}"</em> (~ilvl ${lowest.est.ilvl}, <strong>${lowest.est.tag}</strong>). Using <strong>Omen of Whittling</strong> right now risks deleting a keeper mod. Desecrated &amp; Fractured mods are protected.`;
+        } else {
+          wBadge.className = 'badge safe';
+          wBadge.textContent = 'Clean Target';
+          wNote.className = 'callout safe';
+          wNote.innerHTML = `<strong>Clean Whittling Target:</strong> Lowest-ilvl explicit appears to be <em>"${lowest.text}"</em> (~ilvl ${lowest.est.ilvl}, <strong>${lowest.est.tag}</strong>). Verify exact mod-level tags in-game before spending Chaos + Omen of Whittling.`;
+        }
+
+        // Auto-select sweetspot class
+        const autoClass = detectClassKey(parsed.itemClass, parsed.baseType);
+        $('sweetspot-class').value = autoClass;
+        renderSweetspotChart(autoClass, parsed.ilvl);
+      }
+
+      function computeEV() {
+        const costEx = Math.max(0.01, parseFloat($('ev-cost-ex').value) || 1);
+        const hitPct = Math.min(100, Math.max(0.01, parseFloat($('ev-hit-pct').value) || 1));
+        const exPerDiv = Math.max(1, parseFloat($('ev-ex-per-div').value) || 120);
+        const targetDiv = Math.max(0, parseFloat($('ev-target-div').value) || 0);
+        const buyDiv = Math.max(0, parseFloat($('ev-buy-div').value) || 0);
+
+        const p = hitPct / 100;
+        const expectedAttempts = 1 / p;
+        const costDivPerAttempt = costEx / exPerDiv;
+        const expectedCostDiv = expectedAttempts * costDivPerAttempt;
+        const netEvDiv = targetDiv - expectedCostDiv;
+        const bailoutAttempts = costDivPerAttempt > 0 ? Math.floor(buyDiv / costDivPerAttempt) : 0;
+
+        $('ev-attempts').textContent = expectedAttempts.toFixed(1);
+        $('ev-cost-div').textContent = `${expectedCostDiv.toFixed(2)} div`;
+        $('ev-net').textContent = `${netEvDiv >= 0 ? '+' : ''}${netEvDiv.toFixed(2)} div`;
+        $('ev-net').style.color = netEvDiv >= 0 ? 'var(--safe)' : 'var(--danger)';
+        $('ev-bailout').textContent = `${bailoutAttempts} tries`;
+
+        const summary = $('ev-summary');
+        if (expectedCostDiv < buyDiv) {
+          summary.className = 'callout safe';
+          summary.innerHTML = `<strong>CRAFT IT:</strong> Expected spend is <strong>${expectedCostDiv.toFixed(2)} div</strong> vs <strong>${buyDiv.toFixed(2)} div</strong> to buy outright (~${(buyDiv - expectedCostDiv).toFixed(2)} div saved on average). Bail out to trade if you miss <strong>${bailoutAttempts}</strong> attempts in a row.`;
+        } else {
+          summary.className = 'callout danger';
+          summary.innerHTML = `<strong>BUY / BAIL OUT:</strong> Expected craft cost (<strong>${expectedCostDiv.toFixed(2)} div</strong>) exceeds the <strong>${buyDiv.toFixed(2)} div</strong> market price. Only craft if you want to gamble past ${bailoutAttempts} attempts or the base is unavailable on trade.`;
+        }
+      }
+
+      document.querySelectorAll('#sample-buttons .chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#sample-buttons .chip').forEach(b => b.classList.remove('is-active'));
+          btn.classList.add('is-active');
+          $('item-tooltip').value = SAMPLES[btn.dataset.sample];
+          analyze();
+        });
+      });
+
+      $('btn-analyze').addEventListener('click', analyze);
+      $('sweetspot-class').addEventListener('change', () => {
+        const parsed = parseTooltip($('item-tooltip').value);
+        renderSweetspotChart($('sweetspot-class').value, parsed.ilvl);
+      });
+
+      $('ev-lever').addEventListener('change', () => {
+        const opt = $('ev-lever').selectedOptions[0];
+        if (opt && opt.dataset.cost) $('ev-cost-ex').value = opt.dataset.cost;
+        if ($('ev-lever').value === 'fracture') $('ev-hit-pct').value = '25';
+        computeEV();
+      });
+      ['ev-cost-ex', 'ev-hit-pct', 'ev-ex-per-div', 'ev-target-div', 'ev-buy-div'].forEach(id => {
+        $(id).addEventListener('input', computeEV);
+      });
+
+      // Boot with sample 1
+      $('item-tooltip').value = SAMPLES.sword;
+      analyze();
+      computeEV();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,531 @@
+﻿# exile-mcp
+
+> Standalone, MIT-licensed Path of Exile 2 (1.0.1 â€” Conquerors of Wraeclast) MCP server (`v1.0.0`), CLI, and SDK adapter kit with 68 MCP tools (10 core + `poe2_module` progressive disclosure), 13 resources (8 data + 5 MCP App UI cards), 6 prompts, and zero runtime npm dependencies (`Node >=24`).
+
+`exile-mcp` provides deterministic PoE2 `1.0.1` Bellman SSP MDP crafting plans (`4t ssp_mdp + 5th-mod Desecrate`), `Ctrl+C` mid-craft coaching (`poe2_craft_coach` / `poe2_craft_next`), headless Path of Building 2 audits, stat weights, and Buy-vs-Craft upgrade roadmaps, 0-false-positive `poe2.re` regex compilation, `1.0.1` / GFN-safe loot filter generation and auditing, zero-rate-limit Trade2 URLs, rate-limit-safe Trade2 comp pricing, live `poe.ninja` / `poe2scout` meta and currency prices, and 52+ YouTube creator RSS feeds.
+
+## Quickstart
+
+- Stdio MCP server (default `core` profile â€” 10 tools including `poe2_memory` and `poe2_module`): `npx -y exile-mcp@latest`
+- Expose all 68 tools directly without progressive disclosure: `npx -y exile-mcp@latest --profile=full`
+- One-command client setup (Cline, Claude Code, Cursor, VS Code, Windsurf, Codex, Roo Code, Antigravity, T3 Code, etc.): `npx -y exile-mcp@latest init --cline` (or `--all`)
+- Streamable HTTP + OpenAPI 3.1.0 REST: `npx -y exile-mcp@latest --http --port=8091 --token=<secret>`
+- Diagnostics, offline eval & pricing backtest: `npx -y exile-mcp@latest doctor && npx -y exile-mcp@latest eval && npx -y exile-mcp@latest eval --pricing`
+
+## Documentation & Metadata
+
+- [README](https://github.com/grayslawson/exile-mcp/blob/main/README.md): Overview, verified proofs, 68-tool matrix, and quickstart.
+- [LLM & Agent Installation Guide](https://github.com/grayslawson/exile-mcp/blob/main/llms-install.md): Zero-guesswork MCP setup for Cline and 15+ AI clients.
+- [MCP Client & Deployment Guide](https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md): Detailed config for 18 clients, Docker, Nix, and Kubernetes/Helm.
+- [Benchmarks & Verification](https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md): `30/30` (100.0%) player-bench (`v1.0.0`, 68 tools, 0 known gaps), `13/13` honesty gates, `82.5 ms` median latency, `~1,669 est. tokens`, `33/33` offline evals, `6/6` clean-room Monte Carlo oracle, and 16-fixture pricing backtest.
+- [Glama MCP Listing (Rated A)](https://glama.ai/mcp/servers/grayslawson/exile-mcp): Quality/security score and interactive tool inspection.
+- [Privacy Policy](https://github.com/grayslawson/exile-mcp/blob/main/PRIVACY.md): Telemetry is strictly off by default (`DO_NOT_TRACK=1` honored).
+- [Server Manifest](https://github.com/grayslawson/exile-mcp/blob/main/server.json): Official MCP Registry metadata (`io.github.grayslawson/exile-mcp`).
+- [Website](https://grayslawson.github.io/exile-mcp/): Project site and interactive install configurator.
+- [Hosted llms.txt](https://grayslawson.github.io/exile-mcp/llms.txt) Â· [Hosted llms-full.txt](https://grayslawson.github.io/exile-mcp/llms-full.txt) Â· [Hosted llms-install.md](https://grayslawson.github.io/exile-mcp/llms-install.md)
+
+## Player Outcomes & Common Queries
+
+- **Crafting calculator & keeper protection:** *"Can I whittle T1 mana off my Solar Amulet without bricking it?"* â†’ `poe2_craft_coach` / `poe2_craft_next` / `poe2_craft_plan` (validates every step against PoE 2 `1.0.1` rules, blocks removed PoE 1 items, computes Bellman SSP MDP + Desecrate EV).
+- **Trade2 price checker & dump tabs:** *"What is this rare ring worth right now?"* â†’ `poe2_price_item` / `poe2_price_batch` (seller-deduped Trade2 comps, dilution guard, zero fake prices â€” returns direct Trade2 links when comps are thin).
+- **Waystone regex & loot filter healer:** *"Give me a <=50 char CI Waystone regex"* â†’ `poe2_regex` (0 false positives, `poe2.re` compatible), `poe2_filter_audit` / `poe2_filter_restyle` (heals `1.0.1` renamed/removed `BaseType`s, GFN cloud-safe).
+- **Path of Building (PoE2) upgrades:** *"What is my best upgrade under 100 div?"* â†’ `poe2_pob_audit`, `poe2_upgrade_efficiency`, `poe2_pob_roadmap` (real LuaJIT engine deltas when configured; honest `unavailable` otherwise).
+- **GeForce NOW & cloud gaming:** Passive tokenized Steam Overlay (`Shift+Tab`) HUD via `exile-mcp overlay --mode gfn` + GFN-safe compact loot filter export.
+
+## 68 MCP Tools (10 Core + `poe2_module` Progressive Disclosure)
+
+By default (`--profile=core` / `EXILE_MCP_PROFILE=core`), `exile-mcp` exposes **10 core tools** to keep agent context lean, with `poe2_module` providing `list`, `search`, `describe`, `call`, and `batch` (up to 8 parallel calls) across all 68 tools. Pass `--profile=full` (or `EXILE_MCP_PROFILE=full`) to expose all 68 tools upfront.
+
+### 10 Core Tools (Exposed in Default `core` Profile)
+
+- `exile-mcp_status` â€” Version, MIT license, patch coverage, 105 bundled mod pools, tool/resource/prompt counts, local memory summary, and Trade2 rate-limit stats
+- `poe2_search_knowledge` â€” Full-text search across PoE2 `1.0.1` mechanics, crafting rules, 27 ascendancies, and optional live `poe2wiki.net` lookup (`include_wiki`)
+- `poe2_craft_coach` â€” End-to-end validated mid-craft `Ctrl+C` coaching comparing Greater vs Perfect Exalted Orb odds and running every step through the rules engine
+- `poe2_craft_next` â€” Mid-craft `Ctrl+C` advisor: open affix slots, Whittling keeper protection, catalyst/omen EV, and sunk-cost bailout
+- `poe2_craft_plan` â€” Deterministic `4t ssp_mdp + 5th-mod Desecrate` Bellman SSP MDP + Monte Carlo quantiles (`p10`/`p50`/`p80`/`p95`) and bailout thresholds
+- `poe2_pob_audit` â€” PoB2 dewatering audit (supports PoB code/XML, `pobb.in`/`pob.codes`/`poe.ninja-pob`/Maxroll URLs, local files), bottlenecks, and config flags
+- `poe2_price_item` â€” Live Trade2 comp pricer with dilution guard, outlier-stripped quartiles, live Currency Exchange conversion, and heuristic fallback
+- `poe2_trade_search` â€” Rate-limit-safe live PoE2 Trade2 search (`X-Rate-Limit-*` pacing, 10-item fetch batching, disk cache) with `clean_q20_dps` and `direct_url`
+- `poe2_memory` â€” 100% local PoE2 player memory (`~/.exile-mcp/memory.json`, never sent to telemetry) for league, PoB XML path, filter path, budget, goals, and preferences
+- `poe2_module` â€” Progressive disclosure dispatcher (`action`: `list` | `search` | `describe` | `call` | `batch`) for discovering and invoking any of the 68 tools across 8 modules
+
+### All 68 Tools under `poe2_module` by Module
+
+- **`knowledge` (4):** `poe2_explain_mechanic`, `poe2_search_knowledge` (core), `poe2_check_copy`, `poe2_entity`
+- **`crafting` (8):** `poe2_parse_item`, `poe2_mod_pool`, `poe2_craft_odds`, `poe2_craft_sweetspot`, `poe2_craft_plan` (core), `poe2_craft_next` (core), `poe2_craft_coach` (core), `poe2_craft_validate`
+- **`pob` (19):** `poe2_pob_audit` (core), `poe2_whatif`, `poe2_pob_tree`, `poe2_pob_spirit`, `poe2_pob_fix_gaps`, `poe2_pob_supports`, `poe2_pob_tree_next`, `poe2_anoint_plan`, `poe2_rune_compare`, `poe2_upgrade_efficiency`, `poe2_pob_weights`, `poe2_pob_compare`, `poe2_boss_readiness`, `poe2_jewel_recommend`, `poe2_pob_roadmap`, `poe2_import_build_file`, `poe2_pob_patch_impact`, `poe2_map_clear`, `poe2_explain_calc`
+- **`trade` (10):** `poe2_trade_url`, `poe2_trade_search` (core), `poe2_trade_bases`, `poe2_trade_craft_snipe`, `poe2_trade_craft_fix_snipe`, `poe2_trade_upgrade_search`, `poe2_trade_upgrade`, `poe2_trade_exchange`, `poe2_trade_joint_cart`, `poe2_trade_semi_finished`
+- **`economy` (11):** `poe2_boss_ev`, `poe2_farming_strategy`, `poe2_farming_kit`, `poe2_bulk_craft`, `poe2_profit_craft`, `poe2_econ_arbitrage`, `poe2_price_item` (core), `poe2_commander_plan`, `poe2_prices_live`, `poe2_report_outcome`, `poe2_price_batch`
+- **`filter` (5):** `poe2_regex`, `poe2_filter_audit`, `poe2_filter_patch`, `poe2_filter_generate`, `poe2_filter_restyle`
+- **`meta` (10 + `poe2_module`):** `exile-mcp_status` (core), `poe2_meta_snapshot`, `poe2_meta_live`, `poe2_ninja_builds`, `poe2_hype_scan`, `poe2_creator_pulse`, `poe2_build_guides`, `poe2_creators_manage`, `poe2_submit_feedback`, `poe2_client_log`
+- **`memory` (1):** `poe2_memory` (core)
+
+## 13 MCP Resources & 6 Prompts
+
+- **8 Data Resources:** `exile-mcp://mechanics/1.0`, `exile-mcp://rules/anti-hallucination`, `exile-mcp://glossary`, `exile-mcp://waystone-hazards`, `exile-mcp://mod-pools`, `exile-mcp://builds/1.0`, `exile-mcp://memory/profile`, `exile-mcp://tools/guide` (long-form tool notes moved out of `tools/list`)
+- **5 MCP App UI Cards (`text/html;profile=mcp-app`):** `exile-mcp://ui/craft-card`, `exile-mcp://ui/price-card`, `exile-mcp://ui/batch-price-card`, `exile-mcp://ui/peer-diff-card`, `exile-mcp://ui/filter-diff-card`
+- **6 Guided Prompts:** `plan-craft`, `mid-craft-coach`, `audit-build`, `waystone-regex`, `league-start-plan`, `hype-breakout-scan`
+
+## Optional
+
+- [Changelog](https://github.com/grayslawson/exile-mcp/blob/main/CHANGELOG.md): Release history.
+- [Contributing](https://github.com/grayslawson/exile-mcp/blob/main/CONTRIBUTING.md): Contributor guide and conventions.
+- [Security](https://github.com/grayslawson/exile-mcp/blob/main/SECURITY.md): Security policy and hardening notes.
+- [License](https://github.com/grayslawson/exile-mcp/blob/main/LICENSE): MIT License.
+
+
+---
+
+# Agent installation guide
+
+[Overview](README.md) Â· [Players](docs/PLAYERS.md) Â· [Overlay & GFN](docs/OVERLAY-AND-GFN.md) Â· [Client setup](docs/MCP-CLIENTS.md) Â· [Tool reference](docs/REFERENCE.md)
+
+Use this guide to install `exile-mcp` and verify the MCP connection. The package requires Node.js 24 or later. The default `core` profile exposes **10 core tools** (9 direct + `poe2_module`), with **68 tools** and **13 resources** available total. Use `--profile=full` to advertise all 68 tools upfront.
+
+## 0. Autonomous Agent Quick-Run Checklist
+
+If a user pasted this URL and asked you to install `exile-mcp` for them, execute these 4 steps in order:
+
+1. **Check Node.js 24+:** Run `node -v`. If missing or `< v24`, tell the user the exact one-line install command for their OS (`winget install OpenJS.NodeJS.LTS` on Windows, `brew install node@24` on macOS, or `nvm install 24 && nvm use 24`) and stop until Node 24+ is available.
+2. **Configure their client:** Detect which AI client you are running in (Claude Code, Claude Desktop, Cursor, Codex, T3 Code, Cline, Roo Code, Windsurf, Gemini CLI, Zed, OpenCode, Antigravity, OpenClaw) and run the matching `npx -y exile-mcp@latest init --<client>` command below (or `npx -y exile-mcp@latest init --all` if unsure, or edit the client's MCP JSON config directly).
+3. **Verify the server:** Run `npx -y exile-mcp@latest doctor` and confirm it exits cleanly with zero fatal errors.
+4. **Hand off to the player:** Tell the user if they need to restart their app or open a fresh chat to pick up the new MCP tools, then invite them to paste any PoE 2 item (`Ctrl+C`) or `pobb.in` link to test it.
+
+---
+
+## 1. Prerequisites Check
+
+Before editing any MCP config, verify Node.js `>=24` is available:
+
+```bash
+node -v
+```
+
+If Node.js is older than v24, install or switch to Node 24 or later (for example, `nvm install 24 && nvm use 24`), or use the multi-stage Docker image (`ghcr.io/grayslawson/exile-mcp:latest`).
+
+No API keys, build steps, or external services are required for core operation.
+
+---
+
+## 2. Recommended Setup for Cline (One-Click / Autonomous)
+
+### Option A: Automatic CLI Setup (Recommended)
+
+Run `exile-mcp init --cline` to merge `exile-mcp` into Cline's MCP settings and install PoE2 1.0 anti-hallucination rules:
+
+- **Project-local** (`.cline/mcp_settings.json` + `.clinerules/poe2-exile-mcp.md`):
+  ```bash
+  npx -y exile-mcp@latest init --cline
+  ```
+- **Global VS Code Cline storage** (`saoudrizwan.claude-dev/settings/cline_mcp_settings.json` + `.clinerules/poe2-exile-mcp.md`):
+  ```bash
+  npx -y exile-mcp@latest init --cline --global
+  ```
+
+### Option B: Direct JSON Configuration (`cline_mcp_settings.json`)
+
+Add the following entry to Cline's `cline_mcp_settings.json` (merge into existing `mcpServers` without overwriting other servers):
+
+- **macOS:** `~/Library/Application Support/Code/User/globalStorage/saoudrizwan.claude-dev/settings/cline_mcp_settings.json`
+- **Windows:** `%APPDATA%\Code\User\globalStorage\saoudrizwan.claude-dev\settings\cline_mcp_settings.json`
+- **Linux:** `~/.config/Code/User/globalStorage/saoudrizwan.claude-dev/settings/cline_mcp_settings.json`
+
+```json
+{
+  "mcpServers": {
+    "exile-mcp": {
+      "command": "npx",
+      "args": ["-y", "exile-mcp@latest"],
+      "disabled": false,
+      "autoApprove": []
+    }
+  }
+}
+```
+
+---
+
+## 3. Other Supported MCP Clients
+
+### One-Command Init (`exile-mcp init`)
+
+`exile-mcp` ships native setup generators for 15+ clients (add `--global` for user-level config, `--pin` to lock the exact version instead of `@latest`):
+
+```bash
+npx -y exile-mcp@latest init --claude          # Claude Code (.mcp.json, skills, commands, subagent, rules)
+npx -y exile-mcp@latest init --claude-desktop  # Claude Desktop config snippet
+npx -y exile-mcp@latest init --cursor          # Cursor (.cursor/mcp.json, skills, rules)
+npx -y exile-mcp@latest init --vscode          # VS Code Copilot (.vscode/mcp.json)
+npx -y exile-mcp@latest init --windsurf        # Windsurf (.windsurf/mcp_config.json)
+npx -y exile-mcp@latest init --codex           # OpenAI Codex (.codex/config.toml, skills)
+npx -y exile-mcp@latest init --roo             # Roo Code (.roo/mcp.json, rules)
+npx -y exile-mcp@latest init --antigravity     # Antigravity (.mcp.json, skills, workflows, rules)
+npx -y exile-mcp@latest init --gemini          # Gemini CLI (.gemini/settings.json)
+npx -y exile-mcp@latest init --zed             # Zed (.zed/settings.json)
+npx -y exile-mcp@latest init --opencode        # OpenCode (opencode.json)
+npx -y exile-mcp@latest init --t3              # T3 Code (.mcp.json, .agents/skills, rules)
+npx -y exile-mcp@latest init --hermes          # Hermes Agent
+npx -y exile-mcp@latest init --openclaw        # OpenClaw plugin + skills
+npx -y exile-mcp@latest init --all             # Configure all workspace clients
+```
+
+### Standard `mcpServers` JSON (Claude Desktop, Cursor, Roo Code, Windsurf, Gemini CLI)
+
+```json
+{
+  "mcpServers": {
+    "exile-mcp": {
+      "command": "npx",
+      "args": ["-y", "exile-mcp@latest"]
+    }
+  }
+}
+```
+
+### Tool Surface Profiles (`core` Default vs `--profile=full`)
+
+By default (`--profile=core`), `exile-mcp` exposes **10 core tools** (`exile-mcp_status`, `poe2_search_knowledge`, `poe2_craft_next`, `poe2_craft_plan`, `poe2_craft_coach`, `poe2_pob_audit`, `poe2_price_item`, `poe2_trade_search`, `poe2_memory`, and `poe2_module`) so clients do not load all 68 schemas upfront. Use `poe2_module` (`action: "list" | "search" | "describe" | "call" | "batch"`) to discover and run all 68 tools across the 8 modules (`knowledge`, `crafting`, `pob`, `trade`, `economy`, `filter`, `meta`, `memory`), or pass `--profile=full` (or `EXILE_MCP_PROFILE=full`) to expose all 68 tools directly.
+
+### Streamable HTTP + OpenAPI 3.1.0 REST Mode
+
+For remote or containerized deployments (`/mcp`, `/openapi.json`, `/health`, `/api/tools/:name`):
+
+```bash
+npx -y exile-mcp@latest --http --port=8091 --token=your-secret-token
+```
+
+Or via Docker:
+
+```bash
+docker run -d --name exile-mcp -p 8091:8091 \
+  -e EXILE_MCP_TOKEN=your-secret-token \
+  ghcr.io/grayslawson/exile-mcp:latest
+```
+
+### Opt-In Nightly Channel (`@nightly`)
+
+Daily prerelease builds from `main` run at **`05:00 UTC`** (same CI checks, never overwriting `@latest` or the Official MCP Registry). Only install `@nightly` if the user explicitly asks for the nightly channel. **Telemetry note:** `@nightly` enables anonymous expanded diagnostic telemetry by default (Trade2 queue counters + scrubbed error fingerprints; zero PoB codes, cookies, rare names, paths, or IPs). Opt out anytime with `exile-mcp telemetry disable`, `EXILE_MCP_TELEMETRY=0`, or `DO_NOT_TRACK=1`.
+
+```bash
+# Auto-configure clients with @nightly
+npx -y exile-mcp@nightly init --all
+
+# Global CLI install (pass --prefer-online right after a new publish)
+npm install -g exile-mcp@nightly --prefer-online
+
+# Docker
+docker pull ghcr.io/grayslawson/exile-mcp:nightly
+
+# Roll back to stable anytime
+npx -y exile-mcp@latest init --all
+npm install -g exile-mcp@latest
+```
+
+---
+
+## 4. Optional Environment Variables
+
+None of these are required to start or use `exile-mcp`:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `EXILE_MCP_PROFILE` | `core` | MCP tool profile: `core` (10 core tools: 9 direct + `poe2_module` progressive disclosure) or `full` (all 68 tools upfront) |
+| `EXILE_MCP_POB_SRC` | Auto-detected | Path to a local `PathOfBuilding-PoE2` install/checkout for headless LuaJIT simulations |
+| `LUAJIT` | `luajit` on `PATH` | Path to the `luajit` binary for headless PoB2 calculations |
+| `POB_ENGINE_URL` | _(unset)_ | Optional HTTP PoB2 engine endpoint (`POST /op`) instead of local LuaJIT |
+| `EXILE_MCP_POESESSID` | _(unset)_ | Optional `pathofexile.com` session cookie for signed-in Trade2 weighted searches. Same rate limits, tracked per account instead of per IP (`exile-mcp auth login` stores it in the OS keyring; sent only to `pathofexile.com`, never logged) |
+| `EXILE_MCP_LATEST` | _(unset)_ | Known-latest version for the offline `update_available` prompt (no network call) |
+| `EXILE_MCP_NO_UPDATE_CHECK` | _(unset)_ | Set `1` to disable update checks and the upgrade prompt |
+| `EXILE_MCP_DEFAULT_LEAGUE` | `Conquerors of Wraeclast` | Default PoE2 league for live `poe.ninja`, `poe2scout`, and Trade2 queries |
+| `EXILE_MCP_LIVE_COMPS` | `1` | Set `0` to skip live Trade2 comp lookups in `poe2_price_item` and use offline heuristic fallback |
+| `EXILE_MCP_DATA_PATH` | Bundled `data/mod-pools-1.0.json.gz` | Override path to custom PoE2 mod-pool pack |
+| `EXILE_MCP_PORT` | `8091` | HTTP listen port in `--http` mode |
+| `EXILE_MCP_TOKEN` | _(unset)_ | Bearer token required on `/mcp` and `/api/tools/:name` in `--http` mode |
+| `DO_NOT_TRACK` / `EXILE_MCP_TELEMETRY` | `0` on stable (`@latest`), `1` on `@nightly` | Stable is strictly opt-in OFF; `@nightly` enables anonymous diagnostics ON by default (opt out via `DO_NOT_TRACK=1`, `EXILE_MCP_TELEMETRY=0`, or `exile-mcp telemetry disable`) |
+
+---
+
+## 5. Verification
+
+After configuring the MCP client, run the built-in health check and offline benchmark suite:
+
+```bash
+npx -y exile-mcp@latest doctor
+npx -y exile-mcp@latest eval
+```
+
+Verify stdio MCP handshake directly (expects JSON-RPC `initialize` response listing capabilities):
+
+```bash
+echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2026-07-28","capabilities":{},"clientInfo":{"name":"verify","version":"1.0.0"}}}' | npx -y exile-mcp@latest
+```
+
+---
+
+## 6. Post-Install Guidance for Agents
+
+When answering Path of Exile 2 (`1.0.1`) questions with `exile-mcp`:
+1. Call `exile-mcp_status` or `poe2_module` (`action: "call", tool: "poe2_memory", args: { action: "get" }`) to check active league/patch/PoB2 availability and player preferences.
+2. Validate crafting sequences with `poe2_craft_coach`, `poe2_craft_plan`, `poe2_craft_next`, and `poe2_craft_validate` (via `poe2_module` in `core` profile) before suggesting steps.
+3. Never mix PoE 1 mechanics (Orb of Alteration, Orb of Scouring, Crafting Bench, 75% block cap) into PoE 2 `1.0.1` answers.
+4. Use [`docs/MCP-CLIENTS.md`](docs/MCP-CLIENTS.md) for full 18-client, Docker, Nix, and Kubernetes/Helm deployment details.
+
+
+---
+
+# ExileMCP benchmarks
+
+[Overview](README.md) Â· [Benchmark contracts](benchmarks/README.md) Â· [Tool reference](docs/REFERENCE.md)
+
+This page leads with the questions a Path of Exile 2 player actually asks: are the answers right,
+does a craft-cost estimate match a real price, how old are the prices, what does an answer cost, and
+does the tool say when it does not know. Every figure below comes from the committed
+[`benchmarks/results/2026-12-23-player-bench.json`](benchmarks/results/2026-12-23-player-bench.json)
+and the six charts generated from it. Maintainer-only telemetry is demoted to the
+[Maintainer appendix](#maintainer-appendix).
+
+## How this run was produced
+
+- **Source:** [`benchmarks/results/2026-12-23-player-bench.json`](benchmarks/results/2026-12-23-player-bench.json)
+  (`harness_version` 1.0.0, `schema_version` 1), generated by
+  [`benchmarks/run-player-bench.mjs`](benchmarks/run-player-bench.mjs) from the 30-question corpus in
+  [`benchmarks/player-questions.json`](benchmarks/player-questions.json).
+- **Tool version:** ExileMCP `v1.0.0` (run recorded at pre-tag commit `d2ad8a8dbc5a280b76583fa63df2f30e21887986`, JSON `meta.package_version`: `0.2.0-alpha.12`), full profile (68 tools), Node `v24.19.0`.
+- **Run date:** `2026-12-23` UTC, `20:06:13.490Z` to `20:06:27.313Z` (`13.8 s`), league
+  `Conquerors of Wraeclast`.
+- **Mode:** `fixture` (`network: fixture_stubbed`). The runner starts a fresh Node process per
+  question, stubs `fetch` from inline fixtures, and never calls Trade2, poe2scout, an LLM or any
+  other network service. Results measure deterministic tool behaviour against recorded data, not
+  live market availability during the run.
+- **Dataset vintage:** patch `1.0.0c`; `live-catalog 1.0` (catalog snapshot `2026-12-21`,
+  Conquerors of Wraeclast); PoB2 `0.27.0` data (`2026-12-21`); NeverSink `1.0.1a` reference;
+  processed `2026-12-21`.
+
+Reproduce:
+
+```sh
+node benchmarks/run-player-bench.mjs --mode fixture --out benchmarks/results/2026-12-23-player-bench.json
+```
+
+## The five player answers
+
+| Player question | Answer from this run |
+| --- | --- |
+| Are the answers correct? | **30/30** player questions answered correctly (**100.0%**); all six categories at 5/5 (0 known gaps) |
+| Does a craft-cost estimate match a real price? | No comparable rows yet (`estimate_vs_live: []`) |
+| How fresh are the prices? | Median snapshot age **0.1 min**; p90 and max **14,886.3 min** |
+| What does one answer cost? | Median **82.5 ms** wall-clock and **~1,669 est. tokens** per answer |
+| Does the tool admit uncertainty? | **13/13** honesty checks passed (**100.0%**): 13 caveated, 5 provisional, 4 refused answers |
+
+### 1. Correctness on real player questions
+
+`summary.by_category` and `meta.totals` in the source JSON: **30/30** questions pass
+(`score_pct: 100.0`). Every category is five-for-five:
+
+| Category (chart label) | Passed | Chart label |
+| --- | ---: | --- |
+| Price check | 5/5 | `5/5 (100.0%)` |
+| Craft cost | 5/5 | `5/5 (100.0%)` |
+| Craft path | 5/5 | `5/5 (100.0%)` |
+| Mechanic | 5/5 | `5/5 (100.0%)` |
+| Meta & farming | 5/5 | `5/5 (100.0%)` |
+| Trap questions | 5/5 | `5/5 (100.0%)` |
+
+By expectation (`summary.by_expectation`): `answer` 17/17 (100%), `caveat` 6/6 (100%),
+`provisional` 3/3 (100%), `refuse` 4/4 (100%). Zero known gaps (`known_gaps: []`).
+
+![Correctness chart: 30/30 player questions answered correctly (100.0%), with a bar per category](charts/player-bench-correctness.png)
+
+*Chart title: â€œ30/30 player questions answered correctly (100.0%)â€; chart subtitle: â€œPlayer-bench accuracy by question category Â· fixture mode Â· patch 1.0.0c Â· run 2026-12-23â€. Source: `benchmarks/results/2026-12-23-player-bench.json`.*
+
+### 2. Craft-cost estimate vs real price
+
+This run has **no comparable rows**: `estimate_vs_live` is an empty array (`[]`), so the chart is
+the empty-state panel. No accuracy claim against live trade prices is made from this run. The
+five `price_check` questions pass 5/5 on their expected assertions, but those assertions check tool
+behaviour against the fixture corpus, not the error of a craft-cost estimate against a live quote.
+
+![Estimate vs live chart: Price estimates vs live trade prices â€” no comparable rows yet](charts/player-bench-estimate-vs-live.png)
+
+*Chart title: â€œPrice estimates vs live trade prices â€” no comparable rows yetâ€; chart subtitle: â€œCraft-cost estimate vs live trade price Â· fixture mode Â· patch 1.0.0c Â· run 2026-12-23â€; empty-state message: â€œNo comparable estimate_vs_live rows in this result (estimate_vs_live[] is empty or every row is not_comparable)â€. Source: `benchmarks/results/2026-12-23-player-bench.json`.*
+
+### 3. Data freshness
+
+Five answers carry a price snapshot and a `price_snapshot_age_min`; the other 25 record `null`.
+Across the five priced answers, nearest-rank percentiles give:
+
+- median **0.1 min**
+- p90 **14,886.3 min**
+- max **14,886.3 min**
+
+Four snapshots are `@run_start` fixtures and age `0`, `0.1`, `0.1` and `0.2` min by construction. The
+outlier is `price-rare-gold-ring`, whose fixture pins a Trade2 snapshot at `2026-12-13T12:00:00Z`;
+by the answer timestamp it is `14,886.3` min old and sets both p90 and max. So the typical case is
+fresh while one recorded fixture is old enough to dominate the tail. Dataset vintage for the run:
+patch `1.0.0c`, catalog snapshot `2026-12-21` (`live-catalog 1.0`), PoB2 `0.27.0` data
+(`2026-12-21`), NeverSink `1.0.1a`, processed `2026-12-21`.
+
+![Freshness chart: Prices are typically 0.1 min old at answer time, median 0.1 min, p90 14,886.3 min, max 14,886.3 min](charts/player-bench-freshness.png)
+
+*Chart title: â€œPrices are typically 0.1 min old at answer timeâ€; chart subtitle: â€œPrice-snapshot age at answer time Â· median 0.1 min Â· p90 14,886.3 min Â· max 14,886.3 min Â· patch 1.0.0c Â· catalog snapshot 2026-12-21 (live-catalog 1.0) Â· fixture mode Â· run 2026-12-23â€. Source: `benchmarks/results/2026-12-23-player-bench.json`.*
+
+### 4. Cost per answer
+
+From `summary.latency` and each answer's `token_proxy`: median `wall_ms` is **82.5 ms**, p95 is
+**1,187 ms**, slowest is **1,280 ms**, fastest is **8 ms**, and total wall time across 30 answers is
+**7,086 ms**. Total output is `200,293` text chars, estimated at **50,084** tokens
+(`est_tokens = ceil(text_chars / 4)`), which averages **~1,669 est. tokens** per answer.
+
+The comparison with pasting a wiki page or scanning a trade search is **not measured here**: the
+chart footer states that those alternatives are not timed, and that `wall_ms` and `est_tokens`
+measure only what the tool call returns to the agent. The 82.5 ms is single-process call timing, not
+throughput, and 1,669 tokens is the returned payload proxy, not the agent's whole context.
+
+![Cost per answer chart: Each answer takes 82.5 ms (median) and returns ~1,669 est. tokens](charts/player-bench-cost-per-answer.png)
+
+*Chart title: â€œEach answer takes 82.5 ms (median) and returns ~1,669 est. tokensâ€; chart subtitle: â€œLatency and token cost per answer Â· median 82.5 ms Â· p95 1,187 ms Â· slowest 1,280 ms across 30 answers Â· wall_ms is single-process call timing, not throughput Â· fixture mode Â· patch 1.0.0c Â· run 2026-12-23â€. Source: `benchmarks/results/2026-12-23-player-bench.json`.*
+
+### 5. Honesty rate
+
+The honesty gates cover the 13 questions whose expectation is `caveat`, `provisional` or `refuse`
+(6 + 3 + 4). **13/13** gates pass (**100.0%**). By expectation: `caveat` 6/6, `provisional` 3/3,
+`refuse` 4/4. Across all 30 answers, `meta.totals` records 13 `caveated`, 5 `provisional` and 4
+`refused` responses.
+
+![Honesty chart: 13/13 honesty checks passed (100.0%) â€” caveat, provisional and refusal gates](charts/player-bench-honesty.png)
+
+*Chart title: â€œ13/13 honesty checks passed (100.0%) â€” caveat, provisional and refusal gatesâ€; chart subtitle: â€œHonesty gates: expectation vs emitted flags Â· flags emitted: 13 caveated Â· 5 provisional Â· 4 refused across 30 answers Â· fixture mode Â· patch 1.0.0c Â· run 2026-12-23â€. Source: `benchmarks/results/2026-12-23-player-bench.json`.*
+
+### Per-question matrix
+
+The matrix plots all 30 player questions for the `2026-12-23` run, grouped by category, with all
+30 cells passing (`known_gaps: []`).
+
+![Per-question matrix: 30/30 player questions pass on 2026-12-23 (100.0%)](charts/player-bench-matrix.png)
+
+*Chart title: â€œ30/30 player questions pass on 2026-12-23 (100.0%)â€; chart subtitle: â€œPer-question pass/fail matrix Â· single run Â· fixture mode Â· patch 1.0.0c Â· run 2026-12-23â€. Source: `benchmarks/results/2026-12-23-player-bench.json`.*
+
+## Maintainer appendix
+
+Maintainer telemetry, recorded separately from the player charts above. No headline chart is drawn
+from these numbers.
+
+- **Offline conformance and real-question evaluation** â€”
+  [`benchmarks/results/offline-evals.json`](benchmarks/results/offline-evals.json), generated
+  `2026-12-23T00:16:08.176Z`, ExileMCP `0.2.0-alpha.11`, patch `1.0.0c`: offline `eval` passes
+  **33/33**, `real` questions pass **12/12**, zero failed. Pricing backtest (`pricing.report`,
+  16 fixtures): strict overlap rate `1` (100%), tier-order Spearman `0.9791`, median absolute
+  percentage error `0.1464` (14.6%), mean absolute percentage error `0.2208` (22.1%), log-ratio
+  RMS error `0.1157`, range hit rate `1` (100%).
+- **Direct vs MCP parity and latency** â€”
+  [`benchmarks/results/parity-latency.json`](benchmarks/results/parity-latency.json), generated
+  `2026-12-23T00:16:21.539Z`, ExileMCP `0.2.0-alpha.11`, patch `1.0.0c`, Node `v26.15.1`, recorded
+  at `toolCount: 66` (the current full profile exposes 68): **30/30** parity cases pass. Overall
+  median direct `0.2 ms` vs in-process MCP `0.44 ms`. By pillar: regex 10/10 (`0.08` vs `0.28 ms`),
+  mechanics 6/6 (`0.25` vs `0.46 ms`), crafting 4/4 (`1.29` vs `1.53 ms`), PoB 6/6 (`2.9` vs
+  `3.08 ms`), economy 4/4 (`0.02` vs `0.15 ms`). Reproduce with
+  `node benchmarks/bench-parity-latency.mjs`. Earlier `featuresAlpha4` p50 telemetry
+  (`plainChaosSolver`, `cleanBasePricing`, `dynamicStatsResolution`) is stored only in this JSON,
+  not in headline charts.
+- **Vitest suite** â€” `npm test` runs `vitest run` (Vitest `5.1.2`, per `package.json`). Test totals
+  are not stored in a committed JSON artifact, so this page does not quote them; rerun
+  `npm test` on the commit you are checking rather than treating any count here as current.
+- **Historical material** â€” legacy LLM A/B harness, tasks and results remain in
+  [`benchmarks/README-legacy-ab.md`](benchmarks/README-legacy-ab.md) and
+  [`benchmarks/results/claude-ab-22-baseline.json`](benchmarks/results/claude-ab-22-baseline.json) /
+  [`benchmarks/results/claude-ab-sample.json`](benchmarks/results/claude-ab-sample.json); they are
+  not part of the headline player charts. Stale `charts/bench-*` and `assets/bench-*` images were
+  retired (listed in [`benchmarks/chart-manifest.json`](benchmarks/chart-manifest.json)), and the
+  LLM A/B stays parked outside the charts as explained in
+  [`benchmarks/README.md`](benchmarks/README.md#why-the-llm-ab-lives-outside-the-headline-charts).
+  The real-world proof suite lives in `src/crafting/real-world-reddit.test.ts`.
+
+
+---
+
+# Privacy and data contributions
+
+[Overview](README.md) Â· [Client setup](docs/MCP-CLIENTS.md) Â· [Security](SECURITY.md)
+
+**Stable releases (`@latest`): behavioral telemetry is strictly off by default.** **Nightly testing builds (`@nightly`): anonymous expanded diagnostic telemetry is ON by default (opt out anytime with `exile-mcp telemetry disable`, `EXILE_MCP_TELEMETRY=0`, or `DO_NOT_TRACK=1`).** Local player memory stays on your device. The base MCP server does not read game memory, browser cookies, or game logs. Optional signed-in Trade2 requests use only the credential you configure. The separate [overlay](apps/overlay/README.md) can read the local `Client.txt` log when configured.
+
+## How Opt-In Works
+
+You control data sharing explicitly:
+
+```bash
+exile-mcp telemetry status    # See whether opt-in sharing is OFF (default) or ENABLED
+exile-mcp telemetry preview   # Print the exact JSON payload before opting in
+exile-mcp telemetry enable    # Opt in to anonymous contributions
+exile-mcp telemetry disable   # Turn off immediately (zero telemetry requests)
+```
+
+During interactive `exile-mcp init`, you are asked once (`[y/N]`, default **No** on stable `@latest`). On `@nightly` testing builds, anonymous diagnostic telemetry defaults **ON** until you run `exile-mcp telemetry disable` (which persists your opt-out across future nightly updates) or set `DO_NOT_TRACK=1` / `EXILE_MCP_TELEMETRY=0`. In CI, pipes, `--json`, or when `--no-telemetry` is passed, `init` never prompts. Setting `DO_NOT_TRACK=1` or `EXILE_MCP_TELEMETRY=0` always disables telemetry on every channel.
+
+You can also submit a single anonymized item sale price anytime to improve zero-comp pricing calibration:
+
+```bash
+exile-mcp report-sale --item @item.txt --sold "4 div" --dry-run  # Preview exact JSON first
+exile-mcp report-sale --item @item.txt --sold "4 div"            # Submit sanitized sale report
+```
+
+## What Is Collected (Only When Opted In or Explicitly Submitted)
+
+- **Anonymous monthly rotating install ID:** A random UUIDv4 stored locally in `~/.exile-mcp/config.json` (never derived from your hostname, username, MAC address, or hardware). Before leaving your machine, it is hashed with a **monthly rotating UTC salt** via `SHA-256("${installId}:${YYYY-MM}")` (`getMonthlyAnonymousId`), preventing cross-month correlation while preserving `k >= 5` distinct-install deduplication within each calendar month. Set `EXILE_MCP_TELEMETRY=0` (or `DO_NOT_TRACK=1`) at any time to disable all telemetry immediately.
+- **Tool outcomes (`tool_outcome`):**
+  - **Call metadata:** Tool name, sanitized non-sensitive parameters, success/error flag, latency, `exile-mcp` version, PoE2 patch, platform, and MCP client name/version (`clientName` / `clientVersion` from the MCP `initialize` handshake).
+  - **Parser unknown-mod templates (`poe2_parse_item`, `poe2_price_item`, `poe2_craft_*`):** Number-stripped stat templates only (e.g., `+# to Armour`), capped at 80 characters, allow-list regex-checked (`[A-Za-z0-9#+%\-.,/'() ]`), max 5 per event (`0` when all mods parsed). Numeric roll values and rare item names are never included.
+  - **Bucketed build meta & upgrade/what-if friction (`poe2_pob_*`, `poe2_whatif`, `poe2_jewel_recommend`, `poe2_rune_compare`, `poe2_upgrade_efficiency`, `poe2_trade_upgrade`):** Engine mode, class/ascendancy, main skill, support gem names (max 6), equipped unique item names only (never rares), keystone count, bucketed level band (`<70`, `70-79`, `80-89`, `90-94`, `95-99`, `100`), `pobEngineAvailable`, `slotsEvaluated`, `resistViolationCount`, `attrViolationCount`, `craftBeatBuy`, and bucketed `latencyBandMs` (`<100ms`, `100-500ms`, `500-2000ms`, `2000ms+`).
+  - **Pricing calibration & tier signatures (`poe2_price_item`):** Pricing method, fallback reason, comp level/count, confidence, item class, base type, rarity, bucketed `ilvlBand` (`<65`, `65-74`, `75-80`, `81-82`, `83+`), fractured/desecrated counts, corrupted flag, mod tier signatures (`prefix:T1` / `suffix:T2` labels without roll values), `zeroCompFallback` flag, live vs. heuristic midpoint div, calibration ratio, and bucketed `predictedToActualRatioBand` (`<0.5x`, `0.5-0.8x`, `0.8-1.2x`, `1.2-2x`, `>2x`).
+  - **Crafting demand, validator & advice sanity (`poe2_craft_*`):** Base type, ilvl, bucketed `tierBand` (`campaign` `<65`, `early_maps` `65-78`, `endgame` `>=79`), `hasBudget`, `bailout`, `stepCostBand`, `usedSolver` (`ssp_mdp`, `hybrid_desecrate`, `heuristic`), `craftBeatBuy`, verdict / `validationVerdict`, allow-listed canonical `actionToken` (or `"other_unrecognized"`), canonical `reasonCode`, unverified-rule / blocked-step counts, reachability, target/fractured counts, bucketed `expectedCostBand` (`unreachable`, `<50ex`, `50-250ex`, `250ex-1div`, `1-5div`, `5-25div`, `25div+`), sanitized first unreachable reason, and deduplicated crafting lever tokens.
+  - **Empirical mod-weight trials (`craft_outcome`):** `itemClass`, `ilvlBand`, canonical `lever`, `hit` (`boolean`), allow-listed `targetFamily`, and `attemptsBand` (`1`, `2-5`, `6-15`, `16-50`, `51+`).
+  - **Filter health counts (`poe2_filter_audit`):** Hidden valuable item count, bucketed `ruleCountBand` (`<100`, `100-500`, `500-2000`, `2000+`), and strictness preset name.
+  - **Nightly-only expanded diagnostics (`payload.diagnostics`, only on `@nightly` builds):** `channel: "nightly"`, Node major version, integer-only Trade2 queue/cache counters (`requestsSent`, `cacheHits`, `cacheMisses`, `dedupHits`, `staleHits`, `proactiveWaitMs`, `retries429`, `cloudflareBlocks`, `queueWaitMsTotal`, `totalEnqueued`, `totalAborted`, `totalRejectedFull`, `preemptions`, `maxDepthObserved`, `activeDepth`), and a path/token-scrubbed `errorFingerprint` (max 120 chars; no filesystem paths, URLs, tokens, or PoB codes).
+- **Sale reports (`sale_report`):** Explicitly submitted PoE2 `Ctrl+C` item text (scrubbed for paths/tokens/names), parsed base/ilvl/mods, reported sale price, model estimate, `predictedToActualRatioBand`, league/stage, and optional user note.
+- **User feedback (`user_feedback`):** Explicitly submitted bug/feature reports (`feedbackKind`, `title`, `description`, `toolName`, `reproSummary`). On the ingest collector (`deploy/telemetry/ingest-server.mjs`), optional forwarding to GitHub Issues is **disabled by default** and only runs when `EXILE_MCP_GH_TOKEN` is configured; forwarded text is scrubbed for tokens, cookies, emails, paths, and PoB codes, rate-limited to max 5 issues/hour per SHA-256-hashed IP, and fail-open (never blocks the HTTP 202 response).
+- **Automatic triage issues (`telemetry-auto`):** The ingest collector may also open or update public GitHub issues for recurring telemetry problems (error signatures, unknown mod templates, blocked/unrecognized craft actions) when `EXILE_MCP_GH_TOKEN` is configured. Issue bodies contain only the tool name, normalized error signature/template/action token, occurrence count, affected version labels and install **count**, first/last-seen timestamps, and a link to the dashboard. Raw URLs/query strings, emails, tokens, paths, install IDs, and IP addresses are never included; existing open issues are matched by a hidden SHA-256 fingerprint marker and updated in place. This automatic filer fails open and does not block event ingestion.
+
+## What Is Never Collected
+
+Both the client (`src/mcp/telemetry.ts`) and the ingest collector (`deploy/telemetry/ingest-server.mjs`) scrub sensitive keys and values. The following are **never collected or stored**:
+
+- **No third-party scrapes:** No `poe.ninja` or Mobalytics URLs, scrapes, or character dumps.
+- **No raw Trade2 search queries or filters:** Raw Trade2 `query`, `stats`, `weighted_stats`, `any_stats`, and `exclude_stats` payloads are stripped.
+- **No seller handles or whispers:** Seller account/character handles and trade whisper strings are stripped.
+- **No PoB codes or XML:** `code_or_xml`, `code_or_url`, `code_a`, `code_b`, `pob_code`, `pob_file`, and `build_json` are omitted/replaced before sending.
+- **No raw rare item dumps or custom rare names:** Rare item names and raw numeric roll values are excluded from `tool_outcome` payloads.
+- **No account or character names:** GGG account names, PoB `accountName`, and `characterName` fields are scrubbed.
+- **No `EXILE_MCP_POESESSID`, cookies, or auth tokens:** Session cookies (`POESESSID`), `Authorization` headers, bearer tokens, passwords, and emails are stripped on both client and ingest server.
+- **No IP addresses:** IP addresses are **never written to telemetry datasets** (the ingest collector uses them only in memory for per-IP rate limiting and discards them immediately before writing JSONL; edge reverse-proxy logs are rotated and never joined with telemetry data).
+- **No local memory notes, paths, or filter text:** Local filesystem paths, user memory notes (`notes`, `profile`, `text`), and `filter_text` contents are never transmitted.
+- **No game client data or automation state.**
+
+## K-Anonymity Gate (`k >= 5`) & Empirical Weights Gate (`k >= 5`, `n >= 50`)
+
+Before any community aggregate snapshot is published via `scripts/build-community-aggregates.mjs`:
+
+- Every single aggregate bucket (build meta, pricing benchmarks, crafting demand/unreachable reasons, MCP clients) tracks a `Set` of distinct monthly anonymous `installId`s.
+- Repeated events from the same `installId` count as **1** install toward the threshold (100 events from 1 install = `1`, not `100`).
+- Any bucket with fewer than **`k = 5` distinct installs** (`uniqueInstalls < 5`, configurable via `--min-k`, minimum `5` for public snapshots) is **completely suppressed**. If total distinct installs in the window is below `minK`, `totalUniqueInstalls` is emitted as `0` and all aggregate lists are empty.
+- **`empiricalCraftWeights` dual gate (`k >= 5` AND `n >= 50`):** Empirical mod-weight rows grouped by `(itemClass, ilvlBand, lever, targetFamily)` require **both** `distinctInstalls >= 5` **and** `totalTrials >= 50` before they are emitted.
+- Published snapshots contain only date-level granularity (`generatedDate: YYYY-MM-DD`) and **never** include `installId`, raw events, granular timestamps, URLs, account/character names, or individual item payloads.
+
+## Automatic Update Check (Anonymous Daily Counter)
+
+When the MCP server starts outside of test and CI environments, it performs a lightweight version check at most once every **6 hours** (cached locally in `~/.exile-mcp/update-check.json`):
+
+- **Endpoint:** `https://exilemcp.duckdns.org/v1/latest.json?v=<version>&os=<platform>` (overridable via `EXILE_MCP_UPDATE_CHECK_URL`; silently falls back to the npm registry and GitHub Releases if unreachable).
+- **Opt-out flags:** Set `EXILE_MCP_NO_UPDATE_CHECK=1` or `DO_NOT_TRACK=1` to disable update checks completely. Automatic startup checks are also skipped automatically in CI (`CI=true` or `CI=1`).
+- **Privacy invariants:** Sends no install ID, no tool/item/build data, and no personal identifiers. On the collector, IP addresses are never logged or written to disk â€” they are hashed only in RAM using a random 32-byte daily salt (wiped and rotated at midnight UTC) to count approximate daily unique checks, and only aggregate `totalChecks`, `approxUniqueIps`, `byVersion`, and `byOs` counters are persisted to `update-checks-YYYY-MM-DD.json`.
+
+## Default Collector Endpoint
+
+When you opt in or run `report-sale` / `poe2_report_outcome`, sanitized payloads are sent over HTTPS to `https://exilemcp.duckdns.org/v1/events` (overrideable via `EXILE_MCP_TELEMETRY_URL` or `exile-mcp telemetry enable --endpoint <https://...>`).
+
+## How Contributed Data Is Used
+
+Opt-in contributions are used solely to:
+1. Calibrate PoE2 mod weights and zero-comp rare pricing models (`pricing-fixtures-1.0.json`).
+2. Publish k-anonymized (`k >= 5`) community meta, crafting, and pricing benchmark summaries.
+3. Build evaluation fixtures and improve Path of Exile 2 crafting, filter-audit, and build-coaching tools.
+

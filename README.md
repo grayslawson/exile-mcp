@@ -16,7 +16,7 @@ An open-source Path of Exile 2 (`1.0.1`) **MCP server** and CLI combining a dete
 
 > **MIT Open-Source · GGG ToS-Safe (no memory read, no injection, no input automation) · 30/30 Player-Bench Verified · Local-First**
 
-[Project site](https://grayslawson.github.io/exile-mcp/) · [Discord](https://discord.gg/s6dYqsBjGB) · [Player guide](docs/PLAYERS.md) · [Crafting & Pricing](docs/CRAFTING-AND-PRICING.md) · [PoB2 Setup](docs/POB2-SETUP.md) · [Benchmarks](BENCHMARKS.md) · [Experimental Overlay](docs/OVERLAY-AND-GFN.md) · [简体中文](README_ZH.md)
+[exilemcp.com](https://exilemcp.com) · [Docs & Wiki](https://exilemcp.com/docs/) · [Discord](https://discord.gg/s6dYqsBjGB) · [Player guide](docs/PLAYERS.md) · [Crafting & Pricing](docs/CRAFTING-AND-PRICING.md) · [PoB2 Setup](docs/POB2-SETUP.md) · [Benchmarks](BENCHMARKS.md) · [Experimental Overlay](docs/OVERLAY-AND-GFN.md) · [简体中文](README_ZH.md)
 
 ## Watch Real Player Questions
 
@@ -220,7 +220,19 @@ Claude Code, Claude Desktop, Cursor, Codex, T3 Code, Cline, Roo Code, Windsurf, 
 
 ---
 
-## Documentation
+## Website & Documentation
+
+Explore the live site at **[exilemcp.com](https://exilemcp.com)** (with instant **`Ctrl+K` Pagefind search**):
+
+| Hub | URL | What's inside |
+| --- | --- | --- |
+| Docs & Wiki | [exilemcp.com/docs/](https://exilemcp.com/docs/) | Full setup, MCP clients, CLI reference, and PoE 2 `1.0.1` mechanics |
+| Farming Field Manuals | [exilemcp.com/farming/](https://exilemcp.com/farming/) | **8 Interactive Juiced Farming Field Manuals** |
+| Crafting Field Manuals | [exilemcp.com/crafting/](https://exilemcp.com/crafting/) | **3 Crafting Field Manuals** |
+| Build Field Manuals | [exilemcp.com/builds/](https://exilemcp.com/builds/) | **3 PoE 2 `1.0.1` Build Field Manuals** |
+| Interactive Tools | [`/regex/`](https://exilemcp.com/regex/) · [`/check/`](https://exilemcp.com/check/) · [`/bench/`](https://exilemcp.com/bench/) | Browser Waystone regex compiler, item/craft checker & benchmark explorer |
+
+### Repo Guides
 
 | Audience | Guide |
 | --- | --- |

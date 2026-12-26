@@ -161,25 +161,39 @@ jobs:
 
           await sleep(REQUEST_GAP_MS);
 
+          const isHealthy200 = (service) => {
+            const c = checks.find((x) => x.service === service);
+            return Boolean(c && c.ok && c.status === 200);
+          };
+          const otherUpstreamsHealthy =
+            isHealthy200("poe2scout_leagues") &&
+            isHealthy200("poe2scout_currency") &&
+            isHealthy200("poe_ninja_index");
+
           // 3. Trade2 /api/trade2/data/leagues
           try {
             const tLeaguesRes = await fetchJson("https://www.pathofexile.com/api/trade2/data/leagues");
-            const rows = Array.isArray(tLeaguesRes.json?.result) ? tLeaguesRes.json.result : [];
-            const ids = rows.map((r) => String(r?.id ?? "")).filter(Boolean);
-            const hasDefault = ids.some((n) => n.toLowerCase() === DEFAULT_POE2_LEAGUE.toLowerCase());
-            const ok = tLeaguesRes.ok && rows.length > 0;
-            checks.push({
-              service: "trade2_leagues",
-              ok,
-              status: tLeaguesRes.status,
-              leagueCount: rows.length,
-              hasDefaultLeague: hasDefault,
-              sampleLeagues: ids.slice(0, 6),
-            });
-            if (!ok) {
-              failures.push(`Trade2 /api/trade2/data/leagues failed: HTTP ${tLeaguesRes.status}, count=${rows.length}`);
-            } else if (!hasDefault) {
-              warnings.push(`Trade2 leagues did not include default league "${DEFAULT_POE2_LEAGUE}" (got: ${ids.slice(0, 5).join(", ")})`);
+            if (tLeaguesRes.status === 403 && otherUpstreamsHealthy) {
+              warnings.push("Trade2 /api/trade2/data/leagues returned HTTP 403 (cf_blocked: Cloudflare datacenter IP WAF block; poe2scout & poe.ninja returned 200 OK; not bypassed)");
+              checks.push({ service: "trade2_leagues", ok: true, degraded: true, cf_blocked: true, status: 403 });
+            } else {
+              const rows = Array.isArray(tLeaguesRes.json?.result) ? tLeaguesRes.json.result : [];
+              const ids = rows.map((r) => String(r?.id ?? "")).filter(Boolean);
+              const hasDefault = ids.some((n) => n.toLowerCase() === DEFAULT_POE2_LEAGUE.toLowerCase());
+              const ok = tLeaguesRes.ok && rows.length > 0;
+              checks.push({
+                service: "trade2_leagues",
+                ok,
+                status: tLeaguesRes.status,
+                leagueCount: rows.length,
+                hasDefaultLeague: hasDefault,
+                sampleLeagues: ids.slice(0, 6),
+              });
+              if (!ok) {
+                failures.push(`Trade2 /api/trade2/data/leagues failed: HTTP ${tLeaguesRes.status}, count=${rows.length}`);
+              } else if (!hasDefault) {
+                warnings.push(`Trade2 leagues did not include default league "${DEFAULT_POE2_LEAGUE}" (got: ${ids.slice(0, 5).join(", ")})`);
+              }
             }
           } catch (err) {
             failures.push(`Trade2 leagues error: ${err instanceof Error ? err.message : String(err)}`);
@@ -191,22 +205,27 @@ jobs:
           // 4. Trade2 /api/trade2/data/stats
           try {
             const tStatsRes = await fetchJson("https://www.pathofexile.com/api/trade2/data/stats");
-            const groups = Array.isArray(tStatsRes.json?.result) ? tStatsRes.json.result : [];
-            let statCount = 0;
-            for (const g of groups) {
-              if (Array.isArray(g?.entries)) statCount += g.entries.length;
-            }
-            const ok = tStatsRes.ok && statCount >= MIN_TRADE2_STATS;
-            checks.push({
-              service: "trade2_stats",
-              ok,
-              status: tStatsRes.status,
-              groupCount: groups.length,
-              statCount,
-              minExpected: MIN_TRADE2_STATS,
-            });
-            if (!ok) {
-              failures.push(`Trade2 /api/trade2/data/stats failed or shrank unexpectedly: HTTP ${tStatsRes.status}, statCount=${statCount} (< ${MIN_TRADE2_STATS})`);
+            if (tStatsRes.status === 403 && otherUpstreamsHealthy) {
+              warnings.push("Trade2 /api/trade2/data/stats returned HTTP 403 (cf_blocked: Cloudflare datacenter IP WAF block; poe2scout & poe.ninja returned 200 OK; not bypassed)");
+              checks.push({ service: "trade2_stats", ok: true, degraded: true, cf_blocked: true, status: 403 });
+            } else {
+              const groups = Array.isArray(tStatsRes.json?.result) ? tStatsRes.json.result : [];
+              let statCount = 0;
+              for (const g of groups) {
+                if (Array.isArray(g?.entries)) statCount += g.entries.length;
+              }
+              const ok = tStatsRes.ok && statCount >= MIN_TRADE2_STATS;
+              checks.push({
+                service: "trade2_stats",
+                ok,
+                status: tStatsRes.status,
+                groupCount: groups.length,
+                statCount,
+                minExpected: MIN_TRADE2_STATS,
+              });
+              if (!ok) {
+                failures.push(`Trade2 /api/trade2/data/stats failed or shrank unexpectedly: HTTP ${tStatsRes.status}, statCount=${statCount} (< ${MIN_TRADE2_STATS})`);
+              }
             }
           } catch (err) {
             failures.push(`Trade2 stats error: ${err instanceof Error ? err.message : String(err)}`);
@@ -272,8 +291,9 @@ jobs:
                   ? `leagues=${c.leagueCount}, default=${c.hasDefaultLeague ?? "?"}`
                   : c.itemCount != null
                     ? `items=${c.itemCount}, div=${c.liveDivineInExalted ?? "n/a"}`
-                    : c.error || (c.degraded ? "degraded/edge-protected" : "-");
-              return `| \`${c.service}\` | ${c.ok ? "yes" : "no"} | ${c.status ?? "err"} | ${detail} |`;
+                    : c.error || (c.cf_blocked ? "cf_blocked (WAF 403)" : c.degraded ? "degraded/edge-protected" : "-");
+              const statusCell = c.cf_blocked ? "warn" : c.ok ? "yes" : "no";
+              return `| \`${c.service}\` | ${statusCell} | ${c.status ?? "err"} | ${detail} |`;
             }),
           ].filter((l) => l !== undefined);
           writeFileSync("canary-summary.md", `${summaryLines.join("\n")}\n`, "utf8");

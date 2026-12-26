@@ -1,0 +1,1523 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Delirium Farming Field Manual — PoE2 1.0 / 1.0.1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --void-ink: #08080e;
+      --fog-deep: #0f0e19;
+      --hull: #151423;
+      --hull-raised: #1d1b2f;
+      --seam: #2f2a4a;
+      --seam-bright: #49406f;
+      --amethyst: #a970ff;
+      --amethyst-bright: #c8a2ff;
+      --amethyst-dim: rgba(169, 112, 255, 0.14);
+      --teal: #5ad2c5;
+      --teal-bright: #8ee8de;
+      --teal-dim: rgba(90, 210, 197, 0.13);
+      --gold: #d6ad60;
+      --gold-bright: #f2cf88;
+      --gold-dim: rgba(214, 173, 96, 0.14);
+      --warn: #f07167;
+      --warn-dim: rgba(240, 113, 103, 0.14);
+      --parchment: #efecf5;
+      --muted: #9f9ab2;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1240px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      background: var(--void-ink);
+      color: var(--parchment);
+      font-family: var(--font-body);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(ellipse 85% 45% at 15% -5%, rgba(169, 112, 255, 0.14), transparent 60%),
+        radial-gradient(ellipse 75% 45% at 85% 12%, rgba(90, 210, 197, 0.11), transparent 60%),
+        radial-gradient(ellipse 65% 45% at 50% 68%, rgba(214, 173, 96, 0.04), transparent 65%),
+        var(--void-ink);
+      min-height: 100vh;
+      padding-bottom: 4.5rem;
+    }
+    a { color: var(--gold-bright); text-decoration: none; transition: color 0.15s ease; }
+    a:hover { color: #ffebc2; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--teal);
+      outline-offset: 2px;
+    }
+    code, .mono { font-family: var(--font-mono); }
+
+    /* Topbar */
+    .topbar {
+      position: sticky;
+      top: 40px;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(8, 8, 14, 0.9);
+      border-bottom: 1px solid var(--seam);
+    }
+    .topbar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0.7rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      font-size: 0.95rem;
+      color: var(--parchment);
+      white-space: nowrap;
+    }
+    .brand-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: radial-gradient(circle, var(--teal) 0%, var(--amethyst) 70%);
+      box-shadow: 0 0 12px rgba(169, 112, 255, 0.8);
+    }
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 0.85rem;
+      font-size: 0.8rem;
+      font-weight: 500;
+    }
+    .nav-links a {
+      color: var(--muted);
+      padding: 0.2rem 0;
+      border-bottom: 1px solid transparent;
+    }
+    .nav-links a:hover { color: var(--teal-bright); border-bottom-color: var(--amethyst); }
+    .patch-pill {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      border: 1px solid rgba(169, 112, 255, 0.5);
+      background: var(--amethyst-dim);
+      color: var(--amethyst-bright);
+      white-space: nowrap;
+    }
+
+    /* Hero */
+    .hero {
+      position: relative;
+      overflow: hidden;
+      border-bottom: 1px solid var(--seam);
+      background:
+        radial-gradient(circle at 75% 30%, rgba(90, 210, 197, 0.14), transparent 42%),
+        radial-gradient(circle at 20% 20%, rgba(169, 112, 255, 0.18), transparent 48%),
+        linear-gradient(180deg, #0d0c18 0%, var(--void-ink) 100%);
+    }
+    .hero-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 3.75rem 1.25rem 2.75rem;
+    }
+    .hero-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--teal-bright);
+      padding: 0.3rem 0.78rem;
+      border-radius: 999px;
+      border: 1px solid rgba(90, 210, 197, 0.48);
+      background: rgba(8, 8, 14, 0.8);
+      margin-bottom: 1.05rem;
+    }
+    .hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2.1rem, 4.4vw, 3.55rem);
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: 0.02em;
+      margin: 0 0 0.95rem;
+      max-width: 20ch;
+      color: #f9f6ff;
+      text-shadow: 0 6px 28px rgba(0, 0, 0, 0.75);
+    }
+    .hero-sub {
+      font-size: 1.02rem;
+      color: #dcd6e8;
+      max-width: 68ch;
+      margin: 0 0 1.65rem;
+    }
+    .hero-cta-row { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-bottom: 2.2rem; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.86rem;
+      font-weight: 600;
+      padding: 0.62rem 1.15rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.12s ease, filter 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary {
+      background: linear-gradient(180deg, #b583ff 0%, #7d47d6 100%);
+      color: #faf7ff;
+      border-color: #d6b8ff;
+      box-shadow: 0 4px 20px rgba(169, 112, 255, 0.34);
+    }
+    .btn-primary:hover { color: #ffffff; filter: brightness(1.07); }
+    .btn-ghost {
+      background: rgba(21, 20, 35, 0.9);
+      color: var(--parchment);
+      border-color: var(--seam-bright);
+    }
+    .btn-ghost:hover { border-color: var(--teal); color: var(--teal-bright); }
+
+    /* KPI Strip */
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.85rem; }
+    .kpi-card {
+      background: rgba(15, 14, 25, 0.88);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--seam);
+      border-top: 2px solid var(--amethyst);
+      border-radius: var(--radius-sm);
+      padding: 0.9rem 1rem;
+    }
+    .kpi-card.teal { border-top-color: var(--teal); }
+    .kpi-card.gold { border-top-color: var(--gold); }
+    .kpi-card.warn { border-top-color: var(--warn); }
+    .kpi-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 0.32rem;
+      gap: 0.4rem;
+    }
+    .kpi-val {
+      font-family: var(--font-mono);
+      font-size: 1.42rem;
+      font-weight: 700;
+      color: var(--amethyst-bright);
+    }
+    .kpi-card.teal .kpi-val { color: var(--teal-bright); }
+    .kpi-card.gold .kpi-val { color: var(--gold-bright); }
+    .kpi-card.warn .kpi-val { color: #ffb3ad; }
+    .kpi-note { font-size: 0.76rem; color: var(--muted); margin-top: 0.22rem; }
+
+    /* Layout & Headings */
+    .container { max-width: var(--max-w); margin: 0 auto; padding: 0 1.25rem; }
+    section { padding: 3.1rem 0; border-bottom: 1px solid rgba(47, 42, 74, 0.7); }
+    section:last-of-type { border-bottom: none; }
+    .sec-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 1rem;
+      margin-bottom: 1.6rem;
+    }
+    .sec-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--teal);
+      margin-bottom: 0.32rem;
+    }
+    h2 {
+      font-family: var(--font-display);
+      font-size: clamp(1.5rem, 2.7vw, 2.15rem);
+      font-weight: 700;
+      margin: 0;
+      color: #f9f6ff;
+      letter-spacing: 0.02em;
+    }
+    h3 {
+      font-family: var(--font-display);
+      font-size: 1.1rem;
+      font-weight: 700;
+      margin: 0 0 0.5rem;
+      color: var(--gold-bright);
+      letter-spacing: 0.02em;
+    }
+    .sec-desc { color: var(--muted); max-width: 70ch; margin: 0.42rem 0 0; font-size: 0.94rem; }
+
+    /* Provenance */
+    .prov {
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      font-weight: 600;
+      padding: 0.14rem 0.46rem;
+      border-radius: 4px;
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+    .prov-data { background: var(--gold-dim); color: var(--gold-bright); border: 1px solid rgba(214, 173, 96, 0.4); }
+    .prov-teal { background: var(--teal-dim); color: var(--teal-bright); border: 1px solid rgba(90, 210, 197, 0.4); }
+    .prov-comm { background: var(--amethyst-dim); color: var(--amethyst-bright); border: 1px solid rgba(169, 112, 255, 0.4); }
+    .prov-warn { background: var(--warn-dim); color: #ffb3ad; border: 1px solid rgba(240, 113, 103, 0.45); }
+
+    /* Grids & Panels */
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.9rem; }
+    @media (max-width: 980px) {
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+    .panel {
+      background: var(--hull);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius);
+      padding: 1.3rem;
+    }
+    .panel-amethyst {
+      border-color: rgba(169, 112, 255, 0.45);
+      background: linear-gradient(180deg, rgba(169, 112, 255, 0.08) 0%, var(--hull) 45%);
+    }
+    .panel-teal {
+      border-color: rgba(90, 210, 197, 0.42);
+      background: linear-gradient(180deg, rgba(90, 210, 197, 0.07) 0%, var(--hull) 45%);
+    }
+    .panel-warn {
+      border-color: rgba(240, 113, 103, 0.46);
+      background: linear-gradient(180deg, rgba(240, 113, 103, 0.09) 0%, var(--hull) 48%);
+    }
+    .panel ul, .panel ol { margin: 0.45rem 0 0; padding-left: 1.18rem; color: #e2dced; font-size: 0.91rem; }
+    .panel li { margin-bottom: 0.4rem; }
+    .panel li strong { color: #faf8ff; }
+
+    /* Callout Banner */
+    .callout {
+      border-left: 3px solid var(--amethyst);
+      background: rgba(169, 112, 255, 0.08);
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      padding: 0.9rem 1.15rem;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+      color: #e6e0f0;
+    }
+    .callout.warn { border-left-color: var(--warn); background: rgba(240, 113, 103, 0.09); }
+    .callout.teal { border-left-color: var(--teal); background: rgba(90, 210, 197, 0.08); }
+
+    /* Loop Steps */
+    .loop-steps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.65rem; margin-top: 1.15rem; }
+    @media (max-width: 1020px) { .loop-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 600px) { .loop-steps { grid-template-columns: 1fr; } }
+    .step-box {
+      background: var(--fog-deep);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius-sm);
+      padding: 0.9rem;
+    }
+    .step-num {
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      font-weight: 700;
+      color: var(--teal);
+      margin-bottom: 0.25rem;
+      display: block;
+    }
+    .step-box h4 { margin: 0 0 0.28rem; font-size: 0.9rem; color: #f8f5ff; }
+    .step-box p { margin: 0; font-size: 0.79rem; color: var(--muted); }
+
+    /* Chips / Mode Bar */
+    .mode-bar { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 1.05rem; }
+    .chip-btn {
+      font-family: var(--font-body);
+      font-size: 0.81rem;
+      font-weight: 600;
+      padding: 0.46rem 0.92rem;
+      border-radius: 999px;
+      border: 1px solid var(--seam-bright);
+      background: var(--fog-deep);
+      color: var(--parchment);
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .chip-btn:hover { border-color: var(--teal); color: var(--teal-bright); }
+    .chip-btn.active {
+      background: var(--amethyst-dim);
+      border-color: var(--amethyst);
+      color: #e4d2ff;
+    }
+
+    /* Calculator */
+    .calc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; align-items: start; }
+    @media (max-width: 920px) { .calc-grid { grid-template-columns: 1fr; } }
+    .field { margin-bottom: 0.8rem; }
+    .field label { display: flex; justify-content: space-between; font-size: 0.82rem; color: #e2dced; margin-bottom: 0.26rem; gap: 0.5rem; }
+    .field label span.mono { color: var(--gold-bright); }
+    .field input[type="range"] { width: 100%; accent-color: var(--amethyst); cursor: pointer; }
+    .emotion-pickers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem; margin-bottom: 0.9rem; }
+    @media (max-width: 680px) { .emotion-pickers { grid-template-columns: 1fr; } }
+    .input, select {
+      background: var(--fog-deep);
+      color: var(--parchment);
+      border: 1px solid var(--seam-bright);
+      border-radius: var(--radius-sm);
+      padding: 0.5rem 0.72rem;
+      font-family: var(--font-body);
+      font-size: 0.84rem;
+      width: 100%;
+    }
+    .search-bar { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 0.95rem; }
+    .search-bar .input { flex: 1 1 240px; width: auto; }
+    .search-bar select { flex: 0 0 auto; width: auto; }
+    .metrics-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.7rem; margin-bottom: 1.05rem; }
+    .metric-mini { background: var(--fog-deep); border: 1px solid var(--seam); border-radius: var(--radius-sm); padding: 0.75rem 0.88rem; }
+    .metric-mini .lbl { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+    .metric-mini .val { font-family: var(--font-mono); font-size: 1.24rem; font-weight: 700; margin-top: 0.18rem; color: var(--parchment); }
+    .bar-row { margin-bottom: 0.68rem; }
+    .bar-lbl { display: flex; justify-content: space-between; font-size: 0.8rem; margin-bottom: 0.22rem; color: #e2dced; }
+    .bar-track { height: 10px; border-radius: 999px; background: var(--void-ink); border: 1px solid var(--seam); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.22s ease; }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--seam);
+      border-radius: var(--radius);
+      background: var(--hull);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { padding: 0.66rem 0.85rem; text-align: left; border-bottom: 1px solid rgba(47, 42, 74, 0.7); vertical-align: middle; }
+    th {
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      background: var(--fog-deep);
+      white-space: nowrap;
+    }
+    tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: rgba(73, 64, 111, 0.2); }
+    .num { font-family: var(--font-mono); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .tier { font-family: var(--font-mono); font-weight: 700; font-size: 0.68rem; padding: 0.14rem 0.45rem; border-radius: 4px; display: inline-block; white-space: nowrap; }
+    .tier-s { background: rgba(214, 173, 96, 0.2); color: #ffe4ab; border: 1px solid var(--gold); }
+    .tier-a { background: var(--amethyst-dim); color: #dfc9ff; border: 1px solid var(--amethyst); }
+    .tier-b { background: var(--teal-dim); color: #9ff0e7; border: 1px solid var(--teal); }
+    .tier-c { background: rgba(159, 154, 178, 0.14); color: #cbc6db; border: 1px solid rgba(159, 154, 178, 0.4); }
+
+    /* Trade2 Cards */
+    .trade-card {
+      background: var(--hull);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius-sm);
+      padding: 0.95rem 1rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.68rem;
+      transition: border-color 0.14s ease, transform 0.14s ease;
+    }
+    .trade-card:hover { border-color: var(--amethyst); transform: translateY(-1px); }
+    .trade-card h4 { margin: 0 0 0.22rem; font-size: 0.92rem; color: #f8f5ff; }
+    .trade-card p { margin: 0; font-size: 0.79rem; color: var(--muted); }
+    .trade-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 0.44rem 0.74rem;
+      border-radius: 6px;
+      background: var(--amethyst-dim);
+      border: 1px solid rgba(169, 112, 255, 0.45);
+      color: var(--amethyst-bright);
+    }
+    .trade-link.teal { background: var(--teal-dim); border-color: rgba(90, 210, 197, 0.42); color: var(--teal-bright); }
+    .trade-link.gold { background: var(--gold-dim); border-color: rgba(214, 173, 96, 0.42); color: var(--gold-bright); }
+    .trade-link:hover { filter: brightness(1.12); }
+
+    /* Regex */
+    .regex-box {
+      background: var(--void-ink);
+      border: 1px solid var(--seam-bright);
+      border-radius: var(--radius-sm);
+      padding: 0.75rem 0.95rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.7rem;
+    }
+    .regex-str { font-family: var(--font-mono); font-size: 0.84rem; color: var(--teal-bright); word-break: break-all; flex: 1 1 250px; }
+    .copy-btn {
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      font-weight: 600;
+      padding: 0.38rem 0.75rem;
+      border-radius: 6px;
+      border: 1px solid var(--amethyst);
+      background: var(--amethyst-dim);
+      color: var(--amethyst-bright);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .copy-btn.copied { background: var(--teal-dim); border-color: var(--teal); color: var(--teal-bright); }
+
+    /* Checklist */
+    .check-list { display: grid; gap: 0.55rem; }
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.7rem;
+      background: var(--fog-deep);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius-sm);
+      padding: 0.7rem 0.9rem;
+      cursor: pointer;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+    .check-item:hover { border-color: var(--teal); }
+    .check-item input[type="checkbox"] {
+      width: 17px;
+      height: 17px;
+      margin-top: 2px;
+      accent-color: var(--teal);
+      cursor: pointer;
+      flex: none;
+    }
+    .check-item.done { border-color: rgba(90, 210, 197, 0.45); background: rgba(90, 210, 197, 0.06); }
+    .check-item.done .check-title { text-decoration: line-through; color: var(--muted); }
+    .check-title { font-size: 0.9rem; font-weight: 600; color: var(--parchment); display: block; }
+    .check-desc { font-size: 0.78rem; color: var(--muted); }
+
+    footer {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 2rem 1.25rem 3rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      height: 40px;
+      width: 100%;
+      background: rgba(7, 7, 11, 0.96);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(214, 173, 96, 0.24);
+      font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    }
+    #exile-global-topbar .egb-inner {
+      max-width: 1240px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    #exile-global-topbar .egb-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      color: #f3ecdd;
+      text-decoration: none;
+      font-family: "Cinzel", Georgia, serif;
+      font-weight: 700;
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      flex: none;
+    }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav {
+      display: flex;
+      align-items: center;
+      gap: 0.15rem;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.24rem 0.58rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: #a7a2b8;
+      text-decoration: none;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    #exile-global-topbar .egb-nav a:hover {
+      color: #f3ecdd;
+      background: rgba(214, 173, 96, 0.1);
+    }
+    #exile-global-topbar .egb-nav a.egb-active {
+      color: #f2c977;
+      background: rgba(214, 173, 96, 0.14);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp">
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/" class="egb-active" aria-current="page">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Sticky Topbar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>Delirium Manual</span>
+      </div>
+      <nav class="nav-links" aria-label="Guide sections">
+        <a href="#loop">Fog Loop</a>
+        <a href="#calculator">ROI Calc</a>
+        <a href="#emotions">Liquid Emotions</a>
+        <a href="#atlas">Atlas Tree</a>
+        <a href="#compare">Mirror vs Fog</a>
+        <a href="#sim">Simulacrum</a>
+        <a href="#regex">Regexes</a>
+        <a href="#trade">Trade2</a>
+        <a href="#checklist">Checklist</a>
+      </nav>
+      <span class="patch-pill">PoE2 1.0 / 1.0.1 · Conquerors</span>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <section class="hero">
+    <div class="hero-inner">
+      <div class="hero-kicker">Path of Exile 2 · 1.0 / 1.0.1 · Into the Fog Field Manual</div>
+      <h1>Delirium &amp; Liquid Emotion Farming</h1>
+      <p class="hero-sub">
+        The complete 1.0 / 1.0.1 field manual for pushing Atlas <strong>Delirium Fog Clusters (100%–200%)</strong>,
+        farming <strong>Simulacrum Splinters</strong> &amp; <strong>Liquid Emotions</strong>, and converting
+        <strong>Grand Mirrors</strong> into <strong>Simulacrums</strong>, <strong>Raven's Reflections</strong>,
+        and <strong>Voices Sapphire</strong> jackpots. Based on <a href="https://www.youtube.com/watch?v=34dcGCxevR4" target="_blank" rel="noopener noreferrer">INEDEVKA's tower-rush strategy</a>,
+        cross-checked against <code>data/live-catalog-1.0.json</code> and <a href="https://poe.ninja/poe2/economy" target="_blank" rel="noopener noreferrer">poe.ninja</a> (23 Dec 2026 snapshot).
+      </p>
+      <div class="hero-cta-row">
+        <a href="#calculator" class="btn btn-primary">Open Cost-vs-Return Calculator</a>
+        <a href="#emotions" class="btn btn-ghost">All 26 Liquid Emotions Matrix</a>
+        <a href="../splinter-farming/" class="btn btn-ghost">Dedicated Splinter Manual →</a>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card gold">
+          <div class="kpi-label"><span>Simulacrum (Unrun)</span><span class="prov prov-data">23 Dec snap</span></div>
+          <div class="kpi-val">9.6 div</div>
+          <div class="kpi-note">Safe exit · 300 Splinters = 9.1 div (0.030 div ea)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Raven's Reflection</span><span class="prov prov-data">23 Dec snap</span></div>
+          <div class="kpi-val">3.3 div</div>
+          <div class="kpi-note">Simulacrum boss drop (1–2/run) → Tangmazu key</div>
+        </div>
+        <div class="kpi-card teal">
+          <div class="kpi-label"><span>Top Liquid Emotion</span><span class="prov prov-data">23 Dec snap</span></div>
+          <div class="kpi-val">6.2 div</div>
+          <div class="kpi-note">Concentrated Liquid Isolation · Ferocity: 3.0 div</div>
+        </div>
+        <div class="kpi-card warn">
+          <div class="kpi-label"><span>Voices Sapphire</span><span class="prov prov-data">23 Dec snap</span></div>
+          <div class="kpi-val">439 div</div>
+          <div class="kpi-note">Jackpot chase (28 listed) · Tangmazu Key: 96 div</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 1. Critical 1.0 Mechanics & Loop -->
+  <section id="loop">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Authoritative 1.0 / 1.0.1 Rules</div>
+          <h2>How Delirium Works Now (and What Changed from EA)</h2>
+          <p class="sec-desc">
+            Read this first before spending currency on old Early Access guides. PoE 2 1.0 uses
+            <strong>Liquid Emotions</strong> (including <strong>Ancient</strong> Time-Lost variants),
+            <strong>Grand Mirrors</strong>, and <strong>Delirium Precursor Tablets</strong>.
+          </p>
+        </div>
+        <span class="prov prov-teal">Live Catalog Validated</span>
+      </div>
+
+      <div class="callout warn">
+        <strong>PoE 2 1.0 Terminology &amp; Waystone Rule:</strong>
+        Old EA emotion naming was replaced with <strong>Liquid Emotions</strong> (13 standard + 13 <strong>Ancient</strong> variants verified in <code>data/live-catalog-1.0.json</code>).
+        In 1.0, permanent/static Delirium scaling on maps comes from <strong>Grand Mirrors</strong>, <strong>Atlas fog clusters (0–200% deliriousness)</strong>,
+        and <strong>Delirium Tablets</strong> — NOT from applying 3 emotions directly to a Waystone.
+        Standard <strong>Liquid Emotions</strong> are used to instill Notables onto amulets at the <em>Decanter of Madness</em>,
+        craft Rare Basic Jewels, and 3-to-1 upgrade at the <em>Reforging Bench / Forgemaster's Bench</em>.
+        <strong>Ancient Liquid Emotions</strong> are exclusive to <em>Rare Time-Lost Jewels</em> and cannot instill amulets.
+      </div>
+
+      <div class="callout">
+        <strong>Unlock Gate — Missing Splinters?</strong>
+        Simulacrum Splinters only drop in <strong>level 75+ (T11+)</strong> maps once you allocate
+        <strong>"Is this about me… or you?"</strong> — and that notable requires completing your first Simulacrum!
+        See the full unlock walkthrough in the <a href="../splinter-farming/#gate">Splinter Farming Manual →</a>.
+      </div>
+
+      <div class="loop-steps">
+        <div class="step-box">
+          <span class="step-num">STEP 01 · TARGET</span>
+          <h4>Pick an Atlas Tower</h4>
+          <p>Path toward towers to reveal Citadels, points of interest, and player hideouts on the Atlas.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 02 · TABLETS</span>
+          <h4>Load 3 Delirium Tablets</h4>
+          <p>Rare uncorrupted, <strong>10+ uses</strong>, <strong>27%+ increased Stack size of Simulacrum Splinters</strong>.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 03 · MIRROR</span>
+          <h4>Walk Through &amp; Clear</h4>
+          <p>Stay inside the mist (&gt;4s outside ends the mirror). Trigger every <strong>Fracturing Mirror</strong> pack.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 04 · BOSS</span>
+          <h4>Kill Boss While Delirious</h4>
+          <p>Grants <strong>+1 Delirium Atlas pt</strong>, raises cluster deliriousness, and can spawn a <strong>Grand Mirror</strong>.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 05 · CLUSTER</span>
+          <h4>Spread New Fog</h4>
+          <p>Anchor Grand Mirror fog onto a map cluster you already want to run. Push toward <strong>100%–200%</strong>.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 06 · CASH IN</span>
+          <h4>Sell or Run Simulacrum</h4>
+          <p>Sell unrun Simulacrums (9.6 div) or run 7 waves for <strong>Raven's Reflections</strong>, Liquids &amp; Voices odds.</p>
+        </div>
+      </div>
+
+      <div class="grid-3" style="margin-top:1.25rem;">
+        <div class="panel">
+          <h3>Inside a Fogged Map</h3>
+          <ul>
+            <li>Monsters grow tougher and more rewarding the farther you push from the Mirror.</li>
+            <li><strong>Fracturing Mirrors</strong> burst out bonus rare/magic packs as you approach.</li>
+            <li>Progress spawns <strong>Kosis</strong>, <strong>Omniphobia</strong>, and the Loathsome Mire.</li>
+            <li>Leave the moving mist for over <strong>4 seconds</strong> and the Mirror encounter closes.</li>
+          </ul>
+        </div>
+        <div class="panel panel-amethyst">
+          <h3>Grand Mirror Mechanics</h3>
+          <ul>
+            <li>Defeating a delirious map boss can spawn a <strong>Grand Mirror</strong> encounter.</li>
+            <li>Clicking it lets you anchor a persistent Delirium fog cluster across adjacent Atlas nodes.</li>
+            <li>Fog from a Grand Mirror <strong>does not time out</strong> like a single-map Mirror.</li>
+            <li>Touch every <strong>Mirror Shard</strong> — skipping them costs most of the reward ramp.</li>
+          </ul>
+        </div>
+        <div class="panel panel-teal">
+          <h3>Deliriousness Thresholds</h3>
+          <ul>
+            <li><strong>100%:</strong> Maxroll confirms Simulacrum opens on a nearby cluster node.</li>
+            <li><strong>150%:</strong> INEDEVKA pushes clusters here while rushing towers for steeper drops.</li>
+            <li><strong>200%:</strong> Peak fog difficulty &amp; creator-reported splinter density; needs strong defences.</li>
+            <li>Do not slow down to full-clear deadly 200% maps if maps/hr collapses.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Interactive 3-Emotion Cost vs. Return Calculator -->
+  <section id="calculator">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Interactive Economy Model</div>
+          <h2>3-Emotion Instill / Upgrade &amp; Map Cost vs. Return Calculator</h2>
+          <p class="sec-desc">
+            Select <strong>3 Liquid Emotions</strong> to track their combined market value (for amulet instilling at the Decanter of Madness,
+            3-to-1 Reforging Bench upgrades, or comparing legacy 3-emotion map-juice budgets against live 1.0 Tablet costs),
+            then adjust your <strong>maps/hr</strong> and expected drops to compute net <strong>div/hr</strong>.
+          </p>
+        </div>
+        <span class="prov prov-comm">Interactive · 1 div = 298 ex default</span>
+      </div>
+
+      <div class="mode-bar" role="group" aria-label="Calculator presets">
+        <button class="chip-btn active" onclick="applyPreset('tower_rush', this)">Preset: 3-Tablet Tower Rush</button>
+        <button class="chip-btn" onclick="applyPreset('hybrid_budget', this)">Preset: 1 Delirium + 2 Abyss Hybrid</button>
+        <button class="chip-btn" onclick="applyPreset('deep_fog', this)">Preset: 200% Deep Fog Push</button>
+        <button class="chip-btn" onclick="applyPreset('anoint_check', this)">Preset: High-Tier 3-Emotion Cost Check</button>
+      </div>
+
+      <div class="calc-grid">
+        <div class="panel panel-amethyst">
+          <h3>Inputs</h3>
+          <div style="font-size:0.78rem;color:var(--muted);margin-bottom:0.45rem;">Pick 3 Liquid Emotions (verified <code>data/live-catalog-1.0.json</code>):</div>
+          <div class="emotion-pickers">
+            <select id="emo1" aria-label="Liquid Emotion 1" onchange="updateCalc()"></select>
+            <select id="emo2" aria-label="Liquid Emotion 2" onchange="updateCalc()"></select>
+            <select id="emo3" aria-label="Liquid Emotion 3" onchange="updateCalc()"></select>
+          </div>
+          <label style="display:flex;align-items:center;gap:0.5rem;font-size:0.81rem;color:#dcd6e8;margin-bottom:0.95rem;cursor:pointer;">
+            <input type="checkbox" id="chargeEmotions" onchange="updateCalc()" style="accent-color:var(--amethyst);" />
+            <span>Subtract these 3 emotions from every map's cost (legacy/craft-cost stress test)</span>
+          </label>
+
+          <div class="field">
+            <label for="exPerDiv">Exchange Rate <span class="mono" id="exPerDivVal">298 ex / div</span></label>
+            <input type="range" id="exPerDiv" min="150" max="500" step="2" value="298" oninput="updateCalc()" />
+          </div>
+          <div class="field">
+            <label for="mapCostEx">Waystone + Tablet Share / Map <span class="mono" id="mapCostExVal">75 ex</span></label>
+            <input type="range" id="mapCostEx" min="0" max="300" step="5" value="75" oninput="updateCalc()" />
+          </div>
+          <div class="field">
+            <label for="mapsHr">Clear Speed <span class="mono" id="mapsHrVal">14 maps/hr</span></label>
+            <input type="range" id="mapsHr" min="4" max="35" step="1" value="14" oninput="updateCalc()" />
+          </div>
+          <div class="field">
+            <label for="splintersMap">Expected Splinters / Map <span class="mono" id="splintersMapVal">12</span></label>
+            <input type="range" id="splintersMap" min="0" max="45" step="1" value="12" oninput="updateCalc()" />
+          </div>
+          <div class="field">
+            <label for="splinterPriceDiv">Splinter Price (div each) <span class="mono" id="splinterPriceDivVal">0.030 div</span></label>
+            <input type="range" id="splinterPriceDiv" min="0.005" max="0.080" step="0.001" value="0.030" oninput="updateCalc()" />
+          </div>
+          <div class="field">
+            <label for="emotionDropDiv">Avg Liquid Emotion Drops / Map <span class="mono" id="emotionDropDivVal">0.22 div</span></label>
+            <input type="range" id="emotionDropDiv" min="0" max="1.20" step="0.02" value="0.22" oninput="updateCalc()" />
+          </div>
+          <div class="field">
+            <label for="extraDropDiv">Other Loot / Map (Boss, PoI, Currency) <span class="mono" id="extraDropDivVal">0.35 div</span></label>
+            <input type="range" id="extraDropDiv" min="0" max="2.50" step="0.05" value="0.35" oninput="updateCalc()" />
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Live Economics Output</h3>
+          <div class="metrics-strip">
+            <div class="metric-mini">
+              <div class="lbl">3-Emotion Value</div>
+              <div class="val" id="outEmoCost" style="color:var(--amethyst-bright);">0.52 div</div>
+            </div>
+            <div class="metric-mini">
+              <div class="lbl">Cost / Map</div>
+              <div class="val" id="outMapCost" style="color:#ffb3ad;">0.25 div</div>
+            </div>
+            <div class="metric-mini">
+              <div class="lbl">Net / Map</div>
+              <div class="val" id="outNetMap" style="color:var(--teal-bright);">+0.68 div</div>
+            </div>
+            <div class="metric-mini">
+              <div class="lbl">Net div / hr</div>
+              <div class="val" id="outNetHr" style="color:var(--gold-bright);">9.5 div/hr</div>
+            </div>
+          </div>
+
+          <div class="bar-row">
+            <div class="bar-lbl"><span>Splinter Revenue / Map</span><span class="mono" id="barSplintTxt">0.36 div</span></div>
+            <div class="bar-track"><div class="bar-fill" id="barSplint" style="background:linear-gradient(90deg,var(--amethyst),var(--teal));width:50%;"></div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-lbl"><span>Liquid Emotion Drops / Map</span><span class="mono" id="barEmoTxt">0.22 div</span></div>
+            <div class="bar-track"><div class="bar-fill" id="barEmo" style="background:var(--amethyst);width:35%;"></div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-lbl"><span>Other Map Loot / Map</span><span class="mono" id="barExtraTxt">0.35 div</span></div>
+            <div class="bar-track"><div class="bar-fill" id="barExtra" style="background:var(--gold);width:48%;"></div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-lbl"><span>Total Cost / Map</span><span class="mono" id="barCostTxt">0.25 div</span></div>
+            <div class="bar-track"><div class="bar-fill" id="barCost" style="background:var(--warn);width:28%;"></div></div>
+          </div>
+
+          <div class="callout teal" id="calcSummary" style="margin-top:1.1rem;font-size:0.86rem;"></div>
+          <div class="callout" style="font-size:0.81rem;margin-bottom:0;">
+            <strong>3-to-1 Reforging Tip:</strong> Check your exact pair on the Currency Exchange before upgrading 3 identical Liquid Emotions at the <em>Reforging Bench</em> — often selling 3× mid-tier liquids directly nets more ex than rolling up a tier.
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Liquid Emotions Reference Matrix -->
+  <section id="emotions">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">100% Verified · data/live-catalog-1.0.json</div>
+          <h2>Liquid Emotions Reference &amp; Priority Matrix</h2>
+          <p class="sec-desc">
+            Every single <strong>Liquid Emotion</strong> (13 standard + 13 <strong>Ancient</strong> Time-Lost Jewel variants)
+            verified in the PoE 2 1.0 live catalog. Standard liquids instill amulets or craft Basic Jewels;
+            <strong>Ancient</strong> liquids craft <strong>Rare Time-Lost Jewels</strong> exclusively.
+          </p>
+        </div>
+        <span class="prov prov-teal">26 Live Items</span>
+      </div>
+
+      <div class="search-bar">
+        <input class="input" id="emoSearch" type="search" placeholder="Search emotion, tier, use (e.g. Isolation, Ancient, Ferocity)..." oninput="renderEmotions()" />
+        <select id="emoVariant" aria-label="Filter by variant" onchange="renderEmotions()">
+          <option value="all">All Variants (26)</option>
+          <option value="Standard">Standard Liquid (13)</option>
+          <option value="Ancient">Ancient · Time-Lost Only (13)</option>
+        </select>
+        <select id="emoTier" aria-label="Filter by tier" onchange="renderEmotions()">
+          <option value="all">All Tiers</option>
+          <option value="Concentrated">Concentrated</option>
+          <option value="Potent">Potent</option>
+          <option value="Liquid">Liquid (Mid)</option>
+          <option value="Diluted">Diluted</option>
+        </select>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Liquid Emotion (Exact 1.0 Name)</th>
+              <th>Variant</th>
+              <th>Tier</th>
+              <th>Priority</th>
+              <th class="num">23 Dec Snap (div)</th>
+              <th class="num">Approx (ex)</th>
+              <th>Primary 1.0 Use &amp; Action</th>
+            </tr>
+          </thead>
+          <tbody id="emoBody"></tbody>
+        </table>
+      </div>
+      <p style="font-size:0.78rem;color:var(--muted);margin-top:0.7rem;">
+        Unpriced rows (<code>—</code>) are low-volume or specialist crafting items — always recheck live Currency Exchange ratios before buying or 3-to-1 reforging.
+        Never overwrite your amulet's existing Notable (e.g., <strong>Fervour</strong>) unless you intend to replace it.
+      </p>
+    </div>
+  </section>
+
+  <!-- 4. Atlas Passive Routing -->
+  <section id="atlas">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Atlas Passive Skill Tree · 75-pt Core + Delirium Boss Points</div>
+          <h2>Delirium Atlas Passive Routing &amp; Tablet Setup</h2>
+          <p class="sec-desc">
+            Allocate your <strong>75-point core Atlas tree</strong> for tower sightlines, tablet effect, and map-boss sustain,
+            then layer in <strong>Delirium Boss Points</strong> in the order below once each milestone unlocks.
+          </p>
+        </div>
+        <a class="trade-link gold" href="https://poe.ninja/poe2/atlas-skill-tree/RTvta5hQdkhAQGjQHhxXGiDYKzuStEU4fBY8A34uWpDP6pcrfDprcRYNeXX5PuvhG87f8q8Z7bW5FZKRTyr8UJt6L4Aehf2niQn56v9h6kUSiG9aC3KkcfRrJg1FE" target="_blank" rel="noopener noreferrer">
+          <span>INEDEVKA's Full Tree (poe.ninja)</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:1.25rem;">
+        <div class="panel panel-amethyst">
+          <h3>75-Point Core Atlas Focus</h3>
+          <ul>
+            <li><strong>Tower Vision &amp; Movement:</strong> Reveal Citadels, hideouts, and points of interest while chaining fogged zones.</li>
+            <li><strong>Precursor Tablet Effect:</strong> Scales every point of your <strong>27%+ Splinter Stack Size</strong> &amp; pack-size rolls.</li>
+            <li><strong>Waystone Sustain (T15+):</strong> Keeps you locked above the <strong>level 75+ (T11+)</strong> splinter gate with zero downtime.</li>
+            <li><strong>Map Boss Rewards:</strong> Pairs directly with killing bosses while delirious for <strong>Grand Mirror</strong> spawns.</li>
+            <li><strong>Secondary Mechanic Slot:</strong> When running budget <code>1 Delirium + 2 Abyss</code>, route spare core points into Abyss density.</li>
+          </ul>
+        </div>
+        <div class="panel panel-teal">
+          <h3>3× Delirium Precursor Tablets</h3>
+          <ul>
+            <li><strong>Base Requirement:</strong> Rare Delirium Tablet, <strong>not corrupted</strong>, <strong>10+ uses remaining</strong>.</li>
+            <li><strong>Mandatory Roll:</strong> <code>Adds a Mirror of Delirium to a Map</code></li>
+            <li><strong>Primary Profit Roll:</strong> <code>27%+ increased Stack size of Simulacrum Splinters found in Map</code></li>
+            <li><strong>Best Secondary Rolls:</strong> Pack size (15–30%), Fracturing Mirrors (15–30%), Increased Deliriousness (15–30%), Mirror Shards (12–26%).</li>
+            <li><strong>Learning Option:</strong> <code>Clear Skies</code> unique tablet (~0.04 div) stops fog dissipation while testing builds.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Priority</th>
+              <th>Delirium Atlas Notable</th>
+              <th>Unlock</th>
+              <th>Exact Effect &amp; Farming Purpose</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="tier tier-s">1 · MANDATORY</span></td>
+              <td><strong>Is this about me… or you?</strong></td>
+              <td>1× Simulacrum</td>
+              <td><strong>Enables Simulacrum Splinter drops</strong> in level 75+ delirious maps. Allocate immediately once unlocked.</td>
+            </tr>
+            <tr>
+              <td><span class="tier tier-s">2 · CORE</span></td>
+              <td><strong>The mirrors… the mirrors!</strong></td>
+              <td>Boss pts</td>
+              <td><strong>50% increased Fracturing Mirrors</strong> — dramatically boosts extra monster packs per fogged map.</td>
+            </tr>
+            <tr>
+              <td><span class="tier tier-a">3 · CORE</span></td>
+              <td><strong>These demons are all your own…</strong></td>
+              <td>Boss pts</td>
+              <td>Rare monsters in fog always manifest demons — spikes raw pack density and loot ticks.</td>
+            </tr>
+            <tr>
+              <td><span class="tier tier-a">4 · QOL / SIM</span></td>
+              <td><strong>You can't just wake up from this one.</strong></td>
+              <td>Boss pts</td>
+              <td>Fog dissipates <strong>30% slower</strong>; unlocks choices between Simulacrum waves (extra boss crystal option).</td>
+            </tr>
+            <tr>
+              <td><span class="tier tier-s">5 · GRAND MIRROR</span></td>
+              <td><strong>I see your true nature now!</strong></td>
+              <td>Boss pts</td>
+              <td>Extra map boss shard or guaranteed <strong>Grand Mirror</strong> — core engine for painting new fog clusters.</td>
+            </tr>
+            <tr>
+              <td><span class="tier tier-b">6 · BONUS SIM</span></td>
+              <td><strong>You thought you were free?</strong></td>
+              <td>Boss pts</td>
+              <td><strong>25% chance</strong> of spawning an extra Simulacrum when a fog cluster reaches 100%.</td>
+            </tr>
+            <tr>
+              <td><span class="tier tier-b">7 · PINNACLE</span></td>
+              <td><strong>Recurring Nightmares</strong></td>
+              <td>Tangmazu</td>
+              <td>Bottom option gives <strong>+4 maps of fog</strong> (consistent); top gives <strong>+30% deliriousness</strong> (spikier juice).</td>
+            </tr>
+            <tr>
+              <td><span class="tier tier-c">OPTIONAL</span></td>
+              <td><strong>You can't scare me anymore!</strong></td>
+              <td>Boss pts</td>
+              <td>Drops more <strong>Potent Liquid Emotions</strong> from unique enemies — take when Liquid prices spike.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. Mirror vs Fog Cluster vs Legacy Instilling -->
+  <section id="compare">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Strategy Comparison</div>
+          <h2>Mirror vs. Grand Mirror Fog Cluster vs. Legacy Instilling</h2>
+          <p class="sec-desc">
+            A clear side-by-side breakdown so you know exactly where to invest your time, tablets, and currency in PoE 2 1.0 / 1.0.1.
+          </p>
+        </div>
+        <span class="prov prov-data">PoE 2 1.0 Verified</span>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Dimension</th>
+              <th>Single-Map Mirror (Tablet)</th>
+              <th>Grand Mirror Fog Cluster</th>
+              <th>Legacy EA Waystone Instilling</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Status in 1.0 / 1.0.1</strong></td>
+              <td><span class="prov prov-teal">ACTIVE</span></td>
+              <td><span class="prov prov-teal">ACTIVE · META</span></td>
+              <td><span class="prov prov-warn">LEGACY / DO NOT RELY ON</span></td>
+            </tr>
+            <tr>
+              <td><strong>Timer Pressure</strong></td>
+              <td>Mist moves; &gt;4s outside ends encounter (unless using <em>Clear Skies</em>).</td>
+              <td><strong>No timer</strong> — permanent fog across the anchored Atlas cluster.</td>
+              <td>Replaced by Atlas fog clusters + Precursor Tablets in 1.0.</td>
+            </tr>
+            <tr>
+              <td><strong>Deliriousness Scaling</strong></td>
+              <td>Ramps with distance from Mirror inside the map.</td>
+              <td>Persistent cluster % climbing from 0% → <strong>100%</strong> → <strong>200%</strong>.</td>
+              <td>Not applicable to 1.0 Atlas fog progression.</td>
+            </tr>
+            <tr>
+              <td><strong>Upfront Cost</strong></td>
+              <td>3× Delirium Tablets (~0.65 div base ea, 10+ uses) + Waystones.</td>
+              <td>Free spawn from killing delirious map bosses (boosted by Atlas).</td>
+              <td>3 Liquid Emotions per map — now far better spent on amulets/jewels/trade.</td>
+            </tr>
+            <tr>
+              <td><strong>Best Use Case</strong></td>
+              <td>Steady splinter farming while rushing Towers, Citadels, and PoIs.</td>
+              <td>Peak 150%–200% farming, spawning Simulacrums &amp; combining with Abyss.</td>
+              <td>Keep Liquid Emotions for <strong>Decanter of Madness</strong>, Jewel crafting, or bulk sales.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. Simulacrum, Tangmazu & Duelist Survival -->
+  <section id="sim">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Endgame Pinnacle &amp; Loot Table</div>
+          <h2>The Simulacrum, Tangmazu &amp; Survival Notes</h2>
+          <p class="sec-desc">
+            7 escalating waves from <strong>100% → 200% deliriousness</strong>, feeding directly into
+            <strong>Tangmazu</strong> at the Withered Willow. Always compare live unrun Simulacrum prices before clicking in.
+          </p>
+        </div>
+        <span class="prov prov-data">23 Dec 2026 snap</span>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:1.25rem;">
+        <div class="panel panel-amethyst">
+          <h3>Simulacrum Breakdown (Run vs. Sell)</h3>
+          <ul>
+            <li><strong>Entry:</strong> <strong>300 Simulacrum Splinters</strong> (9.1 div) or a fogged cluster node at 100% deliriousness.</li>
+            <li><strong>Structure:</strong> <strong>7 waves</strong> with random negative modifiers (100% → 200%).</li>
+            <li><strong>Baseline Loot:</strong> Liquid Emotions, 1× Simulacrum unique, and <strong>1–2 Raven's Reflections</strong> (3.3 div ea).</li>
+            <li><strong>Orange Crystal Choice:</strong> Adds +1 boss per wave (7 bosses on wave 7). More loot, but no confirmed boost to <strong>Voices Sapphire</strong> odds.</li>
+            <li><strong>Safe Math:</strong> Unrun Simulacrum ≈ <strong>9.6 div</strong>; 1 Reflection = 3.3 div, 2 = 6.6 div. Running relies on hitting Liquids or chase uniques!</li>
+          </ul>
+        </div>
+        <div class="panel panel-teal">
+          <h3>Going Further: Tangmazu Pinnacle</h3>
+          <p style="font-size:0.89rem;color:#dfd9ea;margin-top:0;">
+            Place a <strong>Raven's Reflection</strong> in the Mirror above <strong>Elder Madox</strong> at the <strong>Withered Willow</strong>.
+            Each kill awards <strong>+2 Delirium Atlas points</strong>. Verified chase uniques in <code>data/live-catalog-1.0.json</code>:
+          </p>
+          <ul>
+            <li><strong>Voices Sapphire</strong> (~439 div jackpot · 28 listed)</li>
+            <li><strong>Tangmazu's Reliquary Key</strong> (~96 div)</li>
+            <li><strong>The Raven's Flock Perching Staff</strong></li>
+            <li><strong>Split Personality Ruby</strong></li>
+            <li><strong>Veilpiercer Amethyst Ring</strong></li>
+            <li><strong>Sadist's Mercy Flanged Mace</strong></li>
+            <li><strong>The Auspex Exquisite Vest</strong> &amp; <strong>Horror's Flight Engraved Bracers</strong></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="panel panel-warn">
+        <h3 style="color:#ffb3ad;">Build Survival Notes (Duelist / ~4.1k Max Phys Hit Benchmark)</h3>
+        <div class="grid-3" style="margin-top:0.5rem;font-size:0.86rem;color:#ecd5d4;">
+          <div><strong>Orange Crystal Gate:</strong> At ~4.1k max physical hit, start <em>without</em> the orange crystal. Add extra wave bosses only once wave 7 feels safe.</div>
+          <div><strong>Boss Telegraph Check:</strong> <strong>Kosis</strong> — sidestep the channelled belly beam (one-shot risk). <strong>Omniphobia</strong> — dodge roll melee gap-closers rather than trading.</div>
+          <div><strong>Movement &amp; Anoint:</strong> Use <strong>Rending Dash</strong> to stay inside the advancing mist. If your amulet already has <strong>Fervour</strong>, sell spare Liquid Emotions (anointing replaces it).</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. Verified 0-FP Waystone Regex Copy Cards -->
+  <section id="regex">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Collision-Checked vs. WAYSTONE_MODS</div>
+          <h2>Verified 0-False-Positive Waystone &amp; Stash Regexes</h2>
+          <p class="sec-desc">
+            Every token below was validated against <code>src/data/waystone-mods.ts</code> header, property, and modifier lines
+            (0 collisions with <code>(augmented)</code> or <code>Monster Effectiveness</code>). Fits PoE 2's stash search limit.
+          </p>
+        </div>
+        <span class="prov prov-teal">0 FP / 0 FN Verified</span>
+      </div>
+      <div class="grid-2" id="regexGrid"></div>
+    </div>
+  </section>
+
+  <!-- 8. Trade2 Links -->
+  <section id="trade">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Conquerors of Wraeclast</div>
+          <h2>Direct Trade2 &amp; Currency Exchange Links</h2>
+          <p class="sec-desc">Zero-rate-limit official Trade2 search links for Delirium Tablets, Waystones, and bulk Liquid Emotion sales.</p>
+        </div>
+        <span class="prov prov-data">Official Trade2</span>
+      </div>
+      <div class="grid-3" id="tradeGrid"></div>
+    </div>
+  </section>
+
+  <!-- 9. Interactive Pre-Session Checklist -->
+  <section id="checklist">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Saved Locally in Browser</div>
+          <h2>Pre-Session Delirium Checklist</h2>
+          <p class="sec-desc">Run this 60-second check before lighting up 3 Delirium Tablets. Progress persists in <code>localStorage</code>.</p>
+        </div>
+        <div style="display:flex;align-items:center;gap:0.7rem;">
+          <span class="prov prov-teal" id="checkProgress">0 / 8 Complete</span>
+          <button class="copy-btn" type="button" onclick="resetChecklist()">Reset</button>
+        </div>
+      </div>
+      <div class="check-list" id="checkList"></div>
+    </div>
+  </section>
+
+  <footer>
+    <span>Exile MCP Field Manual · PoE 2 1.0 / 1.0.1 Conquerors of Wraeclast · Verified against <code>data/live-catalog-1.0.json</code> &amp; <code>src/data/waystone-mods.ts</code></span>
+    <span>Prices reflect a 23 Dec 2026 snapshot (1 div ≈ 298 ex). Recheck live Exchange rates before bulk trades.</span>
+  </footer>
+
+  <script>
+    // ---------- Data (100% verified in data/live-catalog-1.0.json) ----------
+    const EMOTIONS = [
+      // Standard 13
+      { name: 'Concentrated Liquid Isolation', variant: 'Standard', tier: 'Concentrated', prio: 'S', div: 6.2, use: 'Top-value amulet instill & Basic Jewel craft. Bulk-sell or verify craft EV.' },
+      { name: 'Potent Liquid Ferocity', variant: 'Standard', tier: 'Potent', prio: 'S', div: 3.0, use: 'High-demand combat instill & jewel craft. Always sell singles promptly.' },
+      { name: 'Concentrated Liquid Suffering', variant: 'Standard', tier: 'Concentrated', prio: 'A', div: 2.0, use: 'Strong late-tier instill & jewel craft; solid Simulacrum payout hit.' },
+      { name: 'Concentrated Liquid Fear', variant: 'Standard', tier: 'Concentrated', prio: 'A', div: 0.68, use: 'Mid-high tier instill & jewel craft. Sell in div stacks.' },
+      { name: 'Liquid Despair', variant: 'Standard', tier: 'Liquid', prio: 'B', div: 0.22, use: 'Common mid-tier drop. Check 3-to-1 Reforging Bench spread vs bulk sale.' },
+      { name: 'Potent Liquid Contempt', variant: 'Standard', tier: 'Potent', prio: 'B', div: 0.15, use: 'Bulk-sell or combine 3-to-1 after checking target tier price.' },
+      { name: 'Potent Liquid Melancholy', variant: 'Standard', tier: 'Potent', prio: 'B', div: null, use: 'Standard amulet instill / Basic Jewel craft. Check live Exchange rate.' },
+      { name: 'Liquid Disgust', variant: 'Standard', tier: 'Liquid', prio: 'B', div: null, use: 'Standard amulet instill / Basic Jewel craft. Bulk-sell cheap stacks.' },
+      { name: 'Liquid Envy', variant: 'Standard', tier: 'Liquid', prio: 'B', div: null, use: 'Standard amulet instill / Basic Jewel craft. Bulk-sell cheap stacks.' },
+      { name: 'Liquid Paranoia', variant: 'Standard', tier: 'Liquid', prio: 'B', div: null, use: 'Standard amulet instill / Basic Jewel craft. Bulk-sell cheap stacks.' },
+      { name: 'Diluted Liquid Greed', variant: 'Standard', tier: 'Diluted', prio: 'C', div: null, use: 'Entry tier — stash for 3-to-1 Reforging Bench or bulk-sell in ex.' },
+      { name: 'Diluted Liquid Guilt', variant: 'Standard', tier: 'Diluted', prio: 'C', div: null, use: 'Entry tier — stash for 3-to-1 Reforging Bench or bulk-sell in ex.' },
+      { name: 'Diluted Liquid Ire', variant: 'Standard', tier: 'Diluted', prio: 'C', div: null, use: 'Entry tier — stash for 3-to-1 Reforging Bench or bulk-sell in ex.' },
+      // Ancient 13 (Time-Lost Jewels only)
+      { name: 'Ancient Concentrated Liquid Isolation', variant: 'Ancient', tier: 'Concentrated', prio: 'S', div: null, use: 'Time-Lost Jewel crafting ONLY (cannot instill amulets). Price-check live.' },
+      { name: 'Ancient Concentrated Liquid Suffering', variant: 'Ancient', tier: 'Concentrated', prio: 'A', div: null, use: 'Time-Lost Jewel crafting ONLY (cannot instill amulets). Price-check live.' },
+      { name: 'Ancient Concentrated Liquid Fear', variant: 'Ancient', tier: 'Concentrated', prio: 'A', div: null, use: 'Time-Lost Jewel crafting ONLY (cannot instill amulets). Price-check live.' },
+      { name: 'Ancient Potent Liquid Ferocity', variant: 'Ancient', tier: 'Potent', prio: 'A', div: null, use: 'Time-Lost Jewel crafting ONLY (cannot instill amulets). Price-check live.' },
+      { name: 'Ancient Potent Liquid Contempt', variant: 'Ancient', tier: 'Potent', prio: 'B', div: null, use: 'Time-Lost Jewel crafting ONLY — high-end radius/mod craft material.' },
+      { name: 'Ancient Potent Liquid Melancholy', variant: 'Ancient', tier: 'Potent', prio: 'B', div: null, use: 'Time-Lost Jewel crafting ONLY (cannot instill amulets).' },
+      { name: 'Ancient Liquid Despair', variant: 'Ancient', tier: 'Liquid', prio: 'B', div: null, use: 'Time-Lost Jewel crafting ONLY (cannot instill amulets).' },
+      { name: 'Ancient Liquid Disgust', variant: 'Ancient', tier: 'Liquid', prio: 'B', div: null, use: 'Time-Lost Jewel crafting ONLY (cannot instill amulets).' },
+      { name: 'Ancient Liquid Envy', variant: 'Ancient', tier: 'Liquid', prio: 'B', div: null, use: 'Time-Lost Jewel crafting ONLY (cannot instill amulets).' },
+      { name: 'Ancient Liquid Paranoia', variant: 'Ancient', tier: 'Liquid', prio: 'B', div: null, use: 'Time-Lost Jewel crafting ONLY (cannot instill amulets).' },
+      { name: 'Ancient Diluted Liquid Greed', variant: 'Ancient', tier: 'Diluted', prio: 'C', div: null, use: 'Entry Ancient tier — Time-Lost Jewel crafting ONLY.' },
+      { name: 'Ancient Diluted Liquid Guilt', variant: 'Ancient', tier: 'Diluted', prio: 'C', div: null, use: 'Entry Ancient tier — Time-Lost Jewel crafting ONLY.' },
+      { name: 'Ancient Diluted Liquid Ire', variant: 'Ancient', tier: 'Diluted', prio: 'C', div: null, use: 'Entry Ancient tier — Time-Lost Jewel crafting ONLY.' }
+    ];
+
+    const STANDARD_EMOTIONS = EMOTIONS.filter(e => e.variant === 'Standard');
+
+    // Populate pickers
+    function initPickers() {
+      const ids = ['emo1', 'emo2', 'emo3'];
+      const defaults = ['Liquid Despair', 'Potent Liquid Contempt', 'Potent Liquid Contempt'];
+      ids.forEach((id, idx) => {
+        const sel = document.getElementById(id);
+        sel.innerHTML = STANDARD_EMOTIONS.map(e => {
+          const priceLabel = e.div !== null ? `${e.div.toFixed(2)} div` : 'unpriced (0.05 est)';
+          return `<option value="${e.name}">${e.name} — ${priceLabel}</option>`;
+        }).join('');
+        sel.value = defaults[idx];
+      });
+    }
+
+    function emoPrice(name) {
+      const found = STANDARD_EMOTIONS.find(e => e.name === name);
+      return found && found.div !== null ? found.div : 0.05;
+    }
+
+    // ---------- Calculator Presets ----------
+    const PRESETS = {
+      tower_rush: { mapCostEx: 75, mapsHr: 14, splintersMap: 12, splinterPriceDiv: 0.030, emotionDropDiv: 0.22, extraDropDiv: 0.35, charge: false, emos: ['Liquid Despair', 'Potent Liquid Contempt', 'Potent Liquid Contempt'] },
+      hybrid_budget: { mapCostEx: 40, mapsHr: 16, splintersMap: 6, splinterPriceDiv: 0.030, emotionDropDiv: 0.14, extraDropDiv: 0.65, charge: false, emos: ['Liquid Despair', 'Liquid Despair', 'Diluted Liquid Greed'] },
+      deep_fog: { mapCostEx: 110, mapsHr: 10, splintersMap: 24, splinterPriceDiv: 0.030, emotionDropDiv: 0.48, extraDropDiv: 0.55, charge: false, emos: ['Concentrated Liquid Fear', 'Liquid Despair', 'Potent Liquid Contempt'] },
+      anoint_check: { mapCostEx: 75, mapsHr: 14, splintersMap: 14, splinterPriceDiv: 0.030, emotionDropDiv: 0.24, extraDropDiv: 0.40, charge: true, emos: ['Concentrated Liquid Isolation', 'Potent Liquid Ferocity', 'Concentrated Liquid Suffering'] }
+    };
+
+    function applyPreset(key, btn) {
+      document.querySelectorAll('#calculator .mode-bar .chip-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      const p = PRESETS[key];
+      document.getElementById('mapCostEx').value = p.mapCostEx;
+      document.getElementById('mapsHr').value = p.mapsHr;
+      document.getElementById('splintersMap').value = p.splintersMap;
+      document.getElementById('splinterPriceDiv').value = p.splinterPriceDiv;
+      document.getElementById('emotionDropDiv').value = p.emotionDropDiv;
+      document.getElementById('extraDropDiv').value = p.extraDropDiv;
+      document.getElementById('chargeEmotions').checked = p.charge;
+      document.getElementById('emo1').value = p.emos[0];
+      document.getElementById('emo2').value = p.emos[1];
+      document.getElementById('emo3').value = p.emos[2];
+      updateCalc();
+    }
+
+    function updateCalc() {
+      const exPerDiv = Number(document.getElementById('exPerDiv').value);
+      const mapCostEx = Number(document.getElementById('mapCostEx').value);
+      const mapsHr = Number(document.getElementById('mapsHr').value);
+      const splintersMap = Number(document.getElementById('splintersMap').value);
+      const splinterPriceDiv = Number(document.getElementById('splinterPriceDiv').value);
+      const emotionDropDiv = Number(document.getElementById('emotionDropDiv').value);
+      const extraDropDiv = Number(document.getElementById('extraDropDiv').value);
+      const charge = document.getElementById('chargeEmotions').checked;
+
+      const e1 = emoPrice(document.getElementById('emo1').value);
+      const e2 = emoPrice(document.getElementById('emo2').value);
+      const e3 = emoPrice(document.getElementById('emo3').value);
+      const emoSumDiv = e1 + e2 + e3;
+
+      document.getElementById('exPerDivVal').textContent = `${exPerDiv} ex / div`;
+      document.getElementById('mapCostExVal').textContent = `${mapCostEx} ex`;
+      document.getElementById('mapsHrVal').textContent = `${mapsHr} maps/hr`;
+      document.getElementById('splintersMapVal').textContent = `${splintersMap}`;
+      document.getElementById('splinterPriceDivVal').textContent = `${splinterPriceDiv.toFixed(3)} div`;
+      document.getElementById('emotionDropDivVal').textContent = `${emotionDropDiv.toFixed(2)} div`;
+      document.getElementById('extraDropDivVal').textContent = `${extraDropDiv.toFixed(2)} div`;
+
+      const baseCostDiv = mapCostEx / exPerDiv;
+      const totalCostDiv = baseCostDiv + (charge ? emoSumDiv : 0);
+      const splintRev = splintersMap * splinterPriceDiv;
+      const grossRev = splintRev + emotionDropDiv + extraDropDiv;
+      const netMap = grossRev - totalCostDiv;
+      const netHr = netMap * mapsHr;
+      const mapsPerSim = splintersMap > 0 ? Math.ceil(300 / splintersMap) : Infinity;
+
+      document.getElementById('outEmoCost').textContent = `${emoSumDiv.toFixed(2)} div`;
+      document.getElementById('outMapCost').textContent = `${totalCostDiv.toFixed(2)} div`;
+      document.getElementById('outNetMap').textContent = `${netMap >= 0 ? '+' : ''}${netMap.toFixed(2)} div`;
+      document.getElementById('outNetMap').style.color = netMap >= 0 ? 'var(--teal-bright)' : 'var(--warn)';
+      document.getElementById('outNetHr').textContent = `${netHr >= 0 ? '' : '-'}${Math.abs(netHr).toFixed(1)} div/hr`;
+      document.getElementById('outNetHr').style.color = netHr >= 0 ? 'var(--gold-bright)' : 'var(--warn)';
+
+      const maxB = Math.max(splintRev, emotionDropDiv, extraDropDiv, totalCostDiv, 0.1);
+      document.getElementById('barSplintTxt').textContent = `${splintRev.toFixed(2)} div`;
+      document.getElementById('barSplint').style.width = `${Math.min(100, (splintRev / maxB) * 100)}%`;
+      document.getElementById('barEmoTxt').textContent = `${emotionDropDiv.toFixed(2)} div`;
+      document.getElementById('barEmo').style.width = `${Math.min(100, (emotionDropDiv / maxB) * 100)}%`;
+      document.getElementById('barExtraTxt').textContent = `${extraDropDiv.toFixed(2)} div`;
+      document.getElementById('barExtra').style.width = `${Math.min(100, (extraDropDiv / maxB) * 100)}%`;
+      document.getElementById('barCostTxt').textContent = `${totalCostDiv.toFixed(2)} div`;
+      document.getElementById('barCost').style.width = `${Math.min(100, (totalCostDiv / maxB) * 100)}%`;
+
+      const simNote = Number.isFinite(mapsPerSim)
+        ? `At <strong>${splintersMap} splinters/map</strong>, you complete 1× 300-splinter Simulacrum every <strong>${mapsPerSim} maps</strong> (~${(mapsPerSim / mapsHr).toFixed(1)} hr).`
+        : `Set splinters/map above 0 to compute Simulacrum pacing.`;
+      document.getElementById('calcSummary').innerHTML =
+        `Gross <strong>${grossRev.toFixed(2)} div/map</strong> (${Math.round(grossRev * exPerDiv)} ex) vs cost <strong>${totalCostDiv.toFixed(2)} div/map</strong> (${Math.round(totalCostDiv * exPerDiv)} ex). ${simNote}`;
+    }
+
+    // ---------- Liquid Emotions Table ----------
+    function renderEmotions() {
+      const q = (document.getElementById('emoSearch').value || '').toLowerCase();
+      const v = document.getElementById('emoVariant').value;
+      const t = document.getElementById('emoTier').value;
+      const exRate = Number(document.getElementById('exPerDiv')?.value || 298);
+      const rows = EMOTIONS.filter(e => {
+        if (v !== 'all' && e.variant !== v) return false;
+        if (t !== 'all' && e.tier !== t) return false;
+        if (q && !`${e.name} ${e.variant} ${e.tier} ${e.use}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      const tierCls = { S: 'tier-s', A: 'tier-a', B: 'tier-b', C: 'tier-c' };
+      document.getElementById('emoBody').innerHTML = rows.map(e => `
+        <tr>
+          <td><strong>${e.name}</strong></td>
+          <td><span class="prov ${e.variant === 'Ancient' ? 'prov-comm' : 'prov-teal'}">${e.variant}</span></td>
+          <td>${e.tier}</td>
+          <td><span class="tier ${tierCls[e.prio]}">${e.prio}-TIER</span></td>
+          <td class="num" style="color:var(--gold-bright);">${e.div !== null ? `${e.div.toFixed(2)} div` : '—'}</td>
+          <td class="num" style="color:var(--muted);">${e.div !== null ? `${Math.round(e.div * exRate)} ex` : '—'}</td>
+          <td style="font-size:0.81rem;color:#dcd6e8;">${e.use}</td>
+        </tr>
+      `).join('');
+    }
+
+    // ---------- Verified 0-FP Regexes ----------
+    const REGEXES = [
+      { label: 'Safe T15–T16 Waystones (8 core hazards excluded)', meta: '46 chars · 0 FP', rx: '"!f l|tes|kn|% ma|a ch|bui|nu|gn" "er 1[56]\\)"' },
+      { label: 'Safe T11–T16 (Minimum Level 75+ Splinter Gate)', meta: '45 chars · 0 FP', rx: '"!f l|tes|kn|% ma|a ch|bui|nu|gn" "er 1[1-6]\\)"' },
+      { label: 'Duelist-Safe Delirium (skip -max res, pen, crit, speed, dmg)', meta: '36 chars · 0 FP', rx: '"!% ma|tes|nu|k,|mage$" "er 1[56]\\)"' },
+      { label: 'Juiced Pack Size 20%+ & Monster Rarity 40%+', meta: '55 chars · 0 FP', rx: '"k s.*([2-9]\\d|\\d\\d\\d)%" "r rar.*([4-9]\\d|\\d\\d\\d)%"' },
+      { label: 'Stash: Delirium Tablets Only', meta: '6 chars · 0 FP', rx: '"elir"' },
+      { label: 'Stash: All Liquid Emotions (exclude Ancient)', meta: '13 chars · 0 FP', rx: '"qui" "!ncie"' }
+    ];
+
+    function renderRegexes() {
+      document.getElementById('regexGrid').innerHTML = REGEXES.map((r, i) => `
+        <div class="panel" style="padding:0.95rem 1.05rem;">
+          <div style="display:flex;justify-content:space-between;gap:0.5rem;margin-bottom:0.42rem;">
+            <strong style="font-size:0.86rem;color:#f8f5ff;">${r.label}</strong>
+            <span class="prov prov-teal">${r.meta}</span>
+          </div>
+          <div class="regex-box">
+            <code class="regex-str" id="rx-${i}"></code>
+            <button class="copy-btn" type="button" onclick="copyRegex(${i}, this)">Copy</button>
+          </div>
+        </div>
+      `).join('');
+      REGEXES.forEach((r, i) => {
+        document.getElementById(`rx-${i}`).textContent = r.rx;
+      });
+    }
+
+    function copyRegex(i, btn) {
+      const txt = REGEXES[i].rx;
+      navigator.clipboard?.writeText(txt).catch(() => {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      });
+      btn.textContent = 'Copied!';
+      btn.classList.add('copied');
+      setTimeout(() => {
+        btn.textContent = 'Copy';
+        btn.classList.remove('copied');
+      }, 1400);
+    }
+
+    // ---------- Trade2 Links ----------
+    const TRADE_LINKS = [
+      { title: "INEDEVKA's Exact Delirium Tablet Search", desc: 'Rare uncorrupted Delirium Tablet, 10+ uses, 27%+ splinter stack size.', cls: 'gold', url: 'https://pathofexile2.com/trade/search/poe2/Conquerors%20of%20Wraeclast/H4sIAAAAAAAACnWR0WrDMAxFf2Xo2ZR4ocvq533C3kYpmuMMgR0bWR4twf8-0mZbwlY_ybo6unA1QRaUksFMEJNQHMFAdrYwvnsHVYFckgMDL84TUwkPr7MgoK5gBvM2fY_g2IOCgbw4vgnUgwEKyZMl2c3AqX3uDo3WrW5BwSf64mbrQCMY3dSqFsidt1D7tN9rfej-QI9drcd6XPlOIIy9O60aqzIx2V-6URDwDGYs3qufAOZfVWCj95iy22QjXBzUugRzx8SiuI_Ilw0ZMO3kFl5VwMgk2wFGXlYHyvbe6shckrh-gw7o8_VagZgj31MzjlZooP_1-X0BKSTOZxACAAA' },
+      { title: 'All Delirium Tablets (Base Rolling)', desc: 'Browse cheapest bulk Delirium Tablets in Conquerors of Wraeclast.', cls: '', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22type%22%3A%22Delirium%20Tablet%22%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Clear Skies (Unique Tablet)', desc: 'No fog timer while learning Delirium or pushing fragile builds.', cls: 'teal', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22name%22%3A%22Clear%20Skies%22%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Exchange: Simulacrum ↔ div', desc: 'Check live sell price before clicking wave 1.', cls: 'gold', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22simulacrum%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Exchange: Simulacrum Splinter ↔ div', desc: 'Bulk-dump 300+ splinters or buy entry sets.', cls: 'teal', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22simulacrum-splinter%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Exchange: Concentrated Liquid Isolation ↔ div', desc: 'Top-tier Liquid Emotion live ratio check.', cls: '', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22concentrated-liquid-isolation%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' }
+    ];
+
+    function renderTrade() {
+      document.getElementById('tradeGrid').innerHTML = TRADE_LINKS.map(it => `
+        <div class="trade-card">
+          <div>
+            <h4>${it.title}</h4>
+            <p>${it.desc}</p>
+          </div>
+          <a class="trade-link ${it.cls}" href="${it.url}" target="_blank" rel="noopener noreferrer">
+            <span>Open on Trade2</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        </div>
+      `).join('');
+    }
+
+    // ---------- Persistent Checklist ----------
+    const CHECK_KEY = 'exile-mcp-delirium-check-v1';
+    const CHECK_ITEMS = [
+      { id: 'sim_unlock', title: 'First Simulacrum completed & "Is this about me… or you?" allocated', desc: 'Without this notable, Simulacrum Splinters will not drop in level 75+ maps.' },
+      { id: 'atlas_pts', title: 'Delirium Boss Points allocated (Fracturing Mirrors → Grand Mirror)', desc: 'Also verify your 75-pt core Atlas tree supports tower vision and tablet effect.' },
+      { id: 'tablets', title: '3× Rare uncorrupted Delirium Tablets loaded (10+ uses)', desc: 'Target 27%+ increased Stack size of Simulacrum Splinters (or Clear Skies while learning).' },
+      { id: 'waystones', title: 'T15–T16 (or T11+ minimum) Waystones regex-filtered', desc: 'Strip -max res, elemental pen, monster crit, and recovery killers before running.' },
+      { id: 'res_cap', title: 'Resistances overcapped for Elemental Weakness / map curses', desc: 'Deep 150%–200% fog punishes bare-capped resistances fast.' },
+      { id: 'tower', title: 'Target Atlas tower & fog-cluster node group picked', desc: 'Plan where your next Grand Mirror will anchor before opening the map.' },
+      { id: 'amulet', title: 'Do NOT accidentally overwrite amulet instill (e.g. Fervour)', desc: 'Double-check before testing any Liquid Emotion combinations at the Decanter of Madness.' },
+      { id: 'prices', title: 'Live Exchange prices checked (Simulacrum, Splinters, Liquids)', desc: 'Decide upfront whether you are selling unrun Simulacrums or running them for Reflections.' }
+    ];
+
+    function loadCheckState() {
+      try { return JSON.parse(localStorage.getItem(CHECK_KEY) || '{}'); } catch { return {}; }
+    }
+    function saveCheckState(st) {
+      try { localStorage.setItem(CHECK_KEY, JSON.stringify(st)); } catch {}
+    }
+    function renderChecklist() {
+      const st = loadCheckState();
+      let doneCount = 0;
+      document.getElementById('checkList').innerHTML = CHECK_ITEMS.map(it => {
+        const checked = !!st[it.id];
+        if (checked) doneCount += 1;
+        return `
+          <label class="check-item ${checked ? 'done' : ''}">
+            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleCheck('${it.id}', this.checked)" />
+            <span>
+              <span class="check-title">${it.title}</span>
+              <span class="check-desc">${it.desc}</span>
+            </span>
+          </label>
+        `;
+      }).join('');
+      document.getElementById('checkProgress').textContent = `${doneCount} / ${CHECK_ITEMS.length} Complete`;
+    }
+    function toggleCheck(id, val) {
+      const st = loadCheckState();
+      st[id] = val;
+      saveCheckState(st);
+      renderChecklist();
+    }
+    function resetChecklist() {
+      saveCheckState({});
+      renderChecklist();
+    }
+
+    // Boot
+    initPickers();
+    updateCalc();
+    renderEmotions();
+    renderRegexes();
+    renderTrade();
+    renderChecklist();
+  </script>
+
+</body>
+</html>

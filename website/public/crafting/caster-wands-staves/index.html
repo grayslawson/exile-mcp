@@ -1,0 +1,1163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>+4/+5 Caster Wands &amp; Staves Field Manual — PoE2 1.0.1 Conquerors of Wraeclast</title>
+  <meta name="description" content="Complete PoE2 1.0.1 Caster Wand (+3/+4) and Staff (+4/+5) crafting field manual with interactive Prefix/Suffix Lock &amp; 1-in-4 Fracture Risk Simulator, Transcendent Alloy anvil routes, Omen of Light recovery math, ilvl 81+ sweetspots, verified regexes, and Trade2 links." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --void-ink: #08080e;
+      --forge-deep: #0e0e18;
+      --obsidian-hull: #131320;
+      --obsidian-raised: #1a1a2c;
+      --seam-edge: #2a2a42;
+      --seam-bright: #3f3d5e;
+      --gold: #d6ad60;
+      --gold-bright: #f2cf84;
+      --gold-dim: rgba(214, 173, 96, 0.14);
+      --amber: #f0a848;
+      --amber-bright: #ffc875;
+      --amber-dim: rgba(240, 168, 72, 0.14);
+      --jade: #58d6a3;
+      --jade-dim: rgba(88, 214, 163, 0.13);
+      --coral: #f07167;
+      --coral-dim: rgba(240, 113, 103, 0.14);
+      --steel: #8cb4ff;
+      --steel-dim: rgba(140, 180, 255, 0.12);
+      --parchment: #f3ecdd;
+      --ash: #a5a0b8;
+      --muted: #7d7894;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1240px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      background: var(--void-ink);
+      color: var(--parchment);
+      font-family: var(--font-body);
+      line-height: 1.62;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      margin: 0;
+      padding-bottom: 5rem;
+      background:
+        radial-gradient(ellipse 80% 42% at 18% -6%, rgba(140, 180, 255, 0.11), transparent 58%),
+        radial-gradient(ellipse 70% 40% at 86% 12%, rgba(214, 173, 96, 0.09), transparent 55%),
+        radial-gradient(ellipse 65% 45% at 50% 62%, rgba(88, 214, 163, 0.04), transparent 65%),
+        var(--void-ink);
+      min-height: 100vh;
+    }
+    a { color: var(--gold-bright); text-decoration: none; transition: color 0.15s ease; }
+    a:hover { color: #ffebc0; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--amber);
+      outline-offset: 2px;
+    }
+    code, .mono { font-family: var(--font-mono); }
+
+    .topbar {
+      position: sticky;
+      top: 40px;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(8, 8, 14, 0.9);
+      border-bottom: 1px solid var(--seam-edge);
+    }
+    .topbar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0.7rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      font-size: 0.92rem;
+      color: var(--parchment);
+      white-space: nowrap;
+    }
+    .brand-mark { width: 22px; height: 22px; flex: none; }
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 0.85rem;
+      font-size: 0.78rem;
+      font-weight: 500;
+    }
+    .nav-links a {
+      color: var(--ash);
+      padding: 0.2rem 0;
+      border-bottom: 1px solid transparent;
+    }
+    .nav-links a:hover { color: var(--gold-bright); border-bottom-color: var(--amber); }
+    .patch-pill {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      padding: 0.25rem 0.6rem;
+      border-radius: 999px;
+      border: 1px solid rgba(88, 214, 163, 0.45);
+      background: var(--jade-dim);
+      color: var(--jade);
+      white-space: nowrap;
+    }
+
+    .hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--seam-edge); }
+    .hero-bg {
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(180deg, rgba(8, 8, 14, 0.26) 0%, rgba(8, 8, 14, 0.8) 62%, rgba(8, 8, 14, 0.99) 100%),
+        radial-gradient(circle at 76% 30%, rgba(140, 180, 255, 0.20) 0%, rgba(214, 173, 96, 0.09) 30%, transparent 56%),
+        radial-gradient(circle at 22% 72%, rgba(240, 168, 72, 0.11) 0%, transparent 45%),
+        repeating-linear-gradient(135deg, rgba(140, 180, 255, 0.025) 0 1px, transparent 1px 28px),
+        linear-gradient(125deg, #10101e 0%, #0b0b13 55%, #16131c 100%);
+    }
+    .hero-inner { position: relative; max-width: var(--max-w); margin: 0 auto; padding: 4.1rem 1.25rem 3rem; }
+    .hero-badges { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.15rem; }
+    .kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 0.28rem 0.72rem;
+      border-radius: 999px;
+      border: 1px solid rgba(214, 173, 96, 0.45);
+      background: rgba(8, 8, 14, 0.75);
+      color: var(--gold-bright);
+    }
+    .kicker.jade { border-color: rgba(88, 214, 163, 0.45); color: var(--jade); background: rgba(88, 214, 163, 0.08); }
+    .kicker.steel { border-color: rgba(140, 180, 255, 0.45); color: var(--steel); background: rgba(140, 180, 255, 0.08); }
+    .hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2.05rem, 4.2vw, 3.45rem);
+      font-weight: 800;
+      line-height: 1.07;
+      letter-spacing: 0.02em;
+      margin: 0 0 0.95rem;
+      max-width: 21ch;
+      color: #fcf6ea;
+      text-shadow: 0 8px 34px rgba(0, 0, 0, 0.75);
+    }
+    .hero-sub { font-size: 1.03rem; color: #ded7c8; max-width: 68ch; margin: 0 0 1.65rem; }
+    .hero-cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 2.3rem; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 0.45rem;
+      font-size: 0.87rem; font-weight: 600; padding: 0.65rem 1.15rem;
+      border-radius: var(--radius-sm); border: 1px solid transparent;
+      cursor: pointer; font-family: var(--font-body);
+      transition: transform 0.12s ease, filter 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary {
+      background: linear-gradient(180deg, #f3b359 0%, #c6872e 100%);
+      color: #161006; border-color: #ffd799;
+      box-shadow: 0 4px 22px rgba(240, 168, 72, 0.28);
+    }
+    .btn-primary:hover { color: #0e0a03; filter: brightness(1.06); }
+    .btn-ghost { background: rgba(19, 19, 32, 0.86); color: var(--parchment); border-color: var(--seam-bright); }
+    .btn-ghost:hover { border-color: var(--gold); color: var(--gold-bright); }
+    .btn-sm { padding: 0.42rem 0.78rem; font-size: 0.78rem; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 0.85rem; }
+    .kpi-card {
+      background: rgba(14, 14, 24, 0.84); border: 1px solid var(--seam-edge);
+      border-radius: var(--radius); padding: 0.95rem 1.1rem; backdrop-filter: blur(8px);
+    }
+    .kpi-label { font-family: var(--font-mono); font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ash); margin-bottom: 0.25rem; }
+    .kpi-val { font-family: var(--font-display); font-size: 1.5rem; font-weight: 700; color: var(--gold-bright); line-height: 1.15; }
+    .kpi-val.jade { color: var(--jade); }
+    .kpi-val.steel { color: var(--steel); }
+    .kpi-val.coral { color: var(--coral); }
+    .kpi-note { font-size: 0.76rem; color: var(--muted); margin-top: 0.2rem; }
+
+    main { max-width: var(--max-w); margin: 0 auto; padding: 2.5rem 1.25rem 2rem; }
+    section { margin-bottom: 3.4rem; scroll-margin-top: 4.8rem; }
+    .sec-head {
+      display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+      gap: 0.75rem 1.25rem; border-bottom: 1px solid var(--seam-edge);
+      padding-bottom: 0.7rem; margin-bottom: 1.35rem;
+    }
+    .sec-kicker { font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--amber); display: block; margin-bottom: 0.2rem; }
+    .sec-head h2 { font-family: var(--font-display); font-size: clamp(1.38rem, 2.5vw, 1.9rem); margin: 0; color: #fbf4e6; letter-spacing: 0.02em; }
+    .sec-sub { font-size: 0.88rem; color: var(--ash); max-width: 58ch; margin: 0; }
+
+    .panel {
+      background: linear-gradient(180deg, rgba(22, 22, 36, 0.94) 0%, rgba(15, 15, 25, 0.96) 100%);
+      border: 1px solid var(--seam-edge); border-radius: var(--radius); padding: 1.25rem;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+    @media (max-width: 960px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+
+    .callout {
+      border-radius: var(--radius); padding: 1rem 1.15rem; border: 1px solid var(--seam-edge);
+      background: var(--obsidian-hull); margin-bottom: 1rem; font-size: 0.9rem;
+    }
+    .callout.gold { border-left: 3px solid var(--gold); background: rgba(214, 173, 96, 0.06); }
+    .callout.jade { border-left: 3px solid var(--jade); background: rgba(88, 214, 163, 0.06); }
+    .callout.coral { border-left: 3px solid var(--coral); background: rgba(240, 113, 103, 0.07); }
+    .callout.steel { border-left: 3px solid var(--steel); background: rgba(140, 180, 255, 0.06); }
+    .callout strong { color: #fff8ea; }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--seam-edge); border-radius: var(--radius); background: var(--obsidian-hull); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    thead th {
+      text-align: left; font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase;
+      letter-spacing: 0.06em; color: var(--gold); background: rgba(26, 26, 44, 0.9);
+      padding: 0.75rem 0.9rem; border-bottom: 1px solid var(--seam-bright); white-space: nowrap;
+    }
+    tbody td { padding: 0.72rem 0.9rem; border-bottom: 1px solid rgba(42, 42, 66, 0.65); vertical-align: top; color: var(--parchment); }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: rgba(214, 173, 96, 0.04); }
+    .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    .tag {
+      display: inline-block; font-family: var(--font-mono); font-size: 0.67rem;
+      padding: 0.16rem 0.5rem; border-radius: 999px; border: 1px solid var(--seam-bright);
+      color: var(--ash); white-space: nowrap;
+    }
+    .tag-jade { border-color: rgba(88, 214, 163, 0.45); color: var(--jade); background: var(--jade-dim); }
+    .tag-gold { border-color: rgba(214, 173, 96, 0.45); color: var(--gold-bright); background: var(--gold-dim); }
+    .tag-amber { border-color: rgba(240, 168, 72, 0.48); color: var(--amber-bright); background: var(--amber-dim); }
+    .tag-coral { border-color: rgba(240, 113, 103, 0.48); color: var(--coral); background: var(--coral-dim); }
+    .tag-steel { border-color: rgba(140, 180, 255, 0.42); color: var(--steel); background: var(--steel-dim); }
+
+    .preset-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.1rem; }
+    .preset-btn {
+      background: var(--obsidian-raised); color: var(--parchment); border: 1px solid var(--seam-bright);
+      border-radius: 999px; padding: 0.36rem 0.85rem; font-size: 0.78rem; font-weight: 600; cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .preset-btn:hover, .preset-btn.active { border-color: var(--amber); background: var(--amber-dim); color: var(--amber-bright); }
+    .calc-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 1.1rem; align-items: start; }
+    @media (max-width: 980px) { .calc-grid { grid-template-columns: 1fr; } }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+    @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } }
+    .field label { display: flex; justify-content: space-between; align-items: center; font-size: 0.76rem; color: var(--ash); margin-bottom: 0.28rem; }
+    .field label span.unit { font-family: var(--font-mono); font-size: 0.68rem; color: var(--gold); }
+    .field input[type="number"], .field select {
+      width: 100%; background: #0b0b13; border: 1px solid var(--seam-bright); border-radius: var(--radius-sm);
+      padding: 0.5rem 0.68rem; color: var(--parchment); font-family: var(--font-mono); font-size: 0.86rem;
+    }
+    .field input[type="number"]:focus, .field select:focus { border-color: var(--amber); }
+    .toggle-row {
+      display: flex; align-items: center; gap: 0.6rem; margin-top: 0.75rem;
+      padding: 0.58rem 0.8rem; border-radius: var(--radius-sm);
+      background: rgba(8, 8, 14, 0.6); border: 1px solid var(--seam-edge); font-size: 0.82rem;
+    }
+    .toggle-row input { accent-color: var(--amber); width: 16px; height: 16px; }
+    .calc-out-card { background: #0b0b13; border: 1px solid var(--seam-bright); border-radius: var(--radius); padding: 1.15rem; }
+    .verdict-banner {
+      border-radius: var(--radius-sm); padding: 0.75rem 0.95rem; margin-bottom: 1rem;
+      font-weight: 700; font-size: 0.9rem; display: flex; align-items: center; justify-content: space-between; gap: 0.6rem;
+    }
+    .verdict-craft { background: var(--jade-dim); border: 1px solid rgba(88, 214, 163, 0.5); color: var(--jade); }
+    .verdict-marginal { background: var(--amber-dim); border: 1px solid rgba(240, 168, 72, 0.5); color: var(--amber-bright); }
+    .verdict-buy { background: var(--coral-dim); border: 1px solid rgba(240, 113, 103, 0.5); color: var(--coral); }
+    .stat-list { display: grid; gap: 0.52rem; }
+    .stat-row { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 0.48rem; border-bottom: 1px solid rgba(42, 42, 66, 0.55); font-size: 0.85rem; }
+    .stat-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .stat-row .k { color: var(--ash); }
+    .stat-row .v { font-family: var(--font-mono); font-weight: 600; color: var(--parchment); }
+    .stat-row .v.jade { color: var(--jade); }
+    .stat-row .v.coral { color: var(--coral); }
+    .stat-row .v.gold { color: var(--gold-bright); }
+    .bar-track { height: 10px; background: #171726; border-radius: 999px; overflow: hidden; border: 1px solid var(--seam-edge); margin-top: 0.35rem; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+
+    .sim-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; margin-top: 0.9rem; }
+    @media (max-width: 640px) { .sim-slots { grid-template-columns: 1fr; } }
+    .slot-box { background: #0a0a12; border: 1px solid var(--seam-edge); border-radius: var(--radius-sm); padding: 0.75rem; }
+    .slot-box h4 { margin: 0 0 0.45rem; font-family: var(--font-mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--gold); }
+    .affix-pill {
+      display: flex; justify-content: space-between; align-items: center; gap: 0.4rem;
+      padding: 0.36rem 0.55rem; border-radius: 6px; margin-bottom: 0.35rem; font-size: 0.78rem;
+      border: 1px solid var(--seam-edge); background: var(--obsidian-raised);
+    }
+    .affix-pill.locked { border-color: rgba(214, 173, 96, 0.55); background: rgba(214, 173, 96, 0.12); color: var(--gold-bright); }
+    .affix-pill.open { border-style: dashed; color: var(--muted); }
+    .affix-pill.dead { border-color: rgba(240, 113, 103, 0.4); color: #ffb3ad; background: rgba(240, 113, 103, 0.06); }
+    .affix-pill.desecrated { border-color: rgba(88, 214, 163, 0.5); color: var(--jade); background: rgba(88, 214, 163, 0.09); }
+
+    .coach-shell { background: linear-gradient(180deg, rgba(20, 20, 34, 0.96), rgba(11, 11, 19, 0.98)); border: 1px solid var(--seam-bright); border-radius: var(--radius); padding: 1.35rem; }
+    .coach-progress { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 1rem; font-family: var(--font-mono); font-size: 0.72rem; }
+    .crumb { padding: 0.2rem 0.55rem; border-radius: 999px; background: rgba(214, 173, 96, 0.1); border: 1px solid rgba(214, 173, 96, 0.32); color: var(--gold-bright); }
+    .coach-question { font-family: var(--font-display); font-size: 1.3rem; color: #fcf5e7; margin: 0 0 0.5rem; }
+    .coach-body { font-size: 0.92rem; color: #ddd6c7; margin: 0 0 1.15rem; max-width: 72ch; }
+    .coach-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0.75rem; }
+    .choice-card {
+      text-align: left; background: var(--obsidian-raised); border: 1px solid var(--seam-bright);
+      border-radius: var(--radius-sm); padding: 0.9rem 1rem; cursor: pointer; color: var(--parchment);
+      font-family: var(--font-body); transition: all 0.15s ease;
+    }
+    .choice-card:hover { border-color: var(--amber); background: rgba(240, 168, 72, 0.09); transform: translateY(-1px); }
+    .choice-card .c-title { display: block; font-weight: 700; font-size: 0.9rem; color: var(--gold-bright); margin-bottom: 0.25rem; }
+    .choice-card .c-sub { display: block; font-size: 0.79rem; color: var(--ash); }
+    .coach-threshold { margin-top: 1rem; padding: 0.7rem 0.95rem; border-radius: var(--radius-sm); background: rgba(8, 8, 14, 0.75); border: 1px dashed rgba(214, 173, 96, 0.4); font-size: 0.82rem; color: #e6dec9; }
+
+    .step-card { background: var(--obsidian-hull); border: 1px solid var(--seam-edge); border-radius: var(--radius); padding: 1.15rem 1.25rem; margin-bottom: 0.9rem; }
+    .step-header { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.55rem; }
+    .step-num { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-family: var(--font-mono); font-weight: 700; font-size: 0.82rem; background: var(--gold-dim); border: 1px solid var(--gold); color: var(--gold-bright); flex: none; }
+    .step-header h3 { font-family: var(--font-display); font-size: 1.08rem; margin: 0; color: #fcf4e5; }
+
+    .regex-box { display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; background: #08080e; border: 1px solid var(--seam-bright); border-radius: var(--radius-sm); padding: 0.58rem 0.75rem; }
+    .regex-str { font-family: var(--font-mono); font-size: 0.8rem; color: var(--jade); word-break: break-all; }
+    .copy-btn { background: var(--obsidian-raised); border: 1px solid var(--gold); color: var(--gold-bright); border-radius: 6px; padding: 0.34rem 0.72rem; font-family: var(--font-mono); font-size: 0.72rem; cursor: pointer; white-space: nowrap; transition: all 0.15s ease; }
+    .copy-btn:hover { background: var(--gold-dim); }
+    .copy-btn.copied { border-color: var(--jade); color: var(--jade); background: var(--jade-dim); }
+    .trade-card { background: var(--obsidian-hull); border: 1px solid var(--seam-edge); border-radius: var(--radius-sm); padding: 0.85rem 1rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.65rem; }
+    .trade-card h4 { margin: 0 0 0.2rem; font-size: 0.9rem; color: #fcf5e7; }
+    .trade-card p { margin: 0; font-size: 0.78rem; color: var(--ash); }
+    .trade-link { display: inline-flex; align-items: center; justify-content: space-between; gap: 0.45rem; padding: 0.42rem 0.75rem; border-radius: 6px; font-size: 0.78rem; font-weight: 600; border: 1px solid var(--seam-bright); background: #0d0d17; }
+    .trade-link.gold { border-color: rgba(214, 173, 96, 0.45); color: var(--gold-bright); }
+    .trade-link.jade { border-color: rgba(88, 214, 163, 0.42); color: var(--jade); }
+    .trade-link:hover { filter: brightness(1.12); }
+
+    .check-item { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.72rem 0.85rem; border-radius: var(--radius-sm); background: rgba(11, 11, 19, 0.72); border: 1px solid var(--seam-edge); margin-bottom: 0.5rem; cursor: pointer; transition: border-color 0.15s ease; }
+    .check-item:hover { border-color: var(--gold); }
+    .check-item input { margin-top: 0.22rem; accent-color: var(--jade); width: 17px; height: 17px; flex: none; }
+    .check-item.done { opacity: 0.65; border-color: rgba(88, 214, 163, 0.35); }
+    .check-item.done .ci-title { text-decoration: line-through; color: var(--jade); }
+    .ci-title { display: block; font-weight: 600; font-size: 0.88rem; color: var(--parchment); }
+    .ci-desc { display: block; font-size: 0.78rem; color: var(--ash); margin-top: 0.1rem; }
+
+    .trap-card { background: rgba(240, 113, 103, 0.05); border: 1px solid rgba(240, 113, 103, 0.3); border-radius: var(--radius-sm); padding: 0.9rem 1rem; }
+    .trap-card h4 { margin: 0 0 0.28rem; font-size: 0.89rem; color: #ffb3ad; }
+    .trap-card p { margin: 0; font-size: 0.82rem; color: #dfd6d0; }
+
+    footer { max-width: var(--max-w); margin: 0 auto; padding: 1.5rem 1.25rem 0.5rem; border-top: 1px solid var(--seam-edge); color: var(--muted); font-size: 0.78rem; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar { position: sticky; top: 0; z-index: 100; height: 40px; width: 100%; background: rgba(7, 7, 11, 0.96); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid rgba(214, 173, 96, 0.24); font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif; }
+    #exile-global-topbar .egb-inner { max-width: 1240px; height: 100%; margin: 0 auto; padding: 0 1rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+    #exile-global-topbar .egb-brand { display: inline-flex; align-items: center; gap: 0.45rem; color: #f3ecdd; text-decoration: none; font-family: "Cinzel", Georgia, serif; font-weight: 700; font-size: 0.8rem; letter-spacing: 0.08em; white-space: nowrap; flex: none; }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav { display: flex; align-items: center; gap: 0.15rem; overflow-x: auto; white-space: nowrap; scrollbar-width: none; -ms-overflow-style: none; }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a { display: inline-flex; align-items: center; padding: 0.24rem 0.58rem; border-radius: 999px; font-size: 0.75rem; font-weight: 500; color: #a7a2b8; text-decoration: none; transition: color 0.15s ease, background-color 0.15s ease; }
+    #exile-global-topbar .egb-nav a:hover { color: #f3ecdd; background: rgba(214, 173, 96, 0.1); }
+    #exile-global-topbar .egb-nav a.egb-active { color: #f2c977; background: rgba(214, 173, 96, 0.14); font-weight: 600; }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp">
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/" class="egb-active" aria-current="page">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#top" class="brand">
+        <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z" stroke="#8cb4ff" stroke-width="1.6" fill="rgba(140,180,255,0.16)"/>
+          <circle cx="12" cy="12" r="2.2" fill="#d6ad60"/>
+        </svg>
+        <span>+4/+5 Caster Wands &amp; Staves</span>
+      </a>
+      <nav class="nav-links" aria-label="Section navigation">
+        <a href="#tiers">Market Tiers</a>
+        <a href="#simulator">Fracture &amp; Lock Sim</a>
+        <a href="#ilvl">ilvl 81+ Sweetspots</a>
+        <a href="#coach">Mid-Craft Coach</a>
+        <a href="#steps">Step-by-Step</a>
+        <a href="#regex">Regex &amp; Trade2</a>
+        <a href="#checklist">Checklist</a>
+        <a href="#traps">Traps</a>
+      </nav>
+      <span class="patch-pill">Patch 1.0.1 Verified</span>
+    </div>
+  </header>
+
+  <section class="hero" id="top">
+    <div class="hero-bg" aria-hidden="true"></div>
+    <div class="hero-inner">
+      <div class="hero-badges">
+        <span class="kicker steel">Spell Gem Level Prefix Engineering</span>
+        <span class="kicker">Transcendent Alloy · Farrow's Verisium Anvil</span>
+        <span class="kicker jade">Live-Catalog Verified · 1.0.1</span>
+      </div>
+      <h1>+4/+5 Caster Wands &amp; Staves</h1>
+      <p class="hero-sub">
+        In Path of Exile 2 (1.0 / 1.0.1), <strong>+Level of all Spell Skills</strong> is a <strong>PREFIX</strong> on both Wands and Staves — never a suffix. That single mechanic flips the entire crafting order: use <code>Omen of Sinistral Exaltation</code> when chasing Spell Gem Levels, lock the caster core safely before gambling a 1-in-4 <code>Fracturing Orb</code>, finish caster suffixes at <code>Farrow's Verisium Anvil</code> with <code>Transcendent Alloy</code>, and only burn <code>Omen of Light</code> when a prefix brick is worth rescuing.
+      </p>
+      <div class="hero-cta-row">
+        <a href="#simulator" class="btn btn-primary">Open Fracture &amp; Lock Simulator</a>
+        <a href="#steps" class="btn btn-ghost">Jump to Step-by-Step Blueprint</a>
+        <a href="/crafting/" class="btn btn-ghost">All Crafting Manuals</a>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Wand Gem-Level Ceiling</div>
+          <div class="kpi-val steel">+3 / +4 Spells</div>
+          <div class="kpi-note">T1 prefix +1 mod scaling; ilvl 81+ unlocks full top-tier spell prefixes</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Staff Gem-Level Ceiling</div>
+          <div class="kpi-val">+4 / +5 Spells</div>
+          <div class="kpi-note">Two-handed caster ceiling; pairs with Transcendent Alloy suffix</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Fracture Orb Odds</div>
+          <div class="kpi-val coral">25.0% (1 in 4)</div>
+          <div class="kpi-note">Requires 4+ affixes on rare; isolates +Spell Level prefix before suffix work</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Key Essence &amp; Anvil</div>
+          <div class="kpi-val jade">Sorcery + Alloy</div>
+          <div class="kpi-note">Perfect Essence of Sorcery + Transcendent Alloy (Farrow's Verisium Anvil)</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main>
+    <div class="callout steel">
+      <strong>Core 1.0 Rule — Spell Gem Levels Are Prefixes:</strong> Always pair exalted prefix pushes with <code>Omen of Sinistral Exaltation</code> (forces prefix), prefix annuls with <code>Omen of Sinistral Annulment</code>, and prefix desecrations with <code>Omen of Sinistral Necromancy</code>. Using Dextral Omens on a caster weapon targets suffixes (Cast Speed, Crit, Gain as Extra Element, Mana Regen) — never +Spell Skill Levels.
+    </div>
+
+    <section id="tiers">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">01 · Target Matrix</span>
+          <h2>Wand vs. Staff Caster Brackets &amp; Profit Tiers</h2>
+        </div>
+        <p class="sec-sub">Separate clean self-use progression crafts from high-margin +4/+5 resale sticks. Never chase a 25% fracture on a low-ilvl base.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Bracket</th>
+              <th>Weapon Base</th>
+              <th>Min ilvl</th>
+              <th>Target Prefixes</th>
+              <th>Target Suffixes</th>
+              <th>Primary Lever</th>
+              <th>Est. Craft Cost</th>
+              <th>Typical Ask</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="tag tag-jade">Progression</span></td>
+              <td>Attuned / Siphoning / Volatile Wand</td>
+              <td class="num">ilvl 78+</td>
+              <td>+2–3 Spell Skills, %Spell/Ele Dmg, Mana or Cast helper</td>
+              <td>Cast Speed or Spell Crit</td>
+              <td><code>Greater Essence of Sorcery</code> + <code>Omen of Sinistral Exaltation</code></td>
+              <td class="num">1.5–4 div</td>
+              <td class="num">3–7 div</td>
+            </tr>
+            <tr>
+              <td><span class="tag tag-steel">Mid-High Wand</span></td>
+              <td>Siphoning / Acrid / Volatile Wand</td>
+              <td class="num">ilvl 81+</td>
+              <td>+3–4 Spell Skills (or ele), T1 %Spell Dmg, Gain Extra / Mana</td>
+              <td>T1–T2 Cast Speed, Crit Chance / Multi, Mana Regen</td>
+              <td><code>Perfect Essence of Sorcery</code> + <code>Omen of Sinistral Necromancy</code></td>
+              <td class="num">8–16 div</td>
+              <td class="num">18–32 div</td>
+            </tr>
+            <tr>
+              <td><span class="tag tag-gold">Endgame Wand</span></td>
+              <td>Fractured +4 Spell / Ele Wand</td>
+              <td class="num">ilvl 81+</td>
+              <td>Fractured +4 Spell, T1 %Spell Dmg, T1 Gain Extra Ele or Mana</td>
+              <td>T1 Cast Speed, Spell Crit, <code>Omen of Abyssal Echoes</code> reveal</td>
+              <td><code>Fracturing Orb</code> (1-in-4) → <code>Omen of Light</code> recovery if needed</td>
+              <td class="num">26–48 div</td>
+              <td class="num">50–95 div</td>
+            </tr>
+            <tr>
+              <td><span class="tag tag-amber">High Staff</span></td>
+              <td>Ashen / Druidic / Reflecting Staff</td>
+              <td class="num">ilvl 81+</td>
+              <td>+4–5 Spell Skills (elemental/all), T1 %Spell Dmg, Mana</td>
+              <td><code>Transcendent Alloy</code> suffix + T1 Cast Speed + Crit</td>
+              <td><code>Perfect Essence of Sorcery</code> + <code>Farrow's Verisium Anvil</code></td>
+              <td class="num">18–36 div</td>
+              <td class="num">35–70 div</td>
+            </tr>
+            <tr>
+              <td><span class="tag tag-coral">Mirror-Adjacent Staff</span></td>
+              <td>Fractured +5 Spell Staff</td>
+              <td class="num">ilvl 82+</td>
+              <td>Fractured +5 Spell Skills, T1 %Spell Dmg, T1 Extra/Mana</td>
+              <td><code>Transcendent Alloy</code> + T1 Cast Speed + T1 Crit Multi</td>
+              <td><code>Fracturing Orb</code> + <code>Omen of Whittling</code> + <code>Omen of Light</code></td>
+              <td class="num">65–120+ div</td>
+              <td class="num">140–240+ div</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="simulator">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">02 · Interactive Tool</span>
+          <h2>Prefix / Suffix Lock &amp; 1-in-4 Fracture Risk Simulator</h2>
+        </div>
+        <p class="sec-sub">Model real PoE 2 1.0 affix slots before spending a <code>Fracturing Orb</code> or burning <code>Omen of Light</code>. Watch exact expected tries and cost-per-hit update live.</p>
+      </div>
+      <div class="panel">
+        <div class="preset-row">
+          <button type="button" class="preset-btn active" onclick="applyCasterPreset('wand4', this)">Wand +4 Spell Fracture</button>
+          <button type="button" class="preset-btn" onclick="applyCasterPreset('staff5', this)">Staff +5 Spell + Anvil</button>
+          <button type="button" class="preset-btn" onclick="applyCasterPreset('wand3', this)">Safe +3 Wand (No Fracture)</button>
+          <button type="button" class="preset-btn" onclick="applyCasterPreset('recover', this)">Bricked Desecrate Recovery</button>
+        </div>
+        <div class="calc-grid">
+          <div>
+            <div class="form-grid">
+              <div class="field">
+                <label>Weapon Archetype</label>
+                <select id="cType" onchange="recalcCaster()">
+                  <option value="wand">Caster Wand (+3 / +4 Spells)</option>
+                  <option value="staff">Caster Staff (+4 / +5 Spells)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Target Strategy</label>
+                <select id="cMode" onchange="recalcCaster()">
+                  <option value="fracture">1-in-4 Fracturing Orb Lock</option>
+                  <option value="safe">No-Fracture Omen Prefix Lock</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Clean Base Cost <span class="unit">div</span></label>
+                <input type="number" id="cBase" min="0" step="0.5" value="5" oninput="recalcCaster()" />
+              </div>
+              <div class="field">
+                <label>Fracturing Orb Cost <span class="unit">div</span></label>
+                <input type="number" id="cFrac" min="0" step="0.5" value="9" oninput="recalcCaster()" />
+              </div>
+              <div class="field">
+                <label>Perfect Essence of Sorcery <span class="unit">ex</span></label>
+                <input type="number" id="cEssEx" min="0" step="5" value="180" oninput="recalcCaster()" />
+              </div>
+              <div class="field">
+                <label>ex per 1 div <span class="unit">ex/div</span></label>
+                <input type="number" id="cExDiv" min="1" step="10" value="320" oninput="recalcCaster()" />
+              </div>
+              <div class="field">
+                <label>Omen of Light (Desecrate Redo) <span class="unit">div</span></label>
+                <input type="number" id="cLight" min="0" step="0.5" value="15.8" oninput="recalcCaster()" />
+              </div>
+              <div class="field">
+                <label>Target Finished Sale Price <span class="unit">div</span></label>
+                <input type="number" id="cAsk" min="0" step="1" value="65" oninput="recalcCaster()" />
+              </div>
+              <div class="field">
+                <label>Brick / Bailout Resale <span class="unit">div</span></label>
+                <input type="number" id="cBail" min="0" step="1" value="8" oninput="recalcCaster()" />
+              </div>
+              <div class="field">
+                <label>Affix Count on Rare (Fracture Pool) <span class="unit">4–6</span></label>
+                <input type="number" id="cAffixes" min="4" max="6" step="1" value="4" oninput="recalcCaster()" />
+              </div>
+            </div>
+            <label class="toggle-row">
+              <input type="checkbox" id="cUseAnvil" checked onchange="recalcCaster()" />
+              <span>Include <code>Transcendent Alloy</code> suffix step at <code>Farrow's Verisium Anvil</code> (recommended on Staves / open suffix)</span>
+            </label>
+            <label class="toggle-row">
+              <input type="checkbox" id="cIncludeLight" onchange="recalcCaster()" />
+              <span>Budget 1× <code>Omen of Light</code> + <code>Orb of Annulment</code> Desecrate recovery attempt</span>
+            </label>
+
+            <div class="sim-slots" id="cSlotPreview"></div>
+            <div style="margin-top:0.8rem;display:flex;gap:0.6rem;flex-wrap:wrap;align-items:center;">
+              <button type="button" class="btn btn-primary btn-sm" onclick="rollFractureSim()">Simulate 1 Fracture Attempt</button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="resetFractureSim()">Reset Roll Log</button>
+              <span class="mono" style="font-size:0.78rem;color:var(--ash);" id="cRollLog">No simulated rolls yet.</span>
+            </div>
+          </div>
+
+          <div class="calc-out-card">
+            <div class="verdict-banner verdict-craft" id="cVerdict">
+              <span id="cVerdictText">CRAFT — Positive EV</span>
+              <span class="mono" id="cVerdictEdge">+0.0 div</span>
+            </div>
+            <div class="stat-list">
+              <div class="stat-row"><span class="k">Fracture Hit Chance (per orb)</span><span class="v gold" id="cHitChance">25.0%</span></div>
+              <div class="stat-row"><span class="k">Expected Attempts to Lock +Spell</span><span class="v" id="cExpTries">4.0×</span></div>
+              <div class="stat-row"><span class="k">Expected Single-Shot Cost</span><span class="v" id="cShotCost">0.0 div</span></div>
+              <div class="stat-row"><span class="k">Expected Cost to Land Lock</span><span class="v gold" id="cLockCost">0.0 div</span></div>
+              <div class="stat-row"><span class="k">Finish Suffix / Desecrate Kit</span><span class="v" id="cFinishCost">0.0 div</span></div>
+              <div class="stat-row"><span class="k">All-In Expected Cost per Win</span><span class="v" id="cTotalCost">0.0 div</span></div>
+              <div class="stat-row"><span class="k">Net EV Profit vs. Ask</span><span class="v jade" id="cProfit">+0.0 div</span></div>
+              <div class="stat-row"><span class="k">Safe Bailout Floor</span><span class="v" id="cBailOut">8.0 div</span></div>
+            </div>
+            <div style="margin-top:0.9rem;">
+              <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:var(--ash);">
+                <span>Expected Cost Share of Market Ask</span>
+                <span class="mono" id="cBarLabel">0%</span>
+              </div>
+              <div class="bar-track"><div class="bar-fill" id="cBar" style="width:50%;"></div></div>
+            </div>
+            <p id="cNote" style="font-size:0.79rem;color:var(--ash);margin:0.85rem 0 0;"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="ilvl">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">03 · Item Level Breakpoints</span>
+          <h2>ilvl 81+ Sweetspot &amp; Mod-Pool Dilution Table</h2>
+        </div>
+        <p class="sec-sub">Never waste a <code>Fracturing Orb</code> on an ilvl 79 stick. Understand what each item level unlocks before shopping bases.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Item Level</th>
+              <th>Wand Impact</th>
+              <th>Staff Impact</th>
+              <th>Craft Verdict</th>
+              <th>Dilution Note</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="num">ilvl 65–74</td>
+              <td>Caps around +2–3 Spell Skills; lower %Spell Dmg tiers.</td>
+              <td>Caps around +3 Spell Skills; misses endgame caster ceiling.</td>
+              <td><span class="tag tag-coral">Skip for Profit</span></td>
+              <td>Fine for campaign/early atlas self-use with <code>Essence of Sorcery</code>; never Fracture.</td>
+            </tr>
+            <tr>
+              <td class="num">ilvl 75–80</td>
+              <td>Solid mid-tier prefixes, misses top Spell Dmg / Extra Ele ceiling.</td>
+              <td>Can hit +4 elemental/spell variants, lacks T1 high-value suffixes.</td>
+              <td><span class="tag tag-amber">Budget Only</span></td>
+              <td>Use <code>Greater Essence of Sorcery</code> + cheap exalts; stop before spending div on omens.</td>
+            </tr>
+            <tr>
+              <td class="num">ilvl 81</td>
+              <td><strong>Sweetspot:</strong> unlocks top-tier +Spell Skills prefix and T1 caster damage scaling.</td>
+              <td><strong>Sweetspot:</strong> unlocks +4/+5 Staff ceiling with strong suffix access.</td>
+              <td><span class="tag tag-jade">Primary Craft Base</span></td>
+              <td>Best price-to-ceiling base on Trade2. Ideal target for <code>Fracturing Orb</code> at 4 affixes.</td>
+            </tr>
+            <tr>
+              <td class="num">ilvl 82+</td>
+              <td>Opens top-end T1 suffix/prefix rolls for mirror-tier resales.</td>
+              <td>Required for absolute max-tier Spell Dmg + T1 Cast Speed / Crit stacks.</td>
+              <td><span class="tag tag-gold">Endgame / Luxury</span></td>
+              <td>Slightly wider pool of top-tier filler mods; worth the extra base div only when pursuing T1 triples.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="coach">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">04 · Mid-Craft Coach</span>
+          <h2>Interactive Branching Decision Tree</h2>
+        </div>
+        <p class="sec-sub">Click where your wand or staff is right now to get the exact next catalog-verified lever and bailout threshold.</p>
+      </div>
+      <div class="coach-shell">
+        <div class="coach-progress" id="coachCrumbs"></div>
+        <h3 class="coach-question" id="coachTitle"></h3>
+        <p class="coach-body" id="coachBody"></p>
+        <div class="coach-choices" id="coachChoices"></div>
+        <div class="coach-threshold" id="coachThreshold"></div>
+        <div style="margin-top:0.95rem;display:flex;gap:0.6rem;">
+          <button type="button" class="btn btn-ghost btn-sm" onclick="coachBack()">← Back</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="coachReset()">Reset Tree</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="steps">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">05 · Field Blueprint</span>
+          <h2>Step-by-Step Caster Craft Order</h2>
+        </div>
+        <p class="sec-sub">Follow this exact prefix-first sequence to protect your div and avoid accidentally rolling suffixes with Sinistral omens.</p>
+      </div>
+
+      <div class="step-card">
+        <div class="step-header">
+          <span class="step-num">1</span>
+          <h3>Acquire Clean ilvl 81+ Wand or Staff Base</h3>
+        </div>
+        <p>Buy a non-corrupted, non-sanctified, non-fractured ilvl 81+ base (Siphoning / Volatile / Acrid Wand, or Ashen / Druidic / Reflecting Staff). Apply <code>Arcanist's Etcher</code> for quality later (or before vaaling). Verify it is a clean base with <strong>no fractured junk mod</strong>.</p>
+      </div>
+
+      <div class="step-card">
+        <div class="step-header">
+          <span class="step-num">2</span>
+          <h3>Seed +Spell Skill Levels as a Prefix (Essence + Sinistral Exalt)</h3>
+        </div>
+        <p>Upgrade magic → rare with <code>Perfect Essence of Sorcery</code> (or <code>Greater Essence of Sorcery</code> for budget sticks). If you need to add another prefix to hit +Spell Skill Levels or %Spell Damage, activate <code>Omen of Sinistral Exaltation</code> before applying your <code>Greater Exalted Orb</code> or <code>Perfect Exalted Orb</code> so the slam strictly hits a prefix slot.</p>
+      </div>
+
+      <div class="step-card">
+        <div class="step-header">
+          <span class="step-num">3</span>
+          <h3>Optional High-End Lock: 4-Affix 1-in-4 Fracturing Orb</h3>
+        </div>
+        <p>Only apply a <code>Fracturing Orb</code> when the rare has <strong>exact 4 affixes</strong> (maximum 25% odds — adding a 5th or 6th affix slashes your odds to 20% or 16.7%!). If it fractures the +3/+4 (Wand) or +4/+5 (Staff) Spell Skills prefix, you now own an endgame base you can safely annul, whittle, and anvil. If it fractures junk, bail out immediately and sell the base.</p>
+      </div>
+
+      <div class="step-card">
+        <div class="step-header">
+          <span class="step-num">4</span>
+          <h3>Prefix Desecration at the Well of Souls (With Recovery Guard)</h3>
+        </div>
+        <p>Activate <code>Omen of Sinistral Necromancy</code> + <code>Ancient Jawbone</code> (or <code>Preserved Jawbone</code> on budget crafts), then pair with <code>Omen of Abyssal Echoes</code> at the <code>Well of Souls</code> to inspect 6 reveal options. If you miss the prefix Desecration on an <em>already fractured +4/+5 stick</em>, activate <code>Omen of Light</code> + <code>Orb of Annulment</code> to cleanly strip ONLY the Desecrated mod without touching your other prefixes.</p>
+      </div>
+
+      <div class="step-card">
+        <div class="step-header">
+          <span class="step-num">5</span>
+          <h3>Finish Suffixes with Transcendent Alloy at Farrow's Verisium Anvil</h3>
+        </div>
+        <p>On caster staves (and open-suffix setups), bring the item to <code>Farrow's Verisium Anvil</code> and apply <code>Transcendent Alloy</code> to install your high-value Verisium Remnant caster suffix. Fill remaining suffix slots using <code>Omen of Dextral Exaltation</code> + <code>Perfect Exalted Orb</code> (or <code>Omen of Greater Exaltation</code> for a double slam). Use <code>Omen of Whittling</code> + <code>Greater Chaos Orb</code> ONLY after hovering the highlighted lowest-level mod.</p>
+      </div>
+
+      <div class="step-card">
+        <div class="step-header">
+          <span class="step-num">6</span>
+          <h3>Final Polish: Quality, Runes &amp; Price Check</h3>
+        </div>
+        <p>Apply <code>Arcanist's Etcher</code> to 20% quality if applicable, socket caster runes such as <code>Hedgewitch Assandra's Rune of Wisdom</code>, <code>Courtesan Mannan's Rune of Cruelty</code>, or <code>Ancient Rune of Witchcraft</code> (verify socket count with <code>Artificer's Orb</code>). Only use a <code>Divine Orb</code> to tighten rolls when the finished stick is already in the 40+ div bracket.</p>
+      </div>
+    </section>
+
+    <section id="regex">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">06 · Stash &amp; Trade2 Tools</span>
+          <h2>Copyable Stash Regexes &amp; Live Exchange Links</h2>
+        </div>
+        <p class="sec-sub">Zero-false-positive stash filters and direct Trade2 links for Conquerors of Wraeclast.</p>
+      </div>
+      <div class="grid-2" id="regexGrid" style="margin-bottom:1.4rem;"></div>
+      <h3 style="font-family:var(--font-display);font-size:1.08rem;color:var(--gold-bright);margin:0 0 0.7rem;">Trade2 Base Searches</h3>
+      <div class="grid-3" id="baseLinks" style="margin-bottom:1.4rem;"></div>
+      <h3 style="font-family:var(--font-display);font-size:1.08rem;color:var(--jade);margin:0 0 0.7rem;">Currency Exchange Quick Links</h3>
+      <div class="grid-3" id="exchangeLinks"></div>
+    </section>
+
+    <section id="checklist">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">07 · Persistent Session Tracker</span>
+          <h2>Live Craft Checklist</h2>
+        </div>
+        <p class="sec-sub">Saved locally in your browser so you never miss a Sinistral Omen or forget to stop at 4 affixes before fracturing.</p>
+      </div>
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:0.85rem;">
+          <strong class="mono" style="font-size:0.86rem;color:var(--gold-bright);" id="checkSummary">0 / 8 Complete</strong>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="resetChecklist()">Reset Checklist</button>
+        </div>
+        <div class="bar-track" style="margin-bottom:1rem;"><div class="bar-fill" id="checkBar" style="width:0%;background:linear-gradient(90deg,var(--gold),var(--jade));"></div></div>
+        <div id="checklistBody"></div>
+      </div>
+    </section>
+
+    <section id="traps">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">08 · Failure Prevention</span>
+          <h2>Critical Caster Crafting Traps to Avoid</h2>
+        </div>
+        <p class="sec-sub">The most expensive mistakes players make when transitioning from PoE 1 caster crafting to PoE 2 1.0.1.</p>
+      </div>
+      <div class="grid-2">
+        <div class="trap-card">
+          <h4>Trap 1: Using Dextral Omens for +Spell Skill Levels</h4>
+          <p>On PoE 2 wands and staves, +Level of all Spell Skills is a <strong>PREFIX</strong>. Activating <code>Omen of Dextral Exaltation</code> or <code>Omen of Dextral Necromancy</code> forces a suffix and completely misses the gem-level pool.</p>
+        </div>
+        <div class="trap-card">
+          <h4>Trap 2: Fracturing a 5- or 6-Affix Rare</h4>
+          <p>Never slam a <code>Fracturing Orb</code> onto a full 6-mod stick unless you accept a brutal 16.7% hit rate (1 in 6). Trim safely down to 4 affixes first so your odds stay at 25% (1 in 4).</p>
+        </div>
+        <div class="trap-card">
+          <h4>Trap 3: Burning Omen of Light on an Unfractured Brick</h4>
+          <p><code>Omen of Light</code> (~15.8 div) + <code>Orb of Annulment</code> only removes the Desecrated mod. Never spend it on a mid-tier stick whose other prefixes aren't already locked or T1.</p>
+        </div>
+        <div class="trap-card">
+          <h4>Trap 4: Blind Whittling Without Hovering</h4>
+          <p><code>Omen of Whittling</code> targets the lowest modifier level — which is not always your dead suffix! Hover the highlighted mod before clicking your <code>Greater Chaos Orb</code>, and never use a <code>Perfect Chaos Orb</code> by accident.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Exile-MCP Field Manual · Patch 1.0.1 Conquerors of Wraeclast · All active levers verified against <code>data/live-catalog-1.0.json</code> &amp; <code>VERIFIED_NON_EXCHANGE_1_0</code>.</span>
+    <span>Prices in <code>div</code> / <code>ex</code> are editable estimates — always verify live Exchange rates before slamming.</span>
+  </footer>
+
+  <script>
+    const CASTER_PRESETS = {
+      wand4: { cType: 'wand', cMode: 'fracture', cBase: 5, cFrac: 9, cEssEx: 180, cExDiv: 320, cLight: 15.8, cAsk: 65, cBail: 8, cAffixes: 4, cUseAnvil: false, cIncludeLight: false },
+      staff5: { cType: 'staff', cMode: 'fracture', cBase: 9, cFrac: 9, cEssEx: 180, cExDiv: 320, cLight: 15.8, cAsk: 155, cBail: 18, cAffixes: 4, cUseAnvil: true, cIncludeLight: true },
+      wand3: { cType: 'wand', cMode: 'safe', cBase: 2, cFrac: 9, cEssEx: 180, cExDiv: 320, cLight: 15.8, cAsk: 22, cBail: 6, cAffixes: 4, cUseAnvil: false, cIncludeLight: false },
+      recover: { cType: 'staff', cMode: 'safe', cBase: 18, cFrac: 9, cEssEx: 180, cExDiv: 320, cLight: 15.8, cAsk: 85, cBail: 22, cAffixes: 4, cUseAnvil: true, cIncludeLight: true }
+    };
+
+    function cVal(id) { return parseFloat(document.getElementById(id).value) || 0; }
+
+    function applyCasterPreset(key, btn) {
+      document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      const p = CASTER_PRESETS[key];
+      Object.keys(p).forEach(k => {
+        const el = document.getElementById(k);
+        if (!el) return;
+        if (el.type === 'checkbox') el.checked = p[k];
+        else el.value = p[k];
+      });
+      recalcCaster();
+    }
+
+    function recalcCaster() {
+      const type = document.getElementById('cType').value;
+      const mode = document.getElementById('cMode').value;
+      const baseDiv = cVal('cBase');
+      const fracDiv = cVal('cFrac');
+      const essEx = cVal('cEssEx');
+      const exDiv = Math.max(1, cVal('cExDiv'));
+      const lightDiv = cVal('cLight');
+      const askDiv = cVal('cAsk');
+      const bailDiv = cVal('cBail');
+      const affixes = Math.min(6, Math.max(4, Math.round(cVal('cAffixes'))));
+      const useAnvil = document.getElementById('cUseAnvil').checked;
+      const includeLight = document.getElementById('cIncludeLight').checked;
+
+      const sinistralExaltDiv = 140 / exDiv;
+      const desecrateKitDiv = (104 + 1354 + 763) / exDiv;
+      const essDiv = essEx / exDiv;
+      const anvilDiv = useAnvil ? 3.5 : 0;
+      const lightKitDiv = includeLight ? (lightDiv + 0.35 + desecrateKitDiv * 0.5) : 0;
+
+      const hitProb = mode === 'fracture' ? (1 / affixes) : 0.42;
+      const expTries = mode === 'fracture' ? affixes : (1 / hitProb);
+      const shotCost = baseDiv + essDiv + sinistralExaltDiv + (mode === 'fracture' ? fracDiv : 0);
+      const lockCost = mode === 'fracture'
+        ? (expTries * shotCost - (expTries - 1) * Math.min(bailDiv, shotCost * 0.45))
+        : (shotCost + 2.2);
+      const finishCost = desecrateKitDiv + anvilDiv + lightKitDiv + 2.1; // + Perfect Exalt
+      const totalCost = Math.max(0, lockCost + finishCost);
+      const profit = askDiv - totalCost;
+
+      document.getElementById('cHitChance').textContent = mode === 'fracture'
+        ? `${(hitProb * 100).toFixed(1)}% (1 in ${affixes})`
+        : `${(hitProb * 100).toFixed(0)}% (prefix route)`;
+      document.getElementById('cExpTries').textContent = `${expTries.toFixed(1)}×`;
+      document.getElementById('cShotCost').textContent = `${shotCost.toFixed(2)} div`;
+      document.getElementById('cLockCost').textContent = `${lockCost.toFixed(2)} div`;
+      document.getElementById('cFinishCost').textContent = `${finishCost.toFixed(2)} div`;
+      document.getElementById('cTotalCost').textContent = `${totalCost.toFixed(2)} div`;
+
+      const pEl = document.getElementById('cProfit');
+      pEl.textContent = `${profit >= 0 ? '+' : ''}${profit.toFixed(2)} div`;
+      pEl.className = `v ${profit >= 8 ? 'jade' : profit >= -2 ? 'gold' : 'coral'}`;
+      document.getElementById('cBailOut').textContent = `${bailDiv.toFixed(1)} div`;
+
+      const pct = askDiv > 0 ? Math.min(100, Math.max(6, (totalCost / askDiv) * 100)) : 100;
+      const bar = document.getElementById('cBar');
+      bar.style.width = `${pct}%`;
+      bar.style.background = profit >= 8
+        ? 'linear-gradient(90deg, var(--gold), var(--jade))'
+        : profit >= -2
+        ? 'linear-gradient(90deg, var(--amber), var(--gold))'
+        : 'linear-gradient(90deg, var(--coral), #ff9c94)';
+      document.getElementById('cBarLabel').textContent = `${pct.toFixed(0)}%`;
+
+      const banner = document.getElementById('cVerdict');
+      const vText = document.getElementById('cVerdictText');
+      const vEdge = document.getElementById('cVerdictEdge');
+      if (profit >= 8) { banner.className = 'verdict-banner verdict-craft'; vText.textContent = 'CRAFT — Strong +EV'; }
+      else if (profit >= -2) { banner.className = 'verdict-banner verdict-marginal'; vText.textContent = 'MARGINAL — Snipe Base'; }
+      else { banner.className = 'verdict-banner verdict-buy'; vText.textContent = 'BUY — Finished Beats EV'; }
+      vEdge.textContent = `${profit >= 0 ? '+' : ''}${profit.toFixed(1)} div`;
+
+      const levelLabel = type === 'staff' ? '+4 / +5 Spell Skills' : '+3 / +4 Spell Skills';
+      document.getElementById('cNote').textContent = mode === 'fracture'
+        ? `Target pool has ${affixes} affixes. Always trim to 4 affixes before firing a Fracturing Orb at ${levelLabel}.`
+        : `Safe non-fracture route preserves liquidity; skip Omen of Light unless the ${levelLabel} prefix is already strong.`;
+
+      // Render Prefix / Suffix Slot Preview
+      const prefixes = [
+        { text: `${levelLabel} (PREFIX)`, cls: mode === 'fracture' ? 'locked' : 'desecrated', badge: mode === 'fracture' ? 'FRAC TARGET' : 'LOCKED' },
+        { text: 'T1 %Spell / Elemental Damage', cls: 'locked', badge: 'ESSENCE' },
+        { text: includeLight ? 'Desecrated Prefix (Redo w/ Light)' : 'Open Prefix / Sinistral Necromancy', cls: 'desecrated', badge: 'WELL OF SOULS' }
+      ];
+      const suffixes = [
+        { text: useAnvil ? "Transcendent Alloy (Verisium Anvil)" : 'T1–T2 Cast Speed', cls: useAnvil ? 'locked' : 'open', badge: useAnvil ? 'ANVIL' : 'TARGET' },
+        { text: 'Spell Crit Chance / Multi', cls: 'open', badge: 'DEXTRAL EXALT' },
+        { text: affixes >= 5 ? 'Filler Suffix (Lowers Frac Odds!)' : 'Open Suffix Slot', cls: affixes >= 5 ? 'dead' : 'open', badge: affixes >= 5 ? 'RISK' : 'OPEN' }
+      ];
+      document.getElementById('cSlotPreview').innerHTML = `
+        <div class="slot-box">
+          <h4>Prefixes (Sinistral Omens)</h4>
+          ${prefixes.map(x => `<div class="affix-pill ${x.cls}"><span>${x.text}</span><span class="mono" style="font-size:0.65rem;">${x.badge}</span></div>`).join('')}
+        </div>
+        <div class="slot-box">
+          <h4>Suffixes (Dextral Omens)</h4>
+          ${suffixes.map(x => `<div class="affix-pill ${x.cls}"><span>${x.text}</span><span class="mono" style="font-size:0.65rem;">${x.badge}</span></div>`).join('')}
+        </div>
+      `;
+    }
+
+    let simHits = 0, simTries = 0;
+    function rollFractureSim() {
+      const affixes = Math.min(6, Math.max(4, Math.round(cVal('cAffixes'))));
+      simTries += 1;
+      const hit = Math.random() < (1 / affixes);
+      if (hit) simHits += 1;
+      const el = document.getElementById('cRollLog');
+      el.textContent = `Roll #${simTries}: ${hit ? 'HIT +Spell Prefix!' : 'Missed (hit junk mod)'} · Session: ${simHits}/${simTries} (${((simHits/simTries)*100).toFixed(0)}%)`;
+      el.style.color = hit ? 'var(--jade)' : 'var(--coral)';
+    }
+    function resetFractureSim() {
+      simHits = 0; simTries = 0;
+      const el = document.getElementById('cRollLog');
+      el.textContent = 'No simulated rolls yet.';
+      el.style.color = 'var(--ash)';
+    }
+
+    const COACH_NODES = {
+      start: {
+        crumb: 'Base Check',
+        title: 'Is your Wand or Staff ilvl 81+ with a clean prefix/suffix state?',
+        body: 'Verify no Corrupted, no Sanctified, and no unwanted Fractured mod. Spell Gem Levels are strictly PREFIXES on both Wands (+3/+4) and Staves (+4/+5).',
+        threshold: 'Bailout Rule: Do NOT spend a Fracturing Orb or Omen of Light on an ilvl 79 or lower base.',
+        choices: [
+          { title: 'Yes — Clean ilvl 81+ base', sub: 'Seed +Spell prefix with Essence of Sorcery', next: 'seed' },
+          { title: 'No — ilvl 75–80 leveling stick', sub: 'Take the cheap progression route', next: 'budget' }
+        ]
+      },
+      seed: {
+        crumb: 'Step 2 · Prefix Core',
+        title: 'Did you land +3/+4 (Wand) or +4/+5 (Staff) Spell Skills as a prefix?',
+        body: 'Use Perfect Essence of Sorcery + Omen of Sinistral Exaltation to pressure the prefix pool. Avoid Dextral Exaltation until prefixes are settled.',
+        threshold: 'Affix Count Check: Stop at 4 affixes if you plan to fire a Fracturing Orb.',
+        choices: [
+          { title: 'Yes — +Spell prefix landed', sub: 'Decide: Fracturing Orb lock vs Safe Omen finish', next: 'lock_choice' },
+          { title: 'No — Prefixes missed', sub: 'Try Sinistral Annulment or reset base', next: 'reset_base' }
+        ]
+      },
+      lock_choice: {
+        crumb: 'Step 3 · Lock Decision',
+        title: 'How many total affixes are currently on the rare?',
+        body: 'A 4-affix rare gives 25% fracture odds. A 5-affix rare drops to 20%, and a 6-affix rare drops to 16.7%.',
+        threshold: 'Math Gate: If 5–6 affixes and you cannot safely trim, skip Fracturing Orb and finish with Sinistral Necromancy.',
+        choices: [
+          { title: '4 affixes — Fire Fracturing Orb (25%)', sub: 'High-upside endgame lock', next: 'frac_result' },
+          { title: '5–6 affixes / Low bankroll', sub: 'Proceed directly to Desecrate + Anvil suffixes', next: 'desecrate' }
+        ]
+      },
+      frac_result: {
+        crumb: 'Fracture Result',
+        title: 'Did the Fracturing Orb lock your +Spell Skills prefix?',
+        body: 'If YES, you just locked a trophy base. If NO, stop sinking currency into it — recover what you can by selling the fractured base.',
+        threshold: 'Discipline Rule: Never chase a dead fracture with Omen of Light.',
+        choices: [
+          { title: 'HIT — +Spell Prefix Fractured!', sub: 'Move to Well of Souls Desecration', next: 'desecrate' },
+          { title: 'MISS — Junk Mod Fractured', sub: 'Bail out cleanly & list base', next: 'bailout' }
+        ]
+      },
+      desecrate: {
+        crumb: 'Step 4 · Well of Souls',
+        title: 'After Sinistral Necromancy + Abyssal Echoes, did you hit a keeper prefix?',
+        body: 'On a fractured +4/+5 stick, a missed Desecrate can be rescued cleanly with Omen of Light + Orb of Annulment (strips ONLY the Desecrated mod).',
+        threshold: 'Recovery Cost: ~16 div for Omen of Light + Annulment. Worth it ONLY on already-fractured or T1-double bases.',
+        choices: [
+          { title: 'Yes — Keeper prefix landed!', sub: 'Move to Transcendent Alloy / Suffix finish', next: 'suffix_finish' },
+          { title: 'Missed — Fractured trophy base', sub: 'Use Omen of Light + Annulment once', next: 'light_recover' },
+          { title: 'Missed — Unfractured mid base', sub: 'Bail out instead of spending 16 div', next: 'bailout' }
+        ]
+      },
+      light_recover: {
+        crumb: 'Omen of Light Recovery',
+        title: 'Strip ONLY the Desecrated mod and re-roll Well of Souls',
+        body: 'Activate Omen of Light + Orb of Annulment. Then repeat Omen of Sinistral Necromancy + Ancient Jawbone + Omen of Abyssal Echoes.',
+        threshold: 'Hard Cap: Limit yourself to 1–2 recovery passes unless building a 150+ div staff.',
+        choices: [{ title: 'Back to Desecrate Reveal', sub: 'Evaluate the new 6 options', next: 'desecrate' }]
+      },
+      suffix_finish: {
+        crumb: 'Step 5 · Anvil & Finish',
+        title: 'Finish suffixes at Farrow’s Verisium Anvil',
+        body: 'On Staves, apply Transcendent Alloy for your Verisium Remnant caster suffix. Fill remaining suffix slots with Omen of Dextral Exaltation + Perfect Exalted Orb. Use Omen of Whittling + Greater Chaos Orb only after hovering.',
+        threshold: 'Final Polish: Arcanist’s Etcher to 20% + Artificer’s Orb sockets + caster runes.',
+        choices: [{ title: 'Start Another Caster Craft', sub: 'Reset decision tree', next: 'start' }]
+      },
+      reset_base: {
+        crumb: 'Prefix Miss',
+        title: 'Clean prefix miss before locking',
+        body: 'Either fire one Omen of Sinistral Annulment to reopen a prefix slot, or sell the base and pick up a fresh ilvl 81+ stick.',
+        threshold: 'Keep total base resets cheaper than the cost of a Fracturing Orb.',
+        choices: [{ title: 'Restart Tree', sub: 'Evaluate next base', next: 'start' }]
+      },
+      budget: {
+        crumb: 'Budget Route',
+        title: 'Stop early — Great self-use progression stick',
+        body: 'Use Greater Essence of Sorcery + Omen of Sinistral Exaltation + Greater Exalted Orb. Do not spend div on Fracturing Orb or Omen of Light below ilvl 81.',
+        threshold: 'Cost stays around 1.5–4 div.',
+        choices: [{ title: 'Restart Tree', sub: 'Switch to ilvl 81+ endgame craft', next: 'start' }]
+      },
+      bailout: {
+        crumb: 'Bailout',
+        title: 'Cut Losses & Protect Your Bankroll',
+        body: 'Finish cheaply with a Greater Exalted Orb and list the stick at its intrinsic floor. Refusing bad recovery slams keeps caster crafting profitable over volume.',
+        threshold: 'Save Omen of Light and Whittling for fractured +4/+5 winners.',
+        choices: [{ title: 'Restart Tree', sub: 'Next craft', next: 'start' }]
+      }
+    };
+
+    let coachHistory = ['start'];
+    function renderCoach() {
+      const node = COACH_NODES[coachHistory[coachHistory.length - 1]];
+      document.getElementById('coachCrumbs').innerHTML = coachHistory.map(k => `<span class="crumb">${COACH_NODES[k].crumb}</span>`).join('');
+      document.getElementById('coachTitle').textContent = node.title;
+      document.getElementById('coachBody').textContent = node.body;
+      document.getElementById('coachThreshold').textContent = node.threshold;
+      document.getElementById('coachChoices').innerHTML = node.choices.map(c => `<button type="button" class="choice-card" onclick="coachGo('${c.next}')"><span class="c-title">${c.title}</span><span class="c-sub">${c.sub}</span></button>`).join('');
+    }
+    function coachGo(next) { if (next === 'start' && coachHistory.length > 1) coachHistory = ['start']; else coachHistory.push(next); renderCoach(); }
+    function coachBack() { if (coachHistory.length > 1) { coachHistory.pop(); renderCoach(); } }
+    function coachReset() { coachHistory = ['start']; renderCoach(); }
+
+    const REGEXES = [
+      { label: 'Stash: +3/+4/+5 Spell Skill Caster Sticks', meta: 'Prefix gem hunt', rx: '"\\+[3-5] to Level of all (?:Spell|Fire|Cold|Lightning|Chaos|Physical) Skills"' },
+      { label: 'Exclude Corrupted / Sanctified / Bad Fractures', meta: 'Base safety filter', rx: '"!Corrupted|Sanctified"' },
+      { label: 'Highlight Cast Speed + Spell Damage Keepers', meta: 'Finished comp scan', rx: '"increased Cast Speed" "increased Spell Damage"' },
+      { label: 'Stash: Caster Omen & Recovery Kit', meta: 'Quick tab grab', rx: '"Sinistral (?:Exaltation|Necromancy|Annulment)|Abyssal Echoes|Omen of Light|Whittling"' }
+    ];
+    function renderRegexes() {
+      document.getElementById('regexGrid').innerHTML = REGEXES.map((r, i) => `
+        <div class="panel" style="padding:0.95rem 1.05rem;">
+          <div style="display:flex;justify-content:space-between;gap:0.5rem;margin-bottom:0.42rem;">
+            <strong style="font-size:0.86rem;color:#fbf3e6;">${r.label}</strong>
+            <span class="tag tag-jade">${r.meta}</span>
+          </div>
+          <div class="regex-box"><code class="regex-str" id="rx-${i}"></code><button type="button" class="copy-btn" onclick="copyText(${i}, this)">Copy</button></div>
+        </div>
+      `).join('');
+      REGEXES.forEach((r, i) => { document.getElementById(`rx-${i}`).textContent = r.rx; });
+    }
+    function copyText(i, btn) {
+      const txt = REGEXES[i].rx;
+      navigator.clipboard?.writeText(txt).catch(() => { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); });
+      btn.textContent = 'Copied!'; btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1400);
+    }
+
+    const BASE_LINKS = [
+      { title: 'Clean ilvl 81+ Caster Wand', desc: 'Unfractured, non-corrupted Wand base ready for Sorcery.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22category%22%3A%7B%22option%22%3A%22weapon.wand%22%7D%2C%22ilvl%22%3A%7B%22min%22%3A81%7D%7D%7D%2C%22misc_filters%22%3A%7B%22filters%22%3A%7B%22corrupted%22%3A%7B%22option%22%3A%22false%22%7D%2C%22fractured_item%22%3A%7B%22option%22%3A%22false%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Clean ilvl 81+ Caster Staff', desc: 'Unfractured, non-corrupted Staff base for +4/+5 ceiling.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22category%22%3A%7B%22option%22%3A%22weapon.staff%22%7D%2C%22ilvl%22%3A%7B%22min%22%3A81%7D%7D%7D%2C%22misc_filters%22%3A%7B%22filters%22%3A%7B%22corrupted%22%3A%7B%22option%22%3A%22false%22%7D%2C%22fractured_item%22%3A%7B%22option%22%3A%22false%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Fractured ilvl 81+ Wand / Staff', desc: 'Skip 1-in-4 variance by shopping pre-fractured sticks.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22ilvl%22%3A%7B%22min%22%3A81%7D%7D%7D%2C%22misc_filters%22%3A%7B%22filters%22%3A%7B%22corrupted%22%3A%7B%22option%22%3A%22false%22%7D%2C%22fractured_item%22%3A%7B%22option%22%3A%22true%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' }
+    ];
+    const EXCHANGE_LINKS = [
+      { title: 'Perfect Essence of Sorcery ↔ ex', desc: 'Primary caster prefix essence', slug: 'perfect-essence-of-sorcery', have: 'exalted' },
+      { title: 'Fracturing Orb ↔ div', desc: '1-in-4 lock on 4-affix rare', slug: 'fracturing-orb', have: 'divine' },
+      { title: 'Omen of Sinistral Exaltation ↔ ex', desc: 'Forces prefix slam', slug: 'omen-of-sinistral-exaltation', have: 'exalted' },
+      { title: 'Omen of Sinistral Necromancy ↔ ex', desc: 'Forces prefix Desecration', slug: 'omen-of-sinistral-necromancy', have: 'exalted' },
+      { title: 'Omen of Abyssal Echoes ↔ div', desc: 'Double Well of Souls choices', slug: 'omen-of-abyssal-echoes', have: 'divine' },
+      { title: 'Omen of Light ↔ div', desc: 'Safe Desecrate-only annul', slug: 'omen-of-light', have: 'divine' }
+    ].map(it => ({
+      title: it.title, desc: it.desc,
+      url: `https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=${encodeURIComponent(JSON.stringify({ exchange: { status: { option: 'online' }, want: [it.slug], have: [it.have] } }))}`
+    }));
+
+    function renderLinks(id, list, cls) {
+      document.getElementById(id).innerHTML = list.map(it => `
+        <div class="trade-card">
+          <div><h4>${it.title}</h4><p>${it.desc}</p></div>
+          <a class="trade-link ${cls}" href="${it.url}" target="_blank" rel="noopener noreferrer"><span>Open on Trade2</span><span aria-hidden="true">&#8599;</span></a>
+        </div>
+      `).join('');
+    }
+
+    const CHECK_KEY = 'exile_mcp_caster_wands_staves_v1';
+    const CHECK_ITEMS = [
+      { title: '1. Confirm ilvl 81+ clean base (uncorrupted, unfractured)', desc: 'Siphoning/Volatile Wand or Ashen/Druidic/Reflecting Staff.' },
+      { title: '2. Remember: +Spell Skill Levels are PREFIXES', desc: 'Always use Omen of Sinistral Exaltation / Necromancy for gem levels.' },
+      { title: '3. Apply Perfect Essence of Sorcery', desc: 'Seed the rare cleanly before committing high-value omens.' },
+      { title: '4. Trim to EXACTLY 4 affixes before Fracturing Orb', desc: 'Protects full 25% (1-in-4) lock probability.' },
+      { title: '5. Desecrate prefix with Sinistral Necromancy + Abyssal Echoes', desc: 'Reveal 6 options at the Well of Souls.' },
+      { title: '6. Use Omen of Light ONLY on fractured/T1 keeper bases', desc: 'Annul cleanly removes just the Desecrated mod.' },
+      { title: '7. Install Transcendent Alloy at Farrow’s Verisium Anvil', desc: 'Verisium Remnant caster suffix on endgame Staves.' },
+      { title: '8. Finish Arcanist’s Etcher (20%), sockets, runes & price check', desc: 'Hover carefully before any Omen of Whittling + Greater Chaos Orb.' }
+    ];
+    function loadChecks() { try { return JSON.parse(localStorage.getItem(CHECK_KEY) || '{}'); } catch { return {}; } }
+    function saveChecks(s) { try { localStorage.setItem(CHECK_KEY, JSON.stringify(s)); } catch {} }
+    function renderChecklist() {
+      const s = loadChecks();
+      const done = CHECK_ITEMS.filter((_, i) => s[i]).length;
+      document.getElementById('checkSummary').textContent = `${done} / ${CHECK_ITEMS.length} Complete`;
+      document.getElementById('checkBar').style.width = `${(done / CHECK_ITEMS.length) * 100}%`;
+      document.getElementById('checklistBody').innerHTML = CHECK_ITEMS.map((it, i) => `
+        <label class="check-item ${s[i] ? 'done' : ''}">
+          <input type="checkbox" ${s[i] ? 'checked' : ''} onchange="toggleCheck(${i}, this.checked)" />
+          <span><span class="ci-title">${it.title}</span><span class="ci-desc">${it.desc}</span></span>
+        </label>
+      `).join('');
+    }
+    function toggleCheck(i, c) { const s = loadChecks(); s[i] = c; saveChecks(s); renderChecklist(); }
+    function resetChecklist() { saveChecks({}); renderChecklist(); }
+
+    recalcCaster();
+    renderCoach();
+    renderRegexes();
+    renderLinks('baseLinks', BASE_LINKS, 'gold');
+    renderLinks('exchangeLinks', EXCHANGE_LINKS, 'jade');
+    renderChecklist();
+  </script>
+</body>
+</html>

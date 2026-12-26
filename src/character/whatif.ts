@@ -1,4 +1,5 @@
 /** "What if" on a character: apply changes in Path of Building's own calculator and report before/after/delta. */
+import { POE2_BASE_SKILL_SLOTS, itemExtraSkillSlots } from "../pob/parser.js";
 import { runOp, resolveEngine, NoEngineError } from "../pob/engine.js";
 import { tradeItemText, type SearchListingItem, type TradeItem } from "../pob/tradeItem.js";
 import type { Character, CharacterStats, SkillDps } from "./model.js";
@@ -87,6 +88,65 @@ export function whatIfWarnings(b: CharacterStats, a: CharacterStats): string[] {
   return w;
 }
 
+/** Context-aware warnings for gear swaps that headline DPS/EHP deltas hide (Unset Ring skill slots, Herald of Thunder flat Lightning). */
+export function whatIfGearChangeWarnings(character: Character, changes: WhatIfChange[]): string[] {
+  const warnings: string[] = [];
+  const hasHeraldOfThunder = character.skills.some(
+    (s) => s.enabled && s.gems.some((g) => g.enabled && !g.support && /\bherald of thunder\b/i.test(g.name)),
+  );
+  const usedNonGrantedSkills = character.skills.filter(
+    (s) => s.enabled && s.gems.some((g) => g.enabled && !g.support),
+  ).length;
+  const ringItems = new Map(
+    character.items.filter((i) => /^Ring\s+[12]$/i.test(i.slot)).map((i) => [i.slot, i]),
+  );
+
+  for (const ch of changes) {
+    if (ch.type !== "equip_item" || !/^Ring\s+[12]$/i.test(ch.slot)) continue;
+    const prev = ringItems.get(ch.slot);
+    if (!prev) continue;
+    const newText = ch.item_text?.trim() || (ch.trade_item ? tradeItemText(ch.trade_item) : "");
+    const prevExtra = itemExtraSkillSlots({
+      base: prev.base,
+      implicits: prev.mods.implicit,
+      explicits: prev.mods.explicit,
+    });
+    const newIsUnset =
+      /\bunset\s+ring\b/i.test(newText) ||
+      /\+\s*\d+\s+to\s+Skill\s+Slots?\b|\bGrants\s+\d+\s+(?:additional|extra)\s+Skill\s+Slots?\b|\bHas\s+\d+\s+extra\s+Skill\s+Slots?\b/i.test(newText);
+
+    if (prevExtra > 0 && !newIsUnset) {
+      let remainingExtra = 0;
+      for (const [slot, item] of ringItems) {
+        if (slot === ch.slot) continue;
+        remainingExtra += itemExtraSkillSlots({
+          base: item.base,
+          implicits: item.mods.implicit,
+          explicits: item.mods.explicit,
+        });
+      }
+      const remainingCap = POE2_BASE_SKILL_SLOTS + remainingExtra;
+      if (usedNonGrantedSkills > remainingCap) {
+        warnings.push(
+          `Replacing ${ch.slot} (${prev.name}, ${prev.base}) drops the +${prevExtra} Skill Slot implicit while ~${usedNonGrantedSkills} active skill groups are enabled (remaining capacity ~${remainingCap}). Keep an Unset Ring base or drop a skill gem.`,
+        );
+      }
+    }
+
+    if (hasHeraldOfThunder) {
+      const prevMods = [...prev.mods.implicit, ...prev.mods.explicit, ...prev.mods.fractured, ...prev.mods.desecrated].join("\n");
+      const prevHasFlatLight = /Adds\s+\d+\s+to\s+\d+\s+Lightning\s+damage\s+to\s+Attacks/i.test(prevMods);
+      const newHasFlatLight = /Adds\s+\d+\s+to\s+\d+\s+Lightning\s+damage\s+to\s+Attacks/i.test(newText);
+      if (prevHasFlatLight && !newHasFlatLight) {
+        warnings.push(
+          `Replacing ${ch.slot} (${prev.name}) removes flat Lightning damage to Attacks while Herald of Thunder is enabled; verify you still have a Shock source.`,
+        );
+      }
+    }
+  }
+  return warnings;
+}
+
 export function buildWhatIfReport(raw: RawWhatIf, character: Character, changes: WhatIfChange[]) {
   const b = raw.before.stats, a = raw.after.stats;
   const mainBefore = raw.before.skills.find((s) => s.main), mainAfter = raw.after.skills.find((s) => s.main);
@@ -104,7 +164,7 @@ export function buildWhatIfReport(raw: RawWhatIf, character: Character, changes:
     resistances: Object.fromEntries(RES.map((r) => [r.toLowerCase(), diff(b[`${r}Resist` as keyof CharacterStats], a[`${r}Resist` as keyof CharacterStats])])),
     attributes: Object.fromEntries((["Str", "Dex", "Int"] as const).map((k) => [k.toLowerCase(), { have: diff(b[k], a[k]), required: diff(b[`Req${k}` as keyof CharacterStats], a[`Req${k}` as keyof CharacterStats]), met_after: typeof a[k] === "number" && typeof a[`Req${k}` as keyof CharacterStats] === "number" ? (a[k] as number) >= (a[`Req${k}` as keyof CharacterStats] as number) : null }])),
     max_hit_taken: Object.fromEntries(HITS.map((t) => [t.toLowerCase(), diff(b[`${t}MaximumHitTaken` as keyof CharacterStats], a[`${t}MaximumHitTaken` as keyof CharacterStats])])),
-    warnings: [...whatIfWarnings(b, a), ...(raw.warnings ?? [])],
+    warnings: [...whatIfWarnings(b, a), ...whatIfGearChangeWarnings(character, changes), ...(raw.warnings ?? [])],
   };
 }
 

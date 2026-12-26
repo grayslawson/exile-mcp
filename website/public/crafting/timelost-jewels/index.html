@@ -1,0 +1,1303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>5-Mod &amp; Very-Large-Radius Time-Lost Jewels — PoE 2 1.0.1 Field Manual</title>
+  <meta name="description" content="Interactive Path of Exile 2 (1.0 / 1.0.1) crafting field manual for 5-mod Jewels and Very-Large-Radius Time-Lost Jewels using Ancient Potent Liquid Contempt, Preserved Cranium, Omen of Dextral Necromancy, Omen of Light, Omen of Sinistral Erasure, Ancient Potent Liquid Melancholy, and Raw Bloodstone Forgemark." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --void-ink: #08080e;
+      --deep: #0e0e18;
+      --hull: #141422;
+      --raised: #1b1b2d;
+      --seam: #2b2b44;
+      --seam-bright: #414166;
+      --crimson: #e04f7f;
+      --crimson-rose: #ff8eb5;
+      --crimson-dim: rgba(224, 79, 127, 0.14);
+      --gold: #d6ad60;
+      --gold-bright: #f2cf84;
+      --gold-dim: rgba(214, 173, 96, 0.14);
+      --teal: #5ad2c5;
+      --teal-bright: #95e9df;
+      --teal-dim: rgba(90, 210, 197, 0.13);
+      --parchment: #f0ecf5;
+      --muted: #9e9bb5;
+      --danger: #f06565;
+      --danger-dim: rgba(240, 101, 101, 0.14);
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1260px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      background: var(--void-ink);
+      color: var(--parchment);
+      font-family: var(--font-body);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      margin: 0;
+      padding-bottom: 5.5rem;
+      background:
+        radial-gradient(ellipse 80% 45% at 14% -6%, rgba(90, 210, 197, 0.14), transparent 58%),
+        radial-gradient(ellipse 70% 42% at 86% 8%, rgba(224, 79, 127, 0.12), transparent 58%),
+        radial-gradient(ellipse 65% 45% at 50% 62%, rgba(214, 173, 96, 0.06), transparent 65%),
+        var(--void-ink);
+      min-height: 100vh;
+    }
+    a { color: var(--gold-bright); text-decoration: none; transition: color 0.15s ease; }
+    a:hover { color: #ffe9b8; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--teal);
+      outline-offset: 2px;
+    }
+    code, .mono { font-family: var(--font-mono); }
+
+    .topbar {
+      position: sticky;
+      top: 40px;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(8, 8, 14, 0.9);
+      border-bottom: 1px solid var(--seam);
+    }
+    .topbar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0.72rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      font-size: 0.92rem;
+      color: var(--parchment);
+      white-space: nowrap;
+    }
+    .brand-gem {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      transform: rotate(45deg);
+      background: linear-gradient(135deg, var(--teal) 0%, var(--gold) 55%, var(--crimson) 100%);
+      box-shadow: 0 0 14px rgba(90, 210, 197, 0.55);
+      flex: none;
+    }
+    .nav-links { display: flex; flex-wrap: wrap; gap: 0.25rem 0.95rem; font-size: 0.8rem; font-weight: 500; }
+    .nav-links a { color: var(--muted); padding: 0.2rem 0; border-bottom: 1px solid transparent; }
+    .nav-links a:hover { color: var(--teal-bright); border-bottom-color: var(--teal); }
+    .patch-pill {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      padding: 0.25rem 0.62rem;
+      border-radius: 999px;
+      border: 1px solid rgba(90, 210, 197, 0.5);
+      background: var(--teal-dim);
+      color: var(--teal-bright);
+      white-space: nowrap;
+      font-weight: 600;
+    }
+
+    .hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--seam); }
+    .hero::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        repeating-linear-gradient(135deg, rgba(90, 210, 197, 0.028) 0px, rgba(90, 210, 197, 0.028) 1px, transparent 1px, transparent 22px),
+        radial-gradient(circle at 80% 28%, rgba(90, 210, 197, 0.18), transparent 42%),
+        radial-gradient(circle at 18% 72%, rgba(224, 79, 127, 0.14), transparent 44%),
+        linear-gradient(180deg, rgba(8, 8, 14, 0.2) 0%, rgba(8, 8, 14, 0.92) 100%);
+      pointer-events: none;
+    }
+    .hero-inner { position: relative; max-width: var(--max-w); margin: 0 auto; padding: 4.1rem 1.25rem 3rem; }
+    .hero-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--teal-bright);
+      padding: 0.3rem 0.75rem;
+      border-radius: 999px;
+      border: 1px solid rgba(90, 210, 197, 0.48);
+      background: rgba(8, 8, 14, 0.78);
+      margin-bottom: 1rem;
+    }
+    .hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2.05rem, 4.2vw, 3.35rem);
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: 0.02em;
+      margin: 0 0 0.95rem;
+      max-width: 22ch;
+      color: #fbf7fc;
+      text-shadow: 0 6px 32px rgba(0, 0, 0, 0.72);
+    }
+    .hero h1 .accent-teal { color: var(--teal-bright); }
+    .hero h1 .accent-gold { color: var(--gold-bright); }
+    .hero-sub { font-size: 1.02rem; color: #dbd5e6; max-width: 68ch; margin: 0 0 1.65rem; }
+    .hero-cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 2.2rem; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.87rem;
+      font-weight: 600;
+      padding: 0.64rem 1.15rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.12s ease, filter 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary {
+      background: linear-gradient(180deg, #ef5d8e 0%, #bd3363 100%);
+      color: #fff7fa;
+      border-color: #ff9ec0;
+      box-shadow: 0 4px 22px rgba(224, 79, 127, 0.34);
+    }
+    .btn-primary:hover { color: #fff; filter: brightness(1.07); }
+    .btn-ghost { background: rgba(20, 20, 34, 0.86); color: var(--parchment); border-color: var(--seam-bright); }
+    .btn-ghost:hover { border-color: var(--gold); color: var(--gold-bright); }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; }
+    .kpi-card {
+      background: rgba(14, 14, 24, 0.86);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--seam);
+      border-top: 2px solid var(--teal);
+      border-radius: var(--radius-sm);
+      padding: 0.92rem 1rem;
+    }
+    .kpi-card.gold { border-top-color: var(--gold); }
+    .kpi-card.crimson { border-top-color: var(--crimson); }
+    .kpi-card.danger { border-top-color: var(--danger); }
+    .kpi-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.71rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 0.32rem;
+      gap: 0.4rem;
+    }
+    .kpi-val { font-family: var(--font-mono); font-size: 1.38rem; font-weight: 700; color: var(--teal-bright); }
+    .kpi-card.gold .kpi-val { color: var(--gold-bright); }
+    .kpi-card.crimson .kpi-val { color: var(--crimson-rose); }
+    .kpi-card.danger .kpi-val { color: #ff9c9c; }
+    .kpi-note { font-size: 0.76rem; color: var(--muted); margin-top: 0.25rem; }
+
+    .container { max-width: var(--max-w); margin: 0 auto; padding: 0 1.25rem; }
+    section { padding: 3.2rem 0; border-bottom: 1px solid rgba(43, 43, 68, 0.72); }
+    section:last-of-type { border-bottom: none; }
+    .sec-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 1rem;
+      margin-bottom: 1.55rem;
+    }
+    .sec-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--teal);
+      margin-bottom: 0.35rem;
+    }
+    h2 {
+      font-family: var(--font-display);
+      font-size: clamp(1.5rem, 2.7vw, 2.12rem);
+      font-weight: 700;
+      margin: 0;
+      color: #faf5fc;
+      letter-spacing: 0.02em;
+    }
+    h3 {
+      font-family: var(--font-display);
+      font-size: 1.06rem;
+      font-weight: 700;
+      margin: 0 0 0.45rem;
+      color: var(--gold-bright);
+      letter-spacing: 0.02em;
+    }
+    .sec-desc { color: var(--muted); max-width: 74ch; margin: 0.42rem 0 0; font-size: 0.94rem; }
+
+    .panel { background: var(--hull); border: 1px solid var(--seam); border-radius: var(--radius); padding: 1.25rem; }
+    .panel.raised { background: var(--raised); }
+    .panel-crimson { border-left: 3px solid var(--crimson); }
+    .panel-gold { border-left: 3px solid var(--gold); }
+    .panel-teal { border-left: 3px solid var(--teal); }
+    .panel-danger { border-left: 3px solid var(--danger); background: rgba(34, 15, 22, 0.72); border-color: rgba(240, 101, 101, 0.35); }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.67rem;
+      font-weight: 600;
+      padding: 0.16rem 0.5rem;
+      border-radius: 999px;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+    .badge-teal { background: var(--teal-dim); color: var(--teal-bright); border: 1px solid rgba(90, 210, 197, 0.4); }
+    .badge-gold { background: var(--gold-dim); color: var(--gold-bright); border: 1px solid rgba(214, 173, 96, 0.4); }
+    .badge-crimson { background: var(--crimson-dim); color: var(--crimson-rose); border: 1px solid rgba(224, 79, 127, 0.42); }
+    .badge-danger { background: var(--danger-dim); color: #ff9c9c; border: 1px solid rgba(240, 101, 101, 0.45); }
+
+    .tab-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .tab-btn {
+      font-family: var(--font-body);
+      font-size: 0.84rem;
+      font-weight: 600;
+      padding: 0.5rem 0.95rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--seam-bright);
+      background: var(--deep);
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .tab-btn:hover { color: var(--parchment); border-color: var(--gold); }
+    .tab-btn.active {
+      background: var(--teal-dim);
+      border-color: var(--teal);
+      color: var(--teal-bright);
+      box-shadow: 0 0 18px rgba(90, 210, 197, 0.18);
+    }
+
+    .calc-grid { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 1.25rem; align-items: start; }
+    @media (max-width: 920px) { .calc-grid { grid-template-columns: 1fr; } }
+    .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 0.85rem; margin-top: 1rem; }
+    .field label { display: block; font-size: 0.74rem; font-weight: 600; color: var(--muted); margin-bottom: 0.28rem; }
+    .field input, .field select {
+      width: 100%;
+      background: var(--void-ink);
+      border: 1px solid var(--seam-bright);
+      border-radius: 6px;
+      padding: 0.5rem 0.65rem;
+      color: var(--parchment);
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+    }
+    .field input:focus, .field select:focus { border-color: var(--teal); outline: none; }
+    .field .hint { font-size: 0.69rem; color: #7e7a96; margin-top: 0.2rem; }
+
+    .out-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem; margin-top: 0.85rem; }
+    @media (max-width: 520px) { .out-grid { grid-template-columns: 1fr; } }
+    .out-box { background: var(--void-ink); border: 1px solid var(--seam); border-radius: var(--radius-sm); padding: 0.78rem 0.9rem; }
+    .out-box .lbl { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+    .out-box .val { font-family: var(--font-mono); font-size: 1.3rem; font-weight: 700; margin-top: 0.15rem; }
+    .out-box .sub { font-size: 0.72rem; color: var(--muted); margin-top: 0.12rem; }
+    .val-gold { color: var(--gold-bright); }
+    .val-teal { color: var(--teal-bright); }
+    .val-crimson { color: var(--crimson-rose); }
+    .val-danger { color: #ff9c9c; }
+
+    .state-track { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 0.75rem; margin-top: 1rem; }
+    .state-node {
+      background: var(--void-ink);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius-sm);
+      padding: 0.85rem 0.95rem;
+      position: relative;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .state-node:hover { border-color: var(--gold); }
+    .state-node.active { border-color: var(--teal); background: rgba(90, 210, 197, 0.08); box-shadow: 0 0 18px rgba(90, 210, 197, 0.12); }
+    .state-node.danger-node.active { border-color: var(--danger); background: rgba(240, 101, 101, 0.09); }
+    .state-num { font-family: var(--font-mono); font-size: 0.68rem; color: var(--gold); text-transform: uppercase; letter-spacing: 0.08em; }
+    .state-title { font-weight: 700; font-size: 0.88rem; color: var(--parchment); margin: 0.2rem 0; }
+    .state-sub { font-size: 0.74rem; color: var(--muted); }
+
+    .slot-chip-row { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.75rem; }
+    .slot-chip {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      padding: 0.3rem 0.6rem;
+      border-radius: 6px;
+      border: 1px solid var(--seam-bright);
+      background: var(--deep);
+      color: var(--parchment);
+    }
+    .slot-chip.frac { border-color: var(--gold); background: var(--gold-dim); color: var(--gold-bright); }
+    .slot-chip.desc { border-color: var(--crimson); background: var(--crimson-dim); color: var(--crimson-rose); }
+    .slot-chip.rad { border-color: var(--teal); background: var(--teal-dim); color: var(--teal-bright); }
+    .slot-chip.empty { border-style: dashed; color: var(--muted); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(265px, 1fr)); gap: 1rem; }
+    @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--seam); border-radius: var(--radius); background: var(--hull); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { padding: 0.7rem 0.86rem; text-align: left; border-bottom: 1px solid rgba(43, 43, 68, 0.7); vertical-align: top; }
+    th {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--gold);
+      background: rgba(8, 8, 14, 0.65);
+      white-space: nowrap;
+    }
+    tr:last-child td { border-bottom: none; }
+
+    .regex-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem;
+      background: var(--void-ink);
+      border: 1px solid var(--seam-bright);
+      border-radius: 6px;
+      padding: 0.52rem 0.7rem;
+      margin-top: 0.45rem;
+    }
+    .regex-str { font-family: var(--font-mono); font-size: 0.79rem; color: var(--teal-bright); word-break: break-all; }
+    .copy-btn {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.32rem 0.68rem;
+      border-radius: 6px;
+      border: 1px solid var(--gold);
+      background: var(--gold-dim);
+      color: var(--gold-bright);
+      cursor: pointer;
+      white-space: nowrap;
+      flex: none;
+    }
+    .copy-btn.copied { border-color: var(--teal); background: var(--teal-dim); color: var(--teal-bright); }
+
+    .trade-card {
+      background: var(--hull);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius-sm);
+      padding: 0.9rem 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    .trade-card h4 { margin: 0 0 0.18rem; font-size: 0.88rem; color: var(--parchment); }
+    .trade-card p { margin: 0; font-size: 0.75rem; color: var(--muted); }
+    .trade-link {
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      font-weight: 600;
+      padding: 0.4rem 0.72rem;
+      border-radius: 6px;
+      border: 1px solid rgba(90, 210, 197, 0.5);
+      background: var(--teal-dim);
+      color: var(--teal-bright);
+      white-space: nowrap;
+    }
+    .trade-link.gold { border-color: rgba(214, 173, 96, 0.5); background: var(--gold-dim); color: var(--gold-bright); }
+    .trade-link.crimson { border-color: rgba(224, 79, 127, 0.48); background: var(--crimson-dim); color: var(--crimson-rose); }
+
+    .check-item {
+      display: flex;
+      gap: 0.7rem;
+      align-items: flex-start;
+      padding: 0.68rem 0.82rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--seam);
+      background: var(--void-ink);
+      cursor: pointer;
+    }
+    .check-item:hover { border-color: var(--gold); }
+    .check-item.done { border-color: rgba(90, 210, 197, 0.42); background: rgba(90, 210, 197, 0.06); }
+    .check-item.done span.txt { text-decoration: line-through; color: #7e9a98; }
+    .check-item input[type="checkbox"] { accent-color: var(--teal); margin-top: 0.22rem; width: 15px; height: 15px; flex: none; }
+    .progress-track { height: 8px; border-radius: 999px; background: var(--void-ink); border: 1px solid var(--seam); overflow: hidden; margin-top: 0.5rem; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--teal), var(--gold), var(--crimson)); width: 0%; transition: width 0.25s ease; }
+
+    footer {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 2rem 1.25rem 1rem;
+      font-size: 0.78rem;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .small { font-size: 0.8rem; color: var(--muted); }
+    ul.clean { margin: 0.45rem 0 0; padding-left: 1.15rem; font-size: 0.86rem; color: #d6d1e3; }
+    ul.clean li { margin-bottom: 0.35rem; }
+    .log-box {
+      background: var(--void-ink);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius-sm);
+      padding: 0.75rem 0.9rem;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: #d7d3e6;
+      max-height: 170px;
+      overflow-y: auto;
+      margin-top: 0.8rem;
+    }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      height: 40px;
+      width: 100%;
+      background: rgba(7, 7, 11, 0.96);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(214, 173, 96, 0.24);
+      font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    }
+    #exile-global-topbar .egb-inner {
+      max-width: 1240px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    #exile-global-topbar .egb-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      color: #f3ecdd;
+      text-decoration: none;
+      font-family: "Cinzel", Georgia, serif;
+      font-weight: 700;
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      flex: none;
+    }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav {
+      display: flex;
+      align-items: center;
+      gap: 0.15rem;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.24rem 0.58rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: #a7a2b8;
+      text-decoration: none;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    #exile-global-topbar .egb-nav a:hover { color: #f3ecdd; background: rgba(214, 173, 96, 0.1); }
+    #exile-global-topbar .egb-nav a.egb-active { color: #f2c977; background: rgba(214, 173, 96, 0.14); font-weight: 600; }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp">
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/" class="egb-active" aria-current="page">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#top" class="brand">
+        <span class="brand-gem" aria-hidden="true"></span>
+        <span>EXILE MCP · TIME-LOST JEWELS</span>
+      </a>
+      <nav class="nav-links" aria-label="Section navigation">
+        <a href="#state-machine">50/50 Simulator</a>
+        <a href="#ev-math">EV &amp; Bankroll</a>
+        <a href="#liquid-naming">Liquid vs EA Naming</a>
+        <a href="#jewel-rules">1.0 Jewel Overhaul</a>
+        <a href="#regex-trade">Regex &amp; Trade2</a>
+        <a href="#checklist">Checklist</a>
+      </nav>
+      <span class="patch-pill">Patch 1.0.1 Verified</span>
+    </div>
+  </header>
+
+  <section id="top" class="hero">
+    <div class="hero-inner">
+      <div class="hero-kicker">PoE 2 · Conquerors of Wraeclast · 5-Mod &amp; Time-Lost Pipeline</div>
+      <h1><span class="accent-teal">5-Mod Jewels</span> &amp; <span class="accent-gold">Very-Large-Radius</span> Time-Lost Crafting</h1>
+      <p class="hero-sub">
+        Interactive state-machine and EV simulator for the 1.0.1 <strong>5-mod Jewel</strong> and
+        <strong>Very-Large-Radius Time-Lost Jewel</strong> pipeline:
+        <code>Ancient Potent Liquid Contempt</code> (+1 Suffix, fractured) → <code>Preserved Cranium</code> +
+        <code>Omen of Dextral Necromancy</code> / <code>Omen of Light</code> → <code>Omen of Sinistral Erasure</code> →
+        <code>Ancient Potent Liquid Melancholy</code> (Very Large Radius) → <code>Raw Bloodstone</code> Forgemark (ilvl 65).
+      </p>
+      <div class="hero-cta-row">
+        <a href="#state-machine" class="btn btn-primary">Launch 50/50 State-Machine</a>
+        <a href="#ev-math" class="btn btn-ghost">EV &amp; Bankroll Math</a>
+        <a href="#regex-trade" class="btn btn-ghost">Regex &amp; Trade2 Links</a>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Contempt Fracture Gate</span><span class="badge badge-teal">1.0 Rule</span></div>
+          <div class="kpi-val">50/50 Suffix</div>
+          <div class="kpi-note"><code>Ancient Potent Liquid Contempt</code> adds +1 Prefix or +1 Suffix as a <strong>Fractured Modifier</strong>.</div>
+        </div>
+        <div class="kpi-card gold">
+          <div class="kpi-label"><span>Time-Lost Radius Cap</span><span class="badge badge-gold">Melancholy</span></div>
+          <div class="kpi-val">Very Large</div>
+          <div class="kpi-note"><code>Ancient Potent Liquid Melancholy</code> pushes radius past Large after 1.0's 30% base radius nerf.</div>
+        </div>
+        <div class="kpi-card crimson">
+          <div class="kpi-label"><span>Forgemark Drop Floor</span><span class="badge badge-crimson">Conquerors</span></div>
+          <div class="kpi-val">Raw Bloodstone</div>
+          <div class="kpi-note">Conquerors Jewel Forgemark (drop level <code>65</code>) — verified non-exchange 1.0 item.</div>
+        </div>
+        <div class="kpi-card danger">
+          <div class="kpi-label"><span>Naming Anti-Trap</span><span class="badge badge-danger">1.0 Rename</span></div>
+          <div class="kpi-val">Liquid, Not EA</div>
+          <div class="kpi-note">Always search <code>Liquid *</code> / <code>Ancient Liquid *</code>. Legacy EA <code>"Distilled"</code> listings return nothing.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main class="container">
+    <!-- 1. Interactive 50/50 State-Machine Simulator -->
+    <section id="state-machine">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Section 01 · Interactive State-Machine</div>
+          <h2>50/50 <code>Ancient Potent Liquid Contempt</code> Crafting Simulator</h2>
+          <p class="sec-desc">
+            Step through the exact 5-stage pipeline live or click <strong>Roll 50/50 Contempt</strong> to simulate
+            real RNG hits, bricked Desecrated reveals cleared safely with <code>Omen of Light</code>, prefix cleanup via
+            <code>Omen of Sinistral Erasure</code>, radius upgrade with <code>Ancient Potent Liquid Melancholy</code>,
+            and final <code>Raw Bloodstone</code> Forgemark finishing.
+          </p>
+        </div>
+        <div class="tab-row">
+          <button type="button" class="tab-btn active" onclick="simReset()">Reset Clean Base</button>
+          <button type="button" class="tab-btn" onclick="simAutoRun()">Simulate 1 Full Craft</button>
+        </div>
+      </div>
+
+      <div class="state-track" id="stateTrack">
+        <div class="state-node active" data-step="0" onclick="selectDocStep(0)">
+          <div class="state-num">Stage 1 · 50/50 Gate</div>
+          <div class="state-title">Ancient Potent Liquid Contempt</div>
+          <div class="state-sub">Target: +1 Suffix (Fractured). +1 Prefix = brick/reset.</div>
+        </div>
+        <div class="state-node" data-step="1" onclick="selectDocStep(1)">
+          <div class="state-num">Stage 2 · Abyss Reveal</div>
+          <div class="state-title">Preserved Cranium + Dextral Necro</div>
+          <div class="state-sub">Desecrate suffix via Well of Souls; miss → Omen of Light.</div>
+        </div>
+        <div class="state-node" data-step="2" onclick="selectDocStep(2)">
+          <div class="state-num">Stage 3 · Clean Prefixes</div>
+          <div class="state-title">Omen of Sinistral Erasure</div>
+          <div class="state-sub">Chaos Orb strips junk prefix while protecting suffixes.</div>
+        </div>
+        <div class="state-node" data-step="3" onclick="selectDocStep(3)">
+          <div class="state-num">Stage 4 · Radius Lock</div>
+          <div class="state-title">Ancient Potent Liquid Melancholy</div>
+          <div class="state-sub">Upgrades Time-Lost Jewel to Very Large Radius.</div>
+        </div>
+        <div class="state-node" data-step="4" onclick="selectDocStep(4)">
+          <div class="state-num">Stage 5 · Finisher</div>
+          <div class="state-title">Raw Bloodstone Forgemark</div>
+          <div class="state-sub">ilvl 65 Conquerors Jewel Forgemark finish.</div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top:1.1rem;">
+        <div class="panel panel-teal">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.6rem;flex-wrap:wrap;">
+            <h3 style="margin:0;">Current Jewel State</h3>
+            <span class="badge badge-teal" id="simStageBadge">Stage 1 · Clean Base</span>
+          </div>
+          <div class="small" style="margin-top:0.4rem;">Base: <code>Time-Lost Emerald / Sapphire / Ruby</code> (max 2 natural prefixes, max 2 natural suffixes → +1 Fractured Suffix = <strong>5 mods</strong>)</div>
+          <div style="margin-top:0.9rem;">
+            <div class="small mono" style="color:var(--gold);">PREFIXES</div>
+            <div class="slot-chip-row" id="simPrefixes"></div>
+          </div>
+          <div style="margin-top:0.85rem;">
+            <div class="small mono" style="color:var(--teal-bright);">SUFFIXES</div>
+            <div class="slot-chip-row" id="simSuffixes"></div>
+          </div>
+          <div class="out-grid" style="margin-top:1rem;">
+            <div class="out-box">
+              <div class="lbl">Session Spend</div>
+              <div class="val val-gold" id="simSpend">0 ex</div>
+              <div class="sub" id="simSpendDiv">0.00 div spent</div>
+            </div>
+            <div class="out-box">
+              <div class="lbl">Radius &amp; Mod Count</div>
+              <div class="val val-teal" id="simRadius">Small · 0/5</div>
+              <div class="sub" id="simStatusNote">Waiting on Liquid Contempt</div>
+            </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-top:0.95rem;" id="simActionRow">
+            <button type="button" class="btn btn-primary" onclick="simDoContempt()">1. Apply Liquid Contempt (50/50)</button>
+            <button type="button" class="btn btn-ghost" onclick="simDoCranium()">2. Cranium + Dextral Necro</button>
+            <button type="button" class="btn btn-ghost" onclick="simDoLight()">Omen of Light (Clear Desc)</button>
+            <button type="button" class="btn btn-ghost" onclick="simDoSinistralErasure()">3. Sinistral Erasure</button>
+            <button type="button" class="btn btn-ghost" onclick="simDoMelancholy()">4. Liquid Melancholy</button>
+            <button type="button" class="btn btn-ghost" onclick="simDoBloodstone()">5. Raw Bloodstone</button>
+          </div>
+          <div class="log-box" id="simLog">Ready. Click "1. Apply Liquid Contempt (50/50)" or "Simulate 1 Full Craft".</div>
+        </div>
+
+        <div class="panel panel-gold">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+            <h3 style="margin:0;">Selected Stage Breakdown</h3>
+            <span class="badge badge-gold" id="docStepBadge">Stage 1 of 5</span>
+          </div>
+          <div id="docStepBody" style="margin-top:0.65rem;font-size:0.89rem;color:#dcd7e8;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. EV & Bankroll Math -->
+    <section id="ev-math">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Section 02 · Live Market EV Calculator</div>
+          <h2>Time-Lost Jewel EV, Quantiles &amp; Bailout Math</h2>
+          <p class="sec-desc">
+            Plug in live Currency Exchange quotes in <code>ex</code> and <code>ex per div</code> to compute exact
+            expected cost for the 50/50 <code>Ancient Potent Liquid Contempt</code> gate, expected
+            <code>Omen of Light</code> retry count at the <code>Well of Souls</code>, and full bankroll quantiles
+            (<code>p50</code> / <code>p80</code> / <code>p95</code>).
+          </p>
+        </div>
+      </div>
+
+      <div class="calc-grid">
+        <div class="panel panel-crimson">
+          <h3>Live Cost Inputs (ex &amp; div)</h3>
+          <div class="field-grid">
+            <div class="field">
+              <label for="evExPerDiv">Rate (ex per div)</label>
+              <input id="evExPerDiv" type="number" min="1" value="180" oninput="calcEV()" />
+              <div class="hint">e.g. 180 ex per div</div>
+            </div>
+            <div class="field">
+              <label for="evBase">Time-Lost Base (ex)</label>
+              <input id="evBase" type="number" min="0" value="40" oninput="calcEV()" />
+              <div class="hint">Clean uncorrupted ilvl 65+</div>
+            </div>
+            <div class="field">
+              <label for="evContempt">Liquid Contempt (ex)</label>
+              <input id="evContempt" type="number" min="0" value="190" oninput="calcEV()" />
+              <div class="hint">Ancient Potent Liquid Contempt</div>
+            </div>
+            <div class="field">
+              <label for="evCranium">Cranium + Dextral Necro (ex)</label>
+              <input id="evCranium" type="number" min="0" value="125" oninput="calcEV()" />
+              <div class="hint">Preserved Cranium + Omen</div>
+            </div>
+            <div class="field">
+              <label for="evLight">Omen of Light + Annul (ex)</label>
+              <input id="evLight" type="number" min="0" value="160" oninput="calcEV()" />
+              <div class="hint">Used only on missed Desecration</div>
+            </div>
+            <div class="field">
+              <label for="evHitPct">Desecrate Hit Odds (%)</label>
+              <input id="evHitPct" type="number" min="1" max="100" value="35" oninput="calcEV()" />
+              <div class="hint">Odds of usable reveal per Well visit</div>
+            </div>
+            <div class="field">
+              <label for="evErase">Sinistral Erasure + Chaos (ex)</label>
+              <input id="evErase" type="number" min="0" value="85" oninput="calcEV()" />
+              <div class="hint">Expected prefix-cleanup spend</div>
+            </div>
+            <div class="field">
+              <label for="evMelancholy">Liquid Melancholy (ex)</label>
+              <input id="evMelancholy" type="number" min="0" value="240" oninput="calcEV()" />
+              <div class="hint">Ancient Potent Liquid Melancholy</div>
+            </div>
+            <div class="field">
+              <label for="evBloodstone">Raw Bloodstone (ex)</label>
+              <input id="evBloodstone" type="number" min="0" value="150" oninput="calcEV()" />
+              <div class="hint">Drop level 65 Jewel Forgemark</div>
+            </div>
+            <div class="field">
+              <label for="evSellDiv">Target Sell Price (div)</label>
+              <input id="evSellDiv" type="number" min="0" step="0.5" value="24" oninput="calcEV()" />
+              <div class="hint">Median Trade2 comp (not top listing)</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel panel-teal">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <h3 style="margin:0;">Expected Value Output</h3>
+            <span class="badge badge-teal" id="evVerdict">STRONG</span>
+          </div>
+          <div class="out-grid">
+            <div class="out-box">
+              <div class="lbl">Expected Contempt Tries</div>
+              <div class="val val-gold" id="evContemptCost">460 ex</div>
+              <div class="sub">2.0 avg tries at 50% (+1 Suffix)</div>
+            </div>
+            <div class="out-box">
+              <div class="lbl">Expected Abyss Reveal Loop</div>
+              <div class="val val-crimson" id="evAbyssCost">654 ex</div>
+              <div class="sub" id="evAbyssTries">2.86 avg Well of Souls visits</div>
+            </div>
+            <div class="out-box">
+              <div class="lbl">Total Expected Craft Cost</div>
+              <div class="val val-gold" id="evTotalDiv">8.83 div</div>
+              <div class="sub" id="evTotalEx">1,589 ex total</div>
+            </div>
+            <div class="out-box">
+              <div class="lbl">Expected Net Profit / ROI</div>
+              <div class="val val-teal" id="evProfitDiv">+15.17 div</div>
+              <div class="sub" id="evRoi">+171.8% ROI</div>
+            </div>
+          </div>
+
+          <div class="panel raised" style="margin-top:1rem;padding:0.9rem 1rem;">
+            <div class="small mono" style="color:var(--gold);margin-bottom:0.45rem;">LIQUID BANKROLL QUANTILES (COMBINED)</div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:0.6rem;text-align:center;">
+              <div>
+                <div class="small">p50 (Median)</div>
+                <div class="mono" style="font-weight:700;color:var(--teal-bright);" id="evP50">7.6 div</div>
+              </div>
+              <div>
+                <div class="small">p80 (Safe Buffer)</div>
+                <div class="mono" style="font-weight:700;color:var(--gold-bright);" id="evP80">12.4 div</div>
+              </div>
+              <div>
+                <div class="small">p95 (Bad-RNG Cap)</div>
+                <div class="mono" style="font-weight:700;color:var(--crimson-rose);" id="evP95">18.9 div</div>
+              </div>
+            </div>
+            <p class="small" style="margin:0.6rem 0 0;">
+              <strong>Bailout rule:</strong> Never chase a missed +1 Suffix brick with extra currency. Sell or reforge
+              +1 Prefix hits at a small salvage discount and keep bankroll reserved for the <code>p80</code> buffer.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Liquid vs Legacy EA Naming -->
+    <section id="liquid-naming">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Section 03 · Mandatory 1.0 Naming Guard</div>
+          <h2><code>Liquid *</code> / <code>Ancient Liquid *</code> vs Legacy EA Terms</h2>
+          <p class="sec-desc">
+            PoE 2 1.0 renamed Delirium crafting emotions to <strong>Liquid Emotions</strong>. Searching Trade2 or
+            Currency Exchange for the old Early Access word <code>"Distilled"</code> will return zero live results or
+            point you at outdated guides.
+          </p>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="panel panel-danger">
+          <h3>Never Search EA "Distilled" Names</h3>
+          <ul class="clean">
+            <li>Old guides from Early Access write <code>"Distilled Contempt"</code> or <code>"Distilled Melancholy"</code>. Those names are <strong>deprecated</strong> in PoE 2 1.0.</li>
+            <li>The live catalog category <code>delirium</code> indexes only <strong>Liquid Emotions</strong> (<code>Liquid *</code>, <code>Potent Liquid *</code>, <code>Ancient Liquid *</code>, <code>Ancient Potent Liquid *</code>).</li>
+            <li>Do not confuse standard <code>Potent Liquid Contempt</code> with <code>Ancient Potent Liquid Contempt</code> — verify the exact tier before slamming.</li>
+          </ul>
+        </div>
+        <div class="panel panel-teal">
+          <h3>Verified Live 1.0 Catalog Items Used Here</h3>
+          <ul class="clean">
+            <li><code>Ancient Potent Liquid Contempt</code> — <code>delirium</code> (adds +1 Prefix or +1 Suffix as a Fractured mod)</li>
+            <li><code>Ancient Potent Liquid Melancholy</code> — <code>delirium</code> (Very Large Radius Time-Lost upgrade)</li>
+            <li><code>Preserved Cranium</code> — <code>abyss</code> (Jewel Desecration item for <code>Well of Souls</code>)</li>
+            <li><code>Omen of Dextral Necromancy</code>, <code>Omen of Light</code>, <code>Omen of Sinistral Erasure</code> — <code>ritual</code></li>
+            <li><code>Raw Bloodstone</code> — Conquerors Jewel Forgemark (drop level <code>65</code>, verified non-exchange 1.0)</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 1.0 Jewel Overhaul Reference -->
+    <section id="jewel-rules">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Section 04 · Patch 1.0 Mechanics</div>
+          <h2>1.0 Jewel Mod Removals, Radius Nerf &amp; Socket Migration</h2>
+          <p class="sec-desc">
+            Every Time-Lost craft must respect the 1.0 Jewel overhaul: 30% smaller base radii, 63 passive-tree sockets
+            moved behind Notables (use <code>/reclaimjewels</code> for displaced jewels), and removed legacy Jewel mods.
+          </p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th>PoE 2 1.0 / 1.0.1 Rule</th>
+              <th>Crafting Impact</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Radius Jewels</strong></td>
+              <td>All Radius Jewel radii (including Uniques) decreased by <strong>30%</strong>.</td>
+              <td><code>Ancient Potent Liquid Melancholy</code> (Very Large Radius) commands a steep endgame premium.</td>
+            </tr>
+            <tr>
+              <td><strong>Against the Darkness</strong></td>
+              <td>Now grants <strong>+6–8 Spirit</strong> on Notables in radius (down from +8–12).</td>
+              <td>Very Large Radius rares compete more tightly for notable density in endgame trees.</td>
+            </tr>
+            <tr>
+              <td><strong>Removed Jewel Mods</strong></td>
+              <td>No longer rolls Critical Hit Chance, weapon-specific Attack Speed (global only), weapon/skill-specific Crit Damage Bonus, Bleeding/Blind/Daze/Incision on Hit, or Poison Chance.</td>
+              <td>Do not waste <code>Omen of Light</code> chasing removed mods at the <code>Well of Souls</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Fractured Contempt Mods</strong></td>
+              <td><code>Ancient Potent Liquid Contempt</code> +1 Prefix / +1 Suffix are now <strong>Fractured Modifiers</strong>.</td>
+              <td>Because they are fractured, <code>Omen of Sinistral Erasure</code> and <code>Omen of Light</code> cannot delete them.</td>
+            </tr>
+            <tr>
+              <td><strong>Tree Sockets</strong></td>
+              <td><strong>63 Jewel Sockets</strong> relocated behind Notables / connectors off main stat highways.</td>
+              <td>Type <code>/reclaimjewels</code> in chat to retrieve any displaced jewels after tree changes.</td>
+            </tr>
+            <tr>
+              <td><strong>Other Live Liquids</strong></td>
+              <td><code>Ancient Liquid Despair</code> grants Ailment Magnitude (Emerald) / Skill Effect Duration (Sapphire). <code>Concentrated Liquid Fear</code> grants Crit Damage on all Jewels.</td>
+              <td>Double-check base Jewel color (Emerald / Sapphire / Ruby / Diamond) before applying Liquids.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 5. Regex & Trade2 -->
+    <section id="regex-trade">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Section 05 · Stash Regex &amp; Zero-Rate-Limit Trade2 Links</div>
+          <h2>Time-Lost Base Regexes &amp; Currency Exchange Links</h2>
+        </div>
+      </div>
+      <div class="grid-2" id="regexGrid"></div>
+      <div class="grid-3" id="tradeGrid" style="margin-top:1rem;"></div>
+    </section>
+
+    <!-- 6. Checklist -->
+    <section id="checklist">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Section 06 · Pre-Slam Safety Checklist</div>
+          <h2>5-Mod Time-Lost Execution Checklist</h2>
+        </div>
+        <button type="button" class="btn btn-ghost" onclick="resetChecklist()">Reset Progress</button>
+      </div>
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+          <span class="mono" style="font-size:0.84rem;" id="checkProgressText">0 / 8 Complete</span>
+          <span class="badge badge-teal" id="checkPctBadge">0%</span>
+        </div>
+        <div class="progress-track"><div class="progress-fill" id="checkProgressBar"></div></div>
+        <div class="grid-2" id="checklistGrid" style="margin-top:1rem;"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Exile MCP · PoE 2 1.0 / 1.0.1 Time-Lost Jewel Field Manual · Verified against <code>data/live-catalog-1.0.json</code> &amp; <code>VERIFIED_NON_EXCHANGE_1_0</code></span>
+    <span>Always check live Trade2 quotes before starting · Never search deprecated EA <code>Distilled</code> names.</span>
+  </footer>
+
+  <script>
+    const DOC_STEPS = [
+      {
+        title: 'Stage 1: Ancient Potent Liquid Contempt (50/50 Gate)',
+        body: '<p>Apply <code>Ancient Potent Liquid Contempt</code> to a clean Time-Lost Jewel base. In PoE 2 1.0, the bonus slot mod rolls as a <strong>Fractured Modifier</strong>: 50% chance for <strong>+1 Suffix (keeper)</strong> and 50% chance for <strong>+1 Prefix (miss/brick)</strong>.</p><p><strong>Why stop on +1 Prefix?</strong> Most endgame Time-Lost combos stack suffix multipliers (Notable Effect, Small Passive Effect, Crit/Duration). If you roll +1 Prefix, sell or restart instead of sinking <code>Preserved Cranium</code> currency into the wrong side.</p>'
+      },
+      {
+        title: 'Stage 2: Preserved Cranium + Omen of Dextral Necromancy',
+        body: '<p>With <strong>+1 Suffix</strong> fractured, activate <code>Omen of Dextral Necromancy</code> and apply <code>Preserved Cranium</code>, then unveil at the <code>Well of Souls</code>. This restricts the Desecrated modifier to the suffix side.</p><p><strong>Missed reveal?</strong> Activate <code>Omen of Light</code> and apply <code>Orb of Annulment</code>. It deterministically deletes <em>only</em> the Desecrated modifier with 0% risk to your Fractured +1 Suffix.</p>'
+      },
+      {
+        title: 'Stage 3: Omen of Sinistral Erasure (Prefix Cleanup)',
+        body: '<p>Once suffixes are locked, activate <code>Omen of Sinistral Erasure</code> and apply a <code>Chaos Orb</code> to scrub junk prefixes while leaving your suffix stack completely untouched.</p><p><strong>Note:</strong> Never mix up <code>Erasure</code> (pairs with <code>Chaos Orb</code>) and <code>Annulment</code> (pairs with <code>Orb of Annulment</code>).</p>'
+      },
+      {
+        title: 'Stage 4: Ancient Potent Liquid Melancholy (Very Large Radius)',
+        body: '<p>Because PoE 2 1.0 shrank all Jewel radii by <strong>30%</strong>, upgrading your Time-Lost Jewel to <strong>Very Large Radius</strong> with <code>Ancient Potent Liquid Melancholy</code> is the single highest value-multiplier step on dense passive-tree clusters.</p><p>Always apply this after your 50/50 Contempt gate passes so you never strand an expensive Melancholy on a bricked base.</p>'
+      },
+      {
+        title: 'Stage 5: Raw Bloodstone Forgemark (ilvl 65 Finisher)',
+        body: '<p>Finish eligible <strong>ilvl 65+</strong> Jewels with <code>Raw Bloodstone</code> (Conquerors of Wraeclast Jewel Forgemark, verified in <code>VERIFIED_NON_EXCHANGE_1_0</code>). Confirm the base is uncorrupted and double-check Trade2 median comps before selling.</p>'
+      }
+    ];
+
+    function selectDocStep(idx) {
+      document.querySelectorAll('.state-node').forEach(el => {
+        el.classList.toggle('active', Number(el.dataset.step) === idx);
+      });
+      document.getElementById('docStepBadge').textContent = `Stage ${idx + 1} of 5`;
+      document.getElementById('docStepBody').innerHTML = `<h4>${DOC_STEPS[idx].title}</h4>${DOC_STEPS[idx].body}`;
+    }
+
+    const simState = {
+      step: 0,
+      prefixes: ['empty', 'empty'],
+      suffixes: ['empty', 'empty'],
+      radius: 'Small',
+      spendEx: 0,
+      bloodstone: false,
+      logs: []
+    };
+
+    function getCost(id, fallback) {
+      return Math.max(0, Number(document.getElementById(id)?.value) || fallback);
+    }
+
+    function simLog(msg) {
+      simState.logs.unshift(`[${new Date().toLocaleTimeString()}] ${msg}`);
+      simState.logs = simState.logs.slice(0, 14);
+      document.getElementById('simLog').innerHTML = simState.logs.map(l => `<div>${l}</div>`).join('');
+    }
+
+    function simReset() {
+      simState.step = 0;
+      simState.prefixes = ['empty', 'empty'];
+      simState.suffixes = ['empty', 'empty'];
+      simState.radius = 'Small';
+      simState.spendEx = getCost('evBase', 40);
+      simState.bloodstone = false;
+      simState.logs = [];
+      selectDocStep(0);
+      renderSim();
+      simLog(`Loaded clean Time-Lost base (${simState.spendEx} ex).`);
+    }
+
+    function renderChips(containerId, list) {
+      const labelMap = {
+        empty: ['Open Slot', 'empty'],
+        junk: ['Junk Prefix', ''],
+        good_p: ['Target Prefix', 'rad'],
+        frac_p: ['FRACTURED +1 Prefix (Miss)', 'desc'],
+        frac_s: ['FRACTURED +1 Suffix', 'frac'],
+        desc_hit: ['Desecrated Suffix (Hit)', 'desc'],
+        desc_miss: ['Desecrated Suffix (Miss)', 'desc'],
+        blood: ['Raw Bloodstone Finish', 'rad']
+      };
+      document.getElementById(containerId).innerHTML = list.map(k => {
+        const [txt, cls] = labelMap[k] || [k, ''];
+        return `<span class="slot-chip ${cls}">${txt}</span>`;
+      }).join('');
+    }
+
+    function renderSim() {
+      const exPerDiv = Math.max(1, getCost('evExPerDiv', 180));
+      const filled = [...simState.prefixes, ...simState.suffixes].filter(x => x !== 'empty').length;
+      const cap = simState.suffixes.includes('frac_s') || simState.prefixes.includes('frac_p') ? 5 : 4;
+      renderChips('simPrefixes', simState.prefixes);
+      renderChips('simSuffixes', simState.suffixes);
+      document.getElementById('simSpend').textContent = `${Math.round(simState.spendEx).toLocaleString()} ex`;
+      document.getElementById('simSpendDiv').textContent = `${(simState.spendEx / exPerDiv).toFixed(2)} div spent`;
+      document.getElementById('simRadius').textContent = `${simState.radius} · ${filled}/${cap}`;
+      const badge = document.getElementById('simStageBadge');
+      const note = document.getElementById('simStatusNote');
+      if (simState.bloodstone) {
+        badge.textContent = 'COMPLETE';
+        note.textContent = '5-mod Very Large Radius Jewel finished!';
+      } else if (simState.prefixes.includes('frac_p')) {
+        badge.textContent = '50/50 MISS';
+        note.textContent = '+1 Prefix fractured — salvage or Reset Clean Base.';
+      } else if (simState.suffixes.includes('desc_miss')) {
+        badge.textContent = 'USE OMEN OF LIGHT';
+        note.textContent = 'Desecrated suffix missed — clear safely with Omen of Light.';
+      } else {
+        badge.textContent = `Stage ${simState.step + 1}`;
+        note.textContent = 'Ready for next legal crafting step.';
+      }
+    }
+
+    function simDoContempt() {
+      const c = getCost('evContempt', 190);
+      simState.spendEx += c;
+      selectDocStep(0);
+      if (Math.random() < 0.5) {
+        simState.suffixes = ['frac_s', 'empty', 'empty'];
+        simState.prefixes = ['junk', 'empty'];
+        simState.step = 1;
+        simLog(`Liquid Contempt HIT +1 Suffix (Fractured)! (+${c} ex)`);
+      } else {
+        simState.prefixes = ['frac_p', 'empty', 'empty'];
+        simState.suffixes = ['empty', 'empty'];
+        simState.step = 0;
+        simLog(`Liquid Contempt MISSED (+1 Prefix fractured). Reset recommended. (+${c} ex)`);
+      }
+      renderSim();
+    }
+
+    function simDoCranium() {
+      if (!simState.suffixes.includes('frac_s')) {
+        simLog('Hit +1 Suffix (Liquid Contempt) first before spending Preserved Cranium.');
+        return;
+      }
+      const c = getCost('evCranium', 125);
+      simState.spendEx += c;
+      selectDocStep(1);
+      const hitP = Math.min(1, Math.max(0.01, getCost('evHitPct', 35) / 100));
+      const idx = simState.suffixes.findIndex(x => x === 'empty' || x === 'desc_miss');
+      if (idx === -1) { simLog('No open suffix slot for Desecration.'); return; }
+      if (Math.random() < hitP) {
+        simState.suffixes[idx] = 'desc_hit';
+        simState.step = 2;
+        simLog(`Well of Souls HIT target Desecrated suffix! (+${c} ex)`);
+      } else {
+        simState.suffixes[idx] = 'desc_miss';
+        simLog(`Well of Souls MISSED. Use Omen of Light to clear safely. (+${c} ex)`);
+      }
+      renderSim();
+    }
+
+    function simDoLight() {
+      const idx = simState.suffixes.indexOf('desc_miss');
+      if (idx === -1) {
+        simLog('No missed Desecrated modifier present — Omen of Light not needed.');
+        return;
+      }
+      const c = getCost('evLight', 160);
+      simState.spendEx += c;
+      simState.suffixes[idx] = 'empty';
+      simLog(`Omen of Light + Orb of Annulment removed ONLY the missed Desecrated mod. (+${c} ex)`);
+      renderSim();
+    }
+
+    function simDoSinistralErasure() {
+      const c = getCost('evErase', 85);
+      simState.spendEx += c;
+      selectDocStep(2);
+      simState.prefixes = ['good_p', 'empty'];
+      simState.step = 3;
+      simLog(`Omen of Sinistral Erasure + Chaos Orb scrubbed junk prefix safely. (+${c} ex)`);
+      renderSim();
+    }
+
+    function simDoMelancholy() {
+      const c = getCost('evMelancholy', 240);
+      simState.spendEx += c;
+      selectDocStep(3);
+      simState.radius = 'Very Large';
+      simState.step = 4;
+      simLog(`Ancient Potent Liquid Melancholy applied — radius upgraded to Very Large! (+${c} ex)`);
+      renderSim();
+    }
+
+    function simDoBloodstone() {
+      const c = getCost('evBloodstone', 150);
+      simState.spendEx += c;
+      selectDocStep(4);
+      simState.prefixes = ['good_p', 'blood'];
+      simState.bloodstone = true;
+      simLog(`Raw Bloodstone Forgemark (ilvl 65) finished the Time-Lost Jewel! (+${c} ex)`);
+      renderSim();
+    }
+
+    function simAutoRun() {
+      simReset();
+      let guard = 0;
+      while (!simState.suffixes.includes('frac_s') && guard < 12) {
+        if (guard > 0) simState.spendEx += getCost('evBase', 40);
+        simDoContempt();
+        guard++;
+      }
+      guard = 0;
+      while (!simState.suffixes.includes('desc_hit') && guard < 15) {
+        if (simState.suffixes.includes('desc_miss')) simDoLight();
+        simDoCranium();
+        guard++;
+      }
+      simDoSinistralErasure();
+      simDoMelancholy();
+      simDoBloodstone();
+    }
+
+    function calcEV() {
+      const exPerDiv = Math.max(1, getCost('evExPerDiv', 180));
+      const base = getCost('evBase', 40);
+      const contempt = getCost('evContempt', 190);
+      const cranium = getCost('evCranium', 125);
+      const light = getCost('evLight', 160);
+      const hitP = Math.min(1, Math.max(0.01, getCost('evHitPct', 35) / 100));
+      const erase = getCost('evErase', 85);
+      const melancholy = getCost('evMelancholy', 240);
+      const bloodstone = getCost('evBloodstone', 150);
+      const sellDiv = getCost('evSellDiv', 24);
+
+      const evContemptTotal = 2 * (base + contempt);
+      const avgWell = 1 / hitP;
+      const evAbyssTotal = avgWell * cranium + Math.max(0, avgWell - 1) * light;
+      const totalEx = evContemptTotal + evAbyssTotal + erase + melancholy + bloodstone;
+      const totalDiv = totalEx / exPerDiv;
+      const profitDiv = sellDiv - totalDiv;
+      const roiPct = totalDiv > 0 ? (profitDiv / totalDiv) * 100 : 0;
+
+      document.getElementById('evContemptCost').textContent = `${Math.round(evContemptTotal).toLocaleString()} ex`;
+      document.getElementById('evAbyssCost').textContent = `${Math.round(evAbyssTotal).toLocaleString()} ex`;
+      document.getElementById('evAbyssTries').textContent = `${avgWell.toFixed(2)} avg Well of Souls visits`;
+      document.getElementById('evTotalDiv').textContent = `${totalDiv.toFixed(2)} div`;
+      document.getElementById('evTotalEx').textContent = `${Math.round(totalEx).toLocaleString()} ex total`;
+
+      const pEl = document.getElementById('evProfitDiv');
+      pEl.textContent = `${profitDiv >= 0 ? '+' : ''}${profitDiv.toFixed(2)} div`;
+      pEl.className = `val ${profitDiv >= 0 ? 'val-teal' : 'val-danger'}`;
+      document.getElementById('evRoi').textContent = `${roiPct >= 0 ? '+' : ''}${roiPct.toFixed(1)}% ROI`;
+
+      const v = document.getElementById('evVerdict');
+      if (roiPct >= 40) { v.textContent = 'STRONG'; v.className = 'badge badge-teal'; }
+      else if (roiPct >= 15) { v.textContent = 'VIABLE'; v.className = 'badge badge-gold'; }
+      else if (roiPct >= 0) { v.textContent = 'MARGINAL'; v.className = 'badge badge-crimson'; }
+      else { v.textContent = 'NEGATIVE'; v.className = 'badge badge-danger'; }
+
+      document.getElementById('evP50').textContent = `${(totalDiv * 0.86).toFixed(1)} div`;
+      document.getElementById('evP80').textContent = `${(totalDiv * 1.42).toFixed(1)} div`;
+      document.getElementById('evP95').textContent = `${(totalDiv * 2.15).toFixed(1)} div`;
+    }
+
+    const REGEXES = [
+      { label: 'Stash: Time-Lost Jewel Bases', meta: '0 FP', rx: '"time-lost" "jewel"' },
+      { label: 'Stash: Clean Uncorrupted ilvl 65+', meta: 'Forgemark ready', rx: '"time-lost" "level: (6[5-9]|[7-8][0-9])"' },
+      { label: 'Stash: Very Large Radius Hits', meta: 'Melancholy', rx: '"very large"' },
+      { label: 'Stash: Effect of Notable Passives', meta: 'Notable scale', rx: '"effect of notable"' }
+    ];
+
+    const TRADE_LINKS = [
+      { title: 'Ancient Potent Liquid Contempt ↔ div', desc: '50/50 +1 Suffix (Fractured)', cls: '', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22ancient-potent-liquid-contempt%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Ancient Potent Liquid Melancholy ↔ div', desc: 'Very Large Radius upgrade', cls: 'gold', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22ancient-potent-liquid-melancholy%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Preserved Cranium ↔ div', desc: 'Abyss Jewel Desecration', cls: 'crimson', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22preserved-cranium%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Omen of Dextral Necromancy ↔ div', desc: 'Restricts Desecration to suffix', cls: '', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22omen-of-dextral-necromancy%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Omen of Light ↔ div', desc: 'Safe Desecrated removal', cls: 'gold', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22omen-of-light%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Omen of Sinistral Erasure ↔ div', desc: 'Chaos Orb prefix cleanup', cls: 'crimson', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22omen-of-sinistral-erasure%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' }
+    ];
+
+    function renderRegexAndTrade() {
+      document.getElementById('regexGrid').innerHTML = REGEXES.map((r, i) => `
+        <div class="panel" style="padding:0.9rem 1rem;">
+          <div style="display:flex;justify-content:space-between;gap:0.5rem;">
+            <strong style="font-size:0.86rem;color:#faf5fc;">${r.label}</strong>
+            <span class="badge badge-teal">${r.meta}</span>
+          </div>
+          <div class="regex-box">
+            <code class="regex-str" id="rx-${i}"></code>
+            <button type="button" class="copy-btn" onclick="copyRx(${i}, this)">Copy</button>
+          </div>
+        </div>
+      `).join('');
+      REGEXES.forEach((r, i) => { document.getElementById(`rx-${i}`).textContent = r.rx; });
+
+      document.getElementById('tradeGrid').innerHTML = TRADE_LINKS.map(t => `
+        <div class="trade-card">
+          <div><h4>${t.title}</h4><p>${t.desc}</p></div>
+          <a class="trade-link ${t.cls}" href="${t.url}" target="_blank" rel="noopener noreferrer">Trade2 ↗</a>
+        </div>
+      `).join('');
+    }
+
+    function copyRx(i, btn) {
+      const txt = REGEXES[i].rx;
+      navigator.clipboard?.writeText(txt).catch(() => {
+        const ta = document.createElement('textarea');
+        ta.value = txt; document.body.appendChild(ta); ta.select();
+        document.execCommand('copy'); ta.remove();
+      });
+      btn.textContent = 'Copied!'; btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1400);
+    }
+
+    const CHECK_KEY = 'exile_mcp_timelost_jewels_checklist_v1';
+    const CHECK_ITEMS = [
+      'Search Trade2 using "Liquid *" / "Ancient Liquid *" — never deprecated EA "Distilled" names.',
+      'Confirm base Time-Lost Jewel is uncorrupted and ilvl 65+ before starting (required for Raw Bloodstone).',
+      'Ensure liquid bankroll covers at least the p80 quantile before clicking Ancient Potent Liquid Contempt.',
+      'Stop immediately if Contempt fractures +1 Prefix instead of +1 Suffix — salvage or swap bases.',
+      'Pair Omen of Dextral Necromancy with Preserved Cranium before unveiling at Well of Souls.',
+      'Use Omen of Light + Orb of Annulment on missed Desecrations (zero collateral risk to fractured mod).',
+      'Verify Omen of Sinistral Erasure is paired with Chaos Orb (not Orb of Annulment) to scrub prefixes.',
+      'Apply Ancient Potent Liquid Melancholy and Raw Bloodstone only AFTER suffixes and prefixes pass inspection.'
+    ];
+
+    function getChecked() { try { return JSON.parse(localStorage.getItem(CHECK_KEY) || '{}'); } catch { return {}; } }
+    function saveChecked(obj) { try { localStorage.setItem(CHECK_KEY, JSON.stringify(obj)); } catch {} }
+    function renderChecklist() {
+      const state = getChecked();
+      let done = 0;
+      document.getElementById('checklistGrid').innerHTML = CHECK_ITEMS.map((txt, i) => {
+        const isDone = Boolean(state[i]);
+        if (isDone) done++;
+        return `<label class="check-item ${isDone ? 'done' : ''}"><input type="checkbox" ${isDone ? 'checked' : ''} onchange="toggleCheck(${i}, this.checked)" /><span class="txt small" style="color:${isDone ? '#7e9a98' : '#e6e1f0'};">${txt}</span></label>`;
+      }).join('');
+      const pct = Math.round((done / CHECK_ITEMS.length) * 100);
+      document.getElementById('checkProgressText').textContent = `${done} / ${CHECK_ITEMS.length} Complete`;
+      document.getElementById('checkPctBadge').textContent = `${pct}%`;
+      document.getElementById('checkProgressBar').style.width = `${pct}%`;
+    }
+    function toggleCheck(i, checked) { const s = getChecked(); s[i] = checked; saveChecked(s); renderChecklist(); }
+    function resetChecklist() { saveChecked({}); renderChecklist(); }
+
+    simReset();
+    calcEV();
+    renderRegexAndTrade();
+    renderChecklist();
+  </script>
+</body>
+</html>

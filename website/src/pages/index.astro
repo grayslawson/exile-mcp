@@ -1,0 +1,604 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { FARMING_GUIDES, CRAFTING_GUIDES, BUILD_GUIDES, VIDEO_DEMOS, DOC_META } from '../data/guides';
+
+const base = import.meta.env.BASE_URL;
+const href = (p: string) => `${base}${p.replace(/^\//, '')}`;
+const featuredFarming = FARMING_GUIDES.slice(0, 3);
+const docEntries = Object.entries(DOC_META).sort((a, b) => a[1].order - b[1].order);
+---
+
+<BaseLayout
+  title="exile-mcp — PoE 2 MCP Server, Docs Wiki & Juiced Field Manuals"
+  currentPath="/"
+>
+  <!-- Cinematic Field-Manual Hero -->
+  <section class="hero">
+    <div class="hero-bg" style={`--hero-img: url('${href('atlas.webp')}')`}></div>
+    <div class="hero-glow"></div>
+    <div class="container hero-inner">
+      <div class="hero-kicker anim-in">
+        <span class="pulse-dot"></span>
+        <span>PATH OF EXILE 2 · PATCH 1.0.1 · MIT OPEN SOURCE</span>
+      </div>
+
+      <h1 class="anim-in anim-d1">
+        Stop Bricking 20-Divine Crafts. Run Wraeclast on Real Math.
+      </h1>
+
+      <p class="hero-sub anim-in anim-d2">
+        The deterministic Path of Exile 2 MCP server, CLI, interactive tools, and rich Field Manuals.
+        Bellman SSP crafting odds, zero-fake-prices Trade2 comp receipts, 0-FP waystone regexes, and PoB2 LuaJIT audits.
+      </p>
+
+      <!-- Interactive Install Switcher -->
+      <div class="install-panel anim-in anim-d2">
+        <div class="install-tabs" role="tablist" aria-label="Select AI client">
+          <button type="button" class="install-tab active" data-cmd="npx -y exile-mcp@latest init --client claude-code">Claude Code</button>
+          <button type="button" class="install-tab" data-cmd="npx -y exile-mcp@latest init --client cursor">Cursor</button>
+          <button type="button" class="install-tab" data-cmd="npx -y exile-mcp@latest init --client claude-desktop">Claude Desktop</button>
+          <button type="button" class="install-tab" data-cmd="npx -y exile-mcp@latest init --client codex">Codex</button>
+          <button type="button" class="install-tab" data-cmd="npx -y exile-mcp@latest --help">Standalone CLI</button>
+        </div>
+        <div class="install-cmd-row">
+          <code id="install-cmd-text">npx -y exile-mcp@latest init --client claude-code</code>
+          <button type="button" class="copy-btn" id="install-copy-btn">Copy</button>
+        </div>
+      </div>
+
+      <div class="hero-cta-row anim-in anim-d3">
+        <a class="btn btn-primary" href={href('docs/')}>Read the Docs Wiki</a>
+        <a class="btn btn-crimson" href={href('farming/')}>Explore Juiced Field Manuals</a>
+        <a class="btn btn-ghost" href={href('regex/')}>Open Waystone Regex</a>
+      </div>
+
+      <!-- KPI Strip -->
+      <div class="kpi-grid anim-in anim-d3">
+        <div class="kpi-card">
+          <div class="kpi-label">MCP Surface</div>
+          <div class="kpi-val">68 Tools</div>
+          <div class="kpi-note">10 core + progressive disclosure modules</div>
+        </div>
+        <div class="kpi-card crimson">
+          <div class="kpi-label">Player Benchmark</div>
+          <div class="kpi-val">30 / 30</div>
+          <div class="kpi-note">Verified offline against real Trade2 fixtures</div>
+        </div>
+        <div class="kpi-card jade">
+          <div class="kpi-label">Honesty Guarantee</div>
+          <div class="kpi-val">0 Fake Prices</div>
+          <div class="kpi-note">Explicit fallback labels &amp; live comp URLs</div>
+        </div>
+        <div class="kpi-card teal">
+          <div class="kpi-label">Field Manuals</div>
+          <div class="kpi-val">36 Interactive</div>
+          <div class="kpi-note">15 Farming · 10 Crafting · 11 Builds (All 10 Classes)</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Interactive Multimedia Demo Theater -->
+  <section class="sec" id="demos">
+    <div class="container">
+      <div class="sec-head reveal">
+        <div>
+          <div class="sec-eyebrow">Interactive Multimedia Showcase</div>
+          <h2 class="sec-title">See Exile MCP in Action</h2>
+          <p class="sec-lead">
+            Seven live recordings of mid-craft keeper saves, Trade2 comp receipts, 0-FP waystone regex compilation, and GeForce NOW overlay mode.
+          </p>
+        </div>
+        <a class="btn btn-ghost" href={href('bench/')}>View 30/30 Bench Scorecard →</a>
+      </div>
+
+      <div class="theater reveal">
+        <div class="theater-stage">
+          <div class="theater-bar">
+            <span class="pill crimson" id="demo-kicker">{VIDEO_DEMOS[0].kicker}</span>
+            <code class="demo-tool-tag" id="demo-tool">{VIDEO_DEMOS[0].tool}</code>
+          </div>
+          <video
+            id="demo-video"
+            src={href(VIDEO_DEMOS[0].file)}
+            controls
+            muted
+            playsinline
+            preload="none"
+          ></video>
+          <div class="theater-caption">
+            <h3 id="demo-title">{VIDEO_DEMOS[0].title}</h3>
+            <p id="demo-summary">{VIDEO_DEMOS[0].summary}</p>
+          </div>
+        </div>
+
+        <div class="theater-playlist" role="tablist" aria-label="Demo videos">
+          {VIDEO_DEMOS.map((demo, i) => (
+            <button
+              type="button"
+              class={`playlist-item ${i === 0 ? 'active' : ''}`}
+              data-src={href(demo.file)}
+              data-title={demo.title}
+              data-kicker={demo.kicker}
+              data-tool={demo.tool}
+              data-summary={demo.summary}
+            >
+              <span class="playlist-kicker">{demo.kicker}</span>
+              <strong>{demo.title}</strong>
+              <span class="playlist-tool">{demo.tool}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Featured Juiced Field Manuals -->
+  <section class="sec">
+    <div class="container">
+      <div class="sec-head reveal">
+        <div>
+          <div class="sec-eyebrow">Wraeclast Field Manuals</div>
+          <h2 class="sec-title">Juiced Farming Strategies</h2>
+          <p class="sec-lead">
+            Rich interactive field manuals with Wombgift choice tables, annotated passive trees, tablet roll thresholds, and one-click trade links.
+          </p>
+        </div>
+        <a class="btn btn-crimson" href={href('farming/')}>All 15 Farming Manuals →</a>
+      </div>
+
+      <div class="card-grid reveal">
+        {featuredFarming.map((g) => (
+          <a class="fm-card" href={href(`farming/${g.slug}/`)}>
+            <div class="fm-card-media">
+              {g.heroImage ? (
+                <img src={href(g.heroImage)} alt={g.title} loading="lazy" />
+              ) : (
+                <div class="fm-card-media-placeholder">{g.mechanic.toUpperCase()}</div>
+              )}
+            </div>
+            <div class="fm-card-body">
+              <div class="fm-card-meta">
+                <span class={`pill ${g.accent}`}>{g.mechanic}</span>
+                <span class="mono" style="font-size:0.74rem;color:var(--ash);">Patch {g.patch}</span>
+              </div>
+              <h3>{g.title}</h3>
+              <p>{g.subtitle}</p>
+              <div class="fm-chip-row">
+                {g.highlights.map((h) => <span class="fm-chip">{h}</span>)}
+              </div>
+            </div>
+          </a>
+        ))}
+      </div>
+      <div class="card-grid reveal" style="margin-top:1.25rem;">
+        {CRAFTING_GUIDES.slice(0, 1).map((c) => (
+          <a class="fm-card" href={href(`crafting/${c.slug}/`)}>
+            <div class="fm-card-body">
+              <div class="fm-card-meta">
+                <span class="pill">Crafting Manual</span>
+                <span class="mono" style="font-size:0.74rem;color:var(--ash);">Patch {c.patch}</span>
+              </div>
+              <h3>{c.title}</h3>
+              <p>{c.subtitle}</p>
+            </div>
+          </a>
+        ))}
+        {BUILD_GUIDES.slice(0, 2).map((b) => (
+          <a class="fm-card" href={href(`builds/${b.slug}/`)}>
+            <div class="fm-card-body">
+              <div class="fm-card-meta">
+                <span class={`pill ${b.accent}`}>Build Manual · {b.role}</span>
+                <span class="mono" style="font-size:0.74rem;color:var(--ash);">Patch {b.patch}</span>
+              </div>
+              <h3>{b.title}</h3>
+              <p>{b.subtitle}</p>
+            </div>
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- Zero-Backend Browser Tools -->
+  <section class="sec">
+    <div class="container">
+      <div class="sec-head reveal">
+        <div>
+          <div class="sec-eyebrow">Zero-Backend Web Apps</div>
+          <h2 class="sec-title">Run the Engine Right in Your Browser</h2>
+          <p class="sec-lead">
+            Compiled directly from the TypeScript core—zero accounts, zero API keys, instant client-side math.
+          </p>
+        </div>
+      </div>
+
+      <div class="card-grid reveal">
+        <a class="fm-card tool-card" href={href('regex/')}>
+          <div class="fm-card-body">
+            <div class="fm-card-meta">
+              <span class="pill teal">Browser ESM</span>
+              <span class="mono" style="font-size:0.74rem;color:var(--teal);">0 False Positives</span>
+            </div>
+            <h3>Waystone Regex Compiler</h3>
+            <p>Pick lethal map mods to dodge and lucrative mods to chase. Compiles shortest verified PoE 2 1.0 stash regexes under the 250-char cap.</p>
+            <div class="fm-chip-row">
+              <span class="fm-chip">Live Mod Table</span>
+              <span class="fm-chip">1-Click Copy</span>
+            </div>
+          </div>
+        </a>
+
+        <a class="fm-card tool-card" href={href('check/')}>
+          <div class="fm-card-body">
+            <div class="fm-card-meta">
+              <span class="pill">1.0 Allowlist</span>
+              <span class="mono" style="font-size:0.74rem;color:var(--gold-bright);">Live Catalog</span>
+            </div>
+            <h3>1.0 Live Catalog &amp; Anti-Hallucination Check</h3>
+            <p>Verify whether any currency, omen, essence, or flux exists in PoE 2 1.0 or was removed from EA/PoE 1—with official patch-note citations.</p>
+            <div class="fm-chip-row">
+              <span class="fm-chip">LIVE vs REMOVED</span>
+              <span class="fm-chip">Patch Sources</span>
+            </div>
+          </div>
+        </a>
+
+        <a class="fm-card tool-card" href={href('bench/')}>
+          <div class="fm-card-body">
+            <div class="fm-card-meta">
+              <span class="pill jade">30 / 30 Passed</span>
+              <span class="mono" style="font-size:0.74rem;color:var(--jade);">Telemetry</span>
+            </div>
+            <h3>Player-Question Benchmark Explorer</h3>
+            <p>Inspect every question, latency distribution, token cost, and honesty refusal in the 30-question PoE 2 player benchmark corpus.</p>
+            <div class="fm-chip-row">
+              <span class="fm-chip">6 Benchmark Charts</span>
+              <span class="fm-chip">Raw Receipts</span>
+            </div>
+          </div>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Docs & Wiki Overview -->
+  <section class="sec">
+    <div class="container">
+      <div class="sec-head reveal">
+        <div>
+          <div class="sec-eyebrow">Documentation &amp; Wiki</div>
+          <h2 class="sec-title">Everything You Need to Master Exile MCP</h2>
+          <p class="sec-lead">
+            Auto-synced from the repository docs with full-text <kbd class="mono" style="padding:0.1rem 0.4rem;border-radius:5px;border:1px solid var(--seam);color:var(--gold-bright);">Ctrl+K</kbd> search across every guide.
+          </p>
+        </div>
+        <a class="btn btn-ghost" href={href('docs/')}>Browse Full Wiki →</a>
+      </div>
+
+      <div class="doc-tile-grid reveal">
+        {docEntries.map(([slug, meta]) => (
+          <a class="doc-tile" href={href(`docs/${slug}/`)}>
+            <span class="doc-tile-sec">{meta.section}</span>
+            <h3>{meta.title}</h3>
+            <p>{meta.summary}</p>
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .hero {
+    position: relative;
+    overflow: hidden;
+    border-bottom: 1px solid var(--seam);
+    margin-top: -4.2rem;
+    padding-top: 4.2rem;
+  }
+  .hero-bg {
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(180deg, rgba(8, 8, 14, 0.42) 0%, rgba(8, 8, 14, 0.78) 60%, rgba(8, 8, 14, 0.99) 100%),
+      linear-gradient(90deg, rgba(8, 8, 14, 0.94) 0%, rgba(8, 8, 14, 0.5) 55%, rgba(8, 8, 14, 0.86) 100%),
+      var(--hero-img) center/cover no-repeat;
+    transform: scale(1.03);
+  }
+  .hero-glow {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 55% 40% at 20% 25%, rgba(224, 79, 127, 0.14), transparent 65%),
+      radial-gradient(ellipse 50% 40% at 80% 20%, rgba(214, 173, 96, 0.16), transparent 65%);
+  }
+  .hero-inner {
+    position: relative;
+    padding: 4.5rem 0 3.75rem;
+  }
+  .hero-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    letter-spacing: 0.11em;
+    color: var(--gold-bright);
+    padding: 0.34rem 0.85rem;
+    border-radius: 999px;
+    border: 1px solid var(--seam-bright);
+    background: rgba(8, 8, 14, 0.78);
+    margin-bottom: 1.25rem;
+  }
+  .pulse-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--jade);
+    box-shadow: 0 0 12px var(--jade);
+  }
+  .hero h1 {
+    font-family: var(--font-display);
+    font-size: clamp(2.25rem, 4.8vw, 3.85rem);
+    font-weight: 800;
+    line-height: 1.07;
+    letter-spacing: 0.015em;
+    margin: 0 0 1.15rem;
+    max-width: 19ch;
+    color: #fbf5e9;
+    text-shadow: 0 8px 34px rgba(0, 0, 0, 0.75);
+  }
+  .hero-sub {
+    font-size: 1.08rem;
+    color: var(--parchment-dim);
+    max-width: 62ch;
+    margin: 0 0 1.75rem;
+  }
+
+  .install-panel {
+    max-width: 680px;
+    background: rgba(12, 13, 21, 0.88);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--seam-bright);
+    border-radius: var(--radius);
+    overflow: hidden;
+    margin-bottom: 1.5rem;
+    box-shadow: 0 18px 42px -18px rgba(0, 0, 0, 0.8);
+  }
+  .install-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--hairline);
+    background: rgba(255, 255, 255, 0.02);
+  }
+  .install-tab {
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    padding: 0.6rem 0.9rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--ash);
+    transition: color 0.15s ease, border-color 0.15s ease;
+  }
+  .install-tab:hover { color: var(--parchment); }
+  .install-tab.active {
+    color: var(--gold-bright);
+    border-bottom-color: var(--gold-bright);
+    background: rgba(214, 173, 96, 0.08);
+  }
+  .install-cmd-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.85rem 1rem;
+  }
+  .install-cmd-row code {
+    font-size: 0.86rem;
+    color: var(--jade);
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .copy-btn {
+    flex: none;
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    font-weight: 600;
+    padding: 0.35rem 0.75rem;
+    border-radius: 6px;
+    border: 1px solid var(--seam-bright);
+    background: var(--gold-dim);
+    color: var(--gold-bright);
+  }
+  .copy-btn:hover { background: rgba(214, 173, 96, 0.25); }
+
+  .hero-cta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 2.5rem;
+  }
+
+  /* Multimedia Theater */
+  .theater {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr);
+    gap: 1.25rem;
+    align-items: start;
+  }
+  .theater-stage {
+    background: var(--hull);
+    border: 1px solid var(--seam);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    box-shadow: 0 24px 56px -22px rgba(0, 0, 0, 0.85);
+  }
+  .theater-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--hairline);
+    background: rgba(255, 255, 255, 0.02);
+  }
+  .demo-tool-tag {
+    font-size: 0.76rem;
+    color: var(--teal);
+  }
+  .theater-stage video {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #050509;
+    object-fit: cover;
+  }
+  .theater-caption {
+    padding: 1.15rem 1.25rem;
+    border-top: 1px solid var(--hairline);
+  }
+  .theater-caption h3 {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    margin: 0 0 0.35rem;
+    color: var(--parchment);
+  }
+  .theater-caption p {
+    margin: 0;
+    font-size: 0.88rem;
+    color: var(--ash);
+  }
+  .theater-playlist {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .playlist-item {
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    padding: 0.78rem 0.95rem;
+    border-radius: var(--radius);
+    background: rgba(16, 17, 26, 0.75);
+    border: 1px solid var(--hairline);
+    transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
+  }
+  .playlist-item:hover {
+    border-color: var(--seam);
+    background: var(--hull-raised);
+  }
+  .playlist-item.active {
+    border-color: var(--crimson);
+    background: linear-gradient(90deg, rgba(224, 79, 127, 0.14), rgba(16, 17, 26, 0.92));
+  }
+  .playlist-kicker {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--crimson-bright);
+  }
+  .playlist-item strong {
+    font-size: 0.88rem;
+    color: var(--parchment);
+  }
+  .playlist-tool {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--ash);
+  }
+
+  /* Docs Tiles */
+  .doc-tile-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+    gap: 1rem;
+  }
+  .doc-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: 1.2rem;
+    border-radius: var(--radius);
+    background: rgba(16, 17, 26, 0.78);
+    border: 1px solid var(--hairline-strong);
+    transition: transform 0.2s var(--ease-spring), border-color 0.2s ease;
+  }
+  .doc-tile:hover {
+    transform: translateY(-3px);
+    border-color: var(--seam-bright);
+  }
+  .doc-tile-sec {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--gold);
+  }
+  .doc-tile h3 {
+    font-family: var(--font-display);
+    font-size: 1.05rem;
+    margin: 0;
+    color: var(--parchment);
+  }
+  .doc-tile p {
+    margin: 0;
+    font-size: 0.84rem;
+    color: var(--ash);
+  }
+
+  @media (max-width: 960px) {
+    .theater {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<script is:inline>
+  (() => {
+    // Install command switcher
+    const tabs = document.querySelectorAll('.install-tab');
+    const cmdText = document.getElementById('install-cmd-text');
+    const copyBtn = document.getElementById('install-copy-btn');
+    tabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        tabs.forEach((t) => t.classList.remove('active'));
+        tab.classList.add('active');
+        if (cmdText) cmdText.textContent = tab.getAttribute('data-cmd') || '';
+      });
+    });
+    copyBtn?.addEventListener('click', async () => {
+      if (!cmdText) return;
+      try {
+        await navigator.clipboard.writeText(cmdText.textContent || '');
+        copyBtn.textContent = 'Copied!';
+        setTimeout(() => (copyBtn.textContent = 'Copy'), 1500);
+      } catch {}
+    });
+
+    // Video theater switcher
+    const items = document.querySelectorAll('.playlist-item');
+    const video = document.getElementById('demo-video');
+    const titleEl = document.getElementById('demo-title');
+    const kickerEl = document.getElementById('demo-kicker');
+    const toolEl = document.getElementById('demo-tool');
+    const summaryEl = document.getElementById('demo-summary');
+
+    items.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        items.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        if (video) {
+          video.src = btn.getAttribute('data-src') || '';
+          video.play().catch(() => {});
+        }
+        if (titleEl) titleEl.textContent = btn.getAttribute('data-title') || '';
+        if (kickerEl) kickerEl.textContent = btn.getAttribute('data-kicker') || '';
+        if (toolEl) toolEl.textContent = btn.getAttribute('data-tool') || '';
+        if (summaryEl) summaryEl.textContent = btn.getAttribute('data-summary') || '';
+      });
+    });
+  })();
+</script>

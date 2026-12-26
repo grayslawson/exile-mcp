@@ -7,13 +7,13 @@
   "description": "Standalone, MIT-licensed Path of Exile 2 (1.0) Genius kit: crafting MDP solver, ilvl sweetspot analyzer, mid-craft Ctrl+C advisor, PoB2 build auditor & upgrade roadmap, verified regex compiler, Trade2 URL builder, and live meta/price MCP server + CLI.",
   "author": {
     "name": "Grayswandir",
-    "url": "https://github.com/grayslawson/exile-mcp#readme"
+    "url": "https://exilemcp.com"
   },
   "repository": {
     "type": "git",
     "url": "https://github.com/grayslawson/exile-mcp"
   },
-  "homepage": "https://github.com/grayslawson/exile-mcp#readme",
+  "homepage": "https://exilemcp.com",
   "documentation": "https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md",
   "support": "https://github.com/grayslawson/exile-mcp/issues",
   "icon": "assets/logo-400.png",

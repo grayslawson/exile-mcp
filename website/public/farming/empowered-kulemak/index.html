@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vessel of Kulemak (Empowered Lv 82) Field Manual — PoE 2 1.0.1</title>
+  <meta name="description" content="Interactive Path of Exile 2 (1.0 / 1.0.1) Vessel of Kulemak Empowered Level 82 Well of Souls Gauntlet Field Manual: 3-Cycle Lich Power Steal Matrix, Grip of Kulemak outcome pools, Invitation Cost vs Ancient Bone Floor EV Calculator, Trade2 links, and persisted checklist." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --void-ink: #08080e;
+      --abyss-deep: #0c0e15;
+      --hull: #11151d;
+      --hull-raised: #171d27;
+      --seam: #24303a;
+      --seam-bright: #364558;
+      --jade: #58d6a3;
+      --jade-bright: #8eeac5;
+      --jade-dim: rgba(88, 214, 163, 0.13);
+      --amethyst: #a970ff;
+      --amethyst-bright: #cbb0ff;
+      --amethyst-dim: rgba(169, 112, 255, 0.14);
+      --gold: #d6ad60;
+      --gold-bright: #f2cf88;
+      --gold-dim: rgba(214, 173, 96, 0.14);
+      --cyan: #67c7e8;
+      --cyan-dim: rgba(103, 199, 232, 0.12);
+      --warn: #f07167;
+      --warn-dim: rgba(240, 113, 103, 0.14);
+      --parchment: #eef3f2;
+      --ash: #9ea8b0;
+      --muted: #707b86;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1240px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      background: var(--void-ink);
+      color: var(--parchment);
+      font-family: var(--font-body);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      color-scheme: dark;
+    }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse 85% 45% at 18% -6%, rgba(88, 214, 163, 0.12), transparent 60%),
+        radial-gradient(ellipse 75% 45% at 86% 12%, rgba(169, 112, 255, 0.12), transparent 60%),
+        radial-gradient(ellipse 65% 45% at 50% 65%, rgba(169, 112, 255, 0.04), transparent 65%),
+        var(--void-ink);
+      padding-bottom: 5.5rem;
+    }
+    a { color: var(--jade-bright); text-decoration: none; transition: color 0.15s ease; }
+    a:hover { color: #d6fff0; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+      outline: 2px solid var(--amethyst);
+      outline-offset: 2px;
+    }
+    code, .mono { font-family: var(--font-mono); }
+
+    /* Topbar */
+    .topbar {
+      position: sticky;
+      top: 40px;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(8, 8, 14, 0.88);
+      border-bottom: 1px solid var(--seam);
+    }
+    .topbar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0.7rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      font-size: 0.94rem;
+      color: var(--parchment);
+      white-space: nowrap;
+    }
+    .brand-mark { width: 22px; height: 22px; flex: none; }
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 0.82rem;
+      font-size: 0.79rem;
+      font-weight: 500;
+    }
+    .nav-links a {
+      color: var(--ash);
+      padding: 0.2rem 0;
+      border-bottom: 1px solid transparent;
+    }
+    .nav-links a:hover { color: var(--jade-bright); border-bottom-color: var(--amethyst); }
+    .patch-pill {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      border: 1px solid rgba(169, 112, 255, 0.5);
+      background: var(--amethyst-dim);
+      color: var(--amethyst-bright);
+      white-space: nowrap;
+    }
+
+    /* Hero */
+    .hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--seam); }
+    .hero-bg {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 65% 80% at 76% 42%, rgba(169, 112, 255, 0.16) 0%, rgba(30, 18, 52, 0.08) 42%, transparent 72%),
+        radial-gradient(ellipse 45% 55% at 22% 15%, rgba(88, 214, 163, 0.12) 0%, transparent 65%),
+        repeating-linear-gradient(125deg, rgba(169, 112, 255, 0.025) 0 1px, transparent 1px 44px),
+        linear-gradient(180deg, rgba(8, 8, 14, 0.52) 0%, rgba(8, 8, 14, 0.82) 64%, rgba(8, 8, 14, 0.98) 100%);
+      pointer-events: none;
+    }
+    .hero-svg { position: absolute; right: -60px; top: -20px; width: min(620px, 65vw); height: 110%; opacity: 0.26; pointer-events: none; }
+    .hero-inner { position: relative; max-width: var(--max-w); margin: 0 auto; padding: 4.1rem 1.25rem 3.1rem; }
+    .hero-kicker {
+      display: inline-flex; align-items: center; gap: 0.5rem;
+      font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase;
+      color: var(--jade-bright); padding: 0.28rem 0.78rem; border-radius: 999px;
+      border: 1px solid rgba(88, 214, 163, 0.45); background: rgba(8, 8, 14, 0.78); margin-bottom: 1.05rem;
+    }
+    .hero h1 {
+      font-family: var(--font-display); font-size: clamp(2.15rem, 4.5vw, 3.6rem);
+      font-weight: 800; line-height: 1.07; letter-spacing: 0.02em; margin: 0 0 0.95rem;
+      max-width: 19ch; color: #f6fbfa; text-shadow: 0 8px 34px rgba(0, 0, 0, 0.75);
+    }
+    .hero h1 span { color: var(--amethyst-bright); }
+    .hero-sub { font-size: 1.02rem; color: #d8e2e6; max-width: 66ch; margin: 0 0 1.65rem; }
+    .hero-cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 2.3rem; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem;
+      font-size: 0.87rem; font-weight: 600; padding: 0.62rem 1.12rem;
+      border-radius: var(--radius-sm); border: 1px solid transparent; cursor: pointer;
+      transition: transform 0.12s ease, filter 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary {
+      background: linear-gradient(180deg, #58d6a3 0%, #2d9e74 100%);
+      color: #06140f; border-color: #9ff0ce; box-shadow: 0 4px 22px rgba(88, 214, 163, 0.28);
+    }
+    .btn-primary:hover { color: #04100b; filter: brightness(1.06); }
+    .btn-amethyst {
+      background: linear-gradient(180deg, #a970ff 0%, #7442cc 100%);
+      color: #f9f6ff; border-color: #cbb0ff; box-shadow: 0 4px 22px rgba(169, 112, 255, 0.28);
+    }
+    .btn-amethyst:hover { color: #fff; filter: brightness(1.06); }
+    .btn-ghost { background: rgba(17, 21, 29, 0.88); color: var(--parchment); border-color: var(--seam-bright); }
+    .btn-ghost:hover { border-color: var(--jade); color: var(--jade-bright); }
+    .btn-sm { padding: 0.38rem 0.78rem; font-size: 0.78rem; }
+
+    /* KPI Strip */
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; }
+    .kpi-card {
+      background: rgba(12, 14, 21, 0.86); backdrop-filter: blur(8px);
+      border: 1px solid var(--seam); border-top: 2px solid var(--jade);
+      border-radius: var(--radius-sm); padding: 0.9rem 1rem;
+    }
+    .kpi-card.amethyst { border-top-color: var(--amethyst); }
+    .kpi-card.gold { border-top-color: var(--gold); }
+    .kpi-card.warn { border-top-color: var(--warn); }
+    .kpi-label {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.71rem; text-transform: uppercase; letter-spacing: 0.08em;
+      color: var(--ash); margin-bottom: 0.32rem; gap: 0.4rem;
+    }
+    .kpi-val { font-family: var(--font-mono); font-size: 1.44rem; font-weight: 700; color: var(--jade-bright); }
+    .kpi-card.amethyst .kpi-val { color: var(--amethyst-bright); }
+    .kpi-card.gold .kpi-val { color: var(--gold-bright); }
+    .kpi-card.warn .kpi-val { color: #ffb3ad; }
+    .kpi-note { font-size: 0.75rem; color: var(--ash); margin-top: 0.24rem; }
+
+    /* Sections */
+    .container { max-width: var(--max-w); margin: 0 auto; padding: 0 1.25rem; }
+    section { padding: 3.3rem 0; border-bottom: 1px solid rgba(36, 48, 58, 0.75); }
+    section:last-of-type { border-bottom: none; }
+    .sec-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-bottom: 1.65rem; }
+    .sec-eyebrow { font-family: var(--font-mono); font-size: 0.71rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--amethyst-bright); margin-bottom: 0.3rem; }
+    h2 { font-family: var(--font-display); font-size: clamp(1.52rem, 2.7vw, 2.18rem); font-weight: 700; margin: 0; color: #f6fbfa; letter-spacing: 0.02em; }
+    h3 { font-family: var(--font-display); font-size: 1.08rem; font-weight: 700; margin: 0 0 0.5rem; color: var(--jade-bright); letter-spacing: 0.02em; }
+    .sec-desc { color: var(--ash); max-width: 72ch; margin: 0.42rem 0 0; font-size: 0.94rem; }
+
+    .prov { display: inline-flex; align-items: center; font-family: var(--font-mono); font-size: 0.64rem; font-weight: 600; padding: 0.13rem 0.44rem; border-radius: 4px; white-space: nowrap; vertical-align: middle; }
+    .prov-jade { background: var(--jade-dim); color: var(--jade-bright); border: 1px solid rgba(88, 214, 163, 0.38); }
+    .prov-amethyst { background: var(--amethyst-dim); color: var(--amethyst-bright); border: 1px solid rgba(169, 112, 255, 0.42); }
+    .prov-gold { background: var(--gold-dim); color: var(--gold-bright); border: 1px solid rgba(214, 173, 96, 0.38); }
+    .prov-warn { background: var(--warn-dim); color: #ffb3ad; border: 1px solid rgba(240, 113, 103, 0.4); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.9rem; }
+    @media (max-width: 980px) { .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; } .nav-links { display: none; } }
+
+    .panel { background: var(--hull); border: 1px solid var(--seam); border-radius: var(--radius); padding: 1.3rem; }
+    .panel-jade { border-color: rgba(88, 214, 163, 0.44); background: linear-gradient(180deg, rgba(88, 214, 163, 0.08) 0%, var(--hull) 46%); }
+    .panel-amethyst { border-color: rgba(169, 112, 255, 0.45); background: linear-gradient(180deg, rgba(169, 112, 255, 0.09) 0%, var(--hull) 46%); }
+    .panel-gold { border-color: rgba(214, 173, 96, 0.42); background: linear-gradient(180deg, rgba(214, 173, 96, 0.07) 0%, var(--hull) 46%); }
+    .panel p { margin: 0.4rem 0; font-size: 0.91rem; color: #dbe4e7; }
+    .panel ul { margin: 0.5rem 0 0; padding-left: 1.15rem; color: #dbe4e7; font-size: 0.9rem; }
+    .panel li { margin-bottom: 0.4rem; }
+
+    .mode-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.1rem; }
+    .chip-btn {
+      font-family: var(--font-body); font-size: 0.81rem; font-weight: 600;
+      padding: 0.44rem 0.9rem; border-radius: 999px; border: 1px solid var(--seam-bright);
+      background: var(--abyss-deep); color: var(--parchment); cursor: pointer; transition: all 0.14s ease;
+    }
+    .chip-btn:hover { border-color: var(--jade); color: var(--jade-bright); }
+    .chip-btn.active { background: var(--amethyst-dim); border-color: var(--amethyst); color: var(--amethyst-bright); }
+
+    /* Cycle Lich Matrix Cards */
+    .cycle-card {
+      background: var(--hull); border: 1px solid var(--seam); border-top: 3px solid var(--amethyst);
+      border-radius: var(--radius); padding: 1.1rem; display: flex; flex-direction: column; gap: 0.65rem;
+    }
+    .cycle-card .lich-opt {
+      display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;
+      padding: 0.55rem 0.7rem; border-radius: var(--radius-sm);
+      background: var(--abyss-deep); border: 1px solid var(--seam);
+      color: #dbe4e7; font-size: 0.82rem; cursor: pointer; text-align: left; width: 100%;
+      transition: border-color 0.13s ease, background 0.13s ease;
+    }
+    .cycle-card .lich-opt:hover { border-color: var(--jade); }
+    .cycle-card .lich-opt.selected {
+      background: rgba(88, 214, 163, 0.13); border-color: var(--jade); color: #f6fbfa;
+    }
+    .lich-meta { font-family: var(--font-mono); font-size: 0.69rem; color: var(--amethyst-bright); white-space: nowrap; }
+
+    /* Calculator */
+    .calc-grid { display: grid; grid-template-columns: 1.02fr 0.98fr; gap: 1.25rem; align-items: start; }
+    @media (max-width: 920px) { .calc-grid { grid-template-columns: 1fr; } }
+    .input-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.78rem; }
+    @media (max-width: 560px) { .input-grid { grid-template-columns: 1fr; } }
+    .field label { display: flex; justify-content: space-between; align-items: baseline; font-size: 0.77rem; color: #dbe4e7; margin-bottom: 0.25rem; gap: 0.35rem; }
+    .field label .unit { font-family: var(--font-mono); font-size: 0.69rem; color: var(--jade); }
+    .input, select {
+      width: 100%; background: var(--void-ink); color: var(--parchment);
+      border: 1px solid var(--seam-bright); border-radius: var(--radius-sm);
+      padding: 0.5rem 0.72rem; font-family: var(--font-mono); font-size: 0.85rem;
+    }
+    .input:focus, select:focus { border-color: var(--amethyst); }
+    .search-input { font-family: var(--font-body); min-width: 220px; flex: 1 1 240px; width: auto; }
+    .search-bar { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 1rem; }
+
+    .metrics-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.7rem; margin-bottom: 1.15rem; }
+    .metric-mini { background: var(--abyss-deep); border: 1px solid var(--seam); border-radius: var(--radius-sm); padding: 0.72rem 0.88rem; }
+    .metric-mini .lbl { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ash); }
+    .metric-mini .val { font-family: var(--font-mono); font-size: 1.22rem; font-weight: 700; margin-top: 0.16rem; color: var(--parchment); }
+    .metric-mini .sub { font-size: 0.72rem; color: var(--muted); margin-top: 0.1rem; }
+
+    .bar-row { margin-bottom: 0.68rem; }
+    .bar-lbl { display: flex; justify-content: space-between; font-size: 0.8rem; margin-bottom: 0.24rem; color: #dbe4e7; gap: 0.5rem; }
+    .bar-track { height: 11px; border-radius: 999px; background: var(--void-ink); border: 1px solid var(--seam); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--seam); border-radius: var(--radius); background: var(--hull); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { padding: 0.68rem 0.88rem; text-align: left; border-bottom: 1px solid rgba(36, 48, 58, 0.78); vertical-align: middle; }
+    th { font-family: var(--font-mono); font-size: 0.69rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ash); background: var(--abyss-deep); white-space: nowrap; }
+    tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: rgba(54, 69, 88, 0.22); }
+
+    .tier { font-family: var(--font-mono); font-weight: 700; font-size: 0.68rem; padding: 0.13rem 0.48rem; border-radius: 4px; display: inline-block; white-space: nowrap; }
+    .tier-s { background: var(--amethyst-dim); color: var(--amethyst-bright); border: 1px solid var(--amethyst); }
+    .tier-a { background: var(--jade-dim); color: var(--jade-bright); border: 1px solid var(--jade); }
+    .tier-b { background: var(--gold-dim); color: var(--gold-bright); border: 1px solid var(--gold); }
+
+    .regex-output {
+      background: var(--void-ink); border: 1px solid var(--jade); border-radius: var(--radius-sm);
+      padding: 0.75rem 0.9rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem;
+    }
+    .regex-str { font-family: var(--font-mono); font-size: 0.84rem; color: var(--jade-bright); word-break: break-all; flex: 1 1 220px; }
+
+    .loop-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.7rem; }
+    @media (max-width: 980px) { .loop-steps { grid-template-columns: 1fr; } }
+    .step-box { background: var(--abyss-deep); border: 1px solid var(--seam); border-top: 2px solid var(--amethyst); border-radius: var(--radius-sm); padding: 0.95rem; }
+    .step-num { font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700; color: var(--jade-bright); display: block; margin-bottom: 0.3rem; }
+    .step-box h4 { margin: 0 0 0.32rem; font-size: 0.92rem; color: #f6fbfa; }
+    .step-box p { margin: 0; font-size: 0.8rem; color: var(--ash); }
+
+    .trade-card {
+      background: var(--hull); border: 1px solid var(--seam); border-radius: var(--radius-sm);
+      padding: 0.95rem 1.02rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.7rem;
+      transition: border-color 0.14s ease, transform 0.14s ease;
+    }
+    .trade-card:hover { border-color: var(--jade); transform: translateY(-1px); }
+    .trade-card h4 { margin: 0 0 0.24rem; font-size: 0.93rem; color: #f6fbfa; }
+    .trade-card p { margin: 0; font-size: 0.79rem; color: var(--ash); }
+    .trade-link {
+      display: inline-flex; align-items: center; justify-content: space-between;
+      font-family: var(--font-mono); font-size: 0.73rem; font-weight: 600; padding: 0.44rem 0.74rem;
+      border-radius: 6px; background: var(--jade-dim); border: 1px solid rgba(88, 214, 163, 0.42); color: var(--jade-bright);
+    }
+    .trade-link.amethyst { background: var(--amethyst-dim); border-color: rgba(169, 112, 255, 0.45); color: var(--amethyst-bright); }
+    .trade-link:hover { filter: brightness(1.12); }
+
+    .check-group h3 { margin-bottom: 0.65rem; display: flex; justify-content: space-between; align-items: center; }
+    .check-item {
+      display: flex; align-items: flex-start; gap: 0.62rem; padding: 0.56rem 0.68rem;
+      border-radius: var(--radius-sm); background: var(--abyss-deep); border: 1px solid var(--seam);
+      margin-bottom: 0.48rem; cursor: pointer; transition: border-color 0.13s ease; font-size: 0.85rem; color: #dbe4e7;
+    }
+    .check-item:hover { border-color: var(--jade); }
+    .check-item input[type="checkbox"] { width: 16px; height: 16px; margin-top: 0.18rem; accent-color: var(--amethyst); cursor: pointer; flex: none; }
+    .check-item.done { opacity: 0.56; text-decoration: line-through; }
+
+    details.faq-item { background: var(--hull); border: 1px solid var(--seam); border-radius: var(--radius-sm); margin-bottom: 0.65rem; overflow: hidden; }
+    details.faq-item[open] { border-color: rgba(169, 112, 255, 0.48); }
+    details.faq-item summary {
+      padding: 0.9rem 1.1rem; font-weight: 600; font-size: 0.93rem; color: #f6fbfa;
+      cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+    }
+    details.faq-item summary::after { content: "+"; font-family: var(--font-mono); color: var(--amethyst-bright); font-size: 1.1rem; flex: none; }
+    details.faq-item[open] summary::after { content: "−"; color: var(--jade-bright); }
+    details.faq-item .faq-body { padding: 0 1.1rem 1rem; font-size: 0.88rem; color: #cfdae0; border-top: 1px solid rgba(36, 48, 58, 0.55); padding-top: 0.78rem; }
+
+    .callout { border-left: 3px solid var(--jade); background: rgba(88, 214, 163, 0.06); padding: 0.88rem 1.08rem; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; font-size: 0.88rem; color: #dce6ea; margin: 1rem 0; }
+    .callout.amethyst { border-left-color: var(--amethyst); background: rgba(169, 112, 255, 0.08); }
+    .callout.warn { border-left-color: var(--warn); background: rgba(240, 113, 103, 0.08); }
+
+    #toast {
+      position: fixed; bottom: 4.5rem; left: 50%; transform: translateX(-50%) translateY(16px);
+      background: rgba(12, 16, 22, 0.96); border: 1px solid var(--jade); color: var(--jade-bright);
+      padding: 0.55rem 1.05rem; border-radius: 999px; font-family: var(--font-mono); font-size: 0.78rem;
+      opacity: 0; pointer-events: none; transition: opacity 0.18s ease, transform 0.18s ease; z-index: 10000;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .footnote { font-size: 0.76rem; color: var(--muted); margin-top: 2rem; line-height: 1.55; }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar {
+      position: sticky; top: 0; z-index: 100; height: 40px; width: 100%;
+      background: rgba(7, 7, 11, 0.96); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(214, 173, 96, 0.24); font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    }
+    #exile-global-topbar .egb-inner { max-width: 1240px; height: 100%; margin: 0 auto; padding: 0 1rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+    #exile-global-topbar .egb-brand { display: inline-flex; align-items: center; gap: 0.45rem; color: #f3ecdd; text-decoration: none; font-family: "Cinzel", Georgia, serif; font-weight: 700; font-size: 0.8rem; letter-spacing: 0.08em; white-space: nowrap; flex: none; }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav { display: flex; align-items: center; gap: 0.15rem; overflow-x: auto; white-space: nowrap; scrollbar-width: none; -ms-overflow-style: none; }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a { display: inline-flex; align-items: center; padding: 0.24rem 0.58rem; border-radius: 999px; font-size: 0.75rem; font-weight: 500; color: #a7a2b8; text-decoration: none; transition: color 0.15s ease, background-color 0.15s ease; }
+    #exile-global-topbar .egb-nav a:hover { color: #f3ecdd; background: rgba(214, 173, 96, 0.1); }
+    #exile-global-topbar .egb-nav a.egb-active { color: #f2c977; background: rgba(214, 173, 96, 0.14); font-weight: 600; }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp">
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/" class="egb-active" aria-current="page">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Sticky Topbar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#top" class="brand">
+        <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" stroke="#58d6a3" stroke-width="1.6" fill="rgba(88,214,163,0.12)" />
+          <path d="M12 5L16 12L12 19L8 12L12 5Z" stroke="#a970ff" stroke-width="1.6" fill="rgba(169,112,255,0.22)" />
+        </svg>
+        <span>Empowered Kulemak Manual</span>
+      </a>
+      <nav class="nav-links" aria-label="Section navigation">
+        <a href="#matrix">3-Cycle Matrix</a>
+        <a href="#calculator">EV Calculator</a>
+        <a href="#drops">Drop Table</a>
+        <a href="#regex">Stash Regex</a>
+        <a href="#trade">Trade2</a>
+        <a href="#execution">Loop</a>
+        <a href="#checklist">Checklist</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <span class="patch-pill">Patch 1.0.1 · Lv 82</span>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <section id="top" class="hero">
+    <div class="hero-bg"></div>
+    <svg class="hero-svg" viewBox="0 0 600 480" fill="none" aria-hidden="true">
+      <circle cx="340" cy="240" r="150" stroke="#a970ff" stroke-opacity="0.35" stroke-dasharray="8 8" />
+      <circle cx="340" cy="240" r="102" stroke="#58d6a3" stroke-opacity="0.45" />
+      <circle cx="340" cy="240" r="52" stroke="#a970ff" stroke-opacity="0.6" />
+      <path d="M340 70L385 240L340 410L295 240L340 70Z" stroke="#58d6a3" stroke-width="1.8" stroke-opacity="0.55" />
+    </svg>
+    <div class="hero-inner">
+      <div class="hero-kicker">Conquerors of Wraeclast (1.0 / 1.0.1) · Obsidian Field Manual</div>
+      <h1>Vessel of Kulemak <span>Empowered Lv 82</span></h1>
+      <p class="hero-sub">
+        Run <code>Kulemak's Invitation</code> in the <strong>Well of Souls (Level 82 Gauntlet)</strong>. Use our interactive <strong>3-Cycle Lich Power Steal Matrix</strong> to balance boss lethality against <code>Grip of Kulemak Abyssal Signet</code> outcome pools, and verify live profitability against your <strong>Ancient Bone Floor</strong> (<code>Ancient Jawbone</code>, <code>Ancient Collarbone</code>, <code>Ancient Rib</code>, <code>Preserved Cranium</code>).
+      </p>
+      <div class="hero-cta-row">
+        <a href="#matrix" class="btn btn-amethyst">3-Cycle Lich Matrix</a>
+        <a href="#calculator" class="btn btn-primary">Invitation EV Calculator</a>
+        <a href="#trade" class="btn btn-ghost">Trade2 Quick-Buy</a>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Net EV / Invitation</span><span class="prov prov-jade">Live Calc</span></div>
+          <div class="kpi-val" id="hero-ev-run">0.00 div</div>
+          <div class="kpi-note" id="hero-ev-hr">0.0 div/hr at baseline pace</div>
+        </div>
+        <div class="kpi-card amethyst">
+          <div class="kpi-label"><span>Ancient Bone Floor</span><span class="prov prov-amethyst">Ex-Jackpot</span></div>
+          <div class="kpi-val" id="hero-bone-floor">0.00 div</div>
+          <div class="kpi-note">Jawbone + Collarbone + Rib + Cranium</div>
+        </div>
+        <div class="kpi-card gold">
+          <div class="kpi-label"><span>Break-Even Invite</span><span class="prov prov-gold">Live Calc</span></div>
+          <div class="kpi-val" id="hero-breakeven-inv">0.00 div</div>
+          <div class="kpi-note">Max price to pay for 0 profit</div>
+        </div>
+        <div class="kpi-card warn">
+          <div class="kpi-label"><span>Active Lethality</span><span class="prov prov-warn">Matrix</span></div>
+          <div class="kpi-val" id="hero-lethality">Moderate</div>
+          <div class="kpi-note" id="hero-lethality-score">Threat score: 0 / 15</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 1. Interactive 3-Cycle Lich Power Steal Matrix -->
+  <section id="matrix">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">01 · Interactive Boss Mod Planner</div>
+          <h2>3-Cycle Lich Power Steal Matrix</h2>
+          <p class="sec-desc">Choose which Lich power Kulemak absorbs in Cycles 1, 2, and 3. Each choice shifts boss lethality, required build defenses, and the <code>Grip of Kulemak Abyssal Signet</code> roll pool.</p>
+        </div>
+      </div>
+
+      <div class="mode-bar">
+        <button type="button" class="chip-btn active" onclick="applyLichPreset('safe_ev', this)">Safe EV (Balanced)</button>
+        <button type="button" class="chip-btn" onclick="applyLichPreset('ulaman', this)">Ulaman Bias</button>
+        <button type="button" class="chip-btn" onclick="applyLichPreset('amanamu', this)">Amanamu Bias</button>
+        <button type="button" class="chip-btn" onclick="applyLichPreset('kurgal', this)">Kurgal / Max Risk</button>
+      </div>
+
+      <div class="grid-3" id="cycle-matrix"></div>
+
+      <div class="grid-2" style="margin-top:1.15rem;">
+        <div class="panel panel-amethyst">
+          <h3>Active Lethality &amp; Build Checks</h3>
+          <div class="bar-row">
+            <div class="bar-lbl"><span>Composite Boss Threat</span><span class="mono" id="mx-threat-lbl">0 / 15</span></div>
+            <div class="bar-track"><div class="bar-fill" id="mx-threat-bar" style="width:0%;background:linear-gradient(90deg,var(--jade),var(--amethyst),var(--warn));"></div></div>
+          </div>
+          <ul id="mx-build-checks"></ul>
+        </div>
+        <div class="panel panel-jade">
+          <h3>Unlocked Grip of Kulemak Outcome Pool</h3>
+          <p style="font-size:0.84rem;color:var(--ash);">Modifiers favored by your selected 3-cycle Lich steals on <code>Grip of Kulemak Abyssal Signet</code>:</p>
+          <ul id="mx-grip-pool"></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Invitation Cost vs. Ancient Bone Floor EV Calculator -->
+  <section id="calculator">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">02 · Live Bossing Economics</div>
+          <h2>Invitation Cost vs. Ancient Bone Floor EV</h2>
+          <p class="sec-desc">Separate your steady <strong>Ancient Bone Floor</strong> from high-variance jackpots (<code>Undying Hate Timeless Jewel</code>, <code>Kulemak's Dominion</code>, and rolled <code>Grip of Kulemak Abyssal Signet</code>).</p>
+        </div>
+        <span class="prov prov-gold">Verified: data/live-catalog-1.0.json</span>
+      </div>
+
+      <div class="calc-grid">
+        <div class="panel panel-jade">
+          <h3>Market Prices &amp; Drop Expectations</h3>
+          <div class="input-grid">
+            <div class="field">
+              <label for="k-inv-cost">Kulemak's Invitation <span class="unit">div / run</span></label>
+              <input class="input" id="k-inv-cost" type="number" step="0.1" min="0" value="2.8" />
+            </div>
+            <div class="field">
+              <label for="k-runs-hr">Gauntlets / hr <span class="unit">runs / hr</span></label>
+              <input class="input" id="k-runs-hr" type="number" step="0.5" min="0.5" value="10" />
+            </div>
+            <div class="field">
+              <label for="k-jaw-p">Ancient Jawbone <span class="unit">div (price)</span></label>
+              <input class="input" id="k-jaw-p" type="number" step="0.1" min="0" value="5.3" />
+            </div>
+            <div class="field">
+              <label for="k-jaw-r">Ancient Jawbone Rate <span class="unit">per run</span></label>
+              <input class="input" id="k-jaw-r" type="number" step="0.02" min="0" max="2" value="0.22" />
+            </div>
+            <div class="field">
+              <label for="k-col-p">Ancient Collarbone <span class="unit">div (price)</span></label>
+              <input class="input" id="k-col-p" type="number" step="0.1" min="0" value="2.6" />
+            </div>
+            <div class="field">
+              <label for="k-col-r">Ancient Collarbone Rate <span class="unit">per run</span></label>
+              <input class="input" id="k-col-r" type="number" step="0.02" min="0" max="2" value="0.30" />
+            </div>
+            <div class="field">
+              <label for="k-rib-p">Ancient Rib <span class="unit">div (price)</span></label>
+              <input class="input" id="k-rib-p" type="number" step="0.1" min="0" value="1.8" />
+            </div>
+            <div class="field">
+              <label for="k-rib-r">Ancient Rib Rate <span class="unit">per run</span></label>
+              <input class="input" id="k-rib-r" type="number" step="0.02" min="0" max="2" value="0.32" />
+            </div>
+            <div class="field">
+              <label for="k-cran-p">Preserved Cranium EV <span class="unit">div / run</span></label>
+              <input class="input" id="k-cran-p" type="number" step="0.05" min="0" value="0.35" />
+            </div>
+            <div class="field">
+              <label for="k-hate-ev">Undying Hate EV <span class="unit">div / run</span></label>
+              <input class="input" id="k-hate-ev" type="number" step="0.05" min="0" value="0.95" />
+            </div>
+            <div class="field">
+              <label for="k-dom-ev">Kulemak's Dominion EV <span class="unit">div / run</span></label>
+              <input class="input" id="k-dom-ev" type="number" step="0.05" min="0" value="0.65" />
+            </div>
+            <div class="field">
+              <label for="k-grip-ev">Grip of Kulemak EV <span class="unit">div / run</span></label>
+              <input class="input" id="k-grip-ev" type="number" step="0.05" min="0" value="0.55" />
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>EV Breakdown &amp; Variance Verdict</h3>
+          <div class="metrics-strip">
+            <div class="metric-mini">
+              <div class="lbl">Net EV / Run</div>
+              <div class="val" id="m-net-run" style="color:var(--jade-bright);">0.00 div</div>
+              <div class="sub" id="m-roi">ROI: 0%</div>
+            </div>
+            <div class="metric-mini">
+              <div class="lbl">Net div / hr</div>
+              <div class="val" id="m-net-hr" style="color:var(--amethyst-bright);">0.0 div</div>
+              <div class="sub" id="m-gross-run">Gross: 0.00 div / run</div>
+            </div>
+            <div class="metric-mini">
+              <div class="lbl">Bone Floor / Run</div>
+              <div class="val" id="m-bone-run" style="color:var(--gold-bright);">0.00 div</div>
+              <div class="sub" id="m-bone-vs-inv">vs Invite cost</div>
+            </div>
+            <div class="metric-mini">
+              <div class="lbl">Jackpot Share</div>
+              <div class="val" id="m-jackpot-share">0%</div>
+              <div class="sub">Jewel + Dominion + Ring</div>
+            </div>
+          </div>
+          <div id="kule-bars"></div>
+          <div class="callout amethyst" id="kule-verdict" style="margin-bottom:0;"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Verified Drop Table -->
+  <section id="drops">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">03 · Empowered Lv 82 Pool</div>
+          <h2>Verified Well of Souls Drop Table</h2>
+          <p class="sec-desc">Every entry matches <code>data/live-catalog-1.0.json</code> (Conquerors of Wraeclast 1.0).</p>
+        </div>
+      </div>
+
+      <div class="search-bar">
+        <input class="input search-input" id="drop-search" type="search" placeholder="Search bones, jewels, gems, rings..." />
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Tier</th>
+              <th>Item Name</th>
+              <th>Category</th>
+              <th>Role in EV Model</th>
+            </tr>
+          </thead>
+          <tbody id="drops-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Stash Regex Copy Cards -->
+  <section id="regex">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">04 · Fast Bulk Sorting</div>
+          <h2>Dump-Tab Regex Copy Cards</h2>
+          <p class="sec-desc">Pull invitations, high-tier bones, jewels, and rings out of your bossing tab in one paste.</p>
+        </div>
+      </div>
+      <div class="grid-2" id="static-rx-cards"></div>
+    </div>
+  </section>
+
+  <!-- 5. Trade2 Links -->
+  <section id="trade">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">05 · Live Market</div>
+          <h2>Trade2 Quick-Buy Cards</h2>
+        </div>
+      </div>
+      <div class="grid-4" id="trade-grid"></div>
+    </div>
+  </section>
+
+  <!-- 6. Execution Loop -->
+  <section id="execution">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">06 · Gauntlet Cadence</div>
+          <h2>5-Step Empowered Kulemak Loop</h2>
+        </div>
+      </div>
+      <div class="loop-steps">
+        <div class="step-box">
+          <span class="step-num">STEP 01</span>
+          <h4>Batch-Buy Invitations</h4>
+          <p>Only buy <code>Kulemak's Invitation</code> below your calculator's Break-Even price — ideally below Bone Floor.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 02</span>
+          <h4>Verify Defenses</h4>
+          <p>Cap Chaos Res and pack burst recovery. One bad Lich combo in Cycle 3 can end a run.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 03</span>
+          <h4>Execute 3 Cycles</h4>
+          <p>Pick your planned Lich steal each cycle from the matrix above to steer the ring outcome pool.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 04</span>
+          <h4>Price-Check Uniques</h4>
+          <p>Always inspect rolls on <code>Grip of Kulemak Abyssal Signet</code> and <code>Undying Hate Timeless Jewel</code>.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 05</span>
+          <h4>Liquidate Bones Fast</h4>
+          <p>List <code>Ancient Jawbone</code>, <code>Collarbone</code>, and <code>Rib</code> regularly to fund the next batch of invitations.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. Checklist -->
+  <section id="checklist">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">07 · Bossing Prep</div>
+          <h2>Gauntlet Checklist</h2>
+        </div>
+        <div style="display:flex;align-items:center;gap:0.75rem;">
+          <span class="mono" style="font-size:0.82rem;color:var(--jade-bright);" id="check-progress">0 / 9 checked</span>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="resetChecklist()">Reset</button>
+        </div>
+      </div>
+      <div class="bar-track" style="margin-bottom:1.1rem;">
+        <div class="bar-fill" id="check-bar" style="width:0%;background:linear-gradient(90deg, var(--jade), var(--amethyst));"></div>
+      </div>
+      <div class="grid-3" id="checklist-grid"></div>
+    </div>
+  </section>
+
+  <!-- 8. FAQ -->
+  <section id="faq">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">08 · Field Questions</div>
+          <h2>Empowered Kulemak FAQ</h2>
+        </div>
+      </div>
+      <details class="faq-item" open>
+        <summary>What makes the Ancient Bone Floor so important?</summary>
+        <div class="faq-body">
+          If your combined expected value from <code>Ancient Jawbone</code>, <code>Ancient Collarbone</code>, <code>Ancient Rib</code>, and <code>Preserved Cranium</code> covers most or all of the <code>Kulemak's Invitation</code> price, every <code>Undying Hate Timeless Jewel</code>, <code>Kulemak's Dominion</code>, and high-roll <code>Grip of Kulemak Abyssal Signet</code> becomes pure upside.
+        </div>
+      </details>
+      <details class="faq-item">
+        <summary>Where should I farm my own Kulemak's Invitations?</summary>
+        <div class="faq-body">
+          Run the 2 Abyss + 1 Delirium setup in our <a href="/farming/abyss-farming/">Abyss Farming Field Manual</a>. Abyssal Depths are a reliable self-sustain source of <code>Kulemak's Invitation</code> plus <code>Omen of Light</code>.
+        </div>
+      </details>
+      <details class="faq-item">
+        <summary>When should I avoid stacking Kurgal on Cycle 3?</summary>
+        <div class="faq-body">
+          Avoid aggressive Kurgal / Void combinations on low-recovery or non-capped chaos-res builds. A single bricked invitation deletes ~2.8 div immediately and wipes out hours of bone-floor EV.
+        </div>
+      </details>
+
+      <p class="footnote">
+        <strong>Grounding &amp; Provenance:</strong> All item names verified against <code>data/live-catalog-1.0.json</code> (Conquerors of Wraeclast 1.0). Zero removed PoE 1 or EA items recommended. Player-natural currency notation (<code>div</code>, <code>ex</code>).
+      </p>
+    </div>
+  </section>
+
+  <div id="toast" role="status" aria-live="polite">Copied!</div>
+
+  <script>
+    // ==============================
+    // 1. 3-Cycle Lich Power Steal Matrix
+    // ==============================
+    const LICH_OPTIONS = {
+      ulaman: {
+        name: "Ulaman (Bone / Phys)",
+        threat: 2,
+        check: "High armour / physical mitigation + bleed immunity recommended.",
+        pool: "Ulaman Desecration bias — stronger bone/defensive roll weights on Grip of Kulemak Abyssal Signet."
+      },
+      amanamu: {
+        name: "Amanamu (Void / DoT)",
+        threat: 3,
+        check: "75% Chaos Res + strong regen/recovery against void ground & DoTs.",
+        pool: "Amanamu Void bias — chaos/DoT and abyssal caster modifiers favored on Grip of Kulemak."
+      },
+      kurgal: {
+        name: "Kurgal (Rift / Burst)",
+        threat: 5,
+        check: "High max hit EHP + fast movement skill to clear rift slams safely.",
+        pool: "Kurgal Rift bias — high-variance offensive & crit modifiers favored; peak ceiling, highest rip risk."
+      },
+      vessel: {
+        name: "Kulemak (Empowered Echo)",
+        threat: 4,
+        check: "Sustained single-target DPS to shorten multi-phase echo overlaps.",
+        pool: "Pure Empowered pool — broad high-tier abyssal signet synergy with extra Desecrated ceiling."
+      }
+    };
+
+    const PRESETS = {
+      safe_ev: ["ulaman", "ulaman", "amanamu"],
+      ulaman: ["ulaman", "ulaman", "ulaman"],
+      amanamu: ["amanamu", "amanamu", "ulaman"],
+      kurgal: ["kurgal", "vessel", "kurgal"]
+    };
+
+    let selectedCycles = [...PRESETS.safe_ev];
+
+    function setCycleChoice(idx, key) {
+      selectedCycles[idx] = key;
+      renderMatrix();
+    }
+
+    function applyLichPreset(presetKey, btn) {
+      selectedCycles = [...PRESETS[presetKey]];
+      btn.parentElement.querySelectorAll(".chip-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderMatrix();
+    }
+
+    function renderMatrix() {
+      const cycleLabels = ["Cycle 1 · Opening Steal", "Cycle 2 · Escalation", "Cycle 3 · Finale Empower"];
+      document.getElementById("cycle-matrix").innerHTML = cycleLabels.map((lbl, idx) => {
+        const cur = selectedCycles[idx];
+        const opts = Object.entries(LICH_OPTIONS).map(([k, o]) => `
+          <button type="button" class="lich-opt ${cur === k ? "selected" : ""}" onclick="setCycleChoice(${idx}, '${k}')">
+            <span>${o.name}</span>
+            <span class="lich-meta">Threat ${o.threat}/5</span>
+          </button>
+        `).join("");
+        return `<div class="cycle-card">
+          <div style="font-family:var(--font-display);font-weight:700;font-size:0.98rem;color:#f6fbfa;">${lbl}</div>
+          ${opts}
+        </div>`;
+      }).join("");
+
+      const threat = selectedCycles.reduce((acc, k) => acc + LICH_OPTIONS[k].threat, 0);
+      const label = threat <= 7 ? "Low–Moderate" : threat <= 10 ? "High" : threat <= 12 ? "Severe" : "Extreme";
+      document.getElementById("mx-threat-lbl").textContent = `${threat} / 15 (${label})`;
+      document.getElementById("mx-threat-bar").style.width = `${(threat / 15) * 100}%`;
+      document.getElementById("hero-lethality").textContent = label;
+      document.getElementById("hero-lethality-score").textContent = `Threat score: ${threat} / 15`;
+
+      const uniq = [...new Set(selectedCycles)];
+      document.getElementById("mx-build-checks").innerHTML = uniq.map(k =>
+        `<li><strong>${LICH_OPTIONS[k].name}:</strong> ${LICH_OPTIONS[k].check}</li>`
+      ).join("");
+      document.getElementById("mx-grip-pool").innerHTML = uniq.map(k =>
+        `<li><strong>${LICH_OPTIONS[k].name}:</strong> ${LICH_OPTIONS[k].pool}</li>`
+      ).join("");
+    }
+    renderMatrix();
+
+    // ==============================
+    // 2. Invitation EV Calculator
+    // ==============================
+    const CALC_IDS = [
+      "k-inv-cost", "k-runs-hr", "k-jaw-p", "k-jaw-r", "k-col-p", "k-col-r",
+      "k-rib-p", "k-rib-r", "k-cran-p", "k-hate-ev", "k-dom-ev", "k-grip-ev"
+    ];
+
+    function updateCalc() {
+      const invCost = Math.max(0, parseFloat(document.getElementById("k-inv-cost").value) || 0);
+      const runsHr = Math.max(0.1, parseFloat(document.getElementById("k-runs-hr").value) || 10);
+      const jawEv = (parseFloat(document.getElementById("k-jaw-p").value) || 0) * (parseFloat(document.getElementById("k-jaw-r").value) || 0);
+      const colEv = (parseFloat(document.getElementById("k-col-p").value) || 0) * (parseFloat(document.getElementById("k-col-r").value) || 0);
+      const ribEv = (parseFloat(document.getElementById("k-rib-p").value) || 0) * (parseFloat(document.getElementById("k-rib-r").value) || 0);
+      const cranEv = Math.max(0, parseFloat(document.getElementById("k-cran-p").value) || 0);
+      const hateEv = Math.max(0, parseFloat(document.getElementById("k-hate-ev").value) || 0);
+      const domEv = Math.max(0, parseFloat(document.getElementById("k-dom-ev").value) || 0);
+      const gripEv = Math.max(0, parseFloat(document.getElementById("k-grip-ev").value) || 0);
+
+      const boneFloor = jawEv + colEv + ribEv + cranEv;
+      const jackpotEv = hateEv + domEv + gripEv;
+      const grossRun = boneFloor + jackpotEv;
+      const netRun = grossRun - invCost;
+      const netHr = netRun * runsHr;
+      const roi = invCost > 0 ? (netRun / invCost) * 100 : 0;
+      const jackpotShare = grossRun > 0 ? (jackpotEv / grossRun) * 100 : 0;
+
+      document.getElementById("hero-ev-run").textContent = `${netRun.toFixed(2)} div`;
+      document.getElementById("hero-ev-hr").textContent = `${netHr.toFixed(1)} div/hr at ${runsHr} runs/hr`;
+      document.getElementById("hero-bone-floor").textContent = `${boneFloor.toFixed(2)} div`;
+      document.getElementById("hero-breakeven-inv").textContent = `${grossRun.toFixed(2)} div`;
+
+      document.getElementById("m-net-run").textContent = `${netRun.toFixed(2)} div`;
+      document.getElementById("m-roi").textContent = `ROI: ${roi.toFixed(1)}%`;
+      document.getElementById("m-net-hr").textContent = `${netHr.toFixed(1)} div`;
+      document.getElementById("m-gross-run").textContent = `Gross: ${grossRun.toFixed(2)} div / run`;
+      document.getElementById("m-bone-run").textContent = `${boneFloor.toFixed(2)} div`;
+      document.getElementById("m-bone-vs-inv").textContent = invCost > 0 ? `${((boneFloor / invCost) * 100).toFixed(0)}% of invite cost` : "No invite cost";
+      document.getElementById("m-jackpot-share").textContent = `${jackpotShare.toFixed(1)}%`;
+
+      const bars = [
+        { lbl: "Ancient Jawbone EV", val: jawEv, color: "var(--gold)" },
+        { lbl: "Ancient Collarbone + Rib + Cranium", val: colEv + ribEv + cranEv, color: "var(--jade)" },
+        { lbl: "Undying Hate Timeless Jewel EV", val: hateEv, color: "var(--amethyst)" },
+        { lbl: "Kulemak's Dominion + Grip EV", val: domEv + gripEv, color: "var(--cyan)" }
+      ];
+      const maxBar = Math.max(0.1, ...bars.map(b => b.val));
+      document.getElementById("kule-bars").innerHTML = bars.map(b => `
+        <div class="bar-row">
+          <div class="bar-lbl"><span>${b.lbl}</span><span class="mono">${b.val.toFixed(2)} div/run</span></div>
+          <div class="bar-track"><div class="bar-fill" style="width:${(b.val / maxBar) * 100}%;background:${b.color};"></div></div>
+        </div>
+      `).join("");
+
+      const v = document.getElementById("kule-verdict");
+      if (boneFloor >= invCost) {
+        v.className = "callout";
+        v.innerHTML = `<strong>Green Light — Floor Covers Cost:</strong> Your Ancient Bone Floor (<strong>${boneFloor.toFixed(2)} div</strong>) fully pays for <code>Kulemak's Invitation</code> (<strong>${invCost.toFixed(2)} div</strong>). Jackpots are pure profit.`;
+      } else if (netRun > 0) {
+        v.className = "callout amethyst";
+        v.innerHTML = `<strong>Positive EV (Variance-Dependent):</strong> You need jackpots (<strong>${jackpotShare.toFixed(0)}%</strong> of gross) to stay in profit. Buy a batch of 15–20+ invitations to smooth variance.`;
+      } else {
+        v.className = "callout warn";
+        v.innerHTML = `<strong>Negative EV at Current Prices:</strong> Do not buy <code>Kulemak's Invitation</code> above <strong>${grossRun.toFixed(2)} div</strong> — sell raw invitations instead.`;
+      }
+    }
+    CALC_IDS.forEach(id => document.getElementById(id).addEventListener("input", updateCalc));
+    updateCalc();
+
+    // ==============================
+    // 3. Verified Drop Table
+    // ==============================
+    const DROPS = [
+      { tier: "S", name: "Undying Hate Timeless Jewel", cat: "Jewel", role: "Primary high-variance jackpot drop." },
+      { tier: "S", name: "Kulemak's Dominion", cat: "Lineage Support Gem", role: "High-demand boss lineage support gem." },
+      { tier: "S", name: "Ancient Jawbone", cat: "Abyss Bone", role: "Anchor of the Ancient Bone Floor EV." },
+      { tier: "A", name: "Grip of Kulemak Abyssal Signet", cat: "Accessory (Ring)", role: "Rolled outcome depends on 3-cycle Lich steals." },
+      { tier: "A", name: "Ancient Collarbone", cat: "Abyss Bone", role: "High-liquidity bone floor component." },
+      { tier: "A", name: "Ancient Rib", cat: "Abyss Bone", role: "Steady bone floor component." },
+      { tier: "B", name: "Preserved Cranium", cat: "Abyss Bone", role: "Supplementary steady return." }
+    ];
+
+    function renderDrops() {
+      const q = (document.getElementById("drop-search").value || "").trim().toLowerCase();
+      const rows = DROPS.filter(d => !q || `${d.name} ${d.cat} ${d.role}`.toLowerCase().includes(q));
+      document.getElementById("drops-tbody").innerHTML = rows.length ? rows.map(d => {
+        const cls = d.tier === "S" ? "tier-s" : d.tier === "A" ? "tier-a" : "tier-b";
+        return `<tr>
+          <td><span class="tier ${cls}">${d.tier}</span></td>
+          <td><strong>${d.name}</strong></td>
+          <td class="mono" style="font-size:0.78rem;color:var(--jade-bright);">${d.cat}</td>
+          <td style="color:#dbe4e7;">${d.role}</td>
+        </tr>`;
+      }).join("") : `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:1.4rem;">No matches.</td></tr>`;
+    }
+    document.getElementById("drop-search").addEventListener("input", renderDrops);
+    renderDrops();
+
+    // ==============================
+    // 4. Static Stash Regex Cards
+    // ==============================
+    const STATIC_RX = [
+      { title: "Stash: Ancient Bones & Cranium", desc: "Pulls all steady floor bones from your bossing dump tab.", rx: "ancient (jaw|collar|rib)|preserved cranium" },
+      { title: "Stash: Kulemak Jackpots", desc: "Highlights Undying Hate, Kulemak's Dominion, and Grip of Kulemak.", rx: "undying hate|kulemak's (dominion|invitation)|grip of kulemak" }
+    ];
+    document.getElementById("static-rx-cards").innerHTML = STATIC_RX.map(c => `
+      <div class="panel" style="padding:1rem;">
+        <h4 style="margin:0 0 0.25rem;color:var(--jade-bright);font-size:0.93rem;">${c.title}</h4>
+        <p style="margin:0 0 0.7rem;font-size:0.8rem;color:var(--ash);">${c.desc}</p>
+        <div class="regex-output">
+          <span class="regex-str">${c.rx}</span>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="copyText('${c.rx}', 'Copied regex!')">Copy</button>
+        </div>
+      </div>
+    `).join("");
+
+    // ==============================
+    // 5. Trade2 Quick-Buy Cards
+    // ==============================
+    const TRADE_LINKS = [
+      { title: "Kulemak's Invitation", desc: "Boss entry fragment.", url: "https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22type%22%3A%22Kulemak%27s%20Invitation%22%7D%7D", amethyst: true },
+      { title: "Ancient Jawbone", desc: "Top-tier bone floor item.", url: "https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22type%22%3A%22Ancient%20Jawbone%22%7D%7D", amethyst: false },
+      { title: "Ancient Collarbone", desc: "Steady bone floor item.", url: "https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22type%22%3A%22Ancient%20Collarbone%22%7D%7D", amethyst: false },
+      { title: "Ancient Rib", desc: "Steady bone floor item.", url: "https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22type%22%3A%22Ancient%20Rib%22%7D%7D", amethyst: false },
+      { title: "Preserved Cranium", desc: "Abyssal bossing bone.", url: "https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22type%22%3A%22Preserved%20Cranium%22%7D%7D", amethyst: false },
+      { title: "Undying Hate", desc: "Timeless Jewel jackpot.", url: "https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22type%22%3A%22Undying%20Hate%20Timeless%20Jewel%22%7D%7D", amethyst: true },
+      { title: "Kulemak's Dominion", desc: "Lineage Support Gem.", url: "https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22type%22%3A%22Kulemak%27s%20Dominion%22%7D%7D", amethyst: true },
+      { title: "Grip of Kulemak", desc: "Abyssal Signet ring.", url: "https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22type%22%3A%22Grip%20of%20Kulemak%20Abyssal%20Signet%22%7D%7D", amethyst: false }
+    ];
+    document.getElementById("trade-grid").innerHTML = TRADE_LINKS.map(t => `
+      <div class="trade-card">
+        <div><h4>${t.title}</h4><p>${t.desc}</p></div>
+        <a class="trade-link ${t.amethyst ? "amethyst" : ""}" href="${t.url}" target="_blank" rel="noopener">
+          <span>Open Trade2</span><span>↗</span>
+        </a>
+      </div>
+    `).join("");
+
+    // ==============================
+    // 6. Persisted Checklist
+    // ==============================
+    const CHECKLIST_KEY = "exile_mcp_kulemak_checklist_v1";
+    const CHECKLIST_GROUPS = [
+      { title: "Before Buying Invitations", items: [
+        { id: "k1", text: "Confirm Invitation price < EV Break-Even in calculator" },
+        { id: "k2", text: "Check live prices for Ancient Jawbone / Collarbone / Rib" },
+        { id: "k3", text: "Cap Chaos Res (75%) and verify single-target recovery" }
+      ]},
+      { title: "During Gauntlet", items: [
+        { id: "k4", text: "Follow chosen 3-Cycle Lich steal order from matrix" },
+        { id: "k5", text: "Avoid double Kurgal if build EHP feels shaky" },
+        { id: "k6", text: "Dodge void ground overlaps in Cycle 3" }
+      ]},
+      { title: "Post-Batch Liquidation", items: [
+        { id: "k7", text: "Filter dump tab with Ancient Bone regex" },
+        { id: "k8", text: "Price-check rolls on Grip of Kulemak Abyssal Signet" },
+        { id: "k9", text: "Reinvest bone floor sales into next invitation batch" }
+      ]}
+    ];
+
+    function loadChecklist() { try { return JSON.parse(localStorage.getItem(CHECKLIST_KEY) || "{}"); } catch { return {}; } }
+    function saveChecklist(s) { try { localStorage.setItem(CHECKLIST_KEY, JSON.stringify(s)); } catch {} }
+    function renderChecklist() {
+      const state = loadChecklist();
+      let total = 0, done = 0;
+      document.getElementById("checklist-grid").innerHTML = CHECKLIST_GROUPS.map(g => {
+        const rows = g.items.map(it => {
+          total++;
+          const c = !!state[it.id];
+          if (c) done++;
+          return `<label class="check-item ${c ? "done" : ""}"><input type="checkbox" ${c ? "checked" : ""} onchange="toggleCheck('${it.id}', this.checked)" /><span>${it.text}</span></label>`;
+        }).join("");
+        return `<div class="panel check-group"><h3>${g.title}</h3>${rows}</div>`;
+      }).join("");
+      document.getElementById("check-progress").textContent = `${done} / ${total} checked`;
+      document.getElementById("check-bar").style.width = `${total ? (done / total) * 100 : 0}%`;
+    }
+    function toggleCheck(id, val) { const s = loadChecklist(); s[id] = val; saveChecklist(s); renderChecklist(); }
+    function resetChecklist() { saveChecklist({}); renderChecklist(); showToast("Checklist reset"); }
+    renderChecklist();
+
+    // ==============================
+    // 7. Copy & Toast
+    // ==============================
+    let toastTimer;
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 2000);
+    }
+    function copyText(text, msg) {
+      if (!text) return;
+      navigator.clipboard.writeText(text).then(() => showToast(msg || "Copied!")).catch(() => {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+        showToast(msg || "Copied!");
+      });
+    }
+  </script>
+</body>
+</html>

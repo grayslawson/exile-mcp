@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Citadel, Halls &amp; Anomaly Map Rush Field Manual — PoE 2 (1.0 / 1.0.1)</title>
+  <meta name="description" content="Interactive Path of Exile 2 (1.0 / 1.0.1) Citadel, Halls & Anomaly Map Rush Field Manual: 1.0 Waystone-Native Drop Scaling Callout, Sell Fragments vs Run Arbiter / Origin Tower EV Matrix, 6 Fail-on-Death Map Checklist, verified 0-FP Waystone Regex cards, and Trade2 links." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --void-ink: #08080e;
+      --deep: #0b1014;
+      --hull: #10171e;
+      --hull-raised: #16202a;
+      --seam: #22333f;
+      --seam-bright: #334d5e;
+      --teal: #5ad2c5;
+      --teal-bright: #8eeae0;
+      --teal-dim: rgba(90, 210, 197, 0.14);
+      --gold: #d6ad60;
+      --gold-bright: #f2cf88;
+      --gold-dim: rgba(214, 173, 96, 0.14);
+      --jade: #58d6a3;
+      --jade-dim: rgba(88, 214, 163, 0.13);
+      --warn: #f07167;
+      --warn-dim: rgba(240, 113, 103, 0.15);
+      --parchment: #eef4f3;
+      --ash: #9cb0b0;
+      --muted: #6c8080;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1240px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth; background: var(--void-ink); color: var(--parchment);
+      font-family: var(--font-body); line-height: 1.6; -webkit-font-smoothing: antialiased; color-scheme: dark;
+    }
+    body {
+      margin: 0; min-height: 100vh;
+      background:
+        radial-gradient(ellipse 85% 45% at 15% -6%, rgba(90, 210, 197, 0.13), transparent 60%),
+        radial-gradient(ellipse 75% 45% at 86% 12%, rgba(214, 173, 96, 0.10), transparent 60%),
+        var(--void-ink);
+      padding-bottom: 5.5rem;
+    }
+    a { color: var(--gold-bright); text-decoration: none; transition: color 0.15s ease; }
+    a:hover { color: #fff1cf; }
+    a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+    code, .mono { font-family: var(--font-mono); }
+
+    .topbar {
+      position: sticky; top: 40px; z-index: 40; backdrop-filter: blur(14px);
+      background: rgba(8, 8, 14, 0.90); border-bottom: 1px solid var(--seam);
+    }
+    .topbar-inner {
+      max-width: var(--max-w); margin: 0 auto; padding: 0.7rem 1.25rem;
+      display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    }
+    .brand {
+      display: flex; align-items: center; gap: 0.65rem; font-family: var(--font-display);
+      font-weight: 700; letter-spacing: 0.06em; font-size: 0.93rem; color: var(--parchment); white-space: nowrap;
+    }
+    .brand-mark { width: 22px; height: 22px; flex: none; }
+    .nav-links { display: flex; flex-wrap: wrap; gap: 0.25rem 0.85rem; font-size: 0.79rem; font-weight: 500; }
+    .nav-links a { color: var(--ash); padding: 0.2rem 0; border-bottom: 1px solid transparent; }
+    .nav-links a:hover { color: var(--teal-bright); border-bottom-color: var(--teal); }
+    .patch-pill {
+      font-family: var(--font-mono); font-size: 0.71rem; padding: 0.25rem 0.65rem; border-radius: 999px;
+      border: 1px solid rgba(90, 210, 197, 0.48); background: var(--teal-dim); color: var(--teal-bright); white-space: nowrap;
+    }
+
+    .hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--seam); }
+    .hero-bg {
+      position: absolute; inset: 0;
+      background:
+        radial-gradient(ellipse 65% 80% at 78% 40%, rgba(90, 210, 197, 0.16) 0%, rgba(214, 173, 96, 0.08) 44%, transparent 74%),
+        repeating-linear-gradient(125deg, rgba(90, 210, 197, 0.03) 0 1px, transparent 1px 44px),
+        linear-gradient(180deg, rgba(8, 8, 14, 0.5) 0%, rgba(8, 8, 14, 0.82) 64%, rgba(8, 8, 14, 0.98) 100%);
+      pointer-events: none;
+    }
+    .hero-svg { position: absolute; right: -40px; top: -10px; width: min(540px, 58vw); height: 110%; opacity: 0.24; pointer-events: none; }
+    .hero-inner { position: relative; max-width: var(--max-w); margin: 0 auto; padding: 4.1rem 1.25rem 3rem; }
+    .hero-kicker {
+      display: inline-flex; align-items: center; font-family: var(--font-mono); font-size: 0.72rem;
+      letter-spacing: 0.1em; text-transform: uppercase; color: var(--teal-bright);
+      padding: 0.28rem 0.78rem; border-radius: 999px; border: 1px solid rgba(90, 210, 197, 0.48);
+      background: rgba(8, 8, 14, 0.78); margin-bottom: 1.05rem;
+    }
+    .hero h1 {
+      font-family: var(--font-display); font-size: clamp(2.15rem, 4.5vw, 3.6rem); font-weight: 800;
+      line-height: 1.07; letter-spacing: 0.02em; margin: 0 0 0.95rem; max-width: 19ch; color: #f4fbfa;
+    }
+    .hero h1 span { color: var(--teal); }
+    .hero-sub { font-size: 1.02rem; color: #d8e6e4; max-width: 65ch; margin: 0 0 1.65rem; }
+    .hero-cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 2.3rem; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem;
+      font-size: 0.87rem; font-weight: 600; padding: 0.62rem 1.12rem; border-radius: var(--radius-sm);
+      border: 1px solid transparent; cursor: pointer;
+    }
+    .btn-primary {
+      background: linear-gradient(180deg, #68dfd2 0%, #2f9c90 100%); color: #061412;
+      border-color: #a6f4eb; box-shadow: 0 4px 22px rgba(90, 210, 197, 0.3);
+    }
+    .btn-ghost { background: rgba(16, 23, 30, 0.86); color: var(--parchment); border-color: var(--seam-bright); }
+    .btn-ghost:hover { border-color: var(--gold); color: var(--gold-bright); }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 0.85rem; }
+    .kpi-card {
+      background: rgba(11, 16, 20, 0.88); border: 1px solid var(--seam); border-top: 2px solid var(--teal);
+      border-radius: var(--radius-sm); padding: 0.9rem 1rem;
+    }
+    .kpi-card.gold { border-top-color: var(--gold); }
+    .kpi-card.warn { border-top-color: var(--warn); }
+    .kpi-label {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ash); margin-bottom: 0.35rem;
+    }
+    .kpi-val { font-family: var(--font-mono); font-size: 1.42rem; font-weight: 700; color: var(--teal-bright); }
+    .kpi-card.gold .kpi-val { color: var(--gold-bright); }
+    .kpi-card.warn .kpi-val { color: #ffaaa4; }
+    .kpi-note { font-size: 0.76rem; color: var(--ash); margin-top: 0.25rem; }
+
+    .container { max-width: var(--max-w); margin: 0 auto; padding: 0 1.25rem; }
+    section { padding: 3.3rem 0; border-bottom: 1px solid rgba(34, 51, 63, 0.7); }
+    section:last-of-type { border-bottom: none; }
+    .sec-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-bottom: 1.65rem; }
+    .sec-eyebrow { font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold); margin-bottom: 0.35rem; }
+    h2 { font-family: var(--font-display); font-size: clamp(1.55rem, 2.7vw, 2.15rem); font-weight: 700; margin: 0; color: #f4fbfa; }
+    h3 { font-family: var(--font-display); font-size: 1.1rem; font-weight: 700; margin: 0 0 0.5rem; color: var(--gold-bright); }
+    .sec-desc { color: var(--ash); max-width: 70ch; margin: 0.4rem 0 0; font-size: 0.95rem; }
+
+    .prov {
+      display: inline-flex; align-items: center; font-family: var(--font-mono);
+      font-size: 0.65rem; font-weight: 600; padding: 0.14rem 0.45rem; border-radius: 4px; white-space: nowrap;
+    }
+    .prov-live { background: var(--jade-dim); color: #8be8c2; border: 1px solid rgba(88, 214, 163, 0.36); }
+    .prov-gold { background: var(--gold-dim); color: var(--gold-bright); border: 1px solid rgba(214, 173, 96, 0.4); }
+    .prov-teal { background: var(--teal-dim); color: var(--teal-bright); border: 1px solid rgba(90, 210, 197, 0.4); }
+    .prov-warn { background: var(--warn-dim); color: #ffb3ad; border: 1px solid rgba(240, 113, 103, 0.42); }
+
+    .callout {
+      border: 1px solid rgba(214, 173, 96, 0.55);
+      border-left: 4px solid var(--gold);
+      background: linear-gradient(90deg, rgba(214, 173, 96, 0.12) 0%, var(--hull) 60%);
+      border-radius: var(--radius);
+      padding: 1.25rem 1.4rem;
+      margin-bottom: 1.4rem;
+    }
+    .callout h3 { color: var(--gold-bright); margin: 0 0 0.35rem; font-size: 1.08rem; }
+    .callout p { margin: 0; color: #e8e2d3; font-size: 0.93rem; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.9rem; }
+    @media (max-width: 980px) { .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; } .nav-links { display: none; } }
+    .panel { background: var(--hull); border: 1px solid var(--seam); border-radius: var(--radius); padding: 1.3rem; }
+
+    .field-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.85rem; }
+    @media (max-width: 820px) { .field-grid { grid-template-columns: 1fr; } }
+    .field label { display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--ash); margin-bottom: 0.3rem; font-weight: 500; }
+    .field input[type="number"] {
+      width: 100%; background: var(--deep); border: 1px solid var(--seam-bright); border-radius: var(--radius-sm);
+      color: var(--parchment); font-family: var(--font-mono); font-size: 0.88rem; padding: 0.5rem 0.7rem;
+    }
+
+    .matrix-card {
+      background: var(--hull); border: 1px solid var(--seam); border-radius: var(--radius); padding: 1.15rem;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 0.55rem;
+    }
+    .matrix-card.best {
+      border-color: var(--teal);
+      background: linear-gradient(180deg, rgba(90, 210, 197, 0.12) 0%, var(--hull) 60%);
+    }
+    .matrix-val { font-family: var(--font-mono); font-size: 1.6rem; font-weight: 700; color: var(--teal-bright); }
+    .matrix-card.best .matrix-val { color: #9df7ec; }
+
+    .regex-box {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+      background: var(--deep); border: 1px solid var(--seam-bright); border-radius: var(--radius-sm);
+      padding: 0.65rem 0.8rem; margin-top: 0.45rem;
+    }
+    .regex-str { font-family: var(--font-mono); font-size: 0.82rem; color: var(--teal-bright); word-break: break-all; }
+    .copy-btn {
+      flex: none; font-family: var(--font-mono); font-size: 0.74rem; font-weight: 600; padding: 0.36rem 0.72rem;
+      border-radius: 6px; border: 1px solid var(--seam-bright); background: var(--hull-raised); color: var(--parchment); cursor: pointer;
+    }
+    .copy-btn:hover { border-color: var(--teal); color: var(--teal-bright); }
+    .copy-btn.copied { border-color: var(--jade); background: var(--jade-dim); color: #8be8c2; }
+
+    .trade-card {
+      background: var(--hull); border: 1px solid var(--seam); border-radius: var(--radius-sm);
+      padding: 1rem 1.1rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.85rem;
+    }
+    .trade-card h4 { margin: 0 0 0.25rem; font-size: 0.94rem; color: #f4fbfa; }
+    .trade-card p { margin: 0; font-size: 0.81rem; color: var(--ash); }
+    .trade-link {
+      display: inline-flex; align-items: center; justify-content: space-between; padding: 0.5rem 0.8rem;
+      border-radius: 6px; font-size: 0.81rem; font-weight: 600;
+      border: 1px solid rgba(90, 210, 197, 0.44); background: var(--teal-dim); color: var(--teal-bright);
+    }
+    .trade-link.gold { border-color: rgba(214, 173, 96, 0.44); background: var(--gold-dim); color: var(--gold-bright); }
+
+    .check-list { display: grid; gap: 0.6rem; }
+    .check-item {
+      display: flex; align-items: flex-start; gap: 0.75rem; background: var(--deep);
+      border: 1px solid var(--seam); border-radius: var(--radius-sm); padding: 0.78rem 0.95rem; cursor: pointer;
+    }
+    .check-item.done { border-color: rgba(88, 214, 163, 0.45); background: rgba(88, 214, 163, 0.05); }
+    .check-item input { margin-top: 0.22rem; width: 16px; height: 16px; accent-color: var(--teal); cursor: pointer; flex: none; }
+    .check-item strong { display: block; font-size: 0.9rem; color: #f4fbfa; }
+    .check-item.done strong { text-decoration: line-through; color: var(--ash); }
+    .check-item span { font-size: 0.8rem; color: var(--ash); }
+    .progress-bar { height: 8px; background: var(--deep); border: 1px solid var(--seam); border-radius: 999px; overflow: hidden; margin: 0.6rem 0 1rem; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--teal), var(--gold)); width: 0%; transition: width 0.2s ease; }
+
+    footer {
+      max-width: var(--max-w); margin: 0 auto; padding: 2rem 1.25rem 0;
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; font-size: 0.8rem; color: var(--muted);
+    }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar {
+      position: sticky; top: 0; z-index: 100; height: 40px; width: 100%;
+      background: rgba(7, 7, 11, 0.96); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(214, 173, 96, 0.24);
+      font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    }
+    #exile-global-topbar .egb-inner {
+      max-width: 1240px; height: 100%; margin: 0 auto; padding: 0 1rem;
+      display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+    }
+    #exile-global-topbar .egb-brand {
+      display: inline-flex; align-items: center; gap: 0.45rem; color: #f3ecdd; text-decoration: none;
+      font-family: "Cinzel", Georgia, serif; font-weight: 700; font-size: 0.8rem; letter-spacing: 0.08em; white-space: nowrap; flex: none;
+    }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav {
+      display: flex; align-items: center; gap: 0.15rem; overflow-x: auto; white-space: nowrap;
+      scrollbar-width: none; -ms-overflow-style: none;
+    }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a {
+      display: inline-flex; align-items: center; padding: 0.24rem 0.58rem; border-radius: 999px;
+      font-size: 0.75rem; font-weight: 500; color: #a7a2b8; text-decoration: none;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    #exile-global-topbar .egb-nav a:hover { color: #f3ecdd; background: rgba(214, 173, 96, 0.1); }
+    #exile-global-topbar .egb-nav a.egb-active { color: #f2c977; background: rgba(214, 173, 96, 0.14); font-weight: 600; }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp">
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/" class="egb-active" aria-current="page">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#top" class="brand">
+        <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <polygon points="12,2 21,7 21,17 12,22 3,17 3,7" stroke="#5ad2c5" stroke-width="1.6" fill="rgba(90,210,197,0.14)" />
+          <circle cx="12" cy="12" r="4" stroke="#d6ad60" stroke-width="1.6" fill="rgba(214,173,96,0.22)" />
+        </svg>
+        <span>Citadel &amp; Anomaly Manual</span>
+      </a>
+      <nav class="nav-links" aria-label="Section navigation">
+        <a href="#scaling">1.0 Scaling</a>
+        <a href="#matrix">EV Matrix</a>
+        <a href="#checklist">6 Fail-on-Death</a>
+        <a href="#regex">Waystone Regex</a>
+        <a href="#trade">Trade2</a>
+      </nav>
+      <span class="patch-pill">PoE 2 · 1.0 / 1.0.1</span>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="hero-bg"></div>
+      <svg class="hero-svg" viewBox="0 0 400 400" fill="none" aria-hidden="true">
+        <polygon points="200,25 350,115 350,285 200,375 50,285 50,115" stroke="#5ad2c5" stroke-width="1.2" />
+        <polygon points="200,85 295,140 295,260 200,315 105,260 105,140" stroke="#d6ad60" stroke-width="1" stroke-dasharray="6 6" />
+        <circle cx="200" cy="200" r="46" stroke="#5ad2c5" stroke-width="1.3" />
+      </svg>
+      <div class="hero-inner">
+        <div class="hero-kicker">Citadel, Halls &amp; Anomaly Map Rush · Crisis Fragments &amp; Origin Core</div>
+        <h1>Citadel, Halls &amp; <span>Anomaly</span> Map Rush</h1>
+        <p class="hero-sub">
+          The definitive 1.0 / 1.0.1 guide to Atlas Citadel boss rushing and Anomaly maps: how
+          <strong>Waystone-native drop chance</strong> multiplies <strong>Crisis Fragments</strong> and
+          <strong>Origin Core</strong> drops, when to sell fragments vs. run <strong>Arbiter / Origin Tower</strong>,
+          and 6 fail-on-death rules so you never burn a T16 Citadel.
+        </p>
+        <div class="hero-cta-row">
+          <a href="#matrix" class="btn btn-primary">Open Sell vs Run EV Matrix</a>
+          <a href="#checklist" class="btn btn-ghost">6 Fail-on-Death Checklist</a>
+          <a href="#regex" class="btn btn-ghost">0-FP Waystone Regex</a>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi-card gold">
+            <div class="kpi-label"><span>Fragment Scaling</span><span class="prov prov-gold">1.0 Critical</span></div>
+            <div class="kpi-val">Waystone-Native</div>
+            <div class="kpi-note">Scales with Waystone Drop Chance on the map—NOT Tablets.</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label"><span>Crisis Set</span><span class="prov prov-teal">Live 1.0</span></div>
+            <div class="kpi-val">3 Fragments</div>
+            <div class="kpi-note">Ancient, Faded &amp; Weathered Crisis Fragments.</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label"><span>Origin Set</span><span class="prov prov-teal">Live 1.0</span></div>
+            <div class="kpi-val">Origin Core</div>
+            <div class="kpi-note">Paired with Origin Cradle &amp; Origin Spark in Anomaly nodes.</div>
+          </div>
+          <div class="kpi-card warn">
+            <div class="kpi-label"><span>Portal Rule</span><span class="prov prov-warn">Strict</span></div>
+            <div class="kpi-val">Fail-on-Death</div>
+            <div class="kpi-note">Citadels do not forgive greedy damage mods or rippy suffixes.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="scaling">
+      <div class="container">
+        <div class="callout">
+          <h3>IMPORTANT — 1.0 Waystone-Native Drop Scaling Rule</h3>
+          <p>
+            In PoE 2 (1.0 / 1.0.1), <strong>Crisis Fragments</strong> (<code>Ancient Crisis Fragment</code>,
+            <code>Faded Crisis Fragment</code>, <code>Weathered Crisis Fragment</code>) and Anomaly drops
+            (<code>Origin Core</code>, <code>Origin Cradle</code>, <code>Origin Spark</code>) scale with
+            <strong>Waystone-native drop chance</strong> rolled directly on the Waystone itself—<strong>NOT</strong>
+            with Precursor Tablets! Do not waste expensive Tablet slots hoping to duplicate Citadel fragments;
+            invest in high-prefix <strong>Waystone Drop Chance</strong> T15–T16 maps filtered for safe suffixes.
+          </p>
+        </div>
+
+        <div class="grid-3">
+          <div class="panel">
+            <h3>Ancient / Faded / Weathered</h3>
+            <p style="font-size:0.86rem;color:var(--ash);margin:0;">Each Citadel type maps to its own Crisis Fragment. Track the highest-priced fragment before deciding which Atlas biome cluster to rush next.</p>
+          </div>
+          <div class="panel">
+            <h3>Origin Core / Cradle / Spark</h3>
+            <p style="font-size:0.86rem;color:var(--ash);margin:0;">Anomaly and Hall nodes feed the Origin fragment economy. High Waystone Drop Chance gives compounding expected value per node.</p>
+          </div>
+          <div class="panel">
+            <h3>Arbiter Chase Drops</h3>
+            <p style="font-size:0.86rem;color:var(--ash);margin:0;">Verified 1.0 drops include <strong>Arbiter's Ignition</strong>, <strong>Arbiter's Reach</strong>, and <strong>The Arbiter's Reliquary Key</strong>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="matrix">
+      <div class="container">
+        <div class="sec-head">
+          <div>
+            <div class="sec-eyebrow">01 · Interactive Strategy Comparison</div>
+            <h2>"Sell Fragments vs. Run Arbiter / Origin Tower" EV Matrix</h2>
+            <p class="sec-desc">Update live prices in <code>ex</code> / <code>div</code> to see immediately whether selling raw fragments or running the pinnacle boss pays better per hour.</p>
+          </div>
+          <span class="prov prov-live">Live EV Matrix</span>
+        </div>
+
+        <div class="panel" style="margin-bottom:1.25rem;">
+          <div class="field-grid">
+            <div class="field">
+              <label for="mExRate"><span>ex per 1 div</span><span>Exchange</span></label>
+              <input id="mExRate" type="number" step="5" min="10" value="340" oninput="updateMatrix()" />
+            </div>
+            <div class="field">
+              <label for="mNodesHr"><span>Citadel / Anomaly Nodes / hr</span><span>Pace</span></label>
+              <input id="mNodesHr" type="number" step="0.5" min="0.5" value="6" oninput="updateMatrix()" />
+            </div>
+            <div class="field">
+              <label for="mWsBonus"><span>Waystone Drop Chance (%)</span><span>Native Only</span></label>
+              <input id="mWsBonus" type="number" step="10" min="0" max="500" value="250" oninput="updateMatrix()" />
+            </div>
+            <div class="field">
+              <label for="pAnc"><span>Ancient Crisis Frag (ex)</span><span>Citadel</span></label>
+              <input id="pAnc" type="number" step="10" min="0" value="220" oninput="updateMatrix()" />
+            </div>
+            <div class="field">
+              <label for="pFad"><span>Faded Crisis Frag (ex)</span><span>Citadel</span></label>
+              <input id="pFad" type="number" step="10" min="0" value="190" oninput="updateMatrix()" />
+            </div>
+            <div class="field">
+              <label for="pWea"><span>Weathered Crisis Frag (ex)</span><span>Citadel</span></label>
+              <input id="pWea" type="number" step="10" min="0" value="180" oninput="updateMatrix()" />
+            </div>
+            <div class="field">
+              <label for="pOCore"><span>Origin Core (div)</span><span>Anomaly</span></label>
+              <input id="pOCore" type="number" step="0.2" min="0" value="1.9" oninput="updateMatrix()" />
+            </div>
+            <div class="field">
+              <label for="pOCradle"><span>Origin Cradle + Spark (div)</span><span>Combined</span></label>
+              <input id="pOCradle" type="number" step="0.1" min="0" value="0.7" oninput="updateMatrix()" />
+            </div>
+            <div class="field">
+              <label for="pArbEv"><span>Arbiter Avg Drop EV (div)</span><span>Kill</span></label>
+              <input id="pArbEv" type="number" step="0.2" min="0" value="2.1" oninput="updateMatrix()" />
+            </div>
+            <div class="field">
+              <label for="pOrigEv"><span>Origin Tower Avg Drop EV (div)</span><span>Kill</span></label>
+              <input id="pOrigEv" type="number" step="0.2" min="0" value="3.1" oninput="updateMatrix()" />
+            </div>
+            <div class="field">
+              <label for="arbWin"><span>Arbiter Win Rate (%)</span><span>Risk-Adj</span></label>
+              <input id="arbWin" type="number" step="1" min="1" max="100" value="95" oninput="updateMatrix()" />
+            </div>
+            <div class="field">
+              <label for="origWin"><span>Origin Tower Win Rate (%)</span><span>Risk-Adj</span></label>
+              <input id="origWin" type="number" step="1" min="1" max="100" value="88" oninput="updateMatrix()" />
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-4" id="matrixCards"></div>
+      </div>
+    </section>
+
+    <section id="checklist">
+      <div class="container">
+        <div class="sec-head">
+          <div>
+            <div class="sec-eyebrow">02 · Zero-Rip Discipline</div>
+            <h2>6 Fail-on-Death Map Checklist</h2>
+            <p class="sec-desc">Complete all 6 safeguards before clicking Enter on any Citadel, Hall, or Anomaly boss node. Persisted in <code>localStorage</code>.</p>
+          </div>
+          <button type="button" class="btn btn-ghost" onclick="resetFod()">Reset Checklist</button>
+        </div>
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;font-size:0.84rem;color:var(--ash);">
+            <span>Safety Gates Passed</span>
+            <span class="mono" id="fodCount">0 / 6 complete</span>
+          </div>
+          <div class="progress-bar"><div class="progress-fill" id="fodFill"></div></div>
+          <div class="check-list" id="fodList"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="regex">
+      <div class="container">
+        <div class="sec-head">
+          <div>
+            <div class="sec-eyebrow">03 · Checked Against src/data/waystone-mods.ts</div>
+            <h2>Verified 0-FP Waystone Regex Copy Cards</h2>
+            <p class="sec-desc">Built strictly from authoritative <code>poe2.re</code> minimal tokens in <code>src/data/waystone-mods.ts</code> so header/property lines like <code>(augmented)</code> never trigger false positives.</p>
+          </div>
+          <span class="prov prov-teal">0 FP Verified</span>
+        </div>
+        <div class="grid-2" id="wsRegexGrid"></div>
+      </div>
+    </section>
+
+    <section id="trade">
+      <div class="container">
+        <div class="sec-head">
+          <div>
+            <div class="sec-eyebrow">04 · Direct Market Links</div>
+            <h2>Trade2 &amp; Currency Exchange</h2>
+          </div>
+          <span class="prov prov-gold">Trade2 Live</span>
+        </div>
+        <div class="grid-3" id="mTradeGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Exile-MCP Field Manual · Citadel, Halls &amp; Anomaly Rush (PoE 2 1.0 / 1.0.1)</span>
+    <span><a href="/farming/">← All Farming Manuals</a> · <a href="/regex/">Regex Builder</a></span>
+  </footer>
+
+  <script>
+    function updateMatrix() {
+      const exRate = Math.max(1, Number(document.getElementById('mExRate').value) || 340);
+      const nodesHr = Number(document.getElementById('mNodesHr').value) || 1;
+      const wsBonus = (Number(document.getElementById('mWsBonus').value) || 0) / 100;
+      const mult = 1 + wsBonus * 0.45;
+
+      const avgCrisisDiv = ((Number(document.getElementById('pAnc').value) || 0) + (Number(document.getElementById('pFad').value) || 0) + (Number(document.getElementById('pWea').value) || 0)) / 3 / exRate;
+      const crisisSetDiv = avgCrisisDiv * 3;
+      const originSetDiv = (Number(document.getElementById('pOCore').value) || 0) + (Number(document.getElementById('pOCradle').value) || 0);
+
+      const arbEv = (Number(document.getElementById('pArbEv').value) || 0) * ((Number(document.getElementById('arbWin').value) || 0) / 100);
+      const origEv = (Number(document.getElementById('pOrigEv').value) || 0) * ((Number(document.getElementById('origWin').value) || 0) / 100);
+
+      const strategies = [
+        { name: 'Sell Crisis Fragments', tag: 'LOW RISK', val: avgCrisisDiv * mult * nodesHr, note: 'Instant liquidity after every Citadel clear. Zero boss variance.' },
+        { name: 'Run Arbiter of Ash', tag: 'CRISIS SET', val: (avgCrisisDiv * mult + (arbEv - crisisSetDiv) * 0.33 * mult) * nodesHr, note: 'Delta vs selling: ' + ((arbEv - crisisSetDiv) >= 0 ? '+' : '') + (arbEv - crisisSetDiv).toFixed(2) + ' div / set.' },
+        { name: 'Sell Origin Fragments', tag: 'LOW RISK', val: originSetDiv * 0.38 * mult * nodesHr, note: 'Consistent ex/div flow from Origin Core / Cradle / Spark drops.' },
+        { name: 'Run Origin Tower', tag: 'ORIGIN SET', val: (originSetDiv * 0.38 * mult + (origEv - originSetDiv) * 0.38 * mult) * nodesHr, note: 'Delta vs selling: ' + ((origEv - originSetDiv) >= 0 ? '+' : '') + (origEv - originSetDiv).toFixed(2) + ' div / set.' }
+      ];
+
+      const bestVal = Math.max(...strategies.map(s => s.val));
+      document.getElementById('matrixCards').innerHTML = strategies.map(s => {
+        const isBest = Math.abs(s.val - bestVal) < 0.001;
+        return `
+          <div class="matrix-card ${isBest ? 'best' : ''}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;">
+              <strong style="font-size:0.9rem;color:#f4fbfa;">${s.name}</strong>
+              <span class="prov ${isBest ? 'prov-live' : 'prov-teal'}">${isBest ? 'BEST EV' : s.tag}</span>
+            </div>
+            <div class="matrix-val">${s.val.toFixed(2)} div/hr</div>
+            <div style="font-size:0.79rem;color:var(--ash);">${s.note}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    const FOD_KEY = 'exile_citadel_fod_v1';
+    const FOD_ITEMS = [
+      { id: 'drop', title: '1. Waystone-native drop chance rolled high', desc: 'Remember: Crisis Fragments & Origin Core scale with Waystone Drop Chance, NOT Tablets.' },
+      { id: 'mods', title: '2. Zero lethal boss suffixes on Waystone', desc: 'Filter out -max res (% ma), ele pen (tes), and less recovery (f l) before opening.' },
+      { id: 'res', title: '3. Elemental & Chaos res capped (+overcap)', desc: 'Protects against Elemental Weakness curses and boss pen bursts.' },
+      { id: 'flask', title: '4. Flasks, charms & logout macro ready', desc: 'Verify charges and freeze/bleed charms prior to entering boss arena.' },
+      { id: 'rev', title: '5. Inventory space & stash cleared', desc: 'Do not die while looting or juggling inventory in a fail-on-death room.' },
+      { id: 'lag', title: '6. Stability & buff rotation checked', desc: 'Refresh permanent buffs and wait for shaders to settle before engaging.' }
+    ];
+    function getFod() { try { return JSON.parse(localStorage.getItem(FOD_KEY) || '{}'); } catch { return {}; } }
+    function setFod(s) { try { localStorage.setItem(FOD_KEY, JSON.stringify(s)); } catch {} }
+    function toggleFod(id) { const s = getFod(); s[id] = !s[id]; setFod(s); renderFod(); }
+    function resetFod() { setFod({}); renderFod(); }
+    function renderFod() {
+      const s = getFod(); let done = 0;
+      document.getElementById('fodList').innerHTML = FOD_ITEMS.map(it => {
+        const ok = !!s[it.id]; if (ok) done++;
+        return `<label class="check-item ${ok ? 'done' : ''}"><input type="checkbox" ${ok ? 'checked' : ''} onchange="toggleFod('${it.id}')" /><div><strong>${it.title}</strong><span>${it.desc}</span></div></label>`;
+      }).join('');
+      document.getElementById('fodCount').textContent = done + ' / ' + FOD_ITEMS.length + ' complete';
+      document.getElementById('fodFill').style.width = Math.round((done / FOD_ITEMS.length) * 100) + '%';
+    }
+
+    const WS_REGEXES = [
+      { label: 'Safe Citadel T15–T16 (6 core hazards excluded)', meta: '40 chars · 0 FP', rx: '"!f l|tes|kn|% ma|a ch|nu" "er 1[56]\\)"' },
+      { label: 'High Drop Chance T15–T16 (150%+ Waystone Drop)', meta: '55 chars · 0 FP', rx: '"!f l|% ma|tes" "er 1[56]\\)" "ce: \\+(1[5-9]|[2-9]\\d)\\d%"' },
+      { label: 'No Temp Chains / Enfeeble / Less Cooldown', meta: '29 chars · 0 FP', rx: '"!emp|eble|wn" "er 1[56]\\)"' },
+      { label: 'Stash: Extra Ground Hazards Excluded', meta: '27 chars · 0 FP', rx: '"!gn|cke|bui" "er 1[56]\\)"' }
+    ];
+    document.getElementById('wsRegexGrid').innerHTML = WS_REGEXES.map((r, i) => `
+      <div class="panel" style="padding:1rem 1.1rem;">
+        <div style="display:flex;justify-content:space-between;gap:0.5rem;">
+          <strong style="font-size:0.89rem;color:#f4fbfa;">${r.label}</strong>
+          <span class="prov prov-teal">${r.meta}</span>
+        </div>
+        <div class="regex-box">
+          <code class="regex-str" id="ws-rx-${i}"></code>
+          <button type="button" class="copy-btn" onclick="copyWs(${i}, this)">Copy</button>
+        </div>
+      </div>
+    `).join('');
+    WS_REGEXES.forEach((r, i) => { document.getElementById('ws-rx-' + i).textContent = r.rx; });
+
+    function copyWs(i, btn) {
+      const txt = WS_REGEXES[i].rx;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).catch(() => {});
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+      }
+      btn.textContent = 'Copied!'; btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1400);
+    }
+
+    const TRADE_BASE = 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast';
+    const TRADES = [
+      { title: 'Ancient / Faded / Weathered Crisis Frag', desc: 'Buy or price-check Citadel fragments.', url: TRADE_BASE, cls: '' },
+      { title: 'Origin Core / Cradle / Spark', desc: 'Live Anomaly & Origin Tower fragment values.', url: TRADE_BASE, cls: 'gold' },
+      { title: 'T15–T16 High Waystone Drop Chance', desc: 'Filter strictly for native Waystone Drop Chance.', url: TRADE_BASE, cls: '' },
+      { title: "Arbiter's Ignition & Reach", desc: 'Lineage Supports dropped from Arbiter of Ash.', url: TRADE_BASE, cls: 'gold' },
+      { title: "The Arbiter's Reliquary Key", desc: 'Vault key exposure to Arbiter drops.', url: TRADE_BASE, cls: '' },
+      { title: 'Currency Exchange (div / ex)', desc: 'Convert Crisis & Origin fragments instantaneously.', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast', cls: 'gold' }
+    ];
+    document.getElementById('mTradeGrid').innerHTML = TRADES.map(t => `
+      <div class="trade-card">
+        <div><h4>${t.title}</h4><p>${t.desc}</p></div>
+        <a class="trade-link ${t.cls}" href="${t.url}" target="_blank" rel="noopener noreferrer">
+          <span>Open Trade2</span><span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    `).join('');
+
+    updateMatrix();
+    renderFod();
+  </script>
+</body>
+</html>

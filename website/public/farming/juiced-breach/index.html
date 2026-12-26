@@ -1,0 +1,1676 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Most Lucrative Breach Farming Guide — PoE2 1.0.0c Field Manual</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --void-ink: #0d0910;
+      --rift-deep: #130d19;
+      --chayula-hull: #1a1222;
+      --chayula-raised: #241930;
+      --seam-edge: #352544;
+      --seam-bright: #4e3664;
+      --breach-crimson: #e04f7f;
+      --breach-rose: #ff8fb3;
+      --crimson-dim: rgba(224, 79, 127, 0.14);
+      --rift-amethyst: #a970ff;
+      --amethyst-dim: rgba(169, 112, 255, 0.14);
+      --bone-gold: #f0c36d;
+      --gold-dim: rgba(240, 195, 109, 0.14);
+      --jade-live: #58d6a3;
+      --jade-dim: rgba(88, 214, 163, 0.13);
+      --parchment: #f0e8f4;
+      --ash-lilac: #a598b3;
+      --warn-coral: #f07167;
+      --warn-dim: rgba(240, 113, 103, 0.14);
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1240px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      background: var(--void-ink);
+      color: var(--parchment);
+      font-family: var(--font-body);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(ellipse 85% 45% at 15% -5%, rgba(224, 79, 127, 0.11), transparent 60%),
+        radial-gradient(ellipse 75% 45% at 85% 15%, rgba(169, 112, 255, 0.09), transparent 60%),
+        radial-gradient(ellipse 65% 45% at 50% 60%, rgba(240, 195, 109, 0.04), transparent 65%),
+        var(--void-ink);
+      min-height: 100vh;
+    }
+    a { color: var(--bone-gold); text-decoration: none; transition: color 0.15s ease; }
+    a:hover { color: #ffe7b3; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--breach-rose);
+      outline-offset: 2px;
+    }
+    img { display: block; max-width: 100%; }
+    code, .mono { font-family: var(--font-mono); }
+
+    /* Topbar */
+    .topbar {
+      position: sticky;
+      top: 40px;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(13, 9, 16, 0.88);
+      border-bottom: 1px solid var(--seam-edge);
+    }
+    .topbar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0.7rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      font-size: 0.95rem;
+      color: var(--parchment);
+      white-space: nowrap;
+    }
+    .brand-mark { width: 22px; height: 22px; flex: none; }
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 0.85rem;
+      font-size: 0.8rem;
+      font-weight: 500;
+    }
+    .nav-links a {
+      color: var(--ash-lilac);
+      padding: 0.2rem 0;
+      border-bottom: 1px solid transparent;
+    }
+    .nav-links a:hover { color: var(--breach-rose); border-bottom-color: var(--breach-crimson); }
+    .patch-pill {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 0.25rem 0.6rem;
+      border-radius: 999px;
+      border: 1px solid rgba(224, 79, 127, 0.48);
+      background: var(--crimson-dim);
+      color: var(--breach-rose);
+      white-space: nowrap;
+    }
+
+    /* Hero */
+    .hero {
+      position: relative;
+      overflow: hidden;
+      border-bottom: 1px solid var(--seam-edge);
+      padding: 0;
+    }
+    .hero-bg {
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(180deg, rgba(13, 9, 16, 0.38) 0%, rgba(13, 9, 16, 0.74) 58%, rgba(13, 9, 16, 0.98) 100%),
+        linear-gradient(90deg, rgba(13, 9, 16, 0.94) 0%, rgba(13, 9, 16, 0.44) 56%, rgba(13, 9, 16, 0.82) 100%),
+        url("assets/hero-breach.jpg") center/cover no-repeat;
+      transform: scale(1.01);
+    }
+    .hero-inner {
+      position: relative;
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 4.5rem 1.25rem 3.25rem;
+    }
+    .hero-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--breach-rose);
+      padding: 0.3rem 0.75rem;
+      border-radius: 999px;
+      border: 1px solid rgba(224, 79, 127, 0.5);
+      background: rgba(13, 9, 16, 0.78);
+      margin-bottom: 1.1rem;
+    }
+    .hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2.15rem, 4.4vw, 3.6rem);
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: 0.02em;
+      margin: 0 0 1rem;
+      max-width: 19ch;
+      color: #fbf3f8;
+      text-shadow: 0 6px 32px rgba(0, 0, 0, 0.7);
+    }
+    .hero-sub {
+      font-size: 1.04rem;
+      color: #e4d8eb;
+      max-width: 62ch;
+      margin: 0 0 1.75rem;
+    }
+    .hero-cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 2.5rem; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.88rem;
+      font-weight: 600;
+      padding: 0.65rem 1.15rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.12s ease, filter 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary {
+      background: linear-gradient(180deg, #ef5d8e 0%, #bd3363 100%);
+      color: #fff6fa;
+      border-color: #ff9ec0;
+      box-shadow: 0 4px 22px rgba(224, 79, 127, 0.34);
+    }
+    .btn-primary:hover { color: #ffffff; filter: brightness(1.06); }
+    .btn-ghost {
+      background: rgba(26, 18, 34, 0.86);
+      color: var(--parchment);
+      border-color: var(--seam-bright);
+    }
+    .btn-ghost:hover { border-color: var(--breach-crimson); color: var(--breach-rose); }
+
+    /* KPI Strip */
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 0.85rem; }
+    .kpi-card {
+      background: rgba(19, 13, 25, 0.86);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--seam-edge);
+      border-top: 2px solid var(--breach-crimson);
+      border-radius: var(--radius-sm);
+      padding: 0.9rem 1rem;
+    }
+    .kpi-card.gold { border-top-color: var(--bone-gold); }
+    .kpi-card.amethyst { border-top-color: var(--rift-amethyst); }
+    .kpi-card.jade { border-top-color: var(--jade-live); }
+    .kpi-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ash-lilac);
+      margin-bottom: 0.35rem;
+      gap: 0.4rem;
+    }
+    .kpi-val {
+      font-family: var(--font-mono);
+      font-size: 1.42rem;
+      font-weight: 700;
+      color: var(--breach-rose);
+    }
+    .kpi-card.gold .kpi-val { color: var(--bone-gold); }
+    .kpi-card.amethyst .kpi-val { color: #d3b8ff; }
+    .kpi-card.jade .kpi-val { color: #83e6be; }
+    .kpi-note { font-size: 0.76rem; color: var(--ash-lilac); margin-top: 0.25rem; }
+
+    /* Layout & Headings */
+    .container { max-width: var(--max-w); margin: 0 auto; padding: 0 1.25rem; }
+    section { padding: 3.4rem 0; border-bottom: 1px solid rgba(53, 37, 68, 0.65); }
+    section:last-of-type { border-bottom: none; }
+    .sec-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 1rem;
+      margin-bottom: 1.75rem;
+    }
+    .sec-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--rift-amethyst);
+      margin-bottom: 0.35rem;
+    }
+    h2 {
+      font-family: var(--font-display);
+      font-size: clamp(1.55rem, 2.7vw, 2.2rem);
+      font-weight: 700;
+      margin: 0;
+      color: #fbf3fa;
+      letter-spacing: 0.02em;
+    }
+    h3 {
+      font-family: var(--font-display);
+      font-size: 1.12rem;
+      font-weight: 700;
+      margin: 0 0 0.5rem;
+      color: var(--bone-gold);
+      letter-spacing: 0.02em;
+    }
+    .sec-desc { color: var(--ash-lilac); max-width: 68ch; margin: 0.45rem 0 0; font-size: 0.95rem; }
+
+    /* Provenance */
+    .prov {
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      font-weight: 600;
+      padding: 0.14rem 0.45rem;
+      border-radius: 4px;
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+    .prov-live { background: var(--jade-dim); color: #83e6be; border: 1px solid rgba(88, 214, 163, 0.36); }
+    .prov-data { background: var(--gold-dim); color: var(--bone-gold); border: 1px solid rgba(240, 195, 109, 0.38); }
+    .prov-comm { background: var(--amethyst-dim); color: #d3b8ff; border: 1px solid rgba(169, 112, 255, 0.38); }
+    .prov-warn { background: var(--warn-dim); color: #ffb3ad; border: 1px solid rgba(240, 113, 103, 0.4); }
+
+    /* Grids & Panels */
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.9rem; }
+    @media (max-width: 980px) {
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+    .panel {
+      background: var(--chayula-hull);
+      border: 1px solid var(--seam-edge);
+      border-radius: var(--radius);
+      padding: 1.35rem;
+    }
+    .panel-crimson {
+      border-color: rgba(224, 79, 127, 0.44);
+      background: linear-gradient(180deg, rgba(224, 79, 127, 0.08) 0%, var(--chayula-hull) 46%);
+    }
+    .panel-amethyst {
+      border-color: rgba(169, 112, 255, 0.42);
+      background: linear-gradient(180deg, rgba(169, 112, 255, 0.08) 0%, var(--chayula-hull) 46%);
+    }
+    .panel-warn {
+      border-color: rgba(240, 113, 103, 0.42);
+      background: linear-gradient(180deg, rgba(240, 113, 103, 0.08) 0%, var(--chayula-hull) 45%);
+    }
+    .panel ul { margin: 0.5rem 0 0; padding-left: 1.15rem; color: #e2d7ea; font-size: 0.92rem; }
+    .panel li { margin-bottom: 0.42rem; }
+    .panel li strong { color: #fbf3fa; }
+
+    /* Visual Art */
+    .art-split { display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 1.35rem; align-items: center; }
+    @media (max-width: 900px) { .art-split { grid-template-columns: 1fr; } }
+    .art-frame {
+      position: relative;
+      border-radius: var(--radius);
+      overflow: hidden;
+      border: 1px solid rgba(224, 79, 127, 0.38);
+      background: var(--void-ink);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.52);
+    }
+    .art-frame img { width: 100%; height: 100%; object-fit: cover; }
+    .art-caption {
+      position: absolute;
+      inset: auto 0 0 0;
+      padding: 0.65rem 0.9rem;
+      background: linear-gradient(180deg, transparent 0%, rgba(13, 9, 16, 0.94) 100%);
+      font-size: 0.78rem;
+      color: #e4d8ec;
+    }
+
+    .genesis-banner {
+      position: relative;
+      border-radius: var(--radius);
+      overflow: hidden;
+      border: 1px solid rgba(169, 112, 255, 0.42);
+      margin-bottom: 1.35rem;
+    }
+    .genesis-banner img { width: 100%; height: 280px; object-fit: cover; object-position: center 45%; }
+    .genesis-overlay {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, rgba(13, 9, 16, 0.96) 0%, rgba(13, 9, 16, 0.64) 58%, rgba(13, 9, 16, 0.25) 100%);
+      padding: 1.85rem 2rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      max-width: 64ch;
+    }
+
+    /* Loop Steps */
+    .loop-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.65rem; margin-top: 1.25rem; }
+    @media (max-width: 960px) { .loop-steps { grid-template-columns: 1fr; } }
+    .step-box {
+      background: var(--rift-deep);
+      border: 1px solid var(--seam-edge);
+      border-radius: var(--radius-sm);
+      padding: 0.95rem;
+    }
+    .step-num {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--breach-crimson);
+      margin-bottom: 0.3rem;
+      display: block;
+    }
+    .step-box h4 { margin: 0 0 0.3rem; font-size: 0.92rem; color: #fbf2f8; }
+    .step-box p { margin: 0; font-size: 0.8rem; color: var(--ash-lilac); }
+
+    /* Mode Switcher */
+    .mode-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.1rem; }
+    .chip-btn {
+      font-family: var(--font-body);
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 0.48rem 0.95rem;
+      border-radius: 999px;
+      border: 1px solid var(--seam-bright);
+      background: var(--rift-deep);
+      color: var(--parchment);
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .chip-btn:hover { border-color: var(--breach-crimson); color: var(--breach-rose); }
+    .chip-btn.active {
+      background: var(--crimson-dim);
+      border-color: var(--breach-crimson);
+      color: #ffd0e0;
+    }
+
+    /* Tables & Filters */
+    .search-bar { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 1rem; }
+    .input, select {
+      background: var(--rift-deep);
+      color: var(--parchment);
+      border: 1px solid var(--seam-bright);
+      border-radius: var(--radius-sm);
+      padding: 0.55rem 0.8rem;
+      font-family: var(--font-body);
+      font-size: 0.86rem;
+    }
+    .input { min-width: 240px; flex: 1 1 260px; }
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--seam-edge);
+      border-radius: var(--radius);
+      background: var(--chayula-hull);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { padding: 0.7rem 0.9rem; text-align: left; border-bottom: 1px solid rgba(53, 37, 68, 0.72); vertical-align: middle; }
+    th {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ash-lilac);
+      background: var(--rift-deep);
+    }
+    tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: rgba(78, 54, 100, 0.22); }
+    .num { font-family: var(--font-mono); text-align: right; white-space: nowrap; }
+
+    .tier { font-family: var(--font-mono); font-weight: 700; font-size: 0.7rem; padding: 0.14rem 0.48rem; border-radius: 4px; display: inline-block; white-space: nowrap; }
+    .tier-s { background: rgba(240, 195, 109, 0.2); color: #ffe3a3; border: 1px solid var(--bone-gold); }
+    .tier-a { background: var(--crimson-dim); color: #ffadc9; border: 1px solid var(--breach-crimson); }
+    .tier-b { background: var(--amethyst-dim); color: #d8c2ff; border: 1px solid var(--rift-amethyst); }
+    .tier-x { background: var(--warn-dim); color: #ffb5b0; border: 1px solid var(--warn-coral); }
+
+    /* Calc */
+    .calc-grid { display: grid; grid-template-columns: 0.95fr 1.05fr; gap: 1.25rem; align-items: start; }
+    @media (max-width: 900px) { .calc-grid { grid-template-columns: 1fr; } }
+    .field { margin-bottom: 0.85rem; }
+    .field label { display: flex; justify-content: space-between; font-size: 0.82rem; color: #e2d7ea; margin-bottom: 0.28rem; }
+    .field label span.mono { color: var(--bone-gold); }
+    .field input[type="range"] { width: 100%; accent-color: var(--breach-crimson); cursor: pointer; }
+    .metrics-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.75rem; margin-bottom: 1.1rem; }
+    .metric-mini { background: var(--rift-deep); border: 1px solid var(--seam-edge); border-radius: var(--radius-sm); padding: 0.75rem 0.9rem; }
+    .metric-mini .lbl { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ash-lilac); }
+    .metric-mini .val { font-family: var(--font-mono); font-size: 1.25rem; font-weight: 700; margin-top: 0.2rem; }
+    .bar-row { margin-bottom: 0.7rem; }
+    .bar-lbl { display: flex; justify-content: space-between; font-size: 0.8rem; margin-bottom: 0.25rem; color: #e2d6ea; }
+    .bar-track { height: 11px; border-radius: 999px; background: var(--void-ink); border: 1px solid var(--seam-edge); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+
+    /* Trade2 Cards */
+    .trade-card {
+      background: var(--chayula-hull);
+      border: 1px solid var(--seam-edge);
+      border-radius: var(--radius-sm);
+      padding: 0.95rem 1.05rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.7rem;
+      transition: border-color 0.14s ease, transform 0.14s ease;
+    }
+    .trade-card:hover { border-color: var(--breach-crimson); transform: translateY(-1px); }
+    .trade-card h4 { margin: 0 0 0.25rem; font-size: 0.94rem; color: #fbf2f8; }
+    .trade-card p { margin: 0; font-size: 0.8rem; color: var(--ash-lilac); }
+    .trade-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 0.45rem 0.75rem;
+      border-radius: 6px;
+      background: var(--crimson-dim);
+      border: 1px solid rgba(224, 79, 127, 0.44);
+      color: var(--breach-rose);
+    }
+    .trade-link.gold { background: var(--gold-dim); border-color: rgba(240, 195, 109, 0.42); color: var(--bone-gold); }
+    .trade-link.jade { background: var(--jade-dim); border-color: rgba(88, 214, 163, 0.4); color: #83e6be; }
+    .trade-link:hover { filter: brightness(1.12); }
+
+    /* Regex */
+    .regex-box {
+      background: var(--void-ink);
+      border: 1px solid var(--seam-bright);
+      border-radius: var(--radius-sm);
+      padding: 0.8rem 1rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .regex-str { font-family: var(--font-mono); font-size: 0.85rem; color: #9be8ca; word-break: break-all; flex: 1 1 260px; }
+
+    /* Wombgift Tree Gallery & Lightbox */
+    .tree-img-wrap {
+      border-radius: var(--radius);
+      overflow: hidden;
+      border: 1px solid rgba(240, 195, 109, 0.35);
+      background: var(--void-ink);
+      cursor: zoom-in;
+      transition: transform 0.14s ease, border-color 0.14s ease;
+    }
+    .tree-img-wrap:hover { border-color: var(--bone-gold); transform: translateY(-1px); }
+    .tree-img-wrap img { width: 100%; height: auto; display: block; }
+    .womb-gallery {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 0.85rem;
+      margin-top: 1.25rem;
+    }
+    .womb-thumb {
+      background: var(--rift-deep);
+      border: 1px solid var(--seam-edge);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      cursor: zoom-in;
+      transition: border-color 0.14s ease, transform 0.14s ease;
+      text-align: left;
+      padding: 0;
+      color: inherit;
+    }
+    .womb-thumb:hover { border-color: var(--breach-crimson); transform: translateY(-2px); }
+    .womb-thumb img { width: 100%; height: auto; display: block; }
+    .womb-thumb .cap { padding: 0.55rem 0.7rem; font-size: 0.78rem; color: #e2d6ea; }
+    .womb-thumb .cap strong { display: block; color: var(--bone-gold); font-size: 0.8rem; }
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(8, 5, 11, 0.92);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+      cursor: zoom-out;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img {
+      max-width: min(1160px, 95vw);
+      max-height: 88vh;
+      border-radius: 14px;
+      border: 1px solid rgba(240, 195, 109, 0.45);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+    }
+    .lightbox-close {
+      position: fixed;
+      top: 1rem;
+      right: 1.25rem;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      padding: 0.45rem 0.85rem;
+      border-radius: 8px;
+      border: 1px solid var(--bone-gold);
+      background: var(--chayula-hull);
+      color: var(--bone-gold);
+      cursor: pointer;
+    }
+    .copy-btn {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 0.4rem 0.78rem;
+      border-radius: 6px;
+      border: 1px solid var(--breach-crimson);
+      background: var(--crimson-dim);
+      color: var(--breach-rose);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .copy-btn.copied { background: var(--jade-dim); border-color: var(--jade-live); color: #9ef0ce; }
+
+    footer {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 2.2rem 1.25rem 3.5rem;
+      font-size: 0.8rem;
+      color: var(--ash-lilac);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      height: 40px;
+      width: 100%;
+      background: rgba(7, 7, 11, 0.96);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(214, 173, 96, 0.24);
+      font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    }
+    #exile-global-topbar .egb-inner {
+      max-width: 1240px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    #exile-global-topbar .egb-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      color: #f3ecdd;
+      text-decoration: none;
+      font-family: "Cinzel", Georgia, serif;
+      font-weight: 700;
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      flex: none;
+    }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav {
+      display: flex;
+      align-items: center;
+      gap: 0.15rem;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.24rem 0.58rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: #a7a2b8;
+      text-decoration: none;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    #exile-global-topbar .egb-nav a:hover {
+      color: #f3ecdd;
+      background: rgba(214, 173, 96, 0.1);
+    }
+    #exile-global-topbar .egb-nav a.egb-active {
+      color: #f2c977;
+      background: rgba(214, 173, 96, 0.14);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp">
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/" class="egb-active" aria-current="page">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Topbar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+          <circle cx="14" cy="14" r="11" fill="none" stroke="#a970ff" stroke-width="1.8" stroke-dasharray="4 3" />
+          <path d="M14 4 L17 11 L24 14 L17 17 L14 24 L11 17 L4 14 L11 11 Z" fill="rgba(224,79,127,0.32)" stroke="#e04f7f" stroke-width="1.6" />
+          <circle cx="14" cy="14" r="2.2" fill="#f0c36d" />
+        </svg>
+        <span>Juiced Breach</span>
+      </div>
+      <nav class="nav-links" aria-label="Guide sections">
+        <a href="#winner">#1 Strat</a>
+        <a href="#modes">3 Variants</a>
+        <a href="#atlas">Atlas &amp; Genesis</a>
+        <a href="#wombgifts">Wombgifts &amp; Trees</a>
+        <a href="#calculator">ROI + Gold Calc</a>
+        <a href="#market">Live Catalysts</a>
+        <a href="#trade">Trade2 Links</a>
+        <a href="#regex">Regexes</a>
+      </nav>
+      <span class="patch-pill">Patch 1.0.0c · Live 2026-12-25</span>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <section class="hero">
+    <div class="hero-bg" aria-hidden="true"></div>
+    <div class="hero-inner">
+      <div class="hero-kicker">Conquerors of Wraeclast · #1 Meta Breach Strategy</div>
+      <h1>Most Lucrative Breach Farming Guide</h1>
+      <p class="hero-sub">
+        The undisputed top-earning 1.0.0c Breach setup is <strong>Rare Monster Stacking in Faridun City</strong>:
+        <code>Wraeclast Besieged</code> + <code>Shape the Chains: Empower Rares</code> (+30% effectiveness) + <strong>Jado</strong>,
+        feeding high-level <strong>Lavish Wombgifts &amp; Hiveblood</strong> into the <strong>Genesis Tree</strong> while printing
+        <code>Refined Necrotic Catalysts</code> (198 ex), <code>Reaver Catalysts</code> (84.2 ex), <code>Breachlord Sacs</code> (5.08 div),
+        and up to <strong>~500k gold/map</strong>.
+      </p>
+      <div class="hero-cta-row">
+        <a href="#modes" class="btn btn-primary">Compare All 3 Breach Variants</a>
+        <a href="#calculator" class="btn btn-ghost">Live ROI + Gold Calculator</a>
+        <a href="#trade" class="btn btn-ghost">Open Trade2 Links</a>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label"><span>#1 Rare-Stack Benchmark</span><span class="prov prov-comm">Community</span></div>
+          <div class="kpi-val">15 – 30+ div/hr</div>
+          <div class="kpi-note">Maxroll Breach Rare Monster Farm (plus ~500k gold/map min-maxed)</div>
+        </div>
+        <div class="kpi-card gold">
+          <div class="kpi-label"><span>Breachlord Sac (Live)</span><span class="prov prov-live">Live Trade2</span></div>
+          <div class="kpi-val">5.08 div</div>
+          <div class="kpi-note">1,838 ex · 1,834 listed · Xesht pinnacle entry key</div>
+        </div>
+        <div class="kpi-card amethyst">
+          <div class="kpi-label"><span>Top Catalyst (Live)</span><span class="prov prov-live">Live Trade2</span></div>
+          <div class="kpi-val">198.1 ex</div>
+          <div class="kpi-note">Refined Necrotic Catalyst · Reaver: 84.2 ex (23.8k stock!)</div>
+        </div>
+        <div class="kpi-card jade">
+          <div class="kpi-label"><span>Exchange Rate</span><span class="prov prov-live">Live Trade2</span></div>
+          <div class="kpi-val">361.9 ex / div</div>
+          <div class="kpi-note">Breachstone: 341.3 ex (0.94 div) · Splinter: 0.90 ex</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 1. The #1 Most Lucrative Setup -->
+  <section id="winner">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">The Meta Winner · Maxroll 1.0.0c</div>
+          <h2>Why Breach Rare-Monster Stacking Beats Plain Splinter Runs</h2>
+          <p class="sec-desc">
+            Plain splinter farming (`5–9 div/hr` repo baseline) leaves most of Breach's money on the table.
+            The real payout comes from multiplying <strong>stabilized Rare Breach Monsters</strong>, turning their
+            <strong>Hiveblood + ilvl 81–83 Wombgifts</strong> into Refined Catalysts and currency, and dumping raw gold on the Exchange.
+          </p>
+        </div>
+        <span class="prov prov-data">1.0 game data + community</span>
+      </div>
+
+      <div class="art-split" style="margin-bottom:1.4rem;">
+        <div class="panel panel-crimson">
+          <h3>The 4-Pillar Profit Formula</h3>
+          <ul>
+            <li><strong>1. Biome Overlap (<code>Faridun City</code>):</strong> Counts as <em>both</em> open layout and Desert biome when pairing <code>History of the Faridun</code> + <code>Desert Adept</code> — maximizing Breach expansion without wall clipping while boosting rare rewards.</li>
+            <li><strong>2. <code>Wraeclast Besieged</code> (Unique Breach Tablet, 10 uses):</strong> Unstable Breaches take <strong>+120s</strong> to collapse after filling and spawn <strong>2–5 additional Rare Monsters</strong> when stabilised (+2–5 Hive waves).</li>
+            <li><strong>3. <code>Shape the Chains: Empower Rares</code>:</strong> Grants <strong>+30% increased Effectiveness of Rare Breach Monsters</strong> — the single strongest loot multiplier on the Breach Atlas tree.</li>
+            <li><strong>4. <code>Jado</code> (Master):</strong> <em>Unexpected Missions</em> + <em>Partial Translations</em> for extra map mods and tablet effect spikes. (Swap to <strong>Hilda</strong> if running 4 distinct tablet types for guaranteed <code>+32%</code> effect!)</li>
+          </ul>
+        </div>
+        <div class="art-frame" style="max-height:330px;">
+          <img src="assets/breach-hand.jpg" alt="Eldritch violet-magenta Breach Hand emerging from desert stone radiating rift rings" />
+          <div class="art-caption">Unstable Breach Hands trigger expanding rifts — stabilizing fast spawns 12+ empowered rare monsters per encounter.</div>
+        </div>
+      </div>
+
+      <!-- 5-Step Loop -->
+      <div class="loop-steps">
+        <div class="step-box">
+          <span class="step-num">STEP 01 · BIOME</span>
+          <h4>Target Faridun City / Desert</h4>
+          <p>Skip tight indoor maps where Breaches clip into walls and starve rare spawns.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 02 · SETUP</span>
+          <h4>Slot Wraeclast Besieged</h4>
+          <p>Pair with Breach tablets rolled for <em>additional Rare</em>, <em>Rare Effectiveness</em>, <em>Pack Size</em>, and <em>Hiveblood Quant</em>.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 03 · CLEAR</span>
+          <h4>Stabilize &amp; Hunt Rares</h4>
+          <p>Keep clear speed high so every Unstable Breach spawns Vruun chances + full stabilized Rare waves.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 04 · GENESIS</span>
+          <h4>Cash In ilvl 81–83 Gifts</h4>
+          <p>Feed <em>Hiveblood</em> + high-level <em>Lavish Wombgifts</em> into the Genesis Tree — never waste high maps on low-ilvl gifts.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 05 · LIQUIDATE</span>
+          <h4>Bulk-Sell + Flip Gold</h4>
+          <p>Sell <em>Refined Necrotic / Reaver</em> catalysts, <em>Essence of the Breach</em> (53.1 ex), and convert gold piles via Exchange arbitrage.</p>
+        </div>
+      </div>
+
+      <!-- Anti-Bait Warnings -->
+      <div class="panel panel-warn" style="margin-top:1.25rem;">
+        <h3 style="color:#ffb3ad;">1.0.0c Breach Anti-Bait Rules <span class="prov prov-warn">Verified traps</span></h3>
+        <div class="grid-3" style="margin-top:0.5rem;font-size:0.84rem;color:#ecd5d4;">
+          <div>
+            <strong style="color:#ffd4d1;">Skip <code>Reactive Hiveseeding</code></strong><br/>
+            Most top farmers avoid this passive — you do <strong>not</strong> want Hives randomly overwriting your fast Unstable Breach maps needed for Rare-monster stacking.
+          </div>
+          <div>
+            <strong style="color:#ffd4d1;">Xesht Atlas &amp; Fragment Rules</strong><br/>
+            Defeating <strong>Xesht, We That Are One</strong> grants <strong>3 Atlas Passive Points</strong> in 1.0.0 (not 6). Boss Fragments scale on the <em>Waystone</em>, never Tablet Waystone modifiers.
+          </div>
+          <div>
+            <strong style="color:#ffd4d1;">Check Live <code>Breachstone</code> vs <code>Sac</code></strong><br/>
+            <code>poe2_boss_ev</code>'s default Xesht row uses pre-launch prices (140 ex Breachstone). Live <code>poe2scout</code> shows Breachstone at <strong>341.3 ex</strong> and <code>Breachlord Sac</code> at <strong>1,838 ex</strong> — always verify before running!
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Interactive 3-Variant Switcher -->
+  <section id="modes">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Pick Your Investment Tier</div>
+          <h2>Interactive Breach Strategy Variant Switcher</h2>
+          <p class="sec-desc">
+            Switch between the three proven 1.0.0c Breach profiles to see the exact Master, Tablet loadout,
+            Atlas toggles, and expected payout profile.
+          </p>
+        </div>
+        <span class="prov prov-comm">Community + 1.0 data</span>
+      </div>
+
+      <div class="mode-bar" role="group" aria-label="Breach strategy variants">
+        <button class="chip-btn active" onclick="pickMode('rare_stack', this)">#1 Most Lucrative: Rare Monster Stack (15–30+ div/hr)</button>
+        <button class="chip-btn" onclick="pickMode('gold_engine', this)">Max Gold Variant: ~500k Gold/Map</button>
+        <button class="chip-btn" onclick="pickMode('budget_splinter', this)">Budget / Starter: Splinters &amp; Breachstones (5–9 div/hr)</button>
+      </div>
+
+      <div class="panel panel-amethyst" id="modePanel"></div>
+    </div>
+  </section>
+
+  <!-- 3. Atlas Tree & Genesis Tree Payoff -->
+  <section id="atlas">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Monastery of the Keepers · Endgame Payoff</div>
+          <h2>Breach Atlas Tree &amp; Genesis Tree Engine</h2>
+          <p class="sec-desc">
+            Raw Breach drops are only half the profit. Funnel every drop of <strong>Hiveblood</strong> and high-tier
+            <strong>Lavish Wombgifts</strong> back to the <strong>Genesis Tree</strong> for Refined Catalysts, minion Breach Rings,
+            and Revelatory boss keys leading to Tul, Esh, and <strong>Xesht</strong>.
+          </p>
+        </div>
+        <span class="prov prov-comm">Community + 1.0 data</span>
+      </div>
+
+      <div class="genesis-banner">
+        <img src="assets/genesis-tree.jpg" alt="Towering crystalline Genesis Tree cradling glowing purple-gold Wombgift orbs and ruby Hiveblood veins" />
+        <div class="genesis-overlay">
+          <div class="sec-eyebrow" style="color:var(--breach-rose);margin-bottom:0.3rem;">The Hidden Multiplier · Wombgift Item Level</div>
+          <h3 style="font-size:1.5rem;color:#fbf3fa;margin-bottom:0.45rem;">Run Level 81–83 Lavish Wombgifts</h3>
+          <p style="margin:0 0 0.8rem;font-size:0.9rem;color:#e5d8ed;">
+            Community testing confirms <strong>Wombgift level heavily bottlenecks payouts</strong> — always pair T15/T16 maps
+            with Breach Tablet mod <code>Wombgifts have #% chance to drop one Level higher</code> and the
+            <code>Breeding Program</code> passive cluster.
+          </p>
+          <div style="display:flex;flex-wrap:wrap;gap:0.5rem;">
+            <span class="prov prov-live">Refined Necrotic: 198.1 ex</span>
+            <span class="prov prov-live">Reaver: 84.2 ex</span>
+            <span class="prov prov-live">Essence of the Breach: 53.1 ex</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="panel panel-crimson">
+          <h3>Must-Take Breach Nodes</h3>
+          <ul>
+            <li><strong>Shape the Chains (Empower Rares):</strong> <code>+30% Effectiveness of Rare Breach Monsters</code> — #1 loot multiplier.</li>
+            <li><strong>Tear Open the Rift:</strong> Consumes Breachstones to cascade strong modifiers across revealed maps.</li>
+            <li><strong>Breeding Program:</strong> Pumps high-tier <strong>Lavish Wombgifts</strong> for Genesis Tree cash-ins.</li>
+            <li><strong>Frantic Invasion + Study the Chains:</strong> Boosts <strong>Vruun, Marshal of Xesht</strong> spawns &amp; Lineage Support drops (+ <em>The Head of Vruun</em> → <em>Grasping Orchid</em>).</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>Top Breach Tablet Suffixes (1.0.0c)</h3>
+          <ul>
+            <li><code>Unstable Breaches spawn an additional Rare Monster when Stabilised</code> <span class="tier tier-s">META</span></li>
+            <li><code>#% increased Effectiveness of Rare Breach Monsters in Map</code> <span class="tier tier-s">META</span></li>
+            <li><code>Breaches in Map have #% increased Pack Size</code> <span class="tier tier-a">GOLD</span></li>
+            <li><code>#% increased Quantity of Hiveblood found in Map</code> <span class="tier tier-a">GENESIS</span></li>
+            <li><code>Wombgifts have #% chance to drop one Level higher</code> <span class="tier tier-a">ILVL 83</span></li>
+            <li><code>#% increased Quantity of Wombgifts found in Map</code></li>
+            <li><code>Unstable Breaches have #% increased chance to contain Vruun, Marshal of Xesht</code></li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>Skip / Watch Out</h3>
+          <ul>
+            <li><strong>Skip <code>Reactive Hiveseeding</code>:</strong> Prevents Hives from replacing fast Unstable Breach layouts.</li>
+            <li><strong>Watch narrow maps:</strong> Indoor corridors cut Breach spawn circles in half — always roll <code>Faridun City</code> / Desert / open Grass.</li>
+            <li><strong>GPU &amp; Chaos Res warning:</strong> Stabilizing 12+ empowered Breach rares with <code>Wraeclast Besieged</code> demands strong Chaos res, recovery, and wide AoE clear.</li>
+            <li><strong>Don't forget <code>Breach Rings</code>:</strong> ilvl 82+ bases carry huge crafting demand (especially minion/attribute rolls + Catalysts).</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3B. Wombgift Strategies & Passive Tree Diagrams -->
+  <section id="wombgifts">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">All 5 PoE 2 1.0 Wombgifts · Click Any Tree to Zoom</div>
+          <h2>Wombgift Strategies &amp; Genesis Tree Passive Diagrams</h2>
+          <p class="sec-desc">
+            Every PoE 2 1.0 Wombgift plugs into its own Genesis Tree womb with distinct point caps
+            (<strong>Lavish 15</strong>, <strong>Ornate 15</strong>, <strong>Signet 10</strong>, <strong>Banded 10</strong>,
+            <strong>Revelatory 0</strong>). Pick a tab below for its full crafting strategy and schematic passive-tree map.
+          </p>
+        </div>
+        <span class="prov prov-data">Schematic 1.0 node maps</span>
+      </div>
+
+      <!-- PoE1 Trap Callout -->
+      <div class="panel panel-warn" style="margin-bottom:1.2rem;padding:0.95rem 1.2rem;">
+        <strong style="color:#ffb3ad;">PoE 1 vs. PoE 2 Wombgift Warning:</strong>
+        <span style="font-size:0.86rem;color:#ecd5d4;">
+          Ignore guides referencing <em>Provisioning</em>, <em>Ancient</em>, <em>Mysterious</em>, <em>Foulborn</em>,
+          <em>Parthenogenesis</em>, or <em>Recessive Genes</em> — those belong to <strong>PoE 1</strong> (3.28 Keepers league).
+          PoE 2 1.0 exclusively uses <strong>Lavish</strong>, <strong>Signet</strong>, <strong>Ornate</strong>,
+          <strong>Banded</strong>, and <strong>Revelatory</strong> Wombgifts + the <strong>Grasping Orchid</strong>.
+        </span>
+      </div>
+
+      <!-- Full Patch 1.0 Genesis Tree Overview -->
+      <div class="tree-img-wrap" style="margin-bottom:1.25rem;" onclick="openLightbox('assets/wombgift-overview-tree.png', 'Complete Genesis Tree Map — All 5 Wombgift Branches (Patch 1.0.0c)')">
+        <img src="assets/wombgift-overview-tree.png" alt="Complete Patch 1.0.0c Genesis Tree map showing all 5 Wombgift branches with exact node positions" />
+      </div>
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.75rem;margin-bottom:1.15rem;font-size:0.83rem;color:var(--ash-lilac);">
+        <span>Exact Patch 1.0.0c Genesis Tree coordinates (243 visible nodes) with official PoE 2 node &amp; Wombgift icons. Click any image to zoom fullscreen.</span>
+        <a class="trade-link gold" href="https://maxroll.gg/poe2/genesis-tree" target="_blank" rel="noopener noreferrer">
+          <span>Open Interactive Maxroll Genesis Tree Planner</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+
+      <!-- Interactive Tabs -->
+      <div class="mode-bar" id="wombTabs" role="tablist" aria-label="Wombgift types">
+        <button class="chip-btn active" role="tab" onclick="pickWomb('lavish', this)">Lavish (Currency · 15 pts)</button>
+        <button class="chip-btn" role="tab" onclick="pickWomb('signet', this)">Signet (Rings · 10 pts)</button>
+        <button class="chip-btn" role="tab" onclick="pickWomb('ornate', this)">Ornate (Amulets · 15 pts)</button>
+        <button class="chip-btn" role="tab" onclick="pickWomb('banded', this)">Banded (Belts · 10 pts)</button>
+        <button class="chip-btn" role="tab" onclick="pickWomb('revelatory', this)">Revelatory + Grasping Orchid (0 pts)</button>
+      </div>
+
+      <!-- Active Wombgift Card + Large Tree Image -->
+      <div class="panel panel-amethyst" id="wombDetail"></div>
+
+      <!-- All 5 Tree Images Side-by-Side Gallery -->
+      <h3 style="margin:1.75rem 0 0.5rem;">All 5 Passive Tree Diagrams at a Glance</h3>
+      <p style="margin:0;font-size:0.82rem;color:var(--ash-lilac);">Click any tree diagram to open it fullscreen for side-by-side reference while allocating points in-game.</p>
+      <div class="womb-gallery" id="wombGallery"></div>
+
+      <!-- Exact Choice Picks Cheat Sheet -->
+      <div class="panel panel-crimson" style="margin-top:1.5rem;">
+        <h3 style="margin-bottom:0.4rem;">Exact Choice Picks — Whenever a Node Asks You to Choose <span class="prov prov-data">1.0.0c + live EV</span></h3>
+        <p style="margin:0 0 0.85rem;font-size:0.84rem;color:#e0d3ea;">
+          Several Genesis Tree notables prompt a dropdown/radio choice on allocation. Use these default trade picks so you never have to guess:
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Womb</th>
+                <th>Choice Node</th>
+                <th>Options</th>
+                <th>PICK THIS</th>
+                <th>Why (1.0.0c Meta / Live Rates)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Lavish</strong></td>
+                <td>Tree Strategy</td>
+                <td><code>Complete Refinement</code> vs. <code>Scavenge → Reappropriated Offspring</code></td>
+                <td><span class="tier tier-s">Complete Refinement</span></td>
+                <td>Guaranteed Catalysts (<code>Refined Necrotic 198 ex</code>, <code>Reaver 84 ex</code>) beat chasing a <code>0.3%</code> Sac (<code>~5.5 ex</code> EV/birth).</td>
+              </tr>
+              <tr>
+                <td><strong>Lavish</strong></td>
+                <td>Catalyst Blockers</td>
+                <td><code>Forgo the Flesh</code> / <code>Rejection of One</code> / <code>Ignorant to Power</code></td>
+                <td><span class="tier tier-b">SKIP ALL 3</span></td>
+                <td>1,000-gift data shows blocking yields ~2% EV gain — worse than keeping <code>+30%</code> Duplicate Catalyst spokes. Never block <code>Ignorant to Power</code> (blocks <code>Reaver 84 ex</code> &amp; <code>Refined Necrotic 198 ex</code>!).</td>
+              </tr>
+              <tr>
+                <td><strong>Signet</strong></td>
+                <td><code>Engorged</code> (#6)</td>
+                <td>Vitalic Ring (4–6% Life) vs. Mnemonic Ring (4–6% Mana)</td>
+                <td><span class="tier tier-s">Mnemonic Ring</span></td>
+                <td>Higher crafting ceiling for Archmage / mana-stacker rings. Pick <code>Vitalic</code> only for self-use life builds.</td>
+              </tr>
+              <tr>
+                <td><strong>Signet</strong></td>
+                <td><code>Prime Appendages</code> (#9)</td>
+                <td>Biostatic (+1% Max Res) vs. Grasping (socketed = Gloves)</td>
+                <td><span class="tier tier-s">Biostatic Ring</span></td>
+                <td>Universal endgame defensive chase base; far broader trade liquidity than niche <code>Grasping Ring</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Signet</strong></td>
+                <td>#10 Leaf Choice</td>
+                <td><code>Additional Item 10%</code> vs. <code>Min Mod Lvl 30</code></td>
+                <td><span class="tier tier-a">Additional Item 10%</span></td>
+                <td>Extra ring volume + more Breach Rings feeding the Grasping Orchid (60 rings → Grasping Mail).</td>
+              </tr>
+              <tr>
+                <td><strong>Ornate</strong></td>
+                <td><code>Form or Focus</code> (#15)</td>
+                <td>Always Life Mod vs. Always Mana Mod</td>
+                <td><span class="tier tier-s">Mana Modifier</span></td>
+                <td>Strongest synergy with Archmage / mana-stacker <code>Lament</code> / <code>Portent</code> / <code>Absent</code> amulets.</td>
+              </tr>
+              <tr>
+                <td><strong>Ornate</strong></td>
+                <td>Base Leaf Nodes</td>
+                <td>Absent / Lament / Portent (+100% each)</td>
+                <td><span class="tier tier-a">Keep All 3 (Drop Portent 1st)</span></td>
+                <td>With 15 pts keep all 3; if swapping for <code>Ground Smooth</code> (no Crit), drop <code>Portent</code> first and keep <code>Absent</code> + <code>Lament</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Ornate</strong></td>
+                <td>Optional Mod Filters</td>
+                <td><code>Imbue the Body</code> / <code>Inherited Talents</code> / <code>Evolved Hide</code></td>
+                <td><span class="tier tier-b">Fire or Cold · Int · ES</span></td>
+                <td>If you allocate these later: pick <code>Fire</code> or <code>Cold Res</code>, <code>Intelligence</code>, and <code>Energy Shield</code> for highest caster/ES demand.</td>
+              </tr>
+              <tr>
+                <td><strong>Banded</strong></td>
+                <td>Lane Choice</td>
+                <td>Minion (<code>Stench of Carrion</code>) vs. Caster (<code>Imperfect Sacrifice</code>)</td>
+                <td><span class="tier tier-s">Minion Lane</span></td>
+                <td><code>Wrapped in Dread</code> (2 Minion mods) + <code>Beyond Death</code> targets flagship summoner belts.</td>
+              </tr>
+              <tr>
+                <td><strong>Banded</strong></td>
+                <td><code>Beyond Death</code> (#10)</td>
+                <td><code>Underling's</code> (Prefix) vs. <code>of Unending</code> (Suffix)</td>
+                <td><span class="tier tier-s">Underling's</span></td>
+                <td><code>5%</code> hit dmg taken from Spectres' Life works on any Spectre summoner; <code>of Unending</code> (Archon of Undeath) is Offering-specific.</td>
+              </tr>
+              <tr>
+                <td><strong>Banded</strong></td>
+                <td>#9 Mod Floor</td>
+                <td>Minion Prefix Lvl 50 vs. Minion Suffix Lvl 50</td>
+                <td><span class="tier tier-a">Prefix Lvl 50</span></td>
+                <td>Higher floor on minion Prefix rolls gives stronger overall belt craft outcomes.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <p style="margin:0.85rem 0 0;font-size:0.78rem;color:var(--ash-lilac);">
+        <span class="prov prov-data">1.0 game data</span>
+        Plotted directly from Patch 1.0.0c Genesis Tree node coordinates, connections, and official PoE 2DB icon assets. Every highlighted path is connectivity-verified against the root Womb node and exact point budget (<strong>15 / 10 / 15 / 10 / 0</strong>).
+      </p>
+    </div>
+  </section>
+
+  <!-- Lightbox Modal -->
+  <div class="lightbox" id="lightbox" onclick="closeLightbox()" role="dialog" aria-modal="true" aria-label="Passive tree preview">
+    <button class="lightbox-close" onclick="closeLightbox()" type="button">Close (Esc)</button>
+    <img id="lightboxImg" src="" alt="Enlarged Wombgift passive tree diagram" />
+  </div>
+
+  <!-- 4. Live-Seeded ROI + Gold Arbitrage Calculator -->
+  <section id="calculator">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Live-Seeded Economy Model · 361.9 ex / div</div>
+          <h2>Interactive Breach ROI + Gold-Value Calculator</h2>
+          <p class="sec-desc">
+            Model your real hourly profit from <strong>Catalysts + Wombgift payouts + Breachstone / Sac drops</strong>
+            <em>plus</em> the indirect currency value of massive Breach gold piles spent on Currency Exchange flips.
+          </p>
+        </div>
+        <span class="prov prov-comm">Interactive estimate</span>
+      </div>
+
+      <div class="calc-grid">
+        <div class="panel">
+          <div class="field">
+            <label for="exDivRate"><span>Live exchange rate (ex per div)</span><span class="mono" id="exDivRateVal">361.9 ex/div</span></label>
+            <input id="exDivRate" class="input" type="number" min="50" max="2000" step="0.1" value="361.9" style="width:100%;min-width:0;" oninput="updateCalc(); renderMarket();" />
+          </div>
+          <div class="field">
+            <label for="mapsHr"><span>Maps completed per hour</span><span class="mono" id="mapsHrVal">15 maps/hr</span></label>
+            <input id="mapsHr" type="range" min="6" max="30" step="1" value="15" oninput="updateCalc()" />
+          </div>
+          <div class="field">
+            <label for="catEv"><span>Catalysts + Wombgift / Genesis EV per map</span><span class="mono" id="catEvVal">380 ex</span></label>
+            <input id="catEv" type="range" min="50" max="1000" step="10" value="380" oninput="updateCalc()" />
+          </div>
+          <div class="field">
+            <label for="ringEv"><span>Splinters, Breach Rings, Essence &amp; Vruun EV / map</span><span class="mono" id="ringEvVal">220 ex</span></label>
+            <input id="ringEv" type="range" min="20" max="600" step="10" value="220" oninput="updateCalc()" />
+          </div>
+          <div class="field">
+            <label for="goldK"><span>Gold dropped per map (thousands)</span><span class="mono" id="goldKVal">250k gold</span></label>
+            <input id="goldK" type="range" min="20" max="550" step="10" value="250" oninput="updateCalc()" />
+          </div>
+          <div class="field">
+            <label for="goldYield"><span>Your Exchange flip yield (ex per 10k gold)</span><span class="mono" id="goldYieldVal">5 ex / 10k</span></label>
+            <input id="goldYield" type="range" min="0" max="20" step="1" value="5" oninput="updateCalc()" />
+          </div>
+          <div class="field">
+            <label for="mapCost"><span>Tablet charge + corrupted T15/T16 cost / map</span><span class="mono" id="mapCostVal">140 ex</span></label>
+            <input id="mapCost" type="range" min="15" max="450" step="5" value="140" oninput="updateCalc()" />
+          </div>
+        </div>
+
+        <div class="panel panel-crimson">
+          <h3 style="margin-bottom:0.85rem;">Projected Hourly Output</h3>
+          <div class="metrics-strip">
+            <div class="metric-mini">
+              <div class="lbl">Direct Loot / Hr</div>
+              <div class="val" id="calcDirectHr" style="color:var(--bone-gold);">0.0 div/hr</div>
+            </div>
+            <div class="metric-mini">
+              <div class="lbl">Total w/ Gold Flips</div>
+              <div class="val" id="calcTotalHr" style="color:var(--jade-live);">0.0 div/hr</div>
+            </div>
+            <div class="metric-mini">
+              <div class="lbl">Gold / Hr</div>
+              <div class="val" id="calcGoldHr" style="color:var(--breach-rose);">0M</div>
+            </div>
+          </div>
+
+          <div class="bar-row">
+            <div class="bar-lbl"><span>Catalysts &amp; Genesis Tree EV / Map</span><span class="mono" id="barCatTxt">0 ex</span></div>
+            <div class="bar-track"><div class="bar-fill" id="barCat" style="width:0%;background:linear-gradient(90deg,#bd3363,#ff8fb3);"></div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-lbl"><span>Splinters, Rings, Essences &amp; Vruun / Map</span><span class="mono" id="barRingTxt">0 ex</span></div>
+            <div class="bar-track"><div class="bar-fill" id="barRing" style="width:0%;background:linear-gradient(90deg,#7c46cf,#c7a2ff);"></div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-lbl"><span>Gold Exchange-Flip Value / Map</span><span class="mono" id="barGoldTxt">0 ex</span></div>
+            <div class="bar-track"><div class="bar-fill" id="barGold" style="width:0%;background:linear-gradient(90deg,#2d9e74,#58d6a3);"></div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-lbl"><span>Input Cost (Tablets + Waystone)</span><span class="mono" id="barCostTxt">0 ex</span></div>
+            <div class="bar-track"><div class="bar-fill" id="barCost" style="width:0%;background:linear-gradient(90deg,#a6423d,#f07167);"></div></div>
+          </div>
+
+          <p style="margin:1rem 0 0;font-size:0.79rem;color:var(--ash-lilac);">
+            Set <em>Exchange flip yield</em> to <code>0 ex / 10k</code> if you only care about direct drops (no flipping).
+            Default direct rate matches the Maxroll <code>15–30+ div/hr</code> Breach Rare-Stack band cleanly.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. Live Breach Catalyst & Fragment Board -->
+  <section id="market">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">poe2scout Snapshot · 2026-12-25 19:05 UTC</div>
+          <h2>Live Breach Market Prices (Sorted by Value)</h2>
+          <p class="sec-desc">
+            Every live Breach Catalyst, Refined Catalyst, Fragment, and Essence in <strong>Conquerors of Wraeclast</strong>
+            (<code>361.9 ex per div</code>). Bulk-sell high-volume Catalysts in div stacks to capture convenience premiums.
+          </p>
+        </div>
+        <span class="prov prov-live">Live Trade2</span>
+      </div>
+
+      <div class="search-bar">
+        <input id="marketSearch" class="input" type="search" placeholder="Filter Breach items (e.g. Refined, Reaver, Necrotic, Xoph, Sac)..." oninput="renderMarket()" />
+        <select id="marketCat" onchange="renderMarket()">
+          <option value="all">All Breach Drops</option>
+          <option value="Refined">Refined Catalysts</option>
+          <option value="Base">Base Catalysts</option>
+          <option value="Key">Boss Keys / Essences / Splinters</option>
+        </select>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Item Name</th>
+              <th>Category</th>
+              <th class="num">Price (ex)</th>
+              <th class="num">Price (div)</th>
+              <th class="num">Listed Stock</th>
+              <th>Quick Note</th>
+            </tr>
+          </thead>
+          <tbody id="marketBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. Trade2 Command Center -->
+  <section id="trade">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Zero Rate-Limit Official URLs</div>
+          <h2>Trade2 &amp; Currency Exchange Command Center</h2>
+          <p class="sec-desc">
+            Every link below was compiled deterministically by <code>exile-mcp</code> for <strong>Conquerors of Wraeclast</strong>.
+          </p>
+        </div>
+        <span class="prov prov-data">exile-mcp verified</span>
+      </div>
+
+      <h3 style="margin-bottom:0.75rem;">1. Core Breach Gear, Tablets &amp; Waystones</h3>
+      <div class="grid-3" id="gearCards" style="margin-bottom:1.65rem;"></div>
+
+      <h3 style="margin-bottom:0.75rem;">2. Bulk Currency Exchange Pairs (Buy/Sell Fast)</h3>
+      <div class="grid-4" id="exchangeCards"></div>
+    </div>
+  </section>
+
+  <!-- 7. Verified Regexes -->
+  <section id="regex">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">0 False Positives · 0 False Negatives</div>
+          <h2>Verified Breach Stash &amp; Waystone Regexes (<code>poe2.re</code>)</h2>
+          <p class="sec-desc">
+            Compiled by <code>poe2_regex</code> using PoE 2's inside-quotes negation syntax (<code>"!term1|term2"</code>).
+          </p>
+        </div>
+        <span class="prov prov-live">0 FP / 0 FN</span>
+      </div>
+      <div class="grid-2" id="regexGrid"></div>
+    </div>
+  </section>
+
+  <footer>
+    <div>
+      Built locally for <strong>Path of Exile 2 Patch 1.0.0c (Conquerors of Wraeclast)</strong> using
+      <code>exile-mcp v1.1.0</code>, bundled <code>Breach Tablet</code> mod pool (31 mods), verified Trade2 URLs,
+      and live <code>poe2scout</code> prices fetched <code>2026-12-25T19:05 UTC</code>.
+    </div>
+    <div>
+      Companion guides: <a href="../juiced-expedition/index.html">Grand Expedition</a> ·
+      <a href="../juiced-tablets/index.html">Precursor Tablets</a>
+    </div>
+  </footer>
+
+  <script>
+    const EX_PER_DIV = 361.929;
+
+    // ---------- 1. Interactive Variant Switcher ----------
+    const MODES = {
+      rare_stack: {
+        title: '#1 Most Lucrative: Rare Monster Stacking (Maxroll Meta)',
+        est: '15 – 30+ div/hr (+ ~200–400k gold/map)',
+        master: 'Jado (Unexpected Missions + Partial Translations) — or Hilda if running 4 distinct tablet types (+32%)',
+        biome: 'Faridun City / Desert (History of the Faridun + Desert Adept)',
+        tablets: '1× Wraeclast Besieged (Unique) + Breach Tablets rolled for +1 Rare on Stabilise, Rare Breach Effectiveness, and Hiveblood/Wombgift ilvl+1',
+        atlas: 'Shape the Chains (Empower Rares +30%), Tear Open the Rift, Breeding Program, Frantic Invasion, Study the Chains. SKIP Reactive Hiveseeding.',
+        payout: 'Level 81–83 Lavish Wombgifts → Genesis Tree (Refined Necrotic 198.1 ex, Reaver 84.2 ex), Breachlord Sacs, Essence of the Breach, ilvl 82+ Breach Rings.'
+      },
+      gold_engine: {
+        title: 'Max Gold Variant (~500k Gold / Map)',
+        est: 'Utility (~500k gold/map; fuels Exchange flips & Commanders)',
+        master: 'Jado (rare density & tablet spikes)',
+        biome: 'Cities, Desert, and wide open layouts (no wall clipping)',
+        tablets: 'Wraeclast Besieged + Breach Pack Size + Global Increased Gold Found + Increased Rare Monsters',
+        atlas: 'Shape the Chains (Empower Rares) + density clusters. Swap into gold/rarity gear (e.g. Atziri’s Splendour + Soul Cores) when purely optimizing gold/hr.',
+        payout: 'Massive raw gold piles funding poe2_econ_arbitrage Exchange flipping & post-1.0.0c reduced-cost Atlas Commander troops, plus steady Catalysts.'
+      },
+      budget_splinter: {
+        title: 'Budget / Starter: Breach Splinters & Density',
+        est: '5 – 9 div/hr (repo baseline · zero expensive Unique tablet needed)',
+        master: 'Doryani (early sustain & Waystone flow)',
+        biome: 'Desert, Grass, Open Layouts',
+        tablets: 'Cheap rare Breach Tablets rolled for Breaches have #% increased Pack Size + Monster Effectiveness or Item Rarity',
+        atlas: 'Shape the Chains (start early) + basic Breach density nodes. Defeat Xesht for 3 Atlas Passive Points.',
+        payout: 'Consistent Breach Splinters (0.90 ex ea.), Breachstones (341.3 ex / 0.94 div), base Reaver/Sibilant/Xoph Catalysts, and self-sustained T15/T16 Waystones.'
+      }
+    };
+
+    function pickMode(key, btn) {
+      document.querySelectorAll('#modes .mode-bar .chip-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      const m = MODES[key];
+      document.getElementById('modePanel').innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.75rem;margin-bottom:0.9rem;">
+          <h3 style="margin:0;font-size:1.25rem;color:#fbf2f8;">${m.title}</h3>
+          <span class="tier tier-s">${m.est}</span>
+        </div>
+        <div class="grid-2" style="gap:0.9rem;">
+          <div style="font-size:0.88rem;color:#e3d7eb;">
+            <strong style="color:var(--bone-gold);">Atlas Master:</strong> ${m.master}<br/><br/>
+            <strong style="color:var(--bone-gold);">Target Biome:</strong> ${m.biome}<br/><br/>
+            <strong style="color:var(--bone-gold);">Tablets:</strong> ${m.tablets}
+          </div>
+          <div style="font-size:0.88rem;color:#e3d7eb;">
+            <strong style="color:var(--breach-rose);">Key Passives:</strong> ${m.atlas}<br/><br/>
+            <strong style="color:var(--jade-live);">Primary Payouts:</strong> ${m.payout}
+          </div>
+        </div>
+      `;
+    }
+
+    // ---------- 2B. Wombgift Strategies & Tree Passive Diagrams ----------
+    const WOMBGIFTS = {
+      lavish: {
+        name: 'Lavish Wombgift — Currency & Catalyst Womb',
+        pts: '15 / 15 PTS (Growing Wealth +5)',
+        priority: '#1 BEST RAW PROFIT',
+        img: 'assets/wombgift-lavish-tree.png',
+        goal: 'Lock the Currency Womb exclusively onto Catalysts to print Refined Necrotic (198.1 ex), Reaver (84.2 ex), and Refined Reaver (71.1 ex) plus Jewel Catalysts.',
+        path: [
+          'Steps 1–6: Additional Item (20%) → 4× Catalyst Chance (15% ea) → Complete Refinement (PICK this over Breachlord Sac chasing!).',
+          'Steps 7–8 & 12–14: Stack all 5× Additional Duplicate Catalyst Chance (30% Surpassing each).',
+          'Steps 9–10: Jewel Catalyst Chance (4%) → Enhanced Creation (10% Jewel Catalyst).',
+          'Steps 11 & 15: Additional Different Catalyst Chance (30%) + second Additional Item Chance (20%).'
+        ],
+        skip: 'SKIP all 3 Catalyst blockers (Forgo the Flesh, Rejection of One, Ignorant to Power) — 1,000-gift testing shows blocking is worse than keeping +30% dup spokes, and Ignorant to Power blocks Reaver (84 ex) + Refined Necrotic (198 ex)!',
+        tip: 'Hold Ctrl while clicking Birth to mass-process stacked Lavish Wombgifts quickly. Keep 100k Hiveblood topped up from Faridun City maps.'
+      },
+      signet: {
+        name: 'Signet Wombgift — Ring Womb',
+        pts: '10 / 10 PTS (No Atlas +5 node)',
+        priority: '#2 BASE & ORCHID FUEL',
+        img: 'assets/wombgift-signet-tree.png',
+        goal: 'Print Breach Rings & Refined Breach Rings to feed the Grasping Orchid (60 rings → Grasping Mail) alongside Mnemonic & Biostatic chase bases.',
+        path: [
+          'Steps 1–4: Modifier Level 20 → Otherworldly Clutch (10% Breach Rings) → Additional Item → Refined Grip (5% Breach Ring → Refined Breach Ring).',
+          'Steps 5–6: Additional Item → Engorged → PICK: Mnemonic Ring (4–6% max Mana; Vitalic only for self-use life).',
+          'Steps 7–9: 2× Additional Item → Prime Appendages → PICK: Biostatic Ring (+1% max Res beats niche Grasping).',
+          'Step 10: PICK: Additional Item (10%) over Min Mod Lvl 30 for more Grasping Orchid ring fuel.'
+        ],
+        skip: 'Skip Minion/Caster forks unless self-crafting (Corpse’s Clutch / Natural Weaving). Main Breach + Biostatic/Mnemonic path has the best trade liquidity.',
+        tip: 'Save spare uncrafted Breach Rings in a dump tab to batch-turn-in 60 at a time at the Grasping Orchid.'
+      },
+      ornate: {
+        name: 'Ornate Wombgift — Amulet Womb',
+        pts: '15 / 15 PTS (Exquisite Design +5)',
+        priority: '#3 HIGH-CEILING CRAFTING',
+        img: 'assets/wombgift-ornate-tree.png',
+        goal: 'Chase exclusive Lament, Portent, Absent, and Corona Amulets with reduced Hiveblood cost and guaranteed Mana prefixes.',
+        path: [
+          'Steps 1–6: Modifier Level 20 → 3× Additional Item → -5% Hiveblood → Forms Beyond Understanding (10% Lament / Portent / Absent).',
+          'Steps 7–9: Keep ALL 3 leaf nodes (+100% Absent, Lament, Portent). If dropping one for Ground Smooth, drop Portent first.',
+          'Steps 10–11: Bloodless (10% free Hiveblood) + The Burden of Authority (5% Corona Amulets).',
+          'Steps 12–15: Prefix Lucky (×3) → Prefix Mod Lvl 30 → Full of Vigor → Form or Focus (PICK: Mana Modifier).'
+        ],
+        skip: 'If taking optional filters later: PICK Ground Smooth (no Crit) over Traits Foretold, Fire or Cold Res on Imbue the Body, Intelligence on Inherited Talents, and Energy Shield on Evolved Hide.',
+        tip: 'High ilvl (81–83) Ornate Wombgifts matter hugely here for +3 specific skill amulet roll eligibility.'
+      },
+      banded: {
+        name: 'Banded Wombgift — Belt Womb',
+        pts: '10 / 10 PTS (No Atlas +5 node)',
+        priority: 'NICHE TARGET FARM',
+        img: 'assets/wombgift-banded-tree.png',
+        goal: 'Target Forking, Stalking, Invoking, and Sinew Belts with double-locked Minion modifiers, lucky roll values, and Underling’s.',
+        path: [
+          'Steps 1–6 (PICK Minion Lane): Modifier Level 20 → Stench of Carrion → Additional Item → Necrosis (1 Minion) → Minion Lucky (×3) → Wrapped in Dread (ALWAYS 2 Minion mods!).',
+          'Steps 7–9: Minion Mod Lvl 35 → Additional Item → PICK: Minion Prefix Mod Lvl 50 (beats Suffix Lvl 50).',
+          'Step 10: Beyond Death (5% Crafted) → PICK: Underling’s (Prefix: 5% hit dmg taken from Spectres’ Life).'
+        ],
+        skip: 'Pick of Unending (Suffix: Archon of Undeath) only if specifically crafting Offering belts. Do not split points between Minion and Caster.',
+        tip: 'Check live Trade2 demand for Minion vs. Caster belts before spending Hiveblood; Genesis Tree respecs are free.'
+      },
+      revelatory: {
+        name: 'Revelatory Wombgift & Grasping Orchid',
+        pts: '0 PASSIVE PTS (Direct Conversion)',
+        priority: 'DETERMINISTIC CASH-IN',
+        img: 'assets/wombgift-revelatory-tree.png',
+        goal: 'Convert raw Breach Splinters into full Breachstones (341.3 ex / 0.94 div live) and trade 60 Breach Rings into Grasping Mail.',
+        path: [
+          'Revelatory Womb: Combine 300× Breach Splinters (0.90 ex ea ≈ 270 ex) → slot Revelatory Wombgift → birth 1× Breachstone (341.3 ex live, ~+71 ex spread!).',
+          'Grasping Orchid Unlock: Defeat Vruun, Marshal of Xesht (boosted via Frantic Invasion + Study the Chains) → turn in The Head of Vruun.',
+          'Grasping Mail Turn-In: Feed 60× Breach Ring bases into the Grasping Orchid to receive Grasping Mail (can roll powerful ring-style modifiers).'
+        ],
+        skip: 'No passive points are used in either station — never search for hidden passive branches on the Breachstone womb.',
+        tip: 'Because Breach Splinters trade at 0.90 ex vs. Breachstone at 341.3 ex, check the live 300-splinter spread before deciding to convert or sell raw!'
+      }
+    };
+
+    function pickWomb(key, btn) {
+      document.querySelectorAll('#wombTabs .chip-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      const w = WOMBGIFTS[key];
+      document.getElementById('wombDetail').innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.75rem;margin-bottom:1rem;">
+          <h3 style="margin:0;font-size:1.25rem;color:#fbf2f8;">${w.name}</h3>
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+            <span class="tier tier-s">${w.priority}</span>
+            <span class="tier tier-b">${w.pts}</span>
+          </div>
+        </div>
+        <div class="art-split" style="grid-template-columns:1.25fr 0.75fr;align-items:start;">
+          <div class="tree-img-wrap" onclick="openLightbox('${w.img}', '${w.name.replace(/'/g, "\\'")}')">
+            <img src="${w.img}" alt="${w.name} passive tree diagram" />
+          </div>
+          <div style="font-size:0.87rem;color:#e3d7eb;">
+            <p style="margin:0 0 0.75rem;"><strong style="color:var(--bone-gold);">Strategy Goal:</strong> ${w.goal}</p>
+            <strong style="color:var(--breach-rose);">Allocation Path:</strong>
+            <ul style="margin:0.35rem 0 0.75rem;padding-left:1.1rem;">
+              ${w.path.map(p => `<li style="margin-bottom:0.32rem;">${p}</li>`).join('')}
+            </ul>
+            <p style="margin:0 0 0.55rem;"><strong style="color:var(--warn-coral);">What to Skip:</strong> ${w.skip}</p>
+            <p style="margin:0;"><strong style="color:var(--jade-live);">Pro Tip:</strong> ${w.tip}</p>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderWombGallery() {
+      const items = [
+        { k: 'lavish', title: 'Lavish (Currency)', sub: '15 pts · Catalyst-Only Printer' },
+        { k: 'signet', title: 'Signet (Rings)', sub: '10 pts · Breach & Refined Grip' },
+        { k: 'ornate', title: 'Ornate (Amulets)', sub: '15 pts · Lament / Corona / Life' },
+        { k: 'banded', title: 'Banded (Belts)', sub: '10 pts · 2-Mod Minion / Caster' },
+        { k: 'revelatory', title: 'Revelatory + Orchid', sub: '0 pts · Direct Conversions' }
+      ];
+      document.getElementById('wombGallery').innerHTML = items.map(it => {
+        const w = WOMBGIFTS[it.k];
+        return `
+          <button class="womb-thumb" type="button" onclick="openLightbox('${w.img}', '${w.name.replace(/'/g, "\\'")}')">
+            <img src="${w.img}" alt="${it.title} passive tree" />
+            <div class="cap"><strong>${it.title}</strong>${it.sub}</div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function openLightbox(src, alt) {
+      const lb = document.getElementById('lightbox');
+      const img = document.getElementById('lightboxImg');
+      img.src = src;
+      img.alt = alt || 'Wombgift passive tree diagram';
+      lb.classList.add('open');
+    }
+    function closeLightbox() {
+      document.getElementById('lightbox').classList.remove('open');
+    }
+    document.addEventListener?.('keydown', (e) => {
+      if (e.key === 'Escape') closeLightbox();
+    });
+
+    // ---------- 2. Live ROI + Gold Calc ----------
+    function getExPerDiv() {
+      const el = document.getElementById('exDivRate');
+      const v = el ? parseFloat(el.value) : EX_PER_DIV;
+      return Number.isFinite(v) && v > 0 ? v : EX_PER_DIV;
+    }
+
+    function updateCalc() {
+      const exPerDiv = getExPerDiv();
+      const mapsHr = Number(document.getElementById('mapsHr').value);
+      const catEv = Number(document.getElementById('catEv').value);
+      const ringEv = Number(document.getElementById('ringEv').value);
+      const goldK = Number(document.getElementById('goldK').value);
+      const goldYield = Number(document.getElementById('goldYield').value);
+      const mapCost = Number(document.getElementById('mapCost').value);
+
+      const rateLbl = document.getElementById('exDivRateVal');
+      if (rateLbl) rateLbl.textContent = `${exPerDiv.toFixed(1)} ex/div`;
+      document.getElementById('mapsHrVal').textContent = `${mapsHr} maps/hr`;
+      document.getElementById('catEvVal').textContent = `${catEv} ex`;
+      document.getElementById('ringEvVal').textContent = `${ringEv} ex`;
+      document.getElementById('goldKVal').textContent = `${goldK}k gold`;
+      document.getElementById('goldYieldVal').textContent = `${goldYield} ex / 10k`;
+      document.getElementById('mapCostVal').textContent = `${mapCost} ex`;
+
+      const goldExMap = (goldK / 10) * goldYield;
+      const directNetMap = (catEv + ringEv) - mapCost;
+      const totalNetMap = directNetMap + goldExMap;
+      const directHrDiv = (directNetMap * mapsHr) / exPerDiv;
+      const totalHrDiv = (totalNetMap * mapsHr) / exPerDiv;
+      const goldHrM = (goldK * mapsHr) / 1000;
+
+      document.getElementById('calcDirectHr').textContent = `${directHrDiv.toFixed(1)} div/hr`;
+      document.getElementById('calcTotalHr').textContent = `${totalHrDiv.toFixed(1)} div/hr`;
+      document.getElementById('calcTotalHr').style.color = totalHrDiv >= 0 ? '#58d6a3' : '#f07167';
+      document.getElementById('calcGoldHr').textContent = `${goldHrM.toFixed(1)}M`;
+
+      const maxB = Math.max(catEv, ringEv, goldExMap, mapCost, 1);
+      document.getElementById('barCatTxt').textContent = `${catEv} ex`;
+      document.getElementById('barCat').style.width = `${Math.min(100, (catEv / maxB) * 100)}%`;
+      document.getElementById('barRingTxt').textContent = `${ringEv} ex`;
+      document.getElementById('barRing').style.width = `${Math.min(100, (ringEv / maxB) * 100)}%`;
+      document.getElementById('barGoldTxt').textContent = `${Math.round(goldExMap)} ex`;
+      document.getElementById('barGold').style.width = `${Math.min(100, (goldExMap / maxB) * 100)}%`;
+      document.getElementById('barCostTxt').textContent = `${mapCost} ex`;
+      document.getElementById('barCost').style.width = `${Math.min(100, (mapCost / maxB) * 100)}%`;
+    }
+
+    // ---------- 3. Live Market Table (poe2scout 2026-12-25 19:05 UTC) ----------
+    const BREACH_MARKET = [
+      { name: 'Breachlord Sac', cat: 'Key', ex: 1837.62, qty: 1834, note: 'Xesht pinnacle key (Tul & Esh domain)' },
+      { name: 'Breachstone', cat: 'Key', ex: 341.34, qty: 1979, note: 'Entry & Tear Open the Rift fuel' },
+      { name: 'Refined Necrotic Catalyst', cat: 'Refined', ex: 198.05, qty: 1225, note: '#1 Catalyst — Chaos/DoT ring scaling' },
+      { name: 'Reaver Catalyst', cat: 'Base', ex: 84.21, qty: 23765, note: 'Massive liquidity — attack meta staple' },
+      { name: 'Refined Reaver Catalyst', cat: 'Refined', ex: 71.10, qty: 1201, note: 'Strong Genesis Tree hit' },
+      { name: "Refined Tul's Catalyst", cat: 'Refined', ex: 56.61, qty: 1449, note: 'Cold jewellery scaling' },
+      { name: 'Essence of the Breach', cat: 'Key', ex: 53.11, qty: 1833, note: '+20% max quality fractured demand (50% cap)' },
+      { name: "Refined Chayula's Catalyst", cat: 'Refined', ex: 51.00, qty: 716, note: 'Chaos/ES demand (thinner stock)' },
+      { name: "Refined Xoph's Catalyst", cat: 'Refined', ex: 50.12, qty: 1297, note: 'Fire jewellery scaling' },
+      { name: "Refined Esh's Catalyst", cat: 'Refined', ex: 43.83, qty: 1325, note: 'Lightning jewellery scaling' },
+      { name: 'Sibilant Catalyst', cat: 'Base', ex: 39.46, qty: 20741, note: 'High-volume base Catalyst' },
+      { name: 'Refined Sibilant Catalyst', cat: 'Refined', ex: 39.27, qty: 1119, note: 'Solid mid-tier Refined hit' },
+      { name: 'Refined Skittering Catalyst', cat: 'Refined', ex: 37.90, qty: 225, note: 'Thin liquidity — batch carefully' },
+      { name: "Xoph's Catalyst", cat: 'Base', ex: 28.29, qty: 29648, note: 'Ultra-liquid bulk dump' },
+      { name: "Esh's Catalyst", cat: 'Base', ex: 16.39, qty: 25164, note: 'Bulk in div stacks' },
+      { name: "Tul's Catalyst", cat: 'Base', ex: 15.63, qty: 27263, note: 'Bulk in div stacks' },
+      { name: 'Adaptive Catalyst', cat: 'Base', ex: 13.05, qty: 31070, note: 'Bulk in div stacks' },
+      { name: "Chayula's Catalyst", cat: 'Base', ex: 12.99, qty: 13923, note: 'Bulk in div stacks' },
+      { name: 'Necrotic Catalyst', cat: 'Base', ex: 12.24, qty: 15157, note: 'Save or bulk-sell' },
+      { name: 'Flesh Catalyst', cat: 'Base', ex: 12.08, qty: 38141, note: 'High liquidity' },
+      { name: 'Breach Splinter', cat: 'Key', ex: 0.90, qty: 286251, note: 'Steady trickle (~300+ per Breachstone)' }
+    ];
+
+    function renderMarket() {
+      const q = (document.getElementById('marketSearch').value || '').toLowerCase();
+      const cat = document.getElementById('marketCat').value;
+      const body = document.getElementById('marketBody');
+      const rows = BREACH_MARKET.filter(m => {
+        const matchCat = cat === 'all' || m.cat === cat;
+        const matchQ = !q || `${m.name} ${m.cat} ${m.note}`.toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+      const exPerDiv = getExPerDiv();
+      body.innerHTML = rows.map(m => `
+        <tr>
+          <td><strong>${m.name}</strong></td>
+          <td><span class="prov ${m.cat === 'Refined' ? 'prov-data' : (m.cat === 'Key' ? 'prov-live' : 'prov-comm')}">${m.cat}</span></td>
+          <td class="num">${m.ex.toLocaleString(undefined, { maximumFractionDigits: 2 })} ex</td>
+          <td class="num" style="color:var(--bone-gold);">${(m.ex / exPerDiv).toFixed(2)} div</td>
+          <td class="num" style="color:var(--ash-lilac);">${m.qty.toLocaleString()}</td>
+          <td style="font-size:0.8rem;color:#d6c9de;">${m.note}</td>
+        </tr>
+      `).join('');
+    }
+
+    // ---------- 4. Verified Trade2 Links ----------
+    const GEAR_LINKS = [
+      { title: 'Wraeclast Besieged (Unique Tablet)', desc: 'Core Breach rare-stacking tablet (10 uses).', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%5D%7D%5D%2C%22name%22%3A%22Wraeclast%20Besieged%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Breach Tablet (Item Rarity Base)', desc: 'Add +1 Rare / Rare Effectiveness / Hiveblood filters on Trade2.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_3917489142%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%5D%7D%5D%2C%22type%22%3A%22Breach%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Breach Tablet (All Listings)', desc: 'Browse cheapest bulk Breach Tablets for rolling.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%5D%7D%5D%2C%22type%22%3A%22Breach%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Breach Ring (ilvl 82+ Bases)', desc: 'Check live base prices before bulk-selling.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%5D%7D%5D%2C%22type%22%3A%22Breach%20Ring%22%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22ilvl%22%3A%7B%22min%22%3A82%7D%7D%7D%2C%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Hand of Wisdom and Action (Chase)', desc: 'Iconic Xesht chase unique gloves.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%5D%7D%5D%2C%22name%22%3A%22Hand%20of%20Wisdom%20and%20Action%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'T15+ Corrupted Waystones (6-Mod, 30%+ IIR)', desc: 'High-density fuel for Breach Rare stacking.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22pseudo.pseudo_number_of_affix_mods%22%2C%22value%22%3A%7B%22min%22%3A6%7D%7D%5D%7D%5D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22category%22%3A%7B%22option%22%3A%22map.waystone%22%7D%7D%7D%2C%22misc_filters%22%3A%7B%22filters%22%3A%7B%22corrupted%22%3A%7B%22option%22%3A%22true%22%7D%7D%7D%2C%22map_filters%22%3A%7B%22filters%22%3A%7B%22map_tier%22%3A%7B%22min%22%3A15%7D%2C%22map_rare_monsters%22%3A%7B%22min%22%3A30%7D%7D%7D%2C%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'T15+ Uncorrupted Waystones (6-Mod)', desc: 'Roll safely then Vaal Orb yourself.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22pseudo.pseudo_number_of_affix_mods%22%2C%22value%22%3A%7B%22min%22%3A6%7D%7D%5D%7D%5D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22category%22%3A%7B%22option%22%3A%22map.waystone%22%7D%7D%7D%2C%22misc_filters%22%3A%7B%22filters%22%3A%7B%22corrupted%22%3A%7B%22option%22%3A%22false%22%7D%7D%7D%2C%22map_filters%22%3A%7B%22filters%22%3A%7B%22map_tier%22%3A%7B%22min%22%3A15%7D%7D%7D%2C%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'T16 Corrupted Safe Kit Waystones', desc: 'From poe2_farming_kit("breach") — skips temp chains, enfeeble, ailment.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22pseudo.pseudo_number_of_affix_mods%22%2C%22value%22%3A%7B%22min%22%3A6%7D%7D%5D%7D%2C%7B%22type%22%3A%22not%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_1629357380%22%7D%2C%7B%22id%22%3A%22explicit.stat_2029171424%22%7D%2C%7B%22id%22%3A%22explicit.stat_1994551050%22%7D%5D%7D%5D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22category%22%3A%7B%22option%22%3A%22map.waystone%22%7D%7D%7D%2C%22misc_filters%22%3A%7B%22filters%22%3A%7B%22corrupted%22%3A%7B%22option%22%3A%22true%22%7D%7D%7D%2C%22map_filters%22%3A%7B%22filters%22%3A%7B%22map_tier%22%3A%7B%22min%22%3A16%7D%2C%22map_rare_monsters%22%3A%7B%22min%22%3A30%7D%7D%7D%2C%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' }
+    ];
+
+    const EXCHANGE_LINKS = [
+      { title: 'Breachlord Sac ↔ div', desc: '5.08 div live (Xesht key)', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22breachlord-sac%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Breachstone ↔ div', desc: '0.94 div live (341.3 ex)', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22breachstone%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Refined Necrotic ↔ div', desc: '198.1 ex live (#1 Catalyst)', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22refined-necrotic-catalyst%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Reaver Catalyst ↔ div', desc: '84.2 ex live (23.8k stock)', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22reaver-catalyst%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Refined Reaver ↔ div', desc: '71.1 ex live', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22refined-reaver-catalyst%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Essence of the Breach ↔ div', desc: '53.1 ex live (+20% max Q)', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22essence-of-the-breach%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Sibilant Catalyst ↔ div', desc: '39.5 ex live (20.7k stock)', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22sibilant-catalyst%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: "Refined Tul's ↔ div", desc: '56.6 ex live', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22refined-tuls-catalyst%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: "Refined Chayula's ↔ div", desc: '51.0 ex live', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22refined-chayulas-catalyst%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: "Refined Xoph's ↔ div", desc: '50.1 ex live', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22refined-xophs-catalyst%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: "Xoph's Catalyst ↔ div", desc: '28.3 ex live (29.6k stock)', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22xophs-catalyst%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Breach Splinter ↔ ex', desc: '0.90 ex live (bulk stock)', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22breach-splinter%22%5D%2C%22have%22%3A%5B%22exalted%22%5D%7D%7D' }
+    ];
+
+    function renderTradeGroup(id, items, cls) {
+      document.getElementById(id).innerHTML = items.map(it => `
+        <div class="trade-card">
+          <div>
+            <h4>${it.title}</h4>
+            <p>${it.desc}</p>
+          </div>
+          <a class="trade-link ${cls}" href="${it.url}" target="_blank" rel="noopener noreferrer">
+            <span>Open on Trade2</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        </div>
+      `).join('');
+    }
+
+    // ---------- 5. Verified Regexes ----------
+    const REGEXES = [
+      { label: 'Safe T15–T16 Waystones (8 hazards excluded)', meta: '46 chars · 0 FP / 0 FN', rx: '"!f l|tes|kn|% ma|a ch|bui|nu|gn" "er 1[56]\\)"' },
+      { label: 'Juiced T15–T16 (40%+ IIR & 20%+ Pack Size)', meta: '92 chars · 0 FP / 0 FN', rx: '"!f l|tes|kn|% ma|a ch|bui|nu|gn" "er 1[56]\\)" "r rar.*([4-9].|\\d..)%" "k s.*([2-9].|\\d..)%"' },
+      { label: 'Breach Kit T16 Corrupted Safe Waystone', meta: '29 chars · 0 FP / 0 FN', rx: '"!emp|eble|hr" "er 16\\)" corr' },
+      { label: 'Stash: Breach Tablets + Extra Random Mod', meta: '9 chars · 0 FP / 0 FN', rx: '"eac" ndo' },
+      { label: 'Stash: All Breach Tablets', meta: '5 chars · 0 FP / 0 FN', rx: '"eac"' }
+    ];
+
+    function renderRegexes() {
+      document.getElementById('regexGrid').innerHTML = REGEXES.map((r, i) => `
+        <div class="panel" style="padding:0.95rem 1.1rem;">
+          <div style="display:flex;justify-content:space-between;gap:0.5rem;margin-bottom:0.4rem;">
+            <strong style="font-size:0.88rem;color:#fbf2f8;">${r.label}</strong>
+            <span class="prov prov-live">${r.meta}</span>
+          </div>
+          <div class="regex-box">
+            <code class="regex-str" id="rx-${i}"></code>
+            <button class="copy-btn" onclick="copyRegex(${i}, this)">Copy</button>
+          </div>
+        </div>
+      `).join('');
+      REGEXES.forEach((r, i) => {
+        document.getElementById(`rx-${i}`).textContent = r.rx;
+      });
+    }
+
+    function copyRegex(i, btn) {
+      const txt = REGEXES[i].rx;
+      navigator.clipboard?.writeText(txt).catch(() => {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      });
+      btn.textContent = 'Copied!';
+      btn.classList.add('copied');
+      setTimeout(() => {
+        btn.textContent = 'Copy';
+        btn.classList.remove('copied');
+      }, 1400);
+    }
+
+    // Boot
+    pickMode('rare_stack');
+    pickWomb('lavish');
+    renderWombGallery();
+    updateCalc();
+    renderMarket();
+    renderTradeGroup('gearCards', GEAR_LINKS, 'gold');
+    renderTradeGroup('exchangeCards', EXCHANGE_LINKS, 'jade');
+    renderRegexes();
+  </script>
+
+</body>
+</html>
+
+

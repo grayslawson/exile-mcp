@@ -1,0 +1,19 @@
+{
+  "name": "exile-mcp-website",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build && pagefind --site dist",
+    "preview": "astro preview",
+    "check": "astro check"
+  },
+  "dependencies": {
+    "@astrojs/sitemap": "^3.3.1",
+    "astro": "^5.7.12"
+  },
+  "devDependencies": {
+    "pagefind": "^1.3.0"
+  }
+}
