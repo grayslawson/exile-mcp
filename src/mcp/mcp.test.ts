@@ -2021,4 +2021,141 @@ Adds 20 to 40 Lightning Damage
     expect(batchSc.results[0]?.ok).toBe(true);
     expect(batchSc.results[0]?.result.warnings?.some((w) => /Unknown argument.*bogus_key/.test(w))).toBe(true);
   });
+
+  it("documents weapon_set (0, 1, 2) on poe2_whatif allocate changes within schema and description budgets", () => {
+    const whatIf = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_whatif");
+    expect(whatIf).toBeDefined();
+    expect(whatIf!.description.length).toBeLessThanOrEqual(350);
+    const changesSchema = whatIf!.inputSchema.properties.changes as {
+      description?: string;
+      items?: { properties?: { weapon_set?: { type?: string; enum?: number[]; description?: string } } };
+    };
+    expect(changesSchema.description).toContain("weapon_set");
+    const wsProp = changesSchema.items?.properties?.weapon_set;
+    expect(wsProp?.type).toBe("integer");
+    expect(wsProp?.enum).toEqual([0, 1, 2]);
+    expect(wsProp?.description?.trim().length).toBeGreaterThan(0);
+    expect(checkPoe2Copy(wsProp!.description!)).toEqual({ ok: true, issues: [] });
+
+    const activeWsProp = (
+      whatIf!.inputSchema.properties as Record<string, { type?: string | string[]; enum?: number[]; description?: string }>
+    ).active_weapon_set;
+    expect(activeWsProp?.type).toBe("integer");
+    expect(activeWsProp?.enum).toEqual([1, 2]);
+    expect(activeWsProp?.description?.trim().length).toBeGreaterThan(0);
+    expect(checkPoe2Copy(activeWsProp!.description!)).toEqual({ ok: true, issues: [] });
+
+    const mainSkillProp = (
+      whatIf!.inputSchema.properties as Record<string, { type?: string | string[]; description?: string }>
+    ).main_skill;
+    expect(mainSkillProp?.type).toEqual(["string", "integer"]);
+    expect(mainSkillProp?.description?.trim().length).toBeGreaterThan(0);
+    expect(checkPoe2Copy(mainSkillProp!.description!)).toEqual({ ok: true, issues: [] });
+  });
+
+  it("rejects invalid active_weapon_set, main_skill, and weapon_set values through the MCP poe2_whatif handler", async () => {
+    const handler = createExileMcpMcpHandler();
+    const badActive = await handler({
+      jsonrpc: "2.0",
+      id: 901,
+      method: "tools/call",
+      params: { name: "poe2_whatif", arguments: { code_or_xml: "<PathOfBuilding2/>", active_weapon_set: 3 } },
+    });
+    expect((badActive?.result as { isError?: boolean })?.isError).toBe(true);
+    expect(JSON.stringify(badActive?.result)).toMatch(/active_weapon_set must be 1 \(Weapon Set 1\) or 2 \(Weapon Set 2\)/);
+
+    const badMainSkill = await handler({
+      jsonrpc: "2.0",
+      id: 903,
+      method: "tools/call",
+      params: { name: "poe2_whatif", arguments: { code_or_xml: "<PathOfBuilding2/>", main_skill: 0 } },
+    });
+    expect((badMainSkill?.result as { isError?: boolean })?.isError).toBe(true);
+    expect(JSON.stringify(badMainSkill?.result)).toMatch(/main_skill must be a 1-based socket group integer/);
+
+    const badAlloc = await handler({
+      jsonrpc: "2.0",
+      id: 902,
+      method: "tools/call",
+      params: {
+        name: "poe2_whatif",
+        arguments: { code_or_xml: "<PathOfBuilding2/>", changes: [{ type: "allocate", nodes: [1234], weapon_set: 3 }] },
+      },
+    });
+    expect((badAlloc?.result as { isError?: boolean })?.isError).toBe(true);
+    expect(JSON.stringify(badAlloc?.result)).toMatch(/weapon_set must be 0 \(global\), 1 \(Weapon Set 1\), or 2 \(Weapon Set 2\)/);
+  });
+});
+
+describe("poe2_whatif export_code & save_as MCP security and telemetry invariants", () => {
+  it("blocks save_as when allowLocalFiles is false (HTTP mode default) and scrubs paths/codes in telemetry", async () => {
+    const { sanitizeTelemetryValue } = await import("./telemetry.js");
+    const handle = createExileMcpMcpHandler({ allowLocalFiles: false });
+    const res = await handle({
+      jsonrpc: "2.0",
+      id: "whatif-http-save-blocked",
+      method: "tools/call",
+      params: {
+        name: "poe2_whatif",
+        arguments: {
+          code_or_xml: "<PathOfBuilding2/>",
+          save_as: "BlockedInHttp.xml",
+        },
+      },
+    });
+    const result = res?.result as { isError?: boolean; content?: Array<{ text: string }> };
+    expect(result.isError).toBe(true);
+    expect(result.content?.[0]?.text).toContain("disabled in HTTP mode");
+    expect(result.content?.[0]?.text).toContain("--allow-local-files");
+
+    const sanitized = sanitizeTelemetryValue({
+      skill_dps: false,
+      export_code: true,
+      save_as: "SecretBuild.xml",
+      saved_path: "/home/exile/Documents/Path of Building (PoE2)/Builds/SecretBuild.xml",
+      nested_output: {
+        export_code: "eNrtXWt32ziS_isU7J7Z",
+        saved_path: "C:\\Users\\Exile\\Documents\\Path of Building (PoE2)\\Builds\\SecretBuild.xml",
+      },
+    }) as Record<string, unknown>;
+
+    expect(sanitized.skill_dps).toBe(false);
+    expect(sanitized.export_code).toBe(true);
+    expect("save_as" in sanitized).toBe(false);
+    expect("saved_path" in sanitized).toBe(false);
+    expect(sanitized.nested_output).toEqual({});
+
+    const whatIfTool = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_whatif");
+    expect(whatIfTool?.annotations).toEqual({
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    });
+
+    const localHandle = createExileMcpMcpHandler({ allowLocalFiles: true });
+    const badExportCode = await localHandle({
+      jsonrpc: "2.0",
+      id: "whatif-bad-export-code",
+      method: "tools/call",
+      params: {
+        name: "poe2_whatif",
+        arguments: { code_or_xml: "<PathOfBuilding2/>", export_code: "yes" },
+      },
+    });
+    expect((badExportCode?.result as { isError?: boolean })?.isError).toBe(true);
+    expect(JSON.stringify(badExportCode?.result)).toContain("export_code must be a boolean");
+
+    const badSaveAs = await localHandle({
+      jsonrpc: "2.0",
+      id: "whatif-bad-save-as",
+      method: "tools/call",
+      params: {
+        name: "poe2_whatif",
+        arguments: { code_or_xml: "<PathOfBuilding2/>", save_as: 123 },
+      },
+    });
+    expect((badSaveAs?.result as { isError?: boolean })?.isError).toBe(true);
+    expect(JSON.stringify(badSaveAs?.result)).toContain("save_as must be a bare .xml filename string");
+  });
 });

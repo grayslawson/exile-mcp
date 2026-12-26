@@ -28,20 +28,51 @@ export function scanCurrencyArbitrage(
   quotes: readonly CurrencyPairQuote[],
   opts: { minSpreadPct?: number; defaultGoldFee?: number; limit?: number } = {},
 ): { opportunities: ArbitrageOpportunity[]; scanned: number } {
-  const minSpread = opts.minSpreadPct ?? 1.5;
-  const defaultGold = opts.defaultGoldFee ?? 250;
+  const minSpread =
+    typeof opts.minSpreadPct === "number" && Number.isFinite(opts.minSpreadPct)
+      ? Math.max(0, opts.minSpreadPct)
+      : 1.5;
+  const defaultGold =
+    typeof opts.defaultGoldFee === "number" && Number.isFinite(opts.defaultGoldFee) && opts.defaultGoldFee >= 0
+      ? opts.defaultGoldFee
+      : 250;
+  const limit =
+    typeof opts.limit === "number" && Number.isFinite(opts.limit)
+      ? Math.max(0, Math.floor(opts.limit))
+      : 15;
 
   const opportunities: ArbitrageOpportunity[] = [];
   for (const q of quotes) {
-    if (q.bidEx <= 0 || q.askEx <= q.bidEx) continue;
+    if (
+      !Number.isFinite(q.bidEx) ||
+      !Number.isFinite(q.askEx) ||
+      q.bidEx <= 0 ||
+      q.askEx <= q.bidEx
+    ) {
+      continue;
+    }
     const spread = q.askEx - q.bidEx;
     const spreadPct = (spread / q.bidEx) * 100;
     if (spreadPct < minSpread) continue;
-    const goldRoundtrip = Math.max(100, (q.goldFeePerUnit ?? defaultGold) + Math.round(q.askEx * 120));
+    const unitGold =
+      typeof q.goldFeePerUnit === "number" && Number.isFinite(q.goldFeePerUnit) && q.goldFeePerUnit >= 0
+        ? q.goldFeePerUnit
+        : defaultGold;
+    const goldRoundtrip = Math.max(100, unitGold + Math.round(q.askEx * 120));
     const profitPer10k = Math.round(((spread / goldRoundtrip) * 10_000) * 100) / 100;
-    const vol = q.volume24h ?? 0;
+    const hasExplicitVolume = q.volume24h !== undefined;
+    const vol =
+      typeof q.volume24h === "number" && Number.isFinite(q.volume24h) && q.volume24h > 0
+        ? q.volume24h
+        : 0;
     const verdict: ArbitrageOpportunity["verdict"] =
-      profitPer10k >= 8 && vol >= 50 ? "STRONG" : profitPer10k >= 3 ? "VIABLE" : "THIN";
+      hasExplicitVolume && vol <= 0
+        ? "THIN"
+        : profitPer10k >= 8 && vol >= 50
+          ? "STRONG"
+          : profitPer10k >= 3
+            ? "VIABLE"
+            : "THIN";
 
     opportunities.push({
       pair: q.pair,
@@ -57,5 +88,5 @@ export function scanCurrencyArbitrage(
   }
 
   opportunities.sort((a, b) => b.profit_ex_per_10k_gold - a.profit_ex_per_10k_gold);
-  return { opportunities: opportunities.slice(0, opts.limit ?? 15), scanned: quotes.length };
+  return { opportunities: opportunities.slice(0, limit), scanned: quotes.length };
 }

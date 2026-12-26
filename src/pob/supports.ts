@@ -328,6 +328,7 @@ export function rankSupportGems(
 
   build.skillGroups.forEach((g, idx) => {
     const isTarget = targetGroup ? idx === targetIndex : g.gems.some((gm) => gm.name === targetSkill);
+    if (!isTarget && !g.enabled) return;
     for (const gm of g.gems) {
       if (!gm.isSupport || !gm.enabled) continue;
       const lower = stripSupportSuffix(gm.name);
@@ -575,17 +576,23 @@ export async function rankSupportGemsWithEngine(
     .map((c) => ({ ...c, dps_delta_pct: round1(pctChange(c.stats.dps, raw.base.dps)), ehp_delta_pct: round1(pctChange(c.stats.ehp, raw.base.ehp)) }))
     .sort((a, b) => b.dps_delta_pct - a.dps_delta_pct || b.ehp_delta_pct - a.ehp_delta_pct || a.name.localeCompare(b.name));
 
+  const elsewhereNorm = new Set(estimate.already_used_elsewhere.map((n) => normalizeSupportName(n)));
+  const elsewhereRaw = new Set(estimate.already_used_elsewhere.map((n) => stripSupportSuffix(n)));
   const recommendations: SupportRecommendation[] = [];
   const excluded: NonNullable<SupportSweepResult["excluded"]> = [];
   const families = new Set<string>();
   for (const c of measured) {
     if (c.dps_delta_pct <= 0) break;
+    const stripped = stripSupportSuffix(c.name);
+    const normName = normalizeSupportName(c.name);
     const family = c.name.replace(/ (?:I|II|III|IV|V)$/, "");
     if (families.has(family)) continue;
     const gemTags = (c.tags ?? "").split(",").map((t) => t.trim()).filter(Boolean);
-    const reason = REMOVED_SUPPORT_SET_1_0.has(stripSupportSuffix(c.name))
+    const reason = REMOVED_SUPPORT_SET_1_0.has(stripped)
       ? "Removed from PoE2 1.0"
-      : supportMisfit(c.description ?? "", gemTags, profile);
+      : c.lineage && (elsewhereRaw.has(stripped) || elsewhereNorm.has(normName))
+        ? "PoE2 Lineage Support limit: already used in another skill group (1 copy per character)"
+        : supportMisfit(c.description ?? "", gemTags, profile);
     if (reason) {
       excluded.push({ name: c.name, dps_delta_pct: c.dps_delta_pct, reason });
       continue;

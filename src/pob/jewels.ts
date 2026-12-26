@@ -5,11 +5,12 @@ import { buildTrade2SearchUrl, DEFAULT_POE2_LEAGUE } from "../trade/url.js";
 import { list, pctChange, resolveEngine, runOp } from "./engine.js";
 import {
   decodePobCodeToXml,
+  extractBuildDps,
   parsePobBuild,
   type ParsedPobBuild,
   type PobJewelSlot,
 } from "./parser.js";
-import { analyzePobTree, type PobTreeAnalysis } from "./tree.js";
+import { analyzePobTree, lookupTreeNode, type PobTreeAnalysis } from "./tree.js";
 
 export type JewelDamageFocus =
   | "cold"
@@ -68,6 +69,7 @@ export interface EvaluatedEquippedJewel {
   score: number;
   flags: string[];
   status: "strong" | "ok" | "weak" | "empty";
+  sinister_socket?: boolean;
 }
 
 export interface JewelRecommendation {
@@ -98,6 +100,7 @@ export interface JewelRecommendResult {
     level: number;
     mainSkill: string | null;
     is_ci: boolean;
+    is_burst_or_non_as: boolean;
     damage_focus: JewelDamageFocus[];
     empty_sockets: number;
     occupied_sockets: number;
@@ -122,6 +125,7 @@ interface BuildProfile {
   isBowOrProj: boolean;
   isSpell: boolean;
   isAttack: boolean;
+  isBurstOrNonAs: boolean;
   needsSpirit: boolean;
 }
 
@@ -155,8 +159,78 @@ export const POE2_1_0_JEWEL_RULES: readonly string[] = [
   "Jewels can no longer roll Critical Hit Chance, weapon-specific Attack Speed (only global Attack Speed), weapon/skill-specific Critical Damage Bonus, Bleeding on Hit, Blind on Hit, Daze on Hit, Incision on Hit, or Poison Chance.",
   "All Radius Jewel radii (including Against the Darkness and Controlled Metamorphosis) were reduced by 30% in PoE2 1.0.0; Against the Darkness grants +6-8 Spirit on Notables in radius (down from +8-12).",
   "Ancient Liquid Despair grants Ailment Magnitude on Emeralds and Skill Effect Duration on Sapphires; Concentrated Liquid Fear grants global Critical Hit Damage on all Jewels.",
+  "Sinister Jewel Sockets (such as Zarokh's Gift, node #11184) have no radius and reject Unique jewels — socket a Rare jewel there and place Unique jewels in a normal Jewel Socket.",
   "PoE2 1.0.0 places 63 Jewel Sockets behind Notables/connectors rather than main stat highways.",
 ];
+
+export const SINISTER_JEWEL_SOCKET_IDS: ReadonlySet<number> = new Set([
+  11184, // Zarokh's Gift
+  3367,
+  23960,
+  26178,
+  39087,
+  62152,
+]);
+
+const NON_AS_SCALING_SKILL_RE =
+  /\b(?:eviscerate|hammer of the gods|perfect strike|seismic cry|infernal cry|ancestral cry|rallying cry|fortifying cry|plasma blast|supercharged slam|furious slam|rolling slam|leap slam|sunder|crushing fist|vengeful cry|retaliation|counterattack|flicker strike|falling thunder|snipe|guillotine|blood hunt|warcry|bleed)\b/i;
+
+const NON_AS_SCALING_SUPPORT_RE =
+  /\b(?:fist of war|retaliation|cast on |triggered|trigger|hourglass)\b/i;
+
+/**
+ * Returns true when a passive-tree jewel socket is a Sinister Jewel Socket
+ * (such as Zarokh's Gift, node #11184, which has no radius and rejects Unique jewels).
+ */
+export function isSinisterJewelSocket(
+  nodeId: number,
+  opts?: {
+    socketName?: string;
+    nodeStats?: string[];
+    noRadius?: boolean;
+    dataPath?: string;
+  },
+): boolean {
+  if (opts?.noRadius === true) return true;
+  if (SINISTER_JEWEL_SOCKET_IDS.has(nodeId)) return true;
+  if (opts?.socketName && /\b(?:sinister|zarokh'?s\s+gift)\b/i.test(opts.socketName)) return true;
+  if (opts?.nodeStats?.some((st) => /\bsinister\s+jewel\s+socket\b/i.test(st))) return true;
+  try {
+    const node = lookupTreeNode(nodeId, { dataPath: opts?.dataPath });
+    if (node) {
+      if ((node as { noRadius?: boolean }).noRadius === true) return true;
+      if (/\b(?:sinister|zarokh'?s\s+gift)\b/i.test(node.name)) return true;
+      if (node.stats.some((st) => /\bsinister\s+jewel\s+socket\b/i.test(st))) return true;
+    }
+  } catch {
+    // Tree pack unavailable in isolated tests; fall back to ID/name/flag checks above.
+  }
+  return false;
+}
+
+/**
+ * Detects burst, cooldown, charge-gated, retaliation, warcry, slam, or bleed-dominant
+ * skills where Attack Speed is over-valued compared to per-hit damage, +gem levels,
+ * Crit/Ailment magnitude, Rarity, Survivability, and Movement Speed.
+ */
+export function isBurstOrNonAsScalingSkill(
+  skillName: string | null | undefined,
+  opts?: {
+    dominantProfile?: string;
+    mainSkillGroupGems?: Array<{ name: string; enabled: boolean; isSupport?: boolean }>;
+    stats?: Record<string, number>;
+  },
+): boolean {
+  const s = (skillName ?? "").trim();
+  if (s && (NON_AS_SCALING_SKILL_RE.test(s) || /\bslam\b/i.test(s))) return true;
+  if (opts?.dominantProfile === "bleed_dot") return true;
+  if (opts?.mainSkillGroupGems?.some((g) => g.enabled && NON_AS_SCALING_SUPPORT_RE.test(g.name))) return true;
+  if (opts?.stats) {
+    const cd = opts.stats.Cooldown ?? opts.stats.CooldownTime;
+    if (typeof cd === "number" && Number.isFinite(cd) && cd >= 1.5) return true;
+  }
+  return false;
+}
 
 const REMOVED_JEWEL_MOD_PATTERNS: Array<{ re: RegExp; label: string }> = [
   { re: /critical hit chance/i, label: "legacy_crit_chance_removed_in_1_0" },
@@ -232,9 +306,14 @@ function buildProfileFromInputs(
   const ascLower = ascendancy.toLowerCase();
   if (/ice|glacial|frost|freeze|cold|comet|hypothermia/.test(skillLower)) damageFocus.add("cold");
   if (/fire|ignite|flame|ember|incinerate|detonate/.test(skillLower)) damageFocus.add("fire");
-  if (/lightning|shock|spark|arc|galvanic|tempest|storm/.test(skillLower)) damageFocus.add("lightning");
+  if (/lightning|shock|spark|arc|galvanic|tempest|storm|plasma blast/.test(skillLower)) damageFocus.add("lightning");
   if (/poison|chaos|contagion|essence drain|hexblast/.test(skillLower)) damageFocus.add("chaos");
-  if (/bleed|rake|spear|lacerate|bone|shield wall|slam/.test(skillLower)) damageFocus.add("physical");
+  if (/bleed|rake|spear|lacerate|bone|shield wall|slam|eviscerate|hammer of the gods|seismic cry|sunder|guillotine|crushing fist/.test(skillLower)) {
+    damageFocus.add("physical");
+  }
+  if (/eviscerate|hammer of the gods|perfect strike|seismic cry|plasma blast|sunder|guillotine|crushing fist/.test(skillLower)) {
+    isAttack = true;
+  }
   if (/raging spirit|minion|skeleton|zombie|spectre/.test(skillLower)) damageFocus.add("minion");
   if (/shot|arrow|bow|crossbow|galvanic|projectile|spear/.test(skillLower) || /deadeye|pathfinder/.test(ascLower)) {
     isAttack = true;
@@ -246,6 +325,22 @@ function buildProfileFromInputs(
   if (/bleed|poison|ignite/.test(skillLower)) damageFocus.add("dot");
   if (isAttack) damageFocus.add("attack");
   if (isSpell) damageFocus.add("spell");
+
+  const dpsInfo = build ? extractBuildDps(build.stats) : null;
+  if (dpsInfo?.dominant_profile === "bleed_dot") {
+    damageFocus.add("physical");
+    damageFocus.add("dot");
+  }
+  const mainGroup = build
+    ? ((build.mainSkillGroup != null ? build.skillGroups[build.mainSkillGroup] : undefined) ??
+        build.skillGroups.find((g) => g.enabled && g.gems.some((gm) => gm.name === mainSkill)))
+    : undefined;
+  const useMainGroupGems = Boolean(mainGroup && (!params.skill?.trim() || params.skill.trim().toLowerCase() === (build?.mainSkill ?? "").toLowerCase()));
+  const isBurstOrNonAs = isBurstOrNonAsScalingSkill(mainSkill, {
+    dominantProfile: dpsInfo?.dominant_profile,
+    mainSkillGroupGems: useMainGroupGems ? mainGroup?.gems : undefined,
+    stats: build?.stats,
+  });
 
   if (!damageFocus.has("cold") && !damageFocus.has("fire") && !damageFocus.has("lightning") && !damageFocus.has("chaos") && !damageFocus.has("physical")) {
     damageFocus.add(isBowOrProj ? "cold" : "physical");
@@ -267,6 +362,7 @@ function buildProfileFromInputs(
     isBowOrProj,
     isSpell,
     isAttack,
+    isBurstOrNonAs,
     needsSpirit,
   };
 }
@@ -287,10 +383,16 @@ function evaluateEquippedJewel(
   jewel: PobJewelSlot,
   socketName: string,
   profile: BuildProfile,
+  opts?: { isSinisterSocket?: boolean },
 ): EvaluatedEquippedJewel {
   const mods = [...jewel.implicits, ...jewel.explicits];
   const flags: string[] = [];
   let score = 50;
+
+  if (opts?.isSinisterSocket && jewel.rarity.toLowerCase() === "unique") {
+    flags.push("sinister_socket_rejects_unique");
+    score -= 40;
+  }
 
   if (jewel.rarity.toLowerCase() === "rare" && jewel.ilvl > 0 && jewel.ilvl < 70 && profile.level >= 85) {
     flags.push(`low_ilvl (ilvl ${jewel.ilvl} on lv${profile.level} build)`);
@@ -308,7 +410,14 @@ function evaluateEquippedJewel(
       flags.push(`dead_life_mod_on_ci: ${mod}`);
       score -= 15;
     }
-    if (/(extra cold|cold damage|elemental damage|attack speed|critical damage|movement speed|spirit|level of all .* skills|affinity)/i.test(mod)) {
+    const isAttackSpeedMod = /attack speed/i.test(mod);
+    if (isAttackSpeedMod && profile.isBurstOrNonAs) {
+      flags.push(`low_value_attack_speed_for_burst_skill: ${mod}`);
+      score -= 8;
+    } else if (
+      /(extra cold|cold damage|elemental damage|physical damage|critical damage|movement speed|spirit|level of all .* skills|affinity|magnitude of ailments|rarity of items)/i.test(mod) ||
+      (isAttackSpeedMod && !profile.isBurstOrNonAs)
+    ) {
       score += 12;
     }
   }
@@ -322,7 +431,11 @@ function evaluateEquippedJewel(
 
   score = Math.max(0, Math.min(100, score));
   const status: EvaluatedEquippedJewel["status"] =
-    flags.length >= 2 || score < 40 ? "weak" : score >= 72 ? "strong" : "ok";
+    flags.includes("sinister_socket_rejects_unique") || flags.length >= 2 || score < 40
+      ? "weak"
+      : score >= 72
+        ? "strong"
+        : "ok";
 
   return {
     node_id: jewel.nodeId,
@@ -335,6 +448,7 @@ function evaluateEquippedJewel(
     score,
     flags,
     status,
+    ...(opts?.isSinisterSocket ? { sinister_socket: true } : {}),
   };
 }
 
@@ -379,14 +493,30 @@ function buildUniqueTemplates(): CandidateTemplate[] {
           el === "physical" || el === "chaos"
             ? "Gain 12% of Damage as Extra Cold Damage"
             : `Gain 12% of Damage as Extra ${capEl} Damage`;
-        const secondMod = p.isAttack ? "4% increased Attack Speed" : "4% increased Cast Speed";
+        const secondMod = p.isBurstOrNonAs
+          ? p.damageFocus.has("dot")
+            ? "15% increased Magnitude of Ailments you inflict"
+            : "12% increased Critical Damage Bonus"
+          : p.isAttack
+            ? "4% increased Attack Speed"
+            : "4% increased Cast Speed";
+        const fourthMod = p.isBurstOrNonAs
+          ? "Rarity of Items found / +gem/per-hit scaling"
+          : "Critical Damage Bonus / Penetration";
         return {
-          target_mods: [extraMod, secondMod, "1% increased Movement Speed", "Critical Damage Bonus / Penetration"],
+          target_mods: [extraMod, secondMod, "1% increased Movement Speed", fourthMod],
           trade_stats: [extraMod],
           pob_item_text: `Rarity: UNIQUE\nHeart of the Well\nDiamond\nLimited to: 1\nImplicits: 0\n{desecrated}${extraMod}\n{desecrated}${secondMod}\n{desecrated}1% increased Movement Speed`,
           score_bonus: p.damageFocus.has("cold") || p.damageFocus.has("fire") || p.damageFocus.has("lightning") ? 8 : 3,
-          why: `Desecrated Diamond granting ${extraMod} plus speed/utility in one jewel socket.`,
-          notes: ["Limited to 1. 2-mod rolls are affordable (~3-4 div); 3-4 perfect desecrated rolls scale much higher."],
+          why: p.isBurstOrNonAs
+            ? `Desecrated Diamond granting ${extraMod}, per-hit/burst scaling (${secondMod}), and Movement Speed — skipping Attack Speed for cooldown/burst skills.`
+            : `Desecrated Diamond granting ${extraMod} plus speed/utility in one jewel socket.`,
+          notes: [
+            "Limited to 1. 2-mod rolls are affordable (~3-4 div); 3-4 perfect desecrated rolls scale much higher.",
+            ...(p.isBurstOrNonAs
+              ? ["Burst/cooldown/bleed skills over-value Attack Speed; prioritize per-hit damage, Crit/Ailment magnitude, Movement Speed, and Rarity."]
+              : []),
+          ],
         };
       },
     },
@@ -485,6 +615,31 @@ function buildRareTemplates(): CandidateTemplate[] {
         const dmgMod = p.isBowOrProj
           ? `#% increased Bow Damage / #% increased ${capEl} Damage`
           : `#% increased ${capEl} Damage`;
+        if (p.isBurstOrNonAs) {
+          const dotFocused = p.damageFocus.has("dot");
+          const mods = [
+            dmgMod,
+            dotFocused ? "#% increased Magnitude of Ailments you inflict" : "#% increased Critical Damage Bonus (global)",
+            dotFocused ? "#% increased Critical Damage Bonus (global)" : "#% increased Rarity of Items found",
+            p.isCi ? "#% increased Movement Speed" : "#% increased maximum Life / Movement Speed",
+          ];
+          const tradeStats = p.damageFocus.has("cold")
+            ? ["#% increased Cold Damage", "#% increased Critical Damage Bonus"]
+            : dotFocused
+              ? ["#% increased Magnitude of Ailments you inflict", "#% increased Critical Damage Bonus"]
+              : ["#% increased Critical Damage Bonus"];
+          return {
+            target_mods: mods,
+            trade_stats: tradeStats,
+            pob_item_text: `Rarity: RARE\nRecommended Emerald\nEmerald\nImplicits: 0\n15% increased ${capEl} Damage\n18% increased Critical Damage Bonus\n${dotFocused ? "15% increased Magnitude of Ailments you inflict" : "10% increased Rarity of Items found"}`,
+            score_bonus: p.isAttack || p.isBowOrProj ? 8 : -8,
+            why: `Flexible, budget-friendly burst/per-hit jewel (${capEl} Damage + global Critical Damage Bonus + ${dotFocused ? "Ailment Magnitude" : "Rarity / Movement Speed"} — skips Attack Speed for cooldown/burst skills).`,
+            notes: [
+              "PoE2 1.0.0: Emeralds cannot roll Critical Hit Chance or weapon-specific Attack Speed.",
+              "Burst/cooldown/bleed skills scale poorly with Attack Speed; prioritize per-hit damage, +gem levels, Crit/Ailment magnitude, Rarity, survivability, and Movement Speed.",
+            ],
+          };
+        }
         const speedMod = "#% increased Attack Speed";
         const mods = [
           dmgMod,
@@ -659,9 +814,67 @@ export async function recommendJewels(
   const socketNameById = new Map<number, string>(
     (tree?.jewel_sockets ?? []).map((s) => [s.node_id, s.socket_name]),
   );
+  const sinisterSocketIds = new Set<number>();
+  for (const s of tree?.jewel_sockets ?? []) {
+    if (
+      isSinisterJewelSocket(s.node_id, {
+        socketName: s.socket_name,
+        noRadius: (s as { noRadius?: boolean }).noRadius,
+        dataPath: params.dataPath,
+      })
+    ) {
+      sinisterSocketIds.add(s.node_id);
+    }
+  }
+  for (const j of build?.jewels ?? []) {
+    if (
+      isSinisterJewelSocket(j.nodeId, {
+        socketName: socketNameById.get(j.nodeId),
+        dataPath: params.dataPath,
+      })
+    ) {
+      sinisterSocketIds.add(j.nodeId);
+    }
+  }
+  if (
+    params.target_node_id !== undefined &&
+    isSinisterJewelSocket(params.target_node_id, {
+      socketName: socketNameById.get(params.target_node_id),
+      dataPath: params.dataPath,
+    })
+  ) {
+    sinisterSocketIds.add(params.target_node_id);
+  }
+  const targetIsSinister =
+    params.target_node_id !== undefined && sinisterSocketIds.has(params.target_node_id);
+
   const equippedJewels: EvaluatedEquippedJewel[] = (build?.jewels ?? []).map((j) =>
-    evaluateEquippedJewel(j, socketNameById.get(j.nodeId) ?? `Jewel ${j.nodeId}`, profile),
+    evaluateEquippedJewel(j, socketNameById.get(j.nodeId) ?? `Jewel ${j.nodeId}`, profile, {
+      isSinisterSocket: sinisterSocketIds.has(j.nodeId),
+    }),
   );
+  for (const ej of equippedJewels) {
+    if (ej.sinister_socket && ej.rarity.toLowerCase() === "unique") {
+      warnings.push(
+        `Unique jewel "${ej.name}" is socketed in Sinister Jewel Socket #${ej.node_id} (${ej.socket_name}). Sinister Jewel Sockets (such as Zarokh's Gift, #11184) have no radius and reject Unique jewels — socket a Rare jewel there and move "${ej.name}" to a normal Jewel Socket.`,
+      );
+    }
+  }
+  if (targetIsSinister && params.target_node_id !== undefined) {
+    const tName = socketNameById.get(params.target_node_id) ?? lookupTreeNode(params.target_node_id, { dataPath: params.dataPath })?.name ?? "Sinister Jewel Socket";
+    warnings.push(
+      `Target socket #${params.target_node_id} (${tName}) is a Sinister Jewel Socket (no radius; rejects Unique jewels). Recommendations prioritize Rare jewels for this socket — place Unique jewels (e.g. Prism of Belief, Heart of the Well, Against the Darkness) in a normal Jewel Socket.`,
+    );
+  } else {
+    for (const s of tree?.jewel_sockets ?? []) {
+      if (s.allocated && !s.occupied && sinisterSocketIds.has(s.node_id)) {
+        warnings.push(
+          `Allocated Jewel Socket #${s.node_id} (${s.socket_name}) is a Sinister Jewel Socket (no radius; rejects Unique jewels). Place a Rare jewel there and reserve normal Jewel Sockets for Unique jewels.`,
+        );
+      }
+    }
+  }
+
   const equippedNamesLower = new Set(equippedJewels.map((j) => j.name.toLowerCase()));
   const emptySockets = tree?.empty_jewel_sockets ?? 0;
   if (emptySockets > 0) {
@@ -705,8 +918,15 @@ export async function recommendJewels(
       ...(build?.jewels?.map((j) => j.nodeId) ?? []),
     ]),
   ];
+  const normalAllocatedSocketIds = allocatedSocketIds.filter((id) => !sinisterSocketIds.has(id));
+  const defaultNormalTargetSocketId =
+    tree?.jewel_sockets.find((s) => s.allocated && !s.occupied && !sinisterSocketIds.has(s.node_id))?.node_id ??
+    build?.jewels?.find((j) => !sinisterSocketIds.has(j.nodeId))?.nodeId ??
+    normalAllocatedSocketIds[0] ??
+    null;
   const targetSocketId =
     params.target_node_id ??
+    defaultNormalTargetSocketId ??
     tree?.jewel_sockets.find((s) => s.allocated && !s.occupied)?.node_id ??
     build?.jewels?.[0]?.nodeId ??
     allocatedSocketIds[0] ??
@@ -720,19 +940,25 @@ export async function recommendJewels(
   });
 
   // Single batched PoB engine `items` call across all eligible jewel candidates
-  // (evaluating Against the Darkness across all allocated jewel sockets when target_node_id is not pinned).
+  // (skipping Unique jewels on Sinister Jewel Sockets, and evaluating Against the Darkness across normal sockets).
   const batchCandidates: Array<{ slot: string; raw: string }> = [];
   const batchIndexMap: Array<{ tplId: string; nodeId: number }> = [];
   if (canRunEngine && xml) {
     for (const { tpl, built, alreadyEquipped } of prepared) {
       if (alreadyEquipped) continue;
+      if (tpl.rarity === "unique" && targetIsSinister) continue;
       const socketIds =
-        tpl.id === "against-the-darkness" && params.target_node_id === undefined && allocatedSocketIds.length > 0
-          ? allocatedSocketIds
-          : targetSocketId !== null
-            ? [targetSocketId]
-            : [];
+        tpl.id === "against-the-darkness" && params.target_node_id === undefined && normalAllocatedSocketIds.length > 0
+          ? normalAllocatedSocketIds
+          : tpl.rarity === "unique"
+            ? defaultNormalTargetSocketId !== null
+              ? [params.target_node_id ?? defaultNormalTargetSocketId]
+              : []
+            : targetSocketId !== null
+              ? [targetSocketId]
+              : [];
       for (const nodeId of socketIds) {
+        if (tpl.rarity === "unique" && sinisterSocketIds.has(nodeId)) continue;
         batchIndexMap.push({ tplId: tpl.id, nodeId });
         batchCandidates.push({ slot: `Jewel ${nodeId}`, raw: built.pob_item_text });
       }
@@ -794,11 +1020,31 @@ export async function recommendJewels(
     if (alreadyEquipped) fitScore -= 25;
     if (focus === "ehp" && (tpl.id === "rare-sapphire" || tpl.id === "rare-ruby")) fitScore += 8;
     if (focus === "dps" && (tpl.id === "prism-of-belief" || tpl.id === "heart-of-the-well")) fitScore += 6;
+    if (targetIsSinister) {
+      if (tpl.rarity === "unique") fitScore -= 35;
+      else fitScore += 12;
+    }
 
     let dpsDelta: number | null = null;
     let ehpDelta: number | null = null;
     let calcMethod: JewelRecommendation["calculation_method"] = "archetype_scored";
     const notes = [...built.notes];
+    if (targetIsSinister && params.target_node_id !== undefined) {
+      const tName = socketNameById.get(params.target_node_id) ?? "Sinister Jewel Socket";
+      if (tpl.rarity === "unique") {
+        notes.push(
+          `Cannot be socketed in Sinister Jewel Socket #${params.target_node_id} (${tName}) — it has no radius and rejects Unique jewels. Use a normal Jewel Socket instead.`,
+        );
+      } else {
+        notes.push(
+          `Compatible with Sinister Jewel Socket #${params.target_node_id} (${tName}) — socket a Rare jewel here and save normal sockets for Unique jewels.`,
+        );
+      }
+    } else if (sinisterSocketIds.size > 0 && tpl.rarity === "unique") {
+      notes.push(
+        "Do not place in a Sinister Jewel Socket (e.g. Zarokh's Gift, #11184) — it has no radius and rejects Unique jewels.",
+      );
+    }
 
     const sim = engineBestByTpl.get(tpl.id);
     if (sim) {
@@ -851,6 +1097,7 @@ export async function recommendJewels(
       level: profile.level,
       mainSkill: profile.mainSkill,
       is_ci: profile.isCi,
+      is_burst_or_non_as: profile.isBurstOrNonAs,
       damage_focus: [...profile.damageFocus],
       empty_sockets: emptySockets,
       occupied_sockets: equippedJewels.length,

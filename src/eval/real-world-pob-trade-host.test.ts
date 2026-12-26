@@ -485,10 +485,10 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
       expect(tight.data.sockets_used).toBeLessThanOrEqual(2);
       expect(tight.data.sockets_available).toBe(2);
       expect(tight.data.all_capped).toBe(false);
-      // 2 All-Ele cores (+20% each) leave 87/105/115/67
-      expect(tight.data.remaining_deficits.fire).toBe(87);
-      expect(tight.data.remaining_deficits.cold).toBe(105);
-      expect(tight.data.remaining_deficits.lightning).toBe(115);
+      // 2 All-Ele cores (+6% each in PoE2 1.0 = +12% total) leave 95/113/123/67
+      expect(tight.data.remaining_deficits.fire).toBe(95);
+      expect(tight.data.remaining_deficits.cold).toBe(113);
+      expect(tight.data.remaining_deficits.lightning).toBe(123);
       expect(tight.data.remaining_deficits.chaos).toBe(67);
 
       const wide = await callMcpTool<typeof tight.data>(handle, "poe2_pob_fix_gaps", {

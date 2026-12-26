@@ -459,10 +459,12 @@ function highValueModBoost(line: string): number {
   if (/\+\d+\s+to Level of\b/i.test(line)) return 10;
   if (/\bSpirit\b/i.test(line)) return 9;
   // Tablet chase-mod boosts
-  if (/chance to be Omens|four additional Abysses|Duplicate Runic Monsters|additional Crystal from Vaal Beacons/i.test(line)) return 10;
-  if (/allow rerolling Favours|cost no Tribute|Abyssal Depths|additional Abyss\b|Desecrated Currency|additional Verisium Remnant|Mirror Shards|Quantity of Items dropped by Map Bosses/i.test(line)) return 9;
-  if (/twice as likely to have Rewards|Breaches in Map have \d+% increased Pack Size|contain Vruun|Fracturing Mirrors|pauses the Delirium Mirror Timer|Rarity of Items dropped by Map Bosses|Vaal Beacon Unique Monster|Pack Size for Monsters around Vaal Beacons/i.test(line)) return 8;
-  if (/additional random Modifier|additional Rogue Exile|additional Azmeri Spirit|Rarity of Items found in Map|Pack Size in Map|increased Monster Rarity|number of Rare Monsters|Monsters have \d+% increased Effectiveness|Simulacrum Splinters|Quantity of Expedition Logbooks/i.test(line)) return 7;
+  if (/chance to be Omens?|four additional Abysses|Duplicate Runic Monsters?|additional Crystals? from Vaal Beacons/i.test(line)) return 10;
+  if (/allow rerolling Favours|cost no Tribute|Abyssal Depths|additional Abyss(?:es)?\b|Desecrated Currency|additional Verisium Remnants?\b|Mirror Shards?|Quantity of Items dropped by Map Bosses/i.test(line)) return 9;
+  if (/twice as likely to have Rewards|Breaches in Map have \d+% increased Pack Size|contain Vruun|Fracturing Mirrors?|pauses the Delirium Mirror Timer|Rarity of Items dropped by Map Bosses|Vaal Beacon Unique Monsters?\b|Pack Size for Monsters around Vaal Beacons/i.test(line)) return 8;
+  if (/additional random Modifiers?\b|additional Rogue Exiles?\b|additional Azmeri Spirits?\b|Rarity of Items found in Map|Pack Size in Map|increased Monster Rarity|number of Rare Monsters?|Monsters have \d+% increased Effectiveness|Simulacrum Splinters?|Quantity of Expedition Logbooks?/i.test(line)) return 7;
+  if (/additional Strongbox(?:es)?\b|buried Strongbox(?:es)?\b|additional Rare Chests?\b|additional Rare Monsters?\b|additional Runic Modifiers?\b|extra packs? of Monsters around Vaal Beacons/i.test(line)) return 4;
+  if (/Delirium Fog(?: in Map)? dissipates \d+% slower|increased Gold found in Map(?:\s*\(Gold Piles\))?|chance to contain (?:Shrines?|Strongbox(?:es)?|Essences?|Azmeri Spirits?|Rogue Exiles?|a Summoning Circle)/i.test(line)) return 3;
   if (/\bAdds\s+\d+(?:\.\d+)?\s+to\s+\d+(?:\.\d+)?\s+(?:Physical|Cold|Lightning|Fire|Chaos)\s+Damage\b/i.test(line)) return 8;
   if (/\bincreased (?:Attack Speed|Cast Speed|Movement Speed)\b/i.test(line)) return 7;
   if (/\bCritical\b/i.test(line)) return 6;
@@ -576,10 +578,19 @@ function buildTabletLevelCandidates(
     limit: CHEAPEST_N,
   };
   const makeStats = (slice: CompStat[], factor: number) =>
-    slice.map((c) => ({
-      ...(c.id ? { id: c.id } : { text: c.text }),
-      ...(c.base ? { min: Math.max(1, Math.floor(c.base * factor)) } : {}),
-    }));
+    slice.map((c) => {
+      const isSmallIntCount =
+        c.base != null && Number.isInteger(c.base) && c.base > 0 && c.base <= 5 && !/%/.test(c.label);
+      const min = c.base
+        ? isSmallIntCount
+          ? c.base
+          : Math.max(1, Math.floor(c.base * factor))
+        : undefined;
+      return {
+        ...(c.id ? { id: c.id } : { text: c.text }),
+        ...(min != null ? { min } : {}),
+      };
+    });
 
   const candidates: CompLevelCandidate[] = [];
   if (rankedMods.length >= 4) {

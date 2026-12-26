@@ -3,7 +3,12 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runRealQuestionEval } from "../eval/real.js";
 import { resolveEngine } from "./engine.js";
-import { POE2_1_0_JEWEL_RULES, recommendJewels } from "./jewels.js";
+import {
+  isBurstOrNonAsScalingSkill,
+  isSinisterJewelSocket,
+  POE2_1_0_JEWEL_RULES,
+  recommendJewels,
+} from "./jewels.js";
 
 describe("recommendJewels", () => {
   it("recommends Ice Shot Deadeye jewels with resolved Trade2 option stats in archetype mode", async () => {
@@ -181,5 +186,229 @@ describe("real-question evals (jewel-choice fixtures)", () => {
     expect(r.total).toBeGreaterThanOrEqual(6);
     expect(r.results.find((x) => x.id === "jewel-ice-shot-deadeye")?.status).toBe("pass");
     expect(r.results.find((x) => x.id === "jewel-ice-shot-deadeye-budget")?.status).toBe("pass");
+  });
+});
+
+describe("burst / cooldown / non-AS-scaling skills", () => {
+  it("detects burst, cooldown, retaliation, warcry, slam, and bleed-dominant skills without false-flagging spam attacks", () => {
+    for (const skill of [
+      "Eviscerate",
+      "Hammer of the Gods",
+      "Perfect Strike",
+      "Seismic Cry",
+      "Plasma Blast",
+      "Supercharged Slam",
+      "Flicker Strike",
+    ]) {
+      expect(isBurstOrNonAsScalingSkill(skill)).toBe(true);
+    }
+    expect(isBurstOrNonAsScalingSkill("Rake", { dominantProfile: "bleed_dot" })).toBe(true);
+    expect(
+      isBurstOrNonAsScalingSkill("Shield Charge", {
+        mainSkillGroupGems: [{ name: "Fist of War", enabled: true, isSupport: true }],
+      }),
+    ).toBe(true);
+    expect(isBurstOrNonAsScalingSkill("Custom Skill", { stats: { Cooldown: 3.5 } })).toBe(true);
+
+    expect(isBurstOrNonAsScalingSkill("Ice Shot")).toBe(false);
+    expect(isBurstOrNonAsScalingSkill("Lightning Arrow")).toBe(false);
+    expect(isBurstOrNonAsScalingSkill("Spark")).toBe(false);
+    expect(isBurstOrNonAsScalingSkill("Lightning Spear", { dominantProfile: "hit" })).toBe(false);
+  });
+
+  it("avoids recommending Attack Speed on Heart of the Well and Rare Emerald for burst/cooldown skills", async () => {
+    for (const skill of ["Eviscerate", "Hammer of the Gods", "Perfect Strike", "Seismic Cry", "Plasma Blast"]) {
+      const res = await recommendJewels({
+        ascendancy: "Warbringer",
+        skill,
+        execute: false,
+        live_prices: false,
+      });
+
+      expect(res.build.is_burst_or_non_as).toBe(true);
+      const heart = res.recommendations.find((r) => r.id === "heart-of-the-well");
+      const emerald = [...res.recommendations, ...res.over_budget_alternatives].find((r) => r.id === "rare-emerald");
+      expect(heart?.target_mods.some((m) => /4% increased Attack Speed/i.test(m))).toBe(false);
+      expect(emerald?.target_mods.some((m) => /#% increased Attack Speed/i.test(m))).toBe(false);
+      expect(heart?.unresolved_trade_stats).toEqual([]);
+      expect(emerald?.unresolved_trade_stats).toEqual([]);
+    }
+
+    // Contrast: Ice Shot Deadeye still gets Attack Speed
+    const iceShot = await recommendJewels({
+      ascendancy: "Deadeye",
+      skill: "Ice Shot",
+      execute: false,
+      live_prices: false,
+    });
+    expect(iceShot.build.is_burst_or_non_as).toBe(false);
+    const iceHeart = iceShot.recommendations.find((r) => r.id === "heart-of-the-well");
+    const iceEmerald = iceShot.recommendations.find((r) => r.id === "rare-emerald");
+    expect(iceHeart?.target_mods).toContain("4% increased Attack Speed");
+    expect(iceEmerald?.target_mods).toContain("#% increased Attack Speed");
+  });
+
+  it("flags Attack Speed on equipped jewels for burst/cooldown skills", async () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Warrior" ascendClassName="Warbringer" level="92" mainSocketGroup="1"/>
+      <Tree activeSpec="1">
+        <Spec treeVersion="1_0" classId="1" ascendClassId="2" nodes="31683">
+          <Sockets>
+            <Socket nodeId="31683" itemId="1"/>
+          </Sockets>
+        </Spec>
+      </Tree>
+      <Skills activeSkillSet="1">
+        <SkillSet id="1">
+          <Skill enabled="true" slot="Weapon 1">
+            <Gem nameSpec="Eviscerate" level="20" quality="20" enabled="true"/>
+          </Skill>
+        </SkillSet>
+      </Skills>
+      <Items activeItemSet="1">
+        <Item id="1">
+Rarity: RARE
+Speed Trap
+Emerald
+Item Level: 82
+Implicits: 0
+15% increased Physical Damage
+5% increased Attack Speed
+18% increased Critical Damage Bonus
+        </Item>
+      </Items>
+    </PathOfBuilding2>`;
+
+    const res = await recommendJewels({ code_or_xml: xml, execute: false, live_prices: false });
+    expect(res.build.is_burst_or_non_as).toBe(true);
+    expect(res.equipped_jewels[0]?.flags.some((f) => f.includes("low_value_attack_speed_for_burst_skill"))).toBe(true);
+  });
+});
+
+describe("Sinister Jewel Socket (Zarokh's Gift #11184)", () => {
+  it("identifies Sinister sockets by ID, name, stats, and noRadius flag", () => {
+    expect(isSinisterJewelSocket(11184)).toBe(true);
+    expect(isSinisterJewelSocket(3367)).toBe(true);
+    expect(isSinisterJewelSocket(99999, { socketName: "Sinister Jewel Socket" })).toBe(true);
+    expect(isSinisterJewelSocket(99999, { socketName: "Zarokh's Gift" })).toBe(true);
+    expect(isSinisterJewelSocket(99999, { nodeStats: ["Sinister Jewel Socket"] })).toBe(true);
+    expect(isSinisterJewelSocket(99999, { noRadius: true })).toBe(true);
+    expect(isSinisterJewelSocket(31683, { socketName: "Jewel Socket" })).toBe(false);
+  });
+
+  it("flags Unique jewels socketed in Zarokh's Gift (#11184) and guides to swap in a Rare jewel", async () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Warrior" ascendClassName="Warbringer" level="92" mainSocketGroup="1"/>
+      <Tree activeSpec="1">
+        <Spec treeVersion="1_0" classId="1" ascendClassId="2" nodes="11184,31683">
+          <Sockets>
+            <Socket nodeId="11184" itemId="1"/>
+            <Socket nodeId="31683" itemId="2"/>
+          </Sockets>
+        </Spec>
+      </Tree>
+      <Skills activeSkillSet="1">
+        <SkillSet id="1">
+          <Skill enabled="true" slot="Weapon 1">
+            <Gem nameSpec="Ice Shot" level="20" quality="20" enabled="true"/>
+          </Skill>
+        </SkillSet>
+      </Skills>
+      <Items activeItemSet="1">
+        <Item id="1">
+Rarity: UNIQUE
+Prism of Belief
+Diamond
+Item Level: 84
+Implicits: 0
++2 to Level of all Ice Shot Skills
+        </Item>
+        <Item id="2">
+Rarity: RARE
+Good Emerald
+Emerald
+Item Level: 82
+Implicits: 0
+15% increased Cold Damage
+5% increased Attack Speed
+18% increased Critical Damage Bonus
+        </Item>
+      </Items>
+    </PathOfBuilding2>`;
+
+    const res = await recommendJewels({ code_or_xml: xml, execute: false, live_prices: false });
+    const prism = res.equipped_jewels.find((j) => j.node_id === 11184);
+    const rare = res.equipped_jewels.find((j) => j.node_id === 31683);
+
+    expect(prism?.sinister_socket).toBe(true);
+    expect(prism?.flags).toContain("sinister_socket_rejects_unique");
+    expect(prism?.status).toBe("weak");
+    expect(rare?.flags).not.toContain("sinister_socket_rejects_unique");
+    expect(res.warnings.some((w) => /Sinister Jewel Socket.*11184.*Rare jewel/i.test(w))).toBe(true);
+  });
+
+  it("does not flag Rare jewels in Zarokh's Gift (#11184), and prioritizes Rare jewels when targeting #11184", async () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="92" mainSocketGroup="1"/>
+      <Tree activeSpec="1">
+        <Spec treeVersion="1_0" classId="3" ascendClassId="1" nodes="11184,31683">
+          <Sockets>
+            <Socket nodeId="11184" itemId="1"/>
+          </Sockets>
+        </Spec>
+      </Tree>
+      <Skills activeSkillSet="1">
+        <SkillSet id="1">
+          <Skill enabled="true" slot="Weapon 1">
+            <Gem nameSpec="Ice Shot" level="20" quality="20" enabled="true"/>
+          </Skill>
+        </SkillSet>
+      </Skills>
+      <Items activeItemSet="1">
+        <Item id="1">
+Rarity: RARE
+Sinister Fit
+Emerald
+Item Level: 82
+Implicits: 0
+15% increased Cold Damage
+5% increased Attack Speed
+18% increased Critical Damage Bonus
+        </Item>
+      </Items>
+    </PathOfBuilding2>`;
+
+    const res = await recommendJewels({
+      code_or_xml: xml,
+      target_node_id: 11184,
+      execute: false,
+      live_prices: false,
+    });
+    expect(res.equipped_jewels[0]?.sinister_socket).toBe(true);
+    expect(res.equipped_jewels[0]?.flags).not.toContain("sinister_socket_rejects_unique");
+    expect(res.warnings.some((w) => /Target socket #11184.*Sinister Jewel Socket/i.test(w))).toBe(true);
+    expect(res.recommendations[0]?.rarity).toBe("rare");
+    const allRecs = [...res.recommendations, ...res.over_budget_alternatives];
+    const prismRec = allRecs.find((r) => r.id === "prism-of-belief");
+    expect(prismRec?.poe2_1_0_notes.some((n) => /Cannot be socketed in Sinister Jewel Socket #11184/i.test(n))).toBe(true);
+  });
+
+  it("warns when an empty allocated Sinister Jewel Socket (#11184) is present", async () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="92" mainSocketGroup="1"/>
+      <Tree activeSpec="1">
+        <Spec treeVersion="1_0" classId="3" ascendClassId="1" nodes="11184"/>
+      </Tree>
+      <Skills activeSkillSet="1">
+        <SkillSet id="1">
+          <Skill enabled="true" slot="Weapon 1">
+            <Gem nameSpec="Ice Shot" level="20" quality="20" enabled="true"/>
+          </Skill>
+        </SkillSet>
+      </Skills>
+    </PathOfBuilding2>`;
+
+    const res = await recommendJewels({ code_or_xml: xml, execute: false, live_prices: false });
+    expect(res.warnings.some((w) => /#11184.*Zarokh's Gift.*Sinister Jewel Socket/i.test(w))).toBe(true);
   });
 });

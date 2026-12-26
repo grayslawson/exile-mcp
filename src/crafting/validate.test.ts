@@ -3,7 +3,7 @@ import { ALLOY_CATALOG_1_0 } from "../data/alloys-1.0.js";
 import { checkPoe2Copy } from "../knowledge/glossary.js";
 import { createExileMcpMcpHandler } from "../mcp/server.js";
 import { guardMidCraft, guardPlan, runCraftValidate } from "./guard.js";
-import { DEFAULT_CRAFTING_RULES, itemStateFromText, validateCraftSequence, validateCraftStep, type CraftItemState, type CraftingRule } from "./validate.js";
+import { DEFAULT_CRAFTING_RULES, extractOmens, itemStateFromText, validateCraftSequence, validateCraftStep, type CraftItemState, type CraftingRule } from "./validate.js";
 import { adviseMidCraft } from "./midcraft.js";
 import { computeCraftPlan } from "./mdp.js";
 import { computeCraftOdds } from "./odds.js";
@@ -650,5 +650,112 @@ Item Level: 82`);
 
     const allRuleText = DEFAULT_CRAFTING_RULES.map((r) => r.effect).join("\n");
     expect(checkPoe2Copy(allRuleText)).toEqual({ ok: true, issues: [] });
+  });
+
+  it("blocks Orb of Fusing and reports glossary-clean replacement guidance", () => {
+    for (const action of ["Orb of Fusing", "fusing orb", "link with 20 fusings"]) {
+      const res = validateCraftStep(rareBody(), { action });
+      expect(res.result.status, action).toBe("blocked");
+      expect(res.result.rules_applied.some((r) => r.id === "poe1.removed.orb_of_fusing")).toBe(true);
+      expect(checkPoe2Copy(res.result.reasons.join(" "))).toEqual({ ok: true, issues: [] });
+    }
+  });
+
+  it("extracts omens cleanly across prose delimiters and slash-joined pairs", () => {
+    expect(extractOmens("Omen of Whittling with Chaos Orb")).toEqual(["Omen of Whittling"]);
+    expect(extractOmens("Omen of Light to remove Desecrated mod")).toEqual(["Omen of Light"]);
+    expect(extractOmens("Omen of Recombination with two rings")).toEqual(["Omen of Recombination"]);
+    expect(extractOmens("Omen of Sinistral/Dextral Coronation + Regal Orb")).toEqual([
+      "Omen of Sinistral Coronation",
+      "Omen of Dextral Coronation",
+    ]);
+    expect(extractOmens("Apply Omen of Dextral Exaltation or Omen of Sinistral Exaltation + Exalted Orb")).toEqual([
+      "Omen of Dextral Exaltation",
+      "Omen of Sinistral Exaltation",
+    ]);
+
+    const whittling = validateCraftStep(rareBody(), { action: "Omen of Whittling with Chaos Orb" });
+    expect(whittling.result.status).toBe("ok");
+
+    const recomb = validateCraftStep(rareBody(), { action: "Omen of Recombination with two rings" });
+    expect(recomb.result.status).toBe("blocked");
+    expect(recomb.result.rules_applied.some((r) => r.id === "omen.removed_recombination")).toBe(true);
+
+    const coronation = validateCraftStep(rareBody({ rarity: "magic" }), {
+      action: "Omen of Sinistral/Dextral Coronation + Regal Orb",
+    });
+    expect(coronation.result.status).toBe("blocked");
+    expect(coronation.result.rules_applied.some((r) => r.id === "omen.removed_omen")).toBe(true);
+
+    const slashCrys = validateCraftStep(rareBody(), {
+      action: "Omen of Sinistral/Dextral Crystallisation + Perfect Essence of Haste",
+    });
+    expect(slashCrys.result.status).toBe("blocked");
+    expect(slashCrys.result.rules_applied.some((r) => r.id === "omen.conflict_opposite_side")).toBe(true);
+
+    const orConflict = validateCraftStep(rareBody(), {
+      action: "Omen of Dextral Exaltation or Omen of Sinistral Exaltation + Exalted Orb",
+    });
+    expect(orConflict.result.status).toBe("blocked");
+    expect(orConflict.result.rules_applied.some((r) => r.id === "omen.conflict_opposite_side")).toBe(true);
+  });
+
+  it("enforces two open slots on the targeted side for Omen of Greater Exaltation + Sinistral/Dextral Exaltation", () => {
+    const onePrefixOneSuffixOpen = rareBody({
+      mods: [
+        { text: "+100 to maximum Life", side: "prefix" },
+        { text: "+80 to maximum Mana", side: "prefix" },
+        { text: "+25% to Fire Resistance", side: "suffix" },
+        { text: "+25% to Cold Resistance", side: "suffix" },
+      ],
+    });
+    const blocked = validateCraftStep(onePrefixOneSuffixOpen, {
+      action: "Omen of Greater Exaltation + Omen of Sinistral Exaltation + Exalted Orb",
+    });
+    expect(blocked.result.status).toBe("blocked");
+    expect(blocked.result.reasons.join(" ")).toMatch(/2 prefix modifiers.*only 1 open prefix slot/i);
+
+    const twoPrefixOpen = rareBody({
+      mods: [
+        { text: "+100 to maximum Life", side: "prefix" },
+        { text: "+25% to Fire Resistance", side: "suffix" },
+        { text: "+25% to Cold Resistance", side: "suffix" },
+      ],
+    });
+    const ok = validateCraftStep(twoPrefixOpen, {
+      action: "Omen of Greater Exaltation + Omen of Sinistral Exaltation + Exalted Orb",
+    });
+    expect(ok.result.status).toBe("ok");
+    expect(ok.next.mods.filter((m) => m.side === "prefix")).toHaveLength(3);
+
+    const ambiguous = rareBody({
+      mods: [
+        { text: "+100 to maximum Life", side: "prefix" },
+        { text: "Unknown custom modifier", side: "unknown" },
+        { text: "+25% to Fire Resistance", side: "suffix" },
+      ],
+    });
+    const warnOnly = validateCraftStep(ambiguous, {
+      action: "Omen of Greater Exaltation + Omen of Sinistral Exaltation + Exalted Orb",
+    });
+    expect(warnOnly.result.status).toBe("ok");
+    expect(warnOnly.result.risks.some((r) => /Two open prefix slots.*depend on mods whose side is unknown/i.test(r.text))).toBe(true);
+  });
+
+  it("propagates allowKeeperLoss into compound crafting steps", () => {
+    const lowestKeeper = rareBody({
+      mods: [
+        { text: "+10 to maximum Life", side: "prefix", modLevel: 1, keep: true },
+        { text: "+25% to Fire Resistance", side: "suffix", modLevel: 50 },
+      ],
+    });
+    const blocked = validateCraftStep(lowestKeeper, { action: "Omen of Whittling + Chaos Orb -> Exalted Orb" });
+    expect(blocked.result.status).toBe("blocked");
+
+    const allowed = validateCraftStep(lowestKeeper, {
+      action: "Omen of Whittling + Chaos Orb -> Exalted Orb",
+      allowKeeperLoss: true,
+    });
+    expect(allowed.result.status).toBe("ok");
   });
 });

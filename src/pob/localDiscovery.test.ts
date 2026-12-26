@@ -1,8 +1,15 @@
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { getDefaultPobBuildsDirs, listLocalPobBuilds, readLocalPobBuild } from "./localDiscovery.js";
+import {
+  getDefaultPobBuildsDirs,
+  listLocalPobBuilds,
+  readLocalPobBuild,
+  saveLocalPobBuild,
+  validateLocalPobSaveName,
+} from "./localDiscovery.js";
+import { decodePobCodeToXml, encodeXmlToPobCode, parsePobBuild } from "./parser.js";
 
 const SAMPLE_XML_A = '<PathOfBuilding><Build level="92" className="Ranger" ascendClassName="Deadeye"/></PathOfBuilding>';
 const SAMPLE_XML_B = '<PathOfBuilding><Build level="85" className="Sorceress" ascendClassName="Stormweaver"/></PathOfBuilding>';
@@ -158,5 +165,102 @@ describe("readLocalPobBuild", () => {
     expect(() => readLocalPobBuild("nonexistent-build", { dir: root })).toThrow(
       /No local PoB2 build matched "nonexistent-build"/,
     );
+  });
+});
+
+describe("encodeXmlToPobCode", () => {
+  it("round-trips XML losslessly with decodePobCodeToXml using URL-safe Base64", () => {
+    const pobFixture = readFileSync(
+      new URL("../eval/fixtures/pobs/deadeye-lightning-arrow.pob", import.meta.url),
+      "utf8",
+    ).trim();
+    const xml = decodePobCodeToXml(pobFixture);
+    const reencoded = encodeXmlToPobCode(xml);
+    expect(reencoded).not.toContain("+");
+    expect(reencoded).not.toContain("/");
+    expect(reencoded.startsWith("eN")).toBe(true);
+    expect(decodePobCodeToXml(reencoded)).toBe(xml);
+    expect(parsePobBuild(reencoded)).toEqual(parsePobBuild(xml));
+  });
+
+  it("rejects non-XML input", () => {
+    expect(() => encodeXmlToPobCode("")).toThrow(/expected XML/);
+    expect(() => encodeXmlToPobCode("not xml")).toThrow(/expected XML/);
+  });
+});
+
+describe("validateLocalPobSaveName & saveLocalPobBuild", () => {
+  const VALID_POB2_XML =
+    '<PathOfBuilding2><Build level="94" className="Ranger" ascendClassName="Deadeye"/></PathOfBuilding2>';
+
+  it("normalizes .xml extension, creates missing EXILE_MCP_POB_BUILDS_DIR, and writes atomically", () => {
+    expect(validateLocalPobSaveName("Deadeye 1.0 Upgrade")).toBe("Deadeye 1.0 Upgrade.xml");
+    expect(validateLocalPobSaveName("  Deadeye Upgrade.XML  ")).toBe("Deadeye Upgrade.xml");
+
+    const parent = makeTempDir();
+    const buildsDir = join(parent, "Builds");
+    const saved = saveLocalPobBuild("Deadeye 1.0 Upgrade", VALID_POB2_XML, {
+      env: { EXILE_MCP_POB_BUILDS_DIR: buildsDir },
+    });
+
+    expect(saved.name).toBe("Deadeye 1.0 Upgrade");
+    expect(saved.path).toBe(join(realpathSync(buildsDir), "Deadeye 1.0 Upgrade.xml"));
+    expect(saved.sizeBytes).toBe(Buffer.byteLength(VALID_POB2_XML, "utf8"));
+    expect(readFileSync(saved.path, "utf8")).toBe(VALID_POB2_XML);
+    expect(readLocalPobBuild("Deadeye 1.0 Upgrade", { env: { EXILE_MCP_POB_BUILDS_DIR: buildsDir } }).xml).toBe(
+      VALID_POB2_XML,
+    );
+  });
+
+  it("rejects path traversal, separators, hidden names, colons, reserved names, and non-PoB XML", () => {
+    const badNames = [
+      "",
+      "   ",
+      ".",
+      "..",
+      ".xml",
+      ".hidden",
+      ".hidden.xml",
+      "trailing.",
+      "../escape.xml",
+      "..\\escape.xml",
+      "nested/build.xml",
+      "nested\\build.xml",
+      "/etc/passwd",
+      "C:evil.xml",
+      "build.xml:stream",
+      "bad*name.xml",
+      "bad?name.xml",
+      "CON",
+      "CON.backup.xml",
+      "nul.xml",
+      "nul.v2.xml",
+      "NUL .xml",
+      "com1.xml",
+      "COM\u00b9.xml",
+      "bad\0name.xml",
+      "a".repeat(130),
+    ];
+    for (const bad of badNames) {
+      expect(() => validateLocalPobSaveName(bad), `expected "${bad}" to fail`).toThrow();
+    }
+    expect(() => validateLocalPobSaveName(123 as unknown as string)).toThrow(/filename string/);
+
+    const buildsDir = makeTempDir();
+    expect(() => saveLocalPobBuild("NotPob", "<root/>", { dir: buildsDir })).toThrow(/non-PoB XML/);
+  });
+
+  it.skipIf(process.platform === "win32")("refuses to overwrite a symbolic link inside the Builds directory", () => {
+    const buildsDir = makeTempDir();
+    const outsideDir = makeTempDir();
+    const outsideFile = join(outsideDir, "victim.xml");
+    writeFileSync(outsideFile, "untouched", "utf8");
+    const linkPath = join(buildsDir, "SymlinkBuild.xml");
+    symlinkSync(outsideFile, linkPath);
+
+    expect(() => saveLocalPobBuild("SymlinkBuild.xml", VALID_POB2_XML, { dir: buildsDir })).toThrow(
+      /symbolic link/,
+    );
+    expect(readFileSync(outsideFile, "utf8")).toBe("untouched");
   });
 });

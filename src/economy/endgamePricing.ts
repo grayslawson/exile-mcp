@@ -3,6 +3,7 @@ import { WAYSTONE_MODS, type WaystoneMod } from "../data/waystone-mods.js";
 import { buildTrade2SearchUrl } from "../trade/url.js";
 import type { ModPoolSpec, ParsedPoe2Item, TabletType } from "../types.js";
 import { DEFAULT_EX_PER_DIV } from "./divineRate.js";
+import { DEFAULT_LEAGUE_STAGE_EX_PER_DIV } from "./defaultPrices.js";
 import type {
   LeaguePricingStage,
   MetaPricingContext,
@@ -739,11 +740,13 @@ function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
+function isValidPositiveFinite(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
 function resolveDivRate(stage: LeaguePricingStage, inputRate?: number): number {
-  if (typeof inputRate === "number" && inputRate > 0) return inputRate;
-  if (stage === "day1_3") return 45;
-  if (stage === "mid_late") return 320;
-  return DEFAULT_EX_PER_DIV;
+  if (isValidPositiveFinite(inputRate)) return inputRate;
+  return DEFAULT_LEAGUE_STAGE_EX_PER_DIV[stage] ?? DEFAULT_EX_PER_DIV;
 }
 
 function resolveStageLiquidityFactor(stage: LeaguePricingStage): number {
@@ -761,15 +764,12 @@ function applyCalibration(
   cal?: PricingCalibrationProfile,
 ): [number, number] {
   if (!cal || tierBand === "vendor") return [minDiv, maxDiv];
-  const g = typeof cal.globalMultiplier === "number" && cal.globalMultiplier > 0 ? cal.globalMultiplier : 1;
-  const s = cal.stageMultipliers?.[stage];
-  const b = cal.tierBandMultipliers?.[tierBand];
-  const k = cal.bucketMultipliers?.[bucketKey];
-  const mult =
-    g *
-    (typeof s === "number" && s > 0 ? s : 1) *
-    (typeof b === "number" && b > 0 ? b : 1) *
-    (typeof k === "number" && k > 0 ? k : 1);
+  const finitePos = (v: unknown): number => (isValidPositiveFinite(v) ? v : 1);
+  const g = finitePos(cal.globalMultiplier);
+  const s = finitePos(cal.stageMultipliers?.[stage]);
+  const b = finitePos(cal.tierBandMultipliers?.[tierBand]);
+  const k = finitePos(cal.bucketMultipliers?.[bucketKey]);
+  const mult = g * s * b * k;
   return [minDiv * mult, maxDiv * mult];
 }
 
@@ -789,16 +789,26 @@ function formatEndgamePriceFields(
   maxDivRaw: number,
   divRate: number,
   chaosPerDivineRaw?: number,
+  tierBand?: ZeroCompPriceEstimate["tierBand"],
 ) {
-  const estimatedMinDiv = Math.round(Math.max(0, minDivRaw) * 100) / 100;
-  const estimatedMaxDiv = Math.round(Math.max(estimatedMinDiv, maxDivRaw) * 100) / 100;
-  const estimatedMinEx = Math.round(estimatedMinDiv * divRate);
-  const estimatedMaxEx = Math.round(estimatedMaxDiv * divRate);
-  const chaosPerDivine = typeof chaosPerDivineRaw === "number" && chaosPerDivineRaw > 0 ? chaosPerDivineRaw : null;
-  const estimatedMinChaos = chaosPerDivine ? Math.round(estimatedMinDiv * chaosPerDivine * 10) / 10 : null;
-  const estimatedMaxChaos = chaosPerDivine ? Math.round(estimatedMaxDiv * chaosPerDivine * 10) / 10 : null;
+  const safeMinDiv = Math.max(0, minDivRaw);
+  const safeMaxDiv = Math.max(safeMinDiv, maxDivRaw);
+  const estimatedMinDiv = Math.round(safeMinDiv * 100) / 100;
+  const estimatedMaxDiv = Math.round(safeMaxDiv * 100) / 100;
+  // Derive ex and chaos amounts from unrounded div values so tiny/vendor prices
+  // do not suffer ±(0.005 * divRate) quantization distortion (e.g. 2 ex -> 4 ex at 350 ex/div).
+  const estimatedMinEx = Math.round(safeMinDiv * divRate);
+  const estimatedMaxEx = Math.round(safeMaxDiv * divRate);
+  const chaosPerDivine = isValidPositiveFinite(chaosPerDivineRaw) ? chaosPerDivineRaw : null;
+  const estimatedMinChaos = chaosPerDivine ? Math.round(safeMinDiv * chaosPerDivine * 10) / 10 : null;
+  const estimatedMaxChaos = chaosPerDivine ? Math.round(safeMaxDiv * chaosPerDivine * 10) / 10 : null;
+  const canListInChaos =
+    tierBand !== "vendor" &&
+    chaosPerDivine !== null &&
+    estimatedMaxChaos !== null &&
+    estimatedMaxChaos >= 1;
   const recommendedListCurrency: ZeroCompPriceEstimate["recommendedListCurrency"] =
-    estimatedMinDiv >= 1 ? "divine" : chaosPerDivine ? "chaos" : "exalted";
+    estimatedMinDiv >= 1 ? "divine" : canListInChaos ? "chaos" : "exalted";
   const recommendedStartPrice =
     recommendedListCurrency === "divine"
       ? `${estimatedMaxDiv} div (walk down toward ${estimatedMinDiv} div if unsold)`
@@ -818,7 +828,7 @@ function formatEndgamePriceFields(
   };
 }
 
-export function scoreTabletMod(line: string, tabletType: TabletType | null): TabletModScore {
+export function scoreTabletMod(line: string, _tabletType: TabletType | null): TabletModScore {
   const cleaned = line.replace(/(?<=\d)\([+-]?\d+(?:\.\d+)?(?:-[+-]?\d+(?:\.\d+)?)?\)/g, "").trim();
   for (const rule of TABLET_MOD_RULES) {
     const m = cleaned.match(rule.pattern);
@@ -836,8 +846,7 @@ export function scoreTabletMod(line: string, tabletType: TabletType | null): Tab
         }
       }
     }
-    const domainBonus = rule.domain && rule.domain !== "universal" && tabletType === rule.domain ? 1.0 : 1.0;
-    const score = Math.round(rule.weight * rollFactor * domainBonus * 100) / 100;
+    const score = Math.round(rule.weight * rollFactor * 100) / 100;
     return {
       key: rule.key,
       weight: rule.weight,
@@ -1037,7 +1046,7 @@ export function priceTablet(input: EndgamePricingInput): ZeroCompPriceEstimate {
   const bucketKey = `${(tabletType === "unique" ? item.baseType || "unique tablet" : resolvedPoolName).toLowerCase()}::tablet`;
   [minDiv, maxDiv] = applyCalibration(minDiv, maxDiv, stage, tierBand, bucketKey, input.calibration);
 
-  const priceFields = formatEndgamePriceFields(minDiv, maxDiv, divRate, input.chaos_per_divine);
+  const priceFields = formatEndgamePriceFields(minDiv, maxDiv, divRate, input.chaos_per_divine, tierBand);
 
   const canonicalBase = tabletType === "unique" ? undefined : TABLET_POOL_NAME[tabletType];
   const tradeLink = buildTrade2SearchUrl({
@@ -1082,7 +1091,7 @@ export function priceTablet(input: EndgamePricingInput): ZeroCompPriceEstimate {
     defenseCeilingRatio: null,
     totalResistance: 0,
     resistances: ZERO_RES,
-    rateSource: typeof input.divine_in_exalted === "number" && input.divine_in_exalted > 0 ? "input" : "stage_default",
+    rateSource: isValidPositiveFinite(input.divine_in_exalted) ? "input" : "stage_default",
     synergyScore: effectiveScore,
     metaDemandMultiplier: synergy.mult,
     metaDemandBuilds: [],
@@ -1287,7 +1296,7 @@ export function priceWaystone(input: EndgamePricingInput): ZeroCompPriceEstimate
   const bucketKey = `${resolvedPoolName.toLowerCase()}::t${tier}`;
   [minDiv, maxDiv] = applyCalibration(minDiv, maxDiv, stage, tierBand, bucketKey, input.calibration);
 
-  const priceFields = formatEndgamePriceFields(minDiv, maxDiv, divRate, input.chaos_per_divine);
+  const priceFields = formatEndgamePriceFields(minDiv, maxDiv, divRate, input.chaos_per_divine, tierBand);
 
   const tradeLink = buildTrade2SearchUrl({
     league: input.league,
@@ -1331,7 +1340,7 @@ export function priceWaystone(input: EndgamePricingInput): ZeroCompPriceEstimate
     defenseCeilingRatio: null,
     totalResistance: 0,
     resistances: ZERO_RES,
-    rateSource: typeof input.divine_in_exalted === "number" && input.divine_in_exalted > 0 ? "input" : "stage_default",
+    rateSource: isValidPositiveFinite(input.divine_in_exalted) ? "input" : "stage_default",
     synergyScore: Math.round(juiceIndex * 100) / 10,
     metaDemandMultiplier: Math.round(stateMult * hazardMult * 100) / 100,
     metaDemandBuilds: [],

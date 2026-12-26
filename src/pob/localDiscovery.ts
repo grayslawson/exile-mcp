@@ -1,9 +1,23 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
-import { basename, extname, join, relative, resolve } from "node:path";
+import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
 
 const MAX_POB_XML_BYTES = 10 * 1024 * 1024; // 10 MiB safety cap per .xml build file
 const MAX_WALK_DEPTH = 10;
+const MAX_SAVE_FILENAME_LENGTH = 128;
+const WINDOWS_RESERVED_BASENAME_RE = /^(?:con|prn|aux|nul|com[1-9\u00b9\u00b2\u00b3]|lpt[1-9\u00b9\u00b2\u00b3])$/i;
+const UNSAFE_FILENAME_CHAR_RE = /[\x00-\x1f\x7f/\\:*?"<>|]/;
 const POB_BUILDS_SUBPATH = ["Path of Building (PoE2)", "Builds"] as const;
 
 export interface LocalPobDiscoveryOptions {
@@ -254,4 +268,114 @@ export function readLocalPobBuild(nameOrPath: string, opts: ReadLocalPobBuildOpt
   throw new Error(
     `No local PoB2 build matched "${query}". Searched: ${searched.join(", ")} (${builds.length} .xml build(s) found).`,
   );
+}
+
+export interface SaveLocalPobBuildOptions extends LocalPobDiscoveryOptions {
+  dir?: string;
+}
+
+export interface SavedLocalPobBuild {
+  name: string;
+  path: string;
+  sizeBytes: number;
+}
+
+/**
+ * Validates a bare PoB2 `.xml` build filename (`save_as`) and returns its normalized `<name>.xml` filename.
+ * Rejects path separators, `..`, leading/trailing dots, colons, wildcards, control chars, and Windows reserved device names.
+ */
+export function validateLocalPobSaveName(saveAs: string): string {
+  if (typeof saveAs !== "string") {
+    throw new Error("save_as must be a non-empty PoB2 build filename string (e.g. 'Deadeye Upgrade.xml').");
+  }
+  const trimmed = saveAs.trim();
+  if (!trimmed) {
+    throw new Error("save_as must be a non-empty PoB2 build filename (e.g. 'Deadeye Upgrade.xml').");
+  }
+  if (UNSAFE_FILENAME_CHAR_RE.test(trimmed)) {
+    throw new Error(
+      `Invalid save_as filename "${trimmed}": path separators, colons, wildcards, and control characters are not allowed.`,
+    );
+  }
+  const stem = trimmed.replace(/\.xml$/i, "").trim();
+  if (!stem || stem === "." || stem === ".." || stem.startsWith(".") || stem.endsWith(".")) {
+    throw new Error(`Invalid save_as filename "${trimmed}": hidden or dot-relative filenames are not allowed.`);
+  }
+  const devicePrefix = (stem.split(".")[0] ?? "").trim();
+  if (WINDOWS_RESERVED_BASENAME_RE.test(stem) || WINDOWS_RESERVED_BASENAME_RE.test(devicePrefix)) {
+    throw new Error(`Invalid save_as filename "${trimmed}": "${devicePrefix || stem}" is a reserved device name.`);
+  }
+  const normalized = `${stem}.xml`;
+  if (normalized.length > MAX_SAVE_FILENAME_LENGTH) {
+    throw new Error(`save_as filename exceeds ${MAX_SAVE_FILENAME_LENGTH} characters.`);
+  }
+  return normalized;
+}
+
+/**
+ * Safely writes a PoB2 `.xml` build inside `EXILE_MCP_POB_BUILDS_DIR` (or the active platform's PoB2 Builds directory)
+ * using strict single-segment filename validation, `realpathSync` containment checks, symlink refusal, and atomic rename.
+ */
+export function saveLocalPobBuild(
+  saveAs: string,
+  xml: string,
+  opts: SaveLocalPobBuildOptions = {},
+): SavedLocalPobBuild {
+  const fileName = validateLocalPobSaveName(saveAs);
+  if (!xml.trim().startsWith("<") || !/<PathOfBuilding2?\b/i.test(xml)) {
+    throw new Error("Refusing to save non-PoB XML build content.");
+  }
+  const sizeBytes = Buffer.byteLength(xml, "utf8");
+  if (sizeBytes > MAX_POB_XML_BYTES) {
+    throw new Error(`Exported PoB build exceeds ${MAX_POB_XML_BYTES} byte limit (${sizeBytes} bytes).`);
+  }
+
+  const candidates = opts.dir?.trim() ? [resolve(opts.dir.trim())] : getDefaultPobBuildsDirs(opts);
+  const targetDir = candidates.find((d) => isRegularDirectory(d)) ?? candidates[0];
+  if (!targetDir) {
+    throw new Error("Could not resolve a local PoB2 Builds directory.");
+  }
+
+  mkdirSync(targetDir, { recursive: true });
+  const realRoot = realpathSync(targetDir);
+  const targetPath = resolve(realRoot, fileName);
+  const rel = relative(realRoot, targetPath);
+  if (!rel || rel.startsWith("..") || isAbsolute(rel) || rel.includes("/") || rel.includes("\\")) {
+    throw new Error(`Refusing to write outside PoB2 Builds directory "${realRoot}".`);
+  }
+
+  const existingStat = lstatSync(targetPath, { throwIfNoEntry: false });
+  if (existingStat) {
+    if (existingStat.isSymbolicLink()) {
+      throw new Error(`Refusing to overwrite symbolic link "${targetPath}".`);
+    }
+    if (existingStat.isDirectory()) {
+      throw new Error(`Refusing to overwrite directory "${targetPath}".`);
+    }
+    if (!existingStat.isFile()) {
+      throw new Error(`Refusing to overwrite non-regular file "${targetPath}".`);
+    }
+  }
+
+  const tmpPath = join(
+    realRoot,
+    `.${fileName}.tmp.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`,
+  );
+  try {
+    writeFileSync(tmpPath, xml, { encoding: "utf8", flag: "wx" });
+    renameSync(tmpPath, targetPath);
+  } catch (err) {
+    try {
+      unlinkSync(tmpPath);
+    } catch {
+      // best-effort cleanup
+    }
+    throw err;
+  }
+
+  return {
+    name: fileName.slice(0, -4),
+    path: targetPath,
+    sizeBytes,
+  };
 }
