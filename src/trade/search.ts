@@ -1,3 +1,6 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import {
   lruGet,
@@ -2690,12 +2693,80 @@ const CANONICAL_TABLET_BASES = new Set([
   "Abyss Tablet",
   "Breach Tablet",
   "Delirium Tablet",
+  "Expedition Logbook",
   "Expedition Tablet",
   "Irradiated Tablet",
   "Overseer Tablet",
   "Ritual Tablet",
   "Temple Tablet",
 ]);
+
+const LIVE_CATALOG_NON_GEAR_LABELS: Record<string, string> = {
+  lineagesupportgems: "Lineage Support Gem",
+  currency: "currency",
+  fragments: "fragment",
+  runes: "rune/soul core",
+  essences: "essence",
+  ultimatum: "Ultimatum",
+  ritual: "Ritual/Omen",
+  vaultkeys: "vault key",
+  breach: "Breach",
+  abyss: "Abyss",
+  uncutgems: "uncut gem",
+  delirium: "Delirium",
+  idol: "Idol",
+  incursion: "Incursion",
+  sanctum: "Sanctum",
+  expedition: "Expedition",
+};
+
+const liveCatalogNonGearCache = new Map<string, Map<string, { name: string; category: string }>>();
+
+function findLiveCatalogNonGearMatch(
+  raw: string,
+  dataPath?: string,
+): { name: string; category: string } | null {
+  const folded = foldForNameMatch(raw);
+  if (!folded) return null;
+  const cacheKey = dataPath ?? "__bundled__";
+  let index = liveCatalogNonGearCache.get(cacheKey);
+  if (!index) {
+    index = new Map();
+    const candidates = [
+      ...(dataPath ? [join(dataPath, "live-catalog-1.0.json")] : []),
+      fileURLToPath(new URL("../../data/live-catalog-1.0.json", import.meta.url)),
+      resolve(process.cwd(), "data", "live-catalog-1.0.json"),
+      resolve(process.cwd(), "packages/exile-mcp/data", "live-catalog-1.0.json"),
+    ];
+    for (const candidate of candidates) {
+      if (!existsSync(candidate)) continue;
+      try {
+        const parsed = JSON.parse(readFileSync(candidate, "utf8")) as {
+          categories?: Record<string, unknown>;
+        };
+        const cats = parsed?.categories;
+        if (cats && typeof cats === "object") {
+          for (const category of Object.keys(LIVE_CATALOG_NON_GEAR_LABELS)) {
+            const list = cats[category];
+            if (!Array.isArray(list)) continue;
+            for (const item of list) {
+              if (typeof item !== "string" || !item.trim()) continue;
+              const key = foldForNameMatch(item);
+              if (key && !index.has(key)) {
+                index.set(key, { name: item, category });
+              }
+            }
+          }
+          break;
+        }
+      } catch {
+        // Ignore unreadable/malformed catalog snapshot and try next candidate
+      }
+    }
+    liveCatalogNonGearCache.set(cacheKey, index);
+  }
+  return index.get(folded) ?? null;
+}
 
 function normalizeTrade2InputText(raw: string): string {
   return raw
@@ -2793,6 +2864,14 @@ function buildUnknownBaseTypeHint(rawBaseType: string, dataPath?: string): strin
   if (matchedUnique) {
     const baseNote = matchedUnique.b ? ` (base_type: "${matchedUnique.b}")` : "";
     parts.push(`"${normalized}" is a unique item name — pass unique_name: "${matchedUnique.n}"${baseNote} instead of base_type.`);
+  }
+
+  const nonGearMatch = matchedUnique ? null : findLiveCatalogNonGearMatch(normalized, dataPath);
+  if (nonGearMatch) {
+    const label = LIVE_CATALOG_NON_GEAR_LABELS[nonGearMatch.category] ?? nonGearMatch.category;
+    const isExactSpecialType = nonGearMatch.category === "lineagesupportgems";
+    const desc = isExactSpecialType ? `a ${label}` : `a ${label} item`;
+    return `"${nonGearMatch.name}" is ${desc}, not an equipment base type — check its live price with poe2_prices_live or trade it via poe2_trade_exchange instead of base_type.`;
   }
 
   const embedded = findEmbeddedBaseType(normalized, baseNames);
@@ -3061,7 +3140,7 @@ export async function searchTrade2(
   if (params.base_type && params.base_type.trim()) {
     const baseCheck = validateTrade2BaseType(params.base_type, opts.dataPath);
     if (baseCheck.error) throw new Error(baseCheck.error);
-    effectiveParams.base_type = normalizeTrade2InputText(params.base_type);
+    effectiveParams.base_type = baseCheck.canonical ?? normalizeTrade2InputText(params.base_type);
   }
   if (params.unique_name && params.unique_name.trim()) {
     const uniqueCheck = canonicalizeUniqueName(params.unique_name, opts.dataPath);
