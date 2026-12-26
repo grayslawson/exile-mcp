@@ -2021,4 +2021,68 @@ Adds 20 to 40 Lightning Damage
     expect(batchSc.results[0]?.ok).toBe(true);
     expect(batchSc.results[0]?.result.warnings?.some((w) => /Unknown argument.*bogus_key/.test(w))).toBe(true);
   });
+
+  it("documents weapon_set (0, 1, 2) on poe2_whatif allocate changes within schema and description budgets", () => {
+    const whatIf = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_whatif");
+    expect(whatIf).toBeDefined();
+    expect(whatIf!.description.length).toBeLessThanOrEqual(350);
+    const changesSchema = whatIf!.inputSchema.properties.changes as {
+      description?: string;
+      items?: { properties?: { weapon_set?: { type?: string; enum?: number[]; description?: string } } };
+    };
+    expect(changesSchema.description).toContain("weapon_set");
+    const wsProp = changesSchema.items?.properties?.weapon_set;
+    expect(wsProp?.type).toBe("integer");
+    expect(wsProp?.enum).toEqual([0, 1, 2]);
+    expect(wsProp?.description?.trim().length).toBeGreaterThan(0);
+    expect(checkPoe2Copy(wsProp!.description!)).toEqual({ ok: true, issues: [] });
+
+    const activeWsProp = (
+      whatIf!.inputSchema.properties as Record<string, { type?: string | string[]; enum?: number[]; description?: string }>
+    ).active_weapon_set;
+    expect(activeWsProp?.type).toBe("integer");
+    expect(activeWsProp?.enum).toEqual([1, 2]);
+    expect(activeWsProp?.description?.trim().length).toBeGreaterThan(0);
+    expect(checkPoe2Copy(activeWsProp!.description!)).toEqual({ ok: true, issues: [] });
+
+    const mainSkillProp = (
+      whatIf!.inputSchema.properties as Record<string, { type?: string | string[]; description?: string }>
+    ).main_skill;
+    expect(mainSkillProp?.type).toEqual(["string", "integer"]);
+    expect(mainSkillProp?.description?.trim().length).toBeGreaterThan(0);
+    expect(checkPoe2Copy(mainSkillProp!.description!)).toEqual({ ok: true, issues: [] });
+  });
+
+  it("rejects invalid active_weapon_set, main_skill, and weapon_set values through the MCP poe2_whatif handler", async () => {
+    const handler = createExileMcpMcpHandler();
+    const badActive = await handler({
+      jsonrpc: "2.0",
+      id: 901,
+      method: "tools/call",
+      params: { name: "poe2_whatif", arguments: { code_or_xml: "<PathOfBuilding2/>", active_weapon_set: 3 } },
+    });
+    expect((badActive?.result as { isError?: boolean })?.isError).toBe(true);
+    expect(JSON.stringify(badActive?.result)).toMatch(/active_weapon_set must be 1 \(Weapon Set 1\) or 2 \(Weapon Set 2\)/);
+
+    const badMainSkill = await handler({
+      jsonrpc: "2.0",
+      id: 903,
+      method: "tools/call",
+      params: { name: "poe2_whatif", arguments: { code_or_xml: "<PathOfBuilding2/>", main_skill: 0 } },
+    });
+    expect((badMainSkill?.result as { isError?: boolean })?.isError).toBe(true);
+    expect(JSON.stringify(badMainSkill?.result)).toMatch(/main_skill must be a 1-based socket group integer/);
+
+    const badAlloc = await handler({
+      jsonrpc: "2.0",
+      id: 902,
+      method: "tools/call",
+      params: {
+        name: "poe2_whatif",
+        arguments: { code_or_xml: "<PathOfBuilding2/>", changes: [{ type: "allocate", nodes: [1234], weapon_set: 3 }] },
+      },
+    });
+    expect((badAlloc?.result as { isError?: boolean })?.isError).toBe(true);
+    expect(JSON.stringify(badAlloc?.result)).toMatch(/weapon_set must be 0 \(global\), 1 \(Weapon Set 1\), or 2 \(Weapon Set 2\)/);
+  });
 });

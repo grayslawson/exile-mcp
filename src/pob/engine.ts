@@ -833,25 +833,40 @@ export type EngineWhatIfChange =
   | { kind: "config"; key: string; value: string | boolean | number }
   | { kind: "mainSkill"; group: string | number }
   | { kind: "item"; slot: string; text: string }
-  | { kind: "nodes"; add?: Array<string | number>; remove?: Array<string | number> }
+  | { kind: "nodes"; add?: Array<string | number>; remove?: Array<string | number>; weaponSet?: 0 | 1 | 2 }
   | { kind: "level"; value: number };
 
 export interface EngineWhatIfResult {
   before: { stats: Record<string, number | undefined>; skills: unknown[] };
   after: { stats: Record<string, number | undefined>; skills: unknown[] };
   warnings: string[];
+  active_weapon_set?: number;
+  main_skill?: string;
+  main_socket_group?: number;
 }
 
 /** Runs a single what-if mutation batch against a build's XML. */
 export async function runWhatIf(
   xml: string,
   changes: readonly EngineWhatIfChange[],
-  opts: { env?: Env; assumeQuestRewards?: boolean; fetchImpl?: typeof fetch; skipSkillDps?: boolean } = {},
+  opts: {
+    env?: Env;
+    assumeQuestRewards?: boolean;
+    fetchImpl?: typeof fetch;
+    skipSkillDps?: boolean;
+    activeWeaponSet?: 1 | 2;
+    mainSkill?: string | number;
+  } = {},
 ): Promise<EngineWhatIfResult> {
   return runOp<EngineWhatIfResult>(
     "whatif",
     xml,
-    { changes, skipSkillDps: opts.skipSkillDps ?? true },
+    {
+      changes,
+      skipSkillDps: opts.skipSkillDps ?? true,
+      ...(opts.activeWeaponSet !== undefined ? { activeWeaponSet: opts.activeWeaponSet } : {}),
+      ...(opts.mainSkill !== undefined && opts.mainSkill !== "" ? { mainSkill: opts.mainSkill } : {}),
+    },
     opts,
   );
 }
