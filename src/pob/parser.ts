@@ -1,4 +1,4 @@
-import { inflateSync } from "node:zlib";
+import { deflateSync, inflateSync } from "node:zlib";
 import { applyCampaignQuestRewards } from "./quests.js";
 
 export interface PobSkillGroup {
@@ -113,6 +113,20 @@ export function decodePobCodeToXml(codeOrXml: string): string {
   if (s.startsWith("<")) return s;
   const b64 = s.replace(/-/g, "+").replace(/_/g, "/");
   return inflateSync(Buffer.from(b64, "base64"), { maxOutputLength: 10 * 1024 * 1024 }).toString("utf8");
+}
+
+/**
+ * Encodes Path of Building XML into a PoB2 import/export code (zlib deflate + URL-safe Base64 with `=` padding preserved),
+ * matching PoB2's `common.base64.encode(Deflate(build:SaveDB("code"))):gsub("+","-"):gsub("/","_")`.
+ */
+export function encodeXmlToPobCode(xml: string): string {
+  if (!xml.trim().startsWith("<")) {
+    throw new Error("encodeXmlToPobCode expected XML starting with '<'.");
+  }
+  return deflateSync(Buffer.from(xml, "utf8"), { level: 9 })
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_");
 }
 
 function decodeXmlEntities(s: string): string {

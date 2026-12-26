@@ -8,7 +8,8 @@ import { importBuild, importCharacter, NinjaCharacterUrlError } from "./import.j
 import { modsFromItemText } from "./model.js";
 import { ninjaJsonToXml, resolveNinjaClassIds } from "./ninja.js";
 import { toEngineChanges, whatIfWarnings, runWhatIf, computeCharacter } from "./whatif.js";
-import { findLuajit, NoEngineError, resolveEngine, resolvePobSrc, runOp, shutdownEngine } from "../pob/engine.js";
+import { EngineError, findLuajit, NoEngineError, resolveEngine, resolvePobSrc, runOp, shutdownEngine } from "../pob/engine.js";
+import { decodePobCodeToXml } from "../pob/parser.js";
 
 const fixDir = new URL("../eval/fixtures/pobs/", import.meta.url);
 const pobCode = readFileSync(new URL("deadeye-lightning-arrow.pob", fixDir), "utf8").trim();
@@ -265,6 +266,99 @@ describe("poe2_whatif compare", () => {
   });
 });
 
+describe("poe2_whatif export_code and save_as", () => {
+  let server: ReturnType<typeof createServer> | undefined;
+  afterEach(() => server?.close());
+
+  it("serializes export_code and writes saved_path inside EXILE_MCP_POB_BUILDS_DIR", async () => {
+    const baseXml = decodePobCodeToXml(pobCode);
+    const mutatedXml = baseXml.replace('level="90"', 'level="95"');
+    const seenArgs: Array<Record<string, unknown>> = [];
+    server = createServer((req, res) => {
+      let b = "";
+      req.on("data", (c) => (b += c));
+      req.on("end", () => {
+        if (req.url === "/version") return res.end(JSON.stringify({ ref: "abc", trees: ["1_0"] }));
+        const parsed = JSON.parse(b) as { args?: Record<string, unknown> };
+        seenArgs.push(parsed.args ?? {});
+        const snap = { stats: { CombinedDPS: 1200, FullDPS: 1200, Life: 1800 }, skills: {} };
+        res.setHeader("content-type", "application/json");
+        res.end(
+          JSON.stringify({
+            ok: true,
+            result: {
+              before: snap,
+              after: snap,
+              warnings: [],
+              ...(parsed.args?.exportXml ? { xml: mutatedXml } : {}),
+            },
+          }),
+        );
+      });
+    });
+    await new Promise<void>((r) => server!.listen(0, r));
+    const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    const buildsDir = mkdtempSync(join(tmpdir(), "whatif-builds-"));
+    const env = { POB_ENGINE_URL: url, EXILE_MCP_POB_BUILDS_DIR: buildsDir };
+
+    // Default call does not request exportXml or bloat output
+    const plain = await runWhatIf(pobCode, [{ type: "allocate", nodes: ["Feathered Fletching"] }], { env });
+    expect(seenArgs[0]?.exportXml).toBeUndefined();
+    expect("export_code" in plain).toBe(false);
+    expect("saved_path" in plain).toBe(false);
+
+    // Combined exportCode + saveAs round-trips cleanly
+    const both = await runWhatIf(
+      pobCode,
+      [{ type: "allocate", nodes: ["Feathered Fletching"] }],
+      { env, exportCode: true, saveAs: "Deadeye Mutated" },
+    );
+    expect(seenArgs[1]?.exportXml).toBe(true);
+    expect(typeof both.export_code).toBe("string");
+    expect(decodePobCodeToXml(both.export_code!)).toBe(mutatedXml);
+    expect((await importCharacter(both.export_code!)).character.className).toBe("Ranger");
+    expect(both.saved_path).toMatch(/Deadeye Mutated\.xml$/);
+    expect(readFileSync(both.saved_path!, "utf8")).toBe(mutatedXml);
+
+    // saveAs alone omits export_code to avoid unnecessary context bloat
+    const saveOnly = await runWhatIf(pobCode, [], { env, saveAs: "SaveOnly.xml" });
+    expect(seenArgs[2]?.exportXml).toBe(true);
+    expect("export_code" in saveOnly).toBe(false);
+    expect(readFileSync(saveOnly.saved_path!, "utf8")).toBe(mutatedXml);
+  });
+
+  it("fails fast before calling the engine when save_as is unsafe or allowLocalFiles is false", async () => {
+    let engineCalls = 0;
+    const fetchImpl = (async () => {
+      engineCalls++;
+      return new Response("{}", { status: 500 });
+    }) as unknown as typeof fetch;
+    const env = { POB_ENGINE_URL: "http://127.0.0.1:9", EXILE_MCP_POB_BUILDS_DIR: tmpdir() };
+
+    await expect(
+      runWhatIf(pobCode, [], { env, fetchImpl, saveAs: "ValidBuild.xml", allowLocalFiles: false }),
+    ).rejects.toThrow(/disabled in HTTP mode/);
+    await expect(
+      runWhatIf(pobCode, [], { env, fetchImpl, saveAs: "../escape.xml" }),
+    ).rejects.toThrow(/path separators/);
+    expect(engineCalls).toBe(0);
+  });
+
+  it("throws EngineError(protocol) when an older HTTP engine omits xml for exportXml", async () => {
+    server = createServer((_req, res) => {
+      const snap = { stats: { CombinedDPS: 1000 }, skills: {} };
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ ok: true, result: { before: snap, after: snap, warnings: [] } }));
+    });
+    await new Promise<void>((r) => server!.listen(0, r));
+    const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+
+    await expect(runWhatIf(pobCode, [], { env: { POB_ENGINE_URL: url }, exportCode: true })).rejects.toThrow(
+      EngineError,
+    );
+  });
+});
+
 describe("engine auto-detection", () => {
   const makeFakePob = (dir: string) => {
     mkdirSync(join(dir, "Modules"), { recursive: true });
@@ -336,12 +430,36 @@ describe("engine auto-detection", () => {
 });
 
 describe.skipIf(resolveEngine().mode !== "local")("real local engine", () => {
-  it("allocating Feathered Fletching changes Lightning Arrow DPS", async () => {
-    const out = await runWhatIf(pobCode, [{ type: "allocate", nodes: ["Feathered Fletching"] }]);
+  it("allocating Feathered Fletching changes Lightning Arrow DPS and exports importable PoB2 code + XML", async () => {
+    const buildsDir = mkdtempSync(join(tmpdir(), "pob-real-export-"));
+    const out = await runWhatIf(
+      pobCode,
+      [
+        { type: "allocate", nodes: ["Feathered Fletching"] },
+        { type: "config", key: "useFrenzyCharges", value: true },
+      ],
+      {
+        exportCode: true,
+        saveAs: "Deadeye Feathered Fletching",
+        env: { ...process.env, EXILE_MCP_POB_BUILDS_DIR: buildsDir },
+      },
+    );
     shutdownEngine();
     expect(out.engine).toBe("local");
     expect(out.dps.main_skill.before).toBeGreaterThan(0);
     expect(out.dps.main_skill.after).not.toBe(out.dps.main_skill.before);
+    expect(typeof out.export_code).toBe("string");
+    const exportedXml = decodePobCodeToXml(out.export_code!);
+    expect(exportedXml).toContain("<PathOfBuilding2>");
+    expect(out.saved_path).toBeDefined();
+    expect(readFileSync(out.saved_path!, "utf8")).toBe(exportedXml);
+    const reimported = await computeCharacter(out.export_code!);
+    shutdownEngine();
+    expect(reimported.engine).toBe("local");
+    expect(reimported.character.className).toBe("Ranger");
+    expect(reimported.character.ascendancy).toBe("Deadeye");
+    expect(reimported.character.computed?.source).toBe("engine");
+    expect(reimported.character.computed?.stats.CombinedDPS).toBeCloseTo(out.dps.main_skill.after!, 2);
   }, 180_000);
 
   it("computes real PoB stats for deadeye-ice-shot-lvl92.xml", async () => {

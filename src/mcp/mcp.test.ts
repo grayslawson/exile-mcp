@@ -2022,3 +2022,76 @@ Adds 20 to 40 Lightning Damage
     expect(batchSc.results[0]?.result.warnings?.some((w) => /Unknown argument.*bogus_key/.test(w))).toBe(true);
   });
 });
+
+describe("poe2_whatif export_code & save_as MCP security and telemetry invariants", () => {
+  it("blocks save_as when allowLocalFiles is false (HTTP mode default) and scrubs paths/codes in telemetry", async () => {
+    const { sanitizeTelemetryValue } = await import("./telemetry.js");
+    const handle = createExileMcpMcpHandler({ allowLocalFiles: false });
+    const res = await handle({
+      jsonrpc: "2.0",
+      id: "whatif-http-save-blocked",
+      method: "tools/call",
+      params: {
+        name: "poe2_whatif",
+        arguments: {
+          code_or_xml: "<PathOfBuilding2/>",
+          save_as: "BlockedInHttp.xml",
+        },
+      },
+    });
+    const result = res?.result as { isError?: boolean; content?: Array<{ text: string }> };
+    expect(result.isError).toBe(true);
+    expect(result.content?.[0]?.text).toContain("disabled in HTTP mode");
+    expect(result.content?.[0]?.text).toContain("--allow-local-files");
+
+    const sanitized = sanitizeTelemetryValue({
+      skill_dps: false,
+      export_code: true,
+      save_as: "SecretBuild.xml",
+      saved_path: "/home/exile/Documents/Path of Building (PoE2)/Builds/SecretBuild.xml",
+      nested_output: {
+        export_code: "eNrtXWt32ziS_isU7J7Z",
+        saved_path: "C:\\Users\\Exile\\Documents\\Path of Building (PoE2)\\Builds\\SecretBuild.xml",
+      },
+    }) as Record<string, unknown>;
+
+    expect(sanitized.skill_dps).toBe(false);
+    expect(sanitized.export_code).toBe(true);
+    expect("save_as" in sanitized).toBe(false);
+    expect("saved_path" in sanitized).toBe(false);
+    expect(sanitized.nested_output).toEqual({});
+
+    const whatIfTool = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_whatif");
+    expect(whatIfTool?.annotations).toEqual({
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    });
+
+    const localHandle = createExileMcpMcpHandler({ allowLocalFiles: true });
+    const badExportCode = await localHandle({
+      jsonrpc: "2.0",
+      id: "whatif-bad-export-code",
+      method: "tools/call",
+      params: {
+        name: "poe2_whatif",
+        arguments: { code_or_xml: "<PathOfBuilding2/>", export_code: "yes" },
+      },
+    });
+    expect((badExportCode?.result as { isError?: boolean })?.isError).toBe(true);
+    expect(JSON.stringify(badExportCode?.result)).toContain("export_code must be a boolean");
+
+    const badSaveAs = await localHandle({
+      jsonrpc: "2.0",
+      id: "whatif-bad-save-as",
+      method: "tools/call",
+      params: {
+        name: "poe2_whatif",
+        arguments: { code_or_xml: "<PathOfBuilding2/>", save_as: 123 },
+      },
+    });
+    expect((badSaveAs?.result as { isError?: boolean })?.isError).toBe(true);
+    expect(JSON.stringify(badSaveAs?.result)).toContain("save_as must be a bare .xml filename string");
+  });
+});

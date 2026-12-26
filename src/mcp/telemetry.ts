@@ -288,11 +288,12 @@ export function sanitizeTelemetryValue(value: unknown, depth = 0): unknown {
     const entries = Object.entries(value as Record<string, unknown>).slice(0, 40);
     for (const [k, v] of entries) {
       if (
-        k !== "actionToken" &&
-        k !== "approxTokenBand" &&
-        /token|secret|password|cookie|poesessid|authorization|email|account|character|seller|whisper|pob_url|ninja_url|item_text|filter_text|weighted_stats|any_stats|exclude_stats|customPath|dataPath|cache_dir|transcript_dir|filePath|file_path|pobCode|pob_code|raw_item|ip_address|client_ip|build_json|zip_base64/i.test(
-          k,
-        )
+        (k === "export_code" && typeof v !== "boolean") ||
+        (k !== "actionToken" &&
+          k !== "approxTokenBand" &&
+          /token|secret|password|cookie|poesessid|authorization|email|account|character|seller|whisper|pob_url|ninja_url|item_text|filter_text|weighted_stats|any_stats|exclude_stats|customPath|dataPath|cache_dir|transcript_dir|filePath|file_path|save_as|saved_path|pobCode|pob_code|raw_item|ip_address|client_ip|build_json|zip_base64/i.test(
+            k,
+          ))
       ) {
         continue;
       }
@@ -2257,7 +2258,7 @@ const TOOL_SAFE_ARGS_ALLOWLIST: Record<string, ReadonlyArray<string>> = {
   poe2_craft_coach: [],
   poe2_craft_validate: [],
   poe2_pob_audit: [],
-  poe2_whatif: ["skill_dps"],
+  poe2_whatif: ["skill_dps", "export_code"],
   poe2_pob_tree: [],
   poe2_pob_spirit: ["assume_quest_rewards", "archetype", "objective"],
   poe2_pob_fix_gaps: ["available_sockets"],

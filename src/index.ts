@@ -182,8 +182,21 @@ export {
   buildWhatIfReport,
   runWhatIf,
   computeCharacter,
+  type RunWhatIfOptions,
   type WhatIfChange,
 } from "./character/whatif.js";
+export {
+  getDefaultPobBuildsDirs,
+  listLocalPobBuilds,
+  readLocalPobBuild,
+  saveLocalPobBuild,
+  validateLocalPobSaveName,
+  type LocalPobBuildContent,
+  type LocalPobBuildEntry,
+  type LocalPobDiscoveryOptions,
+  type SavedLocalPobBuild,
+  type SaveLocalPobBuildOptions,
+} from "./pob/localDiscovery.js";
 export { escapeGGG, tradeItemText, type TradeItem } from "./pob/tradeItem.js";
 export {
   resolveEngine,
@@ -243,6 +256,7 @@ export {
 } from "./knowledge/glossary.js";
 export {
   decodePobCodeToXml,
+  encodeXmlToPobCode,
   parsePobBuild,
   extractBuildDps,
   pickStat,

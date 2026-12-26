@@ -725,8 +725,8 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_whatif",
     description:
-      "Real Path of Building calculation for what-if edits: equip_item, passives, gem add/remove/swap/set, socket_jewel, config. Read-only; needs EXILE_MCP_POB_SRC + LUAJIT else 'no calc engine configured'. Returns before/after/delta DPS, life, ES, evasion, resists, attributes, max hits; compare (up to 100) ranks many items at once.",
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      "Real Path of Building calculation for what-if edits: equip_item, passives, gem add/remove/swap/set, socket_jewel, config. Needs EXILE_MCP_POB_SRC + LUAJIT else 'no calc engine configured'. Returns before/after/delta stats, optional export_code/save_as build export, and compare ranking (up to 100 items).",
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
@@ -761,6 +761,16 @@ export const EXILE_MCP_TOOLS = [
           },
         },
         skill_dps: { type: "boolean", description: "Include DPS for every skill, not just the main one. Default true, or false when compare is given; false is about 8x faster." },
+        export_code: {
+          type: "boolean",
+          description:
+            "When true, serialize the mutated build via PoB2 SaveDB and return a valid PoB2 import/export code as export_code (default false).",
+        },
+        save_as: {
+          type: "string",
+          description:
+            "Optional bare .xml filename to save the mutated build inside EXILE_MCP_POB_BUILDS_DIR (or the local PoB2 Builds folder) as saved_path.",
+        },
       },
       required: ["code_or_xml"],
     },
@@ -4170,13 +4180,21 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             };
           }
           case "poe2_whatif": {
+            if (args.export_code !== undefined && typeof args.export_code !== "boolean") {
+              throw new Error("export_code must be a boolean (true or false).");
+            }
+            if (args.save_as !== undefined && typeof args.save_as !== "string") {
+              throw new Error("save_as must be a bare .xml filename string (e.g. 'Deadeye Upgrade.xml').");
+            }
             const input = String(args.code_or_xml ?? args.code_or_url ?? "");
             const changes = Array.isArray(args.changes) ? (args.changes as Parameters<typeof runWhatIf>[1]) : [];
             const compare = Array.isArray(args.compare) ? (args.compare as NonNullable<Parameters<typeof runWhatIf>[2]>["compare"]) : undefined;
             const skillDps = typeof args.skill_dps === "boolean" ? args.skill_dps : undefined;
+            const exportCode = args.export_code === true;
+            const saveAs = args.save_as;
             let out: Record<string, unknown>;
-            if (changes.length || compare?.length) {
-              out = await runWhatIf(input, changes, { compare, skillDps });
+            if (changes.length || compare?.length || exportCode || saveAs !== undefined) {
+              out = await runWhatIf(input, changes, { compare, skillDps, exportCode, saveAs, allowLocalFiles });
             } else if (resolveEngine().mode !== "none") {
               const baseline = await runWhatIf(input, [], { skillDps });
               out = {

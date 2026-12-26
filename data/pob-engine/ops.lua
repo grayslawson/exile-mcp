@@ -593,6 +593,13 @@ function M.whatif(args)
 	end
 	runCallback("OnFrame")
 	local after = snap()
+	local xml
+	if args.exportXml then
+		xml = build:SaveDB("code")
+		if type(xml) ~= "string" or not xml:find("<PathOfBuilding", 1, true) then
+			error("Path of Building could not export modified build XML", 0)
+		end
+	end
 	-- args.compare: each item alone on the changed build, via PoB's compare calculator (tens of ms each, main skill only).
 	local compared
 	if args.compare then
@@ -603,7 +610,7 @@ function M.whatif(args)
 			compared[i] = item and { stats = M.readStats(calc({ repSlotName = c.slot, repItem = item })) } or { error = err }
 		end
 	end
-	return { before = before, after = after, compared = compared, warnings = buildWarnings() }
+	return { before = before, after = after, compared = compared, warnings = buildWarnings(), xml = xml }
 end
 
 function M.character()
