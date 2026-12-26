@@ -4,7 +4,13 @@ import { adviseMidCraft } from "../crafting/midcraft.js";
 import { computeCraftOdds } from "../crafting/odds.js";
 import { resolveBundledModPool } from "../data/pools.js";
 import type { CraftPrices, ModPoolSpec } from "../types.js";
-import { auditPobBuild, isOneHandedWeaponBase, isValidOffHandBase } from "./audit.js";
+import {
+  auditPobBuild,
+  hasGiantsBloodKeystone,
+  isGiantsBloodOneHandableBase,
+  isOneHandedWeaponBase,
+  isValidOffHandBase,
+} from "./audit.js";
 import { pobSetupCommand } from "./engine.js";
 import { extractBuildDps, pickPositiveStat, pickStat, type ParsedPobBuild, type PobItemSlot } from "./parser.js";
 import { isAutoScaledGrantedSkill } from "./supports.js";
@@ -1026,9 +1032,13 @@ export function synthesizeBuildUpgradeCandidates(
 
   const hasRecognizedOffHand = Boolean(activeWeapon2 && (isValidOffHandBase(activeWeapon2.base) || activeWeapon2.base.length > 0));
   const weapon1IsWand = Boolean(activeWeapon1 && isWandBase(activeWeapon1.base));
+  const giantsBlood = hasGiantsBloodKeystone(build);
+  const weapon1IsGiantsBlood2H = Boolean(
+    giantsBlood && activeWeapon1 && isGiantsBloodOneHandableBase(activeWeapon1.base),
+  );
   const weapon2EmptyWith1H = Boolean(
     activeWeapon1 &&
-      isOneHandedWeaponBase(activeWeapon1.base) &&
+      (isOneHandedWeaponBase(activeWeapon1.base) || weapon1IsGiantsBlood2H) &&
       !hasRecognizedOffHand &&
       (build.emptySlots?.includes(activeWeapon2Slot) || build.items.length >= 4),
   );
@@ -1088,7 +1098,7 @@ export function synthesizeBuildUpgradeCandidates(
           deltaEhpPct: 18,
           deltaChaosRes: isCI ? 0 : 15,
           estimationMethod: est,
-          notes: `Heuristic estimate (not PoB-simulated): fills empty main-set off-hand next to 1H ${activeWeapon1!.name}${swapNote}; PoE2 1.0.0 Shields split into Tower Shields, Crest Shields, and Targes (Parry) alongside Bucklers.`,
+          notes: `Heuristic estimate (not PoB-simulated): fills empty main-set off-hand next to ${weapon1IsGiantsBlood2H ? "Giant's Blood 1-handed 2H" : "1H"} ${activeWeapon1!.name}${swapNote}; PoE2 1.0.0 Shields split into Tower Shields, Crest Shields, and Targes (Parry) alongside Bucklers${weapon1IsGiantsBlood2H ? " (note Giant's Blood triples Martial Weapon attribute requirements)" : ""}.`,
         },
         {
           id: "offhand-shield-early",

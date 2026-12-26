@@ -242,7 +242,7 @@ export function extractBuildDps(s: Record<string, number>): PobDamageBreakdown {
 }
 
 const ITEM_META_LINE_RE =
-  /^(Rarity:|Unique ID:|Item Level:|LevelReq:|Quality:|Sockets:|Rune:|Implicits:|Variant:|Selected Variant:|Armour:|Evasion:|Energy Shield:|Ward:|Spirit:|Radius:|Limited to:|Charm Slots:|ArmourBasePercentile:|EvasionBasePercentile:|EnergyShieldBasePercentile:|Crafted:|Prefix:|Suffix:|League:|Catalyst:|CatalystQuality:|Physical Dmg:|Elemental Dmg:|Chaos Dmg:|Crit Chance:|Attacks per Second:|Weapon Range:|Block Chance:|Memory Strands:)/i;
+  /^(Item Class:|Rarity:|Unique ID:|Item Level:|LevelReq:|Quality:|Sockets:|Rune:|Implicits:|Variant:|Selected Variant:|Armour:|Evasion:|Energy Shield:|Ward:|Spirit:|Radius:|Limited to:|Charm Slots:|ArmourBasePercentile:|EvasionBasePercentile:|EnergyShieldBasePercentile:|Crafted:|Prefix:|Suffix:|League:|Catalyst:|CatalystQuality:|Physical Dmg:|Elemental Dmg:|Chaos Dmg:|Crit Chance:|Attacks per Second:|Weapon Range:|Block Chance:|Memory Strands:)/i;
 
 const ITEM_STATUS_LINE_RE =
   /^(Corrupted|Twice Corrupted|Mirrored|Split|Unidentified|Shaper Item|Elder Item|Fractured Item|Synthesised Item)$/i;
@@ -290,6 +290,9 @@ function parseRawPobItem(rawXmlText: string, fallbackName: string): ParsedRawIte
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
+    if (/^Item Class:/i.test(line)) {
+      continue;
+    }
     if (/^Rarity:/i.test(line)) {
       rarity = line.replace(/^Rarity:\s*/i, "").trim().toLowerCase() || "rare";
       continue;
@@ -460,7 +463,7 @@ export function parsePobBuild(codeOrXml: string, opts: { assumeQuestRewards?: bo
   let mainSkill: string | null = null;
   let mainSkillGroup: number | null = null;
   let socketIndex = 0;
-  for (const sm of skillSource.matchAll(/<Skill\b([^>]*)>([\s\S]*?)<\/Skill>/gi)) {
+  for (const sm of skillSource.matchAll(/<Skill\b([^>]*?)(?:\/>|>([\s\S]*?)<\/Skill>)/gi)) {
     socketIndex++;
     const attrs = sm[1] ?? "";
     if (xmlAttr(attrs, "removed") === "true") continue;
@@ -469,6 +472,7 @@ export function parsePobBuild(codeOrXml: string, opts: { assumeQuestRewards?: bo
     const label = xmlAttr(attrs, "label") ?? "";
     const slot = xmlAttr(attrs, "slot") ?? undefined;
     const source = xmlAttr(attrs, "source") ?? undefined;
+    const mainActiveSkillIdx = Math.max(0, Number(xmlAttr(attrs, "mainActiveSkill") ?? 0) || 0);
     const gems: PobSkillGroup["gems"] = [];
     for (const gm of body.matchAll(/<Gem\b([^>]*)\/?>/gi)) {
       const ga = gm[1] ?? "";
@@ -491,7 +495,10 @@ export function parsePobBuild(codeOrXml: string, opts: { assumeQuestRewards?: bo
         ...(source ? { source } : {}),
         gems,
       });
-      const active = gems.find((g) => g.enabled && !g.isSupport);
+      const activeGems = gems.filter((g) => g.enabled && !g.isSupport);
+      const active =
+        (mainActiveSkillIdx >= 1 ? activeGems[mainActiveSkillIdx - 1] : undefined) ??
+        activeGems[0];
       if (active && socketIndex === mainSocketGroup) {
         mainSkill = active.name;
         mainSkillGroup = skillGroups.length - 1;

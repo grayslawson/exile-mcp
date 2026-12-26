@@ -1,4 +1,5 @@
 import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
+import { isCloudflareBlock } from "../net/cloudflare.js";
 import {
   lruGet,
   lruSet,
@@ -621,20 +622,7 @@ function isTransientGatewayStatus(status: number): boolean {
 }
 
 function detectCloudflareBlock(res: Response, bodyText: string): boolean {
-  const cfMitigated = res.headers.get("cf-mitigated")?.toLowerCase() ?? "";
-  if (cfMitigated.includes("challenge")) return true;
-  const serverHeader = res.headers.get("server")?.toLowerCase() ?? "";
-  const isCloudflareServer = serverHeader.includes("cloudflare") || res.headers.has("cf-ray");
-  const contentType = res.headers.get("content-type")?.toLowerCase() ?? "";
-  const looksHtml = contentType.includes("text/html") || /^\s*<!doctype\s+html|^\s*<html/i.test(bodyText);
-  if (
-    /just a moment|attention required!?\s*\|\s*cloudflare|cdn-cgi\/challenge-platform|cf-browser-verification|cf-turnstile|verify you are human|checking your browser before accessing/i.test(
-      bodyText,
-    )
-  ) {
-    return true;
-  }
-  return (res.status === 403 || res.status === 503) && isCloudflareServer && looksHtml;
+  return isCloudflareBlock(res, bodyText);
 }
 
 function createAbortErr(signal?: AbortSignal): Error {

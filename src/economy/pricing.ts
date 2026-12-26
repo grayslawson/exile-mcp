@@ -1,5 +1,6 @@
 import { matchModLineToTier, parsePoe2Item } from "../crafting/parser.js";
 import { DEFAULT_EX_PER_DIV } from "./divineRate.js";
+import { DEFAULT_LEAGUE_STAGE_EX_PER_DIV } from "./defaultPrices.js";
 import { isTabletItem, isWaystoneItem, priceTablet, priceWaystone } from "./endgamePricing.js";
 import { findBuildsWantingItem } from "../data/builds.js";
 import { loadBasesPack10 } from "../data/gamedata.js";
@@ -944,14 +945,19 @@ export function pricePoe2Item(input: {
     });
   }
   const stage: LeaguePricingStage = input.league_stage ?? "week1_2";
-  const divRate =
-    typeof input.divine_in_exalted === "number" && input.divine_in_exalted > 0
-      ? input.divine_in_exalted
-      : stage === "day1_3"
-        ? 45
-        : stage === "week1_2"
-          ? DEFAULT_EX_PER_DIV
-          : 320;
+  const hasValidInputDivRate =
+    typeof input.divine_in_exalted === "number" &&
+    Number.isFinite(input.divine_in_exalted) &&
+    input.divine_in_exalted > 0;
+  const divRate = hasValidInputDivRate
+    ? input.divine_in_exalted!
+    : DEFAULT_LEAGUE_STAGE_EX_PER_DIV[stage] ?? DEFAULT_EX_PER_DIV;
+  const chaosPerDivine =
+    typeof input.chaos_per_divine === "number" &&
+    Number.isFinite(input.chaos_per_divine) &&
+    input.chaos_per_divine > 0
+      ? input.chaos_per_divine
+      : null;
 
   const pool = input.pool ?? resolvePricingModPool(item, input.dataPath);
 
@@ -977,8 +983,6 @@ export function pricePoe2Item(input: {
       ...(enchantStats.length > 0 ? { stats: enchantStats } : {}),
       corrupted: item.corrupted ? true : undefined,
     });
-    const chaosPerDivine =
-      typeof input.chaos_per_divine === "number" && input.chaos_per_divine > 0 ? input.chaos_per_divine : null;
     const baseCaveat =
       "Unique items cannot be priced using rare affix-tier scoring. Check live Trade2 listings via tradeSearchUrl for accurate pricing.";
     const sellingTips = [
@@ -1005,7 +1009,7 @@ export function pricePoe2Item(input: {
       defenseCeilingRatio: null,
       totalResistance: resistances.total,
       resistances,
-      rateSource: typeof input.divine_in_exalted === "number" && input.divine_in_exalted > 0 ? "input" : "stage_default",
+      rateSource: hasValidInputDivRate ? "input" : "stage_default",
       chaosPerDivine,
       estimatedMinChaos: null,
       estimatedMaxChaos: null,
@@ -1197,30 +1201,38 @@ export function pricePoe2Item(input: {
     // Optional empirical calibration profile override (from backtest or live Trade2 DB calibration)
     const cal = input.calibration;
     if (cal) {
-      const g = typeof cal.globalMultiplier === "number" && cal.globalMultiplier > 0 ? cal.globalMultiplier : 1;
-      const s = cal.stageMultipliers?.[stage];
-      const b = cal.tierBandMultipliers?.[tierBand];
+      const finitePos = (v: unknown): number =>
+        typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 1;
+      const g = finitePos(cal.globalMultiplier);
+      const s = finitePos(cal.stageMultipliers?.[stage]);
+      const b = finitePos(cal.tierBandMultipliers?.[tierBand]);
       const bucketKey = pricingCalibrationBucketKey({ itemClass: resolvedClass, baseType: item.baseType, ilvl: item.ilvl });
-      const k = cal.bucketMultipliers?.[bucketKey];
-      const calMult =
-        g * (typeof s === "number" && s > 0 ? s : 1) * (typeof b === "number" && b > 0 ? b : 1) * (typeof k === "number" && k > 0 ? k : 1);
+      const k = finitePos(cal.bucketMultipliers?.[bucketKey]);
+      const calMult = g * s * b * k;
       minDiv *= calMult;
       maxDiv *= calMult;
     }
   }
 
-  const estimatedMinDiv = Math.round(minDiv * 100) / 100;
-  const estimatedMaxDiv = Math.round(maxDiv * 100) / 100;
-  const estimatedMinEx = Math.round(estimatedMinDiv * divRate);
-  const estimatedMaxEx = Math.round(estimatedMaxDiv * divRate);
+  const safeMinDiv = Math.max(0, minDiv);
+  const safeMaxDiv = Math.max(safeMinDiv, maxDiv);
+  const estimatedMinDiv = Math.round(safeMinDiv * 100) / 100;
+  const estimatedMaxDiv = Math.round(safeMaxDiv * 100) / 100;
+  // Derive ex and chaos amounts from unrounded div values so tiny/vendor prices
+  // do not suffer ±(0.005 * divRate) quantization distortion (e.g. 2 ex -> 4 ex at 350 ex/div).
+  const estimatedMinEx = Math.round(safeMinDiv * divRate);
+  const estimatedMaxEx = Math.round(safeMaxDiv * divRate);
 
-  const chaosPerDivine =
-    typeof input.chaos_per_divine === "number" && input.chaos_per_divine > 0 ? input.chaos_per_divine : null;
-  const estimatedMinChaos = chaosPerDivine ? Math.round(estimatedMinDiv * chaosPerDivine * 10) / 10 : null;
-  const estimatedMaxChaos = chaosPerDivine ? Math.round(estimatedMaxDiv * chaosPerDivine * 10) / 10 : null;
+  const estimatedMinChaos = chaosPerDivine ? Math.round(safeMinDiv * chaosPerDivine * 10) / 10 : null;
+  const estimatedMaxChaos = chaosPerDivine ? Math.round(safeMaxDiv * chaosPerDivine * 10) / 10 : null;
 
+  const canListInChaos =
+    tierBand !== "vendor" &&
+    chaosPerDivine !== null &&
+    estimatedMaxChaos !== null &&
+    estimatedMaxChaos >= 1;
   const recommendedListCurrency: ZeroCompPriceEstimate["recommendedListCurrency"] =
-    estimatedMinDiv >= 1 ? "divine" : chaosPerDivine ? "chaos" : "exalted";
+    estimatedMinDiv >= 1 ? "divine" : canListInChaos ? "chaos" : "exalted";
 
   // Every converted figure derives from the same rates, so an "equivalent" can never contradict them.
   const recommendedStartPrice =
@@ -1314,7 +1326,7 @@ export function pricePoe2Item(input: {
     defenseCeilingRatio,
     totalResistance,
     resistances,
-    rateSource: typeof input.divine_in_exalted === "number" && input.divine_in_exalted > 0 ? "input" : "stage_default",
+    rateSource: hasValidInputDivRate ? "input" : "stage_default",
     chaosPerDivine,
     estimatedMinChaos,
     estimatedMaxChaos,

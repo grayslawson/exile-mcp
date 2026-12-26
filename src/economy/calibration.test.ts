@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { checkPoe2Copy } from "../knowledge/glossary.js";
 import {
   buildLiveCalibrationProfile,
+  isDivineDenominatedFixture,
   loadLiveCalibrationObservations,
   loadLiveCalibrationProfile,
   loadPricingFixtures,
+  normalizeFixturesToDivineRate,
   recordLiveCalibrationObservation,
   runPricingBacktest,
   suggestCalibrationMultipliers,
@@ -205,5 +207,128 @@ describe("live calibration feedback loop", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("preserves tiny positive live calibration ratios instead of rounding them to zero and dropping them", () => {
+    const dir = mkdtempSync(join(tmpdir(), "exile-cal-tiny-"));
+    const file = join(dir, "observations.json");
+    try {
+      expect(
+        recordLiveCalibrationObservation(
+          { itemClass: "Rings", baseType: "Gold Ring", ilvl: 82, calibrationRatio: 0.0002 },
+          { filePath: file },
+        ),
+      ).toBe(true);
+      const loaded = loadLiveCalibrationObservations(file);
+      expect(loaded).toHaveLength(1);
+      expect(loaded[0]!.calibrationRatio).toBe(0.001);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("divine-rate normalization and rounding accuracy", () => {
+  it("re-anchors divine-denominated fixtures while pinning vendor and low early-map equipment in ex", () => {
+    const fixtures = loadPricingFixtures();
+    const vendor = fixtures.find((f) => f.id === "vendor-boots-no-ms")!;
+    const earlyEq = fixtures.find((f) => f.id === "early-wand-plus3-spell")!;
+    const meta = fixtures.find((f) => f.id === "meta-focus-high-es-spell")!;
+    const tablet = fixtures.find((f) => f.id === "early-tablet-magic-rarity-2mod")!;
+
+    expect(isDivineDenominatedFixture(vendor)).toBe(false);
+    expect(isDivineDenominatedFixture(earlyEq)).toBe(false);
+    expect(isDivineDenominatedFixture(meta)).toBe(true);
+    expect(isDivineDenominatedFixture(tablet)).toBe(true);
+
+    const normalized = normalizeFixturesToDivineRate(fixtures, 350);
+    const nVendor = normalized.find((f) => f.id === vendor.id)!;
+    const nEarlyEq = normalized.find((f) => f.id === earlyEq.id)!;
+    const nMeta = normalized.find((f) => f.id === meta.id)!;
+    const nTablet = normalized.find((f) => f.id === tablet.id)!;
+
+    expect(nVendor.divineInExalted).toBe(350);
+    expect(nVendor.observedMaxEx).toBe(vendor.observedMaxEx);
+    expect(nEarlyEq.observedMidEx).toBe(earlyEq.observedMidEx);
+    expect(nMeta.observedMidEx).toBe(Math.round(meta.observedMidEx * (350 / meta.divineInExalted)));
+    expect(nTablet.observedMidEx).toBe(Math.round(tablet.observedMidEx * (350 / tablet.divineInExalted)));
+
+    // Invalid target rates leave fixture values untouched
+    const unchanged = normalizeFixturesToDivineRate(fixtures, Number.POSITIVE_INFINITY);
+    expect(unchanged[0]!.divineInExalted).toBe(fixtures[0]!.divineInExalted);
+  });
+
+  it("keeps high range hit rate and Spearman rank order when backtesting at live Ex:Div rates (e.g. 350)", () => {
+    // Regression for Issue #251: naive liveDivineEx substitution without re-anchoring produced 58.1% range hit.
+    const report350 = runPricingBacktest({ liveDivineInExalted: 350 });
+    expect(report350.fixtureCount).toBe(31);
+    expect(report350.rangeHitRate).toBeGreaterThanOrEqual(0.9);
+    expect(report350.strictOverlapRate).toBeGreaterThanOrEqual(0.9);
+    expect(report350.tierOrderSpearman).toBeGreaterThanOrEqual(0.97);
+    expect(report350.medianAbsPctError).toBeLessThanOrEqual(0.2);
+
+    const report266 = runPricingBacktest({ liveDivineInExalted: 266 });
+    expect(report266.rangeHitRate).toBeGreaterThanOrEqual(0.9);
+    expect(report266.tierOrderSpearman).toBeGreaterThanOrEqual(0.97);
+  });
+
+  it("derives vendor ex prices from unrounded div values and avoids misleading chaos recommendations on bricks", () => {
+    const fixtures = loadPricingFixtures();
+    const vendorBoot = fixtures.find((f) => f.id === "vendor-boots-no-ms")!;
+    const vendorWaystone = fixtures.find((f) => f.id === "vendor-waystone-t5-bulk")!;
+
+    for (const rate of [45, 120, 266, 350, 500, 1000]) {
+      const bootEst = pricePoe2Item({
+        item_text: vendorBoot.itemText,
+        league_stage: "week1_2",
+        divine_in_exalted: rate,
+        chaos_per_divine: 22.5,
+      });
+      expect(bootEst.tierBand).toBe("vendor");
+      expect(bootEst.estimatedMinEx).toBe(0);
+      expect(bootEst.estimatedMaxEx).toBe(2);
+      expect(bootEst.recommendedListCurrency).toBe("exalted");
+
+      const wsEst = pricePoe2Item({
+        item_text: vendorWaystone.itemText,
+        league_stage: "week1_2",
+        divine_in_exalted: rate,
+        chaos_per_divine: 22.5,
+      });
+      expect(wsEst.tierBand).toBe("vendor");
+      expect(wsEst.estimatedMinEx).toBe(0);
+      expect(wsEst.estimatedMaxEx).toBeLessThanOrEqual(2);
+      expect(wsEst.estimatedMaxEx).toBeGreaterThanOrEqual(1);
+      expect(wsEst.recommendedListCurrency).toBe("exalted");
+    }
+  });
+
+  it("guards pricePoe2Item against non-finite divine/chaos rates and calibration multipliers", () => {
+    const meta = loadPricingFixtures().find((f) => f.category === "endgame_meta")!;
+    const est = pricePoe2Item({
+      item_text: meta.itemText,
+      league_stage: "week1_2",
+      divine_in_exalted: Number.POSITIVE_INFINITY,
+      chaos_per_divine: Number.NaN,
+      calibration: { globalMultiplier: Number.POSITIVE_INFINITY },
+    });
+    expect(est.rateSource).toBe("stage_default");
+    expect(est.chaosPerDivine).toBeNull();
+    expect(Number.isFinite(est.estimatedMinEx)).toBe(true);
+    expect(Number.isFinite(est.estimatedMaxEx)).toBe(true);
+    expect(est.estimatedMaxEx).toBeGreaterThan(0);
+
+    const tablet = loadPricingFixtures().find((f) => f.id === "meta-tablet-abyss-3mod")!;
+    const tabEst = pricePoe2Item({
+      item_text: tablet.itemText,
+      league_stage: "week1_2",
+      divine_in_exalted: Number.NaN,
+      chaos_per_divine: Number.POSITIVE_INFINITY,
+      calibration: { globalMultiplier: Number.NaN },
+    });
+    expect(tabEst.rateSource).toBe("stage_default");
+    expect(tabEst.chaosPerDivine).toBeNull();
+    expect(Number.isFinite(tabEst.estimatedMaxEx)).toBe(true);
+    expect(tabEst.estimatedMaxEx).toBeGreaterThan(0);
   });
 });
