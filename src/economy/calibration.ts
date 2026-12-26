@@ -105,6 +105,12 @@ export interface RunPricingBacktestOptions {
   dataPath?: string;
   league?: string;
   calibration?: PricingCalibrationProfile;
+  /**
+   * Optional live Ex:Div rate to evaluate fixtures against. When provided,
+   * divine-denominated observed bands are re-anchored proportionally while
+   * vendor floors and ex-denominated early-map equipment (<1.5 div) stay pinned in ex.
+   */
+  liveDivineInExalted?: number;
 }
 
 const CATEGORIES: readonly PricingFixtureCategory[] = [
@@ -249,12 +255,60 @@ function summarizeCategory(
 }
 
 /**
+ * Returns true when a fixture's observed price band scales with the Ex:Div rate
+ * rather than staying pinned in Exalted Orbs (vendor bricks and low early-map equipment).
+ */
+export function isDivineDenominatedFixture(fixture: PricingFixture): boolean {
+  if (fixture.category === "vendor") return false;
+  if (fixture.category === "endgame_meta" || fixture.category === "gg_zero_comp") return true;
+  if (/^Item Class:\s*(?:Tablets|Waystones)\b/im.test(fixture.itemText)) return true;
+  return fixture.divineInExalted > 0 && fixture.observedMidEx >= 1.5 * fixture.divineInExalted;
+}
+
+/**
+ * Re-anchors a fixture pack to a live Ex:Div rate so `estimate_vs_live` backtests
+ * compare divine-denominated estimates against proportionally scaled observed bands
+ * instead of comparing live-rate predictions against frozen snapshot ex prices.
+ */
+export function normalizeFixturesToDivineRate(
+  fixtures: readonly PricingFixture[],
+  targetDivineInExalted: number,
+): PricingFixture[] {
+  if (!Number.isFinite(targetDivineInExalted) || targetDivineInExalted <= 0) {
+    return fixtures.map((f) => ({ ...f }));
+  }
+  return fixtures.map((f) => {
+    if (!Number.isFinite(f.divineInExalted) || f.divineInExalted <= 0) {
+      return { ...f, divineInExalted: targetDivineInExalted };
+    }
+    if (f.divineInExalted === targetDivineInExalted) return { ...f };
+    const scale = isDivineDenominatedFixture(f) ? targetDivineInExalted / f.divineInExalted : 1;
+    const observedMinEx = Math.round(f.observedMinEx * scale);
+    const observedMidEx = Math.max(observedMinEx, Math.round(f.observedMidEx * scale));
+    const observedMaxEx = Math.max(observedMidEx, Math.round(f.observedMaxEx * scale));
+    return {
+      ...f,
+      divineInExalted: targetDivineInExalted,
+      observedMinEx,
+      observedMidEx,
+      observedMaxEx,
+    };
+  });
+}
+
+/**
  * Runs `pricePoe2Item` across every calibration fixture and computes range hit rate,
  * strict overlap rate, MdAPE, MAPE, log10 ratio RMSE, Spearman tier-order correlation,
  * and per-category breakdowns.
  */
 export function runPricingBacktest(opts: RunPricingBacktestOptions = {}): PricingBacktestReport {
-  const fixtures = opts.fixtures ?? loadPricingFixtures(opts.fixturesPath);
+  const rawFixtures = opts.fixtures ?? loadPricingFixtures(opts.fixturesPath);
+  const fixtures =
+    typeof opts.liveDivineInExalted === "number" &&
+    Number.isFinite(opts.liveDivineInExalted) &&
+    opts.liveDivineInExalted > 0
+      ? normalizeFixturesToDivineRate(rawFixtures, opts.liveDivineInExalted)
+      : rawFixtures;
   const rows: PricingBacktestRow[] = fixtures.map((f) => {
     const est = pricePoe2Item({
       item_text: f.itemText,
@@ -505,7 +559,7 @@ function normalizeLiveObservation(input: RecordLiveCalibrationInput, observedAt:
     itemClass,
     ilvl,
     ilvlBand: pricingIlvlBand(ilvl),
-    calibrationRatio: Math.round(ratio * 1000) / 1000,
+    calibrationRatio: Math.max(0.001, Math.round(ratio * 1000) / 1000),
     observedAt,
   };
 }

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { loadQuestsPack10 } from "../data/gamedata.js";
+import { loadBasesPack10, loadQuestsPack10 } from "../data/gamedata.js";
 import { lruGet, lruSet } from "../net/httpLimits.js";
 import { EngineError, NoEngineError, pobSetupCommand, resolveEngine, runOp } from "./engine.js";
 import {
@@ -12,6 +12,7 @@ import {
   type PobDamageBreakdown,
   type PobItemSlot,
 } from "./parser.js";
+import { isBurstOrNonAsScalingSkill } from "./jewels.js";
 import { isAutoScaledGrantedSkill, POE2_REMOVED_SUPPORTS_1_0 } from "./supports.js";
 import { analyzePobTree } from "./tree.js";
 
@@ -197,6 +198,31 @@ export interface PobCompareResult {
 
 export const POE2_MAX_CHARM_SLOTS = 6;
 export const POE2_SORCERY_WARD_MAX = 5000;
+/** Passive tree node ID for the Giant's Blood keystone (verified in data/tree-1.0.json.gz). */
+export const GIANTS_BLOOD_NODE_ID = 32349;
+
+const GIANTS_BLOOD_TYPES = new Set(["Two Hand Axe", "Two Hand Mace", "Two Hand Sword"]);
+const GIANTS_BLOOD_BASE_FALLBACK_RE =
+  /\b(?:two[- ]?hand(?:ed)?\s+(?:axe|mace|sword)|maul|great(?:maul|hammer|blade|sword|axe)|warhammer|sledgehammer|claymore|zweihander)\b/i;
+
+/** Returns true when Giant's Blood (node 32349) is actually allocated on the build's passive tree. */
+export function hasGiantsBloodKeystone(build: ParsedPobBuild): boolean {
+  return build.passiveNodeIds.includes(GIANTS_BLOOD_NODE_ID);
+}
+
+/** Returns true for Two-Handed Axes, Maces, and Swords eligible to be wielded in one hand with Giant's Blood. */
+export function isGiantsBloodOneHandableBase(base: string, dataPath?: string): boolean {
+  const clean = base.trim();
+  if (!clean) return false;
+  try {
+    const bases = loadBasesPack10(dataPath).bases;
+    const entry = bases[clean];
+    if (entry) return Boolean(entry.weapon && GIANTS_BLOOD_TYPES.has(entry.type));
+  } catch {
+    // Fall back to base-name heuristic when bases pack is unavailable.
+  }
+  return GIANTS_BLOOD_BASE_FALLBACK_RE.test(clean);
+}
 
 export const POE2_CLASSES_AND_ASCENDANCIES: Readonly<Record<string, readonly string[]>> = {
   Warrior: ["Warbringer", "Titan", "Smith of Kitava"],
@@ -455,10 +481,19 @@ function findJewelIssues(
   buildLevel: number,
   damageBreakdown: PobDamageBreakdown,
   ascendancy = "",
+  isBurstOrNonAs = false,
 ): string[] {
   const flags: string[] = [];
   if (jewel.rarity === "rare" && jewel.ilvl > 0 && jewel.ilvl < 70 && buildLevel >= 85) {
     flags.push(`low_ilvl (ilvl ${jewel.ilvl} on lv${buildLevel} build)`);
+  }
+
+  if (jewel.rarity === "rare" && isBurstOrNonAs) {
+    for (const mod of jewel.explicits) {
+      if (/\b\d+%\s+increased\s+Attack\s+Speed\b/i.test(mod)) {
+        flags.push(`low_value_attack_speed_for_burst_skill (${mod})`);
+      }
+    }
   }
 
   const isRitualistBleed = /\britualist\b/i.test(ascendancy);
@@ -1017,7 +1052,13 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
   const activeWeapon2 = swapSetIsPrimary ? weapon2Alt : weapon2;
   const activeWeapon2Slot = swapSetIsPrimary && activeAltW2Slot ? activeAltW2Slot : "Weapon 2";
   const inactiveWeapon2Swap = swapSetIsPrimary ? weapon2 : (weapon2Alt ?? build.items.find((i) => i.slot === "Weapon 2 Swap"));
-  const weapon1Is1H = activeWeapon1 ? isOneHandedWeaponBase(activeWeapon1.base) : false;
+  const giantsBlood = hasGiantsBloodKeystone(build);
+  const weapon1IsGiantsBlood2H = Boolean(
+    giantsBlood && activeWeapon1 && isGiantsBloodOneHandableBase(activeWeapon1.base),
+  );
+  const weapon1Is1H = activeWeapon1
+    ? isOneHandedWeaponBase(activeWeapon1.base) || weapon1IsGiantsBlood2H
+    : false;
   const weapon2MissingWith1H = Boolean(
     activeWeapon1 &&
       weapon1Is1H &&
@@ -1044,9 +1085,14 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
       );
     }
   }
+  if (giantsBlood) {
+    notable_interactions.push(
+      `Giant's Blood allocated (node ${GIANTS_BLOOD_NODE_ID}) — Two-Handed Axes, Maces, and Swords can be wielded in one hand (triple Martial Weapon attribute requirements; inherent Life granted by Strength is halved).`,
+    );
+  }
   if (weapon2MissingWith1H) {
     notable_interactions.push(
-      `Main-set ${activeWeapon2Slot} is empty while wielding 1H ${activeWeapon1!.name} (${activeWeapon1!.base})${
+      `Main-set ${activeWeapon2Slot} is empty while wielding ${weapon1IsGiantsBlood2H ? "Giant's Blood 1-handed 2H" : "1H"} ${activeWeapon1!.name} (${activeWeapon1!.base})${
         inactiveWeapon2Swap ? `; ${inactiveWeapon2Swap.slot} holds ${inactiveWeapon2Swap.name} (${inactiveWeapon2Swap.base})` : ""
       }.`,
     );
@@ -1122,6 +1168,15 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
   const tree = analyzePobTree(build);
   const socketNameByNode = new Map(tree.jewel_sockets.map((s) => [s.node_id, s.socket_name]));
 
+  const mainGroup =
+    (build.mainSkillGroup != null ? build.skillGroups[build.mainSkillGroup] : undefined) ??
+    build.skillGroups.find((g) => g.enabled && g.gems.some((gm) => gm.name === build.mainSkill));
+  const isBurstOrNonAs = isBurstOrNonAsScalingSkill(build.mainSkill, {
+    dominantProfile: damage_breakdown.dominant_profile,
+    mainSkillGroupGems: mainGroup?.gems,
+    stats: s,
+  });
+
   const jewel_summary: PobAuditJewelEntry[] = (build.jewels ?? []).map((j) => ({
     node_id: j.nodeId,
     ...(socketNameByNode.get(j.nodeId) ? { socket_name: socketNameByNode.get(j.nodeId) } : {}),
@@ -1131,7 +1186,7 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
     ilvl: j.ilvl,
     corrupted: j.corrupted,
     mods: [...j.implicits, ...j.explicits],
-    flags: findJewelIssues(j, build.level, damage_breakdown, build.ascendancy),
+    flags: findJewelIssues(j, build.level, damage_breakdown, build.ascendancy, isBurstOrNonAs),
   }));
 
   const tree_summary: PobAuditResult["tree_summary"] = {
@@ -1229,14 +1284,16 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
     );
   }
 
-  // 3. Empty Main-Set Off-Hand (1H Weapon + empty Weapon 2) or empty core slot
+  // 3. Empty Main-Set Off-Hand (1H Weapon or Giant's Blood 2H + empty Weapon 2) or empty core slot
   if (weapon2MissingWith1H) {
     pushBottleneck(
       "defence",
-      `Empty main-set off-hand (${activeWeapon2Slot}) while wielding 1H ${activeWeapon1!.name} (${activeWeapon1!.base})${
+      `Empty main-set off-hand (${activeWeapon2Slot}) while wielding ${weapon1IsGiantsBlood2H ? "Giant's Blood 1-handed 2H" : "1H"} ${activeWeapon1!.name} (${activeWeapon1!.base})${
         inactiveWeapon2Swap ? `; ${inactiveWeapon2Swap.slot} has ${inactiveWeapon2Swap.name} (${inactiveWeapon2Swap.base})` : ""
       }`,
-      `Equip a Tower Shield, Crest Shield, Targe, or Buckler (Armour/Evasion/ES, ${is_ci ? "Energy Shield" : "Life, Chaos Res"}, up to 50% Block) or Focus/Sceptre/Trap in main-set ${activeWeapon2Slot}, or confirm main skill is intentionally locked to Weapon Set 2 with Sacred Flame.`,
+      weapon1IsGiantsBlood2H
+        ? `Equip a Shield/Targe (up to 50% Block) or a second Two-Handed Axe/Mace/Sword in main-set ${activeWeapon2Slot} (note Giant's Blood triples Martial Weapon attribute requirements).`
+        : `Equip a Tower Shield, Crest Shield, Targe, or Buckler (Armour/Evasion/ES, ${is_ci ? "Energy Shield" : "Life, Chaos Res"}, up to 50% Block) or Focus/Sceptre/Trap in main-set ${activeWeapon2Slot}, or confirm main skill is intentionally locked to Weapon Set 2 with Sacred Flame.`,
       "Reclaims an entire open equipment slot for major Physical EHP (Block/Armour) or offensive aura/extra-damage scaling.",
     );
   } else if (actionableEmptySlots.length > 0 && build.items.length >= 3) {
@@ -1309,10 +1366,16 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
       modList.some((m) => /Adds \d+ to \d+ (?:Cold|Lightning) damage/i.test(m));
     const needsChaosRes = !is_ci && chaosRes < 75;
     if (needsChaosRes || hasDeadOrLowEleOnBleed) {
+      const mirrorStatPriority = isBurstOrNonAs
+        ? `T1 flat Physical/Rarity/${is_ci ? "Energy Shield" : "Life"}${damage_breakdown.dominant_profile === "bleed_dot" ? "/Resistances" : ""}`
+        : `T1 flat Physical/Attack Speed/${is_ci ? "Energy Shield" : "Life"}`;
+      const mirrorBurstNote = isBurstOrNonAs
+        ? ` (prioritize per-hit/DoT magnitude, +gem levels, Rarity, and survivability over Attack Speed for ${build.mainSkill || "this burst/bleed skill"})`
+        : "";
       pushBottleneck(
         "offence",
         `High-leverage Kalandra's Touch mirror slot: ${r.slot} (${r.name}, ${r.base}) counts 2x for every mod`,
-        `Prioritize upgrading ${r.slot} with T1 flat Physical/Attack Speed/${is_ci ? "Energy Shield" : "Life"}${needsChaosRes ? ` and +${Math.ceil((75 - chaosRes) / 2)}% more Chaos Res` : ""} — every upgrade is doubled by Kalandra's Touch.`,
+        `Prioritize upgrading ${r.slot} with ${mirrorStatPriority}${needsChaosRes ? ` and +${Math.ceil((75 - chaosRes) / 2)}% more Chaos Res` : ""}${mirrorBurstNote} — every upgrade is doubled by Kalandra's Touch.`,
         "Highest per-slot stat leverage in the build because Ring 2 affixes are mirrored onto Ring 1.",
       );
     }
@@ -1445,9 +1508,6 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
   }
 
   // 9. Main skill support links (skip Ascendancy/item-granted skills whose sockets auto-scale with level)
-  const mainGroup =
-    (build.mainSkillGroup != null ? build.skillGroups[build.mainSkillGroup] : undefined) ??
-    build.skillGroups.find((g) => g.enabled && g.gems.some((gm) => gm.name === build.mainSkill));
   const supportCount = mainGroup ? mainGroup.gems.filter((g) => g.enabled && g.isSupport).length : 0;
   if (mainGroup && supportCount < 5 && build.level >= 80 && !isAutoScaledGrantedSkill(mainGroup, build.mainSkill)) {
     pushBottleneck(

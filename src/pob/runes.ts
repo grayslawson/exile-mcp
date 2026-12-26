@@ -69,8 +69,19 @@ export const POE2_SOCKETABLE_LIMITS: Readonly<Record<string, number>> = {
   "Serle's Triumph": 1,
 };
 
+const POE2_SOCKETABLE_LIMITS_LOWER = new Map<string, number>(
+  Object.entries(POE2_SOCKETABLE_LIMITS).map(([k, v]) => [k.toLowerCase(), v]),
+);
+
+function normalizeSocketedRuneName(raw: string): string {
+  return raw
+    .replace(/^Rune:\s*/i, "")
+    .replace(/\s*\([^)]*crafted mods?\)\s*$/i, "")
+    .trim();
+}
+
 export function canSocketLimitedRune(name: string, alreadySocketedCount: number): boolean {
-  const limit = POE2_SOCKETABLE_LIMITS[name];
+  const limit = POE2_SOCKETABLE_LIMITS_LOWER.get(normalizeSocketedRuneName(name).toLowerCase());
   if (limit === undefined) return true;
   return alreadySocketedCount < limit;
 }
@@ -84,8 +95,8 @@ export const POE2_RUNES_AND_CORES: readonly RuneDef[] = [
   {
     name: "Soul Core of Citaqualotl",
     slot: "armour",
-    allEleRes: 10,
-    notes: "Armour: all Elemental Resistances (Note: Soul Core of Puhuarte grants +1% max Fire Res, not all Elemental Resistances; gap solver models +10% all-ele socket budget)",
+    allEleRes: 6,
+    notes: "Armour: +6% to all Elemental Resistances in 1.0.0 (Soul Core of Puhuarte grants +2% max Fire Res on Gloves, not all Elemental Resistances)",
   },
   {
     name: "Body Rune",
@@ -342,17 +353,26 @@ export function solveResistAndAttrGaps(input: GapSolverInput): GapSolverResult {
   };
 
   while (used < socketsAvailable) {
-    const eleDeficitCount = (rem.fire > 0 ? 1 : 0) + (rem.cold > 0 ? 1 : 0) + (rem.lightning > 0 ? 1 : 0);
-    if (eleDeficitCount >= 2) {
-      rem.fire = Math.max(0, rem.fire - 10);
-      rem.cold = Math.max(0, rem.cold - 10);
-      rem.lightning = Math.max(0, rem.lightning - 10);
-      add("Soul Core of Citaqualotl (+10% all ele)", "Closes multiple elemental deficits in 1 socket");
+    const allEleGain = Math.min(rem.fire, 6) + Math.min(rem.cold, 6) + Math.min(rem.lightning, 6);
+    const singleEleOptions = [
+      { key: "fire" as const, gain: Math.min(rem.fire, 14), rune: "Desert Rune (+14% Fire Res)", reason: "Caps Fire Resistance" },
+      { key: "cold" as const, gain: Math.min(rem.cold, 14), rune: "Glacial Rune (+14% Cold Res)", reason: "Caps Cold Resistance" },
+      { key: "lightning" as const, gain: Math.min(rem.lightning, 14), rune: "Storm Rune (+14% Lightning Res)", reason: "Caps Lightning Resistance" },
+    ].sort((a, b) => b.gain - a.gain);
+    const bestSingle = singleEleOptions[0]!;
+
+    if (allEleGain > 0 || bestSingle.gain > 0) {
+      if (allEleGain > bestSingle.gain) {
+        rem.fire = Math.max(0, rem.fire - 6);
+        rem.cold = Math.max(0, rem.cold - 6);
+        rem.lightning = Math.max(0, rem.lightning - 6);
+        add("Soul Core of Citaqualotl (+6% all ele)", "Closes more total elemental deficit in 1 socket");
+      } else {
+        rem[bestSingle.key] = Math.max(0, rem[bestSingle.key] - 14);
+        add(bestSingle.rune, bestSingle.reason);
+      }
       continue;
     }
-    if (rem.fire > 0) { rem.fire = Math.max(0, rem.fire - 14); add("Desert Rune (+14% Fire Res)", "Caps Fire Resistance"); continue; }
-    if (rem.cold > 0) { rem.cold = Math.max(0, rem.cold - 14); add("Glacial Rune (+14% Cold Res)", "Caps Cold Resistance"); continue; }
-    if (rem.lightning > 0) { rem.lightning = Math.max(0, rem.lightning - 14); add("Storm Rune (+14% Lightning Res)", "Caps Lightning Resistance"); continue; }
     if (rem.chaos > 0) { rem.chaos = Math.max(0, rem.chaos - 13); add("Soul Core of Tacati (+13% Chaos Res)", "Closes Chaos Resistance gap"); continue; }
     if (rem.str > 0) { rem.str = Math.max(0, rem.str - 15); add("Robust Rune (+15 Str)", "Fixes Strength requirement"); continue; }
     if (rem.dex > 0) { rem.dex = Math.max(0, rem.dex - 15); add("Adept Rune (+15 Dex)", "Fixes Dexterity requirement"); continue; }
@@ -444,6 +464,18 @@ function normalizeRuneSlotQuery(slotRaw?: string): { slotKeys: string[]; label: 
   if (s === "quarterstaff" || s === "warstaff" || s === "weapon.warstaff") {
     return { slotKeys: ["quarterstaff", "warstaff", "weapon"], label: "quarterstaff", isWeapon: true };
   }
+  if (s === "sword" || s === "weapon.sword" || s === "weapon.twosword" || s === "weapon.onesword") {
+    return { slotKeys: ["sword", "weapon"], label: "sword", isWeapon: true };
+  }
+  if (s === "axe" || s === "weapon.axe" || s === "weapon.twoaxe" || s === "weapon.oneaxe") {
+    return { slotKeys: ["axe", "weapon"], label: "axe", isWeapon: true };
+  }
+  if (s === "mace" || s === "weapon.mace" || s === "weapon.twomace" || s === "weapon.onemace") {
+    return { slotKeys: ["mace", "weapon"], label: "mace", isWeapon: true };
+  }
+  if (s === "dagger" || s === "weapon.dagger") return { slotKeys: ["dagger", "weapon"], label: "dagger", isWeapon: true };
+  if (s === "claw" || s === "weapon.claw") return { slotKeys: ["claw", "weapon"], label: "claw", isWeapon: true };
+  if (s === "flail" || s === "weapon.flail") return { slotKeys: ["flail", "weapon"], label: "flail", isWeapon: true };
   if (s.includes("helmet") || s === "helm") return { slotKeys: ["helmet", "armour"], label: "helmet", isWeapon: false };
   if (s.includes("body") || s === "chest") return { slotKeys: ["body armour", "armour"], label: "body armour", isWeapon: false };
   if (s.includes("glove")) return { slotKeys: ["gloves", "armour"], label: "gloves", isWeapon: false };
@@ -453,6 +485,7 @@ function normalizeRuneSlotQuery(slotRaw?: string): { slotKeys: string[]; label: 
   if (s.includes("buckler")) return { slotKeys: ["buckler", "armour"], label: "buckler", isWeapon: false };
   if (s.includes("armour")) return { slotKeys: ["armour"], label: "armour", isWeapon: false };
   if (s.includes("weapon 2") || s.includes("offhand")) return { slotKeys: ["armour", "quiver", "shield", "focus"], label: "armour", isWeapon: false };
+  if (s === "weapon 1" || s === "weapon 1 swap" || s === "weapon 1 set 3") return { slotKeys: ["weapon"], label: s, isWeapon: true };
   return { slotKeys: ["weapon", "bow"], label: s || "weapon", isWeapon: true };
 }
 
@@ -506,7 +539,13 @@ function inferBuildContextForRunes(build: ParsedPobBuild | null, preferredKeys: 
       activeSkillNames: [],
     };
   }
-  const wpn = build.items.find((i) => !i.isSwap && /^weapon 1$/i.test(i.slot));
+  const activeWeaponSet = build.activeWeaponSet ?? (build.useSecondWeaponSet ? 2 : 1);
+  const altSuffix = activeWeaponSet === 3 ? " Set 3" : activeWeaponSet === 2 ? " Swap" : null;
+  const wpn1 = build.items.find((i) => !i.isSwap && /^weapon 1$/i.test(i.slot));
+  const wpn =
+    wpn1 ??
+    (altSuffix ? build.items.find((i) => !i.isSwap && i.slot.toLowerCase() === `weapon 1${altSuffix.toLowerCase()}`) : undefined) ??
+    build.items.find((i) => !i.isSwap && /^weapon 1/i.test(i.slot));
   const wpnMods = [...(wpn?.implicits ?? []), ...(wpn?.explicits ?? [])];
   let localPhysPct = 0;
   for (const m of wpnMods) {
@@ -594,9 +633,29 @@ export async function compareRunes(
   const basePhysAvg = params.weapon_base_phys_avg ?? ctx.weaponBasePhysAvg;
   const alreadySocketed = params.already_socketed_runes ?? ctx.alreadySocketed;
   const alreadyCounts = new Map<string, number>();
-  for (const r of alreadySocketed) {
-    const lower = r.trim().toLowerCase();
+  const alreadyLimitIdCounts = new Map<string, { count: number; names: string[] }>();
+  const limitIdsByRuneLower = new Map<string, Set<string>>();
+  for (const [rName, slotMap] of Object.entries(pack.runes)) {
+    const ids = new Set<string>();
+    for (const slotEntry of Object.values(slotMap)) {
+      if (slotEntry.limitId) ids.add(slotEntry.limitId);
+    }
+    if (ids.size > 0) limitIdsByRuneLower.set(rName.toLowerCase(), ids);
+  }
+  for (const rawRune of alreadySocketed) {
+    const clean = normalizeSocketedRuneName(rawRune);
+    if (!clean) continue;
+    const lower = clean.toLowerCase();
     alreadyCounts.set(lower, (alreadyCounts.get(lower) ?? 0) + 1);
+    const groupIds = limitIdsByRuneLower.get(lower);
+    if (groupIds) {
+      for (const lid of groupIds) {
+        const rec = alreadyLimitIdCounts.get(lid) ?? { count: 0, names: [] };
+        rec.count++;
+        if (!rec.names.includes(clean)) rec.names.push(clean);
+        alreadyLimitIdCounts.set(lid, rec);
+      }
+    }
   }
 
   const league = params.league?.trim() || "Conquerors of Wraeclast";
@@ -694,10 +753,12 @@ export async function compareRunes(
   for (const { runeName, slotMatched, entry } of matchedRunes) {
     const lowerName = runeName.toLowerCase();
 
-    const limit = entry.limit ?? null;
+    const limit = entry.limit ?? POE2_SOCKETABLE_LIMITS_LOWER.get(lowerName) ?? null;
     const isSocketBound = Boolean(entry.isSocketBound);
     const existingCount = alreadyCounts.get(lowerName) ?? 0;
-    const blockedByLimit = limit !== null && existingCount >= limit;
+    const groupRecord = entry.limitId ? alreadyLimitIdCounts.get(entry.limitId) : undefined;
+    const effectiveCount = groupRecord ? Math.max(existingCount, groupRecord.count) : existingCount;
+    const blockedByLimit = limit !== null && effectiveCount >= limit;
 
     let dpsPct: number | null = null;
     let ehpPct: number | null = null;
@@ -708,7 +769,14 @@ export async function compareRunes(
     const notes: string[] = [];
 
     if (blockedByLimit) {
-      notes.push(`Blocked by limit (${existingCount}/${limit} already socketed on build).`);
+      const otherGroupNames = groupRecord?.names.filter((n) => n.toLowerCase() !== lowerName) ?? [];
+      if (otherGroupNames.length > 0 && entry.limitId) {
+        notes.push(
+          `Blocked by shared ${entry.limitId} limit (${effectiveCount}/${limit}; already socketed: ${otherGroupNames.join(", ")}).`,
+        );
+      } else {
+        notes.push(`Blocked by limit (${existingCount}/${limit} already socketed on build).`);
+      }
     }
     if (isSocketBound) {
       notes.push("Socket-bound: permanently binds to the item's socket when inserted.");

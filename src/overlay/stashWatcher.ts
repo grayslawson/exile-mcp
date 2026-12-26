@@ -6,6 +6,8 @@ const MAX_STASH_RESPONSE_BYTES = 8 * 1024 * 1024; // 8 MiB
 const DEFAULT_GGG_API_BASE = "https://api.pathofexile.com";
 const DEFAULT_MIN_POLL_GAP_MS = 10_000;
 
+export type StashModEntry = string | { description?: string; text?: string };
+
 export interface OfficialStashItem {
   id: string;
   name?: string;
@@ -17,10 +19,12 @@ export interface OfficialStashItem {
   corrupted?: boolean;
   fractured?: boolean;
   properties?: Array<{ name?: string; values?: Array<[string, number]> }>;
-  implicitMods?: string[];
-  explicitMods?: string[];
-  fracturedMods?: string[];
-  enchantMods?: string[];
+  implicitMods?: StashModEntry[];
+  explicitMods?: StashModEntry[];
+  craftedMods?: StashModEntry[];
+  enchantMods?: StashModEntry[];
+  fracturedMods?: StashModEntry[];
+  desecratedMods?: StashModEntry[];
 }
 
 export interface LiquidWealthSummary {
@@ -151,6 +155,41 @@ export function parseStashRateLimitDelayMs(headers: { get(name: string): string 
   return { delayMs: maxDelayMs, summary };
 }
 
+function stripPoe2Markup(raw: string): string {
+  return raw
+    .replace(/<[^>]+>\{([^}]+)\}/g, "$1")
+    .replace(/\[([^\]|]+)\|([^\]]+)\]/g, "$2")
+    .replace(/\[([^\]]+)\]/g, "$1");
+}
+
+/**
+ * Normalizes PoE 2 / Trade2 mod arrays (plain strings or `{ description, text }` objects)
+ * into clean single-line strings, stripping bracket markup and splitting embedded newlines.
+ */
+export function normalizeModLines(mods: readonly StashModEntry[] | undefined): string[] {
+  if (!Array.isArray(mods) || mods.length === 0) return [];
+  const out: string[] = [];
+  for (const entry of mods) {
+    let raw: string | undefined;
+    if (typeof entry === "string") {
+      raw = entry;
+    } else if (entry && typeof entry === "object") {
+      const obj = entry as { description?: unknown; text?: unknown };
+      if (typeof obj.description === "string") {
+        raw = obj.description;
+      } else if (typeof obj.text === "string") {
+        raw = obj.text;
+      }
+    }
+    if (!raw) continue;
+    for (const part of raw.split(/\r?\n/)) {
+      const cleaned = stripPoe2Markup(part).replace(/[ \t]+/g, " ").trim();
+      if (cleaned) out.push(cleaned);
+    }
+  }
+  return out;
+}
+
 /** Converts an official GGG stash-tab item JSON object into PoE 2 Ctrl+C text for pricing. */
 export function stashItemToPoe2Text(item: OfficialStashItem): string {
   const rarity = FRAME_TO_RARITY[item.frameType ?? 0] ?? "Rare";
@@ -179,17 +218,26 @@ export function stashItemToPoe2Text(item: OfficialStashItem): string {
     lines.push("--------");
   }
 
-  if (item.implicitMods?.length) {
-    for (const m of item.implicitMods) lines.push(`${m} (implicit)`);
+  const enchantMods = normalizeModLines(item.enchantMods);
+  if (enchantMods.length) {
+    for (const m of enchantMods) lines.push(`${m} (enchant)`);
     lines.push("--------");
   }
 
-  if (item.fracturedMods?.length) {
-    for (const m of item.fracturedMods) lines.push(`${m} (fractured)`);
+  const implicitMods = normalizeModLines(item.implicitMods);
+  if (implicitMods.length) {
+    for (const m of implicitMods) lines.push(`${m} (implicit)`);
+    lines.push("--------");
   }
-  if (item.explicitMods?.length) {
-    for (const m of item.explicitMods) lines.push(m);
-  }
+
+  const fracturedMods = normalizeModLines(item.fracturedMods);
+  for (const m of fracturedMods) lines.push(`${m} (fractured)`);
+  const explicitMods = normalizeModLines(item.explicitMods);
+  for (const m of explicitMods) lines.push(m);
+  const desecratedMods = normalizeModLines(item.desecratedMods);
+  for (const m of desecratedMods) lines.push(`${m} (desecrated)`);
+  const craftedMods = normalizeModLines(item.craftedMods);
+  for (const m of craftedMods) lines.push(`${m} (crafted)`);
   if (item.corrupted) {
     lines.push("--------");
     lines.push("Corrupted");

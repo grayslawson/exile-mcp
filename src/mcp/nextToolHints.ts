@@ -59,6 +59,12 @@ export const NEXT_TOOL_HINT_RULES: Readonly<Record<string, NextToolHintRule>> = 
     emptyHints: [{ tool: "poe2_search_knowledge", hint: "broader keyword search (include_wiki adds poe2wiki.net)" }],
     errorHints: [{ tool: "poe2_search_knowledge", hint: "broader keyword search" }],
   },
+  poe2_entity: {
+    errorHints: [
+      { tool: "poe2_search_knowledge", hint: "broader keyword search across bundled data" },
+      { tool: "poe2_mod_pool", hint: "list the full mod pool for an item base" },
+    ],
+  },
   poe2_check_copy: {},
 
   // ---- crafting --------------------------------------------------------
@@ -184,6 +190,17 @@ export const NEXT_TOOL_HINT_RULES: Readonly<Record<string, NextToolHintRule>> = 
       { tool: "poe2_pob_audit", hint: "confirm socket states" },
     ],
   },
+  poe2_jewel_recommend: {
+    isEmpty: (p) => isEmptyArray(p, "recommendations"),
+    emptyHints: [
+      { tool: "poe2_pob_audit", hint: "inspect equipped jewels and sockets" },
+      { tool: "poe2_whatif", hint: "test a specific jewel socket swap" },
+    ],
+    errorHints: [
+      { tool: "poe2_pob_audit", hint: "audit the build and jewel sockets first" },
+      { tool: "poe2_trade_url", hint: "build a jewel Trade2 URL manually" },
+    ],
+  },
   poe2_upgrade_efficiency: {
     errorHints: [
       { tool: "poe2_trade_upgrade", hint: "single-slot PoB upgrade search" },
@@ -223,6 +240,11 @@ export const NEXT_TOOL_HINT_RULES: Readonly<Record<string, NextToolHintRule>> = 
   },
   poe2_boss_ev: {},
   poe2_boss_readiness: {
+    isEmpty: (p) => p.verdict === "unknown",
+    emptyHints: [
+      { tool: "poe2_pob_audit", hint: "supply a PoB2 export for build stats" },
+      { tool: "poe2_boss_ev", hint: "boss EV without a build" },
+    ],
     errorHints: [
       { tool: "poe2_boss_ev", hint: "boss EV without a build" },
       { tool: "poe2_pob_audit", hint: "get build stats first" },
@@ -518,6 +540,17 @@ export const NEXT_TOOL_HINT_RULES: Readonly<Record<string, NextToolHintRule>> = 
   poe2_submit_feedback: {},
   poe2_memory: {
     errorHints: [{ tool: "poe2_module", hint: 'describe("poe2_memory") for valid actions' }],
+  },
+  poe2_client_log: {
+    isEmpty: (p) => isZero(p, "parsed") || isEmptyArray(p, "events"),
+    emptyHints: [
+      { tool: "poe2_memory", hint: "check saved paths or session preferences" },
+      { tool: "poe2_pob_audit", hint: "audit a PoB2 build export instead" },
+    ],
+    errorHints: [
+      { tool: "poe2_memory", hint: "check saved file paths and league profile" },
+      { tool: "poe2_module", hint: 'describe("poe2_client_log") for input options' },
+    ],
   },
 };
 

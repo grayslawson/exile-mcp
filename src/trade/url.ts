@@ -641,6 +641,7 @@ export interface Trade2StatDictionaryEntry {
   localId?: string;
   localScope?: "weapon" | "armour" | "shield" | "sceptre";
   beltImplicitId?: string;
+  sanctumId?: string;
   text: string;
   aliases?: readonly string[];
 }
@@ -1088,8 +1089,15 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
   },
   {
     id: "explicit.stat_2250533757",
+    sanctumId: "sanctum.stat_1416455556",
     text: "#% increased Movement Speed",
-    aliases: ["increased movement speed", "movement speed", "move speed"],
+    aliases: [
+      "increased movement speed",
+      "movement speed",
+      "move speed",
+      "players have #% increased movement speed",
+      "players have increased movement speed",
+    ],
   },
   {
     id: "explicit.stat_587431675",
@@ -1985,6 +1993,46 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
     text: "Strikes deal Splash Damage",
     aliases: ["strikes deal splash", "splash damage"],
   },
+  {
+    id: "explicit.stat_2081918629",
+    text: "#% increased effect of Socketed Augment Items",
+    aliases: ["increased effect of socketed augment items", "effect of socketed augment items"],
+  },
+  {
+    id: "explicit.stat_2044810874",
+    text: "This item gains bonuses from Socketed Items as though it was a Shield",
+  },
+  {
+    id: "explicit.stat_1458343515",
+    text: "This item gains bonuses from Socketed Items as though it was a Helmet",
+  },
+  {
+    id: "explicit.stat_1087787187",
+    text: "This item gains bonuses from Socketed Items as though it was a Body Armour",
+  },
+  {
+    id: "explicit.stat_1856590738",
+    text: "This item gains bonuses from Socketed Items as though it was Gloves",
+  },
+  {
+    id: "explicit.stat_2733960806",
+    text: "This item gains bonuses from Socketed Items as though it was Boots",
+  },
+  {
+    id: "explicit.stat_2709367754",
+    text: "Gain # Rage on Melee Hit",
+    aliases: ["rage on melee hit", "gain rage on melee hit"],
+  },
+  {
+    id: "explicit.stat_1594812856",
+    text: "#% increased Damage with Warcries",
+    aliases: ["increased damage with warcries", "damage with warcries", "warcry damage"],
+  },
+  {
+    id: "explicit.stat_3003542304",
+    text: "Projectiles have #% chance for an additional Projectile when Forking",
+    aliases: ["chance for an additional projectile when forking", "additional projectile when forking"],
+  },
 ];
 
 const TRADE2_STAT_ID_RE =
@@ -2196,10 +2244,15 @@ export function clearTrade2DynamicStatsRegistry(): void {
 function pickDynamicStatEntry(
   candidates: readonly DynamicTrade2StatEntry[],
   domain?: Trade2StatDomainOverride,
+  ctx?: StatResolveContext,
 ): DynamicTrade2StatEntry {
   if (domain) {
     const exactDomain = candidates.find((c) => c.domain === domain);
     if (exactDomain) return exactDomain;
+  }
+  if (isSanctumRelicScope(ctx)) {
+    const sanctumHit = candidates.find((c) => c.domain === "sanctum");
+    if (sanctumHit) return sanctumHit;
   }
   for (const pref of DYNAMIC_DOMAIN_PRIORITY) {
     const hit = candidates.find((c) => c.domain === pref);
@@ -2300,6 +2353,14 @@ function isBeltScope(ctx?: StatResolveContext): boolean {
   return cat.includes("belt") || (baseEntry?.type ?? "").toLowerCase() === "belt" || /\bbelt\b|\bsash\b/.test(base);
 }
 
+function isSanctumRelicScope(ctx?: StatResolveContext): boolean {
+  const cat = (ctx?.category ?? "").toLowerCase();
+  const base = (ctx?.base_type ?? "").toLowerCase();
+  const baseEntry = ctx?.base_type ? lookupBase(ctx.base_type) : undefined;
+  const resolvedType = (baseEntry?.type ?? "").toLowerCase();
+  return cat.startsWith("sanctum") || resolvedType.includes("relic") || /\brelic\b/.test(base);
+}
+
 function stripStatDomainTag(raw: string): { cleaned: string; domain?: Trade2StatDomainOverride } {
   let domain: Trade2StatDomainOverride | undefined;
   let cleaned = raw
@@ -2326,6 +2387,9 @@ function applyStatDomainOverride(id: string, domain?: Trade2StatDomainOverride):
 }
 
 function pickEntryId(entry: Trade2StatDictionaryEntry, rawText: string, ctx?: StatResolveContext): string {
+  if (entry.sanctumId && isSanctumRelicScope(ctx)) {
+    return entry.sanctumId;
+  }
   if (entry.beltImplicitId && isBeltScope(ctx)) {
     return entry.beltImplicitId;
   }
@@ -2370,8 +2434,10 @@ export function resolveTrade2StatId(raw: string, ctx?: StatResolveContext): Stat
       (e) =>
         e.id === rewrittenId ||
         e.localId === rewrittenId ||
+        e.sanctumId === rewrittenId ||
         e.id === trimmed ||
         e.localId === trimmed ||
+        e.sanctumId === trimmed ||
         e.id === domainCanonical(rewrittenId) ||
         e.localId === domainCanonical(rewrittenId) ||
         e.id === domainCanonical(trimmed) ||
@@ -2422,6 +2488,12 @@ export function resolveTrade2StatId(raw: string, ctx?: StatResolveContext): Stat
 
   const exact = EXACT_STAT_MAP.get(folded);
   if (exact) {
+    if (!domain && !exact.sanctumId && isSanctumRelicScope(ctx)) {
+      const sanctumDyn = DYNAMIC_STATS_MAP.get(folded)?.find((c) => c.domain === "sanctum");
+      if (sanctumDyn) {
+        return { id: sanctumDyn.id, text: sanctumDyn.text, matchType: "exact" };
+      }
+    }
     const baseId = pickEntryId(exact, trimmed, ctx);
     const id = applyStatDomainOverride(baseId, domain);
     const scope = resolveCritScope(exact, baseId, trimmed, ctx);
@@ -2438,7 +2510,7 @@ export function resolveTrade2StatId(raw: string, ctx?: StatResolveContext): Stat
 
   const dynamicHits = DYNAMIC_STATS_MAP.get(folded);
   if (dynamicHits && dynamicHits.length > 0) {
-    const picked = pickDynamicStatEntry(dynamicHits, domain);
+    const picked = pickDynamicStatEntry(dynamicHits, domain, ctx);
     const id = domain && picked.domain !== domain ? applyStatDomainOverride(picked.id, domain) : picked.id;
     return { id, text: picked.text, matchType: "exact" };
   }

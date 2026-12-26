@@ -74,7 +74,7 @@
       "className": "Witch",
       "ascendancy": "Infernalist",
       "level": 100,
-      "mainSkill": "Raging Spirits",
+      "mainSkill": "Skeletal Arsonist",
       "archetype": "minion-spirit-ci",
       "expectedTraits": {
         "className": "Witch",
@@ -82,7 +82,7 @@
         "level": 100,
         "minDps": 1500000,
         "dominantProfile": "hit",
-        "mainSkill": "Raging Spirits",
+        "mainSkill": "Skeletal Arsonist",
         "hasJewels": true,
         "minJewels": 5
       },
@@ -95,7 +95,7 @@
       "className": "Monk",
       "ascendancy": "Martial Artist",
       "level": 84,
-      "mainSkill": "Hollow Form",
+      "mainSkill": "Whirling Assault",
       "archetype": "monk-quarterstaff",
       "expectedTraits": {
         "className": "Monk",
@@ -103,7 +103,7 @@
         "level": 84,
         "minDps": 1000,
         "dominantProfile": "hit",
-        "mainSkill": "Hollow Form",
+        "mainSkill": "Whirling Assault",
         "hasJewels": true,
         "minJewels": 1
       },
@@ -180,7 +180,7 @@
       "className": "Sorceress",
       "ascendancy": "Stormweaver",
       "level": 100,
-      "mainSkill": "Orb of Storms",
+      "mainSkill": "Arc",
       "archetype": "es-ci-spell",
       "expectedTraits": {
         "className": "Sorceress",
@@ -188,7 +188,7 @@
         "level": 100,
         "minDps": 3000000,
         "dominantProfile": "hit",
-        "mainSkill": "Orb of Storms",
+        "mainSkill": "Arc",
         "hasJewels": true,
         "minJewels": 1
       },

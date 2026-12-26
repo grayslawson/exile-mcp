@@ -20,6 +20,8 @@ export interface SpiritKnapsackResult {
   max_spirit: number;
   currently_reserved_spirit: number;
   currently_free_spirit: number;
+  /** Set when current reservations exceed max_spirit (over-reserved build). */
+  spirit_deficit?: number;
   equipped_spirit_gems: string[];
   used_spirit: number;
   free_spirit: number;
@@ -253,7 +255,7 @@ export function inferSpiritArchetype(build: ParsedPobBuild): SpiritArchetype {
   if (
     asc.includes("infernalist") ||
     asc.includes("lich") ||
-    /\b(?:raging spirits|skeletal\s+\w+|summon\s+skeleton\s+\w+|summon infernal hound|pain offering|minion)\b/i.test(mainLower)
+    /\b(?:raging spirits|skeletal\s+\w+|summon\s+skeleton\s+\w+|summon infernal hound|summon spectre|bind spectre|raise zombie|unearth|pain offering|minion)\b/i.test(mainLower)
   ) {
     return "minion";
   }
@@ -281,7 +283,7 @@ export function inferSpiritArchetype(build: ParsedPobBuild): SpiritArchetype {
     return "caster";
   }
 
-  if (/\b(?:raging spirits|skeletal\s+\w+|summon\s+skeleton\s+\w+|summon infernal hound|pain offering|minion)\b/i.test(gemText)) {
+  if (/\b(?:raging spirits|skeletal\s+\w+|summon\s+skeleton\s+\w+|summon infernal hound|summon spectre|bind spectre|raise zombie|unearth|pain offering|minion)\b/i.test(gemText)) {
     return "minion";
   }
 
@@ -364,6 +366,7 @@ export function solveSpiritKnapsack(input: {
       : buildUnreserved !== undefined
         ? Math.max(0, (savedSpirit || max_spirit) - buildUnreserved)
         : 0;
+  const spirit_deficit = rawReserved > max_spirit ? rawReserved - max_spirit : undefined;
   const currently_reserved_spirit = Math.min(max_spirit, rawReserved);
   const currently_free_spirit = Math.max(0, max_spirit - currently_reserved_spirit);
 
@@ -396,16 +399,25 @@ export function solveSpiritKnapsack(input: {
   const cap = currently_free_spirit;
   const n = pool.length;
 
-  // DP table: dp[i][w] = max value using first i skills with budget w
+  // DP table: dp[i][w] = max value using first i skills with budget w; ties break toward lower Spirit cost.
   const dp: number[][] = Array.from({ length: n + 1 }, () => new Array(cap + 1).fill(0));
+  const dpCost: number[][] = Array.from({ length: n + 1 }, () => new Array(cap + 1).fill(0));
   for (let i = 1; i <= n; i++) {
     const sk = pool[i - 1]!;
     const val = scoreOf(sk, objective);
     for (let w = 0; w <= cap; w++) {
       dp[i]![w] = dp[i - 1]![w]!;
+      dpCost[i]![w] = dpCost[i - 1]![w]!;
       if (sk.cost <= w) {
         const take = dp[i - 1]![w - sk.cost]! + val;
-        if (take > dp[i]![w]!) dp[i]![w] = take;
+        const takeCost = dpCost[i - 1]![w - sk.cost]! + sk.cost;
+        if (
+          take > dp[i]![w]! + 1e-9 ||
+          (Math.abs(take - dp[i]![w]!) <= 1e-9 && takeCost < dpCost[i]![w]!)
+        ) {
+          dp[i]![w] = take;
+          dpCost[i]![w] = takeCost;
+        }
       }
     }
   }
@@ -414,8 +426,13 @@ export function solveSpiritKnapsack(input: {
   const selected: SpiritSkillOption[] = [];
   let rem = cap;
   for (let i = n; i >= 1; i--) {
-    if (dp[i]![rem]! !== dp[i - 1]![rem]!) {
-      const sk = pool[i - 1]!;
+    const sk = pool[i - 1]!;
+    if (
+      sk.cost <= rem &&
+      Math.abs(dp[i]![rem]! - (dp[i - 1]![rem - sk.cost]! + scoreOf(sk, objective))) <= 1e-9 &&
+      dpCost[i]![rem]! === dpCost[i - 1]![rem - sk.cost]! + sk.cost &&
+      (dp[i]![rem]! > dp[i - 1]![rem]! + 1e-9 || dpCost[i]![rem]! < dpCost[i - 1]![rem]!)
+    ) {
       selected.push({
         name: sk.name,
         cost: sk.cost,
@@ -433,10 +450,10 @@ export function solveSpiritKnapsack(input: {
   const free_spirit = Math.max(0, max_spirit - used_spirit);
   const total_value = Math.round(dp[n]![cap]! * 10) / 10;
 
-  // Compute exact next breakpoint: unselected skill needing the fewest additional Spirit points (ties broken by value)
+  // Compute exact next breakpoint: positive-value unselected skill needing the fewest additional Spirit points
   const chosenNames = new Set(selected.map((s) => s.name));
   const unselected = pool
-    .filter((s) => !chosenNames.has(s.name))
+    .filter((s) => !chosenNames.has(s.name) && scoreOf(s, objective) > 0)
     .map((s) => ({
       skill: s.name,
       spirit_needed_total: used_spirit + s.cost,
@@ -451,6 +468,7 @@ export function solveSpiritKnapsack(input: {
     max_spirit,
     currently_reserved_spirit,
     currently_free_spirit,
+    ...(spirit_deficit !== undefined ? { spirit_deficit } : {}),
     equipped_spirit_gems,
     used_spirit,
     free_spirit,
