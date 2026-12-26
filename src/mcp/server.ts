@@ -734,7 +734,7 @@ export const EXILE_MCP_TOOLS = [
         code_or_url: { type: "string", description: "Alias for code_or_xml" },
         changes: {
           type: "array",
-          description: "Changes applied together. Each has a `type`: equip_item {slot, item_text|trade_item}, allocate {nodes}, unallocate {nodes}, gem {action: add|remove|swap|set, group?, gem, with?, level?, quality?, enabled?}, socket_jewel {node_id, item_text|trade_item}, config {key, value}",
+          description: "Changes applied together. Each has a `type`: equip_item {slot, item_text|trade_item}, allocate {nodes, weapon_set?: 0|1|2}, unallocate {nodes}, gem {action: add|remove|swap|set, group?, gem, with?, level?, quality?, enabled?}, socket_jewel {node_id, item_text|trade_item}, config {key, value}",
           items: {
             type: "object",
             properties: {
@@ -742,6 +742,11 @@ export const EXILE_MCP_TOOLS = [
                 type: "string",
                 enum: ["equip_item", "allocate", "unallocate", "gem", "socket_jewel", "config"],
                 description: "Change operation kind: equip_item, allocate, unallocate, gem, socket_jewel, or config",
+              },
+              weapon_set: {
+                type: "integer",
+                enum: [0, 1, 2],
+                description: "Optional allocation mode for allocate changes: 0 = global passive points (default), 1 = Weapon Set 1, 2 = Weapon Set 2",
               },
             },
             required: ["type"],
@@ -761,6 +766,15 @@ export const EXILE_MCP_TOOLS = [
           },
         },
         skill_dps: { type: "boolean", description: "Include DPS for every skill, not just the main one. Default true, or false when compare is given; false is about 8x faster." },
+        active_weapon_set: {
+          type: "integer",
+          enum: [1, 2],
+          description: "Optional weapon set (1 or 2) to activate before measuring before/after stats, e.g. 2 to evaluate Weapon Set 2 gear and passives directly (auto-selects a compatible skill or mirrors locked Weapon 1/2 if Swap slots are empty).",
+        },
+        main_skill: {
+          type: ["string", "integer"],
+          description: "Optional skill to measure DPS against: 1-based socket group index, or a skill group label / gem name substring (default: the build's mainSocketGroup).",
+        },
       },
       required: ["code_or_xml"],
     },
@@ -4174,9 +4188,11 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             const changes = Array.isArray(args.changes) ? (args.changes as Parameters<typeof runWhatIf>[1]) : [];
             const compare = Array.isArray(args.compare) ? (args.compare as NonNullable<Parameters<typeof runWhatIf>[2]>["compare"]) : undefined;
             const skillDps = typeof args.skill_dps === "boolean" ? args.skill_dps : undefined;
+            const activeWeaponSet = args.active_weapon_set as 1 | 2 | undefined;
+            const mainSkill = args.main_skill as string | number | undefined;
             let out: Record<string, unknown>;
-            if (changes.length || compare?.length) {
-              out = await runWhatIf(input, changes, { compare, skillDps });
+            if (changes.length || compare?.length || activeWeaponSet !== undefined || mainSkill !== undefined) {
+              out = await runWhatIf(input, changes, { compare, skillDps, activeWeaponSet, mainSkill });
             } else if (resolveEngine().mode !== "none") {
               const baseline = await runWhatIf(input, [], { skillDps });
               out = {

@@ -68,6 +68,27 @@ end
 
 local mutate -- defined below; passives uses it for main-skill and config changes
 
+local function activeWeaponSet()
+	local set = build.itemsTab and build.itemsTab.activeItemSet
+	if not set then return 1 end
+	return tonumber(set.weaponSet) or (set.useSecondWeaponSet and 2 or 1)
+end
+
+local function setActiveWeaponSet(ws)
+	local set = build.itemsTab and build.itemsTab.activeItemSet
+	if not set then return end
+	if set.weaponSet ~= nil then
+		set.weaponSet = ws
+	else
+		set.useSecondWeaponSet = (ws == 2)
+	end
+end
+
+local function effectiveWeaponSet()
+	return (build.calcsTab and build.calcsTab.mainEnv and tonumber(build.calcsTab.mainEnv.weaponSet))
+		or activeWeaponSet()
+end
+
 -- PoB's power report for nearby Notables, Keystones and jewel sockets: what each one, with its shortest path, adds.
 -- args.changes (mainSkill / config) are applied first; the build is then left changed, so the next request reloads it.
 function M.passives(args)
@@ -82,7 +103,7 @@ function M.passives(args)
 	local maxDist = args.maxDistance or 6
 	local spec = build.spec
 	local calc, baseOut = build.calcsTab:GetMiscCalculator()
-	local activeSet = build.itemsTab.activeItemSet.useSecondWeaponSet and 2 or 1
+	local activeSet = activeWeaponSet()
 	local usableSet = args.weaponSet or activeSet -- whose points the caller would spend
 	local cache, found, inactiveOnly = {}, {}, 0
 	for id, node in pairs(spec.nodes) do
@@ -470,7 +491,9 @@ function M.summary()
 end
 
 -- Finds passive nodes by id or by name (the first unallocated or allocated match, as asked).
-local function findNodes(list, wantAlloc)
+-- When fallbackAny is true, falls back to matching any allocation state if no match exists in wantAlloc,
+-- so callers can detect already-allocated nodes by name instead of reporting "no passive named ...".
+local function findNodes(list, wantAlloc, fallbackAny)
 	local out, missing = {}, {}
 	for _, ref in ipairs(list or {}) do
 		local node = build.spec.nodes[tonumber(ref) or -1]
@@ -480,10 +503,29 @@ local function findNodes(list, wantAlloc)
 				if n.dn and n.dn:lower() == lower and (wantAlloc == nil or (n.alloc and true or false) == wantAlloc)
 					and (not node or (n.pathDist or 1000) < (node.pathDist or 1000)) then node = n end
 			end
+			if not node and fallbackAny and wantAlloc ~= nil then
+				for _, n in pairs(build.spec.nodes) do
+					if n.dn and n.dn:lower() == lower
+						and (not node or (n.pathDist or 1000) < (node.pathDist or 1000)) then node = n end
+				end
+			end
 		end
 		if node then out[#out + 1] = node else missing[#missing + 1] = tostring(ref) end
 	end
 	return out, missing
+end
+
+local function weaponSetLabel(mode)
+	if mode == 1 then return "Weapon Set 1" end
+	if mode == 2 then return "Weapon Set 2" end
+	return "global points (weapon_set=0)"
+end
+
+local function isGlobalOnlyNode(node)
+	return node.type == "Keystone"
+		or node.type == "Socket"
+		or node.containJewelSocket
+		or (node.ascendancyName ~= nil and not node.isOnlyWeaponSet)
 end
 
 local function newItem(text)
@@ -546,10 +588,77 @@ mutate = function(ch)
 		if not slot then return "no slot named " .. tostring(ch.slot) end
 		slot:SetSelItemId(item.id)
 	elseif ch.kind == "nodes" then
-		local add, m1 = findNodes(ch.add, false)
+		local wantMode = 0
+		if ch.weaponSet ~= nil then
+			if type(ch.weaponSet) ~= "number" or (ch.weaponSet ~= 0 and ch.weaponSet ~= 1 and ch.weaponSet ~= 2) then
+				return "invalid weaponSet " .. tostring(ch.weaponSet) .. " (expected 0, 1, or 2)"
+			end
+			wantMode = ch.weaponSet
+		end
+		local add, m1 = findNodes(ch.add, false, true)
 		local remove, m2 = findNodes(ch.remove, true)
-		if #m1 + #m2 > 0 then return "no passive named " .. table.concat(m1, ", ") .. table.concat(m2, ", ") end
-		for _, n in ipairs(add) do if not n.alloc then build.spec:AllocNode(n) end end
+		if #m1 + #m2 > 0 then
+			local missing = {}
+			for _, x in ipairs(m1) do missing[#missing + 1] = x end
+			for _, x in ipairs(m2) do missing[#missing + 1] = x end
+			return "no passive named " .. table.concat(missing, ", ")
+		end
+		if #add > 0 then
+			for _, n in ipairs(add) do
+				if n.alloc then
+					local curMode = n.allocMode or 0
+					if curMode ~= wantMode then
+						return string.format(
+							"passive '%s' (%d) is already allocated in %s; unallocate it first before allocating in %s",
+							n.dn or tostring(n.id), n.id, weaponSetLabel(curMode), weaponSetLabel(wantMode)
+						)
+					end
+				else
+					if wantMode > 0 and isGlobalOnlyNode(n) then
+						return string.format(
+							"passive '%s' (%d) cannot be allocated with %s (Keystones, Jewel Sockets, and standard Ascendancy nodes require global points)",
+							n.dn or tostring(n.id), n.id, weaponSetLabel(wantMode)
+						)
+					end
+					if wantMode == 0 and n.isOnlyWeaponSet then
+						return string.format(
+							"passive '%s' (%d) can only be allocated with Weapon Set 1 or Weapon Set 2 (set weapon_set to 1 or 2)",
+							n.dn or tostring(n.id), n.id
+						)
+					end
+				end
+			end
+			local prevMode = build.spec.allocMode
+			local ok, allocErr = pcall(function()
+				build.spec.allocMode = wantMode
+				for _, n in ipairs(add) do
+					if not n.alloc then
+						build.spec:AllocNode(n)
+						if not n.alloc then
+							return string.format(
+								"could not allocate passive '%s' (%d) in %s: no valid path in that allocation mode (cannot path through the other weapon set or an unallocated Keystone/Jewel Socket)",
+								n.dn or tostring(n.id), n.id, weaponSetLabel(wantMode)
+							)
+						end
+						if wantMode > 0 and (n.allocMode or 0) ~= wantMode then
+							return string.format(
+								"passive '%s' (%d) cannot be allocated with %s (Path of Building requires global points)",
+								n.dn or tostring(n.id), n.id, weaponSetLabel(wantMode)
+							)
+						end
+					elseif (n.allocMode or 0) ~= wantMode then
+						return string.format(
+							"passive '%s' (%d) is already allocated in %s; unallocate it first before allocating in %s",
+							n.dn or tostring(n.id), n.id, weaponSetLabel(n.allocMode or 0), weaponSetLabel(wantMode)
+						)
+					end
+				end
+				return nil
+			end)
+			build.spec.allocMode = prevMode
+			if not ok then error(allocErr, 0) end
+			if allocErr then return allocErr end
+		end
 		for _, n in ipairs(remove) do if n.alloc then build.spec:DeallocNode(n) end end
 		build.spec:BuildAllDependsAndPaths()
 	elseif ch.kind == "level" then
@@ -584,15 +693,199 @@ end
 -- The build is left changed, so the next request reloads it.
 function M.whatif(args)
 	loadedKey = nil
+	local function mainSkillName()
+		local ms = build.calcsTab and build.calcsTab.mainEnv and build.calcsTab.mainEnv.player and build.calcsTab.mainEnv.player.mainSkill
+		return ms and ms.activeEffect and ms.activeEffect.grantedEffect and ms.activeEffect.grantedEffect.name or nil
+	end
+	local function groupLabel(idx)
+		local g = build.skillsTab and build.skillsTab.socketGroupList and build.skillsTab.socketGroupList[idx]
+		return g and (g.displayLabel or g.label) or "main skill"
+	end
+
+	local explicitMainSkill = args.mainSkill ~= nil and args.mainSkill ~= ""
+	if explicitMainSkill then
+		local g = findGroup(args.mainSkill)
+		if not g then error("no skill group matches " .. tostring(args.mainSkill), 0) end
+		for i, x in ipairs(build.skillsTab.socketGroupList) do
+			if x == g then build.mainSocketGroup = i; break end
+		end
+		build.buildFlag = true
+		runCallback("OnFrame")
+	end
+
+	local equipsSwapWeapon = false
+	for _, ch in ipairs(args.changes or {}) do
+		if ch.kind == "item" and (ch.slot == "Weapon 1 Swap" or ch.slot == "Weapon 2 Swap") then
+			equipsSwapWeapon = true
+			break
+		end
+	end
+
+	local function restoreUnlockedSetFlags(setNum, savedFlags)
+		local key = "set" .. setNum
+		local skillsTab = build.skillsTab
+		local restored = false
+		for _, g in ipairs(skillsTab and skillsTab.socketGroupList or {}) do
+			local locked = skillsTab.IsSocketGroupWeaponSetLocked and skillsTab:IsSocketGroupWeaponSetLocked(g)
+			if not locked and savedFlags[g] ~= false and g[key] == false then
+				g[key] = savedFlags[g]
+				restored = true
+			end
+		end
+		if restored and skillsTab then
+			skillsTab.weaponSetValidityCache = nil
+			build.buildFlag = true
+		end
+		return restored
+	end
+
+	local requestedSet
+	local origGroupSet
+	local mirroredWeapons = false
+	local mirroredSlots = {}
+	local autoSwitchedFrom, autoSwitchedTo
+	if args.activeWeaponSet ~= nil then
+		if type(args.activeWeaponSet) ~= "number" or (args.activeWeaponSet ~= 1 and args.activeWeaponSet ~= 2) then
+			error("invalid activeWeaponSet " .. tostring(args.activeWeaponSet) .. " (expected 1 or 2)", 0)
+		end
+		requestedSet = args.activeWeaponSet
+		origGroupSet = {}
+		local key = "set" .. requestedSet
+		for _, g in ipairs(build.skillsTab and build.skillsTab.socketGroupList or {}) do
+			origGroupSet[g] = g[key]
+		end
+		setActiveWeaponSet(requestedSet)
+		build.buildFlag = true
+		runCallback("OnFrame")
+
+		-- PoE 2 locked-weapon builds often export with empty Weapon 1/2 Swap slots while reusing Weapon 1/2.
+		-- When Weapon Set 2 is explicitly requested and both swap slots are empty (and not populated by changes),
+		-- mirror Weapon 1/2 into Weapon 1/2 Swap so Set 2 skills and passives evaluate cleanly.
+		if requestedSet == 2 and effectiveWeaponSet() ~= 2 and not equipsSwapWeapon then
+			local slots = build.itemsTab and build.itemsTab.slots
+			local w1 = slots and slots["Weapon 1"] and slots["Weapon 1"].selItemId or 0
+			local w2 = slots and slots["Weapon 2"] and slots["Weapon 2"].selItemId or 0
+			local s1 = slots and slots["Weapon 1 Swap"]
+			local s2 = slots and slots["Weapon 2 Swap"]
+			if (w1 > 0 or w2 > 0) and s1 and (s1.selItemId or 0) == 0 and (not s2 or (s2.selItemId or 0) == 0) then
+				if w1 > 0 then
+					s1:SetSelItemId(w1)
+					mirroredSlots[#mirroredSlots + 1] = s1
+				end
+				if w2 > 0 and s2 then
+					s2:SetSelItemId(w2)
+					mirroredSlots[#mirroredSlots + 1] = s2
+				end
+				mirroredWeapons = true
+				restoreUnlockedSetFlags(2, origGroupSet)
+				build.buildFlag = true
+				runCallback("OnFrame")
+			end
+		end
+
+		-- If main_skill was not explicitly pinned, changes is not equipping a swap weapon, and the current
+		-- mainSocketGroup cannot use requestedSet, auto-select the best enabled active skill group that can
+		-- (preferring non-Default Attack groups, then groups dedicated to requestedSet, then highest DPS).
+		if not explicitMainSkill and not equipsSwapWeapon and effectiveWeaponSet() ~= requestedSet then
+			local origMain = build.mainSocketGroup
+			local otherKey = "set" .. (requestedSet == 1 and 2 or 1)
+			local bestIdx, bestNonDefault, bestDedicated, bestDps
+			for i, g in ipairs(build.skillsTab and build.skillsTab.socketGroupList or {}) do
+				if i ~= origMain and g.enabled ~= false and g[key] ~= false then
+					local hasActive = false
+					for _, gem in ipairs(g.gemList or {}) do
+						if gem.enabled ~= false and gem.gemData and gem.gemData.grantedEffect and not gem.gemData.grantedEffect.support then
+							hasActive = true
+							break
+						end
+					end
+					if hasActive then
+						build.mainSocketGroup = i
+						build.buildFlag = true
+						runCallback("OnFrame")
+						if effectiveWeaponSet() == requestedSet then
+							local nonDefault = (g.source ~= "Default Attack")
+							local dedicated = (g[otherKey] == false)
+							local dps = num(output().CombinedDPS)
+							local better = not bestIdx
+								or (nonDefault ~= bestNonDefault and nonDefault)
+								or (nonDefault == bestNonDefault and dedicated ~= bestDedicated and dedicated)
+								or (nonDefault == bestNonDefault and dedicated == bestDedicated and dps > (bestDps or -1))
+							if better then
+								bestIdx, bestNonDefault, bestDedicated, bestDps = i, nonDefault, dedicated, dps
+							end
+						end
+					end
+				end
+			end
+			if bestIdx then
+				autoSwitchedFrom = groupLabel(origMain)
+				build.mainSocketGroup = bestIdx
+				build.buildFlag = true
+				runCallback("OnFrame")
+				autoSwitchedTo = mainSkillName() or groupLabel(bestIdx)
+			else
+				build.mainSocketGroup = origMain
+				build.buildFlag = true
+				runCallback("OnFrame")
+			end
+		end
+
+		-- If mirroring Weapon 1/2 still did not allow requestedSet (e.g. main_skill is explicitly locked to Set 1),
+		-- revert the mirrored swap slots so we do not leave synthetic slot mutations behind.
+		if mirroredWeapons and effectiveWeaponSet() ~= 2 then
+			for _, slot in ipairs(mirroredSlots) do slot:SetSelItemId(0) end
+			mirroredWeapons = false
+			build.buildFlag = true
+			runCallback("OnFrame")
+		end
+	end
 	local skip = args.skipSkillDps == true
 	local function snap() return { stats = M.readStats(output()), skills = skip and {} or skillDps() } end
 	local before = snap()
+	local allocatedWeaponSets = {}
+	local touchedItem = false
 	for _, ch in ipairs(args.changes or {}) do
 		local err = mutate(ch)
 		if err then error(err, 0) end
+		if ch.kind == "item" then touchedItem = true end
+		if ch.kind == "nodes" and ch.add and #ch.add > 0 and (ch.weaponSet == 1 or ch.weaponSet == 2) then
+			allocatedWeaponSets[ch.weaponSet] = true
+		end
+	end
+	if requestedSet and touchedItem and origGroupSet then
+		-- If switching to requestedSet before changes disabled a group solely because its swap weapon slot
+		-- was empty, restore its original flag so PoB re-validates against the newly equipped item.
+		restoreUnlockedSetFlags(requestedSet, origGroupSet)
 	end
 	runCallback("OnFrame")
 	local after = snap()
+	local warnings = buildWarnings()
+	local evalSet = effectiveWeaponSet()
+	if mirroredWeapons then
+		warnings[#warnings + 1] = "Weapon Set 2 slots were empty; mirrored Weapon 1/Weapon 2 into Weapon 1/2 Swap (PoE 2 locked-weapon mode) to evaluate Weapon Set 2."
+	end
+	if autoSwitchedFrom and autoSwitchedTo then
+		warnings[#warnings + 1] = string.format(
+			"Main skill group '%s' cannot use Weapon Set %d; auto-selected '%s' to evaluate Weapon Set %d (pass main_skill to choose a specific skill).",
+			tostring(autoSwitchedFrom), requestedSet, tostring(autoSwitchedTo), requestedSet
+		)
+	end
+	if requestedSet and evalSet ~= requestedSet then
+		local label = groupLabel(build.mainSocketGroup)
+		warnings[#warnings + 1] = string.format(
+			"Requested active_weapon_set=%d, but the main skill group ('%s') cannot use Weapon Set %d (restricted or missing a compatible weapon in Weapon Set %d): DPS and stats reflect Weapon Set %d.",
+			requestedSet, tostring(label), requestedSet, requestedSet, evalSet
+		)
+	end
+	for ws = 1, 2 do
+		if allocatedWeaponSets[ws] and ws ~= evalSet then
+			warnings[#warnings + 1] = string.format(
+				"Allocated passives on Weapon Set %d while the active weapon set is Weapon Set %d: DPS and stats reflect Weapon Set %d (Weapon Set %d allocations are still applied to the tree and saved in exported XML).",
+				ws, evalSet, evalSet, ws
+			)
+		end
+	end
 	-- args.compare: each item alone on the changed build, via PoB's compare calculator (tens of ms each, main skill only).
 	local compared
 	if args.compare then
@@ -603,7 +896,15 @@ function M.whatif(args)
 			compared[i] = item and { stats = M.readStats(calc({ repSlotName = c.slot, repItem = item })) } or { error = err }
 		end
 	end
-	return { before = before, after = after, compared = compared, warnings = buildWarnings() }
+	return {
+		before = before,
+		after = after,
+		compared = compared,
+		warnings = warnings,
+		active_weapon_set = evalSet,
+		main_skill = mainSkillName(),
+		main_socket_group = build.mainSocketGroup,
+	}
 end
 
 function M.character()

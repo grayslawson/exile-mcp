@@ -1,14 +1,16 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { importBuild, importCharacter, NinjaCharacterUrlError } from "./import.js";
 import { modsFromItemText } from "./model.js";
 import { ninjaJsonToXml, resolveNinjaClassIds } from "./ninja.js";
-import { toEngineChanges, whatIfWarnings, runWhatIf, computeCharacter } from "./whatif.js";
-import { findLuajit, NoEngineError, resolveEngine, resolvePobSrc, runOp, shutdownEngine } from "../pob/engine.js";
+import { toEngineChanges, whatIfWarnings, runWhatIf, computeCharacter, type WhatIfChange } from "./whatif.js";
+import { buildEngineLuaCpath, findLuajit, NoEngineError, resolveEngine, resolvePobSrc, runOp, shutdownEngine } from "../pob/engine.js";
+import { parsePobBuild } from "../pob/parser.js";
 
 const fixDir = new URL("../eval/fixtures/pobs/", import.meta.url);
 const pobCode = readFileSync(new URL("deadeye-lightning-arrow.pob", fixDir), "utf8").trim();
@@ -196,6 +198,27 @@ describe("what-if change mapping and warnings", () => {
     expect(() => toEngineChanges([{ type: "equip_item", slot: "Helmet" }])).toThrow(/item_text/);
   });
 
+  it("maps optional weapon_set (0, 1, 2) on allocate and rejects invalid values", () => {
+    const mapped = toEngineChanges([
+      { type: "allocate", nodes: ["Feathered Fletching"] },
+      { type: "allocate", nodes: ["Feathered Fletching"], weapon_set: 0 },
+      { type: "allocate", nodes: ["Feathered Fletching"], weapon_set: 1 },
+      { type: "allocate", nodes: [12345], weapon_set: 2 },
+    ]);
+    expect(mapped[0]).toEqual({ kind: "nodes", add: ["Feathered Fletching"] });
+    expect("weaponSet" in mapped[0]!).toBe(false);
+    expect(mapped[1]).toEqual({ kind: "nodes", add: ["Feathered Fletching"], weaponSet: 0 });
+    expect(mapped[2]).toEqual({ kind: "nodes", add: ["Feathered Fletching"], weaponSet: 1 });
+    expect(mapped[3]).toEqual({ kind: "nodes", add: [12345], weaponSet: 2 });
+
+    for (const bad of [3, -1, 1.5, NaN, "1", null] as unknown[]) {
+      expect(
+        () => toEngineChanges([{ type: "allocate", nodes: ["A"], weapon_set: bad as 0 | 1 | 2 } as WhatIfChange]),
+        `expected weapon_set=${String(bad)} to throw`,
+      ).toThrow(/weapon_set must be 0 \(global\), 1 \(Weapon Set 1\), or 2 \(Weapon Set 2\)/);
+    }
+  });
+
   it("warns when an attribute requirement is newly unmet or resists drop", () => {
     const w = whatIfWarnings({ Dex: 170, ReqDex: 163, FireResist: 75, Life: 1000 }, { Dex: 150, ReqDex: 163, FireResist: 60, Life: 1000 });
     expect(w.join("\n")).toMatch(/Dexterity requirement not met: 150 of 163.*breaks it/);
@@ -209,7 +232,7 @@ describe("HTTP engine mode (mocked service)", () => {
 
   it("posts /op and shapes before/after/delta", async () => {
     const snap = (dps: number, dex: number) => ({ stats: { CombinedDPS: dps, FullDPS: dps, Life: 1000, Dex: dex, ReqDex: 100, FireResist: 75 }, skills: [{ index: 1, label: "LA", skill: "Lightning Arrow", main: true, CombinedDPS: dps }] });
-    let seen: { op?: string; args?: { changes?: unknown[] } } = {};
+    let seen: { op?: string; args?: { changes?: unknown[]; activeWeaponSet?: number; mainSkill?: string | number } } = {};
     server = createServer((req, res) => {
       let b = "";
       req.on("data", (c) => (b += c));
@@ -217,7 +240,19 @@ describe("HTTP engine mode (mocked service)", () => {
         if (req.url === "/version") return res.end(JSON.stringify({ ref: "abc", trees: ["1_0"] }));
         seen = JSON.parse(b);
         res.setHeader("content-type", "application/json");
-        res.end(JSON.stringify({ ok: true, result: { before: snap(1000, 120), after: snap(1100, 90), warnings: ["pob says hi"] } }));
+        res.end(
+          JSON.stringify({
+            ok: true,
+            result: {
+              before: snap(1000, 120),
+              after: snap(1100, 90),
+              warnings: ["pob says hi"],
+              active_weapon_set: seen.args?.activeWeaponSet ?? 1,
+              main_skill: typeof seen.args?.mainSkill === "string" ? seen.args.mainSkill : "Lightning Arrow",
+              main_socket_group: typeof seen.args?.mainSkill === "number" ? seen.args.mainSkill : 7,
+            },
+          }),
+        );
       });
     });
     await new Promise<void>((r) => server!.listen(0, r));
@@ -225,11 +260,47 @@ describe("HTTP engine mode (mocked service)", () => {
     const out = await runWhatIf(pobCode, [{ type: "allocate", nodes: ["Feathered Fletching"] }], { env: { POB_ENGINE_URL: url } });
     expect(seen.op).toBe("whatif");
     expect(seen.args?.changes).toEqual([{ kind: "nodes", add: ["Feathered Fletching"] }]);
+    expect(seen.args?.activeWeaponSet).toBeUndefined();
+    expect(seen.args?.mainSkill).toBeUndefined();
+    expect(out.active_weapon_set).toBe(1);
+    expect(out.main_socket_group).toBe(7);
     expect(out.engine).toBe("http");
     expect(out.dps.main_skill).toMatchObject({ skill: "Lightning Arrow", before: 1000, after: 1100, delta: 100, pct: 10 });
     expect(out.attributes.dex.met_after).toBe(false);
     expect(out.warnings.join("\n")).toMatch(/Dexterity requirement not met/);
     expect(out.warnings).toContain("pob says hi");
+    expect(out.warnings.some((w) => /Engine baseline DPS.*differs/i.test(w))).toBe(true);
+
+    const ws2Out = await runWhatIf(
+      pobCode,
+      [{ type: "allocate", nodes: ["Feathered Fletching"], weapon_set: 2 }],
+      { env: { POB_ENGINE_URL: url }, activeWeaponSet: 2, mainSkill: "Fragmentation Rounds" },
+    );
+    expect(seen.args?.activeWeaponSet).toBe(2);
+    expect(seen.args?.mainSkill).toBe("Fragmentation Rounds");
+    expect(seen.args?.changes).toEqual([{ kind: "nodes", add: ["Feathered Fletching"], weaponSet: 2 }]);
+    expect(ws2Out.active_weapon_set).toBe(2);
+    expect(ws2Out.dps.main_skill.skill).toBe("Fragmentation Rounds");
+    expect(ws2Out.warnings.some((w) => /Engine baseline DPS.*differs/i.test(w))).toBe(false);
+
+    const byIdxOut = await runWhatIf(pobCode, [], { env: { POB_ENGINE_URL: url }, mainSkill: 6 });
+    expect(seen.args?.mainSkill).toBe(6);
+    expect(byIdxOut.main_socket_group).toBe(6);
+    expect(byIdxOut.warnings.some((w) => /Engine baseline DPS.*differs/i.test(w))).toBe(false);
+
+    for (const bad of [0, 3, -1, 1.5, "2"] as unknown[]) {
+      await expect(
+        runWhatIf(pobCode, [], { env: { POB_ENGINE_URL: url }, activeWeaponSet: bad as 1 | 2 }),
+        `expected activeWeaponSet=${String(bad)} to throw`,
+      ).rejects.toThrow(/active_weapon_set must be 1 \(Weapon Set 1\) or 2 \(Weapon Set 2\)/);
+    }
+
+    for (const bad of [0, -1, 1.5, "", "   ", true] as unknown[]) {
+      await expect(
+        runWhatIf(pobCode, [], { env: { POB_ENGINE_URL: url }, mainSkill: bad as string | number }),
+        `expected mainSkill=${String(bad)} to throw`,
+      ).rejects.toThrow(/main_skill must be a 1-based socket group integer or non-empty skill name string/);
+    }
 
     const ninjaOut = await runWhatIf(ninja, [{ type: "allocate", nodes: ["Feathered Fletching"] }], { env: { POB_ENGINE_URL: url } });
     expect(ninjaOut.engine).toBe("http");
@@ -342,6 +413,269 @@ describe.skipIf(resolveEngine().mode !== "local")("real local engine", () => {
     expect(out.engine).toBe("local");
     expect(out.dps.main_skill.before).toBeGreaterThan(0);
     expect(out.dps.main_skill.after).not.toBe(out.dps.main_skill.before);
+  }, 180_000);
+
+  it("allocates weapon_set 1 and 2 passives without promoting them to global, guards Keystones/Sockets, and warns on inactive set", async () => {
+    const cfg = resolveEngine();
+    if (cfg.mode !== "local") return;
+
+    // 1. Allocating on active Weapon Set 1 changes DPS and produces no inactive weapon-set warning
+    const ws1 = await runWhatIf(pobCode, [{ type: "allocate", nodes: ["Feathered Fletching"], weapon_set: 1 }]);
+    expect(ws1.engine).toBe("local");
+    expect(ws1.active_weapon_set).toBe(1);
+    expect(ws1.dps.main_skill.after).toBeGreaterThan(ws1.dps.main_skill.before ?? 0);
+    expect(ws1.warnings.some((w) => /active weapon set/i.test(w))).toBe(false);
+
+    // 2. Allocating on inactive Weapon Set 2 warns that stats reflect Weapon Set 1
+    const ws2 = await runWhatIf(pobCode, [{ type: "allocate", nodes: ["Feathered Fletching"], weapon_set: 2 }]);
+    expect(ws2.engine).toBe("local");
+    expect(ws2.active_weapon_set).toBe(1);
+    expect(ws2.dps.main_skill.after).toBe(ws2.dps.main_skill.before);
+    expect(ws2.warnings.some((w) => /Weapon Set 2.*active weapon set is Weapon Set 1/i.test(w))).toBe(true);
+
+    // 2b. On a locked-weapon PoE 2 export (Weapon 1/2 Swap empty), requesting activeWeaponSet: 2 mirrors
+    //     Weapon 1/2 into Weapon 1/2 Swap so Weapon Set 2 passives evaluate directly in one shot, with a clear warning.
+    const ws2Mirrored = await runWhatIf(
+      pobCode,
+      [{ type: "allocate", nodes: ["Feathered Fletching"], weapon_set: 2 }],
+      { activeWeaponSet: 2 },
+    );
+    expect(ws2Mirrored.engine).toBe("local");
+    expect(ws2Mirrored.active_weapon_set).toBe(2);
+    expect(ws2Mirrored.dps.main_skill.after).toBeGreaterThan(ws2Mirrored.dps.main_skill.before ?? 0);
+    expect(ws2Mirrored.warnings.some((w) => /mirrored Weapon 1\/Weapon 2 into Weapon 1\/2 Swap/i.test(w))).toBe(true);
+    expect(ws2Mirrored.warnings.some((w) => /active weapon set is Weapon Set 1/i.test(w))).toBe(false);
+
+    // 2c. On a dual-weapon-set build (Weapon 1/2 Swap populated), passing activeWeaponSet: 2 evaluates Weapon Set 2
+    //     directly without mirroring (no mirror warning, no inactive-set warning, no false baseline-DPS mismatch).
+    const baseXml = (await importBuild(pobCode)).xml;
+    const w1Id = baseXml.match(/<Slot\b[^>]*name="Weapon 1"[^>]*itemId="(\d+)"/)?.[1];
+    const w2Id = baseXml.match(/<Slot\b[^>]*name="Weapon 2"[^>]*itemId="(\d+)"/)?.[1];
+    expect(w1Id).toBeTruthy();
+    const dualSetXml = baseXml
+      .replace(/(<Slot\b[^>]*name="Weapon 1 Swap"[^>]*itemId=")\d+(")/, `$1${w1Id}$2`)
+      .replace(/(<Slot\b[^>]*name="Weapon 2 Swap"[^>]*itemId=")\d+(")/, `$1${w2Id ?? "0"}$2`);
+
+    const ws2Active = await runWhatIf(
+      dualSetXml,
+      [{ type: "allocate", nodes: ["Feathered Fletching"], weapon_set: 2 }],
+      { activeWeaponSet: 2 },
+    );
+    expect(ws2Active.engine).toBe("local");
+    expect(ws2Active.active_weapon_set).toBe(2);
+    expect(ws2Active.dps.main_skill.after).toBeGreaterThan(ws2Active.dps.main_skill.before ?? 0);
+    expect(
+      ws2Active.warnings.some((w) =>
+        /active weapon set|cannot use Weapon Set 2|mirrored Weapon|Engine baseline DPS.*differs/i.test(w),
+      ),
+    ).toBe(false);
+
+    // 2d. When the build's main skill (Lightning Arrow) is restricted to Weapon Set 1 (set1="true" set2="false")
+    //     while a secondary skill (Lightning Rod) is dedicated to Weapon Set 2 (set1="false" set2="true"):
+    //     - activeWeaponSet: 2 alone auto-selects Lightning Rod and evaluates Weapon Set 2 directly
+    //     - activeWeaponSet: 2 + explicit mainSkill: "Lightning Rod" selects it cleanly with no auto-switch warning
+    //     - activeWeaponSet: 2 + explicit mainSkill: "Lightning Arrow" respects the pinned skill and warns honestly
+    const splitSkillXml = dualSetXml
+      .replace(
+        /(<Skill\b[^>]*)(>(?:(?!<\/Skill>)[\s\S])*?nameSpec="Lightning Arrow")/,
+        '$1 set1="true" set2="false"$2',
+      )
+      .replace(
+        /(<Skill\b[^>]*)(>(?:(?!<\/Skill>)[\s\S])*?nameSpec="Lightning Rod")/,
+        '$1 set1="false" set2="true"$2',
+      );
+
+    const ws2AutoSkill = await runWhatIf(
+      splitSkillXml,
+      [{ type: "allocate", nodes: ["Feathered Fletching"], weapon_set: 2 }],
+      { activeWeaponSet: 2 },
+    );
+    expect(ws2AutoSkill.active_weapon_set).toBe(2);
+    expect(ws2AutoSkill.dps.main_skill.skill).toBe("Lightning Rod");
+    expect(ws2AutoSkill.dps.main_skill.after).toBeGreaterThan(ws2AutoSkill.dps.main_skill.before ?? 0);
+    expect(ws2AutoSkill.warnings.some((w) => /auto-selected 'Lightning Rod'/i.test(w))).toBe(true);
+
+    const ws2ExplicitSkill = await runWhatIf(
+      splitSkillXml,
+      [{ type: "allocate", nodes: ["Feathered Fletching"], weapon_set: 2 }],
+      { activeWeaponSet: 2, mainSkill: "Lightning Rod" },
+    );
+    expect(ws2ExplicitSkill.active_weapon_set).toBe(2);
+    expect(ws2ExplicitSkill.dps.main_skill.skill).toBe("Lightning Rod");
+    expect(ws2ExplicitSkill.dps.main_skill.after).toBeGreaterThan(ws2ExplicitSkill.dps.main_skill.before ?? 0);
+    expect(ws2ExplicitSkill.warnings.some((w) => /auto-selected|cannot use Weapon Set 2/i.test(w))).toBe(false);
+
+    const ws2PinnedSet1 = await runWhatIf(
+      splitSkillXml,
+      [{ type: "allocate", nodes: ["Feathered Fletching"], weapon_set: 2 }],
+      { activeWeaponSet: 2, mainSkill: "Lightning Arrow" },
+    );
+    expect(ws2PinnedSet1.active_weapon_set).toBe(1);
+    expect(ws2PinnedSet1.dps.main_skill.skill).toBe("Lightning Arrow");
+    expect(ws2PinnedSet1.warnings.some((w) => /Requested active_weapon_set=2.*cannot use Weapon Set 2/i.test(w))).toBe(
+      true,
+    );
+
+    // 2e. Passing activeWeaponSet: 2 while allocating Weapon Set 1 warns that stats reflect Weapon Set 2
+    const ws1WhileSet2Active = await runWhatIf(
+      dualSetXml,
+      [{ type: "allocate", nodes: ["Feathered Fletching"], weapon_set: 1 }],
+      { activeWeaponSet: 2 },
+    );
+    expect(ws1WhileSet2Active.active_weapon_set).toBe(2);
+    expect(ws1WhileSet2Active.dps.main_skill.after).toBe(ws1WhileSet2Active.dps.main_skill.before);
+    expect(ws1WhileSet2Active.warnings.some((w) => /Weapon Set 1.*active weapon set is Weapon Set 2/i.test(w))).toBe(
+      true,
+    );
+
+    // 2f. Equipping a compatible Bow into an empty Weapon 1 Swap with activeWeaponSet: 2 does NOT mirror and evaluates Set 2 cleanly
+    const bowRaw = baseXml.match(new RegExp(`<Item\\b[^>]*id="${w1Id}"[^>]*>([\\s\\S]*?)</Item>`))?.[1]?.trim();
+    expect(bowRaw).toBeTruthy();
+    const ws2EquipSwap = await runWhatIf(
+      pobCode,
+      [
+        { type: "equip_item", slot: "Weapon 1 Swap", item_text: bowRaw! },
+        { type: "allocate", nodes: ["Feathered Fletching"], weapon_set: 2 },
+      ],
+      { activeWeaponSet: 2 },
+    );
+    expect(ws2EquipSwap.active_weapon_set).toBe(2);
+    expect(
+      ws2EquipSwap.warnings.some((w) =>
+        /cannot use Weapon Set 2|mirrored Weapon|active weapon set is Weapon Set 1/i.test(w),
+      ),
+    ).toBe(false);
+
+    // 3. Keystones cannot be allocated with weapon_set 1/2 (rejects cleanly instead of spending global points)
+    await expect(
+      runWhatIf(pobCode, [{ type: "allocate", nodes: ["Chaos Inoculation"], weapon_set: 1 }]),
+    ).rejects.toThrow(/cannot be allocated with Weapon Set 1.*Keystones, Jewel Sockets/i);
+
+    // 4. Allocating an already-allocated global node into Weapon Set 1 rejects with guidance to unallocate first
+    const baseParsed = parsePobBuild(pobCode);
+    const sampleGlobalNode = baseParsed.passiveNodeIds.find(
+      (id) => !(baseParsed.weaponSet1NodeIds ?? []).includes(id) && !(baseParsed.weaponSet2NodeIds ?? []).includes(id),
+    )!;
+    await expect(
+      runWhatIf(pobCode, [{ type: "allocate", nodes: [sampleGlobalNode], weapon_set: 1 }]),
+    ).rejects.toThrow(/already allocated.*unallocate it first/i);
+
+    shutdownEngine();
+
+    // 5. Verify via ops.lua + PoB2 SaveDB("code") that weapon_set 1 & 2 allocations serialize under
+    //    <WeaponSet1> / <WeaponSet2>, do not promote existing weapon-set branches, support unallocate+allocate,
+    //    and reject Jewel Sockets.
+    const runtime = existsSync(join(dirname(cfg.src), "runtime", "lua"))
+      ? join(dirname(cfg.src), "runtime")
+      : cfg.src;
+    const engineDir = join(process.cwd(), "data", "pob-engine");
+    const luaCheck = `
+      local rawLoadfile = loadfile
+      local function loadfileStripped(name, ...)
+        if not name then return rawLoadfile(name, ...) end
+        local f = io.open(name, "rb")
+        if not f and (name == "HeadlessWrapper.lua" or name == "_SimpleGraphic.def.lua") then f = io.open(os.getenv("ENGINE_DIR") .. "/" .. name, "rb") end
+        if not f then return nil, "cannot open " .. name end
+        local src = f:read("*a"); f:close()
+        return loadstring((src:gsub("^#[^\\n]*", "")), "@" .. name)
+      end
+      loadfile = loadfileStripped
+      dofile = function(name) local f, err = loadfileStripped(name); if not f then error(err, 0) end return f() end
+      dofile("HeadlessWrapper.lua")
+      local dkjson = require("dkjson")
+      local ops = dofile(os.getenv("ENGINE_DIR") .. "/ops.lua")
+      local xml = io.stdin:read("*a")
+      -- Load build and pick two distinct unallocated nearby notables, an unallocated jewel socket, and an allocated leaf global node
+      ops.handle({ op = "character", key = "init", xml = xml, args = {} })
+      local notables, jewelSocket, leafGlobal = {}, nil, nil
+      for id, node in pairs(build.spec.nodes) do
+        if not node.alloc and not node.ascendancyName and node.path and (node.pathDist or 1000) <= 4 then
+          if node.type == "Notable" and node.dn then
+            notables[#notables + 1] = { id = id, name = node.dn, dist = node.pathDist }
+          elseif (node.type == "Socket" or node.containJewelSocket) and not jewelSocket then
+            jewelSocket = id
+          end
+        elseif node.alloc and (node.allocMode or 0) == 0 and not node.ascendancyName and node.type == "Notable"
+          and node.depends and #node.depends == 1 and not leafGlobal then
+          leafGlobal = id
+        end
+      end
+      table.sort(notables, function(a, b) return a.id < b.id end)
+      assert(#notables >= 2 and jewelSocket and leafGlobal, "expected >=2 nearby notables, a jewel socket, and a leaf global notable")
+      local n1, n2 = notables[1], notables[2]
+      -- Test jewel socket rejection in weapon_set=1
+      local okSock, errSock = pcall(ops.handle, {
+        op = "whatif", key = "sock", xml = xml,
+        args = { skipSkillDps = true, changes = { { kind = "nodes", add = { jewelSocket }, weaponSet = 1 } } },
+      })
+      assert(not okSock and tostring(errSock):find("cannot be allocated with Weapon Set 1", 1, true), "expected socket error, got: " .. tostring(errSock))
+      -- Allocate n1 on Weapon Set 1, n2 on Weapon Set 2, and move leafGlobal from global to Weapon Set 1
+      local res = ops.handle({
+        op = "whatif", key = "ws12", xml = xml,
+        args = {
+          skipSkillDps = true,
+          changes = {
+            { kind = "nodes", add = { n1.id }, weaponSet = 1 },
+            { kind = "nodes", add = { n2.id }, weaponSet = 2 },
+            { kind = "nodes", remove = { leafGlobal } },
+            { kind = "nodes", add = { leafGlobal }, weaponSet = 1 },
+          },
+        },
+      })
+      local savedXml = build:SaveDB("code")
+      io.stdout:write("@@" .. dkjson.encode({
+        n1 = n1.id, n2 = n2.id, leafGlobal = leafGlobal,
+        n1Mode = build.spec.nodes[n1.id].allocMode,
+        n2Mode = build.spec.nodes[n2.id].allocMode,
+        leafMode = build.spec.nodes[leafGlobal].allocMode,
+        allocModeAfter = build.spec.allocMode,
+        warnings = res.warnings,
+        savedXml = savedXml,
+      }) .. "\\n")
+    `;
+    const proc = spawnSync(cfg.luajit, ["-e", luaCheck], {
+      cwd: cfg.src,
+      input: baseXml,
+      encoding: "utf8",
+      timeout: 120_000,
+      env: {
+        ...process.env,
+        ENGINE_DIR: engineDir,
+        LUA_PATH: `${[join(runtime, "lua", "?.lua"), join(runtime, "lua", "?", "init.lua"), "./?.lua"].join(";")};;`,
+        LUA_CPATH: buildEngineLuaCpath(runtime, process.platform, process.env.LUA_CPATH),
+      },
+    });
+    expect(proc.status, proc.stderr).toBe(0);
+    const jsonLine = proc.stdout.split(/\r?\n/).find((l) => l.startsWith("@@"));
+    expect(jsonLine).toBeDefined();
+    const payload = JSON.parse(jsonLine!.slice(2)) as {
+      n1: number;
+      n2: number;
+      leafGlobal: number;
+      n1Mode: number;
+      n2Mode: number;
+      leafMode: number;
+      allocModeAfter: number;
+      warnings: string[];
+      savedXml: string;
+    };
+    expect(payload.n1Mode).toBe(1);
+    expect(payload.n2Mode).toBe(2);
+    expect(payload.leafMode).toBe(1);
+    expect(payload.allocModeAfter).toBe(0);
+    expect(payload.warnings.some((w) => /Weapon Set 2.*active weapon set is Weapon Set 1/i.test(w))).toBe(true);
+
+    const parsedSaved = parsePobBuild(payload.savedXml);
+    expect(parsedSaved.weaponSet1NodeIds).toContain(payload.n1);
+    expect(parsedSaved.weaponSet1NodeIds).toContain(payload.leafGlobal);
+    expect(parsedSaved.weaponSet2NodeIds).toContain(payload.n2);
+    // Verify pre-existing weapon-set allocations (if any) were preserved and not promoted to global
+    for (const prevWs1 of baseParsed.weaponSet1NodeIds ?? []) {
+      expect(parsedSaved.weaponSet1NodeIds).toContain(prevWs1);
+    }
+    for (const prevWs2 of baseParsed.weaponSet2NodeIds ?? []) {
+      expect(parsedSaved.weaponSet2NodeIds).toContain(prevWs2);
+    }
   }, 180_000);
 
   it("computes real PoB stats for deadeye-ice-shot-lvl92.xml", async () => {

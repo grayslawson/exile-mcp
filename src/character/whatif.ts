@@ -1,5 +1,6 @@
 /** "What if" on a character: apply changes in Path of Building's own calculator and report before/after/delta. */
 import { runOp, resolveEngine, NoEngineError } from "../pob/engine.js";
+import { parsePobBuild } from "../pob/parser.js";
 import { tradeItemText, type SearchListingItem, type TradeItem } from "../pob/tradeItem.js";
 import type { Character, CharacterStats, SkillDps } from "./model.js";
 import { characterFromXml } from "./model.js";
@@ -7,7 +8,8 @@ import { importBuild, type ImportOptions } from "./import.js";
 
 export type WhatIfChange =
   | { type: "equip_item"; slot: string; item_text?: string; trade_item?: TradeItem | SearchListingItem }
-  | { type: "allocate" | "unallocate"; nodes: Array<string | number> }
+  | { type: "allocate"; nodes: Array<string | number>; weapon_set?: 0 | 1 | 2 }
+  | { type: "unallocate"; nodes: Array<string | number> }
   | { type: "gem"; action: "add" | "remove" | "swap" | "set"; group?: string | number; gem?: string; with?: string; level?: number; quality?: number; enabled?: boolean }
   | { type: "socket_jewel"; node_id: number; item_text?: string; trade_item?: TradeItem | SearchListingItem }
   | { type: "config"; key: string; value: string | number | boolean };
@@ -29,8 +31,21 @@ export function toEngineChanges(changes: WhatIfChange[]): EngineChange[] {
     switch (c.type) {
       case "equip_item": if (!c.slot) throw new Error(`${at}: slot required (e.g. "Weapon 1", "Helmet", "Ring 1")`); return { kind: "item", slot: c.slot, text: itemText(c, at) };
       case "socket_jewel": if (!Number.isInteger(c.node_id)) throw new Error(`${at}: node_id (the jewel socket's passive node id) required`); return { kind: "item", slot: `Jewel ${c.node_id}`, text: itemText(c, at) };
-      case "allocate": if (!c.nodes?.length) throw new Error(`${at}: nodes required`); return { kind: "nodes", add: c.nodes };
-      case "unallocate": if (!c.nodes?.length) throw new Error(`${at}: nodes required`); return { kind: "nodes", remove: c.nodes };
+      case "allocate": {
+        if (!Array.isArray(c.nodes) || !c.nodes.length) throw new Error(`${at}: nodes required`);
+        if (c.weapon_set !== undefined) {
+          if (
+            typeof c.weapon_set !== "number" ||
+            !Number.isInteger(c.weapon_set) ||
+            (c.weapon_set !== 0 && c.weapon_set !== 1 && c.weapon_set !== 2)
+          ) {
+            throw new Error(`${at}: weapon_set must be 0 (global), 1 (Weapon Set 1), or 2 (Weapon Set 2)`);
+          }
+          return { kind: "nodes", add: c.nodes, weaponSet: c.weapon_set };
+        }
+        return { kind: "nodes", add: c.nodes };
+      }
+      case "unallocate": if (!Array.isArray(c.nodes) || !c.nodes.length) throw new Error(`${at}: nodes required`); return { kind: "nodes", remove: c.nodes };
       case "config": if (!c.key) throw new Error(`${at}: key required`); return { kind: "config", key: c.key, value: c.value };
       case "gem": {
         const op = c.action === "swap" ? "replace" : c.action;
@@ -46,7 +61,15 @@ export function toEngineChanges(changes: WhatIfChange[]): EngineChange[] {
 }
 
 interface Snap { stats: CharacterStats; skills: SkillDps[] }
-interface RawWhatIf { before: Snap; after: Snap; compared?: Array<{ stats?: CharacterStats; error?: string }>; warnings?: string[] }
+interface RawWhatIf {
+  before: Snap;
+  after: Snap;
+  compared?: Array<{ stats?: CharacterStats; error?: string }>;
+  warnings?: string[];
+  active_weapon_set?: number;
+  main_skill?: string;
+  main_socket_group?: number;
+}
 
 const MAX_COMPARE = 100;
 
@@ -95,7 +118,7 @@ export function buildWhatIfReport(raw: RawWhatIf, character: Character, changes:
     character: { className: character.className, ascendancy: character.ascendancy, level: character.level, mainSkill: character.mainSkill, source: character.source },
     changes_applied: changes,
     dps: {
-      main_skill: { skill: mainAfter?.skill ?? mainBefore?.skill ?? character.mainSkill, ...diff(b.CombinedDPS, a.CombinedDPS) },
+      main_skill: { skill: mainAfter?.skill ?? mainBefore?.skill ?? raw.main_skill ?? character.mainSkill, ...diff(b.CombinedDPS, a.CombinedDPS) },
       full_dps: diff(b.FullDPS, a.FullDPS),
       per_skill: raw.before.skills.map((s) => ({ skill: s.skill, group: s.label, main: s.main, ...diff(s.CombinedDPS, afterByIdx.get(s.index)?.CombinedDPS) })),
       speed: diff(b.Speed, a.Speed), crit_chance: diff(b.CritChance, a.CritChance),
@@ -109,7 +132,44 @@ export function buildWhatIfReport(raw: RawWhatIf, character: Character, changes:
 }
 
 /** Full what-if: import any build input, run the changes in PoB, and shape the report. Throws NoEngineError with no engine. */
-export async function runWhatIf(input: string, changes: WhatIfChange[], opts: ImportOptions & { env?: Record<string, string | undefined>; compare?: WhatIfCandidate[]; skillDps?: boolean; includeSkillDps?: boolean } = {}) {
+export async function runWhatIf(
+  input: string,
+  changes: WhatIfChange[],
+  opts: ImportOptions & {
+    env?: Record<string, string | undefined>;
+    compare?: WhatIfCandidate[];
+    skillDps?: boolean;
+    includeSkillDps?: boolean;
+    activeWeaponSet?: 1 | 2;
+    mainSkill?: string | number;
+  } = {},
+) {
+  if (opts.activeWeaponSet !== undefined) {
+    if (
+      typeof opts.activeWeaponSet !== "number" ||
+      !Number.isInteger(opts.activeWeaponSet) ||
+      (opts.activeWeaponSet !== 1 && opts.activeWeaponSet !== 2)
+    ) {
+      throw new Error("active_weapon_set must be 1 (Weapon Set 1) or 2 (Weapon Set 2)");
+    }
+  }
+  let normalizedMainSkill: string | number | undefined;
+  if (opts.mainSkill !== undefined) {
+    if (typeof opts.mainSkill === "number") {
+      if (!Number.isInteger(opts.mainSkill) || opts.mainSkill < 1) {
+        throw new Error("main_skill must be a 1-based socket group integer or non-empty skill name string");
+      }
+      normalizedMainSkill = opts.mainSkill;
+    } else if (typeof opts.mainSkill === "string") {
+      const trimmed = opts.mainSkill.trim();
+      if (!trimmed) {
+        throw new Error("main_skill must be a 1-based socket group integer or non-empty skill name string");
+      }
+      normalizedMainSkill = trimmed;
+    } else {
+      throw new Error("main_skill must be a 1-based socket group integer or non-empty skill name string");
+    }
+  }
   const engineChanges = toEngineChanges(changes);
   if ((opts.compare?.length ?? 0) > MAX_COMPARE) throw new Error(`compare: at most ${MAX_COMPARE} items per call`);
   const compare = opts.compare?.map((c, i) => {
@@ -124,7 +184,18 @@ export async function runWhatIf(input: string, changes: WhatIfChange[], opts: Im
     throw new Error("This build came from poe.ninja character JSON, which has no PoB class ids, so Path of Building cannot calculate it. Use the poe.ninja \"Export to PoB\" code (or any PoB code/pobb.in link) for what-if calculations.");
   }
   const character = characterFromXml(build.xml, build.source);
-  const raw = await runOp<RawWhatIf>("whatif", build.xml, { changes: engineChanges, compare, skipSkillDps }, { env: opts.env, fetchImpl: opts.fetchImpl });
+  const raw = await runOp<RawWhatIf>(
+    "whatif",
+    build.xml,
+    {
+      changes: engineChanges,
+      compare,
+      skipSkillDps,
+      ...(opts.activeWeaponSet !== undefined ? { activeWeaponSet: opts.activeWeaponSet } : {}),
+      ...(normalizedMainSkill !== undefined ? { mainSkill: normalizedMainSkill } : {}),
+    },
+    { env: opts.env, fetchImpl: opts.fetchImpl },
+  );
   // Lua encodes an empty skill list as {}.
   if (skipSkillDps) raw.before.skills = raw.after.skills = [];
   const report: ReturnType<typeof buildWhatIfReport> & { compare?: ReturnType<typeof compareReport> } = buildWhatIfReport(raw, character, changes);
@@ -139,9 +210,23 @@ export async function runWhatIf(input: string, changes: WhatIfChange[], opts: Im
     report.warnings.push("Built from poe.ninja character JSON (synthesized PoB XML without PoB config or gem variant IDs); treat absolute numbers as approximate.");
   }
   // A baseline far from the numbers saved in the export means the engine's PoB version or tree differs from the exporter's.
+  // Skip this check when active_weapon_set or main_skill switched evaluation away from the export's saved baseline.
+  const switchedWeaponSet =
+    opts.activeWeaponSet !== undefined &&
+    (raw.active_weapon_set ?? opts.activeWeaponSet) !== (parsePobBuild(build.xml).activeWeaponSet ?? 1);
+  const switchedMainSkill =
+    normalizedMainSkill !== undefined ||
+    (typeof raw.main_skill === "string" &&
+      Boolean(character.mainSkill) &&
+      raw.main_skill.toLowerCase() !== character.mainSkill!.toLowerCase());
   const saved = character.computed?.stats.CombinedDPS, now = raw.before.stats.CombinedDPS;
-  if (saved && now !== undefined && Math.abs(now - saved) / saved > 0.05) report.warnings.push(`Engine baseline DPS (${Math.round(now)}) differs ${Math.round((Math.abs(now - saved) / saved) * 100)}% from the DPS saved in the PoB export (${Math.round(saved)}): the engine's PoB version/tree differs from the exporter's, or config differs. Trust deltas more than absolutes.`);
-  return { ...report, engine: resolveEngine(opts.env).mode };
+  if (!switchedWeaponSet && !switchedMainSkill && saved && now !== undefined && Math.abs(now - saved) / saved > 0.05) report.warnings.push(`Engine baseline DPS (${Math.round(now)}) differs ${Math.round((Math.abs(now - saved) / saved) * 100)}% from the DPS saved in the PoB export (${Math.round(saved)}): the engine's PoB version/tree differs from the exporter's, or config differs. Trust deltas more than absolutes.`);
+  return {
+    ...report,
+    ...(typeof raw.active_weapon_set === "number" ? { active_weapon_set: raw.active_weapon_set } : {}),
+    ...(typeof raw.main_socket_group === "number" ? { main_socket_group: raw.main_socket_group } : {}),
+    engine: resolveEngine(opts.env).mode,
+  };
 }
 
 export { NoEngineError };
