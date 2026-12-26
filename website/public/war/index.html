@@ -1,0 +1,1162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Live Conquerors War Map — PoE 2 Atlas Castles Tracker | exile-mcp</title>
+  <meta name="description" content="Real-time Path of Exile 2 Conquerors of Wraeclast faction war map: live Maraketh, Ezomyte, and Karui castle control, frontline vulnerabilities, commander counts, and recent captures across Trade, HC, SSF, and HC SSF." />
+  <meta name="theme-color" content="#08080e" />
+  <link rel="icon" href="/mark.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --void: #08080e;
+      --hull: #10111a;
+      --hull-raised: #171926;
+      --parchment: #f3ecdd;
+      --ash: #9f9ab2;
+      --ash-dim: #706b82;
+      --gold: #d6ad60;
+      --gold-bright: #f2c977;
+      --gold-dim: rgba(214, 173, 96, 0.14);
+      --seam: rgba(214, 173, 96, 0.22);
+      --seam-bright: rgba(214, 173, 96, 0.48);
+      --hairline: rgba(243, 236, 221, 0.08);
+      --hairline-strong: rgba(243, 236, 221, 0.16);
+
+      /* Faction Colors */
+      --maraketh: #f0c36d;
+      --maraketh-dim: rgba(240, 195, 109, 0.16);
+      --ezomyte: #5ad2c5;
+      --ezomyte-dim: rgba(90, 210, 197, 0.16);
+      --karui: #e04f7f;
+      --karui-dim: rgba(224, 79, 127, 0.16);
+      --jade: #58d6a3;
+      --coral: #f07167;
+
+      --font-display: "Cinzel", Georgia, serif;
+      --font-body: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+      --max-w: 1360px;
+      --radius: 12px;
+      --radius-sm: 8px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse 80% 45% at 18% -5%, rgba(224, 79, 127, 0.09), transparent 60%),
+        radial-gradient(ellipse 75% 45% at 85% 5%, rgba(240, 195, 109, 0.1), transparent 62%),
+        radial-gradient(ellipse 65% 45% at 50% 60%, rgba(90, 210, 197, 0.05), transparent 65%),
+        var(--void);
+      color: var(--parchment);
+      font-family: var(--font-body);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--gold-bright); text-decoration: none; }
+    a:hover { color: #fff2d1; }
+    button, input, select { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    code, .mono { font-family: var(--font-mono); }
+
+    /* Unified Floating Island Nav */
+    .nav-dock {
+      position: sticky;
+      top: 0.75rem;
+      z-index: 80;
+      display: flex;
+      justify-content: center;
+      padding-inline: 1rem;
+      pointer-events: none;
+    }
+    .nav-island {
+      pointer-events: auto;
+      width: min(100%, var(--max-w));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.9rem;
+      padding: 0.5rem 0.75rem 0.5rem 1.05rem;
+      border-radius: 999px;
+      background: rgba(12, 13, 21, 0.86);
+      backdrop-filter: blur(20px);
+      border: 1px solid var(--seam);
+      box-shadow: 0 18px 44px -18px rgba(0, 0, 0, 0.85);
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 0.95rem;
+      letter-spacing: 0.06em;
+      color: var(--parchment);
+      white-space: nowrap;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 0.2rem;
+      flex-wrap: wrap;
+    }
+    .nav-links a {
+      padding: 0.38rem 0.72rem;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--ash);
+    }
+    .nav-links a:hover, .nav-links a.active {
+      color: var(--gold-bright);
+      background: rgba(214, 173, 96, 0.12);
+    }
+    .nav-cta {
+      padding: 0.4rem 0.85rem;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      background: linear-gradient(180deg, #e2ba6e 0%, #bd9143 100%);
+      color: #0b0a08;
+      border: 1px solid #f7d996;
+      white-space: nowrap;
+    }
+    .nav-cta:hover { color: #0b0a08; filter: brightness(1.06); }
+
+    .container {
+      width: min(100% - 2rem, var(--max-w));
+      margin-inline: auto;
+      padding: 1.75rem 0 4rem;
+    }
+
+    /* Header & Controls */
+    .war-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+    .kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 0.26rem 0.7rem;
+      border-radius: 999px;
+      border: 1px solid var(--seam-bright);
+      background: var(--gold-dim);
+      color: var(--gold-bright);
+      margin-bottom: 0.5rem;
+    }
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--jade);
+      box-shadow: 0 0 10px var(--jade);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    h1 {
+      font-family: var(--font-display);
+      font-size: clamp(1.7rem, 3.3vw, 2.55rem);
+      font-weight: 800;
+      margin: 0;
+      line-height: 1.12;
+      color: #fbf5e9;
+    }
+    .sub {
+      color: var(--ash);
+      font-size: 0.92rem;
+      margin: 0.35rem 0 0;
+      max-width: 64ch;
+    }
+
+    .league-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .league-btn, .ctrl-btn {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      padding: 0.45rem 0.8rem;
+      border-radius: 8px;
+      border: 1px solid var(--hairline-strong);
+      background: rgba(16, 17, 26, 0.85);
+      color: var(--ash);
+      transition: all 0.15s ease;
+    }
+    .league-btn:hover, .ctrl-btn:hover {
+      border-color: var(--seam-bright);
+      color: var(--parchment);
+    }
+    .league-btn.active {
+      background: var(--gold-dim);
+      border-color: var(--gold-bright);
+      color: var(--gold-bright);
+      font-weight: 600;
+    }
+
+    /* Territory Bar */
+    .territory-card {
+      background: rgba(16, 17, 26, 0.88);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius);
+      padding: 1rem 1.2rem;
+      margin-bottom: 1.15rem;
+    }
+    .territory-legend {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 0.65rem;
+      font-size: 0.85rem;
+    }
+    .faction-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-family: var(--font-mono);
+      font-weight: 600;
+    }
+    .swatch {
+      width: 11px;
+      height: 11px;
+      border-radius: 3px;
+    }
+    .territory-bar {
+      display: flex;
+      height: 14px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: #07070c;
+      border: 1px solid var(--hairline-strong);
+    }
+    .territory-seg {
+      height: 100%;
+      transition: width 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 0.8rem;
+      margin-bottom: 1.15rem;
+    }
+    .kpi-card {
+      background: rgba(16, 17, 26, 0.86);
+      border: 1px solid var(--hairline-strong);
+      border-top: 2px solid var(--gold);
+      border-radius: var(--radius-sm);
+      padding: 0.8rem 1rem;
+    }
+    .kpi-card.ezomyte { border-top-color: var(--ezomyte); }
+    .kpi-card.karui { border-top-color: var(--karui); }
+    .kpi-card.jade { border-top-color: var(--jade); }
+    .kpi-label {
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ash);
+    }
+    .kpi-val {
+      font-family: var(--font-mono);
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: var(--parchment);
+      margin-top: 0.15rem;
+    }
+    .kpi-note {
+      font-size: 0.74rem;
+      color: var(--ash);
+      margin-top: 0.15rem;
+    }
+
+    /* Main Map Workspace */
+    .map-workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 340px;
+      gap: 1.1rem;
+      align-items: stretch;
+      margin-bottom: 1.5rem;
+    }
+    .map-stage-card {
+      display: flex;
+      flex-direction: column;
+      background: #090a11;
+      border: 1px solid var(--seam);
+      border-radius: var(--radius);
+      overflow: hidden;
+      position: relative;
+      min-height: 600px;
+    }
+    .map-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.65rem 0.9rem;
+      background: rgba(16, 17, 26, 0.95);
+      border-bottom: 1px solid var(--hairline);
+    }
+    .filter-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .chip-btn {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 0.3rem 0.62rem;
+      border-radius: 999px;
+      border: 1px solid var(--hairline-strong);
+      background: transparent;
+      color: var(--ash);
+    }
+    .chip-btn.active {
+      background: var(--gold-dim);
+      border-color: var(--gold-bright);
+      color: var(--gold-bright);
+    }
+    .search-box {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      padding: 0.34rem 0.7rem;
+      border-radius: 8px;
+      border: 1px solid var(--hairline-strong);
+      background: #0d0e17;
+      color: var(--parchment);
+      width: 190px;
+    }
+
+    .svg-wrap {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      cursor: grab;
+      background:
+        radial-gradient(circle at 50% 50%, rgba(214, 173, 96, 0.05), transparent 68%),
+        linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+        #07080e;
+      background-size: 100% 100%, 40px 40px, 40px 40px, 100% 100%;
+    }
+    .svg-wrap:active { cursor: grabbing; }
+    svg#war-svg {
+      width: 100%;
+      height: 100%;
+      min-height: 540px;
+      display: block;
+      user-select: none;
+    }
+
+    .map-tooltip {
+      position: absolute;
+      pointer-events: none;
+      z-index: 20;
+      display: none;
+      background: rgba(10, 11, 18, 0.96);
+      border: 1px solid var(--seam-bright);
+      border-radius: 8px;
+      padding: 0.55rem 0.75rem;
+      font-size: 0.78rem;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.85);
+      min-width: 185px;
+    }
+    .map-zoom-controls {
+      position: absolute;
+      bottom: 12px;
+      right: 12px;
+      display: flex;
+      gap: 0.35rem;
+      z-index: 10;
+    }
+    .zoom-btn {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      padding: 0.35rem 0.65rem;
+      border-radius: 7px;
+      border: 1px solid var(--seam);
+      background: rgba(12, 13, 21, 0.9);
+      color: var(--parchment);
+    }
+    .zoom-btn:hover { border-color: var(--gold-bright); color: var(--gold-bright); }
+
+    /* Inspector Panel */
+    .inspector {
+      background: rgba(16, 17, 26, 0.92);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius);
+      padding: 1.15rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+    }
+    .inspector h2 {
+      font-family: var(--font-display);
+      font-size: 1.15rem;
+      margin: 0;
+      color: var(--gold-bright);
+    }
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.45rem 0;
+      border-bottom: 1px solid var(--hairline);
+      font-size: 0.84rem;
+    }
+    .stat-row span:first-child { color: var(--ash); }
+    .str-bar {
+      height: 8px;
+      border-radius: 999px;
+      background: #07070c;
+      overflow: hidden;
+      margin-top: 0.35rem;
+      border: 1px solid var(--hairline);
+    }
+    .str-fill { height: 100%; border-radius: 999px; transition: width 0.3s ease; }
+
+    .neighbor-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-top: 0.4rem;
+    }
+    .neighbor-chip {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 0.28rem 0.55rem;
+      border-radius: 6px;
+      border: 1px solid var(--hairline-strong);
+      background: rgba(255, 255, 255, 0.03);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .neighbor-chip:hover { border-color: var(--gold-bright); }
+
+    /* Data Table */
+    .table-card {
+      background: rgba(16, 17, 26, 0.88);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .table-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.95rem 1.15rem;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .table-head h2 {
+      font-family: var(--font-display);
+      font-size: 1.15rem;
+      margin: 0;
+    }
+    .table-scroll {
+      overflow-x: auto;
+      max-height: 440px;
+      overflow-y: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.83rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 0.62rem 0.9rem;
+      border-bottom: 1px solid var(--hairline);
+      white-space: nowrap;
+    }
+    th {
+      position: sticky;
+      top: 0;
+      background: #121420;
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--gold-bright);
+    }
+    tbody tr {
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+    tbody tr:hover {
+      background: rgba(214, 173, 96, 0.08);
+    }
+    tbody tr.selected {
+      background: rgba(214, 173, 96, 0.16);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      padding: 0.16rem 0.5rem;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .badge.Maraketh { background: var(--maraketh-dim); color: var(--maraketh); border: 1px solid rgba(240, 195, 109, 0.45); }
+    .badge.Ezomyte { background: var(--ezomyte-dim); color: var(--ezomyte); border: 1px solid rgba(90, 210, 197, 0.45); }
+    .badge.Karui { background: var(--karui-dim); color: var(--karui); border: 1px solid rgba(224, 79, 127, 0.45); }
+    .badge.frontline { background: rgba(240, 113, 103, 0.15); color: var(--coral); border: 1px solid rgba(240, 113, 103, 0.45); }
+    .badge.safe { background: rgba(88, 214, 163, 0.12); color: var(--jade); border: 1px solid rgba(88, 214, 163, 0.35); }
+
+    @media (max-width: 1020px) {
+      .map-workspace { grid-template-columns: 1fr; }
+      .map-stage-card { min-height: 460px; }
+    }
+  </style>
+</head>
+<body data-pagefind-body>
+  <header class="nav-dock" data-pagefind-ignore>
+    <div class="nav-island">
+      <a class="brand" href="/">
+        <img src="/mark.svg" width="24" height="24" alt="exile-mcp" />
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="/docs/">Docs &amp; Wiki</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/war/" class="active">War Map</a>
+        <a href="/regex/">Regex</a>
+        <a href="/craft/">Craft</a>
+        <a href="/spirit/">Spirit</a>
+        <a href="/check/">Check</a>
+      </nav>
+      <a class="nav-cta" href="/farming/conquerors-castle-hopping/">Castle Hopping Guide →</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="war-header">
+      <div>
+        <div class="kicker">
+          <span class="live-dot" id="live-dot"></span>
+          <span id="status-badge">CONNECTING TO GGG CDN...</span>
+        </div>
+        <h1>Live Conquerors of Wraeclast War Map</h1>
+        <p class="sub">
+          Real-time PoE 2 Atlas castle territory control, frontline vulnerabilities, commander deployments, and capture history powered directly by GGG's official <code>endgame-castles</code> feed.
+        </p>
+      </div>
+
+      <div class="league-bar">
+        <button type="button" class="league-btn active" data-league="Conquerors of Wraeclast">Trade</button>
+        <button type="button" class="league-btn" data-league="HC Conquerors of Wraeclast">HC</button>
+        <button type="button" class="league-btn" data-league="SSF Conquerors of Wraeclast">SSF</button>
+        <button type="button" class="league-btn" data-league="HC SSF Conquerors of Wraeclast">HC SSF</button>
+        <button type="button" class="ctrl-btn" id="refresh-btn">↻ Refresh</button>
+      </div>
+    </div>
+
+    <!-- Faction Territory Bar -->
+    <section class="territory-card">
+      <div class="territory-legend">
+        <div style="display:flex;flex-wrap:wrap;gap:1.1rem;">
+          <span class="faction-pill" style="color:var(--maraketh);"><span class="swatch" style="background:var(--maraketh);"></span>Maraketh: <span id="cnt-maraketh">—</span></span>
+          <span class="faction-pill" style="color:var(--ezomyte);"><span class="swatch" style="background:var(--ezomyte);"></span>Ezomyte: <span id="cnt-ezomyte">—</span></span>
+          <span class="faction-pill" style="color:var(--karui);"><span class="swatch" style="background:var(--karui);"></span>Karui: <span id="cnt-karui">—</span></span>
+        </div>
+        <span class="mono" style="font-size:0.75rem;color:var(--ash);" id="last-sync-text">Synced: —</span>
+      </div>
+      <div class="territory-bar">
+        <div class="territory-seg" id="bar-maraketh" style="background:var(--maraketh);width:33%;"></div>
+        <div class="territory-seg" id="bar-ezomyte" style="background:var(--ezomyte);width:33%;"></div>
+        <div class="territory-seg" id="bar-karui" style="background:var(--karui);width:34%;"></div>
+      </div>
+    </section>
+
+    <!-- KPI Strip -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Active Castles</div>
+        <div class="kpi-val" id="kpi-total">—</div>
+        <div class="kpi-note" id="kpi-league-label">Conquerors of Wraeclast</div>
+      </div>
+      <div class="kpi-card karui">
+        <div class="kpi-label">Contested Frontlines</div>
+        <div class="kpi-val" id="kpi-frontlines">—</div>
+        <div class="kpi-note">Adjacent to an enemy faction</div>
+      </div>
+      <div class="kpi-card ezomyte">
+        <div class="kpi-label">Deployed Commanders</div>
+        <div class="kpi-val" id="kpi-commanders">—</div>
+        <div class="kpi-note">Total across all castles</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Destroyed / Weak (&lt;50%)</div>
+        <div class="kpi-val" id="kpi-weak">—</div>
+        <div class="kpi-note">Prime siege targets</div>
+      </div>
+      <div class="kpi-card jade">
+        <div class="kpi-label">Latest Capture</div>
+        <div class="kpi-val" id="kpi-latest" style="font-size:1.05rem;">—</div>
+        <div class="kpi-note" id="kpi-latest-sub">Click map node to inspect</div>
+      </div>
+    </section>
+
+    <!-- Map + Inspector -->
+    <section class="map-workspace">
+      <div class="map-stage-card">
+        <div class="map-toolbar">
+          <div class="filter-group">
+            <button type="button" class="chip-btn active" data-filter="all">All Castles</button>
+            <button type="button" class="chip-btn" data-filter="frontline">Frontlines</button>
+            <button type="button" class="chip-btn" data-filter="weak">Weak (&lt;50%)</button>
+            <button type="button" class="chip-btn" data-filter="destroyed">Destroyed</button>
+          </div>
+          <div class="filter-group">
+            <select id="faction-select" class="ctrl-btn" style="padding:0.32rem 0.6rem;">
+              <option value="ALL">All Factions</option>
+              <option value="Maraketh">Maraketh</option>
+              <option value="Ezomyte">Ezomyte</option>
+              <option value="Karui">Karui</option>
+            </select>
+            <input type="search" id="castle-search" class="search-box" placeholder="Search #id or Account#..." />
+          </div>
+        </div>
+
+        <div class="svg-wrap" id="svg-wrap">
+          <svg id="war-svg" viewBox="-320 -320 640 640" aria-label="Conquerors of Wraeclast Interactive Castle Graph">
+            <g id="viewport">
+              <g id="edges-layer"></g>
+              <g id="nodes-layer"></g>
+            </g>
+          </svg>
+          <div class="map-tooltip" id="map-tooltip"></div>
+          <div class="map-zoom-controls">
+            <button type="button" class="zoom-btn" id="zoom-in" title="Zoom in">+</button>
+            <button type="button" class="zoom-btn" id="zoom-out" title="Zoom out">−</button>
+            <button type="button" class="zoom-btn" id="zoom-reset">Reset View</button>
+          </div>
+        </div>
+      </div>
+
+      <aside class="inspector" id="inspector">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h2 id="ins-title">Select a Castle</h2>
+          <span class="badge" id="ins-faction" style="display:none;"></span>
+        </div>
+        <div id="ins-body" style="font-size:0.86rem;color:var(--ash);">
+          Click any castle node on the Atlas war graph or any row in the frontline table below to inspect live strength, commander count, holder account, capture time, and connected siege routes.
+        </div>
+        <div style="margin-top:auto;padding-top:0.85rem;border-top:1px solid var(--hairline);">
+          <div class="mono" style="font-size:0.7rem;color:var(--gold);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:0.35rem;">Legend</div>
+          <div style="font-size:0.78rem;color:var(--ash);display:flex;flex-direction:column;gap:0.25rem;">
+            <span>● Node size scales with <strong>Commanders</strong></span>
+            <span>◎ Outer ring = <strong>Contested Frontline</strong></span>
+            <span>◌ Dashed red ring = <strong>Destroyed</strong> flag</span>
+            <span>━ Bright edge = <strong>Cross-faction border</strong></span>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- Frontline & Captures Table -->
+    <section class="table-card">
+      <div class="table-head">
+        <h2>Frontline Vulnerabilities &amp; Live Castle Feed</h2>
+        <div class="filter-group">
+          <button type="button" class="chip-btn active" data-sort="recent">Most Recent</button>
+          <button type="button" class="chip-btn" data-sort="weakest">Weakest Strength</button>
+          <button type="button" class="chip-btn" data-sort="commanders">Most Commanders</button>
+          <button type="button" class="chip-btn" data-sort="index">Castle #</button>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Castle</th>
+              <th>Faction</th>
+              <th>Status</th>
+              <th>Strength</th>
+              <th>Commanders</th>
+              <th>Holder</th>
+              <th>Captured</th>
+              <th>Coords</th>
+            </tr>
+          </thead>
+          <tbody id="castles-tbody">
+            <tr><td colspan="8" style="text-align:center;color:var(--ash);padding:2rem;">Loading live castle data...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const FACTION_COLOR = {
+        Maraketh: '#f0c36d',
+        Ezomyte: '#5ad2c5',
+        Karui: '#e04f7f',
+      };
+
+      let currentLeague = 'Conquerors of Wraeclast';
+      let rawCastles = [];
+      let castleMap = new Map();
+      let activeFilter = 'all';
+      let activeFaction = 'ALL';
+      let searchQuery = '';
+      let activeSort = 'recent';
+      let selectedId = null;
+
+      // Pan / zoom state
+      let panX = 0;
+      let panY = 0;
+      let scale = 1;
+      let dragging = false;
+      let dragStart = { x: 0, y: 0 };
+
+      const svg = document.getElementById('war-svg');
+      const viewport = document.getElementById('viewport');
+      const edgesLayer = document.getElementById('edges-layer');
+      const nodesLayer = document.getElementById('nodes-layer');
+      const tooltip = document.getElementById('map-tooltip');
+
+      function timeAgo(iso) {
+        if (!iso) return '—';
+        const diff = Math.max(0, Date.now() - Date.parse(iso));
+        const mins = Math.floor(diff / 60000);
+        if (mins < 1) return 'just now';
+        if (mins < 60) return `${mins}m ago`;
+        const hrs = Math.floor(mins / 60);
+        if (hrs < 24) return `${hrs}h ${mins % 60}m ago`;
+        const days = Math.floor(hrs / 24);
+        return `${days}d ${hrs % 24}h ago`;
+      }
+
+      function applyTransform() {
+        viewport.setAttribute('transform', `translate(${panX.toFixed(1)}, ${panY.toFixed(1)}) scale(${scale.toFixed(3)})`);
+      }
+
+      function computeCoords(castles) {
+        if (!castles.length) return;
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const c of castles) {
+          if (c.block_x < minX) minX = c.block_x;
+          if (c.block_x > maxX) maxX = c.block_x;
+          if (c.block_y < minY) minY = c.block_y;
+          if (c.block_y > maxY) maxY = c.block_y;
+        }
+        const spanX = Math.max(1, maxX - minX);
+        const spanY = Math.max(1, maxY - minY);
+        const cx = (minX + maxX) / 2;
+        const cy = (minY + maxY) / 2;
+        const factor = 540 / Math.max(spanX, spanY);
+
+        for (const c of castles) {
+          c._x = (c.block_x - cx) * factor;
+          c._y = -(c.block_y - cy) * factor;
+        }
+      }
+
+      function enrichCastles(list) {
+        castleMap = new Map(list.map((c) => [c.index, c]));
+        computeCoords(list);
+        for (const c of list) {
+          const adj = (c.adjacent_castle_indices || []).map((id) => castleMap.get(id)).filter(Boolean);
+          c._neighbors = adj;
+          c._enemyNeighbors = adj.filter((n) => n.faction !== c.faction);
+          c._isFrontline = c._enemyNeighbors.length > 0;
+          c._isDestroyed = Boolean(c.flags && c.flags.Destroyed);
+          c._strengthPct = Math.round((Number(c.relative_strength) || 0) * 100);
+        }
+        return list;
+      }
+
+      function matchesFilters(c) {
+        if (activeFaction !== 'ALL' && c.faction !== activeFaction) return false;
+        if (activeFilter === 'frontline' && !c._isFrontline) return false;
+        if (activeFilter === 'weak' && c._strengthPct >= 50) return false;
+        if (activeFilter === 'destroyed' && !c._isDestroyed) return false;
+        if (searchQuery) {
+          const q = searchQuery.toLowerCase();
+          const hay = `#${c.index} ${c.faction} ${c.account || ''} ${c.block_x},${c.block_y}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      }
+
+      function updateKPIs(castles, sourceLabel) {
+        const counts = { Maraketh: 0, Ezomyte: 0, Karui: 0 };
+        let frontlines = 0;
+        let commanders = 0;
+        let weakOrDestroyed = 0;
+        let latest = null;
+
+        for (const c of castles) {
+          if (counts[c.faction] !== undefined) counts[c.faction]++;
+          if (c._isFrontline) frontlines++;
+          commanders += Number(c.commanders) || 0;
+          if (c._isDestroyed || c._strengthPct < 50) weakOrDestroyed++;
+          if (!latest || Date.parse(c.captured || 0) > Date.parse(latest.captured || 0)) {
+            latest = c;
+          }
+        }
+
+        const total = Math.max(1, castles.length);
+        document.getElementById('cnt-maraketh').textContent = `${counts.Maraketh} (${Math.round((counts.Maraketh / total) * 100)}%)`;
+        document.getElementById('cnt-ezomyte').textContent = `${counts.Ezomyte} (${Math.round((counts.Ezomyte / total) * 100)}%)`;
+        document.getElementById('cnt-karui').textContent = `${counts.Karui} (${Math.round((counts.Karui / total) * 100)}%)`;
+
+        document.getElementById('bar-maraketh').style.width = `${(counts.Maraketh / total) * 100}%`;
+        document.getElementById('bar-ezomyte').style.width = `${(counts.Ezomyte / total) * 100}%`;
+        document.getElementById('bar-karui').style.width = `${(counts.Karui / total) * 100}%`;
+
+        document.getElementById('kpi-total').textContent = castles.length;
+        document.getElementById('kpi-league-label').textContent = currentLeague;
+        document.getElementById('kpi-frontlines').textContent = frontlines;
+        document.getElementById('kpi-commanders').textContent = commanders.toLocaleString();
+        document.getElementById('kpi-weak').textContent = weakOrDestroyed;
+
+        if (latest) {
+          document.getElementById('kpi-latest').textContent = `#${latest.index} · ${latest.faction}`;
+          document.getElementById('kpi-latest-sub').textContent = `${timeAgo(latest.captured)} by ${latest.account || 'Unknown'}`;
+        }
+
+        document.getElementById('status-badge').textContent = sourceLabel;
+        document.getElementById('last-sync-text').textContent = `Synced: ${new Date().toLocaleTimeString()}`;
+      }
+
+      function renderGraph() {
+        edgesLayer.innerHTML = '';
+        nodesLayer.innerHTML = '';
+
+        const ns = 'http://www.w3.org/2000/svg';
+        const seenEdges = new Set();
+
+        for (const c of rawCastles) {
+          for (const n of c._neighbors) {
+            const key = c.index < n.index ? `${c.index}-${n.index}` : `${n.index}-${c.index}`;
+            if (seenEdges.has(key)) continue;
+            seenEdges.add(key);
+
+            const contested = c.faction !== n.faction;
+            const bothMatch = matchesFilters(c) && matchesFilters(n);
+            const line = document.createElementNS(ns, 'line');
+            line.setAttribute('x1', c._x.toFixed(1));
+            line.setAttribute('y1', c._y.toFixed(1));
+            line.setAttribute('x2', n._x.toFixed(1));
+            line.setAttribute('y2', n._y.toFixed(1));
+            line.setAttribute('stroke', contested ? 'rgba(240, 195, 109, 0.52)' : 'rgba(159, 154, 178, 0.18)');
+            line.setAttribute('stroke-width', contested ? '1.8' : '1');
+            if (!bothMatch) line.setAttribute('opacity', '0.22');
+            edgesLayer.appendChild(line);
+          }
+        }
+
+        for (const c of rawCastles) {
+          const match = matchesFilters(c);
+          const color = FACTION_COLOR[c.faction] || '#d6ad60';
+          const radius = Math.min(13, 5.2 + Math.log10((Number(c.commanders) || 0) + 1) * 2.5);
+          const isSelected = c.index === selectedId;
+
+          const g = document.createElementNS(ns, 'g');
+          g.setAttribute('transform', `translate(${c._x.toFixed(1)}, ${c._y.toFixed(1)})`);
+          g.style.cursor = 'pointer';
+          if (!match && !isSelected) g.setAttribute('opacity', '0.22');
+
+          if (c._isFrontline) {
+            const ring = document.createElementNS(ns, 'circle');
+            ring.setAttribute('r', (radius + 3.5).toFixed(1));
+            ring.setAttribute('fill', 'none');
+            ring.setAttribute('stroke', color);
+            ring.setAttribute('stroke-width', isSelected ? '2.2' : '1.1');
+            ring.setAttribute('stroke-opacity', isSelected ? '1' : '0.55');
+            g.appendChild(ring);
+          }
+
+          if (c._isDestroyed) {
+            const dring = document.createElementNS(ns, 'circle');
+            dring.setAttribute('r', (radius + 6).toFixed(1));
+            dring.setAttribute('fill', 'none');
+            dring.setAttribute('stroke', '#f07167');
+            dring.setAttribute('stroke-width', '1.3');
+            dring.setAttribute('stroke-dasharray', '3 2');
+            g.appendChild(dring);
+          }
+
+          const dot = document.createElementNS(ns, 'circle');
+          dot.setAttribute('r', radius.toFixed(1));
+          dot.setAttribute('fill', color);
+          dot.setAttribute('stroke', isSelected ? '#ffffff' : '#08080e');
+          dot.setAttribute('stroke-width', isSelected ? '2.4' : '1.4');
+          g.appendChild(dot);
+
+          g.addEventListener('mouseenter', (e) => {
+            const rect = document.getElementById('svg-wrap').getBoundingClientRect();
+            tooltip.innerHTML = `
+              <div style="font-family:var(--font-display);font-weight:700;color:${color};">Castle #${c.index} · ${c.faction}</div>
+              <div class="mono" style="font-size:0.72rem;color:var(--parchment);margin-top:0.2rem;">Strength: ${c._strengthPct}% · Cmd: ${c.commanders}</div>
+              <div style="font-size:0.74rem;color:var(--ash);">${c.account || 'Unclaimed'} · ${timeAgo(c.captured)}</div>
+            `;
+            tooltip.style.display = 'block';
+            tooltip.style.left = `${Math.min(rect.width - 210, e.clientX - rect.left + 14)}px`;
+            tooltip.style.top = `${Math.max(10, e.clientY - rect.top - 10)}px`;
+          });
+          g.addEventListener('mouseleave', () => {
+            tooltip.style.display = 'none';
+          });
+          g.addEventListener('click', (e) => {
+            e.stopPropagation();
+            selectCastle(c.index, false);
+          });
+
+          nodesLayer.appendChild(g);
+        }
+      }
+
+      function selectCastle(id, panTo = true) {
+        const c = castleMap.get(id);
+        if (!c) return;
+        selectedId = id;
+        if (panTo) {
+          panX = -c._x * scale;
+          panY = -c._y * scale;
+          applyTransform();
+        }
+        renderGraph();
+        renderTable();
+
+        const titleEl = document.getElementById('ins-title');
+        const facEl = document.getElementById('ins-faction');
+        const bodyEl = document.getElementById('ins-body');
+        const color = FACTION_COLOR[c.faction] || '#d6ad60';
+
+        titleEl.textContent = `Castle #${c.index}`;
+        facEl.textContent = c.faction;
+        facEl.className = `badge ${c.faction}`;
+        facEl.style.display = 'inline-flex';
+
+        const flags = Object.keys(c.flags || {}).filter((k) => c.flags[k]);
+        const neighborsHtml = c._neighbors
+          .map((n) => {
+            const nc = FACTION_COLOR[n.faction] || '#d6ad60';
+            const hostile = n.faction !== c.faction ? '⚔' : '';
+            return `<button type="button" class="neighbor-chip" data-jump="${n.index}"><span style="color:${nc};">●</span>#${n.index} ${n.faction} ${hostile}</button>`;
+          })
+          .join('');
+
+        bodyEl.innerHTML = `
+          <div class="stat-row"><span>Status</span><span class="badge ${c._isFrontline ? 'frontline' : 'safe'}">${c._isFrontline ? 'Contested Frontline' : 'Interior Garrison'}</span></div>
+          <div class="stat-row"><span>Holder</span><span class="mono" style="color:var(--parchment);">${c.account || 'Unknown'}</span></div>
+          <div class="stat-row"><span>Commanders</span><span class="mono" style="color:var(--gold-bright);font-weight:700;">${(Number(c.commanders) || 0).toLocaleString()}</span></div>
+          <div class="stat-row"><span>Captured</span><span class="mono">${timeAgo(c.captured)}</span></div>
+          <div class="stat-row"><span>Coordinates</span><span class="mono">(${c.block_x}, ${c.block_y})</span></div>
+          <div class="stat-row"><span>Flags</span><span class="mono" style="color:${flags.length ? 'var(--coral)' : 'var(--ash)'};">${flags.length ? flags.join(', ') : 'None'}</span></div>
+          <div style="margin-top:0.65rem;">
+            <div style="display:flex;justify-content:space-between;font-size:0.78rem;">
+              <span style="color:var(--ash);">Relative Strength</span>
+              <span class="mono" style="color:${color};font-weight:700;">${c._strengthPct}%</span>
+            </div>
+            <div class="str-bar"><div class="str-fill" style="width:${c._strengthPct}%;background:${color};"></div></div>
+          </div>
+          <div style="margin-top:0.85rem;">
+            <div class="mono" style="font-size:0.7rem;color:var(--ash);text-transform:uppercase;letter-spacing:0.08em;">Adjacent Castles (${c._neighbors.length})</div>
+            <div class="neighbor-list">${neighborsHtml || '<span style="color:var(--ash);">None</span>'}</div>
+          </div>
+        `;
+
+        bodyEl.querySelectorAll('[data-jump]').forEach((btn) => {
+          btn.addEventListener('click', () => selectCastle(Number(btn.getAttribute('data-jump')), true));
+        });
+      }
+
+      function renderTable() {
+        const tbody = document.getElementById('castles-tbody');
+        let list = rawCastles.filter(matchesFilters);
+
+        if (activeSort === 'recent') {
+          list.sort((a, b) => Date.parse(b.captured || 0) - Date.parse(a.captured || 0));
+        } else if (activeSort === 'weakest') {
+          list.sort((a, b) => a._strengthPct - b._strengthPct);
+        } else if (activeSort === 'commanders') {
+          list.sort((a, b) => (b.commanders || 0) - (a.commanders || 0));
+        } else {
+          list.sort((a, b) => a.index - b.index);
+        }
+
+        if (!list.length) {
+          tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--ash);padding:1.5rem;">No castles match the current filter.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = list
+          .map((c) => `
+            <tr data-id="${c.index}" class="${c.index === selectedId ? 'selected' : ''}">
+              <td class="mono" style="font-weight:700;color:var(--gold-bright);">#${c.index}</td>
+              <td><span class="badge ${c.faction}">${c.faction}</span></td>
+              <td><span class="badge ${c._isFrontline ? 'frontline' : 'safe'}">${c._isFrontline ? 'Frontline' : 'Interior'}${c._isDestroyed ? ' · Destroyed' : ''}</span></td>
+              <td class="mono">${c._strengthPct}%</td>
+              <td class="mono">${(Number(c.commanders) || 0).toLocaleString()}</td>
+              <td class="mono" style="color:var(--ash);">${c.account || '—'}</td>
+              <td class="mono" style="color:var(--ash);">${timeAgo(c.captured)}</td>
+              <td class="mono" style="color:var(--ash-dim);">(${c.block_x}, ${c.block_y})</td>
+            </tr>
+          `)
+          .join('');
+
+        tbody.querySelectorAll('tr[data-id]').forEach((tr) => {
+          tr.addEventListener('click', () => selectCastle(Number(tr.getAttribute('data-id')), true));
+        });
+      }
+
+      async function loadLeague(league) {
+        currentLeague = league;
+        document.getElementById('status-badge').textContent = `LOADING ${league.toUpperCase()}...`;
+
+        let payload = null;
+        let sourceLabel = 'LIVE GGG CDN · 60S CACHE';
+
+        try {
+          const res = await fetch(`/api/castles?league=${encodeURIComponent(league)}`);
+          if (res.ok) {
+            payload = await res.json();
+          }
+        } catch {}
+
+        if (!payload || !Array.isArray(payload.data)) {
+          try {
+            const fallback = await fetch('/data/castles-snapshot.json');
+            if (fallback.ok) {
+              payload = await fallback.json();
+              sourceLabel = 'SNAPSHOT FALLBACK (LOCAL PREVIEW)';
+            }
+          } catch {}
+        }
+
+        if (!payload || !Array.isArray(payload.data)) {
+          document.getElementById('status-badge').textContent = 'FAILED TO LOAD CASTLE DATA';
+          return;
+        }
+
+        rawCastles = enrichCastles(payload.data);
+        updateKPIs(rawCastles, sourceLabel);
+        renderGraph();
+        renderTable();
+
+        if (selectedId === null && rawCastles.length) {
+          const mostRecent = [...rawCastles].sort((a, b) => Date.parse(b.captured || 0) - Date.parse(a.captured || 0))[0];
+          if (mostRecent) selectCastle(mostRecent.index, false);
+        }
+      }
+
+      // Wire controls
+      document.querySelectorAll('.league-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.league-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          selectedId = null;
+          loadLeague(btn.getAttribute('data-league'));
+        });
+      });
+
+      document.getElementById('refresh-btn').addEventListener('click', () => loadLeague(currentLeague));
+
+      document.querySelectorAll('[data-filter]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('[data-filter]').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          activeFilter = btn.getAttribute('data-filter');
+          renderGraph();
+          renderTable();
+        });
+      });
+
+      document.querySelectorAll('[data-sort]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('[data-sort]').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          activeSort = btn.getAttribute('data-sort');
+          renderTable();
+        });
+      });
+
+      document.getElementById('faction-select').addEventListener('change', (e) => {
+        activeFaction = e.target.value;
+        renderGraph();
+        renderTable();
+      });
+
+      document.getElementById('castle-search').addEventListener('input', (e) => {
+        searchQuery = e.target.value.trim();
+        renderGraph();
+        renderTable();
+      });
+
+      // Pan & Zoom
+      const wrap = document.getElementById('svg-wrap');
+      wrap.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.15 : 0.87;
+        scale = Math.max(0.45, Math.min(4.5, scale * factor));
+        applyTransform();
+      }, { passive: false });
+
+      wrap.addEventListener('mousedown', (e) => {
+        if (e.target.closest('button')) return;
+        dragging = true;
+        dragStart = { x: e.clientX - panX, y: e.clientY - panY };
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (!dragging) return;
+        panX = e.clientX - dragStart.x;
+        panY = e.clientY - dragStart.y;
+        applyTransform();
+      });
+      window.addEventListener('mouseup', () => { dragging = false; });
+
+      document.getElementById('zoom-in').addEventListener('click', () => {
+        scale = Math.min(4.5, scale * 1.25);
+        applyTransform();
+      });
+      document.getElementById('zoom-out').addEventListener('click', () => {
+        scale = Math.max(0.45, scale * 0.8);
+        applyTransform();
+      });
+      document.getElementById('zoom-reset').addEventListener('click', () => {
+        panX = 0; panY = 0; scale = 1;
+        applyTransform();
+      });
+
+      // Boot + 60s auto-refresh
+      loadLeague(currentLeague);
+      setInterval(() => loadLeague(currentLeague), 60000);
+    })();
+  </script>
+</body>
+</html>

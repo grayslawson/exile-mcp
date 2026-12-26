@@ -21,6 +21,7 @@ const isActive = (prefix: string) => currentPath.startsWith(prefix);
       <a href={href('farming/')} class={isActive('/farming') ? 'active' : ''}>Farming</a>
       <a href={href('crafting/')} class={isActive('/crafting') ? 'active' : ''}>Crafting</a>
       <a href={href('builds/')} class={isActive('/builds') ? 'active' : ''}>Builds</a>
+      <a href={href('war/')} class={isActive('/war') ? 'active' : ''}>War Map</a>
 
       <div class="nav-dropdown">
         <button class="nav-dropdown-btn" type="button" aria-haspopup="true">
@@ -30,6 +31,10 @@ const isActive = (prefix: string) => currentPath.startsWith(prefix);
           </svg>
         </button>
         <div class="nav-dropdown-menu" role="menu">
+          <a href={href('war/')} role="menuitem">
+            <strong>Live Conquerors War Map</strong>
+            <span>Real-time GGG castle control &amp; frontlines</span>
+          </a>
           <a href={href('regex/')} role="menuitem">
             <strong>PoE 2 Regex Studio</strong>
             <span>poe2.re parity+ Waystone/Vendor/Tablet/Relic</span>
