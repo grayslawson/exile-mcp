@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { resolveEngine } from "./engine.js";
-import { compareRunes, isRemovedRune, POE2_REMOVED_RUNES } from "./runes.js";
+import { canSocketLimitedRune, compareRunes, isRemovedRune, POE2_REMOVED_RUNES, POE2_RUNES_AND_CORES, solveResistAndAttrGaps } from "./runes.js";
 import { loadRunesPack10 } from "../data/gamedata.js";
 
 describe("poe2_rune_compare 1.0 Runes & Soul Cores comparator", () => {
@@ -81,6 +81,92 @@ describe("poe2_rune_compare 1.0 Runes & Soul Cores comparator", () => {
       expect(c.estimated_ehp_delta_pct).toBeNull();
       expect(c.combined_score).toBeNull();
     }
+  });
+
+  it("uses 1.0.0 Soul Core of Citaqualotl (+6% all ele) and picks the socket that closes the most elemental deficit", () => {
+    const cita = POE2_RUNES_AND_CORES.find((r) => r.name === "Soul Core of Citaqualotl" && r.slot === "armour");
+    expect(cita?.allEleRes).toBe(6);
+
+    // 2 elements missing: fire=14, cold=2 -> Desert Rune (14) beats Citaqualotl (6+2=8)
+    const twoEle = solveResistAndAttrGaps({
+      fireRes: 61,
+      coldRes: 73,
+      lightningRes: 75,
+      chaosRes: 75,
+      availableSockets: 4,
+    });
+    expect(twoEle.all_capped).toBe(true);
+    expect(twoEle.sockets_used).toBe(2);
+    expect(twoEle.recommended_sockets.some((s) => /Desert Rune/i.test(s.rune))).toBe(true);
+    expect(twoEle.recommended_sockets.some((s) => /Citaqualotl/i.test(s.rune))).toBe(false);
+
+    // 3 elements missing (6 each) -> 1x Citaqualotl (18 total) caps all 3 in 1 socket
+    const threeEle = solveResistAndAttrGaps({
+      fireRes: 69,
+      coldRes: 69,
+      lightningRes: 69,
+      chaosRes: 75,
+      availableSockets: 3,
+    });
+    expect(threeEle.all_capped).toBe(true);
+    expect(threeEle.sockets_used).toBe(1);
+    expect(threeEle.recommended_sockets[0]?.rune).toContain("Soul Core of Citaqualotl");
+    expect(threeEle.recommended_sockets[0]?.rune).toContain("+6%");
+  });
+
+  it("enforces case-insensitive POE2_SOCKETABLE_LIMITS and shared limitId groups (AncientAugment, AldursLegacyLimit1)", async () => {
+    expect(canSocketLimitedRune("soul core of quipolatl", 0)).toBe(true);
+    expect(canSocketLimitedRune("soul core of quipolatl", 1)).toBe(false);
+    expect(canSocketLimitedRune("Astrid's Creativity (2 crafted mods)", 1)).toBe(false);
+
+    const helmRes = await compareRunes({
+      slot: "helmet",
+      already_socketed_runes: ["Amanamu's Gaze"],
+      execute: false,
+      limit: 200,
+    });
+    const kurgal = helmRes.candidates.find((c) => c.name === "Kurgal's Gaze");
+    const ulaman = helmRes.candidates.find((c) => c.name === "Ulaman's Gaze");
+    expect(kurgal?.limit_id).toBe("AncientAugment");
+    expect(kurgal?.blocked_by_limit).toBe(true);
+    expect(kurgal?.notes.some((n) => /AncientAugment/i.test(n) && /Amanamu's Gaze/i.test(n))).toBe(true);
+    expect(ulaman?.blocked_by_limit).toBe(true);
+
+    const qsRes = await compareRunes({
+      slot: "quarterstaff",
+      already_socketed_runes: ["Legacy of Lifesprig"],
+      execute: false,
+      limit: 200,
+    });
+    const duality = qsRes.candidates.find((c) => c.name === "Legacy of Duality");
+    expect(duality?.limit_id).toBe("AldursLegacyLimit1");
+    expect(duality?.blocked_by_limit).toBe(true);
+    expect(duality?.notes.some((n) => /AldursLegacyLimit1/i.test(n) && /Legacy of Lifesprig/i.test(n))).toBe(true);
+  });
+
+  it("handles Weapon Set 2 primary slot and martial weapon queries without falling back to bow", async () => {
+    const swapXml = `<PathOfBuilding2>
+      <Build className="Mercenary" ascendClassName="Witchhunter" level="90"/>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: RARE
+Test Blade
+Longsword
+Physical Dmg: 200-300
+Implicits: 0
+120% increased Physical Damage</Item>
+        <ItemSet id="1" useSecondWeaponSet="true">
+          <Slot name="Weapon 1 Swap" itemId="1"/>
+        </ItemSet>
+      </Items>
+    </PathOfBuilding2>`;
+    const res = await compareRunes({
+      code_or_xml: swapXml,
+      slot: "sword",
+      execute: false,
+      limit: 50,
+    });
+    expect(res.slot_category).toBe("sword");
+    expect(res.model_assumptions.existing_local_phys_pct).toBe(120);
   });
 
   it.skipIf(resolveEngine().mode === "none")(

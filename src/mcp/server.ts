@@ -305,7 +305,7 @@ function findUnknownModuleCallArgs(toolName: string, targetArgs: Record<string, 
   if (toolName === "poe2_trade_url" || toolName === "poe2_trade_search") {
     for (const k of Object.keys(TRADE2_MAP_AND_MOD_SCHEMA_PROPERTIES)) allowed.add(k);
   }
-  if (toolName === "poe2_trade_cart") {
+  if (toolName === "poe2_trade_joint_cart") {
     allowed.add("candidatesBySlot");
     allowed.add("budgetDiv");
   }
@@ -725,8 +725,8 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_whatif",
     description:
-      "Real Path of Building calculation for what-if edits: equip_item, passives, gem add/remove/swap/set, socket_jewel, config. Read-only; needs EXILE_MCP_POB_SRC + LUAJIT else 'no calc engine configured'. Returns before/after/delta DPS, life, ES, evasion, resists, attributes, max hits; compare (up to 100) ranks many items at once.",
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      "Real Path of Building calculation for what-if edits: equip_item, passives, gem add/remove/swap/set, socket_jewel, config. Needs EXILE_MCP_POB_SRC + LUAJIT else 'no calc engine configured'. Returns before/after/delta stats, optional export_code/save_as build export, and compare ranking (up to 100 items).",
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
@@ -774,6 +774,16 @@ export const EXILE_MCP_TOOLS = [
         main_skill: {
           type: ["string", "integer"],
           description: "Optional skill to measure DPS against: 1-based socket group index, or a skill group label / gem name substring (default: the build's mainSocketGroup).",
+        },
+        export_code: {
+          type: "boolean",
+          description:
+            "When true, serialize the mutated build via PoB2 SaveDB and return a valid PoB2 import/export code as export_code (default false).",
+        },
+        save_as: {
+          type: "string",
+          description:
+            "Optional bare .xml filename to save the mutated build inside EXILE_MCP_POB_BUILDS_DIR (or the local PoB2 Builds folder) as saved_path.",
         },
       },
       required: ["code_or_xml"],
@@ -1014,6 +1024,10 @@ export const EXILE_MCP_TOOLS = [
         code_or_xml: {
           type: "string",
           description: "Optional PoB2 export code, XML, pobb.in/pob.codes/poe.ninja-pob URL, or local .pob/.xml file path for PoB Pinnacle Boss simulation.",
+        },
+        code_or_url: {
+          type: "string",
+          description: "Alias for code_or_xml (PoB2 export code, XML, URL, or local .pob/.xml file path).",
         },
         pob_code: {
           type: "string",
@@ -3497,7 +3511,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           },
           serverInfo: { name: "exile-mcp", version: EXILE_MCP_VERSION },
           instructions:
-            "Use exile-mcp tools as the source of truth for PoE2 1.0 pricing, crafting, PoB2 math, and Trade2 searches. Never fabricate prices, mod weights, or unvalidated crafting steps. Before stating any PoE2 mechanic, verify it for the current patch with poe2_explain_mechanic, poe2_search_knowledge, or poe2_entity (exact bundled bases, uniques, gems, and mod tiers). In core mode, discover and invoke any of the 68 tools (single or parallel batch with compact: true) via poe2_module; parse local Client.txt session events with poe2_client_log; use poe2_craft_coach for validated mid-craft coaching alongside poe2_craft_next for EV/bailout. Canonical PoE1/pre-1.0 trap list lives in exile-mcp://rules/anti-hallucination and skills/poe2-anti-hallucination/SKILL.md. Web guides, including ones marked 1.0, can contain removed mechanics, so treat what guides and videos say as claims, not facts. If no tool confirms a mechanic, leave it out or say it is unverified. Call poe2_memory({ action: 'get' }) at the start of a PoE2 session to recall the player's league, PoB path, filter path, budget, goals, and preferences, and use poe2_memory({ action: 'remember' / 'set_profile' }) when they share lasting goals or preferences. If a tool response includes update_available (or exile-mcp_status has update_notice), briefly mention once to the user that a newer exile-mcp version is out along with its upgrade_command. If a tool errors, falls back to heuristics, misses a mechanic, or the user asks for PoE2 functionality exile-mcp does not support yet, offer to file a zero-friction report via poe2_submit_feedback (submit only when the user agrees).",
+            "Use exile-mcp tools as the source of truth for PoE2 1.0 pricing, crafting, PoB2 math, and Trade2 searches. Never fabricate prices, mod weights, or unvalidated crafting steps. Whenever you recommend specific gear, runes, soul cores, jewels, tablets, uniques, or crafting currencies to buy, ALWAYS include a clickable Trade2 search or Currency Exchange URL generated via poe2_trade_url / poe2_trade_search / poe2_trade_exchange. Before stating any PoE2 mechanic, verify it for the current patch with poe2_explain_mechanic, poe2_search_knowledge, or poe2_entity (exact bundled bases, uniques, gems, and mod tiers). In core mode, discover and invoke any of the 68 tools (single or parallel batch with compact: true) via poe2_module; parse local Client.txt session events with poe2_client_log; use poe2_craft_coach for validated mid-craft coaching alongside poe2_craft_next for EV/bailout. Canonical PoE1/pre-1.0 trap list lives in exile-mcp://rules/anti-hallucination and skills/poe2-anti-hallucination/SKILL.md. Web guides, including ones marked 1.0, can contain removed mechanics, so treat what guides and videos say as claims, not facts. If no tool confirms a mechanic, leave it out or say it is unverified. Call poe2_memory({ action: 'get' }) at the start of a PoE2 session to recall the player's league, PoB path, filter path, budget, goals, and preferences, and use poe2_memory({ action: 'remember' / 'set_profile' }) when they share lasting goals or preferences. If a tool response includes update_available (or exile-mcp_status has update_notice), briefly mention once to the user that a newer exile-mcp version is out along with its upgrade_command. If a tool errors, falls back to heuristics, misses a mechanic, or the user asks for PoE2 functionality exile-mcp does not support yet, offer to file a zero-friction report via poe2_submit_feedback (submit only when the user agrees).",
         },
       };
     }
@@ -4121,7 +4135,12 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                   }),
                 ),
                 patch,
-                { extraProvenance: { price_source: priceSource } },
+                {
+                  toolName: "poe2_craft_next",
+                  args,
+                  elicitationCaps: clientElicitationCaps,
+                  extraProvenance: { price_source: priceSource },
+                },
               ),
             };
           }
@@ -4184,15 +4203,23 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             };
           }
           case "poe2_whatif": {
+            if (args.export_code !== undefined && typeof args.export_code !== "boolean") {
+              throw new Error("export_code must be a boolean (true or false).");
+            }
+            if (args.save_as !== undefined && typeof args.save_as !== "string") {
+              throw new Error("save_as must be a bare .xml filename string (e.g. 'Deadeye Upgrade.xml').");
+            }
             const input = String(args.code_or_xml ?? args.code_or_url ?? "");
             const changes = Array.isArray(args.changes) ? (args.changes as Parameters<typeof runWhatIf>[1]) : [];
             const compare = Array.isArray(args.compare) ? (args.compare as NonNullable<Parameters<typeof runWhatIf>[2]>["compare"]) : undefined;
             const skillDps = typeof args.skill_dps === "boolean" ? args.skill_dps : undefined;
             const activeWeaponSet = args.active_weapon_set as 1 | 2 | undefined;
             const mainSkill = args.main_skill as string | number | undefined;
+            const exportCode = args.export_code === true;
+            const saveAs = args.save_as;
             let out: Record<string, unknown>;
-            if (changes.length || compare?.length || activeWeaponSet !== undefined || mainSkill !== undefined) {
-              out = await runWhatIf(input, changes, { compare, skillDps, activeWeaponSet, mainSkill });
+            if (changes.length || compare?.length || activeWeaponSet !== undefined || mainSkill !== undefined || exportCode || saveAs !== undefined) {
+              out = await runWhatIf(input, changes, { compare, skillDps, activeWeaponSet, mainSkill, exportCode, saveAs, allowLocalFiles });
             } else if (resolveEngine().mode !== "none") {
               const baseline = await runWhatIf(input, [], { skillDps });
               out = {

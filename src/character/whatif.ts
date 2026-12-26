@@ -1,6 +1,7 @@
 /** "What if" on a character: apply changes in Path of Building's own calculator and report before/after/delta. */
-import { runOp, resolveEngine, NoEngineError } from "../pob/engine.js";
-import { parsePobBuild } from "../pob/parser.js";
+import { EngineError, runOp, resolveEngine, NoEngineError } from "../pob/engine.js";
+import { saveLocalPobBuild, validateLocalPobSaveName } from "../pob/localDiscovery.js";
+import { encodeXmlToPobCode, parsePobBuild } from "../pob/parser.js";
 import { tradeItemText, type SearchListingItem, type TradeItem } from "../pob/tradeItem.js";
 import type { Character, CharacterStats, SkillDps } from "./model.js";
 import { characterFromXml } from "./model.js";
@@ -69,6 +70,7 @@ interface RawWhatIf {
   active_weapon_set?: number;
   main_skill?: string;
   main_socket_group?: number;
+  xml?: string;
 }
 
 const MAX_COMPARE = 100;
@@ -131,19 +133,22 @@ export function buildWhatIfReport(raw: RawWhatIf, character: Character, changes:
   };
 }
 
+export interface RunWhatIfOptions extends ImportOptions {
+  env?: Record<string, string | undefined>;
+  compare?: WhatIfCandidate[];
+  skillDps?: boolean;
+  includeSkillDps?: boolean;
+  activeWeaponSet?: 1 | 2;
+  mainSkill?: string | number;
+  exportCode?: boolean;
+  saveAs?: string;
+  allowLocalFiles?: boolean;
+  homeDir?: string;
+  platform?: NodeJS.Platform;
+}
+
 /** Full what-if: import any build input, run the changes in PoB, and shape the report. Throws NoEngineError with no engine. */
-export async function runWhatIf(
-  input: string,
-  changes: WhatIfChange[],
-  opts: ImportOptions & {
-    env?: Record<string, string | undefined>;
-    compare?: WhatIfCandidate[];
-    skillDps?: boolean;
-    includeSkillDps?: boolean;
-    activeWeaponSet?: 1 | 2;
-    mainSkill?: string | number;
-  } = {},
-) {
+export async function runWhatIf(input: string, changes: WhatIfChange[], opts: RunWhatIfOptions = {}) {
   if (opts.activeWeaponSet !== undefined) {
     if (
       typeof opts.activeWeaponSet !== "number" ||
@@ -170,6 +175,17 @@ export async function runWhatIf(
       throw new Error("main_skill must be a 1-based socket group integer or non-empty skill name string");
     }
   }
+  const wantExportCode = opts.exportCode === true;
+  const hasSaveAs = opts.saveAs !== undefined;
+  if (hasSaveAs) {
+    if (opts.allowLocalFiles === false) {
+      throw new Error(
+        "Local file access (`save_as`) is disabled in HTTP mode. Pass `export_code: true` instead, or start the server with --allow-local-files.",
+      );
+    }
+    validateLocalPobSaveName(opts.saveAs!);
+  }
+  const exportXml = wantExportCode || hasSaveAs;
   const engineChanges = toEngineChanges(changes);
   if ((opts.compare?.length ?? 0) > MAX_COMPARE) throw new Error(`compare: at most ${MAX_COMPARE} items per call`);
   const compare = opts.compare?.map((c, i) => {
@@ -193,11 +209,33 @@ export async function runWhatIf(
       skipSkillDps,
       ...(opts.activeWeaponSet !== undefined ? { activeWeaponSet: opts.activeWeaponSet } : {}),
       ...(normalizedMainSkill !== undefined ? { mainSkill: normalizedMainSkill } : {}),
+      ...(exportXml ? { exportXml: true } : {}),
     },
     { env: opts.env, fetchImpl: opts.fetchImpl },
   );
   // Lua encodes an empty skill list as {}.
   if (skipSkillDps) raw.before.skills = raw.after.skills = [];
+  let exportedCode: string | undefined;
+  let savedPath: string | undefined;
+  if (exportXml) {
+    if (typeof raw.xml !== "string" || !raw.xml.trim()) {
+      throw new EngineError(
+        "protocol",
+        "PoB engine did not return exported build XML (`xml`); update the configured PoB HTTP engine or use a local LuaJIT engine.",
+      );
+    }
+    if (wantExportCode) {
+      exportedCode = encodeXmlToPobCode(raw.xml);
+    }
+    if (hasSaveAs) {
+      const saved = saveLocalPobBuild(opts.saveAs!, raw.xml, {
+        env: opts.env as NodeJS.ProcessEnv | undefined,
+        homeDir: opts.homeDir,
+        platform: opts.platform,
+      });
+      savedPath = saved.path;
+    }
+  }
   const report: ReturnType<typeof buildWhatIfReport> & { compare?: ReturnType<typeof compareReport> } = buildWhatIfReport(raw, character, changes);
   if (compare && raw.compared) report.compare = compareReport(raw.after.stats, compare.map((c) => ({ slot: c.slot, name: c.text.split("\n")[1] ?? "" })), raw.compared);
   const charges = (["Power", "Frenzy", "Endurance"] as const).filter((c) => {
@@ -225,6 +263,8 @@ export async function runWhatIf(
     ...report,
     ...(typeof raw.active_weapon_set === "number" ? { active_weapon_set: raw.active_weapon_set } : {}),
     ...(typeof raw.main_socket_group === "number" ? { main_socket_group: raw.main_socket_group } : {}),
+    ...(exportedCode !== undefined ? { export_code: exportedCode } : {}),
+    ...(savedPath !== undefined ? { saved_path: savedPath } : {}),
     engine: resolveEngine(opts.env).mode,
   };
 }

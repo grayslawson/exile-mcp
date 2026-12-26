@@ -843,6 +843,7 @@ export interface EngineWhatIfResult {
   active_weapon_set?: number;
   main_skill?: string;
   main_socket_group?: number;
+  xml?: string;
 }
 
 /** Runs a single what-if mutation batch against a build's XML. */
@@ -856,6 +857,7 @@ export async function runWhatIf(
     skipSkillDps?: boolean;
     activeWeaponSet?: 1 | 2;
     mainSkill?: string | number;
+    exportXml?: boolean;
   } = {},
 ): Promise<EngineWhatIfResult> {
   return runOp<EngineWhatIfResult>(
@@ -866,6 +868,7 @@ export async function runWhatIf(
       skipSkillDps: opts.skipSkillDps ?? true,
       ...(opts.activeWeaponSet !== undefined ? { activeWeaponSet: opts.activeWeaponSet } : {}),
       ...(opts.mainSkill !== undefined && opts.mainSkill !== "" ? { mainSkill: opts.mainSkill } : {}),
+      ...(opts.exportXml ? { exportXml: true } : {}),
     },
     opts,
   );

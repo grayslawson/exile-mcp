@@ -1,10 +1,17 @@
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { auditPobBuildWithEngine } from "../pob/audit.js";
 import { resolveEngine } from "../pob/engine.js";
-import { assessBossReadiness, assessBossReadinessWithPob, ENRICHED_BOSS_STATS } from "./readiness.js";
+import {
+  assessBossReadiness,
+  assessBossReadinessWithPob,
+  bossOutcomesPath,
+  ENRICHED_BOSS_STATS,
+  loadBossOutcomes,
+  recordBossOutcome,
+} from "./readiness.js";
 
 // Real build that killed the Arbiter of Divinity in ~5s without taking damage.
 const ICE_SHOT_DEADEYE = {
@@ -101,6 +108,53 @@ describe("poe2_boss_readiness", () => {
     const r = assessBossReadiness({ boss: "Arbiter of Divinity", character: { sheet_dps: 1000 }, cacheDir });
     expect(r.verdict).toBe("not_ready");
     expect(r.dps_estimation_method).toBe("heuristic_estimate");
+  });
+
+  it("writes boss outcomes atomically without leaving temp files and caps history at 200", () => {
+    const cacheDir = mkdtempSync(join(tmpdir(), "boss-atomic-"));
+    recordBossOutcome({ boss: "arbiter-of-divinity", killed: true, seconds: 5 }, cacheDir);
+    recordBossOutcome({ boss: "arbiter-of-divinity", killed: false, seconds: 12 }, cacheDir);
+
+    const files = readdirSync(cacheDir);
+    expect(files).toEqual(["boss-outcomes.json"]);
+    const loaded = loadBossOutcomes(cacheDir);
+    expect(loaded).toHaveLength(2);
+    expect(loaded[0]?.killed).toBe(true);
+    expect(loaded[1]?.killed).toBe(false);
+
+    for (let i = 0; i < 205; i += 1) {
+      recordBossOutcome({ boss: "arbiter-of-divinity", killed: true, seconds: i }, cacheDir);
+    }
+    const capped = loadBossOutcomes(cacheDir);
+    expect(capped).toHaveLength(200);
+    expect(capped[0]?.seconds).toBe(5);
+    expect(capped[199]?.seconds).toBe(204);
+    expect(readdirSync(cacheDir)).toEqual(["boss-outcomes.json"]);
+  });
+
+  it("warns and recovers cleanly from corrupt or non-array boss outcomes cache files", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const cacheDir = mkdtempSync(join(tmpdir(), "boss-corrupt-"));
+      const file = bossOutcomesPath(cacheDir);
+
+      writeFileSync(file, "{not valid json", "utf8");
+      expect(loadBossOutcomes(cacheDir)).toEqual([]);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(String(warnSpy.mock.calls[0]?.[0])).toContain("Failed to load boss outcomes cache");
+
+      writeFileSync(file, JSON.stringify({ unexpected: true }), "utf8");
+      expect(loadBossOutcomes(cacheDir)).toEqual([]);
+      expect(warnSpy).toHaveBeenCalledTimes(2);
+      expect(String(warnSpy.mock.calls[1]?.[0])).toContain("not an array");
+
+      // Recording a new outcome recovers the file atomically into valid JSON.
+      recordBossOutcome({ boss: "arbiter-of-divinity", killed: true, seconds: 4 }, cacheDir);
+      expect(loadBossOutcomes(cacheDir)).toHaveLength(1);
+      expect(readdirSync(cacheDir)).toEqual(["boss-outcomes.json"]);
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
   it.skipIf(resolveEngine().mode === "none")(

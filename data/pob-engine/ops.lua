@@ -886,6 +886,13 @@ function M.whatif(args)
 			)
 		end
 	end
+	local xml
+	if args.exportXml then
+		xml = build:SaveDB("code")
+		if type(xml) ~= "string" or not xml:find("<PathOfBuilding", 1, true) then
+			error("Path of Building could not export modified build XML", 0)
+		end
+	end
 	-- args.compare: each item alone on the changed build, via PoB's compare calculator (tens of ms each, main skill only).
 	local compared
 	if args.compare then
@@ -904,6 +911,7 @@ function M.whatif(args)
 		active_weapon_set = evalSet,
 		main_skill = mainSkillName(),
 		main_socket_group = build.mainSocketGroup,
+		xml = xml,
 	}
 end
 

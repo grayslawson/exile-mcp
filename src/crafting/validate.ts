@@ -192,6 +192,13 @@ const REMOVED_POE1_BLOCKLIST: ReadonlyArray<{
     replacement: "Respec passive skill points with Gold via The Hooded One (or Doryani in endgame).",
   },
   {
+    id: "poe1.removed.orb_of_fusing",
+    label: "Orb of Fusing",
+    pattern: /\b(?:orb\s+of\s+fusing|fusing\s+orb|fusings)\b/i,
+    effect: "Orb of Fusing does not exist in PoE 2 1.0.",
+    replacement: "Skill Gem support sockets are never linked and have no colours; add support sockets with Lesser, Greater, or Perfect Jeweller's Orbs instead.",
+  },
+  {
     id: "poe1.removed.chromatic_orb",
     label: "Chromatic Orb",
     pattern: /\bchromatic\s+orb\b/i,
@@ -244,7 +251,13 @@ const ORB_PATTERNS: Array<[RegExp, string]> = [
   [/divine/i, "divine"],
 ];
 
-const OMEN_RE = /omen of ([a-z' ]+?)(?=\s*(?:\+|,|;|&|\band\b|\bfor\b|\bon\b|\(|$))/gi;
+const OMEN_TERMINATOR =
+  "(?=\\s*(?:\\+|,|;|&|\\band\\b|\\bfor\\b|\\bon\\b|\\bwith\\b|\\bto\\b|\\bor\\b|\\bthen\\b|\\busing\\b|\\bwhile\\b|\\bvia\\b|\\bbefore\\b|\\bafter\\b|\\(|\\.|\\/|-|$))";
+const SLASH_OMEN_RE = new RegExp(
+  `\\bomen of (sinistral|dextral)\\s*\\/\\s*(sinistral|dextral)\\s+([a-z']+)${OMEN_TERMINATOR}`,
+  "gi",
+);
+const OMEN_RE = new RegExp(`omen of ([a-z' ]+?)${OMEN_TERMINATOR}`, "gi");
 
 function stripQuotedTargets(text: string): string {
   return text
@@ -255,7 +268,18 @@ function stripQuotedTargets(text: string): string {
 }
 
 export function extractOmens(text: string): string[] {
-  return [...stripQuotedTargets(text).matchAll(OMEN_RE)].map((m) => `Omen of ${m[1]!.trim().replace(/\b\w/g, (c) => c.toUpperCase())}`);
+  const cap = (s: string) => s.trim().replace(/\b\w/g, (c) => c.toUpperCase());
+  const cleaned = stripQuotedTargets(text);
+  const out: string[] = [];
+  const remainder = cleaned.replace(SLASH_OMEN_RE, (_m, s1: string, s2: string, tail: string) => {
+    out.push(`Omen of ${cap(s1)} ${cap(tail)}`);
+    out.push(`Omen of ${cap(s2)} ${cap(tail)}`);
+    return " ";
+  });
+  for (const m of remainder.matchAll(OMEN_RE)) {
+    out.push(`Omen of ${cap(m[1]!)}`);
+  }
+  return out;
 }
 
 type OmenKind =
@@ -873,7 +897,7 @@ export function actionKeys(step: CraftStep): {
   const liquidEmotion = findLiquidEmotion(text);
   if (liquidEmotion) return { keys: ["liquid:rare_replace"], liquidEmotion };
 
-  const base = text.replace(OMEN_RE, "");
+  const base = text.replace(SLASH_OMEN_RE, "").replace(OMEN_RE, "");
 
   if (/\b(?:3[-\s]*to[-\s]*1(?:\s+reforging)?(?:\s+bench)?|forgemaster'?s?\s+bench)\b/i.test(base)) {
     return { keys: ["bench:reforge_3_to_1"] };
@@ -1044,6 +1068,7 @@ export function validateCraftStep(
           action: compoundParts[idx]!,
           ...(idx === 0 && step.omens ? { omens: step.omens } : {}),
           ...(idx === 0 && step.donorItems ? { donorItems: step.donorItems } : {}),
+          ...(step.allowKeeperLoss !== undefined ? { allowKeeperLoss: step.allowKeeperLoss } : {}),
           target: step.target,
           ...(idx === compoundParts.length - 1 && step.hit_prob !== undefined ? { hit_prob: step.hit_prob } : {}),
         },
@@ -1644,9 +1669,22 @@ export function validateCraftStep(
       const free = c.p + c.s - uniqueSlotMods(resolvedItem.mods).length;
       if (free < 2) {
         block(`${greaterExaltOmen.name} adds 2 modifiers on the next Exalted Orb; item has only ${Math.max(0, free)} open affix slot(s).`);
+      } else if (side) {
+        const [minSideFree, maxSideFree] = freeSlots(resolvedItem, side);
+        if (maxSideFree < 2) {
+          const msg = `${greaterExaltOmen.name} + ${exaltOmen?.name ?? `${side} Exaltation`} adds 2 ${side} modifiers on the next Exalted Orb; item has only ${Math.max(0, maxSideFree)} open ${side} slot(s).`;
+          if (resolvedItem.uncertain) warn(`${msg} (earlier random removal may have freed one)`);
+          else block(msg);
+        } else if (minSideFree < 2) {
+          warn(`Two open ${side} slots for ${greaterExaltOmen.name} depend on mods whose side is unknown; paste Ctrl+Alt+C to confirm.`, "info");
+        }
+        if (!isBlocked()) {
+          addMod(step.target ?? "(random mod)", side);
+          addMod(step.target ?? "(random mod)", side);
+        }
       } else {
-        addMod(step.target ?? "(random mod)", side ?? "unknown");
-        addMod(step.target ?? "(random mod)", side ?? "unknown");
+        addMod(step.target ?? "(random mod)", "unknown");
+        addMod(step.target ?? "(random mod)", "unknown");
       }
     } else {
       addMod(step.target ?? "(random mod)", side ?? "unknown");

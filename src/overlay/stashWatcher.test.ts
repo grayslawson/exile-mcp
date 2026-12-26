@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   computeLiquidWealth,
+  normalizeModLines,
   parseStashRateLimitDelayMs,
   stashItemToPoe2Text,
   StashWatcher,
@@ -55,6 +56,72 @@ describe("stashWatcher helpers", () => {
       divine: 4,
       totalLiquidDiv: 6,
     });
+  });
+
+  it("normalizes plain string[] and PoE 2 1.0 mod objects with bracket markup and embedded newlines", () => {
+    expect(
+      normalizeModLines([
+        "35% increased Movement Speed",
+        { description: "Adds [ContainsIrradiated|Irradiated] to a Map \n10 uses remaining" },
+        { text: "  [ItemRarity|Rarity] of Items found is increased by 15%\r\n\r\n   " },
+        { description: "   \n  " },
+        { description: "<augmented>{+20 to Strength} and [Life|Maximum Life]" },
+        {},
+      ]),
+    ).toEqual([
+      "35% increased Movement Speed",
+      "Adds Irradiated to a Map",
+      "10 uses remaining",
+      "Rarity of Items found is increased by 15%",
+      "+20 to Strength and Maximum Life",
+    ]);
+
+    expect(normalizeModLines(undefined)).toEqual([]);
+    expect(normalizeModLines([])).toEqual([]);
+    expect(normalizeModLines([null as unknown as string, 123 as unknown as string])).toEqual([]);
+
+    const tablet: OfficialStashItem = {
+      id: "tab-item-1",
+      name: "Irradiated Precursor",
+      baseType: "Precursor Tablet",
+      frameType: 1,
+      ilvl: 80,
+      enchantMods: [{ description: "Grants [Ritual|Ritual] Altars" }],
+      implicitMods: [{ description: "Adds [ContainsIrradiated|Irradiated] to a Map \n10 uses remaining" }],
+      fracturedMods: [{ text: "25% increased Quantity of Items found" }],
+      explicitMods: ["12% increased Pack Size", { description: "Maps have [Breach|Breach] and [Delirium|Delirium]" }],
+      desecratedMods: [{ description: "+15% chance to contain [Essence|Essences]" }],
+      craftedMods: [{ text: "+30 to maximum Life" }],
+      corrupted: true,
+    };
+
+    const text = stashItemToPoe2Text(tablet);
+    expect(text).not.toContain("[object Object]");
+    expect(text).not.toContain("ContainsIrradiated|");
+    expect(text).toContain("Grants Ritual Altars (enchant)");
+    expect(text).toContain("Adds Irradiated to a Map (implicit)");
+    expect(text).toContain("10 uses remaining (implicit)");
+    expect(text).toContain("25% increased Quantity of Items found (fractured)");
+    expect(text).toContain("12% increased Pack Size");
+    expect(text).toContain("Maps have Breach and Delirium");
+    expect(text).toContain("+15% chance to contain Essences (desecrated)");
+    expect(text).toContain("+30 to maximum Life (crafted)");
+    expect(text).toContain("Corrupted");
+  });
+
+  it("omits empty mod sections when mod entries contain only whitespace", () => {
+    const item: OfficialStashItem = {
+      id: "empty-mods-1",
+      baseType: "Ruby Ring",
+      frameType: 0,
+      enchantMods: [{ description: "   " }],
+      implicitMods: [{ description: "\n\t" }],
+    };
+
+    const text = stashItemToPoe2Text(item);
+    expect(text).not.toContain("(enchant)");
+    expect(text).not.toContain("(implicit)");
+    expect(text.split("--------")).toHaveLength(2);
   });
 });
 

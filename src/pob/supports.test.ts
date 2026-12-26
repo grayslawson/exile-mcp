@@ -172,4 +172,55 @@ describe("rankSupportGemsWithEngine engine-required warning and setup_hint", () 
     expect(sweep.warnings?.some((w) => w.includes("PoB2 engine required for simulated support DPS/EHP deltas"))).toBe(true);
     expect(sweep.warnings?.some((w) => w.includes("PoB2 engine not installed"))).toBe(true);
   });
+
+  it("ignores Lineage Supports inside disabled skill groups and enforces the 1-copy Lineage cap in engine sweeps", async () => {
+    const disabledLineageXml = `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="92" mainSocketGroup="1"/>
+      <Skills>
+        <Skill enabled="true">
+          <Gem nameSpec="Lightning Arrow" level="20" enabled="true"/>
+        </Skill>
+        <Skill enabled="false">
+          <Gem nameSpec="Barrage" level="20" enabled="true"/>
+          <Gem nameSpec="Rakiata's Flow" skillId="SupportRakiatasFlow" level="20" enabled="true"/>
+        </Skill>
+      </Skills>
+    </PathOfBuilding2>`;
+    const heuristicDisabled = rankSupportGems(parsePobBuild(disabledLineageXml), { top: 40 });
+    expect(heuristicDisabled.recommendations.find((r) => r.name === "Rakiata's Flow")?.legal).toBe(true);
+
+    const enabledLineageXml = disabledLineageXml.replace('<Skill enabled="false">', '<Skill enabled="true">');
+    vi.mocked(engine.runOp).mockResolvedValueOnce({
+      base: { dps: 100_000, ehp: 30_000 },
+      skill: "Lightning Arrow",
+      skill_tags: "Attack, Projectile, Lightning, Bow",
+      current: [],
+      candidates: [
+        {
+          name: "Rakiata's Flow",
+          stats: { dps: 130_000, ehp: 30_000 },
+          lineage: true,
+          description: "Inverts target elemental resistances",
+          tags: "Attack, Elemental",
+        },
+        {
+          name: "Concentrated Area",
+          stats: { dps: 115_000, ehp: 30_000 },
+          lineage: false,
+          description: "30% more Area Damage",
+          tags: "AoE",
+        },
+      ],
+    });
+    const engineSweep = await rankSupportGemsWithEngine(enabledLineageXml, { skill_name: "Lightning Arrow", top: 10 });
+    expect(engineSweep.recommendations.map((r) => r.name)).toEqual(["Concentrated Area"]);
+    expect(engineSweep.excluded).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: "Rakiata's Flow",
+          reason: expect.stringContaining("Lineage Support limit"),
+        }),
+      ]),
+    );
+  });
 });

@@ -1,6 +1,14 @@
 import http from "node:http";
 import { describe, expect, it } from "vitest";
-import { auditPobBuild, auditPobBuildWithEngine, clearAuditEngineCache } from "./audit.js";
+import { checkPoe2Copy } from "../knowledge/glossary.js";
+import {
+  auditPobBuild,
+  auditPobBuildWithEngine,
+  clearAuditEngineCache,
+  GIANTS_BLOOD_NODE_ID,
+  hasGiantsBloodKeystone,
+  isGiantsBloodOneHandableBase,
+} from "./audit.js";
 import { parsePobBuild } from "./parser.js";
 
 describe("poe2_pob_audit summary_table", () => {
@@ -391,5 +399,167 @@ Implicits: 2
     // Low-value filler lines should be dropped first (tie-broken by original order)
     expect(amulet?.key_mods.some((m) => /Stun and Block Recovery/i.test(m))).toBe(false);
     expect(amulet?.key_mods.some((m) => /Flask Charges gained/i.test(m))).toBe(false);
+  });
+});
+
+describe("parser mainActiveSkill, self-closing Skill groups, Item Class header, and Giant's Blood audit", () => {
+  it("preserves mainSocketGroup index across self-closing <Skill/> tags, honors mainActiveSkill, and skips Item Class headers", () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Sorceress" ascendClassName="Stormweaver" level="90" mainSocketGroup="2"/>
+      <Skills>
+        <Skill slot="Helmet" enabled="true"/>
+        <Skill enabled="true" mainActiveSkill="2">
+          <Gem nameSpec="Cast on Critical" level="20" enabled="true"/>
+          <Gem nameSpec="Comet" level="20" enabled="true"/>
+        </Skill>
+      </Skills>
+      <Items activeItemSet="1">
+        <Item id="1">Item Class: Bows
+Rarity: RARE
+Storm Song
+Warmonger Bow
+Item Level: 82
+Implicits: 0
+120% increased Physical Damage</Item>
+        <ItemSet id="1">
+          <Slot name="Weapon 1" itemId="1"/>
+        </ItemSet>
+      </Items>
+    </PathOfBuilding2>`;
+
+    const build = parsePobBuild(xml);
+    expect(build.mainSkill).toBe("Comet");
+    expect(build.items[0]?.name).toBe("Storm Song");
+    expect(build.items[0]?.base).toBe("Warmonger Bow");
+  });
+
+  it("detects Giant's Blood (node 32349) and flags empty Weapon 2 on 2H Axe/Mace/Sword without false positives on Bows or From Nothing jewels", () => {
+    expect(isGiantsBloodOneHandableBase("Two Hand Mace")).toBe(true);
+    expect(isGiantsBloodOneHandableBase("Forge Maul")).toBe(true);
+    expect(isGiantsBloodOneHandableBase("Warmonger Bow")).toBe(false);
+    expect(isGiantsBloodOneHandableBase("Iron Quarterstaff")).toBe(false);
+
+    const gbXml = `<PathOfBuilding2>
+      <Build className="Warrior" ascendClassName="Titan" level="90"/>
+      <Tree activeSpec="1">
+        <Spec treeVersion="1_0" classId="1" ascendClassId="2" nodes="${GIANTS_BLOOD_NODE_ID}"/>
+      </Tree>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: RARE
+Doom Maul
+Forge Maul
+Item Level: 82
+Implicits: 0
+150% increased Physical Damage</Item>
+        <ItemSet id="1">
+          <Slot name="Weapon 1" itemId="1"/>
+          <Slot name="Weapon 2" itemId="0"/>
+        </ItemSet>
+      </Items>
+      <PlayerStat stat="CombinedDPS" value="250000"/>
+      <PlayerStat stat="TotalEHP" value="30000"/>
+      <PlayerStat stat="Life" value="4000"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+    </PathOfBuilding2>`;
+
+    const gbBuild = parsePobBuild(gbXml);
+    expect(hasGiantsBloodKeystone(gbBuild)).toBe(true);
+    const gbAudit = auditPobBuild(gbBuild);
+    expect(gbAudit.gear_summary.notable_interactions.some((n) => /Giant's Blood/i.test(n))).toBe(true);
+    expect(gbAudit.gear_summary.empty_main_slots).toContain("Weapon 2");
+    expect(gbAudit.bottlenecks.some((b) => /Empty main-set off-hand.*Giant's Blood/i.test(b.issue))).toBe(true);
+
+    // Without node 32349 allocated, Giant's Blood mention in a jewel must NOT trigger
+    const jewelMentionXml = gbXml
+      .replace(`nodes="${GIANTS_BLOOD_NODE_ID}"`, `nodes="50459"`)
+      .replace(
+        `<ItemSet id="1">`,
+        `<Item id="2">Rarity: UNIQUE
+From Nothing
+Diamond
+Implicits: 0
+Passives in Radius of Giant's Blood can be Allocated without being connected to your tree</Item>
+        <ItemSet id="1">`,
+      );
+    const noGbBuild = parsePobBuild(jewelMentionXml);
+    expect(hasGiantsBloodKeystone(noGbBuild)).toBe(false);
+    const noGbAudit = auditPobBuild(noGbBuild);
+    expect(noGbAudit.gear_summary.notable_interactions.some((n) => /Giant's Blood/i.test(n))).toBe(false);
+  });
+});
+
+describe("poe2_pob_audit burst / cooldown / non-AS-scaling skills", () => {
+  const mkKalandraXml = (skillName: string, extraStats = "") => `<PathOfBuilding2>
+    <Build className="Warrior" ascendClassName="Warbringer" level="92" mainSocketGroup="1"/>
+    <Skills>
+      <Skill enabled="true">
+        <Gem nameSpec="${skillName}" level="20" quality="20" enabled="true"/>
+      </Skill>
+    </Skills>
+    <Tree activeSpec="1">
+      <Spec treeVersion="1_0" classId="1" ascendClassId="2" nodes="31683">
+        <Sockets>
+          <Socket nodeId="31683" itemId="3"/>
+        </Sockets>
+      </Spec>
+    </Tree>
+    <Items activeItemSet="1">
+      <Item id="1">Rarity: UNIQUE
+Kalandra's Touch
+Ring
+Item Level: 82
+Implicits: 0
+Reflects your other Ring</Item>
+      <Item id="2">Rarity: RARE
+Mirror Ring
+Ruby Ring
+Item Level: 82
+Implicits: 0
++60 to maximum Life
++20% to Chaos Resistance</Item>
+      <Item id="3">Rarity: RARE
+Speed Jewel
+Emerald
+Item Level: 82
+Implicits: 0
+15% increased Physical Damage
+5% increased Attack Speed</Item>
+      <ItemSet id="1">
+        <Slot name="Ring 1" itemId="1"/>
+        <Slot name="Ring 2" itemId="2"/>
+      </ItemSet>
+    </Items>
+    <PlayerStat stat="CombinedDPS" value="350000"/>
+    <PlayerStat stat="TotalEHP" value="40000"/>
+    <PlayerStat stat="Life" value="4000"/>
+    <PlayerStat stat="FireResist" value="75"/>
+    <PlayerStat stat="ColdResist" value="75"/>
+    <PlayerStat stat="LightningResist" value="75"/>
+    <PlayerStat stat="ChaosResist" value="55"/>
+    ${extraStats}
+  </PathOfBuilding2>`;
+
+  it("does not push Attack Speed on Kalandra's Touch ring and flags AS jewel mods for burst/cooldown skills", () => {
+    for (const skill of ["Eviscerate", "Hammer of the Gods", "Perfect Strike", "Seismic Cry", "Plasma Blast"]) {
+      const audit = auditPobBuild(parsePobBuild(mkKalandraXml(skill)));
+      const kalandraBn = audit.bottlenecks.find((b) => /Kalandra's Touch/i.test(b.issue));
+      expect(kalandraBn).toBeDefined();
+      expect(kalandraBn!.fix).not.toMatch(/T1 flat Physical\/Attack Speed/i);
+      expect(kalandraBn!.fix).toMatch(/Rarity/i);
+
+      const jewel = audit.jewel_summary.find((j) => j.name === "Speed Jewel");
+      expect(jewel?.flags.some((f) => f.includes("low_value_attack_speed_for_burst_skill"))).toBe(true);
+      expect(checkPoe2Copy(JSON.stringify(audit)).ok).toBe(true);
+    }
+  });
+
+  it("keeps Attack Speed recommendation on Kalandra's Touch ring for normal attack builds", () => {
+    const audit = auditPobBuild(parsePobBuild(mkKalandraXml("Ice Shot")));
+    const kalandraBn = audit.bottlenecks.find((b) => /Kalandra's Touch/i.test(b.issue));
+    expect(kalandraBn?.fix).toMatch(/T1 flat Physical\/Attack Speed/i);
+    const jewel = audit.jewel_summary.find((j) => j.name === "Speed Jewel");
+    expect(jewel?.flags).not.toEqual(expect.arrayContaining([expect.stringContaining("low_value_attack_speed_for_burst_skill")]));
   });
 });

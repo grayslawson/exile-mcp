@@ -1483,7 +1483,7 @@ Gain 20% of Damage as Extra Fire Damage
     const gaps = solveResistAndAttrGaps({
       fireRes: 51,
       coldRes: 63,
-      lightningRes: 75,
+      lightningRes: 69,
       chaosRes: 68,
       strDeficit: 15,
       dexDeficit: 15,

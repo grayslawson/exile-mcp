@@ -6,9 +6,11 @@ import {
   buildCraftAndFinishCandidates,
   extractRoadmapBaseline,
   solveJointUpgrades,
+  synthesizeBuildUpgradeCandidates,
   type BuildBaseline,
   type SlotCandidate,
 } from "./roadmap.js";
+import { inferSpiritArchetype, solveSpiritKnapsack } from "./spirit.js";
 
 describe("roadmap attribute/rarity constraints and Flux resistance swaps", () => {
   it("tracks deltaStr/Dex/Int/Rarity/MoveSpeed and enforces minRarity/minDex in solveJointUpgrades", () => {
@@ -259,5 +261,71 @@ Implicits: 0
       1,
     );
     expect(checkPoe2Copy(JSON.stringify(res266)).ok).toBe(true);
+  });
+
+  it("synthesizes off-hand Weapon 2 candidates for Giant's Blood builds wielding a 2H Mace", () => {
+    const gbXml = `<PathOfBuilding2>
+      <Build className="Warrior" ascendClassName="Titan" level="90"/>
+      <Tree activeSpec="1">
+        <Spec treeVersion="1_0" classId="1" ascendClassId="2" nodes="32349"/>
+      </Tree>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: RARE
+Doom Maul
+Forge Maul
+Item Level: 82
+Implicits: 0
+150% increased Physical Damage</Item>
+        <ItemSet id="1">
+          <Slot name="Weapon 1" itemId="1"/>
+          <Slot name="Weapon 2" itemId="0"/>
+        </ItemSet>
+      </Items>
+      <PlayerStat stat="CombinedDPS" value="250000"/>
+      <PlayerStat stat="TotalEHP" value="30000"/>
+      <PlayerStat stat="Life" value="4000"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+    </PathOfBuilding2>`;
+    const cands = synthesizeBuildUpgradeCandidates(parsePobBuild(gbXml));
+    const offhand = cands.find((c) => c.slot === "Weapon 2");
+    expect(offhand).toBeDefined();
+    expect(offhand?.notes).toMatch(/Giant's Blood/i);
+    expect(offhand?.notes).toMatch(/triple/i);
+  });
+
+  it("breaks equal-value Spirit knapsack ties toward less Spirit spent, reports spirit_deficit, skips 0-value breakpoints, and classifies minion skills", () => {
+    const res = solveSpiritKnapsack({
+      maxSpirit: 60,
+      objective: "dps",
+      skills: [
+        { name: "Heavy Zero Gain", cost: 60, dpsValue: 30, ehpValue: 0 },
+        { name: "Light Same Gain", cost: 30, dpsValue: 30, ehpValue: 0 },
+        { name: "Zero Value Filler", cost: 10, dpsValue: 0, ehpValue: 0 },
+      ],
+    });
+    expect(res.selected.map((s) => s.name)).toEqual(["Light Same Gain"]);
+    expect(res.used_spirit).toBe(30);
+    expect(res.free_spirit).toBe(30);
+    // 0-value skill must never be recommended as next_breakpoint
+    expect(res.next_breakpoint?.skill).toBe("Heavy Zero Gain");
+
+    const overReservedXml = `<PathOfBuilding2>
+      <Build className="Witch" ascendClassName="Blood Mage" level="90">
+        <PlayerStat stat="Spirit" value="100"/>
+        <PlayerStat stat="SpiritUnreserved" value="-20"/>
+      </Build>
+      <Skills>
+        <Skill enabled="true">
+          <Gem nameSpec="Raise Zombie" level="20" enabled="true"/>
+        </Skill>
+      </Skills>
+    </PathOfBuilding2>`;
+    const overBuild = parsePobBuild(overReservedXml);
+    expect(inferSpiritArchetype(overBuild)).toBe("minion");
+    const overRes = solveSpiritKnapsack({ build: overBuild });
+    expect(overRes.spirit_deficit).toBe(20);
+    expect(overRes.currently_free_spirit).toBe(0);
   });
 });

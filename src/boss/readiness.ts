@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { POE2_BOSS_STATS_1_0 } from "../data/boss-stats-1.0.js";
@@ -44,18 +44,44 @@ export function loadBossOutcomes(cacheDir?: string): BossOutcome[] {
   const file = bossOutcomesPath(cacheDir);
   if (!existsSync(file)) return [];
   try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as BossOutcome[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
+    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    if (!Array.isArray(parsed)) {
+      console.warn(
+        `[exile-mcp] Boss outcomes cache at ${file} is not an array; recovering with empty history.`,
+      );
+      return [];
+    }
+    return parsed as BossOutcome[];
+  } catch (err) {
+    console.warn(
+      `[exile-mcp] Failed to load boss outcomes cache at ${file}: ${err instanceof Error ? err.message : String(err)}; recovering with empty history.`,
+    );
     return [];
+  }
+}
+
+function safeUnlink(path: string): void {
+  try {
+    unlinkSync(path);
+  } catch {
+    // Ignore cleanup errors when removing a failed temporary file.
   }
 }
 
 export function recordBossOutcome(o: Omit<BossOutcome, "at">, cacheDir?: string): BossOutcome {
   const rec: BossOutcome = { ...o, at: new Date().toISOString() };
   const file = bossOutcomesPath(cacheDir);
+  const existing = loadBossOutcomes(cacheDir);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, JSON.stringify([...loadBossOutcomes(cacheDir), rec].slice(-200), null, 2));
+  const tmpPath = `${file}.tmp.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`;
+  const serialized = JSON.stringify([...existing, rec].slice(-200), null, 2);
+  try {
+    writeFileSync(tmpPath, serialized, "utf8");
+    renameSync(tmpPath, file);
+  } catch (err) {
+    safeUnlink(tmpPath);
+    throw err;
+  }
   return rec;
 }
 

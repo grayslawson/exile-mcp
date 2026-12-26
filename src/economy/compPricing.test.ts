@@ -7,7 +7,7 @@ import { createExileMcpMcpHandler } from "../mcp/server.js";
 import { conversionConsistent, loadRealQuestionPack, recordedTrade2Fetch, runRealQuestionEval } from "../eval/real.js";
 import { clearExchangeRateCache } from "../trade/exchange.js";
 import { clearTrade2SearchCache, resetTrade2RateLimitState } from "../trade/search.js";
-import { clearCompPriceCache, priceItemWithComps, summarizeCompPrices } from "./compPricing.js";
+import { buildCompStats, clearCompPriceCache, priceItemWithComps, summarizeCompPrices } from "./compPricing.js";
 import {
   assessCleanCraftingBase,
   extractItemHeaderMetrics,
@@ -15,7 +15,11 @@ import {
   pricePoe2Item,
   summarizeResistances,
 } from "./pricing.js";
-import { resolveTrade2StatId } from "../trade/url.js";
+import {
+  clearTrade2DynamicStatsRegistry,
+  registerTrade2DynamicStats,
+  resolveTrade2StatId,
+} from "../trade/url.js";
 
 const pack = loadRealQuestionPack();
 const RING = pack.fixtures.goldRing;
@@ -2206,5 +2210,180 @@ describe("bare rune / soul core / socketable pricing", () => {
     });
     expect(out.priceStatus).toBe("no_live_comps");
     expect(out.emptyReason).toBe("live_disabled");
+  });
+});
+
+describe("tablet comp pricing integer count & plural regex regressions", () => {
+  afterEach(() => {
+    clearTrade2DynamicStatsRegistry();
+  });
+
+  const TABLET_DYNAMIC_STATS = [
+    { id: "explicit.stat_tablet_rand_mod", text: "Map has # additional random Modifiers", type: "explicit" },
+    { id: "explicit.stat_tablet_rand_mod_sg", text: "Map has # additional random Modifier", type: "explicit" },
+    { id: "explicit.stat_tablet_strongboxes", text: "Map contains # additional Strongboxes", type: "explicit" },
+    { id: "explicit.stat_tablet_strongbox_sg", text: "Map contains an additional Strongbox", type: "explicit" },
+    { id: "explicit.stat_tablet_abysses", text: "Map contains # additional Abysses", type: "explicit" },
+    { id: "explicit.stat_tablet_abyss_sg", text: "Map contains an additional Abyss", type: "explicit" },
+    { id: "explicit.stat_tablet_rare_abyss", text: "# additional Rare Monsters are spawned from Abysses in Map", type: "explicit" },
+    { id: "explicit.stat_tablet_pack_size", text: "#% increased Pack Size in Map", type: "explicit" },
+    { id: "explicit.stat_tablet_delirium_slower", text: "Delirium Fog in Map dissipates #% slower", type: "explicit" },
+    { id: "explicit.stat_tablet_vaal_crystals", text: "#% chance to gain # additional Crystals from Vaal Beacons in Map", type: "explicit" },
+    { id: "explicit.stat_tablet_vaal_crystal_sg", text: "#% chance to gain an additional Crystal from Vaal Beacons in Map", type: "explicit" },
+  ];
+
+  const makeEmptySearchFetch = (searchBodies: any[]): typeof fetch => {
+    return (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/trade2/search/")) {
+        searchBodies.push(JSON.parse(String(init?.body ?? "{}")));
+        return new Response(JSON.stringify({ id: `QTAB_${searchBodies.length}`, total: 0, result: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ result: [] }), { status: 200 });
+    }) as typeof fetch;
+  };
+
+  it("preserves exact small integer counts (<= 5, non-percentage) on tablets while still relaxing percentage mods", async () => {
+    registerTrade2DynamicStats(TABLET_DYNAMIC_STATS);
+
+    const TWO_COUNT_TABLET = [
+      "Item Class: Tablets",
+      "Rarity: Rare",
+      "Gilded Echo",
+      "Delirium Tablet",
+      "--------",
+      "Uses Remaining: 10",
+      "--------",
+      "Item Level: 82",
+      "--------",
+      "Map has 2 additional random Modifiers",
+      "Map contains 2 additional Strongboxes",
+      "25% increased Gold found in Map (Gold Piles)",
+      "Delirium Fog in Map dissipates 25% slower",
+    ].join("\n");
+
+    const bodies: any[] = [];
+    let clock = 1_950_000_000_000;
+    const out = await priceItemWithComps({
+      item_text: TWO_COUNT_TABLET,
+      liveComps: true,
+      divine_in_exalted: 250,
+      chaos_per_divine: 30,
+      trade: {
+        ...trade(makeEmptySearchFetch(bodies)),
+        nowImpl: () => {
+          clock += 15_000;
+          return clock;
+        },
+      },
+    });
+
+    expect(out.priceStatus).toBe("no_live_comps");
+    expect(bodies).toHaveLength(5);
+
+    const findFilterMin = (body: any, id: string): number | undefined =>
+      body.query.stats?.[0]?.filters?.find((f: { id: string }) => f.id === id)?.value?.min;
+
+    // L0 (4 mods, 0.9), L1 (3 mods, 0.9), L2 (2 mods, 0.75), L3 (1 mod, 0.7)
+    // "2 additional random Modifiers" is the highest-scoring mod, included in L0-L3, and MUST stay min: 2 (never floored to 1).
+    expect(findFilterMin(bodies[0], "explicit.stat_tablet_rand_mod")).toBe(2);
+    expect(findFilterMin(bodies[1], "explicit.stat_tablet_rand_mod")).toBe(2);
+    expect(findFilterMin(bodies[2], "explicit.stat_tablet_rand_mod")).toBe(2);
+    expect(findFilterMin(bodies[3], "explicit.stat_tablet_rand_mod")).toBe(2);
+
+    // "2 additional Strongboxes" must stay min: 2 on L0, L1, L2 (never floored to 1).
+    expect(findFilterMin(bodies[0], "explicit.stat_tablet_strongboxes")).toBe(2);
+    expect(findFilterMin(bodies[1], "explicit.stat_tablet_strongboxes")).toBe(2);
+    expect(findFilterMin(bodies[2], "explicit.stat_tablet_strongboxes")).toBe(2);
+
+    // Percentage mods continue to relax normally (25 * 0.9 = 22.5 -> 22; 25 * 0.75 = 18.75 -> 18).
+    expect(findFilterMin(bodies[0], "explicit.stat_tablet_delirium_slower")).toBe(22);
+    expect(findFilterMin(bodies[0], "explicit.stat_1276056105")).toBe(22);
+  });
+
+  it("relaxes small percentage mods (e.g. 5% Pack Size) while keeping non-percentage integer counts exact (2, 3)", async () => {
+    registerTrade2DynamicStats(TABLET_DYNAMIC_STATS);
+
+    const MIXED_ABYSS_TABLET = [
+      "Item Class: Tablets",
+      "Rarity: Rare",
+      "Chasm Call",
+      "Abyss Tablet",
+      "--------",
+      "Uses Remaining: 10",
+      "--------",
+      "Item Level: 82",
+      "--------",
+      "Map contains 2 additional Abysses",
+      "3 additional Rare Monsters are spawned from Abysses in Map",
+      "5% increased Pack Size in Map",
+    ].join("\n");
+
+    const bodies: any[] = [];
+    let clock = 1_960_000_000_000;
+    await priceItemWithComps({
+      item_text: MIXED_ABYSS_TABLET,
+      liveComps: true,
+      divine_in_exalted: 250,
+      chaos_per_divine: 30,
+      trade: {
+        ...trade(makeEmptySearchFetch(bodies)),
+        nowImpl: () => {
+          clock += 15_000;
+          return clock;
+        },
+      },
+    });
+
+    const findFilterMin = (body: any, id: string): number | undefined =>
+      body.query.stats?.[0]?.filters?.find((f: { id: string }) => f.id === id)?.value?.min;
+
+    // Non-percentage counts stay exact across relaxation levels.
+    expect(findFilterMin(bodies[0], "explicit.stat_tablet_abysses")).toBe(2);
+    expect(findFilterMin(bodies[1], "explicit.stat_tablet_abysses")).toBe(2);
+    expect(findFilterMin(bodies[2], "explicit.stat_tablet_abysses")).toBe(2);
+    expect(findFilterMin(bodies[0], "explicit.stat_tablet_rare_abyss")).toBe(3);
+    expect(findFilterMin(bodies[1], "explicit.stat_tablet_rare_abyss")).toBe(3);
+
+    // 5% Pack Size is a percentage mod, so it still relaxes (floor(5 * 0.9) = 4).
+    expect(findFilterMin(bodies[0], "explicit.stat_tablet_pack_size")).toBe(4);
+  });
+
+  it("ranks singular and plural tablet mod phrasings cleanly in buildCompStats", () => {
+    registerTrade2DynamicStats(TABLET_DYNAMIC_STATS);
+
+    const lines = [
+      "10% increased Light Radius",
+      "Map contains an additional Abyss",
+      "Map contains 2 additional Abysses",
+      "Map contains an additional Strongbox",
+      "Map contains 2 additional Strongboxes",
+      "Map has 1 additional random Modifier",
+      "Map has 2 additional random Modifiers",
+      "25% increased Gold found in Map (Gold Piles)",
+      "Delirium Fog in Map dissipates 25% slower",
+    ];
+    const res = buildCompStats(lines, new Map(), { category: "Tablets" });
+    const labels = res.mods.map((m) => m.label);
+
+    // Light Radius is fluff; all 8 tablet mods (singular & plural) must resolve and be included.
+    expect(res.omitted.map((o) => o.label)).toEqual(["10% increased Light Radius"]);
+    expect(labels).toHaveLength(8);
+    // Chase Abysses (plural & singular) rank ahead of random Modifier(s), Strongbox(es), Gold Piles, and Delirium Fog slower.
+    expect(labels.slice(0, 2)).toEqual(
+      expect.arrayContaining(["Map contains an additional Abyss", "Map contains 2 additional Abysses"]),
+    );
+    expect(labels.slice(2, 4)).toEqual(
+      expect.arrayContaining(["Map has 1 additional random Modifier", "Map has 2 additional random Modifiers"]),
+    );
+    expect(labels.slice(4, 6)).toEqual(
+      expect.arrayContaining(["Map contains an additional Strongbox", "Map contains 2 additional Strongboxes"]),
+    );
+    expect(labels.slice(6, 8)).toEqual(
+      expect.arrayContaining([
+        "25% increased Gold found in Map (Gold Piles)",
+        "Delirium Fog in Map dissipates 25% slower",
+      ]),
+    );
   });
 });

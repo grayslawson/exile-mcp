@@ -2282,6 +2282,40 @@ describe("trade2 search error hardening (#146, #147, #148, #149, #154)", () => {
     expect(sentBodies[0]!.query.type).toBe("Breach Ring");
   });
 
+  it("accepts Expedition Logbook as a canonical base_type and gives actionable hints for Lineage Support Gems and currency", async () => {
+    let fetches = 0;
+    const sentBodies: Array<{ query: { type?: string } }> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      fetches++;
+      const url = urlOf(input);
+      if (url.includes("/api/trade2/search/")) {
+        sentBodies.push(JSON.parse(String(init?.body)));
+        return new Response(JSON.stringify({ id: "LOG1", total: 0, result: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ result: [] }), { status: 200 });
+    };
+
+    // Lineage Support Gem passed as base_type -> accurate Lineage Support Gem hint, no misleading gear suggestions
+    await expect(
+      searchTrade2({ base_type: "Uul-Netol's Embrace" }, { fetchImpl: mockFetch, bypassCache: true, noCache: true }),
+    ).rejects.toThrow(/Lineage Support Gem.*poe2_prices_live.*poe2_trade_exchange/i);
+    await expect(
+      searchTrade2({ base_type: "Uul-Netol's Embrace" }, { fetchImpl: mockFetch, bypassCache: true, noCache: true }),
+    ).rejects.not.toThrow(/Did you mean /);
+    expect(fetches).toBe(0);
+
+    // Currency item passed as base_type -> accurate currency hint
+    await expect(
+      searchTrade2({ base_type: "Divine Orb" }, { fetchImpl: mockFetch, bypassCache: true, noCache: true }),
+    ).rejects.toThrow(/currency item.*poe2_prices_live.*poe2_trade_exchange/i);
+    expect(fetches).toBe(0);
+
+    // Expedition Logbook is a valid PoE2 tradeable item base
+    await searchTrade2({ base_type: "expedition logbook" }, { fetchImpl: mockFetch, bypassCache: true, noCache: true });
+    expect(fetches).toBe(1);
+    expect(sentBodies[0]!.query.type).toBe("Expedition Logbook");
+  });
+
   it("#149: attaches closest base types and category hint when upstream returns HTTP 400 Unknown item base type", async () => {
     const errFetch: typeof fetch = async () =>
       new Response(JSON.stringify({ error: { code: 2, message: "Unknown item base type" } }), {
