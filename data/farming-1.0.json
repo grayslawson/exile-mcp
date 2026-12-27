@@ -174,6 +174,51 @@
       "updatedAt": "2026-12-25T01:50:00Z"
     },
     {
+      "id": "fubgun-ritual-jackpot-fishing",
+      "title": "Fubgun's Ritual Jackpot Fishing (Mageblood / Headhunter + Omens)",
+      "creator": "Fubgun",
+      "source": "youtube",
+      "url": "https://www.youtube.com/watch?v=YeWhDxU3HnU",
+      "videoUrl": "https://www.youtube.com/watch?v=YeWhDxU3HnU",
+      "patch": "1.0.1",
+      "provenance": "community_estimate",
+      "stage": "endgame",
+      "budget": "mid",
+      "atlasPointsNeeded": 60,
+      "master": "Jado",
+      "biomes": ["Cities", "Cleansed Areas", "Hunting Grounds / Crimson Wildwood"],
+      "mechanics": ["Ritual", "Freedom of Faith", "Deferred Omens", "Jackpot Fishing"],
+      "bestBuilds": ["Fast endgame mappers", "Master at Arms", "Deadeye", "Tanky AoE clear"],
+      "estDivPerHour": "15 - 35+ div/hr",
+      "estDivPerHourLow": 15,
+      "estDivPerHourHigh": 35,
+      "entryCost": "Low-Mid (Freedom of Faith 1-5 ex + +2/+3 additional reroll Ritual Tablets 10 ex - 10 chaos)",
+      "profitDrivers": [
+        "Jackpot deferrals: Mageblood (~458 div), Headhunter (~290 div), and Raven-Touched Shard (~170 div)",
+        "High-value Omens: Omen of the Hunt (~22 div), Omen of Light (~18 div), Omen of Chance (~9 div), Sinistral/Dextral Annulment & Erasure (5.7 - 7.0 div), Omen of Whittling (~4.9 div)",
+        "Optional 1.0.1 Hunting Grounds / Crimson Wildwood pairing for Bat Idol and Sanguar Essences"
+      ],
+      "requirements": [
+        "60+ Core Atlas points (toward the 75-point Core Atlas) plus Ritual sub-tree points",
+        "Freedom of Faith unique Ritual Tablet (doubles rerolls) paired with +2/+3 additional reroll Ritual Tablets",
+        "T15-T16 5-7 mod Waystones and 100%+ Item Rarity on gear",
+        "Build capable of surviving tight Ritual circles (and Corrupted Blood if pairing with 1.0.1 Crimson Wildwood)"
+      ],
+      "tips": [
+        "Check live Trade2 before Divining +1 reroll tablets to +3: finished +3 additional reroll Ritual Tablets trade as low as 10 ex to 10 chaos, far cheaper than spending 3-4 div rolling them.",
+        "Always clear surrounding packs inside the Ritual circle before activating the altar, and finish every altar in the map before spending Tribute.",
+        "Keep a Tribute deferral reserve before clicking Reroll so you never hit a Mageblood, Headhunter, or Omen of Light with zero Tribute left to defer it.",
+        "Defer anything worth 1-2+ div and aggressively skip sub-0.5 div filler omens to cycle through more reroll pages."
+      ],
+      "warnings": [
+        "High variance between Mageblood/Headhunter spikes; Omen of Chaotic Rarity, Quantity, Monsters, and Effectiveness were removed in 1.0 and will not appear.",
+        "When pairing with 1.0.1 Crimson Wildwood / Hunting Grounds, verify tablet-slot eligibility on pre-rolled Waystones and bring Corrupted Blood mitigation."
+      ],
+      "tags": ["ritual", "fubgun", "mageblood", "headhunter", "omens", "freedom-of-faith", "crimson-wildwood", "1.0.1", "top-tier"],
+      "summary": "Fubgun's 1.0.1 Ritual jackpot-fishing strategy stacking Freedom of Faith and +2/+3 reroll Ritual Tablets to cycle shop pages for Mageblood, Headhunter, and high-tier Omens.",
+      "updatedAt": "2026-12-27T13:25:00Z"
+    },
+    {
       "id": "vaal-temple-atziri-rush",
       "title": "Vaal Temple / Atziri Room Setup & Rush",
       "creator": "Maxroll",
