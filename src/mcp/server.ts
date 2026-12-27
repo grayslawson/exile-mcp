@@ -170,7 +170,7 @@ import {
 import { computeNextToolHints, formatNextToolHints, type NextToolHint } from "./nextToolHints.js";
 import { TOOL_GUIDE_RESOURCE_URI, buildToolGuideResource } from "./toolNotes.js";
 
-import { formatDataVintage, getDataVintage } from "../data/vintage.js";
+import { DEFAULT_GAME_PATCH, formatDataVintage, getDataVintage } from "../data/vintage.js";
 import { EXILE_MCP_USER_AGENT } from "../net/userAgent.js";
 import { EXILE_MCP_VERSION } from "../version.js";
 
@@ -1570,7 +1570,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_profit_craft",
     description:
-      "PoE 2 1.0.0c profit-craft scanner across 12 verified meta archetypes using computeCraftPlan. Uses live poe2scout currency prices (ex/div) and tiered partial-hit resale; read-only; returns { executed, opportunities, warnings } with exact break_even_resale_div (no fabricated profit when execute=false and no overrides).",
+      "PoE 2 1.0.1 profit-craft scanner across 12 verified meta archetypes using computeCraftPlan. Uses live poe2scout currency prices (ex/div) and tiered partial-hit resale; read-only; returns { executed, opportunities, warnings } with exact break_even_resale_div (no fabricated profit when execute=false and no overrides).",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -2220,7 +2220,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_pob_patch_impact",
     description:
-      "Scan a PoB2 build's gems, supports, runes, uniques, ascendancy, and keystones against PoE2 1.0.0/1.0.0c patch changes and mechanics rules. Flags removed or renamed supports, legacy runes, and reworked interactions with exact replacement actions. Read-only; returns { patch, summary, breaking_count, warning_count, findings }.",
+      "Scan a PoB2 build's gems, supports, runes, uniques, ascendancy, and keystones against PoE2 1.0.1 patch changes and mechanics rules. Flags removed or renamed supports, legacy runes, and reworked interactions with exact replacement actions. Read-only; returns { patch, summary, breaking_count, warning_count, findings }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -2230,7 +2230,7 @@ export const EXILE_MCP_TOOLS = [
         pob_code: { type: "string", description: "Alias for code_or_xml" },
         pob_file: { type: "string", description: "Alias for code_or_xml" },
         build: { type: "object", description: "Optional pre-parsed ParsedPobBuild object when not passing code_or_xml" },
-        patch: { type: "string", description: "Target PoE2 patch label (default: 1.0.0c)" },
+        patch: { type: "string", description: "Target PoE2 patch label (default: 1.0.1)" },
       },
     },
   },
@@ -2357,7 +2357,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_filter_generate",
     description:
-      "Generate a clean-room PoE2 1.0.0c .filter from scratch with configurable strictness and visual theme. Optional PoB2 equipped-base highlighting, Exceptional base rules, Waystone tier floor, and inflation guards; read-only; returns { filterText, stats, auditResult, warnings }.",
+      "Generate a clean-room PoE2 1.0.1 .filter from scratch with configurable strictness and visual theme. Optional PoB2 equipped-base highlighting, Exceptional base rules, Waystone tier floor, and inflation guards; read-only; returns { filterText, stats, auditResult, warnings }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -2384,7 +2384,7 @@ export const EXILE_MCP_TOOLS = [
         },
         show_exceptional: { type: "boolean", description: "Highlight Exceptional 3+ socket or >20% quality bases (default: true)" },
         min_waystone_tier: { type: "integer", description: "Minimum Waystone tier to display (defaults by strictness)" },
-        include_inflation_guard: { type: "boolean", description: "Guard valuable 1.0.0c bases, Sanguar forgemarks, and Omens from hiding (default: true)" },
+        include_inflation_guard: { type: "boolean", description: "Guard valuable 1.0.1 bases, Sanguar forgemarks, and Omens from hiding (default: true)" },
         gfn_safe: { type: "boolean", description: "Make output safe for GeForce NOW / pathofexile.com online sync (rewrites CustomAlertSound and returns upload instructions)" },
         compact: { type: "boolean", description: "Strip full-line comments and collapse blank lines for compact online filter pasting" },
         gfn_sound_mode: { type: "string", enum: ["optional", "builtin"], description: "When gfn_safe=true, convert CustomAlertSound to CustomAlertSoundOptional ('optional') or built-in PlayAlertSound ('builtin')" },
@@ -2394,7 +2394,7 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_filter_restyle",
     description:
-      "Heal and restyle an existing PoE2 .filter file or text: rename 1.0.0c BaseTypes and strip removed BaseTypes. Strips PoE1 socket traps, optionally restyles Show blocks to a theme, and injects equipped PoB2 priority bases; read-only; returns { filterText, changes, auditBefore, auditAfter }.",
+      "Heal and restyle an existing PoE2 .filter file or text: rename 1.0.1 BaseTypes and strip removed BaseTypes. Strips PoE1 socket traps, optionally restyles Show blocks to a theme, and injects equipped PoB2 priority bases; read-only; returns { filterText, changes, auditBefore, auditAfter }.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -2410,7 +2410,7 @@ export const EXILE_MCP_TOOLS = [
         pob_code: { type: "string", description: "Alias for code_or_xml" },
         pob_file: { type: "string", description: "Alias for code_or_xml" },
         build: { type: "object", description: "Optional pre-parsed ParsedPobBuild object when not passing code_or_xml" },
-        heal_deprecated: { type: "boolean", description: "Rename 1.0.0c renamed BaseTypes and strip removed BaseTypes / PoE1 traps (default: true)" },
+        heal_deprecated: { type: "boolean", description: "Rename 1.0.1 renamed BaseTypes and strip removed BaseTypes / PoE1 traps (default: true)" },
         inject_build_bases: { type: "boolean", description: "Inject a Show block for the PoB build's equipped bases (default: true when build is provided)" },
         extra_hide_below_ex: { type: "number", description: "Optional ex threshold below which low-value clutter bases are hidden when live prices are provided" },
         gfn_safe: { type: "boolean", description: "Make output safe for GeForce NOW / pathofexile.com online sync (forces heal_deprecated, rewrites CustomAlertSound, returns upload instructions)" },
@@ -3387,7 +3387,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
   const allowLocalFiles = opts.allowLocalFiles ?? true;
   const resolveLocalText = (raw: string) => resolveTextOrFileInput(raw, { allowLocalFiles });
   const exposedTools = getExposedToolsForProfile(EXILE_MCP_TOOLS, profile);
-  const patch = opts.patch ?? "1.0.0c";
+  const patch = opts.patch ?? DEFAULT_GAME_PATCH;
   const defaultLeague = opts.defaultLeague;
   const resolvePool = opts.resolvePool ?? ((base: string) => resolveBundledModPool(base, opts.dataPath));
   let clientElicitationCaps: ClientElicitationCapabilities = { form: false, url: false };

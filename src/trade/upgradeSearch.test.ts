@@ -6,6 +6,7 @@ import {
   buildDirectItemTradeUrl,
   candidateStats,
   computeSlotConstraints,
+  evaluateCandidateConstraints,
   resolveCurrentItem,
   searchUpgrades,
   simulateDps,
@@ -417,5 +418,129 @@ Implicits: 0
     const eq = (dry.query as { query: { filters: { equipment_filters: { filters: Record<string, unknown> } } } })
       .query.filters.equipment_filters.filters;
     expect(eq).toMatchObject({ ar: { min: 1 }, ev: { min: 1 }, es: { max: 0 } });
+  });
+});
+
+describe("evaluateCandidateConstraints and slot_constraints ranking", () => {
+  it("reports passing caps cleanly when all floors are satisfied", () => {
+    const check = evaluateCandidateConstraints(
+      { fire_res: 35, cold_res: 20, light_res: 25, chaos_res: 20, str: 30, dex: 25, int: 15, spirit: 40 },
+      { fire_res: 30, cold_res: 20, light_res: 25, chaos_res: 15, str: 30, dex: 20, int: 15, spirit: 35 },
+    );
+    expect(check).toEqual({
+      passes_all_caps: true,
+      cap_violations: [],
+      rune_recovery_suggestions: [],
+    });
+  });
+
+  it("suggests verified PoE2 1.0 runes/soul cores for recoverable resistance deficits", () => {
+    const check = evaluateCandidateConstraints(
+      { fire_res: 20, cold_res: 18, light_res: 28, chaos_res: 10 },
+      { fire_res: 32, cold_res: 28, light_res: 35, chaos_res: 23 },
+    );
+    expect(check.passes_all_caps).toBe(false);
+    expect(check.rune_recoverable).toBe(true);
+    expect(check.cap_violations).toEqual([
+      { stat: "fire_res", required: 32, actual: 20, deficit: 12 },
+      { stat: "cold_res", required: 28, actual: 18, deficit: 10 },
+      { stat: "light_res", required: 35, actual: 28, deficit: 7 },
+      { stat: "chaos_res", required: 23, actual: 10, deficit: 13 },
+    ]);
+    expect(check.rune_recovery_suggestions).toEqual([
+      "1x Desert Rune (+12% Fire Res)",
+      "1x Glacial Rune (+12% Cold Res)",
+      "1x Storm Rune (+12% Lightning Res)",
+      "1x Soul Core of Tacati (+13% Chaos Res)",
+    ]);
+  });
+
+  it("flags unrecoverable deficits when gaps exceed single-rune caps or miss attributes/spirit", () => {
+    const check = evaluateCandidateConstraints(
+      { fire_res: 10, chaos_res: 5, dex: 10, spirit: 0 },
+      { fire_res: 30, chaos_res: 25, dex: 25, spirit: 30 },
+    );
+    expect(check.passes_all_caps).toBe(false);
+    expect(check.rune_recoverable).toBe(false);
+    expect(check.rune_recovery_suggestions).toEqual([]);
+    expect(check.cap_violations.map((v) => v.stat)).toEqual(["fire_res", "chaos_res", "dex", "spirit"]);
+
+    const mixed = evaluateCandidateConstraints(
+      { chaos_res: 10, dex: 10 },
+      { chaos_res: 20, dex: 25 },
+    );
+    expect(mixed.passes_all_caps).toBe(false);
+    expect(mixed.rune_recoverable).toBe(false);
+    expect(mixed.rune_recovery_suggestions).toEqual(["1x Soul Core of Tacati (+13% Chaos Res)"]);
+  });
+
+  it("attaches constraint_check and ranks cap-passing > rune-recoverable > unrecoverable in searchUpgrades", async () => {
+    const makeListing = (id: string, name: string, mods: string[], priceAmount: number) => ({
+      id,
+      listing: {
+        price: { amount: priceAmount, currency: "divine" },
+        account: { name: `Seller${id}#1234` },
+        indexed: "2026-12-27T00:00:00Z",
+      },
+      item: {
+        name,
+        typeLine: "Prismatic Ring",
+        baseType: "Prismatic Ring",
+        ilvl: 82,
+        corrupted: false,
+        implicitMods: [],
+        explicitMods: mods,
+        fracturedMods: [],
+        desecratedMods: [],
+        properties: [],
+        requirements: [{ name: "Level", values: [["60", 0]] }],
+      },
+    });
+
+    const mockFetch = (async (input: string | URL) => {
+      const url = String(input);
+      if (url.includes("/search/")) {
+        return new Response(
+          JSON.stringify({ id: "q1", total: 3, result: ["unrec", "rune", "pass"] }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          result: [
+            makeListing("unrec", "Broken Band", ["+30 to Dexterity", "+10% to Chaos Resistance"], 1),
+            makeListing("rune", "Recoverable Band", ["+30 to Dexterity", "+20% to Chaos Resistance"], 1),
+            makeListing("pass", "Perfect Band", ["+30 to Dexterity", "+35% to Chaos Resistance"], 2),
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }) as typeof fetch;
+
+    const res = await searchUpgrades(
+      {
+        slot: "ring",
+        budget_div: 5,
+        character: { level: 85, resists: { fire: 75, cold: 75, lightning: 75, chaos: 0 } },
+        slot_constraints: { chaos_res: 30, dex: 25 },
+      },
+      { fetchImpl: mockFetch, defaultLeague: "Conquerors of Wraeclast" },
+    );
+
+    expect(res.executed).toBe(true);
+    expect(res.rejected).toEqual([]);
+    expect(res.candidates.map((c) => c.name)).toEqual([
+      "Perfect Band",
+      "Recoverable Band",
+      "Broken Band",
+    ]);
+    expect(res.candidates[0]!.constraint_check?.passes_all_caps).toBe(true);
+    expect(res.candidates[1]!.constraint_check?.passes_all_caps).toBe(false);
+    expect(res.candidates[1]!.constraint_check?.rune_recoverable).toBe(true);
+    expect(res.candidates[1]!.constraint_check?.rune_recovery_suggestions).toEqual([
+      "1x Soul Core of Tacati (+13% Chaos Res)",
+    ]);
+    expect(res.candidates[2]!.constraint_check?.passes_all_caps).toBe(false);
+    expect(res.candidates[2]!.constraint_check?.rune_recoverable).toBe(false);
   });
 });

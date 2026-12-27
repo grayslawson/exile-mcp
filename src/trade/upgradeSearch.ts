@@ -153,6 +153,36 @@ export interface SlotConstraints {
   notes: string[];
 }
 
+export interface SlotConstraintFloors {
+  fire_res?: number;
+  cold_res?: number;
+  light_res?: number;
+  chaos_res?: number;
+  str?: number;
+  dex?: number;
+  int?: number;
+  spirit?: number;
+}
+
+export interface CapViolation {
+  stat: string;
+  required: number;
+  actual: number;
+  deficit: number;
+}
+
+export interface CandidateConstraintCheck {
+  passes_all_caps: boolean;
+  cap_violations: CapViolation[];
+  rune_recovery_suggestions: string[];
+  rune_recoverable?: boolean;
+}
+
+export interface UpgradeSearchOptions extends Trade2SearchOptions {
+  /** Optional post-swap floor constraints attached to each ranked candidate with rune recovery analysis. */
+  slot_constraints?: SlotConstraintFloors;
+}
+
 export interface UpgradeSearchParams {
   slot: UpgradeSlot;
   league?: string;
@@ -163,6 +193,8 @@ export interface UpgradeSearchParams {
   base_type?: string;
   /** Restricts candidates to one defence profile; "any" disables the restriction. Defaults to the current item's base. */
   defence_profile?: DefenceOverride;
+  /** Optional per-slot floor constraints for ranking penalties and rune-recovery annotations. */
+  slot_constraints?: SlotConstraintFloors;
   /** Queue priority lane for live Trade2 calls (defaults to "P0" for single-slot interactive lookups). */
   priority?: Trade2SearchOptions["priority"];
   /** Max ms to block on rate-limit cooldowns before returning a rate_limited error. */
@@ -188,6 +220,8 @@ export interface UpgradeCandidate {
   defence_warning: string | null;
   /** Set when this base is low-tier for an endgame character (level >= 80). */
   tier_warning: string | null;
+  /** Present when slot_constraints was supplied to searchUpgrades. */
+  constraint_check?: CandidateConstraintCheck;
 }
 
 export interface UpgradeSearchResult {
@@ -518,6 +552,71 @@ export function simulateDps(
   };
 }
 
+const RUNE_RECOVERY_RULES: ReadonlyArray<{
+  stat: keyof SlotConstraintFloors;
+  maxDeficit: number;
+  suggestion: string;
+}> = [
+  { stat: "chaos_res", maxDeficit: 13, suggestion: "1x Soul Core of Tacati (+13% Chaos Res)" },
+  { stat: "fire_res", maxDeficit: 12, suggestion: "1x Desert Rune (+12% Fire Res)" },
+  { stat: "cold_res", maxDeficit: 12, suggestion: "1x Glacial Rune (+12% Cold Res)" },
+  { stat: "light_res", maxDeficit: 12, suggestion: "1x Storm Rune (+12% Lightning Res)" },
+];
+
+const FLOOR_STATS: ReadonlyArray<keyof SlotConstraintFloors> = [
+  "fire_res",
+  "cold_res",
+  "light_res",
+  "chaos_res",
+  "str",
+  "dex",
+  "int",
+  "spirit",
+];
+
+/**
+ * Checks a candidate item's stats against optional SlotConstraintFloors and identifies
+ * violations recoverable with verified PoE 2 1.0 runes/soul cores.
+ */
+export function evaluateCandidateConstraints(
+  stats: ItemStats,
+  floors: SlotConstraintFloors = {},
+): CandidateConstraintCheck {
+  const cap_violations: CapViolation[] = [];
+  const rune_recovery_suggestions: string[] = [];
+  let recoverableCount = 0;
+
+  for (const stat of FLOOR_STATS) {
+    const required = floors[stat];
+    if (required === undefined || !Number.isFinite(required) || required <= 0) continue;
+    const actual = num(stats[stat]);
+    if (actual < required) {
+      const deficit = round1(required - actual);
+      cap_violations.push({ stat, required, actual, deficit });
+      const rule = RUNE_RECOVERY_RULES.find((r) => r.stat === stat && deficit <= r.maxDeficit);
+      if (rule) {
+        rune_recovery_suggestions.push(rule.suggestion);
+        recoverableCount += 1;
+      }
+    }
+  }
+
+  const passes_all_caps = cap_violations.length === 0;
+  return {
+    passes_all_caps,
+    cap_violations,
+    rune_recovery_suggestions,
+    ...(passes_all_caps ? {} : { rune_recoverable: recoverableCount === cap_violations.length }),
+  };
+}
+
+function constraintRankingPenalty(check: CandidateConstraintCheck): number {
+  if (check.passes_all_caps) return 0;
+  if (check.rune_recoverable) return -5;
+  const totalDeficit = check.cap_violations.reduce((sum, v) => sum + v.deficit, 0);
+  return -1000 - totalDeficit;
+}
+
 /** Recomputes post-swap totals and returns every hard-constraint violation (empty = ok). */
 export function verifySwap(
   character: UpgradeCharacter,
@@ -610,10 +709,11 @@ export { buildDirectItemTradeUrl } from "./itemUrl.js";
 
 export async function searchUpgrades(
   params: UpgradeSearchParams,
-  opts: Trade2SearchOptions = {},
+  opts: UpgradeSearchOptions = {},
 ): Promise<UpgradeSearchResult> {
   const character = params.character ?? {};
   const prefs = params.preferences ?? {};
+  const slotConstraints = params.slot_constraints ?? opts.slot_constraints;
   const league = resolveTradeLeague(params.league, opts.defaultLeague ?? DEFAULT_POE2_LEAGUE);
   const current = resolveCurrentItem(params.current_item);
   const currentBase =
@@ -733,6 +833,8 @@ export async function searchUpgrades(
     const sim = usesHeuristicDps && character.damage_profile
       ? simulateDps(character.damage_profile, current, stats, character.baseline_dps)
       : null;
+    const constraintCheck = slotConstraints ? evaluateCandidateConstraints(stats, slotConstraints) : undefined;
+    const penalty = constraintCheck ? constraintRankingPenalty(constraintCheck) : 0;
     const tierWarn = baseTierWarning(item.baseType, character.level, defence.profile);
     ranked.push({
       name: item.name || item.baseType,
@@ -748,7 +850,8 @@ export async function searchUpgrades(
       defence_profile: baseDefenceProfile(item.baseType),
       defence_warning: defenceWarning(item.baseType, currentProfile),
       tier_warning: tierWarn,
-      _score: sim?.delta_pct ?? 0,
+      ...(constraintCheck ? { constraint_check: constraintCheck } : {}),
+      _score: (sim?.delta_pct ?? 0) + penalty,
     });
   }
   ranked.sort((a, b) => b._score - a._score);

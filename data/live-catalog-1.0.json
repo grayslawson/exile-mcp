@@ -1,7 +1,7 @@
 {
   "version": "1.0",
   "league": "Conquerors of Wraeclast",
-  "fetchedAt": "2026-12-21T22:18:10.832Z",
+  "fetchedAt": "2026-12-27T15:07:56.848Z",
   "categories": {
     "currency": [
       "Arcanist's Etcher",
@@ -352,6 +352,7 @@
       "Call of the Shadows",
       "Head of the King",
       "Idol of Alira",
+      "Idol of Eramir",
       "Idol of Greust",
       "Idol of Kraityn",
       "Idol of Oak",
@@ -362,6 +363,7 @@
       "Idol of Yeena",
       "Omen of Abyssal Echoes",
       "Omen of Amelioration",
+      "Omen of Answered Prayers",
       "Omen of Bartering",
       "Omen of Catalysing Exaltation",
       "Omen of Chance",
@@ -604,6 +606,7 @@
       "Bear Idol",
       "Boar Idol",
       "Cat Idol",
+      "Fox Idol",
       "Idol of Eeshta",
       "Idol of Egrin",
       "Idol of Grold",
@@ -917,6 +920,8 @@
       "Font of Power Omen Sceptre",
       "Frostbreath Slim Mace",
       "Fury of the King Ashbark Talisman",
+      "Gatecrasher Sturdy Crossbow",
+      "Goldshaper Construct Hammer",
       "Grasp of Undeath Galvanic Wand",
       "Greentusk Sanctuary Sword",
       "Guiding Palm of the Eye Shrine Sceptre",
@@ -1001,7 +1006,8 @@
       "Voltaxic Rift Fanatic Bow",
       "Widowhail Crude Bow",
       "Windripper Greatbow",
-      "Winter's Bite Glass Shank"
+      "Winter's Bite Glass Shank",
+      "Zalatl's Ire Condemned Talisman"
     ],
     "accessory": [
       "Andvarius Gold Ring",

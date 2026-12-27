@@ -368,6 +368,24 @@ function scanGemsAndSupports(
           action: "Consider testing Spell Cascade for AoE overlap or clear.",
           source: "PoE2 1.0.0c Patch Notes",
         });
+      } else if (/^cyclone$/i.test(cleanName)) {
+        addUniqueFinding(findings, seenKeys, {
+          severity: "buff",
+          category: "gem",
+          subject: rawName,
+          detail: "Patch 1.0.1 increased Cyclone base damage by ~28% and shortened its minimum channel time.",
+          action: "Re-import or update PoB2 to 0.28.1+ to reflect 1.0.1 Cyclone scaling.",
+          source: "PoE2 1.0.1 Patch Notes (patch-1-0-1-notable-updates)",
+        });
+      } else if (/^herald\s+of\s+plague$/i.test(cleanName)) {
+        addUniqueFinding(findings, seenKeys, {
+          severity: "buff",
+          category: "gem",
+          subject: rawName,
+          detail: "Patch 1.0.1 buffed Herald of Plague to spread Poison to 3–5 targets (up from 1).",
+          action: "Verify updated Herald of Plague clear coverage in 1.0.1.",
+          source: "PoE2 1.0.1 Patch Notes (patch-1-0-1-notable-updates)",
+        });
       }
     }
   }
@@ -697,6 +715,14 @@ const UNIQUE_IMPACT_RULES: readonly UniqueRule[] = [
     action: "Review Life recovery / Recoup expectations.",
     source: "PoE2 1.0.0c Patch Notes (patch-1-0-0c-changes)",
   },
+  {
+    match: /winter'?s\s+bite/i,
+    subject: "Winter's Bite",
+    severity: () => "nerf",
+    detail: (slot) => `Winter's Bite (${slot}) was nerfed in Patch 1.0.1 so its guaranteed Freeze on Opening Blows can only trigger once per enemy.`,
+    action: "Do not rely on Winter's Bite for permanent boss-freeze loops; re-evaluate defensive freeze layers.",
+    source: "PoE2 1.0.1 Patch Notes (patch-1-0-1-notable-updates)",
+  },
 ];
 
 function scanItemsAndUniques(
@@ -960,7 +986,7 @@ function scanMechanicsKb(
 
       const matchedRule = entry.rules.find((r) => re.test(r)) ?? entry.summary;
       const severity: PatchImpactSeverity =
-        entry.patch === "1.0.0b" || entry.patch === "1.0.0c" ? "changed" : "info";
+        entry.patch === "1.0.0b" || entry.patch === "1.0.0c" || entry.patch === "1.0.1" ? "changed" : "info";
       addUniqueFinding(findings, seenKeys, {
         severity,
         category,
@@ -985,13 +1011,13 @@ const SEVERITY_ORDER: Record<PatchImpactSeverity, number> = {
 
 /**
  * Analyzes a parsed PoB2 build's gems, supports, runes, uniques, ascendancy, and keystones
- * against curated PoE2 1.0.0 / 1.0.0c patch changes and `POE2_MECHANICS_1_0`.
+ * against curated PoE2 1.0.0 / 1.0.0c / 1.0.1 patch changes and `POE2_MECHANICS_1_0`.
  */
 export function analyzeBuildPatchImpact(
   build: ParsedPobBuild,
   opts: AnalyzeBuildPatchImpactOptions = {},
 ): PatchImpactResult {
-  const patch = opts.patch?.trim() || "1.0.0c";
+  const patch = opts.patch?.trim() || "1.0.1";
   const findings: PatchImpactFinding[] = [];
   const seenKeys = new Set<string>();
 

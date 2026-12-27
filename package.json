@@ -96,6 +96,7 @@
     "test:e2e": "vitest run src/eval src/real-world-e2e.test.ts src/crafting/fracture-lineage.test.ts src/mcp/mcp.test.ts",
     "version:check": "node scripts/sync-version.mjs --check",
     "version:sync": "node scripts/sync-version.mjs",
+    "patch:sync": "node scripts/sync-patch.mjs",
     "extract:tree": "node scripts/extract-tree.mjs",
     "extract:gamedata": "node scripts/extract-gamedata.mjs",
     "extract:modpools": "node scripts/build-mod-pools.mjs",

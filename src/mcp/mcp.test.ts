@@ -248,7 +248,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(sc.provenance).toEqual({
       engine: "exile-mcp",
       version: EXILE_MCP_VERSION,
-      patch: "1.0.0c",
+      patch: "1.0.1",
       verifiedByRulesEngine: true,
       confidence: "community_estimate",
       data_vintage: formatDataVintage(),
@@ -566,11 +566,11 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(statusOut.version).toBe(EXILE_MCP_VERSION);
     expect(statusOut.trade_rate_limit).toBeDefined();
     expect(statusOut.data_vintage).toMatchObject({
-      gamePatches: ["1.0.0", "1.0.0B", "1.0.0C"],
-      defaultPatch: "1.0.0C",
+      gamePatches: ["1.0.0", "1.0.0B", "1.0.0C", "1.0.1"],
+      defaultPatch: "1.0.1",
       liveCatalog: { version: "1.0", league: "Conquerors of Wraeclast" },
-      pobData: { version: "0.27.0", sourceVersion: "PoB2 0.27.0" },
-      neverSinkFilterReference: "1.0.1a",
+      pobData: { version: "0.28.1", sourceVersion: "PoB2 0.28.1" },
+      neverSinkFilterReference: "1.0.3a",
     });
     expect(statusOut.data_vintage.processedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(getDataVintage().liveCatalog?.version).toBe("1.0");

@@ -3,17 +3,33 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** Game patch labels this build's rules, filter tools and datasets cover. */
-export const SUPPORTED_GAME_PATCHES = ["1.0.0", "1.0.0B", "1.0.0C"] as const;
+export interface PatchManifestSources {
+  pob2Repo?: string;
+  neverSinkRepo?: string;
+  poe2ScoutLeague?: string;
+}
 
-/** Default patch label stamped into provenance when the caller does not pass one. */
-export const DEFAULT_GAME_PATCH = "1.0.0C";
+export interface PatchManifest {
+  gamePatches: readonly string[];
+  defaultPatch: string;
+  pobDataVersion: string;
+  neverSinkFilterReference: string;
+  updatedAt: string | null;
+  sources: PatchManifestSources;
+}
 
-/** PoB2 data revision the bundled base, rune and skill tables were extracted from. */
-export const POB_DATA_VERSION = "0.27.0";
-
-/** Reference loot-filter baseline (`NeverSink-Filter-for-PoE2`) the filter audit/patch/restyle tools target. */
-export const NEVERSINK_FILTER_REFERENCE = "1.0.1a";
+const FALLBACK_MANIFEST: PatchManifest = {
+  gamePatches: ["1.0.0", "1.0.0B", "1.0.0C", "1.0.1"],
+  defaultPatch: "1.0.1",
+  pobDataVersion: "0.28.1",
+  neverSinkFilterReference: "1.0.3a",
+  updatedAt: "2026-12-27",
+  sources: {
+    pob2Repo: "PathOfBuildingCommunity/PathOfBuilding-PoE2",
+    neverSinkRepo: "NeverSinkDev/NeverSink-Filter-for-PoE2",
+    poe2ScoutLeague: "Conquerors of Wraeclast",
+  },
+};
 
 export interface LiveCatalogVintage {
   version: string;
@@ -56,7 +72,11 @@ function candidateDataDirs(dataPath?: string): string[] {
 
 function resolveDataDir(dataPath?: string): string {
   for (const dir of candidateDataDirs(dataPath)) {
-    if (existsSync(join(dir, "live-catalog-1.0.json")) || existsSync(join(dir, "bases-1.0.json"))) {
+    if (
+      existsSync(join(dir, "live-catalog-1.0.json")) ||
+      existsSync(join(dir, "bases-1.0.json")) ||
+      existsSync(join(dir, "patch-manifest.json"))
+    ) {
       return dir;
     }
   }
@@ -77,6 +97,67 @@ function asString(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
+function asStringArray(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const items = value.map(asString).filter((s): s is string => Boolean(s));
+  return items.length > 0 ? items : null;
+}
+
+function parsePatchManifest(doc: Record<string, unknown>): PatchManifest {
+  const rawSources =
+    doc.sources && typeof doc.sources === "object" && !Array.isArray(doc.sources)
+      ? (doc.sources as Record<string, unknown>)
+      : {};
+  const pob2Repo = asString(rawSources.pob2Repo) ?? FALLBACK_MANIFEST.sources.pob2Repo;
+  const neverSinkRepo = asString(rawSources.neverSinkRepo) ?? FALLBACK_MANIFEST.sources.neverSinkRepo;
+  const poe2ScoutLeague = asString(rawSources.poe2ScoutLeague) ?? FALLBACK_MANIFEST.sources.poe2ScoutLeague;
+
+  return {
+    gamePatches: asStringArray(doc.gamePatches) ?? FALLBACK_MANIFEST.gamePatches,
+    defaultPatch: asString(doc.defaultPatch) ?? FALLBACK_MANIFEST.defaultPatch,
+    pobDataVersion: asString(doc.pobDataVersion) ?? FALLBACK_MANIFEST.pobDataVersion,
+    neverSinkFilterReference: asString(doc.neverSinkFilterReference) ?? FALLBACK_MANIFEST.neverSinkFilterReference,
+    updatedAt: asString(doc.updatedAt) ?? FALLBACK_MANIFEST.updatedAt,
+    sources: {
+      ...(pob2Repo ? { pob2Repo } : {}),
+      ...(neverSinkRepo ? { neverSinkRepo } : {}),
+      ...(poe2ScoutLeague ? { poe2ScoutLeague } : {}),
+    },
+  };
+}
+
+function readPatchManifest(dir: string): PatchManifest | null {
+  const doc = readJsonRecord(join(dir, "patch-manifest.json"));
+  if (!doc) return null;
+  return parsePatchManifest(doc);
+}
+
+/**
+ * Loads `data/patch-manifest.json` from the given directory (falling back to the bundled
+ * manifest, then static fallback constants when the file is missing or unreadable).
+ */
+export function loadPatchManifest(dataPath?: string): PatchManifest {
+  if (dataPath?.trim()) {
+    const explicit = readPatchManifest(dataPath.trim());
+    if (explicit) return explicit;
+  }
+  return readPatchManifest(BUNDLED_DATA_DIR) ?? FALLBACK_MANIFEST;
+}
+
+const BUNDLED_MANIFEST = loadPatchManifest();
+
+/** Game patch labels this build's rules, filter tools and datasets cover. */
+export const SUPPORTED_GAME_PATCHES: readonly string[] = BUNDLED_MANIFEST.gamePatches;
+
+/** Default patch label stamped into provenance when the caller does not pass one. */
+export const DEFAULT_GAME_PATCH: string = BUNDLED_MANIFEST.defaultPatch;
+
+/** PoB2 data revision the bundled base, rune and skill tables were extracted from. */
+export const POB_DATA_VERSION: string = BUNDLED_MANIFEST.pobDataVersion;
+
+/** Reference loot-filter baseline (`NeverSink-Filter-for-PoE2`) the filter audit/patch/restyle tools target. */
+export const NEVERSINK_FILTER_REFERENCE: string = BUNDLED_MANIFEST.neverSinkFilterReference;
+
 function readLiveCatalog(dir: string): LiveCatalogVintage | null {
   const doc = readJsonRecord(join(dir, "live-catalog-1.0.json"));
   if (!doc) return null;
@@ -86,10 +167,10 @@ function readLiveCatalog(dir: string): LiveCatalogVintage | null {
   return { version, league, fetchedAt };
 }
 
-function readPobData(dir: string): PobDataVintage | null {
+function readPobData(dir: string, fallbackVersion: string): PobDataVintage | null {
   const doc = readJsonRecord(join(dir, "bases-1.0.json"));
   if (!doc) return null;
-  const sourceVersion = asString(doc.sourceVersion) ?? `PoB2 ${POB_DATA_VERSION}`;
+  const sourceVersion = asString(doc.sourceVersion) ?? `PoB2 ${fallbackVersion}`;
   const version = sourceVersion.replace(/^PoB2\s*/i, "");
   const fetchedAt = asString(doc.fetchedAt) ?? "unknown";
   return { version, sourceVersion, fetchedAt };
@@ -117,16 +198,18 @@ export function getDataVintage(dataPath?: string): DataVintage {
   const cached = vintageCache.get(dir);
   if (cached) return cached;
 
+  const manifest = readPatchManifest(dir) ?? loadPatchManifest();
   const liveCatalog = readLiveCatalog(dir);
-  const pobData = readPobData(dir);
-  const processedAt = dateOnly(liveCatalog?.fetchedAt) ?? dateOnly(pobData?.fetchedAt);
+  const pobData = readPobData(dir, manifest.pobDataVersion);
+  const processedAt =
+    dateOnly(liveCatalog?.fetchedAt) ?? dateOnly(pobData?.fetchedAt) ?? dateOnly(manifest.updatedAt);
   const vintage: DataVintage = {
-    gamePatches: SUPPORTED_GAME_PATCHES,
-    defaultPatch: DEFAULT_GAME_PATCH,
+    gamePatches: manifest.gamePatches,
+    defaultPatch: manifest.defaultPatch,
     processedAt,
     liveCatalog,
     pobData,
-    neverSinkFilterReference: NEVERSINK_FILTER_REFERENCE,
+    neverSinkFilterReference: manifest.neverSinkFilterReference,
   };
   vintageCache.set(dir, vintage);
   return vintage;

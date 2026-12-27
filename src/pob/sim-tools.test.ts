@@ -6,6 +6,7 @@ import { explainBuildCalc } from "./explainCalc.js";
 import { simulateMapClear } from "./mapClear.js";
 import { parsePobBuild, type ParsedPobBuild } from "./parser.js";
 import { analyzeBuildPatchImpact } from "./patchImpact.js";
+import { simulateUpgradeEfficiency } from "./simulator.js";
 
 const FIXTURE_PATH = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -454,5 +455,29 @@ describe("additional edge cases (keystones, KB scan, evasion/reflect hazards)", 
     expect(evadeBrick.verdict).toBe("brick");
     expect(evadeBrick.dangers.some((d) => /cannot Evade/i.test(d.mod) && d.severity === "brick")).toBe(true);
     expect(evadeBrick.dangers.some((d) => /reflect/i.test(d.mod) && d.severity === "brick")).toBe(true);
+  });
+});
+
+describe("simulateUpgradeEfficiency build_health", () => {
+  it("attaches closed-loop 6-point build_health verification report", async () => {
+    const xml = readFileSync(FIXTURE_PATH, "utf8");
+    const res = await simulateUpgradeEfficiency({
+      code_or_xml: xml,
+      slots: ["Helmet"],
+      execute: false,
+      candidate_items_override: { Helmet: [] },
+    });
+
+    expect(res.build_health).toBeDefined();
+    expect(typeof res.build_health!.passed).toBe("boolean");
+    expect(typeof res.build_health!.violation_count).toBe("number");
+    expect(typeof res.build_health!.warning_count).toBe("number");
+    expect(Array.isArray(res.build_health!.violations)).toBe(true);
+    expect(Array.isArray(res.build_health!.unbacked_config_flags)).toBe(true);
+    expect(Array.isArray(res.build_health!.suggested_fixes)).toBe(true);
+    // Deadeye fixture has uncapped resistances so build_health reports concrete errors & fixes.
+    expect(res.build_health!.passed).toBe(false);
+    expect(res.build_health!.violations.some((v) => v.category === "resistances")).toBe(true);
+    expect(res.build_health!.suggested_fixes.length).toBeGreaterThan(0);
   });
 });
