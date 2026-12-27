@@ -186,37 +186,40 @@
       "budget": "mid",
       "atlasPointsNeeded": 60,
       "master": "Jado",
-      "biomes": ["Cities", "Cleansed Areas", "Hunting Grounds / Crimson Wildwood"],
-      "mechanics": ["Ritual", "Freedom of Faith", "Deferred Omens", "Jackpot Fishing"],
+      "biomes": ["Any Open Atlas Map", "Cities (optional 4th tablet)", "Hunting Grounds / Crimson Wildwood (1.0.1 hybrid)"],
+      "mechanics": ["Ritual", "Freedom of Faith", "Head of the King", "Deferred Omens", "Jackpot Fishing"],
       "bestBuilds": ["Fast endgame mappers", "Master at Arms", "Deadeye", "Tanky AoE clear"],
       "estDivPerHour": "15 - 35+ div/hr",
       "estDivPerHourLow": 15,
       "estDivPerHourHigh": 35,
-      "entryCost": "Low-Mid (Freedom of Faith 1-5 ex + +2/+3 additional reroll Ritual Tablets 10 ex - 10 chaos)",
+      "entryCost": "Low-Mid (1x Freedom of Faith 1-5 ex + 1x +3 reroll Ritual Tablet + 1x 50%+ Omen / 26-30% reduced reroll Tribute tablet; optional Head of the King ~2.6 div per 6 maps)",
       "profitDrivers": [
         "Jackpot deferrals: Mageblood (~458 div), Headhunter (~290 div), and Raven-Touched Shard (~170 div)",
-        "High-value Omens: Omen of the Hunt (~22 div), Omen of Light (~18 div), Omen of Chance (~9 div), Sinistral/Dextral Annulment & Erasure (5.7 - 7.0 div), Omen of Whittling (~4.9 div)",
+        "High-value Omens: Omen of the Hunt (~22 div), Omen of Light (~18 div), Omen of Secret Compartments (~12 div), Omen of Chance (~9 div), Sinistral/Dextral Annulment & Erasure (5.7 - 7.0 div), Omen of Whittling (~4.9 div)",
+        "Head of the King 6-map Caer Tarth chains: guaranteed div/Omen rewards plus +20% Favours, +25% Tribute, and extra rerolls",
         "Optional 1.0.1 Hunting Grounds / Crimson Wildwood pairing for Bat Idol and Sanguar Essences"
       ],
       "requirements": [
-        "60+ Core Atlas points (toward the 75-point Core Atlas) plus Ritual sub-tree points",
-        "Freedom of Faith unique Ritual Tablet (doubles rerolls) paired with +2/+3 additional reroll Ritual Tablets",
-        "T15-T16 5-7 mod Waystones and 100%+ Item Rarity on gear",
-        "Build capable of surviving tight Ritual circles (and Corrupted Blood if pairing with 1.0.1 Crimson Wildwood)"
+        "Completed Ritual questline (Caer Tarth access for Head of the King 6-map chains)",
+        "Jado as Atlas Master, Core Atlas Tablet Effect nodes (plus Unexpected Mission for bonus map mods), and Ritual sub-tree points",
+        "Exact 3-tablet setup: 1x Freedom of Faith + 1x Ritual Tablet with +3 additional rerolls (optional +1 mod) + 1x Ritual Tablet with 50%+ Omen chance and 26-30% reduced reroll Tribute cost",
+        "4-5 mod Waystones rolled primarily for Pack Size (you only care about Pack Size for more Ritual Tribute)"
       ],
       "tips": [
-        "Check live Trade2 before Divining +1 reroll tablets to +3: finished +3 additional reroll Ritual Tablets trade as low as 10 ex to 10 chaos, far cheaper than spending 3-4 div rolling them.",
-        "Always clear surrounding packs inside the Ritual circle before activating the altar, and finish every altar in the map before spending Tribute.",
-        "Keep a Tribute deferral reserve before clicking Reroll so you never hit a Mageblood, Headhunter, or Omen of Light with zero Tribute left to defer it.",
-        "Defer anything worth 1-2+ div and aggressively skip sub-0.5 div filler omens to cycle through more reroll pages."
+        "Use exactly 1x +3 additional rerolls tablet in normal 3-tablet maps (1x Freedom of Faith + 1x +3 rerolls + 1x 50%+ Omen / 26-30% reduced reroll cost). Only add a second +3 rerolls tablet if you happen to run a 4-tablet City map.",
+        "Attach Head of the King at Caer Tarth to empower a 6-map Atlas chain with bonus rerolls, +20% Favours, +25% Tribute, and guaranteed div/Omen rewards — avoid pathing the chain into locked Fog of War.",
+        "In-map order: rush the map boss first and run the boss Ritual first so the boss resummons in every remaining altar for massive Tribute; if a Ritual has a Summoning Circle, run that one 2nd.",
+        "Roll 4-5 mod Waystones focusing strictly on Pack Size; check live Trade2 before Divining +1 reroll tablets since finished +3 reroll tablets trade as low as 10 ex - 10 chaos.",
+        "Defer anything worth ~0.5+ div (depending on Tribute cost). Once deferred in a map, an item cannot leave the Ritual window until the next map; a red outline warns when a deferred item is about to expire permanently."
       ],
       "warnings": [
         "High variance between Mageblood/Headhunter spikes; Omen of Chaotic Rarity, Quantity, Monsters, and Effectiveness were removed in 1.0 and will not appear.",
+        "Do not path a Head of the King 6-map chain into Fog of War unless you can unlock it, or the chain cannot be completed.",
         "When pairing with 1.0.1 Crimson Wildwood / Hunting Grounds, verify tablet-slot eligibility on pre-rolled Waystones and bring Corrupted Blood mitigation."
       ],
-      "tags": ["ritual", "fubgun", "mageblood", "headhunter", "omens", "freedom-of-faith", "crimson-wildwood", "1.0.1", "top-tier"],
-      "summary": "Fubgun's 1.0.1 Ritual jackpot-fishing strategy stacking Freedom of Faith and +2/+3 reroll Ritual Tablets to cycle shop pages for Mageblood, Headhunter, and high-tier Omens.",
-      "updatedAt": "2026-12-27T13:25:00Z"
+      "tags": ["ritual", "fubgun", "mageblood", "headhunter", "head-of-the-king", "omens", "freedom-of-faith", "crimson-wildwood", "1.0.1", "top-tier"],
+      "summary": "Fubgun's 1.0.1 Ritual jackpot-fishing strategy: 1x Freedom of Faith + 1x +3 reroll tablet + 1x 50%+ Omen / 26-30% reduced reroll cost tablet, Head of the King 6-map Caer Tarth chains, and boss-first Ritual rushing.",
+      "updatedAt": "2026-12-27T13:40:00Z"
     },
     {
       "id": "vaal-temple-atziri-rush",

@@ -239,17 +239,18 @@
         <span>~383 ex per div snapshot</span>
       </div>
       <h1>Fubgun's Ritual Jackpot Fishing Guide (PoE 2 1.0.1)</h1>
-      <p class="article-deck">How to stack <strong>Freedom of Faith</strong> and <strong>+2/+3 additional reroll Ritual Tablets</strong> to fish for <strong>Mageblood</strong>, <strong>Headhunter</strong>, and high-value Omens in <em>Conquerors of Wraeclast</em> — with live <code>poe2scout</code> pricing, deferral discipline, and optional 1.0.1 Crimson Wildwood pairing.</p>
+      <p class="article-deck">Verified directly from Fubgun's 1.0 Ritual guide: exact 3-tablet setup (<strong>Freedom of Faith</strong> + 1x <strong>+3 additional rerolls</strong> + 1x <strong>50%+ Omen / 26–30% reduced reroll cost</strong>), <strong>Head of the King</strong> 6-map Caer Tarth chains, boss-first Ritual order, and live <code>poe2scout</code> pricing.</p>
     </header>
 
     <nav class="toc-box" aria-label="Table of contents">
       <span class="toc-title">On this page</span>
       <ol>
         <li><a href="#overview">Strategy Goal &amp; Core Loop</a></li>
-        <li><a href="#tablets">Tablet Setup &amp; Live Market Arbitrage</a></li>
-        <li><a href="#atlas">Atlas Tree, Master &amp; Biomes</a></li>
-        <li><a href="#waystones">Waystone Rolling &amp; Safety Checks</a></li>
-        <li><a href="#execution">In-Map Execution, Rerolling &amp; Deferral Rules</a></li>
+        <li><a href="#tablets">Exact 3-Tablet Setup &amp; Live Market Arbitrage</a></li>
+        <li><a href="#waystones">Waystone Rolling (Pack Size Only)</a></li>
+        <li><a href="#head-of-the-king">Head of the King 6-Map Caer Tarth Chain</a></li>
+        <li><a href="#execution">Boss-First Execution, Summoning Circles &amp; Deferral Rules</a></li>
+        <li><a href="#atlas">Atlas Tree &amp; Master (Jado)</a></li>
         <li><a href="#payouts">Live Ritual Payout Cheat Sheet</a></li>
         <li><a href="#wildwood">Optional 1.0.1 Hybrid: Crimson Wildwood / Hunting Grounds</a></li>
         <li><a href="#exile-mcp">Running This Strategy with exile-mcp</a></li>
@@ -258,52 +259,64 @@
 
     <article class="prose">
       <h2 id="overview">1. Strategy Goal &amp; Core Loop</h2>
-      <p>Based on Fubgun's 1.0 Ritual guide (<a href="https://www.youtube.com/watch?v=YeWhDxU3HnU" target="_blank" rel="noopener noreferrer">YouTube</a>), the core idea is simple: <strong>maximize how many Ritual shop pages you see per map</strong>. Every extra reroll multiplies your shots at multi-hundred-div jackpots (<strong>Mageblood</strong> at ~458 div, <strong>Headhunter</strong> at ~290 div, <strong>Raven-Touched Shard</strong> at ~170 div), while high-tier Omens pay for your tablets and provide steady floor income.</p>
+      <p>Verified directly from Fubgun's 1.0 Ritual guide (<a href="https://www.youtube.com/watch?v=YeWhDxU3HnU" target="_blank" rel="noopener noreferrer">YouTube</a>), the core idea is to <strong>maximize Ritual shop pages and Tribute per map</strong> with a lean 3-tablet setup plus <strong>Head of the King</strong> chains. Every extra reroll multiplies your shots at multi-hundred-div jackpots (<strong>Mageblood</strong> at ~458 div, <strong>Headhunter</strong> at ~290 div, <strong>Raven-Touched Shard</strong> at ~170 div), while high-tier Omens and guaranteed Head of the King rewards pay for your investment and deliver steady profit.</p>
 
-      <h2 id="tablets">2. Tablet Setup &amp; Live Market Arbitrage</h2>
-      <p>The entire engine runs on stacking extra rerolls while keeping Tribute costs low:</p>
-      <ul>
-        <li><strong>Freedom of Faith (Unique Ritual Tablet, 1–5 ex live, 5 uses)</strong>: Grants <em>"Can Reroll Favours at Ritual Altars in your Maps twice as many times"</em> (+11% Tribute cost). This doubles every <code>+additional reroll</code> modifier stacked on your other Ritual Tablets.</li>
-        <li><strong>Rare / Magic Ritual Tablets (10 uses)</strong>: Target <strong>Ritual Altars in Map allow rerolling Favours 2–3 additional times</strong> (<code>explicit.stat_120737942</code>).</li>
-        <li><strong>Best secondary tablet mods</strong>:
+      <h2 id="tablets">2. Exact 3-Tablet Setup &amp; Live Market Arbitrage</h2>
+      <p>Fubgun runs <strong>3 Ritual Tablets</strong> on normal Atlas maps (Cities are no longer required after the Atlas nerf — if you happen to run a 4-tablet City map, you can add a second <code>+3 additional rerolls</code> tablet):</p>
+      <ol>
+        <li><strong>Slot 1 — Freedom of Faith (Unique Ritual Tablet, 1–5 ex live)</strong>: <em>"Can Reroll Favours at Ritual Altars in your Maps twice as many times"</em>. Doubles the extra rerolls from your rare tablet and Atlas passives.</li>
+        <li><strong>Slot 2 — 1x <code>+3 additional rerolls</code> Ritual Tablet</strong>: <code>Ritual Altars in Map allow rerolling Favours 3 additional times</code> (<code>explicit.stat_120737942</code>). Try to get <code>+1</code> useful secondary modifier here (reduced reroll cost, cheaper deferral, or Omen chance) if budget allows.</li>
+        <li><strong>Slot 3 — 1x 2-Mod Omen + Reduced Reroll Cost Ritual Tablet</strong>:
           <ul>
-            <li><code>Rerolling Favours at Ritual Altars in Map costs #% reduced Tribute</code></li>
-            <li><code>Favours Rerolled at Ritual Altars in Map have #% chance to cost no Tribute</code></li>
-            <li><code>Deferring Favours at Ritual Altars in Map costs #% reduced Tribute</code> / <code>reappear #% sooner</code></li>
-            <li><code>Increased chance for Ritual Favours to be Omens</code>, <code>Increased Monster Rarity</code>, or <code>Increased number of Rare Monsters</code></li>
+            <li><code>50%+</code> increased chance for Ritual Favours to be Omens (aim for <code>50–55%+</code>)</li>
+            <li><code>26–30%</code> reduced Tribute cost for rerolling Favours at Ritual Altars in Map</li>
           </ul>
         </li>
-      </ul>
-
-      <div class="callout">
-        <p><strong>Live Market Tip (Dec 27, 2026):</strong> Don't blindly spend 3–4 div rolling a <code>+1</code> reroll tablet up to <code>+3</code>. On live Trade2 right now, finished <code>+3 additional reroll</code> Ritual Tablets trade for <strong>10 ex to 10 chaos</strong>, and <code>+2 rerolls + 29% reduced Deferral cost + 16% Monster Rarity</code> tablets sit around <strong>5 chaos</strong>. Always check Trade2 before Divining.</p>
-      </div>
-
-      <h2 id="atlas">3. Atlas Tree, Master &amp; Biomes</h2>
-      <ul>
-        <li><strong>Master</strong>: <strong>Jado</strong> (Ritual).</li>
-        <li><strong>Ritual Atlas Sub-Tree</strong> (3 points per Pinnacle tier from <em>The King in the Mists</em> in 1.0): Prioritize extra Ritual rerolls, reduced reroll/deferral Tribute cost, <strong>additional Wildwood monster packs in Rituals</strong> (big Tribute boost), and increased Omen favour weighting.</li>
-        <li><strong>Core 75-Point Atlas</strong>: Stack <strong>Tablet Effect</strong> (<em>Hilda's Ancient Inscriptions</em>), Rare Monster count, Pack Size, and Waystone modifier effect to maximize Tribute inside every circle.</li>
-        <li><strong>Best Layouts</strong>: <strong>Cities</strong>, <strong>Cleansed Areas</strong>, and dense open layouts with tight pack clustering around altars.</li>
-      </ul>
-
-      <h2 id="waystones">4. Waystone Rolling &amp; Safety Checks</h2>
-      <ul>
-        <li><strong>Waystones</strong>: Run <strong>T15–T16</strong>, <strong>5–7 mod</strong> Waystones rolled for high Pack Size, Rare Monsters, and Item Rarity.</li>
-        <li><strong>Player Rarity</strong>: Aim for <strong>100%+ Increased Rarity of Items found</strong> on gear when killing monsters.</li>
-        <li><strong>Deadly mods to regex out</strong>: Avoid <code>less Recovery Rate of Life and Energy Shield</code>, <code>Cannot Leech</code>, <code>-Max Resistances</code> stacked with Extra Chaos/Elemental Damage, and stacked Crit + Armour Break inside cramped Ritual arenas. Use the <a href="../regex/">exile-mcp 0-FP Regex Compiler</a> to filter bricked Waystones in one paste.</li>
-      </ul>
-
-      <h2 id="execution">5. In-Map Execution, Rerolling &amp; Deferral Rules</h2>
-      <ol>
-        <li><strong>Pull nearby packs into the ring before clicking the altar</strong>: Ritual Tribute scales directly with monsters slain inside the circle before activation.</li>
-        <li><strong>Complete all Ritual Altars before spending Tribute</strong>: Never spend or reroll after Altar #1—finish every altar in the map so you have your full Tribute pool first.</li>
-        <li><strong>Maintain a Deferral Reserve</strong>: Never click Reroll if you won't have enough Tribute left to <strong>defer</strong> a Mageblood, Headhunter, or Omen of Light on the next page.</li>
-        <li><strong>Skip filler, cycle pages</strong>: Ignore 1–5 ex filler omens when you still have rerolls left; aggressively cycle pages to maximize jackpot exposure.</li>
-        <li><strong>Defer everything ≥ 1–2 div</strong>: Always re-defer deferred items when they reappear so they don't expire.</li>
       </ol>
 
-      <h2 id="payouts">6. Live Ritual Payout Cheat Sheet</h2>
+      <div class="callout">
+        <p><strong>Live Market Tip (Dec 27, 2026):</strong> You only need <strong>one</strong> <code>+3 additional rerolls</code> tablet for normal 3-tablet maps. Don't spend 3–4 div Divining a <code>+1</code> reroll tablet up to <code>+3</code> — on live Trade2 right now, finished <code>+3 additional reroll</code> Ritual Tablets trade for <strong>10 ex to 10 chaos</strong>.</p>
+      </div>
+
+      <h2 id="waystones">3. Waystone Rolling (Pack Size Only)</h2>
+      <ul>
+        <li><strong>4–5 mod Waystones</strong>: Run 4–5 mod maps for your 3-tablet setup — you do not need bricked 6-mod rippy maps.</li>
+        <li><strong>Only stat that matters is Pack Size</strong>: Pack Size directly increases the monster count inside every Ritual circle, which drives your Ritual Tribute/Favour pool.</li>
+        <li><strong>Player Rarity</strong>: Keep <strong>100%+ Increased Rarity of Items found</strong> on gear for map drops alongside Ritual rewards.</li>
+        <li><strong>Deadly mods to regex out</strong>: Filter out build-bricking mods (<code>less Recovery Rate</code>, <code>Cannot Leech</code>, stacked <code>-Max Res</code>) using the <a href="../regex/">exile-mcp 0-FP Regex Compiler</a>.</li>
+      </ul>
+
+      <h2 id="head-of-the-king">4. Head of the King 6-Map Caer Tarth Chain</h2>
+      <p>While not strictly mandatory to start Ritual, Fubgun strongly recommends running <strong>Head of the King</strong> (~2.6 div live) continuously because the guaranteed rewards alone usually pay back the entry cost:</p>
+      <ol>
+        <li>Complete the Ritual questline to unlock <strong>Caer Tarth</strong>.</li>
+        <li>Enter Caer Tarth with a <strong>Head of the King</strong> in your inventory and attach it to the altar.</li>
+        <li>Select a <strong>6-map chain</strong> on your Atlas. Each node in the chain grants powerful Ritual bonuses — including <strong>extra rerolls</strong>, <strong>+20% increased number of Favours</strong>, <strong>+25% increased Tribute</strong>, and <strong>guaranteed Ritual rewards</strong> (raw div, high-tier Omens, and even Mageblood/Headhunter shots).</li>
+      </ol>
+
+      <div class="callout callout-warn">
+        <p><strong>Fog of War Warning:</strong> Do not path your 6-map Head of the King chain into unexplored Fog of War unless you plan to unlock that area — you cannot finish the chain if a selected map is locked in fog.</p>
+      </div>
+
+      <h2 id="execution">5. Boss-First Execution, Summoning Circles &amp; Deferral Rules</h2>
+      <ol>
+        <li><strong>Rush the Map Boss first</strong>: Find and kill the map boss, and <strong>do the boss Ritual altar FIRST</strong>. Because monsters slain in earlier altars respawn in later altars, doing the boss Ritual first resummons the boss in every subsequent altar for massive Tribute.</li>
+        <li><strong>Summoning Circle 2nd</strong>: If one of your Rituals has a <strong>Summoning Circle</strong>, run that altar <strong>2nd</strong>.</li>
+        <li><strong>Clear the remaining Rituals</strong> before spending your Tribute pool.</li>
+        <li><strong>Deferral threshold (~0.5+ div)</strong>: Only defer high-value rewards (roughly <strong>0.5 div or more</strong>, depending on the Tribute cost to defer). Skip cheap filler to cycle more reroll pages.</li>
+        <li><strong>One deferral per map is enough</strong>: Once you defer an item once, <strong>it cannot leave the Ritual window until the next map</strong>. Keep a Tribute reserve before clicking Reroll so you never hit a jackpot with zero Tribute left.</li>
+        <li><strong>Watch for the red outline</strong>: A previously deferred item that is about to disappear permanently will have a <strong>red outline</strong> — always re-defer red-outlined items immediately.</li>
+      </ol>
+
+      <h2 id="atlas">6. Atlas Tree &amp; Master (Jado)</h2>
+      <ul>
+        <li><strong>Atlas Master</strong>: <strong>Jado</strong> (Ritual).</li>
+        <li><strong>Core Atlas Priority</strong>: The single best Core Atlas stat for this strategy is <strong>Tablet Effect</strong>, scaling your Freedom of Faith, <code>+3 rerolls</code>, <code>50%+ Omen chance</code>, and <code>26–30% reduced reroll cost</code> tablets.</li>
+        <li><strong>Unexpected Mission</strong>: Great optional Core Atlas notable for bonus random maps and <code>+1 map mod</code>.</li>
+        <li><strong>Ritual Sub-Tree</strong> (3 points per Pinnacle tier from <em>The King in the Mists</em> in 1.0): Prioritize extra rerolls, reduced reroll/deferral cost, Wildwood monster packs in Rituals, and Omen weighting.</li>
+      </ul>
+
+      <h2 id="payouts">7. Live Ritual Payout Cheat Sheet</h2>
       <p>Snapshot from <code>poe2scout</code> (<em>Conquerors of Wraeclast</em>, <code>2026-12-27</code>, <code>~383 ex per div</code>). Verify live prices in-session with <code>poe2_prices_live</code>.</p>
 
       <div class="table-wrap">
@@ -337,10 +350,10 @@
         <p><strong>1.0 Purity Reminder:</strong> <code>Omen of Chaotic Rarity</code>, <code>Omen of Chaotic Quantity</code>, <code>Omen of Chaotic Monsters</code>, and <code>Omen of Chaotic Effectiveness</code> were removed from active 1.0 drop pools and will not appear in Ritual windows.</p>
       </div>
 
-      <h2 id="wildwood">7. Optional 1.0.1 Hybrid: Crimson Wildwood / Hunting Grounds</h2>
+      <h2 id="wildwood">8. Optional 1.0.1 Hybrid: Crimson Wildwood / Hunting Grounds</h2>
       <p>Because your <strong>Ritual sub-tree</strong> is separate from Conquerors progression, you can path onto <strong>Hunting Grounds / Crimson Wildwood</strong> Atlas nodes while slotting Ritual Tablets to double-dip <strong>Bat Idol</strong> and <strong>Sanguar / Bloodbound Essences</strong> alongside Ritual jackpots. Bring Corrupted Blood mitigation for Sanguar monsters and exiles inside tight Ritual circles, and verify tablet-slot eligibility on any special pre-rolled Crimson Wildwood Waystones.</p>
 
-      <h2 id="exile-mcp">8. Running This Strategy with exile-mcp</h2>
+      <h2 id="exile-mcp">9. Running This Strategy with exile-mcp</h2>
       <p>This strategy is indexed directly inside <code>exile-mcp</code> (<code>id: "fubgun-ritual-jackpot-fishing"</code>) so any AI agent can pull live Omen prices, tablet links, and Waystone regexes automatically:</p>
       <div class="code-block"># Pull live Ritual Omen prices in Conquerors of Wraeclast
 poe2_prices_live({ category: "ritual", league: "Conquerors of Wraeclast" })
