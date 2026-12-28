@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkPoe2Copy } from "../knowledge/glossary.js";
 import { createExileMcpMcpHandler } from "../mcp/server.js";
+import { resetTrade2RateLimitState } from "./search.js";
 import { findPobUpgrades } from "./toolkit.js";
 import {
   buildDirectItemTradeUrl,
@@ -734,24 +735,28 @@ Implicits: 0
     }) as typeof fetch;
 
     const futureNow = Date.now() + 90_000;
-    const fallbackRes = await searchUpgrades(
-      {
-        slot: "bow",
-        budget_div: 5,
-        character: {
-          level: 90,
-          resists: { fire: 75, cold: 75, lightning: 75, chaos: 20 },
-          attributes: { str: 50, dex: 200, int: 80 },
+    try {
+      const fallbackRes = await searchUpgrades(
+        {
+          slot: "bow",
+          budget_div: 5,
+          character: {
+            level: 90,
+            resists: { fire: 75, cold: 75, lightning: 75, chaos: 20 },
+            attributes: { str: 50, dex: 200, int: 80 },
+          },
+          max_wait_ms: 0,
+          preferences: { dual_pass: true },
         },
-        max_wait_ms: 0,
-        preferences: { dual_pass: true },
-      },
-      { fetchImpl: fallbackFetch, bypassCache: true, noCache: true, sleepImpl: async () => {}, nowImpl: () => futureNow },
-    );
-    expect(fallbackRes.passes_executed).toBe(1);
-    expect(fallbackRes.candidates.map((c) => c.name)).toEqual(["Cheap Bow"]);
-    expect(fallbackRes.candidates[0]!.found_by_pass).toBe("price_asc");
-    expect(fallbackRes.warnings.some((w) => /Dual-pass Pass 2 \(pdps_desc\) skipped/i.test(w))).toBe(true);
+        { fetchImpl: fallbackFetch, bypassCache: true, noCache: true, sleepImpl: async () => {}, nowImpl: () => futureNow },
+      );
+      expect(fallbackRes.passes_executed).toBe(1);
+      expect(fallbackRes.candidates.map((c) => c.name)).toEqual(["Cheap Bow"]);
+      expect(fallbackRes.candidates[0]!.found_by_pass).toBe("price_asc");
+      expect(fallbackRes.warnings.some((w) => /Dual-pass Pass 2 \(pdps_desc\) skipped/i.test(w))).toBe(true);
+    } finally {
+      resetTrade2RateLimitState();
+    }
   });
 });
 
