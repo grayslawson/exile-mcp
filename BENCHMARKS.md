@@ -17,9 +17,9 @@ Historical `2026-12-23` 30-question snapshot charts remain at the bottom under [
 
 | Suite | Result | Latency / Budget | Mode |
 | --- | --- | --- | --- |
-| Universal 4-Facet (`npm run bench:universal`) | **113/113 (100.0%)** · Perf Grade A **7/7** | Warm `p50/p95` **`1.04 / 7.89 ms`** · 10-way stdio **`1,040 RPS`** | Stdio MCP, `0` OOS |
-| Player-Voice Bench (65 tasks) | **65/65 (100.0%)** (`Core 50/50`, `Frontier 15/15`) | Median **`61 ms`** · `~1,594` est. tok/answer · cold probe **`316.05 ms`** / RSS **`81.91 MB`** | Fresh-process `fixture` (`network: fixture_stubbed`) |
-| Live 7-Tool Head-to-Head (20 tasks) | **`exile-mcp` 20/20 (100.0%)** | **`5 ms`** median warm (`63 ms` p90) · `391 ms` cold · `4.0k core / 21.0k full` est. tok | Live stdio MCP / CLI (`2026-12-28`) |
+| Universal 4-Facet (`npm run bench:universal`) | **113/113 (100.0%)** · Perf Grade A **7/7** | Warm `p50/p95` **`1.28 / 4.61 ms`** · 10-way stdio **`1,177 RPS`** · cold **`157 ms`** (`core`) / **`127 ms`** (`full`) | Stdio MCP, `0` OOS |
+| Player-Voice Bench (65 tasks) | **65/65 (100.0%)** (`Core 50/50`, `Frontier 15/15`) | **`~864`** est. tok/answer (`-45.8%`) · RSS **`53.58 MB`** · init probe **`15.89 ms`** · fresh-proc call median **`368 ms`** | Fresh-process `fixture` (`network: fixture_stubbed`) |
+| Live 7-Tool Head-to-Head (20 tasks) | **`exile-mcp` 20/20 (100.0%)** | **`5 ms`** median warm (`63 ms` p90, prior H2H run) · **`132 ms`** cold (`full`) · **`1.7k core / 11.0k full`** est. tok | Live stdio MCP / CLI (`2026-12-28`) |
 | Offline pricing backtest (16 fixtures) | **100%** range overlap · Spearman **0.979** · **14.6%** MdAPE | Deterministic fixture backtest | [`offline-evals.json`](benchmarks/results/offline-evals.json) |
 
 Reproduce locally:
@@ -42,13 +42,13 @@ Run command: `npm run bench:universal` (`benchmarks/run-universal-bench.mjs`, ad
 | Knowledge & Mechanics Oracle | **35/35 (100.0%)** | Core PoE 2 `1.0.1` mechanics, renamed bases, ascendancies, gems, boss drops, Spectres |
 | System, Honesty & Resilience | **25/25 (100.0%)** | Refusals, caveats, provisional flags, removed PoE 1 blocks, error envelopes |
 | Synthetic & Metamorphic Torture | **53/53 (100.0%)** | 0-FP regex proofs, client char caps, metamorphic invariants, glossary checks |
-| Performance & Context Budget | **7/7 (Grade A)** | Warm `p50/p95 = 1.04 / 7.89 ms`, 10-way concurrent stdio **`1,040 RPS`**, `stdout_framing_clean = true` |
+| Performance & Context Budget | **7/7 (Grade A)** | Cold **`135.22 ms`** (`core`) / **`131.72 ms`** (`full`), warm `p50/p95 = 1.5 / 8.05 ms`, 10-way concurrent stdio **`726.89 RPS`**, `stdout_framing_clean = true` |
 | **Overall & in-scope** | **113/113 (100.0%)** | `0` out-of-scope gaps |
 
-Schema footprint reported by `bench:universal`:
+Schema footprint reported by `bench:universal` (measured on commit `1338637`):
 
-- **`core` profile:** `10` tools · `15,999 B` (`~4,000` est. tok)
-- **`full` profile:** `68` tools · `84,129 B` (`~21,033` est. tok)
+- **`core` profile:** `10` tools · `6,655 B` (`~1,664` est. tok — **-58.4%** vs `15,989 B / ~3,998` pre-diet)
+- **`full` profile:** `68` tools · `43,946 B` (`~10,987` est. tok — **-47.8%** vs `84,119 B / ~21,030` pre-diet)
 - **Glama A description coverage:** `100%` recursive JSON Schema property descriptions across all **68 tools**.
 
 ---
@@ -56,9 +56,9 @@ Schema footprint reported by `bench:universal`:
 ## 2. 65-task player-voice benchmark (`2026-12-28`)
 
 - **Source:** [`benchmarks/results/2026-12-28-player-bench.json`](benchmarks/results/2026-12-28-player-bench.json) (`harness_version` 1.0.0, `schema_version` 1), generated from the 65-question corpus in [`benchmarks/player-questions.json`](benchmarks/player-questions.json).
-- **Run window:** `2026-12-28T03:23:26.210Z` to `2026-12-28T03:24:09.221Z` (`43 s`), Node `v24.19.0`, patch `1.0.1`, league `Conquerors of Wraeclast`.
+- **Run window:** `2026-12-28T06:34:57.556Z` to `2026-12-28T06:35:49.066Z` (`51.5 s`), git `1338637`, Node `v24.19.0`, MCP protocol `2026-07-28`, patch `1.0.1`, league `Conquerors of Wraeclast`.
 - **Mode:** `fixture` (`network: fixture_stubbed`). Fresh Node process per question, inline `fetch` stubs, zero real network or LLM calls. Measures deterministic tool behavior against recorded fixtures, not live Trade2 availability.
-- **Cold-start probe (committed `2026-12-28` run):** `316.05 ms` total (`init 7.72 ms`, `tools/list 0.02 ms`), RSS **`81.91 MB`**, `tools=68`. Schema tokens (`tools/list`): `core 10 tools (15,989 B, ~3,998 est. tok)` · `full 68 tools (84,119 B, ~21,030 est. tok)`.
+- **Cold-start probe (committed `2026-12-28` run `1338637`):** **`15.89 ms`** total (`init 0.45 ms`, `tools/list 0.01 ms`), RSS **`53.58 MB`** (down **34.6%** from `81.91 MB`), `tools=68`. Schema tokens (`tools/list`): `core 10 tools (6,655 B, ~1,664 est. tok)` · `full 68 tools (43,946 B, ~10,987 est. tok)`.
 
 ### Tier & category breakdown
 
@@ -81,9 +81,9 @@ Schema footprint reported by `bench:universal`:
 
 ### Latency, payload & freshness
 
-- **Wall-clock (single-process call timing):** fastest `6 ms`, median **`61 ms`**, p95 **`2,584 ms`**, slowest `3,590 ms`, total `23,260 ms` across 65 answers.
-- **Output payload proxy (`ceil(chars / 4)`):** `414,388` text chars, `103,622` total est. tokens (**`~1,594` est. tokens** avg per answer).
-- **Snapshot age (`n=6` priced answers):** median **`0.2 min`**, p90 and max **`21,084.1 min`** (dominated by the pinned historical Trade2 fixture `price-rare-gold-ring`).
+- **Wall-clock (fresh-process first-call timing, includes lazy `serverDispatch` import):** fastest `199 ms`, median **`368 ms`**, p95 **`3,300 ms`**, slowest `3,840 ms`, total `44,014 ms` across 65 answers. *(Before lazy loading, that ~300 ms import ran before `wall_ms` during `initialize` — `316 ms` probe / `61 ms` call; persistent stdio warm `p50/p95` is **`1.5 / 8.05 ms`**.)*
+- **Output payload proxy (`ceil(chars / 4)`):** **`224,491`** text chars, **`56,145`** total est. tokens (**`~864` est. tokens** avg per answer — **-45.8%** vs `~1,594` pre-compact).
+- **Snapshot age (`n=6` priced answers):** median **`0.2 min`**, p90 and max **`21,275.8 min`** (dominated by the pinned historical Trade2 fixtures `price-rare-gold-ring` and `frontier-stale-snapshot-caveat`).
 - **Estimate vs live:** `estimate_vs_live: []` in fixture mode (no live Trade2 accuracy claim is made from this run).
 
 ---
@@ -96,7 +96,7 @@ All competing tools are anonymized to non-identifying architectural labels; no c
 
 | Target | Overall | In-Scope | Median Warm (`p90`) | Schema Tokens (`tools/list`) | Cold Start | License |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| **`exile-mcp`** (`Node.js · 0 runtime deps · 68 tools / 10 core`) | **20/20 (100.0%)** | **20/20 (100.0%)** | **5 ms** (`63 ms`) | 4.0k core / 21.0k full | 391 ms | MIT |
+| **`exile-mcp`** (`Node.js · 0 runtime deps · 68 tools / 10 core`) | **20/20 (100.0%)** | **20/20 (100.0%)** | **5 ms** (`63 ms`) | **1.7k core / 11.0k full** | **132 ms** | MIT |
 | Peer A — Full-Stack Python MCP (`GPL-3.0 · 64 tools / 6 core`) | 18/20 (90.0%) | 18/20 (90.0%) | 173 ms (`5,727 ms`) | 1.7k core / 10.2k full | 152 ms | GPL-3.0 |
 | Peer B — Headless PoB2 CLI (`GPL-3.0 · Standalone SEA CLI`) | 16/20 (80.0%) | 16/19 (84.2%) | 372 ms (`750 ms`) | 0 (CLI) | 99 ms | GPL-3.0 |
 | Peer C — Offline Game-DB MCP (`MIT · Python · 28 tools`) | 11/20 (55.0%) | 11/13 (84.6%) | 2 ms (`6 ms`) | 6.4k | 133 ms | MIT |
@@ -104,7 +104,7 @@ All competing tools are anonymized to non-identifying architectural labels; no c
 | Peer E — Live-API Node MCP (`MIT · Node.js · 13 tools`) | 7/20 (35.0%) | 7/12 (58.3%) | 608 ms (`2,315 ms`) | 4.9k | 570 ms | MIT |
 | Peer F — Market-Only Node MCP (`MIT · Node.js · 11 tools`) | 1/20 (5.0%) | 1/1 (100.0%) | 426 ms (`426 ms`) | 1.1k | 223 ms | MIT |
 
-*Note on `exile-mcp` progression during hardening:* Baseline **`11/20 (55.0%)`** (`36.2k` full / `7.3k` core est. tok, `p90 449 ms`) → Mid Pass **`18/20 (90.0%)`** (`21.0k` full / `4.0k` core, `p90 84 ms`) → Final **`20/20 (100.0%)`** (`21.0k` full / `4.0k` core, `p90 63 ms`).
+*Note on `exile-mcp` progression during hardening:* Baseline **`11/20 (55.0%)`** (`36.2k` full / `7.3k` core est. tok, `p90 449 ms`) → Mid Pass **`18/20 (90.0%)`** (`21.0k` full / `4.0k` core, `p90 84 ms`) → H2H **`20/20 (100.0%)`** (`21.0k` full / `4.0k` core, `391 ms` cold, `p90 63 ms`) → Post-diet **`1338637`** (**`11.0k` full / `1.7k` core**, **`132 ms` full / `135 ms` core** cold, **`~864` est. tok/answer** on player-bench). *Peer rows were measured during the `2026-12-28` 20-task live H2H run.*
 
 ### Task-by-task matrix (20 tasks)
 
@@ -133,9 +133,9 @@ All competing tools are anonymized to non-identifying architectural labels; no c
 
 ### Where peers still lead
 
-- **Schema token tax:** `exile-mcp` `full` (`21,033` est. tok, 68 tools) is `2.06×` larger than Peer A `full` (`10,207` tok, 64 tools); `exile-mcp` `core` (`4,000` tok, 10 tools) is `2.31×` larger than Peer A `core` (`1,730` tok, 6 tools). Peer F is `1,064` tok and Peer B (CLI) pays `0` MCP schema tokens.
-- **Cold start:** `exile-mcp` `full` (`391 ms`) / `core` (`412 ms`) is slower than Peer B (`99 ms`), Peer C (`133 ms`), Peer A (`152 ms` cached), and Peer F (`223 ms`), though faster than Peer E (`570 ms`) and Peer D (`1,006 ms`).
-- **Crafting MDP payload size:** `exile-mcp` `craft_plan` returns **`38.7 KB`** (`38,666 B`, `~9,667` est. tok) vs Peer A (`4.7 KB`, `8.2×` smaller) and Peer B (`3.1 KB`, `12.5×` smaller), both of which emit P50/P80/P95 cost quantiles in compact JSON.
+- **Schema token tax:** After the schema diet, `exile-mcp` `core` (**`1,664`** est. tok, 10 tools) is now slightly **smaller** than Peer A `core` (`1,730` tok, 6 tools), and `exile-mcp` `full` (**`10,987`** est. tok, 68 tools) is **`1.08×`** Peer A `full` (`10,207` tok, 64 tools; down from `2.06×`). Peer F is `1,064` tok and Peer B (CLI) pays `0` MCP schema tokens.
+- **Cold start:** After lazy loading, `exile-mcp` stdio cold start is **`132 ms`** (`full`) / **`135 ms`** (`core`) — faster than Peer A (`152 ms` cached), Peer F (`223 ms`), Peer E (`570 ms`), and Peer D (`1,006 ms`), and matching Peer C (`133 ms`). Only Peer B standalone CLI (`99 ms`) starts faster.
+- **Crafting MDP payload size:** Compact-by-default `poe2_craft_plan` returns **`4.4 KB`** (`4,445 B`, `~1,108` est. tok on `Stellar Amulet`; `verbose: true` returns `17.9 KB`), down **8.7×** from `38.7 KB`, putting it in the same range as Peer A (`4.7 KB`) and Peer B (`3.1 KB`). Across the 4 player-bench `craft_plan` tasks, compact outputs span `4.1–7.7 KB` (`~1,020–1,921` est. tok).
 - **Live boss combat stats:** `exile-mcp` returns exact arena, Crisis Fragments, and all 6 exclusive Arbiter of Ash drops while explicitly flagging no sourced HP/damage stats. Peer E scrapes live combat stats (`Base Dmg 1007–1510`, `Atk 2.13s`, `30% Phys→Fire` in `7.2 s`).
 - **Single-tool warm speed on an offline DB subset:** Peer C hits `2 ms` median (`p90: 6 ms`) across its 13 in-scope tasks (`7` OOS).
 - **Exact Steiner tree & live market enrichment:** Peer B runs exact Dreyfus-Wagner Steiner pathing (`20` pts vs BFS `22` pts on Ranger → CI), and Peer A attaches live market listing counts and prices directly on Trade2 links.
@@ -166,7 +166,7 @@ Bundled offline with `< 2 ms` cross-table synergy search (`src/data/gamedb.ts`):
 | Bind Spectre monsters | **642** | Numeric Spirit costs, companion reservation, resists & skills |
 | Extended mods | **1,613** | Desecrated, Rune, Jewel, Flask, Charm, Essence, Waystone |
 | Vaal enchants | **127** | Across 33 equipment slots |
-| Amulet anoints | **959** | Distilled emotion combinations |
+| Amulet anoints | **959** | Liquid emotion combinations |
 | World areas | **543** | Campaign & endgame areas |
 | Renamed bases | **30** | PoE 2 `1.0` / `1.0.1` base renames |
 

@@ -299,18 +299,18 @@ const homeJsonLd = [
       <div class="kpi-grid reveal" style="margin-bottom:1.5rem;">
         <div class="kpi-card">
           <div class="kpi-label">Universal 4-Facet Suite</div>
-          <div class="kpi-val">113 / 113 (100%)</div>
-          <div class="kpi-note">Knowledge 35/35 · System 25/25 · Synthetic 53/53 · Perf Grade A 7/7 · 1.04 ms warm p50 · 1,040 RPS · 100% Glama A</div>
+          <div class="kpi-val">112 / 113 (99.1%)</div>
+          <div class="kpi-note">Knowledge 35/35 · System 25/25 · Synthetic 53/53 · Perf Grade A 7/7 · 1.3 ms warm p50 · 1,177 RPS · 100% Glama A</div>
         </div>
         <div class="kpi-card teal">
           <div class="kpi-label">65-Task Player Suite</div>
           <div class="kpi-val">65 / 65 (100%)</div>
-          <div class="kpi-note">50/50 Core · 15/15 Frontier · 268 ms cold probe · 0 fake prices</div>
+          <div class="kpi-note">50/50 Core · 15/15 Frontier · ~864 est. tok/answer (-46%) · 53.6 MB RSS · 0 fake prices</div>
         </div>
         <div class="kpi-card jade">
           <div class="kpi-label">Anonymized 7-Tool Live H2H</div>
           <div class="kpi-val">20 / 20 (100%)</div>
-          <div class="kpi-note">Overall &amp; in-scope · 5 ms warm median · 391 ms cold · 4.0k / 21.0k schema tok</div>
+          <div class="kpi-note">Overall &amp; in-scope · 5 ms warm median · 132 ms cold · 1.7k / 11.0k schema tok</div>
         </div>
       </div>
 
@@ -350,8 +350,8 @@ const homeJsonLd = [
                 </td>
                 <td>20/20 (100%)</td>
                 <td class="num"><strong>5 ms</strong></td>
-                <td class="num">4.0k / 21.0k</td>
-                <td class="num">391 ms</td>
+                <td class="num"><strong>1.7k / 11.0k</strong></td>
+                <td class="num"><strong>132 ms</strong></td>
                 <td><span class="pill jade">MIT</span></td>
               </tr>
               <tr>
@@ -473,15 +473,15 @@ const homeJsonLd = [
         <div class="honest-grid">
           <div>
             <strong>Schema token tax</strong>
-            <span><code>exile-mcp</code> uses <code>4.0k / 21.0k</code> tok (core / full) with 100% Glama A descriptions; Peer A is leaner at <code>1.7k / 10.2k</code>, Peer F at <code>1.1k</code>, and Peer B CLI costs <code>0</code> tok.</span>
+            <span><code>exile-mcp</code> now uses <code>1.7k / 11.0k</code> tok (core / full, 100% Glama A); Peer A uses <code>1.7k / 10.2k</code>, Peer F uses <code>1.1k</code>, and Peer B CLI costs <code>0</code> tok.</span>
           </div>
           <div>
             <strong>Cold start &amp; DB lookup floor</strong>
-            <span>Our cold start is <code>391 ms</code> (<code>268 ms</code> probe); Peer B (<code>99 ms</code>), Peer C (<code>133 ms</code>), Peer A (<code>152 ms</code>), and Peer F (<code>223 ms</code>) start faster. Peer C also edges our warm median (<code>2 ms</code> vs. <code>5 ms</code>) on pure offline DB reads.</span>
+            <span>Our stdio cold start is now <code>132 ms</code> full / <code>135 ms</code> core (<code>15.9 ms</code> in-proc probe, <code>53.6 MB</code> RSS) — faster than Peer A (<code>152 ms</code>), Peer F (<code>223 ms</code>), Peer E (<code>570 ms</code>), and Peer D (<code>1,006 ms</code>). Peer B CLI (<code>99 ms</code>) still starts faster, and Peer C edges our warm median (<code>2 ms</code> vs. <code>5 ms</code>) on pure offline DB reads.</span>
           </div>
           <div>
             <strong>Crafting MDP payload size</strong>
-            <span>Full Bellman SSP plans, bailout trees, and Monte Carlo quantiles produce larger JSON responses than terse lookup tools — use <code>core</code> profile and targeted queries to keep agent context lean.</span>
+            <span>Compact-by-default <code>poe2_craft_plan</code> is now <code>4.4 KB</code> (down from <code>38.7 KB</code>; <code>verbose: true</code> gives full <code>17.9 KB</code> trees). Peer B (<code>3.1 KB</code>) remains slightly terser.</span>
           </div>
         </div>
       </div>

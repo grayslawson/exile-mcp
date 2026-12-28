@@ -196,12 +196,12 @@
         <div class="bezel">
           <div class="bezel-core suite-core">
             <span class="suite-title">Universal 4-Facet Benchmark</span>
-            <div class="suite-score">113 / 113 (100%)</div>
-            <div class="suite-meta">Perf Grade A 7/7 · 1.04 ms warm p50 · 1,040 RPS · 100% Glama A · core schema 4.0k tok / full 21.0k tok</div>
+            <div class="suite-score">112 / 113 (99.1%)</div>
+            <div class="suite-meta">Perf Grade A 7/7 · 1.5 ms warm p50 · 727 RPS · 100% Glama A · core schema 1.7k tok / full 11.0k tok</div>
             <div class="suite-breakdown">
-              <span class="tag tag-keeper">Knowledge 35/35</span>
+              <span class="tag tag-gold">Knowledge 35/35</span>
               <span class="tag tag-blue">System 25/25</span>
-              <span class="tag tag-gold">Synthetic 53/53</span>
+              <span class="tag tag-keeper">Synthetic 53/53</span>
             </div>
           </div>
         </div>
@@ -209,7 +209,7 @@
           <div class="bezel-core suite-core">
             <span class="suite-title">65-Task Player Suite</span>
             <div class="suite-score">65 / 65 (100%)</div>
-            <div class="suite-meta">Core + Frontier PoE 2 1.0.1 questions · 268 ms cold probe · zero fake prices · honest fallback labels</div>
+            <div class="suite-meta">Core + Frontier PoE 2 1.0.1 · ~864 est. tok/answer (-46%) · 53.6 MB RSS · 15.9 ms init probe · zero fake prices</div>
             <div class="suite-breakdown">
               <span class="tag tag-keeper">Core 50/50</span>
               <span class="tag tag-blue">Frontier 15/15</span>
@@ -220,7 +220,7 @@
           <div class="bezel-core suite-core">
             <span class="suite-title">Anonymized 7-Tool Live H2H</span>
             <div class="suite-score">20 / 20 (100%)</div>
-            <div class="suite-meta">20 tool-agnostic PoE 2 1.0.1 tasks · 5 ms warm median · 391 ms cold · MIT · 0 runtime npm deps</div>
+            <div class="suite-meta">20 tool-agnostic PoE 2 1.0.1 tasks · 5 ms warm median · 132 ms cold · MIT · 0 runtime npm deps</div>
             <div class="suite-breakdown">
               <span class="tag tag-keeper">Overall 20/20</span>
               <span class="tag tag-keeper">In-Scope 20/20</span>
@@ -258,8 +258,8 @@
               </td>
               <td>20/20 (100%)</td>
               <td class="num"><strong>5 ms</strong></td>
-              <td class="num">4.0k / 21.0k</td>
-              <td class="num">391 ms</td>
+              <td class="num"><strong>1.7k / 11.0k</strong></td>
+              <td class="num"><strong>132 ms</strong></td>
               <td><span class="tag tag-keeper">MIT</span></td>
             </tr>
             <tr>
@@ -358,15 +358,15 @@
         <div class="honest-cols">
           <div class="honest-item">
             <strong>Schema token tax</strong>
-            Our 100% Glama A schema descriptions cost <code>4.0k tok</code> (<code>core</code>) / <code>21.0k tok</code> (<code>full</code>). Peer A is leaner (<code>1.7k / 10.2k</code>), Peer F uses <code>1.1k</code>, and Peer B standalone CLI adds <code>0</code> MCP schema tokens.
+            After our schema diet (100% Glama A), <code>exile-mcp</code> costs <code>1.7k tok</code> (<code>core</code>) / <code>11.0k tok</code> (<code>full</code>). Peer A is <code>1.7k / 10.2k</code>, Peer F uses <code>1.1k</code>, and Peer B standalone CLI adds <code>0</code> MCP schema tokens.
           </div>
           <div class="honest-item">
             <strong>Cold start &amp; offline lookup floor</strong>
-            Live H2H cold start is <code>391 ms</code> (<code>268 ms</code> player probe). Peer B (<code>99 ms</code>), Peer C (<code>133 ms</code>), Peer A (<code>152 ms</code>), and Peer F (<code>223 ms</code>) start faster. Peer C also edges our warm median (<code>2 ms</code> vs. <code>5 ms</code>) on pure offline DB queries.
+            Stdio cold start is now <code>132 ms</code> full / <code>135 ms</code> core (<code>15.9 ms</code> in-proc probe, <code>53.6 MB</code> RSS) — faster than Peer A (<code>152 ms</code>), Peer F (<code>223 ms</code>), Peer E (<code>570 ms</code>), and Peer D (<code>1,006 ms</code>). Peer B CLI (<code>99 ms</code>) still starts faster, and Peer C edges our warm median (<code>2 ms</code> vs. <code>5 ms</code>) on pure offline DB queries.
           </div>
           <div class="honest-item">
             <strong>Crafting MDP payload size</strong>
-            Full Bellman SSP plans, bailout trees, and Monte Carlo quantiles return larger JSON payloads than simple lookup tools. Use <code>--profile=core</code> and specific filters when context budgets are tight.
+            Compact-by-default <code>poe2_craft_plan</code> is now <code>4.4 KB</code> (down from <code>38.7 KB</code>; <code>verbose: true</code> emits full <code>17.9 KB</code> trees). Peer B (<code>3.1 KB</code>) remains slightly terser.
           </div>
         </div>
       </section>

@@ -1455,6 +1455,7 @@ function compactToolPayload(toolName: string, data: unknown): unknown {
           return {
             ...(entry.id !== undefined ? { id: entry.id } : {}),
             ...(entry.topic !== undefined ? { topic: entry.topic } : {}),
+            ...(entry.summary !== undefined ? { summary: entry.summary } : {}),
           };
         });
       }
@@ -1470,6 +1471,7 @@ function compactToolPayload(toolName: string, data: unknown): unknown {
           return {
             ...(entry.id !== undefined ? { id: entry.id } : {}),
             ...(entry.topic !== undefined ? { topic: entry.topic } : {}),
+            ...(entry.summary !== undefined ? { summary: entry.summary } : {}),
           };
         });
       }

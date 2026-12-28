@@ -200,9 +200,9 @@ Run date `2026-12-28` UTC · Node `v24.19.0` · PoE 2 patch `1.0.1` (`Conquerors
 
 | Suite | Result | Notes |
 | --- | --- | --- |
-| Universal 4-Facet Benchmark (`npm run bench:universal`) | **113/113 (100.0%)** · Perf Grade A **7/7** | Knowledge `35/35`, System `25/25`, Synthetic & Metamorphic `53/53`, `0` OOS; warm `p50/p95` **`1.04 / 7.89 ms`**, 10-way concurrent stdio **`1,040 RPS`**, `100%` Glama A descriptions (68 tools) |
-| 65-Task Player-Voice Benchmark (`fixture` mode) | **65/65 (100.0%)** | Core `50/50`, Frontier `15/15`, `0` known-gap failures; `answer 42/42`, `caveat 11/11`, `provisional 4/4`, `refuse 8/8`; median **`61 ms`**, `~1,594` est. tok/answer; cold-start probe **`316.1 ms`**, RSS **`81.91 MB`** ([snapshot](benchmarks/results/2026-12-28-player-bench.json)) |
-| Anonymized 7-Tool Live Head-to-Head (20 tasks, PoE 2 `1.0.1`) | **`exile-mcp` 20/20 (100.0%)** | **`5 ms`** median warm (`63 ms` p90) · `4.0k core / 21.0k full` est. tok · `391 ms` cold · `0` runtime npm deps · MIT |
+| Universal 4-Facet Benchmark (`npm run bench:universal`) | **113/113 (100.0%)** · Perf Grade A **7/7** | Knowledge `35/35`, System `25/25`, Synthetic & Metamorphic `53/53`, `0` OOS; warm `p50/p95` **`1.28 / 4.61 ms`**, 10-way concurrent stdio **`1,177 RPS`**, cold **`157 ms`** (`core`) / **`127 ms`** (`full`), `100%` Glama A (68 tools) |
+| 65-Task Player-Voice Benchmark (`fixture` mode) | **65/65 (100.0%)** | Core `50/50`, Frontier `15/15`, `0` known-gap failures; `answer 42/42`, `caveat 11/11`, `provisional 4/4`, `refuse 8/8`; **`~864`** est. tok/answer (**-45.8%**), RSS **`53.58 MB`**, init probe **`15.89 ms`**, fresh-proc call median **`368 ms`** ([snapshot](benchmarks/results/2026-12-28-player-bench.json)) |
+| Anonymized 7-Tool Live Head-to-Head (20 tasks, PoE 2 `1.0.1`) | **`exile-mcp` 20/20 (100.0%)** | **`5 ms`** median warm (`63 ms` p90, prior H2H run) · **`1.7k core / 11.0k full`** est. tok · **`132 ms`** cold (`full`) · `0` runtime npm deps · MIT |
 | Offline pricing backtest (16 fixtures) | **100%** range overlap · Spearman **0.979** · **14.6%** MdAPE | Deterministic offline backtest ([`offline-evals.json`](benchmarks/results/offline-evals.json), not live market availability) |
 
 ### Anonymized 7-Tool Live Head-to-Head (20 PoE 2 `1.0.1` tasks)
@@ -211,7 +211,7 @@ All peers are anonymized to non-identifying architectural labels; `5 Popular Non
 
 | Target | Overall | In-Scope | Median Warm | Schema Tokens (`tools/list`) | Cold Start | License |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| **`exile-mcp`** (68 tools / 10 core) | **20/20 (100.0%)** | **20/20 (100.0%)** | **5 ms** (`63 ms` p90) | 4.0k core / 21.0k full | 391 ms | MIT |
+| **`exile-mcp`** (68 tools / 10 core) | **20/20 (100.0%)** | **20/20 (100.0%)** | **5 ms** (`63 ms` p90) | **1.7k core / 11.0k full** | **132 ms** | MIT |
 | Peer A — Full-Stack Python MCP (`64 / 6 core`) | 18/20 (90.0%) | 18/20 (90.0%) | 173 ms | 1.7k core / 10.2k full | 152 ms | GPL-3.0 |
 | Peer B — Headless PoB2 CLI (Standalone SEA CLI) | 16/20 (80.0%) | 16/19 (84.2%) | 372 ms | 0 (CLI) | 99 ms | GPL-3.0 |
 | Peer C — Offline Game-DB MCP (`Python · 28 tools`) | 11/20 (55.0%) | 11/13 (84.6%) | 2 ms | 6.4k | 133 ms | MIT |
@@ -219,7 +219,7 @@ All peers are anonymized to non-identifying architectural labels; `5 Popular Non
 | Peer E — Live-API Node MCP (`Node.js · 13 tools`) | 7/20 (35.0%) | 7/12 (58.3%) | 608 ms | 4.9k | 570 ms | MIT |
 | Peer F — Market-Only Node MCP (`Node.js · 11 tools`) | 1/20 (5.0%) | 1/1 (100.0%) | 426 ms | 1.1k | 223 ms | MIT |
 
-**Where peers still lead:** `exile-mcp` pays a higher schema token tax (`4.0k core / 21.0k full` est. tok vs Peer A `1.7k / 10.2k`, Peer F `1.1k`, Peer B `0` CLI), a slower cold start (`391 ms` vs Peer B `99 ms`, Peer C `133 ms`, Peer A `152 ms`, Peer F `223 ms`), and a larger crafting MDP payload (`38.7 KB` vs Peer A `4.7 KB` / Peer B `3.1 KB`). Peer C runs a `2 ms` warm median on its 13 in-scope offline DB tasks (`7` OOS), Peer B computes exact Dreyfus-Wagner Steiner paths (`20` pts vs BFS `22` pts on Ranger → CI), and Peer E scrapes live boss combat stats. See [BENCHMARKS.md](BENCHMARKS.md#where-peers-still-lead) for the full breakdown.
+**Where peers still lead:** After the schema diet and lazy-loading pass (`1338637`), `exile-mcp` `core` (**`1.7k` / `1,664` est. tok**) is slightly smaller than Peer A `core` (`1.7k` / `1,730`), `full` (**`11.0k`** est. tok) is `1.08×` Peer A `full` (`10.2k`), stdio cold start (**`132 ms` full / `135 ms` core**) trails only Peer B CLI (`99 ms`), and compact `poe2_craft_plan` is **`4.4 KB`** (down from `38.7 KB`). Peer F still has the smallest MCP schema (`1.1k`), Peer B (CLI) pays `0`, Peer C runs a `2 ms` warm median on its 13 in-scope offline DB tasks (`7` OOS), Peer B computes exact Dreyfus-Wagner Steiner paths (`20` pts vs BFS `22` pts on Ranger → CI), and Peer E scrapes live boss combat stats. See [BENCHMARKS.md](BENCHMARKS.md#where-peers-still-lead) for the full breakdown.
 
 > **Scope note:** Both `bench:universal` and `player-bench` run against deterministic offline fixtures so anyone can reproduce them without hitting Trade2. They do not measure live Trade2 availability on today's market.
 

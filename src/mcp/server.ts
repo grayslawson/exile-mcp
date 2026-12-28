@@ -679,7 +679,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
       })
       .catch(() => {});
 
-    if (hasOfflineOverride) {
+    if (hasOfflineOverride || typeof opts.updateCheck === "function") {
       offlineUpdateNoticePromise = p;
     }
   };
