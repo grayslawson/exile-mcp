@@ -33,6 +33,16 @@ const VIEWPORTS = [
   { width: 1440, height: 900, label: '1440x900' },
 ];
 
+const CANONICAL_NAV_LABELS = [
+  'Docs & Wiki',
+  'Farming',
+  'Crafting',
+  'Builds',
+  'War Map',
+  'Tools',
+  'Blog',
+];
+
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -211,9 +221,10 @@ async function runCheck(page, baseUrl, route, viewport) {
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     });
 
-    const result = await page.evaluate((vw) => {
+    const result = await page.evaluate(({ vw, expectedNavLabels }) => {
       const issues = [];
       const TOL = 1;
+      let navHeight = null;
 
       const isVisibleBox = (el) => {
         if (!el) return false;
@@ -323,6 +334,22 @@ async function runCheck(page, baseUrl, route, viewport) {
             }
           }
         }
+
+        // (b2) On desktop (1440x900), enforce canonical top-level nav labels and record .nav-island height
+        if (vw.width === 1440 && vw.height === 900) {
+          navHeight = Number(islandRect.height.toFixed(2));
+          const topNavItems = Array.from(
+            island.querySelectorAll(':scope > .nav-links > a, :scope > .nav-links > .nav-dropdown > .nav-dropdown-btn'),
+          ).map((el) => (el.textContent || '').trim().replace(/\s+/g, ' '));
+          const labelsMatch =
+            topNavItems.length === expectedNavLabels.length &&
+            topNavItems.every((label, idx) => label === expectedNavLabels[idx]);
+          if (!labelsMatch) {
+            issues.push(
+              `non-canonical top-level nav labels: [${topNavItems.join(', ')}] (expected [${expectedNavLabels.join(', ')}])`,
+            );
+          }
+        }
       }
 
       // (c) On mobile (<= 640px), .search-trigger kbd must be hidden
@@ -354,8 +381,8 @@ async function runCheck(page, baseUrl, route, viewport) {
         }
       }
 
-      return { issues };
-    }, viewport);
+      return { issues, navHeight };
+    }, { vw: viewport, expectedNavLabels: CANONICAL_NAV_LABELS });
 
     errors.push(...result.issues);
 
@@ -421,7 +448,7 @@ async function runCheck(page, baseUrl, route, viewport) {
       errors.push(`pageerror: ${msg}`);
     }
 
-    return { route, viewport: viewport.label, ok: errors.length === 0, errors, navToggleChecked };
+    return { route, viewport: viewport.label, ok: errors.length === 0, errors, navToggleChecked, navHeight: result.navHeight };
   } catch (err) {
     errors.push(`exception: ${err.message}`);
     return { route, viewport: viewport.label, ok: false, errors, navToggleChecked: false };
@@ -502,6 +529,27 @@ async function main() {
   }
 
   const elapsedSec = ((Date.now() - started) / 1000).toFixed(1);
+
+  // Verify consistent .nav-island height across all routes at 1440x900
+  const desktopHeights = results
+    .filter((r) => r.viewport === '1440x900' && typeof r.navHeight === 'number')
+    .map((r) => ({ route: r.route, height: r.navHeight }));
+  if (desktopHeights.length > 1) {
+    const sorted = [...desktopHeights.map((d) => d.height)].sort((a, b) => a - b);
+    const minH = sorted[0];
+    const maxH = sorted[sorted.length - 1];
+    const medianH = sorted[Math.floor(sorted.length / 2)];
+    if (maxH - minH > 2) {
+      const detail = desktopHeights.map((d) => `${d.route}=${d.height}px`).join(', ');
+      for (const r of results) {
+        if (r.viewport === '1440x900' && typeof r.navHeight === 'number' && Math.abs(r.navHeight - medianH) > 2) {
+          r.ok = false;
+          r.errors.push(`.nav-island height drift at 1440x900: ${r.navHeight}px (median=${medianH}px, min=${minH}px, max=${maxH}px; all: ${detail})`);
+        }
+      }
+    }
+  }
+
   const failed = results.filter((r) => !r.ok);
   const passed = results.length - failed.length;
 

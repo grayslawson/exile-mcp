@@ -260,7 +260,6 @@
     .faq-card { background: var(--bg-panel); border: 1px solid var(--hairline); border-radius: var(--radius-md); padding: 1rem 1.1rem; }
     .faq-card h3 { font-size: 0.92rem; color: var(--parchment); margin: 0 0 0.35rem; }
     .faq-card p { font-size: 0.83rem; color: var(--stone); margin: 0; line-height: 1.5; }
-    .nav-links a[aria-current="page"] { color: var(--gold-bright); background: rgba(214, 173, 96, 0.12); }
     .sr-only {
       position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
       overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
@@ -282,6 +281,7 @@
         <a href="/farming/">Farming</a>
         <a href="/crafting/">Crafting</a>
         <a href="/builds/">Builds</a>
+        <a href="/war/">War Map</a>
 
         <div class="nav-dropdown">
           <button class="nav-dropdown-btn active" type="button" aria-haspopup="true">
@@ -296,27 +296,35 @@
               <span>Real-time GGG castle control &amp; frontlines</span>
             </a>
             <a href="/regex/" role="menuitem">
-              <strong>Waystone Regex Studio</strong>
-              <span>0-FP PoE 2 1.0 mod filter builder</span>
+              <strong>PoE 2 Regex Studio</strong>
+              <span>poe2.re parity+ Waystone/Vendor/Tablet/Relic</span>
             </a>
             <a href="/craft/" role="menuitem">
-              <strong>Mid-Craft EV Coach</strong>
-              <span>Fracturing legality, Whittling &amp; EV</span>
+              <strong>Mid-Craft Coach &amp; ilvl</strong>
+              <span>Paste Ctrl+C items for dilution &amp; EV checks</span>
             </a>
             <a href="/spirit/" role="menuitem">
-              <strong>Spirit &amp; Rune Solver</strong>
-              <span>0/1 knapsack DP &amp; resist gaps</span>
+              <strong>Spirit Knapsack &amp; Runes</strong>
+              <span>0/1 Spirit solver &amp; resist/attribute gap fixer</span>
             </a>
             <a href="/anoint/" role="menuitem" class="active" aria-current="page">
               <strong>Anoint Recipe Finder</strong>
-              <span>959 Liquid Emotion recipes &amp; cost ranker</span>
+              <span>959 Liquid Emotion recipes &amp; live cost ranker</span>
+            </a>
+            <a href="/spectres/" role="menuitem">
+              <strong>Bind Spectre Database</strong>
+              <span>642 Spectres &amp; Spirit pool count calculator</span>
+            </a>
+            <a href="/armour/" role="menuitem">
+              <strong>Armour DR Calculator</strong>
+              <span>A / (A + 10·Hit) curve &amp; Pinnacle slam presets</span>
             </a>
             <a href="/filter/" role="menuitem">
-              <strong>Loot Filter Healer</strong>
-              <span>Fix legacy bases &amp; restyle 1.0 filters</span>
+              <strong>1.0 Loot Filter Healer</strong>
+              <span>Fix legacy EA/PoE 1 filter breaks in-browser</span>
             </a>
             <a href="/check/" role="menuitem">
-              <strong>1.0.1 Item Legality Checker</strong>
+              <strong>1.0 Live Catalog Checker</strong>
               <span>Verify live vs. removed currencies &amp; omens</span>
             </a>
             <a href="/bench/" role="menuitem">
@@ -327,13 +335,25 @@
         </div>
 
         <a href="/blog/">Blog</a>
+
+        <div class="nav-drawer-actions">
+          <a class="nav-drawer-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">
+            Discord
+          </a>
+          <a class="nav-drawer-github" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
+            GitHub
+          </a>
+        </div>
       </nav>
 
       <div class="nav-actions">
-        <a class="nav-cta-unified" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
+        <a class="nav-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer" aria-label="Join Discord">
+          Discord
+        </a>
+        <a class="nav-cta" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
           GitHub
         </a>
-        <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav">
+        <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation menu">
           Menu
         </button>
       </div>
@@ -344,9 +364,25 @@
       const toggle = document.getElementById('mobile-nav-toggle');
       const nav = document.getElementById('primary-nav');
       if (toggle && nav) {
-        toggle.addEventListener('click', () => {
+        const closeNav = () => {
+          nav.classList.remove('open');
+          toggle.setAttribute('aria-expanded', 'false');
+        };
+        toggle.addEventListener('click', (e) => {
+          e.stopPropagation();
           const open = nav.classList.toggle('open');
           toggle.setAttribute('aria-expanded', String(open));
+        });
+        document.addEventListener('click', (e) => {
+          if (nav.classList.contains('open') && !nav.contains(e.target) && e.target !== toggle) {
+            closeNav();
+          }
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && nav.classList.contains('open')) {
+            closeNav();
+            toggle.focus();
+          }
         });
       }
     })();
