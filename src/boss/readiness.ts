@@ -8,7 +8,33 @@ import { buildEnrichedBossProfiles, type DamageType, type EnrichedBossStats } fr
 
 type Dmg = DamageType;
 
-export const ENRICHED_BOSS_STATS: readonly EnrichedBossStats[] = buildEnrichedBossProfiles(POE2_BOSS_STATS_1_0);
+let _enrichedBossStats: readonly EnrichedBossStats[] | undefined;
+
+/** Lazily builds and caches enriched boss profiles so module import avoids decompressing `entities-1.0.json.gz`. */
+export function getEnrichedBossStats(): readonly EnrichedBossStats[] {
+  if (!_enrichedBossStats) {
+    _enrichedBossStats = buildEnrichedBossProfiles(POE2_BOSS_STATS_1_0);
+  }
+  return _enrichedBossStats;
+}
+
+/** Lazy array proxy over `getEnrichedBossStats()` for backward-compatible imports without eager cold-start parsing. */
+export const ENRICHED_BOSS_STATS: readonly EnrichedBossStats[] = new Proxy([] as EnrichedBossStats[], {
+  get(_target, prop) {
+    const data = getEnrichedBossStats();
+    const value = Reflect.get(data, prop, data);
+    return typeof value === "function" ? value.bind(data) : value;
+  },
+  has(_target, prop) {
+    return Reflect.has(getEnrichedBossStats(), prop);
+  },
+  ownKeys() {
+    return Reflect.ownKeys(getEnrichedBossStats());
+  },
+  getOwnPropertyDescriptor(_target, prop) {
+    return Object.getOwnPropertyDescriptor(getEnrichedBossStats(), prop);
+  },
+});
 
 export interface BossCharacter {
   level?: number;
@@ -88,7 +114,7 @@ export function recordBossOutcome(o: Omit<BossOutcome, "at">, cacheDir?: string)
 export function findBoss(name: string): EnrichedBossStats | undefined {
   const q = name.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
   if (!q) return undefined;
-  return ENRICHED_BOSS_STATS.find(
+  return getEnrichedBossStats().find(
     (b) => b.id === q.replace(/ /g, "-") || b.aliases.includes(q) || b.name.toLowerCase().includes(q) || q.includes(b.id),
   );
 }

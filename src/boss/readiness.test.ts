@@ -157,6 +157,35 @@ describe("poe2_boss_readiness", () => {
     }
   });
 
+  it("supports lazy ENRICHED_BOSS_STATS proxy operations and memoizes getEnrichedBossStats()", async () => {
+    vi.resetModules();
+    const entitiesMod = await import("../data/entities.js");
+    const spy = vi.spyOn(entitiesMod, "loadEntitiesPack10");
+    try {
+      const readinessMod = await import("./readiness.js");
+      // Importing readiness.ts must not decompress or parse entities-1.0.json.gz.
+      expect(spy).not.toHaveBeenCalled();
+
+      const proxy = readinessMod.ENRICHED_BOSS_STATS;
+      expect(Array.isArray(proxy)).toBe(true);
+      expect(proxy.length).toBe(11);
+      // Both loadLevelLifeMap() and POE2_BOSS_STATS_1_0's lazy proxy touch loadEntitiesPack10 (cached after 1st read).
+      const callsAfterInit = spy.mock.calls.length;
+      expect(callsAfterInit).toBeGreaterThan(0);
+
+      expect("0" in proxy).toBe(true);
+      expect("11" in proxy).toBe(false);
+      expect(Object.keys(proxy)).toHaveLength(11);
+      expect(proxy[0]?.id).toBe(readinessMod.getEnrichedBossStats()[0]?.id);
+      expect([...proxy]).toHaveLength(11);
+      expect(readinessMod.getEnrichedBossStats()).toBe(readinessMod.getEnrichedBossStats());
+      // Memoized after first access.
+      expect(spy).toHaveBeenCalledTimes(callsAfterInit);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it.skipIf(resolveEngine().mode === "none")(
     "uses real PoB enemyIsBoss=Pinnacle simulation in assessBossReadinessWithPob and auditPobBuildWithEngine",
     { timeout: 60_000 },

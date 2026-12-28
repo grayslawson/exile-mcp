@@ -12,7 +12,7 @@ import { loadLiveCalibrationProfile, recordLiveCalibrationObservation } from "..
 import { priceItemWithComps, type CompPriceResult } from "../economy/compPricing.js";
 import { isTabletItem, isWaystoneItem } from "../economy/endgamePricing.js";
 import { pricePoe2Item, type LeaguePricingStage, type PricingCalibrationProfile, type ZeroCompPriceEstimate } from "../economy/pricing.js";
-import { EXILE_MCP_VERSION } from "../mcp/server.js";
+import { EXILE_MCP_VERSION } from "../version.js";
 import { engineStatus } from "../pob/engine.js";
 import { listLocalPobBuilds, readLocalPobBuild, type LocalPobBuildEntry } from "../pob/localDiscovery.js";
 import { simulateMapClear, type MapClearResult } from "../pob/mapClear.js";
