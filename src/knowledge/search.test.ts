@@ -268,6 +268,33 @@ describe("knowledge search & explainMechanic", () => {
       expect(text).toMatch(/confirmed live in 1\.0\/1\.0\.0c/i);
     });
 
+    it("documents Conquerors 2-row army deployment grid and guards against hallucinating a middle row", () => {
+      const search = searchKnowledge("conquerors army deployment rows");
+      expect(search.results[0]?.id).toBe("conquerors-1-0-factions-commanders-treasury");
+      expect(search.coverage_gap).toBeUndefined();
+
+      const entry = search.results[0]!;
+      const rulesText = entry.rules.join("\n");
+      const trapsText = entry.poe1Traps.join("\n");
+
+      expect(rulesText).toMatch(/2-row grid/i);
+      expect(rulesText).toMatch(/Front Row and Back Row/i);
+      expect(rulesText).toMatch(/4 slots per row/i);
+      expect(rulesText).toMatch(/8 slots max/i);
+      expect(rulesText).toMatch(/scales dynamically with deployed player Army Power/i);
+      expect(rulesText).toMatch(/Ezomyte River Keep/i);
+      expect(rulesText).toMatch(/Royal Knight/i);
+      expect(rulesText).toMatch(/Ezomyte Champion/i);
+      expect(rulesText).toMatch(/Druidic Spriggans/i);
+      expect(rulesText).toMatch(/Cultist Soothsayer/i);
+      expect(rulesText).toMatch(/Ezomyte Longbowman\/Sharpshooter/i);
+      expect(rulesText).toMatch(/Iron Pyromancer/i);
+      expect(rulesText).toMatch(/Seraph of Blind Devotion/i);
+
+      expect(trapsText).toMatch(/Do NOT invent a 'middle row'/i);
+      expect(trapsText).toMatch(/ONLY 2 rows \(Front Row and Back Row, 4 slots each = 8 total\)/i);
+    });
+
     it("resolves 1.0.0 Passive Skill Tree overhaul, crit/ailment/charge removals, 63 Jewel Sockets & new Keystones", () => {
       const crit = explainMechanic("Passive tree crit chance");
       expect(crit.matched?.id).toBe("passive-tree-keystones-1-0");
