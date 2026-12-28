@@ -1094,6 +1094,13 @@ function extractExtendedMods(pobDir) {
   ];
 }
 
+/**
+ * PoE 1-only boss names inherited verbatim from upstream PoB1 `Data/BossSkills.lua`.
+ * Keep genuine PoE 2 1.0 bosses (e.g. Atziri, Arbiter, Xesht, Olroth, Kulemak, Sevira).
+ */
+const POE1_ONLY_BOSS_SKILL_RE =
+  /\b(shaper|sirus|maven|eater(?:\s+of\s+worlds)?|(?:searing\s+)?exarch|cortex|uber\s+elder|elder|aul|venarius|black\s+star|infinite\s+hunger|synthesis)\b/i;
+
 function extractBossSkills(pobDir) {
   const path = join(pobDir, "Data", "BossSkills.lua");
   const raw = parseLuaReturn(readFileSync(path, "utf8"));
@@ -1101,6 +1108,7 @@ function extractBossSkills(pobDir) {
   const out = [];
   for (const [name, entry] of Object.entries(skillsMap)) {
     if (!entry || typeof entry !== "object") continue;
+    if (POE1_ONLY_BOSS_SKILL_RE.test(name)) continue;
     const dmKeys =
       entry.DamageMultipliers && typeof entry.DamageMultipliers === "object"
         ? Object.keys(entry.DamageMultipliers)

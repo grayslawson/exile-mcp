@@ -36,7 +36,7 @@ describe("clean-room MIT GameDB (gamedb-1.0.json.gz)", () => {
     expect(db.mods_extended.length).toBeGreaterThan(1500);
     expect(db.vaal_enchants.mods.length).toBeGreaterThan(100);
     expect(Object.keys(db.anoints).length).toBeGreaterThan(900);
-    expect(db.boss_skills.length).toBeGreaterThanOrEqual(10);
+    expect(db.boss_skills.length).toBeGreaterThanOrEqual(1);
     expect(db.world_areas.length).toBeGreaterThan(400);
     expect(Object.keys(db.renamed_bases).length).toBeGreaterThanOrEqual(25);
   });
@@ -279,6 +279,40 @@ describe("clean-room MIT GameDB (gamedb-1.0.json.gz)", () => {
     const talismans = searchVaalEnchants("talismans");
     expect(talismans.resolvedSlot).toBe("talisman");
     expect(talismans.results.length).toBe(talisman.results.length);
+  });
+
+  it("excludes all PoE1-only bosses from boss_skills/searchGameDb while preserving PoE2 1.0.1 Pinnacle bosses", () => {
+    const poe1Terms = ["Shaper", "Sirus", "Maven", "Eater of Worlds", "Eater", "Searing Exarch", "Exarch", "Cortex", "Elder", "Uber Elder", "Aul"];
+    const poe1Re = /\b(shaper|sirus|maven|eater|exarch|cortex|elder|uber elder|aul)\b/i;
+
+    const db = loadGameDb();
+    const allBossSkills = lookupBossSkills("", 100);
+    expect(allBossSkills.length).toBe(db.boss_skills.length);
+    expect(allBossSkills.length).toBeGreaterThanOrEqual(1);
+    for (const skill of allBossSkills) {
+      expect(poe1Re.test(skill.name), `Unexpected PoE1 boss skill: ${skill.name}`).toBe(false);
+    }
+
+    for (const term of poe1Terms) {
+      expect(lookupBossSkills(term, 100), `lookupBossSkills("${term}") should be empty`).toEqual([]);
+      expect(searchGameDb(term, { limit: 25 }).boss_skills, `searchGameDb("${term}").boss_skills should be empty`).toEqual([]);
+    }
+
+    // PoE2 1.0.1 Atziri remains available in boss_skills
+    const atziriSkills = lookupBossSkills("Atziri");
+    expect(atziriSkills.some((s) => s.name === "Atziri Flameblast")).toBe(true);
+
+    // PoE2 1.0.1 Pinnacle bosses still resolve cleanly via lookupBossEntity
+    for (const boss of [
+      "Arbiter of Divinity",
+      "Arbiter of Ash",
+      "Xesht",
+      "Kulemak",
+      "Atziri",
+      "Sevira",
+    ]) {
+      expect(lookupBossEntity(boss), `lookupBossEntity("${boss}") should resolve`).not.toBeNull();
+    }
   });
 
   it("prefers statMatch.name for entityArea lookup in lookupBossEntity", () => {

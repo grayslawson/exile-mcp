@@ -328,17 +328,25 @@ function resolveGameDbPath(dataPath?: string): string {
   return found;
 }
 
+/**
+ * PoE 1-only boss names inherited from upstream PoB1 `Data/BossSkills.lua`.
+ * Applied at index time as defense-in-depth for custom/older `gamedb-1.0.json.gz` packs.
+ */
+const POE1_ONLY_BOSS_SKILL_RE =
+  /\b(shaper|sirus|maven|eater(?:\s+of\s+worlds)?|(?:searing\s+)?exarch|cortex|uber\s+elder|elder|aul|venarius|black\s+star|infinite\s+hunger|synthesis)\b/i;
+
 function getGameDbIndex(dataPath?: string): GameDbIndex {
   const filePath = resolveGameDbPath(dataPath);
   const existing = cache.get(filePath);
   if (existing) return existing;
 
-  const pack = JSON.parse(gunzipSync(readFileSync(filePath)).toString("utf8")) as GameDbPack10;
-  const keywords = pack.keywords ?? {};
-  const modsExtended = pack.mods_extended ?? [];
-  const bossSkills = pack.boss_skills ?? [];
-  const worldAreas = pack.world_areas ?? [];
-  const renamedBases = pack.renamed_bases ?? {};
+  const rawPack = JSON.parse(gunzipSync(readFileSync(filePath)).toString("utf8")) as GameDbPack10;
+  const keywords = rawPack.keywords ?? {};
+  const modsExtended = rawPack.mods_extended ?? [];
+  const bossSkills = (rawPack.boss_skills ?? []).filter((b) => !POE1_ONLY_BOSS_SKILL_RE.test(b.name));
+  const worldAreas = rawPack.world_areas ?? [];
+  const renamedBases = rawPack.renamed_bases ?? {};
+  const pack: GameDbPack10 = { ...rawPack, boss_skills: bossSkills };
 
   const ascLower = new Map<string, AscendancyEntry>();
   const ascNotableSearch: GameDbIndex["ascNotableSearch"] = [];
@@ -1075,13 +1083,14 @@ export function searchExtendedMods(
 }
 
 /**
- * Searches boss skill presets extracted from `Data/BossSkills.lua`.
+ * Searches PoE2 boss skill presets extracted from `Data/BossSkills.lua`
+ * (excluding PoE1-only boss presets).
  */
 export function lookupBossSkills(query: string, limit = 20, dataPath?: string): BossSkillEntry[] {
   const idx = getGameDbIndex(dataPath);
   const q = query.trim().toLowerCase();
   const cap = clampLimit(limit, 20, 100);
-  if (!q) return (idx.pack.boss_skills ?? []).slice(0, cap);
+  if (!q) return idx.bossSkillSearch.slice(0, cap).map((r) => r.item);
 
   const matched: Array<{ entry: BossSkillEntry; rank: number }> = [];
   for (const row of idx.bossSkillSearch) {
