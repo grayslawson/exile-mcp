@@ -114,6 +114,14 @@ export function escapeXml(value: unknown): string {
     .replace(/'/g, "&apos;");
 }
 
+function isFiniteNumber(raw: unknown): raw is number {
+  return typeof raw === "number" && Number.isFinite(raw);
+}
+
+function finiteDim(raw: number | undefined, fallback: number, min: number): number {
+  return isFiniteNumber(raw) ? Math.max(min, Math.round(raw)) : fallback;
+}
+
 function approxTextWidth(text: string, fontSize: number, factor = 0.56): number {
   return text.length * fontSize * factor;
 }
@@ -512,7 +520,7 @@ interface PositionedClusterNode {
 }
 
 export function renderPassiveTreeClusterSvg(opts: PassiveTreeClusterOptions): string {
-  const width = Math.max(480, Math.round(opts.width ?? 700));
+  const width = finiteDim(opts.width, 700, 480);
   const contextHops = Math.max(0, Math.min(3, opts.contextHops ?? 2));
   const title = opts.title ?? "Passive Tree Cluster";
 
@@ -591,7 +599,7 @@ export function renderPassiveTreeClusterSvg(opts: PassiveTreeClusterOptions): st
 
   const hasRealCoords = [...visibleIds].some((id) => {
     const n = rawNodes[String(id)];
-    return typeof n?.x === "number" && typeof n?.y === "number";
+    return isFiniteNumber(n?.x) && isFiniteNumber(n?.y);
   });
   const fallback = hasRealCoords ? null : buildBfsFallbackCoords(visibleIds, adj, [...pathList, ...allocSet]);
 
@@ -599,8 +607,8 @@ export function renderPassiveTreeClusterSvg(opts: PassiveTreeClusterOptions): st
   for (const id of visibleIds) {
     const n = rawNodes[String(id)];
     if (!n) continue;
-    const x = hasRealCoords && typeof n.x === "number" ? n.x : fallback?.get(id)?.x ?? 0;
-    const y = hasRealCoords && typeof n.y === "number" ? n.y : fallback?.get(id)?.y ?? 0;
+    const x = hasRealCoords && isFiniteNumber(n.x) ? n.x : fallback?.get(id)?.x ?? 0;
+    const y = hasRealCoords && isFiniteNumber(n.y) ? n.y : fallback?.get(id)?.y ?? 0;
     const stats = Array.isArray(n.s) ? n.s.filter((s) => typeof s === "string" && s.trim().length > 0) : [];
     const name = n.n || (n.js ? "Jewel Socket" : `Node #${id}`);
     posMap.set(id, {
@@ -657,7 +665,7 @@ export function renderPassiveTreeClusterSvg(opts: PassiveTreeClusterOptions): st
 
   // Dynamic default height keeps tree canvas spacious even with click-order key panel
   const defaultTotalH = keyPanelH > 0 ? headerH + 390 + keyPanelH + footerH : 480;
-  const height = Math.max(320, Math.round(opts.height ?? defaultTotalH));
+  const height = finiteDim(opts.height, defaultTotalH, 320);
 
   const plotX = 18;
   const plotY = headerH;
@@ -791,7 +799,7 @@ export function renderPassiveTreeClusterSvg(opts: PassiveTreeClusterOptions): st
     const pn = posMap.get(id);
     if (!pn) continue;
     const sp = toScreen(pn.x, pn.y);
-    if (typeof jsOpt.radius === "number" && jsOpt.radius > 0) {
+    if (isFiniteNumber(jsOpt.radius) && jsOpt.radius > 0) {
       const sr = jsOpt.radius * scale;
       socketHalos.push(
         `<circle cx="${sp.sx.toFixed(1)}" cy="${sp.sy.toFixed(1)}" r="${sr.toFixed(1)}" fill="${THEME.cyan}" fill-opacity="0.05" stroke="${THEME.cyan}" stroke-width="1.2" stroke-dasharray="5 4" opacity="0.75"/>`,
@@ -1045,7 +1053,7 @@ export function renderPassiveTreeClusterSvg(opts: PassiveTreeClusterOptions): st
     let mMaxY = -Infinity;
 
     for (const n of Object.values(rawNodes)) {
-      if (!n || n.a || n.q || typeof n.x !== "number" || typeof n.y !== "number") continue;
+      if (!n || n.a || n.q || !isFiniteNumber(n.x) || !isFiniteNumber(n.y)) continue;
       mMinX = Math.min(mMinX, n.x);
       mMaxX = Math.max(mMaxX, n.x);
       mMinY = Math.min(mMinY, n.y);
@@ -1110,7 +1118,7 @@ export function renderPassiveTreeClusterSvg(opts: PassiveTreeClusterOptions): st
       let idx = 0;
       for (const [idStr, n] of Object.entries(rawNodes)) {
         const id = Number(idStr);
-        if (!n || n.a || n.q || typeof n.x !== "number" || typeof n.y !== "number") continue;
+        if (!n || n.a || n.q || !isFiniteNumber(n.x) || !isFiniteNumber(n.y)) continue;
         if (csSet.has(id)) classStartCoords.push({ id, name: n.n || "", x: n.x, y: n.y });
         const { mx, my } = toMm(n.x, n.y);
         if (pathSet.has(id)) {
@@ -1205,7 +1213,7 @@ export function renderPassiveTreeClusterSvg(opts: PassiveTreeClusterOptions): st
     addCallout({
       node: pn,
       title: jsOpt.label || pn.name,
-      tag: jsOpt.radius ? `JEWEL · R ${jsOpt.radius}` : "JEWEL SOCKET",
+      tag: isFiniteNumber(jsOpt.radius) && jsOpt.radius > 0 ? `JEWEL · R ${jsOpt.radius}` : "JEWEL SOCKET",
       priority: 95,
       accent: THEME.cyan,
       textCol: THEME.cyan,
@@ -1514,8 +1522,8 @@ export interface PassiveTreeOverviewOptions {
 }
 
 export function renderPassiveTreeOverviewSvg(opts: PassiveTreeOverviewOptions): string {
-  const width = Math.max(480, Math.round(opts.width ?? 700));
-  const height = Math.max(360, Math.round(opts.height ?? 520));
+  const width = finiteDim(opts.width, 700, 480);
+  const height = finiteDim(opts.height, 520, 360);
   const title = opts.title ?? "Passive Tree Constellation";
 
   const pack = getTreePackGeo(opts.dataPath);
@@ -1538,7 +1546,7 @@ export function renderPassiveTreeOverviewSvg(opts: PassiveTreeOverviewOptions): 
 
   for (const [idStr, n] of Object.entries(rawNodes)) {
     const id = Number(idStr);
-    if (!n || n.a || n.q || typeof n.x !== "number" || typeof n.y !== "number") continue;
+    if (!n || n.a || n.q || !isFiniteNumber(n.x) || !isFiniteNumber(n.y)) continue;
     mainNodes.set(id, { ...n, id, x: n.x, y: n.y });
     minX = Math.min(minX, n.x);
     maxX = Math.max(maxX, n.x);
@@ -2005,8 +2013,8 @@ function tierTagColor(tier?: string): string {
 }
 
 export function renderItemTooltipSvg(opts: ItemTooltipOptions): string {
-  const width = Math.max(340, Math.round(opts.width ?? 440));
-  const pal = THEME.rarities[opts.rarity];
+  const width = finiteDim(opts.width, 440, 340);
+  const pal = THEME.rarities[opts.rarity] ?? THEME.rarities.normal;
   const frameX = 2;
   const frameY = 2;
   const frameW = width - 4;

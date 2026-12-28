@@ -172,6 +172,22 @@ describe("poe2.re-compatible Waystone / Vendor / Tablet / Relic Regex Compiler",
     expect(generatePoe2NumberRegex(25, true)).toBe("([2-9].|\\d..)");
     expect(generatePoe2NumberRegex(150, false)).toBe("(1[5-9].|[2-9]..)");
 
+    const re1000 = new RegExp(generatePoe2NumberRegex(1000));
+    expect(re1000.test("1000")).toBe(true);
+    expect(re1000.test("1250")).toBe(true);
+    expect(re1000.test("9999")).toBe(true);
+    expect(re1000.test("10000")).toBe(true);
+    expect(re1000.test("100")).toBe(false);
+    expect(re1000.test("999")).toBe(false);
+
+    const re1500 = new RegExp(generatePoe2NumberRegex(1500));
+    expect(re1500.test("1500")).toBe(true);
+    expect(re1500.test("1999")).toBe(true);
+    expect(re1500.test("9999")).toBe(true);
+    expect(re1500.test("10000")).toBe(true);
+    expect(re1500.test("150")).toBe(false);
+    expect(re1500.test("1499")).toBe(false);
+
     const juice = compilePoe2Regex({
       domain: "waystone",
       min_tier: 15,
@@ -630,5 +646,24 @@ describe("gear / item domain backed by bundled mod pools", () => {
     const re = new RegExp(inner, "i");
     expect(re.test("+95 to maximum Life")).toBe(true);
     expect(re.test("+45 to maximum Life")).toBe(false);
+  });
+
+  it("escapes unmatched literal exclude terms with regex metacharacters so every emitted clause compiles", () => {
+    const terms = ["foo[bar", "a+b("];
+    for (const domain of ["waystone", "stash", "vendor", "tablet", "relic", "item"] as const) {
+      const res = compilePoe2Regex({
+        domain,
+        exclude: terms,
+        max_chars: 250,
+      });
+      expect(res.clauses.length, `domain=${domain}`).toBeGreaterThan(0);
+      for (const clause of res.clauses) {
+        expect(() => new RegExp(clause.pattern, "i"), `domain=${domain} pattern=${clause.pattern}`).not.toThrow();
+        const compiled = new RegExp(clause.pattern, "i");
+        expect(compiled.test("foo[bar"), `domain=${domain} should match literal foo[bar`).toBe(true);
+        expect(compiled.test("a+b("), `domain=${domain} should match literal a+b(`).toBe(true);
+      }
+      expect(res.false_positives, `domain=${domain}`).toBe(0);
+    }
   });
 });

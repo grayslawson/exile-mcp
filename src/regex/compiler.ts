@@ -238,6 +238,13 @@ export function generatePoe2NumberRegex(minVal: number | string, round10 = false
     if (round10 && digits.length === 1) return ".";
     return "";
   }
+  if (quant >= 1000) {
+    const len = quant.toString().length;
+    const maxSameWidth = "9".repeat(len);
+    const branches = partitionFixedWidthRange(quant.toString(), maxSameWidth);
+    branches.push(`\\d{${len + 1},}`);
+    return joinAlternation(branches);
+  }
   if (quant >= 100) {
     return threeDigitMin(quant);
   }
@@ -560,7 +567,7 @@ function resolveSimpleCatalogToken(term: string, catalog: readonly Poe2ReSimpleM
   const exact = catalog.find((m) => m.text.toLowerCase() === lc);
   if (exact) return exact.token;
   const hit = catalog.find((m) => m.text.toLowerCase().includes(lc));
-  return hit ? hit.token : clean;
+  return hit ? hit.token : escapeRegExpLiteral(clean);
 }
 
 function resolveVendorToken(term: string): string {
@@ -571,7 +578,7 @@ function resolveVendorToken(term: string): string {
       return rule.token;
     }
   }
-  return clean;
+  return escapeRegExpLiteral(clean);
 }
 
 function resolveWaystoneTermToMods(term: string, pool: readonly WaystoneMod[]): WaystoneMod[] {
@@ -1251,7 +1258,7 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
         for (const h of hits) excludedMods.set(h.id, h);
       } else {
         const clean = sanitizeUserTerm(term).toLowerCase();
-        if (clean) unmatchedExcludeTerms.push(clean);
+        if (clean) unmatchedExcludeTerms.push(escapeRegExpLiteral(clean));
       }
     }
 
@@ -1412,7 +1419,7 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
     if (wantedMods.length > 0) {
       const resolvedWanted = wantedMods.map((w) => {
         const hits = resolveWaystoneTermToMods(w, pool);
-        return hits[0]?.token ?? sanitizeUserTerm(w);
+        return hits[0]?.token ?? escapeRegExpLiteral(sanitizeUserTerm(w));
       }).filter(Boolean);
 
       if (resolvedWanted.length > 0) {
@@ -1522,13 +1529,11 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
       if (keptTokens.length > 0) {
         const pat = keptTokens.join("|");
         const formatted = formatNegatedGroup(keptTokens);
-        // Escape user-provided unmatched terms when building the internal verification RegExp
-        // to prevent SyntaxError crashes or ReDoS backtracking on untrusted input.
-        const unmatchedSet = new Set(unmatchedExcludeTerms);
-        const safePat = keptTokens.map((t) => (unmatchedSet.has(t) ? escapeRegExpLiteral(t) : t)).join("|");
+        // Unmatched user terms are already escaped via escapeRegExpLiteral() above so the
+        // emitted regex and verification RegExp stay identical and safe from SyntaxError/ReDoS.
         let re: RegExp | null = null;
         try {
-          re = new RegExp(safePat, "i");
+          re = new RegExp(pat, "i");
         } catch {
           re = null;
         }
@@ -1720,11 +1725,11 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
       const clean = sanitizeUserTerm(raw);
       const lc = clean.toLowerCase();
       if (!lc || gearMods.length === 0) {
-        return { pattern: clean, matchedMods: [], isLiteral: true };
+        return { pattern: escapeRegExpLiteral(clean), matchedMods: [], isLiteral: true };
       }
       const hits = gearMods.filter((m) => m.normalized.includes(lc) || m.text.toLowerCase().includes(lc));
       if (hits.length === 0) {
-        return { pattern: clean, matchedMods: [], isLiteral: true };
+        return { pattern: escapeRegExpLiteral(clean), matchedMods: [], isLiteral: true };
       }
       const hitSet = new Set(hits.map((h) => h.text));
       const forbidden = gearMods.filter((m) => !hitSet.has(m.text)).map((m) => m.normalized);
@@ -1874,7 +1879,10 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
       );
     }
     if (excludeTerms.length > 0) {
-      const tokens = excludeTerms.map((t) => sanitizeUserTerm(t).toLowerCase()).filter(Boolean);
+      const tokens = excludeTerms
+        .map((t) => sanitizeUserTerm(t).toLowerCase())
+        .filter(Boolean)
+        .map(escapeRegExpLiteral);
       if (tokens.length > 0) {
         const formatted = formatNegatedGroup(tokens);
         tryAdd(formatted, { kind: "exclude", label: `Exclude (${tokens.length})`, pattern: tokens.join("|"), formatted, negated: true, matched_mods: [] });
@@ -1891,12 +1899,12 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
   const resolveDomainTerm = (raw: string): string => {
     if (domain === "waystone") {
       const hits = resolveWaystoneTermToMods(raw, pool);
-      return hits[0]?.token ?? sanitizeUserTerm(raw);
+      return hits[0]?.token ?? escapeRegExpLiteral(sanitizeUserTerm(raw));
     }
     if (domain === "vendor") return resolveVendorToken(raw);
     if (domain === "tablet") return resolveSimpleCatalogToken(raw, POE2_TABLET_MODS);
     if (domain === "relic") return resolveSimpleCatalogToken(raw, POE2_RELIC_MODS);
-    return sanitizeUserTerm(raw);
+    return escapeRegExpLiteral(sanitizeUserTerm(raw));
   };
 
   for (const m of mustTerms) {

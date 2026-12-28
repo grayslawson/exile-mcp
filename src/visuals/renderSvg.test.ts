@@ -212,4 +212,55 @@ describe("PoE 2 SVG visual renderers (v3)", () => {
     expect(tooltip).not.toContain("—"); // em-dash normalized in warning footer
     expect(tooltip).toContain("85 div");
   });
+
+  it("handles non-finite dimensions, radii, node coordinates, and unknown rarities without NaN/Infinity or throwing", () => {
+    const nanCoordPath = join(dir, "non-finite-tree.json.gz");
+    writeFileSync(
+      nanCoordPath,
+      gzipSync(
+        JSON.stringify({
+          version: "1_0",
+          nodeCount: 4,
+          classes: {},
+          nodes: {
+            "1": { n: "Valid A", k: "small", x: 0, y: 0 },
+            "2": { n: "Bad Node", k: "small", x: "INF_PLACEHOLDER", y: 100 },
+            "3": { n: "Valid B", k: "notable", x: 200, y: 50 },
+            "4": { n: "Socket", k: "jewel", js: 1, x: 100, y: -100 },
+          },
+          smallNodeIds: [1, 2],
+          adj: { "1": [2, 3], "2": [1, 4], "3": [1, 4], "4": [2, 3] },
+        }).replace('"INF_PLACEHOLDER"', "1e400"),
+      ),
+    );
+
+    const cluster = renderPassiveTreeClusterSvg({
+      title: "Non-finite Cluster",
+      width: Number.NaN,
+      height: Number.POSITIVE_INFINITY,
+      allocatedIds: [1, 2, 3],
+      highlightPathIds: [4],
+      jewelSockets: [{ id: 4, radius: Number.POSITIVE_INFINITY, label: "Infinite Jewel" }],
+      dataPath: nanCoordPath,
+    });
+    assertValidSvg(cluster);
+
+    const overview = renderPassiveTreeOverviewSvg({
+      title: "Non-finite Overview",
+      width: Number.NaN,
+      height: Number.POSITIVE_INFINITY,
+      allocatedIds: [1, 2, 3, 4],
+      dataPath: nanCoordPath,
+    });
+    assertValidSvg(overview);
+
+    const tooltip = renderItemTooltipSvg({
+      name: "Unknown Rarity Item",
+      baseType: "Solar Amulet",
+      rarity: "mythic" as unknown as "normal",
+      width: Number.NaN,
+      mods: [{ text: "+10 to Spirit", kind: "implicit" }],
+    });
+    assertValidSvg(tooltip);
+  });
 });
