@@ -342,45 +342,57 @@ Show
           let line = orig;
           const reasons = [];
 
+          const isComment = /^\s*#/.test(line);
+
           // 1) Legacy "Expert " / "Advanced " base prefixes
-          if (/\b(?:Expert|Advanced)\s+[A-Z]/.test(line)) {
+          if (!isComment && /\b(?:Expert|Advanced)\s+[A-Z]/.test(line)) {
             line = line.replace(/\b(?:Expert|Advanced)\s+([A-Z])/g, '$1');
             reasons.push('Stripped legacy EA base prefix');
             issues++;
           }
 
           // 2) Distilled -> Liquid emotions
-          for (const [oldName, newName] of EMOTION_MAP) {
-            if (line.includes(oldName)) {
-              line = line.split(oldName).join(newName);
-              reasons.push(`${oldName} → ${newName}`);
+          if (!isComment) {
+            for (const [oldName, newName] of EMOTION_MAP) {
+              if (line.includes(oldName)) {
+                line = line.split(oldName).join(newName);
+                reasons.push(`${oldName} → ${newName}`);
+                issues++;
+              }
+            }
+            // Generic fallback if another Distilled emotion appears
+            if (/\bDistilled\s+([A-Z][a-z]+)/.test(line)) {
+              line = line.replace(/\bDistilled\s+([A-Z][a-z]+)/g, 'Liquid $1');
+              reasons.push('Renamed Distilled → Liquid');
               issues++;
             }
           }
-          // Generic fallback if another Distilled emotion appears
-          if (/\bDistilled\s+([A-Z][a-z]+)/.test(line)) {
-            line = line.replace(/\bDistilled\s+([A-Z][a-z]+)/g, 'Liquid $1');
-            reasons.push('Renamed Distilled → Liquid');
-            issues++;
-          }
 
           // 3) Remove PoE 1 / EA removed items from quoted lists
-          for (const rem of REMOVED_ITEMS) {
-            const quoted = `"${rem}"`;
-            if (line.includes(quoted)) {
-              line = line.split(quoted).join('').replace(/\s{2,}/g, ' ').trimEnd();
-              reasons.push(`Removed legacy item: ${rem}`);
-              issues++; removedCount++;
+          if (!isComment) {
+            for (const rem of REMOVED_ITEMS) {
+              const quoted = `"${rem}"`;
+              if (line.includes(quoted)) {
+                const indent = (line.match(/^\s*/) || [''])[0];
+                const body = line.slice(indent.length).split(quoted).join('').replace(/\s{2,}/g, ' ').trim();
+                line = body ? indent + body : indent;
+                reasons.push(`Removed legacy item: ${rem}`);
+                issues++; removedCount++;
+              }
             }
           }
 
           // 4) Remove PoE 1 classes
-          for (const cls of REMOVED_CLASSES) {
-            const quoted = `"${cls}"`;
-            if (line.includes(quoted)) {
-              line = line.split(quoted).join('').replace(/\s{2,}/g, ' ').trimEnd();
-              reasons.push(`Removed PoE 1 class: ${cls}`);
-              issues++; removedCount++;
+          if (!isComment) {
+            for (const cls of REMOVED_CLASSES) {
+              const quoted = `"${cls}"`;
+              if (line.includes(quoted)) {
+                const indent = (line.match(/^\s*/) || [''])[0];
+                const body = line.slice(indent.length).split(quoted).join('').replace(/\s{2,}/g, ' ').trim();
+                line = body ? indent + body : indent;
+                reasons.push(`Removed PoE 1 class: ${cls}`);
+                issues++; removedCount++;
+              }
             }
           }
 

@@ -415,6 +415,15 @@ Item Level: 83
 
       const $ = (id) => document.getElementById(id);
 
+      function escapeHtml(s) {
+        return String(s ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
       function detectClassKey(itemClass, baseType) {
         const s = (itemClass + ' ' + baseType).toLowerCase();
         if (s.includes('sword') || s.includes('axe') || s.includes('mace') || s.includes('bow') || s.includes('crossbow') || s.includes('spear') || s.includes('staff') || s.includes('wand') || s.includes('quarterstaff')) return 'twohand';
@@ -479,7 +488,7 @@ Item Level: 83
           if (lines.every(l => l === 'Corrupted' || l === 'Mirrored' || l === 'Unidentified')) continue;
 
           for (const line of lines) {
-            if (line === 'Corrupted' || line === 'Mirrored' || line.startsWith('Note:')) continue;
+            if (line === 'Corrupted' || line === 'Mirrored' || line.startsWith('Note:') || /^Quality\b/.test(line)) continue;
             let kind = 'explicit';
             let clean = line;
             if (/\(fractured\)$/i.test(line)) { kind = 'fractured'; clean = line.replace(/\s*\(fractured\)$/i, ''); }
@@ -586,7 +595,7 @@ Item Level: 83
               const cls = isWhittle ? 'is-whittle' : (m.kind === 'fractured' ? 'is-fractured' : m.kind === 'desecrated' ? 'is-desecrated' : m.kind === 'implicit' ? 'is-implicit' : '');
               const badgeTxt = isWhittle ? `WHITTLE ~ilvl ${m.est.ilvl}` : m.kind === 'explicit' ? `~ilvl ${m.est.ilvl}` : m.kind;
               const badgeCls = isWhittle ? 'danger' : m.kind === 'desecrated' ? 'desecrated' : m.kind === 'fractured' ? 'warn' : '';
-              return `<li class="mod-item ${cls}"><span>${m.text}</span><span class="badge ${badgeCls}">${badgeTxt}</span></li>`;
+              return `<li class="mod-item ${cls}"><span>${escapeHtml(m.text)}</span><span class="badge ${badgeCls}">${escapeHtml(badgeTxt)}</span></li>`;
             }).join('');
 
         // Fracturing Orb 4-mod legality check
@@ -622,12 +631,12 @@ Item Level: 83
           wBadge.className = 'badge danger';
           wBadge.textContent = 'TRAP RISK';
           wNote.className = 'callout danger';
-          wNote.innerHTML = `<strong>Whittling Trap Detected!</strong> The estimated lowest-ilvl explicit mod is <em>"${lowest.text}"</em> (~ilvl ${lowest.est.ilvl}, <strong>${lowest.est.tag}</strong>). Using <strong>Omen of Whittling</strong> right now risks deleting a keeper mod. Desecrated &amp; Fractured mods are protected.`;
+          wNote.innerHTML = `<strong>Whittling Trap Detected!</strong> The estimated lowest-ilvl explicit mod is <em>"${escapeHtml(lowest.text)}"</em> (~ilvl ${lowest.est.ilvl}, <strong>${escapeHtml(lowest.est.tag)}</strong>). Using <strong>Omen of Whittling</strong> right now risks deleting a keeper mod. Desecrated &amp; Fractured mods are protected.`;
         } else {
           wBadge.className = 'badge safe';
           wBadge.textContent = 'Clean Target';
           wNote.className = 'callout safe';
-          wNote.innerHTML = `<strong>Clean Whittling Target:</strong> Lowest-ilvl explicit appears to be <em>"${lowest.text}"</em> (~ilvl ${lowest.est.ilvl}, <strong>${lowest.est.tag}</strong>). Verify exact mod-level tags in-game before spending Chaos + Omen of Whittling.`;
+          wNote.innerHTML = `<strong>Clean Whittling Target:</strong> Lowest-ilvl explicit appears to be <em>"${escapeHtml(lowest.text)}"</em> (~ilvl ${lowest.est.ilvl}, <strong>${escapeHtml(lowest.est.tag)}</strong>). Verify exact mod-level tags in-game before spending Chaos + Omen of Whittling.`;
         }
 
         // Auto-select sweetspot class
@@ -739,11 +748,6 @@ Item Level: 83
       window.addEventListener('exile:live-prices', (ev) => applyLivePrices(ev.detail));
       if (window.EXILE_LIVE_PRICES) {
         applyLivePrices(window.EXILE_LIVE_PRICES);
-      } else if (typeof window.fetch === 'function') {
-        window.fetch('/data/live-prices.json', { headers: { Accept: 'application/json' } })
-          .then((res) => (res && res.ok ? res.json() : null))
-          .then((data) => { if (data) applyLivePrices(data); })
-          .catch(() => {});
       }
 
       $('ev-lever').addEventListener('change', () => {

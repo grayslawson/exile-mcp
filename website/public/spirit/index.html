@@ -373,8 +373,9 @@
       }
 
       function getTotalSpirit() {
-        return ['sp-campaign', 'sp-amulet', 'sp-body', 'sp-sceptre', 'sp-other']
-          .reduce((sum, id) => sum + Math.max(0, parseInt($(id).value, 10) || 0), 0);
+        const sum = ['sp-campaign', 'sp-amulet', 'sp-body', 'sp-sceptre', 'sp-other']
+          .reduce((acc, id) => acc + Math.max(0, parseInt($(id).value, 10) || 0), 0);
+        return Math.min(2000, Math.max(0, sum));
       }
 
       function renderSkillGrid() {
@@ -392,7 +393,7 @@
         grid.querySelectorAll('input[type="checkbox"]').forEach(cb => {
           cb.addEventListener('change', () => {
             SPIRIT_SKILLS[parseInt(cb.dataset.idx, 10)].on = cb.checked;
-            updatePoolCount();
+            solveKnapsack();
           });
         });
         updatePoolCount();
@@ -470,7 +471,7 @@
       });
 
       ['sp-campaign', 'sp-amulet', 'sp-body', 'sp-sceptre', 'sp-other', 'sp-eff'].forEach(id => {
-        $(id).addEventListener('input', () => { updatePoolCount(); renderSkillGrid(); });
+        $(id).addEventListener('input', solveKnapsack);
       });
       $('btn-solve-spirit').addEventListener('click', solveKnapsack);
       $('btn-copy-loadout')?.addEventListener('click', () => {
@@ -505,7 +506,7 @@
         let strDef = Math.max(0, parseInt($('rn-str').value, 10) || 0);
         let dexDef = Math.max(0, parseInt($('rn-dex').value, 10) || 0);
         let intDef = Math.max(0, parseInt($('rn-int').value, 10) || 0);
-        let armSockets = Math.max(0, parseInt($('rn-arm-sock').value, 10) || 0);
+        let armSockets = Math.min(24, Math.max(0, parseInt($('rn-arm-sock').value, 10) || 0));
         const wepSockets = Math.max(0, parseInt($('rn-wep-sock').value, 10) || 0);
 
         const picks = [];

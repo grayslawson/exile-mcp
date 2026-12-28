@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
+import { unified } from '@astrojs/markdown-remark';
 import sitemap from '@astrojs/sitemap';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -118,7 +119,7 @@ export default defineConfig({
     }),
   ],
   markdown: {
-    rehypePlugins: [rewriteDocLinks],
+    processor: unified({ rehypePlugins: [rewriteDocLinks] }),
     shikiConfig: {
       theme: 'github-dark-high-contrast',
       wrap: true,

@@ -65,6 +65,25 @@
     button { cursor: pointer; }
     code, .mono { font-family: var(--font-mono); }
 
+    /* Skip link */
+    .skip-link {
+      position: fixed;
+      top: 0.75rem;
+      left: 0.75rem;
+      z-index: 120;
+      padding: 0.6rem 1.1rem;
+      border-radius: 999px;
+      background: var(--gold);
+      color: var(--void);
+      font-weight: 700;
+      text-decoration: none;
+      transform: translateY(-180%);
+      transition: transform 0.2s ease;
+    }
+    .skip-link:focus {
+      transform: translateY(0);
+    }
+
     /* Unified Floating Island Nav */
     .nav-dock {
       position: sticky;
@@ -650,6 +669,7 @@
   </style>
 </head>
 <body data-pagefind-body>
+  <a class="skip-link" href="#main">Skip to war map</a>
   <header class="nav-dock" data-pagefind-ignore>
     <div class="nav-island">
       <a class="brand" href="/">
@@ -709,7 +729,7 @@
     })();
   </script>
 
-  <main class="container">
+  <main id="main" class="container">
     <div class="war-header">
       <div>
         <div class="kicker">
@@ -897,6 +917,15 @@
       const nodesLayer = document.getElementById('nodes-layer');
       const tooltip = document.getElementById('map-tooltip');
 
+      function escapeHtml(s) {
+        return String(s ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
       function timeAgo(iso) {
         if (!iso) return '—';
         const diff = Math.max(0, Date.now() - Date.parse(iso));
@@ -961,7 +990,7 @@
         return true;
       }
 
-      function updateKPIs(castles, sourceLabel) {
+      function updateKPIs(castles, sourceLabel, displayLeague = currentLeague) {
         const counts = { Maraketh: 0, Ezomyte: 0, Karui: 0 };
         let frontlines = 0;
         let commanders = 0;
@@ -988,7 +1017,7 @@
         document.getElementById('bar-karui').style.width = `${(counts.Karui / total) * 100}%`;
 
         document.getElementById('kpi-total').textContent = castles.length;
-        document.getElementById('kpi-league-label').textContent = currentLeague;
+        document.getElementById('kpi-league-label').textContent = displayLeague;
         document.getElementById('kpi-frontlines').textContent = frontlines;
         document.getElementById('kpi-commanders').textContent = commanders.toLocaleString();
         document.getElementById('kpi-weak').textContent = weakOrDestroyed;
@@ -1070,9 +1099,9 @@
           g.addEventListener('mouseenter', (e) => {
             const rect = document.getElementById('svg-wrap').getBoundingClientRect();
             tooltip.innerHTML = `
-              <div style="font-family:var(--font-display);font-weight:700;color:${color};">Castle #${c.index} · ${c.faction}</div>
-              <div class="mono" style="font-size:0.72rem;color:var(--parchment);margin-top:0.2rem;">Strength: ${c._strengthPct}% · Cmd: ${c.commanders}</div>
-              <div style="font-size:0.74rem;color:var(--ash);">${c.account || 'Unclaimed'} · ${timeAgo(c.captured)}</div>
+              <div style="font-family:var(--font-display);font-weight:700;color:${escapeHtml(color)};">Castle #${escapeHtml(c.index)} · ${escapeHtml(c.faction)}</div>
+              <div class="mono" style="font-size:0.72rem;color:var(--parchment);margin-top:0.2rem;">Strength: ${c._strengthPct}% · Cmd: ${escapeHtml(c.commanders)}</div>
+              <div style="font-size:0.74rem;color:var(--ash);">${escapeHtml(c.account || 'Unclaimed')} · ${escapeHtml(timeAgo(c.captured))}</div>
             `;
             tooltip.style.display = 'block';
             tooltip.style.left = `${Math.min(rect.width - 210, e.clientX - rect.left + 14)}px`;
@@ -1109,7 +1138,8 @@
 
         titleEl.textContent = `Castle #${c.index}`;
         facEl.textContent = c.faction;
-        facEl.className = `badge ${c.faction}`;
+        const safeFacClass = FACTION_COLOR[c.faction] ? c.faction : '';
+        facEl.className = `badge ${safeFacClass}`;
         facEl.style.display = 'inline-flex';
 
         const flags = Object.keys(c.flags || {}).filter((k) => c.flags[k]);
@@ -1117,23 +1147,23 @@
           .map((n) => {
             const nc = FACTION_COLOR[n.faction] || '#d6ad60';
             const hostile = n.faction !== c.faction ? '⚔' : '';
-            return `<button type="button" class="neighbor-chip" data-jump="${n.index}"><span style="color:${nc};">●</span>#${n.index} ${n.faction} ${hostile}</button>`;
+            return `<button type="button" class="neighbor-chip" data-jump="${escapeHtml(n.index)}"><span style="color:${escapeHtml(nc)};">●</span>#${escapeHtml(n.index)} ${escapeHtml(n.faction)} ${hostile}</button>`;
           })
           .join('');
 
         bodyEl.innerHTML = `
           <div class="stat-row"><span>Status</span><span class="badge ${c._isFrontline ? 'frontline' : 'safe'}">${c._isFrontline ? 'Contested Frontline' : 'Interior Garrison'}</span></div>
-          <div class="stat-row"><span>Holder</span><span class="mono" style="color:var(--parchment);">${c.account || 'Unknown'}</span></div>
+          <div class="stat-row"><span>Holder</span><span class="mono" style="color:var(--parchment);">${escapeHtml(c.account || 'Unknown')}</span></div>
           <div class="stat-row"><span>Commanders</span><span class="mono" style="color:var(--gold-bright);font-weight:700;">${(Number(c.commanders) || 0).toLocaleString()}</span></div>
-          <div class="stat-row"><span>Captured</span><span class="mono">${timeAgo(c.captured)}</span></div>
-          <div class="stat-row"><span>Coordinates</span><span class="mono">(${c.block_x}, ${c.block_y})</span></div>
-          <div class="stat-row"><span>Flags</span><span class="mono" style="color:${flags.length ? 'var(--coral)' : 'var(--ash)'};">${flags.length ? flags.join(', ') : 'None'}</span></div>
+          <div class="stat-row"><span>Captured</span><span class="mono">${escapeHtml(timeAgo(c.captured))}</span></div>
+          <div class="stat-row"><span>Coordinates</span><span class="mono">(${escapeHtml(c.block_x)}, ${escapeHtml(c.block_y)})</span></div>
+          <div class="stat-row"><span>Flags</span><span class="mono" style="color:${flags.length ? 'var(--coral)' : 'var(--ash)'};">${flags.length ? flags.map(escapeHtml).join(', ') : 'None'}</span></div>
           <div style="margin-top:0.65rem;">
             <div style="display:flex;justify-content:space-between;font-size:0.78rem;">
               <span style="color:var(--ash);">Relative Strength</span>
-              <span class="mono" style="color:${color};font-weight:700;">${c._strengthPct}%</span>
+              <span class="mono" style="color:${escapeHtml(color)};font-weight:700;">${c._strengthPct}%</span>
             </div>
-            <div class="str-bar"><div class="str-fill" style="width:${c._strengthPct}%;background:${color};"></div></div>
+            <div class="str-bar"><div class="str-fill" style="width:${c._strengthPct}%;background:${escapeHtml(color)};"></div></div>
           </div>
           <div style="margin-top:0.85rem;">
             <div class="mono" style="font-size:0.7rem;color:var(--ash);text-transform:uppercase;letter-spacing:0.08em;">Adjacent Castles (${c._neighbors.length})</div>
@@ -1166,18 +1196,21 @@
         }
 
         tbody.innerHTML = list
-          .map((c) => `
-            <tr data-id="${c.index}" class="${c.index === selectedId ? 'selected' : ''}">
-              <td class="mono" style="font-weight:700;color:var(--gold-bright);">#${c.index}</td>
-              <td><span class="badge ${c.faction}">${c.faction}</span></td>
+          .map((c) => {
+            const safeFacClass = FACTION_COLOR[c.faction] ? c.faction : '';
+            return `
+            <tr data-id="${escapeHtml(c.index)}" class="${c.index === selectedId ? 'selected' : ''}">
+              <td class="mono" style="font-weight:700;color:var(--gold-bright);">#${escapeHtml(c.index)}</td>
+              <td><span class="badge ${safeFacClass}">${escapeHtml(c.faction)}</span></td>
               <td><span class="badge ${c._isFrontline ? 'frontline' : 'safe'}">${c._isFrontline ? 'Frontline' : 'Interior'}${c._isDestroyed ? ' · Destroyed' : ''}</span></td>
               <td class="mono">${c._strengthPct}%</td>
               <td class="mono">${(Number(c.commanders) || 0).toLocaleString()}</td>
-              <td class="mono" style="color:var(--ash);">${c.account || '—'}</td>
-              <td class="mono" style="color:var(--ash);">${timeAgo(c.captured)}</td>
-              <td class="mono" style="color:var(--ash-dim);">(${c.block_x}, ${c.block_y})</td>
+              <td class="mono" style="color:var(--ash);">${escapeHtml(c.account || '—')}</td>
+              <td class="mono" style="color:var(--ash);">${escapeHtml(timeAgo(c.captured))}</td>
+              <td class="mono" style="color:var(--ash-dim);">(${escapeHtml(c.block_x)}, ${escapeHtml(c.block_y)})</td>
             </tr>
-          `)
+          `;
+          })
           .join('');
 
         tbody.querySelectorAll('tr[data-id]').forEach((tr) => {
@@ -1191,6 +1224,7 @@
 
         let payload = null;
         let sourceLabel = 'LIVE GGG CDN · 60S CACHE';
+        let displayLeague = league;
 
         try {
           const res = await fetch(`/api/castles?league=${encodeURIComponent(league)}`);
@@ -1204,7 +1238,9 @@
             const fallback = await fetch('/data/castles-snapshot.json');
             if (fallback.ok) {
               payload = await fallback.json();
-              sourceLabel = 'SNAPSHOT FALLBACK (LOCAL PREVIEW)';
+              const snapLeague = payload.league || 'Trade';
+              displayLeague = `${snapLeague} (snapshot fallback)`;
+              sourceLabel = `${snapLeague.toUpperCase()} SNAPSHOT FALLBACK`;
             }
           } catch {}
         }
@@ -1215,7 +1251,7 @@
         }
 
         rawCastles = enrichCastles(payload.data);
-        updateKPIs(rawCastles, sourceLabel);
+        updateKPIs(rawCastles, sourceLabel, displayLeague);
         renderGraph();
         renderTable();
 
