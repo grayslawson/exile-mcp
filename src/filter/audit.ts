@@ -275,7 +275,6 @@ export const REMOVED_POE1_ITEMS: readonly string[] = [
   "Omen of Recombination",
   "Expedition Recombinator",
   "Cartographer's Chisel",
-  "Glassblower's Bauble",
   "Instilling Orb",
   "Enkindling Orb",
 ];

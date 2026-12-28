@@ -171,7 +171,7 @@ const DEFENSE_TOKEN_STRIP_RE =
  */
 function parseDefenseVariantQuery(q: string): { variant: string; remainder: string } | null {
   // Strip "body armour"/"body armor" so "ES Body Armour" does not falsely trigger STR ("armour")
-  const bodyMarker = "\u0000body_armour\u0000";
+  const bodyMarker = "\u0000body_slot\u0000";
   const masked = q.replace(/\bbody\s*armou?r(?:s)?\b/gi, bodyMarker);
   const hasStr = hasWord(masked, "ar") || hasWord(masked, "arm") || hasWord(masked, "armour") || hasWord(masked, "armor") || hasWord(masked, "str");
   const hasDex = hasWord(masked, "ev") || hasWord(masked, "eva") || hasWord(masked, "evasion") || hasWord(masked, "dex");
@@ -192,6 +192,7 @@ function parseDefenseVariantQuery(q: string): { variant: string; remainder: stri
 /** Pre-1.0 base names -> 1.0 names, so old items still resolve (PoB2 0.26.0 Data/RenamedBases_1_0.lua). */
 const RENAMED_BASE_ALIASES: Record<string, string> = {
   "armoured vest": "adorned coat",
+  "intrepid gloves": "gloves (base)",
   "devout garb": "umbral garb",
   "mail coat": "belted coat",
   "plated raiment": "scholar's raiment",
@@ -482,7 +483,7 @@ function resolveBundledModPoolUncached(rawQ: string, pack: IndexedPack): ModPool
   // 2b2. PoE2 1.0.0 base item renames (e.g. "Bladed Spear" <- "Sword Spear")
   const renamedTarget = RENAMED_BASE_ALIASES[lookupKey];
   if (renamedTarget) {
-    const renamedCls = pack.baseByLower.get(renamedTarget);
+    const renamedCls = pack.baseByLower.get(renamedTarget) ?? pack.classByLower.get(renamedTarget);
     if (renamedCls) return pack.raw.classes[renamedCls] ?? null;
   }
 
@@ -492,6 +493,10 @@ function resolveBundledModPoolUncached(rawQ: string, pack: IndexedPack): ModPool
       const targetCls = pack.baseByLower.get(canonical) ?? pack.classByLower.get(canonical);
       if (targetCls) return pack.raw.classes[targetCls] ?? null;
     }
+  }
+  if (hasWord(lookupKey, "intrepid gloves")) {
+    const targetCls = pack.classByLower.get("gloves (base)");
+    if (targetCls) return pack.raw.classes[targetCls] ?? null;
   }
 
   // 2c. Exact MULTI-WORD base item name contained as whole words inside magic item name (e.g. "Swift Intrepid Gloves of the Lynx").
